@@ -456,6 +456,17 @@ No rolling back. The audit has `update_started` (target `update/0.1.0-alpha.14`,
 - **Audit:** `update_started` and, at the next sign-in about seven minutes later, `update_finished success update/0.1.0-alpha.16` (as for `v0.1.0-alpha.15`; the sign-in right after the restart came four seconds before `committed`).
 - **Not observed:** the update page loading the new version by itself after the update (N0.7; the owner did not report it); a boot after the update; F4.
 
+### `v0.1.0-alpha.17`, class D
+
+**The release.** The release of the fix step SF1 ([ADR 0008, "SF1 as implemented"](adr/0008-dashboard-metrics.md#amendment-sf1-as-implemented)): the tag is on commit `41261bd4021081cceb69ee7864929f176fee7b47` (the merge commit of PR #75), signed with the production key after the owner's approval in `release-signing`, a prerelease. Compared with `v0.1.0-alpha.16`, only `oarfish` differs; the eight compared files are equal, both release checks passed (`component-set: PASS … unchanged`, `unit-forms: PASS`), and the release verified anonymously (`VERIFIED`).
+
+**The GUI update from `v0.1.0-alpha.16` to `v0.1.0-alpha.17`** (class D, production key, 2026-11-28; one device, the Raspberry Pi OS card, one browser, not Verified):
+
+- **The owner's observation:** the owner started the update on the update page; there was no second confirmation and no request for the password. **The update page showed the new version by itself, without a reload:** the first observed self-reload after an update (N0.7, [ADR 0008](adr/0008-dashboard-metrics.md#amendment-n0-as-implemented)).
+- **After:** `/healthz` `0.1.0-alpha.17`; the running binary is that of `releases/0.1.0-alpha.17`, its SHA-256 equal to the manifest; `components/active` and `known-good` still name `0.1.0-alpha.16` (no component changed), and the seven component files, `/usr/libexec/oarfish-broker` and `oarfish.service` equal the manifest; the update state `last_result` `success` from `0.1.0-alpha.16` to `0.1.0-alpha.17`, `components_updated` false, `needs_attention` false, phase `idle`; 0 failed units; no warning in the journals of the service, the helper and the broker.
+- **Audit:** `update_started` (`update/0.1.0-alpha.17`), and sign-ins before and after the restart of the service and about eleven minutes later; no `update_finished` entry at the last read (C3, below).
+- **Not observed:** a boot after the update; F4.
+
 ### Open condition C3, the finishing audit entry
 
 `update_finished` is written only on a later `GET /api/v1/update` poll. In the run it was written about 13.5 min after the commit, with the time of the write and the user field "-", not the time the helper finished. This is the behaviour designed in G6.7. A proposal exists (write the entry with the helper's `finished_at` and check once at service start). The owner has not decided it; nothing was changed.
@@ -463,6 +474,8 @@ No rolling back. The audit has `update_started` (target `update/0.1.0-alpha.14`,
 **`v0.1.0-alpha.12` (class D, 2026-11-12):** the audit has `update_started` for `0.1.0-alpha.12`, and there was no `update_finished` entry when the audit was read more than 10 minutes after the update and after the reboot. By the design of G6.7 the entry is written on a later `GET /api/v1/update` poll. This is recorded as an observation; it is not decided, and nothing was changed.
 
 **`v0.1.0-alpha.14` (class D, 2026-11-27):** the audit has `update_started` for `0.1.0-alpha.14`, and no `update_finished` entry at the last read in this session; the same observation, not decided.
+
+**`v0.1.0-alpha.17` (class D, 2026-11-28):** `update_started` for `0.1.0-alpha.17`, and no `update_finished` entry about twelve minutes after the update, after a later sign-in; the same observation, not decided.
 
 ### Kit false stops and observations
 
