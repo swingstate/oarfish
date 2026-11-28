@@ -63,7 +63,7 @@ The server creates a **correlation ID** for each request (64 bits, hexadecimal) 
 
 The write load is an **estimate**: about 250 bytes per entry and below 10 KB per day in normal use. G5.1 measures it on the Pi (`write_bytes` in `/proc/<pid>/io` over 24 hours, as AT-022 does for the dashboard) and records the result.
 
-**E8. The listen guard stays; remote access is a separate design.** G5.1 stays loopback-only. The listen guard of D-C29 and D-C40 is unchanged: the binary refuses any `-listen` that is not a literal loopback IP address with a port. Until HTTPS and LAN access are designed, remote access happens through an SSH tunnel.
+**E8. The listen guard stays; remote access is a separate design.** G5.1 stays loopback-only. The listen guard of D-C29 and D-C40 is unchanged: the binary refuses any `-listen` that is not a literal loopback IP address with a port. Until HTTPS and LAN access are designed, remote access happens through an SSH tunnel. (Pointer, DB1: changes with TR1, D-C105, [ADR 0012](0012-lan-access-https.md), Proposed.)
 
 This opens item **D-D10**: no gate owns LAN access and HTTPS/TLS. It needs its own design stop before the MVP release, not before G6. Constraints for that design (not decisions): low friction for users, secure by default, no mandatory cloud service or Tailscale, and the authentication of this ADR must keep working unchanged on top of TLS. Candidate directions, listed neutrally and **not chosen here**: a self-signed certificate whose fingerprint the UI shows; a certificate provided by an optional plugin; a reverse proxy configured by the administrator.
 
