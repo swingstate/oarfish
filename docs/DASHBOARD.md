@@ -173,7 +173,7 @@ Top to bottom: a summary strip (host name, board and SoC, OS, uptime, support st
 
 ## Listen guard (D-C29)
 
-The binary starts only if `-listen` is a literal loopback IP address with a port: `127.0.0.0/8` or `[::1]`. It refuses an empty host (`:8484`), the unspecified addresses, every other IP address, every host name including `localhost` (the message says to use `127.0.0.1`), a zone, an IPv4-mapped IPv6 address, and port `0`. There is no override flag and no environment variable. The error is logged and the exit status is 1. The default and the systemd unit stay `127.0.0.1:8484`. G5.1 does not change this: a non-loopback address stays refused until LAN access and HTTPS are designed (D-C48, open item D-D10). (Changes with TR1: D-C105, [ADR 0012](adr/0012-lan-access-https.md), Proposed.)
+The binary starts only if `-listen` is a literal loopback IP address with a port: `127.0.0.0/8` or `[::1]`. It refuses an empty host (`:8484`), the unspecified addresses, every other IP address, every host name including `localhost` (the message says to use `127.0.0.1`), a zone, an IPv4-mapped IPv6 address, and port `0`. There is no override flag and no environment variable. The error is logged and the exit status is 1. The default and the systemd unit stay `127.0.0.1:8484`. G5.1 does not change this: a non-loopback address stays refused until LAN access and HTTPS are designed (D-C48, open item D-D10). (Changes with TR1: D-C105, [ADR 0012](adr/0012-lan-access-https.md), accepted, D-C106.)
 
 ## Requirement to test
 
