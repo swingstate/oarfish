@@ -33,8 +33,8 @@ Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspbe
 
 | Step | Scope and status |
 |---|---|
-| (design block) DB1 | On paper, ADRs only: **D-D10** LAN access and HTTPS without an SSH tunnel, with the update health over the person's path and commit-confirmed network and certificate changes (D-C101 item 4), the twelve loopback assumptions of the interim assessment, the login limiter lockout (finding F-5 item 1) and the inputs of D-D10; **D-D12** an offline root key per maintainer and a threshold (for example 2 of 3) that signs the list of valid release keys; **the privileged system service** (D-C101 items 2 and 3, and the operations and display of OS and kernel updates (OSU1): one service or two with a common pattern, a catalogue that grows without an installer run and covers G9, G10 and the OS and kernel updates of OSU1 (operations and display), the authentication of root actions, the reboot loop of ADR 0011 "Risks"). Not started. |
-| (transition) TR1 | One transition that implements D-D10, D-D12 and the layout of the privileged service, so that no device needs the installer again after it (D-C101 items 1 and 3). Not started. |
+| (design block) DB1 | On paper: [ADR 0012](adr/0012-lan-access-https.md) LAN access with HTTPS (D-D10), [ADR 0013](adr/0013-release-keys.md) release keys with offline root keys (D-D12) and [ADR 0014](adr/0014-privileged-system-service.md) the privileged system service with the OS and kernel updates of OSU1. The owner's decisions of 2026-11-28 are D-C105 (specification 0.4.8). Drafts open, PR #77. |
+| (transition) TR1 | One transition that implements D-D10, D-D12 and the layout of the privileged service, so that no device needs the installer again after it (D-C101 items 1 and 3). Not started (drafts: ADR 0012 to 0014). |
 | (design stop) F1, (task) F2 | Files, read-only: the first fixed roots, block list, size limit and acceptance criteria with an ADR, then the implementation; root reading through typed operations after authentication (D-C101 item 5; D-C75). Not started. |
 | (design stop) H1 | The settings store only, which SET1 needs (D-C101 item 6; D-C73). Input from S1: the medium is an SD card, the idle write baseline is about 392 KB per hour. Not started. |
 | (task) SET1 | Settings page in the light procedure (one PR, short row, no ADR amendment unless root code changes): language (D-C77, ORB-GEN-006), the off switch of the update notice (D-C68), later the certificate fingerprint (ORB-SEC-011). Depends on H1. Not started. |
@@ -45,7 +45,7 @@ Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspbe
 | G9 | Tailscale plugin, installed through the GUI by a typed privileged operation, with its own design stop (D-C75). |
 | G11 | Oarfish Assist, read-only MVP; it never gets root (D-C101 item 2). |
 | (task) VR1 | Visual refresh of the UI, including U2 (theme switch and header); U2 has no row of its own (D-C103). Not started. |
-| (task) OSU1 | OS and kernel updates through the GUI (ORB-OSU-001 to ORB-OSU-003, D-C101, D-C103): design in DB1, build after TR1. Not started. |
+| (task) OSU1 | OS and kernel updates through the GUI (ORB-OSU-001 to ORB-OSU-003, D-C101, D-C103): design in DB1, build after TR1. Not started (draft: ADR 0014 S6). |
 | (task) VER1 | Evidence for the status Verified (specification 3.6, 16 item 8), under the rules of [`VERIFIED.md`](VERIFIED.md) (D-C103); part of the G13 acceptance. Not started. |
 | G13 | Hardening and MVP acceptance. |
 
