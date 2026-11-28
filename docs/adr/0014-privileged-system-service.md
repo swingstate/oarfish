@@ -1,0 +1,248 @@
+# ADR 0014: The privileged system service: two processes with one pattern, short-lived workers, a signed catalogue, the administration mode at the root side, and OS updates
+
+- Status: **Accepted** (2026-11-28, accepted by the owner in chat with the changes of the second review of 2026-11-28; D-C108, [amendment A1](#amendment-a1-owner-decisions)). Nothing is implemented.
+- Rests on D-C101 items 1 to 3, D-C103 item 4 and D-C105 items 5 and 6. Amends [ADR 0010](0010-update-helper.md) and [ADR 0011](0011-privilege-broker.md) when TR1 implements it
+- Written against: `main` at commit `7da4e2678c3b74ccb9b859497f96a0203276cfc5` (merge of PR #76), release `v0.1.0-alpha.17`
+- The root-level part is implemented by TR1 (S5), the unit generator and the `sysusers` step by G8, the operations of OSU1, F2, G9 and G10 by their own steps
+
+Labels as in [ADR 0012](0012-lan-access-https.md#how-to-read-this-adr); since the acceptance a proposal is decided design that is not implemented yet. Findings "F-n" are those of the interim assessment of 2026-11-27 (private, not in the repository).
+
+## Context
+
+| # | Statement | Source |
+|---|---|---|
+| P1 | Two root programs, socket-activated, standard library only, empty capability set: the update helper (writes below `/opt/oarfish`) and the broker (no writable path, no network) | **Fact** ADR 0010 and 0011, "Current state" |
+| P2 | The broker's limits: 16 MiB soft memory limit, `MemoryMax=32M`, `RuntimeMaxSec=300`, 100 s per operation, one mutating operation at a time, 256 KiB output | **Fact** `backend/cmd/oarfish-broker/main.go:48-57`, `systemctl.go:23`, `install/oarfish-broker.service` |
+| P3 | The password and every confirmation are checked only in the unprivileged service; a process that runs as `oarfish` can do everything the broker and the helper offer | **Fact** ADR 0011 B4, TB1; ADR 0010 T1 |
+| P4 | One power operation per broker lifetime, kept in memory, so once per boot, every boot (F-12) | **Fact** `backend/cmd/oarfish-broker/broker.go:21`, `:350-365`; ADR 0011 "Risks" |
+| P5 | A new root file, unit or user needs an installer run: two bundle shapes, links made by the installer only (F-3) | **Fact** `backend/internal/relverify/manifest.go:167-173`, ADR 0010 U15 rule 3 and 8 |
+| P6 | `apt-get -s upgrade` as an unprivileged user takes 6.7 s (`apt list --upgradable` 5.4 s); `apt-get -s dist-upgrade` peaks at 111 MB resident; the device has 415 MB | **Device observation (DB1)** |
+| P7 | The package lists are from 2026-10-22, about five weeks old, and the simulation says "0 upgraded". `apt-daily.timer` and `apt-daily-upgrade.timer` are active, but no `APT::Periodic` setting exists and `unattended-upgrades` is not installed, so nothing refreshes the lists | **Device observation (DB1)**. It confirms the assumption of [`UBUNTU_PROBE.md`](../UBUNTU_PROBE.md) U6 for this image |
+| P8 | Kernel, boot and firmware packages here: `linux-image-rpi-v8`, `linux-image-rpi-2712` and their versioned packages, `linux-base-*`, `raspi-firmware`, `rpi-eeprom`, `firmware-*`, `initramfs-tools*`. No `/run/reboot-required`, no `needrestart` | **Device observation (DB1)** |
+| P9 | The origins in the package lists name the security archive (`l=Debian-Security`) | **Device observation (DB1)** |
+| P10 | Ubuntu: security updates daily by unattended-upgrades, `needrestart` installed, kernel `linux-raspi`, no swap | [`UBUNTU_PROBE.md`](../UBUNTU_PROBE.md) U5, U6 |
+| P11 | The helper may manage Oarfish releases only, without package access (ORB-UPD-007); the helper and the web process are strictly apart (10.1 item 7) | **Fact** specification 6.12, 10.1 |
+
+A package installation needs the network, almost every path, real capabilities, minutes and more than 100 MB (P6). The broker's sandbox (P2) forbids all of it, on purpose (F-4).
+
+## Decisions proposed
+
+### S1. One service or two
+
+**Two processes stay, with one pattern, and the heavy work moves into short-lived workers.** "The privileged system service" of D-C101 is the name for all three parts together.
+
+| Part | Role | Changes |
+|---|---|---|
+| **Update helper** | Oarfish releases and the component set, recovery at boot | Keys (ADR 0013), LAN health (ADR 0012), reads the grant of S3 |
+| **Broker** | The only door for every other root operation: peer check, catalogue, grant, limits, journal line. Does small operations itself (systemd calls), starts a worker for the rest | Catalogue (S2), grant (S3), workers |
+| **Workers** | One transient systemd unit per running operation, one program per class, with the sandbox of that class; ends when the operation ends | New |
+
+- **Why not one process.** The helper must be able to repair a broken broker and must not depend on it at boot (ADR 0010 U7); ORB-UPD-007 keeps package access out of it (P11); and one process would need the union of all sandboxes. **Why not one program per feature,** which D-C101 item 1 rejects: the broker is the single door with one protocol, one catalogue, one authentication and one audit shape. A worker has no socket and no protocol; it gets its typed request from the broker on standard input and writes a typed result.
+- **How a worker starts.** The broker runs `/usr/bin/systemd-run` with a fixed argument list per class, compiled in: unit name `oarfish-op-<class>.service`, the program `/opt/oarfish/components/active/oarfish-worker <class>`, `--property=` lines for the sandbox, memory, time and `Nice`. No part of it comes from a request. A worker lives in its own control group, so it survives the broker's idle exit and a restart of the service, and `dpkg` is not cut off by either.
+- **Classes at the start:** `packages` (network, writes the system, package capabilities; `RuntimeMaxSec` 60 min), `hostread` (no network, everything read-only, the host's mounts visible), `netread` (`AF_NETLINK` only). Later: `files` (F2), `tailscale` (G9), `containers` (G10), each with its own design stop. **A worker that only reads runs without root where it can** (`DynamicUser=yes`, no capability): `os.plan` and `os.auto_status` (the simulation works unprivileged, P6) and `network.wifi` (**Assumption**: the nl80211 read needs no capability; checked by the step that builds it). `storage.mounts` stays root, because it reads the mount table of another process. **`MemoryMax=` does not take effect on the reference image** (ADR 0011 A4), so the memory bounds of the workers are text there; the bound that works is one package operation at a time and the memory check before it (S6).
+- The pattern both root programs share stays a pattern, not shared request code (ADR 0010 U2 rule 5): socket and peer check, one JSON line, closed codes, fixed argument shapes, a test that compares the lists with the ADR.
+
+Alternatives: *one always-running daemon* (resident memory, ADR 0010 U1); *widening the broker's sandbox* (every small operation would then run with package rights); *a unit file per worker class in `/etc`* (S5 makes it possible, but a transient unit needs no file); *PackageKit* (not installed, P8; a resident D-Bus service with its own policy); *polkit rules for the service* (rejected by ADR 0011).
+
+### S2. The catalogue
+
+- **Operations are code.** An operation is a name, a typed argument struct with validators, a class, a risk level, the proof it needs (S3) and its fixed programs. It is compiled into the broker and the worker. **No file, plugin, model or server can define one**; there is no field for a command, a program or a free path (ORB-SEC-012, AGENT_RULES 5.1).
+- **`catalogue.json`** in the component set is the readable description of the same table: `catalogue_version`, and per operation name, version, class, risk and proof. A test keeps it equal to the code. The broker's `status` answers with the version and the names.
+- **It grows with a component update:** signed by the component key (ADR 0013 R1), second confirmation, `known-good` and rollback as today. No installer run, because the workers are one program in the set and the sandboxes are compiled in.
+- **Unknown is refused.** An unknown operation is `operation_unknown`, an unknown argument or version `bad_request`. The service shows a function only when the running broker names its operation (ORB-GEN-004), so an older broker after a rollback hides it instead of failing.
+- **Plugins** (G8) get operations through the capability check of ADR 0011 B7. It is a boundary only if plugins run under their own uid (F-6); that is G8's decision. An assistant plugin never gets an operation that changes something (ORB-SEC-012).
+
+### S3. The administration mode (D-C105 item 5)
+
+**Where the 15 minutes are kept: at the root side.** With LAN access on, the process that faces the network should not be the only place that decides whether a root action is allowed (P3). What that buys, and what it does not, is said after the table below.
+
+1. The person enters the password once. The service passes it to the broker (`admin.open`); the broker checks it against a **root-owned verifier** `/var/lib/oarfish-broker/verifier` (0600, an Argon2id PHC string of its own).
+2. On success the broker makes a 256-bit **grant**, stores its SHA-256 and the deadline (`CLOCK_BOOTTIME`, now + 15 minutes) in `/run/oarfish-broker/grants/` (root-owned, tmpfs, and kept when the broker exits; a `RuntimeDirectory=` is removed at stop, so this needs another way, checked by the spike of S5) and returns the grant. The service keeps it in the memory of that session only, never in the browser.
+3. Every operation that changes something carries the grant. The broker checks it; **the helper checks the same file** before `activate`. At most 8 grants (the session maximum).
+4. **15 minutes from the password, not extended by use.** Afterwards the page asks again when the next action needs it. A running operation is not interrupted.
+
+| Ends it early | How |
+|---|---|
+| Sign-out, session expiry, eviction | The service sends `admin.close`; even if it did not, the grant is gone with the session memory |
+| Password change | The broker deletes **all** grants when it replaces the verifier |
+| Restart of the service (also by an update) | Session memory is gone; the service sends `admin.close_all` at start |
+| Reboot | `/run` is empty |
+| The person | Button "Administrationsmodus beenden" |
+
+- **The verifier.** Written by `admin.enroll` when none exists (first setup, and once on a device that already has an account, at the next password entry). Replaced only by `admin.change` with the old password. Lost password: the documented recovery as root deletes both files ([`AUTH.md`](../AUTH.md#lost-password)). First enrolment trusts the service of that moment; stated.
+- **Cost.** The broker links `golang.org/x/crypto/argon2`, the module that is already reviewed for the service (D-C49); that is **a third-party package in a root program**, which ADR 0011 B1 excluded, so it needs the owner's word. The hash needs 19 MiB for about 0.45 s; the soft limit of 16 MiB (P2) is raised for it, and the memory is returned. Only one of the two sides hashes for one password entry.
+- **Limiter at the root side:** from the 5th consecutive wrong password 1 s, doubling to 1 minute, in `/run`. The LAN cannot reach it without a session; the lanes of [ADR 0012 N6](0012-lan-access-https.md#n6-the-login-limiter) come before it.
+- **What the page shows.** In the header, while it is open, "Administrationsmodus, noch 12 Min." with the button to end it. An action that needs it opens the password dialog once and then goes on with the action. Reading a state never needs it.
+
+**Which actions need what**
+
+| Level | Actions | Proof |
+|---|---|---|
+| State | operations without arguments that only report a state (`os.plan`, `os.auto_status`, `storage.mounts`, `network.wifi`, plugin status and lists) | session |
+| Content | reading content as root (`files.*`, `containers.inspect`, `.logs`) | administration mode |
+| Change | start, stop, restart of a service; refresh of the package lists; OS updates of the ordinary groups; Oarfish update; plugin installation | administration mode, and one click on a dialog that says what happens |
+| Extra | shutdown; component update (the existing second dialog); kernel, boot and firmware updates | administration mode, and a second, separate dialog that names the consequence |
+| Commit-confirmed | network and certificate settings | administration mode, and the confirmation within 3 minutes ([ADR 0012 N8](0012-lan-access-https.md#n8-the-setting-and-commit-confirmed-changes)) |
+
+**This changes accepted rules:** the fresh password for reboot and shutdown (D-C87 item 7) and for the Oarfish update (ADR 0010 Q3, D-C55) becomes the administration mode; service actions, today one click without a password (D-C87 item 7), need it. A reboot is a click within it (D-C105 item 6). The level "State" reads ORB-SEC-012 so that a report without arguments is not a root **action**; the specification does not say this, so it is part of D-DRAFT-DB1-29 and needs a sentence in ORB-SEC-012 if accepted.
+
+**What the root side protects against, and what not (second review, H3).** The password of the mode is the password of the sign-in. A service that is taken over sees it at the person's next sign-in, can keep it, and can then call `admin.open` itself at any time, at night and after every boot. The root side therefore does **not** protect against a service that has captured the password. It does protect: against a logic error of the service that would run a root action without the mode; against a stolen or left-open session; and in the window between a takeover and the person's next sign-in, in which the attacker has no grant. TB1 and T1 shrink by that, not more. The price: third-party code in a root program, a second password store, and TP6. The owner accepted it with this knowledge (A1). The remedy after a takeover is a new installation.
+
+Alternatives: *the 15 minutes in the service's session* (simple, no new code as root, but P3 stays, now with LAN exposure; the fallback if the owner does not want Argon2id in a root program); *a password per dangerous action* (D-C105 decided otherwise); *a sliding window* (an open tab would keep it open).
+
+### S4. First list of operations
+
+Names are proposals; each step fixes its own in its amendment. Risk: **L** reads, **M** changes something that can be undone, **H** can cut access, or is close to root.
+
+| Operation | Step | Class | Arguments | Risk | Note |
+|---|---|---|---|---|---|
+| `admin.enroll`, `.open`, `.close`, `.close_all`, `.change` | TR1 | broker | password(s), grant | H | S3 |
+| `service.start`, `.stop`, `.restart`, `system.reboot`, `system.poweroff` | exist | broker | as ADR 0011 | M, H | now with a grant |
+| `os.refresh` | OSU1 | `packages` | none | M | `apt-get update` |
+| `os.plan` | OSU1 | `packages` (read-only variant) | none | L | simulation, writes the plan file |
+| `os.apply` | OSU1 | `packages` | plan id, group (`security`, `regular`, `system`) | H | S6 |
+| `os.repair` | OSU1 | `packages` | none | M | `dpkg --configure -a` after an interruption |
+| `os.auto_status` | OSU1 | `hostread` | none | L | the system's own automatic updates |
+| `storage.mounts` | after TR1 | `hostread` | none | L | S7 |
+| `network.wifi` | after TR1 | `netread` | none | L | SSID, one nl80211 read (ADR 0012 N10) |
+| `mdns.install` | later | `packages` | none | M | one fixed responder package per OS adapter, where none answers (ADR 0012 N2) |
+| `files.list`, `files.read` | F2 | `files` | root id from a compiled-in list, relative path, offset | **H** | The only operations with a path (F-10): resolved beneath the root without following links out, block list, size limit, masking (ORB-FIL-001 to -004). F1 decides the roots |
+| `tailscale.install`, `.remove` | G9 | `packages` | none | H | one pinned source and key, compiled in |
+| `tailscale.status`, `.login_start`, `.up`, `.down`, `.logout` | G9 | `tailscale` | flow id | H | The service never becomes an operator of the daemon; a login into a foreign network is a way in (F-4): the login address is shown and confirmed |
+| `containers.list`, `.inspect`, `.logs` | G10 | `containers` | engine, container id | M | environment values are never returned (F-4, secrets) |
+| `containers.start`, `.stop`, `.restart` | G10 | `containers` | engine, container id | M | |
+| `containers.deploy` | G10 | `containers` | template id, typed values | **H** | The engine socket is root (R-09): fixed templates only, no mounts, privileges or host network from a request |
+
+**Never in the catalogue:** a shell, a command line, a program name, an environment, a free path, a unit file, a package name chosen by the request, a package source from a request (ORB-SEC-012). The web terminal of D-C101 item 1 would be a plugin with its own decision, not an operation.
+
+### S5. What TR1 puts in place at root level
+
+So that no device needs the installer again (D-C101 item 1, F-3). With the open set form and `systemd-run`, a later component update can bring every further root-level piece itself, so TR1 puts in place only what cannot come later:
+
+| Item | What | Why |
+|---|---|---|
+| Root public keys, threshold, list | ADR 0013 R6 | cannot be added later |
+| Component set, open form | The manifest lists the files of the set; the helper accepts every name of the pattern `oarfish-*` and `catalogue.json`, at most 16 files, modes 0644 and 0755, with the set hash and the number of ADR 0013 R1 (name, mode and SHA-256 of every file). The closed list of seven goes | new programs without a new bundle shape |
+| Workers through `systemd-run` | `oarfish-worker` in the set; the sandbox tables in the broker | S1 |
+| Existing links | The six unit links, the two in `/usr/libexec` and the wants links stay as they are | nothing else needs `/etc` in TR1 |
+| Directories | `/var/lib/oarfish-broker/` (root, 0700), the grant directory (root, tmpfs, kept across the broker's exit), `/var/lib/oarfish-broker/public/` (0750 `root:oarfish`, result files the service may read), the workers' request and result directory (root, 0700) | S3, S6 |
+| Helper unit | `IPAddressAllow=` for the private ranges | ADR 0012 N9 |
+| Broker unit | state directory, memory for Argon2id, permission to start transient units | S1, S3 |
+| Service | settings file, TLS directory | ADR 0012 |
+
+**Moved to G8, with a spike of their own:** the unit generator and the `sysusers` step. TR1 has no user for either, and the generator would run early as root at every boot.
+
+**How a later component update adds a persistent unit or a system user without the installer.** A later set brings a worker class `setup` whose sandbox (compiled into the broker of that set, signed by the component key) has write access to **exactly one target**: for a unit, the link names of a compiled-in list in `/etc/systemd/system`, pointing into `components/known-good`; for a user, the one file `/etc/sysusers.d/oarfish.conf`, after which it runs `/usr/bin/systemd-sysusers` on that file only (names with the prefix `oarfish-`, no login shell, no fixed id). The helper starts it through the broker after the component commit, like any worker. If G8 prefers the generator, it writes only unit texts compiled into itself and reads no unit file; then it can stay below 200 lines.
+
+**Device spike before TR1 is built** (as G6.1 and G7.1 were), for systemd 257 and 255:
+
+1. `systemd-run` works for root under the broker's sandbox, and which capability it needs.
+2. The grant directory survives the end of the broker (idle exit, `RuntimeMaxSec`); a `RuntimeDirectory=` is removed at stop, so it needs another place or `RuntimeDirectoryPreserve=` (second review, M7).
+3. A worker's request and result do not depend on a living broker: the request is a file the broker writes before the start, the result a file the worker writes; broker and service read the result later (M7).
+4. A worker of 60 minutes is not ended by the broker's `RuntimeMaxSec=300`, because it is its own unit.
+
+If one fails, TR1 stops for an owner decision; the answer must not silently become a capability (ADR 0010 U10).
+
+### S6. OS and kernel updates (OSU1; D-C105 item 6, ORB-OSU-001 to -003)
+
+**Nothing happens by itself.** Oarfish has no timer for it; looking, refreshing and installing are clicks.
+
+- **How the service gets the list without running a program.** The worker runs the simulation and writes `os-plan.json` into `/var/lib/oarfish-broker/public/`; the service reads that file. The plan holds: a plan id (SHA-256 of the sorted package changes), the time, **the age of the package lists**, per package name, installed and new version, origin, group and download size, the sums, the disk space needed and free, packages held back, and whether a reboot is expected.
+- **Age first.** P7 shows why: five-week-old lists say "0 updates". The page never says "up to date" from old lists. It says when the lists were refreshed and, beyond 24 hours, "Stand unbekannt" with the button to refresh (`os.refresh`).
+- **Shapes (Assumption, from memory; OSU1 checks them on the device before it builds).** `apt-get update`; the simulation `apt-get -s --with-new-pkgs upgrade` (the `Inst` lines carry the origin, P9); `apt-get --print-uris` for the sizes. `upgrade` cannot be limited to the packages of a plan or a group (second review, M8), so the installation is likely `apt-get -y --no-remove install <package>=<version> ...` with exactly the packages and versions of the plan and the group, cleared environment, `DEBIAN_FRONTEND=noninteractive`, `--force-confdef` and `--force-confold`. "Never removes a package" must then be shown by `--no-remove` and by the re-simulation, not by the verb. A new kernel is a new package (P8) and is named in the plan. `dist-upgrade`, release upgrades, removing and choosing packages are not offered.
+- **Plan before the click (ORB-OSU-002).** The page shows groups, packages, download size and the reboot need. `os.apply` takes the plan id and a group; the worker simulates again, and a different result is `plan_changed` with nothing installed.
+- **Groups.** `security`: origin of the security archive (Debian-Security; on Ubuntu the `-security` pocket and ESM). `regular`: the rest. `system`: kernel, boot loader and firmware, by compiled-in name patterns **per OS adapter**, whatever the origin, also when it is a security update, and marked as such:
+
+  | OS adapter | `system` patterns |
+  |---|---|
+  | Raspberry Pi OS | `linux-image-*`, `linux-base*`, `linux-headers-*`, `raspi-firmware`, `rpi-eeprom*`, `firmware-*`, `initramfs-tools*` |
+  | Ubuntu | `linux-raspi*`, `linux-image-*`, `linux-modules-*`, `linux-headers-*`, `linux-firmware*`, `flash-kernel`, `u-boot-*`, `rpi-eeprom*`, `initramfs-tools*` |
+
+- **`system` apart (ORB-OSU-003).** Own section, own extra dialog, installed alone. Offered only when the board profile and OS adapter allow it (a new profile capability; at first the reference profile with Raspberry Pi OS); elsewhere it is shown **read-only** with the reason. **The worker checks it itself**, because the profiles live in the service binary: it reads the board model from the device tree and the OS from `/etc/os-release` and compares them with a compiled-in list of allowed combinations. Checks before: free space on `/boot/firmware` and `/`, no under-voltage flag where one can be read, no Oarfish update. An EEPROM boot loader is never flashed by an Oarfish action; where the package does it at the next boot, the dialog says so.
+- **Memory (P6, ORB-NFR-002).** `apt` and `dpkg` are programs of the operating system that a worker starts; the proposal is that they do **not** count against the 80 MB of the Oarfish process set (ORB-NFR-002), like other system programs (the idea of ORB-NFR-017). The specification does not say so, and ORB-OSU-001 asks for the display "innerhalb des Speicherbudgets"; both places are in the list of amendments and are decided with OSU1. One package operation device-wide; refused during an Oarfish update and the other way round (the same shared lock as ADR 0011 B6). `Nice` and idle I/O class. On a device without swap (P10) the plan step checks the available memory first and says "not enough memory" instead of starting. *Estimate:* an installation needs no more than the simulation plus `dpkg`; OSU1 measures it.
+- **While it runs.** The service shows phases and package counts from a progress file, no raw output. A lost browser, a restart of the service or the end of the administration mode does not stop it. Inputs for OSU1: `needrestart` on Ubuntu can restart services during the run, and a hard end after 60 minutes (`RuntimeMaxSec`) would stop `dpkg` in the middle of its work; OSU1 decides the limit and what happens at it. Output of `apt` is untrusted text: bounded, never shown as it is, kept as a file only root reads for the last run.
+- **Result check.** After the run the worker simulates again and compares installed versions with the plan: `success`, `partial` (with the packages), `failed`, `interrupted`. After a power cut `dpkg --audit` finds half-configured packages; the page offers `os.repair`. **There is no rollback of packages**, and the dialog says so before the click (specification 4.1: "Rollback-Hinweis"): what helps is a backup, and for a kernel the previous one, if it stays installed (**Assumption**, checked by OSU1).
+- **Reboot.** Needed when the running kernel is not the newest installed one of its flavour, when `/run/reboot-required` exists (Ubuntu, P10), or after a change of group `system`. On Raspberry Pi OS nothing writes that file (P8), so the first rule carries it. After library updates the page recommends a reboot. The reboot is a click of its own (D-C105 item 6).
+- **The system's own automatic updates.** `os.auto_status` reads `apt-config dump` (periodic and unattended-upgrades settings), whether the package is installed and the time stamps of its last run. The page shows one of: "Das System installiert Sicherheitsupdates selbst" with the last run (Ubuntu, P10), or "Das System installiert nichts selbst" (Raspberry Pi OS, P7). **Oarfish neither switches them on or off nor changes their files in the MVP.** It respects them: when the package lock is held, it waits up to 60 s and then answers `os_busy` ("Das System installiert gerade selbst Updates"); it never removes a lock or ends a process. A plan made before an automatic run ends as `plan_changed`.
+
+Alternatives: *reading `/var/lib/apt/lists` and the `dpkg` status in the service* (world-readable, **Device observation (DB1)**, but more than 100 MB of text and a resolver of one's own; S1 of ADR 0008 judged it the same way); *running the simulation in the service* (possible unprivileged, P6, but 111 MB inside the service's budget and a program in the web process); *switching on unattended-upgrades for the person* (Oarfish installs nothing by itself in the MVP).
+
+### S7. The host view of mounts
+
+`storage.mounts` (class `hostread`: root, no network, `ProtectSystem=strict`, no `ProtectHome` and no private `/tmp`, so the host's mounts are visible and read-only) reads `mountinfo` and calls `statfs` for real file systems, and returns device, mount point, type, size and use. It closes the open point of SF1 (a real partition under a path that the service's sandbox hides, ADR 0008 "SF1 open"). The service keeps its own reading as the normal path and asks the broker only when `mountinfo` shows a real file system under such a path, at most once per 60 s and only while the page is open. Not part of TR1; the reference image has no such mount.
+
+### S8. The reboot loop
+
+Finding F-12, ADR 0011 "Risks" (P4). With S3 a power operation needs a grant, a grant needs the password, and a reboot deletes all grants. In addition: **no power operation in the first 180 s after boot** (`CLOCK_BOOTTIME`), so that the person always has a window to sign in. For a logic error of the service, a stolen session, or a takeover before the next sign-in, that closes the loop.
+
+**Residual risk, said plainly (second review, H3):** a taken-over service that has captured the password (S3) can open a grant after every boot and keep rebooting the device, with 180 s between the reboots. The remedy is a new installation. No persistent counter is added: it would slow the loop, not stop it, and it costs SD writes.
+
+### S9. The configuration file of 8.2
+
+**Fact:** no code reads `/etc/oarfish/config.json` (F-5 item 8). **Recommendation: 8.2 names the settings store of H1** (`/var/lib/oarfish/settings.json`, written by the service, validated and atomic, ORB-NFR-013), and the row `/etc/oarfish/config.json` is removed when TR1 lands. Reason: the settings are the service's own behaviour (language, update notice, LAN); a root write for each of them would add an operation without adding protection, because a compromised service can ignore any file. Settings that change the **system** are typed operations, not entries of a file. `/etc/oarfish/secrets/` stays (D-C47). Alternative: the privileged service writes `/etc/oarfish/config.json`; rejected for the reason above.
+
+### S10. Audit
+
+- The service stays the only writer of the audit file (ADR 0009 E7, ADR 0011 B5), one entry per root action with user, action, target, result and correlation ID. New actions: `admin_opened`, `admin_closed`, `admin_failed` (aggregated), `os_refresh`, `os_update_started`, `os_update_finished`; new targets: `admin`, `os/<group>`. Package names are not audited one by one; the entry carries the count, and the plan id links to the result file.
+- **New: a record at the root side.** Because the journal is volatile on the reference image (ADR 0010 A6) and the service is the part that may be compromised, the broker appends one line per changing operation to `/var/lib/oarfish-broker/operations.jsonl` (root, 0600, 2 files of 256 KiB): time, operation, typed target, result, correlation ID, the first 8 hexadecimal digits of the grant's hash. The service shows it read-only through `status`-like paging and marks operations without a matching audit entry. *Estimate:* below 5 KB per day.
+- Never recorded: passwords, grants, output of programs, host names, addresses (ORB-SEC-007).
+
+## Threats
+
+| # | Threat | Answer | Residual |
+|---|---|---|---|
+| TP1 | Code execution in the service | Closed catalogue; every change needs a grant, made at the root side from the password | Until the next sign-in the attacker has no grant. After it the attacker has the password (it is the sign-in password) and can open grants at will, reboots included (S8); the remedy is a new installation |
+| TP2 | A worker class is wider than its operation | One class per kind of work, sandbox compiled in, signed by the component key | `packages` is root by nature: maintainer scripts of the distribution run |
+| TP3 | Hostile package source | Only the sources the system already has; the request names no source or package | A source an administrator added |
+| TP4 | Interrupted installation | Transient unit of its own, result check, `os.repair` | A power cut during a kernel update on one SD card |
+| TP5 | The generator breaks the boot (G8, if it comes) | Runs from `known-good`, ends with success, no links on error | systemd behaviour until the spike |
+| TP6 | The root verifier and the account disagree | Changed in one flow, the root side first; a mismatch is shown with the recovery | A crash between the two writes: the old password opens one, the new one the other, until the change is repeated |
+| TP7 | Plugin reaches the broker | Peer uid and capability (G8) | Open until G8 (F-6) |
+
+## Amendments this ADR needs when accepted
+
+ADR 0011 (B1, B2, B4, B5 and D-C87 item 9: the broker also writes `operations.jsonl`, B6: a worker takes the shared lock, B7, B8, TB1, "Risks"), ADR 0010 (U2 lists and rule 5 as a pattern, U5 bundle shape, U9 and Q3, U15 rules 2 and 3, A20), ADR 0009 (A7, new values), D-C49 (the argon2 package in the broker), D-C55 and D-C87 items 7 and 8, specification 6.11 (ORB-SEC-012, state reports: made in 0.4.8 with D-C108), 8.1, 8.2, 8.6, 6.4 (ORB-OSU-001: the condition "ohne Programmaufruf" is met for the service only, and "innerhalb des Speicherbudgets") and 11 (ORB-NFR-002: whether `apt` counts). None except the ORB-SEC-012 sentence is made by DB1; TR1, G8 and OSU1 make them with the code.
+
+## Draft decisions for the owner (as proposed; decided in A1)
+
+| # | Draft decision | Recommendation |
+|---|---|---|
+| D-DRAFT-DB1-25 | One service or two | Helper and broker stay two with one pattern; heavy work in transient workers that the broker starts |
+| D-DRAFT-DB1-26 | Catalogue | Operations are compiled code, described in a signed `catalogue.json`, grow with a component update, unknown is refused |
+| D-DRAFT-DB1-27 | Where the administration mode is kept | At the root side: verifier and grants of the broker, 15 minutes fixed; the helper checks the same grant |
+| D-DRAFT-DB1-28 | Argon2id in the broker | Allow `golang.org/x/crypto/argon2` in this root program (needed for 27) |
+| D-DRAFT-DB1-29 | Which actions need what | The table of S3: a state report needs the session only, reading content as root and service actions need the mode, reboot is a click within it, shutdown, component and kernel updates have an extra dialog |
+| D-DRAFT-DB1-30 | First list of operations | The table of S4 as the frame; each step fixes its own |
+| D-DRAFT-DB1-31 | Root level of TR1 | The table of S5: open component shape, unit generator from `known-good`, `sysusers` step, directories; a device spike before the build |
+| D-DRAFT-DB1-32 | OS updates: list and plan | Worker simulates and writes a plan file; list age shown first; only the packages of the plan; never a removal |
+| D-DRAFT-DB1-33 | Kernel, boot loader, firmware | Own group by name patterns per OS adapter, own dialog, only where the profile allows, otherwise read-only |
+| D-DRAFT-DB1-34 | The system's automatic updates | Show and respect, never change; wait 60 s for the lock |
+| D-DRAFT-DB1-35 | Host view of mounts | Read operation `storage.mounts` after TR1, only when needed |
+| D-DRAFT-DB1-36 | Reboot loop | Closed by the grant, plus no power operation in the first 180 s after boot |
+| D-DRAFT-DB1-37 | `/etc/oarfish/config.json` | 8.2 names the settings store; the row goes with TR1 |
+| D-DRAFT-DB1-38 | Audit | Service audit as today, plus a small root-owned record of changing operations |
+
+## Not decided here
+
+- The plugin process model and the uid of plugins (G8), the design stops of F1, G9 and G10 and their final operation lists.
+- Network changes through the GUI (Wi-Fi is behind the MVP, 4.3); the commit-confirmed pattern with the timer at the root side is named in ADR 0012 N8 only.
+- Switching the system's automatic updates on or off, release upgrades, choosing or removing packages.
+- A kernel update on boards other than the reference profile; Ubuntu execution before G12 (shown read-only until then is the likely answer of OSU1).
+- The wording of texts and the place of the pages (OSU1, VR1).
+- Everything marked as an assumption in S5 and the memory of a real installation: the spike before TR1, and OSU1.
+
+## Amendment A1: owner decisions
+
+Accepted by the owner in chat on 2026-11-28 after the review in chat and the second review of 2026-11-28 (private, not in the repository), recorded as **D-C108**. The body above already carries the changes.
+
+- **As recommended:** D-DRAFT-DB1-25, 26, 29, 30, 34, 35, 37, 38. With 29 the level "State" is part of ORB-SEC-012 (specification 0.4.8).
+- **With changes:**
+  - **27, 28:** the administration mode stays at the root side with Argon2id in the broker; S3, S8 and TP1 now say what it protects against and what not; the lifetime of grants and workers is on the spike list (S3, S5; second review H3, M7).
+  - **31:** split. TR1 puts in place the root keys, the open set form with the hash of ADR 0013 R1, `systemd-run` for workers and the directories; the unit generator and the `sysusers` step move to G8 with their own spike; S5 shows how a later component update adds a persistent unit or a system user (M6, M1, M7).
+  - **32:** the `apt` shapes are assumptions to be checked on the device in OSU1 (install of the plan's packages with versions and no removal); one sentence on ORB-NFR-002, and both places in the list of amendments (S6; M8, M9).
+  - **33:** the worker checks that the combination allows the group `system` (S6; N10).
+  - **36:** 180 s after boot stays; the claim is corrected and the residual risk named (S8; H3).
+- **Also applied:** reading workers without root where possible (S1; N2); the operation `mdns.install` as a later entry (S4; N3); the missing amendments of ADR 0011 B5, B6 and D-C87 item 9 (N4); `MemoryMax=` not effective on the reference image, and `needrestart` and the 60-minute limit as inputs for OSU1.
+- **Not adopted:** PBKDF2 instead of Argon2id for the verifier (second review, hint).
+
+Nothing of this is implemented. Nothing is Verified.

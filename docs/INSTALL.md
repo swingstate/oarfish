@@ -119,7 +119,7 @@ journalctl -u oarfish -e          # the log
 curl http://127.0.0.1:8484/healthz   # {"status":"ok","version":"...","pid":...}
 ```
 
-Oarfish listens on `127.0.0.1:8484` only. That means: only programs on the device itself can reach it. This is on purpose: the login of Gate G5.1 protects the GUI, but LAN access and HTTPS are not designed yet (D-D10), so it must not be reachable from the network, and the installer never opens it.
+Oarfish listens on `127.0.0.1:8484` only. That means: only programs on the device itself can reach it. This is on purpose: the login of Gate G5.1 protects the GUI, but LAN access and HTTPS are not designed yet (D-D10), so it must not be reachable from the network, and the installer never opens it. (Changes with TR1: D-C105, [ADR 0012](adr/0012-lan-access-https.md), accepted, D-C106.)
 
 The program also enforces this, and Gate G5.1 does not lift it (D-C48): it refuses to start when `-listen` is anything but a loopback IP address with a port (`127.0.0.1:8484`, another `127.x.x.x` address or `[::1]:8484`). An empty host (`:8484`), the unspecified addresses, any other IP address and host names such as `localhost` are refused with a message and exit status 1; there is no option or environment variable to override it. In the log: `oarfish refuses to start`.
 

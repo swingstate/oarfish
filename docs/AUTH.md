@@ -4,7 +4,7 @@ Gate G5.1 adds one local administrator account, server-side sessions, CSRF, orig
 
 **Status: implemented and tested** with Go and jsdom tests and in CI (including an arm64 container under qemu). **Measured on one device**: the owner ran the checks of [Measurements and checks on the device](#measurements-and-checks-on-the-device) on the reference device (one Raspberry Pi Zero 2 W Rev 1.0, Debian 13 (trixie) arm64, kernel `6.18.50+rpt-rpi-v8`) with `v0.1.0-alpha.6`, and the results are recorded there. Every device number in this document is labelled as measured on the reference device; a number without that label is still an estimate. The reference device stays at the support status Compatible. What is **not** covered is listed under [Verification status](#verification-status), and four open observations are under [Open observations from the device run](#open-observations-from-the-device-run). This document records evidence; Gate G5.1 passed on 2026-11-02, on the owner's decision after reviewing it.
 
-Oarfish still listens on loopback only (D-C48): nothing here opens the device to the network. Remote access stays an SSH tunnel until LAN access and HTTPS are designed (D-D10).
+Oarfish still listens on loopback only (D-C48): nothing here opens the device to the network. Remote access stays an SSH tunnel until LAN access and HTTPS are designed (D-D10). (Changes with TR1: D-C105, [ADR 0012](adr/0012-lan-access-https.md), accepted, D-C106.)
 
 ## Contents
 
