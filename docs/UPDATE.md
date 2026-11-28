@@ -462,9 +462,9 @@ No rolling back. The audit has `update_started` (target `update/0.1.0-alpha.14`,
 
 **The GUI update from `v0.1.0-alpha.16` to `v0.1.0-alpha.17`** (class D, production key, 2026-11-28; one device, the Raspberry Pi OS card, one browser, not Verified):
 
-- **The owner's observation:** the owner started the update on the update page; there was no second confirmation and no request for the password. **The update page showed the new version by itself, without a reload:** the first observed self-reload after an update (N0.7, [ADR 0008](adr/0008-dashboard-metrics.md#amendment-n0-as-implemented)).
+- **The owner's observation** (class D, one browser): the owner started the update on the update page; there was no second confirmation. **After the restart the page reloaded itself and showed the sign-in page**, because a restart ends all sessions ([`AUTH.md`](AUTH.md)). After the owner signed in, it showed the new version. There was no reload by hand. This is the first observed self-reload after an update (N0.7, [ADR 0008](adr/0008-dashboard-metrics.md#amendment-n0-as-implemented)).
 - **After:** `/healthz` `0.1.0-alpha.17`; the running binary is that of `releases/0.1.0-alpha.17`, its SHA-256 equal to the manifest; `components/active` and `known-good` still name `0.1.0-alpha.16` (no component changed), and the seven component files, `/usr/libexec/oarfish-broker` and `oarfish.service` equal the manifest; the update state `last_result` `success` from `0.1.0-alpha.16` to `0.1.0-alpha.17`, `components_updated` false, `needs_attention` false, phase `idle`; 0 failed units; no warning in the journals of the service, the helper and the broker.
-- **Audit:** `update_started` (`update/0.1.0-alpha.17`), and sign-ins before and after the restart of the service and about eleven minutes later; no `update_finished` entry at the last read (C3, below).
+- **Audit:** `update_started` (`update/0.1.0-alpha.17`), a sign-in before the update and the owner's sign-in after the restart (a restart ends all sessions), and a sign-in about eleven minutes later; no `update_finished` entry at the last read (C3, below).
 - **Not observed:** a boot after the update; F4.
 
 ### Open condition C3, the finishing audit entry
