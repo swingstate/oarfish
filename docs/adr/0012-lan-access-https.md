@@ -1,13 +1,13 @@
 # ADR 0012: LAN access with HTTPS: private addresses only, one self-signed certificate made by the service, a limiter with lanes, and a health check over the person's path
 
-- Status: **Proposed** (2026-11-28, design block DB1; not accepted, nothing is implemented)
-- Closes D-D10 when accepted. Rests on D-C105 (owner decisions of 2026-11-28), D-C70 and D-C101 items 2 and 4
+- Status: **Accepted** (2026-11-28, accepted by the owner in chat with the changes of the second review of 2026-11-28; D-C106, [amendment A1](#amendment-a1-owner-decisions)). Nothing is implemented.
+- Closes D-D10. Rests on D-C105 (owner decisions of 2026-11-28), D-C70 and D-C101 items 2 and 4
 - Written against: `main` at commit `7da4e2678c3b74ccb9b859497f96a0203276cfc5` (merge of PR #76), release `v0.1.0-alpha.17`
 - Would be implemented by the transition TR1, together with [ADR 0013](0013-release-keys.md) and [ADR 0014](0014-privileged-system-service.md)
 
 ## How to read this ADR
 
-Labels as in [ADR 0010](0010-update-helper.md#how-to-read-this-adr): **Fact** names a file and line at the commit above; **Device observation (DB1)** is a read-only reading of 2026-11-28 on one device (the reference device with the Raspberry Pi OS card), one image, one moment; **Assumption** was recalled and not checked; *estimate* is not a measurement. Everything else is a **proposal**. The draft decisions are listed at the end as `D-DRAFT-DB1-nn`, numbered through the three ADRs of DB1. "F-5" is the interim assessment of 2026-11-27, finding F-5 (private, not in the repository). Nothing is Verified.
+Labels as in [ADR 0010](0010-update-helper.md#how-to-read-this-adr): **Fact** names a file and line at the commit above; **Device observation (DB1)** is a read-only reading of 2026-11-28 on one device (the reference device with the Raspberry Pi OS card), one image, one moment; **Assumption** was recalled and not checked; *estimate* is not a measurement. Everything else is a **proposal**; since the acceptance (A1) a proposal is decided design that is not implemented yet, as in ADR 0010. The draft decisions are listed at the end as `D-DRAFT-DB1-nn`, numbered through the three ADRs of DB1. "F-5" is the interim assessment of 2026-11-27, finding F-5 (private, not in the repository). Nothing is Verified.
 
 ## Context
 
@@ -33,18 +33,19 @@ Facts and observations the design rests on:
 ### N1. Listeners, ports and addresses
 
 - **Two kinds of listener in one process.** Plain HTTP on `127.0.0.1:8484` stays as it is (the helper's health check needs it, ADR 0010 U6; it is the way in through an SSH tunnel and for a browser on the device). HTTPS listens on **port 8484 of each LAN address**, one socket per address. The same port number is possible because the addresses differ, and the person learns one number.
-- **A LAN address** is an address that (1) belongs to a physical interface (Ethernet or Wi-Fi, the classification of the network page, [`DASHBOARD.md`](../DASHBOARD.md)), never a tunnel, bridge or container interface (C6); (2) is IPv4 in 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16, or IPv6 in fc00::/7; (3) is usable (not tentative, not failed); (4) for IPv6, does not contain the hardware address, because ADR 0008 decision 9 keeps hardware addresses out of everything Oarfish sends, and the certificate would send it. Link-local addresses are left out: a browser cannot open an address with a zone.
+- **A LAN address** is an address that (1) belongs to a physical interface: `/sys/class/net/<if>/device` exists and the interface is not a bridge (no `/sys/class/net/<if>/bridge`), so never a tunnel, bridge, veth or container interface (C6). The kind of the network page is not enough, because every interface of type 1 is "Ethernet" there, bridges and veth included (**Fact** `backend/internal/metrics/collector.go:724-725`); (2) is IPv4 in 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16, or IPv6 in fc00::/7; (3) is usable (not tentative, not failed); (4) for IPv6, does not contain the hardware address, because ADR 0008 decision 9 keeps hardware addresses out of everything Oarfish sends, and the certificate would send it; (5) for IPv4, is assigned to **exactly one** interface: the page assigns an address to the most specific connected network (**Fact** `collector.go:786-796`), which can put a tunnel's /32 address on `wlan0`; an address that more than one interface's network contains is not a LAN address. Link-local addresses are left out: a browser cannot open an address with a zone.
 - **Consequence on the reference device (C5):** IPv4 only. A browser that resolves `<name>.local` to an IPv6 address first gets a refused connection and falls back to IPv4 (**Assumption**, checked in TR1 with three browsers).
 - **Public addresses are never bound,** and the MVP offers no setting for it. That meets ORB-SEC-010 without a warning dialog that nobody needs; a later decision may add the explicit configuration with its warning. This matters in practice: C5 shows a global IPv6 address on an ordinary home network.
+- **Foreign sources are refused.** A LAN listener closes a connection whose source address is not in the ranges of (2), before TLS. That closes the common case of a router that forwards the port (TL6).
 - **No wildcard socket.** `0.0.0.0` or `[::]` with a filter after `accept` would complete the TCP handshake on a public address, so the port would be open there. Rejected.
 - **Following addresses.** The service reads the addresses every 30 s from `/proc/net` (no netlink, C3), opens a listener for a new LAN address and closes the one of an address that is gone. *Estimate:* no measurable idle CPU (three small reads per 30 s, ORB-NFR-003).
 - **Port 443** would need `CAP_NET_BIND_SERVICE` in the process that faces the network, or a root-owned socket unit that has to follow every address change. Both cost more than the five characters `:8484` in an address that the installer prints and the person bookmarks. A web server of a container (G10) also wants 443. Rejected for the MVP.
 - **Plain HTTP sent to the HTTPS port** gets a fixed one-line `400` text that names `https://`, without cookie, redirect or device data. A redirect would be plain-HTTP service in the local network (D-C70 item 6). Rejected.
-- **The guard** (`server.ValidateListen`) stays for `-listen`: the unit keeps the loopback address, so the unit and its lint (C2) do not change for LAN access. A LAN listener can only be created by the code that holds a loaded certificate; there is no code path from an address to a plain listener (ORB-SEC-011, AT-028).
+- **The guard** (`server.ValidateListen`) stays for `-listen`: the unit keeps the loopback address, so the unit and its lint (C2) do not change for LAN access. The lint therefore no longer guarantees "loopback only": LAN on or off is a setting of the service (N8). A LAN listener can only be created by the code that holds a loaded certificate; there is no code path from an address to a plain listener (ORB-SEC-011, AT-028).
 
 ### N2. The name in the local network
 
-The name is `<hostname>.local`, with the host name from `/proc/sys/kernel/hostname`, read with the addresses. Oarfish does not answer mDNS itself: on Raspberry Pi OS avahi does (C7), and a second responder on UDP 5353 would compete with it. Where no responder runs (C10), the address works and the installer prints the address first; it installs no package (ADR 0006). Installing a responder later is a package operation of [ADR 0014](0014-privileged-system-service.md). Limit: when two devices have the same name, avahi publishes `<name>-2.local` and the service does not learn it (**Assumption**); the address still works.
+The name is `<hostname>.local`, with the host name from `/proc/sys/kernel/hostname`, read with the addresses. Oarfish does not answer mDNS itself: on Raspberry Pi OS avahi does (C7), and a second responder on UDP 5353 would compete with it. Where no responder runs (C10), the address works and the installer prints the address first; it installs no package (ADR 0006). Installing a responder would be a later operation `mdns.install` with one fixed package per OS adapter ([ADR 0014](0014-privileged-system-service.md#s4-first-list-of-operations)); it is not part of TR1. Limit: when two devices have the same name, avahi publishes `<name>-2.local` and the service does not learn it (**Assumption**); the address still works.
 
 ### N3. The certificate
 
@@ -58,10 +59,10 @@ The name is `<hostname>.local`, with the host name from `/proc/sys/kernel/hostna
 | Lifetime | 800 days (below the 825 days Apple platforms accept, **Assumption**), renewed 30 days before the end. |
 | Clock (C8, F-5 item 12) | *Base* is the later of the device clock and the build date of the binary, because a clock before the build date is wrong. `notBefore` is base minus 48 h. A check every minute makes a new certificate when the clock has left the validity period, for example after the first NTP synchronisation. |
 | Renewal | When the name or a LAN address is not in the certificate, or by time. The new certificate is used for new connections at once; no restart. At most one renewal per 10 minutes, so a flapping address cannot write the SD card in a loop. |
-| Place | `/var/lib/oarfish/tls/` (0700), `key.pem` and `cert.pem` (0600), owner `oarfish`, written atomically (specification 8.2 already names this place and mode). |
-| Fingerprint | SHA-256 of the certificate, in the installer output (`openssl x509 -fingerprint -sha256`, run as root on `cert.pem`; `openssl` is already required) and on the settings page with the date of the last renewal and its reason (ORB-SEC-011). After a renewal the page shows a notice with the new fingerprint until the person dismisses it. |
+| Place | `/var/lib/oarfish/tls/` (0700), `key.pem` and `cert.pem` (0600), owner `oarfish`, written atomically. Specification 8.2 names only `/var/lib/oarfish/` for the certificate; the row is completed with TR1. |
+| Fingerprint | Two values, in the installer output and on the settings page (ORB-SEC-011): the SHA-256 of the certificate (`openssl x509 -fingerprint -sha256` on `cert.pem`, run as root; `openssl` is already required), and the SHA-256 of the **public key** (of the DER `SubjectPublicKeyInfo`), which stays the same across renewals because the key is kept. The page also shows the date of the last renewal and its reason. After a renewal the page shows a notice with the new certificate fingerprint and says that the key fingerprint is unchanged, until the person dismisses it. |
 
-**What the person sees the first time.** The browser says that the connection is not private, because no public authority signed the certificate. The installer prints, above the link, what will happen and what to do: open the details of the warning, compare the fingerprint with the printed one, then continue. The browser remembers the choice for this certificate, some only for a limited time (**Assumption**; TR1 records it for Chromium, Firefox and Safari, ORB-NFR-012). After a renewal the warning comes again; the notice above and the release documents say so.
+**What the person sees the first time.** The browser says that the connection is not private, because no public authority signed the certificate. The installer prints, above the link, what will happen and what to do: open the details of the warning, compare the fingerprint with the printed one, then continue. The browser remembers the choice for this certificate, some only for a limited time (**Assumption**; TR1 records it for Chromium, Firefox and Safari, ORB-NFR-012). After a renewal the warning comes again. The person then compares the **key** fingerprint, which they already know; the notice is reachable only after passing the warning, so it is no protection by itself (TL2).
 
 Alternatives:
 
@@ -113,7 +114,7 @@ Alternatives: *the first visitor owns the device* (rejected by ADR 0009); *a sho
 | L4 signed-in | password of the administration mode, password change, every other confirmation | per session: from the 5th consecutive failure 1 s, doubling to 1 min; the **10th consecutive failure ends the session**. No other lane can delay it |
 | L5 setup | the setup token | per source 10 per minute, no backoff, no hash before the token matches |
 
-- **Device cookie.** After a successful sign-in the browser gets `__Host-oarfish_device` (on loopback without the prefix): a random 128-bit id and an HMAC-SHA-256 over it with a key in `/var/lib/oarfish/auth/device-key` (0600, written once). It proves only "this browser signed in here before". It is not a session and grants nothing but the lane. A password change replaces the key, which makes every device cookie void. A cookie with 20 consecutive failures falls back to L2.
+- **Device cookie.** After a successful sign-in, and after the setup, the browser gets `__Host-oarfish_device` (on loopback without the prefix): a random 128-bit id and an HMAC-SHA-256 over it with a key in `/var/lib/oarfish/auth/device-key` (0600, written once). It has `Max-Age` of 180 days and is renewed at every successful sign-in. It proves only "this browser signed in here before". It is not a session and grants nothing but the lane. A password change replaces the key, which makes every device cookie void. A cookie with 20 consecutive failures falls back to L2.
 - **One hash at a time stays** (ADR 0009 E1). The waiting order is L4, L1, L3, L2, so an owner waits for at most one foreign hash (443 ms on the reference device, ADR 0009 A5).
 - **What an attacker in the LAN can do:** block L2 for everybody (60 failures per hour), that is sign-in from a browser that never signed in, as long as the attack runs. They cannot block a browser that signed in before, a signed-in session or the loopback. Guessing: at most 60 per hour, 1,440 per day, against a password of at least 12 characters and the refused common ones. Today's limiter allows fewer guesses but at the price of a permanent lockout.
 - **Local processes** (F-5 item 3) land in L3 and block only sign-in on loopback without a device cookie.
@@ -133,10 +134,10 @@ Line numbers are those of the commit above.
 | 4 | Origin without scheme and port (`auth.go:126-130`) | Full origin comparison per listener (N5). |
 | 5 | Fixed texts (`auth.go:154-158`, `install/install.sh:934-935`, `:1042`, `frontend/src/lib/locales/de.ts:269`, `:580-581` and the English ones) | Texts name the addresses that work now; the tunnel sentences appear only when the page was opened over loopback. |
 | 6 | `/healthz` shows version and process ID (`server.go:116-124`) | On the LAN `status` and `version` only (the page needs the version to reload itself after an update, `frontend/src/lib/version.ts`; it is public data, D-C57); `pid` on loopback only. `/readyz` is loopback only. |
-| 7 | No bound for connections (`server.go:95-104`) | LAN: 64 open connections, 16 per source, 4 handshakes at a time, 5 s per handshake; above that the connection is closed before TLS. Loopback keeps 32 of its own, so the helper's check and the tunnel always get through. *Estimate:* below 5 MB for 64 connections; TR1 measures it and the handshake time on the device. |
+| 7 | No bound for connections (`server.go:95-104`) | LAN: 64 open connections, 16 per source, 4 handshakes at a time, 5 s per handshake; above that the connection is closed before TLS. Loopback keeps 32 of its own, so the helper's check and the tunnel always get through. **A connection whose source is an own address of the device counts against the loopback reserve, not the LAN bounds**, so a flood from the LAN cannot fail the helper's probe (N9). *Estimate:* below 5 MB for 64 connections; TR1 measures it and the handshake time on the device. |
 | 8 | Where the LAN setting lives (`install/oarfish.service:15`; no code reads `/etc/oarfish/config.json`; the helper takes the health address from `ExecStart`, `health.go:108`) | In the settings file of the service (N8), not in the unit. `ExecStart` stays loopback, so the helper's rule stays true. |
 | 9 | Port 443 (`install/oarfish.service:34`) | Stays 8484 (N1). |
-| 10 | Audit without a target (`api.go:122-147`, `auth.go:167-183`) | New fixed targets `update`, `services`, `power`, `settings`; a refused host name is recorded for every API route with its fixed target, unknown paths as `-`. Amends ADR 0009 E7. |
+| 10 | Audit without a target (`api.go:122-148`, `auth.go:167-183`) | New fixed targets `update`, `services`, `power`, `settings`; a refused host name is recorded for every API route with its fixed target, unknown paths as `-`. Amends ADR 0009 E7. |
 | 11 | Four live views device-wide (`backend/internal/metrics/sampler.go:14`) | 8 device-wide (the session maximum), at most 3 per session. One sampler serves all, so a viewer costs only its writes; TR1 measures CPU with 8. |
 | 12 | Clock without a battery | Backdated start, build date as the floor, new certificate after a clock jump (N3). |
 
@@ -144,11 +145,11 @@ Line numbers are those of the commit above.
 
 ### N8. The setting, and commit-confirmed changes
 
-- **Place.** `/var/lib/oarfish/settings.json` (0600, atomic write, schema version), with the one key `lan` (`on`, `off`) in TR1. It is the first key of the settings store of H1, not a second store; what that means for `/etc/oarfish/config.json` is in [ADR 0014](0014-privileged-system-service.md#s9-the-configuration-file-of-82). The installer writes `on` when the file does not exist, and `off` with the option `--loopback-only`. A later run without the option does not change an existing value; `--lan` and `--loopback-only` set it. `--loopback-only` is also the recovery "reset the binding to loopback" of specification 13.3.
+- **Place.** `/var/lib/oarfish/settings.json` (0600, atomic write, schema version), with the one key `lan` (`on`, `off`) in TR1. It is the first key of the settings store of H1, not a second store; what that means for `/etc/oarfish/config.json` is in [ADR 0014](0014-privileged-system-service.md#s9-the-configuration-file-of-82). The installer writes `on` when the file does not exist, and `off` with the option `--loopback-only`; it writes **as the service user**, because the directory belongs to `oarfish` and root must not follow a link there. A later run without the option does not change an existing value; `--lan` and `--loopback-only` set it. `--loopback-only` is also the recovery "reset the binding to loopback" of specification 13.3.
 - **Which changes are commit-confirmed:** LAN off, LAN on, and "new certificate" (new key). An automatic renewal (N3) is not a change by the person and is not confirmed.
 - **Who keeps the timer: the service.** It writes the new value and the previous one with `pending`, applies it, and starts **3 minutes** on the monotonic clock. A confirmation is a request of a signed-in session with the administration mode that **arrives over a path that exists after the change**. Without one, the service applies the previous value and records it. For "new certificate" the old key and certificate stay beside the new ones until the confirmation.
 - **Restart, crash or reboot in between:** at every start a `pending` value is rolled back before any listener opens. So a change that breaks the service cannot become permanent. No root process is needed, because the service opens its own sockets.
-- **What the person sees.** Before: what changes, which addresses work afterwards, and "confirm within 3 minutes, otherwise Oarfish takes the change back". During: a countdown and one button. After a rollback: a notice at the next sign-in. For LAN off the page says that the confirmation is only possible over an SSH tunnel, on the device, or later through the Tailscale plugin; without one of them the change takes itself back. That is intended: a person without another way in would lock themselves out for good.
+- **What the person sees.** Before: what changes, which addresses work afterwards, and "confirm within 3 minutes, otherwise Oarfish takes the change back". During: a countdown and one button. After a rollback: a notice at the next sign-in. **LAN off is offered only in a session that did not arrive over a LAN listener** (an SSH tunnel, the device itself, later the Tailscale plugin), because from a LAN session it could never be confirmed. A LAN session shows the switch disabled with that reason. A person without another way in cannot lock themselves out for good.
 - Audit: `setting_changed`, `setting_confirmed`, `setting_rolled_back` with the target `settings`.
 
 Alternatives: *a timer in the privileged service* (needed once root changes the network itself; ADR 0014 uses the same pattern there, with the timer at the root side); *confirming LAN off from the page before it is applied* (proves nothing about the state afterwards).
@@ -158,6 +159,7 @@ Alternatives: *a timer in the privileged service* (needed once root changes the 
 **Fact:** the helper requires the systemd state, `/healthz` with version and `pid`, and `/readyz`, all over loopback (`backend/cmd/oarfish-update-helper/health.go:191-229`). A broken TLS path, page or sign-in route would be committed (interim assessment, finding F-2).
 
 - The loopback criteria stay as they are. The loopback `/healthz` gains `lan`: the list of LAN addresses with an open listener and the SHA-256 of the certificate in use. It comes from the process whose `pid` the helper has just matched with systemd, so the helper needs no access to the service's files.
+- **The probe target.** Only an address the helper can itself bind as a source address (so an own address of the device), only in the ranges of N1, and only port 8484; the helper ignores any other address in `lan`. Because the source is an own address, the probe counts against the loopback reserve (N7 item 7), not the LAN bounds.
 - **New criteria,** when the setting is on: for the first LAN address, over TLS pinned to that SHA-256, with the `Host` a browser would send: (1) `GET /` is 200 and names a script, and that script is 200 with a JavaScript type; (2) `GET /api/v1/session` is 200 with `login_required` or `setup_required`; (3) `POST /api/v1/session` with an empty JSON object, the right `Origin` and the JSON type is the typed `400`, which shows that the Host, Origin and body layers and the route work, without a hash, a limiter slot or an audit entry; (4) `/readyz` (loopback) additionally reports that the account file parses and that one Argon2id run on the dummy hash succeeded since the start.
 - **The LAN is down during an update.** A connection to an own address is delivered inside the device, so a lost access point does not matter while the address exists. If the address is gone, the helper finds that it cannot bind a socket to it (`EADDRNOTAVAIL`); the LAN criteria are then **not testable**, the loopback criteria decide, and the result says `lan_untested`, which the page shows. If the address exists and the LAN criteria fail, the update is rolled back. The pre-check runs the same criteria on the old release, so a LAN path that was broken before the update is reported as that (`current_unhealthy` is not used for it; the update may be the fix) and does not decide.
 - **What it needs:** `crypto/tls` in the helper (standard library; `net/http` stays out, U1) and `IPAddressAllow=` for the private ranges of N1 in the helper's unit (C2). Both change the component set, so they come with the installer run of TR1.
@@ -176,19 +178,19 @@ Alternatives: *a timer in the privileged service* (needed once root changes the 
 | # | Threat | Answer | Residual |
 |---|---|---|---|
 | TL1 | Somebody in the LAN creates the first account | Setup token (N4) | Whoever sees the terminal output |
-| TL2 | Machine in the middle at the first visit | Fingerprint comparison | A person who skips it |
+| TL2 | Machine in the middle at the first visit or after a renewal | Comparison of the certificate fingerprint, after a renewal of the unchanged key fingerprint | A person who skips it. Every renewal brings the warning back, the notice page is reachable only after passing it, and a machine in the middle shows its own values, so people learn to click warnings away |
 | TL3 | Lockout of the owner | Lanes (N6) | New browsers while an attack runs |
 | TL4 | DNS rebinding, cross-site requests | Host and Origin rules (N5) | none known |
 | TL5 | Handshake and connection floods | Bounds (N7 item 7), loopback reserve | The LAN page is slow while a flood runs |
-| TL6 | Reachable from the internet | Only private addresses of physical interfaces (N1) | A router that forwards the port on purpose |
+| TL6 | Reachable from the internet | Only private addresses of physical interfaces; connections from non-private sources refused (N1) | A router that forwards the port and rewrites the source |
 | TL7 | Another service on the same name gets the cookie | named in N5 | open until G10 |
 | TL8 | A web-layer bug is now reachable from the LAN | Service stays unprivileged; root actions need the proof at the root side (ADR 0014) | what the service itself may read |
 
 ## Amendments this ADR needs when accepted
 
-ADR 0009 (E3, E5, E6, E7, E8, A2 to A4), ADR 0008 decision 10, ADR 0010 (U2 lists, U6, U10: health criteria, `crypto/tls`, `IPAddressAllow=`), specification 8.2 and 9.4, AGENT_RULES 5.10 (the default listen address). None is made by DB1.
+ADR 0009 (E3, E5, E6, E7, E8, A2 to A4), ADR 0008 decisions 9 (the certificate sends the name and the addresses to whoever connects) and 10, ADR 0010 (U2 lists, U6, U10: health criteria, `crypto/tls`, `IPAddressAllow=`), specification 8.2 and 9.4, AGENT_RULES 5.10 (the default listen address). None is made by DB1; TR1 makes them with the code.
 
-## Draft decisions for the owner
+## Draft decisions for the owner (as proposed; decided in A1)
 
 | # | Draft decision | Recommendation |
 |---|---|---|
@@ -215,3 +217,20 @@ ADR 0009 (E3, E5, E6, E7, E8, A2 to A4), ADR 0008 decision 10, ADR 0010 (U2 list
 - The settings page itself (SET1) and the assistant (ONB1); TR1 brings only the switch, the fingerprint and the confirmation.
 - The wording of the texts (TR1, under the rules of [`UI.md`](../UI.md)).
 - Browser behaviour with the certificate and with IPv6 fallback, the cost of a TLS handshake in Go on the device, mDNS on Ubuntu: assumptions, checked in TR1.
+
+## Amendment A1: owner decisions
+
+Accepted by the owner in chat on 2026-11-28 after the review in chat and the second review of 2026-11-28 (private, not in the repository), recorded as **D-C106**. The body above already carries the changes; this list says what they are.
+
+- **As recommended:** D-DRAFT-DB1-01, 03, 06, 07, 10, 13, 14.
+- **With changes:**
+  - **02:** "physical" means `/sys/class/net/<if>/device` exists and the interface is not a bridge; an IPv4 address without a unique interface is not a LAN address; a LAN listener refuses connections from a source that is not private (N1; second review M4, N12).
+  - **04:** the wrong reference to specification 8.2 is gone; ADR 0008 decision 9 is in the list of amendments (N3; N1, N4).
+  - **05:** the residual risk of repeated warnings is named in TL2; the SHA-256 of the public key is printed and shown besides the certificate fingerprint (N3; M5).
+  - **08:** the device cookie has `Max-Age` 180 days and is set at the setup as well (N6; N7).
+  - **09, 12:** connections from an own address count against the loopback reserve; the probe target is only an address the helper can bind, port 8484, the ranges of N1 (N7 item 7, N9; M3, N6).
+  - **11:** LAN off is offered only in a session that did not arrive over a LAN listener (N8); the installer writes the setting as the service user (N8; second review N8).
+- **Also applied:** the sentence about a responder names the later operation `mdns.install` (N2; second review N3); the line range of N7 item 10; the sentence in N1 that the unit lint no longer guarantees loopback only.
+- **Not adopted:** the alternative of the second review that the service checks its own LAN path in `/readyz` instead of the helper (N9 stays).
+
+Nothing of this is implemented; TR1 implements it. Nothing is Verified.

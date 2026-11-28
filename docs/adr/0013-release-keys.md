@@ -1,11 +1,11 @@
 # ADR 0013: Release keys with offline root keys: three roots, two signatures, one signed list of valid release keys
 
-- Status: **Proposed** (2026-11-28, design block DB1; not accepted, nothing is implemented)
-- Closes D-D12 when accepted. Rests on D-C105 item 4, D-C101 item 5, D-C76 and D-C60
+- Status: **Accepted** (2026-11-28, accepted by the owner in chat with the changes of the second review of 2026-11-28; D-C107, [amendment A1](#amendment-a1-owner-decisions)). Nothing is implemented.
+- Closes D-D12. Rests on D-C105 item 4, D-C101 item 5, D-C76 and D-C60
 - Written against: `main` at commit `7da4e2678c3b74ccb9b859497f96a0203276cfc5` (merge of PR #76), release `v0.1.0-alpha.17`
 - **Must land with the transition TR1:** the root public keys and the threshold are embedded at installation. A device installed before this exists needs the installer once more.
 
-Labels as in [ADR 0012](0012-lan-access-https.md#how-to-read-this-adr). Findings "F-1" and "F-3" are those of the interim assessment of 2026-11-27 (private, not in the repository). No key was read, made, printed or moved for this ADR.
+Labels as in [ADR 0012](0012-lan-access-https.md#how-to-read-this-adr); since the acceptance a proposal is decided design that is not implemented yet. Findings "F-1" and "F-3" are those of the interim assessment of 2026-11-27 (private, not in the repository). No key was read, made, printed or moved for this ADR.
 
 ## Context
 
@@ -29,12 +29,16 @@ The weakness (F-1, ADR 0010 T7 and T8): the GitHub account is the delivery path 
 | Key | Where | Signs | Trusted because |
 |---|---|---|---|
 | **Root keys** (three, threshold two) | offline, D-C105 item 4 | the list of valid release keys, and a change of the roots | embedded at installation (R6) |
-| **Component key** (one, offline) | offline, kept like a root key | the set hash of a component set, that is root code | listed with the scope `components` |
+| **Component key** (one, offline) | offline, kept like a root key | the number and the set hash of a component set, that is root code | listed with the scope `components` |
 | **Release key** (one, in GitHub) | environment secret behind the approval (K5) | `checksums.txt` of a release, as today | listed with the scope `release` |
 
 **Why a component key.** With roots alone, a stolen GitHub account is still able to ship root code until the key is revoked. With the scope, the key in GitHub can ship only the unprivileged part (the service and its linted unit); helper, broker and everything else that runs as root needs a signature that never was on GitHub. This is the proposal of F-1. The roots do not sign component sets, because a key that is used for many releases is taken out of its storage many times.
 
-**How it fits the pipeline without a workflow secret.** The set hash depends only on code and toolchain (K6). The owner builds the component set from the commit on their own computer, compares the set hash with the one the release check computes for that commit (**Assumption**: a cross-build on macOS gives the same bytes as the runner; TR1 checks it before this rule is relied on), signs a one-line file `component-set <sethash>` offline, and commits the signature as `release/component-sets/<sethash>.sig` in a pull request before the tag. The release check refuses a build whose set has no valid signature in the tree; the bundle carries the signature; the helper checks it before a component transaction, the installer before it installs. A release that does not change the set needs no new signature.
+**The signed line and the set hash.** The component key signs a one-line file `component-set <number> <sethash>`. `<number>` is a positive integer that rises by one with every signed set. `<sethash>` is the SHA-256 over the sorted lines `<name> <mode> <sha256>` of **every** file of the set, one per file, so that names, modes and the number of files are covered (the hash of ADR 0010 A20.3 covers seven digests in a fixed order only; the release check of D-C92 moves to the new hash with TR1).
+
+**No way back to an older set.** The helper stores the highest accepted number root-owned (`/var/lib/oarfish-update/keys/`) and refuses a set with a lower number (`component_set_old`), even when its signature is valid. Without this, whoever holds the release key and the channel could ship an old, validly signed set with a known defect (second review, H1; ADR 0010 A22.5 selects a set by its digest only). The switch of `active` back to `known-good` inside a transaction (ADR 0010 U15 rule 4) is a link, not a new set, and stays allowed. The installer carries the number of its release as a minimum.
+
+**How it fits the pipeline without a workflow secret.** The set hash depends only on code and toolchain (K6). The owner builds the set and signs it offline as R11 describes, and commits the signature as `release/component-sets/<number>.sig` in a pull request before the tag. The release check refuses a build whose set has no valid signature with the set's hash in the tree; the bundle carries the signature; the helper checks it before a component transaction, the installer before it installs. A release that does not change the set needs no new signature. **This rule holds only if the owner's build gives the same bytes as the runner's** (**Assumption**; ADR 0010 A13 assumes it for the Mac and the runner). TR1 checks it first; if the bytes differ, TR1 stops for an owner decision.
 
 ### R2. The list of valid release keys
 
@@ -53,6 +57,7 @@ A file `release-keys.json`, at most 16 KiB, strict (unknown fields, duplicate ke
 }
 ```
 
+- **Scopes.** `release` and `components`. An entry with a scope the verifier does not know is **unusable, not an error**: the rest of the list, its revocations included, stays valid, so a later scope (for example for plugins) does not lock out older helpers.
 - **Signatures.** minisign legacy mode stays (K2). Each root signs the exact bytes of the file separately: `release-keys.json.sig.<root key id>`. The list is valid when at least **two different** embedded root keys verify. Two signatures of one key count once; a signature of an unknown key is ignored; the trusted comment is ignored, as everywhere (ADR 0005). Verifiers need nothing new: Ed25519 in Go, `openssl pkeyutl` in the installer.
 - **At most** 8 keys. A revoked key stays in the list, so that a person can see it.
 - **No expiry date.** The device has no reliable clock (K8), and a list that expires would cut off a device that was switched off for a year. The page shows the list version and when the device last fetched a list.
@@ -62,14 +67,14 @@ Alternatives: *TUF with its library* (four roles, expiry times, a large dependen
 ### R3. Publication and fetching
 
 - The list and its signatures are **files in the repository** (`release/keys/`), changed by a pull request that the owner merges, and **assets of every release**.
-- A device fetches them anonymously (D-C13) at the moments it asks for releases today: the person's check, the daily notice (D-C68) and an update. No timer and no new moment. First the copy from the default branch over `raw.githubusercontent.com` (one more allowed host in the updater, **Fact**: today `api.github.com`, `github.com` and its asset host, `backend/internal/updater/github.go:64-82`), so that a revocation needs no release; then the copy of the release that is being staged. The service downloads, **the helper verifies and stores**; the channel is untrusted.
+- A device fetches them anonymously (D-C13) at the moments it asks for releases today: the person's check, the daily notice (D-C68) and an update. No timer and no new moment. First the copy from the default branch at `https://raw.githubusercontent.com/...`, so that a revocation needs no release. **Fact:** the updater starts at `api.github.com` and `github.com`, and its redirect list already allows every subdomain of `githubusercontent.com` (`backend/internal/updater/github.go:64`, `:80-86`); what is new is this host as a starting address. Then the copy of the release that is being staged. The service downloads, **the helper verifies and stores**; the channel is untrusted.
 - **Freeze.** Whoever controls the channel can hide a new list, as they can hide a release (ADR 0010 U4, accepted). They cannot forge one. The page says when the last key list was fetched, and 30 failed fetches in a row become a notice.
 
 ### R4. No way back to an old list
 
 - The helper stores the accepted list and its signatures in `/var/lib/oarfish-update/keys/` (root-owned, 0700), atomically.
 - A list is accepted only if `list_version` is **higher** than the stored one; the same number must be byte-identical, anything else is `key_list_conflict`; a lower number is ignored as `key_list_old`.
-- The stored list is verified again at every use against the embedded roots. If it is missing or damaged, the helper falls back to the list **embedded in its own binary** at build time and refuses anything older than that, so deleting the file cannot revive an old list beyond the helper's build.
+- The stored list is verified again at every use against the embedded roots. If it is missing or damaged, the helper falls back to the list **embedded in its own binary** and refuses anything older than that, so deleting the file cannot revive an old list beyond that copy. The embedded copy is renewed **only together with a change of the component set** (R6), so a new list changes no helper byte by itself.
 - The installer carries the list version of its release as a constant and refuses a lower one, so a fresh installation cannot be given an older list than the installer knows.
 
 ### R5. Adding, replacing and revoking a release key
@@ -86,7 +91,7 @@ Alternatives: *TUF with its library* (four roles, expiry times, a large dependen
 ### R6. What is embedded at installation
 
 - **Installer:** the three root public key lines, the threshold 2, the minimum list version. It downloads the list and its signatures from the release, checks two of three with `openssl` (the negative control of ADR 0006 stays), takes the release key and the component key from the list, and then verifies as today. *Estimate:* 3,000 to 4,000 bytes.
-- **Helper and service:** the same three lines and the threshold with `go:embed` from `release/oarfish-roots.pub`, plus the list of the build. A CI check keeps installer, helper and file equal, as today's checks do for one key.
+- **Helper and service:** the same three lines and the threshold with `go:embed` from `release/oarfish-roots.pub`. A CI check keeps the roots of installer, helper and file equal, as today's checks do for one key. The helper also embeds a copy of the list that is renewed only when its component set changes for another reason; CI checks that this copy verifies against the roots and is not newer than `release/keys/`, and **does not** require it to equal `release/keys/`. So D-C80 (helper bytes depend on code and toolchain only) holds.
 - [`INSTALL.md`](../INSTALL.md#the-release-key) prints the three root key ids instead of the release key id.
 
 ### R7. The embedded key of the helper (D-C60, U15 rule 5)
@@ -129,8 +134,19 @@ Preparation: a computer the owner trusts, minisign 0.12, the network switched of
 6. Store each `.key` file as an attachment of its own entry in the password manager. Read one back, compare its SHA-256 with the original, and repeat step 5 with the copy.
 7. Delete the directory. Only the four `.pub` files are kept outside.
 8. Give the four public key lines to the pull request of TR1 (public keys only), and compare the key ids in the merged files with the note of step 4.
-9. To sign a list later: take **two** root keys out of the password manager into a RAM disk, read the file that is to be signed completely, sign it with each (`minisign -S -l -x release-keys.json.sig.<key id>`), verify, delete the copies. Commit only the signatures.
-10. Once a year: step 5 with every key, to notice a lost passphrase while two others still work.
+9. To sign a list later: take **two** root keys out of the password manager into a RAM disk, read the file that is to be signed completely, sign it with each (`minisign -S -l -s root-1.key -m release-keys.json -x release-keys.json.sig.<key id>`, then with `root-2.key`), verify each with `minisign -V -p root-1.pub -m release-keys.json -x release-keys.json.sig.<key id>`, delete the copies. Commit only the signatures.
+10. To sign a component set:
+    1. Read every change to the files of the set (`backend/cmd/oarfish-update-helper`, `backend/cmd/oarfish-broker`, the packages they link, the units in `install/`, `go.mod`) since the last signed set.
+    2. Build the set yourself from that commit with the Go toolchain that `go.mod` names and `-mod=readonly`, with the repository's build scripts, and compute the set hash of R1.
+    3. Write `component-set <number> <your hash>`, with the next number. Sign **only your own hash**: `minisign -S -l -s component-1.key -m component-set.txt -x <number>.sig`. The hash that CI shows is only compared.
+    4. If your hash and the CI hash differ, **do not sign**; the release waits.
+11. Once a year: step 5 with every key, to notice a lost passphrase while two others still work.
+
+### R12. Limits
+
+- **First installation.** The component key does not protect a fresh installation from a taken-over account: `install.sh` comes from the account and is trusted as it is downloaded (ADR 0006); an attacker who replaces it replaces the roots as well. What helps is comparing the three root key ids printed in [`INSTALL.md`](../INSTALL.md) with an independent copy.
+- **Revocation needs a fetch.** A revocation reaches a device only when its service fetches the list (R3). With a taken-over account the attacker can delay that (freeze); a device that never checks never learns it.
+- **Threshold with one holder** (R8).
 
 ## Failure matrix (for TR1, class C unless said otherwise)
 
@@ -145,12 +161,14 @@ Preparation: a computer the owner trusts, minisign 0.12, the network switched of
 | RK7 | Planned replacement of the release key over the GUI | class D in TR1's evidence: no installer run |
 | RK8 | Power cut while the list is stored | old or new list, never a mixture |
 | RK9 | Installer given an older list than its minimum | refuses, nothing changed |
+| RK10 | Validly signed component set with a lower number than the stored one | `component_set_old`; nothing moves |
+| RK11 | List with an entry of an unknown scope | the entry is unusable, the rest applies |
 
 ## Amendments this ADR needs when accepted
 
-ADR 0005 (decision 3, the open point), ADR 0006 (decision 5), ADR 0010 (U4, U8, U15 rule 5, T7, T8, T17, the closed error set), ADR 0009 A6 (results), D-C60 (lifted for release keys), specification 9.3 and 9.8, `RELEASING.md`, `INSTALL.md`. None is made by DB1.
+ADR 0005 (decision 3, the open point), ADR 0006 (decision 5), ADR 0010 (U2: a new request that stores the list and the set number, U3: the new starting host, U4, U8, U15 rule 5, A20.3: the set hash, A22.5, T7, T8, T17, the closed error set), D-C92 (the hash it compares), ADR 0009 A6 (results), D-C60 (lifted for release keys), specification 9.3 and 9.8, `RELEASING.md`, `INSTALL.md`. None is made by DB1; TR1 makes them with the code.
 
-## Draft decisions for the owner
+## Draft decisions for the owner (as proposed; decided in A1)
 
 | # | Draft decision | Recommendation |
 |---|---|---|
@@ -172,3 +190,17 @@ ADR 0005 (decision 3, the open point), ADR 0006 (decision 5), ADR 0010 (U4, U8, 
 - Keys for plugins and board profiles (G8, ORB-NFR-016); the list format can take more scopes.
 - The exact error texts and the place on the page (TR1).
 - When stable releases start and whether they use their own release key.
+
+## Amendment A1: owner decisions
+
+Accepted by the owner in chat on 2026-11-28 after the review in chat and the second review of 2026-11-28 (private, not in the repository), recorded as **D-C107**. The body above already carries the changes.
+
+- **As recommended:** D-DRAFT-DB1-17, 19, 21, 22, 23.
+- **With changes:**
+  - **15, 18:** the signed line is `component-set <number> <sethash>`; the helper stores the highest number root-owned and refuses a lower one, the link back to `known-good` stays allowed, the installer carries a minimum; the set hash covers the sorted name, mode and SHA-256 of every file (R1; second review H1, M1).
+  - **16:** an unknown scope makes only that entry unusable (R2; N5).
+  - **20:** the helper embeds the roots and a list that is renewed only with a set change; CI does not require that copy to equal `release/keys/` (R4, R6; M2).
+  - **24:** R11 step 10 for signing a component set (read the changes, build yourself with the toolchain of `go.mod` and `-mod=readonly`, sign only your own hash, do not sign on a difference), and step 9 complete with `-s` and `-m`. Without a byte-identical build the rule of R1 does not hold, and TR1 stops for an owner decision (H2, N9).
+- **Also applied:** the limits of this ADR as R12 (second review N11); the correction of the host fact in R3; the missing amendments of ADR 0010 U2 and U3 (N4).
+
+Nothing of this is implemented; TR1 implements it. No key was made, read or moved. Nothing is Verified.
