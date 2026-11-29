@@ -7,9 +7,10 @@ import (
 	"io"
 	"os"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
+
+	"github.com/swingstate/oarfish/backend/internal/relverify"
 )
 
 // state.json (ADR 0010 U8) lives in /var/lib/oarfish-update, mode 0600, and is
@@ -147,10 +148,19 @@ type txn struct {
 	ServiceUnitSHA256      string
 	ComponentsSetSHA256    string
 	ComponentsHelperSHA256 string
-	// Written with c_switching by the helper that hands over (E3): its embedded
-	// key id, its protocol range, and whether the normalised socket unit text
-	// changes (the intent of D4).
-	ComponentsKeyID       string
+	// TR1a (ADR 0013), written by stage: the id of the release key that signed
+	// checksums.txt and, with a component set, the id of the component key that
+	// signed the set, its number and the roots version the manifest declares
+	// for the delivered helper. activate checks the two keys against the list
+	// in effect again (R5); the commit records the number (R1); the new helper
+	// compares its roots with the version (R7).
+	ReleaseKeyID           string
+	ComponentsKeyID        string
+	ComponentsSetNumber    int64
+	ComponentsRootsVersion int64
+	// Written with c_switching by the helper that hands over (E3): its
+	// protocol range, and whether the normalised socket unit text changes (the
+	// intent of D4).
 	ComponentsProtocolMin int64
 	ComponentsProtocolMax int64
 	SocketTextChanged     bool
@@ -221,24 +231,30 @@ type jsonState struct {
 }
 
 type jsonTxn struct {
-	ID                   string `json:"id"`
-	Phase                string `json:"phase"`
-	To                   string `json:"to"`
-	From                 string `json:"from"`
-	FromBinarySHA256     string `json:"from_binary_sha256"`
-	CorrelationID        string `json:"correlation_id"`
-	StagedAtUptimeS      int64  `json:"staged_at_uptime_s"`
-	ComponentsFrom       string `json:"components_from"`
-	ComponentsTo         string `json:"components_to"`
-	KnownGoodSHA256      string `json:"known_good_sha256"`
+	ID               string `json:"id"`
+	Phase            string `json:"phase"`
+	To               string `json:"to"`
+	From             string `json:"from"`
+	FromBinarySHA256 string `json:"from_binary_sha256"`
+	CorrelationID    string `json:"correlation_id"`
+	StagedAtUptimeS  int64  `json:"staged_at_uptime_s"`
+	ComponentsFrom   string `json:"components_from"`
+	ComponentsTo     string `json:"components_to"`
+	// The set hash of ADR 0013 R1 since TR1a, under a new name: a value of the
+	// older hash (A20.3, known_good_sha256) is not read, so it is recorded
+	// again instead of being compared with a hash of another kind.
+	KnownGoodSHA256      string `json:"known_good_set_hash"`
 	SocketRestartPending bool   `json:"socket_restart_pending"`
 
 	// Additive members of G6.10 step b; the order is the order of txn.
 	Differs                   []string `json:"differs"`
 	ServiceUnitSHA256         string   `json:"service_unit_sha256"`
-	ComponentsSetSHA256       string   `json:"components_set_sha256"`
+	ComponentsSetSHA256       string   `json:"components_set_hash"`
 	ComponentsHelperSHA256    string   `json:"components_helper_sha256"`
+	ReleaseKeyID              string   `json:"release_key_id"`
 	ComponentsKeyID           string   `json:"components_key_id"`
+	ComponentsSetNumber       int64    `json:"components_set_number"`
+	ComponentsRootsVersion    int64    `json:"components_roots_version"`
 	ComponentsProtocolMin     int64    `json:"components_protocol_min"`
 	ComponentsProtocolMax     int64    `json:"components_protocol_max"`
 	SocketTextChanged         bool     `json:"socket_text_changed"`
@@ -393,24 +409,22 @@ func protocolNum(m map[string]json.RawMessage, key string, dst *int64) error {
 	return nil
 }
 
-// names decodes the record of D6: an array of names of the closed list of U2,
-// each at most once, in the fixed order. An empty array is no difference.
+// names decodes the record of D6: an array of names of the set (the linked
+// files, other set names) and oarfish.service, each at most once, in the order
+// of differsBefore. An empty array is no difference.
 func names(m map[string]json.RawMessage, key string, dst *[]string) error {
 	raw, present := m[key]
 	if !present {
 		return nil
 	}
 	var p *[]string
-	if json.Unmarshal(raw, &p) != nil || p == nil || len(*p) > len(componentNames) {
+	if json.Unmarshal(raw, &p) != nil || p == nil || len(*p) > 2*relverify.MaxSetFiles+1 {
 		return errStateInvalid
 	}
-	next := 0
-	for _, n := range *p {
-		i := slices.Index(componentNames, n)
-		if i < next {
+	for i, n := range *p {
+		if _, ok := differsRank(n); !ok || (i > 0 && !differsBefore((*p)[i-1], n)) {
 			return errStateInvalid // unknown, repeated or out of order
 		}
-		next = i + 1
 	}
 	if len(*p) > 0 {
 		*dst = *p
@@ -509,8 +523,9 @@ func decodeState(data []byte) (*state, error) {
 
 func decodeTxn(raw []byte, t *txn) error {
 	m, err := object(raw, "id", "phase", "to", "from", "from_binary_sha256", "correlation_id", "staged_at_uptime_s",
-		"components_from", "components_to", "known_good_sha256", "socket_restart_pending",
-		"differs", "service_unit_sha256", "components_set_sha256", "components_helper_sha256", "components_key_id",
+		"components_from", "components_to", "known_good_set_hash", "socket_restart_pending",
+		"differs", "service_unit_sha256", "components_set_hash", "components_helper_sha256",
+		"release_key_id", "components_key_id", "components_set_number", "components_roots_version",
 		"components_protocol_min", "components_protocol_max", "socket_text_changed", "components_updated", "rollback_reason",
 		"known_good_id", "socket_restart_set_at_uptime_s")
 	if err != nil {
@@ -522,10 +537,12 @@ func decodeTxn(raw []byte, t *txn) error {
 		str(m, "from_binary_sha256", okSHA, &t.FromBinarySHA256), str(m, "correlation_id", okID, &t.CorrelationID),
 		num(m, "staged_at_uptime_s", &t.StagedAtUptimeS),
 		str(m, "components_from", okVersion, &t.ComponentsFrom), str(m, "components_to", okVersion, &t.ComponentsTo),
-		str(m, "known_good_sha256", okSHA, &t.KnownGoodSHA256), flag(m, "socket_restart_pending", &t.SocketRestartPending),
+		str(m, "known_good_set_hash", okSHA, &t.KnownGoodSHA256), flag(m, "socket_restart_pending", &t.SocketRestartPending),
 		names(m, "differs", &t.Differs),
-		str(m, "service_unit_sha256", okSHA, &t.ServiceUnitSHA256), str(m, "components_set_sha256", okSHA, &t.ComponentsSetSHA256),
-		str(m, "components_helper_sha256", okSHA, &t.ComponentsHelperSHA256), str(m, "components_key_id", okID, &t.ComponentsKeyID),
+		str(m, "service_unit_sha256", okSHA, &t.ServiceUnitSHA256), str(m, "components_set_hash", okSHA, &t.ComponentsSetSHA256),
+		str(m, "components_helper_sha256", okSHA, &t.ComponentsHelperSHA256),
+		str(m, "release_key_id", okID, &t.ReleaseKeyID), str(m, "components_key_id", okID, &t.ComponentsKeyID),
+		num(m, "components_set_number", &t.ComponentsSetNumber), num(m, "components_roots_version", &t.ComponentsRootsVersion),
 		protocolNum(m, "components_protocol_min", &t.ComponentsProtocolMin), protocolNum(m, "components_protocol_max", &t.ComponentsProtocolMax),
 		flag(m, "socket_text_changed", &t.SocketTextChanged), flag(m, "components_updated", &t.ComponentsUpdated),
 		str(m, "rollback_reason", okReason, &t.RollbackReason), str(m, "known_good_id", okVersion, &t.KnownGoodID),

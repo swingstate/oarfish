@@ -97,13 +97,21 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	// The update (ADR 0010, G6.7). It has no timer and no goroutine of its own:
 	// a check or a job runs only after a request asked for it. The cache is
 	// recoverable, so what an interrupted download left is removed now.
-	releaseKey, err := trustkey.Release()
+	// The release key comes from the signed key list (ADR 0013 R7): the
+	// service embeds the roots and the list of trustkey/floor, and fetches
+	// newer lists at the moments it checks.
+	roots, err := trustkey.EmbeddedRoots()
 	if err != nil {
-		return fmt.Errorf("release key: %w", err)
+		return fmt.Errorf("root keys: %w", err)
+	}
+	floorList, floorSigMap, _ := trustkey.Floor()
+	var floorSigs [][]byte
+	for _, s := range floorSigMap {
+		floorSigs = append(floorSigs, s)
 	}
 	upd := updater.New(updater.Config{
 		Version: version.Version, CacheDir: cacheDir, Helper: updater.NewHelper(updater.SocketPath),
-		Audit: auditLog.Record, Log: log, Key: releaseKey,
+		Audit: auditLog.Record, Log: log, Roots: roots, FloorList: floorList, FloorSigs: floorSigs,
 	})
 	defer upd.Close()
 	upd.CleanCache()

@@ -224,6 +224,7 @@ func (u *Updater) doCheck(ctx context.Context) *Error {
 			break
 		}
 	}
+	u.refreshKeys(ctx, av.Version)
 	u.advisory(ctx, installed, av)
 	u.setResult(av)
 	return nil
@@ -273,7 +274,7 @@ func (u *Updater) advisory(ctx context.Context, installed relverify.Version, av 
 // and the size cap. Every failure is one of the typed codes.
 func (u *Updater) verifyMetadata(installed relverify.Version, version string, cs, sig, mf []byte) (*relverify.Release, *Error) {
 	rel, err := relverify.VerifyMetadata(relverify.Metadata{
-		Key: u.cfg.Key, Version: version, Architecture: u.arch, Checksums: cs, Signature: sig, Manifest: mf,
+		Keys: u.keyList(), Version: version, Architecture: u.arch, Checksums: cs, Signature: sig, Manifest: mf,
 	})
 	if err != nil {
 		return nil, fail(Code(codeOfRelverify(err)))

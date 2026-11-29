@@ -105,10 +105,18 @@ func TestSinkRules(t *testing.T) {
 	os.MkdirAll(filepath.Join(v.root, "releases", ".stage.00000000000000aa", "components"), 0o700)
 	sink := newStagingSink(r, "releases/.stage.00000000000000aa")
 
-	for _, name := range []string{"", "x", "../oarfish", "release/oarfish", "oarfish ", "OARFISH", "/etc/passwd", "oarfish-update-helper.timer", "install.sh", "manifest.json"} {
+	for _, name := range []string{"", "x", "../oarfish", "release/oarfish", "oarfish ", "OARFISH", "/etc/passwd", "install.sh", "manifest.json", "oarfish-", "oarfish-x/y"} {
 		if _, err := sink.Create(name, 0o644, 1); err == nil {
 			t.Errorf("created %q", name)
 		}
+	}
+	// A further name of the open set form is accepted (the manifest decides
+	// which ones a bundle has, relverify).
+	if f, err := sink.Create("oarfish-update-helper.timer", 0o644, 1); err != nil {
+		t.Error("refused a set name of the open form")
+	} else {
+		f.Write([]byte("x"))
+		f.Finish()
 	}
 	for _, mode := range []uint32{0, 0o600, 0o700, 0o777, 0o4755, 0o664, 0o2755} {
 		if _, err := sink.Create("LICENSE", mode, 1); err == nil {
@@ -132,13 +140,26 @@ func TestSinkRules(t *testing.T) {
 		t.Error("finished a file that is shorter than its size")
 	}
 	sink.abort()
-	// Every name of the table goes where the table says.
+	// Every name goes where the rule says: the release files to release/, the
+	// set files (also those of the open form) to components/, the set
+	// signature to meta/, nothing else anywhere.
 	got := map[string]string{}
-	for n, d := range sinkTargets {
+	for _, n := range []string{"oarfish", "oarfish.service", "LICENSE", "THIRD_PARTY_NOTICES.txt", "component-set.sig",
+		"oarfish-update-helper", "oarfish-update-helper.socket", "oarfish-update-helper.service", "oarfish-update-recover.service",
+		"oarfish-broker", "oarfish-broker.socket", "oarfish-broker.service", "oarfish-worker", "catalogue.json"} {
+		d, ok := sinkTarget(n)
+		if !ok {
+			t.Fatalf("%s has no target", n)
+		}
 		got[n] = d
 	}
-	if len(got) != 11 {
-		t.Fatalf("table has %d names", len(got))
+	for _, n := range []string{"evil", "oarfish-", "../oarfish-x", "manifest.json", "oarfish.socket", "install.sh"} {
+		if _, ok := sinkTarget(n); ok {
+			t.Errorf("%s has a target", n)
+		}
+	}
+	if got["component-set.sig"] != dirMeta || got["oarfish-worker"] != dirComponents || got["catalogue.json"] != dirComponents {
+		t.Fatalf("open set targets: %v", got)
 	}
 	for _, n := range []string{"oarfish", "oarfish.service", "LICENSE", "THIRD_PARTY_NOTICES.txt"} {
 		if got[n] != dirRelease {

@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"sync"
+
+	"github.com/swingstate/oarfish/backend/internal/relverify"
 )
 
 // testFS wraps an fsops, records every mutating call, and can fail or stop at
@@ -170,7 +172,27 @@ func (f *testFile) Close() error { return f.w.Close() }
 // state directory.
 func allowedTarget(t tree, p string) bool {
 	if t == treeState {
-		return p == "." || p == stateFile || strings.HasPrefix(p, stateTempPrefix)
+		if rest, ok := strings.CutPrefix(p, keysDir+"/"); ok {
+			// TR1a: the key store (ADR 0013 R4).
+			first, file, nested := strings.Cut(rest, "/")
+			id, isTemp := strings.CutPrefix(first, keysTempPrefix)
+			switch {
+			case isTemp && isHex(16)(id):
+				return !nested || keyStoreFile(file)
+			case nested:
+				return false
+			case first == setNumberFile:
+				return true
+			}
+			for _, pre := range []string{listDirPrefix, rootsDirPrefix} {
+				if n, ok := strings.CutPrefix(first, pre); ok {
+					_, valid := positiveNumber(n)
+					return valid
+				}
+			}
+			return false
+		}
+		return p == "." || p == stateFile || strings.HasPrefix(p, stateTempPrefix) || p == keysDir
 	}
 	if p == "releases" || p == "." || p == "current" || p == "components" {
 		return true // fsync of a directory; the current link
@@ -197,6 +219,18 @@ func allowedTarget(t tree, p string) bool {
 		return isHex(16)(strings.TrimPrefix(first, ".trash."))
 	}
 	return validVersion(first) && first == rest
+}
+
+// keyStoreFile is a file of a stored key list or root change: the signed file
+// or one of its signature files.
+func keyStoreFile(name string) bool {
+	if name == relverify.KeyListName {
+		return true
+	}
+	if base, id, ok := strings.Cut(name, relverify.SigSuffix); ok {
+		return printedID(id) && (base == relverify.KeyListName || strings.HasPrefix(base, "release-roots-"))
+	}
+	return strings.HasPrefix(name, "release-roots-") && strings.HasSuffix(name, ".json")
 }
 
 // noSyncFS forwards everything except the flushes, which it skips. The crash

@@ -72,7 +72,7 @@ func TestRedaction(t *testing.T) {
 		{"key_changed", failWith(func(v *tenv) {
 			r := v.release("1.1.0")
 			r.setFile("oarfish-update-helper", elfStub("x"))
-			r.man["components"].(map[string]any)["key_id"] = "00000000000000aa"
+			r.man["components"].(map[string]any)["roots_version"] = 2
 			v.place("1.1.0", r.build())
 		})},
 		{"unit_rejected", failWith(func(v *tenv) {
@@ -144,7 +144,7 @@ func TestJournalLineShape(t *testing.T) {
 	wantOK(t, v.request(discardLine("1.1.0")))
 	r := v.release("1.2.0")
 	r.setFile("oarfish-update-helper", elfStub("x"))
-	r.man["components"].(map[string]any)["key_id"] = "00000000000000aa"
+	r.man["components"].(map[string]any)["roots_version"] = 2
 	v.place("1.2.0", r.build())
 	v.stage("1.2.0")
 	re := regexp.MustCompile(`^phase=(idle|staging|staged) to=[0-9A-Za-z.-]+ from=[0-9A-Za-z.-]+ cid=[0-9a-f]{16} result=[a-z_]+$`)

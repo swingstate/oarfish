@@ -139,13 +139,13 @@ func TestStageErrorCodes(t *testing.T) {
 		}},
 		{"helper_too_old", codeHelperTooOld, "", func(v *tenv) {
 			r := v.release("1.1.0")
-			r.man["requirements"].(map[string]any)["helper_protocol"] = 2
+			r.man["requirements"].(map[string]any)["helper_protocol"] = protocolMax + 1
 			v.place("1.1.0", r.build())
 		}},
-		{"key_changed: the helper differs and declares another key", codeKeyChanged, "", func(v *tenv) {
+		{"key_changed: the helper differs and declares other roots", codeKeyChanged, "", func(v *tenv) {
 			r := v.release("1.1.0")
 			r.setFile("oarfish-update-helper", elfStub("a newer helper"))
-			r.man["components"].(map[string]any)["key_id"] = "00000000000000aa"
+			r.man["components"].(map[string]any)["roots_version"] = 2
 			v.place("1.1.0", r.build())
 		}},
 		{"requirements_not_met: the helper differs and implements protocol P+2", codeRequirementsNotMet, "", func(v *tenv) {

@@ -33,14 +33,17 @@ const (
 // the tests replace is a field; productionHandler leaves the seams nil.
 type handler struct {
 	helperVersion string
-	keyID         string
-	key           trustkey.Key
-	root          string // /opt/oarfish
-	stateDir      string // /var/lib/oarfish-update
-	cacheDir      string // /var/cache/oarfish
-	arch          string
-	maxResponse   int
-	deadline      time.Duration
+	// roots are the embedded roots, floorList and floorSigs the embedded key
+	// list and its signatures (ADR 0013 R4, R6); loadTrust adds what is stored.
+	roots       trustkey.Roots
+	floorList   []byte
+	floorSigs   [][]byte
+	root        string // /opt/oarfish
+	stateDir    string // /var/lib/oarfish-update
+	cacheDir    string // /var/cache/oarfish
+	arch        string
+	maxResponse int
+	deadline    time.Duration
 
 	uptime    func() (int64, error)          // CLOCK_BOOTTIME seconds
 	monotonic func() time.Duration           // deadline clock
@@ -82,9 +85,9 @@ type handler struct {
 	syncTxn   bool // run a transaction inline instead of in a goroutine
 }
 
-func newHandler(o options, key trustkey.Key) *handler {
+func newHandler(o options, roots trustkey.Roots, floorList []byte, floorSigs [][]byte) *handler {
 	h := &handler{
-		helperVersion: o.helperVersion, keyID: key.ID(), key: key,
+		helperVersion: o.helperVersion, roots: roots, floorList: floorList, floorSigs: floorSigs,
 		root: o.root, stateDir: o.stateDir, cacheDir: o.cacheDir, arch: o.arch,
 		maxResponse: o.maxResponse, deadline: stageDeadline,
 		protoMin: protocolMin, protoMax: protocolMax,
@@ -206,6 +209,8 @@ func (h *handler) respond(line []byte) []byte {
 		out = h.activate(req)
 	case opAck:
 		out = h.ack(req)
+	case opKeyList:
+		out = h.keys()
 	default:
 		return errorBody(codeBadRequest)
 	}
@@ -231,7 +236,7 @@ func (h *handler) status() []byte {
 	st, needs := h.statusState(e)
 	resp := statusResponse{
 		V: protocolMax, OK: true, ProtocolMin: h.protoMin, ProtocolMax: h.protoMax,
-		HelperVersion: h.helperVersion, KeyID: h.keyID, InstalledVersion: installedVersion(h.root),
+		HelperVersion: h.helperVersion, InstalledVersion: installedVersion(h.root),
 		Phase: st.Txn.Phase, PreviousVersion: st.Previous, LastResult: toJSONLast(st.Last),
 		NeedsAttention: needs || st.NeedsAttention || st.Txn.Phase == phaseRollbackFailed, FreeBytes: free,
 	}
@@ -242,6 +247,11 @@ func (h *handler) status() []byte {
 		resp.StagedDiffers = append(resp.StagedDiffers, st.Txn.Differs...)
 	}
 	resp.SocketRestartPending = h.socketRestartPending(st)
+	if tr, err := e.loadTrust(); err == nil {
+		resp.RootsVersion, resp.KeyListVersion, resp.SetNumber = tr.roots.Version, tr.listVersion(), tr.setNumber
+	} else {
+		resp.RootsVersion, resp.NeedsAttention = h.roots.Version, true
+	}
 	return encode(resp)
 }
 

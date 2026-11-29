@@ -7,13 +7,16 @@ import (
 	"io"
 )
 
-// Protocol P is 1 and the accepted range is {1} (U2, U15 rule 6). `status` is
-// the one request that is answered for every positive `v` (D5): the answer
-// carries the helper's own `v` and the accepted range, so that a service learns
-// the range first.
+// Protocol P is 2 and the accepted range is {1, 2} (U2, U15 rule 6). Protocol
+// 2 (TR1a) adds the request `keys`, which is accepted with v 2 only; the other
+// requests are the same in both. `status` is the one request that is answered
+// for every positive `v` (D5): the answer carries the helper's own `v` and the
+// accepted range, so that a service learns the range first.
 const (
 	protocolMin = 1
-	protocolMax = 1
+	protocolMax = 2
+	// protocolKeys is the first protocol with the request keys.
+	protocolKeys = 2
 
 	// maxRequestBytes is the whole request including its newline (U2).
 	maxRequestBytes = 4 << 10
@@ -28,6 +31,7 @@ const (
 	opActivate = "activate"
 	opDiscard  = "discard"
 	opAck      = "ack"
+	opKeyList  = "keys"
 )
 
 // errMalformed is the one decode failure. Every cause maps to bad_request, and
@@ -77,6 +81,7 @@ var opKeys = map[string][]string{
 	opActivate: {"v", "op", "version", "correlation_id", "components_confirmed"},
 	opDiscard:  {"v", "op", "version"},
 	opAck:      {"v", "op", "transaction_id"},
+	opKeyList:  {"v", "op"},
 }
 
 // decodeRequest is the strict decoder of U2. It rejects, with errMalformed:
@@ -106,6 +111,9 @@ func decodeRequest(line []byte) (request, error) {
 		return request{}, errMalformed
 	}
 	if *op != opStatus && (*v < protocolMin || *v > protocolMax) {
+		return request{}, errMalformed
+	}
+	if *op == opKeyList && *v < protocolKeys {
 		return request{}, errMalformed
 	}
 	r.V, r.Op = *v, *op
@@ -222,6 +230,13 @@ const (
 	codeCooldown             errorCode = "cooldown"
 	codeIOError              errorCode = "io_error"
 	codeInternal             errorCode = "internal"
+	// TR1a (ADR 0013).
+	codeKeyListInvalid  errorCode = "key_list_invalid"
+	codeKeyListOld      errorCode = "key_list_old"
+	codeKeyListConflict errorCode = "key_list_conflict"
+	codeKeyRevoked      errorCode = "key_revoked"
+	codeKeyScope        errorCode = "key_scope"
+	codeComponentSetOld errorCode = "component_set_old"
 )
 
 // errorTexts are the fixed texts. They are constants: no text contains the
@@ -248,6 +263,12 @@ var errorTexts = map[errorCode]string{
 	codeCooldown:             "Try again later.",
 	codeIOError:              "A storage error occurred.",
 	codeInternal:             "An internal error occurred.",
+	codeKeyListInvalid:       "The list of release keys is not valid.",
+	codeKeyListOld:           "The list of release keys is older than the one in use.",
+	codeKeyListConflict:      "The list of release keys conflicts with the one in use.",
+	codeKeyRevoked:           "The release was signed with a revoked key.",
+	codeKeyScope:             "The release was signed with a key that may not sign this.",
+	codeComponentSetOld:      "The release brings an older component set.",
 }
 
 // errorResponse is the answer to a request that failed.
@@ -263,11 +284,15 @@ type errorResponse struct {
 // manifest) and may only be extended additively (U15 rule 6). See
 // docs/ARCHITECTURE.md for each field.
 type statusResponse struct {
-	V                int             `json:"v"`
-	OK               bool            `json:"ok"`
-	ProtocolMin      int             `json:"protocol_min"`
-	ProtocolMax      int             `json:"protocol_max"`
-	HelperVersion    string          `json:"helper_version"`
+	V             int    `json:"v"`
+	OK            bool   `json:"ok"`
+	ProtocolMin   int    `json:"protocol_min"`
+	ProtocolMax   int    `json:"protocol_max"`
+	HelperVersion string `json:"helper_version"`
+	// KeyID was the id of the embedded release key. Since TR1a the helper
+	// embeds none (ADR 0013 R7), and the member is kept empty, because
+	// status only grows (U15 rule 6); RootsVersion, KeyListVersion and
+	// SetNumber below say what the helper trusts.
 	KeyID            string          `json:"key_id"`
 	InstalledVersion string          `json:"installed_version"`
 	Phase            string          `json:"phase"`
@@ -287,6 +312,11 @@ type statusResponse struct {
 	// flag is void after a reboot (D4).
 	StagedDiffers        []string `json:"staged_differs"`
 	SocketRestartPending bool     `json:"socket_restart_pending"`
+	// TR1a, additive (ADR 0013): the roots and the key list in effect (0: no
+	// list verifies) and the highest accepted component set number.
+	RootsVersion   int   `json:"roots_version"`
+	KeyListVersion int   `json:"key_list_version"`
+	SetNumber      int64 `json:"set_number"`
 }
 
 // stageResponse is the answer to a successful `stage`. ComponentsDiffer is true

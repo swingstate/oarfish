@@ -124,7 +124,7 @@ func TestFaultHooksCallNumbersOfTheComponentTransaction(t *testing.T) {
 	v.h = h
 	p = recordPhases(h)
 	h.startupRecovery()
-	wantCalls(t, "serve:c_switched", p, map[string]int64{"c_verified": 5, "c_committed": 14, "switching": 20, "verifying": 28, "committed": 45, "idle": 50})
+	wantCalls(t, "serve:c_switched", p, map[string]int64{"c_verified": 5, "c_committed": 22, "switching": 28, "verifying": 36, "committed": 53, "idle": 58})
 	if st := checkSettled(t, v, false); st.Last.Outcome != outcomeSuccess {
 		t.Fatalf("result %+v", st.Last)
 	}

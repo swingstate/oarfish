@@ -178,10 +178,15 @@ type fakeGH struct {
 	releases []releaseSpec
 	etag     string
 	files    map[string]relFiles // by version
-	apiReqs  int
-	apiHdr   []http.Header
-	dlReqs   map[string]int // file name -> requests
-	dlHdr    []http.Header
+	// raw holds the files of release/keys/ on the default branch, extra the
+	// key files a release carries besides its four (by version, then name).
+	raw     map[string][]byte
+	extra   map[string]map[string][]byte
+	rawReqs int
+	apiReqs int
+	apiHdr  []http.Header
+	dlReqs  map[string]int // file name -> requests
+	dlHdr   []http.Header
 	// intercept, when set, may answer a download or API request itself.
 	intercept func(w http.ResponseWriter, r *http.Request) bool
 	apiStatus int         // when non-zero, the API answers with it
@@ -189,7 +194,7 @@ type fakeGH struct {
 }
 
 func newFakeGH(t *testing.T) *fakeGH {
-	g := &fakeGH{t: t, files: map[string]relFiles{}, dlReqs: map[string]int{}, etag: `"v1"`}
+	g := &fakeGH{t: t, files: map[string]relFiles{}, dlReqs: map[string]int{}, etag: `"v1"`, raw: map[string][]byte{}, extra: map[string]map[string][]byte{}}
 	g.srv = httptest.NewTLSServer(http.HandlerFunc(g.serve))
 	t.Cleanup(g.srv.Close)
 	return g
@@ -245,10 +250,26 @@ func (g *fakeGH) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		data, ok := rf.files()[name]
 		if !ok {
+			g.mu.Lock()
+			data, ok = g.extra[ver][name]
+			g.mu.Unlock()
+		}
+		if !ok {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Content-Length", fmt.Sprint(len(data)))
+		_, _ = w.Write(data)
+	case strings.HasPrefix(r.URL.Path, "/swingstate/oarfish/main/release/keys/"):
+		name := strings.TrimPrefix(r.URL.Path, "/swingstate/oarfish/main/release/keys/")
+		g.mu.Lock()
+		g.rawReqs++
+		data, ok := g.raw[name]
+		g.mu.Unlock()
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
 		_, _ = w.Write(data)
 	default:
 		http.NotFound(w, r)
@@ -274,6 +295,9 @@ type fakeHelper struct {
 	statusErr   *Error
 	stage       func(ctx context.Context, version, cid string) (StageInfo, *Error)
 	activateErr *Error
+	keysInfo    KeysInfo
+	keysErr     *Error
+	keysHook    func()
 	discardErr  *Error
 	ackErr      *Error
 	calls       []string
@@ -332,6 +356,17 @@ func (f *fakeHelper) Ack(_ context.Context, id string) *Error {
 	return f.ackErr
 }
 
+func (f *fakeHelper) Keys(context.Context) (KeysInfo, *Error) {
+	f.mu.Lock()
+	f.rec("keys")
+	hook, info, err := f.keysHook, f.keysInfo, f.keysErr
+	f.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return info, err
+}
+
 func (f *fakeHelper) count(prefix string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -374,6 +409,7 @@ type env struct {
 	t      *testing.T
 	gh     *fakeGH
 	key    testKey
+	trust  testTrust
 	clk    *countingClock
 	helper *fakeHelper
 	u      *Updater
@@ -395,15 +431,17 @@ func (e *env) audits() []audit.Event {
 func newEnv(t *testing.T, installed string) *env {
 	t.Helper()
 	e := &env{t: t, gh: newFakeGH(t), key: newTestKey(t, "release"), helper: newFakeHelper(), cache: t.TempDir(), log: &syncBuf{}}
+	e.trust = newTestTrust(t, e.key)
 	e.clk = &countingClock{Fake: clocktest.New()}
 	pool := x509.NewCertPool()
 	pool.AddCert(e.gh.srv.Certificate())
 	e.u = newUpdater(Config{
-		Version: installed, CacheDir: e.cache, Helper: e.helper, Clock: e.clk, Arch: "arm64", Key: e.key.key,
+		Version: installed, CacheDir: e.cache, Helper: e.helper, Clock: e.clk, Arch: "arm64",
+		Roots: e.trust.roots, FloorList: e.trust.list, FloorSigs: e.trust.sigs,
 		Audit: func(ev audit.Event) { e.mu.Lock(); e.events = append(e.events, ev); e.mu.Unlock() },
 		Log:   slog.New(slog.NewTextHandler(e.log, nil)),
 	}, pool)
-	e.u.gh.apiBase, e.u.gh.dlBase = e.gh.srv.URL, e.gh.srv.URL
+	e.u.gh.apiBase, e.u.gh.dlBase, e.u.gh.rawBase = e.gh.srv.URL, e.gh.srv.URL, e.gh.srv.URL
 	host := mustHost(t, e.gh.srv.URL)
 	e.allowHosts(host)
 	e.u.sleep = func(context.Context, time.Duration) error { return nil }

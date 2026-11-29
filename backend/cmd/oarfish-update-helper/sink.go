@@ -8,32 +8,32 @@ import (
 )
 
 // The staging sink implements relverify.Sink (ADR 0010 U5 extraction rules).
-// It writes below .stage.<id>: the four release files into release/, the seven
-// component files into components/, by a fixed table of names. Everything it
+// It writes below .stage.<id>: the four release files into release/, the files
+// of the component set into components/ and the set signature into meta/. Everything it
 // writes is unusable after any error of Inspect; the caller removes the whole
 // staging directory.
 
 const (
 	dirRelease    = "release"
 	dirComponents = "components"
+	dirMeta       = "meta"
 )
 
-// sinkTargets is the fixed table: file name to directory below .stage.<id>.
-// It is the allow-list of ADR 0010 U5 (and relverify's layout).
-var sinkTargets = map[string]string{
-	"oarfish":                 dirRelease,
-	"oarfish.service":         dirRelease,
-	"LICENSE":                 dirRelease,
-	"THIRD_PARTY_NOTICES.txt": dirRelease,
-
-	"oarfish-update-helper":          dirComponents,
-	"oarfish-update-helper.socket":   dirComponents,
-	"oarfish-update-helper.service":  dirComponents,
-	"oarfish-update-recover.service": dirComponents,
-
-	"oarfish-broker":         dirComponents,
-	"oarfish-broker.socket":  dirComponents,
-	"oarfish-broker.service": dirComponents,
+// sinkTarget is the directory below .stage.<id> of a file of the bundle: the
+// four release files go to release/, the files of the component set (the open
+// form, relverify.ValidSetName) to components/ and the set signature to meta/.
+// relverify.Inspect hands over only names the manifest declares.
+func sinkTarget(name string) (string, bool) {
+	switch name {
+	case "oarfish", "oarfish.service", "LICENSE", "THIRD_PARTY_NOTICES.txt":
+		return dirRelease, true
+	case relverify.SetSignatureName:
+		return dirMeta, true
+	}
+	if relverify.ValidSetName(name) {
+		return dirComponents, true
+	}
+	return "", false
 }
 
 var (
@@ -58,7 +58,7 @@ func newStagingSink(r *stageRun, dir string) *stagingSink {
 // Create makes the file with O_EXCL and the manifest mode, set by fchmod and
 // never left to the umask. The name must be in the fixed table.
 func (s *stagingSink) Create(name string, mode uint32, size int64) (relverify.File, error) {
-	sub, ok := sinkTargets[name]
+	sub, ok := sinkTarget(name)
 	if !ok {
 		return nil, errSinkName
 	}

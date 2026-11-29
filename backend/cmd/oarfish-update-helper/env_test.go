@@ -24,6 +24,7 @@ type tenv struct {
 	stateDir string
 	cacheDir string
 	key      testKey
+	trust    testTrust
 	h        *handler
 	fs       *testFS
 	journal  *syncBuffer
@@ -72,6 +73,7 @@ func newTenv(t *testing.T) *tenv {
 	v := &tenv{t: t, installed: installedVersionString, journal: &syncBuffer{}}
 	v.root, v.stateDir, v.cacheDir = shortDir(t), shortDir(t), shortDir(t)
 	v.key = newTestKey(t, "release key")
+	v.trust = newTestTrust(t, v.key)
 
 	must := func(err error) {
 		t.Helper()
@@ -84,7 +86,9 @@ func newTenv(t *testing.T) *tenv {
 	must(os.Symlink("releases/"+v.installed, filepath.Join(v.root, "current")))
 	must(os.MkdirAll(filepath.Join(v.root, "components", v.installed), 0o755))
 	for n, d := range baseComponents {
-		must(os.WriteFile(filepath.Join(v.root, "components", v.installed, n), d, 0o755))
+		p := filepath.Join(v.root, "components", v.installed, n)
+		must(os.WriteFile(p, d, setMode(n)))
+		must(os.Chmod(p, setMode(n))) // the installer's modes, whatever the umask
 	}
 	v.expectSet(v.installed, baseSetDigest())
 	must(os.Symlink(v.installed, filepath.Join(v.root, "components", "active")))
@@ -109,8 +113,7 @@ func (v *tenv) newHandler(link string) *handler {
 	v.t.Helper()
 	o := testOptions(v.root)
 	o.stateDir, o.cacheDir, o.arch, o.journal = v.stateDir, v.cacheDir, "arm64", v.journal
-	h := newHandler(o, v.key.key)
-	h.keyID = testKeyID
+	h := newHandler(o, v.trust.roots, v.trust.list, v.trust.sigs)
 	h.uptime = func() (int64, error) { return v.uptime.Load(), nil }
 	h.monotonic = func() time.Duration { return time.Duration(v.mono.Load()) }
 	h.wall = func() time.Time { return time.Unix(1_700_000_000, 0) }
@@ -216,13 +219,27 @@ func (v *tenv) noteStagedSet() {
 	}
 }
 
-// filesSetDigest is the set hash of the given bytes per file name.
+// filesSetDigest is the set hash (ADR 0013 R1) of the given bytes per file
+// name, with the mode of each file in a set (setMode).
 func filesSetDigest(files map[string][]byte) string {
-	d := make([]digest, 0, len(componentSet))
-	for _, f := range componentSet {
-		d = append(d, sha256.Sum256(files[f.name]))
+	var in []setFile
+	for n, d := range files {
+		in = append(in, setFile{name: n, mode: uint32(setMode(n)), sum: sha256.Sum256(d)})
 	}
-	return setDigest(d)
+	return setHash(in)
+}
+
+// setMode is the mode of a set file: 0755 for a program, 0644 for a unit.
+func setMode(name string) os.FileMode {
+	for _, f := range componentSet {
+		if f.name == name && !f.unit {
+			return 0o755
+		}
+	}
+	if name == helperBinary || name == brokerBinary {
+		return 0o755
+	}
+	return 0o644
 }
 
 func baseSetDigest() string { return filesSetDigest(baseComponents) }

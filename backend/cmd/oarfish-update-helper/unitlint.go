@@ -272,19 +272,29 @@ func lintService(lines []unitLine) lintResult {
 // readUnit reads a unit file of the staged tree. A file larger than the limit
 // is not read; the lint rejects it by its size.
 func readUnit(root *os.Root, name string) ([]byte, bool, error) {
+	data, tooLarge, _, err := readUnitMode(root, name)
+	return data, tooLarge, err
+}
+
+// readUnitMode is readUnit with the permission bits of the file it read.
+func readUnitMode(root *os.Root, name string) ([]byte, bool, uint32, error) {
 	f, fi, err := openRegular(root, name)
 	if err != nil {
-		return nil, false, err
+		return nil, false, 0, err
 	}
 	defer f.Close()
+	mode := uint32(fi.Mode().Perm())
 	if fi.Size() > maxUnitBytes {
-		return nil, true, nil
+		return nil, true, mode, nil
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxUnitBytes+1))
 	if err != nil {
-		return nil, false, err
+		return nil, false, 0, err
 	}
-	return data, len(data) > maxUnitBytes, nil
+	if len(data) > maxUnitBytes {
+		return nil, true, mode, nil
+	}
+	return data, false, mode, nil
 }
 
 // lintUnits lints the unit files of the staged tree (U4 step 9): always

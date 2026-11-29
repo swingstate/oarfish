@@ -100,7 +100,7 @@ func TestProtocol(t *testing.T) {
 				return
 			}
 			r := parseReply(t, raw)
-			if !r.OK || r.Error != "" || r.V != 1 || r.Phase != "idle" {
+			if !r.OK || r.Error != "" || r.V != protocolMax || r.Phase != "idle" {
 				t.Fatalf("not a status answer: %q", raw)
 			}
 		})
@@ -196,19 +196,19 @@ func TestStatusAnswer(t *testing.T) {
 	}
 	body := v.request([]byte(okStatus))
 	// Exactly these members, in this order.
-	want := `{"v":1,"ok":true,"protocol_min":1,"protocol_max":1,"helper_version":"protocol-1",` +
-		`"key_id":"11f1c52777090bfc","installed_version":"1.0.0","phase":"idle","staged_version":"",` +
+	want := `{"v":2,"ok":true,"protocol_min":1,"protocol_max":2,"helper_version":"protocol-2",` +
+		`"key_id":"","installed_version":"1.0.0","phase":"idle","staged_version":"",` +
 		`"previous_version":"","last_result":null,"needs_attention":false,"free_bytes":`
 	if got := string(body); !strings.HasPrefix(got, want) ||
-		!regexp.MustCompile(`^\d+,"cooldown_version":"","cooldown_remaining_s":0,"staged_differs":\[\],"socket_restart_pending":false\}\n$`).MatchString(got[len(want):]) {
+		!regexp.MustCompile(`^\d+,"cooldown_version":"","cooldown_remaining_s":0,"staged_differs":\[\],"socket_restart_pending":false,"roots_version":1,"key_list_version":1,"set_number":0\}\n$`).MatchString(got[len(want):]) {
 		t.Fatalf("status answer:\n got %s\nwant %s<digits>}", got, want)
 	}
 	var m map[string]any
 	if err := json.Unmarshal(body, &m); err != nil {
 		t.Fatal(err)
 	}
-	if len(m) != 17 {
-		t.Fatalf("%d members, want 17", len(m))
+	if len(m) != 20 {
+		t.Fatalf("%d members, want 20", len(m))
 	}
 	if m["free_bytes"].(float64) <= 0 || free == 0 {
 		t.Fatalf("free_bytes %v", m["free_bytes"])
@@ -301,8 +301,8 @@ func TestErrorCodesMatchTheADR(t *testing.T) {
 	for _, m := range regexp.MustCompile("`([a-z_]+)`").FindAllStringSubmatch(line, -1) {
 		want[m[1]] = true
 	}
-	if len(want) != 21 {
-		t.Fatalf("read %d codes from the ADR, want 21", len(want))
+	if len(want) != 27 {
+		t.Fatalf("read %d codes from the ADR, want 27", len(want))
 	}
 	got := map[string]bool{}
 	for c, text := range errorTexts {
@@ -324,13 +324,13 @@ func TestErrorCodesMatchTheADR(t *testing.T) {
 }
 
 func TestRequestNamesMatchTheADR(t *testing.T) {
-	// U2: status, stage, activate, discard, ack.
-	got := []string{opStatus, opStage, opActivate, opDiscard, opAck}
-	if strings.Join(got, ",") != "status,stage,activate,discard,ack" {
+	// U2: status, stage, activate, discard, ack, and since TR1a keys.
+	got := []string{opStatus, opStage, opActivate, opDiscard, opAck, opKeyList}
+	if strings.Join(got, ",") != "status,stage,activate,discard,ack,keys" {
 		t.Fatalf("requests: %v", got)
 	}
-	if protocolMin != 1 || protocolMax != 1 {
-		t.Fatalf("protocol range %d..%d, want 1..1", protocolMin, protocolMax)
+	if protocolMin != 1 || protocolMax != 2 || protocolKeys != 2 {
+		t.Fatalf("protocol range %d..%d, want 1..2", protocolMin, protocolMax)
 	}
 }
 
@@ -373,7 +373,8 @@ func FuzzDecodeRequest(f *testing.F) {
 			}
 			return
 		}
-		if req.V < 1 || (req.V != 1 && req.Op != opStatus) || (req.Op != opStatus && req.Op != opStage && req.Op != opDiscard && req.Op != opActivate && req.Op != opAck) {
+		if req.V < 1 || (req.Op != opStatus && (req.V < protocolMin || req.V > protocolMax)) || (req.Op == opKeyList && req.V < protocolKeys) ||
+			(req.Op != opStatus && req.Op != opStage && req.Op != opDiscard && req.Op != opActivate && req.Op != opAck && req.Op != opKeyList) {
 			t.Fatalf("accepted a request without a valid v and op: %q", data)
 		}
 		hasVersion := req.Op == opStage || req.Op == opDiscard || req.Op == opActivate
@@ -551,8 +552,8 @@ func TestErrorAnswersCarryNoNames(t *testing.T) {
 			t.Fatalf("%s: %v %v", c, m, err)
 		}
 	}
-	raw := string(encode(stageResponse{V: 1, OK: true, Version: "1.2.3", Commit: testCommit, ComponentsDiffer: true, Differs: []string{"oarfish-update-helper", "oarfish.service"}}))
-	want := `{"v":1,"ok":true,"version":"1.2.3","commit":"` + testCommit + `","components_differ":true,"differs":["oarfish-update-helper","oarfish.service"]}` + "\n"
+	raw := string(encode(stageResponse{V: protocolMax, OK: true, Version: "1.2.3", Commit: testCommit, ComponentsDiffer: true, Differs: []string{"oarfish-update-helper", "oarfish.service"}}))
+	want := `{"v":2,"ok":true,"version":"1.2.3","commit":"` + testCommit + `","components_differ":true,"differs":["oarfish-update-helper","oarfish.service"]}` + "\n"
 	if raw != want {
 		t.Fatalf("got %s", raw)
 	}
@@ -601,12 +602,12 @@ func FuzzDecodeActivate(f *testing.F) {
 		if req.Op != opActivate {
 			return
 		}
-		if req.V != 1 || !validVersion(req.Version) || !isHex(16)(req.CorrelationID) || req.TransactionID != "" {
+		if req.V < protocolMin || req.V > protocolMax || !validVersion(req.Version) || !isHex(16)(req.CorrelationID) || req.TransactionID != "" {
 			t.Fatalf("accepted %q as %+v", data, req)
 		}
 		// Exactly the five members, once each, in any order: the canonical form
 		// is accepted again and means the same.
-		canon := []byte(`{"v":1,"op":"activate","version":` + mustJSON(t, req.Version) + `,"correlation_id":` + mustJSON(t, req.CorrelationID) +
+		canon := []byte(`{"v":` + mustJSON(t, req.V) + `,"op":"activate","version":` + mustJSON(t, req.Version) + `,"correlation_id":` + mustJSON(t, req.CorrelationID) +
 			`,"components_confirmed":` + mustJSON(t, req.Confirmed) + `}`)
 		again, err := decodeRequest(canon)
 		if err != nil || again != req {
@@ -638,10 +639,10 @@ func FuzzDecodeAck(f *testing.F) {
 		if req.Op != opAck {
 			return
 		}
-		if req.V != 1 || !isHex(16)(req.TransactionID) || req.Version != "" || req.CorrelationID != "" || req.Confirmed {
+		if req.V < protocolMin || req.V > protocolMax || !isHex(16)(req.TransactionID) || req.Version != "" || req.CorrelationID != "" || req.Confirmed {
 			t.Fatalf("accepted %q as %+v", data, req)
 		}
-		canon := []byte(`{"v":1,"op":"ack","transaction_id":` + mustJSON(t, req.TransactionID) + `}`)
+		canon := []byte(`{"v":` + mustJSON(t, req.V) + `,"op":"ack","transaction_id":` + mustJSON(t, req.TransactionID) + `}`)
 		again, err := decodeRequest(canon)
 		if err != nil || again != req {
 			t.Fatalf("canonical form %q not accepted again (%v)", canon, err)

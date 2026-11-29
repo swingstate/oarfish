@@ -136,7 +136,7 @@ func TestLockReleasedOnEveryPath(t *testing.T) {
 		{"key changed", func(v *tenv) []byte {
 			r := v.release("1.1.0")
 			r.setFile("oarfish-update-helper", elfStub("another helper"))
-			r.man["components"].(map[string]any)["key_id"] = "00000000000000aa"
+			r.man["components"].(map[string]any)["roots_version"] = 2
 			v.place("1.1.0", r.build())
 			return v.stage("1.1.0")
 		}, codeKeyChanged},

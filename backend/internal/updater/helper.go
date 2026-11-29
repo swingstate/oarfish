@@ -29,8 +29,13 @@ const (
 	TimeoutStage    = 200 * time.Second
 
 	protocolVersion = 1
-	maxResponse     = 8 << 10 // U2: at most 8 KiB including the newline
-	retryPause      = 200 * time.Millisecond
+	// protocolKeys is the helper protocol of the request keys (TR1a); the
+	// other requests are sent with protocolVersion, which every helper of
+	// protocol 1 and 2 accepts.
+	protocolKeys = 2
+	TimeoutKeys  = 10 * time.Second
+	maxResponse  = 8 << 10 // U2: at most 8 KiB including the newline
+	retryPause   = 200 * time.Millisecond
 )
 
 // HelperResult is the last result of the helper (ADR 0010 U8).
@@ -88,6 +93,16 @@ type HelperAPI interface {
 	Activate(ctx context.Context, version, correlationID string, componentsConfirmed bool) (transactionID string, err *Error)
 	Discard(ctx context.Context, version string) *Error
 	Ack(ctx context.Context, transactionID string) *Error
+	// Keys asks the helper to verify and store the key material in the cache
+	// (protocol 2, ADR 0013 R3, R4).
+	Keys(ctx context.Context) (KeysInfo, *Error)
+}
+
+// KeysInfo is the answer to keys: the list and roots in effect afterwards.
+type KeysInfo struct {
+	ListVersion  int  `json:"list_version"`
+	RootsVersion int  `json:"roots_version"`
+	Stored       bool `json:"stored"`
 }
 
 // Helper is the client of the update helper's socket. It sends one request per
@@ -361,6 +376,22 @@ func (h *Helper) Discard(ctx context.Context, version string) *Error {
 		Op      string `json:"op"`
 		Version string `json:"version"`
 	}{protocolVersion, "discard", version}), nil)
+}
+
+// Keys asks the helper to verify and store the key list and root changes that
+// the service put into the cache.
+func (h *Helper) Keys(ctx context.Context) (KeysInfo, *Error) {
+	var k KeysInfo
+	if e := h.call(ctx, TimeoutKeys, line(struct {
+		V  int    `json:"v"`
+		Op string `json:"op"`
+	}{protocolKeys, "keys"}), &k); e != nil {
+		return KeysInfo{}, e
+	}
+	if k.ListVersion < 0 || k.RootsVersion < 0 {
+		return KeysInfo{}, fail(CodeInternal)
+	}
+	return k, nil
 }
 
 // Ack marks the last result as seen.

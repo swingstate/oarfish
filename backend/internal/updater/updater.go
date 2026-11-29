@@ -42,8 +42,13 @@ type Config struct {
 	Log *slog.Logger
 	// Arch is the architecture the manifest must name; empty is runtime.GOARCH.
 	Arch string
-	// Key is the trusted release key (trustkey.Release).
-	Key trustkey.Key
+	// Roots are the embedded root keys (trustkey.EmbeddedRoots); FloorList
+	// and FloorSigs the embedded key list and its signatures (trustkey.Floor),
+	// the list in effect until a newer one is fetched (ADR 0013 R4, R6). The
+	// service embeds no release key (R7).
+	Roots     trustkey.Roots
+	FloorList []byte
+	FloorSigs [][]byte
 }
 
 // Updater is the service side of the update. Its methods are safe for
@@ -86,6 +91,7 @@ type Updater struct {
 	acked       map[string]bool
 	helperProto int
 	statusOK    time.Time // the last successful status answer of the helper
+	keys        keyState
 }
 
 // New returns an updater. It does nothing until it is asked.
@@ -106,6 +112,7 @@ func newUpdater(cfg Config, roots *x509.CertPool) *Updater {
 		ctx: ctx, cancel: cancel, audited: map[string]bool{}, acked: map[string]bool{}, helperProto: protocolVersion,
 	}
 	u.gh = newGHClient(cfg.Version, roots, u.now)
+	u.initKeys()
 	return u
 }
 
@@ -267,6 +274,9 @@ type State struct {
 	Job              *JobView       `json:"job"`
 	LastResult       *ResultView    `json:"last_result"`
 	Installer        *InstallerView `json:"installer"`
+	// Keys is the key list in effect and when it was fetched (ADR 0013 R2,
+	// R3), additive since TR1a.
+	Keys KeysView `json:"keys"`
 }
 
 // StateSchemaVersion is the version of the State layout. Adding members does
@@ -293,7 +303,7 @@ func (u *Updater) stateWith(ctx context.Context, throttled bool) State {
 }
 
 func (u *Updater) stateLocked(hv HelperView, status *HelperStatus, throttled bool) State {
-	s := State{SchemaVersion: StateSchemaVersion, InstalledVersion: u.cfg.Version, Helper: hv}
+	s := State{SchemaVersion: StateSchemaVersion, InstalledVersion: u.cfg.Version, Helper: hv, Keys: u.keysViewLocked()}
 	s.Check = CheckView{State: "never"}
 	switch {
 	case u.res != nil:
