@@ -1,5 +1,7 @@
 # ADR 0010: Update helper: a socket-activated root process with a closed list of typed requests, helper-owned verification, a persistent state machine and a guarded replacement of its own components
 
+Current version: 0010-current.md. This file is the history; read only the sections a prompt names.
+
 - Status: **Accepted** (2026-11-02, accepted by the project owner in chat after the review of the Proposed draft of PR #19; revised by the owner decisions Q1 to Q7 and the review findings R1 to R6 before acceptance)
 - Date: proposed 2026-11-02 (commit `c3f13e8126a052fdf1a8bf5dd77ffbd13b91a2ec`), revised and accepted 2026-11-02
 - Gate: G6 (closed by D-C86, 2026-11-13); amended in G7 (passed, D-C100) and task C1
