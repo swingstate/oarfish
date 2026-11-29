@@ -13,15 +13,16 @@ anonymously, without a token, from the public release page:
 | `manifest.json` | `1e356d9d92d3b965a374c24578d6eb33e025b0b2cc4449dd4d044728b9d4a276` | <https://github.com/swingstate/oarfish/releases/download/v0.1.0-alpha.6/manifest.json> |
 
 The bundle `oarfish_0.1.0-alpha.6_linux_arm64.tar.gz` is not committed. The
-golden test checks the signature with the embedded release key
-(`trustkey.Release()`), the listed hashes, and the manifest with the rules of
+golden test checks the signature with the key of the alpha releases
+(`release/oarfish-release.pub`, which nothing embeds since TR1a and which never
+enters a key list, ADR 0013 R10), the listed hashes, and the manifest with the rules of
 the legacy shape, and that the listed hash of the manifest equals the SHA-256
 of the committed `manifest.json`.
 
 `TestGoldenFilesMatchRecordedHashes` fails if a file here no longer has the hash
 in this table, so an edited copy cannot pass for the published file.
 
-Nothing else in the package's tests uses the release key. Every other key is a
+Nothing else in the package's tests uses the alpha key. Every other key is a
 throwaway key that the tests derive from a fixed label.
 
 ## prehashed (a real minisign signature in the default, prehashed format)

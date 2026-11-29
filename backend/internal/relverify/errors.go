@@ -17,6 +17,14 @@ const (
 	CodeHelperTooOld       Code = "helper_too_old"
 	CodeIOError            Code = "io_error"
 	CodeInternal           Code = "internal"
+
+	// The codes of the key list and the component set (ADR 0013, TR1a).
+	CodeKeyListInvalid  Code = "key_list_invalid"
+	CodeKeyListOld      Code = "key_list_old"
+	CodeKeyListConflict Code = "key_list_conflict"
+	CodeKeyRevoked      Code = "key_revoked"
+	CodeKeyScope        Code = "key_scope"
+	CodeComponentSetOld Code = "component_set_old"
 )
 
 // Text returns the fixed text of a code. The texts are the ones of the update
@@ -42,6 +50,18 @@ func Text(c Code) string {
 		return "The installed helper is too old for this release."
 	case CodeIOError:
 		return "A storage error occurred."
+	case CodeKeyListInvalid:
+		return "The list of release keys is not valid."
+	case CodeKeyListOld:
+		return "The list of release keys is older than the one in use."
+	case CodeKeyListConflict:
+		return "The list of release keys conflicts with the one in use."
+	case CodeKeyRevoked:
+		return "The release was signed with a revoked key."
+	case CodeKeyScope:
+		return "The release was signed with a key that may not sign this."
+	case CodeComponentSetOld:
+		return "The release brings an older component set."
 	}
 	return "An internal error occurred."
 }

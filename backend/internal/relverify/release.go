@@ -1,12 +1,12 @@
 package relverify
 
-import "github.com/swingstate/oarfish/backend/internal/trustkey"
-
 // Metadata is the input of VerifyMetadata: the three small files of a release
 // as bytes, and what the verifier knows.
 type Metadata struct {
-	// Key is the trusted release key (trustkey.Release in production).
-	Key trustkey.Key
+	// Keys is the key list in use, verified against the roots (VerifyKeyList).
+	// The key that signed checksums.txt must be in it with the scope release
+	// and not revoked (ADR 0013 R5, R7).
+	Keys *KeyList
 	// Version is the requested version, without a leading "v".
 	Version string
 	// Architecture is the architecture the verifier runs for ("arm64").
@@ -21,12 +21,16 @@ type Metadata struct {
 type Release struct {
 	Checksums *Checksums
 	Manifest  *Manifest
+	// KeyID is the id (lowercase) of the release key that signed checksums.txt.
+	KeyID string
 }
 
 // VerifyMetadata runs the checks of ADR 0010 U4 that need no bundle, in this
 // order, and stops at the first failure:
 //
-//  1. the signature of checksums.txt (VerifySignature);
+//  1. the signature of checksums.txt (VerifySignature) by a key of the list
+//     with the scope release (KeyList.Lookup: signature_invalid, key_scope,
+//     key_revoked);
 //  2. the requested version is valid;
 //  3. checksums.txt parses and lists the bundle and manifest.json once each;
 //  4. the SHA-256 of manifest.json equals the listed one;
@@ -37,7 +41,11 @@ type Release struct {
 // verify here and be refused there. The bundle is checked by Release.CheckBundle
 // and Inspect once it is available.
 func VerifyMetadata(in Metadata) (*Release, error) {
-	if err := VerifySignature(in.Checksums, in.Signature, in.Key); err != nil {
+	key, err := in.Keys.Lookup(in.Signature, ScopeRelease)
+	if err != nil {
+		return nil, err
+	}
+	if err := VerifySignature(in.Checksums, in.Signature, key); err != nil {
 		return nil, err
 	}
 	ver, err := ParseVersion(in.Version)
@@ -63,7 +71,7 @@ func VerifyMetadata(in Metadata) (*Release, error) {
 	if err := m.Check(Expect{Version: in.Version, Architecture: in.Architecture, BundleFile: bundle, BundleSHA256: listed}); err != nil {
 		return nil, err
 	}
-	return &Release{Checksums: cs, Manifest: m}, nil
+	return &Release{Checksums: cs, Manifest: m, KeyID: key.ID()}, nil
 }
 
 // CheckBundle requires the SHA-256 and the size of the bundle file, as the

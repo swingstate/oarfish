@@ -60,25 +60,52 @@ func VerifySignature(checksums, sigFile []byte, key trustkey.Key) error {
 	if err != nil {
 		return err
 	}
+	return verifyPayload(checksums, payload, key)
+}
+
+// verifyPayload checks the algorithm, the key id and the Ed25519 signature of
+// a parsed signature over msg. It is the one signature check of the package:
+// checksums.txt, the key list, a root change and a component set line all go
+// through it.
+func verifyPayload(msg []byte, payload [sigPayloadLen]byte, key trustkey.Key) error {
+	if len(key.Public) != ed25519.PublicKeySize {
+		return fail(CodeInternal, "the trusted key has no Ed25519 public key")
+	}
 	if string(payload[:len(sigAlgorithm)]) != sigAlgorithm {
 		if string(payload[:len(sigAlgorithm)]) == sigPrehashed {
 			return fail(CodeSignatureInvalid, "the signature is prehashed (ED), only legacy (Ed) is accepted")
 		}
 		return fail(CodeSignatureInvalid, "unknown signature algorithm")
 	}
-	// minisign prints a key id with the bytes reversed (trustkey.Key.ID); the
-	// signature holds them in file order.
+	if payloadKeyID(payload) != key.ID() {
+		return fail(CodeSignatureInvalid, "the key id of the signature differs from the trusted key")
+	}
+	if !ed25519.Verify(key.Public, msg, payload[len(sigAlgorithm)+sigKeyIDLen:]) {
+		return fail(CodeSignatureInvalid, "the signature does not verify")
+	}
+	return nil
+}
+
+// payloadKeyID is the key id of a signature in the convention of
+// trustkey.Key.ID: minisign prints a key id with the bytes reversed, the
+// signature holds them in file order.
+func payloadKeyID(payload [sigPayloadLen]byte) string {
 	var rev [sigKeyIDLen]byte
 	for i := 0; i < sigKeyIDLen; i++ {
 		rev[sigKeyIDLen-1-i] = payload[len(sigAlgorithm)+i]
 	}
-	if hex.EncodeToString(rev[:]) != key.ID() {
-		return fail(CodeSignatureInvalid, "the key id of the signature differs from the trusted key")
+	return hex.EncodeToString(rev[:])
+}
+
+// SignatureKeyID returns the key id (16 lowercase hexadecimal digits) of a
+// signature file whose container is well formed. The id is not trusted: it
+// only selects the key that the signature is then checked against.
+func SignatureKeyID(sigFile []byte) (string, error) {
+	payload, err := parseSignatureFile(sigFile)
+	if err != nil {
+		return "", err
 	}
-	if !ed25519.Verify(key.Public, checksums, payload[len(sigAlgorithm)+sigKeyIDLen:]) {
-		return fail(CodeSignatureInvalid, "the signature does not verify")
-	}
-	return nil
+	return payloadKeyID(payload), nil
 }
 
 // parseSignatureFile checks the container and returns the 74-byte payload of

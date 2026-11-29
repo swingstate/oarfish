@@ -14,9 +14,10 @@ import (
 
 const (
 	chunkSize = 32 << 10
-	// maxEntries bounds the tar entries Inspect looks at: the directory and at
-	// most eight files, with room for one more that is then rejected.
-	maxEntries = 16
+	// maxEntries bounds the tar entries Inspect looks at: the directory, the
+	// four release files, at most sixteen set files and the set signature,
+	// with room for one more that is then rejected.
+	maxEntries = 24
 	// expansionSlack is what the decompressed stream may hold beyond the file
 	// contents: headers, padding and the end-of-archive blocks.
 	expansionSlack = 1 << 20
@@ -85,10 +86,11 @@ const (
 //     the manifest; the owner, group and mode of the tar header are ignored.
 //   - The found files are exactly those of contents. Because contents is exactly
 //     the file set of the shape the components object declares (ParseManifest
-//     checks that, and Inspect checks it again), the seven component files are in
-//     the bundle if and only if the manifest has a components object.
-//   - oarfish, oarfish-update-helper and oarfish-broker start with an ELF64
-//     little-endian header for machine 0xB7.
+//     checks that, and Inspect checks it again), the files of the component set
+//     and the set signature are in the bundle if and only if the manifest names
+//     them.
+//   - oarfish, oarfish-update-helper, oarfish-broker and every other set file
+//     of mode 0755 start with an ELF64 little-endian header for machine 0xB7.
 //   - The stream is one gzip member with nothing after it. The decompressed size
 //     is bounded by the sum of the manifest sizes plus 1 MiB, so a decompression
 //     bomb stops at that limit, whatever it hides in padding or in a header. Bytes
@@ -110,7 +112,6 @@ func Inspect(bundle io.Reader, m *Manifest, sink Sink) error {
 	if err != nil || m.Bundle.File != BundleFileName(ver) {
 		return fail(CodeInternal, "the manifest was not produced by ParseManifest")
 	}
-	components := m.Components != nil
 	root := bundleRoot(m.Version)
 	want := make(map[string]Entry, len(m.Contents))
 	var total int64
@@ -119,14 +120,15 @@ func Inspect(bundle io.Reader, m *Manifest, sink Sink) error {
 		// each entry is a distinct allow-listed file of the declared shape with
 		// its mode, and the sizes stay within the limits.
 		name := strings.TrimPrefix(e.Path, root+"/")
-		lf, ok := lookupLayout(name, components)
-		if !ok || name == e.Path || want[e.Path].Path != "" || e.Mode != lf.mode || e.Size < 1 || e.Size > maxContentBytes {
+		lf, ok := m.rule(name)
+		modeOK := e.Mode == lf.mode || (lf.mode == 0 && (e.Mode == 0o644 || e.Mode == 0o755))
+		if !ok || name == e.Path || want[e.Path].Path != "" || !modeOK || e.Size < 1 || e.Size > maxContentBytes {
 			return fail(CodeInternal, "the manifest was not produced by ParseManifest")
 		}
 		want[e.Path] = e
 		total += e.Size
 	}
-	if len(m.Contents) != len(layout(components)) || total > maxContentBytes {
+	if len(m.Contents) != m.fileCount() || len(m.Contents) >= maxEntries || total > maxContentBytes {
 		return fail(CodeInternal, "the manifest was not produced by ParseManifest")
 	}
 
@@ -145,7 +147,7 @@ func Inspect(bundle io.Reader, m *Manifest, sink Sink) error {
 
 	in := &inspector{
 		tr: tr, sink: sink, buf: bufio.NewReaderSize(nil, chunkSize), src: src, lr: lr,
-		root: root, want: want, components: components, seen: make(map[string]bool, len(want)),
+		root: root, want: want, m: m, seen: make(map[string]bool, len(want)),
 	}
 	if err := in.run(); err != nil {
 		return err
@@ -180,15 +182,15 @@ func Inspect(bundle io.Reader, m *Manifest, sink Sink) error {
 }
 
 type inspector struct {
-	tr         *tar.Reader
-	sink       Sink
-	buf        *bufio.Reader
-	src        *errReader
-	lr         *limitReader
-	root       string
-	want       map[string]Entry
-	components bool
-	seen       map[string]bool
+	tr   *tar.Reader
+	sink Sink
+	buf  *bufio.Reader
+	src  *errReader
+	lr   *limitReader
+	root string
+	want map[string]Entry
+	m    *Manifest
+	seen map[string]bool
 }
 
 func (in *inspector) run() error {
@@ -225,7 +227,7 @@ func (in *inspector) run() error {
 		}
 		in.seen[hdr.Name] = true
 		name := strings.TrimPrefix(hdr.Name, in.root+"/")
-		lf, _ := lookupLayout(name, in.components)
+		lf, _ := in.m.rule(name)
 		if hdr.Size != e.Size {
 			return fail(CodeChecksumMismatch, "an entry size differs from the manifest")
 		}
@@ -233,7 +235,7 @@ func (in *inspector) run() error {
 		if total > maxContentBytes {
 			return fail(CodeManifestInvalid, "the files add up to more than 128 MiB")
 		}
-		if err := in.file(name, e, lf.elf); err != nil {
+		if err := in.file(name, e, lf.elf || (lf.mode == 0 && e.Mode == 0o755)); err != nil {
 			return err
 		}
 		found++

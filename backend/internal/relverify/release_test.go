@@ -61,11 +61,17 @@ func TestVerifyMetadataTamper(t *testing.T) {
 		_, err := VerifyMetadata(m)
 		wantCode(t, err, CodeSignatureInvalid)
 	})
-	t.Run("signed by another key", func(t *testing.T) {
+	t.Run("signed by a key that is not in the list", func(t *testing.T) {
 		m := r.meta(b)
-		m.Key = newTestKey(t, "somebody else").key
+		m.Keys = testList(t, newTestKey(t, "somebody else"), r.comp)
 		_, err := VerifyMetadata(m)
 		wantCode(t, err, CodeSignatureInvalid)
+	})
+	t.Run("no key list", func(t *testing.T) {
+		m := r.meta(b)
+		m.Keys = nil
+		_, err := VerifyMetadata(m)
+		wantCode(t, err, CodeKeyListInvalid)
 	})
 	t.Run("missing signature", func(t *testing.T) {
 		m := r.meta(b)

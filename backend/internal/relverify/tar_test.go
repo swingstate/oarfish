@@ -313,8 +313,8 @@ func TestInspectShape(t *testing.T) {
 		for _, n := range brokerFiles {
 			e = dropEnt(e, n)
 		}
-		if len(e) != 9 {
-			t.Fatalf("%d entries, want 9", len(e))
+		if len(e) != 10 {
+			t.Fatalf("%d entries, want 10 (with the set signature)", len(e))
 		}
 		wantDetail(t, inspectEnts(t, com, e, nil), CodeManifestInvalid, "missing")
 	})
@@ -335,15 +335,29 @@ func TestInspectChecksItsManifest(t *testing.T) {
 		return &m
 	}
 	for name, edit := range map[string]func(m *Manifest){
-		"mode of a program is 0644":    func(m *Manifest) { m.Contents[2].Mode = 0o644 },
-		"mode 0777":                    func(m *Manifest) { m.Contents[0].Mode = 0o777 },
-		"path outside the directory":   func(m *Manifest) { m.Contents[0].Path = "other/LICENSE" },
-		"path not allow-listed":        func(m *Manifest) { m.Contents[0].Path = r.root + "/evil" },
-		"duplicate path":               func(m *Manifest) { m.Contents[1].Path = m.Contents[0].Path },
-		"component file, no component": func(m *Manifest) { m.Components = nil },
-		"missing entry":                func(m *Manifest) { m.Contents = m.Contents[1:] },
-		"size 0":                       func(m *Manifest) { m.Contents[0].Size = 0 },
-		"size beyond the limit":        func(m *Manifest) { m.Contents[0].Size = maxContentBytes + 1 },
+		"mode of a program is 0644": func(m *Manifest) {
+			for i := range m.Contents {
+				if strings.HasSuffix(m.Contents[i].Path, "/oarfish") {
+					m.Contents[i].Mode = 0o644
+				}
+			}
+		},
+		"mode of a linked program is 0644": func(m *Manifest) {
+			for i := range m.Contents {
+				if strings.HasSuffix(m.Contents[i].Path, "/oarfish-broker") {
+					m.Contents[i].Mode = 0o644
+				}
+			}
+		},
+		"set signature without a number": func(m *Manifest) { c := *m.Components; c.SetNumber = 0; m.Components = &c },
+		"mode 0777":                      func(m *Manifest) { m.Contents[0].Mode = 0o777 },
+		"path outside the directory":     func(m *Manifest) { m.Contents[0].Path = "other/LICENSE" },
+		"path not allow-listed":          func(m *Manifest) { m.Contents[0].Path = r.root + "/evil" },
+		"duplicate path":                 func(m *Manifest) { m.Contents[1].Path = m.Contents[0].Path },
+		"component file, no component":   func(m *Manifest) { m.Components = nil },
+		"missing entry":                  func(m *Manifest) { m.Contents = m.Contents[1:] },
+		"size 0":                         func(m *Manifest) { m.Contents[0].Size = 0 },
+		"size beyond the limit":          func(m *Manifest) { m.Contents[0].Size = maxContentBytes + 1 },
 		"sum beyond the limit": func(m *Manifest) {
 			m.Contents[0].Size, m.Contents[1].Size = maxContentBytes, maxContentBytes
 		},
