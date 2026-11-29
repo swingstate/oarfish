@@ -672,11 +672,14 @@ ensure_state_dir() {
 # The broker's root-only directory (ADR 0014 S3): the verifier of the
 # administration mode and the operations record. The unit makes it as well
 # (StateDirectory=); the installer makes it so that it exists before the first
-# start of the broker.
-ensure_broker_dir() {
+# start of the broker. The check is read-only and runs before anything changes.
+check_broker_dir() {
   if [ -L "$BROKER_STATE_DIR" ] || { [ -e "$BROKER_STATE_DIR" ] && [ ! -d "$BROKER_STATE_DIR" ]; }; then
     die "$BROKER_STATE_DIR exists and is not a directory. Nothing was changed."
   fi
+}
+
+ensure_broker_dir() {
   [ -d "$BROKER_STATE_DIR" ] && return 0
   (umask 077; mkdir -p "$BROKER_STATE_DIR")
   chmod 0700 "$BROKER_STATE_DIR"
@@ -764,6 +767,7 @@ preflight_components() {
   if [ -L "$UPDATE_STATE_DIR/keys" ] || { [ -e "$UPDATE_STATE_DIR/keys" ] && [ ! -d "$UPDATE_STATE_DIR/keys" ]; }; then
     die "$UPDATE_STATE_DIR/keys exists and is not a directory. Nothing was changed."
   fi
+  check_broker_dir
 
   if [ -L "$COMP_DIR" ] || { [ -e "$COMP_DIR" ] && [ ! -d "$COMP_DIR" ]; }; then
     die "$COMP_DIR exists and is not a directory. Nothing was changed."
@@ -1014,7 +1018,6 @@ do_install() {
   if [ "$BUNDLE_SHAPE" = components ]; then
     preflight_components
     ensure_state_dir
-    ensure_broker_dir
     take_lock
     preflight_components
     check_release_dir
@@ -1036,7 +1039,7 @@ do_install() {
   say "==> installing"
   ensure_user
   ensure_dirs
-  if [ "$BUNDLE_SHAPE" = components ]; then ensure_comp_dirs; fi
+  if [ "$BUNDLE_SHAPE" = components ]; then ensure_comp_dirs; ensure_broker_dir; fi
   install_release
   SWITCHED=0
   if [ "$BUNDLE_SHAPE" = components ]; then
