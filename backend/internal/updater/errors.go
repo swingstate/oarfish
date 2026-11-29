@@ -39,6 +39,13 @@ const (
 	CodeCooldown             Code = "cooldown"
 	CodeIOError              Code = "io_error"
 	CodeInternal             Code = "internal"
+	// TR1a (ADR 0013).
+	CodeKeyListInvalid  Code = "key_list_invalid"
+	CodeKeyListOld      Code = "key_list_old"
+	CodeKeyListConflict Code = "key_list_conflict"
+	CodeKeyRevoked      Code = "key_revoked"
+	CodeKeyScope        Code = "key_scope"
+	CodeComponentSetOld Code = "component_set_old"
 )
 
 // The codes of the service itself (ADR 0010 U8 for the network codes).
@@ -81,6 +88,12 @@ var texts = map[Code]string{
 	CodeCooldown:             "Try again later.",
 	CodeIOError:              "A storage error occurred.",
 	CodeInternal:             "An internal error occurred.",
+	CodeKeyListInvalid:       "The list of release keys is not valid.",
+	CodeKeyListOld:           "The list of release keys is older than the one in use.",
+	CodeKeyListConflict:      "The list of release keys conflicts with the one in use.",
+	CodeKeyRevoked:           "The release was signed with a revoked key.",
+	CodeKeyScope:             "The release was signed with a key that may not sign this.",
+	CodeComponentSetOld:      "The release brings an older component set.",
 	CodeUnavailable:          "The update helper could not be reached.",
 	CodeNotChecked:           "Check for updates first.",
 	CodeVersionMismatch:      "This is not the version that was found by the last check.",

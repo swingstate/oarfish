@@ -1,6 +1,6 @@
 # ADR 0013: Release keys with offline root keys: three roots, two signatures, one signed list of valid release keys
 
-- Status: **Accepted** (2026-11-28, accepted by the owner in chat with the changes of the second review of 2026-11-28; D-C107, [amendment A1](#amendment-a1-owner-decisions)). Nothing is implemented.
+- Status: **Accepted** (2026-11-28, accepted by the owner in chat with the changes of the second review of 2026-11-28; D-C107, [amendment A1](#amendment-a1-owner-decisions)). R11 amended by D-C109. Implemented in code by TR1a ([amendment A3](#amendment-a3-tr1a-as-implemented)); no key list and no signed component set exist before TR1d.
 - Closes D-D12. Rests on D-C105 item 4, D-C101 item 5, D-C76 and D-C60
 - Written against: `main` at commit `7da4e2678c3b74ccb9b859497f96a0203276cfc5` (merge of PR #76), release `v0.1.0-alpha.17`
 - **Must land with the transition TR1:** the root public keys and the threshold are embedded at installation. A device installed before this exists needs the installer once more.
@@ -226,3 +226,37 @@ The release value is that of the files in the published bundle `oarfish_0.1.0-al
 4. Compare the SHA-256 that the scripts print.
 
 **Limits.** Only the two programs were built; the set hash of R1 does not exist yet (TR1), and the unit texts of the set are copied, not built. One Mac and one toolchain version: a later toolchain or a Mac with other settings is checked again at each signing, as R11 step 10.4 says.
+
+## Amendment A3: TR1a as implemented
+
+**A3 (TR1a, 2026-11-29).** TR1a implements R1 to R8 in code (helper, service, installer, release tooling); TR1b to TR1d follow (D-C109 item 3). Nothing of it has run on a device. Nothing is Verified.
+
+**D-C109.** R11 step 1 and D-C105 item 4: one shared passphrase for the three roots and the component key, on paper at two places; the encrypted key files are in the owner's password manager. The keys were made on 2026-11-29: root-1 `10D92EDB5C1AEA1A`, root-2 `2C7310B6ED516135`, root-3 `72AD771490F7A0AB`, component-1 `27B42831DD85FA1F`. The procedures are in [`RELEASING.md`](../RELEASING.md#release-keys-adr-0013).
+
+**Owner answers in chat, 2026-11-29** (questions of the implementation, each as recommended):
+
+1. TR1a has no key list and the binaries embed none (`backend/internal/trustkey/floor/` is empty): the first list needs the release key of TR1d. Until then a helper refuses every release (`key_list_invalid`), a tag build fails, and the dry run prints `key list not signed (dry run)` and `set not signed (dry run)` and stays green, signing with throwaway roots, list and release key (`scripts/sign-dry-run.sh`).
+2. The list and its signatures are release assets beside the bundle (listed in `checksums.txt`), not in the tarball, because the installer needs the release key before it may trust the tarball. The set signature `component-set.sig` is in the tarball beside the set and is not a file of the set. The manifest's `components` carries `key_id` (the component key that signed), `protocol`, `roots_version`, `set_number` (0: unsigned) and `files`.
+3. A changed set needs a number higher than every earlier release's; an unchanged set keeps the signature and number of the preceding release (R1). `bundlegen history` checks it; the helper refuses only a number below the highest it accepted.
+4. The installer writes the floors: the list that it verified, with the root signatures that verified, to `/var/lib/oarfish-update/keys/list.<n>/`, and the set number to `keys/set-number`, never lower than the stored one.
+
+**Formats as implemented.**
+
+| Item | Form |
+|---|---|
+| Roots | `release/oarfish-roots.pub`: `oarfish-roots 1`, `roots_version <n>`, `threshold <t>`, then `root <key id> <key line>` per root (two to eight, threshold two to their number); a copy in `trustkey` for `go:embed`; in `install.sh` the constants `OARFISH_ROOTS_VERSION`, `OARFISH_ROOT_THRESHOLD`, `OARFISH_ROOT_KEYS` |
+| Key list | R2; `key_id` is the printed (upper-case) id and must be the id of `public_key`; a scope is a lower-case word; the repository copy must be in the canonical layout of `RELEASING.md` (one key per line), which `install.sh` reads line by line |
+| Signatures | `release-keys.json.sig.<printed root id>`, minisign legacy; the helper stores each under the id it carries |
+| Root change | `release-roots-<n>.json`: `schema_version`, `roots_version`, `threshold`, `roots` (key lines); two old and two new roots; followed one step at a time |
+| Set hash | SHA-256 over the lines `<name> <mode> <sha256>\n`, sorted bytewise by name, mode `0644` or `0755`; set names: `catalogue.json` or `oarfish-` and more, at most 64 characters of `[0-9A-Za-z._-]`; one to sixteen files, the seven linked files of ADR 0010 A20 among them |
+| Set line | exactly `component-set <decimal number> <set hash>\n` |
+| Store | `/var/lib/oarfish-update/keys/` (0700): `list.<n>/`, `roots.<n>/`, `set-number` (`<n>\n`), temporaries `.tmp.<id>` (helper) and `.installer.*` (installer); a directory is complete before its one rename |
+
+**Helper** (ADR 0010 A23). Protocol 2 with the request `keys`; the roots in effect are the embedded ones and the stored chain; the list in effect is the higher of the embedded floor and the stored list that verify against them (RK5). `stage` takes the release key from that list, requires `components.roots_version` to be the roots in effect for a component update (R7, `key_changed`), verifies the set signature and refuses a lower number (RK4, RK10) before any link moves; `activate` looks the recorded keys up again and ends the staged release on a revocation (R5). The commit stores the number before `c_committed`. Error codes: `key_list_invalid`, `key_list_old`, `key_list_conflict`, `key_revoked`, `key_scope`, `component_set_old`.
+
+**Service.** At a check and an update it fetches the list and any root changes from `https://raw.githubusercontent.com/swingstate/oarfish/main/release/keys/` and then from the release, verifies them, keeps the newest list for the advisory verification and hands them to a helper of protocol 2 through `<cache>/update/keys/`. `GET /api/v1/update` reports `keys` (list and roots version, the time of the last good fetch, the failures in a row, `stale` after 30). **Open:** the update page does not show these yet; the place on the page is for TR1d. **Assumption:** the default branch is `main`.
+
+**Failure matrix.** RK1 to RK6 and RK8 to RK11 are tests (class C) in `internal/relverify`, the helper, `scripts/test-installer.sh`, `scripts/test-signing.sh` and `bundlegen`; RK7 is class D in TR1d. RK8 is a test that fails each mutating step of a store in turn.
+
+**Not done in TR1a.** No real key list and no set signature (TR1d); `catalogue.json` and `oarfish-worker` (TR1b); the page display above; the confirmation dialog of a component update names only the seven linked files and `oarfish.service` (a further set file counts as a difference but is not named; TR1b, which adds files, extends it); an installer does not follow a root change (it embeds the roots of its release).
+

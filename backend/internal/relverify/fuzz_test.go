@@ -140,7 +140,7 @@ func FuzzParseManifest(f *testing.F) {
 		if m.Bundle.File != BundleFileName(v) || m.Bundle.Size < 1 || len(m.Bundle.SHA256) != 64 {
 			t.Fatal("bundle")
 		}
-		if len(m.Contents) != len(layout(m.Components != nil)) {
+		if len(m.Contents) != m.fileCount() {
 			t.Fatal("contents do not have the declared shape")
 		}
 		var total int64

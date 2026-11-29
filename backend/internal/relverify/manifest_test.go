@@ -53,9 +53,9 @@ func TestManifestOldComponentsShapeRefused(t *testing.T) {
 		r := withoutFiles(t, "0.1.0-test.1", drop...)
 		b, _ := json.Marshal(r.man)
 		_, err := ParseManifest(b)
-		wantDetail(t, err, CodeManifestInvalid, "declared bundle shape")
-		if len(drop) == 3 && len(r.files) != 8 {
-			t.Fatalf("the shape of before A20 has %d files, want 8 (nine entries)", len(r.files))
+		wantDetail(t, err, CodeManifestInvalid, "installed links name")
+		if len(drop) == 3 && len(r.files) != 9 {
+			t.Fatalf("the shape of before A20 has %d files with the set signature, want 9", len(r.files))
 		}
 	}
 	// A legacy manifest that lists the broker files is refused as well.
@@ -104,7 +104,7 @@ func TestManifestValid(t *testing.T) {
 		if (m.Components != nil) != comps {
 			t.Fatal("components")
 		}
-		if len(m.Contents) != map[bool]int{false: 4, true: 11}[comps] {
+		if len(m.Contents) != map[bool]int{false: 4, true: 12}[comps] {
 			t.Fatalf("%d contents", len(m.Contents))
 		}
 		if m.Requirements.Libc == "" || m.Requirements.CPU == "" || m.Requirements.RuntimeDependencies == nil {
@@ -268,7 +268,7 @@ func TestManifestFields(t *testing.T) {
 func TestManifestShape(t *testing.T) {
 	t.Run("legacy contents with a components object", func(t *testing.T) {
 		r := newRelease(t, "0.1.0-test.1", false)
-		r.man["components"] = map[string]any{"key_id": "11f1c52777090bfc", "protocol": 1}
+		r.man["components"] = newRelease(t, "0.1.0-test.1", true).man["components"]
 		b, _ := json.Marshal(r.man)
 		_, err := ParseManifest(b)
 		wantDetail(t, err, CodeManifestInvalid, "shape")
@@ -325,7 +325,8 @@ func TestManifestOptionalFields(t *testing.T) {
 	if m.Requirements.MinInstalledVersion != "0.1.0-alpha.6" || m.Requirements.HelperProtocol != 2 {
 		t.Fatalf("%+v", m.Requirements)
 	}
-	if m.Components == nil || m.Components.KeyID != "11f1c52777090bfc" || m.Components.Protocol != 1 {
+	if m.Components == nil || m.Components.KeyID != r.comp.key.ID() || m.Components.Protocol != 1 ||
+		m.Components.RootsVersion != 1 || m.Components.SetNumber != 1 || len(m.Components.Files) != 7 {
 		t.Fatalf("%+v", m.Components)
 	}
 	// Absent: the zero values.

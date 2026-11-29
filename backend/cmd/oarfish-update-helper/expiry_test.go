@@ -168,7 +168,7 @@ func TestDiscard(t *testing.T) {
 	}
 
 	r := wantOK(t, v.request(discardLine("1.1.0")))
-	if r.V != 1 {
+	if r.V != protocolMax {
 		t.Fatal(r)
 	}
 	v.wantClean()

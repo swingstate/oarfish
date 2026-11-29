@@ -19,7 +19,8 @@ import (
 )
 
 // The fixture builder: signed releases made with a throwaway Ed25519 key in
-// the minisign legacy format, both bundle shapes, and hostile variants. It is
+// the minisign legacy format, both bundle shapes with a component set signed
+// by the throwaway component key of trustfixture_test.go, and hostile variants. It is
 // a small copy of the builder in internal/relverify's tests (those tests are
 // not refactored). Nothing here reads, prints or stores a real key.
 
@@ -208,10 +209,13 @@ func defaultEnts(root string, files []tf) []tarEnt {
 	return ents
 }
 
-// release is a release under construction.
+// release is a release under construction. comp signs its component set with
+// the number setNumber (0: not signed, the dry run).
 type release struct {
 	t          testing.TB
 	key        testKey
+	comp       testKey
+	setNumber  int64
 	version    string
 	components bool
 	root       string
@@ -223,22 +227,59 @@ type release struct {
 
 func newRelease(t testing.TB, key testKey, version string, components bool) *release {
 	t.Helper()
-	r := &release{t: t, key: key, version: version, components: components,
+	r := &release{t: t, key: key, comp: newTestKey(t, "component key"), setNumber: 1, version: version, components: components,
 		root: "oarfish_" + version + "_linux_arm64", files: testFiles(version, components),
 		extra: map[string][]byte{"install.sh": []byte("#!/bin/sh\n"), "sbom.json": []byte("{}\n")}}
+	r.signSet()
 	r.setBundle(defaultEnts(r.root, r.files))
 	return r
 }
 
+// signSet replaces the set signature among the files with one by r.comp over
+// the current set files (nothing for a legacy release or set number 0).
+func (r *release) signSet() {
+	r.t.Helper()
+	var kept []tf
+	var set []relverify.SetFile
+	for _, f := range r.files {
+		if f.name == relverify.SetSignatureName {
+			continue
+		}
+		kept = append(kept, f)
+		if relverify.ValidSetName(f.name) {
+			set = append(set, relverify.SetFile{Name: f.name, Mode: uint32(f.mode), SHA256: relverify.SumHex(f.data)})
+		}
+	}
+	r.files = kept
+	if !r.components || r.setNumber == 0 {
+		return
+	}
+	h, err := relverify.SetHash(set)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.files = append(r.files, tf{relverify.SetSignatureName, 0o644, r.comp.sign(relverify.SetLine(r.setNumber, h))})
+	sort.Slice(r.files, func(i, j int) bool { return r.files[i].name < r.files[j].name })
+}
+
+// resign signs the set again with number n and rebuilds the bundle.
+func (r *release) resign(n int64) {
+	r.setNumber = n
+	r.signSet()
+	r.setBundle(defaultEnts(r.root, r.files))
+}
+
 func (r *release) bundleName() string { return r.root + ".tar.gz" }
 
-// setFile replaces the bytes of one file (and rebuilds the bundle).
+// setFile replaces the bytes of one file (and signs the set again and
+// rebuilds the bundle).
 func (r *release) setFile(name string, data []byte) {
 	for i := range r.files {
 		if r.files[i].name == name {
 			r.files[i].data = data
 		}
 	}
+	r.signSet()
 	r.setBundle(defaultEnts(r.root, r.files))
 }
 
@@ -266,7 +307,17 @@ func (r *release) defaultManifest() map[string]any {
 		"contents": contents,
 	}
 	if r.components {
-		m["components"] = map[string]any{"key_id": "11f1c52777090bfc", "protocol": 1}
+		var names []any
+		for _, f := range r.files {
+			if relverify.ValidSetName(f.name) {
+				names = append(names, f.name)
+			}
+		}
+		keyID := r.comp.key.ID()
+		if r.setNumber == 0 {
+			keyID = "0000000000000000"
+		}
+		m["components"] = map[string]any{"key_id": keyID, "protocol": protocolMax, "roots_version": 1, "set_number": r.setNumber, "files": names}
 	}
 	return m
 }

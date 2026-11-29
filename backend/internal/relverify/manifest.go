@@ -48,8 +48,9 @@ type Manifest struct {
 	Bundle        BundleInfo
 	Contents      []Entry
 	// Components is non-nil exactly for the components shape: the bundle then
-	// delivers the update helper and its three units and the privilege broker
-	// and its two units (ADR 0010 A20).
+	// delivers a component set of the open form (ADR 0014 S5), which has at
+	// least the update helper and its three units and the privilege broker and
+	// its two units (ADR 0010 A20).
 	Components *Components
 }
 
@@ -84,12 +85,48 @@ type Entry struct {
 	SHA256 string
 }
 
-// Components describes the helper that a components-shape bundle delivers.
+// Components describes the component set that a components-shape bundle
+// delivers (ADR 0013 R1, R7; ADR 0014 S5).
 type Components struct {
-	// KeyID is the 16-digit id of the key embedded in the delivered helper.
+	// KeyID is the 16-digit id (lowercase) of the component key that signed
+	// the set; 0000000000000000 when the set is not signed (SetNumber 0).
 	KeyID string
 	// Protocol is the highest protocol the delivered helper implements.
 	Protocol int
+	// RootsVersion is the version of the roots the delivered helper embeds.
+	RootsVersion int
+	// SetNumber is the number of the signed set line; 0 is a set that nobody
+	// signed (a dry run), which a verifier refuses.
+	SetNumber int64
+	// Files are the names of the files of the set.
+	Files []string
+}
+
+// SetFiles returns the files of the set as contents lists them, or nil for a
+// bundle without a set.
+func (m *Manifest) SetFiles() []SetFile {
+	if m == nil || m.Components == nil {
+		return nil
+	}
+	root := bundleRoot(m.Version) + "/"
+	var out []SetFile
+	for _, e := range m.Contents {
+		name := e.Path[len(root):]
+		for _, n := range m.Components.Files {
+			if n == name {
+				out = append(out, SetFile{Name: name, Mode: e.Mode, SHA256: e.SHA256})
+			}
+		}
+	}
+	return out
+}
+
+// SetHash is the set hash of R1 over SetFiles.
+func (m *Manifest) SetHash() (string, error) {
+	if m == nil || m.Components == nil {
+		return "", fail(CodeInternal, "the release has no component set")
+	}
+	return SetHash(m.SetFiles())
 }
 
 // Semver parses the manifest's version. A manifest from ParseManifest always
@@ -141,8 +178,11 @@ type rawEntry struct {
 }
 
 type rawComponents struct {
-	KeyID    *string `json:"key_id"`
-	Protocol *int    `json:"protocol"`
+	KeyID        *string  `json:"key_id"`
+	Protocol     *int     `json:"protocol"`
+	RootsVersion *int     `json:"roots_version"`
+	SetNumber    *int64   `json:"set_number"`
+	Files        []string `json:"files"`
 }
 
 // ParseManifest decodes and validates manifest.json (at most 64 KiB).
@@ -163,15 +203,17 @@ type rawComponents struct {
 // and in requirements (CodeRequirementsNotMet when a value differs, which is
 // how another operating system or architecture is refused); the optional
 // requirements.min_installed_version (a valid version), requirements.helper_protocol
-// (at least 1) and the components object (a 16-digit lowercase key_id, protocol
-// at least 1); bundle.file equal to the name derived from the version, a valid
+// (at least 1) and the components object (a 16-digit lowercase key_id,
+// protocol and roots_version at least 1, set_number at least 0, and files:
+// one to sixteen different set names that include the seven linked files);
+// bundle.file equal to the name derived from the version, a valid
 // bundle.sha256 and a positive bundle.size; and contents: exactly the files of
 // the legacy shape (LICENSE, THIRD_PARTY_NOTICES.txt, oarfish, oarfish.service)
-// or, if and only if the components object is present, of the components shape
-// (plus the helper and its three units and the broker and its two units),
-// each once, below the top-level directory, with the mode 0644 (0755 for the
-// three programs), a size and a
-// SHA-256, adding up to at most 128 MiB.
+// or, if and only if the components object is present, those plus the files
+// that components.files names and, when set_number is above 0, the set
+// signature component-set.sig; each once, below the top-level directory, with
+// the mode 0644 (0755 for oarfish and the two linked programs; 0644 or 0755
+// for another set file), a size and a SHA-256, adding up to at most 128 MiB.
 //
 // Every other failure is a *Error with CodeManifestInvalid.
 func ParseManifest(data []byte) (*Manifest, error) {
@@ -258,16 +300,11 @@ func buildManifest(raw *rawManifest) (*Manifest, error) {
 		m.Requirements.HelperProtocol = *r.HelperProtocol
 	}
 	if c := raw.Components; c != nil {
-		if c.KeyID == nil || c.Protocol == nil {
-			return missing()
+		comp, err := buildComponents(c)
+		if err != nil {
+			return nil, err
 		}
-		if len(*c.KeyID) != 16 || !isLowerHex(*c.KeyID) {
-			return nil, fail(CodeManifestInvalid, "components.key_id is not 16 lowercase hexadecimal digits")
-		}
-		if *c.Protocol < 1 {
-			return nil, fail(CodeManifestInvalid, "components.protocol is not a positive integer")
-		}
-		m.Components = &Components{KeyID: *c.KeyID, Protocol: *c.Protocol}
+		m.Components = comp
 	}
 	if m.Bundle.File != BundleFileName(ver) {
 		return nil, fail(CodeManifestInvalid, "bundle.file does not match the version")
@@ -284,10 +321,44 @@ func buildManifest(raw *rawManifest) (*Manifest, error) {
 	return m, nil
 }
 
+func buildComponents(c *rawComponents) (*Components, error) {
+	if c.KeyID == nil || c.Protocol == nil || c.RootsVersion == nil || c.SetNumber == nil || c.Files == nil {
+		return nil, fail(CodeManifestInvalid, "a required manifest field is missing")
+	}
+	if len(*c.KeyID) != 16 || !isLowerHex(*c.KeyID) {
+		return nil, fail(CodeManifestInvalid, "components.key_id is not 16 lowercase hexadecimal digits")
+	}
+	if *c.Protocol < 1 {
+		return nil, fail(CodeManifestInvalid, "components.protocol is not a positive integer")
+	}
+	if *c.RootsVersion < 1 {
+		return nil, fail(CodeManifestInvalid, "components.roots_version is not a positive integer")
+	}
+	if *c.SetNumber < 0 || *c.SetNumber > maxSetNumber {
+		return nil, fail(CodeManifestInvalid, "components.set_number is out of range")
+	}
+	if len(c.Files) == 0 || len(c.Files) > MaxSetFiles {
+		return nil, fail(CodeManifestInvalid, "components.files does not name one to sixteen files")
+	}
+	seen := map[string]bool{}
+	for _, n := range c.Files {
+		if !ValidSetName(n) || seen[n] {
+			return nil, fail(CodeManifestInvalid, "components.files names a file twice or a name that is not a set name")
+		}
+		seen[n] = true
+	}
+	for _, f := range linkedSet() {
+		if !seen[f.name] {
+			return nil, fail(CodeManifestInvalid, "components.files lacks a file that the installed links name")
+		}
+	}
+	return &Components{KeyID: *c.KeyID, Protocol: *c.Protocol, RootsVersion: *c.RootsVersion, SetNumber: *c.SetNumber,
+		Files: append([]string(nil), c.Files...)}, nil
+}
+
 func buildContents(m *Manifest, raw []rawEntry) error {
 	root := bundleRoot(m.Version) + "/"
-	want := layout(m.Components != nil)
-	if len(raw) != len(want) {
+	if len(raw) != m.fileCount() {
 		return fail(CodeManifestInvalid, "contents does not list the files of the declared bundle shape")
 	}
 	seen := make(map[string]bool, len(raw))
@@ -300,7 +371,7 @@ func buildContents(m *Manifest, raw []rawEntry) error {
 			return fail(CodeManifestInvalid, "a contents path is outside the top-level directory")
 		}
 		name := (*e.Path)[len(root):]
-		lf, ok := lookupLayout(name, m.Components != nil)
+		lf, ok := m.rule(name)
 		if !ok {
 			return fail(CodeManifestInvalid, "contents lists a file that the declared bundle shape does not have")
 		}
@@ -315,7 +386,7 @@ func buildContents(m *Manifest, raw []rawEntry) error {
 		if *e.Mode == "0755" {
 			mode = 0o755
 		}
-		if mode != lf.mode {
+		if lf.mode != 0 && mode != lf.mode {
 			return fail(CodeManifestInvalid, "a contents mode is not the mode of that file")
 		}
 		if *e.Size < 1 || *e.Size > maxContentBytes {
@@ -398,7 +469,7 @@ func knownFields(kind string) map[string]bool {
 	case "entry":
 		names = []string{"path", "mode", "size", "sha256"}
 	case "components":
-		names = []string{"key_id", "protocol"}
+		names = []string{"key_id", "protocol", "roots_version", "set_number", "files"}
 	}
 	m := make(map[string]bool, len(names))
 	for _, n := range names {

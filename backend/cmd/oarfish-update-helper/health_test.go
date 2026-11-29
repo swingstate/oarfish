@@ -315,12 +315,12 @@ func TestClosedRequestListMatchesTheADR(t *testing.T) {
 			row = l
 		}
 	}
-	for _, op := range []string{opStatus, opStage, opActivate, opDiscard, opAck} {
+	for _, op := range []string{opStatus, opStage, opActivate, opDiscard, opAck, opKeyList} {
 		if !strings.Contains(row, "`"+op+"`") {
 			t.Errorf("the ADR row does not list %s", op)
 		}
 	}
-	if len(opKeys) != 5 {
+	if len(opKeys) != 6 {
 		t.Fatalf("%d ops in the decoder", len(opKeys))
 	}
 }

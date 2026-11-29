@@ -5,11 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -121,7 +123,8 @@ func TestComponentTransactionSuccess(t *testing.T) {
 		t.Fatalf("after the hand-over: phase %s active %s known-good %s current %s", tx.Phase, v.link(linkActive), v.link(linkKnownGood), v.current())
 	}
 	// Everything the next process needs is in the state (E3).
-	if tx.ComponentsFrom != "1.0.0" || tx.ComponentsTo != newVersion || tx.ComponentsKeyID != testKeyID ||
+	if tx.ComponentsFrom != "1.0.0" || tx.ComponentsTo != newVersion || tx.ComponentsKeyID != v.trust.comp.key.ID() ||
+		tx.ComponentsSetNumber != 1 || tx.ComponentsRootsVersion != 1 || tx.ReleaseKeyID != v.key.key.ID() ||
 		tx.ComponentsProtocolMin != protocolMin || tx.ComponentsProtocolMax != protocolMax ||
 		tx.ComponentsHelperSHA256 != sumHex(elfStub("helper "+newVersion)) ||
 		tx.FromBinarySHA256 != fromHash(v) || tx.From != "1.0.0" || tx.To != newVersion || tx.CorrelationID != testCID ||
@@ -275,7 +278,7 @@ func TestComponentWriteAheadOrder(t *testing.T) {
 		v, s := setup(t, &ops)
 		s.mutate = func(h *handler, image string) {
 			if isNewImage(image) {
-				h.keyID = otherKeyID
+				h.roots.Version = otherRootsVersion
 			}
 		}
 		wantOK(t, v.confirm(newVersion))
@@ -574,9 +577,20 @@ func TestStageComponentRefusals(t *testing.T) {
 		mutate func(v *tenv, r *release)
 		want   errorCode
 	}{
-		"key_changed: the manifest declares another key id (rule 5, F26)": {func(v *tenv, r *release) {
-			r.man["components"].(map[string]any)["key_id"] = otherKeyID
+		"key_changed: the manifest declares other roots (rule 5, F26)": {func(v *tenv, r *release) {
+			r.man["components"].(map[string]any)["roots_version"] = 2
 		}, codeKeyChanged},
+		"signature_invalid: the set is not signed (RK4)": {func(v *tenv, r *release) {
+			r.resign(0)
+		}, codeSignatureInvalid},
+		"key_scope: the set is signed by the release key (RK4)": {func(v *tenv, r *release) {
+			r.comp = v.key
+			r.resign(1)
+		}, codeKeyScope},
+		"signature_invalid: the set signature is over another number": {func(v *tenv, r *release) {
+			r.resign(1)
+			r.man["components"].(map[string]any)["set_number"] = 2
+		}, codeSignatureInvalid},
 		"requirements_not_met: components.protocol is P+2 (D5)": {func(v *tenv, r *release) {
 			r.man["components"].(map[string]any)["protocol"] = protocolMax + 2
 		}, codeRequirementsNotMet},
@@ -641,7 +655,7 @@ func TestStageComponentRefusals(t *testing.T) {
 		// helper is installed, so its declaration is not a reason to refuse.
 		v := newTenv(t)
 		r := v.release(newVersion)
-		r.man["components"].(map[string]any)["key_id"] = otherKeyID
+		r.man["components"].(map[string]any)["roots_version"] = 2
 		v.place(newVersion, r.build())
 		if wantOK(t, v.stage(newVersion)).ComponentsDiffer {
 			t.Fatal("components_differ")
@@ -735,36 +749,63 @@ func TestActivateChecksTheStagedFilesAgain(t *testing.T) {
 	})
 }
 
-// E2: the encoding of known_good_sha256.
+// E2 since TR1a: the reference hash is the set hash of ADR 0013 R1, the
+// SHA-256 over the sorted lines "<name> <mode> <sha256>" of every file of the
+// set directory. oarfish.service is not part of it.
 func TestKnownGoodDigestEncoding(t *testing.T) {
 	v := newTenv(t)
-	// SHA-256 over the seven file digests (32 bytes each) in the order of U2
-	// (A20): helper, socket unit, helper service unit, recover unit, broker,
-	// broker socket unit, broker service unit. oarfish.service is not part of it.
-	var cat []byte
-	for _, n := range []string{"oarfish-update-helper", "oarfish-update-helper.socket", "oarfish-update-helper.service", "oarfish-update-recover.service",
-		"oarfish-broker", "oarfish-broker.socket", "oarfish-broker.service"} {
-		d := sha256.Sum256(baseComponents[n])
-		cat = append(cat, d[:]...)
+	var names []string
+	for n := range baseComponents {
+		names = append(names, n)
 	}
-	want := sha256.Sum256(cat)
-	if got := diskSetDigest(t, v, "1.0.0"); got != hex.EncodeToString(want[:]) || !isHex(64)(got) {
-		t.Fatalf("set digest %s, want %x", got, want)
+	sort.Strings(names)
+	var lines string
+	for _, n := range names {
+		lines += fmt.Sprintf("%s %04o %s\n", n, setMode(n), sumHex(baseComponents[n]))
 	}
-	// One changed byte in any of the seven files changes it; another file does not.
+	want := sumHex([]byte(lines))
+	if got := diskSetDigest(t, v, "1.0.0"); got != want {
+		t.Fatalf("set digest %s, want %s", got, want)
+	}
+	dir := filepath.Join(v.root, "components", "1.0.0")
+	// One changed byte or one changed mode in any of the seven files changes it.
 	for _, f := range componentSet {
-		n := f.name
-		p := filepath.Join(v.root, "components", "1.0.0", n)
+		p := filepath.Join(dir, f.name)
 		orig, _ := os.ReadFile(p)
-		os.WriteFile(p, append(append([]byte(nil), orig...), '\n'), 0o755)
-		if diskSetDigest(t, v, "1.0.0") == hex.EncodeToString(want[:]) {
-			t.Fatalf("a change of %s does not change the digest", n)
+		os.WriteFile(p, append(append([]byte(nil), orig...), '\n'), 0)
+		if diskSetDigest(t, v, "1.0.0") == want {
+			t.Fatalf("a change of %s does not change the digest", f.name)
 		}
-		os.WriteFile(p, orig, 0o755)
+		os.WriteFile(p, orig, 0)
+		other := os.FileMode(0o755)
+		if setMode(f.name) == 0o755 {
+			other = 0o644
+		}
+		os.Chmod(p, other)
+		if diskSetDigest(t, v, "1.0.0") == want {
+			t.Fatalf("a mode change of %s does not change the digest", f.name)
+		}
+		os.Chmod(p, setMode(f.name))
 	}
-	os.WriteFile(filepath.Join(v.root, "components", "1.0.0", "extra"), []byte("x"), 0o644)
-	if diskSetDigest(t, v, "1.0.0") != hex.EncodeToString(want[:]) {
-		t.Fatal("a file outside the set changes the digest")
+	if diskSetDigest(t, v, "1.0.0") != want {
+		t.Fatal("the set is not back to its digest")
+	}
+	// A file of the open form joins the set; a renamed one makes another set.
+	os.WriteFile(filepath.Join(dir, "oarfish-worker"), elfStub("worker"), 0o755)
+	if diskSetDigest(t, v, "1.0.0") == want {
+		t.Fatal("a further set file does not change the digest")
+	}
+	os.Remove(filepath.Join(dir, "oarfish-worker"))
+	// A name that is not a set name, or a mode outside 0644 and 0755, leaves
+	// no set at all.
+	os.WriteFile(filepath.Join(dir, "extra"), []byte("x"), 0o644)
+	if _, err := (&env{opt: mustRoot(t, v.root)}).readSet(componentPath("1.0.0")); err == nil {
+		t.Fatal("a set with a foreign name was read")
+	}
+	os.Remove(filepath.Join(dir, "extra"))
+	os.Chmod(filepath.Join(dir, unitRecover), 0o600)
+	if _, err := (&env{opt: mustRoot(t, v.root)}).readSet(componentPath("1.0.0")); err == nil {
+		t.Fatal("a set with mode 0600 was read")
 	}
 }
 
@@ -857,7 +898,7 @@ func TestDamagedKnownGoodSet(t *testing.T) {
 			v, s := newComponentEnv(t)
 			s.mutate = func(h *handler, image string) {
 				if isNewImage(image) {
-					h.keyID = otherKeyID
+					h.roots.Version = otherRootsVersion
 				}
 			}
 			wantOK(t, v.confirm(newVersion)) // the old helper hands over
@@ -951,7 +992,7 @@ func TestSelfCheck(t *testing.T) {
 			os.Remove(filepath.Join(v.root, "components", linkActive))
 			os.Symlink("1.0.0", filepath.Join(v.root, "components", linkActive))
 		}, reasonHelperMismatch},
-		"another embedded key id (rule 5)":                 {func(v *tenv, h *handler) { h.keyID = otherKeyID }, reasonKeyChanged},
+		"other embedded roots (rule 5)":                    {func(v *tenv, h *handler) { h.roots.Version = otherRootsVersion }, reasonKeyChanged},
 		"a protocol range above the old helper's (rule 6)": {func(v *tenv, h *handler) { h.protoMin, h.protoMax = 3, 4 }, reasonProtocolMismatch},
 		"a protocol range that overlaps":                   {func(v *tenv, h *handler) { h.protoMin, h.protoMax = 1, 2 }, ""},
 	} {
@@ -1037,20 +1078,29 @@ func failedFirstStart(t *testing.T, mutate func(h *handler), reason string) {
 	}
 }
 
-// F26: the key rule. The pre-check is at stage (TestStageComponentRefusals);
-// the post-check is the new helper's own, against the key id the old helper
-// recorded.
+// F26: the key rule, since TR1a for the roots (ADR 0013 R7). The pre-check is
+// at stage: the manifest declares the roots version of the delivered helper,
+// which must be the version in effect; the post-check is the new helper's own,
+// against the version the old helper recorded.
 func TestKeyRule(t *testing.T) {
-	t.Run("pre-check: the manifest declares another key id", func(t *testing.T) {
+	t.Run("pre-check: the manifest declares other roots", func(t *testing.T) {
 		v := newTenv(t)
 		r := v.componentRelease(newVersion)
-		r.man["components"].(map[string]any)["key_id"] = otherKeyID
+		r.man["components"].(map[string]any)["roots_version"] = 2
 		v.place(newVersion, r.build())
 		wantErrCode(t, v.stage(newVersion), codeKeyChanged)
 		v.wantClean()
 	})
-	t.Run("post-check: the new helper embeds another key", func(t *testing.T) {
-		failedFirstStart(t, func(h *handler) { h.keyID = otherKeyID }, reasonKeyChanged)
+	t.Run("pre-check: the manifest names another component key than the signer", func(t *testing.T) {
+		v := newTenv(t)
+		r := v.componentRelease(newVersion)
+		r.man["components"].(map[string]any)["key_id"] = otherKeyID
+		v.place(newVersion, r.build())
+		wantErrCode(t, v.stage(newVersion), codeSignatureInvalid)
+		v.wantClean()
+	})
+	t.Run("post-check: the new helper embeds other roots", func(t *testing.T) {
+		failedFirstStart(t, func(h *handler) { h.roots.Version = otherRootsVersion }, reasonKeyChanged)
 	})
 }
 
@@ -1091,7 +1141,7 @@ func TestHelperRestartsAtMostTwice(t *testing.T) {
 		v, s := newComponentEnv(t)
 		s.mutate = func(h *handler, image string) {
 			if isNewImage(image) {
-				h.keyID = otherKeyID
+				h.roots.Version = otherRootsVersion
 			}
 		}
 		wantOK(t, v.confirm(newVersion))
@@ -1261,7 +1311,7 @@ func TestSocketRestartPending(t *testing.T) {
 		v.expectSet("1.0.0", diskSetDigest(t, v, "1.0.0")) // the set as the installer left it
 		s := &supervisor{v: v, mutate: func(h *handler, image string) {
 			if isNewImage(image) {
-				h.keyID = otherKeyID
+				h.roots.Version = otherRootsVersion
 			}
 		}}
 		v.place(newVersion, v.componentRelease(newVersion).build())
@@ -2037,9 +2087,13 @@ func TestFourFileSetIsNotASevenFileSet(t *testing.T) {
 		}
 		return hex.EncodeToString(h.Sum(nil))
 	}
-	t.Run("setDigest of four digests is no hash", func(t *testing.T) {
-		if setDigest(make([]digest, 4)) != "" || setDigest(make([]digest, 8)) != "" || setDigest(make([]digest, len(componentSet))) == "" {
-			t.Fatal("setDigest accepts a list that is not the seven of componentSet")
+	t.Run("a set without the linked files has no set", func(t *testing.T) {
+		v := newTenv(t)
+		for _, n := range brokerFiles {
+			os.Remove(filepath.Join(v.root, "components", "1.0.0", n))
+		}
+		if _, err := (&env{opt: mustRoot(t, v.root)}).readSet(componentPath("1.0.0")); err == nil {
+			t.Fatal("readSet accepted a set without the broker files")
 		}
 	})
 	t.Run("an active four-file set is components_damaged at stage", func(t *testing.T) {

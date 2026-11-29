@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
-# The release public key embedded in the update helper (go:embed cannot reach
-# outside the Go module, so the helper package holds a copy) must be the
-# committed release key, byte for byte. Same rule as check-installer-key.sh
-# for install.sh (ADR 0010, U4).
+# The roots file embedded in the update helper and the service (go:embed cannot
+# reach outside the Go module, so the trustkey package holds a copy) must be the
+# committed roots file, byte for byte (ADR 0013 R6). Same rule as
+# check-installer-key.sh for install.sh. The embedded key list (the floor of R4,
+# backend/internal/trustkey/floor) is checked by the Go test
+# TestEmbeddedFloorVerifies: it verifies against the roots and is not newer than
+# release/keys/.
 #
-# Usage: scripts/check-helper-key.sh [EMBEDDED_COPY] [PUBKEY_FILE]
-#   defaults: backend/internal/trustkey/oarfish-release.pub, release/oarfish-release.pub
+# Usage: scripts/check-helper-key.sh [EMBEDDED_COPY] [ROOTS_FILE]
+#   defaults: backend/internal/trustkey/oarfish-roots.pub, release/oarfish-roots.pub
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 ROOT="$(repo_root)"
-COPY="${1:-$ROOT/backend/internal/trustkey/oarfish-release.pub}"
-PUB="${2:-$ROOT/release/oarfish-release.pub}"
+COPY="${1:-$ROOT/backend/internal/trustkey/oarfish-roots.pub}"
+ROOTS="${2:-$ROOT/release/oarfish-roots.pub}"
 
 [ -f "$COPY" ] || die "$COPY is missing"
-want_id="$(sed -n 1p "$PUB" | sed -n 's/^untrusted comment: minisign public key \([0-9A-F]\{16\}\)$/\1/p')"
-[ -n "$(sed -n 2p "$PUB")" ] && [ -n "$want_id" ] || die "cannot read key and key id from $PUB"
-
-cmp -s "$COPY" "$PUB" || die "$COPY differs from $PUB (copy the release key into the helper package, or restore the copy)"
-echo "update helper embeds the release key $want_id (byte-identical to $(basename "$PUB"))"
+ids="$(sed -n 's/^root \([0-9A-F]\{16\}\) .*$/\1/p' "$ROOTS" | tr '\n' ' ')"
+[ -n "$ids" ] || die "cannot read the root key ids from $ROOTS"
+cmp -s "$COPY" "$ROOTS" || die "$COPY differs from $ROOTS (copy the roots file into the trustkey package, or restore the copy)"
+echo "update helper and service embed the roots ${ids% } (byte-identical to $(basename "$ROOTS"))"

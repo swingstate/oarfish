@@ -95,15 +95,15 @@ func TestProductionOptionsG65(t *testing.T) {
 
 // The production handler has no test seam set and uses the real clocks.
 func TestProductionHandlerHasNoSeams(t *testing.T) {
-	key := newTestKey(t, "k")
-	h := newHandler(productionOptions(), key.key)
+	tt := newTestTrust(t, newTestKey(t, "k"))
+	h := newHandler(productionOptions(), tt.roots, tt.list, tt.sigs)
 	if h.wrapFS != nil || h.onChunk != nil {
 		t.Fatal("a test seam is set in production")
 	}
 	if h.deadline.Seconds() != 180 || h.uptime == nil || h.monotonic == nil || h.wall == nil || h.newID == nil || h.freeBytes == nil {
 		t.Fatalf("handler: %+v", h)
 	}
-	if h.keyID != key.key.ID() || h.root != "/opt/oarfish" {
+	if h.roots.Version != 1 || string(h.floorList) != string(tt.list) || h.root != "/opt/oarfish" {
 		t.Fatalf("handler: %+v", h)
 	}
 	a, b := h.monotonic(), h.monotonic()

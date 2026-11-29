@@ -98,3 +98,54 @@ release_exception() {
     fi
   done < "$file"
 }
+
+# ---- Throwaway trust material (ADR 0013), for dry runs and tests --------------
+# Every key made here is a throwaway minisign key without a password (-W), for a
+# dry run or a test only. None of them is ever a key of a release.
+
+# throwaway_trust DIR: three roots, a release key and a component key in DIR
+# (root1..3, release, component; .pub and .key each), and DIR/roots.pub in the
+# format of release/oarfish-roots.pub (roots version 1, threshold 2).
+throwaway_trust() {
+  local d="$1" k
+  mkdir -p "$d"
+  for k in root1 root2 root3 release component; do
+    minisign -G -W -f -p "$d/$k.pub" -s "$d/$k.key" >/dev/null
+  done
+  {
+    printf 'oarfish-roots 1\nroots_version 1\nthreshold 2\n'
+    for k in root1 root2 root3; do printf 'root %s %s\n' "$(pub_id "$d/$k.pub")" "$(sed -n 2p "$d/$k.pub")"; done
+  } > "$d/roots.pub"
+}
+
+# pub_id PUBFILE: the key id that minisign prints in the first line.
+pub_id() { sed -n 's/^untrusted comment: minisign public key \([0-9A-F]\{16\}\)$/\1/p' "$1"; }
+
+# throwaway_list DIR OUTDIR VERSION ENTRY... SIGNERS: write OUTDIR/release-keys.json in
+# the canonical layout, one entry per ENTRY "<key name>:<scope>:<status>" (keys of DIR),
+# and sign it with the roots named in SIGNERS ("root1 root2"), each into
+# release-keys.json.sig.<id>. Earlier list files in OUTDIR are removed.
+throwaway_list() {
+  local d="$1" out="$2" version="$3" signers="${*: -1}" e name scope status first=1 r
+  shift 3
+  rm -f "$out"/release-keys.json "$out"/release-keys.json.sig.*
+  {
+    printf '{\n  "schema_version": 1,\n  "list_version": %s,\n  "roots_version": 1,\n  "keys": [\n' "$version"
+    while [ $# -gt 1 ]; do
+      e="$1"; shift
+      name="${e%%:*}"; scope="${e#*:}"; status="${scope#*:}"; scope="${scope%%:*}"
+      [ "$first" = 1 ] || printf ',\n'
+      first=0
+      printf '    {"key_id": "%s", "public_key": "%s", "scope": "%s", "status": "%s"}' \
+        "$(pub_id "$d/$name.pub")" "$(sed -n 2p "$d/$name.pub")" "$scope" "$status"
+    done
+    printf '\n  ]\n}\n'
+  } > "$out/release-keys.json"
+  for r in $signers; do
+    minisign -S -l -s "$d/$r.key" -m "$out/release-keys.json" -x "$out/release-keys.json.sig.$(pub_id "$d/$r.pub")" \
+      -t "throwaway" </dev/null >/dev/null
+  done
+}
+
+# throwaway_sign KEYFILE FILE SIGFILE: a legacy-mode signature of FILE.
+throwaway_sign() { minisign -S -l -s "$1" -m "$2" -x "$3" -t "throwaway" </dev/null >/dev/null; }

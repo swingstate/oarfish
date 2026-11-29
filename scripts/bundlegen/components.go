@@ -4,21 +4,21 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 )
 
-// The bundle has two shapes (ADR 0010, U14 row G6.2, A20):
+// The bundle has two shapes (ADR 0010, U14 row G6.2, A20; ADR 0014 S5):
 //
 //	legacy:     the root directory and LICENSE, THIRD_PARTY_NOTICES.txt, oarfish,
-//	            oarfish.service (five entries). The default.
-//	components: the five above plus the seven files of the component set: the
-//	            update helper and its three unit files, and the privilege broker
-//	            and its two unit files (twelve entries). The manifest then
-//	            carries the object "components".
-//
-// There is no third shape: a bundle has either all seven component files and
-// the "components" object, or none of them. The components shape of before A20
-// (nine entries, without the broker files) is no longer produced or accepted.
+//	            oarfish.service (five entries). For tests and comparison.
+//	components: the five above plus a component set of the open form: the
+//	            update helper and its three unit files and the privilege broker
+//	            and its two unit files (componentLayout, the files the
+//	            installed links name), and up to nine further files named
+//	            oarfish-* or catalogue.json; at most sixteen set files. With a
+//	            set number, the set signature component-set.sig as well. The
+//	            manifest then carries the object "components".
 const (
 	helperName         = "oarfish-update-helper"
 	helperServiceName  = "oarfish-update-helper.service"
@@ -72,50 +72,69 @@ func expectedLayout(components bool) []layoutFile {
 
 var keyIDPattern = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
-// Components is the manifest object that describes the helper a bundle delivers.
-// It is present if and only if the seven component files are in the bundle.
+// unsignedKeyID is components.key_id of a set that nobody signed (set_number
+// 0, the dry run and local builds).
+const unsignedKeyID = "0000000000000000"
+
+// Components is the manifest object that describes the component set a bundle
+// delivers (ADR 0013 R1, R7; ADR 0014 S5). It is present if and only if the
+// bundle carries a set.
 type Components struct {
-	// KeyID is the 16-digit id of the key embedded in the delivered helper.
+	// KeyID is the 16-digit id (lowercase) of the component key that signed
+	// the set, unsignedKeyID when SetNumber is 0.
 	KeyID string `json:"key_id"`
 	// Protocol is the highest protocol the delivered helper implements.
 	Protocol int `json:"protocol"`
+	// RootsVersion is the version of the roots the delivered helper embeds.
+	RootsVersion int `json:"roots_version"`
+	// SetNumber is the number of the signed set line, 0 for an unsigned set.
+	SetNumber int64 `json:"set_number"`
+	// Files are the names of the files of the set, sorted.
+	Files []string `json:"files"`
 }
 
-// componentsInput is the all-or-nothing set of inputs for the components shape.
+// componentsInput is the component set of a bundle: its files (every set name
+// with its mode) and what the manifest says about it.
 type componentsInput struct {
-	Helper         []byte
-	HelperService  []byte
-	HelperSocket   []byte
-	RecoverService []byte
-	Broker         []byte
-	BrokerService  []byte
-	BrokerSocket   []byte
-	KeyID          string
-	Protocol       int
-}
-
-func (c *componentsInput) files() map[string][]byte {
-	return map[string][]byte{
-		helperName:         c.Helper,
-		helperServiceName:  c.HelperService,
-		helperSocketName:   c.HelperSocket,
-		recoverServiceName: c.RecoverService,
-		brokerName:         c.Broker,
-		brokerServiceName:  c.BrokerService,
-		brokerSocketName:   c.BrokerSocket,
-	}
+	Files        []setFile
+	Data         map[string][]byte
+	KeyID        string
+	Protocol     int
+	RootsVersion int
+	SetNumber    int64
+	SetSig       []byte
 }
 
 func (c *componentsInput) validate() error {
-	for _, f := range componentLayout {
-		if len(c.files()[f.name]) == 0 {
+	have := map[string]setFile{}
+	for _, f := range c.Files {
+		have[f.name] = f
+		if len(c.Data[f.name]) == 0 {
 			return fmt.Errorf("components: %s must not be empty", f.name)
 		}
-	}
-	for name, data := range map[string][]byte{helperName: c.Helper, brokerName: c.Broker} {
-		if err := checkARM64ELF(data); err != nil {
-			return fmt.Errorf("components: %s: %w", name, err)
+		if f.mode == 0o755 {
+			if err := checkARM64ELF(c.Data[f.name]); err != nil {
+				return fmt.Errorf("components: %s: %w", f.name, err)
+			}
 		}
+	}
+	for _, f := range componentLayout {
+		got, ok := have[f.name]
+		if !ok {
+			return fmt.Errorf("components: the set lacks %s, which the installed links name", f.name)
+		}
+		if got.mode != f.mode {
+			return fmt.Errorf("components: %s has mode %04o, want %04o", f.name, got.mode, f.mode)
+		}
+	}
+	if _, err := setHash(c.Files); err != nil {
+		return fmt.Errorf("components: %w", err)
+	}
+	if (c.SetNumber == 0) != (c.SetSig == nil) || c.SetNumber < 0 {
+		return errors.New("components: a set number and a set signature come together")
+	}
+	if c.SetNumber == 0 && c.KeyID != unsignedKeyID {
+		return errors.New("components: an unsigned set has the key id 0000000000000000")
 	}
 	return nil
 }
@@ -136,19 +155,35 @@ func checkARM64ELF(b []byte) error {
 }
 
 // checkContents requires the manifest's contents to be exactly the files, with
-// exactly the modes, of the shape the manifest declares through "components".
+// exactly the modes, of the shape the manifest declares through "components":
+// the four release files, and with a set its files (the seven linked ones with
+// their modes, further set names with 0644 or 0755) and, when it has a number,
+// the set signature.
 func checkContents(mf *Manifest) error {
 	root := strings.TrimSuffix(mf.Bundle.File, ".tar.gz")
-	hasComponents := mf.Components != nil
-	want := map[string]int64{}
-	for _, f := range expectedLayout(hasComponents) {
-		want[root+"/"+f.name] = f.mode
+	want := map[string]string{} // path -> mode ("" for 0644 or 0755)
+	for _, f := range legacyLayout {
+		want[root+"/"+f.name] = fmt.Sprintf("%04o", f.mode)
+	}
+	if c := mf.Components; c != nil {
+		for _, n := range c.Files {
+			want[root+"/"+n] = ""
+		}
+		for _, f := range componentLayout {
+			if _, ok := want[root+"/"+f.name]; !ok {
+				return fmt.Errorf("manifest: components.files lacks %s", f.name)
+			}
+			want[root+"/"+f.name] = fmt.Sprintf("%04o", f.mode)
+		}
+		if c.SetNumber > 0 {
+			want[root+"/"+setSignatureName] = "0644"
+		}
 	}
 	seen := map[string]bool{}
 	for _, e := range mf.Contents {
 		mode, ok := want[e.Path]
 		if !ok {
-			if !hasComponents && isComponentFile(strings.TrimPrefix(e.Path, root+"/")) {
+			if mf.Components == nil && isComponentFile(strings.TrimPrefix(e.Path, root+"/")) {
 				return fmt.Errorf("manifest: contents lists %s but there is no components object", e.Path)
 			}
 			return fmt.Errorf("manifest: contents lists unexpected entry %s", e.Path)
@@ -157,19 +192,40 @@ func checkContents(mf *Manifest) error {
 			return fmt.Errorf("manifest: contents lists %s twice", e.Path)
 		}
 		seen[e.Path] = true
-		if e.Mode != fmt.Sprintf("%04o", mode) {
-			return fmt.Errorf("manifest: %s has mode %s, want %04o", e.Path, e.Mode, mode)
+		if (mode != "" && e.Mode != mode) || (mode == "" && e.Mode != "0644" && e.Mode != "0755") {
+			return fmt.Errorf("manifest: %s has mode %s, want %s", e.Path, e.Mode, mode)
 		}
 	}
 	for p := range want {
 		if !seen[p] {
-			if hasComponents && isComponentFile(strings.TrimPrefix(p, root+"/")) {
+			if mf.Components != nil && isComponentFile(strings.TrimPrefix(p, root+"/")) {
 				return fmt.Errorf("manifest: components object is present but contents does not list %s", p)
 			}
 			return fmt.Errorf("manifest: contents does not list %s", p)
 		}
 	}
 	return nil
+}
+
+// setFilesOf returns the set files of a manifest from its contents.
+func setFilesOf(mf *Manifest) []setFile {
+	root := strings.TrimSuffix(mf.Bundle.File, ".tar.gz") + "/"
+	in := map[string]bool{}
+	for _, n := range mf.Components.Files {
+		in[n] = true
+	}
+	var out []setFile
+	for _, e := range mf.Contents {
+		n := strings.TrimPrefix(e.Path, root)
+		if in[n] {
+			mode := int64(0o644)
+			if e.Mode == "0755" {
+				mode = 0o755
+			}
+			out = append(out, setFile{name: n, mode: mode, sha: e.SHA256})
+		}
+	}
+	return out
 }
 
 // checkExtras validates the additive manifest fields of ADR 0010 (U4). The
@@ -192,8 +248,19 @@ func checkExtras(mf *Manifest) error {
 		if !keyIDPattern.MatchString(c.KeyID) {
 			return fmt.Errorf("manifest: components.key_id %q is not 16 lowercase hexadecimal digits", c.KeyID)
 		}
-		if c.Protocol < 1 {
-			return fmt.Errorf("manifest: components.protocol is %d, want at least 1", c.Protocol)
+		if c.Protocol < 1 || c.RootsVersion < 1 || c.SetNumber < 0 {
+			return fmt.Errorf("manifest: components.protocol, roots_version or set_number is out of range")
+		}
+		if c.SetNumber == 0 && c.KeyID != unsignedKeyID {
+			return fmt.Errorf("manifest: an unsigned set (set_number 0) has the key id %s", unsignedKeyID)
+		}
+		if len(c.Files) == 0 || len(c.Files) > maxSetFiles || !sort.StringsAreSorted(c.Files) {
+			return fmt.Errorf("manifest: components.files names %d files or is not sorted", len(c.Files))
+		}
+		for i, n := range c.Files {
+			if !validSetName(n) || (i > 0 && c.Files[i-1] == n) {
+				return fmt.Errorf("manifest: components.files names %q, not a set name or twice", n)
+			}
 		}
 		if r.HelperProtocol != nil && *r.HelperProtocol > c.Protocol {
 			return fmt.Errorf("manifest: requirements.helper_protocol %d is greater than components.protocol %d", *r.HelperProtocol, c.Protocol)

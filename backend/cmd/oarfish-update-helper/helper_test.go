@@ -13,10 +13,7 @@ import (
 	"time"
 )
 
-const (
-	testUID   = 4242 // the uid the test peer check reports as the service user
-	testKeyID = "11f1c52777090bfc"
-)
+const testUID = 4242 // the uid the test peer check reports as the service user
 
 // marker is put into requests; no answer may ever contain it (U2: an error
 // never echoes the request).
@@ -91,9 +88,8 @@ func startServer(t *testing.T, mutate func(*options)) *testServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := newTestKey(t, "release key")
-	h := newHandler(o, key.key)
-	h.keyID = testKeyID
+	tt := newTestTrust(t, newTestKey(t, "release key"))
+	h := newHandler(o, tt.roots, tt.list, tt.sigs)
 	srv := newServer(o, uid, h)
 	ts := &testServer{path: path, srv: srv, done: make(chan error, 1), ln: ln}
 	go func() { ts.done <- srv.serve(ln) }()
@@ -168,7 +164,14 @@ type reply struct {
 	StagedDiffers        []string `json:"staged_differs"`
 	SocketRestartPending bool     `json:"socket_restart_pending"`
 	TransactionID        string   `json:"transaction_id"`
-	Status               string   `json:"status"`
+
+	// TR1a: status and keys.
+	RootsVersion   int    `json:"roots_version"`
+	KeyListVersion int    `json:"key_list_version"`
+	SetNumber      int64  `json:"set_number"`
+	ListVersion    int    `json:"list_version"`
+	Stored         bool   `json:"stored"`
+	Status         string `json:"status"`
 }
 
 type lastResult2 struct {
@@ -208,7 +211,7 @@ func parseReply(t *testing.T, raw []byte) reply {
 func wantError(t *testing.T, raw []byte, code errorCode) {
 	t.Helper()
 	r := parseReply(t, raw)
-	if r.OK || r.Error != string(code) || r.Message != errorTexts[code] || r.V != 1 {
+	if r.OK || r.Error != string(code) || r.Message != errorTexts[code] || r.V != protocolMax {
 		t.Fatalf("answer %q, want error %s with its fixed text", raw, code)
 	}
 	if strings.Contains(string(raw), marker) {

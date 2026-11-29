@@ -38,6 +38,7 @@ type ghClient struct {
 	hc        *http.Client
 	apiBase   string // https://api.github.com
 	dlBase    string // https://github.com
+	rawBase   string // https://raw.githubusercontent.com (the key list, ADR 0013 R3)
 	repo      string
 	userAgent string
 	now       func() time.Time
@@ -61,7 +62,7 @@ func newGHClient(version string, roots *x509.CertPool, now func() time.Time) *gh
 		// DisableKeepAlives closes the connection after its response.
 	}
 	g := &ghClient{
-		apiBase: "https://api.github.com", dlBase: "https://github.com", repo: repo,
+		apiBase: "https://api.github.com", dlBase: "https://github.com", rawBase: "https://raw.githubusercontent.com", repo: repo,
 		userAgent: "oarfish/" + version, now: now,
 	}
 	g.hc = &http.Client{Transport: tr, CheckRedirect: g.checkRedirect(allowedRedirect)}

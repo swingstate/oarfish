@@ -2,9 +2,9 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.8
+- Dokumentversion: 0.4.9
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101 in `docs/ROADMAP.md`)
-- Stand: 28. November 2026
+- Stand: 29. November 2026
 - Zielrelease: Oarfish MVP 0.1
 - Produktfokus: Single-Board-Computer, Edge-Geräte und kleine Linux-Appliances
 - Initial verifizierte Plattform: Raspberry Pi Zero 2 W mit Raspberry Pi OS Lite 64-bit
@@ -823,7 +823,11 @@ manifest.json
 checksums.txt
 checksums.txt.sig
 install.sh
+release-keys.json
+release-keys.json.sig.<Root-Schlüssel-ID>
 ```
+
+Die Liste der gültigen Release-Schlüssel und ihre Signaturen gehören ab TR1 zum Release (ADR 0013); das Bundle trägt dann auch die Signatur seines Komponentensatzes (`component-set.sig`).
 
 Später können ARMv7, AMD64 und native Pakete hinzukommen. Das tar-basierte Bundle bleibt der kleinste gemeinsame Nenner für Installer und Updater.
 
@@ -893,9 +897,10 @@ Ein privater Releasekanal mit dauerhaftem GitHub-Token auf dem Pi ist nicht die 
 - Release-Builds laufen aus versionierten Tags.
 - Actions verwenden minimale `permissions`.
 - Drittanbieter-Actions werden auf unveränderliche Commit-SHAs gepinnt.
-- Das Release-Bundle wird mit einem dedizierten Ed25519-basierten Signierschlüssel signiert.
-- Der öffentliche Prüfschlüssel ist in Installer und Updater eingebettet.
-- Der private Schlüssel wird nicht im Repository gespeichert.
+- `checksums.txt` wird mit einem Ed25519-basierten Release-Schlüssel signiert. Gültig ist er nur, wenn ihn die Liste der gültigen Release-Schlüssel nennt, die zwei von drei Root-Schlüsseln signiert haben (ADR 0013).
+- Installer und Updater betten die drei öffentlichen Root-Schlüssel ein, keinen Release-Schlüssel. Ein Release-Schlüssel lässt sich mit einer neuen Liste widerrufen.
+- Der Komponentensatz (Update Helper, Privilege Broker und ihre Units) braucht zusätzlich die Signatur des offline gehaltenen Komponentenschlüssels.
+- Kein privater Schlüssel wird im Repository gespeichert. Root-Schlüssel und Komponentenschlüssel liegen nie auf GitHub.
 - Installer und Updater vertrauen nicht allein auf HTTPS oder einen SHA-256-Wert aus derselben Downloadquelle.
 
 ## 10. Security, Datenschutz und AI Governance
@@ -1265,3 +1270,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.6 | 27. November 2026 | Änderungen nach D-C101 und D-C103 (Entscheidung des Eigentümers vom 27. November 2026): Abschnitt 4.1 (Betriebssystem- und Kernel-Updates über die GUI, Einstellungsspeicher statt Verlauf), 4.3 (OS-Updates aus der Liste entfernt), 6.4 (ORB-OSU-001 ohne "nach G7", ORB-OSU-002 MUSS), 6.11 (ORB-SEC-002, ORB-SEC-010, ORB-SEC-011, neu ORB-SEC-012), 8.6 und 10.1 Punkt 6 (privilegierter Systemdienst), 9.2 (kein Workflow `profiles.yml`), 9.5 und 13.1 (Gesundheitsprüfung über den Weg der Person), 12.3 (AT-030 nach dem MVP), 14.2 (G12 nach dem MVP, neue Reihenfolge) und 16 (Punkt 17 ergänzt, neu Punkt 24); ORB-DASH-008, 7.2: Verlauf nach dem MVP. Nichts davon ist umgesetzt oder auf einem Gerät verifiziert. |
 | 0.4.7 | 28. November 2026 | Abschnitt 14.2: N1 und ST1 kommen vor DB1, zusammen mit dem Korrekturschritt UF1, in einem Schritt (D-C104, Entscheidung des Eigentümers vom 27. November 2026). Keine Anforderung ändert sich. |
 | 0.4.8 | 28. November 2026 | Änderungen nach D-C105 (Entscheidungen des Eigentümers vom 28. November 2026): Abschnitt 4.1, ORB-ONB-003 und ORB-SEC-010 (der Installer schaltet den LAN-Zugriff über HTTPS standardmäßig ein, eine Installer-Option belässt Oarfish auf Loopback, Änderung in den Einstellungen mit Bestätigung, sonst Rücknahme); ORB-SEC-011: nur der Satz zur Bindung in der Abnahmespalte verweist jetzt auf ORB-SEC-010, die Anforderung ist unverändert; ORB-SEC-012 (Administrationsmodus von 15 Minuten; eine Zustandsabfrage ohne Argumente ist keine Root-Aktion, D-C108); Abschnitt 14.2 (Inhalt von DB1, D-D10 entschieden); Kopfzeile: Dokumentversion. ADR 0012 bis 0014 sind angenommen (D-C106 bis D-C108). Nichts davon ist umgesetzt oder auf einem Gerät verifiziert. |
+| 0.4.9 | 29. November 2026 | Abschnitt 9.3 (die Liste der gültigen Release-Schlüssel, ihre Signaturen und die Signatur des Komponentensatzes gehören ab TR1 zum Release) und 9.8 (Root-Schlüssel statt eines eingebetteten Release-Schlüssels, Komponentenschlüssel) nach ADR 0013 und D-C109; Kopfzeile: Dokumentversion und Stand. Der Code ist seit TR1a umgesetzt, es gibt noch keine Liste und keinen signierten Komponentensatz (TR1d). Nichts davon ist auf einem Gerät verifiziert. |

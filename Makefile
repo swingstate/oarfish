@@ -60,7 +60,7 @@ lint-backend:
 lint-frontend:
 	cd frontend && npm run check
 
-fuzz: ## Fuzz the os-release, device-tree, metrics, password-hash, update-helper request, broker request, service list, unit name, update service and release-verification parsers (FUZZTIME=10s each)
+fuzz: ## Fuzz the os-release, device-tree, metrics, password-hash, update-helper request, broker request, service list, unit name, update service, release-verification, key-list and roots parsers (FUZZTIME=10s each)
 	cd backend && go test -run '^$$' -fuzz '^FuzzParseOSRelease$$' -fuzztime $(FUZZTIME) ./internal/platform/operating_system
 	cd backend && go test -run '^$$' -fuzz '^FuzzParseCompatible$$' -fuzztime $(FUZZTIME) ./internal/platform/hardware
 	@for f in FuzzParseStat FuzzParseMeminfo FuzzParseFibTrie FuzzParseInet6 FuzzParseMountinfo FuzzParseRoutes FuzzParseDefaultRoute4 FuzzParseDefaultRoute6 FuzzParseResolvConf FuzzParseWireless; do \
@@ -80,9 +80,10 @@ fuzz: ## Fuzz the os-release, device-tree, metrics, password-hash, update-helper
 	@for f in FuzzHelperResponse FuzzReleaseList FuzzPlainNotes; do \
 		(cd backend && go test -run '^$$' -fuzz "^$$f\$$" -fuzztime $(FUZZTIME) ./internal/updater) || exit 1; \
 	done
-	@for f in FuzzParseSignature FuzzParseChecksums FuzzParseManifest FuzzVersion FuzzInspectTar; do \
+	@for f in FuzzParseSignature FuzzParseChecksums FuzzParseManifest FuzzVersion FuzzInspectTar FuzzParseKeyList FuzzParseRootChange FuzzVerifyKeyList; do \
 		(cd backend && go test -run '^$$' -fuzz "^$$f\$$" -fuzztime $(FUZZTIME) ./internal/relverify) || exit 1; \
 	done
+	cd backend && go test -run '^$$' -fuzz '^FuzzParseRoots$$' -fuzztime $(FUZZTIME) ./internal/trustkey
 
 frontend-build:
 	cd frontend && npm run build

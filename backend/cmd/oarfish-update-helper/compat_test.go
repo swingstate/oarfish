@@ -26,13 +26,16 @@ func TestStatusIsAnsweredForEveryVersion(t *testing.T) {
 	}
 	// The other members of a status request stay strict for every v.
 	wantErrCode(t, v.request([]byte(`{"v":2,"op":"status","version":"1.2.3"}`+"\n")), codeBadRequest)
-	// Every other op is refused outside the range, before it is looked at.
+	// Every other op is refused outside the range, before it is looked at, and
+	// keys below protocol 2.
 	for _, line := range []string{
-		`{"v":2,"op":"stage","version":"1.1.0","correlation_id":"0123456789abcdef"}`,
-		`{"v":2,"op":"activate","version":"1.1.0","correlation_id":"0123456789abcdef","components_confirmed":true}`,
-		`{"v":2,"op":"discard","version":"1.1.0"}`,
-		`{"v":2,"op":"ack","transaction_id":"0123456789abcdef"}`,
+		`{"v":3,"op":"stage","version":"1.1.0","correlation_id":"0123456789abcdef"}`,
+		`{"v":3,"op":"activate","version":"1.1.0","correlation_id":"0123456789abcdef","components_confirmed":true}`,
+		`{"v":3,"op":"discard","version":"1.1.0"}`,
+		`{"v":3,"op":"ack","transaction_id":"0123456789abcdef"}`,
 		`{"v":0,"op":"discard","version":"1.1.0"}`,
+		`{"v":1,"op":"keys"}`,
+		`{"v":3,"op":"keys"}`,
 	} {
 		wantErrCode(t, v.request([]byte(line+"\n")), codeBadRequest)
 	}
@@ -152,9 +155,10 @@ func TestStateRoundTripWithThePreviousDecoder(t *testing.T) {
 		full := fullState()
 		data := encodeState(full)
 		// Every new member is in the file, so the test covers all of them.
-		for _, m := range []string{"components_previous", "differs", "service_unit_sha256", "components_set_sha256", "components_helper_sha256",
+		for _, m := range []string{"components_previous", "differs", "service_unit_sha256", "components_set_hash", "components_helper_sha256",
 			"components_key_id", "components_protocol_min", "components_protocol_max", "socket_text_changed", "components_updated",
-			"rollback_reason", "known_good_id", "socket_restart_set_at_uptime_s"} {
+			"rollback_reason", "known_good_id", "socket_restart_set_at_uptime_s", "known_good_set_hash", "release_key_id",
+			"components_set_number", "components_roots_version"} {
 			if !strings.Contains(string(data), `"`+m+`":`) {
 				t.Fatalf("the file has no member %s", m)
 			}
@@ -168,7 +172,10 @@ func TestStateRoundTripWithThePreviousDecoder(t *testing.T) {
 		want.ComponentsPrevious = ""
 		want.Txn = txn{ID: full.Txn.ID, Phase: full.Txn.Phase, To: full.Txn.To, From: full.Txn.From, FromBinarySHA256: full.Txn.FromBinarySHA256,
 			CorrelationID: full.Txn.CorrelationID, StagedAtUptimeS: full.Txn.StagedAtUptimeS, ComponentsFrom: full.Txn.ComponentsFrom,
-			ComponentsTo: full.Txn.ComponentsTo, KnownGoodSHA256: full.Txn.KnownGoodSHA256, SocketRestartPending: full.Txn.SocketRestartPending}
+			ComponentsTo: full.Txn.ComponentsTo, SocketRestartPending: full.Txn.SocketRestartPending}
+		// TR1a renamed the reference hash (known_good_set_hash): the set hash of
+		// ADR 0013 R1 is another hash than that of A20.3, so the previous
+		// decoder does not read it as its own.
 		last := *full.Last
 		last.ComponentsUpdated = false
 		want.Last = &last
@@ -218,6 +225,10 @@ func TestStateRoundTripWithThePreviousDecoder(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// The reference hash of A20.3 (known_good_sha256) is not read since
+		// TR1a: it is another hash than the set hash of ADR 0013 R1, and it is
+		// recorded again at the next stage of a set (E2).
+		old.Txn.KnownGoodSHA256 = ""
 		if !reflect.DeepEqual(got, old) {
 			t.Fatalf("this decoder reads\n %+v\nthe previous one\n %+v", got, old)
 		}
@@ -246,9 +257,16 @@ func TestStateRoundTripWithThePreviousDecoder(t *testing.T) {
 		if sr.Phase != phaseStaged || sr.StagedVersion != "1.1.0" || len(sr.StagedDiffers) != 0 || !sr.SocketRestartPending {
 			t.Fatalf("status %+v", sr)
 		}
-		wantOK(t, v.activate("1.1.0"))
-		if v.current() != "1.1.0" {
-			t.Fatal("a release staged by the previous code was not activated")
+		// Since TR1a a staged release carries the id of the release key that
+		// signed it, which activate looks up in the key list (ADR 0013 R5). A
+		// release staged by the previous code has none and was verified with
+		// the alpha key, which no list names (R10): it is refused and ended.
+		wantErrCode(t, v.activate("1.1.0"), codeSignatureInvalid)
+		if v.current() != "1.0.0" {
+			t.Fatal("a release staged by the previous code was activated")
+		}
+		if st, _ := v.readState(); st.Txn.Phase != phaseIdle {
+			t.Fatalf("the staged release was not ended: %+v", st.Txn)
 		}
 	})
 }

@@ -281,6 +281,10 @@ func (u *Updater) applyFlow(j *jobState) *Error {
 		return e
 	}
 
+	// The key list (ADR 0013 R3): the default branch's copy and the release's,
+	// verified here and handed to the helper, which stores what is newer.
+	u.refreshKeys(ctx, version)
+
 	// The three small files, into the cache and back into memory for the
 	// advisory verification. What is verified is what the helper will copy.
 	files := map[string][]byte{}

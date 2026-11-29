@@ -18,10 +18,17 @@
 // The surface is small:
 //
 //	VerifySignature   minisign legacy ("Ed") signature of checksums.txt
+//	ParseKeyList, VerifyKeyList, CompareKeyLists, KeyList.Lookup
+//	                  the signed list of release keys (ADR 0013 R2, R4, R5)
+//	ParseRootChange, VerifyRootChange
+//	                  one step of a change of the roots (R8)
+//	SetHash, SetLine, VerifySet, CheckSetNumber
+//	                  the component set and its signed line (R1)
 //	ParseChecksums    strict parser of checksums.txt
 //	ParseManifest     strict-but-additive decoder of manifest.json
-//	VerifyMetadata    the three above in the order of U4, plus the checks that
-//	                  tie them to the request; returns a Release
+//	VerifyMetadata    signature, checksums and manifest in the order of U4,
+//	                  with the release key from the key list, plus the checks
+//	                  that tie them to the request; returns a Release
 //	Release.CheckBundle  hash and size of the downloaded bundle
 //	Inspect           streaming inspection of the tarball, handing verified
 //	                  files to a Sink
@@ -29,7 +36,9 @@
 //	CheckMinInstalled, CheckHelperProtocol, CheckUpgrade
 //	                  the version and requirement rules
 //
-// A caller runs VerifyMetadata first (the service can do that before it
+// A caller verifies the key list against the roots it embeds first
+// (VerifyKeyList, and CompareKeyLists against the list it keeps), then runs
+// VerifyMetadata (the service can do that before it
 // downloads the bundle, to fail early; the helper does it on its private
 // copies), then CheckBundle with the SHA-256 and size it computed itself over
 // the bytes it holds, then CheckUpgrade against the installed version, and

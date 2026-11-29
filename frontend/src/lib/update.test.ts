@@ -146,7 +146,7 @@ describe('error sentences of the update routes', () => {
       expect(seen.has(text), `${code} shares its sentence with ${seen.get(text)}`).toBe(false);
       seen.set(text, code);
     }
-    expect(updateCodes).toHaveLength(35);
+    expect(updateCodes).toHaveLength(41);
   });
 
   it('gives every http_<three digits> one sentence and anything else the generic one', () => {

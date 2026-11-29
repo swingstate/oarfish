@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/swingstate/oarfish/backend/internal/relverify"
 )
 
 // The release transaction of ADR 0010 U5, U6 and U7: switching, verifying,
@@ -162,6 +164,11 @@ func (r *txnRun) admit(req request) errorCode {
 	if code != "" {
 		return code
 	}
+	// R5: a key that the list in effect revoked since stage, or no longer
+	// lists with its scope, ends the staged release.
+	if code := r.checkKeys(installed); code != "" {
+		return code
+	}
 	if st.Txn.ComponentsTo != "" {
 		// E2: the known-good set must be the one that was recorded.
 		if ok, _ := e.knownGood(st, true); !ok {
@@ -197,7 +204,6 @@ func (r *txnRun) admit(req request) errorCode {
 	t.ID, t.Phase, t.From, t.FromBinarySHA256, t.CorrelationID = id, phaseSwitching, installed, sum, req.CorrelationID
 	if t.ComponentsTo != "" {
 		t.Phase = phaseCSwitching
-		t.ComponentsKeyID = h.keyID
 		t.ComponentsProtocolMin, t.ComponentsProtocolMax = int64(h.protoMin), int64(h.protoMax)
 		t.SocketTextChanged = socketChanged
 	}
@@ -253,41 +259,81 @@ func (r *txnRun) checkStaged(installed string) (socketChanged bool, code errorCo
 		// Staged against another active set: as good as expired.
 		return end(reasonStageExpired, codeStageExpired)
 	}
-	// Each file of the set by the table: a program by its digest only, a unit
-	// text linted and hashed from the same bytes.
+	// Each file of the set: a linked unit text linted and hashed from the same
+	// bytes, read once, every other file by its digest only.
 	dir := componentPath(t.ComponentsTo)
-	d := make([]digest, 0, len(componentSet))
 	var socketText []byte
-	var helperSum digest
-	for _, f := range componentSet {
-		if !f.unit {
-			sum, err := fileDigest(e.opt, dir+"/"+f.name)
-			if err != nil {
-				return false, codeIOError
-			}
-			if f.name == helperBinary {
-				helperSum = sum
-			}
-			d = append(d, sum)
-			continue
+	rejectedUnit := false
+	files, err := e.readSetWith(dir, func(name string, text []byte, tooLarge bool) error {
+		res := rejected(lintTooLarge)
+		if !tooLarge {
+			res = lintUnit(name, text)
 		}
-		text, sum, code := lint(f.name, dir+"/"+f.name)
-		switch {
-		case code == codeUnitRejected:
-			return end(reasonUnitRejected, code)
-		case code != "":
-			return false, code
+		if !res.Accepted {
+			r.h.logLint(t.To, installed, t.CorrelationID, name, res.Reason)
+			rejectedUnit = true
+			return errNotRegular
 		}
-		d = append(d, sum)
-		if f.name == unitHelperSocket {
+		if name == unitHelperSocket {
 			socketText = text
 		}
+		return nil
+	})
+	switch {
+	case rejectedUnit:
+		return end(reasonUnitRejected, codeUnitRejected)
+	case err != nil:
+		return end(reasonStagedChanged, codeIOError)
 	}
-	if setDigest(d) != t.ComponentsSetSHA256 || hex.EncodeToString(helperSum[:]) != t.ComponentsHelperSHA256 {
+	var helperSum digest
+	for _, f := range files {
+		if f.name == helperBinary {
+			helperSum = f.sum
+		}
+	}
+	if setHash(files) != t.ComponentsSetSHA256 || hex.EncodeToString(helperSum[:]) != t.ComponentsHelperSHA256 {
 		return end(reasonStagedChanged, codeChecksumMismatch)
 	}
 	old, tooLarge, err := readUnit(e.opt, "components/"+linkActive+"/"+unitHelperSocket)
 	return err != nil || tooLarge || socketTextDiffers(old, socketText), ""
+}
+
+// checkKeys looks up the keys that stage recorded in the list in effect now
+// (ADR 0013 R5): the release key with the scope release and, with a component
+// set, the component key with the scope components. A key that is revoked or
+// no longer listed with its scope ends the staged release with key_revoked,
+// key_scope or signature_invalid.
+func (r *txnRun) checkKeys(installed string) errorCode {
+	e, t := r.e, r.st.Txn
+	tr, err := e.loadTrust()
+	if err != nil {
+		return codeIOError
+	}
+	check := func(id, scope string) error {
+		if id == "" {
+			return nil
+		}
+		_, err := tr.list.Key(id, scope)
+		return err
+	}
+	err = check(t.ReleaseKeyID, relverify.ScopeRelease)
+	if err == nil && t.ComponentsTo != "" {
+		err = check(t.ComponentsKeyID, relverify.ScopeComponents)
+	}
+	if err == nil && t.ReleaseKeyID == "" {
+		err = errors.New("no recorded release key") // staged by a helper before TR1a
+	}
+	if err == nil {
+		return ""
+	}
+	code := relCode(err)
+	if code == codeInternal {
+		code = codeSignatureInvalid
+	}
+	if c := e.endStaged(r.st, installed, string(code)); c != "" {
+		return c
+	}
+	return code
 }
 
 // socketTextDiffers compares the normalised texts of two socket units, the

@@ -248,8 +248,8 @@ func TestDurabilityOrder(t *testing.T) {
 			}
 		}
 	}
-	if len(created) != 3+1+4+7 {
-		t.Errorf("%d files created, want 15", len(created))
+	if len(created) != 3+1+4+7+1 {
+		t.Errorf("%d files created, want 16 (with the set signature)", len(created))
 	}
 	stage := ops[renameRelease].Path[:strings.LastIndex(ops[renameRelease].Path, "/")]
 	for _, d := range []string{stage + "/release", stage + "/components", stage} {
@@ -306,7 +306,8 @@ func TestWriteTargetTableMatchesTheADR(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"releases/<version>", "releases/.stage.<id>", "releases/.trash.<id>", "`current`", "`.current.new.<id>`",
-		"`components/<id>`", "`components/active`", "`components/known-good`", "`.new.<id>` temporaries", "/var/lib/oarfish-update/"} {
+		"`components/<id>`", "`components/active`", "`components/known-good`", "`.new.<id>` temporaries", "/var/lib/oarfish-update/",
+		"`keys/list.<n>`", "`keys/roots.<n>`", "`keys/set-number`", "`keys/.tmp.<id>`"} {
 		if !strings.Contains(row, want) {
 			t.Errorf("the ADR row does not list %s", want)
 		}
@@ -325,7 +326,11 @@ func TestWriteTargetTableMatchesTheADR(t *testing.T) {
 			t.Errorf("allowedTarget(opt, %q) = %v, want %v", p, got, want)
 		}
 	}
-	for p, want := range map[string]bool{"state.json": true, ".state.tmp.0123456789abcdef": true, ".": true, "other": false, "lock": false} {
+	for p, want := range map[string]bool{"state.json": true, ".state.tmp.0123456789abcdef": true, ".": true, "other": false, "lock": false,
+		"keys": true, "keys/list.3": true, "keys/roots.2": true, "keys/set-number": true, "keys/.tmp.0123456789abcdef": true,
+		"keys/.tmp.0123456789abcdef/release-keys.json": true, "keys/.tmp.0123456789abcdef/release-keys.json.sig.10D92EDB5C1AEA1A": true,
+		"keys/.tmp.0123456789abcdef/release-roots-2.json": true, "keys/.tmp.0123456789abcdef/evil": false,
+		"keys/list.3/release-keys.json": false, "keys/list.0": false, "keys/list.x": false, "keys/other": false, "keys/.tmp.xyz": false} {
 		if got := allowedTarget(treeState, p); got != want {
 			t.Errorf("allowedTarget(state, %q) = %v, want %v", p, got, want)
 		}

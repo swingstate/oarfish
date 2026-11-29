@@ -69,8 +69,9 @@ func TestCheckBuildsItsOwnURLs(t *testing.T) {
 	e.gh.mu.Lock()
 	defer e.gh.mu.Unlock()
 	for name := range e.gh.dlReqs {
-		if name != "checksums.txt" && name != "checksums.txt.sig" && name != "manifest.json" {
-			t.Errorf("the check asked for %q; only the three small files are fetched", name)
+		keyFile := strings.HasPrefix(name, "release-keys.json") || strings.HasPrefix(name, "release-roots-")
+		if name != "checksums.txt" && name != "checksums.txt.sig" && name != "manifest.json" && !keyFile {
+			t.Errorf("the check asked for %q; only the three small files and the key list (ADR 0013 R3) are fetched", name)
 		}
 	}
 	h := e.gh.apiHdr[0]

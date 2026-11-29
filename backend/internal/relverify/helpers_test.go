@@ -102,7 +102,7 @@ func testFiles(version string, components bool) []tf {
 	}
 	if components {
 		fs = append(fs,
-			tf{"oarfish-update-helper", 0o755, elfStub("helper " + version)},
+			tf{"oarfish-update-helper", 0o755, elfStub("helper")},
 			tf{"oarfish-update-helper.service", 0o644, []byte("[Service]\n# helper\n")},
 			tf{"oarfish-update-helper.socket", 0o644, []byte("[Socket]\n# socket\n")},
 			tf{"oarfish-update-recover.service", 0o644, []byte("[Service]\n# recover\n")},
@@ -173,6 +173,8 @@ func defaultEnts(root string, files []tf) []tarEnt {
 type release struct {
 	t          testing.TB
 	key        testKey
+	comp       testKey // the component key that signs the set
+	setNumber  int64
 	version    string
 	components bool
 	root       string
@@ -184,11 +186,52 @@ type release struct {
 
 func newRelease(t testing.TB, version string, components bool) *release {
 	t.Helper()
-	r := &release{t: t, key: newTestKey(t, "release key"), version: version, components: components,
+	r := &release{t: t, key: newTestKey(t, "release key"), comp: newTestKey(t, "component key"), setNumber: 1,
+		version: version, components: components,
 		root: "oarfish_" + version + "_linux_arm64", files: testFiles(version, components),
 		extra: map[string][]byte{"install.sh": []byte("#!/bin/sh\n"), "sbom.json": []byte("{}\n")}}
+	r.signSet()
 	r.setBundle(defaultEnts(r.root, r.files))
 	return r
+}
+
+// setNames are the names of the set files among the release's files.
+func (r *release) setNames() []string {
+	var out []string
+	for _, f := range r.files {
+		if ValidSetName(f.name) {
+			out = append(out, f.name)
+		}
+	}
+	return out
+}
+
+// signSet replaces the set signature among the files with one by the
+// component key over the current set files (nothing for a legacy release or
+// a set number of 0).
+func (r *release) signSet() {
+	r.t.Helper()
+	var kept []tf
+	var set []SetFile
+	for _, f := range r.files {
+		if f.name == SetSignatureName {
+			continue
+		}
+		kept = append(kept, f)
+		if ValidSetName(f.name) {
+			set = append(set, SetFile{Name: f.name, Mode: uint32(f.mode), SHA256: SumHex(f.data)})
+		}
+	}
+	r.files = kept
+	if !r.components || r.setNumber == 0 {
+		return
+	}
+	h, err := SetHash(set)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.files = append(r.files, tf{SetSignatureName, 0o644, r.comp.sign(SetLine(r.setNumber, h))})
+	sort.Slice(r.files, func(i, j int) bool { return r.files[i].name < r.files[j].name })
 }
 
 func (r *release) bundleName() string { return r.root + ".tar.gz" }
@@ -219,7 +262,15 @@ func (r *release) defaultManifest() map[string]any {
 		"contents": contents,
 	}
 	if r.components {
-		m["components"] = map[string]any{"key_id": "11f1c52777090bfc", "protocol": 1}
+		var names []any
+		for _, n := range r.setNames() {
+			names = append(names, n)
+		}
+		keyID := r.comp.key.ID()
+		if r.setNumber == 0 {
+			keyID = "0000000000000000"
+		}
+		m["components"] = map[string]any{"key_id": keyID, "protocol": 1, "roots_version": 1, "set_number": r.setNumber, "files": names}
 	}
 	return m
 }
@@ -259,7 +310,7 @@ func (r *release) buildWith(manifest []byte) built {
 }
 
 func (r *release) meta(b built) Metadata {
-	return Metadata{Key: r.key.key, Version: r.version, Architecture: "arm64",
+	return Metadata{Keys: testList(r.t, r.key, r.comp), Version: r.version, Architecture: "arm64",
 		Checksums: b.Checksums, Signature: b.Sig, Manifest: b.Manifest}
 }
 

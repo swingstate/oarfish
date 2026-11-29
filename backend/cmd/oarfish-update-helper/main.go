@@ -11,7 +11,8 @@
 // socket activation (U1, U2); `recover` is the boot-time recovery (U7).
 //
 // It is standard library plus this repository's relverify and trustkey
-// packages. It must not import net/http, os/exec, a third-party module, the
+// packages. Since TR1a it embeds the root keys and a key list as its floor, and
+// no release key (ADR 0013 R6, R7). It must not import net/http, os/exec, a third-party module, the
 // version package or the service's web, auth, audit, clock, securefile or
 // server packages; TestImports checks this against `go list -deps`.
 package main
@@ -41,7 +42,7 @@ const (
 	// must not depend on the release version or the commit, or every release
 	// would differ in oarfish-update-helper and need the installer (D-C80, ADR
 	// 0010 A13). TestHelperID keeps it equal to protocolMax.
-	helperID = "protocol-1"
+	helperID = "protocol-2"
 
 	// softMemoryLimit is the Go runtime's soft limit. The unit's MemoryMax=64M
 	// is not enforced where the memory controller is absent (A4), so the
@@ -134,12 +135,19 @@ func serve(stderr io.Writer, o options) int {
 		fmt.Fprintln(stderr, "oarfish-update-helper: cannot determine the uid of the service user "+serviceUser)
 		return 1
 	}
-	key, err := trustkey.Release()
+	roots, err := trustkey.EmbeddedRoots()
 	if err != nil {
-		fmt.Fprintln(stderr, "oarfish-update-helper: the embedded release key is unusable")
+		fmt.Fprintln(stderr, "oarfish-update-helper: the embedded roots are unusable")
 		return 1
 	}
-	h := newHandler(o, key)
+	var floorSigs [][]byte
+	floorList, sigs, ok := trustkey.Floor()
+	if ok {
+		for _, s := range sigs {
+			floorSigs = append(floorSigs, s)
+		}
+	}
+	h := newHandler(o, roots, floorList, floorSigs)
 	code, err := serveLoop(h, newServer(o, uid, h), ln)
 	if code != 0 {
 		return code
@@ -166,11 +174,10 @@ func serveLoop(h *handler, s *server, ln *net.UnixListener) (int, error) {
 }
 
 // recoverMain is the recover subcommand (U7). It needs no socket, no service
-// user and no key, and reads one environment variable: recovery verifies no release, so an unusable embedded key
-// must not stop it.
+// user and no key, and reads one environment variable: recovery verifies no
+// release, so unusable embedded roots must not stop it.
 func recoverMain(stderr io.Writer, o options) int {
-	var key trustkey.Key
-	h := newHandler(o, key)
+	h := newHandler(o, trustkey.Roots{}, nil, nil)
 	// Started by OnFailure= of the helper service, not by the boot: systemd
 	// names the failed unit in the environment (assumption, see components.go).
 	h.onFailure = o.getenv != nil && o.getenv(monitorUnitVar) == helperUnit

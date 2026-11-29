@@ -132,7 +132,7 @@ func TestCrashSweepComponentRollback(t *testing.T) {
 			v, s := newComponentEnv(t)
 			s.mutate = func(h *handler, image string) {
 				if isNewImage(image) {
-					h.keyID = otherKeyID
+					h.roots.Version = otherRootsVersion
 				}
 			}
 			return v, s

@@ -26,6 +26,9 @@ type stageRun struct {
 	e   *env
 	req request
 	st  *state
+	// tr is the trust in effect (ADR 0013): the key list that names the
+	// release key and the component key, the roots, the highest set number.
+	tr *trust
 
 	id        string
 	installed relverify.Version
@@ -117,6 +120,17 @@ func (r *stageRun) run() (stageResponse, errorCode) {
 	}
 	r.installed = installed
 
+	// b2. the trust in effect (ADR 0013 R4): without a key list that
+	// verifies nothing can be verified.
+	tr, err := e.loadTrust()
+	if err != nil {
+		return stageResponse{}, codeIOError
+	}
+	if tr.list == nil {
+		return stageResponse{}, codeKeyListInvalid
+	}
+	r.tr = tr
+
 	// c. open and check the four cache files before anything is written.
 	set, code := openCache(h.cacheDir, r.req.Version)
 	if code != "" {
@@ -199,7 +213,7 @@ func (r *stageRun) build(set *cacheSet, releases *os.File) (stageResponse, error
 		return stageResponse{}, code
 	}
 	rel, err := relverify.VerifyMetadata(relverify.Metadata{
-		Key: h.key, Version: r.req.Version, Architecture: h.arch,
+		Keys: r.tr.list, Version: r.req.Version, Architecture: h.arch,
 		Checksums: checksums.data, Signature: signature.data, Manifest: manifest.data,
 	})
 	if err != nil {
@@ -242,6 +256,16 @@ func (r *stageRun) build(set *cacheSet, releases *os.File) (stageResponse, error
 		return stageResponse{}, codeIOError
 	}
 
+	// k1. the component set (ADR 0013 R1, RK4, RK10): signed by a component
+	// key of the list, with a number not below the highest accepted one.
+	// Every components-shape release carries its set, also an unchanged one.
+	var setKeyID string
+	if c := rel.Manifest.Components; c != nil {
+		if setKeyID, code = r.verifySet(dir, rel.Manifest); code != "" {
+			return stageResponse{}, code
+		}
+	}
+
 	// k2. the unit lint (U4 step 9, U15 rule 3), for every release, before any
 	// unit text is compared or used.
 	if code := r.lintUnits(dir, rel.Manifest.Components != nil); code != "" {
@@ -266,7 +290,9 @@ func (r *stageRun) build(set *cacheSet, releases *os.File) (stageResponse, error
 		if from == "" {
 			return stageResponse{}, codeComponentsDamaged
 		}
-		if rel.Manifest.Components.KeyID != h.keyID {
+		// Rule 5 since TR1a (ADR 0013 R7): the delivered helper embeds the
+		// roots in effect, the embedded ones or a stored root change.
+		if rel.Manifest.Components.RootsVersion != r.tr.roots.Version {
 			return stageResponse{}, codeKeyChanged
 		}
 		if p := rel.Manifest.Components.Protocol; p != h.protoMax && p != h.protoMax+1 {
@@ -293,9 +319,12 @@ func (r *stageRun) build(set *cacheSet, releases *os.File) (stageResponse, error
 	t := &r.st.Txn
 	t.Phase, t.StagedAtUptimeS = phaseStaged, now
 	t.Differs, t.ServiceUnitSHA256 = cmp.differs, hex.EncodeToString(cmp.service[:])
+	t.ReleaseKeyID = rel.KeyID
 	if cmp.set {
+		c := rel.Manifest.Components
 		t.ComponentsFrom, t.ComponentsTo = from, r.req.Version
-		t.ComponentsSetSHA256, t.ComponentsHelperSHA256 = setDigest(cmp.staged), hex.EncodeToString(cmp.helper[:])
+		t.ComponentsSetSHA256, t.ComponentsHelperSHA256 = setHash(cmp.staged), hex.EncodeToString(cmp.helper[:])
+		t.ComponentsKeyID, t.ComponentsSetNumber, t.ComponentsRootsVersion = setKeyID, c.SetNumber, int64(c.RootsVersion)
 	}
 	if err := e.saveState(r.st); err != nil {
 		return stageResponse{}, codeIOError
@@ -413,11 +442,13 @@ func (r *stageRun) extract(dir, bundleName string, m *relverify.Manifest) errorC
 	if err := e.fs.Chmod(treeOpt, dir+"/"+dirRelease, 0o755); err != nil {
 		return codeIOError
 	}
-	if err := e.fs.Mkdir(treeOpt, dir+"/"+dirComponents, 0o700); err != nil {
-		return codeIOError
-	}
-	if err := e.fs.Chmod(treeOpt, dir+"/"+dirComponents, 0o700); err != nil {
-		return codeIOError
+	for _, sub := range []string{dirComponents, dirMeta} {
+		if err := e.fs.Mkdir(treeOpt, dir+"/"+sub, 0o700); err != nil {
+			return codeIOError
+		}
+		if err := e.fs.Chmod(treeOpt, dir+"/"+sub, 0o700); err != nil {
+			return codeIOError
+		}
 	}
 	sink := newStagingSink(r, dir)
 	defer sink.abort()
@@ -425,6 +456,36 @@ func (r *stageRun) extract(dir, bundleName string, m *relverify.Manifest) errorC
 		return relCode(err)
 	}
 	return ""
+}
+
+// verifySet checks the signature of the staged component set and its number
+// (ADR 0013 R1). The set hash is the one of the manifest's contents, which
+// Inspect has just compared with every extracted byte, so it is the hash of
+// the files on disk. The signer must be the key the manifest declares. It
+// returns the id of the component key.
+func (r *stageRun) verifySet(dir string, m *relverify.Manifest) (string, errorCode) {
+	c := m.Components
+	hash, err := m.SetHash()
+	if err != nil {
+		return "", relCode(err)
+	}
+	var sig []byte
+	if c.SetNumber > 0 {
+		if sig, err = readSmall(r.e.opt, dir+"/"+dirMeta+"/"+relverify.SetSignatureName, maxSmallFile); err != nil {
+			return "", codeIOError
+		}
+	}
+	id, err := relverify.VerifySet(c.SetNumber, hash, sig, r.tr.list)
+	if err != nil {
+		return "", relCode(err)
+	}
+	if id != c.KeyID {
+		return "", codeSignatureInvalid
+	}
+	if err := relverify.CheckSetNumber(r.tr.setNumber, c.SetNumber); err != nil {
+		return "", relCode(err)
+	}
+	return id, ""
 }
 
 // publish makes the extracted tree durable, deletes the private copies of the

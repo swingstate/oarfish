@@ -276,11 +276,11 @@ func checkComponentDisk(t *testing.T, v *tenv) {
 // diskSetDigest is the set digest of components/<id> as the files are.
 func diskSetDigest(t *testing.T, v *tenv, id string) string {
 	t.Helper()
-	d, err := (&env{opt: mustRoot(t, v.root)}).setDigests(componentPath(id))
+	files, err := (&env{opt: mustRoot(t, v.root)}).readSet(componentPath(id))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return setDigest(d)
+	return setHash(files)
 }
 
 // checkSettled is what must hold when a transaction and the recovery of its

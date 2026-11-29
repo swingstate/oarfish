@@ -1,6 +1,7 @@
 package relverify
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,8 +12,8 @@ import (
 
 // The golden files are three public artifacts of the published release
 // v0.1.0-alpha.6, produced by the real release signing job (testdata/README.md).
-// They prove that this package accepts what that job produced, with the
-// embedded release key. The bundle is not committed.
+// They prove that this package accepts what that job produced, with the key
+// of the alpha releases. The bundle is not committed.
 
 const goldenDir = "testdata/v0.1.0-alpha.6"
 
@@ -52,29 +53,62 @@ func TestGoldenFilesMatchRecordedHashes(t *testing.T) {
 	}
 }
 
-func goldenMetadata(t *testing.T) Metadata {
-	key, err := trustkey.Release()
+// alphaKey is the key of the alpha releases (release/oarfish-release.pub).
+// Since TR1a nothing embeds it, and it never enters a key list (ADR 0013
+// R10); the golden test reads it from the repository to re-verify a published
+// alpha release.
+func alphaKey(t *testing.T) trustkey.Key {
+	t.Helper()
+	b, err := os.ReadFile("../../../release/oarfish-release.pub")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Metadata{Key: key, Version: goldenVersion, Architecture: "arm64",
+	k, err := trustkey.Parse(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+// goldenMetadata verifies the alpha release with a list that is parsed, not
+// verified against roots: no root ever signed a list with the alpha key.
+func goldenMetadata(t *testing.T) Metadata {
+	k := alphaKey(t)
+	data := fmt.Sprintf(`{"schema_version": 1, "list_version": 1, "roots_version": 1, "keys": [{"key_id": %q, "public_key": %q, "scope": "release", "status": "valid"}]}`,
+		k.PrintedID(), alphaLine(t))
+	l, err := ParseKeyList([]byte(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Metadata{Keys: l, Version: goldenVersion, Architecture: "arm64",
 		Checksums: golden(t, "checksums.txt"), Signature: golden(t, "checksums.txt.sig"), Manifest: golden(t, "manifest.json")}
 }
 
-func TestGoldenSignatureWithTheEmbeddedReleaseKey(t *testing.T) {
+func alphaLine(t *testing.T) string {
+	b, _ := os.ReadFile("../../../release/oarfish-release.pub")
+	return strings.TrimSuffix(strings.SplitN(string(b), "\n", 2)[1], "\n")
+}
+
+func TestGoldenSignatureWithTheAlphaKey(t *testing.T) {
 	m := goldenMetadata(t)
-	if m.Key.ID() != "11f1c52777090bfc" {
-		t.Fatalf("key id %s", m.Key.ID())
+	key := alphaKey(t)
+	if key.ID() != "11f1c52777090bfc" {
+		t.Fatalf("key id %s", key.ID())
 	}
-	if err := VerifySignature(m.Checksums, m.Signature, m.Key); err != nil {
+	if err := VerifySignature(m.Checksums, m.Signature, key); err != nil {
 		t.Fatalf("%v (%s)", err, detail(err))
 	}
 	// And it is bound to those exact bytes and to that key.
 	tampered := append([]byte(nil), m.Checksums...)
 	tampered[0] = '9'
-	wantCode(t, VerifySignature(tampered, m.Signature, m.Key), CodeSignatureInvalid)
+	wantCode(t, VerifySignature(tampered, m.Signature, key), CodeSignatureInvalid)
 	other := newTestKey(t, "not the release key")
 	wantCode(t, VerifySignature(m.Checksums, m.Signature, other.key), CodeSignatureInvalid)
+	// A list that holds the alpha key with another scope does not let it sign
+	// a release (RK3 with a real signature).
+	m.Keys.Keys[0].Scope = ScopeComponents
+	_, err := VerifyMetadata(m)
+	wantCode(t, err, CodeKeyScope)
 }
 
 func TestGoldenRelease(t *testing.T) {

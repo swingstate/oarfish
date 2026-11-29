@@ -51,9 +51,9 @@ For later stable releases the address `https://github.com/swingstate/oarfish/rel
 ### What the installer does, in order
 
 1. Checks the system (Linux, ARM64, systemd, tools, OpenSSL 3, free space). Anything wrong: it stops, with nothing changed.
-2. Downloads `checksums.txt` and `checksums.txt.sig` from the release.
-3. **Verifies the signature** with the release key built into the script. First it proves that its `openssl` really rejects a modified file (a check on the checker); then it checks the real signature. A bad signature stops everything.
-4. Downloads `manifest.json` and the bundle and compares their SHA-256 with the signed `checksums.txt`. Checks that the bundle holds only the expected files and that the program is an ARM64 executable.
+2. Downloads the list of valid release keys (`release-keys.json`) and its signatures, and **verifies the list with two of the three root keys** built into the script ([The root keys](#the-root-keys)). First it proves that its `openssl` really rejects a modified file (a check on the checker). A list older than the one the installer knows is refused.
+3. Downloads `checksums.txt` and `checksums.txt.sig` and **verifies the signature with the release key of the list**. A key the list does not name, names as revoked, or allows only to sign the component set stops everything, and so does a bad signature.
+4. Downloads `manifest.json` and the bundle and compares their SHA-256 with the signed `checksums.txt`. Checks that the bundle holds only the expected files and that the programs are ARM64 executables. For a bundle with the update helper it **verifies the signature of the component set** (the helper, the broker and their units) with the component key of the list, and refuses a set older than the one the installer knows.
 5. Only now it changes the system: creates the user `oarfish` (no login shell), the directories, installs the release, switches the `current` link, installs and starts the service.
 6. Calls `http://127.0.0.1:8484/healthz`. If the new service does not become healthy and an older version was installed, it switches back to the older version.
 7. Prints the version and the address.
@@ -62,33 +62,30 @@ A release can carry the update helper (the "components" bundle shape, below). Th
 
 Nothing is sent anywhere except the download requests to `github.com`. The script has no telemetry.
 
-### The release key
+### The root keys
 
-The installer trusts exactly one signing key:
+Since TR1a the installer trusts three root keys and needs the signatures of two of them on the list of valid release keys (ADR 0013). The release key that signs a release and the component key that signs the update helper and the broker come from that list.
 
 ```
-key id:  11F1C52777090BFC
-key:     RWT8Cwl3J8XxETRSvWsyNWIiVFVSOYnaL9IiJk0ylKyklmYUsRZ+1w6p
+root-1  10D92EDB5C1AEA1A  RWQa6hpc2y7ZEK82AjvqhoKQDFC1MpK8hv35f5qyE21ynFQiE8bVX3tJ
+root-2  2C7310B6ED516135  RWQ1YVHtthBzLBBDhgLhF6kVl6fmG8JfuG+woi+aGvNbe4T9EgcTEI/S
+root-3  72AD771490F7A0AB  RWSroPeQFHetcgbNxyI/c7WT5B8Y8j1oRG+lH1E6Anz/MB0tR3/lDs0j
 ```
 
-The installer prints this key id when it starts. Compare it with the file `release/oarfish-release.pub` of the repository at the tag you install:
+The installer prints the three key ids when it starts. Compare them with the file `release/oarfish-roots.pub` of the repository at the tag you install (one line `root <key id> <key>` per root). You can compute an id from its key line yourself; minisign prints the eight id bytes in reverse order, so read them from the right:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/swingstate/oarfish/v0.1.0-alpha.2/release/oarfish-release.pub
+echo RWQa6hpc2y7ZEK82AjvqhoKQDFC1MpK8hv35f5qyE21ynFQiE8bVX3tJ | base64 -d | od -An -tx1 -j2 -N8
+#  1a ea 1a 5c db 2e d9 10     ->  10 D9 2E DB 5C 1A EA 1A
 ```
 
-The second line of that file must be the key above. The first line contains the key id. You can also compute the id from the key line yourself; minisign prints the eight bytes in reverse order, so read them from the right:
+What this does and does not give you: the keys are inside the script you downloaded, and the script is from the same GitHub repository as the roots file, so comparing them only shows that the two copies agree. It does not protect against someone who controls the repository and replaces both (ADR 0013 R12). For that, compare the three key ids with a copy you got somewhere else, for example from a person you trust or from another machine. No second official channel exists yet.
 
-```bash
-sed -n 2p oarfish-release.pub | base64 -d | od -An -tx1 -j2 -N8
-#  fc 0b 09 77 27 c5 f1 11     ->  11 F1 C5 27 77 09 0B FC
-```
-
-What this does and does not give you: the key is inside the script you downloaded, and the script is from the same GitHub repository as the key file, so comparing them only shows that the two copies agree. It does not protect against someone who controls the repository and replaces both. For that, compare the key id with a copy you got somewhere else, for example from a person you trust or from another machine. No second official channel exists yet.
+**No release has a key list yet.** The first one comes with the TR1 release (TR1d). Every release up to `v0.1.0-alpha.17` is installed with its own `install.sh` from its release page, which trusts the release key `11F1C52777090BFC` of the alpha releases (`release/oarfish-release.pub`); the `install.sh` of the repository's `main` branch refuses them.
 
 ### Verify `install.sh` itself (optional)
 
-`install.sh` is listed in the signed `checksums.txt`, so you can check that the script you downloaded is the one the release signed, before you run it. This needs `minisign`, which is not installed by default (`apt install minisign` on current Debian and Ubuntu, `brew install minisign` on macOS); you do it on any computer, not necessarily on the device.
+`install.sh` is listed in the signed `checksums.txt`, so you can check that the script you downloaded is the one the release signed, before you run it. This needs `minisign`, which is not installed by default (`apt install minisign` on current Debian and Ubuntu, `brew install minisign` on macOS); you do it on any computer, not necessarily on the device. The commands below are those of the alpha releases, which carry no key list; for a release with one, `scripts/verify-release.sh <dir> release/oarfish-roots.pub` of the repository checks the list with the roots first ([`RELEASING.md`](RELEASING.md#verify-a-release-manually)).
 
 ```bash
 TAG=v0.1.0-alpha.2
@@ -503,7 +500,11 @@ The installer stops with a message that starts with `oarfish-install: error:`.
 | `could not (re)start oarfish-update-helper.socket` / `oarfish-broker.socket` | systemd did not start the socket. Look at the commands the message names (`systemctl status ...`, `journalctl -u ...`), fix the cause and run the installer again. The run stopped before `oarfish.service` was restarted. |
 | `going back to a release without the helper is not supported` | A legacy release on a device that has the helper layout. Install a release with the helper, or `--uninstall` first. |
 | `... is not OpenSSL` / `OpenSSL ... is too old` | Needs OpenSSL 3.0+. Upgrade the system or its `openssl` package. |
-| `SIGNATURE VERIFICATION FAILED` | The release was not signed with the Oarfish release key, or the files were changed on the way. Do not install. Nothing was changed. |
+| `KEY LIST VERIFICATION FAILED` | The list of release keys is not signed by two of the root keys this installer trusts, or it was changed on the way. Do not install. Nothing was changed. An alpha release has no list: use the `install.sh` of its release page. |
+| `... is not in the list of valid release keys` / `... is revoked` / `... may not sign it` | The release (or its component set) was signed by a key that the list does not name, has revoked, or allows only for the other purpose. Do not install. Nothing was changed. |
+| `... older than ..., the one this installer knows` | The key list or the component set is older than the one of this installer's release. Use the installer of the release you install. Nothing was changed. |
+| `COMPONENT SET NOT SIGNED` / `SIGNATURE VERIFICATION FAILED for the component set` | The update helper and the broker of this release carry no valid signature of the component key. Do not install. Nothing was changed. |
+| `SIGNATURE VERIFICATION FAILED` | The release was not signed with the release key of the list, or the files were changed on the way. Do not install. Nothing was changed. |
 | `does not match the SHA-256 in the signed checksums.txt` | The download is damaged or has been changed. Try again; if it repeats, do not install. |
 | `download of ... failed` | The tag does not exist, there is no network, or GitHub is unreachable. |
 | `not tied to a release` | You used the `install.sh` from the repository. Pass `--version`, or use the one from the release page. |
@@ -515,7 +516,7 @@ The installer stops with a message that starts with `oarfish-install: error:`.
 
 **Verified automatically (CI, every change):**
 
-- The installer functions against a fake root directory with a throwaway signing key, run with `dash` and with `bash`: wrong architecture, non-Linux, missing systemd, missing tools, LibreSSL and OpenSSL 1.1, a "verifier" that accepts everything, tampered `checksums.txt`, tampered and truncated signature, signature from another key, a valid prehashed signature, replayed signature, tampered and truncated bundle, tampered manifest, missing files, interrupted download (old installation untouched), bundles with extra files, links or an x86-64 binary, re-run without changes, upgrade, rollback after a failed health check (with a healthy and with an unhealthy rollback, and `reset-failed` before the restart), a first installation that never becomes healthy (service stopped and disabled, files kept), `useradd`, `chown` on every path and `userdel` with stub tools, dry run, uninstall and purge. `scripts/test-installer.sh`. The `systemctl` used there is a stub, so these tests prove the installer's logic, not systemd behaviour.
+- The installer functions against a fake root directory with throwaway root, release and component keys (since TR1a), run with `dash` and with `bash`: wrong architecture, non-Linux, missing systemd, missing tools, LibreSSL and OpenSSL 1.1, a "verifier" that accepts everything, tampered `checksums.txt`, tampered and truncated signature, signature from another key, a valid prehashed signature, replayed signature, tampered and truncated bundle, tampered manifest, missing files, interrupted download (old installation untouched), bundles with extra files, links or an x86-64 binary, re-run without changes, upgrade, rollback after a failed health check (with a healthy and with an unhealthy rollback, and `reset-failed` before the restart), a first installation that never becomes healthy (service stopped and disabled, files kept), `useradd`, `chown` on every path and `userdel` with stub tools, dry run, uninstall and purge. `scripts/test-installer.sh`. The `systemctl` used there is a stub, so these tests prove the installer's logic, not systemd behaviour.
 - The release pipeline: `install.sh` is stamped with the version, listed in the signed `checksums.txt`, and a tampered or wrongly stamped `install.sh` is rejected by `scripts/verify-release.sh`. The bundle, manifest and `install.sh` are reproducible.
 - End to end in plain `debian:12`, `debian:13` (since task C1) and `ubuntu:24.04` **arm64** container images under qemu-user: signature verification with the image's OpenSSL, real `useradd`/`chown`, the real ARM64 binary started as the `oarfish` user, `/healthz` and the GUI answer, only `127.0.0.1:8484` listens, a second run changes nothing, uninstall and purge. Result of the first CI run: both passed (before `debian:13` was added). The minimal images contained **neither `curl` nor `openssl`** (the test installed both with `apt-get`, giving OpenSSL 3.0.22 on Debian 12 and 3.0.13 on Ubuntu 24.04); `tar`, `gzip`, `sha256sum`, `od`, `base64`, `awk`, `useradd` and `getent` were present. On a minimal system run `sudo apt install curl openssl` first. The per-job tool report is in the job summary of the "Installer in arm64 container" jobs.
 - The unit file passes `systemd-analyze verify` on the CI runner, and so do `oarfish.service`, the three helper units and (since G7.3b) the two broker units **as the installer links them** (`scripts/verify-units.sh --installed`, run on a fake root after a components installation; because `systemd-analyze --root` opens paths on the host, the absolute link targets are rewritten to equivalent relative links in a copy first).
@@ -545,7 +546,7 @@ The installer stops with a message that starts with `oarfish-install: error:`.
 - The 512 MB memory budget under load and long-term memory use (beyond 24 h 41 min) are not tested. The write load was read over 24 h 41 min only, with a few events (a rotation of the audit file was never reached). The idle `VmRSS` readings (7020 kB, 9212 kB and 8480 kB for three releases, none for `v0.1.0-alpha.5`, and 8784 kB for `v0.1.0-alpha.6`) are not a budget test.
 - The presence of OpenSSL 3 and the other tools on Ubuntu Server images, and on other versions of Raspberry Pi OS, is assumed from package information. One device had OpenSSL 3.5.7.
 - `releases/latest/download/install.sh` is checked with the first stable release; the release addressed by tag was downloaded anonymously and verified for `v0.1.0-alpha.2` (2026-10-26) and for `v0.1.0-alpha.6` (see [RELEASING.md](RELEASING.md)).
-- Key rotation and revocation are not designed (ADR 0005). The release key is inside the installer; if it ever changes, a new installer is needed.
+- The root keys, the key list and the signature of the component set (ADR 0013, TR1a) are tested against a fake root only (`scripts/test-installer.sh`: two of three roots, one root, the same root twice, an older list than the installer knows, a revoked, unknown or wrongly scoped key, an unsigned set, a set signed by the release key, a set older than the installer knows, the key store for the helper). No release with a key list exists yet, and none has run on a device.
 - **The update helper layout (G6.3b) was observed on one device only, with a test release.** At the G6.3 owner stop (device observation, 2026-11-03: one Raspberry Pi Zero 2 W, Debian 13 aarch64, systemd 257, one image, one moment) a test release `0.1.0-alpha.6.1` with a throwaway key and a test copy of `install.sh` was installed; it was never published. The links, the wants links after a removed release directory and a reboot, socket activation, the idle exit, the boot order of the recover unit, a re-run that changed nothing and uninstall without `--purge` came out as designed (details in [Results on the reference device (G6.3)](#results-on-the-reference-device-g63)). Not exercised there: the production key path with the real installer, `--purge`, a first installation without a previous release, the rollback after a failed health check, Ubuntu, other Pi models, a cold power cycle and a crash loop up to the start limit. Everything else about the layout is verified only against a fake root and a stub `systemctl`, in the arm64 containers (no systemd) and, for the unit text, by `systemd-analyze verify` of the installed link layout on the CI runner.
 - **The GUI update** (`v0.1.0-alpha.7` and later) was observed on one device in the G6.9 run (class D and T, rows F1 to F23 of the failure matrix in [`UPDATE.md`](UPDATE.md#failure-matrix-f1-to-f32) except F13; one image, one moment; not Verified). The G6.10 rows were observed in the G6.10 closeout: F24 in class D (the GUI update from `v0.1.0-alpha.11` to `v0.1.0-alpha.12`) and F25 to F31 in class T (one device, not Verified; D4 and F4 were not observed, and `write_bytes` and `VmHWM` during the component update were not measured). Not run: F13, the parts of rows marked "C only" (F32 among them), the steps of [When the update helper needs a person](#when-the-update-helper-needs-a-person) for `known_good_damaged`, screen reader, other boards and models, Ubuntu, behaviour over many days, four simultaneous clients.
 - **The broker in the installer (G7.3b) has not run on a device.** Not observed: an installer run that brings the broker onto a device of `v0.1.0-alpha.12`, the broker socket under a real systemd started by the installer, the restart of a changed broker socket text, the rollback and the first-installation failure paths with the broker, the boot with the broker's wants link, uninstall and purge of the broker layout, Raspberry Pi OS and Ubuntu. These are for G7.6c (device evidence).

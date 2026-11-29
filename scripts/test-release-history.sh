@@ -42,11 +42,11 @@ expect() {
 
 hex_of() { printf '%s' "$1" > "$TMP/label"; sha256_of "$TMP/label"; }
 
-# fake_manifest FILE TAG SHAPE SET: a manifest in the format bundlegen writes
+# fake_manifest FILE TAG SHAPE SET [NUMBER]: a manifest in the format bundlegen writes
 # (two-space indent, the "tag" line), with SHAPE legacy, four or seven, and
-# component digests derived from SET.
+# component digests derived from SET; with NUMBER, components.set_number of TR1a.
 fake_manifest() {
-  local file="$1" tag="$2" shape="$3" set="$4" root names="" n first=1
+  local file="$1" tag="$2" shape="$3" set="$4" number="${5:-}" root names="" n first=1
   root="oarfish_${tag#v}_linux_arm64"
   case "$shape" in
     four) names="oarfish-update-helper oarfish-update-helper.socket oarfish-update-helper.service oarfish-update-recover.service" ;;
@@ -61,7 +61,8 @@ fake_manifest() {
       printf '    {"path": "%s/%s", "mode": "0644", "size": 1, "sha256": "%s"}' "$root" "$n" "$(hex_of "$set $n")"
     done
     printf '\n  ]'
-    [ "$shape" = legacy ] || printf ',\n  "components": {"key_id": "0123456789abcdef", "protocol": 1}'
+    [ "$shape" = legacy ] || [ -n "$number" ] || printf ',\n  "components": {"key_id": "0123456789abcdef", "protocol": 1}'
+    [ -z "$number" ] || printf ',\n  "components": {"key_id": "0123456789abcdef", "protocol": 2, "roots_version": 1, "set_number": %s}' "$number"
     printf '\n}\n'
   } > "$file"
 }
@@ -98,7 +99,9 @@ tag_at "$R" v0.1.10 4; fake_manifest "$M/v0.1.10/manifest.json" v0.1.10 seven Y
 # Same set as v0.1.10 (unchanged).
 tag_at "$R" v0.1.11 5; fake_manifest "$M/v0.1.11/manifest.json" v0.1.11 seven Y
 
-rel() { mkdir -p "$TMP/rel/$1"; fake_manifest "$TMP/rel/$1/manifest.json" "$1" seven "$2"; echo "$TMP/rel/$1"; }
+# rel TAG SET [NUMBER]: the release being built, a TR1a manifest with the set number
+# NUMBER (default 1; the earlier fixtures have none, that is 0).
+rel() { mkdir -p "$TMP/rel/$1"; fake_manifest "$TMP/rel/$1/manifest.json" "$1" seven "$2" "${3:-1}"; echo "$TMP/rel/$1"; }
 EX="$TMP/exceptions.txt"
 printf '# none\n' > "$EX"
 
@@ -110,6 +113,12 @@ expect pass "legacy and four-file releases are skipped with a line" "v0.1.1: ski
   "$CH" --repo "$R" --manifests-dir "$M" "$(rel v0.2.2 Z)"
 expect fail "the set of an older release fails" "FAIL: v0.2.3 brings the component set of v0.1.9, which is not the directly preceding release v0.1.11" \
   "$CH" --repo "$R" --manifests-dir "$M" --exceptions "$EX" "$(rel v0.2.3 X)"
+expect fail "an unsigned set fails a tag build (ADR 0013 R1)" "is not signed (set_number 0)" \
+  "$CH" --repo "$R" --manifests-dir "$M" "$(rel v0.2.4 Z 0)"
+expect pass "an unsigned set in a dry run prints the line" "set not signed (dry run)" \
+  "$CH" --dry-run --repo "$R" --manifests-dir "$M" "$(rel v0.2.5 Z 0)"
+expect fail "the dry run keeps the hash rule" "which is not the directly preceding release" \
+  "$CH" --dry-run --repo "$R" --manifests-dir "$M" "$(rel v0.2.6 X 0)"
 # The release being built is a tag of the repository: only the tags before it
 # count, and the order is the creation (v0.1.10 was created after v0.1.9 and
 # sorts before it by name).

@@ -53,7 +53,7 @@ func TestStateFieldSet(t *testing.T) {
 	if got, want := keys(m), "components_previous,cooldown,helper_version,last_result,needs_attention,previous_version,schema_version,transaction"; got != want {
 		t.Fatalf("top-level members %s, want %s", got, want)
 	}
-	if got, want := keys(m["transaction"]), "components_from,components_helper_sha256,components_key_id,components_protocol_max,components_protocol_min,components_set_sha256,components_to,components_updated,correlation_id,differs,from,from_binary_sha256,id,known_good_id,known_good_sha256,phase,rollback_reason,service_unit_sha256,socket_restart_pending,socket_restart_set_at_uptime_s,socket_text_changed,staged_at_uptime_s,to"; got != want {
+	if got, want := keys(m["transaction"]), "components_from,components_helper_sha256,components_key_id,components_protocol_max,components_protocol_min,components_roots_version,components_set_hash,components_set_number,components_to,components_updated,correlation_id,differs,from,from_binary_sha256,id,known_good_id,known_good_set_hash,phase,release_key_id,rollback_reason,service_unit_sha256,socket_restart_pending,socket_restart_set_at_uptime_s,socket_text_changed,staged_at_uptime_s,to"; got != want {
 		t.Fatalf("transaction members %s", got)
 	}
 	if got, want := keys(m["cooldown"]), "last_activate_set_at_uptime_s,last_activate_uptime_s,refuse_set_at_uptime_s,refuse_until_uptime_s,refuse_version"; got != want {
@@ -121,7 +121,7 @@ func TestDecodeStateStrictness(t *testing.T) {
 		{"id upper case", ok(`"transaction":{"id":"0123456789ABCDEF"}`)},
 		{"correlation id not hex", ok(`"transaction":{"correlation_id":"0123456789abcdeg"}`)},
 		{"sha256 too short", ok(`"transaction":{"from_binary_sha256":"ab"}`)},
-		{"sha256 upper case", ok(`"transaction":{"known_good_sha256":"` + strings.Repeat("AB", 32) + `"}`)},
+		{"sha256 upper case", ok(`"transaction":{"known_good_set_hash":"` + strings.Repeat("AB", 32) + `"}`)},
 		{"negative uptime", ok(`"transaction":{"staged_at_uptime_s":-1}`)},
 		{"uptime fraction", ok(`"transaction":{"staged_at_uptime_s":1.5}`)},
 		{"uptime string", ok(`"transaction":{"staged_at_uptime_s":"5"}`)},

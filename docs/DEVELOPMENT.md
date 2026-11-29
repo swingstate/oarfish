@@ -103,7 +103,7 @@ Adding a dependency should be justified in the change that adds it.
 5. **signing**: installs the pinned minisign and runs `scripts/test-signing.sh` (positive cases plus rejection cases for tampering, wrong key, replay and wrong signature format, including a tampered, replaced or wrongly stamped `install.sh`; throwaway keys only), then `make test-relverify-producer` (the release verification package accepts what `bundlegen` produces, in both bundle shapes, signed with a throwaway key), then `scripts/test-release-history.sh` (the fixture tests of the release history checks, R-check)
 6. **installer**: shellcheck, the check that `install.sh` embeds the committed release key, `systemd-analyze verify` of the unit, and `scripts/test-installer.sh` twice (installer run by `dash`, then by `bash`) with the runner's OpenSSL 3.0
 7. **installer-containers** (matrix `debian:12`, `debian:13`, `ubuntu:24.04`; `debian:13` since task C1, because the reference device runs Debian 13): builds the real release bundle, signs it with a throwaway key, and runs the test copy of the installer end to end in a plain **arm64** container under qemu-user (`scripts/test-installer-container.sh`). The job summary lists which tools the minimal image already had. There is no systemd in the container: a stand-in starts the binary as the `oarfish` user. This is not a Raspberry Pi OS or Ubuntu Server test
-8. **helper-units**: the update helper's embedded key equals `release/oarfish-release.pub`, `scripts/check-units.sh` (and its mutation self-test), and `scripts/verify-units.sh` (`systemd-analyze verify` of the three units and of the boot transaction of `multi-user.target` against a temporary root, plus `systemd-analyze security --offline` printed for information, no threshold). Since G7.2 both scripts also cover the two privilege-broker units (ADR 0011 B8); the boot transaction includes the wants link of the broker socket
+8. **helper-units**: the embedded roots equal `release/oarfish-roots.pub`, `scripts/check-units.sh` (and its mutation self-test), and `scripts/verify-units.sh` (`systemd-analyze verify` of the three units and of the boot transaction of `multi-user.target` against a temporary root, plus `systemd-analyze security --offline` printed for information, no threshold). Since G7.2 both scripts also cover the two privilege-broker units (ADR 0011 B8); the boot transaction includes the wants link of the broker socket
 9. **broker** (G7.2; the job name still says "not shipped": the broker is in the bundle since G7.3a and in every release since `v0.1.0-alpha.13`): `make check-broker` (vet for three targets, tests with `-race`, two clean builds, two builds with different `VERSION` and `COMMIT`, unit texts and their mutation test), the broker's process tests again with `-v`, a 5-second fuzz run of each broker fuzz target, and `scripts/verify-units.sh --cycle-self-test` (the boot-transaction check must fail on an ordering cycle injected through the broker socket)
 10. **security** (ORB-SEC-009, SOLL): `govulncheck` (pinned), `npm audit --audit-level=high`, and a trial SBOM generation
 
@@ -119,11 +119,14 @@ Adding a dependency should be justified in the change that adds it.
 | `check-unit-forms.sh` | the two-step rule: extracts `backend/` at the preceding release tag, adds one test that runs that helper's `lintUnit` over the unit files of the bundle, and runs it offline with this repository's Go toolchain |
 | `test-release-history.sh` | fixture tests of the two scripts above |
 | `make-checksums.sh`, `make-sbom.sh` | `checksums.txt` for all release files; CycloneDX SBOMs |
-| `sign-release.sh`, `verify-release.sh`, `test-signing.sh`, `install-minisign.sh` | signing (ADR 0005) |
+| `sign-release.sh`, `verify-release.sh`, `test-signing.sh`, `install-minisign.sh` | signing (ADR 0005); since TR1a `verify-release.sh DIR ROOTS` checks the key list with the roots first (ADR 0013) |
+| `sign-dry-run.sh`, `make-test-release.sh` | the dry run's signing path, and a release of the commit, with throwaway roots, key list, release key and component key only (`throwaway_*` in `lib.sh`) |
+| `build-component-set.sh` | builds the component set (helper, broker, their units) into a directory and prints its set hash, or with `--number N` the line `component-set N <hash>` to sign (the owner's procedure in `RELEASING.md`) |
+| `check-release-keys.sh` | the release-key check of the release workflow: roots in `install.sh`, the key list of `release/keys/` with two roots and the installer's minimum, the floor, the set signature and its number; `--dry-run` reports a missing list or an unsigned set instead of failing |
 | `stamp-installer.sh` | writes `install.sh` for a release: `install/install.sh` with the one line `OARFISH_STAMPED_VERSION='@@OARFISH_VERSION@@'` replaced by the version. Deterministic, replaces exactly one line |
-| `check-installer-key.sh` | `install.sh` must embed the key line and key id of `release/oarfish-release.pub` (run in CI and in the release `sign` job) |
+| `check-installer-key.sh` | `install.sh` must embed the roots of `release/oarfish-roots.pub` (run in CI and in the release `sign` job) |
 | `check-helper-hooks.sh` | the release helper contains none of the strings of the fault hooks, and a build with the tag `faulthooks` contains all of them (so the check can fail); `make check-helper` runs it on the built helper |
-| `check-helper-key.sh` | the update helper's embedded copy of the release key must be byte-identical to `release/oarfish-release.pub` (run in CI) |
+| `check-helper-key.sh` | the embedded copy of the roots (`trustkey/oarfish-roots.pub`) must be byte-identical to `release/oarfish-roots.pub` (run in CI) |
 | `check-units.sh` | the three update-helper units and the two privilege-broker units (every line of ADR 0011 B8; no writable path, directory, `Before=`, `OnFailure=`, `IPAddressAllow=` or `[Install]` in the broker service, no ordering in the broker socket) keep the directives of ADR 0010 U2/U10/A1 and gain no forbidden one (dependencies, `Environment=`, extra `Exec*`, any mention of `oarfish.service` except the recover unit's `Before=`; the recover unit keeps `DefaultDependencies=no` and `After=local-fs.target`); `--self-test` removes, changes and adds lines in a copy and requires the check to fail every time |
 | `verify-units.sh` | `systemd-analyze verify` of those units against a temporary root that holds the paths they name, then of `multi-user.target` with the wants links of the installer and the wants link of the broker socket, which fails on an ordering cycle (ADR 0010 A14, ADR 0011 B8); prints `systemd-analyze security --offline` for the helper, recover and broker services for information; `--cycle-self-test` injects an ordering cycle through the broker socket into a copy and requires the check to fail (needs `systemd-analyze`, so Linux) |
 | `build-helper.sh` | builds the update helper for linux/arm64 with the flags of the main binary except its `-X` flags (the helper carries no release version, D-C80); `--twice` checks that the build is reproducible |
@@ -257,7 +260,7 @@ The component transaction (ADR 0010 U15 rule 4 and amendment A16, [`ARCHITECTURE
 
 ## The test build of the update helper (class T, Gate G6, step G6.9)
 
-The evidence class T of ADR 0010 U13 (D-C56) uses a test build of the helper on the reference device. It differs from the release build in two ways only: the embedded public key (`backend/internal/trustkey/oarfish-release.pub` replaced by a throwaway key, in a copy of the tree, never in the repository) and the build tag `faulthooks`:
+The evidence class T of ADR 0010 U13 (D-C56) uses a test build of the helper on the reference device. It differs from the release build in two ways only: the embedded public key (`backend/internal/trustkey/oarfish-release.pub` replaced by a throwaway key, in a copy of the tree, never in the repository; since TR1a the roots file `oarfish-roots.pub` and the floor list are what a test build replaces) and the build tag `faulthooks`:
 
 ```bash
 cd backend && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -buildvcs=false -tags faulthooks -ldflags "-s -w" -o ../bin/test-helper ./cmd/oarfish-update-helper
@@ -292,14 +295,15 @@ A journal line `phase=<name>` is written when the state write of that phase is c
 | | 1 to 5 | the write of `c_verified` (`hold` or `stop` at 1: F29 "in the new helper's first start") |
 | | 6 to 8 | the switch of `components/known-good` (at 6: before it; at 9: after it, F29 "around the known-good switch") |
 | | 9 | `daemon-reload` (D2) |
-| | 10 to 14 | the write of `c_committed` |
-| | 15 | `systemctl show` (MainPID and NRestarts, E3) |
-| | 16 to 20 | the write of `switching` |
-| | 21 to 23 | the switch of `current` |
-| | 24 to 28 | the write of `verifying` |
-| | 29 | `systemctl restart oarfish.service` |
-| | 30 to 40 | the health polls |
-| | 41 to 45 | the write of `committed`; 46 to 50 the write of `idle` |
+| | 10 to 17 | since TR1a the store of the set number in `keys/` (ADR 0013 R1): the directory with its mode and the `fsync` of the state directory, the temporary file, its rename and the directory `fsync` |
+| | 18 to 22 | the write of `c_committed` |
+| | 23 | `systemctl show` (MainPID and NRestarts, E3) |
+| | 24 to 28 | the write of `switching` |
+| | 29 to 31 | the switch of `current` |
+| | 32 to 36 | the write of `verifying` |
+| | 37 | `systemctl restart oarfish.service` |
+| | 38 to 48 | the health polls |
+| | 49 to 53 | the write of `committed`; 54 to 58 the write of `idle` |
 | `recover:c_switched` | 1 to 5 | the write of `c_rolling_back` |
 | | 6 to 8 | the switch of `components/active` back to the known-good set |
 | | 9 | `daemon-reload`; when `OnFailure=` started the unit, 10 is `reset-failed oarfish-update-helper.service` and the following numbers are one higher |

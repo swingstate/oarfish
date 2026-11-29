@@ -163,8 +163,8 @@ func TestErrorCodesAreInTheADR(t *testing.T) {
 	for _, m := range regexp.MustCompile("`([a-z_]+)`").FindAllStringSubmatch(line, -1) {
 		inADR[m[1]] = true
 	}
-	if len(inADR) != 21 {
-		t.Fatalf("read %d codes from the ADR, want 21", len(inADR))
+	if len(inADR) != 27 {
+		t.Fatalf("read %d codes from the ADR, want 27", len(inADR))
 	}
 
 	_, files := sourceFiles(t)

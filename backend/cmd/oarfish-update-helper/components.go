@@ -10,8 +10,8 @@ import (
 )
 
 // The component transaction of ADR 0010 U15 rule 4 (owner decisions D1 to D6 of
-// A15 and E1 to E4 of A16). A staged release whose component files (the seven
-// of componentSet, A20) differ from the installed ones is applied in two parts
+// A15 and E1 to E4 of A16). A staged release whose component files (the set of
+// the open form, ADR 0014 S5) differ from the installed ones is applied in two parts
 // with one transaction id:
 //
 //	the helper that received `activate` (the old one)
@@ -69,39 +69,6 @@ func (e *env) linkID(link string) string {
 	return target
 }
 
-// setDigests reads the SHA-256 of every file of a component set, in the fixed
-// order of componentSet. dir is components/<id> or a staging directory. A set
-// that lacks one of the files (a set of the four-file shape before A20) can not
-// be read.
-func (e *env) setDigests(dir string) ([]digest, error) {
-	d := make([]digest, 0, len(componentSet))
-	for _, f := range componentSet {
-		sum, err := fileDigest(e.opt, dir+"/"+f.name)
-		if err != nil {
-			return nil, err
-		}
-		d = append(d, sum)
-	}
-	return d, nil
-}
-
-// setDigest is the one hash of a component set (E2, A20): the SHA-256 over the
-// seven file digests, each 32 bytes, concatenated in the fixed order of
-// componentSet (the helper, its socket unit, its service unit, the recover
-// unit, the broker, its socket unit, its service unit), as 64 lowercase
-// hexadecimal digits. A list of another length has no hash: "" never equals a
-// recorded one.
-func setDigest(d []digest) string {
-	if len(d) != len(componentSet) {
-		return ""
-	}
-	h := sha256.New()
-	for i := range d {
-		h.Write(d[i][:])
-	}
-	return hex.EncodeToString(h.Sum(nil))
-}
-
 // switchComponentLink makes components/<link> name the set id with one atomic
 // replacement: a link under a temporary name, rename over the old link, fsync
 // of the directory (U5).
@@ -136,11 +103,14 @@ func (e *env) knownGood(st *state, record bool) (ok, changed bool) {
 	if k == "" {
 		return false, false
 	}
-	d, err := e.setDigests(componentPath(k))
+	files, err := e.readSet(componentPath(k))
 	if err != nil {
 		return false, false
 	}
-	sum := setDigest(d)
+	sum := setHash(files)
+	if sum == "" {
+		return false, false
+	}
 	if st.Txn.KnownGoodID == k && st.Txn.KnownGoodSHA256 != "" {
 		return sum == st.Txn.KnownGoodSHA256, false
 	}
@@ -273,7 +243,10 @@ func (r *txnRun) selfCheck() string {
 	if own, err := h.ownImageHash(); err != nil || own != t.ComponentsHelperSHA256 {
 		return reasonHelperMismatch
 	}
-	if h.keyID == "" || h.keyID != t.ComponentsKeyID {
+	// Rule 5 since TR1a (ADR 0013 R7): the roots this helper embeds are the
+	// roots the manifest declared for it, which stage compared with the roots
+	// in effect.
+	if len(h.roots.Keys) == 0 || t.ComponentsRootsVersion != int64(h.roots.Version) {
 		return reasonKeyChanged
 	}
 	if t.ComponentsProtocolMin < 1 || int64(h.protoMax) < t.ComponentsProtocolMin || t.ComponentsProtocolMax < int64(h.protoMin) {
@@ -311,14 +284,14 @@ func (r *txnRun) runComponents() {
 
 // ---- the new helper ------------------------------------------------------------
 
-// stagedSetIntact is the comparison of A22 (H1): the seven files of
+// stagedSetIntact is the comparison of A22 (H1): the files of
 // components/<to>, read now, give the set hash that stage recorded and
 // activate checked. A file that changed or cannot be read since then makes the
 // set one that never proved itself, and it must not become known-good.
 func (r *txnRun) stagedSetIntact() bool {
 	t := r.st.Txn
-	d, err := r.e.setDigests(componentPath(t.ComponentsTo))
-	return err == nil && t.ComponentsSetSHA256 != "" && setDigest(d) == t.ComponentsSetSHA256
+	files, err := r.e.readSet(componentPath(t.ComponentsTo))
+	return err == nil && t.ComponentsSetSHA256 != "" && setHash(files) == t.ComponentsSetSHA256
 }
 
 // verifyComponents runs after a passed self-check: c_verified, the comparison
@@ -361,6 +334,15 @@ func (r *txnRun) commitComponents() errorCode {
 	h, e := r.h, r.e
 	t := &r.st.Txn
 	h.systemctl(sysDaemonReload...)
+	// The highest accepted set number (ADR 0013 R1) before the commit point:
+	// a crash between the two leaves the number of a set that was proven, and
+	// the link back to known-good stays allowed.
+	if t.ComponentsSetNumber > 0 {
+		if err := e.storeSetNumber(t.ComponentsSetNumber); err != nil {
+			r.log(phaseCCommitted, string(codeIOError))
+			return codeIOError
+		}
+	}
 	t.KnownGoodSHA256, t.KnownGoodID = t.ComponentsSetSHA256, t.ComponentsTo
 	t.Phase, t.ComponentsUpdated = phaseCCommitted, true
 	if t.ComponentsFrom != t.ComponentsTo {
@@ -603,7 +585,7 @@ func (r *txnRun) rollbackUnprovenSet() (unproven string, damaged bool, code erro
 	if a == "" || k == "" || a == k {
 		return "", false, ""
 	}
-	if _, err := e.setDigests(componentPath(k)); err != nil {
+	if _, err := e.readSet(componentPath(k)); err != nil {
 		return a, true, ""
 	}
 	if err := e.switchComponentLink(linkActive, k); err != nil {

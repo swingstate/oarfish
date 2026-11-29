@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -32,7 +33,11 @@ const (
 // fakeManifest builds the manifest of tag with the component files of the
 // given shape. set names the component bytes; two manifests with the same set
 // carry the same seven digests. The main binary always differs per tag.
-func fakeManifest(tag string, sh shape, set string) []byte {
+func fakeManifest(tag string, sh shape, set string) []byte { return fakeManifestN(tag, sh, set, -1) }
+
+// fakeManifestN is fakeManifest with the components object of TR1a: the set
+// files and the number n; n < 0 writes the object of before TR1a.
+func fakeManifestN(tag string, sh shape, set string, n int64) []byte {
 	root := "oarfish_" + strings.TrimPrefix(tag, "v") + "_linux_arm64/"
 	contents := []Entry{
 		{Path: root + "LICENSE", Mode: "0644", Size: 1, SHA256: fakeDigest("license")},
@@ -51,7 +56,13 @@ func fakeManifest(tag string, sh shape, set string) []byte {
 	}
 	m := map[string]any{"schema_version": 1, "tag": tag, "contents": contents}
 	if sh != shapeLegacy {
-		m["components"] = map[string]any{"key_id": testKeyID, "protocol": 1}
+		c := map[string]any{"key_id": testKeyID, "protocol": 1}
+		if n >= 0 {
+			sorted := append([]string(nil), names...)
+			sort.Strings(sorted)
+			c["roots_version"], c["set_number"], c["files"] = 1, n, sorted
+		}
+		m["components"] = c
 	}
 	b, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
@@ -74,6 +85,10 @@ func rel(tag string, sh shape, set string) fakeRelease {
 // runFake runs the check with a fake fetcher over the given releases (oldest
 // first) and counts the fetches.
 func runFake(t *testing.T, current []byte, exception string, releases ...fakeRelease) (string, error, int) {
+	return runFakeDry(t, current, exception, false, releases...)
+}
+
+func runFakeDry(t *testing.T, current []byte, exception string, dryRun bool, releases ...fakeRelease) (string, error, int) {
 	t.Helper()
 	byTag := map[string]fakeRelease{}
 	var tags []string
@@ -91,13 +106,15 @@ func runFake(t *testing.T, current []byte, exception string, releases ...fakeRel
 		return r.data, r.err
 	}
 	var out bytes.Buffer
-	err := checkHistory(&out, current, tags, exception, fetch)
+	err := checkHistory(&out, current, tags, exception, dryRun, fetch)
 	return out.String(), err, fetches
 }
 
 const cur = "v0.2.0"
 
-func current(set string) []byte { return fakeManifest(cur, shapeSeven, set) }
+// current is the manifest of the release being built: a TR1a set with the
+// number 1 (the earlier fixtures have no number, that is 0).
+func current(set string) []byte { return fakeManifestN(cur, shapeSeven, set, 1) }
 
 func mustPass(t *testing.T, out string, err error, want ...string) {
 	t.Helper()
@@ -207,7 +224,7 @@ func TestHistoryNonComparableReleasesAreSkippedWithALine(t *testing.T) {
 	mustPass(t, out, err,
 		"component-set: v0.1.0: skipped, legacy shape (no components object), not comparable",
 		"component-set: v0.1.1: skipped, four-file component set (before G7.3a), not comparable",
-		"component-set: v0.1.2: set sha256 ",
+		"component-set: v0.1.2: set hash ",
 		"(1 compared)")
 }
 
@@ -232,8 +249,7 @@ func TestHistoryMalformedManifestFailsClosed(t *testing.T) {
 		var m historyManifest
 		_ = json.Unmarshal(fakeManifest("v0.1.1", shapeSeven, "X"), &m)
 		m.Contents = m.Contents[:len(m.Contents)-2]
-		raw := json.RawMessage(`{"key_id":"0123456789abcdef","protocol":1}`)
-		m.Components = &raw
+		m.Components = &historyComponents{}
 		b, _ := json.Marshal(m)
 		return b
 	}
@@ -250,7 +266,7 @@ func TestHistoryMalformedManifestFailsClosed(t *testing.T) {
 		{"bad path", "invalid path", []byte(strings.Replace(good, "oarfish_0.1.1_linux_arm64/LICENSE", "LICENSE", 1))},
 		{"duplicate", "listed twice", []byte(strings.Replace(good, "linux_arm64/LICENSE", "linux_arm64/oarfish-broker", 1))},
 		{"component files without components", "component files without a components object", sevenNoObject()},
-		{"five of seven", "a components object with 5 of the seven component files", fiveOfSeven()},
+		{"five of seven", "a components object with 5 of the seven linked component files", fiveOfSeven()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out, err, _ := runFake(t, current("X"), "",
@@ -297,36 +313,91 @@ func TestHistoryInputErrors(t *testing.T) {
 	mustFail(t, "", err, "is the release being built")
 
 	var out bytes.Buffer
-	err = checkHistory(&out, current("X"), []string{"v0.1.0", "v0.1.0"}, "", dirFetcher(t.TempDir()))
+	err = checkHistory(&out, current("X"), []string{"v0.1.0", "v0.1.0"}, "", false, dirFetcher(t.TempDir()))
 	if err == nil {
 		t.Error("a missing fixture file passed")
 	}
-	err = checkHistory(&out, current("X"), []string{"latest"}, "", dirFetcher(t.TempDir()))
+	err = checkHistory(&out, current("X"), []string{"latest"}, "", false, dirFetcher(t.TempDir()))
 	mustFail(t, "", err, `"latest" is not a release tag`)
 }
 
-// The set hash is the one of ADR 0010 A20.3: SHA-256 over the seven raw
-// digests in the order of A20.1.
-func TestHistorySetHashIsTheHashOfA203(t *testing.T) {
-	rs, err := classify(current("X"), "")
-	if err != nil {
-		t.Fatal(err)
+// The set hash is the one of ADR 0013 R1: SHA-256 over the sorted lines
+// "<name> <mode> <sha256>" of the set files, for a manifest of before TR1a
+// (the seven of A20.1) and of TR1a (components.files) alike.
+func TestHistorySetHashIsTheHashOfR1(t *testing.T) {
+	names := append([]string(nil), setOrder...)
+	sort.Strings(names)
+	var lines string
+	for _, n := range names {
+		lines += n + " 0644 " + fakeDigest("X "+n) + "\n"
 	}
-	h := sha256.New()
-	for _, n := range []string{"oarfish-update-helper", "oarfish-update-helper.socket", "oarfish-update-helper.service",
-		"oarfish-update-recover.service", "oarfish-broker", "oarfish-broker.socket", "oarfish-broker.service"} {
-		b, _ := hex.DecodeString(fakeDigest("X " + n))
-		h.Write(b)
-	}
-	if want := hex.EncodeToString(h.Sum(nil)); rs.hash != want {
-		t.Errorf("set hash %s, want %s", rs.hash, want)
+	want := sum([]byte(lines))
+	for _, m := range [][]byte{current("X"), fakeManifest("v0.1.0", shapeSeven, "X")} {
+		rs, err := classify(m, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rs.hash != want {
+			t.Errorf("set hash %s, want %s", rs.hash, want)
+		}
 	}
 	// oarfish.service and the main binary are not part of the set.
 	other := bytes.Replace(current("X"), []byte(fakeDigest("service")), []byte(fakeDigest("other")), 1)
 	rs2, _ := classify(other, "")
-	if rs2.hash != rs.hash {
+	if rs2.hash != want {
 		t.Error("a different oarfish.service changed the set hash")
 	}
+	// A mode is part of it.
+	mode := bytes.Replace(current("X"), []byte(`"mode": "0644",
+      "size": 1,
+      "sha256": "`+fakeDigest("X oarfish-broker")), []byte(`"mode": "0755",
+      "size": 1,
+      "sha256": "`+fakeDigest("X oarfish-broker")), 1)
+	if rs3, err := classify(mode, ""); err != nil || rs3.hash == want {
+		t.Errorf("a changed mode did not change the set hash (%v)", err)
+	}
+}
+
+// The number rule of ADR 0013 R1.
+func TestHistorySetNumber(t *testing.T) {
+	earlier := []fakeRelease{rel("v0.1.0", shapeSeven, "A"),
+		{tag: "v0.1.1", data: fakeManifestN("v0.1.1", shapeSeven, "B", 4)}}
+	t.Run("a changed set with a higher number", func(t *testing.T) {
+		out, err, _ := runFake(t, fakeManifestN(cur, shapeSeven, "C", 5), "", earlier...)
+		mustPass(t, out, err, "number 5 is higher than every earlier number (4)")
+	})
+	t.Run("a changed set with the same number", func(t *testing.T) {
+		out, err, _ := runFake(t, fakeManifestN(cur, shapeSeven, "C", 4), "", earlier...)
+		mustFail(t, out, err, "must be higher than 4")
+	})
+	t.Run("a changed set with a lower number", func(t *testing.T) {
+		out, err, _ := runFake(t, fakeManifestN(cur, shapeSeven, "C", 2), "", earlier...)
+		mustFail(t, out, err, "must be higher than 4")
+	})
+	t.Run("an unchanged set keeps its number", func(t *testing.T) {
+		out, err, _ := runFake(t, fakeManifestN(cur, shapeSeven, "B", 4), "", earlier...)
+		mustPass(t, out, err, "the signature of the unchanged set")
+	})
+	t.Run("an unchanged set with another number", func(t *testing.T) {
+		out, err, _ := runFake(t, fakeManifestN(cur, shapeSeven, "B", 5), "", earlier...)
+		mustFail(t, out, err, "keeps its signature and number 4")
+	})
+	t.Run("unsigned in a tag build", func(t *testing.T) {
+		out, err, _ := runFake(t, fakeManifestN(cur, shapeSeven, "C", 0), "", earlier...)
+		mustFail(t, out, err, "is not signed")
+	})
+	t.Run("unsigned in a dry run", func(t *testing.T) {
+		out, err, _ := runFakeDry(t, fakeManifestN(cur, shapeSeven, "C", 0), "", true, earlier...)
+		mustPass(t, out, err, "set not signed (dry run)")
+	})
+	t.Run("the hash rule holds in a dry run as well", func(t *testing.T) {
+		out, err, _ := runFakeDry(t, fakeManifestN(cur, shapeSeven, "A", 0), "", true, earlier...)
+		mustFail(t, out, err, "D-C92")
+	})
+	t.Run("the first signed set after releases without a number", func(t *testing.T) {
+		out, err, _ := runFake(t, fakeManifestN(cur, shapeSeven, "C", 1), "", rel("v0.1.0", shapeSeven, "A"))
+		mustPass(t, out, err, "number 1 is higher than every earlier number (0)")
+	})
 }
 
 func TestHistoryHTTPFetcher(t *testing.T) {
@@ -371,7 +442,7 @@ func TestHistoryHTTPFetcher(t *testing.T) {
 	// A server that is gone: the whole check fails closed.
 	srv.Close()
 	var out bytes.Buffer
-	err := checkHistory(&out, current("Y"), []string{"v0.1.0"}, "", fetch)
+	err := checkHistory(&out, current("Y"), []string{"v0.1.0"}, "", false, fetch)
 	mustFail(t, out.String(), err, "cannot read the manifest of v0.1.0", "fails closed")
 }
 

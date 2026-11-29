@@ -3,14 +3,16 @@ name: Release
 # A pushed version tag (v*) builds, signs and publishes a GitHub Release. That is
 # the only way to publish.
 # A manual run (workflow_dispatch) is always a dry run: it builds and checks
-# everything, signs with a throwaway key, and publishes nothing. Pull requests
+# everything, signs with throwaway roots, a throwaway key list and a throwaway
+# release key, leaves the component set unsigned (the component key is offline,
+# ADR 0013), and publishes nothing. Pull requests
 # that touch the release machinery run the same dry run (GitHub only offers
 # workflow_dispatch for workflows that are already on the default branch).
 #
 # The release signing key (secret OARFISH_RELEASE_SIGNING_KEY) is referenced in
 # exactly one step, in the job `sign`, which only starts for a tag push. On pull
 # requests and manual runs that job is skipped, so the secret is never sent to a
-# runner there; those runs use the job `sign-dry-run` with a throwaway key.
+# runner there; those runs use the job `sign-dry-run` with throwaway keys.
 #
 # GitHub-hosted runners only. Nothing in this workflow connects to a device
 # (ADR 0003, ORB-CICD-005). Procedure and key handling: docs/RELEASING.md.
@@ -123,8 +125,8 @@ jobs:
       # earlier releases anonymously and fails the job when one cannot be read.
       # An exception comes only from the reviewed file release/release-exceptions.txt
       # (docs/RELEASING.md, "Release checks").
-      - name: No older component set (D-C92)
-        run: scripts/check-component-history.sh --exceptions release/release-exceptions.txt dist/release
+      - name: No older component set, and its number (D-C92, ADR 0013 R1)
+        run: scripts/check-component-history.sh $([ "$PUBLISH" = true ] || echo --dry-run) --exceptions release/release-exceptions.txt dist/release
       - name: Unit texts pass the lint of the preceding release's helper (two-step rule)
         run: scripts/check-unit-forms.sh --exceptions release/release-exceptions.txt dist/release
       - name: Reproducibility, two clean rebuilds must match this bundle
@@ -146,6 +148,11 @@ jobs:
         run: scripts/make-sbom.sh dist/release
       - name: checksums.txt
         run: scripts/make-checksums.sh dist/release
+      # A tag build fails without a key list signed by two roots or without a signed
+      # component set; a dry run prints "key list not signed (dry run)" and "set not
+      # signed (dry run)" and goes on (docs/RELEASING.md, ADR 0013).
+      - name: Release keys and component set signature (ADR 0013)
+        run: scripts/check-release-keys.sh $([ "$PUBLISH" = true ] || echo --dry-run) dist/release
       - name: Hand over unsigned release files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -178,11 +185,11 @@ jobs:
         run: scripts/install-minisign.sh
       - name: Tamper tests with throwaway keys
         run: scripts/test-signing.sh
-      - name: Sign and verify with a throwaway key
+      - name: Sign and verify with throwaway roots, key list and release key
         run: |
-          scripts/sign-release.sh --ephemeral "$RUNNER_TEMP/dryrun.pub" "$RUNNER_TEMP/release"
-          scripts/verify-release.sh "$RUNNER_TEMP/release" "$RUNNER_TEMP/dryrun.pub"
-          echo "Dry run: signed with a throwaway key, nothing is published." >> "$GITHUB_STEP_SUMMARY"
+          scripts/sign-dry-run.sh "$RUNNER_TEMP/release" "$RUNNER_TEMP/dryrun-roots.pub"
+          scripts/verify-release.sh "$RUNNER_TEMP/release" "$RUNNER_TEMP/dryrun-roots.pub" --allow-unsigned-set
+          echo "Dry run: signed with throwaway roots and a throwaway release key, component set not signed, nothing is published." >> "$GITHUB_STEP_SUMMARY"
 
   # Tag push only. The one job that references the release secret.
   sign:
@@ -214,12 +221,12 @@ jobs:
           OARFISH_RELEASE_SIGNING_KEY: ${{ secrets.OARFISH_RELEASE_SIGNING_KEY }}
           OARFISH_SIGN_COMMENT: oarfish ${{ needs.build.outputs.tag }} ${{ needs.build.outputs.commit }}
         run: scripts/sign-release.sh "$RUNNER_TEMP/release"
-      - name: Verify with the committed public key
+      - name: Verify with the committed root keys and the key list
         run: |
-          [ -f release/oarfish-release.pub ] || { echo "::error::release/oarfish-release.pub is not committed"; exit 1; }
-          scripts/verify-release.sh "$RUNNER_TEMP/release" release/oarfish-release.pub
-      - name: The installer being released embeds that same key
-        run: scripts/check-installer-key.sh "$RUNNER_TEMP/release/install.sh" release/oarfish-release.pub
+          [ -f release/oarfish-roots.pub ] || { echo "::error::release/oarfish-roots.pub is not committed"; exit 1; }
+          scripts/verify-release.sh "$RUNNER_TEMP/release" release/oarfish-roots.pub
+      - name: The installer being released embeds those root keys
+        run: scripts/check-installer-key.sh "$RUNNER_TEMP/release/install.sh" release/oarfish-roots.pub
       - name: Hand over signed release files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -251,8 +258,8 @@ jobs:
       - name: Install minisign (pinned version and SHA-256)
         run: scripts/install-minisign.sh
       # The files crossed a job boundary; check them again before they become public.
-      - name: Verify signature, hashes, manifest and tarball
-        run: scripts/verify-release.sh "$RUNNER_TEMP/release" release/oarfish-release.pub
+      - name: Verify key list, signature, hashes, manifest, tarball and component set
+        run: scripts/verify-release.sh "$RUNNER_TEMP/release" release/oarfish-roots.pub
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -272,7 +279,7 @@ jobs:
               sudo sh install.sh --dry-run
               sudo sh install.sh
 
-          The installer verifies the Ed25519 signature of \`checksums.txt\` (release key \`11F1C52777090BFC\`) and the SHA-256 of every file before it installs anything.
+          The installer verifies the list of release keys with two of the three root keys (\`10D92EDB5C1AEA1A\`, \`2C7310B6ED516135\`, \`72AD771490F7A0AB\`), the Ed25519 signature of \`checksums.txt\` with the release key of that list, the signature of the component set and the SHA-256 of every file before it installs anything.
           Manual verification and details: docs/INSTALL.md and docs/RELEASING.md. Not yet verified on real hardware.
           EOF
           flags=()
@@ -281,5 +288,6 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "Oarfish $VERSION" --notes-file notes.md \
             "${flags[@]}" \
             "oarfish_${VERSION}_linux_arm64.tar.gz" install.sh manifest.json checksums.txt checksums.txt.sig \
-            sbom-backend.cdx.json sbom-frontend.cdx.json
+            sbom-backend.cdx.json sbom-frontend.cdx.json \
+            release-keys.json release-keys.json.sig.* $(ls release-roots-*.json* 2>/dev/null)
           echo "Published $TAG" >> "$GITHUB_STEP_SUMMARY"
