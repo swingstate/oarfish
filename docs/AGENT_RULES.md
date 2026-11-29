@@ -20,6 +20,7 @@ Read it in full at the start of every session. Every rule is a full sentence; wh
 12. [Local-only files](#12-local-only-files)
 13. [Reporting format at the end of a session](#13-reporting-format-at-the-end-of-a-session)
 14. [Lessons learned](#14-lessons-learned)
+15. [Reading and output economy](#15-reading-and-output-economy)
 
 ## 1. Purpose and use
 
@@ -181,3 +182,11 @@ The report contains, in this order:
 1. A gate prompt must contain every value the agent needs. The agent cannot see private documents, so when a value is missing it asks and does not guess.
 2. The agent does not fix problems outside the scope silently. It lists them as findings in the report, so that the owner can decide where and when they are handled.
 3. A rule that was dropped from the tree cost every later session the rules (D-C79). The agent does not move rules out of the tracked tree on its own.
+
+## 15. Reading and output economy
+
+1. For the update helper and the privilege broker the agent reads [`adr/0010-current.md`](adr/0010-current.md) and [`adr/0011-current.md`](adr/0011-current.md), not ADR 0010 and ADR 0011.
+2. The long ADRs, `DECISIONS.md` and `PFLICHTENHEFT.md` are opened only at the sections or ids a prompt names: `grep` for the id, then read around the hit.
+3. The agent does not paste whole files or whole test logs into the session. Command output is shown with `tail` or `grep`, only the lines that decide something.
+4. The agent does not rerun checks that CI runs unless a prompt asks for it.
+5. Reports are short (section 13 still sets their order).
