@@ -65,6 +65,18 @@ sudo systemctl start oarfish
 
 The service is in setup mode again and writes a new setup token. The audit file is not touched. A present account file that cannot be read or does not validate (broken JSON, unknown fields, an invalid hash, a directory instead of a file) is never treated as "no account": the service refuses to start and its message names the file and this recovery. Uninstalling without `--purge` keeps `/var/lib/oarfish` and therefore the account and the audit; `sudo sh install.sh --uninstall --purge` removes them together with the rest of `/var/lib/oarfish` ([`INSTALL.md`](INSTALL.md#uninstall)).
 
+**The administration mode has its own copy of the password.** The broker keeps a root-only verifier of it ([ADR 0014 S3](adr/0014-privileged-system-service.md)). When the account is removed as above, the verifier has to go too, or the new password does not open the mode. On the device, as root, with the service stopped:
+
+```bash
+sudo rm -f /var/lib/oarfish-broker/verifier
+```
+
+```bash
+sudo rm -f /run/oarfish-broker/grants/*
+```
+
+The first opening of the mode with the new password then makes a new verifier (the service checks the password against its account first). The same two commands help when the mode answers "wrong password" for the password that signs in (the verifier no longer matches the account: a password change at a time the broker could not be reached). `sudo sh install.sh --uninstall --purge` removes `/var/lib/oarfish-broker` with the rest.
+
 ## Routes
 
 All bodies are JSON. Every response carries `X-Correlation-ID` (64 random bits as 16 hex digits, made by the server; a value from the client is ignored) and the security headers of [`ARCHITECTURE.md`](ARCHITECTURE.md#http-surface). API answers carry `Cache-Control: no-store`. The examples are synthetic.
@@ -79,9 +91,10 @@ All bodies are JSON. Every response carries `X-Correlation-ID` (64 random bits a
 | `GET /api/v1/device`, `GET /api/v1/metrics`, `GET /api/v1/events` | yes | As before ([`DETECTION.md`](DETECTION.md), [`DASHBOARD.md`](DASHBOARD.md)). GET only, no body. The event stream ends with its session. |
 | `GET /healthz` | no | `{"status":"ok","version":"...","pid":n}`, no device data. The installer's health check (it only looks for `"status":"ok"`) and the update helper's. |
 | `GET /readyz` | no | `{"status":"ok"}`, or `503 {"status":"not_ready"}`. See above. |
-| `GET /api/v1/update`, `GET /api/v1/update/notice`, `POST /api/v1/update/check`, `POST /api/v1/update/apply`, `POST /api/v1/update/discard` | yes; the POST routes with CSRF | The update (ADR 0010 U9, A11; [`ARCHITECTURE.md`](ARCHITECTURE.md), "The update service"). `apply` takes `{version, current_password}` and, for the second confirmation of a component update, `components_confirmed`; the fresh password goes through the shared limiter below and costs the one Argon2id hash. Audit: `update_started` and `update_finished` with the target `update/<version>` (A6). The notice does not extend the session. |
+| `POST /api/v1/admin`, `DELETE /api/v1/admin` | yes, with CSRF | The administration mode (ADR 0014 S3): `{password}` opens it for 15 minutes, not extended by use; the broker checks the password (the limiter of the root side: from the 5th wrong one 1 s, doubling to 1 minute). `DELETE` ends it. The session status carries `admin: {open, remaining_seconds}`. Audit: `admin_opened`, `admin_closed`, `admin_failed` (aggregated), target `admin`. Services, restart, shutdown and the update need it. |
+| `GET /api/v1/update`, `GET /api/v1/update/notice`, `POST /api/v1/update/check`, `POST /api/v1/update/apply`, `POST /api/v1/update/discard` | yes; the POST routes with CSRF | The update (ADR 0010 U9, A11; [`ARCHITECTURE.md`](ARCHITECTURE.md), "The update service"). `apply` takes `{version}` and, for the second confirmation of a component update, `components_confirmed`; it needs the administration mode of the session (`403 admin_required`), not a password (since TR1b-1). Audit: `update_started` and `update_finished` with the target `update/<version>` (A6). The notice does not extend the session. |
 
-Only the four account endpoints and the three update `POST` routes accept `POST` or `DELETE`; everything else under `/api/v1` is GET only (`405 method_not_allowed` with an `Allow` header). The request bodies of setup, login and password change are limited to 1 KiB (`413 request_too_large`), must be one JSON object with exactly the listed fields (`400 invalid_request`), and are never logged.
+Only the four account endpoints, the administration route and the three update `POST` routes accept `POST` or `DELETE`; everything else under `/api/v1` is GET only (`405 method_not_allowed` with an `Allow` header). The request bodies of setup, login and password change are limited to 1 KiB (`413 request_too_large`), must be one JSON object with exactly the listed fields (`400 invalid_request`), and are never logged.
 
 Session state (`GET /api/v1/session`, and the answer of setup, login and password change):
 

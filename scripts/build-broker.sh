@@ -5,9 +5,10 @@
 #
 # The broker's bytes depend only on its code and the toolchain, never on the
 # release version or the commit (D-C80 applied to the broker, ADR 0011 B1):
-# no -X flag is passed, and VERSION and COMMIT are not read. It imports only
-# the standard library (TestImports). scripts/check-broker-independent.sh
-# checks the independence.
+# no -X flag is passed, and VERSION and COMMIT are not read. It imports the
+# standard library and, since TR1b-1, golang.org/x/crypto/argon2 with what it
+# needs (TestImports). scripts/check-broker-independent.sh checks the
+# independence.
 #
 # Usage: scripts/build-broker.sh [-o FILE] [--twice]
 #   -o FILE   output file (default: bin/oarfish-broker-linux-arm64)

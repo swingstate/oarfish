@@ -2,15 +2,15 @@
 
 This file says what the privilege broker is and does today. It has no history. The history, the reasons and the device evidence are in [`0011-privilege-broker.md`](0011-privilege-broker.md) (amendments A1 to A9); read a section of it only when a prompt names it.
 
-**ADR 0014 (accepted) changes the broker in TR1b** (a privileged system service with a signed catalogue of typed operations, short-lived workers and an administration mode at the root side). This file is updated with TR1b; until then it describes the broker that `main` builds.
+**ADR 0014 (accepted) changes the broker in TR1b**: TR1b-1 (this file describes it) adds the administration mode at the root side, the power rule and the operations record; TR1b-2 (not started) adds the signed catalogue, short-lived workers and `oarfish-worker`. Merged untagged; no release before TR1d (D-C109, D-C110).
 
-Checked against the code of `main` at the merge of PR #79 (TR1a). Nothing is Verified; the reference device is Compatible. "B2, A4 and so on" in brackets is the rule the statement comes from.
+Checked against the code of the branch of TR1b-1. Nothing is Verified; the reference device is Compatible. "B2, A4 and so on" in brackets is the rule the statement comes from; "S3, S8, S10" are sections of ADR 0014.
 
 ## 1. Purpose and boundaries
 
-- The broker is a root process that runs six typed operations: start, stop and restart of one systemd service, reboot, power-off, and `status`. No argument is a path, a program, a verb, an option or a property. It is not a shell and has no generic command (`main.go`).
+- The broker is a root process that runs eleven typed operations: start, stop and restart of one systemd service, reboot, power-off, `status`, and the five of the administration mode (section 3a). No argument is a path, a program, a verb, an option or a property. It is not a shell and has no generic command (`main.go`).
 - The only program it starts is `/usr/bin/systemctl`, by absolute path, without a shell, with the environment `PATH=/usr/sbin:/usr/bin:/sbin:/bin` and `LC_ALL=C` only, no standard input, standard error discarded, working directory `/`, a deadline, at most 256 KiB of output kept, and exactly one of the shapes of section 4 (`systemctl.go`; `allowedShape` is the last check before a process starts; `runProgram` is the only place that starts one).
-- It writes no file. It reads the system user database once at start and, for a power operation, the update helper's lock and the member `phase` of its `state.json` (section 5). It imports no package of this module and no third-party module (`TestImports`). It shares no request-handling code with the update helper (ADR 0010 U2).
+- It writes files in two places only: the grants, the limiter and the verifier (`admin.go`) and the operations record (`record.go`), all root-only. It reads the system user database once at start and, for a power operation, the update helper's lock and the member `phase` of its `state.json` (section 5). It imports no package of this module and one third-party package, `golang.org/x/crypto/argon2` with `blake2b` and `x/sys/cpu` (D-C108; `TestImports`). It shares no request-handling code with the update helper (ADR 0010 U2).
 - It trusts the caller's uid, not the person. Authentication of the person is in the service (section 8).
 
 ## 2. Files and units
@@ -19,33 +19,46 @@ Checked against the code of `main` at the merge of PR #79 (TR1a). Nothing is Ver
 |---|---|
 | `/usr/libexec/oarfish-broker` | the binary; the one subcommand is `serve`, no flag |
 | `oarfish-broker.socket` | `/run/oarfish-broker/broker.sock`, `SocketUser=root`, `SocketGroup=oarfish`, `SocketMode=0660`, `DirectoryMode=0755`, `Accept=no`, `Backlog=8`, `RemoveOnStop=yes`, `WantedBy=sockets.target` |
-| `oarfish-broker.service` | `Type=exec`, `Restart=no`, `RuntimeMaxSec=300`, root, `UMask=0077`, empty capability set, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `PrivateDevices`, `PrivateNetwork`, `RestrictAddressFamilies=AF_UNIX`, `IPAddressDeny=any`, `SystemCallFilter=@system-service`, `MemoryDenyWriteExecute`, `MemoryMax=32M` (not enforced where the memory controller is absent; the program sets a 16 MB soft limit), `TasksMax=16`, `After=oarfish-update-recover.service`; no `[Install]` section, it is started by its socket only |
+| `oarfish-broker.service` | `Type=exec`, `Restart=no`, `RuntimeMaxSec=300`, root, `UMask=0077`, `ReadOnlyPaths=/run`, `RuntimeDirectory=oarfish-broker/grants` with mode 0700 and `RuntimeDirectoryPreserve=yes`, `StateDirectory=oarfish-broker` with mode 0700, empty capability set, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `PrivateDevices`, `PrivateNetwork`, `RestrictAddressFamilies=AF_UNIX`, `IPAddressDeny=any`, `SystemCallFilter=@system-service`, `MemoryDenyWriteExecute`, `MemoryMax=64M` (not enforced where the memory controller is absent; the program sets a 40 MiB soft limit, 24 MiB more than before, for the one Argon2id hash at a time), `TasksMax=16`, `After=oarfish-update-recover.service`; no `[Install]` section, it is started by its socket only |
 
-The broker and its two units are part of the update helper's component set (ADR 0010 section 5). A change of them is a component update with the second confirmation. There is no recover unit. The broker keeps its rate window, busy flag and power flag in memory only.
+The broker and its two units are part of the update helper's component set (ADR 0010 section 5). A change of them is a component update with the second confirmation, and the helper accepts the unit text of TR1b-1 and the one before it (two-step rule, `unitrules.go`). There is no recover unit. The broker keeps its rate window, busy flag and power flag in memory only; the grants and the limiter are files, because it exits when idle. `/run` is read-only for it except the grants directory (P-SPK1-1, P-SPK1-2; not checked on the device). The installer makes `/var/lib/oarfish-broker` (root, 0700) as well.
 
 ## 3. The protocol
 
-Protocol 1 only (`protocol.go`): `protocol_min` = `protocol_max` = 1, `build_id` `broker-1` (a constant, never the release version or the commit). One request per connection: one JSON line, at most 1,024 bytes including the newline, sent within 5 s; strict decoder, exactly the members of the operation, each once, exact letter case, no `null`, no data after the object. `v` is the literal `1`. `correlation_id` is 16 lowercase hexadecimal digits in every request. Any decode failure is `bad_request`; the request is never echoed.
+Protocol 1 only (`protocol.go`): `protocol_min` = `protocol_max` = 1, `build_id` `broker-2` (a constant, never the release version or the commit; the request shapes changed with TR1b-1 without a new protocol, because service and broker travel in one release). One request per connection: one JSON line, at most 2,048 bytes including the newline (two passwords of 128 characters fit), sent within 5 s; strict decoder, exactly the members of the operation, each once, exact letter case, no `null`, no data after the object. `v` is the literal `1`. `correlation_id` is 16 lowercase hexadecimal digits in every request. Any decode failure is `bad_request`; the request is never echoed.
 
 | Operation | Members besides `v`, `op`, `correlation_id` |
 |---|---|
 | `status` | none |
-| `service.start`, `service.stop`, `service.restart` | `unit` |
-| `system.reboot`, `system.poweroff` | none |
+| `service.start`, `service.stop`, `service.restart` | `unit`, `grant` |
+| `system.reboot`, `system.poweroff` | `grant` |
+| `admin.enroll`, `admin.open` | `password` |
+| `admin.change` | `password` (the old one), `new_password` |
+| `admin.close` | `grant` |
+| `admin.close_all` | none |
 
-Answers: `{"v":1,"code":"…"}` plus `state` (a word of the closed set of `ActiveState` values, only after a service operation and where the read worked) and `retry_after_s` (only with `rate_limited`). `status` answers `protocol_min`, `protocol_max`, `build_id`, `power_requested` (a power operation was accepted in this broker's life) and `busy`. Nothing of the request, no path, no operating-system text and no `systemctl` output is ever in an answer.
+`grant` is 64 lowercase hexadecimal digits; a password is 1 to 512 bytes. Answers: `{"v":1,"code":"…"}` plus `state` (a word of the closed set of `ActiveState` values, only after a service operation and where the read worked), `retry_after_s` (only with `rate_limited`) and, after a successful `admin.open` only, `grant` and `expires_in_s`. `status` answers `protocol_min`, `protocol_max`, `build_id`, `power_requested` (a power operation was accepted in this broker's life) and `busy`. Nothing of the request, no path, no operating-system text and no `systemctl` output is ever in an answer.
 
 Peer check: `SO_PEERCRED` uid must equal that of the user `oarfish`, looked up once at start. Another uid (root included), an unreadable uid, or a missing user `oarfish` closes the connection without an answer and nothing runs. At most 4 connections are served at once; more wait in the backlog. The write deadline is 5 s.
 
-Journal line, one per request, to standard error: `op=<op> unit=<name|-> cid=<id> result=<code>`. The unit is printed only if it passes rule 1.
+Journal line, one per request, to standard error: `op=<op> unit=<name|-> cid=<id> result=<code>`. The unit is printed only if it passes rule 1. No password and no grant is ever in it.
 
 The broker exits 30 s after its last connection, when no operation runs, the rate window is empty and no power operation was accepted; after `accepted` it runs until the shutdown ends it or `RuntimeMaxSec=` does.
+
+## 3a. The administration mode (ADR 0014 S3, S8, S10)
+
+- **Verifier.** `/var/lib/oarfish-broker/verifier`: root, 0600, one Argon2id PHC string, `m=19456,t=2,p=1` (about 19 MiB), salt 16 bytes, key 32 bytes. A string with other parameters is not used. One hash at a time; the memory goes back to the system after each (`debug.FreeOSMemory`). `admin.enroll` writes it only when none exists (`already_enrolled` otherwise); `admin.change` needs the old password, deletes **all** grants and writes the new verifier; `admin.open` and `admin.change` without a verifier are `not_enrolled`. The first enrolment trusts the service of that moment (stated in S3); the service checks the password against its own account first.
+- **Grants.** `admin.open` with the right password makes 256 random bits and stores only the SHA-256 and the deadline (`CLOCK_BOOTTIME`, now + 15 minutes, in whole seconds, not extended by use) as one file per grant in `/run/oarfish-broker/grants/<hash>`, written atomically (temporary file and rename), at most 8 live ones (`too_many_grants`; expired ones are removed first). `admin.close` removes one, `admin.close_all` all. The files are what survives the broker's exit; a reboot empties them.
+- **Check.** Every service and power operation carries its `grant`; the broker checks the file right after the policy and before the rate slot, the busy flag and any `systemctl` call (`admin_required` for none, an unknown or an expired grant). The update helper checks the same file before `activate` with its own code.
+- **Limiter.** The 5th consecutive wrong password waits 1 s, then 2 s, doubling to 1 minute; during the wait no password is tried (`rate_limited` with `retry_after_s`). State in `limiter` in the grants directory. A right password resets it.
+- **Power rule (S8).** `system.reboot` and `system.poweroff` in the first 180 s after boot are `too_early` (after the grant check, before the busy flag).
+- **Operations record (S10).** One line per service, power and admin request that passed the decoder, also when it was refused, appended to `/var/lib/oarfish-broker/operations.jsonl` (root, 0600): `time`, `op`, `target` (`service/<unit>`, `system` or `admin`), `result`, `cid`, `grant` (the first 8 hexadecimal digits of the grant's hash, or `-`). At 256 KiB the file becomes `operations.jsonl.1` (two files at most). Never in it: passwords, grants, program output, host names, addresses. A failed write is journaled and does not stop the operation. The page does not show it yet.
 
 ## 4. The allowed operations and their argument rules
 
 ### 4.1 Service operations
 
-Order of checks (`broker.go`): policy (the constant `corePolicy`, the hook for the capability check of G8; only the core uid passes), rate window, busy, the unit rules below, the state precondition, then the call.
+Order of checks (`broker.go`): policy (the constant `corePolicy`, the hook for the capability check of G8; only the core uid passes), the grant (section 3a), rate window, busy, the unit rules below, the state precondition, then the call.
 
 - **Rate:** at most 10 mutating service operations per 60 s device-wide. A slot is used as soon as the request passes the check, whatever the result. Otherwise `rate_limited` with `retry_after_s` (at least 1).
 - **Busy:** one operation at a time (`busy`).
@@ -79,7 +92,7 @@ After start and restart the broker waits 1 s and reads the unit again. Good is: 
 
 ### 4.3 Power operations
 
-`system.reboot` and `system.poweroff`: policy, busy, the update check of section 5, then `already_requested` if a power operation was accepted before in this broker's life, then the call. `accepted` means systemd queued the job (`systemctl` returned 0). `job_failed` and `timeout` as above. Power operations use no rate slot. The shared lock is held until `systemctl` has returned.
+`system.reboot` and `system.poweroff`: policy, the grant, the 180 s rule (`too_early`), busy, the update check of section 5, then `already_requested` if a power operation was accepted before in this broker's life, then the call. `accepted` means systemd queued the job (`systemctl` returned 0). `job_failed` and `timeout` as above. Power operations use no rate slot. The shared lock is held until `systemctl` has returned.
 
 ## 5. The update check of a power operation
 
@@ -98,33 +111,36 @@ The service reads units itself, not through the broker (R1; the recorded excepti
 
 - `internal/brokerclient` speaks protocol 1 exactly, one request per connection, strict answer decoding against the closed code set of the kind of operation; any other word becomes `internal`; an unreachable broker is the client's own `unavailable`. A mutating request is never sent twice. Waits: 110 s for a service operation, 20 s for a power operation (it stays under the server's 30 s write timeout).
 - Routes (`internal/server/services.go`, `power.go`): `GET /api/v1/services`, `GET` and `POST /api/v1/services/action`, `GET` and `POST /api/v1/power`. Every route needs a session; state-changing routes need the three CSRF layers of ADR 0009.
-- `POST /api/v1/services/action`: body at most 1 KiB, members `unit` and `action`; rule 1 and the closed action set are `400 invalid_request` and not audited; then the socket must exist (`503 unavailable`) and no action may run (`409 busy`); else `202` and the job runs on its own context, so closing the page cannot cancel or un-audit it. One action at a time. No password: the click is the confirmation. The last action is kept in memory only.
-- `POST /api/v1/power`: body members `action` and `current_password`; order: body, closed action set (`400 invalid_request`), the password through the shared limiter (`wrong_password`, `rate_limited`), the socket (`503 unavailable`), the update (`409 update_running`), a running service action (`409 busy`), then the broker inside the request. A wrong or limited password never reaches the broker. `GET /api/v1/power` lists what a reboot would interrupt, from a closed set of kinds: `update_staged`, `update_running`, `service_action_running`, `other_sessions`, `other_views`.
-- Audit (ADR 0009 A7): `service_start`, `service_stop`, `service_restart`, `system_reboot`, `system_poweroff`, one entry per request that passed the route's checks, with the broker code as the result. An `accepted` power entry is flushed and `fsync`ed before the answer. The audit file is the record; the broker's journal is not.
+- `POST /api/v1/services/action`: body at most 1 KiB, members `unit` and `action`; rule 1 and the closed action set are `400 invalid_request` and not audited; then the administration mode of the session (`403 admin_required`, audited); then the socket must exist (`503 unavailable`) and no action may run (`409 busy`); else `202` and the job runs on its own context, so closing the page cannot cancel or un-audit it. One action at a time. No password in the request: the click is the confirmation and the mode is the proof (ADR 0014 S3, which amends D-C87 item 7). The last action is kept in memory only.
+- `POST /api/v1/power`: body member `action` only; order: body, closed action set (`400 invalid_request`), the mode (`403 admin_required`), the socket (`503 unavailable`), the update (`409 update_running`), a running service action (`409 busy`), then the broker inside the request, which refuses in the first 180 s after boot (`409 too_early`). `GET /api/v1/power` lists what a reboot would interrupt, from a closed set of kinds: `update_staged`, `update_running`, `service_action_running`, `other_sessions`, `other_views`.
+- `POST /api/v1/admin` (body: `password`) opens the mode, `DELETE /api/v1/admin` ends it; the session status carries `admin: {open, remaining_seconds}`. `internal/admin` keeps the grant in the session's memory only (never in the browser, never logged) and sends `admin.close` when the session ends (sign-out, expiry, eviction, the end of the other sessions by a password change) and `admin.close_all` at start. A new account enrols the verifier (`admin.enroll`), a password change replaces it (`admin.change`), the first opening on a device with an account and no verifier enrols it after the service's own check. A broker that cannot be reached is `unavailable`. Without the mode in the build every route that changes something answers `503 admin_unavailable`.
+- Audit (ADR 0009 A7, ADR 0014 S10): `service_start`, `service_stop`, `service_restart`, `system_reboot`, `system_poweroff`, one entry per request that passed the route's checks, with the broker code as the result; `admin_opened`, `admin_closed`, `admin_failed` (aggregated), target `admin`. An `accepted` power entry is flushed and `fsync`ed before the answer. The audit file is the record; the broker's journal is not.
 
 ## 8. Error codes
 
-Closed set of the broker (`protocol.go`, `TestCodesMatchTheADR`), 22 codes:
+Closed set of the broker (`protocol.go`, `TestCodesMatchTheDocument`), 28 codes:
 
-- Success: `success` (service operation, `status`), `accepted` (power operation queued).
-- Request and policy: `bad_request`, `busy`, `rate_limited`.
-- Unit rules: `unit_invalid`, `unit_unknown`, `unit_not_canonical`, `unit_denied`, `unit_masked`, `unit_transient`, `unit_oneshot`, `unit_template`, `refused_by_unit`, `operation_not_offered`, `already_in_state`.
-- Result: `job_failed`, `timeout`, `state_unexpected`.
-- Power: `update_running`, `already_requested`.
-- `internal`: also what a refusal by the policy for a non-core caller would answer (not reachable through the socket today), a failed `show` and an unreadable shape.
+- Success: `success`, `accepted`
+- Request and policy: `bad_request`, `busy`, `rate_limited`
+- Unit rules: `unit_invalid`, `unit_unknown`, `unit_not_canonical`, `unit_denied`, `unit_masked`, `unit_transient`, `unit_oneshot`, `unit_template`, `refused_by_unit`, `operation_not_offered`, `already_in_state`
+- Result: `job_failed`, `timeout`, `state_unexpected`
+- Power: `update_running`, `already_requested`, `too_early`
+- Administration mode: `admin_required`, `wrong_password`, `too_many_grants`, `already_enrolled`, `not_enrolled`
+- Other: `internal`
 
-The client's own `unavailable` is not a broker code. A power-only code in a service answer, or any unknown word, becomes `internal` in the client.
+`internal` is also what a refusal by the policy for a non-core caller would answer (not reachable through the socket today), a failed `show`, an unreadable shape, an unusable verifier and a boot clock that cannot be read. `rate_limited` is the rate window of service operations and the password limiter. The client's own `unavailable` is not a broker code. A code of another kind of operation, or any unknown word, becomes `internal` in the client.
 
 ## 9. Limits and open points
 
-- One mutating operation at a time; 10 service operations per 60 s; one accepted power operation per broker life; no reboot or shutdown while the helper holds its lock or a transaction is unfinished.
+- One mutating operation at a time; 10 service operations per 60 s; one accepted power operation per broker life; no reboot or shutdown while the helper holds its lock or a transaction is unfinished; none in the first 180 s after boot.
+- The mode does not protect against a service that has captured the password: it can open a grant itself at any time (S3, S8; the remedy after a takeover is a new installation). Lost password: delete the verifier and the grants as root ([`AUTH.md`](../AUTH.md#lost-password)).
 - The broker has no capability check for plugins: `corePolicy` is a constant and the hook is an interface only (B7, G8).
 - `MemoryMax=` is not enforced on the reference image; the soft limit and `TasksMax=` are what hold.
-- The unit has no writable path of its own, but the spike SPK1 found `/run` writable in the broker's sandbox (ADR 0014 A2; proposal `ReadOnlyPaths=/run`, not applied).
+- The unit makes `/run` read-only (`ReadOnlyPaths=/run`, P-SPK1-1) and names its two writable paths. Not checked on the device (TR1d).
 - A reboot or shutdown can be followed by a wrong clock until it is set (no battery-backed clock); audit times may be off.
 - Device evidence: A7, A8.8 and A9.6 of the long ADR. Not rechecked on Ubuntu (UF1).
-- ADR 0014 changes all of this in TR1b; this file is updated with it.
+- TR1b-2 (workers, catalogue) will change this file again.
 
 ## 10. Where each rule comes from
 
-B1 process model; B2 allowlist and shapes (A3.2, A3.3, A4.3); B3 unit rules (A3.4, A8 quoting, A9 `netplan-wpa-`); B4 authentication and the limits (D-C89 items 6 and 7); B5 audit (ADR 0009 A7); B6 reboot and shutdown (ADR 0010 A19.2, D-C89 item 8); B7 the capability hook; B8 hardening (A3.5); R1 the read path (A5, A9); the service side (A5, A6); the Wi-Fi unit and the unit-file states (A9). Decisions: D-C87 to D-C89, D-C100, D-C104.
+B1 process model; B2 allowlist and shapes (A3.2, A3.3, A4.3); B3 unit rules (A3.4, A8 quoting, A9 `netplan-wpa-`); B4 authentication and the limits (D-C89 items 6 and 7); S3, S8, S10 the administration mode, the 180 s rule and the record (D-C108, D-C110); B5 audit (ADR 0009 A7); B6 reboot and shutdown (ADR 0010 A19.2, D-C89 item 8); B7 the capability hook; B8 hardening (A3.5); R1 the read path (A5, A9); the service side (A5, A6); the Wi-Fi unit and the unit-file states (A9). Decisions: D-C87 to D-C89, D-C100, D-C104.

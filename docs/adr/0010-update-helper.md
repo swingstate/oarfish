@@ -1746,6 +1746,10 @@ Finding 1.2 of the review: a component set is selected by its digest only, so a 
 - **U15 rule 5.** The new helper's self-check compares its embedded roots version with `components_roots_version` (`key_changed`).
 - **A20.3, A22.5.** The set hash of ADR 0013 R1 replaces the hash over seven digests; the signed number is the path B of D-C92.
 
+## Amendment A24 (TR1b-1)
+
+The administration mode (ADR 0014 S3, D-C110) replaces the fresh password of Q3 and D-C55 for the Oarfish update and for the second confirmation of a component update: the service checks the mode of the session and hands its grant to the helper. Helper protocol 3 (`helper_version` `protocol-3`): `activate` from `v` 3 carries `grant`, 64 lowercase hexadecimal digits; before anything else the helper reads the file `/run/oarfish-broker/grants/<SHA-256 of the grant>` that the broker wrote (one decimal number and a newline, the deadline in whole seconds of `CLOCK_BOOTTIME`, with its own code and no shared package) and answers the new code `admin_required` for no grant, an unknown, an unreadable or an expired one. An `activate` of protocol 1 or 2 has no grant and is refused alike. The current text is [`0010-current.md`](0010-current.md) sections 3 and 8. Class C only (tests); not checked on a device. Not Verified.
+
 ## Evidence and test plan for the later implementation
 
 1. **Unit and fixture tests (CI).** SemVer precedence table with prerelease cases; `checksums.txt` parser (duplicates, bad digits, extra whitespace); signature verification against the vectors in `scripts/bundlegen/testdata/` and a port of every case of `scripts/test-signing.sh` (tampered file, signature, other key, replay, prehashed `ED`); manifest validation per field, including the new fields; tar rules (traversal, links, devices, duplicates, oversize, mode); request decoder (unknown fields, size, version); peer check with a fake credential source; cache files of the wrong type (FIFO, symbolic link, directory, socket, growing, replaced); cooldown and expiry with a fake uptime; unit lint (the table of U15 rule 3 and every unit in `install/`).
