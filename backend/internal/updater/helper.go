@@ -33,9 +33,14 @@ const (
 	// other requests are sent with protocolVersion, which every helper of
 	// protocol 1 and 2 accepts.
 	protocolKeys = 2
-	TimeoutKeys  = 10 * time.Second
-	maxResponse  = 8 << 10 // U2: at most 8 KiB including the newline
-	retryPause   = 200 * time.Millisecond
+	// protocolGrant is the helper protocol whose activate request carries the
+	// grant of the administration mode (ADR 0014 S3, TR1b-1). The helper answers
+	// with its own highest protocol in "v", so an answer is read for any v from
+	// 1 up to this one.
+	protocolGrant = 3
+	TimeoutKeys   = 10 * time.Second
+	maxResponse   = 8 << 10 // U2: at most 8 KiB including the newline
+	retryPause    = 200 * time.Millisecond
 )
 
 // HelperResult is the last result of the helper (ADR 0010 U8).
@@ -90,7 +95,7 @@ type StageInfo struct {
 type HelperAPI interface {
 	Status(ctx context.Context) (HelperStatus, *Error)
 	Stage(ctx context.Context, version, correlationID string) (StageInfo, *Error)
-	Activate(ctx context.Context, version, correlationID string, componentsConfirmed bool) (transactionID string, err *Error)
+	Activate(ctx context.Context, version, correlationID string, componentsConfirmed bool, grant string) (transactionID string, err *Error)
 	Discard(ctx context.Context, version string) *Error
 	Ack(ctx context.Context, transactionID string) *Error
 	// Keys asks the helper to verify and store the key material in the cache
@@ -154,6 +159,7 @@ var (
 		CodeHelperTooOld: true, CodeInstallerRequired: true, CodeConfirmationRequired: true, CodeKeyChanged: true,
 		CodeUnitRejected: true, CodeComponentsDamaged: true, CodeStageExpired: true, CodeNoSpace: true,
 		CodeCurrentUnhealthy: true, CodeCooldown: true, CodeIOError: true, CodeInternal: true,
+		CodeAdminRequired: true,
 	}
 )
 
@@ -196,7 +202,7 @@ func (h *Helper) call(ctx context.Context, timeout time.Duration, line []byte, o
 		return fail(CodeUnavailable)
 	}
 	var env envelope
-	if json.Unmarshal(raw, &env) != nil || env.V != protocolVersion {
+	if json.Unmarshal(raw, &env) != nil || env.V < protocolVersion || env.V > protocolGrant {
 		return fail(CodeInternal)
 	}
 	if !env.OK {
@@ -349,18 +355,32 @@ func (h *Helper) Stage(ctx context.Context, version, correlationID string) (Stag
 }
 
 // Activate starts the transaction. The helper answers at once with "accepted".
-func (h *Helper) Activate(ctx context.Context, version, correlationID string, confirmed bool) (string, *Error) {
+func (h *Helper) Activate(ctx context.Context, version, correlationID string, confirmed bool, grant string) (string, *Error) {
 	var r struct {
 		Status        string `json:"status"`
 		TransactionID string `json:"transaction_id"`
 	}
-	if e := h.call(ctx, TimeoutActivate, line(struct {
+	req := line(struct {
 		V             int    `json:"v"`
 		Op            string `json:"op"`
 		Version       string `json:"version"`
 		CorrelationID string `json:"correlation_id"`
 		Confirmed     bool   `json:"components_confirmed"`
-	}{protocolVersion, "activate", version, correlationID, confirmed}), &r); e != nil {
+	}{protocolVersion, "activate", version, correlationID, confirmed})
+	if grant != "" {
+		// Protocol 3 (ADR 0014 S3): the helper reads the broker's grant file
+		// before it starts. The grant is a secret of the session: it is in this
+		// one request line and nowhere else.
+		req = line(struct {
+			V             int    `json:"v"`
+			Op            string `json:"op"`
+			Version       string `json:"version"`
+			CorrelationID string `json:"correlation_id"`
+			Confirmed     bool   `json:"components_confirmed"`
+			Grant         string `json:"grant"`
+		}{protocolGrant, "activate", version, correlationID, confirmed, grant})
+	}
+	if e := h.call(ctx, TimeoutActivate, req, &r); e != nil {
 		return "", e
 	}
 	if r.Status != "accepted" || !idPattern.MatchString(r.TransactionID) {

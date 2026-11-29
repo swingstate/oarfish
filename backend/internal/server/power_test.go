@@ -51,12 +51,14 @@ type fakePowerBroker struct {
 	available bool
 	code      brokerclient.Code
 	during    func(ctx context.Context) // runs inside Power, before it answers
+	grants    []string
 }
 
 func (b *fakePowerBroker) Available() bool { b.log.rec("stat"); return b.available }
 
-func (b *fakePowerBroker) Power(ctx context.Context, op brokerclient.PowerOp, cid string) brokerclient.Code {
+func (b *fakePowerBroker) Power(ctx context.Context, op brokerclient.PowerOp, grant, cid string) brokerclient.Code {
 	b.log.rec("power " + string(op) + " " + cid)
+	b.grants = append(b.grants, grant)
 	if b.during != nil {
 		b.during(ctx)
 	}
@@ -87,6 +89,7 @@ type powerFixture struct {
 	updates *fakeUpdateActivity
 	svc     *fakeServiceActivity
 	views   int
+	admin   *fakeAdmin
 }
 
 func newPowerFixture(t *testing.T, c clock.Clock) (*powerFixture, session) {
@@ -94,17 +97,19 @@ func newPowerFixture(t *testing.T, c clock.Clock) (*powerFixture, session) {
 	log := &powerLog{}
 	p := &powerFixture{accessFixture: newAccessFixture(t, c), log: log,
 		broker:  &fakePowerBroker{log: log, available: true, code: brokerclient.CodeAccepted},
-		updates: &fakeUpdateActivity{log: log}, svc: &fakeServiceActivity{log: log}}
+		updates: &fakeUpdateActivity{log: log}, svc: &fakeServiceActivity{log: log}, admin: &fakeAdmin{}}
 	assets := fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}
-	p.handler = NewHandler(assets, WithAuth(p.auth.m), WithAudit(p.audit),
+	p.handler = NewHandler(assets, WithAuth(p.auth.m), WithAudit(p.audit), WithAdmin(p.admin),
 		WithPower(PowerConfig{Broker: p.broker, Updates: p.updates, Services: p.svc, Views: func() int { p.log.rec("views"); return p.views }}))
 	return p, p.setupViaAPI()
 }
 
 const powerPath = "/api/v1/power"
 
-func powerBody(action, password string) string {
-	b, _ := json.Marshal(map[string]string{"action": action, "current_password": password})
+// powerBody is the body of a power request: since TR1b-1 the action only. The
+// second argument is kept so that the cases read as before; it is not sent.
+func powerBody(action, _ string) string {
+	b, _ := json.Marshal(map[string]string{"action": action})
 	return string(b)
 }
 
@@ -162,9 +167,10 @@ func TestPowerRoutesNeedASessionAndTheCSRFLayers(t *testing.T) {
 	}
 }
 
-// The body: at most 1 KiB, JSON, exactly action and current_password; the
-// action from the closed set. Every refusal is 400 or 413, is not audited as a
-// power action, checks no password and reaches no broker.
+// The body: at most 1 KiB, JSON, exactly the member action (a password member
+// is an unknown member since TR1b-1); the action from the closed set. Every
+// refusal is 400 or 413, is not audited as a power action and reaches no
+// broker.
 func TestPowerBody(t *testing.T) {
 	f, s := newPowerFixture(t, clock.System())
 	big := `{"action":"reboot","current_password":"` + strings.Repeat("x", 1100) + `"}`
@@ -181,8 +187,6 @@ func TestPowerBody(t *testing.T) {
 	}
 	for _, a := range []string{"", "halt", "kexec", "Reboot", "REBOOT", "reboot ", "poweroff\n", "shutdown", "soft-reboot", "system.reboot"} {
 		expect(t, f.do(req{method: http.MethodPost, path: powerPath, session: &s, body: powerBody(a, testPassword)}), http.StatusBadRequest, "invalid_request")
-		// A wrong password with an invalid action is not checked either.
-		expect(t, f.do(req{method: http.MethodPost, path: powerPath, session: &s, body: powerBody(a, "Sentinel-Wrong-9d")}), http.StatusBadRequest, "invalid_request")
 	}
 	if f.log.list() != "" {
 		t.Errorf("calls %s", f.log.list())
@@ -190,50 +194,49 @@ func TestPowerBody(t *testing.T) {
 	if e := powerEntries(t, f); len(e) != 0 {
 		t.Errorf("audited %v", e)
 	}
-	// The limiter was never touched: the failures above were not counted, so
-	// the right password works at once.
-	f2, s2 := newPowerFixture(t, clock.System())
-	for i := 0; i < 8; i++ {
-		f2.do(req{method: http.MethodPost, path: powerPath, session: &s2, body: powerBody("halt", "Sentinel-Wrong-9d")})
-	}
-	expect(t, f2.do(req{method: http.MethodPost, path: powerPath, session: &s2, body: powerBody("reboot", testPassword)}), http.StatusOK, "")
 }
 
-// BF23: a wrong password is wrong_password, repeated it is the shared
-// limiter's rate_limited; both are audited with the action and the target
-// system, both use the status codes and bodies of the update route's password
-// step, and nothing reaches the update check, the service check or the broker.
-func TestPowerWrongPasswordNeverReachesTheBroker(t *testing.T) {
+// ADR 0014 S3: without the administration mode no power request reaches the
+// update check, the service check or the broker; it is 403 admin_required and
+// audited with the action and the target system. No password is asked here.
+func TestPowerNeedsTheMode(t *testing.T) {
 	f, s := newPowerFixture(t, clock.System())
-	for i := 0; i < auth.FailuresBeforeBackoff; i++ {
-		rec := f.do(req{method: http.MethodPost, path: powerPath, session: &s, body: powerBody("poweroff", "Sentinel-Wrong-9d")})
-		expect(t, rec, http.StatusForbidden, "wrong_password")
+	f.admin.closed = true
+	for _, a := range []string{"poweroff", "reboot"} {
+		expect(t, f.do(req{method: http.MethodPost, path: powerPath, session: &s, body: powerBody(a, "")}), http.StatusForbidden, "admin_required")
 	}
-	rec := f.do(req{method: http.MethodPost, path: powerPath, session: &s, body: powerBody("poweroff", "Sentinel-Wrong-9d")})
-	expect(t, rec, http.StatusTooManyRequests, "rate_limited")
-	var body struct {
-		Error apiError `json:"error"`
-	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &body)
-	if body.Error.RetryAfterSeconds < 1 || rec.Header().Get("Retry-After") == "" {
-		t.Errorf("no wait time: %s", rec.Body.String())
-	}
-	// Limited: even the right password does not reach the broker now.
-	expect(t, f.do(req{method: http.MethodPost, path: powerPath, session: &s, body: powerBody("reboot", testPassword)}), http.StatusTooManyRequests, "rate_limited")
 	if f.log.list() != "" {
-		t.Fatalf("calls after wrong or limited passwords: %s", f.log.list())
+		t.Fatalf("calls without the mode: %s", f.log.list())
 	}
 	e := powerEntries(t, f)
-	if len(e) != 7 {
+	if len(e) != 2 {
 		t.Fatalf("entries %v", e)
 	}
-	for i, l := range e[:5] {
-		if l["action"] != "system_poweroff" || l["target"] != "system" || l["result"] != "wrong_password" || l["user"] != testUser {
+	for i, l := range e {
+		if l["target"] != "system" || l["result"] != "admin_required" || l["user"] != testUser || l["action"] != []string{"system_poweroff", "system_reboot"}[i] {
 			t.Errorf("%d: %v", i, l)
 		}
 	}
-	if e[5]["result"] != "rate_limited" || e[6]["result"] != "rate_limited" || e[6]["action"] != "system_reboot" {
-		t.Errorf("limited %v %v", e[5], e[6])
+}
+
+// The request carries no password and the broker gets the session's grant.
+func TestPowerSendsTheGrant(t *testing.T) {
+	f, s := newPowerFixture(t, clock.System())
+	expect(t, f.do(req{method: http.MethodPost, path: powerPath, session: &s, body: `{"action":"reboot","current_password":"x"}`}), http.StatusBadRequest, "invalid_request")
+	expect(t, f.do(req{method: http.MethodPost, path: powerPath, session: &s, body: powerBody("reboot", "")}), http.StatusOK, "")
+	if len(f.broker.grants) != 1 || f.broker.grants[0] != testGrant {
+		t.Fatalf("grants %q", f.broker.grants)
+	}
+}
+
+// Without the option the routes of the mode are not there: nothing runs.
+func TestPowerWithoutAModeInTheBuild(t *testing.T) {
+	f, s := newPowerFixture(t, clock.System())
+	assets := fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}
+	f.handler = NewHandler(assets, WithAuth(f.auth.m), WithAudit(f.audit), WithPower(PowerConfig{Broker: f.broker, Updates: f.updates, Services: f.svc}))
+	expect(t, f.do(req{method: http.MethodPost, path: powerPath, session: &s, body: powerBody("reboot", "")}), http.StatusServiceUnavailable, "admin_unavailable")
+	if f.log.list() != "" {
+		t.Fatalf("calls %s", f.log.list())
 	}
 }
 
@@ -298,6 +301,8 @@ func TestPowerBrokerCodes(t *testing.T) {
 		{brokerclient.CodeUnavailable, http.StatusServiceUnavailable, "unavailable"},
 		{brokerclient.CodeJobFailed, http.StatusBadGateway, "job_failed"},
 		{brokerclient.CodeTimeout, http.StatusBadGateway, "timeout"},
+		{brokerclient.CodeAdminRequired, http.StatusForbidden, "admin_required"},
+		{brokerclient.CodeTooEarly, http.StatusConflict, "too_early"},
 		{brokerclient.CodeBadRequest, http.StatusBadGateway, "error"},
 		{brokerclient.CodeInternal, http.StatusBadGateway, "error"},
 		{"something_new", http.StatusBadGateway, "error"},

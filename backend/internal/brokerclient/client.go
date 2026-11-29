@@ -29,7 +29,7 @@ const SocketPath = "/run/oarfish-broker/broker.sock"
 // The bounds of the protocol (A4.3) and of this client.
 const (
 	protocolVersion = 1
-	maxRequest      = 1 << 10 // the whole request line including its newline
+	maxRequest      = 2 << 10 // the whole request line including its newline (two passwords fit, TR1b-1)
 	maxAnswer       = 8 << 10 // one answer line including its newline
 	// Deadline is the whole time the client waits for one operation: the
 	// broker's deadline of 100 s for the systemctl job, its verification read
@@ -92,6 +92,15 @@ const (
 	CodeUnavailable Code = "unavailable"
 
 	// The codes only a power operation produces (ADR 0011 B2, A4.1, A4.4 item 7).
+	// The administration mode (ADR 0014 S3, TR1b-1).
+	CodeAdminRequired   Code = "admin_required"   // no grant, an unknown one, or an expired one
+	CodeWrongPassword   Code = "wrong_password"   // admin.open, admin.change
+	CodeTooManyGrants   Code = "too_many_grants"  // the 9th grant
+	CodeAlreadyEnrolled Code = "already_enrolled" // admin.enroll with a verifier present
+	CodeNotEnrolled     Code = "not_enrolled"     // admin.open, admin.change without a verifier
+	// CodeTooEarly: no reboot or shutdown in the first 180 s after boot (S8).
+	CodeTooEarly Code = "too_early"
+
 	CodeAccepted         Code = "accepted"
 	CodeUpdateRunning    Code = "update_running"
 	CodeAlreadyRequested Code = "already_requested"
@@ -102,6 +111,7 @@ var Codes = []Code{
 	CodeSuccess, CodeBadRequest, CodeBusy, CodeRateLimited, CodeUnitInvalid, CodeUnitUnknown, CodeUnitNotCanonical,
 	CodeUnitDenied, CodeUnitMasked, CodeUnitTransient, CodeUnitOneshot, CodeUnitTemplate, CodeRefusedByUnit,
 	CodeOperationNotOffered, CodeAlreadyInState, CodeJobFailed, CodeTimeout, CodeStateUnexpected, CodeInternal,
+	CodeAdminRequired,
 }
 
 // PowerCodes is the closed set of broker codes for a power operation: what
@@ -110,6 +120,12 @@ var Codes = []Code{
 // state_unexpected, success) or any other word becomes CodeInternal.
 var PowerCodes = []Code{
 	CodeAccepted, CodeBadRequest, CodeBusy, CodeUpdateRunning, CodeAlreadyRequested, CodeJobFailed, CodeTimeout, CodeInternal,
+	CodeAdminRequired, CodeTooEarly,
+}
+
+// AdminCodes is the closed set of an admin operation.
+var AdminCodes = []Code{
+	CodeSuccess, CodeBadRequest, CodeRateLimited, CodeWrongPassword, CodeTooManyGrants, CodeAlreadyEnrolled, CodeNotEnrolled, CodeInternal,
 }
 
 // States is the closed set of ActiveState words an answer may carry (A4.3).
@@ -131,7 +147,7 @@ type API interface {
 	Available() bool
 	// Do sends one service operation and waits for its answer, at most
 	// Deadline. It never retries.
-	Do(ctx context.Context, op Op, unit, correlationID string) Answer
+	Do(ctx context.Context, op Op, unit, grant, correlationID string) Answer
 }
 
 // PowerAPI is what the power route needs. *Client is the socket client; the
@@ -141,7 +157,7 @@ type PowerAPI interface {
 	Available() bool
 	// Power sends one power operation and waits for its answer, at most
 	// PowerDeadline. It never retries.
-	Power(ctx context.Context, op PowerOp, correlationID string) Code
+	Power(ctx context.Context, op PowerOp, grant, correlationID string) Code
 }
 
 // Client is the client of the socket at a path.
@@ -179,8 +195,8 @@ func (c *Client) Available() bool {
 // cannot be built (an operation outside the three, a unit that fails rule 1, a
 // correlation ID that is not 16 lowercase hexadecimal digits) is CodeInternal
 // and nothing is sent.
-func (c *Client) Do(ctx context.Context, op Op, unit, correlationID string) Answer {
-	line, ok := request(op, unit, correlationID)
+func (c *Client) Do(ctx context.Context, op Op, unit, grant, correlationID string) Answer {
+	line, ok := request(op, unit, grant, correlationID)
 	if !ok {
 		return Answer{Code: CodeInternal}
 	}
@@ -198,8 +214,8 @@ func (c *Client) Do(ctx context.Context, op Op, unit, correlationID string) Answ
 // Power sends one power operation on one connection and reads one answer. An
 // operation outside the two or a correlation ID that is not 16 lowercase
 // hexadecimal digits is CodeInternal and nothing is sent.
-func (c *Client) Power(ctx context.Context, op PowerOp, correlationID string) Code {
-	line, ok := powerRequest(op, correlationID)
+func (c *Client) Power(ctx context.Context, op PowerOp, grant, correlationID string) Code {
+	line, ok := powerRequest(op, grant, correlationID)
 	if !ok {
 		return CodeInternal
 	}
@@ -234,49 +250,35 @@ func (c *Client) exchange(ctx context.Context, deadline time.Duration, line []by
 
 // powerRequest is the request of A4.3 for a power operation: exactly v, op and
 // correlation_id, no unit.
-func powerRequest(op PowerOp, cid string) ([]byte, bool) {
-	if op != OpReboot && op != OpPoweroff || !validCorrelationID(cid) {
+func powerRequest(op PowerOp, grant, cid string) ([]byte, bool) {
+	if op != OpReboot && op != OpPoweroff || !validCorrelationID(cid) || !ValidGrant(grant) {
 		return nil, false
 	}
-	b, err := json.Marshal(struct {
+	return line(struct {
 		V             int     `json:"v"`
 		Op            PowerOp `json:"op"`
 		CorrelationID string  `json:"correlation_id"`
-	}{protocolVersion, op, cid})
-	if err != nil {
-		return nil, false
-	}
-	return append(b, '\n'), true
+		Grant         string  `json:"grant"`
+	}{protocolVersion, op, cid, grant})
 }
 
-func request(op Op, unit, cid string) ([]byte, bool) {
-	if op != OpStart && op != OpStop && op != OpRestart {
+// line is one request line: JSON without the escaping of <, > and & (a
+// password with them stays as short as the broker's bound counts it), a
+// newline, and at most maxRequest bytes.
+func line(v any) ([]byte, bool) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if enc.Encode(v) != nil || buf.Len() > maxRequest {
 		return nil, false
 	}
-	if !unitname.Valid(unit) || !validCorrelationID(cid) {
-		return nil, false
-	}
-	b, err := json.Marshal(struct {
-		V             int    `json:"v"`
-		Op            Op     `json:"op"`
-		Unit          string `json:"unit"`
-		CorrelationID string `json:"correlation_id"`
-	}{protocolVersion, op, unit, cid})
-	if err != nil {
-		return nil, false
-	}
-	b = append(b, '\n')
-	if len(b) > maxRequest {
-		return nil, false
-	}
-	return b, true
+	return buf.Bytes(), true
 }
 
-// validCorrelationID is the bound of the broker (A4.1): 16 lowercase hex digits.
-func validCorrelationID(s string) bool {
-	if len(s) != 16 {
-		return false
-	}
+// ValidGrant is the form of a grant: 64 lowercase hexadecimal digits.
+func ValidGrant(s string) bool { return len(s) == 64 && isLowerHex(s) }
+
+func isLowerHex(s string) bool {
 	for i := 0; i < len(s); i++ {
 		if c := s[i]; !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
 			return false
@@ -284,6 +286,25 @@ func validCorrelationID(s string) bool {
 	}
 	return true
 }
+
+func request(op Op, unit, grant, cid string) ([]byte, bool) {
+	if op != OpStart && op != OpStop && op != OpRestart {
+		return nil, false
+	}
+	if !unitname.Valid(unit) || !validCorrelationID(cid) || !ValidGrant(grant) {
+		return nil, false
+	}
+	return line(struct {
+		V             int    `json:"v"`
+		Op            Op     `json:"op"`
+		Unit          string `json:"unit"`
+		CorrelationID string `json:"correlation_id"`
+		Grant         string `json:"grant"`
+	}{protocolVersion, op, unit, cid, grant})
+}
+
+// validCorrelationID is the bound of the broker (A4.1): 16 lowercase hex digits.
+func validCorrelationID(s string) bool { return len(s) == 16 && isLowerHex(s) }
 
 var errBadAnswer = errors.New("unusable answer")
 
@@ -347,7 +368,7 @@ func answerMembers(line []byte) (map[string]json.RawMessage, bool) {
 			return nil, false
 		}
 		switch key {
-		case "v", "code", "state", "retry_after_s":
+		case "v", "code", "state", "retry_after_s", "grant", "expires_in_s":
 		default:
 			return nil, false
 		}
@@ -393,6 +414,12 @@ func decodeAnswer(line []byte) (Answer, bool) {
 		return Answer{}, false
 	}
 	var a Answer
+	if _, has := m["grant"]; has {
+		return Answer{}, false
+	}
+	if _, has := m["expires_in_s"]; has {
+		return Answer{}, false
+	}
 	if a.Code, ok = codeIn(m, codeSet); !ok {
 		return Answer{}, false
 	}
@@ -443,4 +470,161 @@ func wholeNumber(raw []byte) (int, bool) {
 		n = n*10 + int(c-'0')
 	}
 	return n, n <= 86400
+}
+
+// ---- the administration mode (ADR 0014 S3, TR1b-1) --------------------------------
+
+// AdminOp is one of the five operations of the mode.
+type AdminOp string
+
+const (
+	AdminEnroll   AdminOp = "admin.enroll"
+	AdminOpen     AdminOp = "admin.open"
+	AdminClose    AdminOp = "admin.close"
+	AdminCloseAll AdminOp = "admin.close_all"
+	AdminChange   AdminOp = "admin.change"
+)
+
+// AdminDeadline is how long the service waits for one admin operation: the
+// broker hashes one password (about 0.5 s on the reference device) and waits for
+// no other operation.
+const AdminDeadline = 20 * time.Second
+
+// AdminRequest is one admin operation. Password and NewPassword exist in this
+// value and in the request line only; Grant is the secret of one session. None
+// is ever logged: the type has no String method and the client logs nothing.
+type AdminRequest struct {
+	Op            AdminOp
+	Password      string // enroll, open, change (the old one)
+	NewPassword   string // change
+	Grant         string // close
+	CorrelationID string
+}
+
+// AdminAnswer is the answer to an admin operation. Grant and ExpiresInS are
+// set by a successful open only; RetryAfterS by rate_limited only.
+type AdminAnswer struct {
+	Code        Code
+	Grant       string
+	ExpiresInS  int
+	RetryAfterS int
+}
+
+// AdminAPI is what the service uses for the mode.
+type AdminAPI interface {
+	Available() bool
+	Admin(ctx context.Context, r AdminRequest) AdminAnswer
+}
+
+var _ AdminAPI = (*Client)(nil)
+
+var adminCodeSet = setOf(AdminCodes)
+
+// Admin sends one admin operation. A request that does not have the shape of
+// its operation is not sent (internal); an unreachable broker is unavailable.
+func (c *Client) Admin(ctx context.Context, r AdminRequest) AdminAnswer {
+	b, ok := adminRequest(r)
+	if !ok {
+		return AdminAnswer{Code: CodeInternal}
+	}
+	raw, code := c.exchange(ctx, AdminDeadline, b)
+	if code != "" {
+		return AdminAnswer{Code: code}
+	}
+	a, ok := decodeAdminAnswer(raw, r.Op)
+	if !ok {
+		return AdminAnswer{Code: CodeInternal}
+	}
+	return a
+}
+
+// maxPasswordBytes is the broker's bound of a password in a request.
+const maxPasswordBytes = 512
+
+func adminRequest(r AdminRequest) ([]byte, bool) {
+	if !validCorrelationID(r.CorrelationID) {
+		return nil, false
+	}
+	pw := func(s string) bool { return len(s) >= 1 && len(s) <= maxPasswordBytes }
+	type head struct {
+		V             int     `json:"v"`
+		Op            AdminOp `json:"op"`
+		CorrelationID string  `json:"correlation_id"`
+	}
+	h := head{protocolVersion, r.Op, r.CorrelationID}
+	switch r.Op {
+	case AdminEnroll, AdminOpen:
+		if !pw(r.Password) {
+			return nil, false
+		}
+		return line(struct {
+			head
+			Password string `json:"password"`
+		}{h, r.Password})
+	case AdminChange:
+		if !pw(r.Password) || !pw(r.NewPassword) {
+			return nil, false
+		}
+		return line(struct {
+			head
+			Password    string `json:"password"`
+			NewPassword string `json:"new_password"`
+		}{h, r.Password, r.NewPassword})
+	case AdminClose:
+		if !ValidGrant(r.Grant) {
+			return nil, false
+		}
+		return line(struct {
+			head
+			Grant string `json:"grant"`
+		}{h, r.Grant})
+	case AdminCloseAll:
+		return line(h)
+	}
+	return nil, false
+}
+
+// decodeAdminAnswer is strict: a grant and expires_in_s come with a successful
+// open and with nothing else; the grant has the form of a grant.
+func decodeAdminAnswer(raw []byte, op AdminOp) (AdminAnswer, bool) {
+	m, ok := answerMembers(raw)
+	if !ok {
+		return AdminAnswer{}, false
+	}
+	var a AdminAnswer
+	if a.Code, ok = codeIn(m, adminCodeSet); !ok {
+		return AdminAnswer{}, false
+	}
+	if _, has := m["state"]; has {
+		return AdminAnswer{}, false
+	}
+	rawGrant, hasGrant := m["grant"]
+	rawExp, hasExp := m["expires_in_s"]
+	wantGrant := op == AdminOpen && a.Code == CodeSuccess
+	if hasGrant != wantGrant || hasExp != wantGrant {
+		return AdminAnswer{}, false
+	}
+	if wantGrant {
+		var g *string
+		if json.Unmarshal(rawGrant, &g) != nil || g == nil || !ValidGrant(*g) {
+			return AdminAnswer{}, false
+		}
+		n, ok := wholeNumber(rawExp)
+		if !ok || n < 1 || n > 900 {
+			return AdminAnswer{}, false
+		}
+		a.Grant, a.ExpiresInS = *g, n
+	}
+	rawRetry, hasRetry := m["retry_after_s"]
+	if hasRetry != (a.Code == CodeRateLimited) {
+		return AdminAnswer{}, false
+	}
+	if hasRetry {
+		n, ok := wholeNumber(rawRetry)
+		if !ok || n < 1 {
+			return AdminAnswer{}, false
+		}
+		a.RetryAfterS = n
+	}
+	return a, true
 }

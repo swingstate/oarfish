@@ -8,7 +8,6 @@ import (
 	"sync"
 	"testing"
 	"testing/fstest"
-	"time"
 
 	"github.com/swingstate/oarfish/backend/internal/auth"
 	"github.com/swingstate/oarfish/backend/internal/clock"
@@ -29,6 +28,8 @@ type fakeUpdates struct {
 	started    []updater.ApplyRequest
 	startErr   *updater.Error
 	discardErr *updater.Error
+
+	resumeGrants []string
 }
 
 func (f *fakeUpdates) rec(s string) { f.mu.Lock(); f.calls = append(f.calls, s); f.mu.Unlock() }
@@ -67,8 +68,14 @@ func (f *fakeUpdates) Applicable(v string) *updater.Error {
 	f.rec("applicable " + v)
 	return f.applicable
 }
-func (f *fakeUpdates) Resume(v string) *updater.Error { f.rec("resume " + v); return nil }
-func (f *fakeUpdates) Awaiting(string) bool           { return f.awaiting }
+func (f *fakeUpdates) Resume(v, grant string) *updater.Error {
+	f.rec("resume " + v)
+	f.mu.Lock()
+	f.resumeGrants = append(f.resumeGrants, grant)
+	f.mu.Unlock()
+	return nil
+}
+func (f *fakeUpdates) Awaiting(string) bool { return f.awaiting }
 func (f *fakeUpdates) Discard(_ context.Context, v, cid string) *updater.Error {
 	f.rec("discard " + v + " " + cid)
 	return f.discardErr
@@ -91,12 +98,15 @@ func updateFixture(t *testing.T, c clock.Clock) (*accessFixture, *fakeUpdates, s
 	f := newAccessFixture(t, c)
 	fake := &fakeUpdates{}
 	assets := fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}
-	f.handler = NewHandler(assets, WithAuth(f.auth.m), WithAudit(f.audit), WithUpdater(fake))
+	f.admin = &fakeAdmin{}
+	f.handler = NewHandler(assets, WithAuth(f.auth.m), WithAudit(f.audit), WithUpdater(fake), WithAdmin(f.admin))
 	return f, fake, f.setupViaAPI()
 }
 
-func applyBody(version, password string) string {
-	b, _ := json.Marshal(map[string]any{"version": version, "current_password": password})
+// applyBody is the body of an apply request: since TR1b-1 the version only. The
+// second argument is kept so that the cases read as before; it is not sent.
+func applyBody(version, _ string) string {
+	b, _ := json.Marshal(map[string]any{"version": version})
 	return string(b)
 }
 
@@ -182,15 +192,15 @@ func TestApplyAndDiscardTakeOnlyAVersion(t *testing.T) {
 	}
 }
 
-func TestApplyOrderPasswordThenStart(t *testing.T) {
+func TestApplyOrderModeThenStart(t *testing.T) {
 	f, fake, s := updateFixture(t, clock.System())
-	rec := f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: applyBody(upd, testPassword)})
+	rec := f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: applyBody(upd, "")})
 	expect(t, rec, http.StatusAccepted, "")
 	if fake.list() != "reserve,applicable "+upd+",start,release" { // Release after Start is a no-op of the real slot
 		t.Fatalf("calls: %s", fake.list())
 	}
 	r := fake.started[0]
-	if r.Version != upd || r.User != testUser || r.CorrelationID != rec.Header().Get("X-Correlation-ID") || len(r.CorrelationID) != 16 {
+	if r.Version != upd || r.User != testUser || r.CorrelationID != rec.Header().Get("X-Correlation-ID") || len(r.CorrelationID) != 16 || r.Grant != testGrant {
 		t.Fatalf("%+v", r)
 	}
 	var out map[string]any
@@ -198,89 +208,52 @@ func TestApplyOrderPasswordThenStart(t *testing.T) {
 	if out["accepted"] != true {
 		t.Fatalf("%s", rec.Body)
 	}
-	// "start" ran after the password: the audit has update_started only through the updater (the fake writes none).
+	// A password member is an unknown member since TR1b-1.
+	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: `{"version":"` + upd + `","current_password":"x"}`}), http.StatusBadRequest, "invalid_request")
 }
 
-// U9, U12, ADR 0009 A3: a wrong password never starts anything, is audited as
-// update_started/wrong_password with the version target, and goes through the
-// shared limiter.
-func TestApplyPasswordGate(t *testing.T) {
+// ADR 0014 S3: without the administration mode nothing starts, the slot is not
+// taken, and the refusal is audited as update_started/admin_required with the
+// version target. No password is asked here.
+func TestApplyNeedsTheMode(t *testing.T) {
 	f, fake, s := updateFixture(t, clock.System())
+	f.admin.closed = true
 	for i := 0; i < 3; i++ {
-		rec := f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: applyBody(upd, "wrong-password-123")})
-		expect(t, rec, http.StatusForbidden, "wrong_password")
+		expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: applyBody(upd, "")}), http.StatusForbidden, "admin_required")
 	}
-	if strings.Contains(fake.list(), "start") {
-		t.Fatalf("an apply with a wrong password started: %s", fake.list())
+	if fake.list() != "" {
+		t.Fatalf("an apply without the mode reached the updater: %s", fake.list())
 	}
-	if strings.Count(fake.list(), "release") != 3 {
-		t.Errorf("the slot was not given back: %s", fake.list())
-	}
-	// An empty password is wrong as well.
-	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: applyBody(upd, "")}), http.StatusForbidden, "wrong_password")
-	lines := f.auditLines(t)
 	n := 0
-	for _, l := range lines {
+	for _, l := range f.auditLines(t) {
 		if l["action"] == "update_started" {
 			n++
-			if l["result"] != "wrong_password" || l["target"] != "update/"+upd || l["user"] != testUser {
+			if l["result"] != "admin_required" || l["target"] != "update/"+upd || l["user"] != testUser {
 				t.Errorf("%v", l)
 			}
 		}
 	}
-	if n != 4 {
-		t.Fatalf("%d update_started entries, want 4 (not aggregated)", n)
+	if n != 3 {
+		t.Fatalf("%d update_started entries, want 3 (not aggregated)", n)
 	}
 }
 
-// The same global limiter as login: five failures anywhere start the backoff,
-// and then even the correct password is refused, with Retry-After.
-func TestApplySharesTheLimiterWithLogin(t *testing.T) {
-	fake := clocktest.New()
-	f, up, s := updateFixture(t, fake)
-	for i := 0; i < auth.FailuresBeforeBackoff; i++ { // five failed logins
-		f.do(req{method: http.MethodPost, path: "/api/v1/session", body: loginBody(testUser, "wrong-password-123")})
-		if i < auth.FailuresBeforeBackoff-1 {
-			fake.Advance(7 * time.Second) // stay inside the ten attempts per minute
-		}
-	}
-	rec := f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: applyBody(upd, testPassword)})
-	expect(t, rec, http.StatusTooManyRequests, "rate_limited")
-	if rec.Header().Get("Retry-After") == "" {
-		t.Error("no Retry-After")
-	}
-	if strings.Contains(up.list(), "start") {
-		t.Fatal("apply started while the limiter refused")
-	}
-	// And the other way round: failed applies count against the login.
-	f2, _, s2 := updateFixture(t, clocktest.New())
-	for i := 0; i < auth.FailuresBeforeBackoff; i++ {
-		f2.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s2, body: applyBody(upd, "wrong-password-123")})
-	}
-	expect(t, f2.do(req{method: http.MethodPost, path: "/api/v1/session", body: loginBody(testUser, testPassword)}), http.StatusTooManyRequests, "rate_limited")
-	_ = s2
-}
-
-// The cheap refusals come before the hash: a request that cannot start does not
-// cost an Argon2id hash and does not count against the limiter.
-func TestApplyRefusalsBeforeTheHashDoNotUseTheLimiter(t *testing.T) {
-	fake := clocktest.New()
-	f, up, s := updateFixture(t, fake)
+// The refusals of the job itself come in their order and cost nothing else.
+func TestApplyRefusalsOfTheJob(t *testing.T) {
+	f, up, s := updateFixture(t, clock.System())
 	up.reserveErr = &updater.Error{Code: updater.CodeBusy}
-	for i := 0; i < 20; i++ {
-		expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: applyBody(upd, "wrong-password-123")}), http.StatusConflict, "busy")
-	}
+	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: applyBody(upd, "")}), http.StatusConflict, "busy")
 	up.reserveErr = nil
 	up.applicable = &updater.Error{Code: updater.CodeVersionMismatch}
-	for i := 0; i < 20; i++ {
-		expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: applyBody(upd, "wrong-password-123")}), http.StatusConflict, "version_mismatch")
-	}
+	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: applyBody(upd, "")}), http.StatusConflict, "version_mismatch")
 	up.applicable = &updater.Error{Code: updater.CodeNotChecked}
-	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: applyBody(upd, testPassword)}), http.StatusConflict, "not_checked")
+	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: applyBody(upd, "")}), http.StatusConflict, "not_checked")
 	up.applicable = &updater.Error{Code: updater.CodeSignatureInvalid}
-	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: applyBody(upd, testPassword)}), http.StatusUnprocessableEntity, "signature_invalid")
+	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: applyBody(upd, "")}), http.StatusUnprocessableEntity, "signature_invalid")
+	up.applicable = &updater.Error{Code: updater.CodeAdminRequired}
+	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: applyBody(upd, "")}), http.StatusForbidden, "admin_required")
 	up.applicable = nil
-	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: applyBody(upd, testPassword)}), http.StatusAccepted, "")
+	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: applyBody(upd, "")}), http.StatusAccepted, "")
 	if strings.Contains(up.list(), "start,start") {
 		t.Fatal("two starts")
 	}
@@ -289,23 +262,22 @@ func TestApplyRefusalsBeforeTheHashDoNotUseTheLimiter(t *testing.T) {
 func TestApplyStartErrorsAreTyped(t *testing.T) {
 	f, up, s := updateFixture(t, clock.System())
 	up.startErr = &updater.Error{Code: updater.CodeVersionMismatch}
-	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: applyBody(upd, testPassword)}), http.StatusConflict, "version_mismatch")
+	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: applyBody(upd, "")}), http.StatusConflict, "version_mismatch")
 }
 
-func TestApplySecondStageNeedsThePasswordAgain(t *testing.T) {
+func TestApplySecondStageNeedsTheMode(t *testing.T) {
 	f, up, s := updateFixture(t, clock.System())
 	up.awaiting = true
-	body := func(pw string) string {
-		b, _ := json.Marshal(map[string]any{"version": upd, "current_password": pw, "components_confirmed": true})
-		return string(b)
-	}
-	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: body("wrong-password-123")}), http.StatusForbidden, "wrong_password")
+	body := `{"version":"` + upd + `","components_confirmed":true}`
+	f.admin.closed = true
+	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: body}), http.StatusForbidden, "admin_required")
 	if strings.Contains(up.list(), "resume") {
-		t.Fatal("resumed with a wrong password")
+		t.Fatal("resumed without the mode")
 	}
-	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: body(testPassword)}), http.StatusAccepted, "")
-	if up.list() != "resume "+upd {
-		t.Fatalf("%s", up.list())
+	f.admin.closed = false
+	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: body}), http.StatusAccepted, "")
+	if up.list() != "resume "+upd || len(up.resumeGrants) != 1 || up.resumeGrants[0] != testGrant {
+		t.Fatalf("%s %q", up.list(), up.resumeGrants)
 	}
 }
 
@@ -315,7 +287,7 @@ func TestApplySecondStageNeedsThePasswordAgain(t *testing.T) {
 func TestApplyFirstStageRefusesTheSecondConfirmation(t *testing.T) {
 	f, up, s := updateFixture(t, clock.System())
 	up.awaiting = false
-	b, _ := json.Marshal(map[string]any{"version": upd, "current_password": testPassword, "components_confirmed": true})
+	b, _ := json.Marshal(map[string]any{"version": upd, "components_confirmed": true})
 	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/update/apply", session: &s, body: string(b)}), http.StatusBadRequest, "invalid_request")
 	if len(up.started) != 0 || strings.Contains(up.list(), "reserve") || strings.Contains(up.list(), "resume") {
 		t.Fatalf("%s %+v", up.list(), up.started)

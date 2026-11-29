@@ -46,9 +46,8 @@ type PowerConfig struct {
 func WithPower(p PowerConfig) Option { return func(c *config) { c.power = &p } }
 
 // updateCheckTimeout bounds the read of the helper's status in a power request.
-// With the password hash (about 0.5 s on the reference device) and the broker's
-// PowerDeadline (20 s), a power request ends well within the server's write
-// timeout of 30 s.
+// With the broker's PowerDeadline (20 s), a power request ends well within the
+// server's write timeout of 30 s.
 const updateCheckTimeout = 3 * time.Second
 
 type powerAPI struct {
@@ -157,6 +156,10 @@ func powerError(code brokerclient.Code) (int, apiError) {
 		return http.StatusBadGateway, apiError{Code: "job_failed", Message: "The system did not accept the request.", Recovery: "Try again."}
 	case brokerclient.CodeTimeout:
 		return http.StatusBadGateway, apiError{Code: "timeout", Message: "The system did not answer in time.", Recovery: "Wait a moment, then reload the page."}
+	case brokerclient.CodeAdminRequired:
+		return http.StatusForbidden, errAdminRequired
+	case brokerclient.CodeTooEarly:
+		return http.StatusConflict, apiError{Code: "too_early", Message: "The device has only just started.", Recovery: "Wait three minutes after the start, then try again."}
 	case brokerclient.CodeBadRequest:
 		return http.StatusBadGateway, apiError{Code: "bad_request", Message: "The request failed.", Recovery: "Reload the page and try again."}
 	}
@@ -165,34 +168,38 @@ func powerError(code brokerclient.Code) (int, apiError) {
 
 // request answers POST /api/v1/power. The order: the session and the three
 // CSRF layers (the router), the body (at most 1 KiB, JSON, exactly the members
-// action and current_password), the closed set of the action (400
-// invalid_request, not audited as a power action), the password through the
-// shared limiter (wrong_password or rate_limited as on the update route,
-// audited), the broker's socket (503 unavailable, audited), the update (409
-// update_running, audited), a running service action (409 busy, audited), then
-// the broker inside the request. A wrong or limited password never reaches the
-// broker. accepted is audited once, flushed and fsynced before the answer.
+// action), the closed set of the action (400 invalid_request, not audited as a
+// power action), the administration mode of the session (403 admin_required,
+// audited; no password is asked here since TR1b-1), the broker's socket (503
+// unavailable, audited), the update (409 update_running, audited), a running
+// service action (409 busy, audited), then the broker inside the request, which
+// checks the grant again and refuses in the first 180 s after boot (409
+// too_early). accepted is audited once, flushed and fsynced before the answer.
 func (a *powerAPI) request(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 	if a.unavailable(w, r) {
 		return
 	}
 	var body struct {
-		Action          string `json:"action"`
-		CurrentPassword string `json:"current_password"`
+		Action string `json:"action"`
 	}
 	if !decodeUpdateBody(w, r, &body) {
 		return
 	}
 	op, ok := powerOps[body.Action]
 	if !ok {
-		body.CurrentPassword = ""
 		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
 		return
 	}
-	err := a.cfg.auth.ConfirmPassword(r.Context(), body.CurrentPassword)
-	body.CurrentPassword = "" // not needed past the check
-	if err != nil {
-		a.accountError(w, r, op.action, audit.TargetSystem, s.Username, err)
+	// ADR 0014 S3: the administration mode replaces the fresh password. The
+	// broker checks the grant again and refuses in the first 180 s after boot.
+	if a.cfg.admin == nil {
+		writeError(w, r, http.StatusServiceUnavailable, errAdminUnavailable)
+		return
+	}
+	grant, open := a.cfg.admin.Grant(s)
+	if !open {
+		a.record(r, s.Username, op.action, audit.TargetSystem, audit.AdminRequired)
+		writeError(w, r, http.StatusForbidden, errAdminRequired)
 		return
 	}
 	refuse := func(code brokerclient.Code) {
@@ -215,7 +222,7 @@ func (a *powerAPI) request(w http.ResponseWriter, r *http.Request, s *auth.Sessi
 	// The broker call does not end with the request: a browser that closes now
 	// must not turn an operation that systemd may have queued into an unaudited
 	// one. PowerDeadline bounds it.
-	code := a.p.Broker.Power(context.WithoutCancel(r.Context()), op.op, correlationID(r))
+	code := a.p.Broker.Power(context.WithoutCancel(r.Context()), op.op, grant, correlationID(r))
 	if code != brokerclient.CodeAccepted {
 		refuse(code)
 		return

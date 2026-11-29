@@ -257,6 +257,16 @@ type sessionResponse struct {
 	ExpiresAt          string `json:"expires_at,omitempty"`
 	IdleExpiresAt      string `json:"idle_expires_at,omitempty"`
 	IdleTimeoutSeconds int    `json:"idle_timeout_seconds,omitempty"`
+	// Admin says whether the administration mode of this session is open and
+	// for how long (ADR 0014 S3). Present only when authenticated.
+	Admin *adminView `json:"admin,omitempty"`
+}
+
+func (a *authAPI) authenticated(s *auth.Session, e auth.Expiry) sessionResponse {
+	v := a.adminOf(s)
+	resp := authenticated(s, e)
+	resp.Admin = &v
+	return resp
 }
 
 func authenticated(s *auth.Session, e auth.Expiry) sessionResponse {
@@ -277,7 +287,7 @@ func (a *authAPI) sessionStatus(w http.ResponseWriter, r *http.Request, _ *auth.
 	if token := sessionToken(r); token != "" {
 		// Asking for the status is not activity: it does not extend the session.
 		if s, e, ok := m.Sessions().Lookup(token, false); ok {
-			writeJSON(w, http.StatusOK, authenticated(s, e))
+			writeJSON(w, http.StatusOK, a.authenticated(s, e))
 			return
 		}
 		clearSessionCookie(w, r)
@@ -321,7 +331,7 @@ func (a *authAPI) startSession(w http.ResponseWriter, r *http.Request, token str
 	}
 	_, e, _ := a.cfg.auth.Sessions().Lookup(token, false)
 	setSessionCookie(w, r, token)
-	writeJSON(w, http.StatusOK, authenticated(s, e))
+	writeJSON(w, http.StatusOK, a.authenticated(s, e))
 }
 
 func (a *authAPI) login(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
@@ -356,6 +366,14 @@ func (a *authAPI) setup(w http.ResponseWriter, r *http.Request, _ *auth.Session)
 		return
 	}
 	a.record(r, s.Username, audit.SetupCompleted, audit.TargetSetup, audit.Success)
+	// The broker's verifier is made with the account (ADR 0014 S3). If that
+	// fails, the first opening of the administration mode enrols it.
+	password := body.Password
+	body.Password = ""
+	if a.cfg.admin != nil {
+		_ = a.cfg.admin.Enroll(r.Context(), password, correlationID(r))
+	}
+	password = ""
 	a.startSession(w, r, token, s)
 }
 
@@ -379,8 +397,15 @@ func (a *authAPI) changePassword(w http.ResponseWriter, r *http.Request, s *auth
 		return
 	}
 	a.record(r, s.Username, audit.PasswordChanged, audit.TargetPassword, audit.Success)
+	// The broker replaces its verifier and deletes every grant. The password
+	// change itself has succeeded; a failure here is audited as admin_failed
+	// by the mode, and the next opening of the mode shows it.
+	if a.cfg.admin != nil {
+		_ = a.cfg.admin.Change(context.WithoutCancel(r.Context()), s, body.CurrentPassword, body.NewPassword, correlationID(r))
+	}
+	body.CurrentPassword, body.NewPassword = "", ""
 	_, e, _ := a.cfg.auth.Sessions().Lookup(sessionToken(r), false)
-	writeJSON(w, http.StatusOK, authenticated(s, e))
+	writeJSON(w, http.StatusOK, a.authenticated(s, e))
 }
 
 // accountError maps an error of the auth package to a typed API error and

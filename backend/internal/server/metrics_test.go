@@ -8,12 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -46,7 +48,7 @@ func newMetricsFixture(t *testing.T, fixture string, maxClients int) *metricsFix
 	}
 	dev := detector.New(platformtest.Fixture(t, "pi-zero-2w-raspios"), linuxARM64, reg)
 	s := metrics.NewSampler(metrics.Config{
-		Collector:  metrics.NewCollector(live, metricstest.Statfs(piSizes)),
+		Collector:  metrics.NewCollector(&advancingStat{Live: live}, metricstest.Statfs(piSizes)),
 		Interval:   15 * time.Millisecond,
 		Warmup:     5 * time.Millisecond,
 		OnceWindow: 5 * time.Millisecond,
@@ -57,31 +59,32 @@ func newMetricsFixture(t *testing.T, fixture string, maxClients int) *metricsFix
 	})
 	h := signedInHandler(t, WithDevice(dev), WithMetrics(s, WithHeartbeat(40*time.Millisecond), WithStreamWriteTimeout(time.Second)))
 	f := &metricsFixture{live: live, sampler: s, handler: h}
-	f.tickCPU(t)
 	return f
 }
 
-// tickCPU makes the CPU counters of the fixture advance, as the kernel's do,
-// so that usage can be computed from two samples.
-func (f *metricsFixture) tickCPU(t *testing.T) {
-	stop := make(chan struct{})
-	t.Cleanup(func() { close(stop) })
-	go func() {
-		for n := 1; ; n++ {
-			select {
-			case <-stop:
-				return
-			case <-time.After(time.Millisecond):
-			}
-			var b strings.Builder
-			const base = 100_000_000 // above the fixture, so the counters only go forward
-			fmt.Fprintf(&b, "cpu %d 0 %d %d 0 0 0 0\n", base+400*n, base+200*n, base+1400*n)
-			for i := 0; i < 4; i++ {
-				fmt.Fprintf(&b, "cpu%d %d 0 %d %d 0 0 0 0\n", i, base/4+100*n, base/4+50*n, base/4+350*n)
-			}
-			f.live.Set("proc/stat", b.String())
+// advancingStat is the source of the fixture: every read of /proc/stat finds
+// the CPU counters one step further, as the kernel's are between two reads, so
+// that usage can be computed from two samples. The step belongs to the read and
+// not to a timer: a timer that a loaded machine does not run inside the 5 ms
+// window of a one-shot snapshot left both reads equal and the usage empty (the
+// cause of the flaky TestMetricsEndpointPiZero2W).
+type advancingStat struct {
+	*metricstest.Live
+	n atomic.Int64
+}
+
+func (a *advancingStat) Open(name string) (fs.File, error) {
+	if name == "proc/stat" {
+		n := int(a.n.Add(1))
+		var b strings.Builder
+		const base = 100_000_000 // above the fixture, so the counters only go forward
+		fmt.Fprintf(&b, "cpu %d 0 %d %d 0 0 0 0\n", base+400*n, base+200*n, base+1400*n)
+		for i := 0; i < 4; i++ {
+			fmt.Fprintf(&b, "cpu%d %d 0 %d %d 0 0 0 0\n", i, base/4+100*n, base/4+50*n, base/4+350*n)
 		}
-	}()
+		a.Live.Set("proc/stat", b.String())
+	}
+	return a.Live.Open(name)
 }
 
 func getMetrics(t *testing.T, h http.Handler) (*httptest.ResponseRecorder, metricsResponse) {

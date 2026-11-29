@@ -120,7 +120,7 @@ func TestSessionTokenIsNotStoredRaw(t *testing.T) {
 	if len(tok) != 43 { // 32 bytes, unpadded base64url
 		t.Fatalf("token length %d", len(tok))
 	}
-	dump := fmt.Sprintf("%#v %+v", st.byDigest, *s)
+	dump := fmt.Sprintf("%#v %+v", st.byDigest, s)
 	if strings.Contains(dump, tok) {
 		t.Fatal("the raw token is in the store")
 	}

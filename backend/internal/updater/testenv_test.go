@@ -303,6 +303,7 @@ type fakeHelper struct {
 	calls       []string
 	cids        []string
 	confirmed   []bool
+	grants      []string // the grant of each activate
 }
 
 func newFakeHelper() *fakeHelper {
@@ -330,10 +331,14 @@ func (f *fakeHelper) Stage(ctx context.Context, v, cid string) (StageInfo, *Erro
 	return StageInfo{Version: v}, nil
 }
 
-func (f *fakeHelper) Activate(_ context.Context, v, cid string, confirmed bool) (string, *Error) {
+// testGrant is a visibly fake grant: 64 lowercase hexadecimal digits.
+const testGrant = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+func (f *fakeHelper) Activate(_ context.Context, v, cid string, confirmed bool, grant string) (string, *Error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.rec("activate " + v)
+	f.grants = append(f.grants, grant)
 	f.cids = append(f.cids, cid)
 	f.confirmed = append(f.confirmed, confirmed)
 	if f.activateErr != nil {
@@ -510,7 +515,7 @@ func (e *env) resumeAfterPause(version string) {
 	for i := 0; i < 5000 && !e.u.Awaiting(version); i++ {
 		time.Sleep(2 * time.Millisecond)
 	}
-	if err := e.u.Resume(version); err != nil {
+	if err := e.u.Resume(version, testGrant); err != nil {
 		e.t.Fatalf("Resume: %v", err)
 	}
 	e.settle()
@@ -535,7 +540,7 @@ func (e *env) apply(version string) *Error {
 	if err != nil {
 		return err
 	}
-	if err := slot.Start(ApplyRequest{Version: version, User: "admin", CorrelationID: "0123456789abcdef"}); err != nil {
+	if err := slot.Start(ApplyRequest{Version: version, User: "admin", CorrelationID: "0123456789abcdef", Grant: testGrant}); err != nil {
 		return err
 	}
 	e.settle()

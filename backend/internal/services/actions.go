@@ -23,6 +23,7 @@ type Request struct {
 	Action        string // start, stop or restart
 	User          string // the account name of the session at request time
 	CorrelationID string // the server's own value of the request
+	Grant         string // the session's grant of the administration mode (ADR 0014 S3); never logged or audited
 }
 
 // The steps of the last action.
@@ -92,7 +93,7 @@ func (a *actions) record(req Request, code string) {
 // answered. A request that the route should not have passed (an action
 // outside the set, a unit that fails rule 1) is refused without an entry.
 func (a *actions) submit(req Request) string {
-	if !ValidAction(req.Action) || !unitname.Valid(req.Unit) {
+	if !ValidAction(req.Action) || !unitname.Valid(req.Unit) || !brokerclient.ValidGrant(req.Grant) {
 		return SubmitInvalid
 	}
 	if a.broker == nil || !a.broker.Available() {
@@ -113,7 +114,7 @@ func (a *actions) submit(req Request) string {
 	a.wg.Add(1)
 	go func() {
 		defer a.wg.Done()
-		ans := a.broker.Do(a.ctx, ops[req.Action], req.Unit, req.CorrelationID)
+		ans := a.broker.Do(a.ctx, ops[req.Action], req.Unit, req.Grant, req.CorrelationID)
 		a.record(req, string(ans.Code))
 		a.mu.Lock()
 		view.Step, view.FinishedAt = StepDone, a.now().UTC()

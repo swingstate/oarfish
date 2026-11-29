@@ -586,10 +586,10 @@ func TestComponentUpdatePausesForTheSecondConfirmation(t *testing.T) {
 		if !e.u.Awaiting(v9) || e.u.Awaiting("0.0.1") {
 			t.Fatal("Awaiting")
 		}
-		if err := e.u.Resume("0.1.0-alpha.10"); err == nil || err.Code != CodeNotFound {
+		if err := e.u.Resume("0.1.0-alpha.10", testGrant); err == nil || err.Code != CodeNotFound {
 			t.Fatalf("%v", err)
 		}
-		if err := e.u.Resume(v9); err != nil {
+		if err := e.u.Resume(v9, testGrant); err != nil {
 			t.Fatal(err)
 		}
 		e.settle()
@@ -610,7 +610,7 @@ func TestComponentUpdatePausesForTheSecondConfirmation(t *testing.T) {
 		if evs := e.audits(); len(evs) != 1 || evs[0].Action != "update_started" {
 			t.Fatalf("%+v", evs)
 		}
-		if err := e.u.Resume(v9); err != nil {
+		if err := e.u.Resume(v9, testGrant); err != nil {
 			t.Fatal(err)
 		}
 		e.settle()

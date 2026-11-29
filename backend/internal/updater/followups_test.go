@@ -39,8 +39,8 @@ func (s *stagingHelper) Stage(ctx context.Context, v, cid string) (StageInfo, *E
 	return si, e
 }
 
-func (s *stagingHelper) Activate(ctx context.Context, v, cid string, confirmed bool) (string, *Error) {
-	id, e := s.fakeHelper.Activate(ctx, v, cid, confirmed)
+func (s *stagingHelper) Activate(ctx context.Context, v, cid string, confirmed bool, grant string) (string, *Error) {
+	id, e := s.fakeHelper.Activate(ctx, v, cid, confirmed, grant)
 	if e == nil {
 		s.smu.Lock()
 		s.staged = ""

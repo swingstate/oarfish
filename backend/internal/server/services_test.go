@@ -57,7 +57,8 @@ func servicesFixture(t *testing.T, c clock.Clock, svc ServiceControl) (*accessFi
 	t.Helper()
 	f := newAccessFixture(t, c)
 	assets := fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}
-	f.handler = NewHandler(assets, WithAuth(f.auth.m), WithAudit(f.audit), WithServices(svc))
+	f.admin = &fakeAdmin{}
+	f.handler = NewHandler(assets, WithAuth(f.auth.m), WithAudit(f.audit), WithServices(svc), WithAdmin(f.admin))
 	return f, f.setupViaAPI()
 }
 
@@ -295,7 +296,7 @@ type fakeBrokerAPI struct {
 }
 
 func (b *fakeBrokerAPI) Available() bool { return true }
-func (b *fakeBrokerAPI) Do(ctx context.Context, op brokerclient.Op, unit, cid string) brokerclient.Answer {
+func (b *fakeBrokerAPI) Do(ctx context.Context, op brokerclient.Op, unit, grant, cid string) brokerclient.Answer {
 	b.mu.Lock()
 	b.calls = append(b.calls, string(op)+" "+unit+" "+cid)
 	b.mu.Unlock()
@@ -318,7 +319,8 @@ func TestServicesActionIsAJobAuditedOnce(t *testing.T) {
 	mgr := services.New(services.Config{Broker: b, Audit: f.audit.Record})
 	defer mgr.Close()
 	assets := fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}
-	f.handler = NewHandler(assets, WithAuth(f.auth.m), WithAudit(f.audit), WithServices(mgr))
+	f.admin = &fakeAdmin{}
+	f.handler = NewHandler(assets, WithAuth(f.auth.m), WithAudit(f.audit), WithServices(mgr), WithAdmin(f.admin))
 	s := f.setupViaAPI()
 
 	ctx, cancel := context.WithCancel(context.Background())

@@ -46,6 +46,8 @@ const (
 	CodeKeyRevoked      Code = "key_revoked"
 	CodeKeyScope        Code = "key_scope"
 	CodeComponentSetOld Code = "component_set_old"
+	// TR1b-1 (ADR 0014 S3): activate without a live grant of the administration mode.
+	CodeAdminRequired Code = "admin_required"
 )
 
 // The codes of the service itself (ADR 0010 U8 for the network codes).
@@ -94,6 +96,7 @@ var texts = map[Code]string{
 	CodeKeyRevoked:           "The release was signed with a revoked key.",
 	CodeKeyScope:             "The release was signed with a key that may not sign this.",
 	CodeComponentSetOld:      "The release brings an older component set.",
+	CodeAdminRequired:        "The administration mode is not open.",
 	CodeUnavailable:          "The update helper could not be reached.",
 	CodeNotChecked:           "Check for updates first.",
 	CodeVersionMismatch:      "This is not the version that was found by the last check.",

@@ -68,6 +68,12 @@ const (
 	// is aggregated.
 	SystemReboot   Action = "system_reboot"
 	SystemPoweroff Action = "system_poweroff"
+	// The administration mode (ADR 0014 S10, TR1b-1). AdminOpened and
+	// AdminClosed are not aggregated; AdminFailed (a password that was not
+	// accepted, a refusal of the broker) is.
+	AdminOpened Action = "admin_opened"
+	AdminClosed Action = "admin_closed"
+	AdminFailed Action = "admin_failed" // aggregated
 )
 
 // Target is what the action was about. The set is closed.
@@ -84,6 +90,8 @@ const (
 	TargetEvents   Target = "events"
 	// TargetSystem is the target of a power action (A7, step G7.5).
 	TargetSystem Target = "system"
+	// TargetAdmin is the target of the administration mode (ADR 0014 S10).
+	TargetAdmin Target = "admin"
 )
 
 // Result is the outcome. The set is closed.
@@ -163,6 +171,12 @@ const (
 const (
 	UpdateRunning    Result = "update_running"
 	AlreadyRequested Result = "already_requested"
+	// The results of the administration mode and of the power rule (ADR 0014
+	// S3, S8): a changing action without the mode, a power action in the first
+	// 180 s after boot, the ninth grant.
+	AdminRequired Result = "admin_required"
+	TooEarly      Result = "too_early"
+	TooManyGrants Result = "too_many_grants"
 )
 
 // PowerResult maps the code a power request ended with (a broker code of ADR
@@ -176,7 +190,7 @@ func PowerResult(code string) Result {
 	}
 	r := Result(code)
 	switch r {
-	case Busy, Unavailable, UpdateRunning, AlreadyRequested, JobFailed, Timeout:
+	case Busy, Unavailable, UpdateRunning, AlreadyRequested, JobFailed, Timeout, AdminRequired, TooEarly:
 		return r
 	}
 	return Failed
@@ -190,7 +204,7 @@ func ServiceResult(code string) Result {
 	switch r {
 	case Success, Busy, RateLimited, Unavailable, UnitInvalid, UnitUnknown, UnitNotCanonical, UnitDenied,
 		UnitMasked, UnitTransient, UnitOneshot, UnitTemplate, RefusedByUnit, OperationNotOffered,
-		AlreadyInState, JobFailed, Timeout, StateUnexpected:
+		AlreadyInState, JobFailed, Timeout, StateUnexpected, AdminRequired:
 		return r
 	}
 	return Failed
@@ -212,7 +226,7 @@ func UpdateResult(code string) Result {
 	case Success, Busy, SignatureInvalid, ChecksumMismatch, ManifestInvalid, DowngradeRefused, AlreadyInstalled,
 		RequirementsNotMet, HelperTooOld, InstallerRequired, ConfirmationRequired, KeyChanged, UnitRejected,
 		ComponentsDamaged, StageExpired, NoSpace, CurrentUnhealthy, Cooldown, IOError, RolledBack,
-		ComponentsRolledBack, RollbackFailed, Aborted, Unavailable, RateLimited, WrongPassword:
+		ComponentsRolledBack, RollbackFailed, Aborted, Unavailable, RateLimited, WrongPassword, AdminRequired:
 		return r
 	}
 	return Failed
@@ -228,10 +242,10 @@ var (
 		PasswordChanged: true, PasswordChangeFailed: true, RequestRejected: true,
 		UpdateStarted: true, UpdateFinished: true,
 		ServiceStart: true, ServiceStop: true, ServiceRestart: true,
-		SystemReboot: true, SystemPoweroff: true}
-	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true}
+		SystemReboot: true, SystemPoweroff: true, AdminOpened: true, AdminClosed: true, AdminFailed: true}
+	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true,
-		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true}
+		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true}
 	results = map[Result]bool{Success: true, InvalidCredentials: true, InvalidSetupToken: true, RateLimited: true,
 		WrongPassword: true, PolicyRejected: true, Failed: true, HostRejected: true, OriginRejected: true, CSRFFailed: true,
 		Busy: true, SignatureInvalid: true, ChecksumMismatch: true, ManifestInvalid: true, DowngradeRefused: true,
@@ -242,7 +256,7 @@ var (
 		UnitInvalid: true, UnitUnknown: true, UnitNotCanonical: true, UnitDenied: true, UnitMasked: true,
 		UnitTransient: true, UnitOneshot: true, UnitTemplate: true, RefusedByUnit: true, OperationNotOffered: true,
 		AlreadyInState: true, JobFailed: true, Timeout: true, StateUnexpected: true,
-		UpdateRunning: true, AlreadyRequested: true}
+		UpdateRunning: true, AlreadyRequested: true, AdminRequired: true, TooEarly: true, TooManyGrants: true}
 	// A user is the account name (the rule of auth.ValidateUsername) or "-".
 	// An update target is update/<version>, the version regex of ADR 0010 U2 and
 	// at most 64 characters (A6).

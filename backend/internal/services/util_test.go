@@ -131,6 +131,7 @@ type fakeBroker struct {
 	available bool
 	answer    brokerclient.Answer
 	calls     []string
+	grants    []string
 	release   chan struct{} // when set, Do waits for it or for ctx
 	started   chan struct{}
 	ctxErr    error
@@ -138,9 +139,10 @@ type fakeBroker struct {
 
 func (b *fakeBroker) Available() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.available }
 
-func (b *fakeBroker) Do(ctx context.Context, op brokerclient.Op, unit, cid string) brokerclient.Answer {
+func (b *fakeBroker) Do(ctx context.Context, op brokerclient.Op, unit, grant, cid string) brokerclient.Answer {
 	b.mu.Lock()
 	b.calls = append(b.calls, string(op)+" "+unit+" "+cid)
+	b.grants = append(b.grants, grant)
 	rel, started, ans := b.release, b.started, b.answer
 	b.mu.Unlock()
 	if started != nil {

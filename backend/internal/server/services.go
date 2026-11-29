@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/swingstate/oarfish/backend/internal/audit"
 	"github.com/swingstate/oarfish/backend/internal/auth"
 	"github.com/swingstate/oarfish/backend/internal/services"
 	"github.com/swingstate/oarfish/backend/internal/unitname"
@@ -123,15 +124,21 @@ func (a *servicesAPI) list(w http.ResponseWriter, r *http.Request, _ *auth.Sessi
 	})
 }
 
+// serviceAuditActions maps the closed set of actions to the audit actions.
+var serviceAuditActions = map[string]audit.Action{
+	services.ActionStart: audit.ServiceStart, services.ActionStop: audit.ServiceStop, services.ActionRestart: audit.ServiceRestart,
+}
+
 var errInvalidRequest = apiError{Code: "invalid_request", Message: "The request could not be read.", Recovery: "Reload the page and try again."}
 
 // action answers POST /api/v1/services/action. The order: the body (at most
 // 1 KiB, JSON, exactly the members unit and action), rule 1 of B3 for the
 // unit and the closed set of the action (both 400 invalid_request, not
+// audited), the administration mode of the session (403 admin_required,
 // audited), then the job's own checks: the broker's socket exists (503
 // unavailable) and no action runs (409 busy), both audited; else 202 and the
-// job runs on its own. No password (D-C87 item 7): the click is the
-// confirmation.
+// job runs on its own. No password in the request (ADR 0014 S3, which amends
+// D-C87 item 7): the click is the confirmation, the mode is the proof.
 func (a *servicesAPI) action(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 	if a.unavailable(w, r) {
 		return
@@ -147,7 +154,19 @@ func (a *servicesAPI) action(w http.ResponseWriter, r *http.Request, s *auth.Ses
 		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
 		return
 	}
-	switch a.svc.Submit(services.Request{Unit: body.Unit, Action: body.Action, User: s.Username, CorrelationID: correlationID(r)}) {
+	// ADR 0014 S3: the mode comes before the job. Without it the request is
+	// audited as refused and the page asks for the password once.
+	if a.cfg.admin == nil {
+		writeError(w, r, http.StatusServiceUnavailable, errAdminUnavailable)
+		return
+	}
+	grant, open := a.cfg.admin.Grant(s)
+	if !open {
+		a.record(r, s.Username, serviceAuditActions[body.Action], audit.ServiceTarget(body.Unit), audit.AdminRequired)
+		writeError(w, r, http.StatusForbidden, errAdminRequired)
+		return
+	}
+	switch a.svc.Submit(services.Request{Unit: body.Unit, Action: body.Action, User: s.Username, CorrelationID: correlationID(r), Grant: grant}) {
 	case services.SubmitAccepted:
 		writeJSON(w, http.StatusAccepted, map[string]any{"schema_version": ServicesSchemaVersion, "accepted": true})
 	case services.SubmitBusy:

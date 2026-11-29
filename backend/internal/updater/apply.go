@@ -39,6 +39,7 @@ type jobState struct {
 	step    step
 	version string
 	cid     string
+	grant   string   // the session's grant of the administration mode; memory only, never logged
 	differs []string // what the staged release replaces (the stage answer, closed list)
 
 	stageRefused bool      // err is the helper's refusal of stage (for the installer view, F1)
@@ -150,6 +151,7 @@ type ApplyRequest struct {
 	Version       string
 	User          string // the account name, for update_started
 	CorrelationID string // the request's server-made ID; it links both entries
+	Grant         string // the grant of the session's administration mode (ADR 0014 S3); the helper checks it before activate
 }
 
 func (s *slot) Start(req ApplyRequest) *Error {
@@ -161,6 +163,7 @@ func (s *slot) Start(req ApplyRequest) *Error {
 	u.mu.Lock()
 	j := u.startJobLocked(jobApply, req.Version)
 	j.cid = req.CorrelationID
+	j.grant = req.Grant
 	j.step = stepFetching
 	u.reserved = false
 	u.wg.Add(1)
@@ -177,13 +180,14 @@ func (s *slot) Start(req ApplyRequest) *Error {
 
 // Resume delivers the second confirmation (components_confirmed) to a job that
 // waits for it after stage (ADR 0010 U9, U15 rule 7).
-func (u *Updater) Resume(version string) *Error {
+func (u *Updater) Resume(version, grant string) *Error {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	j := u.job
 	if j == nil || j.done || j.step != stepAwaiting || j.version != version {
 		return fail(CodeNotFound)
 	}
+	j.grant = grant // the mode may have been opened again while the job waited
 	select {
 	case j.resume <- struct{}{}:
 	default:
@@ -358,7 +362,24 @@ func (u *Updater) applyFlow(j *jobState) *Error {
 	}
 
 	u.setStep(j, stepActivating)
-	if _, he := u.cfg.Helper.Activate(ctx, version, j.cid, confirmed); he != nil {
+	u.mu.Lock()
+	grant, proto := j.grant, u.helperProto
+	u.mu.Unlock()
+	if proto < protocolGrant {
+		// The protocol of the helper is learnt from its status; ask again now,
+		// so that a job that started before any status was read does not send
+		// the old request to a helper that wants the grant.
+		if st, e := u.cfg.Helper.Status(ctx); e == nil && st.ProtocolMax > 0 {
+			proto = st.ProtocolMax
+			u.mu.Lock()
+			u.helperProto = proto
+			u.mu.Unlock()
+		}
+	}
+	if proto < protocolGrant {
+		grant = "" // a helper before protocol 3 does not know the grant and does not check one
+	}
+	if _, he := u.cfg.Helper.Activate(ctx, version, j.cid, confirmed, grant); he != nil {
 		// F2 (ADR 0010 A17): a refusal of activate (cooldown, confirmation,
 		// pre-check, damaged components, …) can leave the release staged, and the
 		// next stage would answer busy until it expires. The service discards it,

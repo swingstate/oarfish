@@ -81,7 +81,7 @@ func TestHelperRequestsOnTheWire(t *testing.T) {
 		"status": {func(h *Helper) *Error { _, e := h.Status(ctx); return e }, `{"v":1,"op":"status"}` + "\n", statusAnswer},
 		"stage": {func(h *Helper) *Error { _, e := h.Stage(ctx, "1.2.3", "0123456789abcdef"); return e },
 			`{"v":1,"op":"stage","version":"1.2.3","correlation_id":"0123456789abcdef"}` + "\n", `{"v":1,"ok":true,"version":"1.2.3","commit":"abc","components_differ":false}` + "\n"},
-		"activate": {func(h *Helper) *Error { _, e := h.Activate(ctx, "1.2.3", "0123456789abcdef", true); return e },
+		"activate": {func(h *Helper) *Error { _, e := h.Activate(ctx, "1.2.3", "0123456789abcdef", true, ""); return e },
 			`{"v":1,"op":"activate","version":"1.2.3","correlation_id":"0123456789abcdef","components_confirmed":true}` + "\n",
 			`{"v":1,"ok":true,"status":"accepted","transaction_id":"00112233445566ff"}` + "\n"},
 		"discard": {func(h *Helper) *Error { return h.Discard(ctx, "1.2.3") }, `{"v":1,"op":"discard","version":"1.2.3"}` + "\n", `{"v":1,"ok":true}` + "\n"},
@@ -128,7 +128,7 @@ func TestHelperTimeoutsAreTheOnesOfA11_3(t *testing.T) {
 		"status":   {func(h *Helper) { h.Status(ctx) }, 10 * time.Second, statusAnswer},
 		"discard":  {func(h *Helper) { h.Discard(ctx, "1.2.3") }, 10 * time.Second, `{"v":1,"ok":true}` + "\n"},
 		"ack":      {func(h *Helper) { h.Ack(ctx, "00112233445566ff") }, 10 * time.Second, `{"v":1,"ok":true}` + "\n"},
-		"activate": {func(h *Helper) { h.Activate(ctx, "1.2.3", "0123456789abcdef", false) }, 30 * time.Second, `{"v":1,"ok":true}` + "\n"},
+		"activate": {func(h *Helper) { h.Activate(ctx, "1.2.3", "0123456789abcdef", false, "") }, 30 * time.Second, `{"v":1,"ok":true}` + "\n"},
 		"stage":    {func(h *Helper) { h.Stage(ctx, "1.2.3", "0123456789abcdef") }, 200 * time.Second, `{"v":1,"ok":true}` + "\n"},
 	} {
 		t.Run(op, func(t *testing.T) {
@@ -215,7 +215,8 @@ func TestHelperAnswersThatCannotBeUsed(t *testing.T) {
 		"empty":              "",
 		"no newline":         `{"v":1,"ok":true}`,
 		"not json":           "hello\n",
-		"another protocol":   `{"v":2,"ok":true}` + "\n",
+		"another protocol":   `{"v":4,"ok":true}` + "\n",
+		"protocol zero":      `{"v":0,"ok":true}` + "\n",
 		"no version":         `{"ok":true}` + "\n",
 		"over 8 KiB":         long,
 		"unknown error code": `{"v":1,"ok":false,"error":"my_new_code","message":"x"}` + "\n",
@@ -278,7 +279,7 @@ func TestHelperStageAndActivateCheckTheAnswer(t *testing.T) {
 		t.Errorf("stage answered for another version: %v", e)
 	}
 	for _, ans := range []string{`{"v":1,"ok":true,"status":"nope","transaction_id":"00112233445566ff"}`, `{"v":1,"ok":true,"status":"accepted","transaction_id":"short"}`} {
-		if _, e := helperWith(fixed(ans+"\n")).Activate(ctx, "1.2.3", "0123456789abcdef", false); e == nil || e.Code != CodeInternal {
+		if _, e := helperWith(fixed(ans+"\n")).Activate(ctx, "1.2.3", "0123456789abcdef", false, ""); e == nil || e.Code != CodeInternal {
 			t.Errorf("%s: %v", ans, e)
 		}
 	}

@@ -28,6 +28,8 @@ type Session struct {
 	CSRFToken string
 	Created   time.Time
 
+	admin adminState // the grant of the administration mode, session memory only
+
 	lastSeen time.Time // guarded by the store's lock
 	seq      uint64    // creation order; breaks ties between equal Created times
 	ctx      context.Context

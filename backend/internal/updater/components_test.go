@@ -149,7 +149,7 @@ func componentFlow(t *testing.T) *env {
 	if e.helper.count("activate") != 0 {
 		t.Fatal("activate ran before the second confirmation")
 	}
-	if err := e.u.Resume(v9); err != nil {
+	if err := e.u.Resume(v9, testGrant); err != nil {
 		t.Fatal(err)
 	}
 	e.settle()

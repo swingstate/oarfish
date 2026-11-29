@@ -3,6 +3,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/swingstate/oarfish/backend/internal/admin"
 	"github.com/swingstate/oarfish/backend/internal/audit"
 	"github.com/swingstate/oarfish/backend/internal/auth"
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
@@ -126,6 +129,17 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	svc := services.New(services.Config{Broker: broker, Audit: auditLog.Record})
 	defer svc.Close()
 
+	// The administration mode (ADR 0014 S3): the broker holds the grants, the
+	// sessions hold their own in memory. A start of the service holds none, so
+	// every grant the broker still knows is ended now (best effort: a broker
+	// that is not there has none).
+	mode := admin.New(admin.Config{Broker: broker, Account: am, Audit: auditLog.Record, NewID: newCorrelationID})
+	closeCtx, closeCancel := context.WithTimeout(ctx, 5*time.Second)
+	if err := mode.CloseAll(closeCtx); err != nil && !errors.Is(err, admin.ErrUnavailable) {
+		log.Warn("the administration mode could not be reset", "error", err.Error())
+	}
+	closeCancel()
+
 	// Detection runs once, now. It only reads files and cannot fail; the
 	// profiles are embedded, so an error here is a defect in the build.
 	reg, err := profiles.Load()
@@ -155,7 +169,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 
 	srv := server.New(addr, server.NewHandler(web.Assets(),
 		server.WithDevice(dev), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
-		server.WithServices(svc), server.WithPower(power)))
+		server.WithServices(svc), server.WithPower(power), server.WithAdmin(mode)))
 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
@@ -177,4 +191,14 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		return err
 	}
 	return nil
+}
+
+// newCorrelationID is 16 random hexadecimal digits, the form of the broker's
+// correlation_id, for an operation that no request started.
+func newCorrelationID() string {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "0000000000000000"
+	}
+	return hex.EncodeToString(b[:])
 }

@@ -1,6 +1,8 @@
 package services
 
 import (
+	"fmt"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -13,7 +15,7 @@ import (
 const cid = "0123456789abcdef"
 
 func req(action string) Request {
-	return Request{Unit: "demo-app.service", Action: action, User: "admin-test", CorrelationID: cid}
+	return Request{Unit: "demo-app.service", Action: action, User: "admin-test", CorrelationID: cid, Grant: testGrant}
 }
 
 func testActions(t *testing.T, b *fakeBroker) (*actions, *auditSink, *atomic.Int32) {
@@ -42,6 +44,14 @@ func TestJobSuccess(t *testing.T) {
 	}
 	if calls := b.callList(); len(calls) != 1 || calls[0] != "service.restart demo-app.service "+cid {
 		t.Errorf("calls %v", calls)
+	}
+	// The grant goes to the broker and nowhere else: not into the audit entry
+	// or the view of the last action.
+	if len(b.grants) != 1 || b.grants[0] != testGrant {
+		t.Errorf("grants %q", b.grants)
+	}
+	if strings.Contains(fmt.Sprintf("%+v %+v", sink.list(), v), testGrant) {
+		t.Error("the grant is in the audit entry or the view")
 	}
 	ev := sink.list()
 	if len(ev) != 1 || ev[0] != (audit.Event{User: "admin-test", Action: audit.ServiceRestart, Target: "service/demo-app.service", Result: audit.Success, CorrelationID: cid}) {
@@ -138,13 +148,18 @@ func TestJobUnavailable(t *testing.T) {
 }
 
 // A request the route should not have passed is refused without an entry.
+// testGrant is a visibly fake grant.
+const testGrant = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
 func TestJobRefusesInvalid(t *testing.T) {
 	b := &fakeBroker{available: true}
 	a, sink, _ := testActions(t, b)
 	for _, r := range []Request{
-		{Unit: "demo-app.service", Action: "reload", User: "admin-test", CorrelationID: cid},
-		{Unit: "../x.service", Action: "start", User: "admin-test", CorrelationID: cid},
-		{Unit: "", Action: "stop", User: "admin-test", CorrelationID: cid},
+		{Unit: "demo-app.service", Action: "reload", User: "admin-test", CorrelationID: cid, Grant: testGrant},
+		{Unit: "../x.service", Action: "start", User: "admin-test", CorrelationID: cid, Grant: testGrant},
+		{Unit: "", Action: "stop", User: "admin-test", CorrelationID: cid, Grant: testGrant},
+		{Unit: "demo-app.service", Action: "start", User: "admin-test", CorrelationID: cid}, // no grant
+		{Unit: "demo-app.service", Action: "start", User: "admin-test", CorrelationID: cid, Grant: "short"},
 	} {
 		if got := a.submit(r); got != SubmitInvalid {
 			t.Errorf("%+v: %q", r, got)

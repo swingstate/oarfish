@@ -20,7 +20,7 @@ type UpdateService interface {
 	Notice(ctx context.Context) updater.Notice
 	Reserve() (updater.Slot, *updater.Error)
 	Applicable(version string) *updater.Error
-	Resume(version string) *updater.Error
+	Resume(version, grant string) *updater.Error
 	Awaiting(version string) bool
 	Discard(ctx context.Context, version, correlationID string) *updater.Error
 }
@@ -61,6 +61,8 @@ func updateStatus(c updater.Code) int {
 		return http.StatusConflict
 	case updater.CodeRateLimited:
 		return http.StatusTooManyRequests
+	case updater.CodeAdminRequired:
+		return http.StatusForbidden
 	case updater.CodeUnavailable, updater.CodeCacheError:
 		return http.StatusServiceUnavailable
 	}
@@ -142,17 +144,16 @@ func (a *updateAPI) check(w http.ResponseWriter, r *http.Request, _ *auth.Sessio
 	writeJSON(w, http.StatusOK, st)
 }
 
-// apply starts an update. The order is the one of ADR 0010 U9 and U12: cheap
-// checks first (the version must be the one of the last check), then the fresh
-// password through the shared limiter and the single Argon2id hash, which is
-// finished and its memory returned before the download starts, then the job.
+// apply starts an update. The order: cheap checks first (the version must be
+// the one of the last check), then the administration mode of the session (403
+// admin_required; since TR1b-1 it replaces the fresh password of ADR 0010 U9),
+// then the job, which hands the session's grant to the helper with activate.
 func (a *updateAPI) apply(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 	if a.unavailable(w, r) {
 		return
 	}
 	var body struct {
 		Version             string `json:"version"`
-		CurrentPassword     string `json:"current_password"`
 		ComponentsConfirmed bool   `json:"components_confirmed"`
 	}
 	if !decodeUpdateBody(w, r, &body) {
@@ -172,13 +173,21 @@ func (a *updateAPI) apply(w http.ResponseWriter, r *http.Request, s *auth.Sessio
 		return
 	}
 
+	// The mode comes before the slot and before any job, for both stages.
+	if a.cfg.admin == nil {
+		writeError(w, r, http.StatusServiceUnavailable, errAdminUnavailable)
+		return
+	}
+	grant, open := a.cfg.admin.Grant(s)
+	if !open {
+		a.record(r, s.Username, audit.UpdateStarted, target, audit.AdminRequired)
+		writeError(w, r, http.StatusForbidden, errAdminRequired)
+		return
+	}
+
 	// Second stage: a job waits for the confirmation of the component update.
 	if body.ComponentsConfirmed {
-		if err := a.cfg.auth.ConfirmPassword(r.Context(), body.CurrentPassword); err != nil {
-			a.accountError(w, r, audit.UpdateStarted, target, s.Username, err)
-			return
-		}
-		if e := a.svc.Resume(body.Version); e != nil {
+		if e := a.svc.Resume(body.Version, grant); e != nil {
 			updateError(w, r, e)
 			return
 		}
@@ -196,12 +205,8 @@ func (a *updateAPI) apply(w http.ResponseWriter, r *http.Request, s *auth.Sessio
 		updateError(w, r, e)
 		return
 	}
-	if err := a.cfg.auth.ConfirmPassword(r.Context(), body.CurrentPassword); err != nil {
-		a.accountError(w, r, audit.UpdateStarted, target, s.Username, err)
-		return
-	}
 	if e := slot.Start(updater.ApplyRequest{Version: body.Version, User: s.Username,
-		CorrelationID: correlationID(r)}); e != nil {
+		CorrelationID: correlationID(r), Grant: grant}); e != nil {
 		updateError(w, r, e)
 		return
 	}

@@ -30,6 +30,7 @@ type config struct {
 	updater      UpdateService
 	services     ServiceControl
 	power        *PowerConfig
+	admin        AdminMode
 }
 
 // WithDevice enables GET /api/v1/device, backed by src.

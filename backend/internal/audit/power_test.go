@@ -18,13 +18,13 @@ func TestPowerResultMapping(t *testing.T) {
 	if got := PowerResult("accepted"); got != Success {
 		t.Errorf("accepted -> %s", got)
 	}
-	for _, c := range []string{"busy", "unavailable", "update_running", "already_requested", "job_failed", "timeout"} {
+	for _, c := range []string{"busy", "unavailable", "update_running", "already_requested", "job_failed", "timeout", "admin_required", "too_early"} {
 		if got := PowerResult(c); got != Result(c) || !results[got] {
 			t.Errorf("%s -> %s", c, got)
 		}
 	}
 	for _, c := range []string{"bad_request", "internal", "success", "unit_denied", "rate_limited", "wrong_password",
-		"state_unexpected", "already_in_state", "", "x", "ACCEPTED"} {
+		"state_unexpected", "already_in_state", "too_many_grants", "", "x", "ACCEPTED"} {
 		if got := PowerResult(c); got != Failed {
 			t.Errorf("%s -> %s, want error", c, got)
 		}
