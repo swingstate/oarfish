@@ -241,7 +241,7 @@ func (v *tenv) stagedRelease(version string) {
 }
 
 func activateLine(version, cid string, confirmed bool) []byte {
-	return []byte(fmt.Sprintf(`{"v":1,"op":"activate","version":%q,"correlation_id":%q,"components_confirmed":%v}`+"\n", version, cid, confirmed))
+	return []byte(fmt.Sprintf(`{"v":3,"op":"activate","version":%q,"correlation_id":%q,"components_confirmed":%v,"grant":%q}`+"\n", version, cid, confirmed, testGrant))
 }
 
 func ackLine(id string) []byte {

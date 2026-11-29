@@ -107,16 +107,20 @@ func TestInstallUnitsPassTheLint(t *testing.T) {
 var componentUnits = []string{unitHelperSocket, unitHelperService, unitRecover, unitBrokerSocket, unitBrokerService}
 
 // Each component unit of install/ normalises to the first accepted form of its
-// list; every list has exactly one entry in this step and never more than two
-// (D3). Since A20 this covers the two broker units.
+// list; every list has one entry, the broker's service two during TR1b-1 (the
+// new text and the previous one: the two-step rule, D3), never more than two. Since A20 this covers the two broker units.
 func TestInstallUnitsAreTheFirstForms(t *testing.T) {
 	if len(unitForms) != 5 {
 		t.Fatalf("%d component units have forms", len(unitForms))
 	}
 	for _, name := range componentUnits {
 		forms := unitForms[name]
-		if len(forms) != 1 || len(forms) > maxUnitForms {
-			t.Fatalf("%s has %d accepted forms, want 1", name, len(forms))
+		want := 1
+		if name == unitBrokerService {
+			want = 2 // the form of TR1b-1 and the one before it (D3)
+		}
+		if len(forms) != want || len(forms) > maxUnitForms {
+			t.Fatalf("%s has %d accepted forms, want %d", name, len(forms), want)
 		}
 		lines, reason := parseUnit(unitKinds[name], []byte(installUnit(t, name)))
 		if reason != "" {
@@ -126,7 +130,9 @@ func TestInstallUnitsAreTheFirstForms(t *testing.T) {
 			t.Errorf("%s normalises to\n%s\nwant the first form\n%s", name, got, forms[0])
 		}
 		// A form is itself a unit text that the lint accepts.
-		wantAccepted(t, name, forms[0])
+		for _, f := range forms {
+			wantAccepted(t, name, f)
+		}
 	}
 	// The lines that the amendments A1, A9 and A14 added are in the forms.
 	for name, lines := range map[string][]string{
@@ -456,8 +462,12 @@ func TestLintHelperUnits(t *testing.T) {
 // capability and a writable path.
 func TestLintBrokerUnits(t *testing.T) {
 	for _, name := range []string{unitBrokerSocket, unitBrokerService} {
-		if len(unitForms[name]) != 1 {
-			t.Fatalf("%s has %d accepted forms, want 1", name, len(unitForms[name]))
+		want := 1
+		if name == unitBrokerService {
+			want = 2
+		}
+		if len(unitForms[name]) != want {
+			t.Fatalf("%s has %d accepted forms, want %d", name, len(unitForms[name]), want)
 		}
 	}
 	sock, svc := installUnit(t, unitBrokerSocket), installUnit(t, unitBrokerService)
@@ -493,7 +503,7 @@ func TestLintBrokerUnits(t *testing.T) {
 		{"service: a + prefix", unitBrokerService, replaceLine(t, svc, "ExecStart=/usr/libexec/oarfish-broker serve", "ExecStart=+/usr/libexec/oarfish-broker serve"), lintForm},
 		{"service: Restart=always", unitBrokerService, replaceLine(t, svc, "Restart=no", "Restart=always"), lintForm},
 		{"service: another user", unitBrokerService, replaceLine(t, svc, "User=root", "User=oarfish"), lintForm},
-		{"service: a larger memory limit", unitBrokerService, replaceLine(t, svc, "MemoryMax=32M", "MemoryMax=64M"), lintForm},
+		{"service: a larger memory limit", unitBrokerService, replaceLine(t, svc, "MemoryMax=64M", "MemoryMax=128M"), lintForm},
 		{"service: an environment", unitBrokerService, afterLine(t, svc, "[Service]", "Environment=A=b"), lintForm},
 		{"service: ExecStartPre", unitBrokerService, afterLine(t, svc, "[Service]", "ExecStartPre=/bin/true"), lintForm},
 		{"service: a removed directive", unitBrokerService, dropLine(t, svc, "MemoryDenyWriteExecute=yes"), lintForm},

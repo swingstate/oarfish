@@ -72,7 +72,7 @@ func TestKeysStoresANewerList(t *testing.T) {
 	data := v.list(5)
 	v.placeKeys(v.signedList(data, 1, 2))
 	r := v.keys()
-	if !r.OK || r.ListVersion != 5 || r.RootsVersion != 1 || !r.Stored || r.V != 2 {
+	if !r.OK || r.ListVersion != 5 || r.RootsVersion != 1 || !r.Stored || r.V != 3 {
 		t.Fatalf("keys: %+v", r)
 	}
 	if got := v.storedLists(); len(got) != 1 || got[0] != "list.5" {

@@ -29,13 +29,13 @@ func TestStatusIsAnsweredForEveryVersion(t *testing.T) {
 	// Every other op is refused outside the range, before it is looked at, and
 	// keys below protocol 2.
 	for _, line := range []string{
-		`{"v":3,"op":"stage","version":"1.1.0","correlation_id":"0123456789abcdef"}`,
-		`{"v":3,"op":"activate","version":"1.1.0","correlation_id":"0123456789abcdef","components_confirmed":true}`,
-		`{"v":3,"op":"discard","version":"1.1.0"}`,
-		`{"v":3,"op":"ack","transaction_id":"0123456789abcdef"}`,
+		`{"v":4,"op":"stage","version":"1.1.0","correlation_id":"0123456789abcdef"}`,
+		`{"v":4,"op":"activate","version":"1.1.0","correlation_id":"0123456789abcdef","components_confirmed":true}`,
+		`{"v":4,"op":"discard","version":"1.1.0"}`,
+		`{"v":4,"op":"ack","transaction_id":"0123456789abcdef"}`,
 		`{"v":0,"op":"discard","version":"1.1.0"}`,
 		`{"v":1,"op":"keys"}`,
-		`{"v":3,"op":"keys"}`,
+		`{"v":4,"op":"keys"}`,
 	} {
 		wantErrCode(t, v.request([]byte(line+"\n")), codeBadRequest)
 	}

@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net"
 	"os"
@@ -21,8 +23,24 @@ func TestMain(m *testing.M) {
 	if mode := os.Getenv("OARFISH_TEST_CHILD"); mode != "" {
 		os.Exit(childMain(mode))
 	}
-	os.Exit(m.Run())
+	// The grants every test options value reads: one live grant (ADR 0014 S3).
+	dir, err := os.MkdirTemp("", "oarfish-grants")
+	if err != nil {
+		panic(err)
+	}
+	sharedGrantsDir = dir
+	sum := sha256.Sum256([]byte(testGrant))
+	if err := os.WriteFile(filepath.Join(dir, hex.EncodeToString(sum[:])), []byte("99999999999\n"), 0o600); err != nil {
+		panic(err)
+	}
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
 }
+
+// sharedGrantsDir holds the one live grant that testOptions points the handler
+// at; the tests that change grants use their own directory (tenv.grantsDir).
+var sharedGrantsDir string
 
 func childMain(mode string) int {
 	o := productionOptions()

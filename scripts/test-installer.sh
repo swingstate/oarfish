@@ -620,7 +620,7 @@ make_crelease() {
   "$TMP/bundlegen" bundle -binary "$TMP/fake-oarfish" -license "$ROOT/LICENSE" \
     -notices "$ROOT/THIRD_PARTY_NOTICES.txt" -unit "$ROOT/install/oarfish.service" \
     -version "$ver" -commit "$COMMIT" -epoch 1700000000 -out "$dir" \
-    -components-dir "$ud" -components-protocol 2 -roots-version 1 ${sigargs[@]+"${sigargs[@]}"} >/dev/null
+    -components-dir "$ud" -components-protocol 3 -roots-version 1 ${sigargs[@]+"${sigargs[@]}"} >/dev/null
   "$ROOT/scripts/stamp-installer.sh" "$ver" "$dir/install.sh" >/dev/null
   sign_release_dir "$dir" "oarfish_${ver}_linux_arm64.tar.gz" install.sh manifest.json
 }
