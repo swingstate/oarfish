@@ -90,16 +90,16 @@ describe('requests', () => {
     expect((await checkForUpdate(false)).ok).toBe(true);
     expect((await checkForUpdate(true)).ok).toBe(true);
     answer = () => json(202, { schema_version: 1, accepted: true });
-    expect(await applyUpdate('0.1.0-alpha.8', 'pw')).toEqual({ ok: true });
-    expect(await applyUpdate('0.1.0-alpha.8', 'pw', true)).toEqual({ ok: true });
+    expect(await applyUpdate('0.1.0-alpha.8')).toEqual({ ok: true });
+    expect(await applyUpdate('0.1.0-alpha.8', true)).toEqual({ ok: true });
     answer = () => json(200, { schema_version: 1, ok: true });
     expect(await discardUpdate('0.1.0-alpha.8')).toEqual({ ok: true });
     const posts = calls.filter((c) => c.init.method === 'POST');
     expect(posts.map((c) => [c.url, JSON.parse(String(c.init.body))])).toEqual([
       ['/api/v1/update/check', {}],
       ['/api/v1/update/check', { force: true }],
-      ['/api/v1/update/apply', { version: '0.1.0-alpha.8', current_password: 'pw' }],
-      ['/api/v1/update/apply', { version: '0.1.0-alpha.8', current_password: 'pw', components_confirmed: true }],
+      ['/api/v1/update/apply', { version: '0.1.0-alpha.8' }],
+      ['/api/v1/update/apply', { version: '0.1.0-alpha.8', components_confirmed: true }],
       ['/api/v1/update/discard', { version: '0.1.0-alpha.8' }],
     ]);
     for (const c of posts) {
@@ -110,9 +110,9 @@ describe('requests', () => {
 
   it('turns error answers into codes, an unexpected success into a shape error, and a lost session into "session"', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(429, { error: { code: 'rate_limited', retry_after_seconds: 8 } })));
-    expect(await applyUpdate('1.0.0', 'pw')).toEqual({ ok: false, kind: 'error', code: 'rate_limited', retryAfter: 8 });
+    expect(await applyUpdate('1.0.0')).toEqual({ ok: false, kind: 'error', code: 'rate_limited', retryAfter: 8 });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, { schema_version: 1, accepted: true })));
-    expect(await applyUpdate('1.0.0', 'pw')).toEqual({ ok: false, kind: 'shape' }); // 200 is not the 202 of the contract
+    expect(await applyUpdate('1.0.0')).toEqual({ ok: false, kind: 'shape' }); // 200 is not the 202 of the contract
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, { schema_version: 1 })));
     expect(await discardUpdate('1.0.0')).toEqual({ ok: false, kind: 'shape' });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, { nope: true })));
@@ -146,7 +146,7 @@ describe('error sentences of the update routes', () => {
       expect(seen.has(text), `${code} shares its sentence with ${seen.get(text)}`).toBe(false);
       seen.set(text, code);
     }
-    expect(updateCodes).toHaveLength(41);
+    expect(updateCodes).toHaveLength(42);
   });
 
   it('gives every http_<three digits> one sentence and anything else the generic one', () => {

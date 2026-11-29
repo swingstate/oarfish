@@ -7,6 +7,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/sve
 import Activity from './Activity.svelte';
 import { de, en, fmt, t } from '../lib/i18n';
 import { setLang } from '../lib/lang.svelte';
+import { adoptAdmin, clearAdmin } from '../lib/adminState.svelte';
 import { forgetSession, onSessionLost } from '../lib/session';
 import {
   brokerMissingList,
@@ -93,10 +94,12 @@ const live = () => text(byTestId('act-live'));
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   vi.setSystemTime(new Date('2026-11-25T10:00:00Z'));
+  adoptAdmin({ open: true, remaining_seconds: 900 }); // the mode is open: the click is the action
 });
 afterEach(() => {
   cleanup();
   forgetSession();
+  clearAdmin();
   setLang('de');
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -644,8 +647,9 @@ describe('activity scenario mode', () => {
       'power-dialog-reboot',
       'power-dialog-shutdown',
       'power-waiting-list',
-      'power-wrong-password',
-      'power-rate-limited',
+      'power-admin-closed',
+      'power-too-early',
+      'admin-dialog',
       'power-update-running',
       'power-already-requested',
       'power-broker-unavailable',

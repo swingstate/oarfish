@@ -29,6 +29,7 @@ export const serviceCodes = [
   'internal',
   'unavailable',
   'invalid_request',
+  'admin_required',
 ] as const;
 
 const known = <T extends string>(list: readonly T[], v: string): v is T => (list as readonly string[]).includes(v);

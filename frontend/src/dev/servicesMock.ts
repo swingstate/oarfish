@@ -51,6 +51,8 @@ interface Scenario {
   /** What the action reads answer after the owner clicks an action, in order; the last one stays. */
   after: (unit: string, action: string) => ActionState[];
   power?: Partial<PowerScenario>;
+  /** The administration mode starts closed: an action asks for the password first (ADR 0014 S3). */
+  adminClosed?: boolean;
 }
 
 /** A restart: two answers before the service stops, three failed polls, then the device is back. */
@@ -91,8 +93,9 @@ const scenarios: Record<string, () => Scenario> = {
   'power-dialog-reboot': () => ({ list: sampleList(), after: success }),
   'power-dialog-shutdown': () => ({ list: sampleList(), after: success }),
   'power-waiting-list': () => ({ list: sampleList(), after: success, power: { state: powerState(everyWaitingKind()) } }),
-  'power-wrong-password': () => ({ list: sampleList(), after: success, power: { post: { status: 403, code: 'wrong_password' } } }),
-  'power-rate-limited': () => ({ list: sampleList(), after: success, power: { post: { status: 429, code: 'rate_limited', retryAfter: 37 } } }),
+  'power-admin-closed': () => ({ list: sampleList(), after: success, adminClosed: true }),
+  'power-too-early': () => ({ list: sampleList(), after: success, power: { post: { status: 409, code: 'too_early' } } }),
+  'admin-dialog': () => ({ list: sampleList(), after: success, adminClosed: true }),
   'power-update-running': () => ({
     list: sampleList(),
     after: success,
@@ -129,6 +132,8 @@ function later<T>(value: T, signal?: AbortSignal | null): Promise<T> {
 interface Mock {
   s: Scenario;
   signedOut: boolean;
+  /** The administration mode is open. A password "falsch" or "wrong" is refused, "viele" is rate limited, any other opens it. */
+  admin: boolean;
   actions: ActionState[];
   /** GET /healthz answers still to come after an accepted power request; null before it. */
   health: boolean[] | null;
@@ -144,7 +149,18 @@ async function answer(m: Mock, method: string, path: string, body: Record<string
   if (path === '/api/v1/session') {
     if (method === 'POST') m.signedOut = false;
     if (method === 'DELETE') m.signedOut = true;
-    return later(json(m.signedOut ? { schema_version: 1, state: 'login_required' } : session), signal);
+    const admin = { open: m.admin, remaining_seconds: m.admin ? 900 : 0 };
+    return later(json(m.signedOut ? { schema_version: 1, state: 'login_required' } : { ...session, admin }), signal);
+  }
+  if (path === '/api/v1/admin' && method === 'POST') {
+    if (body.password === 'falsch' || body.password === 'wrong') return later(apiError(403, 'wrong_password'), signal);
+    if (body.password === 'viele') return later(json({ error: { code: 'rate_limited', message: 'mock', recovery: 'mock', correlation_id: 'mock', retry_after_seconds: 8 } }, 429), signal);
+    m.admin = true;
+    return later(json({ schema_version: 1, admin: { open: true, remaining_seconds: 900 } }), signal);
+  }
+  if (path === '/api/v1/admin' && method === 'DELETE') {
+    m.admin = false;
+    return later(json({ schema_version: 1, admin: { open: false, remaining_seconds: 0 } }), signal);
   }
   if (path === '/api/v1/services' && method === 'GET') {
     const l = m.s.list;
@@ -163,10 +179,10 @@ async function answer(m: Mock, method: string, path: string, body: Record<string
     return later(json(next), signal);
   }
   if (path === '/api/v1/power' && method === 'GET') return later(json(powerOf(m.s).state), signal);
+  if ((path === '/api/v1/power' || path === '/api/v1/services/action') && method === 'POST' && !m.admin) return later(apiError(403, 'admin_required'), signal);
   if (path === '/api/v1/power' && method === 'POST') {
     const p = powerOf(m.s);
     if (p.state && !p.state.broker_available) return later(apiError(503, 'unavailable'), signal);
-    // The password is not looked at, kept or shown: any text stands for the right one.
     if (p.post === 'accepted') {
       m.health = [...p.health];
       return later(json({ schema_version: 1, accepted: true }), signal);
@@ -196,7 +212,8 @@ async function answer(m: Mock, method: string, path: string, body: Record<string
 export function installServicesMock(name: string): boolean {
   const make = scenarios[name];
   if (!make) return false;
-  const m: Mock = { s: make(), signedOut: false, actions: [noAction], health: null };
+  const s = make();
+  const m: Mock = { s, signedOut: false, admin: !s.adminClosed, actions: [noAction], health: null };
   const real = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;

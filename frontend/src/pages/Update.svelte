@@ -3,12 +3,12 @@
   import Badge from '../components/Badge.svelte';
   import Card from '../components/Card.svelte';
   import EmptyState from '../components/EmptyState.svelte';
-  import FormField from '../components/FormField.svelte';
   import FormMessage from '../components/FormMessage.svelte';
   import Icon from '../components/Icon.svelte';
   import KeyValueList from '../components/KeyValueList.svelte';
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
+  import { withAdmin } from '../lib/admin.svelte';
   import { formatBytes, formatDateTime } from '../lib/format';
   import { fmt, t } from '../lib/i18n';
   import type { Tone } from '../lib/ui';
@@ -55,14 +55,14 @@
   let now = $state(Date.now());
   let checkMessage = $state<{ text: string; tone: Tone; seq: number } | null>(null);
 
-  // The confirmation. The password is only in the input and in the request.
+  // The confirmation. It needs the administration mode (ADR 0014 S3); the page
+  // never sees a password: when the mode is not open, its own dialog asks once.
   let confirmOpen = $state(false);
-  let password = $state('');
   let busy = $state(false);
   let formError = $state<{ text: string; field: UpdateErrorField } | null>(null);
   let errorSeq = $state(0);
-  let passwordInput: HTMLInputElement | undefined = $state();
   let applyButton: HTMLButtonElement | undefined = $state();
+  let submitButton: HTMLButtonElement | undefined = $state();
 
   // Progress and restart.
   let watching = $state(false);
@@ -234,12 +234,11 @@
     confirmOpen = true;
     formError = null;
     await tick();
-    passwordInput?.focus();
+    submitButton?.focus();
   }
 
   async function closeConfirm(): Promise<void> {
     confirmOpen = false;
-    password = '';
     formError = null;
     await tick();
     applyButton?.focus();
@@ -255,15 +254,13 @@
   async function submitApply(event: SubmitEvent, version: string, components: boolean): Promise<void> {
     event.preventDefault();
     if (busy) return;
-    if (password === '') {
-      await fail({ text: t.errorRequired, field: 'password' });
-      return;
-    }
     busy = true;
-    const r = await applyUpdate(version, password, components);
-    password = '';
-    if (passwordInput) passwordInput.value = '';
+    const r = await withAdmin(
+      () => applyUpdate(version, components),
+      (x) => !x.ok && x.kind === 'error' && x.code === 'admin_required',
+    );
     busy = false;
+    if (r === null) return; // cancelled in the dialog of the mode: nothing was sent
     if (!alive || (!r.ok && r.kind === 'session')) return;
     if (r.ok) {
       formError = null;
@@ -277,14 +274,14 @@
       return;
     }
     await fail(r.kind === 'error' ? actionErrorText(r.code, r.retryAfter) : { text: failureText(r), field: null });
-    if (r.kind === 'error' && r.code !== 'wrong_password' && r.code !== 'rate_limited') await refresh();
+    if (r.kind === 'error' && r.code !== 'rate_limited') await refresh();
   }
 
   async function fail(e: { text: string; field: UpdateErrorField }): Promise<void> {
     formError = e;
     errorSeq++;
     await tick();
-    passwordInput?.focus();
+    submitButton?.focus();
   }
 
   async function discard(version: string): Promise<void> {
@@ -550,19 +547,8 @@
               {#if formError}<FormMessage tone="critical" testid="form-error">{formError.text}</FormMessage>{/if}
             {/key}
             <form class="form" novalidate onsubmit={(e) => void submitApply(e, awaiting.version ?? '', true)}>
-              <FormField
-                id="upd-components-password"
-                type="password"
-                label={t.updPasswordLabel}
-                autocomplete="current-password"
-                help={t.updComponentsPasswordHelp}
-                bind:value={password}
-                bind:input={passwordInput}
-                error={formError?.field === 'password' ? formError.text : null}
-                disabled={busy}
-              />
               <div class="buttons">
-                <button type="submit" class="primary" disabled={busy}>{busy ? t.updConfirmWorking : t.updComponentsSubmit}</button>
+                <button type="submit" class="primary" bind:this={submitButton} disabled={busy}>{busy ? t.updConfirmWorking : t.updComponentsSubmit}</button>
                 <button type="button" onclick={() => void discard(awaiting.version ?? '')} disabled={busy || discarding}>{t.updDiscard}</button>
               </div>
             </form>
@@ -643,23 +629,13 @@
                   ]}
                 />
                 <p>{t.updRollbackText}</p>
+                <p>{t.updConfirmRestart}</p>
                 {#key errorSeq}
                   {#if formError}<FormMessage tone="critical" testid="form-error">{formError.text}</FormMessage>{/if}
                 {/key}
                 <form class="form" novalidate onsubmit={(e) => void submitApply(e, a.version, false)}>
-                  <FormField
-                    id="upd-password"
-                    type="password"
-                    label={t.updPasswordLabel}
-                    autocomplete="current-password"
-                    help={t.updConfirmRestart}
-                    bind:value={password}
-                    bind:input={passwordInput}
-                    error={formError?.field === 'password' ? formError.text : null}
-                    disabled={busy}
-                  />
                   <div class="buttons">
-                    <button type="submit" class="primary" disabled={busy} data-testid="upd-confirm-submit">{busy ? t.updConfirmWorking : t.updApply}</button>
+                    <button type="submit" class="primary" bind:this={submitButton} disabled={busy} data-testid="upd-confirm-submit">{busy ? t.updConfirmWorking : t.updApply}</button>
                     <button type="button" onclick={() => void closeConfirm()} disabled={busy}>{t.updCancel}</button>
                   </div>
                 </form>

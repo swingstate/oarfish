@@ -2,8 +2,8 @@
 // G7.5; docs/UI.md, "Restart and shutdown"). Every answer is checked at run
 // time: a shape this version does not expect is a load error. A kind of
 // waiting action this version does not know is kept and shown neutrally. The
-// password is a parameter of requestPower only: it is never kept here, never
-// logged and never part of a URL. Nothing here throws.
+// request carries no password since TR1b-1: the administration mode (admin.svelte.ts)
+// is the proof, and the service keeps its grant. Nothing here throws.
 import { handleUnauthorized, postJSON } from './session';
 
 /** The two power actions of the route. */
@@ -90,15 +90,15 @@ export async function fetchPower(fetchFn: typeof fetch = fetch, timeoutMs = 1000
 }
 
 /**
- * The client waits this long for POST /api/v1/power: the service checks the
- * password (about 0.5 s), reads the update state (at most 3 s) and waits for
- * the broker (at most 20 s), all inside the server's write timeout of 30 s.
+ * The client waits this long for POST /api/v1/power: the service reads the
+ * update state (at most 3 s) and waits for the broker (at most 20 s), all inside
+ * the server's write timeout of 30 s.
  */
 export const powerRequestTimeoutMs = 28000;
 
-/** POST /api/v1/power. The password is sent in this one request and kept nowhere. */
-export async function requestPower(action: PowerAction, currentPassword: string, fetchFn: typeof fetch = fetch): Promise<PowerRequestResult> {
-  const r = await postJSON('/api/v1/power', { action, current_password: currentPassword }, fetchFn, powerRequestTimeoutMs);
+/** POST /api/v1/power. Needs the administration mode: without it the answer is admin_required. */
+export async function requestPower(action: PowerAction, fetchFn: typeof fetch = fetch): Promise<PowerRequestResult> {
+  const r = await postJSON('/api/v1/power', { action }, fetchFn, powerRequestTimeoutMs);
   if (!r.ok) {
     if (r.code === 'network') return { ok: false, kind: 'network' };
     if (r.code === 'unauthenticated' || r.code === 'setup_required') return { ok: false, kind: 'session' };

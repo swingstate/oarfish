@@ -68,37 +68,37 @@ describe('power requests', () => {
     off();
   });
 
-  it('POST /api/v1/power sends the action and the password once, with a timeout above the server worst case', async () => {
+  it('POST /api/v1/power sends the action alone once, with a timeout above the server worst case', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout');
     const f = vi.fn(async () => json({ schema_version: 1, accepted: true }));
-    expect(await requestPower('poweroff', 'Fake-Pw-For-Tests-1', f as typeof fetch)).toEqual({ ok: true });
+    expect(await requestPower('poweroff', f as typeof fetch)).toEqual({ ok: true });
     expect(f).toHaveBeenCalledTimes(1);
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('/api/v1/power');
     expect(init.method).toBe('POST');
-    expect(JSON.parse(init.body as string)).toEqual({ action: 'poweroff', current_password: 'Fake-Pw-For-Tests-1' });
+    expect(JSON.parse(init.body as string)).toEqual({ action: 'poweroff' });
     expect(timeout).toHaveBeenCalledWith(powerRequestTimeoutMs);
-    expect(powerRequestTimeoutMs).toBeGreaterThan(23500); // 0.5 s hash + 3 s update read + 20 s broker
+    expect(powerRequestTimeoutMs).toBeGreaterThan(23000); // 3 s update read + 20 s broker
     expect(powerRequestTimeoutMs).toBeLessThan(30000); // inside the server's write timeout
     timeout.mockRestore();
   });
 
   it('POST /api/v1/power: accepted needs 200 and the exact body; errors keep their code and wait time', async () => {
-    expect(await requestPower('reboot', 'x', (async () => json({ schema_version: 1, accepted: true }, 202)) as typeof fetch)).toEqual({ ok: false, kind: 'shape' });
-    expect(await requestPower('reboot', 'x', (async () => json({ schema_version: 1, accepted: false })) as typeof fetch)).toEqual({ ok: false, kind: 'shape' });
-    expect(await requestPower('reboot', 'x', (async () => json({ accepted: true })) as typeof fetch)).toEqual({ ok: false, kind: 'shape' });
-    expect(await requestPower('reboot', 'x', (async () => apiError(429, 'rate_limited', { retry_after_seconds: 37 })) as typeof fetch)).toEqual({
+    expect(await requestPower('reboot', (async () => json({ schema_version: 1, accepted: true }, 202)) as typeof fetch)).toEqual({ ok: false, kind: 'shape' });
+    expect(await requestPower('reboot', (async () => json({ schema_version: 1, accepted: false })) as typeof fetch)).toEqual({ ok: false, kind: 'shape' });
+    expect(await requestPower('reboot', (async () => json({ accepted: true })) as typeof fetch)).toEqual({ ok: false, kind: 'shape' });
+    expect(await requestPower('reboot', (async () => apiError(429, 'rate_limited', { retry_after_seconds: 37 })) as typeof fetch)).toEqual({
       ok: false,
       kind: 'error',
       code: 'rate_limited',
       retryAfter: 37,
     });
-    expect(await requestPower('reboot', 'x', (async () => apiError(409, 'update_running')) as typeof fetch)).toEqual({ ok: false, kind: 'error', code: 'update_running', retryAfter: null });
-    expect(await requestPower('reboot', 'x', (async () => apiError(503, 'power_unavailable')) as typeof fetch)).toEqual({ ok: false, kind: 'unavailable' });
-    expect(await requestPower('reboot', 'x', (async () => Promise.reject(new TypeError('offline'))) as typeof fetch)).toEqual({ ok: false, kind: 'network' });
+    expect(await requestPower('reboot', (async () => apiError(409, 'update_running')) as typeof fetch)).toEqual({ ok: false, kind: 'error', code: 'update_running', retryAfter: null });
+    expect(await requestPower('reboot', (async () => apiError(503, 'power_unavailable')) as typeof fetch)).toEqual({ ok: false, kind: 'unavailable' });
+    expect(await requestPower('reboot', (async () => Promise.reject(new TypeError('offline'))) as typeof fetch)).toEqual({ ok: false, kind: 'network' });
     const lost = vi.fn();
     const off = onSessionLost(lost);
-    expect(await requestPower('reboot', 'x', (async () => apiError(401, 'unauthenticated')) as typeof fetch)).toEqual({ ok: false, kind: 'session' });
+    expect(await requestPower('reboot', (async () => apiError(401, 'unauthenticated')) as typeof fetch)).toEqual({ ok: false, kind: 'session' });
     expect(lost).toHaveBeenCalledWith('expired');
     off();
   });
@@ -137,10 +137,7 @@ describe('power sentences', () => {
       texts.add(r.text);
     }
     expect(texts.size).toBe(powerCodes.length);
-    expect(powerErrorText({ ok: false, kind: 'error', code: 'wrong_password', retryAfter: null })).toEqual({ text: t['pwrErr.wrong_password'], field: 'password' });
-    // Its own sentence, not the account page's "current password" (G7-FIX1).
-    expect(de['pwrErr.wrong_password']).toBe('Das Passwort ist falsch.');
-    expect(en['pwrErr.wrong_password']).toBe('The password is wrong.');
+    // The account page keeps its own sentence for a wrong current password.
     expect(de.errorCurrentPassword).toBe('Das aktuelle Passwort ist falsch.');
     expect(powerErrorText({ ok: false, kind: 'error', code: 'rate_limited', retryAfter: 37 }).text).toBe(fmt('errorRateLimitedSeconds', { seconds: 37 }));
     expect(powerErrorText({ ok: false, kind: 'error', code: 'csrf_failed', retryAfter: null }).text).toBe(t['updErr.request_rejected']);

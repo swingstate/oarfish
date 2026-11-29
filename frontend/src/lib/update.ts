@@ -285,9 +285,11 @@ const accepted = (v: unknown) => isObj(v) && v.schema_version === 1 && v.accepte
  * POST /api/v1/update/apply. The service answers 202 and runs the job; the page
  * polls the State. `componentsConfirmed` is the second confirmation (ADR 0010
  * U15 rule 7), sent only from the screen of the step awaiting_components_confirmation.
+ * Both need the administration mode (ADR 0014 S3): without it the answer is
+ * admin_required, and the page opens the password dialog of the mode (admin.svelte.ts).
  */
-export async function applyUpdate(version: string, currentPassword: string, componentsConfirmed = false, fetchFn: typeof fetch = fetch): Promise<ActionResult> {
-  const body: Record<string, unknown> = { version, current_password: currentPassword };
+export async function applyUpdate(version: string, componentsConfirmed = false, fetchFn: typeof fetch = fetch): Promise<ActionResult> {
+  const body: Record<string, unknown> = { version };
   if (componentsConfirmed) body.components_confirmed = true;
   const r = await postJSON('/api/v1/update/apply', body, fetchFn);
   if (!r.ok) return failure(r);
