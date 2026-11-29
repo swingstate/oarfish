@@ -35,7 +35,10 @@ Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspbe
 
 | Step | Scope and status |
 |---|---|
-| (transition) TR1 | One transition that implements D-D10, D-D12 and the layout of the privileged service, so that no device needs the installer again after it (D-C101 items 1 and 3). Not started (design: ADR 0012 to 0014; the spike SPK1 on the Raspberry Pi OS card is done, the spike items on the Ubuntu card with systemd 255 are still open and must be checked before TR1 is merged). |
+| (transition) TR1a | Release keys: three offline roots (two of three) sign the list of valid release keys, the release key from that list, the open component set with its signed number (ADR 0013 A3, D-C109); helper protocol 2 with the request `keys`. No list and no set signature exist yet, so `main` builds no release until TR1d. Done in its PR. |
+| (transition) TR1b | The broker of ADR 0014: administration mode, grants, workers through `systemd-run`, `catalogue.json` and `oarfish-worker` in the set, `ReadOnlyPaths=/run` (D-C109 item 2). Not started. |
+| (transition) TR1c | LAN access with HTTPS in the service (ADR 0012). Not started. |
+| (transition) TR1d | The new release key, the first key list and set signature, the one TR1 release and the device check; the systemd 255 items of SPK1 on the Ubuntu card before it. Not started. |
 | (design stop) F1, (task) F2 | Files, read-only: the first fixed roots, block list, size limit and acceptance criteria with an ADR, then the implementation; root reading through typed operations after authentication (D-C101 item 5; D-C75). Not started. |
 | (design stop) H1 | The settings store only, which SET1 needs (D-C101 item 6; D-C73). Input from S1: the medium is an SD card, the idle write baseline is about 392 KB per hour. Not started. |
 | (task) SET1 | Settings page in the light procedure (one PR, short row, no ADR amendment unless root code changes): language (D-C77, ORB-GEN-006), the off switch of the update notice (D-C68), later the certificate fingerprint (ORB-SEC-011). Depends on H1. Not started. |

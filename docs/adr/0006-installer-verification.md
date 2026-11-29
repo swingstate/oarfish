@@ -69,7 +69,7 @@ Option A.
 2. Verification order, all in a private staging directory: download `checksums.txt` and `checksums.txt.sig`, verify the signature, download the bundle and `manifest.json`, verify their SHA-256 values against the signed `checksums.txt`, and only then unpack the bundle. The tarball is extracted with `tar` into the staging directory, never executed. The binary is run for the first time after installation, for the health check.
 3. Minimum: OpenSSL 3.0. The installer detects the version, runs the negative control, and refuses (exit code 1, nothing changed) when the check is not possible. The refusal message says to install the `openssl` package from the distribution.
 4. `install.sh` becomes a release asset listed in `checksums.txt`; the signature therefore covers it. A tampered `install.sh` fails the release verification (`scripts/verify-release.sh`) and the tamper tests.
-5. The embedded key does not rotate. Rotation remains the open point of ADR 0005.
+5. The embedded key does not rotate. Rotation remains the open point of ADR 0005. (Pointer, TR1a, [ADR 0013](0013-release-keys.md) R6: since TR1a the installer embeds three root keys instead and verifies the list of valid release keys with two of them, with the same `openssl` method and the same negative control, then takes the release key and the component key from the list. Its minimum list version and set number are constants of its release.)
 
 ## Consequences
 
