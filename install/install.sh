@@ -326,9 +326,10 @@ verify_key_list() {
   [ "$signed" -ge "$OARFISH_ROOT_THRESHOLD" ] \
     || die "KEY LIST VERIFICATION FAILED: release-keys.json is signed by $signed of the root keys of this installer, $OARFISH_ROOT_THRESHOLD are needed. Nothing was changed."
   LIST_VERSION=$(sed -n 's/^  "list_version": \([1-9][0-9]\{0,9\}\),$/\1/p' "$WORK/release-keys.json")
-  [ -n "$LIST_VERSION" ] && [ "$(sed -n 2p "$WORK/release-keys.json")" = '  "schema_version": 1,' ] \
-    && [ "$(sed -n 4p "$WORK/release-keys.json")" = "  \"roots_version\": $OARFISH_ROOTS_VERSION," ] \
-    || die "release-keys.json is not a key list of these root keys in the expected layout. Nothing was changed."
+  if [ -z "$LIST_VERSION" ] || [ "$(sed -n 2p "$WORK/release-keys.json")" != '  "schema_version": 1,' ] \
+    || [ "$(sed -n 4p "$WORK/release-keys.json")" != "  \"roots_version\": $OARFISH_ROOTS_VERSION," ]; then
+    die "release-keys.json is not a key list of these root keys in the expected layout. Nothing was changed."
+  fi
   [ "$LIST_VERSION" -ge "$OARFISH_MIN_LIST_VERSION" ] \
     || die "release-keys.json has the list version $LIST_VERSION, older than $OARFISH_MIN_LIST_VERSION, the one this installer knows. Nothing was changed."
   say "    key list OK (version $LIST_VERSION, signed by $signed root keys, verified with $OPENSSL_VERSION)"
@@ -507,8 +508,9 @@ download_and_verify() {
     for f in $SET_FILES; do
       if [ "$(set_mode "$f")" = 0755 ]; then check_binary "$WORK/extract/$BUNDLE_ROOT/$f" "$f"; fi
     done
-    [ "$(set_mode oarfish-update-helper)" = 0755 ] && [ "$(set_mode oarfish-broker)" = 0755 ] \
-      || die "the helper and the broker in the bundle are not executable."
+    if [ "$(set_mode oarfish-update-helper)" != 0755 ] || [ "$(set_mode oarfish-broker)" != 0755 ]; then
+      die "the helper and the broker in the bundle are not executable."
+    fi
   fi
   say "    bundle contents OK ($BUNDLE_SHAPE shape)"
   if [ "$BUNDLE_SHAPE" = components ]; then verify_component_set; fi

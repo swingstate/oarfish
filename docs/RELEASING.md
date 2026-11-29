@@ -461,7 +461,7 @@ Since TR1a `release/oarfish-roots.pub` is the single source of the trust: `insta
 - `scripts/release-bundle.sh` calls `scripts/stamp-installer.sh`, which copies `install/install.sh` and replaces the single line `OARFISH_STAMPED_VERSION='@@OARFISH_VERSION@@'` with the release version. No timestamps, no host data: the result is a pure function of the file and the version, and `check-reproducible.sh` compares it across two builds. An installer taken from the release installs that release; `--version` overrides.
 - `bundlegen check` (part of `verify-release.sh`, run in the dry run, in `sign` and again in `publish`) requires `install.sh` in `checksums.txt`, a `#!/bin/sh` first line, no remaining placeholder and exactly one stamp line equal to the manifest's version. A tampered installer fails the hash, a replaced one fails the signature, a wrongly stamped one fails the check; `scripts/test-signing.sh` tests all three.
 - `scripts/check-installer-key.sh` (CI, and in the `sign` job against the file being released) requires the embedded roots to equal `release/oarfish-roots.pub`; `scripts/check-release-keys.sh` requires the two minimums to be those of the release.
-- `scripts/check-budgets.sh` keeps `install.sh` under 80,000 bytes (D-C89 item 1; it was 50,000). G7.3b moved it from 50,244 to 54,304 bytes, TR1a to 64,086 bytes.
+- `scripts/check-budgets.sh` keeps `install.sh` under 80,000 bytes (D-C89 item 1; it was 50,000). G7.3b moved it from 50,244 to 54,304 bytes, TR1a to 64,110 bytes.
 - The installer tests use a copy with throwaway roots (`scripts/make-test-installer.sh`) and releases signed with throwaway keys (`scripts/lib.sh`, `scripts/make-test-release.sh`). Such copies are never part of a release.
 
 ## Before making the repository public
