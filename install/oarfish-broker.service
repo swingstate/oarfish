@@ -10,6 +10,16 @@ RuntimeMaxSec=300
 User=root
 Group=root
 UMask=0077
+# The writable paths, named one by one (ADR 0014 A2.4, P-SPK1-1 and P-SPK1-2):
+# /run is read-only; the grants directory survives the broker's exit (it exits
+# when idle and a reboot empties /run); the verifier and the operations record
+# are in the state directory, root only.
+ReadOnlyPaths=/run
+RuntimeDirectory=oarfish-broker/grants
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+StateDirectory=oarfish-broker
+StateDirectoryMode=0700
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=
@@ -36,5 +46,5 @@ IPAddressDeny=any
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallErrorNumber=EPERM
-MemoryMax=32M
+MemoryMax=64M
 TasksMax=16

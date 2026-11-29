@@ -18,8 +18,11 @@ const (
 	protocolMin = 1
 	protocolMax = 1
 
-	maxRequestBytes = 1 << 10 // the whole request including its newline (B2)
+	maxRequestBytes = 2 << 10 // the whole request including its newline (B2; two passwords need more than 1 KiB, TR1b-1)
 	cidLength       = 16      // correlation_id: exactly 16 lowercase hexadecimal digits (D-C89)
+
+	grantHexLen = 64  // a grant: 256 bits as 64 lowercase hexadecimal digits (ADR 0014 S3)
+	maxPassword = 512 // bytes; the service allows 128 code points, at most 4 bytes each
 )
 
 // The closed list of operations (B2). Nothing else is ever accepted.
@@ -30,16 +33,28 @@ const (
 	opServiceRestart = "service.restart"
 	opSystemReboot   = "system.reboot"
 	opSystemPoweroff = "system.poweroff"
+
+	// The administration mode (ADR 0014 S3, TR1b-1).
+	opAdminEnroll   = "admin.enroll"
+	opAdminOpen     = "admin.open"
+	opAdminClose    = "admin.close"
+	opAdminCloseAll = "admin.close_all"
+	opAdminChange   = "admin.change"
 )
 
 // opKeys is the exact member set of each operation.
 var opKeys = map[string][]string{
 	opStatus:         {"v", "op", "correlation_id"},
-	opServiceStart:   {"v", "op", "unit", "correlation_id"},
-	opServiceStop:    {"v", "op", "unit", "correlation_id"},
-	opServiceRestart: {"v", "op", "unit", "correlation_id"},
-	opSystemReboot:   {"v", "op", "correlation_id"},
-	opSystemPoweroff: {"v", "op", "correlation_id"},
+	opServiceStart:   {"v", "op", "unit", "correlation_id", "grant"},
+	opServiceStop:    {"v", "op", "unit", "correlation_id", "grant"},
+	opServiceRestart: {"v", "op", "unit", "correlation_id", "grant"},
+	opSystemReboot:   {"v", "op", "correlation_id", "grant"},
+	opSystemPoweroff: {"v", "op", "correlation_id", "grant"},
+	opAdminEnroll:    {"v", "op", "correlation_id", "password"},
+	opAdminOpen:      {"v", "op", "correlation_id", "password"},
+	opAdminClose:     {"v", "op", "correlation_id", "grant"},
+	opAdminCloseAll:  {"v", "op", "correlation_id"},
+	opAdminChange:    {"v", "op", "correlation_id", "password", "new_password"},
 }
 
 func isServiceOp(op string) bool {
@@ -47,6 +62,18 @@ func isServiceOp(op string) bool {
 }
 
 func isPowerOp(op string) bool { return op == opSystemReboot || op == opSystemPoweroff }
+
+func isAdminOp(op string) bool {
+	switch op {
+	case opAdminEnroll, opAdminOpen, opAdminClose, opAdminCloseAll, opAdminChange:
+		return true
+	}
+	return false
+}
+
+// needsGrant is true for the operations that change something on the device:
+// the broker checks the grant for each of them (ADR 0014 S3 item 3).
+func needsGrant(op string) bool { return isServiceOp(op) || isPowerOp(op) }
 
 // errMalformed is the one decode failure; every cause maps to bad_request and
 // the cause is not kept, so nothing of the request can be echoed.
@@ -58,6 +85,9 @@ type request struct {
 	Op            string
 	Unit          string
 	CorrelationID string
+	Grant         string // 64 lowercase hexadecimal digits, checked by the decoder
+	Password      string // admin.enroll, admin.open, admin.change (the old one); never logged or recorded
+	NewPassword   string // admin.change
 }
 
 // readRequest reads one newline-terminated request of at most maxRequestBytes
@@ -129,7 +159,38 @@ func decodeRequest(line []byte) (request, error) {
 		}
 		r.Unit = *u
 	}
+	if raw, has := m["grant"]; has {
+		var g *string
+		if json.Unmarshal(raw, &g) != nil || g == nil || !validGrant(*g) {
+			return request{}, errMalformed
+		}
+		r.Grant = *g
+	}
+	for _, f := range []struct {
+		key string
+		dst *string
+	}{{"password", &r.Password}, {"new_password", &r.NewPassword}} {
+		if raw, has := m[f.key]; has {
+			var s *string
+			if json.Unmarshal(raw, &s) != nil || s == nil || len(*s) < 1 || len(*s) > maxPassword {
+				return request{}, errMalformed
+			}
+			*f.dst = *s
+		}
+	}
 	return r, nil
+}
+
+// validGrant is the form of a grant: exactly 64 lowercase hexadecimal digits.
+func validGrant(s string) bool { return len(s) == grantHexLen && isLowerHex(s) }
+
+func isLowerHex(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // requestMembers splits the line into its members. It closes two gaps of
@@ -148,7 +209,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 			return nil, errMalformed
 		}
 		switch key {
-		case "v", "op", "unit", "correlation_id":
+		case "v", "op", "unit", "correlation_id", "grant", "password", "new_password":
 		default:
 			return nil, errMalformed
 		}
@@ -179,15 +240,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 // validCorrelationID is the bound of correlation_id: exactly 16 lowercase
 // hexadecimal digits, the form the service already uses for the helper.
 func validCorrelationID(s string) bool {
-	if len(s) != cidLength {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		if c := s[i]; !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
-			return false
-		}
-	}
-	return true
+	return len(s) == cidLength && isLowerHex(s)
 }
 
 // code is one result code of the closed set of B2 (as amended by A3 and
@@ -219,6 +272,14 @@ const (
 	codeUpdateRunning       code = "update_running"
 	codeAlreadyRequested    code = "already_requested"
 	codeInternal            code = "internal"
+
+	// The administration mode and the power rule (ADR 0014 S3, S8; TR1b-1).
+	codeAdminRequired   code = "admin_required"   // no grant, an unknown one, or an expired one
+	codeWrongPassword   code = "wrong_password"   // admin.open, admin.change
+	codeTooManyGrants   code = "too_many_grants"  // the 9th grant
+	codeAlreadyEnrolled code = "already_enrolled" // admin.enroll with a verifier present
+	codeNotEnrolled     code = "not_enrolled"     // admin.open, admin.change without a verifier
+	codeTooEarly        code = "too_early"        // reboot or power-off in the first 180 s after boot
 )
 
 // allCodes is every code the broker can answer.
@@ -228,6 +289,7 @@ var allCodes = []code{
 	codeUnitDenied, codeUnitMasked, codeUnitTransient, codeUnitOneshot, codeUnitTemplate, codeRefusedByUnit,
 	codeOperationNotOffered, codeAlreadyInState, codeJobFailed, codeTimeout, codeStateUnexpected,
 	codeUpdateRunning, codeAlreadyRequested, codeInternal,
+	codeAdminRequired, codeWrongPassword, codeTooManyGrants, codeAlreadyEnrolled, codeNotEnrolled, codeTooEarly,
 }
 
 // answer is the reply to every request except status. State is a word of the
@@ -241,6 +303,10 @@ type answer struct {
 	Code        code   `json:"code"`
 	State       string `json:"state,omitempty"`
 	RetryAfterS int    `json:"retry_after_s,omitempty"`
+	// Grant and ExpiresInS are set by a successful admin.open only. The grant
+	// is a secret: the journal and the record never see it.
+	Grant      string `json:"grant,omitempty"`
+	ExpiresInS int    `json:"expires_in_s,omitempty"`
 }
 
 // statusAnswer is the reply to status (B2): the protocol range, the build id,

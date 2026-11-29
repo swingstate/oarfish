@@ -25,8 +25,10 @@
 # ordered Before= the helper socket, and the default After=basic.target of a service
 # would make an ordering cycle through sockets.target (scripts/verify-units.sh
 # verifies the boot transaction; this check keeps the text that avoids the cycle).
-# The broker service has no [Install] section and no writable path, directory,
-# Before= or OnFailure= (B8: the broker writes no file and needs no recovery), and
+# The broker service has no [Install] section, no ReadWritePaths=, no other
+# directory than its two (since TR1b-1: the grants RuntimeDirectory= and the
+# StateDirectory=, ADR 0014 P-SPK1-1 and P-SPK1-2), no Before= or OnFailure=
+# (the broker needs no recovery), and
 # no IPAddressAllow= (B8: no network at all). The broker socket has no ordering
 # (After=, Before=) at all: B8 gives it the default dependencies only, so that no
 # chain through sockets.target can form (the A14 situation).
@@ -35,7 +37,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 ROOT="$(repo_root)"
 
 UNITS="oarfish-update-helper.socket oarfish-update-helper.service oarfish-update-recover.service oarfish-broker.socket oarfish-broker.service"
-BROKER_SERVICE_FORBIDDEN="ReadWritePaths ReadOnlyPaths StateDirectory RuntimeDirectory CacheDirectory LogsDirectory ConfigurationDirectory Before OnFailure IPAddressAllow"
+BROKER_SERVICE_FORBIDDEN="ReadWritePaths CacheDirectory LogsDirectory ConfigurationDirectory Before OnFailure IPAddressAllow"
 BROKER_SOCKET_FORBIDDEN="After Before"
 FORBIDDEN_KEYS="Requires Requisite BindsTo PartOf Wants Upholds Conflicts Environment EnvironmentFile PassEnvironment ExecStartPre ExecStartPost ExecStop ExecStopPost ExecReload ExecCondition SupplementaryGroups"
 RECOVER_BEFORE='Unit|Before=oarfish-update-helper.socket oarfish.service'
@@ -136,6 +138,12 @@ Service|RuntimeMaxSec=300
 Service|User=root
 Service|Group=root
 Service|UMask=0077
+Service|ReadOnlyPaths=/run
+Service|RuntimeDirectory=oarfish-broker/grants
+Service|RuntimeDirectoryMode=0700
+Service|RuntimeDirectoryPreserve=yes
+Service|StateDirectory=oarfish-broker
+Service|StateDirectoryMode=0700
 Service|NoNewPrivileges=yes
 Service|CapabilityBoundingSet=
 Service|AmbientCapabilities=
@@ -162,7 +170,7 @@ Service|IPAddressDeny=any
 Service|SystemCallArchitectures=native
 Service|SystemCallFilter=@system-service
 Service|SystemCallErrorNumber=EPERM
-Service|MemoryMax=32M
+Service|MemoryMax=64M
 Service|TasksMax=16
 EOF2
       ;;

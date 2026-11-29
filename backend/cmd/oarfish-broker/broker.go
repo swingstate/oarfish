@@ -14,6 +14,8 @@ type broker struct {
 	policy Policy
 	j      *journal
 	now    func() time.Time
+	admin  *admin
+	rec    *recorder
 
 	mu      sync.Mutex
 	running bool        // an operation runs (B4: one at a time)
@@ -22,7 +24,8 @@ type broker struct {
 }
 
 func newBroker(o options, uid uint32, j *journal) *broker {
-	return &broker{o: o, uid: uid, policy: o.policy(uid), j: j, now: o.now}
+	return &broker{o: o, uid: uid, policy: o.policy(uid), j: j, now: o.now, admin: newAdmin(o),
+		rec: &recorder{dir: o.stateDir, max: o.recordMax, now: o.now}}
 }
 
 // respond answers one request line from caller and writes its journal line.
@@ -37,7 +40,10 @@ func (b *broker) respond(c Caller, line []byte) []byte {
 		return encode(b.status())
 	}
 	var a answer
+	tag := grantTag(req.Grant)
 	switch {
+	case isAdminOp(req.Op):
+		a, tag = b.adminOperation(c, req)
 	case isServiceOp(req.Op):
 		a = b.service(c, req)
 	case isPowerOp(req.Op):
@@ -45,7 +51,52 @@ func (b *broker) respond(c Caller, line []byte) []byte {
 	}
 	a.V = protocolMax
 	b.logLine(req, a.Code)
+	b.record(req, a.Code, tag)
 	return encode(a)
+}
+
+// record appends the line of S10 for a changing operation, also when it was
+// refused (an attempt is part of the record). A failure to write is journaled
+// once per request, with no path and no error text.
+func (b *broker) record(req request, c code, tag string) {
+	target := "-"
+	switch {
+	case isServiceOp(req.Op) && validUnitName(req.Unit):
+		target = "service/" + req.Unit
+	case isPowerOp(req.Op):
+		target = "system"
+	case isAdminOp(req.Op):
+		target = "admin"
+	default:
+		return
+	}
+	if b.rec.add(req.Op, target, c, req.CorrelationID, tag) != nil {
+		b.j.line("op=" + req.Op + " cid=" + req.CorrelationID + " record=failed")
+	}
+}
+
+// adminOperation is the policy check and the dispatch of the five admin
+// operations. They use neither the busy flag nor a rate slot; the admin mutex
+// serializes them and, with it, the hashing.
+func (b *broker) adminOperation(c Caller, req request) (answer, string) {
+	if ok, refusal := b.policy.Allow(c, Operation(req.Op), ""); !ok {
+		return answer{Code: refusal}, "-"
+	}
+	return b.adminOp(req)
+}
+
+// requireGrant is the grant check of every changing operation (S3 item 3). It
+// comes right after the policy and before the rate slot, the busy flag and any
+// systemctl call.
+func (b *broker) requireGrant(req request) code {
+	live, err := b.admin.check(req.Grant)
+	switch {
+	case err != nil:
+		return codeInternal
+	case !live:
+		return codeAdminRequired
+	}
+	return ""
 }
 
 // logLine is the one journal line per request of B5:
@@ -154,6 +205,9 @@ var serviceVerb = map[string]string{
 func (b *broker) service(c Caller, req request) answer {
 	if ok, refusal := b.policy.Allow(c, Operation(req.Op), req.Unit); !ok {
 		return answer{Code: refusal}
+	}
+	if c := b.requireGrant(req); c != "" {
+		return answer{Code: c}
 	}
 	if ok, wait := b.takeRateSlot(); !ok {
 		return answer{Code: codeRateLimited, RetryAfterS: wait}
@@ -336,6 +390,16 @@ var powerVerb = map[string]string{opSystemReboot: verbReboot, opSystemPoweroff: 
 func (b *broker) powerOp(c Caller, req request) answer {
 	if ok, refusal := b.policy.Allow(c, Operation(req.Op), ""); !ok {
 		return answer{Code: refusal}
+	}
+	if c := b.requireGrant(req); c != "" {
+		return answer{Code: c}
+	}
+	// S8: no reboot or shutdown in the first 180 s after boot, so that the
+	// person always has a window to sign in.
+	if up, err := b.admin.boot(); err != nil {
+		return answer{Code: codeInternal}
+	} else if up < bootWindow {
+		return answer{Code: codeTooEarly}
 	}
 	if !b.begin() {
 		return answer{Code: codeBusy}
