@@ -919,6 +919,12 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `updErr.no_space` | Es ist nicht genug Speicherplatz frei. | There is not enough free storage space. |
 | `updErr.current_unhealthy` | Die installierte Version besteht ihre eigene Prüfung nicht. Deshalb startet kein Update. | The installed version does not pass its own health check. So no update starts. |
 | `updErr.cooldown` | Diese Version wurde vor Kurzem zurückgerollt. Versuchen Sie es später erneut. | This version was rolled back a short time ago. Try again later. |
+| `updErr.key_list_invalid` | Die Liste der gültigen Release-Schlüssel lässt sich nicht prüfen. Diese Version wird nicht installiert. | The list of valid release keys could not be verified. This version is not installed. |
+| `updErr.key_list_old` | Die Liste der Release-Schlüssel ist älter als die auf diesem Gerät. Das Gerät behält seine Liste. | The list of release keys is older than the one on this device. The device keeps its list. |
+| `updErr.key_list_conflict` | Eine Liste der Release-Schlüssel passt nicht zu der auf diesem Gerät. Das Gerät behält seine Liste. | A list of release keys does not match the one on this device. The device keeps its list. |
+| `updErr.key_revoked` | Diese Version wurde mit einem Schlüssel signiert, der nicht mehr gültig ist. Sie wird nicht installiert. | This version was signed with a key that is no longer valid. It is not installed. |
+| `updErr.key_scope` | Diese Version wurde mit einem Schlüssel signiert, der sie nicht signieren darf. Sie wird nicht installiert. | This version was signed with a key that may not sign it. It is not installed. |
+| `updErr.component_set_old` | Diese Version bringt ältere privilegierte Komponenten mit als die auf diesem Gerät. Sie wird nicht installiert. | This version brings older privileged components than the ones on this device. It is not installed. |
 | `updErr.io_error` | Beim Lesen oder Schreiben auf dem Gerät ist ein Fehler aufgetreten. | A read or write error occurred on the device. |
 | `updErr.internal` | Ein interner Fehler ist aufgetreten. Versuchen Sie es erneut. | An internal error occurred. Try again. |
 | `updErr.unavailable` | Der Update Helper ist nicht erreichbar. | The update helper cannot be reached. |
