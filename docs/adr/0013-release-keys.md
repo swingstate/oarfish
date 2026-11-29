@@ -204,3 +204,25 @@ Accepted by the owner in chat on 2026-11-28 after the review in chat and the sec
 - **Also applied:** the limits of this ADR as R12 (second review N11); the correction of the host fact in R3; the missing amendments of ADR 0010 U2 and U3 (N4).
 
 Nothing of this is implemented; TR1 implements it. No key was made, read or moved. Nothing is Verified.
+
+## Amendment A2: spike before TR1 (SPK1), the reproducible build
+
+**A2 (SPK1, written 2026-11-29).** The condition of R1 and A1 item 24 (a byte-identical build by the owner) was checked for the two programs of the component set. One Mac, one moment; **no decision is taken here**, and nothing is Verified. No key was read, made or moved.
+
+**Result: the Mac build gives the release's bytes.** From the tag `v0.1.0-alpha.17` (the helper, the broker, `go.mod`, `go.sum` and both build scripts are unchanged up to `main` at `1e64bce`), built on a Mac (Apple silicon, macOS) with the procedure below:
+
+| Program | Bytes | SHA-256 of the Mac build | Release |
+|---|---|---|---|
+| `oarfish-update-helper` | 4,260,000 | `0c6f95d25fbb44d25af6f21a8d96ee9d0d0fa46a99ad4600ec67c32bc3e6400e` | equal |
+| `oarfish-broker` | 3,276,960 | `07e80f81f260b3198c26dd7b86b49621aa384511c8d5d8338b9799012e5ede3a` | equal |
+
+The release value is that of the files in the published bundle `oarfish_0.1.0-alpha.17_linux_arm64.tar.gz`, downloaded anonymously and hashed. The same bytes came out (1) twice with `--twice` (an empty build cache), (2) with an empty module cache, so that the toolchain was downloaded again, and (3) from another checkout path. Nothing had to be changed to get them.
+
+**The Mac build procedure** (for R11 step 10.2):
+
+1. A Go installation on the Mac with the default `GOTOOLCHAIN=auto` (here Go 1.27.3). `go.mod` names `go 1.27.4`, so `go` downloads exactly that toolchain from the module proxy and checks it against the checksum database. No `GOFLAGS` and no other Go variable is set in the environment; `GOARM64` stays at its default `v8.0`.
+2. The source of the commit, for example `git archive <tag> | tar -x -C <empty folder>`. A working tree of the commit gives the same bytes, because the scripts pass `-buildvcs=false` and `-trimpath`.
+3. In that folder: `scripts/build-helper.sh -o <file> --twice` and `scripts/build-broker.sh -o <file> --twice`. The scripts set `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 GOFLAGS=-mod=readonly` and `-ldflags "-s -w"` themselves.
+4. Compare the SHA-256 that the scripts print.
+
+**Limits.** Only the two programs were built; the set hash of R1 does not exist yet (TR1), and the unit texts of the set are copied, not built. One Mac and one toolchain version: a later toolchain or a Mac with other settings is checked again at each signing, as R11 step 10.4 says.

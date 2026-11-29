@@ -141,7 +141,7 @@ So that no device needs the installer again (D-C101 item 1, F-3). With the open 
 3. A worker's request and result do not depend on a living broker: the request is a file the broker writes before the start, the result a file the worker writes; broker and service read the result later (M7).
 4. A worker of 60 minutes is not ended by the broker's `RuntimeMaxSec=300`, because it is its own unit.
 
-If one fails, TR1 stops for an owner decision; the answer must not silently become a capability (ADR 0010 U10).
+If one fails, TR1 stops for an owner decision; the answer must not silently become a capability (ADR 0010 U10). **Results for systemd 257** (Raspberry Pi OS card): [amendment A2](#amendment-a2-spike-before-tr1-spk1-findings); all four hold, and the spike found that `/run` is writable in the broker's sandbox. systemd 255 (Ubuntu card) is still open.
 
 ### S6. OS and kernel updates (OSU1; D-C105 item 6, ORB-OSU-001 to -003)
 
@@ -246,3 +246,55 @@ Accepted by the owner in chat on 2026-11-28 after the review in chat and the sec
 - **Not adopted:** PBKDF2 instead of Argon2id for the verifier (second review, hint).
 
 Nothing of this is implemented. Nothing is Verified.
+
+## Amendment A2: spike before TR1 (SPK1) findings
+
+**A2 (SPK1, written 2026-11-29).** The spike of S5 ran on the reference device with the Raspberry Pi OS card, with throwaway programs and units, as G6.1 and G7.1 did. This amendment records what was observed. **It takes no decision** and changes no sentence of the body; the changes in A2.4 are proposals.
+
+**Evidence label.** Every result is a *Device observation (SPK1)*: throwaway units, one device, one image, one moment, 2026-11-29. It is not the production path: no worker, grant or catalogue code exists, and the real helper and broker were not touched. Nothing is Verified.
+
+### A2.1 Read this first
+
+| # | Finding (device observation, SPK1) | Affects | What it means |
+|---|---|---|---|
+| X1 | **`/run` is writable in the broker's sandbox.** A unit with the `[Service]` lines of `install/oarfish-broker.service` verbatim (root, empty capability set) sees `/run` mounted `rw` and created a file in `/run/systemd/system/` (removed at once). Without `ProtectKernelTunables=yes` and `ProtectControlGroups=yes`, `ProtectSystem=strict` mounts `/run` `ro`; with either of the two it is `rw`. `oarfish.service` also has `/run` mounted `rw`. | P1, ADR 0011 B8 | The broker has a writable path, which P1 and ADR 0011 say it has not. **How much it matters:** the broker can already have systemd start units as root (A1 below), so it gains little beyond the sandbox. `oarfish.service` does not run as root, and file modes still bound what it may write in `/run`. `ReadOnlyPaths=/run` closes it (A2.4). |
+| X2 | `ExecPaths=` on a directory also mounts it `rw` | the spike's method | `/run` is `noexec` on this image, so the throwaway program needed `ExecPaths=`. On a directory it made the directory writable in spite of `ProtectSystem=strict`; on the program file only, the directory stays `ro`. The test units therefore name the program file. |
+| X3 | A unit ended by `RuntimeMaxSec=` is `failed` with `Result=timeout` and stays in `systemctl --failed` until `reset-failed` | S1, S5, ADR 0011 B8 | A worker or broker that reaches its limit shows as a failed unit. |
+| X4 | With `--collect`, a worker that failed is unloaded at once; its `Result=` cannot be read afterwards | S1, S6 | The result file is the only record of a worker's end; a missing file has to mean "ended without a result". |
+| X5 | `DynamicUser=yes` puts `RuntimeDirectory=` under `/run/private/` (root, 0700) with a link in its place | S1 (reading workers without root) | The service user cannot read a result there. |
+
+### A2.2 Device and method
+
+- **Device.** The reference Raspberry Pi Zero 2 W with the Raspberry Pi OS card, release `v0.1.0-alpha.17`; systemd 257 (`257.13-1~deb13u1`); `cgroup_disable=memory` on the kernel command line, so `MemoryMax=` is not enforced (ADR 0011 A4); `/run` is a tmpfs mounted `noexec`; four cores, 425,116 kB `MemTotal`.
+- **Method.** A throwaway Go program (cross-compiled on the development computer, copied to `/run/oarfish-spike/`), throwaway units in `/run/systemd/system/` with the prefix `oarfish-spike-`, folders made by `systemd-tmpfiles --create` with one configuration file in `/run/oarfish-spike/` and no other. The workers were transient units started with `/usr/bin/systemd-run` with a fixed argument list compiled into the program: unit name, `Type=exec`, the broker's hardening lines, `ExecPaths=` for the program file, `ReadOnlyPaths=/run`, `UMask=0027`, `MemoryMax=64M`, `TasksMax=16`, `RuntimeMaxSec=`, `Nice=10`, `IOSchedulingClass=idle`, `--collect`, and for some cases one `ReadWritePaths=`.
+- **The broker test units** are the text of `install/oarfish-broker.service` with only these lines changed, checked with `diff`: `Description=`, `ExecStart=`, `ExecPaths=<program file>` (needed only because `/run` is `noexec`; the real programs are under `/opt` and `/usr/libexec`), and per case `ReadWritePaths=`, `RuntimeDirectory=` with `RuntimeDirectoryMode=0700` and `RuntimeDirectoryPreserve=`, `RuntimeMaxSec=30` instead of 300. Every unit except the one for A1 also had `ReadOnlyPaths=/run` (X1), so that writing depended on the line of the case.
+- **The service-user probe** is the `[Service]` part of `install/oarfish.service` with `User=oarfish`, without `StateDirectory=`, `CacheDirectory=`, `RuntimeDirectory=` and `Restart=` (they would have touched the real folders of the service).
+- **Not in the spike list, added:** one reading worker with `DynamicUser=yes` that got its request through `LoadCredential=` (A2.3, extra).
+- **End state.** No `oarfish-spike` unit or file, `/run/oarfish-spike` absent, 0 failed units, `/healthz` reports `0.1.0-alpha.17` with the same process as before.
+
+### A2.3 Verdicts
+
+| Item of S5 | Verdict (SPK1, systemd 257) | Evidence (device observation, SPK1) |
+|---|---|---|
+| 1. `systemd-run` from the broker's sandbox | **Holds, without a relaxation** | From the verbatim sandbox (`Uid` 0, `CapEff` and `CapBnd` 0, `NoNewPrivs` 1, `Seccomp` 2): `systemd-run` exit 0, "Running as unit: oarfish-spike-w-plain.service", 318 to 352 ms, `ru_maxrss` of the `systemd-run` child 7,400 to 7,504 kB. No capability, address family, path or D-Bus change was needed, as for `systemctl` in G7.1 (ADR 0011 A2.3, A-09, A-10). The worker is `Transient=yes` with its own control group, `/system.slice/oarfish-spike-w-plain.service`; it ran with `Uid` 0 and an empty capability set. |
+| 2. Grant directory across the broker's end | **Holds, both ways** | `RuntimeDirectory=` with `RuntimeDirectoryPreserve=yes`: the folder (root, 0700) and its grant files remain after an exit with success and after the stop by `RuntimeMaxSec=30` (`Result=timeout`, signal 15), and a later start keeps the files and adds its own. The control without `RuntimeDirectoryPreserve=` was removed at the exit, as M7 expected. A folder made by `systemd-tmpfiles` (root, 0700) with `ReadWritePaths=`: the same results. The service user can see that both folders exist (their parent is 0755) but cannot list them ("permission denied"). |
+| 3. Request and result without a living broker | **Holds** | The broker unit wrote the request (`-rw------- root:root`, in a folder root 0700), started the worker and exited (`Deactivated successfully` 4 ms after `systemd-run` returned). The worker read the request after that, wrote its result into a folder `2750 root:oarfish` (`-rw-r----- root:oarfish`; the group comes from the setgid folder, without a capability), and ended. A new start of the broker unit read the result. The service user could list and read the result folder; it could not enter the request folder ("permission denied"). |
+| 4. A worker longer than the broker's `RuntimeMaxSec` | **Holds** | The broker unit (`RuntimeMaxSec=30`) started a worker of 60 s and one of 150 s (both `RuntimeMaxSec=90`) and blocked. At 30 s systemd stopped the broker unit only ("reached runtime time limit", `Result=timeout`). The first worker ran on and wrote its result at 60 s; the second was stopped by its own limit at 90 s (`Result=timeout`) and wrote none (X4). The end of the starting unit does nothing to its workers. |
+| Memory of a worker | One reading | The throwaway worker (a Go program that only reads, waits and writes) peaked at 2,692 to 2,876 kB `VmHWM`; `MemoryCurrent` is not available (`cgroup_disable=memory`). The memory of a real worker, for example `apt`, is OSU1's. |
+| Extra: reading worker with `DynamicUser=yes` | **Works, with X5** | Started by the broker unit like the others: the worker ran as a dynamic uid with no capability, read the request from `$CREDENTIALS_DIRECTORY/req` (`LoadCredential=` of the root-only request file, given to it as `-r--r----- root:root`), and wrote its result into its `RuntimeDirectory=`, which systemd put under `/run/private/` (root, 0700) with `RuntimeDirectoryPreserve=yes`. The service user cannot read it there. |
+
+### A2.4 Proposed changes (proposal, not applied)
+
+- **P-SPK1-1 (X1).** TR1 adds `ReadOnlyPaths=/run` to the broker's unit and to every worker's argument list, and names the writable paths under `/run` with `ReadWritePaths=` or `RuntimeDirectory=`. Observed: with it, `/run` is `ro`, a named folder stays `rw`, and `systemd-run` works from inside. Whether the same line goes into `oarfish.service` and the helper's unit is a question for the owner. The service's `RuntimeDirectory=oarfish` would stay writable, as `RuntimeDirectory=` did in this spike; that is not checked for the service.
+- **P-SPK1-2 (S3 item 2, S5).** The grant directory is a `RuntimeDirectory=oarfish-broker/grants` of the broker with `RuntimeDirectoryMode=0700` and `RuntimeDirectoryPreserve=yes`. It needs no tmpfiles file and no new root-level file. A reboot still empties it, as S3 requires.
+- **P-SPK1-3 (S1, S6).** A worker's result is a file in a setgid folder `root:oarfish` 2750, written with `UMask=0027`; a missing file after the end of the unit means "ended without a result" (X4). The unit's `Result=` is not relied on.
+- **P-SPK1-4 (S1, reading workers without root).** A worker with `DynamicUser=yes` gets its request through `LoadCredential=` and writes its result to standard output or to a path its broker reads, not to its `RuntimeDirectory=` (X5). Alternative: such workers stay root with an empty capability set, as the spike's other workers did.
+- **P-SPK1-5 (X3).** The broker exits before its `RuntimeMaxSec=` when it is idle, so a broker that reaches the limit is an error that shows as a failed unit; the page of the service list then shows it as failed, which is intended.
+
+### A2.5 What was not verified
+
+- systemd 255 (Ubuntu card): none of the items. It stays open before TR1 is merged.
+- The production path: no broker with workers, no grant code, no catalogue, no real worker class, no `apt` worker and its memory.
+- `MemoryMax=` of a worker (not enforced on this image), `systemd-analyze security` of a worker.
+- The behaviour at a reboot (grants gone) was not observed; `/run` is a tmpfs, so it is expected.
+- Whether `ReadOnlyPaths=/run` changes anything else in the broker or in the service.
