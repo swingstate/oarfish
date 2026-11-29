@@ -64,7 +64,7 @@ jobs:
         run: go test -count=1 -run '^TestHashMemoryIsReturnedToTheOS$' -v ./internal/auth
       # Short fuzz runs of the parsers that read untrusted system files.
       # The seed corpora also run as ordinary tests in the step above.
-      - name: Fuzz the detection, metrics, password-hash, update-helper request, update service and release-verification parsers
+      - name: Fuzz the detection, metrics, password-hash, update-helper request, update service, release-verification, key-list and roots parsers
         working-directory: backend
         run: |
           go test -run '^$' -fuzz '^FuzzParseOSRelease$' -fuzztime 5s ./internal/platform/operating_system
@@ -79,9 +79,10 @@ jobs:
           for f in FuzzHelperResponse FuzzReleaseList FuzzPlainNotes; do
             go test -run '^$' -fuzz "^${f}\$" -fuzztime 5s ./internal/updater
           done
-          for f in FuzzParseSignature FuzzParseChecksums FuzzParseManifest FuzzVersion FuzzInspectTar; do
+          for f in FuzzParseSignature FuzzParseChecksums FuzzParseManifest FuzzVersion FuzzInspectTar FuzzParseKeyList FuzzParseRootChange FuzzVerifyKeyList; do
             go test -run '^$' -fuzz "^${f}\$" -fuzztime 5s ./internal/relverify
           done
+          go test -run '^$' -fuzz '^FuzzParseRoots$' -fuzztime 5s ./internal/trustkey
       # ADR 0009 E1: golang.org/x/crypto/argon2 is the only third-party package
       # (TestArchitectureOnlyArgon2FromXCrypto checks the imports); here the
       # compiler's own view of the release target confirms it.
@@ -264,7 +265,7 @@ jobs:
           shellcheck -s sh install/install.sh scripts/installer-container/run.sh scripts/installer-container/systemctl-stub.sh
           # The repository's bash scripts: warnings and errors.
           shellcheck -x -S warning scripts/*.sh
-      - name: Installer embeds the committed release key
+      - name: Installer embeds the committed root keys
         run: scripts/check-installer-key.sh
       - name: Systemd unit passes systemd-analyze verify
         run: |
@@ -302,7 +303,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: The helper embeds the committed release key
+      - name: The helper and the service embed the committed root keys
         run: scripts/check-helper-key.sh
       - name: Required and forbidden directives in the three units
         run: scripts/check-units.sh
@@ -381,16 +382,14 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends qemu-user-static binfmt-support
-      - name: Throwaway-signed release with the real arm64 binary
+      - name: Release with the real arm64 binary, signed with throwaway roots, list, release and component keys
         run: |
           rel="$RUNNER_TEMP/release"
-          scripts/release-bundle.sh -o "$rel"
-          scripts/make-checksums.sh "$rel"
-          scripts/sign-release.sh --ephemeral "$RUNNER_TEMP/throwaway.pub" "$rel"
-          scripts/verify-release.sh "$rel" "$RUNNER_TEMP/throwaway.pub"
-          scripts/make-test-installer.sh "$(jq -r .version "$rel/manifest.json")" "$RUNNER_TEMP/throwaway.pub" "$RUNNER_TEMP/test-install.sh"
+          scripts/make-test-release.sh "$rel" "$RUNNER_TEMP/keys"
+          scripts/verify-release.sh "$rel" "$RUNNER_TEMP/keys/roots.pub"
+          scripts/make-test-installer.sh "$(jq -r .version "$rel/manifest.json")" "$RUNNER_TEMP/keys/roots.pub" "$RUNNER_TEMP/test-install.sh"
       - name: Run the installer in the container
-        run: scripts/test-installer-container.sh "${{ matrix.image }}" "$RUNNER_TEMP/release" "$RUNNER_TEMP/test-install.sh"
+        run: scripts/test-installer-container.sh "${{ matrix.image }}" "$RUNNER_TEMP/release" "$RUNNER_TEMP/test-install.sh" "$RUNNER_TEMP/keys"
 
   # ORB-SEC-009 is SOLL. These checks run on every change; findings fail the job.
   security:

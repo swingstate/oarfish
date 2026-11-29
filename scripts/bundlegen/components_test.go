@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -24,21 +25,41 @@ func armELF() []byte {
 	return b
 }
 
-const testKeyID = "0123456789abcdef"
+// testKeyID is the key id of an unsigned set; signed sets are built by
+// signedComponentsInput (trust_test.go) with throwaway keys.
+const testKeyID = unsignedKeyID
+
+// testSetData are the seven linked files of a component set.
+func testSetData() map[string][]byte {
+	return map[string][]byte{
+		helperName:         armELF(),
+		helperServiceName:  []byte("[Service]\n# helper\n"),
+		helperSocketName:   []byte("[Socket]\n"),
+		recoverServiceName: []byte("[Service]\n# recover\n"),
+		brokerName:         append(armELF(), "broker"...),
+		brokerServiceName:  []byte("[Service]\n# broker\n"),
+		brokerSocketName:   []byte("[Socket]\n# broker\n"),
+	}
+}
+
+// setInput turns file data into a component set input: 0755 for an ELF
+// program, 0644 for everything else.
+func setInput(data map[string][]byte) *componentsInput {
+	c := &componentsInput{Data: data, KeyID: unsignedKeyID, Protocol: 1, RootsVersion: 1}
+	for n, b := range data {
+		mode := int64(0o644)
+		if checkARM64ELF(b) == nil || n == helperName || n == brokerName {
+			mode = 0o755
+		}
+		c.Files = append(c.Files, setFile{name: n, mode: mode, sha: sum(b)})
+	}
+	sort.Slice(c.Files, func(i, j int) bool { return c.Files[i].name < c.Files[j].name })
+	return c
+}
 
 func componentsTestInput() bundleInput {
 	in := testInput()
-	in.Components = &componentsInput{
-		Helper:         armELF(),
-		HelperService:  []byte("[Service]\n# helper\n"),
-		HelperSocket:   []byte("[Socket]\n"),
-		RecoverService: []byte("[Service]\n# recover\n"),
-		Broker:         append(armELF(), "broker"...),
-		BrokerService:  []byte("[Service]\n# broker\n"),
-		BrokerSocket:   []byte("[Socket]\n# broker\n"),
-		KeyID:          testKeyID,
-		Protocol:       1,
-	}
+	in.Components = setInput(testSetData())
 	return in
 }
 
@@ -58,9 +79,11 @@ func filesOf(in bundleInput) []rawFile {
 		{"oarfish.service", 0o644, in.Unit},
 	}
 	if c := in.Components; c != nil {
-		data := c.files()
-		for _, f := range componentLayout {
-			fs = append(fs, rawFile{f.name, f.mode, data[f.name]})
+		for _, f := range c.Files {
+			fs = append(fs, rawFile{f.name, f.mode, c.Data[f.name]})
+		}
+		if c.SetNumber > 0 {
+			fs = append(fs, rawFile{setSignatureName, 0o644, c.SetSig})
 		}
 	}
 	return fs
@@ -285,7 +308,8 @@ func TestComponentsBundleLayoutAndManifest(t *testing.T) {
 	if mf.SchemaVersion != 1 {
 		t.Errorf("schema_version %d, want 1", mf.SchemaVersion)
 	}
-	if mf.Components == nil || mf.Components.KeyID != testKeyID || mf.Components.Protocol != 1 {
+	if mf.Components == nil || mf.Components.KeyID != testKeyID || mf.Components.Protocol != 1 || mf.Components.RootsVersion != 1 ||
+		mf.Components.SetNumber != 0 || len(mf.Components.Files) != 7 {
 		t.Errorf("components = %+v", mf.Components)
 	}
 	modes := map[string]string{}
@@ -374,16 +398,36 @@ func TestBuildBundleWritesOptionalRequirements(t *testing.T) {
 // --- the components set is all or nothing -----------------------------------
 
 func TestBuildBundleRejectsIncompleteComponents(t *testing.T) {
+	without := func(name string) func(*componentsInput) {
+		return func(c *componentsInput) {
+			d := testSetData()
+			delete(d, name)
+			*c = *setInput(d)
+		}
+	}
 	for name, mut := range map[string]func(*componentsInput){
-		"no helper":          func(c *componentsInput) { c.Helper = nil },
-		"no helper service":  func(c *componentsInput) { c.HelperService = nil },
-		"no helper socket":   func(c *componentsInput) { c.HelperSocket = nil },
-		"no recover service": func(c *componentsInput) { c.RecoverService = nil },
+		"no helper":          without(helperName),
+		"no helper service":  without(helperServiceName),
+		"no helper socket":   without(helperSocketName),
+		"no recover service": without(recoverServiceName),
 		"no key id":          func(c *componentsInput) { c.KeyID = "" },
-		"key id uppercase":   func(c *componentsInput) { c.KeyID = strings.ToUpper(testKeyID) },
+		"key id uppercase":   func(c *componentsInput) { c.KeyID = "0123456789ABCDEF" },
 		"protocol 0":         func(c *componentsInput) { c.Protocol = 0 },
-		"helper not ELF":     func(c *componentsInput) { c.Helper = []byte("#!/bin/sh\n") },
-		"helper for x86-64":  func(c *componentsInput) { c.Helper = append([]byte(nil), armELF()...); c.Helper[18] = 0x3e },
+		"roots version 0":    func(c *componentsInput) { c.RootsVersion = 0 },
+		"helper not ELF":     func(c *componentsInput) { c.Data[helperName] = []byte("#!/bin/sh\n") },
+		"helper for x86-64":  func(c *componentsInput) { b := armELF(); b[18] = 0x3e; c.Data[helperName] = b },
+		"helper mode 0644": func(c *componentsInput) {
+			for i := range c.Files {
+				if c.Files[i].name == helperName {
+					c.Files[i].mode = 0o644
+				}
+			}
+		},
+		"a number without a signature": func(c *componentsInput) { c.SetNumber = 3 },
+		"a name outside the pattern": func(c *componentsInput) {
+			c.Files = append(c.Files, setFile{"evil", 0o644, sum([]byte("x"))})
+			c.Data["evil"] = []byte("x")
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			in := componentsTestInput()
@@ -392,6 +436,34 @@ func TestBuildBundleRejectsIncompleteComponents(t *testing.T) {
 				t.Fatal("incomplete components input produced a bundle")
 			}
 		})
+	}
+}
+
+// The open form: further files of the pattern and catalogue.json join the set.
+func TestBundleOpenSet(t *testing.T) {
+	d := testSetData()
+	d["oarfish-worker"] = append(armELF(), "worker"...)
+	d[catalogueName] = []byte("{}\n")
+	in := testInput()
+	in.Components = setInput(d)
+	tgz, mf, err := buildBundle(in)
+	must(t, err)
+	if len(mf.Components.Files) != 9 || !sort.StringsAreSorted(mf.Components.Files) {
+		t.Fatalf("files %v", mf.Components.Files)
+	}
+	names := strings.Join(tarNames(t, tgz), ",")
+	if !strings.Contains(names, "/oarfish-worker,") || !strings.Contains(names, "/catalogue.json,") {
+		t.Fatalf("entries %s", names)
+	}
+	dir := packRelease(t, in, filesOf(in), nil)
+	must(t, checkRelease(dir))
+	// seventeen set files
+	for i := 0; i < 8; i++ {
+		d["oarfish-x"+strings.Repeat("y", i)] = []byte("x")
+	}
+	in.Components = setInput(d)
+	if _, _, err := buildBundle(in); err == nil {
+		t.Fatal("seventeen set files accepted")
 	}
 }
 
@@ -406,15 +478,18 @@ func bundleArgs(t *testing.T, out string) []string {
 		return p
 	}
 	c := in.Components
+	setDir := filepath.Join(src, "set")
+	must(t, os.Mkdir(setDir, 0o755))
+	for _, f := range c.Files {
+		p := filepath.Join(setDir, f.name)
+		must(t, os.WriteFile(p, c.Data[f.name], 0o644))
+		must(t, os.Chmod(p, os.FileMode(f.mode)))
+	}
 	return []string{
 		"-binary", write("oarfish", in.Binary), "-license", write("LICENSE", in.License),
 		"-notices", write("NOTICES", in.Notices), "-unit", write("unit", in.Unit),
 		"-version", in.Version, "-commit", in.Commit, "-epoch", fmt.Sprint(in.Epoch), "-out", out,
-		"-helper", write("helper", c.Helper), "-helper-service", write("hs", c.HelperService),
-		"-helper-socket", write("hk", c.HelperSocket), "-recover-service", write("rs", c.RecoverService),
-		"-broker", write("broker", c.Broker), "-broker-service", write("bs", c.BrokerService),
-		"-broker-socket", write("bk", c.BrokerSocket),
-		"-components-protocol", "1", "-components-key-id", testKeyID,
+		"-components-dir", setDir, "-components-protocol", "1", "-roots-version", "1",
 	}
 }
 
@@ -436,8 +511,7 @@ func TestBundleCommandLineBuildsComponentsBundle(t *testing.T) {
 }
 
 func TestBundleCommandLineRejectsPartialComponents(t *testing.T) {
-	flags := map[string]int{"-helper": 2, "-helper-service": 2, "-helper-socket": 2, "-recover-service": 2,
-		"-broker": 2, "-broker-service": 2, "-broker-socket": 2, "-components-protocol": 2, "-components-key-id": 2}
+	flags := map[string]int{"-components-dir": 2, "-components-protocol": 2, "-roots-version": 2}
 	for flagName := range flags {
 		t.Run("without "+flagName, func(t *testing.T) {
 			out := filepath.Join(t.TempDir(), "out")
@@ -482,7 +556,10 @@ func ptr[T any](v T) *T { return &v }
 func TestCheckRejectsWrongShape(t *testing.T) {
 	legacy, comps := testInput(), componentsTestInput()
 	noComponents := func(m *Manifest) { m.Components = nil }
-	withComponents := func(m *Manifest) { m.Components = &Components{KeyID: testKeyID, Protocol: 1} }
+	withComponents := func(m *Manifest) {
+		_, cm, _ := buildBundle(componentsTestInput())
+		m.Components = cm.Components
+	}
 
 	type tc struct {
 		name  string
@@ -559,7 +636,7 @@ func TestBuildBundleRejectsBadBroker(t *testing.T) {
 	for name, data := range map[string][]byte{"empty": nil, "shell script": []byte("#!/bin/sh\n"), "x86-64": func() []byte { b := armELF(); b[18] = 0x3e; return b }()} {
 		t.Run(name, func(t *testing.T) {
 			in := componentsTestInput()
-			in.Components.Broker = data
+			in.Components.Data[brokerName] = data
 			if _, _, err := buildBundle(in); err == nil || !strings.Contains(err.Error(), brokerName) {
 				t.Fatalf("err = %v, want an error naming %s", err, brokerName)
 			}
@@ -567,11 +644,7 @@ func TestBuildBundleRejectsBadBroker(t *testing.T) {
 	}
 	for _, unit := range []string{brokerServiceName, brokerSocketName} {
 		in := componentsTestInput()
-		if unit == brokerServiceName {
-			in.Components.BrokerService = nil
-		} else {
-			in.Components.BrokerSocket = nil
-		}
+		in.Components.Data[unit] = nil
 		if _, _, err := buildBundle(in); err == nil || !strings.Contains(err.Error(), unit) {
 			t.Fatalf("empty %s: err = %v", unit, err)
 		}
@@ -583,14 +656,22 @@ func TestCheckRejectsBadComponentsObject(t *testing.T) {
 		edit func(*Manifest)
 		want string
 	}{
-		"key id uppercase":    {func(m *Manifest) { m.Components.KeyID = strings.ToUpper(testKeyID) }, "components.key_id"},
+		"key id uppercase":    {func(m *Manifest) { m.Components.KeyID = "0123456789ABCDEF" }, "components.key_id"},
 		"key id 15 digits":    {func(m *Manifest) { m.Components.KeyID = testKeyID[:15] }, "components.key_id"},
 		"key id 17 digits":    {func(m *Manifest) { m.Components.KeyID = testKeyID + "0" }, "components.key_id"},
 		"key id not hex":      {func(m *Manifest) { m.Components.KeyID = "0123456789abcdeg" }, "components.key_id"},
 		"key id empty":        {func(m *Manifest) { m.Components.KeyID = "" }, "components.key_id"},
 		"protocol 0":          {func(m *Manifest) { m.Components.Protocol = 0 }, "components.protocol"},
 		"protocol negative":   {func(m *Manifest) { m.Components.Protocol = -1 }, "components.protocol"},
-		"requires newer than": {func(m *Manifest) { m.Requirements.HelperProtocol = ptr(2) }, "greater than components.protocol"},
+		"roots version 0":     {func(m *Manifest) { m.Components.RootsVersion = 0 }, "roots_version"},
+		"set number negative": {func(m *Manifest) { m.Components.SetNumber = -1 }, "set_number"},
+		"unsigned, a key id":  {func(m *Manifest) { m.Components.KeyID = "0123456789abcdef" }, "unsigned set"},
+		"files not sorted": {func(m *Manifest) {
+			f := m.Components.Files
+			f[0], f[1] = f[1], f[0]
+		}, "not sorted"},
+		"a file name outside the pattern": {func(m *Manifest) { m.Components.Files = append(m.Components.Files, "zz") }, "not a set name"},
+		"requires newer than":             {func(m *Manifest) { m.Requirements.HelperProtocol = ptr(2) }, "greater than components.protocol"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			wantRejected(t, checkRelease(packRelease(t, componentsTestInput(), filesOf(componentsTestInput()), tc.edit)), tc.want)

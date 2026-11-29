@@ -8,10 +8,12 @@
 #   sudo sh install.sh --dry-run        # prints what would happen, changes nothing
 #   sudo sh install.sh
 #
-# What it does, in this order (specification 9.4): checks the system, downloads
-# checksums.txt and its signature, VERIFIES THE ED25519 SIGNATURE with the system
-# openssl and the public key embedded below, downloads the bundle and manifest,
-# verifies their SHA-256 against the signed checksums.txt, and only then creates
+# What it does, in this order (specification 9.4): checks the system, downloads the
+# list of valid release keys and VERIFIES IT WITH TWO OF THE THREE ROOT KEYS embedded
+# below (Ed25519, with the system openssl; ADR 0013), downloads checksums.txt and its
+# signature and verifies it with the release key of that list, downloads the bundle and
+# manifest, verifies their SHA-256 against the signed checksums.txt and the signature of
+# the component set with the component key of the list, and only then creates
 # the service user and directories, installs the release to
 # /opt/oarfish/releases/<version>, switches /opt/oarfish/current atomically,
 # installs the systemd unit, starts the service and checks /healthz.
@@ -51,9 +53,17 @@ umask 022
 OARFISH_REPO='swingstate/oarfish'
 # Replaced by scripts/stamp-installer.sh with the release version at build time.
 OARFISH_STAMPED_VERSION='@@OARFISH_VERSION@@'
-# Public release key, the second line of release/oarfish-release.pub (ADR 0005).
-OARFISH_KEY_ID='11F1C52777090BFC'
-OARFISH_PUBKEY='RWT8Cwl3J8XxETRSvWsyNWIiVFVSOYnaL9IiJk0ylKyklmYUsRZ+1w6p'
+# The root keys of release/oarfish-roots.pub (ADR 0013 R6), "<key id>:<key line>" each:
+# a key list is valid when OARFISH_ROOT_THRESHOLD different roots signed it, and the
+# release key and the component key come from it. scripts/check-installer-key.sh keeps
+# these equal to the roots file.
+OARFISH_ROOTS_VERSION='1'
+OARFISH_ROOT_THRESHOLD='2'
+OARFISH_ROOT_KEYS='10D92EDB5C1AEA1A:RWQa6hpc2y7ZEK82AjvqhoKQDFC1MpK8hv35f5qyE21ynFQiE8bVX3tJ 2C7310B6ED516135:RWQ1YVHtthBzLBBDhgLhF6kVl6fmG8JfuG+woi+aGvNbe4T9EgcTEI/S 72AD771490F7A0AB:RWSroPeQFHetcgbNxyI/c7WT5B8Y8j1oRG+lH1E6Anz/MB0tR3/lDs0j'
+# The lowest key list version and component set number accepted (R4, R1): those of this
+# installer's release (scripts/check-release-keys.sh). An older list or set is refused.
+OARFISH_MIN_LIST_VERSION='0'
+OARFISH_MIN_SET_NUMBER='0'
 
 SERVICE_USER='oarfish'
 LISTEN_ADDR='127.0.0.1:8484'
@@ -88,7 +98,8 @@ MULTI_WANTS=$UNIT_DIR/multi-user.target.wants
 SOCKETS_WANTS=$UNIT_DIR/sockets.target.wants
 # Link targets are written as on the real system, without the test root.
 REAL_OPT=/opt/oarfish
-# The component set (ADR 0010 A20): the helper and its units, the broker and its units.
+# The files of the component set that the links name (ADR 0010 A20): the helper and its
+# units, the broker and its units. A set has these and may have more (ADR 0014 S5).
 COMP_FILES='oarfish-update-helper oarfish-update-helper.socket oarfish-update-helper.service oarfish-update-recover.service oarfish-broker oarfish-broker.socket oarfish-broker.service'
 
 OPENSSL=openssl
@@ -231,23 +242,29 @@ require_root() {
   fi
 }
 
-# ---- signature verification (ADR 0006) -------------------------------------
-# The public key is a constant of this script. The 42-byte minisign key is
-# 'Ed' + 8-byte key id + 32-byte Ed25519 key; wrapped in the fixed 12-byte
-# SubjectPublicKeyInfo header it becomes a DER key that openssl reads.
-prepare_key() {
-  printf '%s' "$OARFISH_PUBKEY" | base64 -d > "$WORK/key.bin" 2>/dev/null || die "internal error: embedded key is not valid base64."
-  [ "$(wc -c < "$WORK/key.bin" | tr -d ' ')" = 42 ] || die "internal error: embedded key has the wrong length."
-  [ "$(od -An -tx1 -N2 "$WORK/key.bin" | tr -d ' \n')" = 4564 ] || die "internal error: embedded key is not an Ed25519 minisign key."
-  KEY_ID_LE=$(od -An -tx1 -j2 -N8 "$WORK/key.bin" | tr -d ' \n')
-  # minisign prints the key id with the bytes reversed.
-  KEY_ID_SHOWN=$(printf '%s' "$KEY_ID_LE" | sed 's/\(..\)\(..\)\(..\)\(..\)\(..\)\(..\)\(..\)\(..\)/\8\7\6\5\4\3\2\1/' | tr 'a-f' 'A-F')
-  [ "$KEY_ID_SHOWN" = "$OARFISH_KEY_ID" ] || die "internal error: embedded key does not match key id $OARFISH_KEY_ID."
-  { printf '\060\052\060\005\006\003\053\145\160\003\041\000'; tail -c 32 "$WORK/key.bin"; } > "$WORK/key.der"
+# ---- signature verification (ADR 0006, ADR 0013) ----------------------------
+# key_der LINE NAME: the 42-byte minisign key of LINE ('Ed' + 8-byte key id + 32-byte
+# Ed25519 key), wrapped in the fixed 12-byte SubjectPublicKeyInfo header, as the DER key
+# $WORK/NAME.der that openssl reads. Prints the id bytes in file order.
+key_der() {
+  printf '%s' "$1" | base64 -d > "$WORK/$2.bin" 2>/dev/null || return 1
+  [ "$(wc -c < "$WORK/$2.bin" | tr -d ' ')" = 42 ] || return 1
+  [ "$(od -An -tx1 -N2 "$WORK/$2.bin" | tr -d ' \n')" = 4564 ] || return 1
+  { printf '\060\052\060\005\006\003\053\145\160\003\041\000'; tail -c 32 "$WORK/$2.bin"; } > "$WORK/$2.der"
+  od -An -tx1 -j2 -N8 "$WORK/$2.bin" | tr -d ' \n'
 }
 
-# verify_signature FILE SIGFILE: success only for a legacy-mode ('Ed') minisign
-# signature made by the embedded key over exactly the bytes of FILE. The trusted
+# minisign prints a key id with the bytes reversed, in upper case.
+shown_id() { printf '%s' "$1" | sed 's/\(..\)\(..\)\(..\)\(..\)\(..\)\(..\)\(..\)\(..\)/\8\7\6\5\4\3\2\1/' | tr 'a-f' 'A-F'; }
+
+sig_id() { # sig_id SIGFILE: the printed key id of a legacy-mode signature file
+  printf '%s' "$(sed -n 2p "$1")" | base64 -d > "$WORK/sigid.bin" 2>/dev/null || return 1
+  [ "$(wc -c < "$WORK/sigid.bin" | tr -d ' ')" = 74 ] || return 1
+  shown_id "$(od -An -tx1 -j2 -N8 "$WORK/sigid.bin" | tr -d ' \n')"
+}
+
+# verify_signature FILE SIGFILE DER IDBYTES: success only for a legacy-mode ('Ed')
+# minisign signature made by that key over exactly the bytes of FILE. The trusted
 # comment is ignored, as ADR 0005 requires of a verifier that does not check it.
 verify_signature() {
   vdir=$(mktemp -d "$WORK/verify.XXXXXX") || return 1
@@ -256,19 +273,103 @@ verify_signature() {
   printf '%s' "$sig_b64" | base64 -d > "$vdir/sig.bin" 2>/dev/null || return 1
   [ "$(wc -c < "$vdir/sig.bin" | tr -d ' ')" = 74 ] || return 1
   [ "$(od -An -tx1 -N2 "$vdir/sig.bin" | tr -d ' \n')" = 4564 ] || return 1
-  [ "$(od -An -tx1 -j2 -N8 "$vdir/sig.bin" | tr -d ' \n')" = "$KEY_ID_LE" ] || return 1
+  [ "$(od -An -tx1 -j2 -N8 "$vdir/sig.bin" | tr -d ' \n')" = "$4" ] || return 1
   tail -c 64 "$vdir/sig.bin" > "$vdir/sig.raw"
-  "$OPENSSL" pkeyutl -verify -pubin -inkey "$WORK/key.der" -keyform DER -rawin \
+  "$OPENSSL" pkeyutl -verify -pubin -inkey "$3" -keyform DER -rawin \
     -in "$1" -sigfile "$vdir/sig.raw" >/dev/null 2>&1
 }
 
 # Negative control: a file with its first byte changed must be rejected. If it
 # is not, this openssl does not really verify and nothing it says can be trusted.
-verifier_self_test() {
+verifier_self_test() { # verifier_self_test FILE SIGFILE DER IDBYTES
   { printf '#'; tail -c +2 "$1"; } > "$WORK/modified.txt"
-  if verify_signature "$WORK/modified.txt" "$2"; then
+  if verify_signature "$WORK/modified.txt" "$2" "$3" "$4"; then
     die "the signature verifier accepted a modified file. Refusing to continue: this openssl cannot be trusted."
   fi
+}
+
+# The list of valid release keys (ADR 0013 R2) in its canonical layout, one key per
+# line. list_key ID SCOPE WHAT prints the key line of ID if the list allows it to sign
+# WHAT; otherwise it fails with the reason (in a command substitution: || exit 1).
+list_key() {
+  entry=$(grep -E "^    \{\"key_id\": \"$1\", \"public_key\": \"[A-Za-z0-9+/=]{56}\", \"scope\": \"[a-z][a-z0-9_]*\", \"status\": \"(valid|revoked)\"\},?\$" "$WORK/release-keys.json") \
+    || die "$3 was signed by the key $1, which is not in the list of valid release keys. Nothing was changed."
+  [ "$(printf '%s\n' "$entry" | wc -l | tr -d ' ')" = 1 ] || die "the list of release keys names $1 twice. Nothing was changed."
+  scope=$(printf '%s' "$entry" | sed 's/.*"scope": "\([a-z0-9_]*\)".*/\1/')
+  [ "$scope" = "$2" ] || die "$3 was signed by the key $1, which may not sign it (its scope is $scope). Nothing was changed."
+  case $entry in *'"status": "valid"'*) ;; *) die "$3 was signed by the key $1, which is revoked. Nothing was changed." ;; esac
+  printf '%s' "$entry" | sed 's/.*"public_key": "\([A-Za-z0-9+\/=]*\)".*/\1/'
+}
+
+# The list with OARFISH_ROOT_THRESHOLD different roots (two of three), its version
+# against this installer's minimum (RK9), then the release key from it.
+verify_key_list() {
+  fetch release-keys.json
+  signed=0
+  checked=0
+  n=0
+  for r in $OARFISH_ROOT_KEYS; do
+    n=$((n + 1))
+    id=${r%%:*}
+    idb=$(key_der "${r#*:}" "root$n") || die "internal error: embedded root key $id is not a minisign Ed25519 key."
+    [ "$(shown_id "$idb")" = "$id" ] || die "internal error: embedded root key does not match its id $id."
+    fetch_optional "release-keys.json.sig.$id" || continue
+    if [ "$checked" = 0 ]; then
+      verifier_self_test "$WORK/release-keys.json" "$WORK/release-keys.json.sig.$id" "$WORK/root$n.der" "$idb"
+      checked=1
+    fi
+    if verify_signature "$WORK/release-keys.json" "$WORK/release-keys.json.sig.$id" "$WORK/root$n.der" "$idb"; then
+      signed=$((signed + 1))
+      LIST_SIGS="$LIST_SIGS release-keys.json.sig.$id"
+    fi
+  done
+  [ "$signed" -ge "$OARFISH_ROOT_THRESHOLD" ] \
+    || die "KEY LIST VERIFICATION FAILED: release-keys.json is signed by $signed of the root keys of this installer, $OARFISH_ROOT_THRESHOLD are needed. Nothing was changed."
+  LIST_VERSION=$(sed -n 's/^  "list_version": \([1-9][0-9]\{0,9\}\),$/\1/p' "$WORK/release-keys.json")
+  [ -n "$LIST_VERSION" ] && [ "$(sed -n 2p "$WORK/release-keys.json")" = '  "schema_version": 1,' ] \
+    && [ "$(sed -n 4p "$WORK/release-keys.json")" = "  \"roots_version\": $OARFISH_ROOTS_VERSION," ] \
+    || die "release-keys.json is not a key list of these root keys in the expected layout. Nothing was changed."
+  [ "$LIST_VERSION" -ge "$OARFISH_MIN_LIST_VERSION" ] \
+    || die "release-keys.json has the list version $LIST_VERSION, older than $OARFISH_MIN_LIST_VERSION, the one this installer knows. Nothing was changed."
+  say "    key list OK (version $LIST_VERSION, signed by $signed root keys, verified with $OPENSSL_VERSION)"
+}
+
+verify_release_key() {
+  REL_ID=$(sig_id "$WORK/checksums.txt.sig") || die "checksums.txt.sig is not a minisign signature. Nothing was changed."
+  rel_line=$(list_key "$REL_ID" release "This release") || exit 1
+  rel_idb=$(key_der "$rel_line" release) || die "the list names a release key that is not a minisign Ed25519 key. Nothing was changed."
+  [ "$(shown_id "$rel_idb")" = "$REL_ID" ] || die "the list names the key $REL_ID with another key. Nothing was changed."
+  verifier_self_test "$WORK/checksums.txt" "$WORK/checksums.txt.sig" "$WORK/release.der" "$rel_idb"
+  verify_signature "$WORK/checksums.txt" "$WORK/checksums.txt.sig" "$WORK/release.der" "$rel_idb" \
+    || die "SIGNATURE VERIFICATION FAILED for checksums.txt. This release was not signed with the release key $REL_ID of the list. Nothing was changed."
+  say "    signature OK (release key $REL_ID, Ed25519, verified with $OPENSSL_VERSION)"
+}
+
+# The component set (ADR 0013 R1): the SHA-256 over the sorted lines "<name> <mode>
+# <sha256>" of every set file, signed as the line "component-set <number> <hash>" by a
+# component key of the list, with a number not below this installer's minimum.
+verify_component_set() {
+  src=$WORK/extract/$BUNDLE_ROOT
+  SET_NUMBER=$(sed -n 's/^    "set_number": \([0-9]\{1,12\}\),\{0,1\}$/\1/p' "$WORK/manifest.json")
+  case $SET_NUMBER in ''|0) die "COMPONENT SET NOT SIGNED: this release carries no signature of its component set. Nothing was changed." ;; esac
+  [ "$SET_NUMBER" -ge "$OARFISH_MIN_SET_NUMBER" ] \
+    || die "this release brings the component set $SET_NUMBER, older than $OARFISH_MIN_SET_NUMBER, the one this installer knows. Nothing was changed."
+  [ -f "$src/component-set.sig" ] || die "the bundle has no signature of its component set. Nothing was changed."
+  : > "$WORK/set.lines"
+  for f in $SET_FILES; do
+    printf '%s %s %s\n' "$f" "$(set_mode "$f")" "$(file_sha "$src/$f")" >> "$WORK/set.lines"
+  done
+  LC_ALL=C sort "$WORK/set.lines" > "$WORK/set.sorted"
+  SET_HASH=$(file_sha "$WORK/set.sorted")
+  printf 'component-set %s %s\n' "$SET_NUMBER" "$SET_HASH" > "$WORK/component-set.txt"
+  CSET_ID=$(sig_id "$src/component-set.sig") || die "component-set.sig is not a minisign signature. Nothing was changed."
+  grep -q "^    \"key_id\": \"$(printf '%s' "$CSET_ID" | tr 'A-F' 'a-f')\",\$" "$WORK/manifest.json" \
+    || die "manifest.json names another component key than the one that signed the set. Nothing was changed."
+  c_line=$(list_key "$CSET_ID" components "The component set") || exit 1
+  c_idb=$(key_der "$c_line" component) || die "the list names a component key that is not a minisign Ed25519 key. Nothing was changed."
+  verify_signature "$WORK/component-set.txt" "$src/component-set.sig" "$WORK/component.der" "$c_idb" \
+    || die "SIGNATURE VERIFICATION FAILED for the component set. It was not signed with the component key $CSET_ID. Nothing was changed."
+  say "    component set OK (number $SET_NUMBER, component key $CSET_ID, set hash $SET_HASH)"
 }
 
 # ---- download --------------------------------------------------------------
@@ -279,6 +380,13 @@ fetch() { # fetch FILE_NAME: download one release file into $WORK
     --max-filesize 100000000 -o "$WORK/$1" "$BASE_URL/$1" \
     || die "download of $BASE_URL/$1 failed. Nothing was changed."
   [ -s "$WORK/$1" ] || die "downloaded $1 is empty. Nothing was changed."
+}
+
+fetch_optional() { # fetch_optional FILE_NAME: like fetch, but a missing file is no error
+  proto='=https'
+  if [ "$TESTMODE" = 1 ]; then proto='=https,file'; fi
+  curl --proto "$proto" --proto-redir '=https' --tlsv1.2 -fsSL --retry 3 --connect-timeout 20 \
+    --max-filesize 65536 -o "$WORK/$1" "$BASE_URL/$1" 2>/dev/null && [ -s "$WORK/$1" ]
 }
 
 hash_listed() { # hash_listed NAME: SHA-256 of NAME from the (verified) checksums.txt
@@ -309,34 +417,46 @@ check_manifest() {
 
 # The bundle has exactly one of two shapes, all entries regular files, checked before
 # anything is extracted: legacy (the directory, oarfish, oarfish.service, LICENSE,
-# THIRD_PARTY_NOTICES.txt: five entries) or components (those plus the seven component
-# files, the helper and its three units and the broker and its two: twelve). The shape must agree
-# with the manifest, which has a "components" object if and only if the bundle does.
-# The manifest's key id is not compared with this installer's; the release build checks it.
+# THIRD_PARTY_NOTICES.txt: five entries) or components: those plus a component set of the
+# open form (ADR 0014 S5: the seven files the links name, the helper and its three units
+# and the broker and its two, and further files named oarfish-* or catalogue.json, at
+# most sixteen) and its signature component-set.sig. The shape must agree with the
+# manifest, which has a "components" object if and only if the bundle does.
 check_bundle_entries() {
-  tar -tvzf "$WORK/$BUNDLE" | awk '{ t = substr($1, 1, 1); if (t != "-" && t != "d") bad = 1 } END { exit bad }' \
+  tar -tvzf "$WORK/$BUNDLE" > "$WORK/listing" || die "cannot list the bundle."
+  awk '{ t = substr($1, 1, 1); if (t != "-" && t != "d") bad = 1 } END { exit bad }' "$WORK/listing" \
     || die "the bundle contains something other than regular files and directories."
   tar -tzf "$WORK/$BUNDLE" > "$WORK/entries" || die "cannot list the bundle."
   n=0
-  extra=0
+  sig=0
+  SET_FILES=''
+  SET_COUNT=0
   seen=' '
   while IFS= read -r e; do
     case $e in
       "$BUNDLE_ROOT"/|"$BUNDLE_ROOT"/oarfish|"$BUNDLE_ROOT"/oarfish.service|"$BUNDLE_ROOT"/LICENSE|"$BUNDLE_ROOT"/THIRD_PARTY_NOTICES.txt) ;;
-      "$BUNDLE_ROOT"/oarfish-update-helper|"$BUNDLE_ROOT"/oarfish-update-helper.socket|"$BUNDLE_ROOT"/oarfish-update-helper.service|"$BUNDLE_ROOT"/oarfish-update-recover.service) extra=$((extra + 1)) ;;
-      "$BUNDLE_ROOT"/oarfish-broker|"$BUNDLE_ROOT"/oarfish-broker.socket|"$BUNDLE_ROOT"/oarfish-broker.service) extra=$((extra + 1)) ;;
+      "$BUNDLE_ROOT"/component-set.sig) sig=1 ;;
+      "$BUNDLE_ROOT"/catalogue.json|"$BUNDLE_ROOT"/oarfish-?*)
+        f=${e#"$BUNDLE_ROOT"/}
+        case $f in *[!0-9A-Za-z._-]*) die "the bundle contains an unexpected entry '$e'." ;; esac
+        [ "${#f}" -le 64 ] || die "the bundle contains an unexpected entry '$e'."
+        SET_FILES="$SET_FILES $f"
+        SET_COUNT=$((SET_COUNT + 1)) ;;
       *) die "the bundle contains an unexpected entry '$e'." ;;
     esac
     case $seen in *" $e "*) die "the bundle lists the entry '$e' twice." ;; esac
     seen="$seen$e "
     n=$((n + 1))
   done < "$WORK/entries"
-  if [ "$n" = 5 ] && [ "$extra" = 0 ]; then
+  if [ "$SET_COUNT" = 0 ] && [ "$sig" = 0 ] && [ "$n" = 5 ]; then
     BUNDLE_SHAPE=legacy
-  elif [ "$n" = 12 ] && [ "$extra" = 7 ]; then
+  elif [ "$SET_COUNT" -le 16 ] && [ "$n" = $((5 + SET_COUNT + sig)) ]; then
     BUNDLE_SHAPE=components
+    for f in $COMP_FILES; do
+      case "$SET_FILES " in *" $f "*) ;; *) die "the bundle has a component set without $f." ;; esac
+    done
   else
-    die "the bundle has neither the legacy shape (five entries) nor the components shape (twelve entries)."
+    die "the bundle has neither the legacy shape (five entries) nor the components shape (the release files, at most sixteen set files and the set signature)."
   fi
   has_components=0
   if grep -q '^  "components": {$' "$WORK/manifest.json"; then has_components=1; fi
@@ -346,6 +466,15 @@ check_bundle_entries() {
   if [ "$BUNDLE_SHAPE" = legacy ] && [ "$has_components" = 1 ]; then
     die "manifest.json declares components but the bundle does not carry them."
   fi
+}
+
+set_mode() { # set_mode NAME: 0755 or 0644, the mode of a set file in the bundle
+  m=$(awk -v n="$BUNDLE_ROOT/$1" '$NF == n { print $1 }' "$WORK/listing")
+  case $m in
+    -rwxr-xr-x) echo 0755 ;;
+    -rw-r--r--) echo 0644 ;;
+    *) die "the set file $1 has the mode '$m' in the bundle, not 0755 or 0644." ;;
+  esac
 }
 
 # An ELF64 little-endian executable for machine 0xB7 (AArch64).
@@ -359,13 +488,11 @@ check_binary() { # check_binary FILE NAME
 
 download_and_verify() {
   say "==> downloading and verifying $TAG"
+  LIST_SIGS=''
+  verify_key_list
   fetch checksums.txt
   fetch checksums.txt.sig
-  prepare_key
-  verifier_self_test "$WORK/checksums.txt" "$WORK/checksums.txt.sig"
-  verify_signature "$WORK/checksums.txt" "$WORK/checksums.txt.sig" \
-    || die "SIGNATURE VERIFICATION FAILED for checksums.txt. This release was not signed with the Oarfish release key $OARFISH_KEY_ID. Nothing was changed."
-  say "    signature OK (key $OARFISH_KEY_ID, Ed25519, verified with $OPENSSL_VERSION)"
+  verify_release_key
   fetch manifest.json
   fetch "$BUNDLE"
   check_listed_file manifest.json
@@ -377,10 +504,14 @@ download_and_verify() {
   tar -xzf "$WORK/$BUNDLE" -C "$WORK/extract"
   check_binary "$WORK/extract/$BUNDLE_ROOT/oarfish" oarfish
   if [ "$BUNDLE_SHAPE" = components ]; then
-    check_binary "$WORK/extract/$BUNDLE_ROOT/oarfish-update-helper" oarfish-update-helper
-    check_binary "$WORK/extract/$BUNDLE_ROOT/oarfish-broker" oarfish-broker
+    for f in $SET_FILES; do
+      if [ "$(set_mode "$f")" = 0755 ]; then check_binary "$WORK/extract/$BUNDLE_ROOT/$f" "$f"; fi
+    done
+    [ "$(set_mode oarfish-update-helper)" = 0755 ] && [ "$(set_mode oarfish-broker)" = 0755 ] \
+      || die "the helper and the broker in the bundle are not executable."
   fi
   say "    bundle contents OK ($BUNDLE_SHAPE shape)"
+  if [ "$BUNDLE_SHAPE" = components ]; then verify_component_set; fi
 }
 
 # ---- installation ----------------------------------------------------------
@@ -578,9 +709,11 @@ check_wants_link() { # check_wants_link PATH [UNIT]: absent or a symbolic link (
   fi
 }
 
-comp_same() { # comp_same DIR SRC: the seven component files in DIR are regular files equal to those in SRC
-  for f in $COMP_FILES; do
+comp_same() { # comp_same DIR SRC: DIR holds exactly the set files of SRC, regular files with the same bytes and modes
+  [ "$(find "$1/" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" = "$SET_COUNT" ] || return 1
+  for f in $SET_FILES; do
     if [ ! -f "$1/$f" ] || [ -L "$1/$f" ] || [ "$(file_sha "$1/$f")" != "$(file_sha "$2/$f")" ]; then return 1; fi
+    case "$(set_mode "$f")" in 0755) [ -x "$1/$f" ] || return 1 ;; *) [ ! -x "$1/$f" ] || return 1 ;; esac
   done
   return 0
 }
@@ -610,6 +743,9 @@ preflight_components() {
   check_wants_link "$MULTI_WANTS/oarfish-update-recover.service"
   check_wants_link "$SOCKETS_WANTS/oarfish-broker.socket" oarfish-broker.socket
   if [ -e "$UPDATE_STATE_DIR" ] || [ -L "$UPDATE_STATE_DIR" ]; then check_state_dir; fi
+  if [ -L "$UPDATE_STATE_DIR/keys" ] || { [ -e "$UPDATE_STATE_DIR/keys" ] && [ ! -d "$UPDATE_STATE_DIR/keys" ]; }; then
+    die "$UPDATE_STATE_DIR/keys exists and is not a directory. Nothing was changed."
+  fi
 
   if [ -L "$COMP_DIR" ] || { [ -e "$COMP_DIR" ] && [ ! -d "$COMP_DIR" ]; }; then
     die "$COMP_DIR exists and is not a directory. Nothing was changed."
@@ -673,7 +809,7 @@ ensure_comp_dirs() {
   make_dir "$SOCKETS_WANTS" 0755 root:root
 }
 
-# The seven component files below components/<id>, through a staging directory and one
+# The files of the component set below components/<id>, through a staging directory and one
 # rename, only when these bytes are new.
 install_components() {
   src=$WORK/extract/$BUNDLE_ROOT
@@ -683,16 +819,43 @@ install_components() {
   fi
   STAGE=$(mktemp -d "$COMP_DIR/.stage.XXXXXX") || die "cannot create a staging directory below $COMP_DIR."
   mkdir "$STAGE/set"
-  for f in $COMP_FILES; do cp "$src/$f" "$STAGE/set/$f"; done
-  chmod 0755 "$STAGE/set" "$STAGE/set/oarfish-update-helper" "$STAGE/set/oarfish-broker"
-  chmod 0644 "$STAGE/set/oarfish-update-helper.socket" "$STAGE/set/oarfish-update-helper.service" "$STAGE/set/oarfish-update-recover.service" \
-    "$STAGE/set/oarfish-broker.socket" "$STAGE/set/oarfish-broker.service"
+  for f in $SET_FILES; do
+    cp "$src/$f" "$STAGE/set/$f"
+    chmod "$(set_mode "$f")" "$STAGE/set/$f"
+  done
+  chmod 0755 "$STAGE/set"
   set_owner root:root "$STAGE/set"
-  for f in $COMP_FILES; do set_owner root:root "$STAGE/set/$f"; done
+  for f in $SET_FILES; do set_owner root:root "$STAGE/set/$f"; done
   mv "$STAGE/set" "$COMP_DIR/$VERSION"
   rm -rf "$STAGE"
   STAGE=''
   say "    installed $COMP_DIR/$VERSION"
+}
+
+# The floors of the update helper (ADR 0013 R4, R1): the verified key list with the root
+# signatures that verified, in keys/list.<version>/, and the set number, in
+# keys/set-number, each written completely and then renamed into place. The helper
+# verifies them again at every use and only ever moves them up.
+store_trust() {
+  kd=$UPDATE_STATE_DIR/keys
+  make_dir "$kd" 0700 root:root
+  for t in "$kd"/.installer.*; do [ -e "$t" ] && rm -rf "$t"; done
+  if [ ! -d "$kd/list.$LIST_VERSION" ]; then
+    t=$(mktemp -d "$kd/.installer.XXXXXX") || die "cannot write below $kd."
+    for f in release-keys.json $LIST_SIGS; do cp "$WORK/$f" "$t/$f"; chmod 0600 "$t/$f"; set_owner root:root "$t/$f"; done
+    chmod 0700 "$t"
+    set_owner root:root "$t"
+    mv "$t" "$kd/list.$LIST_VERSION"
+    say "    stored the key list $LIST_VERSION for the update helper"
+  fi
+  cur=0
+  if [ -f "$kd/set-number" ]; then cur=$(sed -n '1s/^\([1-9][0-9]\{0,11\}\)$/\1/p' "$kd/set-number"); fi
+  if [ "${cur:-0}" -lt "$SET_NUMBER" ]; then
+    printf '%s\n' "$SET_NUMBER" > "$kd/.installer.set"
+    chmod 0600 "$kd/.installer.set"
+    set_owner root:root "$kd/.installer.set"
+    mv "$kd/.installer.set" "$kd/set-number"
+  fi
 }
 
 # All links of the layout, each created or replaced atomically.
@@ -860,6 +1023,7 @@ do_install() {
   if [ "$BUNDLE_SHAPE" = components ]; then
     install_components
     install_layout
+    store_trust
   else
     install_unit "$RELEASE_DIR/oarfish.service"
     if [ "$PREV" != "$VERSION" ]; then
@@ -941,7 +1105,7 @@ do_install() {
     say "  Update helper: components $COMP_NEW_ID, socket oarfish-update-helper.socket is active"
     say "  Privilege broker: socket oarfish-broker.socket is active (the broker starts on demand)"
   fi
-  say "  Release key checked: $OARFISH_KEY_ID"
+  say "  Release key checked: $REL_ID (key list $LIST_VERSION, signed by root keys of this installer)"
 }
 
 # ---- uninstall -------------------------------------------------------------
@@ -1028,10 +1192,11 @@ print_plan_install() {
   say "  openssl:     $OPENSSL_VERSION"
   say "  release:     $TAG"
   say "  source:      $BASE_URL/ (HTTPS, anonymous)"
-  say "  release key: $OARFISH_KEY_ID (compare with release/oarfish-release.pub, see docs/INSTALL.md)"
+  say "  root keys:   $(for r in $OARFISH_ROOT_KEYS; do printf '%s ' "${r%%:*}"; done)(compare with docs/INSTALL.md)"
   say ""
   say "It will, in this order:"
-  say "  1. download checksums.txt and checksums.txt.sig, verify the Ed25519 signature"
+  say "  1. download the list of release keys, verify it with two of the three root keys, then"
+  say "     download checksums.txt and checksums.txt.sig and verify it with the release key of the list"
   say "  2. download manifest.json and $BUNDLE, verify their SHA-256 against the signed checksums.txt"
   say "     and check the bundle shape (legacy, or components with the update helper) against the manifest"
   say "  3. only then: create system user '$SERVICE_USER' (no login shell) if missing"
@@ -1043,7 +1208,9 @@ print_plan_install() {
   say ""
   say "The bundle shape is only known after the download. For the components shape (with the update helper):"
   say "  3. create $UPDATE_STATE_DIR (root:root, 0700) and take an exclusive lock on it (at most 30 s wait)"
-  say "  5. install the release and the component set (the helper and its units, the broker and its units) below $COMP_DIR/<id>"
+  say "  2b. verify the signature of the component set with the component key of the list"
+  say "  5. install the release and the component set (the helper and its units, the broker and its units) below $COMP_DIR/<id>,"
+  say "     and the key list and the set number for the update helper below $UPDATE_STATE_DIR/keys"
   say "  6. replace atomically: $CURRENT_LINK, $COMP_DIR/active and known-good, $HELPER_LINK, $BROKER_LINK,"
   say "     $UNIT_PATH (a regular file there is replaced; oarfish.service.d is kept), the helper and broker units,"
   say "     and the relative wants links of oarfish.service, the helper socket, the recover unit and the broker socket"

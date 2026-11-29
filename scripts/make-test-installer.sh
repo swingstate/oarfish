@@ -1,23 +1,33 @@
 #!/usr/bin/env bash
-# Write a TEST copy of install.sh that trusts a throwaway public key instead of the
-# release key, stamped with VERSION (or left unstamped with "none"). Used by the
-# installer tests only; the copy must never be published. The production script
-# has no way to swap its key, which is why tests need a modified copy.
+# Write a TEST copy of install.sh that trusts throwaway root keys instead of the
+# roots of the repository, stamped with VERSION (or left unstamped with "none"),
+# with the given minimum list version and set number. Used by the installer tests
+# only; the copy must never be published. The production script has no way to swap
+# its roots, which is why tests need a modified copy.
 #
-# Usage: scripts/make-test-installer.sh VERSION|none PUBKEY_FILE OUTFILE
+# Usage: scripts/make-test-installer.sh VERSION|none ROOTS_FILE OUTFILE [MIN_LIST [MIN_SET]]
+#   ROOTS_FILE  a roots file in the format of release/oarfish-roots.pub
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 ROOT="$(repo_root)"
-VER="${1:?usage: $0 VERSION|none PUBKEY_FILE OUTFILE}"
-PUB="${2:?usage: $0 VERSION|none PUBKEY_FILE OUTFILE}"
-OUT="${3:?usage: $0 VERSION|none PUBKEY_FILE OUTFILE}"
+VER="${1:?usage: $0 VERSION|none ROOTS_FILE OUTFILE [MIN_LIST [MIN_SET]]}"
+ROOTS="${2:?usage: $0 VERSION|none ROOTS_FILE OUTFILE [MIN_LIST [MIN_SET]]}"
+OUT="${3:?usage: $0 VERSION|none ROOTS_FILE OUTFILE [MIN_LIST [MIN_SET]]}"
+MIN_LIST="${4:-0}"
+MIN_SET="${5:-0}"
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 if [ "$VER" = none ]; then cp "$ROOT/install/install.sh" "$TMP/stamped.sh"
 else "$ROOT/scripts/stamp-installer.sh" "$VER" "$TMP/stamped.sh" >/dev/null; fi
 
-key="$(sed -n 2p "$PUB")"
-id="$(sed -n 's/^untrusted comment: minisign public key \([0-9A-F]*\)$/\1/p' "$PUB")"
-[ -n "$key" ] && [ -n "$id" ] || die "cannot read key and key id from $PUB"
-sed -e "s|^OARFISH_PUBKEY='.*'\$|OARFISH_PUBKEY='$key'|" -e "s|^OARFISH_KEY_ID='.*'\$|OARFISH_KEY_ID='$id'|" "$TMP/stamped.sh" > "$OUT"
-[ "$(grep -c -F "$key" "$OUT")" = 1 ] || die "could not substitute the test key"
+version="$(sed -n 's/^roots_version \([1-9][0-9]*\)$/\1/p' "$ROOTS")"
+threshold="$(sed -n 's/^threshold \([1-9][0-9]*\)$/\1/p' "$ROOTS")"
+keys="$(sed -n 's/^root \([0-9A-F]\{16\}\) \([A-Za-z0-9+/=]\{56\}\)$/\1:\2/p' "$ROOTS" | tr '\n' ' ')"
+keys="${keys% }"
+[ -n "$version" ] && [ -n "$threshold" ] && [ -n "$keys" ] || die "cannot read the roots from $ROOTS"
+sed -e "s|^OARFISH_ROOTS_VERSION='.*'\$|OARFISH_ROOTS_VERSION='$version'|" \
+  -e "s|^OARFISH_ROOT_THRESHOLD='.*'\$|OARFISH_ROOT_THRESHOLD='$threshold'|" \
+  -e "s|^OARFISH_ROOT_KEYS='.*'\$|OARFISH_ROOT_KEYS='$keys'|" \
+  -e "s|^OARFISH_MIN_LIST_VERSION='.*'\$|OARFISH_MIN_LIST_VERSION='$MIN_LIST'|" \
+  -e "s|^OARFISH_MIN_SET_NUMBER='.*'\$|OARFISH_MIN_SET_NUMBER='$MIN_SET'|" "$TMP/stamped.sh" > "$OUT"
+[ "$(grep -c -F "$keys" "$OUT")" = 1 ] || die "could not substitute the test roots"

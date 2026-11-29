@@ -224,18 +224,29 @@ fake_elf() { # fake_elf OUT TEXT [machine bytes, default AArch64 = \267\000]
   printf '\001\000\000\000fake oarfish: %s\n' "$2" >> "$1"
 }
 
-# Keys: A is the key the test installers trust, B is an unrelated key.
-minisign -G -W -f -p "$TMP/a.pub" -s "$TMP/a.key" >/dev/null
+# Keys (ADR 0013): K holds three throwaway roots (the test installers trust them), a
+# release key and a component key; B is an unrelated key. Every release of the tests
+# carries a key list that names the release key and the component key, signed by root 1
+# and root 2, unless LIST_ENTRIES, LIST_VERSION or LIST_SIGNERS say otherwise.
+K="$TMP/k"; throwaway_trust "$K"
 minisign -G -W -f -p "$TMP/b.pub" -s "$TMP/b.key" >/dev/null
 sign_with() { # sign_with KEYFILE DIR [extra minisign args]: legacy-mode signature through the release script
   local key="$1" dir="$2"; shift 2
   OARFISH_RELEASE_SIGNING_KEY="$(cat "$key")" OARFISH_SIGN_COMMENT="oarfish test" "$ROOT/scripts/sign-release.sh" "$dir" >/dev/null
 }
-sign_release_dir() { # (re)create checksums.txt and the signature in DIR with key A
+sign_release_dir() { # (re)create the key list, checksums.txt and the signature in DIR with the release key
   local dir="$1"; shift
+  # shellcheck disable=SC2086 # one entry per word
+  throwaway_list "$K" "$dir" "${LIST_VERSION:-1}" ${LIST_ENTRIES:-release:release:valid component:components:valid} "${LIST_SIGNERS:-root1 root2}"
   rm -f "$dir/checksums.txt" "$dir/checksums.txt.sig"
   "$TMP/bundlegen" checksums -dir "$dir" "$@"
-  sign_with "$TMP/a.key" "$dir"
+  sign_with "$K/release.key" "$dir"
+}
+sign_set() { # sign_set SETDIR NUMBER SIGOUT [KEYNAME]: the signed line of the set files in SETDIR
+  local h
+  h="$("$TMP/bundlegen" sethash -dir "$1" 2>/dev/null)"
+  printf 'component-set %s %s\n' "$2" "$h" > "$TMP/set-line"
+  throwaway_sign "$K/${4:-component}.key" "$TMP/set-line" "$3"
 }
 
 # make_release DIR VERSION: complete signed release; the fake binary differs per version.
@@ -249,8 +260,8 @@ make_release() {
   sign_release_dir "$dir" "oarfish_${ver}_linux_arm64.tar.gz" install.sh manifest.json
 }
 
-# make_installer VERSION OUT [PUBFILE]: test copy of install.sh that trusts PUBFILE's key.
-make_installer() { "$ROOT/scripts/make-test-installer.sh" "$1" "${3:-$TMP/a.pub}" "$2"; }
+# make_installer VERSION OUT [ROOTS [MIN_LIST [MIN_SET]]]: test copy of install.sh that trusts ROOTS.
+make_installer() { "$ROOT/scripts/make-test-installer.sh" "$1" "${3:-$K/roots.pub}" "$2" "${4:-0}" "${5:-0}"; }
 
 echo "== setup"
 "$ROOT/scripts/check-installer-key.sh"
@@ -282,7 +293,8 @@ grep -q '^daemon-reload' "$CALLS" && grep -q '^enable oarfish.service' "$CALLS" 
   || fail "systemctl was not driven as expected: $(cat "$CALLS")"
 pass "daemon-reload, enable and restart were issued"
 assert "no staging or temp leftovers" no_leftovers "$R"
-out_has "signature OK (key " || fail "no signature line in output"
+out_has "signature OK (release key " || fail "no signature line in output"
+out_has "key list OK (version 1, signed by 2 root keys" || fail "no key list line in output"
 
 snapshot "$R" > "$TMP/snap1"; : > "$CALLS"
 expect_ok "re-run of the same version" "$R" "$TMP/inst-v1.sh" "$REL1"
@@ -373,11 +385,16 @@ flip() { local f="$1" size; size="$(wc -c < "$f" | tr -d ' ')"; printf '\377' | 
 # The first digit must really change, whatever it is (a swap through 0 and 1 is a no-op for a hash that starts with 1).
 tamper_case "tampered checksums.txt (a hash changed)" "SIGNATURE VERIFICATION FAILED" sed -i.bak -e '1s/^0/1/' -e t -e '1s/^./0/' checksums.txt
 tamper_case "tampered checksums.txt (line appended)" "SIGNATURE VERIFICATION FAILED" sh -c 'echo "$(printf "0%.0s" $(seq 1 64))  evil" >> checksums.txt'
-tamper_case "tampered signature (byte flipped)" "SIGNATURE VERIFICATION FAILED" flip checksums.txt.sig
-tamper_case "signature file truncated" "SIGNATURE VERIFICATION FAILED" sh -c 'head -c 60 checksums.txt.sig > s && mv s checksums.txt.sig'
-tamper_case "signature line empty" "SIGNATURE VERIFICATION FAILED" sh -c 'printf "untrusted comment: x\n\n" > checksums.txt.sig'
-tamper_case "signature made by another key" "SIGNATURE VERIFICATION FAILED" sh -c "OARFISH_RELEASE_SIGNING_KEY=\"\$(cat '$TMP/b.key')\" '$ROOT/scripts/sign-release.sh' . >/dev/null"
-tamper_case "valid prehashed (ED) signature of the trusted key" "SIGNATURE VERIFICATION FAILED" sh -c "rm checksums.txt.sig && minisign -S -s '$TMP/a.key' -x checksums.txt.sig -m checksums.txt </dev/null >/dev/null"
+BADSIG="SIGNATURE VERIFICATION FAILED\|is not a minisign signature\|not in the list of valid release keys"
+tamper_case "tampered signature (byte flipped)" "$BADSIG" flip checksums.txt.sig
+tamper_case "signature file truncated" "$BADSIG" sh -c 'head -c 60 checksums.txt.sig > s && mv s checksums.txt.sig'
+tamper_case "signature line empty" "$BADSIG" sh -c 'printf "untrusted comment: x\n\n" > checksums.txt.sig'
+tamper_case "signature made by a key that the list does not name" "not in the list of valid release keys" sh -c "OARFISH_RELEASE_SIGNING_KEY=\"\$(cat '$TMP/b.key')\" '$ROOT/scripts/sign-release.sh' . >/dev/null"
+tamper_case "valid prehashed (ED) signature of the release key" "SIGNATURE VERIFICATION FAILED" sh -c "rm checksums.txt.sig && minisign -S -s '$K/release.key' -x checksums.txt.sig -m checksums.txt </dev/null >/dev/null"
+tamper_case "checksums.txt signed by the component key" "may not sign it (its scope is components)" sh -c "OARFISH_RELEASE_SIGNING_KEY=\"\$(cat '$K/component.key')\" '$ROOT/scripts/sign-release.sh' . >/dev/null"
+tamper_case "key list signed by one root only (RK1)" "signed by 1 of the root keys" sh -c 'rm "$(ls release-keys.json.sig.* | head -n 1)"'
+tamper_case "key list changed after the roots signed it" "signed by 0 of the root keys" sed -i.bak 's/"status": "valid"/"status": "valid" /' release-keys.json
+tamper_case "key list missing (download fails)" "download of" rm release-keys.json
 tamper_case "bundle tampered, checksums and signature intact" "does not match the SHA-256" flip "oarfish_${V1}_linux_arm64.tar.gz"
 tamper_case "bundle truncated, checksums and signature intact" "does not match the SHA-256" sh -c "head -c 1000 oarfish_${V1}_linux_arm64.tar.gz > b && mv b oarfish_${V1}_linux_arm64.tar.gz"
 tamper_case "manifest tampered, checksums and signature intact" "does not match the SHA-256" sh -c 'echo " " >> manifest.json'
@@ -411,11 +428,11 @@ expect_reject "signed bundle with an x86-64 binary" "not a 64-bit ARM" "$R" "$TM
 untouched "$R"
 pass "none of the signed-but-wrong bundles touched the root"
 
-echo "== production installer (real key) rejects a release signed by the test key"
+echo "== production installer (the roots of the repository) rejects a list signed by the test roots"
 mkdir -p "$TMP/prod"; "$ROOT/scripts/stamp-installer.sh" "$V1" "$TMP/prod/install.sh" >/dev/null
 R="$(new_root)"
-expect_reject "release signed with another key under the production key" "SIGNATURE VERIFICATION FAILED" "$R" "$TMP/prod/install.sh" "$REL1"
-out_has "11F1C52777090BFC" || fail "refusal does not name the expected key id"
+expect_reject "key list of other roots under the production installer" "KEY LIST VERIFICATION FAILED" "$R" "$TMP/prod/install.sh" "$REL1"
+out_has "signed by 0 of the root keys of this installer" || fail "refusal does not say that no root signed"
 untouched "$R"
 
 echo "== failed or interrupted downloads leave an existing installation alone"
@@ -535,10 +552,10 @@ case "$unit_listen" in 127.0.0.1:*) pass "the unit listens on loopback only" ;; 
 echo "== dry run"
 R="$(new_root)"
 expect_ok "dry run" "$R" "$TMP/prod/install.sh" "$TMP/rel/empty" --dry-run
-for s in "11F1C52777090BFC" "oarfish-release.pub" "127.0.0.1:8484" "Dry run: nothing was downloaded or changed" "Test Linux 1"; do
+for s in "root keys:   10D92EDB5C1AEA1A 2C7310B6ED516135 72AD771490F7A0AB" "docs/INSTALL.md" "127.0.0.1:8484" "Dry run: nothing was downloaded or changed" "Test Linux 1"; do
   out_has "$s" || fail "dry run output lacks '$s'"
 done
-pass "dry run names the key id, listen address and system, and does not download"
+pass "dry run names the root key ids, listen address and system, and does not download"
 untouched "$R"
 pass "dry run changed nothing"
 FAKE_UNAME_M=x86_64 expect_reject "dry run still refuses a wrong architecture" "unsupported CPU architecture" "$R" "$TMP/prod/install.sh" "$TMP/rel/empty" --dry-run
@@ -576,28 +593,34 @@ pass "no installed file or link remains after purge"
 # link layout, the order of systemctl calls. Nothing here runs systemd; the stub
 # proves the installer's logic and order, not systemd behaviour (docs/INSTALL.md).
 # =========================================================================
-CKEY="$(sed -n 1p "$ROOT/release/oarfish-release.pub" | sed -n 's/^untrusted comment: minisign public key \([0-9A-F]\{16\}\)$/\1/p' | tr 'A-F' 'a-f')"
 CV1=0.2.0-test.1; CV2=0.2.0-test.2; CV3=0.2.0-test.3
 UNITS3="oarfish-update-helper.service oarfish-update-helper.socket oarfish-update-recover.service"
 BUNITS="oarfish-broker.service oarfish-broker.socket"   # the broker's units (ADR 0010 A20)
 
 # make_crelease DIR VERSION [HELPER_TAG] [SOCKET_COMMENT] [BROKER_TAG] [BROKER_SERVICE_COMMENT] [BROKER_SOCKET_COMMENT]:
-# signed components release (throwaway key A). A comment changes the bytes of a unit, not its meaning.
+# signed components release: its set signed by the throwaway component key with the number
+# SET_NUMBER (default 1; 0 leaves it unsigned), by SET_SIGNER (default component). A file
+# EXTRA_SET names a further set file of the open form. A comment changes the bytes of a
+# unit, not its meaning.
 make_crelease() {
-  local dir="$1" ver="$2" tag="${3:-a}" sock="${4:-}" btag="${5:-a}" bsvc="${6:-}" bsock="${7:-}" ud u
-  ud="$TMP/cunits-$ver-$tag-${sock:-none}-$btag-${bsvc:-none}-${bsock:-none}"; mkdir -p "$dir" "$ud"
-  fake_elf "$TMP/fake-oarfish" "$ver"; fake_elf "$TMP/fake-helper" "helper $tag"; fake_elf "$TMP/fake-broker" "broker $btag"
-  for u in $UNITS3 $BUNITS; do cp "$ROOT/install/$u" "$ud/$u"; done
+  local dir="$1" ver="$2" tag="${3:-a}" sock="${4:-}" btag="${5:-a}" bsvc="${6:-}" bsock="${7:-}" ud u n="${SET_NUMBER:-1}"
+  ud="$TMP/cunits-$ver-$tag-${sock:-none}-$btag-${bsvc:-none}-${bsock:-none}-$n-${EXTRA_SET:-none}"; rm -rf "$ud"; mkdir -p "$dir" "$ud"
+  fake_elf "$TMP/fake-oarfish" "$ver"; fake_elf "$ud/oarfish-update-helper" "helper $tag"; fake_elf "$ud/oarfish-broker" "broker $btag"
+  chmod 0755 "$ud/oarfish-update-helper" "$ud/oarfish-broker"
+  for u in $UNITS3 $BUNITS; do cp "$ROOT/install/$u" "$ud/$u"; chmod 0644 "$ud/$u"; done
+  [ -z "${EXTRA_SET:-}" ] || { echo '{}' > "$ud/$EXTRA_SET"; chmod 0644 "$ud/$EXTRA_SET"; }
   [ -z "$sock" ] || printf '# %s\n' "$sock" >> "$ud/oarfish-update-helper.socket"
   [ -z "$bsvc" ] || printf '# %s\n' "$bsvc" >> "$ud/oarfish-broker.service"
   [ -z "$bsock" ] || printf '# %s\n' "$bsock" >> "$ud/oarfish-broker.socket"
+  local sigargs=()
+  if [ "$n" != 0 ]; then
+    sign_set "$ud" "$n" "$TMP/set.sig" "${SET_SIGNER:-component}"
+    sigargs=(-set-number "$n" -set-sig "$TMP/set.sig" -components-key-id "$(pub_id "$K/${SET_SIGNER:-component}.pub" | tr 'A-F' 'a-f')")
+  fi
   "$TMP/bundlegen" bundle -binary "$TMP/fake-oarfish" -license "$ROOT/LICENSE" \
     -notices "$ROOT/THIRD_PARTY_NOTICES.txt" -unit "$ROOT/install/oarfish.service" \
     -version "$ver" -commit "$COMMIT" -epoch 1700000000 -out "$dir" \
-    -helper "$TMP/fake-helper" -helper-service "$ud/oarfish-update-helper.service" \
-    -helper-socket "$ud/oarfish-update-helper.socket" -recover-service "$ud/oarfish-update-recover.service" \
-    -broker "$TMP/fake-broker" -broker-service "$ud/oarfish-broker.service" -broker-socket "$ud/oarfish-broker.socket" \
-    -components-protocol 1 -components-key-id "$CKEY" >/dev/null
+    -components-dir "$ud" -components-protocol 2 -roots-version 1 ${sigargs[@]+"${sigargs[@]}"} >/dev/null
   "$ROOT/scripts/stamp-installer.sh" "$ver" "$dir/install.sh" >/dev/null
   sign_release_dir "$dir" "oarfish_${ver}_linux_arm64.tar.gz" install.sh manifest.json
 }
@@ -614,10 +637,10 @@ make_crelease "$CREL3BS" "$CV3" a "" a broker-service-text-changed   # only the 
 make_crelease "$CREL3BK" "$CV3" a "" a "" broker-socket-text-changed # only the broker socket text differs
 make_installer "$CV1" "$TMP/inst-c1.sh"; make_installer "$CV2" "$TMP/inst-c2.sh"; make_installer "$CV3" "$TMP/inst-c3.sh"
 tar -tzf "$CREL1/oarfish_${CV1}_linux_arm64.tar.gz" | sed 's#^[^/]*/##' | grep -v '^$' | LC_ALL=C sort | tr '\n' ' ' > "$TMP/c1-entries"
-[ "$(cat "$TMP/c1-entries")" = "LICENSE THIRD_PARTY_NOTICES.txt oarfish oarfish-broker oarfish-broker.service oarfish-broker.socket oarfish-update-helper oarfish-update-helper.service oarfish-update-helper.socket oarfish-update-recover.service oarfish.service " ] \
+[ "$(cat "$TMP/c1-entries")" = "LICENSE THIRD_PARTY_NOTICES.txt component-set.sig oarfish oarfish-broker oarfish-broker.service oarfish-broker.socket oarfish-update-helper oarfish-update-helper.service oarfish-update-helper.socket oarfish-update-recover.service oarfish.service " ] \
   || fail "the components fixture has unexpected entries: $(cat "$TMP/c1-entries")"
-[ "$(tar -tzf "$CREL1/oarfish_${CV1}_linux_arm64.tar.gz" | wc -l | tr -d ' ')" = 12 ] || fail "the components fixture does not have twelve entries"
-pass "the components fixture holds the twelve entries of the contract (A20: with the broker's three files)"
+[ "$(tar -tzf "$CREL1/oarfish_${CV1}_linux_arm64.tar.gz" | wc -l | tr -d ' ')" = 13 ] || fail "the components fixture does not have thirteen entries"
+pass "the components fixture holds the entries of the contract (A20, with the set signature of ADR 0013)"
 
 # resolve ROOT PATH: follow links the way the device would, absolute targets inside ROOT.
 resolve() {
@@ -664,6 +687,17 @@ custom_bundle() { # custom_bundle NAME VERSION SRCDIR MANIFEST_DIR BUILD-FUNCTIO
   work="$TMP/work-x-$name"; rm -rf "$work"; mkdir -p "$work/oarfish_${ver}_linux_arm64"
   cp -R "$src/"* "$work/oarfish_${ver}_linux_arm64/"
   "$fn" "$work/oarfish_${ver}_linux_arm64"
+  # A components manifest: sign the set files the bundle now holds with its number.
+  local n set="$work/set"
+  n="$(sed -n 's/^    "set_number": \([0-9]*\),$/\1/p' "$dir/manifest.json")"
+  if [ -n "$n" ] && [ "$n" != 0 ] && [ -z "${NO_SET_SIG:-}" ]; then
+    mkdir "$set"
+    for f in "$work/oarfish_${ver}_linux_arm64"/oarfish-?* "$work/oarfish_${ver}_linux_arm64"/catalogue.json; do
+      [ -f "$f" ] && [ ! -L "$f" ] && cp -p "$f" "$set/" || true
+    done
+    [ -z "$(ls -A "$set")" ] || sign_set "$set" "$n" "$work/oarfish_${ver}_linux_arm64/component-set.sig" 2>/dev/null || true
+    rm -rf "$set"
+  fi
   (cd "$work" && COPYFILE_DISABLE=1 tar -czf "$dir/oarfish_${ver}_linux_arm64.tar.gz" "oarfish_${ver}_linux_arm64")
   sign_release_dir "$dir" "oarfish_${ver}_linux_arm64.tar.gz" manifest.json
   echo "$dir"
@@ -692,24 +726,24 @@ x="$(custom_bundle plain "$CV1" "$TMP/cbundle-src" "$CREL1" nothing)"
 expect_ok "a hand-made components bundle that follows the contract is accepted" "$R" "$TMP/inst-c1.sh" "$x"
 R="$(new_root)"
 x="$(custom_bundle c-extra "$CV1" "$TMP/cbundle-src" "$CREL1" c_extra)";          expect_reject "components bundle with an extra entry" "unexpected entry" "$R" "$TMP/inst-c1.sh" "$x"
-x="$(custom_bundle c-missing "$CV1" "$TMP/cbundle-src" "$CREL1" c_missing_unit)"; expect_reject "components bundle without the recover unit" "neither the legacy shape" "$R" "$TMP/inst-c1.sh" "$x"
-x="$(custom_bundle c-nohelper "$CV1" "$TMP/cbundle-src" "$CREL1" c_missing_helper)"; expect_reject "components bundle without the helper" "neither the legacy shape" "$R" "$TMP/inst-c1.sh" "$x"
+x="$(custom_bundle c-missing "$CV1" "$TMP/cbundle-src" "$CREL1" c_missing_unit)"; expect_reject "components bundle without the recover unit" "a component set without oarfish-update-recover.service" "$R" "$TMP/inst-c1.sh" "$x"
+x="$(custom_bundle c-nohelper "$CV1" "$TMP/cbundle-src" "$CREL1" c_missing_helper)"; expect_reject "components bundle without the helper" "a component set without oarfish-update-helper" "$R" "$TMP/inst-c1.sh" "$x"
 x="$(custom_bundle c-link "$CV1" "$TMP/cbundle-src" "$CREL1" c_helper_link)";     expect_reject "components bundle whose helper is a symlink" "regular files" "$R" "$TMP/inst-c1.sh" "$x"
 x="$(custom_bundle c-hard "$CV1" "$TMP/cbundle-src" "$CREL1" c_helper_hardlink)"; expect_reject "components bundle whose helper is a hard link" "regular files" "$R" "$TMP/inst-c1.sh" "$x"
 x="$(custom_bundle c-text "$CV1" "$TMP/cbundle-src" "$CREL1" c_helper_text)";     expect_reject "components bundle with a helper that is not an ELF file" "oarfish-update-helper binary in the bundle is not a 64-bit ARM" "$R" "$TMP/inst-c1.sh" "$x"
 x="$(custom_bundle c-x86 "$CV1" "$TMP/cbundle-src" "$CREL1" c_helper_x86)";       expect_reject "components bundle with an x86-64 helper" "oarfish-update-helper binary in the bundle is not a 64-bit ARM" "$R" "$TMP/inst-c1.sh" "$x"
 x="$(custom_bundle c-32 "$CV1" "$TMP/cbundle-src" "$CREL1" c_helper_32bit)";      expect_reject "components bundle with a 32-bit ELF helper" "oarfish-update-helper binary in the bundle is not a 64-bit ARM" "$R" "$TMP/inst-c1.sh" "$x"
-x="$(custom_bundle c-nobroker "$CV1" "$TMP/cbundle-src" "$CREL1" c_missing_broker)"; expect_reject "components bundle without the broker" "neither the legacy shape" "$R" "$TMP/inst-c1.sh" "$x"
-x="$(custom_bundle c-nobsock "$CV1" "$TMP/cbundle-src" "$CREL1" c_missing_broker_unit)"; expect_reject "components bundle without the broker socket unit" "neither the legacy shape" "$R" "$TMP/inst-c1.sh" "$x"
-x="$(custom_bundle c-old "$CV1" "$TMP/cbundle-src" "$CREL1" c_old_shape)";          expect_reject "the components shape of before A20 (nine entries, no broker files)" "neither the legacy shape (five entries) nor the components shape (twelve entries)" "$R" "$TMP/inst-c1.sh" "$x"
+x="$(custom_bundle c-nobroker "$CV1" "$TMP/cbundle-src" "$CREL1" c_missing_broker)"; expect_reject "components bundle without the broker" "a component set without oarfish-broker" "$R" "$TMP/inst-c1.sh" "$x"
+x="$(custom_bundle c-nobsock "$CV1" "$TMP/cbundle-src" "$CREL1" c_missing_broker_unit)"; expect_reject "components bundle without the broker socket unit" "a component set without oarfish-broker.socket" "$R" "$TMP/inst-c1.sh" "$x"
+x="$(custom_bundle c-old "$CV1" "$TMP/cbundle-src" "$CREL1" c_old_shape)";          expect_reject "the components shape of before A20 (no broker files)" "a component set without oarfish-broker" "$R" "$TMP/inst-c1.sh" "$x"
 x="$(custom_bundle c-btext "$CV1" "$TMP/cbundle-src" "$CREL1" c_broker_text)";      expect_reject "components bundle with a broker that is not an ELF file" "oarfish-broker binary in the bundle is not a 64-bit ARM" "$R" "$TMP/inst-c1.sh" "$x"
 x="$(custom_bundle c-bx86 "$CV1" "$TMP/cbundle-src" "$CREL1" c_broker_x86)";        expect_reject "components bundle with an x86-64 broker" "oarfish-broker binary in the bundle is not a 64-bit ARM" "$R" "$TMP/inst-c1.sh" "$x"
 x="$(custom_bundle c-blink "$CV1" "$TMP/cbundle-src" "$CREL1" c_broker_link)";      expect_reject "components bundle whose broker is a symlink" "regular files" "$R" "$TMP/inst-c1.sh" "$x"
-x="$(custom_bundle l-broker "$CV1" "$TMP/bundle-src" "$TMP/rel/lcv1" l_broker_only)"; expect_reject "legacy bundle plus only the broker files (eight entries)" "neither the legacy shape" "$R" "$TMP/inst-c1.sh" "$x"
+x="$(custom_bundle l-broker "$CV1" "$TMP/bundle-src" "$TMP/rel/lcv1" l_broker_only)"; expect_reject "legacy bundle plus only the broker files" "a component set without oarfish-update-helper" "$R" "$TMP/inst-c1.sh" "$x"
 x="$(custom_bundle c-legacy-manifest "$CV1" "$TMP/cbundle-src" "$TMP/rel/lcv1" nothing)"; expect_reject "components bundle with a manifest without a components object" "no components object" "$R" "$TMP/inst-c1.sh" "$x"
 x="$(custom_bundle l-comp-manifest "$CV1" "$TMP/bundle-src" "$CREL1" nothing)";   expect_reject "legacy bundle with a manifest that declares components" "does not carry them" "$R" "$TMP/inst-c1.sh" "$x"
 x="$(custom_bundle l-missing "$CV1" "$TMP/bundle-src" "$TMP/rel/lcv1" l_missing)"; expect_reject "legacy bundle with a missing entry" "neither the legacy shape" "$R" "$TMP/inst-c1.sh" "$x"
-x="$(custom_bundle l-helper "$CV1" "$TMP/bundle-src" "$TMP/rel/lcv1" l_helper_only)"; expect_reject "legacy bundle plus only the helper (six entries)" "neither the legacy shape" "$R" "$TMP/inst-c1.sh" "$x"
+x="$(custom_bundle l-helper "$CV1" "$TMP/bundle-src" "$TMP/rel/lcv1" l_helper_only)"; expect_reject "legacy bundle plus only the helper" "a component set without oarfish-update-helper.socket" "$R" "$TMP/inst-c1.sh" "$x"
 x="$(custom_bundle l-extra "$CV1" "$TMP/bundle-src" "$TMP/rel/lcv1" c_extra)";    expect_reject "legacy bundle with an extra entry" "unexpected entry" "$R" "$TMP/inst-c1.sh" "$x"
 x="$(custom_bundle l-link "$CV1" "$TMP/bundle-src" "$TMP/rel/lcv1" c_helper_link)"; expect_reject "legacy bundle with a symlink named like the helper" "regular files" "$R" "$TMP/inst-c1.sh" "$x"
 untouched "$R"
@@ -753,7 +787,9 @@ mode_is "$R/var/lib/oarfish-update" rwx------ || fail "state directory mode"
 pass "modes: components 0755, helper and broker 0755, the five units 0644, /usr/libexec 0755, /var/lib/oarfish-update 0700"
 [ "$(find "$R/opt/oarfish/components/$CV1" -mindepth 1 | wc -l | tr -d ' ')" = 7 ] || fail "components/$CV1 does not hold exactly seven files"
 pass "the new component set holds exactly the seven files"
-assert "the helper in components/<id> equals the bundle's helper" cmp -s "$R/opt/oarfish/components/$CV1/oarfish-update-helper" "$TMP/fake-helper"
+tar -xOzf "$CREL1/oarfish_${CV1}_linux_arm64.tar.gz" "oarfish_${CV1}_linux_arm64/oarfish-update-helper" > "$TMP/c1-helper"
+tar -xOzf "$CREL1/oarfish_${CV1}_linux_arm64.tar.gz" "oarfish_${CV1}_linux_arm64/oarfish-broker" > "$TMP/c1-broker"
+assert "the helper in components/<id> equals the bundle's helper" cmp -s "$R/opt/oarfish/components/$CV1/oarfish-update-helper" "$TMP/c1-helper"
 for u in $BUNITS; do cmp -s "$R/opt/oarfish/components/$CV1/$u" "$ROOT/install/$u" || fail "$u in components/<id> is not the repository's"; done
 pass "the broker units in components/<id> are the bytes of install/"
 # G7.3b replaces the seam of G7.3a ("stores the broker files and links nothing"): the broker is linked like the helper.
@@ -765,7 +801,7 @@ pass "the broker link, its two unit links (into components/active) and the relat
 for l in usr/libexec/oarfish-broker etc/systemd/system/oarfish-broker.socket etc/systemd/system/oarfish-broker.service etc/systemd/system/sockets.target.wants/oarfish-broker.socket; do
   resolve "$R" "$R/$l" >/dev/null || fail "$l does not resolve"
 done
-cmp -s "$(resolve "$R" "$R/usr/libexec/oarfish-broker")" "$TMP/fake-broker" || fail "the broker link does not reach the bundle's broker"
+cmp -s "$(resolve "$R" "$R/usr/libexec/oarfish-broker")" "$TMP/c1-broker" || fail "the broker link does not reach the bundle's broker"
 cmp -s "$(resolve "$R" "$R/etc/systemd/system/sockets.target.wants/oarfish-broker.socket")" "$ROOT/install/oarfish-broker.socket" || fail "the broker wants link does not reach the socket unit"
 pass "the four broker links resolve to the bytes of the bundle"
 [ -z "$(find "$R/etc/systemd/system" -name 'oarfish-broker.service' -path '*.wants/*')" ] || fail "the broker service has a wants link"
@@ -852,7 +888,7 @@ R="$(new_root)"
 expect_ok "install c1" "$R" "$TMP/inst-c1.sh" "$CREL1"
 snapshot "$R" > "$TMP/roots/$(basename "$R").snap"
 x="$(custom_bundle c-old-upgrade "$CV3" "$TMP/cbundle-src" "$CREL3" c_old_shape)"
-expect_reject "an installed device refuses the nine-entry shape of before A20" "components shape (twelve entries)" "$R" "$TMP/inst-c3.sh" "$x"
+expect_reject "an installed device refuses the nine-entry shape of before A20" "a component set without oarfish-broker" "$R" "$TMP/inst-c3.sh" "$x"
 untouched "$R"
 pass "the old nine-entry shape is refused on an installed device and nothing changed"
 
@@ -1219,6 +1255,70 @@ if command -v systemd-analyze >/dev/null 2>&1; then
 else
   echo "SKIP  systemd-analyze is not available on this host; CI runs it (scripts/verify-units.sh --installed)"
 fi
+
+echo "== release keys (ADR 0013): key list, release key, component set, the floors of the helper"
+KV=0.3.0-test.1
+krel() { # krel NAME: a components release of KV; LIST_* and SET_* select the trust material
+  local d="$TMP/rel/k-$1"; rm -rf "$d"; make_crelease "$d" "$KV" a; echo "$d"
+}
+make_installer "$KV" "$TMP/inst-k.sh"
+make_installer "$KV" "$TMP/inst-k-min.sh" "$K/roots.pub" 3 4        # knows list 3 and set 4
+R="$(new_root)"
+x="$(LIST_VERSION=2 LIST_SIGNERS="root2" krel one-root)"
+expect_reject "RK1: a key list with one root signature" "signed by 1 of the root keys" "$R" "$TMP/inst-k.sh" "$x"
+x="$(LIST_VERSION=2 LIST_SIGNERS="root3 root3" krel same-root)"
+expect_reject "RK1: the same root twice" "signed by 1 of the root keys" "$R" "$TMP/inst-k.sh" "$x"
+x="$(LIST_VERSION=2 krel old-list)"
+expect_reject "RK9: a key list older than the installer's minimum" "has the list version 2, older than 3" "$R" "$TMP/inst-k-min.sh" "$x"
+x="$(LIST_ENTRIES="release:release:revoked component:components:valid" krel revoked)"
+expect_reject "RK3: a release signed by a revoked key" "which is revoked" "$R" "$TMP/inst-k.sh" "$x"
+x="$(LIST_ENTRIES="release:components:valid component:components:valid" krel scope)"
+expect_reject "RK3: a release key with the scope components" "its scope is components" "$R" "$TMP/inst-k.sh" "$x"
+x="$(LIST_ENTRIES="component:components:valid" krel unknown)"
+expect_reject "RK3: a release key that the list does not name" "not in the list of valid release keys" "$R" "$TMP/inst-k.sh" "$x"
+x="$(SET_NUMBER=0 krel unsigned)"
+expect_reject "RK4: a component set without a signature" "COMPONENT SET NOT SIGNED" "$R" "$TMP/inst-k.sh" "$x"
+x="$(SET_SIGNER=release krel set-by-release)"
+expect_reject "RK4: a component set signed by the release key" "its scope is release" "$R" "$TMP/inst-k.sh" "$x"
+x="$(LIST_ENTRIES="release:release:valid component:components:revoked" krel set-revoked)"
+expect_reject "a component set signed by a revoked component key" "which is revoked" "$R" "$TMP/inst-k.sh" "$x"
+x="$(SET_NUMBER=3 LIST_VERSION=3 krel low-set)"
+expect_reject "RK10: a component set below the installer's minimum" "brings the component set 3, older than 4" "$R" "$TMP/inst-k-min.sh" "$x"
+x="$(krel swapped)"
+x2="$(custom_bundle k-tamper "$KV" "$TMP/cbundle-src" "$x" nothing)"
+sed -i.bak 's/^    "set_number": 1,$/    "set_number": 2,/' "$x2/manifest.json"; rm "$x2/manifest.json.bak"
+sign_release_dir "$x2" "oarfish_${KV}_linux_arm64.tar.gz" manifest.json
+expect_reject "a set signature over another number" "SIGNATURE VERIFICATION FAILED for the component set" "$R" "$TMP/inst-k.sh" "$x2"
+untouched "$R"
+no_leftovers "$R" || fail "leftovers after the refused trust cases"
+pass "none of the refused key lists, keys and sets changed the root"
+
+R="$(new_root)"
+x="$(LIST_VERSION=3 SET_NUMBER=4 krel good)"
+expect_ok "a release with key list 3 and set 4 is installed by the installer that knows them" "$R" "$TMP/inst-k-min.sh" "$x"
+out_has "component set OK (number 4, component key $(pub_id "$K/component.pub")" || fail "no component set line"
+KD="$R/var/lib/oarfish-update/keys"
+assert "the key list is stored for the helper" cmp -s "$KD/list.3/release-keys.json" "$x/release-keys.json"
+assert "with the two root signatures that verified" test "$(ls "$KD/list.3" | wc -l | tr -d ' ')" = 3
+assert "the set number is stored" test "$(cat "$KD/set-number")" = 4
+mode_is "$KD" rwx------ && mode_is "$KD/list.3" rwx------ && mode_is "$KD/set-number" rw------- || fail "modes of the key store"
+pass "the key store is 0700, its files 0600"
+x="$(LIST_VERSION=3 SET_NUMBER=2 krel lower)"
+make_installer "$KV" "$TMP/inst-k0.sh"
+expect_ok "an older set by an installer without a minimum (the recovery path)" "$R" "$TMP/inst-k0.sh" "$x"
+assert "the stored set number never goes down" test "$(cat "$KD/set-number")" = 4
+x="$(LIST_VERSION=5 SET_NUMBER=6 krel higher)"
+expect_ok "a newer list and set" "$R" "$TMP/inst-k.sh" "$x"
+assert "the newer list is stored beside the older one" test -f "$KD/list.5/release-keys.json" -a -f "$KD/list.3/release-keys.json"
+assert "the set number moves up" test "$(cat "$KD/set-number")" = 6
+[ -z "$(find "$KD" -name '.installer.*')" ] || fail "temporaries left in the key store"
+pass "no temporaries left in the key store"
+KV2=0.3.0-test.2
+x="$TMP/rel/k-open-set"; rm -rf "$x"; EXTRA_SET=catalogue.json LIST_VERSION=5 SET_NUMBER=7 make_crelease "$x" "$KV2" a
+make_installer "$KV2" "$TMP/inst-k2.sh"
+expect_ok "the open set form: a further set file is installed with the set" "$R" "$TMP/inst-k2.sh" "$x"
+assert "catalogue.json is in the new set" test -f "$R/opt/oarfish/components/$KV2/catalogue.json"
+assert "with mode 0644" test "$(perm_of "$R/opt/oarfish/components/$KV2/catalogue.json")" = rw-r--r--
 
 echo "== real mode (no OARFISH_TEST_ROOT) refuses a non-root user before doing anything"
 # Not in test mode, so it would touch the real system if it got past the root check;

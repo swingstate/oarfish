@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # The release check of D-C92 (path A): no release brings an older component set.
 #
-# Compares the component set of the release in RELEASE_DIR (the seven files of
-# ADR 0010 A20.1, from the per-file digests of its manifest.json) with the sets
-# of all earlier published releases. The set may equal the set of the directly
-# preceding release; it must not equal the set of any other earlier release.
+# Compares the component set of the release in RELEASE_DIR (its set hash of
+# ADR 0013 R1, from the names, modes and digests of its manifest.json) with the
+# sets of all earlier published releases. The set may equal the set of the
+# directly preceding release; it must not equal the set of any other earlier
+# release. Its number (ADR 0013 R1) must be higher than every earlier one when
+# the set changed, and the preceding one when it did not; with --dry-run an
+# unsigned set is reported ("set not signed (dry run)") instead of refused.
 # The rule, what is compared and what is skipped are stated in
 # scripts/bundlegen/history.go; the procedure is in docs/RELEASING.md.
 #
@@ -16,7 +19,7 @@
 # repository). No token is used. A download or a manifest that fails fails this
 # check (fail closed).
 #
-# Usage: scripts/check-component-history.sh [--exceptions FILE] [--repo DIR]
+# Usage: scripts/check-component-history.sh [--dry-run] [--exceptions FILE] [--repo DIR]
 #                                            [--manifests-dir DIR] RELEASE_DIR
 #   --exceptions FILE   the owner's exceptions; the release workflow passes
 #                       release/release-exceptions.txt. Without it no exception
@@ -32,8 +35,10 @@ REPO="$(repo_root)"
 EXCEPTIONS=""
 MANIFESTS=""
 REL=""
+DRY=()
 while [ $# -gt 0 ]; do
   case "$1" in
+    --dry-run) DRY=(-dry-run); shift ;;
     --exceptions) EXCEPTIONS="$2"; shift 2 ;;
     --repo) REPO="$2"; shift 2 ;;
     --manifests-dir) MANIFESTS="$2"; shift 2 ;;
@@ -49,7 +54,7 @@ TAG="$(manifest_tag "$REL/manifest.json")"
 EARLIER="$(release_tags_before "$REPO" "$TAG")"
 [ -n "$EARLIER" ] || die "no release tag before $TAG in $REPO"
 
-args=(-manifest "$REL/manifest.json")
+args=(-manifest "$REL/manifest.json" ${DRY[@]+"${DRY[@]}"})
 if [ -n "$EXCEPTIONS" ]; then
   release_exception "$EXCEPTIONS" "$TAG" component-set
   if [ -n "$EXCEPTION_REASON" ]; then

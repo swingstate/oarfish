@@ -95,8 +95,8 @@ type bundleInput struct {
 	Version string
 	Commit  string
 	Epoch   int64
-	// Components is nil for the legacy bundle, the default. When set, the helper
-	// and its three units and the broker and its two units join the bundle and
+	// Components is nil for the legacy bundle. When set, the files of the
+	// component set (and its signature, when it has one) join the bundle and
 	// the manifest gets "components".
 	Components *componentsInput
 	// MinInstalledVersion and RequiresHelperProtocol fill the optional
@@ -115,17 +115,16 @@ func runBundle(args []string) error {
 	commit := fs.String("commit", "", "full 40-character commit hash")
 	epoch := fs.Int64("epoch", -1, "commit timestamp (Unix seconds); used for tar mtimes and build_date")
 	out := fs.String("out", "", "output directory")
-	// The components set is all or nothing: these nine flags are given together
-	// or not at all. Without them the output is the legacy bundle.
-	helper := fs.String("helper", "", "components: path to the linux/arm64 oarfish-update-helper binary")
-	helperService := fs.String("helper-service", "", "components: path to oarfish-update-helper.service")
-	helperSocket := fs.String("helper-socket", "", "components: path to oarfish-update-helper.socket")
-	recoverService := fs.String("recover-service", "", "components: path to oarfish-update-recover.service")
-	broker := fs.String("broker", "", "components: path to the linux/arm64 oarfish-broker binary")
-	brokerService := fs.String("broker-service", "", "components: path to oarfish-broker.service")
-	brokerSocket := fs.String("broker-socket", "", "components: path to oarfish-broker.socket")
+	// The component set (ADR 0013 R1, ADR 0014 S5): a directory with its files
+	// and three numbers, all or nothing. The signature is optional: without
+	// it the set is unsigned (set_number 0), which only a dry run or a local
+	// build may produce.
+	componentsDir := fs.String("components-dir", "", "components: directory with the files of the set (oarfish-* and catalogue.json; mode 0755 when executable)")
 	componentsProtocol := fs.Int("components-protocol", 0, "components: highest protocol the delivered helper implements (at least 1)")
-	componentsKeyID := fs.String("components-key-id", "", "components: 16 lowercase hex digits, the key id embedded in the delivered helper")
+	rootsVersion := fs.Int("roots-version", 0, "components: roots version the delivered helper embeds (at least 1)")
+	setNumber := fs.Int64("set-number", 0, "components, signed set: the number of the signed set line")
+	setSig := fs.String("set-sig", "", "components, signed set: the signature file of the set line (release/component-sets/<number>.sig)")
+	componentsKeyID := fs.String("components-key-id", "", "components, signed set: 16 lowercase hex digits, the id of the component key that signed the set")
 	// Independent of the components set; absent unless given.
 	minInstalled := fs.String("min-installed-version", "", "optional: requirements.min_installed_version (SemVer, not greater than -version)")
 	requiresProtocol := fs.Int("requires-helper-protocol", 0, "optional: requirements.helper_protocol (at least 1)")
@@ -137,16 +136,25 @@ func runBundle(args []string) error {
 	if *binary == "" || *license == "" || *notices == "" || *unit == "" || *out == "" || *epoch < 0 {
 		return errors.New("bundle: -binary, -license, -notices, -unit, -epoch and -out are required")
 	}
-	componentFlags := []string{"helper", "helper-service", "helper-socket", "recover-service",
-		"broker", "broker-service", "broker-socket", "components-protocol", "components-key-id"}
-	var missing []string
-	for _, n := range componentFlags {
-		if !given[n] {
-			missing = append(missing, "-"+n)
+	missing := func(names ...string) []string {
+		var m []string
+		for _, n := range names {
+			if !given[n] {
+				m = append(m, "-"+n)
+			}
 		}
+		return m
 	}
-	if len(missing) != 0 && len(missing) != len(componentFlags) {
-		return fmt.Errorf("bundle: the components set is all or nothing; missing %s", strings.Join(missing, ", "))
+	setFlags := []string{"components-dir", "components-protocol", "roots-version"}
+	sigFlags := []string{"set-number", "set-sig", "components-key-id"}
+	if m := missing(setFlags...); len(m) != 0 && len(m) != len(setFlags) {
+		return fmt.Errorf("bundle: the components set is all or nothing; missing %s", strings.Join(m, ", "))
+	}
+	if m := missing(sigFlags...); len(m) != 0 && len(m) != len(sigFlags) {
+		return fmt.Errorf("bundle: a signed set needs -set-number, -set-sig and -components-key-id; missing %s", strings.Join(m, ", "))
+	}
+	if !given["components-dir"] && given["set-number"] {
+		return errors.New("bundle: a set signature without -components-dir")
 	}
 	bin, err := os.ReadFile(*binary)
 	if err != nil {
@@ -165,19 +173,17 @@ func runBundle(args []string) error {
 		return err
 	}
 	in := bundleInput{Binary: bin, License: lic, Notices: not, Unit: unitData, Version: *version, Commit: *commit, Epoch: *epoch}
-	if len(missing) == 0 {
-		c := &componentsInput{KeyID: *componentsKeyID, Protocol: *componentsProtocol}
-		for _, f := range []struct {
-			path string
-			dst  *[]byte
-		}{
-			{*helper, &c.Helper}, {*helperService, &c.HelperService},
-			{*helperSocket, &c.HelperSocket}, {*recoverService, &c.RecoverService},
-			{*broker, &c.Broker}, {*brokerService, &c.BrokerService}, {*brokerSocket, &c.BrokerSocket},
-		} {
-			if *f.dst, err = os.ReadFile(f.path); err != nil {
+	if given["components-dir"] {
+		files, data, err := readSetDir(*componentsDir)
+		if err != nil {
+			return err
+		}
+		c := &componentsInput{Files: files, Data: data, KeyID: unsignedKeyID, Protocol: *componentsProtocol, RootsVersion: *rootsVersion}
+		if given["set-number"] {
+			if c.SetSig, err = os.ReadFile(*setSig); err != nil {
 				return err
 			}
+			c.SetNumber, c.KeyID = *setNumber, *componentsKeyID
 		}
 		in.Components = c
 	}
@@ -240,13 +246,15 @@ func buildBundle(in bundleInput) ([]byte, *Manifest, error) {
 		{root + "/oarfish", 0o755, in.Binary},
 		{root + "/oarfish.service", 0o644, in.Unit},
 	}
-	if in.Components != nil {
-		if err := in.Components.validate(); err != nil {
+	if c := in.Components; c != nil {
+		if err := c.validate(); err != nil {
 			return nil, nil, err
 		}
-		data := in.Components.files()
-		for _, f := range componentLayout {
-			files = append(files, file{root + "/" + f.name, f.mode, data[f.name]})
+		for _, f := range c.Files {
+			files = append(files, file{root + "/" + f.name, f.mode, c.Data[f.name]})
+		}
+		if c.SetNumber > 0 {
+			files = append(files, file{root + "/" + setSignatureName, 0o644, c.SetSig})
 		}
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].name < files[j].name })
@@ -313,8 +321,13 @@ func buildBundle(in bundleInput) ([]byte, *Manifest, error) {
 	}
 	mf.Requirements.MinInstalledVersion = in.MinInstalledVersion
 	mf.Requirements.HelperProtocol = in.RequiresHelperProtocol
-	if in.Components != nil {
-		mf.Components = &Components{KeyID: in.Components.KeyID, Protocol: in.Components.Protocol}
+	if c := in.Components; c != nil {
+		var names []string
+		for _, f := range c.Files {
+			names = append(names, f.name)
+		}
+		sort.Strings(names)
+		mf.Components = &Components{KeyID: c.KeyID, Protocol: c.Protocol, RootsVersion: c.RootsVersion, SetNumber: c.SetNumber, Files: names}
 	}
 	// The builder must not produce a manifest that `bundlegen check` rejects.
 	if err := checkExtras(mf); err != nil {

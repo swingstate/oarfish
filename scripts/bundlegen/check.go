@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"bytes"
 	"compress/gzip"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -60,11 +61,13 @@ func runCheck(args []string) error {
 	fs := flag.NewFlagSet("check", flag.ExitOnError)
 	dir := fs.String("dir", "", "release directory")
 	expectKeyID := fs.String("expect-key-id", "", "require components.key_id to equal this value (16 lowercase hex digits)")
+	rootsFile := fs.String("roots", "", "verify the key list in -dir with these roots and the set signature with its component key")
+	allowUnsigned := fs.Bool("allow-unsigned-set", false, "with -roots: accept a set without a signature (set_number 0), and say so")
 	fs.Parse(args)
 	if *dir == "" {
 		return errors.New("check: -dir is required")
 	}
-	opts := checkOptions{}
+	opts := checkOptions{Roots: *rootsFile, AllowUnsignedSet: *allowUnsigned}
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == "expect-key-id" {
 			opts.ExpectKeyID = expectKeyID
@@ -81,6 +84,11 @@ type checkOptions struct {
 	// ExpectKeyID, when non-nil, requires components.key_id to equal it. A
 	// release without a components object fails: the caller expected a helper.
 	ExpectKeyID *string
+	// Roots, when set, is a roots file: the key list in the release
+	// directory must verify with it, and the set signature with a component
+	// key of that list (ADR 0013). AllowUnsignedSet accepts set_number 0.
+	Roots            string
+	AllowUnsignedSet bool
 }
 
 // checkRelease verifies, without trusting any single file on its own:
@@ -174,7 +182,64 @@ func checkReleaseWith(dir string, opts checkOptions) error {
 	if int64(len(braw)) != mf.Bundle.Size || sum(braw) != mf.Bundle.SHA256 {
 		return errors.New("manifest: bundle size or SHA-256 does not match the file")
 	}
-	return checkTarball(braw, &mf)
+	setSig, err := checkTarball(braw, &mf)
+	if err != nil {
+		return err
+	}
+	if opts.Roots != "" {
+		return checkTrust(dir, &mf, setSig, opts)
+	}
+	return nil
+}
+
+// checkTrust verifies the key list of the release directory with the roots
+// and the set signature of the bundle with a component key of that list.
+func checkTrust(dir string, mf *Manifest, setSig []byte, opts checkOptions) error {
+	r, err := readRoots(opts.Roots)
+	if err != nil {
+		return err
+	}
+	l, _, err := verifyKeyList(dir, r)
+	if errors.Is(err, errNotFound) {
+		return fmt.Errorf("check: %s has no %s", dir, keyListName)
+	}
+	if err != nil {
+		return err
+	}
+	c := mf.Components
+	if c == nil {
+		return nil
+	}
+	if c.RootsVersion != r.version {
+		return fmt.Errorf("manifest: components.roots_version %d, the roots have version %d", c.RootsVersion, r.version)
+	}
+	if c.SetNumber == 0 {
+		if !opts.AllowUnsignedSet {
+			return errors.New("check: the component set is not signed (set_number 0)")
+		}
+		fmt.Println("check: set not signed (dry run)")
+		return nil
+	}
+	h, err := setHash(setFilesOf(mf))
+	if err != nil {
+		return err
+	}
+	id, sig, err := sigPayload(setSig)
+	if err != nil {
+		return fmt.Errorf("%s: %v", setSignatureName, err)
+	}
+	k, err := l.key(id, scopeComponents)
+	if err != nil {
+		return fmt.Errorf("%s: %v", setSignatureName, err)
+	}
+	if strings.ToLower(id) != c.KeyID {
+		return fmt.Errorf("manifest: components.key_id %s, the set was signed by %s", c.KeyID, strings.ToLower(id))
+	}
+	if !ed25519.Verify(k.pub, setLine(c.SetNumber, h), sig) {
+		return fmt.Errorf("%s does not verify over component-set %d %s", setSignatureName, c.SetNumber, h)
+	}
+	fmt.Printf("check: component-set %d %s signed by %s\n", c.SetNumber, h, id)
+	return nil
 }
 
 func readChecksums(p string) (map[string]string, error) {
@@ -208,13 +273,16 @@ func readChecksums(p string) (map[string]string, error) {
 	return out, nil
 }
 
-func checkTarball(tgz []byte, mf *Manifest) error {
+// checkTarball checks the tarball against the manifest and returns the bytes
+// of the set signature, when the bundle has one.
+func checkTarball(tgz []byte, mf *Manifest) ([]byte, error) {
+	var setSig []byte
 	zr, err := gzip.NewReader(bytes.NewReader(tgz))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if zr.Name != "" || !zr.ModTime.IsZero() {
-		return errors.New("bundle: gzip header carries a name or timestamp")
+		return nil, errors.New("bundle: gzip header carries a name or timestamp")
 	}
 	root := strings.TrimSuffix(mf.Bundle.File, ".tar.gz")
 	want := map[string]Entry{}
@@ -229,47 +297,51 @@ func checkTarball(tgz []byte, mf *Manifest) error {
 			break
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if hdr.Uid != 0 || hdr.Gid != 0 {
-			return fmt.Errorf("bundle: %s is not owned by 0:0", hdr.Name)
+			return nil, fmt.Errorf("bundle: %s is not owned by 0:0", hdr.Name)
 		}
 		if hdr.Typeflag == tar.TypeDir {
 			if hdr.Name != root+"/" {
-				return fmt.Errorf("bundle: unexpected directory %s", hdr.Name)
+				return nil, fmt.Errorf("bundle: unexpected directory %s", hdr.Name)
 			}
 			continue
 		}
 		if hdr.Typeflag != tar.TypeReg {
-			return fmt.Errorf("bundle: %s is not a regular file", hdr.Name)
+			return nil, fmt.Errorf("bundle: %s is not a regular file", hdr.Name)
 		}
 		e, ok := want[hdr.Name]
 		if !ok {
-			return fmt.Errorf("bundle: %s is not declared in the manifest", hdr.Name)
+			return nil, fmt.Errorf("bundle: %s is not declared in the manifest", hdr.Name)
 		}
 		data, err := io.ReadAll(tr)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if sum(data) != e.SHA256 || int64(len(data)) != e.Size || fmt.Sprintf("%04o", hdr.Mode) != e.Mode {
-			return fmt.Errorf("bundle: %s differs from the manifest (hash, size or mode)", hdr.Name)
+			return nil, fmt.Errorf("bundle: %s differs from the manifest (hash, size or mode)", hdr.Name)
 		}
 		if seen[hdr.Name] {
-			return fmt.Errorf("bundle: %s appears twice", hdr.Name)
+			return nil, fmt.Errorf("bundle: %s appears twice", hdr.Name)
 		}
-		if n := strings.TrimPrefix(hdr.Name, root+"/"); n == helperName || n == brokerName {
+		n := strings.TrimPrefix(hdr.Name, root+"/")
+		if n != "oarfish" && validSetName(n) && e.Mode == "0755" {
 			if err := checkARM64ELF(data); err != nil {
-				return fmt.Errorf("bundle: %s: %w", hdr.Name, err)
+				return nil, fmt.Errorf("bundle: %s: %w", hdr.Name, err)
 			}
+		}
+		if n == setSignatureName {
+			setSig = data
 		}
 		seen[hdr.Name] = true
 	}
 	for p := range want {
 		if !seen[p] {
-			return fmt.Errorf("bundle: %s is declared in the manifest but missing", p)
+			return nil, fmt.Errorf("bundle: %s is declared in the manifest but missing", p)
 		}
 	}
-	return nil
+	return setSig, nil
 }
 
 const installerPlaceholder = "@@OARFISH_VERSION@@"
