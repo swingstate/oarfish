@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -27,10 +28,13 @@ func writeFile(t *testing.T, path, content string, mode os.FileMode) {
 // prints fixture output. Call n (from 1) prints dir/out.<n>, exits with
 // dir/exit.<n> (default 0), or sleeps dir/sleep.<n> seconds first. When
 // dir/out.<n> is missing it prints dir/out (the same output for every call).
+// A call can also wait on a gate (gate, release): it blocks until the test lets
+// it go, so no test depends on how long a process takes.
 type fakeSystemctl struct {
-	t    *testing.T
-	dir  string
-	path string
+	t        *testing.T
+	dir      string
+	path     string
+	releases map[int]func()
 }
 
 func newFakeSystemctl(t *testing.T) *fakeSystemctl {
@@ -45,6 +49,7 @@ for a in "$@"; do printf '%s\n' "$a"; done > "$d/args.$n"
 env > "$d/env.$n"
 pwd > "$d/pwd.$n"
 if [ -f "$d/sleep.$n" ]; then sleep "$(cat "$d/sleep.$n")"; fi
+if [ -p "$d/gate.$n" ]; then read -r _ < "$d/gate.$n"; fi
 if [ -f "$d/out.$n" ]; then cat "$d/out.$n"; elif [ -f "$d/out" ]; then cat "$d/out"; fi
 exit "$(cat "$d/exit.$n" 2>/dev/null || echo 0)"
 `
@@ -59,6 +64,37 @@ func (f *fakeSystemctl) set(n int, kind, value string) {
 		name += "." + strconv.Itoa(n)
 	}
 	writeFile(f.t, filepath.Join(f.dir, name), value, 0o644)
+}
+
+// gate makes call n wait, after it has recorded its arguments, until release(n).
+func (f *fakeSystemctl) gate(n int) {
+	f.t.Helper()
+	path := filepath.Join(f.dir, "gate."+strconv.Itoa(n))
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		f.t.Fatal(err)
+	}
+	var once sync.Once
+	if f.releases == nil {
+		f.releases = map[int]func(){}
+	}
+	f.releases[n] = func() { once.Do(func() { f.open(path) }) }
+	f.t.Cleanup(func() { go f.releases[n]() }) // never leave a process blocked
+}
+
+// release lets the gated call n go on. It returns when the call has taken it.
+func (f *fakeSystemctl) release(n int) {
+	f.t.Helper()
+	f.releases[n]()
+}
+
+// open writes one line into the gate: the open blocks until the process reads it.
+func (f *fakeSystemctl) open(path string) {
+	w, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		return
+	}
+	_, _ = w.WriteString("go\n")
+	_ = w.Close()
 }
 
 func (f *fakeSystemctl) count() int {

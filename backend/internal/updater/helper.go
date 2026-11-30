@@ -267,15 +267,22 @@ func (h *Helper) call(ctx context.Context, timeout time.Duration, line []byte, o
 	return nil
 }
 
-// closedNames keeps the names of the closed list of ADR 0010 U2, each once and
-// in the order given, and drops everything else: what the helper names is never
-// passed on unchecked. A further file of the open set form (ADR 0014 S5) is not
-// in this list; the confirmation names it through SetChanges instead.
+// isComponentName says whether n may be named in a `differs` list: one of the
+// eight files of the closed list of ADR 0010 U2, or a further file of the open
+// set form (ADR 0014 S5, TR1b-2 review): catalogue.json or a plain name of the
+// pattern oarfish-*. A release that changes only one of those files is a root
+// component change like any other and asks for the second confirmation.
+func isComponentName(n string) bool { return componentNames[n] || relverify.ValidSetName(n) }
+
+// closedNames keeps the names of the closed list of ADR 0010 U2 and of the open
+// set form, each once and in the order given, and drops everything else: what
+// the helper names is never passed on unchecked. The confirmation also names
+// what a set adds, removes or changes in mode through SetChanges.
 func closedNames(in []string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, n := range in {
-		if componentNames[n] && !seen[n] {
+		if isComponentName(n) && !seen[n] {
 			seen[n] = true
 			out = append(out, n)
 		}
