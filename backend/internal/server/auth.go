@@ -26,7 +26,10 @@ import (
 const (
 	cookieName    = "oarfish_session"
 	cookieNameTLS = "__Host-oarfish_session"
-	csrfHeader    = "X-Oarfish-CSRF"
+	// The device cookie (ADR 0012 N6): "this browser signed in here before".
+	deviceCookie    = "oarfish_device"
+	deviceCookieTLS = "__Host-oarfish_device"
+	csrfHeader      = "X-Oarfish-CSRF"
 	// maxAuthBody is the body limit of login, setup and password change (E4).
 	maxAuthBody = 1 << 10
 	// SessionSchemaVersion is the version of the session status response.
@@ -153,39 +156,51 @@ func csrfValid(r *http.Request, s *auth.Session) bool {
 }
 
 // hostGuard refuses every request whose Host header is not allowed, before
-// any route sees it.
+// any route sees it. The refusal is recorded with the fixed target of the
+// route, or "-" for a path that is no route; the host name that was sent is
+// never stored (ADR 0012 N7 item 10, ADR 0009 E7).
 func hostGuard(cfg config, next http.Handler) http.Handler {
 	a := &authAPI{cfg: cfg}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !hostAllowed(r, cfg.allowedHosts) {
-			if t, ok := apiTarget(r.URL.Path); ok {
-				a.reject(r, t, audit.HostRejected)
+			a.reject(r, apiTarget(r.URL.Path), audit.HostRejected)
+			if wantsPage(r) {
+				writeHostPage(w, r, cfg)
+				return
 			}
-			writeError(w, r, http.StatusForbidden, hostRejected(r))
+			writeError(w, r, http.StatusForbidden, hostRejected(r, cfg))
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-// apiTarget maps a known API path to its audit target. Paths that are not
-// routes are not audited: their text comes from the client.
-func apiTarget(path string) (audit.Target, bool) {
+// apiTarget maps a path to its audit target. The target is fixed per route; a
+// path that is not a route is "-", because its text comes from the client.
+func apiTarget(path string) audit.Target {
 	switch path {
 	case "/api/v1/session":
-		return audit.TargetSession, true
+		return audit.TargetSession
 	case "/api/v1/setup":
-		return audit.TargetSetup, true
+		return audit.TargetSetup
 	case "/api/v1/account/password":
-		return audit.TargetPassword, true
+		return audit.TargetPassword
+	case "/api/v1/admin":
+		return audit.TargetAdmin
 	case "/api/v1/device":
-		return audit.TargetDevice, true
+		return audit.TargetDevice
 	case "/api/v1/metrics":
-		return audit.TargetMetrics, true
+		return audit.TargetMetrics
 	case "/api/v1/events":
-		return audit.TargetEvents, true
+		return audit.TargetEvents
+	case "/api/v1/update", "/api/v1/update/notice", "/api/v1/update/check", "/api/v1/update/apply", "/api/v1/update/discard":
+		return audit.TargetUpdate
+	case "/api/v1/services", "/api/v1/services/action":
+		return audit.TargetServices
+	case "/api/v1/power":
+		return audit.TargetPower
 	}
-	return "", false
+	return audit.TargetNone
 }
 
 // ---- cookie --------------------------------------------------------------
@@ -210,6 +225,46 @@ func sessionToken(r *http.Request) string {
 func setSessionCookie(w http.ResponseWriter, r *http.Request, token string) {
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookieName(r), Value: token, Path: "/",
+		HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode,
+	})
+}
+
+func deviceCookieName(r *http.Request) string {
+	if r.TLS != nil {
+		return deviceCookieTLS
+	}
+	return deviceCookie
+}
+
+// attemptOf says where a sign-in or setup comes from (ADR 0012 N6). The source
+// is the remote address of the connection on a LAN listener, never a header;
+// a request on the loopback listener has none and is lane L3. The device
+// cookie is only a claim until the manager has checked its MAC.
+func attemptOf(r *http.Request) auth.Attempt {
+	var att auth.Attempt
+	if c, err := r.Cookie(deviceCookieName(r)); err == nil {
+		att.Device = c.Value
+	}
+	if lanOf(r) != nil {
+		att.Remote = netip.IPv4Unspecified() // a source that does not parse is one source
+		if ap, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
+			att.Remote = ap.Addr()
+		}
+	}
+	return att
+}
+
+// setDeviceCookie sets the device cookie after a sign-in or the setup: the
+// same id when the browser had a valid one, a new one otherwise, renewed for
+// 180 days. It has no meaning but the lane.
+func (a *authAPI) setDeviceCookie(w http.ResponseWriter, r *http.Request) {
+	prev := attemptOf(r).Device
+	v, err := a.cfg.auth.IssueDevice(prev)
+	if err != nil {
+		return // the sign-in itself succeeded; the browser stays unknown
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: deviceCookieName(r), Value: v, Path: "/", MaxAge: int(auth.DeviceMaxAge / time.Second),
 		HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode,
 	})
 }
@@ -337,6 +392,7 @@ func (a *authAPI) startSession(w http.ResponseWriter, r *http.Request, token str
 	}
 	_, e, _ := a.cfg.auth.Sessions().Lookup(token, false)
 	setSessionCookie(w, r, token)
+	a.setDeviceCookie(w, r)
 	writeJSON(w, http.StatusOK, a.authenticated(s, e))
 }
 
@@ -348,7 +404,7 @@ func (a *authAPI) login(w http.ResponseWriter, r *http.Request, _ *auth.Session)
 	if !decodeBody(w, r, &body) {
 		return
 	}
-	token, s, err := a.cfg.auth.Login(r.Context(), body.Username, body.Password)
+	token, s, err := a.cfg.auth.Login(r.Context(), attemptOf(r), body.Username, body.Password)
 	if err != nil {
 		a.accountError(w, r, audit.LoginFailed, audit.TargetSession, audit.NoUser, err)
 		return
@@ -366,7 +422,7 @@ func (a *authAPI) setup(w http.ResponseWriter, r *http.Request, _ *auth.Session)
 	if !decodeBody(w, r, &body) {
 		return
 	}
-	token, s, err := a.cfg.auth.Setup(r.Context(), body.SetupToken, body.Username, body.Password)
+	token, s, err := a.cfg.auth.Setup(r.Context(), attemptOf(r), body.SetupToken, body.Username, body.Password)
 	if err != nil {
 		a.accountError(w, r, audit.LoginFailed, audit.TargetSetup, audit.NoUser, err)
 		return
@@ -444,6 +500,15 @@ func (a *authAPI) accountError(w http.ResponseWriter, r *http.Request, action au
 			Message:  "The setup token is wrong.",
 			Recovery: "Read it again on the device with: sudo cat /var/lib/oarfish/setup-token",
 		})
+	case errors.Is(err, auth.ErrSessionEnded):
+		// The 10th wrong password in a row ended the session (lane L4).
+		clearSessionCookie(w, r)
+		a.record(r, user, action, target, audit.WrongPassword)
+		writeError(w, r, http.StatusUnauthorized, apiError{
+			Code:     "unauthenticated", // the page goes to the sign-in, like for any ended session
+			Message:  "The session ended after too many wrong passwords.",
+			Recovery: "Sign in again.",
+		})
 	case errors.Is(err, auth.ErrWrongPassword):
 		a.record(r, user, action, target, audit.WrongPassword)
 		writeError(w, r, http.StatusForbidden, apiError{
@@ -480,15 +545,36 @@ func (a *authAPI) accountError(w http.ResponseWriter, r *http.Request, action au
 	}
 }
 
-// hostRejected is the fixed answer to a Host header that is not allowed. On a
-// LAN listener it names the two names that work (ADR 0012 N5).
-func hostRejected(r *http.Request) apiError {
+// worksAt lists the addresses that work now, as a person types them (ADR 0012
+// N7 item 5): on a LAN listener its name and its address; on loopback the
+// loopback address and, while the LAN is on, the LAN addresses of the running
+// status. Only the device's own names appear, never what the request sent.
+func worksAt(r *http.Request, cfg config) []string {
 	if l := lanOf(r); l != nil {
 		dns, addr := l.names()
-		works := "https://" + hostPort(addr, l.Port)
+		out := []string{"https://" + hostPort(addr, l.Port)}
 		if dns != "" {
-			works = "https://" + hostPort(dns, l.Port) + " or " + works
+			out = append([]string{"https://" + hostPort(dns, l.Port)}, out...)
 		}
+		return out
+	}
+	out := []string{"http://127.0.0.1:8484"}
+	if cfg.lan != nil {
+		for _, a := range cfg.lan().Addresses {
+			if ip, err := netip.ParseAddr(a); err == nil {
+				out = append(out, "https://"+hostPort(ip.String(), LANPort))
+			}
+		}
+	}
+	return out
+}
+
+// hostRejected is the fixed answer to a Host header that is not allowed. It
+// names the addresses that work now; the sentence about an SSH tunnel is said
+// on the loopback listener only.
+func hostRejected(r *http.Request, cfg config) apiError {
+	works := strings.Join(worksAt(r, cfg), " or ")
+	if lanOf(r) != nil {
 		return apiError{
 			Code:     "host_rejected",
 			Message:  "Oarfish answers only to its own name and address.",
@@ -497,7 +583,7 @@ func hostRejected(r *http.Request) apiError {
 	}
 	return apiError{
 		Code:     "host_rejected",
-		Message:  "Oarfish answers only to its loopback address.",
-		Recovery: "Open http://127.0.0.1:8484 on the device or through an SSH tunnel.",
+		Message:  "Oarfish answers only to its own addresses.",
+		Recovery: "Open " + works + " on the device, or reach the loopback address through an SSH tunnel.",
 	}
 }

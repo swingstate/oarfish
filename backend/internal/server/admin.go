@@ -103,12 +103,19 @@ func (a *adminAPI) open(w http.ResponseWriter, r *http.Request, s *auth.Session)
 		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
 		return
 	}
+	// Lane L4: the session's own wait, and its count of wrong passwords. The
+	// broker has its own limiter besides this one.
+	if wait := a.cfg.auth.SessionAllow(s); wait > 0 {
+		a.accountError(w, r, audit.AdminFailed, audit.TargetAdmin, s.Username, &auth.RateLimitedError{RetryAfter: wait})
+		return
+	}
 	_, err := a.cfg.admin.Open(r.Context(), s, password, correlationID(r))
 	password = ""
 	if err != nil {
 		a.openError(w, r, s, err)
 		return
 	}
+	a.cfg.auth.SessionOK(s)
 	writeJSON(w, http.StatusOK, struct {
 		SchemaVersion int       `json:"schema_version"`
 		Admin         adminView `json:"admin"`
@@ -125,6 +132,10 @@ func (a *adminAPI) openError(w http.ResponseWriter, r *http.Request, s *auth.Ses
 	}
 	switch e.Code {
 	case "wrong_password":
+		if a.cfg.auth.SessionFailed(s) {
+			a.accountError(w, r, audit.AdminFailed, audit.TargetAdmin, s.Username, auth.ErrSessionEnded)
+			return
+		}
 		writeError(w, r, http.StatusForbidden, apiError{Code: "wrong_password", Message: "The password is wrong.", Recovery: "Enter your password again."})
 	case "rate_limited":
 		secs := retryAfter(w, time.Duration(e.RetryAfterS)*time.Second)

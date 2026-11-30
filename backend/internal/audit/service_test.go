@@ -40,7 +40,8 @@ func TestClosedSetsAfterA7(t *testing.T) {
 	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed")) {
 		t.Errorf("aggregated %v", got)
 	}
-	wantTargets := sorted("-", "setup", "session", "account/password", "device", "metrics", "events", "system", "admin")
+	wantTargets := sorted("-", "setup", "session", "account/password", "device", "metrics", "events", "system", "admin",
+		"update", "services", "power", "settings") // ADR 0012 N7 item 10, TR1c-2
 	if got := keys(targets); !slices.Equal(got, wantTargets) {
 		t.Errorf("targets %v\nwant %v", got, wantTargets)
 	}

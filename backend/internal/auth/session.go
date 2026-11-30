@@ -28,7 +28,9 @@ type Session struct {
 	CSRFToken string
 	Created   time.Time
 
-	admin adminState // the grant of the administration mode, session memory only
+	admin adminState  // the grant of the administration mode, session memory only
+	lane  sessionLane // L4: the failed password checks of this session (lanes.go)
+	dig   [sha256.Size]byte
 
 	lastSeen time.Time // guarded by the store's lock
 	seq      uint64    // creation order; breaks ties between equal Created times
@@ -108,7 +110,8 @@ func (st *Sessions) Create(username string) (string, *Session, error) {
 	}
 	st.created++
 	s.seq = st.created
-	st.byDigest[digest(token)] = s
+	s.dig = digest(token)
+	st.byDigest[s.dig] = s
 	st.armLocked(now)
 	return token, s, nil
 }
@@ -145,6 +148,15 @@ func (st *Sessions) Delete(token string) {
 	defer st.mu.Unlock()
 	if s, ok := st.byDigest[d]; ok {
 		st.removeLocked(d, s)
+	}
+}
+
+// End ends the session s, wherever its token is.
+func (st *Sessions) End(s *Session) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if cur, ok := st.byDigest[s.dig]; ok && cur == s {
+		st.removeLocked(s.dig, s)
 	}
 }
 

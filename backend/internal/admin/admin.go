@@ -32,7 +32,7 @@ type Broker interface {
 // per device, when the broker has no verifier yet (admin.enroll): the broker
 // trusts the service of that moment (ADR 0014 S3, stated).
 type Account interface {
-	ConfirmPassword(ctx context.Context, password string) error
+	ConfirmPassword(ctx context.Context, s *auth.Session, password string) error
 }
 
 // Config is what New needs. Audit and NewID may be nil in tests.
@@ -134,7 +134,7 @@ func (m *Mode) Open(ctx context.Context, s *auth.Session, password, cid string) 
 	req := brokerclient.AdminRequest{Op: brokerclient.AdminOpen, Password: password, CorrelationID: m.cid(cid)}
 	a := m.call(ctx, req)
 	if a.Code == brokerclient.CodeNotEnrolled {
-		if err := m.cfg.Account.ConfirmPassword(ctx, password); err != nil {
+		if err := m.cfg.Account.ConfirmPassword(ctx, s, password); err != nil {
 			return time.Time{}, err // the limiter and the wrong-password audit are the account's
 		}
 		en := m.call(ctx, brokerclient.AdminRequest{Op: brokerclient.AdminEnroll, Password: password, CorrelationID: m.cid(cid)})

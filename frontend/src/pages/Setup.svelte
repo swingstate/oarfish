@@ -6,6 +6,7 @@
   import PageHeader from '../components/PageHeader.svelte';
   import { errorText, type ErrorField } from '../lib/authErrors';
   import { t } from '../lib/i18n';
+  import { lanAddresses, overLoopback, reachText } from '../lib/reach';
   import { passwordProblem, setup, usernamePattern, type SessionInfo } from '../lib/session';
 
   interface Props {
@@ -26,7 +27,12 @@
   let userInput: HTMLInputElement | undefined = $state();
   let passwordInput: HTMLInputElement | undefined = $state();
 
-  onMount(() => (token === '' ? tokenInput : userInput)?.focus());
+  let lan = $state<string[]>([]);
+
+  onMount(() => {
+    (token === '' ? tokenInput : userInput)?.focus();
+    if (overLoopback()) void lanAddresses().then((a) => (lan = a));
+  });
 
   // Checks the server repeats; here they give a specific answer at once.
   function localProblem(): { text: string; field: ErrorField } | null {
@@ -117,7 +123,7 @@
     </form>
     <section class="binding" aria-labelledby="setup-binding-heading">
       <h2 id="setup-binding-heading"><Icon name="lock" /> {t.setupBindingHeading}</h2>
-      <p data-testid="setup-binding">{t.setupBinding}</p>
+      <p data-testid="setup-binding">{reachText(lan)}</p>
     </section>
   </div>
 </div>

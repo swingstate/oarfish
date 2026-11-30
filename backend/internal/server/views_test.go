@@ -138,7 +138,7 @@ func newSessionPtr(t *testing.T) *auth.Session {
 	t.Helper()
 	a := newTestAuth(t, clock.System())
 	a.completeSetup(t)
-	_, s, err := a.m.Login(context.Background(), testUser, testPassword)
+	_, s, err := a.m.Login(context.Background(), auth.Attempt{}, testUser, testPassword)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -64,7 +64,7 @@ jobs:
         run: go test -count=1 -run '^TestHashMemoryIsReturnedToTheOS$' -v ./internal/auth
       # Short fuzz runs of the parsers that read untrusted system files.
       # The seed corpora also run as ordinary tests in the step above.
-      - name: Fuzz the detection, metrics, password-hash, update-helper request, update service, release-verification, key-list, roots, settings, LAN address and certificate-memory parsers
+      - name: Fuzz the detection, metrics, password-hash, device-cookie, update-helper request, grant-deadline, update service, release-verification, key-list, roots, settings, LAN address, certificate-memory, worker request, admin answer and service-list parsers
         working-directory: backend
         run: |
           go test -run '^$' -fuzz '^FuzzParseOSRelease$' -fuzztime 5s ./internal/platform/operating_system
@@ -72,8 +72,10 @@ jobs:
           for f in FuzzParseStat FuzzParseMeminfo FuzzParseFibTrie FuzzParseInet6 FuzzParseMountinfo FuzzParseRoutes FuzzParseDefaultRoute4 FuzzParseDefaultRoute6 FuzzParseResolvConf FuzzParseWireless; do
             go test -run '^$' -fuzz "^${f}\$" -fuzztime 5s ./internal/metrics/parse
           done
-          go test -run '^$' -fuzz '^FuzzParsePHC$' -fuzztime 5s ./internal/auth
-          for f in FuzzDecodeRequest FuzzDecodeActivate FuzzDecodeAck FuzzDecodeState FuzzHealthzBody FuzzUnitLint; do
+          for f in FuzzParsePHC FuzzParseDeviceCookie FuzzParseDeviceKey; do
+            go test -run '^$' -fuzz "^${f}\$" -fuzztime 5s ./internal/auth
+          done
+          for f in FuzzDecodeRequest FuzzDecodeActivate FuzzDecodeAck FuzzDecodeState FuzzHealthzBody FuzzUnitLint FuzzParseGrantDeadline; do
             go test -run '^$' -fuzz "^${f}\$" -fuzztime 5s ./cmd/oarfish-update-helper
           done
           for f in FuzzHelperResponse FuzzReleaseList FuzzPlainNotes; do
@@ -86,6 +88,11 @@ jobs:
           go test -run '^$' -fuzz '^FuzzDecode$' -fuzztime 5s ./internal/settings
           go test -run '^$' -fuzz '^FuzzRead$' -fuzztime 5s ./internal/lanaddr
           go test -run '^$' -fuzz '^FuzzDecodeRemembered$' -fuzztime 5s ./internal/tlscert
+          go test -run '^$' -fuzz '^FuzzReadRequest$' -fuzztime 5s ./cmd/oarfish-worker
+          go test -run '^$' -fuzz '^FuzzDecodeAdminAnswer$' -fuzztime 5s ./internal/brokerclient
+          for f in FuzzParseListUnits FuzzParseListUnitFiles; do
+            go test -run '^$' -fuzz "^${f}\$" -fuzztime 5s ./internal/services
+          done
       # ADR 0009 E1: golang.org/x/crypto/argon2 is the only third-party package
       # (TestArchitectureOnlyArgon2FromXCrypto checks the imports); here the
       # compiler's own view of the release target confirms it.

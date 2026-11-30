@@ -138,11 +138,11 @@ func phcBase64(s string, minLen, maxLen int) ([]byte, bool) {
 
 // Hasher computes and verifies Argon2id hashes, one at a time (ADR 0009, E1):
 // a hash needs m KiB of RAM while it runs, and on a 512 MB device a burst of requests
-// must not start several in parallel. Callers wait for their turn; the rate
-// limit bounds how many can wait.
+// must not start several in parallel. Callers wait for their turn, in the
+// order of their lane (gate.go); the lanes bound how many can wait.
 type Hasher struct {
 	params Params
-	sem    chan struct{}
+	gate   *gate
 	// afterHash returns the hash memory to the operating system, so that the
 	// 19 MiB block does not stay in the resident size of an idle process.
 	afterHash func()
@@ -158,7 +158,7 @@ func NewHasher() *Hasher { return newHasher(CurrentParams, debug.FreeOSMemory) }
 func NewHasherWithParams(p Params) *Hasher { return newHasher(p, debug.FreeOSMemory) }
 
 func newHasher(p Params, afterHash func()) *Hasher {
-	h := &Hasher{params: p, sem: make(chan struct{}, 1), afterHash: afterHash}
+	h := &Hasher{params: p, gate: newGate(), afterHash: afterHash}
 	// The dummy hash is verified when a login names a user that does not exist,
 	// so that the response takes as long as a wrong password (E6). Its value
 	// does not matter; its cost does: it always has the current parameters.
@@ -169,20 +169,13 @@ func newHasher(p Params, afterHash func()) *Hasher {
 // Params returns the parameters new hashes get.
 func (h *Hasher) Params() Params { return h.params }
 
-func (h *Hasher) acquire(ctx context.Context) error {
-	select {
-	case h.sem <- struct{}{}:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
+func (h *Hasher) acquire(ctx context.Context) error { return h.gate.acquire(ctx) }
 
 func (h *Hasher) release() {
 	if h.afterHash != nil {
 		h.afterHash()
 	}
-	<-h.sem
+	h.gate.release()
 }
 
 func (h *Hasher) key(password string, p phc) []byte {

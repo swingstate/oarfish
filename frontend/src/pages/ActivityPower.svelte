@@ -3,6 +3,7 @@
   import Card from '../components/Card.svelte';
   import Notice from '../components/Notice.svelte';
   import { t } from '../lib/i18n';
+  import { overLoopback } from '../lib/reach';
   import { withAdmin } from '../lib/admin.svelte';
   import { fetchPower, powerAccepted, requestPower, type PowerAction, type PowerFailure, type WaitingItem } from '../lib/power';
   import { powerErrorText, waitingText } from '../lib/powerErrors';
@@ -142,7 +143,7 @@
     <div class="content">
       <h2 id="pwr-dialog-title" tabindex="-1" bind:this={titleEl}>{title}</h2>
       <p data-testid="pwr-body">{body}</p>
-      <p data-testid="pwr-tunnel">{t.pwrTunnel}</p>
+      <p data-testid="pwr-tunnel">{overLoopback() ? t.pwrTunnel : t.pwrReconnect}</p>
       <section aria-labelledby="pwr-waiting-heading" data-testid="pwr-waiting">
         <h3 id="pwr-waiting-heading">{t.pwrWaitingHeading}</h3>
         {#if waiting.state === 'loading'}

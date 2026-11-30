@@ -637,6 +637,9 @@ func (f *accessFixture) auditLines(t *testing.T) []map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The second ring holds what a client without a session caused.
+	rej, _ := os.ReadFile(filepath.Join(f.auth.stateDir, audit.DirName, audit.RejectedFileName))
+	data = append(data, rej...)
 	var out []map[string]any
 	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
 		var m map[string]any
@@ -716,6 +719,8 @@ func TestRedactionOfSecrets(t *testing.T) {
 	secrets := map[string]string{"password": testPassword, "new password": "Sentinel-Next-9b2d", "setup token": setupToken, "session token": s.token, "CSRF token": s.csrf}
 	f.audit.Close()
 	auditData, _ := os.ReadFile(filepath.Join(f.auth.stateDir, audit.DirName, audit.FileName))
+	rejData, _ := os.ReadFile(filepath.Join(f.auth.stateDir, audit.DirName, audit.RejectedFileName))
+	auditData = append(auditData, rejData...)
 	if len(auditData) == 0 {
 		t.Fatal("no audit written; the test would be blind")
 	}

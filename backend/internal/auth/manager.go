@@ -1,7 +1,8 @@
 // Package auth is the local access control of ADR 0009: one administrator
 // account with an Argon2id password hash (account.go, password.go, policy.go),
 // the first-start setup token (setuptoken.go), in-memory sessions
-// (session.go) and the global login rate limit (limiter.go). It knows nothing
+// (session.go), the login lanes (lanes.go) and the device cookie (device.go).
+// It knows nothing
 // about HTTP; the server package maps its results to requests and responses.
 package auth
 
@@ -10,6 +11,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -26,6 +28,9 @@ var (
 	ErrInvalidCredentials = errors.New("invalid user name or password")
 	ErrWrongPassword      = errors.New("the current password is wrong")
 	ErrUnavailable        = errors.New("the account could not be read or written")
+	// ErrSessionEnded means the session made SessionFailuresEnd wrong password
+	// checks in a row and has ended (lane L4).
+	ErrSessionEnded = errors.New("the session ended after too many wrong passwords")
 )
 
 // RateLimitedError means the attempt was refused before any hash was computed.
@@ -46,7 +51,8 @@ type Config struct {
 type Manager struct {
 	stateDir string
 	hasher   *Hasher
-	limiter  *Limiter
+	lanes    *lanes
+	device   *deviceKey
 	sessions *Sessions
 	store    *AccountStore
 	clock    clock.Clock
@@ -76,9 +82,13 @@ func Open(cfg Config) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
+	dev, err := openDeviceKey(filepath.Join(cfg.StateDir, AuthDirName))
+	if err != nil {
+		return nil, fmt.Errorf("the device key: %w", err)
+	}
 	m := &Manager{
 		stateDir: cfg.StateDir, hasher: cfg.Hasher, clock: cfg.Clock, store: store, account: acc,
-		limiter: NewLimiter(cfg.Clock), sessions: NewSessions(cfg.Clock),
+		lanes: newLanes(cfg.Clock), device: dev, sessions: NewSessions(cfg.Clock),
 	}
 	if acc == nil {
 		if m.setup, err = NewSetupToken(cfg.StateDir); err != nil {
@@ -103,28 +113,23 @@ func (m *Manager) SetupRequired() bool {
 // SetupTokenPath is where the setup token is written; it is safe to log.
 func (m *Manager) SetupTokenPath() string { return SetupTokenPath(m.stateDir) }
 
-func (m *Manager) allow() error {
-	if ok, wait := m.limiter.Allow(); !ok {
-		return &RateLimitedError{RetryAfter: wait}
-	}
-	return nil
-}
+func rateLimited(wait time.Duration) error { return &RateLimitedError{RetryAfter: wait} }
 
 // Setup creates the administrator account with the setup token, removes the
 // token file and starts a session. The token is checked before anything is
 // said about the user name or password.
-func (m *Manager) Setup(ctx context.Context, token, username, password string) (string, *Session, error) {
+func (m *Manager) Setup(ctx context.Context, att Attempt, token, username, password string) (string, *Session, error) {
 	m.mu.Lock()
 	setup := m.setup
 	m.mu.Unlock()
 	if setup == nil {
 		return "", nil, ErrSetupDone
 	}
-	if err := m.allow(); err != nil {
-		return "", nil, err
+	// L5: per source, no backoff, and the token is compared before any hash.
+	if wait := m.lanes.admitSetup(att); wait > 0 {
+		return "", nil, rateLimited(wait)
 	}
 	if !setup.Matches(token) {
-		m.limiter.Failure()
 		return "", nil, ErrInvalidSetupToken
 	}
 	if err := ValidateUsername(username); err != nil {
@@ -133,7 +138,7 @@ func (m *Manager) Setup(ctx context.Context, token, username, password string) (
 	if err := ValidatePassword(password); err != nil {
 		return "", nil, err
 	}
-	hash, err := m.hasher.Hash(ctx, password)
+	hash, err := m.hasher.Hash(withPriority(ctx, prioSetup), password)
 	if err != nil {
 		return "", nil, ErrUnavailable
 	}
@@ -150,7 +155,6 @@ func (m *Manager) Setup(ctx context.Context, token, username, password string) (
 	m.account, m.setup = &acc, nil
 	m.mu.Unlock()
 	_ = setup.Remove() // the token is dead in memory either way
-	m.limiter.Success()
 	raw, s, err := m.sessions.Create(username)
 	if err != nil {
 		return "", nil, ErrUnavailable
@@ -160,19 +164,22 @@ func (m *Manager) Setup(ctx context.Context, token, username, password string) (
 
 // Login checks user name and password and starts a session. A wrong user name
 // and a wrong password give the same error after the same amount of work.
-func (m *Manager) Login(ctx context.Context, username, password string) (string, *Session, error) {
+func (m *Manager) Login(ctx context.Context, att Attempt, username, password string) (string, *Session, error) {
 	m.mu.Lock()
 	acc := m.account
 	m.mu.Unlock()
 	if acc == nil {
 		return "", nil, ErrSetupRequired
 	}
-	if err := m.allow(); err != nil {
-		return "", nil, err
+	device, _ := m.DeviceID(att.Device)
+	t, wait := m.lanes.admit(att, device)
+	if wait > 0 {
+		return "", nil, rateLimited(wait)
 	}
+	ctx = withPriority(ctx, t.priority())
 	if subtle.ConstantTimeCompare([]byte(username), []byte(acc.Username)) != 1 {
 		m.hasher.VerifyDummy(ctx, password)
-		m.limiter.Failure()
+		m.lanes.failure(t)
 		return "", nil, ErrInvalidCredentials
 	}
 	ok, rehash, err := m.hasher.Verify(ctx, acc.PasswordHash, password)
@@ -180,10 +187,10 @@ func (m *Manager) Login(ctx context.Context, username, password string) (string,
 		return "", nil, ErrUnavailable
 	}
 	if !ok {
-		m.limiter.Failure()
+		m.lanes.failure(t)
 		return "", nil, ErrInvalidCredentials
 	}
-	m.limiter.Success()
+	m.lanes.success(t)
 	if rehash {
 		m.rehash(ctx, acc, password)
 	}
@@ -214,8 +221,8 @@ func (m *Manager) rehash(ctx context.Context, old *Account, password string) {
 }
 
 // ChangePassword replaces the password of the signed-in administrator. It
-// needs the current password, goes through the same rate limit as a login, and
-// ends every other session.
+// needs the current password, goes through the lane L4 of its session, replaces
+// the device key (every device cookie is void) and ends every other session.
 func (m *Manager) ChangePassword(ctx context.Context, s *Session, current, next string) error {
 	m.mu.Lock()
 	acc := m.account
@@ -226,22 +233,17 @@ func (m *Manager) ChangePassword(ctx context.Context, s *Session, current, next 
 	if err := ValidatePassword(next); err != nil {
 		return err
 	}
-	if err := m.allow(); err != nil {
+	if err := m.confirm(ctx, s, acc, current); err != nil {
 		return err
 	}
-	ok, _, err := m.hasher.Verify(ctx, acc.PasswordHash, current)
+	hash, err := m.hasher.Hash(withPriority(ctx, prioSession), next)
 	if err != nil {
 		return ErrUnavailable
 	}
-	if !ok {
-		m.limiter.Failure()
-		return ErrWrongPassword
-	}
-	m.limiter.Success()
-	hash, err := m.hasher.Hash(ctx, next)
-	if err != nil {
+	if err := m.device.replace(); err != nil {
 		return ErrUnavailable
 	}
+	m.lanes.forgetDevices()
 	m.mu.Lock()
 	updated := *m.account
 	updated.PasswordHash = hash
@@ -257,28 +259,36 @@ func (m *Manager) ChangePassword(ctx context.Context, s *Session, current, next 
 
 // ConfirmPassword checks the password of the signed-in administrator again,
 // for an action that asks for a fresh confirmation (ADR 0010 U9, D-C55). It
-// goes through the same global limiter as login and password change and costs
-// the same single Argon2id hash, whose memory the hasher returns to the system.
-// It changes nothing: no session ends and no hash is stored.
-func (m *Manager) ConfirmPassword(ctx context.Context, current string) error {
+// goes through the lane L4 of the session, like the password change, and costs
+// a single Argon2id hash, whose memory the hasher returns to the system. It
+// changes nothing but the failure count of the session.
+func (m *Manager) ConfirmPassword(ctx context.Context, s *Session, current string) error {
 	m.mu.Lock()
 	acc := m.account
 	m.mu.Unlock()
 	if acc == nil {
 		return ErrSetupRequired
 	}
-	if err := m.allow(); err != nil {
-		return err
+	return m.confirm(ctx, s, acc, current)
+}
+
+// confirm is the password check of L4: refused while the session waits,
+// counted per session, and the SessionFailuresEnd-th failure in a row ends it.
+func (m *Manager) confirm(ctx context.Context, s *Session, acc *Account, current string) error {
+	if wait := m.SessionAllow(s); wait > 0 {
+		return rateLimited(wait)
 	}
-	ok, _, err := m.hasher.Verify(ctx, acc.PasswordHash, current)
+	ok, _, err := m.hasher.Verify(withPriority(ctx, prioSession), acc.PasswordHash, current)
 	if err != nil {
 		return ErrUnavailable
 	}
 	if !ok {
-		m.limiter.Failure()
+		if m.SessionFailed(s) {
+			return ErrSessionEnded
+		}
 		return ErrWrongPassword
 	}
-	m.limiter.Success()
+	m.SessionOK(s)
 	return nil
 }
 
