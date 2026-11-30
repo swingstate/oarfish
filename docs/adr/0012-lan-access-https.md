@@ -274,5 +274,23 @@ Nothing of this is implemented; TR1 implements it. Nothing is Verified.
 
 **What TR1d must check on the device** (not verified): the three browsers and the warning flow; the IPv6 fallback of N1 with `<name>.local`; the mDNS name and its `-2` form; the handshake time, CPU and memory with 64 connections under the real limits; that `/sys/class/net/<if>/device` and the routes give the LAN address on the card; the clock after the first synchronisation on a device without a clock battery; and the helper's probe through an own address, which is TR1c-2 code, so only with it.
 
-**Not here (TR1c-2):** the limiter lanes and the device cookie, the second audit ring and the new audit targets, the commit-confirmed switch, the helper's LAN criteria and `IPAddressAllow=`, the installer output with both fingerprints and the setup link.
+**Not here (TR1c-2 and TR1c-3, D-C114):** the limiter lanes and the device cookie, the second audit ring and the new audit targets (TR1c-2, A4); the commit-confirmed switch, the helper's LAN criteria and `IPAddressAllow=`, the installer output with both fingerprints and the setup link (TR1c-3).
 
+## Amendment A4: TR1c-2 as implemented
+
+**A4 (TR1c-2, written 2026-11-30; D-C114).** N6, the audit-flood paragraph and items 5 and 10 of N7. Class C only; nothing is Verified. TR1c-3 does the setting, the helper's criteria and the installer.
+
+**Built.** The table L1 to L5 of N6 as written (`internal/auth/lanes.go`); the one hash at a time now serves the waiting lanes in the order L4, L1, L3, L2, the setup last (`gate.go`). The old global limiter is gone; no other code path uses it. The source of a request is the remote address of the connection on a LAN listener, never a header; a request on the loopback listener has none. The device cookie and its key file are as in N6 (`device.go`); the cookie is set after a successful sign-in and after the setup. The second ring `audit/rejected.jsonl` holds `login_failed` and `request_rejected`, with the growing window of N7; the fixed targets `update`, `services`, `power` and `settings` exist, and a refused Host is recorded for every route with its target and for any other path as `-`. Texts: the page and the typed error for a refused Host name the addresses that work now (the `lan` status of N9 on loopback); the sentences about an SSH tunnel appear only for a page opened over loopback (`frontend/src/lib/reach.ts`).
+
+**Where the design left a choice.**
+
+- *L3 backoff.* L3 gets the same backoff as L2 besides its 10 attempts per minute, so a local process that fails five times delays only sign-in on loopback without a cookie.
+- *L4 and the administration mode.* The broker's own limiter stays. The service counts the wrong passwords of the mode per session as well and ends the session at the 10th, so one session cannot make more than 9 guesses in a row at either side. The enrolment check (`ConfirmPassword`) takes the session.
+- *The end of a session by L4* is answered as `401 unauthenticated` with the session cookie cleared, so every page goes to the sign-in without a new code.
+- *A password change* replaces the key but does not give the browser a new cookie; the next sign-in does.
+- *Consecutive failures do not age.* As before, only a success resets a count; the wait is bounded by the table.
+- *The second ring's window* grows when a kind is seen again before a quiet window has passed; five such windows in a row make the next one 15 minutes, and a quiet window starts again at one minute. Only the second ring has this; the main ring keeps the one-minute window of A4 of ADR 0009.
+- *The refused-Host page* is a small fixed page (no script, no echo of the name that was sent) in German or English by `Accept-Language`; an API call gets the typed error.
+- *No new request limit for static files.* The lanes cover sign-in, setup and confirmations only.
+
+**What TR1d must check on the device** (not verified): the waits in a real flood from another computer in the network (lane L2 closed, a browser with a cookie still signs in); that the device cookie is kept by Safari, Chrome and Firefox over HTTPS with the `__Host-` prefix and the exception for the self-signed certificate, and that it is not sent after a certificate change; the hash waiting order with real Argon2id costs under a flood (the owner's wait should stay below one hash, 443 ms on the reference device); the size of `rejected.jsonl` under a flood; and the page of a refused Host in the three browsers.
