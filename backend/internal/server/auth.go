@@ -86,10 +86,15 @@ func hostOf(hostport string) string {
 	return strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(h, "["), "]"))
 }
 
-// hostAllowed is the DNS-rebinding guard (E3): the Host header must name the
-// device by a loopback address or "localhost", or by a configured name. The
-// port is ignored, because an SSH tunnel may use another local port.
+// hostAllowed is the DNS-rebinding guard (E3, ADR 0012 N5). On the loopback
+// listener the Host header must name the device by a loopback address or
+// "localhost", or by a configured name; the port is ignored, because an SSH
+// tunnel may use another local port. On a LAN listener it must be the name of the
+// device with ".local" or the literal address of the listener, with its port.
 func hostAllowed(r *http.Request, allowed []string) bool {
+	if l := lanOf(r); l != nil {
+		return l.hostAllowed(r.Host)
+	}
 	h := hostOf(r.Host)
 	if h == "localhost" {
 		return true
@@ -108,9 +113,10 @@ func hostAllowed(r *http.Request, allowed []string) bool {
 }
 
 // originAllowed is the first CSRF layer: a browser that sends Sec-Fetch-Site
-// must say same-origin; otherwise Origin must be there and name the host of
-// the request (port ignored). A request with neither is refused. When both
-// are present, both must pass.
+// must say same-origin; otherwise Origin must be there and equal the scheme of
+// the listener plus the Host header of the request, port included (ADR 0012 N5;
+// "http" on loopback, "https" on a LAN listener). A request with neither is
+// refused. When both are present, both must pass.
 func originAllowed(r *http.Request) bool {
 	sfs := r.Header.Get("Sec-Fetch-Site")
 	origin := r.Header.Get("Origin")
@@ -123,11 +129,15 @@ func originAllowed(r *http.Request) bool {
 	if origin == "" {
 		return true
 	}
+	scheme := "http"
+	if lanOf(r) != nil {
+		scheme = "https"
+	}
 	u, err := url.Parse(origin)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" {
+	if err != nil || u.Scheme != scheme || u.Host == "" || u.Path != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return false
 	}
-	return hostOf(u.Host) == hostOf(r.Host)
+	return strings.EqualFold(u.Host, r.Host)
 }
 
 // jsonContentType is the third CSRF layer: an HTML form cannot send JSON.
@@ -151,11 +161,7 @@ func hostGuard(cfg config, next http.Handler) http.Handler {
 			if t, ok := apiTarget(r.URL.Path); ok {
 				a.reject(r, t, audit.HostRejected)
 			}
-			writeError(w, r, http.StatusForbidden, apiError{
-				Code:     "host_rejected",
-				Message:  "Oarfish answers only to its loopback address.",
-				Recovery: "Open http://127.0.0.1:8484 on the device or through an SSH tunnel.",
-			})
+			writeError(w, r, http.StatusForbidden, hostRejected(r))
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -471,5 +477,27 @@ func (a *authAPI) accountError(w http.ResponseWriter, r *http.Request, action au
 			Message:  "The account could not be read or saved.",
 			Recovery: "Try again. If it repeats, look at the service log on the device.",
 		})
+	}
+}
+
+// hostRejected is the fixed answer to a Host header that is not allowed. On a
+// LAN listener it names the two names that work (ADR 0012 N5).
+func hostRejected(r *http.Request) apiError {
+	if l := lanOf(r); l != nil {
+		dns, addr := l.names()
+		works := "https://" + hostPort(addr, l.Port)
+		if dns != "" {
+			works = "https://" + hostPort(dns, l.Port) + " or " + works
+		}
+		return apiError{
+			Code:     "host_rejected",
+			Message:  "Oarfish answers only to its own name and address.",
+			Recovery: "Open " + works + ".",
+		}
+	}
+	return apiError{
+		Code:     "host_rejected",
+		Message:  "Oarfish answers only to its loopback address.",
+		Recovery: "Open http://127.0.0.1:8484 on the device or through an SSH tunnel.",
 	}
 }

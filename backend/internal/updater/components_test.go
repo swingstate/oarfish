@@ -68,7 +68,7 @@ func TestBrokerNamesAreComponentNames(t *testing.T) {
 	answer := `{"v":1,"ok":true,"version":"` + v9 + `","commit":"0123456789abcdef0123456789abcdef01234567","components_differ":true,` +
 		`"differs":["oarfish-update-helper","oarfish-broker","oarfish-broker.socket","oarfish-broker.service","oarfish-broker.timer","oarfish.service"]}` + "\n"
 	si, e := helperWith(fixed(answer)).Stage(context.Background(), v9, "0123456789abcdef")
-	want := []string{"oarfish-update-helper", "oarfish-broker", "oarfish-broker.socket", "oarfish-broker.service", "oarfish.service"}
+	want := []string{"oarfish-update-helper", "oarfish-broker", "oarfish-broker.socket", "oarfish-broker.service", "oarfish-broker.timer", "oarfish.service"}
 	if e != nil || !slices.Equal(si.Differs, want) {
 		t.Fatalf("%v %+v", e, si)
 	}
@@ -80,8 +80,30 @@ func TestBrokerNamesAreComponentNames(t *testing.T) {
 			t.Errorf("%v is no component set", names)
 		}
 	}
-	if replacesHelper([]string{"oarfish.service"}) || replacesHelper([]string{"oarfish-broker.timer"}) {
-		t.Error("oarfish.service alone or an unknown name counts as a component set")
+	if replacesHelper([]string{"oarfish.service"}) || replacesHelper([]string{"oarfish", "../oarfish-x", "other.json", "Oarfish-worker", "oarfish-"}) {
+		t.Error("oarfish.service alone or a name outside the closed list and the open set form counts as a component set")
+	}
+}
+
+// TR1b-2 review: the files of the open set form (ADR 0014 S5) are root
+// components like the eight of the closed list. A release that changes only
+// oarfish-worker or catalogue.json asks for the second confirmation (the
+// installer_required answer names the file) and is applied with the hand-over.
+func TestOpenSetFormFilesAreComponentNames(t *testing.T) {
+	for _, only := range []string{"oarfish-worker", "catalogue.json", "oarfish-extra-1.2"} {
+		stage := `{"v":1,"ok":true,"version":"` + v9 + `","commit":"0123456789abcdef0123456789abcdef01234567","components_differ":true,"differs":["` + only + `"]}` + "\n"
+		si, e := helperWith(fixed(stage)).Stage(context.Background(), v9, "0123456789abcdef")
+		if e != nil || !slices.Equal(si.Differs, []string{only}) {
+			t.Fatalf("%s: stage answer %v %+v", only, e, si)
+		}
+		if !replacesHelper(si.Differs) {
+			t.Errorf("a set that changes only %s is applied without the hand-over", only)
+		}
+		refused := `{"v":1,"ok":false,"error":"installer_required","differs":["` + only + `","../evil","oarfish-"]}` + "\n"
+		_, e = helperWith(fixed(refused)).Stage(context.Background(), v9, "0123456789abcdef")
+		if e == nil || e.Code != CodeInstallerRequired || !slices.Equal(e.Differs, []string{only}) {
+			t.Fatalf("%s: installer_required answer %+v", only, e)
+		}
 	}
 }
 

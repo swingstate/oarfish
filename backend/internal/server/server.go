@@ -31,6 +31,8 @@ type config struct {
 	services     ServiceControl
 	power        *PowerConfig
 	admin        AdminMode
+	lan          func() LANStatus
+	views        *viewCounter
 }
 
 // WithDevice enables GET /api/v1/device, backed by src.
@@ -50,8 +52,9 @@ func NewHandler(assets fs.FS, opts ...Option) http.Handler {
 	}
 	streamsCtx, closeStreams := context.WithCancel(context.Background())
 	cfg.streamsDone = streamsCtx.Done()
+	cfg.views = newViewCounter(maxViewsPerSession)
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", handleHealthz)
+	mux.HandleFunc("GET /healthz", healthzHandler(cfg))
 	mux.HandleFunc("GET /readyz", readyHandler(cfg, assets))
 	mux.Handle("GET /", staticHandler(assets))
 	api := apiHandler(cfg)
@@ -114,14 +117,50 @@ func NewWithTimeouts(addr string, handler http.Handler, t Timeouts) *http.Server
 // helper compare it with the MainPID of systemd, so that another process on
 // the loopback port cannot pass the check. The installer only looks for
 // "status":"ok", so the order of the members matters and status stays first.
+// On loopback it also names the LAN addresses with an open listener and the
+// certificate in use (ADR 0012 N9); an older reader ignores the member
+// (ADR 0010 U15 rule 6).
 type healthz struct {
-	Status  string `json:"status"`
-	Version string `json:"version"`
-	PID     int    `json:"pid"`
+	Status  string     `json:"status"`
+	Version string     `json:"version"`
+	PID     int        `json:"pid"`
+	LAN     *LANStatus `json:"lan,omitempty"`
 }
 
-func handleHealthz(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, healthz{Status: "ok", Version: version.Version, PID: os.Getpid()})
+// healthzLAN is the answer on a LAN listener: no process ID (ADR 0012 N7 item 6).
+type healthzLAN struct {
+	Status  string `json:"status"`
+	Version string `json:"version"`
+}
+
+// LANStatus is the `lan` member of /healthz on loopback.
+type LANStatus struct {
+	// Addresses are the LAN addresses with an open listener, sorted.
+	Addresses []string `json:"addresses"`
+	// CertSHA256 is the SHA-256 of the certificate in use, 64 lower-case hex
+	// digits, or empty while there is none.
+	CertSHA256 string `json:"cert_sha256"`
+}
+
+// WithLAN gives /healthz on loopback its `lan` member (ADR 0012 N9).
+func WithLAN(status func() LANStatus) Option { return func(c *config) { c.lan = status } }
+
+func healthzHandler(cfg config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if lanOf(r) != nil {
+			writeJSON(w, http.StatusOK, healthzLAN{Status: "ok", Version: version.Version})
+			return
+		}
+		h := healthz{Status: "ok", Version: version.Version, PID: os.Getpid()}
+		if cfg.lan != nil {
+			st := cfg.lan()
+			if st.Addresses == nil {
+				st.Addresses = []string{}
+			}
+			h.LAN = &st
+		}
+		writeJSON(w, http.StatusOK, h)
+	}
 }
 
 // readyHandler answers /readyz (specification 13.1, ADR 0010 A11.2): the
@@ -132,7 +171,16 @@ func handleHealthz(w http.ResponseWriter, _ *http.Request) {
 // ready. The checks look at memory only and do no disk access. Not ready is
 // 503 with a body that does not contain "status":"ok".
 func readyHandler(cfg config, assets fs.FS) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if lanOf(r) != nil {
+			// The helper asks over loopback; nobody in the network needs this.
+			writeError(w, r, http.StatusNotFound, apiError{
+				Code:     "not_found",
+				Message:  "This address does not exist.",
+				Recovery: "Open the Oarfish page.",
+			})
+			return
+		}
 		ready := cfg.auth != nil && cfg.audit != nil && cfg.device != nil && cfg.device.Result().Profile.ID != ""
 		if ready {
 			_, err := fs.Stat(assets, "index.html")

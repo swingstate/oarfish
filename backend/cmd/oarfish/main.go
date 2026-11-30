@@ -9,9 +9,11 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -21,6 +23,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/auth"
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 	"github.com/swingstate/oarfish/backend/internal/clock"
+	"github.com/swingstate/oarfish/backend/internal/lanaddr"
 	"github.com/swingstate/oarfish/backend/internal/metrics"
 	"github.com/swingstate/oarfish/backend/internal/platform/detector"
 	"github.com/swingstate/oarfish/backend/internal/platform/hardware"
@@ -28,15 +31,17 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/platform/source"
 	"github.com/swingstate/oarfish/backend/internal/server"
 	"github.com/swingstate/oarfish/backend/internal/services"
+	"github.com/swingstate/oarfish/backend/internal/settings"
+	"github.com/swingstate/oarfish/backend/internal/tlscert"
 	"github.com/swingstate/oarfish/backend/internal/trustkey"
 	"github.com/swingstate/oarfish/backend/internal/updater"
 	"github.com/swingstate/oarfish/backend/internal/version"
 	"github.com/swingstate/oarfish/backend/internal/web"
 )
 
-// defaultListen is loopback only. The binary accepts no other address until
-// LAN access and HTTPS are designed (D-C29, D-C48, open item D-D10;
-// server.ValidateListen).
+// defaultListen is loopback only. -listen accepts no other address
+// (server.ValidateListen, ADR 0012 N1): the LAN listeners are opened by the
+// service from the settings file, with TLS, one per LAN address.
 const defaultListen = "127.0.0.1:8484"
 
 func main() {
@@ -167,13 +172,48 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	// action job, the sessions and the open event streams; no logind.
 	power := server.PowerConfig{Broker: broker, Updates: upd, Services: svc, Views: sampler.Clients}
 
+	// LAN access (ADR 0012, TR1c-1). The settings file decides; an absent or
+	// doubtful file is off. The loopback listener below stays as it is.
+	st, err := settings.Load(stateDir)
+	if err != nil {
+		log.Warn("the settings file is not usable; LAN access stays off", "error", err.Error())
+	}
+	var lan *server.LAN
+	gate := server.NewGate(server.DefaultGateLimits)
+
 	srv := server.New(addr, server.NewHandler(web.Assets(),
 		server.WithDevice(dev), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
-		server.WithServices(svc), server.WithPower(power), server.WithAdmin(mode)))
+		server.WithServices(svc), server.WithPower(power), server.WithAdmin(mode),
+		server.WithLAN(func() server.LANStatus {
+			if lan == nil {
+				return server.NoLAN()
+			}
+			return lan.Status()
+		})))
 
+	if st.LAN {
+		certs, err := tlscert.Open(tlscert.Config{Dir: filepath.Join(stateDir, "tls"), Floor: version.BuildDate()})
+		if err != nil {
+			// No key, no LAN: the service goes on over loopback.
+			log.Error("the certificate store is not usable; LAN access stays off", "error", err.Error())
+		} else {
+			lan = server.NewLAN(server.LANConfig{
+				Addrs: lanaddr.Host(), Certs: certs, Handler: srv.Handler, Gate: gate,
+				Log: func(msg string, args ...any) { log.Info(msg, args...) },
+			})
+		}
+	}
+
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
 	errc := make(chan error, 1)
-	go func() { errc <- srv.ListenAndServe() }()
-	log.Info("oarfish listening", "addr", addr, "version", version.Version, "commit", version.Commit)
+	go func() { errc <- srv.Serve(server.GateLoopback(ln, gate)) }()
+	if lan != nil {
+		go lan.Run(ctx)
+	}
+	log.Info("oarfish listening", "addr", addr, "lan", lan != nil, "version", version.Version, "commit", version.Commit)
 
 	select {
 	case err := <-errc:
@@ -184,6 +224,9 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	log.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	if lan != nil {
+		_ = lan.Shutdown(shutdownCtx)
+	}
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return err
 	}

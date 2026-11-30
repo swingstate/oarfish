@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import FormField from '../components/FormField.svelte';
   import FormMessage from '../components/FormMessage.svelte';
   import Icon from '../components/Icon.svelte';
@@ -10,10 +10,12 @@
 
   interface Props {
     onAuthenticated: (session: SessionInfo | null) => void;
+    /** The token of the setup link, taken from the address bar by the app (ADR 0012 N4). */
+    linkToken?: string;
   }
-  let { onAuthenticated }: Props = $props();
+  let { onAuthenticated, linkToken = '' }: Props = $props();
 
-  let token = $state('');
+  let token = $state(untrack(() => linkToken));
   let username = $state('');
   let password = $state('');
   let repeat = $state('');
@@ -24,7 +26,7 @@
   let userInput: HTMLInputElement | undefined = $state();
   let passwordInput: HTMLInputElement | undefined = $state();
 
-  onMount(() => tokenInput?.focus());
+  onMount(() => (token === '' ? tokenInput : userInput)?.focus());
 
   // Checks the server repeats; here they give a specific answer at once.
   function localProblem(): { text: string; field: ErrorField } | null {

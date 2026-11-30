@@ -1,8 +1,11 @@
 # Oarfish systemd unit. Installed by install.sh from the verified release bundle
 # to /etc/systemd/system/oarfish.service.
 #
-# Listens on loopback only (D-C11, ORB-ONB-003). Changing -listen is a deliberate
-# act of the administrator and not something the installer does.
+# ExecStart keeps the loopback address (D-C11): the service refuses any other
+# -listen. LAN access is not a unit setting. When settings.json in the state
+# directory says "lan": "on" (ADR 0012 N8), the service itself opens one HTTPS
+# listener per LAN address with its own certificate, and it listens on loopback
+# only when the file is absent, unreadable or says "off".
 
 [Unit]
 Description=Oarfish management platform for ARM single-board computers
@@ -20,8 +23,9 @@ TimeoutStopSec=15
 # Directories under /var/lib, /var/cache and /run, owned by the service user.
 # With ProtectSystem=strict they are the only writable places.
 StateDirectory=oarfish
-# The state directory holds the account, the setup token and the audit file
-# (ADR 0009, ORB-SEC-005): only the service user may enter it. Without this
+# The state directory holds the account, the setup token, the audit file, the
+# settings and the certificate with its key in tls/ (ADR 0009, ORB-SEC-005):
+# only the service user may enter it. Without this
 # line systemd applies its default mode 0755.
 StateDirectoryMode=0700
 CacheDirectory=oarfish

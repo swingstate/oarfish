@@ -342,8 +342,8 @@ func TestClientCap(t *testing.T) {
 	b.Close()
 	c.Close()
 	waitDone(t, s)
-	if DefaultMaxClients != 4 {
-		t.Errorf("the default cap is %d, the documented one is 4", DefaultMaxClients)
+	if DefaultMaxClients != 8 {
+		t.Errorf("the default cap is %d, the documented one is 8", DefaultMaxClients)
 	}
 }
 

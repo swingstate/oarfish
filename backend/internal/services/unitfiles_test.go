@@ -76,7 +76,7 @@ func TestUnitFilesPendingThenKnown(t *testing.T) {
 	f := newFakeSystemctl(t)
 	f.set(0, "out", fixtureUnits)
 	f.set(2, "out", fixtureFiles)
-	f.set(2, "sleep", "1")
+	f.gate(2) // the unit-file read ends when the test says so, not after a time
 	r, c := testReader(t, f)
 	done := make(chan List)
 	go func() { l, _ := r.read(context.Background()); done <- l }()
@@ -118,6 +118,7 @@ func TestUnitFilesPendingThenKnown(t *testing.T) {
 		t.Errorf("second: %d calls, %q, read at %v", f.count(), second.StartModes, second.ReadAt)
 	}
 
+	f.release(2)
 	waitFor(t, "the unit-file read to end", func() bool { return !r.filesRunning() })
 	third, e := r.read(context.Background())
 	if e != nil || third.StartModes != StartModesKnown || len(third.Rows) != 12 {

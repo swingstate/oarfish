@@ -116,7 +116,7 @@ journalctl -u oarfish -e          # the log
 curl http://127.0.0.1:8484/healthz   # {"status":"ok","version":"...","pid":...}
 ```
 
-Oarfish listens on `127.0.0.1:8484` only. That means: only programs on the device itself can reach it. This is on purpose: the login of Gate G5.1 protects the GUI, but LAN access and HTTPS are not designed yet (D-D10), so it must not be reachable from the network, and the installer never opens it. (Changes with TR1: D-C105, [ADR 0012](adr/0012-lan-access-https.md), accepted, D-C106.)
+Oarfish listens on `127.0.0.1:8484` only. That means: only programs on the device itself can reach it. This is on purpose: the login of Gate G5.1 protects the GUI, but LAN access and HTTPS are not designed yet (D-D10), so it must not be reachable from the network, and the installer never opens it. (Changes with TR1: D-C105, [ADR 0012](adr/0012-lan-access-https.md), accepted, D-C106.) (Since TR1c-1 the service can also open HTTPS listeners on the LAN addresses when `settings.json` says so; the installer does not write that setting before TR1c-2 and no release carries it before TR1d, so this section holds for every released version.)
 
 The program also enforces this, and Gate G5.1 does not lift it (D-C48): it refuses to start when `-listen` is anything but a loopback IP address with a port (`127.0.0.1:8484`, another `127.x.x.x` address or `[::1]:8484`). An empty host (`:8484`), the unspecified addresses, any other IP address and host names such as `localhost` are refused with a message and exit status 1; there is no option or environment variable to override it. In the log: `oarfish refuses to start`.
 
@@ -478,7 +478,7 @@ If the update helper layout exists, the uninstall takes the lock on `/var/lib/oa
 | `/opt/oarfish/components/`, `/usr/libexec/oarfish-update-helper`, `/usr/libexec/oarfish-broker`, the helper and broker units in `/etc/systemd/system`, the wants links | The update helper layout of a components release, see [The update helper layout](#the-update-helper-layout-g63b). |
 | `/var/lib/oarfish-update/` | Root-owned, mode 0700; the lock directory (and, later, the helper's state). |
 | `/etc/oarfish/` | Configuration (`root:oarfish`, 0750); `secrets/` inside is `oarfish`, 0700. Empty for now. |
-| `/var/lib/oarfish/` | State, owned by `oarfish`, mode 0700 (the installer creates it as 0750; the unit's `StateDirectoryMode=0700` applies when the service starts). Holds `auth/account.json` (the administrator account, 0600), `setup-token` (0600, only while there is no account) and `audit/audit.jsonl` with up to three rotated files (0600, at most 4 MiB in all). See [`AUTH.md`](AUTH.md#files-and-modes). |
+| `/var/lib/oarfish/` | State, owned by `oarfish`, mode 0700 (the installer creates it as 0750; the unit's `StateDirectoryMode=0700` applies when the service starts). Holds `auth/account.json` (the administrator account, 0600), `setup-token` (0600, only while there is no account), `settings.json` (0600, the LAN setting, written from TR1c-2), `tls/` (0700: `key.pem`, `cert.pem`, `addresses.json`, 0600, made by the service when LAN access is on) and `audit/audit.jsonl` with up to three rotated files (0600, at most 4 MiB in all). See [`AUTH.md`](AUTH.md#files-and-modes). |
 | `/var/cache/oarfish/` | Cache, owned by `oarfish`. |
 | `/run/oarfish/` | Created by systemd when the service starts. |
 | user and group `oarfish` | System user without login shell and without home directory. |

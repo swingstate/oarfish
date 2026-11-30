@@ -156,9 +156,10 @@ func TestMissingOrReadOnlyStateDirectoryRefusesToStart(t *testing.T) {
 	}
 }
 
-// ORB-ONB-002, E5: while no account exists the service writes a fresh 128-bit
-// token (0600) at every start; after setup the file is gone, and a stale file
-// is removed at the next start.
+// ORB-ONB-002, E5 as amended by ADR 0012 N4: while no account exists the
+// service keeps one 128-bit token (0600) across restarts; after setup the file
+// is gone, and a stale file is removed at the next start. A malformed file gets
+// a new token.
 func TestSetupTokenLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	m := openManager(t, dir, NewHasherWithParams(cheap))
@@ -175,11 +176,11 @@ func TestSetupTokenLifecycle(t *testing.T) {
 
 	m = openManager(t, dir, NewHasherWithParams(cheap)) // restart, still no account
 	second := readToken(t, dir)
-	if second == first {
-		t.Fatal("the token was not regenerated at the restart")
+	if second != first {
+		t.Fatal("the token changed at the restart; it must be kept until the setup is done")
 	}
-	if _, _, err := m.Setup(context.Background(), first, "admin-test", sentinelPassword); err != ErrInvalidSetupToken {
-		t.Fatalf("the old token still works: %v", err)
+	if _, _, err := m.Setup(context.Background(), "00"+first[2:], "admin-test", sentinelPassword); err != ErrInvalidSetupToken {
+		t.Fatalf("a wrong token works: %v", err)
 	}
 	if _, _, err := m.Setup(context.Background(), " "+strings.ToUpper(second)+"\n", "admin-test", sentinelPassword); err != nil {
 		t.Fatalf("setup with the token as copied by hand: %v", err)
@@ -198,5 +199,21 @@ func TestSetupTokenLifecycle(t *testing.T) {
 	}
 	if _, err := os.Stat(SetupTokenPath(dir)); !os.IsNotExist(err) {
 		t.Fatal("a stale token file was kept although an account exists")
+	}
+}
+
+// A token file that is not the form the service writes is replaced, and a file
+// that is the right form is kept (ADR 0012 N4).
+func TestSetupTokenMalformedFileIsReplaced(t *testing.T) {
+	dir := t.TempDir()
+	for _, bad := range []string{"", "stale\n", strings.Repeat("g", 32) + "\n", strings.Repeat("A", 32) + "\n", strings.Repeat("a", 31) + "\n"} {
+		if err := os.WriteFile(SetupTokenPath(dir), []byte(bad), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		openManager(t, dir, NewHasherWithParams(cheap))
+		got := readToken(t, dir)
+		if got == strings.TrimSpace(bad) || !validTokenValue(got) {
+			t.Fatalf("%q: token after start = %q", bad, got)
+		}
 	}
 }

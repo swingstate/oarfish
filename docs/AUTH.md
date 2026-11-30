@@ -35,7 +35,7 @@ Oarfish still listens on loopback only (D-C48): nothing here opens the device to
 
 ## First start and setup
 
-While no account exists, the service creates a 128-bit random setup token at every start, writes it as 32 lower-case hex digits to `/var/lib/oarfish/setup-token` (mode 0600, owner `oarfish`) and keeps it in memory. It is never logged; the journal only says where the file is. Every route except the session status, the setup, `/healthz` and the frontend answers `401` with the code `setup_required`.
+While no account exists, the service creates a 128-bit random setup token, writes it as 32 lower-case hex digits to `/var/lib/oarfish/setup-token` (mode 0600, owner `oarfish`) and keeps it in memory. A valid token file is kept across restarts until the setup is done (ADR 0009 A9). It is never logged; the journal only says where the file is. Every route except the session status, the setup, `/healthz` and the frontend answers `401` with the code `setup_required`.
 
 On the device (or through SSH) read the token:
 
@@ -184,7 +184,7 @@ Every request: the host part of `Host` (port ignored, so `ssh -L 9000:127.0.0.1:
 
 Every state-changing method (anything but `GET`, `HEAD`, `OPTIONS`) passes three layers (E3):
 
-1. **Origin.** If `Sec-Fetch-Site` is sent, it must be `same-origin`. Otherwise `Origin` must be sent, be `http` or `https`, and its host (port ignored) must equal the host of `Host`. If both are sent, both must pass. Neither header: refused. `403 origin_rejected`.
+1. **Origin.** If `Sec-Fetch-Site` is sent, it must be `same-origin`. Otherwise `Origin` must be sent, equal the scheme of the listener (`http` on loopback, `https` on a LAN listener) plus the `Host` header, port included (ADR 0009 A8). If both are sent, both must pass. Neither header: refused. `403 origin_rejected`.
 2. **Content type** `application/json` (parameters such as `charset` are allowed), so a cross-site HTML form cannot make a valid request. `415 unsupported_media_type`.
 3. **CSRF token** for requests with a session (logout, password change): `X-Oarfish-CSRF` must equal the session's token, compared in constant time. `403 csrf_failed`. Login and setup have no session yet; they get the Host, Origin and Content-Type checks and the `SameSite=Strict` cookie.
 

@@ -2,9 +2,12 @@ SHELL := /bin/bash
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
+# The commit time (Unix seconds): the build date of the binary for the clock rule of the LAN certificate (ADR 0012 N3).
+BUILD_TIME ?= $(shell git log -1 --format=%ct 2>/dev/null || echo 0)
 LDFLAGS := -s -w \
 	-X github.com/swingstate/oarfish/backend/internal/version.Version=$(VERSION) \
-	-X github.com/swingstate/oarfish/backend/internal/version.Commit=$(COMMIT)
+	-X github.com/swingstate/oarfish/backend/internal/version.Commit=$(COMMIT) \
+	-X github.com/swingstate/oarfish/backend/internal/version.BuildTime=$(BUILD_TIME)
 
 LISTEN ?= 127.0.0.1:8484
 # The development backend keeps its account, setup token and audit here
@@ -60,7 +63,7 @@ lint-backend:
 lint-frontend:
 	cd frontend && npm run check
 
-fuzz: ## Fuzz the os-release, device-tree, metrics, password-hash, update-helper request, broker request, service list, unit name, update service, release-verification, key-list and roots parsers (FUZZTIME=10s each)
+fuzz: ## Fuzz the os-release, device-tree, metrics, password-hash, update-helper request, broker request, service list, unit name, update service, release-verification, key-list, roots, settings, LAN address and certificate-memory parsers (FUZZTIME=10s each)
 	cd backend && go test -run '^$$' -fuzz '^FuzzParseOSRelease$$' -fuzztime $(FUZZTIME) ./internal/platform/operating_system
 	cd backend && go test -run '^$$' -fuzz '^FuzzParseCompatible$$' -fuzztime $(FUZZTIME) ./internal/platform/hardware
 	@for f in FuzzParseStat FuzzParseMeminfo FuzzParseFibTrie FuzzParseInet6 FuzzParseMountinfo FuzzParseRoutes FuzzParseDefaultRoute4 FuzzParseDefaultRoute6 FuzzParseResolvConf FuzzParseWireless; do \
@@ -86,6 +89,9 @@ fuzz: ## Fuzz the os-release, device-tree, metrics, password-hash, update-helper
 		(cd backend && go test -run '^$$' -fuzz "^$$f\$$" -fuzztime $(FUZZTIME) ./internal/relverify) || exit 1; \
 	done
 	cd backend && go test -run '^$$' -fuzz '^FuzzParseRoots$$' -fuzztime $(FUZZTIME) ./internal/trustkey
+	cd backend && go test -run '^$$' -fuzz '^FuzzDecode$$' -fuzztime $(FUZZTIME) ./internal/settings
+	cd backend && go test -run '^$$' -fuzz '^FuzzRead$$' -fuzztime $(FUZZTIME) ./internal/lanaddr
+	cd backend && go test -run '^$$' -fuzz '^FuzzDecodeRemembered$$' -fuzztime $(FUZZTIME) ./internal/tlscert
 
 frontend-build:
 	cd frontend && npm run build

@@ -154,6 +154,29 @@ describe('Setup page', () => {
     await fill();
     expect(await screen.findByTestId('dashboard')).toBeTruthy();
   });
+
+  it('takes the token of a setup link out of the address bar and sends it in the body only (ADR 0012 N4)', async () => {
+    const linkToken = 'cd'.repeat(16); // visibly fake
+    location.hash = `#/setup?token=${linkToken}`;
+    serve({
+      'GET /api/v1/session': () => json(200, setupRequired),
+      'POST /api/v1/setup': () => json(200, signedIn),
+      'GET /api/v1/metrics': () => json(200, piMetrics),
+    });
+    render(App);
+    await screen.findByTestId('setup');
+    expect(location.hash).toBe('#/');
+    expect(location.href).not.toContain(linkToken);
+    expect(input(t.setupTokenLabel).value).toBe(linkToken);
+    expect(document.activeElement).toBe(input(t.usernameLabel)); // the token is there, so the next field gets the focus
+    await type(t.usernameLabel, 'admin-test');
+    await type(t.passwordLabel, sentinelPassword);
+    await type(t.passwordRepeatLabel, sentinelPassword);
+    await fireEvent.submit(input(t.setupTokenLabel).form!);
+    expect(await screen.findByTestId('dashboard')).toBeTruthy();
+    expect(body('POST /api/v1/setup').setup_token).toBe(linkToken);
+    expect(calls.every((c) => !c.key.includes(linkToken))).toBe(true);
+  });
 });
 
 describe('Login page', () => {

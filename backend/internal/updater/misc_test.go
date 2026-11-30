@@ -275,7 +275,7 @@ func FuzzHelperResponse(f *testing.F) {
 		}
 		if _, e := h.Stage(ctx, "1.2.3", "0123456789abcdef"); e != nil {
 			for _, d := range e.Differs {
-				if !componentNames[d] {
+				if !isComponentName(d) {
 					t.Fatalf("differs %q", d)
 				}
 			}

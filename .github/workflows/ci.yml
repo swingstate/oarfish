@@ -64,7 +64,7 @@ jobs:
         run: go test -count=1 -run '^TestHashMemoryIsReturnedToTheOS$' -v ./internal/auth
       # Short fuzz runs of the parsers that read untrusted system files.
       # The seed corpora also run as ordinary tests in the step above.
-      - name: Fuzz the detection, metrics, password-hash, update-helper request, update service, release-verification, key-list and roots parsers
+      - name: Fuzz the detection, metrics, password-hash, update-helper request, update service, release-verification, key-list, roots, settings, LAN address and certificate-memory parsers
         working-directory: backend
         run: |
           go test -run '^$' -fuzz '^FuzzParseOSRelease$' -fuzztime 5s ./internal/platform/operating_system
@@ -83,6 +83,9 @@ jobs:
             go test -run '^$' -fuzz "^${f}\$" -fuzztime 5s ./internal/relverify
           done
           go test -run '^$' -fuzz '^FuzzParseRoots$' -fuzztime 5s ./internal/trustkey
+          go test -run '^$' -fuzz '^FuzzDecode$' -fuzztime 5s ./internal/settings
+          go test -run '^$' -fuzz '^FuzzRead$' -fuzztime 5s ./internal/lanaddr
+          go test -run '^$' -fuzz '^FuzzDecodeRemembered$' -fuzztime 5s ./internal/tlscert
       # ADR 0009 E1: golang.org/x/crypto/argon2 is the only third-party package
       # (TestArchitectureOnlyArgon2FromXCrypto checks the imports); here the
       # compiler's own view of the release target confirms it.
@@ -341,10 +344,10 @@ jobs:
       - name: Broker process tests (verbose)
         working-directory: backend
         run: go test -count=1 -v -run '^(TestServeProcess|TestServeWithoutUser|TestCrashDuringOperation|TestActivationRequired)$' ./cmd/oarfish-broker
-      - name: Fuzz the broker request decoder, show parser, unit-name rule and helper-state reader
+      - name: Fuzz the broker request and result decoders, show parser, unit-name rule and helper-state reader
         working-directory: backend
         run: |
-          for f in FuzzDecodeRequest FuzzParseShow FuzzUnitName FuzzHelperPhase; do
+          for f in FuzzDecodeRequest FuzzDecodeResult FuzzParseShow FuzzUnitName FuzzHelperPhase; do
             go test -run '^$' -fuzz "^${f}\$" -fuzztime 5s ./cmd/oarfish-broker
           done
       # The boot-transaction check must fail on an ordering cycle through the

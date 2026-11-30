@@ -153,7 +153,7 @@ func apiHandler(cfg config) http.Handler {
 		}},
 		"/api/v1/events": {target: audit.TargetEvents, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, handle: func(w http.ResponseWriter, r *http.Request, s *auth.Session) {
-				handleEvents(w, r, cfg, s.Done())
+				handleEvents(w, r, cfg, s)
 			}},
 		}},
 	}
