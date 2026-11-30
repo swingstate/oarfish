@@ -396,9 +396,14 @@ func TestLintHelperUnits(t *testing.T) {
 				if strings.HasPrefix(l, "[") {
 					continue
 				}
-				if name == unitHelperService && l == "ReadOnlyPaths=/run" {
-					// Without the line the text is the previous form, which this helper still accepts.
-					wantAccepted(t, name, dropLine(t, base, l))
+				if name == unitHelperService && strings.HasPrefix(l, "IPAddressAllow=localhost ") {
+					// Without the private ranges the text is the previous form (TR1b-2),
+					// which this helper still accepts; with other ranges it is no form.
+					wantAccepted(t, name, replaceLine(t, base, l, "IPAddressAllow=localhost"))
+					wantRejected(t, name, replaceLine(t, base, l, "IPAddressAllow=localhost 10.0.0.0/8"), lintForm)
+					wantRejected(t, name, replaceLine(t, base, l, l+" 0.0.0.0/0"), lintForm)
+					wantRejected(t, name, replaceLine(t, base, l, "IPAddressAllow=any"), lintForm)
+					wantRejected(t, name, dropLine(t, base, l), lintForm)
 					continue
 				}
 				wantRejected(t, name, dropLine(t, base, l), lintForm)
@@ -1068,16 +1073,21 @@ func TestLintServiceReadOnlyPaths(t *testing.T) {
 	}
 }
 
-// The helper service's two accepted forms of TR1b-2: the text with ReadOnlyPaths=/run
-// and the one before it; the recover unit has only the old sandbox.
+// The helper service's two accepted forms of TR1c-3: the text with the private
+// ranges in IPAddressAllow= (ADR 0012 N9) and the one before it (TR1b-2); the
+// text before that, without ReadOnlyPaths=/run, is no form any more. The
+// recover unit has only the old sandbox.
 func TestHelperServiceHasTheTwoForms(t *testing.T) {
 	forms := unitForms[unitHelperService]
-	if len(forms) != 2 || !strings.Contains(forms[0], "\nReadOnlyPaths=/run\n") || strings.Contains(forms[1], "ReadOnlyPaths") {
+	if len(forms) != 2 || !strings.Contains(forms[0], "\nIPAddressAllow=localhost 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7\n") ||
+		!strings.Contains(forms[1], "\nIPAddressAllow=localhost\n") || !strings.Contains(forms[1], "\nReadOnlyPaths=/run\n") {
 		t.Fatal("the helper service's forms are not the new text and the one before it")
 	}
-	if strings.Contains(unitForms[unitRecover][0], "ReadOnlyPaths") {
+	if strings.Contains(unitForms[unitRecover][0], "ReadOnlyPaths") || strings.Contains(unitForms[unitRecover][0], "10.0.0.0/8") {
 		t.Error("the recover unit changed")
 	}
+	old := installUnit(t, unitHelperService)
+	wantAccepted(t, unitHelperService, strings.Replace(old, " 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7", "", 1))
+	wantRejected(t, unitHelperService, strings.Replace(strings.Replace(old, " 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7", "", 1), "ReadOnlyPaths=/run\n", "", 1), lintForm)
 	wantAccepted(t, unitHelperService, installUnit(t, unitHelperService))
-	wantAccepted(t, unitHelperService, strings.Replace(installUnit(t, unitHelperService), "ReadOnlyPaths=/run\n", "", 1))
 }

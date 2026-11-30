@@ -72,7 +72,7 @@ fuzz: ## Fuzz the os-release, device-tree, metrics, password-hash, device-cookie
 	@for f in FuzzParsePHC FuzzParseDeviceCookie FuzzParseDeviceKey; do \
 		(cd backend && go test -run '^$$' -fuzz "^$$f\$$" -fuzztime $(FUZZTIME) ./internal/auth) || exit 1; \
 	done
-	@for f in FuzzDecodeRequest FuzzDecodeActivate FuzzDecodeAck FuzzDecodeState FuzzHealthzBody FuzzUnitLint FuzzParseGrantDeadline; do \
+	@for f in FuzzDecodeRequest FuzzDecodeActivate FuzzDecodeAck FuzzDecodeState FuzzHealthzBody FuzzUnitLint FuzzParseGrantDeadline FuzzParseLANReport; do \
 		(cd backend && go test -run '^$$' -fuzz "^$$f\$$" -fuzztime $(FUZZTIME) ./cmd/oarfish-update-helper) || exit 1; \
 	done
 	@for f in FuzzDecodeRequest FuzzDecodeResult FuzzParseShow FuzzUnitName FuzzHelperPhase; do \

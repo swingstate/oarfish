@@ -62,11 +62,12 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
-# AF_INET and AF_INET6 are for the loopback health check of a later step; the
-# address filter below limits traffic to loopback.
+# AF_INET and AF_INET6 are for the health check: loopback, and the probe over an
+# own LAN address (ADR 0012 N9, TR1c-3). The address filter below allows
+# loopback and the private ranges of ADR 0012 N1, nothing else.
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 IPAddressDeny=any
-IPAddressAllow=localhost
+IPAddressAllow=localhost 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallErrorNumber=EPERM

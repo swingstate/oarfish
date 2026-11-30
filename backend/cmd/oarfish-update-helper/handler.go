@@ -82,6 +82,7 @@ type handler struct {
 	onChunk   func(file string, copied int64) // between two chunks of a copy
 	sysrun    func(args []string) ([]byte, error)
 	healthGet func(addr, path string) (int, []byte, error)
+	lanProbe  *lanProber // the LAN criteria's port and ranges (ADR 0012 N9)
 	sleep     func(time.Duration)
 	syncTxn   bool // run a transaction inline instead of in a goroutine
 }

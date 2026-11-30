@@ -79,6 +79,10 @@ type fakeSystemd struct {
 	reloadFail  map[int]bool // the n-th daemon-reload fails
 	showFail    bool
 	healthCalls []string
+	// lanMember is the `lan` member /healthz of a version carries (raw JSON), and
+	// readyBody the /readyz body (default {"status":"ok"}); TR1c-3.
+	lanMember map[string]string
+	readyBody string
 }
 
 func (v *tenv) fakeSystemd() *fakeSystemd {
@@ -196,7 +200,13 @@ func (f *fakeSystemd) health(addr, path string) (int, []byte, error) {
 		return 200, []byte(`{"status":"ok"}`), nil
 	}
 	if path == readyPath {
+		if f.readyBody != "" {
+			return 200, []byte(f.readyBody), nil
+		}
 		return 200, []byte(`{"status":"ok"}`), nil
+	}
+	if lan := f.lanMember[f.running]; lan != "" {
+		return 200, []byte(fmt.Sprintf(`{"status":"ok","version":%q,"pid":%d,"lan":%s}`, f.running, f.pid, lan)), nil
 	}
 	return 200, []byte(fmt.Sprintf(`{"status":"ok","version":%q,"pid":%d}`, f.running, f.pid)), nil
 }
