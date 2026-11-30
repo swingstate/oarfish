@@ -44,7 +44,7 @@ frontend/src/
   components/              the reusable components (below)
   pages/Dashboard.svelte        Dashboard, built on the components
   pages/Device.svelte      Gerät, built on the components
-  pages/Setup.svelte       Einrichten: first start with the setup token (G5.1)
+  pages/Setup.svelte       Einrichten: first start with the setup token (G5.1), also from the setup link (TR1c-1)
   pages/Login.svelte       Anmelden (G5.1)
   pages/Account.svelte     Konto: change the password (G5.1), reached from the user menu
   pages/Update.svelte      Update: versions, check, apply, progress and result (G6.8)
@@ -312,7 +312,7 @@ The app shows nothing of the dashboard until `GET /api/v1/session` has answered 
 |---|---|---|
 | Checking the session | `AuthShell` with "Sitzung wird geprüft …"; no navigation, no request for device data, no stream. | `Auth.test.ts` "shows nothing of the dashboard before the session state is known" |
 | Oarfish unreachable | "Oarfish ist nicht erreichbar." with the hint and "Erneut versuchen". | "says so when Oarfish cannot be reached, and tries again" |
-| Setup required | Einrichten: setup code with the command `sudo cat /var/lib/oarfish/setup-token`, user name, password twice; a read-only section "Erreichbarkeit" says that Oarfish is reachable on this device only (loopback). There is no binding choice. Focus starts on the first field. | "names the command for the token, says that Oarfish listens on this device only, and has accessible fields" |
+| Setup required | Einrichten: setup code with the command `sudo cat /var/lib/oarfish/setup-token`, user name, password twice; a read-only section "Erreichbarkeit" says that Oarfish is reachable on this device only (loopback). There is no binding choice. Focus starts on the first field, or on the user name when the token came with the setup link: `#/setup?token=<hex>` fills the field and is taken out of the address bar at once (ADR 0012 N4, `lib/setupLink.ts`). | "names the command for the token, says that Oarfish listens on this device only, and has accessible fields" |
 | Setup rule broken | The broken rule in the message area and at the field, the field marked invalid and focused, both password fields cleared. Nothing is sent. | "checks the rules before sending and names the broken one" |
 | Setup token wrong | "Der Einrichtungscode stimmt nicht. …", focus on the setup code. | "shows the server answer for a wrong token, then sets up and opens the app" |
 | Login | Anmelden: user name (`autocomplete="username"`), password (`current-password`); focus on the user name. | "has labelled fields with the right autocomplete and the focus on the user name" |

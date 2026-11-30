@@ -253,3 +253,26 @@ Nothing of this is implemented; TR1 implements it. Nothing is Verified.
 **Observation for TL2 (SPK1).** The person who tested did **not** compare the fingerprint before continuing, and went straight to the page. This is what TL2 expects and confirms it in practice. **Input for TR1:** the installer text and the notice on the page must make the comparison short and concrete (where to click, which value), and must not depend on the person doing it.
 
 **What changes in the open points of this ADR.** The cost of a Go handshake is measured (the open point of "Not decided here"). Browser behaviour is measured for Safari and one embedded Chromium browser only; Firefox, a full Chromium browser, the IPv6 fallback of N1 with a listener that refuses on IPv6, and mDNS on Ubuntu stay open for TR1. Not measured: the service with its real limits (64, 16 per source, 4 handshakes at a time).
+
+## Amendment A3: TR1c-1 as implemented
+
+**A3 (TR1c-1, written 2026-11-30; D-C113).** The service side of N1, N3, N4, N5, N7 and the service half of N8 and N9. Class C only; nothing is Verified. TR1c-2 does the rest.
+
+**Built (service).** The settings file `/var/lib/oarfish/settings.json` (`internal/settings`; strict decode, schema 1, one key `lan`; absent, unreadable or refused means off; the service only reads it). The address reader (`internal/lanaddr`) applies the five rules of N1 to `/proc` and `/sys` every 30 s. The certificate manager (`internal/tlscert`) makes and renews the certificate of N3, standard library only, and gives both fingerprints (`Fingerprints`). The supervisor (`server.LAN`) binds one HTTPS listener per LAN address and closes it when the address is gone. It is the only code that creates a LAN socket, it needs a loaded certificate, and it refuses any address outside the private ranges again before it binds; there is no wildcard and no plain listener. `server.Gate` holds the bounds of N7 item 7 and `server.TLSListener` does the handshake with its own place and time limit. The handler asks which listener it serves: Host, Origin, cookie, `/healthz` and `/readyz` follow the table of N5 and N7 items 4 and 6. `/healthz` on loopback gains `lan` (N9). The setup token is kept until the setup is done (ADR 0009 A9), and the page takes it out of the address bar. At most 3 live views per session, 8 device-wide.
+
+**Where the design left a choice.**
+
+- *The memory of earlier addresses (N3)* is `tls/addresses.json` (0600): the addresses that were LAN addresses and are gone, with the date they went, at most 8 and at most 30 days old. It is written together with the certificate and never alone, so it adds no write; an address that is only in the old certificate counts as gone from the first check after a start.
+- *The 10-minute limit* counts renewals, not the first certificate, so a new address one minute after the first start is not delayed. The clock check of N3 runs with every address pass (every 30 s), so at least every minute; the base is the later of the clock and the commit time of the binary (`version.BuildDate`, set at link time, with a floor date in the source).
+- *The name* is the first label of the host name when it is a valid DNS label; otherwise the certificate has the addresses only and the Host check accepts only the address.
+- *A full handshake place* closes the connection before TLS (it does not queue). A connection from an own address of the device or from loopback counts against the reserve of 32 and not against the LAN bounds; the own addresses come from the same read as the LAN addresses.
+- *Origin on loopback* now also equals `http://` plus the `Host` header, port included (before: host name only). With an SSH tunnel on another local port both carry that port.
+- *The refused-Host answer* is the typed error `host_rejected` (JSON) with the two addresses that work, not an HTML page.
+- *Setup over the LAN* uses the existing shared limiter until TR1c-2 (the setup lane and the new limiter are N6).
+
+**Measured on the development machine, not the device** (macOS arm64, Go test with the server in a child process, loopback client, TLS 1.3): the server process grew by about 3.7 MB with 16 and 7.2 MB with 64 idle TLS connections, and one full handshake cost 0.41 ms of server CPU time (SPK1 on the device: 5.6 to 8.3 ms and 5.5 MB). The device numbers are TR1d's.
+
+**What TR1d must check on the device** (not verified): the three browsers and the warning flow; the IPv6 fallback of N1 with `<name>.local`; the mDNS name and its `-2` form; the handshake time, CPU and memory with 64 connections under the real limits; that `/sys/class/net/<if>/device` and the routes give the LAN address on the card; the clock after the first synchronisation on a device without a clock battery; and the helper's probe through an own address, which is TR1c-2 code, so only with it.
+
+**Not here (TR1c-2):** the limiter lanes and the device cookie, the second audit ring and the new audit targets, the commit-confirmed switch, the helper's LAN criteria and `IPAddressAllow=`, the installer output with both fingerprints and the setup link.
+

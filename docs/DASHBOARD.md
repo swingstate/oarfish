@@ -231,7 +231,7 @@ Acceptance tests: AT-008 (real metrics), AT-021 (resource budget), AT-022 (micro
 - **Screen-reader use.** AT-025 was checked by structure tests (native elements, one live region, named progress bars and images) and, for keyboard-only use, once by hand in Chrome or Firefox (see above); not with a screen reader, and not by keyboard in Safari.
 - **The lost-connection display** (banner, "Veraltet" marking) was not recorded on the device, neither with the old nor with the new UI; for the old UI only the owner's statement above exists.
 - **Idle CPU and `VmRSS` of `v0.1.0-alpha.5`.** Not re-measured; the readings above are from `v0.1.0-alpha.4`.
-- **Four simultaneous clients.** The ORB-NFR-002 reading was taken with one client. The client cap and peak memory at four clients have not been measured on the device.
+- **Simultaneous clients.** The ORB-NFR-002 reading was taken with one client. The cap is 8 device-wide and 3 per session since TR1c-1 (ADR 0012 N7 item 11); the peak memory and CPU with 8 clients have not been measured on the device (TR1d).
 - **CPU usage percent and network counters** were not compared with a second tool.
 - **Real kernels and real files.** The `fib_trie` and `route` formats were written from the kernel sources. One kernel (`6.18.50+rpt-rpi-v8`) was read under the unchanged unit with live values in all cards; other kernels or drivers that print something else give `null` or a missing address, not a crash.
 - **Ubuntu, other boards, other Raspberry Pi models.** Fixtures only.
