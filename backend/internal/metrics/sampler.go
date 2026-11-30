@@ -11,7 +11,7 @@ import (
 const (
 	DefaultInterval    = 2 * time.Second        // between samples while somebody watches
 	DefaultWarmup      = 500 * time.Millisecond // first sample after the baseline, so CPU usage exists at once
-	DefaultMaxClients  = 4
+	DefaultMaxClients  = 8                      // device-wide live views (ADR 0012 N7 item 11); the server allows 3 per session
 	DefaultHistorySize = 60                     // points per series, 2 minutes at the default interval
 	defaultOnceWindow  = 250 * time.Millisecond // between the two reads of a one-shot snapshot
 	onceCacheTTL       = time.Second

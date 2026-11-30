@@ -27,12 +27,23 @@ type SetupToken struct {
 // SetupTokenPath is the token file below a state directory.
 func SetupTokenPath(stateDir string) string { return filepath.Join(stateDir, SetupTokenName) }
 
-// NewSetupToken creates a fresh token and writes it to the token file,
-// replacing an old one. It is called at every start while no account exists.
+// NewSetupToken returns the setup token of this device. The token is kept
+// until the setup is done (ADR 0012 N4, amending ADR 0009 E5): a valid token
+// file is read and reused, so a restart or a reboot between the installer and
+// the first visit does not invalidate the link. A missing, unreadable or
+// malformed file gets a fresh token.
 func NewSetupToken(stateDir string) (*SetupToken, error) {
 	path := SetupTokenPath(stateDir)
-	if _, err := securefile.CheckFile(path); err != nil {
+	exists, err := securefile.CheckFile(path)
+	if err != nil {
 		return nil, err
+	}
+	if exists {
+		if data, err := os.ReadFile(path); err == nil {
+			if v := strings.TrimSpace(string(data)); validTokenValue(v) {
+				return &SetupToken{path: path, value: v}, nil
+			}
+		}
 	}
 	removeStaleTemps(stateDir, SetupTokenName)
 	raw := make([]byte, setupTokenBytes)
@@ -44,6 +55,19 @@ func NewSetupToken(stateDir string) (*SetupToken, error) {
 		return nil, err
 	}
 	return t, nil
+}
+
+// validTokenValue is the form NewSetupToken writes: 32 lower-case hex digits.
+func validTokenValue(v string) bool {
+	if len(v) != 2*setupTokenBytes {
+		return false
+	}
+	for _, c := range v {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // RemoveSetupToken deletes a stale token file (an account exists).
