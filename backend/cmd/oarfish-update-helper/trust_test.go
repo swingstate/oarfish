@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -529,4 +530,46 @@ func TestStageOpenSet(t *testing.T) {
 	r.setBundle(defaultEnts(r.root, r.files)) // the old signature, a new file
 	w.place(newVersion, r.build())
 	wantErrCode(t, w.stage(newVersion), codeSignatureInvalid)
+}
+
+// TR1b-2: the stage answer lists the files the staged set adds, removes or
+// changes in mode, by name and mode, sorted by name; a change of content alone
+// is not in it (the record of D6 names that).
+func TestStageSetChanges(t *testing.T) {
+	v := newTenv(t)
+	inst := filepath.Join(v.root, "components", "1.0.0")
+	os.WriteFile(filepath.Join(inst, "oarfish-gone"), elfStub("gone"), 0o755)  // removed by the staged set
+	os.WriteFile(filepath.Join(inst, "oarfish-tool"), []byte("tool\n"), 0o644) // 0644 installed, 0755 staged
+	os.WriteFile(filepath.Join(inst, "oarfish-same"), []byte("same\n"), 0o644) // changed content only
+	os.WriteFile(filepath.Join(inst, "oarfish-keep"), []byte("keep\n"), 0o644) // unchanged
+	r := v.componentRelease(newVersion)
+	r.files = append(r.files,
+		tf{"oarfish-worker", 0o755, elfStub("worker")},
+		tf{"catalogue.json", 0o644, []byte("{}\n")},
+		tf{"oarfish-tool", 0o755, elfStub("tool")},
+		tf{"oarfish-same", 0o644, []byte("changed\n")},
+		tf{"oarfish-keep", 0o644, []byte("keep\n")})
+	r.signSet()
+	r.setBundle(defaultEnts(r.root, r.files))
+	v.place(newVersion, r.build())
+	res := wantOK(t, v.stage(newVersion))
+	want := []setChange{
+		{"catalogue.json", changeAdded, "0644"},
+		{"oarfish-gone", changeRemoved, "0755"},
+		{"oarfish-tool", changeMode, "0755"},
+		{"oarfish-worker", changeAdded, "0755"},
+	}
+	if !slices.Equal(res.SetChanges, want) {
+		t.Fatalf("set_changes %v, want %v", res.SetChanges, want)
+	}
+	if !res.ComponentsDiffer {
+		t.Error("components_differ")
+	}
+	// The answer has the member, as a list, when nothing changed in the set.
+	w := newTenv(t)
+	w.stageable("1.1.0")
+	none := wantOK(t, w.stage("1.1.0"))
+	if none.SetChanges == nil || len(none.SetChanges) != 0 {
+		t.Errorf("set_changes %#v", none.SetChanges)
+	}
 }

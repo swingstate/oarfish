@@ -36,7 +36,7 @@ func (p corePolicy) Allow(c Caller, op Operation, _ string) (bool, code) {
 	}
 	switch op {
 	case opServiceStart, opServiceStop, opServiceRestart, opSystemReboot, opSystemPoweroff,
-		opAdminEnroll, opAdminOpen, opAdminClose, opAdminCloseAll, opAdminChange:
+		opAdminEnroll, opAdminOpen, opAdminClose, opAdminCloseAll, opAdminChange, opWorkerProbe:
 		return true, ""
 	}
 	return false, codeInternal

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"sync"
 	"time"
 )
@@ -18,9 +19,10 @@ type broker struct {
 	rec    *recorder
 
 	mu      sync.Mutex
-	running bool        // an operation runs (B4: one at a time)
-	window  []time.Time // when each slot of the rate window was used, oldest first
-	power   bool        // a power operation was answered accepted (D-C89 item 6)
+	running bool            // an operation runs (B4: one at a time)
+	window  []time.Time     // when each slot of the rate window was used, oldest first
+	power   bool            // a power operation was answered accepted (D-C89 item 6)
+	classes map[string]bool // worker classes with a start of this broker in progress (TR1b-2)
 }
 
 func newBroker(o options, uid uint32, j *journal) *broker {
@@ -31,6 +33,10 @@ func newBroker(o options, uid uint32, j *journal) *broker {
 // respond answers one request line from caller and writes its journal line.
 func (b *broker) respond(c Caller, line []byte) []byte {
 	req, err := decodeRequest(line)
+	if errors.Is(err, errUnknownOp) {
+		b.logLine(req, codeOperationUnknown)
+		return encode(answer{V: protocolMax, Code: codeOperationUnknown})
+	}
 	if err != nil {
 		b.logLine(request{}, codeBadRequest)
 		return encode(answer{V: protocolMax, Code: codeBadRequest})
@@ -48,6 +54,8 @@ func (b *broker) respond(c Caller, line []byte) []byte {
 		a = b.service(c, req)
 	case isPowerOp(req.Op):
 		a = b.powerOp(c, req)
+	case isWorkerOp(req.Op):
+		a = b.workerOp(c, req) // writes its own lines of the record
 	}
 	a.V = protocolMax
 	b.logLine(req, a.Code)
@@ -124,6 +132,7 @@ func (b *broker) status() statusAnswer {
 	return statusAnswer{
 		V: protocolMax, Code: codeSuccess, ProtocolMin: protocolMin, ProtocolMax: protocolMax,
 		BuildID: buildID, PowerRequested: b.power, Busy: b.running,
+		CatalogueVersion: catalogueVersion, Operations: catalogueNames(),
 	}
 }
 

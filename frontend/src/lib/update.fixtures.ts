@@ -127,6 +127,21 @@ export function updateScenarios(now = Date.now()): Record<string, UpdateState> {
       s.helper.phase = 'staged';
       s.helper.staged_version = nextVersion;
     }),
+    // TR1b-2: the dialog also names the files the staged set adds, removes or changes in mode.
+    'awaiting-with-files': withState(av, (s) => {
+      s.job = {
+        ...job(now, 'awaiting_components_confirmation'),
+        differs: [...helperSet, 'oarfish.service'],
+        set_changes: [
+          { name: 'catalogue.json', change: 'added', mode: '0644' },
+          { name: 'oarfish-old', change: 'removed', mode: '0755' },
+          { name: 'oarfish-tool', change: 'mode', mode: '0755' },
+          { name: 'oarfish-worker', change: 'added', mode: '0755' },
+        ],
+      };
+      s.helper.phase = 'staged';
+      s.helper.staged_version = nextVersion;
+    }),
     'stage-expired': withState(av, (s) => {
       s.job = { ...job(now, 'failed', false), differs: [...helperSet], error: { code: 'stage_expired', message: 'The verified release has expired.' } };
     }),

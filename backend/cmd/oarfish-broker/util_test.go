@@ -220,6 +220,11 @@ func testOptions(t *testing.T, sys *fakeSys) (options, *clock, *syncBuffer) {
 	o.journal = j
 	o.now = c.Now
 	o.systemctlPath = "/fake/systemctl"
+	o.systemdRunPath = "/fake/systemd-run"
+	o.lookupGID = func(string) (uint32, error) { return uint32(os.Getgid()), nil }
+	o.rootUID, o.rootGID = uint32(os.Getuid()), uint32(os.Getgid()) // the test user stands in for root
+	o.probeWait = 2 * time.Second
+	o.pollEvery = 2 * time.Millisecond
 	o.runner = sys.run
 	o.updateDir = filepath.Join(t.TempDir(), "var-lib-oarfish-update") // absent: no helper
 	o.verifyDelay = 20 * time.Millisecond

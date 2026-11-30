@@ -141,7 +141,8 @@ type reply struct {
 	Error   string `json:"error"`
 	Message string `json:"message"`
 
-	Differs []string `json:"differs"`
+	Differs    []string    `json:"differs"`
+	SetChanges []setChange `json:"set_changes"`
 
 	// stage
 	Version          string `json:"version"`

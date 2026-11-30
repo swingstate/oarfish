@@ -88,6 +88,51 @@ type StageInfo struct {
 	Commit           string   `json:"commit"`
 	ComponentsDiffer bool     `json:"components_differ"`
 	Differs          []string `json:"differs"`
+	// SetChanges (TR1b-2, additive): the files the staged set adds, removes or
+	// changes in mode, by name. Only entries of the form below are kept.
+	SetChanges []SetChange `json:"set_changes"`
+}
+
+// SetChange is one file the staged component set adds, removes or changes in
+// mode compared with the installed set: its name (the pattern of ADR 0013 R1),
+// what happens to it (added, removed or mode) and the mode of the new file, or
+// of the removed one (0644 or 0755). It is display text for the second
+// confirmation and nothing else.
+type SetChange struct {
+	Name   string `json:"name"`
+	Change string `json:"change"`
+	Mode   string `json:"mode"`
+}
+
+// maxSetChanges bounds the list: a set has at most 16 files, and a change adds
+// or removes each of them at most once.
+const maxSetChanges = 2 * relverify.MaxSetFiles
+
+// validSetChanges keeps the entries of the exact form (a name of the open set
+// form, a change word of the closed list, a mode of the two), each name once,
+// at most maxSetChanges, and drops everything else. The list never grows past
+// what a set can have, and a name that does not fit the pattern is never shown
+// or sent on.
+func validSetChanges(in []SetChange) []SetChange {
+	out := []SetChange{}
+	seen := map[string]bool{}
+	for _, c := range in {
+		if len(out) >= maxSetChanges {
+			break
+		}
+		if !relverify.ValidSetName(c.Name) || seen[c.Name] {
+			continue
+		}
+		if c.Change != "added" && c.Change != "removed" && c.Change != "mode" {
+			continue
+		}
+		if c.Mode != "0644" && c.Mode != "0755" {
+			continue
+		}
+		seen[c.Name] = true
+		out = append(out, c)
+	}
+	return out
 }
 
 // HelperAPI is the five typed requests of ADR 0010 U2. *Helper is the socket
@@ -224,7 +269,8 @@ func (h *Helper) call(ctx context.Context, timeout time.Duration, line []byte, o
 
 // closedNames keeps the names of the closed list of ADR 0010 U2, each once and
 // in the order given, and drops everything else: what the helper names is never
-// passed on unchecked.
+// passed on unchecked. A further file of the open set form (ADR 0014 S5) is not
+// in this list; the confirmation names it through SetChanges instead.
 func closedNames(in []string) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -352,6 +398,7 @@ func (h *Helper) Stage(ctx context.Context, version, correlationID string) (Stag
 		si.Commit = ""
 	}
 	si.Differs = closedNames(si.Differs)
+	si.SetChanges = validSetChanges(si.SetChanges)
 	return si, nil
 }
 

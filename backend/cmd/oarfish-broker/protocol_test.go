@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"slices"
@@ -25,7 +26,6 @@ func TestDecodeRejects(t *testing.T) {
 		`{"v":1,"op":"exec",` + cid + `}`,
 		`{"v":1,"op":"service.reload","unit":"a.service",` + cid + `}`,
 		`{"v":1,"op":"service.enable","unit":"a.service",` + cid + `}`,
-		`{"v":1,"op":"system.halt",` + cid + `}`,
 		`{"v":1,"op":"Status",` + cid + `}`,
 		`{"v":1,"op":null,` + cid + `}`,
 		`{"v":1,"op":1,` + cid + `}`,
@@ -147,12 +147,21 @@ func FuzzDecodeRequest(f *testing.F) {
 		`{"v":1,"op":"admin.change","correlation_id":"` + testCID + `","password":"a","new_password":"b"}`,
 		`{"v":1,"op":"admin.close","correlation_id":"` + testCID + `","grant":"` + testGrant + `"}`,
 		`{"v":1,"op":"admin.close_all","correlation_id":"` + testCID + `"}`,
+		`{"v":1,"op":"worker.probe","correlation_id":"` + testCID + `"}`,
+		`{"v":1,"op":"os.plan","correlation_id":"` + testCID + `"}`,
 		`{"v":1,"op":"status","op":"status"}`, `{"v":1e0}`, `[`, `{"v":1,"op":"service.stop","unit":"\u0000"}`,
 	} {
 		f.Add([]byte(s))
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		r, err := decodeRequest(data)
+		if err == errUnknownOp {
+			// operation_unknown: the correlation id is valid and the name is not kept.
+			if r.Op != "" || !validCorrelationID(r.CorrelationID) || bytes.Count(data, []byte(`"op"`)) != 1 {
+				t.Fatalf("unknown operation from %q: %+v", data, r)
+			}
+			return
+		}
 		if err != nil {
 			return
 		}
@@ -171,6 +180,30 @@ func FuzzDecodeRequest(f *testing.F) {
 		}
 		if !bytes.Contains(data, []byte(`"v"`)) {
 			t.Fatalf("accepted without v: %q", data)
+		}
+	})
+}
+
+// FuzzDecodeResult: the strict decoder of a worker's result never panics, and
+// what it accepts is exactly the typed form with the expected identifiers.
+func FuzzDecodeResult(f *testing.F) {
+	for _, s := range []string{goodResultF, "", "{}", "[", `{"v":1}`, goodResultF + goodResultF,
+		`{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"failed","catalogue_version":2,"worker_version":"w.1"}`} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		r, err := decodeResult(data, testCID, opWorkerProbe, classHostRead)
+		if err != nil {
+			return
+		}
+		if len(data) > maxFileBytes || r.V != 1 || r.CorrelationID != testCID || r.Op != opWorkerProbe || r.Class != classHostRead ||
+			(r.Code != resultSuccess && r.Code != resultFailed) || r.CatalogueVersion < 1 || !validWorkerVersion(r.WorkerVersion) {
+			t.Fatalf("accepted %q as %+v", data, r)
+		}
+		// Exactly the seven members, none twice.
+		var m map[string]json.RawMessage
+		if json.Unmarshal(data, &m) != nil || len(m) != len(resultKeys) {
+			t.Fatalf("accepted %q with a member set that is not the fixed one", data)
 		}
 	})
 }

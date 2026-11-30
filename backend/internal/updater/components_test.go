@@ -293,3 +293,45 @@ func TestReleaseRolledBackAfterTheComponentsFlowWithTheFakeHelper(t *testing.T) 
 		t.Fatalf("the old process wrote a finishing entry: %v", finishing(e))
 	}
 }
+
+// TR1b-2: the files the staged set adds, removes or changes in mode come as
+// untrusted display text. Only entries of the exact form get through: a name
+// of the open set form, a change word of the closed list, one of the two modes,
+// each name once, at most 32.
+func TestSetChangesAreValidated(t *testing.T) {
+	answer := `{"v":1,"ok":true,"version":"` + v9 + `","commit":"","components_differ":true,"differs":[],"set_changes":[` +
+		`{"name":"oarfish-worker","change":"added","mode":"0755"},` +
+		`{"name":"catalogue.json","change":"added","mode":"0644"},` +
+		`{"name":"oarfish-old","change":"removed","mode":"0755"},` +
+		`{"name":"oarfish-broker","change":"mode","mode":"0755"},` +
+		`{"name":"oarfish-worker","change":"mode","mode":"0644"},` + // a name twice
+		`{"name":"<b>x</b>","change":"added","mode":"0644"},` +
+		`{"name":"/etc/passwd","change":"added","mode":"0644"},` +
+		`{"name":"../oarfish-x","change":"added","mode":"0644"},` +
+		`{"name":"oarfish.service","change":"added","mode":"0644"},` + // not a set file
+		`{"name":"oarfish-z","change":"deleted","mode":"0644"},` +
+		`{"name":"oarfish-y","change":"added","mode":"0777"},` +
+		`{"name":"oarfish-x","change":"added","mode":"755"},` +
+		`{"name":"","change":"added","mode":"0644"}]}` + "\n"
+	si, e := helperWith(fixed(answer)).Stage(context.Background(), v9, "0123456789abcdef")
+	want := []SetChange{
+		{"oarfish-worker", "added", "0755"}, {"catalogue.json", "added", "0644"},
+		{"oarfish-old", "removed", "0755"}, {"oarfish-broker", "mode", "0755"},
+	}
+	if e != nil || !slices.Equal(si.SetChanges, want) {
+		t.Fatalf("%v %+v", e, si.SetChanges)
+	}
+	// An older helper sends no list: an empty one, never null.
+	old := `{"v":1,"ok":true,"version":"` + v9 + `","commit":"","components_differ":false}` + "\n"
+	if si, e := helperWith(fixed(old)).Stage(context.Background(), v9, "0123456789abcdef"); e != nil || si.SetChanges == nil || len(si.SetChanges) != 0 {
+		t.Fatalf("%v %#v", e, si.SetChanges)
+	}
+	// A list longer than a set can be is cut.
+	var many []SetChange
+	for i := 0; i < 100; i++ {
+		many = append(many, SetChange{Name: "oarfish-f" + strings.Repeat("a", i%5) + string(rune('a'+i%26)) + string(rune('a'+i/26)), Change: "added", Mode: "0644"})
+	}
+	if got := validSetChanges(many); len(got) > maxSetChanges || len(got) == 0 {
+		t.Errorf("%d entries kept", len(got))
+	}
+}

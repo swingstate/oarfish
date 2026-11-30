@@ -332,7 +332,8 @@ func (r *stageRun) build(set *cacheSet, releases *os.File) (stageResponse, error
 	r.staged = true
 	h.log(phaseStaged, r.req.Version, r.instStr, r.req.CorrelationID, "ok")
 	return stageResponse{V: protocolMax, OK: true, Version: rel.Manifest.Version, Commit: rel.Manifest.Commit,
-		ComponentsDiffer: len(cmp.differs) > 0, Differs: append([]string{}, cmp.differs...)}, ""
+		ComponentsDiffer: len(cmp.differs) > 0, Differs: append([]string{}, cmp.differs...),
+		SetChanges: append([]setChange{}, cmp.changes...)}, ""
 }
 
 // copied is the result of copying one cache file.

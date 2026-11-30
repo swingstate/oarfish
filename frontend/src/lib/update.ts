@@ -72,7 +72,23 @@ export interface JobView {
   error?: UpdateErrorView;
   /** What the staged release replaces besides the release itself: names of the closed list of ADR 0010 U2. */
   differs?: string[];
+  /** The files the staged component set adds, removes or changes in mode (TR1b-2). Names and modes only. */
+  set_changes?: SetChangeView[];
 }
+
+/** One file of the staged component set that is new, gone or in another mode. */
+export interface SetChangeView {
+  name: string;
+  change: 'added' | 'removed' | 'mode';
+  mode: '0644' | '0755';
+}
+
+/**
+ * The names of a component set of the open form (ADR 0013 R1): catalogue.json, or oarfish- and 1 to 56 more of
+ * [0-9A-Za-z._-]. The service validates them; the page checks them again before it shows them (the list is display text
+ * that comes from a signed release through two processes).
+ */
+export const setNamePattern = /^(?:catalogue\.json|oarfish-[0-9A-Za-z._-]{1,56})$/;
 
 /** The outcomes of the helper (ADR 0010 U8). An outcome this version does not know is kept and shown neutrally. */
 export const outcomes = ['success', 'rolled_back', 'components_rolled_back', 'rollback_failed', 'aborted'] as const;
@@ -180,6 +196,16 @@ function isAvailable(v: unknown): v is Available {
   );
 }
 
+function isSetChange(v: unknown): v is SetChangeView {
+  return (
+    isObj(v) &&
+    typeof v.name === 'string' &&
+    setNamePattern.test(v.name) &&
+    (v.change === 'added' || v.change === 'removed' || v.change === 'mode') &&
+    (v.mode === '0644' || v.mode === '0755')
+  );
+}
+
 function isJob(v: unknown): v is JobView {
   return (
     isObj(v) &&
@@ -190,7 +216,8 @@ function isJob(v: unknown): v is JobView {
     typeof v.started_at === 'string' &&
     optString(v, 'finished_at') &&
     optError(v, 'error') &&
-    optStrings(v, 'differs')
+    optStrings(v, 'differs') &&
+    (v.set_changes === undefined || (Array.isArray(v.set_changes) && v.set_changes.length <= 32 && v.set_changes.every(isSetChange)))
   );
 }
 

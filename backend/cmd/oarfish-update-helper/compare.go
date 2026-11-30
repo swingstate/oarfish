@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/swingstate/oarfish/backend/internal/relverify"
 )
@@ -236,6 +237,9 @@ type comparison struct {
 	// file whose name, mode or bytes differ, or that only one side has, and
 	// oarfish.service.
 	differs []string
+	// changes are the files the staged set adds, removes or changes in mode
+	// compared with the installed set (TR1b-2): names and modes only, by name.
+	changes []setChange
 	// set: a file of the component set differs, so the release brings a
 	// component set (U15 rule 2); oarfish.service alone is not one (D6).
 	set bool
@@ -279,15 +283,24 @@ func (r *stageRun) compareComponents(stageDir string) (comparison, errorCode) {
 		if f.name == helperBinary {
 			c.helper = f.sum
 		}
-		if o, ok := old[f.name]; !ok || o.mode != f.mode || o.sum != f.sum {
+		o, ok := old[f.name]
+		if !ok || o.mode != f.mode || o.sum != f.sum {
 			c.differs = append(c.differs, f.name)
+		}
+		switch {
+		case !ok:
+			c.changes = append(c.changes, setChange{Name: f.name, Change: changeAdded, Mode: modeText(f.mode)})
+		case o.mode != f.mode:
+			c.changes = append(c.changes, setChange{Name: f.name, Change: changeMode, Mode: modeText(f.mode)})
 		}
 	}
 	for _, f := range installed {
 		if !seen[f.name] {
 			c.differs = append(c.differs, f.name) // gone from the new set
+			c.changes = append(c.changes, setChange{Name: f.name, Change: changeRemoved, Mode: modeText(f.mode)})
 		}
 	}
+	slices.SortFunc(c.changes, func(a, b setChange) int { return strings.Compare(a.Name, b.Name) })
 	c.set = len(c.differs) > 0
 	if c.service != instService {
 		c.differs = append(c.differs, unitService)

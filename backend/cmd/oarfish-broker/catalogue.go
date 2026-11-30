@@ -1,0 +1,109 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+)
+
+// The catalogue (ADR 0014 S2). An operation is code: a name, a version, a
+// class, a risk level and the proof it needs. No file, plugin or request can
+// add one. catalogue.json in the component set is the readable form of this
+// table; TestCatalogueFileEqualsCode keeps the two equal.
+//
+// The version of the catalogue is raised by hand with every change of the
+// table. The worker program has its own constant of the same number and
+// answers it in the probe, so a set whose broker and worker disagree shows.
+const catalogueVersion = 1
+
+// The classes of workers (S1). One worker per class runs at a time.
+const (
+	classPackages = "packages"
+	classHostRead = "hostread"
+	classNetRead  = "netread"
+)
+
+// workerClasses is the closed list of classes, in the order of the ADR.
+var workerClasses = []string{classPackages, classHostRead, classNetRead}
+
+// The risk levels and proofs of S2 and S3 as far as TR1b-2 uses them.
+const (
+	riskLow       = "L"
+	proofSession  = "session"      // a signed-in session, no administration mode
+	opWorkerProbe = "worker.probe" // the diagnostic operation of TR1b-2
+	probeVersion  = 1              // the version of worker.probe
+)
+
+// catalogueOp is one operation of the catalogue.
+type catalogueOp struct {
+	Name    string `json:"name"`
+	Version int    `json:"version"`
+	Class   string `json:"class"`
+	Risk    string `json:"risk"`
+	Proof   string `json:"proof"`
+}
+
+// catalogue is the table. worker.probe is a diagnostic: it returns the
+// catalogue version, the worker's version and its class, and exists so that
+// the path through the broker, systemd-run and a worker can be exercised on
+// a device. It changes nothing.
+var catalogue = []catalogueOp{
+	{Name: opWorkerProbe, Version: probeVersion, Class: classHostRead, Risk: riskLow, Proof: proofSession},
+}
+
+// catalogueNames is the list of operation names that status answers.
+func catalogueNames() []string {
+	out := make([]string, 0, len(catalogue))
+	for _, o := range catalogue {
+		out = append(out, o.Name)
+	}
+	return out
+}
+
+// lookupOp finds an operation of the catalogue by name.
+func lookupOp(name string) (catalogueOp, bool) {
+	for _, o := range catalogue {
+		if o.Name == name {
+			return o, true
+		}
+	}
+	return catalogueOp{}, false
+}
+
+// catalogueFile is catalogue.json.
+type catalogueFile struct {
+	CatalogueVersion int           `json:"catalogue_version"`
+	Operations       []catalogueOp `json:"operations"`
+}
+
+// catalogueJSON is the exact text of catalogue.json: two-space indentation and
+// one newline at the end.
+func catalogueJSON() []byte {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(catalogueFile{CatalogueVersion: catalogueVersion, Operations: catalogue}); err != nil {
+		panic("catalogueJSON: " + err.Error())
+	}
+	return buf.Bytes()
+}
+
+// validOpForm is the form of an operation name that is not in the table: lower
+// case letters, one dot, lower case letters and underscores. A name of this
+// form is "unknown"; any other name is a malformed request.
+func validOpForm(s string) bool {
+	if len(s) < 3 || len(s) > 32 {
+		return false
+	}
+	dot := strings.IndexByte(s, '.')
+	if dot < 1 || dot == len(s)-1 || strings.IndexByte(s[dot+1:], '.') >= 0 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !(c >= 'a' && c <= 'z' || c == '.' || c == '_' && i > dot) {
+			return false
+		}
+	}
+	return true
+}

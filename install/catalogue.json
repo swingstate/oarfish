@@ -1,0 +1,12 @@
+{
+  "catalogue_version": 1,
+  "operations": [
+    {
+      "name": "worker.probe",
+      "version": 1,
+      "class": "hostread",
+      "risk": "L",
+      "proof": "session"
+    }
+  ]
+}

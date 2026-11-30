@@ -7,6 +7,7 @@ This document describes what exists today (G7 passed: the service, the update he
 ```text
 backend/                     Go module github.com/swingstate/oarfish/backend
   cmd/oarfish/                 process entry point: flags, listen guard, state directory, signal handling, graceful shutdown (audit flushed), runs detection once
+  cmd/oarfish-worker/          the one program of the short-lived workers (ADR 0014 S1, A4): `oarfish-worker <class>`, started by the privilege broker as a transient unit, reads one request file, writes one result file; carries only the diagnostic `worker.probe` (TR1b-2, class C)
   cmd/oarfish-update-helper/   the update helper (ADR 0010): a separate root program; the stub of G6.3a, the core of G6.5 (`status`, `stage`, `discard`, state file, lock), the release transaction of G6.6 and, since G6.10, the unit lint and the component transaction. Shipped in the default bundle since G6.3b; the update service talks to it since G6.7
   internal/server/           HTTP handler: /healthz, the account routes, GET /api/v1/device, /api/v1/metrics, /api/v1/events (SSE), Host/Origin/CSRF checks, correlation IDs, listen guard, static frontend, security headers
   internal/auth/             access control (ADR 0009): Argon2id hashes, account file, setup token, in-memory sessions, login limiter (docs/AUTH.md)

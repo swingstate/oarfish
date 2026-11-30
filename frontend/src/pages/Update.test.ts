@@ -11,7 +11,7 @@ import { setLang } from '../lib/lang.svelte';
 import { forgetSession, onSessionLost } from '../lib/session';
 import { sentinelCsrf, signedIn } from '../lib/session.fixtures';
 import { available, nextVersion, sampleNotes, updateScenarios, upToDate, withState } from '../lib/update.fixtures';
-import type { UpdateState } from '../lib/update';
+import { isUpdateState, type UpdateState } from '../lib/update';
 import { updateErrorText } from '../lib/updateErrors';
 import { forgetPageVersion, pageReload } from '../lib/version';
 
@@ -833,6 +833,38 @@ describe('component update', () => {
       }
     });
   }
+
+  // TR1b-2: the second dialog names the files the staged set adds, removes or changes in mode.
+  for (const language of ['de', 'en'] as const) {
+    it(`the second confirmation lists the files of the set that are new, gone or in another mode (${language})`, async () => {
+      setLang(language);
+      try {
+        const d = language === 'de' ? de : en;
+        await open(scenario('awaiting-with-files'));
+        expect(text('upd-components')).toContain(d.updComponentsFilesText);
+        expect(words('upd-components-changes')).toEqual([
+          fmt('updSetChange.added', { name: 'catalogue.json', mode: '0644' }, d),
+          fmt('updSetChange.removed', { name: 'oarfish-old', mode: '0755' }, d),
+          fmt('updSetChange.mode', { name: 'oarfish-tool', mode: '0755' }, d),
+          fmt('updSetChange.added', { name: 'oarfish-worker', mode: '0755' }, d),
+        ]);
+        // The names of the closed list are still there.
+        expect(byTestId('upd-components-names').querySelectorAll('li').length).toBe(8);
+      } finally {
+        setLang('de');
+      }
+    });
+  }
+
+  it('without files to name the dialog has no list of them', async () => {
+    await open(scenario('awaiting-confirmation'));
+    expect(screen.queryByTestId('upd-components-changes')).toBeNull();
+  });
+
+  it('a name outside the open pattern never reaches the page: the state is refused as a whole', async () => {
+    const bad = withState(scenario('awaiting-with-files'), (s) => (s.job!.set_changes![0]!.name = '<b>x</b>'));
+    expect(isUpdateState(bad)).toBe(false);
+  });
 
   it('oarfish.service alone (D6): the same dialog with only that name, the plain rollback sentence, no socket note', async () => {
     await open(scenario('awaiting-service-only'));

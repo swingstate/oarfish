@@ -28,6 +28,9 @@ CacheDirectory=oarfish
 RuntimeDirectory=oarfish
 RuntimeDirectoryMode=0750
 UMask=0077
+# /run is read-only (ADR 0014 A2.4, P-SPK1-1); the runtime directory above is
+# the one place under /run that the service writes.
+ReadOnlyPaths=/run
 
 # Hardening. The process needs no privilege, no home directory and no devices.
 NoNewPrivileges=yes

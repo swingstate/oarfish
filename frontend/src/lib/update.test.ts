@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { de, en, t } from './i18n';
 import { fetchSession, forgetSession, onSessionLost, postJSON } from './session';
 import { sentinelCsrf, signedIn } from './session.fixtures';
-import { applyUpdate, checkForUpdate, discardUpdate, fetchUpdateState, isUpdateState, jobSteps } from './update';
+import { applyUpdate, checkForUpdate, discardUpdate, fetchUpdateState, isUpdateState, jobSteps, setNamePattern } from './update';
 import { available, updateScenarios, upToDate, withState } from './update.fixtures';
 import { actionErrorText, durationText, updateCodes, updateErrorText } from './updateErrors';
 
@@ -39,6 +39,30 @@ describe('State shape check', () => {
       withState(base, (s) => (s.last_result = { to: 'x', from: 1 as unknown as string, outcome: 'success' })),
     ];
     for (const [i, v] of bad.entries()) expect(isUpdateState(v), String(i)).toBe(false);
+  });
+
+  it('checks the files the staged set changes (TR1b-2): the name pattern, the change word, the mode, at most 32', () => {
+    const st = updateScenarios()['awaiting-with-files']!;
+    expect(isUpdateState(st)).toBe(true);
+    const bad = [
+      { name: '<b>x</b>', change: 'added', mode: '0644' },
+      { name: 'oarfish-', change: 'added', mode: '0644' },
+      { name: 'oarfish-' + 'a'.repeat(57), change: 'added', mode: '0644' },
+      { name: '../oarfish-x', change: 'added', mode: '0644' },
+      { name: 'oarfish.service', change: 'added', mode: '0644' },
+      { name: 'oarfish-x', change: 'deleted', mode: '0644' },
+      { name: 'oarfish-x', change: 'added', mode: '0777' },
+      { name: 'oarfish-x', change: 'added' },
+      { name: 5, change: 'added', mode: '0644' },
+    ];
+    for (const [i, c] of bad.entries())
+      expect(isUpdateState(withState(st, (s) => (s.job!.set_changes = [c as never]))), String(i)).toBe(false);
+    expect(isUpdateState(withState(st, (s) => (s.job!.set_changes = 'x' as never)))).toBe(false);
+    const many = Array.from({ length: 33 }, (_, i) => ({ name: `oarfish-f${i}`, change: 'added' as const, mode: '0644' as const }));
+    expect(isUpdateState(withState(st, (s) => (s.job!.set_changes = many)))).toBe(false);
+    expect(isUpdateState(withState(st, (s) => (s.job!.set_changes = many.slice(0, 32))))).toBe(true);
+    expect(isUpdateState(withState(st, (s) => delete s.job!.set_changes))).toBe(true);
+    expect(setNamePattern.test('catalogue.json') && setNamePattern.test('oarfish-worker') && !setNamePattern.test('oarfish-')).toBe(true);
   });
 
   it('keeps a helper phase and an outcome it does not know (the page shows them neutrally)', () => {

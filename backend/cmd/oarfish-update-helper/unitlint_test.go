@@ -116,8 +116,8 @@ func TestInstallUnitsAreTheFirstForms(t *testing.T) {
 	for _, name := range componentUnits {
 		forms := unitForms[name]
 		want := 1
-		if name == unitBrokerService {
-			want = 2 // the form of TR1b-1 and the one before it (D3)
+		if name == unitBrokerService || name == unitHelperService {
+			want = 2 // the new text and the one before it (D3): the broker's of TR1b-1, the helper's of TR1b-2
 		}
 		if len(forms) != want || len(forms) > maxUnitForms {
 			t.Fatalf("%s has %d accepted forms, want %d", name, len(forms), want)
@@ -155,6 +155,7 @@ func TestInstallUnitsAreTheFirstForms(t *testing.T) {
 var namedExtras = map[string]bool{
 	"Unit|Description": true, "Unit|Documentation": true,
 	"Service|Restart": true, "Service|RestartSec": true, "Service|TimeoutStopSec": true,
+	"Service|ReadOnlyPaths": true, // TR1b-2 (ADR 0014 A4): the text before it has none
 }
 
 // The baseline of the table is the set of directives of install/oarfish.service
@@ -202,10 +203,10 @@ func TestServiceRulesMatchTheInstallUnit(t *testing.T) {
 		}
 	}
 	sort.Strings(extras)
-	if got := strings.Join(extras, " "); got != "Service|ProtectProc Service|Restart Service|RestartSec Service|TimeoutStopSec Unit|Description Unit|Documentation" {
+	if got := strings.Join(extras, " "); got != "Service|ProtectProc Service|ReadOnlyPaths Service|Restart Service|RestartSec Service|TimeoutStopSec Unit|Description Unit|Documentation" {
 		t.Errorf("extras: %s", got)
 	}
-	if len(baseline) != 32 || len(serviceRules) != 38 {
+	if len(baseline) != 32 || len(serviceRules) != 39 {
 		t.Errorf("%d baseline rules of %d", len(baseline), len(serviceRules))
 	}
 	if restartSecMin != 1 || restartSecMax != 10 || timeoutStopSecMin != 5 || timeoutStopSecMax != 30 {
@@ -393,6 +394,11 @@ func TestLintHelperUnits(t *testing.T) {
 					continue
 				}
 				if strings.HasPrefix(l, "[") {
+					continue
+				}
+				if name == unitHelperService && l == "ReadOnlyPaths=/run" {
+					// Without the line the text is the previous form, which this helper still accepts.
+					wantAccepted(t, name, dropLine(t, base, l))
 					continue
 				}
 				wantRejected(t, name, dropLine(t, base, l), lintForm)
@@ -639,7 +645,7 @@ func TestLintServiceUnlistedDirectives(t *testing.T) {
 			"ExecStartPre=/bin/true", "ExecStartPost=/bin/true", "ExecStop=/bin/true", "ExecStopPost=/bin/true",
 			"ExecReload=/bin/true", "ExecCondition=/bin/true",
 			"Environment=A=b", "EnvironmentFile=/etc/oarfish/env", "PassEnvironment=HOME",
-			"SupplementaryGroups=root", "ReadWritePaths=/opt/oarfish", "ReadOnlyPaths=/", "BindPaths=/etc", "BindReadOnlyPaths=/etc",
+			"SupplementaryGroups=root", "ReadWritePaths=/opt/oarfish", "BindPaths=/etc", "BindReadOnlyPaths=/etc",
 			"PrivateUsers=yes", "AppArmorProfile=unconfined", "SELinuxContext=system_u", "DynamicUser=yes",
 			"RootDirectory=/srv", "WorkingDirectory=/tmp", "PrivateNetwork=yes", "ProcSubset=pid", "MemoryDenyWriteExecute=yes",
 			"RestrictFileSystems=ext4", "RestrictNetworkInterfaces=lo", "TimeoutStartSec=10", "WatchdogSec=10",
@@ -1046,4 +1052,32 @@ func FuzzUnitLint(f *testing.F) {
 			t.Fatal("a comment changed the verdict")
 		}
 	})
+}
+
+// ReadOnlyPaths=/run of oarfish.service (TR1b-2) is optional and has one value:
+// the text before it and the new text pass, anything else is refused.
+func TestLintServiceReadOnlyPaths(t *testing.T) {
+	base := installUnit(t, unitService)
+	if !strings.Contains(base, "\nReadOnlyPaths=/run\n") {
+		t.Fatal("install/oarfish.service does not set ReadOnlyPaths=/run")
+	}
+	wantAccepted(t, unitService, base)
+	wantAccepted(t, unitService, dropLine(t, base, "ReadOnlyPaths=/run"))
+	for _, v := range []string{"/", "/run/oarfish", "/run /etc", "-/run", "", "/RUN", "/run/"} {
+		wantRejected(t, unitService, replaceLine(t, base, "ReadOnlyPaths=/run", "ReadOnlyPaths="+v), lintExtraValue)
+	}
+}
+
+// The helper service's two accepted forms of TR1b-2: the text with ReadOnlyPaths=/run
+// and the one before it; the recover unit has only the old sandbox.
+func TestHelperServiceHasTheTwoForms(t *testing.T) {
+	forms := unitForms[unitHelperService]
+	if len(forms) != 2 || !strings.Contains(forms[0], "\nReadOnlyPaths=/run\n") || strings.Contains(forms[1], "ReadOnlyPaths") {
+		t.Fatal("the helper service's forms are not the new text and the one before it")
+	}
+	if strings.Contains(unitForms[unitRecover][0], "ReadOnlyPaths") {
+		t.Error("the recover unit changed")
+	}
+	wantAccepted(t, unitHelperService, installUnit(t, unitHelperService))
+	wantAccepted(t, unitHelperService, strings.Replace(installUnit(t, unitHelperService), "ReadOnlyPaths=/run\n", "", 1))
 }
