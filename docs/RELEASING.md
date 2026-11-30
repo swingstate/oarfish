@@ -74,7 +74,7 @@ The release workflow's dry run (and `release.yml`) therefore builds, signs with 
 
 ```bash
 scripts/check-helper-independent.sh   # two helper builds with different VERSION and COMMIT are identical
-make check-reproducible               # also: two bundles of different versions carry the same eight compared files
+make check-reproducible               # also: two bundles of different versions carry the same compared files (ten since TR1b-2: the eight, `oarfish-worker` and `catalogue.json`)
 ```
 
 CI runs both in the job "Reproducible bundle". To see whether a release changes the components compared with the one before, compare the `contents` entries of the eight compared files (the seven files of the component set and `oarfish.service`, ADR 0010 A20) in the two manifests. The first components bundle measured for this change was 4,361,895 bytes against 3,008,364 bytes for the legacy bundle of the same commit (the helper stub is 3,342,496 bytes uncompressed).

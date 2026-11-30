@@ -308,3 +308,156 @@ Nothing of this is implemented. Nothing is Verified.
 - **Changed rules (S3).** D-C87 item 7, ADR 0010 Q3 and D-C55 are amended where now true: reboot, shutdown, the service actions, the Oarfish update and the second confirmation of a component update need the administration mode instead of one click or a fresh password. "Shutdown and component update = mode plus the second dialog" and "Oarfish update = mode plus one click" are the page's existing dialogs. Not implemented because the actions do not exist yet: content level, the other rows of the table.
 - **The two-step rule.** The helper now lints the broker's unit text of TR1b-1 and the one before it (`unitrules.go`). A release built from this text still has to pass `check-unit-forms.sh` against the preceding release's helper, which knows only the old text: the owner's exception for it, or two releases, is TR1d's question.
 - **Not done.** The read-only view of the operations record in the page (a later step). The device: `ReadOnlyPaths=/run` with `RuntimeDirectory=`, the grants directory across the broker's exit, the `StateDirectory=` mode, `MemoryMax=` (not enforced there) and the hash on the Raspberry Pi are not checked; Ubuntu (systemd 255) not checked.
+
+## Amendment A4: TR1b-2 as implemented
+
+**A4 (TR1b-2, written 2026-11-30).** Implements S1 and S2 and the P-SPK1-1 and P-SPK1-3 lines for the workers. Decision [D-C112](../DECISIONS.md): one diagnostic operation, no real operating-system operation, every class runs as root with an empty capability set (P-SPK1-4, the alternative), `ReadOnlyPaths=/run` also for `oarfish.service` and the helper's unit. Class C only: tests, no device run. Nothing is Verified. The current text: [ADR 0011 current](0011-current.md) sections 3a and 4.4.
+
+- **The program.** `/usr/bin/systemd-run`, by absolute path, directly, no shell, a cleared environment (the same as `systemctl`), one of the three fixed argument lists below. Nothing in a list comes from a request, not even the unit name; `TestWorkerArgvMatchesTheADR` compares the blocks with the code and `TestOnlyTheFixedVectorsStart` refuses any other list. `packages` is the only class that writes the system and has the network; it has no `ProtectSystem=`, no `MemoryDenyWriteExecute=` and `RuntimeMaxSec=3600`; the other two have 60 s. Their capability set is empty in all three (D-C112 item 2): OSU1 decides what `apt` needs.
+- **One worker per class.** The broker reads the state of `oarfish-op-<class>.service` before it starts one and holds a slot per class in its own process; a second start is `busy`. A worker is its own unit and survives the broker's exit; the broker never stops one.
+- **Request and result files** (P-SPK1-3), below `/var/lib/oarfish-broker/`: `requests/<cid>.json` (root, 0600, in a root 0700 folder; written by the broker before the start, atomically: temporary name, `fsync`, rename, `fsync` of the folder) and `results/<cid>.json` (written by the worker with `UMask=0027`, in a folder `root:oarfish` 2750, also atomic). Both are one JSON object of at most 4 KiB, named by the correlation id, and a correlation id is used once (a second use is `bad_request`). The result has exactly the members `v`, `correlation_id`, `op`, `class`, `code` (`success` or `failed`), `catalogue_version` and `worker_version`; anything else, or an oversize or linked file, is `result_invalid`. The unit has ended and there is no result file: `ended_without_result`; the unit's `Result=` is never read (X4). The worker picks the newest request of its class that has no result; the broker lets only one run.
+- **Retention.** At every start the broker removes entries older than 24 hours and then all but the newest 32, in each of the two folders; only names of the forms `<cid>.json` and `.<cid>.tmp` are touched.
+- **The folders.** The broker makes `requests/` itself. It cannot set a group (empty capability set), so `results/` is made by the installer and checked at every start (owner root, the group of `oarfish`, mode 2750); a folder that is not as required is `internal` and nothing starts. **Finding for the owner:** `/var/lib/oarfish-broker/` is 0700, so the service user cannot enter it and cannot read a result file there; today the broker is the only reader and answers with the typed result. A reader in the service needs the parent traversable (for example 0710 `root:oarfish`), which S3's root-only verifier does not rule out but which is a decision for the step that adds a service reader (the plan file of S6).
+- **The catalogue** is `catalogue.go` and, as a file of the component set, `install/catalogue.json` (`go test ./cmd/oarfish-broker -run TestCatalogueFileEqualsCode -update-catalogue` rewrites it; the test fails when it differs). `worker.probe`: no arguments, class `hostread`, risk L, proof session only; answers `class`, `catalogue_version` and `worker_version` from the result. `status` answers `catalogue_version` and `operations`. A well-formed name that is not in the table is `operation_unknown`; an unknown member or version is `bad_request`. The service has no function that uses the catalogue yet, so it reads neither field.
+- **Record** (S10): one line when a worker is started (`result` is `started`, `target` is `worker/<class>`) and one when it ends (the code); a refused start is one line with its code. Never a request body or the worker's output.
+- **Units.** `ReadOnlyPaths=/run` in `oarfish.service` (an optional extra of its lint, with the value `/run` only) and in the helper's service (the new text and the one before it are accepted; the recover unit is unchanged). Nothing else of the service writes under `/run`: its runtime directory is the one place, as for the broker's grants.
+- **The second dialog** names the files the new set adds, removes or changes in mode (`set_changes` in the helper's `stage` answer: name, change, mode; ADR 0010 U15 rule 6). The service and the page check every name against the pattern of ADR 0013 R1 again.
+
+The program, then its argument list (one argument per line):
+
+```
+/usr/bin/systemd-run
+```
+
+```worker-argv packages
+--unit=oarfish-op-packages.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=ProtectHome=yes
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=64M
+--property=RuntimeMaxSec=3600
+--
+/opt/oarfish/components/active/oarfish-worker
+packages
+```
+
+```worker-argv hostread
+--unit=oarfish-op-hostread.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=yes
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=64M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+hostread
+```
+
+```worker-argv netread
+--unit=oarfish-op-netread.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=yes
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX AF_NETLINK
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=64M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+netread
+```
+
+**What the device has to check in TR1d** (class C here): `systemd-run` from the broker's sandbox starts these lists (the spike used a different list); `ExecPaths=` with the link `components/active`; the modes and owners of `requests/` and `results/` and the group of a result file; a worker that outlives the broker's exit; the probe's answer; the helper's service and `oarfish.service` start and work with `ReadOnlyPaths=/run`; the installer on an installed device makes `results/`; the two-step rule (the dry run names the helper's unit and the service unit, TR1d carries the exception line). Ubuntu (systemd 255) is not checked.

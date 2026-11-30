@@ -2,15 +2,15 @@
 
 This file says what the privilege broker is and does today. It has no history. The history, the reasons and the device evidence are in [`0011-privilege-broker.md`](0011-privilege-broker.md) (amendments A1 to A9); read a section of it only when a prompt names it.
 
-**ADR 0014 (accepted) changes the broker in TR1b**: TR1b-1 (this file describes it) adds the administration mode at the root side, the power rule and the operations record; TR1b-2 (not started) adds the signed catalogue, short-lived workers and `oarfish-worker`. Merged untagged; no release before TR1d (D-C109, D-C110).
+**ADR 0014 (accepted) changes the broker in TR1b**: TR1b-1 added the administration mode at the root side, the power rule and the operations record; TR1b-2 (this file describes both) adds the catalogue, short-lived workers and `oarfish-worker` (section 4.4). Merged untagged; no release before TR1d (D-C109, D-C110, D-C112).
 
-Checked against the code of the branch of TR1b-1. Nothing is Verified; the reference device is Compatible. "B2, A4 and so on" in brackets is the rule the statement comes from; "S3, S8, S10" are sections of ADR 0014.
+Checked against the code of the branch of TR1b-2. Nothing is Verified; the reference device is Compatible. "B2, A4 and so on" in brackets is the rule the statement comes from; "S3, S8, S10" are sections of ADR 0014.
 
 ## 1. Purpose and boundaries
 
-- The broker is a root process that runs eleven typed operations: start, stop and restart of one systemd service, reboot, power-off, `status`, and the five of the administration mode (section 3a). No argument is a path, a program, a verb, an option or a property. It is not a shell and has no generic command (`main.go`).
-- The only program it starts is `/usr/bin/systemctl`, by absolute path, without a shell, with the environment `PATH=/usr/sbin:/usr/bin:/sbin:/bin` and `LC_ALL=C` only, no standard input, standard error discarded, working directory `/`, a deadline, at most 256 KiB of output kept, and exactly one of the shapes of section 4 (`systemctl.go`; `allowedShape` is the last check before a process starts; `runProgram` is the only place that starts one).
-- It writes files in two places only: the grants, the limiter and the verifier (`admin.go`) and the operations record (`record.go`), all root-only. It reads the system user database once at start and, for a power operation, the update helper's lock and the member `phase` of its `state.json` (section 5). It imports no package of this module and one third-party package, `golang.org/x/crypto/argon2` with `blake2b` and `x/sys/cpu` (D-C108; `TestImports`). It shares no request-handling code with the update helper (ADR 0010 U2).
+- The broker is a root process that runs twelve typed operations: start, stop and restart of one systemd service, reboot, power-off, `status`, the five of the administration mode (section 3a) and the one diagnostic operation of the catalogue, `worker.probe` (section 4.4). No argument is a path, a program, a verb, an option or a property. It is not a shell and has no generic command (`main.go`).
+- It starts two programs, by absolute path, without a shell: `/usr/bin/systemctl` and, for a worker, `/usr/bin/systemd-run` (section 4.4). Both run with the environment `PATH=/usr/sbin:/usr/bin:/sbin:/bin` and `LC_ALL=C` only, no standard input, standard error discarded, working directory `/`, a deadline, at most 256 KiB of output kept, and exactly one of the fixed shapes (section 4 for `systemctl`, section 4.4 for `systemd-run`; `allowedShape` and `allowedWorkerShape` are the last check before a process starts; `runProgram` in `systemctl.go` is the only place that starts one).
+- It writes files in three places only: the grants, the limiter and the verifier (`admin.go`), the operations record (`record.go`), and the request files and folders of the workers (`worker.go`), all root-only. It reads the system user database once at start and, for a power operation, the update helper's lock and the member `phase` of its `state.json` (section 5). It imports no package of this module and one third-party package, `golang.org/x/crypto/argon2` with `blake2b` and `x/sys/cpu` (D-C108; `TestImports`). It shares no request-handling code with the update helper (ADR 0010 U2).
 - It trusts the caller's uid, not the person. Authentication of the person is in the service (section 8).
 
 ## 2. Files and units
@@ -25,7 +25,7 @@ The broker and its two units are part of the update helper's component set (ADR 
 
 ## 3. The protocol
 
-Protocol 1 only (`protocol.go`): `protocol_min` = `protocol_max` = 1, `build_id` `broker-2` (a constant, never the release version or the commit; the request shapes changed with TR1b-1 without a new protocol, because service and broker travel in one release). One request per connection: one JSON line, at most 2,048 bytes including the newline (two passwords of 128 characters fit), sent within 5 s; strict decoder, exactly the members of the operation, each once, exact letter case, no `null`, no data after the object. `v` is the literal `1`. `correlation_id` is 16 lowercase hexadecimal digits in every request. Any decode failure is `bad_request`; the request is never echoed.
+Protocol 1 only (`protocol.go`): `protocol_min` = `protocol_max` = 1, `build_id` `broker-2` (a constant, never the release version or the commit; the request shapes changed with TR1b-1 without a new protocol, because service and broker travel in one release). One request per connection: one JSON line, at most 2,048 bytes including the newline (two passwords of 128 characters fit), sent within 5 s; strict decoder, exactly the members of the operation, each once, exact letter case, no `null`, no data after the object. `v` is the literal `1`. `correlation_id` is 16 lowercase hexadecimal digits in every request. Any decode failure is `bad_request`; the request is never echoed. A well-formed request whose `op` has the form of a name (`a.b`, lower case, at most 32 characters) but is not in the catalogue is `operation_unknown` (journaled without the name).
 
 | Operation | Members besides `v`, `op`, `correlation_id` |
 |---|---|
@@ -36,8 +36,9 @@ Protocol 1 only (`protocol.go`): `protocol_min` = `protocol_max` = 1, `build_id`
 | `admin.change` | `password` (the old one), `new_password` |
 | `admin.close` | `grant` |
 | `admin.close_all` | none |
+| `worker.probe` | none (no grant: a session is the proof) |
 
-`grant` is 64 lowercase hexadecimal digits; a password is 1 to 512 bytes. Answers: `{"v":1,"code":"…"}` plus `state` (a word of the closed set of `ActiveState` values, only after a service operation and where the read worked), `retry_after_s` (only with `rate_limited`) and, after a successful `admin.open` only, `grant` and `expires_in_s`. `status` answers `protocol_min`, `protocol_max`, `build_id`, `power_requested` (a power operation was accepted in this broker's life) and `busy`. Nothing of the request, no path, no operating-system text and no `systemctl` output is ever in an answer.
+`grant` is 64 lowercase hexadecimal digits; a password is 1 to 512 bytes. Answers: `{"v":1,"code":"…"}` plus `state` (a word of the closed set of `ActiveState` values, only after a service operation and where the read worked), `retry_after_s` (only with `rate_limited`) and, after a successful `admin.open` only, `grant` and `expires_in_s`. After a successful `worker.probe` only: `class`, `catalogue_version` and `worker_version`. `status` answers `protocol_min`, `protocol_max`, `build_id`, `power_requested` (a power operation was accepted in this broker's life), `busy`, and since TR1b-2 `catalogue_version` and `operations` (the names; the service shows a function only when its operation is named). Nothing of the request, no path, no operating-system text and no `systemctl` output is ever in an answer.
 
 Peer check: `SO_PEERCRED` uid must equal that of the user `oarfish`, looked up once at start. Another uid (root included), an unreadable uid, or a missing user `oarfish` closes the connection without an answer and nothing runs. At most 4 connections are served at once; more wait in the backlog. The write deadline is 5 s.
 
@@ -94,6 +95,15 @@ After start and restart the broker waits 1 s and reads the unit again. Good is: 
 
 `system.reboot` and `system.poweroff`: policy, the grant, the 180 s rule (`too_early`), busy, the update check of section 5, then `already_requested` if a power operation was accepted before in this broker's life, then the call. `accepted` means systemd queued the job (`systemctl` returned 0). `job_failed` and `timeout` as above. Power operations use no rate slot. The shared lock is held until `systemctl` has returned.
 
+### 4.4 The catalogue and the workers (ADR 0014 S1, S2; A4)
+
+- **Catalogue.** Operations are code (`catalogue.go`): name, version, class, risk, proof. `install/catalogue.json` is its readable form, a file of the component set; `TestCatalogueFileEqualsCode` keeps them equal. Today one operation: `worker.probe` (version 1, class `hostread`, risk L, proof session only), a diagnostic that returns the catalogue version, the worker program's version and its class. No real operation yet (OSU1).
+- **Start.** After the policy: a slot for the class in the broker's memory (`busy`), the folders checked, the state of `oarfish-op-<class>.service` read (`busy` while it runs), the request file written, then `/usr/bin/systemd-run` with the fixed list of the class (the lists are in ADR 0014 A4; nothing in them comes from a request; `ReadOnlyPaths=/run`, `UMask=0027`, `--collect`, `ExecPaths=` for the program file only). The worker is its own unit and survives the broker's exit.
+- **Files** below `/var/lib/oarfish-broker/`: `requests/<cid>.json` (root 0600, folder root 0700, made by the broker) and `results/<cid>.json` (written by the worker, folder `root:oarfish` 2750, made by the installer and checked at every start). One JSON object of at most 4 KiB, named by the correlation id, used once. The newest 32 entries of each folder, none older than 24 hours.
+- **Result.** The broker polls the result file (and the unit's state) for at most 10 s for the probe. A strict result gives `success` (or `job_failed` for the worker's own `failed`); no file after the unit ended is `ended_without_result`; an oversize, linked or malformed one is `result_invalid`; no end within the wait is `timeout`. The unit's `Result=` is never read.
+- **Record.** One line at the start (`result` `started`, `target` `worker/<class>`), one at the end with the code; a refused start is one line with its code.
+- **Worker program.** `oarfish-worker <class>`, standard library only, one program for all classes: an unknown class exits with 64, no usable request with 65, an operation the class does not carry with 67, a result that cannot be written with 66; no other file is written.
+
 ## 5. The update check of a power operation
 
 `update.go`: open `/var/lib/oarfish-update` read-only without following a link, take `LOCK_SH|LOCK_NB`, read `transaction.phase` of `state.json` (a regular file, at most 64 KiB, schema 1, not a link). The helper holds `LOCK_EX` for a whole transaction, so no transaction starts while the broker holds the shared lock. Allowed phases: `idle`, `staged`, `committed`, `rolled_back`, `rollback_failed`. Every other phase (the five `c_` phases included, and unknown ones) is `update_running`. The directory missing means no helper is installed: allowed. A missing `state.json` in the locked directory is `idle`. Any other failure to open, lock or read, or a lock held by the helper, is `update_running` (fail closed).
@@ -118,7 +128,7 @@ The service reads units itself, not through the broker (R1; the recorded excepti
 
 ## 8. Error codes
 
-Closed set of the broker (`protocol.go`, `TestCodesMatchTheDocument`), 28 codes:
+Closed set of the broker (`protocol.go`, `TestCodesMatchTheDocument`), 31 codes:
 
 - Success: `success`, `accepted`
 - Request and policy: `bad_request`, `busy`, `rate_limited`
@@ -126,6 +136,7 @@ Closed set of the broker (`protocol.go`, `TestCodesMatchTheDocument`), 28 codes:
 - Result: `job_failed`, `timeout`, `state_unexpected`
 - Power: `update_running`, `already_requested`, `too_early`
 - Administration mode: `admin_required`, `wrong_password`, `too_many_grants`, `already_enrolled`, `not_enrolled`
+- Catalogue and workers: `operation_unknown`, `ended_without_result`, `result_invalid`
 - Other: `internal`
 
 `internal` is also what a refusal by the policy for a non-core caller would answer (not reachable through the socket today), a failed `show`, an unreadable shape, an unusable verifier and a boot clock that cannot be read. `rate_limited` is the rate window of service operations and the password limiter. The client's own `unavailable` is not a broker code. A code of another kind of operation, or any unknown word, becomes `internal` in the client.
@@ -139,8 +150,8 @@ Closed set of the broker (`protocol.go`, `TestCodesMatchTheDocument`), 28 codes:
 - The unit makes `/run` read-only (`ReadOnlyPaths=/run`, P-SPK1-1) and names its two writable paths. Not checked on the device (TR1d).
 - A reboot or shutdown can be followed by a wrong clock until it is set (no battery-backed clock); audit times may be off.
 - Device evidence: A7, A8.8 and A9.6 of the long ADR. Not rechecked on Ubuntu (UF1).
-- TR1b-2 (workers, catalogue) will change this file again.
+- TR1b-2 is class C: tests, no device run. The service has no function that uses the catalogue, so it reads neither new member of the status answer; its client treats the three new codes as internal. `/var/lib/oarfish-broker/` is 0700, so the service cannot read a result file (ADR 0014 A4).
 
 ## 10. Where each rule comes from
 
-B1 process model; B2 allowlist and shapes (A3.2, A3.3, A4.3); B3 unit rules (A3.4, A8 quoting, A9 `netplan-wpa-`); B4 authentication and the limits (D-C89 items 6 and 7); S3, S8, S10 the administration mode, the 180 s rule and the record (D-C108, D-C110); B5 audit (ADR 0009 A7); B6 reboot and shutdown (ADR 0010 A19.2, D-C89 item 8); B7 the capability hook; B8 hardening (A3.5); R1 the read path (A5, A9); the service side (A5, A6); the Wi-Fi unit and the unit-file states (A9). Decisions: D-C87 to D-C89, D-C100, D-C104.
+B1 process model; B2 allowlist and shapes (A3.2, A3.3, A4.3); B3 unit rules (A3.4, A8 quoting, A9 `netplan-wpa-`); B4 authentication and the limits (D-C89 items 6 and 7); S3, S8, S10 the administration mode, the 180 s rule and the record (D-C108, D-C110); S1, S2 the workers and the catalogue (D-C112, ADR 0014 A4); B5 audit (ADR 0009 A7); B6 reboot and shutdown (ADR 0010 A19.2, D-C89 item 8); B7 the capability hook; B8 hardening (A3.5); R1 the read path (A5, A9); the service side (A5, A6); the Wi-Fi unit and the unit-file states (A9). Decisions: D-C87 to D-C89, D-C100, D-C104.

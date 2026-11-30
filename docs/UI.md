@@ -855,6 +855,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `updComponent.oarfish-broker.socket` | Socket-Unit des Privilege Brokers | Socket unit of the privilege broker |
 | `updComponent.oarfish-broker.service` | Dienst-Unit des Privilege Brokers | Service unit of the privilege broker |
 | `updComponent.oarfish.service` | Dienstdefinition von Oarfish | Service definition of Oarfish |
+| `updComponentsFilesText` | Der Bestandteile-Satz dieser Version unterscheidet sich in diesen Dateien: | The component set of this version differs in these files: |
+| `updSetChange.added` | Neue Datei {name}, Modus {mode} | New file {name}, mode {mode} |
+| `updSetChange.removed` | Datei {name} entfällt | File {name} is removed |
+| `updSetChange.mode` | Datei {name} erhält den Modus {mode} | File {name} gets mode {mode} |
 | `updComponentsFailService` | Schlägt das Update fehl, stellt Oarfish die bisherige Version mit ihrer Dienstdefinition wieder her. | If the update fails, Oarfish restores the previous version with its service definition. |
 | `updComponentsReplacing` | Die Bestandteile des Update Helpers werden ersetzt. Er startet dabei kurz neu. | The components of the update helper are being replaced. It restarts briefly meanwhile. |
 | `updSocketPending` | Die neue Socket-Unit des Update Helpers wird erst nach dem nächsten Neustart des Geräts wirksam. | The new socket unit of the update helper takes effect only after the next restart of the device. |
