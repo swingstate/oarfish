@@ -902,6 +902,9 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `updResultUnknown` | Das letzte Update endete mit einem Ergebnis, das diese Version nicht kennt. | The last update ended with a result that this version does not know. |
 | `updResultComponentsUpdated` | Der Update Helper und seine Units wurden dabei ebenfalls ersetzt. | The update helper and its units were replaced as well. |
 | `updResultComponentsStay` | Der neue Update Helper hat seine Prüfung bestanden und bleibt installiert. | The new update helper passed its check and stays installed. |
+| `updResultLanUntested` | Die Seite konnte im lokalen Netz nicht geprüft werden, weil die Adresse des Geräts fehlte. Die Prüfung auf dem Gerät selbst war erfolgreich. | The page could not be checked over the local network, because the address of the device was not there. The check on the device itself passed. |
+| `updResultLanBrokenBefore` | Die Seite im lokalen Netz funktionierte schon vor dem Update nicht und tut es weiterhin nicht. Prüfen Sie den Zugriff aus dem lokalen Netz. | The page over the local network did not work before the update and still does not. Check access from the local network. |
+| `updResultLanFailed` | Die Seite im lokalen Netz funktionierte mit der neuen Version nicht. | The page over the local network did not work with the new version. |
 | `updComponentsReason.check` | Der neue Update Helper hat seine Prüfung beim ersten Start nicht bestanden. | The new update helper did not pass its check at its first start. |
 | `updComponentsReason.interrupted` | Der Vorgang wurde unterbrochen, zum Beispiel durch einen Neustart oder einen Stromausfall. | The operation was interrupted, for example by a restart or a power cut. |
 | `updComponentsReason.state` | Der gespeicherte Zustand des Update Helpers war nicht lesbar. | The saved state of the update helper could not be read. |

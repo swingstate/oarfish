@@ -1190,7 +1190,7 @@ lan_report() {
     body=$(curl -fsS --max-time 2 "$HEALTH_URL" 2>/dev/null) || body=''
     addrs=$(printf '%s' "$body" | sed -n 's/.*"addresses":\[\([^]]*\)\].*/\1/p' | tr -d '"' | tr ',' ' ')
     i=$((i + 1))
-    [ -z "$addrs" ] && [ "$i" -lt "$LAN_WAIT" ] || break
+    if [ -n "$addrs" ] || [ "$i" -ge "$LAN_WAIT" ]; then break; fi
     sleep 1
   done
   [ -n "$addrs" ] || { say "  LAN access is on, but this device has no private network address yet; the GUI is reachable over loopback only."; return 2; }
