@@ -82,6 +82,7 @@ set_health() {
   cur="$(readlink "$FAKE_ROOT/opt/oarfish/current" 2>/dev/null || true)"
   cur="${cur#releases/}"
   if [ -f "$S/unhealthy" ] && grep -qx "$cur" "$S/unhealthy"; then rm -f "$S/healthz"
+  elif [ -f "$S/lan-json" ]; then printf '{"status":"ok","lan":%s}\n' "$(cat "$S/lan-json")" > "$S/healthz"
   else echo '{"status":"ok"}' > "$S/healthz"; fi
 }
 case "$cmd" in
@@ -154,6 +155,22 @@ if [ "\$1" = -u ] && [ "\${2:-}" = oarfish ]; then
 fi
 exec "$REAL_ID" "\$@"
 EOF
+# setpriv: runs the command as itself and records the user and the program (never the
+# arguments). curl: an https:// call is only recorded (no network in the tests; the
+# file $state/https-fails makes it fail); everything else is the real curl.
+cat > "$TMP/shim/setpriv" <<'EOF'
+#!/bin/sh
+echo "${1#--reuid=} $4" >> "$FAKE_SYSTEMD_STATE/setpriv.log"
+shift 3
+exec "$@"
+EOF
+cat > "$TMP/shim/curl" <<EOF
+#!/bin/sh
+case "\$*" in
+  *https://*) echo "\$*" >> "\$FAKE_SYSTEMD_STATE/https.log"; [ ! -f "\$FAKE_SYSTEMD_STATE/https-fails" ] || exit 22; exit 0 ;;
+esac
+exec "$(command -v curl)" "\$@"
+EOF
 chmod +x "$TMP/shim/"*
 # The real tools that point to a different binary on this machine.
 [ -x /usr/bin/uname ] || sed -i.bak 's#/usr/bin/uname#/bin/uname#' "$TMP/shim/uname"
@@ -178,7 +195,7 @@ run_inst() {
   local state; state="$TMP/state/$(basename "$root")"; mkdir -p "$state"
   set +e
   env -i HOME="$TMP" PATH="${INST_PATH:-$TMP/shim:$PATH}" TMPDIR="$TMP/tmp" \
-    OARFISH_TEST_ROOT="$root" OARFISH_OPENSSL="${INST_OPENSSL:-$OPENSSL_BIN}" \
+    OARFISH_TEST_ROOT="$root" OARFISH_LAN_WAIT=0 OARFISH_OPENSSL="${INST_OPENSSL:-$OPENSSL_BIN}" \
     OARFISH_SYSTEMCTL="$TMP/shim/systemctl-stub" FAKE_SYSTEMD_STATE="$state" FAKE_ROOT="$root" \
     OARFISH_RELEASE_BASE_URL="file://$rel" OARFISH_HEALTHCHECK="${INST_HEALTHCHECK-skip}" \
     ${INST_ENV:-} \
@@ -330,7 +347,7 @@ pass "refused runs left the root untouched"
 # Tools: a PATH that lacks one required tool.
 tool_path() { # tool_path EXCLUDE: a PATH dir with every needed tool except EXCLUDE
   local d="$TMP/path-$1"; mkdir -p "$d"
-  for t in curl tar gzip sha256sum od base64 mktemp awk df id mv ln rm mkdir chmod cat cp sed grep tr head tail wc sleep readlink dirname ls flock find chown useradd userdel getent; do
+  for t in curl tar gzip sha256sum od base64 mktemp awk df id mv ln rm mkdir chmod cat cp sed grep tr head tail wc sleep readlink dirname ls flock find chown useradd userdel getent setpriv; do
     [ "$t" != "$1" ] || continue
     src="$(PATH="$TMP/shim:$PATH" command -v "$t")" || die "test host lacks $t"
     ln -sf "$src" "$d/$t"
@@ -1322,6 +1339,149 @@ make_installer "$KV2" "$TMP/inst-k2.sh"
 expect_ok "the open set form: a further set file is installed with the set" "$R" "$TMP/inst-k2.sh" "$x"
 assert "catalogue.json is in the new set" test -f "$R/opt/oarfish/components/$KV2/catalogue.json"
 assert "with mode 0644" test "$(perm_of "$R/opt/oarfish/components/$KV2/catalogue.json")" = rw-r--r--
+
+echo "== LAN setting, fingerprints and the setup link (ADR 0012 N4, N8, N11)"
+# A throwaway certificate that stands in for the one the service made.
+LANDIR="$TMP/landir"; mkdir -p "$LANDIR"
+"$OPENSSL_BIN" req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout "$LANDIR/key.pem" -out "$LANDIR/cert.pem" \
+  -days 30 -subj /CN=Oarfish -addext "subjectAltName=IP:192.0.2.7,IP:fd00:db8::7" >/dev/null 2>&1
+EXP_CERT="$("$OPENSSL_BIN" x509 -in "$LANDIR/cert.pem" -outform DER | sha256sum | awk '{print toupper($1)}' | sed 's/../&:/g;s/:$//')"
+EXP_KEY="$("$OPENSSL_BIN" x509 -in "$LANDIR/cert.pem" -noout -pubkey | "$OPENSSL_BIN" pkey -pubin -outform DER | sha256sum | awk '{print toupper($1)}' | sed 's/../&:/g;s/:$//')"
+TOKEN=TestToken0123456789abcdefXYZ
+HOSTLABEL="$(hostname 2>/dev/null | sed 's/\..*//')"
+settings_of() { cat "$1/var/lib/oarfish/settings.json"; }
+lan_root() { # lan_root ADDRS-JSON [account]: a root with the files the service would have made
+  local r; r="$(new_root)"; local st; st="$(state_of "$r")"
+  mkdir -p "$r/var/lib/oarfish/tls"; cp "$LANDIR/cert.pem" "$r/var/lib/oarfish/tls/cert.pem"
+  printf '{"addresses":%s,"cert_sha256":"%064d"}' "$1" 0 > "$st/lan-json"
+  if [ "${2:-}" = account ]; then mkdir -p "$r/var/lib/oarfish/auth"; echo '{}' > "$r/var/lib/oarfish/auth/account.json"
+  else printf '%s' "$TOKEN" > "$r/var/lib/oarfish/setup-token"; fi
+  echo "$r"
+}
+lan_run() { # lan_run ROOT [args]: install with the health check on and the test terminal off
+  local r="$1"; shift
+  INST_HEALTHCHECK='' INST_ENV="$(HEALTH_ENV "$r") $LAN_ENV" expect_ok "LAN run: ${LAN_NAME:-install}" "$r" "$TMP/inst-v1.sh" "$REL1" "$@"
+}
+LAN_ENV=''
+
+# Option parsing.
+R="$(new_root)"
+expect_reject "--lan with --loopback-only" "exclude each other" "$R" "$TMP/inst-v1.sh" "$REL1" --lan --loopback-only
+expect_reject "--loopback-only with --lan" "exclude each other" "$R" "$TMP/inst-v1.sh" "$REL1" --loopback-only --lan
+expect_reject "--lan with --uninstall" "only make sense when installing" "$R" "$TMP/inst-v1.sh" "$REL1" --uninstall --lan
+run_inst "$R" "$TMP/inst-v1.sh" "$REL1" --help; out_has "--lan" && out_has "--loopback-only" || fail "--help does not name the options"
+pass "--help names both options"
+untouched "$R"
+
+# The value: on when no file exists, off with --loopback-only, kept without an option, set by the options.
+R="$(new_root)"
+expect_ok "dry run says what it would do and writes nothing" "$R" "$TMP/inst-v1.sh" "$REL1" --dry-run --loopback-only
+out_has "LAN access: off" || fail "the dry run does not name the value"
+[ ! -e "$R/var/lib/oarfish/settings.json" ] || fail "a dry run wrote the settings"
+R="$(new_root)"
+expect_ok "first installation without an option" "$R" "$TMP/inst-v1.sh" "$REL1"
+[ "$(settings_of "$R")" = '{"schema_version":2,"lan":"on"}' ] || fail "first installation: $(settings_of "$R")"
+mode_is "$R/var/lib/oarfish/settings.json" rw------- || fail "settings.json is not 0600"
+pass "a first installation sets LAN on (0600)"
+expect_ok "--loopback-only" "$R" "$TMP/inst-v1.sh" "$REL1" --loopback-only
+[ "$(settings_of "$R")" = '{"schema_version":2,"lan":"off"}' ] || fail "--loopback-only: $(settings_of "$R")"
+expect_ok "a later run without an option keeps off" "$R" "$TMP/inst-v1.sh" "$REL1"
+[ "$(settings_of "$R")" = '{"schema_version":2,"lan":"off"}' ] || fail "an existing value was overwritten: $(settings_of "$R")"
+pass "an existing value is kept without an option"
+expect_ok "--lan" "$R" "$TMP/inst-v1.sh" "$REL1" --lan
+[ "$(settings_of "$R")" = '{"schema_version":2,"lan":"on"}' ] || fail "--lan: $(settings_of "$R")"
+printf '{"schema_version":2,"lan":"off","pending":{"kind":"lan_off","previous":"on"}}\n' > "$R/var/lib/oarfish/settings.json"
+expect_ok "a later run keeps a file it did not set, whatever it holds" "$R" "$TMP/inst-v1.sh" "$REL1"
+grep -q pending "$R/var/lib/oarfish/settings.json" || fail "the file was rewritten without an option"
+pass "without an option the file is left alone"
+printf '{"schema_version":1,"lan":"off"}\n' > "$R/var/lib/oarfish/settings.json"
+expect_ok "--lan replaces a file of the older schema" "$R" "$TMP/inst-v1.sh" "$REL1" --lan
+[ "$(settings_of "$R")" = '{"schema_version":2,"lan":"on"}' ] || fail "--lan over schema 1: $(settings_of "$R")"
+
+# The service user writes it, and root does not follow a link there.
+R="$(new_root)"; ST="$(state_of "$R")"
+INST_ENV="OARFISH_TEST_USERS=1" expect_ok "install acting as root" "$R" "$TMP/inst-v1.sh" "$REL1"
+grep -q '^oarfish sh$' "$ST/setpriv.log" || fail "the setting was not written through the service user ($(tr '\n' ';' < "$ST/setpriv.log"))"
+pass "settings.json is written by the service user"
+R="$(new_root)"; ST="$(state_of "$R")"
+mkdir -p "$R/var/lib/oarfish"; echo victim > "$TMP/victim"; ln -s "$TMP/victim" "$R/var/lib/oarfish/settings.json"
+expect_ok "a link in the place of settings.json" "$R" "$TMP/inst-v1.sh" "$REL1" --lan
+[ "$(cat "$TMP/victim")" = victim ] || fail "the installer wrote through a link"
+[ ! -L "$R/var/lib/oarfish/settings.json" ] && [ "$(settings_of "$R")" = '{"schema_version":2,"lan":"on"}' ] || fail "the link was not replaced by the file"
+pass "a link is replaced, never followed"
+
+# Output on a terminal: both fingerprints, the addresses, the three steps, the link after them.
+R="$(lan_root '["192.0.2.7"]')"; ST="$(state_of "$R")"; : > "$ST/active.avahi-daemon.service"
+LAN_ENV="OARFISH_TEST_TTY=1" lan_run "$R" --lan
+out_has "certificate SHA-256:  $EXP_CERT" || fail "the certificate fingerprint is wrong or missing (want $EXP_CERT)"
+out_has "public key SHA-256:   $EXP_KEY" || fail "the public key fingerprint is wrong or missing (want $EXP_KEY)"
+out_has "https://192.0.2.7:8484" || fail "no address"
+[ -z "$HOSTLABEL" ] || out_has "https://$HOSTLABEL.local:8484/#/setup?token=$TOKEN" || fail "no setup link with the name"
+out_has "https://192.0.2.7:8484/#/setup?token=$TOKEN" || fail "no setup link with the address"
+l1="$(line_of "1. compare the fingerprint" "$TMP/out")"; l2="$(line_of "2. only if it is the same" "$TMP/out")"
+l3="$(line_of "3. then open the one-time setup link" "$TMP/out")"; ll="$(line_of "/#/setup?token=" "$TMP/out")"
+[ -n "$l1" ] && [ "$l1" -lt "$l2" ] && [ "$l2" -lt "$l3" ] && [ "$l3" -lt "$ll" ] || fail "the steps are not in the order compare, continue, open the link ($l1 $l2 $l3 $ll)"
+lf="$(line_of "certificate SHA-256" "$TMP/out")"; [ "$lf" -lt "$l1" ] || fail "the fingerprints must come before the steps"
+pass "both fingerprints, the addresses, the steps in order and the link last"
+grep -q -- "--cacert" "$ST/https.log" && grep -q "https://192.0.2.7:8484/healthz" "$ST/https.log" || fail "no HTTPS check with --cacert ($(cat "$ST/https.log" 2>/dev/null))"
+out_has "HTTPS over 192.0.2.7 works" || fail "no HTTPS line"
+pass "HTTPS is checked once over a LAN address with --cacert"
+out_lacks "ssh -L" || fail "the tunnel text is still there with LAN on"
+out_lacks "(the service listens on loopback only)" || fail "the old tunnel text"
+pass "the tunnel texts are gone when LAN is on"
+
+# Not a terminal: no token on the screen, the command instead; no token in any log.
+R="$(lan_root '["192.0.2.7"]')"; ST="$(state_of "$R")"; : > "$ST/active.avahi-daemon.service"
+lan_run "$R" --lan
+out_lacks "$TOKEN" || fail "the token was printed to a pipe"
+out_has "The output is not a terminal" || fail "no hint for a pipe"
+out_has "cat /var/lib/oarfish/setup-token" || fail "no command that shows the link"
+out_lacks "token=T" || fail "a link with a token on a pipe"
+if grep -rF "$TOKEN" "$ST" "$TMP/out" >/dev/null 2>&1; then fail "the token is in a log or in the output ($(grep -rlF "$TOKEN" "$ST" "$TMP/out"))"; fi
+pass "off a terminal the link is not printed; the token is in no log and no state file"
+# On a terminal it is on the screen only.
+R="$(lan_root '["192.0.2.7"]')"; ST="$(state_of "$R")"
+LAN_ENV="OARFISH_TEST_TTY=1" lan_run "$R" --lan
+if grep -rF "$TOKEN" "$ST" >/dev/null 2>&1; then fail "the token is in a state or log file: $(grep -rlF "$TOKEN" "$ST")"; fi
+if grep -rF "$TOKEN" "$R/var/log" "$R/etc" "$R/opt" >/dev/null 2>&1; then fail "the token was written to a file"; fi
+[ "$(grep -c "$TOKEN" "$TMP/out")" = 1 ] || [ "$(grep -c "$TOKEN" "$TMP/out")" = 2 ] || fail "unexpected number of token lines"
+pass "on a terminal the token is on the screen only"
+
+# No mDNS responder: the address first, nothing installed.
+R="$(lan_root '["192.0.2.7"]')"; ST="$(state_of "$R")"; : > "$ST/calls.log"
+LAN_ENV="OARFISH_TEST_TTY=1" lan_run "$R" --lan
+out_has "No mDNS responder runs here" || fail "no hint about the responder"
+out_lacks ".local:8484" || fail "the name is printed although no responder runs"
+if grep -E '^(start|enable|restart|stop) .*avahi' "$ST/calls.log"; then fail "the installer touched the responder"; fi
+if grep -qE 'avahi|apt|dpkg' "$ST/calls.log" 2>/dev/null && grep -E '^(start|enable|restart) .*avahi' "$ST/calls.log"; then fail "installed a responder"; fi
+pass "without a responder the address is printed and nothing is installed"
+
+# A failing HTTPS check is a warning, not a failure of the installation.
+R="$(lan_root '["192.0.2.7"]')"; ST="$(state_of "$R")"; : > "$ST/https-fails"
+lan_run "$R" --lan
+grep -q "HTTPS over 192.0.2.7 did not answer" "$TMP/out" || fail "no warning for a failing HTTPS check"
+pass "a failing HTTPS check is a warning"
+
+# IPv6 in brackets; a device without an address; an account that exists; LAN off.
+R="$(lan_root '["fd00:db8::7"]')"
+lan_run "$R" --lan
+out_has "https://[fd00:db8::7]:8484" || fail "IPv6 address without brackets"
+R="$(lan_root '[]')"
+lan_run "$R" --lan
+out_has "no private network address yet" || fail "no line for a device without an address"
+out_lacks "certificate SHA-256" || fail "fingerprints without an address"
+R="$(lan_root '["192.0.2.7"]' account)"
+LAN_ENV="OARFISH_TEST_TTY=1" lan_run "$R" --lan
+out_has "certificate SHA-256" || fail "no fingerprints with an account"
+out_lacks "setup?token" || fail "a setup link although the account exists"
+out_lacks "1. compare" || fail "setup steps although the account exists"
+pass "IPv6 in brackets, no address, existing account: the right text"
+R="$(lan_root '["192.0.2.7"]')"
+LAN_NAME="loopback only" lan_run "$R" --loopback-only
+out_has "LAN access is off" || fail "no text for LAN off"
+out_has "ssh -L 8484" || fail "no tunnel text for LAN off"
+out_lacks "certificate SHA-256" || fail "fingerprints although LAN is off"
+pass "with LAN off the tunnel text stays and no fingerprint is shown"
 
 echo "== real mode (no OARFISH_TEST_ROOT) refuses a non-root user before doing anything"
 # Not in test mode, so it would touch the real system if it got past the root check;

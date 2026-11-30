@@ -54,9 +54,9 @@ For later stable releases the address `https://github.com/swingstate/oarfish/rel
 2. Downloads the list of valid release keys (`release-keys.json`) and its signatures, and **verifies the list with two of the three root keys** built into the script ([The root keys](#the-root-keys)). First it proves that its `openssl` really rejects a modified file (a check on the checker). A list older than the one the installer knows is refused.
 3. Downloads `checksums.txt` and `checksums.txt.sig` and **verifies the signature with the release key of the list**. A key the list does not name, names as revoked, or allows only to sign the component set stops everything, and so does a bad signature.
 4. Downloads `manifest.json` and the bundle and compares their SHA-256 with the signed `checksums.txt`. Checks that the bundle holds only the expected files and that the programs are ARM64 executables. For a bundle with the update helper it **verifies the signature of the component set** (the helper, the broker and their units) with the component key of the list, and refuses a set older than the one the installer knows.
-5. Only now it changes the system: creates the user `oarfish` (no login shell), the directories, installs the release, switches the `current` link, installs and starts the service.
+5. Only now it changes the system: creates the user `oarfish` (no login shell), the directories, installs the release, switches the `current` link, writes the LAN setting as the service user (`on` for a first installation, `off` with `--loopback-only`, `--lan` sets `on`; a later run without an option keeps the value), installs and starts the service.
 6. Calls `http://127.0.0.1:8484/healthz`. If the new service does not become healthy and an older version was installed, it switches back to the older version.
-7. Prints the version and the address.
+7. Prints the version and the addresses. With LAN access on it also prints the SHA-256 of the certificate and of its public key, and the one-time setup link of a device without an account (below).
 
 A release can carry the update helper (the "components" bundle shape, below). Then the installer also takes the lock, creates the helper layout and the privilege broker's links, and checks the helper socket and the broker socket; step 5 and 6 differ as described in the next section. A release without it (the "legacy" shape) is installed exactly as before.
 
@@ -116,7 +116,7 @@ journalctl -u oarfish -e          # the log
 curl http://127.0.0.1:8484/healthz   # {"status":"ok","version":"...","pid":...}
 ```
 
-Oarfish listens on `127.0.0.1:8484` only. That means: only programs on the device itself can reach it. This is on purpose: the login of Gate G5.1 protects the GUI, but LAN access and HTTPS are not designed yet (D-D10), so it must not be reachable from the network, and the installer never opens it. (Changes with TR1: D-C105, [ADR 0012](adr/0012-lan-access-https.md), accepted, D-C106.) (Since TR1c-1 the service can also open HTTPS listeners on the LAN addresses when `settings.json` says so; the installer does not write that setting before TR1c-2 and no release carries it before TR1d, so this section holds for every released version.)
+Oarfish always listens on `127.0.0.1:8484` (plain HTTP). **Since TR1c, not in a release before TR1d** (every released version up to `v0.1.0-alpha.17` listens on loopback only and has no option): with LAN access on, which a first installation sets (`--lan` sets it, `--loopback-only` switches it off; D-C105, [ADR 0012](adr/0012-lan-access-https.md)), the service also serves HTTPS on port 8484 of each private address of a physical network interface, with a certificate it made itself. Public addresses are never opened. A later run of the installer without an option keeps the value; the page for the switch is SET1, and until then `POST /api/v1/settings` or the installer are the way ([`AUTH.md`](AUTH.md)).
 
 The program also enforces this, and Gate G5.1 does not lift it (D-C48): it refuses to start when `-listen` is anything but a loopback IP address with a port (`127.0.0.1:8484`, another `127.x.x.x` address or `[::1]:8484`). An empty host (`:8484`), the unspecified addresses, any other IP address and host names such as `localhost` are refused with a message and exit status 1; there is no option or environment variable to override it. In the log: `oarfish refuses to start`.
 
@@ -130,7 +130,7 @@ ssh -L 8484:127.0.0.1:8484 USER@DEVICE
 
 Leave that window open, then open <http://127.0.0.1:8484> in the browser on your own computer. If port 8484 is already in use there, take another local port: `ssh -L 9000:127.0.0.1:8484 USER@DEVICE` and open <http://127.0.0.1:9000>.
 
-Do not change the service to listen on another address; since Gate G5 the program would not start. Reverse proxy, TLS and network access need their own design before the MVP release (open item D-D10); the SSH tunnel is the way until then.
+**From a computer in the same network (LAN access on):** open one of the addresses the installer printed, `https://<name>.local:8484` (only where an mDNS responder runs; the installer installs none) or `https://<address>:8484`. The browser warns, because the certificate is Oarfish's own. In this order: compare the fingerprint in the warning with the one the installer printed, continue past the warning only if it is the same, and only then open the setup link, because a machine in the middle would receive its token. The installer prints the link to a terminal only; when its output goes elsewhere it prints the command that shows it. Do not change `-listen`: the program still refuses an address that is not loopback; the LAN listeners are made by the service itself.
 
 **The first account (since Gate G5.1).** A fresh installation, and a device updated from `v0.1.0-alpha.5` or earlier, has no administrator account. The GUI then shows the setup page and asks for the setup token; nothing else is shown until the account exists (D-C46, ADR 0009). The installer's final message says so. Read the token on the device:
 
@@ -138,6 +138,7 @@ Do not change the service to listen on another address; since Gate G5 the progra
 sudo cat /var/lib/oarfish/setup-token
 ```
 
+The token stays valid until the setup is done (ADR 0012 N4).
 Enter it in the GUI with a user name (1 to 32 characters: `a-z`, `0-9`, `.`, `_`, `-`) and a password (12 to 128 characters). The token is a new one after every service start while no account exists, and the file is deleted after the setup. Afterwards the GUI asks for the user name and password; a session ends after one hour without use, after twelve hours at the latest, and at every service restart. Details, the API and the audit file: [`AUTH.md`](AUTH.md).
 
 **Lost password.** Stop the service, delete the account file as root, start the service; it is in setup mode again (the audit file stays):

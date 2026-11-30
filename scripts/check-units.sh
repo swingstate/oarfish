@@ -111,7 +111,8 @@ Service|SuccessExitStatus=75
 Service|RestartForceExitStatus=75
 Service|RuntimeMaxSec=900
 EOF
-      sandbox
+      # The address filter of the LAN criteria (ADR 0012 N9, TR1c-3): loopback and the private ranges of N1.
+      sandbox | sed 's#^Service|IPAddressAllow=localhost$#Service|IPAddressAllow=localhost 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7#'
       ;;
     oarfish-broker.socket)
       cat <<'EOF2'
