@@ -81,11 +81,15 @@ type options struct {
 	getenv    func(string) string
 	pid       int
 	lookupUID func(name string) (uint32, error)
+	lookupGID func(name string) (uint32, error) // the group of the same name (the results folder, TR1b-2)
+	rootUID   uint32                            // who must own the worker folders: 0
+	rootGID   uint32
 	peerUID   func(net.Conn) (uint32, error)
 	journal   io.Writer
 	now       func() time.Time
 
-	systemctlPath string
+	systemctlPath  string
+	systemdRunPath string
 	// runner starts systemctl; nil means runProgram. Only tests set it.
 	runner    func(path string, deadline time.Duration, args []string) (runResult, error)
 	updateDir string
@@ -98,6 +102,8 @@ type options struct {
 	random    io.Reader
 	release   func() // returns memory after a hash
 	recordMax int64
+	probeWait time.Duration // how long worker.probe waits for its result
+	pollEvery time.Duration // the interval of the polls while it waits
 
 	idle            time.Duration
 	requestDeadline time.Duration
@@ -114,10 +120,12 @@ func productionOptions() options {
 		getenv:          os.Getenv,
 		pid:             os.Getpid(),
 		lookupUID:       lookupUID,
+		lookupGID:       lookupGID,
 		peerUID:         peerUID,
 		journal:         os.Stderr,
 		now:             time.Now,
 		systemctlPath:   systemctlPath,
+		systemdRunPath:  systemdRunPath,
 		updateDir:       updateDir,
 		policy:          newCorePolicy,
 		grantsDir:       grantsDir,
@@ -127,6 +135,8 @@ func productionOptions() options {
 		random:          rand.Reader,
 		release:         debug.FreeOSMemory,
 		recordMax:       recordMaxSize,
+		probeWait:       probeWait,
+		pollEvery:       pollEvery,
 		idle:            idleExit,
 		requestDeadline: requestDeadline,
 		maxConnections:  maxConnections,
@@ -181,6 +191,20 @@ func lookupUID(name string) (uint32, error) {
 		return 0, err
 	}
 	id, err := strconv.ParseUint(u.Uid, 10, 32)
+	if err != nil {
+		return 0, err
+	}
+	return uint32(id), nil
+}
+
+// lookupGID looks the group of the given name up (the results folder of the
+// workers belongs to it).
+func lookupGID(name string) (uint32, error) {
+	g, err := user.LookupGroup(name)
+	if err != nil {
+		return 0, err
+	}
+	id, err := strconv.ParseUint(g.Gid, 10, 32)
 	if err != nil {
 		return 0, err
 	}

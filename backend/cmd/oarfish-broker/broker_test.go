@@ -642,7 +642,7 @@ func TestJournalLine(t *testing.T) {
 func TestStatus(t *testing.T) {
 	tb := newTestBroker(t, &fakeSys{})
 	out := string(tb.respond(Caller{UID: testUID}, []byte(`{"v":1,"op":"status","correlation_id":"`+testCID+`"}`)))
-	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-2","power_requested":false,"busy":false}` + "\n"
+	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-2","power_requested":false,"busy":false,"catalogue_version":1,"operations":["worker.probe"]}` + "\n"
 	if out != want {
 		t.Fatalf("status = %s, want %s", out, want)
 	}
@@ -709,6 +709,15 @@ func TestEveryCodeIsReached(t *testing.T) {
 		tb.ask(t, adminLine(opAdminOpen, "password", testPassword))
 	}
 	note(tb.ask(t, adminLine(opAdminOpen, "password", testPassword))) // too_many_grants
+	// The catalogue and the workers (TR1b-2).
+	wr := newRig(t)
+	note(wr.ask(t, `{"v":1,"op":"os.plan","correlation_id":"`+testCID+`"}`)) // operation_unknown
+	wr.onRun = func(*rig) {}
+	note(wr.ask(t, probeLine)) // ended_without_result
+	wr = newRig(t)
+	wr.onRun = func(r *rig) { r.putResult(t, testCID, "{}") }
+	note(wr.ask(t, probeLine))        // result_invalid
+	note(newRig(t).ask(t, probeLine)) // success
 	for _, c := range allCodes {
 		if !reached[c] {
 			t.Errorf("code %s is not reached", c)

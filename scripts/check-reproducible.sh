@@ -72,13 +72,13 @@ for i in 1 3; do
   tar -xzf "$TMP"/build$i/*.tar.gz -C "$TMP/x$i"
 done
 for f in oarfish-update-helper oarfish-update-helper.socket oarfish-update-helper.service oarfish-update-recover.service \
-  oarfish-broker oarfish-broker.socket oarfish-broker.service oarfish.service; do
+  oarfish-broker oarfish-broker.socket oarfish-broker.service oarfish-worker catalogue.json oarfish.service; do
   a="$(sha256_of "$TMP/x1/oarfish_${VERSION}_linux_arm64/$f")"
   b="$(sha256_of "$TMP/x3/oarfish_${OTHER}_linux_arm64/$f")"
   echo "$f: $a ($VERSION), $b ($OTHER)"
   [ "$a" = "$b" ] || die "$f differs between the bundles of $VERSION and $OTHER; stage would answer installer_required for it (D-C80)"
 done
-echo "INDEPENDENT: the eight compared component files are identical in the bundles of $VERSION and $OTHER"
+echo "INDEPENDENT: the ten compared component files are identical in the bundles of $VERSION and $OTHER"
 
 summary <<SUM
 ### Reproducibility
@@ -86,5 +86,5 @@ Two clean builds (empty Go cache$([ "$REBUILD" -eq 1 ] && echo ", frontend rebui
 
 \`sha256 $h1\`
 
-The update helper and its three units, the privilege broker and its two units, and oarfish.service are identical in the bundles of $VERSION and $OTHER (D-C80).
+The update helper and its three units, the privilege broker and its two units, the worker program, catalogue.json and oarfish.service are identical in the bundles of $VERSION and $OTHER (D-C80).
 SUM

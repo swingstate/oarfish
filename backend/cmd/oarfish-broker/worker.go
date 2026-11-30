@@ -1,0 +1,612 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strconv"
+	"syscall"
+	"time"
+)
+
+// The workers (ADR 0014 S1, S2; amendment A4). The broker starts one transient
+// unit per running operation with /usr/bin/systemd-run: a fixed argument list
+// per class, compiled in, in which nothing comes from a request. The worker
+// gets its request as a file the broker wrote before the start and writes its
+// result as a file; the broker reads it. Neither needs the other to be alive
+// (P-SPK1-3). A worker is its own unit, so it outlives the broker's idle exit.
+//
+// The files, below the broker's state directory:
+//
+//	requests/<cid>.json   root 0600 in a root 0700 folder; written by the broker
+//	results/<cid>.json    root:oarfish 0640 in a root:oarfish 2750 folder; written by the worker
+//
+// Request and result are one JSON object, at most maxFileBytes, named by the
+// correlation id. At most retainCount of each are kept and none older than
+// retainAge.
+const (
+	systemdRunPath = "/usr/bin/systemd-run"
+	workerProgram  = "/opt/oarfish/components/active/oarfish-worker"
+
+	requestsDirName = "requests"
+	resultsDirName  = "results"
+	requestsDirMode = 0o700
+	resultsDirMode  = 0o750 | os.ModeSetgid // 2750
+
+	maxFileBytes = 4 << 10 // request and result
+
+	retainCount = 32             // entries kept per folder
+	retainAge   = 24 * time.Hour // entries older than this are removed
+
+	workerStartDeadline = 20 * time.Second // deadline of one systemd-run call
+	probeWait           = 10 * time.Second // how long worker.probe waits for its result
+	pollEvery           = 100 * time.Millisecond
+)
+
+// workerClass is the compiled-in description of one class: what differs between
+// the classes. Everything else of the argument list is the same for all.
+type workerClass struct {
+	name       string
+	runtimeMax string // RuntimeMaxSec=, seconds
+	// strict: the file system is read-only except the results folder, and the
+	// kernel's tunables and control groups are read-only. packages writes the
+	// system, so it is not.
+	strict    bool
+	families  string // RestrictAddressFamilies=
+	noNetwork bool   // PrivateNetwork=yes and no address
+	// mdwe: MemoryDenyWriteExecute=yes. The package tools run scripts, so
+	// packages leaves it to OSU1.
+	mdwe bool
+}
+
+var workerTable = []workerClass{
+	{name: classPackages, runtimeMax: "3600", strict: false, families: "AF_UNIX AF_INET AF_INET6 AF_NETLINK", noNetwork: false, mdwe: false},
+	{name: classHostRead, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true},
+	{name: classNetRead, runtimeMax: "60", strict: true, families: "AF_UNIX AF_NETLINK", noNetwork: false, mdwe: true},
+}
+
+func lookupClass(name string) (workerClass, bool) {
+	for _, c := range workerTable {
+		if c.name == name {
+			return c, true
+		}
+	}
+	return workerClass{}, false
+}
+
+// workerUnit is the unit name of a class.
+func workerUnit(class string) string { return "oarfish-op-" + class + ".service" }
+
+// workerArgv is the argument vector of systemd-run for a class (without the
+// program name). The ADR's table in amendment A4 lists the same lines;
+// TestWorkerArgvMatchesTheADR compares them.
+func workerArgv(c workerClass) []string {
+	a := []string{
+		"--unit=" + workerUnit(c.name),
+		"--collect",
+		"--quiet",
+		"--no-ask-password",
+		"--service-type=exec",
+	}
+	p := func(kv string) { a = append(a, "--property="+kv) }
+	p("User=root")
+	p("Group=root")
+	p("UMask=0027")
+	p("NoNewPrivileges=yes")
+	p("CapabilityBoundingSet=")
+	p("AmbientCapabilities=")
+	if c.strict {
+		p("ProtectSystem=strict")
+	}
+	p("ProtectHome=yes")
+	p("PrivateTmp=yes")
+	p("PrivateDevices=yes")
+	if c.noNetwork {
+		p("PrivateNetwork=yes")
+	}
+	if c.strict {
+		p("ProtectKernelTunables=yes")
+	}
+	p("ProtectKernelModules=yes")
+	p("ProtectKernelLogs=yes")
+	if c.strict {
+		p("ProtectControlGroups=yes")
+	}
+	p("ProtectClock=yes")
+	p("ProtectHostname=yes")
+	p("RestrictNamespaces=yes")
+	p("RestrictRealtime=yes")
+	p("RestrictSUIDSGID=yes")
+	p("LockPersonality=yes")
+	if c.mdwe {
+		p("MemoryDenyWriteExecute=yes")
+	}
+	p("RestrictAddressFamilies=" + c.families)
+	if c.strict {
+		p("IPAddressDeny=any")
+	}
+	p("SystemCallArchitectures=native")
+	p("SystemCallFilter=@system-service")
+	p("SystemCallErrorNumber=EPERM")
+	p("ReadOnlyPaths=/run")
+	p("ReadWritePaths=" + stateDir + "/" + resultsDirName)
+	p("ExecPaths=" + workerProgram)
+	p("Nice=10")
+	p("IOSchedulingClass=idle")
+	p("TasksMax=16")
+	p("MemoryMax=64M")
+	p("RuntimeMaxSec=" + c.runtimeMax)
+	return append(a, "--", workerProgram, c.name)
+}
+
+// allowedWorkerShape reports whether args is exactly the vector of one class.
+// It is the last check before systemd-run starts.
+func allowedWorkerShape(args []string) bool {
+	for _, c := range workerTable {
+		if slices.Equal(args, workerArgv(c)) {
+			return true
+		}
+	}
+	return false
+}
+
+var errNotStartRun = errors.New("systemd-run could not be started")
+
+// systemdRun runs the vector of a class. The error is errShape or
+// errNotStartRun and never carries an operating-system text.
+func (b *broker) systemdRun(c workerClass) (runResult, error) {
+	args := workerArgv(c)
+	if !allowedWorkerShape(args) {
+		return runResult{}, errShape
+	}
+	run := b.o.runner
+	if run == nil {
+		run = runProgram
+	}
+	r, err := run(b.o.systemdRunPath, workerStartDeadline, slices.Clone(args))
+	if err != nil {
+		return runResult{}, errNotStartRun
+	}
+	return r, nil
+}
+
+// ---- the files ---------------------------------------------------------------
+
+// workerResult is the strict form of a result (the members are fixed per
+// operation). Code is the worker's own word: success or failed.
+type workerResult struct {
+	V                int    `json:"v"`
+	CorrelationID    string `json:"correlation_id"`
+	Op               string `json:"op"`
+	Class            string `json:"class"`
+	Code             string `json:"code"`
+	CatalogueVersion int    `json:"catalogue_version"`
+	WorkerVersion    string `json:"worker_version"`
+}
+
+const (
+	resultSuccess = "success"
+	resultFailed  = "failed"
+)
+
+var errResult = errors.New("malformed result")
+
+// resultKeys is the exact member set of the result of worker.probe.
+var resultKeys = []string{"v", "correlation_id", "op", "class", "code", "catalogue_version", "worker_version"}
+
+// decodeResult is the strict decoder of a result: at most maxFileBytes, one
+// object with exactly the members of resultKeys (no other, none twice, none
+// null), nothing after it, v the integer 1, and the correlation id, operation
+// and class the ones of the request. Any other result is errResult.
+func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
+	if len(data) > maxFileBytes {
+		return workerResult{}, errResult
+	}
+	m, err := strictMembers(data, resultKeys)
+	if err != nil || len(m) != len(resultKeys) {
+		return workerResult{}, errResult
+	}
+	var r workerResult
+	if string(bytes.TrimSpace(m["v"])) != "1" {
+		return workerResult{}, errResult
+	}
+	r.V = 1
+	for _, f := range []struct {
+		key string
+		dst *string
+	}{{"correlation_id", &r.CorrelationID}, {"op", &r.Op}, {"class", &r.Class}, {"code", &r.Code}, {"worker_version", &r.WorkerVersion}} {
+		var s *string
+		if json.Unmarshal(m[f.key], &s) != nil || s == nil {
+			return workerResult{}, errResult
+		}
+		*f.dst = *s
+	}
+	n, err := strconv.Atoi(string(bytes.TrimSpace(m["catalogue_version"])))
+	if err != nil || n < 1 || n > 1<<20 {
+		return workerResult{}, errResult
+	}
+	r.CatalogueVersion = n
+	if r.CorrelationID != cid || r.Op != op || r.Class != class ||
+		(r.Code != resultSuccess && r.Code != resultFailed) || !validWorkerVersion(r.WorkerVersion) {
+		return workerResult{}, errResult
+	}
+	return r, nil
+}
+
+// validWorkerVersion: 1 to 16 of lower case letters, digits, dots and hyphens.
+func validWorkerVersion(s string) bool {
+	if len(s) < 1 || len(s) > 16 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+// strictMembers splits one JSON object into its members. It refuses a member
+// that is not in allowed (also a known name in another letter case), a repeated
+// member, and data after the object. Like requestMembers, for a result.
+func strictMembers(data []byte, allowed []string) (map[string]json.RawMessage, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, errResult
+	}
+	m := map[string]json.RawMessage{}
+	for dec.More() {
+		t, err := dec.Token()
+		key, ok := t.(string)
+		if err != nil || !ok || !slices.Contains(allowed, key) {
+			return nil, errResult
+		}
+		if _, dup := m[key]; dup {
+			return nil, errResult
+		}
+		var v json.RawMessage
+		if dec.Decode(&v) != nil || bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
+			return nil, errResult
+		}
+		m[key] = v
+	}
+	if t, err := dec.Token(); err != nil || t != json.Delim('}') {
+		return nil, errResult
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, errResult
+	}
+	return m, nil
+}
+
+// workerRequest is the request file. The worker reads it; nothing in it is a
+// command, a program or a path.
+type workerRequest struct {
+	V             int    `json:"v"`
+	Op            string `json:"op"`
+	Class         string `json:"class"`
+	CorrelationID string `json:"correlation_id"`
+}
+
+func (b *broker) requestsDir() string { return filepath.Join(b.o.stateDir, requestsDirName) }
+func (b *broker) resultsDir() string  { return filepath.Join(b.o.stateDir, resultsDirName) }
+
+var errWorkerDirs = errors.New("worker folders not as required")
+
+// ensureWorkerDirs makes the two folders when they are missing and checks the
+// modes and owners every time (P-SPK1-3): requests root 0700, results root
+// with the group of the service user and mode 2750. The broker has an empty
+// capability set, so it can set the group only when it is allowed to; the
+// installer makes the results folder (ADR 0014 A4), and a folder that is not
+// as required is an error.
+func (b *broker) ensureWorkerDirs() error {
+	serviceGID, err := b.o.lookupGID(serviceUser)
+	if err != nil {
+		return errWorkerDirs
+	}
+	for _, d := range []struct {
+		path string
+		mode os.FileMode
+		gid  uint32
+	}{{b.requestsDir(), requestsDirMode, b.o.rootGID}, {b.resultsDir(), resultsDirMode, serviceGID}} {
+		if _, err := os.Lstat(d.path); errors.Is(err, os.ErrNotExist) {
+			if err := os.Mkdir(d.path, 0o700); err != nil {
+				return errWorkerDirs
+			}
+			if err := os.Lchown(d.path, int(b.o.rootUID), int(d.gid)); err != nil {
+				os.Remove(d.path)
+				return errWorkerDirs
+			}
+			if err := os.Chmod(d.path, d.mode); err != nil {
+				os.Remove(d.path)
+				return errWorkerDirs
+			}
+		}
+		fi, err := os.Lstat(d.path)
+		if err != nil || !fi.IsDir() || fi.Mode()&(os.ModePerm|os.ModeSetgid|os.ModeSetuid|os.ModeSticky) != d.mode {
+			return errWorkerDirs
+		}
+		st, ok := fi.Sys().(*syscall.Stat_t)
+		if !ok || st.Uid != b.o.rootUID || st.Gid != d.gid {
+			return errWorkerDirs
+		}
+	}
+	return nil
+}
+
+// writeRequest writes requests/<cid>.json atomically: a temporary file made
+// with O_EXCL and mode 0600, written and synced, renamed into place, and the
+// folder synced. A request or a result with that correlation id that exists
+// already makes it errExists: a correlation id is used once.
+func (b *broker) writeRequest(op, class, cid string) error {
+	final := filepath.Join(b.requestsDir(), cid+".json")
+	if exists(final) || exists(filepath.Join(b.resultsDir(), cid+".json")) {
+		return errExists
+	}
+	data, err := json.Marshal(workerRequest{V: 1, Op: op, Class: class, CorrelationID: cid})
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	tmp := filepath.Join(b.requestsDir(), "."+cid+".tmp")
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(data)
+	serr := f.Sync()
+	cerr := f.Close()
+	if err := errors.Join(werr, serr, cerr); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, final); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return syncDir(b.requestsDir())
+}
+
+var errExists = errors.New("correlation id used")
+
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+func syncDir(path string) error {
+	d, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Sync()
+}
+
+// readResult reads results/<cid>.json: a regular file of at most maxFileBytes,
+// opened without following a link. found is false when there is no file;
+// errResult says the file is there but is not acceptable (not regular, a link,
+// too large, unreadable).
+func (b *broker) readResult(cid string) (data []byte, found bool, err error) {
+	path := filepath.Join(b.resultsDir(), cid+".json")
+	fi, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxFileBytes {
+		return nil, true, errResult
+	}
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, true, errResult
+	}
+	defer f.Close()
+	data, err = io.ReadAll(io.LimitReader(f, maxFileBytes+1))
+	if err != nil || len(data) > maxFileBytes {
+		return nil, true, errResult
+	}
+	return data, true, nil
+}
+
+// pruneFiles removes what is older than retainAge and then the oldest entries
+// beyond retainCount, in both folders. Only names of the forms the broker and
+// the worker make are touched; nothing else in the folders is.
+func (b *broker) pruneFiles() {
+	now := b.now()
+	for _, dir := range []string{b.requestsDir(), b.resultsDir()} {
+		ents, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		type entry struct {
+			name string
+			mod  time.Time
+		}
+		var keep []entry
+		for _, e := range ents {
+			if !managedName(e.Name()) {
+				continue
+			}
+			fi, err := e.Info()
+			if err != nil || !fi.Mode().IsRegular() {
+				continue
+			}
+			if now.Sub(fi.ModTime()) > retainAge {
+				os.Remove(filepath.Join(dir, e.Name()))
+				continue
+			}
+			keep = append(keep, entry{e.Name(), fi.ModTime()})
+		}
+		sort.Slice(keep, func(i, j int) bool {
+			if !keep[i].mod.Equal(keep[j].mod) {
+				return keep[i].mod.After(keep[j].mod)
+			}
+			return keep[i].name > keep[j].name
+		})
+		for i := retainCount; i < len(keep); i++ {
+			os.Remove(filepath.Join(dir, keep[i].name))
+		}
+	}
+}
+
+// managedName is <cid>.json or a temporary name .<cid>.tmp.
+func managedName(n string) bool {
+	switch {
+	case len(n) == cidLength+5 && n[cidLength:] == ".json":
+		return validCorrelationID(n[:cidLength])
+	case len(n) == cidLength+5 && n[0] == '.' && n[cidLength+1:] == ".tmp":
+		return validCorrelationID(n[1 : cidLength+1])
+	}
+	return false
+}
+
+// ---- the operation -------------------------------------------------------------
+
+// unitRunning reads the state of a worker unit. ok is false when the read
+// failed in any way.
+func (b *broker) unitRunning(unit string) (running, ok bool) {
+	raw, c := b.showRaw(unit)
+	if c != "" {
+		return false, false
+	}
+	switch raw["ActiveState"] {
+	case "active", "activating", "reloading", "deactivating", "refreshing":
+		return true, true
+	case "inactive", "failed", "maintenance":
+		return false, true
+	}
+	return false, false
+}
+
+// takeClass and releaseClass are the in-process half of "one worker per
+// class": the broker's own requests. The other half is the unit itself, whose
+// state is read before a start, because a worker outlives the broker.
+func (b *broker) takeClass(class string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.classes[class] {
+		return false
+	}
+	if b.classes == nil {
+		b.classes = map[string]bool{}
+	}
+	b.classes[class] = true
+	return true
+}
+
+func (b *broker) releaseClass(class string) {
+	b.mu.Lock()
+	delete(b.classes, class)
+	b.mu.Unlock()
+}
+
+// workerOp runs an operation of the catalogue that a worker carries: policy,
+// then the class slot, the folders, the state of the unit, the request file,
+// the start, and the wait for the result. A refusal before the start is one
+// line of the record; a start is a line "started" and its end a line with the
+// code (S10). No request body and no output of the worker is recorded.
+func (b *broker) workerOp(c Caller, req request) answer {
+	if ok, refusal := b.policy.Allow(c, Operation(req.Op), ""); !ok {
+		return answer{Code: refusal}
+	}
+	op, ok := lookupOp(req.Op)
+	if !ok {
+		return answer{Code: codeOperationUnknown}
+	}
+	class, ok := lookupClass(op.Class)
+	if !ok {
+		return answer{Code: codeInternal}
+	}
+	target := "worker/" + class.name
+	refuse := func(code code) answer {
+		b.recordWorker(req, target, code)
+		return answer{Code: code}
+	}
+	if !b.takeClass(class.name) {
+		return refuse(codeBusy)
+	}
+	defer b.releaseClass(class.name)
+	if err := b.ensureWorkerDirs(); err != nil {
+		return refuse(codeInternal)
+	}
+	b.pruneFiles()
+	unit := workerUnit(class.name)
+	if running, ok := b.unitRunning(unit); !ok {
+		return refuse(codeInternal)
+	} else if running {
+		return refuse(codeBusy)
+	}
+	switch err := b.writeRequest(req.Op, class.name, req.CorrelationID); {
+	case errors.Is(err, errExists):
+		return refuse(codeBadRequest)
+	case err != nil:
+		return refuse(codeInternal)
+	}
+	r, err := b.systemdRun(class)
+	if err != nil || r.TimedOut || r.Exit != 0 {
+		os.Remove(filepath.Join(b.requestsDir(), req.CorrelationID+".json"))
+		return refuse(codeInternal)
+	}
+	b.recordWorkerStart(req, target)
+	a := b.awaitResult(req, class, unit)
+	b.recordWorker(req, target, a.Code)
+	return a
+}
+
+// awaitResult waits for the result of the worker of this request and turns it
+// into the answer. The result file is the only record of a worker's end (X4):
+// when the unit has ended and there is no file, the code is
+// ended_without_result; the unit's Result= is never read.
+func (b *broker) awaitResult(req request, class workerClass, unit string) answer {
+	deadline := time.Now().Add(b.o.probeWait)
+	for {
+		data, found, err := b.readResult(req.CorrelationID)
+		if !found {
+			if running, ok := b.unitRunning(unit); ok && !running {
+				// The worker may have written between the two reads.
+				data, found, err = b.readResult(req.CorrelationID)
+				if !found {
+					return answer{Code: codeEndedWithoutResult}
+				}
+			}
+		}
+		if found {
+			if err != nil {
+				return answer{Code: codeResultInvalid}
+			}
+			res, err := decodeResult(data, req.CorrelationID, req.Op, class.name)
+			if err != nil {
+				return answer{Code: codeResultInvalid}
+			}
+			if res.Code != resultSuccess {
+				return answer{Code: codeJobFailed}
+			}
+			return answer{Code: codeSuccess, Class: res.Class, CatalogueVersion: res.CatalogueVersion, WorkerVersion: res.WorkerVersion}
+		}
+		if !time.Now().Before(deadline) {
+			return answer{Code: codeTimeout}
+		}
+		time.Sleep(b.o.pollEvery)
+	}
+}
+
+// recordWorkerStart and recordWorker write the lines of S10 for a worker:
+// time, operation, class (in the target), result, correlation id. The grant
+// tag is "-" because worker.probe needs no grant.
+func (b *broker) recordWorkerStart(req request, target string) {
+	if b.rec.add(req.Op, target, "started", req.CorrelationID, "-") != nil {
+		b.j.line("op=" + req.Op + " cid=" + req.CorrelationID + " record=failed")
+	}
+}
+
+func (b *broker) recordWorker(req request, target string, c code) {
+	if b.rec.add(req.Op, target, c, req.CorrelationID, "-") != nil {
+		b.j.line("op=" + req.Op + " cid=" + req.CorrelationID + " record=failed")
+	}
+}

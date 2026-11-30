@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Build the component set (ADR 0013 R1, ADR 0014 S5) into an empty directory
-# and print its set hash: the update helper and the privilege broker built with
-# scripts/build-helper.sh and scripts/build-broker.sh (mode 0755), and the five
-# units of install/ (mode 0644). The set hash is the SHA-256 over the sorted
+# and print its set hash: the update helper, the privilege broker and the worker
+# program built with scripts/build-helper.sh, scripts/build-broker.sh and
+# scripts/build-worker.sh (mode 0755), the five units of install/ and
+# install/catalogue.json (mode 0644). The set hash is the SHA-256 over the sorted
 # lines "<name> <mode> <sha256>" of every file (bundlegen sethash).
 #
 # The release build calls it (scripts/release-bundle.sh), and the owner calls it
@@ -38,10 +39,13 @@ OUT="$(cd "$OUT" && pwd)"
 {
   "$ROOT/scripts/build-helper.sh" -o "$OUT/oarfish-update-helper" ${TWICE[@]+"${TWICE[@]}"}
   "$ROOT/scripts/build-broker.sh" -o "$OUT/oarfish-broker" ${TWICE[@]+"${TWICE[@]}"}
+  "$ROOT/scripts/build-worker.sh" -o "$OUT/oarfish-worker" ${TWICE[@]+"${TWICE[@]}"}
 } >&2
-chmod 0755 "$OUT/oarfish-update-helper" "$OUT/oarfish-broker"
+chmod 0755 "$OUT/oarfish-update-helper" "$OUT/oarfish-broker" "$OUT/oarfish-worker"
+# catalogue.json is the readable form of the broker's operation table; the
+# broker's test keeps it equal to the code (ADR 0014 S2).
 for u in oarfish-update-helper.service oarfish-update-helper.socket oarfish-update-recover.service \
-  oarfish-broker.service oarfish-broker.socket; do
+  oarfish-broker.service oarfish-broker.socket catalogue.json; do
   cp "$ROOT/install/$u" "$OUT/$u"
   chmod 0644 "$OUT/$u"
 done

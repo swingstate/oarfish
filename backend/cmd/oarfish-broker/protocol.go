@@ -42,6 +42,9 @@ const (
 	opAdminChange   = "admin.change"
 )
 
+// opWorkerProbe is in catalogue.go (ADR 0014 S2): the one operation of the
+// catalogue in TR1b-2, carried by a worker. It needs no grant (proof: session).
+
 // opKeys is the exact member set of each operation.
 var opKeys = map[string][]string{
 	opStatus:         {"v", "op", "correlation_id"},
@@ -55,6 +58,13 @@ var opKeys = map[string][]string{
 	opAdminClose:     {"v", "op", "correlation_id", "grant"},
 	opAdminCloseAll:  {"v", "op", "correlation_id"},
 	opAdminChange:    {"v", "op", "correlation_id", "password", "new_password"},
+	opWorkerProbe:    {"v", "op", "correlation_id"},
+}
+
+// isWorkerOp is true for an operation that a worker carries (the catalogue).
+func isWorkerOp(op string) bool {
+	_, ok := lookupOp(op)
+	return ok
 }
 
 func isServiceOp(op string) bool {
@@ -78,6 +88,12 @@ func needsGrant(op string) bool { return isServiceOp(op) || isPowerOp(op) }
 // errMalformed is the one decode failure; every cause maps to bad_request and
 // the cause is not kept, so nothing of the request can be echoed.
 var errMalformed = errors.New("malformed request")
+
+// errUnknownOp: the request is well formed (v, op and a correlation id, no
+// other member) and the operation has the form of a name but is not in the
+// catalogue (ADR 0014 S2: operation_unknown). The returned request carries
+// the correlation id only; the name is never kept.
+var errUnknownOp = errors.New("unknown operation")
 
 // request is a decoded request. Unit is set only for a service operation and
 // is not validated by the decoder: rule 1 of B3 answers unit_invalid for it.
@@ -138,7 +154,14 @@ func decodeRequest(line []byte) (request, error) {
 		return request{}, errMalformed
 	}
 	want, ok := opKeys[*op]
-	if !ok || len(m) != len(want) {
+	if !ok {
+		var cid *string
+		if len(m) == 3 && validOpForm(*op) && json.Unmarshal(m["correlation_id"], &cid) == nil && cid != nil && validCorrelationID(*cid) {
+			return request{CorrelationID: *cid}, errUnknownOp
+		}
+		return request{}, errMalformed
+	}
+	if len(m) != len(want) {
 		return request{}, errMalformed
 	}
 	for _, k := range want {
@@ -280,6 +303,11 @@ const (
 	codeAlreadyEnrolled code = "already_enrolled" // admin.enroll with a verifier present
 	codeNotEnrolled     code = "not_enrolled"     // admin.open, admin.change without a verifier
 	codeTooEarly        code = "too_early"        // reboot or power-off in the first 180 s after boot
+
+	// The catalogue and the workers (ADR 0014 S2, S1; TR1b-2).
+	codeOperationUnknown   code = "operation_unknown"    // a well formed name that is not in the catalogue
+	codeEndedWithoutResult code = "ended_without_result" // the worker's unit ended and left no result file (X4)
+	codeResultInvalid      code = "result_invalid"       // the result file is oversize or not the strict form
 )
 
 // allCodes is every code the broker can answer.
@@ -290,6 +318,7 @@ var allCodes = []code{
 	codeOperationNotOffered, codeAlreadyInState, codeJobFailed, codeTimeout, codeStateUnexpected,
 	codeUpdateRunning, codeAlreadyRequested, codeInternal,
 	codeAdminRequired, codeWrongPassword, codeTooManyGrants, codeAlreadyEnrolled, codeNotEnrolled, codeTooEarly,
+	codeOperationUnknown, codeEndedWithoutResult, codeResultInvalid,
 }
 
 // answer is the reply to every request except status. State is a word of the
@@ -307,6 +336,10 @@ type answer struct {
 	// is a secret: the journal and the record never see it.
 	Grant      string `json:"grant,omitempty"`
 	ExpiresInS int    `json:"expires_in_s,omitempty"`
+	// Set by a successful worker.probe only: what the worker answered.
+	Class            string `json:"class,omitempty"`
+	CatalogueVersion int    `json:"catalogue_version,omitempty"`
+	WorkerVersion    string `json:"worker_version,omitempty"`
 }
 
 // statusAnswer is the reply to status (B2): the protocol range, the build id,
@@ -320,6 +353,10 @@ type statusAnswer struct {
 	BuildID        string `json:"build_id"`
 	PowerRequested bool   `json:"power_requested"`
 	Busy           bool   `json:"busy"`
+	// TR1b-2, additive: the version of the catalogue and the names of its
+	// operations. The service shows a function only when its operation is here.
+	CatalogueVersion int      `json:"catalogue_version"`
+	Operations       []string `json:"operations"`
 }
 
 // encode returns the newline-terminated JSON of v. Every value is a plain
