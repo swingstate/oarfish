@@ -70,7 +70,8 @@ echo "==> oarfish $VERSION ($COMMIT, commit time $EPOCH)"
 # binary; -mod=readonly forbids silent go.mod changes.
 LDFLAGS="-s -w \
  -X github.com/swingstate/oarfish/backend/internal/version.Version=$VERSION \
- -X github.com/swingstate/oarfish/backend/internal/version.Commit=$COMMIT"
+ -X github.com/swingstate/oarfish/backend/internal/version.Commit=$COMMIT \
+ -X github.com/swingstate/oarfish/backend/internal/version.BuildTime=$EPOCH"
 (
   cd backend
   CGO_ENABLED=0 GOOS=linux GOARCH=arm64 GOFLAGS=-mod=readonly \
