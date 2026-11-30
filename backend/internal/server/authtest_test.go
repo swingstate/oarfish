@@ -59,7 +59,7 @@ type session struct {
 // completeSetup creates the account and returns its first session.
 func (a *testAuth) completeSetup(t testing.TB) session {
 	t.Helper()
-	token, s, err := a.m.Setup(context.Background(), a.setupToken(t), testUser, testPassword)
+	token, s, err := a.m.Setup(context.Background(), auth.Attempt{}, a.setupToken(t), testUser, testPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func (a *testAuth) completeSetup(t testing.TB) session {
 // login starts one more session.
 func (a *testAuth) login(t testing.TB) session {
 	t.Helper()
-	token, s, err := a.m.Login(context.Background(), testUser, testPassword)
+	token, s, err := a.m.Login(context.Background(), auth.Attempt{}, testUser, testPassword)
 	if err != nil {
 		t.Fatal(err)
 	}

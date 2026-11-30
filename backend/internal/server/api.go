@@ -86,11 +86,18 @@ func stateChanging(method string) bool {
 // route except session status, login and setup needs a session (D-C46).
 func apiHandler(cfg config) http.Handler {
 	a := &authAPI{cfg: cfg}
+	routes := apiRoutes(cfg, a)
+	return apiServe(a, cfg, routes)
+}
+
+// apiRoutes is the table of the routes; apiTarget names the same targets for a
+// request that is refused before the table is looked at.
+func apiRoutes(cfg config, a *authAPI) map[string]route {
 	u := &updateAPI{authAPI: *a, svc: cfg.updater}
 	sv := &servicesAPI{authAPI: *a, svc: cfg.services}
 	pw := &powerAPI{authAPI: *a, p: cfg.power}
 	ad := &adminAPI{authAPI: *a}
-	routes := map[string]route{
+	return map[string]route{
 		"/api/v1/session": {target: audit.TargetSession, endpoints: map[string]endpoint{
 			http.MethodGet:    {access: public, setupOpen: true, handle: a.sessionStatus},
 			http.MethodPost:   {access: public, handle: a.login},
@@ -124,30 +131,30 @@ func apiHandler(cfg config) http.Handler {
 				handleMetrics(w, r, cfg)
 			}},
 		}},
-		"/api/v1/update": {target: audit.TargetNone, endpoints: map[string]endpoint{
+		"/api/v1/update": {target: audit.TargetUpdate, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: u.state},
 		}},
-		"/api/v1/update/notice": {target: audit.TargetNone, endpoints: map[string]endpoint{
+		"/api/v1/update/notice": {target: audit.TargetUpdate, endpoints: map[string]endpoint{
 			// A notice is not use of the session: it does not extend it (E2).
 			http.MethodGet: {access: needsSession, handle: u.notice},
 		}},
-		"/api/v1/update/check": {target: audit.TargetNone, endpoints: map[string]endpoint{
+		"/api/v1/update/check": {target: audit.TargetUpdate, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: u.check},
 		}},
-		"/api/v1/update/apply": {target: audit.TargetNone, endpoints: map[string]endpoint{
+		"/api/v1/update/apply": {target: audit.TargetUpdate, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: u.apply},
 		}},
-		"/api/v1/update/discard": {target: audit.TargetNone, endpoints: map[string]endpoint{
+		"/api/v1/update/discard": {target: audit.TargetUpdate, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: u.discard},
 		}},
-		"/api/v1/services": {target: audit.TargetNone, endpoints: map[string]endpoint{
+		"/api/v1/services": {target: audit.TargetServices, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: sv.list},
 		}},
-		"/api/v1/services/action": {target: audit.TargetNone, endpoints: map[string]endpoint{
+		"/api/v1/services/action": {target: audit.TargetServices, endpoints: map[string]endpoint{
 			http.MethodGet:  {access: needsSession, activity: true, handle: sv.lastAction},
 			http.MethodPost: {access: needsSession, activity: true, handle: sv.action},
 		}},
-		"/api/v1/power": {target: audit.TargetNone, endpoints: map[string]endpoint{
+		"/api/v1/power": {target: audit.TargetPower, endpoints: map[string]endpoint{
 			http.MethodGet:  {access: needsSession, activity: true, handle: pw.waiting},
 			http.MethodPost: {access: needsSession, activity: true, handle: pw.request},
 		}},
@@ -157,6 +164,9 @@ func apiHandler(cfg config) http.Handler {
 			}},
 		}},
 	}
+}
+
+func apiServe(a *authAPI, cfg config, routes map[string]route) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rt, ok := routes[r.URL.Path]
 		if !ok {

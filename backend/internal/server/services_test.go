@@ -163,7 +163,7 @@ func TestServicesRoutesNeedASessionAndTheCSRFLayers(t *testing.T) {
 	f.audit.Close()
 	var csrf, origin int
 	for _, l := range f.auditLines(t) {
-		if l["action"] == "request_rejected" && l["target"] == "-" {
+		if l["action"] == "request_rejected" && l["target"] == "services" {
 			switch l["result"] {
 			case "csrf_failed":
 				csrf += int(l["count"].(float64))
