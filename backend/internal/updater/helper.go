@@ -159,7 +159,8 @@ var (
 		CodeHelperTooOld: true, CodeInstallerRequired: true, CodeConfirmationRequired: true, CodeKeyChanged: true,
 		CodeUnitRejected: true, CodeComponentsDamaged: true, CodeStageExpired: true, CodeNoSpace: true,
 		CodeCurrentUnhealthy: true, CodeCooldown: true, CodeIOError: true, CodeInternal: true,
-		CodeAdminRequired: true,
+		CodeKeyListInvalid: true, CodeKeyListOld: true, CodeKeyListConflict: true, CodeKeyRevoked: true,
+		CodeKeyScope: true, CodeComponentSetOld: true, CodeAdminRequired: true,
 	}
 )
 

@@ -128,7 +128,7 @@ jobs:
       - name: No older component set, and its number (D-C92, ADR 0013 R1)
         run: scripts/check-component-history.sh $([ "$PUBLISH" = true ] || echo --dry-run) --exceptions release/release-exceptions.txt dist/release
       - name: Unit texts pass the lint of the preceding release's helper (two-step rule)
-        run: scripts/check-unit-forms.sh --exceptions release/release-exceptions.txt dist/release
+        run: scripts/check-unit-forms.sh $([ "$PUBLISH" = true ] || echo --dry-run) --exceptions release/release-exceptions.txt dist/release
       - name: Reproducibility, two clean rebuilds must match this bundle
         env:
           VERSION: ${{ steps.meta.outputs.version }}
