@@ -63,7 +63,7 @@ func (b *fakeBroker) last() brokerclient.AdminRequest {
 
 type fakeAccount struct{ err error }
 
-func (a fakeAccount) ConfirmPassword(context.Context, string) error { return a.err }
+func (a fakeAccount) ConfirmPassword(context.Context, *auth.Session, string) error { return a.err }
 
 type sink struct {
 	mu sync.Mutex

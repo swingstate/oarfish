@@ -150,10 +150,9 @@ func TestVerifyReportsAnOldParameterSet(t *testing.T) {
 // E1: at most one hash runs at a time; a second caller waits.
 func TestHasherRunsOneHashAtATime(t *testing.T) {
 	h := NewHasherWithParams(cheap)
-	if cap(h.sem) != 1 {
-		t.Fatalf("semaphore size %d, want 1", cap(h.sem))
+	if err := h.acquire(context.Background()); err != nil { // someone is hashing
+		t.Fatal(err)
 	}
-	h.sem <- struct{}{} // someone is hashing
 	done := make(chan struct{})
 	go func() {
 		_, _ = h.Hash(context.Background(), sentinelPassword)
@@ -164,20 +163,22 @@ func TestHasherRunsOneHashAtATime(t *testing.T) {
 		t.Fatal("a second hash ran while the first held the semaphore")
 	case <-time.After(50 * time.Millisecond):
 	}
-	<-h.sem
+	h.gate.release()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the waiting hash never ran")
 	}
 	// A caller that gives up while waiting gets its context error.
-	h.sem <- struct{}{}
+	if err := h.acquire(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := h.Hash(ctx, sentinelPassword); !errors.Is(err, context.Canceled) {
 		t.Errorf("Hash with a cancelled context = %v", err)
 	}
-	<-h.sem
+	h.gate.release()
 }
 
 // E1: after every hash the memory goes back to the operating system, so the

@@ -48,7 +48,7 @@ func TestAccountFileModesAndContent(t *testing.T) {
 	if mode(t, filepath.Join(dir, AuthDirName)) != 0o700 {
 		t.Errorf("auth dir mode %o", mode(t, filepath.Join(dir, AuthDirName)))
 	}
-	if _, _, err := m.Setup(context.Background(), readToken(t, dir), "admin-test", sentinelPassword); err != nil {
+	if _, _, err := m.Setup(context.Background(), Attempt{}, readToken(t, dir), "admin-test", sentinelPassword); err != nil {
 		t.Fatal(err)
 	}
 	if mode(t, AccountPath(dir)) != 0o600 {
@@ -65,8 +65,8 @@ func TestAccountFileModesAndContent(t *testing.T) {
 		t.Fatal("account.json contains the password")
 	}
 	entries, _ := os.ReadDir(filepath.Join(dir, AuthDirName))
-	if len(entries) != 1 {
-		t.Errorf("auth/ holds %d entries, want only account.json (no temporary file left)", len(entries))
+	if len(entries) != 2 { // account.json and device-key
+		t.Errorf("auth/ holds %d entries, want account.json and device-key (no temporary file left)", len(entries))
 	}
 }
 
@@ -76,7 +76,7 @@ func TestAccountFileModesAndContent(t *testing.T) {
 func TestStartTightensTooOpenModes(t *testing.T) {
 	dir := t.TempDir()
 	m := openManager(t, dir, NewHasherWithParams(cheap))
-	if _, _, err := m.Setup(context.Background(), readToken(t, dir), "admin-test", sentinelPassword); err != nil {
+	if _, _, err := m.Setup(context.Background(), Attempt{}, readToken(t, dir), "admin-test", sentinelPassword); err != nil {
 		t.Fatal(err)
 	}
 	_ = os.Chmod(filepath.Join(dir, AuthDirName), 0o755)
@@ -179,16 +179,16 @@ func TestSetupTokenLifecycle(t *testing.T) {
 	if second != first {
 		t.Fatal("the token changed at the restart; it must be kept until the setup is done")
 	}
-	if _, _, err := m.Setup(context.Background(), "00"+first[2:], "admin-test", sentinelPassword); err != ErrInvalidSetupToken {
+	if _, _, err := m.Setup(context.Background(), Attempt{}, "00"+first[2:], "admin-test", sentinelPassword); err != ErrInvalidSetupToken {
 		t.Fatalf("a wrong token works: %v", err)
 	}
-	if _, _, err := m.Setup(context.Background(), " "+strings.ToUpper(second)+"\n", "admin-test", sentinelPassword); err != nil {
+	if _, _, err := m.Setup(context.Background(), Attempt{}, " "+strings.ToUpper(second)+"\n", "admin-test", sentinelPassword); err != nil {
 		t.Fatalf("setup with the token as copied by hand: %v", err)
 	}
 	if _, err := os.Stat(SetupTokenPath(dir)); !os.IsNotExist(err) {
 		t.Fatal("the token file survived the setup")
 	}
-	if _, _, err := m.Setup(context.Background(), second, "admin-test", sentinelPassword); err != ErrSetupDone {
+	if _, _, err := m.Setup(context.Background(), Attempt{}, second, "admin-test", sentinelPassword); err != ErrSetupDone {
 		t.Fatalf("a second setup: %v", err)
 	}
 
