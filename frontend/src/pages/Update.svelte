@@ -323,6 +323,7 @@
   const replacing = $derived(handingOver || (!!helper?.present && componentPhases.has(helper.phase ?? '')));
   // The second confirmation names what is replaced (U15 rule 7, D6); oarfish.service alone has no component set.
   const awaitingNames = $derived(awaiting?.differs ?? []);
+  const awaitingChanges = $derived(awaiting?.set_changes ?? []);
   const awaitingHelper = $derived(awaitingNames.some((n) => n !== 'oarfish.service'));
 
   function inCooldown(version: string): boolean {
@@ -537,6 +538,14 @@
                 {#each awaitingNames as name (name)}
                   {@const words = componentText(name)}
                   <li>{#if words}{words} (<code>{name}</code>){:else}<code>{name}</code>{/if}</li>
+                {/each}
+              </ul>
+            {/if}
+            {#if awaitingChanges.length > 0}
+              <p>{t.updComponentsFilesText}</p>
+              <ul class="names" data-testid="upd-components-changes">
+                {#each awaitingChanges as c (c.name)}
+                  <li>{fmt(`updSetChange.${c.change}`, { name: c.name, mode: c.mode })}</li>
                 {/each}
               </ul>
             {/if}
