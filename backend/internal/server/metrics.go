@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/swingstate/oarfish/backend/internal/auth"
 	"github.com/swingstate/oarfish/backend/internal/metrics"
 )
 
@@ -157,7 +158,8 @@ func deviceSummary(src DeviceSource) metricsDevice {
 //	event: metrics   about every two seconds
 //	: heartbeat      a comment every 15 seconds, so proxies and the browser see the line is alive
 //	event: session   {"schema_version":1,"state":"ended"}, last, when the session ended
-func handleEvents(w http.ResponseWriter, r *http.Request, cfg config, sessionDone <-chan struct{}) {
+func handleEvents(w http.ResponseWriter, r *http.Request, cfg config, sess *auth.Session) {
+	sessionDone := sess.Done()
 	if cfg.metrics == nil {
 		metricsUnavailable(w, r)
 		return
@@ -174,14 +176,15 @@ func handleEvents(w http.ResponseWriter, r *http.Request, cfg config, sessionDon
 	default:
 	}
 	m := cfg.metrics
+	releaseView, ok := cfg.views.acquire(sess)
+	if !ok {
+		tooManyViews(w, r)
+		return
+	}
+	defer releaseView()
 	sub, err := m.src.Subscribe()
 	if errors.Is(err, metrics.ErrTooManyClients) {
-		w.Header().Set("Retry-After", strconv.Itoa(int(streamRetry/time.Second)))
-		writeError(w, r, http.StatusServiceUnavailable, apiError{
-			Code:     "too_many_stream_clients",
-			Message:  "Too many browser windows are watching this device.",
-			Recovery: "Close another Oarfish window and reload this page.",
-		})
+		tooManyViews(w, r)
 		return
 	}
 	if err != nil {
@@ -246,6 +249,17 @@ func handleEvents(w http.ResponseWriter, r *http.Request, cfg config, sessionDon
 			}
 		}
 	}
+}
+
+// tooManyViews answers a stream request above the limit of the session (3) or
+// of the device (the sampler's 8).
+func tooManyViews(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Retry-After", strconv.Itoa(int(streamRetry/time.Second)))
+	writeError(w, r, http.StatusServiceUnavailable, apiError{
+		Code:     "too_many_stream_clients",
+		Message:  "Too many browser windows are watching this device.",
+		Recovery: "Close another Oarfish window and reload this page.",
+	})
 }
 
 // sessionEnded is the last event of a stream whose session ended.

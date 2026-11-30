@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -279,10 +281,15 @@ func TestStateChangingRequestsMatrix(t *testing.T) {
 	if rec := f.do(req{method: http.MethodGet, path: "/api/v1/session", session: &s}); !strings.Contains(rec.Body.String(), "authenticated") {
 		t.Fatalf("the session was ended by a refused request: %s", rec.Body)
 	}
-	// The port is ignored, so another local tunnel port works; Origin without
+	// The Host port is not fixed on loopback, so another local tunnel port works
+	// when Host and Origin carry the same one (ADR 0012 N5); Origin without
 	// Sec-Fetch-Site (older browsers) works too.
 	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/session", body: loginBody(testUser, testPassword), host: "127.0.0.1:9000", origin: "http://127.0.0.1:9000", secFetchSite: "-"}), http.StatusOK, "")
-	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/session", body: loginBody(testUser, testPassword), host: "localhost:8484", origin: "http://localhost:5173"}), http.StatusOK, "")
+	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/session", body: loginBody(testUser, testPassword), host: "localhost:8484", origin: "http://localhost:8484"}), http.StatusOK, "")
+	// Origin must equal the scheme plus the Host header, port included.
+	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/session", body: loginBody(testUser, testPassword), host: "localhost:8484", origin: "http://localhost:5173", secFetchSite: "-"}), http.StatusForbidden, "origin_rejected")
+	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/session", body: loginBody(testUser, testPassword), host: "localhost:8484", origin: "http://localhost", secFetchSite: "-"}), http.StatusForbidden, "origin_rejected")
+	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/session", body: loginBody(testUser, testPassword), host: "localhost:8484", origin: "https://localhost:8484", secFetchSite: "-"}), http.StatusForbidden, "origin_rejected")
 	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/session", body: loginBody(testUser, testPassword), contentType: "application/json; charset=utf-8"}), http.StatusOK, "")
 }
 
@@ -357,7 +364,10 @@ func TestSessionCookieAttributesPlainHTTP(t *testing.T) {
 // and only that name is read.
 func TestSessionCookieAttributesTLS(t *testing.T) {
 	f := newAccessFixture(t, clock.System())
-	srv := httptest.NewTLSServer(f.handler)
+	srv := httptest.NewUnstartedServer(nil)
+	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
+	srv.Config.Handler = OnLAN(f.handler, LANListener{Addr: netip.MustParseAddr("127.0.0.1"), Port: port, Hostname: func() string { return "" }})
+	srv.StartTLS()
 	defer srv.Close()
 	client := srv.Client()
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
