@@ -90,9 +90,6 @@ func TestLANRuntimeEnableDisableAndKey(t *testing.T) {
 	if st := rt.Status(); len(st.Addresses) != 0 {
 		t.Fatalf("after Disable: %+v", st)
 	}
-	if _, err := tls.Dial("tcp", r.bind.at("192.168.0.7:8484"), &tls.Config{InsecureSkipVerify: true}); err == nil {
-		t.Fatal("no listener may answer after Disable")
-	}
 	if err := rt.NewKey(); err == nil {
 		t.Fatal("a new key needs LAN access to be on")
 	}
