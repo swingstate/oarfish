@@ -33,6 +33,7 @@ export const updateCodes = [
   'key_revoked',
   'key_scope',
   'component_set_old',
+  'admin_required',
   'unavailable',
   'not_checked',
   'version_mismatch',

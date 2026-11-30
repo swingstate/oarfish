@@ -89,6 +89,7 @@ func apiHandler(cfg config) http.Handler {
 	u := &updateAPI{authAPI: *a, svc: cfg.updater}
 	sv := &servicesAPI{authAPI: *a, svc: cfg.services}
 	pw := &powerAPI{authAPI: *a, p: cfg.power}
+	ad := &adminAPI{authAPI: *a}
 	routes := map[string]route{
 		"/api/v1/session": {target: audit.TargetSession, endpoints: map[string]endpoint{
 			http.MethodGet:    {access: public, setupOpen: true, handle: a.sessionStatus},
@@ -100,6 +101,10 @@ func apiHandler(cfg config) http.Handler {
 		}},
 		"/api/v1/account/password": {target: audit.TargetPassword, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: a.changePassword},
+		}},
+		"/api/v1/admin": {target: audit.TargetAdmin, endpoints: map[string]endpoint{
+			http.MethodPost:   {access: needsSession, activity: true, handle: ad.open},
+			http.MethodDelete: {access: needsSession, activity: true, handle: ad.close},
 		}},
 		"/api/v1/device": {target: audit.TargetDevice, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: func(w http.ResponseWriter, r *http.Request, _ *auth.Session) {

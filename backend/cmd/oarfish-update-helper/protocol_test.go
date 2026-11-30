@@ -66,7 +66,8 @@ func TestProtocol(t *testing.T) {
 
 		// activate and ack decode; the test server has an empty state directory, so a
 		// well-formed one is not_found and a malformed one bad_request.
-		{name: "activate, nothing staged", in: []byte(`{"v":1,"op":"activate","version":"1.2.3","correlation_id":"0123456789abcdef","components_confirmed":false}` + "\n"), want: codeNotFound},
+		{name: "activate, nothing staged", in: []byte(`{"v":3,"op":"activate","version":"1.2.3","correlation_id":"0123456789abcdef","components_confirmed":false,"grant":"` + testGrant + `"}` + "\n"), want: codeNotFound},
+		{name: "activate without a grant (protocol 1)", in: []byte(`{"v":1,"op":"activate","version":"1.2.3","correlation_id":"0123456789abcdef","components_confirmed":false}` + "\n"), want: codeAdminRequired},
 		{name: "activate without arguments", in: []byte(`{"v":1,"op":"activate"}` + "\n"), want: codeBadRequest},
 		{name: "ack, no last result", in: []byte(`{"v":1,"op":"ack","transaction_id":"0123456789abcdef"}` + "\n"), want: codeNotFound},
 		{name: "ack without arguments", in: []byte(`{"v":1,"op":"ack"}` + "\n"), want: codeBadRequest},
@@ -196,7 +197,7 @@ func TestStatusAnswer(t *testing.T) {
 	}
 	body := v.request([]byte(okStatus))
 	// Exactly these members, in this order.
-	want := `{"v":2,"ok":true,"protocol_min":1,"protocol_max":2,"helper_version":"protocol-2",` +
+	want := `{"v":3,"ok":true,"protocol_min":1,"protocol_max":3,"helper_version":"protocol-3",` +
 		`"key_id":"","installed_version":"1.0.0","phase":"idle","staged_version":"",` +
 		`"previous_version":"","last_result":null,"needs_attention":false,"free_bytes":`
 	if got := string(body); !strings.HasPrefix(got, want) ||
@@ -283,26 +284,25 @@ func TestInstalledVersion(t *testing.T) {
 // The error codes are the closed list of U2. This reads the ADR, so that the
 // code and the text cannot drift apart without a failing test.
 func TestErrorCodesMatchTheADR(t *testing.T) {
-	adr, err := os.ReadFile("../../../docs/adr/0010-update-helper.md")
+	adr, err := os.ReadFile("../../../docs/adr/0010-current.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var line string
 	for _, l := range strings.Split(string(adr), "\n") {
-		if strings.Contains(l, "errors are typed with a closed set of codes") {
+		if strings.HasPrefix(l, "`bad_request`, `busy`,") { // the list of section 8
 			line = l
 		}
 	}
 	if line == "" {
-		t.Fatal("the sentence on the error codes is not in the ADR")
+		t.Fatal("the list of the error codes is not in 0010-current.md")
 	}
-	line, _, _ = strings.Cut(line, "An error never echoes")
 	want := map[string]bool{}
 	for _, m := range regexp.MustCompile("`([a-z_]+)`").FindAllStringSubmatch(line, -1) {
 		want[m[1]] = true
 	}
-	if len(want) != 27 {
-		t.Fatalf("read %d codes from the ADR, want 27", len(want))
+	if len(want) != 28 {
+		t.Fatalf("read %d codes from the ADR, want 28", len(want))
 	}
 	got := map[string]bool{}
 	for c, text := range errorTexts {
@@ -329,8 +329,8 @@ func TestRequestNamesMatchTheADR(t *testing.T) {
 	if strings.Join(got, ",") != "status,stage,activate,discard,ack,keys" {
 		t.Fatalf("requests: %v", got)
 	}
-	if protocolMin != 1 || protocolMax != 2 || protocolKeys != 2 {
-		t.Fatalf("protocol range %d..%d, want 1..2", protocolMin, protocolMax)
+	if protocolMin != 1 || protocolMax != 3 || protocolKeys != 2 || protocolGrant != 3 {
+		t.Fatalf("protocol range %d..%d, want 1..3", protocolMin, protocolMax)
 	}
 }
 
@@ -553,7 +553,7 @@ func TestErrorAnswersCarryNoNames(t *testing.T) {
 		}
 	}
 	raw := string(encode(stageResponse{V: protocolMax, OK: true, Version: "1.2.3", Commit: testCommit, ComponentsDiffer: true, Differs: []string{"oarfish-update-helper", "oarfish.service"}}))
-	want := `{"v":2,"ok":true,"version":"1.2.3","commit":"` + testCommit + `","components_differ":true,"differs":["oarfish-update-helper","oarfish.service"]}` + "\n"
+	want := `{"v":3,"ok":true,"version":"1.2.3","commit":"` + testCommit + `","components_differ":true,"differs":["oarfish-update-helper","oarfish.service"]}` + "\n"
 	if raw != want {
 		t.Fatalf("got %s", raw)
 	}
@@ -587,6 +587,11 @@ func FuzzDecodeActivate(f *testing.F) {
 		`{"v":1,"op":"activate","version":"1.2.3","correlation_id":"0123456789abcdef","components_confirmed":"true"}`,
 		`{"v":1,"op":"activate","version":"1.2.3","correlation_id":"0123456789abcdef","components_confirmed":true,"components_confirmed":false}`,
 		`{"v":1,"op":"activate","version":"../1.2.3","correlation_id":"0123456789abcdef","components_confirmed":true}`,
+		`{"v":3,"op":"activate","version":"1.2.3","correlation_id":"0123456789abcdef","components_confirmed":true,"grant":"` + testGrant + `"}`,
+		`{"v":3,"op":"activate","version":"1.2.3","correlation_id":"0123456789abcdef","components_confirmed":true,"grant":"` + strings.Repeat("A", 64) + `"}`,
+		`{"v":3,"op":"activate","version":"1.2.3","correlation_id":"0123456789abcdef","components_confirmed":true,"grant":null}`,
+		`{"v":3,"op":"activate","version":"1.2.3","correlation_id":"0123456789abcdef","components_confirmed":true}`,
+		`{"v":2,"op":"activate","version":"1.2.3","correlation_id":"0123456789abcdef","components_confirmed":true,"grant":"` + testGrant + `"}`,
 		`{"v":1,"op":"activate"}`, `{"v":1,"op":"ack","transaction_id":"0123456789abcdef"}`, `{"V":1,"OP":"activate"}`, `[]`, `null`, ``,
 	} {
 		f.Add([]byte(s))
@@ -605,11 +610,20 @@ func FuzzDecodeActivate(f *testing.F) {
 		if req.V < protocolMin || req.V > protocolMax || !validVersion(req.Version) || !isHex(16)(req.CorrelationID) || req.TransactionID != "" {
 			t.Fatalf("accepted %q as %+v", data, req)
 		}
-		// Exactly the five members, once each, in any order: the canonical form
-		// is accepted again and means the same.
-		canon := []byte(`{"v":` + mustJSON(t, req.V) + `,"op":"activate","version":` + mustJSON(t, req.Version) + `,"correlation_id":` + mustJSON(t, req.CorrelationID) +
-			`,"components_confirmed":` + mustJSON(t, req.Confirmed) + `}`)
-		again, err := decodeRequest(canon)
+		// The grant is a member from protocol 3 and only then, in the form of a
+		// grant; without one the handler refuses the request.
+		if (req.V >= protocolGrant) != (req.Grant != "") || (req.Grant != "" && !isHex(grantHexLen)(req.Grant)) {
+			t.Fatalf("grant %q on protocol %d", req.Grant, req.V)
+		}
+		// Exactly the members of the protocol, once each, in any order: the
+		// canonical form is accepted again and means the same.
+		canon := `{"v":` + mustJSON(t, req.V) + `,"op":"activate","version":` + mustJSON(t, req.Version) + `,"correlation_id":` + mustJSON(t, req.CorrelationID) +
+			`,"components_confirmed":` + mustJSON(t, req.Confirmed)
+		if req.V >= protocolGrant {
+			canon += `,"grant":` + mustJSON(t, req.Grant)
+		}
+		canon += `}`
+		again, err := decodeRequest([]byte(canon))
 		if err != nil || again != req {
 			t.Fatalf("canonical form %q not accepted again (%v)", canon, err)
 		}

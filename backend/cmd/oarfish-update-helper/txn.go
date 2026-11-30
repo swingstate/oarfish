@@ -78,6 +78,12 @@ func (r *txnRun) release() {
 // when a component set is staged) and answers "accepted"; the transaction then
 // continues in the helper without the caller.
 func (h *handler) activate(req request) []byte {
+	// ADR 0014 S3: the administration mode is checked first, before the lock
+	// and before the state is read. A request without a grant (an older
+	// protocol, or an empty one) and a grant that is gone are refused alike.
+	if !h.grantOK(req.Grant) {
+		return errorBody(codeAdminRequired)
+	}
 	lk, code := h.lockState()
 	if code != "" {
 		return errorBody(code)

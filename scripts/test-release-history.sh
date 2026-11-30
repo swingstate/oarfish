@@ -261,6 +261,14 @@ expect pass "step two: the form that the preceding helper lists passes" "a.servi
 printf 'v0.1.2 unit-forms the owner accepted one installer run, 2026-01-02\n' > "$TMP/ex-c.txt"
 expect pass "the exception for this tag passes and is printed" "EXCEPTION: a.service (form_mismatch) would be refused (unit_rejected) by the helper of v0.1.1" \
   "$UF" --repo "$U" --exceptions "$TMP/ex-c.txt" "$(unit_release v0.1.2 'B')"
+expect pass "a dry run reports a refused unit text and passes" "unit form not accepted by the preceding helper (dry run): a.service (form_mismatch)" \
+  "$UF" --dry-run --repo "$U" --exceptions "$EX" "$(unit_release v0.1.2 'B')"
+expect pass "a dry run reports the refused unit as its own line" "unit-forms: unit form not accepted by the preceding helper (dry run)" \
+  "$UF" --dry-run --repo "$U" "$(unit_release v0.1.2 'B')"
+expect fail "a dry run still fails on a missing unit" "a.service: MISSING from v0.1.2" \
+  "$UF" --dry-run --repo "$U" "$(unit_release v0.1.2 -)"
+expect fail "a dry run still fails closed on a lint that does not build" "cannot build or run the unit lint" \
+  "$UF" --dry-run --repo "$U" "$(unit_release v0.2.0 'A')"
 printf 'v0.1.2 component-set another check\n' > "$TMP/ex-c2.txt"
 expect fail "an exception for the other check does not apply" "FAIL: a.service (form_mismatch)" \
   "$UF" --repo "$U" --exceptions "$TMP/ex-c2.txt" "$(unit_release v0.1.2 'B')"

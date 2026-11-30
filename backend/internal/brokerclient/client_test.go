@@ -20,6 +20,9 @@ import (
 
 const cid = "0123456789abcdef"
 
+// testGrant is a visibly fake grant: 64 lowercase hexadecimal digits.
+const testGrant = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
 // fakeBroker is a real Unix socket with a scripted server: each connection
 // reads one line and then does what handle says. A nil handle closes the
 // connection without reading.
@@ -85,17 +88,17 @@ func answering(s string) func(net.Conn, string) {
 
 func client(path string) *Client { c := New(path); c.deadline = 2 * time.Second; return c }
 
-// Protocol 1 exactly (A4.3): the member set of a service operation, v the
-// literal 1, one line ending in a newline.
+// Protocol 1 exactly (A4.3): the member set of a service operation, with the
+// grant since TR1b-1, v the literal 1, one line ending in a newline.
 func TestRequestShape(t *testing.T) {
 	f := newFakeBroker(t, answering(`{"v":1,"code":"success","state":"active"}`+"\n"))
 	for op, want := range map[Op]string{
-		OpStart:   `{"v":1,"op":"service.start","unit":"demo-app.service","correlation_id":"0123456789abcdef"}` + "\n",
-		OpStop:    `{"v":1,"op":"service.stop","unit":"demo-app.service","correlation_id":"0123456789abcdef"}` + "\n",
-		OpRestart: `{"v":1,"op":"service.restart","unit":"demo-app.service","correlation_id":"0123456789abcdef"}` + "\n",
+		OpStart:   `{"v":1,"op":"service.start","unit":"demo-app.service","correlation_id":"0123456789abcdef","grant":"` + testGrant + `"}` + "\n",
+		OpStop:    `{"v":1,"op":"service.stop","unit":"demo-app.service","correlation_id":"0123456789abcdef","grant":"` + testGrant + `"}` + "\n",
+		OpRestart: `{"v":1,"op":"service.restart","unit":"demo-app.service","correlation_id":"0123456789abcdef","grant":"` + testGrant + `"}` + "\n",
 	} {
 		before := len(f.lines)
-		a := client(f.path).Do(context.Background(), op, "demo-app.service", cid)
+		a := client(f.path).Do(context.Background(), op, "demo-app.service", testGrant, cid)
 		if a != (Answer{Code: CodeSuccess, State: "active"}) {
 			t.Errorf("%s: %+v", op, a)
 		}
@@ -126,7 +129,7 @@ func TestRequestRefusedBeforeSending(t *testing.T) {
 		{OpStart, "../a.service", cid}, {OpStart, strings.Repeat("a", 248) + ".service", cid},
 		{OpStart, "a.service", "0123456789ABCDEF"}, {OpStart, "a.service", "short"},
 	} {
-		if a := client(f.path).Do(context.Background(), tc.op, tc.unit, tc.cid); a.Code != CodeInternal {
+		if a := client(f.path).Do(context.Background(), tc.op, tc.unit, testGrant, tc.cid); a.Code != CodeInternal {
 			t.Errorf("%+v: %+v", tc, a)
 		}
 	}
@@ -150,24 +153,24 @@ func TestEveryCode(t *testing.T) {
 			want.State = "failed"
 		}
 		f := newFakeBroker(t, answering(ans+"\n"))
-		if got := client(f.path).Do(context.Background(), OpRestart, "demo-app.service", cid); got != want {
+		if got := client(f.path).Do(context.Background(), OpRestart, "demo-app.service", testGrant, cid); got != want {
 			t.Errorf("%s: %+v, want %+v", c, got, want)
 		}
 	}
 	// The same codes without a state are fine too (the broker could not read it).
 	for _, c := range []Code{CodeJobFailed, CodeTimeout} {
 		f := newFakeBroker(t, answering(`{"v":1,"code":"`+string(c)+`"}`+"\n"))
-		if got := client(f.path).Do(context.Background(), OpRestart, "demo-app.service", cid); got != (Answer{Code: c}) {
+		if got := client(f.path).Do(context.Background(), OpRestart, "demo-app.service", testGrant, cid); got != (Answer{Code: c}) {
 			t.Errorf("%s: %+v", c, got)
 		}
 	}
 	for _, s := range States {
 		f := newFakeBroker(t, answering(`{"v":1,"code":"success","state":"`+s+`"}`+"\n"))
-		if got := client(f.path).Do(context.Background(), OpStart, "demo-app.service", cid); got.State != s {
+		if got := client(f.path).Do(context.Background(), OpStart, "demo-app.service", testGrant, cid); got.State != s {
 			t.Errorf("%s: %+v", s, got)
 		}
 	}
-	if len(Codes) != 19 {
+	if len(Codes) != 20 {
 		t.Errorf("%d codes", len(Codes))
 	}
 }
@@ -176,7 +179,7 @@ func TestEveryCode(t *testing.T) {
 func TestPowerOnlyAndUnknownCodesAreInternal(t *testing.T) {
 	for _, c := range []string{"accepted", "update_running", "already_requested", "unavailable", "wrong_password", "SUCCESS", "ok", ""} {
 		f := newFakeBroker(t, answering(`{"v":1,"code":"`+c+`"}`+"\n"))
-		if got := client(f.path).Do(context.Background(), OpStop, "demo-app.service", cid); got != (Answer{Code: CodeInternal}) {
+		if got := client(f.path).Do(context.Background(), OpStop, "demo-app.service", testGrant, cid); got != (Answer{Code: CodeInternal}) {
 			t.Errorf("%q: %+v", c, got)
 		}
 	}
@@ -215,7 +218,7 @@ func TestMalformedAnswersAreInternal(t *testing.T) {
 		`{"v":1,"code":"success","state":"` + strings.Repeat("a", 9000) + `"}` + "\n",
 	} {
 		f := newFakeBroker(t, answering(ans))
-		if got := client(f.path).Do(context.Background(), OpRestart, "demo-app.service", cid); got != (Answer{Code: CodeInternal}) {
+		if got := client(f.path).Do(context.Background(), OpRestart, "demo-app.service", testGrant, cid); got != (Answer{Code: CodeInternal}) {
 			t.Errorf("%.80q: %+v", ans, got)
 		}
 		if n := f.conns.Load(); n != 1 {
@@ -228,19 +231,19 @@ func TestMalformedAnswersAreInternal(t *testing.T) {
 // unavailable, and the request is never sent twice.
 func TestUnavailableAndNoRetry(t *testing.T) {
 	closeAtOnce := newFakeBroker(t, func(net.Conn, string) {})
-	if got := client(closeAtOnce.path).Do(context.Background(), OpRestart, "demo-app.service", cid); got.Code != CodeUnavailable {
+	if got := client(closeAtOnce.path).Do(context.Background(), OpRestart, "demo-app.service", testGrant, cid); got.Code != CodeUnavailable {
 		t.Errorf("closed: %+v", got)
 	}
 	// Closed before the request was read: a reset on Linux, an end of input elsewhere.
 	reset := newFakeBroker(t, nil)
-	if got := client(reset.path).Do(context.Background(), OpStop, "demo-app.service", cid); got.Code != CodeUnavailable {
+	if got := client(reset.path).Do(context.Background(), OpStop, "demo-app.service", testGrant, cid); got.Code != CodeUnavailable {
 		t.Errorf("reset: %+v", got)
 	}
 	hang := newFakeBroker(t, func(c net.Conn, _ string) { time.Sleep(600 * time.Millisecond) })
 	c := client(hang.path)
 	c.deadline = 200 * time.Millisecond
 	start := time.Now()
-	if got := c.Do(context.Background(), OpStart, "demo-app.service", cid); got.Code != CodeUnavailable {
+	if got := c.Do(context.Background(), OpStart, "demo-app.service", testGrant, cid); got.Code != CodeUnavailable {
 		t.Errorf("timeout: %+v", got)
 	}
 	if d := time.Since(start); d > 500*time.Millisecond {
@@ -261,10 +264,10 @@ func TestUnavailableAndNoRetry(t *testing.T) {
 	}
 	ln.SetUnlinkOnClose(false)
 	ln.Close()
-	if got := client(refused).Do(context.Background(), OpStart, "demo-app.service", cid); got.Code != CodeUnavailable {
+	if got := client(refused).Do(context.Background(), OpStart, "demo-app.service", testGrant, cid); got.Code != CodeUnavailable {
 		t.Errorf("refused: %+v", got)
 	}
-	if got := client(filepath.Join(dir, "missing.sock")).Do(context.Background(), OpStart, "demo-app.service", cid); got.Code != CodeUnavailable {
+	if got := client(filepath.Join(dir, "missing.sock")).Do(context.Background(), OpStart, "demo-app.service", testGrant, cid); got.Code != CodeUnavailable {
 		t.Errorf("missing: %+v", got)
 	}
 
@@ -272,7 +275,7 @@ func TestUnavailableAndNoRetry(t *testing.T) {
 	slow := newFakeBroker(t, func(c net.Conn, _ string) { time.Sleep(600 * time.Millisecond) })
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
-	if got := client(slow.path).Do(ctx, OpStart, "demo-app.service", cid); got.Code != CodeUnavailable {
+	if got := client(slow.path).Do(ctx, OpStart, "demo-app.service", testGrant, cid); got.Code != CodeUnavailable {
 		t.Errorf("cancelled: %+v", got)
 	}
 }
@@ -354,16 +357,16 @@ func TestNoOtherOperation(t *testing.T) {
 
 func powerClient(path string) *Client { c := New(path); c.powerDeadline = 2 * time.Second; return c }
 
-// The power requests of A4.3: exactly v, op and correlation_id, no unit, one
-// line. The deadline is 20 s, below the server's write timeout of 30 s.
+// The power requests of A4.3: exactly v, op, correlation_id and, since TR1b-1,
+// the grant, no unit, one line. The deadline is 20 s, below the server's write timeout of 30 s.
 func TestPowerRequestShape(t *testing.T) {
 	f := newFakeBroker(t, answering(`{"v":1,"code":"accepted"}`+"\n"))
 	for op, want := range map[PowerOp]string{
-		OpReboot:   `{"v":1,"op":"system.reboot","correlation_id":"0123456789abcdef"}` + "\n",
-		OpPoweroff: `{"v":1,"op":"system.poweroff","correlation_id":"0123456789abcdef"}` + "\n",
+		OpReboot:   `{"v":1,"op":"system.reboot","correlation_id":"0123456789abcdef","grant":"` + testGrant + `"}` + "\n",
+		OpPoweroff: `{"v":1,"op":"system.poweroff","correlation_id":"0123456789abcdef","grant":"` + testGrant + `"}` + "\n",
 	} {
 		before := len(f.lines)
-		if got := powerClient(f.path).Power(context.Background(), op, cid); got != CodeAccepted {
+		if got := powerClient(f.path).Power(context.Background(), op, testGrant, cid); got != CodeAccepted {
 			t.Errorf("%s: %s", op, got)
 		}
 		f.mu.Lock()
@@ -392,7 +395,7 @@ func TestPowerRequestRefusedBeforeSending(t *testing.T) {
 		{"status", cid}, {"service.restart", cid}, {"system.halt", cid}, {"system.kexec", cid}, {"System.Reboot", cid}, {"", cid},
 		{OpReboot, "0123456789ABCDEF"}, {OpPoweroff, "short"}, {OpReboot, ""},
 	} {
-		if got := powerClient(f.path).Power(context.Background(), tc.op, tc.cid); got != CodeInternal {
+		if got := powerClient(f.path).Power(context.Background(), tc.op, testGrant, tc.cid); got != CodeInternal {
 			t.Errorf("%+v: %s", tc, got)
 		}
 	}
@@ -406,11 +409,11 @@ func TestPowerRequestRefusedBeforeSending(t *testing.T) {
 func TestEveryPowerCode(t *testing.T) {
 	for _, c := range PowerCodes {
 		f := newFakeBroker(t, answering(`{"v":1,"code":"`+string(c)+`"}`+"\n"))
-		if got := powerClient(f.path).Power(context.Background(), OpReboot, cid); got != c {
+		if got := powerClient(f.path).Power(context.Background(), OpReboot, testGrant, cid); got != c {
 			t.Errorf("%s: %s", c, got)
 		}
 	}
-	want := []Code{"accepted", "bad_request", "busy", "update_running", "already_requested", "job_failed", "timeout", "internal"}
+	want := []Code{"accepted", "bad_request", "busy", "update_running", "already_requested", "job_failed", "timeout", "internal", "admin_required", "too_early"}
 	if !slices.Equal(PowerCodes, want) {
 		t.Errorf("power codes %v", PowerCodes)
 	}
@@ -430,13 +433,13 @@ func TestServiceOnlyAndUnknownCodesAreInternalForPower(t *testing.T) {
 	}
 	for _, c := range append(serviceOnly, "unavailable", "wrong_password", "ACCEPTED", "ok", "") {
 		f := newFakeBroker(t, answering(`{"v":1,"code":"`+c+`"}`+"\n"))
-		if got := powerClient(f.path).Power(context.Background(), OpPoweroff, cid); got != CodeInternal {
+		if got := powerClient(f.path).Power(context.Background(), OpPoweroff, testGrant, cid); got != CodeInternal {
 			t.Errorf("%q: %s", c, got)
 		}
 	}
 	// A rate_limited answer with its wait time is a service answer, not a power one.
 	f := newFakeBroker(t, answering(`{"v":1,"code":"rate_limited","retry_after_s":5}`+"\n"))
-	if got := powerClient(f.path).Power(context.Background(), OpReboot, cid); got != CodeInternal {
+	if got := powerClient(f.path).Power(context.Background(), OpReboot, testGrant, cid); got != CodeInternal {
 		t.Errorf("rate_limited: %s", got)
 	}
 }
@@ -468,7 +471,7 @@ func TestMalformedPowerAnswersAreInternal(t *testing.T) {
 		`{"v":1,"code":"accepted","x":"` + strings.Repeat("a", 9000) + `"}` + "\n",
 	} {
 		f := newFakeBroker(t, answering(ans))
-		if got := powerClient(f.path).Power(context.Background(), OpReboot, cid); got != CodeInternal {
+		if got := powerClient(f.path).Power(context.Background(), OpReboot, testGrant, cid); got != CodeInternal {
 			t.Errorf("%.80q: %s", ans, got)
 		}
 		if n := f.conns.Load(); n != 1 {
@@ -483,18 +486,18 @@ func TestMalformedPowerAnswersAreInternal(t *testing.T) {
 // operation.
 func TestPowerUnavailableAndNoRetry(t *testing.T) {
 	closeAtOnce := newFakeBroker(t, func(net.Conn, string) {})
-	if got := powerClient(closeAtOnce.path).Power(context.Background(), OpReboot, cid); got != CodeUnavailable {
+	if got := powerClient(closeAtOnce.path).Power(context.Background(), OpReboot, testGrant, cid); got != CodeUnavailable {
 		t.Errorf("closed: %s", got)
 	}
 	reset := newFakeBroker(t, nil)
-	if got := powerClient(reset.path).Power(context.Background(), OpPoweroff, cid); got != CodeUnavailable {
+	if got := powerClient(reset.path).Power(context.Background(), OpPoweroff, testGrant, cid); got != CodeUnavailable {
 		t.Errorf("reset: %s", got)
 	}
 	hang := newFakeBroker(t, func(c net.Conn, _ string) { time.Sleep(600 * time.Millisecond) })
 	c := New(hang.path)
 	c.powerDeadline = 200 * time.Millisecond // the service deadline stays 110 s and is not used
 	start := time.Now()
-	if got := c.Power(context.Background(), OpReboot, cid); got != CodeUnavailable {
+	if got := c.Power(context.Background(), OpReboot, testGrant, cid); got != CodeUnavailable {
 		t.Errorf("deadline: %s", got)
 	}
 	if d := time.Since(start); d > 500*time.Millisecond {
@@ -513,16 +516,16 @@ func TestPowerUnavailableAndNoRetry(t *testing.T) {
 	}
 	ln.SetUnlinkOnClose(false)
 	ln.Close()
-	if got := powerClient(refused).Power(context.Background(), OpReboot, cid); got != CodeUnavailable {
+	if got := powerClient(refused).Power(context.Background(), OpReboot, testGrant, cid); got != CodeUnavailable {
 		t.Errorf("refused: %s", got)
 	}
-	if got := powerClient(filepath.Join(dir, "missing.sock")).Power(context.Background(), OpReboot, cid); got != CodeUnavailable {
+	if got := powerClient(filepath.Join(dir, "missing.sock")).Power(context.Background(), OpReboot, testGrant, cid); got != CodeUnavailable {
 		t.Errorf("missing: %s", got)
 	}
 	slow := newFakeBroker(t, func(c net.Conn, _ string) { time.Sleep(600 * time.Millisecond) })
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
-	if got := powerClient(slow.path).Power(ctx, OpReboot, cid); got != CodeUnavailable {
+	if got := powerClient(slow.path).Power(ctx, OpReboot, testGrant, cid); got != CodeUnavailable {
 		t.Errorf("cancelled: %s", got)
 	}
 }

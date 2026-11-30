@@ -1469,3 +1469,7 @@ So `netplan-wpa-wlan0.service` gets the network warning, restart is allowed and 
 - **Rule 11 on this image** (class D, regression only): `NetworkManager.service` and `avahi-daemon.service` show the network warning and "Nur Neustart"; no action was triggered. This image has no `netplan-wpa-` unit, so the new family stays class C.
 - **Not observed:** the load times of the page (the first load and the later ones were not measured); `pending` and `unavailable` on a device (the read ends within the grace on this image); an action, and the list after it.
 - **Not rechecked on Ubuntu** (D-C104 item 3): U1, U2 and U4.
+
+## Amendment A10 (TR1b-1)
+
+The broker gains the administration mode (ADR 0014 S3, S8, S10; D-C108, D-C110): the verifier, grants, the limiter, the grant on every service and power operation, no power operation in the first 180 s after boot, the operations record, the unit lines of P-SPK1-1 and P-SPK1-2, and the third-party package `golang.org/x/crypto/argon2` in this root program (B1 is amended for it). Request shapes: `grant` on the five changing operations, five new operations, six new codes, a request line of up to 2 KiB, `build_id` `broker-2`. This amends B4 (authentication), B6 (the fresh password for reboot and shutdown; D-C87 item 7 also for service actions), B8 (the unit) and the text of B8 that the broker writes no file. The current text is [`0011-current.md`](0011-current.md) section 3a. Class C only (tests); not checked on a device. Not Verified.

@@ -25,7 +25,15 @@
 # built, or a unit the preceding helper lints that the release lacks, fails
 # the check (fail closed).
 #
-# Usage: scripts/check-unit-forms.sh [--exceptions FILE] [--repo DIR] RELEASE_DIR
+# Dry run (D-C111): with --dry-run (workflow_dispatch and pull requests) a unit
+# text that the preceding helper would refuse is reported as "unit form not
+# accepted by the preceding helper (dry run)" and the check passes, like the
+# component-set check. A unit that is missing from the release, and a source
+# that cannot be built, still fail. A tag build does not pass --dry-run and is
+# unchanged: it fails closed unless the exceptions file names the tag.
+#
+# Usage: scripts/check-unit-forms.sh [--dry-run] [--exceptions FILE] [--repo DIR] RELEASE_DIR
+#   --dry-run          report a refused unit text and pass (see above)
 #   --exceptions FILE  the owner's exceptions (check unit-forms); the release
 #                      workflow passes release/release-exceptions.txt
 #   --repo DIR         the repository whose tags and history are read
@@ -36,15 +44,17 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 REPO="$(repo_root)"
 EXCEPTIONS=""
 REL=""
+DRY=false
 while [ $# -gt 0 ]; do
   case "$1" in
+    --dry-run) DRY=true; shift ;;
     --exceptions) EXCEPTIONS="$2"; shift 2 ;;
     --repo) REPO="$2"; shift 2 ;;
     -*) die "unknown option $1" ;;
     *) [ -z "$REL" ] || die "one RELEASE_DIR only"; REL="$1"; shift ;;
   esac
 done
-[ -n "$REL" ] || die "usage: $0 [--exceptions FILE] [--repo DIR] RELEASE_DIR"
+[ -n "$REL" ] || die "usage: $0 [--dry-run] [--exceptions FILE] [--repo DIR] RELEASE_DIR"
 [ -f "$REL/manifest.json" ] || die "$REL/manifest.json not found"
 
 TAG="$(manifest_tag "$REL/manifest.json")"
@@ -140,10 +150,11 @@ if [ ! -f "$RESULT" ]; then
 fi
 
 bad=()
+refused=()
 while read -r what name reason; do
   case "$what" in
     accepted) echo "unit-forms: $name: accepted by the unit lint of the helper of $PREV" ;;
-    rejected) echo "unit-forms: $name: REJECTED by the unit lint of the helper of $PREV ($reason)"; bad+=("$name ($reason)") ;;
+    rejected) echo "unit-forms: $name: REJECTED by the unit lint of the helper of $PREV ($reason)"; bad+=("$name ($reason)"); refused+=("$name ($reason)") ;;
     missing) echo "unit-forms: $name: MISSING from $TAG, but the helper of $PREV lints it"; bad+=("$name (missing)") ;;
     unlinted) echo "unit-forms: $name: not linted by the helper of $PREV (not a unit of its component set), not judged" ;;
     *) die "unit-forms: FAIL: unexpected result line '$what $name $reason'" ;;
@@ -154,6 +165,10 @@ grep -q '^accepted \|^rejected \|^missing ' "$RESULT" \
 
 if [ ${#bad[@]} -eq 0 ]; then
   echo "unit-forms: PASS: every unit that the helper of $PREV lints passes its lint"
+  exit 0
+fi
+if [ "$DRY" = true ] && [ ${#refused[@]} -eq ${#bad[@]} ]; then
+  echo "unit-forms: unit form not accepted by the preceding helper (dry run): ${refused[*]} of $TAG would be refused by the helper of $PREV (unit_rejected); a tag build fails unless release/release-exceptions.txt names the tag (docs/RELEASING.md)"
   exit 0
 fi
 if [ -n "$EXCEPTIONS" ]; then

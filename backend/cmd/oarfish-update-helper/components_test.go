@@ -993,7 +993,7 @@ func TestSelfCheck(t *testing.T) {
 			os.Symlink("1.0.0", filepath.Join(v.root, "components", linkActive))
 		}, reasonHelperMismatch},
 		"other embedded roots (rule 5)":                    {func(v *tenv, h *handler) { h.roots.Version = otherRootsVersion }, reasonKeyChanged},
-		"a protocol range above the old helper's (rule 6)": {func(v *tenv, h *handler) { h.protoMin, h.protoMax = 3, 4 }, reasonProtocolMismatch},
+		"a protocol range above the old helper's (rule 6)": {func(v *tenv, h *handler) { h.protoMin, h.protoMax = 4, 5 }, reasonProtocolMismatch},
 		"a protocol range that overlaps":                   {func(v *tenv, h *handler) { h.protoMin, h.protoMax = 1, 2 }, ""},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -13,7 +13,7 @@
 # COMPONENTS shape: the bundle carries the component set that
 # scripts/build-component-set.sh builds (the update helper and the privilege broker,
 # whose bytes do not depend on VERSION or COMMIT, D-C80, and their five units from
-# install/), components protocol 2 and the roots version of release/oarfish-roots.pub.
+# install/), components protocol 3 and the roots version of release/oarfish-roots.pub.
 # The set is signed when release/component-sets/ holds a signature <number>.sig that
 # verifies over "component-set <number> <set hash>" with a component key of the key
 # list in release/keys/ (verified with the roots); the bundle then carries it as
@@ -98,7 +98,7 @@ if [ "$SHAPE" = components ]; then
   ROOTS_VERSION="$(sed -n 's/^roots_version \([1-9][0-9]*\)$/\1/p' "$ROOTS")"
   [ -n "$ROOTS_VERSION" ] || die "cannot read roots_version from $ROOTS"
   SET_HASH="$("$WORK/bundlegen" sethash -dir "$OARFISH_COMPONENTS_DIR" 2>/dev/null)"
-  EXTRA+=(-components-dir "$OARFISH_COMPONENTS_DIR" -components-protocol 2 -roots-version "$ROOTS_VERSION")
+  EXTRA+=(-components-dir "$OARFISH_COMPONENTS_DIR" -components-protocol 3 -roots-version "$ROOTS_VERSION")
   set +e
   found="$("$WORK/bundlegen" setsig -roots "$ROOTS" -keys "$TRUST/keys" -sets "$TRUST/component-sets" -hash "$SET_HASH" 2>&1)"
   rc=$?

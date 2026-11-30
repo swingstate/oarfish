@@ -31,14 +31,16 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		"password_change_failed", "request_rejected", "update_started", "update_finished",
 		"service_start", "service_stop", "service_restart",
 		// A7, power part
-		"system_reboot", "system_poweroff")
+		"system_reboot", "system_poweroff",
+		// ADR 0014 S10, TR1b-1
+		"admin_opened", "admin_closed", "admin_failed")
 	if got := keys(actions); !slices.Equal(got, wantActions) {
 		t.Errorf("actions %v\nwant %v", got, wantActions)
 	}
-	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected")) {
+	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed")) {
 		t.Errorf("aggregated %v", got)
 	}
-	wantTargets := sorted("-", "setup", "session", "account/password", "device", "metrics", "events", "system")
+	wantTargets := sorted("-", "setup", "session", "account/password", "device", "metrics", "events", "system", "admin")
 	if got := keys(targets); !slices.Equal(got, wantTargets) {
 		t.Errorf("targets %v\nwant %v", got, wantTargets)
 	}
@@ -54,7 +56,9 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		"unit_oneshot", "unit_template", "refused_by_unit", "operation_not_offered", "already_in_state",
 		"job_failed", "timeout", "state_unexpected",
 		// A7, power part
-		"update_running", "already_requested")
+		"update_running", "already_requested",
+		// ADR 0014 S3, S8, TR1b-1
+		"admin_required", "too_early", "too_many_grants")
 	if got := keys(results); !slices.Equal(got, wantResults) {
 		t.Errorf("results %v\nwant %v", got, wantResults)
 	}
@@ -71,13 +75,13 @@ func TestClosedSetsAfterA7(t *testing.T) {
 func TestServiceResultMapping(t *testing.T) {
 	same := []string{"success", "busy", "rate_limited", "unavailable", "unit_invalid", "unit_unknown",
 		"unit_not_canonical", "unit_denied", "unit_masked", "unit_transient", "unit_oneshot", "unit_template",
-		"refused_by_unit", "operation_not_offered", "already_in_state", "job_failed", "timeout", "state_unexpected"}
+		"refused_by_unit", "operation_not_offered", "already_in_state", "job_failed", "timeout", "state_unexpected", "admin_required"}
 	for _, c := range same {
 		if got := ServiceResult(c); got != Result(c) || !results[got] {
 			t.Errorf("%s -> %s", c, got)
 		}
 	}
-	for _, c := range []string{"bad_request", "internal", "accepted", "update_running", "already_requested", "", "x", "SUCCESS", "wrong_password"} {
+	for _, c := range []string{"bad_request", "internal", "accepted", "update_running", "already_requested", "too_early", "", "x", "SUCCESS", "wrong_password"} {
 		if got := ServiceResult(c); got != Failed {
 			t.Errorf("%s -> %s, want error", c, got)
 		}
@@ -130,5 +134,30 @@ func TestServiceEventsAreWrittenOrDropped(t *testing.T) {
 	}
 	if s := f.log.Stats(); s.Dropped != 2 {
 		t.Errorf("dropped %d, want 2", s.Dropped)
+	}
+}
+
+// The administration mode (ADR 0014 S10, TR1b-1): the target admin is exact,
+// admin_failed is aggregated like login_failed, admin_opened and admin_closed
+// are not, and a secret has no place in any member.
+func TestAdminEvents(t *testing.T) {
+	for _, a := range []Action{AdminOpened, AdminClosed, AdminFailed} {
+		e := Event{User: "admin-test", Action: a, Target: TargetAdmin, Result: Success, CorrelationID: cid}
+		if e.validate() != nil {
+			t.Errorf("valid %s refused", a)
+		}
+		e.Target = "Admin"
+		if e.validate() == nil {
+			t.Errorf("%s with another letter case of the target was accepted", a)
+		}
+	}
+	if !aggregated[AdminFailed] || aggregated[AdminOpened] || aggregated[AdminClosed] {
+		t.Error("only admin_failed is aggregated")
+	}
+	for _, r := range []Result{WrongPassword, RateLimited, Unavailable, TooManyGrants, Failed} {
+		e := Event{User: "admin-test", Action: AdminFailed, Target: TargetAdmin, Result: r, CorrelationID: cid}
+		if e.validate() != nil {
+			t.Errorf("admin_failed with %s refused", r)
+		}
 	}
 }

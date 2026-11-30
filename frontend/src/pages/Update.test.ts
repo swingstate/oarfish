@@ -1,6 +1,7 @@
 // The update page (G6.8): every designed state, the check rules, the apply flow,
 // polling and the restart (docs/UI.md, "Update page"; ADR 0010 U3, U9, A11).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { adoptAdmin, clearAdmin } from '../lib/adminState.svelte';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import App from '../App.svelte';
 import Update from './Update.svelte';
@@ -85,10 +86,12 @@ const scenario = (name: string) => scenarios()[name]!;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   vi.setSystemTime(new Date('2026-11-07T10:00:00Z'));
+  adoptAdmin({ open: true, remaining_seconds: 900 }); // the mode is open: the click is the action
 });
 afterEach(() => {
   cleanup();
   forgetSession();
+  clearAdmin();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   location.hash = '';
@@ -233,12 +236,13 @@ describe('update page states', () => {
     expect((byTestId('upd-check-now') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('state awaiting components confirmation: the sentence, the password and the discard', async () => {
+  it('state awaiting components confirmation: the sentence, the confirm button and the discard', async () => {
     await open(scenario('awaiting-confirmation'));
     expect(text('upd-components')).toContain(t.updComponentsText);
     expect(text('upd-components')).toContain(t.updConfirmRestart);
     expect(text('upd-components')).toContain(t.updComponentsFail);
-    expect(screen.getByLabelText(t.updPasswordLabel).getAttribute('autocomplete')).toBe('current-password');
+    expect(screen.queryByLabelText(/Passwort|Password/)).toBeNull(); // the administration mode is the proof (ADR 0014 S3)
+    expect(screen.getByRole('button', { name: t.updComponentsSubmit })).toBeTruthy();
     expect(screen.getByRole('button', { name: t.updDiscard })).toBeTruthy();
     expect(screen.queryByTestId('upd-staged')).toBeNull();
   });
@@ -409,50 +413,35 @@ describe('apply', () => {
     await open(available(), extra);
     await fireEvent.click(byTestId('upd-apply'));
     await flush();
-    return screen.getByLabelText(t.updPasswordLabel) as HTMLInputElement;
+    return byTestId('upd-confirm-submit') as HTMLButtonElement;
   }
 
-  it('opens a labelled confirmation with the facts, the restart sentence and the focus in the password field', async () => {
-    const field = await openConfirm();
+  it('opens a labelled confirmation with the facts, the restart sentence and the focus on the confirm button', async () => {
+    const submit = await openConfirm();
     const panel = screen.getByRole('region', { name: t.updConfirmHeading });
     expect(panel.textContent).toContain(fmt('updConfirmFromTo', { from: '0.1.0-alpha.7', to: nextVersion }));
     expect(panel.textContent).toContain(t.updRollbackText);
     expect(panel.textContent).toContain(t.updSignatureChecked);
-    expect(document.activeElement).toBe(field);
-    expect(field.type).toBe('password');
-    expect(field.getAttribute('autocomplete')).toBe('current-password');
-    expect(document.getElementById(field.getAttribute('aria-describedby')!)!.textContent).toBe(t.updConfirmRestart);
+    expect(panel.textContent).toContain(t.updConfirmRestart);
+    expect(document.activeElement).toBe(submit);
+    expect(panel.querySelector('input')).toBeNull(); // no password here: the administration mode is the proof
   });
 
   it('Escape and Abbrechen close it and give the focus back to the apply button', async () => {
-    let field = await openConfirm();
-    await fireEvent.input(field, { target: { value: sentinelPassword } });
-    await fireEvent.keyDown(field, { key: 'Escape' });
+    await openConfirm();
+    await fireEvent.keyDown(byTestId('upd-confirm-submit'), { key: 'Escape' });
     await flush();
     expect(screen.queryByTestId('upd-confirm')).toBeNull();
     expect(document.activeElement).toBe(byTestId('upd-apply'));
     await fireEvent.click(byTestId('upd-apply'));
     await flush();
-    field = screen.getByLabelText(t.updPasswordLabel) as HTMLInputElement;
-    expect(field.value).toBe(''); // nothing kept from before
     await fireEvent.click(screen.getByRole('button', { name: t.updCancel }));
     await flush();
     expect(document.activeElement).toBe(byTestId('upd-apply'));
     expect(count(APPLY)).toBe(0);
   });
 
-  it('needs the password: an empty field sends nothing, is marked and focused', async () => {
-    const field = await openConfirm();
-    await fireEvent.click(byTestId('upd-confirm-submit'));
-    await flush();
-    expect(count(APPLY)).toBe(0);
-    expect(alertText()).toBe(t.errorRequired);
-    expect(field.getAttribute('aria-invalid')).toBe('true');
-    expect(document.activeElement).toBe(field);
-  });
-
   for (const [code, status, extra, expected] of [
-    ['wrong_password', 403, {}, () => t.updWrongPassword],
     ['rate_limited', 429, { retry_after_seconds: 8 }, () => fmt('errorRateLimitedSeconds', { seconds: 8 })],
     ['busy', 409, {}, () => t['updErr.busy']],
     ['version_mismatch', 409, {}, () => t['updErr.version_mismatch']],
@@ -466,37 +455,32 @@ describe('apply', () => {
     ['csrf_failed', 403, {}, () => t['updErr.request_rejected']],
     ['origin_rejected', 403, {}, () => t['updErr.request_rejected']],
   ] as const) {
-    it(`shows ${code} with its own sentence, clears the password and focuses the field`, async () => {
-      const field = await openConfirm({ [APPLY]: () => err(status, code, extra) });
-      await fireEvent.input(field, { target: { value: sentinelPassword } });
-      await fireEvent.click(byTestId('upd-confirm-submit'));
+    it(`shows ${code} with its own sentence and focuses the confirm button`, async () => {
+      const submit = await openConfirm({ [APPLY]: () => err(status, code, extra) });
+      await fireEvent.click(submit);
       await flush();
-      expect(calls.find((c) => c.key === APPLY)!.body).toEqual({ version: nextVersion, current_password: sentinelPassword });
+      expect(calls.find((c) => c.key === APPLY)!.body).toEqual({ version: nextVersion });
       expect(alertText()).toBe(expected());
       expect(alertText()).not.toContain('English server text');
-      expect(field.value).toBe('');
-      expect(document.activeElement).toBe(field);
-      expect(count(GET)).toBe(code === 'wrong_password' || code === 'rate_limited' ? 1 : 2);
+      expect(document.activeElement).toBe(submit);
+      expect(count(GET)).toBe(code === 'rate_limited' ? 1 : 2);
     });
   }
 
   it('says when Oarfish cannot be reached', async () => {
-    const field = await openConfirm({ [APPLY]: () => 'network' });
-    await fireEvent.input(field, { target: { value: sentinelPassword } });
-    await fireEvent.click(byTestId('upd-confirm-submit'));
+    const submit = await openConfirm({ [APPLY]: () => 'network' });
+    await fireEvent.click(submit);
     await flush();
     expect(alertText()).toBe(t.errorNetwork);
   });
 
   it('202 starts polling every 2 s; polling stops when job.running is false', async () => {
     let state = available();
-    const field = await openConfirm({ [APPLY]: () => ok({ schema_version: 1, accepted: true }, 202) });
+    const submit = await openConfirm({ [APPLY]: () => ok({ schema_version: 1, accepted: true }, 202) });
     routes[GET] = () => ok(state);
     state = scenario('apply-downloading');
-    await fireEvent.input(field, { target: { value: sentinelPassword } });
-    await fireEvent.click(byTestId('upd-confirm-submit'));
+    await fireEvent.click(submit);
     await flush();
-    expect(field.value).toBe('');
     expect(screen.queryByTestId('upd-confirm')).toBeNull();
     expect(document.activeElement).toBe(byTestId('upd-progress'));
     const after202 = count(GET);
@@ -522,10 +506,9 @@ describe('apply', () => {
     expect(count(GET)).toBe(before);
   });
 
-  it('keeps the password out of browser storage, the address and the page', async () => {
-    const field = await openConfirm({ [APPLY]: () => err(403, 'wrong_password') });
-    await fireEvent.input(field, { target: { value: sentinelPassword } });
-    await fireEvent.click(byTestId('upd-confirm-submit'));
+  it('sends the version alone; nothing of a password or grant is in storage, the address or the page', async () => {
+    const submit = await openConfirm({ [APPLY]: () => err(409, 'busy') });
+    await fireEvent.click(submit);
     await flush();
     const stored = [
       ...Object.keys(localStorage).map((k) => k + '=' + localStorage.getItem(k)),
@@ -535,17 +518,15 @@ describe('apply', () => {
       document.title,
       document.body.innerHTML,
     ].join('\n');
-    expect(stored).not.toContain(sentinelPassword);
+    expect(stored).not.toMatch(/current_password|grant|type="password"/);
   });
 
-  it('the second confirmation sends components_confirmed with the job version and the password', async () => {
+  it('the second confirmation sends components_confirmed with the job version', async () => {
     await open(scenario('awaiting-confirmation'), { [APPLY]: () => ok({ schema_version: 1, accepted: true }, 202) });
-    const field = screen.getByLabelText(t.updPasswordLabel) as HTMLInputElement;
-    await fireEvent.input(field, { target: { value: sentinelPassword } });
     routes[GET] = () => ok(scenario('apply-activating'));
     await fireEvent.click(screen.getByRole('button', { name: t.updComponentsSubmit }));
     await flush();
-    expect(calls.find((c) => c.key === APPLY)!.body).toEqual({ version: nextVersion, current_password: sentinelPassword, components_confirmed: true });
+    expect(calls.find((c) => c.key === APPLY)!.body).toEqual({ version: nextVersion, components_confirmed: true });
     expect(screen.getByTestId('upd-progress')).toBeTruthy();
   });
 
@@ -843,9 +824,8 @@ describe('component update', () => {
         expect(text('upd-components-fail')).toBe(d.updComponentsFail);
         // D4: the socket unit is among the names, so its text takes effect after the next restart of the device.
         expect(text('upd-components-socket')).toBe(d.updSocketPending);
-        // D7: the password is asked again, with a help text that says so.
-        const field = screen.getByLabelText(d.updPasswordLabel);
-        expect(document.getElementById(field.getAttribute('aria-describedby')!.split(' ')[0]!)!.textContent).toContain(d.updComponentsPasswordHelp);
+        // No password field: the administration mode is the proof (ADR 0014 S3).
+        expect(document.querySelector('input')).toBeNull();
         expect(screen.getByRole('button', { name: d.updComponentsSubmit })).toBeTruthy();
         expect(screen.getByRole('button', { name: d.updDiscard })).toBeTruthy();
       } finally {
@@ -909,7 +889,6 @@ describe('component update', () => {
 
   it('F4: the course after the second confirmation, across both sides of the bound', async () => {
     await open(scenario('awaiting-confirmation'), { [APPLY]: () => ok({ schema_version: 1, accepted: true }, 202) });
-    await fireEvent.input(screen.getByLabelText(t.updPasswordLabel), { target: { value: sentinelPassword } });
     let reply: Reply = ok(withState(scenario('apply-components-phase'), (s) => (s.helper.phase = 'c_switching')));
     routes[GET] = () => reply;
     await fireEvent.click(screen.getByRole('button', { name: t.updComponentsSubmit }));

@@ -67,12 +67,13 @@ fuzz: ## Fuzz the os-release, device-tree, metrics, password-hash, update-helper
 		(cd backend && go test -run '^$$' -fuzz "^$$f\$$" -fuzztime $(FUZZTIME) ./internal/metrics/parse) || exit 1; \
 	done
 	cd backend && go test -run '^$$' -fuzz '^FuzzParsePHC$$' -fuzztime $(FUZZTIME) ./internal/auth
-	@for f in FuzzDecodeRequest FuzzDecodeActivate FuzzDecodeAck FuzzDecodeState FuzzHealthzBody FuzzUnitLint; do \
+	@for f in FuzzDecodeRequest FuzzDecodeActivate FuzzDecodeAck FuzzDecodeState FuzzHealthzBody FuzzUnitLint FuzzParseGrantDeadline; do \
 		(cd backend && go test -run '^$$' -fuzz "^$$f\$$" -fuzztime $(FUZZTIME) ./cmd/oarfish-update-helper) || exit 1; \
 	done
 	@for f in FuzzDecodeRequest FuzzParseShow FuzzUnitName FuzzHelperPhase; do \
 		(cd backend && go test -run '^$$' -fuzz "^$$f\$$" -fuzztime $(FUZZTIME) ./cmd/oarfish-broker) || exit 1; \
 	done
+	cd backend && go test -run '^$$' -fuzz '^FuzzDecodeAdminAnswer$$' -fuzztime $(FUZZTIME) ./internal/brokerclient
 	@for f in FuzzParseListUnits FuzzParseListUnitFiles; do \
 		(cd backend && go test -run '^$$' -fuzz "^$$f\$$" -fuzztime $(FUZZTIME) ./internal/services) || exit 1; \
 	done

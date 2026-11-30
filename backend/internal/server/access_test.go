@@ -32,6 +32,7 @@ type accessFixture struct {
 	sampler *metrics.Sampler
 	handler http.Handler
 	bodies  []string // every response body, for the redaction test
+	admin   *fakeAdmin
 }
 
 func newAccessFixture(t *testing.T, c clock.Clock) *accessFixture {

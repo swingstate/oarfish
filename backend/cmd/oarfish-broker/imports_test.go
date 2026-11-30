@@ -9,12 +9,19 @@ import (
 	"testing"
 )
 
-// The broker is a root process: it imports only the standard library (ADR
-// 0011 B1). No package of this module (in particular not the service's
-// server, auth, updater, relverify or trustkey packages, nor the update
-// helper), no third-party module (no golang.org/x package: the copies inside
-// the standard library are named vendor/golang.org/x and are part of it),
-// and not net/http or plugin.
+// The broker is a root process: it imports the standard library (ADR 0011 B1)
+// and, since TR1b-1, one third-party package for the password verifier:
+// golang.org/x/crypto/argon2 with what it needs (D-C108, ADR 0014 S3). No
+// package of this module (in particular not the service's server, auth,
+// updater, relverify or trustkey packages, nor the update helper), no other
+// third-party module (the copies inside the standard library are named
+// vendor/golang.org/x and are part of it), and not net/http or plugin.
+var allowedThirdParty = map[string]bool{
+	"golang.org/x/crypto/argon2":  true,
+	"golang.org/x/crypto/blake2b": true, // argon2 uses it
+	"golang.org/x/sys/cpu":        true, // blake2b and argon2 use it
+}
+
 func TestImports(t *testing.T) {
 	const self = "github.com/swingstate/oarfish/backend/cmd/oarfish-broker"
 	goTool := filepath.Join(runtime.GOROOT(), "bin", "go")
@@ -39,6 +46,9 @@ func TestImports(t *testing.T) {
 				}
 				seen++
 				if path == self {
+					continue
+				}
+				if allowedThirdParty[path] {
 					continue
 				}
 				if std != "true" || strings.HasPrefix(path, "golang.org/x") || strings.HasPrefix(path, "github.com/") {
@@ -77,8 +87,12 @@ func TestOnlySystemctlExecutes(t *testing.T) {
 				}
 			}
 		}
-		// The broker writes no file (B8): no call that creates, writes,
-		// renames or removes anything on the file system.
+		// The broker writes files in exactly two places since TR1b-1: the grants,
+		// the limiter and the verifier (admin.go) and the operations record
+		// (record.go). Nothing else creates, writes, renames or removes a file.
+		if name == "admin.go" || name == "record.go" {
+			continue
+		}
 		for _, bad := range []string{"os.Create", "os.WriteFile", "os.Rename", "os.Remove", "os.Mkdir", "O_WRONLY", "O_RDWR", "O_CREATE", "O_CREAT", "os.Chmod", "os.Symlink", "os.Link("} {
 			if strings.Contains(text, bad) {
 				t.Errorf("%s uses %s", name, bad)

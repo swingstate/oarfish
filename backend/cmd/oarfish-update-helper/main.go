@@ -42,7 +42,7 @@ const (
 	// must not depend on the release version or the commit, or every release
 	// would differ in oarfish-update-helper and need the installer (D-C80, ADR
 	// 0010 A13). TestHelperID keeps it equal to protocolMax.
-	helperID = "protocol-2"
+	helperID = "protocol-3"
 
 	// softMemoryLimit is the Go runtime's soft limit. The unit's MemoryMax=64M
 	// is not enforced where the memory controller is absent (A4), so the
@@ -74,6 +74,7 @@ type options struct {
 	root            string // /opt/oarfish
 	stateDir        string // /var/lib/oarfish-update
 	cacheDir        string // /var/cache/oarfish
+	grantsDir       string // /run/oarfish-broker/grants
 	arch            string
 	journal         io.Writer
 	helperVersion   string
@@ -92,6 +93,7 @@ func productionOptions() options {
 		root:            releaseRoot,
 		stateDir:        stateDirPath,
 		cacheDir:        cacheDirPath,
+		grantsDir:       grantsDirPath,
 		arch:            runtime.GOARCH,
 		journal:         os.Stderr,
 		helperVersion:   helperID,

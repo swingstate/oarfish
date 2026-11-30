@@ -29,6 +29,8 @@ type tenv struct {
 	fs       *testFS
 	journal  *syncBuffer
 
+	grantsDir string // the broker's grants as the helper reads them
+
 	uptime atomic.Int64
 	mono   atomic.Int64 // nanoseconds
 	ids    atomic.Int64
@@ -97,6 +99,9 @@ func newTenv(t *testing.T) *tenv {
 	must(os.MkdirAll(filepath.Join(v.cacheDir, "update"), 0o755))
 
 	v.uptime.Store(1000)
+	v.grantsDir = filepath.Join(t.TempDir(), "grants")
+	must(os.Mkdir(v.grantsDir, 0o700))
+	storeGrant(t, v.grantsDir, testGrant, 99999999999)
 	v.h = v.newHandler(linkActive)
 	v.fs = nil
 	v.h.wrapFS = func(inner fsops) fsops {
@@ -113,6 +118,7 @@ func (v *tenv) newHandler(link string) *handler {
 	v.t.Helper()
 	o := testOptions(v.root)
 	o.stateDir, o.cacheDir, o.arch, o.journal = v.stateDir, v.cacheDir, "arm64", v.journal
+	o.grantsDir = v.grantsDir
 	h := newHandler(o, v.trust.roots, v.trust.list, v.trust.sigs)
 	h.uptime = func() (int64, error) { return v.uptime.Load(), nil }
 	h.monotonic = func() time.Duration { return time.Duration(v.mono.Load()) }

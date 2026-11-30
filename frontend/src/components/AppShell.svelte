@@ -2,6 +2,8 @@
   import type { Snippet } from 'svelte';
   import { t } from '../lib/i18n';
   import type { NavGroup, NavItem } from '../lib/ui';
+  import AdminBar from './AdminBar.svelte';
+  import AdminDialog from './AdminDialog.svelte';
   import BrandMark from './BrandMark.svelte';
   import Icon from './Icon.svelte';
   import LanguageSwitch from './LanguageSwitch.svelte';
@@ -46,6 +48,7 @@
         <BrandMark />
         <span>{t.brandName}</span>
       </a>
+      <AdminBar />
       <nav aria-label={t.navLabel}>
         {#each sections as section (section.group ?? 'top')}
           {#if section.label}<p class="group" id={`nav-group-${section.group}`}>{section.label}</p>{/if}
@@ -73,6 +76,8 @@
     <div class="content">{@render children()}</div>
   </main>
 </div>
+
+<AdminDialog />
 
 <style>
   .skip-link {

@@ -18,55 +18,70 @@ func readRepo(t *testing.T, rel string) string {
 	return string(b)
 }
 
-// The two unit files are exactly the text of ADR 0011 B8 (A3 P-B8-1: no
-// change), one file per unit of the block.
-func TestUnitFilesMatchTheADR(t *testing.T) {
-	adr := readRepo(t, "docs/adr/0011-privilege-broker.md")
-	start := strings.Index(adr, "```ini\n# oarfish-broker.socket\n")
-	if start < 0 {
-		t.Fatal("B8 block not found")
-	}
-	block := adr[start+len("```ini\n"):]
-	block = block[:strings.Index(block, "```")]
-	socket, service, ok := strings.Cut(block, "\n# oarfish-broker.service\n")
-	if !ok {
-		t.Fatal("B8 block has no service part")
-	}
-	want := map[string]string{
-		"install/oarfish-broker.socket":  strings.TrimSuffix(socket, "\n") + "\n",
-		"install/oarfish-broker.service": "# oarfish-broker.service\n" + service,
-	}
-	for file, text := range want {
-		if got := readRepo(t, file); got != text {
-			t.Errorf("%s differs from the text of B8:\n%s\nwant:\n%s", file, got, text)
+// The broker's units are the ones install/ ships; the exact text is also held
+// by scripts/check-units.sh and the helper's accepted forms (the helper's own
+// TestInstallUnitsAreTheFirstForms). What the code relies on is in them: the
+// socket path, the grants directory that outlives the broker, the writable
+// paths named one by one under ReadOnlyPaths=/run (P-SPK1-1, P-SPK1-2), and
+// the memory limits that the Argon2id hash needs (ADR 0014 S3).
+func TestUnitFilesCarryWhatTheCodeRelies(t *testing.T) {
+	service := readRepo(t, "install/oarfish-broker.service")
+	socket := readRepo(t, "install/oarfish-broker.socket")
+	for _, line := range []string{
+		"ExecStart=/usr/libexec/oarfish-broker serve\n",
+		"ReadOnlyPaths=/run\n",
+		"StateDirectory=oarfish-broker\n",
+		"StateDirectoryMode=0700\n",
+		"RuntimeDirectory=oarfish-broker/grants\n",
+		"RuntimeDirectoryMode=0700\n",
+		"RuntimeDirectoryPreserve=yes\n",
+		"MemoryMax=64M\n",
+	} {
+		if !strings.Contains(service, line) {
+			t.Errorf("oarfish-broker.service lacks %q", strings.TrimSuffix(line, "\n"))
 		}
 	}
-	// What the code relies on is in that text.
-	if !strings.Contains(service, "ExecStart=/usr/libexec/oarfish-broker serve\n") || !strings.Contains(socket, "ListenStream=/run/oarfish-broker/broker.sock\n") {
-		t.Error("ExecStart or ListenStream changed")
+	if !strings.Contains(socket, "ListenStream=/run/oarfish-broker/broker.sock\n") {
+		t.Error("ListenStream changed")
+	}
+	if want := "RuntimeDirectory=" + strings.TrimPrefix(grantsDir, "/run/") + "\n"; !strings.Contains(service, want) {
+		t.Errorf("the unit's RuntimeDirectory= does not make %s", grantsDir)
+	}
+	if want := "StateDirectory=" + strings.TrimPrefix(stateDir, "/var/lib/") + "\n"; !strings.Contains(service, want) {
+		t.Errorf("the unit does not make %s writable", stateDir)
 	}
 }
 
-// The broker's codes are the closed set of B2 (as amended by A3 and D-C89),
-// without the service's own codes, plus success and accepted.
-func TestCodesMatchTheADR(t *testing.T) {
-	adr := readRepo(t, "docs/adr/0011-privilege-broker.md")
-	re := regexp.MustCompile("(?m)^\\| `([a-z_]+)` \\| broker \\|")
-	var fromADR []string
-	for _, m := range re.FindAllStringSubmatch(adr, -1) {
-		if !slices.Contains(fromADR, m[1]) {
-			fromADR = append(fromADR, m[1])
+// The broker's codes are the closed set of section 8 of 0011-current.md (the
+// bullets of the closed set, as built on main), plus nothing and minus nothing.
+func TestCodesMatchTheDocument(t *testing.T) {
+	doc := readRepo(t, "docs/adr/0011-current.md")
+	_, sec, ok := strings.Cut(doc, "\n## 8. Error codes\n")
+	if !ok {
+		t.Fatal("section 8 not found")
+	}
+	sec, _, _ = strings.Cut(sec, "\nThe client's own")
+	re := regexp.MustCompile("`([a-z_]+)`")
+	var fromDoc []string
+	for _, line := range strings.Split(sec, "\n") {
+		if !strings.HasPrefix(line, "- ") {
+			continue
+		}
+		// Only the words before the first colon-free explanation of the
+		// `internal` bullet are codes; the bullets list codes in backticks only.
+		for _, m := range re.FindAllStringSubmatch(line, -1) {
+			if !slices.Contains(fromDoc, m[1]) {
+				fromDoc = append(fromDoc, m[1])
+			}
 		}
 	}
 	var ours []string
 	for _, c := range allCodes {
-		if c != codeSuccess && c != codeAccepted {
-			ours = append(ours, string(c))
-		}
+		ours = append(ours, string(c))
 	}
-	slices.Sort(fromADR)
+	slices.Sort(fromDoc)
 	slices.Sort(ours)
-	if !slices.Equal(fromADR, ours) {
-		t.Fatalf("codes of B2: %v\nbroker: %v", fromADR, ours)
+	if !slices.Equal(fromDoc, ours) {
+		t.Fatalf("codes of 0011-current.md section 8: %v\nbroker: %v", fromDoc, ours)
 	}
 }

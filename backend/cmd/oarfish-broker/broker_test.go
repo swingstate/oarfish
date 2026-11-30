@@ -642,7 +642,7 @@ func TestJournalLine(t *testing.T) {
 func TestStatus(t *testing.T) {
 	tb := newTestBroker(t, &fakeSys{})
 	out := string(tb.respond(Caller{UID: testUID}, []byte(`{"v":1,"op":"status","correlation_id":"`+testCID+`"}`)))
-	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-1","power_requested":false,"busy":false}` + "\n"
+	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-2","power_requested":false,"busy":false}` + "\n"
 	if out != want {
 		t.Fatalf("status = %s, want %s", out, want)
 	}
@@ -695,6 +695,20 @@ func TestEveryCodeIsReached(t *testing.T) {
 	tb = newTestBroker(t, &fakeSys{})
 	makeUpdateDir(t, tb.dir, helperState("c_switched"))
 	note(tb.ask(t, power(opSystemPoweroff))) // update_running
+	// The codes of the administration mode and of the power rule.
+	tb = newTestBroker(t, &fakeSys{})
+	note(tb.ask(t, adminLine(opAdminOpen, "password", testPassword)))          // not_enrolled
+	note(tb.ask(t, svcWith(opServiceStart, demo, strings.Repeat("b", 64))))    // admin_required
+	note(tb.ask(t, adminLine(opAdminEnroll, "password", testPassword)))        // success
+	note(tb.ask(t, adminLine(opAdminEnroll, "password", testPassword)))        // already_enrolled
+	note(tb.ask(t, adminLine(opAdminOpen, "password", "wrong-fake-password"))) // wrong_password
+	tb.boot.set(time.Second)
+	note(tb.ask(t, power(opSystemReboot))) // too_early
+	tb.boot.set(time.Hour)
+	for i := 0; i < maxGrants; i++ {
+		tb.ask(t, adminLine(opAdminOpen, "password", testPassword))
+	}
+	note(tb.ask(t, adminLine(opAdminOpen, "password", testPassword))) // too_many_grants
 	for _, c := range allCodes {
 		if !reached[c] {
 			t.Errorf("code %s is not reached", c)

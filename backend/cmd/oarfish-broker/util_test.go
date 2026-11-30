@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -17,7 +18,26 @@ import (
 const (
 	testUID = 4100
 	testCID = "0123456789abcdef"
+
+	// testGrant is a grant that newTestBroker has stored as live (the boot
+	// clock reads one hour). Not a real secret.
+	testGrant = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	// testPassword is a visibly fake password for the verifier tests.
+	testPassword = "fake-test-password-1"
 )
+
+// fastKDF keeps the tests quick; one test uses productionKDF for the form.
+var fastKDF = kdfParams{memKiB: 8, iters: 1, threads: 1}
+
+// bootClock is the fake CLOCK_BOOTTIME.
+type bootClock struct {
+	mu sync.Mutex
+	d  time.Duration
+}
+
+func (c *bootClock) Now() (time.Duration, error) { c.mu.Lock(); defer c.mu.Unlock(); return c.d, nil }
+func (c *bootClock) add(d time.Duration)         { c.mu.Lock(); c.d += d; c.mu.Unlock() }
+func (c *bootClock) set(d time.Duration)         { c.mu.Lock(); c.d = d; c.mu.Unlock() }
 
 // ---- show fixtures -----------------------------------------------------------
 
@@ -182,8 +202,11 @@ type testBroker struct {
 	*broker
 	sys     *fakeSys
 	clock   *clock
+	boot    *bootClock
 	journal *syncBuffer
 	dir     string // the fake root's update directory
+	grants  string // the fake grants directory
+	state   string // the fake /var/lib/oarfish-broker
 }
 
 func testOptions(t *testing.T, sys *fakeSys) (options, *clock, *syncBuffer) {
@@ -201,13 +224,40 @@ func testOptions(t *testing.T, sys *fakeSys) (options, *clock, *syncBuffer) {
 	o.updateDir = filepath.Join(t.TempDir(), "var-lib-oarfish-update") // absent: no helper
 	o.verifyDelay = 20 * time.Millisecond
 	o.idle = 200 * time.Millisecond
+	o.grantsDir = filepath.Join(t.TempDir(), "grants")
+	if err := os.Mkdir(o.grantsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	o.stateDir = t.TempDir()
+	bc := &bootClock{d: time.Hour}
+	o.boot = bc.Now
+	o.kdf = fastKDF
+	o.release = nil
+	storeGrantFile(t, o.grantsDir, testGrant, time.Hour+grantLifetime)
+	testBoot = bc
 	return o, c, j
 }
+
+// storeGrantFile writes a grant file by hand: the deadline is a boot time.
+func storeGrantFile(t *testing.T, dir, grant string, deadline time.Duration) {
+	t.Helper()
+	writeFile(t, filepath.Join(dir, grantName(grant)), strconv.FormatInt(seconds(deadline), 10)+"\n", 0o600)
+}
+
+// testBoot is the boot clock of the broker the last testOptions call made.
+var testBoot *bootClock
 
 func newTestBroker(t *testing.T, sys *fakeSys) *testBroker {
 	t.Helper()
 	o, c, j := testOptions(t, sys)
-	return &testBroker{broker: newBroker(o, testUID, &journal{w: j}), sys: sys, clock: c, journal: j, dir: o.updateDir}
+	tb := &testBroker{broker: newBroker(o, testUID, &journal{w: j}), sys: sys, clock: c, boot: testBoot, journal: j,
+		dir: o.updateDir, grants: o.grantsDir, state: o.stateDir}
+	return tb
+}
+
+func (tb *testBroker) storeGrant(t *testing.T, grant string, deadline time.Duration) {
+	t.Helper()
+	storeGrantFile(t, tb.grants, grant, deadline)
 }
 
 // ask sends one request line as the core caller and decodes the answer.
@@ -235,11 +285,19 @@ func decodeAnswer(t *testing.T, out []byte) answer {
 }
 
 func svc(op, unit string) string {
-	return `{"v":1,"op":"` + op + `","unit":` + jsonString(unit) + `,"correlation_id":"` + testCID + `"}`
+	return svcWith(op, unit, testGrant)
+}
+
+func svcWith(op, unit, grant string) string {
+	return `{"v":1,"op":"` + op + `","unit":` + jsonString(unit) + `,"correlation_id":"` + testCID + `","grant":"` + grant + `"}`
 }
 
 func power(op string) string {
-	return `{"v":1,"op":"` + op + `","correlation_id":"` + testCID + `"}`
+	return powerWith(op, testGrant)
+}
+
+func powerWith(op, grant string) string {
+	return `{"v":1,"op":"` + op + `","correlation_id":"` + testCID + `","grant":"` + grant + `"}`
 }
 
 func jsonString(s string) string {

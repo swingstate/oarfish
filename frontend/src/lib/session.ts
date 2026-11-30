@@ -5,6 +5,8 @@
 // cookie itself is HttpOnly; the page never sees it. Every state-changing
 // request sends the token in X-Oarfish-CSRF and its body as JSON.
 
+import { adoptAdmin, clearAdmin, isAdminView, type AdminView } from './adminState.svelte';
+
 export type SessionState = 'setup_required' | 'login_required' | 'authenticated';
 
 /** GET /api/v1/session (schema_version 1). The other fields exist only when authenticated. */
@@ -16,6 +18,8 @@ export interface SessionInfo {
   expires_at?: string;
   idle_expires_at?: string;
   idle_timeout_seconds?: number;
+  /** Whether the administration mode of this session is open (ADR 0014 S3); present when authenticated. */
+  admin?: AdminView;
 }
 
 let csrf: string | null = null;
@@ -44,6 +48,7 @@ export function onSessionLost(listener: (reason: SessionLoss) => void): () => vo
 export function sessionLost(reason: SessionLoss): void {
   csrf = null;
   user = null;
+  clearAdmin();
   lossListener?.(reason);
 }
 
@@ -56,6 +61,7 @@ export function hasCsrfToken(): boolean {
 export function forgetSession(): void {
   csrf = null;
   user = null;
+  clearAdmin();
 }
 
 function isSessionInfo(v: unknown): v is SessionInfo {
@@ -65,7 +71,8 @@ function isSessionInfo(v: unknown): v is SessionInfo {
     s !== null &&
     s.schema_version === 1 &&
     (s.state === 'setup_required' || s.state === 'login_required' || s.state === 'authenticated') &&
-    (s.state !== 'authenticated' || (typeof s.username === 'string' && typeof s.csrf_token === 'string'))
+    (s.state !== 'authenticated' || (typeof s.username === 'string' && typeof s.csrf_token === 'string')) &&
+    (s.admin === undefined || isAdminView(s.admin))
   );
 }
 
@@ -73,6 +80,7 @@ function adopt(s: SessionInfo): SessionInfo {
   const signedIn = s.state === 'authenticated';
   csrf = signedIn ? (s.csrf_token ?? null) : null;
   user = signedIn ? (s.username ?? null) : null;
+  adoptAdmin(signedIn ? s.admin : undefined);
   return s;
 }
 
@@ -130,7 +138,7 @@ export type SendResult =
   | { ok: true; status: number; body: unknown }
   | { ok: false; code: string; retryAfter: number | null };
 
-async function request(method: 'POST' | 'DELETE', url: string, body: unknown, fetchFn: typeof fetch, timeoutMs = 20000): Promise<SendResult> {
+export async function request(method: 'POST' | 'DELETE', url: string, body: unknown, fetchFn: typeof fetch, timeoutMs = 20000): Promise<SendResult> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (csrf !== null) headers['X-Oarfish-CSRF'] = csrf;
   let res: Response;

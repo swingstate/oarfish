@@ -8,11 +8,11 @@ import { fmt, has, msg, t } from './i18n';
 import { waitingKinds, type PowerFailure, type WaitingItem } from './power';
 
 /** The broker and service codes of a refused power request, each with its own sentence. */
-export const powerCodes = ['update_running', 'already_requested', 'busy', 'unavailable', 'job_failed', 'timeout', 'internal', 'bad_request'] as const;
+export const powerCodes = ['update_running', 'already_requested', 'busy', 'unavailable', 'job_failed', 'timeout', 'internal', 'bad_request', 'admin_required', 'too_early'] as const;
 
 const known = <T extends string>(list: readonly T[], v: string): v is T => (list as readonly string[]).includes(v);
 
-/** The sentence for a failed POST /api/v1/power, and the field it belongs to (only the password can be wrong). */
+/** The sentence for a failed POST /api/v1/power. The dialog has no field of its own to mark since TR1b-1. */
 export function powerErrorText(r: PowerFailure): { text: string; field: UpdateErrorField } {
   switch (r.kind) {
     case 'network':
@@ -23,11 +23,9 @@ export function powerErrorText(r: PowerFailure): { text: string; field: UpdateEr
     case 'session':
       return { text: t.errorGeneric, field: null };
   }
-  // Its own sentence: the power dialog asks for the password, not the current one of the account page.
-  if (r.code === 'wrong_password') return { text: t['pwrErr.wrong_password'], field: 'password' };
   const key = `pwrErr.${r.code}`;
   if (known(powerCodes, r.code) && has(key)) return { text: msg(key), field: null };
-  // wrong_password, rate_limited, the CSRF and Origin refusals, a body the service could not read.
+  // The CSRF and Origin refusals, a body the service could not read.
   return actionErrorText(r.code, r.retryAfter);
 }
 

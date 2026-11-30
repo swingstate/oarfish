@@ -34,7 +34,7 @@
 #   --dry-run       check the system and print the plan; change nothing
 #   --uninstall     remove service, units, binaries and cache; keep your data
 #   --purge         with --uninstall: also remove /etc/oarfish, /var/lib/oarfish,
-#                   /var/lib/oarfish-update and the oarfish user
+#                   /var/lib/oarfish-update, /var/lib/oarfish-broker and the oarfish user
 #   --help
 #
 # Tests only: when OARFISH_TEST_ROOT is set, all paths live below that directory,
@@ -84,6 +84,7 @@ STATE_DIR=$ROOT/var/lib/oarfish
 CACHE_DIR=$ROOT/var/cache/oarfish
 COMP_DIR=$OPT_DIR/components
 UPDATE_STATE_DIR=$ROOT/var/lib/oarfish-update
+BROKER_STATE_DIR=$ROOT/var/lib/oarfish-broker
 LIBEXEC_DIR=$ROOT/usr/libexec
 HELPER_LINK=$LIBEXEC_DIR/oarfish-update-helper
 UNIT_DIR=$ROOT/etc/systemd/system
@@ -144,7 +145,7 @@ Usage: sh install.sh [--version TAG] [--dry-run]
   --dry-run       check the system and print the plan; change nothing
   --uninstall     remove service, units, binaries and cache; keep your data
   --purge         with --uninstall: also remove /etc/oarfish, /var/lib/oarfish,
-                  /var/lib/oarfish-update and the oarfish user
+                  /var/lib/oarfish-update, /var/lib/oarfish-broker and the oarfish user
   --help          this text
 EOF
 }
@@ -163,7 +164,7 @@ valid_version() {
 # Remove a path only if it is one of the directories this installer owns.
 safe_rm_rf() {
   case $1 in
-    "$OPT_DIR"|"$CACHE_DIR"|"$ETC_DIR"|"$STATE_DIR"|"$UPDATE_STATE_DIR") rm -rf "$1" ;;
+    "$OPT_DIR"|"$CACHE_DIR"|"$ETC_DIR"|"$STATE_DIR"|"$UPDATE_STATE_DIR"|"$BROKER_STATE_DIR") rm -rf "$1" ;;
     *) die "internal error: refusing to remove $1" ;;
   esac
 }
@@ -668,6 +669,24 @@ ensure_state_dir() {
   say "    created $UPDATE_STATE_DIR (root:root, mode 0700)"
 }
 
+# The broker's root-only directory (ADR 0014 S3): the verifier of the
+# administration mode and the operations record. The unit makes it as well
+# (StateDirectory=); the installer makes it so that it exists before the first
+# start of the broker. The check is read-only and runs before anything changes.
+check_broker_dir() {
+  if [ -L "$BROKER_STATE_DIR" ] || { [ -e "$BROKER_STATE_DIR" ] && [ ! -d "$BROKER_STATE_DIR" ]; }; then
+    die "$BROKER_STATE_DIR exists and is not a directory. Nothing was changed."
+  fi
+}
+
+ensure_broker_dir() {
+  [ -d "$BROKER_STATE_DIR" ] && return 0
+  (umask 077; mkdir -p "$BROKER_STATE_DIR")
+  chmod 0700 "$BROKER_STATE_DIR"
+  set_owner root:root "$BROKER_STATE_DIR"
+  say "    created $BROKER_STATE_DIR (root:root, mode 0700)"
+}
+
 # Held until the run ends: descriptor 9 closes when the shell exits, however it exits.
 take_lock() {
   command -v flock >/dev/null 2>&1 || die "flock (util-linux) was not found, but $UPDATE_STATE_DIR has to be locked. Nothing was changed."
@@ -748,6 +767,7 @@ preflight_components() {
   if [ -L "$UPDATE_STATE_DIR/keys" ] || { [ -e "$UPDATE_STATE_DIR/keys" ] && [ ! -d "$UPDATE_STATE_DIR/keys" ]; }; then
     die "$UPDATE_STATE_DIR/keys exists and is not a directory. Nothing was changed."
   fi
+  check_broker_dir
 
   if [ -L "$COMP_DIR" ] || { [ -e "$COMP_DIR" ] && [ ! -d "$COMP_DIR" ]; }; then
     die "$COMP_DIR exists and is not a directory. Nothing was changed."
@@ -1019,7 +1039,7 @@ do_install() {
   say "==> installing"
   ensure_user
   ensure_dirs
-  if [ "$BUNDLE_SHAPE" = components ]; then ensure_comp_dirs; fi
+  if [ "$BUNDLE_SHAPE" = components ]; then ensure_comp_dirs; ensure_broker_dir; fi
   install_release
   SWITCHED=0
   if [ "$BUNDLE_SHAPE" = components ]; then
@@ -1172,7 +1192,7 @@ do_uninstall() {
     if [ -e "$d" ] || [ -L "$d" ]; then safe_rm_rf "$d"; say "    removed $d"; fi
   done
   if [ "$PURGE" = 1 ]; then
-    for d in "$ETC_DIR" "$STATE_DIR" "$UPDATE_STATE_DIR"; do
+    for d in "$ETC_DIR" "$STATE_DIR" "$UPDATE_STATE_DIR" "$BROKER_STATE_DIR"; do
       if [ -e "$d" ] || [ -L "$d" ]; then safe_rm_rf "$d"; say "    removed $d"; fi
     done
     if can_manage_users && id -u "$SERVICE_USER" >/dev/null 2>&1; then
@@ -1233,9 +1253,9 @@ print_plan_uninstall() {
   say "                 recover unit, removes their links, the wants links and $HELPER_LINK where they link"
   say "                 into $REAL_OPT (anything else stays and is reported)"
   say "  broker:        if present, stops and disables its socket and service, removes their links, the wants link of"
-  say "                 the socket and $BROKER_LINK where they link into $REAL_OPT; --purge adds nothing for it"
+  say "                 the socket and $BROKER_LINK where they link into $REAL_OPT"
   if [ "$PURGE" = 1 ]; then
-    say "  --purge:     will also remove $ETC_DIR, $STATE_DIR, $UPDATE_STATE_DIR and the user $SERVICE_USER"
+    say "  --purge:     will also remove $ETC_DIR, $STATE_DIR, $UPDATE_STATE_DIR, $BROKER_STATE_DIR and the user $SERVICE_USER"
   else
     say "  will keep:   $ETC_DIR, $STATE_DIR, $UPDATE_STATE_DIR and the user $SERVICE_USER"
   fi

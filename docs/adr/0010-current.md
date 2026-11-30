@@ -2,14 +2,14 @@
 
 This file says what the update helper is and does today. It has no history. The history, the reasons and the device evidence are in [`0010-update-helper.md`](0010-update-helper.md) (amendments A1 to A23); read a section of it only when a prompt names it. The user-facing description is [`UPDATE.md`](../UPDATE.md), the keys are in [ADR 0013](0013-release-keys.md) (A3 for TR1a as built).
 
-Checked against the code of `main` at the merge of PR #79 (TR1a). Class C only for TR1a (tests, no device run). Nothing is Verified; the reference device is Compatible. A statement names the file where it helps; "ADR 0010 Un / An" in brackets is the rule it comes from.
+Checked against the code of the branch of TR1b-1 (on top of `main` at the merge of PR #80). Class C only (tests, no device run). Nothing is Verified; the reference device is Compatible. A statement names the file where it helps; "ADR 0010 Un / An" in brackets is the rule it comes from.
 
 ## 1. Purpose and boundaries
 
 - The helper is the only process that changes `/opt/oarfish`: it verifies a downloaded release again with its own keys, stages it, switches `current`, restarts `oarfish.service`, checks health, rolls back, and replaces its own components (helper, broker, their units) in one transaction (U1, U15).
 - It never becomes a general privileged executor. Every request is one of six typed forms; no argument names a path, a unit, a program or a URL. The only program is `/usr/bin/systemctl` with compiled-in shapes (`systemctl.go`). It imports no `net/http`, `os/exec`, third-party module, `version`, `web`, `auth`, `audit`, `clock`, `securefile` or `server` package (`TestImports`, `main.go`).
 - It does not download. The unprivileged service downloads into `/var/cache/oarfish/update/<version>/` (and `update/keys/`); the helper copies, hashes and verifies its own copy and treats the cache as hostile input (U3).
-- It does not authenticate the person. The password and both confirmations are checked in the service only; the helper trusts the peer uid `oarfish` (U9, T1).
+- It does not authenticate the person. The password is checked at the broker (the administration mode, ADR 0014 S3) and both confirmations in the service; the helper trusts the peer uid `oarfish` and, before `activate`, the grant of the administration mode (section 3).
 - The broker (ADR 0011) is separate code with its own socket. The helper never runs a broker operation (U2).
 - A release that carries no `components` section cannot be applied while the helper runs: `requirements_not_met` (`stage.go`). The installer applies it.
 
@@ -36,13 +36,13 @@ The helper exits 30 s after its last connection, and not while a transaction run
 
 One request per connection, one JSON line, at most 4 KiB including the newline, sent within 5 s; one answer line of at most 8 KiB (`protocol.go`). The decoder is strict: exactly the members of the op, each once, in exact letter case, no `null`, no data after the object; every failure is `bad_request` and never echoes the request.
 
-Protocol 2, accepted range {1, 2}, `helper_version` `protocol-2`. `status` is answered for every positive `v`, with the helper's own `v` and range. Every other request needs `v` in the range; `keys` needs `v` 2. The service sends `keys` with `v` 2 to a helper whose `protocol_max` is at least 2 and the others with `v` 1.
+Protocol 3, accepted range {1, 2, 3}, `helper_version` `protocol-3`. `status` is answered for every positive `v`, with the helper's own `v` and range; every answer carries the helper's own highest `v`. Every other request needs `v` in the range; `keys` needs `v` 2 and `activate` carries the grant from `v` 3. The service sends `keys` with `v` 2 to a helper whose `protocol_max` is at least 2, `activate` with `v` 3 and the grant to a helper whose `protocol_max` is at least 3 (it asks `status` once more before `activate` to learn it), and the others with `v` 1.
 
 | Request (members besides `v`, `op`) | What it does |
 |---|---|
 | `status` (none) | State, installed and staged version, phase, last result, cooldown, free bytes, `roots_version`, `key_list_version`, `set_number`. `key_id` is kept and empty (the helper embeds no release key). May run the expiry cleanup of a staged release when the lock is free; otherwise it takes no lock. |
 | `stage` (`version`, `correlation_id`) | Verify and stage a release (section 4). Deadline 180 s on a monotonic clock. |
-| `activate` (`version`, `correlation_id`, `components_confirmed`) | Start the transaction of section 4; answers `accepted` with the `transaction_id`, then continues without the caller. |
+| `activate` (`version`, `correlation_id`, `components_confirmed`; from `v` 3 also `grant`) | First the grant: 64 lowercase hexadecimal digits, read as the file `/run/oarfish-broker/grants/<SHA-256 of the grant>` that the broker wrote (a regular file of one decimal number and a newline, the deadline in whole seconds of `CLOCK_BOOTTIME`); no grant (an earlier `v`), an unknown, an unreadable or an expired one is `admin_required` and nothing changes (`grant.go`, with the helper's own code). Then start the transaction of section 4; answers `accepted` with the `transaction_id`, then continues without the caller. |
 | `discard` (`version`) | Remove the staged release of exactly that version (and its staged set when no link names it), set idle, write no result. `not_found` if nothing is staged for it. Never touches the installed or the previous version. |
 | `ack` (`transaction_id`) | Mark the last result as seen. `not_found` if the id is not that of the last result. |
 | `keys` (none, `v` 2) | Verify the key list and root changes that the service put into `update/keys/` and store what is newer (section 7). |
@@ -95,8 +95,8 @@ A staged release lives 30 minutes of boot time (`CLOCK_BOOTTIME`; a smaller upti
 
 - The set has the open form: the seven linked files (`oarfish-update-helper`, its socket, service and recover unit, `oarfish-broker`, its socket and service) and at most nine more with names `oarfish-*` or `catalogue.json`; at most 16 files, regular, modes 0644 or 0755, names at most 64 characters (`relverify/set.go`, `compare.go`). Extra files are compared and hashed, and are linked nowhere in TR1a. With `oarfish.service` (which travels with the release) the helper compares the linked files, the further set files and `oarfish.service`, with their modes.
 - The set hash covers every file and mode (ADR 0013 R1). The state keeps `known_good_set_hash` and `components_set_hash`; the reference hash of the known-good set is recorded the first time a component difference is found. Damage before that first recording is not detected.
-- Unit lint (`unitlint.go`, `unitrules.go`; U15 rule 3): a text only, fail closed; at most 16 KiB; UTF-8, no NUL or control character, no continuation line, no specifier; sections only those of the unit type, no duplicate key. The five component units must equal one of at most two compiled-in accepted forms (the current and, during a change, the next: the two-step rule); `oarfish.service` is checked against baseline directives and rules for extras. The broker service has no `[Install]` section. Rejection is `unit_rejected` with a closed reason that reaches the journal only.
-- A change of any set file or of `oarfish.service` needs the second confirmation in the page (password and a dialog naming the components, A17). The installer is still needed for `key_changed`, `unit_rejected`, `requirements_not_met` and the first install of a set.
+- Unit lint (`unitlint.go`, `unitrules.go`; U15 rule 3): a text only, fail closed; at most 16 KiB; UTF-8, no NUL or control character, no continuation line, no specifier; sections only those of the unit type, no duplicate key. The five component units must equal one of at most two compiled-in accepted forms (the current and, during a change, the next: the two-step rule); `oarfish.service` is checked against baseline directives and rules for extras. The broker service has no `[Install]` section. Rejection is `unit_rejected` with a closed reason that reaches the journal only. The release workflow checks the units of a release against the lint of the preceding release's helper (`check-unit-forms.sh`); a dry run reports a refused text and passes, a tag build fails unless the exceptions file names the tag (A25, D-C111).
+- A change of any set file or of `oarfish.service` needs the second confirmation in the page (the administration mode and a dialog naming the components, A17). The installer is still needed for `key_changed`, `unit_rejected`, `requirements_not_met` and the first install of a set.
 - Release checks before signing: no older component set, and the two-step rule for unit texts ([`RELEASING.md`](../RELEASING.md)).
 
 ## 6. Cooldown, state, audit
@@ -117,19 +117,19 @@ The design and the formats are [ADR 0013](0013-release-keys.md) (A3). What the h
 
 ## 8. Error codes
 
-The closed set, with fixed texts (`protocol.go`, `TestErrorCodesMatchTheADR`), 27 codes:
+The closed set, with fixed texts (`protocol.go`, `TestErrorCodesMatchTheADR`), 28 codes:
 
-`bad_request`, `busy`, `not_found`, `signature_invalid`, `checksum_mismatch`, `manifest_invalid`, `downgrade_refused`, `already_installed`, `requirements_not_met`, `helper_too_old`, `installer_required`, `confirmation_required`, `key_changed`, `unit_rejected`, `components_damaged`, `stage_expired`, `no_space`, `current_unhealthy`, `cooldown`, `io_error`, `internal`, and since TR1a `key_list_invalid`, `key_list_old`, `key_list_conflict`, `key_revoked`, `key_scope`, `component_set_old`.
+`bad_request`, `busy`, `not_found`, `signature_invalid`, `checksum_mismatch`, `manifest_invalid`, `downgrade_refused`, `already_installed`, `requirements_not_met`, `helper_too_old`, `installer_required`, `confirmation_required`, `key_changed`, `unit_rejected`, `components_damaged`, `stage_expired`, `no_space`, `current_unhealthy`, `cooldown`, `io_error`, `internal`, and since TR1a `key_list_invalid`, `key_list_old`, `key_list_conflict`, `key_revoked`, `key_scope`, `component_set_old`, and since TR1b-1 `admin_required`.
 
 `relverify` maps a malformed bundle to the nearest code: `manifest_invalid` (extraction rules), `checksum_mismatch` (size or hash), `requirements_not_met` (a program that is not an arm64 ELF), `io_error` (reader or sink). The service adds its own codes that the helper never sends: `unavailable`, `not_checked`, `version_mismatch`, `version_unknown`, `too_large`, `cache_error`, `bad_response`, `dns_failure`, `tls_failure`, `timeout`, `unreachable`, `rate_limited`, `redirect_refused`, `cancelled` (`internal/updater/errors.go`).
 
 ## 9. The service side, in short
 
-`internal/updater` and `internal/server/update.go`; routes `GET /api/v1/update`, `GET /api/v1/update/notice`, `POST /api/v1/update/check`, `POST /api/v1/update/apply`, `POST /api/v1/update/discard`. The page checks at most once per 60 minutes, "Check now" at most once per 60 s device-wide, the notice only when the result is older than 24 hours and not sooner than 60 minutes after a failed attempt. Downloads: bundle at most 40,000,000 bytes, 30 s stall timeout, 15 minutes absolute, redirects only within an allow-list. Apply needs the fresh password, starts one job, and with a component difference waits at `awaiting_components_confirmation` for at most 30 minutes. The service verifies only advisorily so the page can fail early; the helper decides. Details: [`UPDATE.md`](../UPDATE.md).
+`internal/updater` and `internal/server/update.go`; routes `GET /api/v1/update`, `GET /api/v1/update/notice`, `POST /api/v1/update/check`, `POST /api/v1/update/apply`, `POST /api/v1/update/discard`. The page checks at most once per 60 minutes, "Check now" at most once per 60 s device-wide, the notice only when the result is older than 24 hours and not sooner than 60 minutes after a failed attempt. Downloads: bundle at most 40,000,000 bytes, 30 s stall timeout, 15 minutes absolute, redirects only within an allow-list. Apply needs the administration mode of the session (since TR1b-1; it replaces the fresh password of Q3 and D-C55) and hands its grant to the helper with `activate`, starts one job, and with a component difference waits at `awaiting_components_confirmation` for at most 30 minutes. The service verifies only advisorily so the page can fail early; the helper decides. Details: [`UPDATE.md`](../UPDATE.md).
 
 ## 10. Limits and known open points
 
-- The password and both confirmations are checked only in the unprivileged service. A compromised GitHub account or write token could change the workflow and sign (T8); the answers are the signing approval of D-C101 item 7 and the key design of ADR 0013.
+- Both confirmations are checked only in the unprivileged service; the administration mode is checked at the broker and again by the helper before `activate`. A compromised GitHub account or write token could change the workflow and sign (T8); the answers are the signing approval of D-C101 item 7 and the key design of ADR 0013.
 - `/readyz` does not check the path the person uses (D-C101 item 4, D-D10).
 - Damage to the known-good set before its first recorded hash is not detected (A16, A23).
 - `MemoryMax=` is not enforced on the reference image; the soft limit and `TasksMax=` are what hold.

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -72,14 +73,15 @@ func TestDecodeRejects(t *testing.T) {
 }
 
 func TestDecodeAccepts(t *testing.T) {
+	g := `"grant":"` + testGrant + `"`
 	for line, want := range map[string]request{
-		`{"v":1,"op":"status","correlation_id":"` + testCID + `"}`:                             {Op: opStatus, CorrelationID: testCID},
-		`{"correlation_id":"` + testCID + `","op":"system.reboot","v":1}`:                      {Op: opSystemReboot, CorrelationID: testCID},
-		` { "v" : 1 , "op" : "system.poweroff" , "correlation_id" : "` + testCID + `" } `:      {Op: opSystemPoweroff, CorrelationID: testCID},
-		`{"v":1,"op":"service.start","unit":"a.service","correlation_id":"` + testCID + `"}`:   {Op: opServiceStart, Unit: "a.service", CorrelationID: testCID},
-		`{"v":1,"op":"service.stop","unit":"bad name","correlation_id":"` + testCID + `"}`:     {Op: opServiceStop, Unit: "bad name", CorrelationID: testCID},
-		`{"v":1,"op":"service.restart","unit":"","correlation_id":"` + testCID + `"}`:          {Op: opServiceRestart, Unit: "", CorrelationID: testCID},
-		`{"v":1,"op":"service.restart","unit":"a.service","correlation_id":"` + testCID + `"}`: {Op: opServiceRestart, Unit: "a.service", CorrelationID: testCID},
+		`{"v":1,"op":"status","correlation_id":"` + testCID + `"}`:                                       {Op: opStatus, CorrelationID: testCID},
+		`{"correlation_id":"` + testCID + `",` + g + `,"op":"system.reboot","v":1}`:                      {Op: opSystemReboot, CorrelationID: testCID, Grant: testGrant},
+		` { "v" : 1 , "op" : "system.poweroff" , "correlation_id" : "` + testCID + `" , ` + g + ` } `:    {Op: opSystemPoweroff, CorrelationID: testCID, Grant: testGrant},
+		`{"v":1,"op":"service.start","unit":"a.service","correlation_id":"` + testCID + `",` + g + `}`:   {Op: opServiceStart, Unit: "a.service", CorrelationID: testCID, Grant: testGrant},
+		`{"v":1,"op":"service.stop","unit":"bad name","correlation_id":"` + testCID + `",` + g + `}`:     {Op: opServiceStop, Unit: "bad name", CorrelationID: testCID, Grant: testGrant},
+		`{"v":1,"op":"service.restart","unit":"","correlation_id":"` + testCID + `",` + g + `}`:          {Op: opServiceRestart, Unit: "", CorrelationID: testCID, Grant: testGrant},
+		`{"v":1,"op":"service.restart","unit":"a.service","correlation_id":"` + testCID + `",` + g + `}`: {Op: opServiceRestart, Unit: "a.service", CorrelationID: testCID, Grant: testGrant},
 	} {
 		got, err := decodeRequest([]byte(line))
 		if err != nil || got != want {
@@ -140,7 +142,11 @@ func FuzzDecodeRequest(f *testing.F) {
 	for _, s := range []string{
 		`{"v":1,"op":"status","correlation_id":"` + testCID + `"}`,
 		`{"v":1,"op":"service.start","unit":"a.service","correlation_id":"` + testCID + `"}`,
-		`{"v":1,"op":"system.reboot","correlation_id":"` + testCID + `"}`,
+		`{"v":1,"op":"system.reboot","correlation_id":"` + testCID + `","grant":"` + testGrant + `"}`,
+		`{"v":1,"op":"admin.open","correlation_id":"` + testCID + `","password":"fake-test-password-1"}`,
+		`{"v":1,"op":"admin.change","correlation_id":"` + testCID + `","password":"a","new_password":"b"}`,
+		`{"v":1,"op":"admin.close","correlation_id":"` + testCID + `","grant":"` + testGrant + `"}`,
+		`{"v":1,"op":"admin.close_all","correlation_id":"` + testCID + `"}`,
 		`{"v":1,"op":"status","op":"status"}`, `{"v":1e0}`, `[`, `{"v":1,"op":"service.stop","unit":"\u0000"}`,
 	} {
 		f.Add([]byte(s))
@@ -155,6 +161,13 @@ func FuzzDecodeRequest(f *testing.F) {
 		}
 		if !isServiceOp(r.Op) && r.Unit != "" {
 			t.Fatalf("unit on %s", r.Op)
+		}
+		if (r.Grant != "") != slices.Contains(opKeys[r.Op], "grant") || (r.Grant != "" && !validGrant(r.Grant)) {
+			t.Fatalf("grant %q on %s", r.Grant, r.Op)
+		}
+		if (r.Password != "") != slices.Contains(opKeys[r.Op], "password") || len(r.Password) > maxPassword ||
+			(r.NewPassword != "") != slices.Contains(opKeys[r.Op], "new_password") || len(r.NewPassword) > maxPassword {
+			t.Fatalf("password members on %s", r.Op)
 		}
 		if !bytes.Contains(data, []byte(`"v"`)) {
 			t.Fatalf("accepted without v: %q", data)

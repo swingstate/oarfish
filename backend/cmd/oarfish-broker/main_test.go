@@ -42,6 +42,10 @@ func childMain() int {
 	o.updateDir = os.Getenv("OARFISH_BROKER_TEST_UPDATE_DIR")
 	o.idle = 300 * time.Millisecond
 	o.verifyDelay = 10 * time.Millisecond
+	o.grantsDir = os.Getenv("OARFISH_BROKER_TEST_GRANTS")
+	o.stateDir = os.Getenv("OARFISH_BROKER_TEST_STATE")
+	o.boot = func() (time.Duration, error) { return time.Hour, nil }
+	o.kdf = fastKDF
 	if os.Getenv("OARFISH_BROKER_TEST_LISTEN_PID") == "self" {
 		os.Setenv("LISTEN_PID", strconv.Itoa(os.Getpid()))
 	}
@@ -59,7 +63,15 @@ func startChild(t *testing.T, env []string, files ...*os.File) *child {
 	c := &child{}
 	c.cmd = exec.Command(os.Args[0])
 	c.cmd.Dir = t.TempDir()
+	grants, state := filepath.Join(c.cmd.Dir, "grants"), filepath.Join(c.cmd.Dir, "state")
+	for _, d := range []string{grants, state} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	storeGrantFile(t, grants, testGrant, time.Hour+grantLifetime)
 	c.cmd.Env = append([]string{"OARFISH_BROKER_TEST_CHILD=1", "OARFISH_BROKER_TEST_ARGS=serve",
+		"OARFISH_BROKER_TEST_GRANTS=" + grants, "OARFISH_BROKER_TEST_STATE=" + state,
 		"OARFISH_BROKER_TEST_UPDATE_DIR=" + filepath.Join(c.cmd.Dir, "absent")}, env...)
 	c.cmd.Stderr = &c.stderr
 	c.cmd.ExtraFiles = files
@@ -231,7 +243,7 @@ func TestSoftMemoryLimit(t *testing.T) {
 	old := debug.SetMemoryLimit(-1)
 	defer debug.SetMemoryLimit(old)
 	configureRuntime()
-	if got := debug.SetMemoryLimit(-1); got != 16<<20 {
+	if got := debug.SetMemoryLimit(-1); got != 40<<20 {
 		t.Fatalf("soft memory limit %d", got)
 	}
 }
@@ -249,7 +261,7 @@ func TestProductionOptions(t *testing.T) {
 	if _, ok := o.policy(1).(corePolicy); !ok {
 		t.Fatal("the production policy is not the constant core policy")
 	}
-	if maxRequestBytes != 1024 || maxSystemctlOutput != 256<<10 || softMemoryLimit != 16<<20 || serviceUser != "oarfish" || buildID != "broker-1" {
+	if maxRequestBytes != 2048 || maxSystemctlOutput != 256<<10 || softMemoryLimit != 40<<20 || serviceUser != "oarfish" || buildID != "broker-2" {
 		t.Fatal("a bound differs from the ADR")
 	}
 }

@@ -21,6 +21,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"fmt"
 	"io"
 	"net"
@@ -40,12 +41,12 @@ const (
 	// binary, changed by hand with the code, and never the release version or
 	// the commit: the broker's bytes must not depend on either (D-C80 applied
 	// to the broker, D-C89).
-	buildID = "broker-1"
+	buildID = "broker-2"
 
 	// softMemoryLimit is the Go runtime's soft limit (B8). MemoryMax= of the
 	// unit is not enforced where the memory controller is absent (ADR 0010
 	// A4), so the program limits itself.
-	softMemoryLimit = 16 << 20
+	softMemoryLimit = 40 << 20 // 16 MiB and, for the one Argon2id hash at a time, 24 MiB more (ADR 0014 S3)
 
 	idleExit        = 30 * time.Second  // B8: exit 30 s after the last connection
 	requestDeadline = 5 * time.Second   // time to send the request line
@@ -55,6 +56,14 @@ const (
 	verifyDelay     = 1 * time.Second   // A3.3: the verification read after start and restart
 	rateWindow      = 60 * time.Second  // B4: the window of the rate limit
 	rateMax         = 10                // B4: mutating service operations per window
+)
+
+const (
+	// grantsDir is RuntimeDirectory=oarfish-broker/grants of the unit, kept when
+	// the broker exits (RuntimeDirectoryPreserve=yes); stateDir is the root-only
+	// directory of the verifier and the record (the installer makes it).
+	grantsDir = "/run/oarfish-broker/grants"
+	stateDir  = "/var/lib/oarfish-broker"
 )
 
 const usage = "usage: oarfish-broker serve"
@@ -82,6 +91,14 @@ type options struct {
 	updateDir string
 	policy    func(coreUID uint32) Policy
 
+	grantsDir string                        // the RuntimeDirectory of the grants (S3)
+	stateDir  string                        // /var/lib/oarfish-broker: the verifier and the record
+	boot      func() (time.Duration, error) // CLOCK_BOOTTIME
+	kdf       kdfParams
+	random    io.Reader
+	release   func() // returns memory after a hash
+	recordMax int64
+
 	idle            time.Duration
 	requestDeadline time.Duration
 	maxConnections  int
@@ -103,6 +120,13 @@ func productionOptions() options {
 		systemctlPath:   systemctlPath,
 		updateDir:       updateDir,
 		policy:          newCorePolicy,
+		grantsDir:       grantsDir,
+		stateDir:        stateDir,
+		boot:            bootTime,
+		kdf:             productionKDF,
+		random:          rand.Reader,
+		release:         debug.FreeOSMemory,
+		recordMax:       recordMaxSize,
 		idle:            idleExit,
 		requestDeadline: requestDeadline,
 		maxConnections:  maxConnections,

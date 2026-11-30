@@ -255,7 +255,7 @@ func FuzzHelperResponse(f *testing.F) {
 				t.Fatal("transaction id")
 			}
 		}
-		if id, e := h.Activate(ctx, "1.2.3", "0123456789abcdef", false); e == nil && !idPattern.MatchString(id) {
+		if id, e := h.Activate(ctx, "1.2.3", "0123456789abcdef", false, ""); e == nil && !idPattern.MatchString(id) {
 			t.Fatalf("accepted transaction id %q", id)
 		}
 		if _, e := h.Stage(ctx, "1.2.3", "0123456789abcdef"); e != nil {

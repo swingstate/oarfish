@@ -1,8 +1,9 @@
 // Restart and shutdown on the Activity page (G7.5; docs/UI.md, "Restart and
-// shutdown"; ADR 0011 B4, B6): the card, the native modal dialog and its focus
-// rules, the waiting list, the password kept only in the input and the one
-// request, every refusal as one sentence, the status view that asks only
-// /healthz, both languages, and the power scenarios of the development mode.
+// shutdown"; ADR 0011 B4, B6; ADR 0014 S3): the card, the native modal dialog
+// and its focus rules, the waiting list, the one request without a password (the
+// administration mode is the proof), every refusal as one sentence, the status
+// view that asks only /healthz, both languages, and the power scenarios of the
+// development mode.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import Activity from './Activity.svelte';
@@ -11,6 +12,7 @@ import PowerStatus from './PowerStatus.svelte';
 import App from '../App.svelte';
 import { fmt, t } from '../lib/i18n';
 import { setLang } from '../lib/lang.svelte';
+import { adoptAdmin, clearAdmin } from '../lib/adminState.svelte';
 import { forgetSession, onSessionLost } from '../lib/session';
 import { onPowerAccepted } from '../lib/power';
 import { powerCodes } from '../lib/powerErrors';
@@ -83,7 +85,7 @@ const STATE = 'GET /api/v1/power';
 const POST = 'POST /api/v1/power';
 const HEALTH = 'GET /healthz';
 const count = (key: string) => calls.filter((c) => c.key === key).length;
-const MARKER = 'Fake-Sentinel-Pw-7c2e';
+const submitDialog = async () => fireEvent.submit(confirmButton().form!);
 
 async function flush(ms = 0): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
@@ -99,7 +101,6 @@ async function openCard(extra: Record<string, Handler> = {}, state = powerState(
 const byTestId = (id: string) => screen.getByTestId(id);
 const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 const dialog = () => byTestId('pwr-dialog') as HTMLDialogElement;
-const pw = () => screen.queryByTestId('pwr-password') as HTMLInputElement | null;
 const confirmButton = () => byTestId('pwr-confirm') as HTMLButtonElement;
 
 async function openDialog(which: 'reboot' | 'poweroff' = 'reboot'): Promise<void> {
@@ -107,20 +108,16 @@ async function openDialog(which: 'reboot' | 'poweroff' = 'reboot'): Promise<void
   await flush();
 }
 
-async function typePassword(value = MARKER): Promise<void> {
-  const input = pw()!;
-  input.value = value;
-  await fireEvent.input(input);
-}
-
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   vi.setSystemTime(new Date('2026-11-25T10:00:00Z'));
   dialogCalls.length = 0;
+  adoptAdmin({ open: true, remaining_seconds: 900 }); // the mode is open: the click is the action
 });
 afterEach(() => {
   cleanup();
   forgetSession();
+  clearAdmin();
   setLang('de');
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -141,7 +138,6 @@ describe('restart and shutdown card', () => {
     }
     expect(calls.map((c) => c.key)).toEqual([STATE]);
     expect(dialog().hasAttribute('open')).toBe(false);
-    expect(pw()).toBeNull();
   });
 
   it('on the Activity page: below the services, one h1 on the page', async () => {
@@ -194,15 +190,11 @@ describe('restart and shutdown dialog', () => {
     expect(text(confirmButton())).toBe(t.pwrPoweroff);
   });
 
-  it('a labelled password field (type password, autocomplete current-password, help tied to it)', async () => {
+  it('no password field: the click on the confirm button is the action, the mode is the proof', async () => {
     await openCard();
     await openDialog();
-    const input = pw()!;
-    expect(input.type).toBe('password');
-    expect(input.getAttribute('autocomplete')).toBe('current-password');
-    expect(screen.getByLabelText(t.updPasswordLabel)).toBe(input);
-    expect(input.getAttribute('aria-describedby')).toBe('pwr-password-help');
-    expect(text(document.getElementById('pwr-password-help'))).toBe(t.pwrPasswordHelp);
+    expect(dialog().querySelector('input')).toBeNull();
+    expect(screen.queryByLabelText(/Passwort|Password/)).toBeNull();
     expect(dialog().querySelector('[role="button"], [tabindex]:not([tabindex="-1"]), select')).toBeNull();
   });
 
@@ -241,35 +233,29 @@ describe('restart and shutdown dialog', () => {
     await openCard({ [STATE]: () => (count(STATE) === 1 ? ok(powerState()) : 'network'), [POST]: () => ok({ schema_version: 1, accepted: true }) });
     await openDialog();
     expect(text(byTestId('pwr-waiting'))).toContain(t.pwrWaitingError);
-    await typePassword();
     expect(confirmButton().disabled).toBe(false);
   });
 
-  it('the confirm button is disabled while the field is empty and while the request runs', async () => {
+  it('the confirm button is enabled, and disabled while the request runs; a second submit sends nothing', async () => {
     let release!: () => void;
-    await openCard({ [POST]: () => new Promise((r) => (release = () => r(err(403, 'wrong_password')))) });
+    await openCard({ [POST]: () => new Promise((r) => (release = () => r(err(409, 'busy')))) });
     await openDialog();
-    expect(confirmButton().disabled).toBe(true);
-    await typePassword('');
-    expect(confirmButton().disabled).toBe(true);
-    await typePassword();
     expect(confirmButton().disabled).toBe(false);
-    await fireEvent.submit(pw()!.form!);
+    await submitDialog();
     await flush();
     expect(confirmButton().disabled).toBe(true);
     expect(text(confirmButton())).toBe(t.pwrWorking);
     expect((byTestId('pwr-cancel') as HTMLButtonElement).disabled).toBe(true);
-    expect(pw()!.disabled).toBe(true);
-    // A second submit while it runs sends nothing.
-    await fireEvent.submit(pw()!.form!);
+    await submitDialog();
     await flush();
     expect(count(POST)).toBe(1);
     release();
     await flush();
-    expect(confirmButton().disabled).toBe(true); // the field was cleared
+    expect(confirmButton().disabled).toBe(false);
+    expect(text(byTestId('pwr-error'))).toBe(t['pwrErr.busy']);
   });
 
-  it('Abbrechen and Escape close it, clear the password and give the focus back to the button that opened it', async () => {
+  it('Abbrechen and Escape close it and give the focus back to the button that opened it', async () => {
     await openCard();
     for (const [which, how] of [
       ['reboot', 'cancel'],
@@ -279,15 +265,11 @@ describe('restart and shutdown dialog', () => {
       const opener = byTestId(`pwr-open-${which}`);
       opener.focus();
       await openDialog(which);
-      const input = pw()!;
-      await typePassword();
       if (how === 'cancel') await fireEvent.click(byTestId('pwr-cancel'));
       else if (how === 'escape') await fireEvent.keyDown(dialog(), { key: 'Escape' });
       else await fireEvent(dialog(), new Event('cancel', { cancelable: true }));
       await flush();
       expect(dialog().hasAttribute('open'), how).toBe(false);
-      expect(input.value, how).toBe('');
-      expect(pw(), how).toBeNull();
       expect(document.activeElement, how).toBe(opener);
     }
     expect(count(POST)).toBe(0);
@@ -297,8 +279,7 @@ describe('restart and shutdown dialog', () => {
     let release!: () => void;
     await openCard({ [POST]: () => new Promise((r) => (release = () => r(err(409, 'busy')))) });
     await openDialog();
-    await typePassword();
-    await fireEvent.submit(pw()!.form!);
+    await submitDialog();
     await flush();
     await fireEvent.keyDown(dialog(), { key: 'Escape' });
     await flush();
@@ -308,47 +289,38 @@ describe('restart and shutdown dialog', () => {
     expect(dialog().hasAttribute('open')).toBe(true);
   });
 
-  it('sends the action and the password in one request, clears the field, closes and reports accepted', async () => {
+  it('sends the action alone in one request, closes and reports accepted', async () => {
     const accepted = vi.fn();
     const off = onPowerAccepted(accepted);
     await openCard({ [POST]: () => ok({ schema_version: 1, accepted: true }) });
     await openDialog('poweroff');
-    const input = pw()!;
-    await typePassword();
-    await fireEvent.submit(input.form!);
+    await submitDialog();
     await flush();
-    expect(calls.filter((c) => c.key === POST).map((c) => JSON.parse(c.body))).toEqual([{ action: 'poweroff', current_password: MARKER }]);
-    expect(input.value).toBe('');
+    expect(calls.filter((c) => c.key === POST).map((c) => JSON.parse(c.body))).toEqual([{ action: 'poweroff' }]);
     expect(dialog().hasAttribute('open')).toBe(false);
     expect(accepted.mock.calls).toEqual([['poweroff']]);
     off();
   });
 
-  it('every refusal is one sentence in the dialog, tied to the field; the dialog stays open and the field is cleared', async () => {
-    const cases: [ReturnType<typeof err> | 'network', string, boolean][] = [
-      [err(403, 'wrong_password'), t['pwrErr.wrong_password'], true],
-      [err(429, 'rate_limited', { retry_after_seconds: 37 }), fmt('errorRateLimitedSeconds', { seconds: 37 }), false],
-      ...powerCodes.map((c) => [err(c === 'unavailable' ? 503 : 409, c), t[`pwrErr.${c}`], false] as [ReturnType<typeof err>, string, boolean]),
-      [err(403, 'csrf_failed'), t['updErr.request_rejected'], false],
-      [err(502, 'something_new'), t.errorGeneric, false],
-      ['network', t.errorNetwork, false],
+  it('every refusal is one sentence in the dialog; the dialog stays open', async () => {
+    const cases: [ReturnType<typeof err> | 'network', string][] = [
+      [err(429, 'rate_limited', { retry_after_seconds: 37 }), fmt('errorRateLimitedSeconds', { seconds: 37 })],
+      ...powerCodes.filter((c) => c !== 'admin_required').map((c) => [err(c === 'unavailable' ? 503 : 409, c), t[`pwrErr.${c}`]] as [ReturnType<typeof err>, string]),
+      [err(403, 'csrf_failed'), t['updErr.request_rejected']],
+      [err(502, 'something_new'), t.errorGeneric],
+      ['network', t.errorNetwork],
     ];
-    for (const [reply, sentence, invalid] of cases) {
+    for (const [reply, sentence] of cases) {
       cleanup();
       await openCard({ [POST]: () => reply });
       await openDialog();
-      await typePassword();
-      await fireEvent.submit(pw()!.form!);
+      await submitDialog();
       await flush();
       const e = byTestId('pwr-error');
       expect(text(e)).toBe(sentence);
       expect(e.getAttribute('role')).toBe('alert');
       expect(dialog().hasAttribute('open')).toBe(true);
-      const input = pw()!;
-      expect(input.value).toBe('');
-      expect(input.getAttribute('aria-describedby')).toBe('pwr-password-help pwr-error');
-      expect(input.getAttribute('aria-invalid')).toBe(invalid ? 'true' : null);
-      expect(document.activeElement).toBe(input);
+      expect(document.activeElement).toBe(dialog().querySelector('h2'));
       expect(text(dialog())).not.toContain('English server text');
     }
   });
@@ -356,8 +328,7 @@ describe('restart and shutdown dialog', () => {
   it('unavailable from the route also disables the buttons of the card', async () => {
     await openCard({ [POST]: () => err(503, 'unavailable') });
     await openDialog();
-    await typePassword();
-    await fireEvent.submit(pw()!.form!);
+    await submitDialog();
     await flush();
     await fireEvent.click(byTestId('pwr-cancel'));
     await flush();
@@ -370,29 +341,23 @@ describe('restart and shutdown dialog', () => {
     const off = onSessionLost(lost);
     await openCard({ [POST]: () => err(401, 'unauthenticated') });
     await openDialog();
-    await typePassword();
-    await fireEvent.submit(pw()!.form!);
+    await submitDialog();
     await flush();
     expect(lost).toHaveBeenCalledWith('expired');
     off();
   });
 
-  it('the password is never in storage, the address, the page or a request other than the one POST', async () => {
-    await openCard({ [POST]: () => err(403, 'wrong_password') });
+  it('nothing of a password or a grant is requested, stored or shown: one POST with the action only', async () => {
+    await openCard({ [POST]: () => err(409, 'busy') });
     await openDialog();
-    await typePassword();
-    await fireEvent.submit(pw()!.form!);
+    await submitDialog();
     await flush();
-    await typePassword();
     await fireEvent.click(byTestId('pwr-cancel'));
     await flush();
-    expect(JSON.stringify({ ...localStorage })).not.toContain(MARKER);
-    expect(JSON.stringify({ ...sessionStorage })).not.toContain(MARKER);
-    expect(location.href).not.toContain(MARKER);
-    expect(document.body.innerHTML).not.toContain(MARKER);
-    expect(document.title).not.toContain(MARKER);
-    const carrying = calls.filter((c) => c.body.includes(MARKER) || c.key.includes(MARKER));
-    expect(carrying.map((c) => c.key)).toEqual([POST]);
+    expect(calls.filter((c) => c.key === POST).map((c) => c.body)).toEqual(['{"action":"reboot"}']);
+    expect(JSON.stringify({ ...localStorage })).not.toMatch(/grant|password/i);
+    expect(JSON.stringify({ ...sessionStorage })).not.toMatch(/grant|password/i);
+    expect(document.body.innerHTML).not.toMatch(/current_password|type="password"/);
   });
 
   it('works without a native showModal (an older browser): the open attribute instead', async () => {
@@ -555,7 +520,7 @@ describe('the whole app after accepted', () => {
     location.hash = '#/activity';
     let health = 0;
     serve({
-      'GET /api/v1/session': () => ok(signedIn),
+      'GET /api/v1/session': () => ok({ ...signedIn, admin: { open: true, remaining_seconds: 900 } }),
       'GET /api/v1/services': () => ok(sampleList()),
       'GET /api/v1/services/action': () => ok(noAction),
       [STATE]: () => ok(powerState()),
@@ -567,8 +532,7 @@ describe('the whole app after accepted', () => {
     expect(byTestId('activity')).toBeTruthy();
     expect(screen.getByRole('navigation')).toBeTruthy();
     await openDialog('reboot');
-    await typePassword();
-    await fireEvent.submit(pw()!.form!);
+    await submitDialog();
     await flush();
     const at = calls.length;
     expect(calls[at - 1]!.key).toBe(POST);
@@ -594,8 +558,7 @@ describe('power scenario mode', () => {
     'power-dialog-reboot',
     'power-dialog-shutdown',
     'power-waiting-list',
-    'power-wrong-password',
-    'power-rate-limited',
+    'power-too-early',
     'power-update-running',
     'power-already-requested',
     'power-broker-unavailable',
@@ -628,12 +591,10 @@ describe('power scenario mode', () => {
         if (name === 'power-waiting-list') expect(waiting).toContain(fmt('pwrWait.other_sessions.many', { count: 2 }));
         else if (name === 'power-update-running') expect(waiting).toContain(t['pwrWait.update_running']);
         else expect(waiting).toContain(t.pwrWaitingNone);
-        await typePassword();
-        await fireEvent.submit(pw()!.form!);
+        await submitDialog();
         await flush(500);
         const want: Record<string, string> = {
-          'power-wrong-password': t['pwrErr.wrong_password'],
-          'power-rate-limited': fmt('errorRateLimitedSeconds', { seconds: 37 }),
+          'power-too-early': t['pwrErr.too_early'],
           'power-update-running': t['pwrErr.update_running'],
           'power-already-requested': t['pwrErr.already_requested'],
         };
@@ -659,7 +620,7 @@ describe('power scenario mode', () => {
       vi.stubGlobal('fetch', real);
       expect(installServicesMock(name)).toBe(true);
       // Accept through the mock, then show the view as App.svelte does.
-      const pending = fetch('/api/v1/power', { method: 'POST', body: JSON.stringify({ action, current_password: 'x' }) });
+      const pending = fetch('/api/v1/power', { method: 'POST', body: JSON.stringify({ action }) });
       await flush(200);
       expect((await pending).status).toBe(200);
       render(PowerStatus, { action });

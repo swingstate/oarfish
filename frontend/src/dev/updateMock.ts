@@ -72,7 +72,14 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const apiError = (status: number, code: string, retry?: number) =>
   json({ error: { code, message: 'mock', recovery: 'mock', correlation_id: 'mock', ...(retry ? { retry_after_seconds: retry } : {}) } }, status);
 
-const session = { schema_version: 1, state: 'authenticated', username: 'admin-test', csrf_token: 'mock-csrf', idle_timeout_seconds: 3600 };
+const session = {
+  schema_version: 1,
+  state: 'authenticated',
+  username: 'admin-test',
+  csrf_token: 'mock-csrf',
+  idle_timeout_seconds: 3600,
+  admin: { open: true, remaining_seconds: 900 },
+};
 
 function later<T>(value: T, signal?: AbortSignal | null): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -109,10 +116,7 @@ async function answer(m: Mock, method: string, path: string, body: Record<string
     return later(json(withState(current, (s) => (s.check.throttled = body.force === true && s.check.throttled === true))), signal);
   }
   if (path === '/api/v1/update/apply' && method === 'POST') {
-    // A few passwords show the error answers; any other password is accepted.
-    if (body.current_password === 'falsch' || body.current_password === 'wrong') return later(apiError(403, 'wrong_password'), signal);
-    if (body.current_password === 'viele') return later(apiError(429, 'rate_limited', 8), signal);
-    if (body.current_password === 'busy') return later(apiError(409, 'busy'), signal);
+    // The administration mode is open in this scenario mode (ADR 0014 S3): no password is asked.
     m.gets = applyTimeline(available(), body.components_confirmed === true);
     return later(json({ schema_version: 1, accepted: true }, 202), signal);
   }

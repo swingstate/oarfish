@@ -48,6 +48,7 @@ func testRoot(t *testing.T) string {
 func testOptions(root string) options {
 	return options{
 		stateDir:        root + "-state-does-not-exist",
+		grantsDir:       sharedGrantsDir,
 		cacheDir:        root + "-cache-does-not-exist",
 		arch:            "arm64",
 		getenv:          func(string) string { return "" },
@@ -90,6 +91,7 @@ func startServer(t *testing.T, mutate func(*options)) *testServer {
 	}
 	tt := newTestTrust(t, newTestKey(t, "release key"))
 	h := newHandler(o, tt.roots, tt.list, tt.sigs)
+	h.uptime = func() (int64, error) { return 1000, nil } // the host's CLOCK_BOOTTIME is not read
 	srv := newServer(o, uid, h)
 	ts := &testServer{path: path, srv: srv, done: make(chan error, 1), ln: ln}
 	go func() { ts.done <- srv.serve(ln) }()

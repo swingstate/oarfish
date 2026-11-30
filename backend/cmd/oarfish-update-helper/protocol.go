@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 )
 
 // Protocol P is 2 and the accepted range is {1, 2} (U2, U15 rule 6). Protocol
@@ -14,9 +15,13 @@ import (
 // accepted range, so that a service learns the range first.
 const (
 	protocolMin = 1
-	protocolMax = 2
+	protocolMax = 3
 	// protocolKeys is the first protocol with the request keys.
 	protocolKeys = 2
+	// protocolGrant is the first protocol whose activate request carries the
+	// administration grant (ADR 0014 S3, TR1b-1). A request of an earlier
+	// protocol is still read, and refused with admin_required: it has no grant.
+	protocolGrant = 3
 
 	// maxRequestBytes is the whole request including its newline (U2).
 	maxRequestBytes = 4 << 10
@@ -45,6 +50,7 @@ type request struct {
 	Version       string // stage, activate, discard
 	CorrelationID string // stage, activate
 	Confirmed     bool   // activate: components_confirmed
+	Grant         string // activate from protocol 3: 64 lowercase hexadecimal digits
 	TransactionID string // ack
 }
 
@@ -78,7 +84,7 @@ func readRequest(r io.Reader) ([]byte, error) {
 var opKeys = map[string][]string{
 	opStatus:   {"v", "op"},
 	opStage:    {"v", "op", "version", "correlation_id"},
-	opActivate: {"v", "op", "version", "correlation_id", "components_confirmed"},
+	opActivate: {"v", "op", "version", "correlation_id", "components_confirmed"}, // from protocol 3 also "grant"
 	opDiscard:  {"v", "op", "version"},
 	opAck:      {"v", "op", "transaction_id"},
 	opKeyList:  {"v", "op"},
@@ -118,6 +124,9 @@ func decodeRequest(line []byte) (request, error) {
 	}
 	r.V, r.Op = *v, *op
 	want, ok := opKeys[r.Op]
+	if ok && r.Op == opActivate && r.V >= protocolGrant {
+		want = append(slices.Clone(want), "grant")
+	}
 	if !ok || len(m) != len(want) {
 		return request{}, errMalformed
 	}
@@ -147,6 +156,13 @@ func decodeRequest(line []byte) (request, error) {
 		}
 		r.TransactionID = *tid
 	}
+	if _, has := m["grant"]; has {
+		var g *string
+		if json.Unmarshal(m["grant"], &g) != nil || g == nil || !isHex(grantHexLen)(*g) {
+			return request{}, errMalformed
+		}
+		r.Grant = *g
+	}
 	if _, has := m["components_confirmed"]; has {
 		var c *bool
 		if json.Unmarshal(m["components_confirmed"], &c) != nil || c == nil {
@@ -175,7 +191,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 			return nil, errMalformed
 		}
 		switch key {
-		case "v", "op", "version", "correlation_id", "components_confirmed", "transaction_id":
+		case "v", "op", "version", "correlation_id", "components_confirmed", "transaction_id", "grant":
 		default:
 			return nil, errMalformed
 		}
@@ -230,6 +246,9 @@ const (
 	codeCooldown             errorCode = "cooldown"
 	codeIOError              errorCode = "io_error"
 	codeInternal             errorCode = "internal"
+	// codeAdminRequired: activate without a live grant of the administration
+	// mode (ADR 0014 S3, TR1b-1).
+	codeAdminRequired errorCode = "admin_required"
 	// TR1a (ADR 0013).
 	codeKeyListInvalid  errorCode = "key_list_invalid"
 	codeKeyListOld      errorCode = "key_list_old"
@@ -263,6 +282,7 @@ var errorTexts = map[errorCode]string{
 	codeCooldown:             "Try again later.",
 	codeIOError:              "A storage error occurred.",
 	codeInternal:             "An internal error occurred.",
+	codeAdminRequired:        "The administration mode is not open.",
 	codeKeyListInvalid:       "The list of release keys is not valid.",
 	codeKeyListOld:           "The list of release keys is older than the one in use.",
 	codeKeyListConflict:      "The list of release keys conflicts with the one in use.",

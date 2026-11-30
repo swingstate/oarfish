@@ -7,6 +7,7 @@
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import ActivityPower from './ActivityPower.svelte';
+  import { withAdmin } from '../lib/admin.svelte';
   import { formatDateTime } from '../lib/format';
   import { fmt, t } from '../lib/i18n';
   import type { Tone } from '../lib/ui';
@@ -127,8 +128,15 @@
     if (submitting || running || !list?.broker_available) return;
     submitting = true;
     await closePanel();
-    const r = await submitAction(row.name, action);
+    // The click is the one click of the action; it needs the administration
+    // mode, and when that is not open the password dialog of the mode opens
+    // once and the action goes on (ADR 0014 S3).
+    const r = await withAdmin(
+      () => submitAction(row.name, action),
+      (x) => !x.ok && x.kind === 'error' && x.code === 'admin_required',
+    );
     submitting = false;
+    if (r === null) return; // cancelled in the dialog of the mode: nothing was sent
     if (!alive || (!r.ok && r.kind === 'session')) return;
     if (r.ok) {
       running = { unit: row.name, action };

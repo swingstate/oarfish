@@ -620,7 +620,7 @@ make_crelease() {
   "$TMP/bundlegen" bundle -binary "$TMP/fake-oarfish" -license "$ROOT/LICENSE" \
     -notices "$ROOT/THIRD_PARTY_NOTICES.txt" -unit "$ROOT/install/oarfish.service" \
     -version "$ver" -commit "$COMMIT" -epoch 1700000000 -out "$dir" \
-    -components-dir "$ud" -components-protocol 2 -roots-version 1 ${sigargs[@]+"${sigargs[@]}"} >/dev/null
+    -components-dir "$ud" -components-protocol 3 -roots-version 1 ${sigargs[@]+"${sigargs[@]}"} >/dev/null
   "$ROOT/scripts/stamp-installer.sh" "$ver" "$dir/install.sh" >/dev/null
   sign_release_dir "$dir" "oarfish_${ver}_linux_arm64.tar.gz" install.sh manifest.json
 }
@@ -784,7 +784,8 @@ mode_is "$R/opt/oarfish/components/$CV1/oarfish-broker" rwxr-xr-x || fail "broke
 for u in $BUNITS; do mode_is "$R/opt/oarfish/components/$CV1/$u" rw-r--r-- || fail "$u mode"; done
 mode_is "$R/usr/libexec" rwxr-xr-x || fail "/usr/libexec mode"
 mode_is "$R/var/lib/oarfish-update" rwx------ || fail "state directory mode"
-pass "modes: components 0755, helper and broker 0755, the five units 0644, /usr/libexec 0755, /var/lib/oarfish-update 0700"
+mode_is "$R/var/lib/oarfish-broker" rwx------ || fail "the broker's state directory mode (ADR 0014 S3)"
+pass "modes: components 0755, helper and broker 0755, the five units 0644, /usr/libexec 0755, /var/lib/oarfish-update and /var/lib/oarfish-broker 0700"
 [ "$(find "$R/opt/oarfish/components/$CV1" -mindepth 1 | wc -l | tr -d ' ')" = 7 ] || fail "components/$CV1 does not hold exactly seven files"
 pass "the new component set holds exactly the seven files"
 tar -xOzf "$CREL1/oarfish_${CV1}_linux_arm64.tar.gz" "oarfish_${CV1}_linux_arm64/oarfish-update-helper" > "$TMP/c1-helper"
@@ -1234,8 +1235,9 @@ done
 [ "$(line_of '^stop oarfish-broker.socket' "$ST/calls.log")" -lt "$(line_of '^daemon-reload' "$ST/calls.log")" ] || fail "the broker units must be stopped before the reload"
 pass "uninstall stopped and disabled all six units, the broker socket and service included, then reloaded systemd once"
 assert "the lock is free after the uninstall" lock_is_free "$R/var/lib/oarfish-update"
+assert "the broker's state directory is kept without --purge" test -d "$R/var/lib/oarfish-broker"
 expect_ok "uninstall --purge" "$R" "$TMP/inst-c1.sh" "$CREL1" --uninstall --purge
-assert "purge removed the update state directory" test ! -e "$R/var/lib/oarfish-update" -a ! -e "$R/etc/oarfish" -a ! -e "$R/var/lib/oarfish"
+assert "purge removed the update state directory" test ! -e "$R/var/lib/oarfish-update" -a ! -e "$R/etc/oarfish" -a ! -e "$R/var/lib/oarfish" -a ! -e "$R/var/lib/oarfish-broker"
 echo "-- layout after the uninstall and purge (what remains of the helper layout) --"; print_layout "$R"
 
 echo "== components shape: a clean full cycle leaves nothing behind"

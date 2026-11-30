@@ -41,6 +41,7 @@ type handler struct {
 	root        string // /opt/oarfish
 	stateDir    string // /var/lib/oarfish-update
 	cacheDir    string // /var/cache/oarfish
+	grantsDir   string // the broker's grants, read before activate (ADR 0014 S3)
 	arch        string
 	maxResponse int
 	deadline    time.Duration
@@ -88,7 +89,7 @@ type handler struct {
 func newHandler(o options, roots trustkey.Roots, floorList []byte, floorSigs [][]byte) *handler {
 	h := &handler{
 		helperVersion: o.helperVersion, roots: roots, floorList: floorList, floorSigs: floorSigs,
-		root: o.root, stateDir: o.stateDir, cacheDir: o.cacheDir, arch: o.arch,
+		root: o.root, stateDir: o.stateDir, cacheDir: o.cacheDir, grantsDir: o.grantsDir, arch: o.arch,
 		maxResponse: o.maxResponse, deadline: stageDeadline,
 		protoMin: protocolMin, protoMax: protocolMax,
 		uptime: bootSeconds, wall: time.Now, newID: randomID, freeBytes: fstatfsFree, journal: o.journal,
