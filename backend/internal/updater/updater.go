@@ -216,6 +216,9 @@ type JobView struct {
 	// itself, from the closed list of ADR 0010 U2 (A15 D6). It is set while the
 	// job waits for the second confirmation and after it.
 	Differs []string `json:"differs,omitempty"`
+	// SetChanges (TR1b-2): the files the staged component set adds, removes or
+	// changes in mode, for the second confirmation. Names and modes only.
+	SetChanges []SetChange `json:"set_changes,omitempty"`
 }
 
 // ResultView is the last result of the helper (ADR 0010 U8).
@@ -323,7 +326,8 @@ func (u *Updater) stateLocked(hv HelperView, status *HelperStatus, throttled boo
 	}
 	if j := u.job; j != nil {
 		s.Job = &JobView{Kind: string(j.kind), Step: string(j.step), Version: j.version, Running: !j.done,
-			StartedAt: ts(j.started), FinishedAt: ts(j.finished), Error: viewOf(j.err), Differs: append([]string(nil), j.differs...)}
+			StartedAt: ts(j.started), FinishedAt: ts(j.finished), Error: viewOf(j.err), Differs: append([]string(nil), j.differs...),
+			SetChanges: append([]SetChange(nil), j.changes...)}
 		if j.kind == jobApply && j.err != nil && j.stageRefused && installerCase(j.err.Code) {
 			s.Installer = &InstallerView{Required: true, Version: j.version, Code: j.err.Code, Instruction: InstallerInstruction,
 				Differs: append([]string{}, j.err.Differs...)}

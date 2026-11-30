@@ -85,6 +85,7 @@ CACHE_DIR=$ROOT/var/cache/oarfish
 COMP_DIR=$OPT_DIR/components
 UPDATE_STATE_DIR=$ROOT/var/lib/oarfish-update
 BROKER_STATE_DIR=$ROOT/var/lib/oarfish-broker
+BROKER_RESULTS_DIR=$BROKER_STATE_DIR/results
 LIBEXEC_DIR=$ROOT/usr/libexec
 HELPER_LINK=$LIBEXEC_DIR/oarfish-update-helper
 UNIT_DIR=$ROOT/etc/systemd/system
@@ -677,14 +678,28 @@ check_broker_dir() {
   if [ -L "$BROKER_STATE_DIR" ] || { [ -e "$BROKER_STATE_DIR" ] && [ ! -d "$BROKER_STATE_DIR" ]; }; then
     die "$BROKER_STATE_DIR exists and is not a directory. Nothing was changed."
   fi
+  if [ -L "$BROKER_RESULTS_DIR" ] || { [ -e "$BROKER_RESULTS_DIR" ] && [ ! -d "$BROKER_RESULTS_DIR" ]; }; then
+    die "$BROKER_RESULTS_DIR exists and is not a directory. Nothing was changed."
+  fi
 }
 
+# The results folder of the workers (ADR 0014 A4): root:oarfish, mode 2750, so that
+# a worker's result file belongs to the group of the service user. The broker has
+# no capability to set a group, so it only checks the folder; it makes the
+# requests folder (root, 0700) itself.
 ensure_broker_dir() {
-  [ -d "$BROKER_STATE_DIR" ] && return 0
-  (umask 077; mkdir -p "$BROKER_STATE_DIR")
-  chmod 0700 "$BROKER_STATE_DIR"
-  set_owner root:root "$BROKER_STATE_DIR"
-  say "    created $BROKER_STATE_DIR (root:root, mode 0700)"
+  if [ ! -d "$BROKER_STATE_DIR" ]; then
+    (umask 077; mkdir -p "$BROKER_STATE_DIR")
+    chmod 0700 "$BROKER_STATE_DIR"
+    set_owner root:root "$BROKER_STATE_DIR"
+    say "    created $BROKER_STATE_DIR (root:root, mode 0700)"
+  fi
+  if [ ! -d "$BROKER_RESULTS_DIR" ]; then
+    mkdir -p "$BROKER_RESULTS_DIR"
+    set_owner "root:$SERVICE_USER" "$BROKER_RESULTS_DIR"
+    chmod 2750 "$BROKER_RESULTS_DIR"
+    say "    created $BROKER_RESULTS_DIR (root:$SERVICE_USER, mode 2750)"
+  fi
 }
 
 # Held until the run ends: descriptor 9 closes when the shell exits, however it exits.

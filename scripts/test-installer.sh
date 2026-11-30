@@ -785,6 +785,7 @@ for u in $BUNITS; do mode_is "$R/opt/oarfish/components/$CV1/$u" rw-r--r-- || fa
 mode_is "$R/usr/libexec" rwxr-xr-x || fail "/usr/libexec mode"
 mode_is "$R/var/lib/oarfish-update" rwx------ || fail "state directory mode"
 mode_is "$R/var/lib/oarfish-broker" rwx------ || fail "the broker's state directory mode (ADR 0014 S3)"
+mode_is "$R/var/lib/oarfish-broker/results" rwxr-s--- || fail "the workers' results folder mode (ADR 0014 A4: 2750)"
 pass "modes: components 0755, helper and broker 0755, the five units 0644, /usr/libexec 0755, /var/lib/oarfish-update and /var/lib/oarfish-broker 0700"
 [ "$(find "$R/opt/oarfish/components/$CV1" -mindepth 1 | wc -l | tr -d ' ')" = 7 ] || fail "components/$CV1 does not hold exactly seven files"
 pass "the new component set holds exactly the seven files"

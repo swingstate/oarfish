@@ -39,8 +39,9 @@ type jobState struct {
 	step    step
 	version string
 	cid     string
-	grant   string   // the session's grant of the administration mode; memory only, never logged
-	differs []string // what the staged release replaces (the stage answer, closed list)
+	grant   string      // the session's grant of the administration mode; memory only, never logged
+	differs []string    // what the staged release replaces (the stage answer, closed list)
+	changes []SetChange // the files the staged set adds, removes or changes in mode (TR1b-2)
 
 	stageRefused bool      // err is the helper's refusal of stage (for the installer view, F1)
 	activated    time.Time // when the helper accepted activate (for the hand-over rule, F4)
@@ -342,6 +343,7 @@ func (u *Updater) applyFlow(j *jobState) *Error {
 	_ = os.RemoveAll(dir) // the staged copy is the helper's; the cache is done
 	u.mu.Lock()
 	j.differs = info.Differs
+	j.changes = info.SetChanges
 	u.mu.Unlock()
 
 	if info.ComponentsDiffer && !confirmed {

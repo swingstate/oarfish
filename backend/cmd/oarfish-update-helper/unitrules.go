@@ -85,6 +85,31 @@ MemoryMax=64M
 TasksMax=16
 Nice=10`
 
+// helperSandboxReadOnlyRun is helperSandbox with /run read-only, after the one
+// writable path (TR1b-2). Only the helper service has it; the recover unit keeps
+// helperSandbox.
+var helperSandboxReadOnlyRun = strings.Replace(helperSandbox, "ReadWritePaths=/opt/oarfish\n", "ReadWritePaths=/opt/oarfish\nReadOnlyPaths=/run\n", 1)
+
+// helperServiceForm is the helper service's canonical form with the given
+// sandbox lines.
+func helperServiceForm(sandbox string) string {
+	return `[Unit]
+Description=
+Documentation=
+OnFailure=oarfish-update-recover.service
+StartLimitIntervalSec=10
+StartLimitBurst=3
+[Service]
+Type=exec
+ExecStart=/usr/libexec/oarfish-update-helper serve
+Restart=on-failure
+RestartSec=1
+SuccessExitStatus=75
+RestartForceExitStatus=75
+RuntimeMaxSec=900
+` + sandbox
+}
+
 // unitForms holds, for each unit of the component set (the three helper units
 // and, since A20, the two broker units), the ordered list of accepted
 // canonical forms. A form is the unit text after normalisation: comment lines
@@ -109,21 +134,9 @@ RemoveOnStop=yes
 [Install]
 WantedBy=sockets.target`},
 
-	unitHelperService: {`[Unit]
-Description=
-Documentation=
-OnFailure=oarfish-update-recover.service
-StartLimitIntervalSec=10
-StartLimitBurst=3
-[Service]
-Type=exec
-ExecStart=/usr/libexec/oarfish-update-helper serve
-Restart=on-failure
-RestartSec=1
-SuccessExitStatus=75
-RestartForceExitStatus=75
-RuntimeMaxSec=900
-` + helperSandbox},
+	// The helper service: the text of TR1b-2 (ReadOnlyPaths=/run, ADR 0014
+	// A2.4) and the one before it, which the previous helper's release ships.
+	unitHelperService: {helperServiceForm(helperSandboxReadOnlyRun), helperServiceForm(helperSandbox)},
 
 	unitRecover: {`[Unit]
 Description=
@@ -335,6 +348,7 @@ var serviceRules = []serviceRule{
 	{"Service", "RuntimeDirectory", true, exactly("oarfish")},
 	{"Service", "RuntimeDirectoryMode", true, exactly("0750")},
 	{"Service", "UMask", true, exactly("0077")},
+	{"Service", "ReadOnlyPaths", false, exactly("/run")}, // TR1b-2; a text without it (the one before) passes
 	{"Service", "NoNewPrivileges", true, exactly("yes")},
 	{"Service", "CapabilityBoundingSet", true, exactly("")},
 	{"Service", "AmbientCapabilities", true, exactly("")},

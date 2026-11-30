@@ -37,6 +37,9 @@ StateDirectory=oarfish-update
 StateDirectoryMode=0700
 # The one directory the helper writes (U10); /etc and /usr stay read-only.
 ReadWritePaths=/opt/oarfish
+# /run is read-only (ADR 0014 A2.4, P-SPK1-1): the helper writes nothing there,
+# systemd makes its socket and reads the grants of the broker.
+ReadOnlyPaths=/run
 
 # Hardening. A root process with an empty capability set.
 NoNewPrivileges=yes

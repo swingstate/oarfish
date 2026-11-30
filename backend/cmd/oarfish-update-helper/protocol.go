@@ -343,13 +343,43 @@ type statusResponse struct {
 // when any of the eight compared files (A20) differs from the installed one, and
 // Differs names them, from the closed list of U2 in its fixed order (D6). Both
 // say that `activate` needs components_confirmed.
+//
+// TR1b-2, additive (ADR 0010 U15 rule 6): SetChanges lists the files the staged
+// component set adds, removes or changes in mode compared with the installed
+// set, by name, with the mode of the new file (of the removed file for a
+// removal). Names and modes only, taken from the signed manifest's set; the
+// service validates them again before it shows them.
 type stageResponse struct {
-	V                int      `json:"v"`
-	OK               bool     `json:"ok"`
-	Version          string   `json:"version"`
-	Commit           string   `json:"commit"`
-	ComponentsDiffer bool     `json:"components_differ"`
-	Differs          []string `json:"differs"`
+	V                int         `json:"v"`
+	OK               bool        `json:"ok"`
+	Version          string      `json:"version"`
+	Commit           string      `json:"commit"`
+	ComponentsDiffer bool        `json:"components_differ"`
+	Differs          []string    `json:"differs"`
+	SetChanges       []setChange `json:"set_changes"`
+}
+
+// setChange is one entry of SetChanges. Change is added, removed or mode; Mode
+// is 0644 or 0755 in four characters.
+type setChange struct {
+	Name   string `json:"name"`
+	Change string `json:"change"`
+	Mode   string `json:"mode"`
+}
+
+const (
+	changeAdded   = "added"
+	changeRemoved = "removed"
+	changeMode    = "mode"
+)
+
+// modeText is the four-character octal spelling of a set file's mode (0644 or
+// 0755; readSet refuses every other mode).
+func modeText(m uint32) string {
+	if m == 0o755 {
+		return "0755"
+	}
+	return "0644"
 }
 
 // activateResponse is the answer to an accepted `activate`: the transaction

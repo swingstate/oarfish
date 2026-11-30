@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"github.com/swingstate/oarfish/backend/internal/relverify"
 	"net"
 	"net/http"
 	"os"
@@ -239,7 +240,8 @@ func TestAuditResultsOfTheHelperCodes(t *testing.T) {
 func FuzzHelperResponse(f *testing.F) {
 	for _, s := range []string{statusAnswer, `{"v":1,"ok":true}` + "\n", `{"v":1,"ok":false,"error":"busy","message":"x"}` + "\n",
 		`{"v":1,"ok":true,"status":"accepted","transaction_id":"00112233445566ff"}` + "\n", "", "\n", "{", `{"v":1,"ok":null}` + "\n",
-		`{"v":1,"ok":false,"error":"installer_required","differs":["oarfish.service"]}` + "\n"} {
+		`{"v":1,"ok":false,"error":"installer_required","differs":["oarfish.service"]}` + "\n",
+		`{"v":1,"ok":true,"version":"1.2.3","commit":"","components_differ":true,"differs":[],"set_changes":[{"name":"oarfish-worker","change":"added","mode":"0755"},{"name":"<b>","change":"x","mode":"1"}]}` + "\n"} {
 		f.Add([]byte(s))
 	}
 	f.Fuzz(func(t *testing.T, ans []byte) {
@@ -257,6 +259,19 @@ func FuzzHelperResponse(f *testing.F) {
 		}
 		if id, e := h.Activate(ctx, "1.2.3", "0123456789abcdef", false, ""); e == nil && !idPattern.MatchString(id) {
 			t.Fatalf("accepted transaction id %q", id)
+		}
+		if si, e := h.Stage(ctx, "1.2.3", "0123456789abcdef"); e == nil {
+			if si.SetChanges == nil || len(si.SetChanges) > maxSetChanges {
+				t.Fatalf("set changes: %d entries", len(si.SetChanges))
+			}
+			names := map[string]bool{}
+			for _, c := range si.SetChanges {
+				if !relverify.ValidSetName(c.Name) || names[c.Name] || (c.Mode != "0644" && c.Mode != "0755") ||
+					(c.Change != "added" && c.Change != "removed" && c.Change != "mode") {
+					t.Fatalf("accepted the set change %+v", c)
+				}
+				names[c.Name] = true
+			}
 		}
 		if _, e := h.Stage(ctx, "1.2.3", "0123456789abcdef"); e != nil {
 			for _, d := range e.Differs {

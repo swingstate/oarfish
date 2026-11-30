@@ -552,8 +552,8 @@ func TestErrorAnswersCarryNoNames(t *testing.T) {
 			t.Fatalf("%s: %v %v", c, m, err)
 		}
 	}
-	raw := string(encode(stageResponse{V: protocolMax, OK: true, Version: "1.2.3", Commit: testCommit, ComponentsDiffer: true, Differs: []string{"oarfish-update-helper", "oarfish.service"}}))
-	want := `{"v":3,"ok":true,"version":"1.2.3","commit":"` + testCommit + `","components_differ":true,"differs":["oarfish-update-helper","oarfish.service"]}` + "\n"
+	raw := string(encode(stageResponse{V: protocolMax, OK: true, Version: "1.2.3", Commit: testCommit, ComponentsDiffer: true, Differs: []string{"oarfish-update-helper", "oarfish.service"}, SetChanges: []setChange{{"oarfish-worker", changeAdded, "0755"}}}))
+	want := `{"v":3,"ok":true,"version":"1.2.3","commit":"` + testCommit + `","components_differ":true,"differs":["oarfish-update-helper","oarfish.service"],"set_changes":[{"name":"oarfish-worker","change":"added","mode":"0755"}]}` + "\n"
 	if raw != want {
 		t.Fatalf("got %s", raw)
 	}
