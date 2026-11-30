@@ -7,6 +7,7 @@
   import Login from './pages/Login.svelte';
   import PowerStatus from './pages/PowerStatus.svelte';
   import Setup from './pages/Setup.svelte';
+  import { takeSetupToken } from './lib/setupLink';
   import { t } from './lib/i18n';
   import { fetchSession, logout, onSessionLost, sessionUser, type SessionInfo } from './lib/session';
   import { onPowerAccepted, type PowerAction } from './lib/power';
@@ -16,6 +17,8 @@
   // Nothing of the app is shown before the session state is known (ADR 0009):
   // first "checking", then setup, login or the app.
   type Phase = 'checking' | 'unreachable' | 'setup' | 'login' | 'app';
+  // The fragment of a setup link leaves the address bar at once (ADR 0012 N4).
+  const linkToken = takeSetupToken();
   let phase = $state<Phase>('checking');
   let loginNotice = $state<'expired' | 'loggedOut' | null>(null);
   let username = $state('');
@@ -120,7 +123,7 @@
 {:else}
   <AuthShell>
     {#if phase === 'setup'}
-      <Setup onAuthenticated={authenticated} />
+      <Setup onAuthenticated={authenticated} {linkToken} />
     {:else if phase === 'login'}
       <Login notice={loginNotice} onAuthenticated={authenticated} />
     {:else if phase === 'unreachable'}
