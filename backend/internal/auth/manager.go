@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/swingstate/oarfish/backend/internal/clock"
@@ -57,6 +58,8 @@ type Manager struct {
 	store    *AccountStore
 	clock    clock.Clock
 
+	hashOK atomic.Bool // one run on the dummy hash succeeded since the start
+
 	mu      sync.Mutex
 	account *Account    // nil while setup is required
 	setup   *SetupToken // non-nil exactly while account is nil
@@ -98,6 +101,38 @@ func Open(cfg Config) (*Manager, error) {
 		return nil, fmt.Errorf("remove the stale setup token: %w", err)
 	}
 	return m, nil
+}
+
+// SelfTest runs the hash once on the dummy hash, off the request path, and
+// remembers that it worked (ADR 0012 N9, criterion 4). Call it once at start.
+func (m *Manager) SelfTest(ctx context.Context) {
+	if m.hasher.SelfTest(ctx) {
+		m.hashOK.Store(true)
+	}
+}
+
+// HashReady says that the self-test succeeded since the start.
+func (m *Manager) HashReady() bool { return m.hashOK.Load() }
+
+// HashRuns is the number of hashes this process has made.
+func (m *Manager) HashRuns() uint64 { return m.hasher.Runs() }
+
+// AccountFileOK reads the account file again and says whether it parses. While
+// no account exists there is no file to parse, and the answer is yes only if
+// there is still none.
+func (m *Manager) AccountFileOK() bool {
+	m.mu.Lock()
+	acc := m.account
+	m.mu.Unlock()
+	exists, err := securefile.CheckFile(m.store.path)
+	if err != nil {
+		return false
+	}
+	if !exists {
+		return acc == nil
+	}
+	_, err = readAccount(m.store.path)
+	return err == nil
 }
 
 // Sessions is the session store.

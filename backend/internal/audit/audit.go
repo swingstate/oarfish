@@ -90,6 +90,11 @@ const (
 	AdminOpened Action = "admin_opened"
 	AdminClosed Action = "admin_closed"
 	AdminFailed Action = "admin_failed" // aggregated
+
+	// The commit-confirmed settings (ADR 0012 N8), target settings.
+	SettingChanged    Action = "setting_changed"
+	SettingConfirmed  Action = "setting_confirmed"
+	SettingRolledBack Action = "setting_rolled_back"
 )
 
 // Target is what the action was about. The set is closed.
@@ -201,6 +206,11 @@ const (
 	AdminRequired Result = "admin_required"
 	TooEarly      Result = "too_early"
 	TooManyGrants Result = "too_many_grants"
+	// PathRequired: a settings change that needs another way in (LAN off from a
+	// LAN session, ADR 0012 N8). Pending: another change is waiting for its
+	// confirmation.
+	PathRequired Result = "path_required"
+	Pending      Result = "change_pending"
 )
 
 // PowerResult maps the code a power request ended with (a broker code of ADR
@@ -266,7 +276,8 @@ var (
 		PasswordChanged: true, PasswordChangeFailed: true, RequestRejected: true,
 		UpdateStarted: true, UpdateFinished: true,
 		ServiceStart: true, ServiceStop: true, ServiceRestart: true,
-		SystemReboot: true, SystemPoweroff: true, AdminOpened: true, AdminClosed: true, AdminFailed: true}
+		SystemReboot: true, SystemPoweroff: true, AdminOpened: true, AdminClosed: true, AdminFailed: true,
+		SettingChanged: true, SettingConfirmed: true, SettingRolledBack: true}
 	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
@@ -281,7 +292,8 @@ var (
 		UnitInvalid: true, UnitUnknown: true, UnitNotCanonical: true, UnitDenied: true, UnitMasked: true,
 		UnitTransient: true, UnitOneshot: true, UnitTemplate: true, RefusedByUnit: true, OperationNotOffered: true,
 		AlreadyInState: true, JobFailed: true, Timeout: true, StateUnexpected: true,
-		UpdateRunning: true, AlreadyRequested: true, AdminRequired: true, TooEarly: true, TooManyGrants: true}
+		UpdateRunning: true, AlreadyRequested: true, AdminRequired: true, TooEarly: true, TooManyGrants: true,
+		PathRequired: true, Pending: true}
 	// A user is the account name (the rule of auth.ValidateUsername) or "-".
 	// An update target is update/<version>, the version regex of ADR 0010 U2 and
 	// at most 64 characters (A6).

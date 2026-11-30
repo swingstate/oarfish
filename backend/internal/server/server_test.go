@@ -100,7 +100,7 @@ func TestReadyz(t *testing.T) {
 	}
 	am, log, dev := fx.auth.m, fx.audit, fakeDevice{id: "generic"}
 	ok := full(assets, WithAuth(am), WithAudit(log), WithDevice(dev))
-	if ok.Code != http.StatusOK || strings.TrimSpace(ok.Body.String()) != `{"status":"ok"}` {
+	if ok.Code != http.StatusOK || !strings.HasPrefix(strings.TrimSpace(ok.Body.String()), `{"status":"ok"`) {
 		t.Fatalf("ready: %d %s", ok.Code, ok.Body)
 	}
 	for name, r := range map[string]*httptest.ResponseRecorder{

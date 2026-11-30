@@ -24,6 +24,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 	"github.com/swingstate/oarfish/backend/internal/clock"
 	"github.com/swingstate/oarfish/backend/internal/lanaddr"
+	"github.com/swingstate/oarfish/backend/internal/lanset"
 	"github.com/swingstate/oarfish/backend/internal/metrics"
 	"github.com/swingstate/oarfish/backend/internal/platform/detector"
 	"github.com/swingstate/oarfish/backend/internal/platform/hardware"
@@ -31,7 +32,6 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/platform/source"
 	"github.com/swingstate/oarfish/backend/internal/server"
 	"github.com/swingstate/oarfish/backend/internal/services"
-	"github.com/swingstate/oarfish/backend/internal/settings"
 	"github.com/swingstate/oarfish/backend/internal/tlscert"
 	"github.com/swingstate/oarfish/backend/internal/trustkey"
 	"github.com/swingstate/oarfish/backend/internal/updater"
@@ -94,6 +94,9 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("audit: %w", err)
 	}
+	// One hash on the dummy hash, off the request path: /readyz reports that it
+	// ran (ADR 0012 N9, criterion 4).
+	go am.SelfTest(ctx)
 	// The audit buffer is written on every way out of run, including SIGTERM
 	// and SIGINT (systemctl stop), which end the select below.
 	defer auditLog.Close()
@@ -172,37 +175,40 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	// action job, the sessions and the open event streams; no logind.
 	power := server.PowerConfig{Broker: broker, Updates: upd, Services: svc, Views: sampler.Clients}
 
-	// LAN access (ADR 0012, TR1c-1). The settings file decides; an absent or
-	// doubtful file is off. The loopback listener below stays as it is.
-	st, err := settings.Load(stateDir)
-	if err != nil {
-		log.Warn("the settings file is not usable; LAN access stays off", "error", err.Error())
-	}
-	var lan *server.LAN
+	// LAN access (ADR 0012, TR1c-1 and TR1c-3). The settings file decides, and
+	// a change that was never confirmed is rolled back here, before any
+	// listener opens (N8). An absent or doubtful file is off. The loopback
+	// listener below stays as it is.
 	gate := server.NewGate(server.DefaultGateLimits)
+	var srv *http.Server
+	tlsDir := filepath.Join(stateDir, "tls")
+	rt := &server.LANRuntime{
+		Context: ctx,
+		OpenKeys: func() (server.KeyManager, error) {
+			return tlscert.Open(tlscert.Config{Dir: tlsDir, Floor: version.BuildDate()})
+		},
+		Open: func(k server.KeyManager) (*server.LAN, error) {
+			return server.NewLAN(server.LANConfig{
+				Addrs: lanaddr.Host(), Certs: k, Handler: srv.Handler, Gate: gate,
+				Log: func(msg string, args ...any) { log.Info(msg, args...) },
+			}), nil
+		},
+	}
+	ctl, err := lanset.Open(lanset.Config{
+		StateDir: stateDir, Net: rt, Audit: auditLog.Record,
+		Log: func(msg string, args ...any) { log.Warn(msg, args...) },
+	})
+	if err != nil {
+		return fmt.Errorf("settings: %w", err)
+	}
+	if ctl.RolledBackAtStart() {
+		log.Warn("a change of the LAN setting was not confirmed and has been taken back")
+	}
 
-	srv := server.New(addr, server.NewHandler(web.Assets(),
+	srv = server.New(addr, server.NewHandler(web.Assets(),
 		server.WithDevice(dev), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
 		server.WithServices(svc), server.WithPower(power), server.WithAdmin(mode),
-		server.WithLAN(func() server.LANStatus {
-			if lan == nil {
-				return server.NoLAN()
-			}
-			return lan.Status()
-		})))
-
-	if st.LAN {
-		certs, err := tlscert.Open(tlscert.Config{Dir: filepath.Join(stateDir, "tls"), Floor: version.BuildDate()})
-		if err != nil {
-			// No key, no LAN: the service goes on over loopback.
-			log.Error("the certificate store is not usable; LAN access stays off", "error", err.Error())
-		} else {
-			lan = server.NewLAN(server.LANConfig{
-				Addrs: lanaddr.Host(), Certs: certs, Handler: srv.Handler, Gate: gate,
-				Log: func(msg string, args ...any) { log.Info(msg, args...) },
-			})
-		}
-	}
+		server.WithLAN(rt.Status), server.WithSettings(ctl)))
 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -210,10 +216,16 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(server.GateLoopback(ln, gate)) }()
-	if lan != nil {
-		go lan.Run(ctx)
+	lanOn := false
+	if ctl.State().LAN {
+		if err := rt.Enable(); err != nil {
+			// No key, no LAN: the service goes on over loopback.
+			log.Error("the certificate store is not usable; LAN access stays off", "error", err.Error())
+		} else {
+			lanOn = true
+		}
 	}
-	log.Info("oarfish listening", "addr", addr, "lan", lan != nil, "version", version.Version, "commit", version.Commit)
+	log.Info("oarfish listening", "addr", addr, "lan", lanOn, "version", version.Version, "commit", version.Commit)
 
 	select {
 	case err := <-errc:
@@ -224,9 +236,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	log.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if lan != nil {
-		_ = lan.Shutdown(shutdownCtx)
-	}
+	_ = rt.Shutdown(shutdownCtx)
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return err
 	}

@@ -206,6 +206,25 @@ func (l *LAN) Status() LANStatus {
 	return st
 }
 
+// Names are the names the certificate has to carry now: the host name and the
+// LAN addresses of the last read.
+func (l *LAN) Names() tlscert.Names {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return tlscert.Names{Host: l.last.Hostname, Addrs: append([]netip.Addr(nil), l.last.LAN...)}
+}
+
+// Close closes every listener and the connections they hold at once. The
+// supervisor opens them again at its next Sync.
+func (l *LAN) Close() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for a, s := range l.open {
+		_ = s.srv.Close()
+		delete(l.open, a)
+	}
+}
+
 // Shutdown closes every listener and waits for open requests until ctx ends.
 func (l *LAN) Shutdown(ctx context.Context) error {
 	l.mu.Lock()
