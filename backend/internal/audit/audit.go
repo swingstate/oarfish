@@ -44,6 +44,22 @@ const (
 	maxBuffered     = 64 << 10
 )
 
+// The second ring (ADR 0012 N7 "Audit flood", ADR 0009 A4 as amended): what a
+// client without a session can cause (login_failed, request_rejected) goes to
+// rejected.jsonl, 2 files of 256 KiB, so a flood never rotates an
+// administrative action out of the main ring. The window of a kind grows from
+// one minute to 15 minutes after five windows in a row.
+const (
+	RejectedFileName    = "rejected.jsonl"
+	RejectedMaxFileSize = 256 << 10
+	RejectedFiles       = 2
+	GrownWindow         = 15 * time.Minute
+	WindowsBeforeGrowth = 5
+)
+
+// rejectedActions are the actions of the second ring.
+var rejectedActions = map[Action]bool{LoginFailed: true, RequestRejected: true}
+
 // Action is what happened. The set is closed.
 type Action string
 
@@ -88,6 +104,14 @@ const (
 	TargetDevice   Target = "device"
 	TargetMetrics  Target = "metrics"
 	TargetEvents   Target = "events"
+	// The fixed targets of the routes that had none (ADR 0012 N7 item 10, ADR
+	// 0009 E7 as amended): a refused request is recorded with the target of its
+	// route, never with a host name or an address. TargetSettings is for the
+	// settings route of TR1c-3.
+	TargetUpdate   Target = "update"
+	TargetServices Target = "services"
+	TargetPower    Target = "power"
+	TargetSettings Target = "settings"
 	// TargetSystem is the target of a power action (A7, step G7.5).
 	TargetSystem Target = "system"
 	// TargetAdmin is the target of the administration mode (ADR 0014 S10).
@@ -245,7 +269,8 @@ var (
 		SystemReboot: true, SystemPoweroff: true, AdminOpened: true, AdminClosed: true, AdminFailed: true}
 	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true,
-		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true}
+		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
+		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true}
 	results = map[Result]bool{Success: true, InvalidCredentials: true, InvalidSetupToken: true, RateLimited: true,
 		WrongPassword: true, PolicyRejected: true, Failed: true, HostRejected: true, OriginRejected: true, CSRFFailed: true,
 		Busy: true, SignatureInvalid: true, ChecksumMismatch: true, ManifestInvalid: true, DowngradeRefused: true,
@@ -328,6 +353,16 @@ type aggKey struct {
 type aggregate struct {
 	first entry
 	count int
+	timer clock.Timer // the second ring: the window of this kind
+}
+
+// kindState is what the second ring remembers of a kind between its windows:
+// how many windows in a row had events, how long the next window is, and when
+// the last one closed.
+type kindState struct {
+	runs     int
+	window   time.Duration
+	closedAt time.Time
 }
 
 // auditFile is what write needs of the open audit file. *os.File is one; the
@@ -353,6 +388,13 @@ type Log struct {
 	warn     func(msg string)
 	openFile func(path string) (auditFile, error)
 
+	base    string // file name of this ring
+	maxSize int64
+	files   int
+	grow    bool // windows per kind that grow (the second ring)
+	rej     *Log // the second ring; nil in the second ring itself
+	kinds   map[aggKey]*kindState
+
 	mu         sync.Mutex
 	buf        bytes.Buffer
 	flushTimer clock.Timer
@@ -374,17 +416,28 @@ func Open(stateDir string, c clock.Clock, warn func(msg string)) (*Log, error) {
 	if err := securefile.EnsureDir(dir); err != nil {
 		return nil, err
 	}
-	l := &Log{dir: dir, clock: c, warn: warn, openFile: openAuditFile, aggs: map[aggKey]*aggregate{}}
-	for i := 0; i < Files; i++ {
-		if _, err := securefile.CheckFile(l.file(i)); err != nil {
-			return nil, err
+	if c == nil {
+		c = clock.System()
+	}
+	if warn == nil {
+		warn = func(string) {}
+	}
+	newRing := func(base string, maxSize int64, files int, grow bool) (*Log, error) {
+		l := &Log{dir: dir, clock: c, warn: warn, openFile: openAuditFile, aggs: map[aggKey]*aggregate{},
+			base: base, maxSize: maxSize, files: files, grow: grow, kinds: map[aggKey]*kindState{}}
+		for i := 0; i < files; i++ {
+			if _, err := securefile.CheckFile(l.file(i)); err != nil {
+				return nil, err
+			}
 		}
+		return l, nil
 	}
-	if l.clock == nil {
-		l.clock = clock.System()
+	l, err := newRing(FileName, MaxFileSize, Files, false)
+	if err != nil {
+		return nil, err
 	}
-	if l.warn == nil {
-		l.warn = func(string) {}
+	if l.rej, err = newRing(RejectedFileName, RejectedMaxFileSize, RejectedFiles, true); err != nil {
+		return nil, err
 	}
 	return l, nil
 }
@@ -392,9 +445,9 @@ func Open(stateDir string, c clock.Clock, warn func(msg string)) (*Log, error) {
 // file is audit.jsonl for 0 and audit.jsonl.<i> for the rotated files.
 func (l *Log) file(i int) string {
 	if i == 0 {
-		return filepath.Join(l.dir, FileName)
+		return filepath.Join(l.dir, l.base)
 	}
-	return filepath.Join(l.dir, FileName+"."+strconv.Itoa(i))
+	return filepath.Join(l.dir, l.base+"."+strconv.Itoa(i))
 }
 
 // Record adds an event. It only appends to memory and never waits for disk.
@@ -402,6 +455,9 @@ func (l *Log) Record(e Event) { l.record(e) }
 
 // record adds an event to memory and reports whether it was taken.
 func (l *Log) record(e Event) bool {
+	if l.rej != nil && rejectedActions[e.Action] {
+		return l.rej.record(e)
+	}
 	if e.validate() != nil {
 		l.mu.Lock()
 		l.dropped++
@@ -456,11 +512,49 @@ func (l *Log) aggregateLocked(en entry) {
 		a.count++
 		return
 	}
-	l.aggs[k] = &aggregate{first: en, count: 1}
+	a := &aggregate{first: en, count: 1}
+	l.aggs[k] = a
 	l.aggOrder = append(l.aggOrder, k)
+	if l.grow {
+		now := l.clock.Now()
+		st := l.kinds[k]
+		if st == nil {
+			st = &kindState{window: AggregateWindow}
+			l.kinds[k] = st
+		} else if now.Sub(st.closedAt) > st.window {
+			*st = kindState{window: AggregateWindow} // a quiet window passed: start again
+		}
+		a.timer = l.clock.AfterFunc(st.window, func() { l.closeKind(k, a) })
+		return
+	}
 	if l.aggTimer == nil {
 		l.aggTimer = l.clock.AfterFunc(AggregateWindow, l.closeWindow)
 	}
+}
+
+// closeKind ends the window of one kind in the second ring. After
+// WindowsBeforeGrowth windows in a row the next ones are GrownWindow long.
+func (l *Log) closeKind(k aggKey, a *aggregate) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.aggs[k] != a {
+		return // already written by Close
+	}
+	a.first.Count = a.count
+	l.appendLocked(a.first)
+	delete(l.aggs, k)
+	for i, o := range l.aggOrder {
+		if o == k {
+			l.aggOrder = append(l.aggOrder[:i], l.aggOrder[i+1:]...)
+			break
+		}
+	}
+	st := l.kinds[k]
+	st.runs++
+	if st.runs >= WindowsBeforeGrowth {
+		st.window = GrownWindow
+	}
+	st.closedAt = l.clock.Now()
 }
 
 func (l *Log) closeWindow() {
@@ -473,6 +567,9 @@ func (l *Log) closeWindow() {
 func (l *Log) emitAggregatesLocked() {
 	for _, k := range l.aggOrder {
 		a := l.aggs[k]
+		if a.timer != nil {
+			a.timer.Stop()
+		}
 		a.first.Count = a.count
 		l.appendLocked(a.first)
 	}
@@ -501,7 +598,12 @@ func (l *Log) appendLocked(en entry) bool {
 
 // Flush writes the buffer to the file, rotating first when the file would
 // pass MaxFileSize. Aggregation windows that are still open stay open.
-func (l *Log) Flush() { l.flush(false) }
+func (l *Log) Flush() {
+	l.flush(false)
+	if l.rej != nil {
+		l.rej.flush(false)
+	}
+}
 
 // flush is Flush; with sync it also fsyncs audit.jsonl after the write, even
 // when the buffer is empty (a concurrent flush may have taken the entry; the
@@ -552,7 +654,7 @@ func (l *Log) write(data []byte, sync bool) error {
 		n := bytes.IndexByte(data, '\n') + 1
 		line := data[:n]
 		data = data[n:]
-		if size > 0 && size+int64(len(line)) > MaxFileSize {
+		if size > 0 && size+int64(len(line)) > l.maxSize {
 			if f != nil {
 				if err := f.Close(); err != nil {
 					return err
@@ -594,7 +696,7 @@ func (l *Log) write(data []byte, sync bool) error {
 
 // rotate shifts audit.jsonl to .1, .1 to .2 and .2 to .3; the old .3 is gone.
 func (l *Log) rotate() error {
-	for i := Files - 1; i > 0; i-- {
+	for i := l.files - 1; i > 0; i-- {
 		if err := os.Rename(l.file(i-1), l.file(i)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
@@ -629,6 +731,9 @@ func (l *Log) Close() {
 	l.closed = true
 	l.mu.Unlock()
 	l.Flush()
+	if l.rej != nil {
+		l.rej.Close()
+	}
 }
 
 // Stats are the counters of dropped events and failed writes.
@@ -637,6 +742,12 @@ type Stats struct{ Failures, Dropped int }
 // Stats returns the counters.
 func (l *Log) Stats() Stats {
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	return Stats{Failures: l.failures, Dropped: l.dropped}
+	st := Stats{Failures: l.failures, Dropped: l.dropped}
+	l.mu.Unlock()
+	if l.rej != nil {
+		r := l.rej.Stats()
+		st.Failures += r.Failures
+		st.Dropped += r.Dropped
+	}
+	return st
 }

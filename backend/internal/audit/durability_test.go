@@ -51,9 +51,9 @@ var (
 		{User: "admin-test", Action: SetupCompleted, Target: TargetSetup, Result: Success},
 	}
 	aggregatedEvents = []Event{
-		{User: NoUser, Action: LoginFailed, Target: TargetSession, Result: InvalidCredentials},
-		{User: NoUser, Action: LoginFailed, Target: TargetSession, Result: RateLimited},
-		{User: NoUser, Action: RequestRejected, Target: TargetPassword, Result: CSRFFailed},
+		{User: NoUser, Action: AdminFailed, Target: TargetSession, Result: InvalidCredentials},
+		{User: NoUser, Action: AdminFailed, Target: TargetSession, Result: RateLimited},
+		{User: NoUser, Action: AdminFailed, Target: TargetPassword, Result: CSRFFailed},
 	}
 )
 

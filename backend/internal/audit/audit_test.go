@@ -134,11 +134,11 @@ func TestFlushTiming(t *testing.T) {
 func TestFailedLoginsAndRejectionsAreAggregated(t *testing.T) {
 	f := newFixture(t)
 	for i := 0; i < 25; i++ {
-		f.log.Record(Event{User: NoUser, Action: LoginFailed, Target: TargetSession, Result: InvalidCredentials, CorrelationID: cid})
+		f.log.Record(Event{User: NoUser, Action: AdminFailed, Target: TargetSession, Result: InvalidCredentials, CorrelationID: cid})
 	}
 	for i := 0; i < 3; i++ {
-		f.log.Record(Event{User: NoUser, Action: LoginFailed, Target: TargetSession, Result: RateLimited, CorrelationID: cid})
-		f.log.Record(Event{User: NoUser, Action: RequestRejected, Target: TargetPassword, Result: CSRFFailed, CorrelationID: cid})
+		f.log.Record(Event{User: NoUser, Action: AdminFailed, Target: TargetSession, Result: RateLimited, CorrelationID: cid})
+		f.log.Record(Event{User: NoUser, Action: AdminFailed, Target: TargetPassword, Result: CSRFFailed, CorrelationID: cid})
 	}
 	f.clock.Advance(AggregateWindow + FlushDelay)
 	got := f.lines(t, FileName)
@@ -152,11 +152,11 @@ func TestFailedLoginsAndRejectionsAreAggregated(t *testing.T) {
 			t.Errorf("entry %v", e)
 		}
 	}
-	if counts["login_failed/invalid_credentials"] != 25 || counts["login_failed/rate_limited"] != 3 || counts["request_rejected/csrf_failed"] != 3 {
+	if counts["admin_failed/invalid_credentials"] != 25 || counts["admin_failed/rate_limited"] != 3 || counts["admin_failed/csrf_failed"] != 3 {
 		t.Errorf("counts = %v", counts)
 	}
 	// The next failure opens a new window.
-	f.log.Record(Event{User: NoUser, Action: LoginFailed, Target: TargetSession, Result: InvalidCredentials, CorrelationID: cid})
+	f.log.Record(Event{User: NoUser, Action: AdminFailed, Target: TargetSession, Result: InvalidCredentials, CorrelationID: cid})
 	f.clock.Advance(AggregateWindow + FlushDelay)
 	if n := len(f.lines(t, FileName)); n != 4 {
 		t.Fatalf("%d entries after a second window, want 4", n)
@@ -215,7 +215,7 @@ func TestRotationAndCap(t *testing.T) {
 func TestCloseWritesEverything(t *testing.T) {
 	f := newFixture(t)
 	f.log.Record(Event{User: "admin-test", Action: Logout, Target: TargetSession, Result: Success, CorrelationID: cid})
-	f.log.Record(Event{User: NoUser, Action: LoginFailed, Target: TargetSession, Result: InvalidCredentials, CorrelationID: cid})
+	f.log.Record(Event{User: NoUser, Action: AdminFailed, Target: TargetSession, Result: InvalidCredentials, CorrelationID: cid})
 	f.log.Close()
 	if n := len(f.lines(t, FileName)); n != 2 {
 		t.Fatalf("%d lines after Close, want 2", n)
