@@ -5,6 +5,7 @@
 // never shown raw.
 import { durationText } from './updateErrors';
 import { fmt, has, msg, t } from './i18n';
+import { overLoopback } from './reach';
 import { activeStates, criticalKinds, startModes } from './services';
 
 /** The codes of a finished action and of the action route, each with a sentence. */
@@ -46,7 +47,9 @@ export function startModeText(mode: string): string {
 
 /** The note of a critical kind, or null for a kind this version does not know. */
 export function criticalNote(kind: string): string | null {
-  return known(criticalKinds, kind) ? msg(`actCritical.${kind}`) : null;
+  if (!known(criticalKinds, kind)) return null;
+  // The sentence about an SSH tunnel is true only for a page opened over loopback.
+  return msg(kind === 'ssh' && !overLoopback() ? 'actCritical.sshLan' : `actCritical.${kind}`);
 }
 
 /** The short name of a critical kind for the row; an unknown kind gets the generic word. */

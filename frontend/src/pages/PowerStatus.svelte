@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { t } from '../lib/i18n';
+  import { overLoopback } from '../lib/reach';
   import { probeHealth, type PowerAction } from '../lib/power';
 
   // ADR 0011 B6; docs/UI.md, "Restart and shutdown". After an accepted request
@@ -87,7 +88,7 @@
   {#if phase === 'back'}
     <p><a href={signInHref} onclick={stop} data-testid="pwr-sign-in">{t.pwrSignIn}</a></p>
   {/if}
-  <p data-testid="pwr-status-tunnel">{phase === 'back' ? t.pwrTunnelBack : t.pwrTunnel}</p>
+  <p data-testid="pwr-status-tunnel">{#if overLoopback()}{phase === 'back' ? t.pwrTunnelBack : t.pwrTunnel}{:else}{phase === 'back' ? t.pwrReconnectBack : t.pwrReconnect}{/if}</p>
 </div>
 
 <style>
