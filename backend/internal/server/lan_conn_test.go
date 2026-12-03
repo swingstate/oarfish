@@ -302,6 +302,50 @@ func TestTLSListenerHandshakeLimits(t *testing.T) {
 	c.Close()
 }
 
+// ADR 0012 N7 item 7: LAN clients that hang in their handshake hold all the
+// handshake places, and the helper's probe from an own address still gets TLS.
+func TestOwnAddressHandshakeWithFullPlaces(t *testing.T) {
+	lim := DefaultGateLimits
+	lim.HandshakeTimeout = 30 * time.Second // the silent clients stay for the whole test
+	fl := newFakeListener()
+	g := NewGate(lim)
+	g.SetOwn([]netip.Addr{addr("192.168.0.7")})
+	ln := TLSListener(fl, testCerts(t).TLSConfig(), g)
+	defer ln.Close()
+
+	for i := 0; i < lim.Handshakes; i++ {
+		c := fl.from("192.168.0.7" + itoaT(i))
+		defer c.Close()
+	}
+	extra := fl.from("192.168.0.80")
+	defer extra.Close()
+	if !closedWithin(extra, 2*time.Second) {
+		t.Fatal("the handshake places are not full")
+	}
+
+	for _, src := range []string{"192.168.0.7", "127.0.0.1"} {
+		c := fl.from(src)
+		defer c.Close()
+		_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+		tc := tls.Client(c, &tls.Config{InsecureSkipVerify: true})
+		accepted := make(chan net.Conn, 1)
+		go func() {
+			if s, err := ln.Accept(); err == nil {
+				accepted <- s
+			}
+		}()
+		if err := tc.Handshake(); err != nil {
+			t.Fatalf("no TLS from the own address %s while LAN handshakes hang: %v", src, err)
+		}
+		select {
+		case s := <-accepted:
+			defer s.Close()
+		case <-time.After(5 * time.Second):
+			t.Fatalf("the connection from %s was not returned", src)
+		}
+	}
+}
+
 // ADR 0012 N1: plain HTTP sent to the HTTPS port gets one fixed line that names
 // https://, with no cookie, no redirect and no device data.
 func TestTLSListenerPlainHTTP(t *testing.T) {

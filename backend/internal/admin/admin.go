@@ -33,6 +33,9 @@ type Broker interface {
 // trusts the service of that moment (ADR 0014 S3, stated).
 type Account interface {
 	ConfirmPassword(ctx context.Context, s *auth.Session, password string) error
+	// Matches checks the password without counting it, after the broker has
+	// refused it.
+	Matches(ctx context.Context, password string) (bool, error)
 }
 
 // Config is what New needs. Audit and NewID may be nil in tests.
@@ -65,7 +68,8 @@ func New(cfg Config) *Mode {
 
 // Error is a refusal of the broker or the service's own unavailable. Code is a
 // closed word: wrong_password, rate_limited, too_many_grants, unavailable,
-// bad_request or internal.
+// bad_request, internal or verifier_mismatch (the password is the account's and
+// the broker refuses it).
 type Error struct {
 	Code        string
 	RetryAfterS int
@@ -80,8 +84,9 @@ func (e *Error) Is(target error) bool {
 }
 
 var (
-	ErrUnavailable = &Error{Code: "unavailable"}
-	ErrNotOpen     = errors.New("administration mode is not open")
+	ErrUnavailable      = &Error{Code: "unavailable"}
+	ErrVerifierMismatch = &Error{Code: "verifier_mismatch"}
+	ErrNotOpen          = errors.New("administration mode is not open")
 )
 
 // available is the check before every call: a stat of the broker's socket.
@@ -147,6 +152,11 @@ func (m *Mode) Open(ctx context.Context, s *auth.Session, password, cid string) 
 	}
 	if a.Code != brokerclient.CodeSuccess {
 		e, res := failure(a)
+		if a.Code == brokerclient.CodeWrongPassword {
+			if ok, err := m.cfg.Account.Matches(ctx, password); err == nil && ok {
+				e, res = ErrVerifierMismatch, audit.Failed
+			}
+		}
 		m.record(s.Username, audit.AdminFailed, res, cid)
 		return time.Time{}, e
 	}
@@ -241,8 +251,11 @@ func (m *Mode) Enroll(ctx context.Context, password, cid string) error {
 	return e
 }
 
-// Change replaces the verifier after the service has changed the account's
-// password: the broker checks the old one, deletes every grant and stores the
+// Change replaces the verifier, before the service stores the account's new
+// password (ADR 0014 TP6, A5) and, with the passwords swapped, to take that back
+// when the account could not be stored. The caller has checked oldPassword
+// against the account, so a broker that refuses it is ErrVerifierMismatch. The
+// broker checks the old one, deletes every grant and stores the
 // new one. A broker without a verifier gets the new password enrolled. The
 // grant of the session is forgotten here as well.
 func (m *Mode) Change(ctx context.Context, s *auth.Session, oldPassword, newPassword, cid string) error {
@@ -258,6 +271,9 @@ func (m *Mode) Change(ctx context.Context, s *auth.Session, oldPassword, newPass
 		return m.Enroll(ctx, newPassword, cid)
 	}
 	e, res := failure(a)
+	if a.Code == brokerclient.CodeWrongPassword {
+		e, res = ErrVerifierMismatch, audit.Failed
+	}
 	m.record(s.Username, audit.AdminFailed, res, cid)
 	return e
 }

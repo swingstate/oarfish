@@ -18,7 +18,8 @@ type GateLimits struct {
 	LANTotal int
 	// PerSource is the number of open connections of one source address.
 	PerSource int
-	// Handshakes is the number of TLS handshakes at a time.
+	// Handshakes is the number of TLS handshakes of LAN sources at a time. Own
+	// addresses take none of these places; the Reserve bounds them.
 	Handshakes int
 	// HandshakeTimeout bounds one handshake.
 	HandshakeTimeout time.Duration
@@ -92,20 +93,28 @@ func (g *Gate) AdmitLoopback() (release func(), ok bool) { return g.admitReserve
 // other source must be private (a router that forwards the port is the common
 // case this refuses, TL6) and must be within the total and the per-source bound.
 func (g *Gate) AdmitLAN(src netip.Addr) (release func(), ok bool) {
+	release, _, ok = g.admitLAN(src)
+	return release, ok
+}
+
+// admitLAN is AdmitLAN and also says whether the source counted as the device's
+// own, decided once so that the reserve and the handshake rule agree.
+func (g *Gate) admitLAN(src netip.Addr) (release func(), own, ok bool) {
 	src = src.Unmap()
 	g.mu.Lock()
-	own := src.IsLoopback() || g.own[src]
+	own = src.IsLoopback() || g.own[src]
 	g.mu.Unlock()
 	if own {
-		return g.admitReserve()
+		release, ok = g.admitReserve()
+		return release, true, ok
 	}
 	if !g.allowSource(src) {
-		return nil, false
+		return nil, false, false
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.lan >= g.lim.LANTotal || g.perSource[src] >= g.lim.PerSource {
-		return nil, false
+		return nil, false, false
 	}
 	g.lan++
 	g.perSource[src]++
@@ -116,7 +125,7 @@ func (g *Gate) AdmitLAN(src netip.Addr) (release func(), ok bool) {
 		if g.perSource[src]--; g.perSource[src] <= 0 {
 			delete(g.perSource, src)
 		}
-	}), true
+	}), false, true
 }
 
 // tryHandshake takes one of the handshake places without waiting.
@@ -243,16 +252,20 @@ func (l *tlsListener) acceptLoop() {
 			_ = c.Close()
 			continue
 		}
-		release, ok := l.g.AdmitLAN(src)
+		release, own, ok := l.g.admitLAN(src)
 		if !ok {
 			_ = c.Close() // before TLS: the bound is full or the source is foreign
 			continue
 		}
-		hsRelease, ok := l.g.tryHandshake()
-		if !ok {
-			_ = c.Close()
-			release()
-			continue
+		// A flood from the LAN can hold every handshake place, so a connection
+		// from an own address (the helper's probe) does not compete for one.
+		hsRelease := func() {}
+		if !own {
+			if hsRelease, ok = l.g.tryHandshake(); !ok {
+				_ = c.Close()
+				release()
+				continue
+			}
 		}
 		raw := &gatedConn{Conn: c, release: release}
 		go l.handshake(raw, hsRelease)

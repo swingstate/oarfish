@@ -35,7 +35,7 @@ The service always listens on loopback (D-C48); with LAN access on (the setting 
 
 ## First start and setup
 
-While no account exists, the service creates a 128-bit random setup token, writes it as 32 lower-case hex digits to `/var/lib/oarfish/setup-token` (mode 0600, owner `oarfish`) and keeps it in memory. A valid token file is kept across restarts until the setup is done (ADR 0009 A9). It is never logged; the journal only says where the file is. Every route except the session status, the setup, `/healthz` and the frontend answers `401` with the code `setup_required`.
+While no account exists, the service creates a 128-bit random setup token, writes it as 32 lower-case hex digits to `/var/lib/oarfish/setup-token` (mode 0600, owner `oarfish`) and keeps it in memory. A valid token file is kept across restarts until the setup is done (ADR 0009 A9); a new installer run on a device without an account removes it and restarts the service, so a new token is made (ADR 0012 N4). It is never logged; the journal only says where the file is. Every route except the session status, the setup, `/healthz` and the frontend answers `401` with the code `setup_required`.
 
 On the device (or through SSH) read the token:
 
@@ -75,7 +75,7 @@ sudo rm -f /var/lib/oarfish-broker/verifier
 sudo rm -f /run/oarfish-broker/grants/*
 ```
 
-The first opening of the mode with the new password then makes a new verifier (the service checks the password against its account first). The same two commands help when the mode answers "wrong password" for the password that signs in (the verifier no longer matches the account: a password change at a time the broker could not be reached). `sudo sh install.sh --uninstall --purge` removes `/var/lib/oarfish-broker` with the rest.
+The first opening of the mode with the new password then makes a new verifier (the service checks the password against its account first). The same two commands help when the verifier no longer matches the account: opening the mode with the password that signs in, or changing the password, answers `verifier_mismatch`. A password change changes the verifier first and the account after it, and changes the verifier back when the account cannot be stored (ADR 0014 TP6, A5), so this is left only by an interruption between the two or a failed way back. `sudo sh install.sh --uninstall --purge` removes `/var/lib/oarfish-broker` with the rest.
 
 ## Routes
 
@@ -153,12 +153,14 @@ data: {"schema_version":1,"state":"ended"}
 | 401 | `invalid_credentials` | Login: wrong user name **or** wrong password (one code, one message, one amount of work). |
 | 403 | `invalid_setup_token` | Setup with a wrong token. |
 | 403 | `wrong_password` | Password change with a wrong current password. Not 401, so the UI does not sign out. |
+| 409 | `verifier_mismatch` | Opening the administration mode or changing the password with the account's password when the broker's verifier holds another one ([recovery](#lost-password)). |
+| 429, 502, 503 | `rate_limited`, `internal`, `unavailable` | A password change that the broker did not take; the account is unchanged. |
 | 400 | `username_invalid`, `password_too_short`, `password_too_long`, `password_too_common`, `password_invalid` | A rule is broken ([rules](#password-and-user-name-rules)). In setup only after the token was right. |
 | 400 | `invalid_request` | Not one JSON object with exactly the known fields. |
 | 413 | `request_too_large` | Body above 1 KiB. |
 | 409 | `setup_not_available` | Setup although an account exists. |
 | 429 | `rate_limited` | A lane refused the attempt before any hash ([rate limit](#rate-limit)); `Retry-After` and `retry_after_seconds`. |
-| 403 | `host_rejected` | The Host header is not one of the device's own names (any path). The answer names the addresses that work now; a page load gets a small fixed page in German or English instead of JSON. Recorded with the fixed target of the route, `-` for another path. |
+| 403 | `host_rejected` | The Host header is not one of the device's own names (any path). The answer names the address of the listener only (on loopback `http://127.0.0.1:8484`, never a LAN address); a page load gets a small fixed page in German or English instead of JSON. Recorded with the fixed target of the route, `-` for another path. |
 | 403 | `origin_rejected` | A state-changing request without `Sec-Fetch-Site: same-origin` or without a matching `Origin`. |
 | 415 | `unsupported_media_type` | A state-changing request that is not `Content-Type: application/json`. |
 | 403 | `csrf_failed` | A state-changing request with a session but without the right `X-Oarfish-CSRF`. |

@@ -370,9 +370,13 @@ func TestRefusedHostPage(t *testing.T) {
 	if !strings.Contains(de, `lang="de"`) || !strings.Contains(de, "Öffnen Sie") {
 		t.Errorf("German page: %s", de)
 	}
-	// Loopback: the loopback address, the LAN addresses of the running status, the tunnel.
+	// Loopback: the loopback address and the tunnel, and no LAN address although
+	// the LAN is on: the page may be read by a DNS-rebinding site.
 	lb := f.do(lr{h: f.base, path: "/", host: "evil.example:8484", header: html}).Body.String()
-	for _, want := range []string{"http://127.0.0.1:8484", "https://192.0.2.7:8484", "SSH tunnel"} {
+	if strings.Contains(lb, "https://") || strings.Contains(lb, "192.0.2.7") {
+		t.Errorf("the loopback page names a LAN address: %s", lb)
+	}
+	for _, want := range []string{"http://127.0.0.1:8484", "SSH tunnel"} {
 		if !strings.Contains(lb, want) {
 			t.Errorf("loopback page lacks %s: %s", want, lb)
 		}
@@ -387,7 +391,7 @@ func TestRefusedHostPage(t *testing.T) {
 	if strings.Contains(api.Body.String(), "unnel") || !strings.Contains(api.Body.String(), "192.0.2.7:8484") {
 		t.Errorf("LAN error: %s", api.Body)
 	}
-	if js := f.do(lr{h: f.base, path: "/api/v1/session", host: "evil.example"}).Body.String(); !strings.Contains(js, "SSH tunnel") {
+	if js := f.do(lr{h: f.base, path: "/api/v1/session", host: "evil.example"}).Body.String(); !strings.Contains(js, "SSH tunnel") || strings.Contains(js, "192.0.2.7") {
 		t.Errorf("loopback error: %s", js)
 	}
 }
