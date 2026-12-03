@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"os"
 	"sync"
 	"time"
 )
@@ -22,18 +23,21 @@ type broker struct {
 	running bool            // an operation runs (B4: one at a time)
 	window  []time.Time     // when each slot of the rate window was used, oldest first
 	power   bool            // a power operation was answered accepted (D-C89 item 6)
+	probes  []time.Time     // the rate window of worker.probe, which needs no grant
 	classes map[string]bool // worker classes with a start of this broker in progress (TR1b-2)
 }
 
 func newBroker(o options, uid uint32, j *journal) *broker {
 	return &broker{o: o, uid: uid, policy: o.policy(uid), j: j, now: o.now, admin: newAdmin(o),
-		rec: &recorder{dir: o.stateDir, max: o.recordMax, now: o.now}}
+		rec: &recorder{dir: o.stateDir, max: o.recordMax, now: o.now, sync: (*os.File).Sync}}
 }
 
 // respond answers one request line from caller and writes its journal line.
 func (b *broker) respond(c Caller, line []byte) []byte {
+	b.recordFailed(request{}, b.rec.flushDue())
 	req, err := decodeRequest(line)
 	if errors.Is(err, errUnknownOp) {
+		b.recordFailed(req, b.rec.reject("-", "-", codeOperationUnknown))
 		b.logLine(req, codeOperationUnknown)
 		return encode(answer{V: protocolMax, Code: codeOperationUnknown})
 	}
@@ -59,28 +63,52 @@ func (b *broker) respond(c Caller, line []byte) []byte {
 	}
 	a.V = protocolMax
 	b.logLine(req, a.Code)
-	b.record(req, a.Code, tag)
+	b.record(req, a, tag)
+	if a.Code == codeAccepted {
+		b.recordFailed(req, b.rec.flush()) // the shutdown ends the broker without a chance to
+	}
 	return encode(a)
 }
 
-// record appends the line of S10 for a changing operation, also when it was
-// refused (an attempt is part of the record). A failure to write is journaled
-// once per request, with no path and no error text.
-func (b *broker) record(req request, c code, tag string) {
-	target := "-"
+// record writes the line of S10 for a changing operation, also when it was
+// refused (an attempt is part of the record), or counts it for a summary
+// (summarised). A failure to write is journaled once per request, with no path
+// and no error text.
+func (b *broker) record(req request, a answer, tag string) {
+	var class, target string
 	switch {
-	case isServiceOp(req.Op) && validUnitName(req.Unit):
-		target = "service/" + req.Unit
+	case isServiceOp(req.Op):
+		class, target = "service", "-"
+		if validUnitName(req.Unit) {
+			target = "service/" + req.Unit
+		}
 	case isPowerOp(req.Op):
-		target = "system"
+		class, target = "system", "system"
 	case isAdminOp(req.Op):
-		target = "admin"
+		class, target = "admin", "admin"
 	default:
 		return
 	}
-	if b.rec.add(req.Op, target, c, req.CorrelationID, tag) != nil {
-		b.j.line("op=" + req.Op + " cid=" + req.CorrelationID + " record=failed")
+	if summarised(req.Op, a.Code, a.ran) {
+		b.recordFailed(req, b.rec.reject(req.Op, class, a.Code))
+		return
 	}
+	b.recordFailed(req, b.rec.add(req.Op, target, a.Code, req.CorrelationID, tag))
+}
+
+// recordFailed journals a write of the record that failed.
+func (b *broker) recordFailed(req request, err error) {
+	if err == nil {
+		return
+	}
+	op, cid := req.Op, req.CorrelationID
+	if op == "" {
+		op = "-"
+	}
+	if cid == "" {
+		cid = "-"
+	}
+	b.j.line("op=" + op + " cid=" + cid + " record=failed")
 }
 
 // adminOperation is the policy check and the dispatch of the five admin
@@ -138,29 +166,37 @@ func (b *broker) status() statusAnswer {
 
 // ---- busy, rate window and idle (B4, B8, D-C89 items 6 and 7) ---------------
 
-// prune drops the slots that left the window. Called with b.mu held.
+// prune drops the slots that left the windows. Called with b.mu held.
 func (b *broker) prune(now time.Time) {
-	i := 0
-	for i < len(b.window) && !now.Before(b.window[i].Add(b.o.rateWindow)) {
-		i++
+	for _, w := range []*[]time.Time{&b.window, &b.probes} {
+		i := 0
+		for i < len(*w) && !now.Before((*w)[i].Add(b.o.rateWindow)) {
+			i++
+		}
+		*w = (*w)[i:]
 	}
-	b.window = b.window[i:]
 }
 
 // takeRateSlot is the rate check of a mutating service operation. A slot is
 // used as soon as the request passes it, whatever the later result (D-C89
 // item 7). When the window is full it returns the seconds to wait (at least 1).
-func (b *broker) takeRateSlot() (ok bool, waitS int) {
+func (b *broker) takeRateSlot() (ok bool, waitS int) { return b.takeSlot(&b.window, b.o.rateMax) }
+
+// takeProbeSlot is the same for worker.probe, with a window of its own so that
+// probes never use up the slots of service operations.
+func (b *broker) takeProbeSlot() (ok bool, waitS int) { return b.takeSlot(&b.probes, b.o.probeMax) }
+
+func (b *broker) takeSlot(w *[]time.Time, most int) (ok bool, waitS int) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	now := b.now()
 	b.prune(now)
-	if len(b.window) >= b.o.rateMax {
-		wait := b.window[0].Add(b.o.rateWindow).Sub(now)
+	if len(*w) >= most {
+		wait := (*w)[0].Add(b.o.rateWindow).Sub(now)
 		s := int((wait + time.Second - 1) / time.Second)
 		return false, max(s, 1)
 	}
-	b.window = append(b.window, now)
+	*w = append(*w, now)
 	return true, 0
 }
 
@@ -189,17 +225,22 @@ func (b *broker) mayExit() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.prune(b.now())
-	return !b.running && len(b.window) == 0 && !b.power
+	return !b.running && len(b.window) == 0 && len(b.probes) == 0 && !b.power
 }
 
-// windowEmptyAt is when the last slot leaves the window (zero when empty).
+// windowEmptyAt is when the last slot leaves the windows (zero when empty).
 func (b *broker) windowEmptyAt() time.Time {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if len(b.window) == 0 {
-		return time.Time{}
+	var at time.Time
+	for _, w := range [][]time.Time{b.window, b.probes} {
+		if len(w) > 0 {
+			if t := w[len(w)-1].Add(b.o.rateWindow); t.After(at) {
+				at = t
+			}
+		}
 	}
-	return b.window[len(b.window)-1].Add(b.o.rateWindow)
+	return at
 }
 
 // ---- service operations (B2, B3 as amended by A3, D-C89) -------------------
@@ -229,7 +270,9 @@ func (b *broker) service(c Caller, req request) answer {
 	if !ok {
 		return a
 	}
-	return b.runServiceJob(req.Op, u)
+	a = b.runServiceJob(req.Op, u)
+	a.ran = true
+	return a
 }
 
 // checkUnit applies rules 1 to 11 of B3 (A3.4, D-C89 items 2 to 4) and the

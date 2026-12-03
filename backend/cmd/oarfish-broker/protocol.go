@@ -340,6 +340,9 @@ type answer struct {
 	Class            string `json:"class,omitempty"`
 	CatalogueVersion int    `json:"catalogue_version,omitempty"`
 	WorkerVersion    string `json:"worker_version,omitempty"`
+	// ran is not part of the answer: systemctl was asked to do a job, so the
+	// record keeps a line of its own whatever the code.
+	ran bool
 }
 
 // statusAnswer is the reply to status (B2): the protocol range, the build id,
