@@ -83,15 +83,15 @@ CI runs both in the job "Reproducible bundle". To see whether a release changes 
 
 ## Release keys (ADR 0013)
 
-Since TR1a a device does not trust one release key but three **root keys** (threshold two of three), which sign a **list of valid release keys**; the list names the **release key** (scope `release`, in GitHub, signs `checksums.txt`) and the **component key** (scope `components`, offline, signs the component set, the part that runs as root). The root keys and the component key are the owner's, made on 2026-11-29 and kept as encrypted files in the owner's password manager under one shared passphrase on paper at two places (D-C109). The implementation agent never runs, reads or sees anything of the procedures below.
+Since TR1a a device does not trust one release key but three **root keys** (threshold two of three), which sign a **list of valid release keys**; the list names the **release key** (scope `release`, in GitHub, signs `checksums.txt`) and the **component key** (scope `components`, offline, signs the component set, the part that runs as root). The root keys and the component key are the owner's, made on 2026-12-03 (D-C116) and kept as encrypted files in the owner's password manager under one shared passphrase on paper at two places (D-C109). The implementation agent never runs, reads or sees anything of the procedures below.
 
 | File in the repository | What it is |
 |---|---|
 | `release/oarfish-roots.pub` | The three root public keys, threshold 2, `roots_version 1`: line 1 `oarfish-roots 1`, then `roots_version <n>`, `threshold <t>` and one line `root <key id> <key line>` per root. `backend/internal/trustkey/oarfish-roots.pub` is a byte-identical copy (`scripts/check-helper-key.sh`), `install/install.sh` carries the same values (`scripts/check-installer-key.sh`). Key ids in [`INSTALL.md`](INSTALL.md#the-root-keys) |
-| `release/keys/release-keys.json` and `release-keys.json.sig.<root key id>` | The key list in the canonical layout below and one minisign legacy signature per root that signed it. Changed by a pull request that the owner merges; the service fetches the copy of the default branch, so a revocation needs no release. Does not exist yet: the first list comes with the release key of TR1d |
+| `release/keys/release-keys.json` and `release-keys.json.sig.<root key id>` | The key list in the canonical layout below and one minisign legacy signature per root that signed it. Changed by a pull request that the owner merges; the service fetches the copy of the default branch, so a revocation needs no release. List 1 is signed by root-1 and root-2 (D-C116) |
 | `release/keys/release-roots-<n>.json` and its signature files | A change of the roots to version `n` (ADR 0013 R8), signed by two old and two new roots. None exists |
 | `release/component-sets/<number>.sig` | The signature of the line `component-set <number> <set hash>` by the component key. None exists yet |
-| `backend/internal/trustkey/floor/` | The key list the helper and the service embed as their floor (R4); renewed only together with a change of the component set. Empty in TR1a |
+| `backend/internal/trustkey/floor/` | The key list the helper and the service embed as their floor (R4); renewed only together with a change of the component set. Holds list 1 |
 
 **The canonical layout of the key list.** One key per line, single spaces, a final line feed; `install.sh` reads it line by line and `bundlegen keys` refuses anything else. `key_id` is the 16 upper-case digits that `minisign` prints for the key, `public_key` the second line of its `.pub` file, `scope` `release` or `components` (another lower-case word makes only that entry unusable), `status` `valid` or `revoked`. `list_version` rises by one with every list; a revoked key stays in the list.
 
@@ -102,7 +102,7 @@ Since TR1a a device does not trust one release key but three **root keys** (thre
   "roots_version": 1,
   "keys": [
     {"key_id": "0123456789ABCDEF", "public_key": "RW...", "scope": "release", "status": "valid"},
-    {"key_id": "27B42831DD85FA1F", "public_key": "RW...", "scope": "components", "status": "valid"}
+    {"key_id": "C8D9D19D67956CB4", "public_key": "RW...", "scope": "components", "status": "valid"}
   ]
 }
 ```
@@ -117,14 +117,14 @@ Preparation as ADR 0013 R11: a computer you trust, `minisign` 0.12, the network 
 2. Make a folder on a RAM disk or an encrypted volume, for example `diskutil erasevolume APFS keys $(hdiutil attach -nomount ram://65536)` on a Mac, and copy two root key files from the password manager into it (for example `root-1.key` and `root-2.key`).
 3. For each of the two, enter the shared passphrase when asked:
    ```bash
-   minisign -S -l -s /Volumes/keys/root-1.key -m release/keys/release-keys.json -x release/keys/release-keys.json.sig.10D92EDB5C1AEA1A
-   minisign -S -l -s /Volumes/keys/root-2.key -m release/keys/release-keys.json -x release/keys/release-keys.json.sig.2C7310B6ED516135
+   minisign -S -l -s /Volumes/keys/root-1.key -m release/keys/release-keys.json -x release/keys/release-keys.json.sig.532CADCF1012F6C8
+   minisign -S -l -s /Volumes/keys/root-2.key -m release/keys/release-keys.json -x release/keys/release-keys.json.sig.2CA59375C4BAAEEA
    ```
-   The file name ends in the key id of the root that signed (`10D92EDB5C1AEA1A` root-1, `2C7310B6ED516135` root-2, `72AD771490F7A0AB` root-3).
+   The file name ends in the key id of the root that signed (`532CADCF1012F6C8` root-1, `2CA59375C4BAAEEA` root-2, `7B0C6CB921CAB341` root-3).
 4. Verify each with its public key (the `.pub` file of R11 step 3), and the list as a whole with the roots of the repository:
    ```bash
-   minisign -V -p oarfish-root-1.pub -m release/keys/release-keys.json -x release/keys/release-keys.json.sig.10D92EDB5C1AEA1A
-   minisign -V -p oarfish-root-2.pub -m release/keys/release-keys.json -x release/keys/release-keys.json.sig.2C7310B6ED516135
+   minisign -V -p oarfish-root-1.pub -m release/keys/release-keys.json -x release/keys/release-keys.json.sig.532CADCF1012F6C8
+   minisign -V -p oarfish-root-2.pub -m release/keys/release-keys.json -x release/keys/release-keys.json.sig.2CA59375C4BAAEEA
    (cd scripts/bundlegen && go run . keys -roots ../../release/oarfish-roots.pub -dir ../../release/keys)
    ```
 5. Eject the RAM disk (`diskutil eject /Volumes/keys`); the key copies are gone. Commit the list and the two signature files only, and set `OARFISH_MIN_LIST_VERSION` in `install/install.sh` to the new `list_version` in the same pull request.
@@ -146,7 +146,7 @@ ADR 0013 R11 step 10 with the Mac build of [ADR 0013 A2](adr/0013-release-keys.m
    minisign -S -l -s /Volumes/keys/component-1.key -m ~/component-set.txt -x release/component-sets/<n>.sig
    minisign -V -p oarfish-component-1.pub -m ~/component-set.txt -x release/component-sets/<n>.sig
    ```
-4. Eject the RAM disk. Commit `release/component-sets/<n>.sig` and set `OARFISH_MIN_SET_NUMBER` in `install/install.sh` to `<n>`. The dry run of that pull request then prints `component-set <n> <hash> signed by 27B42831DD85FA1F`.
+4. Eject the RAM disk. Commit `release/component-sets/<n>.sig` and set `OARFISH_MIN_SET_NUMBER` in `install/install.sh` to `<n>`. The dry run of that pull request then prints `component-set <n> <hash> signed by C8D9D19D67956CB4`.
 
 A release whose set is unchanged needs no new signature: the build finds the signature of the earlier release.
 
@@ -488,4 +488,4 @@ Rewriting history is not part of this list. If a scan ever finds a real secret i
 - The dry run exercises everything except the publish job, `gh release create`, the prerelease flag and the secret-based signing path; those run only on a tag (every published release since `v0.1.0-alpha.1`). The approval of the environment `release-signing` ran for the first time for `v0.1.0-alpha.16` (2026-11-28, [`UPDATE.md`](UPDATE.md#v010-alpha16-class-d)).
 - The ARM64 smoke test runs under qemu-user on an x86-64 runner. It proves the binary starts and serves; it is not a test on real hardware (the hardware tests, G3, G4, G5, G5.1 and the G6.3 owner stop, are recorded in `INSTALL.md`).
 - No SLSA provenance or artifact attestation, no signature on the SBOMs other than through `checksums.txt`.
-- Key rotation and revocation are designed in ADR 0013 and implemented since TR1a, but no key list and no signed component set exists before TR1d, and nothing of it has run on a device. Until then no release can be built from `main` (a tag build fails the release-key check), and `install.sh` of `main` installs no published release: each alpha release is installed with its own `install.sh`.
+- Key rotation and revocation are designed in ADR 0013 and implemented since TR1a, key list 1 is in the repository (D-C116), but no signed component set exists before TR1d, and nothing of it has run on a device. Until then no release can be built from `main` (a tag build fails the release-key check), and `install.sh` of `main` installs no published release: each alpha release is installed with its own `install.sh`.

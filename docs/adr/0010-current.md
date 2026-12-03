@@ -109,11 +109,11 @@ A staged release lives 30 minutes of boot time (`CLOCK_BOOTTIME`; a smaller upti
 
 The design and the formats are [ADR 0013](0013-release-keys.md) (A3). What the helper does:
 
-- It embeds the roots (`trustkey/oarfish-roots.pub`, a copy of `release/oarfish-roots.pub`) and a floor key list (`trustkey/floor/`, empty in TR1a). It embeds no release key.
+- It embeds the roots (`trustkey/oarfish-roots.pub`, a copy of `release/oarfish-roots.pub`) and a floor key list (`trustkey/floor/`, list 1, D-C116). It embeds no release key.
 - The key in effect for a release is the one the list in effect names with scope `release`; for the component set, one with scope `components`, and it must be the manifest's `components.key_id`.
 - Store `/var/lib/oarfish-update/keys/`: `roots.<n>/`, `list.<n>/`, `set-number`, temporaries; each directory is written completely under a temporary name and renamed. Everything stored is verified again at every use against the embedded roots; a stored item that does not verify is not used. A set number file that cannot be read makes a component update refuse.
 - `keys` stores a list that is newer, answers `key_list_old` for an older one and `key_list_conflict` for the same version with other bytes, `key_list_invalid` for one that does not verify, `not_found` when the cache holds no list. Root changes are followed in at most 8 steps.
-- With no list that verifies, `stage` answers `key_list_invalid`. No list and no set signature exist yet, so `main` builds no release until TR1d.
+- With no list that verifies, `stage` answers `key_list_invalid`. No set signature exists yet, so `main` builds no release until TR1d.
 
 ## 8. Error codes
 

@@ -260,3 +260,4 @@ The release value is that of the files in the published bundle `oarfish_0.1.0-al
 
 **Not done in TR1a.** No real key list and no set signature (TR1d); `catalogue.json` and `oarfish-worker` (TR1b); the page display above; the confirmation dialog of a component update names only the seven linked files and `oarfish.service` (a further set file counts as a difference but is not named; TR1b, which adds files, extends it); an installer does not follow a root change (it embeds the roots of its release).
 
+**Amendment to D-C109 (D-C116).** The roots and the component key were made again on 2026-12-03, before any release embedded the earlier ones, whose ids are void: root-1 `532CADCF1012F6C8`, root-2 `2CA59375C4BAAEEA`, root-3 `7B0C6CB921CAB341`, component-1 `C8D9D19D67956CB4`.
