@@ -384,3 +384,27 @@ func TestOpenTellsAMismatchFromAWrongPassword(t *testing.T) {
 		}
 	}
 }
+
+// TR1-FIX2: the broker's full window is its own error and its own audit result,
+// on the opening and on the change, not internal.
+func TestOpenWindowRefusalIsItsOwnReason(t *testing.T) {
+	r := newRig(t, nil, brokerclient.AdminAnswer{Code: brokerclient.CodeOpenRateLimited})
+	_, s := r.session(t)
+	_, openErr := r.m.Open(context.Background(), s, fakePassword, "")
+	changeErr := r.m.Change(context.Background(), s, "old-fake", "new-fake", "")
+	for _, err := range []error{openErr, changeErr} {
+		var e *Error
+		if !errors.As(err, &e) || e.Code != "open_rate_limited" || e.RetryAfterS != 0 {
+			t.Errorf("%v", err)
+		}
+	}
+	got := r.audit.list()
+	if len(got) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	for _, e := range got {
+		if e.Action != audit.AdminFailed || e.Result != audit.OpenRateLimited {
+			t.Errorf("%+v", e)
+		}
+	}
+}

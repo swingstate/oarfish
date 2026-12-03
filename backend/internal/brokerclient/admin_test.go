@@ -202,3 +202,13 @@ func FuzzDecodeAdminAnswer(f *testing.F) {
 		}
 	})
 }
+
+// TR1-FIX2: the full open window reaches the service as its own code.
+func TestAdminOpenWindowCode(t *testing.T) {
+	for _, op := range []AdminOp{AdminOpen, AdminChange} {
+		a, ok := decodeAdminAnswer([]byte(`{"v":1,"code":"open_rate_limited"}`), op)
+		if !ok || a != (AdminAnswer{Code: CodeOpenRateLimited}) {
+			t.Errorf("%s: %+v %v", op, a, ok)
+		}
+	}
+}

@@ -52,7 +52,12 @@ const (
 	openMax    = 6            // hash computations per openWindow
 	openWindow = time.Minute  // sliding, in CLOCK_BOOTTIME
 	openFile   = "openwindow" // in the grants directory; not a grant
-	maxOpen    = 1024         // bytes; openMax boot times are about 100
+	// A change needs room for its own two hashes and for the two of the
+	// change-back the service sends when it cannot store its account (ADR 0014
+	// TP6, A5). The two of the change-back are not taken in advance.
+	changeHashes = 2
+	changeRoom   = 2 * changeHashes
+	maxOpen      = 1024 // bytes; openMax boot times are about 100
 )
 
 // kdfParams are the Argon2id parameters. The production values are those of
@@ -119,6 +124,12 @@ type admin struct {
 	openMax   int
 
 	mu sync.Mutex
+	// A change that ran with changeRoom free places leaves a marker until
+	// reserveUntil (boot time): within it one admin.change, the change-back,
+	// needs changeHashes places only. It names no password. In memory is
+	// enough: the broker does not exit while the change's slots are in the
+	// window, which is as long as the marker lives. Guarded by mu.
+	reserveUntil time.Duration
 }
 
 func newAdmin(o options) *admin {
@@ -505,10 +516,9 @@ func (a *admin) enroll(req request) answer {
 
 // checkPassword is the part of admin.open and admin.change that is the same:
 // the verifier must exist, the limiter must allow a try, the open window must
-// have room for hashes computations (all that the operation can need: admin.change
-// hashes the new password too), and the password must match. It returns the
-// answer when the operation ends here.
-func (a *admin) checkPassword(now time.Duration, password string, hashes int) (answer, bool) {
+// have room free places, and the password must match. It returns the answer
+// when the operation ends here.
+func (a *admin) checkPassword(now time.Duration, password string, room int) (answer, bool) {
 	have, err := a.enrolled()
 	if err != nil {
 		return answer{Code: codeInternal}, false
@@ -523,7 +533,7 @@ func (a *admin) checkPassword(now time.Duration, password string, hashes int) (a
 	if err != nil {
 		return answer{Code: codeInternal}, false
 	}
-	if len(a.openSlots(now))+hashes > a.openMax {
+	if len(a.openSlots(now))+room > a.openMax {
 		return answer{Code: codeOpenRateLimited}, false
 	}
 	// A slot that cannot be recorded is not used: no hash without a count.
@@ -556,8 +566,21 @@ func (a *admin) open(now time.Duration, req request) (answer, string) {
 // change replaces the verifier and deletes every grant (S3: a password change
 // ends the mode everywhere). The grants go first: if writing the verifier fails
 // the old password still works and the person opens the mode again.
+//
+// It needs changeRoom free places in the open window, or changeHashes while the
+// marker of an earlier change is there. The marker is used once, by the first
+// change that needs it and reaches the password check.
 func (a *admin) change(now time.Duration, req request) answer {
-	if ans, ok := a.checkPassword(now, req.Password, 2); !ok {
+	room := changeRoom
+	reserved := a.openMax-len(a.openSlots(now)) < changeRoom && now < a.reserveUntil
+	if reserved {
+		room = changeHashes
+	}
+	ans, ok := a.checkPassword(now, req.Password, room)
+	if reserved && (ok || ans.Code == codeWrongPassword) {
+		a.reserveUntil = 0
+	}
+	if !ok {
 		return ans
 	}
 	if err := a.takeOpenSlots(now, 1); err != nil {
@@ -572,6 +595,9 @@ func (a *admin) change(now time.Duration, req request) answer {
 	}
 	if err := writeAtomic(a.stateDir, verifierFile, []byte(phc+"\n"), true); err != nil {
 		return answer{Code: codeInternal}
+	}
+	if !reserved {
+		a.reserveUntil = now + openWindow
 	}
 	return answer{Code: codeSuccess}
 }

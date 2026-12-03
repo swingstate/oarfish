@@ -317,6 +317,14 @@ describe('signed in', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain(t.errorCurrentPassword));
     expect(document.activeElement).toBe(input(t.currentPasswordLabel));
     for (const l of [t.currentPasswordLabel, t.newPasswordLabel, t.newPasswordRepeatLabel]) expect(input(l).value).toBe('');
+    for (const [status, code, sentence] of [
+      [409, 'verifier_mismatch', t['adminErr.verifier_mismatch']],
+      [429, 'open_rate_limited', t['adminErr.open_rate_limited']],
+    ] as const) {
+      routes['POST /api/v1/account/password'] = () => apiError(status, code);
+      await fill(sentinelPassword, 'Another-Sentinel-55');
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toContain(sentence));
+    }
     routes['POST /api/v1/account/password'] = () => apiError(400, 'password_too_common');
     await fill(sentinelPassword, 'password1234');
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain(t.errorPasswordCommon));

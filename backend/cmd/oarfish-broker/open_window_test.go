@@ -151,6 +151,108 @@ func TestOpenWindowThatCannotBeWritten(t *testing.T) {
 	}
 }
 
+const fakeChanged = "brand-new-fake-password"
+
+var (
+	changeThere = adminLine(opAdminChange, "password", testPassword, "new_password", fakeChanged)
+	changeBack  = adminLine(opAdminChange, "password", fakeChanged, "new_password", testPassword)
+)
+
+// usedBroker is a broker whose window already holds used places.
+func usedBroker(t *testing.T, used int) (*testBroker, *int) {
+	t.Helper()
+	tb, hashes := windowBroker(t)
+	for range used {
+		tb.open(t)
+	}
+	*hashes = 0
+	return tb, hashes
+}
+
+func TestChangeWithThreePlacesIsRefused(t *testing.T) {
+	tb, hashes := usedBroker(t, 3)
+	wantCode(t, tb.ask(t, changeThere), codeOpenRateLimited, "")
+	if *hashes != 0 {
+		t.Fatalf("%d hashes, want 0", *hashes)
+	}
+}
+
+func TestChangeWithFourPlacesRunsAndTakesTwo(t *testing.T) {
+	tb, hashes := usedBroker(t, 2)
+	wantCode(t, tb.ask(t, changeThere), codeSuccess, "")
+	if n := len(tb.admin.openSlots(tb.boot.d)); *hashes != 2 || n != 4 {
+		t.Fatalf("%d hashes, %d places taken, want 2 and 4", *hashes, n)
+	}
+}
+
+// The service's account step failed after the broker had changed: the
+// change-back is accepted with the two places that are left, once.
+func TestChangeBackUsesTheReserveOnce(t *testing.T) {
+	for _, used := range []int{1, 2} {
+		tb, hashes := usedBroker(t, used)
+		wantCode(t, tb.ask(t, changeThere), codeSuccess, "")
+		wantCode(t, tb.ask(t, changeBack), codeSuccess, "")
+		if n := len(tb.admin.openSlots(tb.boot.d)); *hashes != 4 || n != used+4 {
+			t.Fatalf("used %d: %d hashes, %d places taken", used, *hashes, n)
+		}
+		if used == 1 { // one place is left
+			wantCode(t, tb.ask(t, changeThere), codeOpenRateLimited, "")
+		}
+	}
+	// The marker is gone after its use, although two places are free again.
+	tb, _ := usedBroker(t, 2)
+	wantCode(t, tb.ask(t, changeThere), codeSuccess, "")
+	wantCode(t, tb.ask(t, changeBack), codeSuccess, "")
+	if err := os.Remove(tb.grants + "/" + openFile); err != nil {
+		t.Fatal(err)
+	}
+	if err := tb.admin.takeOpenSlots(tb.boot.d, 4); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, tb.ask(t, changeThere), codeOpenRateLimited, "")
+}
+
+// A wrong password uses the marker up: it is one attempt, not one success.
+func TestChangeReserveIsUsedByAWrongPassword(t *testing.T) {
+	tb, _ := windowBroker(t)
+	tb.admin.openMax = 9
+	for range 4 {
+		tb.open(t)
+	}
+	wantCode(t, tb.ask(t, changeThere), codeSuccess, "") // 3 places left
+	wantCode(t, tb.ask(t, changeThere), codeWrongPassword, "")
+	wantCode(t, tb.ask(t, changeBack), codeOpenRateLimited, "")
+}
+
+// Without a successful change there is no marker.
+func TestChangeThatFailedLeavesNoReserve(t *testing.T) {
+	tb, _ := usedBroker(t, 3)
+	wantCode(t, tb.ask(t, changeBack), codeOpenRateLimited, "")
+	tb, _ = usedBroker(t, 1)
+	wantCode(t, tb.ask(t, changeBack), codeWrongPassword, "") // 4 places left
+	tb.open(t)
+	tb.open(t)
+	wantCode(t, tb.ask(t, changeThere), codeOpenRateLimited, "")
+}
+
+func TestChangeReserveExpires(t *testing.T) {
+	tb, _ := usedBroker(t, 0)
+	wantCode(t, tb.ask(t, changeThere), codeSuccess, "")
+	tb.boot.add(openWindow)
+	for range 4 {
+		wantCode(t, tb.ask(t, adminLine(opAdminOpen, "password", fakeChanged)), codeSuccess, "")
+	}
+	wantCode(t, tb.ask(t, changeBack), codeOpenRateLimited, "")
+}
+
+func TestOpenNeedsOnePlaceOnly(t *testing.T) {
+	tb, hashes := usedBroker(t, 5)
+	tb.open(t)
+	if *hashes != 1 {
+		t.Fatalf("%d hashes, want 1", *hashes)
+	}
+}
+
 // Refusals are counted in the summary; accepted opens keep their own line.
 func TestOpenWindowInTheRecord(t *testing.T) {
 	tb, _ := windowBroker(t)

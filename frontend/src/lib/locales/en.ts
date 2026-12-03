@@ -613,6 +613,8 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   'adminErr.unavailable': 'The privilege broker cannot be reached. The administration mode cannot be opened.',
   'adminErr.internal': 'The administration mode could not be opened. Try again.',
   'adminErr.admin_unavailable': 'This build of Oarfish has no administration mode.',
+  'adminErr.verifier_mismatch': 'The administration password and the account password differ. docs/AUTH.md describes the recovery under “Lost password”.',
+  'adminErr.open_rate_limited': 'Too many attempts. Try again in a minute.',
   'pwrErr.update_running': 'An Oarfish update is running. Restart and shutdown are possible only after it.',
   'pwrErr.admin_required': 'The administration mode is not open. Open it and try again.',
   'pwrErr.too_early': 'The device has only just started. Restart and shutdown are possible three minutes after the start at the earliest.',
