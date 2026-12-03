@@ -625,6 +625,8 @@ export const deUi = {
   'adminErr.unavailable': 'Der Privilege Broker ist nicht erreichbar. Der Administrationsmodus kann nicht geöffnet werden.',
   'adminErr.internal': 'Der Administrationsmodus konnte nicht geöffnet werden. Versuchen Sie es erneut.',
   'adminErr.admin_unavailable': 'Der Administrationsmodus gibt es in dieser Ausgabe von Oarfish nicht.',
+  'adminErr.verifier_mismatch': 'Das Passwort für die Administration und das Passwort des Kontos sind verschieden. Die Wiederherstellung steht in docs/AUTH.md unter „Lost password“.',
+  'adminErr.open_rate_limited': 'Zu viele Versuche. Versuchen Sie es in einer Minute erneut.',
   'pwrErr.update_running': 'Gerade läuft ein Oarfish-Update. Neustart und Herunterfahren sind erst danach möglich.',
   'pwrErr.admin_required': 'Der Administrationsmodus ist nicht offen. Öffnen Sie ihn und versuchen Sie es erneut.',
   'pwrErr.too_early': 'Das Gerät ist erst vor Kurzem gestartet. Neustart und Herunterfahren gehen frühestens drei Minuten nach dem Start.',

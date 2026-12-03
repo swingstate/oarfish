@@ -168,6 +168,8 @@ describe('the password dialog', () => {
       [503, 'unavailable', {}, t['adminErr.unavailable']],
       [502, 'internal', {}, t['adminErr.internal']],
       [503, 'admin_unavailable', {}, t['adminErr.admin_unavailable']],
+      [409, 'verifier_mismatch', {}, t['adminErr.verifier_mismatch']],
+      [429, 'open_rate_limited', {}, t['adminErr.open_rate_limited']],
       [502, 'something_new', {}, t.errorGeneric],
     ];
     for (const [status, code, extra, sentence] of cases) {

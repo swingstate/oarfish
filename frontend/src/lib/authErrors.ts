@@ -1,6 +1,6 @@
 // Sentences for the error codes of the access-control endpoints (docs/AUTH.md).
 // A wrong user name and a wrong password get the same sentence (ADR 0009, E6).
-import { fmt, t } from './i18n';
+import { fmt, msg, t } from './i18n';
 
 /** The rate-limit wait in the unit a person reads best. */
 export function waitText(seconds: number | null): string {
@@ -36,6 +36,10 @@ export function errorText(code: string, retryAfter: number | null = null): { tex
       return { text: t.errorPasswordMismatch, field: 'password' };
     case 'wrong_password':
       return { text: t.errorCurrentPassword, field: 'current' };
+    case 'verifier_mismatch':
+      return { text: msg('adminErr.verifier_mismatch'), field: null };
+    case 'open_rate_limited':
+      return { text: msg('adminErr.open_rate_limited'), field: null };
     case 'network':
       return { text: t.errorNetwork, field: null };
     default:

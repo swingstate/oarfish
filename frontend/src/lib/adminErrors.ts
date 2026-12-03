@@ -7,7 +7,7 @@ import type { OpenFailure } from './admin.svelte';
 import { fmt, has, msg, t } from './i18n';
 
 /** The codes of a refused opening, each with its own sentence. */
-export const adminCodes = ['wrong_password', 'too_many_grants', 'unavailable', 'internal', 'admin_unavailable'] as const;
+export const adminCodes = ['wrong_password', 'too_many_grants', 'unavailable', 'internal', 'admin_unavailable', 'verifier_mismatch', 'open_rate_limited'] as const;
 
 const known = <T extends string>(list: readonly T[], v: string): v is T => (list as readonly string[]).includes(v);
 
