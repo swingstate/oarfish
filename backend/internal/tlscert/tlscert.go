@@ -41,7 +41,11 @@ const (
 	KeyFile        = "key.pem"
 	CertFile       = "cert.pem"
 	RememberedFile = "addresses.json"
-	maxFile        = 16 << 10
+	// OldKeyFile and OldCertFile hold the key and certificate that "new
+	// certificate" replaced, until the change is confirmed (ADR 0012 N8).
+	OldKeyFile  = "key.old.pem"
+	OldCertFile = "cert.old.pem"
+	maxFile     = 16 << 10
 )
 
 // Renewal reasons.
@@ -50,6 +54,7 @@ const (
 	ReasonNames = "names" // the name or a LAN address was not in it
 	ReasonTime  = "time"  // 30 days before the end
 	ReasonClock = "clock" // the clock left the validity period
+	ReasonKey   = "key"   // the person asked for a new key (N8)
 )
 
 // Names are what the certificate has to carry.
@@ -506,4 +511,135 @@ func (m *Manager) LastRenewal() (at time.Time, reason string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.lastAt, m.reason
+}
+
+// ---- "new certificate": a new key, the old one kept until confirmed ---------
+
+// Dir is the directory of the key and certificate files.
+func (m *Manager) Dir() string { return m.cfg.Dir }
+
+// ReplaceKey makes a new key and a certificate for it, and keeps the old key and
+// certificate beside them as key.old.pem and cert.old.pem until KeepKey or
+// RestoreKey (ADR 0012 N8). New connections get the new certificate at once.
+// An old pair left by an earlier crash is overwritten: the caller allows one
+// pending change at a time.
+func (m *Manager) ReplaceKey(names Names) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	keyPath := filepath.Join(m.cfg.Dir, KeyFile)
+	certPath := filepath.Join(m.cfg.Dir, CertFile)
+	oldKey, err := readLimited(keyPath)
+	if err != nil {
+		return fmt.Errorf("read tls key: %w", err)
+	}
+	if err := securefile.WriteAtomic(filepath.Join(m.cfg.Dir, OldKeyFile), oldKey); err != nil {
+		return fmt.Errorf("keep old key: %w", err)
+	}
+	if oldCert, err := readLimited(certPath); err == nil {
+		if err := securefile.WriteAtomic(filepath.Join(m.cfg.Dir, OldCertFile), oldCert); err != nil {
+			return fmt.Errorf("keep old certificate: %w", err)
+		}
+	} else {
+		_ = os.Remove(filepath.Join(m.cfg.Dir, OldCertFile))
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return err
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return err
+	}
+	oldPriv := m.key
+	if err := securefile.WriteAtomic(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})); err != nil {
+		return fmt.Errorf("write tls key: %w", err)
+	}
+	m.key = key
+	current := map[netip.Addr]bool{}
+	for a := range m.present {
+		current[a] = true
+	}
+	if err := m.issue(names, current, ReasonKey); err != nil {
+		// Back to the old pair, so that a failed change leaves nothing half done.
+		m.key = oldPriv
+		_ = m.restoreFilesLocked()
+		return err
+	}
+	return nil
+}
+
+// KeepKey deletes the old pair: the change was confirmed.
+func (m *Manager) KeepKey() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return removeOld(m.cfg.Dir)
+}
+
+// RestoreKey puts the old pair back and uses it again: the change was not
+// confirmed. New connections get the old certificate at once.
+func (m *Manager) RestoreKey() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.restoreFilesLocked(); err != nil {
+		return err
+	}
+	key, err := loadOrMakeKey(filepath.Join(m.cfg.Dir, KeyFile))
+	if err != nil {
+		return err
+	}
+	m.key = key
+	m.cert, m.leaf = nil, nil
+	if c, leaf, ok := loadCert(filepath.Join(m.cfg.Dir, CertFile), key); ok {
+		m.cert, m.leaf = c, leaf
+	}
+	return nil
+}
+
+func (m *Manager) restoreFilesLocked() error {
+	_, err := RestoreKeyFiles(m.cfg.Dir)
+	return err
+}
+
+// RestoreKeyFiles puts the old key and certificate back over the new ones when
+// a change of the key was not confirmed. It works on files only, so the service
+// calls it at every start before the key is loaded, and a pending change of the
+// key cannot survive a restart. It reports whether an old key existed. An old
+// key without an old certificate removes the certificate of the new key; the
+// next check makes one.
+func RestoreKeyFiles(dir string) (restored bool, err error) {
+	oldKey := filepath.Join(dir, OldKeyFile)
+	if exists, err := securefile.CheckFile(oldKey); err != nil || !exists {
+		return false, err
+	}
+	if err := os.Rename(oldKey, filepath.Join(dir, KeyFile)); err != nil {
+		return false, fmt.Errorf("restore tls key: %w", err)
+	}
+	oldCert := filepath.Join(dir, OldCertFile)
+	if exists, err := securefile.CheckFile(oldCert); err == nil && exists {
+		if err := os.Rename(oldCert, filepath.Join(dir, CertFile)); err != nil {
+			return true, fmt.Errorf("restore tls certificate: %w", err)
+		}
+	} else {
+		_ = os.Remove(filepath.Join(dir, CertFile))
+	}
+	return true, nil
+}
+
+func removeOld(dir string) error {
+	var first error
+	for _, n := range []string{OldKeyFile, OldCertFile} {
+		if err := os.Remove(filepath.Join(dir, n)); err != nil && !errors.Is(err, os.ErrNotExist) && first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
+// DropOldKey deletes an old pair left by a change that was confirmed.
+func DropOldKey(dir string) error { return removeOld(dir) }
+
+// HasOldKey reports whether an unconfirmed change of the key left an old pair.
+func HasOldKey(dir string) bool {
+	exists, err := securefile.CheckFile(filepath.Join(dir, OldKeyFile))
+	return err == nil && exists
 }

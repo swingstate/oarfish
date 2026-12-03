@@ -1,0 +1,149 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"sync"
+
+	"github.com/swingstate/oarfish/backend/internal/tlscert"
+)
+
+// KeyManager is the certificate manager as the runtime uses it.
+type KeyManager interface {
+	CertSource
+	ReplaceKey(tlscert.Names) error
+	KeepKey() error
+	RestoreKey() error
+}
+
+var _ KeyManager = (*tlscert.Manager)(nil)
+
+// LANRuntime switches the LAN listeners on and off while the service runs (ADR
+// 0012 N8). It builds a supervisor on Enable and closes it on Disable; the
+// certificate manager is opened once, at the first Enable, so a service with
+// LAN off has no key. It is what the commit-confirmed change acts on.
+type LANRuntime struct {
+	// Open makes the certificate manager and the supervisor around it.
+	Open func(KeyManager) (*LAN, error)
+	// OpenKeys opens the certificate manager.
+	OpenKeys func() (KeyManager, error)
+	// Context ends the supervisor with the service.
+	Context context.Context
+
+	mu     sync.Mutex
+	keys   KeyManager
+	lan    *LAN
+	cancel context.CancelFunc
+}
+
+// Enable opens the LAN listeners; it does nothing when they are open.
+func (rt *LANRuntime) Enable() error {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if rt.lan != nil {
+		return nil
+	}
+	if rt.keys == nil {
+		k, err := rt.OpenKeys()
+		if err != nil {
+			return err
+		}
+		rt.keys = k
+	}
+	l, err := rt.Open(rt.keys)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(rt.Context)
+	rt.lan, rt.cancel = l, cancel
+	l.Sync() // listeners exist when Enable returns
+	go l.Run(ctx)
+	return nil
+}
+
+// Disable closes the listeners and every connection they hold.
+func (rt *LANRuntime) Disable() {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	rt.stopLocked()
+}
+
+func (rt *LANRuntime) stopLocked() {
+	if rt.lan == nil {
+		return
+	}
+	rt.cancel()
+	rt.lan.Close()
+	rt.lan, rt.cancel = nil, nil
+}
+
+// Status is the `lan` member of /healthz.
+func (rt *LANRuntime) Status() LANStatus {
+	rt.mu.Lock()
+	l := rt.lan
+	rt.mu.Unlock()
+	if l == nil {
+		return NoLAN()
+	}
+	return l.Status()
+}
+
+// NewKey makes a new key and certificate and ends every connection, so that
+// none goes on with the old certificate.
+func (rt *LANRuntime) NewKey() error {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if rt.lan == nil || rt.keys == nil {
+		return errors.New("LAN access is off")
+	}
+	rt.lan.Close()
+	err := rt.keys.ReplaceKey(rt.lan.Names())
+	// Closed again: the supervisor's own pass may have opened a listener between
+	// the first Close and the new key.
+	rt.lan.Close()
+	rt.lan.Sync()
+	return err
+}
+
+// KeepKey deletes the old pair.
+func (rt *LANRuntime) KeepKey() error {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if rt.keys == nil {
+		return nil
+	}
+	return rt.keys.KeepKey()
+}
+
+// RestoreKey puts the old pair back and ends every connection.
+func (rt *LANRuntime) RestoreKey() error {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if rt.keys == nil {
+		return nil
+	}
+	if rt.lan != nil {
+		rt.lan.Close()
+	}
+	err := rt.keys.RestoreKey()
+	if rt.lan != nil {
+		rt.lan.Close()
+		rt.lan.Sync()
+	}
+	return err
+}
+
+// Shutdown closes the listeners gracefully at the end of the service.
+func (rt *LANRuntime) Shutdown(ctx context.Context) error {
+	rt.mu.Lock()
+	l := rt.lan
+	if l != nil {
+		rt.cancel()
+		rt.lan, rt.cancel = nil, nil
+	}
+	rt.mu.Unlock()
+	if l == nil {
+		return nil
+	}
+	return l.Shutdown(ctx)
+}

@@ -193,13 +193,21 @@ func strictHealth(version string) bool {
 // answering process is the one systemd reports (pid == mainPID, so that another
 // process on the loopback port cannot pass) and a 200 from /readyz (A11.2).
 func (h *handler) healthzOK(addr, want string, mainPID int64) bool {
+	ok, _ := h.healthzCheck(addr, want, mainPID)
+	return ok
+}
+
+// healthzCheck is healthzOK that also returns the `lan` member of /healthz, for
+// the LAN criteria of ADR 0012 N9 (ADR 0010 U15 rule 6: an older service has
+// none).
+func (h *handler) healthzCheck(addr, want string, mainPID int64) (bool, lanReport) {
 	get := h.healthGet
 	if get == nil {
 		get = httpGet
 	}
 	code, body, err := get(addr, healthPath)
 	if err != nil || code != 200 {
-		return false
+		return false, lanReport{}
 	}
 	var r struct {
 		Status  *string `json:"status"`
@@ -207,25 +215,29 @@ func (h *handler) healthzOK(addr, want string, mainPID int64) bool {
 		PID     *int64  `json:"pid"`
 	}
 	if json.Unmarshal(body, &r) != nil || r.Status == nil || r.Version == nil {
-		return false
+		return false, lanReport{}
 	}
 	if *r.Status != "ok" || *r.Version != want {
-		return false
+		return false, lanReport{}
 	}
 	if !strictHealth(want) {
-		return true
+		return true, lanReport{}
 	}
 	if r.PID == nil || mainPID <= 0 || *r.PID != mainPID {
-		return false
+		return false, lanReport{}
 	}
+	rep, _ := parseLANReport(body)
 	code, body, err = get(addr, readyPath)
 	if err != nil || code != 200 {
-		return false
+		return false, lanReport{}
 	}
 	var ready struct {
 		Status *string `json:"status"`
 	}
-	return json.Unmarshal(body, &ready) == nil && ready.Status != nil && *ready.Status == "ok"
+	if json.Unmarshal(body, &ready) != nil || ready.Status == nil || *ready.Status != "ok" {
+		return false, lanReport{}
+	}
+	return true, rep
 }
 
 type healthResult int
@@ -245,6 +257,8 @@ type healthParams struct {
 	deadline     time.Duration
 	polls        int
 	window       time.Duration
+	// lan says what the poll does with the LAN criteria (ADR 0012 N9).
+	lan lanMode
 }
 
 // waitHealthy polls every second (U6): ActiveState active, SubState running, a
@@ -253,7 +267,17 @@ type healthParams struct {
 // ActiveState failed or an increased NRestarts ends the wait at once; so does
 // the deadline. It returns the properties of the last poll that could be read.
 func (h *handler) waitHealthy(p healthParams) (healthResult, unitProps) {
+	res, props, _ := h.waitHealthyLAN(p)
+	return res, props
+}
+
+// waitHealthyLAN is waitHealthy that also returns what the LAN criteria found
+// at the last poll that reached them. With lanDecide a failed criterion fails
+// the poll; with lanInform it is only recorded; an address that is gone
+// (lanUntested) never fails a poll.
+func (h *handler) waitHealthyLAN(p healthParams) (healthResult, unitProps, lanVerdict) {
 	start := h.monotonic()
+	verdict := lanNA
 	var last unitProps
 	good := 0
 	var firstGood time.Duration
@@ -263,18 +287,32 @@ func (h *handler) waitHealthy(p healthParams) (healthResult, unitProps) {
 		if err == nil {
 			last = props
 			if props.Active == "failed" || (p.baseRestarts >= 0 && props.NRestarts > p.baseRestarts) {
-				return healthFailFast, last
+				return healthFailFast, last, verdict
 			}
 			ok := props.Active == "active" && props.Sub == "running" && props.MainPID > 0 &&
-				(p.prevPID < 0 || props.MainPID != p.prevPID) &&
-				h.healthzOK(listenAddress(props.ExecStart), p.version, props.MainPID)
+				(p.prevPID < 0 || props.MainPID != p.prevPID)
+			if ok {
+				addr := listenAddress(props.ExecStart)
+				var rep lanReport
+				ok, rep = h.healthzCheck(addr, p.version, props.MainPID)
+				if ok && p.lan != lanSkip {
+					get := h.healthGet
+					if get == nil {
+						get = httpGet
+					}
+					verdict = h.prober().probe(rep, addr, get)
+					if verdict == lanFail && p.lan == lanDecide {
+						ok = false
+					}
+				}
+			}
 			if ok {
 				if good == 0 {
 					firstGood = now
 				}
 				good++
 				if good >= p.polls && now-firstGood >= p.window {
-					return healthOK, last
+					return healthOK, last, verdict
 				}
 			} else {
 				good = 0
@@ -283,7 +321,7 @@ func (h *handler) waitHealthy(p healthParams) (healthResult, unitProps) {
 			good = 0
 		}
 		if now-start >= p.deadline {
-			return healthTimeout, last
+			return healthTimeout, last, verdict
 		}
 		h.pause(pollEvery)
 	}

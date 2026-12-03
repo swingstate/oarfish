@@ -1,9 +1,9 @@
-# ADR 0009: Local access control and audit: Argon2id, in-memory sessions, strict cookies, own audit file, loopback only
+# ADR 0009: Local access control and audit: Argon2id, in-memory sessions, strict cookies, own audit file
 
 - Status: **Accepted** (2026-10-28, accepted by the project owner)
 - Date: 2026-10-28
-- Amended: 2026-10-31 by amendments A1 to A4 (D-C49 to D-C52); amendment A5 adds the confirmation of the hash parameters on the reference device; amendment A6 (2026-11-02, D-C61, accepted together with [ADR 0010](0010-update-helper.md)) adds the update actions to the audit sets; amendment A7 (2026-11-23, D-C87, accepted together with [ADR 0011](0011-privilege-broker.md)) adds the service and power actions of the Privilege Broker and an `fsync` before a power operation
-- Gate: G5.1 (passed 2026-11-02); amended through G7. LAN access and HTTPS (D-D10) are not designed yet; D-C101 item 2 adds the authentication of root actions to the design block
+- Amended: 2026-10-31 by amendments A1 to A4 (D-C49 to D-C52); amendment A5 adds the confirmation of the hash parameters on the reference device; amendment A6 (2026-11-02, D-C61, accepted together with [ADR 0010](0010-update-helper.md)) adds the update actions to the audit sets; amendment A7 (2026-11-23, D-C87, accepted together with [ADR 0011](0011-privilege-broker.md)) adds the service and power actions of the Privilege Broker and an `fsync` before a power operation; amendments A8 to A10 (2026-11-30, D-C113, D-C114) add the Host and Origin rules per listener, the kept setup token, and the lanes, the second ring and the fixed targets for LAN access (ADR 0012); the settings actions are in ADR 0012 A5
+- Gate: G5.1 (passed 2026-11-02); amended through G7 and TR1c. LAN access and HTTPS are designed in ADR 0012 (D-D10 closed) and implemented by TR1c; D-C101 item 2 adds the authentication of root actions to the design block
 
 ## Context
 

@@ -499,3 +499,123 @@ func FuzzDecodeRemembered(f *testing.F) {
 		}
 	})
 }
+
+func TestReplaceKeyKeepsOldBesideNew(t *testing.T) {
+	m, _, dir := open(t)
+	names := Names{Host: "pi", Addrs: []netip.Addr{a1}}
+	if _, err := m.Check(names); err != nil {
+		t.Fatal(err)
+	}
+	oldCert, oldKey := m.Fingerprints()
+	oldKeyPEM, _ := os.ReadFile(filepath.Join(dir, KeyFile))
+	if err := m.ReplaceKey(names); err != nil {
+		t.Fatal(err)
+	}
+	newCert, newKey := m.Fingerprints()
+	if newCert == oldCert || newKey == oldKey {
+		t.Fatal("a new key must change both fingerprints")
+	}
+	for _, n := range []string{KeyFile, CertFile, OldKeyFile, OldCertFile} {
+		fi, err := os.Stat(filepath.Join(dir, n))
+		if err != nil || fi.Mode().Perm() != 0o600 {
+			t.Fatalf("%s: %v, %v; want a 0600 file", n, fi, err)
+		}
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, OldKeyFile)); string(got) != string(oldKeyPEM) {
+		t.Fatal("the old key must be kept byte for byte")
+	}
+	if !HasOldKey(dir) {
+		t.Fatal("HasOldKey must say yes while the change is open")
+	}
+}
+
+func TestKeepKeyDeletesTheOldPair(t *testing.T) {
+	m, _, dir := open(t)
+	names := Names{Host: "pi", Addrs: []netip.Addr{a1}}
+	_, _ = m.Check(names)
+	if err := m.ReplaceKey(names); err != nil {
+		t.Fatal(err)
+	}
+	c, k := m.Fingerprints()
+	if err := m.KeepKey(); err != nil {
+		t.Fatal(err)
+	}
+	if HasOldKey(dir) {
+		t.Fatal("the old key must be gone after the confirmation")
+	}
+	if _, err := os.Stat(filepath.Join(dir, OldCertFile)); !os.IsNotExist(err) {
+		t.Fatalf("the old certificate must be gone: %v", err)
+	}
+	if c2, k2 := m.Fingerprints(); c2 != c || k2 != k {
+		t.Fatal("confirming must keep the new pair in use")
+	}
+}
+
+func TestRestoreKeyPutsTheOldPairBack(t *testing.T) {
+	m, _, dir := open(t)
+	names := Names{Host: "pi", Addrs: []netip.Addr{a1}}
+	_, _ = m.Check(names)
+	oldCert, oldKey := m.Fingerprints()
+	if err := m.ReplaceKey(names); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RestoreKey(); err != nil {
+		t.Fatal(err)
+	}
+	if c, k := m.Fingerprints(); c != oldCert || k != oldKey {
+		t.Fatal("the old pair must be in use again")
+	}
+	if HasOldKey(dir) {
+		t.Fatal("no old pair may remain")
+	}
+	// A new Manager on the same files sees the old pair, too.
+	m2, err := Open(Config{Dir: dir, Floor: build, Now: m.cfg.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := m2.Fingerprints(); c != oldCert {
+		t.Fatal("the restored files must hold the old certificate")
+	}
+}
+
+func TestRestoreKeyFilesAtStart(t *testing.T) {
+	m, _, dir := open(t)
+	names := Names{Host: "pi", Addrs: []netip.Addr{a1}}
+	_, _ = m.Check(names)
+	oldCert, _ := m.Fingerprints()
+	if err := m.ReplaceKey(names); err != nil {
+		t.Fatal(err)
+	}
+	// A crash: the process is gone, the files stay. The next start restores
+	// them before it loads the key.
+	if ok, err := RestoreKeyFiles(dir); err != nil || !ok {
+		t.Fatalf("RestoreKeyFiles = %v, %v", ok, err)
+	}
+	m2, err := Open(Config{Dir: dir, Floor: build, Now: m.cfg.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := m2.Fingerprints(); c != oldCert {
+		t.Fatal("the old certificate must be back")
+	}
+	if ok, _ := RestoreKeyFiles(dir); ok {
+		t.Fatal("nothing to restore the second time")
+	}
+}
+
+func TestReplaceKeyWithoutOldCertificateRestoresToNoCertificate(t *testing.T) {
+	m, _, dir := open(t)
+	// A key exists (Open made it), no certificate yet.
+	if err := m.ReplaceKey(Names{Host: "pi", Addrs: []netip.Addr{a1}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RestoreKey(); err != nil {
+		t.Fatal(err)
+	}
+	if m.Loaded() {
+		t.Fatal("no certificate existed before; none may exist after the restore")
+	}
+	if _, err := os.Stat(filepath.Join(dir, CertFile)); !os.IsNotExist(err) {
+		t.Fatalf("cert.pem must be gone: %v", err)
+	}
+}

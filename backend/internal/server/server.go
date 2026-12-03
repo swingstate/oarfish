@@ -32,6 +32,7 @@ type config struct {
 	power        *PowerConfig
 	admin        AdminMode
 	lan          func() LANStatus
+	settings     SettingsControl
 	views        *viewCounter
 }
 
@@ -163,6 +164,14 @@ func healthzHandler(cfg config) http.HandlerFunc {
 	}
 }
 
+// readyz is the answer of /readyz. status stays first; an older reader looks
+// at it only (ADR 0010 U15 rule 6).
+type readyz struct {
+	Status      string `json:"status"`
+	AccountFile bool   `json:"account_file"`
+	Argon2      bool   `json:"argon2"`
+}
+
 // readyHandler answers /readyz (specification 13.1, ADR 0010 A11.2): the
 // configuration (the access store and the audit log were opened), the profiles
 // (the detection result exists and names a profile, which needs the embedded
@@ -190,7 +199,10 @@ func readyHandler(cfg config, assets fs.FS) http.HandlerFunc {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "not_ready"})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		// The members of N9, criterion 4: the account file parses (read again
+		// now; it is a few hundred bytes) and one hash on the dummy hash ran
+		// since the start (made once at start, off the request path).
+		writeJSON(w, http.StatusOK, readyz{Status: "ok", AccountFile: cfg.auth.AccountFileOK(), Argon2: cfg.auth.HashReady()})
 	}
 }
 

@@ -1,7 +1,8 @@
 // Package settings is the settings store of the service (ADR 0012 N8, ADR 0014
 // S9): /var/lib/oarfish/settings.json, schema versioned, strictly decoded,
-// written atomically. In TR1c-1 it has one key, lan; the service only reads it
-// (the commit-confirmed change is TR1c-2).
+// written atomically. It has one value, lan, and, since TR1c-3, the record of a
+// commit-confirmed change that is not confirmed yet (pending) and the notice of
+// a change that was taken back (notice).
 package settings
 
 import (
@@ -12,6 +13,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/swingstate/oarfish/backend/internal/securefile"
 )
@@ -19,8 +22,9 @@ import (
 // FileName is the settings file below the state directory.
 const FileName = "settings.json"
 
-// SchemaVersion is the version of the file.
-const SchemaVersion = 1
+// SchemaVersion is the version the service writes. Version 1 (TR1c-1, lan
+// only) is still read; it cannot carry pending or notice.
+const SchemaVersion = 2
 
 // maxSize bounds what is read; a settings file is a few dozen bytes.
 const maxSize = 4 << 10
@@ -30,11 +34,62 @@ type Settings struct {
 	// LAN says whether the service listens on the addresses of the local
 	// network. The zero value is off.
 	LAN bool
+	// Pending is a change that was applied and not confirmed (ADR 0012 N8). At
+	// every start it is rolled back before a listener opens.
+	Pending *Pending
+	// Notice is a change that was taken back; it is shown at the next sign-in.
+	Notice *Notice
+}
+
+// The kinds of a change.
+const (
+	KindLANOn       = "lan_on"
+	KindLANOff      = "lan_off"
+	KindCertificate = "certificate"
+)
+
+// Pending is the record written before a commit-confirmed change is applied.
+type Pending struct {
+	Kind string
+	// PreviousLAN is the value of lan before the change.
+	PreviousLAN bool
+}
+
+// Notice says that a change of Kind was taken back at At.
+type Notice struct {
+	Kind string
+	At   time.Time
+}
+
+type pendingForm struct {
+	Kind     *string `json:"kind"`
+	Previous *string `json:"previous"`
+}
+
+type noticeForm struct {
+	Kind *string `json:"kind"`
+	At   *string `json:"at"`
 }
 
 type fileForm struct {
-	SchemaVersion *int    `json:"schema_version"`
-	LAN           *string `json:"lan"`
+	SchemaVersion *int         `json:"schema_version"`
+	LAN           *string      `json:"lan"`
+	Pending       *pendingForm `json:"pending"`
+	Notice        *noticeForm  `json:"notice"`
+}
+
+func validKind(k string) bool {
+	return k == KindLANOn || k == KindLANOff || k == KindCertificate
+}
+
+func onOff(v string) (bool, bool) {
+	switch v {
+	case "on":
+		return true, true
+	case "off":
+		return false, true
+	}
+	return false, false
 }
 
 // Decode reads the file form. It refuses an unknown key, an unknown schema
@@ -53,28 +108,70 @@ func Decode(data []byte) (Settings, error) {
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return Settings{}, errors.New("settings file: trailing data")
 	}
-	if f.SchemaVersion == nil || *f.SchemaVersion != SchemaVersion {
+	if f.SchemaVersion == nil || (*f.SchemaVersion != 1 && *f.SchemaVersion != SchemaVersion) {
 		return Settings{}, errors.New("settings file: unknown schema version")
 	}
 	if f.LAN == nil {
 		return Settings{}, errors.New("settings file: key lan is missing")
 	}
-	switch *f.LAN {
-	case "on":
-		return Settings{LAN: true}, nil
-	case "off":
-		return Settings{}, nil
+	on, ok := onOff(*f.LAN)
+	if !ok {
+		return Settings{}, errors.New(`settings file: lan must be "on" or "off"`)
 	}
-	return Settings{}, errors.New(`settings file: lan must be "on" or "off"`)
+	s := Settings{LAN: on}
+	if f.Pending != nil || f.Notice != nil {
+		if *f.SchemaVersion == 1 {
+			return Settings{}, errors.New("settings file: schema 1 has no pending or notice")
+		}
+	}
+	if p := f.Pending; p != nil {
+		if p.Kind == nil || !validKind(*p.Kind) || p.Previous == nil {
+			return Settings{}, errors.New("settings file: pending is not valid")
+		}
+		prev, ok := onOff(*p.Previous)
+		if !ok {
+			return Settings{}, errors.New("settings file: pending is not valid")
+		}
+		// The kind and the two values must agree: a record that says lan_on
+		// while lan was already on is not one this code wrote.
+		if (*p.Kind == KindLANOn && !(on && !prev)) || (*p.Kind == KindLANOff && !(!on && prev)) ||
+			(*p.Kind == KindCertificate && on != prev) {
+			return Settings{}, errors.New("settings file: pending does not match lan")
+		}
+		s.Pending = &Pending{Kind: *p.Kind, PreviousLAN: prev}
+	}
+	if n := f.Notice; n != nil {
+		if n.Kind == nil || !validKind(*n.Kind) || n.At == nil {
+			return Settings{}, errors.New("settings file: notice is not valid")
+		}
+		at, err := time.Parse(time.RFC3339, *n.At)
+		if err != nil || len(*n.At) > 40 {
+			return Settings{}, errors.New("settings file: notice is not valid")
+		}
+		s.Notice = &Notice{Kind: *n.Kind, At: at.UTC()}
+	}
+	return s, nil
 }
 
 // Encode is the file form of s.
 func Encode(s Settings) []byte {
-	lan := "off"
-	if s.LAN {
-		lan = "on"
+	var b strings.Builder
+	fmt.Fprintf(&b, "{\"schema_version\":%d,\"lan\":%q", SchemaVersion, state(s.LAN))
+	if p := s.Pending; p != nil {
+		fmt.Fprintf(&b, ",\"pending\":{\"kind\":%q,\"previous\":%q}", p.Kind, state(p.PreviousLAN))
 	}
-	return []byte(fmt.Sprintf("{\"schema_version\":%d,\"lan\":%q}\n", SchemaVersion, lan))
+	if n := s.Notice; n != nil {
+		fmt.Fprintf(&b, ",\"notice\":{\"kind\":%q,\"at\":%q}", n.Kind, n.At.UTC().Format(time.RFC3339))
+	}
+	b.WriteString("}\n")
+	return []byte(b.String())
+}
+
+func state(on bool) string {
+	if on {
+		return "on"
+	}
+	return "off"
 }
 
 // Load reads the settings of a state directory. An absent file is the default

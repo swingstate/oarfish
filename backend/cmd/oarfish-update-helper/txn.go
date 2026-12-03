@@ -52,6 +52,11 @@ type txnRun struct {
 
 	// From the pre-check: the process that runs now, and its restart counter.
 	prevPID, baseRestarts int64
+	// lanBefore is what the LAN criteria found on the old release in the
+	// pre-check; it does not decide (ADR 0012 N9). note is the additive reason
+	// code of a successful result (lan_untested, lan_broken_before).
+	lanBefore lanVerdict
+	note      string
 	// activated: the new version may have been started. It decides between the
 	// results rolled_back and aborted.
 	activated bool
@@ -182,11 +187,15 @@ func (r *txnRun) admit(req request) errorCode {
 		}
 	}
 	// The pre-check: the installed version must be healthy now (U6).
-	res, props := h.waitHealthy(healthParams{version: installed, prevPID: -1, baseRestarts: -1,
-		deadline: precheckLimit, polls: precheckPolls})
+	// The LAN criteria run here as well, without deciding: a LAN path that was
+	// broken before the update is not "current_unhealthy" (the update may be the
+	// fix), it is reported as that after the update (ADR 0012 N9).
+	res, props, lanBefore := h.waitHealthyLAN(healthParams{version: installed, prevPID: -1, baseRestarts: -1,
+		deadline: precheckLimit, polls: precheckPolls, lan: lanInform})
 	if res != healthOK {
 		return codeCurrentUnhealthy
 	}
+	r.lanBefore = lanBefore
 	r.prevPID, r.baseRestarts = props.MainPID, props.NRestarts
 	// The hash of the binary that is running, recorded before the switch, and a
 	// look at the binary that will run.
@@ -391,15 +400,31 @@ func (r *txnRun) runRelease() {
 		r.rollback(reasonRestartFailed)
 		return
 	}
-	res, _ := h.waitHealthy(healthParams{version: t.To, prevPID: r.prevPID, baseRestarts: r.baseRestarts,
-		deadline: healthDeadline, polls: healthPolls, window: healthStability})
+	// The new release is checked over the person's path as well (ADR 0012 N9).
+	// A LAN path that was already broken on the old release does not decide.
+	mode := lanDecide
+	if r.lanBefore == lanFail {
+		mode = lanInform
+	}
+	res, _, lan := h.waitHealthyLAN(healthParams{version: t.To, prevPID: r.prevPID, baseRestarts: r.baseRestarts,
+		deadline: healthDeadline, polls: healthPolls, window: healthStability, lan: mode})
 	switch res {
 	case healthOK:
+		switch {
+		case lan == lanUntested:
+			r.note = reasonLANUntested
+		case lan == lanFail: // only possible while informing
+			r.note = reasonLANBrokenBefore
+		}
 		r.commit()
 	case healthFailFast:
 		r.rollback(reasonStartFailed)
 	default:
-		r.rollback(reasonHealthTimeout)
+		if lan == lanFail {
+			r.rollback(reasonLANFailed)
+		} else {
+			r.rollback(reasonHealthTimeout)
+		}
 	}
 }
 
@@ -407,7 +432,7 @@ func (r *txnRun) runRelease() {
 func (r *txnRun) commit() {
 	t := r.st.Txn
 	r.st.Previous = t.From
-	r.st.Last = r.result(outcomeSuccess, "")
+	r.st.Last = r.result(outcomeSuccess, r.note)
 	r.st.Txn.Phase = phaseCommitted
 	if err := r.e.saveState(r.st); err != nil {
 		// Not durable: the state still says verifying and the next start rolls

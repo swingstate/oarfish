@@ -371,6 +371,10 @@
   function resultNotes(r: NonNullable<UpdateState['last_result']>): string[] {
     const out: string[] = [];
     if (r.components_updated) out.push(r.outcome === 'success' ? t.updResultComponentsUpdated : t.updResultComponentsStay);
+    // ADR 0012 N9: what the check over the local network found.
+    if (r.outcome === 'success' && r.reason_code === 'lan_untested') out.push(t.updResultLanUntested);
+    if (r.outcome === 'success' && r.reason_code === 'lan_broken_before') out.push(t.updResultLanBrokenBefore);
+    if (r.outcome === 'rolled_back' && r.reason_code === 'lan_failed') out.push(t.updResultLanFailed);
     if (r.outcome === 'components_rolled_back') {
       const reason = componentsReasonText(r.reason_code);
       if (reason) out.push(reason);

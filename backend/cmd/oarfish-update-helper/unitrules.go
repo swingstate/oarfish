@@ -90,6 +90,11 @@ Nice=10`
 // helperSandbox.
 var helperSandboxReadOnlyRun = strings.Replace(helperSandbox, "ReadWritePaths=/opt/oarfish\n", "ReadWritePaths=/opt/oarfish\nReadOnlyPaths=/run\n", 1)
 
+// helperSandboxLAN is helperSandboxReadOnlyRun with the address filter of the
+// LAN criteria (ADR 0012 N9, TR1c-3): loopback and the private ranges of N1.
+var helperSandboxLAN = strings.Replace(helperSandboxReadOnlyRun, "IPAddressAllow=localhost\n",
+	"IPAddressAllow=localhost 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7\n", 1)
+
 // helperServiceForm is the helper service's canonical form with the given
 // sandbox lines.
 func helperServiceForm(sandbox string) string {
@@ -134,9 +139,10 @@ RemoveOnStop=yes
 [Install]
 WantedBy=sockets.target`},
 
-	// The helper service: the text of TR1b-2 (ReadOnlyPaths=/run, ADR 0014
-	// A2.4) and the one before it, which the previous helper's release ships.
-	unitHelperService: {helperServiceForm(helperSandboxReadOnlyRun), helperServiceForm(helperSandbox)},
+	// The helper service: the text of TR1c-3 (the address filter of the LAN
+	// criteria, ADR 0012 N9) and the one before it, TR1b-2 (ReadOnlyPaths=/run,
+	// ADR 0014 A2.4), which the previous helper's release ships.
+	unitHelperService: {helperServiceForm(helperSandboxLAN), helperServiceForm(helperSandboxReadOnlyRun)},
 
 	unitRecover: {`[Unit]
 Description=

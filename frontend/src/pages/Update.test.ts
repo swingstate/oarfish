@@ -970,6 +970,22 @@ describe('component update', () => {
     expect(text('upd-result-note')).toBe(t.updResultComponentsStay);
   });
 
+  for (const [outcome, reason, key] of [
+    ['success', 'lan_untested', 'updResultLanUntested'],
+    ['success', 'lan_broken_before', 'updResultLanBrokenBefore'],
+    ['rolled_back', 'lan_failed', 'updResultLanFailed'],
+  ] as const) {
+    it(`${outcome} with ${reason}: its sentence (ADR 0012 N9), and the code in the details`, async () => {
+      await open(
+        withState(scenario(outcome === 'success' ? 'result-success' : 'result-rolled-back'), (s) => {
+          s.last_result!.reason_code = reason;
+        }),
+      );
+      expect(text('upd-result-note')).toBe(t[key]);
+      expect(text('upd-reason')).toBe(reason);
+    });
+  }
+
   it('a result without components_updated has no components sentence', async () => {
     await open(scenario('result-rolled-back'));
     expect(screen.queryByTestId('upd-result-note')).toBeNull();

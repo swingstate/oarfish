@@ -97,6 +97,7 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 	sv := &servicesAPI{authAPI: *a, svc: cfg.services}
 	pw := &powerAPI{authAPI: *a, p: cfg.power}
 	ad := &adminAPI{authAPI: *a}
+	st := &settingsAPI{authAPI: *a, c: cfg.settings}
 	return map[string]route{
 		"/api/v1/session": {target: audit.TargetSession, endpoints: map[string]endpoint{
 			http.MethodGet:    {access: public, setupOpen: true, handle: a.sessionStatus},
@@ -112,6 +113,16 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/admin": {target: audit.TargetAdmin, endpoints: map[string]endpoint{
 			http.MethodPost:   {access: needsSession, activity: true, handle: ad.open},
 			http.MethodDelete: {access: needsSession, activity: true, handle: ad.close},
+		}},
+		"/api/v1/settings": {target: audit.TargetSettings, endpoints: map[string]endpoint{
+			http.MethodGet:  {access: needsSession, activity: true, handle: st.get},
+			http.MethodPost: {access: needsSession, activity: true, handle: st.change},
+		}},
+		"/api/v1/settings/confirm": {target: audit.TargetSettings, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: st.confirm},
+		}},
+		"/api/v1/settings/notice": {target: audit.TargetSettings, endpoints: map[string]endpoint{
+			http.MethodDelete: {access: needsSession, activity: true, handle: st.dismiss},
 		}},
 		"/api/v1/device": {target: audit.TargetDevice, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: func(w http.ResponseWriter, r *http.Request, _ *auth.Session) {

@@ -199,6 +199,8 @@ func apiTarget(path string) audit.Target {
 		return audit.TargetServices
 	case "/api/v1/power":
 		return audit.TargetPower
+	case "/api/v1/settings", "/api/v1/settings/confirm", "/api/v1/settings/notice":
+		return audit.TargetSettings
 	}
 	return audit.TargetNone
 }
@@ -398,13 +400,28 @@ func (a *authAPI) startSession(w http.ResponseWriter, r *http.Request, token str
 
 func (a *authAPI) login(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
 	var body struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
+		Username *string `json:"username"`
+		Password *string `json:"password"`
 	}
 	if !decodeBody(w, r, &body) {
 		return
 	}
-	token, s, err := a.cfg.auth.Login(r.Context(), attemptOf(r), body.Username, body.Password)
+	if body.Username == nil && body.Password == nil {
+		// The probe of the update helper (ADR 0012 N9, criterion 3; D-C115 item
+		// 2): an empty JSON object has passed the Host, Origin, content type
+		// and route layers and is answered with the typed 400, before a hash, a
+		// limiter slot, a device cookie or an audit entry. No sign-in sends it.
+		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
+		return
+	}
+	var username, password string
+	if body.Username != nil {
+		username = *body.Username
+	}
+	if body.Password != nil {
+		password = *body.Password
+	}
+	token, s, err := a.cfg.auth.Login(r.Context(), attemptOf(r), username, password)
 	if err != nil {
 		a.accountError(w, r, audit.LoginFailed, audit.TargetSession, audit.NoUser, err)
 		return

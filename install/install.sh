@@ -32,6 +32,9 @@
 # Options:
 #   --version TAG   install this release (v0.1.0-alpha.2 or 0.1.0-alpha.2)
 #   --dry-run       check the system and print the plan; change nothing
+#   --lan           set LAN access on (HTTPS, private addresses only; ADR 0012). A first
+#                   installation without an option sets it on; a later run keeps the value
+#   --loopback-only set LAN access off (also the recovery "reset the binding to loopback")
 #   --uninstall     remove service, units, binaries and cache; keep your data
 #   --purge         with --uninstall: also remove /etc/oarfish, /var/lib/oarfish,
 #                   /var/lib/oarfish-update, /var/lib/oarfish-broker and the oarfish user
@@ -108,6 +111,8 @@ OPENSSL=openssl
 SYSTEMCTL=systemctl
 HEALTH_URL="http://$LISTEN_ADDR/healthz"
 HEALTH_TIMEOUT=30
+LAN_WAIT=10
+LAN_OPT=''
 BASE_URL_OVERRIDE=''
 ROOT_UID=0
 ROOT_GID=0
@@ -120,6 +125,7 @@ if [ "$TESTMODE" = 1 ]; then
   SYSTEMCTL=${OARFISH_SYSTEMCTL:-systemctl}
   HEALTH_URL=${OARFISH_HEALTH_URL:-$HEALTH_URL}
   HEALTH_TIMEOUT=${OARFISH_HEALTH_TIMEOUT:-$HEALTH_TIMEOUT}
+  LAN_WAIT=${OARFISH_LAN_WAIT:-$LAN_WAIT}
   BASE_URL_OVERRIDE=${OARFISH_RELEASE_BASE_URL:-}
 fi
 
@@ -139,11 +145,14 @@ trap 'exit 1' HUP INT TERM
 
 usage() {
   cat <<'EOF'
-Usage: sh install.sh [--version TAG] [--dry-run]
+Usage: sh install.sh [--version TAG] [--lan | --loopback-only] [--dry-run]
        sh install.sh --uninstall [--purge] [--dry-run]
 
   --version TAG   install this release (v0.1.0-alpha.2 or 0.1.0-alpha.2)
   --dry-run       check the system and print the plan; change nothing
+  --lan           set LAN access on (HTTPS, private addresses only)
+  --loopback-only set LAN access off: the service listens on loopback only
+                  (without either, a first installation sets it on and a later run keeps the value)
   --uninstall     remove service, units, binaries and cache; keep your data
   --purge         with --uninstall: also remove /etc/oarfish, /var/lib/oarfish,
                   /var/lib/oarfish-update, /var/lib/oarfish-broker and the oarfish user
@@ -204,6 +213,7 @@ check_tools() {
   if can_manage_users; then
     command -v chown >/dev/null 2>&1 || missing="$missing chown"
     command -v getent >/dev/null 2>&1 || missing="$missing getent"
+    command -v setpriv >/dev/null 2>&1 || missing="$missing setpriv"
     command -v useradd >/dev/null 2>&1 || command -v adduser >/dev/null 2>&1 || missing="$missing useradd-or-adduser"
   fi
   command -v "$OPENSSL" >/dev/null 2>&1 || missing="$missing openssl"
@@ -1054,6 +1064,7 @@ do_install() {
   say "==> installing"
   ensure_user
   ensure_dirs
+  write_lan_setting
   if [ "$BUNDLE_SHAPE" = components ]; then ensure_comp_dirs; ensure_broker_dir; fi
   install_release
   SWITCHED=0
@@ -1132,17 +1143,90 @@ do_install() {
   say ""
   say "Oarfish $VERSION is installed and running."
   say "  Open the GUI on this device:  http://$LISTEN_ADDR"
-  say "  From another computer (the service listens on loopback only), open an SSH tunnel:"
-  say "      ssh -L 8484:$LISTEN_ADDR <user>@<this-device>     then browse http://127.0.0.1:8484"
-  if [ ! -f "$STATE_DIR/auth/account.json" ]; then
-    say "  No administrator account exists yet. The GUI asks for the setup token; show it on this device with:"
-    say "      sudo cat /var/lib/oarfish/setup-token"
+  rc=0; lan_report || rc=$?
+  if [ "$rc" != 0 ]; then
+    if [ "$rc" = 1 ]; then
+      say "  LAN access is off: the service listens on loopback only. From another computer, use an SSH tunnel:"
+      say "      ssh -L 8484:$LISTEN_ADDR <user>@<this-device>     then browse http://127.0.0.1:8484"
+    fi
+    if [ ! -f "$STATE_DIR/auth/account.json" ]; then
+      say "  No administrator account exists yet. The GUI asks for the setup token; show it on this device with:"
+      say "      sudo cat /var/lib/oarfish/setup-token"
+    fi
   fi
   if [ "$BUNDLE_SHAPE" = components ]; then
     say "  Update helper: components $COMP_NEW_ID, socket oarfish-update-helper.socket is active"
     say "  Privilege broker: socket oarfish-broker.socket is active (the broker starts on demand)"
   fi
   say "  Release key checked: $REL_ID (key list $LIST_VERSION, signed by root keys of this installer)"
+}
+
+# ---- LAN access (ADR 0012 N4, N8, N11) ---------------------------------------
+# Runs a command as the service user, who owns /var/lib/oarfish: root never follows a link there.
+as_service() { if can_manage_users; then setpriv --reuid="$SERVICE_USER" --regid="$SERVICE_USER" --clear-groups "$@"; else "$@"; fi; }
+
+write_lan_setting() {
+  f=$STATE_DIR/settings.json
+  if [ -e "$f" ] || [ -L "$f" ]; then v=$LAN_OPT; else v=${LAN_OPT:-on}; fi
+  [ -n "$v" ] || return 0
+  # shellcheck disable=SC2016 # the script is for the service user's shell, not this one
+  as_service sh -c 'umask 077; printf "{\"schema_version\":2,\"lan\":\"%s\"}\n" "$1" > "$2.tmp" && mv -f "$2.tmp" "$2"' sh "$v" "$f" || die "could not write $f as $SERVICE_USER."
+  say "    LAN access: $v"
+}
+
+# The two fingerprints of the certificate, as a browser shows them: upper case, colons.
+fingerprints() {
+  CFP=$("$OPENSSL" x509 -in "$WORK/lan.pem" -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//')
+  KFP=$("$OPENSSL" x509 -in "$WORK/lan.pem" -noout -pubkey 2>/dev/null | "$OPENSSL" pkey -pubin -outform DER 2>/dev/null \
+    | "$OPENSSL" dgst -sha256 -binary | od -An -tx1 | tr -d ' \n' | tr a-f A-F | sed 's/../&:/g;s/:$//')
+}
+
+# After the health check: what works over the network, both fingerprints and the setup link
+# (the token goes to the terminal only, never to the journal or a file). Returns 1 when LAN access is off, 2 without an address.
+lan_report() {
+  case $(as_service cat "$STATE_DIR/settings.json" 2>/dev/null) in *'"lan":"on"'*) ;; *) return 1 ;; esac
+  i=0
+  while :; do
+    body=$(curl -fsS --max-time 2 "$HEALTH_URL" 2>/dev/null) || body=''
+    addrs=$(printf '%s' "$body" | sed -n 's/.*"addresses":\[\([^]]*\)\].*/\1/p' | tr -d '"' | tr ',' ' ')
+    i=$((i + 1))
+    if [ -n "$addrs" ] || [ "$i" -ge "$LAN_WAIT" ]; then break; fi
+    sleep 1
+  done
+  [ -n "$addrs" ] || { say "  LAN access is on, but this device has no private network address yet; the GUI is reachable over loopback only."; return 2; }
+  hosts=''
+  for a in $addrs; do case $a in *:*) a="[$a]" ;; esac; hosts="$hosts $a"; done
+  first=${hosts# }; first=${first%% *}
+  name=$(hostname 2>/dev/null | sed 's/\..*//')
+  list=$hosts
+  if [ -n "$name" ] && systemctl_cmd is-active --quiet avahi-daemon.service; then list=" $name.local$hosts"
+  else say "  No mDNS responder runs here, so the name does not work; use the address."; fi
+  CFP=''; KFP=''
+  if as_service cat "$STATE_DIR/tls/cert.pem" > "$WORK/lan.pem" 2>/dev/null && [ -s "$WORK/lan.pem" ]; then
+    fingerprints
+    if curl -fsS --max-time 5 --cacert "$WORK/lan.pem" "https://$first:8484/healthz" >/dev/null 2>&1; then say "    HTTPS over $first works"
+    else warn "HTTPS over $first did not answer; see: journalctl -u oarfish"; fi
+  fi
+  say "  From another computer in this network (HTTPS, a certificate that Oarfish made itself):"
+  for h in $list; do say "      https://$h:8484"; done
+  say "  Your browser warns about the certificate. Compare what the warning shows with:"
+  say "      certificate SHA-256:  $CFP"
+  say "      public key SHA-256:   $KFP"
+  [ ! -f "$STATE_DIR/auth/account.json" ] || return 0
+  say "  No administrator account exists yet. In this order (a machine in the middle would receive the token):"
+  say "    1. compare the fingerprint in the browser warning with the one above"
+  say "    2. only if it is the same, continue past the warning"
+  say "    3. then open the one-time setup link (valid until the setup is done):"
+  tok=$(as_service cat "$STATE_DIR/setup-token" 2>/dev/null) || tok=''
+  case $tok in ''|*[!A-Za-z0-9_-]*) tok='' ;; esac
+  if [ -n "$tok" ] && { [ -t 1 ] || { [ "$TESTMODE" = 1 ] && [ "${OARFISH_TEST_TTY:-}" = 1 ]; }; }; then
+    for h in $list; do say "      https://$h:8484/#/setup?token=$tok"; done
+  else
+    say "      The output is not a terminal, so the link is not printed. Show it on the device with:"
+    cat <<'EOF'
+      sudo sh -c 'printf "https://%s.local:8484/#/setup?token=%s\n" "$(hostname -s)" "$(cat /var/lib/oarfish/setup-token)"'
+EOF
+  fi
 }
 
 # ---- uninstall -------------------------------------------------------------
@@ -1241,7 +1325,7 @@ print_plan_install() {
   say "  5. install the release to $RELEASES_DIR/$VERSION"
   say "  6. install $UNIT_PATH, switch $CURRENT_LINK atomically"
   say "  7. enable and start oarfish.service, check $HEALTH_URL"
-  say "The service listens on $LISTEN_ADDR only. Nothing is opened to the network."
+  say "  LAN access: ${LAN_OPT:-on for a first installation, otherwise the value stays} (HTTPS on private addresses only, port 8484)"
   say ""
   say "The bundle shape is only known after the download. For the components shape (with the update helper):"
   say "  3. create $UPDATE_STATE_DIR (root:root, 0700) and take an exclusive lock on it (at most 30 s wait)"
@@ -1290,11 +1374,14 @@ main() {
       --dry-run) DRY_RUN=1; shift ;;
       --uninstall) MODE=uninstall; shift ;;
       --purge) PURGE=1; shift ;;
+      --lan) [ "$LAN_OPT" != off ] || die "--lan and --loopback-only exclude each other."; LAN_OPT=on; shift ;;
+      --loopback-only) [ "$LAN_OPT" != on ] || die "--lan and --loopback-only exclude each other."; LAN_OPT=off; shift ;;
       -h|--help) usage; exit 0 ;;
       *) die "unknown option '$1'. Try --help." ;;
     esac
   done
   [ "$PURGE" = 0 ] || [ "$MODE" = uninstall ] || die "--purge only makes sense together with --uninstall."
+  [ -z "$LAN_OPT" ] || [ "$MODE" = install ] || die "--lan and --loopback-only only make sense when installing."
 
   if [ "$TESTMODE" = 1 ]; then
     [ -d "$ROOT" ] || die "OARFISH_TEST_ROOT is not a directory."

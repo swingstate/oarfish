@@ -33,7 +33,9 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		// A7, power part
 		"system_reboot", "system_poweroff",
 		// ADR 0014 S10, TR1b-1
-		"admin_opened", "admin_closed", "admin_failed")
+		"admin_opened", "admin_closed", "admin_failed",
+		// ADR 0012 N8, TR1c-3
+		"setting_changed", "setting_confirmed", "setting_rolled_back")
 	if got := keys(actions); !slices.Equal(got, wantActions) {
 		t.Errorf("actions %v\nwant %v", got, wantActions)
 	}
@@ -59,7 +61,9 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		// A7, power part
 		"update_running", "already_requested",
 		// ADR 0014 S3, S8, TR1b-1
-		"admin_required", "too_early", "too_many_grants")
+		"admin_required", "too_early", "too_many_grants",
+		// ADR 0012 N8, TR1c-3
+		"path_required", "change_pending")
 	if got := keys(results); !slices.Equal(got, wantResults) {
 		t.Errorf("results %v\nwant %v", got, wantResults)
 	}

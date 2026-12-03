@@ -10,6 +10,7 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -147,6 +148,7 @@ type Hasher struct {
 	// 19 MiB block does not stay in the resident size of an idle process.
 	afterHash func()
 	dummy     phc
+	runs      atomic.Uint64 // key derivations made, for the self-test and tests
 }
 
 // NewHasher returns a Hasher with CurrentParams.
@@ -179,6 +181,7 @@ func (h *Hasher) release() {
 }
 
 func (h *Hasher) key(password string, p phc) []byte {
+	h.runs.Add(1)
 	return argon2.IDKey([]byte(password), p.salt, p.params.Time, p.params.MemoryKiB, p.params.Threads, uint32(len(p.key)))
 }
 
@@ -211,6 +214,21 @@ func (h *Hasher) Verify(ctx context.Context, stored, password string) (ok, rehas
 	got := h.key(password, p)
 	ok = subtle.ConstantTimeCompare(got, p.key) == 1
 	return ok, p.params != h.params || len(p.salt) != saltLen || len(p.key) != keyLen, nil
+}
+
+// Runs is the number of key derivations this Hasher has made.
+func (h *Hasher) Runs() uint64 { return h.runs.Load() }
+
+// SelfTest does one run of the work of a verification on the dummy hash and
+// reports whether it ran to the end (ADR 0012 N9, criterion 4). It waits like
+// the lowest lane, so a sign-in is never delayed by it for longer than one run.
+func (h *Hasher) SelfTest(ctx context.Context) bool {
+	if h.acquire(ctx) != nil {
+		return false
+	}
+	defer h.release()
+	got := h.key("self-test", h.dummy)
+	return len(got) == len(h.dummy.key)
 }
 
 // VerifyDummy does the work of one verification and always fails. It is used

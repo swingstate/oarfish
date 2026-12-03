@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDecode(t *testing.T) {
@@ -17,7 +18,20 @@ func TestDecode(t *testing.T) {
 		{"off", `{"schema_version":1,"lan":"off"}`, false, false},
 		{"space and order", ` { "lan" : "on" , "schema_version" : 1 } `, true, false},
 		{"unknown key", `{"schema_version":1,"lan":"on","extra":1}`, false, true},
-		{"unknown version", `{"schema_version":2,"lan":"on"}`, false, true},
+		{"schema 2", `{"schema_version":2,"lan":"on"}`, true, false},
+		{"unknown version", `{"schema_version":3,"lan":"on"}`, false, true},
+		{"schema 1 has no pending", `{"schema_version":1,"lan":"on","pending":{"kind":"lan_on","previous":"off"}}`, false, true},
+		{"pending lan on", `{"schema_version":2,"lan":"on","pending":{"kind":"lan_on","previous":"off"}}`, true, false},
+		{"pending lan off", `{"schema_version":2,"lan":"off","pending":{"kind":"lan_off","previous":"on"}}`, false, false},
+		{"pending certificate", `{"schema_version":2,"lan":"on","pending":{"kind":"certificate","previous":"on"}}`, true, false},
+		{"pending disagrees", `{"schema_version":2,"lan":"on","pending":{"kind":"lan_off","previous":"on"}}`, false, true},
+		{"pending certificate disagrees", `{"schema_version":2,"lan":"on","pending":{"kind":"certificate","previous":"off"}}`, false, true},
+		{"pending unknown kind", `{"schema_version":2,"lan":"on","pending":{"kind":"x","previous":"off"}}`, false, true},
+		{"pending extra key", `{"schema_version":2,"lan":"on","pending":{"kind":"lan_on","previous":"off","x":1}}`, false, true},
+		{"pending no previous", `{"schema_version":2,"lan":"on","pending":{"kind":"lan_on"}}`, false, true},
+		{"notice", `{"schema_version":2,"lan":"off","notice":{"kind":"lan_on","at":"2026-11-30T12:00:00Z"}}`, false, false},
+		{"notice bad time", `{"schema_version":2,"lan":"off","notice":{"kind":"lan_on","at":"yesterday"}}`, false, true},
+		{"notice unknown kind", `{"schema_version":2,"lan":"off","notice":{"kind":"x","at":"2026-11-30T12:00:00Z"}}`, false, true},
 		{"no version", `{"lan":"on"}`, false, true},
 		{"no lan", `{"schema_version":1}`, false, true},
 		{"bad value", `{"schema_version":1,"lan":"yes"}`, false, true},
@@ -94,10 +108,22 @@ func TestLoadRefusesALink(t *testing.T) {
 	}
 }
 
+func same(a, b Settings) bool {
+	if a.LAN != b.LAN || (a.Pending == nil) != (b.Pending == nil) || (a.Notice == nil) != (b.Notice == nil) {
+		return false
+	}
+	if a.Pending != nil && *a.Pending != *b.Pending {
+		return false
+	}
+	return a.Notice == nil || a.Notice.Kind == b.Notice.Kind && a.Notice.At.Equal(b.Notice.At)
+}
+
 func FuzzDecode(f *testing.F) {
 	f.Add([]byte(`{"schema_version":1,"lan":"on"}`))
 	f.Add([]byte(`{"schema_version":1,"lan":"off"}`))
 	f.Add([]byte(`{"lan":null}`))
+	f.Add([]byte(`{"schema_version":2,"lan":"on","pending":{"kind":"lan_on","previous":"off"},"notice":{"kind":"certificate","at":"2026-11-30T12:00:00Z"}}`))
+	f.Add([]byte(`{"schema_version":2,"lan":"off","pending":{"kind":"lan_off","previous":"on"}}`))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		s, err := Decode(data)
 		if err != nil && s.LAN {
@@ -106,9 +132,33 @@ func FuzzDecode(f *testing.F) {
 		if err == nil {
 			// Whatever decodes must survive its own encoding.
 			again, err := Decode(Encode(s))
-			if err != nil || again != s {
+			if err != nil || !same(again, s) {
 				t.Fatalf("round trip: %+v, %v", again, err)
 			}
 		}
 	})
+}
+
+func TestPendingAndNoticeRoundTrip(t *testing.T) {
+	at := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	for _, in := range []Settings{
+		{LAN: true},
+		{LAN: true, Pending: &Pending{Kind: KindLANOn, PreviousLAN: false}},
+		{LAN: false, Pending: &Pending{Kind: KindLANOff, PreviousLAN: true}, Notice: &Notice{Kind: KindCertificate, At: at}},
+		{LAN: true, Pending: &Pending{Kind: KindCertificate, PreviousLAN: true}},
+	} {
+		got, err := Decode(Encode(in))
+		if err != nil {
+			t.Fatalf("Decode(Encode(%+v)): %v", in, err)
+		}
+		if got.LAN != in.LAN || (got.Pending == nil) != (in.Pending == nil) || (got.Notice == nil) != (in.Notice == nil) {
+			t.Fatalf("round trip: got %+v, want %+v", got, in)
+		}
+		if in.Pending != nil && *got.Pending != *in.Pending {
+			t.Fatalf("pending: got %+v, want %+v", *got.Pending, *in.Pending)
+		}
+		if in.Notice != nil && !got.Notice.At.Equal(in.Notice.At) {
+			t.Fatalf("notice: got %+v, want %+v", *got.Notice, *in.Notice)
+		}
+	}
 }
