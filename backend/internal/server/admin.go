@@ -159,6 +159,9 @@ func writeAdminError(w http.ResponseWriter, r *http.Request, e *admin.Error) {
 	case "rate_limited":
 		secs := retryAfter(w, time.Duration(e.RetryAfterS)*time.Second)
 		writeError(w, r, http.StatusTooManyRequests, apiError{Code: "rate_limited", Message: "Too many attempts.", Recovery: "Wait and try again.", RetryAfterSeconds: secs})
+	case "open_rate_limited":
+		// No wait: the broker gives none.
+		writeError(w, r, http.StatusTooManyRequests, apiError{Code: "open_rate_limited", Message: "Too many attempts.", Recovery: "Try again in a minute."})
 	case "too_many_grants":
 		writeError(w, r, http.StatusConflict, apiError{Code: "too_many_grants", Message: "The administration mode is open in too many sessions.", Recovery: "End it in another session, then try again."})
 	case "unavailable":

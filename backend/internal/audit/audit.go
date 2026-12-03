@@ -206,6 +206,9 @@ const (
 	AdminRequired Result = "admin_required"
 	TooEarly      Result = "too_early"
 	TooManyGrants Result = "too_many_grants"
+	// OpenRateLimited: the broker's window of hash computations was full
+	// (TR1-FIX2).
+	OpenRateLimited Result = "open_rate_limited"
 	// PathRequired: a settings change that needs another way in (LAN off from a
 	// LAN session, ADR 0012 N8). Pending: another change is waiting for its
 	// confirmation.
@@ -292,7 +295,7 @@ var (
 		UnitInvalid: true, UnitUnknown: true, UnitNotCanonical: true, UnitDenied: true, UnitMasked: true,
 		UnitTransient: true, UnitOneshot: true, UnitTemplate: true, RefusedByUnit: true, OperationNotOffered: true,
 		AlreadyInState: true, JobFailed: true, Timeout: true, StateUnexpected: true,
-		UpdateRunning: true, AlreadyRequested: true, AdminRequired: true, TooEarly: true, TooManyGrants: true,
+		UpdateRunning: true, AlreadyRequested: true, AdminRequired: true, TooEarly: true, TooManyGrants: true, OpenRateLimited: true,
 		PathRequired: true, Pending: true}
 	// A user is the account name (the rule of auth.ValidateUsername) or "-".
 	// An update target is update/<version>, the version regex of ADR 0010 U2 and

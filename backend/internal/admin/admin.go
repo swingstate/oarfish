@@ -67,8 +67,8 @@ func New(cfg Config) *Mode {
 }
 
 // Error is a refusal of the broker or the service's own unavailable. Code is a
-// closed word: wrong_password, rate_limited, too_many_grants, unavailable,
-// bad_request, internal or verifier_mismatch (the password is the account's and
+// closed word: wrong_password, rate_limited, open_rate_limited,
+// too_many_grants, unavailable, bad_request, internal or verifier_mismatch (the password is the account's and
 // the broker refuses it).
 type Error struct {
 	Code        string
@@ -117,6 +117,8 @@ func failure(a brokerclient.AdminAnswer) (*Error, audit.Result) {
 		return &Error{Code: "wrong_password"}, audit.WrongPassword
 	case brokerclient.CodeRateLimited:
 		return &Error{Code: "rate_limited", RetryAfterS: a.RetryAfterS}, audit.RateLimited
+	case brokerclient.CodeOpenRateLimited:
+		return &Error{Code: "open_rate_limited"}, audit.OpenRateLimited
 	case brokerclient.CodeTooManyGrants:
 		return &Error{Code: "too_many_grants"}, audit.TooManyGrants
 	case brokerclient.CodeUnavailable:

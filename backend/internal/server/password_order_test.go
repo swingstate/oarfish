@@ -10,6 +10,7 @@ import (
 	"testing/fstest"
 
 	"github.com/swingstate/oarfish/backend/internal/admin"
+	"github.com/swingstate/oarfish/backend/internal/audit"
 	"github.com/swingstate/oarfish/backend/internal/auth"
 	"github.com/swingstate/oarfish/backend/internal/clock"
 )
@@ -59,6 +60,7 @@ func TestPasswordChangeStopsWhenTheBrokerRefuses(t *testing.T) {
 		"unavailable": {admin.ErrUnavailable, http.StatusServiceUnavailable, "unavailable"},
 		"mismatch":    {admin.ErrVerifierMismatch, http.StatusConflict, "verifier_mismatch"},
 		"limited":     {&admin.Error{Code: "rate_limited", RetryAfterS: 4}, http.StatusTooManyRequests, "rate_limited"},
+		"window full": {&admin.Error{Code: "open_rate_limited"}, http.StatusTooManyRequests, "open_rate_limited"},
 		"internal":    {&admin.Error{Code: "internal"}, http.StatusBadGateway, "internal"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -98,6 +100,41 @@ func TestPasswordChangeUndoesTheBrokerWhenTheAccountFails(t *testing.T) {
 				t.Fatalf("changes %q, want %q", a.changes, want)
 			}
 			accountPasswordIs(t, f, testPassword)
+		})
+	}
+}
+
+// TR1-FIX2: the two refusals have their own answer on both routes that hash at
+// the broker, without a wait, and the audit names the reason.
+func TestBrokerRefusalsHaveTheirOwnAnswer(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err          *admin.Error
+		status       int
+		changeResult audit.Result
+	}{
+		"mismatch":    {admin.ErrVerifierMismatch, http.StatusConflict, audit.Failed},
+		"window full": {&admin.Error{Code: "open_rate_limited"}, http.StatusTooManyRequests, audit.OpenRateLimited},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, a, s := orderFixture(t)
+			a.openErr, a.changeErr = tc.err, []error{tc.err}
+			open := req{method: http.MethodPost, path: adminPath, session: &s, body: `{"password":"` + testPassword + `"}`}
+			for _, rq := range []req{open, change(f, s)} {
+				rec := f.do(rq)
+				expect(t, rec, tc.status, tc.err.Code)
+				if rec.Header().Get("Retry-After") != "" || strings.Contains(rec.Body.String(), "retry_after") {
+					t.Errorf("%s: a wait: %s", rq.path, rec.Body)
+				}
+			}
+			var got []string
+			for _, e := range f.auditLines(t) {
+				if e["action"] == string(audit.PasswordChangeFailed) {
+					got = append(got, e["result"].(string))
+				}
+			}
+			if len(got) != 1 || got[0] != string(tc.changeResult) {
+				t.Errorf("audit %v, want %s", got, tc.changeResult)
+			}
 		})
 	}
 }

@@ -507,8 +507,11 @@ func (a *authAPI) changeError(w http.ResponseWriter, r *http.Request, s *auth.Se
 		writeError(w, r, http.StatusConflict, errVerifierMismatch)
 	case errors.As(err, &e):
 		result := audit.Failed
-		if e.Code == "rate_limited" {
+		switch e.Code {
+		case "rate_limited":
 			result = audit.RateLimited
+		case "open_rate_limited":
+			result = audit.OpenRateLimited
 		}
 		a.record(r, s.Username, audit.PasswordChangeFailed, audit.TargetPassword, result)
 		writeAdminError(w, r, e)

@@ -153,7 +153,8 @@ data: {"schema_version":1,"state":"ended"}
 | 401 | `invalid_credentials` | Login: wrong user name **or** wrong password (one code, one message, one amount of work). |
 | 403 | `invalid_setup_token` | Setup with a wrong token. |
 | 403 | `wrong_password` | Password change with a wrong current password. Not 401, so the UI does not sign out. |
-| 409 | `verifier_mismatch` | Opening the administration mode or changing the password with the account's password when the broker's verifier holds another one ([recovery](#lost-password)). |
+| 409 | `verifier_mismatch` | Opening the administration mode or changing the password with the account's password when the broker's verifier holds another one. Recovery (["Lost password"](#lost-password), the part about the administration mode's own copy): as root, with the service stopped, remove the verifier and the grants; the next opening makes a new verifier. |
+| 429 | `open_rate_limited` | Opening the administration mode or changing the password when the broker's window of hash computations is full ([ADR 0011](adr/0011-current.md), section 3a). No `Retry-After`, because the broker gives no wait; try again in a minute. Audit result `open_rate_limited`. |
 | 429, 502, 503 | `rate_limited`, `internal`, `unavailable` | A password change that the broker did not take; the account is unchanged. |
 | 400 | `username_invalid`, `password_too_short`, `password_too_long`, `password_too_common`, `password_invalid` | A rule is broken ([rules](#password-and-user-name-rules)). In setup only after the token was right. |
 | 400 | `invalid_request` | Not one JSON object with exactly the known fields. |

@@ -62,6 +62,8 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		"update_running", "already_requested",
 		// ADR 0014 S3, S8, TR1b-1
 		"admin_required", "too_early", "too_many_grants",
+		// TR1-FIX2
+		"open_rate_limited",
 		// ADR 0012 N8, TR1c-3
 		"path_required", "change_pending")
 	if got := keys(results); !slices.Equal(got, wantResults) {
@@ -159,7 +161,7 @@ func TestAdminEvents(t *testing.T) {
 	if !aggregated[AdminFailed] || aggregated[AdminOpened] || aggregated[AdminClosed] {
 		t.Error("only admin_failed is aggregated")
 	}
-	for _, r := range []Result{WrongPassword, RateLimited, Unavailable, TooManyGrants, Failed} {
+	for _, r := range []Result{WrongPassword, RateLimited, Unavailable, TooManyGrants, OpenRateLimited, Failed} {
 		e := Event{User: "admin-test", Action: AdminFailed, Target: TargetAdmin, Result: r, CorrelationID: cid}
 		if e.validate() != nil {
 			t.Errorf("admin_failed with %s refused", r)

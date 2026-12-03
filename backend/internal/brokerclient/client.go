@@ -98,6 +98,9 @@ const (
 	CodeTooManyGrants   Code = "too_many_grants"  // the 9th grant
 	CodeAlreadyEnrolled Code = "already_enrolled" // admin.enroll with a verifier present
 	CodeNotEnrolled     Code = "not_enrolled"     // admin.open, admin.change without a verifier
+	// CodeOpenRateLimited: the broker's window of hash computations is full.
+	// It comes without a wait.
+	CodeOpenRateLimited Code = "open_rate_limited"
 	// CodeTooEarly: no reboot or shutdown in the first 180 s after boot (S8).
 	CodeTooEarly Code = "too_early"
 
@@ -125,7 +128,7 @@ var PowerCodes = []Code{
 
 // AdminCodes is the closed set of an admin operation.
 var AdminCodes = []Code{
-	CodeSuccess, CodeBadRequest, CodeRateLimited, CodeWrongPassword, CodeTooManyGrants, CodeAlreadyEnrolled, CodeNotEnrolled, CodeInternal,
+	CodeSuccess, CodeBadRequest, CodeRateLimited, CodeWrongPassword, CodeTooManyGrants, CodeAlreadyEnrolled, CodeNotEnrolled, CodeOpenRateLimited, CodeInternal,
 }
 
 // States is the closed set of ActiveState words an answer may carry (A4.3).
