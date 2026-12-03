@@ -67,21 +67,21 @@ Nothing is sent anywhere except the download requests to `github.com`. The scrip
 Since TR1a the installer trusts three root keys and needs the signatures of two of them on the list of valid release keys (ADR 0013). The release key that signs a release and the component key that signs the update helper and the broker come from that list.
 
 ```
-root-1  10D92EDB5C1AEA1A  RWQa6hpc2y7ZEK82AjvqhoKQDFC1MpK8hv35f5qyE21ynFQiE8bVX3tJ
-root-2  2C7310B6ED516135  RWQ1YVHtthBzLBBDhgLhF6kVl6fmG8JfuG+woi+aGvNbe4T9EgcTEI/S
-root-3  72AD771490F7A0AB  RWSroPeQFHetcgbNxyI/c7WT5B8Y8j1oRG+lH1E6Anz/MB0tR3/lDs0j
+root-1  532CADCF1012F6C8  RWTI9hIQz60sU8aVBUW0yz1IBBafzUt/RmugHnM3kcSei1yA5KMpePft
+root-2  2CA59375C4BAAEEA  RWTqrrrEdZOlLJUWg0ZLOO9TZ3xaJR2GVzIty+Qdw1Fl4caYBY2n8/OO
+root-3  7B0C6CB921CAB341  RWRBs8ohuWwMe3B7RZEda8PkGU1iNL49SGPXyLDZSA93BaFnE9d6RyOn
 ```
 
 The installer prints the three key ids when it starts. Compare them with the file `release/oarfish-roots.pub` of the repository at the tag you install (one line `root <key id> <key>` per root). You can compute an id from its key line yourself; minisign prints the eight id bytes in reverse order, so read them from the right:
 
 ```bash
-echo RWQa6hpc2y7ZEK82AjvqhoKQDFC1MpK8hv35f5qyE21ynFQiE8bVX3tJ | base64 -d | od -An -tx1 -j2 -N8
-#  1a ea 1a 5c db 2e d9 10     ->  10 D9 2E DB 5C 1A EA 1A
+echo RWTI9hIQz60sU8aVBUW0yz1IBBafzUt/RmugHnM3kcSei1yA5KMpePft | base64 -d | od -An -tx1 -j2 -N8
+#  c8 f6 12 10 cf ad 2c 53     ->  53 2C AD CF 10 12 F6 C8
 ```
 
 What this does and does not give you: the keys are inside the script you downloaded, and the script is from the same GitHub repository as the roots file, so comparing them only shows that the two copies agree. It does not protect against someone who controls the repository and replaces both (ADR 0013 R12). For that, compare the three key ids with a copy you got somewhere else, for example from a person you trust or from another machine. No second official channel exists yet.
 
-**No release has a key list yet.** The first one comes with the TR1 release (TR1d). Every release up to `v0.1.0-alpha.17` is installed with its own `install.sh` from its release page, which trusts the release key `11F1C52777090BFC` of the alpha releases (`release/oarfish-release.pub`); the `install.sh` of the repository's `main` branch refuses them.
+**No release has a key list yet.** The repository holds list 1 (D-C116); the first release that carries it is the TR1 release (TR1d). Every release up to `v0.1.0-alpha.17` is installed with its own `install.sh` from its release page, which trusts the release key `11F1C52777090BFC` of the alpha releases (`release/oarfish-release.pub`); the `install.sh` of the repository's `main` branch refuses them.
 
 ### Verify `install.sh` itself (optional)
 
@@ -547,7 +547,7 @@ The installer stops with a message that starts with `oarfish-install: error:`.
 - The 512 MB memory budget under load and long-term memory use (beyond 24 h 41 min) are not tested. The write load was read over 24 h 41 min only, with a few events (a rotation of the audit file was never reached). The idle `VmRSS` readings (7020 kB, 9212 kB and 8480 kB for three releases, none for `v0.1.0-alpha.5`, and 8784 kB for `v0.1.0-alpha.6`) are not a budget test.
 - The presence of OpenSSL 3 and the other tools on Ubuntu Server images, and on other versions of Raspberry Pi OS, is assumed from package information. One device had OpenSSL 3.5.7.
 - `releases/latest/download/install.sh` is checked with the first stable release; the release addressed by tag was downloaded anonymously and verified for `v0.1.0-alpha.2` (2026-10-26) and for `v0.1.0-alpha.6` (see [RELEASING.md](RELEASING.md)).
-- The root keys, the key list and the signature of the component set (ADR 0013, TR1a) are tested against a fake root only (`scripts/test-installer.sh`: two of three roots, one root, the same root twice, an older list than the installer knows, a revoked, unknown or wrongly scoped key, an unsigned set, a set signed by the release key, a set older than the installer knows, the key store for the helper). No release with a key list exists yet, and none has run on a device.
+- The root keys, the key list and the signature of the component set (ADR 0013, TR1a) are tested against a fake root only (`scripts/test-installer.sh`: two of three roots, one root, the same root twice, an older list than the installer knows, a revoked, unknown or wrongly scoped key, an unsigned set, a set signed by the release key, a set older than the installer knows, the key store for the helper). No release with a key list exists yet, and no key list has been verified on a device.
 - **The update helper layout (G6.3b) was observed on one device only, with a test release.** At the G6.3 owner stop (device observation, 2026-11-03: one Raspberry Pi Zero 2 W, Debian 13 aarch64, systemd 257, one image, one moment) a test release `0.1.0-alpha.6.1` with a throwaway key and a test copy of `install.sh` was installed; it was never published. The links, the wants links after a removed release directory and a reboot, socket activation, the idle exit, the boot order of the recover unit, a re-run that changed nothing and uninstall without `--purge` came out as designed (details in [Results on the reference device (G6.3)](#results-on-the-reference-device-g63)). Not exercised there: the production key path with the real installer, `--purge`, a first installation without a previous release, the rollback after a failed health check, Ubuntu, other Pi models, a cold power cycle and a crash loop up to the start limit. Everything else about the layout is verified only against a fake root and a stub `systemctl`, in the arm64 containers (no systemd) and, for the unit text, by `systemd-analyze verify` of the installed link layout on the CI runner.
 - **The GUI update** (`v0.1.0-alpha.7` and later) was observed on one device in the G6.9 run (class D and T, rows F1 to F23 of the failure matrix in [`UPDATE.md`](UPDATE.md#failure-matrix-f1-to-f32) except F13; one image, one moment; not Verified). The G6.10 rows were observed in the G6.10 closeout: F24 in class D (the GUI update from `v0.1.0-alpha.11` to `v0.1.0-alpha.12`) and F25 to F31 in class T (one device, not Verified; D4 and F4 were not observed, and `write_bytes` and `VmHWM` during the component update were not measured). Not run: F13, the parts of rows marked "C only" (F32 among them), the steps of [When the update helper needs a person](#when-the-update-helper-needs-a-person) for `known_good_damaged`, screen reader, other boards and models, Ubuntu, behaviour over many days, four simultaneous clients.
 - **The broker in the installer (G7.3b) has not run on a device.** Not observed: an installer run that brings the broker onto a device of `v0.1.0-alpha.12`, the broker socket under a real systemd started by the installer, the restart of a changed broker socket text, the rollback and the first-installation failure paths with the broker, the boot with the broker's wants link, uninstall and purge of the broker layout, Raspberry Pi OS and Ubuntu. These are for G7.6c (device evidence).

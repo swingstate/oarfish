@@ -524,9 +524,8 @@ func FuzzVerifyKeyList(f *testing.F) {
 }
 
 // The floor that the helper and the service embed (trustkey/floor, ADR 0013
-// R4, R6): when there is one, it verifies against the embedded roots and is
-// not newer than the list of release/keys/. TR1a embeds none; the first one
-// comes with the release key of TR1d.
+// R4, R6): there is one, it verifies against the embedded roots and is not
+// newer than the list of release/keys/.
 func TestEmbeddedFloorVerifies(t *testing.T) {
 	roots, err := trustkey.EmbeddedRoots()
 	if err != nil {
@@ -534,8 +533,7 @@ func TestEmbeddedFloorVerifies(t *testing.T) {
 	}
 	data, sigMap, ok := trustkey.Floor()
 	if !ok {
-		t.Log("no embedded key list (TR1a)")
-		return
+		t.Fatal("no embedded key list (trustkey/floor)")
 	}
 	var sigs [][]byte
 	for _, s := range sigMap {

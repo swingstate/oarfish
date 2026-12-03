@@ -30,7 +30,7 @@ var rootsFile []byte
 
 // floorDir is the key list of ADR 0013 R4 that the binary embeds: the files
 // release-keys.json and release-keys.json.sig.<root key id>. It is renewed
-// only with a change of the component set. In TR1a it holds no list.
+// only with a change of the component set. It holds list 1.
 //
 //go:embed all:floor
 var floorDir embed.FS
@@ -64,8 +64,8 @@ type Key struct {
 // of the manifest field components.key_id and of `bundlegen check
 // -expect-key-id`: the digits minisign prints in the comment line of the key
 // file (there in upper case), which are the 8 id bytes in reverse file order.
-// For the root key root-1 the file holds 1aea1a5cdb2ed910 and ID returns
-// 10d92edb5c1aea1a.
+// For the root key root-1 the file holds c8f61210cfad2c53 and ID returns
+// 532cadcf1012f6c8.
 func (k Key) ID() string {
 	var rev [keyIDLen]byte
 	for i, b := range k.rawID {

@@ -279,7 +279,7 @@ jobs:
               sudo sh install.sh --dry-run
               sudo sh install.sh
 
-          The installer verifies the list of release keys with two of the three root keys (\`10D92EDB5C1AEA1A\`, \`2C7310B6ED516135\`, \`72AD771490F7A0AB\`), the Ed25519 signature of \`checksums.txt\` with the release key of that list, the signature of the component set and the SHA-256 of every file before it installs anything.
+          The installer verifies the list of release keys with two of the three root keys (\`532CADCF1012F6C8\`, \`2CA59375C4BAAEEA\`, \`7B0C6CB921CAB341\`), the Ed25519 signature of \`checksums.txt\` with the release key of that list, the signature of the component set and the SHA-256 of every file before it installs anything.
           Manual verification and details: docs/INSTALL.md and docs/RELEASING.md. Not yet verified on real hardware.
           EOF
           flags=()
