@@ -297,12 +297,13 @@ const (
 	codeInternal            code = "internal"
 
 	// The administration mode and the power rule (ADR 0014 S3, S8; TR1b-1).
-	codeAdminRequired   code = "admin_required"   // no grant, an unknown one, or an expired one
-	codeWrongPassword   code = "wrong_password"   // admin.open, admin.change
-	codeTooManyGrants   code = "too_many_grants"  // the 9th grant
-	codeAlreadyEnrolled code = "already_enrolled" // admin.enroll with a verifier present
-	codeNotEnrolled     code = "not_enrolled"     // admin.open, admin.change without a verifier
-	codeTooEarly        code = "too_early"        // reboot or power-off in the first 180 s after boot
+	codeAdminRequired   code = "admin_required"    // no grant, an unknown one, or an expired one
+	codeWrongPassword   code = "wrong_password"    // admin.open, admin.change
+	codeTooManyGrants   code = "too_many_grants"   // the 9th grant
+	codeAlreadyEnrolled code = "already_enrolled"  // admin.enroll with a verifier present
+	codeNotEnrolled     code = "not_enrolled"      // admin.open, admin.change without a verifier
+	codeTooEarly        code = "too_early"         // reboot or power-off in the first 180 s after boot
+	codeOpenRateLimited code = "open_rate_limited" // admin.open, admin.change over the open window
 
 	// The catalogue and the workers (ADR 0014 S2, S1; TR1b-2).
 	codeOperationUnknown   code = "operation_unknown"    // a well formed name that is not in the catalogue
@@ -317,7 +318,7 @@ var allCodes = []code{
 	codeUnitDenied, codeUnitMasked, codeUnitTransient, codeUnitOneshot, codeUnitTemplate, codeRefusedByUnit,
 	codeOperationNotOffered, codeAlreadyInState, codeJobFailed, codeTimeout, codeStateUnexpected,
 	codeUpdateRunning, codeAlreadyRequested, codeInternal,
-	codeAdminRequired, codeWrongPassword, codeTooManyGrants, codeAlreadyEnrolled, codeNotEnrolled, codeTooEarly,
+	codeAdminRequired, codeWrongPassword, codeTooManyGrants, codeAlreadyEnrolled, codeNotEnrolled, codeTooEarly, codeOpenRateLimited,
 	codeOperationUnknown, codeEndedWithoutResult, codeResultInvalid,
 }
 

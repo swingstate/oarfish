@@ -709,6 +709,8 @@ func TestEveryCodeIsReached(t *testing.T) {
 		tb.ask(t, adminLine(opAdminOpen, "password", testPassword))
 	}
 	note(tb.ask(t, adminLine(opAdminOpen, "password", testPassword))) // too_many_grants
+	tb.admin.openMax = 0
+	note(tb.ask(t, adminLine(opAdminOpen, "password", testPassword))) // open_rate_limited
 	// The catalogue and the workers (TR1b-2).
 	wr := newRig(t)
 	note(wr.ask(t, `{"v":1,"op":"os.plan","correlation_id":"`+testCID+`"}`)) // operation_unknown

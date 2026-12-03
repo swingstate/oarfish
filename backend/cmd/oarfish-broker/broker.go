@@ -218,10 +218,13 @@ func (b *broker) end() {
 }
 
 // mayExit reports whether the broker may exit when it has been idle long
-// enough: no operation runs, the rate window is empty, and no power operation
-// was accepted (D-C89 item 6: after `accepted` the broker runs until the
+// enough: no operation runs, the rate window, the probe window and the open
+// window are empty, and no power operation was accepted (D-C89 item 6: after `accepted` the broker runs until the
 // shutdown ends it or RuntimeMaxSec= does).
 func (b *broker) mayExit() bool {
+	if b.admin.openLeft() > 0 {
+		return false
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.prune(b.now())
@@ -230,9 +233,12 @@ func (b *broker) mayExit() bool {
 
 // windowEmptyAt is when the last slot leaves the windows (zero when empty).
 func (b *broker) windowEmptyAt() time.Time {
+	var at time.Time
+	if left := b.admin.openLeft(); left > 0 {
+		at = b.now().Add(left)
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	var at time.Time
 	for _, w := range [][]time.Time{b.window, b.probes} {
 		if len(w) > 0 {
 			if t := w[len(w)-1].Add(b.o.rateWindow); t.After(at) {

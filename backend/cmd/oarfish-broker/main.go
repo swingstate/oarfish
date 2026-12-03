@@ -115,6 +115,7 @@ type options struct {
 	rateWindow      time.Duration
 	rateMax         int
 	probeMax        int
+	openMax         int // hash computations of admin.open and admin.change per openWindow
 }
 
 func productionOptions() options {
@@ -148,6 +149,7 @@ func productionOptions() options {
 		rateWindow:      rateWindow,
 		rateMax:         rateMax,
 		probeMax:        probeMax,
+		openMax:         openMax,
 	}
 }
 
