@@ -140,12 +140,14 @@ func NewRoots(version, threshold int, keys []Key) (Roots, error) {
 	if threshold < minThreshold || threshold > len(keys) {
 		return Roots{}, errors.New("trustkey: the threshold is not between two and the number of roots")
 	}
-	seen := map[string]bool{}
+	// The key id is free text inside the key line, so the public key bytes are
+	// compared as well: one private key must never count as two roots.
+	seen, seenKey := map[string]bool{}, map[string]bool{}
 	for _, k := range keys {
-		if len(k.Public) != ed25519.PublicKeySize || seen[k.ID()] {
+		if len(k.Public) != ed25519.PublicKeySize || seen[k.ID()] || seenKey[string(k.Public)] {
 			return Roots{}, errors.New("trustkey: a root is missing or appears twice")
 		}
-		seen[k.ID()] = true
+		seen[k.ID()], seenKey[string(k.Public)] = true, true
 	}
 	return Roots{Version: version, Threshold: threshold, Keys: append([]Key(nil), keys...)}, nil
 }
