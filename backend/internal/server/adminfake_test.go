@@ -22,6 +22,7 @@ type fakeAdmin struct {
 	closes    int
 	enrolls   []string
 	changes   []string
+	changeErr []error // what the Change calls answer, in order; then nil
 }
 
 func (f *fakeAdmin) Open(_ context.Context, s *auth.Session, password, _ string) (time.Time, error) {
@@ -67,5 +68,10 @@ func (f *fakeAdmin) Change(_ context.Context, _ *auth.Session, oldPassword, newP
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.changes = append(f.changes, oldPassword+">"+newPassword)
+	if len(f.changeErr) > 0 {
+		err := f.changeErr[0]
+		f.changeErr = f.changeErr[1:]
+		return err
+	}
 	return nil
 }

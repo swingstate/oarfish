@@ -528,6 +528,12 @@ func (b *broker) workerOp(c Caller, req request) answer {
 		b.recordWorker(req, target, code)
 		return answer{Code: code}
 	}
+	// The probe needs no grant, and each one writes lines and a file and starts
+	// a root unit: its rate is bounded before anything else happens.
+	if ok, wait := b.takeProbeSlot(); !ok {
+		b.recordWorker(req, target, codeRateLimited)
+		return answer{Code: codeRateLimited, RetryAfterS: wait}
+	}
 	if !b.takeClass(class.name) {
 		return refuse(codeBusy)
 	}
@@ -598,15 +604,17 @@ func (b *broker) awaitResult(req request, class workerClass, unit string) answer
 
 // recordWorkerStart and recordWorker write the lines of S10 for a worker:
 // time, operation, class (in the target), result, correlation id. The grant
-// tag is "-" because worker.probe needs no grant.
+// tag is "-" because worker.probe needs no grant. Everything after a probe slot
+// is bounded by the window and keeps its line; the refusals of the full window
+// are counted for a summary.
 func (b *broker) recordWorkerStart(req request, target string) {
-	if b.rec.add(req.Op, target, "started", req.CorrelationID, "-") != nil {
-		b.j.line("op=" + req.Op + " cid=" + req.CorrelationID + " record=failed")
-	}
+	b.recordFailed(req, b.rec.add(req.Op, target, "started", req.CorrelationID, "-"))
 }
 
 func (b *broker) recordWorker(req request, target string, c code) {
-	if b.rec.add(req.Op, target, c, req.CorrelationID, "-") != nil {
-		b.j.line("op=" + req.Op + " cid=" + req.CorrelationID + " record=failed")
+	if c == codeRateLimited {
+		b.recordFailed(req, b.rec.reject(req.Op, target, c))
+		return
 	}
+	b.recordFailed(req, b.rec.add(req.Op, target, c, req.CorrelationID, "-"))
 }

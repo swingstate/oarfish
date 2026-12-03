@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/swingstate/oarfish/backend/internal/admin"
 	"github.com/swingstate/oarfish/backend/internal/audit"
 	"github.com/swingstate/oarfish/backend/internal/auth"
 )
@@ -165,10 +166,10 @@ func hostGuard(cfg config, next http.Handler) http.Handler {
 		if !hostAllowed(r, cfg.allowedHosts) {
 			a.reject(r, apiTarget(r.URL.Path), audit.HostRejected)
 			if wantsPage(r) {
-				writeHostPage(w, r, cfg)
+				writeHostPage(w, r)
 				return
 			}
-			writeError(w, r, http.StatusForbidden, hostRejected(r, cfg))
+			writeError(w, r, http.StatusForbidden, hostRejected(r))
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -471,20 +472,49 @@ func (a *authAPI) changePassword(w http.ResponseWriter, r *http.Request, s *auth
 	if !decodeBody(w, r, &body) {
 		return
 	}
-	if err := a.cfg.auth.ChangePassword(r.Context(), s, body.CurrentPassword, body.NewPassword); err != nil {
-		a.accountError(w, r, audit.PasswordChangeFailed, audit.TargetPassword, s.Username, err)
+	// The broker replaces its verifier and deletes every grant first; only then
+	// is the account stored, and a failure there changes the verifier back (ADR
+	// 0014 TP6, A5). A client that leaves does not split the two.
+	var root auth.RootStep
+	if a.cfg.admin != nil {
+		ctx, cid := context.WithoutCancel(r.Context()), correlationID(r)
+		current, next := body.CurrentPassword, body.NewPassword
+		root = func() (func() error, error) {
+			if err := a.cfg.admin.Change(ctx, s, current, next, cid); err != nil {
+				return nil, err
+			}
+			return func() error { return a.cfg.admin.Change(ctx, s, next, current, cid) }, nil
+		}
+	}
+	if err := a.cfg.auth.ChangePasswordWith(r.Context(), s, body.CurrentPassword, body.NewPassword, root); err != nil {
+		a.changeError(w, r, s, err)
 		return
 	}
 	a.record(r, s.Username, audit.PasswordChanged, audit.TargetPassword, audit.Success)
-	// The broker replaces its verifier and deletes every grant. The password
-	// change itself has succeeded; a failure here is audited as admin_failed
-	// by the mode, and the next opening of the mode shows it.
-	if a.cfg.admin != nil {
-		_ = a.cfg.admin.Change(context.WithoutCancel(r.Context()), s, body.CurrentPassword, body.NewPassword, correlationID(r))
-	}
 	body.CurrentPassword, body.NewPassword = "", ""
 	_, e, _ := a.cfg.auth.Sessions().Lookup(sessionToken(r), false)
 	writeJSON(w, http.StatusOK, a.authenticated(s, e))
+}
+
+// changeError answers a failed password change: the errors of the account as
+// everywhere, and those of the broker's side.
+func (a *authAPI) changeError(w http.ResponseWriter, r *http.Request, s *auth.Session, err error) {
+	var split *auth.RootNotRestoredError
+	var e *admin.Error
+	switch {
+	case errors.As(err, &split):
+		a.record(r, s.Username, audit.PasswordChangeFailed, audit.TargetPassword, audit.Failed)
+		writeError(w, r, http.StatusConflict, errVerifierMismatch)
+	case errors.As(err, &e):
+		result := audit.Failed
+		if e.Code == "rate_limited" {
+			result = audit.RateLimited
+		}
+		a.record(r, s.Username, audit.PasswordChangeFailed, audit.TargetPassword, result)
+		writeAdminError(w, r, e)
+	default:
+		a.accountError(w, r, audit.PasswordChangeFailed, audit.TargetPassword, s.Username, err)
+	}
 }
 
 // accountError maps an error of the auth package to a typed API error and
@@ -562,11 +592,12 @@ func (a *authAPI) accountError(w http.ResponseWriter, r *http.Request, action au
 	}
 }
 
-// worksAt lists the addresses that work now, as a person types them (ADR 0012
-// N7 item 5): on a LAN listener its name and its address; on loopback the
-// loopback address and, while the LAN is on, the LAN addresses of the running
-// status. Only the device's own names appear, never what the request sent.
-func worksAt(r *http.Request, cfg config) []string {
+// worksAt lists the address of the listener the request arrived at, as a
+// person types it (ADR 0012 N5, N7 item 5): on a LAN listener its name and its
+// address; on loopback the loopback address only. A refused Host may be a page
+// under DNS rebinding, which can read the answer, so no other address of the
+// device is named. Nothing the request sent appears.
+func worksAt(r *http.Request) []string {
 	if l := lanOf(r); l != nil {
 		dns, addr := l.names()
 		out := []string{"https://" + hostPort(addr, l.Port)}
@@ -575,22 +606,14 @@ func worksAt(r *http.Request, cfg config) []string {
 		}
 		return out
 	}
-	out := []string{"http://127.0.0.1:8484"}
-	if cfg.lan != nil {
-		for _, a := range cfg.lan().Addresses {
-			if ip, err := netip.ParseAddr(a); err == nil {
-				out = append(out, "https://"+hostPort(ip.String(), LANPort))
-			}
-		}
-	}
-	return out
+	return []string{"http://127.0.0.1:8484"}
 }
 
 // hostRejected is the fixed answer to a Host header that is not allowed. It
-// names the addresses that work now; the sentence about an SSH tunnel is said
+// names the address of this listener; the sentence about an SSH tunnel is said
 // on the loopback listener only.
-func hostRejected(r *http.Request, cfg config) apiError {
-	works := strings.Join(worksAt(r, cfg), " or ")
+func hostRejected(r *http.Request) apiError {
+	works := strings.Join(worksAt(r), " or ")
 	if lanOf(r) != nil {
 		return apiError{
 			Code:     "host_rejected",

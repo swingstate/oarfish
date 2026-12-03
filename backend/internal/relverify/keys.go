@@ -92,7 +92,7 @@ func ParseKeyList(data []byte) (*KeyList, error) {
 		return nil, fail(CodeKeyListInvalid, "the key list does not hold one to eight keys")
 	}
 	l := &KeyList{ListVersion: lv, RootsVersion: rv, Raw: append([]byte(nil), data...)}
-	seen := map[string]bool{}
+	seen, seenKey := map[string]bool{}, map[string]bool{}
 	for _, raw := range entries {
 		e, err := strictObject(raw, false, "key_id", "public_key", "scope", "status")
 		if err != nil {
@@ -109,10 +109,11 @@ func ParseKeyList(data []byte) (*KeyList, error) {
 		if id != k.PrintedID() {
 			return nil, fail(CodeKeyListInvalid, "a key_id is not the printed id of its public key")
 		}
-		if seen[id] {
+		// The bytes too: a revoked key must not stand valid under another id.
+		if seen[id] || seenKey[string(k.Public)] {
 			return nil, fail(CodeKeyListInvalid, "the key list names a key twice")
 		}
-		seen[id] = true
+		seen[id], seenKey[string(k.Public)] = true, true
 		if !scopeWord(scope) {
 			return nil, fail(CodeKeyListInvalid, "a scope is not a lower-case word")
 		}

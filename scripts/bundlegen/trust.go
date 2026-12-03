@@ -115,17 +115,18 @@ func parseRoots(b []byte) (roots, error) {
 	if _, err := fmt.Sscanf(lines[2], "threshold %d", &r.threshold); err != nil || lines[2] != "threshold "+strconv.Itoa(r.threshold) {
 		return roots{}, bad
 	}
-	seen := map[string]bool{}
+	// The public key bytes too, as in trustkey.NewRoots.
+	seen, seenKey := map[string]bool{}, map[string]bool{}
 	for _, l := range lines[3:] {
 		f := strings.Split(l, " ")
 		if len(f) != 3 || f[0] != "root" || !printedIDPattern.MatchString(f[1]) {
 			return roots{}, bad
 		}
 		k, err := parseKeyLine(f[2])
-		if err != nil || k.printedID() != f[1] || seen[f[1]] {
+		if err != nil || k.printedID() != f[1] || seen[f[1]] || seenKey[string(k.pub)] {
 			return roots{}, bad
 		}
-		seen[f[1]] = true
+		seen[f[1]], seenKey[string(k.pub)] = true, true
 		r.keys = append(r.keys, k)
 	}
 	if r.threshold < 2 || r.threshold > len(r.keys) {
@@ -220,16 +221,16 @@ func parseKeyList(b []byte) (*keyList, error) {
 	l := &keyList{listVersion: *raw.ListVersion, rootsVersion: *raw.RootsVersion}
 	want := []string{"{", "  \"schema_version\": 1,", fmt.Sprintf("  \"list_version\": %d,", l.listVersion),
 		fmt.Sprintf("  \"roots_version\": %d,", l.rootsVersion), "  \"keys\": ["}
-	seen := map[string]bool{}
+	seen, seenKey := map[string]bool{}, map[string]bool{}
 	for i, e := range raw.Keys {
 		if e.KeyID == nil || e.PublicKey == nil || e.Scope == nil || e.Status == nil {
 			return nil, errors.New("key list: an entry lacks a member")
 		}
 		k, err := parseKeyLine(*e.PublicKey)
-		if err != nil || k.printedID() != *e.KeyID || seen[*e.KeyID] {
+		if err != nil || k.printedID() != *e.KeyID || seen[*e.KeyID] || seenKey[string(k.pub)] {
 			return nil, errors.New("key list: a key_id is not the printed id of its key, or appears twice")
 		}
-		seen[*e.KeyID] = true
+		seen[*e.KeyID], seenKey[string(k.pub)] = true, true
 		sep := ","
 		if i == len(raw.Keys)-1 {
 			sep = ""

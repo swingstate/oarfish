@@ -198,16 +198,35 @@ if [ "$SHAPE" = components ]; then
   fi
 fi
 
-echo "== re-run"
+# Without an account a new run makes a new setup token (ADR 0012 N4), so it restarts the service and nothing else.
+echo "== re-run without an account"
+token="$(cat "$R/var/lib/oarfish/setup-token")"
 CALLS_BEFORE="$(wc -l < /tmp/fake-systemd/calls.log)"
 sh /work/install.sh > /tmp/install2.out 2>&1 || { cat /tmp/install2.out; fail "second run failed"; }
-grep -q "nothing to restart" /tmp/install2.out || { cat /tmp/install2.out; fail "second run restarted the service"; }
-[ "$(cat /tmp/fake-systemd/pid)" = "$pid" ] || fail "the process was replaced by the second run"
-ok "second run changed nothing and did not restart the process"
-if [ "$SHAPE" = components ] && tail -n +"$((CALLS_BEFORE + 1))" /tmp/fake-systemd/calls.log | grep -qE '^(restart|start|stop|enable|disable|daemon-reload)'; then
-  fail "the second run issued: $(tail -n +"$((CALLS_BEFORE + 1))" /tmp/fake-systemd/calls.log | tr '\n' ';')"
+grep -q "old setup token removed" /tmp/install2.out || { cat /tmp/install2.out; fail "the second run kept the setup token"; }
+[ "$(cat "$R/var/lib/oarfish/setup-token")" != "$token" ] || fail "the setup token did not change"
+[ "$(cat /tmp/fake-systemd/pid)" != "$pid" ] || fail "the service was not restarted for the new token"
+pid="$(cat /tmp/fake-systemd/pid)"
+ok "a second run without an account made a new setup token and restarted the service"
+if [ "$SHAPE" = components ]; then
+  changed="$(tail -n +"$((CALLS_BEFORE + 1))" /tmp/fake-systemd/calls.log | grep -E '^(restart|start|stop|enable|disable|daemon-reload)' | tr '\n' ';')"
+  [ "$changed" = "restart oarfish.service;" ] || fail "the second run issued: $changed"
+  ok "the second run restarted oarfish.service only"
 fi
-ok "the second run restarted, stopped and reloaded nothing"
+
+echo "== re-run with an account"
+echo '{}' > "$R/var/lib/oarfish/auth/account.json"
+token="$(cat "$R/var/lib/oarfish/setup-token")"
+CALLS_BEFORE="$(wc -l < /tmp/fake-systemd/calls.log)"
+sh /work/install.sh > /tmp/install3.out 2>&1 || { cat /tmp/install3.out; fail "third run failed"; }
+grep -q "nothing to restart" /tmp/install3.out || { cat /tmp/install3.out; fail "third run restarted the service"; }
+[ "$(cat /tmp/fake-systemd/pid)" = "$pid" ] || fail "the process was replaced by the third run"
+[ "$(cat "$R/var/lib/oarfish/setup-token")" = "$token" ] || fail "the token file changed although an account exists"
+ok "third run changed nothing and did not restart the process"
+if [ "$SHAPE" = components ] && tail -n +"$((CALLS_BEFORE + 1))" /tmp/fake-systemd/calls.log | grep -qE '^(restart|start|stop|enable|disable|daemon-reload)'; then
+  fail "the third run issued: $(tail -n +"$((CALLS_BEFORE + 1))" /tmp/fake-systemd/calls.log | tr '\n' ';')"
+fi
+ok "the third run restarted, stopped and reloaded nothing"
 
 echo "== uninstall"
 sh /work/install.sh --uninstall > /tmp/un.out 2>&1 || { cat /tmp/un.out; fail "uninstall failed"; }

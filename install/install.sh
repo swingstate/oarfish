@@ -1102,7 +1102,16 @@ do_install() {
     if [ "$UNIT_CHANGED" = 1 ]; then systemctl_cmd daemon-reload; fi
     systemctl_cmd is-enabled --quiet oarfish.service 2>/dev/null || systemctl_cmd enable oarfish.service
   fi
-  if [ "$SWITCHED" = 1 ] || [ "$UNIT_CHANGED" = 1 ]; then
+  # Without an account a new run makes a new setup token (ADR 0012 N4): the service keeps the file it
+  # finds, so it is removed (as the service user) and the service restarted.
+  TOKEN_RESET=0
+  if [ ! -e "$STATE_DIR/auth/account.json" ] && [ ! -L "$STATE_DIR/auth/account.json" ] \
+    && { [ -e "$STATE_DIR/setup-token" ] || [ -L "$STATE_DIR/setup-token" ]; }; then
+    as_service rm -f "$STATE_DIR/setup-token" || die "could not remove the old setup token."
+    TOKEN_RESET=1
+    say "    old setup token removed"
+  fi
+  if [ "$SWITCHED" = 1 ] || [ "$UNIT_CHANGED" = 1 ] || [ "$TOKEN_RESET" = 1 ]; then
     systemctl_cmd restart oarfish.service
     say "    service (re)started"
   elif ! systemctl_cmd is-active --quiet oarfish.service; then
@@ -1188,7 +1197,8 @@ lan_report() {
   i=0
   while :; do
     body=$(curl -fsS --max-time 2 "$HEALTH_URL" 2>/dev/null) || body=''
-    addrs=$(printf '%s' "$body" | sed -n 's/.*"addresses":\[\([^]]*\)\].*/\1/p' | tr -d '"' | tr ',' ' ')
+    # Untrusted input: only entries made of address characters are kept, one per line, never split or expanded first.
+    addrs=$(printf '%s' "$body" | sed -n 's/.*"addresses":\[\([^]]*\)\].*/\1/p' | tr -d '"' | tr ',' '\n' | LC_ALL=C grep -x '[0-9a-fA-F:.][0-9a-fA-F:.]*' | tr '\n' ' ')
     i=$((i + 1))
     if [ -n "$addrs" ] || [ "$i" -ge "$LAN_WAIT" ]; then break; fi
     sleep 1

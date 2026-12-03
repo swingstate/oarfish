@@ -61,9 +61,14 @@ func (b *fakeBroker) last() brokerclient.AdminRequest {
 	return b.reqs[len(b.reqs)-1]
 }
 
-type fakeAccount struct{ err error }
+type fakeAccount struct {
+	err     error
+	matches bool
+}
 
 func (a fakeAccount) ConfirmPassword(context.Context, *auth.Session, string) error { return a.err }
+
+func (a fakeAccount) Matches(context.Context, string) (bool, error) { return a.matches, nil }
 
 type sink struct {
 	mu sync.Mutex
@@ -88,7 +93,7 @@ type rig struct {
 func newRig(t *testing.T, acct error, answers ...brokerclient.AdminAnswer) *rig {
 	t.Helper()
 	r := &rig{b: &fakeBroker{available: true, answers: answers}, clk: clocktest.New(), audit: &sink{}}
-	r.m = New(Config{Broker: r.b, Account: fakeAccount{acct}, Clock: r.clk, Audit: r.audit.record, NewID: func() string { return "00000000000000aa" }})
+	r.m = New(Config{Broker: r.b, Account: fakeAccount{err: acct}, Clock: r.clk, Audit: r.audit.record, NewID: func() string { return "00000000000000aa" }})
 	r.sess = auth.NewSessions(r.clk)
 	return r
 }
@@ -327,7 +332,7 @@ func TestCloseAllAndEnrollAndChange(t *testing.T) {
 	s.SetAdmin(fakeGrant, r.clk.Now().Add(time.Minute))
 	r.b.answers = []brokerclient.AdminAnswer{{Code: brokerclient.CodeWrongPassword}}
 	var e *Error
-	if err := r.m.Change(context.Background(), s, "old-fake", "new-fake", ""); !errors.As(err, &e) || e.Code != "wrong_password" {
+	if err := r.m.Change(context.Background(), s, "old-fake", "new-fake", ""); !errors.As(err, &e) || e.Code != "verifier_mismatch" {
 		t.Fatalf("%v", err)
 	}
 	if _, ok := r.m.Grant(s); ok {
@@ -359,6 +364,23 @@ func TestNothingSecretIsAudited(t *testing.T) {
 	for _, secret := range []string{fakePassword, fakeGrant} {
 		if strings.Contains(text, secret) {
 			t.Errorf("a secret is in %s", text)
+		}
+	}
+}
+
+// ADR 0014 TP6: a password that the account takes and the broker refuses is
+// told apart from a wrong one.
+func TestOpenTellsAMismatchFromAWrongPassword(t *testing.T) {
+	for _, tc := range []struct {
+		matches bool
+		want    string
+	}{{true, "verifier_mismatch"}, {false, "wrong_password"}} {
+		r := newRig(t, nil, brokerclient.AdminAnswer{Code: brokerclient.CodeWrongPassword})
+		r.m = New(Config{Broker: r.b, Account: fakeAccount{matches: tc.matches}, Clock: r.clk, Audit: r.audit.record})
+		_, s := r.session(t)
+		var e *Error
+		if _, err := r.m.Open(context.Background(), s, fakePassword, ""); !errors.As(err, &e) || e.Code != tc.want {
+			t.Errorf("matches %v: %v, want %s", tc.matches, err, tc.want)
 		}
 	}
 }

@@ -46,6 +46,13 @@ const (
 	tmpPrefix        = ".tmp-"     // a file that is being written; never a grant
 	saltLen          = 16
 	keyLen           = 32
+
+	// The open window bounds the Argon2id work of admin.open and admin.change,
+	// whatever the outcome. It is apart from the limiter of wrong passwords.
+	openMax    = 6            // hash computations per openWindow
+	openWindow = time.Minute  // sliding, in CLOCK_BOOTTIME
+	openFile   = "openwindow" // in the grants directory; not a grant
+	maxOpen    = 1024         // bytes; openMax boot times are about 100
 )
 
 // kdfParams are the Argon2id parameters. The production values are those of
@@ -109,12 +116,13 @@ type admin struct {
 	kdf       kdfParams
 	rand      io.Reader
 	release   func() // returns the hash memory to the system; nil in tests
+	openMax   int
 
 	mu sync.Mutex
 }
 
 func newAdmin(o options) *admin {
-	return &admin{grantsDir: o.grantsDir, stateDir: o.stateDir, boot: o.boot, kdf: o.kdf, rand: o.random, release: o.release}
+	return &admin{grantsDir: o.grantsDir, stateDir: o.stateDir, boot: o.boot, kdf: o.kdf, rand: o.random, release: o.release, openMax: o.openMax}
 }
 
 func grantName(grant string) string {
@@ -349,6 +357,57 @@ func (a *admin) failure(now time.Duration) {
 
 func (a *admin) success() { os.Remove(filepath.Join(a.grantsDir, limiterFile)) }
 
+// ---- the open window ---------------------------------------------------------
+
+// The window is one line of boot times in nanoseconds, one per hash
+// computation, in a file of the grants directory, so it survives the broker's
+// exit like the limiter does.
+
+// openSlots returns the boot times that are still inside the window.
+func (a *admin) openSlots(now time.Duration) []time.Duration {
+	b, err := os.ReadFile(filepath.Join(a.grantsDir, openFile))
+	if err != nil || len(b) > maxOpen {
+		return nil
+	}
+	var live []time.Duration
+	for _, f := range strings.Fields(string(b)) {
+		n, err := strconv.ParseInt(f, 10, 64)
+		if t := time.Duration(n); err == nil && n >= 0 && t <= now && now-t < openWindow {
+			live = append(live, t)
+		}
+	}
+	return live
+}
+
+// takeOpenSlots records n hash computations. Called with a.mu held, before the
+// computation.
+func (a *admin) takeOpenSlots(now time.Duration, n int) error {
+	var line []byte
+	slots := a.openSlots(now)
+	for range n {
+		slots = append(slots, now)
+	}
+	for _, t := range slots {
+		line = append(strconv.AppendInt(line, int64(t), 10), ' ')
+	}
+	line[len(line)-1] = '\n'
+	return writeAtomic(a.grantsDir, openFile, line, false)
+}
+
+// openLeft is how long the window still holds a slot (zero when it is empty).
+// It needs no lock: the file is replaced by a rename.
+func (a *admin) openLeft() time.Duration {
+	now, err := a.boot()
+	if err != nil {
+		return 0
+	}
+	var left time.Duration
+	for _, t := range a.openSlots(now) {
+		left = max(left, t+openWindow-now)
+	}
+	return left
+}
+
 // ---- the verifier ------------------------------------------------------------
 
 func (a *admin) verifierPath() string { return filepath.Join(a.stateDir, verifierFile) }
@@ -445,9 +504,11 @@ func (a *admin) enroll(req request) answer {
 }
 
 // checkPassword is the part of admin.open and admin.change that is the same:
-// the verifier must exist, the limiter must allow a try, and the password must
-// match. It returns the answer when the operation ends here.
-func (a *admin) checkPassword(now time.Duration, password string) (answer, bool) {
+// the verifier must exist, the limiter must allow a try, the open window must
+// have room for hashes computations (all that the operation can need: admin.change
+// hashes the new password too), and the password must match. It returns the
+// answer when the operation ends here.
+func (a *admin) checkPassword(now time.Duration, password string, hashes int) (answer, bool) {
 	have, err := a.enrolled()
 	if err != nil {
 		return answer{Code: codeInternal}, false
@@ -460,6 +521,13 @@ func (a *admin) checkPassword(now time.Duration, password string) (answer, bool)
 	}
 	phc, err := a.readVerifier()
 	if err != nil {
+		return answer{Code: codeInternal}, false
+	}
+	if len(a.openSlots(now))+hashes > a.openMax {
+		return answer{Code: codeOpenRateLimited}, false
+	}
+	// A slot that cannot be recorded is not used: no hash without a count.
+	if err := a.takeOpenSlots(now, 1); err != nil {
 		return answer{Code: codeInternal}, false
 	}
 	ok, err := a.verified(phc, password)
@@ -475,7 +543,7 @@ func (a *admin) checkPassword(now time.Duration, password string) (answer, bool)
 }
 
 func (a *admin) open(now time.Duration, req request) (answer, string) {
-	if ans, ok := a.checkPassword(now, req.Password); !ok {
+	if ans, ok := a.checkPassword(now, req.Password, 1); !ok {
 		return ans, "-"
 	}
 	grant, expires, c := a.newGrant(now)
@@ -489,8 +557,11 @@ func (a *admin) open(now time.Duration, req request) (answer, string) {
 // ends the mode everywhere). The grants go first: if writing the verifier fails
 // the old password still works and the person opens the mode again.
 func (a *admin) change(now time.Duration, req request) answer {
-	if ans, ok := a.checkPassword(now, req.Password); !ok {
+	if ans, ok := a.checkPassword(now, req.Password, 2); !ok {
 		return ans
+	}
+	if err := a.takeOpenSlots(now, 1); err != nil {
+		return answer{Code: codeInternal}
 	}
 	phc, err := a.hashed(req.NewPassword)
 	if err != nil {

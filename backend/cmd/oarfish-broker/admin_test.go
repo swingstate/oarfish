@@ -346,20 +346,27 @@ func TestOperationsRecord(t *testing.T) {
 	tb.ask(t, adminLine(opAdminClose, "grant", g))
 	tb.respond(Caller{UID: testUID}, []byte(`{"v":1,"op":"status","correlation_id":"`+testCID+`"}`)) // not a changing operation
 	tb.respond(Caller{UID: testUID}, []byte(`{"v":2}`))                                              // not a request
+	tb.clock.add(summaryWindow)
+	tb.respond(Caller{UID: testUID}, []byte(`{"v":2}`)) // the next request writes the due summary
 	lines := readRecord(t, tb.state)
 	want := []struct{ op, target, result, grant string }{
 		{opAdminEnroll, "admin", "success", "-"},
 		{opAdminOpen, "admin", "success", grantTag(g)},
 		{opServiceStart, "service/" + demo, "success", grantTag(g)},
-		{opServiceStart, "service/" + demo, "admin_required", grantTag(strings.Repeat("e", 64))},
 		{opAdminOpen, "admin", "wrong_password", "-"},
-		{opAdminClose, "admin", "success", grantTag(g)},
+		// The summary: what was refused without a grant, and admin.close.
+		{opServiceStart, "service", "admin_required", "-"},
+		{opAdminClose, "admin", "success", "-"},
 	}
 	if len(lines) != len(want) {
 		t.Fatalf("%d lines, want %d:\n%s", len(lines), len(want), strings.Join(lines, "\n"))
 	}
 	for i, w := range want {
-		for _, part := range []string{`"op":"` + w.op + `"`, `"target":"` + w.target + `"`, `"result":"` + w.result + `"`, `"grant":"` + w.grant + `"`, `"cid":"` + testCID + `"`, `"time":"2026-01-02T03:04:05Z"`} {
+		cid := testCID
+		if i >= 4 {
+			cid = "-"
+		}
+		for _, part := range []string{`"op":"` + w.op + `"`, `"target":"` + w.target + `"`, `"result":"` + w.result + `"`, `"grant":"` + w.grant + `"`, `"cid":"` + cid + `"`, `"time":"2026-01-02T03:04:05Z"`} {
 			if !strings.Contains(lines[i], part) {
 				t.Errorf("line %d lacks %s: %s", i, part, lines[i])
 			}
@@ -375,7 +382,9 @@ func TestRecordRotation(t *testing.T) {
 	o.recordMax = 1024
 	b := newBroker(o, testUID, &journal{w: j})
 	for i := 0; i < 40; i++ {
-		b.respond(Caller{UID: testUID}, []byte(adminLine(opAdminClose, "grant", testGrant)))
+		if err := b.rec.add(opAdminOpen, "admin", codeSuccess, testCID, "-"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	cur, _ := os.Stat(filepath.Join(o.stateDir, recordFile))
 	prev, err := os.Stat(filepath.Join(o.stateDir, recordFile+".1"))

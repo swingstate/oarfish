@@ -7,7 +7,7 @@ import (
 )
 
 // The page a browser gets for a Host name that is refused (ADR 0012 N5, N7 item
-// 5). It names the addresses that work now and nothing the request sent. Its
+// 5). It names the address of this listener and nothing the request sent. Its
 // texts are fixed here in both languages, with the same keys; the page has no
 // script and loads nothing.
 var hostPageTexts = map[string]map[string]string{
@@ -45,13 +45,13 @@ func pageLang(r *http.Request) string {
 	return "en"
 }
 
-func writeHostPage(w http.ResponseWriter, r *http.Request, cfg config) {
+func writeHostPage(w http.ResponseWriter, r *http.Request) {
 	tx := hostPageTexts[pageLang(r)]
 	var b strings.Builder
 	b.WriteString("<!doctype html><html lang=\"" + tx["language"] + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>")
 	b.WriteString(html.EscapeString(tx["title"]) + "</title></head><body><main><h1>" + html.EscapeString(tx["title"]) + "</h1><p>")
 	b.WriteString(html.EscapeString(tx["message"]) + "</p><p>" + html.EscapeString(tx["works"]) + "</p><ul>")
-	for _, a := range worksAt(r, cfg) {
+	for _, a := range worksAt(r) {
 		b.WriteString("<li>" + html.EscapeString(a) + "</li>")
 	}
 	b.WriteString("</ul>")

@@ -56,6 +56,7 @@ const (
 	verifyDelay     = 1 * time.Second   // A3.3: the verification read after start and restart
 	rateWindow      = 60 * time.Second  // B4: the window of the rate limit
 	rateMax         = 10                // B4: mutating service operations per window
+	probeMax        = 4                 // worker.probe per window; each writes two lines of the record
 )
 
 const (
@@ -113,6 +114,8 @@ type options struct {
 	verifyDelay     time.Duration
 	rateWindow      time.Duration
 	rateMax         int
+	probeMax        int
+	openMax         int // hash computations of admin.open and admin.change per openWindow
 }
 
 func productionOptions() options {
@@ -145,6 +148,8 @@ func productionOptions() options {
 		verifyDelay:     verifyDelay,
 		rateWindow:      rateWindow,
 		rateMax:         rateMax,
+		probeMax:        probeMax,
+		openMax:         openMax,
 	}
 }
 
@@ -176,7 +181,10 @@ func serve(stderr io.Writer, o options) int {
 	}
 	b := newBroker(o, uid, j)
 	s := newServer(o, uid, refuseAll, b)
-	if err := s.serve(ln); err != nil {
+	err = s.serve(ln)
+	// The counts of refused requests that no later request has written yet.
+	b.recordFailed(request{}, b.rec.flush())
+	if err != nil {
 		fmt.Fprintln(stderr, "oarfish-broker: the listening socket failed")
 		return 1
 	}

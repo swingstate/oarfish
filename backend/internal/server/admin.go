@@ -137,6 +137,25 @@ func (a *adminAPI) openError(w http.ResponseWriter, r *http.Request, s *auth.Ses
 			return
 		}
 		writeError(w, r, http.StatusForbidden, apiError{Code: "wrong_password", Message: "The password is wrong.", Recovery: "Enter your password again."})
+	default:
+		writeAdminError(w, r, e)
+	}
+}
+
+// errVerifierMismatch is the answer when the broker's verifier and the account
+// hold different passwords (ADR 0014 TP6).
+var errVerifierMismatch = apiError{
+	Code:     "verifier_mismatch",
+	Message:  "The sign-in password and the password of the administration mode differ.",
+	Recovery: "Follow \"Lost password\" in docs/AUTH.md: the part about the administration mode's own copy.",
+}
+
+// writeAdminError answers the refusals of the broker that the opening of the
+// mode and the password change share.
+func writeAdminError(w http.ResponseWriter, r *http.Request, e *admin.Error) {
+	switch e.Code {
+	case "verifier_mismatch":
+		writeError(w, r, http.StatusConflict, errVerifierMismatch)
 	case "rate_limited":
 		secs := retryAfter(w, time.Duration(e.RetryAfterS)*time.Second)
 		writeError(w, r, http.StatusTooManyRequests, apiError{Code: "rate_limited", Message: "Too many attempts.", Recovery: "Wait and try again.", RetryAfterSeconds: secs})

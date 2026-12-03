@@ -60,6 +60,10 @@ type Manager struct {
 
 	hashOK atomic.Bool // one run on the dummy hash succeeded since the start
 
+	// changeMu serializes password changes, so that the two stores of one change
+	// (RootStep, then the account) do not interleave with another's.
+	changeMu sync.Mutex
+
 	mu      sync.Mutex
 	account *Account    // nil while setup is required
 	setup   *SetupToken // non-nil exactly while account is nil
@@ -255,10 +259,35 @@ func (m *Manager) rehash(ctx context.Context, old *Account, password string) {
 	}
 }
 
+// RootStep changes the password at the root side, before the account is stored
+// (ADR 0014 TP6, A5). When it succeeds it returns how to take that back.
+type RootStep func() (undo func() error, err error)
+
+// RootNotRestoredError means that the account could not be stored after the
+// root side had changed, and that the root side could not be changed back: the
+// two differ now.
+type RootNotRestoredError struct{ Err error }
+
+func (e *RootNotRestoredError) Error() string {
+	return "the root side keeps the new password and the account the old one: " + e.Err.Error()
+}
+
+func (e *RootNotRestoredError) Unwrap() error { return e.Err }
+
 // ChangePassword replaces the password of the signed-in administrator. It
 // needs the current password, goes through the lane L4 of its session, replaces
 // the device key (every device cookie is void) and ends every other session.
 func (m *Manager) ChangePassword(ctx context.Context, s *Session, current, next string) error {
+	return m.ChangePasswordWith(ctx, s, current, next, nil)
+}
+
+// ChangePasswordWith is ChangePassword with a second store of the password that
+// is changed first. root may be nil. Its error is returned as it is and nothing
+// of the account has changed then. If the account cannot be stored afterwards,
+// the root step is undone.
+func (m *Manager) ChangePasswordWith(ctx context.Context, s *Session, current, next string, root RootStep) (err error) {
+	m.changeMu.Lock()
+	defer m.changeMu.Unlock()
 	m.mu.Lock()
 	acc := m.account
 	m.mu.Unlock()
@@ -274,6 +303,20 @@ func (m *Manager) ChangePassword(ctx context.Context, s *Session, current, next 
 	hash, err := m.hasher.Hash(withPriority(ctx, prioSession), next)
 	if err != nil {
 		return ErrUnavailable
+	}
+	if root != nil {
+		undo, rootErr := root()
+		if rootErr != nil {
+			return rootErr
+		}
+		defer func() {
+			if err == nil {
+				return
+			}
+			if undoErr := undo(); undoErr != nil {
+				err = &RootNotRestoredError{Err: undoErr}
+			}
+		}()
 	}
 	if err := m.device.replace(); err != nil {
 		return ErrUnavailable
@@ -305,6 +348,24 @@ func (m *Manager) ConfirmPassword(ctx context.Context, s *Session, current strin
 		return ErrSetupRequired
 	}
 	return m.confirm(ctx, s, acc, current)
+}
+
+// Matches says whether password is the account's, without counting anything for
+// the session. It is only for telling a wrong password from a root side that no
+// longer matches the account, after the root side has refused the password; the
+// refusal there is what is limited and counted.
+func (m *Manager) Matches(ctx context.Context, password string) (bool, error) {
+	m.mu.Lock()
+	acc := m.account
+	m.mu.Unlock()
+	if acc == nil {
+		return false, ErrSetupRequired
+	}
+	ok, _, err := m.hasher.Verify(withPriority(ctx, prioSession), acc.PasswordHash, password)
+	if err != nil {
+		return false, ErrUnavailable
+	}
+	return ok, nil
 }
 
 // confirm is the password check of L4: refused while the session waits,

@@ -44,7 +44,7 @@ Peer check: `SO_PEERCRED` uid must equal that of the user `oarfish`, looked up o
 
 Journal line, one per request, to standard error: `op=<op> unit=<name|-> cid=<id> result=<code>`. The unit is printed only if it passes rule 1. No password and no grant is ever in it.
 
-The broker exits 30 s after its last connection, when no operation runs, the rate window is empty and no power operation was accepted; after `accepted` it runs until the shutdown ends it or `RuntimeMaxSec=` does.
+The broker exits 30 s after its last connection, when no operation runs, the rate window of service operations, the probe window and the open window (both section 3a) are empty and no power operation was accepted; after `accepted` it runs until the shutdown ends it or `RuntimeMaxSec=` does.
 
 ## 3a. The administration mode (ADR 0014 S3, S8, S10)
 
@@ -52,8 +52,12 @@ The broker exits 30 s after its last connection, when no operation runs, the rat
 - **Grants.** `admin.open` with the right password makes 256 random bits and stores only the SHA-256 and the deadline (`CLOCK_BOOTTIME`, now + 15 minutes, in whole seconds, not extended by use) as one file per grant in `/run/oarfish-broker/grants/<hash>`, written atomically (temporary file and rename), at most 8 live ones (`too_many_grants`; expired ones are removed first). `admin.close` removes one, `admin.close_all` all. The files are what survives the broker's exit; a reboot empties them.
 - **Check.** Every service and power operation carries its `grant`; the broker checks the file right after the policy and before the rate slot, the busy flag and any `systemctl` call (`admin_required` for none, an unknown or an expired grant). The update helper checks the same file before `activate` with its own code.
 - **Limiter.** The 5th consecutive wrong password waits 1 s, then 2 s, doubling to 1 minute; during the wait no password is tried (`rate_limited` with `retry_after_s`). State in `limiter` in the grants directory. A right password resets it.
+- **Open window.** At most 6 Argon2id computations in 60 s (`CLOCK_BOOTTIME`, sliding) for `admin.open` and `admin.change` together, whatever the outcome; a successful change counts two and needs room for both. Over the limit the answer is `open_rate_limited` (no `retry_after_s`), before any hash. State in `openwindow` in the grants directory; apart from the limiter. The broker does not exit while the window holds a slot.
 - **Power rule (S8).** `system.reboot` and `system.poweroff` in the first 180 s after boot are `too_early` (after the grant check, before the busy flag).
-- **Operations record (S10).** One line per service, power and admin request that passed the decoder, also when it was refused, appended to `/var/lib/oarfish-broker/operations.jsonl` (root, 0600): `time`, `op`, `target` (`service/<unit>`, `system` or `admin`), `result`, `cid`, `grant` (the first 8 hexadecimal digits of the grant's hash, or `-`). At 256 KiB the file becomes `operations.jsonl.1` (two files at most). Never in it: passwords, grants, program output, host names, addresses. A failed write is journaled and does not stop the operation. The page does not show it yet.
+- **Operations record (S10).** Service, power and admin requests that passed the decoder, `worker.probe` and unknown operations are recorded in `/var/lib/oarfish-broker/operations.jsonl` (root, 0600): `time`, `op`, `target` (`service/<unit>`, `system`, `admin` or `worker/<class>`), `result`, `cid`, `grant` (the first 8 hexadecimal digits of the grant's hash, or `-`). At 256 KiB the file becomes `operations.jsonl.1` (two files at most). Never in it: passwords, grants, program output, host names, addresses. A failed write is journaled and does not stop the operation. The page does not show it yet.
+- **One line each, with its own `fsync`:** every operation that was accepted or ran (`success`, `accepted`, `job_failed`, `timeout`, `state_unexpected`, any result after `systemctl` was asked to do the job), `wrong_password` (the limiter bounds it), the unit refusals and `already_in_state` (they come after a rate slot), and for `worker.probe` the `started` line and every result after a probe slot.
+- **Summaries:** the other refused requests, `admin.close` and `admin.close_all` (whatever the result) and unknown operations are counted per kind (`op`, `target`, `result`) and written as one line per kind with `count`, `cid` and `grant` `-`, the time of the window's start and a `target` without a unit name (`service`, `system`, `admin`, `worker/<class>`; `op` and `target` `-` for an unknown operation). At most 8 kinds and one line `other`, with one `fsync`, written at the first request after a window of a minute, when the broker exits and after an accepted power operation. The counts of an unfinished window are lost if the broker is killed.
+- **Probe rate.** `worker.probe` needs no grant; at most 4 in 60 s (a window of its own), otherwise `rate_limited` with `retry_after_s`. The broker does not exit while the window holds a slot.
 
 ## 4. The allowed operations and their argument rules
 
@@ -135,7 +139,7 @@ Closed set of the broker (`protocol.go`, `TestCodesMatchTheDocument`), 31 codes:
 - Unit rules: `unit_invalid`, `unit_unknown`, `unit_not_canonical`, `unit_denied`, `unit_masked`, `unit_transient`, `unit_oneshot`, `unit_template`, `refused_by_unit`, `operation_not_offered`, `already_in_state`
 - Result: `job_failed`, `timeout`, `state_unexpected`
 - Power: `update_running`, `already_requested`, `too_early`
-- Administration mode: `admin_required`, `wrong_password`, `too_many_grants`, `already_enrolled`, `not_enrolled`
+- Administration mode: `admin_required`, `wrong_password`, `too_many_grants`, `already_enrolled`, `not_enrolled`, `open_rate_limited`
 - Catalogue and workers: `operation_unknown`, `ended_without_result`, `result_invalid`
 - Other: `internal`
 
