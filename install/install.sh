@@ -66,7 +66,7 @@ OARFISH_ROOT_KEYS='532CADCF1012F6C8:RWTI9hIQz60sU8aVBUW0yz1IBBafzUt/RmugHnM3kcSe
 # The lowest key list version and component set number accepted (R4, R1): those of this
 # installer's release (scripts/check-release-keys.sh). An older list or set is refused.
 OARFISH_MIN_LIST_VERSION='1'
-OARFISH_MIN_SET_NUMBER='0'
+OARFISH_MIN_SET_NUMBER='1'
 
 SERVICE_USER='oarfish'
 LISTEN_ADDR='127.0.0.1:8484'

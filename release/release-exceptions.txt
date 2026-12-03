@@ -14,3 +14,4 @@
 #
 # Example (not active, because it is a comment):
 # v0.1.0-alpha.99 component-set revert of the helper fix of alpha.98, owner approval in chat 2026-12-01
+v0.1.0-alpha.18 unit-forms the first TR1 release changes unit files in a way the alpha.17 helper would reject; the set is signed offline by the component key (ADR 0013) and devices on alpha.17 need one installer run; owner approval in chat 2026-12-03
