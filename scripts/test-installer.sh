@@ -101,7 +101,11 @@ case "$cmd" in
                 fi ;;
               esac
               [ -f "$S/fail-start$sfx" ] && exit 1
-              : > "$S/active$sfx"; [ -n "$sfx" ] || set_health ;;
+              : > "$S/active$sfx"
+              # Like the service: without an account it writes a setup token when there is none.
+              if [ -z "$sfx" ] && [ -f "$S/token" ] && [ ! -e "$FAKE_ROOT/var/lib/oarfish/auth/account.json" ] \
+                && [ ! -e "$FAKE_ROOT/var/lib/oarfish/setup-token" ]; then cp "$S/token" "$FAKE_ROOT/var/lib/oarfish/setup-token"; fi
+              [ -n "$sfx" ] || set_health ;;
   stop)       rm -f "$S/active$sfx"; [ -n "$sfx" ] || rm -f "$S/healthz" ;;
   reset-failed) ;;
   cat)        [ -f "$FAKE_ROOT/etc/systemd/system/oarfish.service" ] || [ -L "$FAKE_ROOT/etc/systemd/system/oarfish.service" ] ;;
@@ -1348,6 +1352,7 @@ LANDIR="$TMP/landir"; mkdir -p "$LANDIR"
 EXP_CERT="$("$OPENSSL_BIN" x509 -in "$LANDIR/cert.pem" -outform DER | sha256sum | awk '{print toupper($1)}' | sed 's/../&:/g;s/:$//')"
 EXP_KEY="$("$OPENSSL_BIN" x509 -in "$LANDIR/cert.pem" -noout -pubkey | "$OPENSSL_BIN" pkey -pubin -outform DER | sha256sum | awk '{print toupper($1)}' | sed 's/../&:/g;s/:$//')"
 TOKEN=TestToken0123456789abcdefXYZ
+OLDTOKEN=OldTestToken9876543210zyxwv
 HOSTLABEL="$(hostname 2>/dev/null | sed 's/\..*//')"
 settings_of() { cat "$1/var/lib/oarfish/settings.json"; }
 lan_root() { # lan_root ADDRS-JSON [account]: a root with the files the service would have made
@@ -1355,7 +1360,7 @@ lan_root() { # lan_root ADDRS-JSON [account]: a root with the files the service 
   mkdir -p "$r/var/lib/oarfish/tls"; cp "$LANDIR/cert.pem" "$r/var/lib/oarfish/tls/cert.pem"
   printf '{"addresses":%s,"cert_sha256":"%064d"}' "$1" 0 > "$st/lan-json"
   if [ "${2:-}" = account ]; then mkdir -p "$r/var/lib/oarfish/auth"; echo '{}' > "$r/var/lib/oarfish/auth/account.json"
-  else printf '%s' "$TOKEN" > "$r/var/lib/oarfish/setup-token"; fi
+  else printf '%s' "$TOKEN" > "$st/token"; printf '%s' "$OLDTOKEN" > "$r/var/lib/oarfish/setup-token"; fi
   echo "$r"
 }
 lan_run() { # lan_run ROOT [args]: install with the health check on and the test terminal off
@@ -1437,12 +1442,12 @@ out_lacks "$TOKEN" || fail "the token was printed to a pipe"
 out_has "The output is not a terminal" || fail "no hint for a pipe"
 out_has "cat /var/lib/oarfish/setup-token" || fail "no command that shows the link"
 out_lacks "token=T" || fail "a link with a token on a pipe"
-if grep -rF "$TOKEN" "$ST" "$TMP/out" >/dev/null 2>&1; then fail "the token is in a log or in the output ($(grep -rlF "$TOKEN" "$ST" "$TMP/out"))"; fi
+if grep -rF --exclude=token "$TOKEN" "$ST" "$TMP/out" >/dev/null 2>&1; then fail "the token is in a log or in the output ($(grep -rlF --exclude=token "$TOKEN" "$ST" "$TMP/out"))"; fi
 pass "off a terminal the link is not printed; the token is in no log and no state file"
 # On a terminal it is on the screen only.
 R="$(lan_root '["192.0.2.7"]')"; ST="$(state_of "$R")"
 LAN_ENV="OARFISH_TEST_TTY=1" lan_run "$R" --lan
-if grep -rF "$TOKEN" "$ST" >/dev/null 2>&1; then fail "the token is in a state or log file: $(grep -rlF "$TOKEN" "$ST")"; fi
+if grep -rF --exclude=token "$TOKEN" "$ST" >/dev/null 2>&1; then fail "the token is in a state or log file: $(grep -rlF --exclude=token "$TOKEN" "$ST")"; fi
 if grep -rF "$TOKEN" "$R/var/log" "$R/etc" "$R/opt" >/dev/null 2>&1; then fail "the token was written to a file"; fi
 [ "$(grep -c "$TOKEN" "$TMP/out")" = 1 ] || [ "$(grep -c "$TOKEN" "$TMP/out")" = 2 ] || fail "unexpected number of token lines"
 pass "on a terminal the token is on the screen only"
@@ -1461,6 +1466,29 @@ R="$(lan_root '["192.0.2.7"]')"; ST="$(state_of "$R")"; : > "$ST/https-fails"
 lan_run "$R" --lan
 grep -q "HTTPS over 192.0.2.7 did not answer" "$TMP/out" || fail "no warning for a failing HTTPS check"
 pass "a failing HTTPS check is a warning"
+
+# A new run without an account makes a new token (ADR 0012 N4); with an account the file stays.
+R="$(lan_root '["192.0.2.7"]')"; ST="$(state_of "$R")"
+LAN_ENV="OARFISH_TEST_TTY=1" lan_run "$R" --lan
+printf '%s' "$OLDTOKEN" > "$R/var/lib/oarfish/setup-token"; : > "$ST/calls.log"
+LAN_ENV="OARFISH_TEST_TTY=1" lan_run "$R"
+out_has "old setup token removed" || fail "the old token was not removed on a second run"
+grep -q '^restart oarfish.service' "$ST/calls.log" || fail "the running service was not restarted for a new token"
+out_lacks "$OLDTOKEN" || fail "the old token is still offered"
+out_has "setup?token=$TOKEN" || fail "no link with the new token"
+mkdir -p "$R/var/lib/oarfish/auth"; echo '{}' > "$R/var/lib/oarfish/auth/account.json"
+printf '%s' "$OLDTOKEN" > "$R/var/lib/oarfish/setup-token"; : > "$ST/calls.log"
+lan_run "$R"
+[ "$(cat "$R/var/lib/oarfish/setup-token")" = "$OLDTOKEN" ] || fail "the token file was touched although an account exists"
+grep -q '^restart oarfish.service' "$ST/calls.log" && fail "restarted although an account exists"
+pass "a new run without an account replaces the setup token; with an account it is left alone"
+
+# Entries of /healthz that are not made of address characters are dropped.
+R="$(lan_root '["192.0.2.7","$(id)","*","a b","evil.example","fd00:db8::7"]')"
+lan_run "$R" --lan
+out_has "https://192.0.2.7:8484" && out_has "https://[fd00:db8::7]:8484" || fail "a good address was dropped"
+out_lacks "evil.example" && out_lacks '$(id)' && out_lacks "https://*" && out_lacks "https://a:" || fail "text from /healthz reached the terminal"
+pass "only address characters are accepted from /healthz"
 
 # IPv6 in brackets; a device without an address; an account that exists; LAN off.
 R="$(lan_root '["fd00:db8::7"]')"
