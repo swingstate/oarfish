@@ -181,6 +181,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	// listener below stays as it is.
 	gate := server.NewGate(server.DefaultGateLimits)
 	var srv *http.Server
+	var lanOn bool
 	tlsDir := filepath.Join(stateDir, "tls")
 	rt := &server.LANRuntime{
 		Context: ctx,
@@ -194,36 +195,24 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 			}), nil
 		},
 	}
-	ctl, err := lanset.Open(lanset.Config{
+	errc := make(chan error, 1)
+	err = startLAN(lanset.Config{
 		StateDir: stateDir, Net: rt, Audit: auditLog.Record,
 		Log: func(msg string, args ...any) { log.Warn(msg, args...) },
-	})
-	if err != nil {
-		return fmt.Errorf("settings: %w", err)
-	}
-	if ctl.RolledBackAtStart() {
-		log.Warn("a change of the LAN setting was not confirmed and has been taken back")
-	}
-
-	srv = server.New(addr, server.NewHandler(web.Assets(),
-		server.WithDevice(dev), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
-		server.WithServices(svc), server.WithPower(power), server.WithAdmin(mode),
-		server.WithLAN(rt.Status), server.WithSettings(ctl)))
-
-	ln, err := net.Listen("tcp", addr)
+	}, log, func(ctl *lanset.Controller) error {
+		srv = server.New(addr, server.NewHandler(web.Assets(),
+			server.WithDevice(dev), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
+			server.WithServices(svc), server.WithPower(power), server.WithAdmin(mode),
+			server.WithLAN(rt.Status), server.WithSettings(ctl)))
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			return err
+		}
+		go func() { errc <- srv.Serve(server.GateLoopback(ln, gate)) }()
+		return nil
+	}, &lanOn)
 	if err != nil {
 		return err
-	}
-	errc := make(chan error, 1)
-	go func() { errc <- srv.Serve(server.GateLoopback(ln, gate)) }()
-	lanOn := false
-	if ctl.State().LAN {
-		if err := rt.Enable(); err != nil {
-			// No key, no LAN: the service goes on over loopback.
-			log.Error("the certificate store is not usable; LAN access stays off", "error", err.Error())
-		} else {
-			lanOn = true
-		}
 	}
 	log.Info("oarfish listening", "addr", addr, "lan", lanOn, "version", version.Version, "commit", version.Commit)
 
@@ -242,6 +231,32 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	}
 	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
 		return err
+	}
+	return nil
+}
+
+// startLAN is the order of the start (ADR 0012 N8): the settings are read and a
+// change that was never confirmed is rolled back, then serve builds the handler
+// and opens the loopback listener, and only then the LAN listeners open, from
+// the value after the rollback. lanOn says whether they did.
+func startLAN(cfg lanset.Config, log *slog.Logger, serve func(*lanset.Controller) error, lanOn *bool) error {
+	ctl, err := lanset.Open(cfg)
+	if err != nil {
+		return fmt.Errorf("settings: %w", err)
+	}
+	if ctl.RolledBackAtStart() {
+		log.Warn("a change of the LAN setting was not confirmed and has been taken back")
+	}
+	if err := serve(ctl); err != nil {
+		return err
+	}
+	if ctl.State().LAN {
+		if err := cfg.Net.Enable(); err != nil {
+			// No key, no LAN: the service goes on over loopback.
+			log.Error("the certificate store is not usable; LAN access stays off", "error", err.Error())
+		} else {
+			*lanOn = true
+		}
 	}
 	return nil
 }
