@@ -573,7 +573,7 @@ case "$unit_listen" in 127.0.0.1:*) pass "the unit listens on loopback only" ;; 
 echo "== dry run"
 R="$(new_root)"
 expect_ok "dry run" "$R" "$TMP/prod/install.sh" "$TMP/rel/empty" --dry-run
-for s in "root keys:   10D92EDB5C1AEA1A 2C7310B6ED516135 72AD771490F7A0AB" "docs/INSTALL.md" "127.0.0.1:8484" "Dry run: nothing was downloaded or changed" "Test Linux 1"; do
+for s in "root keys:   532CADCF1012F6C8 2CA59375C4BAAEEA 7B0C6CB921CAB341" "docs/INSTALL.md" "127.0.0.1:8484" "Dry run: nothing was downloaded or changed" "Test Linux 1"; do
   out_has "$s" || fail "dry run output lacks '$s'"
 done
 pass "dry run names the root key ids, listen address and system, and does not download"

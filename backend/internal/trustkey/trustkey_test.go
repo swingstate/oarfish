@@ -34,7 +34,7 @@ func TestEmbeddedCopyEqualsRootsFile(t *testing.T) {
 	}
 }
 
-// The three roots of D-C109: version 1, threshold 2, the ids the owner noted.
+// The three roots of D-C116: version 1, threshold 2, the ids the owner noted.
 func TestEmbeddedRoots(t *testing.T) {
 	r, err := EmbeddedRoots()
 	if err != nil {
@@ -43,7 +43,7 @@ func TestEmbeddedRoots(t *testing.T) {
 	if r.Version != 1 || r.Threshold != 2 || len(r.Keys) != 3 {
 		t.Fatalf("roots version %d, threshold %d, %d keys", r.Version, r.Threshold, len(r.Keys))
 	}
-	for i, want := range []string{"10D92EDB5C1AEA1A", "2C7310B6ED516135", "72AD771490F7A0AB"} {
+	for i, want := range []string{"532CADCF1012F6C8", "2CA59375C4BAAEEA", "7B0C6CB921CAB341"} {
 		if r.Keys[i].PrintedID() != want {
 			t.Fatalf("root %d is %s, want %s", i+1, r.Keys[i].PrintedID(), want)
 		}
@@ -187,9 +187,9 @@ func TestParseRoots(t *testing.T) {
 }
 
 func TestFloor(t *testing.T) {
-	// TR1a: the embedded directory holds no list.
-	if _, _, ok := Floor(); ok {
-		t.Fatal("TR1a embeds no key list, but Floor found one")
+	// The embedded list 1 and its two signatures (relverify verifies them).
+	if list, sigs, ok := Floor(); !ok || len(list) == 0 || len(sigs) != 2 {
+		t.Fatalf("Floor: ok %v, %d bytes, %d signatures", ok, len(list), len(sigs))
 	}
 	fsys := fstest.MapFS{
 		"floor/.keep":             {Data: []byte("x")},
