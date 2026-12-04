@@ -462,6 +462,8 @@ netread
 
 **What the device has to check in TR1d** (class C here): `systemd-run` from the broker's sandbox starts these lists (the spike used a different list); `ExecPaths=` with the link `components/active`; the modes and owners of `requests/` and `results/` and the group of a result file; a worker that outlives the broker's exit; the probe's answer; the helper's service and `oarfish.service` start and work with `ReadOnlyPaths=/run`; the installer on an installed device makes `results/`; the two-step rule (the dry run names the helper's unit and the service unit, TR1d carries the exception line). Ubuntu (systemd 255) is not checked.
 
+**TR1d-4 (device).** Parts of the checks of A3 and A4 were observed on one device, class D, not Verified: [AUTH.md](../AUTH.md#observations-on-the-reference-device-tr1d-4).
+
 ## Amendment A5: password change order
 
 **A5 (TR1-FIX1).** The order "the service's account, then the broker" of A3 is replaced by the order of TP6: the root side first, then the account, and the root side is changed back when the account cannot be stored.

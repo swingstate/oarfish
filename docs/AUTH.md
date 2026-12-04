@@ -21,9 +21,10 @@ The service always listens on loopback (D-C48); with LAN access on (the setting 
 11. [Audit file](#audit-file)
 12. [Password hash and the dependency](#password-hash-and-the-dependency)
 13. [Measurements and checks on the device](#measurements-and-checks-on-the-device)
-14. [Verification status](#verification-status)
-15. [Requirement to test](#requirement-to-test)
-16. [Amendments to ADR 0009 and open points](#amendments-to-adr-0009-and-open-points)
+14. [Observations on the reference device (TR1d-4)](#observations-on-the-reference-device-tr1d-4)
+15. [Verification status](#verification-status)
+16. [Requirement to test](#requirement-to-test)
+17. [Amendments to ADR 0009 and open points](#amendments-to-adr-0009-and-open-points)
     - [Open observations from the device run](#open-observations-from-the-device-run)
 
 ## What changes for a device
@@ -521,6 +522,20 @@ Follow [Lost password](#lost-password). Expected: after the start the GUI shows 
 ### 11. Idle CPU (unchanged budget)
 
 With no browser tab open and nobody signed in for at least an hour (no session, so no sweeper timer), the method of [`DASHBOARD.md`](DASHBOARD.md#checking-a-device-acceptance-by-hand) (five minutes of CPU ticks) should still show almost 0 ticks.
+
+## Observations on the reference device (TR1d-4)
+
+**Observed on one device, not Verified**, class D (the production release `v0.1.0-alpha.18` with its published `install.sh`), 2026-12-04, Raspberry Pi Zero 2 W, Raspberry Pi OS (Debian 13, arm64, kernel 6.18.50+rpt-rpi-v8, systemd 257), one image. The support status stays Compatible. The installer and LAN results are in [`INSTALL.md`](INSTALL.md#results-on-the-reference-device-tr1d-4).
+
+- **Lanes.** From one computer without a device cookie: five wrong passwords answered 401, then 429 with 1 s; after three more admitted failures 429 with 8 s. During that block the right password with the device cookie signed in (200, 638 ms) and without it got 429. The caps of all of L2 together were not reached with one source.
+- **Hash order.** A sign-in with a device cookie took 470 ms alone and 720 ms while wrong passwords were being hashed: it waited less than one hash. Of ten simultaneous requests only four got through the four handshake places; the other six were closed before TLS.
+- **Second audit ring.** Four failures appeared as one `login_failed` entry with `count` 4 after the window; `rejected.jsonl` grew from 682 to 857 bytes. A larger flood was not measured.
+- **Administration mode.** The first opening enrolled the verifier (`root` 0600). The broker's peak memory was 24.7 MB (4.6 MB freshly started); one opening at the broker took 456 ms. The grant file (`root` 0600) outlived the broker's exit and was gone after closing. The update helper accepted a live grant (`activate` then answered `not_found`, nothing being staged) and refused a closed, unknown or missing one with `admin_required`.
+- **Workers.** `worker.probe` started its unit through `systemd-run` from the broker's sandbox and succeeded through `components/active`; request file `root` 0600, result file `root:oarfish` 0640. A worker outliving the broker was not observed (the probe ends too fast).
+- **Sandbox.** `ReadOnlyPaths=/run` is set for the service, the broker and the helper, and each worked; in the service's mount namespace `/run` was read-only and `/run/oarfish` writable. `systemd-analyze security`: service 1.7, broker 0.9, helper 1.7, recover 1.7.
+- **Password change with the broker stopped (M3).** 503 `unavailable`; account file and verifier unchanged; the old password then signed in and opened the administration mode.
+- **Open:** whether a browser stops sending the device cookie after a certificate change; the cookie in Chrome and Firefox.
+- **Failure found, not fixed:** the audit entry of a rollback at start is dropped ([details](INSTALL.md#results-on-the-reference-device-tr1d-4)).
 
 ## Verification status
 

@@ -457,17 +457,46 @@ Label for every row below: **device observation (G7.6c, 2026-11-26): one Raspber
 
 **Not exercised on the device (G7.6c):** an interrupted first run and the repair of ADR 0010 A21 and A22.4; `--uninstall` and `--purge` with the broker; a second run of the same release; the rollback after a failed health check; a first installation without a previous release; Ubuntu Server, another board or image.
 
+### Results on the reference device (TR1d-4)
+
+**Observed on one device, not Verified**, class D (the production release `v0.1.0-alpha.18` with its published `install.sh`), 2026-12-04, Raspberry Pi Zero 2 W, Raspberry Pi OS (Debian 13, arm64, kernel 6.18.50+rpt-rpi-v8, systemd 257), one image. The support status stays Compatible. Steps with a password ran in scripts on a second computer in the same network. Ubuntu was not checked.
+
+**Failure found, not fixed:** a change of the LAN setting that is taken back **at start** (a reboot while it waited) writes no audit entry. The service logs `audit: an event with invalid fields was dropped`: the entry carries no correlation ID, which the audit file requires (`internal/lanset`, `internal/audit`). The rollback itself works, and a rollback by the timer is recorded.
+
+| Item | Result |
+|---|---|
+| Release | Downloaded anonymously and checked with `scripts/verify-release.sh` against `release/oarfish-roots.pub`: key list 1, release key, component set 1 and its signature as published. |
+| Upgrade from `v0.1.0-alpha.17`, in a terminal | Healthy. `/var/lib/oarfish-broker/` `root` 0700 and `results/` `root:oarfish` 2750 created; `keys/list.1/` `root` 0700 with its files 0600, `keys/set-number` 0600; `settings.json` `oarfish` 0600 with LAN `on` (that `setpriv` wrote it follows from owner, mode and code, it was not traced). The unit files equal those of the release. One systemd line "Stopping 'oarfish-update-helper.service', but its triggering units are still active". No setup link, because an account existed. |
+| Same version again, without a terminal | Nothing changed (files, links, process); "service already running, nothing to restart"; no link command and no token. |
+| Fingerprints | The printed certificate and public key fingerprints equal `openssl` on the file and on the certificate served to another computer. The `.local` name is listed first (`avahi-daemon` active). |
+| `--uninstall --purge` | Exit 0; program, data, units and the user removed, nothing listening on 8484. Until the next boot `/run/oarfish-broker/` (with the window file of the broker) and `/run/oarfish-update/` stay. |
+| Fresh install, then again without a terminal before the setup | In a terminal: the three steps and the setup link. Without a terminal: no token in the output, the command that shows the link instead; the old token was removed, a new one made and the service restarted. The command's link worked. |
+| First setup over the LAN | In Safari: the owner reported the fingerprint as equal, the account was made and signed in, and believed that the token left the address bar (not confirmed further). The token file was gone afterwards; the broker's verifier existed. |
+| Listeners | Loopback and the one private IPv4 address of the wireless interface. No listener on the global IPv6 address, the unique local address that contains the hardware address, or the addresses of a tunnel interface. |
+| Host, Origin, plain HTTP | Plain HTTP to 8484: the one-line 400. Another `Host`, a loopback name on the LAN, a wrong port: 403 `host_rejected` or the small page. A missing or wrong `Origin`, or `Sec-Fetch-Site: cross-site`: 403 `origin_rejected`. |
+| Name | `<name>.local`, no `-2` form. It resolved to IPv6 addresses as well; a command-line client went on to IPv4. A router-given name did not resolve, so the refused page was seen with the name plus a trailing dot. |
+| Safari | Name and address open; warning fingerprint equal; sign-in; the `__Host-` device cookie is stored; the refused-Host page. |
+| Chrome, Firefox | Sign-in works. Fingerprint in the warning, device cookie and refused-Host page: not confirmed. Which IP family each browser used was not recorded. |
+| Handshakes and connections | 200 full TLS 1.3 handshakes one after another: median 8.8 ms seen by the client, about 5.4 ms of server CPU each; resident memory of the service about 16.0 MB before and 17.0 MB after. From one source 16 connections stayed open and 48 were closed (the per-source bound), so 64 open connections were not reached. |
+| Handshake places (M1, without an update) | With four silent connections from another computer a fifth was refused there, while a request from the device to its own LAN address answered 200 in 28 ms. |
+| LAN off and on | LAN off from a LAN session: 409 `path_required`. Off and on over an SSH tunnel, each confirmed; listener closed and opened; same certificate and key. |
+| New certificate over the LAN | The open connections ended, including the one of the request itself, which got an empty reply. Not confirmed: the old pair was back after 180 s with a notice. Confirmed: the new pair stayed and the old files were gone. Run by script, not from a browser. |
+| Reboot with a waiting LAN off | Taken back before any LAN listener opened (journal order), notice present, **no audit entry** (above). The LAN listener opened 42 s after the service said it was listening. |
+| Clock | No clock battery: at boot systemd set the time from its saved timestamp, and the first synchronisation, about 50 s later, made no visible step. The certificate did not change across the boot. |
+
+**Open:** a GUI update with the LAN criteria through an own address (with the effect of `IPAddressAllow=` and the time of the four requests), the rollback through a broken LAN path, `lan_untested`, M1 during an update (these need a newer release or releases of the device kit); the 3-minute flow from a browser; the unit-forms dry run; a changed address; Ubuntu.
+
 ## Uninstall
 
 ```bash
 sudo sh install.sh --uninstall           # stop and remove the service and the program; keeps your data
-sudo sh install.sh --uninstall --purge   # also remove /etc/oarfish, /var/lib/oarfish, /var/lib/oarfish-update and the user "oarfish"
+sudo sh install.sh --uninstall --purge   # also remove /etc/oarfish, /var/lib/oarfish, /var/lib/oarfish-update, /var/lib/oarfish-broker and the user "oarfish"
 sudo sh install.sh --uninstall --dry-run # show what would be removed
 ```
 
 The first form removes the service, the unit file, `/opt/oarfish` and `/var/cache/oarfish`. It keeps `/etc/oarfish`, `/var/lib/oarfish` and the user, so a later installation finds your configuration and data, including the administrator account and the audit file (`/var/lib/oarfish/auth/`, `/var/lib/oarfish/audit/`): after a reinstall you sign in with the old password. `--purge` is the explicit flag that removes them. Any copy of `install.sh` can do this; the uninstall downloads nothing.
 
-If the update helper layout exists, the uninstall takes the lock on `/var/lib/oarfish-update` first, stops and disables `oarfish.service`, the helper socket, the helper service and the recover unit, and removes the three wants links, the unit links and `/usr/libexec/oarfish-update-helper` **only where they are links into `/opt/oarfish`** (the wants links where they are links named for the unit). A regular file or a link to something else at one of these paths is left alone and reported. The drop-in directory `oarfish.service.d` is never touched. `/var/lib/oarfish-update` is kept without `--purge` (the message says so) and removed by `--purge`. Since G7.3b the same applies to the broker: the uninstall stops and disables `oarfish-broker.socket` and `oarfish-broker.service` and removes the wants link of the socket, the two unit links and `/usr/libexec/oarfish-broker` under the same rule, before the single `daemon-reload`; `--purge` removes nothing more for it, because the broker keeps no state (class C only for the broker). Uninstall without `--purge` was observed on one device at the G6.3 owner stop (see [Results on the reference device (G6.3)](#results-on-the-reference-device-g63)); `--purge` was not tried on a device.
+If the update helper layout exists, the uninstall takes the lock on `/var/lib/oarfish-update` first, stops and disables `oarfish.service`, the helper socket, the helper service and the recover unit, and removes the three wants links, the unit links and `/usr/libexec/oarfish-update-helper` **only where they are links into `/opt/oarfish`** (the wants links where they are links named for the unit). A regular file or a link to something else at one of these paths is left alone and reported. The drop-in directory `oarfish.service.d` is never touched. `/var/lib/oarfish-update` is kept without `--purge` (the message says so) and removed by `--purge`. Since G7.3b the same applies to the broker: the uninstall stops and disables `oarfish-broker.socket` and `oarfish-broker.service` and removes the wants link of the socket, the two unit links and `/usr/libexec/oarfish-broker` under the same rule, before the single `daemon-reload`; `--purge` also removes `/var/lib/oarfish-broker` (the verifier and the operations record). Uninstall without `--purge` was observed on one device at the G6.3 owner stop (see [Results on the reference device (G6.3)](#results-on-the-reference-device-g63)); `--purge` was observed once ([TR1d-4](#results-on-the-reference-device-tr1d-4)).
 
 ## Where things go
 
