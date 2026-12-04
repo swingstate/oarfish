@@ -133,4 +133,65 @@ expect_reject "prehashed (ED) signature format" "legacy (Ed)" "${VERIFY[@]}" "$T
 [ "$(sig_algorithm "$REL/checksums.txt.sig")" = "Ed" ] || die "release signature is not legacy format"
 N=$((N+1)); echo "PASS  [$N] sign-release.sh produces legacy (Ed) signatures"
 
+# A release with a component set, and the dry run over it (docs/RELEASING.md, "Dry
+# run"). The set files are stand-ins; only their names, modes and ELF header count.
+SET="$TMP/set"; mkdir -p "$SET"
+for f in oarfish-update-helper oarfish-broker; do
+  printf '\177ELF\002\001\001\000\000\000\000\000\000\000\000\000\002\000\267\000\001\000\000\000%s\n' "$f" > "$SET/$f"
+  chmod 0755 "$SET/$f"
+done
+for f in oarfish-update-helper.service oarfish-update-helper.socket oarfish-update-recover.service \
+  oarfish-broker.service oarfish-broker.socket; do
+  cp "$ROOT/install/$f" "$SET/$f"; chmod 0644 "$SET/$f"
+done
+SET_HASH="$("$TMP/bundlegen" sethash -dir "$SET" 2>/dev/null)"
+printf 'not a real binary\n' > "$TMP/fake-oarfish"
+make_set_release() { # make_set_release DIR SIGFILE|"" KEYID
+  local signed=()
+  [ -z "$2" ] || signed=(-set-number 1 -set-sig "$2" -components-key-id "$3")
+  mkdir -p "$1"
+  "$TMP/bundlegen" bundle -binary "$TMP/fake-oarfish" -license "$ROOT/LICENSE" -notices "$ROOT/THIRD_PARTY_NOTICES.txt" \
+    -unit "$ROOT/install/oarfish.service" -version 0.1.0-test.3 -commit "$COMMIT" -epoch 1700000000 -out "$1" \
+    -components-dir "$SET" -components-protocol 3 -roots-version 1 ${signed[@]+"${signed[@]}"} >/dev/null
+  printf '{"fixture":true}\n' > "$1/sbom.json"
+  "$ROOT/scripts/stamp-installer.sh" 0.1.0-test.3 "$1/install.sh" >/dev/null
+}
+key_id() { pub_id "$1" | tr 'A-F' 'a-f'; }
+# The signature committed in release/component-sets: a real one, by a key that no
+# throwaway list names. Without a committed one, a throwaway key stands in.
+minisign -G -W -f -p "$TMP/other.pub" -s "$TMP/other.key" >/dev/null
+REAL_SIG=""
+for s in "$ROOT"/release/component-sets/*.sig; do [ ! -f "$s" ] || REAL_SIG="$s"; done
+if [ -n "$REAL_SIG" ]; then
+  # bytes 3 to 10 of the signature line are the key id, least significant first
+  REAL_ID="$(sed -n 2p "$REAL_SIG" | { base64 -d 2>/dev/null || base64 -D; } | od -An -tx1 -j2 -N8 | awk '{for(i=8;i>0;i--)printf "%s",$i}')"
+else
+  REAL_SIG="$TMP/other.sig"
+  printf 'component-set 1 %s\n' "$SET_HASH" > "$TMP/line"
+  throwaway_sign "$TMP/other.key" "$TMP/line" "$REAL_SIG"
+  REAL_ID="$(key_id "$TMP/other.pub")"
+fi
+
+for variant in signed unsigned; do
+  D="$TMP/dry-$variant"
+  if [ "$variant" = signed ]; then make_set_release "$D" "$REAL_SIG" "$REAL_ID"; else make_set_release "$D" "" ""; fi
+  cp "$REAL_SIG" "$TMP/sig.before"
+  expect_ok "dry run signs a release, set $variant" "$ROOT/scripts/sign-dry-run.sh" "$D" "$TMP/dry-$variant.roots"
+  expect_ok "dry run result, set $variant, verifies without --allow-unsigned-set" "${VERIFY[@]}" "$D" "$TMP/dry-$variant.roots"
+  grep -q "check: component-set 1 $SET_HASH signed by" "$TMP/out" || { cat "$TMP/out"; die "the signed-set path did not run"; }
+  cmp -s "$REAL_SIG" "$TMP/sig.before" || die "the dry run changed $REAL_SIG"
+done
+
+make_set_release "$TMP/s1" "$REAL_SIG" "$REAL_ID"; sign_with_list "$TMP/s1" 0.1.0-test.3
+expect_reject "set signed by a key that is not in the list" "component-set.sig: key .* is not in the key list" "${VERIFY[@]}" "$TMP/s1" "$ROOTS"
+
+printf 'component-set 1 %064d\n' 0 > "$TMP/line"
+throwaway_sign "$K/component.key" "$TMP/line" "$TMP/wrong.sig"
+make_set_release "$TMP/s2" "$TMP/wrong.sig" "$(key_id "$K/component.pub")"; sign_with_list "$TMP/s2" 0.1.0-test.3
+expect_reject "set signature over a wrong hash" "does not verify over component-set 1 $SET_HASH" "${VERIFY[@]}" "$TMP/s2" "$ROOTS"
+
+# The rewrite refuses a release that it could not reproduce byte for byte.
+make_set_release "$TMP/s3" "" ""; printf '\n' >> "$TMP/s3/manifest.json"
+expect_reject "rewrite of a manifest that bundlegen did not write" "byte for byte" "$TMP/bundlegen" setline -dir "$TMP/s3"
+
 echo "ALL $N SIGNING CHECKS PASSED"
