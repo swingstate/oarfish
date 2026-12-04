@@ -3,9 +3,9 @@ name: Release
 # A pushed version tag (v*) builds, signs and publishes a GitHub Release. That is
 # the only way to publish.
 # A manual run (workflow_dispatch) is always a dry run: it builds and checks
-# everything, signs with throwaway roots, a throwaway key list and a throwaway
-# release key, leaves the component set unsigned (the component key is offline,
-# ADR 0013), and publishes nothing. Pull requests
+# everything, signs with throwaway roots, a throwaway key list, a throwaway
+# release key and a throwaway component key (the real one is offline, ADR 0013),
+# and publishes nothing. Pull requests
 # that touch the release machinery run the same dry run (GitHub only offers
 # workflow_dispatch for workflows that are already on the default branch).
 #
@@ -188,8 +188,8 @@ jobs:
       - name: Sign and verify with throwaway roots, key list and release key
         run: |
           scripts/sign-dry-run.sh "$RUNNER_TEMP/release" "$RUNNER_TEMP/dryrun-roots.pub"
-          scripts/verify-release.sh "$RUNNER_TEMP/release" "$RUNNER_TEMP/dryrun-roots.pub" --allow-unsigned-set
-          echo "Dry run: signed with throwaway roots and a throwaway release key, component set not signed, nothing is published." >> "$GITHUB_STEP_SUMMARY"
+          scripts/verify-release.sh "$RUNNER_TEMP/release" "$RUNNER_TEMP/dryrun-roots.pub"
+          echo "Dry run: signed with throwaway roots, a throwaway release key and a throwaway component key, nothing is published." >> "$GITHUB_STEP_SUMMARY"
 
   # Tag push only. The one job that references the release secret.
   sign:

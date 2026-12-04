@@ -18,11 +18,13 @@
 //	bundlegen sethash   -dir DIR
 //	bundlegen keys      -roots F -dir DIR [-key-for SIGFILE -scope S -out PUBFILE]
 //	bundlegen setsig    -roots F -keys DIR -sets DIR -hash HEX
+//	bundlegen setline   -dir DIR
+//	bundlegen resign    -dir DIR -set-sig F
 //
 // Without -components-dir, bundle writes the legacy bundle (docs/RELEASING.md).
 // history is the release check of D-C92 with the set number of ADR 0013 R1
 // (history.go); sethash, keys and setsig are the producer side of the release
-// keys (trust.go).
+// keys (trust.go); setline and resign serve the dry run only (resign.go).
 package main
 
 import (
@@ -50,6 +52,10 @@ func main() {
 		err = runKeys(os.Args[2:])
 	case "setsig":
 		err = runSetSig(os.Args[2:])
+	case "setline":
+		err = runSetLine(os.Args[2:])
+	case "resign":
+		err = runResign(os.Args[2:])
 	default:
 		usage()
 	}
@@ -60,6 +66,6 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: bundlegen bundle|checksums|check|history|sethash|keys|setsig [flags]")
+	fmt.Fprintln(os.Stderr, "usage: bundlegen bundle|checksums|check|history|sethash|keys|setsig|setline|resign [flags]")
 	os.Exit(2)
 }
