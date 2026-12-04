@@ -467,6 +467,10 @@ No rolling back. The audit has `update_started` (target `update/0.1.0-alpha.14`,
 - **Audit:** `update_started` (`update/0.1.0-alpha.17`), a sign-in before the update and the owner's sign-in after the restart (a restart ends all sessions), and a sign-in about eleven minutes later; no `update_finished` entry at the last read (C3, below).
 - **Not observed:** a boot after the update; F4.
 
+### `v0.1.0-alpha.18`, installer run (TR1d-4), class D
+
+**Observed on one device, not Verified.** The installer upgraded `v0.1.0-alpha.17`; no GUI update ran, so nothing of the LAN criteria is observed. The helper then reported protocol 3, key list 1 and set number 1, and still the last result of the earlier GUI update; an `update_finished` audit entry for that earlier update carries a time of this day (whether an older one existed was not checked). Installer and LAN results: [`INSTALL.md`](INSTALL.md#results-on-the-reference-device-tr1d-4).
+
 ### Open condition C3, the finishing audit entry
 
 `update_finished` is written only on a later `GET /api/v1/update` poll. In the run it was written about 13.5 min after the commit, with the time of the write and the user field "-", not the time the helper finished. This is the behaviour designed in G6.7. A proposal exists (write the entry with the helper's `finished_at` and check once at service start). The owner has not decided it; nothing was changed.
