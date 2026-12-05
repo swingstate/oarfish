@@ -1,6 +1,6 @@
 # ADR 0014: The privileged system service: two processes with one pattern, short-lived workers, a signed catalogue, the administration mode at the root side, and OS updates
 
-- Status: **Accepted** (2026-11-28, accepted by the owner in chat with the changes of the second review of 2026-11-28; D-C108, [amendment A1](#amendment-a1-owner-decisions)). Nothing is implemented.
+- Status: **Accepted** (2026-11-28, accepted by the owner in chat with the changes of the second review of 2026-11-28; D-C108, [amendment A1](#amendment-a1-owner-decisions)). Implemented in part: the administration mode at the root side ([A3](#amendment-a3-tr1b-1-as-implemented)), the worker mechanism with the diagnostic `worker.probe` ([A4](#amendment-a4-tr1b-2-as-implemented)) and the password change order ([A5](#amendment-a5-password-change-order)), released since `v0.1.0-alpha.18`; no operating-system operation and no OS update (S6) is implemented.
 - Rests on D-C101 items 1 to 3, D-C103 item 4 and D-C105 items 5 and 6. Amends [ADR 0010](0010-update-helper.md) and [ADR 0011](0011-privilege-broker.md) when TR1 implements it
 - Written against: `main` at commit `7da4e2678c3b74ccb9b859497f96a0203276cfc5` (merge of PR #76), release `v0.1.0-alpha.17`
 - The root-level part is implemented by TR1 (S5), the unit generator and the `sysusers` step by G8, the operations of OSU1, F2, G9 and G10 by their own steps
@@ -467,3 +467,5 @@ netread
 ## Amendment A5: password change order
 
 **A5 (TR1-FIX1).** The order "the service's account, then the broker" of A3 is replaced by the order of TP6: the root side first, then the account, and the root side is changed back when the account cannot be stored.
+
+The marker for the change-back in the broker's open window is D-C117 ([DECISIONS](../DECISIONS.md)): one use, 60 s, in memory, with 2 or 3 free places.

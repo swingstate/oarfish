@@ -6,8 +6,8 @@ import (
 )
 
 // D-C29, D-C48: the binary refuses a listen address that is not a literal
-// loopback IP address with a port, also after Gate G5.1, until LAN access and
-// HTTPS are designed (D-D10).
+// loopback IP address with a port. LAN access and HTTPS (D-D10) do not go
+// through it.
 func TestValidateListen(t *testing.T) {
 	accepted := []struct{ in, want string }{
 		{"127.0.0.1:8484", "127.0.0.1:8484"},

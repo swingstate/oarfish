@@ -4,7 +4,7 @@ Oarfish runs on a 64-bit ARM Linux device with systemd. You download one script,
 
 **Status (G3 to G7 passed):** this installer and everything it installs (the service, the update helper and the privilege broker) have run on **one** real Raspberry Pi Zero 2 W at a time (see [Hardware test results](#hardware-test-results)); nothing has run on Ubuntu Server or on any other board. What was tested, and what was not, is listed at the end ([What is verified](#what-is-verified-and-what-is-not)). After the first installation, updates come from the GUI ([`UPDATE.md`](UPDATE.md)); the cases that still need the installer are listed in [When the installer is required](UPDATE.md#when-the-installer-is-required).
 
-**Kurzfassung (Deutsch):** `install.sh` von der Release-Seite laden, lesen, mit `sudo sh install.sh --dry-run` prüfen, dann mit `sudo sh install.sh` installieren. Die Oberfläche läuft nur auf `127.0.0.1:8484` (nur lokal). Von einem anderen Rechner erreichst du sie über einen SSH-Tunnel: `ssh -L 8484:127.0.0.1:8484 BENUTZER@GERAET`, dann im Browser <http://127.0.0.1:8484> öffnen. Deinstallieren: `sudo sh install.sh --uninstall` (Daten bleiben), mit `--purge` werden auch Daten und Benutzer gelöscht.
+**Kurzfassung (Deutsch):** `install.sh` von der Release-Seite laden, lesen, mit `sudo sh install.sh --dry-run` prüfen, dann mit `sudo sh install.sh` installieren. Die Oberfläche läuft auf `127.0.0.1:8484`. Seit `v0.1.0-alpha.18` ist sie bei einer ersten Installation auch per HTTPS auf Port 8484 im lokalen Netz erreichbar (`--loopback-only` schaltet das ab). Über einen SSH-Tunnel geht es immer: `ssh -L 8484:127.0.0.1:8484 BENUTZER@GERAET`, dann im Browser <http://127.0.0.1:8484> öffnen. Deinstallieren: `sudo sh install.sh --uninstall` (Daten bleiben), mit `--purge` werden auch Daten und Benutzer gelöscht.
 
 ## What you need
 
@@ -24,13 +24,13 @@ Data point, not proof: OpenSSL 3.5.7 was present on one freshly flashed and upda
 
 ## Install
 
-Prereleases are installed from their own tag. This example uses `v0.1.0-alpha.2`; use the tag you want.
+Prereleases are installed from their own tag. This example uses `v0.1.0-alpha.18`; use the tag you want.
 
 ```bash
 # 1. Download the installer of that release (HTTPS, no login).
-curl -fsSLO https://github.com/swingstate/oarfish/releases/download/v0.1.0-alpha.2/install.sh
+curl -fsSLO https://github.com/swingstate/oarfish/releases/download/v0.1.0-alpha.18/install.sh
 
-# 2. Read it. It is a plain shell script of about 1,100 lines.
+# 2. Read it. It is a plain shell script of about 1,400 lines.
 less install.sh
 
 # 3. See what it would do. Changes nothing, downloads nothing.
@@ -42,7 +42,7 @@ sudo sh install.sh
 
 Do not pipe the download into a shell (`curl ... | sudo sh`). The two-step way lets you read what you are about to run as root.
 
-The installer you download from a release belongs to that release and installs exactly that version. To install another version, pass it: `sudo sh install.sh --version v0.1.0-alpha.3`. A copy of `install.sh` taken from the source repository is not tied to a release; it stops and asks for `--version`.
+The installer you download from a release belongs to that release and installs exactly that version. To install another version, pass it with `--version <tag>`; for a release up to `v0.1.0-alpha.17` use the `install.sh` of its own release page ([The root keys](#the-root-keys)). A copy of `install.sh` taken from the source repository is not tied to a release; it stops and asks for `--version`.
 
 Releases before `v0.1.0-alpha.2` (that is, `v0.1.0-alpha.1`) have no installer and a different bundle layout; this installer refuses them.
 
@@ -81,7 +81,7 @@ echo RWTI9hIQz60sU8aVBUW0yz1IBBafzUt/RmugHnM3kcSei1yA5KMpePft | base64 -d | od -
 
 What this does and does not give you: the keys are inside the script you downloaded, and the script is from the same GitHub repository as the roots file, so comparing them only shows that the two copies agree. It does not protect against someone who controls the repository and replaces both (ADR 0013 R12). For that, compare the three key ids with a copy you got somewhere else, for example from a person you trust or from another machine. No second official channel exists yet.
 
-**No release has a key list yet.** The repository holds list 1 (D-C116); the first release that carries it is the TR1 release (TR1d). Every release up to `v0.1.0-alpha.17` is installed with its own `install.sh` from its release page, which trusts the release key `11F1C52777090BFC` of the alpha releases (`release/oarfish-release.pub`); the `install.sh` of the repository's `main` branch refuses them.
+**Releases carry the key list from `v0.1.0-alpha.18` on** (list 1, D-C116). Every release up to `v0.1.0-alpha.17` is installed with its own `install.sh` from its release page, which trusts the release key `11F1C52777090BFC` of the alpha releases (`release/oarfish-release.pub`); the `install.sh` of the repository's `main` branch refuses them.
 
 ### Verify `install.sh` itself (optional)
 
@@ -208,6 +208,7 @@ Running the installer again is safe.
 - Same version again: it verifies everything again, finds that nothing differs, and changes nothing. It does not restart the service.
 - Another version: the new release is installed beside the old one, the `current` link is switched, the service restarts, and the health check runs. The installer keeps old release directories; remove old ones by hand if you want the space back. (After a successful GUI update the update helper keeps only the active and the previous release, ADR 0010 U5.)
 - A download or verification problem at any point: the existing installation stays exactly as it was.
+- The line `Stopping 'oarfish-update-helper.service', but its triggering units are still active` from systemd is harmless (seen in TR1d-4): the installer stops the helper while its socket still listens.
 
 **If an installer run is interrupted** (power loss, kill), run it again; the second run completes what the first one started. If the update page then reports that the saved component set is damaged (`known_good_damaged`), remove `/var/lib/oarfish-update/state.json` while no helper runs, as in [the steps for `known_good_damaged`](#when-the-update-helper-needs-a-person), and run the installer again. This happens only when the device was not restarted after the interrupted run and the helper's state file could not be read either (ADR 0010 A22.4, D-C91 item 6). Derived from the code of the helper and the installer; not run on a device.
 
@@ -461,7 +462,7 @@ Label for every row below: **device observation (G7.6c, 2026-11-26): one Raspber
 
 **Observed on one device, not Verified**, class D (the production release `v0.1.0-alpha.18` with its published `install.sh`), 2026-12-04, Raspberry Pi Zero 2 W, Raspberry Pi OS (Debian 13, arm64, kernel 6.18.50+rpt-rpi-v8, systemd 257), one image. The support status stays Compatible. Steps with a password ran in scripts on a second computer in the same network. Ubuntu was not checked.
 
-**Failure found, not fixed:** a change of the LAN setting that is taken back **at start** (a reboot while it waited) writes no audit entry. The service logs `audit: an event with invalid fields was dropped`: the entry carries no correlation ID, which the audit file requires (`internal/lanset`, `internal/audit`). The rollback itself works, and a rollback by the timer is recorded.
+**Failure found, fixed in TR1-FIX3, not yet observed on the device:** a change of the LAN setting that is taken back **at start** (a reboot while it waited) writes no audit entry. The service logs `audit: an event with invalid fields was dropped`: the entry carries no correlation ID, which the audit file requires (`internal/lanset`, `internal/audit`). The rollback itself works, and a rollback by the timer is recorded.
 
 | Item | Result |
 |---|---|

@@ -130,11 +130,11 @@ The closed set, with fixed texts (`protocol.go`, `TestErrorCodesMatchTheADR`), 2
 ## 10. Limits and known open points
 
 - Both confirmations are checked only in the unprivileged service; the administration mode is checked at the broker and again by the helper before `activate`. A compromised GitHub account or write token could change the workflow and sign (T8); the answers are the signing approval of D-C101 item 7 and the key design of ADR 0013.
-- `/readyz` does not check the path the person uses (D-C101 item 4, D-D10).
+- `/readyz` itself does not check the path the person uses (D-C101 item 4). With LAN access on, the LAN criteria of the health check (A26) probe one own LAN address from the device; the path from another computer is not checked.
 - Damage to the known-good set before its first recorded hash is not detected (A16, A23).
 - `MemoryMax=` is not enforced on the reference image; the soft limit and `TasksMax=` are what hold.
-- The component transaction and TR1a have not run on a device. No key list and no set signature exist yet.
-- ADR 0014 (accepted) makes the helper and the broker part of a privileged system service in TR1b and later; this file is updated with it. TR1b-2 is class C: the helper's unit with `ReadOnlyPaths=/run`, the two-step rule against the preceding release's helper (the dry run names it; TR1d carries the exception line) and the new file lists have not run on a device. The service's `differs` list keeps only the closed names, so a release that changes only `oarfish-worker` or `catalogue.json` is confirmed with an empty `differs` and its files in `set_changes`.
+- Key list 1 and component set 1 are published since `v0.1.0-alpha.18`. The installer upgrade to it was observed on one device (TR1d-4, class D, not Verified); a GUI update or a component transaction with its helper was not.
+- ADR 0014 (accepted) makes the helper and the broker part of a privileged system service in TR1b and later; this file is updated with it. The tag of `v0.1.0-alpha.18` carried the exception line of the two-step rule, and the installer put the helper's unit with `ReadOnlyPaths=/run` on that device; `worker.probe` and the new file lists in a GUI update were not observed there. The service's `differs` list keeps only the closed names, so a release that changes only `oarfish-worker` or `catalogue.json` is confirmed with an empty `differs` and its files in `set_changes`.
 
 ## 11. Where each rule comes from
 
