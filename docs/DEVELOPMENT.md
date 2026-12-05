@@ -354,6 +354,10 @@ Four backend packages carry the service side ([ADR 0011 amendment A5](adr/0011-p
 
 The audit values of ADR 0009 A7 for service actions are in `internal/audit` (`service_test.go`: the closed sets written out in full, the target pattern, the mapping of every code).
 
+## Settings page and its scenario mode (SET1)
+
+`?mock=settings-<name>` before `#/settings`, with `<name>` one of `off`, `on`, `from-lan`, `pending`, `rolled-back`. `src/dev/settingsMock.ts` answers every request of the page from `lib/settings.fixtures.ts`; a change answers with the state it started with. Development server only, with the same build check as the other scenario modes.
+
 ## Activity page and its scenario mode (Gate G7, step G7.4)
 
 The Activity page ([`UI.md`](UI.md#activity-page-step-g74)) is `frontend/src/pages/Activity.svelte` with its client `lib/services.ts`, the code sentences `lib/serviceErrors.ts` and the fixtures `lib/services.fixtures.ts`. `npm test` in `frontend/` runs its tests (`pages/Activity.test.ts`, `lib/services.test.ts`) with fake timers for the polling and a fake server with plain response objects. **Nothing of the page has run against a real service, broker or device; the owner reviews it in the scenario mode.**

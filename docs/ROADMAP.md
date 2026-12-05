@@ -46,8 +46,8 @@ Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspbe
 | (transition) TR1d | The new release key, the first key list and set signature, the one TR1 release `v0.1.0-alpha.18` and the device check (D-C116); its tag needed the exception line `unit-forms` (D-C111). TR1d-1 to TR1d-3 done in their PRs, the release published, and TR1d-4 checked installer, LAN, administration mode and one reboot on one device (class D, not Verified, [results](INSTALL.md#results-on-the-reference-device-tr1d-4)). Open: the GUI update with the LAN criteria, the dropped audit entry of a rollback at start (see TR1-FIX3), Chrome and Firefox details, and systemd 255 on the Ubuntu card. |
 | (task) TR1-FIX3 | The audit entry of a LAN change that is rolled back at start gets a correlation ID, D-C117 is recorded and open document points of TR1 are closed; `v0.1.0-alpha.19` is planned as the target of the update test. Done in its PR; not yet observed on the device. |
 | (design stop) F1, (task) F2 | Files, read-only: the first fixed roots, block list, size limit and acceptance criteria with an ADR, then the implementation; root reading through typed operations after authentication (D-C101 item 5; D-C75). Not started. |
-| (design stop) H1 | The settings store only, which SET1 needs (D-C101 item 6; D-C73). Input from S1: the medium is an SD card, the idle write baseline is about 392 KB per hour. Not started. |
-| (task) SET1 | Settings page in the light procedure (one PR, short row, no ADR amendment unless root code changes): language (D-C77, ORB-GEN-006), the off switch of the update notice (D-C68), later the certificate fingerprint (ORB-SEC-011). Depends on H1. Not started. |
+| (design stop) H1 | The settings store only, which SET1 needs (D-C101 item 6; D-C73). Answered by `/var/lib/oarfish/settings.json` of TR1c, without a second store (D-C118). |
+| (task) SET1 | Settings page in the light procedure: LAN access with addresses and fingerprints, the rollback notice, language (D-C77), the update notice and its off switch (D-C119) and About with `GET /api/v1/about` ([`UI.md`](UI.md#settings-page-step-set1)). Done in its PR; not checked on a device. |
 | (task) ONB1 | First-start assistant in the light procedure (ORB-ONB-001: account, binding, device name, detected platform, optional plugins); the binding part follows D-D10, the plugin part follows G8. Not started. |
 | (probe) ENG0, (design) G8.0 | Container engine probe on the device, then the G8 design (plugin process model). Not started. |
 | G8 | Plugin runtime and permission model; the capability check at the privileged side (ORB-SEC-003). |
@@ -66,7 +66,6 @@ Items the specification asks for that no step covers yet. Each keeps the proposa
 | Item | Specification | Proposal |
 |---|---|---|
 | OpenAPI description of `/api/v1` | 8.7 | Plan in G13, with a test that every route is in the file. |
-| `GET /api/v1/about` | 13.1 | Plan with SET1 (an "About" part of the settings page). |
 | Diagnostics bundle with preview and redaction | 13.1 | Plan with G11, which needs the same redaction; otherwise behind the MVP. |
 | Recovery flag to start without plugins | 13.3 | Plan with G8, together with the emergency path to disable a plugin. |
 | `/etc/oarfish/config.json` | 8.2 | Decide in DB1: the service cannot write `/etc` (`ProtectSystem=strict`); either the privileged service writes it, or 8.2 names the settings store of H1. |
