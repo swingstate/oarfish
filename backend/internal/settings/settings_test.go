@@ -162,3 +162,41 @@ func TestPendingAndNoticeRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// SET1 (D-C119): schema 3 adds update_notice; schemas 1 and 2 are still read
+// and mean "on".
+func TestUpdateNoticeKey(t *testing.T) {
+	for _, old := range []string{
+		`{"schema_version":1,"lan":"on"}`,
+		`{"schema_version":2,"lan":"on","notice":{"kind":"lan_off","at":"2027-01-02T03:04:05Z"}}`,
+	} {
+		s, err := Decode([]byte(old))
+		if err != nil || !s.LAN || s.UpdateNoticeOff {
+			t.Errorf("%s: %+v %v", old, s, err)
+		}
+	}
+	for _, off := range []bool{false, true} {
+		in := Settings{LAN: true, UpdateNoticeOff: off}
+		got, err := Decode(Encode(in))
+		if err != nil || got != in {
+			t.Errorf("round trip %v: %+v %v", off, got, err)
+		}
+	}
+	if got := string(Encode(Settings{UpdateNoticeOff: true})); got != `{"schema_version":3,"lan":"off","update_notice":"off"}`+"\n" {
+		t.Errorf("file form %q", got)
+	}
+	for _, bad := range []string{
+		`{"schema_version":1,"lan":"on","update_notice":"on"}`,
+		`{"schema_version":2,"lan":"on","update_notice":"off"}`,
+		`{"schema_version":3,"lan":"on"}`,
+		`{"schema_version":3,"lan":"on","update_notice":""}`,
+		`{"schema_version":3,"lan":"on","update_notice":false}`,
+		`{"schema_version":3,"lan":"on","update_notice":"on","more":1}`,
+		`{"schema_version":4,"lan":"on","update_notice":"on"}`,
+		`{"schema_version":0,"lan":"on"}`,
+	} {
+		if s, err := Decode([]byte(bad)); err == nil || s != (Settings{}) {
+			t.Errorf("%s was read: %+v", bad, s)
+		}
+	}
+}

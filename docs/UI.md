@@ -20,6 +20,7 @@ The tokens in this file are named and explicit on purpose. They are meant to be 
    - [Restart and shutdown](#restart-and-shutdown-step-g75)
    - [Network page](#network-page-task-n1)
    - [Storage page](#storage-page-task-st1)
+   - [Settings page](#settings-page-step-set1)
 6. [State and label texts](#state-and-label-texts)
 7. [Text rules](#text-rules)
 8. [Accessibility](#accessibility)
@@ -74,6 +75,11 @@ frontend/src/
   lib/ui.ts                tones, navigation entry and group types, and how API values map to them
   lib/lang.svelte.ts       the chosen language, its browser store, html lang (D-C77)
   lib/version.ts           the version from /healthz for the sidebar footer
+  lib/settings.ts          client of the settings routes and /api/v1/about, with run-time shape checks (SET1)
+  lib/settingsErrors.ts    the refusals of the settings routes to sentences (SET1)
+  lib/settings.fixtures.ts synthetic settings states, for tests and the scenario mode (SET1)
+  lib/updateNotice.svelte.ts the update notice: asked once at the opening, only while switched on (SET1)
+  dev/settingsMock.ts      scenario mode of the settings page; never in a production build (SET1)
   test-setup.ts            tests start as a first visit by a German browser with an empty store
   lib/icons.ts             the own icon set (inline SVG paths)
   lib/contrast.ts          WCAG contrast maths in plain TypeScript
@@ -230,11 +236,12 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 
 | Component | Purpose | Props | States and behaviour |
 |---|---|---|---|
-| `AppShell` | Skip link, banner with brand, navigation in groups, the user menu and a footer (language switch, version line), main area. Below 60rem the sidebar is a top bar. | `items` (navigation entries, each with an optional `group`), `current` (id), `account` (the user menu), `children` | Current entry has `aria-current="page"`, a tint and a bar, so it is not shown by colour alone. The skip link moves focus to `main` and never changes the address. A group with no entry is not shown. |
+| `AppShell` | Skip link, banner with brand, navigation in groups, the user menu and a footer (version line), main area. Below 60rem the sidebar is a top bar. | `items` (navigation entries, each with an optional `group`), `current` (id), `account` (the user menu), `children` | Current entry has `aria-current="page"`, a tint and a bar, so it is not shown by colour alone. The skip link moves focus to `main` and never changes the address. A group with no entry is not shown. |
 | `AuthShell` | The frame before sign-in (checking, setup, login): brand bar and one narrow column in `main`. No navigation, no device data. | `children` | One `main` landmark; the page inside has the `h1`. |
 | `BrandMark` | The Oarfish mark in the sidebar header, decorative. It draws the paths of the owner's mark, `frontend/src/assets/oarfish-mark-mono.svg`, in a single colour: `currentColor`, set to `--color-logo-ink`. A test compares the paths with the file. The favicon is not changed. | none | `aria-hidden`; the brand name next to it is the text. |
-| `LanguageSwitch` | Two buttons, Deutsch and English, in the sidebar footer. | none | A `group` named "Sprache" or "Language"; the chosen button has `aria-pressed="true"` and a bar, so it is not shown by colour alone. Each button names its language in that language (`lang` attribute). Native buttons: Tab, Enter and Space. |
+| `LanguageSwitch` | Two buttons, Deutsch and English, on the settings page (SET1; before in the sidebar footer). | none | A `group` named "Sprache" or "Language"; the chosen button has `aria-pressed="true"` and a bar, so it is not shown by colour alone. Each button names its language in that language (`lang` attribute). Native buttons: Tab, Enter and Space. |
 | `VersionLine` | The Oarfish version in the sidebar footer, from `/healthz`. | none | Shows nothing while the request runs and nothing when it fails or answers something that is not a version: no error banner. Not a live region. |
+| `UpdateNotice` | "Version <version> ist verfügbar." with a link to the Update page, above the page's heading; mounted once with the signed-in app (SET1). | none | Nothing while the switch is off, nothing newer exists or a request fails. Not a live region. |
 | `UserMenu` | The signed-in user in the shell: a native `details` whose `summary` is the user name; inside, the link to Konto and the Abmelden button. | `username`, `accountHref`, `current`, `onLogout`, `busy` | The summary's accessible name is "Benutzermenü: <name>". Opened with Enter or Space. Not a live region. |
 | `FormField` | Label, optional help, input and the field's own error, tied together with `for`, `aria-describedby` and `aria-invalid`. | `id`, `label`, `value` (bindable), `type` (`text`, `password`), `autocomplete`, `help`, `error`, `disabled`, `input` (bindable element) | Always `autocapitalize="off"` and `spellcheck="false"`. An error adds a 2 px critical border and the error text below the field, never colour alone. |
 | `FormMessage` | The message area of a form. | `tone`, `testid` | `role="alert"` for `critical` (announced at once), `role="status"` otherwise. A new error is a new node, so the same sentence is announced again. |
@@ -254,21 +261,21 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `EmptyState` | A state without data: loading, error, or "nothing found". | `icon`, `tone`, `title`, `description`, `compact`, `role` | Full size on a page, `compact` inside a card. Only an error state gets `role="alert"`. |
 | `Icon` | One of the own icons, decorative (`aria-hidden`). | `name` | Sizes with the text (`1.25em`), colour is `currentColor`. |
 
-Icons: `home`, `device`, `chip`, `memory`, `thermometer`, `drive`, `network`, `wifi`, `ethernet`, `info`, `warning`, `critical`, `success`, `clock`, `user`, `lock`, `update` (two arrows in a circle, for the Update entry and its cards, G6.8), `activity` (two service rows, each with a state dot and a name line, for the Aktivität entry and its card, G7.4). They are 24 by 24 outline paths drawn for this project, so there is no icon library and no third-party licence. The icon for an interface follows the API field `kind` (`wifi`, `ethernet`, else the generic `network`).
+Icons: `home`, `device`, `chip`, `memory`, `thermometer`, `drive`, `network`, `wifi`, `ethernet`, `info`, `warning`, `critical`, `success`, `clock`, `user`, `lock`, `update` (two arrows in a circle, for the Update entry and its cards, G6.8), `activity` (two service rows, each with a state dot and a name line, for the Aktivität entry and its card, G7.4), `settings` (two sliders, SET1). They are 24 by 24 outline paths drawn for this project, so there is no icon library and no third-party licence. The icon for an interface follows the API field `kind` (`wifi`, `ethernet`, else the generic `network`).
 
 ### Shell, navigation and language (task U1)
 
-**Navigation (specification 7.2, D-C71).** The first entry is "Dashboard" (it was "Home"; the address `#/` did not change). Entries without a group come first, then the group "Workload" (Apps, Storage, Files), then "System" (Network, Activity, Update, Erweiterungen, Settings). An entry exists only when its function exists (specification 7.1). Today there are six entries: Dashboard (`#/`, `pages/Dashboard.svelte`) and Gerät (`#/device`, `pages/Device.svelte`) without a group, then in the group Workload Speicher (`#/storage`, `pages/Storage.svelte`, task ST1), then in the group System Netzwerk (`#/network`, `pages/Network.svelte`, task N1), Aktivität (`#/activity`, `pages/Activity.svelte`, step G7.4) and Update (`#/update`, `pages/Update.svelte`, step G6.8), in the order of specification 7.2. The group System appeared with Update in G6.8, the group Workload with Speicher. The page names Speicher / Storage and Netzwerk / Network follow specification 7.2; the German name of the entry "Storage" is a proposal for the owner's review. The page name Aktivität / Activity is a proposal for the owner's review. The account page `#/account` is reached from the user menu and is not an entry. A page that comes later sets `group: 'workload'` or `group: 'system'` in `routes.ts`; the group name appears with its first entry.
+**Navigation (specification 7.2, D-C71).** The first entry is "Dashboard" (it was "Home"; the address `#/` did not change). Entries without a group come first, then the group "Workload" (Apps, Storage, Files), then "System" (Network, Activity, Update, Erweiterungen, Settings). An entry exists only when its function exists (specification 7.1). Today there are seven entries: Dashboard (`#/`, `pages/Dashboard.svelte`) and Gerät (`#/device`, `pages/Device.svelte`) without a group, then in the group Workload Speicher (`#/storage`, `pages/Storage.svelte`, task ST1), then in the group System Netzwerk (`#/network`, `pages/Network.svelte`, task N1), Aktivität (`#/activity`, `pages/Activity.svelte`, step G7.4) Update (`#/update`, `pages/Update.svelte`, step G6.8) and Einstellungen (`#/settings`, `pages/Settings.svelte`, step SET1), in the order of specification 7.2. The group System appeared with Update in G6.8, the group Workload with Speicher. The page names Speicher / Storage and Netzwerk / Network follow specification 7.2; the German name of the entry "Storage" is a proposal for the owner's review. The page name Aktivität / Activity is a proposal for the owner's review. The account page `#/account` is reached from the user menu and is not an entry. A page that comes later sets `group: 'workload'` or `group: 'system'` in `routes.ts`; the group name appears with its first entry.
 
-**Language (ORB-GEN-006, D-C77).** German and English have the same keys; a test proves it. The start language follows the first language of `navigator.languages` that is German or English; anything else is English. The Deutsch and English buttons in the sidebar footer change the language at once, without a reload, and set `html lang`. The choice is kept in `localStorage` under the key `oarfish.lang`; only the code `de` or `en` is stored, and any other stored value is ignored. A store that cannot be read or written (private window, blocked site data) does not break the app: it starts from the browser language and does not remember. Components read `t`, `msg` and `fmt` from `lib/i18n.ts` where they show them, so a change reaches the whole page. Numbers keep the German format and units stay binary (MiB) in both languages. The language is not yet a setting: the settings page and a server-side store come later (H1).
+**Language (ORB-GEN-006, D-C77).** German and English have the same keys; a test proves it. The start language follows the first language of `navigator.languages` that is German or English; anything else is English. The Deutsch and English buttons on the settings page change the language at once, without a reload, and set `html lang`. The choice is kept in `localStorage` under the key `oarfish.lang`; only the code `de` or `en` is stored, and any other stored value is ignored. A store that cannot be read or written (private window, blocked site data) does not break the app: it starts from the browser language and does not remember. Components read `t`, `msg` and `fmt` from `lib/i18n.ts` where they show them, so a change reaches the whole page. Numbers keep the German format and units stay binary (MiB) in both languages. The choice stays in the browser and is not part of the device's settings (D-C77); the sign-in and setup pages follow the stored choice or the browser.
 
-**Version line.** The sidebar footer shows "Version <version>" from the `version` member of `/healthz` (a public route). The value is shown only if it consists of letters, digits and `. _ + -` (at most 64 characters). The shell calls no update route. Only the Update page uses the update routes; the update notice route stays unused until a user-visible off switch exists (ADR 0010, A11.1, D-C68), and `shell.test.ts` fails if a frontend source names it (until G6.8 the test refused every `/api/v1/update` name).
+**Version line.** The sidebar footer shows "Version <version>" from the `version` member of `/healthz` (a public route). The value is shown only if it consists of letters, digits and `. _ + -` (at most 64 characters). Besides the Update page, only `lib/updateNotice.svelte.ts` uses an update route, the notice route, and only while its switch is on (D-C119); `shell.test.ts` fails if another frontend source names it.
 
-**Sidebar footer.** Below 60rem it sits at the right of the top bar, the language switch above the version line, so that at 390 CSS pixels the bar has two rows (brand and entries, then user menu and footer) instead of three.
+**Sidebar footer.** Below 60rem it sits at the right of the top bar, the version line, so that at 390 CSS pixels the bar has two rows (brand and entries, then user menu and footer) instead of three.
 
 ## Layout rules and breakpoints
 
-- **Shell.** At 60rem and wider: a 14rem sidebar (brand, navigation in groups, user menu, and the footer with language switch and version line at its bottom) and the content area, which starts next to the sidebar and is at most 80rem wide (`--content-max`). Below 60rem: a top bar with the brand and the navigation entries in a row that wraps, and the content below. The top bar scrolls away; nothing is `sticky` in the narrow layout, so a focused element is never hidden behind it (WCAG 2.4.11). The wide sidebar does not overlap content.
+- **Shell.** At 60rem and wider: a 14rem sidebar (brand, navigation in groups, user menu, and the footer with the version line at its bottom) and the content area, which starts next to the sidebar and is at most 80rem wide (`--content-max`). Below 60rem: a top bar with the brand and the navigation entries in a row that wraps, and the content below. The top bar scrolls away; nothing is `sticky` in the narrow layout, so a focused element is never hidden behind it (WCAG 2.4.11). The wide sidebar does not overlap content.
 - **Wide windows.** The content sits next to the sidebar and is not centred. Navigation and page belong together, so a fixed 24 px gap keeps the eye path short at every width, and the unused space collects at the right window edge where nothing is missed. The maximum width keeps the cards and the text lines readable. Checked in headless Chrome at 360, 1280, 1920 and 2560 CSS pixels in light and dark (gap between sidebar and content 24 px from 1280 px up, before: 208 px at 1920 and 528 px at 2560; no horizontal scroll). Screenshots: [`design/known-gaps/`](design/known-gaps/). `components.test.ts` "AppShell layout rule" pins the rule in the source.
 - **Cards.** An intrinsic grid: as many columns as fit, each at least 20rem (or the whole width when that is less). A wide card spans the row. No other breakpoint.
 - **Label and value.** `KeyValueList` is a wrapping row, not a grid with fixed columns. Label and value sit side by side when they fit; when they do not, the value moves below the label. Neither is ever squeezed into a thin column. Long words break (`overflow-wrap: anywhere`) rather than overflow.
@@ -340,7 +347,7 @@ The alert rules themselves (including the rule "no interface has a link") are un
 
 ### Update page (step G6.8)
 
-`pages/Update.svelte` on `#/update`, the first entry of the group System (specification 7.2 and 9.5; ADR 0010 U3, U9, A11 and A12). It reads `GET /api/v1/update` and sends `POST /api/v1/update/check`, `/apply` and `/discard` through `lib/update.ts`, with the CSRF token of `lib/session.ts` (`postJSON`). It never calls the notice route of A11.1 (D-C68). Rules:
+`pages/Update.svelte` on `#/update`, the first entry of the group System (specification 7.2 and 9.5; ADR 0010 U3, U9, A11 and A12). It reads `GET /api/v1/update` and sends `POST /api/v1/update/check`, `/apply` and `/discard` through `lib/update.ts`, with the CSRF token of `lib/session.ts` (`postJSON`). It does not call the notice route of A11.1 itself (see [Settings page](#settings-page-step-set1)). Rules:
 
 - **Checks.** On opening, the page sends `POST check {}` only when the State says `check.state` is `never` or `next_check_at` has passed; otherwise it only reads. "Jetzt prüfen" sends `{"force":true}` and is then disabled for 60 seconds with a visible countdown ("Eine neue Prüfung ist in 42 Sekunden möglich."). A `rate_limited` or `cooldown` answer, and a `rate_limited` check error in the State with `retry_after_seconds`, lock it for that long; `check.throttled` is said in words. The countdown is a one-second interval that exists only while the button is locked and sends nothing. No timer runs while the page is closed.
 - **Polling.** `GET /api/v1/update` every 2 seconds, only while `job.running` is true or while the page waits for the restart after `activating`; the component's cleanup stops it when the page is left.
@@ -522,6 +529,21 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 | English | The same page in English. | "the same in English" |
 
 **Accessibility of the page.** One `h1`, a card `h2` each, an `h3` per mount; native lists; the meter is a native `progress` with a label; marks and warnings are text; the page reflows at 390 CSS pixels (checked in jsdom only, not in a real browser).
+
+## Settings page (step SET1)
+
+`pages/Settings.svelte` on `#/settings`, the last entry of the group System, for a signed-in user. It reads `GET /api/v1/settings` and `GET /api/v1/about` once on opening and uses the settings routes of [ADR 0012 A5](adr/0012-lan-access-https.md#amendment-a5-tr1c-3-as-implemented). No privileged operation, no change to the helper or the broker.
+
+- **LAN access.** State, the addresses with an open listener as `https://<address>:8484`, and both fingerprints (certificate, public key) in upper case with colons. Switching on or off and "Neues Zertifikat" run through `withAdmin` (see [Administration mode](#administration-mode-tr1b-1)). In a session from the local network "Zugriff ausschalten" is not offered; one sentence says that it needs the device itself or an SSH tunnel.
+- **Waiting change.** The seconds left (counted down in the page, not announced every second), the rule "taken back after 3 minutes", and "Änderung bestätigen". A waiting LAN off has no button in a session from the local network. When the time is over the page reads the state once. No other change is offered while one waits.
+- **New certificate.** A confirmation first, which says that the browser will warn again. From the local network the request ends its own connection, so its answer can be lost; the page then says to reload and confirm within 3 minutes. While the change waits, the new fingerprints are shown with the sentence to compare them. A comparison made over the very connection that is being checked does not prove its origin.
+- **Rolled-back change.** Kind and time, with "Hinweis schließen".
+- **Refusals.** One sentence each (`lib/settingsErrors.ts`): `path_required`, `change_pending`, `nothing_pending`, `already_in_state`, `lan_off`, `admin_required`, `apply_failed`, `io_error`, `settings_unavailable`, no answer, unknown. After a refusal the state is read again.
+- **Language.** The `LanguageSwitch`; the choice stays in the browser (D-C77).
+- **Update notice.** One checkbox, stored on the device (default on, D-C119), no administration mode. While it is on, the app asks the notice route once when it opens; the service asks GitHub at most once in 24 hours (ADR 0010 A11.1). The Update page shows the time of the last check.
+- **About.** Version, commit, build date, architecture, board profile and the ids of the valid release keys of the key list the service has verified. The update helper checks on its own; its list is not read here.
+
+**Status.** Tested in jsdom (`pages/Settings.test.ts`, `components/UpdateNotice.test.ts`) and viewed as screenshots from headless Chrome on one Mac against the scenario mode, at 320, 390 and 1280 CSS pixels, light and dark. Not checked: a device, a real service, Safari, Firefox, Chrome beyond these screenshots, a screen reader, forced colours.
 
 ## State and label texts
 
@@ -1122,6 +1144,73 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pwrDuringPoweroff` | Das Gerät fährt herunter … | The device is shutting down … |
 | `pwrAfterPoweroff` | Das Gerät antwortet nicht mehr. Nach dem Herunterfahren ist das erwartet. | The device no longer answers. After a shutdown this is expected. |
 
+**Settings page and update notice (SET1).**
+
+| Key | Deutsch | English |
+|---|---|---|
+| `navSettings` | Einstellungen | Settings |
+| `settingsTitle` | Einstellungen | Settings |
+| `setLoading` | Einstellungen werden geladen … | Loading the settings … |
+| `setLoadError` | Die Einstellungen konnten nicht geladen werden. | The settings could not be loaded. |
+| `setReadFailed` | Der neue Stand konnte nicht gelesen werden. Laden Sie die Seite neu. | The new state could not be read. Reload the page. |
+| `setOn` | Ein | On |
+| `setOff` | Aus | Off |
+| `setLanHeading` | Zugriff aus dem lokalen Netz | Access from the local network |
+| `setLanState` | Zugriff über HTTPS | Access over HTTPS |
+| `setAddresses` | Adressen, die jetzt funktionieren | Addresses that work now |
+| `setNoAddress` | Zurzeit keine Adresse. Prüfen Sie die Netzwerkverbindung. | No address at the moment. Check the network connection. |
+| `setFingerprints` | Fingerabdrücke (SHA-256) | Fingerprints (SHA-256) |
+| `setCertFingerprint` | Zertifikat | Certificate |
+| `setKeyFingerprint` | Öffentlicher Schlüssel | Public key |
+| `setLanOffHint` | Oarfish ist nur auf dem Gerät selbst und über einen SSH-Tunnel erreichbar. | Oarfish can be reached only on the device itself and through an SSH tunnel. |
+| `setLanSwitchOn` | Zugriff einschalten | Switch access on |
+| `setLanSwitchOff` | Zugriff ausschalten | Switch access off |
+| `setLanOffPath` | Ausschalten geht nur auf dem Gerät selbst oder über einen SSH-Tunnel, weil Sie es sonst nicht bestätigen könnten. | Switching off works only on the device itself or through an SSH tunnel, because you could not confirm it otherwise. |
+| `setCertNew` | Neues Zertifikat | New certificate |
+| `setCertWarning` | Oarfish erstellt einen neuen Schlüssel und ein neues Zertifikat. Der Browser warnt danach erneut, und beide Fingerabdrücke ändern sich. | Oarfish makes a new key and a new certificate. The browser will then warn again, and both fingerprints change. |
+| `setCertFromLan` | Ihre Verbindung endet dabei. Laden Sie die Seite innerhalb von 3 Minuten neu, prüfen Sie, was der Browser anzeigt, und bestätigen Sie die Änderung. | Your connection ends with it. Reload the page within 3 minutes, check the warning and confirm the change. |
+| `setCertMake` | Zertifikat erstellen | Make certificate |
+| `setCertCompare` | Der Browser warnt erneut. Vergleichen Sie die neuen Fingerabdrücke oben mit denen, die der Browser anzeigt. | The browser will warn again. Compare the new fingerprints above with those in the warning. |
+| `setCertConnectionEnded` | Die Verbindung wurde beendet. Laden Sie die Seite neu. Der Browser warnt erneut. Bestätigen Sie die Änderung innerhalb von 3 Minuten, sonst nimmt Oarfish sie zurück. | The connection was ended. Reload the page. The browser will warn again. Confirm the change within 3 minutes, or Oarfish takes it back. |
+| `setCancel` | Abbrechen | Cancel |
+| `setPendingHeading` | Wartet auf Bestätigung: {change} | Waiting for confirmation: {change} |
+| `setPendingSeconds` | Noch {seconds} Sekunden. | {seconds} seconds left. |
+| `setPendingRule` | Ohne Bestätigung nimmt Oarfish die Änderung nach 3 Minuten zurück. | Without confirmation, Oarfish takes the change back after 3 minutes. |
+| `setConfirm` | Änderung bestätigen | Confirm change |
+| `setConfirmElsewhere` | Bestätigen Sie auf dem Gerät selbst oder über einen SSH-Tunnel, nicht aus dem lokalen Netz. | Confirm on the device itself or through an SSH tunnel, not from the local network. |
+| `setConfirmed` | Die Änderung ist bestätigt. | The change is confirmed. |
+| `setRolledBack` | Eine Änderung wurde zurückgenommen: {change}, {time}. | A change was taken back: {change}, {time}. |
+| `setDismiss` | Hinweis schließen | Dismiss notice |
+| `setKindLanOn` | Zugriff eingeschaltet | access switched on |
+| `setKindLanOff` | Zugriff ausgeschaltet | access switched off |
+| `setKindCertificate` | neues Zertifikat | new certificate |
+| `setLangHint` | Die Wahl wird in diesem Browser gespeichert. | The choice is kept in this browser. |
+| `setNoticeHeading` | Update-Hinweis | Update notice |
+| `setNoticeSwitch` | Auf neue Versionen hinweisen | Tell me about new versions |
+| `setNoticeHint` | Oarfish fragt beim Öffnen höchstens einmal in 24 Stunden bei GitHub nach. Die letzte Prüfung zeigt die Seite Update. Die Einstellung gilt für das Gerät. | On opening, Oarfish asks GitHub at most once in 24 hours. The page Update shows the last check. The setting applies to the device. |
+| `updNoticeText` | Version {version} ist verfügbar. | Version {version} is available. |
+| `updNoticeLink` | Zur Seite Update | Go to the Update page |
+| `setAboutHeading` | Über Oarfish | About Oarfish |
+| `setAboutVersion` | Version | Version |
+| `setAboutCommit` | Commit | Commit |
+| `setAboutBuilt` | Stand | Built from |
+| `setAboutArch` | Architektur | Architecture |
+| `setAboutProfile` | Boardprofil | Board profile |
+| `setAboutKeys` | Release-Schlüssel | Release keys |
+| `setAboutKeysNote` | Gültige Schlüssel der Schlüsselliste, die der Dienst geprüft hat. Vor einer Installation prüft der Update-Helfer selbst. | Valid keys of the key list the service has verified. The update helper checks for itself before it installs. |
+| `setAboutError` | Die Angaben konnten nicht geladen werden. | The details could not be loaded. |
+| `setErrPath` | Das geht nur auf dem Gerät selbst oder über einen SSH-Tunnel. | This works only on the device itself or through an SSH tunnel. |
+| `setErrPending` | Eine andere Änderung wartet noch auf Bestätigung. | Another change is still waiting for confirmation. |
+| `setErrNothingPending` | Es wartet keine Änderung mehr. Vielleicht wurde sie zurückgenommen. | No change is waiting any more. It may have been taken back. |
+| `setErrAlready` | Die Einstellung hat diesen Wert schon. | The setting already has this value. |
+| `setErrLanOff` | Der Zugriff aus dem lokalen Netz ist aus. | Access from the local network is off. |
+| `setErrAdmin` | Dafür ist der Administrationsmodus nötig. Es wurde nichts geändert. | This needs the administration mode. Nothing was changed. |
+| `setErrApply` | Die Änderung konnte nicht angewendet werden und wurde nicht gemacht. | The change could not be applied and was not made. |
+| `setErrStorage` | Die Einstellung konnte nicht gespeichert werden. Prüfen Sie den Speicher des Geräts. | The setting could not be saved. Check the storage of the device. |
+| `setErrUnavailable` | Die Einstellungen sind zurzeit nicht verfügbar. | The settings are not available at the moment. |
+| `setErrNetwork` | Oarfish antwortet nicht. Laden Sie die Seite neu und prüfen Sie den Stand. | Oarfish does not answer. Reload the page and check the state. |
+| `setErrUnknown` | Das hat nicht geklappt. Laden Sie die Seite neu. | That did not work. Reload the page. |
+
 ## Text rules
 
 For the state and label texts (`deUi`, German and English). `i18n.test.ts` checks the mechanical ones.
@@ -1249,6 +1338,10 @@ Do not add an entry for a function that does not exist yet (specification 7.1, "
 
 [`docs/design/`](design/) holds screenshots made with headless Chrome from synthetic data only (host name `oarfish-test`, documentation address ranges), taken with the colour baseline U0 and the shell of task U1. Light and dark: `dashboard-alerts` (one alert per level), `dashboard-calm` (no alerts), `dashboard-lost` (no new values, alerts card marked), `device`, and `dashboard-narrow` (390 CSS pixels). The `shell-*` images show the shell: wide light in English, wide dark in German, narrow light and dark in English. They are not a specification. The `update-*` images (step G6.8) show the Update page in German from the development scenario mode, with synthetic versions and release notes and the version line left empty: the states `available`, `confirm` (the confirmation open), `progress` (downloading), `restarting`, `installer` (installer required) and `result` (rolled back, with the cooldown notice), each `wide` (1280 CSS pixels) and `narrow` (390) in `light` and `dark`, and `available` also at 320, 768 and 1920. G6.10 step c added, the same way: `components` (the second confirmation with all five names), `handover` (F4), `installer-key` (the installer view for `key_changed`) and `known-good` (`rollback_failed` with `known_good_damaged`), each `wide` and `narrow` in `light` and `dark`. [`design/known-gaps/`](design/known-gaps/) holds before and after images of the known-gaps task, taken with the colours of that time: the alerts card when the connection is lost (`alerts-lost-card`, `calm-lost-card`), a tab shown again (`resume`) and the shell at 360, 1280, 1920 and 2560 px (`layout-<width>`; before images only for 1920 and 2560, the two widths that changed).
 
+The `settings-*` and `settings-pending-*` images (SET1) show the settings page in German from its scenario mode with synthetic addresses, fingerprints and versions, `wide` (1280) and `narrow` (390) in `light` and `dark`.
+
+![The settings page, wide, light (SET1)](design/settings-wide-light.png)
+
 ![The Dashboard, wide, light, English (U1)](design/shell-wide-light-en.png)
 
 ![The Dashboard with alerts, light](design/dashboard-alerts-light.png)
@@ -1275,6 +1368,8 @@ Updating a sample changes text and attributes in place: no element is added or r
 ## Verification status
 
 The word Verified is reserved for the support status of a board and operating system (specification 3.6); the lines below say "checked" for tests and browser runs and "observed" for a device. Nothing here is Verified.
+
+**Checked for SET1, not Verified, class C only:** see [Settings page](#settings-page-step-set1).
 
 **Checked by tests (jsdom):** token completeness and both-theme contrast of 57 pairs plus the dimmed stale values; every state above; data-driven rendering with synthetic names and an unknown kind; the navigation list; landmarks, headings, the skip link, native elements, the single live region; the text rules; in-place updates; no external request and no web font in the sources; and this file's drift guard. For the Update page (G6.8): every state of [Update page](#update-page-step-g68), the check rules, the 60-second lock, the polling and its end, the restart and its 3-minute limit, the session loss, the apply errors, the password kept out of storage and the page, release notes as text, and that no frontend source names the notice route.
 

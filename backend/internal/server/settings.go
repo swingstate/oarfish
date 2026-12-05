@@ -14,9 +14,10 @@ import (
 // setting, the change that waits and the notice of one that was taken back;
 // POST /api/v1/settings changes it (set lan on or off, or a new certificate);
 // POST /api/v1/settings/confirm keeps the change; DELETE /api/v1/settings/notice
-// removes the notice. The page that uses it is SET1. A change needs a signed-in
-// session with the administration mode, the CSRF layers of every state-changing
-// route and a strict JSON body.
+// removes the notice. The page that uses it is SET1. A change of the network side
+// needs a signed-in session with the administration mode, the CSRF layers of
+// every state-changing route and a strict JSON body. The switch of the update
+// notice (D-C119) is no root action and needs no administration mode.
 
 // SettingsSchemaVersion is the schema of the answers of /api/v1/settings.
 const SettingsSchemaVersion = 1
@@ -28,6 +29,7 @@ type SettingsControl interface {
 	NewCertificate(w lanset.Who) error
 	Confirm(w lanset.Who) error
 	DismissNotice() error
+	SetUpdateNotice(w lanset.Who, on bool) error
 }
 
 var _ SettingsControl = (*lanset.Controller)(nil)
@@ -35,6 +37,18 @@ var _ SettingsControl = (*lanset.Controller)(nil)
 // WithSettings enables the settings routes. Without it they answer
 // settings_unavailable.
 func WithSettings(c SettingsControl) Option { return func(cfg *config) { cfg.settings = c } }
+
+// LANInfo is what the settings page shows about the LAN listeners: the addresses
+// with an open listener and the two fingerprints of ADR 0012 N3 (64 lower-case
+// hex digits). All empty while LAN access is off.
+type LANInfo struct {
+	Addresses  []string
+	CertSHA256 string
+	KeySHA256  string
+}
+
+// WithLANInfo gives GET /api/v1/settings the addresses and fingerprints.
+func WithLANInfo(info func() LANInfo) Option { return func(cfg *config) { cfg.lanInfo = info } }
 
 type settingsAPI struct {
 	authAPI
@@ -51,6 +65,11 @@ type settingsView struct {
 	LANOffAvailable bool            `json:"lan_off_available"`
 	Pending         *pendingView    `json:"pending"`
 	Notice          *settingsNotice `json:"notice"`
+	// Since SET1, additive.
+	Addresses    []string `json:"addresses"`
+	CertSHA256   string   `json:"cert_sha256"`
+	KeySHA256    string   `json:"key_sha256"`
+	UpdateNotice string   `json:"update_notice"` // on | off
 }
 
 type pendingView struct {
@@ -71,6 +90,16 @@ func (a *settingsAPI) view(r *http.Request) settingsView {
 		v.LAN = "on"
 	}
 	v.LANOffAvailable = !v.FromLAN
+	v.Addresses = []string{}
+	if a.cfg.lanInfo != nil && st.LAN {
+		info := a.cfg.lanInfo()
+		v.Addresses = append(v.Addresses, info.Addresses...)
+		v.CertSHA256, v.KeySHA256 = info.CertSHA256, info.KeySHA256
+	}
+	v.UpdateNotice = "off"
+	if st.UpdateNotice {
+		v.UpdateNotice = "on"
+	}
 	if p := st.Pending; p != nil {
 		v.Pending = &pendingView{Kind: p.Kind, RemainingSeconds: int((p.Remaining + time.Second - 1) / time.Second), WindowSeconds: int(lanset.Window / time.Second)}
 	}
@@ -100,21 +129,32 @@ func (a *settingsAPI) get(w http.ResponseWriter, r *http.Request, _ *auth.Sessio
 }
 
 // change answers POST /api/v1/settings. The body is exactly one of
-// {"op":"set_lan","lan":"on"|"off"} and {"op":"new_certificate"}. The order:
-// the body (400 invalid_request), the administration mode (403), then the change.
+// {"op":"set_lan","lan":"on"|"off"}, {"op":"new_certificate"} and
+// {"op":"set_update_notice","update_notice":"on"|"off"}. The order: the body
+// (400 invalid_request), the administration mode (403, not for the update
+// notice), then the change.
 func (a *settingsAPI) change(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 	if a.unavailable(w, r) {
 		return
 	}
 	var body struct {
-		Op  string  `json:"op"`
-		LAN *string `json:"lan"`
+		Op           string  `json:"op"`
+		LAN          *string `json:"lan"`
+		UpdateNotice *string `json:"update_notice"`
 	}
 	if !decodeUpdateBody(w, r, &body) {
 		return
 	}
 	var apply func(who lanset.Who) error
+	needsAdmin := true
 	switch {
+	case body.Op == "set_update_notice" && body.LAN == nil && body.UpdateNotice != nil && (*body.UpdateNotice == "on" || *body.UpdateNotice == "off"):
+		on := *body.UpdateNotice == "on"
+		apply = func(who lanset.Who) error { return a.c.SetUpdateNotice(who, on) }
+		needsAdmin = false
+	case body.UpdateNotice != nil:
+		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
+		return
 	case body.Op == "set_lan" && body.LAN != nil && (*body.LAN == "on" || *body.LAN == "off"):
 		on := *body.LAN == "on"
 		apply = func(who lanset.Who) error { return a.c.SetLAN(who, on) }
@@ -124,7 +164,7 @@ func (a *settingsAPI) change(w http.ResponseWriter, r *http.Request, s *auth.Ses
 		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
 		return
 	}
-	if !a.admin(w, r, s, audit.SettingChanged) {
+	if needsAdmin && !a.admin(w, r, s, audit.SettingChanged) {
 		return
 	}
 	if err := apply(a.who(r, s)); err != nil {

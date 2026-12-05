@@ -88,6 +88,20 @@ func (rt *LANRuntime) Status() LANStatus {
 	return l.Status()
 }
 
+// Info is what the settings page shows: the open addresses and the two
+// fingerprints of the certificate in use. Empty while LAN access is off.
+func (rt *LANRuntime) Info() LANInfo {
+	rt.mu.Lock()
+	l, keys := rt.lan, rt.keys
+	rt.mu.Unlock()
+	if l == nil || keys == nil {
+		return LANInfo{}
+	}
+	info := LANInfo{Addresses: l.Status().Addresses}
+	info.CertSHA256, info.KeySHA256 = keys.Fingerprints()
+	return info
+}
+
 // NewKey makes a new key and certificate and ends every connection, so that
 // none goes on with the old certificate.
 func (rt *LANRuntime) NewKey() error {

@@ -6,7 +6,6 @@
   import AdminDialog from './AdminDialog.svelte';
   import BrandMark from './BrandMark.svelte';
   import Icon from './Icon.svelte';
-  import LanguageSwitch from './LanguageSwitch.svelte';
   import VersionLine from './VersionLine.svelte';
 
   interface Props {
@@ -66,7 +65,6 @@
       </nav>
       {#if account}{@render account()}{/if}
       <div class="foot">
-        <LanguageSwitch />
         <VersionLine />
       </div>
     </div>
@@ -240,7 +238,7 @@
       padding: 0;
     }
 
-    /* Language switch above the version: the footer is narrow enough to share a line with the user menu. */
+    /* The footer is narrow enough to share a line with the user menu. */
     .foot {
       gap: var(--space-1);
       margin-top: 0;

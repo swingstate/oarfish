@@ -1,0 +1,43 @@
+// Development scenario mode for the settings page (SET1, docs/DEVELOPMENT.md).
+//
+// Only in the development server (import.meta.env.DEV) and only when the address
+// has ?mock=settings-<name>: a fake fetch layer answers the session, settings,
+// about, notice and healthz requests from the fixtures, and every change with
+// the state it started with. No request leaves for a device. The production
+// build does not contain this file (main.ts, vite.config.ts). Synthetic data only.
+import { aboutBuild, lanOff, lanOn, lanOnFromLan, rolledBack, waiting } from '../lib/settings.fixtures';
+import type { SettingsView } from '../lib/settings';
+
+/** A unique string: the production build is checked for it. */
+export const devMockMarker = 'oarfish-dev-mock';
+
+const scenarios: Record<string, SettingsView> = {
+  'settings-off': { ...lanOff, update_notice: 'off' },
+  'settings-on': lanOn,
+  'settings-from-lan': lanOnFromLan,
+  'settings-pending': waiting('certificate', lanOn),
+  'settings-rolled-back': rolledBack,
+};
+
+const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+
+/** Replaces window.fetch. False: not a scenario of this file. */
+export function installSettingsMock(name: string): boolean {
+  const state = scenarios[name];
+  if (!state) return false;
+  const real = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const path = new URL(href, location.href).pathname;
+    if (path === '/api/v1/session') {
+      return json({ schema_version: 1, state: 'authenticated', username: 'admin', csrf_token: 'mock-csrf', admin: { open: true, remaining_seconds: 720 } });
+    }
+    if (path.startsWith('/api/v1/settings')) return json(state);
+    if (path === '/api/v1/about') return json(aboutBuild);
+    if (path === '/api/v1/update/notice') return json({ schema_version: 1, installed_version: aboutBuild.version, available: { version: 'v0.0.1-example', channel: 'prerelease' } });
+    if (path === '/healthz') return json({ status: 'ok', version: aboutBuild.version });
+    return real(input, init);
+  };
+  console.info(`[${devMockMarker}] settings scenario "${name}"`);
+  return true;
+}

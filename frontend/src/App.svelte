@@ -3,6 +3,7 @@
   import AppShell from './components/AppShell.svelte';
   import AuthShell from './components/AuthShell.svelte';
   import EmptyState from './components/EmptyState.svelte';
+  import UpdateNotice from './components/UpdateNotice.svelte';
   import UserMenu from './components/UserMenu.svelte';
   import Login from './pages/Login.svelte';
   import PowerStatus from './pages/PowerStatus.svelte';
@@ -118,6 +119,7 @@
     {#snippet account()}
       <UserMenu username={username || (sessionUser() ?? '')} accountHref={accountRoute.path} current={route.id === 'account'} onLogout={signOut} busy={loggingOut} />
     {/snippet}
+    <UpdateNotice />
     <route.component />
   </AppShell>
 {:else}

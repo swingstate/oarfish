@@ -129,8 +129,8 @@ const NoticeSchemaVersion = 1
 // running. It never answers busy and never shows an error: offline or any
 // other failure is silent here, the typed error stays on the update page.
 // There is no timer: a restart of the service forgets the result and allows one
-// new check. The UI does not call this route until a user-visible switch exists
-// (ADR 0010 A11.1, open point).
+// new check. The UI calls this route only while the switch of the update notice
+// is on (settings, D-C119).
 func (u *Updater) Notice(ctx context.Context) Notice {
 	u.mu.Lock()
 	now := u.now()

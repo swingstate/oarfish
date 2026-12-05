@@ -188,6 +188,8 @@ func apiTarget(path string) audit.Target {
 		return audit.TargetPassword
 	case "/api/v1/admin":
 		return audit.TargetAdmin
+	case "/api/v1/about":
+		return audit.TargetAbout
 	case "/api/v1/device":
 		return audit.TargetDevice
 	case "/api/v1/metrics":

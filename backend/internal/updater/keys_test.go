@@ -147,3 +147,12 @@ func TestKeysStaleAfterThirtyFailures(t *testing.T) {
 		t.Fatalf("%+v", v)
 	}
 }
+
+// SET1: the about answer names the valid release keys of the list in effect.
+func TestReleaseKeyIDs(t *testing.T) {
+	e := newEnv(t, "v1.0.0")
+	ids := e.u.ReleaseKeyIDs()
+	if len(ids) != 1 || len(ids[0]) != 16 {
+		t.Errorf("ids %v", ids)
+	}
+}

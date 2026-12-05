@@ -10,6 +10,7 @@ import Activity from './pages/Activity.svelte';
 import Device from './pages/Device.svelte';
 import Dashboard from './pages/Dashboard.svelte';
 import Network from './pages/Network.svelte';
+import Settings from './pages/Settings.svelte';
 import Storage from './pages/Storage.svelte';
 import Update from './pages/Update.svelte';
 
@@ -35,6 +36,7 @@ export const routes: readonly Route[] = [
   { id: 'network', path: '#/network', labelKey: 'navNetwork', icon: 'network', group: 'system', component: Network },
   { id: 'activity', path: '#/activity', labelKey: 'navActivity', icon: 'activity', group: 'system', component: Activity },
   { id: 'update', path: '#/update', labelKey: 'navUpdate', icon: 'update', group: 'system', component: Update },
+  { id: 'settings', path: '#/settings', labelKey: 'navSettings', icon: 'settings', group: 'system', component: Settings },
   { id: 'account', path: '#/account', labelKey: 'navAccount', icon: 'user', component: Account, nav: false },
 ];
 

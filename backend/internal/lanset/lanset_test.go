@@ -442,3 +442,94 @@ func TestAStaleTimerDoesNothing(t *testing.T) {
 		t.Fatal("the second change must still wait")
 	}
 }
+
+// SET1 (D-C119): the switch of the update notice.
+func TestUpdateNoticeSwitch(t *testing.T) {
+	r := newRig(t, nil)
+	path := filepath.Join(r.dir, settings.FileName)
+	who := Who{User: "admin", CID: "0011223344556677"}
+	// On is the default: asking for it writes nothing and audits nothing.
+	if err := r.c.SetUpdateNotice(who, true); err != nil || !r.c.State().UpdateNotice {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) || r.aud.last().Action != "" {
+		t.Fatalf("a write or an audit entry without a change: %v %+v", err, r.aud.last())
+	}
+	if err := r.c.SetUpdateNotice(who, false); err != nil || r.c.State().UpdateNotice {
+		t.Fatal(err)
+	}
+	if e := r.aud.last(); e.Action != audit.SettingChanged || e.Result != audit.Success {
+		t.Errorf("audit %+v", e)
+	}
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.c.SetUpdateNotice(who, false); err != nil {
+		t.Fatal(err)
+	}
+	// The write is atomic (a rename), so an untouched file is the same file.
+	if after, err := os.Stat(path); err != nil || !os.SameFile(before, after) {
+		t.Errorf("the unchanged value was written: %v", err)
+	}
+}
+
+// Every other write of the file keeps the switch.
+func TestUpdateNoticeSurvivesEveryOtherWrite(t *testing.T) {
+	r := newRig(t, &settings.Settings{UpdateNoticeOff: true})
+	who := Who{User: "admin", CID: "0011223344556677"}
+	check := func(step string) {
+		t.Helper()
+		st, err := settings.Load(r.dir)
+		if err != nil || !st.UpdateNoticeOff || r.c.State().UpdateNotice {
+			t.Errorf("%s: %+v %v", step, st, err)
+		}
+	}
+	steps := []struct {
+		name string
+		do   func() error
+	}{
+		{"lan on", func() error { return r.c.SetLAN(who, true) }},
+		{"confirm", func() error { return r.c.Confirm(who) }},
+		{"certificate", func() error { return r.c.NewCertificate(who) }},
+		{"expiry", func() error { r.clk.Advance(Window); return nil }},
+		{"dismiss", func() error { return r.c.DismissNotice() }},
+		{"pending lan off", func() error { return r.c.SetLAN(who, false) }},
+		{"rollback at start", func() error { r.reopen(); return nil }},
+	}
+	for _, s := range steps {
+		if err := s.do(); err != nil {
+			t.Fatalf("%s: %v", s.name, err)
+		}
+		check(s.name)
+	}
+}
+
+func TestUpdateNoticeKeepsAWaitingChange(t *testing.T) {
+	r := newRig(t, nil)
+	who := Who{User: "admin", CID: "0011223344556677"}
+	if err := r.c.SetLAN(who, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.c.SetUpdateNotice(who, false); err != nil {
+		t.Fatal(err)
+	}
+	st, err := settings.Load(r.dir)
+	if err != nil || st.Pending == nil || !st.UpdateNoticeOff || r.c.State().Pending == nil {
+		t.Fatalf("%+v %v", st, err)
+	}
+}
+
+func TestADoubtfulFileSwitchesTheUpdateNoticeOff(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, settings.FileName), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Open(Config{StateDir: dir, Net: &fakeNet{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.State().UpdateNotice {
+		t.Error("the update notice is on with a refused settings file")
+	}
+}

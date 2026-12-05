@@ -124,6 +124,9 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/settings/notice": {target: audit.TargetSettings, endpoints: map[string]endpoint{
 			http.MethodDelete: {access: needsSession, activity: true, handle: st.dismiss},
 		}},
+		"/api/v1/about": {target: audit.TargetAbout, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: handleAbout(cfg)},
+		}},
 		"/api/v1/device": {target: audit.TargetDevice, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: func(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
 				if cfg.device == nil {
