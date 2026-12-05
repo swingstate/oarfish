@@ -25,6 +25,7 @@
 <style>
   .admin {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
     margin-bottom: var(--space-4);
     padding: var(--space-3);
@@ -37,6 +38,14 @@
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
     color: var(--color-warning-fg);
+  }
+
+  /* The German label is one long word and the sidebar is narrow: wrap inside the frame, at the same type size. */
+  button {
+    min-width: 0;
+    padding-inline: var(--space-2);
+    hyphens: auto;
+    overflow-wrap: anywhere;
   }
 
   @media (forced-colors: active) {
