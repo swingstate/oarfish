@@ -9,6 +9,8 @@
 package lanset
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"path/filepath"
 	"sync"
@@ -153,7 +155,17 @@ func (c *Controller) rollBackAtStart(p *settings.Pending) {
 		c.cfg.Log("the rollback could not be written", "error", err.Error())
 	}
 	c.cur = next
-	c.cfg.Audit(audit.Event{User: audit.NoUser, Action: audit.SettingRolledBack, Target: audit.TargetSettings, Result: audit.RolledBack})
+	c.cfg.Audit(audit.Event{User: audit.NoUser, Action: audit.SettingRolledBack, Target: audit.TargetSettings, Result: audit.RolledBack, CorrelationID: newCorrelationID()})
+}
+
+// newCorrelationID is 16 random hexadecimal digits for the rollback at start,
+// which no request started.
+func newCorrelationID() string {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "0000000000000000"
+	}
+	return hex.EncodeToString(b[:])
 }
 
 // State is the setting now.
