@@ -160,7 +160,18 @@ func (c *Controller) rollBackAtStart(p *settings.Pending) {
 		c.cfg.Log("the rollback could not be written", "error", err.Error())
 	}
 	c.cur = next
-	c.cfg.Audit(audit.Event{User: audit.NoUser, Action: audit.SettingRolledBack, Target: audit.TargetSettings, Result: audit.RolledBack, CorrelationID: newCorrelationID()})
+	c.cfg.Audit(audit.Event{User: audit.NoUser, Action: audit.SettingRolledBack, Target: Target(p.Kind), Result: audit.RolledBack, CorrelationID: newCorrelationID()})
+}
+
+// Target is the audit target of a change of this kind.
+func Target(kind string) audit.Target {
+	switch kind {
+	case settings.KindLANOn, settings.KindLANOff:
+		return audit.TargetSettingsLAN
+	case settings.KindCertificate:
+		return audit.TargetSettingsCertificate
+	}
+	return audit.TargetSettings
 }
 
 // newCorrelationID is 16 random hexadecimal digits for the rollback at start,
@@ -188,8 +199,8 @@ func (c *Controller) State() State {
 	return st
 }
 
-func (c *Controller) record(w Who, a audit.Action, r audit.Result) {
-	c.cfg.Audit(audit.Event{User: w.User, Action: a, Target: audit.TargetSettings, Result: r, CorrelationID: w.CID})
+func (c *Controller) record(w Who, a audit.Action, t audit.Target, r audit.Result) {
+	c.cfg.Audit(audit.Event{User: w.User, Action: a, Target: t, Result: r, CorrelationID: w.CID})
 }
 
 // SetLAN switches LAN access on or off. The change waits for its confirmation.
@@ -197,16 +208,16 @@ func (c *Controller) SetLAN(w Who, on bool) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.live != nil {
-		c.record(w, audit.SettingChanged, audit.Pending)
+		c.record(w, audit.SettingChanged, audit.TargetSettingsLAN, audit.Pending)
 		return ErrPending
 	}
 	if c.cur.LAN == on {
-		c.record(w, audit.SettingChanged, audit.AlreadyInState)
+		c.record(w, audit.SettingChanged, audit.TargetSettingsLAN, audit.AlreadyInState)
 		return ErrAlreadyInState
 	}
 	if !on && w.FromLAN {
 		// From a LAN session the confirmation could never arrive (N8).
-		c.record(w, audit.SettingChanged, audit.PathRequired)
+		c.record(w, audit.SettingChanged, audit.TargetSettingsLAN, audit.PathRequired)
 		return ErrPathRequired
 	}
 	kind := settings.KindLANOn
@@ -216,7 +227,7 @@ func (c *Controller) SetLAN(w Who, on bool) error {
 	prev := c.cur
 	next := settings.Settings{LAN: on, Pending: &settings.Pending{Kind: kind, PreviousLAN: prev.LAN}, UpdateNoticeOff: prev.UpdateNoticeOff}
 	if err := settings.Save(c.cfg.StateDir, next); err != nil {
-		c.record(w, audit.SettingChanged, audit.Failed)
+		c.record(w, audit.SettingChanged, audit.TargetSettingsLAN, audit.Failed)
 		return ErrStorage
 	}
 	if on {
@@ -224,7 +235,7 @@ func (c *Controller) SetLAN(w Who, on bool) error {
 			c.cfg.Log("LAN access could not be switched on", "error", err.Error())
 			c.cfg.Net.Disable()
 			c.restoreFile(prev)
-			c.record(w, audit.SettingChanged, audit.Failed)
+			c.record(w, audit.SettingChanged, audit.TargetSettingsLAN, audit.Failed)
 			return ErrApply
 		}
 	} else {
@@ -232,7 +243,7 @@ func (c *Controller) SetLAN(w Who, on bool) error {
 	}
 	c.cur = next
 	c.start(w, kind, prev.LAN)
-	c.record(w, audit.SettingChanged, audit.Success)
+	c.record(w, audit.SettingChanged, audit.TargetSettingsLAN, audit.Success)
 	return nil
 }
 
@@ -242,28 +253,28 @@ func (c *Controller) NewCertificate(w Who) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.live != nil {
-		c.record(w, audit.SettingChanged, audit.Pending)
+		c.record(w, audit.SettingChanged, audit.TargetSettingsCertificate, audit.Pending)
 		return ErrPending
 	}
 	if !c.cur.LAN {
-		c.record(w, audit.SettingChanged, audit.AlreadyInState)
+		c.record(w, audit.SettingChanged, audit.TargetSettingsCertificate, audit.AlreadyInState)
 		return ErrLANOff
 	}
 	prev := c.cur
 	next := settings.Settings{LAN: true, Pending: &settings.Pending{Kind: settings.KindCertificate, PreviousLAN: true}, UpdateNoticeOff: prev.UpdateNoticeOff}
 	if err := settings.Save(c.cfg.StateDir, next); err != nil {
-		c.record(w, audit.SettingChanged, audit.Failed)
+		c.record(w, audit.SettingChanged, audit.TargetSettingsCertificate, audit.Failed)
 		return ErrStorage
 	}
 	if err := c.cfg.Net.NewKey(); err != nil {
 		c.cfg.Log("the new certificate could not be made", "error", err.Error())
 		c.restoreFile(prev)
-		c.record(w, audit.SettingChanged, audit.Failed)
+		c.record(w, audit.SettingChanged, audit.TargetSettingsCertificate, audit.Failed)
 		return ErrApply
 	}
 	c.cur = next
 	c.start(w, settings.KindCertificate, true)
-	c.record(w, audit.SettingChanged, audit.Success)
+	c.record(w, audit.SettingChanged, audit.TargetSettingsCertificate, audit.Success)
 	return nil
 }
 
@@ -295,11 +306,11 @@ func (c *Controller) Confirm(w Who) error {
 		return ErrNothingPending
 	}
 	if l.kind == settings.KindLANOff && w.FromLAN {
-		c.record(w, audit.SettingConfirmed, audit.PathRequired)
+		c.record(w, audit.SettingConfirmed, Target(l.kind), audit.PathRequired)
 		return ErrPathRequired
 	}
 	if err := settings.Save(c.cfg.StateDir, settings.Settings{LAN: c.cur.LAN, UpdateNoticeOff: c.cur.UpdateNoticeOff}); err != nil {
-		c.record(w, audit.SettingConfirmed, audit.Failed)
+		c.record(w, audit.SettingConfirmed, Target(l.kind), audit.Failed)
 		return ErrStorage
 	}
 	l.timer.Stop()
@@ -310,7 +321,7 @@ func (c *Controller) Confirm(w Who) error {
 			c.cfg.Log("the old certificate could not be deleted", "error", err.Error())
 		}
 	}
-	c.record(w, audit.SettingConfirmed, audit.Success)
+	c.record(w, audit.SettingConfirmed, Target(l.kind), audit.Success)
 	return nil
 }
 
@@ -341,7 +352,7 @@ func (c *Controller) expire(id uint64) {
 	}
 	c.cur = next
 	c.live = nil
-	c.record(Who{User: l.user, CID: l.cid}, audit.SettingRolledBack, audit.RolledBack)
+	c.record(Who{User: l.user, CID: l.cid}, audit.SettingRolledBack, Target(l.kind), audit.RolledBack)
 }
 
 // DismissNotice removes the notice of a change that was taken back.
@@ -374,10 +385,10 @@ func (c *Controller) SetUpdateNotice(w Who, on bool) error {
 	next := c.cur
 	next.UpdateNoticeOff = !on
 	if err := settings.Save(c.cfg.StateDir, next); err != nil {
-		c.record(w, audit.SettingChanged, audit.Failed)
+		c.record(w, audit.SettingChanged, audit.TargetSettingsUpdateNotice, audit.Failed)
 		return ErrStorage
 	}
 	c.cur = next
-	c.record(w, audit.SettingChanged, audit.Success)
+	c.record(w, audit.SettingChanged, audit.TargetSettingsUpdateNotice, audit.Success)
 	return nil
 }

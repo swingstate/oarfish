@@ -117,6 +117,11 @@ const (
 	TargetServices Target = "services"
 	TargetPower    Target = "power"
 	TargetSettings Target = "settings"
+	// The setting a settings entry is about (SET1-FIX1). TargetSettings stays
+	// for a refusal or request that is not tied to one of them.
+	TargetSettingsLAN          Target = "settings/lan"
+	TargetSettingsCertificate  Target = "settings/certificate"
+	TargetSettingsUpdateNotice Target = "settings/update_notice"
 	// TargetSystem is the target of a power action (A7, step G7.5).
 	TargetSystem Target = "system"
 	// TargetAdmin is the target of the administration mode (ADR 0014 S10).
@@ -286,7 +291,8 @@ var (
 	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
-		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true}
+		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true,
+		TargetSettingsLAN: true, TargetSettingsCertificate: true, TargetSettingsUpdateNotice: true}
 	results = map[Result]bool{Success: true, InvalidCredentials: true, InvalidSetupToken: true, RateLimited: true,
 		WrongPassword: true, PolicyRejected: true, Failed: true, HostRejected: true, OriginRejected: true, CSRFFailed: true,
 		Busy: true, SignatureInvalid: true, ChecksumMismatch: true, ManifestInvalid: true, DowngradeRefused: true,

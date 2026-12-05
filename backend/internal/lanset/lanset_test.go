@@ -140,7 +140,7 @@ func TestConfirmWithinThreeMinutesKeepsIt(t *testing.T) {
 	if !r.net.enabled || r.c.State().Pending != nil {
 		t.Fatal("a confirmed change stays")
 	}
-	if e := r.aud.last(); e.Action != audit.SettingConfirmed || e.Target != audit.TargetSettings || e.Result != audit.Success {
+	if e := r.aud.last(); e.Action != audit.SettingConfirmed || e.Target != audit.TargetSettingsLAN || e.Result != audit.Success {
 		t.Fatalf("audit = %+v", e)
 	}
 }
@@ -273,7 +273,7 @@ func TestPendingIsRolledBackAtStartBeforeAnyListener(t *testing.T) {
 			if f.LAN != tc.want || f.Pending != nil || f.Notice == nil || f.Notice.Kind != tc.kind {
 				t.Fatalf("file = %+v; want lan %v, no pending, a notice", f, tc.want)
 			}
-			if e := r.aud.last(); e.Action != audit.SettingRolledBack || e.Target != audit.TargetSettings {
+			if e := r.aud.last(); e.Action != audit.SettingRolledBack || e.Target != Target(tc.kind) {
 				t.Fatalf("audit = %+v", e)
 			}
 			// A second start finds nothing to roll back.

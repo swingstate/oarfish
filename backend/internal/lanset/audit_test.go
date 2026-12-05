@@ -80,9 +80,9 @@ func TestTheRollbackAtStartIsAudited(t *testing.T) {
 	a := newRealAudit(t)
 	openWith(t, dir, clocktest.New(), &fakeNet{}, a)
 	got := a.lines()
-	if len(got) != 1 || got[0].Action != audit.SettingRolledBack || got[0].Target != audit.TargetSettings ||
+	if len(got) != 1 || got[0].Action != audit.SettingRolledBack || got[0].Target != audit.TargetSettingsLAN ||
 		got[0].Result != audit.RolledBack {
-		t.Fatalf("audit file = %+v; want one setting_rolled_back on settings", got)
+		t.Fatalf("audit file = %+v; want one setting_rolled_back on settings/lan", got)
 	}
 }
 
@@ -90,7 +90,9 @@ func TestTheRollbackAtStartIsAudited(t *testing.T) {
 func TestEveryEventIsAccepted(t *testing.T) {
 	a := newRealAudit(t)
 	var want []string
-	expect := func(action audit.Action, r audit.Result) { want = append(want, string(action)+" "+string(r)) }
+	expect := func(action audit.Action, target audit.Target, r audit.Result) {
+		want = append(want, string(action)+" "+string(target)+" "+string(r))
+	}
 	start := func(s settings.Settings) (*Controller, string, *clocktest.Fake, *fakeNet) {
 		dir := t.TempDir()
 		if err := settings.Save(dir, s); err != nil {
@@ -116,70 +118,73 @@ func TestEveryEventIsAccepted(t *testing.T) {
 		if c, _, _, _ := start(s); !c.RolledBackAtStart() {
 			t.Fatalf("%s: nothing was rolled back at start", s.Pending.Kind)
 		}
-		expect(audit.SettingRolledBack, audit.RolledBack)
+		expect(audit.SettingRolledBack, Target(s.Pending.Kind), audit.RolledBack)
 	}
 
 	// The rollback by the timer, for each kind.
 	for _, tc := range []struct {
 		lan    bool
 		change func(*Controller) error
+		target audit.Target
 	}{
-		{false, func(c *Controller) error { return c.SetLAN(local, true) }},
-		{true, func(c *Controller) error { return c.SetLAN(local, false) }},
-		{true, func(c *Controller) error { return c.NewCertificate(local) }},
+		{false, func(c *Controller) error { return c.SetLAN(local, true) }, audit.TargetSettingsLAN},
+		{true, func(c *Controller) error { return c.SetLAN(local, false) }, audit.TargetSettingsLAN},
+		{true, func(c *Controller) error { return c.NewCertificate(local) }, audit.TargetSettingsCertificate},
 	} {
 		c, _, clk, _ := start(settings.Settings{LAN: tc.lan})
 		_ = tc.change(c)
-		expect(audit.SettingChanged, audit.Success)
+		expect(audit.SettingChanged, tc.target, audit.Success)
 		clk.Advance(Window)
-		expect(audit.SettingRolledBack, audit.RolledBack)
+		expect(audit.SettingRolledBack, tc.target, audit.RolledBack)
 	}
 
 	// SetLAN, NewCertificate and Confirm: the refusals and the success.
 	c, dir, _, _ := start(settings.Settings{LAN: true})
 	_ = c.SetLAN(local, true)
-	expect(audit.SettingChanged, audit.AlreadyInState)
+	expect(audit.SettingChanged, audit.TargetSettingsLAN, audit.AlreadyInState)
 	_ = c.SetLAN(lan, false)
-	expect(audit.SettingChanged, audit.PathRequired)
+	expect(audit.SettingChanged, audit.TargetSettingsLAN, audit.PathRequired)
 	undo := readOnly(dir)
 	_ = c.SetLAN(local, false)
-	expect(audit.SettingChanged, audit.Failed)
+	expect(audit.SettingChanged, audit.TargetSettingsLAN, audit.Failed)
 	_ = c.NewCertificate(local)
-	expect(audit.SettingChanged, audit.Failed)
+	expect(audit.SettingChanged, audit.TargetSettingsCertificate, audit.Failed)
 	undo()
 	_ = c.SetLAN(local, false)
-	expect(audit.SettingChanged, audit.Success)
+	expect(audit.SettingChanged, audit.TargetSettingsLAN, audit.Success)
 	_ = c.SetLAN(local, true)
-	expect(audit.SettingChanged, audit.Pending)
+	expect(audit.SettingChanged, audit.TargetSettingsLAN, audit.Pending)
 	_ = c.NewCertificate(local)
-	expect(audit.SettingChanged, audit.Pending)
+	expect(audit.SettingChanged, audit.TargetSettingsCertificate, audit.Pending)
 	_ = c.Confirm(lan)
-	expect(audit.SettingConfirmed, audit.PathRequired)
+	expect(audit.SettingConfirmed, audit.TargetSettingsLAN, audit.PathRequired)
 	undo = readOnly(dir)
 	_ = c.Confirm(local)
-	expect(audit.SettingConfirmed, audit.Failed)
+	expect(audit.SettingConfirmed, audit.TargetSettingsLAN, audit.Failed)
 	undo()
 	_ = c.Confirm(local)
-	expect(audit.SettingConfirmed, audit.Success)
+	expect(audit.SettingConfirmed, audit.TargetSettingsLAN, audit.Success)
 	_ = c.NewCertificate(local)
-	expect(audit.SettingChanged, audit.AlreadyInState)
+	expect(audit.SettingChanged, audit.TargetSettingsCertificate, audit.AlreadyInState)
 
 	// A change that cannot be applied.
 	c, _, _, net := start(settings.Settings{})
 	net.failOn = "enable"
 	_ = c.SetLAN(local, true)
-	expect(audit.SettingChanged, audit.Failed)
+	expect(audit.SettingChanged, audit.TargetSettingsLAN, audit.Failed)
 	c, _, _, net = start(settings.Settings{LAN: true})
 	net.failOn = "newkey"
 	_ = c.NewCertificate(local)
-	expect(audit.SettingChanged, audit.Failed)
+	expect(audit.SettingChanged, audit.TargetSettingsCertificate, audit.Failed)
+
+	// The update notice, which is no commit-confirmed change.
+	c, _, _, _ = start(settings.Settings{})
+	_ = c.SetUpdateNotice(local, false)
+	expect(audit.SettingChanged, audit.TargetSettingsUpdateNotice, audit.Success)
 
 	var got []string
 	for _, l := range a.lines() {
-		if l.Target != audit.TargetSettings {
-			t.Errorf("target = %q", l.Target)
-		}
-		got = append(got, string(l.Action)+" "+string(l.Result))
+		got = append(got, string(l.Action)+" "+string(l.Target)+" "+string(l.Result))
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("audit file:\n%q\nwant:\n%q", got, want)
