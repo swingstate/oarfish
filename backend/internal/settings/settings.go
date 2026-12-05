@@ -26,6 +26,11 @@ const FileName = "settings.json"
 // SchemaVersion is the version the service writes. Version 1 (TR1c-1, lan
 // only; it cannot carry pending or notice) and version 2 (TR1c-3) are still
 // read; neither can carry update_notice.
+//
+// A new schema version is written only on a change, never because the service
+// started: an older file stays as it is until a value in it changes (D-C118).
+// Taking a pending change back at start is such a change. An older release
+// cannot read a newer schema and then starts with LAN access off.
 const SchemaVersion = 3
 
 // maxSize bounds what is read; a settings file is a few dozen bytes.

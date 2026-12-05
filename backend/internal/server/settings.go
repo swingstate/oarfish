@@ -147,6 +147,7 @@ func (a *settingsAPI) change(w http.ResponseWriter, r *http.Request, s *auth.Ses
 	}
 	var apply func(who lanset.Who) error
 	needsAdmin := true
+	target := audit.TargetSettingsLAN
 	switch {
 	case body.Op == "set_update_notice" && body.LAN == nil && body.UpdateNotice != nil && (*body.UpdateNotice == "on" || *body.UpdateNotice == "off"):
 		on := *body.UpdateNotice == "on"
@@ -160,11 +161,12 @@ func (a *settingsAPI) change(w http.ResponseWriter, r *http.Request, s *auth.Ses
 		apply = func(who lanset.Who) error { return a.c.SetLAN(who, on) }
 	case body.Op == "new_certificate" && body.LAN == nil:
 		apply = a.c.NewCertificate
+		target = audit.TargetSettingsCertificate
 	default:
 		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
 		return
 	}
-	if needsAdmin && !a.admin(w, r, s, audit.SettingChanged) {
+	if needsAdmin && !a.admin(w, r, s, audit.SettingChanged, target) {
 		return
 	}
 	if err := apply(a.who(r, s)); err != nil {
@@ -183,7 +185,11 @@ func (a *settingsAPI) confirm(w http.ResponseWriter, r *http.Request, s *auth.Se
 	if !decodeUpdateBody(w, r, &body) {
 		return
 	}
-	if !a.admin(w, r, s, audit.SettingConfirmed) {
+	target := audit.TargetSettings // nothing waits: no one setting
+	if p := a.c.State().Pending; p != nil {
+		target = lanset.Target(p.Kind)
+	}
+	if !a.admin(w, r, s, audit.SettingConfirmed, target) {
 		return
 	}
 	if err := a.c.Confirm(a.who(r, s)); err != nil {
@@ -212,13 +218,13 @@ func (a *settingsAPI) who(r *http.Request, s *auth.Session) lanset.Who {
 
 // admin checks the administration mode of the session; it audits and answers
 // itself when the mode is not open.
-func (a *settingsAPI) admin(w http.ResponseWriter, r *http.Request, s *auth.Session, action audit.Action) bool {
+func (a *settingsAPI) admin(w http.ResponseWriter, r *http.Request, s *auth.Session, action audit.Action, target audit.Target) bool {
 	if a.cfg.admin == nil {
 		writeError(w, r, http.StatusServiceUnavailable, errAdminUnavailable)
 		return false
 	}
 	if _, open := a.cfg.admin.Grant(s); !open {
-		a.record(r, s.Username, action, audit.TargetSettings, audit.AdminRequired)
+		a.record(r, s.Username, action, target, audit.AdminRequired)
 		writeError(w, r, http.StatusForbidden, errAdminRequired)
 		return false
 	}

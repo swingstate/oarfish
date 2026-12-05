@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -264,23 +265,43 @@ func TestNewCertificateRoute(t *testing.T) {
 	}
 }
 
-func TestSettingsAreAuditedWithTheTargetSettings(t *testing.T) {
+func TestSettingsAuditNamesTheSetting(t *testing.T) {
 	f := newSettingsFixture(t)
 	s := f.loopbackSession()
+	f.admin.closed = true
+	f.send(s, false, http.MethodPost, settingsPath+"/confirm", `{}`) // nothing waits
 	f.send(s, false, http.MethodPost, settingsPath, `{"op":"set_lan","lan":"on"}`)
+	f.send(s, false, http.MethodPost, settingsPath, `{"op":"new_certificate"}`)
+	f.admin.closed = false
+	f.send(s, false, http.MethodPost, settingsPath, `{"op":"set_lan","lan":"on"}`)
+	f.admin.closed = true
 	f.send(s, false, http.MethodPost, settingsPath+"/confirm", `{}`)
-	f.send(s, false, http.MethodPost, settingsPath, `{"op":"set_lan","lan":"off"}`)
+	f.admin.closed = false
+	f.send(s, false, http.MethodPost, settingsPath+"/confirm", `{}`)
+	f.send(s, false, http.MethodPost, settingsPath, `{"op":"new_certificate"}`)
 	f.clock.Advance(lanset.Window)
+	f.send(s, false, http.MethodPost, settingsPath, `{"op":"set_update_notice","update_notice":"off"}`)
+	f.send(s, false, http.MethodDelete, settingsPath+"/notice", "") // no entry
 	f.audit.Flush()
 	var got []string
 	for _, m := range readLines(t, f.auth.stateDir, audit.FileName) {
-		if m["target"] == "settings" {
-			got = append(got, m["action"].(string)+":"+m["result"].(string))
+		if target := m["target"].(string); strings.HasPrefix(target, "settings") {
+			got = append(got, m["action"].(string)+" "+target+" "+m["result"].(string))
 		}
 	}
-	want := "setting_changed:success,setting_confirmed:success,setting_changed:success,setting_rolled_back:rolled_back"
-	if strings.Join(got, ",") != want {
-		t.Fatalf("audit = %v\nwant   %s", got, want)
+	want := []string{
+		"setting_confirmed settings admin_required",
+		"setting_changed settings/lan admin_required",
+		"setting_changed settings/certificate admin_required",
+		"setting_changed settings/lan success",
+		"setting_confirmed settings/lan admin_required",
+		"setting_confirmed settings/lan success",
+		"setting_changed settings/certificate success",
+		"setting_rolled_back settings/certificate rolled_back",
+		"setting_changed settings/update_notice success",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("audit:\n%q\nwant:\n%q", got, want)
 	}
 }
 

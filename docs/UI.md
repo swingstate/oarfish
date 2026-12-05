@@ -545,6 +545,12 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 
 **Status.** Tested in jsdom (`pages/Settings.test.ts`, `components/UpdateNotice.test.ts`) and viewed as screenshots from headless Chrome on one Mac against the scenario mode, at 320, 390 and 1280 CSS pixels, light and dark. Not checked: a device, a real service, Safari, Firefox, Chrome beyond these screenshots, a screen reader, forced colours.
 
+**Device result (2026-12-05, class D, not Verified).** On the Raspberry Pi OS card with `v0.1.0-alpha.20`, one browser: over an SSH tunnel, LAN off with confirmation, LAN on without one (taken back after 3 minutes, notice shown and dismissed) and LAN on with confirmation; over the local network, a new certificate with confirmation, with the same certificate fingerprint in the file, from the service, on the page and in the browser warning; the update notice switched off and on. The LAN off switch was not offered in the session from the local network. Not checked: other browsers, a screen reader, forced colours, Ubuntu, and the shown update notice (no newer release existed).
+
+**The administration mode in the sidebar (SET1-FIX1).** Its button wraps inside the frame at the type size of the other buttons. Measured in headless Chrome with German texts at 320, 390, 960, 1024, 1280 and 1920 CSS pixels; seen as screenshots in light and dark.
+
+**Open point.** The switch of the update notice is only on the settings page. Whether the Update page should link to it is open; nothing changed.
+
 ## State and label texts
 
 All texts the interface says about itself are in one group, `deUi` in [`frontend/src/lib/locales/de.ts`](../frontend/src/lib/locales/de.ts), with the same keys as `enUi` in `en.ts`. Lift this group in one piece. The sentences the API selects by key (alerts, support explanations, limitations, capabilities, and the short alert titles) are in the second group, `deApi`; they are not listed here. The start language follows the browser (see [Shell, navigation and language](#shell-navigation-and-language-task-u1)); German is the language of the source texts.

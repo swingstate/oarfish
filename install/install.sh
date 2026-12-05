@@ -1176,10 +1176,19 @@ as_service() { if can_manage_users; then setpriv --reuid="$SERVICE_USER" --regid
 
 write_lan_setting() {
   f=$STATE_DIR/settings.json
-  if [ -e "$f" ] || [ -L "$f" ]; then v=$LAN_OPT; else v=${LAN_OPT:-on}; fi
+  old=''; there=0
+  if [ -L "$f" ]; then there=1
+  elif [ -e "$f" ]; then there=1; old=$(as_service cat "$f" 2>/dev/null) || old=''; fi
+  if [ "$there" = 1 ]; then v=$LAN_OPT; else v=${LAN_OPT:-on}; fi
   [ -n "$v" ] || return 0
-  # shellcheck disable=SC2016 # the script is for the service user's shell, not this one
-  as_service sh -c 'umask 077; printf "{\"schema_version\":2,\"lan\":\"%s\"}\n" "$1" > "$2.tmp" && mv -f "$2.tmp" "$2"' sh "$v" "$f" || die "could not write $f as $SERVICE_USER."
+  # Schema 3 of the service (internal/settings). The update notice is kept (on when there is none). A pending
+  # change and a rollback notice are dropped on purpose: the installer sets LAN access explicitly.
+  case $old in *'"update_notice":"off"'*) n=off ;; *) n=on ;; esac
+  new="{\"schema_version\":3,\"lan\":\"$v\",\"update_notice\":\"$n\"}"
+  if [ -L "$f" ] || [ "$old" != "$new" ]; then
+    # shellcheck disable=SC2016 # the script is for the service user's shell, not this one
+    as_service sh -c 'umask 077; printf "%s\n" "$1" > "$2.tmp" && mv -f "$2.tmp" "$2"' sh "$new" "$f" || die "could not write $f as $SERVICE_USER."
+  fi
   say "    LAN access: $v"
 }
 

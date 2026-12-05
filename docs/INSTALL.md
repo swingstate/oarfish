@@ -54,7 +54,7 @@ For later stable releases the address `https://github.com/swingstate/oarfish/rel
 2. Downloads the list of valid release keys (`release-keys.json`) and its signatures, and **verifies the list with two of the three root keys** built into the script ([The root keys](#the-root-keys)). First it proves that its `openssl` really rejects a modified file (a check on the checker). A list older than the one the installer knows is refused.
 3. Downloads `checksums.txt` and `checksums.txt.sig` and **verifies the signature with the release key of the list**. A key the list does not name, names as revoked, or allows only to sign the component set stops everything, and so does a bad signature.
 4. Downloads `manifest.json` and the bundle and compares their SHA-256 with the signed `checksums.txt`. Checks that the bundle holds only the expected files and that the programs are ARM64 executables. For a bundle with the update helper it **verifies the signature of the component set** (the helper, the broker and their units) with the component key of the list, and refuses a set older than the one the installer knows.
-5. Only now it changes the system: creates the user `oarfish` (no login shell), the directories, installs the release, switches the `current` link, writes the LAN setting as the service user (`on` for a first installation, `off` with `--loopback-only`, `--lan` sets `on`; a later run without an option keeps the value), installs and starts the service.
+5. Only now it changes the system: creates the user `oarfish` (no login shell), the directories, installs the release, switches the `current` link, writes the LAN setting as the service user (`on` for a first installation, `off` with `--loopback-only`, `--lan` sets `on`; a later run without an option keeps the value), installs and starts the service. When it writes `settings.json` (schema 3) it keeps the update notice switch and drops a waiting change and a rollback notice on purpose, because it sets LAN access explicitly; a file that would not change is not written. An installer run with `--lan` or `--loopback-only` drops a waiting change; a waiting new certificate then stays in use without a confirmation once the service restarts. If the run does not restart the service (for example the same version again), the running service still takes the change back after its 3 minutes and writes its own value over the installer's (read from the code, not run).
 6. Calls `http://127.0.0.1:8484/healthz`. If the new service does not become healthy and an older version was installed, it switches back to the older version.
 7. Prints the version and the addresses. With LAN access on it also prints the SHA-256 of the certificate and of its public key, and the one-time setup link of a device without an account (below).
 
@@ -462,7 +462,7 @@ Label for every row below: **device observation (G7.6c, 2026-11-26): one Raspber
 
 **Observed on one device, not Verified**, class D (the production release `v0.1.0-alpha.18` with its published `install.sh`), 2026-12-04, Raspberry Pi Zero 2 W, Raspberry Pi OS (Debian 13, arm64, kernel 6.18.50+rpt-rpi-v8, systemd 257), one image. The support status stays Compatible. Steps with a password ran in scripts on a second computer in the same network. Ubuntu was not checked.
 
-**Failure found, fixed in TR1-FIX3, not yet observed on the device:** a change of the LAN setting that is taken back **at start** (a reboot while it waited) writes no audit entry. The service logs `audit: an event with invalid fields was dropped`: the entry carries no correlation ID, which the audit file requires (`internal/lanset`, `internal/audit`). The rollback itself works, and a rollback by the timer is recorded.
+**Failure found, fixed in TR1-FIX3, the fix not yet observed on the device:** a change of the LAN setting that is taken back **at start** (a reboot while it waited) writes no audit entry. The service logs `audit: an event with invalid fields was dropped`: the entry carries no correlation ID, which the audit file requires (`internal/lanset`, `internal/audit`). The rollback itself works, and a rollback by the timer is recorded.
 
 | Item | Result |
 |---|---|
@@ -485,7 +485,22 @@ Label for every row below: **device observation (G7.6c, 2026-11-26): one Raspber
 | Reboot with a waiting LAN off | Taken back before any LAN listener opened (journal order), notice present, **no audit entry** (above). The LAN listener opened 42 s after the service said it was listening. |
 | Clock | No clock battery: at boot systemd set the time from its saved timestamp, and the first synchronisation, about 50 s later, made no visible step. The certificate did not change across the boot. |
 
-**Open:** a GUI update with the LAN criteria through an own address (with the effect of `IPAddressAllow=` and the time of the four requests), the rollback through a broken LAN path, `lan_untested`, M1 during an update (these need a newer release or releases of the device kit); the 3-minute flow from a browser; the unit-forms dry run; a changed address; Ubuntu.
+**Open** (the GUI update with the LAN criteria and the 3-minute flow from a browser were observed later, [below](#results-on-the-reference-device-gui-updates-to-v010-alpha20)): the time of the four requests, the rollback through a broken LAN path, `lan_untested`, M1 during an update (these need a newer release or releases of the device kit); the unit-forms dry run; a changed address; Ubuntu.
+
+### Results on the reference device (GUI updates to v0.1.0-alpha.20)
+
+**Observed on one device, not Verified**, class D, 2026-12-05, the Raspberry Pi OS card, observed by the owner. The support status stays Compatible. Ubuntu was not checked.
+
+| Item | Result |
+|---|---|
+| GUI update `v0.1.0-alpha.18` to `v0.1.0-alpha.19` | All phases ok, the verification phase about 11 s, `last_result` success without `reason_code` (the LAN criteria passed, not `lan_untested`), components not updated, no failed unit. |
+| GUI update `v0.1.0-alpha.19` to `v0.1.0-alpha.20` | All phases ok, `last_result` success without `reason_code`, components not updated, no failed unit. `update_finished` was in the audit file after the 30-second buffer. |
+| `settings.json` | Schema 2 stayed after the update; schema 3 at the first change. |
+| LAN over an SSH tunnel to the loopback address | Off with confirmation: the service then listened on loopback only. On without confirmation: taken back after 3 minutes, `setting_rolled_back` with the correlation ID of its `setting_changed`, the notice shown and dismissed. On with confirmation. |
+| New certificate over the LAN | With administration mode and confirmation. The certificate SHA-256 was the same in the certificate file, in what the service serves, on the page and in the warning of one browser. |
+| Update notice | Off and on: two `setting_changed` entries, the file written, value on. The notice itself was not shown, because no newer release existed. |
+
+**Open:** the audit entry of a rollback at start (TR1-FIX3), other browsers, Ubuntu.
 
 ## Uninstall
 
