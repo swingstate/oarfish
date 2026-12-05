@@ -2,8 +2,8 @@
 // "Update page"). Every answer is checked at run time: a shape this version does
 // not expect is a load error, never a half-shown page. Nothing here throws.
 //
-// The page never calls the notice route of A11.1 (D-C68); a test checks that the
-// frontend sources do not name it. The password goes from the input into the
+// The notice route of A11.1 is not called from here: lib/updateNotice.svelte.ts
+// calls it, and only while its switch is on (D-C119). The password goes from the input into the
 // request body and nowhere else: this module keeps no copy.
 import { handleUnauthorized, postJSON } from './session';
 

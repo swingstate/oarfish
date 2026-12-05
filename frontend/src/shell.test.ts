@@ -66,6 +66,7 @@ describe('navigation groups (specification 7.2)', () => {
       ['network', '#/network', 'system'],
       ['activity', '#/activity', 'system'],
       ['update', '#/update', 'system'],
+      ['settings', '#/settings', 'system'],
     ]);
   });
 });
@@ -86,6 +87,9 @@ function stubApi(healthz: () => Response | Promise<Response>) {
 describe('language switch in the shell', () => {
   beforeEach(() => FakeEventSource.reset());
 
+  // Since SET1 the switch is on the settings page (D-C77 item 3).
+  beforeEach(() => (location.hash = '#/settings'));
+
   it('switches the whole interface and html lang without a reload, and remembers only the code', async () => {
     await stubApi(() => new Response(JSON.stringify({ status: 'ok', version: 'v1.2.3', pid: 7 })));
     render(App);
@@ -105,7 +109,7 @@ describe('language switch in the shell', () => {
     expect(screen.getByRole('link', { name: 'Device' })).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Language' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'English' }).getAttribute('aria-pressed')).toBe('true');
-    expect(document.title).toBe('Dashboard · Oarfish');
+    expect(document.title).toBe('Settings · Oarfish');
     expect((await screen.findByTestId('version')).textContent).toBe('Version v1.2.3');
     expect(localStorage.getItem(LANG_KEY)).toBe('en');
     expect(localStorage.length).toBe(1);
@@ -115,10 +119,11 @@ describe('language switch in the shell', () => {
     expect(screen.getByRole('link', { name: 'Gerät' })).toBeTruthy();
   });
 
-  it('is reachable with the keyboard: native buttons in tab order, after the navigation', async () => {
+  it('is not in the sidebar any more; on the settings page it is reachable with the keyboard, after the navigation', async () => {
     await stubApi(() => new Response('{}', { status: 500 }));
     render(App);
     await screen.findByRole('navigation', { name: t.navLabel });
+    expect(screen.getByRole('button', { name: 'Deutsch' }).closest('header')).toBeNull();
     const focusable = Array.from(document.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), summary'));
     const names = focusable.map((e) => e.textContent?.trim());
     expect(names.indexOf('Gerät')).toBeLessThan(names.indexOf('Deutsch'));
@@ -187,7 +192,7 @@ describe('version line', () => {
   });
 });
 
-describe('what the frontend must not call yet (ADR 0010, A11.1, D-C68; G6.8)', () => {
+describe('the update notice route (ADR 0010, A11.1, D-C68, D-C119)', () => {
   function sources(dir: string, out: string[] = []): string[] {
     for (const name of readdirSync(dir)) {
       const path = join(dir, name);
@@ -197,21 +202,11 @@ describe('what the frontend must not call yet (ADR 0010, A11.1, D-C68; G6.8)', (
     return out;
   }
 
-  // Since G6.8 the update page uses the four update routes. The notice route
-  // stays unused until a user-visible off switch exists.
-  it('never names the update notice route in the frontend sources, not even in parts', () => {
-    const root = join(import.meta.dirname, '..');
-    const files = [...sources(import.meta.dirname), join(root, 'index.html')];
-    let updateClients = 0;
-    for (const file of files) {
-      const text = readFileSync(file, 'utf8');
-      expect(text, file).not.toMatch(/update\/notice|updateNotice|\/notice\b/);
-      if (text.includes('/api/v1/update')) {
-        updateClients++;
-        expect(text, file).not.toMatch(/['"`]notice['"`]/);
-      }
-    }
-    // The client and the development scenario mode name the update routes.
-    expect(updateClients).toBeGreaterThan(0);
+  // One module calls it, and only while the switch is on (UpdateNotice.test.ts).
+  it('is named by one module only (and by the development scenario mode)', () => {
+    const named = sources(import.meta.dirname)
+      .filter((file) => !file.includes('/dev/'))
+      .filter((file) => readFileSync(file, 'utf8').includes('/api/v1/update/notice'));
+    expect(named.map((f) => f.slice(import.meta.dirname.length + 1))).toEqual(['lib/updateNotice.svelte.ts']);
   });
 });

@@ -1,0 +1,293 @@
+// The page Einstellungen (SET1; docs/UI.md, "Settings page"): every state and
+// refusal of the settings API, the countdown, the notice of a change that was
+// taken back, language, the switch of the update notice, About.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import Settings from './Settings.svelte';
+import { adminAnswered, adminAsked } from '../lib/admin.svelte';
+import { adoptAdmin, clearAdmin } from '../lib/adminState.svelte';
+import { textOf } from '../lib/harness.fake';
+import { de, en, t } from '../lib/i18n';
+import { setLang } from '../lib/lang.svelte';
+import { colonHex, lanUrl, type SettingsView } from '../lib/settings';
+import { aboutBuild, certHex, keyHex, lanOff, lanOn, lanOnFromLan, rolledBack, waiting } from '../lib/settings.fixtures';
+import { clearUpdateNotice, noticeVersion } from '../lib/updateNotice.svelte';
+
+type Reply = SettingsView | { status: number; code: string } | 'network';
+
+let current: SettingsView;
+let sent: { method: string; url: string; body: unknown }[];
+let replies: Reply[];
+let reads: number;
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+function serve(state: SettingsView, ...next: Reply[]): void {
+  current = state;
+  replies = next;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      if (url === '/api/v1/about') return json(aboutBuild);
+      if (url === '/api/v1/update/notice') return json({ schema_version: 1, installed_version: 'v0.0.0', available: { version: 'v9.9.9', channel: 'stable' } });
+      if (method === 'GET') {
+        reads++;
+        return json(current);
+      }
+      sent.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      const r = replies.shift() ?? current;
+      if (r === 'network') throw new TypeError('offline');
+      if ('status' in r) return json({ error: { code: r.code } }, r.status);
+      current = r;
+      return json(r);
+    }),
+  );
+}
+
+async function open(state: SettingsView, ...next: Reply[]): Promise<void> {
+  serve(state, ...next);
+  render(Settings);
+  await screen.findByTestId('lan-addresses').catch(() => undefined);
+  await waitFor(() => expect(screen.queryByText(t.setLoading)).toBeNull());
+}
+
+const button = (name: string) => screen.getByRole('button', { name });
+const press = (name: string) => fireEvent.click(button(name));
+const message = async () => (await screen.findByTestId('lan-message')).textContent?.trim();
+
+beforeEach(() => {
+  sent = [];
+  reads = 0;
+  adoptAdmin({ open: true, remaining_seconds: 900 });
+});
+
+afterEach(() => {
+  cleanup();
+  clearAdmin();
+  clearUpdateNotice();
+  setLang('de');
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('settings page: LAN access', () => {
+  it('off: the state, the hint and the switch; no address and no fingerprint', async () => {
+    await open(lanOff, waiting('lan_on', lanOn));
+    expect(screen.getByRole('heading', { level: 1, name: de.settingsTitle })).toBeTruthy();
+    expect(screen.getByText(de.setLanOffHint)).toBeTruthy();
+    expect(screen.queryByTestId('lan-addresses')).toBeNull();
+    expect(screen.queryByTestId('cert-fingerprint')).toBeNull();
+    await press(de.setLanSwitchOn);
+    await screen.findByTestId('pending');
+    expect(sent).toEqual([{ method: 'POST', url: '/api/v1/settings', body: { op: 'set_lan', lan: 'on' } }]);
+  });
+
+  it('on: the addresses and both fingerprints in upper case with colons', async () => {
+    await open(lanOn);
+    const shown = Array.from(screen.getByTestId('lan-addresses').querySelectorAll('li'), (li) => li.textContent?.trim());
+    expect(shown).toEqual([lanUrl('192.0.2.7'), lanUrl('fd00::7')]);
+    expect(textOf('cert-fingerprint')).toBe(colonHex(certHex));
+    expect(textOf('cert-fingerprint')).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+    expect(textOf('key-fingerprint')).toBe(colonHex(keyHex));
+    expect(button(de.setLanSwitchOff)).toBeTruthy();
+    expect(button(de.setCertNew)).toBeTruthy();
+    expect(screen.queryByTestId('lan-off-path')).toBeNull();
+  });
+
+  it('from the local network: switching off is not offered and one sentence says why', async () => {
+    await open(lanOnFromLan);
+    expect(screen.queryByRole('button', { name: de.setLanSwitchOff })).toBeNull();
+    expect(textOf('lan-off-path')).toBe(de.setLanOffPath);
+  });
+
+  it('a change asks for the administration mode first; cancelled means nothing is sent', async () => {
+    clearAdmin();
+    await open(lanOff);
+    await press(de.setLanSwitchOn);
+    await waitFor(() => expect(adminAsked()).toBe(true));
+    adminAnswered(false);
+    await waitFor(() => expect((button(de.setLanSwitchOn) as HTMLButtonElement).disabled).toBe(false));
+    expect(sent).toEqual([]);
+  });
+
+  it('admin_required opens the dialog again; when it is still refused, a sentence says so', async () => {
+    const refused = { status: 403, code: 'admin_required' };
+    await open(lanOff, refused, refused);
+    await press(de.setLanSwitchOn);
+    await waitFor(() => expect(adminAsked()).toBe(true));
+    adoptAdmin({ open: true, remaining_seconds: 900 });
+    adminAnswered(true);
+    expect(await message()).toBe(de.setErrAdmin);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('pending: the seconds left count down, confirm keeps the change', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open(waiting('lan_on', lanOn, 175), lanOn);
+    expect(textOf('countdown')).toBe(de.setPendingSeconds.replace('{seconds}', '175'));
+    expect(screen.getByText(de.setPendingRule)).toBeTruthy();
+    // No other change while one waits.
+    expect(screen.queryByRole('button', { name: de.setCertNew })).toBeNull();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(textOf('countdown')).toBe(de.setPendingSeconds.replace('{seconds}', '170'));
+    await press(de.setConfirm);
+    expect(await message()).toBe(de.setConfirmed);
+    expect(sent).toEqual([{ method: 'POST', url: '/api/v1/settings/confirm', body: {} }]);
+    expect(screen.queryByTestId('pending')).toBeNull();
+  });
+
+  it('when the time is over the page reads the state again and shows what was taken back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open(waiting('lan_on', lanOn, 2));
+    current = rolledBack;
+    const before = reads;
+    await vi.advanceTimersByTimeAsync(3000);
+    await screen.findByTestId('rollback-notice');
+    expect(reads).toBe(before + 1);
+    expect(screen.queryByTestId('pending')).toBeNull();
+  });
+
+  it('a waiting LAN off cannot be confirmed from the local network', async () => {
+    await open(waiting('lan_off', { ...lanOff, from_lan: true, lan_off_available: false }));
+    expect(screen.queryByRole('button', { name: de.setConfirm })).toBeNull();
+    expect(textOf('confirm-path')).toBe(de.setConfirmElsewhere);
+  });
+
+  it('new certificate: a confirmation first, then the new fingerprints to compare', async () => {
+    const next = waiting('certificate', { ...lanOn, cert_sha256: keyHex, key_sha256: certHex });
+    await open(lanOn, next);
+    await press(de.setCertNew);
+    expect(textOf('cert-confirm')).toContain(de.setCertWarning);
+    expect(textOf('cert-confirm')).not.toContain(de.setCertFromLan);
+    expect(sent).toEqual([]);
+    await press(de.setCertMake);
+    await screen.findByTestId('pending');
+    expect(sent[0]?.body).toEqual({ op: 'new_certificate' });
+    expect(textOf('pending')).toContain(de.setCertCompare);
+    expect(textOf('cert-fingerprint')).toBe(colonHex(keyHex));
+  });
+
+  it('new certificate from the local network: the lost answer is explained, not shown as a failure to answer', async () => {
+    await open(lanOnFromLan, 'network');
+    await press(de.setCertNew);
+    expect(textOf('cert-confirm')).toContain(de.setCertFromLan);
+    await press(de.setCertMake);
+    expect(await message()).toBe(de.setCertConnectionEnded);
+  });
+
+  it('cancel closes the certificate confirmation without a request', async () => {
+    await open(lanOn);
+    await press(de.setCertNew);
+    await press(de.setCancel);
+    expect(screen.queryByTestId('cert-confirm')).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
+  it.each([
+    ['path_required', 409, 'setErrPath'],
+    ['change_pending', 409, 'setErrPending'],
+    ['already_in_state', 409, 'setErrAlready'],
+    ['lan_off', 409, 'setErrLanOff'],
+    ['apply_failed', 500, 'setErrApply'],
+    ['io_error', 500, 'setErrStorage'],
+    ['settings_unavailable', 503, 'setErrUnavailable'],
+    ['something_new', 500, 'setErrUnknown'],
+  ] as const)('the refusal %s has its sentence, as an alert, and the state is read again', async (code, status, key) => {
+    await open(lanOff, { status, code });
+    const before = reads;
+    await press(de.setLanSwitchOn);
+    expect(await message()).toBe(de[key]);
+    expect(screen.getByTestId('lan-message').getAttribute('role')).toBe('alert');
+    await waitFor(() => expect(reads).toBe(before + 1));
+  });
+
+  it('nothing_pending on confirm says so', async () => {
+    await open(waiting('lan_on', lanOn), { status: 409, code: 'nothing_pending' });
+    await press(de.setConfirm);
+    expect(await message()).toBe(de.setErrNothingPending);
+  });
+
+  it('no answer to a change', async () => {
+    await open(lanOff, 'network');
+    await press(de.setLanSwitchOn);
+    expect(await message()).toBe(de.setErrNetwork);
+  });
+
+  it('a state that cannot be read, or has another shape, is a load error with a retry', async () => {
+    serve({ ...lanOff, schema_version: 2 } as unknown as SettingsView);
+    render(Settings);
+    await screen.findByRole('button', { name: de.dashboardRetry });
+    current = lanOff;
+    await press(de.dashboardRetry);
+    await screen.findByRole('button', { name: de.setLanSwitchOn });
+  });
+});
+
+describe('settings page: the notice of a change that was taken back', () => {
+  it('shows the kind and the time, and dismisses it', async () => {
+    await open(rolledBack, lanOff);
+    expect(textOf('rollback-notice')).toContain(de.setKindLanOn);
+    expect(textOf('rollback-notice')).toMatch(/2027/);
+    await press(de.setDismiss);
+    await waitFor(() => expect(screen.queryByTestId('rollback-notice')).toBeNull());
+    expect(sent).toEqual([{ method: 'DELETE', url: '/api/v1/settings/notice', body: undefined }]);
+  });
+
+  it('keeps it when it cannot be removed', async () => {
+    await open(rolledBack, { status: 500, code: 'io_error' });
+    await press(de.setDismiss);
+    expect(await message()).toBe(de.setErrStorage);
+    expect(screen.getByTestId('rollback-notice')).toBeTruthy();
+  });
+});
+
+describe('settings page: language, update notice, About', () => {
+  const box = () => screen.getByRole('checkbox', { name: t.setNoticeSwitch }) as HTMLInputElement;
+
+  it('has the language switch, and the page follows it', async () => {
+    await open(lanOn);
+    await fireEvent.click(button('English'));
+    expect(screen.getByRole('heading', { level: 1, name: en.settingsTitle })).toBeTruthy();
+    expect(button(en.setLanSwitchOff)).toBeTruthy();
+  });
+
+  it('switches the update notice off and on without the administration mode', async () => {
+    clearAdmin();
+    await open(lanOff, { ...lanOff, update_notice: 'off' }, lanOff);
+    expect(box().checked).toBe(true);
+    await fireEvent.click(box());
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.body).toEqual({ op: 'set_update_notice', update_notice: 'off' });
+    expect(adminAsked()).toBe(false);
+    expect(box().checked).toBe(false);
+    await fireEvent.click(box());
+    await waitFor(() => expect(noticeVersion()).toBe('v9.9.9'));
+    expect(sent[1]?.body).toEqual({ op: 'set_update_notice', update_notice: 'on' });
+  });
+
+  it('a refused switch goes back and says why', async () => {
+    await open(lanOff, { status: 500, code: 'io_error' });
+    await fireEvent.click(box());
+    await screen.findByText(de.setErrStorage);
+    expect(box().checked).toBe(true);
+  });
+
+  it('About shows version, commit and the release key id', async () => {
+    await open(lanOff);
+    await waitFor(() => expect(textOf('about-keys')).toBe('0123456789ABCDEF'));
+    expect(screen.getByText(aboutBuild.version)).toBeTruthy();
+    expect(screen.getByText(aboutBuild.commit)).toBeTruthy();
+  });
+
+  it('has one h1, a named region per card and native, named controls', async () => {
+    await open(lanOn);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    for (const name of [de.setLanHeading, de.langLabel, de.setNoticeHeading, de.setAboutHeading]) {
+      expect(screen.getByRole('region', { name })).toBeTruthy();
+    }
+    for (const control of document.querySelectorAll('button, input')) {
+      expect(control.getAttribute('tabindex')).toBeNull();
+    }
+  });
+});

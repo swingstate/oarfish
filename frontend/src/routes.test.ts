@@ -4,12 +4,12 @@ import { icons } from './lib/icons.fake';
 import { routeFromHash, routes, type Route } from './routes';
 
 describe('navigation list', () => {
-  it('lists Dashboard first, then Gerät, then Speicher in Workload, then Netzwerk, Aktivität and Update in System, and the account page outside it', () => {
+  it('lists Dashboard first, then Gerät, then Speicher in Workload, then Netzwerk, Aktivität, Update and Einstellungen in System, and the account page outside it', () => {
     const nav = routes.filter((r) => r.nav !== false);
-    expect(nav.map((r) => r.id)).toEqual(['dashboard', 'device', 'storage', 'network', 'activity', 'update']);
-    expect(nav.map((r) => de[r.labelKey])).toEqual(['Dashboard', 'Gerät', 'Speicher', 'Netzwerk', 'Aktivität', 'Update']);
-    expect(nav.map((r) => en[r.labelKey])).toEqual(['Dashboard', 'Device', 'Storage', 'Network', 'Activity', 'Update']);
-    expect(nav.map((r) => r.group)).toEqual([undefined, undefined, 'workload', 'system', 'system', 'system']);
+    expect(nav.map((r) => r.id)).toEqual(['dashboard', 'device', 'storage', 'network', 'activity', 'update', 'settings']);
+    expect(nav.map((r) => de[r.labelKey])).toEqual(['Dashboard', 'Gerät', 'Speicher', 'Netzwerk', 'Aktivität', 'Update', 'Einstellungen']);
+    expect(nav.map((r) => en[r.labelKey])).toEqual(['Dashboard', 'Device', 'Storage', 'Network', 'Activity', 'Update', 'Settings']);
+    expect(nav.map((r) => r.group)).toEqual([undefined, undefined, 'workload', 'system', 'system', 'system', 'system']);
     expect(nav.find((r) => r.id === 'storage')?.icon).toBe('drive');
     expect(routeFromHash('#/storage').id).toBe('storage');
     expect(nav.find((r) => r.id === 'activity')?.icon).toBe('activity');

@@ -1,0 +1,350 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import Badge from '../components/Badge.svelte';
+  import Card from '../components/Card.svelte';
+  import EmptyState from '../components/EmptyState.svelte';
+  import FormMessage from '../components/FormMessage.svelte';
+  import KeyValueList from '../components/KeyValueList.svelte';
+  import LanguageSwitch from '../components/LanguageSwitch.svelte';
+  import Notice from '../components/Notice.svelte';
+  import PageHeader from '../components/PageHeader.svelte';
+  import { withAdmin } from '../lib/admin.svelte';
+  import { formatDateTime } from '../lib/format';
+  import { fmt, t } from '../lib/i18n';
+  import {
+    colonHex,
+    confirmChange,
+    dismissNotice,
+    fetchAbout,
+    fetchSettings,
+    lanUrl,
+    newCertificate,
+    setLan,
+    setUpdateNotice,
+    type About,
+    type ChangeKind,
+    type ChangeResult,
+    type SettingsView,
+  } from '../lib/settings';
+  import { settingsErrorText } from '../lib/settingsErrors';
+  import type { KeyValueItem, Tone } from '../lib/ui';
+  import { askUpdateNotice, clearUpdateNotice } from '../lib/updateNotice.svelte';
+
+  // SET1 (ADR 0012 N8, D-C119; docs/UI.md, "Settings page"). A change of the
+  // network side runs in the administration mode and waits for its
+  // confirmation; the service keeps the timer. The page only counts the seconds
+  // down and reads the state again when they are over. No polling otherwise.
+  let phase = $state<'loading' | 'error' | 'ready'>('loading');
+  let view = $state<SettingsView | null>(null);
+  let about = $state<About | null>(null);
+  let aboutFailed = $state(false);
+
+  let busy = $state(false);
+  let confirmCert = $state(false);
+  let message = $state<{ text: string; tone: Tone; seq: number } | null>(null);
+  let noticeMessage = $state<{ text: string; seq: number } | null>(null);
+  let seq = 0;
+
+  let deadline = 0;
+  let now = $state(Date.now());
+  let ticker: ReturnType<typeof setInterval> | undefined;
+  let alive = true;
+
+  const pending = $derived(view?.pending ?? null);
+  const secondsLeft = $derived(pending ? Math.max(0, Math.ceil((deadline - now) / 1000)) : 0);
+  // A LAN off cannot be confirmed from the local network (ADR 0012 A5).
+  const canConfirm = $derived(pending !== null && !(pending.kind === 'lan_off' && view?.from_lan));
+
+  function stopTicker(): void {
+    if (ticker !== undefined) clearInterval(ticker);
+    ticker = undefined;
+  }
+
+  function adopt(v: SettingsView): void {
+    view = v;
+    stopTicker();
+    if (!v.pending) return;
+    now = Date.now();
+    deadline = now + v.pending.remaining_seconds * 1000;
+    ticker = setInterval(() => {
+      now = Date.now();
+      if (now < deadline) return;
+      stopTicker();
+      void load();
+    }, 1000);
+  }
+
+  async function load(): Promise<void> {
+    if (view === null) phase = 'loading';
+    const r = await fetchSettings();
+    if (!alive || (!r.ok && r.kind === 'session')) return;
+    if (!r.ok) {
+      // After a change the device may be briefly out of reach: what is shown stays.
+      if (view === null) phase = 'error';
+      else say(t.setReadFailed, 'warning');
+      return;
+    }
+    adopt(r.value);
+    phase = 'ready';
+  }
+
+  async function loadAbout(): Promise<void> {
+    const r = await fetchAbout();
+    if (!alive) return;
+    if (r.ok) about = r.value;
+    else aboutFailed = true;
+  }
+
+  function say(text: string, tone: Tone): void {
+    message = { text, tone, seq: ++seq };
+  }
+
+  /** Runs a change in the administration mode and shows what came of it. */
+  async function run(action: () => Promise<ChangeResult>, kind: ChangeKind | 'confirm'): Promise<void> {
+    if (busy) return;
+    busy = true;
+    message = null;
+    const r = await withAdmin(action, (x) => !x.ok && x.code === 'admin_required');
+    if (!alive) return;
+    busy = false;
+    if (r === null) return;
+    confirmCert = false;
+    if (r.ok) {
+      adopt(r.view);
+      if (kind === 'confirm') say(t.setConfirmed, 'success');
+      return;
+    }
+    // A new certificate and LAN off end the connections of the local network, and
+    // with them possibly the answer to this very request.
+    if (r.code === 'network' && view?.from_lan && kind === 'certificate') {
+      say(t.setCertConnectionEnded, 'warning');
+      return;
+    }
+    say(settingsErrorText(r.code), 'critical');
+    if (r.code !== 'network') await load();
+  }
+
+  async function dismiss(): Promise<void> {
+    const r = await dismissNotice();
+    if (!alive) return;
+    if (r.ok) adopt(r.view);
+    else say(settingsErrorText(r.code), 'critical');
+  }
+
+  async function switchNotice(event: Event): Promise<void> {
+    const box = event.currentTarget as HTMLInputElement;
+    const on = box.checked;
+    noticeMessage = null;
+    const r = await setUpdateNotice(on);
+    if (!alive) return;
+    if (!r.ok) {
+      box.checked = !on;
+      noticeMessage = { text: settingsErrorText(r.code), seq: ++seq };
+      return;
+    }
+    adopt(r.view);
+    if (on) void askUpdateNotice();
+    else clearUpdateNotice();
+  }
+
+  const kindText = (k: ChangeKind): string => (k === 'lan_on' ? t.setKindLanOn : k === 'lan_off' ? t.setKindLanOff : t.setKindCertificate);
+
+  const aboutItems = $derived<KeyValueItem[]>(
+    about
+      ? [
+          { label: t.setAboutVersion, value: about.version, mono: true },
+          { label: t.setAboutCommit, value: about.commit, mono: true },
+          { label: t.setAboutBuilt, value: formatDateTime(about.build_date) },
+          { label: t.setAboutArch, value: about.architecture || null, mono: true },
+          { label: t.setAboutProfile, value: about.board_profile || null, mono: true },
+          { label: t.setAboutKeys, value: about.release_keys.join(', ') || null, mono: true, testid: 'about-keys' },
+        ]
+      : [],
+  );
+
+  onMount(() => {
+    void load();
+    void loadAbout();
+    return () => {
+      alive = false;
+      stopTicker();
+    };
+  });
+</script>
+
+<!-- A line may break after a colon, never inside a pair; the text stays one string. -->
+{#snippet fingerprint(hex: string)}{#each colonHex(hex).split(':') as pair, i}{#if i > 0}:<wbr />{/if}{pair}{/each}{/snippet}
+
+<PageHeader title={t.settingsTitle} />
+
+<div data-testid="settings-page" class="stack">
+  {#if view?.notice}
+    <Notice tone="warning" data-testid="rollback-notice">
+      <p>{fmt('setRolledBack', { change: kindText(view.notice.kind), time: formatDateTime(view.notice.at) ?? view.notice.at })}</p>
+      <div><button type="button" onclick={() => void dismiss()}>{t.setDismiss}</button></div>
+    </Notice>
+  {/if}
+
+  <div class="card-grid">
+    <Card id="lan" title={t.setLanHeading} icon="network" wide data-testid="lan-card">
+      {#if view === null}
+        {#if phase === 'error'}
+          <EmptyState compact icon="warning" tone="warning" title={t.setLoadError} role="alert">
+            <button type="button" onclick={() => void load()}>{t.dashboardRetry}</button>
+          </EmptyState>
+        {:else}
+          <EmptyState compact icon="clock" title={t.setLoading} role="status" />
+        {/if}
+      {:else}
+        <p class="line">
+          <span>{t.setLanState}</span>
+          <Badge tone={view.lan === 'on' ? 'success' : 'neutral'}>{view.lan === 'on' ? t.setOn : t.setOff}</Badge>
+        </p>
+
+        {#if view.lan === 'on'}
+          <section class="block" aria-labelledby="set-addresses">
+            <h3 id="set-addresses">{t.setAddresses}</h3>
+            <ul data-testid="lan-addresses">
+              {#each view.addresses as address (address)}
+                <li class="num">{lanUrl(address)}</li>
+              {:else}
+                <li class="secondary">{t.setNoAddress}</li>
+              {/each}
+            </ul>
+          </section>
+          {#if view.cert_sha256}
+            <section class="block" aria-labelledby="set-fingerprints">
+              <h3 id="set-fingerprints">{t.setFingerprints}</h3>
+              <dl>
+                <dt>{t.setCertFingerprint}</dt>
+                <dd class="num" data-testid="cert-fingerprint">{@render fingerprint(view.cert_sha256)}</dd>
+                <dt>{t.setKeyFingerprint}</dt>
+                <dd class="num" data-testid="key-fingerprint">{@render fingerprint(view.key_sha256)}</dd>
+              </dl>
+            </section>
+          {/if}
+        {/if}
+
+        {#if pending}
+          <div class="block pending" data-testid="pending">
+            <h3>{fmt('setPendingHeading', { change: kindText(pending.kind) })}</h3>
+            <p data-testid="countdown">{fmt('setPendingSeconds', { seconds: secondsLeft })}</p>
+            <p>{t.setPendingRule}</p>
+            {#if pending.kind === 'certificate'}<p>{t.setCertCompare}</p>{/if}
+            {#if canConfirm}
+              <div><button type="button" class="primary" disabled={busy} onclick={() => void run(() => confirmChange(), 'confirm')}>{t.setConfirm}</button></div>
+            {:else}
+              <p data-testid="confirm-path">{t.setConfirmElsewhere}</p>
+            {/if}
+          </div>
+        {:else if view.lan === 'off'}
+          <p class="secondary">{t.setLanOffHint}</p>
+          <div><button type="button" disabled={busy} onclick={() => void run(() => setLan(true), 'lan_on')}>{t.setLanSwitchOn}</button></div>
+        {:else if confirmCert}
+          <div class="block pending" data-testid="cert-confirm">
+            <p>{t.setCertWarning}</p>
+            {#if view.from_lan}<p>{t.setCertFromLan}</p>{/if}
+            <div class="actions">
+              <button type="button" class="primary" disabled={busy} onclick={() => void run(() => newCertificate(), 'certificate')}>{t.setCertMake}</button>
+              <button type="button" disabled={busy} onclick={() => (confirmCert = false)}>{t.setCancel}</button>
+            </div>
+          </div>
+        {:else}
+          <div class="actions">
+            {#if view.lan_off_available}
+              <button type="button" disabled={busy} onclick={() => void run(() => setLan(false), 'lan_off')}>{t.setLanSwitchOff}</button>
+            {/if}
+            <button type="button" disabled={busy} onclick={() => (confirmCert = true)}>{t.setCertNew}</button>
+          </div>
+          {#if !view.lan_off_available}<p class="secondary" data-testid="lan-off-path">{t.setLanOffPath}</p>{/if}
+        {/if}
+
+        {#if message}
+          {#key message.seq}<FormMessage tone={message.tone} testid="lan-message"><p>{message.text}</p></FormMessage>{/key}
+        {/if}
+      {/if}
+    </Card>
+
+    <Card id="language" title={t.langLabel} icon="user">
+      <LanguageSwitch />
+      <p class="secondary">{t.setLangHint}</p>
+    </Card>
+
+    <Card id="update-notice" title={t.setNoticeHeading} icon="update">
+      {#if view}
+        <label class="check">
+          <input type="checkbox" checked={view.update_notice === 'on'} onchange={switchNotice} />
+          <span>{t.setNoticeSwitch}</span>
+        </label>
+        <p class="secondary">{t.setNoticeHint}</p>
+        {#if noticeMessage}
+          {#key noticeMessage.seq}<FormMessage tone="critical"><p>{noticeMessage.text}</p></FormMessage>{/key}
+        {/if}
+      {:else}
+        <p class="secondary">{phase === 'error' ? t.setLoadError : t.setLoading}</p>
+      {/if}
+    </Card>
+
+    <Card id="about" title={t.setAboutHeading} icon="info" wide>
+      {#if about}
+        <KeyValueList items={aboutItems} />
+        <p class="secondary">{t.setAboutKeysNote}</p>
+      {:else}
+        <p class="secondary">{aboutFailed ? t.setAboutError : t.setLoading}</p>
+      {/if}
+    </Card>
+  </div>
+</div>
+
+<style>
+  .line,
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    margin: 0;
+  }
+
+  .block {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  h3 {
+    font-size: var(--text-md);
+  }
+
+  dt,
+  .secondary {
+    color: var(--color-text-secondary);
+  }
+
+  /* A fingerprint has no spaces: it breaks between any two characters. */
+  dd,
+  li {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .pending {
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+  }
+
+  .check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--target-min);
+  }
+
+  .check input {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex: none;
+  }
+</style>
