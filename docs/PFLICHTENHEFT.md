@@ -2,9 +2,9 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.9
+- Dokumentversion: 0.4.10
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101 in `docs/ROADMAP.md`)
-- Stand: 29. November 2026
+- Stand: 5. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
 - Produktfokus: Single-Board-Computer, Edge-Geräte und kleine Linux-Appliances
 - Initial verifizierte Plattform: Raspberry Pi Zero 2 W mit Raspberry Pi OS Lite 64-bit
@@ -681,7 +681,11 @@ Eine Funktion gilt erst dann als fertig, wenn:
 | `/opt/oarfish/components/active`, `/opt/oarfish/components/known-good` | Atomare Symlinks auf je einen Komponentensatz: `active` für Binärdatei sowie Socket- und Dienst-Unit des Helpers, `known-good` für die Recover-Unit und deren Binärdatei. Beide sind unabhängig von `current` (ADR 0010, U15). |
 | `/etc/oarfish/config.json` | Validierte Hauptkonfiguration. |
 | `/etc/oarfish/secrets/` | Restriktiv geschützte Secrets, die der Betreiber bereitstellt; der Dienst liest sie nur. |
-| `/var/lib/oarfish/` | Pluginzustand, Profile und kleine persistente Daten, auch alle vom Dienst geschriebenen Geheimnisse und Zustände (Administratorkonto, Setup-Token, Auditdatei), weil der Dienst unter `/etc` nicht schreiben kann (`ProtectSystem=strict`), sowie Einstellungen, Verlaufsschnappschuss und TLS-Zertifikat samt Schlüssel (Rechte 0600). Einstellungen, Verlaufsschnappschuss und Zertifikat sind beschlossen, aber noch nicht umgesetzt; ihr Entwurf steht aus (H1, D-D10). |
+| `/var/lib/oarfish/` | Pluginzustand, Profile und kleine persistente Daten, auch alle vom Dienst geschriebenen Geheimnisse und Zustände (Administratorkonto, Setup-Token, Auditdatei), weil der Dienst unter `/etc` nicht schreiben kann (`ProtectSystem=strict`), sowie Einstellungen, Verlaufsschnappschuss und TLS-Zertifikat samt Schlüssel (Rechte 0600). Der Verlaufsschnappschuss ist beschlossen, aber noch nicht umgesetzt. |
+| `/var/lib/oarfish/settings.json` | Vom Dienst geschriebene Einstellung für den LAN-Zugriff (0600, ADR 0012 N8); der Installer schreibt sie als Dienstbenutzer. |
+| `/var/lib/oarfish/tls/` | Selbst erzeugtes Zertifikat und Schlüssel des Dienstes (Ordner 0700, Dateien 0600, ADR 0012 N3). |
+| `/var/lib/oarfish-broker/` | Root-eigener Zustand des Privilege Broker (0700): Passwort-Verifier, Betriebsprotokoll, Auftrags- und Ergebnisordner der Worker (ADR 0014). |
+| `/run/oarfish-broker/` | Flüchtiger Zustand des Privilege Broker, darunter die Freigaben des Administrationsmodus (`grants/`, 0700). |
 | `/var/lib/oarfish-update/` | Root-eigener Zustand des Update Helpers (D-C58, ADR 0010); der unprivilegierte Dienst kann ihn nicht ändern. |
 | `/var/cache/oarfish/` | Wiederherstellbare Caches und Release-Downloads. |
 | `/run/oarfish/` | Sockets, Locks und ephemere Zustände. |
@@ -1271,3 +1275,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.7 | 28. November 2026 | Abschnitt 14.2: N1 und ST1 kommen vor DB1, zusammen mit dem Korrekturschritt UF1, in einem Schritt (D-C104, Entscheidung des Eigentümers vom 27. November 2026). Keine Anforderung ändert sich. |
 | 0.4.8 | 28. November 2026 | Änderungen nach D-C105 (Entscheidungen des Eigentümers vom 28. November 2026): Abschnitt 4.1, ORB-ONB-003 und ORB-SEC-010 (der Installer schaltet den LAN-Zugriff über HTTPS standardmäßig ein, eine Installer-Option belässt Oarfish auf Loopback, Änderung in den Einstellungen mit Bestätigung, sonst Rücknahme); ORB-SEC-011: nur der Satz zur Bindung in der Abnahmespalte verweist jetzt auf ORB-SEC-010, die Anforderung ist unverändert; ORB-SEC-012 (Administrationsmodus von 15 Minuten; eine Zustandsabfrage ohne Argumente ist keine Root-Aktion, D-C108); Abschnitt 14.2 (Inhalt von DB1, D-D10 entschieden); Kopfzeile: Dokumentversion. ADR 0012 bis 0014 sind angenommen (D-C106 bis D-C108). Nichts davon ist umgesetzt oder auf einem Gerät verifiziert. |
 | 0.4.9 | 29. November 2026 | Abschnitt 9.3 (die Liste der gültigen Release-Schlüssel, ihre Signaturen und die Signatur des Komponentensatzes gehören ab TR1 zum Release) und 9.8 (Root-Schlüssel statt eines eingebetteten Release-Schlüssels, Komponentenschlüssel) nach ADR 0013 und D-C109; Kopfzeile: Dokumentversion und Stand. Der Code ist seit TR1a umgesetzt, es gibt noch keine Liste und keinen signierten Komponentensatz (TR1d). Nichts davon ist auf einem Gerät verifiziert. |
+| 0.4.10 | 5. Dezember 2026 | Abschnitt 8.2: `settings.json` und `tls/` sind umgesetzt und haben eigene Zeilen, neue Zeilen für die Ordner des Privilege Broker (`/var/lib/oarfish-broker/`, `/run/oarfish-broker/`); Kopfzeile: Dokumentversion und Stand. Beschreibt den Stand von `main`, keine geänderte Anforderung. |

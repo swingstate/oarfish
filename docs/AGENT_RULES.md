@@ -84,7 +84,7 @@ Read it in full at the start of every session. Every rule is a full sentence; wh
 7. Plugins need explicit capabilities. A plugin has none by default and receives only what it declares and the owner grants.
 8. Network reachability does not replace Oarfish authentication. A request from the local network is as unauthenticated as one from anywhere else until a session proves otherwise.
 9. The Docker socket and similar privileged APIs are not low-risk integrations. Access to them is equivalent to root and is treated and documented as such.
-10. The default listen address is `127.0.0.1:8484`. The binary refuses a listen address that is not a literal loopback address until the design for LAN access and HTTPS has been accepted.
+10. The default listen address is `127.0.0.1:8484`. The binary refuses a `-listen` address that is not a literal loopback address. Access from the local network exists only as the HTTPS listeners of [ADR 0012](adr/0012-lan-access-https.md), switched by the LAN setting (D-C105, D-C106).
 
 ## 6. Gate discipline
 

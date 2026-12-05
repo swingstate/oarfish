@@ -9,7 +9,7 @@
 #           checksums.txt.sig, manifest.json, the bundle, ...
 #   ROOTS   a roots file (release/oarfish-roots.pub, or a dry run's throwaway one)
 #   --allow-unsigned-set   accept a component set without a signature (set_number 0)
-#           and say "set not signed (dry run)"; only the dry run passes it
+#           and say "set not signed (dry run)"; no workflow passes it
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 command -v minisign >/dev/null || die "minisign not found"

@@ -535,7 +535,7 @@ With no browser tab open and nobody signed in for at least an hour (no session, 
 - **Sandbox.** `ReadOnlyPaths=/run` is set for the service, the broker and the helper, and each worked; in the service's mount namespace `/run` was read-only and `/run/oarfish` writable. `systemd-analyze security`: service 1.7, broker 0.9, helper 1.7, recover 1.7.
 - **Password change with the broker stopped (M3).** 503 `unavailable`; account file and verifier unchanged; the old password then signed in and opened the administration mode.
 - **Open:** whether a browser stops sending the device cookie after a certificate change; the cookie in Chrome and Firefox.
-- **Failure found, not fixed:** the audit entry of a rollback at start is dropped ([details](INSTALL.md#results-on-the-reference-device-tr1d-4)).
+- **Failure found, fixed in TR1-FIX3, not yet observed on the device:** the audit entry of a rollback at start was dropped ([details](INSTALL.md#results-on-the-reference-device-tr1d-4)).
 
 ## Verification status
 
