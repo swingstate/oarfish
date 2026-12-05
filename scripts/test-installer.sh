@@ -1385,23 +1385,33 @@ out_has "LAN access: off" || fail "the dry run does not name the value"
 [ ! -e "$R/var/lib/oarfish/settings.json" ] || fail "a dry run wrote the settings"
 R="$(new_root)"
 expect_ok "first installation without an option" "$R" "$TMP/inst-v1.sh" "$REL1"
-[ "$(settings_of "$R")" = '{"schema_version":2,"lan":"on"}' ] || fail "first installation: $(settings_of "$R")"
+[ "$(settings_of "$R")" = '{"schema_version":3,"lan":"on","update_notice":"on"}' ] || fail "first installation: $(settings_of "$R")"
 mode_is "$R/var/lib/oarfish/settings.json" rw------- || fail "settings.json is not 0600"
 pass "a first installation sets LAN on (0600)"
 expect_ok "--loopback-only" "$R" "$TMP/inst-v1.sh" "$REL1" --loopback-only
-[ "$(settings_of "$R")" = '{"schema_version":2,"lan":"off"}' ] || fail "--loopback-only: $(settings_of "$R")"
+[ "$(settings_of "$R")" = '{"schema_version":3,"lan":"off","update_notice":"on"}' ] || fail "--loopback-only: $(settings_of "$R")"
 expect_ok "a later run without an option keeps off" "$R" "$TMP/inst-v1.sh" "$REL1"
-[ "$(settings_of "$R")" = '{"schema_version":2,"lan":"off"}' ] || fail "an existing value was overwritten: $(settings_of "$R")"
+[ "$(settings_of "$R")" = '{"schema_version":3,"lan":"off","update_notice":"on"}' ] || fail "an existing value was overwritten: $(settings_of "$R")"
 pass "an existing value is kept without an option"
 expect_ok "--lan" "$R" "$TMP/inst-v1.sh" "$REL1" --lan
-[ "$(settings_of "$R")" = '{"schema_version":2,"lan":"on"}' ] || fail "--lan: $(settings_of "$R")"
+[ "$(settings_of "$R")" = '{"schema_version":3,"lan":"on","update_notice":"on"}' ] || fail "--lan: $(settings_of "$R")"
 printf '{"schema_version":2,"lan":"off","pending":{"kind":"lan_off","previous":"on"}}\n' > "$R/var/lib/oarfish/settings.json"
 expect_ok "a later run keeps a file it did not set, whatever it holds" "$R" "$TMP/inst-v1.sh" "$REL1"
 grep -q pending "$R/var/lib/oarfish/settings.json" || fail "the file was rewritten without an option"
 pass "without an option the file is left alone"
 printf '{"schema_version":1,"lan":"off"}\n' > "$R/var/lib/oarfish/settings.json"
 expect_ok "--lan replaces a file of the older schema" "$R" "$TMP/inst-v1.sh" "$REL1" --lan
-[ "$(settings_of "$R")" = '{"schema_version":2,"lan":"on"}' ] || fail "--lan over schema 1: $(settings_of "$R")"
+[ "$(settings_of "$R")" = '{"schema_version":3,"lan":"on","update_notice":"on"}' ] || fail "--lan over schema 1: $(settings_of "$R")"
+
+# The update notice is kept; a pending change and a rollback notice go with an option.
+printf '{"schema_version":3,"lan":"on","pending":{"kind":"lan_on","previous":"off"},"notice":{"kind":"certificate","at":"2026-01-01T00:00:00Z"},"update_notice":"off"}\n' > "$R/var/lib/oarfish/settings.json"
+expect_ok "--loopback-only keeps the update notice" "$R" "$TMP/inst-v1.sh" "$REL1" --loopback-only
+[ "$(settings_of "$R")" = '{"schema_version":3,"lan":"off","update_notice":"off"}' ] || fail "the update notice was not kept: $(settings_of "$R")"
+pass "the update notice is kept; pending and notice are dropped"
+before="$(ls -i "$R/var/lib/oarfish/settings.json" | awk '{print $1}')"
+expect_ok "the same value again" "$R" "$TMP/inst-v1.sh" "$REL1" --loopback-only
+[ "$(ls -i "$R/var/lib/oarfish/settings.json" | awk '{print $1}')" = "$before" ] || fail "an equal file was written again"
+pass "no write when the content does not change"
 
 # The service user writes it, and root does not follow a link there.
 R="$(new_root)"; ST="$(state_of "$R")"
@@ -1412,7 +1422,7 @@ R="$(new_root)"; ST="$(state_of "$R")"
 mkdir -p "$R/var/lib/oarfish"; echo victim > "$TMP/victim"; ln -s "$TMP/victim" "$R/var/lib/oarfish/settings.json"
 expect_ok "a link in the place of settings.json" "$R" "$TMP/inst-v1.sh" "$REL1" --lan
 [ "$(cat "$TMP/victim")" = victim ] || fail "the installer wrote through a link"
-[ ! -L "$R/var/lib/oarfish/settings.json" ] && [ "$(settings_of "$R")" = '{"schema_version":2,"lan":"on"}' ] || fail "the link was not replaced by the file"
+[ ! -L "$R/var/lib/oarfish/settings.json" ] && [ "$(settings_of "$R")" = '{"schema_version":3,"lan":"on","update_notice":"on"}' ] || fail "the link was not replaced by the file"
 pass "a link is replaced, never followed"
 
 # Output on a terminal: both fingerprints, the addresses, the three steps, the link after them.
