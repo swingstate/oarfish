@@ -78,6 +78,8 @@ type State struct {
 	LAN     bool
 	Pending *PendingView
 	Notice  *settings.Notice
+	// UpdateNotice says that the update notice is on (D-C119).
+	UpdateNotice bool
 }
 
 // Controller holds the setting and the one pending change.
@@ -122,6 +124,9 @@ func Open(cfg Config) (*Controller, error) {
 	if err != nil {
 		c.loadErr = err
 		cfg.Log("the settings file is not usable; LAN access stays off", "error", err.Error())
+		// A doubtful file switches no network side on, and that includes the
+		// automatic request of the update notice.
+		c.cur.UpdateNoticeOff = true
 		return c, nil
 	}
 	c.cur = st
@@ -148,7 +153,7 @@ func (c *Controller) rollBackAtStart(p *settings.Pending) {
 			c.cfg.Log("the old certificate could not be put back", "error", err.Error())
 		}
 	}
-	next := settings.Settings{LAN: p.PreviousLAN, Notice: &settings.Notice{Kind: p.Kind, At: c.cfg.Clock.Now()}}
+	next := settings.Settings{LAN: p.PreviousLAN, Notice: &settings.Notice{Kind: p.Kind, At: c.cfg.Clock.Now()}, UpdateNoticeOff: c.cur.UpdateNoticeOff}
 	if err := settings.Save(c.cfg.StateDir, next); err != nil {
 		// The record stays and the next start rolls back again. This run uses the
 		// previous value either way.
@@ -172,7 +177,7 @@ func newCorrelationID() string {
 func (c *Controller) State() State {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	st := State{LAN: c.cur.LAN, Notice: c.cur.Notice}
+	st := State{LAN: c.cur.LAN, Notice: c.cur.Notice, UpdateNotice: !c.cur.UpdateNoticeOff}
 	if l := c.live; l != nil {
 		rem := l.deadline.Sub(c.cfg.Clock.Now())
 		if rem < 0 {
@@ -209,7 +214,7 @@ func (c *Controller) SetLAN(w Who, on bool) error {
 		kind = settings.KindLANOff
 	}
 	prev := c.cur
-	next := settings.Settings{LAN: on, Pending: &settings.Pending{Kind: kind, PreviousLAN: prev.LAN}}
+	next := settings.Settings{LAN: on, Pending: &settings.Pending{Kind: kind, PreviousLAN: prev.LAN}, UpdateNoticeOff: prev.UpdateNoticeOff}
 	if err := settings.Save(c.cfg.StateDir, next); err != nil {
 		c.record(w, audit.SettingChanged, audit.Failed)
 		return ErrStorage
@@ -245,7 +250,7 @@ func (c *Controller) NewCertificate(w Who) error {
 		return ErrLANOff
 	}
 	prev := c.cur
-	next := settings.Settings{LAN: true, Pending: &settings.Pending{Kind: settings.KindCertificate, PreviousLAN: true}}
+	next := settings.Settings{LAN: true, Pending: &settings.Pending{Kind: settings.KindCertificate, PreviousLAN: true}, UpdateNoticeOff: prev.UpdateNoticeOff}
 	if err := settings.Save(c.cfg.StateDir, next); err != nil {
 		c.record(w, audit.SettingChanged, audit.Failed)
 		return ErrStorage
@@ -293,13 +298,13 @@ func (c *Controller) Confirm(w Who) error {
 		c.record(w, audit.SettingConfirmed, audit.PathRequired)
 		return ErrPathRequired
 	}
-	if err := settings.Save(c.cfg.StateDir, settings.Settings{LAN: c.cur.LAN}); err != nil {
+	if err := settings.Save(c.cfg.StateDir, settings.Settings{LAN: c.cur.LAN, UpdateNoticeOff: c.cur.UpdateNoticeOff}); err != nil {
 		c.record(w, audit.SettingConfirmed, audit.Failed)
 		return ErrStorage
 	}
 	l.timer.Stop()
 	c.live = nil
-	c.cur = settings.Settings{LAN: c.cur.LAN}
+	c.cur = settings.Settings{LAN: c.cur.LAN, UpdateNoticeOff: c.cur.UpdateNoticeOff}
 	if l.kind == settings.KindCertificate {
 		if err := c.cfg.Net.KeepKey(); err != nil {
 			c.cfg.Log("the old certificate could not be deleted", "error", err.Error())
@@ -329,7 +334,7 @@ func (c *Controller) expire(id uint64) {
 			c.cfg.Log("the old certificate could not be put back", "error", err.Error())
 		}
 	}
-	next := settings.Settings{LAN: l.previous, Notice: &settings.Notice{Kind: l.kind, At: c.cfg.Clock.Now()}}
+	next := settings.Settings{LAN: l.previous, Notice: &settings.Notice{Kind: l.kind, At: c.cfg.Clock.Now()}, UpdateNoticeOff: c.cur.UpdateNoticeOff}
 	if err := settings.Save(c.cfg.StateDir, next); err != nil {
 		// The pending record stays; the next start rolls back again.
 		c.cfg.Log("the rollback could not be written", "error", err.Error())
@@ -354,5 +359,25 @@ func (c *Controller) DismissNotice() error {
 		}
 	}
 	c.cur.Notice = nil
+	return nil
+}
+
+// SetUpdateNotice switches the update notice on or off (D-C119). It is not a
+// commit-confirmed change. The value it already has writes nothing (the medium
+// is an SD card). A change that waits keeps its record in the file.
+func (c *Controller) SetUpdateNotice(w Who, on bool) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.cur.UpdateNoticeOff == !on {
+		return nil
+	}
+	next := c.cur
+	next.UpdateNoticeOff = !on
+	if err := settings.Save(c.cfg.StateDir, next); err != nil {
+		c.record(w, audit.SettingChanged, audit.Failed)
+		return ErrStorage
+	}
+	c.cur = next
+	c.record(w, audit.SettingChanged, audit.Success)
 	return nil
 }

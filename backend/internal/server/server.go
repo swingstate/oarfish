@@ -32,6 +32,8 @@ type config struct {
 	power        *PowerConfig
 	admin        AdminMode
 	lan          func() LANStatus
+	lanInfo      func() LANInfo
+	about        *AboutConfig
 	settings     SettingsControl
 	views        *viewCounter
 }

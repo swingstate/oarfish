@@ -121,6 +121,8 @@ const (
 	TargetSystem Target = "system"
 	// TargetAdmin is the target of the administration mode (ADR 0014 S10).
 	TargetAdmin Target = "admin"
+	// TargetAbout is the target of GET /api/v1/about (SET1).
+	TargetAbout Target = "about"
 )
 
 // Result is the outcome. The set is closed.
@@ -284,7 +286,7 @@ var (
 	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
-		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true}
+		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true}
 	results = map[Result]bool{Success: true, InvalidCredentials: true, InvalidSetupToken: true, RateLimited: true,
 		WrongPassword: true, PolicyRejected: true, Failed: true, HostRejected: true, OriginRejected: true, CSRFFailed: true,
 		Busy: true, SignatureInvalid: true, ChecksumMismatch: true, ManifestInvalid: true, DowngradeRefused: true,

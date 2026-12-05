@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -246,4 +247,22 @@ func (g *ghClient) fetchURL(ctx context.Context, rawURL string, max int64) ([]by
 		return nil, fail(CodeTooLarge)
 	}
 	return readBounded(resp.Body, max)
+}
+
+// ReleaseKeyIDs are the ids of the valid release keys of the key list in
+// effect, sorted. It reads memory only.
+func (u *Updater) ReleaseKeyIDs() []string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	ids := []string{}
+	if u.keys.list == nil {
+		return ids
+	}
+	for _, k := range u.keys.list.Keys {
+		if k.Scope == relverify.ScopeRelease && !k.Revoked {
+			ids = append(ids, k.ID)
+		}
+	}
+	sort.Strings(ids)
+	return ids
 }

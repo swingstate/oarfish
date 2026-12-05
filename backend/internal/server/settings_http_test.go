@@ -429,3 +429,52 @@ func TestIndexNamesAScriptServedWithAJavaScriptType(t *testing.T) {
 		t.Fatalf("script: %d %q", js.Code, ct)
 	}
 }
+
+// SET1: the switch of the update notice is no root action; the body is strict.
+func TestUpdateNoticeSwitchRoute(t *testing.T) {
+	f := newSettingsFixture(t)
+	s := f.lanSession()
+	get := func() settingsView {
+		return settingsView_(t, f.send(s, true, http.MethodGet, "/api/v1/settings", ""))
+	}
+	if v := get(); v.UpdateNotice != "on" {
+		t.Fatalf("default %+v", v)
+	}
+	// No administration mode is open here.
+	rec := f.send(s, true, http.MethodPost, "/api/v1/settings", `{"op":"set_update_notice","update_notice":"off"}`)
+	if rec.Code != http.StatusOK || settingsView_(t, rec).UpdateNotice != "off" || get().UpdateNotice != "off" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	for _, body := range []string{
+		`{"op":"set_update_notice"}`,
+		`{"op":"set_update_notice","update_notice":"maybe"}`,
+		`{"op":"set_update_notice","update_notice":"on","lan":"on"}`,
+		`{"op":"set_lan","lan":"on","update_notice":"on"}`,
+		`{"op":"new_certificate","update_notice":"on"}`,
+	} {
+		expect(t, f.send(s, true, http.MethodPost, "/api/v1/settings", body), http.StatusBadRequest, "invalid_request")
+	}
+	expect(t, f.send(session{token: s.token, csrf: "wrong"}, true, http.MethodPost, "/api/v1/settings", `{"op":"set_update_notice","update_notice":"on"}`), http.StatusForbidden, "csrf_failed")
+}
+
+func TestSettingsViewShowsAddressesAndFingerprintsOnlyWithLANOn(t *testing.T) {
+	c := clocktest.New()
+	a := newTestAuth(t, c)
+	ctl, err := lanset.Open(lanset.Config{StateDir: a.stateDir, Clock: c, Net: &netStub{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := &settingsAPI{authAPI: authAPI{cfg: config{lanInfo: func() LANInfo {
+		return LANInfo{Addresses: []string{"192.0.2.7"}, CertSHA256: "aa", KeySHA256: "bb"}
+	}}}, c: ctl}
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/settings", nil)
+	if v := api.view(r); v.Addresses == nil || len(v.Addresses) != 0 || v.CertSHA256 != "" || v.KeySHA256 != "" {
+		t.Errorf("off: %+v", v)
+	}
+	if err := ctl.SetLAN(lanset.Who{User: "admin", CID: "0011223344556677"}, true); err != nil {
+		t.Fatal(err)
+	}
+	if v := api.view(r); len(v.Addresses) != 1 || v.CertSHA256 != "aa" || v.KeySHA256 != "bb" {
+		t.Errorf("on: %+v", v)
+	}
+}

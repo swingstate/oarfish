@@ -260,6 +260,7 @@ func TestRefusedHostIsRecordedWithTheFixedTarget(t *testing.T) {
 		"/api/v1/admin": "admin", "/api/v1/device": "device", "/api/v1/metrics": "metrics", "/api/v1/events": "events",
 		"/api/v1/update": "update", "/api/v1/update/notice": "update", "/api/v1/update/check": "update",
 		"/api/v1/update/apply": "update", "/api/v1/update/discard": "update",
+		"/api/v1/about":    "about",
 		"/api/v1/services": "services", "/api/v1/services/action": "services", "/api/v1/power": "power",
 		"/api/v1/nothing": "-", "/nothing": "-", "/": "-",
 	}

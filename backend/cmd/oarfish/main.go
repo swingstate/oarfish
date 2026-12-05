@@ -203,7 +203,8 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		srv = server.New(addr, server.NewHandler(web.Assets(),
 			server.WithDevice(dev), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
 			server.WithServices(svc), server.WithPower(power), server.WithAdmin(mode),
-			server.WithLAN(rt.Status), server.WithSettings(ctl)))
+			server.WithLAN(rt.Status), server.WithSettings(ctl), server.WithLANInfo(rt.Info),
+			server.WithAbout(server.AboutConfig{Architecture: res.Hardware.Arch, BoardProfile: res.Profile.ID, ReleaseKeys: upd.ReleaseKeyIDs})))
 		ln, err := net.Listen("tcp", addr)
 		if err != nil {
 			return err
