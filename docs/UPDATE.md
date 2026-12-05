@@ -127,6 +127,8 @@ When `state.json` is missing or unreadable, the helper rebuilds it (U7). The las
 
 The reason code is always shown as text under "Technische Einzelheiten".
 
+**The settings file and an older release.** A release before `v0.1.0-alpha.20` cannot read `settings.json` of schema 3 and then starts with LAN access off (fail-safe). This matters only for a manual downgrade after a setting was changed: the automatic rollback of a failed update happens before any change, except that a LAN change still waiting for its confirmation at the restart is taken back by the new release, which writes schema 3.
+
 ## Cooldown and expiry
 
 - After a rollback or a failure, also after `components_rolled_back`, the same version is refused for 15 minutes (`cooldown`). Any `activate` within 60 s of the previous one is refused as well. Both markers are stored in `state.json` with the time since boot (`CLOCK_BOOTTIME`), never the wall clock. A marker is void when the uptime is smaller than the uptime at which it was set (a reboot happened). After a reboot the cooldown may therefore end early, and this is accepted (U6).
