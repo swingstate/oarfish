@@ -2,9 +2,9 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.11
-- Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101 in `docs/ROADMAP.md`)
-- Stand: 5. Dezember 2026
+- Dokumentversion: 0.4.12
+- Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101 und D-C120 in `docs/ROADMAP.md`)
+- Stand: 8. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
 - Produktfokus: Single-Board-Computer, Edge-Geräte und kleine Linux-Appliances
 - Initial verifizierte Plattform: Raspberry Pi Zero 2 W mit Raspberry Pi OS Lite 64-bit
@@ -267,6 +267,8 @@ Oarfish darf keine festen Annahmen über folgende Werte treffen:
 
 Raspberry-Pi-spezifische Werkzeuge sind optionale Enhancement Provider. Standard-Linux-Schnittstellen haben Vorrang.
 
+**Host-Inventar (D-C121, ADR 0015 P10).** Der Host kann bereits anderes betreiben: ein VPN, eine Container-Engine, einen Dienst auf einem Port, eine andere Netzwerkverwaltung, eine Firewall. Neben der Erkennung führt der Core ein lesendes Host-Inventar mit typisierten Fakten (Units, Pakete und ihre Herkunft, Schnittstellenarten, Netzwerkbackend, Namensauflösung, belegte Ports, Routen, Firewall-Backend, Container-Engines, andere Verwaltungswerkzeuge). Es liest nur auf Anfrage und vor einer Aktion, ohne Timer und ohne zu schreiben; Root-Lesevorgänge sind typisierte Broker-Operationen. Was nicht lesbar ist, gilt als unbekannt, nie als nicht vorhanden. Regel: erst beobachten, dann handeln. Was Oarfish eingerichtet hat, steht in einem root-eigenen Verzeichnis; alles andere ist fremd und wird nur angezeigt (ORB-PLG-011).
+
 ### 3.6 Oarfish Supportstufen
 
 | Stufe | Bedeutung | Abnahmeanforderung |
@@ -493,6 +495,8 @@ Die folgenden Anforderungen sind verbindliche Grundlage für Implementierung, Te
 | ORB-PLG-008 | Pluginupdates müssen atomar und rollbackfähig sein. | SOLL | Fehlerhaftes Update reaktiviert vorherige Version. |
 | ORB-PLG-009 | Ein öffentliches Marketplace-Versprechen ist nicht Bestandteil des MVP. | MUSS | UI zeigt ausschließlich real verfügbare First-Party-Plugins. |
 | ORB-PLG-010 | Plugin-SDK, Manifest-Schema und Beispielplugin müssen dokumentiert sein. | SOLL | Beispiel lässt sich automatisiert bauen und testen. |
+| ORB-PLG-011 | Oarfish und seine Plugins müssen vorhandene Einrichtungen des Hosts vor einer Aktion erkennen und anzeigen und dürfen eine fremde Einrichtung nie stillschweigend übernehmen, ändern oder entfernen (D-C121, ADR 0015 P10). | MUSS | Jedes betroffene Objekt zeigt einen der Zustände nicht vorhanden, fremd, fremd und gesteuert, von Oarfish eingerichtet oder außerhalb geändert; eine fremde Einrichtung wird erst nach einem Dialog gesteuert, der sie benennt, und nie entfernt oder umkonfiguriert; Konflikte werden vor der Änderung mit typisiertem Code abgelehnt. |
+| ORB-PLG-012 | Plugins fügen sich nur über die Erweiterungspunkte und Bausteine von `docs/PLUGIN_CONTRACT.md` ein und ersetzen keine Core-Funktion (D-C121). | MUSS | Kein Plugin bringt eigene Skripte, Styles oder HTML in die Oberfläche; Anmeldung, Administrationsmodus, Update, LAN-, Zertifikats- und Sicherheitseinstellungen und ihre Dialoge werden nie ersetzt, überlagert oder nachgeahmt; die Core-Funktion bleibt erreichbar, auch wenn ein Plugin ausfällt. |
 
 ### 6.8 First-Party-Plugin Tailscale
 
@@ -641,6 +645,9 @@ Der Installationsdialog zeigt mindestens:
 4. Zu installierende Systempakete oder Dienste.
 5. Netzwerk- und Sicherheitsauswirkungen.
 6. Deinstallations- und Recovery-Verhalten.
+7. Was das Host-Inventar gefunden hat: eine vorhandene Installation, andere Anbieter derselben Funktion, Firewall und Netzwerkverwaltung (D-C121).
+
+Wie Plugins sich einfügen, verhalten und aussehen, regelt der Plugin-Vertrag `docs/PLUGIN_CONTRACT.md` mit eigener Version (D-C121).
 
 ### 7.4 GUI-Vollständigkeitsregel
 
@@ -658,7 +665,7 @@ Eine Funktion gilt erst dann als fertig, wenn:
 
 | Komponente | Aufgabe |
 |---|---|
-| Oarfish Web UI | Svelte 5, TypeScript, responsive GUI und Plugin-Slots. |
+| Oarfish Web UI | Svelte 5, TypeScript, responsive GUI; stellt Plugin-Beiträge mit den Bausteinen des Plugin-Vertrags dar. |
 | Oarfish Core | Go-HTTP-Server, Auth, API, Eventstream, Capability Registry und Plugin Registry. |
 | Hardware Detector | Board, SoC, Architektur, Device Tree und Sensoren erkennen. |
 | OS Detector und Adapter | `/etc/os-release`, Raspberry Pi OS, Ubuntu Server und generische Debian-Familie. |
@@ -667,7 +674,8 @@ Eine Funktion gilt erst dann als fertig, wenn:
 | Privilege Broker | Eng begrenzte, typisierte privilegierte Operationen. |
 | Update Manager (unprivilegiert) | Release-Erkennung, Download in den Cache, Vorabprüfung und Status. |
 | Update Helper | Root-eigene, eng begrenzte Aktivierung und Rollback. |
-| Plugin Host | Lifecycle, Manifestprüfung, UI-Beiträge und Capability-Bindung. |
+| Plugin Host | Lifecycle, Manifestprüfung, Beiträge nach `docs/PLUGIN_CONTRACT.md` und Capability-Bindung; lässt jedes Plugin als eigenen unprivilegierten Prozess über den Broker starten (ADR 0015). |
+| Host Inventory | Lesende, typisierte Fakten über den Host vor jeder Aktion, Zustand jedes betroffenen Objekts (3.5, ADR 0015 P10). |
 | First-Party-Plugins | Tailscale, Containers und Oarfish Assist. |
 | Audit | Strukturierte Ereignisse über journald oder append-only Datei. |
 
@@ -686,6 +694,11 @@ Eine Funktion gilt erst dann als fertig, wenn:
 | `/var/lib/oarfish/tls/` | Selbst erzeugtes Zertifikat und Schlüssel des Dienstes (Ordner 0700, Dateien 0600, ADR 0012 N3). |
 | `/var/lib/oarfish-broker/` | Root-eigener Zustand des Privilege Broker (0700): Passwort-Verifier, Betriebsprotokoll, Auftrags- und Ergebnisordner der Worker (ADR 0014). |
 | `/run/oarfish-broker/` | Flüchtiger Zustand des Privilege Broker, darunter die Freigaben des Administrationsmodus (`grants/`, 0700). |
+| `/var/lib/oarfish-broker/plugins/` | Root-eigenes Register der Plugins: installiert, aktiv, erteilte Capabilities (0600). Beschlossen (D-C121, ADR 0015 P4), noch nicht umgesetzt. |
+| `/var/lib/oarfish-broker/managed.json` | Root-eigenes Verzeichnis dessen, was Oarfish auf dem Host eingerichtet hat (0600, atomar geschrieben). Beschlossen (D-C121, ADR 0015 P10), noch nicht umgesetzt. |
+| `/var/lib/private/oarfish-plugin-<id>/` | Zustand eines Plugins, nur für seinen Prozess lesbar (0700), höchstens 1 MiB. Beschlossen (D-C121, ADR 0015 P6), noch nicht umgesetzt. |
+| `/run/oarfish/plugins/` | Je Plugin ein Socket des Dienstes, über den das Plugin mit dem Core spricht (0600). Beschlossen (D-C121, ADR 0015 P1), noch nicht umgesetzt; der Weg wird in G8.1 geprüft. |
+| `/etc/oarfish/no-plugins` | Notfallschalter: als Root angelegt, schaltet er alle Plugins ab (13.3). Beschlossen (D-C121, ADR 0015 P6), noch nicht umgesetzt. |
 | `/var/lib/oarfish-update/` | Root-eigener Zustand des Update Helpers (D-C58, ADR 0010); der unprivilegierte Dienst kann ihn nicht ändern. |
 | `/var/cache/oarfish/` | Wiederherstellbare Caches und Release-Downloads. |
 | `/run/oarfish/` | Sockets, Locks und ephemere Zustände. |
@@ -734,9 +747,9 @@ Minimalfelder:
 
 ### 8.5 Pluginmodell
 
-Im MVP werden Plugins als First-Party-Bundles entwickelt. Sie besitzen Manifest, Frontendbeiträge und Backendmodule. Privilegierte Aktionen laufen nicht direkt im Plugin, sondern über Core und Broker.
+Im MVP sind Plugins First-Party und Teil des Oarfish-Release: Manifest, Texte und Code stecken im Programm `oarfish`, laufen aber als eigener Prozess (D-C121, ADR 0015). Jedes Plugin ist ein unprivilegierter Prozess mit wechselndem Benutzer, den der Broker bei Bedarf startet; es öffnet keine Schnittstelle, sondern erhält eine Verbindung zum Core, und es beendet sich ohne Anfrage nach kurzer Zeit. Höchstens zwei Plugins laufen gleichzeitig. Privilegierte Aktionen laufen nie im Plugin: der Core prüft jeden Aufruf und fragt den Broker im Namen des Plugins; der Broker prüft Register, Obergrenze und Host-Zustand. Die Oberfläche eines Plugins besteht aus den Bausteinen des Plugin-Vertrags `docs/PLUGIN_CONTRACT.md`, die der Core mit seinen eigenen Komponenten zeichnet.
 
-Das spätere Zielmodell für externe Plugins umfasst signierte Pakete, explizite API-Kompatibilität, Prozess- oder WASM-Isolation, begrenzte Rechte und atomare Installation.
+Das spätere Zielmodell für externe Plugins (nach dem MVP) nutzt dasselbe Prozessmodell, dasselbe Manifest und denselben Vertrag und ergänzt signierte Pakete, einen vom Eigentümer signierten Katalog mit Obergrenzen und Schutzprofil je Plugin und eine atomare Installation (ADR 0015 P11).
 
 ### 8.6 Privilege Broker und Update Helper
 
@@ -935,6 +948,8 @@ Beispielhafte Capabilities:
 
 Berechtigungen müssen eng, verständlich und widerrufbar sein. Eine Capability darf nicht durch einen allgemeineren Shellzugriff ersetzt werden.
 
+Das geschlossene Vokabular steht in ADR 0015 P4 (D-C121); hinzu kommen unter anderem `host.read:<Bereich>`, `package.remove:<ref>`, `container.deploy` und, reserviert, `files.source`. Jede Operation braucht genau eine Capability. `network.routes.write` wird im MVP nicht erteilt. Nie einem Plugin erteilt werden: Neustart und Herunterfahren, der Administrationsmodus, das Oarfish-Update, LAN- und Zertifikatseinstellungen und die Core-Operationen für Files und das Betriebssystem.
+
 ### 10.3 AI-Datenklassen
 
 | Klasse | Beispiel | Standard |
@@ -967,7 +982,7 @@ Berechtigungen müssen eng, verständlich und widerrufbar sein. Eine Capability 
 | ID | Anforderung | Prio | Abnahmekriterium |
 |---|---|---|---|
 | ORB-NFR-001 | Oarfish Core Idle-RSS auf Zero 2 W soll 35 MB nicht überschreiten; 45 MB ist tolerierter SOLL-Grenzwert. | SOLL | Messung nach fünf Minuten Idle dokumentiert. |
-| ORB-NFR-002 | Gesamter Oarfish-Prozesssatz soll im normalen Betrieb unter 80 MB Peak-RSS bleiben. | SOLL | Dashboard-, Log- und Plugin-Test bleibt im Budget. |
+| ORB-NFR-002 | Gesamter Oarfish-Prozesssatz soll im normalen Betrieb unter 80 MB Peak-RSS bleiben. | SOLL | Dashboard-, Log- und Plugin-Test bleibt im Budget. Plugin-Prozesse zählen zum Oarfish-Prozesssatz, die von ihnen verwalteten Fremddaemons nicht (D-C121). |
 | ORB-NFR-003 | Idle-CPU soll unter 1 Prozent eines Kerns im Fünf-Minuten-Mittel liegen. | SOLL | Reproduzierbare Messung. |
 | ORB-NFR-004 | Kaltstart bis `readyz` soll auf Zero 2 W unter zwei Sekunden liegen. | SOLL | Hardware-Abnahmeprotokoll dokumentiert den Wert. |
 | ORB-NFR-005 | ARM64-Release inklusive Frontend soll unter 35 MB bleiben. | SOLL | CI dokumentiert Größe. |
@@ -981,8 +996,8 @@ Berechtigungen müssen eng, verständlich und widerrufbar sein. Eine Capability 
 | ORB-NFR-013 | Konfigurationsänderungen müssen validiert und atomar gespeichert werden. | MUSS | Unterbrechung hinterlässt keine unlesbare Konfiguration. |
 | ORB-NFR-014 | Oarfish muss mit zeitweise instabiler WLAN-Verbindung umgehen. | MUSS | UI reconnectet; keine beschädigten Aktionen. |
 | ORB-NFR-015 | Generic Mode muss auf unbekanntem ARM64-System sicher funktionieren. | MUSS | Keine board-spezifische Aktion, Core-Dashboard verfügbar. |
-| ORB-NFR-016 | Profile und Plugins müssen getrennt vom Core aktualisierbar sein. | SOLL | Versionierte Bundles und Kompatibilitätsprüfung. |
-| ORB-NFR-017 | Tailscale- und andere Fremddaemons zählen nicht zum Oarfish-Core-RSS, müssen aber in Ressourcenansicht sichtbar sein. | MUSS | UI trennt Oarfish und externe Dienste. |
+| ORB-NFR-016 | Profile und Plugins müssen getrennt vom Core aktualisierbar sein. | SOLL | Versionierte Bundles und Kompatibilitätsprüfung. Im MVP folgen die First-Party-Plugins der Core-Version (bewusste Abweichung, D-C121, ADR 0015 P2); getrennte Plugin-Updates kommen mit externen Plugins. |
+| ORB-NFR-017 | Tailscale- und andere Fremddaemons zählen nicht zum Oarfish-Core-RSS, müssen aber in Ressourcenansicht sichtbar sein. | MUSS | UI trennt Oarfish und externe Dienste; Plugin-Prozesse erscheinen als Teil von Oarfish (D-C121). |
 
 ## 12. Test- und Abnahmekonzept
 
@@ -1078,9 +1093,9 @@ Ein vollständiges Gerätebackup ist nicht Teil des MVP. Ein späteres Backup-Pl
 
 ### 13.3 Recovery-Modi
 
-- Start ohne Plugins durch Recovery-Flag.
+- Start ohne Plugins durch Recovery-Flag: die als Root angelegte Datei `/etc/oarfish/no-plugins` (D-C121).
 - Fallback auf vorheriges Oarfish-Release.
-- Deaktivierung eines fehlerhaften Plugins ohne UI-Zugriff über eng dokumentierten Notfallpfad.
+- Deaktivierung eines fehlerhaften Plugins ohne UI-Zugriff über eng dokumentierten Notfallpfad: dieselbe Datei schaltet alle Plugins ab; Core und Broker beachten sie. Sie ist ein Recovery-Pfad, kein normaler Produktpfad.
 - Zurücksetzen der Netzwerkbindung auf Loopback.
 - Keine automatische Änderung von Bootloader oder Partitionstabelle.
 
@@ -1120,7 +1135,7 @@ Der Implementierungsagent muss vor jeder Arbeit:
 | G6 | Self-Update | GUI, Update Manager, Signaturprüfung, atomare Aktivierung und Rollback. Update Helper als separater privilegierter Prozess. Teilschritte G6.0 bis G6.10 nach ADR 0010 (D-C53, D-C63). | Erfolgs- und Fehlerupdate auf Pi verifiziert. G6 ist erst mit G6.10 abgeschlossen. |
 | G6.10 | Austausch von Update Helper und Units durch GUI-Update | Eigene Bestätigung, Prüfung der Unit-Dateien gegen fest einkompilierte Regeln, Rollback des Helpers, Schlüsselregel (D-C54, D-C60, ADR 0010, U15). | Austausch von Update Helper und Units mit dem Produktionsschlüssel auf dem Pi verifiziert; Fehlerfälle nachgewiesen und gekennzeichnet. |
 | G7 | System Core | Dienste, Journal, Prozesse, Reboot und Shutdown. Privilege Broker mit fester Allowlist (ORB-SEC-002). Journal und Prozesse sind Reserve nach der MVP-Abnahme. | Sicherer Dienstneustart End-to-End. Reboot und Shutdown auf dem Referenzgerät nachgewiesen (Nachweisklasse D, D-C87). |
-| G8 | Plugin Runtime | Manifest, Lifecycle, Capability-Modell und Beispielplugin. Capability-Prüfung im Broker (ORB-SEC-003). | Fehlerhaftes Plugin blockiert Core nicht. |
+| G8 | Plugin Runtime | Manifest, Lifecycle, Capability-Modell und Beispielplugin. Capability-Prüfung im Broker (ORB-SEC-003). Host-Inventar und Plugin-Vertrag. Teilschritte G8.1 bis G8.3 nach ADR 0015 P9 (D-C121). | Fehlerhaftes Plugin blockiert Core nicht. |
 | G9 | Tailscale Plugin | Setup, Login, Status, Enable/Disable und Audit. Installation per GUI über eine typisierte Broker-Aktion (eigener Entwurfsstopp). | Realer Workflow auf Pi. |
 | G10 | Containers Plugin | Engine Detection, Liste, Details, Logs und Lifecycle. | Mindestens eine reale Engine verifiziert. |
 | G11 | Oarfish Assist | Provider-Setup, Read-only Tools, Redaction und UI. | Reale read-only Diagnose. |
@@ -1130,7 +1145,7 @@ Der Implementierungsagent muss vor jeder Arbeit:
 
 G6 beginnt erst, wenn G5.1 PASS ist. G7 beginnt erst, wenn G6 einschließlich G6.10 abgenommen ist.
 
-Die Reihenfolge der weiteren Arbeit nach D-C101 Punkt 5, D-C103 und D-C104 ist: C2, kurze Ubuntu-Probe UBU0, der Schritt UF1 mit N1 und ST1 (D-C104), Entwurfsblock DB1 (D-D10, D-D12, privilegierter Systemdienst, Operationen für OS-Updates; Entscheidungen D-C105 bis D-C108, ADR 0012 bis 0014 angenommen), eine Transition TR1, F1 und F2 (Files, lesend), H1 (Einstellungsspeicher), SET1, ONB1, Container-Probe ENG0 und Entwurf G8.0, G8, G10, G9, G11, OS- und Kernel-Updates über die GUI (OSU1, Entwurf in DB1, Umsetzung nach TR1), visuelle Überarbeitung VR1, G13; die Gate-Kennungen bleiben unverändert. Neben den Gates gibt es Entwurfsstopps ohne Gate-Kennung: D-D10 (LAN-Zugriff und HTTPS; standardmäßig eingeschaltet, D-C105; entschieden mit ADR 0012, D-C106), H1 (Einstellungsspeicher; der Verlauf folgt nach dem MVP) und F1 (Files, lesend). Ihre Ergebnisse stehen in `docs/ROADMAP.md` und `docs/DECISIONS.md`.
+Die Reihenfolge der weiteren Arbeit nach D-C101 Punkt 5, D-C103, D-C104 und D-C120 ist: C2, kurze Ubuntu-Probe UBU0, der Schritt UF1 mit N1 und ST1 (D-C104), Entwurfsblock DB1 (D-D10, D-D12, privilegierter Systemdienst, Operationen für OS-Updates; Entscheidungen D-C105 bis D-C108, ADR 0012 bis 0014 angenommen), eine Transition TR1, F1 und F2 (Files, lesend), H1 (Einstellungsspeicher), SET1; danach nach D-C120: Entwurf G8.0, G8, Entwurf G9.0 und G9, F1 und F2, ONB1, Container-Probe ENG0 mit dem Entwurfsstopp vor G10, G10, G11, OS- und Kernel-Updates über die GUI (OSU1, Entwurf in DB1, Umsetzung nach TR1), visuelle Überarbeitung VR1, G13; die Gate-Kennungen bleiben unverändert. Neben den Gates gibt es Entwurfsstopps ohne Gate-Kennung: D-D10 (LAN-Zugriff und HTTPS; standardmäßig eingeschaltet, D-C105; entschieden mit ADR 0012, D-C106), H1 (Einstellungsspeicher; der Verlauf folgt nach dem MVP) und F1 (Files, lesend). Ihre Ergebnisse stehen in `docs/ROADMAP.md` und `docs/DECISIONS.md`.
 
 ### 14.3 Prompt-Struktur für den Implementierungsagenten
 
@@ -1240,6 +1255,7 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | `docs/PFLICHTENHEFT.md` | Verbindliche Produkt- und Systemanforderungen. |
 | `docs/AGENT_RULES.md` | Dauerhafte Regeln für den Implementierungsagenten (D-C79). |
 | `docs/adr/` | Architekturentscheidungen und ihre Begründung. |
+| `docs/PLUGIN_CONTRACT.md` | Plugin-Vertrag: wie Plugins sich einfügen, verhalten und aussehen; eigene Version, Änderung nur mit Entscheidung (D-C121). |
 | `README.md` | Einstieg, Build und Projektstatus. |
 
 ### 18.3 Informative Referenzen
@@ -1277,3 +1293,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.9 | 29. November 2026 | Abschnitt 9.3 (die Liste der gültigen Release-Schlüssel, ihre Signaturen und die Signatur des Komponentensatzes gehören ab TR1 zum Release) und 9.8 (Root-Schlüssel statt eines eingebetteten Release-Schlüssels, Komponentenschlüssel) nach ADR 0013 und D-C109; Kopfzeile: Dokumentversion und Stand. Der Code ist seit TR1a umgesetzt, es gibt noch keine Liste und keinen signierten Komponentensatz (TR1d). Nichts davon ist auf einem Gerät verifiziert. |
 | 0.4.10 | 5. Dezember 2026 | Abschnitt 8.2: `settings.json` und `tls/` sind umgesetzt und haben eigene Zeilen, neue Zeilen für die Ordner des Privilege Broker (`/var/lib/oarfish-broker/`, `/run/oarfish-broker/`); Kopfzeile: Dokumentversion und Stand. Beschreibt den Stand von `main`, keine geänderte Anforderung. |
 | 0.4.11 | 5. Dezember 2026 | Abschnitt 8.2: die Zeile `settings.json` nennt Schema 3 mit seinen Schlüsseln, Eigentümer, Rechte und atomares Schreiben (SET1-FIX1); Kopfzeile: Dokumentversion. Beschreibt den Stand des Codes, keine geänderte Anforderung. |
+| 0.4.12 | 8. Dezember 2026 | Entscheidungen zum Entwurfsstopp G8.0 (D-C121, ADR 0015 angenommen, Plugin-Vertrag normativ): Abschnitt 3.5 (Host-Inventar, erst beobachten, dann handeln); 6.7 (neu ORB-PLG-011 Host-Wahrnehmung und ORB-PLG-012 Einfügen nur über den Vertrag, keine Core-Funktion ersetzt); 7.3 (Punkt 7: Befund des Host-Inventars im Installationsdialog; Verweis auf den Vertrag); 8.1 (Web UI, Plugin Host, neue Zeile Host Inventory); 8.2 (neue Zeilen für Plugin-Register, Verzeichnis des Eingerichteten, Plugin-Zustand, Plugin-Sockets und Notfallschalter, als nicht umgesetzt gekennzeichnet); 8.5 (Prozessmodell und Vertrag; Ziel für externe Plugins); 10.2 (Vokabular und nie erteilte Rechte); 11 (ORB-NFR-002, -016 mit Abweichung für Plugins im MVP, -017); 13.3 (Notfallschalter); 14.2 (Zeile G8 mit Teilschritten G8.1 bis G8.3, Reihenfolge nach D-C120); 18.2 (Plugin-Vertrag); Kopfzeile. Nichts davon ist umgesetzt oder auf einem Gerät verifiziert. |

@@ -1,0 +1,476 @@
+# ADR 0015: The plugin system: integration through a versioned contract, one unprivileged process per plugin, a host inventory, and the check at the root side
+
+- Status: **Accepted** (2026-12-08, accepted by the owner in chat with all twelve recommendations of the redraft of 2026-12-06 and the build plan in three steps; D-C121, [amendment A1](#amendment-a1-owner-decisions)). Not implemented: nothing of it is built, and nothing is Verified.
+- Companion documents: [`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md) (Accepted, normative, contract version 1; the rules for how plugins integrate, behave and look) and [`PLUGIN_AUTHORING.md`](../PLUGIN_AUTHORING.md) (Draft, not normative).
+- Rests on D-C09, D-C10, D-C13, D-C43, D-C75, D-C87 item 12, D-C101 items 1 and 2, D-C105 to D-C108 and D-C120; on [ADR 0004](0004-plugin-boundaries.md), [ADR 0007](0007-detection-and-profiles.md), [ADR 0008](0008-dashboard-metrics.md), [ADR 0009](0009-local-access-control-and-audit.md), [ADR 0010](0010-current.md), [ADR 0011](0011-current.md), [ADR 0012](0012-lan-access-https.md), [ADR 0013](0013-release-keys.md) and [ADR 0014](0014-privileged-system-service.md).
+- Written against: `main` at commit `f8752fd4e6e1767740454b4e205b9271e7ec598e` (merge of PR #94), release `v0.1.0-alpha.20`; the first draft is commit `d370fc5` of this branch.
+- The design stop changed documents only. No code, unit, installer or workflow is changed, no device was touched, and nothing is Verified.
+
+Labels as in [ADR 0012](0012-lan-access-https.md#how-to-read-this-adr): **Fact** (code or an accepted document says so, with file and line), **Device observation** (seen on the reference device, with its source), **Measured on the Mac** (a build here, not the target), **Estimate** (not a measurement), **Assumption** (recalled, not checked; with the step that checks it), **Proposal** (this ADR; since A1 a proposal of P1 to P11 is an accepted decision, and a number in it stays an estimate until the step that builds it measures it). Every number without a label is a proposal and an estimate.
+
+## The owner's goals
+
+Given by the owner in chat on 2026-12-05 and 2026-12-06. They are the yardstick of this redraft.
+
+| # | Goal | Where |
+|---|---|---|
+| G1 | A plugin delivers very different things: a page, a section in a core page, a provider for a core function, an alternative or extension, one action on a core object. Oarfish sets the rules | P5, the contract |
+| G2 | The rules are revised later; they live in their own versioned file with a change procedure | The contract, section 13 |
+| G3 | GUI-first for every plugin | P5, the contract section 9 |
+| G4 | External plugins later, if they are safe; G8 must not block that path | P11 |
+| G5 | Host awareness: detect what the host already runs, show it, never take over or break a foreign setup silently | P10 |
+| G6 | Plugins make sense for the product: native, small on a device with 512 MB | P1, P5, P6 |
+
+## Context
+
+| # | Statement | Source |
+|---|---|---|
+| C1 | The core runs as the user `oarfish` with an empty capability set, `ProtectSystem=strict`, `PrivateDevices=yes`, `ReadOnlyPaths=/run`, its runtime directory `/run/oarfish` with mode 0750, and `AF_UNIX`, `AF_INET`, `AF_INET6` only | **Fact** `install/oarfish.service:32-37`, `:46`, `:57` |
+| C2 | The broker is the only door for root operations besides the update helper. It accepts the uid `oarfish` only; its policy is the constant `corePolicy`. The hook was built for a plugin that connects under its own uid: `Caller.Plugin` is "set only by the broker from the peer uid" | **Fact** [ADR 0011 current](0011-current.md) sections 3, 9; `backend/cmd/oarfish-broker/policy.go:9-12`, `:33-43` |
+| C3 | Operations are compiled code; `catalogue.json` describes them; workers are transient units that the broker starts with `systemd-run` and a compiled-in argument list per class. Today the catalogue holds `worker.probe` only, and every class runs as root with an empty capability set | **Fact** ADR 0014 S1, S2, A4; `backend/cmd/oarfish-broker/catalogue.go:50-52` |
+| C4 | One worker per class runs at a time; a second start is `busy` | **Fact** ADR 0014 A4; `backend/cmd/oarfish-broker/worker.go:538`, `:549` |
+| C5 | `systemd-run` from the broker's sandbox took 318 to 352 ms, its child peaked at 7,400 to 7,504 kB, and a throwaway reading worker at 2,692 to 2,876 kB `VmHWM` | **Device observation (SPK1)** ADR 0014 A2.3, systemd 257 |
+| C6 | With `DynamicUser=yes`, systemd puts `RuntimeDirectory=` under `/run/private/` (root, 0700) with a link in its place; the service user cannot read it there | **Device observation (SPK1)** ADR 0014 A2.1 X5, A2.3 "Extra" |
+| C7 | A unit ended by `RuntimeMaxSec=` is `failed` and stays listed; with `--collect` a failed unit is unloaded at once and its result cannot be read | **Device observation (SPK1)** ADR 0014 A2.1 X3, X4 |
+| C8 | `MemoryMax=` is not enforced on the reference image (`cgroup_disable=memory`); the soft limit in the program and `TasksMax=` are what hold | **Fact** ADR 0011 current 9, ADR 0014 S1, A2.2 |
+| C9 | systemd 255 (the Ubuntu card) was checked for none of the items of the worker spike | **Fact** ADR 0014 A2.5 |
+| C10 | The component key (offline) signs root code; the release key signs only the unprivileged part. An unknown scope in the key list makes only its entry unusable, so a scope can be added later | **Fact** ADR 0013 R1, R2 |
+| C11 | A bundle holds four exact release files and the component set; every other name, and a directory below the top level, fails. The helper that is installed checks the bundle of the next release | **Fact** `backend/internal/relverify/layout.go:17-24`, `tar.go:77-82`; `backend/cmd/oarfish-update-helper/stage.go:434` |
+| C12 | The accepted documents require that a plugin process does not run as `oarfish` and cannot reach the broker or helper socket | **Fact** ADR 0010 T10, ADR 0011 B7, ADR 0014 S2, TP7 |
+| C13 | The core: `VmRSS` 8,480 kB after five idle minutes; `VmHWM` 33,552 kB after the pages Netzwerk and Speicher were open. One password hash: `VmHWM` 25,020 kB of a benchmark binary, 5,792 kB afterwards. The device has 415 MiB usable | **Device observation** [`DASHBOARD.md`](../DASHBOARD.md) (line 215), [ADR 0008](0008-dashboard-metrics.md) (line 194), [`AUTH.md`](../AUTH.md) (line 315) |
+| C14 | Stripped `linux/arm64` builds (Go 1.27.3, `CGO_ENABLED=0`, `-trimpath -ldflags "-s -w"`): `oarfish-broker` 3,670,176 bytes, `oarfish-worker` 2,556,064, `oarfish-update-helper` 6,160,544 | **Measured on the Mac** by this review, equal to the first draft |
+| C15 | `oarfish` 9,240,736 bytes; a minimal Go program that serves one JSON line on a Unix socket 3,014,816; the bundle of `v0.1.0-alpha.20` 8,863,156 bytes against the budget of 35,000,000 | **Measured on the Mac** by the first draft; not measured again |
+| C16 | The initial frontend is 83,478 bytes compressed against the budget of 750,000 | **Fact** [`UI.md`](../UI.md#size-and-performance) (measured on a developer Mac, as that document says) |
+| C17 | `frontend/src/routes.ts` is the one list of pages; every answer carries `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'`; all texts are in the locale files in German and English; the component set of the design system is closed and documented | **Fact** `frontend/src/routes.ts:32-41`, `backend/internal/server/server.go:257`, [`UI.md`](../UI.md#components) |
+| C18 | Detection knows seven capabilities, reads files only and never reads `/etc/passwd`, a host name or a hardware address. The network data knows the interface kinds `ethernet`, `wifi` and `other` | **Fact** `backend/internal/platform/capabilities/capabilities.go:14-25`, [`DETECTION.md`](../DETECTION.md#privacy), `backend/internal/metrics/types.go:113-118` |
+| C19 | The core already knows foreign software by unit name: `tailscaled.service` is restart-only, and `docker.service`, `containerd.service` and `podman.service` are a critical kind. Its deny list has the four Oarfish unit names and the prefix `systemd-`, no prefix for transient Oarfish units | **Fact** `backend/internal/services/classify.go:38-51`, `:55-66`, `:78-92` |
+| C20 | The service list is read with two fixed `systemctl` shapes, `--type=service` only | **Fact** `backend/internal/services/systemctl.go:44-45`; D-C87 item 3 |
+| C21 | A LAN address belongs to a physical interface, "so never a tunnel, bridge, veth or container interface" | **Fact** [ADR 0012 N1](0012-lan-access-https.md#n1-listeners-ports-and-addresses) |
+| C22 | Specification 8.5: in the MVP plugins are first-party bundles with a manifest, frontend contributions and backend modules; privileged actions go through core and broker; process or WASM isolation is the later target for external plugins. Specification 3.5 names installed binaries and sockets as sources for optional capabilities | **Fact** specification 8.5, 3.5 |
+| C23 | The audit line has the field `plugin`, always empty | **Fact** ADR 0009 E7, ADR 0011 K10 |
+
+## Review of the first draft
+
+**Judgement.** The security frame of the first draft is right and stays: plugins are unprivileged processes without a path to a root socket, the core is the only caller of the broker, the broker checks a root-owned registry and a compiled-in ceiling, the manifest is a request and never an authority, a package installation names a compiled-in ref only. The draft is weak where the owner's goals lie: it answers "how does a plugin run" and not "how does a plugin integrate". It has four slots, compiled-in views, no host awareness and no path for external plugins, and its process model rests on an assumption that a device observation already contradicts.
+
+**Findings, by severity.**
+
+| # | Severity | Finding | Evidence | Better |
+|---|---|---|---|---|
+| F1 | High | The channel of (b2) does not work as drafted. The plugin listens "in its runtime directory" and "the core is its only client", but with `DynamicUser=yes` that directory is below `/run/private` (root, 0700). The draft lists this as an assumption for the spike although SPK1 observed the opposite | First draft P1 (lines 65, 71); C6 | P1: the plugin never listens. It gets one connected socket to the core |
+| F2 | High | No host awareness (G5). Nothing says what Oarfish must know before it acts, nothing marks what Oarfish manages, and there is no conflict check. ORB-TS-002 ("vorhandene Installation") has one sentence | First draft P4, P6 | P10 |
+| F3 | High | U2 (views compiled into the core frontend) makes every plugin a core release and closes the door for external plugins; the draft says so itself. Four slots cannot express a settings section, a provider, an object action or a file source (G1) | First draft P5 (line 195) | P5 and the contract: U1 as the default, U2 as a listed exception |
+| F4 | High | The view data path is not designed. A view may make 16 calls; each privileged read is a worker start of about a third of a second (C5), and a second read of the same class is `busy` (C4). A dashboard card keeps its plugin running, so "costs nothing while no page uses it" does not hold for the default page | First draft P1 (lines 65, 70), P5; C4, C5 | P6: one coalesced read per view, a cache with a minimum age, cards served from the last answer, a limit of running plugins |
+| F5 | Medium | The memory sum leaves out the password hash, the `systemd-run` child and a worker. With them the sum is **estimated** at 33 + 24 + 7.5 + 3 + 2 × 10 ≈ 87 MB, above the 80 MB of ORB-NFR-002 (SOLL), when all coincide | First draft P1 (line 55); C5, C13 | P1: at most two plugin processes, a shorter idle time, a measurement in G8.1 and at the G8 exit |
+| F6 | Medium | "ORB-SEC-003: a formality (a), real (b2)" overstates it. With the core as the only caller the broker cannot tell a plugin from the core in either model; the draft states this limit for `service.control` only. What the root side gives is: an operation the person never granted is refused, also for a core that is taken over | First draft P1 (line 59), P4 (lines 171-173); C2 | P4 says exactly what is checked where; every request made for a plugin names the plugin, so a logic error of the core fails closed |
+| F7 | Medium | The example manifest for Tailscale names three effects. A default installation of that daemon also adds routing rules, firewall rules and, unless switched off, changes name resolution (**Assumption**, from the product's documentation, from memory; G9.0 checks). ORB-NET-005 wants routes and firewall effects in the dialog | First draft P3 (line 115) | P3: effects are checked against the package table of the root side, not only declared |
+| F8 | Medium | Access through the tailnet has no path: a LAN listener exists on physical interfaces only (C21), so an active Tailscale plugin does not make Oarfish reachable over it (UC-05) | C21; first draft P8 | P10 H6 and "Not decided here": a listener on a provider's interface is a core function with its own decision, input for G9.0 |
+| F9 | Medium | The spike is planned on systemd 257 only, and the fallback (b) needs the `setup` class that no spike has seen. Ubuntu is a mandatory target and its systemd 255 is unchecked for workers (C9) | First draft P1 (line 71), "Not decided here" | P9: G8.1 runs on both cards |
+| F10 | Medium | The two-release plan is forced by D1: flat plugin files are new names in the bundle, and the installed helper refuses them (C11). It is not needed for any other reason | First draft P9 (G8.3, G8.5, G8.6); C11 | P2: first-party plugin code inside the `oarfish` binary, run as its own process; no new file name, no change of the bundle check |
+| F11 | Low | `files.*` is "never for a plugin", but ORB-FIL-005 knows roots that belong to a plugin | First draft P4 (line 167); specification 6.13 | The provider contract `files.source` (definition; F1 decides the content) |
+| F12 | Low | The capability `tun` cannot be probed at `/dev/net/tun`: the core has `PrivateDevices=yes` | C1 | P10 H2: a sysfs probe |
+| F13 | Low | The transient units `oarfish-plugin-*` and `oarfish-op-*` would appear on the Activity page with buttons that the broker then refuses | C19 | P6: a prefix in the deny list, and their own rows in the resource view (ORB-NFR-017) |
+| F14 | Low | There is no operation that reads the registry, although "plugin status and lists" is a State-level read | First draft P4 (line 179) | P4: `plugin.list` |
+
+**Walk-through of the G1 integrations, and where the first draft had no answer.**
+
+| Plugin | Integration | First draft | This redraft |
+|---|---|---|---|
+| Tailscale | Section in Netzwerk, dashboard card | Slots exist, as compiled views | `section` on `network`, `dashboard.card`, U1 elements |
+| Tailscale | Connectivity provider | No answer | Provider contract `network.connectivity` (contract 11.1) |
+| Tailscale | Login flow | "Shown and confirmed" | Elements `value_copy` and `link_external` with a confirmation and a host allow-list |
+| Tailscale | Existing installation | One sentence | P10: states `foreign`, `in_use`, `managed`; use needs a dialog that names it |
+| Containers | Own page, root-equivalent actions, logs | Page as a compiled view | `page` with `table`, `key_value`, `output` (Content level), actions at the level Extra; the deploy assistant is a candidate for a U2 exception, decided by the G10 design stop |
+| A second mesh VPN | Conflicts with Tailscale, routes | No answer | Claims of the provider contract, one holder per claim, foreign holders count (P10 H6) |
+| A file browser | Alternative view, "open with", a share as a source | No answer; `files.*` forbidden | `page`, `object.action` on `file` (reserved until F2), provider `files.source`; the core page Files stays (P5) |
+| Assist | Reads only, never root | Ceiling without a privileged capability | Unchanged; in addition `object.action` ("explain") on alerts and services, and the sandbox profile `egress` |
+
+## Requirements this design serves
+
+| Requirement | Where |
+|---|---|
+| ORB-PLG-001 manifest with ID, version, API compatibility, permissions, platforms, dependencies | P3 |
+| ORB-PLG-002, ORB-ONB-004, ORB-NET-005 declared capabilities, approval, network effects named | P3, P4, P10 |
+| ORB-PLG-003, ORB-DASH-007 navigation, dashboard, views, workflows | P5, the contract |
+| ORB-PLG-004, -006, -008, ORB-TS-008, ORB-TS-010 lifecycle in the GUI, isolation, update and rollback, plugin apart from its package | P6, P10 |
+| ORB-PLG-005, D-C43 no unchecked third-party code; external plugins disabled | P2, P11 |
+| ORB-PLG-007, ORB-GEN-004, ORB-HW-004 platforms and detected capabilities | P3, P10 |
+| ORB-PLG-009 no marketplace | P5, P11 |
+| ORB-PLG-010 SDK, schema and example plugin | P9, [`PLUGIN_AUTHORING.md`](../PLUGIN_AUTHORING.md) |
+| ORB-GEN-001, specification 7.4, D-C101 item 1 everything through the GUI | P5, the contract section 9 |
+| ORB-SEC-003 the broker checks board and plugin capabilities | P4 |
+| ORB-SEC-006, -007, -012 audit, no secrets, no generic executor, Assist never root | P4, P7, P8 |
+| ORB-TS-002, ORB-CNT-001, -006, -011 existing installations, engines, sockets | P10 |
+| ORB-NFR-001, -002, -007, -008, -009, -016, -017 memory, no runtime, write load, separate updates | P1, P2, P6 |
+| Specification 7.3, R-14 native feeling, one design system | P5, the contract section 10 |
+| Specification 13.3 start without plugins, emergency path | P6 |
+
+## Decisions proposed
+
+### P1. Process model
+
+| | (a) compiled into the core, same process | (b) own process, persistent unit, system user | (b2) transient unit, dynamic user, the plugin listens (first draft) | (b3) transient unit, dynamic user, one connected socket handed to the plugin |
+|---|---|---|---|---|
+| Isolation | None: a panic, a leak or hostile daemon data hits the process that faces the LAN | Own uid, sandbox, crash | As (b) | As (b) |
+| Root-level work | None | A file in `/etc` and a system user: the `setup` class of ADR 0014 S5, never seen by a spike | None beyond a broker operation | None beyond a broker operation |
+| Channel | Function call | The plugin's socket in its runtime directory | Not reachable by the core (F1, C6) | The core listens in its own runtime directory; the plugin never listens |
+| Idle cost | None | None with idle exit | None with idle exit | None with idle exit |
+| Path for external plugins (G4) | A second model has to be built later | Fits | Fits | Fits |
+
+**Recommendation: (b3).** One process per plugin, unprivileged, as the transient unit `oarfish-plugin-<id>.service` that the broker starts (`plugin.run`, P4) with an argument list compiled into the broker per sandbox profile: `DynamicUser=yes`, empty capability set, `NoNewPrivileges`, `ProtectSystem=strict`, `PrivateTmp`, `PrivateDevices`, `ReadOnlyPaths=/run`, `StateDirectory=oarfish-plugin-<id>`, no runtime directory, `TasksMax=16`, `--collect`, a soft memory limit set by the program (C8). The profile `none` adds `PrivateNetwork=yes` and `IPAddressDeny=any`; the profile `egress` (only Assist needs it) leaves outbound connections. A plugin works only on a request of the core; it has no timer and no background work.
+
+- **Why isolation at all, when the plugins are first-party.** Three reasons hold: a plugin turns daemon and engine data into views, and that data is hostile input (AGENT_RULES 5.4); a crash or leak of a plugin must not take the sign-in page with it (ORB-PLG-006); and it is the only model that external plugins can use later (C22), so building it now means it is exercised before it has to carry third-party code.
+- **Channel (Proposal; an Assumption until G8.1).** The core makes one socket per plugin in its runtime directory, `/run/oarfish/plugins/<id>.sock` (mode 0600), before it asks for `plugin.run`. The plugin gets a connected stream to it and keeps it for its life; when it closes, the plugin exits. Candidates, in this order:
+  - **K1** `OpenFile=` in the unit: systemd connects to the socket and hands the plugin the open descriptor. The core then sees a peer with uid 0 and pid 1 and accepts nothing else. **Assumption** (from the systemd documentation, from memory: available since systemd 253, usable as a transient property).
+  - **K2** a read-only bind of a directory of the core into the plugin's namespace; the plugin connects itself.
+  - **K3** a static system user per plugin through the `setup` class (model (b)); the plugin listens in its own runtime directory.
+- **Protocol (Proposal; G8.3 fixes it).** Plugin protocol 1: JSON lines on that one stream, strict decoding, one exchange at a time. The core sends `view`, `action` or `provider` with a name, typed arguments and the correlation ID. The plugin may send up to 4 `call` lines (a core read or a catalogue operation by name with typed arguments), each answered by the core, and ends with one `result`. Lines of at most 64 KiB, an answer of at most 256 KiB, deadlines as in P6.
+- **Memory (F5).** At most **two** plugin processes at a time; a third start stops the one that was idle longest. Idle exit after 120 s without a request. *Estimate* per process: 6 to 10 MB resident. *Estimate* of the worst coincidence: core 33 MB + broker with one hash 24 MB + `systemd-run` 7.5 MB + one worker 3 MB + two plugins 20 MB ≈ 87 MB, above the 80 MB of ORB-NFR-002 for the moment of the hash; without the hash about 69 MB. The parts are device observations of different releases (C5, C13); the sum is not a measurement. G8.1 measures a stub, the G8 exit (G8.3) measures the real set, and the limit of two is changed by that result.
+- **Spike G8.1, on systemd 257 and on systemd 255** (F9; the Ubuntu card of ADR 0014 A2.5). Each line is answered by an observation: the transient unit with `DynamicUser=yes` starts from the broker's sandbox; K1, then K2, with the peer the core sees; the state directory persists across runs, and whether a new uid causes a recursive change of owner (write load); an exit with success and a crash leave no failed unit behind (C7); start time from a cold broker and from a warm one; resident and proportional size of a small stub and of a stub of the size of `oarfish` (P2); name resolution in the profile `egress`; how the unit shows in the service list.
+- **Fallback, in this order,** each an owner decision if the spike fails: K3 with the `setup` class and its own spike (D-C108); then (a) with the same contract and the same manifest, the plugin code behind the same interface inside the core. With (a) the check of P4 still refuses what was never granted, but hostile daemon data is then parsed in the core.
+
+### P2. Distribution and trust
+
+| | D1 files in the release bundle | D1a inside the `oarfish` binary, run as its own process | D2 own signed artifact per plugin |
+|---|---|---|---|
+| Where | `oarfish-plugin-<id>` and a manifest file next to `oarfish` | The unit runs `/opt/oarfish/current/oarfish plugin <id>`; manifest and locale files are embedded, like the board profiles (ADR 0007, decision 3) | Its own release, a helper transaction, `/opt/oarfish/plugins/<id>/<version>/` |
+| Bundle check (root code) | Changes; the release before the first plugin file must carry the new helper (C11) | Unchanged | New transaction |
+| Size | **Measured on the Mac** about 3 MB per binary (C15) | **Estimate** 0.3 to 1 MB of code per plugin in `oarfish` | As D1 |
+| Memory | Own text pages per binary | The text pages are those of the running core (shared); **Estimate** 2 to 3 MB more resident per process than a small binary, mostly shared; G8.1 measures both sizes | As D1 |
+| Version | Equal to the core | Equal to the core | Own |
+| Key | Release key | Release key | A new scope `plugins` (C10) |
+| ORB-NFR-016 (SOLL) | Not met for plugins | Not met for plugins | Met |
+
+**Recommendation: D1a for the first-party plugins of the MVP; D2 later, together with external plugins (P11).** The process boundary of P1 is the same in D1 and D1a: a different process, uid and sandbox. What D1a removes is root-side work that buys nothing: a new bundle shape, a change of the helper's check and the forced order of two releases (F10). A test keeps the server packages from importing plugin packages (as `architecture_test.go` does for detection), so plugin code runs only in the plugin process. Protocol, manifest and contract do not know where a plugin's program lies; D2 adds a second source, it does not replace the first.
+
+**Trust.** Plugin code is unprivileged code, which the release key may sign (C10). What it may do is fixed by the sandbox profile and the capability ceiling in the broker, which the component key signs. A stolen release key could ship a hostile plugin, as it could ship a hostile core today; it gains no root by it. The core checks `manifest_schema`, the contract range and `plugin_protocol` and refuses what it does not know (fail closed), and it checks that the running broker names every operation the plugin's capabilities need (ADR 0014 S2), so a component rollback hides the plugin instead of breaking it. **External plugins stay disabled** (ORB-PLG-005, D-C43): the core reads only embedded manifests, the broker starts only ids of its compiled-in table, and there is no upload path.
+
+### P3. Manifest
+
+- **Form.** JSON, at most 16 KiB, `manifest_schema` 1. **Strict:** an unknown or duplicate member, wrong letter case, `null` or data after the object make the manifest invalid; the plugin is then shown as not usable with the reason, and the core goes on. Strict, unlike the release manifest (ADR 0010 U4), because this file drives the permission dialog.
+- **Members.** `id` (first-party form `^[a-z][a-z0-9]{1,23}$`; the form `<publisher>.<name>` is reserved for external plugins and refused today); `version`; `publisher` (closed set; only `first_party` is accepted); `name_key`, `summary_key`; `api` with `contract_min`, `contract_max`, `contract_revision_min` (the contract, section 13) and `plugin_protocol_min`, `plugin_protocol_max`; `platforms` with `arch`, `os_adapters`, `boards` and `requires` (ids of detected capabilities); `capabilities`, each an id of the vocabulary of P4 with a `reason_key`; `system_packages`, each a `ref` of the compiled-in package table and `need`; `host` with `software` (refs of the software table of P10 it reads) and `touches` (the closed kinds of host objects its actions may create or change: `package`, `unit_state`, `interface`, `routes`, `dns`, `firewall`, `listener`, `container`); `effects` (the closed set of the first draft); `contributions`, each with an extension point of the contract; `texts` (the locale files, German and English with identical keys); `sandbox` (a profile id, a request; the ceiling decides); `state.max_bytes`; `removal.keeps_system_packages`.
+- **What the manifest is not.** It is a request, not an authority. Package sources, package names, operations and sandbox lines never come from it. The dialog texts for effects, capabilities and packages come from the core.
+- **Effects are checked, not only declared (F7).** The package table of the root side names, per ref, the host objects the package is known to touch. A manifest whose `effects` and `host.touches` are narrower than the table of a package it installs is invalid. The dialog shows the union.
+
+Example for Tailscale (the content is G9.0's; it shows the shape only):
+
+```json
+{
+  "manifest_schema": 1,
+  "id": "tailscale",
+  "version": "0.1.0",
+  "publisher": "first_party",
+  "name_key": "plg.tailscale.name",
+  "summary_key": "plg.tailscale.summary",
+  "api": { "contract_min": 1, "contract_max": 1, "contract_revision_min": 0, "plugin_protocol_min": 1, "plugin_protocol_max": 1 },
+  "platforms": { "arch": ["arm64"], "os_adapters": ["raspberry_pi_os", "ubuntu"], "boards": ["*"], "requires": ["systemd", "tun"] },
+  "capabilities": [
+    { "id": "host.read:network", "reason_key": "plg.tailscale.why.host" },
+    { "id": "package.install:tailscale", "reason_key": "plg.tailscale.why.package" },
+    { "id": "tailscale.read", "reason_key": "plg.tailscale.why.read" },
+    { "id": "tailscale.control", "reason_key": "plg.tailscale.why.control" }
+  ],
+  "system_packages": [{ "ref": "tailscale", "need": "required" }],
+  "host": { "software": ["tailscale"], "touches": ["package", "unit_state", "interface", "routes", "dns", "firewall"] },
+  "effects": ["network_interface", "outbound_connections", "routes", "dns", "firewall", "system_service"],
+  "contributions": [
+    { "point": "provider", "contract": "network.connectivity", "contract_version": 1 },
+    { "point": "section", "page": "network", "view": "status" },
+    { "point": "dashboard.card", "view": "card" }
+  ],
+  "texts": { "de": "de.json", "en": "en.json" },
+  "sandbox": "none",
+  "state": { "max_bytes": 65536 },
+  "removal": { "keeps_system_packages": true }
+}
+```
+
+### P4. Capabilities and the privileged side
+
+**Vocabulary (closed, compiled into the core and the broker; a new id is code and, for a privileged one, a component update).**
+
+| Kind | Capability | Checked in | Maps to |
+|---|---|---|---|
+| Core data | `system.read`, `service.read`, `network.read`, `ai.context.read` (G11, redacted) | the core | core reads; no root |
+| Host inventory | `host.read:<domain>` (new; domains in P10) | the core | the facts of P10, limited to the software refs the manifest names |
+| Privileged | `service.control:<unit>` | the core, and the broker when the request names a plugin | `service.start`, `.stop`, `.restart` with that unit |
+| Privileged | `package.install:<ref>`, `package.remove:<ref>` (new) | the broker | the package operations of the class `packages` with that ref |
+| Privileged | `tailscale.read`, `tailscale.control` (new) | the broker | the operations of G9.0 |
+| Privileged | `container.read`, `container.control`, `container.deploy` (new) | the broker | the operations of the G10 design stop |
+| Provider | `files.source` (new, reserved) | the core | a plugin serves its own roots (ORB-FIL-005); F1 decides |
+| Not granted in the MVP | `network.routes.write` | the broker | none (ORB-TS-007 is KANN) |
+| Never for a plugin | `system.power`, `admin.*`, the Oarfish update, the LAN and certificate settings, the core operations `files.*`, `os.*` | | |
+
+**Each operation needs exactly one capability** (D-C87 item 12).
+
+**Who calls the broker: the core, always** (open question 02). A plugin asks the core with a `call`; the core checks it and calls the broker with its own uid. The plugin never sees the grant of the administration mode. **A plugin can cause a change only inside an action the person started** (a `POST` with CSRF); during a view the core refuses every changing `call` (`not_in_action`). The alternative, a plugin that calls the broker under its own uid, would hand a plugin the grant or a second proof and give it a root socket; rejected.
+
+**Every request made for a plugin names it.** The broker request gets the member `plugin`; the built hook (`Caller.Plugin`, C2) is filled from this member, no longer from a peer uid. This amends ADR 0011 B7 when built.
+
+**What the root side checks, and what it does not (F6).** For a request with `plugin` set, before any lookup and in this order: the peer is the core; the emergency switch is absent (P6); the registry file `/var/lib/oarfish-broker/plugins/<id>.json` (root, 0600) says the plugin is installed and active and the capability granted; the capability is within the **ceiling** compiled into the broker for that id; the board and OS allow the operation; the host preflight of P10 (in the worker); then the proof of ADR 0014 S3. An operation that belongs to a plugin capability is refused without `plugin`. New codes: `plugins_disabled`, `plugin_inactive`, `capability_not_granted`, `platform_not_allowed`, and the `host_*` codes of P10.
+
+- **It protects** against an operation the person never granted, also when the core is taken over (granting needs the administration mode, ADR 0014 TP1), and against a logic error of the core that would run plugin A's operation for plugin B.
+- **It does not protect** against a core that is taken over and names the right plugin for a granted operation. The binding between a running plugin process and its capabilities is enforced by the core. `service.control:<unit>` without `plugin` stays the core's own operation.
+
+**Approval.** The installation dialog (specification 7.3) shows purpose and publisher, platforms, each capability with its reason, the system packages with their source, the effects, **what the host inventory found** (P10: an existing installation, another provider, the firewall and the network manager), and the removal and recovery behaviour. The person confirms in the administration mode; the core calls `plugin.install` with the id and the capabilities shown; the broker refuses anything outside the ceiling and writes the registry. A wider manifest after an update is not granted by itself (open question 05).
+
+**Levels of ADR 0014 S3.** Plugin status and lists: State. Install, activate, deactivate, approve, remove, delete data: Change. Plugin operations: the level of the operation in the catalogue, never a level the plugin names.
+
+**New broker operations (G8).** `plugin.list` (State); `plugin.install`, `.grant`, `.revoke`, `.activate`, `.deactivate`, `.remove`, `.purge` (Change, with a grant); `plugin.run`, `.stop`, `.stop_all` (proof: the core; `plugin.run` only for an installed and active plugin, rate-limited); `host.ledger` (State, P10). Arguments: a plugin id of the compiled-in table and, for install and grant, capability ids of the vocabulary; nothing else.
+
+**Package installation for a plugin** (the pattern G9 needs; the operations themselves are G9.0's). A worker of the class `packages` installs from a **compiled-in package table**: per ref and OS adapter the source, its signing key, the package names, the services the package brings and the host objects it touches. The request names the ref only (ADR 0014 S4, "Never in the catalogue"). The package installation is its own confirmed action with its own dialog (ORB-TS-003), after the preflight of P10. One package operation device-wide, shared with OSU1 (ADR 0014 S6).
+
+**Audit.** As the first draft: the service stays the only writer (ADR 0009 E7); the actions `plugin_installed`, `plugin_approved`, `plugin_revoked`, `plugin_activated`, `plugin_deactivated`, `plugin_removed`, `plugin_data_deleted`, `plugin_failed` (aggregated); target `plugin/<id>`; a change made for a plugin is audited under its operation with `plugin` set (C23). New: `host_use_confirmed` with the target `host/<kind>/<ref>` (P10). The broker's operations record gets the `plugin` of the request.
+
+### P5. Integration and UI
+
+**The rules are not in this ADR.** [`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md) holds them, with its own version and change procedure (G2). This ADR decides only the frame.
+
+| | U1 data-driven elements | U2 a view compiled into the core frontend | U3 plugin-shipped scripts |
+|---|---|---|---|
+| How | The plugin answers in a closed set of elements; the core renders them with the components of the design system (C17) | A Svelte view in the core frontend, lazily loaded | The plugin's own scripts in the page |
+| CSP | Unchanged | Unchanged | The plugin's script would have the person's session and CSRF token: rejected |
+| Native feeling, accessibility | Given by construction: the same components, tokens and checks as the core pages | Full, by review | Up to each plugin |
+| Update | With the plugin | With the core | With the plugin |
+| External plugins | Fits | Never | Never |
+
+**Recommendation: U1 is the default and the only way for an external plugin. U2 is an exception that the contract lists by name** (contract section 15; empty in version 1), each with its reason and its decision. The renderer is one lazily loaded part of the core frontend (*estimate*: 8 to 15 KB compressed, against 83,478 of 750,000 today, C16).
+
+- **Extension points** (contract section 2): `page`, `section`, `dashboard.card`, `settings.section`, `provider`, `object.action`. A closed set with stable ids; a new one is a change of the contract.
+- **GUI-first is a rule, not a question** (ORB-GEN-001, specification 7.4, D-C101 item 1): every setting and workflow of a plugin is reachable in the GUI; no plugin needs a shell, a file edit or an installer run (contract section 9).
+- **May a plugin replace a core function?** Recommendation (open question 11): **no. Alternative or extension only; the core version stays reachable and stays the default.** A file browser plugin is a second page and an "open with" action next to the core page Files. Sign-in, the administration mode, update, LAN, certificate and security settings and their dialogs are never replaced, overlaid or imitated (contract section 8).
+- **Texts** come from the plugin's locale files, both languages, as plain text; dialog texts for capabilities, effects and packages come from the core. Data from a plugin is shown as text, never as HTML, and bounded.
+- The page "Erweiterungen" appears only when at least one plugin is available on this device (specification 7.2).
+
+### P6. Lifecycle, data flow, failure and idle
+
+| State | Meaning |
+|---|---|
+| `unavailable` | Not in this release, or the platform does not fit; the reason is shown |
+| `available` | Can be installed |
+| `installed` | In the registry, not active |
+| `active` | Can be started on demand |
+| `needs_approval` | The manifest declares capabilities that are not granted; runs with the granted ones (open question 05) |
+| `incompatible` | Unknown `manifest_schema`, contract or `plugin_protocol`, or the broker does not name a needed operation |
+| `failed` | Failed three times within 10 minutes; not started again until the person clicks "Erneut versuchen" or the core restarts |
+
+- **Install, activate, deactivate, remove** from the page "Erweiterungen", each a broker operation of P4. Installing the plugin installs no package. Deactivating stops the plugin process and no system service.
+- **Data flow of a view (F4).** The browser asks the core for a contribution; the core answers at once with what it has. One view makes at most 4 calls and at most **one** privileged read. The core runs one read per operation and argument set at a time and gives every waiting asker the same answer, so `busy` (C4) does not reach a page. Every answer has a minimum age chosen by the core per extension point (contract section 12); within it the core answers from memory without starting anything. Nothing is read without a viewer (ORB-DASH-006).
+- **Dashboard cards** are served from the last answer the core holds. A refresh happens at most every 60 s while the dashboard is visible. A card never starts a worker by itself more often than that, and never shows a spinner in place of the dashboard.
+- **The core page always works.** A core page renders its own content first; a plugin's section is asked for afterwards and has its own loading, error and stale state. A plugin that is slow, failed or inactive costs the core page nothing but that one section.
+- **Deadlines.** Start of a plugin until its first line: 3 s. A view: 5 s. An action: 10 s; a longer operation runs as a broker worker, and the plugin returns its correlation ID for a `progress` element. On a deadline the core closes the stream, asks for `plugin.stop` and counts a failure.
+- **Idle.** A plugin exits with success 120 s after its last request. The limit of two running plugins of P1 holds. No `RuntimeMaxSec=` that would end a plugin in the middle of a request (C7); the backstop is the core's `plugin.stop`.
+- **Failure.** A crash ends the transient unit; the core counts it and goes on. Three failures within 10 minutes: `failed`. Nothing of this needs a root write. The core starts no plugin at its own start and never waits for one (ORB-PLG-006, ORB-GEN-005).
+- **Activity page and resource view (F13).** The deny list gets the prefixes `oarfish-plugin-` and `oarfish-op-`. Plugin processes count towards the Oarfish process set (ORB-NFR-002) and are shown as Oarfish's; the daemons and engines they manage are shown apart (ORB-NFR-017).
+- **Update and core rollback (ORB-PLG-008).** With D1a a plugin is updated and rolled back with `current`, atomically, by the helper. At its start the core sends `plugin.stop_all`. After a switch the core reads the new manifests: same or fewer capabilities, it goes on; more, `needs_approval`. The registry is not rolled back.
+- **Plugin state across a rollback.** A schema number in the state; a breaking change writes a new file and keeps the old one until the next update. A plugin that finds only a newer schema refuses with `state_newer`, which the core shows.
+- **Emergency path (specification 13.3; open question 06).** As root, creating the file `/etc/oarfish/no-plugins` makes the broker refuse `plugin.run` and every plugin operation (`plugins_disabled`), and the core shows "Erweiterungen sind abgeschaltet". This is also the start without plugins. It is a recovery path, not a normal product path (contract section 9).
+- **State storage.** `/var/lib/private/oarfish-plugin-<id>/` (systemd's place for `DynamicUser=yes`), 0700; the core cannot read it. At most `state.max_bytes`, at most 1 MiB, enforced by the plugin. Writes only when the person changes something, never on a timer; no cache on the card. *Estimate:* below 10 KB per day per plugin (ORB-NFR-009).
+- **Removal (ORB-TS-008).** `plugin.remove` stops the plugin and deletes its registry entry; `plugin.purge` removes its state directory (open question 07). A system package is never removed with the plugin; `package.remove:<ref>` is a separate action, offered only for a package the ledger of P10 names as managed. `install.sh --uninstall` removes the registry, the ledger and the plugin state, never a package.
+
+### P7. Data and secrets
+
+- **Plugin answers are untrusted input** (AGENT_RULES 5.4): the core decodes them strictly, bounds lines, answers and strings, removes control characters, refuses unknown members and unknown elements, and the frontend shows them as text. Container output and daemon answers are bounded before parsing, in the worker or the plugin that reads them, never in the core.
+- **No secret towards the core.** The protocol has no member that carries a secret from a plugin to the core. A secret from the person to a plugin (for example a provider key of Assist) is a write-only field of a form: the core passes it on without logging or keeping it; the plugin stores it 0600 in its state directory; the page shows only that one is stored (ORB-AI-004). It passes through the memory of the process that faces the LAN for the time of one request; stated. Audit and logs have fixed fields only (ORB-SEC-007).
+- **Model context** (G11): only through `ai.context.read`, which the core serves after redaction (ORB-AI-008, -009). Host facts of P10 reach a model only through it.
+- **The Tailscale auth key is not needed** (ORB-TS-004; **Assumption**, checked by G9.0): the login address and code are shown with the elements `value_copy` and `link_external`, and the daemon keeps its own key.
+
+### P8. Walk-throughs
+
+| | Tailscale (G9) | Containers (G10) | A second mesh VPN (hypothetical) | A file browser (hypothetical) | Assist (G11) |
+|---|---|---|---|---|---|
+| Extension points | `provider` `network.connectivity`; `section` on `network`; `dashboard.card` | `page` in Workload; `dashboard.card` | `provider` `network.connectivity`; `section` on `network` | `page` in Workload; `object.action` on `file`; `provider` `files.source` | `page` reached from "Erweiterungen" (specification 7.2); `object.action` on `alert` and `service`; `settings.section` |
+| Capabilities | `host.read:network`, `package.install:tailscale`, `tailscale.read`, `tailscale.control` | `host.read:containers`, `container.read`, `.control`, `.deploy` | `host.read:network`, its own read and control | `files.source` | `ai.context.read`; none that is privileged |
+| Host awareness (P10) | An existing daemon is `foreign` until its use is confirmed; a package that Oarfish did not install is never removed | Each engine `absent`, `foreign` or `managed`; no engine socket is opened by the core or the plugin; existing containers are foreign objects | Refused with `host_provider_conflict` when its claim meets another holder, also a foreign one | A share that is already mounted is a foreign object; mounting is not in the MVP (specification 4.3) | Reads facts only after redaction |
+| Elements | `status`, `key_value`, `value_copy`, `link_external`, `action`, `progress` | `table`, `key_value`, `output` (Content level), `action` (Change, Extra), `form`, `plan`, `progress` | As Tailscale | `table`, `action`, `link_internal` | `form` with a `secret` field, `key_value`; the conversation view is a candidate for a U2 exception |
+| Sandbox profile | `none` | `none`; never the engine socket (R-09, ORB-CNT-006) | `none` | `none` | `egress` |
+| Left to the design stop | G9.0: package source and key, operations, status read, login flow, the `tun` probe, the listener on the tailnet (F8), ORB-TS-007 | G10 after ENG0: engine access, the container user (D-C75), operations, templates, the deploy assistant | Its own design stop, post-MVP (specification 4.4) | F1, F2 and a later design stop | G11: providers, redaction, the conversation view |
+
+**No place without an answer is left in the frame,** but four answers are definitions that their own design stops fill: the provider contract `network.connectivity`, the provider contract `files.source`, the listener on a provider's interface (F8) and the two candidates for a U2 exception.
+
+### P9. Build plan for G8
+
+No step builds a Tailscale or container feature or prepares one (AGENT_RULES 6.3). The broker's table holds only the id `probe` in G8; the software table of P10 holds no entry for Tailscale or an engine before G9 and G10. Every step is its own session, pull request and stop point. **Three steps** (D-C121, A1); they replace the six steps of the redraft, and every acceptance criterion of those six is kept in the row that took its scope over.
+
+| Step | Scope | Acceptance criteria | Release | Device |
+|---|---|---|---|---|
+| G8.1 spike and foundations | **Part A, spike, no product code:** the list of P1 with stub programs, on the Raspberry Pi OS card (systemd 257) and the Ubuntu card (systemd 255); the results become amendment A2. **Part B, foundations, nothing wired into the running service:** the contract in machine form with the test that keeps it equal to [`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md); the strict manifest decoder with a fuzz target; the vocabulary tables; the SDK package and the example plugin `probe` (ORB-PLG-010), built and tested in CI | Part A: each line answered by an observation on both cards; the channel candidate chosen; start time, resident and proportional size recorded. A failure stops part A for an owner decision (fallback order of P1); part B does not depend on the channel and goes on. Part B: tests for every refusal (unknown member, schema, contract, platform, capability, a contribution outside the contract's limits); the example manifests decode; a changed limit in the document fails the test | No | Yes, both cards (part A only) |
+| G8.2 root side and host inventory | **Root side:** broker registry, the `plugin.*` operations, `plugin` in the request, the policy of P4, ceiling and sandbox profile for `probe`, the emergency switch, the ledger and `host.ledger`, the `host_*` codes with one diagnostic operation that claims and releases a diagnostic object and changes nothing else, `catalogue.json`; the deny-list prefixes. **Host inventory, the part without root:** the inventory of P10 in the core with the fact kinds that need no root and no entry for Tailscale or an engine; `GET /api/v1/host`; a read-only card on the page Gerät; both languages | Tests for each check and its order, each refusal recorded; `TestCatalogueFileEqualsCode`; the unit texts unchanged, or the two-step rule named. Fixture tests per fact kind and per unreadable source; the read recorder shows only allow-listed files; nothing is read without a request; no host name, user name or hardware address in any answer. On the card: the GUI update with the component confirmation; the core unchanged without plugins; the inventory card agrees with the device, and the cost of one read is recorded | Yes, one release with the core and the component set (the owner signs offline) | Yes |
+| G8.3 core side and all extension points | **Plugin host:** the channel of G8.1, protocol 1, deadlines, coalesced reads, the cache, the limit of two, failure count, `plugin.stop_all` at start; `/api/v1/plugins`; audit with `plugin`. **UI:** the renderer of the U1 elements; all six extension points (`page`, `dashboard.card`, `section`, `settings.section`, `object.action`, and the provider registry with a diagnostic provider contract; `network.connectivity` and `files.source` stay definitions); the page "Erweiterungen" with the dialog of 7.3 and the host facts. **`probe` as a plugin** exercising each extension point (open question 08). The amendments "as implemented"; [`UI.md`](../UI.md) and [`AUTH.md`](../AUTH.md) | Tests including a crashing, a hanging and a slow plugin with the core still serving and the core page complete; every element with its limits and its accessibility checks; tests per extension point for its limits, its order and the failed, inactive and slow plugin; the three core pages work with a failing section; no entry "Erweiterungen" without an available plugin. On the card: install, approve, activate, every extension point in one browser, crash isolation, deactivate, remove with and without data, emergency switch, a GUI update and a rollback with the plugin; resident sizes against ORB-NFR-002. The G8 exit of specification 14.2 ("Fehlerhaftes Plugin blockiert Core nicht") is met here (class C and class D) | Yes | Yes |
+
+**Why three steps lose no quality.** The acceptance criteria are those of the six steps, unchanged. Every release still gets its check on the reference device. The root side still comes before the core side that uses it, as in TR1. The spike still comes before everything that depends on the channel; the foundations of part B do not, which is why they can share its step. What is saved: three pull requests, two releases and two device sessions. The price is larger pull requests. Each step therefore commits its parts separately, reports its criteria per part, and may stop at the boundary between its parts (in bold above) if one review cannot carry the whole; it never merges a part unreviewed.
+
+**The two-release plan of the first draft** (F10) is replaced: with D1a no release has to go first for the bundle check. If D1 were ever chosen instead, the change of the bundle check would join G8.2, and no plugin file could travel before the release of G8.2 is installed.
+
+### P10. Host awareness
+
+Oarfish is installed on a host that may already run other things: a mesh VPN, a container engine, a web server on a port, another network manager, a firewall, another management tool. **Oarfish observes first, shows what it found, and changes only what it manages or what the person named in a dialog.**
+
+**H1. One read-only host inventory in the core.** A package next to the detection of ADR 0007, with the same rules: typed facts from a closed set of kinds, bounded reads, files only in the core, no program, no generic query, no shell. It never reads `/etc/passwd`, a host name or a hardware address ([`DETECTION.md`](../DETECTION.md#privacy)). **It reads on demand only:** when a page or a dialog asks, and before an action. No timer, no write. An answer is kept in memory for a short time (10 s for file reads, 60 s for root reads, as ADR 0014 S7). Each list is bounded (64 entries per kind).
+
+**H2. The facts, and where each comes from.**
+
+| Fact kind | What | Source in the core (no root) | Root read, only where needed |
+|---|---|---|---|
+| `unit` | Name, load, active and start mode of the services of the software table | The existing read path (C20) | None |
+| `package` | Installed or not, version, kind of installation (`package`, `binary`, `snap`, `unknown`) | A bounded scan of the package database's status file for the names of the software table; existence of the binaries of the table (specification 3.5) | None |
+| `package_origin` | Where an installed package comes from: the distribution, a vendor source that the table knows, or unknown | Existence of the source file the table names | The exact origin: part of the plan of OSU1 (ADR 0014 S6) |
+| `interface` | Kind beyond C18: `wireguard`, `tun`, `bridge`, `veth`, `vlan` | sysfs: the device type of the interface and the presence of its tun or bridge entries | None |
+| `kernel_feature` | For example `tun` (F12) | sysfs and procfs, never `/dev` (C1) | None |
+| `network_backend` | Which tool manages the interfaces: NetworkManager, systemd-networkd, dhcpcd, ifupdown, netplan; more than one is reported as such | Unit facts and the existence of their configuration directories | None |
+| `resolver` | Who owns name resolution: a local stub, the network manager, a VPN, a plain file | The target of the resolver file's link and the stub detection of ADR 0008 N0 | None |
+| `listener` | Listening TCP and UDP ports with family and scope (`loopback`, `all`, `specific`) and whether the owner is root, Oarfish or another user | procfs of the network (**Assumption**: readable in the core's sandbox, as the routes of ADR 0008; checked by G8.2) | The owning unit: one typed read of the class `netread`, State level |
+| `route` | Default routes (exists, ADR 0008 N0); routing rules and tables beyond the main one | The existing read | Rules and tables: one typed read of the class `netread` (the core has no `AF_NETLINK`, C1) |
+| `firewall_backend` | nftables, ufw, firewalld, a persistent iptables set: present, enabled, active | Unit facts | Whether rules are loaded, without their content: a typed read, built by the first step that needs it |
+| `container_engine` | Docker, Podman, containerd: units, socket paths by existence, kind of installation. **Never a connection to a socket** (ORB-CNT-006) | Unit facts and existence | None in G8; engine access is G10's |
+| `manager` | Another tool that manages a domain of the host (network, packages, containers, the device as a whole), from a small compiled-in table of unit names | Unit facts | None |
+
+The **software table** is compiled in: per ref the unit names, package names, binaries, socket paths, interface patterns and source files that identify it. An entry is data without commands. G8 builds the mechanism with the generic kinds; the entry for Tailscale comes with G9, the entries for the engines with G10. A fact that cannot be read is `unknown`, never "absent".
+
+**H3. Ownership.** The root side keeps a **ledger** `/var/lib/oarfish-broker/managed.json` (root, 0600, written atomically, only by an operation that made the change): per object its kind, its ref, the operation's correlation ID, the plugin and the time. The core reads it through `host.ledger`. From the ledger and the facts, every host object a plugin deals with has one of these states:
+
+| State | Meaning | What the page says | What Oarfish may do |
+|---|---|---|---|
+| `absent` | Not on the host | "Nicht installiert" | Offer the installation |
+| `foreign` | On the host, not in the ledger | "Bereits vorhanden, nicht von Oarfish eingerichtet" | Show it. Nothing else |
+| `in_use` | Foreign, and the person confirmed that Oarfish may operate it | "Bereits vorhanden, wird von Oarfish gesteuert" | The plugin's normal operations (for example connect, disconnect). Never remove, replace, reconfigure its package or its source |
+| `managed` | In the ledger and on the host | "Von Oarfish eingerichtet" | Everything the plugin's capabilities allow, removal included |
+| `drifted` | In the ledger, but changed outside Oarfish (another version origin, a masked unit, a missing file) | "Von Oarfish eingerichtet, außerhalb geändert" | As `in_use` until the person decides; a missing object drops its entry with a note |
+
+**H4. Rules.**
+
+1. **Observe before acting.** Every operation that creates or changes a host object runs a **preflight** at the root side, in the worker, from its own reading (as the worker of ADR 0014 S6 simulates again). The core's check is for the page; the worker's check is the one that counts.
+2. **A foreign setup is never changed, removed, reconfigured or restarted without a dialog that names it.** The dialog names the object, its state and what will happen to it. The confirmation is a Change-level action, audited as `host_use_confirmed`, and recorded in the ledger as `in_use`.
+3. **The dialog and the action see the same host.** The dialog's facts have a preflight id (a hash of the facts shown); the action carries it; a different result at the root side is `host_changed`, and nothing happens. The pattern is that of `plan_changed`.
+4. **Unknown is not absent.** If a needed fact cannot be read, the action is refused with `host_unknown`.
+5. **Refusals are typed:** `host_foreign_present` (an installation meets an existing foreign one), `host_use_not_confirmed`, `host_not_managed` (a removal of something Oarfish did not set up), `host_port_in_use`, `host_provider_conflict`, `host_network_manager_conflict`, `host_firewall_conflict`, `host_changed`, `host_unknown`. Each has one sentence in both languages that names the object and the next step.
+6. **Nothing is installed next to itself.** An installation is refused while the same software is present in another kind of installation (a binary, a snap, a container).
+7. **A plugin sees only its own part:** the facts for the software refs and domains its manifest names and its capability `host.read:<domain>` covers (domains: `network`, `containers`, `packages`, `listeners`).
+
+**H5. Adoption.** Recommendation (open question 10): **the MVP has observe and use, not adopt.** Use (state `in_use`) lets a plugin operate what is there. Adoption would move a foreign object to `managed`, with removal and source changes; it needs proof that the object is what the table expects (source, key, version, configuration), and a mistake removes something the person set up. It can be added later as one more confirmed action without a change of the model.
+
+**H6. Providers and conflicts.** A connectivity provider reports its **claims** in the provider contract (contract 11.1): the interface it owns, the prefixes it routes, and whether it takes the default route, name resolution or firewall rules. The core holds one registry of claims from the active providers **and from the foreign holders the inventory sees** (an existing VPN interface, a default route through a tunnel). Several providers may be active together. A claim that only one can hold (the default route, name resolution) has one holder; a second claim is refused with `host_provider_conflict`, naming the holder. In the MVP no plugin may claim the default route (ORB-TS-007, `network.routes.write` not granted). **Making Oarfish reachable through a provider** needs a listener on the provider's interface and a certificate for its address; ADR 0012 N1 excludes both today (C21, F8). That is a function of the core with its own decision, and input for G9.0.
+
+**H7. How the requirements map.**
+
+| Requirement | Mapping |
+|---|---|
+| ORB-TS-002 installation, existing installation, version | `absent` is "nicht installiert"; `foreign`, `in_use` and `managed` are "installiert" with their marker; "Update verfügbar" comes from the package plan of OSU1, not from the plugin |
+| ORB-TS-003, ORB-ONB-004 source, packages, service changes before the click | The package table of P4 and the facts of H2 in one dialog |
+| ORB-TS-008 plugin apart from its package | `package.remove` only for `managed` (`host_not_managed` otherwise) |
+| ORB-NET-005 services, routes and firewall effects named | Effects checked against the package table (P3), and the dialog shows the network manager, the firewall backend and the other providers found |
+| ORB-NET-003 a change of primary connectivity needs a way back | A provider cannot claim the default route in the MVP (H6) |
+| ORB-CNT-001 engines detected independently | One `container_engine` fact per engine, each with its own state; none, one or both |
+| ORB-CNT-002 engine origin stays visible | The fact's kind of installation and state are shown with every engine |
+| ORB-CNT-006 no loosened socket permissions | The inventory never opens an engine socket; no operation changes a socket's mode or a group (contract section 8) |
+| ORB-CNT-011 no engine installed unasked | An engine installation, if G10 offers one, is its own action with the preflight; `host_foreign_present` when an engine of another kind of installation exists |
+| ORB-SVC-003 critical services | The table of C19 becomes part of the software table; no second list |
+| ORB-NFR-017 foreign daemons apart | P6, resource view |
+
+### P11. External plugins later
+
+Post-MVP (D-C43, specification 4.4: "Signierte externe Plugins und kuratierter Katalog"). Nothing of this is built in G8. **What G8 must not block, and how it does not:**
+
+| Later need | What G8 does today |
+|---|---|
+| A second source of plugins besides the release | Protocol, manifest and contract do not know where a plugin's program lies (P2). The core's plugin list has a source per entry; today only `embedded` |
+| Identity without collisions | The id form `<publisher>.<name>` is reserved; `publisher` is a closed set with one value (P3) |
+| A UI without foreign code in the browser | U1 is the default now, so first-party plugins exercise the path external plugins must use (P5). An external plugin never gets a U2 exception |
+| Isolation | The process model of P1 is the one external plugins need (C22). A plugin is one static program for `linux/arm64`; the protocol is JSON lines and names no language |
+| Ceilings and sandboxes from signed data | Today both are compiled tables in the broker, behind one lookup function. Later a **signed plugin catalogue** can feed the same lookup: an entry names the plugin id, publisher, version and hash, a ceiling as a subset of the capabilities marked as allowed for external plugins, and the **id** of a sandbox profile that is compiled into the broker. A catalogue never carries a sandbox line, an operation, a command or a path. Until a decision exists, no code reads a ceiling from a file; this does not weaken today |
+| A key for that catalogue | A new scope `plugins` in the key list, signed by the roots (C10). The scope signs the catalogue only; it never signs root code and never a release. An older helper ignores the entry |
+| Operations | An external plugin cannot bring an operation (ADR 0014 S2). It combines capabilities that exist; a new privileged operation is always a component update signed by the component key |
+| Installation and update | A helper transaction per plugin artifact (D2 of P2), with its own link and rollback |
+| Honesty in the page | The publisher is shown in every dialog and on every contribution of an external plugin; no marketplace (ORB-PLG-009) |
+| Memory without a kernel limit | The limit of running plugins (P1) and the deadlines are enforced by the core, not by the plugin |
+
+**"Safe" then means:** reviewed and signed into the catalogue by the owner offline; U1 only; a compiled sandbox profile; a ceiling without root-equivalent capabilities unless a decision says otherwise; host-awareness rules as for every plugin.
+
+## Threats
+
+| # | Threat | Answer | Residual |
+|---|---|---|---|
+| TG1 | Code execution in a plugin process | Own dynamic uid, compiled-in sandbox, no root socket, the core decides each `call`, no grant in the plugin | It can lie in its answers; they are untrusted (P7) |
+| TG2 | Code execution in the core | As ADR 0014 TP1; a plugin operation needs a registry grant, and granting needs the administration mode | A granted operation can be called with the right plugin name (P4) |
+| TG3 | A hostile plugin through a stolen release key | It runs only with the broker's sandbox and ceiling (component key) | As a hostile core today |
+| TG4 | Hostile data from a daemon or engine | Bounded before parsing, outside the core, shown as text | Wrong but well-formed values |
+| TG5 | Plugins take the memory | Soft limit in the program, `TasksMax`, idle exit, at most two processes, deadlines in the core | `MemoryMax=` is not enforced on the reference image (C8) |
+| TG6 | A plugin writes the card full | `state.max_bytes`, no cache directory, writes on change only | Enforced by the plugin itself; no quota |
+| TG7 | A process poses as a plugin | The core's socket is 0600 in a directory only `oarfish` enters; with K1 the peer must be pid 1 | Assumption until G8.1 |
+| TG8 | A rollback meets newer plugin state | Schema number, old file kept, `state_newer` | The plugin is unusable until the next update |
+| TG9 | A plugin causes a change while a page only reads | Changing `call`s only inside an action the person started | None known |
+| TG10 | A plugin imitates a core dialog to get the password or a confirmation | No plugin script, style or HTML; a closed element set without a password field outside the core's dialog; confirmation dialogs are the core's (contract sections 3, 4, 8) | A misleading sentence in a plugin's own text |
+| TG11 | A plugin breaks a foreign setup | State `foreign` by default, the preflight at the root side, typed refusals, the dialog that names the object (P10) | Software the table does not know is not seen; an effect of a package that its table entry does not name |
+| TG12 | The host changes between the dialog and the action | The preflight id (H4 rule 3) | The time between the preflight and the change inside one worker |
+| TG13 | An external login link leads somewhere else | `https` only, hosts from the plugin's compiled ceiling, shown in full, opened only by the person's click after a confirmation | A hostile page at an allowed host |
+| TG14 | The inventory leaks device data | Typed facts, no host name, user name or hardware address, redaction before a model sees any (P7) | Port numbers and unit names are shown to a signed-in person |
+
+## Changes to the specification and other documents
+
+The specification items below were made with D-C121 (specification 0.4.12). The items under "When built" follow with the step that builds them.
+
+- Specification 14.2: the order of the work after SET1 as D-C120 says; the sentence still names the order of D-C101.
+- Specification 18.2: [`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md) as a normative document, once accepted.
+- Specification 8.5 and 8.1: first-party plugins in the MVP are separate unprivileged processes started by the broker, delivered with the release, integrated through the contract (P1, P2, P5); a row "Host Inventory" in 8.1.
+- Specification 8.2: rows for `/var/lib/oarfish-broker/plugins/`, `/var/lib/oarfish-broker/managed.json`, `/var/lib/private/oarfish-plugin-<id>/`, `/run/oarfish/plugins/` and `/etc/oarfish/no-plugins`.
+- Specification 3.5: the host inventory and its rule "observe before acting"; 6.7: ORB-PLG-011 for host awareness (states, the naming dialog, typed refusals) and ORB-PLG-012 for integration through the contract only, no core function replaced.
+- Specification 7.3: the installation dialog also shows what the host inventory found.
+- Specification 10.2: the new capability names of P4 and the list of capabilities never given to a plugin.
+- Specification 11: ORB-NFR-016, the deviation for plugins; ORB-NFR-002 and -017, plugin processes count towards the Oarfish process set, the daemons and engines they manage do not.
+- Specification 13.3: the emergency path of P6.
+- When built: ADR 0009 (actions, targets, the plugin member), ADR 0011 (B7: `plugin` comes from the request, the policy of P4, the new codes, the deny-list prefixes), ADR 0012 (only if a listener on a provider's interface is decided), ADR 0014 (S2 and TP7 answered; S5 and D-C108 item 31: the generator and `sysusers` are not needed for plugins unless G8.1 falls back to K3; the ledger next to the operations record), [`DETECTION.md`](../DETECTION.md) (the inventory), [`UI.md`](../UI.md) (the renderer and the extension points).
+
+## Not decided here
+
+- The Tailscale operations, the package source, the login flow, the `tun` probe and the listener on the tailnet (G9.0); engine access, the container user, the container operations and the deploy assistant (G10 design stop, after ENG0); Assist's providers, redaction and conversation view (G11); the roots and the content of `files.source` (F1, F2).
+- External plugins, their catalogue, its key scope and their installation (post-MVP, P11).
+- Adoption of a foreign installation (post-MVP, P10 H5).
+- The exact protocol messages, sandbox lines, channel, idle time and limits: G8.1 measures, G8.2 and G8.3 fix them in their amendments. Every limit in the contract is a proposal until then.
+- Whether an Ubuntu device may run plugins before G12: G8.1 reports systemd 255; the qualification stays G12's.
+
+## Open questions for the owner
+
+**All twelve were decided on 2026-12-08 as recommended (D-C121, [A1](#amendment-a1-owner-decisions)).** Numbers 01 to 08 are those of the first draft; where a recommendation changed, the row says so. 09 to 12 are new. No question was dropped. GUI-first (G3) and "external plugins are post-MVP" (G4) are not questions: the baseline answers them (ORB-GEN-001, D-C101 item 1, D-C43).
+
+| # | Question | Options | Recommendation | Consequence |
+|---|---|---|---|---|
+| D-DRAFT-G8-01 | Process model | (a) inside the core process; (b) own process, persistent unit, system user; (b2) transient unit, the plugin listens; (b3) transient unit, dynamic user, one connected socket handed to the plugin | **Changed: (b3)**, at most two plugin processes, idle exit after 120 s; fallback K3, then (a) | Real isolation at no idle memory, no `/etc` write. The spike G8.1 runs first, on both systemd versions |
+| D-DRAFT-G8-02 | Who calls the broker for a plugin | The core only; or the plugin directly under its own uid | The core only; **added:** every such request names the plugin | No plugin reaches a root socket or holds a grant. The broker refuses what was never granted; it cannot stop a taken-over core from using a granted operation |
+| D-DRAFT-G8-03 | Distribution | D1 files in the bundle; D1a inside the `oarfish` binary as its own process; D2 own artifacts with a scope `plugins` | **Changed: D1a**; D2 with external plugins later | No new bundle shape, no change of the helper's check, no forced order of two releases. Plugin versions follow the core; ORB-NFR-016 is not met for plugins (stated deviation) |
+| D-DRAFT-G8-04 | UI | U1 data-driven elements; U2 compiled into the core frontend; U3 plugin scripts | **Changed: U1 as the default; U2 only as an exception listed in the contract; U3 never** | Plugins look native by construction; a plugin's UI changes without a core release once D2 exists; the path for external plugins is exercised from the start. A view the elements cannot express needs a decision |
+| D-DRAFT-G8-05 | More capabilities after an update | Keep running with the granted ones, new functions hidden until approved; or deactivate until approved | Keep running | No surprise loss of a working plugin |
+| D-DRAFT-G8-06 | Emergency path (13.3) | A root-made file `/etc/oarfish/no-plugins`; a flag in the service unit; deleting the registry by hand | The file | One documented shell step for recovery only; both core and broker honour it |
+| D-DRAFT-G8-07 | Data on removal | Deleted by default, with the choice to keep; kept by default, with the choice to delete | Deleted by default | No stored secret stays behind unseen; a system package is never touched |
+| D-DRAFT-G8-08 | The example plugin on devices | Ship `probe` as a small diagnostic plugin; a test build with throwaway keys only; no device check before G9 | Ship `probe` | Every extension point and the whole lifecycle are checked on the card before G9; the page "Erweiterungen" then shows one diagnostic entry |
+| D-DRAFT-G8-09 (new) | The rules for plugins | Their own file [`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md), contract version 1, normative once accepted, changed only with a decision; or rules inside this ADR | The own file, with the six extension points and the element set of version 1 | The rules can be revised without amending the ADR; a test keeps a machine-readable form equal to the file |
+| D-DRAFT-G8-10 (new) | Host awareness and adoption | (1) inventory, ledger, the states of P10 with observe and use, no adoption in the MVP; (2) the same with adoption; (3) no inventory, each plugin checks for itself | (1) | Oarfish never changes a foreign setup without a dialog that names it; a package Oarfish did not install is never removed by Oarfish. The inventory is built in G8.2 |
+| D-DRAFT-G8-11 (new) | May a plugin replace a core function | No: alternative or extension only, the core version stays reachable and the default; or yes, with a setting | No | A plugin failure never removes a core function; sign-in, administration mode, update, LAN, certificate and security dialogs are never a plugin's |
+| D-DRAFT-G8-12 (new) | The path for external plugins | Accept P11 as the direction (reserved id form, U1 only, compiled sandbox profiles, a signed catalogue with a key scope `plugins` later), nothing built; or leave it open | Accept as direction | G8 builds nothing for external plugins and blocks nothing; the catalogue and its key get their own design stop after the MVP |
+
+### Kurzfassung für den Eigentümer (Deutsch)
+
+**Entschieden am 8. Dezember 2026:** Sie haben alle zwölf Empfehlungen angenommen, dazu den Bau in drei statt sechs Schritten (D-C121, A1). Gebaut ist noch nichts.
+
+Es geht um zwölf Entscheidungen zum Erweiterungssystem. Acht Fragen kennen Sie aus dem ersten Entwurf; bei drei davon hat sich die Empfehlung geändert.
+
+1. **Wie läuft ein Plugin? (G8-01, geändert)** Jedes Plugin ist ein eigenes kleines Programm ohne Root-Rechte. Der Broker startet es bei Bedarf; ohne Nutzung kostet es keinen Speicher. Neu: Das Plugin öffnet selbst keine Schnittstelle, sondern bekommt eine fertige Verbindung zum Oarfish-Dienst. Der erste Entwurf hätte auf dem Gerät so nicht funktioniert. Es laufen höchstens zwei Plugins gleichzeitig. Ein Gerätetest (G8.1, Teil A) prüft das zuerst, auf Raspberry Pi OS und auf Ubuntu.
+2. **Wer spricht mit dem Broker? (G8-02)** Nur der Oarfish-Dienst. Neu: Er nennt dem Broker immer das Plugin, für das er fragt. Folge: Was Sie nie freigegeben haben, lehnt der Broker ab.
+3. **Wie kommt ein Plugin aufs Gerät? (G8-03, geändert)** Die Plugins von Oarfish stecken im normalen Oarfish-Programm, laufen aber als eigener Prozess. Folge: kein neues Paketformat und kein Zwang zu zwei Releases hintereinander. Eigene Plugin-Updates gibt es im MVP nicht.
+4. **Wie sieht die Oberfläche aus? (G8-04, geändert)** Ein Plugin beschreibt seine Inhalte mit festen Bausteinen (Statuszeile, Tabelle, Formular, Aktion mit Bestätigung, Fortschritt). Oarfish zeichnet sie mit seinen eigenen Bauteilen. Folge: Plugins sehen aus wie Oarfish und bringen keinen eigenen Code in den Browser. Eigene Ansichten sind nur als benannte Ausnahme möglich.
+5. **Neue Berechtigungen nach einem Update (G8-05)** Das Plugin läuft mit den alten Rechten weiter; Neues erscheint erst nach Ihrer Zustimmung.
+6. **Notfall ohne Oberfläche (G8-06)** Eine Datei `/etc/oarfish/no-plugins`, als Root angelegt, schaltet alle Plugins ab.
+7. **Daten beim Entfernen (G8-07)** Die Daten des Plugins werden standardmäßig gelöscht, auf Wunsch behalten. Systempakete bleiben immer installiert.
+8. **Beispiel-Plugin (G8-08)** Ein kleines Diagnose-Plugin „probe“ kommt aufs Gerät, damit alles vor G9 auf dem Gerät geprüft ist.
+9. **Regeln für Plugins (G8-09, neu)** Die Regeln stehen in einer eigenen Datei mit Versionsnummer (`PLUGIN_CONTRACT.md`). Sie legt fest, wo ein Plugin etwas beitragen darf: eigene Seite, Abschnitt in einer Oarfish-Seite, Karte im Dashboard, Abschnitt in den Einstellungen, Anbieter für eine Oarfish-Funktion, Aktion an einem Objekt. Folge: Die Regeln lassen sich später ändern, aber nur mit einer Entscheidung.
+10. **Was schon auf dem Gerät läuft (G8-10, neu)** Oarfish sieht zuerst nach, was vorhanden ist (zum Beispiel ein schon installiertes Tailscale, eine Container-Engine, eine Firewall, ein belegter Port), und zeigt es an. Oarfish merkt sich, was es selbst eingerichtet hat. Fremdes wird nur angezeigt. Steuern darf Oarfish es erst, wenn Sie es in einem Dialog erlauben, der es beim Namen nennt. Entfernen oder umbauen darf Oarfish Fremdes im MVP nie.
+11. **Darf ein Plugin eine Oarfish-Funktion ersetzen? (G8-11, neu)** Nein. Ein Plugin ergänzt oder bietet eine Alternative; die Oarfish-Funktion bleibt erreichbar. Anmeldung, Administrationsmodus, Update und Sicherheitseinstellungen gehören nie einem Plugin.
+12. **Plugins von anderen Entwicklern (G8-12, neu)** Erst nach dem MVP. Jetzt wird nichts dafür gebaut, aber der Weg bleibt offen: feste Bausteine statt eigenem Code, feste Schutzprofile, später ein von Ihnen signierter Katalog.
+
+## Amendment A1: owner decisions
+
+Accepted by the owner in chat on 2026-12-08: the recommendations of the report are to be carried out in full, recorded as **D-C121**. The body above already carries the decisions; this amendment says what they are and what they change.
+
+- **Open questions 01 to 12:** each decided as recommended. 01 (b3), at most two plugin processes, idle exit after 120 s, fallback K3 and then (a), each fallback an owner decision. 02 the core is the only caller of the broker, and every request made for a plugin names it. 03 D1a, D2 later with external plugins. 04 U1 as the default, U2 only as an exception listed in the contract, U3 never. 05 a plugin keeps running with the capabilities granted; new ones wait for approval. 06 the file `/etc/oarfish/no-plugins`. 07 plugin data is deleted on removal by default; a system package never. 08 `probe` ships. 09 [`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md) is a normative document, contract version 1, revision 0. 10 inventory, ledger, observe and use, no adoption in the MVP. 11 no plugin replaces a core function. 12 P11 is the direction for external plugins; nothing is built for them.
+- **The build plan in three steps.** The owner asked whether the steps G8.2 to G8.6 could be joined without losing quality. They are joined into G8.1 spike and foundations, G8.2 root side and host inventory, G8.3 core side and all extension points (P9); the criteria are unchanged, the reasons are in P9.
+- **The specification** is changed with the decision (0.4.12): 3.5, 6.7 (new ORB-PLG-011 and ORB-PLG-012), 7.3, 8.1, 8.2, 8.5, 10.2, 11 (ORB-NFR-002, -016, -017), 13.3, 14.2 (row G8 and the order of D-C120) and 18.2. The other documents follow with the step that builds what they describe.
+- **What stays open** is the list "Not decided here". The channel `OpenFile=` stays an **Assumption** until G8.1 part A; every number of P1, P6, P10 and of the contract stays an estimate until a step measures it.

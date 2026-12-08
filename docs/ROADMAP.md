@@ -1,6 +1,6 @@
 # Oarfish delivery roadmap
 
-The status of every gate and task, and the order of the work from now (D-C101 item 5, with D-C103 item 4 and D-C104 item 1). A row says what holds now in at most three sentences (D-C102); the history is in the ADRs, [`UPDATE.md`](UPDATE.md) and [`DECISIONS.md`](DECISIONS.md). One task at a time, nothing in parallel. Updating the status line of a gate or task is part of its definition of done; the rules for the implementation agent are in [`AGENT_RULES.md`](AGENT_RULES.md) (D-C79), and each gate gets its own prompt. A later gate is not implemented early unless the specification is changed first.
+The status of every gate and task, and the order of the work from now (D-C101 item 5, with D-C103 item 4, D-C104 item 1 and D-C120). A row says what holds now in at most three sentences (D-C102); the history is in the ADRs, [`UPDATE.md`](UPDATE.md) and [`DECISIONS.md`](DECISIONS.md). One task at a time, nothing in parallel. Updating the status line of a gate or task is part of its definition of done; the rules for the implementation agent are in [`AGENT_RULES.md`](AGENT_RULES.md) (D-C79), and each gate gets its own prompt. A later gate is not implemented early unless the specification is changed first.
 
 ## Done
 
@@ -32,7 +32,7 @@ The status of every gate and task, and the order of the work from now (D-C101 it
 
 Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspberry Pi OS Lite 64-bit) is Compatible.
 
-## Next, in this order (D-C101 item 5, D-C103, D-C104)
+## Next, in this order (D-C101 item 5, D-C103, D-C104, D-C120)
 
 | Step | Scope and status |
 |---|---|
@@ -45,18 +45,20 @@ Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspbe
 | (task) TR1-FIX1 | Fixes from the second review of TR1a to TR1c: handshake places for own addresses, summaries of refused requests in the broker record, the password change at the root side first ([ADR 0014 A5](adr/0014-privileged-system-service.md#amendment-a5-password-change-order)), distinct public keys, the refused-Host answer, installer input and setup token, two tests, and a window of 6 Argon2id computations per minute in the broker (TR1-FIX1c); TR1-FIX2 adds the reserve for the change-back in that window, its own error codes and texts. Done in its PR, untagged; not checked on a device. |
 | (transition) TR1d | The new release key, the first key list and set signature, the one TR1 release `v0.1.0-alpha.18` and the device check (D-C116); its tag needed the exception line `unit-forms` (D-C111). TR1d-1 to TR1d-3 done in their PRs, the release published, and TR1d-4 checked installer, LAN, administration mode and one reboot on one device (class D, not Verified, [results](INSTALL.md#results-on-the-reference-device-tr1d-4)). Later the GUI update with the LAN criteria (TR1d-5, done through the GUI) and the audit entry of a rollback by the timer were observed ([results](INSTALL.md#results-on-the-reference-device-gui-updates-to-v010-alpha20)); open: the audit entry of a rollback at start (TR1-FIX3), Chrome and Firefox details and the Ubuntu card with systemd 255. |
 | (task) TR1-FIX3 | The audit entry of a LAN change that is rolled back at start gets a correlation ID, D-C117 is recorded and open document points of TR1 are closed; `v0.1.0-alpha.19` was the target of the update test. Done in its PR; the entry of a rollback at start is not yet observed on the device. |
-| (design stop) F1, (task) F2 | Files, read-only: the first fixed roots, block list, size limit and acceptance criteria with an ADR, then the implementation; root reading through typed operations after authentication (D-C101 item 5; D-C75). Not started. |
 | (design stop) H1 | The settings store only, which SET1 needs (D-C101 item 6; D-C73). Answered by `/var/lib/oarfish/settings.json` of TR1c, without a second store (D-C118). |
 | (task) SET1 | Settings page in the light procedure: LAN access with addresses and fingerprints, the rollback notice, language (D-C77), the update notice and its off switch (D-C119) and About with `GET /api/v1/about` ([`UI.md`](UI.md#settings-page-step-set1)). Done in its PR; observed on the Raspberry Pi OS card (class D, one browser, not Verified), not on Ubuntu. |
 | (task) SET1-FIX1 | Follow-ups of SET1: the installer keeps the update notice, the audit target names the setting, the administration-mode button wraps, and the device result is recorded. Done in its PR; the installer change ships with the next release. |
+| (design stop) G8.0 | The plugin system on paper with Tailscale and containers as the first known users ([ADR 0015](adr/0015-plugin-system.md), D-C120). ADR 0015 was redrafted after a review and accepted with the normative rules in [`PLUGIN_CONTRACT.md`](PLUGIN_CONTRACT.md) (D-C121); the author guide [`PLUGIN_AUTHORING.md`](PLUGIN_AUTHORING.md) stays a draft until G8 is built. Done in its PR. |
+| G8 | Plugin runtime and permission model; the capability check at the privileged side (ORB-SEC-003). Three steps ([ADR 0015 P9](adr/0015-plugin-system.md#p9-build-plan-for-g8), D-C121): G8.1 spike on both cards and the foundations, G8.2 root side and host inventory (one release), G8.3 core side and all extension points (one release, the G8 exit). Not started. |
+| (design stop) G9.0 | Tailscale on paper before G9: the package source, the typed operations and the login flow (D-C75, D-C120). Not started. |
+| G9 | Tailscale plugin, installed through the GUI by a typed privileged operation; its design stop is G9.0 (D-C75, D-C120). |
+| (design stop) F1, (task) F2 | Files, read-only: the first fixed roots, block list, size limit and acceptance criteria with an ADR, then the implementation; root reading through typed operations after authentication (D-C101 item 5; D-C75). Not started. |
 | (task) ONB1 | First-start assistant in the light procedure (ORB-ONB-001: account, binding, device name, detected platform, optional plugins); the binding part follows D-D10, the plugin part follows G8. Not started. |
-| (probe) ENG0, (design) G8.0 | Container engine probe on the device, then the G8 design (plugin process model). Not started. |
-| G8 | Plugin runtime and permission model; the capability check at the privileged side (ORB-SEC-003). |
+| (probe) ENG0 | Container engine probe on the device, just before the design stop of G10 (D-C120). Not started. |
 | G10 | Docker and Podman plugin; the service's access to the engine is decided in a design stop before G10 (D-C75). |
-| G9 | Tailscale plugin, installed through the GUI by a typed privileged operation, with its own design stop (D-C75). |
 | G11 | Oarfish Assist, read-only MVP; it never gets root (D-C101 item 2). |
-| (task) VR1 | Visual refresh of the UI, including U2 (theme switch and header); U2 has no row of its own (D-C103). Not started. |
 | (task) OSU1 | OS and kernel updates through the GUI (ORB-OSU-001 to ORB-OSU-003, D-C101, D-C103): design in DB1, build after TR1. Not started (design: ADR 0014 S6). |
+| (task) VR1 | Visual refresh of the UI, including U2 (theme switch and header); U2 has no row of its own (D-C103). Not started. |
 | (task) VER1 | Evidence for the status Verified (specification 3.6, 16 item 8), under the rules of [`VERIFIED.md`](VERIFIED.md) (D-C103); part of the G13 acceptance. Not started. |
 | G13 | Hardening and MVP acceptance. |
 
@@ -68,7 +70,7 @@ Items the specification asks for that no step covers yet. Each keeps the proposa
 |---|---|---|
 | OpenAPI description of `/api/v1` | 8.7 | Plan in G13, with a test that every route is in the file. |
 | Diagnostics bundle with preview and redaction | 13.1 | Plan with G11, which needs the same redaction; otherwise behind the MVP. |
-| Recovery flag to start without plugins | 13.3 | Plan with G8, together with the emergency path to disable a plugin. |
+| Recovery flag to start without plugins | 13.3 | Decided (D-C121, [ADR 0015](adr/0015-plugin-system.md) P6): the file `/etc/oarfish/no-plugins`, built in G8.2 (broker) and G8.3 (core). |
 | `/etc/oarfish/config.json` | 8.2 | Decide in DB1: the service cannot write `/etc` (`ProtectSystem=strict`); either the privileged service writes it, or 8.2 names the settings store of H1. |
 | Documented backup path | 13.2 | Plan in G13, after TR1 has fixed the file layout. |
 
