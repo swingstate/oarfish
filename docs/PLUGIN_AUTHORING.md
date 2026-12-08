@@ -1,6 +1,6 @@
 # Writing a plugin for Oarfish
 
-- Status: **Draft, not normative.** It describes a design that is proposed and not built ([ADR 0015](adr/0015-plugin-system.md), Proposed; [`PLUGIN_CONTRACT.md`](PLUGIN_CONTRACT.md), Proposed). No SDK, protocol or example exists yet; the build step G8.2 adds them, and this guide is then corrected against the code (ORB-PLG-010).
+- Status: **Draft, not normative.** It describes a design that is decided and not yet built ([ADR 0015](adr/0015-plugin-system.md) and [`PLUGIN_CONTRACT.md`](PLUGIN_CONTRACT.md), both accepted, D-C121). No SDK, protocol or example exists yet; the build step G8.1 adds the SDK and the example, G8.3 the protocol, and this guide is then corrected against the code (ORB-PLG-010).
 - This guide points to the two documents above and does not repeat them. Where it differs from them, they are right.
 
 ## 1. What a plugin is
@@ -29,7 +29,7 @@ Answer these on paper; a design stop of a first-party plugin (as G9.0 for Tailsc
 
 ## 3. The manifest
 
-The members and their rules are in ADR 0015 P3; the decoder is strict, and an unknown member makes the manifest invalid. The smallest useful manifest, that of the example plugin `probe` (a proposal, like everything here):
+The members and their rules are in ADR 0015 P3; the decoder is strict, and an unknown member makes the manifest invalid. The smallest useful manifest, that of the example plugin `probe` (its exact content is fixed by G8.1):
 
 ```json
 {
@@ -62,7 +62,7 @@ Remember: the manifest is a request. What the plugin may really do is the smalle
 
 ## 4. The protocol
 
-ADR 0015 P1 has the proposal; the step G8.5 fixes it. In short:
+ADR 0015 P1 has the design; the step G8.3 fixes the messages. In short:
 
 - The core starts your program when a page needs it. Your program gets one connected stream to the core and opens nothing itself: no socket, no port, no file outside its state directory.
 - The core sends one request at a time: a `view` (describe this contribution), an `action` (the person clicked) or a `provider` request (contract section 11).
@@ -106,7 +106,7 @@ The device is not yours. Before your plugin acts (ADR 0015 P10, contract section
 
 ## 9. How a first-party plugin is added today
 
-"Today" means: once G8 is built as proposed. A first-party plugin is part of the Oarfish repository and release.
+"Today" means: once G8 is built as decided. A first-party plugin is part of the Oarfish repository and release.
 
 1. A design stop with its ADR (questions of section 2), accepted by the owner.
 2. Root side, if needed: the operations in the catalogue, the entry in the package table and in the software table, the plugin's ceiling and sandbox profile. This is a component update that the owner signs offline.

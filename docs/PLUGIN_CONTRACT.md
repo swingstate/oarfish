@@ -1,7 +1,7 @@
 # Plugin contract
 
-- Status: **Proposed.** Contract version **1**, revision **0**. Normative once the owner accepts it (open question D-DRAFT-G8-09 of [ADR 0015](adr/0015-plugin-system.md)); until then nothing here binds, and nothing is built.
-- This file says how a plugin integrates into Oarfish, how it behaves and how it looks. [ADR 0015](adr/0015-plugin-system.md) says how a plugin runs and what the root side checks; [`PLUGIN_AUTHORING.md`](PLUGIN_AUTHORING.md) is the guide for an author. Where this file and ADR 0015 disagree, ADR 0015 wins until both are accepted.
+- Status: **Accepted, normative.** Contract version **1**, revision **0** (2026-12-08, D-C121; open question 09 of [ADR 0015](adr/0015-plugin-system.md#amendment-a1-owner-decisions)). Nothing of it is built yet; G8 builds it.
+- This file says how a plugin integrates into Oarfish, how it behaves and how it looks. [ADR 0015](adr/0015-plugin-system.md) says how a plugin runs and what the root side checks; [`PLUGIN_AUTHORING.md`](PLUGIN_AUTHORING.md) is the guide for an author. Both were accepted together; a difference between them is a defect and is fixed under [section 13](#13-versioning-and-change-procedure).
 - It is its own file so that it can be revised without amending the ADR. How it changes is in [section 13](#13-versioning-and-change-procedure).
 - **Every number in this file is a proposal and an estimate.** None is measured. The build steps of G8 measure, and the numbers are fixed with the acceptance of the step that builds them.
 
@@ -326,7 +326,7 @@ When more plugins contribute than a page limit allows, the core shows the first 
 
 ## 14. The machine-readable form
 
-The first build step of G8 (G8.2) adds the same content as data: the extension points, the accepting pages and objects, the elements with their fields and limits, the confirmation levels, the behaviour table and the limits. **A test keeps both equal:** it reads the tables marked "machine-checked" in this file and compares them with the data, as the tests of the broker compare the catalogue and the worker argument lists with their documents. A difference fails the build, in either direction. The manifest decoder, the renderer and the plugin host use that data and no second list.
+The first build step of G8 (G8.1, part B) adds the same content as data: the extension points, the accepting pages and objects, the elements with their fields and limits, the confirmation levels, the behaviour table and the limits. **A test keeps both equal:** it reads the tables marked "machine-checked" in this file and compares them with the data, as the tests of the broker compare the catalogue and the worker argument lists with their documents. A difference fails the build, in either direction. The manifest decoder, the renderer and the plugin host use that data and no second list.
 
 ## 15. Listed exceptions
 
