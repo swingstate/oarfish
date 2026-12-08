@@ -48,8 +48,8 @@ Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspbe
 | (design stop) H1 | The settings store only, which SET1 needs (D-C101 item 6; D-C73). Answered by `/var/lib/oarfish/settings.json` of TR1c, without a second store (D-C118). |
 | (task) SET1 | Settings page in the light procedure: LAN access with addresses and fingerprints, the rollback notice, language (D-C77), the update notice and its off switch (D-C119) and About with `GET /api/v1/about` ([`UI.md`](UI.md#settings-page-step-set1)). Done in its PR; observed on the Raspberry Pi OS card (class D, one browser, not Verified), not on Ubuntu. |
 | (task) SET1-FIX1 | Follow-ups of SET1: the installer keeps the update notice, the audit target names the setting, the administration-mode button wraps, and the device result is recorded. Done in its PR; the installer change ships with the next release. |
-| (design stop) G8.0 | The plugin system on paper with Tailscale and containers as the first known users ([ADR 0015](adr/0015-plugin-system.md), D-C120). ADR 0015 was redrafted after a review, with the proposed rules in [`PLUGIN_CONTRACT.md`](PLUGIN_CONTRACT.md) and the draft author guide [`PLUGIN_AUTHORING.md`](PLUGIN_AUTHORING.md); all proposed in its PR, twelve owner decisions open. |
-| G8 | Plugin runtime and permission model; the capability check at the privileged side (ORB-SEC-003). |
+| (design stop) G8.0 | The plugin system on paper with Tailscale and containers as the first known users ([ADR 0015](adr/0015-plugin-system.md), D-C120). ADR 0015 was redrafted after a review and accepted with the normative rules in [`PLUGIN_CONTRACT.md`](PLUGIN_CONTRACT.md) (D-C121); the author guide [`PLUGIN_AUTHORING.md`](PLUGIN_AUTHORING.md) stays a draft until G8 is built. Done in its PR. |
+| G8 | Plugin runtime and permission model; the capability check at the privileged side (ORB-SEC-003). Three steps ([ADR 0015 P9](adr/0015-plugin-system.md#p9-build-plan-for-g8), D-C121): G8.1 spike on both cards and the foundations, G8.2 root side and host inventory (one release), G8.3 core side and all extension points (one release, the G8 exit). Not started. |
 | (design stop) G9.0 | Tailscale on paper before G9: the package source, the typed operations and the login flow (D-C75, D-C120). Not started. |
 | G9 | Tailscale plugin, installed through the GUI by a typed privileged operation; its design stop is G9.0 (D-C75, D-C120). |
 | (design stop) F1, (task) F2 | Files, read-only: the first fixed roots, block list, size limit and acceptance criteria with an ADR, then the implementation; root reading through typed operations after authentication (D-C101 item 5; D-C75). Not started. |
@@ -70,7 +70,7 @@ Items the specification asks for that no step covers yet. Each keeps the proposa
 |---|---|---|
 | OpenAPI description of `/api/v1` | 8.7 | Plan in G13, with a test that every route is in the file. |
 | Diagnostics bundle with preview and redaction | 13.1 | Plan with G11, which needs the same redaction; otherwise behind the MVP. |
-| Recovery flag to start without plugins | 13.3 | Plan with G8, together with the emergency path to disable a plugin; proposed in [ADR 0015](adr/0015-plugin-system.md) P6. |
+| Recovery flag to start without plugins | 13.3 | Decided (D-C121, [ADR 0015](adr/0015-plugin-system.md) P6): the file `/etc/oarfish/no-plugins`, built in G8.2 (broker) and G8.3 (core). |
 | `/etc/oarfish/config.json` | 8.2 | Decide in DB1: the service cannot write `/etc` (`ProtectSystem=strict`); either the privileged service writes it, or 8.2 names the settings store of H1. |
 | Documented backup path | 13.2 | Plan in G13, after TR1 has fixed the file layout. |
 
