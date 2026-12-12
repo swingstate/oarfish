@@ -1,6 +1,6 @@
 # ADR 0015: The plugin system: integration through a versioned contract, one unprivileged process per plugin, a host inventory, and the check at the root side
 
-- Status: **Accepted** (2026-12-08, accepted by the owner in chat with all twelve recommendations of the redraft of 2026-12-06 and the build plan in three steps; D-C121, [amendment A1](#amendment-a1-owner-decisions)). Not implemented: nothing of it is built, and nothing is Verified.
+- Status: **Accepted** (2026-12-08, accepted by the owner in chat with all twelve recommendations of the redraft of 2026-12-06 and the build plan in three steps; D-C121, [amendment A1](#amendment-a1-owner-decisions)). G8.1 built the foundations ([A3](#amendment-a3-g81-part-b-as-implemented)); nothing is wired into the running service, and nothing is Verified.
 - Companion documents: [`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md) (Accepted, normative, contract version 1; the rules for how plugins integrate, behave and look) and [`PLUGIN_AUTHORING.md`](../PLUGIN_AUTHORING.md) (Draft, not normative).
 - Rests on D-C09, D-C10, D-C13, D-C43, D-C75, D-C87 item 12, D-C101 items 1 and 2, D-C105 to D-C108 and D-C120; on [ADR 0004](0004-plugin-boundaries.md), [ADR 0007](0007-detection-and-profiles.md), [ADR 0008](0008-dashboard-metrics.md), [ADR 0009](0009-local-access-control-and-audit.md), [ADR 0010](0010-current.md), [ADR 0011](0011-current.md), [ADR 0012](0012-lan-access-https.md), [ADR 0013](0013-release-keys.md) and [ADR 0014](0014-privileged-system-service.md).
 - Written against: `main` at commit `f8752fd4e6e1767740454b4e205b9271e7ec598e` (merge of PR #94), release `v0.1.0-alpha.20`; the first draft is commit `d370fc5` of this branch.
@@ -474,3 +474,26 @@ Accepted by the owner in chat on 2026-12-08: the recommendations of the report a
 - **The build plan in three steps.** The owner asked whether the steps G8.2 to G8.6 could be joined without losing quality. They are joined into G8.1 spike and foundations, G8.2 root side and host inventory, G8.3 core side and all extension points (P9); the criteria are unchanged, the reasons are in P9.
 - **The specification** is changed with the decision (0.4.12): 3.5, 6.7 (new ORB-PLG-011 and ORB-PLG-012), 7.3, 8.1, 8.2, 8.5, 10.2, 11 (ORB-NFR-002, -016, -017), 13.3, 14.2 (row G8 and the order of D-C120) and 18.2. The other documents follow with the step that builds what they describe.
 - **What stays open** is the list "Not decided here". The channel `OpenFile=` stays an **Assumption** until G8.1 part A; every number of P1, P6, P10 and of the contract stays an estimate until a step measures it.
+
+## Amendment A3: G8.1 part B as implemented
+
+Part B built the foundations of P9 without wiring them into the running service. File and line facts are at the commit of this amendment.
+
+- **Contract in machine form** (`backend/internal/plugin/contract/contract.go`): contract version 1, revision 0 (lines 23 and 24), plugin protocol 1 (line 30), and the tables C-1 to C-8 of [`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md). `contract_test.go` parses each table marked "machine-checked" from the document and compares it with the code in both directions, and the version line; `TestChangedDocumentFails` changes the document in eight places and `TestChangedDataFails` changes the code, each must fail.
+- **Strict reader** (`backend/internal/plugin/strictjson`): duplicate members, `null`, trailing data, invalid UTF-8 and too deep nesting are refused; numbers are kept as literals, an integer must be written as one.
+- **Vocabulary** (`backend/internal/plugin/vocab/vocab.go`): `Product()` (line 119) takes the OS adapters, the board and generic profiles and the detection capabilities from the code that owns them. Capabilities: `system.read`, `service.read`, `network.read`, `host.read:<domain>`, `service.control:<unit>`, `package.install:<ref>` and `package.remove:<ref>`; prefixes that are always refused: `system.power`, `admin.`, `files.`, `os.`, `network.routes.write`. No id of G9 to G11 is in it; the package and software tables are empty.
+- **Manifest decoder** (`backend/internal/plugin/manifest`): `Decode` (manifest.go line 122) reads the manifest and both locale files and refuses with one typed code per rule, 55 codes (`AllCodes` in codes.go). `TestRefusals` has at least one case per code and `TestEveryCodeHasATest` fails when one has none; the example manifest of the authoring guide and the example of P3 decode; `FuzzDecode` is in `make fuzz`.
+- **SDK** (`backend/internal/plugin/sdk`): the plugin side of protocol 1, marked `draft` in its first line until G8.3. `Serve` (sdk.go line 151) runs one exchange at a time with at most 4 calls, lines of at most 64 KiB, results bounded per point (`answerLimit`, line 325) and the idle exit; `Inherited` (line 111) takes descriptor 3 of K1.
+- **Example plugin** `probe` (`backend/internal/plugin/probe`): the manifest of the authoring guide, both locale files, the page view `start` and the card view `card`; tests only.
+- **Architecture** (`backend/internal/plugin/architecture/architecture_test.go`): `cmd/oarfish`, the broker, the helper, the worker and `internal/server` import no plugin package (line 69); the plugin packages run no program and import no `net/http`, `plugin` or `unsafe` (line 88). `cmd/oarfish` for linux/arm64 has the same size before and after (8,913,056 bytes, stripped, measured on the development machine; only build-id and VCS fields differ), so the release bundle is unchanged.
+
+**Choices made here and left open** (each can be changed by G8.2 or G8.3, or by a decision):
+
+1. Every member of the manifest is required, an empty list is `[]`; P3 did not say whether a member may be left out.
+2. An id with a `.` is refused with its own code (`id_reserved_form`): the form of external ids (P11) is reserved.
+3. `removal.keeps_system_packages` must be `true` (open question 07: a system package is never removed).
+4. Bounds of the decoder: nesting 6, capabilities 16, packages 8, software 8, contributions 16, entries of a platform list 16, a key of at most 96 characters. Estimates, not taken from the contract.
+5. The protocol draft adds a first line `hello` from the plugin (id, protocol, status), which P1 does not name; `provider` requests are not in the draft yet.
+6. The SDK builds and checks the elements `text`, `status`, `key_value`, `meter`, `notice`, `empty`, `group` and `link_internal` only; the others of contract section 3 wait for the renderer of G8.3.
+7. The example of P3 asks for the platform capability `tun`, which detection does not report; the test decodes it with a test vocabulary that adds it. Whether detection gets `tun` belongs to G9.
+8. The status line of [`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md) still says that nothing of it is built. Changing it needs a decision (contract 13.6), so it is left as it is.
