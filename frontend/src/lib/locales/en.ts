@@ -822,6 +822,37 @@ export const enApi: { [K in keyof typeof deApi]: string } = {
   'bootMedium.nvme': 'NVMe',
   'bootMedium.usb': 'USB drive',
   'bootMedium.unknown': 'Unknown',
+  // The audit vocabulary of the plugin system (ADR 0015 A4, G8.2).
+  'auditAction.plugin_installed': 'Plugin installed',
+  'auditAction.plugin_approved': 'Permissions of a plugin approved',
+  'auditAction.plugin_revoked': 'Permission of a plugin revoked',
+  'auditAction.plugin_activated': 'Plugin turned on',
+  'auditAction.plugin_deactivated': 'Plugin turned off',
+  'auditAction.plugin_removed': 'Plugin removed',
+  'auditAction.plugin_data_deleted': 'Data of a plugin deleted',
+  'auditAction.plugin_failed': 'Plugin failed',
+  'auditAction.host_use_confirmed': 'Use of a host object confirmed',
+  'auditTarget.plugin': 'Plugin {id}',
+  'auditTarget.host': 'Host object {kind} {ref}',
+  // The refusals of the host preflight (ADR 0015 P10 H4 rule 5).
+  'hostErr.host_foreign_present':
+    '{object} already exists and was not set up by Oarfish. Check who uses it before you go on.',
+  'hostErr.host_use_not_confirmed':
+    'Oarfish uses {object} only after you confirm it. Confirm the use in the dialog or cancel.',
+  'hostErr.host_not_managed':
+    '{object} was not set up by Oarfish, so Oarfish does not change it. Change it where it was set up.',
+  'hostErr.host_port_in_use':
+    'A port for {object} is already in use. Stop the program that uses it and try again.',
+  'hostErr.host_provider_conflict':
+    'Another provider is already active for {object}. Turn it off and try again.',
+  'hostErr.host_network_manager_conflict':
+    'The network is managed by another program than {object} expects. Check the network settings before you go on.',
+  'hostErr.host_firewall_conflict':
+    'A firewall rule is in the way of {object}. Check the firewall before you go on.',
+  'hostErr.host_changed':
+    '{object} has changed since the check. Reload the page and check again.',
+  'hostErr.host_unknown':
+    'The state of {object} could not be read. Nothing was changed. Try again later.',
 };
 
 export const en = { ...enUi, ...enApi };

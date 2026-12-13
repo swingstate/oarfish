@@ -132,7 +132,7 @@ The service reads units itself, not through the broker (R1; the recorded excepti
 
 ## 8. Error codes
 
-Closed set of the broker (`protocol.go`, `TestCodesMatchTheDocument`), 32 codes:
+Closed set of the broker (`protocol.go`, `TestCodesMatchTheDocument`), 46 codes:
 
 - Success: `success`, `accepted`
 - Request and policy: `bad_request`, `busy`, `rate_limited`
@@ -141,6 +141,8 @@ Closed set of the broker (`protocol.go`, `TestCodesMatchTheDocument`), 32 codes:
 - Power: `update_running`, `already_requested`, `too_early`
 - Administration mode: `admin_required`, `wrong_password`, `too_many_grants`, `already_enrolled`, `not_enrolled`, `open_rate_limited`
 - Catalogue and workers: `operation_unknown`, `ended_without_result`, `result_invalid`
+- Plugins (ADR 0015 P4, G8.2): `plugins_disabled`, `plugin_unknown`, `plugin_inactive`, `capability_not_granted`, `platform_not_allowed`
+- Host preflight (ADR 0015 P10 H4, G8.2): `host_foreign_present`, `host_use_not_confirmed`, `host_not_managed`, `host_port_in_use`, `host_provider_conflict`, `host_network_manager_conflict`, `host_firewall_conflict`, `host_changed`, `host_unknown`
 - Other: `internal`
 
 `internal` is also what a refusal by the policy for a non-core caller would answer (not reachable through the socket today), a failed `show`, an unreadable shape, an unusable verifier and a boot clock that cannot be read. `rate_limited` is the rate window of service operations and the password limiter. The client's own `unavailable` is not a broker code. A code of another kind of operation, or any unknown word, becomes `internal` in the client.

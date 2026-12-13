@@ -1,0 +1,22 @@
+{
+  "plugins": [
+    {
+      "id": "probe",
+      "ceiling": [
+        "system.read"
+      ],
+      "sandbox": "none",
+      "arch": [
+        "arm64"
+      ],
+      "os_adapters": [
+        "raspberry_pi_os",
+        "ubuntu",
+        "debian_family"
+      ],
+      "boards": [
+        "*"
+      ]
+    }
+  ]
+}

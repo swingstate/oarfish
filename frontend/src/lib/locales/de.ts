@@ -839,6 +839,39 @@ export const deApi = {
   'bootMedium.nvme': 'NVMe',
   'bootMedium.usb': 'USB-Datenträger',
   'bootMedium.unknown': 'Unbekannt',
+  // The audit vocabulary of the plugin system (ADR 0015 A4, G8.2). No page
+  // shows the audit yet; the texts are ready for it.
+  'auditAction.plugin_installed': 'Erweiterung installiert',
+  'auditAction.plugin_approved': 'Berechtigungen einer Erweiterung bestätigt',
+  'auditAction.plugin_revoked': 'Berechtigung einer Erweiterung entzogen',
+  'auditAction.plugin_activated': 'Erweiterung eingeschaltet',
+  'auditAction.plugin_deactivated': 'Erweiterung ausgeschaltet',
+  'auditAction.plugin_removed': 'Erweiterung entfernt',
+  'auditAction.plugin_data_deleted': 'Daten einer Erweiterung gelöscht',
+  'auditAction.plugin_failed': 'Erweiterung fehlgeschlagen',
+  'auditAction.host_use_confirmed': 'Nutzung eines Systemobjekts bestätigt',
+  'auditTarget.plugin': 'Erweiterung {id}',
+  'auditTarget.host': 'Systemobjekt {kind} {ref}',
+  // The refusals of the host preflight (ADR 0015 P10 H4 rule 5). {object}
+  // is the name of the object as the page shows it.
+  'hostErr.host_foreign_present':
+    '{object} ist schon vorhanden und wurde nicht von Oarfish eingerichtet. Prüfen Sie, wer es nutzt, bevor Sie fortfahren.',
+  'hostErr.host_use_not_confirmed':
+    'Oarfish nutzt {object} erst, wenn Sie es bestätigen. Bestätigen Sie die Nutzung im Dialog oder brechen Sie ab.',
+  'hostErr.host_not_managed':
+    '{object} wurde nicht von Oarfish eingerichtet, deshalb ändert Oarfish es nicht. Ändern Sie es dort, wo es eingerichtet wurde.',
+  'hostErr.host_port_in_use':
+    'Ein Port für {object} ist schon belegt. Beenden Sie das Programm, das ihn nutzt, und versuchen Sie es erneut.',
+  'hostErr.host_provider_conflict':
+    'Für {object} ist schon ein anderer Anbieter aktiv. Schalten Sie ihn ab und versuchen Sie es erneut.',
+  'hostErr.host_network_manager_conflict':
+    'Das Netzwerk wird von einem anderen Programm verwaltet, als {object} erwartet. Prüfen Sie die Netzwerkeinstellungen, bevor Sie fortfahren.',
+  'hostErr.host_firewall_conflict':
+    'Eine Firewall-Regel steht {object} im Weg. Prüfen Sie die Firewall, bevor Sie fortfahren.',
+  'hostErr.host_changed':
+    '{object} hat sich seit der Prüfung geändert. Laden Sie die Seite neu und prüfen Sie erneut.',
+  'hostErr.host_unknown':
+    'Der Zustand von {object} ließ sich nicht lesen. Es wurde nichts geändert. Versuchen Sie es später erneut.',
 } as const;
 
 export const de = { ...deUi, ...deApi } as const;

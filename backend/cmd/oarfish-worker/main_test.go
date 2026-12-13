@@ -44,7 +44,7 @@ func probeBody(cid, class string) string {
 
 func runWorker(dir string, args ...string) (int, string) {
 	var se bytes.Buffer
-	code := run(args, dir, time.Now, &se)
+	code := run(args, dir, filepath.Join(dir, "no-marker"), time.Now, &se)
 	return code, se.String()
 }
 
@@ -59,7 +59,7 @@ func TestProbeWritesTheResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The same line is the golden text of the broker's test (decodeResult).
-	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":1,"worker_version":"worker-1"}` + "\n"
+	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":2,"worker_version":"worker-2"}` + "\n"
 	if string(got) != want {
 		t.Fatalf("result %q, want %q", got, want)
 	}

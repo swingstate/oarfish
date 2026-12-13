@@ -64,7 +64,7 @@ func TestRejectedFloodIsSummarised(t *testing.T) {
 func TestSummaryLinesAreBounded(t *testing.T) {
 	tb := newTestBroker(t, &fakeSys{})
 	for i := 0; i < 100; i++ {
-		if err := tb.rec.reject("op", strings.Repeat("x", 1+i%20), codeBusy); err != nil {
+		if err := tb.rec.reject("op", strings.Repeat("x", 1+i%20), "-", codeBusy); err != nil {
 			t.Fatal(err)
 		}
 	}

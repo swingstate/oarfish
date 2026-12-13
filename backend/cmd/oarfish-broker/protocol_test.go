@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -84,7 +85,7 @@ func TestDecodeAccepts(t *testing.T) {
 		`{"v":1,"op":"service.restart","unit":"a.service","correlation_id":"` + testCID + `",` + g + `}`: {Op: opServiceRestart, Unit: "a.service", CorrelationID: testCID, Grant: testGrant},
 	} {
 		got, err := decodeRequest([]byte(line))
-		if err != nil || got != want {
+		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: %+v %v, want %+v", line, got, err, want)
 		}
 	}

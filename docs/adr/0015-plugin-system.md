@@ -528,3 +528,112 @@ Part B built the foundations of P9 without wiring them into the running service.
 6. The SDK builds and checks the elements `text`, `status`, `key_value`, `meter`, `notice`, `empty`, `group` and `link_internal` only; the others of contract section 3 wait for the renderer of G8.3.
 7. The example of P3 asks for the platform capability `tun`, which detection does not report; the test decodes it with a test vocabulary that adds it. Whether detection gets `tun` belongs to G9.
 8. The status line of [`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md) still says that nothing of it is built. Changing it needs a decision (contract 13.6), so it is left as it is.
+
+## Amendment A4: G8.2 as implemented
+
+G8.2 built the root side of the plugin system and the host awareness of P10 at the broker and in the core. The owner accepted the choices 1 to 8 of A3 and the twelve recommendations of A1 (D-C123). File facts are at the commit of this amendment. Nothing is Verified.
+
+**Broker (`backend/cmd/oarfish-broker`).**
+
+- **Plugin member and policy.** A request made for a plugin carries the member `plugin` (an id of the form of P3). Only the plugin operations and `service.start`, `service.stop`, `service.restart` accept it; the caller is still the core's uid, and `Caller.Plugin` is taken from the member (ADR 0011 B7 as amended here, open question 02). A capability that only a plugin may hold is refused without the member (`capability_not_granted`); no operation of G8.2 has one (`pluginOnly` holds `package.install` and `package.remove` for G9 to G11).
+- **Table.** `pluginTable` in `plugins.go` is compiled in: `probe`, ceiling `system.read`, profile `none`, `arm64`, the OS adapters `raspberry_pi_os`, `ubuntu` and `debian_family`, board `*`. No id of G9 to G11 is in it. `testdata/plugin-table.json` is its readable form (`TestPluginTableFileEqualsCode`); `TestBrokerTableEqualsManifest` in `backend/internal/plugin` compares that file with the vocabulary and the manifest of `probe`, because the broker imports no package of this module.
+- **Registry.** `/var/lib/oarfish-broker/plugins/<id>.json`, root 0600, folder root 0700: `schema` 1, `id`, `active`, `granted`, `changed`, `cid`. At most 4 KiB, strict; another schema is refused and never reset (`internal`). Written atomically with `fsync` by the plugin operations only.
+- **Operations** (catalogue version 2, `install/catalogue.json`): `plugin.list` (L, session), `plugin.install` and `plugin.grant` (H, admin), `plugin.revoke`, `plugin.activate`, `plugin.deactivate`, `plugin.remove`, `plugin.purge` (M, admin), `plugin.run` (M, core), `plugin.stop` and `plugin.stop_all` (L, core). Their class is `broker`: they run in the broker, never in a worker. A request that changes nothing is `already_in_state`. `plugin.deactivate`, `plugin.remove` and `plugin.purge` stop the plugin's unit first. `plugin.run` is at most 6 in 60 s (`rate_limited`); `plugin.stop_all` passes the emergency switch.
+- **Check of P4 and its order** (`checkForPlugin`), for a service operation made for a plugin: the emergency switch (`plugins_disabled`), the table (`plugin_unknown`), the registry installed and active (`plugin_inactive`), the capability granted and inside the ceiling (`capability_not_granted`), the platform (`platform_not_allowed`), the host preflight (a hook; no operation of G8.2 uses it), then the proof (`admin_required`), then the operation's own checks. The first failing check answers; nothing runs before. `TestCheckOrderOfP4` has one case per check and pairs of failing checks. The platform is read from `/etc/os-release` (`ID`, `ID_LIKE`) and `runtime.GOARCH`; the board is not read, so the table names `*`.
+- **Emergency switch.** While `/etc/oarfish/no-plugins` exists (any file; one that cannot be checked counts as present), every plugin operation except `plugin.stop_all` and every request with the member `plugin` is `plugins_disabled`, and `status` answers `plugins_disabled: true`. The installer never makes it.
+- **Deny list.** The prefixes `oarfish-plugin-` and `oarfish-op-` are on the deny list of the service operations (`unit.go`, copied in `internal/services/classify.go`).
+- **New codes** (ADR 0011-current section 8): `plugins_disabled`, `plugin_unknown`, `plugin_inactive`, `capability_not_granted`, `platform_not_allowed` and the nine `host_*` codes of H4 rule 5.
+- **Record.** Every line of the operations record has the member `plugin` (`-` for the core); a plugin operation has the target `plugin/<id>`.
+- **plugin.run.** `systemd-run` with the list of the plugin's profile, compiled from the table; nothing of a request is in it. The program is the `oarfish` binary with the fixed argument `plugin` and the id (D1a); the plugin mode itself is G8.3. `allowedPluginShape` is the last check. A unit that runs is `already_in_state`; a refusal of `systemd-run` (for example the core's socket is missing) is `job_failed`.
+
+Profile `none` of `probe`:
+
+```plugin-argv none probe
+--unit=oarfish-plugin-probe.service
+--collect
+--no-ask-password
+--service-type=exec
+--property=DynamicUser=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=NoNewPrivileges=yes
+--property=ProtectSystem=strict
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=ReadOnlyPaths=/run
+--property=StateDirectory=oarfish-plugin-probe
+--property=TasksMax=16
+--property=ExecPaths=/opt/oarfish/current/oarfish
+--property=OpenFile=/run/oarfish/plugins/probe.sock:core
+--property=PrivateNetwork=yes
+--property=IPAddressDeny=any
+--
+/opt/oarfish/current/oarfish
+plugin
+probe
+```
+
+Profile `egress`, compiled and tested, reached by no plugin of the table (see the stop point 2 below):
+
+```plugin-argv egress probe
+--unit=oarfish-plugin-probe.service
+--collect
+--no-ask-password
+--service-type=exec
+--property=DynamicUser=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=NoNewPrivileges=yes
+--property=ProtectSystem=strict
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=ReadOnlyPaths=/run
+--property=StateDirectory=oarfish-plugin-probe
+--property=TasksMax=16
+--property=ExecPaths=/opt/oarfish/current/oarfish
+--property=OpenFile=/run/oarfish/plugins/probe.sock:core
+--
+/opt/oarfish/current/oarfish
+plugin
+probe
+```
+
+**plugin.purge** deletes the plugin's data. The broker may not write below `/var/lib/private`, and root without capabilities may not enter the directory of a dynamic user. So the purge runs as a transient unit of the same name, the same dynamic user and the same state directory, without network and without the core's socket, and `find` empties the directory without following a link and without leaving its file system. The directory itself stays, empty; systemd removes it only with `systemctl clean`, which would need a unit file. With `--wait` the broker gets the exit status. Where no state directory exists, nothing starts.
+
+```plugin-purge probe
+--unit=oarfish-plugin-probe.service
+--collect
+--no-ask-password
+--service-type=exec
+--wait
+--property=DynamicUser=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=NoNewPrivileges=yes
+--property=ProtectSystem=strict
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=ReadOnlyPaths=/run
+--property=StateDirectory=oarfish-plugin-probe
+--property=TasksMax=16
+--property=ExecPaths=/usr/bin/find
+--property=PrivateNetwork=yes
+--property=IPAddressDeny=any
+--
+/usr/bin/find
+-H
+/var/lib/oarfish-plugin-probe
+-xdev
+-mindepth
+1
+-delete
+```
+
+`TestPluginArgvMatchesTheADR` compares the three blocks with the code.
+
+**Ledger and host preflight (P10 H3, H4).**
+
+- **Ledger** `/var/lib/oarfish-broker/managed.json`, root 0600: `schema` 1 and `entries`, at most 64 rows and 32 KiB; a row is `kind`, `ref`, `state` (`managed` or `in_use`), `cid`, `plugin` (`-` for the core) and `time`. Strict; a missing file is an empty ledger, a broken one is never reset. Only an operation that made a change writes it. G8.2 knows one object, the diagnostic object (`diagnostic`/`probe`).
+- **host.ledger** (class `broker`, L, session) answers the rows.
+- **States and transitions** (`hostState`, `hostTransitions` in `ledger.go`): `absent`, `foreign`, `in_use`, `managed`, `drifted`. Foreign to managed (adoption) is not in the table (H5). Only a confirmed use leads to `in_use`.
+- **host.probe** (class `hostread`, worker version `worker-2`, L, session): a diagnostic operation that runs the preflight of H4 on the diagnostic object. Its presence is the marker file `/run/oarfish-host-probe`, which nothing of Oarfish makes; a folder or a link there is `unknown`. Members `action` (`claim` or `release`) and `preflight`, the id of H4 rule 3: SHA-256 of `oarfish-preflight-1`, kind, ref and state, each followed by a line feed, as 64 lowercase hexadecimal digits. The broker locks the ledger, tells the worker whether the object is managed, and writes the change after the worker allowed it. A different preflight id is `host_changed`; unknown facts are `host_unknown` (unknown is not absent); a foreign object at a claim is `host_foreign_present`; a release of what is not managed is `host_not_managed`. The vector of the state `absent` is `565906efbce335142b9e1665d7407261e279fe0d766069d101d930d55f5af5fa`; the worker's tests and the core's host package hold it.

@@ -14,7 +14,7 @@ import (
 // The version of the catalogue is raised by hand with every change of the
 // table. The worker program has its own constant of the same number and
 // answers it in the probe, so a set whose broker and worker disagree shows.
-const catalogueVersion = 1
+const catalogueVersion = 2
 
 // The classes of workers (S1). One worker per class runs at a time.
 const (
@@ -23,13 +23,22 @@ const (
 	classNetRead  = "netread"
 )
 
+// classBroker is the class of an operation the broker does itself, without a
+// worker (ADR 0014 S4, the column "Class").
+const classBroker = "broker"
+
 // workerClasses is the closed list of classes, in the order of the ADR.
 var workerClasses = []string{classPackages, classHostRead, classNetRead}
 
-// The risk levels and proofs of S2 and S3 as far as TR1b-2 uses them.
+// The risk levels and proofs of S2, S3 and S4 as far as the catalogue uses
+// them. L reads, M changes something that can be undone, H is close to root.
 const (
 	riskLow       = "L"
-	proofSession  = "session"      // a signed-in session, no administration mode
+	riskMedium    = "M"
+	riskHigh      = "H"
+	proofSession  = "session"      // a signed-in session, no administration mode (level State)
+	proofAdmin    = "admin"        // the administration mode: the request carries a grant (level Change)
+	proofCore     = "core"         // the core itself, no person's proof (ADR 0015 P4: plugin.run, .stop, .stop_all)
 	opWorkerProbe = "worker.probe" // the diagnostic operation of TR1b-2
 	probeVersion  = 1              // the version of worker.probe
 )
@@ -47,8 +56,25 @@ type catalogueOp struct {
 // catalogue version, the worker's version and its class, and exists so that
 // the path through the broker, systemd-run and a worker can be exercised on
 // a device. It changes nothing.
+//
+// G8.2 adds the operations of the plugin system and the host ledger (ADR 0015
+// P4, P6, P10). host.probe is a diagnostic of the preflight: it claims and
+// releases the diagnostic object of the ledger and changes nothing else.
 var catalogue = []catalogueOp{
 	{Name: opWorkerProbe, Version: probeVersion, Class: classHostRead, Risk: riskLow, Proof: proofSession},
+	{Name: opHostProbe, Version: 1, Class: classHostRead, Risk: riskLow, Proof: proofSession},
+	{Name: opHostLedger, Version: 1, Class: classBroker, Risk: riskLow, Proof: proofSession},
+	{Name: opPluginList, Version: 1, Class: classBroker, Risk: riskLow, Proof: proofSession},
+	{Name: opPluginInstall, Version: 1, Class: classBroker, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opPluginGrant, Version: 1, Class: classBroker, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opPluginRevoke, Version: 1, Class: classBroker, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opPluginActivate, Version: 1, Class: classBroker, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opPluginDeactivate, Version: 1, Class: classBroker, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opPluginRemove, Version: 1, Class: classBroker, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opPluginPurge, Version: 1, Class: classBroker, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opPluginRun, Version: 1, Class: classBroker, Risk: riskMedium, Proof: proofCore},
+	{Name: opPluginStop, Version: 1, Class: classBroker, Risk: riskLow, Proof: proofCore},
+	{Name: opPluginStopAll, Version: 1, Class: classBroker, Risk: riskLow, Proof: proofCore},
 }
 
 // catalogueNames is the list of operation names that status answers.

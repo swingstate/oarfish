@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 )
 
 // The protocol (ADR 0011 B2, B4, A4). One request per connection: one JSON
@@ -42,6 +43,10 @@ const (
 	opAdminChange   = "admin.change"
 )
 
+// The operations of the plugin system and the host ledger are in plugins.go
+// and ledger.go (ADR 0015 P4, P6, P10; G8.2). Their names are in the
+// catalogue as well, with the class broker.
+
 // opWorkerProbe is in catalogue.go (ADR 0014 S2): the one operation of the
 // catalogue in TR1b-2, carried by a worker. It needs no grant (proof: session).
 
@@ -59,12 +64,33 @@ var opKeys = map[string][]string{
 	opAdminCloseAll:  {"v", "op", "correlation_id"},
 	opAdminChange:    {"v", "op", "correlation_id", "password", "new_password"},
 	opWorkerProbe:    {"v", "op", "correlation_id"},
+
+	opHostProbe:  {"v", "op", "correlation_id", "action", "preflight"},
+	opHostLedger: {"v", "op", "correlation_id"},
+
+	opPluginList:       {"v", "op", "correlation_id"},
+	opPluginInstall:    {"v", "op", "correlation_id", "grant", "plugin", "capabilities"},
+	opPluginGrant:      {"v", "op", "correlation_id", "grant", "plugin", "capabilities"},
+	opPluginRevoke:     {"v", "op", "correlation_id", "grant", "plugin", "capabilities"},
+	opPluginActivate:   {"v", "op", "correlation_id", "grant", "plugin"},
+	opPluginDeactivate: {"v", "op", "correlation_id", "grant", "plugin"},
+	opPluginRemove:     {"v", "op", "correlation_id", "grant", "plugin"},
+	opPluginPurge:      {"v", "op", "correlation_id", "grant", "plugin"},
+	opPluginRun:        {"v", "op", "correlation_id", "plugin"},
+	opPluginStop:       {"v", "op", "correlation_id", "plugin"},
+	opPluginStopAll:    {"v", "op", "correlation_id"},
 }
+
+// optionalPlugin are the operations that may carry the member plugin besides
+// their own members: the operations of a capability a plugin can be granted
+// (ADR 0015 P4). A request made for a plugin names it; the core's own request
+// does not.
+var optionalPlugin = map[string]bool{opServiceStart: true, opServiceStop: true, opServiceRestart: true}
 
 // isWorkerOp is true for an operation that a worker carries (the catalogue).
 func isWorkerOp(op string) bool {
-	_, ok := lookupOp(op)
-	return ok
+	o, ok := lookupOp(op)
+	return ok && o.Class != classBroker
 }
 
 func isServiceOp(op string) bool {
@@ -72,6 +98,15 @@ func isServiceOp(op string) bool {
 }
 
 func isPowerOp(op string) bool { return op == opSystemReboot || op == opSystemPoweroff }
+
+func isPluginOp(op string) bool {
+	switch op {
+	case opPluginList, opPluginInstall, opPluginGrant, opPluginRevoke, opPluginActivate, opPluginDeactivate,
+		opPluginRemove, opPluginPurge, opPluginRun, opPluginStop, opPluginStopAll:
+		return true
+	}
+	return false
+}
 
 func isAdminOp(op string) bool {
 	switch op {
@@ -82,8 +117,15 @@ func isAdminOp(op string) bool {
 }
 
 // needsGrant is true for the operations that change something on the device:
-// the broker checks the grant for each of them (ADR 0014 S3 item 3).
-func needsGrant(op string) bool { return isServiceOp(op) || isPowerOp(op) }
+// the broker checks the grant for each of them (ADR 0014 S3 item 3). The
+// plugin operations of level Change are those of the catalogue with the
+// proof admin.
+func needsGrant(op string) bool {
+	if o, ok := lookupOp(op); ok {
+		return o.Proof == proofAdmin
+	}
+	return isServiceOp(op) || isPowerOp(op)
+}
 
 // errMalformed is the one decode failure; every cause maps to bad_request and
 // the cause is not kept, so nothing of the request can be echoed.
@@ -104,6 +146,17 @@ type request struct {
 	Grant         string // 64 lowercase hexadecimal digits, checked by the decoder
 	Password      string // admin.enroll, admin.open, admin.change (the old one); never logged or recorded
 	NewPassword   string // admin.change
+	// Plugin is the member plugin: an id of the compiled-in table (the decoder
+	// checks only its form; pluginByID answers plugin_unknown). It is "" for
+	// the core's own request (ADR 0015 P4).
+	Plugin string
+	// Capabilities: plugin.install, .grant and .revoke. Each has the form of a
+	// capability id; whether the vocabulary and the ceiling allow it is checked
+	// by the operation.
+	Capabilities []string
+	// Action and Preflight: host.probe (ADR 0015 P10 H4).
+	Action    string
+	Preflight string
 }
 
 // readRequest reads one newline-terminated request of at most maxRequestBytes
@@ -161,6 +214,9 @@ func decodeRequest(line []byte) (request, error) {
 		}
 		return request{}, errMalformed
 	}
+	if _, has := m["plugin"]; has && optionalPlugin[*op] {
+		want = append(slices.Clone(want), "plugin")
+	}
 	if len(m) != len(want) {
 		return request{}, errMalformed
 	}
@@ -188,6 +244,34 @@ func decodeRequest(line []byte) (request, error) {
 			return request{}, errMalformed
 		}
 		r.Grant = *g
+	}
+	if raw, has := m["plugin"]; has {
+		var p *string
+		if json.Unmarshal(raw, &p) != nil || p == nil || !validPluginForm(*p) {
+			return request{}, errMalformed
+		}
+		r.Plugin = *p
+	}
+	if raw, has := m["capabilities"]; has {
+		caps, ok := decodeCapabilities(raw)
+		if !ok {
+			return request{}, errMalformed
+		}
+		r.Capabilities = caps
+	}
+	if raw, has := m["action"]; has {
+		var a *string
+		if json.Unmarshal(raw, &a) != nil || a == nil || (*a != hostActionClaim && *a != hostActionRelease) {
+			return request{}, errMalformed
+		}
+		r.Action = *a
+	}
+	if raw, has := m["preflight"]; has {
+		var p *string
+		if json.Unmarshal(raw, &p) != nil || p == nil || !validPreflight(*p) {
+			return request{}, errMalformed
+		}
+		r.Preflight = *p
 	}
 	for _, f := range []struct {
 		key string
@@ -232,7 +316,8 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 			return nil, errMalformed
 		}
 		switch key {
-		case "v", "op", "unit", "correlation_id", "grant", "password", "new_password":
+		case "v", "op", "unit", "correlation_id", "grant", "password", "new_password",
+			"plugin", "capabilities", "action", "preflight":
 		default:
 			return nil, errMalformed
 		}
@@ -309,6 +394,24 @@ const (
 	codeOperationUnknown   code = "operation_unknown"    // a well formed name that is not in the catalogue
 	codeEndedWithoutResult code = "ended_without_result" // the worker's unit ended and left no result file (X4)
 	codeResultInvalid      code = "result_invalid"       // the result file is oversize or not the strict form
+
+	// The plugin system (ADR 0015 P4, P6; G8.2).
+	codePluginsDisabled      code = "plugins_disabled"       // the emergency switch /etc/oarfish/no-plugins is present
+	codePluginUnknown        code = "plugin_unknown"         // a plugin id of the right form that the table does not hold
+	codePluginInactive       code = "plugin_inactive"        // the registry says not installed or not active
+	codeCapabilityNotGranted code = "capability_not_granted" // not granted, outside the ceiling, or a plugin capability without plugin
+	codePlatformNotAllowed   code = "platform_not_allowed"   // the plugin's platforms do not include this board and OS
+
+	// The host preflight (ADR 0015 P10 H4 rule 5; G8.2).
+	codeHostForeignPresent         code = "host_foreign_present"
+	codeHostUseNotConfirmed        code = "host_use_not_confirmed"
+	codeHostNotManaged             code = "host_not_managed"
+	codeHostPortInUse              code = "host_port_in_use"
+	codeHostProviderConflict       code = "host_provider_conflict"
+	codeHostNetworkManagerConflict code = "host_network_manager_conflict"
+	codeHostFirewallConflict       code = "host_firewall_conflict"
+	codeHostChanged                code = "host_changed"
+	codeHostUnknown                code = "host_unknown"
 )
 
 // allCodes is every code the broker can answer.
@@ -320,6 +423,9 @@ var allCodes = []code{
 	codeUpdateRunning, codeAlreadyRequested, codeInternal,
 	codeAdminRequired, codeWrongPassword, codeTooManyGrants, codeAlreadyEnrolled, codeNotEnrolled, codeTooEarly, codeOpenRateLimited,
 	codeOperationUnknown, codeEndedWithoutResult, codeResultInvalid,
+	codePluginsDisabled, codePluginUnknown, codePluginInactive, codeCapabilityNotGranted, codePlatformNotAllowed,
+	codeHostForeignPresent, codeHostUseNotConfirmed, codeHostNotManaged, codeHostPortInUse, codeHostProviderConflict,
+	codeHostNetworkManagerConflict, codeHostFirewallConflict, codeHostChanged, codeHostUnknown,
 }
 
 // answer is the reply to every request except status. State is a word of the
@@ -341,6 +447,14 @@ type answer struct {
 	Class            string `json:"class,omitempty"`
 	CatalogueVersion int    `json:"catalogue_version,omitempty"`
 	WorkerVersion    string `json:"worker_version,omitempty"`
+	// Set by a successful plugin.list only: one entry per plugin of the table.
+	Plugins []pluginState `json:"plugins,omitempty"`
+	// Set by a successful host.ledger only: the entries (possibly none, then
+	// the member is an empty list, so that "none" and "not answered" differ).
+	Ledger *[]ledgerEntry `json:"ledger,omitempty"`
+	// HostState is set by host.probe when the worker read the facts: the
+	// state of the diagnostic object after the operation (ADR 0015 P10 H3).
+	HostState string `json:"host_state,omitempty"`
 	// ran is not part of the answer: systemctl was asked to do a job, so the
 	// record keeps a line of its own whatever the code.
 	ran bool
@@ -361,6 +475,9 @@ type statusAnswer struct {
 	// operations. The service shows a function only when its operation is here.
 	CatalogueVersion int      `json:"catalogue_version"`
 	Operations       []string `json:"operations"`
+	// G8.2, additive: whether the emergency switch /etc/oarfish/no-plugins is
+	// present (ADR 0015 P6); an unreadable switch counts as present.
+	PluginsDisabled bool `json:"plugins_disabled"`
 }
 
 // encode returns the newline-terminated JSON of v. Every value is a plain

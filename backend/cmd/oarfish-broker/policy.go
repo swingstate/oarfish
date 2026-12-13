@@ -1,14 +1,18 @@
 package main
 
-// The hook for the capability check of G8 (ADR 0011 B7). G7 has the constant
-// policy corePolicy. The check runs before any unit lookup, so a refused
-// caller learns nothing about units. Caller identity comes only from the
-// socket: the request has no member that names a caller or a plugin.
+// The hook for the capability check (ADR 0011 B7, as amended by G8.2). The
+// peer is the core: its uid comes from SO_PEERCRED and nothing else. Since
+// G8.2 a request made for a plugin names it in the member plugin (ADR 0015
+// P4), and Caller.Plugin is filled from that member, never from a peer uid: a
+// plugin never reaches the broker's socket. The check of P4 itself is
+// checkForPlugin (plugins.go); it runs after this policy and before any unit
+// lookup.
 
-// Caller is who connected, as the broker determined it from SO_PEERCRED.
+// Caller is who connected, as the broker determined it from SO_PEERCRED, and
+// the plugin the request names ("" for the core's own request).
 type Caller struct {
 	UID    uint32
-	Plugin string // "" for the core; set only by the broker from the peer uid (G8)
+	Plugin string
 }
 
 // Operation is one operation of the allowlist that needs a policy decision.
@@ -23,20 +27,28 @@ type Policy interface {
 }
 
 // corePolicy allows every operation of the allowlist for the core caller and
-// nothing for any other caller. In G7 no other caller passes the peer check,
-// so its refusal is not reachable through the socket; it answers internal,
-// because the closed set of B2 has no capability code yet (A4).
+// nothing for any other caller. No other caller passes the peer check, so its
+// refusal is not reachable through the socket; it answers internal. A request
+// that names a plugin is allowed only for an operation that may carry the
+// member (the decoder already refuses the member elsewhere); what the plugin
+// may do is checkForPlugin's question.
 type corePolicy struct{ coreUID uint32 }
 
 func newCorePolicy(coreUID uint32) Policy { return corePolicy{coreUID: coreUID} }
 
 func (p corePolicy) Allow(c Caller, op Operation, _ string) (bool, code) {
-	if c.Plugin != "" || c.UID != p.coreUID {
+	if c.UID != p.coreUID {
+		return false, codeInternal
+	}
+	if c.Plugin != "" && !optionalPlugin[string(op)] && !isPluginOp(string(op)) {
 		return false, codeInternal
 	}
 	switch op {
 	case opServiceStart, opServiceStop, opServiceRestart, opSystemReboot, opSystemPoweroff,
-		opAdminEnroll, opAdminOpen, opAdminClose, opAdminCloseAll, opAdminChange, opWorkerProbe:
+		opAdminEnroll, opAdminOpen, opAdminClose, opAdminCloseAll, opAdminChange, opWorkerProbe,
+		opHostProbe, opHostLedger,
+		opPluginList, opPluginInstall, opPluginGrant, opPluginRevoke, opPluginActivate, opPluginDeactivate,
+		opPluginRemove, opPluginPurge, opPluginRun, opPluginStop, opPluginStopAll:
 		return true, ""
 	}
 	return false, codeInternal

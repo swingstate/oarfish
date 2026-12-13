@@ -239,6 +239,11 @@ func testOptions(t *testing.T, sys *fakeSys) (options, *clock, *syncBuffer) {
 	o.kdf = fastKDF
 	o.release = nil
 	o.openMax = 1000 // tests of other rules make more attempts; open_window_test.go uses the real limit
+	// The plugin system: the switch is absent, the platform is a Raspberry
+	// Pi OS of arm64, and the private state folder is a temporary one.
+	o.noPluginsPath = filepath.Join(t.TempDir(), "no-plugins")
+	o.platform = func() platformFacts { return platformFacts{Arch: "arm64", ID: "debian"} }
+	o.privateStateDir = t.TempDir()
 	storeGrantFile(t, o.grantsDir, testGrant, time.Hour+grantLifetime)
 	testBoot = bc
 	return o, c, j

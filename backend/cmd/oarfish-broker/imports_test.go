@@ -87,12 +87,14 @@ func TestOnlySystemctlExecutes(t *testing.T) {
 				}
 			}
 		}
-		// The broker writes files in exactly three places: the grants, the
+		// The broker writes files in exactly four places: the grants, the
 		// limiter and the verifier (admin.go), the operations record
-		// (record.go) and, since TR1b-2, the request files and the folders of
-		// the workers (worker.go). Nothing else creates, writes, renames or
-		// removes a file.
-		if name == "admin.go" || name == "record.go" || name == "worker.go" {
+		// (record.go), since TR1b-2 the request files and the folders of the
+		// workers (worker.go), and since G8.2 the folder and the removals of
+		// the plugin registry and the ledger (registry.go; their files are
+		// written by writeAtomic of admin.go). Nothing else creates, writes,
+		// renames or removes a file.
+		if name == "admin.go" || name == "record.go" || name == "worker.go" || name == "registry.go" {
 			continue
 		}
 		for _, bad := range []string{"os.Create", "os.WriteFile", "os.Rename", "os.Remove", "os.Mkdir", "O_WRONLY", "O_RDWR", "O_CREATE", "O_CREAT", "os.Chmod", "os.Symlink", "os.Link("} {

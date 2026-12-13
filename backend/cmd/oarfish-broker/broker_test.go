@@ -568,6 +568,18 @@ func TestCorePolicy(t *testing.T) {
 		if ok, c := p.Allow(Caller{UID: 0}, op, ""); ok || c != codeInternal {
 			t.Errorf("root allowed %s", op)
 		}
+		// Since G8.2 a request may name a plugin for a service operation
+		// (ADR 0015 P4); the policy lets it through to checkForPlugin. For a
+		// power operation it never passes.
+		ok, _ := p.Allow(Caller{UID: testUID, Plugin: "x"}, op, "")
+		if want := isServiceOp(string(op)); ok != want {
+			t.Errorf("plugin for %s: allowed %v, want %v", op, ok, want)
+		}
+		if ok, _ := p.Allow(Caller{UID: 0, Plugin: "x"}, op, ""); ok {
+			t.Errorf("root with a plugin allowed %s", op)
+		}
+	}
+	for _, op := range []Operation{opAdminOpen, opAdminEnroll, opWorkerProbe, opHostProbe, opHostLedger} {
 		if ok, _ := p.Allow(Caller{UID: testUID, Plugin: "x"}, op, ""); ok {
 			t.Errorf("plugin allowed %s", op)
 		}
@@ -642,7 +654,9 @@ func TestJournalLine(t *testing.T) {
 func TestStatus(t *testing.T) {
 	tb := newTestBroker(t, &fakeSys{})
 	out := string(tb.respond(Caller{UID: testUID}, []byte(`{"v":1,"op":"status","correlation_id":"`+testCID+`"}`)))
-	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-2","power_requested":false,"busy":false,"catalogue_version":1,"operations":["worker.probe"]}` + "\n"
+	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-3","power_requested":false,"busy":false,"catalogue_version":2,` +
+		`"operations":["worker.probe","host.probe","host.ledger","plugin.list","plugin.install","plugin.grant","plugin.revoke","plugin.activate",` +
+		`"plugin.deactivate","plugin.remove","plugin.purge","plugin.run","plugin.stop","plugin.stop_all"],"plugins_disabled":false}` + "\n"
 	if out != want {
 		t.Fatalf("status = %s, want %s", out, want)
 	}
@@ -720,6 +734,27 @@ func TestEveryCodeIsReached(t *testing.T) {
 	wr.onRun = func(r *rig) { r.putResult(t, testCID, "{}") }
 	note(wr.ask(t, probeLine))        // result_invalid
 	note(newRig(t).ask(t, probeLine)) // success
+	// The plugin system (G8.2).
+	pr := newRig(t)
+	writeFile(t, pr.o.noPluginsPath, "", 0o644)
+	note(pr.ask(t, pluginLine(opPluginList, ""))) // plugins_disabled
+	pr = newRig(t)
+	note(pr.ask(t, pluginLine(opPluginRun, "nothere")))                   // plugin_unknown
+	note(pr.ask(t, pluginLine(opPluginRun, "probe")))                     // plugin_inactive
+	note(pr.ask(t, pluginLine(opPluginInstall, "probe", "network.read"))) // capability_not_granted
+	pr.o.platform = func() platformFacts { return platformFacts{Arch: "amd64", ID: "debian"} }
+	note(pr.ask(t, pluginLine(opPluginInstall, "probe", "system.read"))) // platform_not_allowed
+	// The host preflight: the broker's own host_unknown, the others as the
+	// worker's refusal.
+	hr := newRig(t)
+	writeFile(t, hr.ledgerPath(), "{", 0o600)
+	note(hr.ask(t, hostProbeLine(hostActionClaim))) // host_unknown
+	for _, c := range hostCodes {
+		hr = newRig(t)
+		refusal := c
+		hr.onRun = func(r *rig) { r.putResult(t, testCID, hostResult(string(refusal), "foreign")) }
+		note(hr.ask(t, hostProbeLine(hostActionClaim)))
+	}
 	for _, c := range allCodes {
 		if !reached[c] {
 			t.Errorf("code %s is not reached", c)
