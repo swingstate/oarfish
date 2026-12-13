@@ -140,6 +140,9 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 				handleDevice(w, cfg.device)
 			}},
 		}},
+		"/api/v1/host": {target: audit.TargetHost, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: handleHost(cfg)},
+		}},
 		"/api/v1/metrics": {target: audit.TargetMetrics, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: func(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
 				handleMetrics(w, r, cfg)

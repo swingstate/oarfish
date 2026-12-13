@@ -23,6 +23,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/auth"
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 	"github.com/swingstate/oarfish/backend/internal/clock"
+	"github.com/swingstate/oarfish/backend/internal/host"
 	"github.com/swingstate/oarfish/backend/internal/lanaddr"
 	"github.com/swingstate/oarfish/backend/internal/lanset"
 	"github.com/swingstate/oarfish/backend/internal/metrics"
@@ -160,6 +161,24 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		"arch", res.Hardware.Arch, "os_adapter", res.OS.Adapter, "profile", res.Profile.ID,
 		"tier", res.Support.Tier, "reason", res.Support.Reason)
 
+	// The host inventory (ADR 0015 P10 H1, G8.2): read when a page asks, kept
+	// 10 s per kind, no timer. Unit facts come through the service list's read
+	// path; everything else is files.
+	inventory := host.New(host.Config{
+		FS: source.Host(), UID: os.Getuid(), Table: host.Product,
+		Units: func(ctx context.Context) ([]host.UnitRow, bool) {
+			l, e := svc.List(ctx)
+			if e != nil {
+				return nil, false
+			}
+			rows := make([]host.UnitRow, 0, len(l.Rows))
+			for _, r := range l.Rows {
+				rows = append(rows, host.UnitRow{Name: r.Name, LoadState: r.LoadState, ActiveState: r.ActiveState, StartMode: r.StartMode})
+			}
+			return rows, true
+		},
+	})
+
 	// Metrics are read only while a browser watches (ORB-DASH-006): the sampler
 	// has no goroutine, timer or file read until the first client connects.
 	tier := res.Support.Tier
@@ -201,7 +220,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		Log: func(msg string, args ...any) { log.Warn(msg, args...) },
 	}, log, func(ctl *lanset.Controller) error {
 		srv = server.New(addr, server.NewHandler(web.Assets(),
-			server.WithDevice(dev), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
+			server.WithDevice(dev), server.WithHost(inventory), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
 			server.WithServices(svc), server.WithPower(power), server.WithAdmin(mode),
 			server.WithLAN(rt.Status), server.WithSettings(ctl), server.WithLANInfo(rt.Info),
 			server.WithAbout(server.AboutConfig{Architecture: res.Hardware.Arch, BoardProfile: res.Profile.ID, ReleaseKeys: upd.ReleaseKeyIDs})))

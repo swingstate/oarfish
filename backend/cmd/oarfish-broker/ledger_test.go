@@ -268,3 +268,42 @@ func TestHostCodesHaveTexts(t *testing.T) {
 		}
 	}
 }
+
+func FuzzDecodeLedger(f *testing.F) {
+	f.Add([]byte(`{"schema":1,"entries":[]}`))
+	f.Add([]byte(`{"schema":1,"entries":[{"kind":"diagnostic","ref":"probe","state":"managed","cid":"` + testCID + `","plugin":"-","time":"2026-01-02T03:04:05Z"}]}`))
+	f.Add([]byte(`{"schema":2}`))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		rows, err := decodeLedger(data)
+		if err != nil {
+			return
+		}
+		if len(data) > maxLedgerSize || len(rows) > maxLedgerRows {
+			t.Fatalf("accepted %q", data)
+		}
+		for _, r := range rows {
+			if r.Kind != diagnosticKind || r.Ref != diagnosticRef || (r.State != "managed" && r.State != "in_use") || !validCorrelationID(r.CID) {
+				t.Fatalf("accepted row %+v", r)
+			}
+		}
+	})
+}
+
+func FuzzDecodeRegistry(f *testing.F) {
+	f.Add([]byte(`{"schema":1,"id":"probe","active":true,"granted":["system.read"],"changed":"2026-01-02T03:04:05Z","cid":"` + testCID + `"}`))
+	f.Add([]byte(`{"schema":1}`))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		e, err := decodeRegistry(data, "probe")
+		if err != nil {
+			return
+		}
+		if len(data) > maxRegistrySize || e.ID != "probe" || e.Schema != registrySchema || len(e.Granted) > maxCapabilities {
+			t.Fatalf("accepted %q as %+v", data, e)
+		}
+		for _, c := range e.Granted {
+			if !validCapabilityForm(c) {
+				t.Fatalf("capability %q", c)
+			}
+		}
+	})
+}

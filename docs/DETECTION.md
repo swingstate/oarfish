@@ -272,6 +272,57 @@ Navigation has two entries, "Status" (the existing health view) and "Gerät" (`#
 
 The only control on the page is "reload". There is nothing to change on the device in G4.
 
+## Host inventory (G8.2)
+
+`backend/internal/host` says what else is set up on the host (ADR 0015 P10 H1, H2; amendment A4). It follows the rules of this document: typed facts of a closed set of kinds, files only, bounded reads, no program, no generic query, no shell; it never reads `/etc/passwd`, a host name or a hardware address. Unit facts come through the read path of the service list (ADR 0011-current section 6), which is the one place that runs `systemctl`. It is not under `internal/plugin`: the service imports no plugin package.
+
+**On demand only.** Nothing is read at start and nothing on a timer. A kind is read when `GET /api/v1/host` asks, kept for 10 s, and one read per kind runs at a time: whoever asks while it runs gets the same answer. A root read (60 s) is not built in G8.2.
+
+| Kind | Facts | Read from |
+|---|---|---|
+| `unit` | Each unit of the software table: `present` or `absent`, its active word and start mode | The service list |
+| `package` | Each ref of the software table: `installed` (`package` with its version, `binary`, `snap`) or `not_installed` | `/var/lib/dpkg/status` (at most 32 MiB, only when the table names a package), the existence of the table's binaries and `/snap/bin/<name>` |
+| `interface` | Each virtual interface with its kind: `wireguard`, `tun`, `bridge`, `veth`, `vlan` | `/sys/class/net/<if>/uevent`, `tun_flags`, `bridge/`, `device` |
+| `kernel_feature` | `tun`, `wireguard`, `bridge`, `nf_tables`, `overlay`: `present` or `not_loaded` | `/sys/module/<name>`, `/sys/class/misc/tun`, `/proc/filesystems` |
+| `network_backend` | NetworkManager, systemd-networkd, dhcpcd, ifupdown, Netplan: `active`, `inactive`, `present` or `absent`, and whether the configuration exists; more than one may be active | The service list; the existence of the configuration |
+| `resolver` | Who owns `/etc/resolv.conf`: `systemd_resolved`, `network_manager`, `resolvconf`, `plain_file`, `other`, `missing` | The link's target; for a plain file the stub rule of ADR 0008 N0. No server address |
+| `listener` | Each listening TCP port and bound UDP port: family, port, scope (`loopback`, `all`, `specific`) and owner (`root`, `oarfish`, `other`) | `/proc/net/tcp`, `tcp6`, `udp`, `udp6` (at most 1 MiB each). No address and no user name |
+| `route` | The default route of IPv4 and IPv6: `present` with its interface, `absent` or `unknown` | `/proc/net/route`, `/proc/net/ipv6_route` |
+| `firewall_backend` | nftables, UFW, firewalld, iptables with saved rules: `active`, `inactive` or `absent` | The service list |
+| `container_engine` | The entries of the software table of the domain `containers`: `present` or `absent`. A socket is checked for existence only and never opened | The service list, existence |
+| `manager` | Cockpit, Webmin, PackageKit, unattended-upgrades, snapd: `active`, `inactive` or `absent` | The service list |
+
+**Software table.** `host.Product` is compiled in and empty in G8.2: the entry for Tailscale comes with G9, those of the engines with G10. The mechanism is tested with a table of visibly fake refs. The small tables of network backends, firewall backends and managers are not plugin products; they name tools that manage a domain of the host.
+
+**Unknown is not absent.** A source that cannot be read makes its kind `unknown` with no facts; a single fact may be `unknown` (a route table, the overlay entry). One unreadable listener table makes the whole kind unknown, so that a missing port is never reported as free.
+
+**Bounds.** At most 64 facts per kind (`truncated` says when the list was cut); the largest possible answer stays below 256 KiB (`TestHostAnswerIsBounded`).
+
+**Plugins.** `host.ForPlugin` keeps the kinds that a granted `host.read:<domain>` covers (`network`: interface, kernel feature, network backend, resolver, route, firewall backend; `containers`: container engine; `packages`: package, manager; `listeners`: listener) and of `unit`, `package` and `container_engine` only the plugin's own refs. It has no caller before G8.3.
+
+**Preflight id.** `host.PreflightID(kind, ref, state)` is the id of ADR 0015 P10 H4 rule 3. The worker computes the same id for `host.probe`; the vector of the diagnostic object in state `absent` is held by the tests of the worker, the broker and this package.
+
+### API: `GET /api/v1/host`
+
+Session required, GET only, no body, `Cache-Control: no-store`; `503 host_unavailable` in a build without the inventory. A kind that is not ready within 8 s is `unknown` in that answer.
+
+```json
+{
+  "schema_version": 1,
+  "kinds": [
+    { "kind": "network_backend", "status": "ok", "truncated": false,
+      "facts": [ { "ref": "network_manager", "state": "active", "active": "active", "start_mode": "enabled", "config": "present" } ] },
+    { "kind": "listener", "status": "ok", "truncated": false,
+      "facts": [ { "ref": "tcp4:22", "state": "listening", "family": "tcp4", "port": 22, "scope": "all", "owner": "root" } ] },
+    { "kind": "manager", "status": "unknown", "truncated": false, "facts": [] }
+  ]
+}
+```
+
+Every kind is always in the list, in the order of the table above. Fields that do not apply to a kind are left out. The Gerät page shows it as the card "Host" ([`UI.md`](UI.md#host-card-on-the-gerät-page-g82)).
+
+**Tests** (`backend/internal/host`): the facts of a fixture host; the closed words; unknown never absent; the empty product table reads no package database; the table forms; the kinds equal the audit's host kinds; the preflight vector; the cache, the coalescing and nothing read without a request; the read recorder (only allow-listed paths are opened); privacy (a host name, a user name, a hardware address and a name server in the fixture never reach the answer); the bound of 64; the filter for plugins. Fuzz targets `FuzzParseSockets` and `FuzzParseDpkgStatus` are in `make fuzz`.
+
 ## Resource use
 
 Detection reads about a dozen small files once at startup; the profile data is three small JSON files in the binary. The only per-request work is one sysfs read. ORB-NFR-001 asks for at most 35 MB idle RSS on the Zero 2 W: one idle reading on the device (`v0.1.0-alpha.3`) was `VmRSS` 9212 kB, see [Verification status](#verification-status). It is a single reading, not a measurement under load or over time. The binary-size change was reported in the G4 pull request.

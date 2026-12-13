@@ -20,6 +20,7 @@ type Option func(*config)
 
 type config struct {
 	device  DeviceSource
+	host    HostSource
 	metrics *metricsConfig
 	// streamsDone is closed when the server shuts down, so that open event
 	// streams end and Shutdown does not wait for them.

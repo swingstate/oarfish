@@ -257,6 +257,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `Meter` | A usage bar. A native `progress` element with an accessible name. | `value`, `label`, `level` (`ok`, `relevant`, `critical`) | `ok` is the accent; the other two use warning and critical, like the storage alerts. The fill does not animate. |
 | `Sparkline` | A small inline-SVG line of the last minutes. | `values`, `min`, `max`, `label` | An image with a text alternative. Fewer than two values: the text "Noch kein Verlauf". It is redrawn only when new data arrives. |
 | `KeyValueList` | Label and value pairs as a definition list. | `items` (`label`, `value`, `note`, `mono`, `placeholder`, `title`, `testid`) | Never collapses (see [Layout rules](#layout-rules-and-breakpoints)). `null` shows a neutral placeholder. |
+| `HostCard` | The card "Host" on the Gerät page (G8.2): what the host inventory found (`GET /api/v1/host`), in plain words, one `KeyValueList` row per kind and the open ports in a `details` list. Read only. | none | Loads on its own: `role="status"` while it reads, `role="alert"` with "Angaben zum Host neu laden" when the read fails; a kind that could not be read says "Nicht lesbar", never "Keine gefunden". See [Host card](#host-card-on-the-gerät-page-g82). |
 | `ConnectionIndicator` | A small pill at the top right of Dashboard. | `state` | `live`, `connecting`, `reconnecting`, `stale`, `paused`, each with its own text. Not a live region. |
 | `EmptyState` | A state without data: loading, error, or "nothing found". | `icon`, `tone`, `title`, `description`, `compact`, `role` | Full size on a page, `compact` inside a card. Only an error state gets `role="alert"`. |
 | `Icon` | One of the own icons, decorative (`aria-hidden`). | `name` | Sizes with the text (`1.25em`), colour is `currentColor`. |
@@ -503,6 +504,26 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 
 **Accessibility of the page.** One `h1`, a card `h2` each, an `h3` per interface; native lists for the interfaces and the addresses; every state word is text; the address list wraps, so the page reflows at 390 CSS pixels (checked in jsdom only, not in a real browser).
 
+### Host card on the Gerät page (G8.2)
+
+`components/HostCard.svelte`, the last card of `pages/Device.svelte` (ADR 0015 P10 H1, H2; amendment A4). It reads `GET /api/v1/host` once when the page opens, apart from the device information, so the rest of the page neither waits for it nor fails with it. **Read only:** no button that changes anything; the only button is the reload after an error. It does not start the visual refresh (VR1, D-C122).
+
+- **Rows** (`lib/host.ts`, `hostRows`), in this order: Netzwerkverwaltung, Namensauflösung, Firewall, Standardroute, Virtuelle Netzwerkschnittstellen, Offene Ports, Kernel-Funktionen, Container-Engines, Andere Verwaltungsprogramme; Dienste and Pakete only when the software table names something (in G8.2 it is empty, so they are not shown). A tool is named with "aktiv" or "nicht aktiv"; a port as "22/TCP: alle Adressen, System". No address, host name or user name is shown: a port has a scope ("nur dieses Gerät", "alle Adressen", "eine Adresse") and an owner ("System", "Oarfish", "anderes Programm").
+- **Unknown is not none.** A kind the core could not read shows "Nicht lesbar"; "Keine gefunden" only when it was read and nothing was there.
+- **Bound.** At most 64 facts per kind; when the core cut a list, the card says "Es gibt mehr Einträge, als hier gezeigt werden."
+- **Texts.** The labels and states are in the table below (`host…` keys); the words of the inventory (`hostField.*`, `hostBackend.*`, `hostFirewall.*`, `hostManager.*`, `hostResolver.*`, `hostIf.*`, `hostFeature.*`, `hostState.*`, `hostScope.*`, `hostOwner.*`) are in the API group, with the same keys in both languages.
+
+| State | What the user sees | Test (`components/HostCard.test.ts`) |
+|---|---|---|
+| Loading | "Die Angaben zum Host werden gelesen …" (`role="status"`). | "shows a loading state, then the facts in plain words" |
+| Facts | The rows above; the ports in "Ports anzeigen". | the same |
+| Kind not readable | "Nicht lesbar" in its row. | the same |
+| Error | "Die Angaben zum Host konnten nicht geladen werden." with "Angaben zum Host neu laden" (`role="alert"`). | "shows an error with a way to load again" |
+| Cut list | The sentence about more entries. | "says when a kind has more entries than shown" |
+| English | The same rows in English. | "speaks English with the same rows" |
+
+**Accessibility of the card.** A named `section` (`h2` "Host"), a definition list, the ports as a native list inside a native `details`; every state is text; no colour carries meaning; the card reflows with the others (checked in jsdom only, not in a real browser or with a screen reader).
+
 ### Storage page (task ST1)
 
 `pages/Storage.svelte` on `#/storage`, the first entry of the group Workload, with which the group appears (specification 7.2; ORB-STO-001 to -003, the low-capacity part of -004, -005, -006; ADR 0008, amendment "N1 and ST1 as implemented"). The same live data path as the page Netzwerk; the boot medium comes from `GET /api/v1/device` (read once). **Read-only:** no button that changes a medium, no health value, no write-load hint.
@@ -726,6 +747,22 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `deviceError` | Die Geräteinformationen konnten nicht geladen werden. | The device information could not be loaded. |
 | `deviceErrorHint` | Prüfen Sie, ob Oarfish auf dem Gerät läuft, und laden Sie die Seite noch einmal. | Check that Oarfish is running on the device, then reload the page. |
 | `deviceReload` | Erneut laden | Reload |
+| `hostHeading` | Host | Host |
+| `hostIntro` | Was außer Oarfish auf diesem Gerät eingerichtet ist. Oarfish liest das nur und ändert hier nichts. | What else is set up on this device. Oarfish only reads it and changes nothing here. |
+| `hostLoading` | Die Angaben zum Host werden gelesen … | Reading the host information … |
+| `hostError` | Die Angaben zum Host konnten nicht geladen werden. | The host information could not be loaded. |
+| `hostReload` | Angaben zum Host neu laden | Reload the host information |
+| `hostUnknown` | Nicht lesbar | Could not be read |
+| `hostNone` | Keine gefunden | None found |
+| `hostTruncated` | Es gibt mehr Einträge, als hier gezeigt werden. | There are more entries than shown here. |
+| `hostPortsDetails` | Ports anzeigen | Show ports |
+| `hostNamed` | {name} ({state}) | {name} ({state}) |
+| `hostIface` | {name} ({kind}) | {name} ({kind}) |
+| `hostPort` | {port}/{protocol}: {scope}, {owner} | {port}/{protocol}: {scope}, {owner} |
+| `hostPortsCount` | {count} offen | {count} open |
+| `hostRouteVia` | {family} über {iface} | {family} through {iface} |
+| `hostRouteNone` | {family}: keine | {family}: none |
+| `hostRouteUnknown` | {family}: nicht lesbar | {family}: could not be read |
 | `hardwareHeading` | Hardware | Hardware |
 | `fieldModel` | Modell | Model |
 | `fieldVendor` | Hersteller | Vendor |
