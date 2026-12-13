@@ -769,3 +769,35 @@ func TestDenyListHasThePluginAndWorkerPrefixes(t *testing.T) {
 		t.Error("the prefixes match more than the transient units")
 	}
 }
+
+// TestReadPlatformFollowsLink: os-release is a link on Debian, Raspberry Pi OS
+// and Ubuntu (/etc/os-release -> ../usr/lib/os-release). G8.2 opened it with
+// O_NOFOLLOW, read no ids and refused every plugin with platform_not_allowed
+// on a real device.
+func TestReadPlatformFollowsLink(t *testing.T) {
+	d := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(d, "usr/lib"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d, "usr/lib/os-release"), []byte("PRETTY_NAME=\"x\"\nID=debian\nID_LIKE=\"\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(d, "etc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../usr/lib/os-release", filepath.Join(d, "etc/os-release")); err != nil {
+		t.Fatal(err)
+	}
+	if f := readPlatform([]string{filepath.Join(d, "etc/os-release")}); f.ID != "debian" {
+		t.Fatalf("through the link: %+v, want ID debian", f)
+	}
+	if f := readPlatform([]string{filepath.Join(d, "etc/missing"), filepath.Join(d, "usr/lib/os-release")}); f.ID != "debian" {
+		t.Fatalf("fallback: %+v, want ID debian", f)
+	}
+	if f := readPlatform([]string{filepath.Join(d, "etc")}); f.ID != "" {
+		t.Fatalf("a directory: %+v, want no ids", f)
+	}
+	if f := readPlatform(nil); f.ID != "" || !(adapterMatches("debian_family", f) == false) {
+		t.Fatalf("no file: %+v, want no ids and no match", f)
+	}
+}

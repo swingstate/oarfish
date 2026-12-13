@@ -245,14 +245,31 @@ type platformFacts struct {
 	IDLike []string
 }
 
-// productionPlatform reads /etc/os-release (at most 4 KiB, the keys ID and
-// ID_LIKE only). A missing or unreadable file gives no ids, so no adapter
+// productionPlatform reads the os-release file (at most 4 KiB, the keys ID
+// and ID_LIKE only). A missing or unreadable file gives no ids, so no adapter
 // matches and the check fails closed.
 func productionPlatform() platformFacts {
+	return readPlatform(osReleasePaths)
+}
+
+// osReleasePaths are the places of os-release in the order of its
+// specification: /etc/os-release, which is a link to /usr/lib/os-release on
+// Debian, Raspberry Pi OS and Ubuntu, and then /usr/lib/os-release itself.
+var osReleasePaths = []string{"/etc/os-release", "/usr/lib/os-release"}
+
+// readPlatform reads the first os-release file of paths that can be read.
+// Unlike the broker's own files, os-release is followed through a link: the
+// link is the distribution's, below root-owned directories, and the file is
+// read as data only (two keys, bounded).
+func readPlatform(paths []string) platformFacts {
 	f := platformFacts{Arch: runtime.GOARCH}
-	data, err := readSmallFile("/etc/os-release", 4<<10)
-	if err != nil {
-		return f
+	var data []byte
+	for _, p := range paths {
+		d, err := readSystemFile(p, 4<<10)
+		if err == nil {
+			data = d
+			break
+		}
 	}
 	for _, line := range strings.Split(string(data), "\n") {
 		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
@@ -268,6 +285,30 @@ func productionPlatform() platformFacts {
 		}
 	}
 	return f
+}
+
+// readSystemFile reads a regular file of at most max bytes, following links.
+func readSystemFile(path string, max int64) ([]byte, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() || fi.Size() > max {
+		return nil, errRegistry
+	}
+	data, err := io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > max {
+		return nil, errRegistry
+	}
+	return data, nil
 }
 
 // adapterMatches maps the OS adapters of the table to os-release ids. It is
