@@ -1,6 +1,8 @@
 package audit
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -35,7 +37,10 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		// ADR 0014 S10, TR1b-1
 		"admin_opened", "admin_closed", "admin_failed",
 		// ADR 0012 N8, TR1c-3
-		"setting_changed", "setting_confirmed", "setting_rolled_back")
+		"setting_changed", "setting_confirmed", "setting_rolled_back",
+		// ADR 0015 A4, G8.2: the vocabulary of the plugin system, no caller yet
+		"plugin_installed", "plugin_approved", "plugin_revoked", "plugin_activated", "plugin_deactivated",
+		"plugin_removed", "plugin_data_deleted", "plugin_failed", "host_use_confirmed")
 	if got := keys(actions); !slices.Equal(got, wantActions) {
 		t.Errorf("actions %v\nwant %v", got, wantActions)
 	}
@@ -45,6 +50,7 @@ func TestClosedSetsAfterA7(t *testing.T) {
 	wantTargets := sorted("-", "setup", "session", "account/password", "device", "metrics", "events", "system", "admin",
 		"update", "services", "power", "settings", // ADR 0012 N7 item 10, TR1c-2
 		"about",                                                          // SET1
+		"host",                                                           // G8.2
 		"settings/lan", "settings/certificate", "settings/update_notice") // SET1-FIX1
 	if got := keys(targets); !slices.Equal(got, wantTargets) {
 		t.Errorf("targets %v\nwant %v", got, wantTargets)
@@ -167,6 +173,70 @@ func TestAdminEvents(t *testing.T) {
 		e := Event{User: "admin-test", Action: AdminFailed, Target: TargetAdmin, Result: r, CorrelationID: cid}
 		if e.validate() != nil {
 			t.Errorf("admin_failed with %s refused", r)
+		}
+	}
+}
+
+// The targets of the plugin system (G8.2): plugin/<id> for the plugin
+// actions only, host/<kind>/<ref> for host_use_confirmed only, and neither
+// carries a name the device or a person chose.
+func TestPluginAndHostTargets(t *testing.T) {
+	ev := func(a Action, target Target) Event {
+		return Event{User: "admin-test", Action: a, Target: target, Result: Success, CorrelationID: "0123456789abcdef"}
+	}
+	for _, a := range []Action{PluginInstalled, PluginApproved, PluginRevoked, PluginActivated, PluginDeactivated,
+		PluginRemoved, PluginDataDeleted, PluginFailed} {
+		if err := ev(a, PluginTarget("probe")).validate(); err != nil {
+			t.Errorf("%s plugin/probe: %v", a, err)
+		}
+		for _, bad := range []Target{"plugin/", "plugin/Probe", "plugin/p", "plugin/a.b", "plugin/probe/x", "plugin/" + Target(strings.Repeat("a", 25)),
+			TargetAdmin, ServiceTarget("demo-fake.service"), HostTarget("unit", "demo")} {
+			if ev(a, bad).validate() == nil {
+				t.Errorf("%s accepts %q", a, bad)
+			}
+		}
+	}
+	for _, kind := range HostKinds {
+		if err := ev(HostUseConfirmed, HostTarget(kind, "demo-fake")).validate(); err != nil {
+			t.Errorf("host/%s: %v", kind, err)
+		}
+	}
+	for _, bad := range []Target{"host/unit", "host/unit/", "host/hostname/demo", "host/unit/Demo", "host/unit/a.b",
+		"host/unit/a/b", "host/listener/192.168.1.2", "host/unit/" + Target(strings.Repeat("a", 33)), PluginTarget("probe"), TargetSystem} {
+		if ev(HostUseConfirmed, bad).validate() == nil {
+			t.Errorf("host_use_confirmed accepts %q", bad)
+		}
+	}
+	// No other action takes the new targets.
+	for _, a := range []Action{ServiceStart, AdminOpened, SettingChanged} {
+		for _, target := range []Target{PluginTarget("probe"), HostTarget("unit", "demo")} {
+			if ev(a, target).validate() == nil {
+				t.Errorf("%s accepts %q", a, target)
+			}
+		}
+	}
+	if aggregated[PluginFailed] || aggregated[HostUseConfirmed] {
+		t.Error("a plugin action is aggregated")
+	}
+}
+
+// Every action of the plugin system has its text in both languages, under
+// the same key (G8.2: no page shows the audit yet; the texts are ready).
+func TestPluginActionsHaveTexts(t *testing.T) {
+	for _, lang := range []string{"de", "en"} {
+		data, err := os.ReadFile(filepath.Join("..", "..", "..", "frontend", "src", "lib", "locales", lang+".ts"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for a := range pluginActions {
+			if !strings.Contains(string(data), "'auditAction."+string(a)+"':") {
+				t.Errorf("%s.ts has no text for %s", lang, a)
+			}
+		}
+		for _, key := range []string{"auditAction." + string(HostUseConfirmed), "auditTarget.plugin", "auditTarget.host"} {
+			if !strings.Contains(string(data), "'"+key+"':") {
+				t.Errorf("%s.ts has no text %s", lang, key)
+			}
 		}
 	}
 }

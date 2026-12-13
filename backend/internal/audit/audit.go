@@ -23,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -95,6 +96,20 @@ const (
 	SettingChanged    Action = "setting_changed"
 	SettingConfirmed  Action = "setting_confirmed"
 	SettingRolledBack Action = "setting_rolled_back"
+
+	// The plugin system (ADR 0015 P6, A4; G8.2). The target of the plugin
+	// actions is plugin/<id>, that of HostUseConfirmed host/<kind>/<ref>.
+	// G8.2 adds the vocabulary only: no plugin action exists before G8.3, so
+	// nothing records these yet.
+	PluginInstalled   Action = "plugin_installed"
+	PluginApproved    Action = "plugin_approved"
+	PluginRevoked     Action = "plugin_revoked"
+	PluginActivated   Action = "plugin_activated"
+	PluginDeactivated Action = "plugin_deactivated"
+	PluginRemoved     Action = "plugin_removed"
+	PluginDataDeleted Action = "plugin_data_deleted"
+	PluginFailed      Action = "plugin_failed"
+	HostUseConfirmed  Action = "host_use_confirmed"
 )
 
 // Target is what the action was about. The set is closed.
@@ -128,6 +143,8 @@ const (
 	TargetAdmin Target = "admin"
 	// TargetAbout is the target of GET /api/v1/about (SET1).
 	TargetAbout Target = "about"
+	// TargetHost is the target of GET /api/v1/host (G8.2).
+	TargetHost Target = "host"
 )
 
 // Result is the outcome. The set is closed.
@@ -261,6 +278,27 @@ func ServiceTarget(unit string) Target { return Target(servicePrefix + unit) }
 
 const servicePrefix = "service/"
 
+// PluginTarget is the target of a plugin action, plugin/<id> (ADR 0015 A4).
+// The id has the form of the manifest (P3); another one makes the event
+// invalid.
+func PluginTarget(id string) Target { return Target(pluginPrefix + id) }
+
+// HostTarget is the target of host_use_confirmed, host/<kind>/<ref>: a kind of
+// the host inventory and a ref of a compiled-in table, never a host name, a
+// user name or an address.
+func HostTarget(kind, ref string) Target { return Target(hostPrefix + kind + "/" + ref) }
+
+const (
+	pluginPrefix = "plugin/"
+	hostPrefix   = "host/"
+)
+
+// HostKinds are the kinds of host objects (ADR 0015 P10 H1; the fact kinds of
+// internal/host and the diagnostic object of the ledger). internal/host has a
+// test that keeps its kinds in this list.
+var HostKinds = []string{"unit", "package", "interface", "kernel_feature", "network_backend", "resolver",
+	"listener", "route", "firewall_backend", "container_engine", "manager", "diagnostic"}
+
 // UpdateResult maps an error code or outcome of the update (the helper's, or
 // "unavailable") to a result of A6. Success stays Success; the helper codes
 // bad_request, not_found and internal, and anything unknown, become Failed.
@@ -287,11 +325,14 @@ var (
 		UpdateStarted: true, UpdateFinished: true,
 		ServiceStart: true, ServiceStop: true, ServiceRestart: true,
 		SystemReboot: true, SystemPoweroff: true, AdminOpened: true, AdminClosed: true, AdminFailed: true,
-		SettingChanged: true, SettingConfirmed: true, SettingRolledBack: true}
+		SettingChanged: true, SettingConfirmed: true, SettingRolledBack: true,
+		PluginInstalled: true, PluginApproved: true, PluginRevoked: true, PluginActivated: true,
+		PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
+		HostUseConfirmed: true}
 	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
-		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true,
+		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true,
 		TargetSettingsLAN: true, TargetSettingsCertificate: true, TargetSettingsUpdateNotice: true}
 	results = map[Result]bool{Success: true, InvalidCredentials: true, InvalidSetupToken: true, RateLimited: true,
 		WrongPassword: true, PolicyRejected: true, Failed: true, HostRejected: true, OriginRejected: true, CSRFFailed: true,
@@ -312,6 +353,9 @@ var (
 	userPattern         = regexp.MustCompile(`^(-|[a-z0-9._-]{1,32})$`)
 	// A correlation ID is the server's own 64-bit value in hex.
 	correlationPattern = regexp.MustCompile(`^[0-9a-f]{16}$`)
+	// A plugin id (ADR 0015 P3) and a ref of a compiled-in table (P4, P10).
+	pluginIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]{1,23}$`)
+	hostRefPattern  = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 )
 
 // NoUser is the user of an entry that has no authenticated account behind it.
@@ -359,8 +403,40 @@ func validServiceTarget(t Target) bool {
 	return ok && unitname.Valid(unit)
 }
 
+// validPluginTarget checks plugin/<id>.
+func validPluginTarget(t Target) bool {
+	id, ok := strings.CutPrefix(string(t), pluginPrefix)
+	return ok && pluginIDPattern.MatchString(id)
+}
+
+// validHostTarget checks host/<kind>/<ref>.
+func validHostTarget(t Target) bool {
+	rest, ok := strings.CutPrefix(string(t), hostPrefix)
+	if !ok {
+		return false
+	}
+	kind, ref, ok := strings.Cut(rest, "/")
+	return ok && slices.Contains(HostKinds, kind) && hostRefPattern.MatchString(ref)
+}
+
+// validTarget: a fixed target or one of the patterns. A plugin action takes a
+// plugin target only, host_use_confirmed a host target only, and no other
+// action takes either.
+func (e Event) validTarget() bool {
+	switch {
+	case e.Action == HostUseConfirmed:
+		return validHostTarget(e.Target)
+	case pluginActions[e.Action]:
+		return validPluginTarget(e.Target)
+	}
+	return targets[e.Target] || validUpdateTarget(e.Target) || validServiceTarget(e.Target)
+}
+
+var pluginActions = map[Action]bool{PluginInstalled: true, PluginApproved: true, PluginRevoked: true,
+	PluginActivated: true, PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true}
+
 func (e Event) validate() error {
-	if !actions[e.Action] || !(targets[e.Target] || validUpdateTarget(e.Target) || validServiceTarget(e.Target)) || !results[e.Result] ||
+	if !actions[e.Action] || !e.validTarget() || !results[e.Result] ||
 		!userPattern.MatchString(e.User) || !correlationPattern.MatchString(e.CorrelationID) {
 		return ErrInvalidEvent
 	}

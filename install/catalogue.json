@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 1,
+  "catalogue_version": 2,
   "operations": [
     {
       "name": "worker.probe",
@@ -7,6 +7,97 @@
       "class": "hostread",
       "risk": "L",
       "proof": "session"
+    },
+    {
+      "name": "host.probe",
+      "version": 1,
+      "class": "hostread",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "host.ledger",
+      "version": 1,
+      "class": "broker",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "plugin.list",
+      "version": 1,
+      "class": "broker",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "plugin.install",
+      "version": 1,
+      "class": "broker",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "plugin.grant",
+      "version": 1,
+      "class": "broker",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "plugin.revoke",
+      "version": 1,
+      "class": "broker",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "plugin.activate",
+      "version": 1,
+      "class": "broker",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "plugin.deactivate",
+      "version": 1,
+      "class": "broker",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "plugin.remove",
+      "version": 1,
+      "class": "broker",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "plugin.purge",
+      "version": 1,
+      "class": "broker",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "plugin.run",
+      "version": 1,
+      "class": "broker",
+      "risk": "M",
+      "proof": "core"
+    },
+    {
+      "name": "plugin.stop",
+      "version": 1,
+      "class": "broker",
+      "risk": "L",
+      "proof": "core"
+    },
+    {
+      "name": "plugin.stop_all",
+      "version": 1,
+      "class": "broker",
+      "risk": "L",
+      "proof": "core"
     }
   ]
 }

@@ -24,7 +24,14 @@ type broker struct {
 	window  []time.Time     // when each slot of the rate window was used, oldest first
 	power   bool            // a power operation was answered accepted (D-C89 item 6)
 	probes  []time.Time     // the rate window of worker.probe, which needs no grant
+	runs    []time.Time     // the rate window of plugin.run (G8.2)
 	classes map[string]bool // worker classes with a start of this broker in progress (TR1b-2)
+
+	// pluginMu serializes the plugin operations: the registry and the units
+	// of plugins change one operation at a time. ledgerMu does the same for
+	// the ledger (G8.2).
+	pluginMu sync.Mutex
+	ledgerMu sync.Mutex
 }
 
 func newBroker(o options, uid uint32, j *journal) *broker {
@@ -37,7 +44,7 @@ func (b *broker) respond(c Caller, line []byte) []byte {
 	b.recordFailed(request{}, b.rec.flushDue())
 	req, err := decodeRequest(line)
 	if errors.Is(err, errUnknownOp) {
-		b.recordFailed(req, b.rec.reject("-", "-", codeOperationUnknown))
+		b.recordFailed(req, b.rec.reject("-", "-", "-", codeOperationUnknown))
 		b.logLine(req, codeOperationUnknown)
 		return encode(answer{V: protocolMax, Code: codeOperationUnknown})
 	}
@@ -51,13 +58,22 @@ func (b *broker) respond(c Caller, line []byte) []byte {
 	}
 	var a answer
 	tag := grantTag(req.Grant)
+	// The member plugin is the only source of Caller.Plugin (ADR 0015 P4; ADR
+	// 0011 B7 as amended by G8.2). The peer is still checked by the policy.
+	c.Plugin = req.Plugin
 	switch {
+	case isPluginOnly(capabilityOf(req)) && req.Plugin == "":
+		a = answer{Code: codeCapabilityNotGranted} // an operation of a plugin capability without plugin
 	case isAdminOp(req.Op):
 		a, tag = b.adminOperation(c, req)
 	case isServiceOp(req.Op):
 		a = b.service(c, req)
 	case isPowerOp(req.Op):
 		a = b.powerOp(c, req)
+	case isPluginOp(req.Op):
+		a = b.pluginOp(c, req)
+	case req.Op == opHostLedger:
+		a = b.hostLedger(c, req)
 	case isWorkerOp(req.Op):
 		a = b.workerOp(c, req) // writes its own lines of the record
 	}
@@ -86,14 +102,23 @@ func (b *broker) record(req request, a answer, tag string) {
 		class, target = "system", "system"
 	case isAdminOp(req.Op):
 		class, target = "admin", "admin"
+	case isPluginOp(req.Op):
+		class, target = "plugin", "plugin"
+		if _, ok := pluginByID(req.Plugin); ok {
+			class, target = "plugin/"+req.Plugin, "plugin/"+req.Plugin
+		}
 	default:
 		return
 	}
+	plugin := "-"
+	if _, ok := pluginByID(req.Plugin); ok {
+		plugin = req.Plugin
+	}
 	if summarised(req.Op, a.Code, a.ran) {
-		b.recordFailed(req, b.rec.reject(req.Op, class, a.Code))
+		b.recordFailed(req, b.rec.reject(req.Op, class, plugin, a.Code))
 		return
 	}
-	b.recordFailed(req, b.rec.add(req.Op, target, a.Code, req.CorrelationID, tag))
+	b.recordFailed(req, b.rec.add(req.Op, target, plugin, a.Code, req.CorrelationID, tag))
 }
 
 // recordFailed journals a write of the record that failed.
@@ -161,6 +186,7 @@ func (b *broker) status() statusAnswer {
 		V: protocolMax, Code: codeSuccess, ProtocolMin: protocolMin, ProtocolMax: protocolMax,
 		BuildID: buildID, PowerRequested: b.power, Busy: b.running,
 		CatalogueVersion: catalogueVersion, Operations: catalogueNames(),
+		PluginsDisabled: b.pluginsDisabled(),
 	}
 }
 
@@ -168,7 +194,7 @@ func (b *broker) status() statusAnswer {
 
 // prune drops the slots that left the windows. Called with b.mu held.
 func (b *broker) prune(now time.Time) {
-	for _, w := range []*[]time.Time{&b.window, &b.probes} {
+	for _, w := range []*[]time.Time{&b.window, &b.probes, &b.runs} {
 		i := 0
 		for i < len(*w) && !now.Before((*w)[i].Add(b.o.rateWindow)) {
 			i++
@@ -228,7 +254,7 @@ func (b *broker) mayExit() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.prune(b.now())
-	return !b.running && len(b.window) == 0 && len(b.probes) == 0 && !b.power
+	return !b.running && len(b.window) == 0 && len(b.probes) == 0 && len(b.runs) == 0 && !b.power
 }
 
 // windowEmptyAt is when the last slot leaves the windows (zero when empty).
@@ -239,7 +265,7 @@ func (b *broker) windowEmptyAt() time.Time {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	for _, w := range [][]time.Time{b.window, b.probes} {
+	for _, w := range [][]time.Time{b.window, b.probes, b.runs} {
 		if len(w) > 0 {
 			if t := w[len(w)-1].Add(b.o.rateWindow); t.After(at) {
 				at = t
@@ -262,7 +288,14 @@ func (b *broker) service(c Caller, req request) answer {
 	if ok, refusal := b.policy.Allow(c, Operation(req.Op), req.Unit); !ok {
 		return answer{Code: refusal}
 	}
-	if c := b.requireGrant(req); c != "" {
+	grant := func() code { return b.requireGrant(req) }
+	if req.Plugin != "" {
+		// Made for a plugin: the check of ADR 0015 P4 in its order, before
+		// any unit lookup. A service operation has no host preflight in G8.2.
+		if c := b.checkForPlugin(req, capabilityOf(req), nil, grant); c != "" {
+			return answer{Code: c}
+		}
+	} else if c := grant(); c != "" {
 		return answer{Code: c}
 	}
 	if ok, wait := b.takeRateSlot(); !ok {

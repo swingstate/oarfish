@@ -3,6 +3,7 @@
   import Badge from '../components/Badge.svelte';
   import Card from '../components/Card.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import HostCard from '../components/HostCard.svelte';
   import KeyValueList from '../components/KeyValueList.svelte';
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
@@ -147,6 +148,8 @@
         {/each}
       </ul>
     </Card>
+
+    <HostCard />
   </div>
 
   <div class="actions">

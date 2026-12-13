@@ -19,7 +19,7 @@ import (
 const (
 	probeLine   = `{"v":1,"op":"worker.probe","correlation_id":"` + testCID + `"}`
 	probeUnit   = "oarfish-op-hostread.service"
-	goodResultF = `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":1,"worker_version":"worker-1"}` + "\n"
+	goodResultF = `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":2,"worker_version":"worker-2"}` + "\n"
 )
 
 type rig struct {
@@ -30,6 +30,7 @@ type rig struct {
 	calls   [][]string      // every other call (systemctl)
 	active  map[string]bool // unit -> ActiveState is active
 	runExit int
+	stopOK  bool // systemctl stop succeeds and makes the unit inactive (G8.2)
 	// onRun plays the worker: it runs inside the systemd-run call.
 	onRun func(r *rig)
 }
@@ -59,6 +60,10 @@ func (r *rig) run(path string, _ time.Duration, args []string) (runResult, error
 	case "/fake/systemctl":
 		defer r.mu.Unlock()
 		r.calls = append(r.calls, slices.Clone(args))
+		if args[0] == verbStop && r.stopOK {
+			r.active[args[len(args)-1]] = false
+			return runResult{}, nil
+		}
 		if args[0] != verbShow {
 			return runResult{Exit: 1}, nil
 		}
@@ -108,7 +113,7 @@ func (r *rig) records(t *testing.T) []recordLine {
 func TestProbeEndToEnd(t *testing.T) {
 	r := newRig(t)
 	a := r.ask(t, probeLine)
-	if a.Code != codeSuccess || a.Class != "hostread" || a.CatalogueVersion != catalogueVersion || a.WorkerVersion != "worker-1" {
+	if a.Code != codeSuccess || a.Class != "hostread" || a.CatalogueVersion != catalogueVersion || a.WorkerVersion != "worker-2" {
 		t.Fatalf("answer %+v", a)
 	}
 	runs := r.runList()
@@ -130,7 +135,7 @@ func TestProbeEndToEnd(t *testing.T) {
 		t.Fatalf("record %+v", rec)
 	}
 	raw, _ := os.ReadFile(filepath.Join(r.state, recordFile))
-	if strings.Contains(string(raw), "worker-1") || strings.Contains(string(raw), "catalogue_version") {
+	if strings.Contains(string(raw), "worker-2") || strings.Contains(string(raw), "catalogue_version") {
 		t.Error("the record holds the worker's output")
 	}
 	// No systemctl call stops or touches the worker.
@@ -198,7 +203,8 @@ func TestUnknownOperation(t *testing.T) {
 func TestStatusNamesTheOperations(t *testing.T) {
 	r := newRig(t)
 	s := r.status()
-	if s.CatalogueVersion != catalogueVersion || !slices.Equal(s.Operations, []string{opWorkerProbe}) {
+	if s.CatalogueVersion != catalogueVersion || !slices.Equal(s.Operations, catalogueNames()) || s.Operations[0] != opWorkerProbe ||
+		!slices.Contains(s.Operations, opHostProbe) || !slices.Contains(s.Operations, opPluginRun) || s.PluginsDisabled {
 		t.Fatalf("status %+v", s)
 	}
 }
@@ -219,9 +225,10 @@ func TestClassTable(t *testing.T) {
 	if len(workerTable) != len(workerClasses) {
 		t.Error("the table and the list of classes differ")
 	}
-	// Every operation of the catalogue names a class of the table.
+	// Every operation of the catalogue names a class of the table, or the
+	// broker itself (G8.2: the plugin operations and host.ledger).
 	for _, o := range catalogue {
-		if _, ok := lookupClass(o.Class); !ok {
+		if _, ok := lookupClass(o.Class); !ok && o.Class != classBroker {
 			t.Errorf("%s: class %q", o.Name, o.Class)
 		}
 	}
@@ -354,7 +361,7 @@ func TestRequestFileModeAndAtomicWrite(t *testing.T) {
 	if err := r.ensureWorkerDirs(); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.writeRequest(opWorkerProbe, classHostRead, testCID); err != nil {
+	if err := r.writeRequest(workerRequest{Op: opWorkerProbe, Class: classHostRead, CorrelationID: testCID}); err != nil {
 		t.Fatal(err)
 	}
 	fi, err := os.Stat(filepath.Join(r.requestsDir(), testCID+".json"))
@@ -372,14 +379,14 @@ func TestRequestFileModeAndAtomicWrite(t *testing.T) {
 	if len(ents) != 1 || ents[0].Name() != testCID+".json" {
 		t.Errorf("folder %v", ents)
 	}
-	if err := r.writeRequest(opWorkerProbe, classHostRead, testCID); err != errExists {
+	if err := r.writeRequest(workerRequest{Op: opWorkerProbe, Class: classHostRead, CorrelationID: testCID}); err != errExists {
 		t.Errorf("second write: %v", err)
 	}
 	// A stale temporary file of the same id (a crash in the middle) blocks nothing
 	// forever: the write fails, no half request is ever named <cid>.json.
 	other := "fedcba9876543210"
 	writeFile(t, filepath.Join(r.requestsDir(), "."+other+".tmp"), "x", 0o600)
-	if err := r.writeRequest(opWorkerProbe, classHostRead, other); err == nil {
+	if err := r.writeRequest(workerRequest{Op: opWorkerProbe, Class: classHostRead, CorrelationID: other}); err == nil {
 		t.Error("write over a temporary file")
 	}
 	if exists(filepath.Join(r.requestsDir(), other+".json")) {
@@ -388,7 +395,7 @@ func TestRequestFileModeAndAtomicWrite(t *testing.T) {
 	// A used correlation id also covers its result.
 	third := "00000000000000aa"
 	r.putResult(t, third, "{}")
-	if err := r.writeRequest(opWorkerProbe, classHostRead, third); err != errExists {
+	if err := r.writeRequest(workerRequest{Op: opWorkerProbe, Class: classHostRead, CorrelationID: third}); err != errExists {
 		t.Errorf("an id with a result: %v", err)
 	}
 }
@@ -479,7 +486,7 @@ func TestResultIsReadWhenTheUnitEndedAfterWriting(t *testing.T) {
 
 func TestBadResultsAreRefused(t *testing.T) {
 	good := goodResultF
-	big := strings.Replace(good, `"worker-1"`, `"worker-1"`+strings.Repeat(" ", maxFileBytes), 1)
+	big := strings.Replace(good, `"worker-2"`, `"worker-2"`+strings.Repeat(" ", maxFileBytes), 1)
 	for name, body := range map[string]string{
 		"oversize":             big,
 		"empty":                "",
@@ -488,7 +495,7 @@ func TestBadResultsAreRefused(t *testing.T) {
 		"unknown member":       strings.Replace(good, `"v":1,`, `"v":1,"x":1,`, 1),
 		"duplicate member":     strings.Replace(good, `"v":1,`, `"v":1,"v":1,`, 1),
 		"member in other case": strings.Replace(good, `"code"`, `"Code"`, 1),
-		"missing member":       strings.Replace(good, `,"worker_version":"worker-1"`, ``, 1),
+		"missing member":       strings.Replace(good, `,"worker_version":"worker-2"`, ``, 1),
 		"null member":          strings.Replace(good, `"success"`, `null`, 1),
 		"trailing data":        good + "{}",
 		"wrong v":              strings.Replace(good, `"v":1`, `"v":2`, 1),
@@ -497,11 +504,11 @@ func TestBadResultsAreRefused(t *testing.T) {
 		"other op":             strings.Replace(good, `"worker.probe"`, `"os.plan"`, 1),
 		"other class":          strings.Replace(good, `"hostread"`, `"netread"`, 1),
 		"unknown code":         strings.Replace(good, `"success"`, `"ok"`, 1),
-		"catalogue as string":  strings.Replace(good, `"catalogue_version":1`, `"catalogue_version":"1"`, 1),
-		"catalogue zero":       strings.Replace(good, `"catalogue_version":1`, `"catalogue_version":0`, 1),
-		"catalogue float":      strings.Replace(good, `"catalogue_version":1`, `"catalogue_version":1.5`, 1),
-		"version with space":   strings.Replace(good, `"worker-1"`, `"worker 1"`, 1),
-		"version too long":     strings.Replace(good, `"worker-1"`, `"worker-1-aaaaaaaaaaaaaaaa"`, 1),
+		"catalogue as string":  strings.Replace(good, `"catalogue_version":2`, `"catalogue_version":"2"`, 1),
+		"catalogue zero":       strings.Replace(good, `"catalogue_version":2`, `"catalogue_version":0`, 1),
+		"catalogue float":      strings.Replace(good, `"catalogue_version":2`, `"catalogue_version":1.5`, 1),
+		"version with space":   strings.Replace(good, `"worker-2"`, `"worker 2"`, 1),
+		"version too long":     strings.Replace(good, `"worker-2"`, `"worker-2-aaaaaaaaaaaaaaaa"`, 1),
 	} {
 		r := newRig(t)
 		r.onRun = func(r *rig) { r.putResult(t, testCID, body) }
@@ -694,10 +701,10 @@ func TestWorkerCatalogueVersionIsTheBrokers(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := regexp.MustCompile(`(?m)^\s*catalogueVersion\s*=\s*(\d+)$`).FindSubmatch(src)
-	if m == nil || string(m[1]) != "1" || catalogueVersion != 1 {
+	if m == nil || string(m[1]) != "2" || catalogueVersion != 2 {
 		t.Fatalf("worker constant %q, broker %d", m, catalogueVersion)
 	}
-	if !regexp.MustCompile(`"worker.probe": +"hostread"`).Match(src) {
-		t.Error("the worker's table does not carry worker.probe in class hostread")
+	if !regexp.MustCompile(`"worker.probe": +"hostread"`).Match(src) || !regexp.MustCompile(`"host.probe": +"hostread"`).Match(src) {
+		t.Error("the worker's table does not carry worker.probe and host.probe in class hostread")
 	}
 }

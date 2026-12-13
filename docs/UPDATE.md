@@ -148,6 +148,8 @@ After that, the installer is needed in these cases. The page shows the installer
 | `requirements_not_met` | the delivered helper implements a protocol other than P or P+1 (D5), or the release has the legacy bundle shape. The answer carries no cause, and the same code also means a minimum installed version, another architecture or a program that is not an arm64 ELF; by F1 the page shows the installer view for every `requirements_not_met` of `stage` | the version has requirements that this device does not meet with the installed helper |
 | (no helper) | a device on `v0.1.0-alpha.6` or earlier: the bootstrap (U11) | the warning "helper not present" with the installation guide |
 
+(Pointer, G8.2: the release of G8.2 changes the broker, the worker and the catalogue, not a unit text, so a device of the release before it gets a component update with the second confirmation and needs no installer run. The emergency switch of plugins, `/etc/oarfish/no-plugins`, is not touched by an update; how to set it is in [`INSTALL.md`](INSTALL.md#switching-plugins-off-emergency-switch).)
+
 The bytes of the helper depend only on its code, the packages it links and the Go toolchain, never on the release version (A13, D-C80). A release that changes none of these and no unit text is a plain release update without a second confirmation.
 
 The same codes from `activate` do not show the installer view: `unit_rejected` or `checksum_mismatch` at `activate` means that a staged file changed after `stage` (P14), and the page shows the failed job with the sentence of the code (A17 S1).

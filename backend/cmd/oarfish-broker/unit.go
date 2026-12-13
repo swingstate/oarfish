@@ -108,7 +108,10 @@ var denyList = unitList{
 		"getty@", "serial-getty@", "autovt@", "container-getty@",
 		"sshd@", "sshd-unix-local@",
 	},
-	prefixes: []string{"systemd-"},
+	// systemd's own units, and since G8.2 the transient units of Oarfish's
+	// plugins and workers (ADR 0015 P6, "Activity page"): no service
+	// operation ever reaches them; plugin.stop and the broker's own reads do.
+	prefixes: []string{"systemd-", "oarfish-plugin-", "oarfish-op-"},
 }
 
 // restartOnly is the part of rule 11 of B3 (A3.4) that the broker enforces:

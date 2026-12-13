@@ -47,7 +47,9 @@ var denyList = unitList{
 		"getty@", "serial-getty@", "autovt@", "container-getty@",
 		"sshd@", "sshd-unix-local@",
 	},
-	prefixes: []string{"systemd-"},
+	// systemd's own units and the transient units of Oarfish's plugins and
+	// workers (ADR 0015 P6): no action is offered for them.
+	prefixes: []string{"systemd-", "oarfish-plugin-", "oarfish-op-"},
 }
 
 // restartOnly is the part of rule 11 marked "No" in the column "Stop

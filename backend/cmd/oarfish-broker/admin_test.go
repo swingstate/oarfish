@@ -382,7 +382,7 @@ func TestRecordRotation(t *testing.T) {
 	o.recordMax = 1024
 	b := newBroker(o, testUID, &journal{w: j})
 	for i := 0; i < 40; i++ {
-		if err := b.rec.add(opAdminOpen, "admin", codeSuccess, testCID, "-"); err != nil {
+		if err := b.rec.add(opAdminOpen, "admin", "-", codeSuccess, testCID, "-"); err != nil {
 			t.Fatal(err)
 		}
 	}

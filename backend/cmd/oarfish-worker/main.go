@@ -4,8 +4,10 @@
 // has no socket and no protocol: it reads the request file the broker wrote
 // before the start and writes one result file. It writes no other file.
 //
-// In TR1b-2 it carries one operation, the diagnostic worker.probe of class
-// hostread; the real classes' operations come with OSU1.
+// It carries two diagnostic operations of class hostread: worker.probe
+// (TR1b-2) and host.probe (G8.2, the preflight of ADR 0015 P10 H4 on the
+// diagnostic object of the ledger). The real classes' operations come with
+// OSU1.
 //
 // The locations are constants, and the program reads neither a flag nor the
 // environment: nothing in how it runs comes from a request. It is standard
@@ -29,8 +31,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 1
-	workerVersion    = "worker-1"
+	catalogueVersion = 2
+	workerVersion    = "worker-2"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -38,6 +40,11 @@ const (
 
 	maxFileBytes = 4 << 10
 	cidLength    = 16
+
+	// hostProbeMarker is the host part of the diagnostic object of host.probe
+	// (kind diagnostic, ref probe): a file that nothing of Oarfish makes. The
+	// worker only looks at it.
+	hostProbeMarker = "/run/oarfish-host-probe"
 )
 
 // The exit codes. 0 is a result written; the others write no result, so the
@@ -55,15 +62,16 @@ var classes = []string{"packages", "hostread", "netread"}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
-var operations = map[string]string{"worker.probe": "hostread"}
+var operations = map[string]string{"worker.probe": "hostread", "host.probe": "hostread"}
 
 func main() {
-	os.Exit(run(os.Args[1:], stateDir, time.Now, os.Stderr))
+	os.Exit(run(os.Args[1:], stateDir, hostProbeMarker, time.Now, os.Stderr))
 }
 
-// run is main without the process: the state directory is a parameter so that
-// the tests can use a temporary one. The production call passes the constant.
-func run(args []string, dir string, now func() time.Time, stderr io.Writer) int {
+// run is main without the process: the state directory and the marker are
+// parameters so that the tests can use temporary ones. The production call
+// passes the constants.
+func run(args []string, dir, marker string, now func() time.Time, stderr io.Writer) int {
 	if len(args) != 1 {
 		fmt.Fprintln(stderr, "usage: oarfish-worker <class>")
 		return exitUsage
@@ -84,6 +92,10 @@ func run(args []string, dir string, now func() time.Time, stderr io.Writer) int 
 	}
 	res := result{V: 1, CorrelationID: req.CorrelationID, Op: req.Op, Class: class, Code: "success",
 		CatalogueVersion: catalogueVersion, WorkerVersion: workerVersion}
+	if req.Op == "host.probe" {
+		refusal, state := hostProbe(req, marker)
+		res.Refusal, res.HostState = &refusal, &state
+	}
 	if err := writeResult(filepath.Join(dir, resultsOut), res); err != nil {
 		fmt.Fprintln(stderr, "oarfish-worker: result not written")
 		return exitNoResult
@@ -91,23 +103,30 @@ func run(args []string, dir string, now func() time.Time, stderr io.Writer) int 
 	return exitOK
 }
 
-// request is the file of the broker.
+// request is the file of the broker. Action, Preflight and Managed belong to
+// host.probe and to it only.
 type request struct {
 	V             int    `json:"v"`
 	Op            string `json:"op"`
 	Class         string `json:"class"`
 	CorrelationID string `json:"correlation_id"`
+	Action        string `json:"action,omitempty"`
+	Preflight     string `json:"preflight,omitempty"`
+	Managed       *bool  `json:"managed,omitempty"`
 }
 
-// result is the file of the worker. The members are fixed.
+// result is the file of the worker. The members are fixed per operation:
+// host.probe adds refusal and host_state.
 type result struct {
-	V                int    `json:"v"`
-	CorrelationID    string `json:"correlation_id"`
-	Op               string `json:"op"`
-	Class            string `json:"class"`
-	Code             string `json:"code"`
-	CatalogueVersion int    `json:"catalogue_version"`
-	WorkerVersion    string `json:"worker_version"`
+	V                int     `json:"v"`
+	CorrelationID    string  `json:"correlation_id"`
+	Op               string  `json:"op"`
+	Class            string  `json:"class"`
+	Code             string  `json:"code"`
+	CatalogueVersion int     `json:"catalogue_version"`
+	WorkerVersion    string  `json:"worker_version"`
+	Refusal          *string `json:"refusal,omitempty"`
+	HostState        *string `json:"host_state,omitempty"`
 }
 
 var errNoRequest = errors.New("no request")
@@ -183,6 +202,11 @@ func readRequest(path, cid string) (request, time.Time, error) {
 		return request{}, time.Time{}, errNoRequest
 	}
 	if r.V != 1 || r.CorrelationID != cid || r.Op == "" || r.Class == "" {
+		return request{}, time.Time{}, errNoRequest
+	}
+	// The members of host.probe are there for it and for nothing else.
+	hostMembers := r.Action != "" || r.Preflight != "" || r.Managed != nil
+	if hostMembers != (r.Op == "host.probe") || hostMembers && (r.Action == "" || r.Preflight == "" || r.Managed == nil) {
 		return request{}, time.Time{}, errNoRequest
 	}
 	return r, fi.ModTime(), nil

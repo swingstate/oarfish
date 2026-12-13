@@ -52,6 +52,9 @@ type recordLine struct {
 	Result string `json:"result"`
 	CID    string `json:"cid"`
 	Grant  string `json:"grant"`
+	// Plugin is the member plugin of the request when it names a plugin of
+	// the table, else "-" (ADR 0015 P4, G8.2).
+	Plugin string `json:"plugin"`
 	Count  int    `json:"count,omitempty"` // of a summary line only
 }
 
@@ -82,18 +85,18 @@ func summarised(op string, c code, ran bool) bool {
 // add appends one line. A failure is not an error of the operation: the record
 // is evidence, not a precondition, and a full card must not stop a reboot that
 // the person asked for. The journal line of the request is written either way.
-func (r *recorder) add(op, target string, c code, cid, tag string) error {
+func (r *recorder) add(op, target, plugin string, c code, cid, tag string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.append(recordLine{
-		Time: r.stamp(r.now()), Op: op, Target: target, Result: string(c), CID: cid, Grant: tag,
+		Time: r.stamp(r.now()), Op: op, Target: target, Result: string(c), CID: cid, Grant: tag, Plugin: plugin,
 	})
 }
 
 // reject counts a refused request. Nothing is written until the window ends
 // (flushDue) or the broker does (flush). op and target are words of closed sets,
 // never a unit name or an operation name the caller chose.
-func (r *recorder) reject(op, target string, c code) error {
+func (r *recorder) reject(op, target, plugin string, c code) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	err := r.flushLocked(false)
@@ -101,7 +104,7 @@ func (r *recorder) reject(op, target string, c code) error {
 		r.since = r.now()
 	}
 	for i := range r.kinds {
-		if k := &r.kinds[i]; k.Op == op && k.Target == target && k.Result == string(c) {
+		if k := &r.kinds[i]; k.Op == op && k.Target == target && k.Plugin == plugin && k.Result == string(c) {
 			k.Count++
 			return err
 		}
@@ -110,7 +113,7 @@ func (r *recorder) reject(op, target string, c code) error {
 		r.other++
 		return err
 	}
-	r.kinds = append(r.kinds, recordLine{Op: op, Target: target, Result: string(c), CID: "-", Grant: "-", Count: 1})
+	r.kinds = append(r.kinds, recordLine{Op: op, Target: target, Result: string(c), CID: "-", Grant: "-", Plugin: plugin, Count: 1})
 	return err
 }
 
@@ -136,7 +139,7 @@ func (r *recorder) flushLocked(now bool) error {
 	}
 	lines := r.kinds
 	if r.other > 0 {
-		lines = append(lines, recordLine{Op: "-", Target: "-", Result: "other", CID: "-", Grant: "-", Count: r.other})
+		lines = append(lines, recordLine{Op: "-", Target: "-", Result: "other", CID: "-", Grant: "-", Plugin: "-", Count: r.other})
 	}
 	for i := range lines {
 		lines[i].Time = r.stamp(r.since)

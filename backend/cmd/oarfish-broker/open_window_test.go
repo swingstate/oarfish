@@ -273,7 +273,7 @@ func TestOpenWindowInTheRecord(t *testing.T) {
 	tb.clock.add(summaryWindow)
 	tb.respond(Caller{UID: testUID}, []byte(statusLine))
 	got = recordText(t, tb.state)
-	if strings.Count(got, "\n") != 7 || !strings.Contains(got, `"op":"admin.open","target":"admin","result":"open_rate_limited","cid":"-","grant":"-","count":100}`) {
+	if strings.Count(got, "\n") != 7 || !strings.Contains(got, `"op":"admin.open","target":"admin","result":"open_rate_limited","cid":"-","grant":"-","plugin":"-","count":100}`) {
 		t.Fatalf("no summary:\n%s", got)
 	}
 }

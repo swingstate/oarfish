@@ -187,6 +187,11 @@ type workerResult struct {
 	Code             string `json:"code"`
 	CatalogueVersion int    `json:"catalogue_version"`
 	WorkerVersion    string `json:"worker_version"`
+	// host.probe only: the worker's refusal (a host_* code, or "none") and
+	// the state of the object, after the change when it allows one, else as
+	// it found it ("unknown" when a fact could not be read).
+	Refusal   string `json:"refusal,omitempty"`
+	HostState string `json:"host_state,omitempty"`
 }
 
 const (
@@ -196,8 +201,12 @@ const (
 
 var errResult = errors.New("malformed result")
 
-// resultKeys is the exact member set of the result of worker.probe.
-var resultKeys = []string{"v", "correlation_id", "op", "class", "code", "catalogue_version", "worker_version"}
+// resultKeys is the exact member set of the result of worker.probe;
+// hostProbeKeys that of host.probe.
+var (
+	resultKeys    = []string{"v", "correlation_id", "op", "class", "code", "catalogue_version", "worker_version"}
+	hostProbeKeys = append(slices.Clone(resultKeys), "refusal", "host_state")
+)
 
 // decodeResult is the strict decoder of a result: at most maxFileBytes, one
 // object with exactly the members of resultKeys (no other, none twice, none
@@ -207,8 +216,12 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	if len(data) > maxFileBytes {
 		return workerResult{}, errResult
 	}
-	m, err := strictMembers(data, resultKeys)
-	if err != nil || len(m) != len(resultKeys) {
+	keys := resultKeys
+	if op == opHostProbe {
+		keys = hostProbeKeys
+	}
+	m, err := strictMembers(data, keys)
+	if err != nil || len(m) != len(keys) {
 		return workerResult{}, errResult
 	}
 	var r workerResult
@@ -234,6 +247,24 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	if r.CorrelationID != cid || r.Op != op || r.Class != class ||
 		(r.Code != resultSuccess && r.Code != resultFailed) || !validWorkerVersion(r.WorkerVersion) {
 		return workerResult{}, errResult
+	}
+	if op == opHostProbe {
+		for _, f := range []struct {
+			key string
+			dst *string
+		}{{"refusal", &r.Refusal}, {"host_state", &r.HostState}} {
+			var s *string
+			if json.Unmarshal(m[f.key], &s) != nil || s == nil {
+				return workerResult{}, errResult
+			}
+			*f.dst = *s
+		}
+		if r.Refusal != "none" && r.Refusal != string(codeAlreadyInState) && !slices.Contains(hostCodes, code(r.Refusal)) {
+			return workerResult{}, errResult
+		}
+		if r.HostState != "unknown" && !slices.Contains(hostStates, hostState(r.HostState)) {
+			return workerResult{}, errResult
+		}
 	}
 	return r, nil
 }
@@ -292,6 +323,12 @@ type workerRequest struct {
 	Op            string `json:"op"`
 	Class         string `json:"class"`
 	CorrelationID string `json:"correlation_id"`
+	// host.probe only: the action and preflight id of the request, and
+	// whether the ledger holds the diagnostic object. The ledger is the
+	// broker's own record; the host facts the worker reads itself.
+	Action    string `json:"action,omitempty"`
+	Preflight string `json:"preflight,omitempty"`
+	Managed   *bool  `json:"managed,omitempty"`
 }
 
 func (b *broker) requestsDir() string { return filepath.Join(b.o.stateDir, requestsDirName) }
@@ -344,12 +381,14 @@ func (b *broker) ensureWorkerDirs() error {
 // with O_EXCL and mode 0600, written and synced, renamed into place, and the
 // folder synced. A request or a result with that correlation id that exists
 // already makes it errExists: a correlation id is used once.
-func (b *broker) writeRequest(op, class, cid string) error {
+func (b *broker) writeRequest(wr workerRequest) error {
+	cid := wr.CorrelationID
 	final := filepath.Join(b.requestsDir(), cid+".json")
 	if exists(final) || exists(filepath.Join(b.resultsDir(), cid+".json")) {
 		return errExists
 	}
-	data, err := json.Marshal(workerRequest{V: 1, Op: op, Class: class, CorrelationID: cid})
+	wr.V = 1
+	data, err := json.Marshal(wr)
 	if err != nil {
 		return err
 	}
@@ -548,7 +587,21 @@ func (b *broker) workerOp(c Caller, req request) answer {
 	} else if running {
 		return refuse(codeBusy)
 	}
-	switch err := b.writeRequest(req.Op, class.name, req.CorrelationID); {
+	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID}
+	managed := false
+	if req.Op == opHostProbe {
+		// The ledger stays locked from this read until the change is written,
+		// so the worker decides on the ledger that the change is made to.
+		b.ledgerMu.Lock()
+		defer b.ledgerMu.Unlock()
+		entries, err := b.readLedger()
+		if err != nil {
+			return refuse(codeHostUnknown) // unknown is not absent (H4 rule 4)
+		}
+		managed = slices.ContainsFunc(entries, func(e ledgerEntry) bool { return e.Kind == diagnosticKind && e.Ref == diagnosticRef })
+		wr.Action, wr.Preflight, wr.Managed = req.Action, req.Preflight, &managed
+	}
+	switch err := b.writeRequest(wr); {
 	case errors.Is(err, errExists):
 		return refuse(codeBadRequest)
 	case err != nil:
@@ -561,6 +614,9 @@ func (b *broker) workerOp(c Caller, req request) answer {
 	}
 	b.recordWorkerStart(req, target)
 	a := b.awaitResult(req, class, unit)
+	if req.Op == opHostProbe && a.Code == codeSuccess {
+		a = b.applyHostProbe(req, managed, a.HostState)
+	}
 	b.recordWorker(req, target, a.Code)
 	return a
 }
@@ -593,6 +649,12 @@ func (b *broker) awaitResult(req request, class workerClass, unit string) answer
 			if res.Code != resultSuccess {
 				return answer{Code: codeJobFailed}
 			}
+			if req.Op == opHostProbe {
+				if res.Refusal != "none" {
+					return answer{Code: code(res.Refusal), HostState: res.HostState}
+				}
+				return answer{Code: codeSuccess, HostState: res.HostState}
+			}
 			return answer{Code: codeSuccess, Class: res.Class, CatalogueVersion: res.CatalogueVersion, WorkerVersion: res.WorkerVersion}
 		}
 		if !time.Now().Before(deadline) {
@@ -608,13 +670,13 @@ func (b *broker) awaitResult(req request, class workerClass, unit string) answer
 // is bounded by the window and keeps its line; the refusals of the full window
 // are counted for a summary.
 func (b *broker) recordWorkerStart(req request, target string) {
-	b.recordFailed(req, b.rec.add(req.Op, target, "started", req.CorrelationID, "-"))
+	b.recordFailed(req, b.rec.add(req.Op, target, "-", "started", req.CorrelationID, "-"))
 }
 
 func (b *broker) recordWorker(req request, target string, c code) {
 	if c == codeRateLimited {
-		b.recordFailed(req, b.rec.reject(req.Op, target, c))
+		b.recordFailed(req, b.rec.reject(req.Op, target, "-", c))
 		return
 	}
-	b.recordFailed(req, b.rec.add(req.Op, target, c, req.CorrelationID, "-"))
+	b.recordFailed(req, b.rec.add(req.Op, target, "-", c, req.CorrelationID, "-"))
 }

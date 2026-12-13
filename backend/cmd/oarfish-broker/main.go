@@ -41,7 +41,7 @@ const (
 	// binary, changed by hand with the code, and never the release version or
 	// the commit: the broker's bytes must not depend on either (D-C80 applied
 	// to the broker, D-C89).
-	buildID = "broker-2"
+	buildID = "broker-3"
 
 	// softMemoryLimit is the Go runtime's soft limit (B8). MemoryMax= of the
 	// unit is not enforced where the memory controller is absent (ADR 0010
@@ -106,6 +106,11 @@ type options struct {
 	probeWait time.Duration // how long worker.probe waits for its result
 	pollEvery time.Duration // the interval of the polls while it waits
 
+	// The plugin system (G8.2).
+	noPluginsPath   string               // the emergency switch
+	platform        func() platformFacts // the architecture and the os-release ids
+	privateStateDir string               // /var/lib/private: where systemd keeps a dynamic user's state
+
 	idle            time.Duration
 	requestDeadline time.Duration
 	maxConnections  int
@@ -115,6 +120,7 @@ type options struct {
 	rateWindow      time.Duration
 	rateMax         int
 	probeMax        int
+	runMax          int // plugin.run per rateWindow
 	openMax         int // hash computations of admin.open and admin.change per openWindow
 }
 
@@ -140,6 +146,9 @@ func productionOptions() options {
 		recordMax:       recordMaxSize,
 		probeWait:       probeWait,
 		pollEvery:       pollEvery,
+		noPluginsPath:   noPluginsPath,
+		platform:        productionPlatform,
+		privateStateDir: "/var/lib/private",
 		idle:            idleExit,
 		requestDeadline: requestDeadline,
 		maxConnections:  maxConnections,
@@ -149,6 +158,7 @@ func productionOptions() options {
 		rateWindow:      rateWindow,
 		rateMax:         rateMax,
 		probeMax:        probeMax,
+		runMax:          pluginRunMax,
 		openMax:         openMax,
 	}
 }

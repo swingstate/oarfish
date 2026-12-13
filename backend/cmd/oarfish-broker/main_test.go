@@ -261,7 +261,7 @@ func TestProductionOptions(t *testing.T) {
 	if _, ok := o.policy(1).(corePolicy); !ok {
 		t.Fatal("the production policy is not the constant core policy")
 	}
-	if maxRequestBytes != 2048 || maxSystemctlOutput != 256<<10 || softMemoryLimit != 40<<20 || serviceUser != "oarfish" || buildID != "broker-2" {
+	if maxRequestBytes != 2048 || maxSystemctlOutput != 256<<10 || softMemoryLimit != 40<<20 || serviceUser != "oarfish" || buildID != "broker-3" || o.runMax != 6 || o.noPluginsPath != "/etc/oarfish/no-plugins" || o.privateStateDir != "/var/lib/private" {
 		t.Fatal("a bound differs from the ADR")
 	}
 }

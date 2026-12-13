@@ -2,16 +2,24 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import Device from './Device.svelte';
 import { genericArm64, piZero2W, unsupportedX86 } from '../lib/device.fixtures';
+import { hostFixture } from '../lib/host.fixtures';
 import { msg, t } from '../lib/i18n';
 import { setLang } from '../lib/lang.svelte';
 
 afterEach(() => vi.unstubAllGlobals());
 
+// The Gerät page reads /api/v1/device, and its Host card /api/v1/host.
 function stubDevice(body: unknown, status = 200) {
-  const fetchFn = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }));
+  const fetchFn = vi.fn().mockImplementation((url: string) =>
+    Promise.resolve(
+      url === '/api/v1/host' ? new Response(JSON.stringify(hostFixture)) : new Response(JSON.stringify(body), { status }),
+    ),
+  );
   vi.stubGlobal('fetch', fetchFn);
   return fetchFn;
 }
+
+const deviceCalls = (fetchFn: ReturnType<typeof vi.fn>) => fetchFn.mock.calls.filter((c) => c[0] === '/api/v1/device').length;
 
 describe('Gerät page: installed memory (task N0)', () => {
   const row = () => screen.getByTestId('memory').textContent?.replace(/\s+/g, ' ').trim();
@@ -139,16 +147,21 @@ describe('Gerät page', () => {
   });
 
   it('shows an error and can retry when the API is not reachable', async () => {
-    const fetchFn = vi.fn().mockRejectedValueOnce(new TypeError('offline')).mockResolvedValue(
-      new Response(JSON.stringify(piZero2W)),
-    );
+    let first = true;
+    const fetchFn = vi.fn().mockImplementation((url: string) => {
+      if (url === '/api/v1/device' && first) {
+        first = false;
+        return Promise.reject(new TypeError('offline'));
+      }
+      return Promise.resolve(new Response(JSON.stringify(url === '/api/v1/host' ? hostFixture : piZero2W)));
+    });
     vi.stubGlobal('fetch', fetchFn);
     render(Device);
 
     expect((await screen.findByRole('alert')).textContent).toBe(t.deviceError);
     await fireEvent.click(screen.getByRole('button', { name: t.deviceReload }));
     expect(await screen.findByText('Raspberry Pi Zero 2 W Rev 1.0')).toBeTruthy();
-    expect(fetchFn).toHaveBeenCalledTimes(2);
+    expect(deviceCalls(fetchFn)).toBe(2);
   });
 
   it('shows a value the translations do not know as its key, not blank', async () => {
