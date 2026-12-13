@@ -32,7 +32,7 @@ The status of every gate and task, and the order of the work from now (D-C101 it
 
 Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspberry Pi OS Lite 64-bit) is Compatible.
 
-## Next, in this order (D-C101 item 5, D-C103, D-C104, D-C120)
+## Next, in this order (D-C101 item 5, D-C103, D-C104, D-C120, D-C122)
 
 | Step | Scope and status |
 |---|---|
@@ -50,6 +50,9 @@ Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspbe
 | (task) SET1-FIX1 | Follow-ups of SET1: the installer keeps the update notice, the audit target names the setting, the administration-mode button wraps, and the device result is recorded. Done in its PR; the installer change ships with the next release. |
 | (design stop) G8.0 | The plugin system on paper with Tailscale and containers as the first known users ([ADR 0015](adr/0015-plugin-system.md), D-C120). ADR 0015 was redrafted after a review and accepted with the normative rules in [`PLUGIN_CONTRACT.md`](PLUGIN_CONTRACT.md) (D-C121); the author guide [`PLUGIN_AUTHORING.md`](PLUGIN_AUTHORING.md) stays a draft until G8 is built. Done in its PR. |
 | G8 | Plugin runtime and permission model; the capability check at the privileged side (ORB-SEC-003). Three steps ([ADR 0015 P9](adr/0015-plugin-system.md#p9-build-plan-for-g8), D-C121): G8.1 spike on both cards and the foundations, G8.2 root side and host inventory (one release), G8.3 core side and all extension points (one release, the G8 exit). G8.1 in its PR: the foundations are built and not wired into the service ([A3](adr/0015-plugin-system.md#amendment-a3-g81-part-b-as-implemented)), and the spike is observed on both cards with the channel K1 ([A2](adr/0015-plugin-system.md#amendment-a2-device-observation-g81)). G8.2 and G8.3 not started. |
+| (design stop) VR0 | Design stop for the visual refresh, docs only: every element of the owner's mockup is classified as VR1, later step or never; `UI.md` changes for shell, header, theme choice and new components; the list of API fields VR1 uses, target none new (D-C122). Not started. |
+| (task) VR1a | Visual refresh, first part: tokens, sidebar, header, the theme choice of U2 if the owner decides it, the shared confirmation dialog, Dashboard, sign-in and setup frame. VR1 adds no function and no write path; functions that do not exist stay out (specification 7.1). Not started. |
+| (task) VR1b | Visual refresh, second part: Gerät, Netzwerk, Speicher, Aktivität, Update, Einstellungen, Konto, Erweiterungen and the plugin frames; one release and a device check (class D). U2 stays part of VR1; D-C82 stays reserved for U2 (D-C122). Not started. |
 | (design stop) G9.0 | Tailscale on paper before G9: the package source, the typed operations and the login flow (D-C75, D-C120). Not started. |
 | G9 | Tailscale plugin, installed through the GUI by a typed privileged operation; its design stop is G9.0 (D-C75, D-C120). |
 | (design stop) F1, (task) F2 | Files, read-only: the first fixed roots, block list, size limit and acceptance criteria with an ADR, then the implementation; root reading through typed operations after authentication (D-C101 item 5; D-C75). Not started. |
@@ -58,7 +61,6 @@ Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspbe
 | G10 | Docker and Podman plugin; the service's access to the engine is decided in a design stop before G10 (D-C75). |
 | G11 | Oarfish Assist, read-only MVP; it never gets root (D-C101 item 2). |
 | (task) OSU1 | OS and kernel updates through the GUI (ORB-OSU-001 to ORB-OSU-003, D-C101, D-C103): design in DB1, build after TR1. Not started (design: ADR 0014 S6). |
-| (task) VR1 | Visual refresh of the UI, including U2 (theme switch and header); U2 has no row of its own (D-C103). Not started. |
 | (task) VER1 | Evidence for the status Verified (specification 3.6, 16 item 8), under the rules of [`VERIFIED.md`](VERIFIED.md) (D-C103); part of the G13 acceptance. Not started. |
 | G13 | Hardening and MVP acceptance. |
 
