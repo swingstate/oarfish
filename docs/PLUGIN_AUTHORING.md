@@ -1,6 +1,6 @@
 # Writing a plugin for Oarfish
 
-- Status: **Draft, not normative.** It describes a design that is decided and not yet built ([ADR 0015](adr/0015-plugin-system.md) and [`PLUGIN_CONTRACT.md`](PLUGIN_CONTRACT.md), both accepted, D-C121). No SDK, protocol or example exists yet; the build step G8.1 adds the SDK and the example, G8.3 the protocol, and this guide is then corrected against the code (ORB-PLG-010).
+- Status: **Draft, not normative.** It describes a design that is decided and not yet built ([ADR 0015](adr/0015-plugin-system.md) and [`PLUGIN_CONTRACT.md`](PLUGIN_CONTRACT.md), both accepted, D-C121). G8.1 built the foundations without wiring them into the running service: the contract in machine form, the strict manifest decoder, the vocabulary tables, a draft of the SDK and the example plugin `probe` (ADR 0015 [amendment A3](adr/0015-plugin-system.md#amendment-a3-g81-part-b-as-implemented)); this guide is corrected against that code. G8.3 fixes the protocol and builds the plugin host, and the guide is corrected again then (ORB-PLG-010).
 - This guide points to the two documents above and does not repeat them. Where it differs from them, they are right.
 
 ## 1. What a plugin is
@@ -29,7 +29,7 @@ Answer these on paper; a design stop of a first-party plugin (as G9.0 for Tailsc
 
 ## 3. The manifest
 
-The members and their rules are in ADR 0015 P3; the decoder is strict, and an unknown member makes the manifest invalid. The smallest useful manifest, that of the example plugin `probe` (its exact content is fixed by G8.1):
+The members and their rules are in ADR 0015 P3; the decoder is strict, and an unknown member makes the manifest invalid. Every member is required; an empty list is written as `[]`. The smallest useful manifest is that of the example plugin `probe`, in `backend/internal/plugin/probe/files/manifest.json`; a test keeps the copy below equal to that file:
 
 ```json
 {
@@ -58,11 +58,13 @@ The members and their rules are in ADR 0015 P3; the decoder is strict, and an un
 }
 ```
 
+The decoder is the package `backend/internal/plugin/manifest`. It reads the manifest and the two locale files and refuses with a typed code: one code per rule, for example `unknown_member`, `member_case`, `missing_member`, `wrong_type`, `id_invalid`, `id_reserved_form`, `contract_unsupported`, `protocol_unsupported`, `capability_unknown`, `capability_forbidden`, `platform_board_unknown`, `contribution_shape`, `contribution_limit`, `contribution_needs`, `locale_key_missing` or `locale_invalid`; the full list is `AllCodes` in `codes.go`. A schema, contract or protocol outside what this Oarfish supports is refused as incompatible, not as broken (`Incompatible`). The locale files are flat objects of strings, at most 64 KiB, with the same keys in both languages, and every key the manifest names must be in both.
+
 Remember: the manifest is a request. What the plugin may really do is the smaller of what the manifest asks, what the root side allows for this plugin (its ceiling), and what the person granted.
 
 ## 4. The protocol
 
-ADR 0015 P1 has the design; the step G8.3 fixes the messages. In short:
+ADR 0015 P1 has the design; the step G8.3 fixes the messages. The SDK of G8.1 speaks a **draft** of them, marked as such in every first line. In short:
 
 - The core starts your program when a page needs it. Your program gets one connected stream to the core and opens nothing itself: no socket, no port, no file outside its state directory.
 - The core sends one request at a time: a `view` (describe this contribution), an `action` (the person clicked) or a `provider` request (contract section 11).
@@ -71,7 +73,20 @@ ADR 0015 P1 has the design; the step G8.3 fixes the messages. In short:
 - You have no timer and no background work. When nothing has asked for a while, exit with success. Keep nothing in memory that you cannot read again.
 - Everything has a limit (contract section 12). An answer over a limit is dropped as a whole, not cut.
 
-The SDK will be a small Go package that handles the stream, the limits and the idle exit, so that a plugin is a set of handler functions. Any language that builds one static program for `linux/arm64` can speak the protocol; no runtime may be needed on the device (AGENT_RULES 3.10).
+The draft messages, one JSON object per line:
+
+| From | `type` | Members |
+|---|---|---|
+| Plugin | `hello` | `plugin`, `protocol` (1), `status` (`draft` until G8.3); the first line |
+| Core | `view` | `cid`, `point`, `view` |
+| Core | `action` | `cid`, `name`, `args` (strings, at most 16, each at most 1024 characters) |
+| Plugin | `call` | `cid`, `seq` (1 to 4), `name`, `args` |
+| Core | `answer` | `cid`, `seq`, `ok`, then `data` or `code` |
+| Plugin | `result` | `cid`, `ok`, then `elements` or `code` |
+
+A line is at most 64 KiB. A result is at most 2 KiB on a dashboard card, 16 KiB in a section and 256 KiB elsewhere (contract C-7); a larger one is replaced by the code `answer_too_large`. A fifth call, an answer that does not come in time and a line that breaks the protocol end the session. `provider` requests are not in the draft yet.
+
+The SDK is the Go package `backend/internal/plugin/sdk`. It handles the stream, the limits and the idle exit, so that a plugin is a set of handler functions: `Serve` runs the session, `Exchange.Call` makes a call, `Inherited` takes the stream the unit hands over, and the element builders (`Text`, `Status`, `KeyValue`, `Meter`, `Notice`, `Empty`, `Group`, `LinkPage`, `LinkView`) build a result that `Validate` checks before it is sent. Until G8.3 it builds and checks only these elements; the others of contract section 3 are refused. Any language that builds one static program for `linux/arm64` can speak the protocol; no runtime may be needed on the device (AGENT_RULES 3.10).
 
 ## 5. Views: describe, do not draw
 
@@ -97,7 +112,7 @@ The device is not yours. Before your plugin acts (ADR 0015 P10, contract section
 
 ## 8. Testing
 
-- **The manifest:** decodes strictly; every key exists in both locale files.
+- **The manifest:** decodes with `manifest.Decode` against the product vocabulary; every key exists in both locale files. `probe_test.go` is an example.
 - **Every view:** against the renderer, in both languages, with the smallest and the largest data your limits allow, with unknown and missing values, with hostile strings as data.
 - **Every action:** the success path, each refusal code with its sentence, and a failure in the middle; the state is read again afterwards (specification 7.4).
 - **Host states:** each of the five states of section 7 with a fixture, and an `unknown` fact.
