@@ -36,6 +36,7 @@ type config struct {
 	lanInfo      func() LANInfo
 	about        *AboutConfig
 	settings     SettingsControl
+	plugins      PluginHost
 	views        *viewCounter
 }
 

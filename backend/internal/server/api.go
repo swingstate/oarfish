@@ -98,6 +98,7 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 	pw := &powerAPI{authAPI: *a, p: cfg.power}
 	ad := &adminAPI{authAPI: *a}
 	st := &settingsAPI{authAPI: *a, c: cfg.settings}
+	pl := &pluginsAPI{authAPI: *a, h: cfg.plugins}
 	return map[string]route{
 		"/api/v1/session": {target: audit.TargetSession, endpoints: map[string]endpoint{
 			http.MethodGet:    {access: public, setupOpen: true, handle: a.sessionStatus},
@@ -174,6 +175,21 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/power": {target: audit.TargetPower, endpoints: map[string]endpoint{
 			http.MethodGet:  {access: needsSession, activity: true, handle: pw.waiting},
 			http.MethodPost: {access: needsSession, activity: true, handle: pw.request},
+		}},
+		"/api/v1/plugins": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: pl.list},
+		}},
+		"/api/v1/plugins/detail": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: pl.detail},
+		}},
+		"/api/v1/plugins/manage": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.manage},
+		}},
+		"/api/v1/plugins/view": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: pl.view},
+		}},
+		"/api/v1/plugins/action": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.action},
 		}},
 		"/api/v1/events": {target: audit.TargetEvents, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, handle: func(w http.ResponseWriter, r *http.Request, s *auth.Session) {

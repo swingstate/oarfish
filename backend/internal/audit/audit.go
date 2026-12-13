@@ -145,6 +145,9 @@ const (
 	TargetAbout Target = "about"
 	// TargetHost is the target of GET /api/v1/host (G8.2).
 	TargetHost Target = "host"
+	// TargetPlugins is the target of a refused request on the routes of
+	// /api/v1/plugins (G8.3); an entry about one plugin has plugin/<id>.
+	TargetPlugins Target = "plugins"
 )
 
 // Result is the outcome. The set is closed.
@@ -352,7 +355,7 @@ var (
 	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
-		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true,
+		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true,
 		TargetSettingsLAN: true, TargetSettingsCertificate: true, TargetSettingsUpdateNotice: true}
 	results = map[Result]bool{Success: true, InvalidCredentials: true, InvalidSetupToken: true, RateLimited: true,
 		WrongPassword: true, PolicyRejected: true, Failed: true, HostRejected: true, OriginRejected: true, CSRFFailed: true,
