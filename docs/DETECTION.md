@@ -274,23 +274,23 @@ The only control on the page is "reload". There is nothing to change on the devi
 
 ## Host inventory (G8.2)
 
-`backend/internal/host` says what else is set up on the host (ADR 0015 P10 H1, H2; amendment A4). It follows the rules of this document: typed facts of a closed set of kinds, files only, bounded reads, no program, no generic query, no shell; it never reads `/etc/passwd`, a host name or a hardware address. Unit facts come through the read path of the service list (ADR 0011-current section 6), which is the one place that runs `systemctl`. It is not under `internal/plugin`: the service imports no plugin package.
+`backend/internal/host` says what else is set up on the host (ADR 0015 P10 H1, H2; amendment A4). It follows the rules of this document: typed facts of a closed set of kinds, files only, bounded reads, no program, no generic query, no shell; it never reads `/etc/passwd`, a host name or a hardware address. Unit facts come through the read path of the service list (ADR 0011-current section 6), which is the one place that runs `systemctl`. A unit that the list does not name is looked up among the unit files below `systemd/system` in `/etc`, `/run`, `/usr/lib` and `/lib` before it is called absent: while the unit-file states are still being read, an installed unit that is not loaded is not in the list; a link to `/dev/null` is a masked unit. It is not under `internal/plugin`: the service imports no plugin package.
 
-**On demand only.** Nothing is read at start and nothing on a timer. A kind is read when `GET /api/v1/host` asks, kept for 10 s, and one read per kind runs at a time: whoever asks while it runs gets the same answer. A root read (60 s) is not built in G8.2.
+**On demand only.** Nothing is read at start and nothing on a timer. A kind is read when `GET /api/v1/host` asks, kept for 10 s, and one read per kind runs at a time: whoever asks while it runs gets the same answer. The kinds of one request are read side by side. The first request after a start can wait up to about 4 s for the unit-file states of the service list. A root read (60 s) is not built in G8.2.
 
 | Kind | Facts | Read from |
 |---|---|---|
-| `unit` | Each unit of the software table: `present` or `absent`, its active word and start mode | The service list |
+| `unit` | Each unit of the software table: `present`, `absent` or `unknown`, its active word and start mode | The service list, then the unit files |
 | `package` | Each ref of the software table: `installed` (`package` with its version, `binary`, `snap`) or `not_installed` | `/var/lib/dpkg/status` (at most 32 MiB, only when the table names a package), the existence of the table's binaries and `/snap/bin/<name>` |
 | `interface` | Each virtual interface with its kind: `wireguard`, `tun`, `bridge`, `veth`, `vlan` | `/sys/class/net/<if>/uevent`, `tun_flags`, `bridge/`, `device` |
 | `kernel_feature` | `tun`, `wireguard`, `bridge`, `nf_tables`, `overlay`: `present` or `not_loaded` | `/sys/module/<name>`, `/sys/class/misc/tun`, `/proc/filesystems` |
-| `network_backend` | NetworkManager, systemd-networkd, dhcpcd, ifupdown, Netplan: `active`, `inactive`, `present` or `absent`, and whether the configuration exists; more than one may be active | The service list; the existence of the configuration |
+| `network_backend` | NetworkManager, systemd-networkd, dhcpcd, ifupdown, Netplan: `active`, `inactive`, `present` or `absent`, and whether the configuration exists; more than one may be active | The service list, then the unit files; the existence of the configuration |
 | `resolver` | Who owns `/etc/resolv.conf`: `systemd_resolved`, `network_manager`, `resolvconf`, `plain_file`, `other`, `missing` | The link's target; for a plain file the stub rule of ADR 0008 N0. No server address |
 | `listener` | Each listening TCP port and bound UDP port: family, port, scope (`loopback`, `all`, `specific`) and owner (`root`, `oarfish`, `other`) | `/proc/net/tcp`, `tcp6`, `udp`, `udp6` (at most 1 MiB each). No address and no user name |
 | `route` | The default route of IPv4 and IPv6: `present` with its interface, `absent` or `unknown` | `/proc/net/route`, `/proc/net/ipv6_route` |
-| `firewall_backend` | nftables, UFW, firewalld, iptables with saved rules: `active`, `inactive` or `absent` | The service list |
-| `container_engine` | The entries of the software table of the domain `containers`: `present` or `absent`. A socket is checked for existence only and never opened | The service list, existence |
-| `manager` | Cockpit, Webmin, PackageKit, unattended-upgrades, snapd: `active`, `inactive` or `absent` | The service list |
+| `firewall_backend` | nftables, UFW, firewalld, iptables with saved rules: `active`, `inactive` or `absent` | The service list, then the unit files |
+| `container_engine` | The entries of the software table of the domain `containers`: `present` or `absent`. A socket is checked for existence only and never opened | The service list, then the unit files; existence |
+| `manager` | Cockpit, Webmin, PackageKit, unattended-upgrades, snapd: `active`, `inactive` or `absent` | The service list, then the unit files |
 
 **Software table.** `host.Product` is compiled in and empty in G8.2: the entry for Tailscale comes with G9, those of the engines with G10. The mechanism is tested with a table of visibly fake refs. The small tables of network backends, firewall backends and managers are not plugin products; they name tools that manage a domain of the host.
 

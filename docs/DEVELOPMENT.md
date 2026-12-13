@@ -365,6 +365,18 @@ Nothing here is imported by the running service; `internal/plugin/architecture` 
 - `internal/plugin/sdk`: the plugin side of protocol 1, a draft until G8.3. The tests run a fake core over a socket pair.
 - `internal/plugin/probe`: the example plugin; its manifest must equal the one in [`PLUGIN_AUTHORING.md`](PLUGIN_AUTHORING.md).
 
+## Root side of plugins and the host inventory, and their tests (G8.2)
+
+Nothing here starts a plugin in the product: no core code asks for `plugin.run` or `host.probe` before G8.3.
+
+- `cmd/oarfish-broker`: `plugins.go` (the compiled-in table, the check order of ADR 0015 P4, the operations, the argument lists), `registry.go`, `ledger.go`. `TestCheckOrderOfP4` has a case per check and pairs of failing checks; `TestPluginArgvMatchesTheADR` compares the three `plugin-argv` and `plugin-purge` blocks of [ADR 0015 A4](adr/0015-plugin-system.md#amendment-a4-g82-as-implemented) with the code; `TestPluginTableFileEqualsCode` keeps `testdata/plugin-table.json` equal to the table, and `TestBrokerTableEqualsManifest` in `internal/plugin` compares that file with the vocabulary and the manifest of `probe`. `TestCodesMatchTheDocument` and `TestCatalogueFileEqualsCode` as before (`go test ./cmd/oarfish-broker -run TestCatalogueFileEqualsCode -update-catalogue` rewrites `install/catalogue.json`; review the diff).
+- `cmd/oarfish-worker`: `hostprobe.go`, the preflight of `host.probe`; its test holds the vector of the preflight id.
+- `internal/host`: the host inventory ([`DETECTION.md`](DETECTION.md#host-inventory-g82)); the read recorder, privacy, bounds, cache and coalescing tests are in `host_test.go`.
+- `internal/server/host.go`: `GET /api/v1/host`; `TestHostRoute`, `TestHostAnswerIsBounded`.
+- Frontend: `lib/host.ts`, `components/HostCard.svelte` and their tests.
+- Fuzz targets, also in `make fuzz`: `FuzzDecodeLedger` and `FuzzDecodeRegistry` (`./cmd/oarfish-broker`), `FuzzParseSockets` and `FuzzParseDpkgStatus` (`./internal/host`), for example `go test -run '^$' -fuzz '^FuzzParseSockets$' -fuzztime 60s ./internal/host` in `backend/`.
+- Size budgets before and after: see the report of the step and [ADR 0015 A4](adr/0015-plugin-system.md#amendment-a4-g82-as-implemented).
+
 ## Settings page and its scenario mode (SET1)
 
 `?mock=settings-<name>` before `#/settings`, with `<name>` one of `off`, `on`, `from-lan`, `pending`, `rolled-back`. `src/dev/settingsMock.ts` answers every request of the page from `lib/settings.fixtures.ts`; a change answers with the state it started with. Development server only, with the same build check as the other scenario modes.

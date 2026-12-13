@@ -416,6 +416,34 @@ These texts go into the release notes with `gh release edit` after the release w
 >
 > Nicht verifiziert: Zum Zeitpunkt dieses Textes wurde dieses Release auf keinem Gerät getestet. Das gilt auch für den Installer auf einem Gerät mit einem früheren Release, den Zugriff über HTTPS und den Administrationsmodus. Sie sind nur durch Tests geprüft. Unter Ubuntu Server (systemd 255) sind die offenen Punkte zu den neuen privilegierten Teilen nicht geprüft.
 
+## Release notes for the G8.2 release
+
+These texts go into the release notes with `gh release edit` after the release workflow (AGENT_RULES 10.8), for `<TAG>`, the release of step G8.2 ([ADR 0015 A4](adr/0015-plugin-system.md#amendment-a4-g82-as-implemented)). Keep the meaning; replace `<TAG>` with the tag the owner confirmed. The release changes the broker, the worker and the catalogue of the component set (catalogue version 2) and no unit file, so a device on the release before it updates from the update page with the second confirmation of the privileged parts and needs no installer run (read from the code and the unit comparison, ADR 0010 A20; not yet run on a device when this was written). Before publishing, update the "Not verified" paragraph with what has been checked on a device by then.
+
+**English**
+
+> **Update from the update page.** On a device with `v0.1.0-alpha.20`, the update page offers `<TAG>`. Because the release also replaces privileged parts of Oarfish (the privilege broker and its helper program), the page asks for a second confirmation before it installs. No installer run is needed. Your settings and your account are kept.
+>
+> What changes:
+>
+> - **The groundwork for plugins.** The privileged side of Oarfish now knows plugins: which plugins are installed and allowed, which permissions they have, and how they are started in their own protected environment. **No plugin runs yet**, and nothing on the pages offers plugins; that comes with the next step.
+> - **Emergency switch for plugins.** If a plugin ever makes the device unusable, create the file `/etc/oarfish/no-plugins` (for example `sudo touch /etc/oarfish/no-plugins`); while it exists, no plugin starts. Delete it to allow plugins again. Oarfish never creates or deletes this file by itself.
+> - **The card "Host" on the device page.** It shows, read only, what else is set up on the device: network management, name resolution, firewall, default route, virtual network interfaces, open ports, kernel features and other management tools. Oarfish only reads this and changes nothing.
+>
+> Not verified: at the time of writing, the update from `v0.1.0-alpha.20` to this release has not been run on a device. The privileged plugin operations were checked by tests only; the device checks of step G8.2 are listed in ADR 0015, amendment A4. Ubuntu Server (systemd 255) is not qualified.
+
+**German**
+
+> **Update über die Update-Seite.** Auf einem Gerät mit `v0.1.0-alpha.20` bietet die Update-Seite `<TAG>` an. Weil das Release auch privilegierte Teile von Oarfish ersetzt (den Privilege Broker und sein Hilfsprogramm), fragt die Seite vor der Installation ein zweites Mal nach. Der Installer ist nicht nötig. Ihre Einstellungen und Ihr Konto bleiben erhalten.
+>
+> Was sich ändert:
+>
+> - **Die Grundlage für Erweiterungen.** Der privilegierte Teil von Oarfish kennt jetzt Erweiterungen (Plugins): welche installiert und erlaubt sind, welche Rechte sie haben und wie sie in einer eigenen geschützten Umgebung starten. **Noch läuft keine Erweiterung**, und keine Seite bietet Erweiterungen an. Das kommt mit dem nächsten Schritt.
+> - **Notschalter für Erweiterungen.** Wenn eine Erweiterung das Gerät einmal unbenutzbar macht, legen Sie die Datei `/etc/oarfish/no-plugins` an (zum Beispiel mit `sudo touch /etc/oarfish/no-plugins`). Solange sie existiert, startet keine Erweiterung. Löschen Sie die Datei, um Erweiterungen wieder zu erlauben. Oarfish legt diese Datei nie selbst an und löscht sie nie selbst.
+> - **Die Karte „Host“ auf der Seite Gerät.** Sie zeigt nur lesend, was sonst auf dem Gerät eingerichtet ist: Netzwerkverwaltung, Namensauflösung, Firewall, Standardroute, virtuelle Netzwerkschnittstellen, offene Ports, Kernel-Funktionen und andere Verwaltungsprogramme. Oarfish liest das nur und ändert nichts.
+>
+> Nicht verifiziert: Zum Zeitpunkt dieses Textes wurde das Update von `v0.1.0-alpha.20` auf dieses Release auf keinem Gerät ausgeführt. Die privilegierten Vorgänge für Erweiterungen sind nur durch Tests geprüft. Die Geräteprüfungen des Schritts G8.2 stehen in ADR 0015, Nachtrag A4. Ubuntu Server (systemd 255) ist nicht qualifiziert.
+
 ## Verify a release manually
 
 **A release with a key list (from TR1d on):** `scripts/verify-release.sh <dir> release/oarfish-roots.pub` checks the key list with two of the roots (also with `minisign`), the signature of `checksums.txt` with the release key of the list, the hashes, the manifest, the tarball and the signature of the component set. By hand: `minisign -V` each `release-keys.json.sig.<id>` with the root whose id it names (two must verify), then `checksums.txt.sig` with the key of the list whose `key_id` `minisign -V` prints, then the hashes.
