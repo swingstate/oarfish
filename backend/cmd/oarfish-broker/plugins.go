@@ -801,6 +801,9 @@ func pluginProperties(p pluginDef, program string, socket bool) ([]string, bool)
 		"ReadOnlyPaths=/run",
 		"StateDirectory=oarfish-plugin-" + p.ID,
 		"TasksMax=16",
+		// Nothing is executable but the program (D-C124 item 2): ExecPaths=
+		// names the one exception to NoExecPaths=/.
+		"NoExecPaths=/",
 		"ExecPaths=" + program,
 	}
 	if socket {

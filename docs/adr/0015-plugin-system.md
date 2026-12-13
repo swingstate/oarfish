@@ -563,6 +563,7 @@ Profile `none` of `probe`:
 --property=ReadOnlyPaths=/run
 --property=StateDirectory=oarfish-plugin-probe
 --property=TasksMax=16
+--property=NoExecPaths=/
 --property=ExecPaths=/opt/oarfish/current/oarfish
 --property=OpenFile=/run/oarfish/plugins/probe.sock:core
 --property=PrivateNetwork=yes
@@ -590,6 +591,7 @@ Profile `egress`, compiled and tested, reached by no plugin of the table (see th
 --property=ReadOnlyPaths=/run
 --property=StateDirectory=oarfish-plugin-probe
 --property=TasksMax=16
+--property=NoExecPaths=/
 --property=ExecPaths=/opt/oarfish/current/oarfish
 --property=OpenFile=/run/oarfish/plugins/probe.sock:core
 --
@@ -616,6 +618,7 @@ probe
 --property=ReadOnlyPaths=/run
 --property=StateDirectory=oarfish-plugin-probe
 --property=TasksMax=16
+--property=NoExecPaths=/
 --property=ExecPaths=/usr/bin/find
 --property=PrivateNetwork=yes
 --property=IPAddressDeny=any

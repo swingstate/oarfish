@@ -46,6 +46,9 @@ import (
 const defaultListen = "127.0.0.1:8484"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == pluginMode {
+		os.Exit(runPlugin(os.Args[2:]))
+	}
 	listen := flag.String("listen", defaultListen, "loopback IP address and port to listen on (127.0.0.0/8 or [::1])")
 	stateDir := flag.String("state-dir", "", "directory for the account, setup token and audit file (default: $STATE_DIRECTORY, set by systemd)")
 	cacheDir := flag.String("cache-dir", "", "directory for downloaded updates (default: $CACHE_DIRECTORY, set by systemd; empty disables downloads)")
