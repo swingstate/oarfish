@@ -99,8 +99,8 @@ const (
 
 	// The plugin system (ADR 0015 P6, A4; G8.2). The target of the plugin
 	// actions is plugin/<id>, that of HostUseConfirmed host/<kind>/<ref>.
-	// G8.2 adds the vocabulary only: no plugin action exists before G8.3, so
-	// nothing records these yet.
+	// G8.2 added the vocabulary; G8.3 records them (the plugin host and the
+	// routes of /api/v1/plugins). plugin_failed is aggregated.
 	PluginInstalled   Action = "plugin_installed"
 	PluginApproved    Action = "plugin_approved"
 	PluginRevoked     Action = "plugin_revoked"
@@ -238,7 +238,27 @@ const (
 	// confirmation.
 	PathRequired Result = "path_required"
 	Pending      Result = "change_pending"
+	// The refusals of the root side's check of a plugin operation (ADR 0015
+	// P4, G8.2), recorded by the plugin routes since G8.3.
+	PluginsDisabled      Result = "plugins_disabled"
+	PluginUnknown        Result = "plugin_unknown"
+	PluginInactive       Result = "plugin_inactive"
+	CapabilityNotGranted Result = "capability_not_granted"
+	PlatformNotAllowed   Result = "platform_not_allowed"
 )
+
+// PluginResult maps the code a plugin operation ended with (a broker code of
+// G8.2, or the service's own unavailable) to a result. bad_request, internal
+// and anything else become Failed.
+func PluginResult(code string) Result {
+	r := Result(code)
+	switch r {
+	case Success, AlreadyInState, PluginsDisabled, PluginUnknown, PluginInactive, CapabilityNotGranted, PlatformNotAllowed,
+		AdminRequired, RateLimited, JobFailed, Timeout, StateUnexpected, Unavailable:
+		return r
+	}
+	return Failed
+}
 
 // PowerResult maps the code a power request ended with (a broker code of ADR
 // 0011 B2 for a power operation, or the service's own busy, unavailable and
@@ -329,7 +349,7 @@ var (
 		PluginInstalled: true, PluginApproved: true, PluginRevoked: true, PluginActivated: true,
 		PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
 		HostUseConfirmed: true}
-	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true}
+	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
 		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true,
@@ -345,7 +365,8 @@ var (
 		UnitTransient: true, UnitOneshot: true, UnitTemplate: true, RefusedByUnit: true, OperationNotOffered: true,
 		AlreadyInState: true, JobFailed: true, Timeout: true, StateUnexpected: true,
 		UpdateRunning: true, AlreadyRequested: true, AdminRequired: true, TooEarly: true, TooManyGrants: true, OpenRateLimited: true,
-		PathRequired: true, Pending: true}
+		PathRequired: true, Pending: true,
+		PluginsDisabled: true, PluginUnknown: true, PluginInactive: true, CapabilityNotGranted: true, PlatformNotAllowed: true}
 	// A user is the account name (the rule of auth.ValidateUsername) or "-".
 	// An update target is update/<version>, the version regex of ADR 0010 U2 and
 	// at most 64 characters (A6).
@@ -371,6 +392,9 @@ type Event struct {
 	Target        Target
 	Result        Result
 	CorrelationID string
+	// Plugin is the plugin a change was made for (an id of ADR 0015 P3), or
+	// "" for the core's own (E7, A11; set since G8.3).
+	Plugin string
 }
 
 // entry is the JSON line. Count is 1 for a single event and the number of
@@ -437,7 +461,8 @@ var pluginActions = map[Action]bool{PluginInstalled: true, PluginApproved: true,
 
 func (e Event) validate() error {
 	if !actions[e.Action] || !e.validTarget() || !results[e.Result] ||
-		!userPattern.MatchString(e.User) || !correlationPattern.MatchString(e.CorrelationID) {
+		!userPattern.MatchString(e.User) || !correlationPattern.MatchString(e.CorrelationID) ||
+		(e.Plugin != "" && !pluginIDPattern.MatchString(e.Plugin)) {
 		return ErrInvalidEvent
 	}
 	return nil
@@ -565,7 +590,7 @@ func (l *Log) record(e Event) bool {
 		return false
 	}
 	now := l.clock.Now().UTC()
-	en := entry{Time: now.Format(time.RFC3339), User: e.User, Action: e.Action, Target: e.Target,
+	en := entry{Time: now.Format(time.RFC3339), User: e.User, Plugin: e.Plugin, Action: e.Action, Target: e.Target,
 		Result: e.Result, CorrelationID: e.CorrelationID, Count: 1}
 
 	l.mu.Lock()

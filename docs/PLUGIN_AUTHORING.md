@@ -29,32 +29,99 @@ Answer these on paper; a design stop of a first-party plugin (as G9.0 for Tailsc
 
 ## 3. The manifest
 
-The members and their rules are in ADR 0015 P3; the decoder is strict, and an unknown member makes the manifest invalid. Every member is required; an empty list is written as `[]`. The smallest useful manifest is that of the example plugin `probe`, in `backend/internal/plugin/probe/files/manifest.json`; a test keeps the copy below equal to that file:
+The members and their rules are in ADR 0015 P3; the decoder is strict, and an unknown member makes the manifest invalid. Every member is required; an empty list is written as `[]`. The manifest of the example plugin `probe` contributes at every extension point; it is in `backend/internal/plugin/manifest/builtin/probe/manifest.json` (the core embeds the manifests of the plugins of its build there and never imports a plugin's code), and a test keeps the copy below equal to that file:
 
 ```json
 {
   "manifest_schema": 1,
   "id": "probe",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "first_party",
   "name_key": "plg.probe.name",
   "summary_key": "plg.probe.summary",
-  "api": { "contract_min": 1, "contract_max": 1, "contract_revision_min": 0, "plugin_protocol_min": 1, "plugin_protocol_max": 1 },
-  "platforms": { "arch": ["arm64"], "os_adapters": ["raspberry_pi_os", "ubuntu", "debian_family"], "boards": ["*"], "requires": ["systemd"] },
+  "api": {
+    "contract_min": 1,
+    "contract_max": 1,
+    "contract_revision_min": 1,
+    "plugin_protocol_min": 1,
+    "plugin_protocol_max": 1
+  },
+  "platforms": {
+    "arch": [
+      "arm64"
+    ],
+    "os_adapters": [
+      "raspberry_pi_os",
+      "ubuntu",
+      "debian_family"
+    ],
+    "boards": [
+      "*"
+    ],
+    "requires": [
+      "systemd"
+    ]
+  },
   "capabilities": [
-    { "id": "system.read", "reason_key": "plg.probe.why.system_read" }
+    {
+      "id": "system.read",
+      "reason_key": "plg.probe.why.system_read"
+    }
   ],
   "system_packages": [],
-  "host": { "software": [], "touches": [] },
+  "host": {
+    "software": [],
+    "touches": []
+  },
   "effects": [],
   "contributions": [
-    { "point": "page", "group": "system", "view": "start" },
-    { "point": "dashboard.card", "view": "card" }
+    {
+      "point": "page",
+      "group": "system",
+      "view": "start"
+    },
+    {
+      "point": "section",
+      "page": "device",
+      "view": "device"
+    },
+    {
+      "point": "dashboard.card",
+      "view": "card"
+    },
+    {
+      "point": "settings.section",
+      "view": "settings"
+    },
+    {
+      "point": "provider",
+      "contract": "diagnostic.probe",
+      "contract_version": 1
+    },
+    {
+      "point": "object.action",
+      "object": "service",
+      "label_key": "plg.probe.action.service",
+      "view": "service"
+    },
+    {
+      "point": "object.action",
+      "object": "network.interface",
+      "label_key": "plg.probe.action.interface",
+      "view": "interface"
+    }
   ],
-  "texts": { "de": "de.json", "en": "en.json" },
+  "texts": {
+    "de": "de.json",
+    "en": "en.json"
+  },
   "sandbox": "none",
-  "state": { "max_bytes": 4096 },
-  "removal": { "keeps_system_packages": true }
+  "state": {
+    "max_bytes": 4096
+  },
+  "removal": {
+    "keeps_system_packages": true
+  }
 }
 ```
 

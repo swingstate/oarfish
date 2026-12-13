@@ -589,6 +589,13 @@ func (d *decoder) contributions(m *Manifest, v *strictjson.Value) error {
 				if !ok || pc.Version != c.ContractVersion {
 					return refuse(CodeProviderContract, path+".contract")
 				}
+				// a contract of a later revision needs that revision (section 13
+				// rule 4); a diagnostic contract is never offered to a product
+				// plugin (D-C124 item 3)
+				if m.API.ContractRevisionMin < pc.Since.Revision && m.API.ContractMax == pc.Since.Version ||
+					pc.Diagnostic && !slices.Contains(contract.DiagnosticPlugins, m.ID) {
+					return refuse(CodeProviderContract, path+".contract")
+				}
 				key = point + "/" + c.Contract
 				if count[key]+1 > contract.Limits.ProvidersPerContract {
 					return refuse(CodeContributionLimit, path)

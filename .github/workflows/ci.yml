@@ -93,6 +93,11 @@ jobs:
           for f in FuzzParseListUnits FuzzParseListUnitFiles; do
             go test -run '^$' -fuzz "^${f}\$" -fuzztime 5s ./internal/services
           done
+          go test -run '^$' -fuzz '^FuzzDecode$' -fuzztime 5s ./internal/plugin/manifest
+          go test -run '^$' -fuzz '^FuzzDecodeAnswer$' -fuzztime 5s ./internal/plugin/contract
+          for f in FuzzDecodeLine FuzzProviderAnswer; do
+            go test -run '^$' -fuzz "^${f}\$" -fuzztime 5s ./internal/pluginhost
+          done
       # ADR 0009 E1: golang.org/x/crypto/argon2 is the only third-party package
       # (TestArchitectureOnlyArgon2FromXCrypto checks the imports); here the
       # compiler's own view of the release target confirms it.

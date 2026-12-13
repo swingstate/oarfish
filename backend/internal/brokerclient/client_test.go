@@ -314,10 +314,11 @@ func TestAvailableIsStatOnly(t *testing.T) {
 	}
 }
 
-// This package knows the three service operations, the two power operations
-// and nothing else of the protocol: no string literal in its code names
-// status, and no file imports os/exec. Updated on purpose in G7.5, which adds
-// the power operations and their codes.
+// This package knows the three service operations, the two power operations,
+// the admin and plugin operations and nothing else of the protocol: only
+// plugins.go names status (G8.3: the core reads the catalogue's operations and
+// the emergency switch, ADR 0015 P6), and no file imports os/exec. Updated on
+// purpose in G7.5, which adds the power operations and their codes.
 func TestNoOtherOperation(t *testing.T) {
 	files, _ := filepath.Glob("*.go")
 	var ops []string
@@ -340,7 +341,7 @@ func TestNoOtherOperation(t *testing.T) {
 				return true
 			}
 			v, _ := strconv.Unquote(lit.Value)
-			if v == "status" {
+			if v == "status" && name != "plugins.go" {
 				t.Errorf("%s has the literal %q", name, v)
 			}
 			if strings.HasPrefix(v, "service.") || strings.HasPrefix(v, "system.") {

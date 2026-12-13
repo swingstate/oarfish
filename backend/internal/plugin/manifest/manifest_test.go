@@ -11,10 +11,11 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/swingstate/oarfish/backend/internal/plugin/contract"
 	"github.com/swingstate/oarfish/backend/internal/plugin/vocab"
 )
 
-const probeDir = "../probe/files"
+const probeDir = "builtin/probe"
 
 func product(t testing.TB) *vocab.Vocabulary {
 	t.Helper()
@@ -65,7 +66,8 @@ func TestProbeManifestDecodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.ID != "probe" || len(m.Contributions) != 2 || m.Contributions[0].View != "start" || m.Contributions[1].Point != "dashboard.card" {
+	if m.ID != "probe" || len(m.Contributions) != 7 || m.Contributions[0].View != "start" || m.Contributions[2].Point != "dashboard.card" ||
+		m.Contributions[4].Contract != "diagnostic.probe" || m.Contributions[5].Object != "service" {
 		t.Fatalf("unexpected %+v", m)
 	}
 	if len(m.Texts["de"]) != len(m.Texts["en"]) || m.Texts["de"]["plg.probe.name"] == "" {
@@ -91,7 +93,7 @@ func TestAuthoringGuideShowsTheProbeManifest(t *testing.T) {
 	ja, _ := json.Marshal(a)
 	jb, _ := json.Marshal(b)
 	if string(ja) != string(jb) {
-		t.Errorf("the guide's manifest differs from probe/files/manifest.json:\n%s\n%s", ja, jb)
+		t.Errorf("the guide's manifest differs from builtin/probe/manifest.json:\n%s\n%s", ja, jb)
 	}
 }
 
@@ -237,7 +239,7 @@ func page() map[string]any {
 var refusalCases = []refusalCase{
 	// Form and JSON.
 	{name: "too large", code: CodeTooLarge, data: raw(func(s string) string { return s + strings.Repeat(" ", 16<<10) })},
-	{name: "not utf8", code: CodeUTF8, data: raw(func(s string) string { return strings.Replace(s, "0.1.0", "0.1.\xff", 1) })},
+	{name: "not utf8", code: CodeUTF8, data: raw(func(s string) string { return strings.Replace(s, "0.2.0", "0.2.\xff", 1) })},
 	{name: "syntax", code: CodeSyntax, data: raw(func(s string) string { return strings.Replace(s, `"id":`, `"id"`, 1) })},
 	{name: "trailing data", code: CodeTrailing, data: raw(func(s string) string { return s + "{}" })},
 	{name: "null", code: CodeNull, data: set("sandbox", json.RawMessage("null"))},
@@ -272,7 +274,7 @@ var refusalCases = []refusalCase{
 	{name: "contract too new", code: CodeContractUnsupported, data: func(t testing.TB, b []byte) []byte {
 		return set("api.contract_max", 2)(t, set("api.contract_min", 2)(t, b))
 	}},
-	{name: "contract revision too new", code: CodeContractUnsupported, data: set("api.contract_revision_min", 1)},
+	{name: "contract revision too new", code: CodeContractUnsupported, data: set("api.contract_revision_min", contract.Revision+1)},
 	{name: "contract too old for the core", code: CodeContractUnsupported, supported: &Supported{Contract: 2, Revision: 0, Protocol: 1}},
 	{name: "protocol range", code: CodeProtocolRange, data: set("api.plugin_protocol_min", 0)},
 	{name: "protocol unsupported", code: CodeProtocolUnsupported, data: func(t testing.TB, b []byte) []byte {
@@ -313,6 +315,9 @@ var refusalCases = []refusalCase{
 	{name: "object reserved", code: CodeObjectReserved, data: contributions(map[string]any{"point": "object.action", "object": "file", "label_key": "plg.probe.name", "view": "v"})},
 	{name: "provider contract", code: CodeProviderContract, data: contributions(map[string]any{"point": "provider", "contract": "storage.backup", "contract_version": 1})},
 	{name: "provider contract version", code: CodeProviderContract, data: contributions(map[string]any{"point": "provider", "contract": "network.connectivity", "contract_version": 2})},
+	{name: "diagnostic contract below its revision", code: CodeProviderContract, data: func(t testing.TB, b []byte) []byte {
+		return contributions(map[string]any{"point": "provider", "contract": "diagnostic.probe", "contract_version": 1})(t, set("api.contract_revision_min", 0)(t, b))
+	}},
 	{name: "object action with view and action", code: CodeContributionShape, data: contributions(map[string]any{"point": "object.action", "object": "service", "label_key": "plg.probe.name", "view": "v", "action": "a"})},
 	{name: "object action with neither", code: CodeContributionShape, data: contributions(map[string]any{"point": "object.action", "object": "service", "label_key": "plg.probe.name"})},
 	{name: "member of another point", code: CodeUnknownMember, data: contributions(map[string]any{"point": "dashboard.card", "view": "card", "page": "network"})},
@@ -470,5 +475,35 @@ func TestMemberOrderDoesNotMatter(t *testing.T) {
 	reordered := edit(t, base, func(map[string]any) {}) // json.Marshal sorts the members
 	if c := codeOf(t, reordered, texts, product(t)); c != "" {
 		t.Fatal(c)
+	}
+}
+
+// A diagnostic provider contract is never offered to a product plugin
+// (D-C124 item 3): the probe's files under another id are refused for that
+// contribution alone.
+func TestDiagnosticContractOnlyForDiagnosticPlugins(t *testing.T) {
+	data, texts := probeFiles(t)
+	rename := func(b []byte) []byte { return []byte(strings.ReplaceAll(string(b), "plg.probe.", "plg.other.")) }
+	other := []byte(strings.Replace(string(rename(data)), `"id": "probe"`, `"id": "other"`, 1))
+	otherTexts := fstest.MapFS{}
+	for name, f := range texts {
+		otherTexts[name] = &fstest.MapFile{Data: rename(f.Data)}
+	}
+	_, err := Decode(other, otherTexts, product(t), Product)
+	if r, ok := err.(*Refusal); !ok || r.Code != CodeProviderContract {
+		t.Fatalf("got %v, want %s", err, CodeProviderContract)
+	}
+	// positive control: without the provider the same files decode
+	without := edit(t, other, func(m map[string]any) {
+		var keep []any
+		for _, c := range m["contributions"].([]any) {
+			if c.(map[string]any)["point"] != "provider" {
+				keep = append(keep, c)
+			}
+		}
+		m["contributions"] = keep
+	})
+	if _, err := Decode(without, otherTexts, product(t), Product); err != nil {
+		t.Fatal(err)
 	}
 }

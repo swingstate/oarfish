@@ -4,9 +4,11 @@
 // bounds on lines and answers, and the exit after an idle time. A plugin is a
 // set of handler functions; the SDK does the rest.
 //
-// The messages are a draft (ProtocolStatus): G8.3 fixes them together with
-// the core's plugin host. Until then nothing outside the tests speaks this
-// protocol, and the running service does not import this package.
+// Protocol 1 is fixed as built by G8.3 (D-C124 item 5; ADR 0015 A5): the
+// plugin's first line hello, the requests view, action and provider of the
+// core, up to 4 call lines of the plugin, each answered by the core, and one
+// result. Only the plugin process imports this package; the running service
+// does not (architecture_test.go).
 package sdk
 
 import (
@@ -24,12 +26,8 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/plugin/strictjson"
 )
 
-// ProtocolVersion is the protocol this SDK speaks. ProtocolStatus "draft"
-// says that its messages are not final until G8.3; the hello line carries it.
-const (
-	ProtocolVersion = contract.PluginProtocol
-	ProtocolStatus  = "draft"
-)
+// ProtocolVersion is the protocol this SDK speaks.
+const ProtocolVersion = contract.PluginProtocol
 
 // Bounds of the protocol (ADR 0015 P1, P6; contract C-7).
 const (
@@ -56,6 +54,7 @@ var (
 const (
 	CodeUnknownView    = "unknown_view"
 	CodeUnknownAction  = "unknown_action"
+	CodeUnknownRequest = "unknown_request"
 	CodeAnswerInvalid  = "answer_invalid"
 	CodeAnswerTooLarge = "answer_too_large"
 	CodeFailed         = "failed"
@@ -67,12 +66,20 @@ type ViewHandler func(ctx context.Context, x *Exchange) ([]Element, error)
 // ActionHandler runs an action the person started and answers with elements.
 type ActionHandler func(ctx context.Context, x *Exchange, args map[string]string) ([]Element, error)
 
+// ProviderHandler answers one request of a provider contract with the typed
+// data of that contract (contract section 11).
+type ProviderHandler func(ctx context.Context, x *Exchange) (map[string]any, error)
+
 // Plugin is the set of handlers of one plugin. Views are keyed by point and
-// view, "page/start"; actions by name.
+// view, "page/start"; actions by name; provider requests by contract and
+// request, "diagnostic.probe/state". LinkHosts are the hosts its
+// link_external elements may name (the core checks its own list).
 type Plugin struct {
-	ID      string
-	Views   map[string]ViewHandler
-	Actions map[string]ActionHandler
+	ID        string
+	Views     map[string]ViewHandler
+	Actions   map[string]ActionHandler
+	Providers map[string]ProviderHandler
+	LinkHosts []string
 }
 
 // Options are the timing of Serve. A zero field takes the default.
@@ -117,12 +124,16 @@ func Inherited() (net.Conn, error) {
 
 // Request is one request of the core.
 type Request struct {
-	Type  string // view, action
-	CID   string
-	Point string // view
-	View  string // view
-	Name  string // action
-	Args  map[string]string
+	Type     string // view, action, provider
+	CID      string
+	Point    string // view
+	View     string // view
+	Name     string // action; Point is where the person started it
+	Contract string // provider
+	Request  string // provider
+	// Args: the action's arguments, a provider request's arguments, or for a
+	// view the reference of an object action (object, ref).
+	Args map[string]string
 }
 
 // Exchange is the running exchange; a handler makes its calls through it.
@@ -151,7 +162,7 @@ type session struct {
 func Serve(c Conn, p Plugin, o Options) error {
 	s := &session{c: c, r: bufio.NewReaderSize(c, 4096), p: p, o: o.withDefaults()}
 	defer c.Close()
-	if err := s.write(map[string]any{"type": "hello", "plugin": p.ID, "protocol": ProtocolVersion, "status": ProtocolStatus}); err != nil {
+	if err := s.write(map[string]any{"type": "hello", "plugin": p.ID, "protocol": ProtocolVersion}); err != nil {
 		return err
 	}
 	for {
@@ -228,11 +239,13 @@ func decodeRequest(line []byte) (Request, error) {
 	var names []string
 	switch typ {
 	case "view":
-		names = []string{"type", "cid", "point", "view"}
+		names = []string{"type", "cid", "point", "view", "args"}
 	case "action":
-		names = []string{"type", "cid", "name", "args"}
+		names = []string{"type", "cid", "point", "name", "args"}
+	case "provider":
+		names = []string{"type", "cid", "contract", "request", "args"}
 	default:
-		return Request{}, ErrProtocol // provider requests come with G8.3
+		return Request{}, ErrProtocol
 	}
 	f, err := v.Fields("", names, names)
 	if err != nil {
@@ -247,17 +260,28 @@ func decodeRequest(line []byte) (Request, error) {
 	if r.CID, ok = str("cid", reCID); !ok {
 		return Request{}, ErrProtocol
 	}
-	if typ == "view" {
+	switch typ {
+	case "view":
 		if r.Point, ok = str("point", reName); !ok {
 			return Request{}, ErrProtocol
 		}
 		if r.View, ok = str("view", reName); !ok {
 			return Request{}, ErrProtocol
 		}
-		return r, nil
-	}
-	if r.Name, ok = str("name", reName); !ok {
-		return Request{}, ErrProtocol
+	case "action":
+		if r.Point, ok = str("point", reName); !ok {
+			return Request{}, ErrProtocol
+		}
+		if r.Name, ok = str("name", reName); !ok {
+			return Request{}, ErrProtocol
+		}
+	case "provider":
+		if r.Contract, ok = str("contract", reName); !ok {
+			return Request{}, ErrProtocol
+		}
+		if r.Request, ok = str("request", reName); !ok {
+			return Request{}, ErrProtocol
+		}
 	}
 	if r.Args, ok = decodeArgs(f["args"]); !ok {
 		return Request{}, ErrProtocol
@@ -286,6 +310,12 @@ func (s *session) exchange(req Request) error {
 	point := req.Point
 	var run func(ctx context.Context) ([]Element, error)
 	switch req.Type {
+	case "provider":
+		h, ok := s.p.Providers[req.Contract+"/"+req.Request]
+		if !ok {
+			return s.fail(req.CID, CodeUnknownRequest)
+		}
+		return s.provider(req, x, h)
 	case "view":
 		h, ok := s.p.Views[req.Point+"/"+req.View]
 		if !ok {
@@ -298,7 +328,6 @@ func (s *session) exchange(req Request) error {
 			return s.fail(req.CID, CodeUnknownAction)
 		}
 		deadline = s.o.ActionDeadline
-		point = contract.PointPage // an action answers with a view of the plugin's page
 		run = func(ctx context.Context) ([]Element, error) { return h(ctx, x, req.Args) }
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), deadline)
@@ -310,26 +339,34 @@ func (s *session) exchange(req Request) error {
 	if err != nil {
 		return s.fail(req.CID, CodeFailed)
 	}
-	if Validate(s.p.ID, point, elems) != nil {
-		return s.fail(req.CID, CodeAnswerInvalid)
-	}
-	msg := map[string]any{"type": "result", "cid": req.CID, "ok": true, "elements": elems}
 	b, _ := json.Marshal(elems)
-	if len(b) > answerLimit(point) {
+	if len(b) > contract.AnswerLimit(point) {
 		return s.fail(req.CID, CodeAnswerTooLarge)
 	}
-	return s.write(msg)
+	if validate(s.p, point, elems) != nil {
+		return s.fail(req.CID, CodeAnswerInvalid)
+	}
+	return s.write(map[string]any{"type": "result", "cid": req.CID, "ok": true, "elements": elems})
 }
 
-// answerLimit is the size of one answer at a point (contract C-7).
-func answerLimit(point string) int {
-	switch point {
-	case contract.PointDashboardCard:
-		return contract.Limits.CardAnswerBytes
-	case contract.PointSection:
-		return contract.Limits.SectionAnswerBytes
+// MaxProviderAnswer bounds the data of one provider answer.
+const MaxProviderAnswer = 16 << 10
+
+func (s *session) provider(req Request, x *Exchange, h ProviderHandler) error {
+	ctx, cancel := context.WithTimeout(context.Background(), contract.Limits.BudgetOther)
+	defer cancel()
+	data, err := h(ctx, x)
+	if s.err != nil {
+		return s.err
 	}
-	return contract.Limits.AnswerBytes
+	if err != nil || data == nil {
+		return s.fail(req.CID, CodeFailed)
+	}
+	b, err := json.Marshal(data)
+	if err != nil || len(b) > MaxProviderAnswer {
+		return s.fail(req.CID, CodeAnswerTooLarge)
+	}
+	return s.write(map[string]any{"type": "result", "cid": req.CID, "ok": true, "data": data})
 }
 
 func (s *session) fail(cid, code string) error {

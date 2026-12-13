@@ -1,9 +1,9 @@
 # Plugin contract
 
-- Status: **Accepted, normative.** Contract version **1**, revision **0** (2026-12-08, D-C121; open question 09 of [ADR 0015](adr/0015-plugin-system.md#amendment-a1-owner-decisions)). Nothing of it is built yet; G8 builds it.
+- Status: **Accepted, normative.** Contract version **1**, revision **1** (revision 0 on 2026-12-08, D-C121; revision 1 on 2026-12-13, D-C124: the provider contract `diagnostic.probe`, section 11.3). Version 1 is built: G8.1 built the machine-readable form and the SDK, G8.3 the plugin host, the renderer and the extension points (D-C124 item 4).
 - This file says how a plugin integrates into Oarfish, how it behaves and how it looks. [ADR 0015](adr/0015-plugin-system.md) says how a plugin runs and what the root side checks; [`PLUGIN_AUTHORING.md`](PLUGIN_AUTHORING.md) is the guide for an author. Both were accepted together; a difference between them is a defect and is fixed under [section 13](#13-versioning-and-change-procedure).
 - It is its own file so that it can be revised without amending the ADR. How it changes is in [section 13](#13-versioning-and-change-procedure).
-- **Every number in this file is a proposal and an estimate.** None is measured. The build steps of G8 measure, and the numbers are fixed with the acceptance of the step that builds them.
+- **The numbers of this file were proposals and estimates.** G8.3 built them and measured what a device can measure; section 12 marks each limit that was measured with its value. The others stay design limits.
 
 Words: **must**, **never** and **may** are meant strictly. "The core" is the Oarfish service and its frontend. "The person" is the signed-in administrator.
 
@@ -248,7 +248,7 @@ The rules of [ADR 0015 P10](adr/0015-plugin-system.md#p10-host-awareness), as fa
 
 ## 11. Provider contracts
 
-A provider contract is a typed request and answer between the core and a plugin, with its own version. Version 1 of this file **defines** two; neither is built in G8, and each is completed by the design stop that builds its first provider.
+A provider contract is a typed request and answer between the core and a plugin, with its own version. Version 1 of this file **defines** two product contracts, 11.1 and 11.2; neither is built in G8, and each is completed by the design stop that builds its first provider. Revision 1 adds the diagnostic contract 11.3, which G8.3 builds.
 
 ### 11.1 `network.connectivity`, version 1 (definition; G9.0 completes it)
 
@@ -280,7 +280,20 @@ A further root for the core page Files that belongs to a plugin (ORB-FIL-005). N
 - A provider never serves a path of the core's block list (ORB-FIL-002); the root side enforces this for any root a typed operation reads.
 - Writing is not part of version 1 (specification 4.3).
 
-### 11.3 Adding a provider contract
+### 11.3 `diagnostic.probe`, version 1 (built by G8.3; revision 1)
+
+A check of the plugin system itself: it proves that the core can ask a provider, decode its typed answer and show it. Needs the capability `system.read`. Added by D-C124 item 3.
+
+| Request | Answer |
+|---|---|
+| `state` | `state` of the closed set `ready`, `degraded`; `version`, the plugin's version as data (`major.minor.patch`, optionally a suffix) |
+
+- **Diagnostic, never a product function.** The core never offers this contract to a product plugin: only the plugins of the core's own list of diagnostic plugins (in version 1.1: `probe`) may provide it, and the manifest decoder refuses it from any other.
+- The core shows the answer **only** on the plugin's own entry of the page "Erweiterungen", as one line "Selbsttest: bereit" or "Selbsttest: eingeschränkt", never on another page.
+- A manifest that provides it needs `contract_revision_min` 1 (section 13 rule 4).
+- The answer is at most 16 KiB; anything beyond the two members, another state or another form of the version makes the answer invalid as a whole (section 6).
+
+### 11.4 Adding a provider contract
 
 As 2.7. A provider contract is added only for a function the core already has or decides to have; a plugin cannot define one.
 
@@ -336,6 +349,6 @@ Table C-8 (machine-checked): listed exceptions.
 
 | Plugin | View | Reason | Decision |
 |---|---|---|---|
-| (none in version 1.0) | | | |
+| (none in version 1.1) | | | |
 
 Candidates that their design stops may propose: the deploy assistant of the containers plugin (G10) and the conversation view of Oarfish Assist (G11). Before an exception is proposed, the design stop shows why a new element would not serve better; a new element helps every plugin, an exception helps one.

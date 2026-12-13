@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"regexp"
 	"slices"
 	"time"
 )
 
 // The only program the service starts (ADR 0011 B2 read path R1, D-C87 item 3,
 // the recorded exception to AGENT_RULES 4.7): /usr/bin/systemctl by absolute
-// path, directly and without a shell, with exactly one of the two read shapes
+// path, directly and without a shell, with exactly one of the read shapes
 // below, the environment systemctlEnv and nothing else of the service's, no
 // standard input, standard error discarded, the working directory /, a
 // deadline of 5 s (45 s for list-unit-files, ADR 0011 A9) and at most 256 KiB
@@ -38,16 +39,31 @@ const (
 // locale, so that the output is never translated.
 var systemctlEnv = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C"}
 
-// The two read shapes, character for character. There is no third shape and
-// no `show` on the read path; --output=json is not used (A3.2).
+// The read shapes, character for character; --output=json is not used
+// (A3.2). The third shape (G8.3, D-C124, ADR 0015 A5) reads one property,
+// MainPID, of the unit of a compiled-in plugin, so that the plugin host can
+// check the peer of a plugin's stream (ADR 0015 A2 finding 1). No other `show`
+// exists on the read path.
 var (
 	shapeListUnits     = []string{"list-units", "--type=service", "--all", "--no-legend", "--no-pager", "--plain"}
 	shapeListUnitFiles = []string{"list-unit-files", "--type=service", "--no-legend", "--no-pager"}
 )
 
-// allowedShape reports whether args is exactly one of the two shapes. It is
-// the last check before a process starts.
+// pluginUnit is the form of a plugin's unit: oarfish-plugin-<id>.service with
+// an id of the first-party form of ADR 0015 P3.
+var pluginUnit = regexp.MustCompile(`^oarfish-plugin-[a-z][a-z0-9]{1,23}\.service$`)
+
+// shapeMainPID is the third shape for unit.
+func shapeMainPID(unit string) []string {
+	return []string{"show", "--no-pager", "--property=MainPID", "--", unit}
+}
+
+// allowedShape reports whether args is exactly one of the shapes. It is the
+// last check before a process starts.
 func allowedShape(args []string) bool {
+	if len(args) == 5 && pluginUnit.MatchString(args[4]) && slices.Equal(args, shapeMainPID(args[4])) {
+		return true
+	}
 	return slices.Equal(args, shapeListUnits) || slices.Equal(args, shapeListUnitFiles)
 }
 
