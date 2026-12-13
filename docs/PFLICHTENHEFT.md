@@ -2,9 +2,9 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.12
-- Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101 und D-C120 in `docs/ROADMAP.md`)
-- Stand: 8. Dezember 2026
+- Dokumentversion: 0.4.13
+- Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
+- Stand: 13. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
 - Produktfokus: Single-Board-Computer, Edge-Geräte und kleine Linux-Appliances
 - Initial verifizierte Plattform: Raspberry Pi Zero 2 W mit Raspberry Pi OS Lite 64-bit
@@ -1145,7 +1145,7 @@ Der Implementierungsagent muss vor jeder Arbeit:
 
 G6 beginnt erst, wenn G5.1 PASS ist. G7 beginnt erst, wenn G6 einschließlich G6.10 abgenommen ist.
 
-Die Reihenfolge der weiteren Arbeit nach D-C101 Punkt 5, D-C103, D-C104 und D-C120 ist: C2, kurze Ubuntu-Probe UBU0, der Schritt UF1 mit N1 und ST1 (D-C104), Entwurfsblock DB1 (D-D10, D-D12, privilegierter Systemdienst, Operationen für OS-Updates; Entscheidungen D-C105 bis D-C108, ADR 0012 bis 0014 angenommen), eine Transition TR1, F1 und F2 (Files, lesend), H1 (Einstellungsspeicher), SET1; danach nach D-C120: Entwurf G8.0, G8, Entwurf G9.0 und G9, F1 und F2, ONB1, Container-Probe ENG0 mit dem Entwurfsstopp vor G10, G10, G11, OS- und Kernel-Updates über die GUI (OSU1, Entwurf in DB1, Umsetzung nach TR1), visuelle Überarbeitung VR1, G13; die Gate-Kennungen bleiben unverändert. Neben den Gates gibt es Entwurfsstopps ohne Gate-Kennung: D-D10 (LAN-Zugriff und HTTPS; standardmäßig eingeschaltet, D-C105; entschieden mit ADR 0012, D-C106), H1 (Einstellungsspeicher; der Verlauf folgt nach dem MVP) und F1 (Files, lesend). Ihre Ergebnisse stehen in `docs/ROADMAP.md` und `docs/DECISIONS.md`.
+Die Reihenfolge der weiteren Arbeit nach D-C101 Punkt 5, D-C103, D-C104, D-C120 und D-C122 ist: C2, kurze Ubuntu-Probe UBU0, der Schritt UF1 mit N1 und ST1 (D-C104), Entwurfsblock DB1 (D-D10, D-D12, privilegierter Systemdienst, Operationen für OS-Updates; Entscheidungen D-C105 bis D-C108, ADR 0012 bis 0014 angenommen), eine Transition TR1, F1 und F2 (Files, lesend), H1 (Einstellungsspeicher), SET1; danach nach D-C120 und D-C122: Entwurf G8.0, G8, visuelle Überarbeitung VR1 (VR0, VR1a, VR1b; nach G8.3 und vor G9.0, D-C122), Entwurf G9.0 und G9, F1 und F2, ONB1, Container-Probe ENG0 mit dem Entwurfsstopp vor G10, G10, G11, OS- und Kernel-Updates über die GUI (OSU1, Entwurf in DB1, Umsetzung nach TR1), G13; die Gate-Kennungen bleiben unverändert. Neben den Gates gibt es Entwurfsstopps ohne Gate-Kennung: D-D10 (LAN-Zugriff und HTTPS; standardmäßig eingeschaltet, D-C105; entschieden mit ADR 0012, D-C106), H1 (Einstellungsspeicher; der Verlauf folgt nach dem MVP) und F1 (Files, lesend). Ihre Ergebnisse stehen in `docs/ROADMAP.md` und `docs/DECISIONS.md`.
 
 ### 14.3 Prompt-Struktur für den Implementierungsagenten
 
@@ -1294,3 +1294,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.10 | 5. Dezember 2026 | Abschnitt 8.2: `settings.json` und `tls/` sind umgesetzt und haben eigene Zeilen, neue Zeilen für die Ordner des Privilege Broker (`/var/lib/oarfish-broker/`, `/run/oarfish-broker/`); Kopfzeile: Dokumentversion und Stand. Beschreibt den Stand von `main`, keine geänderte Anforderung. |
 | 0.4.11 | 5. Dezember 2026 | Abschnitt 8.2: die Zeile `settings.json` nennt Schema 3 mit seinen Schlüsseln, Eigentümer, Rechte und atomares Schreiben (SET1-FIX1); Kopfzeile: Dokumentversion. Beschreibt den Stand des Codes, keine geänderte Anforderung. |
 | 0.4.12 | 8. Dezember 2026 | Entscheidungen zum Entwurfsstopp G8.0 (D-C121, ADR 0015 angenommen, Plugin-Vertrag normativ): Abschnitt 3.5 (Host-Inventar, erst beobachten, dann handeln); 6.7 (neu ORB-PLG-011 Host-Wahrnehmung und ORB-PLG-012 Einfügen nur über den Vertrag, keine Core-Funktion ersetzt); 7.3 (Punkt 7: Befund des Host-Inventars im Installationsdialog; Verweis auf den Vertrag); 8.1 (Web UI, Plugin Host, neue Zeile Host Inventory); 8.2 (neue Zeilen für Plugin-Register, Verzeichnis des Eingerichteten, Plugin-Zustand, Plugin-Sockets und Notfallschalter, als nicht umgesetzt gekennzeichnet); 8.5 (Prozessmodell und Vertrag; Ziel für externe Plugins); 10.2 (Vokabular und nie erteilte Rechte); 11 (ORB-NFR-002, -016 mit Abweichung für Plugins im MVP, -017); 13.3 (Notfallschalter); 14.2 (Zeile G8 mit Teilschritten G8.1 bis G8.3, Reihenfolge nach D-C120); 18.2 (Plugin-Vertrag); Kopfzeile. Nichts davon ist umgesetzt oder auf einem Gerät verifiziert. |
+| 0.4.13 | 13. Dezember 2026 | Abschnitt 14.2: die visuelle Überarbeitung VR1 (mit VR0, VR1a und VR1b) steht nach G8.3 und vor G9.0 statt vor G13 (D-C122, Entscheidung des Eigentümers vom 12. Dezember 2026); Kopfzeile: Dokumentversion, Status und Stand. Keine Anforderung ändert sich. |
