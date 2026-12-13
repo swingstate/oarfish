@@ -162,10 +162,18 @@ func New(cfg Config) *Reader {
 
 // Inventory returns every kind. A kind that ctx ends before is unknown.
 func (r *Reader) Inventory(ctx context.Context) Inventory {
-	inv := Inventory{SchemaVersion: SchemaVersion, Kinds: make([]KindResult, 0, len(Kinds))}
-	for _, k := range Kinds {
-		inv.Kinds = append(inv.Kinds, r.Kind(ctx, k))
+	// The kinds are read side by side: the three that need the service list
+	// then wait for one read of it, not one each.
+	inv := Inventory{SchemaVersion: SchemaVersion, Kinds: make([]KindResult, len(Kinds))}
+	var wg sync.WaitGroup
+	for i, k := range Kinds {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			inv.Kinds[i] = r.Kind(ctx, k)
+		}()
 	}
+	wg.Wait()
 	return inv
 }
 

@@ -62,17 +62,35 @@ const (
 
 // ---- units ----------------------------------------------------------------------
 
-// unitState is the word of one unit: absent when the list does not name it or
-// systemd does not know it, else active or inactive.
-func unitState(rows map[string]UnitRow, unit string) (state string, row UnitRow) {
-	row, ok := rows[unit]
-	if !ok || row.LoadState == "not-found" {
-		return StateAbsent, UnitRow{}
+// unitDirs are the folders of installed unit files, in systemd's order of
+// precedence. A unit that is installed but not loaded is not in the service
+// list while its unit-file states are still being read, so a unit the list
+// does not name is looked up here before it is called absent.
+var unitDirs = []string{"etc/systemd/system", "run/systemd/system", "usr/lib/systemd/system", "lib/systemd/system"}
+
+// unitState is the word of one unit: active or inactive when the list names
+// it; else inactive when its unit file is installed (masked when the file is a
+// link to /dev/null), unknown when that cannot be told, and absent otherwise.
+func (r *Reader) unitState(rows map[string]UnitRow, unit string) (state string, row UnitRow) {
+	if row, ok := rows[unit]; ok && row.LoadState != "not-found" {
+		if row.ActiveState == "active" || row.ActiveState == "reloading" {
+			return StateActive, row
+		}
+		return StateInactive, row
 	}
-	if row.ActiveState == "active" || row.ActiveState == "reloading" {
-		return StateActive, row
+	for _, d := range unitDirs {
+		p := d + "/" + unit
+		if target, err := fs.ReadLink(r.cfg.FS, p); err == nil && target == "/dev/null" {
+			return StateInactive, UnitRow{Name: unit, ActiveState: "inactive", StartMode: "masked"}
+		}
+		switch existence(r.cfg.FS, p) {
+		case StatePresent:
+			return StateInactive, UnitRow{Name: unit, ActiveState: "inactive"}
+		case StateUnknown:
+			return StateUnknown, UnitRow{}
+		}
 	}
-	return StateInactive, row
+	return StateAbsent, UnitRow{}
 }
 
 // unitFacts are the units of the software table, one fact per unit.
@@ -90,9 +108,9 @@ func (r *Reader) unitFacts() ([]Fact, bool) {
 	}
 	var out []Fact
 	for _, u := range names {
-		_, row := unitState(rows, u)
-		f := Fact{Ref: u, State: StateAbsent}
-		if row.Name != "" {
+		state, row := r.unitState(rows, u)
+		f := Fact{Ref: u, State: state}
+		if state == StateActive || state == StateInactive {
 			f.State, f.Active, f.StartMode = StatePresent, word(row.ActiveState), word(row.StartMode)
 		}
 		out = append(out, f)
@@ -109,9 +127,9 @@ func (r *Reader) tableUnitFacts(table []backendUnit) ([]Fact, bool) {
 	}
 	var out []Fact
 	for _, b := range table {
-		state, row := unitState(rows, b.Unit)
+		state, row := r.unitState(rows, b.Unit)
 		f := Fact{Ref: b.Ref, State: state}
-		if state != StateAbsent {
+		if state == StateActive || state == StateInactive {
 			f.Active, f.StartMode = word(row.ActiveState), word(row.StartMode)
 		}
 		out = append(out, f)
@@ -130,9 +148,9 @@ func (r *Reader) networkBackendFacts() ([]Fact, bool) {
 	for _, b := range networkBackends {
 		f := Fact{Ref: b.Ref, State: StateAbsent}
 		if b.Unit != "" {
-			state, row := unitState(rows, b.Unit)
+			state, row := r.unitState(rows, b.Unit)
 			f.State = state
-			if state != StateAbsent {
+			if state == StateActive || state == StateInactive {
 				f.Active, f.StartMode = word(row.ActiveState), word(row.StartMode)
 			}
 		}
@@ -168,7 +186,7 @@ func (r *Reader) containerEngineFacts() ([]Fact, bool) {
 	for _, s := range engines {
 		f := Fact{Ref: s.Ref, State: StateAbsent}
 		for _, u := range s.Units {
-			if state, row := unitState(rows, u); state != StateAbsent {
+			if state, row := r.unitState(rows, u); state == StateActive || state == StateInactive {
 				f.State, f.Active, f.StartMode = StatePresent, word(row.ActiveState), word(row.StartMode)
 				break
 			}

@@ -49,7 +49,10 @@ func fixtureFS() fstest.MapFS {
 		"proc/filesystems":                       {Data: []byte("nodev\tsysfs\n\text4\nnodev\toverlay\n")},
 		"etc/NetworkManager/NetworkManager.conf": {Data: []byte("[main]\n")},
 		"etc/resolv.conf":                        {Data: []byte("../run/systemd/resolve/stub-resolv.conf"), Mode: fs.ModeSymlink},
-		"run/systemd/resolve/stub-resolv.conf":   {Data: []byte("nameserver 127.0.0.53\n")},
+		// Installed but not loaded (not in the list), and masked.
+		"usr/lib/systemd/system/firewalld.service": {Data: []byte("[Unit]\n")},
+		"etc/systemd/system/cockpit.service":       {Data: []byte("/dev/null"), Mode: fs.ModeSymlink},
+		"run/systemd/resolve/stub-resolv.conf":     {Data: []byte("nameserver 127.0.0.53\n")},
 		"proc/net/tcp": {Data: []byte("  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n" +
 			"   0: 0100007F:2124 00000000:0000 0A 00000000:00000000 00:00000000 00000000   998        0 1 1 0 100 0 0 10 0\n" +
 			"   1: 00000000:0016 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 2 1 0 100 0 0 10 0\n" +
@@ -185,6 +188,16 @@ func TestInventoryOfTheFixture(t *testing.T) {
 	}
 	if f := fact(t, fw, "ufw"); f.State != StateAbsent {
 		t.Errorf("a not-found unit is present: %+v", f)
+	}
+	// A unit the list does not name is looked up among the unit files.
+	if f := fact(t, fw, "firewalld"); f.State != StateInactive || f.Active != "inactive" || f.StartMode != "" {
+		t.Errorf("an installed unit that is not loaded: %+v", f)
+	}
+	if f := fact(t, kind(inv, KindManager), "cockpit"); f.State != StateInactive || f.StartMode != "masked" {
+		t.Errorf("a masked unit: %+v", f)
+	}
+	if f := fact(t, kind(inv, KindManager), "webmin"); f.State != StateAbsent {
+		t.Errorf("no unit and no unit file: %+v", f)
 	}
 	if f := fact(t, kind(inv, KindContainerEngine), "demo-engine-fake"); f.State != StatePresent {
 		t.Errorf("engine %+v", f)
@@ -443,6 +456,8 @@ var allowedRead = []*regexp.Regexp{
 	regexp.MustCompile(`^sys/module/(tun|wireguard|bridge|nf_tables|overlay)$`),
 	regexp.MustCompile(`^etc/(NetworkManager/NetworkManager\.conf|dhcpcd\.conf|network/interfaces|netplan)$`),
 	regexp.MustCompile(`^snap/bin/[a-z][a-z0-9_-]{0,31}$`),
+	// The unit files of the tables' units, in systemd's folders.
+	regexp.MustCompile(`^(etc|run|usr/lib|lib)/systemd/system/[A-Za-z0-9_.@-]{1,64}\.(service|socket)$`),
 	// The resolver file's target, followed by the file system.
 	regexp.MustCompile(`^run/systemd/resolve/stub-resolv\.conf$`),
 }
