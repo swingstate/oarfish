@@ -618,7 +618,6 @@ probe
 --property=ReadOnlyPaths=/run
 --property=StateDirectory=oarfish-plugin-probe
 --property=TasksMax=16
---property=NoExecPaths=/
 --property=ExecPaths=/usr/bin/find
 --property=PrivateNetwork=yes
 --property=IPAddressDeny=any
