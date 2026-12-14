@@ -93,21 +93,31 @@
 
 <style>
   .facts {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-1) var(--space-3);
     background: var(--color-surface-soft);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
+    font-size: var(--text-sm);
+  }
+
+  .facts > div {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    gap: var(--space-3);
+    padding-block: var(--space-2);
+  }
+
+  .facts > div + div {
+    border-top: 1px solid var(--color-border);
   }
 
   dt {
-    font-size: var(--text-sm);
-    font-weight: var(--weight-semibold);
     color: var(--color-text-secondary);
+    overflow-wrap: anywhere;
   }
 
   dd {
+    font-weight: var(--weight-medium);
     min-width: 0;
     overflow-wrap: anywhere;
   }
@@ -120,7 +130,11 @@
   .buttons {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2) var(--space-3);
+    gap: var(--space-2);
+  }
+
+  .buttons button {
+    flex: 1 1 9rem;
   }
 
   .error {

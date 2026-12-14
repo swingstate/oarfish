@@ -39,7 +39,7 @@ Pairs to add to `styles/contrast-pairs.ts`:
 | `--shadow-raised` light, dark | one layer | `0 20px 60px rgb(15 23 32 / 0.28)`, `0 20px 60px rgb(0 0 0 / 0.5)` |
 | `--weight-bold` | none | 700, page title and big numbers |
 
-Page title and the big number of a metric tile use `--text-2xl`. Body text stays `--text-md`.
+The page title uses `--text-2xl`. The big number of a metric tile uses the new token `--text-3xl` (2.5 rem), after the owner compared the first build with the mockup (VR1a). Body text stays `--text-md`.
 
 ### Not taken
 

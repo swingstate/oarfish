@@ -187,6 +187,7 @@ Breakpoints (media queries cannot read custom properties): the shell changes fro
 | `--text-lg` | `1.0625rem` | same |
 | `--text-xl` | `1.375rem` | same |
 | `--text-2xl` | `1.875rem` | same |
+| `--text-3xl` | `2.5rem` | same |
 
 **Weight**
 
@@ -267,9 +268,10 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `Dialog` | The frame of every modal dialog: a native `dialog` with a title (`h2`). | `id`, `title`, `open`, `busy`, `onclose`, `returnFocus`, `children` | Focus on the title on opening; the page behind is inert; Escape closes it unless `busy`; a click on the backdrop does not. On closing the focus goes back to the opener, also when that was disabled for the moment. |
 | `ConfirmDialog` | One confirmation of an action that changes something (specification 7.1), in a `Dialog`: target, effect, permission and what comes after, then "Abbrechen" and the confirm button. Used by restart and shutdown. | `id`, `open`, `title`, `target`, `effect`, `permission`, `fallback`, `confirmLabel`, `busyLabel`, `danger`, `busy`, `error`, `onconfirm`, `onclose`, `returnFocus`, `children` | While `busy` both buttons are disabled. `danger` frames the confirm button. An error is an alert. |
 | `AlertItem` | One alert: level icon, short title (if the rule has one), then cause, impact and next step in columns. | `alert` | Columns stack on a narrow card. The level is told by icon shape, heading text and colour. |
+| `MetricValue` | The big number of a Dashboard tile: number, unit and the rest of a formatted value in three sizes. | `text` | The text is unchanged, so it is read as one value. |
 | `Meter` | A usage bar. A native `progress` element with an accessible name. | `value`, `label`, `level` (`ok`, `relevant`, `critical`) | `ok` is the accent; the other two use warning and critical, like the storage alerts. The fill does not animate. |
 | `Sparkline` | A small inline-SVG line of the last minutes. | `values`, `min`, `max`, `label` | An image with a text alternative. Fewer than two values: the text "Noch kein Verlauf". It is redrawn only when new data arrives. |
-| `KeyValueList` | Label and value pairs as a definition list. | `items` (`label`, `value`, `note`, `mono`, `placeholder`, `title`, `testid`, `badge`, `truncate`, `link`) | Never collapses (see [Layout rules](#layout-rules-and-breakpoints)). `null` shows a neutral placeholder. `truncate` cuts to one line with the full text in `title`. |
+| `KeyValueList` | Label and value pairs as a definition list; with `lined`, one line between rows. | `items` (`label`, `value`, `note`, `mono`, `placeholder`, `title`, `testid`, `badge`, `truncate`, `link`), `lined` | Never collapses (see [Layout rules](#layout-rules-and-breakpoints)). `null` shows a neutral placeholder. `truncate` cuts to one line with the full text in `title`. |
 | `HostCard` | The card "Host" on the Gerät page (G8.2): what the host inventory found (`GET /api/v1/host`), in plain words, one `KeyValueList` row per kind and the open ports in a `details` list. Read only. | none | Loads on its own: `role="status"` while it reads, `role="alert"` with "Angaben zum Host neu laden" when the read fails; a kind that could not be read says "Nicht lesbar", never "Keine gefunden". See [Host card](#host-card-on-the-gerät-page-g82). |
 | `ConnectionIndicator` | A small pill at the top right of Dashboard. | `state` | `live`, `connecting`, `reconnecting`, `stale`, `paused`, each with its own text. Not a live region. |
 | `EmptyState` | A state without data: loading, error, or "nothing found". | `icon`, `tone`, `title`, `description`, `compact`, `role` | Full size on a page, `compact` inside a card. Only an error state gets `role="alert"`. |
@@ -299,10 +301,11 @@ D-C82. "Hell", "Dunkel" and "Automatisch" in the card "Darstellung" on the setti
 - **Wide windows.** The content sits next to the sidebar and is not centred. Navigation and page belong together, so a fixed 24 px gap keeps the eye path short at every width, and the unused space collects at the right window edge where nothing is missed. The maximum width keeps the cards and the text lines readable. Checked in headless Chrome at 360, 1280, 1920 and 2560 CSS pixels in light and dark (gap between sidebar and content 24 px from 1280 px up, before: 208 px at 1920 and 528 px at 2560; no horizontal scroll). Screenshots: [`design/known-gaps/`](design/known-gaps/). `components.test.ts` "AppShell layout rule" pins the rule in the source.
 - **Cards.** An intrinsic grid: as many columns as fit, each at least 20rem (or the whole width when that is less). A wide card spans the row.
 - **Dashboard (VR1a).** The alerts over the full width; then the tiles CPU, Arbeitsspeicher, Speicherplatz and Temperatur in 1, 2 or 4 columns (content width below 34rem, from 34rem, from 58rem); then the cards Gerät, Netzwerk and those of plugins, in 2 columns from 58rem. No fixed card height. Container queries, not window widths, so the columns follow the space beside the sidebar.
+- **Look of the Dashboard (VR1a).** A tile has a small heading in capitals, a big number with a small unit, its facts in one line, then the technical details, the line of the last minutes and, at its foot, the bar. An alert is one row: a tinted round icon, the level word, the title and cause, impact and next step; rows are separated by a line. The group headings per level stay for screen readers. Cards have no visible border (they keep one in forced colours).
 - **Label and value.** `KeyValueList` is a wrapping row, not a grid with fixed columns. Label and value sit side by side when they fit; when they do not, the value moves below the label. Neither is ever squeezed into a thin column. Long words break (`overflow-wrap: anywhere`) rather than overflow.
 - **Grids inside grids** always declare `minmax(0, 1fr)` tracks, so a long unbreakable name can never widen a card.
 - **Long names** (host name, interface, mount point, sensor) are one line with an ellipsis and the full text in `title`. Everything else wraps.
-- **Units** are binary (`KiB`, `MiB`, `GiB`), never `MB` or `GB`. Numbers use the monospace face with tabular figures (`.num`).
+- **Units** are binary (`KiB`, `MiB`, `GiB`), never `MB` or `GB`. Numbers use the monospace face with tabular figures (`.num`). The big numbers and short facts of the Dashboard tiles and the card "Gerät" use the text face.
 - **Text size** is in `rem`, so the page follows the browser's text size. Nothing has a fixed height.
 
 Checked at 320, 390, 768, 1280 and 1920 CSS pixels with a headless Chrome script (not part of the repository), for Dashboard with a normal device, a device with the largest lists (8 interfaces, 8 mounts, 16 sensors, very long names, an unknown interface kind), a device with unknown values, Generic Mode, a lost connection and the Gerät page; and again at 320, 390 and 1280 with WCAG 1.4.12 text spacing (line height 1.5, letter spacing 0.12em, word spacing 0.16em, paragraph spacing 2em) and with the text size at 200 percent. Result: no horizontal scroll, no element outside the window, no clipped text, no label or value collapsed into a column narrower than 4rem, no interactive element smaller than 24 by 24 CSS pixels (links inside running text excepted). 320 CSS pixels is 400 percent zoom on a 1280 pixel window (WCAG 1.4.10).
@@ -1436,7 +1439,7 @@ For the state and label texts (`deUi`, German and English). `i18n.test.ts` check
 
 Target: WCAG 2.2 AA (ORB-NFR-011). What is tested and what is not is in [Verification status](#verification-status).
 
-- **Contrast.** Text 4.5:1, UI components and graphics 3:1, in both themes. `tokens.test.ts` computes the ratio of every pair in `styles/contrast-pairs.ts` (65 pairs, including small labels, badges, the disabled look, the focus ring, meter fills on their track, and every semantic role) and fails below the minimum. It also checks the dimmed stale values at their real opacity, including the tinted alert items on a card (body text 7.6 to 9.5, title and icon 4.55 to 5.3 at 0.85, both themes). The table is below.
+- **Contrast.** Text 4.5:1, UI components and graphics 3:1, in both themes. `tokens.test.ts` computes the ratio of every pair in `styles/contrast-pairs.ts` (66 pairs, including small labels, badges, the disabled look, the focus ring, meter fills on their track, and every semantic role) and fails below the minimum. It also checks the dimmed stale values at their real opacity, including the tinted alert items on a card (body text 7.6 to 9.5, title and icon 4.55 to 5.3 at 0.85, both themes). The table is below.
 - **Colour is never the only signal.** Alert level: icon shape, group heading, colour. Link state: badge text. Stale: the word Veraltet. Current page: `aria-current`, tint and bar. Meter: the value is written next to it.
 - **Focus.** One visible ring (`--focus-ring-*`) with 3:1 against every background. No sticky element covers a focused element.
 - **Target size.** Buttons, navigation entries, `summary` and links are at least 24 by 24 CSS pixels (`--target-min`).
@@ -1510,6 +1513,7 @@ Contrast of every pair (ratios computed from the token values; all are at or abo
 | `critical-border` on `critical-bg` | 3 | 4.47 | 4.29 | critical border against its own fill |
 | `neutral-border` on `surface` | 3 | 4.83 | 4.35 | neutral border and dot |
 | `neutral-border` on `neutral-bg` | 3 | 4.25 | 3.17 | neutral border against its own fill |
+| `page` on `logo-ink` | 4.5 | 12.12 | 14.53 | initial in the user menu |
 | `accent-fg` on `accent-hover` | 4.5 | 9.26 | 7.68 | hovered primary button |
 | `text` on `surface-soft` | 4.5 | 12.46 | 13.55 | text in a quiet box |
 | `text-secondary` on `surface-soft` | 4.5 | 6.45 | 7.72 | label in a quiet box |

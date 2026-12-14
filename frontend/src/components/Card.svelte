@@ -31,11 +31,15 @@
 </section>
 
 <style>
+  /* The shadow and the page colour set the card apart; the transparent border
+     becomes visible in forced colours. */
   .card {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
-    padding: var(--space-4);
+    padding: var(--space-5);
     background: var(--color-surface);
-    border: 1px solid var(--color-border);
+    border: 1px solid transparent;
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-card);
   }
@@ -63,8 +67,17 @@
   }
 
   .tile h2 {
-    font-size: var(--text-md);
+    font-size: var(--text-xs);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     color: var(--color-text-secondary);
+  }
+
+  /* In a tile the body fills the height, so the bars of a row are level. */
+  .tile .body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
   }
 
   h2 :global(.icon) {

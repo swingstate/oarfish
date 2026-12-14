@@ -109,6 +109,7 @@
 
   dialog::backdrop {
     background: var(--color-backdrop);
+    backdrop-filter: blur(6px);
   }
 
   .content {

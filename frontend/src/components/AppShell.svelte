@@ -117,7 +117,6 @@
   /* The header column is as tall as the page, so its background never ends early. */
   header {
     background: var(--color-surface);
-    border-inline-end: 1px solid var(--color-border);
   }
 
   .side {
@@ -137,8 +136,9 @@
     min-height: 2.5rem;
     margin-bottom: var(--space-4);
     padding: 0 var(--space-3);
-    font-size: var(--text-lg);
-    font-weight: var(--weight-semibold);
+    font-size: var(--text-xl);
+    font-weight: var(--weight-bold);
+    letter-spacing: -0.02em;
     color: var(--color-text);
     text-decoration: none;
   }
@@ -166,21 +166,26 @@
     padding: var(--space-4) var(--space-3) 0;
   }
 
+  .brand :global(svg) {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
   nav a {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--space-3);
     min-height: 2.5rem;
     padding: var(--space-1) var(--space-3);
     font-weight: var(--weight-medium);
-    color: var(--color-text-secondary);
+    color: var(--color-text);
     text-decoration: none;
     border-radius: var(--radius-md);
     transition: background-color var(--duration-fast) var(--ease-standard);
   }
 
   nav a:hover {
-    color: var(--color-text);
     background: var(--color-surface-muted);
   }
 
@@ -188,7 +193,17 @@
     color: var(--color-accent-subtle-fg);
     background: var(--color-accent-subtle-bg);
     font-weight: var(--weight-semibold);
-    box-shadow: inset 3px 0 0 var(--color-accent);
+  }
+
+  /* The current entry has a bar besides tint and weight. */
+  nav a[aria-current='page']::before {
+    content: '';
+    position: absolute;
+    inset-block: 0.55rem;
+    inset-inline-start: 0.25rem;
+    width: 3px;
+    border-radius: var(--radius-full);
+    background: var(--color-accent);
   }
 
   main {
@@ -213,7 +228,6 @@
     }
 
     header {
-      border-inline-end: 0;
       border-block-end: 1px solid var(--color-border);
     }
 
@@ -258,8 +272,11 @@
       padding: 0;
     }
 
-    nav a[aria-current='page'] {
-      box-shadow: inset 0 -3px 0 var(--color-accent);
+    nav a[aria-current='page']::before {
+      inset-block: auto 0.2rem;
+      inset-inline: 0.6rem;
+      width: auto;
+      height: 3px;
     }
 
     main {
@@ -269,7 +286,7 @@
 
   @media (forced-colors: active) {
     header {
-      border-color: CanvasText;
+      border-inline-end: 1px solid CanvasText;
     }
 
     nav a[aria-current='page'] {

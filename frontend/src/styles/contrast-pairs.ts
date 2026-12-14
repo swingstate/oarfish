@@ -24,6 +24,7 @@ export const pairs: Pair[] = [
     { fg: 'accent', bg: s, min: 4.5, use: 'links' },
   ]),
   { fg: 'accent-fg', bg: 'accent', min: 4.5, use: 'skip link' },
+  { fg: 'page', bg: 'logo-ink', min: 4.5, use: 'initial in the user menu' },
   { fg: 'accent-fg', bg: 'accent-hover', min: 4.5, use: 'hovered primary button' },
   { fg: 'text', bg: 'surface-soft', min: 4.5, use: 'text in a quiet box' },
   { fg: 'text-secondary', bg: 'surface-soft', min: 4.5, use: 'label in a quiet box' },

@@ -51,6 +51,7 @@
     min-height: 2.25rem;
     font-size: var(--text-2xl);
     font-weight: var(--weight-bold);
+    letter-spacing: -0.02em;
     overflow-wrap: anywhere;
   }
 

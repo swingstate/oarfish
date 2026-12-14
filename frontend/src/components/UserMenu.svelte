@@ -1,6 +1,5 @@
 <script lang="ts">
   import { t } from '../lib/i18n';
-  import Icon from './Icon.svelte';
 
   interface Props {
     username: string;
@@ -17,7 +16,7 @@
      button. Keyboard: Tab to the summary, Enter or Space opens it. -->
 <details class="user-menu">
   <summary aria-label={`${t.userMenuLabel}: ${username}`}>
-    <Icon name="user" />
+    <span class="avatar" aria-hidden="true">{username.slice(0, 1).toUpperCase()}</span>
     <span class="name truncate" title={username}>{username}</span>
   </summary>
   <ul>
@@ -36,12 +35,36 @@
   summary {
     justify-content: flex-end;
     min-height: 2.25rem;
-    padding: 0 var(--space-3);
+    padding: 0 var(--space-3) 0 var(--space-2);
     color: var(--color-text);
-    font-size: var(--text-md);
+    font-size: var(--text-sm);
     font-weight: var(--weight-medium);
     background: var(--color-surface);
-    border: 1px solid var(--color-border-strong);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-full);
+    box-shadow: var(--shadow-card);
+  }
+
+  /* The chevron of a disclosure, after the name and pointing down. */
+  summary::before {
+    order: 1;
+    transform: rotate(45deg);
+  }
+
+  .user-menu[open] summary::before {
+    transform: rotate(225deg);
+  }
+
+  .avatar {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-bold);
+    color: var(--color-page);
+    background: var(--color-logo-ink);
     border-radius: var(--radius-full);
   }
 

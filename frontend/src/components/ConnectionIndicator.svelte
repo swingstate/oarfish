@@ -26,14 +26,15 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-    min-height: 1.75rem;
+    min-height: 2.25rem;
     padding: 0 var(--space-3);
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
     color: var(--color-text);
     background: var(--color-surface);
-    border: 1px solid var(--color-border-strong);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-full);
+    box-shadow: var(--shadow-card);
   }
 
   .dot {
@@ -61,6 +62,9 @@
   }
 
   @media (forced-colors: active) {
+    .conn {
+      border-color: CanvasText;
+    }
     .dot {
       forced-color-adjust: none;
       background: CanvasText;

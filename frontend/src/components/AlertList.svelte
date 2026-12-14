@@ -26,7 +26,7 @@
       {@const items = alerts.filter((a) => a.level === level)}
       {#if items.length > 0}
         <div class="alert-group" data-level={level} data-tone={levelTone[level]}>
-          <h3>{msg('level.' + level)} <span class="count">({items.length})</span></h3>
+          <h3 class="visually-hidden">{msg('level.' + level)} <span class="count">({items.length})</span></h3>
           <ul>
             {#each items as alert (alert.id)}
               <AlertItem {alert} />
@@ -42,7 +42,6 @@
   .alert-list {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
   }
 
   .none {
@@ -64,21 +63,8 @@
     color: var(--color-text-secondary);
   }
 
-  h3 {
-    margin-bottom: var(--space-2);
-    font-size: var(--text-sm);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-text-secondary);
-  }
-
-  .count {
-    font-weight: var(--weight-regular);
-  }
-
   ul {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
   }
 </style>

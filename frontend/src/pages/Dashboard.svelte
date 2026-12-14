@@ -8,6 +8,7 @@
   import Icon from '../components/Icon.svelte';
   import KeyValueList from '../components/KeyValueList.svelte';
   import Meter from '../components/Meter.svelte';
+  import MetricValue from '../components/MetricValue.svelte';
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import PluginParts from '../components/plugin/PluginParts.svelte';
@@ -162,17 +163,17 @@
   const deviceItems = (s: Snapshot, d: DeviceSummary | null): KeyValueItem[] => {
     const connected = [...new Set(s.network.filter((n) => n.link_up).map((n) => kindLabel(n.kind)))];
     return [
-      { label: t.sumHost, value: s.hostname, placeholder: t.unknownValue, truncate: true, mono: true, testid: 'hostname' },
+      { label: t.sumHost, value: s.hostname, placeholder: t.unknownValue, truncate: true, testid: 'hostname' },
       { label: t.sumBoard, value: d?.model ?? null, placeholder: t.unknownValue, note: d?.soc_family ?? null },
       { label: t.sumOs, value: d?.os_pretty_name ?? null, placeholder: t.unknownValue },
-      { label: t.sumUptime, value: f.formatUptime(s.uptime_seconds), placeholder: t.unknownValue, mono: true, testid: 'uptime' },
+      { label: t.sumNetwork, value: connected.join(', ') || null, placeholder: t.unknownValue, testid: 'device-network' },
+      { label: t.sumUptime, value: f.formatUptime(s.uptime_seconds), placeholder: t.unknownValue, testid: 'uptime' },
       {
         label: t.sumSupport,
         value: null,
         placeholder: t.unknownValue,
         badge: d?.support_tier ? { text: msg('tier.' + d.support_tier), tone: tierTone(d.support_tier), testid: 'tier' } : undefined,
       },
-      { label: t.sumNetwork, value: connected.join(', ') || null, placeholder: t.unknownValue, testid: 'device-network' },
     ];
   };
 
@@ -213,23 +214,18 @@
 
       <div class="grid-box">
       <div class="tiles">
-        <Card id="cpu" title={t.cpuHeading} icon="chip" tile {stale}>
+        <Card id="cpu" title={t.cpuHeading} tile {stale}>
           <p class="metric num" class:missing={s.cpu.usage_percent === null} data-testid="cpu-usage">
-            {or(f.formatPercent(s.cpu.usage_percent), t.unavailableValue)}
+            {#if s.cpu.usage_percent === null}{t.unavailableValue}{:else}<MetricValue text={f.formatPercent(s.cpu.usage_percent) ?? ''} />{/if}
           </p>
-          <Meter value={s.cpu.usage_percent} label={t.cpuUsage} />
-          <Sparkline
-            values={cpuSeries}
-            min={0}
-            max={100}
-            label={fmt('sparkCpu', { value: or(f.formatPercent(lastOf(cpuSeries)), t.unavailableValue) })}
-          />
-          <KeyValueList
-            items={[
-              { label: t.cpuLoad, value: s.cpu.load ? f.formatLoad(s.cpu.load.one) : null, mono: true },
-              { label: t.cpuFreq, value: cpuFrequency(s), mono: true, testid: 'cpu-frequency' },
-            ]}
-          />
+          <div class="facts">
+            <KeyValueList
+              items={[
+                { label: t.cpuLoad, value: s.cpu.load ? f.formatLoad(s.cpu.load.one) : null },
+                { label: t.cpuFreq, value: cpuFrequency(s), testid: 'cpu-frequency' },
+              ]}
+            />
+          </div>
           <details>
             <summary>{t.technicalDetails}</summary>
             <div class="details-body">
@@ -247,62 +243,73 @@
               {#if s.cpu.frequency.current_mhz === null}<p class="secondary">{t.cpuNoFreq}</p>{/if}
             </div>
           </details>
+          <div class="graphs">
+          <Sparkline
+            values={cpuSeries}
+            min={0}
+            max={100}
+            label={fmt('sparkCpu', { value: or(f.formatPercent(lastOf(cpuSeries)), t.unavailableValue) })}
+          />
+          <Meter value={s.cpu.usage_percent} label={t.cpuUsage} />
+          </div>
         </Card>
 
-        <Card id="memory" title={t.memHeading} icon="memory" tile {stale}>
+        <Card id="memory" title={t.memHeading} tile {stale}>
           {#if s.memory.total_bytes === null || s.memory.used_bytes === null}
             <p class="metric missing" data-testid="memory-used">{t.unavailableValue}</p>
-            <Meter value={null} label={t.memUsed} />
           {:else}
-            <p class="metric metric-text num" data-testid="memory-used">
-              {fmt('memUsedOf', { used: f.formatBytes(s.memory.used_bytes) ?? '', total: f.formatBytes(s.memory.total_bytes) ?? '' })}
+            <p class="metric num" data-testid="memory-used">
+              <MetricValue text={fmt('memUsedOf', { used: f.formatBytes(s.memory.used_bytes) ?? '', total: f.formatBytes(s.memory.total_bytes) ?? '' })} />
             </p>
-            <Meter value={memoryUsedPercent(s)} label={t.memUsed} />
           {/if}
+          <div class="facts">
+            <KeyValueList
+              items={[
+                { label: t.memAvailable, value: f.formatBytes(s.memory.available_bytes) },
+                {
+                  label: t.memSwap,
+                  testid: 'swap',
+                  value:
+                    s.memory.swap_total_bytes === null || s.memory.swap_used_bytes === null || s.memory.swap_total_bytes === 0
+                      ? t.memSwapNone
+                      : fmt('memUsedOf', { used: f.formatBytes(s.memory.swap_used_bytes) ?? '', total: f.formatBytes(s.memory.swap_total_bytes) ?? '' }),
+                },
+              ]}
+            />
+          </div>
+          <div class="graphs">
           <Sparkline
             values={memSeries}
             min={0}
             max={100}
             label={fmt('sparkMemory', { value: or(f.formatPercent(lastOf(memSeries)), t.unavailableValue) })}
           />
-          <KeyValueList
-            items={[
-              { label: t.memAvailable, value: f.formatBytes(s.memory.available_bytes), mono: true },
-              {
-                label: t.memSwap,
-                mono: true,
-                testid: 'swap',
-                value:
-                  s.memory.swap_total_bytes === null || s.memory.swap_used_bytes === null || s.memory.swap_total_bytes === 0
-                    ? t.memSwapNone
-                    : fmt('memUsedOf', { used: f.formatBytes(s.memory.swap_used_bytes) ?? '', total: f.formatBytes(s.memory.swap_total_bytes) ?? '' }),
-              },
-            ]}
-          />
+          <Meter value={s.memory.total_bytes === null || s.memory.used_bytes === null ? null : memoryUsedPercent(s)} label={t.memUsed} />
+          </div>
         </Card>
 
-        <Card id="storage" title={t.storageHeading} icon="drive" tile {stale}>
+        <Card id="storage" title={t.storageHeading} tile {stale}>
           {#if s.storage.length === 0}
             <EmptyState compact icon="info" title={t.storageNone} titleTestid="no-storage" />
           {:else}
             {@const main = systemDisk(s.storage)!}
-            <div class="stack-sm" data-testid="storage-{main.mount_point}">
-              <p class="metric num">{f.formatPercent(main.used_percent)}</p>
-              <Meter value={main.used_percent} level={barLevel(main.used_percent)} label="{t.storageHeading} {main.mount_point}" />
+            <div class="stack-sm main-disk" data-testid="storage-{main.mount_point}">
+              <p class="metric num"><MetricValue text={f.formatPercent(main.used_percent) ?? ''} /></p>
               <p class="line caption">
-                <strong class="num truncate" title={main.mount_point}>{main.mount_point}</strong>
+                <strong class="truncate" title={main.mount_point}>{main.mount_point}</strong>
                 <span class="secondary">
                   {fmt('storageUsedOf', { used: f.formatBytes(main.used_bytes) ?? '', total: f.formatBytes(main.total_bytes) ?? '' })}
                 </span>
               </p>
+              <Meter value={main.used_percent} level={barLevel(main.used_percent)} label="{t.storageHeading} {main.mount_point}" />
             </div>
             {#if s.storage.length > 1}
-              <ul class="rows">
+              <ul class="rows others">
                 {#each s.storage.filter((d) => d !== main) as disk (disk.mount_point)}
                   <li class="stack-sm" data-testid="storage-{disk.mount_point}">
                     <div class="line">
-                      <strong class="num truncate" title={disk.mount_point}>{disk.mount_point}</strong>
-                      <span class="num">{f.formatPercent(disk.used_percent)}</span>
+                      <strong class="truncate" title={disk.mount_point}>{disk.mount_point}</strong>
+                      <span>{f.formatPercent(disk.used_percent)}</span>
                     </div>
                     <Meter value={disk.used_percent} level={barLevel(disk.used_percent)} label="{t.storageHeading} {disk.mount_point}" />
                     <span class="secondary caption">
@@ -328,13 +335,13 @@
           {/if}
         </Card>
 
-        <Card id="temperature" title={t.tempHeading} icon="thermometer" tile {stale}>
+        <Card id="temperature" title={t.tempHeading} tile {stale}>
           {#if s.temperatures.length === 0}
             <EmptyState compact icon="info" title={t.tempNone} titleTestid="no-sensors" />
           {:else}
             {@const main = mainSensor(s.temperatures)!}
             <p class="metric num" class:missing={main.celsius === null} data-testid="temperature-{main.id}">
-              {main.celsius === null ? t.unavailableValue : f.formatCelsius(main.celsius)}
+              {#if main.celsius === null}{t.unavailableValue}{:else}<MetricValue text={f.formatCelsius(main.celsius) ?? ''} />{/if}
             </p>
             <p class="caption secondary truncate" title={sensorName(main)}>{sensorName(main)}</p>
             {#if s.temperatures.length > 1}
@@ -351,12 +358,6 @@
                 {/each}
               </ul>
             {/if}
-            <Sparkline
-              values={tempSeries}
-              min={tempRange.min}
-              max={tempRange.max}
-              label={fmt('sparkTemperature', { value: or(f.formatCelsius(lastOf(tempSeries)), t.unavailableValue) })}
-            />
             <details>
               <summary>{t.technicalDetails}</summary>
               <div class="details-body">
@@ -368,6 +369,14 @@
                 />
               </div>
             </details>
+            <div class="graphs">
+            <Sparkline
+              values={tempSeries}
+              min={tempRange.min}
+              max={tempRange.max}
+              label={fmt('sparkTemperature', { value: or(f.formatCelsius(lastOf(tempSeries)), t.unavailableValue) })}
+            />
+            </div>
           {/if}
         </Card>
       </div>
@@ -376,8 +385,8 @@
       <div class="grid-box">
       <div class="pair">
         <Card id="device" title={t.deviceTitle} icon="device" {stale}>
-          <KeyValueList items={deviceItems(s, device)} />
-          <p><a href="#/device" data-testid="device-page-link">{t.sumDeviceLink}</a></p>
+          <KeyValueList items={deviceItems(s, device)} lined />
+          <p class="card-link"><a href="#/device" data-testid="device-page-link">{t.sumDeviceLink}</a></p>
         </Card>
 
         <Card id="network" title={t.netHeading} icon="network" {stale}>
@@ -405,6 +414,7 @@
                     {/each}
                   </p>
                   <KeyValueList
+                    lined
                     items={[
                       { label: t.netRx, value: rateText(rate?.rx), mono: true, testid: 'rx-' + nic.name },
                       { label: t.netTx, value: rateText(rate?.tx), mono: true, testid: 'tx-' + nic.name },
@@ -434,10 +444,10 @@
             <!-- Task N0 (ORB-NET-001): read every 30 s like the addresses; dimmed with the card when old. -->
             <section class="stack-sm" aria-labelledby="routing-heading" data-testid="routing">
               <h3 id="routing-heading" class="subheading">{t.netRoutingHeading}</h3>
-              <KeyValueList items={routingItems(s.routing)} />
+              <KeyValueList items={routingItems(s.routing)} lined />
             </section>
           {/if}
-          <p><a href="#/network" data-testid="net-page-link">{t.netPageLink}</a></p>
+          <p class="card-link"><a href="#/network" data-testid="net-page-link">{t.netPageLink}</a></p>
         </Card>
         <PluginParts point="dashboard.card" />
       </div>
@@ -476,16 +486,66 @@
     }
   }
 
+  /* The big number of a tile: the text face with equal-width digits. */
   .metric {
-    font-size: var(--text-2xl);
-    font-weight: var(--weight-bold);
-    line-height: var(--leading-tight);
+    font-family: var(--font-sans);
+    line-height: var(--leading-snug);
     overflow-wrap: anywhere;
   }
 
-  .metric-text {
-    font-size: var(--text-xl);
-    padding-block: 0.3rem;
+  /* The facts of a tile read as one short line, not as a table. */
+  .facts {
+    font-size: var(--text-sm);
+  }
+
+  .facts :global(.kv) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-4);
+  }
+
+  .facts :global(.row) {
+    justify-content: flex-start;
+    column-gap: var(--space-1);
+  }
+
+  .facts :global(dd) {
+    text-align: start;
+    font-weight: var(--weight-medium);
+  }
+
+  /* The line of the last minutes and the bar sit at the foot of the tile, level with each other. */
+  .graphs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    margin-top: auto;
+  }
+
+  /* The bar of the system file system stands at the foot of its tile, level with the others. */
+  .main-disk {
+    display: contents;
+  }
+
+  .main-disk :global(.meter) {
+    order: 1;
+    margin-top: auto;
+  }
+
+  .others {
+    font-size: var(--text-sm);
+  }
+
+  .card-link a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-min);
+    font-weight: var(--weight-semibold);
+    text-decoration: none;
+  }
+
+  .card-link a:hover {
+    text-decoration: underline;
   }
 
   .missing {
