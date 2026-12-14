@@ -68,7 +68,8 @@ type pluginEntry struct {
 	Reason   string `json:"reason,omitempty"`
 	Failures int    `json:"failures"`
 	// Contributions are the extension points the core shows for an active
-	// plugin (empty otherwise).
+	// plugin, and for a failed one, whose parts show the error state with a
+	// link to the page "Erweiterungen" (contract 6); empty otherwise.
 	Contributions []contribution `json:"contributions"`
 	// Texts are the plugin's locale files (de, en), at most 64 KiB each
 	// (contract C-7): the renderer resolves the plugin's keys with them.
@@ -102,7 +103,7 @@ func (a *pluginsAPI) entry(p pluginhost.Plugin) pluginEntry {
 	}
 	m := p.Manifest
 	e.Version, e.NameKey, e.Summary, e.Texts = m.Version, m.NameKey, m.SummaryKey, m.Texts
-	if p.State == pluginhost.StateActive || p.State == pluginhost.StateNeedsApproval {
+	if p.State == pluginhost.StateActive || p.State == pluginhost.StateNeedsApproval || p.State == pluginhost.StateFailed {
 		admin := a.h.ActionNeedsGrant(p.ID)
 		for _, c := range m.Contributions {
 			if c.Point == contract.PointProvider {

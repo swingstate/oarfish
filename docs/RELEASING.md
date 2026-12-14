@@ -448,8 +448,6 @@ These texts go into the release notes with `gh release edit` after the release w
 
 These texts go into the release notes with `gh release edit` after the release workflow (AGENT_RULES 10.8), for `<TAG>`, the first release of step G8.3 ([ADR 0015 A5](adr/0015-plugin-system.md#amendment-a5-g83-as-implemented), D-C124). Keep the meaning; replace `<TAG>` with the tag the owner confirmed. The release changes the broker (the argument list of `plugin.run`) and no unit file, so a device on the release before it updates from the update page with the second confirmation of the privileged parts and needs no installer run (read from the code and the unit comparison, ADR 0010 A20; not yet run on a device when this was written). Before publishing, update the "Not verified" paragraph with what has been checked on a device by then.
 
-The second release of G8.3 is made from the results pull request with the component set unchanged (D-C124 item 6); its notes are the short block at the end of this section.
-
 **English**
 
 > **Update from the update page.** On a device with `v0.1.0-alpha.21`, the update page offers `<TAG>`. Because the release also replaces a privileged part of Oarfish (the privilege broker), the page asks for a second confirmation before it installs. No installer run is needed. Your settings and your account are kept.
@@ -478,11 +476,37 @@ The second release of G8.3 is made from the results pull request with the compon
 >
 > Nicht verifiziert: Zum Zeitpunkt dieses Textes wurde das Update von `v0.1.0-alpha.21` auf dieses Release auf keinem Gerät ausgeführt. Die Erweiterungen sind durch Tests geprüft; die Geräteprüfungen des Schritts G8.3 stehen in ADR 0015, Nachtrag A5. Ubuntu Server (systemd 255) ist nicht qualifiziert.
 
-**Second release of G8.3** (from the results pull request; replace `<TAG>` and `v0.1.0-alpha.21`, and name what the device checks found):
+The second release of G8.3 has its own section below.
 
-> **English.** This release (`<TAG>`) records the device checks of the extensions and changes no privileged part: on a device with `<G83>` the update page installs it without a second confirmation.
+## Release notes for the G8.3 results release
+
+These texts go into the release notes with `gh release edit` after the release workflow (AGENT_RULES 10.8), for `<TAG>`, the second release of step G8.3, made from its results pull request with component set 3 unchanged (D-C124 item 6; ADR 0015 [A5](adr/0015-plugin-system.md#amendment-a5-g83-as-implemented)). Keep the meaning; replace `<TAG>` with the tag the owner confirmed. The release changes no privileged part, so a device on `v0.1.0-alpha.22` updates from the update page without the second confirmation (read from the component set; not yet run on a device when this was written). Before publishing, update the "Not verified" paragraph with what has been checked on a device by then.
+
+**English**
+
+> **Update from the update page.** On a device with `v0.1.0-alpha.22`, the update page offers `<TAG>` and installs it without a second confirmation: no privileged part of Oarfish changes. No installer run is needed.
 >
-> **Deutsch.** Dieses Release (`<TAG>`) hält die Geräteprüfungen der Erweiterungen fest und ändert keinen privilegierten Teil: Auf einem Gerät mit `<G83>` installiert die Update-Seite es ohne zweite Nachfrage.
+> What changes:
+>
+> - **Extensions checked on a device.** The extensions of `v0.1.0-alpha.22` were checked on a Raspberry Pi Zero 2 W with Raspberry Pi OS: every place an extension can appear, a hanging and a crashing extension, the emergency switch, and removal with its data.
+> - **Fix.** An extension that failed three times now keeps its parts and its page, each with "failed" and a link to the page "Extensions". Before, they disappeared.
+> - **Fix.** While the emergency switch is set, no part of an extension is shown. Before, its parts showed an error.
+> - **Fix.** The installation dialog names the operating systems by their names, and an action of an extension no longer shows the extension's name twice.
+>
+> Not verified: Ubuntu Server (systemd 255) is not qualified; the extensions on the Ubuntu card, and the update to this release with an extension active, are checked after publication.
+
+**German**
+
+> **Update über die Update-Seite.** Auf einem Gerät mit `v0.1.0-alpha.22` bietet die Update-Seite `<TAG>` an und installiert es ohne zweite Nachfrage: Kein privilegierter Teil von Oarfish ändert sich. Der Installer ist nicht nötig.
+>
+> Was sich ändert:
+>
+> - **Erweiterungen auf einem Gerät geprüft.** Die Erweiterungen von `v0.1.0-alpha.22` wurden auf einem Raspberry Pi Zero 2 W mit Raspberry Pi OS geprüft: jede Stelle, an der eine Erweiterung erscheinen kann, eine hängende und eine abstürzende Erweiterung, der Notschalter und das Entfernen mit ihren Daten.
+> - **Korrektur.** Eine Erweiterung, die dreimal ausgefallen ist, behält jetzt ihre Teile und ihre Seite, jeweils mit „fehlgeschlagen“ und einem Link zur Seite „Erweiterungen“. Vorher verschwanden sie.
+> - **Korrektur.** Solange der Notschalter gesetzt ist, wird kein Teil einer Erweiterung gezeigt. Vorher zeigten ihre Teile einen Fehler.
+> - **Korrektur.** Der Installationsdialog nennt die Betriebssysteme mit ihrem Namen, und eine Aktion einer Erweiterung zeigt den Namen der Erweiterung nicht mehr doppelt.
+>
+> Nicht verifiziert: Ubuntu Server (systemd 255) ist nicht qualifiziert; die Erweiterungen auf der Ubuntu-Karte und das Update auf dieses Release mit einer aktiven Erweiterung werden nach der Veröffentlichung geprüft.
 
 ## Verify a release manually
 

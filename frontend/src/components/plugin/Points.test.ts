@@ -90,6 +90,27 @@ describe('extension points (contract 2, table C-6)', () => {
     expect(viewCalls(f)).toHaveLength(0);
   });
 
+  it('keeps the parts of a failed plugin in place, each with the error state and the link (contract 6)', async () => {
+    const failed = { ...probeEntry(), state: 'failed' };
+    const f = stub([failed], () => json(ready));
+    await loadPlugins();
+    render(PluginParts, { point: 'section', page: 'device' });
+    expect(await screen.findByText(t.plgPartFailed)).toBeTruthy();
+    expect(screen.getByRole('link', { name: t.plgToPluginsPage }).getAttribute('href')).toBe('#/plugins');
+    expect(viewCalls(f)).toHaveLength(0);
+  });
+
+  it('shows no part at all while the emergency switch is set', async () => {
+    const f = stub([probeEntry()], () => json(ready), 'disabled');
+    await loadPlugins();
+    const { container } = render(PluginParts, { point: 'section', page: 'device' });
+    const actions = render(PluginObjectActions, { object: 'service', objectRef: 'ssh.service' });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(container.textContent?.trim()).toBe('');
+    expect(actions.container.textContent?.trim()).toBe('');
+    expect(viewCalls(f)).toHaveLength(0);
+  });
+
   it('shows at most four plugin parts in one place, then "Weitere Erweiterungen"', async () => {
     const many = ['aaaa', 'bbbb', 'cccc', 'dddd', 'eeee'].map((id) => ({ ...probeEntry(), id }));
     stub(many, () => json(ready));
@@ -119,6 +140,15 @@ describe('extension points (contract 2, table C-6)', () => {
     await fireEvent.click(button);
     expect(await screen.findByTestId('plg-probe-object-dialog')).toBeTruthy();
     await waitFor(() => expect(viewCalls(f)).toEqual(['/api/v1/plugins/view?id=probe&point=object.action&view=service&object=service&ref=ssh.service']));
+  });
+
+  it('names the plugin once when the label of an object action already names it', async () => {
+    const entry = probeEntry();
+    entry.texts = { ...entry.texts, de: { ...entry.texts?.de, 'plg.probe.action.service': 'In Probe zeigen' } };
+    stub([entry], () => json(ready));
+    await loadPlugins();
+    render(PluginObjectActions, { object: 'service', objectRef: 'ssh.service' });
+    expect(screen.getByRole('button', { name: 'In Probe zeigen' })).toBeTruthy();
   });
 
   it('keeps the Gerät page complete when the section hangs or fails', async () => {
@@ -151,6 +181,16 @@ describe('navigation with plugins (specification 7.2, contract 2.1)', () => {
     expect(within(nav).getByRole('link', { name: 'Probe' }).getAttribute('href')).toBe('#/x/probe/start');
     expect(await screen.findByRole('heading', { level: 1, name: 'Probe' })).toBeTruthy();
     expect(await screen.findByText('Bereit')).toBeTruthy();
+  });
+
+  it('keeps the plugin page of a failed plugin, with the error state and no start', async () => {
+    const f = stub([{ ...probeEntry(), state: 'failed' }], () => json(ready));
+    location.hash = '#/x/probe/start';
+    render(App);
+    const nav = await screen.findByRole('navigation', { name: t.navLabel });
+    expect(await within(nav).findByRole('link', { name: 'Probe' })).toBeTruthy();
+    expect(await screen.findByText(t.plgPartFailed)).toBeTruthy();
+    expect(viewCalls(f)).toHaveLength(0);
   });
 
   it('shows the first page for the address of an inactive plugin', async () => {

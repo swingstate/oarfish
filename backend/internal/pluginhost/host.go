@@ -447,7 +447,7 @@ func (h *Host) fail(id string, result audit.Result) {
 	}
 	h.mu.Unlock()
 	if h.cfg.Audit != nil {
-		h.cfg.Audit.Record(audit.Event{User: audit.NoUser, Action: audit.PluginFailed, Target: audit.PluginTarget(id), Result: result, CorrelationID: h.cfg.NewCID()})
+		h.cfg.Audit.Record(audit.Event{User: audit.NoUser, Plugin: id, Action: audit.PluginFailed, Target: audit.PluginTarget(id), Result: result, CorrelationID: h.cfg.NewCID()})
 	}
 }
 
