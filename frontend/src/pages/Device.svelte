@@ -4,6 +4,7 @@
   import Card from '../components/Card.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import HostCard from '../components/HostCard.svelte';
+  import PluginParts from '../components/plugin/PluginParts.svelte';
   import KeyValueList from '../components/KeyValueList.svelte';
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
@@ -150,6 +151,7 @@
     </Card>
 
     <HostCard />
+    <PluginParts point="section" page="device" />
   </div>
 
   <div class="actions">

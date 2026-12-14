@@ -67,6 +67,8 @@ describe('navigation groups (specification 7.2)', () => {
       ['activity', '#/activity', 'system'],
       ['update', '#/update', 'system'],
       ['settings', '#/settings', 'system'],
+      // only while a plugin fits this device: App.svelte leaves it out otherwise (G8.3)
+      ['plugins', '#/plugins', 'system'],
     ]);
   });
 });

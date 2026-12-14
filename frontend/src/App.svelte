@@ -5,6 +5,7 @@
   import EmptyState from './components/EmptyState.svelte';
   import UpdateNotice from './components/UpdateNotice.svelte';
   import UserMenu from './components/UserMenu.svelte';
+  import Lazy from './components/plugin/Lazy.svelte';
   import Login from './pages/Login.svelte';
   import PowerStatus from './pages/PowerStatus.svelte';
   import Setup from './pages/Setup.svelte';
@@ -13,6 +14,7 @@
   import { fetchSession, logout, onSessionLost, sessionUser, type SessionInfo } from './lib/session';
   import { onPowerAccepted, type PowerAction } from './lib/power';
   import type { NavItem } from './lib/ui';
+  import { contributions, forgetPlugins, loadPlugins, parsePluginHash, pluginName, pluginNav, pluginsOverview } from './lib/plugins.svelte';
   import { routeFromHash, routes } from './routes';
 
   // Nothing of the app is shown before the session state is known (ADR 0009):
@@ -24,7 +26,7 @@
   let loginNotice = $state<'expired' | 'loggedOut' | null>(null);
   let username = $state('');
   let loggingOut = $state(false);
-  let route = $state(routeFromHash(location.hash));
+  let hash = $state(location.hash);
   // After an accepted reboot or shutdown (ADR 0011 B6) the status view replaces
   // the shell for good: no navigation, no page and no request except /healthz.
   let power = $state<PowerAction | null>(null);
@@ -33,6 +35,8 @@
     if (session.state === 'authenticated') {
       username = session.username ?? '';
       phase = 'app';
+      // From memory: this starts no plugin (ADR 0015 P6).
+      void loadPlugins();
     } else {
       phase = session.state === 'setup_required' ? 'setup' : 'login';
     }
@@ -60,16 +64,18 @@
     loggingOut = false;
     loginNotice = 'loggedOut';
     username = '';
+    forgetPlugins();
     phase = 'login';
   }
 
   onMount(() => {
-    const onHash = () => (route = routeFromHash(location.hash));
+    const onHash = () => (hash = location.hash);
     window.addEventListener('hashchange', onHash);
     // A 401 from any request, or the end of the event stream's session, comes
     // back here once; the page that saw it is unmounted with the app.
     const stop = onSessionLost((reason) => {
       username = '';
+      forgetPlugins();
       if (reason === 'setup_required') {
         phase = 'setup';
       } else {
@@ -86,10 +92,26 @@
     };
   });
 
-  // A derived list: the labels follow the chosen language.
-  const items = $derived<NavItem[]>(
-    routes.filter((r) => r.nav !== false).map((r) => ({ id: r.id, href: r.path, label: t[r.labelKey], icon: r.icon, group: r.group })),
-  );
+  // The page "Erweiterungen" exists only while a plugin fits this device
+  // (specification 7.2); a plugin's page only while the plugin is active
+  // (contract 2.1). An address of a page that does not exist shows the first page.
+  const anyPlugin = $derived(pluginsOverview()?.any_available === true);
+  const coreRoutes = $derived(routes.filter((r) => r.id !== 'plugins' || anyPlugin));
+  const pluginView = $derived.by(() => {
+    const target = parsePluginHash(hash);
+    if (!target) return null;
+    const found = contributions('page', (c) => c.view !== undefined).find(({ plugin }) => plugin.id === target.id);
+    return found ? { plugin: found.plugin, view: target.view } : null;
+  });
+  const route = $derived(routeFromHash(hash, coreRoutes));
+
+  // A derived list: the labels follow the chosen language. Plugin pages come
+  // after the core entries of their group, plugins in the order of their id.
+  const items = $derived<NavItem[]>([
+    ...coreRoutes.filter((r) => r.nav !== false).map((r) => ({ id: r.id, href: r.path, label: t[r.labelKey], icon: r.icon, group: r.group })),
+    ...pluginNav().map((p) => ({ ...p, icon: 'info' as const })),
+  ]);
+  const currentId = $derived(pluginView ? 'x-' + pluginView.plugin.id : route.id);
   const accountRoute = routes.find((r) => r.id === 'account')!;
 
   const title = $derived(
@@ -98,7 +120,9 @@
       : power === 'poweroff'
         ? t.pwrStatusPoweroff
         : phase === 'app'
-          ? t[route.labelKey]
+          ? pluginView
+            ? pluginName(pluginView.plugin)
+            : t[route.labelKey]
           : phase === 'setup'
             ? t.setupTitle
             : phase === 'login'
@@ -115,12 +139,18 @@
     <PowerStatus action={power} />
   </AuthShell>
 {:else if phase === 'app'}
-  <AppShell {items} current={route.id}>
+  <AppShell {items} current={currentId}>
     {#snippet account()}
       <UserMenu username={username || (sessionUser() ?? '')} accountHref={accountRoute.path} current={route.id === 'account'} onLogout={signOut} busy={loggingOut} />
     {/snippet}
     <UpdateNotice />
-    <route.component />
+    {#if pluginView}
+      {#key pluginView.plugin.id}
+        <Lazy name="PluginPage" props={{ plugin: pluginView.plugin, view: pluginView.view }} />
+      {/key}
+    {:else}
+      <route.component />
+    {/if}
   </AppShell>
 {:else}
   <AuthShell>

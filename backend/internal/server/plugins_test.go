@@ -180,7 +180,7 @@ func TestPluginDetail(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &d); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.Capabilities) != 1 || !d.Capabilities[0].Granted || d.Capabilities[0].ReasonKey == "" || d.Diagnostic == nil || d.Diagnostic.State != "ready" || d.HostRead != "unavailable" {
+	if len(d.Capabilities) != 1 || !d.Capabilities[0].Granted || d.Capabilities[0].ReasonKey == "" || d.Diagnostic == nil || d.Diagnostic.State != "ready" || !d.DiagnosticProvided || d.HostRead != "unavailable" {
 		t.Fatalf("%+v", d)
 	}
 	fake.state = pluginhost.StateAvailable

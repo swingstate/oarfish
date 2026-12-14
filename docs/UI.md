@@ -1253,6 +1253,96 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `setErrUnavailable` | Die Einstellungen sind zurzeit nicht verfügbar. | The settings are not available at the moment. |
 | `setErrNetwork` | Oarfish antwortet nicht. Laden Sie die Seite neu und prüfen Sie den Stand. | Oarfish does not answer. Reload the page and check the state. |
 | `setErrUnknown` | Das hat nicht geklappt. Laden Sie die Seite neu. | That did not work. Reload the page. |
+| `navPlugins` | Erweiterungen | Extensions |
+| `plgIntro` | Erweiterungen fügen Oarfish Funktionen hinzu. Oarfish arbeitet auch ohne sie. | Extensions add functions to Oarfish. Oarfish also works without them. |
+| `plgLoading` | Die Erweiterungen werden gelesen … | Reading the extensions … |
+| `plgLoadError` | Die Erweiterungen konnten nicht geladen werden. | The extensions could not be loaded. |
+| `plgReload` | Neu laden | Reload |
+| `plgDisabled` | Erweiterungen sind abgeschaltet | Extensions are switched off |
+| `plgDisabledHint` | Auf dem Gerät ist der Notschalter gesetzt. Oarfish startet keine Erweiterung, bis er entfernt ist. Oarfish selbst arbeitet normal weiter. | The emergency switch is set on the device. Oarfish starts no extension until it is removed. Oarfish itself keeps working as usual. |
+| `plgUnreachable` | Erweiterungen sind nicht erreichbar | Extensions cannot be reached |
+| `plgUnreachableHint` | Der Dienst für Systemänderungen antwortet nicht. Oarfish startet keine Erweiterung. Prüfen Sie die Installation von Oarfish auf dem Gerät. | The service for system changes does not answer. Oarfish starts no extension. Check the installation of Oarfish on the device. |
+| `plgNone` | Für dieses Gerät gibt es keine Erweiterung. | There is no extension for this device. |
+| `plgListHeading` | Verfügbare Erweiterungen | Available extensions |
+| `plgVersion` | Version | Version |
+| `plgPublisher` | Herausgeber | Publisher |
+| `plgStateLabel` | Zustand | State |
+| `plgFailures` | Fehler in den letzten 10 Minuten | Failures in the last 10 minutes |
+| `plgDiagnostic` | Selbsttest | Self-test |
+| `plgDiagnosticReady` | Bereit | Ready |
+| `plgDiagnosticNone` | Antwortet nicht | Does not answer |
+| `plgDetails` | Einzelheiten | Details |
+| `plgInstall` | Installieren … | Install … |
+| `plgApprove` | Rechte bestätigen … | Confirm permissions … |
+| `plgActivate` | Einschalten | Turn on |
+| `plgDeactivate` | Ausschalten | Turn off |
+| `plgRemove` | Entfernen … | Remove … |
+| `plgRetry` | Erneut versuchen | Try again |
+| `plgOpenPage` | Seite der Erweiterung öffnen | Open the extension page |
+| `plgDone` | Erledigt. | Done. |
+| `plgCancel` | Abbrechen | Cancel |
+| `plgClose` | Schließen | Close |
+| `plgDialogInstall` | {name} installieren | Install {name} |
+| `plgDialogApprove` | Rechte von {name} bestätigen | Confirm the permissions of {name} |
+| `plgDialogPurpose` | Zweck | Purpose |
+| `plgDialogPlatforms` | Passt zu | Fits |
+| `plgDialogCaps` | Diese Rechte braucht die Erweiterung | The extension needs these permissions |
+| `plgDialogReason` | Begründung der Erweiterung: {reason} | Reason given by the extension: {reason} |
+| `plgDialogPackages` | Systempakete | System packages |
+| `plgDialogNoPackages` | Keine. Die Erweiterung installiert nichts auf dem System. | None. The extension installs nothing on the system. |
+| `plgDialogEffects` | Was sich am Gerät ändert | What changes on the device |
+| `plgDialogNoEffects` | Nichts außerhalb des eigenen Datenordners der Erweiterung. | Nothing outside the extension’s own data folder. |
+| `plgDialogHost` | Was die Erweiterung auf dem Gerät vorfindet | What the extension finds on the device |
+| `plgDialogNoHost` | Die Erweiterung liest keine Angaben zum Host. | The extension reads no host facts. |
+| `plgDialogHostUnknown` | Die Angaben zum Host konnten nicht gelesen werden. Unbekannt heißt nicht „nicht vorhanden“. | The host facts could not be read. Unknown does not mean “not there”. |
+| `plgDialogData` | Daten | Data |
+| `plgDialogDataLine` | Die Erweiterung speichert höchstens {size} in ihrem eigenen Datenordner. | The extension stores at most {size} in its own data folder. |
+| `plgDialogRemoval` | Beim Entfernen | On removal |
+| `plgDialogRemovalLine` | Die Daten der Erweiterung werden gelöscht, wenn Sie es nicht anders wählen. | The data of the extension is deleted unless you choose otherwise. |
+| `plgDialogRemovalPackages` | Systempakete bleiben installiert. | System packages stay installed. |
+| `plgDialogAdmin` | Dafür ist der Administrationsmodus nötig. | This needs the administration mode. |
+| `plgConfirmInstall` | Installieren | Install |
+| `plgConfirmApprove` | Bestätigen | Confirm |
+| `plgRemoveTitle` | {name} entfernen | Remove {name} |
+| `plgRemoveText` | Die Erweiterung wird ausgeschaltet und entfernt. Oarfish selbst bleibt unverändert. | The extension is turned off and removed. Oarfish itself stays unchanged. |
+| `plgRemoveData` | Daten der Erweiterung löschen | Delete the data of the extension |
+| `plgRemoveDataHelp` | Ohne Haken bleiben die Daten auf dem Gerät und sind bei einer neuen Installation wieder da. | Without the tick the data stays on the device and is back after a new installation. |
+| `plgConfirmRemove` | Entfernen | Remove |
+| `plgErrAdmin` | Dafür ist der Administrationsmodus nötig. Es wurde nichts geändert. | This needs the administration mode. Nothing was changed. |
+| `plgErrUnavailable` | Erweiterungen sind zurzeit nicht verfügbar. | Extensions are not available at the moment. |
+| `plgErrNetwork` | Oarfish antwortet nicht. Laden Sie die Seite neu und prüfen Sie den Stand. | Oarfish does not answer. Reload the page and check the state. |
+| `plgErrBusy` | Gerade arbeiten zwei Erweiterungen. Versuchen Sie es in einigen Sekunden erneut. | Two extensions are at work right now. Try again in a few seconds. |
+| `plgErrRate` | Erweiterungen wurden zu oft gestartet. Versuchen Sie es in einigen Sekunden erneut. | Extensions were started too often. Try again in a few seconds. |
+| `plgErrUnknown` | Das hat nicht geklappt. Laden Sie die Seite neu; der Zustand dort ist aktuell. | That did not work. Reload the page; the state shown there is current. |
+| `plgFrameLine` | Erweiterung: {name} | Extension: {name} |
+| `plgPartLoading` | Wird geladen … | Loading … |
+| `plgPartError` | Die Erweiterung hat nicht richtig geantwortet. Oarfish selbst ist davon nicht betroffen. | The extension did not answer properly. Oarfish itself is not affected. |
+| `plgPartFailed` | Die Erweiterung ist fehlgeschlagen. | The extension has failed. |
+| `plgPartUnavailable` | Nicht verfügbar | Not available |
+| `plgToPluginsPage` | Zur Seite Erweiterungen | To the page Extensions |
+| `plgMore` | Weitere Erweiterungen | More extensions |
+| `plgMoreActions` | Weitere Aktionen | More actions |
+| `plgActionOf` | {label} (Erweiterung {name}) | {label} (extension {name}) |
+| `plgSettingsArea` | Erweiterungen | Extensions |
+| `plgSecretLine` | Dieses Feld gehört zur Erweiterung {name}. | This field belongs to the extension {name}. |
+| `plgLeaveTitle` | Sie verlassen Oarfish | You are leaving Oarfish |
+| `plgLeaveText` | Die Erweiterung {name} verweist auf diese Adresse: | The extension {name} points to this address: |
+| `plgLeaveHint` | Die Adresse öffnet sich in einem neuen Tab. Oarfish gibt ihr nichts mit. | The address opens in a new tab. Oarfish gives it nothing. |
+| `plgLeaveOpen` | Adresse öffnen | Open the address |
+| `plgCopy` | Kopieren | Copy |
+| `plgCopied` | Kopiert | Copied |
+| `plgLoadMore` | Weitere laden | Load more |
+| `plgPlanTitle` | Das wird geändert | This will change |
+| `plgConfirmTitle` | Aktion bestätigen | Confirm the action |
+| `plgConfirmFrom` | Hinweis der Erweiterung {name}: | Note of the extension {name}: |
+| `plgConfirmRun` | Ausführen | Run |
+| `plgActionFailed` | Die Aktion hat nicht geklappt. Oarfish selbst ist davon nicht betroffen. | The action did not work. Oarfish itself is not affected. |
+| `plgFieldRequired` | Füllen Sie dieses Feld aus. | Fill in this field. |
+| `plgFieldTooLong` | Höchstens {n} Zeichen. | At most {n} characters. |
+| `plgFieldRange` | Eine ganze Zahl von {min} bis {max}. | A whole number from {min} to {max}. |
+| `plgFieldNumber` | Eine ganze Zahl. | A whole number. |
+| `plgFieldPattern` | Diese Eingabe passt nicht zur erwarteten Form. | This entry does not have the expected form. |
+| `plgReadAt` | Gelesen um {time} | Read at {time} |
 
 ## Text rules
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PluginObjectActions from './plugin/PluginObjectActions.svelte';
   import { fmt, has, msg, t } from '../lib/i18n';
   import type { Alert, AlertMessage } from '../lib/metrics';
   import { levelIcon, levelTone } from '../lib/ui';
@@ -30,6 +31,7 @@
         <dd>{text(alert.next_step)}</dd>
       </div>
     </dl>
+    <PluginObjectActions object="alert" objectRef={alert.id} />
   </div>
 </li>
 

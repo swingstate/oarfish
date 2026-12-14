@@ -153,12 +153,23 @@ type capabilityEntry struct {
 	Granted   bool   `json:"granted"`
 }
 
+type detailPlatforms struct {
+	Arch       []string `json:"arch"`
+	OSAdapters []string `json:"os_adapters"`
+	Boards     []string `json:"boards"`
+	Requires   []string `json:"requires"`
+}
+
 type pluginDetail struct {
-	SchemaVersion int               `json:"schema_version"`
-	Plugin        pluginEntry       `json:"plugin"`
-	Publisher     string            `json:"publisher,omitempty"`
-	Sandbox       string            `json:"sandbox,omitempty"`
-	StateMaxBytes int               `json:"state_max_bytes,omitempty"`
+	SchemaVersion int             `json:"schema_version"`
+	Plugin        pluginEntry     `json:"plugin"`
+	Publisher     string          `json:"publisher,omitempty"`
+	Sandbox       string          `json:"sandbox,omitempty"`
+	StateMaxBytes int             `json:"state_max_bytes,omitempty"`
+	Platforms     detailPlatforms `json:"platforms"`
+	// KeepsPackages: removing the plugin leaves its system packages
+	// installed (none for probe).
+	KeepsPackages bool              `json:"keeps_packages"`
 	Capabilities  []capabilityEntry `json:"capabilities"`
 	Packages      []string          `json:"packages"`
 	HostSoftware  []string          `json:"host_software"`
@@ -172,6 +183,9 @@ type pluginDetail struct {
 	// shown on this entry only (D-C124 item 3); null when the plugin does not
 	// provide it or is not active.
 	Diagnostic *pluginhost.DiagnosticState `json:"diagnostic"`
+	// DiagnosticProvided: the manifest provides diagnostic.probe, so a null
+	// answer of an active plugin is "Antwortet nicht" (contract table C-6).
+	DiagnosticProvided bool `json:"diagnostic_provided"`
 }
 
 // detail answers GET /api/v1/plugins/detail?id=: what the install dialog of
@@ -193,7 +207,9 @@ func (a *pluginsAPI) detail(w http.ResponseWriter, r *http.Request, _ *auth.Sess
 	d := pluginDetail{SchemaVersion: PluginsSchemaVersion, Plugin: a.entry(p), Capabilities: []capabilityEntry{},
 		Packages: []string{}, HostSoftware: []string{}, HostTouches: []string{}, Effects: []string{}, HostFacts: []hostFact{}, HostRead: "known"}
 	if m := p.Manifest; m != nil {
-		d.Publisher, d.Sandbox, d.StateMaxBytes = m.Publisher, m.Sandbox, m.StateMaxBytes
+		d.Publisher, d.Sandbox, d.StateMaxBytes, d.KeepsPackages = m.Publisher, m.Sandbox, m.StateMaxBytes, m.KeepsPackages
+		d.Platforms = detailPlatforms{Arch: nonNil(m.Platforms.Arch), OSAdapters: nonNil(m.Platforms.OSAdapters),
+			Boards: nonNil(m.Platforms.Boards), Requires: nonNil(m.Platforms.Requires)}
 		declared := []string{}
 		for _, c := range m.Capabilities {
 			granted := false
@@ -226,6 +242,7 @@ func (a *pluginsAPI) detail(w http.ResponseWriter, r *http.Request, _ *auth.Sess
 			if c.Point != contract.PointProvider || c.Contract != "diagnostic.probe" {
 				continue
 			}
+			d.DiagnosticProvided = true
 			if p.State != pluginhost.StateActive {
 				break
 			}
