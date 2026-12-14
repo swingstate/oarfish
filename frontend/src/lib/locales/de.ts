@@ -664,6 +664,11 @@ export const deUi = {
   pwrAfterPoweroff: 'Das Gerät antwortet nicht mehr. Nach dem Herunterfahren ist das erwartet.',
   // ---- Settings page and update notice (SET1) ----
   navSettings: 'Einstellungen',
+  themeHeading: 'Darstellung',
+  themeLight: 'Hell',
+  themeDark: 'Dunkel',
+  themeAuto: 'Automatisch',
+  themeHint: 'Automatisch folgt dem System. Die Wahl wird in diesem Browser gespeichert.',
   settingsTitle: 'Einstellungen',
   setLoading: 'Einstellungen werden geladen …',
   setLoadError: 'Die Einstellungen konnten nicht geladen werden.',

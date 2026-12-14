@@ -9,6 +9,7 @@
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import PluginParts from '../components/plugin/PluginParts.svelte';
+  import ThemeChoice from '../components/ThemeChoice.svelte';
   import { withAdmin } from '../lib/admin.svelte';
   import { formatDateTime } from '../lib/format';
   import { fmt, t } from '../lib/i18n';
@@ -264,6 +265,11 @@
           {#key message.seq}<FormMessage tone={message.tone} testid="lan-message"><p>{message.text}</p></FormMessage>{/key}
         {/if}
       {/if}
+    </Card>
+
+    <Card id="appearance" title={t.themeHeading} icon="settings">
+      <ThemeChoice />
+      <p class="secondary">{t.themeHint}</p>
     </Card>
 
     <Card id="language" title={t.langLabel} icon="user">

@@ -652,6 +652,11 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   pwrAfterPoweroff: 'The device no longer answers. After a shutdown this is expected.',
   // ---- Settings page and update notice (SET1) ----
   navSettings: 'Settings',
+  themeHeading: 'Appearance',
+  themeLight: 'Light',
+  themeDark: 'Dark',
+  themeAuto: 'Automatic',
+  themeHint: 'Automatic follows the system. The choice is kept in this browser.',
   settingsTitle: 'Settings',
   setLoading: 'Loading the settings …',
   setLoadError: 'The settings could not be loaded.',
