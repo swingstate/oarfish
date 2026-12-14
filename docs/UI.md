@@ -22,6 +22,7 @@ The tokens in this file are named and explicit on purpose. They are meant to be 
    - [Storage page](#storage-page-task-st1)
    - [Plugins](#plugins-renderer-extension-points-and-the-page-erweiterungen-g83)
    - [Settings page](#settings-page-step-set1)
+   - [Visual refresh](#visual-refresh-vr0-planned)
 6. [State and label texts](#state-and-label-texts)
 7. [Text rules](#text-rules)
 8. [Accessibility](#accessibility)
@@ -604,6 +605,17 @@ What a plugin contributes is drawn by the core with its own components (ADR 0015
 **The administration mode in the sidebar (SET1-FIX1).** Its button wraps inside the frame at the type size of the other buttons. Measured in headless Chrome with German texts at 320, 390, 960, 1024, 1280 and 1920 CSS pixels; seen as screenshots in light and dark.
 
 **Open point.** The switch of the update notice is only on the settings page. Whether the Update page should link to it is open; nothing changed.
+
+## Visual refresh (VR0, planned)
+
+**Status: design decided, not built.** Everything else in this file describes the code as it is.
+
+VR1 gives the interface a new look and adds a theme choice. It adds no function and no write path (D-C122, D-C125). It comes in two steps:
+
+- **VR1a:** tokens, shell and header, the theme choice "Hell", "Dunkel", "Automatisch", a shared confirmation dialog, Dashboard, sign-in and setup.
+- **VR1b:** the other pages and the plugin frames, one release and a device check.
+
+The design record is [`UI_REFRESH.md`](UI_REFRESH.md): the class of every mockup element, the token changes, the components, the pages, the API fields and the build plan. A VR1 step moves what it builds into the sections of this file.
 
 ## State and label texts
 

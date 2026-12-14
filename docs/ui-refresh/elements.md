@@ -117,7 +117,7 @@ Built file system meters, marks, further mounts and plugin parts stay.
 | N11 | Interface card WLAN: state | vr1 | VR1b | `network` | `Card` |
 | N12 | WLAN signal bars and word | vr1 | VR1b | `signal`; shown as words and value, not as bars | `pages/Network` |
 | N13 | WLAN frequency, chip, connected since | vr1 | LATER:after the MVP | Not read | — |
-| N14 | WLAN hardware address | vr1 | NEVER | Hardware addresses are never shown (privacy, [ADR 0008](../adr/0008-metrics-collector.md)) | — |
+| N14 | WLAN hardware address | vr1 | NEVER | Hardware addresses are never shown (privacy, [ADR 0008](../adr/0008-dashboard-metrics.md)) | — |
 | N15 | WLAN switch with 5-minute fallback dialog | — | LATER:after the MVP | Write function (ORB-NET-003) | — |
 | N16 | WLAN "networks …" and picker dialog | nach-mvp | LATER:after the MVP | Write function | — |
 | N17 | Bluetooth card, switch, pairing dialog | nach-mvp | LATER:after the MVP | No Bluetooth function | — |
