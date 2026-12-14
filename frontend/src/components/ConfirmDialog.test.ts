@@ -107,4 +107,18 @@ describe('ConfirmDialog', () => {
     expect(dialog().textContent?.trim()).toBe('');
     expect(document.activeElement).toBe(opener);
   });
+
+  it('waits for a disabled opener and takes the focus back when it is enabled again', async () => {
+    const opener = document.body.appendChild(document.createElement('button'));
+    opener.focus();
+    const { rerender } = render(ConfirmDialog, { props: props() });
+    await settle();
+    opener.disabled = true;
+    await rerender(props({ open: false }));
+    await settle();
+    expect(document.activeElement).not.toBe(opener);
+    opener.disabled = false;
+    await settle();
+    expect(document.activeElement).toBe(opener);
+  });
 });

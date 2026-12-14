@@ -45,11 +45,28 @@
       // Closed first: while a modal dialog is open the opener is inert.
       if (typeof element.close === 'function') element.close();
       else element.removeAttribute('open');
-      opener?.focus();
-      // An opener that was disabled while the dialog was open can take the focus after the next update.
-      if (opener && document.activeElement !== opener) void tick().then(() => opener.focus());
+      if (opener) giveBack(opener);
     };
   });
+
+  // A disabled opener cannot take the focus. It can be disabled until a request
+  // has ended (the button behind the password dialog), so the focus waits for
+  // it, as long as nobody has put the focus somewhere else meanwhile.
+  function giveBack(opener: HTMLElement): void {
+    opener.focus();
+    if (document.activeElement === opener) return;
+    void tick().then(() => {
+      opener.focus();
+      if (document.activeElement === opener || !opener.matches(':disabled')) return;
+      const observer = new MutationObserver(() => {
+        if (opener.matches(':disabled')) return;
+        observer.disconnect();
+        const at = document.activeElement;
+        if (!at || at === document.body || at instanceof HTMLDialogElement) opener.focus();
+      });
+      observer.observe(opener, { attributes: true, attributeFilter: ['disabled'] });
+    });
+  }
 
   function close(): void {
     if (!busy) onclose();
