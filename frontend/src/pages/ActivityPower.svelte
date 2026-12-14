@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import Card from '../components/Card.svelte';
+  import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import Notice from '../components/Notice.svelte';
   import { t } from '../lib/i18n';
   import { overLoopback } from '../lib/reach';
@@ -10,9 +11,8 @@
 
   // ADR 0011 B4, B6; ADR 0014 S3, S8; docs/UI.md, "Restart and shutdown". The
   // card reads GET /api/v1/power once on opening (for the broker's socket) and
-  // once each time the dialog opens (for the waiting actions). The dialog is a
-  // native modal dialog: the browser keeps the focus inside it; the focus goes
-  // to its title on opening and back to the button that opened it on closing;
+  // once each time the dialog opens (for the waiting actions). The dialog is the
+  // shared ConfirmDialog: the focus goes back to the button that opened it;
   // Escape and "Abbrechen" close it while no request runs. The click on the
   // confirm button is the one click of the action; it needs the administration
   // mode, and when that is not open the password dialog of the mode opens once
@@ -20,8 +20,7 @@
 
   let brokerAvailable = $state<boolean | null>(null);
 
-  let dialog: HTMLDialogElement | undefined = $state();
-  let titleEl: HTMLElement | undefined = $state();
+  let dialog: ReturnType<typeof ConfirmDialog> | undefined = $state();
   const openers: Partial<Record<PowerAction, HTMLButtonElement>> = $state({});
 
   let action = $state<PowerAction | null>(null);
@@ -48,45 +47,21 @@
     waiting = { state: 'ready', items: r.state.waiting };
   }
 
-  async function openDialog(a: PowerAction): Promise<void> {
+  function openDialog(a: PowerAction): void {
     if (action !== null || brokerAvailable === false) return;
     action = a;
     error = null;
-    const n = ++openSeq;
-    await tick();
-    if (dialog && typeof dialog.showModal === 'function') dialog.showModal();
-    else dialog?.setAttribute('open', '');
-    titleEl?.focus();
-    void readWaiting(n);
+    void readWaiting(++openSeq);
   }
 
-  async function closeDialog(): Promise<void> {
+  function closeDialog(): void {
     if (action === null || sending) return;
-    const opener = openers[action];
     error = null;
     action = null;
     openSeq++;
-    if (dialog && typeof dialog.close === 'function') dialog.close();
-    else dialog?.removeAttribute('open');
-    await tick();
-    opener?.focus();
   }
 
-  function onDialogKey(event: KeyboardEvent): void {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      void closeDialog();
-    }
-  }
-
-  function onCancel(event: Event): void {
-    // The browser's own Escape: closed the same way, or refused while a request runs.
-    event.preventDefault();
-    void closeDialog();
-  }
-
-  async function submit(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
+  async function submit(): Promise<void> {
     if (action === null || sending) return;
     const a = action;
     sending = true;
@@ -99,8 +74,6 @@
     if (r === null || !alive || (!r.ok && r.kind === 'session')) return; // cancelled in the dialog of the mode
     if (r.ok) {
       action = null;
-      if (dialog && typeof dialog.close === 'function') dialog.close();
-      else dialog?.removeAttribute('open');
       powerAccepted(a);
       return;
     }
@@ -108,7 +81,7 @@
     error = { text: e.text, seq: ++seq };
     if (r.kind === 'error' && r.code === 'unavailable') brokerAvailable = false;
     await tick();
-    titleEl?.focus();
+    dialog?.focusTitle();
   }
 
   onMount(() => {
@@ -129,74 +102,54 @@
     <Notice tone="warning" data-testid="pwr-broker-missing"><p>{t['pwrErr.unavailable']}</p></Notice>
   {/if}
   <div class="buttons">
-    <button type="button" bind:this={openers.reboot} disabled={brokerAvailable === false || action !== null} onclick={() => void openDialog('reboot')} data-testid="pwr-open-reboot"
+    <button type="button" bind:this={openers.reboot} disabled={brokerAvailable === false || action !== null} onclick={() => openDialog('reboot')} data-testid="pwr-open-reboot"
       >{t.pwrReboot}</button
     >
-    <button type="button" bind:this={openers.poweroff} disabled={brokerAvailable === false || action !== null} onclick={() => void openDialog('poweroff')} data-testid="pwr-open-poweroff"
+    <button type="button" bind:this={openers.poweroff} disabled={brokerAvailable === false || action !== null} onclick={() => openDialog('poweroff')} data-testid="pwr-open-poweroff"
       >{t.pwrPoweroff}</button
     >
   </div>
 </Card>
 
-<dialog bind:this={dialog} aria-labelledby="pwr-dialog-title" onkeydown={onDialogKey} oncancel={onCancel} data-testid="pwr-dialog">
-  {#if action !== null}
-    <div class="content">
-      <h2 id="pwr-dialog-title" tabindex="-1" bind:this={titleEl}>{title}</h2>
-      <p data-testid="pwr-body">{body}</p>
-      <p data-testid="pwr-tunnel">{overLoopback() ? t.pwrTunnel : t.pwrReconnect}</p>
-      <section aria-labelledby="pwr-waiting-heading" data-testid="pwr-waiting">
-        <h3 id="pwr-waiting-heading">{t.pwrWaitingHeading}</h3>
-        {#if waiting.state === 'loading'}
-          <p class="secondary" data-state="loading">{t.pwrWaitingLoading}</p>
-        {:else if waiting.state === 'error'}
-          <p data-state="error">{t.pwrWaitingError}</p>
-        {:else if waiting.items.length === 0}
-          <p data-state="none">{t.pwrWaitingNone}</p>
-        {:else}
-          <ul data-state="list">
-            {#each waiting.items as item, i (i)}<li data-kind={item.kind}>{waitingText(item)}</li>{/each}
-          </ul>
-        {/if}
-      </section>
-      <form novalidate onsubmit={(e) => void submit(e)}>
-        {#if error}
-          {#key error.seq}<p class="error" id="pwr-error" role="alert" data-testid="pwr-error">{error.text}</p>{/key}
-        {/if}
-        <div class="buttons">
-          <button type="button" onclick={() => void closeDialog()} disabled={sending} data-testid="pwr-cancel">{t.updCancel}</button>
-          <button type="submit" class="primary" disabled={sending} data-testid="pwr-confirm">{sending ? t.pwrWorking : confirmLabel}</button>
-        </div>
-      </form>
-    </div>
-  {/if}
-</dialog>
+<ConfirmDialog
+  bind:this={dialog}
+  id="pwr"
+  open={action !== null}
+  {title}
+  target={t.pwrTarget}
+  effect={body}
+  permission={t.pwrPermission}
+  fallback={overLoopback() ? t.pwrTunnel : t.pwrReconnect}
+  {confirmLabel}
+  busyLabel={t.pwrWorking}
+  danger={action === 'poweroff'}
+  busy={sending}
+  {error}
+  onconfirm={() => void submit()}
+  onclose={closeDialog}
+  returnFocus={action === null ? undefined : openers[action]}
+>
+  <section aria-labelledby="pwr-waiting-heading" data-testid="pwr-waiting">
+    <h3 id="pwr-waiting-heading">{t.pwrWaitingHeading}</h3>
+    {#if waiting.state === 'loading'}
+      <p class="secondary" data-state="loading">{t.pwrWaitingLoading}</p>
+    {:else if waiting.state === 'error'}
+      <p data-state="error">{t.pwrWaitingError}</p>
+    {:else if waiting.items.length === 0}
+      <p data-state="none">{t.pwrWaitingNone}</p>
+    {:else}
+      <ul data-state="list">
+        {#each waiting.items as item, i (i)}<li data-kind={item.kind}>{waitingText(item)}</li>{/each}
+      </ul>
+    {/if}
+  </section>
+</ConfirmDialog>
 
 <style>
   .buttons {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2) var(--space-3);
-  }
-
-  dialog {
-    width: min(36rem, calc(100vw - 2 * var(--space-4)));
-    max-height: calc(100vh - 2 * var(--space-4));
-    padding: 0;
-    color: var(--color-text);
-    background: var(--color-surface);
-    border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-md);
-  }
-
-  .content {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
-    padding: var(--space-5);
-  }
-
-  h2 {
-    font-size: var(--text-lg);
   }
 
   h3 {
@@ -210,22 +163,5 @@
 
   .secondary {
     color: var(--color-text-secondary);
-  }
-
-  form {
-    display: grid;
-    gap: var(--space-3);
-  }
-
-  .error {
-    font-size: var(--text-sm);
-    color: var(--color-critical-fg);
-    font-weight: var(--weight-medium);
-  }
-
-  @media (forced-colors: active) {
-    dialog {
-      border-color: CanvasText;
-    }
   }
 </style>

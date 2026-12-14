@@ -1,0 +1,131 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import { t } from '../lib/i18n';
+  import Dialog from './Dialog.svelte';
+
+  // One confirmation of an action that changes something (specification 7.1):
+  // what it affects, what it does, what it needs and what comes after. The
+  // texts are the caller's.
+  interface Props {
+    /** Prefix of the ids and test ids. */
+    id: string;
+    open?: boolean;
+    title: string;
+    target: string;
+    effect: string;
+    permission: string;
+    fallback: string;
+    confirmLabel: string;
+    /** Shown on the confirm button while the request runs. */
+    busyLabel: string;
+    /** The action cannot be taken back: the confirm button gets the danger frame. */
+    danger?: boolean;
+    busy?: boolean;
+    /** A new seq makes a new node, so the same sentence is announced again. */
+    error?: { text: string; seq: number } | null;
+    onconfirm: () => void;
+    onclose: () => void;
+    returnFocus?: HTMLElement;
+    /** Extra content between the facts and the buttons: a waiting list, a checkbox. */
+    children?: Snippet;
+  }
+  let {
+    id,
+    open = true,
+    title,
+    target,
+    effect,
+    permission,
+    fallback,
+    confirmLabel,
+    busyLabel,
+    danger = false,
+    busy = false,
+    error = null,
+    onconfirm,
+    onclose,
+    returnFocus,
+    children,
+  }: Props = $props();
+
+  let dialog: ReturnType<typeof Dialog> | undefined = $state();
+
+  export function focusTitle(): void {
+    dialog?.focusTitle();
+  }
+
+  function submit(event: SubmitEvent): void {
+    event.preventDefault();
+    if (!busy) onconfirm();
+  }
+</script>
+
+<Dialog bind:this={dialog} {id} {title} {open} {busy} {onclose} {returnFocus}>
+  <dl class="facts" data-testid="{id}-facts">
+    <div>
+      <dt>{t.confirmTarget}</dt>
+      <dd data-testid="{id}-target">{target}</dd>
+    </div>
+    <div>
+      <dt>{t.confirmEffect}</dt>
+      <dd data-testid="{id}-body">{effect}</dd>
+    </div>
+    <div>
+      <dt>{t.confirmPermission}</dt>
+      <dd data-testid="{id}-permission">{permission}</dd>
+    </div>
+    <div>
+      <dt>{t.confirmFallback}</dt>
+      <dd data-testid="{id}-tunnel">{fallback}</dd>
+    </div>
+  </dl>
+  {@render children?.()}
+  <form novalidate onsubmit={submit}>
+    {#if error}
+      {#key error.seq}<p class="error" id="{id}-error" role="alert" data-testid="{id}-error">{error.text}</p>{/key}
+    {/if}
+    <div class="buttons">
+      <button type="button" onclick={onclose} disabled={busy} data-testid="{id}-cancel">{t.updCancel}</button>
+      <button type="submit" class={danger ? 'danger' : 'primary'} disabled={busy} data-testid="{id}-confirm">{busy ? busyLabel : confirmLabel}</button>
+    </div>
+  </form>
+</Dialog>
+
+<style>
+  .facts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-surface-soft);
+    border-radius: var(--radius-md);
+  }
+
+  dt {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-secondary);
+  }
+
+  dd {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  form {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .error {
+    font-size: var(--text-sm);
+    color: var(--color-critical-fg);
+    font-weight: var(--weight-medium);
+  }
+</style>

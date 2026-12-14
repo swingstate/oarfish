@@ -6,7 +6,7 @@
   import KeyValueList from '../../KeyValueList.svelte';
   import Notice from '../../Notice.svelte';
   import PageHeader from '../../PageHeader.svelte';
-  import Dialog from './Dialog.svelte';
+  import Dialog from '../../Dialog.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { formatBytes } from '../../../lib/format';
   import { fmt, has, msg, t } from '../../../lib/i18n';
