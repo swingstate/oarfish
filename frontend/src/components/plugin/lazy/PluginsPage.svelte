@@ -183,7 +183,7 @@
         items={[
           { label: t.plgPublisher, value: d.publisher ? (has('plgPublisher.' + d.publisher) ? msg('plgPublisher.' + d.publisher) : d.publisher) : null },
           { label: t.plgVersion, value: p.version ?? null, mono: true },
-          { label: t.plgDialogPlatforms, value: [...d.platforms.arch, ...d.platforms.os_adapters].join(', '), mono: true },
+          { label: t.plgDialogPlatforms, value: [...d.platforms.arch, ...d.platforms.os_adapters.map((a) => (has('adapter.' + a) ? msg('adapter.' + a) : a))].join(', ') },
         ]}
       />
     </section>

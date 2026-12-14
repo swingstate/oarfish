@@ -146,6 +146,9 @@ func (a *fakeAudit) failures() int {
 	n := 0
 	for _, e := range a.ev {
 		if e.Action == audit.PluginFailed {
+			if e.Plugin == "" || audit.PluginTarget(e.Plugin) != e.Target {
+				panic("plugin_failed without its plugin: " + e.Plugin) // ADR 0009 A12
+			}
 			n++
 		}
 	}

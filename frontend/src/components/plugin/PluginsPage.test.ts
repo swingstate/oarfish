@@ -60,6 +60,9 @@ describe('page "Erweiterungen" (specification 7.2, 7.3)', () => {
     expect(within(dialog).getByRole('heading', { level: 2, name: fmt('plgDialogInstall', { name: 'Probe' }) })).toBeTruthy();
     expect(within(dialog).getByTestId('plg-dialog-caps').textContent).toContain(msg('plgCap.system.read'));
     expect(dialog.textContent).toContain(fmt('plgDialogReason', { reason: 'Zeigt den Arbeitsspeicher.' }));
+    // the operating systems by their names, never their ids
+    expect(dialog.textContent).toContain('arm64, Raspberry Pi OS, Ubuntu');
+    expect(dialog.textContent).not.toContain('raspberry_pi_os');
     expect(dialog.textContent).toContain(t.plgDialogNoPackages);
     expect(dialog.textContent).toContain(t.plgDialogNoEffects);
     expect(within(dialog).getByTestId('plg-dialog-nohost').textContent).toBe(t.plgDialogNoHost);

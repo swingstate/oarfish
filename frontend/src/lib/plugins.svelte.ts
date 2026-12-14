@@ -5,6 +5,7 @@
 // up in that plugin's own locale texts, never in the core's. Nothing here
 // throws, and nothing here runs a timer: a view is asked for only while a
 // page shows it.
+import { fmt } from './i18n';
 import { lang } from './lang.svelte';
 import { handleUnauthorized, postJSON, type SendResult } from './session';
 import type { NavGroup } from './ui';
@@ -198,19 +199,25 @@ export function forgetPlugins(): void {
   overview = null;
 }
 
-/** The active plugins, by id (contract 2: plugins in the order of their id). */
-export function activePlugins(): PluginEntry[] {
-  return (overview?.plugins ?? []).filter((p) => p.state === 'active').toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+/**
+ * The plugins whose parts are shown, by id: the active ones, and the failed
+ * ones, whose parts show the error state with a link to the page
+ * "Erweiterungen" (contract 6). None while the emergency switch is set: the
+ * core starts no plugin then and shows no part of one (INSTALL.md).
+ */
+function shownPlugins(): PluginEntry[] {
+  if (overview?.system === 'disabled') return [];
+  return (overview?.plugins ?? []).filter((p) => p.state === 'active' || p.state === 'failed').toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
-/** The contributions of one point of the active plugins, with their plugin, in plugin id order. */
+/** The contributions of one point of the shown plugins, with their plugin, in plugin id order. */
 export function contributions(point: string, match: (c: Contribution) => boolean = () => true): { plugin: PluginEntry; c: Contribution }[] {
   const out: { plugin: PluginEntry; c: Contribution }[] = [];
-  for (const p of activePlugins()) for (const c of p.contributions) if (c.point === point && match(c)) out.push({ plugin: p, c });
+  for (const p of shownPlugins()) for (const c of p.contributions) if (c.point === point && match(c)) out.push({ plugin: p, c });
   return out;
 }
 
-/** The plugin pages for the navigation, per group, only while active (contract 2.1). */
+/** The plugin pages for the navigation, per group, while active or failed (contract 2.1, 6). */
 export function pluginNav(): { id: string; href: string; label: string; group: NavGroup }[] {
   return contributions('page').map(({ plugin, c }) => ({
     id: 'x-' + plugin.id,
@@ -233,6 +240,16 @@ export function ptext(p: PluginEntry, key: string | undefined, params?: Record<s
 /** The plugin's name in the chosen language, or its id. */
 export function pluginName(p: PluginEntry): string {
   return ptext(p, p.name_key) || p.id;
+}
+
+/**
+ * The label of an object action with the plugin's name (contract 2.6). A label
+ * that already names the plugin is not followed by the name a second time.
+ */
+export function actionLabel(p: PluginEntry, c: Contribution): string {
+  const label = ptext(p, c.label_key);
+  const name = pluginName(p);
+  return label.includes(name) ? label : fmt('plgActionOf', { label, name });
 }
 
 // ---- requests -----------------------------------------------------------

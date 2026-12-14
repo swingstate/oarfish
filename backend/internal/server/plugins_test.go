@@ -154,6 +154,14 @@ func TestPluginsList(t *testing.T) {
 	if len(r2.Plugins[0].Contributions) != 0 {
 		t.Fatal("contributions of an inactive plugin")
 	}
+	// a failed plugin keeps its contributions: its parts show the error
+	// state with a link to the page "Erweiterungen" (contract 6)
+	fake.state = pluginhost.StateFailed
+	var r3 pluginsResponse
+	_ = json.Unmarshal(f.do(req{method: http.MethodGet, path: "/api/v1/plugins", session: &s}).Body.Bytes(), &r3)
+	if r3.Plugins[0].State != "failed" || len(r3.Plugins[0].Contributions) != 6 {
+		t.Fatalf("failed plugin: state %q, %d contributions", r3.Plugins[0].State, len(r3.Plugins[0].Contributions))
+	}
 	// unknown query members and repeats are refused
 	expect(t, f.do(req{method: http.MethodGet, path: "/api/v1/plugins?x=1", session: &s}), http.StatusBadRequest, "invalid_request")
 	expect(t, f.do(req{method: http.MethodGet, path: "/api/v1/plugins?fresh=1&fresh=1", session: &s}), http.StatusBadRequest, "invalid_request")
