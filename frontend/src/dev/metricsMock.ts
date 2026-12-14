@@ -13,21 +13,24 @@ import { genericArm64, piZero2W } from '../lib/device.fixtures';
 import type { Device } from '../lib/device';
 import {
   behindStubRouting,
+  criticalTemperatureAlert,
   ethernetOnly,
   ethernetRouting,
   hiddenAddresses,
   hiddenRouting,
   nearlyFullStorage,
+  genericModeAlert,
   otherMounts,
   noRouteRouting,
   piMetrics,
   piRouting,
   piSnapshot,
+  relevantStorageAlert,
   stubRouting,
   unreadableRouting,
   usbStick,
 } from '../lib/metrics.fixtures';
-import type { MetricsResponse, Routing, Snapshot } from '../lib/metrics';
+import type { Alert, MetricsResponse, Routing, Snapshot } from '../lib/metrics';
 
 /** A unique string: the production build is checked for it. */
 export const devMockMarker = 'oarfish-dev-mock';
@@ -37,6 +40,9 @@ interface Scenario {
   device: Device;
   /** Parts of the snapshot that differ from the Pi fixture (the pages Netzwerk and Speicher). */
   snapshot?: Partial<Snapshot>;
+  /** A state of the Dashboard that needs more than a value (VR1a). */
+  state?: 'loading' | 'error' | 'stale' | 'lost';
+  alerts?: Alert[];
 }
 
 /** The scenarios of docs/DEVELOPMENT.md, "Network card and Gerät page". */
@@ -57,6 +63,13 @@ const scenarios: Record<string, () => Scenario> = {
   'storage-reference': () => ({ routing: piRouting, device: piZero2W }),
   'storage-removable': () => ({ routing: piRouting, device: piZero2W, snapshot: { storage: [...piSnapshot.storage, usbStick], mounts: otherMounts } }),
   'storage-nearly-full': () => ({ routing: piRouting, device: piZero2W, snapshot: { storage: nearlyFullStorage() } }),
+  // ---- the states of the Dashboard (VR1a) ----
+  'dashboard-loading': () => ({ routing: piRouting, device: piZero2W, state: 'loading' }),
+  'dashboard-error': () => ({ routing: piRouting, device: piZero2W, state: 'error' }),
+  'dashboard-empty': () => ({ routing: noRouteRouting, device: piZero2W, snapshot: { temperatures: [], storage: [], network: [] } }),
+  'dashboard-stale': () => ({ routing: piRouting, device: piZero2W, state: 'stale' }),
+  'dashboard-lost': () => ({ routing: piRouting, device: piZero2W, state: 'lost' }),
+  'dashboard-alerts': () => ({ routing: piRouting, device: piZero2W, alerts: [criticalTemperatureAlert, relevantStorageAlert, genericModeAlert] }),
 };
 
 /** The names, for the console hint and the documentation. */
@@ -72,6 +85,7 @@ function reading(s: Scenario): MetricsResponse {
   m.collected_at = new Date().toISOString();
   m.routing = structuredClone(s.routing);
   Object.assign(m, structuredClone(s.snapshot ?? {}));
+  m.alerts = structuredClone(s.alerts ?? []);
   return m;
 }
 
@@ -87,13 +101,19 @@ function fakeEventSource(s: Scenario) {
 
     constructor(_url: string) {
       setTimeout(() => {
-        if (this.readyState === 2) return;
+        if (this.readyState === 2 || s.state === 'loading') return;
+        if (s.state === 'error') {
+          this.onerror?.(new Event('error'));
+          return;
+        }
         this.readyState = 1;
         this.onopen?.(new Event('open'));
         this.emit('history', piMetrics.history);
-        this.emit('alerts', []);
+        this.emit('alerts', s.alerts ?? []);
         this.emit('metrics', reading(s));
-        this.timer = setInterval(() => this.emit('metrics', reading(s)), 2000);
+        // Stale: open and silent. Lost: the connection breaks after the first value.
+        if (s.state === 'lost') this.timer = setTimeout(() => this.onerror?.(new Event('error')), 500);
+        else if (s.state !== 'stale') this.timer = setInterval(() => this.emit('metrics', reading(s)), 2000);
       }, 100);
     }
 
@@ -125,7 +145,11 @@ export function installMetricsMock(name: string): boolean {
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
     if (url.origin === location.origin && method === 'GET') {
       if (url.pathname === '/api/v1/session') return json(session);
-      if (url.pathname === '/api/v1/metrics') return json(reading(s));
+      if (url.pathname === '/api/v1/metrics') {
+        if (s.state === 'loading') return new Promise<Response>(() => {});
+        if (s.state === 'error') throw new TypeError('offline');
+        return json(reading(s));
+      }
       if (url.pathname === '/api/v1/device') return json(s.device);
     }
     return real(input, init);
