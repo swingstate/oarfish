@@ -326,6 +326,10 @@ Table C-7 (machine-checked): limits per plugin and per page. All are proposals.
 
 When more plugins contribute than a page limit allows, the core shows the first by plugin id and one line "Weitere Erweiterungen" that links to the page "Erweiterungen". A manifest that breaks a per-plugin limit is invalid.
 
+**Built and measured (G8.3, D-C124 item 4).** Every limit of table C-7 is enforced as written: the per-plugin ones by the manifest decoder, the per-answer ones by the core's answer check and by the SDK before it sends, the time budgets and minimum ages by the plugin host, the per-page ones by the renderer (ADR 0015 [amendment A5](adr/0015-plugin-system.md#amendment-a5-g83-as-implemented)). The table keeps its values. A value that a device measured is listed here with the measurement; a limit not listed here is a design limit, not measured.
+
+- *Measured:* none yet. The device checks of the G8.3 release record the time from the start of a plugin to its first line, the time of a view, and the resident sizes of the service and of `probe`, and add them here in the results pull request.
+
 ## 13. Versioning and change procedure
 
 1. **The contract has a version and a revision,** written `1.0`. The version rises with a breaking change, the revision with an additive one.

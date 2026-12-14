@@ -504,13 +504,13 @@ Label for every row below: **device observation (G7.6c, 2026-11-26): one Raspber
 
 ## Switching plugins off (emergency switch)
 
-From the release of G8.2 on, the broker knows plugins ([ADR 0015](adr/0015-plugin-system.md) P6, A4). No plugin runs before G8.3. If a plugin ever makes the device unusable, plugins can be switched off without the GUI, over SSH or with the card in another computer:
+From the release of G8.2 on, the broker knows plugins ([ADR 0015](adr/0015-plugin-system.md) P6, A4); from the release of G8.3 on, a plugin can be installed and run from the page "Erweiterungen" (A5). If a plugin ever makes the device unusable, plugins can be switched off without the GUI, over SSH or with the card in another computer:
 
 ```bash
 sudo touch /etc/oarfish/no-plugins
 ```
 
-While this file exists, the broker refuses to start a plugin and refuses every plugin operation; `plugin.stop_all` still stops every plugin that runs. Oarfish itself, the update and the recovery keep working. A file that cannot be checked counts as present. To switch plugins on again:
+While this file exists, the broker refuses to start a plugin and refuses every plugin operation; `plugin.stop_all` still stops every plugin that runs. The page "Erweiterungen" then says "Erweiterungen sind abgeschaltet" and offers no change; no plugin part is shown on another page. Oarfish itself, the update and the recovery keep working. A file that cannot be checked counts as present. To switch plugins on again:
 
 ```bash
 sudo rm /etc/oarfish/no-plugins

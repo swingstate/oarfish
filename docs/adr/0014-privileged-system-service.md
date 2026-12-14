@@ -197,7 +197,7 @@ Finding F-12, ADR 0011 "Risks" (P4). With S3 a power operation needs a grant, a 
 | TP4 | Interrupted installation | Transient unit of its own, result check, `os.repair` | A power cut during a kernel update on one SD card |
 | TP5 | The generator breaks the boot (G8, if it comes) | Runs from `known-good`, ends with success, no links on error | systemd behaviour until the spike |
 | TP6 | The root verifier and the account disagree | Changed in one flow, the root side first; a mismatch is shown with the recovery | A crash between the two writes: the old password opens one, the new one the other, until the change is repeated |
-| TP7 | Plugin reaches the broker | Peer uid and capability (G8) | Root side built in G8.2 (A6); the core side is G8.3 |
+| TP7 | Plugin reaches the broker | Peer uid and capability (G8) | Root side built in G8.2 (A6); the core side in G8.3 (A7) |
 
 ## Amendments this ADR needs when accepted
 
@@ -478,3 +478,7 @@ The marker for the change-back in the broker's open window is D-C117 ([DECISIONS
 - **TP7: answered for the root side.** A plugin never reaches the broker's socket; the core is the only caller and names the plugin. The check runs at the broker; the core's side (the plugin host) is G8.3.
 - **S5 and D-C108 item 31:** the generator and `sysusers` are not needed for plugins: the channel is K1, not K3 (ADR 0015 A2).
 - **Next to the operations record (S10):** the ledger `/var/lib/oarfish-broker/managed.json` of what Oarfish set up (ADR 0015 P10 H3, A4) and the plugin registry `/var/lib/oarfish-broker/plugins/`. Both root 0600, strict, bounded, never reset when broken.
+
+## Amendment A7: pointer of G8.3
+
+**A7 (G8.3, 2026-12-13).** **TP7: answered for the core side.** The plugin host of the service checks each peer of a plugin socket (uid 0 and `MainPID` of the plugin's unit), checks the granted capabilities before any call, and is the only caller of the broker for a plugin; a plugin never receives a grant ([ADR 0015 A5](0015-plugin-system.md#amendment-a5-g83-as-implemented)). The transient plugin unit gets `NoExecPaths=/` with `ExecPaths=` naming the one program; no unit file in `install/` changed. Nothing else here changes.

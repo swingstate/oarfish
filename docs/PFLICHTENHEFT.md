@@ -2,9 +2,9 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.13
+- Dokumentversion: 0.4.14
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
-- Stand: 13. Dezember 2026
+- Stand: 14. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
 - Produktfokus: Single-Board-Computer, Edge-Geräte und kleine Linux-Appliances
 - Initial verifizierte Plattform: Raspberry Pi Zero 2 W mit Raspberry Pi OS Lite 64-bit
@@ -694,11 +694,11 @@ Eine Funktion gilt erst dann als fertig, wenn:
 | `/var/lib/oarfish/tls/` | Selbst erzeugtes Zertifikat und Schlüssel des Dienstes (Ordner 0700, Dateien 0600, ADR 0012 N3). |
 | `/var/lib/oarfish-broker/` | Root-eigener Zustand des Privilege Broker (0700): Passwort-Verifier, Betriebsprotokoll, Auftrags- und Ergebnisordner der Worker (ADR 0014). |
 | `/run/oarfish-broker/` | Flüchtiger Zustand des Privilege Broker, darunter die Freigaben des Administrationsmodus (`grants/`, 0700). |
-| `/var/lib/oarfish-broker/plugins/` | Root-eigenes Register der Plugins: installiert, aktiv, erteilte Capabilities (0600). Beschlossen (D-C121, ADR 0015 P4), noch nicht umgesetzt. |
-| `/var/lib/oarfish-broker/managed.json` | Root-eigenes Verzeichnis dessen, was Oarfish auf dem Host eingerichtet hat (0600, atomar geschrieben). Beschlossen (D-C121, ADR 0015 P10), noch nicht umgesetzt. |
-| `/var/lib/private/oarfish-plugin-<id>/` | Zustand eines Plugins, nur für seinen Prozess lesbar (0700), höchstens 1 MiB. Beschlossen (D-C121, ADR 0015 P6), noch nicht umgesetzt. |
-| `/run/oarfish/plugins/` | Je Plugin ein Socket des Dienstes, über den das Plugin mit dem Core spricht (0600). Beschlossen (D-C121, ADR 0015 P1), noch nicht umgesetzt; der Weg wird in G8.1 geprüft. |
-| `/etc/oarfish/no-plugins` | Notfallschalter: als Root angelegt, schaltet er alle Plugins ab (13.3). Beschlossen (D-C121, ADR 0015 P6), noch nicht umgesetzt. |
+| `/var/lib/oarfish-broker/plugins/` | Root-eigenes Register der Plugins: installiert, aktiv, erteilte Capabilities (0600). Umgesetzt in G8.2 (ADR 0015 A4), vom Dienst gelesen seit G8.3 (A5). |
+| `/var/lib/oarfish-broker/managed.json` | Root-eigenes Verzeichnis dessen, was Oarfish auf dem Host eingerichtet hat (0600, atomar geschrieben). Umgesetzt in G8.2 (ADR 0015 A4). |
+| `/var/lib/private/oarfish-plugin-<id>/` | Zustand eines Plugins, nur für seinen Prozess lesbar (0700), höchstens 1 MiB. Umgesetzt in G8.2 und G8.3 (ADR 0015 A4, A5; `StateDirectory=` mit `DynamicUser=yes`). |
+| `/run/oarfish/plugins/` | Je Plugin ein Socket des Dienstes, über den das Plugin mit dem Core spricht (0600). Umgesetzt in G8.3 (ADR 0015 A5; Kanal K1, `OpenFile=`, geprüft in G8.1, A2). |
+| `/etc/oarfish/no-plugins` | Notfallschalter: als Root angelegt, schaltet er alle Plugins ab (13.3). Umgesetzt in G8.2 (Broker) und G8.3 (Dienst und Oberfläche), ADR 0015 A4, A5. |
 | `/var/lib/oarfish-update/` | Root-eigener Zustand des Update Helpers (D-C58, ADR 0010); der unprivilegierte Dienst kann ihn nicht ändern. |
 | `/var/cache/oarfish/` | Wiederherstellbare Caches und Release-Downloads. |
 | `/run/oarfish/` | Sockets, Locks und ephemere Zustände. |
@@ -1295,3 +1295,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.11 | 5. Dezember 2026 | Abschnitt 8.2: die Zeile `settings.json` nennt Schema 3 mit seinen Schlüsseln, Eigentümer, Rechte und atomares Schreiben (SET1-FIX1); Kopfzeile: Dokumentversion. Beschreibt den Stand des Codes, keine geänderte Anforderung. |
 | 0.4.12 | 8. Dezember 2026 | Entscheidungen zum Entwurfsstopp G8.0 (D-C121, ADR 0015 angenommen, Plugin-Vertrag normativ): Abschnitt 3.5 (Host-Inventar, erst beobachten, dann handeln); 6.7 (neu ORB-PLG-011 Host-Wahrnehmung und ORB-PLG-012 Einfügen nur über den Vertrag, keine Core-Funktion ersetzt); 7.3 (Punkt 7: Befund des Host-Inventars im Installationsdialog; Verweis auf den Vertrag); 8.1 (Web UI, Plugin Host, neue Zeile Host Inventory); 8.2 (neue Zeilen für Plugin-Register, Verzeichnis des Eingerichteten, Plugin-Zustand, Plugin-Sockets und Notfallschalter, als nicht umgesetzt gekennzeichnet); 8.5 (Prozessmodell und Vertrag; Ziel für externe Plugins); 10.2 (Vokabular und nie erteilte Rechte); 11 (ORB-NFR-002, -016 mit Abweichung für Plugins im MVP, -017); 13.3 (Notfallschalter); 14.2 (Zeile G8 mit Teilschritten G8.1 bis G8.3, Reihenfolge nach D-C120); 18.2 (Plugin-Vertrag); Kopfzeile. Nichts davon ist umgesetzt oder auf einem Gerät verifiziert. |
 | 0.4.13 | 13. Dezember 2026 | Abschnitt 14.2: die visuelle Überarbeitung VR1 (mit VR0, VR1a und VR1b) steht nach G8.3 und vor G9.0 statt vor G13 (D-C122, Entscheidung des Eigentümers vom 12. Dezember 2026); Kopfzeile: Dokumentversion, Status und Stand. Keine Anforderung ändert sich. |
+| 0.4.14 | 14. Dezember 2026 | Abschnitt 8.2: die Zeilen für Plugin-Register, Verzeichnis des Eingerichteten, Plugin-Zustand, Plugin-Sockets und Notfallschalter sagen, in welchem Schritt sie umgesetzt sind (G8.2, G8.3; D-C124, ADR 0015 A4 und A5); Kopfzeile: Dokumentversion und Stand. Beschreibt den Stand des Codes, keine geänderte Anforderung; nichts ist auf einem Gerät verifiziert. |

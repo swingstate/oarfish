@@ -1,6 +1,6 @@
 # Writing a plugin for Oarfish
 
-- Status: **Draft, not normative.** It describes a design that is decided and not yet built ([ADR 0015](adr/0015-plugin-system.md) and [`PLUGIN_CONTRACT.md`](PLUGIN_CONTRACT.md), both accepted, D-C121). G8.1 built the foundations without wiring them into the running service: the contract in machine form, the strict manifest decoder, the vocabulary tables, a draft of the SDK and the example plugin `probe` (ADR 0015 [amendment A3](adr/0015-plugin-system.md#amendment-a3-g81-part-b-as-implemented)); this guide is corrected against that code. G8.3 fixes the protocol and builds the plugin host, and the guide is corrected again then (ORB-PLG-010).
+- Status: **A guide, not normative.** [ADR 0015](adr/0015-plugin-system.md) and [`PLUGIN_CONTRACT.md`](PLUGIN_CONTRACT.md) are the rules (both accepted, D-C121). G8.1 built the foundations, G8.2 the root side, and G8.3 the plugin host in the service, protocol 1 as built, the SDK and the renderer ([amendment A5](adr/0015-plugin-system.md#amendment-a5-g83-as-implemented), D-C124). This guide is corrected against that code; it is no longer a draft. External plugins stay disabled (section 10).
 - This guide points to the two documents above and does not repeat them. Where it differs from them, they are right.
 
 ## 1. What a plugin is
@@ -131,29 +131,34 @@ Remember: the manifest is a request. What the plugin may really do is the smalle
 
 ## 4. The protocol
 
-ADR 0015 P1 has the design; the step G8.3 fixes the messages. The SDK of G8.1 speaks a **draft** of them, marked as such in every first line. In short:
+Protocol 1 is fixed as built by G8.3 (D-C124 item 5; ADR 0015 [amendment A5](adr/0015-plugin-system.md#amendment-a5-g83-as-implemented)). In short:
 
-- The core starts your program when a page needs it. Your program gets one connected stream to the core and opens nothing itself: no socket, no port, no file outside its state directory.
+- The core starts your program when a page needs it, never at its own start and never without a viewer or an action. Your program gets one connected stream to the core as descriptor 3 (`LISTEN_FDS=1`) and opens nothing itself: no socket, no port, no file outside its state directory (`$STATE_DIRECTORY`).
 - The core sends one request at a time: a `view` (describe this contribution), an `action` (the person clicked) or a `provider` request (contract section 11).
-- While you answer, you may ask the core for data or for an operation with a `call`: by name, with typed arguments. The core checks your capability and, for a privileged operation, asks the root side for you. During a `view` only reads are allowed.
-- You end with one `result`: for a view, a list of elements (contract section 3).
-- You have no timer and no background work. When nothing has asked for a while, exit with success. Keep nothing in memory that you cannot read again.
+- While you answer, you may ask the core for data or for an operation with a `call`: by name, with typed arguments. The core checks your granted capabilities and, for a privileged operation, asks the root side for you with the member `plugin`. During a `view` every changing call is refused with `not_in_action`.
+- You end with one `result`: for a view or an action, a list of elements (contract section 3); for a provider request, the typed data of the contract.
+- You have no timer and no background work. When nothing has asked for 120 s, exit with success; the SDK does this. Keep nothing in memory that you cannot read again.
 - Everything has a limit (contract section 12). An answer over a limit is dropped as a whole, not cut.
 
-The draft messages, one JSON object per line:
+The messages, one JSON object per line, decoded strictly (an unknown member makes the line invalid):
 
 | From | `type` | Members |
 |---|---|---|
-| Plugin | `hello` | `plugin`, `protocol` (1), `status` (`draft` until G8.3); the first line |
-| Core | `view` | `cid`, `point`, `view` |
-| Core | `action` | `cid`, `name`, `args` (strings, at most 16, each at most 1024 characters) |
+| Plugin | `hello` | `plugin` (your id), `protocol` (1); the first line, within 3 s of the start |
+| Core | `view` | `cid`, `point`, `view`, `args` (for the view of an object action: `object` and `ref`; for a page: `cursor` when the person asks for the next part) |
+| Core | `action` | `cid`, `point` (where the person started it), `name`, `args` (strings, at most 16, each at most 1024 characters) |
+| Core | `provider` | `cid`, `contract`, `request`, `args` |
 | Plugin | `call` | `cid`, `seq` (1 to 4), `name`, `args` |
-| Core | `answer` | `cid`, `seq`, `ok`, then `data` or `code` |
-| Plugin | `result` | `cid`, `ok`, then `elements` or `code` |
+| Core | `answer` | `cid`, `seq`, `ok`, then `data` (an object of at most 48 KiB) or `code` |
+| Plugin | `result` | `cid`, `ok`, then `elements` (view, action), `data` (provider) or `code` |
 
-A line is at most 64 KiB. A result is at most 2 KiB on a dashboard card, 16 KiB in a section and 256 KiB elsewhere (contract C-7); a larger one is replaced by the code `answer_too_large`. A fifth call, an answer that does not come in time and a line that breaks the protocol end the session. `provider` requests are not in the draft yet.
+- **Time.** A page view has 5 s, every other point 3 s, an action 10 s. A result that does not come in time ends the session; the core stops your unit and counts a failure. Three failures in 10 minutes set your plugin to `failed`, and the core starts it again only after the person chose "Erneut versuchen" or the core restarted.
+- **Size.** A line is at most 64 KiB; a result at most 256 KiB, 16 KiB in a section and 2 KiB on a dashboard card (contract C-7). The SDK refuses to send a larger one and answers `answer_too_large` instead.
+- **Calls.** At most 4 per request; a fifth call ends the session. At most 1 of them is privileged; a second privileged call is refused with `call_limit`, and the session stays.
+- **What breaks the session.** A line that is not JSON, a message of an unknown type, a `result` with another `cid`, a `call` out of sequence, a fifth call, or a line over the limit. An answer that is well-formed but breaks the contract (an unknown element, a key that is not in your locale files, a limit) is invalid as a whole: nothing of it is shown, and it counts as a failure; the session stays.
+- **What you never receive:** a grant, a token, a cookie, the person's session or a socket of the root side. Your `result` with `ok: false` and a `code` shows the core's error state; your code is never shown.
 
-The SDK is the Go package `backend/internal/plugin/sdk`. It handles the stream, the limits and the idle exit, so that a plugin is a set of handler functions: `Serve` runs the session, `Exchange.Call` makes a call, `Inherited` takes the stream the unit hands over, and the element builders (`Text`, `Status`, `KeyValue`, `Meter`, `Notice`, `Empty`, `Group`, `LinkPage`, `LinkView`) build a result that `Validate` checks before it is sent. Until G8.3 it builds and checks only these elements; the others of contract section 3 are refused. Any language that builds one static program for `linux/arm64` can speak the protocol; no runtime may be needed on the device (AGENT_RULES 3.10).
+The SDK is the Go package `backend/internal/plugin/sdk`. It handles the stream, the limits and the idle exit, so that a plugin is a set of handler functions: `Serve` runs the session, `Exchange.Call` makes a call, `Inherited` takes the stream the unit hands over, and the element builders (`Text`, `TextP`, `TextData`, `Status`, `KeyValue`, `Table`, `Meter`, `Notice`, `Empty`, `Group`, `Action`, `Form`, `Plan`, `Progress`, `Output`, `ValueCopy`, `LinkExternal`, `LinkPage`, `LinkView`) build a result that `Validate` checks against the contract before it is sent. A first-party plugin runs inside the `oarfish` binary in its plugin mode (`oarfish plugin <id>`); any language that builds one static program for `linux/arm64` could speak the protocol, and no runtime may be needed on the device (AGENT_RULES 3.10).
 
 ## 5. Views: describe, do not draw
 
