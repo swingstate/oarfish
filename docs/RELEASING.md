@@ -446,13 +446,13 @@ These texts go into the release notes with `gh release edit` after the release w
 
 ## Release notes for the G8.3 releases
 
-These texts go into the release notes with `gh release edit` after the release workflow (AGENT_RULES 10.8), for `<TAG>`, the first release of step G8.3 ([ADR 0015 A5](adr/0015-plugin-system.md#amendment-a5-g83-as-implemented), D-C124). Keep the meaning; replace `<TAG>` with the tag the owner confirmed and `<PREV>` with the release before it. The release changes the broker (the argument list of `plugin.run`) and no unit file, so a device on the release before it updates from the update page with the second confirmation of the privileged parts and needs no installer run (read from the code and the unit comparison, ADR 0010 A20; not yet run on a device when this was written). Before publishing, update the "Not verified" paragraph with what has been checked on a device by then.
+These texts go into the release notes with `gh release edit` after the release workflow (AGENT_RULES 10.8), for `<TAG>`, the first release of step G8.3 ([ADR 0015 A5](adr/0015-plugin-system.md#amendment-a5-g83-as-implemented), D-C124). Keep the meaning; replace `<TAG>` with the tag the owner confirmed. The release changes the broker (the argument list of `plugin.run`) and no unit file, so a device on the release before it updates from the update page with the second confirmation of the privileged parts and needs no installer run (read from the code and the unit comparison, ADR 0010 A20; not yet run on a device when this was written). Before publishing, update the "Not verified" paragraph with what has been checked on a device by then.
 
 The second release of G8.3 is made from the results pull request with the component set unchanged (D-C124 item 6); its notes are the short block at the end of this section.
 
 **English**
 
-> **Update from the update page.** On a device with `<PREV>`, the update page offers `<TAG>`. Because the release also replaces a privileged part of Oarfish (the privilege broker), the page asks for a second confirmation before it installs. No installer run is needed. Your settings and your account are kept.
+> **Update from the update page.** On a device with `v0.1.0-alpha.21`, the update page offers `<TAG>`. Because the release also replaces a privileged part of Oarfish (the privilege broker), the page asks for a second confirmation before it installs. No installer run is needed. Your settings and your account are kept.
 >
 > What changes:
 >
@@ -460,12 +460,13 @@ The second release of G8.3 is made from the results pull request with the compon
 > - **A first extension for testing: "Diagnostic extension".** It changes nothing on the device. It shows a page, a card on the dashboard, a section on the device page and a small form in the settings, so that the way extensions appear can be checked. It is not needed for normal use.
 > - **Extensions cannot break Oarfish.** Each extension runs as its own unprivileged process, only while a page needs it. If it fails or is slow, its part shows an error and the rest of the page stays usable. After three failures in ten minutes Oarfish stops starting it until you choose "Try again".
 > - **Emergency switch.** While the file `/etc/oarfish/no-plugins` exists, no extension starts, and the page "Extensions" says so.
+> - **Fix.** The privilege broker now reads `/etc/os-release` through its link (it is a link on Raspberry Pi OS, Debian and Ubuntu). Before, the platform check of extensions refused every extension on a real device.
 >
-> Not verified: at the time of writing, the update from `<PREV>` to this release has not been run on a device. The extensions were checked by tests; the device checks of step G8.3 are listed in ADR 0015, amendment A5. Ubuntu Server (systemd 255) is not qualified.
+> Not verified: at the time of writing, the update from `v0.1.0-alpha.21` to this release has not been run on a device. The extensions were checked by tests; the device checks of step G8.3 are listed in ADR 0015, amendment A5. Ubuntu Server (systemd 255) is not qualified.
 
 **German**
 
-> **Update über die Update-Seite.** Auf einem Gerät mit `<PREV>` bietet die Update-Seite `<TAG>` an. Weil das Release auch einen privilegierten Teil von Oarfish ersetzt (den Privilege Broker), fragt die Seite vor der Installation ein zweites Mal nach. Der Installer ist nicht nötig. Ihre Einstellungen und Ihr Konto bleiben erhalten.
+> **Update über die Update-Seite.** Auf einem Gerät mit `v0.1.0-alpha.21` bietet die Update-Seite `<TAG>` an. Weil das Release auch einen privilegierten Teil von Oarfish ersetzt (den Privilege Broker), fragt die Seite vor der Installation ein zweites Mal nach. Der Installer ist nicht nötig. Ihre Einstellungen und Ihr Konto bleiben erhalten.
 >
 > Was sich ändert:
 >
@@ -473,14 +474,15 @@ The second release of G8.3 is made from the results pull request with the compon
 > - **Eine erste Erweiterung zum Prüfen: „Diagnose-Erweiterung“.** Sie ändert nichts am Gerät. Sie zeigt eine Seite, eine Karte auf dem Dashboard, einen Abschnitt auf der Seite Gerät und ein kleines Formular in den Einstellungen, damit sich prüfen lässt, wie Erweiterungen erscheinen. Für den normalen Betrieb wird sie nicht gebraucht.
 > - **Erweiterungen können Oarfish nicht lahmlegen.** Jede Erweiterung läuft als eigener Prozess ohne Rechte, nur solange eine Seite sie braucht. Wenn sie ausfällt oder zu langsam ist, zeigt ihr Teil einen Fehler, und der Rest der Seite bleibt benutzbar. Nach drei Ausfällen in zehn Minuten startet Oarfish sie nicht mehr, bis Sie „Erneut versuchen“ wählen.
 > - **Notschalter.** Solange die Datei `/etc/oarfish/no-plugins` existiert, startet keine Erweiterung, und die Seite „Erweiterungen“ sagt das.
+> - **Korrektur.** Der Privilege Broker liest `/etc/os-release` jetzt über den Link (auf Raspberry Pi OS, Debian und Ubuntu ist die Datei ein Link). Vorher hat die Plattformprüfung auf einem echten Gerät jede Erweiterung abgelehnt.
 >
-> Nicht verifiziert: Zum Zeitpunkt dieses Textes wurde das Update von `<PREV>` auf dieses Release auf keinem Gerät ausgeführt. Die Erweiterungen sind durch Tests geprüft; die Geräteprüfungen des Schritts G8.3 stehen in ADR 0015, Nachtrag A5. Ubuntu Server (systemd 255) ist nicht qualifiziert.
+> Nicht verifiziert: Zum Zeitpunkt dieses Textes wurde das Update von `v0.1.0-alpha.21` auf dieses Release auf keinem Gerät ausgeführt. Die Erweiterungen sind durch Tests geprüft; die Geräteprüfungen des Schritts G8.3 stehen in ADR 0015, Nachtrag A5. Ubuntu Server (systemd 255) ist nicht qualifiziert.
 
-**Second release of G8.3** (from the results pull request; replace `<TAG>` and `<PREV>`, and name what the device checks found):
+**Second release of G8.3** (from the results pull request; replace `<TAG>` and `v0.1.0-alpha.21`, and name what the device checks found):
 
-> **English.** This release (`<TAG>`) records the device checks of the extensions and changes no privileged part: on a device with `<PREV>` the update page installs it without a second confirmation.
+> **English.** This release (`<TAG>`) records the device checks of the extensions and changes no privileged part: on a device with `<G83>` the update page installs it without a second confirmation.
 >
-> **Deutsch.** Dieses Release (`<TAG>`) hält die Geräteprüfungen der Erweiterungen fest und ändert keinen privilegierten Teil: Auf einem Gerät mit `<PREV>` installiert die Update-Seite es ohne zweite Nachfrage.
+> **Deutsch.** Dieses Release (`<TAG>`) hält die Geräteprüfungen der Erweiterungen fest und ändert keinen privilegierten Teil: Auf einem Gerät mit `<G83>` installiert die Update-Seite es ohne zweite Nachfrage.
 
 ## Verify a release manually
 
