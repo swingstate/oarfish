@@ -1529,6 +1529,8 @@ The G5.1 column is the output of `scripts/check-budgets.sh` (`gzip -9 -n` per fi
 
 
 The step UF1 with N1 and ST1 adds 4,481 bytes: 83,478 against 78,997 for `origin/main` before it (`8dc909d`), both built and measured the same way (`gzip -9 -n` per file) on a developer Mac; per part: the start modes of the Activity page 318, the page Netzwerk 1,933, the page Speicher 2,230. No dependency and no icon was added.
+Step G8.3 adds 7,934 bytes to the initial frontend: 104,769 against 96,835 for `origin/main` before it (`55c7ca5`), both from `scripts/check-budgets.sh` on the bundle of `make release-bundle` on a developer Mac (JavaScript 98,082 against 90,219, CSS 6,422 against 6,355). The initial part is the plugin overview, the navigation entry, the extension points and the texts of both languages. The renderer and the page "Erweiterungen" are a chunk loaded only when a plugin part or that page is shown, and is not counted above: 9,229 bytes of JavaScript and 1,231 bytes of CSS (`gzip -9 -n`; raw 30,350 and 5,145). No dependency was added. The `cmd/oarfish` binary for `linux/arm64` grew from 9,371,808 to 9,896,096 bytes (plugin host, plugin mode with `probe`, routes); the broker (3,670,176) and the worker (2,818,208) kept their size; the bundle grew from 9,025,736 to 9,202,064 bytes.
+
 Updating a sample changes text and attributes in place: no element is added or removed and the cards stay the same nodes (`Dashboard.update.test.ts`). The sparkline path is derived from its values and changes only when a sample arrives. No CSS animation exists.
 
 ## Verification status
