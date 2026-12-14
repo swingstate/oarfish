@@ -6,8 +6,8 @@ State of commit `6ac7d4b`. Paths are under `frontend/src`. Routes are under `/ap
 
 | Part | Cards and controls | Components | Routes |
 |---|---|---|---|
-| Shell | Skip link; brand; administration-mode bar; grouped navigation; user menu; version line. Below 60 rem a wrapping top bar | `components/AppShell`, `BrandMark`, `AdminBar`, `AdminDialog`, `UserMenu`, `VersionLine`, `UpdateNotice`; `lib/routes.svelte.ts` | `session`, `admin`, `update/notice`, `/healthz`, `plugins` |
-| Navigation order | Dashboard, Gerät, Speicher, Netzwerk, Aktivität, Update, Einstellungen, Erweiterungen (only when a plugin is available). Konto is reached from the user menu. Plugin pages follow in the group "System" | `lib/routes.svelte.ts`, `App.svelte` | `plugins` |
+| Shell | Skip link; brand; administration-mode bar; grouped navigation; user menu; version line. Below 60 rem a wrapping top bar | `components/AppShell`, `BrandMark`, `AdminBar`, `AdminDialog`, `UserMenu`, `VersionLine`, `UpdateNotice`; `routes.ts` | `session`, `admin`, `update/notice`, `/healthz`, `plugins` |
+| Navigation order | Dashboard, Gerät, Speicher, Netzwerk, Aktivität, Update, Einstellungen, Erweiterungen (only when a plugin is available). Konto is reached from the user menu. Plugin pages follow in the group "System" | `routes.ts`, `App.svelte` | `plugins` |
 | Anmelden | User name, password, submit | `pages/Login`, `components/AuthShell`, `FormField`, `FormMessage`, `PageHeader` | `session` |
 | Einrichten | Setup token, user name, password twice, submit; reachability section | `pages/Setup`, same components, `Icon` | `setup`, `session`, `/healthz` |
 | Konto | Card "Passwort": three fields, submit | `pages/Account`, `Card`, `FormField`, `FormMessage`, `PageHeader` | `account/password` |

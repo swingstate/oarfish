@@ -16,7 +16,7 @@ How the list was made: the static markup of each mockup page was walked for head
 |---|---|---|---|---|---|
 | S1 | Skip link | — | VR1a | Exists | `AppShell` |
 | S2 | Sidebar brand mark and name | — | VR1a | Exists | `AppShell`, `BrandMark` |
-| S3 | Navigation: Dashboard, Gerät, Speicher, Netzwerk, Aktivität, Update, Erweiterungen, Einstellungen | vr1 | VR1a | Exists. Order follows specification 7.2 | `lib/routes.svelte.ts` |
+| S3 | Navigation: Dashboard, Gerät, Speicher, Netzwerk, Aktivität, Update, Erweiterungen, Einstellungen | vr1 | VR1a | Exists. Order follows specification 7.2 | `routes.ts` |
 | S4 | Navigation entry Apps | g10 | LATER:G10 | Container plugin | — |
 | S5 | Navigation entry Dateien | f2 | LATER:F2 | Files do not exist | — |
 | S6 | Group headings "Workload", "System" | — | VR1a | Exist as built | `AppShell` |
