@@ -134,7 +134,7 @@ States: **loading** and **error** use `EmptyState` with a retry button; **empty*
 | Dashboard, VR1a | Alerts (full width); tiles CPU, memory, storage, temperature, each with its value, meter, sparkline, facts and technical details; then "Gerät" and network; then plugin cards | tiles 1 / 2 / 4; "Gerät" and network 1 / 1 / 2 | loading, error, empty (no sensor, file system or interface), stale, lost |
 | Anmelden, Einrichten, power status, VR1a | One centred card as built | one column at all widths | busy, field error, form error, unreachable |
 | Einstellungen, VR1a | The built cards plus "Darstellung" | as built | as built |
-| Gerät, VR1b | Support card with profile and limitations (full); hardware, system; CPU and memory "Auslastung jetzt"; sensors; capabilities (full); host card; plugin sections; reload | 1 / 2 / 2 to 3 | loading, error |
+| Gerät, VR1b | Support card with profile and limitations (full); hardware, system; CPU and memory "Auslastung jetzt" from the live stream; sensors; capabilities (full); host card; plugin sections; reload | 1 / 2 / 2 to 3 | loading, error; stale and lost for the live values |
 | Speicher, VR1b | Boot medium; file systems; further mounts; plugin sections | 1 / 1 / 2 for the file system entries | loading, error, empty, stale, lost |
 | Netzwerk, VR1b | "Heimnetz" card (interface, address with copy, gateway, DNS, host name); interfaces; routing; plugin sections | 1 / 2 / 2 to 3 | loading, error, empty, stale, lost |
 | Aktivität, VR1b | Power card; service card with summary, search, state filter, list; panel "Aktionen" below its row | list rows stack on phone | loading, error, systemd missing, broker missing, empty filter result |
