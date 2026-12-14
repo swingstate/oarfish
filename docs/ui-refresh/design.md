@@ -27,7 +27,7 @@ Pairs to add to `styles/contrast-pairs.ts`:
 | `border-strong` on `surface-soft` | 3 | 4.62 | 5.14 |
 | `accent-fg` on `accent-hover` | 4.5 | 9.26 | 7.68 |
 
-`--color-backdrop` is not a solid colour; `tokens.test.ts` must skip it on purpose, by name.
+`--color-backdrop` is not a hex value, so the colour pair checks do not cover it.
 
 ### Changed values
 
