@@ -146,7 +146,7 @@
   nav ul {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
+    gap: 2px;
   }
 
   .group {
@@ -176,8 +176,8 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    min-height: 2.5rem;
-    padding: var(--space-1) var(--space-3);
+    min-height: 2.375rem;
+    padding: var(--space-1) 0.875rem;
     font-weight: var(--weight-medium);
     color: var(--color-text);
     text-decoration: none;
@@ -208,7 +208,7 @@
 
   main {
     min-width: 0;
-    padding: var(--space-5) var(--space-5) var(--space-7);
+    padding: var(--space-4) var(--space-7);
   }
 
   main:focus {
@@ -219,6 +219,17 @@
      not between the navigation and the content. */
   .content {
     max-width: var(--content-max);
+  }
+
+  /* A narrower window gets a narrower sidebar and less air at the sides. */
+  @media (min-width: 60rem) and (max-width: 85rem) {
+    .shell {
+      grid-template-columns: 14rem minmax(0, 1fr);
+    }
+
+    main {
+      padding-inline: var(--space-6);
+    }
   }
 
   /* Below 60rem the sidebar becomes a top bar: the brand, then the entries in a row that wraps. */

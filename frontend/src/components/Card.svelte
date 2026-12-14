@@ -37,7 +37,7 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    padding: var(--space-5);
+    padding: var(--space-4) var(--space-5);
     background: var(--color-surface);
     border: 1px solid transparent;
     border-radius: var(--radius-lg);
@@ -54,7 +54,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2) var(--space-3);
-    margin-bottom: var(--space-3);
+    margin-bottom: var(--space-2);
   }
 
   h2 {
@@ -66,9 +66,18 @@
     color: var(--color-text);
   }
 
+  .tile {
+    position: relative;
+  }
+
+  .tile .head {
+    margin-bottom: 0;
+    padding-inline-end: var(--space-4);
+  }
+
   .tile h2 {
-    font-size: var(--text-xs);
-    letter-spacing: 0.06em;
+    font-size: var(--text-sm);
+    letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--color-text-secondary);
   }
@@ -78,6 +87,7 @@
     display: flex;
     flex: 1;
     flex-direction: column;
+    gap: 0;
   }
 
   h2 :global(.icon) {
@@ -87,7 +97,7 @@
   .body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
+    gap: var(--space-2);
     min-width: 0;
   }
 

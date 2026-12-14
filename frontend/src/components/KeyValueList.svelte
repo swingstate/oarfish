@@ -84,7 +84,8 @@
   }
 
   .lined .row {
-    padding-block: var(--space-2);
+    padding-block: 0.3125rem;
+    line-height: var(--leading-snug);
   }
 
   .lined .row + .row {

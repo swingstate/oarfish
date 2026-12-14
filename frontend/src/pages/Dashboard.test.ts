@@ -432,9 +432,9 @@ describe('Dashboard on devices with less information', () => {
 describe('Dashboard layout (VR1a)', () => {
   const titles = () => Array.from(document.querySelectorAll('section.card h2')).map((h) => h.textContent?.trim());
 
-  it('shows alerts, then the four tiles, then the device and network cards', async () => {
+  it('shows alerts, then the four tiles, then the network and device cards', async () => {
     await renderLive();
-    expect(titles()).toEqual([t.alertsHeading, t.cpuHeading, t.memHeading, t.storageHeading, t.tempHeading, t.deviceTitle, t.netHeading]);
+    expect(titles()).toEqual([t.alertsHeading, t.cpuHeading, t.memHeading, t.storageHeading, t.tempHeading, t.netHeading, t.deviceTitle]);
     expect(document.querySelectorAll('.tiles > section')).toHaveLength(4);
     // One meter per tile with a percentage; the temperature has a value only, never a bar with a fixed limit (NEVER, D6).
     expect(document.querySelector('section[aria-labelledby="temperature-heading"] progress')).toBeNull();

@@ -9,6 +9,7 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
   /* Anchors and focus never end up under the top bar (WCAG 2.4.11). */
   scroll-padding-top: var(--space-7);
 }
@@ -79,8 +80,8 @@ button {
   font: inherit;
   font-weight: var(--weight-medium);
   color: var(--color-text);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface-soft);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease-standard);
@@ -157,9 +158,9 @@ details[open] > summary::before {
   transform: rotate(45deg);
 }
 
-/* Numbers: monospace face, equal-width digits, so values do not jitter. */
+/* Numbers: equal-width digits, so values do not jitter. The monospace face is for
+   strings that are read letter by letter, such as addresses. */
 .num {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -212,7 +213,7 @@ details[open] > summary::before {
 .stack {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
+  gap: var(--grid-gap);
 }
 
 /* A form: fields one below the other. */
@@ -226,7 +227,7 @@ details[open] > summary::before {
    (less on a narrow screen). A wide card spans the whole row. */
 .card-grid {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--grid-gap);
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
 }
 

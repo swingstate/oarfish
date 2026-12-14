@@ -34,7 +34,7 @@
 
   summary {
     justify-content: flex-end;
-    min-height: 2.25rem;
+    min-height: 2rem;
     padding: 0 var(--space-3) 0 var(--space-2);
     color: var(--color-text);
     font-size: var(--text-sm);

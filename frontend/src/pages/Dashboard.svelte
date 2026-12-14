@@ -226,9 +226,15 @@
               ]}
             />
           </div>
-          <details>
-            <summary>{t.technicalDetails}</summary>
+          <details class="more">
+            <summary title={t.technicalDetails}><span class="visually-hidden">{t.technicalDetails}</span></summary>
             <div class="details-body">
+          <Sparkline
+            values={cpuSeries}
+            min={0}
+            max={100}
+            label={fmt('sparkCpu', { value: or(f.formatPercent(lastOf(cpuSeries)), t.unavailableValue) })}
+          />
               <KeyValueList
                 items={[
                   { label: t.cpuGovernor, value: s.cpu.governor },
@@ -243,15 +249,7 @@
               {#if s.cpu.frequency.current_mhz === null}<p class="secondary">{t.cpuNoFreq}</p>{/if}
             </div>
           </details>
-          <div class="graphs">
-          <Sparkline
-            values={cpuSeries}
-            min={0}
-            max={100}
-            label={fmt('sparkCpu', { value: or(f.formatPercent(lastOf(cpuSeries)), t.unavailableValue) })}
-          />
-          <Meter value={s.cpu.usage_percent} label={t.cpuUsage} />
-          </div>
+          <div class="graphs"><Meter value={s.cpu.usage_percent} label={t.cpuUsage} /></div>
         </Card>
 
         <Card id="memory" title={t.memHeading} tile {stale}>
@@ -266,6 +264,20 @@
             <KeyValueList
               items={[
                 { label: t.memAvailable, value: f.formatBytes(s.memory.available_bytes) },
+              ]}
+            />
+          </div>
+          <details class="more">
+            <summary title={t.technicalDetails}><span class="visually-hidden">{t.technicalDetails}</span></summary>
+            <div class="details-body">
+          <Sparkline
+            values={memSeries}
+            min={0}
+            max={100}
+            label={fmt('sparkMemory', { value: or(f.formatPercent(lastOf(memSeries)), t.unavailableValue) })}
+          />
+              <KeyValueList
+                items={[
                 {
                   label: t.memSwap,
                   testid: 'swap',
@@ -274,18 +286,11 @@
                       ? t.memSwapNone
                       : fmt('memUsedOf', { used: f.formatBytes(s.memory.swap_used_bytes) ?? '', total: f.formatBytes(s.memory.swap_total_bytes) ?? '' }),
                 },
-              ]}
-            />
-          </div>
-          <div class="graphs">
-          <Sparkline
-            values={memSeries}
-            min={0}
-            max={100}
-            label={fmt('sparkMemory', { value: or(f.formatPercent(lastOf(memSeries)), t.unavailableValue) })}
-          />
-          <Meter value={s.memory.total_bytes === null || s.memory.used_bytes === null ? null : memoryUsedPercent(s)} label={t.memUsed} />
-          </div>
+                ]}
+              />
+            </div>
+          </details>
+          <div class="graphs"><Meter value={s.memory.total_bytes === null || s.memory.used_bytes === null ? null : memoryUsedPercent(s)} label={t.memUsed} /></div>
         </Card>
 
         <Card id="storage" title={t.storageHeading} tile {stale}>
@@ -303,6 +308,9 @@
               </p>
               <Meter value={main.used_percent} level={barLevel(main.used_percent)} label="{t.storageHeading} {main.mount_point}" />
             </div>
+            <details class="more">
+              <summary title={t.technicalDetails}><span class="visually-hidden">{t.technicalDetails}</span></summary>
+              <div class="details-body">
             {#if s.storage.length > 1}
               <ul class="rows others">
                 {#each s.storage.filter((d) => d !== main) as disk (disk.mount_point)}
@@ -319,9 +327,6 @@
                 {/each}
               </ul>
             {/if}
-            <details>
-              <summary>{t.technicalDetails}</summary>
-              <div class="details-body">
                 {#each s.storage as disk (disk.mount_point)}
                   <KeyValueList
                     items={[
@@ -344,6 +349,9 @@
               {#if main.celsius === null}{t.unavailableValue}{:else}<MetricValue text={f.formatCelsius(main.celsius) ?? ''} />{/if}
             </p>
             <p class="caption secondary truncate" title={sensorName(main)}>{sensorName(main)}</p>
+            <details class="more">
+              <summary title={t.technicalDetails}><span class="visually-hidden">{t.technicalDetails}</span></summary>
+              <div class="details-body">
             {#if s.temperatures.length > 1}
               <ul class="rows">
                 {#each s.temperatures.filter((x) => x !== main) as sensor (sensor.id)}
@@ -358,9 +366,6 @@
                 {/each}
               </ul>
             {/if}
-            <details>
-              <summary>{t.technicalDetails}</summary>
-              <div class="details-body">
                 <KeyValueList
                   items={s.temperatures.map((sensor): KeyValueItem => ({
                     label: sensor.name,
@@ -384,11 +389,6 @@
 
       <div class="grid-box">
       <div class="pair">
-        <Card id="device" title={t.deviceTitle} icon="device" {stale}>
-          <KeyValueList items={deviceItems(s, device)} lined />
-          <p class="card-link"><a href="#/device" data-testid="device-page-link">{t.sumDeviceLink}</a></p>
-        </Card>
-
         <Card id="network" title={t.netHeading} icon="network" {stale}>
           {#if s.network.length === 0}
             <EmptyState compact icon="info" title={t.netNone} titleTestid="no-network" />
@@ -398,28 +398,27 @@
                 {@const rate = rates[nic.name]}
                 <!-- "Measuring" is only promised while live. Otherwise the last rate (dimmed with the card) or "not available". -->
                 {@const rateText = (bytes: number | null | undefined) => f.formatRate(bytes ?? null) ?? (live ? t.netRateWaiting : t.unavailableValue)}
-                <li class="stack-sm" data-testid="network-{nic.name}">
-                  <div class="line">
+                <li class="nic-row" data-testid="network-{nic.name}">
+                  <div class="line nic-line">
                     <span class="nic">
                       <Icon name={kindIcon(nic.kind)} />
                       <strong class="num truncate" title={nic.name}>{nic.name}</strong>
                     </span>
+                    <p class="addresses">
+                      {#each [...nic.ipv4, ...nic.ipv6] as address (address)}
+                        <span class="address num mono">{address}</span>
+                      {:else}
+                        <span class="secondary">{t.netNoAddress}</span>
+                      {/each}
+                    </p>
                     <Badge tone={linkTone(nic.state)}>{linkLabel(nic.state)}</Badge>
                   </div>
-                  <p class="addresses">
-                    {#each [...nic.ipv4, ...nic.ipv6] as address (address)}
-                      <span class="address num">{address}</span>
-                    {:else}
-                      <span class="secondary">{t.netNoAddress}</span>
-                    {/each}
-                  </p>
-                  <KeyValueList
-                    lined
+                  <div class="rates"><KeyValueList
                     items={[
                       { label: t.netRx, value: rateText(rate?.rx), mono: true, testid: 'rx-' + nic.name },
                       { label: t.netTx, value: rateText(rate?.tx), mono: true, testid: 'tx-' + nic.name },
                     ]}
-                  />
+                  /></div>
                   <details>
                     <summary>{t.technicalDetails}</summary>
                     <div class="details-body">
@@ -443,11 +442,15 @@
           {#if s.routing}
             <!-- Task N0 (ORB-NET-001): read every 30 s like the addresses; dimmed with the card when old. -->
             <section class="stack-sm" aria-labelledby="routing-heading" data-testid="routing">
-              <h3 id="routing-heading" class="subheading">{t.netRoutingHeading}</h3>
+              <h3 id="routing-heading" class="visually-hidden">{t.netRoutingHeading}</h3>
               <KeyValueList items={routingItems(s.routing)} lined />
             </section>
           {/if}
           <p class="card-link"><a href="#/network" data-testid="net-page-link">{t.netPageLink}</a></p>
+        </Card>
+        <Card id="device" title={t.deviceTitle} icon="device" {stale}>
+          <KeyValueList items={deviceItems(s, device)} lined />
+          <p class="card-link"><a href="#/device" data-testid="device-page-link">{t.sumDeviceLink}</a></p>
         </Card>
         <PluginParts point="dashboard.card" />
       </div>
@@ -467,7 +470,7 @@
   .pair {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
+    gap: var(--grid-gap);
   }
 
   @container (min-width: 34rem) {
@@ -482,70 +485,8 @@
     }
 
     .pair {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
     }
-  }
-
-  /* The big number of a tile: the text face with equal-width digits. */
-  .metric {
-    font-family: var(--font-sans);
-    line-height: var(--leading-snug);
-    overflow-wrap: anywhere;
-  }
-
-  /* The facts of a tile read as one short line, not as a table. */
-  .facts {
-    font-size: var(--text-sm);
-  }
-
-  .facts :global(.kv) {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--space-4);
-  }
-
-  .facts :global(.row) {
-    justify-content: flex-start;
-    column-gap: var(--space-1);
-  }
-
-  .facts :global(dd) {
-    text-align: start;
-    font-weight: var(--weight-medium);
-  }
-
-  /* The line of the last minutes and the bar sit at the foot of the tile, level with each other. */
-  .graphs {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
-    margin-top: auto;
-  }
-
-  /* The bar of the system file system stands at the foot of its tile, level with the others. */
-  .main-disk {
-    display: contents;
-  }
-
-  .main-disk :global(.meter) {
-    order: 1;
-    margin-top: auto;
-  }
-
-  .others {
-    font-size: var(--text-sm);
-  }
-
-  .card-link a {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--target-min);
-    font-weight: var(--weight-semibold);
-    text-decoration: none;
-  }
-
-  .card-link a:hover {
-    text-decoration: underline;
   }
 
   .missing {
@@ -597,11 +538,27 @@
     color: var(--color-text-secondary);
   }
 
-  .subheading {
+  .nic-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  .nic-line {
+    justify-content: flex-start;
+    align-items: center;
+  }
+
+  .nic-line > :global(:last-child) {
+    margin-inline-start: auto;
+  }
+
+  .rates {
     font-size: var(--text-sm);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-text-secondary);
+  }
+
+  #routing-heading + :global(dl) {
+    margin: 0;
   }
 
   .addresses {
@@ -613,5 +570,105 @@
   .address {
     font-size: var(--text-sm);
     overflow-wrap: anywhere;
+  }
+
+  /* The big number of a tile, then its caption, then the bar at the foot. */
+  .metric {
+    margin-top: var(--space-2);
+    line-height: 1;
+    overflow-wrap: anywhere;
+  }
+
+  .metric :global(.rest) {
+    margin-top: var(--space-2);
+    line-height: var(--leading-normal);
+  }
+
+  .facts,
+  .tiles .caption {
+    margin-top: var(--space-2);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+  }
+
+  .facts :global(.kv) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+  }
+
+  .facts :global(.row),
+  .rates :global(.row) {
+    justify-content: flex-start;
+    column-gap: var(--space-1);
+  }
+
+  .facts :global(dd),
+  .rates :global(dd) {
+    text-align: start;
+    font-weight: var(--weight-medium);
+  }
+
+  .rates :global(.kv) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-4);
+  }
+
+  .graphs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: auto;
+    padding-top: var(--space-2);
+  }
+
+  .main-disk {
+    display: contents;
+  }
+
+  .main-disk .caption {
+    justify-content: flex-start;
+  }
+
+  .main-disk :global(.meter) {
+    order: 1;
+    margin-top: auto;
+  }
+
+  .others {
+    font-size: var(--text-sm);
+  }
+
+  /* The technical details of a tile open from a small control at its top right. */
+  .more > summary {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-3);
+    justify-content: center;
+    min-width: var(--target-min);
+    min-height: var(--target-min);
+  }
+
+  .more[open] {
+    order: 2;
+    margin-top: var(--space-2);
+    font-size: var(--text-sm);
+  }
+
+  .card-link {
+    margin-top: auto;
+  }
+
+  .card-link a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-min);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    text-decoration: none;
+  }
+
+  .card-link a:hover {
+    text-decoration: underline;
   }
 </style>

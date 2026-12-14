@@ -45,7 +45,7 @@
     flex-wrap: wrap;
     align-items: flex-start;
     gap: var(--space-3);
-    padding-block: var(--space-3);
+    padding-block: 0.375rem;
     border-top: 1px solid var(--color-border);
     --tone-bg: var(--color-information-bg);
     --tone-fg: var(--color-information-fg);
@@ -64,8 +64,8 @@
   .mark {
     display: grid;
     place-items: center;
-    width: 2rem;
-    height: 2rem;
+    width: 1.5rem;
+    height: 1.5rem;
     color: var(--tone-fg);
     background: var(--tone-bg);
     border-radius: var(--radius-full);
@@ -74,16 +74,24 @@
   .main {
     flex: 1 1 12rem;
     min-width: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
+    font-size: var(--text-md);
+    line-height: var(--leading-snug);
   }
 
-  .title {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 var(--space-2);
+  /* One running line per alert: level, title, cause, impact, next step. */
+  .title,
+  h4,
+  dl,
+  .col {
+    display: inline;
+  }
+
+  .level {
+    margin-inline-end: var(--space-2);
+  }
+
+  h4 {
+    margin-inline-end: var(--space-1);
   }
 
   .level {
@@ -95,18 +103,7 @@
   }
 
   h4 {
-    min-width: 0;
     font-size: var(--text-md);
-  }
-
-  dl {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    font-size: var(--text-sm);
-  }
-
-  .col {
-    min-width: 0;
   }
 
   dt,
@@ -124,12 +121,19 @@
   }
 
   dd {
-    color: var(--color-text);
+    margin-inline-end: var(--space-1);
+    color: var(--color-text-secondary);
     overflow-wrap: anywhere;
   }
 
-  .cause {
-    font-weight: var(--weight-medium);
+  /* Cause and impact read as sentences; their terms stay for screen readers. */
+  .col:not(:last-child) dt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   @media (forced-colors: active) {

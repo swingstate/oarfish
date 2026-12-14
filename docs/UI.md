@@ -104,7 +104,7 @@ Colour roles:
 
 - **Surfaces.** `page` is the grey background, `surface` is a card, `surface-soft` is a quiet box inside a card (the four facts of a confirmation); `surface-muted` is a track or a hover; in the dark theme it has the colour of `page` (owner baseline U0), so a track or a hover reads as a recess in a card.
 - **Text.** `text`, `text-secondary` and `text-disabled`. All three pass 4.5:1 on every surface. Disabled text is exempt from WCAG, but is held to the same minimum anyway, is derived from `text-secondary` toward the surface (about 1.5:1 weaker in the light theme), differs from `border`, and is never the only cue: a disabled control is a native `disabled` element and the pointer is `not-allowed`. `tokens.test.ts` checks these rules.
-- **Borders.** `border` separates parts and is decorative. `border-strong` outlines a part that must be seen (meter, button, indicator) and passes 3:1.
+- **Borders.** `border` separates parts and outlines buttons, pills and cards; it is decorative, since their text or icon identifies them. `border-strong` outlines a part that is only found by its edge (input, select) and passes 3:1. A meter has no border: its value stands as text beside it. In forced colours all of them have a system-colour border.
 - **Accent.** One colour, `accent`, for links, the current navigation entry, sparklines and normal meter fills. It is not a status.
 - **Semantic roles.** `success`, `information`, `warning`, `critical`, each with `-bg`, `-fg` and `-border`. Warning and critical are reserved for real alerts and real problems (an alert, a lost connection, an unsupported device). `neutral` is not a status: it is for "no link", "unknown" and "not available".
 - **Focus.** `focus-ring`, 2 px with a 2 px offset, on every focusable element.
@@ -160,6 +160,7 @@ Breakpoints (media queries cannot read custom properties): the shell changes fro
 | `--space-6` | `2rem` | same |
 | `--space-7` | `3rem` | same |
 | `--space-8` | `4rem` | same |
+| `--grid-gap` | `0.875rem` | same |
 
 **Radius**
 
@@ -184,10 +185,10 @@ Breakpoints (media queries cannot read custom properties): the shell changes fro
 | `--text-xs` | `0.75rem` | same |
 | `--text-sm` | `0.8125rem` | same |
 | `--text-md` | `0.9375rem` | same |
-| `--text-lg` | `1.0625rem` | same |
-| `--text-xl` | `1.375rem` | same |
-| `--text-2xl` | `1.875rem` | same |
-| `--text-3xl` | `2.5rem` | same |
+| `--text-lg` | `1.125rem` | same |
+| `--text-xl` | `1.25rem` | same |
+| `--text-2xl` | `1.75rem` | same |
+| `--text-3xl` | `2.25rem` | same |
 
 **Weight**
 
@@ -238,7 +239,7 @@ Breakpoints (media queries cannot read custom properties): the shell changes fro
 
 | Token | Light | Dark |
 |---|---|---|
-| `--sidebar-width` | `14rem` | same |
+| `--sidebar-width` | `15.5rem` | same |
 | `--content-max` | `80rem` | same |
 | `--target-min` | `1.5rem` | same |
 
@@ -297,15 +298,15 @@ D-C82. "Hell", "Dunkel" and "Automatisch" in the card "Darstellung" on the setti
 
 ## Layout rules and breakpoints
 
-- **Shell.** At 60rem and wider: a 14rem sidebar (brand, administration-mode bar, navigation in groups, and the footer with the version line at its bottom) and the content area, which starts next to the sidebar and is at most 80rem wide (`--content-max`). Below 60rem: a top bar with the brand and the navigation entries in a row that wraps, and the content below. The top bar scrolls away; nothing is `sticky` in the narrow layout, so a focused element is never hidden behind it (WCAG 2.4.11). The wide sidebar does not overlap content.
+- **Shell.** At 60rem and wider: a 15.5rem sidebar (14rem up to 85rem window width; brand, administration-mode bar, navigation in groups, and the footer with the version line at its bottom) and the content area, which starts next to the sidebar and is at most 80rem wide (`--content-max`). Below 60rem: a top bar with the brand and the navigation entries in a row that wraps, and the content below. The top bar scrolls away; nothing is `sticky` in the narrow layout, so a focused element is never hidden behind it (WCAG 2.4.11). The wide sidebar does not overlap content.
 - **Wide windows.** The content sits next to the sidebar and is not centred. Navigation and page belong together, so a fixed 24 px gap keeps the eye path short at every width, and the unused space collects at the right window edge where nothing is missed. The maximum width keeps the cards and the text lines readable. Checked in headless Chrome at 360, 1280, 1920 and 2560 CSS pixels in light and dark (gap between sidebar and content 24 px from 1280 px up, before: 208 px at 1920 and 528 px at 2560; no horizontal scroll). Screenshots: [`design/known-gaps/`](design/known-gaps/). `components.test.ts` "AppShell layout rule" pins the rule in the source.
 - **Cards.** An intrinsic grid: as many columns as fit, each at least 20rem (or the whole width when that is less). A wide card spans the row.
-- **Dashboard (VR1a).** The alerts over the full width; then the tiles CPU, Arbeitsspeicher, Speicherplatz and Temperatur in 1, 2 or 4 columns (content width below 34rem, from 34rem, from 58rem); then the cards Gerät, Netzwerk and those of plugins, in 2 columns from 58rem. No fixed card height. Container queries, not window widths, so the columns follow the space beside the sidebar.
-- **Look of the Dashboard (VR1a).** A tile has a small heading in capitals, a big number with a small unit, its facts in one line, then the technical details, the line of the last minutes and, at its foot, the bar. An alert is one row: a tinted round icon, the level word, the title and cause, impact and next step; rows are separated by a line. The group headings per level stay for screen readers. Cards have no visible border (they keep one in forced colours).
+- **Dashboard (VR1a).** The alerts over the full width; then the tiles CPU, Arbeitsspeicher, Speicherplatz and Temperatur in 1, 2 or 4 columns (content width below 34rem, from 34rem, from 58rem); then the cards Netzwerk, Gerät and those of plugins, in 2 columns from 58rem (network 1.6 parts, device 1). No fixed card height. Container queries, not window widths, so the columns follow the space beside the sidebar.
+- **Look of the Dashboard (VR1a).** The sizes follow the owner's design so that the page fits a window of 1470 × 800 CSS pixels with up to three alerts. A tile has a small heading in capitals, a big number with a small unit, a caption and, at its foot, the bar; the temperature tile has the line of the last minutes there. A small control at the top right of a tile opens the technical details: the line of the last minutes (CPU, memory), swap, further file systems and sensors. An alert is one running paragraph: a tinted round icon, the level word, the title, cause, impact and next step; the terms "Ursache" and "Auswirkung" are read by screen readers only. The group headings per level stay for screen readers. Cards have no visible border (they keep one in forced colours).
 - **Label and value.** `KeyValueList` is a wrapping row, not a grid with fixed columns. Label and value sit side by side when they fit; when they do not, the value moves below the label. Neither is ever squeezed into a thin column. Long words break (`overflow-wrap: anywhere`) rather than overflow.
 - **Grids inside grids** always declare `minmax(0, 1fr)` tracks, so a long unbreakable name can never widen a card.
 - **Long names** (host name, interface, mount point, sensor) are one line with an ellipsis and the full text in `title`. Everything else wraps.
-- **Units** are binary (`KiB`, `MiB`, `GiB`), never `MB` or `GB`. Numbers use the monospace face with tabular figures (`.num`). The big numbers and short facts of the Dashboard tiles and the card "Gerät" use the text face.
+- **Units** are binary (`KiB`, `MiB`, `GiB`), never `MB` or `GB`. Numbers use tabular figures (`.num`) in the text face; the monospace face is for strings read letter by letter, such as addresses.
 - **Text size** is in `rem`, so the page follows the browser's text size. Nothing has a fixed height.
 
 Checked at 320, 390, 768, 1280 and 1920 CSS pixels with a headless Chrome script (not part of the repository), for Dashboard with a normal device, a device with the largest lists (8 interfaces, 8 mounts, 16 sensors, very long names, an unknown interface kind), a device with unknown values, Generic Mode, a lost connection and the Gerät page; and again at 320, 390 and 1280 with WCAG 1.4.12 text spacing (line height 1.5, letter spacing 0.12em, word spacing 0.16em, paragraph spacing 2em) and with the text size at 200 percent. Result: no horizontal scroll, no element outside the window, no clipped text, no label or value collapsed into a column narrower than 4rem, no interactive element smaller than 24 by 24 CSS pixels (links inside running text excepted). 320 CSS pixels is 400 percent zoom on a 1280 pixel window (WCAG 1.4.10).
@@ -1490,9 +1491,9 @@ Contrast of every pair (ratios computed from the token values; all are at or abo
 | `neutral-fg` on `surface` | 4.5 | 6.75 | 8.78 | neutral text on a card |
 | `text` on `neutral-bg` | 4.5 | 11.46 | 8.36 | neutral alert body text |
 | `text-secondary` on `neutral-bg` | 4.5 | 5.94 | 4.76 | neutral notice secondary line |
-| `border-strong` on `page` | 3 | 4.50 | 6.02 | outline of meters, buttons, indicator |
-| `border-strong` on `surface` | 3 | 4.83 | 4.35 | outline of meters, buttons, indicator |
-| `border-strong` on `surface-muted` | 3 | 4.25 | 6.02 | outline of meters, buttons, indicator |
+| `border-strong` on `page` | 3 | 4.50 | 6.02 | outline of inputs |
+| `border-strong` on `surface` | 3 | 4.83 | 4.35 | outline of inputs |
+| `border-strong` on `surface-muted` | 3 | 4.25 | 6.02 | outline of inputs |
 | `accent` on `surface` | 3 | 6.60 | 6.76 | sparkline, normal meter fill |
 | `accent` on `surface-muted` | 3 | 5.80 | 9.37 | normal meter fill on its track |
 | `warning-border` on `surface-muted` | 3 | 4.35 | 5.90 | warning meter fill on its track |

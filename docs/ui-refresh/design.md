@@ -39,7 +39,7 @@ Pairs to add to `styles/contrast-pairs.ts`:
 | `--shadow-raised` light, dark | one layer | `0 20px 60px rgb(15 23 32 / 0.28)`, `0 20px 60px rgb(0 0 0 / 0.5)` |
 | `--weight-bold` | none | 700, page title and big numbers |
 
-The page title uses `--text-2xl`. The big number of a metric tile uses the new token `--text-3xl` (2.5 rem), after the owner compared the first build with the mockup (VR1a). Body text stays `--text-md`.
+After comparing the builds with the mockup (VR1a), the owner asked for its sizes, so that a page fits a laptop window: `--text-lg` 18 px, `--text-xl` 20 px, `--text-2xl` 28 px, `--text-3xl` 36 px, `--sidebar-width` 15.5 rem, card gaps of 14 px, soft button borders and no meter border. The page title uses `--text-2xl`. The big number of a metric tile uses the new token `--text-3xl`. Body text stays `--text-md`.
 
 ### Not taken
 
@@ -51,7 +51,7 @@ The page title uses `--text-2xl`. The big number of a metric tile uses the new t
 | Pale danger border | 1.99:1 | `--color-critical-border` |
 | Pale amber border | 1.45:1 | `--color-warning-border` |
 | Header, track and signal fills, dashed border | No use in VR1 | `--color-surface`, `--color-surface-muted` |
-| Wider sidebar, tall header, large page padding | Less room for content | `--sidebar-width`, spacing steps |
+| Tall header | Less room for content | the header strip as built |
 
 ### Category colours
 
@@ -131,7 +131,7 @@ States: **loading** and **error** use `EmptyState` with a retry button; **empty*
 
 | Page, step | Order and layout | Phone / middle / wide | States |
 |---|---|---|---|
-| Dashboard, VR1a | Alerts (full width); tiles CPU, memory, storage, temperature, each with its value, meter, sparkline, facts and technical details; then "Gerät" and network; then plugin cards | tiles 1 / 2 / 4; "Gerät" and network 1 / 1 / 2 | loading, error, empty (no sensor, file system or interface), stale, lost |
+| Dashboard, VR1a | Alerts (full width); tiles CPU, memory, storage, temperature, each with its value, meter and facts, the rest behind the technical details; then network and "Gerät"; then plugin cards | tiles 1 / 2 / 4; "Gerät" and network 1 / 1 / 2 | loading, error, empty (no sensor, file system or interface), stale, lost |
 | Anmelden, Einrichten, power status, VR1a | One centred card as built | one column at all widths | busy, field error, form error, unreachable |
 | Einstellungen, VR1a | The built cards plus "Darstellung" | as built | as built |
 | Gerät, VR1b | Support card with profile and limitations (full); hardware, system; CPU and memory "Auslastung jetzt" from the live stream; sensors; capabilities (full); host card; plugin sections; reload | 1 / 2 / 2 to 3 | loading, error; stale and lost for the live values |

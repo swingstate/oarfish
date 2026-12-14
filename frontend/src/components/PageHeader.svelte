@@ -43,7 +43,7 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--space-2) var(--space-4);
-    margin-bottom: var(--space-4);
+    margin-bottom: var(--grid-gap);
   }
 
   h1 {
