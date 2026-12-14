@@ -4,8 +4,9 @@
 // request per connection, one JSON line of at most 1,024 bytes with the member
 // set of the operation, one bounded answer line, decoded strictly against the
 // closed code set of that kind of operation. A mutating request is never sent
-// twice: a retry could run the operation twice. status is not part of this
-// package: the "status" of ADR 0011 B6 is the update helper's.
+// twice: a retry could run the operation twice. The broker's status is read
+// only by plugins.go, for the plugin host (G8.3); the "status" of ADR 0011 B6
+// is the update helper's.
 package brokerclient
 
 import (

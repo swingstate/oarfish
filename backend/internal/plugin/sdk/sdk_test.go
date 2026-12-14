@@ -134,7 +134,7 @@ func serve(t *testing.T, p Plugin, o Options) (*fakeHost, chan error) {
 	go func() { done <- Serve(pc, p, o) }()
 	h := newHost(t, hc)
 	hello := h.recv()
-	if hello["type"] != "hello" || hello["plugin"] != p.ID || hello["protocol"] != float64(1) || hello["status"] != "draft" {
+	if hello["type"] != "hello" || hello["plugin"] != p.ID || hello["protocol"] != float64(1) || len(hello) != 3 {
 		t.Fatalf("hello %v", hello)
 	}
 	return h, done
@@ -153,21 +153,21 @@ func wait(t *testing.T, done chan error) error {
 
 func TestViewAndAction(t *testing.T) {
 	h, done := serve(t, testPlugin(), Options{})
-	h.send(`{"type":"view","cid":"c1","point":"page","view":"start"}`)
+	h.send(`{"type":"view","cid":"c1","point":"page","view":"start","args":{}}`)
 	r := h.recv()
 	if r["type"] != "result" || r["cid"] != "c1" || r["ok"] != true || len(r["elements"].([]any)) != 2 {
 		t.Fatalf("result %v", r)
 	}
-	h.send(`{"type":"action","cid":"c2","name":"echo","args":{"msg":"hallo"}}`)
+	h.send(`{"type":"action","cid":"c2","point":"page","name":"echo","args":{"msg":"hallo"}}`)
 	r = h.recv()
 	if r["ok"] != true || r["elements"].([]any)[0].(map[string]any)["data"] != "hallo" {
 		t.Fatalf("result %v", r)
 	}
-	h.send(`{"type":"view","cid":"c3","point":"page","view":"nothing"}`)
+	h.send(`{"type":"view","cid":"c3","point":"page","view":"nothing","args":{}}`)
 	if r = h.recv(); r["ok"] != false || r["code"] != CodeUnknownView {
 		t.Fatalf("result %v", r)
 	}
-	h.send(`{"type":"view","cid":"c4","point":"page","view":"error"}`)
+	h.send(`{"type":"view","cid":"c4","point":"page","view":"error","args":{}}`)
 	if r = h.recv(); r["code"] != CodeFailed {
 		t.Fatalf("result %v", r)
 	}
@@ -180,7 +180,7 @@ func TestViewAndAction(t *testing.T) {
 // The calls of one exchange: answered in order, bounded by C-7.
 func TestCallsAndTheirLimit(t *testing.T) {
 	h, done := serve(t, testPlugin(), Options{})
-	h.send(`{"type":"view","cid":"c1","point":"page","view":"calls"}`)
+	h.send(`{"type":"view","cid":"c1","point":"page","view":"calls","args":{}}`)
 	for i := 1; i <= contract.Limits.CallsPerView; i++ {
 		c := h.recv()
 		if c["type"] != "call" || c["cid"] != "c1" || c["seq"] != float64(i) || c["name"] != "system.read" {
@@ -210,7 +210,7 @@ func TestRefusedCall(t *testing.T) {
 		return []Element{Notice("warning", "plg.demo.refused")}, nil
 	}
 	h, done := serve(t, p, Options{})
-	h.send(`{"type":"view","cid":"c1","point":"page","view":"one"}`)
+	h.send(`{"type":"view","cid":"c1","point":"page","view":"one","args":{}}`)
 	h.recv()
 	h.send(`{"type":"answer","cid":"c1","seq":1,"ok":false,"code":"not_in_action"}`)
 	if r := h.recv(); r["ok"] != true {
@@ -223,13 +223,13 @@ func TestRefusedCall(t *testing.T) {
 // Lines that break the protocol end the session and close the stream.
 func TestProtocolViolations(t *testing.T) {
 	for name, line := range map[string]string{
-		"unknown member":    `{"type":"view","cid":"c1","point":"page","view":"start","extra":1}`,
-		"wrong case":        `{"type":"view","CID":"c1","point":"page","view":"start"}`,
-		"duplicate member":  `{"type":"view","cid":"c1","cid":"c2","point":"page","view":"start"}`,
-		"null":              `{"type":"view","cid":null,"point":"page","view":"start"}`,
-		"trailing data":     `{"type":"view","cid":"c1","point":"page","view":"start"} {}`,
+		"unknown member":    `{"type":"view","cid":"c1","point":"page","view":"start","args":{},"extra":1}`,
+		"wrong case":        `{"type":"view","CID":"c1","point":"page","view":"start","args":{}}`,
+		"duplicate member":  `{"type":"view","cid":"c1","cid":"c2","point":"page","view":"start","args":{}}`,
+		"null":              `{"type":"view","cid":null,"point":"page","view":"start","args":{}}`,
+		"trailing data":     `{"type":"view","cid":"c1","point":"page","view":"start","args":{}} {}`,
 		"unknown type":      `{"type":"shell","cid":"c1"}`,
-		"bad cid":           `{"type":"view","cid":"c 1","point":"page","view":"start"}`,
+		"bad cid":           `{"type":"view","cid":"c 1","point":"page","view":"start","args":{}}`,
 		"not json":          `hello`,
 		"answer unasked":    `{"type":"answer","cid":"c1","seq":1,"ok":true,"data":{}}`,
 		"arg not a string":  `{"type":"action","cid":"c1","name":"echo","args":{"msg":1}}`,
@@ -272,9 +272,9 @@ func TestLineAtTheLimit(t *testing.T) {
 // one exchange at a time.
 func TestRequestDuringACall(t *testing.T) {
 	h, done := serve(t, testPlugin(), Options{})
-	h.send(`{"type":"view","cid":"c1","point":"page","view":"calls"}`)
+	h.send(`{"type":"view","cid":"c1","point":"page","view":"calls","args":{}}`)
 	h.recv()
-	h.send(`{"type":"view","cid":"c2","point":"page","view":"start"}`)
+	h.send(`{"type":"view","cid":"c2","point":"page","view":"start","args":{}}`)
 	if err := wait(t, done); !errors.Is(err, ErrProtocol) {
 		t.Fatalf("got %v", err)
 	}
@@ -285,7 +285,7 @@ func TestRequestDuringACall(t *testing.T) {
 func TestHungPeerOnACall(t *testing.T) {
 	h, done := serve(t, testPlugin(), Options{ViewDeadline: 300 * time.Millisecond})
 	start := time.Now()
-	h.send(`{"type":"view","cid":"c1","point":"page","view":"calls"}`)
+	h.send(`{"type":"view","cid":"c1","point":"page","view":"calls","args":{}}`)
 	h.recv() // the call; no answer
 	if err := wait(t, done); !errors.Is(err, ErrPeerTimeout) {
 		t.Fatalf("got %v", err)
@@ -314,7 +314,7 @@ func TestHungPeerOnAWrite(t *testing.T) {
 	// Fill the socket buffers with requests the plugin answers but the host
 	// never reads.
 	for i := 0; i < 200; i++ {
-		if _, err := hc.Write([]byte(`{"type":"view","cid":"c1","point":"page","view":"huge"}` + "\n")); err != nil {
+		if _, err := hc.Write([]byte(`{"type":"view","cid":"c1","point":"page","view":"huge","args":{}}` + "\n")); err != nil {
 			break
 		}
 		select {
@@ -353,7 +353,7 @@ func TestInvalidAnswersAreNotSent(t *testing.T) {
 		if view == "card" {
 			point = "dashboard.card"
 		}
-		h.send(`{"type":"view","cid":"c1","point":"` + point + `","view":"` + view + `"}`)
+		h.send(`{"type":"view","cid":"c1","point":"` + point + `","view":"` + view + `","args":{}}`)
 		r := h.recv()
 		if view == "card" {
 			code = CodeAnswerTooLarge
@@ -381,14 +381,28 @@ func TestValidate(t *testing.T) {
 		{"group too deep", "page", []Element{Group("plg.demo.g", Group("plg.demo.h", Group("plg.demo.i", Text("plg.demo.b"))))}, false},
 		{"unknown tone", "page", []Element{Status("red", "plg.demo.a")}, false},
 		{"text not allowed on a card", "dashboard.card", []Element{Text("plg.demo.a")}, false},
-		{"five rows on a card", "dashboard.card", []Element{KeyValue(Row{"plg.demo.a", "1", false}, Row{"plg.demo.a", "2", false}, Row{"plg.demo.a", "3", false}, Row{"plg.demo.a", "4", false}, Row{"plg.demo.a", "5", false})}, false},
+		{"five rows on a card", "dashboard.card", []Element{KeyValue(Row{LabelKey: "plg.demo.a", Value: "1"}, Row{LabelKey: "plg.demo.a", Value: "2"}, Row{LabelKey: "plg.demo.a", Value: "3"}, Row{LabelKey: "plg.demo.a", Value: "4"}, Row{LabelKey: "plg.demo.a", Value: "5"})}, false},
 		{"two links on a card", "dashboard.card", []Element{LinkView("plg.demo.a", "start"), LinkView("plg.demo.a", "start")}, false},
 		{"text too long", "page", []Element{TextData(strings.Repeat("a", 501))}, false},
 		{"text with control", "page", []Element{TextData("a\x1b[31m")}, false},
 		{"text key and data", "page", []Element{{Type: "text", TextKey: "plg.demo.a", Data: "x"}}, false},
 		{"foreign field", "page", []Element{{Type: "status", Tone: "success", LabelKey: "plg.demo.a", Data: "x"}}, false},
 		{"unknown element", "page", []Element{{Type: "html", Data: "<b>"}}, false},
-		{"element of G8.3", "page", []Element{{Type: "table"}}, false},
+		{"table without columns", "page", []Element{{Type: "table"}}, false},
+		{"table", "page", []Element{Table([]string{"plg.demo.a"}, TableRow{Cells: []Cell{{Data: "x"}}, Actions: []Element{Action("go", "plg.demo.b", "default", nil)}})}, true},
+		{"table cell count", "page", []Element{Table([]string{"plg.demo.a", "plg.demo.b"}, TableRow{Cells: []Cell{{Data: "x"}}})}, false},
+		{"form", "settings.section", []Element{Form("save", "plg.demo.s", Field{Name: "n", Kind: "text", LabelKey: "plg.demo.a", MaxLength: 8, PatternID: "simple_name"})}, true},
+		{"form on a card", "dashboard.card", []Element{Form("save", "plg.demo.s", Field{Name: "n", Kind: "text", LabelKey: "plg.demo.a"})}, false},
+		{"secret with a value", "page", []Element{Form("save", "plg.demo.s", Field{Name: "k", Kind: "secret", LabelKey: "plg.demo.a", Value: "x"})}, false},
+		{"free pattern", "page", []Element{Form("save", "plg.demo.s", Field{Name: "n", Kind: "text", LabelKey: "plg.demo.a", PatternID: "^.*$"})}, false},
+		{"plan", "page", []Element{Plan(PlanLine{Kind: "data", TextKey: "plg.demo.a", Data: "x"})}, true},
+		{"plan in a section", "section", []Element{Plan(PlanLine{Kind: "data", TextKey: "plg.demo.a", Data: "x"})}, false},
+		{"output", "page", []Element{Output("line 1\nline 2")}, true},
+		{"value_copy", "page", []Element{ValueCopy("plg.demo.a", "ABCD-1234")}, true},
+		{"external link without a host list", "page", []Element{LinkExternal("plg.demo.a", "https://example.org/")}, false},
+		{"progress", "page", []Element{Progress("0123456789abcdef", "plg.demo.a")}, true},
+		{"progress without a correlation id", "page", []Element{Progress("x", "plg.demo.a")}, false},
+		{"action tone", "page", []Element{Action("go", "plg.demo.a", "loud", nil)}, false},
 		{"link with a path", "page", []Element{LinkPage("plg.demo.a", "../admin")}, false},
 		{"meter out of range", "page", []Element{Meter(1.5, "plg.demo.a", "ok", "150 %")}, false},
 		{"no elements", "page", nil, false},

@@ -44,13 +44,14 @@ func TestClosedSetsAfterA7(t *testing.T) {
 	if got := keys(actions); !slices.Equal(got, wantActions) {
 		t.Errorf("actions %v\nwant %v", got, wantActions)
 	}
-	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed")) {
+	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed", "plugin_failed")) {
 		t.Errorf("aggregated %v", got)
 	}
 	wantTargets := sorted("-", "setup", "session", "account/password", "device", "metrics", "events", "system", "admin",
 		"update", "services", "power", "settings", // ADR 0012 N7 item 10, TR1c-2
 		"about",                                                          // SET1
 		"host",                                                           // G8.2
+		"plugins",                                                        // G8.3
 		"settings/lan", "settings/certificate", "settings/update_notice") // SET1-FIX1
 	if got := keys(targets); !slices.Equal(got, wantTargets) {
 		t.Errorf("targets %v\nwant %v", got, wantTargets)
@@ -73,7 +74,9 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		// TR1-FIX2
 		"open_rate_limited",
 		// ADR 0012 N8, TR1c-3
-		"path_required", "change_pending")
+		"path_required", "change_pending",
+		// ADR 0015 P4, G8.3: the refusals of the root side's check
+		"plugins_disabled", "plugin_unknown", "plugin_inactive", "capability_not_granted", "platform_not_allowed")
 	if got := keys(results); !slices.Equal(got, wantResults) {
 		t.Errorf("results %v\nwant %v", got, wantResults)
 	}
@@ -215,8 +218,29 @@ func TestPluginAndHostTargets(t *testing.T) {
 			}
 		}
 	}
-	if aggregated[PluginFailed] || aggregated[HostUseConfirmed] {
-		t.Error("a plugin action is aggregated")
+	// G8.3: plugin_failed is aggregated (ADR 0015 P4), the others are not.
+	if !aggregated[PluginFailed] || aggregated[HostUseConfirmed] || aggregated[PluginInstalled] {
+		t.Error("aggregation of the plugin actions")
+	}
+	// The plugin a change was made for: an id of the form of P3, or empty.
+	e := ev(ServiceStart, ServiceTarget("demo-fake.service"))
+	e.Plugin = "probe"
+	if e.validate() != nil {
+		t.Error("plugin probe refused")
+	}
+	for _, bad := range []string{"-", "Probe", "a", "a.b", strings.Repeat("a", 25)} {
+		e.Plugin = bad
+		if e.validate() == nil {
+			t.Errorf("plugin %q accepted", bad)
+		}
+	}
+	for _, r := range []string{"plugins_disabled", "plugin_unknown", "plugin_inactive", "capability_not_granted", "platform_not_allowed", "success", "rate_limited"} {
+		if PluginResult(r) != Result(r) || !results[Result(r)] {
+			t.Errorf("result %s", r)
+		}
+	}
+	if PluginResult("bad_request") != Failed || PluginResult("whatever") != Failed {
+		t.Error("PluginResult of an unknown code")
 	}
 }
 

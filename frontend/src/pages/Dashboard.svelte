@@ -10,6 +10,7 @@
   import Meter from '../components/Meter.svelte';
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
+  import PluginParts from '../components/plugin/PluginParts.svelte';
   import Sparkline from '../components/Sparkline.svelte';
   import SummaryStrip from '../components/SummaryStrip.svelte';
   import * as f from '../lib/format';
@@ -399,6 +400,7 @@
           {/if}
           <p><a href="#/network" data-testid="net-page-link">{t.netPageLink}</a></p>
         </Card>
+        <PluginParts point="dashboard.card" />
       </div>
     </div>
   </div>

@@ -8,6 +8,7 @@
   import LanguageSwitch from '../components/LanguageSwitch.svelte';
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
+  import PluginParts from '../components/plugin/PluginParts.svelte';
   import { withAdmin } from '../lib/admin.svelte';
   import { formatDateTime } from '../lib/format';
   import { fmt, t } from '../lib/i18n';
@@ -293,6 +294,7 @@
         <p class="secondary">{aboutFailed ? t.setAboutError : t.setLoading}</p>
       {/if}
     </Card>
+    <PluginParts point="settings.section" />
   </div>
 </div>
 

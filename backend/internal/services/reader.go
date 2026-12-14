@@ -2,9 +2,12 @@ package services
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -438,4 +441,29 @@ func count(rows []Row) Counts {
 		}
 	}
 	return c
+}
+
+// ErrNoMainPID: the unit has no main process (it does not run), or the
+// answer of systemctl could not be used.
+var ErrNoMainPID = errors.New("services: no main process")
+
+// mainPID reads the MainPID of a plugin's unit with the third shape. Only a
+// unit of the plugin form is read; the output is one line "MainPID=<n>".
+func (r *reader) mainPID(unit string) (int, error) {
+	if !pluginUnit.MatchString(unit) || !r.available() {
+		return 0, ErrNoMainPID
+	}
+	out, c := r.call(shapeMainPID(unit), callDeadline)
+	if c != "" {
+		return 0, ErrNoMainPID
+	}
+	v, ok := strings.CutPrefix(strings.TrimSuffix(string(out), "\n"), "MainPID=")
+	if !ok || len(v) == 0 || len(v) > 10 {
+		return 0, ErrNoMainPID
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 || strconv.Itoa(n) != v {
+		return 0, ErrNoMainPID
+	}
+	return n, nil
 }

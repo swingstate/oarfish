@@ -1,0 +1,365 @@
+// Client and shared state of the plugin system (ADR 0015 P5, P6; G8.3;
+// docs/PLUGIN_CONTRACT.md). The core shows what /api/v1/plugins answers; it
+// never shows a plugin's raw error. Element data, values and cells are plain
+// text: the page shows them as text nodes only. Keys of a plugin are looked
+// up in that plugin's own locale texts, never in the core's. Nothing here
+// throws, and nothing here runs a timer: a view is asked for only while a
+// page shows it.
+import { lang } from './lang.svelte';
+import { handleUnauthorized, postJSON, type SendResult } from './session';
+import type { NavGroup } from './ui';
+
+export interface Contribution {
+  point: string;
+  group?: string;
+  page?: string;
+  view?: string;
+  object?: string;
+  label_key?: string;
+  action?: string;
+  needs_admin?: boolean;
+}
+
+export interface PluginEntry {
+  id: string;
+  version?: string;
+  name_key?: string;
+  summary_key?: string;
+  state: string;
+  reason?: string;
+  failures: number;
+  contributions: Contribution[];
+  texts?: Record<string, Record<string, string>>;
+}
+
+export interface PluginsOverview {
+  schema_version: number;
+  /** ok, disabled (the emergency switch), unreachable, unknown. */
+  system: string;
+  any_available: boolean;
+  plugins: PluginEntry[];
+}
+
+export interface HostFactView {
+  kind: string;
+  ref: string;
+  state: string;
+  preflight: string;
+}
+
+export interface PluginDetail {
+  schema_version: number;
+  plugin: PluginEntry;
+  publisher?: string;
+  sandbox?: string;
+  state_max_bytes?: number;
+  platforms: { arch: string[]; os_adapters: string[]; boards: string[]; requires: string[] };
+  keeps_packages: boolean;
+  capabilities: { id: string; reason_key: string; granted: boolean }[];
+  packages: string[];
+  host_software: string[];
+  host_touches: string[];
+  effects: string[];
+  host_facts: HostFactView[];
+  host_read: string;
+  diagnostic: { state: string; version: string } | null;
+  diagnostic_provided: boolean;
+}
+
+/** One element of contract table C-4, in its wire form. */
+export interface Elem {
+  type: string;
+  text_key?: string;
+  params?: Record<string, string>;
+  data?: string;
+  tone?: string;
+  label_key?: string;
+  title_key?: string;
+  description_key?: string;
+  rows?: { label_key: string; value?: string; value_key?: string; note_key?: string; mono?: boolean }[];
+  columns?: string[];
+  table_rows?: { cells: { data?: string; key?: string; status?: Elem }[]; link?: Elem; actions?: Elem[] }[];
+  cursor?: string;
+  value?: number;
+  value_text?: string;
+  level?: string;
+  children?: Elem[];
+  action?: string;
+  args?: Record<string, string>;
+  confirm_key?: string;
+  button?: Elem;
+  submit_key?: string;
+  fields?: FormFieldWire[];
+  lines?: { kind: string; text_key: string; data: string }[];
+  operation?: string;
+  phase_key?: string;
+  copy?: string;
+  url?: string;
+  page?: string;
+  view?: string;
+}
+
+export interface FormFieldWire {
+  name: string;
+  kind: string;
+  label_key: string;
+  help_key?: string;
+  value?: string;
+  options?: { value: string; label_key: string }[];
+  required?: boolean;
+  max_length?: number;
+  min?: number;
+  max?: number;
+  pattern_id?: string;
+}
+
+export interface ViewAnswer {
+  schema_version: number;
+  read_at: string;
+  stale: boolean;
+  elements: Elem[];
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+function isEntry(v: unknown): v is PluginEntry {
+  return isObj(v) && typeof v.id === 'string' && typeof v.state === 'string' && typeof v.failures === 'number' && Array.isArray(v.contributions);
+}
+
+function isOverview(v: unknown): v is PluginsOverview {
+  return isObj(v) && v.schema_version === 1 && typeof v.system === 'string' && typeof v.any_available === 'boolean' && Array.isArray(v.plugins) && v.plugins.every(isEntry);
+}
+
+function isDetail(v: unknown): v is PluginDetail {
+  return (
+    isObj(v) &&
+    v.schema_version === 1 &&
+    isEntry(v.plugin) &&
+    Array.isArray(v.capabilities) &&
+    Array.isArray(v.host_facts) &&
+    Array.isArray(v.effects) &&
+    Array.isArray(v.packages) &&
+    isObj(v.platforms) &&
+    typeof v.host_read === 'string'
+  );
+}
+
+function isView(v: unknown): v is ViewAnswer {
+  return isObj(v) && v.schema_version === 1 && typeof v.read_at === 'string' && typeof v.stale === 'boolean' && Array.isArray(v.elements) && v.elements.every((e) => isObj(e) && typeof e.type === 'string');
+}
+
+async function getJSON(url: string, fetchFn: typeof fetch, timeoutMs: number): Promise<{ ok: true; body: unknown } | { ok: false; code: string; retryAfter: number | null }> {
+  try {
+    const res = await fetchFn(url, { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(timeoutMs) });
+    if (await handleUnauthorized(res)) return { ok: false, code: 'unauthenticated', retryAfter: null };
+    if (!res.ok) {
+      let code = 'unknown';
+      try {
+        const b = (await res.json()) as unknown;
+        if (isObj(b) && isObj(b.error) && typeof b.error.code === 'string') code = b.error.code;
+      } catch {
+        /* no body */
+      }
+      const ra = Number(res.headers.get('Retry-After'));
+      return { ok: false, code, retryAfter: Number.isFinite(ra) && ra > 0 ? ra : null };
+    }
+    return { ok: true, body: (await res.json()) as unknown };
+  } catch {
+    return { ok: false, code: 'network', retryAfter: null };
+  }
+}
+
+// ---- shared state -------------------------------------------------------
+
+let overview = $state<PluginsOverview | null>(null);
+
+/** The last answer of GET /api/v1/plugins, or null before the first. */
+export function pluginsOverview(): PluginsOverview | null {
+  return overview;
+}
+
+/**
+ * Reads the list. fresh: the page "Erweiterungen" asks the broker's registry
+ * (at most every 10 s on the service side); without it the service answers
+ * from memory and starts nothing.
+ */
+export async function loadPlugins(fresh = false, fetchFn: typeof fetch = fetch): Promise<PluginsOverview | null> {
+  const r = await getJSON('/api/v1/plugins' + (fresh ? '?fresh=1' : ''), fetchFn, 15000);
+  if (r.ok && isOverview(r.body)) {
+    overview = r.body;
+    return r.body;
+  }
+  if (!r.ok && r.code === 'plugins_unavailable') overview = null;
+  return null;
+}
+
+/** Forgets the list (logout). */
+export function forgetPlugins(): void {
+  overview = null;
+}
+
+/** The active plugins, by id (contract 2: plugins in the order of their id). */
+export function activePlugins(): PluginEntry[] {
+  return (overview?.plugins ?? []).filter((p) => p.state === 'active').toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** The contributions of one point of the active plugins, with their plugin, in plugin id order. */
+export function contributions(point: string, match: (c: Contribution) => boolean = () => true): { plugin: PluginEntry; c: Contribution }[] {
+  const out: { plugin: PluginEntry; c: Contribution }[] = [];
+  for (const p of activePlugins()) for (const c of p.contributions) if (c.point === point && match(c)) out.push({ plugin: p, c });
+  return out;
+}
+
+/** The plugin pages for the navigation, per group, only while active (contract 2.1). */
+export function pluginNav(): { id: string; href: string; label: string; group: NavGroup }[] {
+  return contributions('page').map(({ plugin, c }) => ({
+    id: 'x-' + plugin.id,
+    href: `#/x/${plugin.id}/${c.view ?? ''}`,
+    label: pluginName(plugin),
+    group: c.group === 'workload' ? 'workload' : 'system',
+  }));
+}
+
+// ---- texts --------------------------------------------------------------
+
+/** A key of the plugin's own locale texts, with {name} filled from data; '' when missing. */
+export function ptext(p: PluginEntry, key: string | undefined, params?: Record<string, string>): string {
+  if (!key) return '';
+  const texts = p.texts?.[lang()] ?? p.texts?.de ?? {};
+  const s = Object.hasOwn(texts, key) ? texts[key] : '';
+  return s.replace(/\{(\w+)\}/g, (whole, name: string) => (params && Object.hasOwn(params, name) ? params[name] : whole));
+}
+
+/** The plugin's name in the chosen language, or its id. */
+export function pluginName(p: PluginEntry): string {
+  return ptext(p, p.name_key) || p.id;
+}
+
+// ---- requests -----------------------------------------------------------
+
+export type Fetched<T> = { ok: true; value: T } | { ok: false; code: string; retryAfter: number | null };
+
+export async function fetchPluginDetail(id: string, fetchFn: typeof fetch = fetch): Promise<Fetched<PluginDetail>> {
+  const r = await getJSON('/api/v1/plugins/detail?id=' + encodeURIComponent(id), fetchFn, 15000);
+  if (!r.ok) return r;
+  return isDetail(r.body) ? { ok: true, value: r.body } : { ok: false, code: 'shape', retryAfter: null };
+}
+
+export interface ViewQuery {
+  id: string;
+  point: string;
+  view: string;
+  page?: string;
+  object?: string;
+  ref?: string;
+  cursor?: string;
+}
+
+/** The time budget of contract section 12: a page 5 s, other points 3 s, plus the way. */
+export function budgetMs(point: string): number {
+  return (point === 'page' ? 5 : 3) * 1000 + 2000;
+}
+
+export async function fetchView(q: ViewQuery, fetchFn: typeof fetch = fetch): Promise<Fetched<ViewAnswer>> {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v) params.set(k, v);
+  const r = await getJSON('/api/v1/plugins/view?' + params.toString(), fetchFn, budgetMs(q.point));
+  if (!r.ok) return r;
+  return isView(r.body) ? { ok: true, value: r.body } : { ok: false, code: 'shape', retryAfter: null };
+}
+
+export interface ActionBody {
+  id: string;
+  point: string;
+  name: string;
+  object: string;
+  ref: string;
+  args: Record<string, string>;
+}
+
+export async function sendAction(body: ActionBody, fetchFn: typeof fetch = fetch): Promise<Fetched<ViewAnswer>> {
+  const r: SendResult = await postJSON('/api/v1/plugins/action', body, fetchFn, 15000);
+  if (!r.ok) return r;
+  return isView(r.body) ? { ok: true, value: r.body } : { ok: false, code: 'shape', retryAfter: null };
+}
+
+export type ManageOp = 'install' | 'approve' | 'activate' | 'deactivate' | 'remove' | 'remove_keep' | 'retry';
+
+export async function managePlugin(id: string, op: ManageOp, fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
+  const r = await postJSON('/api/v1/plugins/manage', { id, op }, fetchFn, 30000);
+  if (!r.ok) return r;
+  return isObj(r.body) && typeof r.body.code === 'string' ? { ok: true, value: r.body.code } : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** Same-origin address of a link_internal: a core page id, or a view of the same plugin. */
+export function internalHref(pluginId: string, e: Elem, corePath: (page: string) => string | null): string | null {
+  if (e.view) return `#/x/${pluginId}/${e.view}`;
+  if (e.page) return corePath(e.page);
+  return null;
+}
+
+/** The plugin page address #/x/<id>/<view>, or null. */
+export function parsePluginHash(hash: string): { id: string; view: string } | null {
+  const m = /^#\/x\/([a-z][a-z0-9]{1,23})\/([a-z][a-z0-9_]{0,31})$/.exec(hash);
+  return m ? { id: m[1], view: m[2] } : null;
+}
+
+/** The core pages a link_internal may name (contract.CorePages), with their address. */
+const corePaths: Record<string, string> = {
+  dashboard: '#/',
+  device: '#/device',
+  storage: '#/storage',
+  network: '#/network',
+  activity: '#/activity',
+  update: '#/update',
+  settings: '#/settings',
+  plugins: '#/plugins',
+};
+
+export function corePath(page: string): string | null {
+  return Object.hasOwn(corePaths, page) ? corePaths[page] : null;
+}
+
+/** The patterns a form field may name (contract.Patterns); the service checks again. */
+export const fieldPatterns: Record<string, RegExp> = {
+  simple_name: /^[a-z][a-z0-9_-]{0,63}$/,
+  digits: /^[0-9]{1,18}$/,
+};
+
+/** The problem of one form value, as a core text key with its parameters, or null. */
+export function fieldProblem(f: FormFieldWire, v: string): { key: string; params?: Record<string, string | number> } | null {
+  if (f.kind === 'toggle') return null;
+  if (v === '') return f.required ? { key: 'plgFieldRequired' } : null;
+  if (f.max_length && [...v].length > f.max_length) return { key: 'plgFieldTooLong', params: { n: f.max_length } };
+  if (f.kind === 'number') {
+    if (!/^-?[0-9]{1,16}$/.test(v)) return { key: 'plgFieldNumber' };
+    const n = Number(v);
+    if ((f.min !== undefined && n < f.min) || (f.max !== undefined && n > f.max)) {
+      return { key: 'plgFieldRange', params: { min: String(f.min ?? ''), max: String(f.max ?? '') } };
+    }
+  }
+  if (f.kind === 'select' && !(f.options ?? []).some((o) => o.value === v)) return { key: 'plgFieldRequired' };
+  const re = f.pattern_id ? fieldPatterns[f.pattern_id] : undefined;
+  if (re && !re.test(v)) return { key: 'plgFieldPattern' };
+  return null;
+}
+
+/** The core text of an error code of the plugin routes. */
+export function pluginErrorKey(code: string): 'plgErrAdmin' | 'plgErrUnavailable' | 'plgErrNetwork' | 'plgErrBusy' | 'plgErrRate' | 'plgErrUnknown' {
+  switch (code) {
+    case 'admin_required':
+      return 'plgErrAdmin';
+    case 'plugins_unavailable':
+    case 'unavailable':
+    case 'plugins_disabled':
+      return 'plgErrUnavailable';
+    case 'network':
+      return 'plgErrNetwork';
+    case 'plugins_busy':
+      return 'plgErrBusy';
+    case 'rate_limited':
+      return 'plgErrRate';
+    default:
+      return 'plgErrUnknown';
+  }
+}

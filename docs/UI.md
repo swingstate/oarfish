@@ -20,6 +20,7 @@ The tokens in this file are named and explicit on purpose. They are meant to be 
    - [Restart and shutdown](#restart-and-shutdown-step-g75)
    - [Network page](#network-page-task-n1)
    - [Storage page](#storage-page-task-st1)
+   - [Plugins](#plugins-renderer-extension-points-and-the-page-erweiterungen-g83)
    - [Settings page](#settings-page-step-set1)
 6. [State and label texts](#state-and-label-texts)
 7. [Text rules](#text-rules)
@@ -550,6 +551,38 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 | English | The same page in English. | "the same in English" |
 
 **Accessibility of the page.** One `h1`, a card `h2` each, an `h3` per mount; native lists; the meter is a native `progress` with a label; marks and warnings are text; the page reflows at 390 CSS pixels (checked in jsdom only, not in a real browser).
+
+### Plugins: renderer, extension points and the page "Erweiterungen" (G8.3)
+
+What a plugin contributes is drawn by the core with its own components (ADR 0015 P5, P6; [`PLUGIN_CONTRACT.md`](PLUGIN_CONTRACT.md) sections 2, 3, 6 and 10; amendment A5). A plugin sends elements, never markup, style, script or an address of its own. This step adds no design token, no shell change and no new component outside the plugin folder; VR1 restyles these frames later (D-C122).
+
+- **Code layout.** `lib/plugins.svelte.ts` holds the overview (one shared read of `GET /api/v1/plugins` after sign-in, dropped at sign-out), the requests, the plugin texts and the closed checks (`fieldProblem`, `parsePluginHash`). The main chunk has only `components/plugin/Lazy.svelte` (loads the renderer once, on first use), `PluginParts.svelte` and `PluginObjectActions.svelte`. Everything else is the chunk `components/plugin/lazy/` (`Elements`, `Form`, `Part`, `Framed`, `ObjectView`, `PluginPage`, `PluginsPage`, `Dialog`), loaded only when a plugin part or the page "Erweiterungen" is shown. Without an active plugin no plugin request is made and the chunk is not loaded.
+- **Renderer** (`Elements.svelte`). All 16 elements of contract table C-4: `text`, `status` (the core's badge and words), `key_value`, `table` (a native table; on a narrow screen a list of rows; a row may link to a view or carry actions; "Weitere laden" sends the cursor), `meter` (the core's meter), `notice`, `empty`, `group` (a heading one level below the frame), `action`, `form`, `plan`, `progress`, `output` (preformatted text), `value_copy` (with its own copy button), `link_external` (only through the dialog "Sie verlassen Oarfish", which names the address; the link opens with `noopener`, `noreferrer` and no referrer), `link_internal` (core pages and the plugin's own views only). Every label is a key of the plugin's texts in the chosen language; a value from the host is text.
+- **Forms** (`Form.svelte`). The fields of the contract with their native inputs; the closed validators checked before sending, the first wrong field focused; a secret field is write-only (`autocomplete="new-password"`, emptied after sending) with the core's line "Dieses Feld gehört zur Erweiterung name."
+- **Frame** (`Framed.svelte`, `Part.svelte`). A section, a dashboard card and a settings section are the core's card with the plugin's title and the line "Erweiterung: name". Loading, error with "Erneut versuchen", "fehlgeschlagen" with a link to the page "Erweiterungen", and "nicht verfügbar" are the core's states (contract section 6); a failing or slow part never blocks the page around it. A card keeps its last answer and shows "Veraltet" when the next read fails; it reads again every 60 s while the tab is visible.
+- **Actions.** An action button sends its name, its point and the fixed arguments, nothing else. A confirmation level from the contract opens the core's confirmation dialog; an action that needs the administration mode opens the core's password dialog first (`withAdmin`). The result is shown in the part (`role="status"`), then the part reads its view again.
+- **Extension points.** `section` on Gerät (after the host card), Netzwerk and Speicher; `dashboard.card` on the Dashboard; `settings.section` on Einstellungen in an area "Erweiterungen"; object actions ("Weitere Aktionen") on a network interface, a file system, a service row of Aktivität and an alert. At most four parts in one place; more give the line "Weitere Erweiterungen" to the page "Erweiterungen". An object action opens a dialog with the plugin's view of that object.
+- **Plugin pages.** `#/x/<id>/<view>` in the navigation group System, only while the plugin is active and contributes that page; any other address of that form shows the first page. The heading is the plugin's name.
+- **Page "Erweiterungen"** (`#/plugins`, group System; in the navigation only while at least one plugin fits the device). It reads the registry fresh when it opens. Per plugin: name, publisher, version, state and reason in the core's words, and the buttons of its state: "Installieren", "Freigeben", "Aktivieren", "Deaktivieren", "Entfernen", "Erneut versuchen" (the last without the administration mode). The install and approval dialog of specification 7.3: purpose, publisher, platforms, every capability with the core's sentence and the plugin's reason, packages, effects, host facts (or "nicht lesbar"), the size of the data, what removal does, and the note that the administration mode is needed. Removal asks whether to delete the data (ticked by default). An active plugin that provides `diagnostic.probe` shows the self-test row on its entry only. When the broker says plugins are switched off, or cannot be reached, the page says so and offers no change (fail closed).
+
+| State | What the user sees | Test |
+|---|---|---|
+| No active plugin | Nothing on any page; no entry "Erweiterungen" when no plugin fits; no request. | `Points.test.ts`: "draws nothing and asks nothing without an active plugin", "has no entry …" |
+| Section | The core's card with the plugin's title and "Erweiterung: name". | "shows a section as a card of the core with the plugin name, after asking for its view" |
+| Part fails or hangs | The core's error inside the card, with "Erneut versuchen"; the page stays complete. | "keeps a failing section inside its card …", "keeps the Gerät page complete when the section hangs or fails" |
+| Plugin failed | "fehlgeschlagen" and a link to "Erweiterungen"; no request. | "starts nothing for a failed plugin and links to the page Erweiterungen" |
+| More than four parts | Four, then "Weitere Erweiterungen". | "shows at most four plugin parts in one place, then …" |
+| Card read fails | The last answer with "Veraltet". | "keeps the last card answer with …" |
+| Object action | After the core's actions; its view in a dialog. | "lists object actions after the core actions …" |
+| Plugin page address | The page while active; otherwise the first page. | "has the entry while a plugin fits …", "shows the first page for the address of an inactive plugin" |
+| Every element | The core's components; markup in data shows as text. | `Renderer.test.ts`: "draws every element kind with core components …" |
+| External link | Only after the dialog. | "opens an external address only through the dialog …" |
+| Secret field | Write-only, with the core's line. | "keeps a secret field write-only …" |
+| Form validation | The closed validators; first wrong field focused. | "checks form values with the closed validators" |
+| Page "Erweiterungen" | States, reasons, buttons, dialogs, removal choice, retry, self-test. | `PluginsPage.test.ts`, six tests |
+| Switched off | "Erweiterungen sind abgeschaltet", no buttons. | "says that extensions are switched off and offers no change (fail closed)" |
+
+**Accessibility.** Each frame is a named `section` with a heading at the right level; dialogs are native modal dialogs with focus kept inside and Escape; states are text (`role="status"` or `role="alert"`), never colour alone; tables are native tables with header cells (checked in jsdom only).
 
 ## Settings page (step SET1)
 
@@ -1253,6 +1286,96 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `setErrUnavailable` | Die Einstellungen sind zurzeit nicht verfügbar. | The settings are not available at the moment. |
 | `setErrNetwork` | Oarfish antwortet nicht. Laden Sie die Seite neu und prüfen Sie den Stand. | Oarfish does not answer. Reload the page and check the state. |
 | `setErrUnknown` | Das hat nicht geklappt. Laden Sie die Seite neu. | That did not work. Reload the page. |
+| `navPlugins` | Erweiterungen | Extensions |
+| `plgIntro` | Erweiterungen fügen Oarfish Funktionen hinzu. Oarfish arbeitet auch ohne sie. | Extensions add functions to Oarfish. Oarfish also works without them. |
+| `plgLoading` | Die Erweiterungen werden gelesen … | Reading the extensions … |
+| `plgLoadError` | Die Erweiterungen konnten nicht geladen werden. | The extensions could not be loaded. |
+| `plgReload` | Neu laden | Reload |
+| `plgDisabled` | Erweiterungen sind abgeschaltet | Extensions are switched off |
+| `plgDisabledHint` | Auf dem Gerät ist der Notschalter gesetzt. Oarfish startet keine Erweiterung, bis er entfernt ist. Oarfish selbst arbeitet normal weiter. | The emergency switch is set on the device. Oarfish starts no extension until it is removed. Oarfish itself keeps working as usual. |
+| `plgUnreachable` | Erweiterungen sind nicht erreichbar | Extensions cannot be reached |
+| `plgUnreachableHint` | Der Dienst für Systemänderungen antwortet nicht. Oarfish startet keine Erweiterung. Prüfen Sie die Installation von Oarfish auf dem Gerät. | The service for system changes does not answer. Oarfish starts no extension. Check the installation of Oarfish on the device. |
+| `plgNone` | Für dieses Gerät gibt es keine Erweiterung. | There is no extension for this device. |
+| `plgListHeading` | Verfügbare Erweiterungen | Available extensions |
+| `plgVersion` | Version | Version |
+| `plgPublisher` | Herausgeber | Publisher |
+| `plgStateLabel` | Zustand | State |
+| `plgFailures` | Fehler in den letzten 10 Minuten | Failures in the last 10 minutes |
+| `plgDiagnostic` | Selbsttest | Self-test |
+| `plgDiagnosticReady` | Bereit | Ready |
+| `plgDiagnosticNone` | Antwortet nicht | Does not answer |
+| `plgDetails` | Einzelheiten | Details |
+| `plgInstall` | Installieren … | Install … |
+| `plgApprove` | Rechte bestätigen … | Confirm permissions … |
+| `plgActivate` | Einschalten | Turn on |
+| `plgDeactivate` | Ausschalten | Turn off |
+| `plgRemove` | Entfernen … | Remove … |
+| `plgRetry` | Erneut versuchen | Try again |
+| `plgOpenPage` | Seite der Erweiterung öffnen | Open the extension page |
+| `plgDone` | Erledigt. | Done. |
+| `plgCancel` | Abbrechen | Cancel |
+| `plgClose` | Schließen | Close |
+| `plgDialogInstall` | {name} installieren | Install {name} |
+| `plgDialogApprove` | Rechte von {name} bestätigen | Confirm the permissions of {name} |
+| `plgDialogPurpose` | Zweck | Purpose |
+| `plgDialogPlatforms` | Passt zu | Fits |
+| `plgDialogCaps` | Diese Rechte braucht die Erweiterung | The extension needs these permissions |
+| `plgDialogReason` | Begründung der Erweiterung: {reason} | Reason given by the extension: {reason} |
+| `plgDialogPackages` | Systempakete | System packages |
+| `plgDialogNoPackages` | Keine. Die Erweiterung installiert nichts auf dem System. | None. The extension installs nothing on the system. |
+| `plgDialogEffects` | Was sich am Gerät ändert | What changes on the device |
+| `plgDialogNoEffects` | Nichts außerhalb des eigenen Datenordners der Erweiterung. | Nothing outside the extension’s own data folder. |
+| `plgDialogHost` | Was die Erweiterung auf dem Gerät vorfindet | What the extension finds on the device |
+| `plgDialogNoHost` | Die Erweiterung liest keine Angaben zum Host. | The extension reads no host facts. |
+| `plgDialogHostUnknown` | Die Angaben zum Host konnten nicht gelesen werden. Unbekannt heißt nicht „nicht vorhanden“. | The host facts could not be read. Unknown does not mean “not there”. |
+| `plgDialogData` | Daten | Data |
+| `plgDialogDataLine` | Die Erweiterung speichert höchstens {size} in ihrem eigenen Datenordner. | The extension stores at most {size} in its own data folder. |
+| `plgDialogRemoval` | Beim Entfernen | On removal |
+| `plgDialogRemovalLine` | Die Daten der Erweiterung werden gelöscht, wenn Sie es nicht anders wählen. | The data of the extension is deleted unless you choose otherwise. |
+| `plgDialogRemovalPackages` | Systempakete bleiben installiert. | System packages stay installed. |
+| `plgDialogAdmin` | Dafür ist der Administrationsmodus nötig. | This needs the administration mode. |
+| `plgConfirmInstall` | Installieren | Install |
+| `plgConfirmApprove` | Bestätigen | Confirm |
+| `plgRemoveTitle` | {name} entfernen | Remove {name} |
+| `plgRemoveText` | Die Erweiterung wird ausgeschaltet und entfernt. Oarfish selbst bleibt unverändert. | The extension is turned off and removed. Oarfish itself stays unchanged. |
+| `plgRemoveData` | Daten der Erweiterung löschen | Delete the data of the extension |
+| `plgRemoveDataHelp` | Ohne Haken bleiben die Daten auf dem Gerät und sind bei einer neuen Installation wieder da. | Without the tick the data stays on the device and is back after a new installation. |
+| `plgConfirmRemove` | Entfernen | Remove |
+| `plgErrAdmin` | Dafür ist der Administrationsmodus nötig. Es wurde nichts geändert. | This needs the administration mode. Nothing was changed. |
+| `plgErrUnavailable` | Erweiterungen sind zurzeit nicht verfügbar. | Extensions are not available at the moment. |
+| `plgErrNetwork` | Oarfish antwortet nicht. Laden Sie die Seite neu und prüfen Sie den Stand. | Oarfish does not answer. Reload the page and check the state. |
+| `plgErrBusy` | Gerade arbeiten zwei Erweiterungen. Versuchen Sie es in einigen Sekunden erneut. | Two extensions are at work right now. Try again in a few seconds. |
+| `plgErrRate` | Erweiterungen wurden zu oft gestartet. Versuchen Sie es in einigen Sekunden erneut. | Extensions were started too often. Try again in a few seconds. |
+| `plgErrUnknown` | Das hat nicht geklappt. Laden Sie die Seite neu; der Zustand dort ist aktuell. | That did not work. Reload the page; the state shown there is current. |
+| `plgFrameLine` | Erweiterung: {name} | Extension: {name} |
+| `plgPartLoading` | Wird geladen … | Loading … |
+| `plgPartError` | Die Erweiterung hat nicht richtig geantwortet. Oarfish selbst ist davon nicht betroffen. | The extension did not answer properly. Oarfish itself is not affected. |
+| `plgPartFailed` | Die Erweiterung ist fehlgeschlagen. | The extension has failed. |
+| `plgPartUnavailable` | Nicht verfügbar | Not available |
+| `plgToPluginsPage` | Zur Seite Erweiterungen | To the page Extensions |
+| `plgMore` | Weitere Erweiterungen | More extensions |
+| `plgMoreActions` | Weitere Aktionen | More actions |
+| `plgActionOf` | {label} (Erweiterung {name}) | {label} (extension {name}) |
+| `plgSettingsArea` | Erweiterungen | Extensions |
+| `plgSecretLine` | Dieses Feld gehört zur Erweiterung {name}. | This field belongs to the extension {name}. |
+| `plgLeaveTitle` | Sie verlassen Oarfish | You are leaving Oarfish |
+| `plgLeaveText` | Die Erweiterung {name} verweist auf diese Adresse: | The extension {name} points to this address: |
+| `plgLeaveHint` | Die Adresse öffnet sich in einem neuen Tab. Oarfish gibt ihr nichts mit. | The address opens in a new tab. Oarfish gives it nothing. |
+| `plgLeaveOpen` | Adresse öffnen | Open the address |
+| `plgCopy` | Kopieren | Copy |
+| `plgCopied` | Kopiert | Copied |
+| `plgLoadMore` | Weitere laden | Load more |
+| `plgPlanTitle` | Das wird geändert | This will change |
+| `plgConfirmTitle` | Aktion bestätigen | Confirm the action |
+| `plgConfirmFrom` | Hinweis der Erweiterung {name}: | Note of the extension {name}: |
+| `plgConfirmRun` | Ausführen | Run |
+| `plgActionFailed` | Die Aktion hat nicht geklappt. Oarfish selbst ist davon nicht betroffen. | The action did not work. Oarfish itself is not affected. |
+| `plgFieldRequired` | Füllen Sie dieses Feld aus. | Fill in this field. |
+| `plgFieldTooLong` | Höchstens {n} Zeichen. | At most {n} characters. |
+| `plgFieldRange` | Eine ganze Zahl von {min} bis {max}. | A whole number from {min} to {max}. |
+| `plgFieldNumber` | Eine ganze Zahl. | A whole number. |
+| `plgFieldPattern` | Diese Eingabe passt nicht zur erwarteten Form. | This entry does not have the expected form. |
+| `plgReadAt` | Gelesen um {time} | Read at {time} |
 
 ## Text rules
 
@@ -1406,6 +1529,8 @@ The G5.1 column is the output of `scripts/check-budgets.sh` (`gzip -9 -n` per fi
 
 
 The step UF1 with N1 and ST1 adds 4,481 bytes: 83,478 against 78,997 for `origin/main` before it (`8dc909d`), both built and measured the same way (`gzip -9 -n` per file) on a developer Mac; per part: the start modes of the Activity page 318, the page Netzwerk 1,933, the page Speicher 2,230. No dependency and no icon was added.
+Step G8.3 adds 7,934 bytes to the initial frontend: 104,769 against 96,835 for `origin/main` before it (`55c7ca5`), both from `scripts/check-budgets.sh` on the bundle of `make release-bundle` on a developer Mac (JavaScript 98,082 against 90,219, CSS 6,422 against 6,355). The initial part is the plugin overview, the navigation entry, the extension points and the texts of both languages. The renderer and the page "Erweiterungen" are a chunk loaded only when a plugin part or that page is shown, and is not counted above: 9,229 bytes of JavaScript and 1,231 bytes of CSS (`gzip -9 -n`; raw 30,350 and 5,145). No dependency was added. The `cmd/oarfish` binary for `linux/arm64` grew from 9,371,808 to 9,896,096 bytes (plugin host, plugin mode with `probe`, routes); the broker (3,670,176) and the worker (2,818,208) kept their size; the bundle grew from 9,025,736 to 9,202,064 bytes.
+
 Updating a sample changes text and attributes in place: no element is added or removed and the cards stay the same nodes (`Dashboard.update.test.ts`). The sparkline path is derived from its values and changes only when a sample arrives. No CSS animation exists.
 
 ## Verification status
@@ -1413,6 +1538,8 @@ Updating a sample changes text and attributes in place: no element is added or r
 The word Verified is reserved for the support status of a board and operating system (specification 3.6); the lines below say "checked" for tests and browser runs and "observed" for a device. Nothing here is Verified.
 
 **Checked for SET1, not Verified, class C only:** see [Settings page](#settings-page-step-set1).
+
+**Checked for G8.3, not Verified, class C only:** in jsdom, every state of [Plugins](#plugins-renderer-extension-points-and-the-page-erweiterungen-g83) (25 tests), both languages of the plugin texts. Not yet in a real browser or on a device; the device checks of the release follow in the results pull request.
 
 **Checked by tests (jsdom):** token completeness and both-theme contrast of 57 pairs plus the dimmed stale values; every state above; data-driven rendering with synthetic names and an unknown kind; the navigation list; landmarks, headings, the skip link, native elements, the single live region; the text rules; in-place updates; no external request and no web font in the sources; and this file's drift guard. For the Update page (G6.8): every state of [Update page](#update-page-step-g68), the check rules, the 60-second lock, the polling and its end, the restart and its 3-minute limit, the session loss, the apply errors, the password kept out of storage and the page, release notes as text, and that no frontend source names the notice route.
 

@@ -356,13 +356,13 @@ The audit values of ADR 0009 A7 for service actions are in `internal/audit` (`se
 
 ## Plugin foundations and their tests (G8.1)
 
-Nothing here is imported by the running service; `internal/plugin/architecture` checks that `cmd/oarfish`, the broker, the helper, the worker and `internal/server` do not import a plugin package, and that the plugin packages import no `os/exec`, `net/http`, `plugin`, `unsafe` and no server package.
+Before G8.3 nothing here was imported by the running service; since G8.3 see the next sections. `internal/plugin/architecture` checks that `cmd/oarfish`, the broker, the helper, the worker and `internal/server` do not import a plugin package, and that the plugin packages import no `os/exec`, `net/http`, `plugin`, `unsafe` and no server package.
 
 - `internal/plugin/contract`: the tables of [`PLUGIN_CONTRACT.md`](PLUGIN_CONTRACT.md) in Go. `contract_test.go` reads every table marked "machine-checked" from the document and compares it with the code in both directions; a changed limit in either place fails, and a negative control mutates the document to show that the comparison catches it.
 - `internal/plugin/strictjson`: a JSON reader without maps that refuses duplicate members, `null`, trailing data, invalid UTF-8 and nesting deeper than asked.
 - `internal/plugin/vocab`: the capability, effect, touch and platform vocabularies. `Product()` is what this release knows; ids of G9 to G11 are not in it. Tests that decode the examples of ADR 0015 add them in a test vocabulary.
 - `internal/plugin/manifest`: the strict decoder with one typed code per refusal; `TestEveryCodeHasATest` fails when a code has no case in `TestRefusals`. Fuzz: `go test -run '^$' -fuzz '^FuzzDecode$' -fuzztime 60s ./internal/plugin/manifest` (in `backend/`), also in `make fuzz`.
-- `internal/plugin/sdk`: the plugin side of protocol 1, a draft until G8.3. The tests run a fake core over a socket pair.
+- `internal/plugin/sdk`: the plugin side of protocol 1, fixed as built by G8.3. The tests run a fake core over a socket pair.
 - `internal/plugin/probe`: the example plugin; its manifest must equal the one in [`PLUGIN_AUTHORING.md`](PLUGIN_AUTHORING.md).
 
 ## Root side of plugins and the host inventory, and their tests (G8.2)
@@ -376,6 +376,18 @@ Nothing here starts a plugin in the product: no core code asks for `plugin.run` 
 - Frontend: `lib/host.ts`, `components/HostCard.svelte` and their tests.
 - Fuzz targets, also in `make fuzz`: `FuzzDecodeLedger` and `FuzzDecodeRegistry` (`./cmd/oarfish-broker`), `FuzzParseSockets` and `FuzzParseDpkgStatus` (`./internal/host`), for example `go test -run '^$' -fuzz '^FuzzParseSockets$' -fuzztime 60s ./internal/host` in `backend/`.
 - Size budgets before and after: see the report of the step and [ADR 0015 A4](adr/0015-plugin-system.md#amendment-a4-g82-as-implemented).
+
+## Core side of plugins and their tests (G8.3)
+
+The plugin host runs in the service; [ADR 0015 A5](adr/0015-plugin-system.md#amendment-a5-g83-as-implemented) has the design as built.
+
+- `internal/pluginhost`: the host (`host.go`), the session over one stream (`session.go`), the peer check (`peer_linux.go`, `SO_PEERCRED` and `MainPID`), states, failures, cache and coalescing. The tests run fake plugins with the real SDK over socket pairs and a fake broker; they cover the deadlines, a crash, a hang, a line over the limit, a foreign peer, three failures in 10 minutes and "Erneut versuchen", the limit of two processes, the emergency switch, the check of calls and capabilities, coalescing, the card served stale, and every state and reason. Run them with `go test -race ./internal/pluginhost` as well.
+- `internal/plugin/architecture`: `TestServiceDoesNotImportPluginCode` keeps the service path free of plugin code except `contract`, `strictjson`, `vocab` and `manifest`; only `cmd/oarfish/plugin.go` imports `sdk` and `probe`.
+- `cmd/oarfish/plugin.go`: the plugin mode `oarfish plugin <id>`; `plugin_test.go` runs `probe` through it.
+- `internal/server/plugins.go`: the routes; `plugins_test.go` with a fake host (lists, detail, manage with its audit entries, view and action with every error code).
+- Frontend: `lib/plugins.svelte.ts`, `components/plugin/` and the tests `Renderer.test.ts`, `Points.test.ts`, `PluginsPage.test.ts` ([`UI.md`](UI.md#plugins-renderer-extension-points-and-the-page-erweiterungen-g83)); fixtures in `lib/plugins.fixtures.ts`.
+- Fuzz targets, also in `make fuzz`: `FuzzDecodeAnswer` (`./internal/plugin/contract`), `FuzzDecodeLine` and `FuzzProviderAnswer` (`./internal/pluginhost`), for example `go test -run '^$' -fuzz '^FuzzDecodeLine$' -fuzztime 60s ./internal/pluginhost` in `backend/`.
+- Size budgets before and after: see the report of the step and [`UI.md`](UI.md#size-and-performance).
 
 ## Settings page and its scenario mode (SET1)
 

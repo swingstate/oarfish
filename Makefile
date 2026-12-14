@@ -63,7 +63,7 @@ lint-backend:
 lint-frontend:
 	cd frontend && npm run check
 
-fuzz: ## Fuzz the os-release, device-tree, metrics, password-hash, device-cookie, update-helper request, broker request, service list, unit name, update service, release-verification, key-list, roots, settings, LAN address and certificate-memory parsers, the plugin manifest decoder, the plugin registry, the host ledger and the host inventory's socket and package parsers (FUZZTIME=10s each)
+fuzz: ## Fuzz the os-release, device-tree, metrics, password-hash, device-cookie, update-helper request, broker request, service list, unit name, update service, release-verification, key-list, roots, settings, LAN address and certificate-memory parsers, the plugin manifest decoder, the plugin answer decoder, the plugin host's line and provider decoders, the plugin registry, the host ledger and the host inventory's socket and package parsers (FUZZTIME=10s each)
 	cd backend && go test -run '^$$' -fuzz '^FuzzParseOSRelease$$' -fuzztime $(FUZZTIME) ./internal/platform/operating_system
 	cd backend && go test -run '^$$' -fuzz '^FuzzParseCompatible$$' -fuzztime $(FUZZTIME) ./internal/platform/hardware
 	@for f in FuzzParseStat FuzzParseMeminfo FuzzParseFibTrie FuzzParseInet6 FuzzParseMountinfo FuzzParseRoutes FuzzParseDefaultRoute4 FuzzParseDefaultRoute6 FuzzParseResolvConf FuzzParseWireless; do \
@@ -98,6 +98,10 @@ fuzz: ## Fuzz the os-release, device-tree, metrics, password-hash, device-cookie
 	cd backend && go test -run '^$$' -fuzz '^FuzzRead$$' -fuzztime $(FUZZTIME) ./internal/lanaddr
 	cd backend && go test -run '^$$' -fuzz '^FuzzDecodeRemembered$$' -fuzztime $(FUZZTIME) ./internal/tlscert
 	cd backend && go test -run '^$$' -fuzz '^FuzzDecode$$' -fuzztime $(FUZZTIME) ./internal/plugin/manifest
+	cd backend && go test -run '^$$' -fuzz '^FuzzDecodeAnswer$$' -fuzztime $(FUZZTIME) ./internal/plugin/contract
+	@for f in FuzzDecodeLine FuzzProviderAnswer; do \
+		(cd backend && go test -run '^$$' -fuzz "^$$f\$$" -fuzztime $(FUZZTIME) ./internal/pluginhost) || exit 1; \
+	done
 
 frontend-build:
 	cd frontend && npm run build

@@ -8,6 +8,8 @@
   import KeyValueList from '../components/KeyValueList.svelte';
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
+  import PluginParts from '../components/plugin/PluginParts.svelte';
+  import PluginObjectActions from '../components/plugin/PluginObjectActions.svelte';
   import * as f from '../lib/format';
   import { kindIcon } from '../lib/icons';
   import { fmt, t } from '../lib/i18n';
@@ -104,6 +106,7 @@
                     {#if hidden}<p class="secondary caption" data-testid="hidden-{nic.name}">{hidden}</p>{/if}
                   </section>
                   <KeyValueList items={facts(nic)} />
+                  <PluginObjectActions object="network.interface" objectRef={nic.name} />
                 </li>
               {/each}
             </ul>
@@ -115,6 +118,7 @@
             <KeyValueList items={routingItems(s.routing)} />
           </Card>
         {/if}
+        <PluginParts point="section" page="network" />
       </div>
     </div>
   {/if}

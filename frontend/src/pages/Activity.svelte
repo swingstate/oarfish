@@ -6,6 +6,7 @@
   import FormMessage from '../components/FormMessage.svelte';
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
+  import PluginObjectActions from '../components/plugin/PluginObjectActions.svelte';
   import ActivityPower from './ActivityPower.svelte';
   import { withAdmin } from '../lib/admin.svelte';
   import { formatDateTime } from '../lib/format';
@@ -342,6 +343,7 @@
                     <div><button type="button" onclick={() => void closePanel()} data-testid="act-close">{t.actClose}</button></div>
                   </section>
                 {/if}
+                <PluginObjectActions object="service" objectRef={r.name} />
               </li>
             {/each}
           </ul>

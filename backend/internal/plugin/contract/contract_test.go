@@ -151,8 +151,8 @@ func TestChangedDocumentFails(t *testing.T) {
 		{"prose", "| Nothing: no card, no placeholder |", "| Nothing |"},
 		{"added row", "| `device` | Gerät | 1.0 |", "| `device` | Gerät | 1.0 |\n| `files` | Dateien | 1.1 |"},
 		{"removed row", "| `alert` | A hint on the Dashboard | Dashboard | 1.0 |\n", ""},
-		{"exception", "| (none in version 1.0) | | | |", "| `probe` | `start` | test | D-C0 |"},
-		{"version", "Contract version **1**, revision **0**", "Contract version **1**, revision **1**"},
+		{"exception", "| (none in version 1.1) | | | |", "| `probe` | `start` | test | D-C0 |"},
+		{"version", "Contract version **1**, revision **1**", "Contract version **1**, revision **2**"},
 	} {
 		if !strings.Contains(doc, c.old) {
 			t.Fatalf("%s: the control text is not in the document; update the test", c.name)
@@ -257,5 +257,34 @@ func TestIDsAreUnique(t *testing.T) {
 	}
 	if _, ok := LookupObject("file"); !ok || !AcceptsSections("network") || AcceptsSections("dashboard") {
 		t.Error("lookup")
+	}
+}
+
+// Section 11 is not a machine-checked table, but its headings name each
+// provider contract with its version, and the data must list exactly those
+// (D-C124 item 3): a contract in one place only fails.
+func TestProviderContractsEqualTheDocument(t *testing.T) {
+	doc := readContract(t)
+	re := regexp.MustCompile("(?m)^### 11\\.[0-9]+ `([a-z.]+)`, version ([0-9]+)")
+	inDoc := map[string]string{}
+	for _, m := range re.FindAllStringSubmatch(doc, -1) {
+		inDoc[m[1]] = m[2]
+	}
+	if len(inDoc) != len(ProviderContracts) {
+		t.Fatalf("section 11 names %d contracts, the data %d", len(inDoc), len(ProviderContracts))
+	}
+	for _, c := range ProviderContracts {
+		if inDoc[c.ID] != fmt.Sprint(c.Version) {
+			t.Errorf("%s version %d: not in section 11 as such", c.ID, c.Version)
+		}
+		if c.Diagnostic && !strings.Contains(doc, "### 11.3 `"+c.ID+"`") {
+			t.Errorf("%s: a diagnostic contract is section 11.3", c.ID)
+		}
+		if c.Since.Revision > Revision || c.Since.Version != Version {
+			t.Errorf("%s: since %s is not in this contract", c.ID, c.Since)
+		}
+	}
+	if !strings.Contains(doc, "only the plugins of the core's own list of diagnostic plugins (in version 1.1: `"+strings.Join(DiagnosticPlugins, "`, `")+"`)") {
+		t.Error("section 11.3 does not name the diagnostic plugins of the data")
 	}
 }

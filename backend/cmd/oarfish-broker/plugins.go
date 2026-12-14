@@ -801,8 +801,16 @@ func pluginProperties(p pluginDef, program string, socket bool) ([]string, bool)
 		"ReadOnlyPaths=/run",
 		"StateDirectory=oarfish-plugin-" + p.ID,
 		"TasksMax=16",
-		"ExecPaths=" + program,
 	}
+	if socket {
+		// Nothing is executable but the program (D-C124 item 2): ExecPaths=
+		// names the one exception to NoExecPaths=/. The oarfish program is
+		// linked statically. The purge's find is not: its loader and
+		// libraries would need ExecPaths= too, so the purge stays as G8.2
+		// shipped it until the owner decides (G8.3 stop point 2).
+		props = append(props, "NoExecPaths=/")
+	}
+	props = append(props, "ExecPaths="+program)
 	if socket {
 		props = append(props, "OpenFile="+pluginSocketDir+"/"+p.ID+".sock:core")
 	}

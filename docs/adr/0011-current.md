@@ -117,6 +117,8 @@ After start and restart the broker waits 1 s and reads the unit again. Good is: 
 
 The service reads units itself, not through the broker (R1; the recorded exception to AGENT_RULES 4.7). `internal/services`: `/usr/bin/systemctl` with exactly two shapes, `list-units --type=service --all --no-legend --no-pager --plain` (deadline 5 s) and `list-unit-files --type=service --no-legend --no-pager` (deadline 45 s), the same environment, at most 256 KiB of output, only when `/run/systemd/system` exists.
 
+- **Third shape, plugin units only (G8.3, D-C124 item 1a).** `systemctl show --no-pager --property=MainPID -- oarfish-plugin-<id>.service` (an id of the form of ADR 0015 P3), for the peer check of the plugin host; nothing else uses it. See [ADR 0015 A5](0015-plugin-system.md#amendment-a5-g83-as-implemented).
+
 - The unit list is cached device-wide for 5 s.
 - The unit-file states (start modes) have their own store and single flight (A9): read only when a list request finds them missing, older than 30 minutes or invalidated, never sooner than 60 s after the previous read ended (also after a failure); a list request waits for them at most 4 s and otherwise answers from the last states or with `start_modes` `pending` or `unavailable` (`known` when they are there).
 - Errors of the read path: `services_unavailable`, `services_read_failed`.

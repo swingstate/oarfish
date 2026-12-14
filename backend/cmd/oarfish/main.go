@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -27,10 +28,13 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/lanaddr"
 	"github.com/swingstate/oarfish/backend/internal/lanset"
 	"github.com/swingstate/oarfish/backend/internal/metrics"
+	"github.com/swingstate/oarfish/backend/internal/metrics/parse"
 	"github.com/swingstate/oarfish/backend/internal/platform/detector"
 	"github.com/swingstate/oarfish/backend/internal/platform/hardware"
 	"github.com/swingstate/oarfish/backend/internal/platform/profiles"
 	"github.com/swingstate/oarfish/backend/internal/platform/source"
+	"github.com/swingstate/oarfish/backend/internal/plugin/vocab"
+	"github.com/swingstate/oarfish/backend/internal/pluginhost"
 	"github.com/swingstate/oarfish/backend/internal/server"
 	"github.com/swingstate/oarfish/backend/internal/services"
 	"github.com/swingstate/oarfish/backend/internal/tlscert"
@@ -46,6 +50,9 @@ import (
 const defaultListen = "127.0.0.1:8484"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == pluginMode {
+		os.Exit(runPlugin(os.Args[2:]))
+	}
 	listen := flag.String("listen", defaultListen, "loopback IP address and port to listen on (127.0.0.0/8 or [::1])")
 	stateDir := flag.String("state-dir", "", "directory for the account, setup token and audit file (default: $STATE_DIRECTORY, set by systemd)")
 	cacheDir := flag.String("cache-dir", "", "directory for downloaded updates (default: $CACHE_DIRECTORY, set by systemd; empty disables downloads)")
@@ -179,6 +186,16 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		},
 	})
 
+	// The plugin host (ADR 0015 P6, G8.3): it starts no plugin at the start of
+	// the service. In its own goroutine it sends plugin.stop_all (no plugin of
+	// a former core runs on) and reads the broker's status and registry once;
+	// a plugin starts only when a page asks for one of its views.
+	plugins, err := newPluginHost(broker, svc, res, auditLog)
+	if err != nil {
+		return fmt.Errorf("plugin host: %w", err)
+	}
+	go plugins.Start(ctx)
+
 	// Metrics are read only while a browser watches (ORB-DASH-006): the sampler
 	// has no goroutine, timer or file read until the first client connects.
 	tier := res.Support.Tier
@@ -221,7 +238,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	}, log, func(ctl *lanset.Controller) error {
 		srv = server.New(addr, server.NewHandler(web.Assets(),
 			server.WithDevice(dev), server.WithHost(inventory), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
-			server.WithServices(svc), server.WithPower(power), server.WithAdmin(mode),
+			server.WithServices(svc), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins),
 			server.WithLAN(rt.Status), server.WithSettings(ctl), server.WithLANInfo(rt.Info),
 			server.WithAbout(server.AboutConfig{Architecture: res.Hardware.Arch, BoardProfile: res.Profile.ID, ReleaseKeys: upd.ReleaseKeyIDs})))
 		ln, err := net.Listen("tcp", addr)
@@ -279,6 +296,57 @@ func startLAN(cfg lanset.Config, log *slog.Logger, serve func(*lanset.Controller
 		}
 	}
 	return nil
+}
+
+// newPluginHost builds the plugin host of this build: the broker's plugin
+// operations, the unit's MainPID for the peer check (D-C124 item 1a), the
+// platform for the manifests, and the one core call of G8.3,
+// system.summary (capability system.read): the share of the memory in use,
+// read from /proc/meminfo when a plugin asks. No call of G8.3 changes
+// anything.
+func newPluginHost(broker *brokerclient.Client, svc *services.Manager, res detector.Result, log *audit.Log) (*pluginhost.Host, error) {
+	v, err := vocab.Product()
+	if err != nil {
+		return nil, err
+	}
+	var detected []string
+	for _, c := range res.Capabilities {
+		if c.Available {
+			detected = append(detected, c.ID)
+		}
+	}
+	return pluginhost.New(pluginhost.Config{
+		Broker:   broker,
+		MainPID:  svc.MainPID,
+		Platform: pluginhost.Platform{Arch: res.Hardware.Arch, OSAdapter: res.OS.Adapter, Board: res.Profile.ID, Detected: detected},
+		Vocab:    v,
+		Audit:    log,
+		Calls: map[string]pluginhost.Call{
+			"system.summary": {
+				Capability: func(args map[string]string) (string, bool) { return "system.read", len(args) == 0 },
+				Family:     "system.read",
+				Run:        systemSummary,
+			},
+		},
+	}), nil
+}
+
+// systemSummary answers the call system.summary.
+func systemSummary(context.Context, pluginhost.CallEnv, map[string]string) (any, string) {
+	data, err := source.ReadFile(source.Host(), "proc/meminfo", 16<<10)
+	if err != nil {
+		return nil, "unavailable"
+	}
+	m, ok := parse.ParseMeminfo(data)
+	if !ok || m.Total == 0 {
+		return nil, "unavailable"
+	}
+	avail := m.Available
+	if !m.HasAvailable {
+		avail = min(m.Free+m.Buffers+m.Cached, m.Total)
+	}
+	ratio := float64(m.Total-avail) / float64(m.Total)
+	return map[string]any{"memory_used_ratio": math.Round(ratio*1000) / 1000}, ""
 }
 
 // newCorrelationID is 16 random hexadecimal digits, the form of the broker's

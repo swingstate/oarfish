@@ -1,5 +1,5 @@
 // Package contract is the machine-readable form of docs/PLUGIN_CONTRACT.md,
-// contract version 1, revision 0 (D-C121; contract section 14). It holds the
+// contract version 1, revision 1 (D-C121, D-C124; contract section 14). It holds the
 // tables marked "machine-checked" in that file as data: the extension points
 // (C-1), the core pages that accept sections (C-2), the core objects that
 // accept actions (C-3), the elements with their limits (C-4), the confirmation
@@ -21,12 +21,12 @@ import (
 // section 13, written "1.0").
 const (
 	Version  = 1
-	Revision = 0
+	Revision = 1
 )
 
 // PluginProtocol is the plugin protocol version that the core and the SDK
-// speak (ADR 0015 P1). Its messages are a draft until G8.3 fixes them; see the
-// SDK package.
+// speak (ADR 0015 P1). G8.3 fixed its messages (D-C124 item 5, ADR 0015 A5);
+// the SDK package and the plugin host speak it.
 const PluginProtocol = 1
 
 // Since is the contract version and revision since which an entry exists.
@@ -34,7 +34,10 @@ type Since struct{ Version, Revision int }
 
 func (s Since) String() string { return fmt.Sprintf("%d.%d", s.Version, s.Revision) }
 
-var v10 = Since{1, 0}
+var (
+	v10 = Since{1, 0}
+	v11 = Since{1, 1}
+)
 
 // Point ids (table C-1).
 const (
@@ -402,7 +405,8 @@ var Exceptions []Exception
 
 // ProviderContract is a provider contract of contract section 11. It is not a
 // machine-checked table; the manifest decoder needs the ids, versions and the
-// capability each names.
+// capability each names. TestProviderContractsEqualTheDocument compares the
+// headings of section 11 with this list.
 type ProviderContract struct {
 	ID      string
 	Version int
@@ -410,13 +414,26 @@ type ProviderContract struct {
 	// addition, the plugin holds a read capability of its own subject.
 	Needs   string
 	OwnRead bool
+	// Since is the contract revision that added it: a manifest that provides
+	// it needs contract_revision_min at least this revision.
+	Since Since
+	// Diagnostic: the contract checks the plugin system itself. The core
+	// never offers it to a product plugin (only DiagnosticPlugins may provide
+	// it) and shows its answer only on the plugin's own entry of the page
+	// "Erweiterungen" (D-C124 item 3).
+	Diagnostic bool
+	// Built: the core has a decoder for its answers.
+	Built bool
 }
 
-// ProviderContracts lists the two definitions of contract section 11. Neither
-// is built in G8.
+// DiagnosticPlugins are the plugins that may provide a diagnostic contract.
+var DiagnosticPlugins = []string{"probe"}
+
+// ProviderContracts lists the definitions of contract section 11.
 var ProviderContracts = []ProviderContract{
-	{ID: "network.connectivity", Version: 1, Needs: "host.read:network", OwnRead: true},
-	{ID: "files.source", Version: 1, Needs: "files.source"},
+	{ID: "network.connectivity", Version: 1, Needs: "host.read:network", OwnRead: true, Since: v10},
+	{ID: "files.source", Version: 1, Needs: "files.source", Since: v10},
+	{ID: "diagnostic.probe", Version: 1, Needs: "system.read", Since: v11, Diagnostic: true, Built: true},
 }
 
 // LookupPoint returns the extension point with this id.

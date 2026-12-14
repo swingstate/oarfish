@@ -10,6 +10,7 @@ import Activity from './pages/Activity.svelte';
 import Device from './pages/Device.svelte';
 import Dashboard from './pages/Dashboard.svelte';
 import Network from './pages/Network.svelte';
+import Plugins from './pages/Plugins.svelte';
 import Settings from './pages/Settings.svelte';
 import Storage from './pages/Storage.svelte';
 import Update from './pages/Update.svelte';
@@ -37,6 +38,8 @@ export const routes: readonly Route[] = [
   { id: 'activity', path: '#/activity', labelKey: 'navActivity', icon: 'activity', group: 'system', component: Activity },
   { id: 'update', path: '#/update', labelKey: 'navUpdate', icon: 'update', group: 'system', component: Update },
   { id: 'settings', path: '#/settings', labelKey: 'navSettings', icon: 'settings', group: 'system', component: Settings },
+  // Only while a plugin fits this device (specification 7.2): App.svelte leaves it out of the navigation otherwise.
+  { id: 'plugins', path: '#/plugins', labelKey: 'navPlugins', icon: 'chip', group: 'system', component: Plugins },
   { id: 'account', path: '#/account', labelKey: 'navAccount', icon: 'user', component: Account, nav: false },
 ];
 

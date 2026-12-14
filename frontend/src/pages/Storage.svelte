@@ -7,6 +7,8 @@
   import Meter from '../components/Meter.svelte';
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
+  import PluginParts from '../components/plugin/PluginParts.svelte';
+  import PluginObjectActions from '../components/plugin/PluginObjectActions.svelte';
   import { fetchDevice, type Device } from '../lib/device';
   import * as f from '../lib/format';
   import { fmt, has, msg, t } from '../lib/i18n';
@@ -114,6 +116,7 @@
                     <Notice tone={warning.tone} data-testid="warning-{d.mount_point}"><p>{warning.text}</p></Notice>
                   {/if}
                   <KeyValueList items={fsFacts(d)} />
+                  <PluginObjectActions object="storage.filesystem" objectRef={d.mount_point} />
                 </li>
               {/each}
             </ul>
@@ -134,6 +137,7 @@
             </ul>
           </Card>
         {/if}
+        <PluginParts point="section" page="storage" />
       </div>
     </div>
   {/if}

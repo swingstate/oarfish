@@ -1,0 +1,101 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import PluginsPage from './lazy/PluginsPage.svelte';
+import { adoptAdmin, clearAdmin } from '../../lib/adminState.svelte';
+import { fmt, msg, t } from '../../lib/i18n';
+import { overviewOf, probeDetail, probeEntry } from '../../lib/plugins.fixtures';
+import { forgetPlugins, type PluginEntry } from '../../lib/plugins.svelte';
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+function stub(entries: PluginEntry[], system = 'ok', detail = probeDetail()) {
+  const posts: unknown[] = [];
+  const fetchFn = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/v1/plugins/manage') {
+      posts.push(JSON.parse(String(init?.body)));
+      return json({ schema_version: 1, code: 'success' });
+    }
+    if (url.startsWith('/api/v1/plugins/detail')) return json(detail);
+    if (url.startsWith('/api/v1/plugins')) return json(overviewOf(entries, system));
+    return Promise.reject(new TypeError('offline'));
+  });
+  vi.stubGlobal('fetch', fetchFn);
+  return { fetchFn, posts };
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  forgetPlugins();
+  clearAdmin();
+});
+
+describe('page "Erweiterungen" (specification 7.2, 7.3)', () => {
+  it('reads the registry when it opens and shows each plugin with state and reason in the core words', async () => {
+    const { fetchFn } = stub([{ ...probeEntry('installed'), reason: 'new_capabilities', state: 'needs_approval' }]);
+    render(PluginsPage);
+    expect(await screen.findByTestId('plg-state-probe')).toBeTruthy();
+    expect(fetchFn.mock.calls.some((c) => c[0] === '/api/v1/plugins?fresh=1')).toBe(true);
+    expect(screen.getByTestId('plg-state-probe').textContent).toBe(msg('plgState.needs_approval'));
+    expect(screen.getByTestId('plg-reason-probe').textContent).toBe(msg('plgReason.new_capabilities'));
+    expect(screen.getByTestId('plg-approve')).toBeTruthy();
+  });
+
+  it('says that extensions are switched off and offers no change (fail closed)', async () => {
+    stub([probeEntry('active')], 'disabled');
+    render(PluginsPage);
+    expect(await screen.findByTestId('plg-disabled')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain(t.plgDisabled);
+    await screen.findByTestId('plg-state-probe');
+    expect(screen.queryByTestId('plg-deactivate')).toBeNull();
+    expect(screen.queryByTestId('plg-remove')).toBeNull();
+  });
+
+  it('installs through the dialog of the core with the capabilities, packages, effects and host facts', async () => {
+    adoptAdmin({ open: true, remaining_seconds: 600 });
+    const { posts } = stub([probeEntry('available')]);
+    render(PluginsPage);
+    await fireEvent.click(await screen.findByTestId('plg-install'));
+    const dialog = await screen.findByTestId('plg-install-dialog');
+    expect(within(dialog).getByRole('heading', { level: 2, name: fmt('plgDialogInstall', { name: 'Probe' }) })).toBeTruthy();
+    expect(within(dialog).getByTestId('plg-dialog-caps').textContent).toContain(msg('plgCap.system.read'));
+    expect(dialog.textContent).toContain(fmt('plgDialogReason', { reason: 'Zeigt den Arbeitsspeicher.' }));
+    expect(dialog.textContent).toContain(t.plgDialogNoPackages);
+    expect(dialog.textContent).toContain(t.plgDialogNoEffects);
+    expect(within(dialog).getByTestId('plg-dialog-nohost').textContent).toBe(t.plgDialogNoHost);
+    expect(dialog.textContent).toContain(t.plgDialogRemovalLine);
+    await fireEvent.click(within(dialog).getByTestId('plg-dialog-confirm'));
+    await waitFor(() => expect(posts).toEqual([{ id: 'probe', op: 'install' }]));
+  });
+
+  it('removes with the data by default, and keeps it when the person chooses', async () => {
+    adoptAdmin({ open: true, remaining_seconds: 600 });
+    const { posts } = stub([probeEntry('installed')]);
+    render(PluginsPage);
+    await fireEvent.click(await screen.findByTestId('plg-remove'));
+    expect(((await screen.findByTestId('plg-remove-data')) as HTMLInputElement).checked).toBe(true);
+    await fireEvent.click(screen.getByTestId('plg-remove-confirm'));
+    await waitFor(() => expect(posts).toEqual([{ id: 'probe', op: 'remove' }]));
+    expect(await screen.findByText(t.plgDone)).toBeTruthy();
+    await waitFor(() => expect((screen.getByTestId('plg-remove') as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(screen.getByTestId('plg-remove'));
+    await fireEvent.click(await screen.findByTestId('plg-remove-data'));
+    await fireEvent.click(screen.getByTestId('plg-remove-confirm'));
+    await waitFor(() => expect(posts).toEqual([{ id: 'probe', op: 'remove' }, { id: 'probe', op: 'remove_keep' }]));
+  });
+
+  it('offers "Erneut versuchen" for a failed plugin, without the administration mode', async () => {
+    const { posts } = stub([{ ...probeEntry('failed'), reason: 'failures', failures: 3 }]);
+    render(PluginsPage);
+    await fireEvent.click(await screen.findByTestId('plg-retry'));
+    await waitFor(() => expect(posts).toEqual([{ id: 'probe', op: 'retry' }]));
+  });
+
+  it('shows the self-test of diagnostic.probe on the plugin entry only', async () => {
+    stub([probeEntry('active')], 'ok', { ...probeDetail('active'), diagnostic: { state: 'ready', version: '0.2.0' } });
+    render(PluginsPage);
+    const entry = await screen.findByTestId('plg-entry-probe');
+    await waitFor(() => expect(entry.textContent).toContain(t.plgDiagnosticReady));
+    expect(within(entry).getByRole('link', { name: t.plgOpenPage }).getAttribute('href')).toBe('#/x/probe/start');
+  });
+});
