@@ -33,6 +33,8 @@ export const iconPaths = {
     'M7 7h.01M7 17h.01',
     'M11 7h6M11 17h6',
   ],
+  // A puzzle piece (the Erweiterungen entry, VR1a).
+  puzzle: ['M9 5a2 2 0 0 1 4 0v1h4a1 1 0 0 1 1 1v4h1a2 2 0 0 1 0 4h-1v4a1 1 0 0 1-1 1h-4v-1a2 2 0 0 0-4 0v1H5a1 1 0 0 1-1-1v-4h1a2 2 0 0 0 0-4H4V7a1 1 0 0 1 1-1h4z'],
   // A power symbol: an open ring with a bar (the restart and shutdown card, G7.5).
   power: ['M12 3v8', 'M7.05 6.05a7 7 0 1 0 9.9 0'],
 } as const satisfies Record<string, readonly string[]>;

@@ -9,6 +9,7 @@
   import Login from './pages/Login.svelte';
   import PowerStatus from './pages/PowerStatus.svelte';
   import Setup from './pages/Setup.svelte';
+  import { requestRouteFocus } from './lib/routeFocus';
   import { takeSetupToken } from './lib/setupLink';
   import { t } from './lib/i18n';
   import { fetchSession, logout, onSessionLost, sessionUser, type SessionInfo } from './lib/session';
@@ -69,7 +70,11 @@
   }
 
   onMount(() => {
-    const onHash = () => (hash = location.hash);
+    const onHash = () => {
+      if (location.hash === hash) return;
+      requestRouteFocus();
+      hash = location.hash;
+    };
     window.addEventListener('hashchange', onHash);
     // A 401 from any request, or the end of the event stream's session, comes
     // back here once; the page that saw it is unmounted with the app.
@@ -139,14 +144,16 @@
     <PowerStatus action={power} />
   </AuthShell>
 {:else if phase === 'app'}
+  <!-- Loaded once per opening of the app; the header strip of the page shows it. -->
+  <UpdateNotice part="load" />
   <AppShell {items} current={currentId}>
     {#snippet account()}
       <UserMenu username={username || (sessionUser() ?? '')} accountHref={accountRoute.path} current={route.id === 'account'} onLogout={signOut} busy={loggingOut} />
     {/snippet}
-    <UpdateNotice />
+    {#snippet notice()}<UpdateNotice part="show" />{/snippet}
     {#if pluginView}
       {#key pluginView.plugin.id}
-        <Lazy name="PluginPage" props={{ plugin: pluginView.plugin, view: pluginView.view }} />
+        <Lazy name="PluginPage" title={pluginName(pluginView.plugin)} props={{ plugin: pluginView.plugin, view: pluginView.view }} />
       {/key}
     {:else}
       <route.component />

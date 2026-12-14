@@ -37,9 +37,9 @@ export const routes: readonly Route[] = [
   { id: 'network', path: '#/network', labelKey: 'navNetwork', icon: 'network', group: 'system', component: Network },
   { id: 'activity', path: '#/activity', labelKey: 'navActivity', icon: 'activity', group: 'system', component: Activity },
   { id: 'update', path: '#/update', labelKey: 'navUpdate', icon: 'update', group: 'system', component: Update },
-  { id: 'settings', path: '#/settings', labelKey: 'navSettings', icon: 'settings', group: 'system', component: Settings },
   // Only while a plugin fits this device (specification 7.2): App.svelte leaves it out of the navigation otherwise.
-  { id: 'plugins', path: '#/plugins', labelKey: 'navPlugins', icon: 'chip', group: 'system', component: Plugins },
+  { id: 'plugins', path: '#/plugins', labelKey: 'navPlugins', icon: 'puzzle', group: 'system', component: Plugins },
+  { id: 'settings', path: '#/settings', labelKey: 'navSettings', icon: 'settings', group: 'system', component: Settings },
   { id: 'account', path: '#/account', labelKey: 'navAccount', icon: 'user', component: Account, nav: false },
 ];
 

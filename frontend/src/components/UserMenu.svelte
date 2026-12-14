@@ -13,7 +13,7 @@
   let { username, accountHref, current, onLogout, busy = false }: Props = $props();
 </script>
 
-<!-- A native disclosure: the user name opens the account link and the logout
+<!-- A native disclosure in the header strip: the user name opens the account link and the logout
      button. Keyboard: Tab to the summary, Enter or Space opens it. -->
 <details class="user-menu">
   <summary aria-label={`${t.userMenuLabel}: ${username}`}>
@@ -27,17 +27,22 @@
 </details>
 
 <style>
+  /* The last item of the header strip. It opens in the flow of the page, so it never covers
+     what has the focus. */
   .user-menu {
-    margin-top: var(--space-4);
-    padding: var(--space-2) var(--space-3);
-    border-top: 1px solid var(--color-border);
+    min-width: 0;
   }
 
   summary {
-    min-height: 2.5rem;
+    justify-content: flex-end;
+    min-height: 2.25rem;
+    padding: 0 var(--space-3);
     color: var(--color-text);
     font-size: var(--text-md);
     font-weight: var(--weight-medium);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-full);
   }
 
   .name {
@@ -45,9 +50,12 @@
   }
 
   ul {
-    display: grid;
-    gap: var(--space-2);
-    padding: var(--space-2) 0 0 var(--space-5);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-2) 0 0;
   }
 
   a {
@@ -60,21 +68,9 @@
     font-weight: var(--weight-semibold);
   }
 
-  @media (max-width: 59.999rem) {
-    .user-menu {
-      margin-top: 0;
-      margin-inline-start: auto;
-      padding: 0;
-      border-top: 0;
-    }
-  }
-
-  /* In the top bar (below 60rem) the menu sits in the row, not under a rule. */
-  @media (max-width: 59.999rem) {
-    .user-menu {
-      margin-top: 0;
-      padding: 0;
-      border-top: 0;
+  @media (forced-colors: active) {
+    summary {
+      border-color: CanvasText;
     }
   }
 </style>

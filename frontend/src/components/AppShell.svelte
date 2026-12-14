@@ -1,6 +1,7 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { setContext, type Snippet } from 'svelte';
   import { t } from '../lib/i18n';
+  import { SHELL_HEADER, type ShellHeader } from '../lib/shellHeader';
   import type { NavGroup, NavItem } from '../lib/ui';
   import AdminBar from './AdminBar.svelte';
   import AdminDialog from './AdminDialog.svelte';
@@ -13,11 +14,23 @@
     items: NavItem[];
     /** The id of the entry whose page is shown. */
     current: string;
-    /** The user menu (account and logout), after the navigation. */
+    /** The user menu (account and logout), last item of the header strip of the page. */
     account?: Snippet;
+    /** The update notice, directly below the header strip. */
+    notice?: Snippet;
     children: Snippet;
   }
-  let { items, current, account, children }: Props = $props();
+  let { items, current, account, notice, children }: Props = $props();
+
+  // PageHeader renders both; one page header exists at a time, so one user menu.
+  setContext<ShellHeader>(SHELL_HEADER, {
+    get account() {
+      return account;
+    },
+    get notice() {
+      return notice;
+    },
+  });
 
   let main: HTMLElement | undefined = $state();
 
@@ -63,7 +76,6 @@
           </ul>
         {/each}
       </nav>
-      {#if account}{@render account()}{/if}
       <div class="foot">
         <VersionLine />
       </div>
@@ -238,7 +250,7 @@
       padding: 0;
     }
 
-    /* The footer is narrow enough to share a line with the user menu. */
+    /* The version line sits at the right of the top bar. */
     .foot {
       gap: var(--space-1);
       margin-top: 0;

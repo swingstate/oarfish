@@ -1,24 +1,46 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { getContext, onMount, type Snippet } from 'svelte';
+  import { takeRouteFocus } from '../lib/routeFocus';
+  import { SHELL_HEADER, type ShellHeader } from '../lib/shellHeader';
 
   interface Props {
     title: string;
-    /** Something small at the right: the connection indicator on Dashboard. */
+    /** Something small at the right: the connection indicator on pages with a stream. */
     aside?: Snippet;
+    /** The header of a page that is still loading: it leaves the focus for the page itself. */
+    holdFocus?: boolean;
   }
-  let { title, aside }: Props = $props();
+  let { title, aside, holdFocus = false }: Props = $props();
+
+  const shell = getContext<ShellHeader | undefined>(SHELL_HEADER);
+  let heading: HTMLElement | undefined = $state();
+
+  onMount(() => {
+    if (holdFocus || !takeRouteFocus()) return;
+    // Only now a focus target: the heading is not an interactive element.
+    heading?.setAttribute('tabindex', '-1');
+    heading?.focus();
+  });
 </script>
 
+<!-- The header strip of the main column: the title, the connection indicator, the user menu,
+     and directly below it the update notice. Nothing here is sticky. -->
 <div class="page-header">
-  <h1>{title}</h1>
-  {#if aside}<div class="aside">{@render aside()}</div>{/if}
+  <h1 bind:this={heading}>{title}</h1>
+  {#if aside || shell?.account}
+    <div class="end">
+      {#if aside}{@render aside()}{/if}
+      {#if shell?.account}{@render shell.account()}{/if}
+    </div>
+  {/if}
 </div>
+{#if shell?.notice}{@render shell.notice()}{/if}
 
 <style>
   .page-header {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: var(--space-2) var(--space-4);
     margin-bottom: var(--space-4);
@@ -26,7 +48,27 @@
 
   h1 {
     min-width: 0;
-    font-size: var(--text-xl);
+    min-height: 2.25rem;
+    font-size: var(--text-2xl);
+    font-weight: var(--weight-bold);
     overflow-wrap: anywhere;
+  }
+
+  .end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: var(--space-2) var(--space-3);
+    min-width: 0;
+    margin-inline-start: auto;
+  }
+
+  /* Phone: the title first, the indicator and the user menu on the next line. */
+  @media (max-width: 39.999rem) {
+    .end {
+      width: 100%;
+      justify-content: space-between;
+    }
   }
 </style>
