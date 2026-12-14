@@ -7,8 +7,10 @@
  * Colour values are plain hex so the contrast test can read them. A token that
  * is not a colour may use any CSS value.
  *
- * Themes: the light set is the default, the dark set follows
- * prefers-color-scheme. There is no theme switch.
+ * Themes: the light set is the default. The dark set applies when the system
+ * asks for it and no choice is kept, or when the choice is dark (data-theme on
+ * html, set by public/theme.js and lib/theme.svelte.ts). The dark values stand
+ * twice below; tokens.test.ts keeps both blocks equal.
  *
  * Layout breakpoint (media queries cannot read custom properties): the shell
  * changes from sidebar to top bar below 60rem. Cards use an intrinsic grid and
@@ -24,6 +26,8 @@
   --color-page: #f4f7fa;
   --color-surface: #ffffff;
   --color-surface-muted: #ecf1f5;
+  --color-surface-soft: #f8fafc; /* quiet fill inside a card */
+  --color-backdrop: rgb(15 23 32 / 0.36); /* behind a modal dialog; carries no text */
 
   /* ---- Colour: text ---- */
   --color-text: #1b3347;
@@ -39,6 +43,7 @@
   --color-accent-fg: #ffffff;
   --color-accent-subtle-bg: #eafbfa;
   --color-accent-subtle-fg: #045050;
+  --color-accent-hover: #045050;
 
   /* ---- Colour: focus ---- */
   --color-focus-ring: #0e8a8c;
@@ -79,9 +84,9 @@
   --space-8: 4rem;
 
   /* ---- Radii ---- */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
+  --radius-sm: 9px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
   --radius-full: 999px;
 
   /* ---- Type ---- */
@@ -98,14 +103,15 @@
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
+  --weight-bold: 700;
 
   --leading-tight: 1.2;
   --leading-snug: 1.35;
   --leading-normal: 1.5;
 
   /* ---- Elevation ---- */
-  --shadow-card: 0 1px 2px 0 rgb(16 24 32 / 0.06);
-  --shadow-raised: 0 4px 12px 0 rgb(16 24 32 / 0.1);
+  --shadow-card: 0 1px 2px rgb(15 23 32 / 0.04), 0 4px 16px rgb(15 23 32 / 0.05);
+  --shadow-raised: 0 20px 60px rgb(15 23 32 / 0.28);
 
   /* ---- Focus ring ---- */
   --focus-ring-width: 2px;
@@ -126,10 +132,12 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --color-page: #0f1720;
     --color-surface: #1b3347;
     --color-surface-muted: #0f1720;
+    --color-surface-soft: #152636;
+    --color-backdrop: rgb(0 0 0 / 0.55);
 
     --color-text: #ecf1f5;
     --color-text-secondary: #adb9c4;
@@ -142,6 +150,7 @@
     --color-accent-fg: #0f1720;
     --color-accent-subtle-bg: #013839;
     --color-accent-subtle-fg: #baf1f0;
+    --color-accent-hover: #53b8ba;
 
     --color-focus-ring: #98e4e4;
 
@@ -167,9 +176,64 @@
     --color-neutral-fg: #cdd5dc;
     --color-neutral-border: #8797a6;
 
-    --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 0.4);
-    --shadow-raised: 0 4px 12px 0 rgb(0 0 0 / 0.5);
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-raised: 0 20px 60px rgb(0 0 0 / 0.5);
   }
+}
+
+/* The kept choice "dark": the same values, whatever the system says. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-page: #0f1720;
+  --color-surface: #1b3347;
+  --color-surface-muted: #0f1720;
+  --color-surface-soft: #152636;
+  --color-backdrop: rgb(0 0 0 / 0.55);
+
+  --color-text: #ecf1f5;
+  --color-text-secondary: #adb9c4;
+  --color-text-disabled: #8d9caa;
+
+  --color-border: #31485b;
+  --color-border-strong: #8797a6;
+
+  --color-accent: #68cacb;
+  --color-accent-fg: #0f1720;
+  --color-accent-subtle-bg: #013839;
+  --color-accent-subtle-fg: #baf1f0;
+  --color-accent-hover: #53b8ba;
+
+  --color-focus-ring: #98e4e4;
+
+  --color-logo-ink: #dfe5eb;
+
+  --color-success-bg: #003a28;
+  --color-success-fg: #7ecaa9;
+  --color-success-border: #52a986;
+
+  --color-information-bg: #0b305a;
+  --color-information-fg: #84bbfe;
+  --color-information-border: #5998e3;
+
+  --color-warning-bg: #452901;
+  --color-warning-fg: #e5ab66;
+  --color-warning-border: #c48737;
+
+  --color-critical-bg: #581412;
+  --color-critical-fg: #ff968a;
+  --color-critical-border: #e7685d;
+
+  --color-neutral-bg: #31485b;
+  --color-neutral-fg: #cdd5dc;
+  --color-neutral-border: #8797a6;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-raised: 0 20px 60px rgb(0 0 0 / 0.5);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
 }
 
 /* Reduced motion: every duration becomes instant. */

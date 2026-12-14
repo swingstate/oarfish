@@ -104,8 +104,19 @@ button.primary {
   border-color: var(--color-accent);
 }
 
-button.primary:hover {
-  border-color: var(--color-text);
+button.primary:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+}
+
+/* A confirmation that cannot be taken back. The label says what happens; the frame only supports it. */
+button.danger {
+  color: var(--color-critical-fg);
+  border: 2px solid var(--color-critical-border);
+}
+
+button.danger:hover:not(:disabled) {
+  background: var(--color-surface-soft);
 }
 
 button.primary:disabled {

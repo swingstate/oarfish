@@ -16,7 +16,8 @@ function declarations(block: string): Map<string, string> {
 }
 
 const light = declarations(/:root\s*\{([^}]*)\}/.exec(css)![1]!);
-const darkOnly = declarations(/@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^}]*)\}/.exec(css)![1]!);
+const darkOnly = declarations(/@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-theme='light'\]\)\s*\{([^}]*)\}/.exec(css)![1]!);
+const darkChosen = declarations(/\n:root\[data-theme='dark'\]\s*\{([^}]*)\}/.exec(css)![1]!);
 const dark = new Map([...light, ...darkOnly]);
 const themes = { light, dark } as const;
 
@@ -42,6 +43,15 @@ describe('design tokens (ORB-NFR-011, WCAG 2.2 AA)', () => {
     }
     // Only colours and shadows differ between the themes.
     for (const name of darkOnly.keys()) expect(name.startsWith('--color-') || name.startsWith('--shadow-'), name).toBe(true);
+  });
+
+  it('has the same dark values for the system setting and for the kept choice (D-C82)', () => {
+    expect([...darkChosen]).toEqual([...darkOnly]);
+    expect(css).toMatch(/:root\[data-theme='dark'\]\s*\{\s*color-scheme:\s*dark;/);
+    expect(css).toMatch(/:root\[data-theme='light'\]\s*\{\s*color-scheme:\s*light;\s*\}/);
+    for (const name of ['--color-backdrop', '--color-surface-soft', '--color-accent-hover']) {
+      expect(light.has(name) && darkOnly.has(name), name).toBe(true);
+    }
   });
 
   for (const [themeName, theme] of Object.entries(themes)) {
