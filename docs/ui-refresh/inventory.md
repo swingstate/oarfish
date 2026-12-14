@@ -27,4 +27,4 @@ State of commit `6ac7d4b`. Paths are under `frontend/src`. Routes are under `/ap
 | Erweiterungen | One card per plugin (state, facts, buttons); dialog to install or approve; dialog to remove with "delete data" | `components/plugin/lazy/PluginsPage`, `Dialog`, `Card`, `Badge`, `KeyValueList` | `plugins`, `plugins/detail`, `plugins/manage` |
 | Plugin page | Page header and the plugin's elements | `components/plugin/lazy/PluginPage`, `Part`, `Elements`, `Form`, `Framed`, `ObjectView` | `plugins/view`, `plugins/action` |
 
-Shared facts: tokens are in `styles/tokens.css`, the checked colour pairs in `styles/contrast-pairs.ts`. There is one layout breakpoint (60 rem). No page has tabs. The only value the browser stores is the language (`oarfish.lang`). No route reads the audit log ([`AUTH.md`](../AUTH.md)).
+Shared facts: tokens are in `styles/tokens.css`, the checked colour pairs in `styles/contrast-pairs.ts`. There is one layout breakpoint (60 rem). No page has tabs. The browser keeps the language (`oarfish.lang` in `localStorage`) and, per tab, one mark of an automatic reload (`sessionStorage`). No route reads the audit log ([`AUTH.md`](../AUTH.md)).
