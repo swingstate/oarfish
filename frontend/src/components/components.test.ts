@@ -13,7 +13,6 @@ import KeyValueList from './KeyValueList.svelte';
 import Meter from './Meter.svelte';
 import PageHeader from './PageHeader.svelte';
 import Sparkline from './Sparkline.svelte';
-import SummaryStrip from './SummaryStrip.svelte';
 import { t } from '../lib/i18n';
 import { iconPaths } from '../lib/icons';
 import { criticalTemperatureAlert, genericModeAlert } from '../lib/metrics.fixtures';
@@ -103,21 +102,19 @@ describe('components', () => {
     expect(screen.getByText(t.staleBadge)).toBeTruthy();
   });
 
-  it('SummaryStrip: a group, not a section; a long value is cut with its full text as title', () => {
-    const long = 'n'.repeat(90);
-    const { container } = render(SummaryStrip, {
-      label: 'Überblick',
+  it('KeyValueList: a cut value keeps its full text as title; a badge stands in place of the value; a link follows', () => {
+    const long = 'a-very-long-host-name-that-does-not-fit';
+    render(KeyValueList, {
       items: [
-        { label: 'Name', value: long, truncate: true, testid: 'name' },
-        { label: 'Leer', value: null },
-        { label: 'Status', badge: { text: 'Kompatibel', tone: 'information' }, link: { href: '#/x', text: 'Mehr' } },
+        { label: 'Hostname', value: long, truncate: true, testid: 'host' },
+        { label: 'Status', value: null, badge: { text: 'Kompatibel', tone: 'information' }, link: { href: '#/device', text: 'Gerät' } },
       ],
     });
-    expect(container.querySelector('section')).toBeNull();
-    expect(screen.getByRole('group', { name: 'Überblick' })).toBeTruthy();
-    expect(screen.getByTestId('name').getAttribute('title')).toBe(long);
-    expect(screen.getByText(t.unknownValue)).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Mehr' }).getAttribute('href')).toBe('#/x');
+    const host = screen.getByTestId('host');
+    expect(host.classList.contains('truncate')).toBe(true);
+    expect(host.getAttribute('title')).toBe(long);
+    expect(screen.getByText('Kompatibel').classList.contains('badge')).toBe(true);
+    expect(screen.getByRole('link', { name: 'Gerät' }).getAttribute('href')).toBe('#/device');
   });
 
   it('AlertList: the only live region, with the empty state inside it', () => {

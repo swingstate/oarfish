@@ -341,7 +341,7 @@ describe('Dashboard stale marking: alerts card, return from a hidden tab, no all
   const staleCards = () => Array.from(document.querySelectorAll('section.card')).filter((c) => c.getAttribute('data-stale') === 'true');
   const badgeIn = (el: Element) => within(el as HTMLElement).queryByText(t.staleBadge);
   const noneIcon = () => Array.from(alertsCard().querySelectorAll('.none svg path')).map((p) => p.getAttribute('d'));
-  const stripStale = () => screen.getByRole('group', { name: t.summaryHeading }).getAttribute('data-stale');
+  const deviceStale = () => screen.getByRole('region', { name: t.deviceTitle }).getAttribute('data-stale');
   const threeAlerts = { schema_version: 1, alerts: [criticalTemperatureAlert, relevantStorageAlert, genericModeAlert] };
 
   it('gap 1: the alerts card is dimmed and says Veraltet when the connection is lost, alerts included', async () => {
@@ -395,7 +395,7 @@ describe('Dashboard stale marking: alerts card, return from a hidden tab, no all
     expect(noneIcon()).toEqual(iconPaths.success);
   });
 
-  it('gap 2: a tab shown again marks every card, the strip and the alerts card until a value arrives', async () => {
+  it('gap 2: a tab shown again marks every card, the device card and the alerts card until a value arrives', async () => {
     const es = await open();
     es.send('metrics', snapshotAt(2));
     await waitFor(() => expect(staleCards()).toHaveLength(0));
@@ -411,7 +411,7 @@ describe('Dashboard stale marking: alerts card, return from a hidden tab, no all
     expect(indicator().getAttribute('data-state')).toBe('connecting');
     expect(staleCards()).toHaveLength(document.querySelectorAll('section.card').length);
     expect(badgeIn(alertsCard())).not.toBeNull();
-    expect(stripStale()).toBe('true');
+    expect(deviceStale()).toBe('true');
     expect(screen.getByTestId('dashboard').getAttribute('data-stale')).toBe('true');
     expect(screen.getByText(t.alertsNoneStale)).toBeTruthy();
     expect(noneIcon()).toEqual(iconPaths.clock);
@@ -429,7 +429,7 @@ describe('Dashboard stale marking: alerts card, return from a hidden tab, no all
     // The first value: back to live, nothing marked.
     again.send('metrics', snapshotAt(4));
     await waitFor(() => expect(staleCards()).toHaveLength(0));
-    expect(stripStale()).toBe('false');
+    expect(deviceStale()).toBe('false');
     expect(screen.queryByText(t.staleBadge)).toBeNull();
     expect(screen.getByText(t.alertsNone)).toBeTruthy();
     expect(noneIcon()).toEqual(iconPaths.success);

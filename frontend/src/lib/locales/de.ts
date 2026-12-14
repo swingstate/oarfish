@@ -55,14 +55,14 @@ export const deUi = {
   unavailableValue: 'Nicht verfügbar',
   technicalDetails: 'Technische Einzelheiten',
 
-  // ---- Summary strip ----
-  summaryHeading: 'Überblick über das Gerät',
+  // ---- Dashboard: the card "Gerät" ----
   sumHost: 'Hostname',
   sumBoard: 'Board',
   sumSoc: 'SoC',
   sumOs: 'Betriebssystem',
   sumUptime: 'Laufzeit',
   sumSupport: 'Supportstatus',
+  sumNetwork: 'Netzwerk',
   sumDeviceLink: 'Details auf der Seite Gerät',
   uptimeDaysHours: '{days} T {hours} Std.',
   uptimeHoursMinutes: '{hours} Std. {minutes} Min.',

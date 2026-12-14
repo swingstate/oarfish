@@ -73,19 +73,11 @@ export interface KeyValueItem {
   /** Full text for a long value that is cut off. */
   title?: string;
   testid?: string;
-}
-
-/** One entry of the SummaryStrip: a label with a text, or a badge, and optionally a link. */
-export interface SummaryItem {
-  label: string;
-  value?: string | null;
-  note?: string | null;
-  placeholder?: string;
-  /** Long values are cut to one line; the full text is the title. */
+  /** Cuts a long value to one line; the full value is the title. */
   truncate?: boolean;
-  mono?: boolean;
-  testid?: string;
+  /** A badge in place of the value. */
   badge?: { text: string; tone: Tone; testid?: string };
+  /** A link after the value. */
   link?: { href: string; text: string };
 }
 

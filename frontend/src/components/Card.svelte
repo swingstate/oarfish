@@ -15,12 +15,14 @@
     stale?: boolean;
     /** Spans every column of the card grid. */
     wide?: boolean;
+    /** A metric tile: a quiet heading above a big number. */
+    tile?: boolean;
     children: Snippet;
   }
-  let { id, title, icon, stale = false, wide = false, children, ...rest }: Props = $props();
+  let { id, title, icon, stale = false, wide = false, tile = false, children, ...rest }: Props = $props();
 </script>
 
-<section class="card" class:wide data-stale={stale} aria-labelledby="{id}-heading" {...rest}>
+<section class="card" class:wide class:tile data-stale={stale} aria-labelledby="{id}-heading" {...rest}>
   <div class="head">
     <h2 id="{id}-heading">{#if icon}<Icon name={icon} />{/if}<span>{title}</span></h2>
     {#if stale}<Badge tone="warning" icon="clock">{t.staleBadge}</Badge>{/if}
@@ -58,6 +60,11 @@
     min-width: 0;
     font-size: var(--text-lg);
     color: var(--color-text);
+  }
+
+  .tile h2 {
+    font-size: var(--text-md);
+    color: var(--color-text-secondary);
   }
 
   h2 :global(.icon) {

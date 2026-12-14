@@ -12,7 +12,6 @@
   import PageHeader from '../components/PageHeader.svelte';
   import PluginParts from '../components/plugin/PluginParts.svelte';
   import Sparkline from '../components/Sparkline.svelte';
-  import SummaryStrip from '../components/SummaryStrip.svelte';
   import * as f from '../lib/format';
   import { kindIcon } from '../lib/icons';
   import { fmt, has, msg, t } from '../lib/i18n';
@@ -27,11 +26,13 @@
     type History,
     type Rate,
     type Snapshot,
+    type Storage,
+    type Temperature,
   } from '../lib/metrics';
   import { routingItems } from '../lib/routing';
   import { fetchSession, sessionLost } from '../lib/session';
   import { MetricsStream, type StreamState } from '../lib/stream';
-  import { linkTone, seriesRange, tierTone, type KeyValueItem, type MeterLevel, type SummaryItem } from '../lib/ui';
+  import { linkTone, seriesRange, tierTone, type KeyValueItem, type MeterLevel } from '../lib/ui';
 
   let snapshot = $state<Snapshot | null>(null);
   let device = $state<DeviceSummary | null>(null);
@@ -157,19 +158,30 @@
     return fmt('cpuFreqOfMax', { current: f.formatMHz(now) ?? '', max: f.formatMHz(max) ?? '' });
   };
 
-  const summary = (s: Snapshot, d: DeviceSummary | null): SummaryItem[] => [
-    { label: t.sumHost, value: s.hostname, truncate: true, mono: true, testid: 'hostname' },
-    { label: t.sumBoard, value: d?.model ?? null, note: d?.soc_family ?? null },
-    { label: t.sumOs, value: d?.os_pretty_name ?? null },
-    { label: t.sumUptime, value: f.formatUptime(s.uptime_seconds), mono: true, testid: 'uptime' },
-    {
-      label: t.sumSupport,
-      ...(d?.support_tier
-        ? { badge: { text: msg('tier.' + d.support_tier), tone: tierTone(d.support_tier), testid: 'tier' } }
-        : { value: null }),
-      link: { href: '#/device', text: t.sumDeviceLink },
-    },
-  ];
+  // The card "Gerät": the facts of the device, and how it is connected.
+  const deviceItems = (s: Snapshot, d: DeviceSummary | null): KeyValueItem[] => {
+    const connected = [...new Set(s.network.filter((n) => n.link_up).map((n) => kindLabel(n.kind)))];
+    return [
+      { label: t.sumHost, value: s.hostname, placeholder: t.unknownValue, truncate: true, mono: true, testid: 'hostname' },
+      { label: t.sumBoard, value: d?.model ?? null, placeholder: t.unknownValue, note: d?.soc_family ?? null },
+      { label: t.sumOs, value: d?.os_pretty_name ?? null, placeholder: t.unknownValue },
+      { label: t.sumUptime, value: f.formatUptime(s.uptime_seconds), placeholder: t.unknownValue, mono: true, testid: 'uptime' },
+      {
+        label: t.sumSupport,
+        value: null,
+        placeholder: t.unknownValue,
+        badge: d?.support_tier ? { text: msg('tier.' + d.support_tier), tone: tierTone(d.support_tier), testid: 'tier' } : undefined,
+      },
+      { label: t.sumNetwork, value: connected.join(', ') || null, placeholder: t.unknownValue, testid: 'device-network' },
+    ];
+  };
+
+  // The storage tile shows the system file system in big; the others follow in the same card.
+  const systemDisk = (list: Storage[]) => list.find((d) => d.mount_point === '/') ?? list[0];
+  // The temperature tile shows the processor sensor in big, else the first one.
+  const mainSensor = (list: Temperature[]) => list.find((x) => x.cpu) ?? list[0];
+  const sensorName = (x: Temperature) => (x.cpu ? t.tempSoc : x.name);
+  const alertsTitle = $derived(alerts.length > 0 ? `${t.alertsHeading} (${alerts.length})` : t.alertsHeading);
 </script>
 
 <PageHeader title={t.dashboardTitle}>
@@ -195,14 +207,13 @@
     {/if}
 
     <div class="stack dashboard" data-stale={stale} data-testid="dashboard">
-      <SummaryStrip items={summary(s, device)} label={t.summaryHeading} {stale} />
-
-      <Card id="alerts" title={t.alertsHeading} wide {stale}>
+      <Card id="alerts" title={alertsTitle} wide {stale}>
         <AlertList {alerts} stale={!live} />
       </Card>
 
-      <div class="card-grid">
-        <Card id="cpu" title={t.cpuHeading} icon="chip" {stale}>
+      <div class="grid-box">
+      <div class="tiles">
+        <Card id="cpu" title={t.cpuHeading} icon="chip" tile {stale}>
           <p class="metric num" class:missing={s.cpu.usage_percent === null} data-testid="cpu-usage">
             {or(f.formatPercent(s.cpu.usage_percent), t.unavailableValue)}
           </p>
@@ -238,7 +249,7 @@
           </details>
         </Card>
 
-        <Card id="memory" title={t.memHeading} icon="memory" {stale}>
+        <Card id="memory" title={t.memHeading} icon="memory" tile {stale}>
           {#if s.memory.total_bytes === null || s.memory.used_bytes === null}
             <p class="metric missing" data-testid="memory-used">{t.unavailableValue}</p>
             <Meter value={null} label={t.memUsed} />
@@ -270,23 +281,76 @@
           />
         </Card>
 
-        <Card id="temperature" title={t.tempHeading} icon="thermometer" {stale}>
+        <Card id="storage" title={t.storageHeading} icon="drive" tile {stale}>
+          {#if s.storage.length === 0}
+            <EmptyState compact icon="info" title={t.storageNone} titleTestid="no-storage" />
+          {:else}
+            {@const main = systemDisk(s.storage)!}
+            <div class="stack-sm" data-testid="storage-{main.mount_point}">
+              <p class="metric num">{f.formatPercent(main.used_percent)}</p>
+              <Meter value={main.used_percent} level={barLevel(main.used_percent)} label="{t.storageHeading} {main.mount_point}" />
+              <p class="line caption">
+                <strong class="num truncate" title={main.mount_point}>{main.mount_point}</strong>
+                <span class="secondary">
+                  {fmt('storageUsedOf', { used: f.formatBytes(main.used_bytes) ?? '', total: f.formatBytes(main.total_bytes) ?? '' })}
+                </span>
+              </p>
+            </div>
+            {#if s.storage.length > 1}
+              <ul class="rows">
+                {#each s.storage.filter((d) => d !== main) as disk (disk.mount_point)}
+                  <li class="stack-sm" data-testid="storage-{disk.mount_point}">
+                    <div class="line">
+                      <strong class="num truncate" title={disk.mount_point}>{disk.mount_point}</strong>
+                      <span class="num">{f.formatPercent(disk.used_percent)}</span>
+                    </div>
+                    <Meter value={disk.used_percent} level={barLevel(disk.used_percent)} label="{t.storageHeading} {disk.mount_point}" />
+                    <span class="secondary caption">
+                      {fmt('storageUsedOf', { used: f.formatBytes(disk.used_bytes) ?? '', total: f.formatBytes(disk.total_bytes) ?? '' })}
+                    </span>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+            <details>
+              <summary>{t.technicalDetails}</summary>
+              <div class="details-body">
+                {#each s.storage as disk (disk.mount_point)}
+                  <KeyValueList
+                    items={[
+                      { label: t.storageFsType, value: disk.fs_type, title: disk.mount_point },
+                      { label: t.storageFree, value: f.formatBytes(disk.available_bytes), mono: true },
+                    ]}
+                  />
+                {/each}
+              </div>
+            </details>
+          {/if}
+        </Card>
+
+        <Card id="temperature" title={t.tempHeading} icon="thermometer" tile {stale}>
           {#if s.temperatures.length === 0}
             <EmptyState compact icon="info" title={t.tempNone} titleTestid="no-sensors" />
           {:else}
-            <ul class="rows">
-              {#each s.temperatures as sensor (sensor.id)}
-                {@const name = sensor.cpu ? t.tempSoc : sensor.name}
-                <li class="line">
-                  <span class="truncate" title={name}>{name}</span>
-                  {#if sensor.celsius === null}
-                    <strong class="secondary" data-testid="temperature-{sensor.id}">{t.unavailableValue}</strong>
-                  {:else}
-                    <strong class="num" data-testid="temperature-{sensor.id}">{f.formatCelsius(sensor.celsius)}</strong>
-                  {/if}
-                </li>
-              {/each}
-            </ul>
+            {@const main = mainSensor(s.temperatures)!}
+            <p class="metric num" class:missing={main.celsius === null} data-testid="temperature-{main.id}">
+              {main.celsius === null ? t.unavailableValue : f.formatCelsius(main.celsius)}
+            </p>
+            <p class="caption secondary truncate" title={sensorName(main)}>{sensorName(main)}</p>
+            {#if s.temperatures.length > 1}
+              <ul class="rows">
+                {#each s.temperatures.filter((x) => x !== main) as sensor (sensor.id)}
+                  <li class="line">
+                    <span class="truncate" title={sensorName(sensor)}>{sensorName(sensor)}</span>
+                    {#if sensor.celsius === null}
+                      <strong class="secondary" data-testid="temperature-{sensor.id}">{t.unavailableValue}</strong>
+                    {:else}
+                      <strong class="num" data-testid="temperature-{sensor.id}">{f.formatCelsius(sensor.celsius)}</strong>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            {/if}
             <Sparkline
               values={tempSeries}
               min={tempRange.min}
@@ -306,39 +370,14 @@
             </details>
           {/if}
         </Card>
+      </div>
+      </div>
 
-        <Card id="storage" title={t.storageHeading} icon="drive" {stale}>
-          {#if s.storage.length === 0}
-            <EmptyState compact icon="info" title={t.storageNone} titleTestid="no-storage" />
-          {:else}
-            <ul class="rows">
-              {#each s.storage as disk (disk.mount_point)}
-                <li class="stack-sm" data-testid="storage-{disk.mount_point}">
-                  <div class="line">
-                    <strong class="num truncate" title={disk.mount_point}>{disk.mount_point}</strong>
-                    <span class="num">{f.formatPercent(disk.used_percent)}</span>
-                  </div>
-                  <Meter value={disk.used_percent} level={barLevel(disk.used_percent)} label="{t.storageHeading} {disk.mount_point}" />
-                  <span class="secondary caption">
-                    {fmt('storageUsedOf', { used: f.formatBytes(disk.used_bytes) ?? '', total: f.formatBytes(disk.total_bytes) ?? '' })}
-                  </span>
-                </li>
-              {/each}
-            </ul>
-            <details>
-              <summary>{t.technicalDetails}</summary>
-              <div class="details-body">
-                {#each s.storage as disk (disk.mount_point)}
-                  <KeyValueList
-                    items={[
-                      { label: t.storageFsType, value: disk.fs_type, title: disk.mount_point },
-                      { label: t.storageFree, value: f.formatBytes(disk.available_bytes), mono: true },
-                    ]}
-                  />
-                {/each}
-              </div>
-            </details>
-          {/if}
+      <div class="grid-box">
+      <div class="pair">
+        <Card id="device" title={t.deviceTitle} icon="device" {stale}>
+          <KeyValueList items={deviceItems(s, device)} />
+          <p><a href="#/device" data-testid="device-page-link">{t.sumDeviceLink}</a></p>
         </Card>
 
         <Card id="network" title={t.netHeading} icon="network" {stale}>
@@ -402,20 +441,50 @@
         </Card>
         <PluginParts point="dashboard.card" />
       </div>
+      </div>
     </div>
   </div>
 {/if}
 
 <style>
+  /* The columns follow the room of the content, not of the window: with or without the sidebar
+     there are one, two or four tiles, and one or two cards below them. */
+  .grid-box {
+    container-type: inline-size;
+  }
+
+  .tiles,
+  .pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  @container (min-width: 34rem) {
+    .tiles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @container (min-width: 58rem) {
+    .tiles {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .pair {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
   .metric {
     font-size: var(--text-2xl);
-    font-weight: var(--weight-semibold);
+    font-weight: var(--weight-bold);
     line-height: var(--leading-tight);
     overflow-wrap: anywhere;
   }
 
   .metric-text {
-    font-size: var(--text-lg);
+    font-size: var(--text-xl);
     padding-block: 0.3rem;
   }
 
@@ -436,6 +505,7 @@
 
   .line {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
     gap: var(--space-3);

@@ -43,14 +43,14 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   unavailableValue: 'Not available',
   technicalDetails: 'Technical details',
 
-  // ---- Summary strip ----
-  summaryHeading: 'Device overview',
+  // ---- Dashboard: the card "Gerät" ----
   sumHost: 'Host name',
   sumBoard: 'Board',
   sumSoc: 'SoC',
   sumOs: 'Operating system',
   sumUptime: 'Uptime',
   sumSupport: 'Support status',
+  sumNetwork: 'Network',
   sumDeviceLink: 'Details on the Device page',
   uptimeDaysHours: '{days} d {hours} h',
   uptimeHoursMinutes: '{hours} h {minutes} min',
