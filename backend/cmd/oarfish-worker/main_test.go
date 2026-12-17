@@ -111,6 +111,12 @@ func TestRequestRules(t *testing.T) {
 		"not json":       {"x", 0o600},
 		"too large":      {probeBody(testCID, "hostread") + strings.Repeat(" ", maxFileBytes), 0o600},
 		"other class":    {probeBody(testCID, "netread"), 0o600},
+		// The finding of the CI fuzz test (ADR 0015 A5): a member twice in
+		// different case, and twice in the same case.
+		"case-variant duplicate": {`{"v":1,"op":"worker.probe","class":"hostread","ClAss":"hostread","correlation_id":"` + testCID + `"}`, 0o600},
+		"case variant":           {`{"v":1,"op":"worker.probe","Class":"hostread","correlation_id":"` + testCID + `"}`, 0o600},
+		"exact duplicate":        {`{"v":1,"v":1,"op":"worker.probe","class":"hostread","correlation_id":"` + testCID + `"}`, 0o600},
+		"null document":          {`null`, 0o600},
 	}
 	for name, c := range bad {
 		dir := rig(t)
@@ -212,7 +218,8 @@ func TestStandardLibraryOnly(t *testing.T) {
 // the correlation id.
 func FuzzReadRequest(f *testing.F) {
 	for _, s := range []string{probeBody(testCID, "hostread"), "", "{}", "[", `{"v":1,"op":"a","class":"b","correlation_id":"` + testCID + `"}`,
-		probeBody(testCID, "hostread") + probeBody(testCID, "hostread"), `{"v":1,"v":1,"op":"a","class":"b","correlation_id":"` + testCID + `"}`} {
+		probeBody(testCID, "hostread") + probeBody(testCID, "hostread"),
+		`{"v":1,"op":"a","class":"b","ClAss":"b","correlation_id":"` + testCID + `"}`, `{"v":1,"v":1,"op":"a","class":"b","correlation_id":"` + testCID + `"}`} {
 		f.Add([]byte(s))
 	}
 	dir := f.TempDir()
