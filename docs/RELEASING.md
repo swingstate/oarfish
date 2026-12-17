@@ -522,7 +522,7 @@ These texts go into the release notes with `gh release edit` after the release w
 > - **New look, first part.** The header, the three choices Light, Dark and Automatic for the appearance (on the settings page) and the layout of the Dashboard follow the new design. The look is not final: the other pages keep their earlier layout and are refined later.
 > - **Extensions.** The extensions of `v0.1.0-alpha.22` and `v0.1.0-alpha.23` are included unchanged.
 >
-> Not verified: at the time of writing, the update from `v0.1.0-alpha.23` to this release has not been run on a device, and neither have the rollback with an extension installed and the extensions on Ubuntu Server (systemd 255). The new look has been seen on a computer only, in one browser; Safari, Firefox and screen readers are not checked.
+> Not verified: at the time of writing, the update from `v0.1.0-alpha.23` to this release has not been run on a device, and neither have the rollback with an extension installed and the extensions on Ubuntu Server (systemd 255). The new look has not been checked on a device; Safari, Firefox and screen readers are not checked.
 
 **German**
 
@@ -534,7 +534,7 @@ These texts go into the release notes with `gh release edit` after the release w
 > - **Neues Aussehen, erster Teil.** Die Kopfzeile, die drei Auswahlmöglichkeiten Hell, Dunkel und Automatisch für die Darstellung (auf der Seite Einstellungen) und das Layout des Dashboards folgen dem neuen Entwurf. Das Aussehen ist nicht endgültig: Die übrigen Seiten behalten ihr bisheriges Layout und werden später überarbeitet.
 > - **Erweiterungen.** Die Erweiterungen von `v0.1.0-alpha.22` und `v0.1.0-alpha.23` sind unverändert enthalten.
 >
-> Nicht verifiziert: Zum Zeitpunkt dieses Textes wurde das Update von `v0.1.0-alpha.23` auf dieses Release auf keinem Gerät ausgeführt, ebenso wenig das Zurückrollen mit einer installierten Erweiterung und die Erweiterungen auf Ubuntu Server (systemd 255). Das neue Aussehen wurde nur an einem Computer in einem Browser gesehen; Safari, Firefox und Screenreader sind nicht geprüft.
+> Nicht verifiziert: Zum Zeitpunkt dieses Textes wurde das Update von `v0.1.0-alpha.23` auf dieses Release auf keinem Gerät ausgeführt, ebenso wenig das Zurückrollen mit einer installierten Erweiterung und die Erweiterungen auf Ubuntu Server (systemd 255). Das neue Aussehen wurde auf keinem Gerät geprüft; Safari, Firefox und Screenreader sind nicht geprüft.
 
 ## Verify a release manually
 
