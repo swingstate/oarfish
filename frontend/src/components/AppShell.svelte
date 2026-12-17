@@ -1,6 +1,7 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { setContext, type Snippet } from 'svelte';
   import { t } from '../lib/i18n';
+  import { SHELL_HEADER, type ShellHeader } from '../lib/shellHeader';
   import type { NavGroup, NavItem } from '../lib/ui';
   import AdminBar from './AdminBar.svelte';
   import AdminDialog from './AdminDialog.svelte';
@@ -13,11 +14,23 @@
     items: NavItem[];
     /** The id of the entry whose page is shown. */
     current: string;
-    /** The user menu (account and logout), after the navigation. */
+    /** The user menu (account and logout), last item of the header strip of the page. */
     account?: Snippet;
+    /** The update notice, directly below the header strip. */
+    notice?: Snippet;
     children: Snippet;
   }
-  let { items, current, account, children }: Props = $props();
+  let { items, current, account, notice, children }: Props = $props();
+
+  // PageHeader renders both; one page header exists at a time, so one user menu.
+  setContext<ShellHeader>(SHELL_HEADER, {
+    get account() {
+      return account;
+    },
+    get notice() {
+      return notice;
+    },
+  });
 
   let main: HTMLElement | undefined = $state();
 
@@ -63,7 +76,6 @@
           </ul>
         {/each}
       </nav>
-      {#if account}{@render account()}{/if}
       <div class="foot">
         <VersionLine />
       </div>
@@ -105,7 +117,6 @@
   /* The header column is as tall as the page, so its background never ends early. */
   header {
     background: var(--color-surface);
-    border-inline-end: 1px solid var(--color-border);
   }
 
   .side {
@@ -125,8 +136,9 @@
     min-height: 2.5rem;
     margin-bottom: var(--space-4);
     padding: 0 var(--space-3);
-    font-size: var(--text-lg);
-    font-weight: var(--weight-semibold);
+    font-size: var(--text-xl);
+    font-weight: var(--weight-bold);
+    letter-spacing: -0.02em;
     color: var(--color-text);
     text-decoration: none;
   }
@@ -134,7 +146,7 @@
   nav ul {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
+    gap: 2px;
   }
 
   .group {
@@ -154,21 +166,26 @@
     padding: var(--space-4) var(--space-3) 0;
   }
 
+  .brand :global(svg) {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
   nav a {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    min-height: 2.5rem;
-    padding: var(--space-1) var(--space-3);
+    min-height: 2.375rem;
+    padding: var(--space-1) 0.875rem;
     font-weight: var(--weight-medium);
-    color: var(--color-text-secondary);
+    color: var(--color-text);
     text-decoration: none;
     border-radius: var(--radius-md);
     transition: background-color var(--duration-fast) var(--ease-standard);
   }
 
   nav a:hover {
-    color: var(--color-text);
     background: var(--color-surface-muted);
   }
 
@@ -176,12 +193,22 @@
     color: var(--color-accent-subtle-fg);
     background: var(--color-accent-subtle-bg);
     font-weight: var(--weight-semibold);
-    box-shadow: inset 3px 0 0 var(--color-accent);
+  }
+
+  /* The current entry has a bar besides tint and weight. */
+  nav a[aria-current='page']::before {
+    content: '';
+    position: absolute;
+    inset-block: 0.55rem;
+    inset-inline-start: 0.25rem;
+    width: 3px;
+    border-radius: var(--radius-full);
+    background: var(--color-accent);
   }
 
   main {
     min-width: 0;
-    padding: var(--space-5) var(--space-5) var(--space-7);
+    padding: var(--space-4) var(--space-7);
   }
 
   main:focus {
@@ -194,6 +221,17 @@
     max-width: var(--content-max);
   }
 
+  /* A narrower window gets a narrower sidebar and less air at the sides. */
+  @media (min-width: 60rem) and (max-width: 85rem) {
+    .shell {
+      grid-template-columns: 14rem minmax(0, 1fr);
+    }
+
+    main {
+      padding-inline: var(--space-6);
+    }
+  }
+
   /* Below 60rem the sidebar becomes a top bar: the brand, then the entries in a row that wraps. */
   @media (max-width: 59.999rem) {
     .shell {
@@ -201,7 +239,6 @@
     }
 
     header {
-      border-inline-end: 0;
       border-block-end: 1px solid var(--color-border);
     }
 
@@ -238,7 +275,7 @@
       padding: 0;
     }
 
-    /* The footer is narrow enough to share a line with the user menu. */
+    /* The version line sits at the right of the top bar. */
     .foot {
       gap: var(--space-1);
       margin-top: 0;
@@ -246,8 +283,11 @@
       padding: 0;
     }
 
-    nav a[aria-current='page'] {
-      box-shadow: inset 0 -3px 0 var(--color-accent);
+    nav a[aria-current='page']::before {
+      inset-block: auto 0.2rem;
+      inset-inline: 0.6rem;
+      width: auto;
+      height: 3px;
     }
 
     main {
@@ -257,7 +297,7 @@
 
   @media (forced-colors: active) {
     header {
-      border-color: CanvasText;
+      border-inline-end: 1px solid CanvasText;
     }
 
     nav a[aria-current='page'] {

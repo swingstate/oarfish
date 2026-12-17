@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/svelte';
 import Dashboard from './Dashboard.svelte';
+import { t } from '../lib/i18n';
 import Device from './Device.svelte';
 import { installMetricsMock, metricsScenarioNames } from '../dev/metricsMock';
 import { installFakes, metricsWith, openDashboard } from '../lib/harness.fake';
@@ -152,6 +153,12 @@ describe('network scenario mode', () => {
       'storage-reference',
       'storage-removable',
       'storage-nearly-full',
+      'dashboard-loading',
+      'dashboard-error',
+      'dashboard-empty',
+      'dashboard-stale',
+      'dashboard-lost',
+      'dashboard-alerts',
     ]);
     expect(installMetricsMock('not-a-scenario')).toBe(false);
   });
@@ -172,7 +179,29 @@ describe('network scenario mode', () => {
     'storage-removable': '192.0.2.1 über wlan0',
     'storage-nearly-full': '192.0.2.1 über wlan0',
   };
-  for (const name of metricsScenarioNames()) {
+  const states: Record<string, () => Promise<unknown>> = {
+    'dashboard-loading': () => screen.findByTestId('dashboard-loading'),
+    'dashboard-error': () => screen.findByText(t.dashboardLoadError),
+    'dashboard-empty': () => screen.findByTestId('no-network'),
+    'dashboard-stale': () => screen.findByTestId('dashboard'),
+    'dashboard-lost': () => screen.findByTestId('connection-notice', {}, { timeout: 2000 }),
+    'dashboard-alerts': () => screen.findByText(`${t.alertsHeading} (3)`),
+  };
+  for (const [name, shows] of Object.entries(states)) {
+    it(`scenario ${name} shows its state`, async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
+      const realES = window.EventSource;
+      try {
+        expect(installMetricsMock(name)).toBe(true);
+        render(Dashboard);
+        expect(await shows()).toBeTruthy();
+      } finally {
+        window.EventSource = realES;
+      }
+    });
+  }
+
+  for (const name of metricsScenarioNames().filter((n) => !n.startsWith('dashboard-'))) {
     it(`scenario ${name} renders the network card from the stream`, async () => {
       vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
       const realES = window.EventSource;

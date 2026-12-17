@@ -2,8 +2,10 @@
   import { t } from '../lib/i18n';
 
   import type { KeyValueItem } from '../lib/ui';
+  import Badge from './Badge.svelte';
 
-  let { items }: { items: KeyValueItem[] } = $props();
+  /** `lined`: one line between neighbouring rows. */
+  let { items, lined = false }: { items: KeyValueItem[]; lined?: boolean } = $props();
 </script>
 
 <!--
@@ -11,17 +13,22 @@
   row: side by side when they fit, the value below the label when they do not.
   So a narrow card or a long German word cannot squeeze either into a thin column.
 -->
-<dl class="kv">
+<dl class="kv" class:lined>
   {#each items as item}
     <div class="row">
       <dt>{item.label}</dt>
-      <dd class:num={item.mono} data-testid={item.testid} title={item.title}>
-        {#if item.value === null}
+      <dd class:num={item.mono} class:cut={item.truncate && item.value !== null} data-testid={item.truncate && item.value !== null ? undefined : item.testid} title={item.title}>
+        {#if item.badge}
+          <Badge tone={item.badge.tone} data-testid={item.badge.testid}>{item.badge.text}</Badge>
+        {:else if item.value === null}
           <span class="placeholder">{item.placeholder ?? t.unavailableValue}</span>
+        {:else if item.truncate}
+          <span class="value truncate" title={item.value} data-testid={item.testid}>{item.value}</span>
         {:else}
           <span class="value">{item.value}</span>
         {/if}
         {#if item.note}{' '}<span class="note">({item.note})</span>{/if}
+        {#if item.link}<a href={item.link.href}>{item.link.text}</a>{/if}
       </dd>
     </div>
   {/each}
@@ -55,6 +62,38 @@
     min-width: 0;
     text-align: end;
     overflow-wrap: anywhere;
+  }
+
+  /* A cut value takes the line below its label and ends in an ellipsis. */
+  .cut {
+    display: flex;
+    flex: 1 1 8rem;
+    justify-content: flex-end;
+  }
+
+  dd a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-min);
+    margin-inline-start: var(--space-2);
+    font-size: var(--text-sm);
+  }
+
+  .lined {
+    gap: 0;
+  }
+
+  .lined .row {
+    padding-block: 0.3125rem;
+    line-height: var(--leading-snug);
+  }
+
+  .lined .row + .row {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .lined dd {
+    font-weight: var(--weight-medium);
   }
 
   .note,

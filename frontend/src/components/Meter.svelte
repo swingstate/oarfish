@@ -18,13 +18,14 @@
   .meter {
     display: block;
     width: 100%;
-    height: 0.625rem;
+    height: 0.4375rem;
     padding: 0;
     appearance: none;
     -webkit-appearance: none;
     color: var(--meter-fill);
     background: var(--color-surface-muted);
-    border: 1px solid var(--color-border-strong);
+    /* Every bar has its value as text beside it; the edge only shows in forced colours. */
+    border: 0;
     border-radius: var(--radius-sm);
     overflow: hidden;
     --meter-fill: var(--color-accent);
@@ -37,6 +38,7 @@
 
   .meter::-webkit-progress-value {
     background: var(--meter-fill);
+    border-radius: var(--radius-sm);
   }
 
   .meter::-moz-progress-bar {
@@ -53,7 +55,7 @@
 
   @media (forced-colors: active) {
     .meter {
-      border-color: CanvasText;
+      border: 1px solid CanvasText;
       --meter-fill: Highlight;
     }
   }

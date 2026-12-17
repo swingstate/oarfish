@@ -4,7 +4,7 @@
   import KeyValueList from '../../KeyValueList.svelte';
   import Meter from '../../Meter.svelte';
   import Notice from '../../Notice.svelte';
-  import Dialog from './Dialog.svelte';
+  import Dialog from '../../Dialog.svelte';
   import Elements from './Elements.svelte';
   import Form from './Form.svelte';
   import { fmt, msg, t } from '../../../lib/i18n';

@@ -4,14 +4,18 @@
   import { clearUpdateNotice, loadUpdateNotice, noticeVersion } from '../lib/updateNotice.svelte';
   import Notice from './Notice.svelte';
 
-  // Mounted once with the signed-in app, so the notice is asked once per opening.
+  // The app mounts the loading part once, so the notice is asked once per
+  // opening; the header strip of each page shows it. Without `part` it does both.
+  let { part }: { part?: 'load' | 'show' } = $props();
+
   onMount(() => {
+    if (part === 'show') return;
     void loadUpdateNotice();
     return clearUpdateNotice;
   });
 </script>
 
-{#if noticeVersion()}
+{#if part !== 'load' && noticeVersion()}
   <div class="wrap">
     <Notice tone="information" data-testid="update-notice">
       <p>{fmt('updNoticeText', { version: noticeVersion()! })} <a href="#/update">{t.updNoticeLink}</a></p>

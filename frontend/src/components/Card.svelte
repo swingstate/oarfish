@@ -15,12 +15,14 @@
     stale?: boolean;
     /** Spans every column of the card grid. */
     wide?: boolean;
+    /** A metric tile: a quiet heading above a big number. */
+    tile?: boolean;
     children: Snippet;
   }
-  let { id, title, icon, stale = false, wide = false, children, ...rest }: Props = $props();
+  let { id, title, icon, stale = false, wide = false, tile = false, children, ...rest }: Props = $props();
 </script>
 
-<section class="card" class:wide data-stale={stale} aria-labelledby="{id}-heading" {...rest}>
+<section class="card" class:wide class:tile data-stale={stale} aria-labelledby="{id}-heading" {...rest}>
   <div class="head">
     <h2 id="{id}-heading">{#if icon}<Icon name={icon} />{/if}<span>{title}</span></h2>
     {#if stale}<Badge tone="warning" icon="clock">{t.staleBadge}</Badge>{/if}
@@ -29,11 +31,15 @@
 </section>
 
 <style>
+  /* The shadow and the page colour set the card apart; the transparent border
+     becomes visible in forced colours. */
   .card {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
-    padding: var(--space-4);
+    padding: var(--space-4) var(--space-5);
     background: var(--color-surface);
-    border: 1px solid var(--color-border);
+    border: 1px solid transparent;
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-card);
   }
@@ -48,7 +54,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2) var(--space-3);
-    margin-bottom: var(--space-3);
+    margin-bottom: var(--space-2);
   }
 
   h2 {
@@ -60,6 +66,30 @@
     color: var(--color-text);
   }
 
+  .tile {
+    position: relative;
+  }
+
+  .tile .head {
+    margin-bottom: 0;
+    padding-inline-end: var(--space-4);
+  }
+
+  .tile h2 {
+    font-size: var(--text-sm);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-secondary);
+  }
+
+  /* In a tile the body fills the height, so the bars of a row are level. */
+  .tile .body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0;
+  }
+
   h2 :global(.icon) {
     color: var(--color-text-secondary);
   }
@@ -67,7 +97,7 @@
   .body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
+    gap: var(--space-2);
     min-width: 0;
   }
 

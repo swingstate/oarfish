@@ -3,7 +3,7 @@
   import Badge from '../../Badge.svelte';
   import EmptyState from '../../EmptyState.svelte';
   import Notice from '../../Notice.svelte';
-  import Dialog from './Dialog.svelte';
+  import Dialog from '../../Dialog.svelte';
   import Elements from './Elements.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, t } from '../../../lib/i18n';

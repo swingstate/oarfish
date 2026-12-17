@@ -2,7 +2,7 @@
 
 Oarfish has one app shell, one set of design tokens, a small set of components, designed states, and the pages built on them, in a light and a dark theme: Dashboard and Gerät (UI foundation task, D-C42, D-C43; the first page was called Home until the shell of task U1, D-C71), since Gate G5.1 the access pages Einrichten (setup), Anmelden (login) and Konto (account), described in [`AUTH.md`](AUTH.md) and in [Access states](#access-states-gate-g51) below, since step G6.8 the page Update, described in [Update page](#update-page-step-g68) below, since step G7.4 the page Aktivität with the service list and start, stop and restart, described in [Activity page](#activity-page-step-g74) below, since step G7.5 restart and shutdown of the device on the same page, described in [Restart and shutdown](#restart-and-shutdown-step-g75) below, and since the step UF1 with N1 and ST1 the pages Netzwerk and Speicher, described in [Network page](#network-page-task-n1) and [Storage page](#storage-page-task-st1) below. The normative sources are specification 7 (GUI principles), ORB-GEN-003 (progressive disclosure), ORB-GEN-006 (texts from translation resources), ORB-NFR-006 (bundle size), ORB-NFR-011 (keyboard, WCAG 2.2 AA) and ORB-NFR-012 (browsers). The Dashboard itself is described in [`DASHBOARD.md`](DASHBOARD.md#dashboard-page).
 
-**Status: implemented and tested** with jsdom unit tests and with headless Chrome on one developer Mac (layout checks at five widths, reference screenshots). **Checked once on a Raspberry Pi Zero 2 W with `v0.1.0-alpha.5`** in Safari, Chrome and Firefox ([hardware result](INSTALL.md#ui-foundation-v010-alpha5)). The shell of task U1 (navigation groups, language choice, version line, tokens) was checked in Chrome on one Mac only. The Update page of step G6.8 was checked in Chrome on one Mac against the development scenario mode only; it has not run against a real update service or device. The second confirmation and the texts of G6.10 step c were checked in jsdom and, for layout only, in headless Chrome on one Mac against the scenario mode. The Activity page of step G7.4 and its restart and shutdown part of step G7.5 were checked in jsdom only (class C): not in any real browser, not against a real service, broker or device, and no real restart or shutdown was made. **Not verified:** a screen reader, keyboard use in Safari, forced-colours mode in a real browser, the lost-connection display on the device, the U1 shell on the device and in Safari and Firefox, the Update page against a device, and the Activity page in any real browser or against a device. See [Verification status](#verification-status) and [Known gaps](#known-gaps).
+**Status: implemented and tested** with jsdom unit tests and with headless Chrome on one developer Mac (layout checks at five widths, reference screenshots). **Checked once on a Raspberry Pi Zero 2 W with `v0.1.0-alpha.5`** in Safari, Chrome and Firefox ([hardware result](INSTALL.md#ui-foundation-v010-alpha5)). The shell of task U1 (navigation groups, language choice, version line, tokens) was checked in Chrome on one Mac only. The Update page of step G6.8 was checked in Chrome on one Mac against the development scenario mode only; it has not run against a real update service or device. The second confirmation and the texts of G6.10 step c were checked in jsdom and, for layout only, in headless Chrome on one Mac against the scenario mode. The Activity page of step G7.4 and its restart and shutdown part of step G7.5 were checked in jsdom only (class C): not in any real browser, not against a real service, broker or device, and no real restart or shutdown was made. **Not verified:** a screen reader, keyboard use in Safari, forced-colours mode in a real browser, the lost-connection display on the device, the U1 shell on the device and in Safari and Firefox, the Update page against a device, and the Activity page in any real browser or against a device. The new look of VR1a (tokens, shell and header, theme choice, shared confirmation, Dashboard, access frame) was checked in jsdom and in headless Chromium on one Mac, not on a device. See [Verification status](#verification-status) and [Known gaps](#known-gaps).
 
 The tokens in this file are named and explicit on purpose. They are meant to be carried into a design tool and back. The source of truth is [`frontend/src/styles/tokens.css`](../frontend/src/styles/tokens.css); `tokens.test.ts` fails when a token this file lists is missing there, and `docs.test.ts` fails when this file lacks a token, a component or a text that the code has.
 
@@ -12,6 +12,7 @@ The tokens in this file are named and explicit on purpose. They are meant to be 
 2. [Design tokens](#design-tokens)
 3. [Components](#components)
    - [Shell, navigation and language](#shell-navigation-and-language-task-u1)
+   - [Theme choice](#theme-choice-vr1a)
 4. [Layout rules and breakpoints](#layout-rules-and-breakpoints)
 5. [States](#states)
    - [Access states](#access-states-gate-g51)
@@ -41,6 +42,10 @@ frontend/src/
   main.ts                  mounts App, imports the two style files
   App.svelte               router (hash) and AppShell; after an accepted restart or shutdown the status view instead (G7.5)
   routes.ts                the list of pages: the only place that knows them
+  ../public/theme.js       applies the kept theme choice before the first paint (VR1a)
+  lib/theme.svelte.ts      the theme choice and its browser store (VR1a)
+  lib/routeFocus.ts        a page change puts the focus on the next h1 (VR1a)
+  lib/shellHeader.ts       what the shell hands to the header strip of a page (VR1a)
   styles/tokens.css        every colour, space, size and duration (both themes)
   styles/base.css          element defaults, focus ring, utilities, forced colours, reduced motion
   styles/contrast-pairs.ts every text and graphic colour pair with its WCAG minimum
@@ -93,18 +98,18 @@ Production code contains no interface, port, hardware address or board name (D-C
 
 ## Design tokens
 
-All values are CSS custom properties on `:root` in `tokens.css`. The light set is the default. The dark set replaces only colours and shadows and follows `prefers-color-scheme: dark`. There is no theme switch and no setting. `color-scheme: light dark` is set, so scrollbars and form controls follow the active theme. Under `forced-colors: active` the system colours decide; borders, outlines and shapes carry the meaning (`base.css` and the components).
+All values are CSS custom properties on `:root` in `tokens.css`. The light set is the default. The dark set replaces only colours and shadows. It applies when the system asks for it (`prefers-color-scheme: dark`) and the choice is not "Hell", or when the choice is "Dunkel" (see [Theme choice](#theme-choice-vr1a)). The dark values stand twice in `tokens.css`, once for each case, and `tokens.test.ts` keeps both blocks equal. `color-scheme` follows the active theme, so scrollbars and form controls do too. Under `forced-colors: active` the system colours decide; borders, outlines and shapes carry the meaning (`base.css` and the components).
 
 Colour roles:
 
-- **Surfaces.** `page` is the grey background, `surface` is a card, `surface-muted` is a track or a hover; in the dark theme it has the colour of `page` (owner baseline U0), so a track or a hover reads as a recess in a card.
+- **Surfaces.** `page` is the grey background, `surface` is a card, `surface-soft` is a quiet box inside a card (the four facts of a confirmation); `surface-muted` is a track or a hover; in the dark theme it has the colour of `page` (owner baseline U0), so a track or a hover reads as a recess in a card.
 - **Text.** `text`, `text-secondary` and `text-disabled`. All three pass 4.5:1 on every surface. Disabled text is exempt from WCAG, but is held to the same minimum anyway, is derived from `text-secondary` toward the surface (about 1.5:1 weaker in the light theme), differs from `border`, and is never the only cue: a disabled control is a native `disabled` element and the pointer is `not-allowed`. `tokens.test.ts` checks these rules.
-- **Borders.** `border` separates parts and is decorative. `border-strong` outlines a part that must be seen (meter, button, indicator) and passes 3:1.
+- **Borders.** `border` separates parts and outlines buttons, pills and cards; it is decorative, since their text or icon identifies them. `border-strong` outlines a part that is only found by its edge (input, select) and passes 3:1. A meter has no border: its value stands as text beside it. In forced colours all of them have a system-colour border.
 - **Accent.** One colour, `accent`, for links, the current navigation entry, sparklines and normal meter fills. It is not a status.
 - **Semantic roles.** `success`, `information`, `warning`, `critical`, each with `-bg`, `-fg` and `-border`. Warning and critical are reserved for real alerts and real problems (an alert, a lost connection, an unsupported device). `neutral` is not a status: it is for "no link", "unknown" and "not available".
 - **Focus.** `focus-ring`, 2 px with a 2 px offset, on every focusable element.
 
-Breakpoint (media queries cannot read custom properties): the shell changes from sidebar to top bar **below 60rem** (960 CSS pixels at the default text size, wider when the text is larger). Nothing else needs a breakpoint: cards, the summary strip, alert columns and key-value rows are intrinsic grids and wrapping rows.
+Breakpoints (media queries cannot read custom properties): the shell changes from sidebar to top bar **below 60rem** (960 CSS pixels at the default text size, wider when the text is larger), and the header strip wraps **below 40rem**. The Dashboard measures its own width with container queries (see [Layout rules](#layout-rules-and-breakpoints)). Cards, alert columns and key-value rows are intrinsic grids and wrapping rows.
 
 **Colour**
 
@@ -113,6 +118,8 @@ Breakpoint (media queries cannot read custom properties): the shell changes from
 | `--color-page` | `#f4f7fa` | `#0f1720` |
 | `--color-surface` | `#ffffff` | `#1b3347` |
 | `--color-surface-muted` | `#ecf1f5` | `#0f1720` |
+| `--color-surface-soft` | `#f8fafc` | `#152636` |
+| `--color-backdrop` | `rgb(15 23 32 / 0.36)` | `rgb(0 0 0 / 0.55)` |
 | `--color-text` | `#1b3347` | `#ecf1f5` |
 | `--color-text-secondary` | `#485e70` | `#adb9c4` |
 | `--color-text-disabled` | `#5b6e80` | `#8d9caa` |
@@ -122,6 +129,7 @@ Breakpoint (media queries cannot read custom properties): the shell changes from
 | `--color-accent-fg` | `#ffffff` | `#0f1720` |
 | `--color-accent-subtle-bg` | `#eafbfa` | `#013839` |
 | `--color-accent-subtle-fg` | `#045050` | `#baf1f0` |
+| `--color-accent-hover` | `#045050` | `#53b8ba` |
 | `--color-focus-ring` | `#0e8a8c` | `#98e4e4` |
 | `--color-logo-ink` | `#1b3347` | `#dfe5eb` |
 | `--color-success-bg` | `#ebfbf3` | `#003a28` |
@@ -152,14 +160,15 @@ Breakpoint (media queries cannot read custom properties): the shell changes from
 | `--space-6` | `2rem` | same |
 | `--space-7` | `3rem` | same |
 | `--space-8` | `4rem` | same |
+| `--grid-gap` | `0.875rem` | same |
 
 **Radius**
 
 | Token | Light | Dark |
 |---|---|---|
-| `--radius-sm` | `4px` | same |
-| `--radius-md` | `6px` | same |
-| `--radius-lg` | `8px` | same |
+| `--radius-sm` | `9px` | same |
+| `--radius-md` | `14px` | same |
+| `--radius-lg` | `20px` | same |
 | `--radius-full` | `999px` | same |
 
 **Font** (system fonts only: no web font and no download, D-C71. MiB and the German number format stay as the UI already shows them, in both languages.)
@@ -176,9 +185,10 @@ Breakpoint (media queries cannot read custom properties): the shell changes from
 | `--text-xs` | `0.75rem` | same |
 | `--text-sm` | `0.8125rem` | same |
 | `--text-md` | `0.9375rem` | same |
-| `--text-lg` | `1.0625rem` | same |
-| `--text-xl` | `1.375rem` | same |
-| `--text-2xl` | `1.875rem` | same |
+| `--text-lg` | `1.125rem` | same |
+| `--text-xl` | `1.25rem` | same |
+| `--text-2xl` | `1.75rem` | same |
+| `--text-3xl` | `2.25rem` | same |
 
 **Weight**
 
@@ -187,6 +197,7 @@ Breakpoint (media queries cannot read custom properties): the shell changes from
 | `--weight-regular` | `400` | same |
 | `--weight-medium` | `500` | same |
 | `--weight-semibold` | `600` | same |
+| `--weight-bold` | `700` | same |
 
 **Line height**
 
@@ -200,8 +211,8 @@ Breakpoint (media queries cannot read custom properties): the shell changes from
 
 | Token | Light | Dark |
 |---|---|---|
-| `--shadow-card` | `0 1px 2px 0 rgb(16 24 32 / 0.06)` | `0 1px 2px 0 rgb(0 0 0 / 0.4)` |
-| `--shadow-raised` | `0 4px 12px 0 rgb(16 24 32 / 0.1)` | `0 4px 12px 0 rgb(0 0 0 / 0.5)` |
+| `--shadow-card` | `0 1px 2px rgb(15 23 32 / 0.04), 0 4px 16px rgb(15 23 32 / 0.05)` | `0 1px 2px rgb(0 0 0 / 0.4)` |
+| `--shadow-raised` | `0 20px 60px rgb(15 23 32 / 0.28)` | `0 20px 60px rgb(0 0 0 / 0.5)` |
 
 **Focus**
 
@@ -228,7 +239,7 @@ Breakpoint (media queries cannot read custom properties): the shell changes from
 
 | Token | Light | Dark |
 |---|---|---|
-| `--sidebar-width` | `14rem` | same |
+| `--sidebar-width` | `15.5rem` | same |
 | `--content-max` | `80rem` | same |
 | `--target-min` | `1.5rem` | same |
 
@@ -238,53 +249,64 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 
 | Component | Purpose | Props | States and behaviour |
 |---|---|---|---|
-| `AppShell` | Skip link, banner with brand, navigation in groups, the user menu and a footer (version line), main area. Below 60rem the sidebar is a top bar. | `items` (navigation entries, each with an optional `group`), `current` (id), `account` (the user menu), `children` | Current entry has `aria-current="page"`, a tint and a bar, so it is not shown by colour alone. The skip link moves focus to `main` and never changes the address. A group with no entry is not shown. |
-| `AuthShell` | The frame before sign-in (checking, setup, login): brand bar and one narrow column in `main`. No navigation, no device data. | `children` | One `main` landmark; the page inside has the `h1`. |
+| `AppShell` | Skip link, banner with brand, administration-mode bar, navigation in groups and the version line, main area. Below 60rem the sidebar is a top bar. The user menu and the update notice are handed to the header strip of the page. | `items` (navigation entries, each with an optional `group`), `current` (id), `account` (the user menu), `notice` (the update notice), `children` | Current entry has `aria-current="page"`, a tint and a bar, so it is not shown by colour alone. The skip link moves focus to `main` and never changes the address. A group with no entry is not shown. |
+| `AuthShell` | The frame before sign-in (checking, setup, login) and of the power status: the brand and one centred card. No navigation, no device data. | `children` | One `main` landmark; the page inside has the `h1`. |
 | `BrandMark` | The Oarfish mark in the sidebar header, decorative. It draws the paths of the owner's mark, `frontend/src/assets/oarfish-mark-mono.svg`, in a single colour: `currentColor`, set to `--color-logo-ink`. A test compares the paths with the file. The favicon is not changed. | none | `aria-hidden`; the brand name next to it is the text. |
 | `LanguageSwitch` | Two buttons, Deutsch and English, on the settings page (SET1; before in the sidebar footer). | none | A `group` named "Sprache" or "Language"; the chosen button has `aria-pressed="true"` and a bar, so it is not shown by colour alone. Each button names its language in that language (`lang` attribute). Native buttons: Tab, Enter and Space. |
+| `ThemeChoice` | Three buttons, Hell, Dunkel and Automatisch, on the settings page (VR1a). | none | A `group` named "Darstellung" or "Appearance"; the chosen button has `aria-pressed="true"` and a bar. |
 | `VersionLine` | The Oarfish version in the sidebar footer, from `/healthz`. | none | Shows nothing while the request runs and nothing when it fails or answers something that is not a version: no error banner. Not a live region. |
-| `UpdateNotice` | "Version <version> ist verfügbar." with a link to the Update page, above the page's heading; mounted once with the signed-in app (SET1). | none | Nothing while the switch is off, nothing newer exists or a request fails. Not a live region. |
+| `UpdateNotice` | "Version <version> ist verfügbar." with a link to the Update page, directly below the header strip (SET1, moved by VR1a). | `part` (`load`: ask once, mounted with the signed-in app; `show`: the notice itself) | Nothing while the switch is off, nothing newer exists or a request fails. Not a live region. |
 | `UserMenu` | The signed-in user in the shell: a native `details` whose `summary` is the user name; inside, the link to Konto and the Abmelden button. | `username`, `accountHref`, `current`, `onLogout`, `busy` | The summary's accessible name is "Benutzermenü: <name>". Opened with Enter or Space. Not a live region. |
 | `FormField` | Label, optional help, input and the field's own error, tied together with `for`, `aria-describedby` and `aria-invalid`. | `id`, `label`, `value` (bindable), `type` (`text`, `password`), `autocomplete`, `help`, `error`, `disabled`, `input` (bindable element) | Always `autocapitalize="off"` and `spellcheck="false"`. An error adds a 2 px critical border and the error text below the field, never colour alone. |
 | `FormMessage` | The message area of a form. | `tone`, `testid` | `role="alert"` for `critical` (announced at once), `role="status"` otherwise. A new error is a new node, so the same sentence is announced again. |
-| `PageHeader` | The one `h1` of a page and an optional small aside. | `title`, `aside` | Wraps on a narrow screen. |
-| `Card` | A labelled section with a heading (`<id>-heading`), an icon and a body. | `id`, `title`, `icon`, `stale`, `wide` | `stale`: the body is dimmed to `--opacity-stale` (contrast is tested at that opacity, including the tinted alerts) and the header shows the Veraltet badge. Every card of Dashboard, the alerts card included, uses it. |
-| `SummaryStrip` | The row at the top of the Dashboard: host name, board, operating system, uptime, support status. A group, not a section. | `items`, `label`, `stale` | The host name is cut to one line with the full text as `title`; other values wrap. A missing value is a neutral placeholder. |
+| `PageHeader` | The header strip of a page: the one `h1`, an optional small aside (the connection indicator), the user menu, and below it the update notice. | `title`, `aside`, `holdFocus` | Not sticky. After a page change the focus goes to the `h1`, which gets `tabindex="-1"` only then. Below 40rem the title is on its own line. |
+| `Card` | A labelled section with a heading (`<id>-heading`), an icon and a body. | `id`, `title`, `icon`, `stale`, `wide`, `tile` (a tile of the Dashboard: smaller heading) | `stale`: the body is dimmed to `--opacity-stale` (contrast is tested at that opacity, including the tinted alerts) and the header shows the Veraltet badge. Every card of Dashboard, the alerts card included, uses it. |
 | `Badge` | A short status word. | `tone` (`neutral`, `success`, `information`, `warning`, `critical`), `icon` | The text is the meaning; the icon and colour only support it. |
 | `Notice` | A sentence or two that explains a state, with an icon. Not a live region. | `tone` | Used for the lost-connection explanation and the support explanation. |
 | `AlertList` | The alerts, grouped by level with a count per level. The only live region (`aria-live="polite"`). | `alerts`, `stale` | No alerts: one calm line. With `stale` the line says what was true at the last reading, in secondary text with a neutral clock icon instead of the green check. |
 | `AdminBar` | The state of the administration mode in the header column while it is open: "Administrationsmodus, noch N Min." (minutes rounded up, at least 1) and the button "Administrationsmodus beenden". | none | Nothing is shown while the mode is closed. A named `section`; the state is text, not colour. |
-| `AdminDialog` | The password dialog of the administration mode, a native modal dialog; opened by `ensureAdmin()` of `lib/admin.svelte.ts`, mounted once in `AppShell`. | none | See [Administration mode](#administration-mode-tr1b-1): focus on the title, Escape and "Abbrechen" cancel, the password only in the input. |
+| `AdminDialog` | The password dialog of the administration mode, in a `Dialog`; opened by `ensureAdmin()` of `lib/admin.svelte.ts`, mounted once in `AppShell`. | none | See [Administration mode](#administration-mode-tr1b-1): focus on the title, Escape and "Abbrechen" cancel, the password only in the input. |
+| `Dialog` | The frame of every modal dialog: a native `dialog` with a title (`h2`). | `id`, `title`, `open`, `busy`, `onclose`, `returnFocus`, `children` | Focus on the title on opening; the page behind is inert; Escape closes it unless `busy`; a click on the backdrop does not. On closing the focus goes back to the opener, also when that was disabled for the moment. |
+| `ConfirmDialog` | One confirmation of an action that changes something (specification 7.1), in a `Dialog`: target, effect, permission and what comes after, then "Abbrechen" and the confirm button. Used by restart and shutdown. | `id`, `open`, `title`, `target`, `effect`, `permission`, `fallback`, `confirmLabel`, `busyLabel`, `danger`, `busy`, `error`, `onconfirm`, `onclose`, `returnFocus`, `children` | While `busy` both buttons are disabled. `danger` frames the confirm button. An error is an alert. |
 | `AlertItem` | One alert: level icon, short title (if the rule has one), then cause, impact and next step in columns. | `alert` | Columns stack on a narrow card. The level is told by icon shape, heading text and colour. |
+| `MetricValue` | The big number of a Dashboard tile: number, unit and the rest of a formatted value in three sizes. | `text` | The text is unchanged, so it is read as one value. |
 | `Meter` | A usage bar. A native `progress` element with an accessible name. | `value`, `label`, `level` (`ok`, `relevant`, `critical`) | `ok` is the accent; the other two use warning and critical, like the storage alerts. The fill does not animate. |
 | `Sparkline` | A small inline-SVG line of the last minutes. | `values`, `min`, `max`, `label` | An image with a text alternative. Fewer than two values: the text "Noch kein Verlauf". It is redrawn only when new data arrives. |
-| `KeyValueList` | Label and value pairs as a definition list. | `items` (`label`, `value`, `note`, `mono`, `placeholder`, `title`, `testid`) | Never collapses (see [Layout rules](#layout-rules-and-breakpoints)). `null` shows a neutral placeholder. |
+| `KeyValueList` | Label and value pairs as a definition list; with `lined`, one line between rows. | `items` (`label`, `value`, `note`, `mono`, `placeholder`, `title`, `testid`, `badge`, `truncate`, `link`), `lined` | Never collapses (see [Layout rules](#layout-rules-and-breakpoints)). `null` shows a neutral placeholder. `truncate` cuts to one line with the full text in `title`. |
 | `HostCard` | The card "Host" on the Gerät page (G8.2): what the host inventory found (`GET /api/v1/host`), in plain words, one `KeyValueList` row per kind and the open ports in a `details` list. Read only. | none | Loads on its own: `role="status"` while it reads, `role="alert"` with "Angaben zum Host neu laden" when the read fails; a kind that could not be read says "Nicht lesbar", never "Keine gefunden". See [Host card](#host-card-on-the-gerät-page-g82). |
 | `ConnectionIndicator` | A small pill at the top right of Dashboard. | `state` | `live`, `connecting`, `reconnecting`, `stale`, `paused`, each with its own text. Not a live region. |
 | `EmptyState` | A state without data: loading, error, or "nothing found". | `icon`, `tone`, `title`, `description`, `compact`, `role` | Full size on a page, `compact` inside a card. Only an error state gets `role="alert"`. |
 | `Icon` | One of the own icons, decorative (`aria-hidden`). | `name` | Sizes with the text (`1.25em`), colour is `currentColor`. |
 
-Icons: `home`, `device`, `chip`, `memory`, `thermometer`, `drive`, `network`, `wifi`, `ethernet`, `info`, `warning`, `critical`, `success`, `clock`, `user`, `lock`, `update` (two arrows in a circle, for the Update entry and its cards, G6.8), `activity` (two service rows, each with a state dot and a name line, for the Aktivität entry and its card, G7.4), `settings` (two sliders, SET1). They are 24 by 24 outline paths drawn for this project, so there is no icon library and no third-party licence. The icon for an interface follows the API field `kind` (`wifi`, `ethernet`, else the generic `network`).
+Icons: `home`, `device`, `chip`, `memory`, `thermometer`, `drive`, `network`, `wifi`, `ethernet`, `info`, `warning`, `critical`, `success`, `clock`, `user`, `lock`, `update` (two arrows in a circle, for the Update entry and its cards, G6.8), `activity` (two service rows, each with a state dot and a name line, for the Aktivität entry and its card, G7.4), `settings` (two sliders, SET1), `puzzle` (a puzzle piece, for Erweiterungen, VR1a). They are 24 by 24 outline paths drawn for this project, so there is no icon library and no third-party licence. The icon for an interface follows the API field `kind` (`wifi`, `ethernet`, else the generic `network`).
 
 ### Shell, navigation and language (task U1)
 
-**Navigation (specification 7.2, D-C71).** The first entry is "Dashboard" (it was "Home"; the address `#/` did not change). Entries without a group come first, then the group "Workload" (Apps, Storage, Files), then "System" (Network, Activity, Update, Erweiterungen, Settings). An entry exists only when its function exists (specification 7.1). Today there are seven entries: Dashboard (`#/`, `pages/Dashboard.svelte`) and Gerät (`#/device`, `pages/Device.svelte`) without a group, then in the group Workload Speicher (`#/storage`, `pages/Storage.svelte`, task ST1), then in the group System Netzwerk (`#/network`, `pages/Network.svelte`, task N1), Aktivität (`#/activity`, `pages/Activity.svelte`, step G7.4) Update (`#/update`, `pages/Update.svelte`, step G6.8) and Einstellungen (`#/settings`, `pages/Settings.svelte`, step SET1), in the order of specification 7.2. The group System appeared with Update in G6.8, the group Workload with Speicher. The page names Speicher / Storage and Netzwerk / Network follow specification 7.2; the German name of the entry "Storage" is a proposal for the owner's review. The page name Aktivität / Activity is a proposal for the owner's review. The account page `#/account` is reached from the user menu and is not an entry. A page that comes later sets `group: 'workload'` or `group: 'system'` in `routes.ts`; the group name appears with its first entry.
+**Navigation (specification 7.2, D-C71).** The first entry is "Dashboard" (it was "Home"; the address `#/` did not change). Entries without a group come first, then the group "Workload" (Apps, Storage, Files), then "System" (Network, Activity, Update, Erweiterungen, Settings). An entry exists only when its function exists (specification 7.1). Today there are seven entries: Dashboard (`#/`, `pages/Dashboard.svelte`) and Gerät (`#/device`, `pages/Device.svelte`) without a group, then in the group Workload Speicher (`#/storage`, `pages/Storage.svelte`, task ST1), then in the group System Netzwerk (`#/network`, `pages/Network.svelte`, task N1), Aktivität (`#/activity`, `pages/Activity.svelte`, step G7.4) Update (`#/update`, `pages/Update.svelte`, step G6.8) and Einstellungen (`#/settings`, `pages/Settings.svelte`, step SET1), in the order of specification 7.2. "Erweiterungen" stands before "Einstellungen" and has an entry only while a plugin fits the device. The group System appeared with Update in G6.8, the group Workload with Speicher. The page names Speicher / Storage and Netzwerk / Network follow specification 7.2; the German name of the entry "Storage" is a proposal for the owner's review. The page name Aktivität / Activity is a proposal for the owner's review. The account page `#/account` is reached from the user menu in the header strip and is not an entry. A page that comes later sets `group: 'workload'` or `group: 'system'` in `routes.ts`; the group name appears with its first entry.
 
 **Language (ORB-GEN-006, D-C77).** German and English have the same keys; a test proves it. The start language follows the first language of `navigator.languages` that is German or English; anything else is English. The Deutsch and English buttons on the settings page change the language at once, without a reload, and set `html lang`. The choice is kept in `localStorage` under the key `oarfish.lang`; only the code `de` or `en` is stored, and any other stored value is ignored. A store that cannot be read or written (private window, blocked site data) does not break the app: it starts from the browser language and does not remember. Components read `t`, `msg` and `fmt` from `lib/i18n.ts` where they show them, so a change reaches the whole page. Numbers keep the German format and units stay binary (MiB) in both languages. The choice stays in the browser and is not part of the device's settings (D-C77); the sign-in and setup pages follow the stored choice or the browser.
 
 **Version line.** The sidebar footer shows "Version <version>" from the `version` member of `/healthz` (a public route). The value is shown only if it consists of letters, digits and `. _ + -` (at most 64 characters). Besides the Update page, only `lib/updateNotice.svelte.ts` uses an update route, the notice route, and only while its switch is on (D-C119); `shell.test.ts` fails if another frontend source names it.
 
-**Sidebar footer.** Below 60rem it sits at the right of the top bar, the version line, so that at 390 CSS pixels the bar has two rows (brand and entries, then user menu and footer) instead of three.
+**Sidebar footer.** It holds the version line. Below 60rem it sits at the right of the top bar.
+
+**Header strip (VR1a).** The first row of the content holds the page title, the connection indicator on pages with a stream and the user menu; the update notice is directly below it. It holds no search field, no notifications and no other status (D-C125 item 4). After a page change the focus moves to the `h1`.
+
+### Theme choice (VR1a)
+
+D-C82. "Hell", "Dunkel" and "Automatisch" in the card "Darstellung" on the settings page; the default is "Automatisch", which follows the system, also while the page is open. "Hell" and "Dunkel" set `data-theme` on `html` and are kept in `localStorage` under `oarfish.theme`; "Automatisch" sets no attribute and keeps no value. `public/theme.js`, a classic script in `head`, applies the kept choice before the first paint, because the policy `default-src 'self'` allows no inline script. Nothing is sent to the service: no request, no setting, no audit entry. A store that cannot be read or written does not break the app; the choice then holds until the next load. The sign-in and setup pages follow the kept choice. Tests: `lib/theme.test.ts`.
 
 ## Layout rules and breakpoints
 
-- **Shell.** At 60rem and wider: a 14rem sidebar (brand, navigation in groups, user menu, and the footer with the version line at its bottom) and the content area, which starts next to the sidebar and is at most 80rem wide (`--content-max`). Below 60rem: a top bar with the brand and the navigation entries in a row that wraps, and the content below. The top bar scrolls away; nothing is `sticky` in the narrow layout, so a focused element is never hidden behind it (WCAG 2.4.11). The wide sidebar does not overlap content.
+- **Shell.** At 60rem and wider: a 15.5rem sidebar (14rem up to 85rem window width; brand, administration-mode bar, navigation in groups, and the footer with the version line at its bottom) and the content area, which starts next to the sidebar and is at most 80rem wide (`--content-max`). Below 60rem: a top bar with the brand and the navigation entries in a row that wraps, and the content below. The top bar scrolls away; nothing is `sticky` in the narrow layout, so a focused element is never hidden behind it (WCAG 2.4.11). The wide sidebar does not overlap content.
 - **Wide windows.** The content sits next to the sidebar and is not centred. Navigation and page belong together, so a fixed 24 px gap keeps the eye path short at every width, and the unused space collects at the right window edge where nothing is missed. The maximum width keeps the cards and the text lines readable. Checked in headless Chrome at 360, 1280, 1920 and 2560 CSS pixels in light and dark (gap between sidebar and content 24 px from 1280 px up, before: 208 px at 1920 and 528 px at 2560; no horizontal scroll). Screenshots: [`design/known-gaps/`](design/known-gaps/). `components.test.ts` "AppShell layout rule" pins the rule in the source.
-- **Cards.** An intrinsic grid: as many columns as fit, each at least 20rem (or the whole width when that is less). A wide card spans the row. No other breakpoint.
+- **Cards.** An intrinsic grid: as many columns as fit, each at least 20rem (or the whole width when that is less). A wide card spans the row.
+- **Dashboard (VR1a).** The alerts over the full width; then the tiles CPU, Arbeitsspeicher, Speicherplatz and Temperatur in 1, 2 or 4 columns (content width below 34rem, from 34rem, from 58rem); then the cards Netzwerk, Gerät and those of plugins, in 2 columns from 58rem (network 1.6 parts, device 1). No fixed card height. Container queries, not window widths, so the columns follow the space beside the sidebar.
+- **Look of the Dashboard (VR1a).** The sizes follow the owner's design so that the page fits a window of 1470 × 800 CSS pixels with up to three alerts. A tile has a small heading in capitals, a big number with a small unit, a caption and, at its foot, the bar; the temperature tile has the line of the last minutes there. A small control at the top right of a tile opens the technical details: the line of the last minutes (CPU, memory), swap, further file systems and sensors. An alert is one running paragraph: a tinted round icon, the level word, the title, cause, impact and next step; the terms "Ursache" and "Auswirkung" are read by screen readers only. The group headings per level stay for screen readers. Cards have no visible border (they keep one in forced colours).
 - **Label and value.** `KeyValueList` is a wrapping row, not a grid with fixed columns. Label and value sit side by side when they fit; when they do not, the value moves below the label. Neither is ever squeezed into a thin column. Long words break (`overflow-wrap: anywhere`) rather than overflow.
 - **Grids inside grids** always declare `minmax(0, 1fr)` tracks, so a long unbreakable name can never widen a card.
 - **Long names** (host name, interface, mount point, sensor) are one line with an ellipsis and the full text in `title`. Everything else wraps.
-- **Units** are binary (`KiB`, `MiB`, `GiB`), never `MB` or `GB`. Numbers use the monospace face with tabular figures (`.num`).
+- **Units** are binary (`KiB`, `MiB`, `GiB`), never `MB` or `GB`. Numbers use tabular figures (`.num`) in the text face; the monospace face is for strings read letter by letter, such as addresses.
 - **Text size** is in `rem`, so the page follows the browser's text size. Nothing has a fixed height.
 
 Checked at 320, 390, 768, 1280 and 1920 CSS pixels with a headless Chrome script (not part of the repository), for Dashboard with a normal device, a device with the largest lists (8 interfaces, 8 mounts, 16 sensors, very long names, an unknown interface kind), a device with unknown values, Generic Mode, a lost connection and the Gerät page; and again at 320, 390 and 1280 with WCAG 1.4.12 text spacing (line height 1.5, letter spacing 0.12em, word spacing 0.16em, paragraph spacing 2em) and with the text size at 200 percent. Result: no horizontal scroll, no element outside the window, no clipped text, no label or value collapsed into a column narrower than 4rem, no interactive element smaller than 24 by 24 CSS pixels (links inside running text excepted). 320 CSS pixels is 400 percent zoom on a 1280 pixel window (WCAG 1.4.10).
@@ -297,11 +319,11 @@ Each state is designed and has a test (`pages/Dashboard.states.test.ts`, `pages/
 |---|---|---|
 | Loading (first paint) | Page header, an `EmptyState` with "Werte werden geladen …", the indicator "Verbindet …". | `Dashboard.states.test.ts` "state loading" |
 | Live | Indicator "Live", values in place, no notice, no Veraltet. | "state live" |
-| Connection lost | The last values stay, dimmed; every card (the alerts card too) and the strip say "Veraltet"; a notice says what happened and when the last update was. | "state connection lost", "gap 1" tests |
+| Connection lost | The last values stay, dimmed; every card (the alerts card and the card Gerät too) says "Veraltet"; a notice says what happened and when the last update was. | "state connection lost", "gap 1" tests |
 | Reconnecting | Indicator "Verbindet neu …". Without any data yet the page says "Verbindung wird aufgebaut …". Network rates show the last value (dimmed) or "Nicht verfügbar", never "wird ermittelt …". | "state reconnecting", "state reconnecting without data" |
 | Open but silent | Indicator "Keine neuen Werte" and a notice, after 7 seconds without a value. | "state open but silent" |
 | Paused | Indicator "Pausiert" (the tab was hidden; no stream is open). | "state paused" |
-| Tab shown again | The old values are marked "Veraltet" (every card, the alerts card, the strip) from the first frame on, with the indicator "Verbindet …" and no lost-connection notice, until the first new value arrives. The alert list then says only what was true at the last reading. | "gap 2" tests |
+| Tab shown again | The old values are marked "Veraltet" (every card, the alerts card and the card Gerät included) from the first frame on, with the indicator "Verbindet …" and no lost-connection notice, until the first new value arrives. The alert list then says only what was true at the last reading. | "gap 2" tests |
 | Load error | `EmptyState` with the error, a hint and a retry button. | "state load error" |
 | No alerts | One calm line inside the live region. While live it says "Keine Hinweise. Alles in Ordnung." with the green check icon. While the values are stale, the connection is lost or reconnecting, or the stream has not delivered a value since the tab was shown, it says only "Beim letzten Abruf gab es keine Hinweise." with a neutral clock icon in secondary text. | "state no alerts", "empty alert list", "gap 3" in `Dashboard.states.test.ts` |
 | One alert per level | Three groups with counts; each alert with icon, short title, cause, impact and next step. | "state one alert per level" |
@@ -341,7 +363,7 @@ Where stale values could read as a current claim (checked for the wording fix; o
 | Network rates | Last rate, dimmed with the card, or "Nicht verfügbar"; "wird ermittelt …" only while live | Fixed |
 | Link badge "Verbunden" and addresses | Inside a dimmed card that says "Veraltet" | Marked by the card, unchanged |
 | Meters, values, sparklines | Same, and the sparkline text says "zuletzt" | Marked by the card, unchanged |
-| Summary strip | Dimmed, "Veraltet" badge | Marked, unchanged |
+| Card Gerät | Dimmed, "Veraltet" badge | Marked, unchanged |
 | Alerts that exist | Shown as they were at the last reading, in the alerts card, which is dimmed and marked Veraltet like the others | Fixed (known-gaps task) |
 | Tab shown again after a pause | Old values are marked Veraltet from the first frame until the first new value arrives | Fixed (known-gaps task) |
 | No-alerts icon | Neutral clock instead of the green check while stale | Fixed (known-gaps task) |
@@ -441,8 +463,8 @@ Every scenario of the development scenario mode renders in jsdom ("activity scen
 `pages/ActivityPower.svelte` is a card below the services on `#/activity` (specification 7.2; ORB-PWR-001, ORB-PWR-002; ADR 0011 B4, B6 and amendment A6). It reads `GET /api/v1/power` and sends `POST /api/v1/power` through `lib/power.ts`; after an accepted request `App.svelte` shows `pages/PowerStatus.svelte` instead of the shell. Rules:
 
 - **The card.** One `Card` "Neustart und Herunterfahren" (`h2`) with a short intro and two native buttons, "Neu starten" and "Herunterfahren". It reads `GET /api/v1/power` once when the page opens, for `broker_available`. When that is false, a warning notice says "Der Privilege Broker ist nicht erreichbar. Neustart und Herunterfahren sind nicht möglich." and both buttons are disabled; the click handler refuses as well. The card is there also when the service list cannot be read or systemd is missing.
-- **The confirmation is a modal dialog.** This file had no rule for a modal dialog before this step (the Update page and the services panel are inline on purpose). The rule now: a native `dialog` opened with `showModal()`, so the browser keeps the focus inside it and makes the rest of the page inert; the focus goes to its title (`h2`, `tabindex="-1"`, the dialog's name by `aria-labelledby`) on opening; Escape and "Abbrechen" close it while no request runs (the `cancel` event of the browser is routed the same way); the focus goes back to the button that opened it. Where a browser has no `showModal`, the `open` attribute is set instead (no focus trap then).
-- **What the dialog says.** The title and body of ADR 0011 B6 for the action, the tunnel sentence (`pwrTunnel`; on a page opened from the local network the reconnect sentence `pwrReconnect`), "Wartende Aktionen" with the list read from `GET /api/v1/power` when the dialog opens ("Die wartenden Aktionen werden gelesen …", then the items, or "Keine wartenden Aktionen", or "Die wartenden Aktionen konnten nicht gelesen werden."), and the buttons "Abbrechen" and the confirm button named like the action ("Neu starten", "Herunterfahren"). The shutdown body names the power supply for every board until a hardware profile says otherwise (ADR 0011 B6, assumption A-07).
+- **The confirmation is a modal dialog**, since VR1a the shared `ConfirmDialog` (the Update page and the services panel are inline on purpose). The rule: a native `dialog` opened with `showModal()`, so the browser keeps the focus inside it and makes the rest of the page inert; the focus goes to its title (`h2`, `tabindex="-1"`, the dialog's name by `aria-labelledby`) on opening; Escape and "Abbrechen" close it while no request runs (the `cancel` event of the browser is routed the same way); the focus goes back to the button that opened it. Where a browser has no `showModal`, the `open` attribute is set instead (no focus trap then).
+- **What the dialog says.** The title of ADR 0011 B6 for the action and four facts (VR1a): Ziel (`pwrTarget`), Auswirkung (the body of B6), Berechtigung (`pwrPermission`) and Danach (the tunnel sentence `pwrTunnel`; on a page opened from the local network the reconnect sentence `pwrReconnect`). Then "Wartende Aktionen" with the list read from `GET /api/v1/power` when the dialog opens ("Die wartenden Aktionen werden gelesen …", then the items, or "Keine wartenden Aktionen", or "Die wartenden Aktionen konnten nicht gelesen werden."), and the buttons "Abbrechen" and the confirm button named like the action ("Neu starten", "Herunterfahren"). The shutdown body names the power supply for every board until a hardware profile says otherwise (ADR 0011 B6, assumption A-07).
 - **Waiting actions.** One sentence per item of the closed set of the service: a prepared update that is discarded, an update that runs, a service action that runs, the number of other Oarfish sessions that end, the number of open live views (Dashboard streams) that lose their connection; one and many have their own sentences. A kind this version does not know reads "Eine weitere Aktion wartet." Login sessions of the device are not counted (D-C87 item 11).
 - **The proof.** Since TR1b-1 the dialog has no password field. The confirm button is the one click; it needs the administration mode, and when that is not open the password dialog of the mode opens on top once and the request goes on when it is open ([Administration mode](#administration-mode-tr1b-1)). The confirm button is disabled while the request runs; then "Abbrechen" is disabled too and the button says "Wird gesendet …".
 - **Errors.** The dialog stays open. One sentence per code in the dialog, as an alert; the focus goes to the title. `rate_limited` uses the sentence of the account and update pages; `update_running`, `already_requested`, `busy`, `unavailable`, `job_failed`, `timeout`, `internal`, `bad_request`, `admin_required` and `too_early` (no reboot or shutdown in the first three minutes after the start, ADR 0014 S8) have their own (`lib/powerErrors.ts`); a CSRF or Origin refusal and an unreadable request use the update page's sentences; anything else gets "Das hat nicht funktioniert. Versuchen Sie es erneut." The server's English message is never shown. `unavailable` also disables the card's buttons. A 401 takes the existing session-loss path.
@@ -452,7 +474,7 @@ Every scenario of the development scenario mode renders in jsdom ("activity scen
 |---|---|---|
 | Card | `h2`, intro, two buttons; one read of `GET /api/v1/power`. | "one card with its h2 …", "on the Activity page: below the services …" |
 | Broker not reachable | The notice; both buttons disabled; nothing opens or is sent. | "broker unavailable: …" |
-| Dialog, restart and shutdown | Title, body, tunnel sentence, confirm button named like the action; focus on the title. | "reboot: a native modal dialog …", "shutdown: its own title …" |
+| Dialog, restart and shutdown | Title, the four facts, confirm button named like the action; focus on the title. | "reboot: a native modal dialog …", "shutdown: its own title …" |
 | No password field | The dialog has no input; the mode is the proof. | "no password field …" |
 | Waiting list | Loading, then the items or "Keine wartenden Aktionen", or the read error. | "the waiting list is read when the dialog opens …", "… names every kind in words …", "… could not be read …" |
 | Confirm button | Enabled; disabled while the request runs. | "the confirm button is enabled …" |
@@ -594,6 +616,7 @@ What a plugin contributes is drawn by the core with its own components (ADR 0015
 - **New certificate.** A confirmation first, which says that the browser will warn again. From the local network the request ends its own connection, so its answer can be lost; the page then says to reload and confirm within 3 minutes. While the change waits, the new fingerprints are shown with the sentence to compare them. A comparison made over the very connection that is being checked does not prove its origin.
 - **Rolled-back change.** Kind and time, with "Hinweis schließen".
 - **Refusals.** One sentence each (`lib/settingsErrors.ts`): `path_required`, `change_pending`, `nothing_pending`, `already_in_state`, `lan_off`, `admin_required`, `apply_failed`, `io_error`, `settings_unavailable`, no answer, unknown. After a refusal the state is read again.
+- **Appearance.** The card "Darstellung" with `ThemeChoice` (VR1a, see [Theme choice](#theme-choice-vr1a)); the choice stays in the browser.
 - **Language.** The `LanguageSwitch`; the choice stays in the browser (D-C77).
 - **Update notice.** One checkbox, stored on the device (default on, D-C119), no administration mode. While it is on, the app asks the notice route once when it opens; the service asks GitHub at most once in 24 hours (ADR 0010 A11.1). The Update page shows the time of the last check.
 - **About.** Version, commit, build date, architecture, board profile and the ids of the valid release keys of the key list the service has verified. The update helper checks on its own; its list is not read here.
@@ -608,12 +631,11 @@ What a plugin contributes is drawn by the core with its own components (ADR 0015
 
 ## Visual refresh (VR0, planned)
 
-**Status: design decided, not built.** Everything else in this file describes the code as it is.
+**Status: VR1a is built and described in the sections above; VR1b is designed, not built.**
 
-VR1 gives the interface a new look and adds a theme choice. It adds no function and no write path (D-C122, D-C125). It comes in two steps:
+VR1 gives the interface a new look and adds a theme choice. It adds no function and no write path (D-C122, D-C125).
 
-- **VR1a:** tokens, shell and header, the theme choice "Hell", "Dunkel", "Automatisch", a shared confirmation dialog, Dashboard, sign-in and setup.
-- **VR1b:** the other pages and the plugin frames, one release and a device check.
+- **VR1b:** the pages Gerät, Netzwerk, Speicher, Aktivität, Update, Einstellungen, Konto and Erweiterungen and the plugin frames, `Switch` and `StepList`, one release and a device check. Until then these pages use the new tokens without their own redesign, so no release is made from this state (D-C126).
 
 The design record is [`UI_REFRESH.md`](UI_REFRESH.md): the class of every mockup element, the token changes, the components, the pages, the API fields and the build plan. A VR1 step moves what it builds into the sections of this file.
 
@@ -653,7 +675,18 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `unknownValue` | Unbekannt | Unknown |
 | `unavailableValue` | Nicht verfügbar | Not available |
 | `technicalDetails` | Technische Einzelheiten | Technical details |
-| `summaryHeading` | Überblick über das Gerät | Device overview |
+| `sumNetwork` | Netzwerk | Network |
+| `pwrTarget` | Dieses Gerät mit Oarfish und allen Diensten | This device with Oarfish and all services |
+| `pwrPermission` | Der Administrationsmodus muss offen sein. | The administration mode must be open. |
+| `confirmTarget` | Ziel | Target |
+| `confirmEffect` | Auswirkung | Effect |
+| `confirmPermission` | Berechtigung | Permission |
+| `confirmFallback` | Danach | Afterwards |
+| `themeHeading` | Darstellung | Appearance |
+| `themeLight` | Hell | Light |
+| `themeDark` | Dunkel | Dark |
+| `themeAuto` | Automatisch | Automatic |
+| `themeHint` | Automatisch folgt dem System. Die Wahl wird in diesem Browser gespeichert. | Automatic follows the system. The choice is kept in this browser. |
 | `sumHost` | Hostname | Host name |
 | `sumBoard` | Board | Board |
 | `sumSoc` | SoC | SoC |
@@ -1407,17 +1440,17 @@ For the state and label texts (`deUi`, German and English). `i18n.test.ts` check
 
 Target: WCAG 2.2 AA (ORB-NFR-011). What is tested and what is not is in [Verification status](#verification-status).
 
-- **Contrast.** Text 4.5:1, UI components and graphics 3:1, in both themes. `tokens.test.ts` computes the ratio of every pair in `styles/contrast-pairs.ts` (57 pairs, including small labels, badges, the disabled look, the focus ring, meter fills on their track, and every semantic role) and fails below the minimum. It also checks the dimmed stale values at their real opacity, including the tinted alert items on a card (body text 7.6 to 9.5, title and icon 4.55 to 5.3 at 0.85, both themes). The table is below.
+- **Contrast.** Text 4.5:1, UI components and graphics 3:1, in both themes. `tokens.test.ts` computes the ratio of every pair in `styles/contrast-pairs.ts` (66 pairs, including small labels, badges, the disabled look, the focus ring, meter fills on their track, and every semantic role) and fails below the minimum. It also checks the dimmed stale values at their real opacity, including the tinted alert items on a card (body text 7.6 to 9.5, title and icon 4.55 to 5.3 at 0.85, both themes). The table is below.
 - **Colour is never the only signal.** Alert level: icon shape, group heading, colour. Link state: badge text. Stale: the word Veraltet. Current page: `aria-current`, tint and bar. Meter: the value is written next to it.
 - **Focus.** One visible ring (`--focus-ring-*`) with 3:1 against every background. No sticky element covers a focused element.
 - **Target size.** Buttons, navigation entries, `summary` and links are at least 24 by 24 CSS pixels (`--target-min`).
 - **Landmarks and headings.** `header` (banner, with the navigation), `nav` with a name, `main`. One `h1` per page; `h2` for cards, `h3` for alert groups, `h4` for alert titles; no level is skipped. A skip link is the first focusable element.
-- **Native elements.** Only `a`, `button`, `summary` and, on the access pages, the Update page and the Activity page, labelled `input` elements are interactive (on the Activity page a search field and radio inputs in a `fieldset`, and the password field of the restart and shutdown dialog). The one modal is the native `dialog` of restart and shutdown (G7.5). No `tabindex` above 0, no `role="button"`. Forms submit with Enter. One exception takes the focus without being interactive: the release-notes box of the Update page scrolls, so it has `tabindex="0"` and is a region named by its heading, to be scrolled with the keyboard (WCAG 2.1.1).
+- **Native elements.** Only `a`, `button`, `summary` and, on the access pages, the Update page and the Activity page, labelled `input` elements are interactive (on the Activity page a search field and radio inputs in a `fieldset`, and the password field of the restart and shutdown dialog). The modal dialogs are all the native `dialog` of the component `Dialog`: restart and shutdown, the administration mode and the dialogs of plugins. No `tabindex` above 0, no `role="button"`. Forms submit with Enter. One exception takes the focus without being interactive: the release-notes box of the Update page scrolls, so it has `tabindex="0"` and is a region named by its heading, to be scrolled with the keyboard (WCAG 2.1.1).
 - **Live region.** On Dashboard only the alert list has `aria-live`, exactly as before. The connection indicator, the notices and the metric values are not announced. The Gerät page keeps its loading and error roles. The forms of Einrichten, Anmelden and Konto each have one message area (`FormMessage`): errors as `role="alert"`, the expired and signed-out notes and the success note as `role="status"`. The Update page has one polite status for the current step and the restart, the status "Wird geprüft …", and message areas for its two password forms, "Jetzt prüfen" and "Verwerfen". The Activity page has one polite status for the running action and its result, and a message area for a failed refresh; the restart and shutdown dialog has one alert for its error, and the status view after an accepted request one polite status.
 - **Forms.** Every field has a visible label and, where it helps, a help text tied with `aria-describedby`. An error names the rule, marks the field with `aria-invalid` and a thicker border, and moves the focus to the field. Password fields are cleared after every submit. On a page change the focus goes to the first field. On the Update page the focus moves into the password field when the confirmation opens, back to "Aktualisieren" when it closes, and to the progress card when an update has started. On the Activity page it moves into the action panel when it opens and back to the row's "Aktionen" when it closes (also after an action was sent); to the title of the restart and shutdown dialog when it opens, to its password field after an error, back to the button that opened it when it closes, and to the `h1` of the status view after an accepted request.
 - **Images and icons.** Icons are `aria-hidden`. A sparkline is an image with a text alternative that includes the latest value. A meter has an accessible name and its value.
 - **Motion.** Nothing animates when a value updates (no transition on a bar, no animation at all). Hover and open effects use `--duration-*`, which `prefers-reduced-motion` sets to zero.
-- **Colour schemes and forced colours.** `color-scheme: light dark`; `forced-colors: active` rules for focus, borders, meters, the indicator dot and the current entry.
+- **Colour schemes and forced colours.** `color-scheme` follows the system or the [theme choice](#theme-choice-vr1a); `forced-colors: active` rules for focus, borders, meters, the indicator dot and the current entry.
 - **Reflow and text spacing.** See [Layout rules](#layout-rules-and-breakpoints).
 
 Contrast of every pair (ratios computed from the token values; all are at or above their minimum):
@@ -1458,9 +1491,9 @@ Contrast of every pair (ratios computed from the token values; all are at or abo
 | `neutral-fg` on `surface` | 4.5 | 6.75 | 8.78 | neutral text on a card |
 | `text` on `neutral-bg` | 4.5 | 11.46 | 8.36 | neutral alert body text |
 | `text-secondary` on `neutral-bg` | 4.5 | 5.94 | 4.76 | neutral notice secondary line |
-| `border-strong` on `page` | 3 | 4.50 | 6.02 | outline of meters, buttons, indicator |
-| `border-strong` on `surface` | 3 | 4.83 | 4.35 | outline of meters, buttons, indicator |
-| `border-strong` on `surface-muted` | 3 | 4.25 | 6.02 | outline of meters, buttons, indicator |
+| `border-strong` on `page` | 3 | 4.50 | 6.02 | outline of inputs |
+| `border-strong` on `surface` | 3 | 4.83 | 4.35 | outline of inputs |
+| `border-strong` on `surface-muted` | 3 | 4.25 | 6.02 | outline of inputs |
 | `accent` on `surface` | 3 | 6.60 | 6.76 | sparkline, normal meter fill |
 | `accent` on `surface-muted` | 3 | 5.80 | 9.37 | normal meter fill on its track |
 | `warning-border` on `surface-muted` | 3 | 4.35 | 5.90 | warning meter fill on its track |
@@ -1481,6 +1514,15 @@ Contrast of every pair (ratios computed from the token values; all are at or abo
 | `critical-border` on `critical-bg` | 3 | 4.47 | 4.29 | critical border against its own fill |
 | `neutral-border` on `surface` | 3 | 4.83 | 4.35 | neutral border and dot |
 | `neutral-border` on `neutral-bg` | 3 | 4.25 | 3.17 | neutral border against its own fill |
+| `page` on `logo-ink` | 4.5 | 12.12 | 14.53 | initial in the user menu |
+| `accent-fg` on `accent-hover` | 4.5 | 9.26 | 7.68 | hovered primary button |
+| `text` on `surface-soft` | 4.5 | 12.46 | 13.55 | text in a quiet box |
+| `text-secondary` on `surface-soft` | 4.5 | 6.45 | 7.72 | label in a quiet box |
+| `text-disabled` on `surface-soft` | 4.5 | 5.03 | 5.48 | disabled text on a quiet fill |
+| `accent` on `surface-soft` | 4.5 | 6.30 | 8.00 | link in a quiet box |
+| `critical-fg` on `surface-soft` | 4.5 | 7.02 | 7.33 | hovered danger button, error in a quiet box |
+| `focus-ring` on `surface-soft` | 3 | 3.99 | 10.68 | focus ring |
+| `border-strong` on `surface-soft` | 3 | 4.62 | 5.14 | outline on a quiet fill |
 
 
 ## Data-driven rendering
@@ -1549,6 +1591,8 @@ Updating a sample changes text and attributes in place: no element is added or r
 
 The word Verified is reserved for the support status of a board and operating system (specification 3.6); the lines below say "checked" for tests and browser runs and "observed" for a device. Nothing here is Verified.
 
+**Checked for VR1a (2026-12-14), not Verified, classes C and B:** in jsdom, the token pairs in both themes, the theme choice, the shell and header, the focus after a page change, `Dialog` and `ConfirmDialog`, every state of the Dashboard. In headless Chromium on one Mac, by a script that is not in the repository, against the development server with synthetic values: Dashboard, Einstellungen, Anmelden, Einrichten, both dialogs and the power status in Hell, Dunkel and Automatisch (system light and dark) at 375, 800 and 1280 CSS pixels, Dashboard and Einstellungen in both languages; no sideways scroll, one `main` and one `h1`, the Tab order with a visible focus ring, the dialogs' focus and Escape, the Dashboard states, the eight new pairs as the browser computes them, forced-colours emulation and reduced motion; on the built binary, the background before the main script runs. The only console messages were 503 answers of the service list on a Mac without a broker. Restart was not sent: the request was answered by the script. At 1470 × 800 CSS pixels, with three alerts and synthetic values, the Dashboard needs no scrolling. **Not checked:** Firefox, Safari, a real phone, a screen reader, the dialogs of plugins, the Raspberry Pi, the build on a device.
+
 **Checked for SET1, not Verified, class C only:** see [Settings page](#settings-page-step-set1).
 
 **Checked for G8.3, not Verified:** in jsdom, every state of [Plugins](#plugins-renderer-extension-points-and-the-page-erweiterungen-g83) (30 tests), both languages of the plugin texts. On the Raspberry Pi OS card with `v0.1.0-alpha.22` (2026-12-14, class D, one browser on another computer over HTTPS): every extension point of `probe`, the install dialog, the states active, failed and retry, the emergency switch, deactivate, remove with and without the data (ADR 0015 [A5](adr/0015-plugin-system.md#amendment-a5-g83-as-implemented)). The card showed that the parts of a failed plugin disappeared and that parts showed an error while the switch was set; both are corrected, with the platform names and the doubled plugin name, in the results pull request and not yet seen on a device. Not checked: the Ubuntu card, a screen reader, forced colours, Safari, Firefox.
@@ -1604,6 +1648,8 @@ The word Verified is reserved for the support status of a board and operating sy
 
 Known and not scheduled. None of these is planned for a gate yet.
 
+- With `make dev`, sign-in and setup are refused (403): the Vite proxy rewrites the `Host` header, so it no longer matches the `Origin`. The scenario modes work without a sign-in. Seen in VR1a, not changed there.
 - The five UI gaps of the G5 review (alerts card not marked stale, no marking after a hidden tab is shown, green check next to the stale no-alerts text, the gap between sidebar and content on wide windows, "512 MB" in the profile text) are closed by the known-gaps task; see [Where stale values could read as a current claim](#access-states-gate-g51) and [Layout rules](#layout-rules-and-breakpoints).
+- The owner accepted the look of VR1a to move on and is not yet satisfied with it: it does not yet match the design closely enough. The interface is to be refined later; no gate is set for it. Besides the points left out by decision (no subtitle with host facts, no WLAN indicator, no separate sign-out button, no temperature bar), the page Gerät still scrolls on a window of 1470 × 800 CSS pixels until it is laid out anew.
 - On a very wide window (2560 px) the free space is a wide empty area right of the content. That is the price of keeping the content next to the sidebar; it was not judged a defect.
 - The `cpu_load` alert can appear and disappear around its threshold. That is alert logic in the backend, not part of the UI, and is left for a separate proposal.

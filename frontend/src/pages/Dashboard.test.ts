@@ -128,7 +128,9 @@ describe('Dashboard', () => {
     expect(screen.getByText(t.cpuGovernor, { selector: 'dt' }).closest('details')).not.toBeNull();
     expect(screen.getAllByText(t.storageFsType, { selector: 'dt' })[0]!.closest('details')).not.toBeNull();
     expect(screen.getAllByText('ext4')[0]!.closest('details')).not.toBeNull();
-    expect(screen.getByText(msg('netKind.wifi')).closest('details')).not.toBeNull();
+    // The device card names the connection too; the interface type itself sits in the details of the network card.
+    const network = document.querySelector('section[aria-labelledby="network-heading"]') as HTMLElement;
+    expect(within(network).getByText(msg('netKind.wifi')).closest('details')).not.toBeNull();
   });
 
   // ORB-NFR-014: the page copes with an unstable connection.
@@ -424,5 +426,33 @@ describe('Dashboard on devices with less information', () => {
     await waitFor(() => expect(screen.getByTestId('storage-/b')).toBeTruthy());
     const level = (m: string) => screen.getByTestId(`storage-${m}`).querySelector('progress')!.getAttribute('data-level');
     expect([level('/'), level('/a'), level('/b')]).toEqual(['ok', 'relevant', 'critical']);
+  });
+});
+
+describe('Dashboard layout (VR1a)', () => {
+  const titles = () => Array.from(document.querySelectorAll('section.card h2')).map((h) => h.textContent?.trim());
+
+  it('shows alerts, then the four tiles, then the network and device cards', async () => {
+    await renderLive();
+    expect(titles()).toEqual([t.alertsHeading, t.cpuHeading, t.memHeading, t.storageHeading, t.tempHeading, t.netHeading, t.deviceTitle]);
+    expect(document.querySelectorAll('.tiles > section')).toHaveLength(4);
+    // One meter per tile with a percentage; the temperature has a value only, never a bar with a fixed limit (NEVER, D6).
+    expect(document.querySelector('section[aria-labelledby="temperature-heading"] progress')).toBeNull();
+    expect(text('device-network')).toBe(msg('netKind.wifi'));
+  });
+
+  it('counts the alerts in the heading of their card', async () => {
+    await renderLive({ ...piMetrics, alerts: [criticalTemperatureAlert, relevantStorageAlert] });
+    expect(titles()[0]).toBe(`${t.alertsHeading} (2)`);
+  });
+
+  it('keeps every file system: the system one in big, the others below', async () => {
+    const root = piMetrics.storage[0]!;
+    await renderLive({ ...piMetrics, storage: [{ ...root, mount_point: '/data', used_percent: 40 }, { ...root, mount_point: '/', used_percent: 62 }] });
+    const card = document.querySelector('section[aria-labelledby="storage-heading"]') as HTMLElement;
+    expect(card.querySelector('.metric')!.textContent).toContain('62');
+    expect(within(card).getByTestId('storage-/data')).toBeTruthy();
+    expect(within(card).getByTestId('storage-/')).toBeTruthy();
+    expect(card.querySelectorAll('progress')).toHaveLength(2);
   });
 });

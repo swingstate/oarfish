@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Dialog from './Dialog.svelte';
+  import Dialog from '../../Dialog.svelte';
   import Part from './Part.svelte';
   import { t } from '../../../lib/i18n';
   import { actionLabel, type Contribution, type PluginEntry } from '../../../lib/plugins.svelte';

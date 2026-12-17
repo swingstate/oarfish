@@ -122,3 +122,28 @@ describe('App shell', () => {
     expect(screen.getByRole('heading', { level: 1, name: t.deviceTitle })).toBeTruthy();
   });
 });
+
+describe('header strip (VR1a)', () => {
+  it('holds one user menu in main, outside the sidebar, and one heading', async () => {
+    await stubApi();
+    render(App);
+    await screen.findByTestId('hostname');
+    const menus = document.querySelectorAll('details.user-menu');
+    expect(menus).toHaveLength(1);
+    expect(screen.getByRole('main').contains(menus[0]!)).toBe(true);
+    expect(screen.getByRole('banner').contains(menus[0]!)).toBe(false);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+
+  it('moves the focus to the page heading after a route change, not on the first page', async () => {
+    await stubApi();
+    render(App);
+    await screen.findByTestId('hostname');
+    expect(document.activeElement).toBe(document.body);
+
+    await fireEvent.click(screen.getByRole('link', { name: t.navDevice }));
+    const heading = await screen.findByRole('heading', { level: 1, name: t.deviceTitle });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(document.querySelectorAll('details.user-menu')).toHaveLength(1);
+  });
+});
