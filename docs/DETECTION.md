@@ -58,6 +58,8 @@ Every file detection may open, and why. A test (`TestDetectionOpensOnlyAllowList
 | `/etc/rpi-issue` | tells Raspberry Pi OS from plain Debian | 1 KiB |
 | `/proc/sys/kernel/osrelease` | kernel release | 256 B |
 | `/run/systemd/system`, `/run/systemd/journal/socket`, `/sys/fs/cgroup/cgroup.controllers`, `/proc/meminfo`, `/sys/class` | existence probes for the capabilities | exists only |
+| `/sys/module/tun`, `/sys/class/misc/tun`, `/sys/module` | whether the kernel has `tun` loaded or built in | exists only |
+| `/run/tmpfiles.d/static-nodes.conf` | whether `tun` can be loaded: the list of static device nodes that the system builds from the modules of the running kernel | 64 KiB |
 | `/sys/class/thermal/thermal_zone*/{type,temp}`, `/sys/class/hwmon/hwmon*/{name,temp1_input}` | CPU temperature sensor | 64 B / 32 B |
 | `/proc/self/mountinfo`, `/sys/dev/block/<major>:<minor>/uevent` (and its link) | boot medium | 1 MiB / 1 KiB |
 
@@ -109,6 +111,9 @@ Found by probing standard interfaces, never by looking at the distribution name.
 | `cgroup_v2` | `/sys/fs/cgroup/cgroup.controllers` exists | `not_found` |
 | `cpu_temperature` | a thermal zone or hwmon device with a plausible reading (−40 to 150 °C); a CPU-named sensor is preferred, then the lowest-numbered one | `no_sensor` |
 | `boot_medium` | the root device is recognised (see below) | `no_root_mount`, `unrecognised_device` |
+| `tun` | the value is `present` or `loadable` (see below) | `not_found`, `unreadable` |
+
+**`tun`** has four values (ADR 0016 T6). `present`: `/sys/module/tun` or `/sys/class/misc/tun` exists. `loadable`: the list of static device nodes names `/dev/net/tun`. `absent`: the list can be read, names other device nodes and not this one (`not_found`). `unknown`: there is no such list, or it names no device node (`unreadable`); unknown is not absent. The module folder `/lib/modules` is not used, because the service does not see it (`ProtectKernelModules=yes`). Nothing under `/dev` is opened and nothing loads a module. The capability list says available or not; the host inventory shows the four values.
 
 **Boot medium** is the device under `/`. `/proc/mounts` is not enough (Raspberry Pi OS often shows `/dev/root`), so the topmost mount at `/` is read from `/proc/self/mountinfo`, its device name from `/sys/dev/block/<major>:<minor>/uevent` (or from the mount source for file systems without a block major, such as btrfs). `mmcblk*` is `mmc`, `nvme*` is `nvme`, `sd*` is `usb` if its sysfs link has a `usbN` component, anything else is `unknown`. The API reports `unknown` as an unavailable capability.
 
@@ -283,7 +288,7 @@ The only control on the page is "reload". There is nothing to change on the devi
 | `unit` | Each unit of the software table: `present`, `absent` or `unknown`, its active word and start mode | The service list, then the unit files |
 | `package` | Each ref of the software table: `installed` (`package` with its version, `binary`, `snap`) or `not_installed` | `/var/lib/dpkg/status` (at most 32 MiB, only when the table names a package), the existence of the table's binaries and `/snap/bin/<name>` |
 | `interface` | Each virtual interface with its kind: `wireguard`, `tun`, `bridge`, `veth`, `vlan` | `/sys/class/net/<if>/uevent`, `tun_flags`, `bridge/`, `device` |
-| `kernel_feature` | `tun`, `wireguard`, `bridge`, `nf_tables`, `overlay`: `present` or `not_loaded` | `/sys/module/<name>`, `/sys/class/misc/tun`, `/proc/filesystems` |
+| `kernel_feature` | `wireguard`, `bridge`, `nf_tables`, `overlay`: `present` or `not_loaded`. `tun`: `present`, `loadable`, `absent` or `unknown` (see [Capabilities](#capabilities)) | `/sys/module/<name>`, `/sys/class/misc/tun`, `/run/tmpfiles.d/static-nodes.conf`, `/proc/filesystems` |
 | `network_backend` | NetworkManager, systemd-networkd, dhcpcd, ifupdown, Netplan: `active`, `inactive`, `present` or `absent`, and whether the configuration exists; more than one may be active | The service list, then the unit files; the existence of the configuration |
 | `resolver` | Who owns `/etc/resolv.conf`: `systemd_resolved`, `network_manager`, `resolvconf`, `plain_file`, `other`, `missing` | The link's target; for a plain file the stub rule of ADR 0008 N0. No server address |
 | `listener` | Each listening TCP port and bound UDP port: family, port, scope (`loopback`, `all`, `specific`) and owner (`root`, `oarfish`, `other`) | `/proc/net/tcp`, `tcp6`, `udp`, `udp6` (at most 1 MiB each). No address and no user name |
@@ -292,7 +297,7 @@ The only control on the page is "reload". There is nothing to change on the devi
 | `container_engine` | The entries of the software table of the domain `containers`: `present` or `absent`. A socket is checked for existence only and never opened | The service list, then the unit files; existence |
 | `manager` | Cockpit, Webmin, PackageKit, unattended-upgrades, snapd: `active`, `inactive` or `absent` | The service list, then the unit files |
 
-**Software table.** `host.Product` is compiled in and empty in G8.2: the entry for Tailscale comes with G9, those of the engines with G10. The mechanism is tested with a table of visibly fake refs. The small tables of network backends, firewall backends and managers are not plugin products; they name tools that manage a domain of the host.
+**Software table.** `host.Product` is compiled in. It holds Tailscale (G9.1, [ADR 0016](adr/0016-tailscale-plugin.md) T5): unit, package, binaries, snap, socket, interface names, state folder and the known package source files; the engines come with G10. `host.ObjectOf` derives the state of ADR 0015 P10 H3 from these facts and from the ledger; an interface or a snap alone is `foreign` and cannot be confirmed. The mechanism is tested with a table of visibly fake refs. The small tables of network backends, firewall backends and managers are not plugin products; they name tools that manage a domain of the host.
 
 **Unknown is not absent.** A source that cannot be read makes its kind `unknown` with no facts; a single fact may be `unknown` (a route table, the overlay entry). One unreadable listener table makes the whole kind unknown, so that a missing port is never reported as free.
 

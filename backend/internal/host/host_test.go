@@ -260,14 +260,14 @@ func TestUnknownIsNotAbsent(t *testing.T) {
 	}
 }
 
-// With the product table (empty) nothing of the software table is read, and
-// the kinds that only the table fills are empty and ok.
-func TestProductTableIsEmpty(t *testing.T) {
-	if len(Product) != 0 || !validTable(Product) {
+// With an empty table nothing of the software table is read, and the kinds
+// that only the table fills are empty and ok.
+func TestAnEmptyTableFillsNothing(t *testing.T) {
+	if len(Product) != 1 || Product[0].Ref != RefTailscale {
 		t.Fatalf("Product %+v", Product)
 	}
 	rec := &recorder{fsys: fixtureFS()}
-	r := New(Config{FS: rec, Units: fixtureUnits, Table: Product})
+	r := New(Config{FS: rec, Units: fixtureUnits})
 	inv := r.Inventory(context.Background())
 	for _, k := range []Kind{KindUnit, KindPackage, KindContainerEngine} {
 		if kr := kind(inv, k); kr.Status != StatusOK || len(kr.Facts) != 0 {
@@ -451,7 +451,7 @@ func (r *recorder) Lstat(name string) (fs.FileInfo, error) {
 // allowedRead is the allow list: the files of facts.go, the per-interface
 // and per-module entries below their folders, and the paths of the tables.
 var allowedRead = []*regexp.Regexp{
-	regexp.MustCompile(`^(var/lib/dpkg/status|proc/filesystems|etc/resolv\.conf|proc/net/(tcp6?|udp6?|route|ipv6_route)|sys/class/misc/tun|sys/module|sys/class/net)$`),
+	regexp.MustCompile(`^(var/lib/dpkg/status|proc/filesystems|etc/resolv\.conf|proc/net/(tcp6?|udp6?|route|ipv6_route)|sys/class/misc/tun|sys/module|sys/module/tun|run/tmpfiles\.d/static-nodes\.conf|sys/class/net)$`),
 	regexp.MustCompile(`^sys/class/net/[A-Za-z0-9_.:@-]{1,15}/(uevent|tun_flags|bridge|device)$`),
 	regexp.MustCompile(`^sys/module/(tun|wireguard|bridge|nf_tables|overlay)$`),
 	regexp.MustCompile(`^etc/(NetworkManager/NetworkManager\.conf|dhcpcd\.conf|network/interfaces|netplan)$`),

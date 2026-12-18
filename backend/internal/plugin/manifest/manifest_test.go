@@ -126,9 +126,6 @@ func testVocabulary(t testing.TB) *vocab.Vocabulary {
 		Effects: []string{"network_interface", "outbound_connections", "routes", "dns", "firewall", "system_service"},
 	})
 	v.Software = append(v.Software, vocab.Software{Ref: "tailscale"})
-	// The example requires the detected capability tun, whose probe is G9.0's
-	// (ADR 0015 F12, P10 H2); detection does not know it yet.
-	v.Detected = append(v.Detected, "tun")
 	return v
 }
 
@@ -284,7 +281,7 @@ var refusalCases = []refusalCase{
 	{name: "os adapter", code: CodeOSAdapter, data: set("platforms.os_adapters", []any{"armbian"})},
 	{name: "board", code: CodeBoard, data: set("platforms.boards", []any{"rock-5b"})},
 	{name: "star with a board", code: CodeBoard, data: set("platforms.boards", []any{"*", "raspberry-pi-zero-2-w"})},
-	{name: "detected capability", code: CodeDetected, data: set("platforms.requires", []any{"tun"})},
+	{name: "detected capability", code: CodeDetected, data: set("platforms.requires", []any{"wlan"})},
 	{name: "capability unknown", code: CodeCapabilityUnknown, data: capabilities("tailscale.read")},
 	{name: "capability G11", code: CodeCapabilityUnknown, data: capabilities("ai.context.read")},
 	{name: "capability bad domain", code: CodeCapabilityUnknown, data: capabilities("host.read:everything")},

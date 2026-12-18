@@ -11,6 +11,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/swingstate/oarfish/backend/internal/platform/capabilities"
 	"github.com/swingstate/oarfish/backend/internal/platform/detector"
 	"github.com/swingstate/oarfish/backend/internal/platform/hardware"
 	"github.com/swingstate/oarfish/backend/internal/platform/platformtest"
@@ -92,7 +93,7 @@ func TestDeviceEndpointPiZero2W(t *testing.T) {
 	if r.BootMedium.Type != "mmc" {
 		t.Errorf("boot_medium = %+v", r.BootMedium)
 	}
-	if len(r.Capabilities) != 7 {
+	if len(r.Capabilities) != len(capabilities.All) {
 		t.Fatalf("capabilities = %+v", r.Capabilities)
 	}
 	for _, c := range r.Capabilities {
@@ -124,7 +125,7 @@ func TestDeviceEndpointGenericARM64(t *testing.T) {
 	if r.Sensors.CPUTemperatureCelsius == nil || *r.Sensors.CPUTemperatureCelsius != 45.3 {
 		t.Errorf("sensors = %+v", r.Sensors)
 	}
-	if len(r.Capabilities) != 7 || r.Kernel.Release == nil {
+	if len(r.Capabilities) != len(capabilities.All) || r.Kernel.Release == nil {
 		t.Errorf("incomplete: %+v", r)
 	}
 }
