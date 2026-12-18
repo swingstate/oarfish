@@ -23,7 +23,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 
 2. Vite module-preload helper (small inline snippet in the frontend bundle)
-   https://github.com/vitejs/vite, licence file of npm package vite 8.3.5,
+   https://github.com/vitejs/vite, licence file of npm package vite 8.4.4,
    core licence section only (MIT)
 -------------------------------------------------------------------------------
 
