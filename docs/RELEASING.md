@@ -536,6 +536,36 @@ These texts go into the release notes with `gh release edit` after the release w
 >
 > Nicht verifiziert: Zum Zeitpunkt dieses Textes wurde das Update von `v0.1.0-alpha.23` auf dieses Release auf keinem Gerät ausgeführt, ebenso wenig das Zurückrollen mit einer installierten Erweiterung und die Erweiterungen auf Ubuntu Server (systemd 255). Das neue Aussehen wurde auf keinem Gerät geprüft; Safari, Firefox und Screenreader sind nicht geprüft.
 
+## Release notes for the G9.1 and G9.2 release
+
+These texts go into the release notes with `gh release edit` after the release workflow (AGENT_RULES 10.8), for `<TAG>`, the release of component set 5 ([ADR 0016 A2](adr/0016-tailscale-plugin.md#amendment-a2-g91-and-g92-as-implemented), D-C129). Keep the meaning; replace `<TAG>` with the tag the owner confirmed. The release changes files of the component set (the broker, the worker, the catalogue) and no unit file, so a device on `v0.1.0-alpha.24` updates from the update page with the second confirmation of the privileged parts and needs no installer run (ADR 0010 A20, read from the code and the comparison of `install/`; not yet run on a device when this was written). Before publishing, update the "Not verified" paragraph with what has been checked on a device by then.
+
+**English**
+
+> **Update from the update page.** On a device with `v0.1.0-alpha.24`, the update page offers `<TAG>`. Because the release also replaces privileged parts of Oarfish (the privilege broker and its worker), the page asks for a second confirmation before it installs. No installer run is needed. Your settings, your account and your extensions are kept.
+>
+> What changes:
+>
+> - **New extension: Tailscale.** It is optional. A device on which you do not install it changes in nothing.
+> - **Install and remove from the interface.** Oarfish installs the package from the vendor's own repository, after a dialog that shows the source, the packages, their sizes and the effects. The package starts its service at once, and the service sends log data to the vendor. Removing the package keeps the service's state on the device.
+> - **Sign in, connect, disconnect, sign out** from the page Network. Oarfish sets the service so that name resolution, routes and firewall of the device stay as they are, and nothing on the device is reachable from your tailnet yet.
+> - **A Tailscale that is already there** is shown. After your confirmation Oarfish reads its state, connects and disconnects it. It changes none of its settings and does not remove it.
+>
+> Not verified: at the time of writing, no part of this extension has been run through the interface on a device. Installation, sign-in, disconnect, connect, sign-out and removal were tried on a Raspberry Pi 5 with Ubuntu 26.04 by a test script that runs the same main commands. Ubuntu 24.04 is not tried. Whether the settings block all access from the tailnet is not checked. Safari, Firefox and screen readers are not checked.
+
+**German**
+
+> **Update über die Update-Seite.** Auf einem Gerät mit `v0.1.0-alpha.24` bietet die Update-Seite `<TAG>` an. Weil das Release auch privilegierte Teile von Oarfish ersetzt (den Privilege Broker und seinen Worker), fragt die Seite vor der Installation ein zweites Mal nach. Der Installer ist nicht nötig. Ihre Einstellungen, Ihr Konto und Ihre Erweiterungen bleiben erhalten.
+>
+> Was sich ändert:
+>
+> - **Neue Erweiterung: Tailscale.** Sie ist optional. Auf einem Gerät, auf dem Sie sie nicht installieren, ändert sich nichts.
+> - **Installieren und Entfernen aus der Oberfläche.** Oarfish installiert das Paket aus der eigenen Paketquelle des Herstellers, nach einem Dialog, der Quelle, Pakete, Größen und Wirkungen zeigt. Das Paket startet seinen Dienst sofort, und der Dienst schickt Protokolldaten an den Hersteller. Beim Entfernen bleibt der Zustand des Dienstes auf dem Gerät.
+> - **Anmelden, Verbinden, Trennen, Abmelden** auf der Seite Netzwerk. Oarfish stellt den Dienst so ein, dass Namensauflösung, Wege und Firewall des Geräts bleiben, wie sie sind, und aus Ihrem Tailnet am Gerät noch nichts erreichbar ist.
+> - **Ein bereits vorhandenes Tailscale** wird angezeigt. Nach Ihrer Bestätigung liest Oarfish seinen Zustand, verbindet und trennt es. Es ändert keine seiner Einstellungen und entfernt es nicht.
+>
+> Nicht verifiziert: Zum Zeitpunkt dieses Textes wurde kein Teil dieser Erweiterung über die Oberfläche auf einem Gerät ausgeführt. Installieren, Anmelden, Trennen, Verbinden, Abmelden und Entfernen wurden auf einem Raspberry Pi 5 mit Ubuntu 26.04 mit einem Testskript ausprobiert, das dieselben wichtigen Befehle ausführt. Ubuntu 24.04 ist nicht ausprobiert. Ob die Einstellungen jeden Zugriff aus dem Tailnet sperren, ist nicht geprüft. Safari, Firefox und Screenreader sind nicht geprüft.
+
 ## Verify a release manually
 
 **A release with a key list (from TR1d on):** `scripts/verify-release.sh <dir> release/oarfish-roots.pub` checks the key list with two of the roots (also with `minisign`), the signature of `checksums.txt` with the release key of the list, the hashes, the manifest, the tarball and the signature of the component set. By hand: `minisign -V` each `release-keys.json.sig.<id>` with the root whose id it names (two must verify), then `checksums.txt.sig` with the key of the list whose `key_id` `minisign -V` prints, then the hashes.

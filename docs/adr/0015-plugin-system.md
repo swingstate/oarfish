@@ -750,3 +750,12 @@ G8.3 built the core side of the plugin system: the plugin host in the service, p
 **Not run (owner decisions of 2026-12-18, D-C128).** The rollback with `probe` installed (class T): not run; the device test kit is older than the signed key list and component set of ADR 0013 and would have to be adapted first. The rollback that leaves new components installed was observed earlier without a plugin ([`UPDATE.md`](../UPDATE.md#phase-6-class-t), F31). That a rollback with `probe` keeps its grant and state is expected from the design (the switch of `current` does not touch the registry or the state directory) and is **not verified**. The extensions on Ubuntu Server: postponed, to be checked later on a Raspberry Pi 5; no time is set. Nothing becomes Verified; the reference device stays Compatible.
 
 **Open points.** A purge by the static `oarfish` binary (a purge mode that empties the state directory without following a link and without leaving it), which would let the purge unit carry `NoExecPaths=/` too; not built, no step owns it yet. The extensions on Ubuntu Server, on a Raspberry Pi 5 (D-C128). The rollback with `probe` in class T: not planned; no step owns it. The acknowledgement of the helper's result with the context of the page's request: a small core change, no step owns it yet. The limits of contract section 12 as measured values in the contract (the card showed the deadline of a page view and the resident sizes above). The root side's host list for `link_external` and the read path of `progress`: G9.0. The network of `egress`: before G11 (D-C123 item 3).
+
+## Amendment A6: G9.1 and G9.2 as implemented
+
+**A6 (2026-12-18).** The first plugin that is a product, `tailscale`, is built. Its facts are in [ADR 0016 A2](0016-tailscale-plugin.md#amendment-a2-g91-and-g92-as-implemented). What changes here:
+
+- The manifest example of P3 carries `package.remove:tailscale`: a removal needs its own capability.
+- The hosts a `link_external` of a plugin may name are a list of the broker's table and reach the core with `plugin.list` (`link_hosts`), not through the manifest.
+- The control buttons of the plugin's section are drawn and worded by the core, not sent by the plugin as `action` elements. The plugin's process takes part in no change and never sees the login address.
+- The confirmation "Verwendung bestätigen" of a foreign installation (P10 H3) is the catalogue operation `tailscale.use`.

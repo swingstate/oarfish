@@ -607,6 +607,29 @@ What a plugin contributes is drawn by the core with its own components (ADR 0015
 
 **Accessibility.** Each frame is a named `section` with a heading at the right level; dialogs are native modal dialogs with focus kept inside and Escape; states are text (`role="status"` or `role="alert"`), never colour alone; tables are native tables with header cells (checked in jsdom only).
 
+### Tailscale: section, card and dialogs (G9.1, G9.2)
+
+The first plugin that is a product ([ADR 0016](adr/0016-tailscale-plugin.md)). Its plugin draws the facts with the elements of the renderer; everything that changes the device is the core's own, below the plugin's elements in the same card on the page Netzwerk.
+
+| Part | What it shows |
+|---|---|
+| Section on Netzwerk | From the plugin: the state, the origin ("von Oarfish eingerichtet" or already present), the network's name, the device's name and addresses, the version, at most four notes of the daemon |
+| Dashboard card | From the plugin: the state and the first address. Never the network's name |
+| Confirmation of use (`HostUse.svelte`) | A foreign installation: "Verwendung bestätigen …" with a dialog that says what Oarfish reads and does |
+| Package (`HostPackage.svelte`) | "installieren …" reads a plan and shows source, packages with versions, sizes and the effects before the click; "entfernen …" says what stays. The phases follow as text. While signed in, the removal dialog offers "Zuerst abmelden" |
+| Control (`HostControl.svelte`) | "Anmelden", "Verbinden", "Trennen", "Abmelden", only those that fit the state and the origin, each with a dialog of the core |
+| Sign-in view | "Anmeldung offen": the address as text, a link that opens only through the dialog "Sie verlassen Oarfish", "Kopieren", the host the address leads to, "Abbrechen". The state is asked every 5 s, at most 60 times, not while the tab is hidden; then "Die Anmeldung ist abgelaufen". "Verbunden" appears only when the state says so with an address |
+
+Every step that changes something needs the administration mode. A refusal shows one sentence in the card. The sign-in address is not stored and not part of any other view.
+
+| State of the daemon | Installed by Oarfish | Foreign, use confirmed |
+|---|---|---|
+| Not signed in | Anmelden | nothing |
+| Disconnected | Verbinden, Abmelden | Verbinden |
+| Connected, connecting, waiting for approval | Trennen, Abmelden | Trennen |
+
+**Checked for G9.1 and G9.2, not Verified, class C only:** in jsdom, the confirmation of use, the plan, installation and removal with their refusals, every button rule, the dialogs, the sign-in view and its end, both languages (`HostUse.test.ts`, `HostPackage.test.ts`, `HostControl.test.ts`). **Not checked:** every part in a real browser and on a device, a real sign-in through the interface, Safari, Firefox, a screen reader, forced colours, a narrow screen.
+
 ## Settings page (step SET1)
 
 `pages/Settings.svelte` on `#/settings`, the last entry of the group System, for a signed-in user. It reads `GET /api/v1/settings` and `GET /api/v1/about` once on opening and uses the settings routes of [ADR 0012 A5](adr/0012-lan-access-https.md#amendment-a5-tr1c-3-as-implemented). No privileged operation, no change to the helper or the broker.

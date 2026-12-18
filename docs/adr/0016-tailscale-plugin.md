@@ -511,3 +511,116 @@ Vendor documentation (titles as the pages show them): "Tailscale Packages - stab
 2. **The exit node is G9.5, after the MVP** (T8), with its own design stop. Nothing of it is built or prepared in G9.1 to G9.4.
 
 **What stays open:** the answers that T11 leaves to stop points (the `packages` capability set, the argument list when G9.4 opens the tailnet), the Ubuntu card's facts, and every Assumption of the table above. Nothing is Verified.
+
+## Amendment A2: G9.1 and G9.2 as implemented
+
+**A2 (2026-12-18; D-C129).** Code and tests of the joined step, component set 5. Where A2 differs from the text above, A2 describes the code. Nothing is Verified.
+
+### Where it is
+
+| Part | Place |
+|---|---|
+| `tun` in detection | `backend/internal/platform/capabilities/tun.go`, [`DETECTION.md`](../DETECTION.md#capabilities) |
+| Software table and object state | `backend/internal/host/table.go`, `object.go`; the core's cache and reads in `backend/internal/hostobject/` |
+| Class `tailscale` | `backend/cmd/oarfish-worker/tailscale.go`: `status` (line 148), `control` (line 191), `parseStatus` (line 259), `use` (line 360) |
+| Class `packages` | `backend/cmd/oarfish-worker/packages.go`: package table (line 77), `plan` (line 125), `install` (line 165), `remove` (line 238), `prepare` (line 362), `parseSimulation` (line 482); `conflicts.go`: `installable` (line 35); `updatelock.go` |
+| Vendor key | `backend/cmd/oarfish-worker/tailscale-archive-keyring.gpg`, fingerprint `2596A99EAAB33821893C0A79458CA832957F5868` (`TestTailscaleKey`) |
+| Broker | `backend/cmd/oarfish-broker/tailscale.go`, `packages.go`, `catalogue.go`; catalogue version 4 (`install/catalogue.json`) |
+| Core | `backend/internal/server/control.go`, `packages.go`; `backend/internal/brokerclient/`; audit actions in [ADR 0009](0009-local-access-control-and-audit.md) A13 |
+| Interface | `frontend/src/components/plugin/lazy/HostUse.svelte`, `HostPackage.svelte`, `HostControl.svelte` |
+
+### Differences from the text above
+
+| Text | As built | Why |
+|---|---|---|
+| T2: the operations of the card | `tailscale.use` added: the confirmation of a foreign installation as a catalogue operation (class `tailscale`: the worker checks the host again, the broker writes the ledger) | The confirmation changes the ledger, so it needs an operation |
+| T2: the plan is made with the vendor's source only (T1) | The plan folder holds links to the system's package lists and a copy of its source files; only the vendor's source is refreshed | With the vendor's source alone `apt` cannot resolve a dependency of the distribution (seen: "Unable to locate package") |
+| T2: empty capability set (open) | The class keeps it. Every `apt` call adds `APT::Sandbox::User=root` | Without the option `apt` fails on `setgroups`; with it the installation and the removal succeeded under the empty set (stop point 1) |
+| T2: `MemoryMax=` of the class `packages` | 512M instead of 64M | `apt` does not fit into 64M where the limit is enforced |
+| T1: distributions | Debian `bookworm` and `trixie`, Ubuntu `noble` and `resolute` | The Ubuntu device of the owner runs `resolute` |
+| T3: the login address has a path of 1 to 64 characters | `^https://login\.tailscale\.com/a/[A-Za-z0-9]{12,32}$`, checked by worker, broker, brokerclient and interface | One observation (17 characters); narrow with a margin |
+| T2, T3: sign-in, connect and disconnect are actions of the plugin (ADR 0015 P6, [`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md) 11.1) | They are buttons of the core (`HostControl.svelte`), drawn in the plugin's section. The route is `GET` and `POST /api/v1/plugins/control` ([AUTH.md](../AUTH.md#a-plugins-software-g91-g92)) | Level and dialog text belong to the core; the login address never reaches the plugin's process; the plugin cannot cause a change |
+| T3: the worker reads the address while `up` waits | `up` runs with `--timeout=5s` and ends itself; the worker then reads the status once | The daemon keeps the address and accepts the approval after `up` has ended (stop point 1) |
+| T8: a foreign Tailscale is connected with the fixed list | A foreign one in use gets `up` with no argument, only when its state is `Stopped`, and `down` | With any argument the vendor's program demands all settings or `--reset`, which would change the owner's settings. The bare form on a signed-in daemon is read from the vendor's source, not observed |
+| T2: codes | `tailscale_state`, `tailscale_login_url_invalid` and the package codes added ([ADR 0011](0011-current.md), section 8) | One code per refusal |
+| P4: capabilities | `tailscale.control` in the manifest, the ceiling and the vocabulary (privileged) | The second confirmation of a privileged part |
+| 4.4 of the contract: hosts of `link_external` | A list of the broker's table (`plugin.list`, member `link_hosts`, for an installed plugin only), not of the manifest | A plugin cannot widen it. The core of the release before refuses a list with a member it does not know, and it runs again when an update is rolled back after set 5 is in place; then this plugin is not installed yet |
+
+### Arguments as built
+
+Every `tailscale` call has a cleared environment and a bounded output. No value of a request is part of an argument list.
+
+| Call | Arguments | Deadline |
+|---|---|---|
+| Status | `status --json --peers=false` | 8 s |
+| Sign-in | `up --reset --accept-dns=false --accept-routes=false --netfilter-mode=off --shields-up=true --ssh=false --advertise-routes= --advertise-exit-node=false --exit-node= --operator= --timeout=5s` | 12 s |
+| Connect, installed by Oarfish | the same list with `--timeout=10s` | 12 s |
+| Connect, foreign in use | `up` | 12 s |
+| Disconnect, sign-out | `down`, `logout` | 12 s |
+
+The `apt` calls of the installation: `-o APT::Sandbox::User=root`, for the refresh `Dir::Etc::sourcelist=<Oarfish's file>`, `Dir::Etc::sourceparts=-`, `APT::Get::List-Cleanup=0`, `APT::Update::Error-Mode=any`; for the installation `Dpkg::Options::=--force-confdef`, `--force-confold`, `DPkg::Lock::Timeout=60`, `-y -q --no-install-recommends --no-remove install tailscale=<version of the plan>`. The removal is simulated first and must name `tailscale` alone; it is `remove`, never `purge`.
+
+The unit lines of the two classes are in [ADR 0014](0014-privileged-system-service.md), A4; `TestPluginArgvMatchesTheADR` compares them with the code.
+
+**Limits of the broker:** one status read per 2 s; sign-in once per 30 s, each other control operation once per 10 s, each package operation once per 60 s; one package operation at a time, and none during an Oarfish update (shared lock, T9). Sign-in and sign-out need an installation by Oarfish (`host_not_managed`). Sign-in needs the administration mode and is risk H; connect, disconnect and sign-out are risk M with the administration mode.
+
+### Results of stop point 1
+
+Read on one Raspberry Pi 5 with Ubuntu 26.04 (`resolute`, kernel 7.0 of the board's package, systemd 259) with a private script, one run each, vendor version 1.106.6. Raspberry Pi OS only with the read-only status of a foreign daemon (1.104.6).
+
+| Question | Result |
+|---|---|
+| `apt` under the empty capability set | Fails with `apt`'s own sandbox user; succeeds with `APT::Sandbox::User=root` (install, remove, reinstall) |
+| The maintainer scripts | Succeed; they warn about a read-only `/run/needrestart` and `/root/.dpkg.cfg` |
+| Size | 37.9 MB download, 73.7 MB on the card; no dependency was installed on this image |
+| Daemon after the installation | Active and enabled; port 41641 |
+| Rules | Four `ip rule` entries (5210 to 5270, table 52) and four empty `nft` tables appear with the installation; the `iptables` listing and the resolver file do not change. Table 52 has routes only while signed in and running. The `nft` tables stay after the removal until a restart; the `ip rule` entries do not |
+| `tun` | Not loaded before; loaded by the installation |
+| Sign-in | The address is in the status after 1 s; host `login.tailscale.com`, path `/a/` and 17 characters, no query, port or user; 47 characters in all |
+| `up` ending before the approval | The daemon keeps the address; the approval afterwards leads to `Running` |
+| `down`, `up` with the list, `logout` | `Stopped`, `Running`, `NeedsLogin` |
+| `up` with no argument or with `--timeout` only | Refused on a daemon that is not signed in ("requires mentioning all non-default flags") |
+| Removal | The unit is masked, the state folder stays; a reinstallation unmasks the unit |
+
+### Assumptions
+
+| Assumption | Answer |
+|---|---|
+| `--peers=false`, field names, the address in the status | Holds (both devices for the status; the address on one) |
+| The daemon keeps waiting after the program ended | Holds |
+| Host and path of the address | Holds; the length has one observation |
+| The flags of T8; `netfilter-mode=off` adds no rule; `shields-up` blocks inbound | The flags are accepted. No filter rule appeared, only empty tables. **Blocking inbound was not checked** |
+| `connect()` to a socket on a read-only `/run` | Holds (Raspberry Pi OS, the class's lines) |
+| `apt` works with the empty capability set | Only with `APT::Sandbox::User=root` |
+| No `tailscale` package in the distribution archives | Holds on the two devices for their releases |
+| The daemon or the installation loads `tun` | Holds on the Ubuntu device |
+| Table 52 holds the tailnet route | Routes present while signed in and running; their value was not recorded |
+| A tailnet's name of a personal account is an e-mail address | It contained `@` on the Raspberry Pi OS device |
+| Signing out leaves the device listed | Not checked (G9.3) |
+| The removal masks the unit | Holds |
+| Write volume of the daemon | Not measured (G9.3) |
+| Facts of Ubuntu | For `resolute`, not for 24.04 |
+
+### Measurements
+
+| Item | `main` before | This step | Budget |
+|---|---|---|---|
+| Release bundle | 9,210,019 bytes | 9,575,880 bytes | 35 MB |
+| Initial frontend, gzip | about 108.4 KB | about 114 KB | 750 KB |
+| `install.sh` | | 72,309 bytes | 80,000 bytes |
+
+Resident sizes of the daemon and of the plugin's process were not measured: the build reaches a device only with the signed set.
+
+### Observed on devices, and not
+
+**Device observation** (class D, not Verified): the results of stop point 1 above; on the Raspberry Pi OS card one status read of the foreign daemon under the class's unit lines, with package version, unit state, `ip rule`, firewall rules and resolver file equal before and after.
+
+**Not observed on any device:** every part of the interface; the broker and the workers of set 5; installation, removal, sign-in, connect, disconnect and sign-out through Oarfish; `apt` started by the class itself; Ubuntu 24.04; a foreign daemon connected or disconnected by Oarfish.
+
+### Known limit
+
+A power cut while the package is being unpacked can leave a package that Oarfish's ledger does not name: it is then shown as foreign, and the person removes it themselves.
+
+### Open for G9.3 and G9.4
+
+The device workflow through the interface; the write volume and the resident sizes; whether signing out removes the device from the tailnet's list; whether `shields-up` blocks inbound; the exact argument list when G9.4 opens the tailnet.
