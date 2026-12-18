@@ -155,4 +155,13 @@ func TestPackageOffered(t *testing.T) {
 	if !strings.Contains(got, `"operation":"`+objects.started+`"`) || !strings.Contains(got, `"actions":[]`) || !strings.Contains(got, `"confirmable":false`) {
 		t.Errorf("while it runs: %s", got)
 	}
+	// The page asks for the step and sees the end: the next object offers
+	// again, whether or not the service has followed it yet.
+	objects.mu.Lock()
+	objects.operation.Done, objects.operation.Result = true, brokerclient.CodeSuccess
+	objects.mu.Unlock()
+	expect(t, f.do(req{method: http.MethodGet, path: "/api/v1/plugins/operation?id=probe&operation=" + objects.started, session: &s}), http.StatusOK, "")
+	if got := get(); strings.Contains(got, `"operation"`) || !strings.Contains(got, `"actions":["`) && !strings.Contains(got, `"confirmable":true`) {
+		t.Errorf("after the end: %s", got)
+	}
 }

@@ -51,11 +51,15 @@ func New(cfg Config) *Manager {
 // a time, with the unit-file states of their own store (ADR 0011 A9).
 func (m *Manager) List(ctx context.Context) (List, *Error) { return m.reader.read(ctx) }
 
-// InvalidateUnitFiles marks the unit-file states as out of date, so that the
-// next list request after the floor of A9 reads them again. It is the entry
-// point for a later step that changes unit files (for example a package
-// installation); start, stop and restart do not change them and do not call it.
-func (m *Manager) InvalidateUnitFiles() { m.reader.invalidateFiles() }
+// InvalidateUnitFiles drops the cached unit list and marks the unit-file states
+// as out of date, so that the next list request after the floor of A9 reads
+// them again. It is the entry point for a change of unit files (a package
+// installation or removal); start, stop and restart do not change them and do
+// not call it.
+func (m *Manager) InvalidateUnitFiles() {
+	m.reader.invalidate()
+	m.reader.invalidateFiles()
+}
 
 // BrokerAvailable tells whether the broker's socket exists (a stat only).
 func (m *Manager) BrokerAvailable() bool { return m.broker != nil && m.broker.Available() }

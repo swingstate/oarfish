@@ -262,6 +262,8 @@ func TestOperationEndDropsWhatWasRead(t *testing.T) {
 	r := newRig(installed(false))
 	pk := &fakePackages{operation: brokerclient.Operation{Name: "tailscale.install"}}
 	r.cfg.Packages = pk
+	refreshed := 0
+	r.cfg.Refresh = func() { refreshed++ }
 	r.object(t)
 	read := func() {
 		if _, code := r.Operation(context.Background(), "tailscale", "o", "c"); code != brokerclient.CodeSuccess {
@@ -270,12 +272,12 @@ func TestOperationEndDropsWhatWasRead(t *testing.T) {
 		r.object(t)
 	}
 	read()
-	if r.b.ledgerReads != 1 || len(r.changed) != 0 {
+	if r.b.ledgerReads != 1 || len(r.changed) != 0 || refreshed != 0 {
 		t.Fatalf("a running one: %d reads, %v", r.b.ledgerReads, r.changed)
 	}
 	pk.operation.Done = true
 	read()
-	if r.b.ledgerReads != 2 || len(r.changed) != 1 {
+	if r.b.ledgerReads != 2 || len(r.changed) != 1 || refreshed != 1 {
 		t.Fatalf("an ended one: %d reads, %v", r.b.ledgerReads, r.changed)
 	}
 }

@@ -323,6 +323,10 @@ func newPluginHost(broker *brokerclient.Client, svc *services.Manager, res detec
 	objects := hostobject.New(hostobject.Config{
 		Broker: broker, Packages: broker, Inventory: inventory, Table: host.Product, NewCID: newCorrelationID,
 		Changed: func(ref string) { plugins.Forget(ref) },
+		Refresh: func() {
+			svc.InvalidateUnitFiles()
+			inventory.Forget()
+		},
 	})
 	calls := hostCalls(objects, func(id string) []string {
 		if p, ok := plugins.Plugin(id); ok && p.Manifest != nil {

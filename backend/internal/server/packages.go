@@ -222,6 +222,11 @@ func (a *pluginsAPI) operation(w http.ResponseWriter, r *http.Request, _ *auth.S
 	o, code := a.objects.Operation(ctx, ref, id, correlationID(r))
 	switch code {
 	case brokerclient.CodeSuccess:
+		if o.Done {
+			// The page sees the end first: what it asks next offers the
+			// buttons again, before the service has followed it.
+			a.running.end(ref, id)
+		}
 		writeJSON(w, http.StatusOK, operationResponse{SchemaVersion: PluginsSchemaVersion, Operation: o})
 	case brokerclient.CodeOperationNotFound:
 		writeError(w, r, http.StatusNotFound, apiError{Code: string(code), Message: "This operation is not known.", Recovery: "Reload the page; the state shown there is current."})

@@ -343,6 +343,22 @@ func TestPreflightID(t *testing.T) {
 
 // ---- cache, coalescing, reads only on demand -------------------------------------------
 
+// After a change of the host what was read is dropped: the next asker reads
+// again, within the TTL too.
+func TestForget(t *testing.T) {
+	var unitReads atomic.Int32
+	units := func(ctx context.Context) ([]UnitRow, bool) { unitReads.Add(1); return fixtureUnits(ctx) }
+	r := New(Config{FS: fixtureFS(), Units: units, Table: fakeTable})
+	r.Inventory(context.Background())
+	first := unitReads.Load()
+	r.Inventory(context.Background())
+	r.Forget()
+	r.Inventory(context.Background())
+	if got := unitReads.Load(); first == 0 || got != 2*first {
+		t.Errorf("unit reads %d, then %d", first, got)
+	}
+}
+
 func TestCacheAndOnDemand(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	var mu sync.Mutex

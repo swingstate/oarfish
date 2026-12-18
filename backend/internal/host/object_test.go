@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"io/fs"
 	"testing"
 	"testing/fstest"
 )
@@ -34,6 +35,9 @@ func TestObjectStatesOfTailscale(t *testing.T) {
 		{"nothing there", clean, nil, true, "", HostAbsent, false},
 		{"only the vendor's keyring", fstest.MapFS{"var/lib/dpkg/status": status(keyring)}, nil, true, "", HostAbsent, false},
 		{"removed: only the masked unit is left", clean, []UnitRow{{Name: "tailscaled.service", LoadState: "masked", ActiveState: "inactive", StartMode: "masked"}}, true, "", HostAbsent, false},
+		// The service list still says enabled for a while after a removal.
+		{"removed: the list is older than the mask", fstest.MapFS{"var/lib/dpkg/status": status(""), "etc/systemd/system/tailscaled.service": {Data: []byte("/dev/null"), Mode: fs.ModeSymlink}},
+			[]UnitRow{{Name: "tailscaled.service", LoadState: "not-loaded", ActiveState: "inactive", StartMode: "enabled"}}, true, "", HostAbsent, false},
 		{"a package and its service", tun, active, true, "", HostForeign, true},
 		{"confirmed", tun, active, true, HostInUse, HostInUse, false},
 		{"confirmed and gone", clean, nil, true, HostInUse, HostAbsent, false},

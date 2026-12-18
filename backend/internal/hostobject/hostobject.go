@@ -35,6 +35,9 @@ type Config struct {
 	NewCID    func() string
 	// Changed is called after a change of the ledger.
 	Changed func(ref string)
+	// Refresh drops what the inventory and the service list have read, after
+	// a package operation.
+	Refresh func()
 	Now     func() time.Time
 }
 
@@ -157,6 +160,7 @@ func (s *Source) Use(ctx context.Context, ref, preflight, grant, cid string) bro
 func (s *Source) Package(ctx context.Context, ref string, action brokerclient.PackageAction, plan, preflight, grant, cid string) brokerclient.Code {
 	// What the page showed may be older than what was read a moment ago.
 	s.forget()
+	s.refresh()
 	o, ok := s.Object(ctx, ref)
 	switch {
 	case !ok || ref != host.RefTailscale:
@@ -191,11 +195,18 @@ func (s *Source) Operation(ctx context.Context, ref, operation, cid string) (bro
 	o, code := s.cfg.Packages.OperationStatus(ctx, operation, cid)
 	if code == brokerclient.CodeSuccess && o.Done {
 		s.forget()
+		s.refresh()
 		if s.cfg.Changed != nil {
 			s.cfg.Changed(ref)
 		}
 	}
 	return o, code
+}
+
+func (s *Source) refresh() {
+	if s.cfg.Refresh != nil {
+		s.cfg.Refresh()
+	}
 }
 
 // forget drops what was read.

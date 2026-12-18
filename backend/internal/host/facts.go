@@ -77,6 +77,14 @@ func (r *Reader) unitState(rows map[string]UnitRow, unit string) (state string, 
 		if row.ActiveState == "active" || row.ActiveState == "reloading" {
 			return StateActive, row
 		}
+		// The service list keeps unit-file states for a while; after a
+		// removal the mask link says what is true now.
+		for _, d := range unitDirs {
+			if target, err := fs.ReadLink(r.cfg.FS, d+"/"+unit); err == nil && target == "/dev/null" {
+				row.StartMode = "masked"
+				break
+			}
+		}
 		return StateInactive, row
 	}
 	for _, d := range unitDirs {
