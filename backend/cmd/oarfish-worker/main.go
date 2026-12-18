@@ -58,6 +58,9 @@ const (
 	exitNoResult     = 66 // the result could not be written
 )
 
+// members are the names a request file may carry.
+var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed"}
+
 var classes = []string{"packages", "hostread", "netread"}
 
 // operations is the worker's side of the catalogue: the operations it carries
@@ -176,7 +179,8 @@ func lowerHex(s string) bool {
 }
 
 // readRequest reads and checks one request file: a regular file, no link, no
-// access for group or others, at most maxFileBytes, exactly the four members,
+// access for group or others, at most maxFileBytes, the known members each once
+// and written exactly (no case variant, no repeat),
 // v 1, and the correlation id equal to the file name.
 func readRequest(path, cid string) (request, time.Time, error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
@@ -192,13 +196,11 @@ func readRequest(path, cid string) (request, time.Time, error) {
 	if err != nil || len(data) > maxFileBytes {
 		return request{}, time.Time{}, errNoRequest
 	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	var r request
-	if dec.Decode(&r) != nil {
+	if !strictMembers(data) {
 		return request{}, time.Time{}, errNoRequest
 	}
-	if _, err := dec.Token(); err != io.EOF {
+	var r request
+	if json.Unmarshal(data, &r) != nil {
 		return request{}, time.Time{}, errNoRequest
 	}
 	if r.V != 1 || r.CorrelationID != cid || r.Op == "" || r.Class == "" {
@@ -210,6 +212,37 @@ func readRequest(path, cid string) (request, time.Time, error) {
 		return request{}, time.Time{}, errNoRequest
 	}
 	return r, fi.ModTime(), nil
+}
+
+// strictMembers checks the top level of the request the way the broker's reader
+// does, closing the two gaps of encoding/json: a member name matches without
+// regard to letter case, and the last of two equal names wins. It accepts one
+// object whose member names are among the known ones, each exactly as written
+// and at most once, and nothing after it. The values are checked by the decode
+// that follows and by readRequest.
+func strictMembers(data []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return false
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		t, err := dec.Token()
+		name, ok := t.(string)
+		if err != nil || !ok || !slices.Contains(members, name) || seen[name] {
+			return false
+		}
+		seen[name] = true
+		var skip json.RawMessage
+		if dec.Decode(&skip) != nil {
+			return false
+		}
+	}
+	if t, err := dec.Token(); err != nil || t != json.Delim('}') {
+		return false
+	}
+	_, err := dec.Token()
+	return err == io.EOF
 }
 
 // writeResult writes <cid>.json atomically: a temporary file created with
