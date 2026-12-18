@@ -805,3 +805,34 @@ func TestReadPlatformFollowsLink(t *testing.T) {
 		t.Fatalf("no file: %+v, want no ids and no match", f)
 	}
 }
+
+// A core of the release before G9 refuses a list with a member it does not
+// know. It runs again when an update is rolled back after the component set
+// changed: the answer must then carry no link_hosts, so no plugin that such a
+// core can meet has one unless it was installed since.
+func TestPluginListNamesLinkHostsOfInstalledPluginsOnly(t *testing.T) {
+	r := newRig(t)
+	raw := func() (string, []pluginState) {
+		t.Helper()
+		a := r.ask(t, pluginLine(opPluginList, ""))
+		if a.Code != codeSuccess {
+			t.Fatalf("list %+v", a)
+		}
+		b, err := json.Marshal(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b), a.Plugins
+	}
+	if text, _ := raw(); strings.Contains(text, "link_hosts") {
+		t.Fatalf("nothing installed: %s", text)
+	}
+	r.installActive(t, "probe", "system.read")
+	if text, _ := raw(); strings.Contains(text, "link_hosts") {
+		t.Fatalf("probe installed: %s", text)
+	}
+	r.installActive(t, "tailscale", "host.read:network", "tailscale.read")
+	if _, list := raw(); !slices.Equal(list[1].LinkHosts, []string{"login.tailscale.com"}) || len(list[0].LinkHosts) != 0 {
+		t.Fatalf("tailscale installed: %+v", list)
+	}
+}

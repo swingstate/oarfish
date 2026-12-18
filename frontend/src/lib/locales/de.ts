@@ -1116,6 +1116,7 @@ export const deApi = {
   'plgReasonDetail.requirement': 'Dem System fehlt eine Voraussetzung.',
   'plgCap.host.read:network': 'Lesen, welche Netzwerkprogramme, Dienste und Schnittstellen es auf dem Gerät gibt. Ändert nichts.',
   'plgCap.tailscale.read': 'Den Zustand von Tailscale lesen, sobald Sie die Verwendung bestätigt haben. Ändert nichts.',
+  'plgCap.tailscale.control': 'Tailscale anmelden, verbinden, trennen und abmelden, wenn Sie es auslösen. Ein fremdes Tailscale wird nur verbunden und getrennt.',
   'plgCap.package.install:tailscale': 'Tailscale installieren, wenn Sie es im Dialog bestätigen. Ändert Pakete, Netzwerk und Dienste des Geräts.',
   'plgCap.package.remove:tailscale': 'Tailscale entfernen, wenn Oarfish es installiert hat und Sie es bestätigen.',
   'plgCap.system.read': 'Den Zustand des Geräts lesen (Arbeitsspeicher, Auslastung). Ändert nichts.',

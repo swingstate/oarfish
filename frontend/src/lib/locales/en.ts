@@ -1098,6 +1098,7 @@ export const enApi: { [K in keyof typeof deApi]: string } = {
   'plgReasonDetail.requirement': 'The system lacks a requirement.',
   'plgCap.host.read:network': 'Read which network programs, services and interfaces the device has. Changes nothing.',
   'plgCap.tailscale.read': 'Read the state of Tailscale, once you have confirmed the use. Changes nothing.',
+  'plgCap.tailscale.control': 'Sign Tailscale in and out, connect and disconnect it, when you ask for it. A foreign Tailscale is only connected and disconnected.',
   'plgCap.package.install:tailscale': 'Install Tailscale when you confirm it in the dialog. Changes packages, network and services of the device.',
   'plgCap.package.remove:tailscale': 'Remove Tailscale if Oarfish installed it and you confirm it.',
   'plgCap.system.read': 'Read the state of the device (memory, load). Changes nothing.',

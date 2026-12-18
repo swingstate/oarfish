@@ -543,7 +543,11 @@ type pluginState struct {
 	Active    bool     `json:"active"`
 	Granted   []string `json:"granted"`
 	Sandbox   string   `json:"sandbox"`
-	LinkHosts []string `json:"link_hosts"`
+	// LinkHosts is in the answer for an installed plugin only. A core of the
+	// release before refuses a list with a member it does not know, and that
+	// core runs again when an update is rolled back after the component set
+	// has changed; then no plugin of this list is installed yet (ADR 0010).
+	LinkHosts []string `json:"link_hosts,omitempty"`
 }
 
 // pluginOp runs one operation of the plugin system. The order: the policy
@@ -674,10 +678,9 @@ func (b *broker) pluginList() answer {
 		if err != nil {
 			return answer{Code: codeInternal}
 		}
-		s := pluginState{ID: p.ID, Installed: found, Active: found && e.Active, Granted: []string{}, Sandbox: p.Sandbox,
-			LinkHosts: append([]string{}, p.LinkHosts...)}
+		s := pluginState{ID: p.ID, Installed: found, Active: found && e.Active, Granted: []string{}, Sandbox: p.Sandbox}
 		if found {
-			s.Granted = e.Granted
+			s.Granted, s.LinkHosts = e.Granted, p.LinkHosts
 		}
 		out = append(out, s)
 	}
