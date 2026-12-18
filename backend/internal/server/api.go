@@ -98,7 +98,7 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 	pw := &powerAPI{authAPI: *a, p: cfg.power}
 	ad := &adminAPI{authAPI: *a}
 	st := &settingsAPI{authAPI: *a, c: cfg.settings}
-	pl := &pluginsAPI{authAPI: *a, h: cfg.plugins}
+	pl := &pluginsAPI{authAPI: *a, h: cfg.plugins, objects: cfg.objects}
 	return map[string]route{
 		"/api/v1/session": {target: audit.TargetSession, endpoints: map[string]endpoint{
 			http.MethodGet:    {access: public, setupOpen: true, handle: a.sessionStatus},
@@ -190,6 +190,24 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		}},
 		"/api/v1/plugins/action": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: pl.action},
+		}},
+		"/api/v1/plugins/object": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: pl.object},
+		}},
+		"/api/v1/plugins/use": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.use},
+		}},
+		"/api/v1/plugins/package": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.packageStart},
+		}},
+		"/api/v1/plugins/operation": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: false, handle: pl.operation},
+		}},
+		// The page asks while a login is open: that does not keep the session
+		// alive.
+		"/api/v1/plugins/control": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodGet:  {access: needsSession, activity: false, handle: pl.controlState},
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.control},
 		}},
 		"/api/v1/events": {target: audit.TargetEvents, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, handle: func(w http.ResponseWriter, r *http.Request, s *auth.Session) {

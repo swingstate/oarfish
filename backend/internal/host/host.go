@@ -177,6 +177,14 @@ func (r *Reader) Inventory(ctx context.Context) Inventory {
 	return inv
 }
 
+// Forget drops what was read, after a change of the host: the next asker reads
+// again. A read that runs still answers those who wait for it.
+func (r *Reader) Forget() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.kinds = map[Kind]*cached{}
+}
+
 // Kind returns one kind's answer, from the cache when it is younger than
 // FileTTL, else from a read that it starts or joins.
 func (r *Reader) Kind(ctx context.Context, k Kind) KindResult {

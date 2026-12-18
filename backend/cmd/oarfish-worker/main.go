@@ -6,8 +6,9 @@
 //
 // It carries two diagnostic operations of class hostread: worker.probe
 // (TR1b-2) and host.probe (G8.2, the preflight of ADR 0015 P10 H4 on the
-// diagnostic object of the ledger). The real classes' operations come with
-// OSU1.
+// diagnostic object of the ledger), the two operations of class tailscale
+// (G9.1, tailscale.go) and the three of class packages for Tailscale (G9.2,
+// packages.go). The operations of the other classes come later.
 //
 // The locations are constants, and the program reads neither a flag nor the
 // environment: nothing in how it runs comes from a request. It is standard
@@ -16,6 +17,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,8 +33,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 2
-	workerVersion    = "worker-2"
+	catalogueVersion = 4
+	workerVersion    = "worker-4"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -59,22 +61,25 @@ const (
 )
 
 // members are the names a request file may carry.
-var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed"}
+var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan"}
 
-var classes = []string{"packages", "hostread", "netread"}
+var classes = []string{"packages", "hostread", "netread", "tailscale"}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
-var operations = map[string]string{"worker.probe": "hostread", "host.probe": "hostread"}
+var operations = map[string]string{"worker.probe": "hostread", "host.probe": "hostread",
+	"tailscale.status": "tailscale", "tailscale.use": "tailscale", "tailscale.login_start": "tailscale",
+	"tailscale.up": "tailscale", "tailscale.down": "tailscale", "tailscale.logout": "tailscale",
+	"tailscale.plan": "packages", "tailscale.install": "packages", "tailscale.remove": "packages"}
 
 func main() {
-	os.Exit(run(os.Args[1:], stateDir, hostProbeMarker, time.Now, os.Stderr))
+	os.Exit(run(os.Args[1:], stateDir, hostProbeMarker, productionVendor, productionPackages, time.Now, os.Stderr))
 }
 
-// run is main without the process: the state directory and the marker are
-// parameters so that the tests can use temporary ones. The production call
+// run is main without the process: the state directory, the marker and the
+// vendor's locations are parameters so that the tests can use temporary ones. The production call
 // passes the constants.
-func run(args []string, dir, marker string, now func() time.Time, stderr io.Writer) int {
+func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func() time.Time, stderr io.Writer) int {
 	if len(args) != 1 {
 		fmt.Fprintln(stderr, "usage: oarfish-worker <class>")
 		return exitUsage
@@ -99,6 +104,20 @@ func run(args []string, dir, marker string, now func() time.Time, stderr io.Writ
 		refusal, state := hostProbe(req, marker)
 		res.Refusal, res.HostState = &refusal, &state
 	}
+	switch req.Op {
+	case "tailscale.status":
+		refusal, st := ts.status()
+		res.Refusal, res.Tailscale = &refusal, st
+	case "tailscale.use":
+		refusal := ts.use(req.Preflight)
+		res.Refusal = &refusal
+	case "tailscale.login_start", "tailscale.up", "tailscale.down", "tailscale.logout":
+		refusal := ts.control(req.Op, *req.Managed)
+		res.Refusal = &refusal
+	case "tailscale.plan", "tailscale.install", "tailscale.remove":
+		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
+		runPackages(pkg, req, &res)
+	}
 	if err := writeResult(filepath.Join(dir, resultsOut), res); err != nil {
 		fmt.Fprintln(stderr, "oarfish-worker: result not written")
 		return exitNoResult
@@ -106,8 +125,47 @@ func run(args []string, dir, marker string, now func() time.Time, stderr io.Writ
 	return exitOK
 }
 
-// request is the file of the broker. Action, Preflight and Managed belong to
-// host.probe and to it only.
+// productionPackages is the system of the device.
+var productionPackages = packageHost{stateDir: stateDir, updateDir: updateDir, run: runSystem,
+	addresses: systemAddresses, rules: systemRules, free: freeBytes}
+
+// runPackages carries the three package operations. Each has its deadline.
+func runPackages(h packageHost, req request, res *result) {
+	deadline := planDeadline
+	switch req.Op {
+	case "tailscale.install":
+		deadline = installDeadline
+	case "tailscale.remove":
+		deadline = removeDeadline
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), deadline)
+	defer cancel()
+	var refusal string
+	switch req.Op {
+	case "tailscale.plan":
+		refusal, res.Plan = h.plan(ctx)
+	case "tailscale.install":
+		refusal = h.install(ctx, req.Plan, req.Preflight)
+	case "tailscale.remove":
+		var failed bool
+		if refusal, failed = h.remove(ctx, req.Preflight); failed {
+			res.Code = "failed"
+		}
+	}
+	res.Refusal = &refusal
+}
+
+// phaseWriter names the step a package operation is at, in one word that the
+// broker hands on. A word that cannot be written is not an error.
+func phaseWriter(dir, cid string) func(string) {
+	return func(word string) {
+		_ = os.WriteFile(filepath.Join(dir, cid+".phase"), []byte(word), 0o666)
+	}
+}
+
+// request is the file of the broker. Action belongs to host.probe only, Managed
+// to it and to login_start, up, down and logout; Preflight to host.probe, tailscale.use, .install and .remove; Plan to
+// tailscale.install.
 type request struct {
 	V             int    `json:"v"`
 	Op            string `json:"op"`
@@ -116,20 +174,26 @@ type request struct {
 	Action        string `json:"action,omitempty"`
 	Preflight     string `json:"preflight,omitempty"`
 	Managed       *bool  `json:"managed,omitempty"`
+	Plan          string `json:"plan,omitempty"`
 }
 
 // result is the file of the worker. The members are fixed per operation:
-// host.probe adds refusal and host_state.
+// host.probe adds refusal and host_state, tailscale.use adds refusal,
+// tailscale.status adds refusal and, when it refused nothing, tailscale;
+// the package operations add refusal, and tailscale.plan adds plan when it
+// refused nothing.
 type result struct {
-	V                int     `json:"v"`
-	CorrelationID    string  `json:"correlation_id"`
-	Op               string  `json:"op"`
-	Class            string  `json:"class"`
-	Code             string  `json:"code"`
-	CatalogueVersion int     `json:"catalogue_version"`
-	WorkerVersion    string  `json:"worker_version"`
-	Refusal          *string `json:"refusal,omitempty"`
-	HostState        *string `json:"host_state,omitempty"`
+	V                int              `json:"v"`
+	CorrelationID    string           `json:"correlation_id"`
+	Op               string           `json:"op"`
+	Class            string           `json:"class"`
+	Code             string           `json:"code"`
+	CatalogueVersion int              `json:"catalogue_version"`
+	WorkerVersion    string           `json:"worker_version"`
+	Refusal          *string          `json:"refusal,omitempty"`
+	HostState        *string          `json:"host_state,omitempty"`
+	Tailscale        *tailscaleStatus `json:"tailscale,omitempty"`
+	Plan             *packagePlan     `json:"plan,omitempty"`
 }
 
 var errNoRequest = errors.New("no request")
@@ -206,9 +270,15 @@ func readRequest(path, cid string) (request, time.Time, error) {
 	if r.V != 1 || r.CorrelationID != cid || r.Op == "" || r.Class == "" {
 		return request{}, time.Time{}, errNoRequest
 	}
-	// The members of host.probe are there for it and for nothing else.
-	hostMembers := r.Action != "" || r.Preflight != "" || r.Managed != nil
-	if hostMembers != (r.Op == "host.probe") || hostMembers && (r.Action == "" || r.Preflight == "" || r.Managed == nil) {
+	// The members of host.probe are there for it and for nothing else;
+	// tailscale.use, .install and .remove have the preflight id, .install the
+	// plan id too.
+	probe := r.Op == "host.probe"
+	control := r.Op == "tailscale.login_start" || r.Op == "tailscale.up" || r.Op == "tailscale.down" || r.Op == "tailscale.logout"
+	switch {
+	case (r.Action != "") != probe, (r.Managed != nil) != (probe || control),
+		(r.Preflight != "") != (probe || r.Op == "tailscale.use" || r.Op == "tailscale.install" || r.Op == "tailscale.remove"),
+		(r.Plan != "") != (r.Op == "tailscale.install"):
 		return request{}, time.Time{}, errNoRequest
 	}
 	return r, fi.ModTime(), nil

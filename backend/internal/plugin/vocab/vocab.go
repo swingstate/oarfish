@@ -111,7 +111,21 @@ var productCapabilities = []Capability{
 	{ID: "service.control", Param: ParamUnit, Privileged: true},
 	{ID: "package.install", Param: ParamPackage, Privileged: true},
 	{ID: "package.remove", Param: ParamPackage, Privileged: true},
+	// G9.1 (ADR 0016 T2): the status read of Tailscale, through the broker.
+	{ID: "tailscale.read", Read: true},
+	// G9.2: sign in and out, connect and disconnect. The core's dialogs start
+	// each of them; no call of a plugin does.
+	{ID: "tailscale.control", Privileged: true},
 }
+
+// productPackages is the package table: the one package of G9.2 (ADR 0016
+// T1) with the host objects it is known to touch. Its source and key are
+// compiled into the worker.
+var productPackages = []Package{{
+	Ref:     "tailscale",
+	Touches: []string{"package", "unit_state", "interface", "routes", "dns", "firewall"},
+	Effects: []string{"network_interface", "outbound_connections", "routes", "dns", "firewall", "system_service"},
+}}
 
 // Product returns the vocabulary of this build: the tables above and the
 // platform ids of detection (OS adapters, board and generic profiles,
@@ -132,8 +146,8 @@ func Product() (*Vocabulary, error) {
 		Sandboxes:    []string{SandboxNone, SandboxEgress},
 		Effects:      slices.Clone(Effects),
 		Touches:      slices.Clone(Touches),
-		Packages:     nil,
-		Software:     nil,
+		Packages:     slices.Clone(productPackages),
+		Software:     []Software{{Ref: "tailscale"}},
 		Arch:         slices.Clone(Arch),
 		OSAdapters:   operating_system.AdapterNames(),
 		Boards:       boards,

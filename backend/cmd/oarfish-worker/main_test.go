@@ -44,7 +44,7 @@ func probeBody(cid, class string) string {
 
 func runWorker(dir string, args ...string) (int, string) {
 	var se bytes.Buffer
-	code := run(args, dir, filepath.Join(dir, "no-marker"), time.Now, &se)
+	code := run(args, dir, filepath.Join(dir, "no-marker"), productionVendor, packageHost{}, time.Now, &se)
 	return code, se.String()
 }
 
@@ -59,7 +59,7 @@ func TestProbeWritesTheResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The same line is the golden text of the broker's test (decodeResult).
-	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":2,"worker_version":"worker-2"}` + "\n"
+	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":4,"worker_version":"worker-4"}` + "\n"
 	if string(got) != want {
 		t.Fatalf("result %q, want %q", got, want)
 	}
@@ -186,6 +186,12 @@ func TestNewestRequestWithoutResult(t *testing.T) {
 	}
 }
 
+// programCalls is the one call of each file that runs a program.
+var programCalls = map[string]string{
+	"tailscale.go": "exec.CommandContext(ctx, v.program,",
+	"system.go":    "exec.CommandContext(ctx, path, args...)",
+}
+
 // The program is standard library only and reads neither a flag nor the
 // environment.
 func TestStandardLibraryOnly(t *testing.T) {
@@ -199,17 +205,47 @@ func TestStandardLibraryOnly(t *testing.T) {
 		if path != "github.com/swingstate/oarfish/backend/cmd/oarfish-worker" && std != "true" {
 			t.Errorf("depends on %s", path)
 		}
-		for _, bad := range []string{"os/exec", "net", "net/http", "plugin", "flag"} {
+		for _, bad := range []string{"net", "net/http", "plugin", "flag"} {
 			if path == bad {
 				t.Errorf("depends on %s", path)
 			}
 		}
 	}
-	src, _ := os.ReadFile("main.go")
-	for _, bad := range []string{"os.Getenv", "os.LookupEnv", "os.Environ", "os/exec"} {
-		if strings.Contains(string(src), bad) {
-			t.Errorf("main.go uses %s", bad)
+	// Two files run another program, each in exactly one place: tailscale.go
+	// the vendor's program of the vendor value (ADR 0016 T2), system.go the
+	// package tools that packages.go names (class packages).
+	files, _ := filepath.Glob("*.go")
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
 		}
+		src, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, bad := range []string{"os.Getenv", "os.LookupEnv", "os.Environ", "syscall.Exec(", "syscall.ForkExec", "os.StartProcess"} {
+			if strings.Contains(string(src), bad) {
+				t.Errorf("%s uses %s", name, bad)
+			}
+		}
+		calls := strings.Count(string(src), "exec.Command")
+		switch want, runs := programCalls[name]; {
+		case !runs && (calls != 0 || strings.Contains(string(src), `"os/exec"`)):
+			t.Errorf("%s runs a program", name)
+		case runs && (calls != 1 || !strings.Contains(string(src), want)):
+			t.Errorf("%s: %d calls", name, calls)
+		}
+	}
+	for _, p := range []string{aptGet, aptCache, dpkgTool, systemctl} {
+		if !strings.HasPrefix(p, "/usr/bin/") {
+			t.Errorf("program %s", p)
+		}
+	}
+	if productionPackages.root != "" || productionPackages.stateDir != stateDir || productionPackages.updateDir != "/var/lib/oarfish-update" {
+		t.Errorf("system %+v", productionPackages)
+	}
+	if productionVendor.program != "/usr/bin/tailscale" || productionVendor.socket != "/run/tailscale/tailscaled.sock" || productionVendor.timeout >= 10*time.Second {
+		t.Errorf("vendor %+v", productionVendor)
 	}
 }
 

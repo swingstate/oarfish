@@ -146,7 +146,16 @@ export function hostRows(inv: HostInventory): HostRow[] {
         items = present.map(listener);
         break;
       case 'kernel_feature':
-        value = present.length === 0 ? t.hostNone : present.map((f) => name('hostFeature.', f.ref)).join(', ');
+        // tun also says when the module is only loadable, and no feature reads
+        // as present when it could not be checked.
+        value =
+          present.length === 0
+            ? t.hostNone
+            : present
+                .map((f) =>
+                  f.state === 'present' ? name('hostFeature.', f.ref) : fmt('hostNamed', { name: name('hostFeature.', f.ref), state: msg('hostState.' + f.state) }),
+                )
+                .join(', ');
         break;
       default:
         // container_engine, unit, package: refs of the software table.

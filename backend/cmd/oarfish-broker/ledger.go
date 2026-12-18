@@ -100,9 +100,9 @@ type ledgerFileForm struct {
 
 var errLedger = errors.New("ledger not usable")
 
-// The kinds and refs the ledger may hold. G8.2 has one object: the diagnostic
-// object of host.probe.
-var ledgerObjects = map[string][]string{diagnosticKind: {diagnosticRef}}
+// The kinds and refs the ledger may hold: the diagnostic object of host.probe
+// and, since G9.1, the package Tailscale.
+var ledgerObjects = map[string][]string{diagnosticKind: {diagnosticRef}, packageKind: {tailscaleRef}}
 
 // decodeLedger is the strict decoder: at most maxLedgerSize, the members
 // schema and entries only, schema 1 (another one, also a newer one, is
@@ -184,6 +184,7 @@ func (b *broker) hostLedger(c Caller, req request) answer {
 	if ok, refusal := b.policy.Allow(c, Operation(req.Op), ""); !ok {
 		return answer{Code: refusal}
 	}
+	b.dropGone() // closes an ended package operation and notes a removal by hand
 	b.ledgerMu.Lock()
 	defer b.ledgerMu.Unlock()
 	entries, err := b.readLedger()

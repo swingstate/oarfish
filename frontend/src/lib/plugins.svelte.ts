@@ -28,6 +28,10 @@ export interface PluginEntry {
   summary_key?: string;
   state: string;
   reason?: string;
+  /** What does not fit, for an unavailable plugin. */
+  reason_detail?: string;
+  /** Software of the host the plugin works with; the core shows its own confirmation beside the section. */
+  host_software?: string[];
   failures: number;
   contributions: Contribution[];
   texts?: Record<string, Record<string, string>>;
@@ -304,6 +308,143 @@ export type ManageOp = 'install' | 'approve' | 'activate' | 'deactivate' | 'remo
 
 export async function managePlugin(id: string, op: ManageOp, fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
   const r = await postJSON('/api/v1/plugins/manage', { id, op }, fetchFn, 30000);
+  if (!r.ok) return r;
+  return isObj(r.body) && typeof r.body.code === 'string' ? { ok: true, value: r.body.code } : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** What the host holds of a plugin's software (ADR 0015 P10 H3). */
+export interface HostObject {
+  ref: string;
+  /** absent, foreign, in_use, managed, drifted or unknown. */
+  state: string;
+  version?: string;
+  unit?: string;
+  confirmable: boolean;
+  /** The id of the facts shown; the confirmation sends it back. */
+  preflight: string;
+  /** The package operations the core offers: install, remove. */
+  actions: string[];
+  /** The installation or removal that runs, if one does. */
+  operation?: string;
+}
+
+// The two parts of a section ask for the object at the same moment: one
+// request answers both.
+const objectRequests = new Map<string, Promise<Fetched<HostObject>>>();
+
+export function fetchHostObject(id: string, fetchFn: typeof fetch = fetch): Promise<Fetched<HostObject>> {
+  let asked = objectRequests.get(id);
+  if (!asked) {
+    asked = readHostObject(id, fetchFn).finally(() => objectRequests.delete(id));
+    objectRequests.set(id, asked);
+  }
+  return asked;
+}
+
+async function readHostObject(id: string, fetchFn: typeof fetch): Promise<Fetched<HostObject>> {
+  const r = await getJSON('/api/v1/plugins/object?id=' + encodeURIComponent(id), fetchFn, 15000);
+  if (!r.ok) return r;
+  const b = isObj(r.body) ? r.body : null;
+  const o = b?.object;
+  if (!b || !isObj(o) || typeof o.state !== 'string' || typeof o.confirmable !== 'boolean' || typeof o.preflight !== 'string') {
+    return { ok: false, code: 'shape', retryAfter: null };
+  }
+  const actions = Array.isArray(b.actions) ? b.actions.filter((x): x is string => x === 'install' || x === 'remove') : [];
+  const operation = typeof b.operation === 'string' ? b.operation : undefined;
+  return { ok: true, value: { ...(o as unknown as HostObject), actions, operation } };
+}
+
+/** The confirmed use of an object Oarfish did not set up; it needs the administration mode. */
+export async function useHostObject(id: string, preflight: string, fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
+  const r = await postJSON('/api/v1/plugins/use', { id, preflight }, fetchFn, 30000);
+  if (!r.ok) return r;
+  return isObj(r.body) && typeof r.body.code === 'string' ? { ok: true, value: r.body.code } : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** What an installation would add (ADR 0016 T2). */
+export interface PackagePlan {
+  id: string;
+  distribution: string;
+  packages: { name: string; version: string; upgrade: boolean }[];
+  download_bytes: number;
+  installed_kib: number;
+  free_bytes: number;
+}
+
+/** The step or the end of a package operation. */
+export interface PackageOperation {
+  name: string;
+  done: boolean;
+  phase: string;
+  step: number;
+  steps: number;
+  result?: string;
+  plan?: PackagePlan;
+}
+
+/** Starts a plan, an installation or a removal; it needs the administration mode. The value names the operation. */
+export async function startPackage(
+  id: string,
+  action: 'plan' | 'install' | 'remove',
+  plan: string,
+  preflight: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<Fetched<string>> {
+  const r = await postJSON('/api/v1/plugins/package', { id, action, plan, preflight }, fetchFn, 30000);
+  if (!r.ok) return r;
+  return isObj(r.body) && typeof r.body.operation === 'string' ? { ok: true, value: r.body.operation } : { ok: false, code: 'shape', retryAfter: null };
+}
+
+export async function fetchPackageOperation(id: string, operation: string, fetchFn: typeof fetch = fetch): Promise<Fetched<PackageOperation>> {
+  const query = 'id=' + encodeURIComponent(id) + '&operation=' + encodeURIComponent(operation);
+  const r = await getJSON('/api/v1/plugins/operation?' + query, fetchFn, 15000);
+  if (!r.ok) return r;
+  const o = isObj(r.body) ? r.body.operation : null;
+  return isObj(o) && typeof o.name === 'string' && typeof o.done === 'boolean' && typeof o.step === 'number' && typeof o.steps === 'number'
+    ? { ok: true, value: o as unknown as PackageOperation }
+    : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** Sign-in and control of Tailscale (ADR 0016 T2, T3). */
+export type ControlAction = 'login_start' | 'up' | 'down' | 'logout';
+
+export interface ControlState {
+  object_state: string;
+  /** success when the daemon's state was read. */
+  code?: string;
+  state?: string;
+  /** The daemon runs and has an address. */
+  connected: boolean;
+  /** The address of an open sign-in, for the signed-in person only. */
+  login_url?: string;
+  actions: ControlAction[];
+}
+
+const controlActions: readonly string[] = ['login_start', 'up', 'down', 'logout'];
+// The one form of a sign-in address; the root side and the service check it too.
+const loginAddress = /^https:\/\/login\.tailscale\.com\/a\/[A-Za-z0-9]{12,32}$/;
+
+export async function fetchControl(id: string, fetchFn: typeof fetch = fetch): Promise<Fetched<ControlState>> {
+  const r = await getJSON('/api/v1/plugins/control?id=' + encodeURIComponent(id), fetchFn, 15000);
+  if (!r.ok) return r;
+  const b = isObj(r.body) ? r.body : null;
+  if (!b || typeof b.object_state !== 'string' || !Array.isArray(b.actions)) return { ok: false, code: 'shape', retryAfter: null };
+  return {
+    ok: true,
+    value: {
+      object_state: b.object_state,
+      code: typeof b.code === 'string' ? b.code : undefined,
+      state: typeof b.state === 'string' ? b.state : undefined,
+      connected: b.connected === true,
+      login_url: typeof b.login_url === 'string' && loginAddress.test(b.login_url) ? b.login_url : undefined,
+      actions: b.actions.filter((x): x is ControlAction => typeof x === 'string' && controlActions.includes(x)),
+    },
+  };
+}
+
+/** Signs in or out, connects or disconnects; it needs the administration mode. */
+export async function sendControl(id: string, action: ControlAction, fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
+  const r = await postJSON('/api/v1/plugins/control', { id, action }, fetchFn, 30000);
   if (!r.ok) return r;
   return isObj(r.body) && typeof r.body.code === 'string' ? { ok: true, value: r.body.code } : { ok: false, code: 'shape', retryAfter: null };
 }

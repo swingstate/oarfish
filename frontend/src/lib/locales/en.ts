@@ -735,7 +735,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   plgUnreachable: 'Extensions cannot be reached',
   plgUnreachableHint: 'The service for system changes does not answer. Oarfish starts no extension. Check the installation of Oarfish on the device.',
   plgNone: 'There is no extension for this device.',
-  plgListHeading: 'Available extensions',
+  plgListHeading: 'All extensions',
   plgVersion: 'Version',
   plgPublisher: 'Publisher',
   plgStateLabel: 'State',
@@ -815,6 +815,75 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   plgFieldNumber: 'A whole number.',
   plgFieldPattern: 'This entry does not have the expected form.',
   plgReadAt: 'Read at {time}',
+  hostUseButton: 'Confirm use …',
+  hostUseTitle: 'Confirm use',
+  hostUseRunning: '{object} is already running on this device, and Oarfish did not set it up.',
+  hostUseInstalled: '{object} is already installed on this device, and Oarfish did not set it up.',
+  hostUseText: 'If you confirm the use, Oarfish reads the state of the connection and can connect and disconnect it. Oarfish changes no settings, does not remove this {object} and does not sign it out.',
+  hostUseConfirm: 'Confirm use',
+  ctlLogin: 'Sign in …',
+  ctlUp: 'Connect …',
+  ctlDown: 'Disconnect …',
+  ctlLogout: 'Sign out …',
+  ctlLoginConfirm: 'Sign in',
+  ctlUpConfirm: 'Connect',
+  ctlDownConfirm: 'Disconnect',
+  ctlLogoutConfirm: 'Sign out',
+  ctlLoginTitle: 'Sign in to {object}',
+  ctlUpTitle: 'Connect {object}',
+  ctlDownTitle: 'Disconnect {object}',
+  ctlLogoutTitle: 'Sign out of {object}',
+  ctlLoginJoin: 'This device becomes part of a tailnet. Whoever signs in with the following address decides which tailnet it belongs to. Devices in that tailnet can reach it once you allow it.',
+  ctlSettings: 'Oarfish applies its own settings. Nothing on the device is reachable from the tailnet. Name resolution, routes and firewall of the device stay as they are. {object} allows no sign-in by SSH and forwards no traffic of other devices. Other settings of {object} are reset.',
+  ctlInstalled: 'Installed: {object} {version}',
+  ctlUpText: 'The device connects to the tailnet it is signed in to.',
+  ctlUpKeeps: 'Oarfish connects with the existing settings and changes none.',
+  ctlDownText: 'The connection over {object} ends. Whatever runs over it stops, your own access too. The sign-in is kept.',
+  ctlLogoutText: 'The device is signed out and leaves the tailnet. Whatever runs over it stops, your own access too.',
+  ctlListed: 'After a sign-out the device stays listed in the administration of your tailnet. Only you can remove it there, Oarfish cannot.',
+  ctlLoginOpen: 'Sign-in open',
+  ctlLoginText: 'Open the address here or on another device and sign in. Oarfish then shows the new state.',
+  ctlLoginLink: 'Sign-in address',
+  ctlLoginHost: 'The address leads to {host}.',
+  ctlLoginWaiting: 'Fetching the address …',
+  ctlLeaveText: 'To sign in to {object}, go to this address:',
+  ctlExpired: 'The sign-in has expired. Start it again.',
+  ctlConnected: 'Connected.',
+  ctlConnecting: 'The connection is being set up.',
+  ctlDisconnected: 'Disconnected.',
+  ctlLoggedOut: 'Signed out.',
+  ctlLogoutFirst: 'Sign out first',
+  pkgInstallButton: 'Install {object} …',
+  pkgRemoveButton: 'Remove {object} …',
+  pkgInstallTitle: 'Install {object}',
+  pkgRemoveTitle: 'Remove {object}',
+  pkgPhaseStart: 'Starting …',
+  pkgPhaseChecking: 'Checking the device …',
+  pkgPhaseRefreshing: 'Reading the package source …',
+  pkgPhasePlanning: 'Working out the packages …',
+  pkgPhaseInstalling: 'Installing {object} …',
+  pkgPhaseRemoving: 'Removing {object} …',
+  pkgPhaseVerifying: 'Checking the result …',
+  pkgTakesTime: 'This can take a few minutes. You may leave the page.',
+  pkgSource: 'Source: the package repository of the vendor (pkgs.tailscale.com) for {distribution}. Oarfish checks the signature with a key it brings and adds the source to the system.',
+  pkgPackages: 'These packages are fetched:',
+  pkgNew: '{name} {version} (new)',
+  pkgUpgrade: '{name} {version} (upgrade)',
+  pkgSizes: 'To download: {download} MB. On the disk: {installed} MB. Free: {free} MB.',
+  pkgIptables: "{object} needs iptables, the operating system's tool for firewall rules.",
+  pkgAutostart: 'The service of {object} starts right after the installation and at every start of the device.',
+  pkgLogs: 'By default {object} sends operating logs of its service to the vendor. Oarfish cannot switch that off.',
+  pkgSystem: 'The service adds the network interface tailscale0 and routing rules of its own. Your home network stays as it is.',
+  pkgSettings: 'Oarfish does not let {object} change name resolution or routes. Nothing on the device can be reached from the tailnet.',
+  pkgFirewall: 'Your firewall stays as it is. With the settings of Oarfish {object} adds no firewall rules.',
+  pkgInstallConfirm: 'Install',
+  pkgRemoveText: '{object} is stopped and removed. A connection over {object} ends.',
+  pkgRemoveKeeps: 'The sign-in of this device stays stored on the device, and iptables stays installed. If you have not signed the device out, it stays listed in the administration of your tailnet. Only you can remove it there.',
+  pkgRemoveMasked: 'The service is locked. A later installation unlocks it.',
+  pkgRemoveConfirm: 'Remove',
+  pkgInstalled: '{object} is installed.',
+  pkgRemoved: '{object} is removed.',
+  plgNotOffered: 'Not offered for this system: {reason}',
 };
 
 // ======================================================================
@@ -920,12 +989,14 @@ export const enApi: { [K in keyof typeof deApi]: string } = {
   'capability.cgroup_v2': 'Resource groups (cgroup v2)',
   'capability.cpu_temperature': 'CPU temperature sensor',
   'capability.boot_medium': 'Boot medium detected',
+  'capability.tun': 'Network tunnel (TUN)',
   'capabilityReason.not_found': 'Not found',
   'capabilityReason.implausible_value': 'Implausible value',
   'capabilityReason.unrecognised_device': 'Device not recognised',
   'capabilityReason.no_root_mount': 'Root file system could not be determined',
   'capabilityReason.no_sensor': 'No sensor found',
   'capabilityReason.sensor_unreadable': 'Sensor not readable',
+  'capabilityReason.unreadable': 'Cannot be checked',
   'matchedBy.compatible': 'Device identifier (device tree)',
   'matchedBy.model': 'Model name',
   'matchedBy.generic_fallback': 'No matching board profile',
@@ -983,6 +1054,8 @@ export const enApi: { [K in keyof typeof deApi]: string } = {
   'hostFeature.bridge': 'Network bridge',
   'hostFeature.nf_tables': 'nftables',
   'hostFeature.overlay': 'Overlay file system',
+  'hostState.loadable': 'loadable',
+  'hostState.unknown': 'cannot be checked',
   'hostState.active': 'active',
   'hostState.inactive': 'not active',
   'hostScope.loopback': 'this device only',
@@ -1016,6 +1089,18 @@ export const enApi: { [K in keyof typeof deApi]: string } = {
   'plgReason.new_capabilities': 'The new version of the extension asks for more permissions. It keeps running with the confirmed ones.',
   'plgReason.failures': 'The extension did not run properly three times in 10 minutes. Oarfish starts it again only when you try again.',
   'plgPublisher.first_party': 'Oarfish project',
+  'plgState.unavailable': 'Not offered',
+  'plgReasonDetail.arch': 'The processor architecture is not supported.',
+  'plgReasonDetail.os': 'The operating system is not supported.',
+  'plgReasonDetail.board': 'The device model is not supported.',
+  'plgReasonDetail.tun_absent': 'The kernel of this system offers no tun.',
+  'plgReasonDetail.tun_unknown': 'Whether the kernel offers tun cannot be checked.',
+  'plgReasonDetail.requirement': 'The system lacks a requirement.',
+  'plgCap.host.read:network': 'Read which network programs, services and interfaces the device has. Changes nothing.',
+  'plgCap.tailscale.read': 'Read the state of Tailscale, once you have confirmed the use. Changes nothing.',
+  'plgCap.tailscale.control': 'Sign Tailscale in and out, connect and disconnect it, when you ask for it. A foreign Tailscale is only connected and disconnected.',
+  'plgCap.package.install:tailscale': 'Install Tailscale when you confirm it in the dialog. Changes packages, network and services of the device.',
+  'plgCap.package.remove:tailscale': 'Remove Tailscale if Oarfish installed it and you confirm it.',
   'plgCap.system.read': 'Read the state of the device (memory, load). Changes nothing.',
   'plgPlanKind.package': 'Package',
   'plgPlanKind.service': 'Service',
@@ -1027,9 +1112,32 @@ export const enApi: { [K in keyof typeof deApi]: string } = {
   'plgPlanKind.container': 'Container',
   'plgPlanKind.data': 'Data',
   'auditAction.host_use_confirmed': 'Use of a host object confirmed',
+  'auditAction.tailscale_installed': 'Tailscale installed',
+  'auditAction.tailscale_removed': 'Tailscale removed',
+  'auditAction.tailscale_login_started': 'Tailscale sign-in started',
+  'auditAction.tailscale_connected': 'Tailscale connected',
+  'auditAction.tailscale_disconnected': 'Tailscale disconnected',
+  'auditAction.tailscale_logged_out': 'Signed out of Tailscale',
+  'auditAction.tailscale_failed': 'Tailscale operation failed',
   'auditTarget.plugin': 'Plugin {id}',
   'auditTarget.host': 'Host object {kind} {ref}',
   // The refusals of the host preflight (ADR 0015 P10 H4 rule 5).
+  'hostErr.tailscale_state':
+    'The state of {object} does not allow this. Reload the page.',
+  'hostErr.tailscale_login_url_invalid':
+    '{object} returned a sign-in address in an unknown form. Oarfish does not show it.',
+  'hostErr.tailscale_cli_failed':
+    'The program of {object} did not carry out the order. Try again in a minute.',
+  'hostErr.tailscale_daemon_unreachable':
+    'The service of {object} does not answer. Check on the Activity page whether it runs.',
+  'hostErr.tailscale_output_invalid':
+    'The answer of {object} has an unknown form. Check whether there is an update for Oarfish.',
+  'hostErr.tailscale_not_installed':
+    'The program of {object} was not found.',
+  'hostErr.capability_not_granted':
+    'The extension is not approved for this. Approve it on the Extensions page.',
+  'hostErr.timeout':
+    '{object} did not answer in time. Reload the page in a minute.',
   'hostErr.host_foreign_present':
     '{object} already exists and was not set up by Oarfish. Check who uses it before you go on.',
   'hostErr.host_use_not_confirmed':
@@ -1048,6 +1156,32 @@ export const enApi: { [K in keyof typeof deApi]: string } = {
     '{object} has changed since the check. Reload the page and check again.',
   'hostErr.host_unknown':
     'The state of {object} could not be read. Nothing was changed. Try again later.',
+  'hostErr.os_busy':
+    'A package operation or an update of Oarfish is already running. Wait until it has finished and try again.',
+  'hostErr.package_source_unknown':
+    'Oarfish knows no package source for {object} on this operating system. Nothing was changed.',
+  'hostErr.source_unreachable':
+    'The package source cannot be reached. Check the internet connection.',
+  'hostErr.package_key_mismatch':
+    'The signature of the package source does not fit the key Oarfish knows. Nothing was installed. Update Oarfish and try again.',
+  'hostErr.not_enough_space':
+    'There is not enough free space for {object}. Make room and try again.',
+  'hostErr.plan_changed':
+    'The package source now offers something else than what was shown. Nothing was installed. Start the installation again.',
+  'hostErr.package_install_failed':
+    'Installing {object} failed. Nothing was installed. Try again later.',
+  'hostErr.partial':
+    '{object} was only partly set up or removed. Reload the page. If “Remove” is offered, remove it and install again.',
+  'hostErr.job_failed':
+    'The operation for {object} failed. Reload the page and check the state.',
+  'hostErr.ended_without_result':
+    'The operation for {object} was interrupted. Reload the page and check the state.',
+  'hostErr.result_invalid':
+    'The result of the operation for {object} could not be read. Reload the page and check the state.',
+  'hostErr.operation_not_found':
+    'The operation is not known any more. Reload the page and check the state.',
+  'hostErr.already_in_state':
+    '{object} is in this state already. Reload the page.',
 };
 
 export const en = { ...enUi, ...enApi };

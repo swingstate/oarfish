@@ -10,6 +10,7 @@ const allCapabilities = [
   'cgroup_v2',
   'cpu_temperature',
   'boot_medium',
+  'tun',
 ].map((id) => ({ id, available: true, source: `/probe/${id}` }));
 
 export const piZero2W: Device = {

@@ -79,6 +79,23 @@ var opKeys = map[string][]string{
 	opPluginRun:        {"v", "op", "correlation_id", "plugin"},
 	opPluginStop:       {"v", "op", "correlation_id", "plugin"},
 	opPluginStopAll:    {"v", "op", "correlation_id"},
+
+	// Operations of a plugin only: the member plugin is required (ADR 0016 T2).
+	opTailscaleStatus: {"v", "op", "correlation_id", "plugin"},
+	opTailscaleUse:    {"v", "op", "correlation_id", "grant", "plugin", "preflight"},
+
+	// The package operations take ids of 64 hexadecimal digits only (ADR 0016
+	// T2); op.status names an operation by its correlation id.
+	opTailscalePlan:    {"v", "op", "correlation_id", "grant", "plugin"},
+	opTailscaleInstall: {"v", "op", "correlation_id", "grant", "plugin", "plan", "preflight"},
+	opTailscaleRemove:  {"v", "op", "correlation_id", "grant", "plugin", "preflight"},
+	opOperationStatus:  {"v", "op", "correlation_id", "operation"},
+
+	// The control operations have no argument (ADR 0016 T2).
+	opTailscaleLogin:  {"v", "op", "correlation_id", "grant", "plugin"},
+	opTailscaleUp:     {"v", "op", "correlation_id", "grant", "plugin"},
+	opTailscaleDown:   {"v", "op", "correlation_id", "grant", "plugin"},
+	opTailscaleLogout: {"v", "op", "correlation_id", "grant", "plugin"},
 }
 
 // optionalPlugin are the operations that may carry the member plugin besides
@@ -157,6 +174,10 @@ type request struct {
 	// Action and Preflight: host.probe (ADR 0015 P10 H4).
 	Action    string
 	Preflight string
+	// Plan: tailscale.install. Operation: op.status, the correlation id of the
+	// operation asked about.
+	Plan      string
+	Operation string
 }
 
 // readRequest reads one newline-terminated request of at most maxRequestBytes
@@ -273,6 +294,20 @@ func decodeRequest(line []byte) (request, error) {
 		}
 		r.Preflight = *p
 	}
+	if raw, has := m["plan"]; has {
+		var p *string
+		if json.Unmarshal(raw, &p) != nil || p == nil || !validPreflight(*p) {
+			return request{}, errMalformed
+		}
+		r.Plan = *p
+	}
+	if raw, has := m["operation"]; has {
+		var o *string
+		if json.Unmarshal(raw, &o) != nil || o == nil || !validCorrelationID(*o) {
+			return request{}, errMalformed
+		}
+		r.Operation = *o
+	}
 	for _, f := range []struct {
 		key string
 		dst *string
@@ -317,7 +352,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 		}
 		switch key {
 		case "v", "op", "unit", "correlation_id", "grant", "password", "new_password",
-			"plugin", "capabilities", "action", "preflight":
+			"plugin", "capabilities", "action", "preflight", "plan", "operation":
 		default:
 			return nil, errMalformed
 		}
@@ -412,6 +447,25 @@ const (
 	codeHostFirewallConflict       code = "host_firewall_conflict"
 	codeHostChanged                code = "host_changed"
 	codeHostUnknown                code = "host_unknown"
+
+	// Tailscale (ADR 0016 T2; G9.1).
+	codeTailscaleNotInstalled      code = "tailscale_not_installed"
+	codeTailscaleDaemonUnreachable code = "tailscale_daemon_unreachable"
+	codeTailscaleOutputInvalid     code = "tailscale_output_invalid"
+	codeTailscaleCLIFailed         code = "tailscale_cli_failed"
+	codeTailscaleState             code = "tailscale_state" // the daemon's state does not allow it
+	codeTailscaleLoginURLInvalid   code = "tailscale_login_url_invalid"
+
+	// Package operations (ADR 0016 T2; G9.2).
+	codeOSBusy               code = "os_busy"                // another package operation or an Oarfish update runs
+	codePackageSourceUnknown code = "package_source_unknown" // no entry for this OS release
+	codeSourceUnreachable    code = "source_unreachable"
+	codePackageKeyMismatch   code = "package_key_mismatch" // the source's signature does not fit the compiled-in key
+	codeNotEnoughSpace       code = "not_enough_space"
+	codePlanChanged          code = "plan_changed"
+	codePackageInstallFailed code = "package_install_failed"
+	codePartial              code = "partial" // part of the change was made
+	codeOperationNotFound    code = "operation_not_found"
 )
 
 // allCodes is every code the broker can answer.
@@ -426,6 +480,10 @@ var allCodes = []code{
 	codePluginsDisabled, codePluginUnknown, codePluginInactive, codeCapabilityNotGranted, codePlatformNotAllowed,
 	codeHostForeignPresent, codeHostUseNotConfirmed, codeHostNotManaged, codeHostPortInUse, codeHostProviderConflict,
 	codeHostNetworkManagerConflict, codeHostFirewallConflict, codeHostChanged, codeHostUnknown,
+	codeTailscaleNotInstalled, codeTailscaleDaemonUnreachable, codeTailscaleOutputInvalid, codeTailscaleCLIFailed,
+	codeTailscaleState, codeTailscaleLoginURLInvalid,
+	codeOSBusy, codePackageSourceUnknown, codeSourceUnreachable, codePackageKeyMismatch, codeNotEnoughSpace,
+	codePlanChanged, codePackageInstallFailed, codePartial, codeOperationNotFound,
 }
 
 // answer is the reply to every request except status. State is a word of the
@@ -455,6 +513,10 @@ type answer struct {
 	// HostState is set by host.probe when the worker read the facts: the
 	// state of the diagnostic object after the operation (ADR 0015 P10 H3).
 	HostState string `json:"host_state,omitempty"`
+	// Set by a successful tailscale.status only.
+	Tailscale *tailscaleStatus `json:"tailscale,omitempty"`
+	// Set by a successful op.status only.
+	Operation *operationState `json:"operation,omitempty"`
 	// ran is not part of the answer: systemctl was asked to do a job, so the
 	// record keeps a line of its own whatever the code.
 	ran bool

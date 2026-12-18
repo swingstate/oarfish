@@ -120,7 +120,7 @@ func TestUnknownARM64IsGenericMode(t *testing.T) {
 			t.Errorf("%s: no generic_mode limitation: %v", fixture, r.Support.Limitations)
 		}
 		// The data is complete: OS, kernel and capabilities are all there.
-		if r.OS.Adapter == "" || r.OS.Kernel == "" || len(r.Capabilities) != 7 || r.Hardware.Arch != "arm64" {
+		if r.OS.Adapter == "" || r.OS.Kernel == "" || len(r.Capabilities) != len(capabilities.All) || r.Hardware.Arch != "arm64" {
 			t.Errorf("%s: incomplete result: %+v", fixture, r)
 		}
 	}
@@ -380,7 +380,7 @@ func TestDetectOnTheRealHost(t *testing.T) {
 	r := d.Result()
 	d.CPUTemperature()
 
-	if len(r.Capabilities) != 7 || r.Support.Tier == "" || r.Support.ExplanationKey == "" || r.OS.Adapter == "" {
+	if len(r.Capabilities) != len(capabilities.All) || r.Support.Tier == "" || r.Support.ExplanationKey == "" || r.OS.Adapter == "" {
 		t.Fatalf("incomplete result: %+v", r)
 	}
 	if !slices.ContainsFunc(r.Capabilities, func(c capabilities.Capability) bool { return c.ID == capabilities.Procfs && c.Available }) {

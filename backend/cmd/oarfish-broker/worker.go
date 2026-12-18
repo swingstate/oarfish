@@ -32,6 +32,8 @@ import (
 const (
 	systemdRunPath = "/usr/bin/systemd-run"
 	workerProgram  = "/opt/oarfish/components/active/oarfish-worker"
+	// tailscaleProgram is the vendor's program of the class tailscale.
+	tailscaleProgram = "/usr/bin/tailscale"
 
 	requestsDirName = "requests"
 	resultsDirName  = "results"
@@ -45,7 +47,9 @@ const (
 
 	workerStartDeadline = 20 * time.Second // deadline of one systemd-run call
 	probeWait           = 10 * time.Second // how long worker.probe waits for its result
-	pollEvery           = 100 * time.Millisecond
+	// controlWait is below the core's deadline of one request (25 s).
+	controlWait = 22 * time.Second
+	pollEvery   = 100 * time.Millisecond
 )
 
 // workerClass is the compiled-in description of one class: what differs between
@@ -62,12 +66,20 @@ type workerClass struct {
 	// mdwe: MemoryDenyWriteExecute=yes. The package tools run scripts, so
 	// packages leaves it to OSU1.
 	mdwe bool
+	// exec is one program besides the worker that the class may execute.
+	exec string
+	// memoryMax: MemoryMax=. apt needs more than the other classes where the
+	// kernel enforces the limit.
+	memoryMax string
 }
 
 var workerTable = []workerClass{
-	{name: classPackages, runtimeMax: "3600", strict: false, families: "AF_UNIX AF_INET AF_INET6 AF_NETLINK", noNetwork: false, mdwe: false},
-	{name: classHostRead, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true},
-	{name: classNetRead, runtimeMax: "60", strict: true, families: "AF_UNIX AF_NETLINK", noNetwork: false, mdwe: true},
+	{name: classPackages, runtimeMax: "3600", strict: false, families: "AF_UNIX AF_INET AF_INET6 AF_NETLINK", noNetwork: false, mdwe: false, memoryMax: "512M"},
+	{name: classHostRead, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, memoryMax: "64M"},
+	{name: classNetRead, runtimeMax: "60", strict: true, families: "AF_UNIX AF_NETLINK", noNetwork: false, mdwe: true, memoryMax: "64M"},
+	// tailscale reaches the daemon's local socket and nothing else; the vendor's
+	// program is named as the one other file it may execute.
+	{name: classTailscale, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, exec: tailscaleProgram, memoryMax: "64M"},
 }
 
 func lookupClass(name string) (workerClass, bool) {
@@ -136,10 +148,13 @@ func workerArgv(c workerClass) []string {
 	p("ReadOnlyPaths=/run")
 	p("ReadWritePaths=" + stateDir + "/" + resultsDirName)
 	p("ExecPaths=" + workerProgram)
+	if c.exec != "" {
+		p("ExecPaths=" + c.exec)
+	}
 	p("Nice=10")
 	p("IOSchedulingClass=idle")
 	p("TasksMax=16")
-	p("MemoryMax=64M")
+	p("MemoryMax=" + c.memoryMax)
 	p("RuntimeMaxSec=" + c.runtimeMax)
 	return append(a, "--", workerProgram, c.name)
 }
@@ -192,6 +207,10 @@ type workerResult struct {
 	// it found it ("unknown" when a fact could not be read).
 	Refusal   string `json:"refusal,omitempty"`
 	HostState string `json:"host_state,omitempty"`
+	// tailscale.status with refusal "none" only.
+	Tailscale *tailscaleStatus `json:"-"`
+	// tailscale.plan with refusal "none" only.
+	Plan *packagePlan `json:"-"`
 }
 
 const (
@@ -204,8 +223,11 @@ var errResult = errors.New("malformed result")
 // resultKeys is the exact member set of the result of worker.probe;
 // hostProbeKeys that of host.probe.
 var (
-	resultKeys    = []string{"v", "correlation_id", "op", "class", "code", "catalogue_version", "worker_version"}
-	hostProbeKeys = append(slices.Clone(resultKeys), "refusal", "host_state")
+	resultKeys       = []string{"v", "correlation_id", "op", "class", "code", "catalogue_version", "worker_version"}
+	hostProbeKeys    = append(slices.Clone(resultKeys), "refusal", "host_state")
+	refusalKeys      = append(slices.Clone(resultKeys), "refusal")
+	statusResultKeys = append(slices.Clone(resultKeys), "refusal", "tailscale")
+	planResultKeys   = append(slices.Clone(resultKeys), "refusal", "plan")
 )
 
 // decodeResult is the strict decoder of a result: at most maxFileBytes, one
@@ -213,15 +235,36 @@ var (
 // null), nothing after it, v the integer 1, and the correlation id, operation
 // and class the ones of the request. Any other result is errResult.
 func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
-	if len(data) > maxFileBytes {
+	keys, limit := resultKeys, maxFileBytes
+	switch op {
+	case opHostProbe:
+		keys = hostProbeKeys
+	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove,
+		opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout:
+		keys = refusalKeys
+	case opTailscalePlan:
+		keys, limit = planResultKeys, maxStatusResultBytes
+	case opTailscaleStatus:
+		keys, limit = statusResultKeys, maxStatusResultBytes
+	}
+	if len(data) > limit {
 		return workerResult{}, errResult
 	}
-	keys := resultKeys
-	if op == opHostProbe {
-		keys = hostProbeKeys
-	}
 	m, err := strictMembers(data, keys)
-	if err != nil || len(m) != len(keys) {
+	if err != nil {
+		return workerResult{}, errResult
+	}
+	// A status carries the member tailscale, a plan the member plan, exactly
+	// when the worker refused nothing.
+	want := len(keys)
+	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan"}[op]
+	if extra != "" && string(bytes.TrimSpace(m["refusal"])) != `"`+refusalNone+`"` {
+		want--
+		if _, has := m[extra]; has {
+			return workerResult{}, errResult
+		}
+	}
+	if len(m) != want {
 		return workerResult{}, errResult
 	}
 	var r workerResult
@@ -264,6 +307,47 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		}
 		if r.HostState != "unknown" && !slices.Contains(hostStates, hostState(r.HostState)) {
 			return workerResult{}, errResult
+		}
+	}
+	if isTailscaleOp(op) {
+		var s *string
+		if json.Unmarshal(m["refusal"], &s) != nil || s == nil {
+			return workerResult{}, errResult
+		}
+		r.Refusal = *s
+		allowed := statusRefusals
+		switch {
+		case op == opTailscaleUse:
+			allowed = useRefusals
+		case isControlOp(op):
+			allowed = controlRefusals
+		}
+		if r.Refusal != refusalNone && !slices.Contains(allowed, code(r.Refusal)) {
+			return workerResult{}, errResult
+		}
+		if op == opTailscaleStatus && r.Refusal == refusalNone {
+			st, err := decodeTailscaleStatus(m["tailscale"])
+			if err != nil {
+				return workerResult{}, errResult
+			}
+			r.Tailscale = &st
+		}
+	}
+	if isPackageOp(op) {
+		var s *string
+		if json.Unmarshal(m["refusal"], &s) != nil || s == nil {
+			return workerResult{}, errResult
+		}
+		r.Refusal = *s
+		if r.Refusal != refusalNone && !slices.Contains(packageRefusals[op], code(r.Refusal)) {
+			return workerResult{}, errResult
+		}
+		if op == opTailscalePlan && r.Refusal == refusalNone {
+			p, err := decodePlan(m["plan"])
+			if err != nil {
+				return workerResult{}, errResult
+			}
+			r.Plan = p
 		}
 	}
 	return r, nil
@@ -327,8 +411,9 @@ type workerRequest struct {
 	// whether the ledger holds the diagnostic object. The ledger is the
 	// broker's own record; the host facts the worker reads itself.
 	Action    string `json:"action,omitempty"`
-	Preflight string `json:"preflight,omitempty"`
-	Managed   *bool  `json:"managed,omitempty"`
+	Preflight string `json:"preflight,omitempty"` // also tailscale.use, .install, .remove
+	Managed   *bool  `json:"managed,omitempty"`   // also tailscale.login_start, .up, .down, .logout
+	Plan      string `json:"plan,omitempty"`      // tailscale.install
 }
 
 func (b *broker) requestsDir() string { return filepath.Join(b.o.stateDir, requestsDirName) }
@@ -433,12 +518,15 @@ func syncDir(path string) error {
 // errResult says the file is there but is not acceptable (not regular, a link,
 // too large, unreadable).
 func (b *broker) readResult(cid string) (data []byte, found bool, err error) {
+	// The largest result of all operations; decodeResult applies the bound
+	// of its operation.
+	const most = maxStatusResultBytes
 	path := filepath.Join(b.resultsDir(), cid+".json")
 	fi, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, false, nil
 	}
-	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxFileBytes {
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > most {
 		return nil, true, errResult
 	}
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
@@ -446,8 +534,8 @@ func (b *broker) readResult(cid string) (data []byte, found bool, err error) {
 		return nil, true, errResult
 	}
 	defer f.Close()
-	data, err = io.ReadAll(io.LimitReader(f, maxFileBytes+1))
-	if err != nil || len(data) > maxFileBytes {
+	data, err = io.ReadAll(io.LimitReader(f, most+1))
+	if err != nil || len(data) > most {
 		return nil, true, errResult
 	}
 	return data, true, nil
@@ -494,9 +582,11 @@ func (b *broker) pruneFiles() {
 	}
 }
 
-// managedName is <cid>.json or a temporary name .<cid>.tmp.
+// managedName is <cid>.json, <cid>.phase or a temporary name .<cid>.tmp.
 func managedName(n string) bool {
 	switch {
+	case len(n) == cidLength+6 && n[cidLength:] == ".phase":
+		return validCorrelationID(n[:cidLength])
 	case len(n) == cidLength+5 && n[cidLength:] == ".json":
 		return validCorrelationID(n[:cidLength])
 	case len(n) == cidLength+5 && n[0] == '.' && n[cidLength+1:] == ".tmp":
@@ -609,7 +699,7 @@ func (b *broker) workerOp(c Caller, req request) answer {
 	}
 	r, err := b.systemdRun(class)
 	if err != nil || r.TimedOut || r.Exit != 0 {
-		os.Remove(filepath.Join(b.requestsDir(), req.CorrelationID+".json"))
+		b.removeRequest(req.CorrelationID)
 		return refuse(codeInternal)
 	}
 	b.recordWorkerStart(req, target)
@@ -626,7 +716,11 @@ func (b *broker) workerOp(c Caller, req request) answer {
 // when the unit has ended and there is no file, the code is
 // ended_without_result; the unit's Result= is never read.
 func (b *broker) awaitResult(req request, class workerClass, unit string) answer {
-	deadline := time.Now().Add(b.o.probeWait)
+	wait := b.o.probeWait
+	if isControlOp(req.Op) {
+		wait = b.o.controlWait
+	}
+	deadline := time.Now().Add(wait)
 	for {
 		data, found, err := b.readResult(req.CorrelationID)
 		if !found {
@@ -648,6 +742,12 @@ func (b *broker) awaitResult(req request, class workerClass, unit string) answer
 			}
 			if res.Code != resultSuccess {
 				return answer{Code: codeJobFailed}
+			}
+			if isTailscaleOp(req.Op) {
+				if res.Refusal != refusalNone {
+					return answer{Code: code(res.Refusal)}
+				}
+				return answer{Code: codeSuccess, Tailscale: res.Tailscale}
 			}
 			if req.Op == opHostProbe {
 				if res.Refusal != "none" {
@@ -679,4 +779,14 @@ func (b *broker) recordWorker(req request, target string, c code) {
 		return
 	}
 	b.recordFailed(req, b.rec.add(req.Op, target, "-", c, req.CorrelationID, "-"))
+}
+
+// removeResult removes a result that holds what must not stay on the card.
+func (b *broker) removeResult(cid string) {
+	os.Remove(filepath.Join(b.resultsDir(), cid+".json"))
+}
+
+// removeRequest takes back the request of a worker that was not started.
+func (b *broker) removeRequest(cid string) {
+	os.Remove(filepath.Join(b.requestsDir(), cid+".json"))
 }

@@ -76,6 +76,9 @@ type PluginState struct {
 	Active    bool     `json:"active"`
 	Granted   []string `json:"granted"`
 	Sandbox   string   `json:"sandbox"`
+	// LinkHosts are the hosts a link_external of the plugin may name (G9.2);
+	// absent from a broker before it.
+	LinkHosts []string `json:"link_hosts,omitempty"`
 }
 
 // PluginAPI is what the plugin host needs of the broker.
@@ -95,6 +98,7 @@ var _ PluginAPI = (*Client)(nil)
 
 var rePluginID = regexp.MustCompile(`^[a-z][a-z0-9]{1,23}$`)
 var reCapability = regexp.MustCompile(`^[a-z][a-z._]{1,62}(:[A-Za-z0-9@:._-]{1,64})?$`)
+var reLinkHost = regexp.MustCompile(`^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63}){1,5}$`)
 
 type head struct {
 	V             int    `json:"v"`
@@ -199,8 +203,13 @@ func decodePluginStates(raw json.RawMessage) ([]PluginState, bool) {
 		return nil, false
 	}
 	for _, p := range list {
-		if !rePluginID.MatchString(p.ID) || p.Granted == nil || len(p.Granted) > 16 || (p.Active && !p.Installed) {
+		if !rePluginID.MatchString(p.ID) || p.Granted == nil || len(p.Granted) > 16 || (p.Active && !p.Installed) || len(p.LinkHosts) > 4 {
 			return nil, false
+		}
+		for _, host := range p.LinkHosts {
+			if !reLinkHost.MatchString(host) {
+				return nil, false
+			}
 		}
 		for _, g := range p.Granted {
 			if !reCapability.MatchString(g) {

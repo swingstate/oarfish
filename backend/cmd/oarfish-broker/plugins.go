@@ -85,16 +85,31 @@ type pluginDef struct {
 	Arch       []string `json:"arch"`
 	OSAdapters []string `json:"os_adapters"`
 	Boards     []string `json:"boards"`
+	// LinkHosts are the hosts a link_external of this plugin may name.
+	LinkHosts []string `json:"link_hosts"`
 }
 
-// pluginTable is the table. The only plugin of G8 is the example plugin probe
-// (ADR 0015 P9: no entry for Tailscale or a container engine).
+// pluginTable is the table: the example plugin probe (G8) and Tailscale
+// (G9.1). The ceiling of tailscale holds what this build can do and no more.
 var pluginTable = []pluginDef{
 	{
 		ID:         "probe",
 		Ceiling:    []string{"system.read"},
 		Sandbox:    sandboxNone,
 		Arch:       []string{"arm64"},
+		OSAdapters: []string{"raspberry_pi_os", "ubuntu", "debian_family"},
+		Boards:     []string{"*"},
+	},
+	{
+		ID:      "tailscale",
+		Ceiling: []string{"host.read:network", capTailscaleRead, capTailscaleControl, capPackageInstall, capPackageRemove},
+		Sandbox: sandboxNone,
+		Arch:    []string{"arm64"},
+		// The one host of the vendor's login address (ADR 0016 T3).
+		LinkHosts: []string{"login.tailscale.com"},
+		// The manifest says Raspberry Pi OS and Ubuntu. os-release does not
+		// tell the first from Debian (adapterMatches): the core's detection is
+		// the finer check.
 		OSAdapters: []string{"raspberry_pi_os", "ubuntu", "debian_family"},
 		Boards:     []string{"*"},
 	},
@@ -205,6 +220,17 @@ func capabilityOf(r request) string {
 		return "host.diagnostic"
 	case opPluginRun, opPluginStop, opPluginStopAll:
 		return "plugin.run"
+	case opTailscaleStatus, opTailscaleUse:
+		// The use is confirmed in order to read: it grants no more than that.
+		return capTailscaleRead
+	case opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout:
+		return capTailscaleControl
+	case opTailscalePlan, opTailscaleInstall:
+		return capPackageInstall
+	case opTailscaleRemove:
+		return capPackageRemove
+	case opOperationStatus:
+		return "system.read"
 	}
 	return "plugin.manage" // install, grant, revoke, activate, deactivate, remove, purge
 }
@@ -212,8 +238,8 @@ func capabilityOf(r request) string {
 // pluginOnly are the capabilities whose operations exist only for a plugin
 // (ADR 0015 P4): an operation that needs one is refused without the member
 // plugin. service.control:<unit> without plugin stays the core's own
-// operation. No operation of G8.2 needs one: package.install and
-// package.remove are vocabulary only until G9.
+// operation. No operation needs one of the two yet (G9.2). The operations of
+// tailscale.read require the member plugin in their member set.
 var pluginOnly = []string{"package.install", "package.remove"}
 
 func isPluginOnly(capability string) bool {
@@ -517,6 +543,11 @@ type pluginState struct {
 	Active    bool     `json:"active"`
 	Granted   []string `json:"granted"`
 	Sandbox   string   `json:"sandbox"`
+	// LinkHosts is in the answer for an installed plugin only. A core of the
+	// release before refuses a list with a member it does not know, and that
+	// core runs again when an update is rolled back after the component set
+	// has changed; then no plugin of this list is installed yet (ADR 0010).
+	LinkHosts []string `json:"link_hosts,omitempty"`
 }
 
 // pluginOp runs one operation of the plugin system. The order: the policy
@@ -614,6 +645,9 @@ func (b *broker) pluginOp(c Caller, req request) answer {
 		if a := b.stopPlugin(p.ID); a.Code != codeSuccess && a.Code != codeAlreadyInState {
 			return a
 		}
+		if err := b.endUses(p.ID); err != nil {
+			return answer{Code: codeInternal}
+		}
 		if found {
 			if err := removeFile(b.pluginsDir(), p.ID+".json"); err != nil {
 				return answer{Code: codeInternal}
@@ -646,7 +680,7 @@ func (b *broker) pluginList() answer {
 		}
 		s := pluginState{ID: p.ID, Installed: found, Active: found && e.Active, Granted: []string{}, Sandbox: p.Sandbox}
 		if found {
-			s.Granted = e.Granted
+			s.Granted, s.LinkHosts = e.Granted, p.LinkHosts
 		}
 		out = append(out, s)
 	}

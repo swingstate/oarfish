@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 2,
+  "catalogue_version": 4,
   "operations": [
     {
       "name": "worker.probe",
@@ -98,6 +98,76 @@
       "class": "broker",
       "risk": "L",
       "proof": "core"
+    },
+    {
+      "name": "tailscale.status",
+      "version": 1,
+      "class": "tailscale",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "tailscale.use",
+      "version": 1,
+      "class": "tailscale",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "tailscale.plan",
+      "version": 1,
+      "class": "packages",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "tailscale.install",
+      "version": 1,
+      "class": "packages",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "tailscale.remove",
+      "version": 1,
+      "class": "packages",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "op.status",
+      "version": 1,
+      "class": "broker",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "tailscale.login_start",
+      "version": 1,
+      "class": "tailscale",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "tailscale.up",
+      "version": 1,
+      "class": "tailscale",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "tailscale.down",
+      "version": 1,
+      "class": "tailscale",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "tailscale.logout",
+      "version": 1,
+      "class": "tailscale",
+      "risk": "M",
+      "proof": "admin"
     }
   ]
 }

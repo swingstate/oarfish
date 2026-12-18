@@ -747,7 +747,7 @@ export const deUi = {
   plgUnreachable: 'Erweiterungen sind nicht erreichbar',
   plgUnreachableHint: 'Der Dienst für Systemänderungen antwortet nicht. Oarfish startet keine Erweiterung. Prüfen Sie die Installation von Oarfish auf dem Gerät.',
   plgNone: 'Für dieses Gerät gibt es keine Erweiterung.',
-  plgListHeading: 'Verfügbare Erweiterungen',
+  plgListHeading: 'Alle Erweiterungen',
   plgVersion: 'Version',
   plgPublisher: 'Herausgeber',
   plgStateLabel: 'Zustand',
@@ -827,6 +827,75 @@ export const deUi = {
   plgFieldNumber: 'Eine ganze Zahl.',
   plgFieldPattern: 'Diese Eingabe passt nicht zur erwarteten Form.',
   plgReadAt: 'Gelesen um {time}',
+  hostUseButton: 'Verwendung bestätigen …',
+  hostUseTitle: 'Verwendung bestätigen',
+  hostUseRunning: 'Auf diesem Gerät läuft bereits {object}, das Oarfish nicht eingerichtet hat.',
+  hostUseInstalled: 'Auf diesem Gerät ist bereits {object} installiert, das Oarfish nicht eingerichtet hat.',
+  hostUseText: 'Wenn Sie die Verwendung bestätigen, liest Oarfish den Zustand der Verbindung und kann sie verbinden und trennen. Oarfish ändert keine Einstellungen, entfernt dieses {object} nicht und meldet es nicht ab.',
+  hostUseConfirm: 'Verwendung bestätigen',
+  ctlLogin: 'Anmelden …',
+  ctlUp: 'Verbinden …',
+  ctlDown: 'Trennen …',
+  ctlLogout: 'Abmelden …',
+  ctlLoginConfirm: 'Anmelden',
+  ctlUpConfirm: 'Verbinden',
+  ctlDownConfirm: 'Trennen',
+  ctlLogoutConfirm: 'Abmelden',
+  ctlLoginTitle: '{object} anmelden',
+  ctlUpTitle: '{object} verbinden',
+  ctlDownTitle: '{object} trennen',
+  ctlLogoutTitle: 'Von {object} abmelden',
+  ctlLoginJoin: 'Dieses Gerät wird Teil eines Tailnets. Wer sich mit der folgenden Adresse anmeldet, bestimmt, zu welchem Tailnet es gehört. Geräte in diesem Tailnet können es erreichen, sobald Sie das erlauben.',
+  ctlSettings: 'Oarfish setzt dabei seine Einstellungen. Aus dem Tailnet ist am Gerät nichts erreichbar. Namensauflösung, Wege und Firewall des Geräts bleiben unverändert. {object} erlaubt keine Anmeldung per SSH und leitet keinen Verkehr anderer Geräte weiter. Anders gesetzte Einstellungen von {object} werden zurückgesetzt.',
+  ctlInstalled: 'Installiert: {object} {version}',
+  ctlUpText: 'Das Gerät verbindet sich mit dem Tailnet, an dem es angemeldet ist.',
+  ctlUpKeeps: 'Oarfish verbindet mit den vorhandenen Einstellungen und ändert keine.',
+  ctlDownText: 'Die Verbindung über {object} endet. Was darüber läuft, bricht ab, auch Ihr eigener Zugriff. Die Anmeldung bleibt erhalten.',
+  ctlLogoutText: 'Das Gerät wird abgemeldet und verlässt das Tailnet. Was darüber läuft, bricht ab, auch Ihr eigener Zugriff.',
+  ctlListed: 'Nach einer Abmeldung bleibt das Gerät in der Verwaltung Ihres Tailnets aufgeführt. Dort können nur Sie es entfernen, Oarfish kann das nicht.',
+  ctlLoginOpen: 'Anmeldung offen',
+  ctlLoginText: 'Öffnen Sie die Adresse hier oder auf einem anderen Gerät und melden Sie sich an. Oarfish zeigt danach den neuen Zustand.',
+  ctlLoginLink: 'Adresse zur Anmeldung',
+  ctlLoginHost: 'Die Adresse führt zu {host}.',
+  ctlLoginWaiting: 'Die Adresse wird geholt …',
+  ctlLeaveText: 'Zur Anmeldung bei {object} geht es auf diese Adresse:',
+  ctlExpired: 'Die Anmeldung ist abgelaufen. Starten Sie sie neu.',
+  ctlConnected: 'Verbunden.',
+  ctlConnecting: 'Die Verbindung wird aufgebaut.',
+  ctlDisconnected: 'Getrennt.',
+  ctlLoggedOut: 'Abgemeldet.',
+  ctlLogoutFirst: 'Zuerst abmelden',
+  pkgInstallButton: '{object} installieren …',
+  pkgRemoveButton: '{object} entfernen …',
+  pkgInstallTitle: '{object} installieren',
+  pkgRemoveTitle: '{object} entfernen',
+  pkgPhaseStart: 'Wird gestartet …',
+  pkgPhaseChecking: 'Das Gerät wird geprüft …',
+  pkgPhaseRefreshing: 'Die Paketquelle wird gelesen …',
+  pkgPhasePlanning: 'Die Pakete werden berechnet …',
+  pkgPhaseInstalling: '{object} wird installiert …',
+  pkgPhaseRemoving: '{object} wird entfernt …',
+  pkgPhaseVerifying: 'Das Ergebnis wird geprüft …',
+  pkgTakesTime: 'Das kann einige Minuten dauern. Sie können die Seite verlassen.',
+  pkgSource: 'Quelle: das Paketverzeichnis des Herstellers (pkgs.tailscale.com) für {distribution}. Oarfish prüft die Signatur mit einem mitgelieferten Schlüssel und trägt die Quelle im System ein.',
+  pkgPackages: 'Diese Pakete werden geholt:',
+  pkgNew: '{name} {version} (neu)',
+  pkgUpgrade: '{name} {version} (Aktualisierung)',
+  pkgSizes: 'Herunterzuladen: {download} MB. Benötigter Speicherplatz: {installed} MB. Frei: {free} MB.',
+  pkgIptables: '{object} braucht iptables, das Werkzeug des Betriebssystems für Firewall-Regeln.',
+  pkgAutostart: 'Der Dienst von {object} startet sofort nach der Installation und bei jedem Start des Geräts.',
+  pkgLogs: '{object} sendet in der Grundeinstellung Betriebsprotokolle seines Dienstes an den Hersteller. Oarfish kann das nicht abschalten.',
+  pkgSystem: 'Der Dienst legt die Netzwerkschnittstelle tailscale0 und eigene Regeln zur Wegewahl an. Ihr Netzwerk zu Hause bleibt unverändert.',
+  pkgSettings: 'Oarfish lässt {object} weder die Namensauflösung noch die Wege des Geräts ändern. Aus dem Tailnet ist am Gerät nichts erreichbar.',
+  pkgFirewall: 'Ihre Firewall bleibt unverändert. Mit den Einstellungen von Oarfish legt {object} keine Firewall-Regeln an.',
+  pkgInstallConfirm: 'Installieren',
+  pkgRemoveText: '{object} wird gestoppt und entfernt. Eine Verbindung über {object} bricht ab.',
+  pkgRemoveKeeps: 'Die Anmeldung dieses Geräts bleibt auf dem Gerät gespeichert, und iptables bleibt installiert. Haben Sie das Gerät nicht abgemeldet, steht es weiter in der Verwaltung Ihres Tailnets. Dort können nur Sie es entfernen.',
+  pkgRemoveMasked: 'Der Dienst wird gesperrt. Eine spätere Installation gibt ihn wieder frei.',
+  pkgRemoveConfirm: 'Entfernen',
+  pkgInstalled: '{object} ist installiert.',
+  pkgRemoved: '{object} ist entfernt.',
+  plgNotOffered: 'Nicht für dieses System angeboten: {reason}',
 } as const;
 
 // ======================================================================
@@ -937,12 +1006,14 @@ export const deApi = {
   'capability.cgroup_v2': 'Ressourcengruppen (cgroup v2)',
   'capability.cpu_temperature': 'CPU-Temperatursensor',
   'capability.boot_medium': 'Bootmedium erkannt',
+  'capability.tun': 'Netzwerktunnel (TUN)',
   'capabilityReason.not_found': 'Nicht gefunden',
   'capabilityReason.implausible_value': 'Unplausibler Wert',
   'capabilityReason.unrecognised_device': 'Gerät nicht erkannt',
   'capabilityReason.no_root_mount': 'Root-Dateisystem nicht ermittelbar',
   'capabilityReason.no_sensor': 'Kein Sensor gefunden',
   'capabilityReason.sensor_unreadable': 'Sensor nicht lesbar',
+  'capabilityReason.unreadable': 'Nicht prüfbar',
   'matchedBy.compatible': 'Gerätekennung (Device Tree)',
   'matchedBy.model': 'Modellbezeichnung',
   'matchedBy.generic_fallback': 'Kein passendes Boardprofil',
@@ -1000,6 +1071,8 @@ export const deApi = {
   'hostFeature.bridge': 'Netzwerkbrücke',
   'hostFeature.nf_tables': 'nftables',
   'hostFeature.overlay': 'Overlay-Dateisystem',
+  'hostState.loadable': 'ladbar',
+  'hostState.unknown': 'nicht prüfbar',
   'hostState.active': 'aktiv',
   'hostState.inactive': 'nicht aktiv',
   'hostScope.loopback': 'nur dieses Gerät',
@@ -1034,6 +1107,18 @@ export const deApi = {
   'plgReason.new_capabilities': 'Die neue Version der Erweiterung fragt nach weiteren Rechten. Sie läuft mit den bestätigten weiter.',
   'plgReason.failures': 'Die Erweiterung ist dreimal in 10 Minuten nicht richtig gelaufen. Oarfish startet sie erst wieder, wenn Sie es erneut versuchen.',
   'plgPublisher.first_party': 'Oarfish-Projekt',
+  'plgState.unavailable': 'Nicht angeboten',
+  'plgReasonDetail.arch': 'Die Prozessorarchitektur wird nicht unterstützt.',
+  'plgReasonDetail.os': 'Das Betriebssystem wird nicht unterstützt.',
+  'plgReasonDetail.board': 'Das Gerätemodell wird nicht unterstützt.',
+  'plgReasonDetail.tun_absent': 'Der Kernel dieses Systems bietet kein tun.',
+  'plgReasonDetail.tun_unknown': 'Ob der Kernel tun bietet, ist nicht prüfbar.',
+  'plgReasonDetail.requirement': 'Dem System fehlt eine Voraussetzung.',
+  'plgCap.host.read:network': 'Lesen, welche Netzwerkprogramme, Dienste und Schnittstellen es auf dem Gerät gibt. Ändert nichts.',
+  'plgCap.tailscale.read': 'Den Zustand von Tailscale lesen, sobald Sie die Verwendung bestätigt haben. Ändert nichts.',
+  'plgCap.tailscale.control': 'Tailscale anmelden, verbinden, trennen und abmelden, wenn Sie es auslösen. Ein fremdes Tailscale wird nur verbunden und getrennt.',
+  'plgCap.package.install:tailscale': 'Tailscale installieren, wenn Sie es im Dialog bestätigen. Ändert Pakete, Netzwerk und Dienste des Geräts.',
+  'plgCap.package.remove:tailscale': 'Tailscale entfernen, wenn Oarfish es installiert hat und Sie es bestätigen.',
   'plgCap.system.read': 'Den Zustand des Geräts lesen (Arbeitsspeicher, Auslastung). Ändert nichts.',
   'plgPlanKind.package': 'Paket',
   'plgPlanKind.service': 'Dienst',
@@ -1045,10 +1130,33 @@ export const deApi = {
   'plgPlanKind.container': 'Container',
   'plgPlanKind.data': 'Daten',
   'auditAction.host_use_confirmed': 'Nutzung eines Systemobjekts bestätigt',
+  'auditAction.tailscale_installed': 'Tailscale installiert',
+  'auditAction.tailscale_removed': 'Tailscale entfernt',
+  'auditAction.tailscale_login_started': 'Tailscale-Anmeldung begonnen',
+  'auditAction.tailscale_connected': 'Tailscale verbunden',
+  'auditAction.tailscale_disconnected': 'Tailscale getrennt',
+  'auditAction.tailscale_logged_out': 'Von Tailscale abgemeldet',
+  'auditAction.tailscale_failed': 'Tailscale-Vorgang fehlgeschlagen',
   'auditTarget.plugin': 'Erweiterung {id}',
   'auditTarget.host': 'Systemobjekt {kind} {ref}',
   // The refusals of the host preflight (ADR 0015 P10 H4 rule 5). {object}
   // is the name of the object as the page shows it.
+  'hostErr.tailscale_state':
+    'Der Zustand von {object} lässt das nicht zu. Laden Sie die Seite neu.',
+  'hostErr.tailscale_login_url_invalid':
+    '{object} hat eine Adresse zur Anmeldung in unbekannter Form geliefert. Oarfish zeigt sie nicht.',
+  'hostErr.tailscale_cli_failed':
+    'Das Programm von {object} hat den Auftrag nicht ausgeführt. Versuchen Sie es in einer Minute erneut.',
+  'hostErr.tailscale_daemon_unreachable':
+    'Der Dienst von {object} antwortet nicht. Prüfen Sie auf der Seite Aktivität, ob er läuft.',
+  'hostErr.tailscale_output_invalid':
+    'Die Antwort von {object} hat eine unbekannte Form. Prüfen Sie, ob es ein Update für Oarfish gibt.',
+  'hostErr.tailscale_not_installed':
+    'Das Programm von {object} wurde nicht gefunden.',
+  'hostErr.capability_not_granted':
+    'Die Erweiterung hat dafür keine Freigabe. Geben Sie sie auf der Seite Erweiterungen frei.',
+  'hostErr.timeout':
+    '{object} hat nicht rechtzeitig geantwortet. Laden Sie die Seite in einer Minute neu.',
   'hostErr.host_foreign_present':
     '{object} ist schon vorhanden und wurde nicht von Oarfish eingerichtet. Prüfen Sie, wer es nutzt, bevor Sie fortfahren.',
   'hostErr.host_use_not_confirmed':
@@ -1067,6 +1175,32 @@ export const deApi = {
     '{object} hat sich seit der Prüfung geändert. Laden Sie die Seite neu und prüfen Sie erneut.',
   'hostErr.host_unknown':
     'Der Zustand von {object} ließ sich nicht lesen. Es wurde nichts geändert. Versuchen Sie es später erneut.',
+  'hostErr.os_busy':
+    'Gerade läuft schon ein Paketvorgang oder ein Oarfish-Update. Warten Sie, bis er fertig ist, und versuchen Sie es erneut.',
+  'hostErr.package_source_unknown':
+    'Für dieses Betriebssystem kennt Oarfish keine Paketquelle für {object}. Es wurde nichts geändert.',
+  'hostErr.source_unreachable':
+    'Die Paketquelle ist nicht erreichbar. Prüfen Sie die Internetverbindung.',
+  'hostErr.package_key_mismatch':
+    'Die Signatur der Paketquelle passt nicht zum Schlüssel, den Oarfish kennt. Es wurde nichts installiert. Aktualisieren Sie Oarfish und versuchen Sie es erneut.',
+  'hostErr.not_enough_space':
+    'Für {object} reicht der freie Speicherplatz nicht. Schaffen Sie Platz und versuchen Sie es erneut.',
+  'hostErr.plan_changed':
+    'Die Paketquelle bietet inzwischen etwas anderes an als angezeigt. Es wurde nichts installiert. Starten Sie die Installation erneut.',
+  'hostErr.package_install_failed':
+    'Die Installation von {object} ist fehlgeschlagen. Es wurde nichts installiert. Versuchen Sie es später erneut.',
+  'hostErr.partial':
+    '{object} wurde nur teilweise eingerichtet oder entfernt. Laden Sie die Seite neu. Wird „Entfernen“ angeboten, entfernen Sie es und installieren Sie erneut.',
+  'hostErr.job_failed':
+    'Der Vorgang für {object} ist fehlgeschlagen. Laden Sie die Seite neu und prüfen Sie den Zustand.',
+  'hostErr.ended_without_result':
+    'Der Vorgang für {object} wurde unterbrochen. Laden Sie die Seite neu und prüfen Sie den Zustand.',
+  'hostErr.result_invalid':
+    'Das Ergebnis des Vorgangs für {object} ließ sich nicht lesen. Laden Sie die Seite neu und prüfen Sie den Zustand.',
+  'hostErr.operation_not_found':
+    'Der Vorgang ist nicht mehr bekannt. Laden Sie die Seite neu und prüfen Sie den Zustand.',
+  'hostErr.already_in_state':
+    '{object} ist schon in diesem Zustand. Laden Sie die Seite neu.',
 } as const;
 
 export const de = { ...deUi, ...deApi } as const;

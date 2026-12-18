@@ -16,6 +16,32 @@
       ],
       "boards": [
         "*"
+      ],
+      "link_hosts": null
+    },
+    {
+      "id": "tailscale",
+      "ceiling": [
+        "host.read:network",
+        "tailscale.read",
+        "tailscale.control",
+        "package.install:tailscale",
+        "package.remove:tailscale"
+      ],
+      "sandbox": "none",
+      "arch": [
+        "arm64"
+      ],
+      "os_adapters": [
+        "raspberry_pi_os",
+        "ubuntu",
+        "debian_family"
+      ],
+      "boards": [
+        "*"
+      ],
+      "link_hosts": [
+        "login.tailscale.com"
       ]
     }
   ]

@@ -993,3 +993,24 @@ func TestPageViewsAndObjectViews(t *testing.T) {
 		t.Fatal("a view name outside the pattern")
 	}
 }
+
+// A registry with a narrower grant than the manifest names, as after an update
+// that widened it: the plugin waits for the approval, names what is missing and
+// keeps running with what it has.
+func TestNarrowerGrantKeepsRunning(t *testing.T) {
+	e := newEnv(t, func(c *Config) {
+		reg := c.Broker.(*fakeBroker).reg
+		reg["probe"] = brokerclient.PluginState{ID: "probe", Installed: true, Active: true, Granted: []string{}}
+	})
+	e.h.Overview(context.Background(), true)
+	p, _ := e.h.Plugin("probe")
+	if p.State != StateNeedsApproval || p.Reason != ReasonNewCapabilities || len(p.Missing) == 0 {
+		t.Fatalf("state %+v", p)
+	}
+	if _, err := e.view("probe", "page", "start"); err != nil {
+		t.Fatalf("view: %v", err)
+	}
+	if e.b.count("plugin.run") != 1 {
+		t.Errorf("started %d times", e.b.count("plugin.run"))
+	}
+}

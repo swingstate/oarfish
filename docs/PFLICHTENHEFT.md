@@ -2,9 +2,9 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.14
+- Dokumentversion: 0.4.15
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
-- Stand: 14. Dezember 2026
+- Stand: 18. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
 - Produktfokus: Single-Board-Computer, Edge-Geräte und kleine Linux-Appliances
 - Initial verifizierte Plattform: Raspberry Pi Zero 2 W mit Raspberry Pi OS Lite 64-bit
@@ -646,6 +646,8 @@ Der Installationsdialog zeigt mindestens:
 5. Netzwerk- und Sicherheitsauswirkungen.
 6. Deinstallations- und Recovery-Verhalten.
 7. Was das Host-Inventar gefunden hat: eine vorhandene Installation, andere Anbieter derselben Funktion, Firewall und Netzwerkverwaltung (D-C121).
+
+Beim Plugin Tailscale zeigt der Installationsdialog zusätzlich die mitinstallierte Abhängigkeit `iptables`, falls sie fehlt, den Dienst, der sofort gestartet wird, das Hochladen von Protokollen an den Hersteller und die weiteren Wirkungen des Dienstes auf das Gerät (ADR 0016 T8, D-C129).
 
 Wie Plugins sich einfügen, verhalten und aussehen, regelt der Plugin-Vertrag `docs/PLUGIN_CONTRACT.md` mit eigener Version (D-C121).
 
@@ -1296,3 +1298,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.12 | 8. Dezember 2026 | Entscheidungen zum Entwurfsstopp G8.0 (D-C121, ADR 0015 angenommen, Plugin-Vertrag normativ): Abschnitt 3.5 (Host-Inventar, erst beobachten, dann handeln); 6.7 (neu ORB-PLG-011 Host-Wahrnehmung und ORB-PLG-012 Einfügen nur über den Vertrag, keine Core-Funktion ersetzt); 7.3 (Punkt 7: Befund des Host-Inventars im Installationsdialog; Verweis auf den Vertrag); 8.1 (Web UI, Plugin Host, neue Zeile Host Inventory); 8.2 (neue Zeilen für Plugin-Register, Verzeichnis des Eingerichteten, Plugin-Zustand, Plugin-Sockets und Notfallschalter, als nicht umgesetzt gekennzeichnet); 8.5 (Prozessmodell und Vertrag; Ziel für externe Plugins); 10.2 (Vokabular und nie erteilte Rechte); 11 (ORB-NFR-002, -016 mit Abweichung für Plugins im MVP, -017); 13.3 (Notfallschalter); 14.2 (Zeile G8 mit Teilschritten G8.1 bis G8.3, Reihenfolge nach D-C120); 18.2 (Plugin-Vertrag); Kopfzeile. Nichts davon ist umgesetzt oder auf einem Gerät verifiziert. |
 | 0.4.13 | 13. Dezember 2026 | Abschnitt 14.2: die visuelle Überarbeitung VR1 (mit VR0, VR1a und VR1b) steht nach G8.3 und vor G9.0 statt vor G13 (D-C122, Entscheidung des Eigentümers vom 12. Dezember 2026); Kopfzeile: Dokumentversion, Status und Stand. Keine Anforderung ändert sich. |
 | 0.4.14 | 14. Dezember 2026 | Abschnitt 8.2: die Zeilen für Plugin-Register, Verzeichnis des Eingerichteten, Plugin-Zustand, Plugin-Sockets und Notfallschalter sagen, in welchem Schritt sie umgesetzt sind (G8.2, G8.3; D-C124, ADR 0015 A4 und A5); Kopfzeile: Dokumentversion und Stand. Beschreibt den Stand des Codes, keine geänderte Anforderung; nichts ist auf einem Gerät verifiziert. |
+| 0.4.15 | 18. Dezember 2026 | Abschnitt 7.3: was der Installationsdialog beim Plugin Tailscale zusätzlich zeigt (ADR 0016 T8 und T12, G9.2; D-C129); Kopfzeile: Dokumentversion und Stand. Die Anforderung beschreibt den gebauten Dialog; nichts davon ist auf einem Gerät verifiziert. |

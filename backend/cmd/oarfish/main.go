@@ -25,10 +25,12 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 	"github.com/swingstate/oarfish/backend/internal/clock"
 	"github.com/swingstate/oarfish/backend/internal/host"
+	"github.com/swingstate/oarfish/backend/internal/hostobject"
 	"github.com/swingstate/oarfish/backend/internal/lanaddr"
 	"github.com/swingstate/oarfish/backend/internal/lanset"
 	"github.com/swingstate/oarfish/backend/internal/metrics"
 	"github.com/swingstate/oarfish/backend/internal/metrics/parse"
+	"github.com/swingstate/oarfish/backend/internal/platform/capabilities"
 	"github.com/swingstate/oarfish/backend/internal/platform/detector"
 	"github.com/swingstate/oarfish/backend/internal/platform/hardware"
 	"github.com/swingstate/oarfish/backend/internal/platform/profiles"
@@ -190,7 +192,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	// the service. In its own goroutine it sends plugin.stop_all (no plugin of
 	// a former core runs on) and reads the broker's status and registry once;
 	// a plugin starts only when a page asks for one of its views.
-	plugins, err := newPluginHost(broker, svc, res, auditLog)
+	plugins, objects, err := newPluginHost(broker, svc, res, auditLog, inventory)
 	if err != nil {
 		return fmt.Errorf("plugin host: %w", err)
 	}
@@ -238,7 +240,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	}, log, func(ctl *lanset.Controller) error {
 		srv = server.New(addr, server.NewHandler(web.Assets(),
 			server.WithDevice(dev), server.WithHost(inventory), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
-			server.WithServices(svc), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins),
+			server.WithServices(svc), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects),
 			server.WithLAN(rt.Status), server.WithSettings(ctl), server.WithLANInfo(rt.Info),
 			server.WithAbout(server.AboutConfig{Architecture: res.Hardware.Arch, BoardProfile: res.Profile.ID, ReleaseKeys: upd.ReleaseKeyIDs})))
 		ln, err := net.Listen("tcp", addr)
@@ -302,33 +304,50 @@ func startLAN(cfg lanset.Config, log *slog.Logger, serve func(*lanset.Controller
 // operations, the unit's MainPID for the peer check (D-C124 item 1a), the
 // platform for the manifests, and the one core call of G8.3,
 // system.summary (capability system.read): the share of the memory in use,
-// read from /proc/meminfo when a plugin asks. No call of G8.3 changes
-// anything.
-func newPluginHost(broker *brokerclient.Client, svc *services.Manager, res detector.Result, log *audit.Log) (*pluginhost.Host, error) {
+// read from /proc/meminfo when a plugin asks; and the two of G9.1
+// (hostcalls.go). No call changes anything.
+func newPluginHost(broker *brokerclient.Client, svc *services.Manager, res detector.Result, log *audit.Log, inventory *host.Reader) (*pluginhost.Host, *hostobject.Source, error) {
 	v, err := vocab.Product()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var detected []string
+	platform := pluginhost.Platform{Arch: res.Hardware.Arch, OSAdapter: res.OS.Adapter, Board: res.Profile.ID}
 	for _, c := range res.Capabilities {
 		if c.Available {
-			detected = append(detected, c.ID)
+			platform.Detected = append(platform.Detected, c.ID)
+		} else if c.Reason == capabilities.ReasonUnreadable {
+			platform.Unknown = append(platform.Unknown, c.ID)
 		}
 	}
-	return pluginhost.New(pluginhost.Config{
+	var plugins *pluginhost.Host
+	objects := hostobject.New(hostobject.Config{
+		Broker: broker, Packages: broker, Control: broker, Inventory: inventory, Table: host.Product, NewCID: newCorrelationID,
+		Changed: func(ref string) { plugins.Forget(ref) },
+		Refresh: func() {
+			svc.InvalidateUnitFiles()
+			inventory.Forget()
+		},
+	})
+	calls := hostCalls(objects, func(id string) []string {
+		if p, ok := plugins.Plugin(id); ok && p.Manifest != nil {
+			return p.Manifest.HostSoftware
+		}
+		return nil
+	})
+	calls["system.summary"] = pluginhost.Call{
+		Capability: func(args map[string]string) (string, bool) { return "system.read", len(args) == 0 },
+		Family:     "system.read",
+		Run:        systemSummary,
+	}
+	plugins = pluginhost.New(pluginhost.Config{
 		Broker:   broker,
 		MainPID:  svc.MainPID,
-		Platform: pluginhost.Platform{Arch: res.Hardware.Arch, OSAdapter: res.OS.Adapter, Board: res.Profile.ID, Detected: detected},
+		Platform: platform,
 		Vocab:    v,
 		Audit:    log,
-		Calls: map[string]pluginhost.Call{
-			"system.summary": {
-				Capability: func(args map[string]string) (string, bool) { return "system.read", len(args) == 0 },
-				Family:     "system.read",
-				Run:        systemSummary,
-			},
-		},
-	}), nil
+		Calls:    calls,
+	})
+	return plugins, objects, nil
 }
 
 // systemSummary answers the call system.summary.

@@ -126,9 +126,6 @@ func testVocabulary(t testing.TB) *vocab.Vocabulary {
 		Effects: []string{"network_interface", "outbound_connections", "routes", "dns", "firewall", "system_service"},
 	})
 	v.Software = append(v.Software, vocab.Software{Ref: "tailscale"})
-	// The example requires the detected capability tun, whose probe is G9.0's
-	// (ADR 0015 F12, P10 H2); detection does not know it yet.
-	v.Detected = append(v.Detected, "tun")
 	return v
 }
 
@@ -144,8 +141,8 @@ func localesFor(t testing.TB, data []byte) fstest.MapFS {
 	return fstest.MapFS{"de.json": {Data: b}, "en.json": {Data: b}}
 }
 
-// The example manifest of ADR 0015 P3 decodes with the test vocabulary, and
-// is refused by the product vocabulary because its ids belong to G9.
+// The example manifest of ADR 0015 P3 decodes with the test vocabulary and,
+// since G9.2 built its ids, with the product vocabulary.
 func TestADRExampleDecodes(t *testing.T) {
 	doc := string(readFile(t, "../../../../docs/adr/0015-plugin-system.md"))
 	blocks := jsonBlocks(doc)
@@ -156,9 +153,8 @@ func TestADRExampleDecodes(t *testing.T) {
 	if _, err := Decode(data, localesFor(t, data), testVocabulary(t), Product); err != nil {
 		t.Fatalf("the ADR's example does not decode with the test vocabulary: %v", err)
 	}
-	_, err := Decode(data, localesFor(t, data), product(t), Product)
-	if c := CodeOf(err); c != CodeCapabilityUnknown && c != CodePackageRef && c != CodeDetected {
-		t.Fatalf("the product vocabulary must refuse the G9 example, got %v", err)
+	if _, err := Decode(data, localesFor(t, data), product(t), Product); err != nil {
+		t.Fatalf("the ADR's example does not decode with the product vocabulary: %v", err)
 	}
 	// The F7 rule: the same manifest without "firewall" in effects is
 	// narrower than its package.
@@ -284,8 +280,8 @@ var refusalCases = []refusalCase{
 	{name: "os adapter", code: CodeOSAdapter, data: set("platforms.os_adapters", []any{"armbian"})},
 	{name: "board", code: CodeBoard, data: set("platforms.boards", []any{"rock-5b"})},
 	{name: "star with a board", code: CodeBoard, data: set("platforms.boards", []any{"*", "raspberry-pi-zero-2-w"})},
-	{name: "detected capability", code: CodeDetected, data: set("platforms.requires", []any{"tun"})},
-	{name: "capability unknown", code: CodeCapabilityUnknown, data: capabilities("tailscale.read")},
+	{name: "detected capability", code: CodeDetected, data: set("platforms.requires", []any{"wlan"})},
+	{name: "capability unknown", code: CodeCapabilityUnknown, data: capabilities("containers.read")},
 	{name: "capability G11", code: CodeCapabilityUnknown, data: capabilities("ai.context.read")},
 	{name: "capability bad domain", code: CodeCapabilityUnknown, data: capabilities("host.read:everything")},
 	{name: "capability bad unit", code: CodeCapabilityUnknown, data: capabilities("service.control:../x")},
@@ -296,11 +292,12 @@ var refusalCases = []refusalCase{
 	{name: "capability files", code: CodeCapabilityForbidden, data: capabilities("files.read")},
 	{name: "capability not in the MVP", code: CodeCapabilityForbidden, data: capabilities("network.routes.write")},
 	{name: "capability twice", code: CodeDuplicateEntry, data: capabilities("system.read", "system.read")},
-	{name: "package capability, empty table", code: CodePackageRef, data: capabilities("package.install:tailscale")},
-	{name: "package ref", code: CodePackageRef, data: set("system_packages", []any{map[string]any{"ref": "tailscale", "need": "required"}})},
+	{name: "package capability, empty table", code: CodePackageRef, vocab: func(v *vocab.Vocabulary) { v.Packages = nil }, data: capabilities("package.install:tailscale")},
+	{name: "package capability of another package", code: CodePackageRef, data: capabilities("package.install:nginx")},
+	{name: "package ref", code: CodePackageRef, vocab: func(v *vocab.Vocabulary) { v.Packages = nil }, data: set("system_packages", []any{map[string]any{"ref": "tailscale", "need": "required"}})},
 	{name: "package need", code: CodePackageNeed, vocab: func(v *vocab.Vocabulary) { v.Packages = []vocab.Package{{Ref: "demo"}} },
 		data: set("system_packages", []any{map[string]any{"ref": "demo", "need": "always"}})},
-	{name: "software ref", code: CodeSoftwareRef, data: set("host.software", []any{"tailscale"})},
+	{name: "software ref", code: CodeSoftwareRef, data: set("host.software", []any{"docker"})},
 	{name: "touch", code: CodeTouch, data: set("host.touches", []any{"kernel"})},
 	{name: "effect", code: CodeEffect, data: set("effects", []any{"reboot"})},
 	{name: "narrower than package", code: CodeNarrowerThanPackage,

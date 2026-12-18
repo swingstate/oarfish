@@ -95,7 +95,7 @@ All bodies are JSON. Every response carries `X-Correlation-ID` (64 random bits a
 | `POST /api/v1/admin`, `DELETE /api/v1/admin` | yes, with CSRF | The administration mode (ADR 0014 S3): `{password}` opens it for 15 minutes, not extended by use; the broker checks the password (the limiter of the root side: from the 5th wrong one 1 s, doubling to 1 minute); the service also counts the wrong ones per session (lane L4: the 10th in a row ends the session). `DELETE` ends it. The session status carries `admin: {open, remaining_seconds}`. Audit: `admin_opened`, `admin_closed`, `admin_failed` (aggregated), target `admin`. Services, restart, shutdown and the update need it. |
 | `GET /api/v1/settings`, `POST /api/v1/settings`, `POST /api/v1/settings/confirm`, `DELETE /api/v1/settings/notice` | yes, with CSRF for the changing ones | The LAN setting (ADR 0012 N8, A5). `GET` shows `lan`, the pending change with its seconds left, the notice of a change that was taken back, and `from_lan`. `POST` takes `{"op":"set_lan","lan":"on"\|"off"}` or `{"op":"new_certificate"}`, `confirm` takes `{}`; both need the administration mode. Without a confirmation within 3 minutes the previous value comes back, and at every start a pending change is rolled back before a listener opens. LAN off is refused (409 `path_required`) in a session that came over a LAN listener. Audit: `setting_changed`, `setting_confirmed`, `setting_rolled_back`, target `settings`. |
 | `GET /api/v1/host` | yes | The host inventory (ADR 0015 P10 H1, G8.2; [`DETECTION.md`](DETECTION.md#host-inventory-g82)). GET only, no body, read on demand. |
-| `GET /api/v1/plugins`, `GET /api/v1/plugins/detail`, `GET /api/v1/plugins/view`, `POST /api/v1/plugins/manage`, `POST /api/v1/plugins/action` | yes; the POST routes with CSRF | The plugin system (ADR 0015 P6, P7, G8.3; [`PLUGIN_CONTRACT.md`](PLUGIN_CONTRACT.md)). See [Plugin routes](#plugin-routes-g83). Without the plugin host every route answers `503 plugins_unavailable`. |
+| `GET /api/v1/plugins`, `GET /api/v1/plugins/detail`, `GET /api/v1/plugins/view`, `POST /api/v1/plugins/manage`, `POST /api/v1/plugins/action`; for a plugin's software `GET /api/v1/plugins/object`, `POST /api/v1/plugins/use`, `POST /api/v1/plugins/package`, `GET /api/v1/plugins/operation`, `GET` and `POST /api/v1/plugins/control` | yes; the POST routes with CSRF | The plugin system (ADR 0015 P6, P7, G8.3; [`PLUGIN_CONTRACT.md`](PLUGIN_CONTRACT.md)). See [Plugin routes](#plugin-routes-g83). Without the plugin host every route answers `503 plugins_unavailable`. |
 | `GET /api/v1/about` | yes | Version, commit, build date, architecture, board profile and release key ids (specification 13.1). Since SET1 the settings routes also carry the addresses, the fingerprints and the update notice switch, whose change needs no administration mode: [`UI.md`](UI.md#settings-page-step-set1), D-C119. |
 | `GET /api/v1/update`, `GET /api/v1/update/notice`, `POST /api/v1/update/check`, `POST /api/v1/update/apply`, `POST /api/v1/update/discard` | yes; the POST routes with CSRF | The update (ADR 0010 U9, A11; [`ARCHITECTURE.md`](ARCHITECTURE.md), "The update service"). `apply` takes `{version}` and, for the second confirmation of a component update, `components_confirmed`; it needs the administration mode of the session (`403 admin_required`), not a password (since TR1b-1). Audit: `update_started` and `update_finished` with the target `update/<version>` (A6). The notice does not extend the session. |
 
@@ -255,7 +255,7 @@ At start every one of these that exists is checked (ORB-SEC-005): a directory or
 | `time` | UTC, RFC 3339, seconds; for an aggregated entry the time of its first event |
 | `user` | the account name, or `-`. A failed login or a rejected request is always `-`, never the name that was typed (people type their password into the user name field). |
 | `plugin` | empty in the core |
-| `action` | `setup_completed`, `login_succeeded`, `login_failed`, `logout`, `password_changed`, `password_change_failed`, `request_rejected` (and the later actions of ADR 0009 A6, A7) |
+| `action` | `setup_completed`, `login_succeeded`, `login_failed`, `logout`, `password_changed`, `password_change_failed`, `request_rejected` (and the later actions of ADR 0009 A6, A7, A11, A13) |
 | `target` | `setup`, `session`, `account/password`, `device`, `metrics`, `events`, `update`, `services`, `power`, `settings`, `about`, `-` (and the patterns of ADR 0009 A6, A7) |
 | `result` | `success`, `invalid_credentials`, `invalid_setup_token`, `rate_limited`, `wrong_password`, `policy_rejected`, `error`, `host_rejected`, `origin_rejected`, `csrf_failed` |
 | `correlation_id` | the server's ID of the request (of the first request for an aggregated entry) |
@@ -615,4 +615,19 @@ Every route needs a session; the POST routes need the CSRF header, the same orig
 | `POST /api/v1/plugins/action` | `{id, point, name, object, ref, args}`: only an action the plugin offered in the view the page shows, with its fixed arguments and the form's fields. When the plugin can reach a changing core call, the administration mode is needed and its grant goes with the action; otherwise none is sent. Answer as a view. |
 
 Error codes: `plugin_unknown` (404), `plugins_unavailable` (503), `plugin_inactive` (409), `contribution_unknown` (404), `invalid_request` (400), `plugins_busy` (503, `Retry-After: 5`: two plugins are at work), `rate_limited` (429), `plugin_error` (502: the plugin refused), `plugin_failed` (502: the plugin did not answer as it must; three in 10 minutes set it to failed until "Erneut versuchen"). A failed plugin is audited once per window as `plugin_failed` (aggregated, ADR 0009 A11).
+
+### A plugin's software (G9.1, G9.2)
+
+For a plugin that names software of the device ([ADR 0016](adr/0016-tailscale-plugin.md); the first one is `tailscale`). The routes are the core's: the plugin's process is not asked and learns nothing of them. Every changing one needs the administration mode (`403 admin_required`), and the privilege broker decides again.
+
+| Route | What it does | Audit |
+|---|---|---|
+| `GET /api/v1/plugins/object?id=` | What the device holds of the software: state, version, preflight id, the package operations offered and the id of a running one | none |
+| `POST /api/v1/plugins/use` | `{id, preflight}`: the confirmation of an installation that Oarfish did not set up | `host_use_confirmed`, target `host/package/<ref>` |
+| `POST /api/v1/plugins/package` | `{id, action, plan, preflight}`, `action` one of `plan`, `install`, `remove`. Answers a code and the id of the operation | `tailscale_installed`, `tailscale_removed`, `tailscale_failed` |
+| `GET /api/v1/plugins/operation?id=&operation=` | The phase and the result of that operation; `404 operation_not_found` | none; the service records the end itself |
+| `GET /api/v1/plugins/control?id=` | The state for the buttons of sign-in and connection, with the login address while a sign-in is open. Does **not** count as activity | `tailscale_connected`, once, when a sign-in or a connect has led to it |
+| `POST /api/v1/plugins/control` | `{id, action}`, `action` one of `login_start`, `up`, `down`, `logout` | `tailscale_login_started`, `tailscale_disconnected`, `tailscale_logged_out`, `tailscale_failed` |
+
+A refusal of the root side answers `409` with its code. No audit entry holds the login address, the network's name or an address. The actions are in [ADR 0009](adr/0009-local-access-control-and-audit.md) A13.
 

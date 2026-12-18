@@ -19,10 +19,11 @@ const (
 	CgroupV2       = "cgroup_v2"
 	CPUTemperature = "cpu_temperature"
 	BootMediumID   = "boot_medium"
+	Tun            = "tun" // the values are in tun.go
 )
 
 // All lists every capability id in the order Detect reports them.
-var All = []string{Procfs, Sysfs, Systemd, Journald, CgroupV2, CPUTemperature, BootMediumID}
+var All = []string{Procfs, Sysfs, Systemd, Journald, CgroupV2, CPUTemperature, BootMediumID, Tun}
 
 // Minimum are the capabilities without which Oarfish refuses partial
 // operation (support tier "unsupported", Pflichtenheft 3.6). systemd is
@@ -37,10 +38,11 @@ const (
 	ReasonNoRootMount      = "no_root_mount"
 	ReasonNoSensor         = "no_sensor"
 	ReasonSensorUnreadable = "sensor_unreadable"
+	ReasonUnreadable       = "unreadable"
 )
 
 // Reasons lists every reason code a capability can carry.
-var Reasons = []string{ReasonNotFound, ReasonImplausible, ReasonUnrecognised, ReasonNoRootMount, ReasonNoSensor, ReasonSensorUnreadable}
+var Reasons = []string{ReasonNotFound, ReasonImplausible, ReasonUnrecognised, ReasonNoRootMount, ReasonNoSensor, ReasonSensorUnreadable, ReasonUnreadable}
 
 // Capability is one probed ability. Source says what was probed (a path or a
 // path pattern, never data read from the system); Reason is a machine-readable
@@ -89,6 +91,7 @@ func Detect(fsys fs.FS) Result {
 
 	r.Temperature, r.List = detectTemperature(fsys, r.List)
 	r.BootMedium, r.List = detectBootMedium(fsys, r.List)
+	r.List = append(r.List, probeTun(fsys))
 	return r
 }
 

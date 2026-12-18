@@ -6,17 +6,18 @@ import (
 	"testing"
 )
 
-// The product vocabulary holds only what G8 needs (AGENT_RULES 6.3): no id of
-// G9, G10 or G11, the reserved files.source not, the package and software
-// tables empty.
-func TestProductHoldsOnlyG8(t *testing.T) {
+// The product vocabulary holds only what the steps built so far need
+// (AGENT_RULES 6.3): of G9 the status read and the control of Tailscale, its
+// package and its software entry, no id of G10 or G11 and not the reserved
+// files.source.
+func TestProductHoldsOnlyBuiltSteps(t *testing.T) {
 	v, err := Product()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range v.Capabilities {
 		for _, bad := range []string{"tailscale", "container", "ai.", "files."} {
-			if strings.HasPrefix(c.ID, bad) {
+			if strings.HasPrefix(c.ID, bad) && c.ID != "tailscale.read" && c.ID != "tailscale.control" {
 				t.Errorf("%s belongs to a later step", c.ID)
 			}
 		}
@@ -24,8 +25,11 @@ func TestProductHoldsOnlyG8(t *testing.T) {
 			t.Errorf("%s is in the vocabulary and forbidden", c.ID)
 		}
 	}
-	if len(v.Packages) != 0 || len(v.Software) != 0 {
-		t.Error("the package and software tables must be empty in G8")
+	if len(v.Packages) != 1 || v.Packages[0].Ref != "tailscale" || len(v.Packages[0].Touches) == 0 || len(v.Packages[0].Effects) == 0 {
+		t.Errorf("package table %v", v.Packages)
+	}
+	if len(v.Software) != 1 || v.Software[0].Ref != "tailscale" {
+		t.Errorf("software table %v", v.Software)
 	}
 	if !slices.Equal(v.Sandboxes, []string{"none", "egress"}) {
 		t.Errorf("sandbox profiles %v", v.Sandboxes)

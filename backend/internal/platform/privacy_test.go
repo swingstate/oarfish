@@ -205,6 +205,12 @@ var readAllowList = []*regexp.Regexp{
 	regexp.MustCompile(`^run/systemd/(system|journal/socket)$`),
 	regexp.MustCompile(`^sys/fs/cgroup/cgroup\.controllers$`),
 	regexp.MustCompile(`^sys/dev/block/[0-9]+:[0-9]+(/uevent)?$`),
+	// The tun probe (ADR 0016 T6): two names of sysfs and the list of static
+	// device nodes. Nothing of /dev.
+	regexp.MustCompile(`^(sys/module(/tun)?|sys/class/misc/tun|run/tmpfiles\.d/static-nodes\.conf)$`),
+	// The tun probe (ADR 0016 T6): two names of sysfs and the list of static
+	// device nodes. Nothing of /dev.
+	regexp.MustCompile(`^(sys/module(/tun)?|sys/class/misc/tun|run/tmpfiles\.d/static-nodes\.conf)$`),
 }
 
 func allowed(name string) bool {

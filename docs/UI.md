@@ -607,6 +607,29 @@ What a plugin contributes is drawn by the core with its own components (ADR 0015
 
 **Accessibility.** Each frame is a named `section` with a heading at the right level; dialogs are native modal dialogs with focus kept inside and Escape; states are text (`role="status"` or `role="alert"`), never colour alone; tables are native tables with header cells (checked in jsdom only).
 
+### Tailscale: section, card and dialogs (G9.1, G9.2)
+
+The first plugin that is a product ([ADR 0016](adr/0016-tailscale-plugin.md)). Its plugin draws the facts with the elements of the renderer; everything that changes the device is the core's own, below the plugin's elements in the same card on the page Netzwerk.
+
+| Part | What it shows |
+|---|---|
+| Section on Netzwerk | From the plugin: the state, the origin ("von Oarfish eingerichtet" or already present), the network's name, the device's name and addresses, the version, at most four notes of the daemon |
+| Dashboard card | From the plugin: the state and the first address. Never the network's name |
+| Confirmation of use (`HostUse.svelte`) | A foreign installation: "Verwendung bestätigen …" with a dialog that says what Oarfish reads and does |
+| Package (`HostPackage.svelte`) | "installieren …" reads a plan and shows source, packages with versions, sizes and the effects before the click; "entfernen …" says what stays. The phases follow as text. While signed in, the removal dialog offers "Zuerst abmelden" |
+| Control (`HostControl.svelte`) | "Anmelden", "Verbinden", "Trennen", "Abmelden", only those that fit the state and the origin, each with a dialog of the core |
+| Sign-in view | "Anmeldung offen": the address as text, a link that opens only through the dialog "Sie verlassen Oarfish", "Kopieren", the host the address leads to, "Abbrechen". The state is asked every 5 s, at most 60 times, not while the tab is hidden; then "Die Anmeldung ist abgelaufen". "Verbunden" appears only when the state says so with an address |
+
+Every step that changes something needs the administration mode. A refusal shows one sentence in the card. The sign-in address is not stored and not part of any other view.
+
+| State of the daemon | Installed by Oarfish | Foreign, use confirmed |
+|---|---|---|
+| Not signed in | Anmelden | nothing |
+| Disconnected | Verbinden, Abmelden | Verbinden |
+| Connected, connecting, waiting for approval | Trennen, Abmelden | Trennen |
+
+**Checked for G9.1 and G9.2, not Verified, class C only:** in jsdom, the confirmation of use, the plan, installation and removal with their refusals, every button rule, the dialogs, the sign-in view and its end, both languages (`HostUse.test.ts`, `HostPackage.test.ts`, `HostControl.test.ts`). **Not checked:** every part in a real browser and on a device, a real sign-in through the interface, Safari, Firefox, a screen reader, forced colours, a narrow screen.
+
 ## Settings page (step SET1)
 
 `pages/Settings.svelte` on `#/settings`, the last entry of the group System, for a signed-in user. It reads `GET /api/v1/settings` and `GET /api/v1/about` once on opening and uses the settings routes of [ADR 0012 A5](adr/0012-lan-access-https.md#amendment-a5-tr1c-3-as-implemented). No privileged operation, no change to the helper or the broker.
@@ -1341,7 +1364,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgUnreachable` | Erweiterungen sind nicht erreichbar | Extensions cannot be reached |
 | `plgUnreachableHint` | Der Dienst für Systemänderungen antwortet nicht. Oarfish startet keine Erweiterung. Prüfen Sie die Installation von Oarfish auf dem Gerät. | The service for system changes does not answer. Oarfish starts no extension. Check the installation of Oarfish on the device. |
 | `plgNone` | Für dieses Gerät gibt es keine Erweiterung. | There is no extension for this device. |
-| `plgListHeading` | Verfügbare Erweiterungen | Available extensions |
+| `plgListHeading` | Alle Erweiterungen | All extensions |
 | `plgVersion` | Version | Version |
 | `plgPublisher` | Herausgeber | Publisher |
 | `plgStateLabel` | Zustand | State |
@@ -1421,6 +1444,77 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgFieldNumber` | Eine ganze Zahl. | A whole number. |
 | `plgFieldPattern` | Diese Eingabe passt nicht zur erwarteten Form. | This entry does not have the expected form. |
 | `plgReadAt` | Gelesen um {time} | Read at {time} |
+| `hostUseButton` | Verwendung bestätigen … | Confirm use … |
+| `hostUseTitle` | Verwendung bestätigen | Confirm use |
+| `hostUseRunning` | Auf diesem Gerät läuft bereits {object}, das Oarfish nicht eingerichtet hat. | {object} is already running on this device, and Oarfish did not set it up. |
+| `hostUseInstalled` | Auf diesem Gerät ist bereits {object} installiert, das Oarfish nicht eingerichtet hat. | {object} is already installed on this device, and Oarfish did not set it up. |
+| `hostUseText` | Wenn Sie die Verwendung bestätigen, liest Oarfish den Zustand der Verbindung und kann sie verbinden und trennen. Oarfish ändert keine Einstellungen, entfernt dieses {object} nicht und meldet es nicht ab. | If you confirm the use, Oarfish reads the state of the connection and can connect and disconnect it. Oarfish changes no settings, does not remove this {object} and does not sign it out. |
+| `hostUseConfirm` | Verwendung bestätigen | Confirm use |
+| `pkgInstallButton` | {object} installieren … | Install {object} … |
+| `pkgRemoveButton` | {object} entfernen … | Remove {object} … |
+| `pkgInstallTitle` | {object} installieren | Install {object} |
+| `pkgRemoveTitle` | {object} entfernen | Remove {object} |
+| `pkgPhaseStart` | Wird gestartet … | Starting … |
+| `pkgPhaseChecking` | Das Gerät wird geprüft … | Checking the device … |
+| `pkgPhaseRefreshing` | Die Paketquelle wird gelesen … | Reading the package source … |
+| `pkgPhasePlanning` | Die Pakete werden berechnet … | Working out the packages … |
+| `pkgPhaseInstalling` | {object} wird installiert … | Installing {object} … |
+| `pkgPhaseRemoving` | {object} wird entfernt … | Removing {object} … |
+| `pkgPhaseVerifying` | Das Ergebnis wird geprüft … | Checking the result … |
+| `pkgTakesTime` | Das kann einige Minuten dauern. Sie können die Seite verlassen. | This can take a few minutes. You may leave the page. |
+| `pkgSource` | Quelle: das Paketverzeichnis des Herstellers (pkgs.tailscale.com) für {distribution}. Oarfish prüft die Signatur mit einem mitgelieferten Schlüssel und trägt die Quelle im System ein. | Source: the package repository of the vendor (pkgs.tailscale.com) for {distribution}. Oarfish checks the signature with a key it brings and adds the source to the system. |
+| `pkgPackages` | Diese Pakete werden geholt: | These packages are fetched: |
+| `pkgNew` | {name} {version} (neu) | {name} {version} (new) |
+| `pkgUpgrade` | {name} {version} (Aktualisierung) | {name} {version} (upgrade) |
+| `pkgSizes` | Herunterzuladen: {download} MB. Benötigter Speicherplatz: {installed} MB. Frei: {free} MB. | To download: {download} MB. On the disk: {installed} MB. Free: {free} MB. |
+| `pkgIptables` | {object} braucht iptables, das Werkzeug des Betriebssystems für Firewall-Regeln. | {object} needs iptables, the operating system's tool for firewall rules. |
+| `pkgAutostart` | Der Dienst von {object} startet sofort nach der Installation und bei jedem Start des Geräts. | The service of {object} starts right after the installation and at every start of the device. |
+| `pkgLogs` | {object} sendet in der Grundeinstellung Betriebsprotokolle seines Dienstes an den Hersteller. Oarfish kann das nicht abschalten. | By default {object} sends operating logs of its service to the vendor. Oarfish cannot switch that off. |
+| `pkgSystem` | Der Dienst legt die Netzwerkschnittstelle tailscale0 und eigene Regeln zur Wegewahl an. Ihr Netzwerk zu Hause bleibt unverändert. | The service adds the network interface tailscale0 and routing rules of its own. Your home network stays as it is. |
+| `pkgSettings` | Oarfish lässt {object} weder die Namensauflösung noch die Wege des Geräts ändern. Aus dem Tailnet ist am Gerät nichts erreichbar. | Oarfish does not let {object} change name resolution or routes. Nothing on the device can be reached from the tailnet. |
+| `pkgFirewall` | Ihre Firewall bleibt unverändert. Mit den Einstellungen von Oarfish legt {object} keine Firewall-Regeln an. | Your firewall stays as it is. With the settings of Oarfish {object} adds no firewall rules. |
+| `pkgInstallConfirm` | Installieren | Install |
+| `pkgRemoveText` | {object} wird gestoppt und entfernt. Eine Verbindung über {object} bricht ab. | {object} is stopped and removed. A connection over {object} ends. |
+| `pkgRemoveKeeps` | Die Anmeldung dieses Geräts bleibt auf dem Gerät gespeichert, und iptables bleibt installiert. Haben Sie das Gerät nicht abgemeldet, steht es weiter in der Verwaltung Ihres Tailnets. Dort können nur Sie es entfernen. | The sign-in of this device stays stored on the device, and iptables stays installed. If you have not signed the device out, it stays listed in the administration of your tailnet. Only you can remove it there. |
+| `pkgRemoveMasked` | Der Dienst wird gesperrt. Eine spätere Installation gibt ihn wieder frei. | The service is locked. A later installation unlocks it. |
+| `pkgRemoveConfirm` | Entfernen | Remove |
+| `pkgInstalled` | {object} ist installiert. | {object} is installed. |
+| `pkgRemoved` | {object} ist entfernt. | {object} is removed. |
+| `ctlLogin` | Anmelden … | Sign in … |
+| `ctlUp` | Verbinden … | Connect … |
+| `ctlDown` | Trennen … | Disconnect … |
+| `ctlLogout` | Abmelden … | Sign out … |
+| `ctlLoginConfirm` | Anmelden | Sign in |
+| `ctlUpConfirm` | Verbinden | Connect |
+| `ctlDownConfirm` | Trennen | Disconnect |
+| `ctlLogoutConfirm` | Abmelden | Sign out |
+| `ctlLoginTitle` | {object} anmelden | Sign in to {object} |
+| `ctlUpTitle` | {object} verbinden | Connect {object} |
+| `ctlDownTitle` | {object} trennen | Disconnect {object} |
+| `ctlLogoutTitle` | Von {object} abmelden | Sign out of {object} |
+| `ctlLoginJoin` | Dieses Gerät wird Teil eines Tailnets. Wer sich mit der folgenden Adresse anmeldet, bestimmt, zu welchem Tailnet es gehört. Geräte in diesem Tailnet können es erreichen, sobald Sie das erlauben. | This device becomes part of a tailnet. Whoever signs in with the following address decides which tailnet it belongs to. Devices in that tailnet can reach it once you allow it. |
+| `ctlSettings` | Oarfish setzt dabei seine Einstellungen. Aus dem Tailnet ist am Gerät nichts erreichbar. Namensauflösung, Wege und Firewall des Geräts bleiben unverändert. {object} erlaubt keine Anmeldung per SSH und leitet keinen Verkehr anderer Geräte weiter. Anders gesetzte Einstellungen von {object} werden zurückgesetzt. | Oarfish applies its own settings. Nothing on the device is reachable from the tailnet. Name resolution, routes and firewall of the device stay as they are. {object} allows no sign-in by SSH and forwards no traffic of other devices. Other settings of {object} are reset. |
+| `ctlInstalled` | Installiert: {object} {version} | Installed: {object} {version} |
+| `ctlUpText` | Das Gerät verbindet sich mit dem Tailnet, an dem es angemeldet ist. | The device connects to the tailnet it is signed in to. |
+| `ctlUpKeeps` | Oarfish verbindet mit den vorhandenen Einstellungen und ändert keine. | Oarfish connects with the existing settings and changes none. |
+| `ctlDownText` | Die Verbindung über {object} endet. Was darüber läuft, bricht ab, auch Ihr eigener Zugriff. Die Anmeldung bleibt erhalten. | The connection over {object} ends. Whatever runs over it stops, your own access too. The sign-in is kept. |
+| `ctlLogoutText` | Das Gerät wird abgemeldet und verlässt das Tailnet. Was darüber läuft, bricht ab, auch Ihr eigener Zugriff. | The device is signed out and leaves the tailnet. Whatever runs over it stops, your own access too. |
+| `ctlListed` | Nach einer Abmeldung bleibt das Gerät in der Verwaltung Ihres Tailnets aufgeführt. Dort können nur Sie es entfernen, Oarfish kann das nicht. | After a sign-out the device stays listed in the administration of your tailnet. Only you can remove it there, Oarfish cannot. |
+| `ctlLoginOpen` | Anmeldung offen | Sign-in open |
+| `ctlLoginText` | Öffnen Sie die Adresse hier oder auf einem anderen Gerät und melden Sie sich an. Oarfish zeigt danach den neuen Zustand. | Open the address here or on another device and sign in. Oarfish then shows the new state. |
+| `ctlLoginLink` | Adresse zur Anmeldung | Sign-in address |
+| `ctlLoginHost` | Die Adresse führt zu {host}. | The address leads to {host}. |
+| `ctlLoginWaiting` | Die Adresse wird geholt … | Fetching the address … |
+| `ctlLeaveText` | Zur Anmeldung bei {object} geht es auf diese Adresse: | To sign in to {object}, go to this address: |
+| `ctlExpired` | Die Anmeldung ist abgelaufen. Starten Sie sie neu. | The sign-in has expired. Start it again. |
+| `ctlConnected` | Verbunden. | Connected. |
+| `ctlConnecting` | Die Verbindung wird aufgebaut. | The connection is being set up. |
+| `ctlDisconnected` | Getrennt. | Disconnected. |
+| `ctlLoggedOut` | Abgemeldet. | Signed out. |
+| `ctlLogoutFirst` | Zuerst abmelden | Sign out first |
+| `plgNotOffered` | Nicht für dieses System angeboten: {reason} | Not offered for this system: {reason} |
+
+**Installation and removal of a plugin's software (ADR 0016 T2, T9).** Beside a plugin's section the core shows one button: "installieren …" while nothing is there, "entfernen …" for what Oarfish installed, and only where the grant names it. The installation starts with a plan (administration mode); its result is the content of the core's install dialog, which names the source, the packages, the sizes and what the software does on the device. The removal dialog names what stays. While an operation runs, the section shows the step and a progress bar and asks every two seconds, only while the page is open; a reloaded page follows the same operation. Refusals and failed ends show one sentence (`hostErr.*`). The plugin cannot word, open or start any of it.
 
 ## Text rules
 

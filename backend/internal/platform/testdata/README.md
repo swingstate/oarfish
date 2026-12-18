@@ -21,4 +21,6 @@ The fixtures contain **no** serial numbers, MAC addresses, machine ids, host nam
 | `non-arm` | x86_64 development machine (tests set `GOARCH=amd64`) |
 | `broken-hostile` | NUL bytes, escape sequences, invalid UTF-8, unterminated quotes, absurd numbers |
 
+The `tun` probe (ADR 0016 T6) reads `sys/module/tun` (present) or `run/tmpfiles.d/static-nodes.conf` (loadable); a fixture without both is `unknown`.
+
 Oversized files are not stored here; the tests generate them in memory.

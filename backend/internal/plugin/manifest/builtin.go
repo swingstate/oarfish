@@ -12,6 +12,7 @@ import (
 // the plugin's own package reads the same files.
 //
 //go:embed builtin/probe/manifest.json builtin/probe/de.json builtin/probe/en.json
+//go:embed builtin/tailscale/manifest.json builtin/tailscale/de.json builtin/tailscale/en.json
 var builtinFiles embed.FS
 
 // Builtin is the embedded files of one plugin of this build.
@@ -22,8 +23,9 @@ type Builtin struct {
 	Texts fs.FS
 }
 
-// builtinIDs are the plugins of this build: probe only in G8 (ADR 0015 P9).
-var builtinIDs = []string{"probe"}
+// builtinIDs are the plugins of this build: the example probe (G8) and
+// Tailscale (G9.1).
+var builtinIDs = []string{"probe", "tailscale"}
 
 // Builtins returns the embedded files of every plugin of this build, in the
 // order of their id.

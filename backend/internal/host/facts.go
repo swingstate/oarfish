@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/swingstate/oarfish/backend/internal/metrics/parse"
+	"github.com/swingstate/oarfish/backend/internal/platform/capabilities"
 	"github.com/swingstate/oarfish/backend/internal/platform/source"
 )
 
@@ -26,6 +27,7 @@ const (
 	StateNotLoaded    = "not_loaded"
 	StateListening    = "listening"
 	StateUnknown      = "unknown"
+	StateLoadable     = "loadable" // tun only
 
 	InstallPackage = "package"
 	InstallBinary  = "binary"
@@ -39,7 +41,6 @@ const (
 	pathDpkgStatus  = "var/lib/dpkg/status"
 	dirNet          = "sys/class/net"
 	dirModule       = "sys/module"
-	pathMiscTun     = "sys/class/misc/tun"
 	pathFilesystems = "proc/filesystems"
 	pathResolvConf  = "etc/resolv.conf"
 	pathTCP4        = "proc/net/tcp"
@@ -75,6 +76,14 @@ func (r *Reader) unitState(rows map[string]UnitRow, unit string) (state string, 
 	if row, ok := rows[unit]; ok && row.LoadState != "not-found" {
 		if row.ActiveState == "active" || row.ActiveState == "reloading" {
 			return StateActive, row
+		}
+		// The service list keeps unit-file states for a while; after a
+		// removal the mask link says what is true now.
+		for _, d := range unitDirs {
+			if target, err := fs.ReadLink(r.cfg.FS, d+"/"+unit); err == nil && target == "/dev/null" {
+				row.StartMode = "masked"
+				break
+			}
 		}
 		return StateInactive, row
 	}
@@ -382,7 +391,8 @@ func interfaceKind(fsys fs.FS, base string) string {
 
 // kernelFeatures: the features H2 names, each from sysfs or procfs, never
 // /dev. A module that is not loaded is not_loaded: it may still load on
-// demand.
+// demand. tun has the four words of the detection (ADR 0016 T6): present,
+// loadable, absent, unknown.
 var kernelFeatures = []struct{ ref, module string }{
 	{"tun", "tun"}, {"wireguard", "wireguard"}, {"bridge", "bridge"}, {"nf_tables", "nf_tables"}, {"overlay", "overlay"},
 }
@@ -396,9 +406,9 @@ func kernelFeatureFacts(fsys fs.FS) ([]Fact, bool) {
 	for _, k := range kernelFeatures {
 		f := Fact{Ref: k.ref, State: StateNotLoaded}
 		switch {
+		case k.ref == "tun":
+			f.State = capabilities.TunState(fsys) // the same words as the detection
 		case source.IsDir(fsys, dirModule+"/"+k.module):
-			f.State = StatePresent
-		case k.ref == "tun" && source.Exists(fsys, pathMiscTun):
 			f.State = StatePresent
 		case k.ref == "overlay":
 			if fsErr != nil {

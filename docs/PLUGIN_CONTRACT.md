@@ -172,7 +172,8 @@ A long operation runs as a worker of the broker. The action's answer names its c
 
 - Shown in full as text before anything opens. The core opens a dialog "Sie verlassen Oarfish" with the address and the plugin's name; only the person's click opens it, in a new tab, without a referrer and without access to the Oarfish page.
 - Never opened by itself, never in a frame, never as a redirect.
-- A login flow (for example of a mesh VPN) shows the address with `link_external` and the code with `value_copy`, and a `status` that the core refreshes. A login into a foreign network is a way in: its start is an action of the level the catalogue sets, with its own dialog.
+- A login flow (for example of a mesh VPN) shows the address with `link_external` and the code with `value_copy`, and a `status` that the core refreshes. A login into a foreign network is a way in: its start is an action of the level the catalogue sets, with its own dialog. For the first provider, `tailscale`, the core draws this flow itself and the login address never reaches the plugin ([ADR 0016 A2](adr/0016-tailscale-plugin.md#amendment-a2-g91-and-g92-as-implemented)).
+- The hosts an external link of a plugin may name are the root side's: the privilege broker's table of plugins holds them per plugin and answers them with `plugin.list` (`link_hosts`). A manifest cannot name or widen them.
 
 ## 5. Texts
 
@@ -250,7 +251,7 @@ The rules of [ADR 0015 P10](adr/0015-plugin-system.md#p10-host-awareness), as fa
 
 A provider contract is a typed request and answer between the core and a plugin, with its own version. Version 1 of this file **defines** two product contracts, 11.1 and 11.2; neither is built in G8, and each is completed by the design stop that builds its first provider. Revision 1 adds the diagnostic contract 11.3, which G8.3 builds.
 
-### 11.1 `network.connectivity`, version 1 (definition; G9.0 completes it)
+### 11.1 `network.connectivity`, version 1 (definition; first provider `tailscale`, G9.1)
 
 A way to reach the device or other networks beyond the local network, for example a mesh VPN. Needs the capability `host.read:network` and the read capability of the plugin's own subject.
 
@@ -259,6 +260,7 @@ A way to reach the device or other networks beyond the local network, for exampl
 | `state` | `state` of the closed set `not_installed`, `stopped`, `needs_login`, `connecting`, `connected`, `error`; the object state of section 7 (`absent`, `foreign`, `in_use`, `managed`, `drifted`); up to 4 addresses; the interface name; a network name as data |
 | `claims` | What the provider holds or would hold when active: `interface`; up to 16 `prefixes`; `default_route`, `dns`, `firewall` (each `no`, `would`, `active`) |
 
+- **The first provider** ([ADR 0016](adr/0016-tailscale-plugin.md) T4) answers `state` with `state`, `object_state`, `addresses`, `interface` and `network` (the network's name as data), and `claims` with `interface`, the node's own addresses as `prefixes`, and `default_route`, `dns` and `firewall` as `no`. The core does not read this contract yet: the card below and the conflict decision come with their consumer.
 - **Conflicts are the core's decision.** The core compares the claims of all active providers and of the foreign holders the host inventory sees. `default_route` and `dns` have one holder each; a second claim is refused (`host_provider_conflict`) with the holder named. Overlapping prefixes are shown as a hint before activation.
 - In the MVP no provider may claim `default_route` (ORB-TS-007, ORB-NET-003).
 - Connect, disconnect, sign-in and sign-out are **actions** of the plugin's own `section` or `page` (section 4), not requests of this contract; the contract carries state only.

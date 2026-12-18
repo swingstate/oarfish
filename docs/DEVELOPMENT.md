@@ -387,6 +387,7 @@ The plugin host runs in the service; [ADR 0015 A5](adr/0015-plugin-system.md#ame
 - `internal/server/plugins.go`: the routes; `plugins_test.go` with a fake host (lists, detail, manage with its audit entries, view and action with every error code).
 - Frontend: `lib/plugins.svelte.ts`, `components/plugin/` and the tests `Renderer.test.ts`, `Points.test.ts`, `PluginsPage.test.ts` ([`UI.md`](UI.md#plugins-renderer-extension-points-and-the-page-erweiterungen-g83)); fixtures in `lib/plugins.fixtures.ts`.
 - Fuzz targets, also in `make fuzz`: `FuzzDecodeAnswer` (`./internal/plugin/contract`), `FuzzDecodeLine` and `FuzzProviderAnswer` (`./internal/pluginhost`), for example `go test -run '^$' -fuzz '^FuzzDecodeLine$' -fuzztime 60s ./internal/pluginhost` in `backend/`.
+- Since G9.1 and G9.2 `make fuzz` also runs the readers of the vendor's output and of the login address: `FuzzParseStatus`, `FuzzParseSimulation`, `FuzzLoginURL` (`./cmd/oarfish-worker`) and `FuzzDecodeStatusResult` (`./cmd/oarfish-broker`), for example `go test -run '^$' -fuzz '^FuzzParseStatus$' -fuzztime 60s ./cmd/oarfish-worker` in `backend/`. CI does not fuzz them because this step does not change the workflows; their seeds run in `make test`. The tests of the package and control operations run fake `apt-get`, `dpkg` and `tailscale` programs; no test touches the machine's packages or a real daemon.
 - Size budgets before and after: see the report of the step and [`UI.md`](UI.md#size-and-performance).
 
 ## Settings page and its scenario mode (SET1)

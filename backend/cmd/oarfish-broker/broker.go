@@ -20,12 +20,20 @@ type broker struct {
 	rec    *recorder
 
 	mu      sync.Mutex
-	running bool            // an operation runs (B4: one at a time)
-	window  []time.Time     // when each slot of the rate window was used, oldest first
-	power   bool            // a power operation was answered accepted (D-C89 item 6)
-	probes  []time.Time     // the rate window of worker.probe, which needs no grant
-	runs    []time.Time     // the rate window of plugin.run (G8.2)
-	classes map[string]bool // worker classes with a start of this broker in progress (TR1b-2)
+	running bool        // an operation runs (B4: one at a time)
+	window  []time.Time // when each slot of the rate window was used, oldest first
+	power   bool        // a power operation was answered accepted (D-C89 item 6)
+	probes  []time.Time // the rate window of worker.probe, which needs no grant
+	runs    []time.Time // the rate window of plugin.run (G8.2)
+	// lastStatus is the last accepted tailscale.status (G9.1).
+	lastStatus time.Time
+	// controlAt is the last accepted start of each control operation (G9.2).
+	controlAt map[string]time.Time
+	// packageAt is the last accepted start of each package operation (G9.2);
+	// opMu guards operation.json.
+	packageAt map[string]time.Time
+	opMu      sync.Mutex
+	classes   map[string]bool // worker classes with a start of this broker in progress (TR1b-2)
 
 	// pluginMu serializes the plugin operations: the registry and the units
 	// of plugins change one operation at a time. ledgerMu does the same for
@@ -74,6 +82,12 @@ func (b *broker) respond(c Caller, line []byte) []byte {
 		a = b.pluginOp(c, req)
 	case req.Op == opHostLedger:
 		a = b.hostLedger(c, req)
+	case isTailscaleOp(req.Op):
+		a = b.tailscaleOp(c, req) // writes its own lines of the record
+	case isPackageOp(req.Op):
+		a = b.packageOp(c, req) // writes its own lines of the record
+	case req.Op == opOperationStatus:
+		a = b.operationStatus(c, req)
 	case isWorkerOp(req.Op):
 		a = b.workerOp(c, req) // writes its own lines of the record
 	}
@@ -496,6 +510,10 @@ func (b *broker) powerOp(c Caller, req request) answer {
 		return answer{Code: codeBusy}
 	}
 	defer b.end()
+	// No restart while a package operation runs: dpkg would be cut off.
+	if b.packageRunning() {
+		return answer{Code: codeBusy}
+	}
 	lock, ok := checkUpdate(b.o.updateDir)
 	if !ok {
 		return answer{Code: codeUpdateRunning}

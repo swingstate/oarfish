@@ -187,9 +187,30 @@ func FuzzDecodeRequest(f *testing.F) {
 
 // FuzzDecodeResult: the strict decoder of a worker's result never panics, and
 // what it accepts is exactly the typed form with the expected identifiers.
+// FuzzDecodeStatusResult: arbitrary bytes as the result of tailscale.status,
+// the one result with a nested member. Nothing panics, and what is accepted
+// keeps the bounds.
+func FuzzDecodeStatusResult(f *testing.F) {
+	for _, s := range []string{tailscaleResult(opTailscaleStatus, "none", goodStatusMember), tailscaleResult(opTailscaleStatus, "tailscale_cli_failed", ""), "{}"} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		r, err := decodeResult(data, testCID, opTailscaleStatus, classTailscale)
+		if err != nil {
+			return
+		}
+		if len(data) > maxStatusResultBytes || (r.Refusal == refusalNone) != (r.Tailscale != nil) {
+			t.Fatalf("accepted %q", data)
+		}
+		if s := r.Tailscale; s != nil && (len(s.Addresses) > maxAddresses || len(s.Health) > maxHealth || !slices.Contains(backendStates, s.State)) {
+			t.Fatalf("accepted %q", data)
+		}
+	})
+}
+
 func FuzzDecodeResult(f *testing.F) {
 	for _, s := range []string{goodResultF, "", "{}", "[", `{"v":1}`, goodResultF + goodResultF,
-		`{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"failed","catalogue_version":2,"worker_version":"w.1"}`} {
+		`{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"failed","catalogue_version":4,"worker_version":"w.1"}`} {
 		f.Add([]byte(s))
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {

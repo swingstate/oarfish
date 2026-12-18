@@ -1,0 +1,88 @@
+{
+  "manifest_schema": 1,
+  "id": "tailscale",
+  "version": "0.1.0",
+  "publisher": "first_party",
+  "name_key": "plg.tailscale.name",
+  "summary_key": "plg.tailscale.summary",
+  "api": {
+    "contract_min": 1,
+    "contract_max": 1,
+    "contract_revision_min": 1,
+    "plugin_protocol_min": 1,
+    "plugin_protocol_max": 1
+  },
+  "platforms": {
+    "arch": [
+      "arm64"
+    ],
+    "os_adapters": [
+      "raspberry_pi_os",
+      "ubuntu"
+    ],
+    "boards": [
+      "*"
+    ],
+    "requires": [
+      "systemd",
+      "tun"
+    ]
+  },
+  "capabilities": [
+    {
+      "id": "host.read:network",
+      "reason_key": "plg.tailscale.why.host_read"
+    },
+    {
+      "id": "tailscale.read",
+      "reason_key": "plg.tailscale.why.status"
+    },
+    {
+      "id": "tailscale.control",
+      "reason_key": "plg.tailscale.why.control"
+    },
+    {
+      "id": "package.install:tailscale",
+      "reason_key": "plg.tailscale.why.install"
+    },
+    {
+      "id": "package.remove:tailscale",
+      "reason_key": "plg.tailscale.why.remove"
+    }
+  ],
+  "system_packages": [],
+  "host": {
+    "software": [
+      "tailscale"
+    ],
+    "touches": []
+  },
+  "effects": [],
+  "contributions": [
+    {
+      "point": "section",
+      "page": "network",
+      "view": "network"
+    },
+    {
+      "point": "dashboard.card",
+      "view": "card"
+    },
+    {
+      "point": "provider",
+      "contract": "network.connectivity",
+      "contract_version": 1
+    }
+  ],
+  "texts": {
+    "de": "de.json",
+    "en": "en.json"
+  },
+  "sandbox": "none",
+  "state": {
+    "max_bytes": 4096
+  },
+  "removal": {
+    "keeps_system_packages": true
+  }
+}

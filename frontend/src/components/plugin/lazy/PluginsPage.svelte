@@ -131,13 +131,17 @@
             <p>{ptext(p, p.summary_key)}</p>
             <div class="state">
               <Badge tone={stateTone(p.state)} data-testid="plg-state-{p.id}">{stateText(p.state)}</Badge>
-              {#if p.reason && has('plgReason.' + p.reason)}<p data-testid="plg-reason-{p.id}">{msg('plgReason.' + p.reason)}</p>{/if}
+              {#if p.state === 'unavailable' && p.reason_detail && has('plgReasonDetail.' + p.reason_detail)}
+                <p data-testid="plg-reason-{p.id}">{fmt('plgNotOffered', { reason: msg('plgReasonDetail.' + p.reason_detail) })}</p>
+              {:else if p.reason && has('plgReason.' + p.reason)}
+                <p data-testid="plg-reason-{p.id}">{msg('plgReason.' + p.reason)}</p>
+              {/if}
             </div>
             <KeyValueList items={facts(p)} />
             {#if message && message.id === p.id}
               <Notice tone={message.tone} role={message.tone === 'critical' ? 'alert' : 'status'}><p>{message.text}</p></Notice>
             {/if}
-            {#if usable}
+            {#if usable && p.state !== 'unavailable'}
               <div class="buttons">
                 {#if p.state === 'available'}
                   <button type="button" class="primary" disabled={busy !== null} onclick={() => void openDialog(p, 'install')} data-testid="plg-install">{t.plgInstall}</button>
