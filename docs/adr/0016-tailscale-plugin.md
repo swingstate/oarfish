@@ -1,6 +1,6 @@
 # ADR 0016: The Tailscale plugin: the vendor's package source with a pinned key, a read-first sequence, one new worker class without arguments, a login flow that carries no secret, and reachability through the tailnet as its own step
 
-- Status: **Proposed** (2026-12-18, design stop G9.0; owner decisions open, see [Open questions for the owner](#open-questions-for-the-owner)). Nothing in this ADR is decided until the owner answers and a later documents pull request records the answers as D-C127 or later. Nothing is Verified.
+- Status: **Accepted** (2026-12-18, the owner accepted all eight recommendations of the open questions and two changes of the build plan in chat; D-C128, [amendment A1](#amendment-a1-owner-decisions)). Nothing of it is built and nothing is Verified.
 - Companion documents: [`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md) (contract version 1, revision 1.1; not changed here) and [ADR 0015](0015-plugin-system.md) (plugin system, Accepted).
 - Rests on D-C70 (item 5), D-C75, D-C101, D-C105, D-C120 to D-C126; on [ADR 0009](0009-local-access-control-and-audit.md), [ADR 0011-current](0011-current.md), [ADR 0012](0012-lan-access-https.md), [ADR 0014](0014-privileged-system-service.md) and [ADR 0015](0015-plugin-system.md) (P4, P7, P8, P10, "Not decided here", A2 to A5).
 - Written against: `main` at commit `355f25018220978de0709ec1a94a4788afba0e5b`, release `v0.1.0-alpha.23` (component set 3); release alpha.24 (component set 4) may still be in progress in another thread and is not touched.
@@ -55,7 +55,7 @@ The constraints bind every proposal below: no generic privileged executor; Tails
 7. **T7** Recommendation (b): reachability through the tailnet is a core function with its own ADR 0012 amendment, built as step G9.4 after the plugin; until then the daemon starts with `shields-up`.
 8. **T8** Fixed argument lists: DNS, routes, firewall, SSH, exit node, subnet routes, operator, tags and auth keys all off or refused; the daemon changes neither name resolution nor firewall rules.
 9. **T9** Plugin removal keeps the package; package removal only for `managed`; the daemon's own state stays; one package operation device-wide.
-10. **T11** Four steps: G9.1 read-only (set 5), G9.2 install, login and control (set 6), G9.3 device workflow, G9.4 tailnet reachability.
+10. **T11** (as changed by A1) G9.1 and G9.2 are one step with four stop points and one release (set 5): read-only first, then install, login and control; then G9.3 device workflow, G9.4 tailnet reachability, G9.5 exit node after the MVP.
 
 ## What each decision does for the LAN path, name resolution and Oarfish access
 
@@ -155,7 +155,7 @@ Every operation of a plugin capability is refused without `plugin` (ADR 0015 P4)
 
 **The service never becomes an operator of the daemon** (ADR 0014 S4 row, kept): no `--operator`, no change of the socket's mode, no group membership (contract section 8 rule 9).
 
-**Consequence for the component set and the two-step rule.** The class and its argument block are in the broker, the operations in the catalogue and the worker program: all of them are in component set 5 (G9.1: the class and `tailscale.status` only) and set 6 (G9.2: the remaining operations and the package table). Each is a component update with the owner's offline signature and the second confirmation (ADR 0013 R1, ADR 0010), and an older broker after a rollback names fewer operations, so the page hides the function (ORB-GEN-004).
+**Consequence for the component set and the two-step rule.** The class and its argument block are in the broker, the operations in the catalogue and the worker program: all of them are in **one** component set, set 5 (A1: G9.1 and G9.2 are one step and one release; the first part has the class and `tailscale.status` only, the second the remaining operations and the package table). It is a component update with the owner's offline signature and the second confirmation (ADR 0013 R1, ADR 0010), and an older broker after a rollback names fewer operations, so the page hides the function (ORB-GEN-004).
 
 **Unresolved root risk, named for G9.2 (Assumption).** The class `packages` has an empty capability set (D-C112 item 2) and says "OSU1 decides what `apt` needs". The vendor package's scripts call `deb-systemd-helper` and `systemctl`, and `apt` drops to an unprivileged user for downloads, which needs capabilities it will not have. If installation fails with the empty set, the owner decides between a wider `packages` set (shared with OSU1, ADR 0014 A4) and a separate class `packages-net`. G9.2 stop 1 settles this on both cards before any other part of G9.2 is built.
 
@@ -313,7 +313,7 @@ up --reset --accept-dns=false --accept-routes=false --netfilter-mode=off
 | Function | Decision | Reason and what the person sees |
 |---|---|---|
 | Subnet router (`--advertise-routes`) | **Refused**: the flag is in no vector; `network.routes.write` is not grantable (P4) | ORB-TS-007, D-C75 |
-| Exit node (`--advertise-exit-node`, `--exit-node`) | **Refused** | as above; and it would take the default route (ORB-NET-003) |
+| Exit node (`--advertise-exit-node`, `--exit-node`) | **Refused in G9**; a later step **G9.5 after the MVP** (A1), with its own design stop | it takes the default route and needs forwarding, firewall and route changes, so it needs a way back like the LAN setting (ORB-NET-003, commit-confirmed) and a change of the rule that Tailscale touches none of these; first the case "this device uses an exit node", then "this device is one" |
 | Tailscale SSH (`--ssh`) | **Off, refused**; fixed `--ssh=false` | it is a remote shell through the daemon, which the baseline excludes as a path (no generic shell); not a later confirmed action in this ADR's scope |
 | `--accept-routes` | **Off**; a later confirmed action (post-MVP) with the `plan` showing the prefixes and the claim `routes` | a foreign route could take over a LAN prefix |
 | `--accept-dns` | **Off**; a later confirmed action with the claim `dns: would` and a way back | otherwise the daemon would write name resolution (**Vendor documentation**: overwrites `/etc/resolv.conf` when no manager runs; with the setting off it stops). Consequence: names of the tailnet do not resolve on this device; the page shows tailnet names as text only |
@@ -368,14 +368,18 @@ up --reset --accept-dns=false --accept-routes=false --netfilter-mode=off
 
 ## T11. Build plan for G9
 
-Every step is its own session, pull request and stop point (AGENT_RULES 6). **Each step is safe alone and none needs a later one**: a plugin without a login still reads and shows; a plugin with install still never touches a foreign daemon. The roadmap row G9 ("Realer Workflow auf Pi") and AT-014 and AT-015 are met by the sequence as marked.
+Every step is its own session, pull request and stop point (AGENT_RULES 6). **A1 joined G9.1 and G9.2 into one step** (one session, one pull request, one release, one component set, four stop points inside); the table keeps both rows as its two parts. **Each part is safe alone and none needs a later one**: a plugin without a login still reads and shows; a plugin with install still never touches a foreign daemon. The roadmap row G9 ("Realer Workflow auf Pi") and AT-014 and AT-015 are met by the sequence as marked.
 
 | Step | Scope | Acceptance criteria (in short) | Evidence | Release and component set |
 |---|---|---|---|---|
-| **G9.1 Sichtbar** (read-only) | The software table entry; the `tun` capability in detection; the class `tailscale` and `tailscale.status` only; the plugin `tailscale` (manifest, ceiling with `host.read:network` and `tailscale.read`, the section on Netzwerk, the dashboard card, the provider `network.connectivity`, the page "Erweiterungen" entry); no install, no login, no control | Tests per refusal and per fixture of the parser (a hostile and an oversize answer, an unknown state word, e-mail text in health); the host states `absent`/`foreign`/`in_use` from fixtures; `tun` per value; both languages; the core page works with the section failed; `TestCatalogueFileEqualsCode`; the unit lines of the class equal the ADR. **AT-014** (class C and D: Tailscale not installed shows the setup state, the core works). On the Pi OS card: `foreign` shown, the dialog, `in_use`, a status read (read-only; the owner's own tailnet is not changed); the vendor's output shapes of `status --json --peers=false` recorded; the class's sandbox lines work on both cards; the resident sizes recorded | C and D (both cards, if the Ubuntu card is reachable) | Yes: one release with **component set 5** (owner signs offline) |
-| **G9.2 Installieren und anmelden** | The package table and key; `tailscale.plan`, `.install`, `.remove`; `tailscale.login_start`, `.up`, `.down`, `.logout`; `op.status`; the host list for `link_external` in `plugin.list`; the manifest widened (`package.install:tailscale`, `package.remove:tailscale`, `tailscale.control`); the dialogs, the login section, `progress`; audit actions | Stop point 1: the spike on both cards: does `apt`/`dpkg` work with the class's empty capability set; the exact `apt` options; whether the daemon waits after the program ended; the argument list of T8 accepted by the installed version; the rule set before and after. Then: tests for every code of T2, the plan id and `plan_changed`, the key's fingerprint, the refusals of T5, the dialogs' texts (Sie-form), the login address validation (fuzz target), the audit. On the cards: install on the clean card, the login with a test tailnet of the owner, `down`, `up`, `logout`, `remove`; `ip rule`, the resolver file, the firewall rules unchanged by Oarfish before and after; the dev Pi's foreign daemon stays untouched. Stop point 2 (before the login is built, if the owner wants a pause): install and remove only | C and D (class D needs an account and a test tailnet of the owner and a clean card) | Yes: **component set 6** |
+| **G9.1 Sichtbar** (read-only; part A of the one step G9.1 and G9.2) | The software table entry; the `tun` capability in detection; the class `tailscale` and `tailscale.status` only; the plugin `tailscale` (manifest, ceiling with `host.read:network` and `tailscale.read`, the section on Netzwerk, the dashboard card, the provider `network.connectivity`, the page "Erweiterungen" entry); no install, no login, no control | Tests per refusal and per fixture of the parser (a hostile and an oversize answer, an unknown state word, e-mail text in health); the host states `absent`/`foreign`/`in_use` from fixtures; `tun` per value; both languages; the core page works with the section failed; `TestCatalogueFileEqualsCode`; the unit lines of the class equal the ADR. **AT-014** (class C and D: Tailscale not installed shows the setup state, the core works). On the Pi OS card: `foreign` shown, the dialog, `in_use`, a status read (read-only; the owner's own tailnet is not changed); the vendor's output shapes of `status --json --peers=false` recorded; the class's sandbox lines work on both cards; the resident sizes recorded | C and D (both cards, if the Ubuntu card is reachable) | Yes: one release with **component set 5** (owner signs offline); the same release carries G9.2 (A1) |
+| **G9.2 Installieren und anmelden** (part B of the one step) | The package table and key; `tailscale.plan`, `.install`, `.remove`; `tailscale.login_start`, `.up`, `.down`, `.logout`; `op.status`; the host list for `link_external` in `plugin.list`; the manifest widened (`package.install:tailscale`, `package.remove:tailscale`, `tailscale.control`); the dialogs, the login section, `progress`; audit actions | Stop point 1: the spike on both cards: does `apt`/`dpkg` work with the class's empty capability set; the exact `apt` options; whether the daemon waits after the program ended; the argument list of T8 accepted by the installed version; the rule set before and after. Then: tests for every code of T2, the plan id and `plan_changed`, the key's fingerprint, the refusals of T5, the dialogs' texts (Sie-form), the login address validation (fuzz target), the audit. On the cards: install on the clean card, the login with a test tailnet of the owner, `down`, `up`, `logout`, `remove`; `ip rule`, the resolver file, the firewall rules unchanged by Oarfish before and after; the dev Pi's foreign daemon stays untouched. Stop point 2 (before the login is built, if the owner wants a pause): install and remove only | C and D (class D needs an account and a test tailnet of the owner and a clean card) | Same release and **component set 5** as G9.1 (A1) |
 | **G9.3 Realer Workflow** | The device workflow of the roadmap row on both cards, as one recorded session; the GUI update and the rollback with the plugin active; the daemon's write volume and resident sizes; the update hint; the documents (`INSTALL.md`, `UI.md`, `DETECTION.md`, ADR amendment "as implemented", the specification changes of T12 that belong here). **No new feature** | The path in the order: Erweiterungen → Freigabe → Installation → Anmeldung → Status → Trennen → Verbinden → Abmelden → Entfernen, all in the GUI (ORB-GEN-001), the result verified by a re-read and audited (ORB-TS-006), the core working throughout (AT-014), install and update of Oarfish without the plugin (R-08, ORB-TS-010). **AT-015** and **acceptance item 13**. Nothing is Verified except the combinations observed | D and T (rollback class T) | A small release only if a fix is needed; no new set unless the broker changes |
 | **G9.4 Erreichbar im Tailnet** (core, own ADR 0012 amendment; the owner may cut it) | T7 (b): the listener, the certificate names, the setting `tailnet_access` with commit-confirmed, the daemon's argument change decided at its stop point 1, the dialog texts | Stop point 1: the ADR 0012 amendment (as a proposal, owner decisions). Then: tests for the address rule, the certificate names, the lanes; on a card with a second device on the test tailnet: sign-in over the tailnet works, the administration mode needed as on the LAN, `down` and the setting rollback (class D). **UC-05**, **D-C70 item 5** | C and D | Yes (the core only, no broker change, no new component set unless the daemon's argument list changes, then set 7) |
+
+**Stop points of the joined step (A1):** (1) the spike on both cards, before any other code; (2) the read-only part done and tested (AT-014), as its own commits; (3) install and remove run on a card, before the login is built; (4) login and control done, the pull request open. A failure at a stop point is the owner's decision.
+
+**G9.5 Exit node** (after the MVP, A1; not part of the MVP and not built or prepared before): its own design stop with the way back, the forwarding and the firewall questions.
 
 If the owner cuts G9.4, the roadmap says "G9.4 post-MVP" and the amendments of D-C70 item 5 and UC-05 of T7 are made in G9.3's documents.
 
@@ -397,7 +401,7 @@ If the owner cuts G9.4, the roadmap says "G9.4 post-MVP" and the amendments of D
 | [`UI.md`](../UI.md) | The Tailscale section, card and dialogs with their German and English texts | G9.1 to G9.3 |
 | [`INSTALL.md`](../INSTALL.md) | The recovery without the plugin; the removal behaviour of the package; the foreign daemon | G9.3 |
 | Files block list (F1) | `/var/lib/tailscale` and `/run/tailscale` are never a Files root | F1 |
-| [`ROADMAP.md`](../ROADMAP.md) | The row "(design stop) G9.0" says "ADR 0016 proposed in its pull request; owner decisions open"; the row G9 points to this ADR | this pull request |
+| [`ROADMAP.md`](../ROADMAP.md) | The row "(design stop) G9.0" says that ADR 0016 is accepted (D-C128); the row G9 lists the steps of T11 as changed by A1 | this pull request |
 
 ## Not decided here
 
@@ -405,12 +409,13 @@ If the owner cuts G9.4, the roadmap says "G9.4 post-MVP" and the amendments of D
 - Whether the `packages` class keeps an empty capability set (G9.2 stop point 1; shared with OSU1).
 - What the daemon's argument list becomes when G9.4 opens the tailnet to the device (G9.4 stop point 1).
 - OSU1's update hint and the memory rule for `apt` against ORB-NFR-002 (OSU1).
+- The exit node (G9.5, after the MVP, own design stop; A1);
 - Adoption of a foreign installation (post-MVP, P10 H5); a second connectivity provider (post-MVP); `accept-routes`, `accept-dns`, subnet router, exit node (post-MVP, ORB-TS-007).
 - Verification of any combination: nothing is Verified by this ADR.
 
 ## Open questions for the owner
 
-At most eight; none repeats a baseline decision (the baseline already says: no generic shell, no key in Oarfish, Tailscale optional, GUI-first, no subnet router, exit node or Tailscale SSH in the MVP).
+**All eight were decided on 2026-12-18 as recommended (D-C128, [A1](#amendment-a1-owner-decisions)).** At most eight; none repeats a baseline decision (the baseline already says: no generic shell, no key in Oarfish, Tailscale optional, GUI-first, no subnet router, exit node or Tailscale SSH in the MVP).
 
 | # | Question | Options | Recommendation | Consequence |
 |---|---|---|---|---|
@@ -420,10 +425,12 @@ At most eight; none repeats a baseline decision (the baseline already says: no g
 | D-DRAFT-G9-04 | Personal data of the tailnet (T4) | (1) show the tailnet's name in full on the Tailscale section only, never in the dashboard, log, audit or model context; (2) show it with the part before an `@` hidden; (3) never show it | **(1)** | ORB-TS-005 stays met. Names of other devices, users, e-mail addresses and the list of other devices are never read by Oarfish at all. If the name is your e-mail address, anyone who is signed in to Oarfish sees it |
 | D-DRAFT-G9-05 | Without `tun` (T6) | (1) refuse; (2) offer the userspace mode | **(1) refuse** | Tailscale is not offered on a kernel without the tun module; the userspace mode would make a reachability step impossible and needs a change of a package configuration file |
 | D-DRAFT-G9-06 | Settings with which Oarfish starts the connection (T8) | (1) no name resolution change, no foreign routes, no firewall rules, no SSH, "shields up" until G9.4; (2) the vendor's defaults; (3) your own list | **(1)** | The device's LAN path, name resolution and firewall stay as they are. Names of your tailnet do not resolve on the device; other devices in the tailnet cannot reach it until G9.4. The vendor's upload of operating logs stays on and is named in the dialog |
-| D-DRAFT-G9-07 | A new worker class `tailscale` (T2) | (1) a new class, root, no network, only the daemon's local socket; (2) the existing classes (`packages` for everything) | **(1)** | A small new sandbox in a signed component update (sets 5 and 6, which you sign). With (2) the worker that talks to the daemon would have network and write access to the system |
+| D-DRAFT-G9-07 | A new worker class `tailscale` (T2) | (1) a new class, root, no network, only the daemon's local socket; (2) the existing classes (`packages` for everything) | **(1)** | A small new sandbox in a signed component update (one new set, 5, which you sign; A1). With (2) the worker that talks to the daemon would have network and write access to the system |
 | D-DRAFT-G9-08 | Device test of G9 (T11) | (1) the Ubuntu card for a fresh installation and a real login; the Raspberry Pi OS card for the foreign state and its status; (2) clean both cards; (3) no login test | **(1)**, with a test tailnet of yours that you delete afterwards | The login in G9.2 and G9.3 needs your vendor account and your hands (the browser step); the Ubuntu card must be reachable again (it was not on 2026-12-18) |
 
 ### Kurzfassung für den Eigentümer (Deutsch)
+
+**Entschieden am 18. Dezember 2026:** Sie haben alle acht Empfehlungen angenommen, den Exit-Node auf nach dem MVP gelegt (G9.5) und G9.1 und G9.2 zu einem Schritt zusammengefasst (D-C128, A1). Gebaut ist noch nichts.
 
 **Worum es geht.** Dies ist der Entwurf für Tailscale in Oarfish (G9.0). Es wurde nur geschrieben, nichts gebaut und nichts installiert. Tailscale ist ein Dienst, der Geräte über das Internet in einem privaten Netz („Tailnet“) verbindet. Bisher ist nichts entschieden; Ihre Antworten folgen in einem eigenen Dokument-PR.
 
@@ -440,7 +447,7 @@ At most eight; none repeats a baseline decision (the baseline already says: no g
 4. **Persönliche Daten:** den Tailnet-Namen ganz anzeigen, aber nur auf der Tailscale-Karte, nie in Dashboard, Logs oder KI-Kontext. Der Name kann Ihre E-Mail-Adresse sein. (Empfohlen.)
 5. **Ohne `tun` im Kernel:** Tailscale nicht anbieten. (Empfohlen.)
 6. **Einstellungen beim Verbinden:** keine Änderung an Namensauflösung, Routen, Firewall, kein SSH; „Schilde hoch“ bis G9.4. (Empfohlen.) Folge: Tailnet-Namen werden auf dem Gerät nicht aufgelöst, und der Hersteller bekommt weiter Betriebsprotokolle.
-7. **Neuer Hilfsprozess „tailscale“:** ja, mit Ihrer Signatur für zwei neue Komponenten-Sätze (5 und 6). (Empfohlen.)
+7. **Neuer Hilfsprozess „tailscale“:** ja, mit Ihrer Signatur für einen neuen Komponenten-Satz (5). (Empfohlen.)
 8. **Gerätetest:** Ubuntu-Karte für Neu-Installation und echte Anmeldung, Raspberry-Pi-OS-Karte für den „fremd“-Fall; ein Test-Tailnet von Ihnen, das Sie danach löschen. (Empfohlen.) Die Ubuntu-Karte muss dafür wieder erreichbar sein.
 
 ## Device facts (class D)
@@ -482,3 +489,25 @@ Vendor documentation (titles as the pages show them): "Tailscale Packages - stab
 | The package's removal masks the unit and the daemon's cleanup removes its rules | G9.2 (package contents read: the mask is there; the rule removal is `--cleanup`, not observed) |
 | The daemon's write volume on the card | G9.3 |
 | The Ubuntu card's facts of this ADR | G9.1, as soon as it is reachable |
+
+## Amendment A1: owner decisions
+
+**A1 (2026-12-18; D-C128).** The owner answered the eight questions in chat with "Empfehlungen ja" and added two changes. Recorded in the pull request of this ADR.
+
+| # | Decision |
+|---|---|
+| D-DRAFT-G9-01 | **A.** The vendor's repository only, the key compiled into the component set |
+| D-DRAFT-G9-02 | **(b).** Reachability through the tailnet is a core function, its own step G9.4, inside the MVP; the owner may cut it later (then D-C70 item 5 and UC-05 are amended, T7) |
+| D-DRAFT-G9-03 | **(2).** A foreign Tailscale is shown; after a naming dialog its status is read and it is connected and disconnected, never changed, removed or logged out |
+| D-DRAFT-G9-04 | **(1).** The tailnet's name in full on the plugin's section only |
+| D-DRAFT-G9-05 | **(1).** Without `tun` the plugin is refused; no userspace mode |
+| D-DRAFT-G9-06 | **(1).** The fixed argument list of T8 (no DNS, route or firewall change, no SSH, shields up until G9.4); the vendor's log upload stays and is named in the dialog |
+| D-DRAFT-G9-07 | **(1).** A new worker class `tailscale`; one component set (see below) |
+| D-DRAFT-G9-08 | **(1).** The Ubuntu card for a fresh installation and a real login, the Raspberry Pi OS card for the foreign state, a test tailnet of the owner that is deleted afterwards. The Ubuntu card must be reachable again before the device checks |
+
+**Two changes of the build plan T11.**
+
+1. **G9.1 and G9.2 are one step:** one session, one pull request, one release and **one component set (5)**, built with the model the owner named for it (Opus). The four stop points of T11 stay inside the step; the read-only part is its own commits, so a return to it is possible. Stop point 1 (the spike on both cards: the class `packages` with its empty capability set, the flags of T8, whether the daemon waits after the program ended, the rule set before and after) comes before any other code of the step. G9.3, G9.4 and the acceptance criteria of T11 are unchanged; the step numbers G9.1 and G9.2 stay as the names of its two parts.
+2. **The exit node is G9.5, after the MVP** (T8), with its own design stop. Nothing of it is built or prepared in G9.1 to G9.4.
+
+**What stays open:** the answers that T11 leaves to stop points (the `packages` capability set, the argument list when G9.4 opens the tailnet), the Ubuntu card's facts, and every Assumption of the table above. Nothing is Verified.
