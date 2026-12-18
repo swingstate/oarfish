@@ -20,6 +20,19 @@ type Software struct {
 	// Sockets are checked for existence only. The inventory never connects
 	// to one (ORB-CNT-006).
 	Sockets []string
+	// Interfaces are anchored patterns of the virtual interfaces the software
+	// makes.
+	Interfaces []string
+	// StateDirs are the software's own folders: existence only, never read.
+	StateDirs []string
+	// Sources are the package source files the table knows (ADR 0016 T5).
+	Sources SourceFiles
+}
+
+// SourceFiles are the source files of a software's vendor: Foreign ones are
+// made by someone else, Own ones by Oarfish.
+type SourceFiles struct {
+	Foreign, Own []string
 }
 
 // Domains of host.read:<domain> (H4 rule 7).
@@ -33,10 +46,29 @@ const (
 // Domains is the closed set.
 var Domains = []string{DomainNetwork, DomainContainers, DomainPackages, DomainListeners}
 
-// Product is the software table of this build. G8.2 builds the mechanism
-// only: the entry for Tailscale comes with G9, those of the engines with G10.
-// Tests use a table of visibly fake refs.
-var Product = []Software{}
+// Product is the software table of this build: Tailscale (G9.1, ADR 0016
+// T5); the engines come with G10. Tests of the mechanism use a table of
+// visibly fake refs.
+//
+// The package tailscale-archive-keyring of the vendor is not listed: it alone
+// does not mean that Tailscale is installed.
+var Product = []Software{{
+	Ref: RefTailscale, Domain: DomainNetwork,
+	Units:      []string{"tailscaled.service"},
+	Packages:   []string{"tailscale"},
+	Binaries:   []string{"/usr/sbin/tailscaled", "/usr/bin/tailscale"},
+	Snaps:      []string{"tailscale"},
+	Sockets:    []string{"/run/tailscale/tailscaled.sock"},
+	Interfaces: []string{`^tailscale[0-9]{1,2}$`},
+	StateDirs:  []string{"/var/lib/tailscale"},
+	Sources: SourceFiles{
+		Foreign: []string{"/etc/apt/sources.list.d/tailscale.list", "/etc/apt/sources.list.d/tailscale.sources"},
+		Own:     []string{"/etc/apt/sources.list.d/oarfish-tailscale.list", "/etc/apt/keyrings/oarfish-tailscale.gpg"},
+	},
+}}
+
+// RefTailscale is the ref of Tailscale in the software table.
+const RefTailscale = "tailscale"
 
 // backendUnit is an entry of a small generic table: a ref, a unit and, for a
 // network backend, the configuration whose presence is reported. These are
@@ -103,7 +135,15 @@ func validTable(t []Software) bool {
 				return false
 			}
 		}
-		for _, list := range [][]string{s.Binaries, s.Sockets} {
+		for _, i := range s.Interfaces {
+			if !strings.HasPrefix(i, "^") || !strings.HasSuffix(i, "$") {
+				return false
+			}
+			if _, err := regexp.Compile(i); err != nil {
+				return false
+			}
+		}
+		for _, list := range [][]string{s.Binaries, s.Sockets, s.StateDirs, s.Sources.Foreign, s.Sources.Own} {
 			for _, p := range list {
 				if !pathPattern.MatchString(p) || strings.Contains(p, "..") {
 					return false
