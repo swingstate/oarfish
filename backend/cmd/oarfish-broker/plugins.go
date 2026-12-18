@@ -102,7 +102,7 @@ var pluginTable = []pluginDef{
 	},
 	{
 		ID:      "tailscale",
-		Ceiling: []string{"host.read:network", capTailscaleRead, capPackageInstall, capPackageRemove},
+		Ceiling: []string{"host.read:network", capTailscaleRead, capTailscaleControl, capPackageInstall, capPackageRemove},
 		Sandbox: sandboxNone,
 		Arch:    []string{"arm64"},
 		// The one host of the vendor's login address (ADR 0016 T3).
@@ -223,6 +223,8 @@ func capabilityOf(r request) string {
 	case opTailscaleStatus, opTailscaleUse:
 		// The use is confirmed in order to read: it grants no more than that.
 		return capTailscaleRead
+	case opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout:
+		return capTailscaleControl
 	case opTailscalePlan, opTailscaleInstall:
 		return capPackageInstall
 	case opTailscaleRemove:

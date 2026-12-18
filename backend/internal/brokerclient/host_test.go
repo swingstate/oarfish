@@ -66,25 +66,26 @@ func TestHostLedgerAnswers(t *testing.T) {
 }
 
 func TestTailscaleStatusAnswers(t *testing.T) {
-	member := `{"state":"Running","tailnet":"Example Net","node":"device-a","addresses":["192.0.2.10"],"version":"1.104.6","health":["a notice"]}`
+	member := `{"state":"Running","tailnet":"Example Net","node":"device-a","addresses":["192.0.2.10"],"version":"1.104.6","health":["a notice"],"login_url":""}`
 	ok := `{"v":1,"code":"success","tailscale":` + member + `}`
 	bad := func(old, new string) string { return strings.Replace(ok, old, new, 1) }
 	for name, c := range map[string]struct {
 		answer string
 		code   Code
 	}{
-		"good":               {ok, CodeSuccess},
-		"a refusal":          {`{"v":1,"code":"tailscale_daemon_unreachable"}`, CodeTailscaleDaemonUnreachable},
-		"rate":               {`{"v":1,"code":"rate_limited","retry_after_s":2}`, CodeRateLimited},
-		"an unknown code":    {`{"v":1,"code":"something"}`, CodeInternal},
-		"success alone":      {`{"v":1,"code":"success"}`, CodeInternal},
-		"refusal and member": {bad(`"success"`, `"job_failed"`), CodeInternal},
-		"an extra member":    {bad(`"health":["a notice"]`, `"health":[],"peers":[]`), CodeInternal},
-		"a missing member":   {bad(`,"node":"device-a"`, ""), CodeInternal},
-		"not an address":     {bad("192.0.2.10", "device-b"), CodeInternal},
-		"a control sign":     {bad("device-a", `a\u001bb`), CodeInternal},
-		"five notices":       {bad(`["a notice"]`, `["a","b","c","d","e"]`), CodeInternal},
-		"null addresses":     {bad(`["192.0.2.10"]`, `null`), CodeInternal},
+		"good":                  {ok, CodeSuccess},
+		"a refusal":             {`{"v":1,"code":"tailscale_daemon_unreachable"}`, CodeTailscaleDaemonUnreachable},
+		"rate":                  {`{"v":1,"code":"rate_limited","retry_after_s":2}`, CodeRateLimited},
+		"an unknown code":       {`{"v":1,"code":"something"}`, CodeInternal},
+		"success alone":         {`{"v":1,"code":"success"}`, CodeInternal},
+		"refusal and member":    {bad(`"success"`, `"job_failed"`), CodeInternal},
+		"an extra member":       {bad(`"health":["a notice"]`, `"health":[],"peers":[]`), CodeInternal},
+		"a missing member":      {bad(`,"node":"device-a"`, ""), CodeInternal},
+		"not an address":        {bad("192.0.2.10", "device-b"), CodeInternal},
+		"a control sign":        {bad("device-a", `a\u001bb`), CodeInternal},
+		"five notices":          {bad(`["a notice"]`, `["a","b","c","d","e"]`), CodeInternal},
+		"null addresses":        {bad(`["192.0.2.10"]`, `null`), CodeInternal},
+		"an address, connected": {bad(`"login_url":""`, `"login_url":"https://login.tailscale.com/a/0123456789abc"`), CodeInternal},
 	} {
 		f := newFakeBroker(t, answering(c.answer+"\n"))
 		s, code := client(f.path).TailscaleStatus(context.Background(), hostCID)

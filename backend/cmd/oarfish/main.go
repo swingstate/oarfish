@@ -321,7 +321,7 @@ func newPluginHost(broker *brokerclient.Client, svc *services.Manager, res detec
 	}
 	var plugins *pluginhost.Host
 	objects := hostobject.New(hostobject.Config{
-		Broker: broker, Packages: broker, Inventory: inventory, Table: host.Product, NewCID: newCorrelationID,
+		Broker: broker, Packages: broker, Control: broker, Inventory: inventory, Table: host.Product, NewCID: newCorrelationID,
 		Changed: func(ref string) { plugins.Forget(ref) },
 		Refresh: func() {
 			svc.InvalidateUnitFiles()

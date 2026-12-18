@@ -167,6 +167,7 @@ Example for Tailscale (the content is G9.0's; it shows the shape only):
   "capabilities": [
     { "id": "host.read:network", "reason_key": "plg.tailscale.why.host" },
     { "id": "package.install:tailscale", "reason_key": "plg.tailscale.why.package" },
+    { "id": "package.remove:tailscale", "reason_key": "plg.tailscale.why.remove" },
     { "id": "tailscale.read", "reason_key": "plg.tailscale.why.read" },
     { "id": "tailscale.control", "reason_key": "plg.tailscale.why.control" }
   ],

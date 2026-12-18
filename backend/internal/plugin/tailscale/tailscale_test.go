@@ -47,7 +47,7 @@ func TestManifestOnlyReads(t *testing.T) {
 	for _, c := range m.Capabilities {
 		caps = append(caps, c.ID)
 	}
-	if !slices.Equal(caps, []string{"host.read:network", "tailscale.read", "package.install:tailscale", "package.remove:tailscale"}) || len(m.Packages) != 0 || m.Sandbox != "none" {
+	if !slices.Equal(caps, []string{"host.read:network", "tailscale.read", "tailscale.control", "package.install:tailscale", "package.remove:tailscale"}) || len(m.Packages) != 0 || m.Sandbox != "none" {
 		t.Fatalf("capabilities %v, packages %v, sandbox %s", caps, m.Packages, m.Sandbox)
 	}
 	if !slices.Equal(m.Platforms.Requires, []string{"systemd", "tun"}) || !slices.Equal(m.Platforms.OSAdapters, []string{"raspberry_pi_os", "ubuntu"}) {

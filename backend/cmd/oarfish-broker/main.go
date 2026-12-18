@@ -104,7 +104,10 @@ type options struct {
 	release   func() // returns memory after a hash
 	recordMax int64
 	probeWait time.Duration // how long worker.probe waits for its result
-	pollEvery time.Duration // the interval of the polls while it waits
+	// controlWait is how long login_start, up, down and logout wait: they
+	// read the state, act and, for the login, read again.
+	controlWait time.Duration
+	pollEvery   time.Duration // the interval of the polls while it waits
 
 	// The plugin system (G8.2).
 	noPluginsPath string // the emergency switch
@@ -149,6 +152,7 @@ func productionOptions() options {
 		release:         debug.FreeOSMemory,
 		recordMax:       recordMaxSize,
 		probeWait:       probeWait,
+		controlWait:     controlWait,
 		pollEvery:       pollEvery,
 		noPluginsPath:   noPluginsPath,
 		vendorPrograms:  []string{tailscaleProgram, tailscaleDaemon},

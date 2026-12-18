@@ -47,7 +47,9 @@ const (
 
 	workerStartDeadline = 20 * time.Second // deadline of one systemd-run call
 	probeWait           = 10 * time.Second // how long worker.probe waits for its result
-	pollEvery           = 100 * time.Millisecond
+	// controlWait is below the core's deadline of one request (25 s).
+	controlWait = 22 * time.Second
+	pollEvery   = 100 * time.Millisecond
 )
 
 // workerClass is the compiled-in description of one class: what differs between
@@ -237,7 +239,8 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	switch op {
 	case opHostProbe:
 		keys = hostProbeKeys
-	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove:
+	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove,
+		opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout:
 		keys = refusalKeys
 	case opTailscalePlan:
 		keys, limit = planResultKeys, maxStatusResultBytes
@@ -306,15 +309,18 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 			return workerResult{}, errResult
 		}
 	}
-	if op == opTailscaleStatus || op == opTailscaleUse {
+	if isTailscaleOp(op) {
 		var s *string
 		if json.Unmarshal(m["refusal"], &s) != nil || s == nil {
 			return workerResult{}, errResult
 		}
 		r.Refusal = *s
 		allowed := statusRefusals
-		if op == opTailscaleUse {
+		switch {
+		case op == opTailscaleUse:
 			allowed = useRefusals
+		case isControlOp(op):
+			allowed = controlRefusals
 		}
 		if r.Refusal != refusalNone && !slices.Contains(allowed, code(r.Refusal)) {
 			return workerResult{}, errResult
@@ -406,8 +412,8 @@ type workerRequest struct {
 	// broker's own record; the host facts the worker reads itself.
 	Action    string `json:"action,omitempty"`
 	Preflight string `json:"preflight,omitempty"` // also tailscale.use, .install, .remove
-	Managed   *bool  `json:"managed,omitempty"`
-	Plan      string `json:"plan,omitempty"` // tailscale.install
+	Managed   *bool  `json:"managed,omitempty"`   // also tailscale.login_start, .up, .down, .logout
+	Plan      string `json:"plan,omitempty"`      // tailscale.install
 }
 
 func (b *broker) requestsDir() string { return filepath.Join(b.o.stateDir, requestsDirName) }
@@ -710,7 +716,11 @@ func (b *broker) workerOp(c Caller, req request) answer {
 // when the unit has ended and there is no file, the code is
 // ended_without_result; the unit's Result= is never read.
 func (b *broker) awaitResult(req request, class workerClass, unit string) answer {
-	deadline := time.Now().Add(b.o.probeWait)
+	wait := b.o.probeWait
+	if isControlOp(req.Op) {
+		wait = b.o.controlWait
+	}
+	deadline := time.Now().Add(wait)
 	for {
 		data, found, err := b.readResult(req.CorrelationID)
 		if !found {
@@ -769,6 +779,11 @@ func (b *broker) recordWorker(req request, target string, c code) {
 		return
 	}
 	b.recordFailed(req, b.rec.add(req.Op, target, "-", c, req.CorrelationID, "-"))
+}
+
+// removeResult removes a result that holds what must not stay on the card.
+func (b *broker) removeResult(cid string) {
+	os.Remove(filepath.Join(b.resultsDir(), cid+".json"))
 }
 
 // removeRequest takes back the request of a worker that was not started.

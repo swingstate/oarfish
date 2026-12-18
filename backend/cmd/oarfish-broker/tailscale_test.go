@@ -17,7 +17,7 @@ func useLine(grant string) string {
 	return `{"v":1,"op":"tailscale.use","correlation_id":"` + testCID + `","grant":"` + grant + `","plugin":"tailscale","preflight":"` + foreignID + `"}`
 }
 
-const goodStatusMember = `{"state":"Running","tailnet":"Example Net","node":"device-a","addresses":["192.0.2.10","2001:db8::10"],"version":"1.104.6","health":[]}`
+const goodStatusMember = `{"state":"Running","tailnet":"Example Net","node":"device-a","addresses":["192.0.2.10","2001:db8::10"],"version":"1.104.6","health":[],"login_url":""}`
 
 // tailscaleResult is a result file of the worker. member "" leaves the member
 // tailscale out.

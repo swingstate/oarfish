@@ -24,6 +24,7 @@
       "ceiling": [
         "host.read:network",
         "tailscale.read",
+        "tailscale.control",
         "package.install:tailscale",
         "package.remove:tailscale"
       ],

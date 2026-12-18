@@ -84,6 +84,10 @@ var catalogue = []catalogueOp{
 	{Name: opTailscaleInstall, Version: 1, Class: classPackages, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opTailscaleRemove, Version: 1, Class: classPackages, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opOperationStatus, Version: 1, Class: classBroker, Risk: riskLow, Proof: proofSession},
+	{Name: opTailscaleLogin, Version: 1, Class: classTailscale, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opTailscaleUp, Version: 1, Class: classTailscale, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opTailscaleDown, Version: 1, Class: classTailscale, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opTailscaleLogout, Version: 1, Class: classTailscale, Risk: riskMedium, Proof: proofAdmin},
 }
 
 // catalogueNames is the list of operation names that status answers.

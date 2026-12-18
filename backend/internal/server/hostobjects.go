@@ -12,17 +12,19 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/pluginhost"
 )
 
-// HostObjects is what the two routes of a host object need (ADR 0015 P10 H3
-// and H4, G9.1). *hostobject.Source implements it.
+// HostObjects is what the routes of a host object need (ADR 0015 P10 H3 and
+// H4; ADR 0016 T2, T3). *hostobject.Source implements it.
 type HostObjects interface {
 	Object(ctx context.Context, ref string) (host.Object, bool)
 	Use(ctx context.Context, ref, preflight, grant, cid string) brokerclient.Code
 	Package(ctx context.Context, ref string, action brokerclient.PackageAction, plan, preflight, grant, cid string) brokerclient.Code
 	Operation(ctx context.Context, ref, operation, cid string) (brokerclient.Operation, brokerclient.Code)
+	Control(ctx context.Context, ref string, action brokerclient.TailscaleAction, grant, cid string) brokerclient.Code
+	Status(ctx context.Context) (brokerclient.TailscaleStatus, brokerclient.Code)
 }
 
-// WithHostObjects enables the routes of a host object: object, use, package
-// and operation under /api/v1/plugins. Without it they answer 503.
+// WithHostObjects enables the routes of a host object: object, use, package,
+// operation and control under /api/v1/plugins. Without it they answer 503.
 func WithHostObjects(h HostObjects) Option { return func(c *config) { c.objects = h } }
 
 type objectResponse struct {

@@ -113,6 +113,9 @@ var productCapabilities = []Capability{
 	{ID: "package.remove", Param: ParamPackage, Privileged: true},
 	// G9.1 (ADR 0016 T2): the status read of Tailscale, through the broker.
 	{ID: "tailscale.read", Read: true},
+	// G9.2: sign in and out, connect and disconnect. The core's dialogs start
+	// each of them; no call of a plugin does.
+	{ID: "tailscale.control", Privileged: true},
 }
 
 // productPackages is the package table: the one package of G9.2 (ADR 0016

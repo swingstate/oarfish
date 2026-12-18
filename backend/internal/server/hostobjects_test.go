@@ -27,6 +27,25 @@ type fakeObjects struct {
 	state         string
 	operation     brokerclient.Operation
 	operationCode brokerclient.Code
+
+	controls    []string
+	status      brokerclient.TailscaleStatus
+	statusCode  brokerclient.Code
+	statusReads int
+}
+
+func (f *fakeObjects) Control(_ context.Context, ref string, action brokerclient.TailscaleAction, grant, _ string) brokerclient.Code {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.controls = append(f.controls, strings.Join([]string{ref, string(action), grant}, " "))
+	return f.code
+}
+
+func (f *fakeObjects) Status(context.Context) (brokerclient.TailscaleStatus, brokerclient.Code) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.statusReads++
+	return f.status, f.statusCode
 }
 
 func (f *fakeObjects) Object(_ context.Context, ref string) (host.Object, bool) {

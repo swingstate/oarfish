@@ -115,6 +115,13 @@ const (
 	TailscaleInstalled Action = "tailscale_installed"
 	TailscaleRemoved   Action = "tailscale_removed"
 	TailscaleFailed    Action = "tailscale_failed"
+	// Sign-in and control of Tailscale. tailscale_connected is written when
+	// the state first says connected after a sign-in or a connect. Nothing of
+	// an address or a name is in a record.
+	TailscaleLoginStarted Action = "tailscale_login_started"
+	TailscaleConnected    Action = "tailscale_connected"
+	TailscaleDisconnected Action = "tailscale_disconnected"
+	TailscaleLoggedOut    Action = "tailscale_logged_out"
 )
 
 // Target is what the action was about. The set is closed.
@@ -369,7 +376,8 @@ var (
 		SettingChanged: true, SettingConfirmed: true, SettingRolledBack: true,
 		PluginInstalled: true, PluginApproved: true, PluginRevoked: true, PluginActivated: true,
 		PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
-		HostUseConfirmed: true, TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true}
+		HostUseConfirmed: true, TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
+		TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true}
 	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
@@ -479,7 +487,8 @@ func (e Event) validTarget() bool {
 
 var pluginActions = map[Action]bool{PluginInstalled: true, PluginApproved: true, PluginRevoked: true,
 	PluginActivated: true, PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
-	TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true}
+	TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
+	TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true}
 
 func (e Event) validate() error {
 	if !actions[e.Action] || !e.validTarget() || !results[e.Result] ||

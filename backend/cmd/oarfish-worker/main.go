@@ -68,7 +68,8 @@ var classes = []string{"packages", "hostread", "netread", "tailscale"}
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
 var operations = map[string]string{"worker.probe": "hostread", "host.probe": "hostread",
-	"tailscale.status": "tailscale", "tailscale.use": "tailscale",
+	"tailscale.status": "tailscale", "tailscale.use": "tailscale", "tailscale.login_start": "tailscale",
+	"tailscale.up": "tailscale", "tailscale.down": "tailscale", "tailscale.logout": "tailscale",
 	"tailscale.plan": "packages", "tailscale.install": "packages", "tailscale.remove": "packages"}
 
 func main() {
@@ -109,6 +110,9 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		res.Refusal, res.Tailscale = &refusal, st
 	case "tailscale.use":
 		refusal := ts.use(req.Preflight)
+		res.Refusal = &refusal
+	case "tailscale.login_start", "tailscale.up", "tailscale.down", "tailscale.logout":
+		refusal := ts.control(req.Op, *req.Managed)
 		res.Refusal = &refusal
 	case "tailscale.plan", "tailscale.install", "tailscale.remove":
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
@@ -159,8 +163,8 @@ func phaseWriter(dir, cid string) func(string) {
 	}
 }
 
-// request is the file of the broker. Action and Managed belong to host.probe
-// only; Preflight to host.probe, tailscale.use, .install and .remove; Plan to
+// request is the file of the broker. Action belongs to host.probe only, Managed
+// to it and to login_start, up, down and logout; Preflight to host.probe, tailscale.use, .install and .remove; Plan to
 // tailscale.install.
 type request struct {
 	V             int    `json:"v"`
@@ -270,8 +274,9 @@ func readRequest(path, cid string) (request, time.Time, error) {
 	// tailscale.use, .install and .remove have the preflight id, .install the
 	// plan id too.
 	probe := r.Op == "host.probe"
+	control := r.Op == "tailscale.login_start" || r.Op == "tailscale.up" || r.Op == "tailscale.down" || r.Op == "tailscale.logout"
 	switch {
-	case (r.Action != "") != probe, (r.Managed != nil) != probe,
+	case (r.Action != "") != probe, (r.Managed != nil) != (probe || control),
 		(r.Preflight != "") != (probe || r.Op == "tailscale.use" || r.Op == "tailscale.install" || r.Op == "tailscale.remove"),
 		(r.Plan != "") != (r.Op == "tailscale.install"):
 		return request{}, time.Time{}, errNoRequest

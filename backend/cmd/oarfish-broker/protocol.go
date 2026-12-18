@@ -90,6 +90,12 @@ var opKeys = map[string][]string{
 	opTailscaleInstall: {"v", "op", "correlation_id", "grant", "plugin", "plan", "preflight"},
 	opTailscaleRemove:  {"v", "op", "correlation_id", "grant", "plugin", "preflight"},
 	opOperationStatus:  {"v", "op", "correlation_id", "operation"},
+
+	// The control operations have no argument (ADR 0016 T2).
+	opTailscaleLogin:  {"v", "op", "correlation_id", "grant", "plugin"},
+	opTailscaleUp:     {"v", "op", "correlation_id", "grant", "plugin"},
+	opTailscaleDown:   {"v", "op", "correlation_id", "grant", "plugin"},
+	opTailscaleLogout: {"v", "op", "correlation_id", "grant", "plugin"},
 }
 
 // optionalPlugin are the operations that may carry the member plugin besides
@@ -447,6 +453,8 @@ const (
 	codeTailscaleDaemonUnreachable code = "tailscale_daemon_unreachable"
 	codeTailscaleOutputInvalid     code = "tailscale_output_invalid"
 	codeTailscaleCLIFailed         code = "tailscale_cli_failed"
+	codeTailscaleState             code = "tailscale_state" // the daemon's state does not allow it
+	codeTailscaleLoginURLInvalid   code = "tailscale_login_url_invalid"
 
 	// Package operations (ADR 0016 T2; G9.2).
 	codeOSBusy               code = "os_busy"                // another package operation or an Oarfish update runs
@@ -473,6 +481,7 @@ var allCodes = []code{
 	codeHostForeignPresent, codeHostUseNotConfirmed, codeHostNotManaged, codeHostPortInUse, codeHostProviderConflict,
 	codeHostNetworkManagerConflict, codeHostFirewallConflict, codeHostChanged, codeHostUnknown,
 	codeTailscaleNotInstalled, codeTailscaleDaemonUnreachable, codeTailscaleOutputInvalid, codeTailscaleCLIFailed,
+	codeTailscaleState, codeTailscaleLoginURLInvalid,
 	codeOSBusy, codePackageSourceUnknown, codeSourceUnreachable, codePackageKeyMismatch, codeNotEnoughSpace,
 	codePlanChanged, codePackageInstallFailed, codePartial, codeOperationNotFound,
 }

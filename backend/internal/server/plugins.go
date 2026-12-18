@@ -45,6 +45,8 @@ type pluginsAPI struct {
 	objects HostObjects
 	// running are the package operations that are followed.
 	running runningOperations
+	// connecting is the sign-in or connect whose success is not yet read.
+	connecting awaitedConnection
 }
 
 var errPluginsUnavailable = apiError{

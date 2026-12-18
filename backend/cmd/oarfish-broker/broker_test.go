@@ -657,7 +657,8 @@ func TestStatus(t *testing.T) {
 	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-3","power_requested":false,"busy":false,"catalogue_version":4,` +
 		`"operations":["worker.probe","host.probe","host.ledger","plugin.list","plugin.install","plugin.grant","plugin.revoke","plugin.activate",` +
 		`"plugin.deactivate","plugin.remove","plugin.purge","plugin.run","plugin.stop","plugin.stop_all","tailscale.status","tailscale.use",` +
-		`"tailscale.plan","tailscale.install","tailscale.remove","op.status"],"plugins_disabled":false}` + "\n"
+		`"tailscale.plan","tailscale.install","tailscale.remove","op.status",` +
+		`"tailscale.login_start","tailscale.up","tailscale.down","tailscale.logout"],"plugins_disabled":false}` + "\n"
 	if out != want {
 		t.Fatalf("status = %s, want %s", out, want)
 	}
@@ -762,6 +763,12 @@ func TestEveryCodeIsReached(t *testing.T) {
 		tr.confirmUse(t)
 		tr.answers(t, opTailscaleStatus, string(c), "")
 		note(tr.ask(t, tsStatusLine))
+	}
+	// Sign-in and control (G9.2): the worker's refusals.
+	for _, c := range controlRefusals {
+		tr := controlRig(t, hostManaged)
+		tr.answers(t, opTailscaleLogin, string(c), "")
+		note(tr.ask(t, controlLine(opTailscaleLogin, testGrant)))
 	}
 	// The package operations (G9.2): the worker's refusals are the result of
 	// the operation; an unknown operation id is its own code.

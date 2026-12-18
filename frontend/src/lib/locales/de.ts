@@ -831,8 +831,40 @@ export const deUi = {
   hostUseTitle: 'Verwendung bestätigen',
   hostUseRunning: 'Auf diesem Gerät läuft bereits {object}, das Oarfish nicht eingerichtet hat.',
   hostUseInstalled: 'Auf diesem Gerät ist bereits {object} installiert, das Oarfish nicht eingerichtet hat.',
-  hostUseText: 'Wenn Sie die Verwendung bestätigen, liest Oarfish den Zustand der Verbindung. Oarfish ändert, entfernt oder meldet dieses {object} nicht ab.',
+  hostUseText: 'Wenn Sie die Verwendung bestätigen, liest Oarfish den Zustand der Verbindung und kann sie verbinden und trennen. Oarfish ändert keine Einstellungen, entfernt dieses {object} nicht und meldet es nicht ab.',
   hostUseConfirm: 'Verwendung bestätigen',
+  ctlLogin: 'Anmelden …',
+  ctlUp: 'Verbinden …',
+  ctlDown: 'Trennen …',
+  ctlLogout: 'Abmelden …',
+  ctlLoginConfirm: 'Anmelden',
+  ctlUpConfirm: 'Verbinden',
+  ctlDownConfirm: 'Trennen',
+  ctlLogoutConfirm: 'Abmelden',
+  ctlLoginTitle: '{object} anmelden',
+  ctlUpTitle: '{object} verbinden',
+  ctlDownTitle: '{object} trennen',
+  ctlLogoutTitle: 'Von {object} abmelden',
+  ctlLoginJoin: 'Dieses Gerät wird Teil eines Tailnets. Wer sich mit der folgenden Adresse anmeldet, bestimmt, zu welchem Tailnet es gehört. Geräte in diesem Tailnet können es erreichen, sobald Sie das erlauben.',
+  ctlSettings: 'Oarfish setzt dabei seine Einstellungen. Aus dem Tailnet ist am Gerät nichts erreichbar. Namensauflösung, Wege und Firewall des Geräts bleiben unverändert. {object} erlaubt keine Anmeldung per SSH und leitet keinen Verkehr anderer Geräte weiter. Anders gesetzte Einstellungen von {object} werden zurückgesetzt.',
+  ctlInstalled: 'Installiert: {object} {version}',
+  ctlUpText: 'Das Gerät verbindet sich mit dem Tailnet, an dem es angemeldet ist.',
+  ctlUpKeeps: 'Oarfish verbindet mit den vorhandenen Einstellungen und ändert keine.',
+  ctlDownText: 'Die Verbindung über {object} endet. Was darüber läuft, bricht ab, auch Ihr eigener Zugriff. Die Anmeldung bleibt erhalten.',
+  ctlLogoutText: 'Das Gerät wird abgemeldet und verlässt das Tailnet. Was darüber läuft, bricht ab, auch Ihr eigener Zugriff.',
+  ctlListed: 'Nach einer Abmeldung bleibt das Gerät in der Verwaltung Ihres Tailnets aufgeführt. Dort können nur Sie es entfernen, Oarfish kann das nicht.',
+  ctlLoginOpen: 'Anmeldung offen',
+  ctlLoginText: 'Öffnen Sie die Adresse hier oder auf einem anderen Gerät und melden Sie sich an. Oarfish zeigt danach den neuen Zustand.',
+  ctlLoginLink: 'Adresse zur Anmeldung',
+  ctlLoginHost: 'Die Adresse führt zu {host}.',
+  ctlLoginWaiting: 'Die Adresse wird geholt …',
+  ctlLeaveText: 'Zur Anmeldung bei {object} geht es auf diese Adresse:',
+  ctlExpired: 'Die Anmeldung ist abgelaufen. Starten Sie sie neu.',
+  ctlConnected: 'Verbunden.',
+  ctlConnecting: 'Die Verbindung wird aufgebaut.',
+  ctlDisconnected: 'Getrennt.',
+  ctlLoggedOut: 'Abgemeldet.',
+  ctlLogoutFirst: 'Zuerst abmelden',
   pkgInstallButton: '{object} installieren …',
   pkgRemoveButton: '{object} entfernen …',
   pkgInstallTitle: '{object} installieren',
@@ -1099,11 +1131,31 @@ export const deApi = {
   'auditAction.host_use_confirmed': 'Nutzung eines Systemobjekts bestätigt',
   'auditAction.tailscale_installed': 'Tailscale installiert',
   'auditAction.tailscale_removed': 'Tailscale entfernt',
+  'auditAction.tailscale_login_started': 'Tailscale-Anmeldung begonnen',
+  'auditAction.tailscale_connected': 'Tailscale verbunden',
+  'auditAction.tailscale_disconnected': 'Tailscale getrennt',
+  'auditAction.tailscale_logged_out': 'Von Tailscale abgemeldet',
   'auditAction.tailscale_failed': 'Tailscale-Vorgang fehlgeschlagen',
   'auditTarget.plugin': 'Erweiterung {id}',
   'auditTarget.host': 'Systemobjekt {kind} {ref}',
   // The refusals of the host preflight (ADR 0015 P10 H4 rule 5). {object}
   // is the name of the object as the page shows it.
+  'hostErr.tailscale_state':
+    'Der Zustand von {object} lässt das nicht zu. Laden Sie die Seite neu.',
+  'hostErr.tailscale_login_url_invalid':
+    '{object} hat eine Adresse zur Anmeldung in unbekannter Form geliefert. Oarfish zeigt sie nicht.',
+  'hostErr.tailscale_cli_failed':
+    'Das Programm von {object} hat den Auftrag nicht ausgeführt. Versuchen Sie es in einer Minute erneut.',
+  'hostErr.tailscale_daemon_unreachable':
+    'Der Dienst von {object} antwortet nicht. Prüfen Sie auf der Seite Aktivität, ob er läuft.',
+  'hostErr.tailscale_output_invalid':
+    'Die Antwort von {object} hat eine unbekannte Form. Prüfen Sie, ob es ein Update für Oarfish gibt.',
+  'hostErr.tailscale_not_installed':
+    'Das Programm von {object} wurde nicht gefunden.',
+  'hostErr.capability_not_granted':
+    'Die Erweiterung hat dafür keine Freigabe. Geben Sie sie auf der Seite Erweiterungen frei.',
+  'hostErr.timeout':
+    '{object} hat nicht rechtzeitig geantwortet. Laden Sie die Seite in einer Minute neu.',
   'hostErr.host_foreign_present':
     '{object} ist schon vorhanden und wurde nicht von Oarfish eingerichtet. Prüfen Sie, wer es nutzt, bevor Sie fortfahren.',
   'hostErr.host_use_not_confirmed':

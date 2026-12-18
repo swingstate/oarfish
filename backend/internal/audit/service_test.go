@@ -42,7 +42,8 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		"plugin_installed", "plugin_approved", "plugin_revoked", "plugin_activated", "plugin_deactivated",
 		"plugin_removed", "plugin_data_deleted", "plugin_failed", "host_use_confirmed",
 		// ADR 0009 A13, G9.2: the package of Tailscale
-		"tailscale_installed", "tailscale_removed", "tailscale_failed")
+		"tailscale_installed", "tailscale_removed", "tailscale_failed",
+		"tailscale_login_started", "tailscale_connected", "tailscale_disconnected", "tailscale_logged_out")
 	if got := keys(actions); !slices.Equal(got, wantActions) {
 		t.Errorf("actions %v\nwant %v", got, wantActions)
 	}

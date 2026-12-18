@@ -27,6 +27,8 @@ type broker struct {
 	runs    []time.Time // the rate window of plugin.run (G8.2)
 	// lastStatus is the last accepted tailscale.status (G9.1).
 	lastStatus time.Time
+	// controlAt is the last accepted start of each control operation (G9.2).
+	controlAt map[string]time.Time
 	// packageAt is the last accepted start of each package operation (G9.2);
 	// opMu guards operation.json.
 	packageAt map[string]time.Time

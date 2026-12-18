@@ -203,6 +203,12 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/plugins/operation": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: false, handle: pl.operation},
 		}},
+		// The page asks while a login is open: that does not keep the session
+		// alive.
+		"/api/v1/plugins/control": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodGet:  {access: needsSession, activity: false, handle: pl.controlState},
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.control},
+		}},
 		"/api/v1/events": {target: audit.TargetEvents, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, handle: func(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 				handleEvents(w, r, cfg, s)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/netip"
+	"regexp"
 	"slices"
 	"unicode"
 	"unicode/utf8"
@@ -34,6 +35,8 @@ const (
 	CodeTailscaleDaemonUnreachable Code = "tailscale_daemon_unreachable"
 	CodeTailscaleOutputInvalid     Code = "tailscale_output_invalid"
 	CodeTailscaleCLIFailed         Code = "tailscale_cli_failed"
+	CodeTailscaleState             Code = "tailscale_state"
+	CodeTailscaleLoginURLInvalid   Code = "tailscale_login_url_invalid"
 )
 
 // TailscaleCodes is the closed set of an answer to the operations of
@@ -43,10 +46,13 @@ var TailscaleCodes = []Code{
 	CodePluginInactive, CodeCapabilityNotGranted, CodePlatformNotAllowed, CodeAdminRequired, CodeJobFailed, CodeTimeout,
 	CodeInternal, CodeOperationUnknown, CodeEndedWithoutResult, CodeResultInvalid, CodeHostChanged, CodeHostUnknown,
 	CodeHostUseNotConfirmed, CodeTailscaleNotInstalled, CodeTailscaleDaemonUnreachable, CodeTailscaleOutputInvalid,
-	CodeTailscaleCLIFailed,
+	CodeTailscaleCLIFailed, CodeTailscaleState, CodeTailscaleLoginURLInvalid, CodeHostNotManaged, CodeOSBusy,
 }
 
 var tailscaleCodeSet = setOf(TailscaleCodes)
+
+// loginURLForm is the only login address accepted from the broker.
+var loginURLForm = regexp.MustCompile(`^https://login\.tailscale\.com/a/[A-Za-z0-9]{12,32}$`)
 
 // LedgerRow is one entry of host.ledger, without what the core does not use.
 type LedgerRow struct {
@@ -65,6 +71,10 @@ type TailscaleStatus struct {
 	Addresses []string `json:"addresses"`
 	Version   string   `json:"version"`
 	Health    []string `json:"health"`
+	// LoginURL is the address of an open login, empty without one. It is
+	// shown to the signed-in person only and is never logged or handed to a
+	// plugin (ADR 0016 T3).
+	LoginURL string `json:"login_url"`
 }
 
 // HostAPI is what the core needs of the broker for a host object.
@@ -174,15 +184,16 @@ func (c *Client) TailscaleStatus(ctx context.Context, cid string) (TailscaleStat
 // decodeTailscale checks the member tailscale again: the bounds of the broker.
 func decodeTailscale(raw json.RawMessage) (TailscaleStatus, bool) {
 	var s TailscaleStatus
-	m, ok := strictMembers(raw, []string{"state", "tailnet", "node", "addresses", "version", "health"})
-	if !ok || len(m) != 6 || json.Unmarshal(raw, &s) != nil {
+	m, ok := strictMembers(raw, []string{"state", "tailnet", "node", "addresses", "version", "health", "login_url"})
+	if !ok || len(m) != 7 || json.Unmarshal(raw, &s) != nil {
 		return TailscaleStatus{}, false
 	}
 	text := func(v string, most int) bool {
 		return utf8.ValidString(v) && utf8.RuneCountInString(v) <= most && !slices.ContainsFunc([]rune(v), unicode.IsControl)
 	}
 	if !text(s.State, 32) || !text(s.Tailnet, 128) || !text(s.Node, 63) || !text(s.Version, 32) ||
-		s.Addresses == nil || len(s.Addresses) > 4 || s.Health == nil || len(s.Health) > 4 {
+		s.Addresses == nil || len(s.Addresses) > 4 || s.Health == nil || len(s.Health) > 4 ||
+		s.LoginURL != "" && (s.State != "NeedsLogin" || !loginURLForm.MatchString(s.LoginURL)) {
 		return TailscaleStatus{}, false
 	}
 	for _, a := range s.Addresses {

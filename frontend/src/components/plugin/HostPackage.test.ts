@@ -101,6 +101,28 @@ describe('installation and removal of the package (ADR 0016 T2, T9)', () => {
     expect(posts(f)).toEqual([{ id: 'tailscale', action: 'remove', plan: '', preflight }]);
   });
 
+  it('offers the sign-out first while the device is signed in (T9)', async () => {
+    adoptAdmin({ open: true, remaining_seconds: 600 });
+    const f = stub([object(managed, ['remove'])], []);
+    const inner = f.getMockImplementation()!;
+    f.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/v1/plugins/control?')) return json({ schema_version: 1, object_state: 'managed', code: 'success', state: 'Running', connected: true, actions: ['down', 'logout'] });
+      if (url === '/api/v1/plugins/control') return json({ schema_version: 1, code: 'success' });
+      return inner(url, init);
+    });
+    const onchanged = vi.fn();
+    show(onchanged);
+    await fireEvent.click(await screen.findByTestId('pkg-remove'));
+    await fireEvent.click(await screen.findByTestId('pkg-sign-out'));
+    expect(await screen.findByText(t.ctlLoggedOut)).toBeTruthy();
+    expect(screen.queryByTestId('pkg-sign-out')).toBeNull();
+    expect(screen.getByTestId('pkg-remove-confirm')).toBeTruthy();
+    const sent = f.mock.calls.filter((c) => c[0] === '/api/v1/plugins/control').map((c) => JSON.parse(String(c[1]?.body)));
+    expect(sent).toEqual([{ id: 'tailscale', action: 'logout' }]);
+    expect(posts(f)).toHaveLength(0);
+    expect(onchanged).toHaveBeenCalledOnce();
+  });
+
   it('shows the sentence of a refusal at the start and of a failed end', async () => {
     adoptAdmin({ open: true, remaining_seconds: 600 });
     stub([object(absent, ['install'])], [done('tailscale.plan', 'source_unreachable')]);

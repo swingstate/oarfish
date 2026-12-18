@@ -48,6 +48,10 @@ func TestHostCalls(t *testing.T) {
 	if !ok || len(b.Manifest) == 0 {
 		t.Fatal("no manifest")
 	}
+	// Sign-in and control are the core's: the plugin has no call for them.
+	if len(calls) != 2 {
+		t.Errorf("%d calls", len(calls))
+	}
 	for name, c := range calls {
 		if c.Changing {
 			t.Errorf("%s changes something", name)

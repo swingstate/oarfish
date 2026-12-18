@@ -29,7 +29,10 @@ type Config struct {
 	Broker brokerclient.HostAPI
 	// Packages installs and removes the package of Tailscale; nil leaves the
 	// two buttons without an effect.
-	Packages  brokerclient.PackageAPI
+	Packages brokerclient.PackageAPI
+	// Control signs in and out, connects and disconnects; nil leaves the
+	// buttons without an effect.
+	Control   brokerclient.ControlAPI
 	Inventory Inventory
 	Table     []host.Software
 	NewCID    func() string
@@ -55,6 +58,7 @@ type Source struct {
 	status     brokerclient.TailscaleStatus
 	statusCode brokerclient.Code
 	statusAt   time.Time
+	lastState  string // the state word of the last successful read
 }
 
 // New returns a source.
@@ -112,19 +116,33 @@ func (s *Source) Object(ctx context.Context, ref string) (host.Object, bool) {
 	return o, true
 }
 
-// Status reads the state of Tailscale.
+// Status reads the state of Tailscale. A state word other than that of the last
+// read is a change: a sign-in that was completed elsewhere, for one.
 func (s *Source) Status(ctx context.Context) (brokerclient.TailscaleStatus, brokerclient.Code) {
+	st, code, changed := s.readStatus(ctx)
+	if changed && s.cfg.Changed != nil {
+		s.cfg.Changed(host.RefTailscale)
+	}
+	return st, code
+}
+
+func (s *Source) readStatus(ctx context.Context) (brokerclient.TailscaleStatus, brokerclient.Code, bool) {
 	s.statusMu.Lock()
 	defer s.statusMu.Unlock()
 	if !s.statusAt.IsZero() && s.cfg.Now().Sub(s.statusAt) < keep {
-		return s.status, s.statusCode
+		return s.status, s.statusCode, false
 	}
 	if s.cfg.Broker == nil || !s.cfg.Broker.Available() {
-		return brokerclient.TailscaleStatus{}, brokerclient.CodeUnavailable
+		return brokerclient.TailscaleStatus{}, brokerclient.CodeUnavailable, false
 	}
 	st, code := s.cfg.Broker.TailscaleStatus(ctx, s.cfg.NewCID())
 	s.status, s.statusCode, s.statusAt = st, code, s.cfg.Now()
-	return st, code
+	changed := false
+	if code == brokerclient.CodeSuccess {
+		changed = s.lastState != "" && s.lastState != st.State
+		s.lastState = st.State
+	}
+	return st, code, changed
 }
 
 // Use records the confirmed use of the foreign object ref. preflight is the id
@@ -207,6 +225,33 @@ func (s *Source) refresh() {
 	if s.cfg.Refresh != nil {
 		s.cfg.Refresh()
 	}
+}
+
+// Control runs one of login_start, up, down and logout. A daemon Oarfish set up
+// takes all four, one it only uses connects and disconnects; the broker decides
+// again from its ledger.
+func (s *Source) Control(ctx context.Context, ref string, action brokerclient.TailscaleAction, grant, cid string) brokerclient.Code {
+	s.forget()
+	o, ok := s.Object(ctx, ref)
+	own := action == brokerclient.TailscaleLogin || action == brokerclient.TailscaleLogout
+	switch {
+	case !ok || ref != host.RefTailscale:
+		return brokerclient.CodeBadRequest
+	case o.State == host.HostUnknown:
+		return brokerclient.CodeHostUnknown
+	case own && o.State != host.HostManaged:
+		return brokerclient.CodeHostNotManaged
+	case o.State != host.HostManaged && o.State != host.HostInUse:
+		return brokerclient.CodeHostUseNotConfirmed
+	case s.cfg.Control == nil || !s.cfg.Control.Available():
+		return brokerclient.CodeUnavailable
+	}
+	code := s.cfg.Control.TailscaleControl(ctx, action, grant, cid)
+	s.forget()
+	if s.cfg.Changed != nil {
+		s.cfg.Changed(ref)
+	}
+	return code
 }
 
 // forget drops what was read.

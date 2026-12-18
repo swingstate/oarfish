@@ -211,7 +211,7 @@ func TestTailscaleResults(t *testing.T) {
 	v, _ := fakeVendor(t, `{"BackendState":"Stopped","Version":"1.2.3"}`, "")
 	preflight := preflightID("package", "tailscale", "foreign")
 	for _, c := range []struct{ op, extra, want string }{
-		{"tailscale.status", "", `"refusal":"none","tailscale":{"state":"Stopped","tailnet":"","node":"","addresses":[],"version":"1.2.3","health":[]}}`},
+		{"tailscale.status", "", `"refusal":"none","tailscale":{"state":"Stopped","tailnet":"","node":"","addresses":[],"version":"1.2.3","health":[],"login_url":""}}`},
 		{"tailscale.use", `,"preflight":"` + preflight + `"`, `"refusal":"none"}`},
 	} {
 		dir := rig(t)
@@ -229,6 +229,9 @@ func TestTailscaleResults(t *testing.T) {
 		`{"v":1,"op":"tailscale.status","class":"tailscale","correlation_id":"` + testCID + `","preflight":"` + preflight + `"}`,
 		`{"v":1,"op":"tailscale.use","class":"tailscale","correlation_id":"` + testCID + `"}`,
 		`{"v":1,"op":"tailscale.use","class":"tailscale","correlation_id":"` + testCID + `","preflight":"` + preflight + `","action":"claim"}`,
+		`{"v":1,"op":"tailscale.up","class":"tailscale","correlation_id":"` + testCID + `"}`,
+		`{"v":1,"op":"tailscale.status","class":"tailscale","correlation_id":"` + testCID + `","managed":true}`,
+		`{"v":1,"op":"tailscale.down","class":"tailscale","correlation_id":"` + testCID + `","managed":true,"preflight":"` + preflight + `"}`,
 	} {
 		dir := rig(t)
 		putRequest(t, dir, testCID, body, 0o600)

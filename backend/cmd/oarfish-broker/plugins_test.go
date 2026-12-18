@@ -120,7 +120,7 @@ func TestPluginTableFileEqualsCode(t *testing.T) {
 // own package and one host for a link.
 func TestPluginTableForm(t *testing.T) {
 	if len(pluginTable) != 2 || pluginTable[0].ID != "probe" || !slices.Equal(pluginTable[0].Ceiling, []string{"system.read"}) || pluginTable[0].Sandbox != sandboxNone ||
-		pluginTable[1].ID != "tailscale" || !slices.Equal(pluginTable[1].Ceiling, []string{"host.read:network", "tailscale.read", "package.install:tailscale", "package.remove:tailscale"}) || pluginTable[1].Sandbox != sandboxNone ||
+		pluginTable[1].ID != "tailscale" || !slices.Equal(pluginTable[1].Ceiling, []string{"host.read:network", "tailscale.read", "tailscale.control", "package.install:tailscale", "package.remove:tailscale"}) || pluginTable[1].Sandbox != sandboxNone ||
 		len(pluginTable[0].LinkHosts) != 0 || !slices.Equal(pluginTable[1].LinkHosts, []string{"login.tailscale.com"}) {
 		t.Fatalf("table %+v", pluginTable)
 	}
@@ -132,7 +132,7 @@ func TestPluginTableForm(t *testing.T) {
 			if !validCapabilityForm(c) {
 				t.Errorf("%s: capability %q", p.ID, c)
 			}
-			for _, never := range []string{"tailscale.control", "package.", "container.", "ai.", "files.", "admin.", "system.power", "os.", "network.routes.write", "plugin.", "host.diagnostic"} {
+			for _, never := range []string{"package.", "container.", "ai.", "files.", "admin.", "system.power", "os.", "network.routes.write", "plugin.", "host.diagnostic"} {
 				if strings.HasPrefix(c, never) && c != capPackageInstall && c != capPackageRemove {
 					t.Errorf("%s: capability %q is not for a plugin of G8", p.ID, c)
 				}

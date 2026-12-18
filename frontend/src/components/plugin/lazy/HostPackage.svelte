@@ -5,10 +5,12 @@
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, has, t } from '../../../lib/i18n';
   import {
+    fetchControl,
     fetchHostObject,
     fetchPackageOperation,
     pluginErrorKey,
     pluginName,
+    sendControl,
     startPackage,
     type HostObject,
     type PackageOperation,
@@ -31,6 +33,10 @@
   let object = $state<HostObject | null>(null);
   let planned = $state<PackagePlan | null>(null);
   let removing = $state(false);
+  // Signed in: the dialog of the removal first offers the sign-out (T9).
+  let signedIn = $state(false);
+  let signedOut = $state(false);
+  let signOutError = $state<string | null>(null);
   let busy = $state(false);
   let running = $state(false);
   let step = $state<PackageOperation | null>(null);
@@ -99,6 +105,33 @@
     if (r.value.name !== 'tailscale.plan') onchanged();
   }
 
+  async function openRemove(): Promise<void> {
+    signedIn = false;
+    signedOut = false;
+    signOutError = null;
+    removing = true;
+    const r = await fetchControl(plugin.id);
+    if (alive && r.ok) signedIn = r.value.actions.includes('logout');
+  }
+
+  async function signOut(): Promise<void> {
+    busy = true;
+    signOutError = null;
+    const r = await withAdmin(
+      () => sendControl(plugin.id, 'logout'),
+      (x) => !x.ok && x.code === 'admin_required',
+    );
+    busy = false;
+    if (r === null || !alive) return;
+    if (!r.ok) {
+      signOutError = errorText(r.code);
+      return;
+    }
+    signedIn = false;
+    signedOut = true;
+    onchanged();
+  }
+
   async function start(action: 'plan' | 'install' | 'remove', plan = ''): Promise<void> {
     if (!object) return;
     const preflight = object.preflight;
@@ -133,7 +166,7 @@
       <button type="button" class="primary" disabled={busy} onclick={() => void start('plan')} data-testid="pkg-install">{fmt('pkgInstallButton', { object: name })}</button>
     {/if}
     {#if object.actions.includes('remove')}
-      <button type="button" disabled={busy} onclick={() => (removing = true)} data-testid="pkg-remove">{fmt('pkgRemoveButton', { object: name })}</button>
+      <button type="button" disabled={busy} onclick={() => void openRemove()} data-testid="pkg-remove">{fmt('pkgRemoveButton', { object: name })}</button>
     {/if}
   </div>
 {/if}
@@ -170,6 +203,17 @@
     {#each ['pkgRemoveText', 'pkgRemoveKeeps', 'pkgRemoveMasked'] as key (key)}
       <p>{fmt(key, { object: name })}</p>
     {/each}
+    {#if signedIn}
+      <div class="buttons">
+        <button type="button" disabled={busy} onclick={() => void signOut()} data-testid="pkg-sign-out">{t.ctlLogoutFirst}</button>
+      </div>
+    {/if}
+    {#if signedOut}
+      <p role="status">{t.ctlLoggedOut}</p>
+    {/if}
+    {#if signOutError}
+      <Notice tone="critical" role="alert"><p>{signOutError}</p></Notice>
+    {/if}
     <p>{t.plgDialogAdmin}</p>
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void start('remove')} data-testid="pkg-remove-confirm">{t.pkgRemoveConfirm}</button>

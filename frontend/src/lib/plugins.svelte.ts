@@ -405,6 +405,50 @@ export async function fetchPackageOperation(id: string, operation: string, fetch
     : { ok: false, code: 'shape', retryAfter: null };
 }
 
+/** Sign-in and control of Tailscale (ADR 0016 T2, T3). */
+export type ControlAction = 'login_start' | 'up' | 'down' | 'logout';
+
+export interface ControlState {
+  object_state: string;
+  /** success when the daemon's state was read. */
+  code?: string;
+  state?: string;
+  /** The daemon runs and has an address. */
+  connected: boolean;
+  /** The address of an open sign-in, for the signed-in person only. */
+  login_url?: string;
+  actions: ControlAction[];
+}
+
+const controlActions: readonly string[] = ['login_start', 'up', 'down', 'logout'];
+// The one form of a sign-in address; the root side and the service check it too.
+const loginAddress = /^https:\/\/login\.tailscale\.com\/a\/[A-Za-z0-9]{12,32}$/;
+
+export async function fetchControl(id: string, fetchFn: typeof fetch = fetch): Promise<Fetched<ControlState>> {
+  const r = await getJSON('/api/v1/plugins/control?id=' + encodeURIComponent(id), fetchFn, 15000);
+  if (!r.ok) return r;
+  const b = isObj(r.body) ? r.body : null;
+  if (!b || typeof b.object_state !== 'string' || !Array.isArray(b.actions)) return { ok: false, code: 'shape', retryAfter: null };
+  return {
+    ok: true,
+    value: {
+      object_state: b.object_state,
+      code: typeof b.code === 'string' ? b.code : undefined,
+      state: typeof b.state === 'string' ? b.state : undefined,
+      connected: b.connected === true,
+      login_url: typeof b.login_url === 'string' && loginAddress.test(b.login_url) ? b.login_url : undefined,
+      actions: b.actions.filter((x): x is ControlAction => typeof x === 'string' && controlActions.includes(x)),
+    },
+  };
+}
+
+/** Signs in or out, connects or disconnects; it needs the administration mode. */
+export async function sendControl(id: string, action: ControlAction, fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
+  const r = await postJSON('/api/v1/plugins/control', { id, action }, fetchFn, 30000);
+  if (!r.ok) return r;
+  return isObj(r.body) && typeof r.body.code === 'string' ? { ok: true, value: r.body.code } : { ok: false, code: 'shape', retryAfter: null };
+}
+
 /** Same-origin address of a link_internal: a core page id, or a view of the same plugin. */
 export function internalHref(pluginId: string, e: Elem, corePath: (page: string) => string | null): string | null {
   if (e.view) return `#/x/${pluginId}/${e.view}`;

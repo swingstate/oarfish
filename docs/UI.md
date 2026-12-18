@@ -1425,7 +1425,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `hostUseTitle` | Verwendung bestätigen | Confirm use |
 | `hostUseRunning` | Auf diesem Gerät läuft bereits {object}, das Oarfish nicht eingerichtet hat. | {object} is already running on this device, and Oarfish did not set it up. |
 | `hostUseInstalled` | Auf diesem Gerät ist bereits {object} installiert, das Oarfish nicht eingerichtet hat. | {object} is already installed on this device, and Oarfish did not set it up. |
-| `hostUseText` | Wenn Sie die Verwendung bestätigen, liest Oarfish den Zustand der Verbindung. Oarfish ändert, entfernt oder meldet dieses {object} nicht ab. | If you confirm the use, Oarfish reads the state of the connection. Oarfish does not change, remove or sign out this {object}. |
+| `hostUseText` | Wenn Sie die Verwendung bestätigen, liest Oarfish den Zustand der Verbindung und kann sie verbinden und trennen. Oarfish ändert keine Einstellungen, entfernt dieses {object} nicht und meldet es nicht ab. | If you confirm the use, Oarfish reads the state of the connection and can connect and disconnect it. Oarfish changes no settings, does not remove this {object} and does not sign it out. |
 | `hostUseConfirm` | Verwendung bestätigen | Confirm use |
 | `pkgInstallButton` | {object} installieren … | Install {object} … |
 | `pkgRemoveButton` | {object} entfernen … | Remove {object} … |
@@ -1457,6 +1457,38 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pkgRemoveConfirm` | Entfernen | Remove |
 | `pkgInstalled` | {object} ist installiert. | {object} is installed. |
 | `pkgRemoved` | {object} ist entfernt. | {object} is removed. |
+| `ctlLogin` | Anmelden … | Sign in … |
+| `ctlUp` | Verbinden … | Connect … |
+| `ctlDown` | Trennen … | Disconnect … |
+| `ctlLogout` | Abmelden … | Sign out … |
+| `ctlLoginConfirm` | Anmelden | Sign in |
+| `ctlUpConfirm` | Verbinden | Connect |
+| `ctlDownConfirm` | Trennen | Disconnect |
+| `ctlLogoutConfirm` | Abmelden | Sign out |
+| `ctlLoginTitle` | {object} anmelden | Sign in to {object} |
+| `ctlUpTitle` | {object} verbinden | Connect {object} |
+| `ctlDownTitle` | {object} trennen | Disconnect {object} |
+| `ctlLogoutTitle` | Von {object} abmelden | Sign out of {object} |
+| `ctlLoginJoin` | Dieses Gerät wird Teil eines Tailnets. Wer sich mit der folgenden Adresse anmeldet, bestimmt, zu welchem Tailnet es gehört. Geräte in diesem Tailnet können es erreichen, sobald Sie das erlauben. | This device becomes part of a tailnet. Whoever signs in with the following address decides which tailnet it belongs to. Devices in that tailnet can reach it once you allow it. |
+| `ctlSettings` | Oarfish setzt dabei seine Einstellungen. Aus dem Tailnet ist am Gerät nichts erreichbar. Namensauflösung, Wege und Firewall des Geräts bleiben unverändert. {object} erlaubt keine Anmeldung per SSH und leitet keinen Verkehr anderer Geräte weiter. Anders gesetzte Einstellungen von {object} werden zurückgesetzt. | Oarfish applies its own settings. Nothing on the device is reachable from the tailnet. Name resolution, routes and firewall of the device stay as they are. {object} allows no sign-in by SSH and forwards no traffic of other devices. Other settings of {object} are reset. |
+| `ctlInstalled` | Installiert: {object} {version} | Installed: {object} {version} |
+| `ctlUpText` | Das Gerät verbindet sich mit dem Tailnet, an dem es angemeldet ist. | The device connects to the tailnet it is signed in to. |
+| `ctlUpKeeps` | Oarfish verbindet mit den vorhandenen Einstellungen und ändert keine. | Oarfish connects with the existing settings and changes none. |
+| `ctlDownText` | Die Verbindung über {object} endet. Was darüber läuft, bricht ab, auch Ihr eigener Zugriff. Die Anmeldung bleibt erhalten. | The connection over {object} ends. Whatever runs over it stops, your own access too. The sign-in is kept. |
+| `ctlLogoutText` | Das Gerät wird abgemeldet und verlässt das Tailnet. Was darüber läuft, bricht ab, auch Ihr eigener Zugriff. | The device is signed out and leaves the tailnet. Whatever runs over it stops, your own access too. |
+| `ctlListed` | Nach einer Abmeldung bleibt das Gerät in der Verwaltung Ihres Tailnets aufgeführt. Dort können nur Sie es entfernen, Oarfish kann das nicht. | After a sign-out the device stays listed in the administration of your tailnet. Only you can remove it there, Oarfish cannot. |
+| `ctlLoginOpen` | Anmeldung offen | Sign-in open |
+| `ctlLoginText` | Öffnen Sie die Adresse hier oder auf einem anderen Gerät und melden Sie sich an. Oarfish zeigt danach den neuen Zustand. | Open the address here or on another device and sign in. Oarfish then shows the new state. |
+| `ctlLoginLink` | Adresse zur Anmeldung | Sign-in address |
+| `ctlLoginHost` | Die Adresse führt zu {host}. | The address leads to {host}. |
+| `ctlLoginWaiting` | Die Adresse wird geholt … | Fetching the address … |
+| `ctlLeaveText` | Zur Anmeldung bei {object} geht es auf diese Adresse: | To sign in to {object}, go to this address: |
+| `ctlExpired` | Die Anmeldung ist abgelaufen. Starten Sie sie neu. | The sign-in has expired. Start it again. |
+| `ctlConnected` | Verbunden. | Connected. |
+| `ctlConnecting` | Die Verbindung wird aufgebaut. | The connection is being set up. |
+| `ctlDisconnected` | Getrennt. | Disconnected. |
+| `ctlLoggedOut` | Abgemeldet. | Signed out. |
+| `ctlLogoutFirst` | Zuerst abmelden | Sign out first |
 | `plgNotOffered` | Nicht für dieses System angeboten: {reason} | Not offered for this system: {reason} |
 
 **Installation and removal of a plugin's software (ADR 0016 T2, T9).** Beside a plugin's section the core shows one button: "installieren …" while nothing is there, "entfernen …" for what Oarfish installed, and only where the grant names it. The installation starts with a plan (administration mode); its result is the content of the core's install dialog, which names the source, the packages, the sizes and what the software does on the device. The removal dialog names what stays. While an operation runs, the section shows the step and a progress bar and asks every two seconds, only while the page is open; a reloaded page follows the same operation. Refusals and failed ends show one sentence (`hostErr.*`). The plugin cannot word, open or start any of it.

@@ -38,6 +38,10 @@
       "reason_key": "plg.tailscale.why.status"
     },
     {
+      "id": "tailscale.control",
+      "reason_key": "plg.tailscale.why.control"
+    },
+    {
       "id": "package.install:tailscale",
       "reason_key": "plg.tailscale.why.install"
     },

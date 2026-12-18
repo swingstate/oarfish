@@ -1,5 +1,6 @@
 <script lang="ts">
   import Card from '../../Card.svelte';
+  import HostControl from './HostControl.svelte';
   import HostPackage from './HostPackage.svelte';
   import HostUse from './HostUse.svelte';
   import Part from './Part.svelte';
@@ -19,18 +20,23 @@
   let { plugin, c, page, card = false }: Props = $props();
 
   const title = $derived((c.label_key ? ptext(plugin, c.label_key) : '') || pluginName(plugin));
-  // After a confirmation the part asks for its view again.
+  // After a change the part asks for its view again. A confirmation, an
+  // installation and a removal also change what can be signed in or connected.
   let generation = $state(0);
+  let software = $state(0);
 </script>
 
 <Card id="plg-{plugin.id}-{c.point.replace('.', '-')}" {title} icon="chip" wide={!card} data-testid="plg-frame-{plugin.id}-{c.point}">
   <p class="secondary">{fmt('plgFrameLine', { name: pluginName(plugin) })}</p>
-  {#key generation}
+  {#key `${generation} ${software}`}
     <Part {plugin} query={{ id: plugin.id, point: c.point, view: c.view ?? '', page }} level={3} {card} refreshMs={card ? 60000 : undefined} />
   {/key}
   {#if c.point === 'section' && plugin.host_software?.length && plugin.state !== 'failed'}
-    <HostUse {plugin} onconfirmed={() => (generation += 1)} />
-    <HostPackage {plugin} onchanged={() => (generation += 1)} />
+    <HostUse {plugin} onconfirmed={() => (software += 1)} />
+    {#key software}
+      <HostControl {plugin} onchanged={() => (generation += 1)} />
+    {/key}
+    <HostPackage {plugin} onchanged={() => (software += 1)} />
   {/if}
 </Card>
 

@@ -1,9 +1,9 @@
 package main
 
-// tailscale.status and tailscale.use (G9.1, ADR 0016 T2 and T4), class
-// tailscale. This is the one place where the worker runs another program: the
-// vendor's, by its absolute path, with a fixed argument list and an empty
-// environment. No shell, and nothing of a request is in the list.
+// The operations of the class tailscale (ADR 0016 T2 to T4, T8): status and use
+// (G9.1), login, up, down and logout (G9.2). This is the one file that runs the
+// vendor's program: by its absolute path, with a fixed argument list and an
+// empty environment. No shell, and nothing of a request is in a list.
 //
 // Everything the program prints is untrusted input: bounded, decoded into the
 // fields of T4 by exact member name, cleaned, and everything else is left in
@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"net/netip"
 	"os"
@@ -44,13 +45,33 @@ const (
 	maxHealth       = 4
 	maxHealthRunes  = 200
 
+	// controlTimeout bounds down, logout and up; loginWait is how long the
+	// vendor's program waits in login_start before it gives up on its own. The
+	// daemon keeps the login address after that.
+	controlTimeout = 12 * time.Second
+	upTimeout      = "--timeout=10s"
+	loginTimeout   = "--timeout=5s"
+
 	// The answers of refusal.
 	refusalNone          = "none"
 	refusalNotInstalled  = "tailscale_not_installed"
 	refusalUnreachable   = "tailscale_daemon_unreachable"
 	refusalOutputInvalid = "tailscale_output_invalid"
 	refusalCLIFailed     = "tailscale_cli_failed"
+	refusalState         = "tailscale_state"
+	refusalLoginURL      = "tailscale_login_url_invalid"
 )
+
+// loginURLForm is the only login address that leaves the worker: the vendor's
+// host over https, the path of a login, and nothing else (ADR 0016 T3). The
+// broker and the core check the same form.
+var loginURLForm = regexp.MustCompile(`^https://login\.tailscale\.com/a/[A-Za-z0-9]{12,32}$`)
+
+// ownSettings is the fixed list of ADR 0016 T8 for a daemon Oarfish set up: it
+// takes no name resolution, no routes and no firewall rules from the network,
+// lets nothing on the network reach the device and makes no one an operator.
+var ownSettings = []string{"--reset", "--accept-dns=false", "--accept-routes=false", "--netfilter-mode=off",
+	"--shields-up=true", "--ssh=false", "--advertise-routes=", "--advertise-exit-node=false", "--exit-node=", "--operator="}
 
 // backendStates is the closed set of the daemon's state words.
 var backendStates = []string{"NoState", "InUseOtherUser", "NeedsLogin", "NeedsMachineAuth", "Stopped", "Starting", "Running"}
@@ -63,6 +84,11 @@ type tailscaleStatus struct {
 	Addresses []string `json:"addresses"`
 	Version   string   `json:"version"`
 	Health    []string `json:"health"`
+	// LoginURL is the address of an open login, empty without one. It is
+	// sensitive: whoever completes it decides the network the device joins.
+	LoginURL string `json:"login_url"`
+	// badLoginURL: the daemon gave an address of another form.
+	badLoginURL bool
 }
 
 // vendor is how the worker reaches the vendor's program and daemon. The
@@ -129,15 +155,8 @@ func (v vendor) status() (refusal string, st *tailscaleStatus) {
 	if !reachable(v.socket) {
 		return refusalUnreachable, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), v.timeout)
-	defer cancel()
 	out := &boundedOutput{max: maxStatusOutput}
-	cmd := exec.CommandContext(ctx, v.program, "--socket="+v.socket, "status", "--json", "--peers=false")
-	cmd.Env = []string{}
-	cmd.Dir = "/"
-	cmd.Stdout = out
-	cmd.WaitDelay = time.Second
-	err := cmd.Run()
+	err := v.run(v.timeout, out, "status", "--json", "--peers=false")
 	switch {
 	case out.over:
 		return refusalOutputInvalid, nil
@@ -149,6 +168,72 @@ func (v vendor) status() (refusal string, st *tailscaleStatus) {
 		return refusalOutputInvalid, nil
 	}
 	return refusalNone, &s
+}
+
+// run runs the vendor's program once. Standard error is discarded; standard
+// output only goes to out.
+func (v vendor) run(timeout time.Duration, out io.Writer, args ...string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, v.program, append([]string{"--socket=" + v.socket}, args...)...)
+	cmd.Env = []string{}
+	cmd.Dir = "/"
+	cmd.Stdout = out
+	cmd.WaitDelay = time.Second
+	return cmd.Run()
+}
+
+// control runs login_start, up, down or logout. managed says that Oarfish set
+// the daemon up; the broker takes it from its ledger. A daemon Oarfish only
+// uses gets the bare up and down, so that none of its settings change, and is
+// never signed in or out. Each operation first reads the daemon's state and
+// refuses one in which it makes no sense.
+func (v vendor) control(op string, managed bool) (refusal string) {
+	if !managed && op != "tailscale.up" && op != "tailscale.down" {
+		return "host_not_managed"
+	}
+	refusal, st := v.status()
+	if refusal != refusalNone {
+		return refusal
+	}
+	var states []string
+	var args []string
+	switch op {
+	case "tailscale.login_start":
+		states, args = []string{"NeedsLogin"}, append(append([]string{"up"}, ownSettings...), loginTimeout)
+	case "tailscale.up":
+		states, args = []string{"Stopped"}, []string{"up"}
+		if managed {
+			args = append(append(args, ownSettings...), upTimeout)
+		}
+	case "tailscale.down":
+		states, args = []string{"Running", "Starting", "NeedsMachineAuth"}, []string{"down"}
+	case "tailscale.logout":
+		states, args = []string{"Running", "Stopped", "Starting", "NeedsMachineAuth"}, []string{"logout"}
+	default:
+		return refusalCLIFailed
+	}
+	if !slices.Contains(states, st.State) {
+		return refusalState
+	}
+	err := v.run(controlTimeout, io.Discard, args...)
+	if op != "tailscale.login_start" {
+		if err != nil {
+			return refusalCLIFailed
+		}
+		return refusalNone
+	}
+	// The program ends with an error while the login is open: what counts is
+	// the address the daemon holds.
+	switch refusal, st = v.status(); {
+	case refusal != refusalNone:
+		return refusal
+	case st.LoginURL != "":
+		return refusalNone
+	case st.badLoginURL:
+		return refusalLoginURL
+	}
+	return refusalCLIFailed
 }
 
 // member decodes the member name of obj into dst. A missing or null member
@@ -177,19 +262,19 @@ func parseStatus(data []byte) (tailscaleStatus, bool) {
 	if json.Unmarshal(data, &top) != nil || top == nil {
 		return bad, false
 	}
-	var state, version, suffix string
+	var state, version, suffix, loginURL string
 	var self, tailnet map[string]json.RawMessage
 	var ips, health []string
 	if !member(top, "BackendState", &state) || !member(top, "Version", &version) || !member(top, "MagicDNSSuffix", &suffix) ||
 		!member(top, "Self", &self) || !member(top, "CurrentTailnet", &tailnet) ||
-		!member(top, "TailscaleIPs", &ips) || !member(top, "Health", &health) {
+		!member(top, "TailscaleIPs", &ips) || !member(top, "Health", &health) || !member(top, "AuthURL", &loginURL) {
 		return bad, false
 	}
 	var node, name string
 	if !member(self, "HostName", &node) || !member(tailnet, "Name", &name) {
 		return bad, false
 	}
-	for _, s := range append([]string{state, version, suffix, node, name}, health...) {
+	for _, s := range append([]string{state, version, suffix, node, name, loginURL}, health...) {
 		if len(s) > maxVendorString {
 			return bad, false
 		}
@@ -221,6 +306,15 @@ func parseStatus(data []byte) (tailscaleStatus, bool) {
 			continue
 		}
 		st.Health = append(st.Health, clean(text, maxHealthRunes))
+	}
+	// An address of another form is left out, not an error: the rest of the
+	// status is still true.
+	switch {
+	case state != "NeedsLogin" || loginURL == "":
+	case loginURLForm.MatchString(loginURL):
+		st.LoginURL = loginURL
+	default:
+		st.badLoginURL = true
 	}
 	return st, true
 }

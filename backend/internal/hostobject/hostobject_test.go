@@ -19,6 +19,7 @@ type fakeBroker struct {
 	useCode     brokerclient.Code
 	ledgerReads int
 	statusReads int
+	state       string
 	uses        []string
 }
 
@@ -31,7 +32,11 @@ func (f *fakeBroker) HostLedger(context.Context, string) ([]brokerclient.LedgerR
 
 func (f *fakeBroker) TailscaleStatus(context.Context, string) (brokerclient.TailscaleStatus, brokerclient.Code) {
 	f.statusReads++
-	return brokerclient.TailscaleStatus{State: "Running"}, f.statusCode
+	state := f.state
+	if state == "" {
+		state = "Running"
+	}
+	return brokerclient.TailscaleStatus{State: state}, f.statusCode
 }
 
 func (f *fakeBroker) TailscaleUse(_ context.Context, preflight, grant, _ string) brokerclient.Answer {
@@ -279,5 +284,75 @@ func TestOperationEndDropsWhatWasRead(t *testing.T) {
 	read()
 	if r.b.ledgerReads != 2 || len(r.changed) != 1 || refreshed != 1 {
 		t.Fatalf("an ended one: %d reads, %v", r.b.ledgerReads, r.changed)
+	}
+}
+
+type fakeControl struct {
+	code brokerclient.Code
+	got  []string
+}
+
+func (f *fakeControl) Available() bool { return true }
+
+func (f *fakeControl) TailscaleControl(_ context.Context, a brokerclient.TailscaleAction, grant, _ string) brokerclient.Code {
+	f.got = append(f.got, string(a)+" "+grant)
+	return f.code
+}
+
+// Sign-in and sign-out only for what Oarfish set up, connect and disconnect for
+// what it uses too. A change drops what was read of the daemon.
+func TestControlChecksTheState(t *testing.T) {
+	row := func(state string) []brokerclient.LedgerRow {
+		return []brokerclient.LedgerRow{{Kind: "package", Ref: "tailscale", State: state, Plugin: "tailscale"}}
+	}
+	login, up, down, logout := brokerclient.TailscaleLogin, brokerclient.TailscaleUp, brokerclient.TailscaleDown, brokerclient.TailscaleLogout
+	for state, want := range map[string]map[brokerclient.TailscaleAction]brokerclient.Code{
+		"": {login: brokerclient.CodeHostNotManaged, up: brokerclient.CodeHostUseNotConfirmed,
+			down: brokerclient.CodeHostUseNotConfirmed, logout: brokerclient.CodeHostNotManaged},
+		"in_use": {login: brokerclient.CodeHostNotManaged, up: brokerclient.CodeSuccess,
+			down: brokerclient.CodeSuccess, logout: brokerclient.CodeHostNotManaged},
+		"managed": {login: brokerclient.CodeSuccess, up: brokerclient.CodeSuccess,
+			down: brokerclient.CodeSuccess, logout: brokerclient.CodeSuccess},
+	} {
+		for action, code := range want {
+			r := newRig(installed(true))
+			if state != "" {
+				r.b.rows = row(state)
+			}
+			c := &fakeControl{code: brokerclient.CodeSuccess}
+			r.cfg.Control = c
+			r.Status(context.Background())
+			got := r.Control(context.Background(), "tailscale", action, "g", "0123456789abcdef")
+			if got != code || (len(c.got) == 1) != (code == brokerclient.CodeSuccess) {
+				t.Errorf("%q %s: %s %v", state, action, got, c.got)
+			}
+			r.Status(context.Background())
+			if r.b.statusReads != 2 {
+				t.Errorf("%q %s: the state read before was used again", state, action)
+			}
+		}
+	}
+}
+
+// A change of the state word drops what the plugin's page kept.
+func TestStatusReportsAChangeOfState(t *testing.T) {
+	r := newRig(installed(true))
+	read := func(state string) {
+		r.b.state = state
+		r.Status(context.Background())
+		r.now = r.now.Add(keep)
+	}
+	read("NeedsLogin")
+	read("NeedsLogin")
+	if len(r.changed) != 0 {
+		t.Fatalf("%v", r.changed)
+	}
+	read("Running")
+	r.b.statusCode = brokerclient.CodeTailscaleCLIFailed
+	read("Stopped")
+	r.b.statusCode = brokerclient.CodeSuccess
+	read("Running")
+	if len(r.changed) != 1 || r.changed[0] != "tailscale" {
+		t.Fatalf("%v", r.changed)
 	}
 }

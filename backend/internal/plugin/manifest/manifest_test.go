@@ -141,8 +141,8 @@ func localesFor(t testing.TB, data []byte) fstest.MapFS {
 	return fstest.MapFS{"de.json": {Data: b}, "en.json": {Data: b}}
 }
 
-// The example manifest of ADR 0015 P3 decodes with the test vocabulary, and
-// is refused by the product vocabulary because its ids belong to G9.
+// The example manifest of ADR 0015 P3 decodes with the test vocabulary and,
+// since G9.2 built its ids, with the product vocabulary.
 func TestADRExampleDecodes(t *testing.T) {
 	doc := string(readFile(t, "../../../../docs/adr/0015-plugin-system.md"))
 	blocks := jsonBlocks(doc)
@@ -153,9 +153,8 @@ func TestADRExampleDecodes(t *testing.T) {
 	if _, err := Decode(data, localesFor(t, data), testVocabulary(t), Product); err != nil {
 		t.Fatalf("the ADR's example does not decode with the test vocabulary: %v", err)
 	}
-	_, err := Decode(data, localesFor(t, data), product(t), Product)
-	if c := CodeOf(err); c != CodeCapabilityUnknown && c != CodePackageRef && c != CodeDetected {
-		t.Fatalf("the product vocabulary must refuse the G9 example, got %v", err)
+	if _, err := Decode(data, localesFor(t, data), product(t), Product); err != nil {
+		t.Fatalf("the ADR's example does not decode with the product vocabulary: %v", err)
 	}
 	// The F7 rule: the same manifest without "firewall" in effects is
 	// narrower than its package.
