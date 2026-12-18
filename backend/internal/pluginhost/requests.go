@@ -372,7 +372,9 @@ type ProviderAnswer struct {
 // version (contract section 11). A contract without a check here is not
 // built.
 var providerChecks = map[string]func(*strictjson.Value) (any, bool){
-	"diagnostic.probe/1/state": checkDiagnosticState,
+	"diagnostic.probe/1/state":      checkDiagnosticState,
+	"network.connectivity/1/state":  checkConnectivityState,
+	"network.connectivity/1/claims": checkConnectivityClaims,
 }
 
 // DiagnosticState is the answer of diagnostic.probe v1, request state.
@@ -396,6 +398,10 @@ func checkDiagnosticState(v *strictjson.Value) (any, bool) {
 	}
 	return DiagnosticState{State: st, Version: ver}, true
 }
+
+// Forget drops the kept answers of a plugin, after something it shows was
+// changed outside its own actions.
+func (h *Host) Forget(id string) { h.cache.dropPlugin(id) }
 
 // Provider asks the plugin's provider for one request of a contract it
 // declares. The answer is checked by the contract's own decoder.

@@ -79,6 +79,10 @@ var opKeys = map[string][]string{
 	opPluginRun:        {"v", "op", "correlation_id", "plugin"},
 	opPluginStop:       {"v", "op", "correlation_id", "plugin"},
 	opPluginStopAll:    {"v", "op", "correlation_id"},
+
+	// Operations of a plugin only: the member plugin is required (ADR 0016 T2).
+	opTailscaleStatus: {"v", "op", "correlation_id", "plugin"},
+	opTailscaleUse:    {"v", "op", "correlation_id", "grant", "plugin", "preflight"},
 }
 
 // optionalPlugin are the operations that may carry the member plugin besides
@@ -412,6 +416,12 @@ const (
 	codeHostFirewallConflict       code = "host_firewall_conflict"
 	codeHostChanged                code = "host_changed"
 	codeHostUnknown                code = "host_unknown"
+
+	// Tailscale (ADR 0016 T2; G9.1).
+	codeTailscaleNotInstalled      code = "tailscale_not_installed"
+	codeTailscaleDaemonUnreachable code = "tailscale_daemon_unreachable"
+	codeTailscaleOutputInvalid     code = "tailscale_output_invalid"
+	codeTailscaleCLIFailed         code = "tailscale_cli_failed"
 )
 
 // allCodes is every code the broker can answer.
@@ -426,6 +436,7 @@ var allCodes = []code{
 	codePluginsDisabled, codePluginUnknown, codePluginInactive, codeCapabilityNotGranted, codePlatformNotAllowed,
 	codeHostForeignPresent, codeHostUseNotConfirmed, codeHostNotManaged, codeHostPortInUse, codeHostProviderConflict,
 	codeHostNetworkManagerConflict, codeHostFirewallConflict, codeHostChanged, codeHostUnknown,
+	codeTailscaleNotInstalled, codeTailscaleDaemonUnreachable, codeTailscaleOutputInvalid, codeTailscaleCLIFailed,
 }
 
 // answer is the reply to every request except status. State is a word of the
@@ -455,6 +466,8 @@ type answer struct {
 	// HostState is set by host.probe when the worker read the facts: the
 	// state of the diagnostic object after the operation (ADR 0015 P10 H3).
 	HostState string `json:"host_state,omitempty"`
+	// Set by a successful tailscale.status only.
+	Tailscale *tailscaleStatus `json:"tailscale,omitempty"`
 	// ran is not part of the answer: systemctl was asked to do a job, so the
 	// record keeps a line of its own whatever the code.
 	ran bool

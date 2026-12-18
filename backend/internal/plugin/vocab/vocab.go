@@ -111,6 +111,8 @@ var productCapabilities = []Capability{
 	{ID: "service.control", Param: ParamUnit, Privileged: true},
 	{ID: "package.install", Param: ParamPackage, Privileged: true},
 	{ID: "package.remove", Param: ParamPackage, Privileged: true},
+	// G9.1 (ADR 0016 T2): the status read of Tailscale, through the broker.
+	{ID: "tailscale.read", Read: true},
 }
 
 // Product returns the vocabulary of this build: the tables above and the
@@ -133,7 +135,7 @@ func Product() (*Vocabulary, error) {
 		Effects:      slices.Clone(Effects),
 		Touches:      slices.Clone(Touches),
 		Packages:     nil,
-		Software:     nil,
+		Software:     []Software{{Ref: "tailscale"}},
 		Arch:         slices.Clone(Arch),
 		OSAdapters:   operating_system.AdapterNames(),
 		Boards:       boards,

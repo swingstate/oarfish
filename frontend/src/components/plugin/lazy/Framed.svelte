@@ -1,5 +1,6 @@
 <script lang="ts">
   import Card from '../../Card.svelte';
+  import HostUse from './HostUse.svelte';
   import Part from './Part.svelte';
   import { fmt } from '../../../lib/i18n';
   import { pluginName, ptext, type Contribution, type PluginEntry } from '../../../lib/plugins.svelte';
@@ -17,11 +18,18 @@
   let { plugin, c, page, card = false }: Props = $props();
 
   const title = $derived((c.label_key ? ptext(plugin, c.label_key) : '') || pluginName(plugin));
+  // After a confirmation the part asks for its view again.
+  let generation = $state(0);
 </script>
 
 <Card id="plg-{plugin.id}-{c.point.replace('.', '-')}" {title} icon="chip" wide={!card} data-testid="plg-frame-{plugin.id}-{c.point}">
   <p class="secondary">{fmt('plgFrameLine', { name: pluginName(plugin) })}</p>
-  <Part {plugin} query={{ id: plugin.id, point: c.point, view: c.view ?? '', page }} level={3} {card} refreshMs={card ? 60000 : undefined} />
+  {#key generation}
+    <Part {plugin} query={{ id: plugin.id, point: c.point, view: c.view ?? '', page }} level={3} {card} refreshMs={card ? 60000 : undefined} />
+  {/key}
+  {#if c.point === 'section' && plugin.host_software?.length && plugin.state !== 'failed'}
+    <HostUse {plugin} onconfirmed={() => (generation += 1)} />
+  {/if}
 </Card>
 
 <style>

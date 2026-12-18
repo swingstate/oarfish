@@ -1,0 +1,157 @@
+// Package hostobject joins the host inventory and the broker's ledger to the
+// object a page or a plugin asks about (ADR 0015 P10 H3), and reads the state
+// of Tailscale through the broker (ADR 0016 T2). It reads only when asked,
+// keeps each answer a few seconds and has no timer. The daemon's socket is
+// never touched: the only read of the daemon is the broker's operation, which
+// the broker allows only for an object the ledger holds.
+package hostobject
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"github.com/swingstate/oarfish/backend/internal/brokerclient"
+	"github.com/swingstate/oarfish/backend/internal/host"
+)
+
+// keep is how long a ledger or a status answer is used again, and how long a
+// refusal of the status is.
+const keep = 5 * time.Second
+
+// Inventory is the host inventory; *host.Reader is one.
+type Inventory interface {
+	Inventory(ctx context.Context) host.Inventory
+}
+
+// Config is what the source needs.
+type Config struct {
+	Broker    brokerclient.HostAPI
+	Inventory Inventory
+	Table     []host.Software
+	NewCID    func() string
+	// Changed is called after a change of the ledger.
+	Changed func(ref string)
+	Now     func() time.Time
+}
+
+// Source answers objects and status reads.
+type Source struct {
+	cfg Config
+
+	mu       sync.Mutex
+	rows     []brokerclient.LedgerRow
+	rowsCode brokerclient.Code
+	rowsAt   time.Time
+
+	// statusMu is held over a read, so that two askers wait for one.
+	statusMu   sync.Mutex
+	status     brokerclient.TailscaleStatus
+	statusCode brokerclient.Code
+	statusAt   time.Time
+}
+
+// New returns a source.
+func New(cfg Config) *Source {
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	return &Source{cfg: cfg}
+}
+
+func (s *Source) software(ref string) (host.Software, bool) {
+	for _, sw := range s.cfg.Table {
+		if sw.Ref == ref {
+			return sw, true
+		}
+	}
+	return host.Software{}, false
+}
+
+func (s *Source) ledger(ctx context.Context) ([]brokerclient.LedgerRow, brokerclient.Code) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.rowsAt.IsZero() && s.cfg.Now().Sub(s.rowsAt) < keep {
+		return s.rows, s.rowsCode
+	}
+	if s.cfg.Broker == nil || !s.cfg.Broker.Available() {
+		return nil, brokerclient.CodeUnavailable
+	}
+	rows, code := s.cfg.Broker.HostLedger(ctx, s.cfg.NewCID())
+	s.rows, s.rowsCode, s.rowsAt = rows, code, s.cfg.Now()
+	return rows, code
+}
+
+// Object is the object of the software ref, or false for a ref that is not in
+// the table. Without the ledger the state is unknown: what Oarfish may do with
+// an object is never guessed.
+func (s *Source) Object(ctx context.Context, ref string) (host.Object, bool) {
+	sw, ok := s.software(ref)
+	if !ok {
+		return host.Object{}, false
+	}
+	inv := s.cfg.Inventory.Inventory(ctx)
+	rows, code := s.ledger(ctx)
+	recorded := ""
+	for _, r := range rows {
+		if r.Kind == string(host.ObjectKind) && r.Ref == ref {
+			recorded = r.State
+		}
+	}
+	o := host.ObjectOf(inv, sw, recorded)
+	if code != brokerclient.CodeSuccess {
+		o.State, o.Confirmable = host.HostUnknown, false
+		o.Preflight = host.PreflightID(string(host.ObjectKind), ref, o.State)
+	}
+	return o, true
+}
+
+// Status reads the state of Tailscale.
+func (s *Source) Status(ctx context.Context) (brokerclient.TailscaleStatus, brokerclient.Code) {
+	s.statusMu.Lock()
+	defer s.statusMu.Unlock()
+	if !s.statusAt.IsZero() && s.cfg.Now().Sub(s.statusAt) < keep {
+		return s.status, s.statusCode
+	}
+	if s.cfg.Broker == nil || !s.cfg.Broker.Available() {
+		return brokerclient.TailscaleStatus{}, brokerclient.CodeUnavailable
+	}
+	st, code := s.cfg.Broker.TailscaleStatus(ctx, s.cfg.NewCID())
+	s.status, s.statusCode, s.statusAt = st, code, s.cfg.Now()
+	return st, code
+}
+
+// Use records the confirmed use of the foreign object ref. preflight is the id
+// of the facts the dialog showed; other facts now are host_changed, and the
+// broker checks them once more. Only Tailscale has this operation.
+func (s *Source) Use(ctx context.Context, ref, preflight, grant, cid string) brokerclient.Code {
+	o, ok := s.Object(ctx, ref)
+	switch {
+	case !ok || ref != host.RefTailscale:
+		return brokerclient.CodeBadRequest
+	case o.State == host.HostInUse:
+		return brokerclient.CodeAlreadyInState
+	case o.State == host.HostUnknown:
+		return brokerclient.CodeHostUnknown
+	case !o.Confirmable || o.Preflight != preflight:
+		return brokerclient.CodeHostChanged
+	case s.cfg.Broker == nil || !s.cfg.Broker.Available():
+		return brokerclient.CodeUnavailable
+	}
+	code := s.cfg.Broker.TailscaleUse(ctx, preflight, grant, cid).Code
+	s.forget()
+	if code == brokerclient.CodeSuccess && s.cfg.Changed != nil {
+		s.cfg.Changed(ref)
+	}
+	return code
+}
+
+// forget drops what was read.
+func (s *Source) forget() {
+	s.mu.Lock()
+	s.rowsAt = time.Time{}
+	s.mu.Unlock()
+	s.statusMu.Lock()
+	s.statusAt = time.Time{}
+	s.statusMu.Unlock()
+}

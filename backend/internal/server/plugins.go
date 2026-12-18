@@ -41,7 +41,8 @@ func WithPlugins(h PluginHost) Option { return func(c *config) { c.plugins = h }
 
 type pluginsAPI struct {
 	authAPI
-	h PluginHost
+	h       PluginHost
+	objects HostObjects
 }
 
 var errPluginsUnavailable = apiError{
@@ -60,13 +61,15 @@ func (a *pluginsAPI) unavailable(w http.ResponseWriter, r *http.Request) bool {
 
 // pluginEntry is one plugin of GET /api/v1/plugins.
 type pluginEntry struct {
-	ID       string `json:"id"`
-	Version  string `json:"version,omitempty"`
-	NameKey  string `json:"name_key,omitempty"`
-	Summary  string `json:"summary_key,omitempty"`
-	State    string `json:"state"`
-	Reason   string `json:"reason,omitempty"`
-	Failures int    `json:"failures"`
+	ID      string `json:"id"`
+	Version string `json:"version,omitempty"`
+	NameKey string `json:"name_key,omitempty"`
+	Summary string `json:"summary_key,omitempty"`
+	State   string `json:"state"`
+	Reason  string `json:"reason,omitempty"`
+	// ReasonDetail says for an unavailable plugin what does not fit.
+	ReasonDetail string `json:"reason_detail,omitempty"`
+	Failures     int    `json:"failures"`
 	// Contributions are the extension points the core shows for an active
 	// plugin, and for a failed one, whose parts show the error state with a
 	// link to the page "Erweiterungen" (contract 6); empty otherwise.
@@ -74,6 +77,10 @@ type pluginEntry struct {
 	// Texts are the plugin's locale files (de, en), at most 64 KiB each
 	// (contract C-7): the renderer resolves the plugin's keys with them.
 	Texts map[string]map[string]string `json:"texts,omitempty"`
+	// HostSoftware are the refs of the software the plugin works with: the
+	// core shows their object state and its own confirmation beside the
+	// plugin's section.
+	HostSoftware []string `json:"host_software,omitempty"`
 }
 
 type contribution struct {
@@ -97,13 +104,14 @@ type pluginsResponse struct {
 }
 
 func (a *pluginsAPI) entry(p pluginhost.Plugin) pluginEntry {
-	e := pluginEntry{ID: p.ID, State: p.State, Reason: p.Reason, Failures: a.h.Failures(p.ID), Contributions: []contribution{}}
+	e := pluginEntry{ID: p.ID, State: p.State, Reason: p.Reason, ReasonDetail: p.Detail, Failures: a.h.Failures(p.ID), Contributions: []contribution{}}
 	if p.Manifest == nil {
 		return e
 	}
 	m := p.Manifest
 	e.Version, e.NameKey, e.Summary, e.Texts = m.Version, m.NameKey, m.SummaryKey, m.Texts
 	if p.State == pluginhost.StateActive || p.State == pluginhost.StateNeedsApproval || p.State == pluginhost.StateFailed {
+		e.HostSoftware = m.HostSoftware
 		admin := a.h.ActionNeedsGrant(p.ID)
 		for _, c := range m.Contributions {
 			if c.Point == contract.PointProvider {
@@ -131,9 +139,8 @@ func (a *pluginsAPI) list(w http.ResponseWriter, r *http.Request, _ *auth.Sessio
 	o := a.h.Overview(r.Context(), q.Get("fresh") == "1")
 	resp := pluginsResponse{SchemaVersion: PluginsSchemaVersion, System: o.System, AnyAvailable: o.AnyAvailable, Plugins: []pluginEntry{}}
 	for _, p := range o.Plugins {
-		if p.State == pluginhost.StateUnavailable {
-			continue // specification 7.2: only what fits this device
-		}
+		// An unavailable plugin is listed with its reason and nothing to
+		// install (ADR 0016 T6); it is not offered (ORB-PLG-007).
 		resp.Plugins = append(resp.Plugins, a.entry(p))
 	}
 	writeJSON(w, http.StatusOK, resp)

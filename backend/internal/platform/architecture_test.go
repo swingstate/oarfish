@@ -321,9 +321,14 @@ func TestArchitectureMetricsSystemCallIsConfinedToStatfs(t *testing.T) {
 // /usr/bin/systemctl (ADR 0010 U2, G6.6), the single function of the
 // privilege broker that runs it (ADR 0011 B2, G7.2) and the single function
 // of the service's read path R1 that runs it with the two read shapes (ADR
-// 0011 B2, D-C87 item 3, G7.4); the tests of each pin os/exec to that one file.
+// 0011 B2, D-C87 item 3, G7.4), and since G9.1 the single function of the
+// worker that runs the vendor's /usr/bin/tailscale for the status read (ADR
+// 0016 T2); the tests of each pin os/exec to that one file. Each exception
+// must be used, so that none stays open without its code.
 func TestArchitectureNoProductCodeRunsAProgram(t *testing.T) {
 	root := backendDir(t)
+	allowed := map[string]bool{"cmd/oarfish-update-helper/systemctl.go": false, "cmd/oarfish-broker/systemctl.go": false,
+		"internal/services/systemctl.go": false, "cmd/oarfish-worker/tailscale.go": false}
 	checked := 0
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -343,8 +348,8 @@ func TestArchitectureNoProductCodeRunsAProgram(t *testing.T) {
 		for _, imp := range parsed.Imports {
 			if p, _ := strconv.Unquote(imp.Path.Value); p == "os/exec" {
 				rel, _ := filepath.Rel(root, path)
-				switch filepath.ToSlash(rel) {
-				case "cmd/oarfish-update-helper/systemctl.go", "cmd/oarfish-broker/systemctl.go", "internal/services/systemctl.go":
+				if _, ok := allowed[filepath.ToSlash(rel)]; ok {
+					allowed[filepath.ToSlash(rel)] = true
 					continue
 				}
 				t.Errorf("%s imports os/exec", rel)
@@ -357,6 +362,11 @@ func TestArchitectureNoProductCodeRunsAProgram(t *testing.T) {
 	}
 	if checked < 30 {
 		t.Fatalf("only %d files checked", checked)
+	}
+	for file, used := range allowed {
+		if !used {
+			t.Errorf("%s is allowed to run a program and does not", file)
+		}
 	}
 }
 

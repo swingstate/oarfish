@@ -460,6 +460,55 @@ hostread
 netread
 ```
 
+The class `tailscale` (G9.1, [ADR 0016](0016-tailscale-plugin.md) T2) has the lines of `hostread` and names the vendor's program as a second file it may execute. It reaches the daemon's local socket and no network:
+
+```worker-argv tailscale
+--unit=oarfish-op-tailscale.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=yes
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
+--property=ExecPaths=/usr/bin/tailscale
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=64M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+tailscale
+```
+
 **What the device has to check in TR1d** (class C here): `systemd-run` from the broker's sandbox starts these lists (the spike used a different list); `ExecPaths=` with the link `components/active`; the modes and owners of `requests/` and `results/` and the group of a result file; a worker that outlives the broker's exit; the probe's answer; the helper's service and `oarfish.service` start and work with `ReadOnlyPaths=/run`; the installer on an installed device makes `results/`; the two-step rule (the dry run names the helper's unit and the service unit, TR1d carries the exception line). Ubuntu (systemd 255) is not checked.
 
 **TR1d-4 (device).** Parts of the checks of A3 and A4 were observed on one device, class D, not Verified: [AUTH.md](../AUTH.md#observations-on-the-reference-device-tr1d-4).

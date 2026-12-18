@@ -206,7 +206,8 @@ func apiTarget(path string) audit.Target {
 		return audit.TargetPower
 	case "/api/v1/settings", "/api/v1/settings/confirm", "/api/v1/settings/notice":
 		return audit.TargetSettings
-	case "/api/v1/plugins", "/api/v1/plugins/detail", "/api/v1/plugins/manage", "/api/v1/plugins/view", "/api/v1/plugins/action":
+	case "/api/v1/plugins", "/api/v1/plugins/detail", "/api/v1/plugins/manage", "/api/v1/plugins/view", "/api/v1/plugins/action",
+		"/api/v1/plugins/object", "/api/v1/plugins/use":
 		return audit.TargetPlugins
 	}
 	return audit.TargetNone

@@ -17,6 +17,25 @@
       "boards": [
         "*"
       ]
+    },
+    {
+      "id": "tailscale",
+      "ceiling": [
+        "host.read:network",
+        "tailscale.read"
+      ],
+      "sandbox": "none",
+      "arch": [
+        "arm64"
+      ],
+      "os_adapters": [
+        "raspberry_pi_os",
+        "ubuntu",
+        "debian_family"
+      ],
+      "boards": [
+        "*"
+      ]
     }
   ]
 }

@@ -6,8 +6,8 @@
 //
 // It carries two diagnostic operations of class hostread: worker.probe
 // (TR1b-2) and host.probe (G8.2, the preflight of ADR 0015 P10 H4 on the
-// diagnostic object of the ledger). The real classes' operations come with
-// OSU1.
+// diagnostic object of the ledger), and the two operations of class tailscale
+// (G9.1, tailscale.go). The operations of the other classes come later.
 //
 // The locations are constants, and the program reads neither a flag nor the
 // environment: nothing in how it runs comes from a request. It is standard
@@ -31,8 +31,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 2
-	workerVersion    = "worker-2"
+	catalogueVersion = 3
+	workerVersion    = "worker-3"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -61,20 +61,21 @@ const (
 // members are the names a request file may carry.
 var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed"}
 
-var classes = []string{"packages", "hostread", "netread"}
+var classes = []string{"packages", "hostread", "netread", "tailscale"}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
-var operations = map[string]string{"worker.probe": "hostread", "host.probe": "hostread"}
+var operations = map[string]string{"worker.probe": "hostread", "host.probe": "hostread",
+	"tailscale.status": "tailscale", "tailscale.use": "tailscale"}
 
 func main() {
-	os.Exit(run(os.Args[1:], stateDir, hostProbeMarker, time.Now, os.Stderr))
+	os.Exit(run(os.Args[1:], stateDir, hostProbeMarker, productionVendor, time.Now, os.Stderr))
 }
 
-// run is main without the process: the state directory and the marker are
-// parameters so that the tests can use temporary ones. The production call
+// run is main without the process: the state directory, the marker and the
+// vendor's locations are parameters so that the tests can use temporary ones. The production call
 // passes the constants.
-func run(args []string, dir, marker string, now func() time.Time, stderr io.Writer) int {
+func run(args []string, dir, marker string, ts vendor, now func() time.Time, stderr io.Writer) int {
 	if len(args) != 1 {
 		fmt.Fprintln(stderr, "usage: oarfish-worker <class>")
 		return exitUsage
@@ -99,6 +100,14 @@ func run(args []string, dir, marker string, now func() time.Time, stderr io.Writ
 		refusal, state := hostProbe(req, marker)
 		res.Refusal, res.HostState = &refusal, &state
 	}
+	switch req.Op {
+	case "tailscale.status":
+		refusal, st := ts.status()
+		res.Refusal, res.Tailscale = &refusal, st
+	case "tailscale.use":
+		refusal := ts.use(req.Preflight)
+		res.Refusal = &refusal
+	}
 	if err := writeResult(filepath.Join(dir, resultsOut), res); err != nil {
 		fmt.Fprintln(stderr, "oarfish-worker: result not written")
 		return exitNoResult
@@ -106,8 +115,8 @@ func run(args []string, dir, marker string, now func() time.Time, stderr io.Writ
 	return exitOK
 }
 
-// request is the file of the broker. Action, Preflight and Managed belong to
-// host.probe and to it only.
+// request is the file of the broker. Action and Managed belong to host.probe
+// only; Preflight to host.probe and tailscale.use.
 type request struct {
 	V             int    `json:"v"`
 	Op            string `json:"op"`
@@ -119,17 +128,19 @@ type request struct {
 }
 
 // result is the file of the worker. The members are fixed per operation:
-// host.probe adds refusal and host_state.
+// host.probe adds refusal and host_state, tailscale.use adds refusal, and
+// tailscale.status adds refusal and, when it refused nothing, tailscale.
 type result struct {
-	V                int     `json:"v"`
-	CorrelationID    string  `json:"correlation_id"`
-	Op               string  `json:"op"`
-	Class            string  `json:"class"`
-	Code             string  `json:"code"`
-	CatalogueVersion int     `json:"catalogue_version"`
-	WorkerVersion    string  `json:"worker_version"`
-	Refusal          *string `json:"refusal,omitempty"`
-	HostState        *string `json:"host_state,omitempty"`
+	V                int              `json:"v"`
+	CorrelationID    string           `json:"correlation_id"`
+	Op               string           `json:"op"`
+	Class            string           `json:"class"`
+	Code             string           `json:"code"`
+	CatalogueVersion int              `json:"catalogue_version"`
+	WorkerVersion    string           `json:"worker_version"`
+	Refusal          *string          `json:"refusal,omitempty"`
+	HostState        *string          `json:"host_state,omitempty"`
+	Tailscale        *tailscaleStatus `json:"tailscale,omitempty"`
 }
 
 var errNoRequest = errors.New("no request")
@@ -206,9 +217,12 @@ func readRequest(path, cid string) (request, time.Time, error) {
 	if r.V != 1 || r.CorrelationID != cid || r.Op == "" || r.Class == "" {
 		return request{}, time.Time{}, errNoRequest
 	}
-	// The members of host.probe are there for it and for nothing else.
-	hostMembers := r.Action != "" || r.Preflight != "" || r.Managed != nil
-	if hostMembers != (r.Op == "host.probe") || hostMembers && (r.Action == "" || r.Preflight == "" || r.Managed == nil) {
+	// The members of host.probe are there for it and for nothing else;
+	// tailscale.use has the preflight id alone.
+	probe := r.Op == "host.probe"
+	switch {
+	case (r.Action != "") != probe, (r.Managed != nil) != probe,
+		(r.Preflight != "") != (probe || r.Op == "tailscale.use"):
 		return request{}, time.Time{}, errNoRequest
 	}
 	return r, fi.ModTime(), nil

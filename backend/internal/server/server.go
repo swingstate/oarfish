@@ -37,6 +37,7 @@ type config struct {
 	about        *AboutConfig
 	settings     SettingsControl
 	plugins      PluginHost
+	objects      HostObjects
 	views        *viewCounter
 }
 

@@ -1341,7 +1341,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgUnreachable` | Erweiterungen sind nicht erreichbar | Extensions cannot be reached |
 | `plgUnreachableHint` | Der Dienst für Systemänderungen antwortet nicht. Oarfish startet keine Erweiterung. Prüfen Sie die Installation von Oarfish auf dem Gerät. | The service for system changes does not answer. Oarfish starts no extension. Check the installation of Oarfish on the device. |
 | `plgNone` | Für dieses Gerät gibt es keine Erweiterung. | There is no extension for this device. |
-| `plgListHeading` | Verfügbare Erweiterungen | Available extensions |
+| `plgListHeading` | Alle Erweiterungen | All extensions |
 | `plgVersion` | Version | Version |
 | `plgPublisher` | Herausgeber | Publisher |
 | `plgStateLabel` | Zustand | State |
@@ -1421,6 +1421,13 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgFieldNumber` | Eine ganze Zahl. | A whole number. |
 | `plgFieldPattern` | Diese Eingabe passt nicht zur erwarteten Form. | This entry does not have the expected form. |
 | `plgReadAt` | Gelesen um {time} | Read at {time} |
+| `hostUseButton` | Verwendung bestätigen … | Confirm use … |
+| `hostUseTitle` | Verwendung bestätigen | Confirm use |
+| `hostUseRunning` | Auf diesem Gerät läuft bereits {object}, das Oarfish nicht eingerichtet hat. | {object} is already running on this device, and Oarfish did not set it up. |
+| `hostUseInstalled` | Auf diesem Gerät ist bereits {object} installiert, das Oarfish nicht eingerichtet hat. | {object} is already installed on this device, and Oarfish did not set it up. |
+| `hostUseText` | Wenn Sie die Verwendung bestätigen, liest Oarfish den Zustand der Verbindung. Oarfish ändert, entfernt oder meldet dieses {object} nicht ab. | If you confirm the use, Oarfish reads the state of the connection. Oarfish does not change, remove or sign out this {object}. |
+| `hostUseConfirm` | Verwendung bestätigen | Confirm use |
+| `plgNotOffered` | Nicht für dieses System angeboten: {reason} | Not offered for this system: {reason} |
 
 ## Text rules
 

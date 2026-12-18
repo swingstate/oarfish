@@ -15,7 +15,6 @@ import (
 	"testing"
 
 	"github.com/swingstate/oarfish/backend/internal/plugin/manifest"
-	"github.com/swingstate/oarfish/backend/internal/plugin/probe"
 	"github.com/swingstate/oarfish/backend/internal/plugin/vocab"
 )
 
@@ -48,11 +47,15 @@ func brokerTable(t *testing.T) []brokerPlugin {
 // The manifests of the plugins this build knows, by id.
 func manifests(t *testing.T, v *vocab.Vocabulary) map[string]*manifest.Manifest {
 	t.Helper()
-	m, err := manifest.Decode(probe.Manifest(), probe.Texts(), v, manifest.Product)
-	if err != nil {
-		t.Fatalf("probe manifest: %v", err)
+	out := map[string]*manifest.Manifest{}
+	for _, b := range manifest.Builtins() {
+		m, err := manifest.Decode(b.Manifest, b.Texts, v, manifest.Product)
+		if err != nil {
+			t.Fatalf("%s manifest: %v", b.ID, err)
+		}
+		out[b.ID] = m
 	}
-	return map[string]*manifest.Manifest{probe.ID: m}
+	return out
 }
 
 // Each plugin of the broker's table has a manifest of the same id; the
@@ -99,7 +102,13 @@ func TestBrokerTableEqualsManifest(t *testing.T) {
 			{"os_adapters", p.OSAdapters, m.Platforms.OSAdapters, v.OSAdapters},
 			{"boards", p.Boards, m.Platforms.Boards, append(slices.Clone(v.Boards), "*")},
 		} {
-			if !slices.Equal(f.table, f.mf) {
+			table := f.table
+			// The broker reads the distribution coarser than the core: a
+			// table entry for Raspberry Pi OS also names debian_family.
+			if f.name == "os_adapters" && slices.Contains(f.mf, "raspberry_pi_os") && !slices.Contains(f.mf, "debian_family") {
+				table = slices.DeleteFunc(slices.Clone(table), func(x string) bool { return x == "debian_family" })
+			}
+			if !slices.Equal(table, f.mf) {
 				t.Errorf("%s: %s %v, manifest %v", p.ID, f.name, f.table, f.mf)
 			}
 			for _, x := range f.table {
@@ -112,9 +121,9 @@ func TestBrokerTableEqualsManifest(t *testing.T) {
 		if !slices.Equal(p.Boards, []string{"*"}) {
 			t.Errorf("%s: boards %v; the broker can only check *", p.ID, p.Boards)
 		}
-		for _, x := range []string{"tailscale", "container", "assist"} {
+		for _, x := range []string{"container", "assist"} {
 			if strings.Contains(p.ID, x) {
-				t.Errorf("%s: a plugin of G9 to G11 is in the table", p.ID)
+				t.Errorf("%s: a plugin of G10 or G11 is in the table", p.ID)
 			}
 		}
 	}

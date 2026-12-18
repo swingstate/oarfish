@@ -20,12 +20,14 @@ type broker struct {
 	rec    *recorder
 
 	mu      sync.Mutex
-	running bool            // an operation runs (B4: one at a time)
-	window  []time.Time     // when each slot of the rate window was used, oldest first
-	power   bool            // a power operation was answered accepted (D-C89 item 6)
-	probes  []time.Time     // the rate window of worker.probe, which needs no grant
-	runs    []time.Time     // the rate window of plugin.run (G8.2)
-	classes map[string]bool // worker classes with a start of this broker in progress (TR1b-2)
+	running bool        // an operation runs (B4: one at a time)
+	window  []time.Time // when each slot of the rate window was used, oldest first
+	power   bool        // a power operation was answered accepted (D-C89 item 6)
+	probes  []time.Time // the rate window of worker.probe, which needs no grant
+	runs    []time.Time // the rate window of plugin.run (G8.2)
+	// lastStatus is the last accepted tailscale.status (G9.1).
+	lastStatus time.Time
+	classes    map[string]bool // worker classes with a start of this broker in progress (TR1b-2)
 
 	// pluginMu serializes the plugin operations: the registry and the units
 	// of plugins change one operation at a time. ledgerMu does the same for
@@ -74,6 +76,8 @@ func (b *broker) respond(c Caller, line []byte) []byte {
 		a = b.pluginOp(c, req)
 	case req.Op == opHostLedger:
 		a = b.hostLedger(c, req)
+	case isTailscaleOp(req.Op):
+		a = b.tailscaleOp(c, req) // writes its own lines of the record
 	case isWorkerOp(req.Op):
 		a = b.workerOp(c, req) // writes its own lines of the record
 	}

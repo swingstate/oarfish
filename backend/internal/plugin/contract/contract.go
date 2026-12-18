@@ -431,7 +431,7 @@ var DiagnosticPlugins = []string{"probe"}
 
 // ProviderContracts lists the definitions of contract section 11.
 var ProviderContracts = []ProviderContract{
-	{ID: "network.connectivity", Version: 1, Needs: "host.read:network", OwnRead: true, Since: v10},
+	{ID: "network.connectivity", Version: 1, Needs: "host.read:network", OwnRead: true, Since: v10, Built: true},
 	{ID: "files.source", Version: 1, Needs: "files.source", Since: v10},
 	{ID: "diagnostic.probe", Version: 1, Needs: "system.read", Since: v11, Diagnostic: true, Built: true},
 }

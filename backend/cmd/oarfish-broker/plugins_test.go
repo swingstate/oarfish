@@ -115,9 +115,11 @@ func TestPluginTableFileEqualsCode(t *testing.T) {
 }
 
 // The form of the table: ids, capabilities, profiles and platforms the broker
-// can check. The only plugin is probe, and no entry of G9 to G11 is in it.
+// can check. The plugins are probe and tailscale, and no entry of G10 or G11
+// is in it. The ceiling of tailscale in G9.1 changes nothing on the device.
 func TestPluginTableForm(t *testing.T) {
-	if len(pluginTable) != 1 || pluginTable[0].ID != "probe" || !slices.Equal(pluginTable[0].Ceiling, []string{"system.read"}) || pluginTable[0].Sandbox != sandboxNone {
+	if len(pluginTable) != 2 || pluginTable[0].ID != "probe" || !slices.Equal(pluginTable[0].Ceiling, []string{"system.read"}) || pluginTable[0].Sandbox != sandboxNone ||
+		pluginTable[1].ID != "tailscale" || !slices.Equal(pluginTable[1].Ceiling, []string{"host.read:network", "tailscale.read"}) || pluginTable[1].Sandbox != sandboxNone {
 		t.Fatalf("table %+v", pluginTable)
 	}
 	for _, p := range pluginTable {
@@ -128,7 +130,7 @@ func TestPluginTableForm(t *testing.T) {
 			if !validCapabilityForm(c) {
 				t.Errorf("%s: capability %q", p.ID, c)
 			}
-			for _, never := range []string{"tailscale.", "container.", "ai.", "files.", "admin.", "system.power", "os.", "network.routes.write", "plugin.", "host.diagnostic"} {
+			for _, never := range []string{"tailscale.control", "package.", "container.", "ai.", "files.", "admin.", "system.power", "os.", "network.routes.write", "plugin.", "host.diagnostic"} {
 				if strings.HasPrefix(c, never) {
 					t.Errorf("%s: capability %q is not for a plugin of G8", p.ID, c)
 				}
@@ -234,7 +236,7 @@ func TestPluginLifecycle(t *testing.T) {
 	list := func() []pluginState {
 		t.Helper()
 		a := r.ask(t, pluginLine(opPluginList, ""))
-		if a.Code != codeSuccess || len(a.Plugins) != 1 {
+		if a.Code != codeSuccess || len(a.Plugins) != 2 {
 			t.Fatalf("list %+v", a)
 		}
 		return a.Plugins
@@ -358,7 +360,7 @@ func TestPluginRefusals(t *testing.T) {
 		line string
 		want code
 	}{
-		{"unknown id", nil, pluginLine(opPluginInstall, "tailscale", "system.read"), codePluginUnknown},
+		{"unknown id", nil, pluginLine(opPluginInstall, "assist", "system.read"), codePluginUnknown},
 		{"unknown id for run", nil, pluginLine(opPluginRun, "nothere"), codePluginUnknown},
 		{"capability outside the ceiling", nil, pluginLine(opPluginInstall, "probe", "network.read"), codeCapabilityNotGranted},
 		{"never for a plugin", nil, pluginLine(opPluginInstall, "probe", "system.power"), codeCapabilityNotGranted},

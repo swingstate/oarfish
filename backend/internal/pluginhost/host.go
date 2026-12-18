@@ -83,7 +83,20 @@ type Platform struct {
 	OSAdapter string
 	Board     string   // profile id
 	Detected  []string // available capability ids
+	// Unknown are the capabilities that could not be checked: not the same as
+	// not there.
+	Unknown []string
 }
+
+// Why a plugin does not fit this device (ADR 0016 T6: the page says it).
+const (
+	DetailArch        = "arch"
+	DetailOS          = "os"
+	DetailBoard       = "board"
+	DetailTunAbsent   = "tun_absent"
+	DetailTunUnknown  = "tun_unknown"
+	DetailRequirement = "requirement"
+)
 
 // Auditor is the audit log (the service is the only writer, ADR 0009 E7).
 type Auditor interface{ Record(audit.Event) }
@@ -123,6 +136,8 @@ type Plugin struct {
 	Manifest *manifest.Manifest // nil when it does not decode
 	State    string
 	Reason   string
+	// Detail says for an unavailable plugin what does not fit.
+	Detail string
 	// Granted are the capabilities the person granted (the broker's registry),
 	// within the manifest and the vocabulary.
 	Granted []string
@@ -164,6 +179,7 @@ type def struct {
 	id     string
 	m      *manifest.Manifest
 	reason string // unavailable or incompatible reason of the manifest itself
+	detail string // with the reason platform
 }
 
 // New makes the host. It starts nothing and reads nothing from the broker:
@@ -205,7 +221,7 @@ func New(cfg Config) *Host {
 			d.reason = ReasonManifest
 		default:
 			d.m = m
-			if !platformFits(m, cfg.Platform) {
+			if d.detail = platformMisses(m, cfg.Platform); d.detail != "" {
 				d.reason = ReasonPlatform
 			}
 		}
@@ -221,20 +237,30 @@ func incompatible(err error) bool {
 	return errors.As(err, &r) && r.Code.Incompatible()
 }
 
-// platformFits is the platform check of a manifest against detection.
-func platformFits(m *manifest.Manifest, p Platform) bool {
-	if !slices.Contains(m.Platforms.Arch, p.Arch) || !slices.Contains(m.Platforms.OSAdapters, p.OSAdapter) {
-		return false
+// platformMisses is the platform check of a manifest against detection: ""
+// when it fits, else the first thing that does not.
+func platformMisses(m *manifest.Manifest, p Platform) string {
+	if !slices.Contains(m.Platforms.Arch, p.Arch) {
+		return DetailArch
+	}
+	if !slices.Contains(m.Platforms.OSAdapters, p.OSAdapter) {
+		return DetailOS
 	}
 	if !slices.Contains(m.Platforms.Boards, "*") && !slices.Contains(m.Platforms.Boards, p.Board) {
-		return false
+		return DetailBoard
 	}
 	for _, r := range m.Platforms.Requires {
-		if !slices.Contains(p.Detected, r) {
-			return false
+		switch {
+		case slices.Contains(p.Detected, r):
+		case r != "tun":
+			return DetailRequirement
+		case slices.Contains(p.Unknown, r):
+			return DetailTunUnknown
+		default:
+			return DetailTunAbsent
 		}
 	}
-	return true
+	return ""
 }
 
 // Start is called once at the core's start, in its own goroutine: it sends
@@ -266,6 +292,7 @@ var neededOps = []string{"plugin.list", "plugin.install", "plugin.grant", "plugi
 var capabilityOps = map[string][]string{
 	"package.install": {"package.install"},
 	"package.remove":  {"package.remove"},
+	"tailscale.read":  {"tailscale.status", "tailscale.use"},
 }
 
 // refresh reads the broker's status and registry. force ignores the
@@ -353,7 +380,7 @@ func (h *Host) pluginLocked(id string) Plugin {
 	p := Plugin{ID: id, Manifest: d.m, Granted: []string{}, Missing: []string{}}
 	switch d.reason {
 	case ReasonPlatform:
-		p.State, p.Reason = StateUnavailable, d.reason
+		p.State, p.Reason, p.Detail = StateUnavailable, d.reason, d.detail
 		return p
 	case ReasonManifest, ReasonContract:
 		p.State, p.Reason = StateIncompatible, d.reason

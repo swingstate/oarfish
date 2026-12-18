@@ -40,7 +40,7 @@ func (p corePolicy) Allow(c Caller, op Operation, _ string) (bool, code) {
 	if c.UID != p.coreUID {
 		return false, codeInternal
 	}
-	if c.Plugin != "" && !optionalPlugin[string(op)] && !isPluginOp(string(op)) {
+	if c.Plugin != "" && !optionalPlugin[string(op)] && !isPluginOp(string(op)) && !isTailscaleOp(string(op)) {
 		return false, codeInternal
 	}
 	switch op {
@@ -48,7 +48,8 @@ func (p corePolicy) Allow(c Caller, op Operation, _ string) (bool, code) {
 		opAdminEnroll, opAdminOpen, opAdminClose, opAdminCloseAll, opAdminChange, opWorkerProbe,
 		opHostProbe, opHostLedger,
 		opPluginList, opPluginInstall, opPluginGrant, opPluginRevoke, opPluginActivate, opPluginDeactivate,
-		opPluginRemove, opPluginPurge, opPluginRun, opPluginStop, opPluginStopAll:
+		opPluginRemove, opPluginPurge, opPluginRun, opPluginStop, opPluginStopAll,
+		opTailscaleStatus, opTailscaleUse:
 		return true, ""
 	}
 	return false, codeInternal

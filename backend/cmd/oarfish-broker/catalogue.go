@@ -14,13 +14,16 @@ import (
 // The version of the catalogue is raised by hand with every change of the
 // table. The worker program has its own constant of the same number and
 // answers it in the probe, so a set whose broker and worker disagree shows.
-const catalogueVersion = 2
+const catalogueVersion = 3
 
 // The classes of workers (S1). One worker per class runs at a time.
 const (
 	classPackages = "packages"
 	classHostRead = "hostread"
 	classNetRead  = "netread"
+	// classTailscale talks to the daemon of the plugin Tailscale through the
+	// vendor's program (ADR 0016 T2). No network.
+	classTailscale = "tailscale"
 )
 
 // classBroker is the class of an operation the broker does itself, without a
@@ -28,7 +31,7 @@ const (
 const classBroker = "broker"
 
 // workerClasses is the closed list of classes, in the order of the ADR.
-var workerClasses = []string{classPackages, classHostRead, classNetRead}
+var workerClasses = []string{classPackages, classHostRead, classNetRead, classTailscale}
 
 // The risk levels and proofs of S2, S3 and S4 as far as the catalogue uses
 // them. L reads, M changes something that can be undone, H is close to root.
@@ -75,6 +78,8 @@ var catalogue = []catalogueOp{
 	{Name: opPluginRun, Version: 1, Class: classBroker, Risk: riskMedium, Proof: proofCore},
 	{Name: opPluginStop, Version: 1, Class: classBroker, Risk: riskLow, Proof: proofCore},
 	{Name: opPluginStopAll, Version: 1, Class: classBroker, Risk: riskLow, Proof: proofCore},
+	{Name: opTailscaleStatus, Version: 1, Class: classTailscale, Risk: riskLow, Proof: proofSession},
+	{Name: opTailscaleUse, Version: 1, Class: classTailscale, Risk: riskMedium, Proof: proofAdmin},
 }
 
 // catalogueNames is the list of operation names that status answers.

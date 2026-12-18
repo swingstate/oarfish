@@ -6,6 +6,7 @@ import (
 
 	"github.com/swingstate/oarfish/backend/internal/plugin/probe"
 	"github.com/swingstate/oarfish/backend/internal/plugin/sdk"
+	"github.com/swingstate/oarfish/backend/internal/plugin/tailscale"
 )
 
 // The plugin mode (ADR 0015 P2 and A5, G8.3): "oarfish plugin <id>" runs one
@@ -21,7 +22,8 @@ const pluginMode = "plugin"
 
 // plugins of this build, by id (manifest.Builtins lists the same).
 var plugins = map[string]func(stateDir string) sdk.Plugin{
-	probe.ID: probe.Plugin,
+	probe.ID:     probe.Plugin,
+	tailscale.ID: tailscale.Plugin,
 }
 
 // runPlugin is the plugin mode; args are the arguments after "plugin".

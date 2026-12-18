@@ -51,7 +51,7 @@ func runHost(t *testing.T, marker string, action, preflight string, managed bool
 	}
 	putRequest(t, dir, testCID, hostBody(testCID, action, preflight, managed), 0o600)
 	var se bytes.Buffer
-	if code := run([]string{"hostread"}, dir, m, time.Now, &se); code != exitOK {
+	if code := run([]string{"hostread"}, dir, m, productionVendor, time.Now, &se); code != exitOK {
 		t.Fatalf("exit %d: %s", code, se.String())
 	}
 	data, err := os.ReadFile(filepath.Join(dir, resultsOut, testCID+".json"))

@@ -28,6 +28,10 @@ export interface PluginEntry {
   summary_key?: string;
   state: string;
   reason?: string;
+  /** What does not fit, for an unavailable plugin. */
+  reason_detail?: string;
+  /** Software of the host the plugin works with; the core shows its own confirmation beside the section. */
+  host_software?: string[];
   failures: number;
   contributions: Contribution[];
   texts?: Record<string, Record<string, string>>;
@@ -304,6 +308,34 @@ export type ManageOp = 'install' | 'approve' | 'activate' | 'deactivate' | 'remo
 
 export async function managePlugin(id: string, op: ManageOp, fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
   const r = await postJSON('/api/v1/plugins/manage', { id, op }, fetchFn, 30000);
+  if (!r.ok) return r;
+  return isObj(r.body) && typeof r.body.code === 'string' ? { ok: true, value: r.body.code } : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** What the host holds of a plugin's software (ADR 0015 P10 H3). */
+export interface HostObject {
+  ref: string;
+  /** absent, foreign, in_use, managed, drifted or unknown. */
+  state: string;
+  version?: string;
+  unit?: string;
+  confirmable: boolean;
+  /** The id of the facts shown; the confirmation sends it back. */
+  preflight: string;
+}
+
+export async function fetchHostObject(id: string, fetchFn: typeof fetch = fetch): Promise<Fetched<HostObject>> {
+  const r = await getJSON('/api/v1/plugins/object?id=' + encodeURIComponent(id), fetchFn, 15000);
+  if (!r.ok) return r;
+  const o = isObj(r.body) ? r.body.object : null;
+  return isObj(o) && typeof o.state === 'string' && typeof o.confirmable === 'boolean' && typeof o.preflight === 'string'
+    ? { ok: true, value: o as unknown as HostObject }
+    : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** The confirmed use of an object Oarfish did not set up; it needs the administration mode. */
+export async function useHostObject(id: string, preflight: string, fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
+  const r = await postJSON('/api/v1/plugins/use', { id, preflight }, fetchFn, 30000);
   if (!r.ok) return r;
   return isObj(r.body) && typeof r.body.code === 'string' ? { ok: true, value: r.body.code } : { ok: false, code: 'shape', retryAfter: null };
 }

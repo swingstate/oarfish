@@ -51,10 +51,24 @@ func FuzzProviderAnswer(f *testing.F) {
 	f.Add([]byte(`{"state":"ready","version":"0.2.0"}`))
 	f.Add([]byte(`{"state":"degraded","version":"1.0.0-alpha.1"}`))
 	f.Add([]byte(`{"state":"ready","version":"0.2.0","x":1}`))
+	f.Add([]byte(`{"state":"connected","object_state":"in_use","addresses":["100.64.0.1"],"interface":"tailscale0","network":"example-net"}`))
+	f.Add([]byte(`{"interface":"tailscale0","prefixes":["100.64.0.1/32"],"default_route":"no","dns":"no","firewall":"no"}`))
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		v, err := strictjson.Parse(raw, 4)
 		if err != nil {
 			return
+		}
+		if d, ok := checkConnectivityState(v); ok {
+			s := d.(ConnectivityState)
+			if len(s.Addresses) > maxConnectivityAddresses || !plainLine(s.Network) || !isInterface(s.Interface) || len(v.Members) != 5 {
+				t.Fatalf("accepted %+v", s)
+			}
+		}
+		if d, ok := checkConnectivityClaims(v); ok {
+			c := d.(ConnectivityClaims)
+			if len(c.Prefixes) > maxConnectivityPrefixes || !isInterface(c.Interface) || len(v.Members) != 5 {
+				t.Fatalf("accepted %+v", c)
+			}
 		}
 		d, ok := checkDiagnosticState(v)
 		if !ok {
