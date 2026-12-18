@@ -525,7 +525,7 @@
 
     /* A wide monitor lets the dashboard use more of its width than other pages. */
     :global(.content:has(.dash-page)) {
-      max-width: 112rem;
+      --content-max: 112rem;
     }
   }
 

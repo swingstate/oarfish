@@ -215,10 +215,18 @@
     outline: none;
   }
 
-  /* Next to the sidebar, at most --content-max wide. On a wide window the free space is at the right edge,
-     not between the navigation and the content. */
-  .content {
+  /* The content is centred in the space next to the sidebar and at most --content-max wide. The header strip
+     (title, connection indicator, user menu) is as wide as the window: the title starts where the content
+     starts, the indicator and the user menu sit at the top right edge. */
+  .content > :global(*) {
     max-width: var(--content-max);
+    margin-inline: auto;
+  }
+
+  .content > :global(.page-header) {
+    max-width: none;
+    margin-inline: 0;
+    padding-inline-start: max(0px, calc((100% - var(--content-max)) / 2));
   }
 
   /* A narrower window gets a narrower sidebar and less air at the sides. */
