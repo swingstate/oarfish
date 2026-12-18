@@ -185,6 +185,7 @@
   const alertsTitle = $derived(alerts.length > 0 ? `${t.alertsHeading} (${alerts.length})` : t.alertsHeading);
 </script>
 
+<div class="dash-page" data-testid="dash-page">
 <PageHeader title={t.dashboardTitle}>
   {#snippet aside()}<ConnectionIndicator state={conn} />{/snippet}
 </PageHeader>
@@ -199,7 +200,7 @@
   {/if}
 {:else}
   {@const s = snapshot}
-  <div class="stack">
+  <div class="stack dash-fit">
     {#if troubled}
       <Notice tone="warning" data-state={conn} data-testid="connection-notice">
         <p>{conn === 'reconnecting' ? t.connLost : t.connStale}</p>
@@ -458,8 +459,76 @@
     </div>
   </div>
 {/if}
+</div>
 
 <style>
+  /* Window height: on a laptop-sized window the page fits without scrolling. The notices get a ceiling, the
+     lower cards take what is left, and whatever does not fit scrolls inside its own box. The ceilings follow
+     the window height (dvh), so a tall monitor gets bigger boxes. A window that is too low, or a narrow one
+     (top bar layout), keeps the normal page scroll. */
+  @media (min-width: 60rem) and (min-height: 36rem) {
+    .dash-page {
+      display: flex;
+      flex-direction: column;
+      /* The window minus the vertical padding of the main column (AppShell). */
+      height: calc(100dvh - 2 * var(--space-4));
+      min-height: 0;
+    }
+
+    .dash-page > :global(.page-header) {
+      flex: none;
+    }
+
+    .dash-fit {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .dash-fit > :global(.notice) {
+      flex: none;
+    }
+
+    .dashboard {
+      flex: 1;
+      min-height: 0;
+      grid-template-rows: auto auto minmax(0, 1fr);
+    }
+
+    .dashboard :global(#alerts) {
+      max-height: clamp(7rem, 26dvh, 24rem);
+      min-height: 0;
+    }
+
+    .dashboard :global(#alerts > .body),
+    .pair :global(.card > .body) {
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    .dashboard > .grid-box:last-child {
+      min-height: 0;
+    }
+
+    .pair {
+      height: 100%;
+      /* On a tall monitor the cards stay as high as their content needs, up to this ceiling. */
+      max-height: clamp(18rem, 46dvh, 32rem);
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    .pair > :global(.card) {
+      min-height: 0;
+    }
+
+    /* A wide monitor lets the dashboard use more of its width than other pages. */
+    :global(.content:has(.dash-page)) {
+      max-width: 112rem;
+    }
+  }
+
   /* The columns follow the room of the content, not of the window: with or without the sidebar
      there are one, two or four tiles, and one or two cards below them. */
   .grid-box {
