@@ -189,14 +189,11 @@ describe('AppShell layout rule', () => {
   const css = readFileSync(join(import.meta.dirname, 'AppShell.svelte'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const rule = (selector: string) => new RegExp(`(?:^|\\n)\\s*${selector.replace('.', '\\.')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
 
-  it('puts the content next to the sidebar, bounded by --content-max, never centred', () => {
-    const content = rule('.content');
-    expect(content).toMatch(/max-width:\s*var\(--content-max\)/);
-    expect(content).not.toMatch(/margin(-inline(-start)?)?\s*:[^;]*auto/);
-    expect(content).not.toMatch(/(?:justify-self|place-self)\s*:\s*center/);
-  });
-
-  it('has no centring of the content anywhere in the shell', () => {
-    expect(css).not.toMatch(/margin(-inline)?\s*:\s*(0\s+)?auto/);
+  it('centres the content next to the sidebar, bounded by --content-max, with a header strip as wide as the window', () => {
+    const children = /\.content > :global\(\*\)\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(children).toMatch(/max-width:\s*var\(--content-max\)/);
+    expect(children).toMatch(/margin-inline:\s*auto/);
+    const header = /\.content > :global\(\.page-header\)\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(header).toMatch(/max-width:\s*none/);
   });
 });
