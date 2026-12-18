@@ -508,6 +508,34 @@ These texts go into the release notes with `gh release edit` after the release w
 >
 > Nicht verifiziert: Ubuntu Server (systemd 255) ist nicht qualifiziert; die Erweiterungen auf der Ubuntu-Karte und das Update auf dieses Release mit einer aktiven Erweiterung werden nach der Veröffentlichung geprüft.
 
+## Release notes for the set 4 release
+
+These texts go into the release notes with `gh release edit` after the release workflow (AGENT_RULES 10.8), for `<TAG>`, the release of component set 4 (D-C127; ADR 0015 [A5](adr/0015-plugin-system.md#amendment-a5-g83-as-implemented)). Keep the meaning; replace `<TAG>` with the tag the owner confirmed. The release changes one file of the component set, the worker (`oarfish-worker`), and no unit file; the eight compared files of a device on `v0.1.0-alpha.23` therefore differ in that one file (compared with the bundle of `v0.1.0-alpha.23`, read from the build of this commit), so the update page asks for the second confirmation of the privileged parts and no installer run is needed (ADR 0010 A20, read from the code and the comparison; the check on a device is in A5). Before publishing, update the "Not verified" paragraph with what has been checked on a device by then.
+
+**English**
+
+> **Update from the update page.** On a device with `v0.1.0-alpha.23`, the update page offers `<TAG>`. Because the release also replaces a privileged part of Oarfish (the worker of the privilege broker), the page asks for a second confirmation before it installs. No installer run is needed. Your settings, your account and your extensions are kept; extensions are stopped for the update and start again when a page needs them.
+>
+> What changes:
+>
+> - **Fix.** The worker that the privilege broker starts for read-only tasks now refuses a request file that names a member twice, also when the two names differ only in letter case. The file is written by the broker alone, so this closes a gap in the strict form and not an open door.
+> - **New look, first part.** The header, the three choices Light, Dark and Automatic for the appearance (on the settings page) and the layout of the Dashboard follow the new design. The look is not final: the other pages keep their earlier layout and are refined later.
+> - **Extensions.** The extensions of `v0.1.0-alpha.22` and `v0.1.0-alpha.23` are included unchanged.
+>
+> Not verified: at the time of writing, the update from `v0.1.0-alpha.23` to this release has not been run on a device, and neither have the rollback with an extension installed and the extensions on Ubuntu Server (systemd 255). The new look has not been checked on a device; Safari, Firefox and screen readers are not checked.
+
+**German**
+
+> **Update über die Update-Seite.** Auf einem Gerät mit `v0.1.0-alpha.23` bietet die Update-Seite `<TAG>` an. Weil das Release auch einen privilegierten Teil von Oarfish ersetzt (den Worker des Privilege Brokers), fragt die Seite vor der Installation ein zweites Mal nach. Der Installer ist nicht nötig. Ihre Einstellungen, Ihr Konto und Ihre Erweiterungen bleiben erhalten; Erweiterungen werden für das Update beendet und starten wieder, wenn eine Seite sie braucht.
+>
+> Was sich ändert:
+>
+> - **Korrektur.** Der Worker, den der Privilege Broker für lesende Aufgaben startet, lehnt eine Anfrage-Datei jetzt ab, in der ein Feld zweimal vorkommt, auch wenn sich die beiden Namen nur in der Groß- und Kleinschreibung unterscheiden. Die Datei schreibt nur der Broker; die Korrektur schließt also eine Lücke in der strengen Form und keine offene Tür.
+> - **Neues Aussehen, erster Teil.** Die Kopfzeile, die drei Auswahlmöglichkeiten Hell, Dunkel und Automatisch für die Darstellung (auf der Seite Einstellungen) und das Layout des Dashboards folgen dem neuen Entwurf. Das Aussehen ist nicht endgültig: Die übrigen Seiten behalten ihr bisheriges Layout und werden später überarbeitet.
+> - **Erweiterungen.** Die Erweiterungen von `v0.1.0-alpha.22` und `v0.1.0-alpha.23` sind unverändert enthalten.
+>
+> Nicht verifiziert: Zum Zeitpunkt dieses Textes wurde das Update von `v0.1.0-alpha.23` auf dieses Release auf keinem Gerät ausgeführt, ebenso wenig das Zurückrollen mit einer installierten Erweiterung und die Erweiterungen auf Ubuntu Server (systemd 255). Das neue Aussehen wurde auf keinem Gerät geprüft; Safari, Firefox und Screenreader sind nicht geprüft.
+
 ## Verify a release manually
 
 **A release with a key list (from TR1d on):** `scripts/verify-release.sh <dir> release/oarfish-roots.pub` checks the key list with two of the roots (also with `minisign`), the signature of `checksums.txt` with the release key of the list, the hashes, the manifest, the tarball and the signature of the component set. By hand: `minisign -V` each `release-keys.json.sig.<id>` with the root whose id it names (two must verify), then `checksums.txt.sig` with the key of the list whose `key_id` `minisign -V` prints, then the hashes.
