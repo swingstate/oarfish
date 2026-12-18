@@ -25,8 +25,8 @@ func TestProductHoldsOnlyBuiltSteps(t *testing.T) {
 			t.Errorf("%s is in the vocabulary and forbidden", c.ID)
 		}
 	}
-	if len(v.Packages) != 0 {
-		t.Error("the package table must be empty until G9.2")
+	if len(v.Packages) != 1 || v.Packages[0].Ref != "tailscale" || len(v.Packages[0].Touches) == 0 || len(v.Packages[0].Effects) == 0 {
+		t.Errorf("package table %v", v.Packages)
 	}
 	if len(v.Software) != 1 || v.Software[0].Ref != "tailscale" {
 		t.Errorf("software table %v", v.Software)

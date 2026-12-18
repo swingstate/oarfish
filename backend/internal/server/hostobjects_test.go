@@ -20,11 +20,22 @@ type fakeObjects struct {
 	mu   sync.Mutex
 	code brokerclient.Code
 	uses []string
+
+	packages      []string
+	started       string
+	asked         int
+	state         string
+	operation     brokerclient.Operation
+	operationCode brokerclient.Code
 }
 
 func (f *fakeObjects) Object(_ context.Context, ref string) (host.Object, bool) {
-	return host.Object{Ref: ref, State: host.HostForeign, Version: "1.104.6", Confirmable: true,
-		Preflight: host.PreflightID("package", ref, host.HostForeign)}, ref == "tailscale"
+	state := f.state
+	if state == "" {
+		state = host.HostForeign
+	}
+	return host.Object{Ref: ref, State: state, Version: "1.104.6", Confirmable: state == host.HostForeign,
+		Preflight: host.PreflightID("package", ref, state)}, ref == "tailscale"
 }
 
 func (f *fakeObjects) Use(_ context.Context, ref, preflight, grant, _ string) brokerclient.Code {
@@ -32,6 +43,21 @@ func (f *fakeObjects) Use(_ context.Context, ref, preflight, grant, _ string) br
 	defer f.mu.Unlock()
 	f.uses = append(f.uses, ref+" "+preflight+" "+grant)
 	return f.code
+}
+
+func (f *fakeObjects) Package(_ context.Context, ref string, action brokerclient.PackageAction, plan, preflight, grant, cid string) brokerclient.Code {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.packages = append(f.packages, strings.Join([]string{ref, string(action), plan, preflight, grant}, " "))
+	f.started = cid
+	return f.code
+}
+
+func (f *fakeObjects) Operation(_ context.Context, ref, operation, _ string) (brokerclient.Operation, brokerclient.Code) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked++
+	return f.operation, f.operationCode
 }
 
 func objectsFixture(t *testing.T, fake *fakePluginHost, objects HostObjects) (*accessFixture, session) {

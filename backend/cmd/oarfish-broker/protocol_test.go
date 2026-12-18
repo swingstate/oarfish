@@ -210,7 +210,7 @@ func FuzzDecodeStatusResult(f *testing.F) {
 
 func FuzzDecodeResult(f *testing.F) {
 	for _, s := range []string{goodResultF, "", "{}", "[", `{"v":1}`, goodResultF + goodResultF,
-		`{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"failed","catalogue_version":3,"worker_version":"w.1"}`} {
+		`{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"failed","catalogue_version":4,"worker_version":"w.1"}`} {
 		f.Add([]byte(s))
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {

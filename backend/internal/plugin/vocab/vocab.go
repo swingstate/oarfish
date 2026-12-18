@@ -115,6 +115,15 @@ var productCapabilities = []Capability{
 	{ID: "tailscale.read", Read: true},
 }
 
+// productPackages is the package table: the one package of G9.2 (ADR 0016
+// T1) with the host objects it is known to touch. Its source and key are
+// compiled into the worker.
+var productPackages = []Package{{
+	Ref:     "tailscale",
+	Touches: []string{"package", "unit_state", "interface", "routes", "dns", "firewall"},
+	Effects: []string{"network_interface", "outbound_connections", "routes", "dns", "firewall", "system_service"},
+}}
+
 // Product returns the vocabulary of this build: the tables above and the
 // platform ids of detection (OS adapters, board and generic profiles,
 // detected capabilities).
@@ -134,7 +143,7 @@ func Product() (*Vocabulary, error) {
 		Sandboxes:    []string{SandboxNone, SandboxEgress},
 		Effects:      slices.Clone(Effects),
 		Touches:      slices.Clone(Touches),
-		Packages:     nil,
+		Packages:     slices.Clone(productPackages),
 		Software:     []Software{{Ref: "tailscale"}},
 		Arch:         slices.Clone(Arch),
 		OSAdapters:   operating_system.AdapterNames(),

@@ -20,7 +20,7 @@ const hostLedgerLine = `{"v":1,"op":"host.ledger","correlation_id":"` + testCID 
 
 // hostResult is the result file of host.probe as the worker writes it.
 func hostResult(refusal, state string) string {
-	return `{"v":1,"correlation_id":"` + testCID + `","op":"host.probe","class":"hostread","code":"success","catalogue_version":3,"worker_version":"worker-3","refusal":"` + refusal + `","host_state":"` + state + `"}` + "\n"
+	return `{"v":1,"correlation_id":"` + testCID + `","op":"host.probe","class":"hostread","code":"success","catalogue_version":4,"worker_version":"worker-4","refusal":"` + refusal + `","host_state":"` + state + `"}` + "\n"
 }
 
 func (r *rig) ledgerPath() string { return filepath.Join(r.state, ledgerFile) }

@@ -322,15 +322,36 @@ export interface HostObject {
   confirmable: boolean;
   /** The id of the facts shown; the confirmation sends it back. */
   preflight: string;
+  /** The package operations the core offers: install, remove. */
+  actions: string[];
+  /** The installation or removal that runs, if one does. */
+  operation?: string;
 }
 
-export async function fetchHostObject(id: string, fetchFn: typeof fetch = fetch): Promise<Fetched<HostObject>> {
+// The two parts of a section ask for the object at the same moment: one
+// request answers both.
+const objectRequests = new Map<string, Promise<Fetched<HostObject>>>();
+
+export function fetchHostObject(id: string, fetchFn: typeof fetch = fetch): Promise<Fetched<HostObject>> {
+  let asked = objectRequests.get(id);
+  if (!asked) {
+    asked = readHostObject(id, fetchFn).finally(() => objectRequests.delete(id));
+    objectRequests.set(id, asked);
+  }
+  return asked;
+}
+
+async function readHostObject(id: string, fetchFn: typeof fetch): Promise<Fetched<HostObject>> {
   const r = await getJSON('/api/v1/plugins/object?id=' + encodeURIComponent(id), fetchFn, 15000);
   if (!r.ok) return r;
-  const o = isObj(r.body) ? r.body.object : null;
-  return isObj(o) && typeof o.state === 'string' && typeof o.confirmable === 'boolean' && typeof o.preflight === 'string'
-    ? { ok: true, value: o as unknown as HostObject }
-    : { ok: false, code: 'shape', retryAfter: null };
+  const b = isObj(r.body) ? r.body : null;
+  const o = b?.object;
+  if (!b || !isObj(o) || typeof o.state !== 'string' || typeof o.confirmable !== 'boolean' || typeof o.preflight !== 'string') {
+    return { ok: false, code: 'shape', retryAfter: null };
+  }
+  const actions = Array.isArray(b.actions) ? b.actions.filter((x): x is string => x === 'install' || x === 'remove') : [];
+  const operation = typeof b.operation === 'string' ? b.operation : undefined;
+  return { ok: true, value: { ...(o as unknown as HostObject), actions, operation } };
 }
 
 /** The confirmed use of an object Oarfish did not set up; it needs the administration mode. */
@@ -338,6 +359,50 @@ export async function useHostObject(id: string, preflight: string, fetchFn: type
   const r = await postJSON('/api/v1/plugins/use', { id, preflight }, fetchFn, 30000);
   if (!r.ok) return r;
   return isObj(r.body) && typeof r.body.code === 'string' ? { ok: true, value: r.body.code } : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** What an installation would add (ADR 0016 T2). */
+export interface PackagePlan {
+  id: string;
+  distribution: string;
+  packages: { name: string; version: string; upgrade: boolean }[];
+  download_bytes: number;
+  installed_kib: number;
+  free_bytes: number;
+}
+
+/** The step or the end of a package operation. */
+export interface PackageOperation {
+  name: string;
+  done: boolean;
+  phase: string;
+  step: number;
+  steps: number;
+  result?: string;
+  plan?: PackagePlan;
+}
+
+/** Starts a plan, an installation or a removal; it needs the administration mode. The value names the operation. */
+export async function startPackage(
+  id: string,
+  action: 'plan' | 'install' | 'remove',
+  plan: string,
+  preflight: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<Fetched<string>> {
+  const r = await postJSON('/api/v1/plugins/package', { id, action, plan, preflight }, fetchFn, 30000);
+  if (!r.ok) return r;
+  return isObj(r.body) && typeof r.body.operation === 'string' ? { ok: true, value: r.body.operation } : { ok: false, code: 'shape', retryAfter: null };
+}
+
+export async function fetchPackageOperation(id: string, operation: string, fetchFn: typeof fetch = fetch): Promise<Fetched<PackageOperation>> {
+  const query = 'id=' + encodeURIComponent(id) + '&operation=' + encodeURIComponent(operation);
+  const r = await getJSON('/api/v1/plugins/operation?' + query, fetchFn, 15000);
+  if (!r.ok) return r;
+  const o = isObj(r.body) ? r.body.operation : null;
+  return isObj(o) && typeof o.name === 'string' && typeof o.done === 'boolean' && typeof o.step === 'number' && typeof o.steps === 'number'
+    ? { ok: true, value: o as unknown as PackageOperation }
+    : { ok: false, code: 'shape', retryAfter: null };
 }
 
 /** Same-origin address of a link_internal: a core page id, or a view of the same plugin. */

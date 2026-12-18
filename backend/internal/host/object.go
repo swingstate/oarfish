@@ -24,6 +24,9 @@ type Object struct {
 	Preflight string `json:"preflight"`
 }
 
+// startMasked is the start mode of a masked unit.
+const startMasked = "masked"
+
 // ObjectKind is the kind under which a software of the table is recorded in
 // the ledger and named in a preflight id.
 const ObjectKind = KindPackage
@@ -50,7 +53,9 @@ func ObjectOf(inv Inventory, s Software, recorded string) Object {
 				for _, u := range s.Units {
 					switch {
 					case f.Ref != u:
-					case f.State == StatePresent:
+					// A masked unit with nothing else is what a removal leaves
+					// behind: it cannot start and is no installation.
+					case f.State == StatePresent && f.StartMode != startMasked:
 						o.Unit, present = f.Active, true
 					case f.State == StateUnknown:
 						unsure = true

@@ -116,10 +116,12 @@ func TestPluginTableFileEqualsCode(t *testing.T) {
 
 // The form of the table: ids, capabilities, profiles and platforms the broker
 // can check. The plugins are probe and tailscale, and no entry of G10 or G11
-// is in it. The ceiling of tailscale in G9.1 changes nothing on the device.
+// is in it. The ceiling of tailscale holds the two package capabilities of its
+// own package and one host for a link.
 func TestPluginTableForm(t *testing.T) {
 	if len(pluginTable) != 2 || pluginTable[0].ID != "probe" || !slices.Equal(pluginTable[0].Ceiling, []string{"system.read"}) || pluginTable[0].Sandbox != sandboxNone ||
-		pluginTable[1].ID != "tailscale" || !slices.Equal(pluginTable[1].Ceiling, []string{"host.read:network", "tailscale.read"}) || pluginTable[1].Sandbox != sandboxNone {
+		pluginTable[1].ID != "tailscale" || !slices.Equal(pluginTable[1].Ceiling, []string{"host.read:network", "tailscale.read", "package.install:tailscale", "package.remove:tailscale"}) || pluginTable[1].Sandbox != sandboxNone ||
+		len(pluginTable[0].LinkHosts) != 0 || !slices.Equal(pluginTable[1].LinkHosts, []string{"login.tailscale.com"}) {
 		t.Fatalf("table %+v", pluginTable)
 	}
 	for _, p := range pluginTable {
@@ -131,7 +133,7 @@ func TestPluginTableForm(t *testing.T) {
 				t.Errorf("%s: capability %q", p.ID, c)
 			}
 			for _, never := range []string{"tailscale.control", "package.", "container.", "ai.", "files.", "admin.", "system.power", "os.", "network.routes.write", "plugin.", "host.diagnostic"} {
-				if strings.HasPrefix(c, never) {
+				if strings.HasPrefix(c, never) && c != capPackageInstall && c != capPackageRemove {
 					t.Errorf("%s: capability %q is not for a plugin of G8", p.ID, c)
 				}
 			}
@@ -527,8 +529,8 @@ func TestCheckOrderOfP4(t *testing.T) {
 }
 
 // An operation of a capability that only a plugin may hold is refused without
-// plugin (P4). No operation of G8.2 has one; the rule is tested with a table
-// that marks service.control as such.
+// plugin (P4). The package operations have one (G9.2); the rule is also
+// tested with a table that marks service.control as such.
 func TestPluginCapabilityWithoutPlugin(t *testing.T) {
 	old := pluginOnly
 	pluginOnly = []string{"service.control"}
@@ -542,8 +544,8 @@ func TestPluginCapabilityWithoutPlugin(t *testing.T) {
 	}
 	pluginOnly = old
 	for op := range opKeys {
-		if isPluginOnly(capabilityOf(request{Op: op, Unit: demo})) {
-			t.Errorf("%s needs a plugin-only capability in G8.2", op)
+		if only := isPluginOnly(capabilityOf(request{Op: op, Unit: demo})); only != isPackageOp(op) {
+			t.Errorf("%s: plugin-only %v", op, only)
 		}
 	}
 }

@@ -2,6 +2,8 @@ package hostobject
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -178,5 +180,102 @@ func TestStatusIsKeptShortly(t *testing.T) {
 	r.b.gone, r.now = true, r.now.Add(keep)
 	if _, c := r.Status(context.Background()); c != brokerclient.CodeUnavailable {
 		t.Fatal(c)
+	}
+}
+
+type fakePackages struct {
+	gone      bool
+	code      brokerclient.Code
+	operation brokerclient.Operation
+	started   []string
+}
+
+func (f *fakePackages) Available() bool { return !f.gone }
+
+func (f *fakePackages) TailscalePackage(_ context.Context, action brokerclient.PackageAction, plan, preflight, grant, _ string) brokerclient.Code {
+	f.started = append(f.started, fmt.Sprintf("%s %q %q %s", action, plan, preflight, grant))
+	return f.code
+}
+
+func (f *fakePackages) OperationStatus(context.Context, string, string) (brokerclient.Operation, brokerclient.Code) {
+	return f.operation, brokerclient.CodeSuccess
+}
+
+// A plan and an installation need an absent object, a removal a managed one;
+// an installation and a removal need the facts the page showed. Nothing else
+// reaches the broker.
+func TestPackageChecksTheState(t *testing.T) {
+	managed := []brokerclient.LedgerRow{{Kind: "package", Ref: "tailscale", State: "managed", Plugin: "tailscale"}}
+	plan, install, remove := brokerclient.PackagePlanAction, brokerclient.PackageInstallAction, brokerclient.PackageRemoveAction
+	cases := []struct {
+		name    string
+		present bool
+		rows    []brokerclient.LedgerRow
+		ledger  brokerclient.Code
+		action  brokerclient.PackageAction
+		stale   bool
+		want    brokerclient.Code
+	}{
+		{"plan", false, nil, brokerclient.CodeSuccess, plan, false, brokerclient.CodeAccepted},
+		{"plan needs no facts", false, nil, brokerclient.CodeSuccess, plan, true, brokerclient.CodeAccepted},
+		{"install", false, nil, brokerclient.CodeSuccess, install, false, brokerclient.CodeAccepted},
+		{"install, other facts", false, nil, brokerclient.CodeSuccess, install, true, brokerclient.CodeHostChanged},
+		{"remove", true, managed, brokerclient.CodeSuccess, remove, false, brokerclient.CodeAccepted},
+		{"remove, other facts", true, managed, brokerclient.CodeSuccess, remove, true, brokerclient.CodeHostChanged},
+		{"install over a foreign one", true, nil, brokerclient.CodeSuccess, install, false, brokerclient.CodeHostForeignPresent},
+		{"remove a foreign one", true, nil, brokerclient.CodeSuccess, remove, false, brokerclient.CodeHostNotManaged},
+		{"install what is managed", true, managed, brokerclient.CodeSuccess, install, false, brokerclient.CodeAlreadyInState},
+		{"no ledger", false, nil, brokerclient.CodeUnavailable, install, false, brokerclient.CodeHostUnknown},
+	}
+	for _, c := range cases {
+		r := newRig(installed(c.present))
+		r.b.rows, r.b.ledgerCode = c.rows, c.ledger
+		pk := &fakePackages{code: brokerclient.CodeAccepted}
+		r.cfg.Packages = pk
+		preflight := r.object(t).Preflight
+		if c.stale {
+			preflight = strings.Repeat("0", 64)
+		}
+		got := r.Package(context.Background(), "tailscale", c.action, "p", preflight, "g", "0123456789abcdef")
+		if got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+		if reached := len(pk.started) == 1; reached != (c.want == brokerclient.CodeAccepted) {
+			t.Errorf("%s: started %v", c.name, pk.started)
+		}
+		if c.name == "plan needs no facts" && pk.started[0] != `plan "p" "" g` {
+			t.Errorf("a plan sends no facts: %v", pk.started)
+		}
+	}
+	r := newRig(installed(false))
+	if got := r.Package(context.Background(), "nginx", plan, "", "", "g", "c"); got != brokerclient.CodeBadRequest {
+		t.Errorf("unknown ref: %s", got)
+	}
+	if got := r.Package(context.Background(), "tailscale", plan, "", "", "g", "c"); got != brokerclient.CodeUnavailable {
+		t.Errorf("without the broker's package operations: %s", got)
+	}
+}
+
+// Only the end of an operation drops what was read and says that something
+// changed.
+func TestOperationEndDropsWhatWasRead(t *testing.T) {
+	r := newRig(installed(false))
+	pk := &fakePackages{operation: brokerclient.Operation{Name: "tailscale.install"}}
+	r.cfg.Packages = pk
+	r.object(t)
+	read := func() {
+		if _, code := r.Operation(context.Background(), "tailscale", "o", "c"); code != brokerclient.CodeSuccess {
+			t.Fatal(code)
+		}
+		r.object(t)
+	}
+	read()
+	if r.b.ledgerReads != 1 || len(r.changed) != 0 {
+		t.Fatalf("a running one: %d reads, %v", r.b.ledgerReads, r.changed)
+	}
+	pk.operation.Done = true
+	read()
+	if r.b.ledgerReads != 2 || len(r.changed) != 1 {
+		t.Fatalf("an ended one: %d reads, %v", r.b.ledgerReads, r.changed)
 	}
 }

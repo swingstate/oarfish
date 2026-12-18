@@ -216,7 +216,7 @@ func TestTailscaleResults(t *testing.T) {
 	} {
 		dir := rig(t)
 		putRequest(t, dir, testCID, `{"v":1,"op":"`+c.op+`","class":"tailscale","correlation_id":"`+testCID+`"`+c.extra+`}`, 0o600)
-		if code := run([]string{"tailscale"}, dir, "", v, time.Now, os.Stderr); code != exitOK {
+		if code := run([]string{"tailscale"}, dir, "", v, packageHost{}, time.Now, os.Stderr); code != exitOK {
 			t.Fatalf("%s: exit %d", c.op, code)
 		}
 		data, err := os.ReadFile(filepath.Join(dir, resultsOut, testCID+".json"))
@@ -232,7 +232,7 @@ func TestTailscaleResults(t *testing.T) {
 	} {
 		dir := rig(t)
 		putRequest(t, dir, testCID, body, 0o600)
-		if code := run([]string{"tailscale"}, dir, "", v, time.Now, os.Stderr); code != exitNoRequest {
+		if code := run([]string{"tailscale"}, dir, "", v, packageHost{}, time.Now, os.Stderr); code != exitNoRequest {
 			t.Errorf("%s: exit %d", body, code)
 		}
 	}

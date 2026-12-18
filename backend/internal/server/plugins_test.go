@@ -19,6 +19,7 @@ import (
 
 // fakePluginHost is the host behind the routes; it records what they ask.
 type fakePluginHost struct {
+	granted   []string
 	mu        sync.Mutex
 	m         *manifest.Manifest
 	state     string
@@ -33,7 +34,7 @@ type fakePluginHost struct {
 }
 
 func (f *fakePluginHost) plugin() pluginhost.Plugin {
-	return pluginhost.Plugin{ID: "probe", Manifest: f.m, State: f.state, Granted: []string{"system.read"}, Missing: []string{}}
+	return pluginhost.Plugin{ID: "probe", Manifest: f.m, State: f.state, Granted: append([]string{"system.read"}, f.granted...), Missing: []string{}}
 }
 
 func (f *fakePluginHost) Overview(_ context.Context, refresh bool) pluginhost.Overview {

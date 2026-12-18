@@ -184,6 +184,7 @@ func (b *broker) hostLedger(c Caller, req request) answer {
 	if ok, refusal := b.policy.Allow(c, Operation(req.Op), ""); !ok {
 		return answer{Code: refusal}
 	}
+	b.dropGone() // closes an ended package operation and notes a removal by hand
 	b.ledgerMu.Lock()
 	defer b.ledgerMu.Unlock()
 	entries, err := b.readLedger()

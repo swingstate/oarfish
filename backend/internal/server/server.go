@@ -39,6 +39,9 @@ type config struct {
 	plugins      PluginHost
 	objects      HostObjects
 	views        *viewCounter
+	// operationPoll overrides how often a package operation is followed; tests
+	// use a short one.
+	operationPoll time.Duration
 }
 
 // WithDevice enables GET /api/v1/device, backed by src.

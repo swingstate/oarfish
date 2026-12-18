@@ -16,13 +16,16 @@
       ],
       "boards": [
         "*"
-      ]
+      ],
+      "link_hosts": null
     },
     {
       "id": "tailscale",
       "ceiling": [
         "host.read:network",
-        "tailscale.read"
+        "tailscale.read",
+        "package.install:tailscale",
+        "package.remove:tailscale"
       ],
       "sandbox": "none",
       "arch": [
@@ -35,6 +38,9 @@
       ],
       "boards": [
         "*"
+      ],
+      "link_hosts": [
+        "login.tailscale.com"
       ]
     }
   ]

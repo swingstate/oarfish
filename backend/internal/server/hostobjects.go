@@ -17,15 +17,35 @@ import (
 type HostObjects interface {
 	Object(ctx context.Context, ref string) (host.Object, bool)
 	Use(ctx context.Context, ref, preflight, grant, cid string) brokerclient.Code
+	Package(ctx context.Context, ref string, action brokerclient.PackageAction, plan, preflight, grant, cid string) brokerclient.Code
+	Operation(ctx context.Context, ref, operation, cid string) (brokerclient.Operation, brokerclient.Code)
 }
 
-// WithHostObjects enables GET /api/v1/plugins/object and POST
-// /api/v1/plugins/use. Without it they answer 503.
+// WithHostObjects enables the routes of a host object: object, use, package
+// and operation under /api/v1/plugins. Without it they answer 503.
 func WithHostObjects(h HostObjects) Option { return func(c *config) { c.objects = h } }
 
 type objectResponse struct {
 	SchemaVersion int         `json:"schema_version"`
 	Object        host.Object `json:"object"`
+	// Actions are the package operations the page offers for this object:
+	// install and remove, by the state and what the plugin was granted.
+	Actions []string `json:"actions"`
+	// Operation is the id of an installation or a removal that runs, so that a
+	// reloaded page follows it.
+	Operation string `json:"operation,omitempty"`
+}
+
+// offered are the package operations for an object in this state. The broker
+// decides again.
+func offered(o host.Object, granted []string) []string {
+	switch {
+	case o.State == host.HostAbsent && slices.Contains(granted, "package.install:"+o.Ref):
+		return []string{"install"}
+	case o.State == host.HostManaged && slices.Contains(granted, "package.remove:"+o.Ref):
+		return []string{"remove"}
+	}
+	return []string{}
 }
 
 // software is the plugin and the ref of its software, when the plugin runs
@@ -59,18 +79,26 @@ func (a *pluginsAPI) object(w http.ResponseWriter, r *http.Request, _ *auth.Sess
 	if !ok {
 		return
 	}
-	_, ref, ok := a.software(w, r, q.Get("id"))
+	p, ref, ok := a.software(w, r, q.Get("id"))
 	if !ok {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), hostDeadline)
 	defer cancel()
+	// Read before the object: what ends between the two is followed once more.
+	running := a.running.of(ref)
 	o, ok := a.objects.Object(ctx, ref)
 	if !ok {
 		writePluginError(w, r, pluginhost.ErrContribution)
 		return
 	}
-	writeJSON(w, http.StatusOK, objectResponse{SchemaVersion: PluginsSchemaVersion, Object: o})
+	res := objectResponse{SchemaVersion: PluginsSchemaVersion, Object: o, Actions: offered(o, p.Granted), Operation: running}
+	if running != "" {
+		// What the host holds changes right now: nothing is offered or
+		// confirmed.
+		res.Actions, res.Object.Confirmable = []string{}, false
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 // use answers POST /api/v1/plugins/use {id, preflight}: the confirmed use of

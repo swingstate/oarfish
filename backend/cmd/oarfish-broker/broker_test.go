@@ -654,9 +654,10 @@ func TestJournalLine(t *testing.T) {
 func TestStatus(t *testing.T) {
 	tb := newTestBroker(t, &fakeSys{})
 	out := string(tb.respond(Caller{UID: testUID}, []byte(`{"v":1,"op":"status","correlation_id":"`+testCID+`"}`)))
-	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-3","power_requested":false,"busy":false,"catalogue_version":3,` +
+	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-3","power_requested":false,"busy":false,"catalogue_version":4,` +
 		`"operations":["worker.probe","host.probe","host.ledger","plugin.list","plugin.install","plugin.grant","plugin.revoke","plugin.activate",` +
-		`"plugin.deactivate","plugin.remove","plugin.purge","plugin.run","plugin.stop","plugin.stop_all","tailscale.status","tailscale.use"],"plugins_disabled":false}` + "\n"
+		`"plugin.deactivate","plugin.remove","plugin.purge","plugin.run","plugin.stop","plugin.stop_all","tailscale.status","tailscale.use",` +
+		`"tailscale.plan","tailscale.install","tailscale.remove","op.status"],"plugins_disabled":false}` + "\n"
 	if out != want {
 		t.Fatalf("status = %s, want %s", out, want)
 	}
@@ -762,6 +763,20 @@ func TestEveryCodeIsReached(t *testing.T) {
 		tr.answers(t, opTailscaleStatus, string(c), "")
 		note(tr.ask(t, tsStatusLine))
 	}
+	// The package operations (G9.2): the worker's refusals are the result of
+	// the operation; an unknown operation id is its own code.
+	for _, op := range []string{opTailscalePlan, opTailscaleInstall, opTailscaleRemove} {
+		for _, c := range packageRefusals[op] {
+			pk := pkgRig(t)
+			if op == opTailscaleRemove {
+				pk.managed(t)
+			}
+			pk.finishes(t, op, string(c), "")
+			note(pk.ask(t, packageLine(op)))
+			note(answer{Code: pk.operation(t).Result})
+		}
+	}
+	note(pkgRig(t).ask(t, statusOfOperation(testCID))) // operation_not_found
 	for _, c := range allCodes {
 		if !reached[c] {
 			t.Errorf("code %s is not reached", c)

@@ -197,6 +197,12 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/plugins/use": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: pl.use},
 		}},
+		"/api/v1/plugins/package": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.packageStart},
+		}},
+		"/api/v1/plugins/operation": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: false, handle: pl.operation},
+		}},
 		"/api/v1/events": {target: audit.TargetEvents, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, handle: func(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 				handleEvents(w, r, cfg, s)

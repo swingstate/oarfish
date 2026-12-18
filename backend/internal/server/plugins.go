@@ -43,6 +43,8 @@ type pluginsAPI struct {
 	authAPI
 	h       PluginHost
 	objects HostObjects
+	// running are the package operations that are followed.
+	running runningOperations
 }
 
 var errPluginsUnavailable = apiError{

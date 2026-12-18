@@ -39,14 +39,15 @@ func decoded(t *testing.T) *manifest.Manifest {
 }
 
 // The embedded manifest decodes with the product vocabulary, asks for reading
-// only, and each contribution has its handler.
+// and for its own package only, and each contribution has its handler. The
+// plugin itself installs nothing: it has no action.
 func TestManifestOnlyReads(t *testing.T) {
 	m := decoded(t)
 	var caps []string
 	for _, c := range m.Capabilities {
 		caps = append(caps, c.ID)
 	}
-	if !slices.Equal(caps, []string{"host.read:network", "tailscale.read"}) || len(m.Packages) != 0 || m.Sandbox != "none" {
+	if !slices.Equal(caps, []string{"host.read:network", "tailscale.read", "package.install:tailscale", "package.remove:tailscale"}) || len(m.Packages) != 0 || m.Sandbox != "none" {
 		t.Fatalf("capabilities %v, packages %v, sandbox %s", caps, m.Packages, m.Sandbox)
 	}
 	if !slices.Equal(m.Platforms.Requires, []string{"systemd", "tun"}) || !slices.Equal(m.Platforms.OSAdapters, []string{"raspberry_pi_os", "ubuntu"}) {
@@ -54,7 +55,7 @@ func TestManifestOnlyReads(t *testing.T) {
 	}
 	p := Plugin("")
 	if len(p.Actions) != 0 {
-		t.Fatal("G9.1 has no action")
+		t.Fatal("the package operations are the core's, not actions of the plugin")
 	}
 	for _, c := range m.Contributions {
 		if c.Point == contract.PointProvider {

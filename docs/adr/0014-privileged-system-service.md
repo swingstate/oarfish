@@ -329,6 +329,8 @@ The program, then its argument list (one argument per line):
 /usr/bin/systemd-run
 ```
 
+The class `packages` has had its first operations since G9.2 ([ADR 0016](0016-tailscale-plugin.md) T2). Its `MemoryMax=` is 512M instead of the 64M of the other classes: `apt` does not fit into 64M where the kernel enforces the limit. The reference image does not enforce it.
+
 ```worker-argv packages
 --unit=oarfish-op-packages.service
 --collect
@@ -362,7 +364,7 @@ The program, then its argument list (one argument per line):
 --property=Nice=10
 --property=IOSchedulingClass=idle
 --property=TasksMax=16
---property=MemoryMax=64M
+--property=MemoryMax=512M
 --property=RuntimeMaxSec=3600
 --
 /opt/oarfish/components/active/oarfish-worker

@@ -107,7 +107,11 @@ type options struct {
 	pollEvery time.Duration // the interval of the polls while it waits
 
 	// The plugin system (G8.2).
-	noPluginsPath   string               // the emergency switch
+	noPluginsPath string // the emergency switch
+	// What the broker looks at to close a package operation (G9.2): the
+	// vendor's programs and Oarfish's source file.
+	vendorPrograms  []string
+	ownSourcePath   string
 	platform        func() platformFacts // the architecture and the os-release ids
 	privateStateDir string               // /var/lib/private: where systemd keeps a dynamic user's state
 
@@ -147,6 +151,8 @@ func productionOptions() options {
 		probeWait:       probeWait,
 		pollEvery:       pollEvery,
 		noPluginsPath:   noPluginsPath,
+		vendorPrograms:  []string{tailscaleProgram, tailscaleDaemon},
+		ownSourcePath:   ownSourcePath,
 		platform:        productionPlatform,
 		privateStateDir: "/var/lib/private",
 		idle:            idleExit,

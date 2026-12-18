@@ -85,6 +85,8 @@ type pluginDef struct {
 	Arch       []string `json:"arch"`
 	OSAdapters []string `json:"os_adapters"`
 	Boards     []string `json:"boards"`
+	// LinkHosts are the hosts a link_external of this plugin may name.
+	LinkHosts []string `json:"link_hosts"`
 }
 
 // pluginTable is the table: the example plugin probe (G8) and Tailscale
@@ -100,9 +102,11 @@ var pluginTable = []pluginDef{
 	},
 	{
 		ID:      "tailscale",
-		Ceiling: []string{"host.read:network", capTailscaleRead},
+		Ceiling: []string{"host.read:network", capTailscaleRead, capPackageInstall, capPackageRemove},
 		Sandbox: sandboxNone,
 		Arch:    []string{"arm64"},
+		// The one host of the vendor's login address (ADR 0016 T3).
+		LinkHosts: []string{"login.tailscale.com"},
 		// The manifest says Raspberry Pi OS and Ubuntu. os-release does not
 		// tell the first from Debian (adapterMatches): the core's detection is
 		// the finer check.
@@ -219,6 +223,12 @@ func capabilityOf(r request) string {
 	case opTailscaleStatus, opTailscaleUse:
 		// The use is confirmed in order to read: it grants no more than that.
 		return capTailscaleRead
+	case opTailscalePlan, opTailscaleInstall:
+		return capPackageInstall
+	case opTailscaleRemove:
+		return capPackageRemove
+	case opOperationStatus:
+		return "system.read"
 	}
 	return "plugin.manage" // install, grant, revoke, activate, deactivate, remove, purge
 }
@@ -531,6 +541,7 @@ type pluginState struct {
 	Active    bool     `json:"active"`
 	Granted   []string `json:"granted"`
 	Sandbox   string   `json:"sandbox"`
+	LinkHosts []string `json:"link_hosts"`
 }
 
 // pluginOp runs one operation of the plugin system. The order: the policy
@@ -661,7 +672,8 @@ func (b *broker) pluginList() answer {
 		if err != nil {
 			return answer{Code: codeInternal}
 		}
-		s := pluginState{ID: p.ID, Installed: found, Active: found && e.Active, Granted: []string{}, Sandbox: p.Sandbox}
+		s := pluginState{ID: p.ID, Installed: found, Active: found && e.Active, Granted: []string{}, Sandbox: p.Sandbox,
+			LinkHosts: append([]string{}, p.LinkHosts...)}
 		if found {
 			s.Granted = e.Granted
 		}

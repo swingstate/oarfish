@@ -26,7 +26,10 @@ type Inventory interface {
 
 // Config is what the source needs.
 type Config struct {
-	Broker    brokerclient.HostAPI
+	Broker brokerclient.HostAPI
+	// Packages installs and removes the package of Tailscale; nil leaves the
+	// two buttons without an effect.
+	Packages  brokerclient.PackageAPI
 	Inventory Inventory
 	Table     []host.Software
 	NewCID    func() string
@@ -144,6 +147,55 @@ func (s *Source) Use(ctx context.Context, ref, preflight, grant, cid string) bro
 		s.cfg.Changed(ref)
 	}
 	return code
+}
+
+// Package starts a package operation for the software ref: a plan or an
+// installation where nothing is there, a removal of what Oarfish installed.
+// preflight is the id of the facts the page showed; other facts now are
+// host_changed, and the broker's worker checks them once more. accepted means
+// it runs, and cid names it from then on.
+func (s *Source) Package(ctx context.Context, ref string, action brokerclient.PackageAction, plan, preflight, grant, cid string) brokerclient.Code {
+	// What the page showed may be older than what was read a moment ago.
+	s.forget()
+	o, ok := s.Object(ctx, ref)
+	switch {
+	case !ok || ref != host.RefTailscale:
+		return brokerclient.CodeBadRequest
+	case o.State == host.HostUnknown:
+		return brokerclient.CodeHostUnknown
+	case action == brokerclient.PackageRemoveAction && o.State != host.HostManaged:
+		return brokerclient.CodeHostNotManaged
+	case action != brokerclient.PackageRemoveAction && o.State == host.HostManaged:
+		return brokerclient.CodeAlreadyInState
+	case action != brokerclient.PackageRemoveAction && o.State != host.HostAbsent:
+		return brokerclient.CodeHostForeignPresent
+	case action != brokerclient.PackagePlanAction && o.Preflight != preflight:
+		return brokerclient.CodeHostChanged
+	case s.cfg.Packages == nil || !s.cfg.Packages.Available():
+		return brokerclient.CodeUnavailable
+	}
+	if action == brokerclient.PackagePlanAction {
+		preflight = ""
+	}
+	code := s.cfg.Packages.TailscalePackage(ctx, action, plan, preflight, grant, cid)
+	s.forget()
+	return code
+}
+
+// Operation is the step or the end of the package operation operation. An
+// ended one drops what was read, so that the next page shows the new state.
+func (s *Source) Operation(ctx context.Context, ref, operation, cid string) (brokerclient.Operation, brokerclient.Code) {
+	if s.cfg.Packages == nil || !s.cfg.Packages.Available() {
+		return brokerclient.Operation{}, brokerclient.CodeUnavailable
+	}
+	o, code := s.cfg.Packages.OperationStatus(ctx, operation, cid)
+	if code == brokerclient.CodeSuccess && o.Done {
+		s.forget()
+		if s.cfg.Changed != nil {
+			s.cfg.Changed(ref)
+		}
+	}
+	return o, code
 }
 
 // forget drops what was read.

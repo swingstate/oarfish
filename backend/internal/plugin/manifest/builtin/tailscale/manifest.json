@@ -36,6 +36,14 @@
     {
       "id": "tailscale.read",
       "reason_key": "plg.tailscale.why.status"
+    },
+    {
+      "id": "package.install:tailscale",
+      "reason_key": "plg.tailscale.why.install"
+    },
+    {
+      "id": "package.remove:tailscale",
+      "reason_key": "plg.tailscale.why.remove"
     }
   ],
   "system_packages": [],

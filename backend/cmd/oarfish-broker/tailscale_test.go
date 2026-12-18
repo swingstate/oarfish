@@ -22,7 +22,7 @@ const goodStatusMember = `{"state":"Running","tailnet":"Example Net","node":"dev
 // tailscaleResult is a result file of the worker. member "" leaves the member
 // tailscale out.
 func tailscaleResult(op, refusal, member string) string {
-	s := `{"v":1,"correlation_id":"` + testCID + `","op":"` + op + `","class":"tailscale","code":"success","catalogue_version":3,"worker_version":"worker-3","refusal":"` + refusal + `"`
+	s := `{"v":1,"correlation_id":"` + testCID + `","op":"` + op + `","class":"tailscale","code":"success","catalogue_version":4,"worker_version":"worker-4","refusal":"` + refusal + `"`
 	if member != "" {
 		s += `,"tailscale":` + member
 	}

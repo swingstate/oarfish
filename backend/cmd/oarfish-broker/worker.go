@@ -66,15 +66,18 @@ type workerClass struct {
 	mdwe bool
 	// exec is one program besides the worker that the class may execute.
 	exec string
+	// memoryMax: MemoryMax=. apt needs more than the other classes where the
+	// kernel enforces the limit.
+	memoryMax string
 }
 
 var workerTable = []workerClass{
-	{name: classPackages, runtimeMax: "3600", strict: false, families: "AF_UNIX AF_INET AF_INET6 AF_NETLINK", noNetwork: false, mdwe: false},
-	{name: classHostRead, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true},
-	{name: classNetRead, runtimeMax: "60", strict: true, families: "AF_UNIX AF_NETLINK", noNetwork: false, mdwe: true},
+	{name: classPackages, runtimeMax: "3600", strict: false, families: "AF_UNIX AF_INET AF_INET6 AF_NETLINK", noNetwork: false, mdwe: false, memoryMax: "512M"},
+	{name: classHostRead, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, memoryMax: "64M"},
+	{name: classNetRead, runtimeMax: "60", strict: true, families: "AF_UNIX AF_NETLINK", noNetwork: false, mdwe: true, memoryMax: "64M"},
 	// tailscale reaches the daemon's local socket and nothing else; the vendor's
 	// program is named as the one other file it may execute.
-	{name: classTailscale, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, exec: tailscaleProgram},
+	{name: classTailscale, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, exec: tailscaleProgram, memoryMax: "64M"},
 }
 
 func lookupClass(name string) (workerClass, bool) {
@@ -149,7 +152,7 @@ func workerArgv(c workerClass) []string {
 	p("Nice=10")
 	p("IOSchedulingClass=idle")
 	p("TasksMax=16")
-	p("MemoryMax=64M")
+	p("MemoryMax=" + c.memoryMax)
 	p("RuntimeMaxSec=" + c.runtimeMax)
 	return append(a, "--", workerProgram, c.name)
 }
@@ -204,6 +207,8 @@ type workerResult struct {
 	HostState string `json:"host_state,omitempty"`
 	// tailscale.status with refusal "none" only.
 	Tailscale *tailscaleStatus `json:"-"`
+	// tailscale.plan with refusal "none" only.
+	Plan *packagePlan `json:"-"`
 }
 
 const (
@@ -220,6 +225,7 @@ var (
 	hostProbeKeys    = append(slices.Clone(resultKeys), "refusal", "host_state")
 	refusalKeys      = append(slices.Clone(resultKeys), "refusal")
 	statusResultKeys = append(slices.Clone(resultKeys), "refusal", "tailscale")
+	planResultKeys   = append(slices.Clone(resultKeys), "refusal", "plan")
 )
 
 // decodeResult is the strict decoder of a result: at most maxFileBytes, one
@@ -231,8 +237,10 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	switch op {
 	case opHostProbe:
 		keys = hostProbeKeys
-	case opTailscaleUse:
+	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove:
 		keys = refusalKeys
+	case opTailscalePlan:
+		keys, limit = planResultKeys, maxStatusResultBytes
 	case opTailscaleStatus:
 		keys, limit = statusResultKeys, maxStatusResultBytes
 	}
@@ -243,12 +251,13 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	if err != nil {
 		return workerResult{}, errResult
 	}
-	// A status carries the member tailscale exactly when the worker refused
-	// nothing.
+	// A status carries the member tailscale, a plan the member plan, exactly
+	// when the worker refused nothing.
 	want := len(keys)
-	if op == opTailscaleStatus && string(bytes.TrimSpace(m["refusal"])) != `"`+refusalNone+`"` {
+	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan"}[op]
+	if extra != "" && string(bytes.TrimSpace(m["refusal"])) != `"`+refusalNone+`"` {
 		want--
-		if _, has := m["tailscale"]; has {
+		if _, has := m[extra]; has {
 			return workerResult{}, errResult
 		}
 	}
@@ -318,6 +327,23 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 			r.Tailscale = &st
 		}
 	}
+	if isPackageOp(op) {
+		var s *string
+		if json.Unmarshal(m["refusal"], &s) != nil || s == nil {
+			return workerResult{}, errResult
+		}
+		r.Refusal = *s
+		if r.Refusal != refusalNone && !slices.Contains(packageRefusals[op], code(r.Refusal)) {
+			return workerResult{}, errResult
+		}
+		if op == opTailscalePlan && r.Refusal == refusalNone {
+			p, err := decodePlan(m["plan"])
+			if err != nil {
+				return workerResult{}, errResult
+			}
+			r.Plan = p
+		}
+	}
 	return r, nil
 }
 
@@ -379,8 +405,9 @@ type workerRequest struct {
 	// whether the ledger holds the diagnostic object. The ledger is the
 	// broker's own record; the host facts the worker reads itself.
 	Action    string `json:"action,omitempty"`
-	Preflight string `json:"preflight,omitempty"` // also tailscale.use
+	Preflight string `json:"preflight,omitempty"` // also tailscale.use, .install, .remove
 	Managed   *bool  `json:"managed,omitempty"`
+	Plan      string `json:"plan,omitempty"` // tailscale.install
 }
 
 func (b *broker) requestsDir() string { return filepath.Join(b.o.stateDir, requestsDirName) }
@@ -549,9 +576,11 @@ func (b *broker) pruneFiles() {
 	}
 }
 
-// managedName is <cid>.json or a temporary name .<cid>.tmp.
+// managedName is <cid>.json, <cid>.phase or a temporary name .<cid>.tmp.
 func managedName(n string) bool {
 	switch {
+	case len(n) == cidLength+6 && n[cidLength:] == ".phase":
+		return validCorrelationID(n[:cidLength])
 	case len(n) == cidLength+5 && n[cidLength:] == ".json":
 		return validCorrelationID(n[:cidLength])
 	case len(n) == cidLength+5 && n[0] == '.' && n[cidLength+1:] == ".tmp":

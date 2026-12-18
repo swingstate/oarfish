@@ -290,9 +290,9 @@ var neededOps = []string{"plugin.list", "plugin.install", "plugin.grant", "plugi
 // does not name them. The core reads and the service operations of ADR 0011
 // B2 need none.
 var capabilityOps = map[string][]string{
-	"package.install": {"package.install"},
-	"package.remove":  {"package.remove"},
-	"tailscale.read":  {"tailscale.status", "tailscale.use"},
+	"package.install:tailscale": {"tailscale.plan", "tailscale.install", "op.status"},
+	"package.remove:tailscale":  {"tailscale.remove", "op.status"},
+	"tailscale.read":            {"tailscale.status", "tailscale.use"},
 }
 
 // refresh reads the broker's status and registry. force ignores the
@@ -392,12 +392,17 @@ func (h *Host) pluginLocked(id string) Plugin {
 	}
 	if h.system == SystemOK {
 		for _, c := range declared {
-			if base, _, _ := cut(c); len(capabilityOps[base]) > 0 {
-				for _, op := range capabilityOps[base] {
-					if !slices.Contains(h.ops, op) {
-						p.State, p.Reason = StateIncompatible, ReasonBrokerOperations
-						return p
-					}
+			// A package capability is named with its package: its operations
+			// are those of this one capability.
+			base, _, _ := cut(c)
+			ops, named := capabilityOps[c]
+			if !named {
+				ops = capabilityOps[base]
+			}
+			for _, op := range ops {
+				if !slices.Contains(h.ops, op) {
+					p.State, p.Reason = StateIncompatible, ReasonBrokerOperations
+					return p
 				}
 			}
 		}
@@ -497,8 +502,16 @@ func (h *Host) Failures(id string) int {
 	return len(h.failures[id])
 }
 
-// LinkHostsOf is the list of hosts the plugin may link.
-func (h *Host) LinkHostsOf(id string) []string { return h.cfg.LinkHosts[id] }
+// LinkHostsOf is the list of hosts the plugin may link: that of the broker's
+// table, else the one of the configuration.
+func (h *Host) LinkHostsOf(id string) []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if r, ok := h.reg[id]; ok && len(r.LinkHosts) > 0 {
+		return r.LinkHosts
+	}
+	return h.cfg.LinkHosts[id]
+}
 
 // answerRules are the rules of one answer of a plugin at a point.
 func (h *Host) answerRules(m *manifest.Manifest, point string) contract.AnswerRules {
@@ -513,6 +526,6 @@ func (h *Host) answerRules(m *manifest.Manifest, point string) contract.AnswerRu
 		Sentences: func(k string) int {
 			return max(contract.Sentences(m.Texts["de"][k]), contract.Sentences(m.Texts["en"][k]))
 		},
-		LinkHosts: h.cfg.LinkHosts[m.ID],
+		LinkHosts: h.LinkHostsOf(m.ID),
 	}
 }

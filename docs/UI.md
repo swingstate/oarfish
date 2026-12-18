@@ -1427,7 +1427,39 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `hostUseInstalled` | Auf diesem Gerät ist bereits {object} installiert, das Oarfish nicht eingerichtet hat. | {object} is already installed on this device, and Oarfish did not set it up. |
 | `hostUseText` | Wenn Sie die Verwendung bestätigen, liest Oarfish den Zustand der Verbindung. Oarfish ändert, entfernt oder meldet dieses {object} nicht ab. | If you confirm the use, Oarfish reads the state of the connection. Oarfish does not change, remove or sign out this {object}. |
 | `hostUseConfirm` | Verwendung bestätigen | Confirm use |
+| `pkgInstallButton` | {object} installieren … | Install {object} … |
+| `pkgRemoveButton` | {object} entfernen … | Remove {object} … |
+| `pkgInstallTitle` | {object} installieren | Install {object} |
+| `pkgRemoveTitle` | {object} entfernen | Remove {object} |
+| `pkgPhaseStart` | Wird gestartet … | Starting … |
+| `pkgPhaseChecking` | Das Gerät wird geprüft … | Checking the device … |
+| `pkgPhaseRefreshing` | Die Paketquelle wird gelesen … | Reading the package source … |
+| `pkgPhasePlanning` | Die Pakete werden berechnet … | Working out the packages … |
+| `pkgPhaseInstalling` | {object} wird installiert … | Installing {object} … |
+| `pkgPhaseRemoving` | {object} wird entfernt … | Removing {object} … |
+| `pkgPhaseVerifying` | Das Ergebnis wird geprüft … | Checking the result … |
+| `pkgTakesTime` | Das kann einige Minuten dauern. Sie können die Seite verlassen. | This can take a few minutes. You may leave the page. |
+| `pkgSource` | Quelle: das Paketverzeichnis des Herstellers (pkgs.tailscale.com) für {distribution}. Oarfish prüft die Signatur mit einem mitgelieferten Schlüssel und trägt die Quelle im System ein. | Source: the package repository of the vendor (pkgs.tailscale.com) for {distribution}. Oarfish checks the signature with a key it brings and adds the source to the system. |
+| `pkgPackages` | Diese Pakete werden geholt: | These packages are fetched: |
+| `pkgNew` | {name} {version} (neu) | {name} {version} (new) |
+| `pkgUpgrade` | {name} {version} (Aktualisierung) | {name} {version} (upgrade) |
+| `pkgSizes` | Herunterzuladen: {download} MB. Benötigter Speicherplatz: {installed} MB. Frei: {free} MB. | To download: {download} MB. On the disk: {installed} MB. Free: {free} MB. |
+| `pkgIptables` | {object} braucht iptables, das Werkzeug des Betriebssystems für Firewall-Regeln. | {object} needs iptables, the operating system's tool for firewall rules. |
+| `pkgAutostart` | Der Dienst von {object} startet sofort nach der Installation und bei jedem Start des Geräts. | The service of {object} starts right after the installation and at every start of the device. |
+| `pkgLogs` | {object} sendet in der Grundeinstellung Betriebsprotokolle seines Dienstes an den Hersteller. Oarfish kann das nicht abschalten. | By default {object} sends operating logs of its service to the vendor. Oarfish cannot switch that off. |
+| `pkgSystem` | Der Dienst legt die Netzwerkschnittstelle tailscale0 und eigene Regeln zur Wegewahl an. Ihr Netzwerk zu Hause bleibt unverändert. | The service adds the network interface tailscale0 and routing rules of its own. Your home network stays as it is. |
+| `pkgSettings` | Oarfish lässt {object} weder die Namensauflösung noch die Wege des Geräts ändern. Aus dem Tailnet ist am Gerät nichts erreichbar. | Oarfish does not let {object} change name resolution or routes. Nothing on the device can be reached from the tailnet. |
+| `pkgFirewall` | Ihre Firewall bleibt unverändert. Mit den Einstellungen von Oarfish legt {object} keine Firewall-Regeln an. | Your firewall stays as it is. With the settings of Oarfish {object} adds no firewall rules. |
+| `pkgInstallConfirm` | Installieren | Install |
+| `pkgRemoveText` | {object} wird gestoppt und entfernt. Eine Verbindung über {object} bricht ab. | {object} is stopped and removed. A connection over {object} ends. |
+| `pkgRemoveKeeps` | Die Anmeldung dieses Geräts bleibt auf dem Gerät gespeichert, und iptables bleibt installiert. Haben Sie das Gerät nicht abgemeldet, steht es weiter in der Verwaltung Ihres Tailnets. Dort können nur Sie es entfernen. | The sign-in of this device stays stored on the device, and iptables stays installed. If you have not signed the device out, it stays listed in the administration of your tailnet. Only you can remove it there. |
+| `pkgRemoveMasked` | Der Dienst wird gesperrt. Eine spätere Installation gibt ihn wieder frei. | The service is locked. A later installation unlocks it. |
+| `pkgRemoveConfirm` | Entfernen | Remove |
+| `pkgInstalled` | {object} ist installiert. | {object} is installed. |
+| `pkgRemoved` | {object} ist entfernt. | {object} is removed. |
 | `plgNotOffered` | Nicht für dieses System angeboten: {reason} | Not offered for this system: {reason} |
+
+**Installation and removal of a plugin's software (ADR 0016 T2, T9).** Beside a plugin's section the core shows one button: "installieren …" while nothing is there, "entfernen …" for what Oarfish installed, and only where the grant names it. The installation starts with a plan (administration mode); its result is the content of the core's install dialog, which names the source, the packages, the sizes and what the software does on the device. The removal dialog names what stays. While an operation runs, the section shows the step and a progress bar and asks every two seconds, only while the page is open; a reloaded page follows the same operation. Refusals and failed ends show one sentence (`hostErr.*`). The plugin cannot word, open or start any of it.
 
 ## Text rules
 

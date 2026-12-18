@@ -80,8 +80,10 @@ fuzz: ## Fuzz the os-release, device-tree, metrics, password-hash, device-cookie
 	done
 	cd backend && go test -run '^$$' -fuzz '^FuzzReadRequest$$' -fuzztime $(FUZZTIME) ./cmd/oarfish-worker
 	cd backend && go test -run '^$$' -fuzz '^FuzzParseStatus$$' -fuzztime $(FUZZTIME) ./cmd/oarfish-worker
+	cd backend && go test -run '^$$' -fuzz '^FuzzParseSimulation$$' -fuzztime $(FUZZTIME) ./cmd/oarfish-worker
 	cd backend && go test -run '^$$' -fuzz '^FuzzDecodeAdminAnswer$$' -fuzztime $(FUZZTIME) ./internal/brokerclient
 	cd backend && go test -run '^$$' -fuzz '^FuzzDecodeTailscale$$' -fuzztime $(FUZZTIME) ./internal/brokerclient
+	cd backend && go test -run '^$$' -fuzz '^FuzzDecodeOperation$$' -fuzztime $(FUZZTIME) ./internal/brokerclient
 	@for f in FuzzParseListUnits FuzzParseListUnitFiles; do \
 		(cd backend && go test -run '^$$' -fuzz "^$$f\$$" -fuzztime $(FUZZTIME) ./internal/services) || exit 1; \
 	done

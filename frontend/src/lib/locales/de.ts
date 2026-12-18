@@ -833,6 +833,36 @@ export const deUi = {
   hostUseInstalled: 'Auf diesem Gerät ist bereits {object} installiert, das Oarfish nicht eingerichtet hat.',
   hostUseText: 'Wenn Sie die Verwendung bestätigen, liest Oarfish den Zustand der Verbindung. Oarfish ändert, entfernt oder meldet dieses {object} nicht ab.',
   hostUseConfirm: 'Verwendung bestätigen',
+  pkgInstallButton: '{object} installieren …',
+  pkgRemoveButton: '{object} entfernen …',
+  pkgInstallTitle: '{object} installieren',
+  pkgRemoveTitle: '{object} entfernen',
+  pkgPhaseStart: 'Wird gestartet …',
+  pkgPhaseChecking: 'Das Gerät wird geprüft …',
+  pkgPhaseRefreshing: 'Die Paketquelle wird gelesen …',
+  pkgPhasePlanning: 'Die Pakete werden berechnet …',
+  pkgPhaseInstalling: '{object} wird installiert …',
+  pkgPhaseRemoving: '{object} wird entfernt …',
+  pkgPhaseVerifying: 'Das Ergebnis wird geprüft …',
+  pkgTakesTime: 'Das kann einige Minuten dauern. Sie können die Seite verlassen.',
+  pkgSource: 'Quelle: das Paketverzeichnis des Herstellers (pkgs.tailscale.com) für {distribution}. Oarfish prüft die Signatur mit einem mitgelieferten Schlüssel und trägt die Quelle im System ein.',
+  pkgPackages: 'Diese Pakete werden geholt:',
+  pkgNew: '{name} {version} (neu)',
+  pkgUpgrade: '{name} {version} (Aktualisierung)',
+  pkgSizes: 'Herunterzuladen: {download} MB. Benötigter Speicherplatz: {installed} MB. Frei: {free} MB.',
+  pkgIptables: '{object} braucht iptables, das Werkzeug des Betriebssystems für Firewall-Regeln.',
+  pkgAutostart: 'Der Dienst von {object} startet sofort nach der Installation und bei jedem Start des Geräts.',
+  pkgLogs: '{object} sendet in der Grundeinstellung Betriebsprotokolle seines Dienstes an den Hersteller. Oarfish kann das nicht abschalten.',
+  pkgSystem: 'Der Dienst legt die Netzwerkschnittstelle tailscale0 und eigene Regeln zur Wegewahl an. Ihr Netzwerk zu Hause bleibt unverändert.',
+  pkgSettings: 'Oarfish lässt {object} weder die Namensauflösung noch die Wege des Geräts ändern. Aus dem Tailnet ist am Gerät nichts erreichbar.',
+  pkgFirewall: 'Ihre Firewall bleibt unverändert. Mit den Einstellungen von Oarfish legt {object} keine Firewall-Regeln an.',
+  pkgInstallConfirm: 'Installieren',
+  pkgRemoveText: '{object} wird gestoppt und entfernt. Eine Verbindung über {object} bricht ab.',
+  pkgRemoveKeeps: 'Die Anmeldung dieses Geräts bleibt auf dem Gerät gespeichert, und iptables bleibt installiert. Haben Sie das Gerät nicht abgemeldet, steht es weiter in der Verwaltung Ihres Tailnets. Dort können nur Sie es entfernen.',
+  pkgRemoveMasked: 'Der Dienst wird gesperrt. Eine spätere Installation gibt ihn wieder frei.',
+  pkgRemoveConfirm: 'Entfernen',
+  pkgInstalled: '{object} ist installiert.',
+  pkgRemoved: '{object} ist entfernt.',
   plgNotOffered: 'Nicht für dieses System angeboten: {reason}',
 } as const;
 
@@ -1054,6 +1084,8 @@ export const deApi = {
   'plgReasonDetail.requirement': 'Dem System fehlt eine Voraussetzung.',
   'plgCap.host.read:network': 'Lesen, welche Netzwerkprogramme, Dienste und Schnittstellen es auf dem Gerät gibt. Ändert nichts.',
   'plgCap.tailscale.read': 'Den Zustand von Tailscale lesen, sobald Sie die Verwendung bestätigt haben. Ändert nichts.',
+  'plgCap.package.install:tailscale': 'Tailscale installieren, wenn Sie es im Dialog bestätigen. Ändert Pakete, Netzwerk und Dienste des Geräts.',
+  'plgCap.package.remove:tailscale': 'Tailscale entfernen, wenn Oarfish es installiert hat und Sie es bestätigen.',
   'plgCap.system.read': 'Den Zustand des Geräts lesen (Arbeitsspeicher, Auslastung). Ändert nichts.',
   'plgPlanKind.package': 'Paket',
   'plgPlanKind.service': 'Dienst',
@@ -1065,6 +1097,9 @@ export const deApi = {
   'plgPlanKind.container': 'Container',
   'plgPlanKind.data': 'Daten',
   'auditAction.host_use_confirmed': 'Nutzung eines Systemobjekts bestätigt',
+  'auditAction.tailscale_installed': 'Tailscale installiert',
+  'auditAction.tailscale_removed': 'Tailscale entfernt',
+  'auditAction.tailscale_failed': 'Tailscale-Vorgang fehlgeschlagen',
   'auditTarget.plugin': 'Erweiterung {id}',
   'auditTarget.host': 'Systemobjekt {kind} {ref}',
   // The refusals of the host preflight (ADR 0015 P10 H4 rule 5). {object}
@@ -1087,6 +1122,32 @@ export const deApi = {
     '{object} hat sich seit der Prüfung geändert. Laden Sie die Seite neu und prüfen Sie erneut.',
   'hostErr.host_unknown':
     'Der Zustand von {object} ließ sich nicht lesen. Es wurde nichts geändert. Versuchen Sie es später erneut.',
+  'hostErr.os_busy':
+    'Gerade läuft schon ein Paketvorgang oder ein Oarfish-Update. Warten Sie, bis er fertig ist, und versuchen Sie es erneut.',
+  'hostErr.package_source_unknown':
+    'Für dieses Betriebssystem kennt Oarfish keine Paketquelle für {object}. Es wurde nichts geändert.',
+  'hostErr.source_unreachable':
+    'Die Paketquelle ist nicht erreichbar. Prüfen Sie die Internetverbindung.',
+  'hostErr.package_key_mismatch':
+    'Die Signatur der Paketquelle passt nicht zum Schlüssel, den Oarfish kennt. Es wurde nichts installiert. Aktualisieren Sie Oarfish und versuchen Sie es erneut.',
+  'hostErr.not_enough_space':
+    'Für {object} reicht der freie Speicherplatz nicht. Schaffen Sie Platz und versuchen Sie es erneut.',
+  'hostErr.plan_changed':
+    'Die Paketquelle bietet inzwischen etwas anderes an als angezeigt. Es wurde nichts installiert. Starten Sie die Installation erneut.',
+  'hostErr.package_install_failed':
+    'Die Installation von {object} ist fehlgeschlagen. Es wurde nichts installiert. Versuchen Sie es später erneut.',
+  'hostErr.partial':
+    '{object} wurde nur teilweise eingerichtet oder entfernt. Laden Sie die Seite neu. Wird „Entfernen“ angeboten, entfernen Sie es und installieren Sie erneut.',
+  'hostErr.job_failed':
+    'Der Vorgang für {object} ist fehlgeschlagen. Laden Sie die Seite neu und prüfen Sie den Zustand.',
+  'hostErr.ended_without_result':
+    'Der Vorgang für {object} wurde unterbrochen. Laden Sie die Seite neu und prüfen Sie den Zustand.',
+  'hostErr.result_invalid':
+    'Das Ergebnis des Vorgangs für {object} ließ sich nicht lesen. Laden Sie die Seite neu und prüfen Sie den Zustand.',
+  'hostErr.operation_not_found':
+    'Der Vorgang ist nicht mehr bekannt. Laden Sie die Seite neu und prüfen Sie den Zustand.',
+  'hostErr.already_in_state':
+    '{object} ist schon in diesem Zustand. Laden Sie die Seite neu.',
 } as const;
 
 export const de = { ...deUi, ...deApi } as const;

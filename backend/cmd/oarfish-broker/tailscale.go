@@ -182,6 +182,11 @@ func (b *broker) tailscaleOp(c Caller, req request) answer {
 	var proof func() code
 	if !read {
 		proof = func() code { return b.requireGrant(req) }
+		// Not while the package is installed or removed: the object is not
+		// foreign then.
+		if b.packageRunning() {
+			return refuse(codeOSBusy)
+		}
 	}
 	if code := b.checkForPlugin(req, capTailscaleRead, func() code { return held(read) }, proof); code != "" {
 		return refuse(code)

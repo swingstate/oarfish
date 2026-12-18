@@ -3,6 +3,8 @@
   "plg.tailscale.summary": "Zeigt, ob Tailscale auf diesem Gerät läuft. Oarfish funktioniert auch ohne.",
   "plg.tailscale.why.host_read": "Erkennt, ob Tailscale schon installiert ist und wie seine Netzwerkschnittstelle heißt.",
   "plg.tailscale.why.status": "Liest den Zustand der Verbindung: Name des Netzes, Gerätename, Adressen und Version. Andere Geräte im Netz werden nicht gelesen.",
+  "plg.tailscale.why.install": "Installiert Tailscale aus dem Paketverzeichnis des Herstellers, wenn Sie das bestätigen. Dabei kommt nur dieses Paket mit dem dazu, was es braucht.",
+  "plg.tailscale.why.remove": "Entfernt Tailscale wieder, wenn Oarfish es installiert hat und Sie das bestätigen.",
   "plg.tailscale.object.absent": "Nicht installiert",
   "plg.tailscale.object.foreign": "Bereits vorhanden, nicht von Oarfish eingerichtet",
   "plg.tailscale.object.in_use": "Bereits vorhanden, wird von Oarfish gesteuert",

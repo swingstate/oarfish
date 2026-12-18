@@ -323,12 +323,14 @@ func TestArchitectureMetricsSystemCallIsConfinedToStatfs(t *testing.T) {
 // of the service's read path R1 that runs it with the two read shapes (ADR
 // 0011 B2, D-C87 item 3, G7.4), and since G9.1 the single function of the
 // worker that runs the vendor's /usr/bin/tailscale for the status read (ADR
-// 0016 T2); the tests of each pin os/exec to that one file. Each exception
+// 0016 T2), and since G9.2 the one function of the worker that runs the
+// package tools apt-get, apt-cache, dpkg and systemctl (class packages); the
+// tests of each pin os/exec to that one file. Each exception
 // must be used, so that none stays open without its code.
 func TestArchitectureNoProductCodeRunsAProgram(t *testing.T) {
 	root := backendDir(t)
 	allowed := map[string]bool{"cmd/oarfish-update-helper/systemctl.go": false, "cmd/oarfish-broker/systemctl.go": false,
-		"internal/services/systemctl.go": false, "cmd/oarfish-worker/tailscale.go": false}
+		"internal/services/systemctl.go": false, "cmd/oarfish-worker/tailscale.go": false, "cmd/oarfish-worker/system.go": false}
 	checked := 0
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {

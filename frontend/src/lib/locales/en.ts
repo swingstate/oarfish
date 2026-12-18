@@ -821,6 +821,36 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   hostUseInstalled: '{object} is already installed on this device, and Oarfish did not set it up.',
   hostUseText: 'If you confirm the use, Oarfish reads the state of the connection. Oarfish does not change, remove or sign out this {object}.',
   hostUseConfirm: 'Confirm use',
+  pkgInstallButton: 'Install {object} …',
+  pkgRemoveButton: 'Remove {object} …',
+  pkgInstallTitle: 'Install {object}',
+  pkgRemoveTitle: 'Remove {object}',
+  pkgPhaseStart: 'Starting …',
+  pkgPhaseChecking: 'Checking the device …',
+  pkgPhaseRefreshing: 'Reading the package source …',
+  pkgPhasePlanning: 'Working out the packages …',
+  pkgPhaseInstalling: 'Installing {object} …',
+  pkgPhaseRemoving: 'Removing {object} …',
+  pkgPhaseVerifying: 'Checking the result …',
+  pkgTakesTime: 'This can take a few minutes. You may leave the page.',
+  pkgSource: 'Source: the package repository of the vendor (pkgs.tailscale.com) for {distribution}. Oarfish checks the signature with a key it brings and adds the source to the system.',
+  pkgPackages: 'These packages are fetched:',
+  pkgNew: '{name} {version} (new)',
+  pkgUpgrade: '{name} {version} (upgrade)',
+  pkgSizes: 'To download: {download} MB. On the disk: {installed} MB. Free: {free} MB.',
+  pkgIptables: "{object} needs iptables, the operating system's tool for firewall rules.",
+  pkgAutostart: 'The service of {object} starts right after the installation and at every start of the device.',
+  pkgLogs: 'By default {object} sends operating logs of its service to the vendor. Oarfish cannot switch that off.',
+  pkgSystem: 'The service adds the network interface tailscale0 and routing rules of its own. Your home network stays as it is.',
+  pkgSettings: 'Oarfish does not let {object} change name resolution or routes. Nothing on the device can be reached from the tailnet.',
+  pkgFirewall: 'Your firewall stays as it is. With the settings of Oarfish {object} adds no firewall rules.',
+  pkgInstallConfirm: 'Install',
+  pkgRemoveText: '{object} is stopped and removed. A connection over {object} ends.',
+  pkgRemoveKeeps: 'The sign-in of this device stays stored on the device, and iptables stays installed. If you have not signed the device out, it stays listed in the administration of your tailnet. Only you can remove it there.',
+  pkgRemoveMasked: 'The service is locked. A later installation unlocks it.',
+  pkgRemoveConfirm: 'Remove',
+  pkgInstalled: '{object} is installed.',
+  pkgRemoved: '{object} is removed.',
   plgNotOffered: 'Not offered for this system: {reason}',
 };
 
@@ -1036,6 +1066,8 @@ export const enApi: { [K in keyof typeof deApi]: string } = {
   'plgReasonDetail.requirement': 'The system lacks a requirement.',
   'plgCap.host.read:network': 'Read which network programs, services and interfaces the device has. Changes nothing.',
   'plgCap.tailscale.read': 'Read the state of Tailscale, once you have confirmed the use. Changes nothing.',
+  'plgCap.package.install:tailscale': 'Install Tailscale when you confirm it in the dialog. Changes packages, network and services of the device.',
+  'plgCap.package.remove:tailscale': 'Remove Tailscale if Oarfish installed it and you confirm it.',
   'plgCap.system.read': 'Read the state of the device (memory, load). Changes nothing.',
   'plgPlanKind.package': 'Package',
   'plgPlanKind.service': 'Service',
@@ -1047,6 +1079,9 @@ export const enApi: { [K in keyof typeof deApi]: string } = {
   'plgPlanKind.container': 'Container',
   'plgPlanKind.data': 'Data',
   'auditAction.host_use_confirmed': 'Use of a host object confirmed',
+  'auditAction.tailscale_installed': 'Tailscale installed',
+  'auditAction.tailscale_removed': 'Tailscale removed',
+  'auditAction.tailscale_failed': 'Tailscale operation failed',
   'auditTarget.plugin': 'Plugin {id}',
   'auditTarget.host': 'Host object {kind} {ref}',
   // The refusals of the host preflight (ADR 0015 P10 H4 rule 5).
@@ -1068,6 +1103,32 @@ export const enApi: { [K in keyof typeof deApi]: string } = {
     '{object} has changed since the check. Reload the page and check again.',
   'hostErr.host_unknown':
     'The state of {object} could not be read. Nothing was changed. Try again later.',
+  'hostErr.os_busy':
+    'A package operation or an update of Oarfish is already running. Wait until it has finished and try again.',
+  'hostErr.package_source_unknown':
+    'Oarfish knows no package source for {object} on this operating system. Nothing was changed.',
+  'hostErr.source_unreachable':
+    'The package source cannot be reached. Check the internet connection.',
+  'hostErr.package_key_mismatch':
+    'The signature of the package source does not fit the key Oarfish knows. Nothing was installed. Update Oarfish and try again.',
+  'hostErr.not_enough_space':
+    'There is not enough free space for {object}. Make room and try again.',
+  'hostErr.plan_changed':
+    'The package source now offers something else than what was shown. Nothing was installed. Start the installation again.',
+  'hostErr.package_install_failed':
+    'Installing {object} failed. Nothing was installed. Try again later.',
+  'hostErr.partial':
+    '{object} was only partly set up or removed. Reload the page. If “Remove” is offered, remove it and install again.',
+  'hostErr.job_failed':
+    'The operation for {object} failed. Reload the page and check the state.',
+  'hostErr.ended_without_result':
+    'The operation for {object} was interrupted. Reload the page and check the state.',
+  'hostErr.result_invalid':
+    'The result of the operation for {object} could not be read. Reload the page and check the state.',
+  'hostErr.operation_not_found':
+    'The operation is not known any more. Reload the page and check the state.',
+  'hostErr.already_in_state':
+    '{object} is in this state already. Reload the page.',
 };
 
 export const en = { ...enUi, ...enApi };

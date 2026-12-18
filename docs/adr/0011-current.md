@@ -147,6 +147,7 @@ Closed set of the broker (`protocol.go`, `TestCodesMatchTheDocument`), 50 codes:
 - Plugins (ADR 0015 P4, G8.2): `plugins_disabled`, `plugin_unknown`, `plugin_inactive`, `capability_not_granted`, `platform_not_allowed`
 - Host preflight (ADR 0015 P10 H4, G8.2): `host_foreign_present`, `host_use_not_confirmed`, `host_not_managed`, `host_port_in_use`, `host_provider_conflict`, `host_network_manager_conflict`, `host_firewall_conflict`, `host_changed`, `host_unknown`
 - Tailscale (ADR 0016 T2, G9.1): `tailscale_not_installed`, `tailscale_daemon_unreachable`, `tailscale_output_invalid`, `tailscale_cli_failed`
+- Package operations (ADR 0016 T2, G9.2): `os_busy`, `package_source_unknown`, `source_unreachable`, `package_key_mismatch`, `not_enough_space`, `plan_changed`, `package_install_failed`, `partial`, `operation_not_found`
 - Other: `internal`
 
 `internal` is also what a refusal by the policy for a non-core caller would answer (not reachable through the socket today), a failed `show`, an unreadable shape, an unusable verifier and a boot clock that cannot be read. `rate_limited` is the rate window of service operations and the password limiter. The client's own `unavailable` is not a broker code. A code of another kind of operation, or any unknown word, becomes `internal` in the client.

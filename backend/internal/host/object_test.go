@@ -33,6 +33,7 @@ func TestObjectStatesOfTailscale(t *testing.T) {
 	}{
 		{"nothing there", clean, nil, true, "", HostAbsent, false},
 		{"only the vendor's keyring", fstest.MapFS{"var/lib/dpkg/status": status(keyring)}, nil, true, "", HostAbsent, false},
+		{"removed: only the masked unit is left", clean, []UnitRow{{Name: "tailscaled.service", LoadState: "masked", ActiveState: "inactive", StartMode: "masked"}}, true, "", HostAbsent, false},
 		{"a package and its service", tun, active, true, "", HostForeign, true},
 		{"confirmed", tun, active, true, HostInUse, HostInUse, false},
 		{"confirmed and gone", clean, nil, true, HostInUse, HostAbsent, false},

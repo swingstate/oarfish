@@ -1,5 +1,6 @@
 <script lang="ts">
   import Card from '../../Card.svelte';
+  import HostPackage from './HostPackage.svelte';
   import HostUse from './HostUse.svelte';
   import Part from './Part.svelte';
   import { fmt } from '../../../lib/i18n';
@@ -29,6 +30,7 @@
   {/key}
   {#if c.point === 'section' && plugin.host_software?.length && plugin.state !== 'failed'}
     <HostUse {plugin} onconfirmed={() => (generation += 1)} />
+    <HostPackage {plugin} onchanged={() => (generation += 1)} />
   {/if}
 </Card>
 

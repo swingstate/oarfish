@@ -110,6 +110,11 @@ const (
 	PluginDataDeleted Action = "plugin_data_deleted"
 	PluginFailed      Action = "plugin_failed"
 	HostUseConfirmed  Action = "host_use_confirmed"
+	// The package of Tailscale (ADR 0016; G9.2), target plugin/tailscale.
+	// tailscale_failed is aggregated.
+	TailscaleInstalled Action = "tailscale_installed"
+	TailscaleRemoved   Action = "tailscale_removed"
+	TailscaleFailed    Action = "tailscale_failed"
 )
 
 // Target is what the action was about. The set is closed.
@@ -263,6 +268,19 @@ func PluginResult(code string) Result {
 	return Failed
 }
 
+// PackageResult maps the code a package operation was refused or ended with
+// (G9.2) to a result: os_busy is busy, not_enough_space is no_space, what the
+// plugin operations know keeps its word, anything else is failed.
+func PackageResult(code string) Result {
+	switch code {
+	case "os_busy":
+		return Busy
+	case "not_enough_space":
+		return NoSpace
+	}
+	return PluginResult(code)
+}
+
 // PowerResult maps the code a power request ended with (a broker code of ADR
 // 0011 B2 for a power operation, or the service's own busy, unavailable and
 // update_running) to a result of A7. accepted is Success; the broker codes
@@ -351,8 +369,8 @@ var (
 		SettingChanged: true, SettingConfirmed: true, SettingRolledBack: true,
 		PluginInstalled: true, PluginApproved: true, PluginRevoked: true, PluginActivated: true,
 		PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
-		HostUseConfirmed: true}
-	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true}
+		HostUseConfirmed: true, TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true}
+	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
 		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true,
@@ -460,7 +478,8 @@ func (e Event) validTarget() bool {
 }
 
 var pluginActions = map[Action]bool{PluginInstalled: true, PluginApproved: true, PluginRevoked: true,
-	PluginActivated: true, PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true}
+	PluginActivated: true, PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
+	TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true}
 
 func (e Event) validate() error {
 	if !actions[e.Action] || !e.validTarget() || !results[e.Result] ||

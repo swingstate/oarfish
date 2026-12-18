@@ -40,11 +40,13 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		"setting_changed", "setting_confirmed", "setting_rolled_back",
 		// ADR 0015 A4, G8.2: the vocabulary of the plugin system, no caller yet
 		"plugin_installed", "plugin_approved", "plugin_revoked", "plugin_activated", "plugin_deactivated",
-		"plugin_removed", "plugin_data_deleted", "plugin_failed", "host_use_confirmed")
+		"plugin_removed", "plugin_data_deleted", "plugin_failed", "host_use_confirmed",
+		// ADR 0009 A13, G9.2: the package of Tailscale
+		"tailscale_installed", "tailscale_removed", "tailscale_failed")
 	if got := keys(actions); !slices.Equal(got, wantActions) {
 		t.Errorf("actions %v\nwant %v", got, wantActions)
 	}
-	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed", "plugin_failed")) {
+	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed", "plugin_failed", "tailscale_failed")) {
 		t.Errorf("aggregated %v", got)
 	}
 	wantTargets := sorted("-", "setup", "session", "account/password", "device", "metrics", "events", "system", "admin",

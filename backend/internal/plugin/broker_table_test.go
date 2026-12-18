@@ -25,6 +25,7 @@ type brokerPlugin struct {
 	Arch       []string `json:"arch"`
 	OSAdapters []string `json:"os_adapters"`
 	Boards     []string `json:"boards"`
+	LinkHosts  []string `json:"link_hosts"`
 }
 
 func brokerTable(t *testing.T) []brokerPlugin {
