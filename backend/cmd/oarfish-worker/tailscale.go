@@ -85,6 +85,9 @@ type tailscaleStatus struct {
 	Version   string   `json:"version"`
 	Health    []string `json:"health"`
 	// LoginURL is the address of an open login, empty without one. It is
+	// Offline: the daemon runs, but the tailnet does not see the node. Left out
+	// when false, so that an older service still reads the answer.
+	Offline bool `json:"offline,omitempty"`
 	// sensitive: whoever completes it decides the network the device joins.
 	LoginURL string `json:"login_url"`
 	// badLoginURL: the daemon gave an address of another form.
@@ -96,9 +99,10 @@ type tailscaleStatus struct {
 type vendor struct {
 	program, socket string
 	timeout         time.Duration
+	packageList     string
 }
 
-var productionVendor = vendor{program: tailscaleProgram, socket: tailscaleSocket, timeout: statusTimeout}
+var productionVendor = vendor{program: tailscaleProgram, socket: tailscaleSocket, timeout: statusTimeout, packageList: packageList}
 
 // programFact is present, absent or unknown.
 func programFact(path string) string {
@@ -271,7 +275,8 @@ func parseStatus(data []byte) (tailscaleStatus, bool) {
 		return bad, false
 	}
 	var node, name string
-	if !member(self, "HostName", &node) || !member(tailnet, "Name", &name) {
+	online := true // a missing member says nothing
+	if !member(self, "Online", &online) || !member(self, "HostName", &node) || !member(tailnet, "Name", &name) {
 		return bad, false
 	}
 	for _, s := range append([]string{state, version, suffix, node, name, loginURL}, health...) {
@@ -293,6 +298,9 @@ func parseStatus(data []byte) (tailscaleStatus, bool) {
 			st.Addresses = append(st.Addresses, ip.String())
 		}
 	}
+	// A daemon whose node the tailnet no longer reaches (deleted there, or no
+	// network) still says Running.
+	st.Offline = state == "Running" && !online
 	suffix = strings.ToLower(strings.Trim(clean(suffix, maxVendorString), "."))
 	// The tailnet's name of a personal account is an e-mail address, and the
 	// default name of another is its domain suffix: neither is passed on.
@@ -351,6 +359,32 @@ func clean(s string, max int) string {
 		n++
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// packageList exists while dpkg has the vendor's package on the system.
+const packageList = "/var/lib/dpkg/info/tailscale.list"
+
+// adopt answers tailscale.adopt: Oarfish takes a foreign Tailscale over. Only
+// one installed as a package can be taken over, because Oarfish must be able to
+// remove what it manages. The confirmation was made on a foreign object or on
+// one in use.
+func (v vendor) adopt(preflight string) (refusal string) {
+	switch programFact(v.program) {
+	case "absent":
+		return refusalNotInstalled
+	case "unknown":
+		return "host_unknown"
+	}
+	switch _, err := os.Lstat(v.packageList); {
+	case errors.Is(err, fs.ErrNotExist):
+		return "host_foreign_present"
+	case err != nil:
+		return "host_unknown"
+	}
+	if preflightID("package", "tailscale", "foreign") != preflight && preflightID("package", "tailscale", "in_use") != preflight {
+		return "host_changed"
+	}
+	return refusalNone
 }
 
 // use answers tailscale.use: the worker reads the host fact itself and accepts

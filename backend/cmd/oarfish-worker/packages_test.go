@@ -148,11 +148,11 @@ func (f *fakeSystem) run(_ context.Context, path string, args []string) ([]byte,
 		return []byte(f.updateOut), f.updateExit, nil
 	case slices.Contains(args, "--print-uris"):
 		return []byte(uris), 0, nil
-	case slices.Contains(args, "-s") && slices.Contains(args, "remove"):
+	case slices.Contains(args, "-s") && (slices.Contains(args, "remove") || slices.Contains(args, "purge")):
 		return []byte(f.removeSim), 0, nil
 	case slices.Contains(args, "-s"):
 		return []byte(f.simOut), f.simExit, nil
-	case slices.Contains(args, "remove"):
+	case slices.Contains(args, "remove"), slices.Contains(args, "purge"):
 		f.write("var/lib/dpkg/status", f.removeStatus)
 		return nil, f.removeExit, nil
 	case slices.Contains(args, "install"):
@@ -300,6 +300,37 @@ func TestInstall(t *testing.T) {
 	}
 	if !slices.Equal(f.phases, []string{"checking", "refreshing", "planning", "installing", "verifying"}) {
 		t.Errorf("phases %v", f.phases)
+	}
+}
+
+// The class holds no capability: apt's partial folders of the system belong to
+// its download user and cannot be written. Every step that downloads works in
+// Oarfish's own folders.
+func TestInstallDownloadsIntoOwnFolders(t *testing.T) {
+	f := newFake(t)
+	id := f.planID()
+	f.calls = nil
+	if got := f.h.install(context.Background(), id, absentPreflight); got != refusalNone {
+		t.Fatal(got)
+	}
+	work := filepath.Join(f.h.stateDir, "apt")
+	seen := 0
+	for _, c := range f.calls {
+		if !strings.HasSuffix(c, " update") && !strings.Contains(c, " -y -q ") {
+			continue
+		}
+		seen++
+		for _, o := range []string{"Dir::State::lists=" + work + "/lists/", "Dir::Cache=" + work + "/cache/"} {
+			if !strings.Contains(c, o) {
+				t.Errorf("%s missing in %s", o, c)
+			}
+		}
+	}
+	if seen != 2 {
+		t.Errorf("%d downloading calls: %v", seen, f.calls)
+	}
+	if _, err := os.Stat(work); !os.IsNotExist(err) {
+		t.Error("the work folder is left")
 	}
 }
 
@@ -486,4 +517,42 @@ func FuzzParseSimulation(f *testing.F) {
 			}
 		}
 	})
+}
+
+// A complete removal takes the package, the vendor's source and key, Oarfish's
+// files and the daemon's state, whoever set it up.
+func TestPurge(t *testing.T) {
+	left := []string{"etc/apt/sources.list.d/tailscale.list", "usr/share/keyrings/tailscale-archive-keyring.gpg",
+		"etc/apt/sources.list.d/oarfish-tailscale.list", "var/lib/tailscale/tailscaled.state", "etc/default/tailscaled"}
+	setup := func() *fakeSystem {
+		f := newFake(t)
+		f.write("var/lib/dpkg/status", installedStatus)
+		f.write("var/lib/dpkg/info/tailscale-archive-keyring.list", "")
+		for _, p := range left {
+			f.write(p, "x")
+		}
+		f.removeSim = "Purg tailscale [1.106.6]\nPurg tailscale-archive-keyring [1.35]\n"
+		return f
+	}
+	for _, state := range []string{"foreign", "in_use", "managed"} {
+		f := setup()
+		if got, failed := f.h.purge(context.Background(), preflightID("package", "tailscale", state)); got != refusalNone || failed {
+			t.Fatalf("%s: %s %v", state, got, failed)
+		}
+		for _, p := range left {
+			if f.exists(p) {
+				t.Errorf("%s: %s is left", state, p)
+			}
+		}
+	}
+	f := setup()
+	if got, _ := f.h.purge(context.Background(), absentPreflight); got != refusalHostChanged {
+		t.Errorf("another state: %s", got)
+	}
+	// Anything else that would go stops the removal before it starts.
+	f = setup()
+	f.removeSim += "Remv something-else [1]\n"
+	if _, failed := f.h.purge(context.Background(), preflightID("package", "tailscale", "foreign")); !failed || !f.exists(left[0]) {
+		t.Error("another package would have gone")
+	}
 }

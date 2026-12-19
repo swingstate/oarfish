@@ -654,11 +654,12 @@ func TestJournalLine(t *testing.T) {
 func TestStatus(t *testing.T) {
 	tb := newTestBroker(t, &fakeSys{})
 	out := string(tb.respond(Caller{UID: testUID}, []byte(`{"v":1,"op":"status","correlation_id":"`+testCID+`"}`)))
-	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-3","power_requested":false,"busy":false,"catalogue_version":4,` +
+	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-3","power_requested":false,"busy":false,"catalogue_version":5,` +
 		`"operations":["worker.probe","host.probe","host.ledger","plugin.list","plugin.install","plugin.grant","plugin.revoke","plugin.activate",` +
 		`"plugin.deactivate","plugin.remove","plugin.purge","plugin.run","plugin.stop","plugin.stop_all","tailscale.status","tailscale.use",` +
 		`"tailscale.plan","tailscale.install","tailscale.remove","op.status",` +
-		`"tailscale.login_start","tailscale.up","tailscale.down","tailscale.logout"],"plugins_disabled":false}` + "\n"
+		`"tailscale.login_start","tailscale.up","tailscale.down","tailscale.logout",` +
+		`"tailscale.adopt","tailscale.purge"],"plugins_disabled":false}` + "\n"
 	if out != want {
 		t.Fatalf("status = %s, want %s", out, want)
 	}

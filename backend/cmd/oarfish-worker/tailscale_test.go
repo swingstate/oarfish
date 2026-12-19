@@ -268,3 +268,42 @@ func FuzzParseStatus(f *testing.F) {
 		}
 	})
 }
+
+// A daemon whose node the tailnet does not see still says Running.
+func TestStatusOffline(t *testing.T) {
+	for _, c := range []struct {
+		state, self string
+		offline     bool
+	}{
+		{"Running", `{"HostName":"device-a","Online":false}`, true},
+		{"Running", `{"HostName":"device-a","Online":true}`, false},
+		{"Running", `{"HostName":"device-a"}`, false},
+		{"Stopped", `{"HostName":"device-a","Online":false}`, false},
+	} {
+		st, ok := parseStatus([]byte(`{"BackendState":"` + c.state + `","Version":"1.104.6","Self":` + c.self + `}`))
+		if !ok || st.Offline != c.offline {
+			t.Errorf("%s %s: %v %v", c.state, c.self, ok, st.Offline)
+		}
+	}
+}
+
+func TestAdopt(t *testing.T) {
+	v, dir := fakeVendor(t, sampleStatus, "")
+	v.packageList = filepath.Join(dir, "tailscale.list")
+	foreign, inUse := preflightID("package", "tailscale", "foreign"), preflightID("package", "tailscale", "in_use")
+	if got := v.adopt(foreign); got != "host_foreign_present" {
+		t.Errorf("without a package: %s", got)
+	}
+	if err := os.WriteFile(v.packageList, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{foreign: refusalNone, inUse: refusalNone, strings.Repeat("0", 64): "host_changed"} {
+		if got := v.adopt(id); got != want {
+			t.Errorf("%s: %s, want %s", id[:8], got, want)
+		}
+	}
+	v.program = filepath.Join(dir, "gone")
+	if got := v.adopt(foreign); got != refusalNotInstalled {
+		t.Errorf("no program: %s", got)
+	}
+}

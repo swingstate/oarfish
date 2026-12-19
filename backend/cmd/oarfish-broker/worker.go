@@ -239,7 +239,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	switch op {
 	case opHostProbe:
 		keys = hostProbeKeys
-	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove,
+	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge,
 		opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout:
 		keys = refusalKeys
 	case opTailscalePlan:
@@ -319,6 +319,8 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		switch {
 		case op == opTailscaleUse:
 			allowed = useRefusals
+		case op == opTailscaleAdopt:
+			allowed = adoptRefusals
 		case isControlOp(op):
 			allowed = controlRefusals
 		}

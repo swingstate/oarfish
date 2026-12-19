@@ -92,11 +92,16 @@ func TestHostLedgerEmptyAndStrict(t *testing.T) {
 	}
 }
 
-// The transitions of H3: adoption of a foreign object is not in the table,
-// and only a confirmed use leads to in_use.
+// The transitions of H3: a foreign object is taken over only by a confirmed
+// request (D-C130), and only a confirmed use leads to in_use.
 func TestHostTransitions(t *testing.T) {
-	if hostTransitionAllowed(hostForeign, hostManaged, byOperation) || hostTransitionAllowed(hostForeign, hostManaged, byConfirmedUse) {
-		t.Error("a foreign object can be adopted")
+	for _, from := range []hostState{hostForeign, hostInUse} {
+		if hostTransitionAllowed(from, hostManaged, byOperation) || hostTransitionAllowed(from, hostManaged, byObservation) {
+			t.Errorf("%s is taken over without a confirmation", from)
+		}
+		if !hostTransitionAllowed(from, hostManaged, byConfirmedUse) {
+			t.Errorf("%s cannot be taken over", from)
+		}
 	}
 	for _, from := range hostStates {
 		for _, how := range []hostHow{byOperation, byObservation} {

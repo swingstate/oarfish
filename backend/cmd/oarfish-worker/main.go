@@ -33,8 +33,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 4
-	workerVersion    = "worker-4"
+	catalogueVersion = 5
+	workerVersion    = "worker-5"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -70,6 +70,7 @@ var classes = []string{"packages", "hostread", "netread", "tailscale"}
 var operations = map[string]string{"worker.probe": "hostread", "host.probe": "hostread",
 	"tailscale.status": "tailscale", "tailscale.use": "tailscale", "tailscale.login_start": "tailscale",
 	"tailscale.up": "tailscale", "tailscale.down": "tailscale", "tailscale.logout": "tailscale",
+	"tailscale.adopt": "tailscale", "tailscale.purge": "packages",
 	"tailscale.plan": "packages", "tailscale.install": "packages", "tailscale.remove": "packages"}
 
 func main() {
@@ -111,10 +112,13 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case "tailscale.use":
 		refusal := ts.use(req.Preflight)
 		res.Refusal = &refusal
+	case "tailscale.adopt":
+		refusal := ts.adopt(req.Preflight)
+		res.Refusal = &refusal
 	case "tailscale.login_start", "tailscale.up", "tailscale.down", "tailscale.logout":
 		refusal := ts.control(req.Op, *req.Managed)
 		res.Refusal = &refusal
-	case "tailscale.plan", "tailscale.install", "tailscale.remove":
+	case "tailscale.plan", "tailscale.install", "tailscale.remove", "tailscale.purge":
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		runPackages(pkg, req, &res)
 	}
@@ -135,7 +139,7 @@ func runPackages(h packageHost, req request, res *result) {
 	switch req.Op {
 	case "tailscale.install":
 		deadline = installDeadline
-	case "tailscale.remove":
+	case "tailscale.remove", "tailscale.purge":
 		deadline = removeDeadline
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), deadline)
@@ -149,6 +153,11 @@ func runPackages(h packageHost, req request, res *result) {
 	case "tailscale.remove":
 		var failed bool
 		if refusal, failed = h.remove(ctx, req.Preflight); failed {
+			res.Code = "failed"
+		}
+	case "tailscale.purge":
+		var failed bool
+		if refusal, failed = h.purge(ctx, req.Preflight); failed {
 			res.Code = "failed"
 		}
 	}
@@ -277,7 +286,7 @@ func readRequest(path, cid string) (request, time.Time, error) {
 	control := r.Op == "tailscale.login_start" || r.Op == "tailscale.up" || r.Op == "tailscale.down" || r.Op == "tailscale.logout"
 	switch {
 	case (r.Action != "") != probe, (r.Managed != nil) != (probe || control),
-		(r.Preflight != "") != (probe || r.Op == "tailscale.use" || r.Op == "tailscale.install" || r.Op == "tailscale.remove"),
+		(r.Preflight != "") != (probe || r.Op == "tailscale.use" || r.Op == "tailscale.adopt" || r.Op == "tailscale.install" || r.Op == "tailscale.remove" || r.Op == "tailscale.purge"),
 		(r.Plan != "") != (r.Op == "tailscale.install"):
 		return request{}, time.Time{}, errNoRequest
 	}
