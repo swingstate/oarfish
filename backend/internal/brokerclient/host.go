@@ -19,6 +19,7 @@ const (
 	opHostLedger      = "host.ledger"
 	opTailscaleStatus = "tailscale.status"
 	opTailscaleUse    = "tailscale.use"
+	opTailscaleAdopt  = "tailscale.adopt"
 
 	// tailscalePlugin is the plugin both operations are made for.
 	tailscalePlugin = "tailscale"
@@ -75,6 +76,9 @@ type TailscaleStatus struct {
 	// shown to the signed-in person only and is never logged or handed to a
 	// plugin (ADR 0016 T3).
 	LoginURL string `json:"login_url"`
+	// Offline: the daemon runs, but the tailnet does not see the node. The
+	// broker leaves it out when false.
+	Offline bool `json:"offline"`
 }
 
 // HostAPI is what the core needs of the broker for a host object.
@@ -87,6 +91,9 @@ type HostAPI interface {
 	// TailscaleUse records the confirmed use of a foreign Tailscale. It needs
 	// the grant of the administration mode.
 	TailscaleUse(ctx context.Context, preflight, grant, cid string) Answer
+	// TailscaleAdopt takes a foreign Tailscale over, used or not. It needs the
+	// grant of the administration mode.
+	TailscaleAdopt(ctx context.Context, preflight, grant, cid string) Answer
 }
 
 var _ HostAPI = (*Client)(nil)
@@ -184,8 +191,12 @@ func (c *Client) TailscaleStatus(ctx context.Context, cid string) (TailscaleStat
 // decodeTailscale checks the member tailscale again: the bounds of the broker.
 func decodeTailscale(raw json.RawMessage) (TailscaleStatus, bool) {
 	var s TailscaleStatus
-	m, ok := strictMembers(raw, []string{"state", "tailnet", "node", "addresses", "version", "health", "login_url"})
-	if !ok || len(m) != 7 || json.Unmarshal(raw, &s) != nil {
+	m, ok := strictMembers(raw, []string{"state", "tailnet", "node", "addresses", "version", "health", "login_url", "offline"})
+	want := 7
+	if _, has := m["offline"]; has {
+		want++
+	}
+	if !ok || len(m) != want || json.Unmarshal(raw, &s) != nil {
 		return TailscaleStatus{}, false
 	}
 	text := func(v string, most int) bool {
@@ -211,6 +222,17 @@ func decodeTailscale(raw json.RawMessage) (TailscaleStatus, bool) {
 
 // TailscaleUse sends tailscale.use.
 func (c *Client) TailscaleUse(ctx context.Context, preflight, grant, cid string) Answer {
+	return c.confirmed(ctx, opTailscaleUse, preflight, grant, cid)
+}
+
+// TailscaleAdopt sends tailscale.adopt.
+func (c *Client) TailscaleAdopt(ctx context.Context, preflight, grant, cid string) Answer {
+	return c.confirmed(ctx, opTailscaleAdopt, preflight, grant, cid)
+}
+
+// confirmed sends an operation the person confirmed for the facts preflight
+// names.
+func (c *Client) confirmed(ctx context.Context, op, preflight, grant, cid string) Answer {
 	if !validCorrelationID(cid) || !ValidGrant(grant) || len(preflight) != 64 || !isLowerHex(preflight) {
 		return Answer{Code: CodeInternal}
 	}
@@ -219,7 +241,7 @@ func (c *Client) TailscaleUse(ctx context.Context, preflight, grant, cid string)
 		Grant     string `json:"grant"`
 		Plugin    string `json:"plugin"`
 		Preflight string `json:"preflight"`
-	}{head{protocolVersion, opTailscaleUse, cid}, grant, tailscalePlugin, preflight})
+	}{head{protocolVersion, op, cid}, grant, tailscalePlugin, preflight})
 	if !ok {
 		return Answer{Code: CodeInternal}
 	}

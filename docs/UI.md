@@ -615,7 +615,7 @@ The first plugin that is a product ([ADR 0016](adr/0016-tailscale-plugin.md)). I
 |---|---|
 | Section on Netzwerk | From the plugin: the state, the origin ("von Oarfish eingerichtet" or already present), the network's name, the device's name and addresses, the version, at most four notes of the daemon |
 | Dashboard card | From the plugin: the state and the first address. Never the network's name |
-| Confirmation of use (`HostUse.svelte`) | A foreign installation: "Verwendung bestätigen …" with a dialog that says what Oarfish reads and does |
+| Confirmation of use and takeover (`HostUse.svelte`) | A foreign installation: "Übernehmen …" (package installations) and "Nur verwenden …", one already in use: "Übernehmen …"; each with a dialog that says what Oarfish reads and does. "Vollständig entfernen …" stands with the installation buttons (`HostPackage.svelte`) |
 | Package (`HostPackage.svelte`) | "installieren …" reads a plan and shows source, packages with versions, sizes and the effects before the click; "entfernen …" says what stays. The phases follow as text. While signed in, the removal dialog offers "Zuerst abmelden" |
 | Control (`HostControl.svelte`) | "Anmelden", "Verbinden", "Trennen", "Abmelden", only those that fit the state and the origin, each with a dialog of the core |
 | Sign-in view | "Anmeldung offen": the address as text, a link that opens only through the dialog "Sie verlassen Oarfish", "Kopieren", the host the address leads to, "Abbrechen". The state is asked every 5 s, at most 60 times, not while the tab is hidden; then "Die Anmeldung ist abgelaufen". "Verbunden" appears only when the state says so with an address |
@@ -1444,7 +1444,11 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgFieldNumber` | Eine ganze Zahl. | A whole number. |
 | `plgFieldPattern` | Diese Eingabe passt nicht zur erwarteten Form. | This entry does not have the expected form. |
 | `plgReadAt` | Gelesen um {time} | Read at {time} |
-| `hostUseButton` | Verwendung bestätigen … | Confirm use … |
+| `hostAdoptButton` | Übernehmen … | Take over … |
+| `hostAdoptTitle` | {object} übernehmen | Take over {object} |
+| `hostAdoptText` | Danach verwaltet Oarfish dieses {object}: Sie können es hier anmelden, verbinden, trennen, abmelden und entfernen. Jetzt ändert sich nichts. Beim nächsten Anmelden oder Verbinden setzt Oarfish seine festen Einstellungen, anders gesetzte werden zurückgesetzt. | Oarfish then manages this {object}: you can sign in, connect, disconnect, sign out and remove it here. Nothing changes now. At the next sign-in or connection Oarfish sets its fixed settings and resets other ones. |
+| `hostAdoptConfirm` | Übernehmen | Take over |
+| `hostUseButton` | Nur verwenden … | Only use it … |
 | `hostUseTitle` | Verwendung bestätigen | Confirm use |
 | `hostUseRunning` | Auf diesem Gerät läuft bereits {object}, das Oarfish nicht eingerichtet hat. | {object} is already running on this device, and Oarfish did not set it up. |
 | `hostUseInstalled` | Auf diesem Gerät ist bereits {object} installiert, das Oarfish nicht eingerichtet hat. | {object} is already installed on this device, and Oarfish did not set it up. |
@@ -1477,6 +1481,11 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pkgRemoveText` | {object} wird gestoppt und entfernt. Eine Verbindung über {object} bricht ab. | {object} is stopped and removed. A connection over {object} ends. |
 | `pkgRemoveKeeps` | Die Anmeldung dieses Geräts bleibt auf dem Gerät gespeichert, und iptables bleibt installiert. Haben Sie das Gerät nicht abgemeldet, steht es weiter in der Verwaltung Ihres Tailnets. Dort können nur Sie es entfernen. | The sign-in of this device stays stored on the device, and iptables stays installed. If you have not signed the device out, it stays listed in the administration of your tailnet. Only you can remove it there. |
 | `pkgRemoveMasked` | Der Dienst wird gesperrt. Eine spätere Installation gibt ihn wieder frei. | The service is locked. A later installation unlocks it. |
+| `pkgPurgeButton` | {object} vollständig entfernen … | Remove {object} completely … |
+| `pkgPurgeTitle` | {object} vollständig entfernen | Remove {object} completely |
+| `pkgPurgeText` | {object} wird gestoppt und mit Anmeldung, Einstellungen, Paketquelle und Schlüssel vom Gerät gelöscht. Eine Verbindung über {object} bricht ab, auch Ihr eigener Zugriff. | {object} is stopped and deleted from the device with its sign-in, settings, package source and key. A connection through {object} ends, your own access too. |
+| `pkgPurgeAfter` | Danach können Sie {object} neu installieren. Das Gerät muss dann neu angemeldet werden. | You can install {object} again afterwards. The device then has to sign in again. |
+| `pkgPurgeConfirm` | Vollständig entfernen | Remove completely |
 | `pkgRemoveConfirm` | Entfernen | Remove |
 | `pkgInstalled` | {object} ist installiert. | {object} is installed. |
 | `pkgRemoved` | {object} ist entfernt. | {object} is removed. |

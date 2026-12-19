@@ -271,7 +271,7 @@ var metricsReadAllowList = []*regexp.Regexp{
 	regexp.MustCompile(`^sys/class/(thermal|hwmon|net)$`),
 	regexp.MustCompile(`^sys/class/thermal/thermal_zone[0-9]{1,4}/(type|temp)$`),
 	regexp.MustCompile(`^sys/class/hwmon/hwmon[0-9]{1,4}/(name|temp[1-8]_input|temp[1-8]_label)$`),
-	regexp.MustCompile(`^sys/class/net/[A-Za-z0-9_.:@-]{1,15}/(operstate|type|speed|wireless|phy80211|statistics/rx_bytes|statistics/tx_bytes)$`),
+	regexp.MustCompile(`^sys/class/net/[A-Za-z0-9_.:@-]{1,15}/(operstate|carrier|type|speed|wireless|phy80211|statistics/rx_bytes|statistics/tx_bytes)$`),
 	// Task ST1: the sysfs link of a mounted block device (read as a link, for
 	// the kernel names of the device and the disk) and the disk's removable
 	// flag. Never the identity files of a medium (serial, cid, csd) and never

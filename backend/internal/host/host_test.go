@@ -596,3 +596,13 @@ func TestForPlugin(t *testing.T) {
 		t.Errorf("another plugin's engine: %+v", c)
 	}
 }
+
+// A removal by hand leaves a row in the cached list of unit files; without a
+// file the unit is gone.
+func TestUnitStateOfARemovedFile(t *testing.T) {
+	r := &Reader{cfg: Config{FS: fstest.MapFS{}}}
+	rows := map[string]UnitRow{"x.service": {Name: "x.service", LoadState: notLoaded, ActiveState: "inactive"}}
+	if state, _ := r.unitState(rows, "x.service"); state != StateAbsent {
+		t.Errorf("state %s", state)
+	}
+}

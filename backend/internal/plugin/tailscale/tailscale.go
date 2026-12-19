@@ -93,6 +93,7 @@ func (o object) readable() bool {
 type status struct {
 	Code, State, Tailnet, Node, Version string
 	Addresses, Health                   []string
+	Offline                             bool
 }
 
 func list(v *strictjson.Value) []string {
@@ -113,13 +114,18 @@ func askStatus(ctx context.Context, x *sdk.Exchange) status {
 	if err != nil {
 		return status{Code: "unreadable"}
 	}
-	names := []string{"code", "state", "tailnet", "node", "addresses", "version", "health"}
+	names := []string{"code", "state", "tailnet", "node", "addresses", "version", "health", "offline"}
 	f, err := v.Fields("", names, []string{"code"})
 	if err != nil {
 		return status{Code: "unreadable"}
 	}
 	s := status{Code: text(f, "code"), State: text(f, "state"), Tailnet: text(f, "tailnet"), Node: text(f, "node"),
 		Version: text(f, "version"), Addresses: list(f["addresses"]), Health: list(f["health"])}
+	if v := f["offline"]; v != nil {
+		if s.Offline, err = v.Flag(""); err != nil {
+			return status{Code: "unreadable"}
+		}
+	}
 	for _, a := range s.Addresses {
 		if _, err := netip.ParseAddr(a); err != nil {
 			return status{Code: "unreadable"}
@@ -241,10 +247,22 @@ func section(ctx context.Context, x *sdk.Exchange) ([]sdk.Element, error) {
 	return out, nil
 }
 
+// stateOf is the connection state of an answer: a daemon that runs without the
+// tailnet seeing it is not connected.
+func stateOf(s status) string {
+	if s.Offline {
+		return "error"
+	}
+	return connection(s.State)
+}
+
 // live is what the daemon answered.
 func live(o object, s status) []sdk.Element {
-	state := connection(s.State)
+	state := stateOf(s)
 	out := []sdk.Element{stateBadge(state)}
+	if s.Offline {
+		out = append(out, sdk.Notice("warning", "plg.tailscale.offline.text"))
+	}
 	if s.State == "NeedsMachineAuth" {
 		out = append(out, sdk.Notice("information", "plg.tailscale.approval.text"))
 	}
@@ -294,7 +312,7 @@ func card(ctx context.Context, x *sdk.Exchange) ([]sdk.Element, error) {
 	if s.Code != "success" {
 		return []sdk.Element{stateBadge("error"), link}, nil
 	}
-	out := []sdk.Element{stateBadge(connection(s.State))}
+	out := []sdk.Element{stateBadge(stateOf(s))}
 	var rows []sdk.Row
 	if len(s.Addresses) > 0 {
 		rows = append(rows, row("address", s.Addresses[0]))
@@ -325,7 +343,7 @@ func reading(ctx context.Context, x *sdk.Exchange) (object, status, string, erro
 	if s.Code != "success" {
 		return o, status{}, "error", nil
 	}
-	return o, s, connection(s.State), nil
+	return o, s, stateOf(s), nil
 }
 
 func providerState(ctx context.Context, x *sdk.Exchange) (map[string]any, error) {

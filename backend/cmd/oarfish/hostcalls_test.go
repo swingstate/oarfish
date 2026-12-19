@@ -104,3 +104,7 @@ func TestHostCalls(t *testing.T) {
 		t.Fatalf("%q %v", code, data)
 	}
 }
+
+func (callBroker) TailscaleAdopt(context.Context, string, string, string) brokerclient.Answer {
+	return brokerclient.Answer{Code: brokerclient.CodeInternal}
+}

@@ -170,6 +170,33 @@ func (s *Source) Use(ctx context.Context, ref, preflight, grant, cid string) bro
 	return code
 }
 
+// Adopt records the confirmed takeover of a foreign Tailscale, used or not.
+// Only one installed as a package can be taken over.
+func (s *Source) Adopt(ctx context.Context, ref, preflight, grant, cid string) brokerclient.Code {
+	s.forget()
+	o, ok := s.Object(ctx, ref)
+	switch {
+	case !ok || ref != host.RefTailscale:
+		return brokerclient.CodeBadRequest
+	case o.State == host.HostManaged:
+		return brokerclient.CodeAlreadyInState
+	case o.State == host.HostUnknown:
+		return brokerclient.CodeHostUnknown
+	case o.State != host.HostForeign && o.State != host.HostInUse || o.Preflight != preflight:
+		return brokerclient.CodeHostChanged
+	case o.Install != host.InstallPackage:
+		return brokerclient.CodeHostForeignPresent
+	case s.cfg.Broker == nil || !s.cfg.Broker.Available():
+		return brokerclient.CodeUnavailable
+	}
+	code := s.cfg.Broker.TailscaleAdopt(ctx, preflight, grant, cid).Code
+	s.forget()
+	if code == brokerclient.CodeSuccess && s.cfg.Changed != nil {
+		s.cfg.Changed(ref)
+	}
+	return code
+}
+
 // Package starts a package operation for the software ref: a plan or an
 // installation where nothing is there, a removal of what Oarfish installed.
 // preflight is the id of the facts the page showed; other facts now are
@@ -185,11 +212,15 @@ func (s *Source) Package(ctx context.Context, ref string, action brokerclient.Pa
 		return brokerclient.CodeBadRequest
 	case o.State == host.HostUnknown:
 		return brokerclient.CodeHostUnknown
+	case action == brokerclient.PackagePurgeAction && !Purgeable(o):
+		return brokerclient.CodeHostChanged
+	case action == brokerclient.PackagePurgeAction && o.Preflight != preflight:
+		return brokerclient.CodeHostChanged
 	case action == brokerclient.PackageRemoveAction && o.State != host.HostManaged:
 		return brokerclient.CodeHostNotManaged
-	case action != brokerclient.PackageRemoveAction && o.State == host.HostManaged:
+	case action != brokerclient.PackageRemoveAction && action != brokerclient.PackagePurgeAction && o.State == host.HostManaged:
 		return brokerclient.CodeAlreadyInState
-	case action != brokerclient.PackageRemoveAction && o.State != host.HostAbsent:
+	case action != brokerclient.PackageRemoveAction && action != brokerclient.PackagePurgeAction && o.State != host.HostAbsent:
 		return brokerclient.CodeHostForeignPresent
 	case action != brokerclient.PackagePlanAction && o.Preflight != preflight:
 		return brokerclient.CodeHostChanged
@@ -202,6 +233,12 @@ func (s *Source) Package(ctx context.Context, ref string, action brokerclient.Pa
 	code := s.cfg.Packages.TailscalePackage(ctx, action, plan, preflight, grant, cid)
 	s.forget()
 	return code
+}
+
+// Purgeable: there is an installed package to remove completely, whoever set
+// it up.
+func Purgeable(o host.Object) bool {
+	return o.Install == host.InstallPackage && (o.State == host.HostForeign || o.State == host.HostInUse || o.State == host.HostManaged)
 }
 
 // Operation is the step or the end of the package operation operation. An

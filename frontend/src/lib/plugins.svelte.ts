@@ -349,14 +349,14 @@ async function readHostObject(id: string, fetchFn: typeof fetch): Promise<Fetche
   if (!b || !isObj(o) || typeof o.state !== 'string' || typeof o.confirmable !== 'boolean' || typeof o.preflight !== 'string') {
     return { ok: false, code: 'shape', retryAfter: null };
   }
-  const actions = Array.isArray(b.actions) ? b.actions.filter((x): x is string => x === 'install' || x === 'remove') : [];
+  const actions = Array.isArray(b.actions) ? b.actions.filter((x): x is string => typeof x === 'string' && ['install', 'remove', 'adopt', 'purge'].includes(x)) : [];
   const operation = typeof b.operation === 'string' ? b.operation : undefined;
   return { ok: true, value: { ...(o as unknown as HostObject), actions, operation } };
 }
 
-/** The confirmed use of an object Oarfish did not set up; it needs the administration mode. */
-export async function useHostObject(id: string, preflight: string, fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
-  const r = await postJSON('/api/v1/plugins/use', { id, preflight }, fetchFn, 30000);
+/** The confirmed use of an object Oarfish did not set up, or with adopt its takeover; it needs the administration mode. */
+export async function useHostObject(id: string, preflight: string, adopt = false, fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
+  const r = await postJSON('/api/v1/plugins/use', adopt ? { id, preflight, adopt } : { id, preflight }, fetchFn, 30000);
   if (!r.ok) return r;
   return isObj(r.body) && typeof r.body.code === 'string' ? { ok: true, value: r.body.code } : { ok: false, code: 'shape', retryAfter: null };
 }
@@ -385,7 +385,7 @@ export interface PackageOperation {
 /** Starts a plan, an installation or a removal; it needs the administration mode. The value names the operation. */
 export async function startPackage(
   id: string,
-  action: 'plan' | 'install' | 'remove',
+  action: 'plan' | 'install' | 'remove' | 'purge',
   plan: string,
   preflight: string,
   fetchFn: typeof fetch = fetch,

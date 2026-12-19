@@ -96,6 +96,8 @@ var opKeys = map[string][]string{
 	opTailscaleUp:     {"v", "op", "correlation_id", "grant", "plugin"},
 	opTailscaleDown:   {"v", "op", "correlation_id", "grant", "plugin"},
 	opTailscaleLogout: {"v", "op", "correlation_id", "grant", "plugin"},
+	opTailscaleAdopt:  {"v", "op", "correlation_id", "grant", "plugin", "preflight"},
+	opTailscalePurge:  {"v", "op", "correlation_id", "grant", "plugin", "preflight"},
 }
 
 // optionalPlugin are the operations that may carry the member plugin besides
