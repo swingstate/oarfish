@@ -517,10 +517,12 @@
       /* On a tall monitor the cards stay as high as their content needs, up to this ceiling. */
       max-height: clamp(18rem, 46dvh, 32rem);
       grid-template-rows: minmax(0, 1fr);
+      align-items: start;
     }
 
     .pair > :global(.card) {
       min-height: 0;
+      max-height: 100%;
     }
 
     /* A wide monitor lets the dashboard use more of its width than other pages. */

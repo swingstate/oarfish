@@ -60,7 +60,7 @@
 
 <div data-testid="account">
   <PageHeader title={t.accountTitle} />
-  <div class="stack">
+  <div class="stack narrow">
     <p data-testid="account-user">{fmt('accountSignedInAs', { user })}</p>
     <p class="note">{t.accountSessionNote}</p>
     <Card id="password" title={t.accountPasswordHeading} icon="lock">
@@ -100,6 +100,10 @@
 </div>
 
 <style>
+  .narrow {
+    max-width: 36rem;
+  }
+
   .note {
     color: var(--color-text-secondary);
   }

@@ -187,7 +187,7 @@
     </Notice>
   {/if}
 
-  <div class="card-grid">
+  <div class="card-grid settings-grid">
     <Card id="lan" title={t.setLanHeading} icon="network" wide data-testid="lan-card">
       {#if view === null}
         {#if phase === 'error'}
@@ -268,12 +268,18 @@
     </Card>
 
     <Card id="appearance" title={t.themeHeading} icon="settings">
-      <ThemeChoice />
+      <div class="setting">
+        <span class="key">{t.setThemeMode}</span>
+        <div class="seg"><ThemeChoice /></div>
+      </div>
       <p class="secondary">{t.themeHint}</p>
     </Card>
 
     <Card id="language" title={t.langLabel} icon="user">
-      <LanguageSwitch />
+      <div class="setting">
+        <span class="key">{t.langLabel}</span>
+        <div class="seg"><LanguageSwitch /></div>
+      </div>
       <p class="secondary">{t.setLangHint}</p>
     </Card>
 
@@ -305,6 +311,51 @@
 </div>
 
 <style>
+  /* Two columns, as in the design; wide cards keep the whole row. */
+  .settings-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+  }
+
+  .setting {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    font-size: var(--text-sm);
+  }
+
+  .key {
+    min-width: 5rem;
+    color: var(--color-text-secondary);
+  }
+
+  .seg {
+    flex: 1 1 15rem;
+  }
+
+  /* One track with the chosen entry raised. The buttons and their state stay as they are. */
+  .seg :global([role='group']) {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    background: var(--color-surface-muted);
+    border-radius: var(--radius-full);
+  }
+
+  .seg :global(button) {
+    flex: 1;
+    border-color: transparent;
+    background: transparent;
+    border-radius: var(--radius-full);
+    box-shadow: none;
+  }
+
+  .seg :global(button[aria-pressed='true']) {
+    color: var(--color-text);
+    background: var(--color-surface);
+    border-color: var(--color-border-strong);
+  }
+
   .line,
   .actions {
     display: flex;

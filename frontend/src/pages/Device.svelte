@@ -127,7 +127,7 @@
 
     <Card id="capabilities" title={t.capabilitiesHeading} icon="success" wide>
       <p class="secondary">{t.capabilitiesIntro}</p>
-      <ul class="capabilities rows">
+      <ul class="capabilities tile-list">
         {#each device.capabilities as cap (cap.id)}
           <li data-available={cap.available}>
             <div class="line">

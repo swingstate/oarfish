@@ -115,36 +115,36 @@ Breakpoints (media queries cannot read custom properties): the shell changes fro
 
 | Token | Light | Dark |
 |---|---|---|
-| `--color-page` | `#f4f7fa` | `#0f1720` |
-| `--color-surface` | `#ffffff` | `#1b3347` |
-| `--color-surface-muted` | `#ecf1f5` | `#0f1720` |
-| `--color-surface-soft` | `#f8fafc` | `#152636` |
+| `--color-page` | `#f4f7fa` | `#0e141b` |
+| `--color-surface` | `#ffffff` | `#17212c` |
+| `--color-surface-muted` | `#ecf1f5` | `#0e141b` |
+| `--color-surface-soft` | `#f8fafc` | `#1d2935` |
 | `--color-backdrop` | `rgb(15 23 32 / 0.36)` | `rgb(0 0 0 / 0.55)` |
 | `--color-text` | `#1b3347` | `#ecf1f5` |
 | `--color-text-secondary` | `#485e70` | `#adb9c4` |
 | `--color-text-disabled` | `#5b6e80` | `#8d9caa` |
-| `--color-border` | `#dfe5eb` | `#31485b` |
+| `--color-border` | `#dfe5eb` | `#2b3a48` |
 | `--color-border-strong` | `#617485` | `#8797a6` |
 | `--color-accent` | `#006869` | `#68cacb` |
-| `--color-accent-fg` | `#ffffff` | `#0f1720` |
-| `--color-accent-subtle-bg` | `#eafbfa` | `#013839` |
+| `--color-accent-fg` | `#ffffff` | `#0e141b` |
+| `--color-accent-subtle-bg` | `#eafbfa` | `#10353a` |
 | `--color-accent-subtle-fg` | `#045050` | `#baf1f0` |
 | `--color-accent-hover` | `#045050` | `#53b8ba` |
 | `--color-focus-ring` | `#0e8a8c` | `#98e4e4` |
 | `--color-logo-ink` | `#1b3347` | `#dfe5eb` |
-| `--color-success-bg` | `#ebfbf3` | `#003a28` |
+| `--color-success-bg` | `#ebfbf3` | `#102f25` |
 | `--color-success-fg` | `#0c6b4d` | `#7ecaa9` |
 | `--color-success-border` | `#1f7a5a` | `#52a986` |
-| `--color-information-bg` | `#f1f7ff` | `#0b305a` |
+| `--color-information-bg` | `#f1f7ff` | `#142a44` |
 | `--color-information-fg` | `#1f5b9f` | `#84bbfe` |
 | `--color-information-border` | `#2f6db5` | `#5998e3` |
-| `--color-warning-bg` | `#fff5ea` | `#452901` |
+| `--color-warning-bg` | `#fff5ea` | `#33250f` |
 | `--color-warning-fg` | `#7e4f02` | `#e5ab66` |
 | `--color-warning-border` | `#9c640d` | `#c48737` |
-| `--color-critical-bg` | `#fef4f3` | `#581412` |
+| `--color-critical-bg` | `#fef4f3` | `#3d1c1b` |
 | `--color-critical-fg` | `#9e2d28` | `#ff968a` |
 | `--color-critical-border` | `#c8443c` | `#e7685d` |
-| `--color-neutral-bg` | `#ecf1f5` | `#31485b` |
+| `--color-neutral-bg` | `#ecf1f5` | `#2b3a48` |
 | `--color-neutral-fg` | `#485e70` | `#cdd5dc` |
 | `--color-neutral-border` | `#617485` | `#8797a6` |
 
@@ -294,9 +294,11 @@ Icons: `home`, `device`, `chip`, `memory`, `thermometer`, `drive`, `network`, `w
 
 ### Theme choice (VR1a)
 
-D-C82. "Hell", "Dunkel" and "Automatisch" in the card "Darstellung" on the settings page; the default is "Automatisch", which follows the system, also while the page is open. "Hell" and "Dunkel" set `data-theme` on `html` and are kept in `localStorage` under `oarfish.theme`; "Automatisch" sets no attribute and keeps no value. `public/theme.js`, a classic script in `head`, applies the kept choice before the first paint, because the policy `default-src 'self'` allows no inline script. Nothing is sent to the service: no request, no setting, no audit entry. A store that cannot be read or written does not break the app; the choice then holds until the next load. The sign-in and setup pages follow the kept choice. Tests: `lib/theme.test.ts`.
+D-C82. "Hell", "Dunkel" and "Automatisch" in the row "Modus" of the card "Darstellung" on the settings page (a segmented control, D-C131); the default is "Automatisch", which follows the system, also while the page is open. "Hell" and "Dunkel" set `data-theme` on `html` and are kept in `localStorage` under `oarfish.theme`; "Automatisch" sets no attribute and keeps no value. `public/theme.js`, a classic script in `head`, applies the kept choice before the first paint, because the policy `default-src 'self'` allows no inline script. Nothing is sent to the service: no request, no setting, no audit entry. A store that cannot be read or written does not break the app; the choice then holds until the next load. The sign-in and setup pages follow the kept choice. Tests: `lib/theme.test.ts`.
 
 ## Layout rules and breakpoints
+
+**Use of the width (D-C131).** Lists of like entries (filesystems, other mounts, device capabilities) are tiles side by side (`.tile-list` in `base.css`, at least 19rem each, one column when narrow). The Update page puts its cards in two columns when each gets 30rem. The account form is at most 36rem wide. The page heading draws no focus ring: it takes the focus after a page change only so that it is announced, and it cannot be operated.
 
 - **Shell.** At 60rem and wider: a 15.5rem sidebar (14rem up to 85rem window width; brand, administration-mode bar, navigation in groups, and the footer with the version line at its bottom) and the content area, which starts next to the sidebar and is at most 80rem wide (`--content-max`). Below 60rem: a top bar with the brand and the navigation entries in a row that wraps, and the content below. The top bar scrolls away; nothing is `sticky` in the narrow layout, so a focused element is never hidden behind it (WCAG 2.4.11). The wide sidebar does not overlap content.
 - **Wide windows.** The content is centred in the space next to the sidebar and at most `--content-max` wide (the Dashboard allows more). The header strip is as wide as the window: the title starts at the left edge of the content, the connection indicator and the user menu sit at the top right edge, as in most web apps. The maximum width keeps the cards and the text lines readable. `components.test.ts` "AppShell layout rule" pins the rule in the source. (Changed 2026-12-18; the earlier rule "not centred" is withdrawn.)
@@ -417,7 +419,7 @@ Every fixture state also renders without a load error ("every state of the fixtu
 `pages/Activity.svelte` on `#/activity`, in the group System after Netzwerk (specification 7.2; ORB-SVC-001, ORB-SVC-002, ORB-SVC-003; ADR 0011 B2, B3, B4 and amendment A5). It reads `GET /api/v1/services` and `GET /api/v1/services/action` and sends `POST /api/v1/services/action` through `lib/services.ts`, with the CSRF token of `lib/session.ts` (`postJSON`). Rules:
 
 - **Reads.** The list is read on opening, on "Aktualisieren" and once after an action has ended. The service caches the unit list for 5 s device-wide and keeps the start modes apart (ADR 0011 A9): "Gelesen: …" shows the time of the unit list, "Startmodi gelesen: …" the time of the start modes. While the start modes are pending (`start_modes` is `pending`), the page says "Die Startmodi werden noch gelesen. Die Liste ist vielleicht unvollständig: Dienste, die nicht geladen sind, fehlen noch." and reads the list again 3 s after each answer, at most 10 times in a row (any other read starts the count again; leaving the page stops it). When they could not be read (`unavailable`, or a word this version does not know), it says "Die Startmodi konnten nicht gelesen werden. …" and every start mode is "Unbekannt"; the list stays usable, and no button depends on the start mode. Otherwise there is no automatic refresh and no timer while nothing runs.
-- **The list.** A list of rows (`ul`), not a table, so it reflows at 320 CSS pixels. Each row: the name in `code`, the state as a `Badge` with a word, "Startmodus: …" in words, the description (or "Keine Beschreibung"), "Kritischer Dienst: <kind>" for a row of ADR 0011 B3 rule 11, and for a restricted row its note. At most 100 rows are rendered; "Mehr anzeigen" adds the next 100, and a new filter starts at 100 again. A count line says how many services there are and how many are active, failed and inactive; "<n> von <m> Diensten angezeigt." appears when a filter is set or rows are held back.
+- **The list.** A plain list (`ul`), one line per service as in an operating system's service view (D-C131): name in `code` with the description (or "Keine Beschreibung") below, the state as a `Badge` with a word, the start mode, and "Aktionen". Column heads are drawn above it; below 48rem the values stand under the name. "Kritischer Dienst: <kind>" and, for a restricted row, "Nur Neustart" or "Nicht von Oarfish verwaltet" stand under the description; the reason is the title of that word, is read by a screen reader, and for "Nur Neustart" also stands in the action panel. At most 100 rows are rendered; "Mehr anzeigen" adds the next 100, and a new filter starts at 100 again. A count line says how many services there are and how many are active, failed and inactive; "<n> von <m> Diensten angezeigt." appears when a filter is set or rows are held back.
 - **Filter.** A labelled search field matches the name and the description (case ignored); a group of four radio inputs ("Zustand": Alle, Aktiv, Fehlgeschlagen, Inaktiv) matches the active state.
 - **Actions.** A row that is not denied has one native button "Aktionen" (its accessible name is "Aktionen für <name>"). It opens an inline panel below the row, not a modal: per offered action its effect sentence and its button (Start, Stop, Neustart), the note of the critical kind if any, and "Schließen". Only one panel is open at a time. The focus moves into the panel (the panel itself, `tabindex="-1"`, named by its `h3`) and back to the row's button when the panel closes; Escape and "Schließen" close it. A click on an action button is the one confirmation of D-C87 item 7; there is no password. The panel then closes, and while the action runs every action button is disabled.
 - **Which buttons.** The service sends the offered actions per row and the page shows those it knows: Start when the state is not active; Stop when it is active, activating or reloading and the row is not restart only; Neustart for every row that is not denied. A restart-only row offers Neustart only (ADR 0011 A1.2, A3.4 rule 11) and says "Diesen Dienst können Sie nur neu starten. Ein Stopp würde den Zugang zum Gerät trennen." A denied row (rule 10) has no button and says "Nicht von Oarfish verwaltet. Diesen Dienst verwaltet Oarfish nicht. Er wird für Oarfish selbst oder für den Systemstart gebraucht." The broker decides again for every request; these buttons are a convenience, not the boundary.
@@ -505,9 +507,10 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 
 `pages/Network.svelte` on `#/network`, the first entry of the group System (specification 7.2; ORB-NET-001, ORB-NET-002 in part; ADR 0008, amendment "N1 and ST1 as implemented"). It uses the Dashboard's data path through `lib/live.svelte.ts`: one `GET /api/v1/metrics` for the first paint, then the `metrics` events, which the service samples only while a page watches; the connection indicator and the stale marks work as on the Dashboard. Nothing on the page changes the device.
 
-- **Interfaces** (card "Schnittstellen", one list item per interface, an `h3` with its name): kind, link state (a `Badge` with a word, not colour alone), speed, the addresses with their prefix (`192.0.2.15/24`; the plain address when the service sent no prefix), receive and send rate, the totals. When the service hid IPv6 addresses because they contain a hardware address, a note under the addresses gives their number: "2 IPv6-Adressen sind verborgen. Sie enthalten eine Hardwareadresse." (task SF1; only the count is sent, never the address).
+- **Verbindungen** (two cards). "Verbindung": the interface that carries the default route (else the first connected one) with kind, name, link state and, large, its first address without the prefix; below it the default routes and name servers. "Datenverkehr": the current receive and send rate of the same interface and its totals. Neither card stores a history.
+- **Schnittstellen** (one card per interface, up to three side by side, an `h3` with its name): kind, link state (a `Badge` with a word, not colour alone), the addresses with their prefix (`192.0.2.15/24`; the plain address when the service sent no prefix), speed, receive and send rate, the totals. When the service hid IPv6 addresses because they contain a hardware address, a note under the addresses gives their number: "2 IPv6-Adressen sind verborgen. Sie enthalten eine Hardwareadresse." (task SF1; only the count is sent, never the address).
 - **Wi-Fi signal** (only for an interface of kind `wifi`): "-52 dBm, Linkqualität 58" and a plain word in parentheses. **The word is a proposal** (thresholds not measured): "gut" from -60 dBm, "mittel" from -70 dBm, "schwach" below. Without a level in dBm there is no word; without a signal line "Nicht verfügbar". The link quality is the driver's number; no maximum is shown because the kernel file names none.
-- **Default routes and name servers** (card "Standardroute und DNS"): the rows of `lib/routing.ts`, as on the Dashboard. Servers behind a resolver stub on the device carry the note "genutzt über den Resolver auf dem Gerät".
+- **Default routes and name servers** (in the card "Verbindung"): the rows of `lib/routing.ts`, as on the Dashboard. Servers behind a resolver stub on the device carry the note "genutzt über den Resolver auf dem Gerät".
 - **Not on the page:** the SSID (ADR 0008 S1.5; no row and no placeholder, specification 7.1), any hardware address (decision 9).
 - **Dashboard.** The network card stays and ends with the link "Details auf der Seite Netzwerk".
 
@@ -526,7 +529,7 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 | Privacy | No hardware address, no SSID. | "shows no hardware address and no SSID" |
 | English | The same page in English. | "shows the same in English" |
 
-**Accessibility of the page.** One `h1`, a card `h2` each, an `h3` per interface; native lists for the interfaces and the addresses; every state word is text; the address list wraps, so the page reflows at 390 CSS pixels (checked in jsdom only, not in a real browser).
+**Accessibility of the page.** One `h1`, a card or section `h2` each, an `h3` per interface; native lists for the interfaces and the addresses; every state word is text; the address list wraps, so the page reflows at 390 CSS pixels (checked in jsdom only, not in a real browser).
 
 ### Host card on the Gerät page (G8.2)
 
@@ -709,6 +712,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `themeLight` | Hell | Light |
 | `themeDark` | Dunkel | Dark |
 | `themeAuto` | Automatisch | Automatic |
+| `setThemeMode` | Modus | Mode |
 | `themeHint` | Automatisch folgt dem System. Die Wahl wird in diesem Browser gespeichert. | Automatic follows the system. The choice is kept in this browser. |
 | `sumHost` | Hostname | Host name |
 | `sumBoard` | Board | Board |
@@ -819,6 +823,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `navNetwork` | Netzwerk | Network |
 | `networkTitle` | Netzwerk | Network |
 | `netPageInterfaces` | Schnittstellen | Interfaces |
+| `netPageConnections` | Verbindungen | Connections |
+| `netTraffic` | Datenverkehr | Traffic |
+| `netUpCount` | Verbundene Schnittstellen: {count} | Connected interfaces: {count} |
+| `netRateNow` | Aktuell | Now |
 | `netPageLoading` | Die Netzwerkdaten werden gelesen … | Reading the network data … |
 | `netPageLoadError` | Die Netzwerkdaten konnten nicht gelesen werden. | The network data could not be read. |
 | `netPageLoadErrorHint` | Versuchen Sie es in einigen Sekunden erneut. | Try again in a few seconds. |
@@ -1158,6 +1166,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `actNoMatch` | Kein Dienst passt zum Filter. | No service matches the filter. |
 | `actNoServices` | Das System meldet keine Dienste. | The system reports no services. |
 | `actShowMore` | Mehr anzeigen | Show more |
+| `actColName` | Dienst | Service |
 | `actStartMode` | Startmodus | Start mode |
 | `actNoDescription` | Keine Beschreibung | No description |
 | `actActions` | Aktionen | Actions |
@@ -1560,72 +1569,72 @@ Contrast of every pair (ratios computed from the token values; all are at or abo
 
 | Foreground on background | Min | Light | Dark | Use |
 |---|---|---|---|---|
-| `text` on `page` | 4.5 | 12.12 | 15.87 | body text |
-| `text-secondary` on `page` | 4.5 | 6.28 | 9.03 | labels, small print, placeholders, navigation group names, version line |
-| `text-disabled` on `page` | 4.5 | 4.90 | 6.42 | disabled button text |
-| `accent` on `page` | 4.5 | 6.13 | 9.37 | links |
-| `text` on `surface` | 4.5 | 13.03 | 11.46 | body text |
-| `text-secondary` on `surface` | 4.5 | 6.75 | 6.53 | labels, small print, placeholders, navigation group names, version line |
-| `text-disabled` on `surface` | 4.5 | 5.27 | 4.64 | disabled button text |
-| `accent` on `surface` | 4.5 | 6.60 | 6.76 | links |
-| `text` on `surface-muted` | 4.5 | 11.46 | 15.87 | body text |
-| `text-secondary` on `surface-muted` | 4.5 | 5.94 | 9.03 | labels, small print, placeholders, navigation group names, version line |
-| `text-disabled` on `surface-muted` | 4.5 | 4.63 | 6.42 | disabled button text |
-| `accent` on `surface-muted` | 4.5 | 5.80 | 9.37 | links |
-| `accent-fg` on `accent` | 4.5 | 6.60 | 9.37 | skip link |
-| `accent-subtle-fg` on `accent-subtle-bg` | 4.5 | 8.67 | 10.41 | current navigation entry, chosen language |
-| `success-fg` on `success-bg` | 4.5 | 6.08 | 6.67 | success badge, notice, alert |
-| `success-fg` on `surface` | 4.5 | 6.51 | 6.77 | success text on a card |
-| `text` on `success-bg` | 4.5 | 12.18 | 11.29 | success alert body text |
-| `text-secondary` on `success-bg` | 4.5 | 6.31 | 6.43 | success notice secondary line |
-| `information-fg` on `information-bg` | 4.5 | 6.38 | 6.64 | information badge, notice, alert |
-| `information-fg` on `surface` | 4.5 | 6.87 | 6.53 | information text on a card |
-| `text` on `information-bg` | 4.5 | 12.10 | 11.65 | information alert body text |
-| `text-secondary` on `information-bg` | 4.5 | 6.27 | 6.63 | information notice secondary line |
-| `warning-fg` on `warning-bg` | 4.5 | 6.49 | 6.59 | warning badge, notice, alert |
-| `warning-fg` on `surface` | 4.5 | 6.99 | 6.42 | warning text on a card |
-| `text` on `warning-bg` | 4.5 | 12.10 | 11.76 | warning alert body text |
-| `text-secondary` on `warning-bg` | 4.5 | 6.27 | 6.69 | warning notice secondary line |
-| `critical-fg` on `critical-bg` | 4.5 | 6.80 | 6.55 | critical badge, notice, alert |
-| `critical-fg` on `surface` | 4.5 | 7.34 | 6.20 | critical text on a card |
-| `text` on `critical-bg` | 4.5 | 12.07 | 12.12 | critical alert body text |
-| `text-secondary` on `critical-bg` | 4.5 | 6.25 | 6.90 | critical notice secondary line |
-| `neutral-fg` on `neutral-bg` | 4.5 | 5.94 | 6.41 | neutral badge, notice, alert |
-| `neutral-fg` on `surface` | 4.5 | 6.75 | 8.78 | neutral text on a card |
-| `text` on `neutral-bg` | 4.5 | 11.46 | 8.36 | neutral alert body text |
-| `text-secondary` on `neutral-bg` | 4.5 | 5.94 | 4.76 | neutral notice secondary line |
-| `border-strong` on `page` | 3 | 4.50 | 6.02 | outline of inputs |
-| `border-strong` on `surface` | 3 | 4.83 | 4.35 | outline of inputs |
-| `border-strong` on `surface-muted` | 3 | 4.25 | 6.02 | outline of inputs |
-| `accent` on `surface` | 3 | 6.60 | 6.76 | sparkline, normal meter fill |
-| `accent` on `surface-muted` | 3 | 5.80 | 9.37 | normal meter fill on its track |
-| `warning-border` on `surface-muted` | 3 | 4.35 | 5.90 | warning meter fill on its track |
-| `critical-border` on `surface-muted` | 3 | 4.25 | 5.62 | critical meter fill on its track |
-| `focus-ring` on `page` | 3 | 3.88 | 12.51 | focus ring |
-| `focus-ring` on `surface` | 3 | 4.17 | 9.03 | focus ring |
-| `focus-ring` on `surface-muted` | 3 | 3.67 | 12.51 | focus ring |
-| `focus-ring` on `accent-subtle-bg` | 3 | 3.91 | 8.95 | focus ring |
-| `accent` on `accent-subtle-bg` | 3 | 6.18 | 6.70 | current entry bar |
-| `logo-ink` on `surface` | 3 | 13.03 | 10.27 | logo mark in the sidebar header |
-| `success-border` on `surface` | 3 | 5.26 | 4.58 | success border and dot |
-| `success-border` on `success-bg` | 3 | 4.92 | 4.51 | success border against its own fill |
-| `information-border` on `surface` | 3 | 5.28 | 4.36 | information border and dot |
-| `information-border` on `information-bg` | 3 | 4.90 | 4.43 | information border against its own fill |
-| `warning-border` on `surface` | 3 | 4.95 | 4.26 | warning border and dot |
-| `warning-border` on `warning-bg` | 3 | 4.60 | 4.37 | warning border against its own fill |
-| `critical-border` on `surface` | 3 | 4.83 | 4.06 | critical border and dot |
-| `critical-border` on `critical-bg` | 3 | 4.47 | 4.29 | critical border against its own fill |
-| `neutral-border` on `surface` | 3 | 4.83 | 4.35 | neutral border and dot |
-| `neutral-border` on `neutral-bg` | 3 | 4.25 | 3.17 | neutral border against its own fill |
-| `page` on `logo-ink` | 4.5 | 12.12 | 14.53 | initial in the user menu |
-| `accent-fg` on `accent-hover` | 4.5 | 9.26 | 7.68 | hovered primary button |
-| `text` on `surface-soft` | 4.5 | 12.46 | 13.55 | text in a quiet box |
-| `text-secondary` on `surface-soft` | 4.5 | 6.45 | 7.72 | label in a quiet box |
-| `text-disabled` on `surface-soft` | 4.5 | 5.03 | 5.48 | disabled text on a quiet fill |
-| `accent` on `surface-soft` | 4.5 | 6.30 | 8.00 | link in a quiet box |
-| `critical-fg` on `surface-soft` | 4.5 | 7.02 | 7.33 | hovered danger button, error in a quiet box |
-| `focus-ring` on `surface-soft` | 3 | 3.99 | 10.68 | focus ring |
-| `border-strong` on `surface-soft` | 3 | 4.62 | 5.14 | outline on a quiet fill |
+| `text` on `page` | 4.5 | 12.12 | 16.28 | body text |
+| `text-secondary` on `page` | 4.5 | 6.28 | 9.27 | labels, small print, placeholders, navigation group names, version line |
+| `text-disabled` on `page` | 4.5 | 4.90 | 6.58 | disabled button text |
+| `accent` on `page` | 4.5 | 6.13 | 9.61 | links |
+| `text` on `surface` | 4.5 | 13.03 | 14.31 | body text |
+| `text-secondary` on `surface` | 4.5 | 6.75 | 8.15 | labels, small print, placeholders, navigation group names, version line |
+| `text-disabled` on `surface` | 4.5 | 5.27 | 5.79 | disabled button text |
+| `accent` on `surface` | 4.5 | 6.60 | 8.45 | links |
+| `text` on `surface-muted` | 4.5 | 11.46 | 16.28 | body text |
+| `text-secondary` on `surface-muted` | 4.5 | 5.94 | 9.27 | labels, small print, placeholders, navigation group names, version line |
+| `text-disabled` on `surface-muted` | 4.5 | 4.63 | 6.58 | disabled button text |
+| `accent` on `surface-muted` | 4.5 | 5.80 | 9.61 | links |
+| `accent-fg` on `accent` | 4.5 | 6.60 | 9.61 | skip link |
+| `accent-subtle-fg` on `accent-subtle-bg` | 4.5 | 8.67 | 10.63 | current navigation entry, chosen language |
+| `success-fg` on `success-bg` | 4.5 | 6.08 | 7.50 | success badge, notice, alert |
+| `success-fg` on `surface` | 4.5 | 6.51 | 8.45 | success text on a card |
+| `text` on `success-bg` | 4.5 | 12.18 | 12.69 | success alert body text |
+| `text-secondary` on `success-bg` | 4.5 | 6.31 | 7.22 | success notice secondary line |
+| `information-fg` on `information-bg` | 4.5 | 6.38 | 7.28 | information badge, notice, alert |
+| `information-fg` on `surface` | 4.5 | 6.87 | 8.15 | information text on a card |
+| `text` on `information-bg` | 4.5 | 12.10 | 12.79 | information alert body text |
+| `text-secondary` on `information-bg` | 4.5 | 6.27 | 7.28 | information notice secondary line |
+| `warning-fg` on `warning-bg` | 4.5 | 6.49 | 7.33 | warning badge, notice, alert |
+| `warning-fg` on `surface` | 4.5 | 6.99 | 8.02 | warning text on a card |
+| `text` on `warning-bg` | 4.5 | 12.10 | 13.08 | warning alert body text |
+| `text-secondary` on `warning-bg` | 4.5 | 6.27 | 7.44 | warning notice secondary line |
+| `critical-fg` on `critical-bg` | 4.5 | 6.80 | 7.23 | critical badge, notice, alert |
+| `critical-fg` on `surface` | 4.5 | 7.34 | 7.74 | critical text on a card |
+| `text` on `critical-bg` | 4.5 | 12.07 | 13.38 | critical alert body text |
+| `text-secondary` on `critical-bg` | 4.5 | 6.25 | 7.62 | critical notice secondary line |
+| `neutral-fg` on `neutral-bg` | 4.5 | 5.94 | 7.85 | neutral badge, notice, alert |
+| `neutral-fg` on `surface` | 4.5 | 6.75 | 10.96 | neutral text on a card |
+| `text` on `neutral-bg` | 4.5 | 11.46 | 10.25 | neutral alert body text |
+| `text-secondary` on `neutral-bg` | 4.5 | 5.94 | 5.84 | neutral notice secondary line |
+| `border-strong` on `page` | 3 | 4.50 | 6.18 | outline of inputs |
+| `border-strong` on `surface` | 3 | 4.83 | 5.43 | outline of inputs |
+| `border-strong` on `surface-muted` | 3 | 4.25 | 6.18 | outline of inputs |
+| `accent` on `surface` | 3 | 6.60 | 8.45 | sparkline, normal meter fill |
+| `accent` on `surface-muted` | 3 | 5.80 | 9.61 | normal meter fill on its track |
+| `warning-border` on `surface-muted` | 3 | 4.35 | 6.05 | warning meter fill on its track |
+| `critical-border` on `surface-muted` | 3 | 4.25 | 5.76 | critical meter fill on its track |
+| `focus-ring` on `page` | 3 | 3.88 | 12.83 | focus ring |
+| `focus-ring` on `surface` | 3 | 4.17 | 11.28 | focus ring |
+| `focus-ring` on `surface-muted` | 3 | 3.67 | 12.83 | focus ring |
+| `focus-ring` on `accent-subtle-bg` | 3 | 3.91 | 9.14 | focus ring |
+| `accent` on `accent-subtle-bg` | 3 | 6.18 | 6.84 | current entry bar |
+| `logo-ink` on `surface` | 3 | 13.03 | 12.82 | logo mark in the sidebar header |
+| `success-border` on `surface` | 3 | 5.26 | 5.72 | success border and dot |
+| `success-border` on `success-bg` | 3 | 4.92 | 5.07 | success border against its own fill |
+| `information-border` on `surface` | 3 | 5.28 | 5.44 | information border and dot |
+| `information-border` on `information-bg` | 3 | 4.90 | 4.86 | information border against its own fill |
+| `warning-border` on `surface` | 3 | 4.95 | 5.32 | warning border and dot |
+| `warning-border` on `warning-bg` | 3 | 4.60 | 4.86 | warning border against its own fill |
+| `critical-border` on `surface` | 3 | 4.83 | 5.07 | critical border and dot |
+| `critical-border` on `critical-bg` | 3 | 4.47 | 4.74 | critical border against its own fill |
+| `neutral-border` on `surface` | 3 | 4.83 | 5.43 | neutral border and dot |
+| `neutral-border` on `neutral-bg` | 3 | 4.25 | 3.89 | neutral border against its own fill |
+| `page` on `logo-ink` | 4.5 | 12.12 | 14.58 | initial in the user menu |
+| `accent-fg` on `accent-hover` | 4.5 | 9.26 | 7.87 | hovered primary button |
+| `text` on `surface-soft` | 4.5 | 12.46 | 13.00 | text in a quiet box |
+| `text-secondary` on `surface-soft` | 4.5 | 6.45 | 7.40 | label in a quiet box |
+| `text-disabled` on `surface-soft` | 4.5 | 5.03 | 5.26 | disabled text on a quiet fill |
+| `accent` on `surface-soft` | 4.5 | 6.30 | 7.67 | link in a quiet box |
+| `critical-fg` on `surface-soft` | 4.5 | 7.02 | 7.03 | hovered danger button, error in a quiet box |
+| `focus-ring` on `surface-soft` | 3 | 3.99 | 10.24 | focus ring |
+| `border-strong` on `surface-soft` | 3 | 4.62 | 4.93 | outline on a quiet fill |
 
 
 ## Data-driven rendering

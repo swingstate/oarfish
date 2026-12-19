@@ -7,6 +7,10 @@
   import Icon from './Icon.svelte';
 
   interface Props extends HTMLAttributes<HTMLElement> {
+    /** A second line under the title. */
+    sub?: string;
+    /** Something small at the right of the head, such as a state badge. */
+    aside?: Snippet;
     /** Short id; the heading gets `<id>-heading` and names the section. */
     id: string;
     title: string;
@@ -19,12 +23,19 @@
     tile?: boolean;
     children: Snippet;
   }
-  let { id, title, icon, stale = false, wide = false, tile = false, children, ...rest }: Props = $props();
+  let { id, title, icon, stale = false, wide = false, tile = false, sub, aside, children, ...rest }: Props = $props();
 </script>
 
 <section class="card" class:wide class:tile data-stale={stale} aria-labelledby="{id}-heading" {...rest}>
   <div class="head">
-    <h2 id="{id}-heading">{#if icon}<Icon name={icon} />{/if}<span>{title}</span></h2>
+    <div class="title">
+      {#if icon}<span class="mark"><Icon name={icon} /></span>{/if}
+      <div class="names">
+        <h2 id="{id}-heading">{title}</h2>
+        {#if sub}<p class="sub">{sub}</p>{/if}
+      </div>
+    </div>
+    {#if aside}{@render aside()}{/if}
     {#if stale}<Badge tone="warning" icon="clock">{t.staleBadge}</Badge>{/if}
   </div>
   <div class="body">{@render children()}</div>
@@ -37,7 +48,7 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    padding: var(--space-4) var(--space-5);
+    padding: 0.875rem 1.125rem;
     background: var(--color-surface);
     border: 1px solid transparent;
     border-radius: var(--radius-lg);
@@ -57,13 +68,35 @@
     margin-bottom: var(--space-2);
   }
 
-  h2 {
+  .title {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-3);
     min-width: 0;
-    font-size: var(--text-lg);
+  }
+
+  .mark {
+    display: inline-flex;
+    flex: none;
+    padding: 0.4rem;
+    color: var(--color-accent-subtle-fg);
+    background: var(--color-accent-subtle-bg);
+    border-radius: var(--radius-sm);
+  }
+
+  .names {
+    min-width: 0;
+  }
+
+  h2 {
+    font-size: var(--text-md);
+    font-weight: var(--weight-bold);
     color: var(--color-text);
+  }
+
+  .sub {
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
   }
 
   .tile {
@@ -88,10 +121,6 @@
     flex: 1;
     flex-direction: column;
     gap: 0;
-  }
-
-  h2 :global(.icon) {
-    color: var(--color-text-secondary);
   }
 
   .body {
