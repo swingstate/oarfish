@@ -623,8 +623,8 @@ For a plugin that names software of the device ([ADR 0016](adr/0016-tailscale-pl
 | Route | What it does | Audit |
 |---|---|---|
 | `GET /api/v1/plugins/object?id=` | What the device holds of the software: state, version, preflight id, the package operations offered and the id of a running one | none |
-| `POST /api/v1/plugins/use` | `{id, preflight}`: the confirmation of an installation that Oarfish did not set up | `host_use_confirmed`, target `host/package/<ref>` |
-| `POST /api/v1/plugins/package` | `{id, action, plan, preflight}`, `action` one of `plan`, `install`, `remove`. Answers a code and the id of the operation | `tailscale_installed`, `tailscale_removed`, `tailscale_failed` |
+| `POST /api/v1/plugins/use` | `{id, preflight, adopt}`: the confirmation of an installation that Oarfish did not set up; with `adopt` true its takeover | `host_use_confirmed`, target `host/package/<ref>` |
+| `POST /api/v1/plugins/package` | `{id, action, plan, preflight}`, `action` one of `plan`, `install`, `remove`, `purge` (complete removal, also of an installation Oarfish did not make). Answers a code and the id of the operation | `tailscale_installed`, `tailscale_removed`, `tailscale_failed` |
 | `GET /api/v1/plugins/operation?id=&operation=` | The phase and the result of that operation; `404 operation_not_found` | none; the service records the end itself |
 | `GET /api/v1/plugins/control?id=` | The state for the buttons of sign-in and connection, with the login address while a sign-in is open. Does **not** count as activity | `tailscale_connected`, once, when a sign-in or a connect has led to it |
 | `POST /api/v1/plugins/control` | `{id, action}`, `action` one of `login_start`, `up`, `down`, `logout` | `tailscale_login_started`, `tailscale_disconnected`, `tailscale_logged_out`, `tailscale_failed` |

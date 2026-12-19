@@ -566,6 +566,28 @@ These texts go into the release notes with `gh release edit` after the release w
 >
 > Nicht verifiziert: Zum Zeitpunkt dieses Textes wurde kein Teil dieser Erweiterung über die Oberfläche auf einem Gerät ausgeführt. Installieren, Anmelden, Trennen, Verbinden, Abmelden und Entfernen wurden auf einem Raspberry Pi 5 mit Ubuntu 26.04 mit einem Testskript ausprobiert, das dieselben wichtigen Befehle ausführt. Ubuntu 24.04 ist nicht ausprobiert. Ob die Einstellungen jeden Zugriff aus dem Tailnet sperren, ist nicht geprüft. Safari, Firefox und Screenreader sind nicht geprüft.
 
+## Release notes for the Tailscale takeover release
+
+These texts go into the release notes with `gh release edit` after the release workflow (AGENT_RULES 10.8), for `<TAG>`, the release that carries component set 6 ([ADR 0016 A3](adr/0016-tailscale-plugin.md#amendment-a3-taking-over-and-removing-an-existing-tailscale)). Keep the meaning; replace `<TAG>` with the tag the owner confirmed. Before publishing, update the "Not verified" paragraph with what has been checked on a device by then.
+
+> **Existing Tailscale.** A Tailscale that was not set up with Oarfish can now be taken over, used, or removed completely from the page "Netzwerk". After a takeover you can sign the device in and out there.
+>
+> **Corrected.** The installation of Tailscale from the interface works. A device deleted in the tailnet is no longer shown as connected. The network page shows the address of the Tailscale interface.
+>
+> **Update from the update page.** `<TAG>` replaces privileged parts of Oarfish, so the page asks for a second confirmation. No installer run is needed.
+>
+> **Not verified.** The takeover, the complete removal and the sign-in have not yet been run on a device.
+
+German:
+
+> **Vorhandenes Tailscale.** Ein Tailscale, das nicht mit Oarfish eingerichtet wurde, lässt sich jetzt auf der Seite "Netzwerk" übernehmen, nur verwenden oder vollständig entfernen. Nach einer Übernahme können Sie das Gerät dort anmelden und abmelden.
+>
+> **Behoben.** Die Installation von Tailscale aus der Oberfläche funktioniert. Ein im Tailnet gelöschtes Gerät wird nicht mehr als verbunden angezeigt. Die Netzwerkseite zeigt die Adresse der Tailscale-Schnittstelle.
+>
+> **Update über die Update-Seite.** `<TAG>` ersetzt privilegierte Teile von Oarfish, deshalb fragt die Seite ein zweites Mal nach. Der Installer ist nicht nötig.
+>
+> **Nicht geprüft.** Übernahme, vollständiges Entfernen und Anmeldung liefen noch auf keinem Gerät.
+
 ## Verify a release manually
 
 **A release with a key list (from TR1d on):** `scripts/verify-release.sh <dir> release/oarfish-roots.pub` checks the key list with two of the roots (also with `minisign`), the signature of `checksums.txt` with the release key of the list, the hashes, the manifest, the tarball and the signature of the component set. By hand: `minisign -V` each `release-keys.json.sig.<id>` with the root whose id it names (two must verify), then `checksums.txt.sig` with the key of the list whose `key_id` `minisign -V` prints, then the hashes.

@@ -44,7 +44,7 @@ func TestPackageRequests(t *testing.T) {
 		"install without plan": c.TailscalePackage(ctx, PackageInstallAction, "", preflightA, testGrant, hostCID),
 		"a package name":       c.TailscalePackage(ctx, PackageInstallAction, "tailscale", preflightA, testGrant, hostCID),
 		"remove without facts": c.TailscalePackage(ctx, PackageRemoveAction, "", "", testGrant, hostCID),
-		"another action":       c.TailscalePackage(ctx, "purge", "", preflightA, testGrant, hostCID),
+		"another action":       c.TailscalePackage(ctx, "upgrade", "", preflightA, testGrant, hostCID),
 	} {
 		if got != CodeInternal {
 			t.Errorf("%s: %s", name, got)

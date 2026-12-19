@@ -64,6 +64,13 @@ func (f *fakeObjects) Use(_ context.Context, ref, preflight, grant, _ string) br
 	return f.code
 }
 
+func (f *fakeObjects) Adopt(_ context.Context, ref, preflight, grant, _ string) brokerclient.Code {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.uses = append(f.uses, "adopt "+ref+" "+preflight+" "+grant)
+	return f.code
+}
+
 func (f *fakeObjects) Package(_ context.Context, ref string, action brokerclient.PackageAction, plan, preflight, grant, cid string) brokerclient.Code {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 4,
+  "catalogue_version": 5,
   "operations": [
     {
       "name": "worker.probe",
@@ -167,6 +167,20 @@
       "version": 1,
       "class": "tailscale",
       "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "tailscale.adopt",
+      "version": 1,
+      "class": "tailscale",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "tailscale.purge",
+      "version": 1,
+      "class": "packages",
+      "risk": "H",
       "proof": "admin"
     }
   ]

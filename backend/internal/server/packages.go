@@ -18,7 +18,7 @@ import (
 //	POST /api/v1/plugins/package   {id, action, plan, preflight}
 //	GET  /api/v1/plugins/operation ?id=&operation=
 //
-// action is plan, install or remove. All three need the administration mode
+// action is plan, install, remove or purge. All need the administration mode
 // and answer accepted with the id of the operation; the page asks the second
 // route for its step. An installation and a removal are also followed by the
 // service until they end, so that their end is in the audit log when the page
@@ -103,7 +103,7 @@ func (a *pluginsAPI) packageAudit(user, plugin, cid string, action brokerclient.
 	e := audit.Event{User: user, Action: audit.TailscaleFailed, Target: audit.PluginTarget(plugin), Result: audit.PackageResult(string(code)), CorrelationID: cid}
 	if code == brokerclient.CodeSuccess {
 		e.Action = audit.TailscaleInstalled
-		if action == brokerclient.PackageRemoveAction {
+		if action == brokerclient.PackageRemoveAction || action == brokerclient.PackagePurgeAction {
 			e.Action = audit.TailscaleRemoved
 		}
 	}
@@ -132,7 +132,7 @@ func (a *pluginsAPI) packageStart(w http.ResponseWriter, r *http.Request, s *aut
 		valid = body.Plan == "" && isPreflight(body.Preflight)
 	case brokerclient.PackageInstallAction:
 		valid = isPreflight(body.Plan) && isPreflight(body.Preflight)
-	case brokerclient.PackageRemoveAction:
+	case brokerclient.PackageRemoveAction, brokerclient.PackagePurgeAction:
 		valid = body.Plan == "" && isPreflight(body.Preflight)
 	}
 	if !valid {

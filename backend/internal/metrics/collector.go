@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"math"
 	"net/netip"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -65,6 +66,8 @@ const (
 type Collector struct {
 	fsys   fs.FS
 	statfs StatfsFunc
+	// ifaceIPv4 asks for the address of an interface the files do not place.
+	ifaceIPv4 func(name string) (netip.Addr, bool)
 
 	mu       sync.Mutex
 	prev     parse.Stat
@@ -230,6 +233,12 @@ func (c *Collector) network() []NetworkInterface {
 		if data, err := source.ReadFile(c.fsys, base+"operstate", limitSmall); err == nil {
 			ni.State = operState(string(data))
 		}
+		// A tunnel has no carrier detection and says unknown while it works.
+		if ni.State == "unknown" {
+			if carrier, err := source.ReadFile(c.fsys, base+"carrier", limitSmall); err == nil && strings.TrimSpace(string(carrier)) == "1" {
+				ni.State = "up"
+			}
+		}
 		ni.LinkUp = ni.State == "up"
 		out = append(out, ni)
 	}
@@ -268,6 +277,7 @@ func (c *Collector) refreshSlow() {
 		governor: nil,
 		routing:  readRouting(c.fsys),
 	}
+	addTunnelAddresses(c.fsys, c.slow.ifaces, c.ifaceIPv4)
 	if data, err := source.ReadFile(c.fsys, dirCPUFreq+"/scaling_governor", limitSmall); err == nil {
 		c.slow.governor = nonEmpty(source.Clean(string(data), 32))
 	}
@@ -779,6 +789,32 @@ func operState(s string) string {
 		}
 	}
 	return "unknown"
+}
+
+// SetInterfaceAddress sets the lookup for interfaces without a connected
+// route (a tunnel with a single address, such as tailscale0).
+func (c *Collector) SetInterfaceAddress(f func(name string) (netip.Addr, bool)) { c.ifaceIPv4 = f }
+
+// addTunnelAddresses gives an interface without an IPv4 address the one the
+// lookup names, as long as the kernel's table lists it as local.
+func addTunnelAddresses(fsys fs.FS, ifaces []ifaceStatic, lookup func(string) (netip.Addr, bool)) {
+	if lookup == nil {
+		return
+	}
+	trie, err := source.ReadFile(fsys, pathFibTrie, limitNetTable)
+	if err != nil {
+		return
+	}
+	local := parse.ParseFibTrieLocal(trie)
+	for i := range ifaces {
+		if len(ifaces[i].ipv4) > 0 {
+			continue
+		}
+		if a, ok := lookup(ifaces[i].name); ok && slices.Contains(local, a) {
+			ifaces[i].ipv4 = append(ifaces[i].ipv4, a.String())
+			ifaces[i].ipv4CIDR = append(ifaces[i].ipv4CIDR, netip.PrefixFrom(a, 32).String())
+		}
+	}
 }
 
 // assignAddresses fills the addresses of the interfaces.

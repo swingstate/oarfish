@@ -37,6 +37,9 @@ const (
 	opTailscaleUp     = "tailscale.up"
 	opTailscaleDown   = "tailscale.down"
 	opTailscaleLogout = "tailscale.logout"
+	// tailscale.adopt: a foreign Tailscale, used or not, becomes one Oarfish
+	// manages, after the person confirmed it in a dialog that names it.
+	opTailscaleAdopt = "tailscale.adopt"
 
 	capTailscaleRead    = "tailscale.read"
 	capTailscaleControl = "tailscale.control"
@@ -56,7 +59,7 @@ const (
 )
 
 func isTailscaleOp(op string) bool {
-	return op == opTailscaleStatus || op == opTailscaleUse || isControlOp(op)
+	return op == opTailscaleStatus || op == opTailscaleUse || op == opTailscaleAdopt || isControlOp(op)
 }
 
 func isControlOp(op string) bool {
@@ -72,6 +75,7 @@ func ownOnly(op string) bool { return op == opTailscaleLogin || op == opTailscal
 var (
 	statusRefusals = []code{codeTailscaleNotInstalled, codeTailscaleDaemonUnreachable, codeTailscaleOutputInvalid, codeTailscaleCLIFailed}
 	useRefusals    = []code{codeTailscaleNotInstalled, codeHostChanged, codeHostUnknown}
+	adoptRefusals  = []code{codeTailscaleNotInstalled, codeHostChanged, codeHostUnknown, codeHostForeignPresent}
 
 	controlRefusals = []code{codeTailscaleNotInstalled, codeTailscaleDaemonUnreachable, codeTailscaleOutputInvalid,
 		codeTailscaleCLIFailed, codeTailscaleState, codeHostNotManaged, codeTailscaleLoginURLInvalid}
@@ -107,6 +111,9 @@ type tailscaleStatus struct {
 	Health    []string `json:"health"`
 	// LoginURL is the address of an open login, empty without one.
 	LoginURL string `json:"login_url"`
+	// Offline: the daemon runs, but the tailnet does not see the node. Left
+	// out when false, so that an older service still reads the answer.
+	Offline bool `json:"offline,omitempty"`
 }
 
 var statusKeys = []string{"state", "tailnet", "node", "addresses", "version", "health", "login_url"}
@@ -115,8 +122,12 @@ var statusKeys = []string{"state", "tailnet", "node", "addresses", "version", "h
 // successful status result.
 func decodeTailscaleStatus(raw []byte) (tailscaleStatus, error) {
 	var s tailscaleStatus
-	m, err := strictMembers(raw, statusKeys)
-	if err != nil || len(m) != len(statusKeys) {
+	m, err := strictMembers(raw, append(slices.Clone(statusKeys), "offline"))
+	want := len(statusKeys)
+	if _, has := m["offline"]; has {
+		want++
+	}
+	if err != nil || len(m) != want {
 		return s, errResult
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))
@@ -215,7 +226,7 @@ func (b *broker) tailscaleOp(c Caller, req request) answer {
 	target := "worker/" + class.name
 	read, control := req.Op == opTailscaleStatus, isControlOp(req.Op)
 	capability := capTailscaleRead
-	if control {
+	if control || req.Op == opTailscaleAdopt {
 		capability = capTailscaleControl
 	}
 	managed := false
@@ -239,6 +250,11 @@ func (b *broker) tailscaleOp(c Caller, req request) answer {
 		switch {
 		case err != nil:
 			return codeHostUnknown // unknown is not absent (H4 rule 4)
+		case req.Op == opTailscaleAdopt:
+			if managed {
+				return codeAlreadyInState
+			}
+			return ""
 		case ownOnly(req.Op) && !managed:
 			return codeHostNotManaged
 		case wantEntry && tailscaleEntry(entries) < 0:
@@ -320,6 +336,8 @@ func (b *broker) tailscaleOp(c Caller, req request) answer {
 			b.removeResult(req.CorrelationID)
 		}
 		return a
+	case a.Code == codeSuccess && req.Op == opTailscaleAdopt:
+		a = b.applyAdopt(req)
 	case a.Code == codeSuccess && !control:
 		a = b.applyUse(req)
 	}
@@ -347,6 +365,35 @@ func (b *broker) applyUse(req request) answer {
 		return answer{Code: codeInternal}
 	}
 	return answer{Code: codeSuccess, HostState: string(hostInUse)}
+}
+
+// applyAdopt writes the ledger entry of a confirmed takeover: from foreign or
+// in use to managed.
+func (b *broker) applyAdopt(req request) answer {
+	b.ledgerMu.Lock()
+	defer b.ledgerMu.Unlock()
+	entries, err := b.readLedger()
+	if err != nil {
+		return answer{Code: codeHostUnknown}
+	}
+	i, from := tailscaleEntry(entries), hostForeign
+	if i >= 0 {
+		from = hostState(entries[i].State)
+	}
+	if !hostTransitionAllowed(from, hostManaged, byConfirmedUse) {
+		return answer{Code: codeHostChanged}
+	}
+	e := ledgerEntry{Kind: packageKind, Ref: tailscaleRef, State: string(hostManaged), CID: req.CorrelationID, Plugin: req.Plugin,
+		Time: b.now().UTC().Format(time.RFC3339)}
+	if i < 0 {
+		entries = append(entries, e)
+	} else {
+		entries[i] = e
+	}
+	if err := b.writeLedger(entries); err != nil {
+		return answer{Code: codeInternal}
+	}
+	return answer{Code: codeSuccess, HostState: string(hostManaged)}
 }
 
 // dropUse ends the use of an object that is gone. A managed entry stays: it

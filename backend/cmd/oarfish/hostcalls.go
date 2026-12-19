@@ -51,8 +51,12 @@ func hostCalls(objects *hostobject.Source, software func(plugin string) []string
 				if code != brokerclient.CodeSuccess {
 					return map[string]any{"code": string(code)}, ""
 				}
-				return map[string]any{"code": string(code), "state": st.State, "tailnet": st.Tailnet, "node": st.Node,
-					"addresses": st.Addresses, "version": st.Version, "health": st.Health}, ""
+				answer := map[string]any{"code": string(code), "state": st.State, "tailnet": st.Tailnet, "node": st.Node,
+					"addresses": st.Addresses, "version": st.Version, "health": st.Health}
+				if st.Offline {
+					answer["offline"] = true
+				}
+				return answer, ""
 			},
 		},
 	}

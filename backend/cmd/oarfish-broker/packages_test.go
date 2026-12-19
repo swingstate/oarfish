@@ -23,7 +23,7 @@ func packageLine(op string) string {
 	switch op {
 	case opTailscaleInstall:
 		s += `,"plan":"` + planID + `","preflight":"` + absentID + `"`
-	case opTailscaleRemove:
+	case opTailscaleRemove, opTailscalePurge:
 		s += `,"preflight":"` + foreignID + `"`
 	}
 	return s + "}"

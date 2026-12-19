@@ -159,9 +159,11 @@ func (h packageHost) plan(ctx context.Context) (refusal string, plan *packagePla
 	return refusalNone, p
 }
 
-// install simulates again with the system's own lists, compares with the plan
-// and installs. When nothing was installed, Oarfish's two files are taken
-// back.
+// install reads the vendor's index again, simulates, compares with the plan
+// and installs. It works in folders of its own, as plan does: the class holds
+// no capability, and the system's partial folders belong to apt's download
+// user, so root cannot write into them. When nothing was installed, Oarfish's
+// two files are taken back.
 func (h packageHost) install(ctx context.Context, planID, preflight string) (refusal string) {
 	h.phase("checking")
 	release, ok := h.lockUpdate()
@@ -179,6 +181,13 @@ func (h packageHost) install(ctx context.Context, planID, preflight string) (ref
 	if preflightID("package", vendorPackage, "absent") != preflight {
 		return refusalHostChanged
 	}
+	work := filepath.Join(h.stateDir, "apt")
+	os.RemoveAll(work)
+	defer os.RemoveAll(work)
+	opts, vendorOnly, err := h.prepare(work, family, codename)
+	if err != nil {
+		return refusalHostUnknown
+	}
 	if err := h.writeSource(family, codename); err != nil {
 		h.dropSource()
 		return refusalHostUnknown
@@ -190,14 +199,12 @@ func (h packageHost) install(ctx context.Context, planID, preflight string) (ref
 		}
 	}()
 
-	sandbox := []string{"-o", "APT::Sandbox::User=root"}
 	h.phase("refreshing")
-	vendorOnly := []string{"-o", "Dir::Etc::sourcelist=" + h.path(sourcePath), "-o", "Dir::Etc::sourceparts=-", "-o", "APT::Get::List-Cleanup=0"}
-	if refusal := h.update(ctx, slices.Concat(sandbox, vendorOnly), h.path("/var/lib/apt/lists")); refusal != "" {
+	if refusal := h.update(ctx, slices.Concat(opts, vendorOnly), filepath.Join(work, "lists")); refusal != "" {
 		return refusal
 	}
 	h.phase("planning")
-	p, refusal := h.simulate(ctx, sandbox, family, codename)
+	p, refusal := h.simulate(ctx, opts, family, codename)
 	switch {
 	case refusal != "":
 		return refusal
@@ -214,7 +221,7 @@ func (h packageHost) install(ctx context.Context, planID, preflight string) (ref
 	}
 
 	h.phase("installing")
-	out, exit, err := h.run(ctx, aptGet, slices.Concat(sandbox, []string{
+	out, exit, err := h.run(ctx, aptGet, slices.Concat(opts, []string{
 		"-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
 		"-o", "DPkg::Lock::Timeout=60", "-y", "-q", "--no-install-recommends", "--no-remove",
 		"install", vendorPackage + "=" + version,
@@ -268,7 +275,85 @@ func (h packageHost) remove(ctx context.Context, preflight string) (refusal stri
 		return refusalNone, true
 	}
 	h.dropSource()
+	// A Tailscale that was taken over came with the vendor's source file; left
+	// behind, it would refuse the next installation.
+	for _, p := range vendorFiles[:2] {
+		os.Remove(h.path(p))
+	}
 	if err != nil || exit != 0 || !h.audit(ctx) {
+		return refusalPartial, false
+	}
+	return refusalNone, false
+}
+
+// What a complete removal deletes besides the packages: the vendor's source
+// and key as the vendor's own instructions place them, and what the daemon and
+// its package leave behind. Every path is compiled in.
+var (
+	vendorFiles = []string{"/etc/apt/sources.list.d/tailscale.list", "/etc/apt/sources.list.d/tailscale.sources",
+		"/usr/share/keyrings/tailscale-archive-keyring.gpg", "/etc/default/tailscaled"}
+	vendorFolders = []string{"/var/lib/tailscale", "/var/cache/tailscale"}
+)
+
+const vendorKeyring = "tailscale-archive-keyring"
+
+// purge removes a Tailscale completely, whoever set it up: the package and the
+// vendor's keyring package, the vendor's source and key, Oarfish's two files
+// and the daemon's state. The next installation starts like the first one. The
+// preflight id names the state the person confirmed.
+func (h packageHost) purge(ctx context.Context, preflight string) (refusal string, failed bool) {
+	h.phase("checking")
+	release, ok := h.lockUpdate()
+	if !ok {
+		return refusalOSBusy, false
+	}
+	defer release()
+	present, _, known := h.packageState()
+	switch {
+	case !known:
+		return refusalHostUnknown, false
+	case !present || !slices.ContainsFunc([]string{"foreign", "in_use", "managed"}, func(state string) bool {
+		return preflightID("package", vendorPackage, state) == preflight
+	}):
+		return refusalHostChanged, false
+	}
+	packages := []string{vendorPackage}
+	if _, err := os.Lstat(h.path("/var/lib/dpkg/info/" + vendorKeyring + ".list")); err == nil {
+		packages = append(packages, vendorKeyring)
+	}
+	// Nothing but these packages may go.
+	sandbox := []string{"-o", "APT::Sandbox::User=root"}
+	out, exit, err := h.run(ctx, aptGet, slices.Concat(sandbox, []string{"-s", "purge"}, packages))
+	gone := removals(out)
+	if err != nil || exit != 0 || !slices.Contains(gone, vendorPackage) ||
+		slices.ContainsFunc(gone, func(n string) bool { return !slices.Contains(packages, n) }) {
+		return refusalNone, true
+	}
+	h.phase("removing")
+	out, exit, err = h.run(ctx, aptGet, slices.Concat(sandbox, []string{"-o", "DPkg::Lock::Timeout=60", "-y", "-q", "purge"}, packages))
+	h.phase("verifying")
+	present, _, known = h.packageState()
+	switch {
+	case !known:
+		return refusalPartial, false
+	case present && lockHeld(out):
+		return refusalOSBusy, false
+	case present:
+		return refusalNone, true
+	}
+	left := false
+	for _, p := range vendorFiles {
+		if rerr := os.Remove(h.path(p)); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+			left = true
+		}
+	}
+	for _, p := range vendorFolders {
+		if os.RemoveAll(h.path(p)) != nil {
+			left = true
+		}
+	}
+	h.dropSource()
+	if left || err != nil || exit != 0 || !h.audit(ctx) {
 		return refusalPartial, false
 	}
 	return refusalNone, false

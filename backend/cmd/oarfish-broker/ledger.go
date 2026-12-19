@@ -60,13 +60,15 @@ const (
 	byObservation
 )
 
-// hostTransitions is H3 as a table. Adoption (foreign to managed) is not in it
-// (H5: deferred).
+// hostTransitions is H3 as a table. Adoption (foreign or in use to managed) is
+// a confirmed request that names the object (D-C130; H5 had deferred it).
 var hostTransitions = map[[2]hostState]hostHow{
 	{hostAbsent, hostManaged}:  byOperation,    // Oarfish installed it
 	{hostManaged, hostAbsent}:  byOperation,    // Oarfish removed it
 	{hostDrifted, hostAbsent}:  byOperation,    // removed, or a missing object drops its entry
 	{hostForeign, hostInUse}:   byConfirmedUse, // the person confirmed the use in a dialog that names it
+	{hostForeign, hostManaged}: byConfirmedUse, // the person confirmed the takeover in a dialog that names it
+	{hostInUse, hostManaged}:   byConfirmedUse, // the same, of one already used
 	{hostInUse, hostForeign}:   byOperation,    // the use ended; the object stays
 	{hostManaged, hostDrifted}: byObservation,  // changed outside Oarfish
 	{hostDrifted, hostManaged}: byObservation,  // as expected again

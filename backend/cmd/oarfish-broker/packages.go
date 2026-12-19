@@ -28,7 +28,9 @@ const (
 	opTailscalePlan    = "tailscale.plan"
 	opTailscaleInstall = "tailscale.install"
 	opTailscaleRemove  = "tailscale.remove"
-	opOperationStatus  = "op.status"
+	// tailscale.purge removes a Tailscale completely, whoever set it up.
+	opTailscalePurge  = "tailscale.purge"
+	opOperationStatus = "op.status"
 
 	capPackageInstall = "package.install:tailscale"
 	capPackageRemove  = "package.remove:tailscale"
@@ -50,7 +52,7 @@ const (
 )
 
 func isPackageOp(op string) bool {
-	return op == opTailscalePlan || op == opTailscaleInstall || op == opTailscaleRemove
+	return op == opTailscalePlan || op == opTailscaleInstall || op == opTailscaleRemove || op == opTailscalePurge
 }
 
 // The refusals a worker may give per package operation.
@@ -61,6 +63,7 @@ var packageRefusals = map[string][]code{
 		codePackageInstallFailed, codePartial, codePlanChanged, codeHostForeignPresent, codeHostProviderConflict, codeHostPortInUse,
 		codeHostUnknown, codeHostChanged},
 	opTailscaleRemove: {codeOSBusy, codePartial, codeHostUnknown, codeHostChanged},
+	opTailscalePurge:  {codeOSBusy, codePartial, codeHostUnknown, codeHostChanged},
 }
 
 // packagePhases are the steps of each operation in their order.
@@ -68,6 +71,7 @@ var packagePhases = map[string][]string{
 	opTailscalePlan:    {"checking", "refreshing", "planning"},
 	opTailscaleInstall: {"checking", "refreshing", "planning", "installing", "verifying"},
 	opTailscaleRemove:  {"checking", "removing", "verifying"},
+	opTailscalePurge:   {"checking", "removing", "verifying"},
 }
 
 // planPackage and packagePlan are what tailscale.plan answers.
@@ -334,6 +338,8 @@ func (b *broker) packageOp(c Caller, req request) answer {
 		switch {
 		case req.Op == opTailscaleRemove && (i < 0 || entries[i].State != string(hostManaged)):
 			return codeHostNotManaged
+		case req.Op == opTailscalePurge:
+			return "" // foreign, in use or managed; the worker checks the facts
 		case req.Op != opTailscaleRemove && i >= 0:
 			return codeAlreadyInState
 		}

@@ -159,3 +159,18 @@ describe('installation and removal of the package (ADR 0016 T2, T9)', () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('complete removal (D-C130)', () => {
+  it('asks in its own dialog and sends purge', async () => {
+    adoptAdmin({ open: true, remaining_seconds: 600 });
+    const foreign = { ...absent, state: 'foreign' };
+    const f = stub([object(foreign, ['adopt', 'purge']), object(absent, ['install'])], [done('tailscale.purge', 'success')]);
+    show();
+    await fireEvent.click(await screen.findByTestId('pkg-purge'));
+    expect(screen.getByText(fmt('pkgPurgeText', { object: 'Tailscale' }))).toBeTruthy();
+    await fireEvent.click(screen.getByTestId('pkg-remove-confirm'));
+    expect(await screen.findByText(fmt('pkgRemoved', { object: 'Tailscale' }))).toBeTruthy();
+    expect(posts(f)).toEqual([{ id: 'tailscale', action: 'purge', plan: '', preflight }]);
+    expect(await screen.findByTestId('pkg-install')).toBeTruthy();
+  });
+});

@@ -239,6 +239,8 @@ The core never connects to the daemon's socket (ORB-CNT-006's rule, applied the 
 | `managed` | "Von Oarfish eingerichtet" | Everything the capabilities allow, removal included |
 | `drifted` | "Von Oarfish eingerichtet, außerhalb geändert" | As `in_use` until the person decides; a missing object drops its ledger entry with a note |
 
+**Amended by [A3](#amendment-a3-taking-over-and-removing-an-existing-tailscale):** a foreign Tailscale installed as a package can also be taken over or removed completely.
+
 This is the case of the Pi OS card today: it shows `foreign` with the version of the installed package, and the person may confirm its use (`host_use_confirmed`, target `host/package/tailscale`).
 
 **Refusals** (typed, each with one sentence in both languages that names the object and the next step):
@@ -624,3 +626,30 @@ A power cut while the package is being unpacked can leave a package that Oarfish
 ### Open for G9.3 and G9.4
 
 The device workflow through the interface; the write volume and the resident sizes; whether signing out removes the device from the tailnet's list; whether `shields-up` blocks inbound; the exact argument list when G9.4 opens the tailnet.
+
+## Amendment A3: taking over and removing an existing Tailscale
+
+**A3 (2026-12-19; D-C130).** The owner asked for an existing Tailscale to be taken over and managed, or deleted, from the setup in the interface. A3 changes the T5 table and D-DRAFT-G9-03 and describes the code. It also records the faults found after the release of set 5. Nothing is Verified.
+
+### Operations
+
+| Operation | Class | For | Does |
+|---|---|---|---|
+| `tailscale.adopt` | `tailscale` | `foreign` or `in_use`, installed as a package | Writes the ledger entry `managed`. The worker checks the program, the package and the state named by the preflight id. No setting of the daemon changes at this moment. Capability `tailscale.control` |
+| `tailscale.purge` | `packages` | `foreign`, `in_use` or `managed`, installed as a package | Purges `tailscale` (and `tailscale-archive-keyring` when it is installed) after a simulation that must name nothing else, then deletes the vendor's source files and key, Oarfish's source and key, `/etc/default/tailscaled`, `/var/lib/tailscale` and `/var/cache/tailscale`. The ledger entry is dropped. Capability `package.remove:tailscale` |
+
+Both need the administration mode and a dialog of the core that names the object. All paths and package names are compiled in; a request carries the grant, the plugin and the preflight id only. A snap or a program without a package is not offered either operation (`host_foreign_present`).
+
+A Tailscale that was taken over counts as installed by Oarfish: sign-in, connect with the fixed argument list of T8 (settings set otherwise are reset then), disconnect, sign-out and removal. Its packages keep coming from the source it was installed from. `remove` also deletes the vendor's source files.
+
+Routes: `POST /api/v1/plugins/use` takes `adopt`; `POST /api/v1/plugins/package` takes the action `purge`. Audit: a takeover is `host_use_confirmed`, a complete removal `tailscale_removed` or `tailscale_failed`. Catalogue version 5.
+
+### Faults of set 5 and their correction
+
+| Fault | Cause | Correction |
+|---|---|---|
+| The installation failed with `source_unreachable` | The class `packages` has an empty capability set; the installation downloaded into the system's partial folders, which belong to `apt`'s download user | The installation works in folders of its own, as the plan does |
+| A node deleted in the tailnet was shown as connected | The daemon still says `Running` | `Self.Online` false is read as `offline`; the page says that the tailnet does not reach the device. The member is left out when false |
+| `tailscale0` had no IPv4 address and the state "Unbekannt" | The interface has no connected route; a tunnel reports `unknown` | The service asks for the address of an interface without one (ioctl `SIOCGIFADDR`, no netlink) and shows it when the kernel lists it as local; `unknown` with a carrier is shown as up |
+| A Tailscale removed by hand stayed listed | The cached list of unit files (up to 30 minutes) | A unit that only that list names counts only while its file exists |
+

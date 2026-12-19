@@ -16,6 +16,7 @@ const (
 	opPackagePlan     = "tailscale.plan"
 	opPackageInstall  = "tailscale.install"
 	opPackageRemove   = "tailscale.remove"
+	opPackagePurge    = "tailscale.purge"
 	opOperationStatus = "op.status"
 )
 
@@ -57,6 +58,8 @@ const (
 	PackagePlanAction    PackageAction = "plan"
 	PackageInstallAction PackageAction = "install"
 	PackageRemoveAction  PackageAction = "remove"
+	// PackagePurgeAction removes a Tailscale completely, whoever set it up.
+	PackagePurgeAction PackageAction = "purge"
 )
 
 // PlanPackage is one package of a plan.
@@ -118,6 +121,8 @@ func (c *Client) TailscalePackage(ctx context.Context, action PackageAction, pla
 		body.head, body.Plan, body.Preflight = head{protocolVersion, opPackageInstall, cid}, plan, preflight
 	case action == PackageRemoveAction && plan == "" && id(preflight):
 		body.head, body.Preflight = head{protocolVersion, opPackageRemove, cid}, preflight
+	case action == PackagePurgeAction && plan == "" && id(preflight):
+		body.head, body.Preflight = head{protocolVersion, opPackagePurge, cid}, preflight
 	default:
 		return CodeInternal
 	}
@@ -177,7 +182,7 @@ func (c *Client) OperationStatus(ctx context.Context, operation, cid string) (Op
 }
 
 var (
-	operationNames = []string{opPackagePlan, opPackageInstall, opPackageRemove}
+	operationNames = []string{opPackagePlan, opPackageInstall, opPackageRemove, opPackagePurge}
 	phaseWords     = []string{"", "checking", "refreshing", "planning", "installing", "verifying", "removing"}
 	packageName    = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]{0,63}$`)
 	packageVersion = regexp.MustCompile(`^[A-Za-z0-9.+:~-]{1,64}$`)
