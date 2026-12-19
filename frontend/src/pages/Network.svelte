@@ -34,11 +34,8 @@
   function facts(nic: NetworkInterface): KeyValueItem[] {
     const rate = live.rates[nic.name];
     const rateText = (bytes: number | null | undefined) => f.formatRate(bytes ?? null) ?? (measuring ? t.netRateWaiting : t.unavailableValue);
-    const items: KeyValueItem[] = [
-      { label: t.netKind, value: kindLabel(nic.kind) },
-      { label: t.netLinkState, value: linkLabel(nic.state) },
-      { label: t.netSpeed, value: f.formatSpeed(nic.speed_mbps), mono: true },
-    ];
+    // Kind and link state stand in the head of the card.
+    const items: KeyValueItem[] = [{ label: t.netSpeed, value: f.formatSpeed(nic.speed_mbps), mono: true }];
     if (nic.kind === 'wifi') {
       const sig = signalText(nic.signal);
       items.push({ label: t.netSignal, value: sig.value, note: sig.note, mono: true, testid: 'signal-' + nic.name });
@@ -54,6 +51,16 @@
     );
     return items;
   }
+
+  // The interface that carries the default route, else the first connected one. Its address and
+  // rates are the large figures of the two upper cards.
+  const primary = $derived.by(() => {
+    if (!s) return null;
+    const via = s.routing?.ipv4?.interface ?? s.routing?.ipv6?.interface;
+    return s.network.find((n) => n.name === via) ?? s.network.find((n) => n.state === 'up') ?? null;
+  });
+  const mainAddress = $derived(primary ? (addressesOf(primary)[0]?.split('/')[0] ?? null) : null);
+  const rate = (bytes: number | null | undefined) => f.formatRate(bytes ?? null) ?? (measuring ? t.netRateWaiting : t.unavailableValue);
 </script>
 
 <PageHeader title={t.networkTitle}>
@@ -78,46 +85,86 @@
         </Notice>
       {/if}
 
-      <div class="card-grid">
-        <Card id="interfaces" title={t.netPageInterfaces} icon="network" stale={live.stale} wide data-testid="interfaces">
-          {#if s.network.length === 0}
-            <EmptyState compact icon="info" title={t.netNone} titleTestid="no-network" />
-          {:else}
-            <ul class="rows">
-              {#each s.network as nic (nic.name)}
-                {@const hidden = hiddenNote(nic)}
-                <li class="stack-sm" data-testid="iface-{nic.name}">
-                  <div class="line">
-                    <h3 class="nic">
-                      <Icon name={kindIcon(nic.kind)} />
-                      <span class="num truncate" title={nic.name}>{nic.name}</span>
-                    </h3>
-                    <Badge tone={linkTone(nic.state)}>{linkLabel(nic.state)}</Badge>
-                  </div>
-                  <section class="stack-sm" aria-label="{t.netAddresses} {nic.name}">
-                    <p class="secondary caption">{t.netAddresses}</p>
-                    <ul class="addresses" data-testid="addresses-{nic.name}">
-                      {#each addressesOf(nic) as address (address)}
-                        <li class="address num">{address}</li>
-                      {:else}
-                        <li class="secondary">{t.netNoAddress}</li>
-                      {/each}
-                    </ul>
-                    {#if hidden}<p class="secondary caption" data-testid="hidden-{nic.name}">{hidden}</p>{/if}
-                  </section>
-                  <KeyValueList items={facts(nic)} />
-                  <PluginObjectActions object="network.interface" objectRef={nic.name} />
-                </li>
-              {/each}
-            </ul>
-          {/if}
-        </Card>
-
+      <h2 class="section">{t.netPageConnections}</h2>
+      <div class="overview">
         {#if s.routing}
-          <Card id="routing" title={t.netRoutingHeading} icon="network" stale={live.stale}>
-            <KeyValueList items={routingItems(s.routing)} />
+          <Card id="routing" title={t.netLinkState} icon="network" stale={live.stale}>
+            {#if primary}
+              <div class="line">
+                <p class="secondary caption">{kindLabel(primary.kind)} · <span class="num">{primary.name}</span></p>
+                <Badge tone={linkTone(primary.state)}>{linkLabel(primary.state)}</Badge>
+              </div>
+              {#if mainAddress}<p class="figure num">{mainAddress}</p>{/if}
+            {/if}
+            <KeyValueList items={routingItems(s.routing)} lined />
           </Card>
         {/if}
+        {#if primary}
+          <Card id="traffic" title={t.netTraffic} icon="activity" stale={live.stale}>
+            <p class="secondary caption">{t.netRateNow} · <span class="num">{primary.name}</span></p>
+            <div class="rates">
+              <div>
+                <p class="secondary caption">{t.netRx}</p>
+                <p class="figure num">{rate(live.rates[primary.name]?.rx)}</p>
+              </div>
+              <div>
+                <p class="secondary caption">{t.netTx}</p>
+                <p class="figure num">{rate(live.rates[primary.name]?.tx)}</p>
+              </div>
+            </div>
+            <KeyValueList
+              lined
+              items={[
+                {
+                  label: t.netTotals,
+                  value: `${t.netRx} ${f.formatBytes(primary.rx_bytes) ?? t.unavailableValue}, ${t.netTx} ${f.formatBytes(primary.tx_bytes) ?? t.unavailableValue}`,
+                  mono: true,
+                },
+              ]}
+            />
+          </Card>
+        {/if}
+      </div>
+
+      <div class="stack-sm" data-testid="interfaces">
+        <h2 class="section">{t.netPageInterfaces}</h2>
+        {#if s.network.length === 0}
+          <EmptyState compact icon="info" title={t.netNone} titleTestid="no-network" />
+        {:else}
+          <ul class="ifaces" data-stale={live.stale}>
+            {#each s.network as nic (nic.name)}
+              {@const hidden = hiddenNote(nic)}
+              <li class="iface stack-sm" data-testid="iface-{nic.name}">
+                <div class="line">
+                  <div class="nic">
+                    <span class="tile-icon"><Icon name={kindIcon(nic.kind)} /></span>
+                    <span class="names">
+                      <h3 class="num truncate" title={nic.name}>{nic.name}</h3>
+                      <span class="secondary caption">{kindLabel(nic.kind)}</span>
+                    </span>
+                  </div>
+                  <Badge tone={linkTone(nic.state)}>{linkLabel(nic.state)}</Badge>
+                </div>
+                <section class="stack-sm" aria-label="{t.netAddresses} {nic.name}">
+                  <p class="secondary caption">{t.netAddresses}</p>
+                  <ul class="addresses" data-testid="addresses-{nic.name}">
+                    {#each addressesOf(nic) as address (address)}
+                      <li class="address num">{address}</li>
+                    {:else}
+                      <li class="secondary">{t.netNoAddress}</li>
+                    {/each}
+                  </ul>
+                  {#if hidden}<p class="secondary caption" data-testid="hidden-{nic.name}">{hidden}</p>{/if}
+                </section>
+                <KeyValueList items={facts(nic)} lined />
+                <PluginObjectActions object="network.interface" objectRef={nic.name} />
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+
+      <div class="card-grid">
         <PluginParts point="section" page="network" />
       </div>
     </div>
@@ -125,10 +172,8 @@
 </div>
 
 <style>
-  .rows {
-    margin: 0;
-    padding: 0;
-    list-style: none;
+  .secondary {
+    color: var(--color-text-secondary);
   }
   .stack-sm {
     display: grid;
@@ -136,27 +181,74 @@
     gap: var(--space-2);
     min-width: 0;
   }
-  .secondary {
+  .section {
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     color: var(--color-text-secondary);
   }
-  .nic :global(.icon) {
-    color: var(--color-text-secondary);
+  .overview,
+  .ifaces {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+    gap: var(--grid-gap);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .iface {
+    align-content: start;
+    padding: var(--space-4) var(--space-5);
+    background: var(--color-surface);
+    border: 1px solid transparent;
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+  }
+  .ifaces[data-stale='true'] .iface > * {
+    opacity: var(--opacity-stale);
   }
   .line {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
     min-width: 0;
   }
   .nic {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-3);
     min-width: 0;
-    margin: 0;
+  }
+  .names h3 {
     font-size: var(--text-md);
-    font-weight: var(--weight-semibold);
+  }
+  .tile-icon {
+    display: inline-flex;
+    flex: none;
+    padding: var(--space-2);
+    color: var(--color-accent-subtle-fg);
+    background: var(--color-accent-subtle-bg);
+    border-radius: var(--radius-sm);
+  }
+  .names {
+    display: grid;
+    min-width: 0;
+  }
+  .figure {
+    margin: 0;
+    font-size: var(--text-2xl);
+    font-weight: var(--weight-bold);
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+  }
+  .rates {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: var(--space-3);
   }
   .addresses {
     display: flex;
@@ -172,5 +264,10 @@
   .caption {
     margin: 0;
     font-size: var(--text-sm);
+  }
+  @media (forced-colors: active) {
+    .iface {
+      border-color: CanvasText;
+    }
   }
 </style>

@@ -55,6 +55,12 @@
     overflow-wrap: anywhere;
   }
 
+  /* Focused by the app after a page change so that it is announced. It cannot be operated or reached
+     with Tab, so it draws no ring. */
+  h1:focus {
+    outline: none;
+  }
+
   .end {
     display: flex;
     flex-wrap: wrap;

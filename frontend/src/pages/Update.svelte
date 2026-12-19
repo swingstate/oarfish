@@ -401,7 +401,7 @@
       <button type="button" onclick={() => void load(false)}>{t.dashboardRetry}</button>
     </EmptyState>
   {:else}
-    <div class="stack column">
+    <div class="stack">
       {#if !st.helper.present && !handingOver}
         <Notice tone="warning" data-testid="upd-helper-missing">
           <p>{t.updHelperMissing}</p>
@@ -460,7 +460,7 @@
         </Notice>
       {/if}
 
-      <div class="stack">
+      <div class="pair">
         <Card id="version" title={t.updVersionHeading} icon="update">
           <KeyValueList
             items={[
@@ -662,9 +662,12 @@
 </div>
 
 <style>
-  /* One column: the page is read from top to bottom, and lines stay short on wide windows. */
-  .column {
-    max-width: 48rem;
+  /* Two columns where there is room for two readable ones, one otherwise. */
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
+    align-items: start;
+    gap: var(--grid-gap);
   }
 
   .secondary {

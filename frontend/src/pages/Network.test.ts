@@ -44,6 +44,14 @@ describe('network page', () => {
     expect(textOf('dns-servers')).toBe('192.0.2.53, 2001:db8::53');
   });
 
+  it('puts the address of the interface with the default route, without prefix, above the route rows', async () => {
+    await open();
+    const card = screen.getByRole('heading', { level: 2, name: de.netLinkState }).closest('section')!;
+    expect(card.querySelector('.figure')?.textContent).toBe('192.0.2.15');
+    expect(within(card).getByTestId('route-ipv4')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: de.netTraffic })).toBeTruthy();
+  });
+
   it('shows the same in English', async () => {
     setLang('en');
     await open();

@@ -90,20 +90,20 @@
       {/if}
 
       <div class="card-grid">
-        <Card id="boot" title={t.stoBootHeading} icon="drive" stale={live.stale} data-testid="boot">
-          <KeyValueList
+        <Card id="boot" title={t.stoBootHeading} icon="drive" stale={live.stale} wide data-testid="boot">
+          <div class="short"><KeyValueList
             items={[
               { label: t.stoBootKind, value: mediumText(device), testid: 'boot-kind' },
               { label: t.stoRootDevice, value: rootDevice === '' ? null : rootDevice, mono: true, testid: 'root-device' },
             ]}
-          />
+          /></div>
         </Card>
 
         <Card id="filesystems" title={t.stoFsHeading} icon="drive" stale={live.stale} wide data-testid="filesystems">
           {#if s.storage.length === 0}
             <EmptyState compact icon="info" title={t.stoNone} titleTestid="no-filesystems" />
           {:else}
-            <ul class="rows">
+            <ul class="tile-list">
               {#each s.storage as d (d.mount_point)}
                 {@const warning = capacityWarning(d)}
                 <li class="stack-sm" data-testid="fs-{d.mount_point}">
@@ -126,7 +126,7 @@
         {#if s.mounts && s.mounts.length > 0}
           <Card id="mounts" title={t.stoOtherHeading} icon="drive" stale={live.stale} wide data-testid="mounts">
             <p class="secondary">{t.stoOtherIntro}</p>
-            <ul class="rows">
+            <ul class="tile-list">
               {#each s.mounts as m (m.mount_point)}
                 <li class="stack-sm" data-testid="mount-{m.mount_point}">
                   <h3 class="mount num truncate" title={m.mount_point}>{m.mount_point}</h3>
@@ -144,16 +144,15 @@
 </div>
 
 <style>
-  .rows {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
   .stack-sm {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
     min-width: 0;
+  }
+  /* Label and value stay close together in the card that spans the page. */
+  .short {
+    max-width: 32rem;
   }
   .mount {
     margin: 0;

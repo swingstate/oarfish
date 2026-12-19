@@ -237,7 +237,7 @@
       <button type="button" onclick={() => void load()}>{t.dashboardRetry}</button>
     </EmptyState>
   {:else}
-    <div class="stack column">
+    <div class="stack">
       {#if !list.broker_available}
         <Notice tone="warning" data-testid="act-broker-missing">
           <p>{t['svcErr.unavailable']}</p>
@@ -298,7 +298,7 @@
           {#if filtered.length !== list.services.length || visible.length < filtered.length}
             <p class="secondary" data-testid="act-shown">{fmt('actShown', { shown: visible.length, total: filtered.length })}</p>
           {/if}
-          <ul class="rows" data-testid="act-rows">
+          <ul class="tile-list" data-testid="act-rows">
             {#each visible as r (r.name)}
               {@const note = criticalNote(r.critical)}
               <li class="row" data-testid="act-row" data-name={r.name}>
@@ -356,16 +356,12 @@
   {/if}
 
   <!-- Reboot and shutdown (G7.5): independent of the service list, so it is there also without systemd or after a load error. -->
-  <div class="stack column power">
+  <div class="stack power">
     <ActivityPower />
   </div>
 </div>
 
 <style>
-  .column {
-    max-width: 56rem;
-  }
-
   .power {
     margin-top: var(--space-5);
   }
@@ -433,24 +429,16 @@
     margin: 0;
   }
 
-  .rows {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
   .row {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    align-content: start;
     gap: var(--space-1);
-    padding: var(--space-3) 0;
-    border-top: 1px solid var(--color-border);
   }
 
-  .row:first-child {
-    border-top: 0;
+  /* The open actions of a service need the whole row. */
+  .row:has(.panel) {
+    grid-column: 1 / -1;
   }
 
   .head {
