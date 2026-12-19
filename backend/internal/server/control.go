@@ -75,9 +75,11 @@ type controlResponse struct {
 	Code  string `json:"code,omitempty"`
 	State string `json:"state,omitempty"`
 	// Connected: the daemon runs and has an address.
-	Connected bool     `json:"connected"`
-	LoginURL  string   `json:"login_url,omitempty"`
-	Actions   []string `json:"actions"`
+	Connected bool `json:"connected"`
+	// Offline: the daemon runs, but the tailnet does not see the node.
+	Offline  bool     `json:"offline,omitempty"`
+	LoginURL string   `json:"login_url,omitempty"`
+	Actions  []string `json:"actions"`
 }
 
 // controllable are the actions for the daemon in this state: a daemon Oarfish
@@ -128,7 +130,8 @@ func (a *pluginsAPI) controlState(w http.ResponseWriter, r *http.Request, _ *aut
 		res.Code = string(code)
 		if code == brokerclient.CodeSuccess {
 			res.State, res.LoginURL, res.Actions = st.State, st.LoginURL, controllable(o.State, st.State)
-			res.Connected = st.State == "Running" && len(st.Addresses) > 0
+			res.Offline = st.Offline
+			res.Connected = st.State == "Running" && len(st.Addresses) > 0 && !st.Offline
 			if res.Connected {
 				a.connected()
 			}

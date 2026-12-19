@@ -38,7 +38,7 @@ func TestPackageStart(t *testing.T) {
 		t.Errorf("%q", objects.packages[0])
 	}
 	for _, bad := range []string{
-		packageBody("purge", "", pkgFacts), packageBody("plan", pkgPlan, pkgFacts), packageBody("install", "", pkgFacts),
+		packageBody("upgrade", "", pkgFacts), packageBody("plan", pkgPlan, pkgFacts), packageBody("install", "", pkgFacts),
 		packageBody("install", "tailscale", pkgFacts), packageBody("remove", "", "x"),
 		`{"id":"probe","action":"plan","preflight":"` + pkgFacts + `","package":"nginx"}`,
 	} {

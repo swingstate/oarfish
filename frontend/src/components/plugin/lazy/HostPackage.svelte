@@ -33,6 +33,8 @@
   let object = $state<HostObject | null>(null);
   let planned = $state<PackagePlan | null>(null);
   let removing = $state(false);
+  // The removal asked for: of what Oarfish installed, or everything.
+  let purging = $state(false);
   // Signed in: the dialog of the removal first offers the sign-out (T9).
   let signedIn = $state(false);
   let signedOut = $state(false);
@@ -100,12 +102,13 @@
     const result = r.value.result ?? 'internal';
     if (result !== 'success') error = errorText(result);
     else if (r.value.plan) planned = r.value.plan;
-    else done = fmt(r.value.name === 'tailscale.remove' ? 'pkgRemoved' : 'pkgInstalled', { object: name });
+    else done = fmt(r.value.name === 'tailscale.install' ? 'pkgInstalled' : 'pkgRemoved', { object: name });
     await load();
     if (r.value.name !== 'tailscale.plan') onchanged();
   }
 
-  async function openRemove(): Promise<void> {
+  async function openRemove(everything: boolean): Promise<void> {
+    purging = everything;
     signedIn = false;
     signedOut = false;
     signOutError = null;
@@ -132,7 +135,7 @@
     onchanged();
   }
 
-  async function start(action: 'plan' | 'install' | 'remove', plan = ''): Promise<void> {
+  async function start(action: 'plan' | 'install' | 'remove' | 'purge', plan = ''): Promise<void> {
     if (!object) return;
     const preflight = object.preflight;
     busy = true;
@@ -166,7 +169,10 @@
       <button type="button" class="primary" disabled={busy} onclick={() => void start('plan')} data-testid="pkg-install">{fmt('pkgInstallButton', { object: name })}</button>
     {/if}
     {#if object.actions.includes('remove')}
-      <button type="button" disabled={busy} onclick={() => void openRemove()} data-testid="pkg-remove">{fmt('pkgRemoveButton', { object: name })}</button>
+      <button type="button" disabled={busy} onclick={() => void openRemove(false)} data-testid="pkg-remove">{fmt('pkgRemoveButton', { object: name })}</button>
+    {/if}
+    {#if object.actions.includes('purge')}
+      <button type="button" disabled={busy} onclick={() => void openRemove(true)} data-testid="pkg-purge">{fmt('pkgPurgeButton', { object: name })}</button>
     {/if}
   </div>
 {/if}
@@ -199,8 +205,8 @@
 {/if}
 
 {#if removing}
-  <Dialog id="pkg-remove-{plugin.id}" title={fmt('pkgRemoveTitle', { object: name })} {busy} onclose={() => (removing = false)}>
-    {#each ['pkgRemoveText', 'pkgRemoveKeeps', 'pkgRemoveMasked'] as key (key)}
+  <Dialog id="pkg-remove-{plugin.id}" title={fmt(purging ? 'pkgPurgeTitle' : 'pkgRemoveTitle', { object: name })} {busy} onclose={() => (removing = false)}>
+    {#each purging ? ['pkgPurgeText', 'pkgPurgeAfter', 'ctlListed'] : ['pkgRemoveText', 'pkgRemoveKeeps', 'pkgRemoveMasked'] as key (key)}
       <p>{fmt(key, { object: name })}</p>
     {/each}
     {#if signedIn}
@@ -216,7 +222,7 @@
     {/if}
     <p>{t.plgDialogAdmin}</p>
     <div class="buttons">
-      <button type="button" class="primary" disabled={busy} onclick={() => void start('remove')} data-testid="pkg-remove-confirm">{t.pkgRemoveConfirm}</button>
+      <button type="button" class="primary" disabled={busy} onclick={() => void start(purging ? 'purge' : 'remove')} data-testid="pkg-remove-confirm">{purging ? t.pkgPurgeConfirm : t.pkgRemoveConfirm}</button>
       <button type="button" disabled={busy} onclick={() => (removing = false)}>{t.plgCancel}</button>
     </div>
   </Dialog>

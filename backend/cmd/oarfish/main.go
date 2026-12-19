@@ -201,8 +201,10 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	// Metrics are read only while a browser watches (ORB-DASH-006): the sampler
 	// has no goroutine, timer or file read until the first client connects.
 	tier := res.Support.Tier
+	collector := metrics.NewCollector(source.Host(), metrics.HostStatfs)
+	collector.SetInterfaceAddress(interfaceIPv4)
 	sampler := metrics.NewSampler(metrics.Config{
-		Collector:    metrics.NewCollector(source.Host(), metrics.HostStatfs),
+		Collector:    collector,
 		AlertContext: func() metrics.AlertContext { return metrics.AlertContext{SupportTier: tier} },
 	})
 

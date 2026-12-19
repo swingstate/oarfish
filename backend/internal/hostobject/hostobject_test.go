@@ -356,3 +356,8 @@ func TestStatusReportsAChangeOfState(t *testing.T) {
 		t.Fatalf("%v", r.changed)
 	}
 }
+
+func (f *fakeBroker) TailscaleAdopt(_ context.Context, preflight, grant, _ string) brokerclient.Answer {
+	f.uses = append(f.uses, "adopt "+preflight+" "+grant)
+	return brokerclient.Answer{Code: f.useCode}
+}

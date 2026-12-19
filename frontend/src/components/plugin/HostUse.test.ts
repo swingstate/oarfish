@@ -33,10 +33,10 @@ const entry = (extra: Partial<PluginEntry> = {}): PluginEntry => ({
 const view = viewOf([{ type: 'status', tone: 'information', data: '' }]);
 
 // The service side: the object, the confirmation and the views.
-function stub(object: Record<string, unknown>, use: () => Response = () => json({ schema_version: 1, code: 'success' }), e = entry()) {
+function stub(object: Record<string, unknown>, use: () => Response = () => json({ schema_version: 1, code: 'success' }), e = entry(), actions: string[] = []) {
   const fetchFn = vi.fn(async (url: string, init?: RequestInit) => {
     void init;
-    if (url.startsWith('/api/v1/plugins/object?')) return json({ schema_version: 1, object });
+    if (url.startsWith('/api/v1/plugins/object?')) return json({ schema_version: 1, object, actions });
     if (url === '/api/v1/plugins/use') return use();
     if (url.startsWith('/api/v1/plugins/view?')) return json(view);
     if (url.startsWith('/api/v1/plugins/detail?')) return fail('plugin_unknown', 404);
@@ -114,6 +114,22 @@ describe('confirmation of a foreign object (ADR 0015 P10 H4)', () => {
     render(PluginParts, { point: 'dashboard.card' });
     await waitFor(() => expect(calls(f, '/api/v1/plugins/view')).toHaveLength(1));
     expect(calls(f, '/api/v1/plugins/object')).toHaveLength(0);
+  });
+});
+
+describe('takeover of an existing object (D-C130)', () => {
+  it('asks in its own dialog and sends adopt, also for one already in use', async () => {
+    adoptAdmin({ open: true, remaining_seconds: 600 });
+    const f = stub({ ...foreign, state: 'in_use', confirmable: false }, undefined, entry(), ['adopt']);
+    await loadPlugins();
+    render(PluginParts, { point: 'section', page: 'network' });
+    await fireEvent.click(await screen.findByTestId('host-adopt'));
+    expect(screen.queryByTestId('host-use')).toBeNull();
+    expect(screen.getByText(fmt('hostAdoptText', { object: 'Tailscale' }))).toBeTruthy();
+    await fireEvent.click(screen.getByTestId('host-use-confirm'));
+    await waitFor(() => expect(calls(f, '/api/v1/plugins/use')).toHaveLength(1));
+    const sent = f.mock.calls.find((c) => c[0] === '/api/v1/plugins/use')?.[1]?.body;
+    expect(JSON.parse(String(sent))).toEqual({ id: 'tailscale', preflight, adopt: true });
   });
 });
 

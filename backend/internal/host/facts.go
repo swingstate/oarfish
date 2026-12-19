@@ -69,11 +69,17 @@ const (
 // does not name is looked up here before it is called absent.
 var unitDirs = []string{"etc/systemd/system", "run/systemd/system", "usr/lib/systemd/system", "lib/systemd/system"}
 
+// notLoaded is services.NotLoaded: the load state of a row that only the list
+// of unit files names.
+const notLoaded = "not-loaded"
+
 // unitState is the word of one unit: active or inactive when the list names
 // it; else inactive when its unit file is installed (masked when the file is a
 // link to /dev/null), unknown when that cannot be told, and absent otherwise.
 func (r *Reader) unitState(rows map[string]UnitRow, unit string) (state string, row UnitRow) {
-	if row, ok := rows[unit]; ok && row.LoadState != "not-found" {
+	// A row that only the cached list of unit files names is checked against
+	// the files below: a removal by hand leaves it behind for a while.
+	if row, ok := rows[unit]; ok && row.LoadState != "not-found" && row.LoadState != notLoaded {
 		if row.ActiveState == "active" || row.ActiveState == "reloading" {
 			return StateActive, row
 		}

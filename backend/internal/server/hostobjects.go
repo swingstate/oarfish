@@ -9,6 +9,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/auth"
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 	"github.com/swingstate/oarfish/backend/internal/host"
+	"github.com/swingstate/oarfish/backend/internal/hostobject"
 	"github.com/swingstate/oarfish/backend/internal/pluginhost"
 )
 
@@ -17,6 +18,7 @@ import (
 type HostObjects interface {
 	Object(ctx context.Context, ref string) (host.Object, bool)
 	Use(ctx context.Context, ref, preflight, grant, cid string) brokerclient.Code
+	Adopt(ctx context.Context, ref, preflight, grant, cid string) brokerclient.Code
 	Package(ctx context.Context, ref string, action brokerclient.PackageAction, plan, preflight, grant, cid string) brokerclient.Code
 	Operation(ctx context.Context, ref, operation, cid string) (brokerclient.Operation, brokerclient.Code)
 	Control(ctx context.Context, ref string, action brokerclient.TailscaleAction, grant, cid string) brokerclient.Code
@@ -30,24 +32,31 @@ func WithHostObjects(h HostObjects) Option { return func(c *config) { c.objects 
 type objectResponse struct {
 	SchemaVersion int         `json:"schema_version"`
 	Object        host.Object `json:"object"`
-	// Actions are the package operations the page offers for this object:
-	// install and remove, by the state and what the plugin was granted.
+	// Actions are what the page offers for this object: install, remove,
+	// adopt and purge, by the state and what the plugin was granted.
 	Actions []string `json:"actions"`
 	// Operation is the id of an installation or a removal that runs, so that a
 	// reloaded page follows it.
 	Operation string `json:"operation,omitempty"`
 }
 
-// offered are the package operations for an object in this state. The broker
-// decides again.
+// offered are the actions for an object in this state. The broker decides
+// again.
 func offered(o host.Object, granted []string) []string {
+	out := []string{}
 	switch {
 	case o.State == host.HostAbsent && slices.Contains(granted, "package.install:"+o.Ref):
-		return []string{"install"}
+		out = append(out, "install")
 	case o.State == host.HostManaged && slices.Contains(granted, "package.remove:"+o.Ref):
-		return []string{"remove"}
+		out = append(out, "remove")
 	}
-	return []string{}
+	if (o.State == host.HostForeign || o.State == host.HostInUse) && o.Install == host.InstallPackage && slices.Contains(granted, capControl) {
+		out = append(out, "adopt")
+	}
+	if hostobject.Purgeable(o) && slices.Contains(granted, "package.remove:"+o.Ref) {
+		out = append(out, "purge")
+	}
+	return out
 }
 
 // software is the plugin and the ref of its software, when the plugin runs
@@ -103,13 +112,15 @@ func (a *pluginsAPI) object(w http.ResponseWriter, r *http.Request, _ *auth.Sess
 	writeJSON(w, http.StatusOK, res)
 }
 
-// use answers POST /api/v1/plugins/use {id, preflight}: the confirmed use of
-// an object Oarfish did not set up. It needs the administration mode and is
-// audited as host_use_confirmed with the target host/package/<ref>.
+// use answers POST /api/v1/plugins/use {id, preflight, adopt}: the confirmed
+// use of an object Oarfish did not set up, or with adopt its takeover. It
+// needs the administration mode and is audited as host_use_confirmed with the
+// target host/package/<ref>.
 func (a *pluginsAPI) use(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 	var body struct {
 		ID        string `json:"id"`
 		Preflight string `json:"preflight"`
+		Adopt     bool   `json:"adopt"`
 	}
 	if !decodePluginBody(w, r, &body, maxAuthBody) {
 		return
@@ -132,6 +143,11 @@ func (a *pluginsAPI) use(w http.ResponseWriter, r *http.Request, s *auth.Session
 		writeError(w, r, http.StatusServiceUnavailable, errAdminUnavailable)
 		return
 	}
+	if body.Adopt && !granted(p, capControl) {
+		record(audit.PluginResult(string(brokerclient.CodeCapabilityNotGranted)))
+		writeError(w, r, http.StatusConflict, apiError{Code: string(brokerclient.CodeCapabilityNotGranted), Message: "The use was not confirmed.", Recovery: "Allow the extension to control the software."})
+		return
+	}
 	grant, open := a.cfg.admin.Grant(s)
 	if !open {
 		record(audit.AdminRequired)
@@ -140,7 +156,11 @@ func (a *pluginsAPI) use(w http.ResponseWriter, r *http.Request, s *auth.Session
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), hostDeadline)
 	defer cancel()
-	code := a.objects.Use(ctx, ref, body.Preflight, grant, correlationID(r))
+	confirm := a.objects.Use
+	if body.Adopt {
+		confirm = a.objects.Adopt
+	}
+	code := confirm(ctx, ref, body.Preflight, grant, correlationID(r))
 	record(audit.PluginResult(string(code)))
 	switch code {
 	case brokerclient.CodeSuccess, brokerclient.CodeAlreadyInState:
