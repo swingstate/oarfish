@@ -294,7 +294,7 @@ Icons: `home`, `device`, `chip`, `memory`, `thermometer`, `drive`, `network`, `w
 
 ### Theme choice (VR1a)
 
-D-C82 and D-C131. "Hell", "Dunkel" and "Automatisch" in the card "Darstellung" on the settings page and, in a small form with the short word "Auto", at the foot of the navigation; the default is "Automatisch", which follows the system, also while the page is open. "Hell" and "Dunkel" set `data-theme` on `html` and are kept in `localStorage` under `oarfish.theme`; "Automatisch" sets no attribute and keeps no value. `public/theme.js`, a classic script in `head`, applies the kept choice before the first paint, because the policy `default-src 'self'` allows no inline script. Nothing is sent to the service: no request, no setting, no audit entry. A store that cannot be read or written does not break the app; the choice then holds until the next load. The sign-in and setup pages follow the kept choice. Tests: `lib/theme.test.ts`.
+D-C82. "Hell", "Dunkel" and "Automatisch" in the row "Modus" of the card "Darstellung" on the settings page (a segmented control, D-C131); the default is "Automatisch", which follows the system, also while the page is open. "Hell" and "Dunkel" set `data-theme` on `html` and are kept in `localStorage` under `oarfish.theme`; "Automatisch" sets no attribute and keeps no value. `public/theme.js`, a classic script in `head`, applies the kept choice before the first paint, because the policy `default-src 'self'` allows no inline script. Nothing is sent to the service: no request, no setting, no audit entry. A store that cannot be read or written does not break the app; the choice then holds until the next load. The sign-in and setup pages follow the kept choice. Tests: `lib/theme.test.ts`.
 
 ## Layout rules and breakpoints
 
@@ -508,7 +508,7 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 `pages/Network.svelte` on `#/network`, the first entry of the group System (specification 7.2; ORB-NET-001, ORB-NET-002 in part; ADR 0008, amendment "N1 and ST1 as implemented"). It uses the Dashboard's data path through `lib/live.svelte.ts`: one `GET /api/v1/metrics` for the first paint, then the `metrics` events, which the service samples only while a page watches; the connection indicator and the stale marks work as on the Dashboard. Nothing on the page changes the device.
 
 - **Verbindungen** (two cards). "Verbindung": the interface that carries the default route (else the first connected one) with kind, name, link state and, large, its first address without the prefix; below it the default routes and name servers. "Datenverkehr": the current receive and send rate of the same interface and its totals. Neither card stores a history.
-- **Schnittstellen** (one card per interface, two side by side where there is room, an `h3` with its name): kind, link state (a `Badge` with a word, not colour alone), the addresses with their prefix (`192.0.2.15/24`; the plain address when the service sent no prefix), speed, receive and send rate, the totals. When the service hid IPv6 addresses because they contain a hardware address, a note under the addresses gives their number: "2 IPv6-Adressen sind verborgen. Sie enthalten eine Hardwareadresse." (task SF1; only the count is sent, never the address).
+- **Schnittstellen** (one card per interface, up to three side by side, an `h3` with its name): kind, link state (a `Badge` with a word, not colour alone), the addresses with their prefix (`192.0.2.15/24`; the plain address when the service sent no prefix), speed, receive and send rate, the totals. When the service hid IPv6 addresses because they contain a hardware address, a note under the addresses gives their number: "2 IPv6-Adressen sind verborgen. Sie enthalten eine Hardwareadresse." (task SF1; only the count is sent, never the address).
 - **Wi-Fi signal** (only for an interface of kind `wifi`): "-52 dBm, Linkqualität 58" and a plain word in parentheses. **The word is a proposal** (thresholds not measured): "gut" from -60 dBm, "mittel" from -70 dBm, "schwach" below. Without a level in dBm there is no word; without a signal line "Nicht verfügbar". The link quality is the driver's number; no maximum is shown because the kernel file names none.
 - **Default routes and name servers** (in the card "Verbindung"): the rows of `lib/routing.ts`, as on the Dashboard. Servers behind a resolver stub on the device carry the note "genutzt über den Resolver auf dem Gerät".
 - **Not on the page:** the SSID (ADR 0008 S1.5; no row and no placeholder, specification 7.1), any hardware address (decision 9).
@@ -712,7 +712,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `themeLight` | Hell | Light |
 | `themeDark` | Dunkel | Dark |
 | `themeAuto` | Automatisch | Automatic |
-| `themeAutoShort` | Auto | Auto |
+| `setThemeMode` | Modus | Mode |
 | `themeHint` | Automatisch folgt dem System. Die Wahl wird in diesem Browser gespeichert. | Automatic follows the system. The choice is kept in this browser. |
 | `sumHost` | Hostname | Host name |
 | `sumBoard` | Board | Board |
@@ -825,6 +825,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `netPageInterfaces` | Schnittstellen | Interfaces |
 | `netPageConnections` | Verbindungen | Connections |
 | `netTraffic` | Datenverkehr | Traffic |
+| `netUpCount` | Verbundene Schnittstellen: {count} | Connected interfaces: {count} |
 | `netRateNow` | Aktuell | Now |
 | `netPageLoading` | Die Netzwerkdaten werden gelesen … | Reading the network data … |
 | `netPageLoadError` | Die Netzwerkdaten konnten nicht gelesen werden. | The network data could not be read. |

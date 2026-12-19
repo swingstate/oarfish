@@ -15,7 +15,7 @@
   import { fmt, t } from '../lib/i18n';
   import { LiveSnapshot } from '../lib/live.svelte';
   import type { NetworkInterface } from '../lib/metrics';
-  import { addressesOf, hiddenNote, kindLabel, linkLabel, signalText } from '../lib/network';
+  import { addressesOf, hiddenNote, kindLabel, linkLabel, signalText, signalWord } from '../lib/network';
   import { routingItems } from '../lib/routing';
   import { linkTone, type KeyValueItem } from '../lib/ui';
 
@@ -36,10 +36,6 @@
     const rateText = (bytes: number | null | undefined) => f.formatRate(bytes ?? null) ?? (measuring ? t.netRateWaiting : t.unavailableValue);
     // Kind and link state stand in the head of the card.
     const items: KeyValueItem[] = [{ label: t.netSpeed, value: f.formatSpeed(nic.speed_mbps), mono: true }];
-    if (nic.kind === 'wifi') {
-      const sig = signalText(nic.signal);
-      items.push({ label: t.netSignal, value: sig.value, note: sig.note, mono: true, testid: 'signal-' + nic.name });
-    }
     items.push(
       { label: t.netRx, value: rateText(rate?.rx), mono: true, testid: 'rx-' + nic.name },
       { label: t.netTx, value: rateText(rate?.tx), mono: true, testid: 'tx-' + nic.name },
@@ -63,7 +59,7 @@
   const rate = (bytes: number | null | undefined) => f.formatRate(bytes ?? null) ?? (measuring ? t.netRateWaiting : t.unavailableValue);
 </script>
 
-<PageHeader title={t.networkTitle}>
+<PageHeader title={t.networkTitle} subtitle={s ? [s.hostname, fmt('netUpCount', { count: s.network.filter((n) => n.state === 'up').length })].filter(Boolean).join(' · ') : undefined}>
   {#snippet aside()}<ConnectionIndicator state={live.conn} />{/snippet}
 </PageHeader>
 
@@ -88,20 +84,14 @@
       <h2 class="section">{t.netPageConnections}</h2>
       <div class="overview">
         {#if s.routing}
-          <Card id="routing" title={t.netLinkState} icon="network" stale={live.stale}>
-            {#if primary}
-              <div class="line">
-                <p class="secondary caption">{kindLabel(primary.kind)} · <span class="num">{primary.name}</span></p>
-                <Badge tone={linkTone(primary.state)}>{linkLabel(primary.state)}</Badge>
-              </div>
-              {#if mainAddress}<p class="figure num">{mainAddress}</p>{/if}
-            {/if}
+          <Card id="routing" title={t.netLinkState} icon="network" stale={live.stale} sub={primary ? `${kindLabel(primary.kind)} · ${primary.name}` : undefined}>
+            {#snippet aside()}{#if primary}<Badge tone={linkTone(primary.state)}>{linkLabel(primary.state)}</Badge>{/if}{/snippet}
+            {#if mainAddress}<p class="figure num">{mainAddress}</p>{/if}
             <KeyValueList items={routingItems(s.routing)} lined />
           </Card>
         {/if}
         {#if primary}
-          <Card id="traffic" title={t.netTraffic} icon="activity" stale={live.stale}>
-            <p class="secondary caption">{t.netRateNow} · <span class="num">{primary.name}</span></p>
+          <Card id="traffic" title={t.netTraffic} icon="activity" stale={live.stale} sub="{t.netRateNow} · {primary.name}">
             <div class="rates">
               <div>
                 <p class="secondary caption">{t.netRx}</p>
@@ -145,18 +135,36 @@
                   </div>
                   <Badge tone={linkTone(nic.state)}>{linkLabel(nic.state)}</Badge>
                 </div>
-                <section class="stack-sm" aria-label="{t.netAddresses} {nic.name}">
-                  <p class="secondary caption">{t.netAddresses}</p>
-                  <ul class="addresses" data-testid="addresses-{nic.name}">
-                    {#each addressesOf(nic) as address (address)}
-                      <li class="address num">{address}</li>
-                    {:else}
-                      <li class="secondary">{t.netNoAddress}</li>
-                    {/each}
-                  </ul>
-                  {#if hidden}<p class="secondary caption" data-testid="hidden-{nic.name}">{hidden}</p>{/if}
-                </section>
-                <KeyValueList items={facts(nic)} lined />
+                <div>
+                  {#if nic.kind === 'wifi'}
+                    {@const sig = signalText(nic.signal)}
+                    <div class="fact">
+                      <span class="secondary">{t.netSignal}</span>
+                      <span class="value num" data-testid="signal-{nic.name}">
+                        {#if sig.value}
+                          <span class="bars" aria-hidden="true" data-level={signalWord(nic.signal?.level_dbm ?? null) ?? 'none'}><i></i><i></i><i></i><i></i></span>
+                          {sig.value}{#if sig.note}{' '}<span class="secondary">({sig.note})</span>{/if}
+                        {:else}
+                          <span class="secondary">{t.unavailableValue}</span>
+                        {/if}
+                      </span>
+                    </div>
+                  {/if}
+                  <section class="fact" aria-label="{t.netAddresses} {nic.name}">
+                    <span class="secondary">{t.netAddresses}</span>
+                    <div class="value">
+                      <ul class="addresses" data-testid="addresses-{nic.name}">
+                        {#each addressesOf(nic) as address (address)}
+                          <li class="address num">{address}</li>
+                        {:else}
+                          <li class="secondary">{t.netNoAddress}</li>
+                        {/each}
+                      </ul>
+                      {#if hidden}<p class="secondary caption" data-testid="hidden-{nic.name}">{hidden}</p>{/if}
+                    </div>
+                  </section>
+                  <div class="rest"><KeyValueList items={facts(nic)} lined /></div>
+                </div>
                 <PluginObjectActions object="network.interface" objectRef={nic.name} />
               </li>
             {/each}
@@ -192,7 +200,7 @@
   .overview,
   .ifaces {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
     gap: var(--grid-gap);
     margin: 0;
     padding: 0;
@@ -200,7 +208,7 @@
   }
   .iface {
     align-content: start;
-    padding: var(--space-4) var(--space-5);
+    padding: 0.875rem 1.125rem;
     background: var(--color-surface);
     border: 1px solid transparent;
     border-radius: var(--radius-lg);
@@ -238,6 +246,46 @@
     display: grid;
     min-width: 0;
   }
+  .fact {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--space-4);
+    padding-block: 0.3125rem;
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+    border-bottom: 1px solid var(--color-border);
+  }
+  .value {
+    min-width: 0;
+    margin-inline-start: auto;
+    font-weight: var(--weight-medium);
+    text-align: end;
+  }
+  .rest {
+    padding-top: 0;
+  }
+  /* Four bars beside the signal value; the word and the number say the same. */
+  .bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    margin-inline-end: var(--space-1);
+  }
+  .bars i {
+    width: 3px;
+    border-radius: 1px;
+    background: var(--color-border);
+  }
+  .bars i:nth-child(1) { height: 4px; }
+  .bars i:nth-child(2) { height: 6px; }
+  .bars i:nth-child(3) { height: 9px; }
+  .bars i:nth-child(4) { height: 11px; }
+  .bars[data-level='weak'] i:nth-child(-n + 1),
+  .bars[data-level='fair'] i:nth-child(-n + 3),
+  .bars[data-level='good'] i {
+    background: var(--color-success-border);
+  }
   .figure {
     margin: 0;
     font-size: var(--text-2xl);
@@ -247,13 +295,11 @@
   }
   .rates {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
     gap: var(--space-3);
   }
   .addresses {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1) var(--space-3);
+    display: grid;
     margin: 0;
     padding: 0;
     list-style: none;

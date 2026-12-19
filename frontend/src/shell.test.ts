@@ -33,20 +33,6 @@ function lists(nav: HTMLElement) {
   }));
 }
 
-describe('theme switch in the shell (D-C131)', () => {
-  it('stands in the navigation column, says "Auto" short and in full to a screen reader, and sets the theme', async () => {
-    render(AppShell, { items: [], current: 'dashboard', children: page });
-    const group = screen.getByRole('group', { name: t.themeHeading });
-    const auto = screen.getByRole('button', { name: t.themeAuto });
-    expect(auto.textContent?.trim()).toBe(t.themeAutoShort);
-    await fireEvent.click(screen.getByRole('button', { name: t.themeDark }));
-    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-    await fireEvent.click(auto);
-    expect(document.documentElement.getAttribute('data-theme')).toBeNull();
-    expect(group.querySelectorAll('button')).toHaveLength(3);
-  });
-});
-
 describe('navigation groups (specification 7.2)', () => {
   const items: NavItem[] = [
     { id: 'dashboard', href: '#/', label: 'Dashboard', icon: 'home' },

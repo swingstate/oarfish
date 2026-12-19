@@ -7,7 +7,6 @@
   import AdminDialog from './AdminDialog.svelte';
   import BrandMark from './BrandMark.svelte';
   import Icon from './Icon.svelte';
-  import ThemeChoice from './ThemeChoice.svelte';
   import VersionLine from './VersionLine.svelte';
 
   interface Props {
@@ -78,7 +77,6 @@
         {/each}
       </nav>
       <div class="foot">
-        <ThemeChoice compact />
         <VersionLine />
       </div>
     </div>

@@ -25,11 +25,12 @@
     min-height: 1.375rem;
     padding: 0 var(--space-2);
     font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-semibold);
     line-height: var(--leading-snug);
     color: var(--tone-fg);
     background: var(--tone-bg);
-    border: 1px solid var(--tone-border);
+    /* Visible only in forced colours; the tint and the word carry the state. */
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
     --tone-bg: var(--color-neutral-bg);
     --tone-fg: var(--color-neutral-fg);
