@@ -524,6 +524,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   actNoMatch: 'No service matches the filter.',
   actNoServices: 'The system reports no services.',
   actShowMore: 'Show more',
+  actColName: 'Service',
   actStartMode: 'Start mode',
   actNoDescription: 'No description',
   actActions: 'Actions',

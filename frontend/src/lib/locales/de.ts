@@ -537,6 +537,7 @@ export const deUi = {
   actNoServices: 'Das System meldet keine Dienste.',
   actShowMore: 'Mehr anzeigen',
   actStartMode: 'Startmodus',
+  actColName: 'Dienst',
   actNoDescription: 'Keine Beschreibung',
   actActions: 'Aktionen',
   actActionsFor: 'Aktionen für {name}',

@@ -250,21 +250,6 @@
           {#key loadMessage.seq}<FormMessage tone="critical" testid="act-load-message">{loadMessage.text}</FormMessage>{/key}
         {/if}
 
-        <div class="toolbar">
-          <button type="button" onclick={() => void load()} disabled={refreshing} data-testid="act-refresh">{refreshing ? t.actRefreshing : t.actRefresh}</button>
-          <p class="secondary" data-testid="act-read-at">{fmt('actReadAt', { time: formatDateTime(list.read_at) ?? t.unknownValue })}</p>
-        </div>
-        {#if list.start_modes === 'known'}
-          {#if list.start_modes_read_at}
-            <p class="secondary" data-testid="act-modes-read-at">{fmt('actModesReadAt', { time: formatDateTime(list.start_modes_read_at) ?? t.unknownValue })}</p>
-          {/if}
-        {:else if list.start_modes === 'pending'}
-          <p data-testid="act-modes-pending">{t.actModesPending}</p>
-        {:else}
-          <p data-testid="act-modes-unavailable">{t.actModesUnavailable}</p>
-        {/if}
-        <p data-testid="act-counts">{countsText}</p>
-
         <div class="filters">
           <div class="field">
             <label for="act-query">{t.actFilterLabel}</label>
@@ -288,6 +273,20 @@
               </label>
             {/each}
           </fieldset>
+          <button type="button" onclick={() => void load()} disabled={refreshing} data-testid="act-refresh">{refreshing ? t.actRefreshing : t.actRefresh}</button>
+        </div>
+        <div class="facts secondary">
+          <p class="secondary" data-testid="act-read-at">{fmt('actReadAt', { time: formatDateTime(list.read_at) ?? t.unknownValue })}</p>
+          {#if list.start_modes === 'known'}
+            {#if list.start_modes_read_at}
+              <p class="secondary" data-testid="act-modes-read-at">{fmt('actModesReadAt', { time: formatDateTime(list.start_modes_read_at) ?? t.unknownValue })}</p>
+            {/if}
+          {:else if list.start_modes === 'pending'}
+            <p data-testid="act-modes-pending">{t.actModesPending}</p>
+          {:else}
+            <p data-testid="act-modes-unavailable">{t.actModesUnavailable}</p>
+          {/if}
+          <p data-testid="act-counts">{countsText}</p>
         </div>
 
         {#if list.services.length === 0}
@@ -298,24 +297,33 @@
           {#if filtered.length !== list.services.length || visible.length < filtered.length}
             <p class="secondary" data-testid="act-shown">{fmt('actShown', { shown: visible.length, total: filtered.length })}</p>
           {/if}
-          <ul class="tile-list" data-testid="act-rows">
+          <!-- A plain list, one line per service. The column heads are for the eye; each row names its own values. -->
+          <div class="columns" aria-hidden="true">
+            <span>{t.actColName}</span><span>{t.actStateFilterLabel}</span><span>{t.actStartMode}</span>
+          </div>
+          <ul class="services" data-testid="act-rows">
             {#each visible as r (r.name)}
-              {@const note = criticalNote(r.critical)}
               <li class="row" data-testid="act-row" data-name={r.name}>
-                <div class="head">
+                <div class="who">
                   <code class="name">{r.name}</code>
-                  <Badge tone={stateTone(r.active_state)} data-testid="act-state">{stateText(r.active_state)}</Badge>
+                  <div class="second">
+                  <p class="description secondary">{r.description || t.actNoDescription}</p>
+                  {#if r.critical !== '' || r.denied || r.restart_only}
+                    <p class="marks">
+                      {#if r.critical !== ''}<span data-testid="act-critical">{fmt('actCriticalRow', { kind: kindText(r.critical) })}</span>{/if}
+                      {#if r.denied}
+                        <span data-testid="act-denied" title={t.actDeniedNote}>{t.actDeniedRow}<span class="sr">. {t.actDeniedNote}</span></span>
+                      {:else if r.restart_only}
+                        <span data-testid="act-restart-only" title={t.actRestartOnlyNote}>{t.actRestartOnlyRow}<span class="sr">. {t.actRestartOnlyNote}</span></span>
+                      {/if}
+                    </p>
+                  {/if}
+                  </div>
                 </div>
-                <p class="description">{#if r.description}{r.description}{:else}<span class="secondary">{t.actNoDescription}</span>{/if}</p>
-                <p class="secondary" data-testid="act-mode">{t.actStartMode}: {startModeText(r.start_mode)}</p>
-                {#if r.critical !== ''}<p class="mark" data-testid="act-critical">{fmt('actCriticalRow', { kind: kindText(r.critical) })}</p>{/if}
-                {#if r.denied}
-                  <p class="mark" data-testid="act-denied">{t.actDeniedRow}. {t.actDeniedNote}</p>
-                {:else if r.restart_only}
-                  <p class="mark" data-testid="act-restart-only">{t.actRestartOnlyRow}. {t.actRestartOnlyNote}</p>
-                {/if}
-                {#if !r.denied && offered(r).length > 0}
-                  <div>
+                <div class="state"><Badge tone={stateTone(r.active_state)} data-testid="act-state">{stateText(r.active_state)}</Badge></div>
+                <p class="mode" data-testid="act-mode"><span class="prefix">{t.actStartMode}:{' '}</span>{startModeText(r.start_mode)}</p>
+                <div class="action">
+                  {#if !r.denied && offered(r).length > 0}
                     <button
                       type="button"
                       bind:this={rowButtons[r.name]}
@@ -325,11 +333,13 @@
                       aria-label={fmt('actActionsFor', { name: r.name })}
                       data-testid="act-actions">{t.actActions}</button
                     >
-                  </div>
-                {/if}
+                  {/if}
+                </div>
                 {#if openRow === r.name}
+                  {@const note = criticalNote(r.critical)}
                   <section class="panel" id="act-panel" tabindex="-1" bind:this={panel} aria-labelledby="act-panel-heading" data-testid="act-panel">
                     <h3 id="act-panel-heading">{fmt('actActionsFor', { name: r.name })}</h3>
+                    {#if r.restart_only}<p class="secondary">{t.actRestartOnlyNote}</p>{/if}
                     {#if note}<Notice tone="warning" data-testid="act-critical-note"><p>{note}</p></Notice>{/if}
                     {#if !list.broker_available}<p data-testid="act-panel-unavailable">{t['svcErr.unavailable']}</p>{/if}
                     {#each offered(r) as a (a)}
@@ -374,11 +384,11 @@
     display: none;
   }
 
-  .toolbar {
+  .facts {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2) var(--space-3);
+    gap: 0 var(--space-4);
+    font-size: var(--text-xs);
   }
 
   .filters {
@@ -414,6 +424,12 @@
   .states legend {
     padding: 0;
     margin-bottom: var(--space-1);
+    font-size: var(--text-sm);
+  }
+
+  .field label,
+  .choice {
+    font-size: var(--text-sm);
   }
 
   .choice {
@@ -429,40 +445,114 @@
     margin: 0;
   }
 
+  .services {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .columns,
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    gap: var(--space-1);
-  }
-
-  /* The open actions of a service need the whole row. */
-  .row:has(.panel) {
-    grid-column: 1 / -1;
-  }
-
-  .head {
-    display: flex;
-    flex-wrap: wrap;
+    grid-template-columns: minmax(0, 1fr) 7rem 13rem 6rem;
+    column-gap: var(--space-3);
     align-items: center;
-    gap: var(--space-1) var(--space-3);
+  }
+
+  .columns {
+    padding-bottom: var(--space-1);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-secondary);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .row {
+    padding: 0.375rem 0;
+    border-bottom: 1px solid var(--color-border);
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+  }
+
+  .row:last-child {
+    border-bottom: 0;
+  }
+
+  .who {
     min-width: 0;
   }
 
   .name {
-    font-family: var(--font-mono);
+    font-family: var(--font-sans);
+    font-size: var(--text-md);
     font-weight: var(--weight-semibold);
     overflow-wrap: anywhere;
-    min-width: 0;
   }
 
   .description {
     overflow-wrap: anywhere;
   }
 
-  .mark {
-    font-size: var(--text-sm);
+  .second {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+  }
+
+  .marks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
     font-weight: var(--weight-medium);
+  }
+
+  .action {
+    justify-self: end;
+  }
+
+  /* The panel and what a plugin adds take the whole row. */
+  .row > :global(:nth-child(n + 5)) {
+    grid-column: 1 / -1;
+  }
+
+  /* Read by a screen reader, not drawn. */
+  .sr,
+  .prefix {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* Narrow: the name on its own line, below it state, start mode and the button. */
+  @media (max-width: 47.999rem) {
+    .columns {
+      display: none;
+    }
+
+    .row {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      row-gap: var(--space-1);
+    }
+
+    .who {
+      grid-column: 1 / -1;
+    }
+
+    .mode {
+      min-width: 0;
+      overflow-wrap: break-word;
+      hyphens: auto;
+    }
+
+    .prefix {
+      position: static;
+      width: auto;
+      height: auto;
+      clip-path: none;
+    }
   }
 
   .panel {
@@ -487,7 +577,8 @@
 
   @media (forced-colors: active) {
     .panel,
-    .row {
+    .row,
+    .columns {
       border-color: CanvasText;
     }
   }
