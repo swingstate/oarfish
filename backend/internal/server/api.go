@@ -209,6 +209,10 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 			http.MethodGet:  {access: needsSession, activity: false, handle: pl.controlState},
 			http.MethodPost: {access: needsSession, activity: true, handle: pl.control},
 		}},
+		// The card "Fernzugriff" of the page Netzwerk (contract 11.1).
+		"/api/v1/plugins/connectivity": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: pl.connectivity},
+		}},
 		"/api/v1/events": {target: audit.TargetEvents, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, handle: func(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 				handleEvents(w, r, cfg, s)
