@@ -70,6 +70,7 @@ Table C-2 (machine-checked): core pages that accept sections.
 - The pages Dashboard (cards only), Aktivität, Update, Einstellungen (through `settings.section` only), Konto, Anmelden, Einrichten and the page "Erweiterungen" accept no section. Files accepts none until F2 exists; a later revision may add it.
 - **Elements:** `text`, `status`, `key_value`, `table`, `meter`, `notice`, `empty`, `group`, `action`, `value_copy`, `link_external`, `link_internal`, `progress`. No `form`, no `output` and no `plan` inside a core page: a workflow belongs on the plugin's own page or in a dialog the core opens for an action.
 - **Frame:** the core renders the section as a card with the heading from the plugin's label key and the line "Erweiterung: <name>". The section never sits above core content.
+- **Page Netzwerk** (D-C132): a section of the page `network` is not drawn on the page itself. It has its own sub-page `#/network/<plugin id>`, reached from the core's card "Fernzugriff" ("Details und Verwaltung"), with the plugin's name as `h1`, the section as a card and the core's controls for the plugin's software beside it. The card "Fernzugriff" belongs to the core. Storage and Gerät show sections on the page as before.
 
 ### 2.3 `dashboard.card`
 
@@ -260,11 +261,11 @@ A way to reach the device or other networks beyond the local network, for exampl
 | `state` | `state` of the closed set `not_installed`, `stopped`, `needs_login`, `connecting`, `connected`, `error`; the object state of section 7 (`absent`, `foreign`, `in_use`, `managed`, `drifted`); up to 4 addresses; the interface name; a network name as data |
 | `claims` | What the provider holds or would hold when active: `interface`; up to 16 `prefixes`; `default_route`, `dns`, `firewall` (each `no`, `would`, `active`) |
 
-- **The first provider** ([ADR 0016](adr/0016-tailscale-plugin.md) T4) answers `state` with `state`, `object_state`, `addresses`, `interface` and `network` (the network's name as data), and `claims` with `interface`, the node's own addresses as `prefixes`, and `default_route`, `dns` and `firewall` as `no`. The core does not read this contract yet: the card below and the conflict decision come with their consumer.
+- **The first provider** ([ADR 0016](adr/0016-tailscale-plugin.md) T4) answers `state` with `state`, `object_state`, `addresses`, `interface` and `network` (the network's name as data), and `claims` with `interface`, the node's own addresses as `prefixes`, and `default_route`, `dns` and `firewall` as `no`. The core reads `state` for the card "Fernzugriff" (D-C132, `GET /api/v1/plugins/connectivity`, [`AUTH.md`](AUTH.md#plugin-routes-g83)), once when the page Netzwerk opens and when the plugin list changes; `claims` and the conflict decision come with their consumer.
 - **Conflicts are the core's decision.** The core compares the claims of all active providers and of the foreign holders the host inventory sees. `default_route` and `dns` have one holder each; a second claim is refused (`host_provider_conflict`) with the holder named. Overlapping prefixes are shown as a hint before activation.
 - In the MVP no provider may claim `default_route` (ORB-TS-007, ORB-NET-003).
 - Connect, disconnect, sign-in and sign-out are **actions** of the plugin's own `section` or `page` (section 4), not requests of this contract; the contract carries state only.
-- The core shows all providers in one card "Fernzugriff" on the page Netzwerk, each with its state, its object state and its plugin's name. Local access without any provider stays complete (ORB-NET-004).
+- The core shows all providers in one card "Fernzugriff" on the page Netzwerk, each with its plugin's name, its state as a word, its first IPv4 address and the link to the sub-page of its section (D-C132). Local access without any provider stays complete (ORB-NET-004).
 - Whether Oarfish itself listens on a provider's interface is not part of this contract (ADR 0015 P10 H6).
 
 ### 11.2 `files.source`, version 1 (definition; F1 and F2 complete it)
