@@ -70,6 +70,41 @@ describe('App', () => {
   });
 });
 
+describe('the sub-page of a section on the page Netzwerk (D-C132)', () => {
+  it('opens #/network/<id> as part of Netzwerk, with the plugin name as h1 and in the tab title', async () => {
+    location.hash = '#/network/tailscale';
+    const plugins = {
+      schema_version: 1,
+      system: 'ok',
+      any_available: true,
+      plugins: [
+        {
+          id: 'tailscale',
+          name_key: 'plg.tailscale.name',
+          state: 'active',
+          failures: 0,
+          contributions: [{ point: 'section', page: 'network', view: 'network' }],
+          texts: { de: { 'plg.tailscale.name': 'Tailscale' }, en: { 'plg.tailscale.name': 'Tailscale' } },
+        },
+      ],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url === '/api/v1/session'
+          ? new Response(JSON.stringify(signedIn))
+          : url === '/api/v1/plugins'
+            ? new Response(JSON.stringify(plugins))
+            : new Response(JSON.stringify({ schema_version: 1, read_at: '2026-12-20T10:00:00Z', stale: false, elements: [] })),
+      ),
+    );
+    render(App);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tailscale' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: t.navNetwork }).getAttribute('aria-current')).toBe('page');
+    await waitFor(() => expect(document.title).toBe('Tailscale · Oarfish'));
+  });
+});
+
 describe('App shell', () => {
   it('has the landmarks banner, navigation and main, one level-1 heading, and the page title in the tab', async () => {
     await stubApi();

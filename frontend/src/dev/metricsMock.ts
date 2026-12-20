@@ -31,6 +31,7 @@ import {
   usbStick,
 } from '../lib/metrics.fixtures';
 import type { Alert, MetricsResponse, Routing, Snapshot } from '../lib/metrics';
+import { remoteAnswer, tunnelInterface, wiredWithoutLink, type RemoteScenario } from './remote.fixtures';
 
 /** A unique string: the production build is checked for it. */
 export const devMockMarker = 'oarfish-dev-mock';
@@ -43,7 +44,11 @@ interface Scenario {
   /** A state of the Dashboard that needs more than a value (VR1a). */
   state?: 'loading' | 'error' | 'stale' | 'lost';
   alerts?: Alert[];
+  /** The plugin routes answer too (D-C132): Tailscale connected, waiting for a sign-in, or not installed. */
+  remote?: RemoteScenario;
 }
+
+const withTunnel = (): Partial<Snapshot> => ({ network: [piSnapshot.network[0]!, wiredWithoutLink, tunnelInterface] });
 
 /** The scenarios of docs/DEVELOPMENT.md, "Network card and Gerät page". */
 const scenarios: Record<string, () => Scenario> = {
@@ -59,6 +64,10 @@ const scenarios: Record<string, () => Scenario> = {
   'network-resolver-stub': () => ({ routing: behindStubRouting, device: piZero2W }),
   'network-hidden-addresses': () => ({ routing: piRouting, device: piZero2W, snapshot: { network: hiddenAddresses } }),
   'network-none': () => ({ routing: noRouteRouting, device: piZero2W, snapshot: { network: [] } }),
+  // ---- the page Netzwerk with remote access (D-C132) ----
+  'network-tailscale': () => ({ routing: piRouting, device: piZero2W, snapshot: withTunnel(), remote: 'connected' }),
+  'network-tailscale-login': () => ({ routing: piRouting, device: piZero2W, remote: 'needs_login' }),
+  'network-no-remote': () => ({ routing: piRouting, device: piZero2W, remote: 'none' }),
   // ---- the page Speicher (task ST1) ----
   'storage-reference': () => ({ routing: piRouting, device: piZero2W }),
   'storage-removable': () => ({ routing: piRouting, device: piZero2W, snapshot: { storage: [...piSnapshot.storage, usbStick], mounts: otherMounts } }),
@@ -151,6 +160,10 @@ export function installMetricsMock(name: string): boolean {
         return json(reading(s));
       }
       if (url.pathname === '/api/v1/device') return json(s.device);
+      if (s.remote) {
+        const answer = remoteAnswer(s.remote, url);
+        if (answer) return answer;
+      }
     }
     return real(input, init);
   };

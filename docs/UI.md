@@ -115,19 +115,19 @@ Breakpoints (media queries cannot read custom properties): the shell changes fro
 
 | Token | Light | Dark |
 |---|---|---|
-| `--color-page` | `#f4f7fa` | `#0e141b` |
-| `--color-surface` | `#ffffff` | `#17212c` |
-| `--color-surface-muted` | `#ecf1f5` | `#0e141b` |
-| `--color-surface-soft` | `#f8fafc` | `#1d2935` |
+| `--color-page` | `#f4f7fa` | `#0a1520` |
+| `--color-surface` | `#ffffff` | `#13222f` |
+| `--color-surface-muted` | `#ecf1f5` | `#0a1520` |
+| `--color-surface-soft` | `#f8fafc` | `#1a2c3b` |
 | `--color-backdrop` | `rgb(15 23 32 / 0.36)` | `rgb(0 0 0 / 0.55)` |
 | `--color-text` | `#1b3347` | `#ecf1f5` |
 | `--color-text-secondary` | `#485e70` | `#adb9c4` |
 | `--color-text-disabled` | `#5b6e80` | `#8d9caa` |
-| `--color-border` | `#dfe5eb` | `#2b3a48` |
+| `--color-border` | `#dfe5eb` | `#26394a` |
 | `--color-border-strong` | `#617485` | `#8797a6` |
 | `--color-accent` | `#006869` | `#68cacb` |
 | `--color-accent-fg` | `#ffffff` | `#0e141b` |
-| `--color-accent-subtle-bg` | `#eafbfa` | `#10353a` |
+| `--color-accent-subtle-bg` | `#eafbfa` | `#0f3a40` |
 | `--color-accent-subtle-fg` | `#045050` | `#baf1f0` |
 | `--color-accent-hover` | `#045050` | `#53b8ba` |
 | `--color-focus-ring` | `#0e8a8c` | `#98e4e4` |
@@ -144,7 +144,7 @@ Breakpoints (media queries cannot read custom properties): the shell changes fro
 | `--color-critical-bg` | `#fef4f3` | `#3d1c1b` |
 | `--color-critical-fg` | `#9e2d28` | `#ff968a` |
 | `--color-critical-border` | `#c8443c` | `#e7685d` |
-| `--color-neutral-bg` | `#ecf1f5` | `#2b3a48` |
+| `--color-neutral-bg` | `#ecf1f5` | `#26394a` |
 | `--color-neutral-fg` | `#485e70` | `#cdd5dc` |
 | `--color-neutral-border` | `#617485` | `#8797a6` |
 
@@ -275,6 +275,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `KeyValueList` | Label and value pairs as a definition list; with `lined`, one line between rows. | `items` (`label`, `value`, `note`, `mono`, `placeholder`, `title`, `testid`, `badge`, `truncate`, `link`), `lined` | Never collapses (see [Layout rules](#layout-rules-and-breakpoints)). `null` shows a neutral placeholder. `truncate` cuts to one line with the full text in `title`. |
 | `HostCard` | The card "Host" on the Gerät page (G8.2): what the host inventory found (`GET /api/v1/host`), in plain words, one `KeyValueList` row per kind and the open ports in a `details` list. Read only. | none | Loads on its own: `role="status"` while it reads, `role="alert"` with "Angaben zum Host neu laden" when the read fails; a kind that could not be read says "Nicht lesbar", never "Keine gefunden". See [Host card](#host-card-on-the-gerät-page-g82). |
 | `ConnectionIndicator` | A small pill at the top right of Dashboard. | `state` | `live`, `connecting`, `reconnecting`, `stale`, `paused`, each with its own text. Not a live region. |
+| `CopyButton` | A small button beside an address that copies it (page Netzwerk, D-C132). | `value`, `testid` | Says "Kopiert" after a copy; when the browser refuses, it stays "Kopieren". Named "<value> kopieren". |
 | `EmptyState` | A state without data: loading, error, or "nothing found". | `icon`, `tone`, `title`, `description`, `compact`, `role` | Full size on a page, `compact` inside a card. Only an error state gets `role="alert"`. |
 | `Icon` | One of the own icons, decorative (`aria-hidden`). | `name` | Sizes with the text (`1.25em`), colour is `currentColor`. |
 
@@ -505,31 +506,37 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 
 ### Network page (task N1)
 
-`pages/Network.svelte` on `#/network`, the first entry of the group System (specification 7.2; ORB-NET-001, ORB-NET-002 in part; ADR 0008, amendment "N1 and ST1 as implemented"). It uses the Dashboard's data path through `lib/live.svelte.ts`: one `GET /api/v1/metrics` for the first paint, then the `metrics` events, which the service samples only while a page watches; the connection indicator and the stale marks work as on the Dashboard. Nothing on the page changes the device.
+`pages/Network.svelte` on `#/network`, the first entry of the group System (specification 7.2; ORB-NET-001, ORB-NET-002 in part; ADR 0008, amendment "N1 and ST1 as implemented"; compact layout of D-C132). It uses the Dashboard's data path through `lib/live.svelte.ts`: one `GET /api/v1/metrics` for the first paint, then the `metrics` events, which the service samples only while a page watches; the connection indicator and the stale marks work as on the Dashboard. Nothing on the page changes the device. With the test data and Tailscale connected, the page fits a window of 1470 × 800 and of 1280 × 720 CSS pixels without scrolling (checked in headless Chromium with the "Erweitert" area closed).
 
-- **Verbindungen** (two cards). "Verbindung": the interface that carries the default route (else the first connected one) with kind, name, link state and, large, its first address without the prefix; below it the default routes and name servers. "Datenverkehr": the current receive and send rate of the same interface and its totals. Neither card stores a history.
-- **Schnittstellen** (one card per interface, up to three side by side, an `h3` with its name): kind, link state (a `Badge` with a word, not colour alone), the addresses with their prefix (`192.0.2.15/24`; the plain address when the service sent no prefix), speed, receive and send rate, the totals. When the service hid IPv6 addresses because they contain a hardware address, a note under the addresses gives their number: "2 IPv6-Adressen sind verborgen. Sie enthalten eine Hardwareadresse." (task SF1; only the count is sent, never the address).
-- **Wi-Fi signal** (only for an interface of kind `wifi`): "-52 dBm, Linkqualität 58" and a plain word in parentheses. **The word is a proposal** (thresholds not measured): "gut" from -60 dBm, "mittel" from -70 dBm, "schwach" below. Without a level in dBm there is no word; without a signal line "Nicht verfügbar". The link quality is the driver's number; no maximum is shown because the kernel file names none.
-- **Default routes and name servers** (in the card "Verbindung"): the rows of `lib/routing.ts`, as on the Dashboard. Servers behind a resolver stub on the device carry the note "genutzt über den Resolver auf dem Gerät".
-- **Not on the page:** the SSID (ADR 0008 S1.5; no row and no placeholder, specification 7.1), any hardware address (decision 9).
-- **Dashboard.** The network card stays and ends with the link "Details auf der Seite Netzwerk".
+- **Three cards in a row** (one below the other on a narrow window). "Heimnetz": the interface that carries the default route (else the first connected one) with kind, name and link state, large its first IPv4 address without the prefix and a "Kopieren" button, then the gateway and the IPv4 name servers. "Fernzugriff": see below. "Datenverkehr": the current receive and send rate of the same interface, large, and its totals since the start. No card stores a history, and no value stands in two upper cards.
+- **IPv4 in front, IPv6 under "Erweitert"** (D-C132). The upper cards and the tabs show IPv4 only. IPv6 addresses, the IPv6 default route and the IPv6 name servers stand in the closed area "Erweitert" (a native `details`) of the card "Schnittstellen". A device without an IPv4 default route shows its IPv6 address and route in front instead. The notes of the local resolver stay with the servers in front.
+- **Schnittstellen** (one card, an `h2`): one tab per interface (`role="tablist"`, the arrow keys, Home and End move the choice and the focus; with one interface there are no tabs). The tab of the interface with the default route is chosen first; the choice stays when new values arrive. Two columns: link state (a `Badge` with a word), the Wi-Fi signal, the IPv4 addresses with their prefix, the gateway (only at the interface of the default route); the speed (only when known), receive and send rate, the totals. Then the actions of plugins on the interface ("Weitere Aktionen"), then "Erweitert".
+- **Fernzugriff** (contract 11.1, D-C132). The core asks `GET /api/v1/plugins/connectivity` once when the page opens and again when the plugin list changes; there is no timer. One row per plugin that provides `network.connectivity` or has a section on this page: its name, its state as a word ("Verbunden", "Verbindet", "Anmeldung nötig", "Getrennt", "Nicht installiert", "Fehler", "Nicht lesbar"), its first IPv4 address with "Kopieren", and the link "Details und Verwaltung ›" to its sub-page. Without any: "Kein Fernzugriff eingerichtet. Oarfish funktioniert ohne ihn vollständig über das Heimnetz." and, while a plugin fits the device, the link "Erweiterungen ansehen". Local access stays complete without a provider (ORB-NET-004).
+- **Sub-page of a plugin's section** (`pages/NetworkSection.svelte` on `#/network/<plugin id>`, part of Netzwerk in the navigation): the link "‹ Zurück zu Netzwerk", the plugin's name as `h1`, then two cards side by side: the plugin's section (`Framed` with `bare`) and "Verwaltung" with the core's controls for the plugin's software (`HostUse`, `HostControl`, `HostPackage`). A page, not a dialog, because the section opens dialogs itself. A plugin that is not active shows "Diese Erweiterung ist nicht aktiv. …".
+- **Wi-Fi signal** (only for an interface of kind `wifi`): "-52 dBm, Linkqualität 58" and a plain word in parentheses. **The word is a proposal** (thresholds not measured): "gut" from -60 dBm, "mittel" from -70 dBm, "schwach" below. Without a level in dBm there is no word; without a signal line "Nicht verfügbar". The link quality is the driver's number.
+- **Hidden addresses** (task SF1 as changed by D-C132). An IPv6 address, a gateway or a server that contains a hardware address is never shown, and no note says so: a hidden router reads "Router über wlan0", a hidden address is left out.
+- **Not on the page:** the SSID (ADR 0008 S1.5; no row and no placeholder, specification 7.1), any hardware address (decision 9), Bluetooth, a history over 24 hours, switches, an empty Ethernet card.
+- **Dashboard.** The network card shows the IPv4 default route and the IPv4 name servers (IPv6 only on a device without IPv4) and ends with the link "Details auf der Seite Netzwerk".
 
-| State | What the user sees | Test (`pages/Network.test.ts`) |
+| State | What the user sees | Test (`pages/Network.test.ts`, `pages/NetworkSection.test.ts`) |
 |---|---|---|
 | Loading | "Die Netzwerkdaten werden gelesen …" as a status. | "loading, and a failed first read …" |
 | Load error | "Die Netzwerkdaten konnten nicht gelesen werden." as an alert with "Erneut versuchen", when the first read failed and the stream is down. | "loading, and a failed first read …" |
-| Wi-Fi | The interface with addresses with prefix and the signal with its word. | "shows an interface with kind, link, addresses with prefix, signal and counters, in German" |
-| Ethernet only | No signal row; speed; both families with prefix. | "Ethernet only …" |
-| Wi-Fi without signal, no address | "Nicht verfügbar"; "Keine Adresse". | "Wi-Fi without a signal line …" |
+| Wi-Fi | The three cards, the interface with its IPv4 address with prefix and the signal with its word. | "shows the three upper cards …" |
+| IPv6 | Only under "Erweitert", closed; in front only without IPv4. | "shows IPv4 only in front …", "a device without IPv4 …" |
+| Several interfaces | One tab each, keyboard, choice kept. | "several interfaces …", "the tabs follow the arrow keys …" |
+| Ethernet only | No signal row; speed. | "Ethernet only …" |
 | Older service | The plain addresses, the signal "Nicht verfügbar". | "an answer from a service before N1 …" |
-| Hidden addresses | Under the addresses "Eine IPv6-Adresse ist verborgen. …" or "2 IPv6-Adressen sind verborgen. …"; no note when none are hidden. | "hidden addresses: the count under the addresses …" |
+| Hidden addresses | Nothing about them. | "hidden addresses and a hidden router …" |
 | Resolver stub | The servers behind it with the note. | "the servers behind a local resolver …" |
+| Remote access | Name, word, address, link; every state; none. | "remote access card" |
+| Sub-page | Back link, `h1`, section, "Verwaltung"; loading; not active. | "network section sub-page" |
 | No interface | "Keine Netzwerkschnittstellen gefunden." | "no network interface: the empty state" |
 | Live | A new signal replaces the old one. | "follows the stream …" |
 | Privacy | No hardware address, no SSID. | "shows no hardware address and no SSID" |
 | English | The same page in English. | "shows the same in English" |
 
-**Accessibility of the page.** One `h1`, a card or section `h2` each, an `h3` per interface; native lists for the interfaces and the addresses; every state word is text; the address list wraps, so the page reflows at 390 CSS pixels (checked in jsdom only, not in a real browser).
+**Accessibility of the page.** One `h1`, an `h2` per card; the tabs are native buttons with `role="tab"`, `aria-selected`, a roving `tabindex` and one `tabpanel` named by its tab; "Erweitert" is a native `details`; every state word is text; the copy buttons are named "<Adresse> kopieren". Checked in jsdom and in headless Chromium at 1470, 1280 and 390 CSS pixels; not with a screen reader, Safari, Firefox or a device.
 
 ### Host card on the Gerät page (G8.2)
 
@@ -795,10 +802,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `stoKindNote.other` | Die Art dieses Einhängepunkts ist unbekannt. | The kind of this mount is unknown. |
 | `netHeading` | Netzwerk | Network |
 | `netNone` | Keine Netzwerkschnittstellen gefunden. | No network interfaces found. |
-| `netAddresses` | Adressen | Addresses |
 | `netNoAddress` | Keine Adresse | No address |
-| `netHidden.one` | Eine IPv6-Adresse ist verborgen. Sie enthält eine Hardwareadresse. | One IPv6 address is hidden. It contains a hardware address. |
-| `netHidden.many` | {count} IPv6-Adressen sind verborgen. Sie enthalten eine Hardwareadresse. | {count} IPv6 addresses are hidden. They contain a hardware address. |
 | `netRx` | Empfang | Receive |
 | `netTx` | Senden | Send |
 | `netSpeed` | Geschwindigkeit | Speed |
@@ -811,27 +815,53 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `netRouteVia` | {gateway} über {interface} | {gateway} via {interface} |
 | `netRouteDirect` | direkt über {interface} | directly via {interface} |
 | `netRouteHidden` | Router über {interface} | router via {interface} |
-| `netRouteHiddenNote` | Adresse verborgen, sie enthält eine Hardwareadresse | address hidden, it contains a hardware address |
 | `netRouteNone` | Keine | None |
 | `netDns` | DNS-Server | DNS servers |
 | `netDnsNone` | Keiner eingetragen | None configured |
 | `netDnsLocalServer` | {address} (lokal) | {address} (local) |
 | `netDnsLocal` | lokal heißt: ein Resolver auf dem Gerät, die Server dahinter sind hier nicht sichtbar | local means a resolver on the device; the servers behind it are not visible here |
-| `netDnsHidden` | {count} weitere verborgen, mit Hardwareadresse | {count} more hidden, with a hardware address |
-| `netDnsAllHidden` | Verborgen | Hidden |
 | `netDnsViaResolver` | genutzt über den Resolver auf dem Gerät | used through the resolver on the device |
 | `netPageLink` | Details auf der Seite Netzwerk | Details on the Network page |
 | `navNetwork` | Netzwerk | Network |
 | `networkTitle` | Netzwerk | Network |
 | `netPageInterfaces` | Schnittstellen | Interfaces |
-| `netPageConnections` | Verbindungen | Connections |
 | `netTraffic` | Datenverkehr | Traffic |
 | `netUpCount` | Verbundene Schnittstellen: {count} | Connected interfaces: {count} |
 | `netRateNow` | Aktuell | Now |
 | `netPageLoading` | Die Netzwerkdaten werden gelesen … | Reading the network data … |
 | `netPageLoadError` | Die Netzwerkdaten konnten nicht gelesen werden. | The network data could not be read. |
 | `netPageLoadErrorHint` | Versuchen Sie es in einigen Sekunden erneut. | Try again in a few seconds. |
-| `netLinkState` | Verbindung | Link |
+| `netHome` | Heimnetz | Home network |
+| `netHomeVia` | über {kind} · {name} | via {kind} · {name} |
+| `netGateway` | Gateway | Gateway |
+| `netCopy` | Kopieren | Copy |
+| `netCopied` | Kopiert | Copied |
+| `netCopyLabel` | {address} kopieren | Copy {address} |
+| `netRemote` | Fernzugriff | Remote access |
+| `netRemoteSub` | Zugang von unterwegs über ein privates Netz | Access from elsewhere through a private network |
+| `netRemoteNone` | Kein Fernzugriff eingerichtet. Oarfish funktioniert ohne ihn vollständig über das Heimnetz. | No remote access is set up. Oarfish works fully without it through the home network. |
+| `netRemoteAdd` | Erweiterungen ansehen | See extensions |
+| `netRemoteDetails` | Details und Verwaltung | Details and management |
+| `netRemoteAddress` | Adresse | Address |
+| `remoteState.not_installed` | Nicht installiert | Not installed |
+| `remoteState.stopped` | Getrennt | Disconnected |
+| `remoteState.needs_login` | Anmeldung nötig | Sign-in needed |
+| `remoteState.connecting` | Verbindet | Connecting |
+| `remoteState.connected` | Verbunden | Connected |
+| `remoteState.error` | Fehler | Error |
+| `remoteState.unreadable` | Nicht lesbar | Not readable |
+| `netRxTotal` | Empfangen seit dem Start | Received since start |
+| `netTxTotal` | Gesendet seit dem Start | Sent since start |
+| `netState` | Zustand | State |
+| `netIPv4` | IPv4-Adresse | IPv4 address |
+| `netIPv6` | IPv6-Adressen | IPv6 addresses |
+| `netRates` | Empfang / Senden | Receive / send |
+| `netTotalsShort` | Seit dem Start | Since start |
+| `netAdvanced` | Erweitert | Advanced |
+| `netDnsIPv6` | DNS-Server IPv6 | DNS servers IPv6 |
+| `netBack` | Zurück zu Netzwerk | Back to Network |
+| `netManage` | Verwaltung | Management |
+| `netSectionGone` | Diese Erweiterung ist nicht aktiv. Ihr Bereich erscheint, sobald sie aktiv ist. | This extension is not active. Its area appears once it is active. |
 | `netSignal` | Signal | Signal |
 | `netSignalValue` | {level} dBm, Linkqualität {quality} | {level} dBm, link quality {quality} |
 | `netSignalLevel` | {level} dBm | {level} dBm |
@@ -1590,72 +1620,72 @@ Contrast of every pair (ratios computed from the token values; all are at or abo
 
 | Foreground on background | Min | Light | Dark | Use |
 |---|---|---|---|---|
-| `text` on `page` | 4.5 | 12.12 | 16.28 | body text |
-| `text-secondary` on `page` | 4.5 | 6.28 | 9.27 | labels, small print, placeholders, navigation group names, version line |
-| `text-disabled` on `page` | 4.5 | 4.90 | 6.58 | disabled button text |
-| `accent` on `page` | 4.5 | 6.13 | 9.61 | links |
-| `text` on `surface` | 4.5 | 13.03 | 14.31 | body text |
-| `text-secondary` on `surface` | 4.5 | 6.75 | 8.15 | labels, small print, placeholders, navigation group names, version line |
-| `text-disabled` on `surface` | 4.5 | 5.27 | 5.79 | disabled button text |
-| `accent` on `surface` | 4.5 | 6.60 | 8.45 | links |
-| `text` on `surface-muted` | 4.5 | 11.46 | 16.28 | body text |
-| `text-secondary` on `surface-muted` | 4.5 | 5.94 | 9.27 | labels, small print, placeholders, navigation group names, version line |
-| `text-disabled` on `surface-muted` | 4.5 | 4.63 | 6.58 | disabled button text |
-| `accent` on `surface-muted` | 4.5 | 5.80 | 9.61 | links |
+| `text` on `page` | 4.5 | 12.12 | 16.18 | body text |
+| `text-secondary` on `page` | 4.5 | 6.28 | 9.21 | labels, small print, placeholders, navigation group names, version line |
+| `text-disabled` on `page` | 4.5 | 4.90 | 6.55 | disabled button text |
+| `accent` on `page` | 4.5 | 6.13 | 9.55 | links |
+| `text` on `surface` | 4.5 | 13.03 | 14.23 | body text |
+| `text-secondary` on `surface` | 4.5 | 6.75 | 8.10 | labels, small print, placeholders, navigation group names, version line |
+| `text-disabled` on `surface` | 4.5 | 5.27 | 5.76 | disabled button text |
+| `accent` on `surface` | 4.5 | 6.60 | 8.40 | links |
+| `text` on `surface-muted` | 4.5 | 11.46 | 16.18 | body text |
+| `text-secondary` on `surface-muted` | 4.5 | 5.94 | 9.21 | labels, small print, placeholders, navigation group names, version line |
+| `text-disabled` on `surface-muted` | 4.5 | 4.63 | 6.55 | disabled button text |
+| `accent` on `surface-muted` | 4.5 | 5.80 | 9.55 | links |
 | `accent-fg` on `accent` | 4.5 | 6.60 | 9.61 | skip link |
-| `accent-subtle-fg` on `accent-subtle-bg` | 4.5 | 8.67 | 10.63 | current navigation entry, chosen language |
+| `accent-subtle-fg` on `accent-subtle-bg` | 4.5 | 8.67 | 9.96 | current navigation entry, chosen language |
 | `success-fg` on `success-bg` | 4.5 | 6.08 | 7.50 | success badge, notice, alert |
-| `success-fg` on `surface` | 4.5 | 6.51 | 8.45 | success text on a card |
+| `success-fg` on `surface` | 4.5 | 6.51 | 8.41 | success text on a card |
 | `text` on `success-bg` | 4.5 | 12.18 | 12.69 | success alert body text |
 | `text-secondary` on `success-bg` | 4.5 | 6.31 | 7.22 | success notice secondary line |
 | `information-fg` on `information-bg` | 4.5 | 6.38 | 7.28 | information badge, notice, alert |
-| `information-fg` on `surface` | 4.5 | 6.87 | 8.15 | information text on a card |
+| `information-fg` on `surface` | 4.5 | 6.87 | 8.11 | information text on a card |
 | `text` on `information-bg` | 4.5 | 12.10 | 12.79 | information alert body text |
 | `text-secondary` on `information-bg` | 4.5 | 6.27 | 7.28 | information notice secondary line |
 | `warning-fg` on `warning-bg` | 4.5 | 6.49 | 7.33 | warning badge, notice, alert |
-| `warning-fg` on `surface` | 4.5 | 6.99 | 8.02 | warning text on a card |
+| `warning-fg` on `surface` | 4.5 | 6.99 | 7.98 | warning text on a card |
 | `text` on `warning-bg` | 4.5 | 12.10 | 13.08 | warning alert body text |
 | `text-secondary` on `warning-bg` | 4.5 | 6.27 | 7.44 | warning notice secondary line |
 | `critical-fg` on `critical-bg` | 4.5 | 6.80 | 7.23 | critical badge, notice, alert |
-| `critical-fg` on `surface` | 4.5 | 7.34 | 7.74 | critical text on a card |
+| `critical-fg` on `surface` | 4.5 | 7.34 | 7.69 | critical text on a card |
 | `text` on `critical-bg` | 4.5 | 12.07 | 13.38 | critical alert body text |
 | `text-secondary` on `critical-bg` | 4.5 | 6.25 | 7.62 | critical notice secondary line |
-| `neutral-fg` on `neutral-bg` | 4.5 | 5.94 | 7.85 | neutral badge, notice, alert |
-| `neutral-fg` on `surface` | 4.5 | 6.75 | 10.96 | neutral text on a card |
-| `text` on `neutral-bg` | 4.5 | 11.46 | 10.25 | neutral alert body text |
-| `text-secondary` on `neutral-bg` | 4.5 | 5.94 | 5.84 | neutral notice secondary line |
-| `border-strong` on `page` | 3 | 4.50 | 6.18 | outline of inputs |
-| `border-strong` on `surface` | 3 | 4.83 | 5.43 | outline of inputs |
-| `border-strong` on `surface-muted` | 3 | 4.25 | 6.18 | outline of inputs |
-| `accent` on `surface` | 3 | 6.60 | 8.45 | sparkline, normal meter fill |
-| `accent` on `surface-muted` | 3 | 5.80 | 9.61 | normal meter fill on its track |
-| `warning-border` on `surface-muted` | 3 | 4.35 | 6.05 | warning meter fill on its track |
-| `critical-border` on `surface-muted` | 3 | 4.25 | 5.76 | critical meter fill on its track |
-| `focus-ring` on `page` | 3 | 3.88 | 12.83 | focus ring |
-| `focus-ring` on `surface` | 3 | 4.17 | 11.28 | focus ring |
-| `focus-ring` on `surface-muted` | 3 | 3.67 | 12.83 | focus ring |
-| `focus-ring` on `accent-subtle-bg` | 3 | 3.91 | 9.14 | focus ring |
-| `accent` on `accent-subtle-bg` | 3 | 6.18 | 6.84 | current entry bar |
-| `logo-ink` on `surface` | 3 | 13.03 | 12.82 | logo mark in the sidebar header |
-| `success-border` on `surface` | 3 | 5.26 | 5.72 | success border and dot |
+| `neutral-fg` on `neutral-bg` | 4.5 | 5.94 | 8.01 | neutral badge, notice, alert |
+| `neutral-fg` on `surface` | 4.5 | 6.75 | 10.90 | neutral text on a card |
+| `text` on `neutral-bg` | 4.5 | 11.46 | 10.45 | neutral alert body text |
+| `text-secondary` on `neutral-bg` | 4.5 | 5.94 | 5.95 | neutral notice secondary line |
+| `border-strong` on `page` | 3 | 4.50 | 6.14 | outline of inputs |
+| `border-strong` on `surface` | 3 | 4.83 | 5.40 | outline of inputs |
+| `border-strong` on `surface-muted` | 3 | 4.25 | 6.14 | outline of inputs |
+| `accent` on `surface` | 3 | 6.60 | 8.40 | sparkline, normal meter fill |
+| `accent` on `surface-muted` | 3 | 5.80 | 9.55 | normal meter fill on its track |
+| `warning-border` on `surface-muted` | 3 | 4.35 | 6.02 | warning meter fill on its track |
+| `critical-border` on `surface-muted` | 3 | 4.25 | 5.73 | critical meter fill on its track |
+| `focus-ring` on `page` | 3 | 3.88 | 12.75 | focus ring |
+| `focus-ring` on `surface` | 3 | 4.17 | 11.22 | focus ring |
+| `focus-ring` on `surface-muted` | 3 | 3.67 | 12.75 | focus ring |
+| `focus-ring` on `accent-subtle-bg` | 3 | 3.91 | 8.56 | focus ring |
+| `accent` on `accent-subtle-bg` | 3 | 6.18 | 6.41 | current entry bar |
+| `logo-ink` on `surface` | 3 | 13.03 | 12.75 | logo mark in the sidebar header |
+| `success-border` on `surface` | 3 | 5.26 | 5.69 | success border and dot |
 | `success-border` on `success-bg` | 3 | 4.92 | 5.07 | success border against its own fill |
-| `information-border` on `surface` | 3 | 5.28 | 5.44 | information border and dot |
+| `information-border` on `surface` | 3 | 5.28 | 5.41 | information border and dot |
 | `information-border` on `information-bg` | 3 | 4.90 | 4.86 | information border against its own fill |
-| `warning-border` on `surface` | 3 | 4.95 | 5.32 | warning border and dot |
+| `warning-border` on `surface` | 3 | 4.95 | 5.29 | warning border and dot |
 | `warning-border` on `warning-bg` | 3 | 4.60 | 4.86 | warning border against its own fill |
-| `critical-border` on `surface` | 3 | 4.83 | 5.07 | critical border and dot |
+| `critical-border` on `surface` | 3 | 4.83 | 5.04 | critical border and dot |
 | `critical-border` on `critical-bg` | 3 | 4.47 | 4.74 | critical border against its own fill |
-| `neutral-border` on `surface` | 3 | 4.83 | 5.43 | neutral border and dot |
-| `neutral-border` on `neutral-bg` | 3 | 4.25 | 3.89 | neutral border against its own fill |
-| `page` on `logo-ink` | 4.5 | 12.12 | 14.58 | initial in the user menu |
+| `neutral-border` on `surface` | 3 | 4.83 | 5.40 | neutral border and dot |
+| `neutral-border` on `neutral-bg` | 3 | 4.25 | 3.97 | neutral border against its own fill |
+| `page` on `logo-ink` | 4.5 | 12.12 | 14.50 | initial in the user menu |
 | `accent-fg` on `accent-hover` | 4.5 | 9.26 | 7.87 | hovered primary button |
-| `text` on `surface-soft` | 4.5 | 12.46 | 13.00 | text in a quiet box |
-| `text-secondary` on `surface-soft` | 4.5 | 6.45 | 7.40 | label in a quiet box |
-| `text-disabled` on `surface-soft` | 4.5 | 5.03 | 5.26 | disabled text on a quiet fill |
-| `accent` on `surface-soft` | 4.5 | 6.30 | 7.67 | link in a quiet box |
-| `critical-fg` on `surface-soft` | 4.5 | 7.02 | 7.03 | hovered danger button, error in a quiet box |
-| `focus-ring` on `surface-soft` | 3 | 3.99 | 10.24 | focus ring |
-| `border-strong` on `surface-soft` | 3 | 4.62 | 4.93 | outline on a quiet fill |
+| `text` on `surface-soft` | 4.5 | 12.46 | 12.59 | text in a quiet box |
+| `text-secondary` on `surface-soft` | 4.5 | 6.45 | 7.16 | label in a quiet box |
+| `text-disabled` on `surface-soft` | 4.5 | 5.03 | 5.09 | disabled text on a quiet fill |
+| `accent` on `surface-soft` | 4.5 | 6.30 | 7.43 | link in a quiet box |
+| `critical-fg` on `surface-soft` | 4.5 | 7.02 | 6.80 | hovered danger button, error in a quiet box |
+| `focus-ring` on `surface-soft` | 3 | 3.99 | 9.92 | focus ring |
+| `border-strong` on `surface-soft` | 3 | 4.62 | 4.78 | outline on a quiet fill |
 
 
 ## Data-driven rendering

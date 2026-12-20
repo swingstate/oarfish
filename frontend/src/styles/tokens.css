@@ -135,22 +135,22 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --color-page: #0e141b;
-    --color-surface: #17212c;
-    --color-surface-muted: #0e141b;
-    --color-surface-soft: #1d2935;
+    --color-page: #0a1520;
+    --color-surface: #13222f;
+    --color-surface-muted: #0a1520;
+    --color-surface-soft: #1a2c3b;
     --color-backdrop: rgb(0 0 0 / 0.55);
 
     --color-text: #ecf1f5;
     --color-text-secondary: #adb9c4;
     --color-text-disabled: #8d9caa;
 
-    --color-border: #2b3a48;
+    --color-border: #26394a;
     --color-border-strong: #8797a6;
 
     --color-accent: #68cacb;
     --color-accent-fg: #0e141b;
-    --color-accent-subtle-bg: #10353a;
+    --color-accent-subtle-bg: #0f3a40;
     --color-accent-subtle-fg: #baf1f0;
     --color-accent-hover: #53b8ba;
 
@@ -174,7 +174,7 @@
     --color-critical-fg: #ff968a;
     --color-critical-border: #e7685d;
 
-    --color-neutral-bg: #2b3a48;
+    --color-neutral-bg: #26394a;
     --color-neutral-fg: #cdd5dc;
     --color-neutral-border: #8797a6;
 
@@ -187,22 +187,22 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --color-page: #0e141b;
-  --color-surface: #17212c;
-  --color-surface-muted: #0e141b;
-  --color-surface-soft: #1d2935;
+  --color-page: #0a1520;
+  --color-surface: #13222f;
+  --color-surface-muted: #0a1520;
+  --color-surface-soft: #1a2c3b;
   --color-backdrop: rgb(0 0 0 / 0.55);
 
   --color-text: #ecf1f5;
   --color-text-secondary: #adb9c4;
   --color-text-disabled: #8d9caa;
 
-  --color-border: #2b3a48;
+  --color-border: #26394a;
   --color-border-strong: #8797a6;
 
   --color-accent: #68cacb;
   --color-accent-fg: #0e141b;
-  --color-accent-subtle-bg: #10353a;
+  --color-accent-subtle-bg: #0f3a40;
   --color-accent-subtle-fg: #baf1f0;
   --color-accent-hover: #53b8ba;
 
@@ -226,7 +226,7 @@
   --color-critical-fg: #ff968a;
   --color-critical-border: #e7685d;
 
-  --color-neutral-bg: #2b3a48;
+  --color-neutral-bg: #26394a;
   --color-neutral-fg: #cdd5dc;
   --color-neutral-border: #8797a6;
 

@@ -31,14 +31,24 @@ async function openWith(routing: Routing | undefined) {
 const row = (testid: string) => screen.getByTestId(testid).textContent?.replace(/\s+/g, ' ').trim();
 
 describe('network card: default route and DNS (task N0)', () => {
-  it('shows both default routes and the servers, in German', async () => {
+  it('shows the IPv4 default route and the IPv4 servers, in German; IPv6 only on the page Netzwerk (D-C132)', async () => {
     await openWith(piRouting);
     const section = screen.getByTestId('routing');
     expect(within(section).getByRole('heading', { level: 3 }).textContent).toBe('Standardroute und DNS');
     expect(within(section).getByText('Standardroute IPv4')).toBeTruthy();
     expect(row('route-ipv4')).toBe('192.0.2.1 über wlan0');
+    expect(screen.queryByTestId('route-ipv6')).toBeNull();
+    expect(row('dns-servers')).toBe('192.0.2.53');
+  });
+
+  it('shows the IPv6 default route and servers when the device has no IPv4 route', async () => {
+    const v6 = structuredClone(piRouting);
+    v6.ipv4 = { status: 'none', interface: null, gateway: null, gateway_hidden: false };
+    v6.dns.servers = [{ address: '2001:db8::53', local: false }];
+    await openWith(v6);
     expect(row('route-ipv6')).toBe('fe80::abcd%wlan0 über wlan0');
-    expect(row('dns-servers')).toBe('192.0.2.53, 2001:db8::53');
+    expect(screen.queryByTestId('route-ipv4')).toBeNull();
+    expect(row('dns-servers')).toBe('2001:db8::53');
   });
 
   it('shows the same in English', async () => {
@@ -46,14 +56,13 @@ describe('network card: default route and DNS (task N0)', () => {
     await openWith(piRouting);
     expect(within(screen.getByTestId('routing')).getByRole('heading', { level: 3 }).textContent).toBe('Default route and DNS');
     expect(row('route-ipv4')).toBe('192.0.2.1 via wlan0');
-    expect(row('route-ipv6')).toBe('fe80::abcd%wlan0 via wlan0');
     expect(screen.getByText('DNS servers')).toBeTruthy();
   });
 
   it('shows Keine without a default route and Keiner eingetragen without a server', async () => {
     await openWith(noRouteRouting);
     expect(row('route-ipv4')).toBe('Keine');
-    expect(row('route-ipv6')).toBe('Keine');
+    expect(screen.queryByTestId('route-ipv6')).toBeNull();
     expect(row('dns-servers')).toBe('Keiner eingetragen');
     setLang('en');
     await Promise.resolve();
@@ -70,21 +79,26 @@ describe('network card: default route and DNS (task N0)', () => {
     expect(row('dns-servers')).toBe('127.0.0.53 (local) (local means a resolver on the device; the servers behind it are not visible here)');
   });
 
-  it('never shows a hidden gateway, says why, and counts hidden servers; a tunnel has no gateway', async () => {
+  it('never shows a hidden gateway or server and has no note about it (D-C132); a tunnel has no gateway', async () => {
     await openWith(hiddenRouting);
     expect(row('route-ipv4')).toBe('direkt über wg0');
-    expect(row('route-ipv6')).toBe('Router über wlan0 (Adresse verborgen, sie enthält eine Hardwareadresse)');
-    expect(row('dns-servers')).toBe('2001:db8::53 (1 weitere verborgen, mit Hardwareadresse)');
+    expect(row('dns-servers')).toBe('2001:db8::53');
+    const v6 = structuredClone(hiddenRouting);
+    v6.ipv4 = { status: 'none', interface: null, gateway: null, gateway_hidden: false };
+    cleanup();
+    await openWith(v6);
+    expect(row('route-ipv6')).toBe('Router über wlan0');
     const allHidden = structuredClone(hiddenRouting);
     allHidden.dns = { status: 'found', servers: [], hidden: 2 };
     cleanup();
     await openWith(allHidden);
-    expect(row('dns-servers')).toBe('Verborgen (2 weitere verborgen, mit Hardwareadresse)');
+    expect(row('dns-servers')).toBe('Nicht verfügbar');
+    expect(screen.getByTestId('routing').textContent).not.toMatch(/verborgen|Hardwareadresse/);
   });
 
   it('shows Nicht verfügbar for a part whose file cannot be read; the rest of the card stays', async () => {
     await openWith(unreadableRouting);
-    for (const id of ['route-ipv4', 'route-ipv6', 'dns-servers']) expect(row(id)).toBe('Nicht verfügbar');
+    for (const id of ['route-ipv4', 'dns-servers']) expect(row(id)).toBe('Nicht verfügbar');
     expect(screen.getByTestId('network-wlan0')).toBeTruthy();
     // An unknown status is treated like an unreadable source, never as a value.
     const odd = structuredClone(piRouting);
@@ -150,6 +164,9 @@ describe('network scenario mode', () => {
       'network-resolver-stub',
       'network-hidden-addresses',
       'network-none',
+      'network-tailscale',
+      'network-tailscale-login',
+      'network-no-remote',
       'storage-reference',
       'storage-removable',
       'storage-nearly-full',
@@ -175,6 +192,9 @@ describe('network scenario mode', () => {
     'network-resolver-stub': '192.0.2.1 über wlan0',
     'network-hidden-addresses': '192.0.2.1 über wlan0',
     'network-none': 'Keine',
+    'network-tailscale': '192.0.2.1 über wlan0',
+    'network-tailscale-login': '192.0.2.1 über wlan0',
+    'network-no-remote': '192.0.2.1 über wlan0',
     'storage-reference': '192.0.2.1 über wlan0',
     'storage-removable': '192.0.2.1 über wlan0',
     'storage-nearly-full': '192.0.2.1 über wlan0',
