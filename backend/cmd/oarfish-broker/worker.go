@@ -240,7 +240,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	case opHostProbe:
 		keys = hostProbeKeys
 	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge,
-		opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout:
+		opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscaleShieldsDown, opTailscaleShieldsUp:
 		keys = refusalKeys
 	case opTailscalePlan:
 		keys, limit = planResultKeys, maxStatusResultBytes
@@ -416,6 +416,7 @@ type workerRequest struct {
 	Preflight string `json:"preflight,omitempty"` // also tailscale.use, .install, .remove
 	Managed   *bool  `json:"managed,omitempty"`   // also tailscale.login_start, .up, .down, .logout
 	Plan      string `json:"plan,omitempty"`      // tailscale.install
+	Shields   string `json:"shields,omitempty"`   // tailscale.login_start, .up: the kept shield
 }
 
 func (b *broker) requestsDir() string { return filepath.Join(b.o.stateDir, requestsDirName) }

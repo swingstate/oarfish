@@ -266,6 +266,12 @@ func (b *broker) applyPackage(o *packageOperation, end code) {
 	}
 	if err := b.writeLedger(entries); err != nil {
 		b.j.line("op=" + o.Op + " cid=" + o.CID + " ledger=failed")
+		return
+	}
+	// A new installation starts with the shield up, and a removed one keeps
+	// nothing.
+	if b.keepShield(false) != nil {
+		b.j.line("op=" + o.Op + " cid=" + o.CID + " shields=failed")
 	}
 }
 
@@ -287,6 +293,7 @@ func (b *broker) dropGone() {
 	}
 	if err := b.writeLedger(slices.Delete(entries, i, i+1)); err == nil {
 		b.j.line("ledger=object_gone ref=" + tailscaleRef)
+		_ = b.keepShield(false)
 	}
 }
 

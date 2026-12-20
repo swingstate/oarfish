@@ -63,7 +63,14 @@ func TestControlNeedsTheLedger(t *testing.T) {
 			if ops[op] != codeSuccess {
 				continue
 			}
-			if sent["managed"] != (state == hostManaged) || len(sent) != 5 {
+			wantLen := 5
+			if carriesShield(op) {
+				wantLen = 6
+				if sent["shields"] != shieldsUp {
+					t.Errorf("%q %s: shield %v", state, op, sent["shields"])
+				}
+			}
+			if sent["managed"] != (state == hostManaged) || len(sent) != wantLen {
 				t.Errorf("%q %s: the worker got %v", state, op, sent)
 			}
 			if got := opLines(r, t, op); !slices.Equal(got, []string{"started", "success"}) {
@@ -165,5 +172,94 @@ func TestStatusWithALoginAddress(t *testing.T) {
 	r.answers(t, opTailscaleStatus, "none", member("Running", good))
 	if a := r.ask(t, tsStatusLine); a.Code != codeResultInvalid {
 		t.Errorf("an address while connected: %+v", a)
+	}
+}
+
+func shieldsDownLine() string {
+	return `{"v":1,"op":"tailscale.shields_down","correlation_id":"` + testCID + `","grant":"` + testGrant + `","plugin":"tailscale"}`
+}
+
+func shieldsUpLine() string {
+	return `{"v":1,"op":"tailscale.shields_up","correlation_id":"` + testCID + `","plugin":"tailscale"}`
+}
+
+// The kept shield (ADR 0012 A6 T-7): only for a daemon Oarfish set up; the
+// broker keeps the value before the worker runs, and login_start and up carry
+// it from then on.
+func TestShieldsIsKeptAndCarried(t *testing.T) {
+	for _, state := range []hostState{"", hostInUse} {
+		r := controlRig(t, state)
+		runs := len(r.runList())
+		for _, line := range []string{shieldsDownLine(), shieldsUpLine()} {
+			if a := r.ask(t, line); a.Code == codeSuccess || len(r.runList()) != runs || r.keptShieldDown() {
+				t.Errorf("%q: %+v", state, a)
+			}
+		}
+	}
+	r := controlRig(t, hostManaged)
+	for _, bad := range []string{
+		strings.TrimSuffix(shieldsDownLine(), "}") + `,"shields":"down"}`,
+		strings.Replace(shieldsDownLine(), `,"grant":"`+testGrant+`"`, ``, 1),
+		strings.TrimSuffix(shieldsUpLine(), "}") + `,"grant":"` + testGrant + `"}`,
+	} {
+		if a := r.ask(t, bad); a.Code != codeBadRequest {
+			t.Errorf("%s: %s", bad, a.Code)
+		}
+	}
+	if a := r.ask(t, strings.Replace(shieldsDownLine(), testGrant, strings.Repeat("0", 64), 1)); a.Code != codeAdminRequired || r.keptShieldDown() {
+		t.Errorf("down without the grant: %+v", a)
+	}
+	var sent map[string]any
+	run := func(op string) {
+		r.onRun = func(rr *rig) {
+			sent = rr.workerRequest(t)
+			rr.putResult(t, testCID, tailscaleResult(op, "none", ""))
+		}
+	}
+	run(opTailscaleShieldsDown)
+	if a := r.ask(t, shieldsDownLine()); a.Code != codeSuccess || !r.keptShieldDown() || sent["op"] != opTailscaleShieldsDown || len(sent) != 5 {
+		t.Fatalf("down: %+v %v", a, sent)
+	}
+	if got := opLines(r, t, opTailscaleShieldsDown); !slices.Equal(got, []string{"admin_required", "started", "success"}) {
+		t.Errorf("record %v", got)
+	}
+	r.again()
+	run(opTailscaleUp)
+	if a := r.ask(t, controlLine(opTailscaleUp, testGrant)); a.Code != codeSuccess || sent["shields"] != shieldsDown {
+		t.Errorf("up after down: %+v %v", a, sent)
+	}
+	r.again()
+	run(opTailscaleShieldsUp)
+	if a := r.ask(t, shieldsUpLine()); a.Code != codeSuccess || r.keptShieldDown() {
+		t.Errorf("up: %+v", a)
+	}
+}
+
+// Bringing the shield up needs no grant and passes an inactive plugin and the
+// switch against plugins; it still needs a daemon Oarfish set up.
+func TestShieldsUpIsTheCoresOwn(t *testing.T) {
+	r := controlRig(t, hostManaged)
+	if err := r.keepShield(true); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, r.o.noPluginsPath, "", 0o644)
+	r.answers(t, opTailscaleShieldsUp, "none", "")
+	if a := r.ask(t, shieldsUpLine()); a.Code != codeSuccess || r.keptShieldDown() {
+		t.Errorf("with the switch: %+v", a)
+	}
+	r.again()
+	if a := r.ask(t, shieldsDownLine()); a.Code != codePluginsDisabled {
+		t.Errorf("down with the switch: %+v", a)
+	}
+}
+
+// A link or a folder in the marker's place is not a down shield.
+func TestKeptShieldIsARegularFile(t *testing.T) {
+	r := controlRig(t, hostManaged)
+	if err := os.Symlink("/", r.o.stateDir+"/"+shieldsMarker); err != nil {
+		t.Fatal(err)
+	}
+	if r.keptShieldDown() {
+		t.Error("a link counted as down")
 	}
 }

@@ -10,7 +10,8 @@ import (
 // The folder and the removals of the plugin registry and the host ledger (ADR
 // 0015 P4, P10 H3; G8.2): root-only, below the broker's state directory. The
 // files themselves are written with writeAtomic of admin.go. This file and the
-// three of TR1b (admin.go, record.go, worker.go) are the only ones that write
+// three of TR1b (admin.go, record.go, worker.go) are the only ones that write;
+// since G9.4 it also keeps the shield of Tailscale
 // (TestOnlySystemctlExecutes).
 
 var errNotPrivate = errors.New("folder not as required")
@@ -40,4 +41,19 @@ func removeFile(dir, name string) error {
 		return err
 	}
 	return syncDir(dir)
+}
+
+// keptShieldDown reads the kept shield of Tailscale (ADR 0012 A6 T-7).
+// Anything but a regular file of the marker's name is up: the safe value.
+func (b *broker) keptShieldDown() bool {
+	fi, err := os.Lstat(filepath.Join(b.o.stateDir, shieldsMarker))
+	return err == nil && fi.Mode().IsRegular()
+}
+
+// keepShield writes the kept shield: the marker for down, no marker for up.
+func (b *broker) keepShield(down bool) error {
+	if down {
+		return writeAtomic(b.o.stateDir, shieldsMarker, nil, true)
+	}
+	return removeFile(b.o.stateDir, shieldsMarker)
 }

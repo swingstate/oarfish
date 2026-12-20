@@ -232,6 +232,14 @@ func TestTailscaleResults(t *testing.T) {
 		`{"v":1,"op":"tailscale.up","class":"tailscale","correlation_id":"` + testCID + `"}`,
 		`{"v":1,"op":"tailscale.status","class":"tailscale","correlation_id":"` + testCID + `","managed":true}`,
 		`{"v":1,"op":"tailscale.down","class":"tailscale","correlation_id":"` + testCID + `","managed":true,"preflight":"` + preflight + `"}`,
+		// The kept shield: present for login_start and up, with up or down,
+		// and for nothing else.
+		`{"v":1,"op":"tailscale.up","class":"tailscale","correlation_id":"` + testCID + `","managed":true}`,
+		`{"v":1,"op":"tailscale.up","class":"tailscale","correlation_id":"` + testCID + `","managed":true,"shields":"open"}`,
+		`{"v":1,"op":"tailscale.login_start","class":"tailscale","correlation_id":"` + testCID + `","managed":true,"shields":""}`,
+		`{"v":1,"op":"tailscale.shields_down","class":"tailscale","correlation_id":"` + testCID + `","managed":true,"shields":"down"}`,
+		`{"v":1,"op":"tailscale.down","class":"tailscale","correlation_id":"` + testCID + `","managed":true,"shields":"up"}`,
+		`{"v":1,"op":"tailscale.status","class":"tailscale","correlation_id":"` + testCID + `","shields":"down"}`,
 	} {
 		dir := rig(t)
 		putRequest(t, dir, testCID, body, 0o600)

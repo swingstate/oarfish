@@ -91,7 +91,8 @@ func TestOnlySystemctlExecutes(t *testing.T) {
 		// limiter and the verifier (admin.go), the operations record
 		// (record.go), since TR1b-2 the request files and the folders of the
 		// workers (worker.go), and since G8.2 the folder and the removals of
-		// the plugin registry and the ledger (registry.go; their files are
+		// the plugin registry, the ledger and, since G9.4, the kept shield of
+		// Tailscale (registry.go; their files are
 		// written by writeAtomic of admin.go). Nothing else creates, writes,
 		// renames or removes a file.
 		if name == "admin.go" || name == "record.go" || name == "worker.go" || name == "registry.go" {
