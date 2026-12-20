@@ -1,7 +1,7 @@
 # ADR 0012: LAN access with HTTPS: private addresses only, one self-signed certificate made by the service, a limiter with lanes, and a health check over the person's path
 
 - Status: **Accepted** (2026-11-28, accepted by the owner in chat with the changes of the second review of 2026-11-28; D-C106, [amendment A1](#amendment-a1-owner-decisions)). Implemented by TR1c-1 to TR1c-3 ([A3](#amendment-a3-tr1c-1-as-implemented), [A4](#amendment-a4-tr1c-2-as-implemented), [A5](#amendment-a5-tr1c-3-as-implemented)), class C only; nothing is Verified, and no release carries it before TR1d.
-- Amended: [A1](#amendment-a1-owner-decisions) (owner decisions), [A2](#amendment-a2-spike-before-tr1-spk1-findings) (SPK1 findings), A3 to A5 (TR1c as implemented)
+- Amended: [A1](#amendment-a1-owner-decisions) (owner decisions), [A2](#amendment-a2-spike-before-tr1-spk1-findings) (SPK1 findings), A3 to A5 (TR1c as implemented), [A6](#amendment-a6-reachability-through-the-tailnet-g94) (reachability through the tailnet, G9.4; D-C133)
 - Closes D-D10. Rests on D-C105 (owner decisions of 2026-11-28), D-C70 and D-C101 items 2 and 4
 - Written against: `main` at commit `7da4e2678c3b74ccb9b859497f96a0203276cfc5` (merge of PR #76), release `v0.1.0-alpha.17`
 - Implemented by the transition TR1, together with [ADR 0013](0013-release-keys.md) and [ADR 0014](0014-privileged-system-service.md)
@@ -325,9 +325,9 @@ Nothing of this is implemented; TR1 implements it. Nothing is Verified.
 
 **TR1d-4 (device).** Observed on one device, class D, not Verified, with one failure (no audit entry for a rollback at start; fixed in TR1-FIX3, not yet observed on the device): [INSTALL.md](../INSTALL.md#results-on-the-reference-device-tr1d-4) and [AUTH.md](../AUTH.md#observations-on-the-reference-device-tr1d-4).
 
-## Amendment A6: reachability through the tailnet (G9.4, proposal)
+## Amendment A6: reachability through the tailnet (G9.4)
 
-**A6 (G9.4 stop point 1, written 2026-12-20; proposal, not accepted).** [ADR 0016](0016-tailscale-plugin.md) T7 chose option (b): Oarfish itself listens on the tailnet, as a core function, after the plugin. This amendment is the design of that step. It changes nothing until the owner has decided the questions at its end; the code follows in G9.4 after that.
+**A6 (G9.4 stop point 1, written 2026-12-20; accepted 2026-12-20 with the owner's answers E1 to E4, D-C133).** [ADR 0016](0016-tailscale-plugin.md) T7 chose option (b): Oarfish itself listens on the tailnet, as a core function, after the plugin. This amendment is the design of that step; the owner's answers are at its end.
 
 **Facts it builds on.**
 
@@ -362,7 +362,17 @@ Nothing of this is implemented; TR1 implements it. Nothing is Verified.
 
 The host inventory (ADR 0015 P10 H1) already names an active firewall; when it names one, the dialog adds: "Auf diesem Gerät ist eine Firewall aktiv. Sie kann den Zugriff aus dem Tailnet blockieren."
 
-**T-7. What this costs in the privileged parts.** The second form of the argument list is a new fixed vector in the worker (`tailscale.up` with a closed parameter `shields`, `up` or `down`; no free argument) and one more row in the broker's catalogue. Both are in the signed component set, so G9.4 needs **component set 7**, signed offline by the owner. The core part (T-1 to T-5) needs no root.
+**T-7. What this costs in the privileged parts.** The daemon's shield is a fact the broker keeps, not an argument of each call, because the plugin's "Verbinden" runs `up` too and must not close the tailnet path again:
+
+- *Ledger.* The ledger entry of a `managed` Tailscale gets the member `shields`, `up` or `down`; a missing member reads as `up`. Only the broker writes it.
+- *Operation `tailscale.shields`.* A new operation of the class `tailscale` with one closed member `shields` (`up` or `down`), for a `managed` daemon only (`host_not_managed` otherwise), with the grant of the administration mode like the other control operations, and its own spacing of 10 s. The broker writes the ledger member first, then the worker runs the fixed vector `set --shields-up=true` or `set --shields-up=false` when the daemon runs; a stopped daemon gets the value with its next `up`. Any other value is `bad_request`.
+- *`tailscale.up`.* For a `managed` daemon the fixed list of T8 carries `--shields-up=` with the value of the ledger; nothing else of the list changes. For an `in_use` daemon nothing changes (bare `up`).
+- *Removal.* Removing the package drops the ledger entry, and with it the member.
+- *An older broker.* It answers `operation_unknown` to `tailscale.shields`. The core then does not offer the setting and the page says that the next component set brings it.
+
+The worker vectors and the broker's catalogue row are in the signed component set, so the switch works only with the **next component set** after G9.4 is merged (owner answer E4: it waits for that set; no own release only for it). The core part (T-1 to T-5) needs no root and is inert until then.
+
+*Keeping the two in step.* The core is the owner of `tailnet_access`; the broker only keeps what it was told. At every start of the service, after the rollback of a pending record (N8), the core sends `tailscale.shields` with `up` when the setting is `off` and the plugin is active with a `managed` daemon, and with `down` when it is `on`; an answer `operation_unknown` ends this quietly. A failed send is retried with the 5-minute check of T-1. So a crash between a rollback and the broker's write cannot leave the shield down for longer than one check.
 
 **T-8. Update health.** The helper's criteria (N9) do not use the tailnet path, and its unit's `IPAddressAllow=` is not widened: an update never depends on the tailnet, and a broken tailnet path does not roll back an update. The service lists the tailnet addresses in `/healthz` on loopback under a new member `tailnet`, which the helper ignores.
 
@@ -372,9 +382,9 @@ The host inventory (ADR 0015 P10 H1) already names an active firewall; when it n
 
 **What only a device can show (class D, owner's devices; not verified).** On the Raspberry Pi Zero 2 W with Raspberry Pi OS and on the Raspberry Pi 5 with Ubuntu, each with a second device in a test tailnet: sign-in over `https://<tailnet address>:8484` works and the administration mode is needed as on the LAN; the certificate warning names the tailnet address; confirming over the tailnet keeps the change, not confirming takes it back after 3 minutes and closes the listener; "Trennen" while signed in over the tailnet cuts the session and the LAN path still works; SSH from the tailnet is reachable exactly while the setting is on (to see that the dialog is right); on Ubuntu with UFW enabled the change is taken back and the page names the firewall; an update with the setting on commits; `nft list ruleset` and `iptables -S` are the same before and after.
 
-**Owner questions (draft decisions; the code starts after the answers).**
+**Owner answers (2026-12-20, D-C133).**
 
-- **E1.** The daemon's side: (i) `shields-up` follows the setting, no firewall change (recommended), (ii) `netfilter-mode=on`, or (iii) cut G9.4 to after the MVP (then D-C70 item 5 and UC-05 are amended, ADR 0016 T7).
-- **E2.** The certificate names the tailnet addresses, and the browser warning comes once more on the LAN after switching on (recommended), or a second certificate only for the tailnet (two fingerprints, rejected in N3).
-- **E3.** The setting is offered only for a `managed` daemon (recommended), or also for `in_use` (Oarfish would change the flags of a daemon it did not set up).
-- **E4.** G9.4 ships with component set 7 in its own release (recommended), or waits for the next set.
+- **E1.** (i): `shields-up` follows the setting, `netfilter-mode=off` stays, nobody changes the firewall.
+- **E2.** One certificate; it names the tailnet addresses too, and the browser warning comes once more after switching on.
+- **E3.** The setting exists only for a `managed` daemon.
+- **E4.** G9.4 is built now and ships with the next component set that is due anyway; no own release only for it.

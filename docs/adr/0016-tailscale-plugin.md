@@ -654,6 +654,6 @@ Routes: `POST /api/v1/plugins/use` takes `adopt`; `POST /api/v1/plugins/package`
 | A Tailscale removed by hand stayed listed | The cached list of unit files (up to 30 minutes) | A unit that only that list names counts only while its file exists |
 
 
-## Amendment A4: G9.4 stop point 1 (proposal)
+## Amendment A4: G9.4 (reachability through the tailnet)
 
-**A4 (written 2026-12-20; proposal, not accepted).** The design of T7 (b) is [ADR 0012 A6](0012-lan-access-https.md#amendment-a6-reachability-through-the-tailnet-g94-proposal). For this ADR it proposes: in T8 the row `--shields-up` becomes "**On**, and off only while the setting `tailnet_access` is on (ADR 0012 A6 T-6, owner question E1)"; `--netfilter-mode` stays `off`; the worker gets the closed parameter `shields` for `tailscale.up` and the broker one catalogue row, which needs component set 7. The tailnet's access rules stay the person's. Nothing here is built until the owner has answered E1 to E4.
+**A4 (written 2026-12-20; accepted 2026-12-20 with the owner's answers, D-C133).** The design of T7 (b) is [ADR 0012 A6](0012-lan-access-https.md#amendment-a6-reachability-through-the-tailnet-g94). For this ADR: in T8 the row `--shields-up` becomes "**On**, and off only while the setting `tailnet_access` is on"; `--netfilter-mode` stays `off`. The broker keeps the shield of a `managed` daemon in its ledger and has one new operation, `tailscale.shields` (closed member `up` or `down`); `up` of a `managed` daemon uses the kept value. These parts are in the next component set (owner answer E4). The tailnet's access rules stay the person's.
