@@ -222,28 +222,57 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	gate := server.NewGate(server.DefaultGateLimits)
 	var srv *http.Server
 	var lanOn bool
+	var ctlRef *lanset.Controller
 	tlsDir := filepath.Join(stateDir, "tls")
-	rt := &server.LANRuntime{
+	// Access through the tailnet (ADR 0012 A6, G9.4): off unless the person
+	// switched it on; it needs a broker with the shield operations.
+	var rt *server.LANRuntime
+	tailnet := server.NewTailnetAccess(server.TailnetConfig{
+		Broker: broker,
+		PluginActive: func(ctx context.Context) bool {
+			for _, p := range plugins.Overview(ctx, false).Plugins {
+				if p.ID == "tailscale" {
+					return p.State == pluginhost.StateActive
+				}
+			}
+			return false
+		},
+		Filter:  lanaddr.Host().Tailnet,
+		Wanted:  func() bool { return ctlRef != nil && ctlRef.State().Tailnet },
+		Changed: func() { rt.Sync() },
+		Lapse: func() {
+			if ctlRef != nil {
+				ctlRef.DropTailnet()
+			}
+		},
+		NewID: newCorrelationID,
+		Log:   func(msg string, args ...any) { log.Warn(msg, args...) },
+	})
+	rt = &server.LANRuntime{
 		Context: ctx,
 		OpenKeys: func() (server.KeyManager, error) {
 			return tlscert.Open(tlscert.Config{Dir: tlsDir, Floor: version.BuildDate()})
 		},
 		Open: func(k server.KeyManager) (*server.LAN, error) {
 			return server.NewLAN(server.LANConfig{
-				Addrs: lanaddr.Host(), Certs: k, Handler: srv.Handler, Gate: gate,
+				Addrs: lanaddr.Host(), Certs: k, Handler: srv.Handler, Gate: gate, Tailnet: tailnet.Addresses,
 				Log: func(msg string, args ...any) { log.Info(msg, args...) },
 			}), nil
 		},
 	}
 	errc := make(chan error, 1)
 	err = startLAN(lanset.Config{
-		StateDir: stateDir, Net: rt, Audit: auditLog.Record,
+		StateDir: stateDir, Net: rt, Tailnet: tailnet, Audit: auditLog.Record,
 		Log: func(msg string, args ...any) { log.Warn(msg, args...) },
 	}, log, func(ctl *lanset.Controller) error {
+		ctlRef = ctl
 		srv = server.New(addr, server.NewHandler(web.Assets(),
 			server.WithDevice(dev), server.WithHost(inventory), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
 			server.WithServices(svc), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects),
 			server.WithLAN(rt.Status), server.WithSettings(ctl), server.WithLANInfo(rt.Info),
+			server.WithTailnetInfo(func(r *http.Request) server.TailnetInfo {
+				return server.TailnetInfo{Reason: tailnet.Reason(r.Context()), Addresses: rt.TailnetAddresses()}
+			}),
 			server.WithAbout(server.AboutConfig{Architecture: res.Hardware.Arch, BoardProfile: res.Profile.ID, ReleaseKeys: upd.ReleaseKeyIDs})))
 		ln, err := net.Listen("tcp", addr)
 		if err != nil {
@@ -255,6 +284,9 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	// After the rollback of a pending change and the LAN listeners: the first
+	// pass brings the shield up unless the setting is on.
+	go tailnet.Run(ctx)
 	log.Info("oarfish listening", "addr", addr, "lan", lanOn, "version", version.Version, "commit", version.Commit)
 
 	select {

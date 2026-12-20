@@ -143,9 +143,9 @@ func TestPendingAndNoticeRoundTrip(t *testing.T) {
 	at := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
 	for _, in := range []Settings{
 		{LAN: true},
-		{LAN: true, Pending: &Pending{Kind: KindLANOn, PreviousLAN: false}},
-		{LAN: false, Pending: &Pending{Kind: KindLANOff, PreviousLAN: true}, Notice: &Notice{Kind: KindCertificate, At: at}},
-		{LAN: true, Pending: &Pending{Kind: KindCertificate, PreviousLAN: true}},
+		{LAN: true, Pending: &Pending{Kind: KindLANOn, Previous: false}},
+		{LAN: false, Pending: &Pending{Kind: KindLANOff, Previous: true}, Notice: &Notice{Kind: KindCertificate, At: at}},
+		{LAN: true, Pending: &Pending{Kind: KindCertificate, Previous: true}},
 	} {
 		got, err := Decode(Encode(in))
 		if err != nil {
@@ -197,6 +197,44 @@ func TestUpdateNoticeKey(t *testing.T) {
 	} {
 		if s, err := Decode([]byte(bad)); err == nil || s != (Settings{}) {
 			t.Errorf("%s was read: %+v", bad, s)
+		}
+	}
+}
+
+// Schema 4 (ADR 0012 A6 T-5): tailnet is written only while something of it
+// is in the file; otherwise the file stays schema 3, which a release before
+// G9.4 still reads.
+func TestTailnetSchema(t *testing.T) {
+	if got := string(Encode(Settings{LAN: true})); got != `{"schema_version":3,"lan":"on","update_notice":"on"}`+"\n" {
+		t.Errorf("without tailnet: %s", got)
+	}
+	on := Settings{LAN: true, Tailnet: true}
+	if got := string(Encode(on)); got != `{"schema_version":4,"lan":"on","update_notice":"on","tailnet":"on"}`+"\n" {
+		t.Errorf("with tailnet: %s", got)
+	}
+	back := Settings{LAN: true, Notice: &Notice{Kind: KindTailnetOn, At: time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)}}
+	if got := string(Encode(back)); got != `{"schema_version":4,"lan":"on","notice":{"kind":"tailnet_on","at":"2026-12-20T10:00:00Z"},"update_notice":"on","tailnet":"off"}`+"\n" {
+		t.Errorf("a notice of tailnet: %s", got)
+	}
+	for _, s := range []Settings{on, back,
+		{LAN: true, Tailnet: true, Pending: &Pending{Kind: KindTailnetOn, Previous: false}},
+	} {
+		got, err := Decode(Encode(s))
+		if err != nil || got.Tailnet != s.Tailnet || (got.Pending == nil) != (s.Pending == nil) {
+			t.Errorf("%+v: %+v %v", s, got, err)
+		}
+	}
+	for _, bad := range []string{
+		`{"schema_version":3,"lan":"on","update_notice":"on","tailnet":"on"}`,
+		`{"schema_version":4,"lan":"on","update_notice":"on"}`,
+		`{"schema_version":4,"lan":"on","update_notice":"on","tailnet":"yes"}`,
+		`{"schema_version":3,"lan":"on","pending":{"kind":"tailnet_on","previous":"off"},"update_notice":"on"}`,
+		`{"schema_version":4,"lan":"on","pending":{"kind":"tailnet_on","previous":"off"},"update_notice":"on","tailnet":"off"}`,
+		`{"schema_version":4,"lan":"on","pending":{"kind":"tailnet_off","previous":"on"},"update_notice":"on","tailnet":"off"}`,
+		`{"schema_version":5,"lan":"on","update_notice":"on","tailnet":"off"}`,
+	} {
+		if _, err := Decode([]byte(bad)); err == nil {
+			t.Errorf("accepted %s", bad)
 		}
 	}
 }

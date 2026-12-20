@@ -111,9 +111,9 @@ func TestEveryEventIsAccepted(t *testing.T) {
 
 	// The rollback at start, for each kind.
 	for _, s := range []settings.Settings{
-		{LAN: true, Pending: &settings.Pending{Kind: settings.KindLANOn, PreviousLAN: false}},
-		{LAN: false, Pending: &settings.Pending{Kind: settings.KindLANOff, PreviousLAN: true}},
-		{LAN: true, Pending: &settings.Pending{Kind: settings.KindCertificate, PreviousLAN: true}},
+		{LAN: true, Pending: &settings.Pending{Kind: settings.KindLANOn, Previous: false}},
+		{LAN: false, Pending: &settings.Pending{Kind: settings.KindLANOff, Previous: true}},
+		{LAN: true, Pending: &settings.Pending{Kind: settings.KindCertificate, Previous: true}},
 	} {
 		if c, _, _, _ := start(s); !c.RolledBackAtStart() {
 			t.Fatalf("%s: nothing was rolled back at start", s.Pending.Kind)

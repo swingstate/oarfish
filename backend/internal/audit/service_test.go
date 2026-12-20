@@ -55,7 +55,8 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		"about",                                                          // SET1
 		"host",                                                           // G8.2
 		"plugins",                                                        // G8.3
-		"settings/lan", "settings/certificate", "settings/update_notice") // SET1-FIX1
+		"settings/lan", "settings/certificate", "settings/update_notice", // SET1-FIX1
+		"settings/tailnet") // G9.4, ADR 0012 A6 T-5
 	if got := keys(targets); !slices.Equal(got, wantTargets) {
 		t.Errorf("targets %v\nwant %v", got, wantTargets)
 	}
