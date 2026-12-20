@@ -24,6 +24,8 @@ type LANListener struct {
 	// has no usable name. It is read for every request, so a change of the name
 	// needs no restart.
 	Hostname func() string
+	// Tailnet says that the address is a tailnet address (ADR 0012 A6 T-2).
+	Tailnet bool
 }
 
 type listenerKey struct{}
@@ -50,10 +52,18 @@ func (h *listenerHandler) CloseStreams() {
 	}
 }
 
-// lanOf is the LAN listener of a request, or nil on loopback.
+// lanOf is the LAN listener of a request, or nil on loopback. A tailnet
+// listener is one too: whatever holds for the LAN path holds for it (ADR 0012
+// A6 T-4).
 func lanOf(r *http.Request) *LANListener {
 	l, _ := r.Context().Value(listenerKey{}).(*LANListener)
 	return l
+}
+
+// fromTailnet says that the request arrived over a tailnet listener.
+func fromTailnet(r *http.Request) bool {
+	l := lanOf(r)
+	return l != nil && l.Tailnet
 }
 
 // names are the two names that work on a LAN listener (ADR 0012 N5).
