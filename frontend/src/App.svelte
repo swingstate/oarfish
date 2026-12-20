@@ -7,8 +7,10 @@
   import UserMenu from './components/UserMenu.svelte';
   import Lazy from './components/plugin/Lazy.svelte';
   import Login from './pages/Login.svelte';
+  import NetworkSection from './pages/NetworkSection.svelte';
   import PowerStatus from './pages/PowerStatus.svelte';
   import Setup from './pages/Setup.svelte';
+  import { parseSectionHash } from './lib/connectivity';
   import { requestRouteFocus } from './lib/routeFocus';
   import { takeSetupToken } from './lib/setupLink';
   import { t } from './lib/i18n';
@@ -108,7 +110,10 @@
     const found = contributions('page', (c) => c.view !== undefined).find(({ plugin }) => plugin.id === target.id);
     return found ? { plugin: found.plugin, view: target.view } : null;
   });
-  const route = $derived(routeFromHash(hash, coreRoutes));
+  // The sub-page of a plugin's section on the page Netzwerk (D-C132): part of that page.
+  const sectionId = $derived(pluginView ? null : parseSectionHash(hash));
+  const sectionPlugin = $derived(sectionId ? (pluginsOverview()?.plugins.find((p) => p.id === sectionId) ?? null) : null);
+  const route = $derived(sectionId ? routes.find((r) => r.id === 'network')! : routeFromHash(hash, coreRoutes));
 
   // A derived list: the labels follow the chosen language. Plugin pages come
   // after the core entries of their group, plugins in the order of their id.
@@ -127,7 +132,9 @@
         : phase === 'app'
           ? pluginView
             ? pluginName(pluginView.plugin)
-            : t[route.labelKey]
+            : sectionPlugin
+              ? pluginName(sectionPlugin)
+              : t[route.labelKey]
           : phase === 'setup'
             ? t.setupTitle
             : phase === 'login'
@@ -155,6 +162,8 @@
       {#key pluginView.plugin.id}
         <Lazy name="PluginPage" title={pluginName(pluginView.plugin)} props={{ plugin: pluginView.plugin, view: pluginView.view }} />
       {/key}
+    {:else if sectionId}
+      {#key sectionId}<NetworkSection id={sectionId} />{/key}
     {:else}
       <route.component />
     {/if}

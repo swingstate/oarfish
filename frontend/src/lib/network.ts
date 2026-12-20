@@ -28,16 +28,22 @@ export function signalText(s: WifiSignal | null | undefined): { value: string | 
 
 /** The addresses with prefix where the service sent them (task N1), else the plain ones. */
 export function addressesOf(nic: NetworkInterface): string[] {
-  const v4 = nic.ipv4_cidr && nic.ipv4_cidr.length === nic.ipv4.length ? nic.ipv4_cidr : nic.ipv4;
-  const v6 = nic.ipv6_cidr && nic.ipv6_cidr.length === nic.ipv6.length ? nic.ipv6_cidr : nic.ipv6;
-  return [...v4, ...v6];
+  return [...ipv4Of(nic), ...ipv6Of(nic)];
 }
 
-/** The note under the addresses when some are hidden because they contain a hardware address (task SF1); null when none are. */
-export function hiddenNote(nic: NetworkInterface): string | null {
-  const n = nic.ipv6_hidden ?? 0;
-  if (n <= 0) return null;
-  return n === 1 ? t['netHidden.one'] : fmt('netHidden.many', { count: n });
+/** The IPv4 addresses with prefix where the service sent them. */
+export function ipv4Of(nic: NetworkInterface): string[] {
+  return nic.ipv4_cidr && nic.ipv4_cidr.length === nic.ipv4.length ? nic.ipv4_cidr : nic.ipv4;
+}
+
+/** The IPv6 addresses with prefix where the service sent them; the page shows them under "Erweitert" (D-C132). */
+export function ipv6Of(nic: NetworkInterface): string[] {
+  return nic.ipv6_cidr && nic.ipv6_cidr.length === nic.ipv6.length ? nic.ipv6_cidr : nic.ipv6;
+}
+
+/** The address of the card "Heimnetz": the first IPv4 address, else the first IPv6 address, without prefix. */
+export function frontAddress(nic: NetworkInterface): string | null {
+  return nic.ipv4[0] ?? nic.ipv6[0] ?? null;
 }
 
 export const linkLabel = (state: string) => msg(has('linkState.' + state) ? 'linkState.' + state : 'linkState.unknown');

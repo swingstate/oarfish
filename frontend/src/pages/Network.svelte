@@ -3,60 +3,121 @@
   import Badge from '../components/Badge.svelte';
   import Card from '../components/Card.svelte';
   import ConnectionIndicator from '../components/ConnectionIndicator.svelte';
+  import CopyButton from '../components/CopyButton.svelte';
   import EmptyState from '../components/EmptyState.svelte';
-  import Icon from '../components/Icon.svelte';
   import KeyValueList from '../components/KeyValueList.svelte';
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
-  import PluginParts from '../components/plugin/PluginParts.svelte';
   import PluginObjectActions from '../components/plugin/PluginObjectActions.svelte';
+  import { fetchConnectivity, remoteAddress, remoteStateKey, remoteTone, sectionHref, type RemoteProvider } from '../lib/connectivity';
   import * as f from '../lib/format';
-  import { kindIcon } from '../lib/icons';
-  import { fmt, t } from '../lib/i18n';
+  import { fmt, msg, t } from '../lib/i18n';
   import { LiveSnapshot } from '../lib/live.svelte';
   import type { NetworkInterface } from '../lib/metrics';
-  import { addressesOf, hiddenNote, kindLabel, linkLabel, signalText, signalWord } from '../lib/network';
-  import { routingItems } from '../lib/routing';
+  import { frontAddress, ipv4Of, ipv6Of, kindLabel, linkLabel, signalText } from '../lib/network';
+  import { contributions, pluginName, pluginsOverview } from '../lib/plugins.svelte';
+  import { frontDnsItem, frontInterface, gatewayItem, ipv6RoutingItems } from '../lib/routing';
   import { linkTone, type KeyValueItem } from '../lib/ui';
 
-  // Task N1 (ORB-NET-001, ORB-NET-002 in part; docs/UI.md, "Network page"). The
-  // live data path of the Dashboard: sampled by the service only while a page
-  // watches. No SSID (it needs netlink, ADR 0008 S1.5), and no hardware address
-  // anywhere (decision 9); hidden addresses are only counted (task SF1).
-  // Nothing on this page changes the device.
+  // The page Netzwerk (task N1, ORB-NET-001, ORB-NET-002 in part; docs/UI.md,
+  // "Network page"; compact layout of D-C132). Three cards on top: the home
+  // network, remote access and the traffic; below them one card with a tab
+  // per interface. IPv4 in front; IPv6 only under "Erweitert". The live data
+  // path of the Dashboard: sampled by the service only while a page watches.
+  // No SSID (it needs netlink, ADR 0008 S1.5), and no hardware address
+  // anywhere (decision 9). Nothing on this page changes the device; a
+  // plugin's section is on its own sub-page, #/network/<id>.
   const live = new LiveSnapshot();
   onMount(() => live.start());
 
   const s = $derived(live.snapshot);
   const lastUpdate = $derived(s ? f.formatClock(s.collected_at) : null);
   const measuring = $derived(live.conn === 'live' && !live.afterPause);
+  const rate = (bytes: number | null | undefined) => f.formatRate(bytes ?? null) ?? (measuring ? t.netRateWaiting : t.unavailableValue);
+  const bytes = (n: number | null) => f.formatBytes(n) ?? t.unavailableValue;
 
-  function facts(nic: NetworkInterface): KeyValueItem[] {
-    const rate = live.rates[nic.name];
-    const rateText = (bytes: number | null | undefined) => f.formatRate(bytes ?? null) ?? (measuring ? t.netRateWaiting : t.unavailableValue);
-    // Kind and link state stand in the head of the card.
-    const items: KeyValueItem[] = [{ label: t.netSpeed, value: f.formatSpeed(nic.speed_mbps), mono: true }];
+  // The interface that carries the front default route, else the first connected one.
+  const primary = $derived.by(() => {
+    if (!s) return null;
+    const via = frontInterface(s.routing);
+    return s.network.find((n) => n.name === via) ?? s.network.find((n) => n.state === 'up') ?? null;
+  });
+  const mainAddress = $derived(primary ? frontAddress(primary) : null);
+
+  // ---- remote access (contract 11.1): read when the page opens and when the plugin list changes ----
+  let remote = $state<RemoteProvider[] | null | undefined>(undefined);
+  $effect(() => {
+    void pluginsOverview();
+    let gone = false;
+    void fetchConnectivity().then((r) => {
+      if (!gone) remote = r;
+    });
+    return () => {
+      gone = true;
+    };
+  });
+  const anyPlugin = $derived(pluginsOverview()?.any_available === true);
+  // One row per plugin that provides remote access or has a section here, in plugin id order.
+  const remoteRows = $derived.by(() => {
+    const sections = contributions('section', (c) => c.page === 'network').map(({ plugin }) => plugin);
+    const byId = new Map(pluginsOverview()?.plugins.map((p) => [p.id, p]) ?? []);
+    const ids = [...new Set([...(remote ?? []).map((p) => p.id), ...sections.map((p) => p.id)])].sort();
+    return ids.map((id) => {
+      const plugin = byId.get(id);
+      return {
+        id,
+        name: plugin ? pluginName(plugin) : id,
+        provider: remote?.find((p) => p.id === id) ?? null,
+        details: sections.some((p) => p.id === id),
+      };
+    });
+  });
+
+  // ---- the interfaces card: the chosen tab stays when new values arrive ----
+  let chosen = $state<string | null>(null);
+  const current = $derived(s ? (s.network.find((n) => n.name === chosen) ?? primary ?? s.network[0] ?? null) : null);
+  const tabLabel = (nic: NetworkInterface) => (nic.kind === 'wifi' || nic.kind === 'ethernet' ? `${kindLabel(nic.kind)} · ${nic.name}` : nic.name);
+  let tabs: HTMLButtonElement[] = $state([]);
+
+  function onTabKey(e: KeyboardEvent, i: number): void {
+    if (!s) return;
+    const n = s.network.length;
+    const next = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    chosen = s.network[next]!.name;
+    tabs[next]?.focus();
+  }
+
+  function leftItems(nic: NetworkInterface): KeyValueItem[] {
+    const items: KeyValueItem[] = [{ label: t.netState, value: null, badge: { text: linkLabel(nic.state), tone: linkTone(nic.state), testid: 'state-' + nic.name } }];
+    if (nic.kind === 'wifi') {
+      const sig = signalText(nic.signal);
+      items.push({ label: t.netSignal, value: sig.value, note: sig.note, mono: true, testid: 'signal-' + nic.name });
+    }
+    const v4 = ipv4Of(nic);
+    items.push({ label: t.netIPv4, value: v4.length > 0 ? v4.join(', ') : null, placeholder: t.netNoAddress, mono: true, testid: 'ipv4-' + nic.name });
+    if (s?.routing && frontInterface(s.routing) === nic.name) items.push(gatewayItem(s.routing, 'gateway-' + nic.name));
+    return items;
+  }
+
+  function rightItems(nic: NetworkInterface): KeyValueItem[] {
+    const items: KeyValueItem[] = [];
+    if (nic.speed_mbps !== null) items.push({ label: t.netSpeed, value: f.formatSpeed(nic.speed_mbps), mono: true });
+    const r = live.rates[nic.name];
     items.push(
-      { label: t.netRx, value: rateText(rate?.rx), mono: true, testid: 'rx-' + nic.name },
-      { label: t.netTx, value: rateText(rate?.tx), mono: true, testid: 'tx-' + nic.name },
-      {
-        label: t.netTotals,
-        value: `${t.netRx} ${f.formatBytes(nic.rx_bytes) ?? t.unavailableValue}, ${t.netTx} ${f.formatBytes(nic.tx_bytes) ?? t.unavailableValue}`,
-        mono: true,
-      },
+      { label: t.netRates, value: `${rate(r?.rx)} / ${rate(r?.tx)}`, mono: true, testid: 'rates-' + nic.name },
+      { label: t.netTotalsShort, value: `${bytes(nic.rx_bytes)} / ${bytes(nic.tx_bytes)}`, mono: true, testid: 'totals-' + nic.name },
     );
     return items;
   }
 
-  // The interface that carries the default route, else the first connected one. Its address and
-  // rates are the large figures of the two upper cards.
-  const primary = $derived.by(() => {
-    if (!s) return null;
-    const via = s.routing?.ipv4?.interface ?? s.routing?.ipv6?.interface;
-    return s.network.find((n) => n.name === via) ?? s.network.find((n) => n.state === 'up') ?? null;
-  });
-  const mainAddress = $derived(primary ? (addressesOf(primary)[0]?.split('/')[0] ?? null) : null);
-  const rate = (bytes: number | null | undefined) => f.formatRate(bytes ?? null) ?? (measuring ? t.netRateWaiting : t.unavailableValue);
+  function advancedItems(nic: NetworkInterface): KeyValueItem[] {
+    const v6 = ipv6Of(nic);
+    const items: KeyValueItem[] = [{ label: t.netIPv6, value: v6.length > 0 ? v6.join(', ') : null, placeholder: t.netNoAddress, mono: true, testid: 'ipv6-' + nic.name }];
+    if (s?.routing) items.push(...ipv6RoutingItems(s.routing));
+    return items;
+  }
 </script>
 
 <PageHeader title={t.networkTitle} subtitle={s ? [s.hostname, fmt('netUpCount', { count: s.network.filter((n) => n.state === 'up').length })].filter(Boolean).join(' · ') : undefined}>
@@ -81,99 +142,112 @@
         </Notice>
       {/if}
 
-      <h2 class="section">{t.netPageConnections}</h2>
-      <div class="overview">
-        {#if s.routing}
-          <Card id="routing" title={t.netLinkState} icon="network" stale={live.stale} sub={primary ? `${kindLabel(primary.kind)} · ${primary.name}` : undefined}>
-            {#snippet aside()}{#if primary}<Badge tone={linkTone(primary.state)}>{linkLabel(primary.state)}</Badge>{/if}{/snippet}
-            {#if mainAddress}<p class="figure num">{mainAddress}</p>{/if}
-            <KeyValueList items={routingItems(s.routing)} lined />
-          </Card>
-        {/if}
+      <div class="top">
+        <Card id="home" title={t.netHome} icon="home" stale={live.stale} sub={primary ? fmt('netHomeVia', { kind: kindLabel(primary.kind), name: primary.name }) : undefined}>
+          {#snippet aside()}{#if primary}<Badge tone={linkTone(primary.state)}>{linkLabel(primary.state)}</Badge>{/if}{/snippet}
+          {#if mainAddress}
+            <p class="figure-line"><span class="figure num" data-testid="home-address">{mainAddress}</span><CopyButton value={mainAddress} testid="copy-home" /></p>
+          {/if}
+          {#if s.routing}
+            <KeyValueList items={[gatewayItem(s.routing), frontDnsItem(s.routing)]} lined />
+          {/if}
+        </Card>
+
+        <Card id="remote" title={t.netRemote} icon="network" sub={t.netRemoteSub} data-testid="remote-card">
+          {#if remoteRows.length === 0}
+            {#if remote !== undefined}
+              <p class="secondary caption" data-testid="remote-none">{t.netRemoteNone}</p>
+              {#if anyPlugin}<p class="card-link"><a href="#/plugins">{t.netRemoteAdd}</a></p>{/if}
+            {/if}
+          {:else}
+            <ul class="providers">
+              {#each remoteRows as row (row.id)}
+                {@const address = row.provider ? remoteAddress(row.provider) : null}
+                <li class="provider" data-testid="remote-{row.id}">
+                  <div class="prow">
+                    <strong>{row.name}</strong>
+                    {#if row.provider}<Badge tone={remoteTone(row.provider)}>{msg(remoteStateKey(row.provider))}</Badge>{/if}
+                  </div>
+                  {#if address}
+                    <div class="prow">
+                      <span class="secondary">{t.netRemoteAddress}</span>
+                      <span class="addr"><span class="num" data-testid="remote-address-{row.id}">{address}</span><CopyButton value={address} /></span>
+                    </div>
+                  {/if}
+                  {#if row.details}<p class="card-link"><a href={sectionHref(row.id)} data-testid="remote-details-{row.id}">{t.netRemoteDetails} ›</a></p>{/if}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </Card>
+
         {#if primary}
           <Card id="traffic" title={t.netTraffic} icon="activity" stale={live.stale} sub="{t.netRateNow} · {primary.name}">
             <div class="rates">
               <div>
                 <p class="secondary caption">{t.netRx}</p>
-                <p class="figure num">{rate(live.rates[primary.name]?.rx)}</p>
+                <p class="figure num" data-testid="rx-now">{rate(live.rates[primary.name]?.rx)}</p>
               </div>
               <div>
                 <p class="secondary caption">{t.netTx}</p>
-                <p class="figure num">{rate(live.rates[primary.name]?.tx)}</p>
+                <p class="figure num" data-testid="tx-now">{rate(live.rates[primary.name]?.tx)}</p>
               </div>
             </div>
             <KeyValueList
               lined
               items={[
-                {
-                  label: t.netTotals,
-                  value: `${t.netRx} ${f.formatBytes(primary.rx_bytes) ?? t.unavailableValue}, ${t.netTx} ${f.formatBytes(primary.tx_bytes) ?? t.unavailableValue}`,
-                  mono: true,
-                },
+                { label: t.netRxTotal, value: bytes(primary.rx_bytes), mono: true, testid: 'rx-total' },
+                { label: t.netTxTotal, value: bytes(primary.tx_bytes), mono: true, testid: 'tx-total' },
               ]}
             />
           </Card>
         {/if}
       </div>
 
-      <div class="stack-sm" data-testid="interfaces">
-        <h2 class="section">{t.netPageInterfaces}</h2>
-        {#if s.network.length === 0}
-          <EmptyState compact icon="info" title={t.netNone} titleTestid="no-network" />
-        {:else}
-          <ul class="ifaces" data-stale={live.stale}>
-            {#each s.network as nic (nic.name)}
-              {@const hidden = hiddenNote(nic)}
-              <li class="iface stack-sm" data-testid="iface-{nic.name}">
-                <div class="line">
-                  <div class="nic">
-                    <span class="tile-icon"><Icon name={kindIcon(nic.kind)} /></span>
-                    <span class="names">
-                      <h3 class="num truncate" title={nic.name}>{nic.name}</h3>
-                      <span class="secondary caption">{kindLabel(nic.kind)}</span>
-                    </span>
-                  </div>
-                  <Badge tone={linkTone(nic.state)}>{linkLabel(nic.state)}</Badge>
-                </div>
-                <div>
-                  {#if nic.kind === 'wifi'}
-                    {@const sig = signalText(nic.signal)}
-                    <div class="fact">
-                      <span class="secondary">{t.netSignal}</span>
-                      <span class="value num" data-testid="signal-{nic.name}">
-                        {#if sig.value}
-                          <span class="bars" aria-hidden="true" data-level={signalWord(nic.signal?.level_dbm ?? null) ?? 'none'}><i></i><i></i><i></i><i></i></span>
-                          {sig.value}{#if sig.note}{' '}<span class="secondary">({sig.note})</span>{/if}
-                        {:else}
-                          <span class="secondary">{t.unavailableValue}</span>
-                        {/if}
-                      </span>
-                    </div>
-                  {/if}
-                  <section class="fact" aria-label="{t.netAddresses} {nic.name}">
-                    <span class="secondary">{t.netAddresses}</span>
-                    <div class="value">
-                      <ul class="addresses" data-testid="addresses-{nic.name}">
-                        {#each addressesOf(nic) as address (address)}
-                          <li class="address num">{address}</li>
-                        {:else}
-                          <li class="secondary">{t.netNoAddress}</li>
-                        {/each}
-                      </ul>
-                      {#if hidden}<p class="secondary caption" data-testid="hidden-{nic.name}">{hidden}</p>{/if}
-                    </div>
-                  </section>
-                  <div class="rest"><KeyValueList items={facts(nic)} lined /></div>
-                </div>
-                <PluginObjectActions object="network.interface" objectRef={nic.name} />
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </div>
-
-      <div class="card-grid">
-        <PluginParts point="section" page="network" />
+      <div data-testid="interfaces">
+        <Card id="ifaces" title={t.netPageInterfaces} stale={live.stale}>
+          {#snippet aside()}
+            {#if s.network.length > 1}
+              <div class="tabs" role="tablist" aria-label={t.netPageInterfaces}>
+                {#each s.network as nic, i (nic.name)}
+                  <button
+                    type="button"
+                    role="tab"
+                    id="tab-{nic.name}"
+                    aria-selected={current?.name === nic.name}
+                    aria-controls="panel-iface"
+                    tabindex={current?.name === nic.name ? 0 : -1}
+                    bind:this={tabs[i]}
+                    onclick={() => (chosen = nic.name)}
+                    onkeydown={(e) => onTabKey(e, i)}
+                    data-testid="tab-{nic.name}">{tabLabel(nic)}</button
+                  >
+                {/each}
+              </div>
+            {/if}
+          {/snippet}
+          {#if current === null}
+            <EmptyState compact icon="info" title={t.netNone} titleTestid="no-network" />
+          {:else}
+            <div
+              id="panel-iface"
+              class="panel"
+              role={s.network.length > 1 ? 'tabpanel' : undefined}
+              aria-labelledby={s.network.length > 1 ? `tab-${current.name}` : undefined}
+              data-testid="iface-{current.name}"
+            >
+              <div class="cols">
+                <KeyValueList items={leftItems(current)} lined />
+                <KeyValueList items={rightItems(current)} lined />
+              </div>
+              <PluginObjectActions object="network.interface" objectRef={current.name} />
+              <details class="advanced" data-testid="advanced">
+                <summary>{t.netAdvanced}</summary>
+                <KeyValueList items={advancedItems(current)} lined />
+              </details>
+            </div>
+          {/if}
+        </Card>
       </div>
     </div>
   {/if}
@@ -183,108 +257,22 @@
   .secondary {
     color: var(--color-text-secondary);
   }
-  .stack-sm {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
-    min-width: 0;
-  }
-  .section {
-    margin: var(--space-2) 0 0;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--color-text-secondary);
-  }
-  .overview,
-  .ifaces {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
-    gap: var(--grid-gap);
+  .caption {
     margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .iface {
-    align-content: start;
-    padding: 0.875rem 1.125rem;
-    background: var(--color-surface);
-    border: 1px solid transparent;
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-card);
-  }
-  .ifaces[data-stale='true'] .iface > * {
-    opacity: var(--opacity-stale);
-  }
-  .line {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    min-width: 0;
-  }
-  .nic {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    min-width: 0;
-  }
-  .names h3 {
-    font-size: var(--text-md);
-  }
-  .tile-icon {
-    display: inline-flex;
-    flex: none;
-    padding: var(--space-2);
-    color: var(--color-accent-subtle-fg);
-    background: var(--color-accent-subtle-bg);
-    border-radius: var(--radius-sm);
-  }
-  .names {
-    display: grid;
-    min-width: 0;
-  }
-  .fact {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0 var(--space-4);
-    padding-block: 0.3125rem;
     font-size: var(--text-sm);
-    line-height: var(--leading-snug);
-    border-bottom: 1px solid var(--color-border);
   }
-  .value {
-    min-width: 0;
-    margin-inline-start: auto;
-    font-weight: var(--weight-medium);
-    text-align: end;
+  /* Three cards in a row on a laptop; one below the other on a phone. */
+  .top {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    gap: var(--grid-gap);
   }
-  .rest {
-    padding-top: 0;
-  }
-  /* Four bars beside the signal value; the word and the number say the same. */
-  .bars {
-    display: inline-flex;
-    align-items: flex-end;
-    gap: 2px;
-    margin-inline-end: var(--space-1);
-  }
-  .bars i {
-    width: 3px;
-    border-radius: 1px;
-    background: var(--color-border);
-  }
-  .bars i:nth-child(1) { height: 4px; }
-  .bars i:nth-child(2) { height: 6px; }
-  .bars i:nth-child(3) { height: 9px; }
-  .bars i:nth-child(4) { height: 11px; }
-  .bars[data-level='weak'] i:nth-child(-n + 1),
-  .bars[data-level='fair'] i:nth-child(-n + 3),
-  .bars[data-level='good'] i {
-    background: var(--color-success-border);
+  .figure-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-2);
   }
   .figure {
     margin: 0;
@@ -297,23 +285,82 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
     gap: var(--space-3);
+    margin-bottom: var(--space-2);
   }
-  .addresses {
+  .rates p {
+    margin: 0;
+  }
+  .providers {
     display: grid;
+    gap: var(--space-2);
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .address {
-    overflow-wrap: anywhere;
-  }
-  .caption {
-    margin: 0;
+  .provider {
+    display: grid;
+    gap: var(--space-1);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--color-border);
     font-size: var(--text-sm);
   }
+  .prow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+  .addr {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: var(--weight-medium);
+  }
+  .card-link {
+    margin: var(--space-1) 0 0;
+    font-size: var(--text-sm);
+  }
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    padding: 3px;
+    background: var(--color-surface-soft);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+  .tabs button {
+    min-height: 1.75rem;
+    padding: 0 var(--space-3);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    color: var(--color-text-secondary);
+  }
+  .tabs button[aria-selected='true'] {
+    color: var(--color-text);
+    font-weight: var(--weight-semibold);
+    background: var(--color-surface);
+    border-color: var(--color-border);
+    box-shadow: var(--shadow-card);
+  }
+  .panel {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .cols {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    align-items: start;
+    column-gap: var(--space-6);
+    row-gap: var(--space-1);
+  }
   @media (forced-colors: active) {
-    .iface {
-      border-color: CanvasText;
+    .tabs button[aria-selected='true'] {
+      border-color: Highlight;
     }
   }
 </style>
