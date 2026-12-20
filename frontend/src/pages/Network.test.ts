@@ -1,26 +1,27 @@
 // The page Netzwerk (task N1, ORB-NET-001, ORB-NET-002 in part; docs/UI.md,
-// "Network page"): interfaces with addresses and prefixes, the Wi-Fi signal,
-// the default routes and the name servers, both languages, the empty and
-// failed states, live updates, and no SSID and no hardware address.
+// "Network page"; compact layout of D-C132): the cards Heimnetz, Fernzugriff
+// and Datenverkehr, the interfaces in tabs with IPv6 under "Erweitert", the
+// Wi-Fi signal, both languages, the empty and failed states, live updates,
+// and no SSID, no hardware address and no note about hidden addresses.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import Network from './Network.svelte';
 import { FakeEventSource } from '../lib/eventsource.fake';
 import { installFakes, metricsWith, snapshotAt, stubMetrics, textOf } from '../lib/harness.fake';
 import { de, en, t } from '../lib/i18n';
 import { setLang } from '../lib/lang.svelte';
-import { behindStubRouting, ethernetOnly, hiddenAddresses, piMetrics, wifiNoSignal } from '../lib/metrics.fixtures';
-import { hiddenNote, signalWord } from '../lib/network';
+import { behindStubRouting, ethernetOnly, hiddenAddresses, hiddenRouting, piMetrics, wifiNoSignal } from '../lib/metrics.fixtures';
+import { signalWord } from '../lib/network';
+import { forgetPlugins, loadPlugins } from '../lib/plugins.svelte';
 import type { MetricsResponse } from '../lib/metrics';
 
 beforeEach(installFakes);
 afterEach(() => {
   cleanup();
   setLang('de');
+  forgetPlugins();
   vi.unstubAllGlobals();
 });
-
-const items = (testid: string) => within(screen.getByTestId(testid)).getAllByRole('listitem').map((li) => li.textContent?.trim()).join(' ');
 
 async function open(body: MetricsResponse = piMetrics): Promise<FakeEventSource> {
   stubMetrics(body);
@@ -30,26 +31,49 @@ async function open(body: MetricsResponse = piMetrics): Promise<FakeEventSource>
   return FakeEventSource.last;
 }
 
+const advanced = () => within(screen.getByTestId('advanced'));
+
 describe('network page', () => {
-  it('shows an interface with kind, link, addresses with prefix, signal and counters, in German', async () => {
+  it('shows the three upper cards and the interface of the default route, in German', async () => {
     await open();
     expect(screen.getByRole('heading', { level: 1, name: de.networkTitle })).toBeTruthy();
+    for (const name of [de.netHome, de.netRemote, de.netTraffic, de.netPageInterfaces]) expect(screen.getByRole('heading', { level: 2, name })).toBeTruthy();
+    expect(textOf('home-address')).toBe('192.0.2.15');
+    expect(textOf('gateway')).toBe('192.0.2.1');
+    expect(textOf('dns-servers')).toBe('192.0.2.53');
+    expect(textOf('rx-total')).toBe('117,7 MiB');
     const nic = screen.getByTestId('iface-wlan0');
-    expect(within(nic).getByRole('heading', { level: 3 }).textContent?.trim()).toBe('wlan0');
-    expect(items('addresses-wlan0')).toBe('192.0.2.15/24 2001:db8::15/64');
-    expect(within(nic).getByText('WLAN')).toBeTruthy();
+    expect(within(nic).getByText(de.netState)).toBeTruthy();
+    expect(textOf('ipv4-wlan0')).toBe('192.0.2.15/24');
     expect(textOf('signal-wlan0')).toBe('-52 dBm, Linkqualität 58 (gut)');
-    expect(within(nic).getByText(de.netTotals)).toBeTruthy();
-    expect(textOf('route-ipv4')).toBe('192.0.2.1 über wlan0');
-    expect(textOf('dns-servers')).toBe('192.0.2.53, 2001:db8::53');
+    expect(textOf('totals-wlan0')).toBe('117,7 MiB / 22,4 MiB');
+    // One interface: no tabs.
+    expect(screen.queryByRole('tablist')).toBeNull();
   });
 
-  it('puts the address of the interface with the default route, without prefix, above the route rows', async () => {
+  it('shows IPv4 only in front; IPv6 addresses, route and servers are under Erweitert, closed', async () => {
     await open();
-    const card = screen.getByRole('heading', { level: 2, name: de.netLinkState }).closest('section')!;
-    expect(card.querySelector('.figure')?.textContent).toBe('192.0.2.15');
-    expect(within(card).getByTestId('route-ipv4')).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 2, name: de.netTraffic })).toBeTruthy();
+    const front = [...document.querySelectorAll('[data-testid=network-page] .top, [data-testid=network-page] .cols')].map((e) => e.textContent).join(' ');
+    expect(front).not.toContain('2001:db8');
+    expect(front).not.toContain('fe80');
+    expect(screen.getByTestId('advanced').hasAttribute('open')).toBe(false);
+    expect(advanced().getByText(de.netAdvanced)).toBeTruthy();
+    expect(textOf('ipv6-wlan0')).toBe('2001:db8::15/64');
+    expect(textOf('route-ipv6')).toBe('fe80::abcd%wlan0 über wlan0');
+    expect(textOf('dns-ipv6')).toBe('2001:db8::53');
+  });
+
+  it('a device without IPv4 shows its IPv6 address and route in front', async () => {
+    await open(
+      metricsWith((m) => {
+        m.network[0]!.ipv4 = [];
+        m.network[0]!.ipv4_cidr = [];
+        m.routing!.ipv4 = { status: 'none', interface: null, gateway: null, gateway_hidden: false };
+      }),
+    );
+    expect(textOf('home-address')).toBe('2001:db8::15');
+    expect(textOf('gateway')).toBe('fe80::abcd%wlan0');
+    expect(textOf('ipv4-wlan0')).toBe(t.netNoAddress);
   });
 
   it('shows the same in English', async () => {
@@ -58,19 +82,49 @@ describe('network page', () => {
     expect(screen.getByRole('heading', { level: 1, name: en.networkTitle })).toBeTruthy();
     expect(textOf('signal-wlan0')).toBe('-52 dBm, link quality 58 (good)');
     expect(screen.getByRole('heading', { level: 2, name: en.netPageInterfaces })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: en.netHome })).toBeTruthy();
   });
 
-  it('Ethernet only: no signal row, the link speed, both families with prefix', async () => {
+  it('Ethernet only: no signal row, the link speed, IPv4 with prefix', async () => {
     await open(metricsWith((m) => (m.network = structuredClone(ethernetOnly))));
     expect(screen.queryByTestId('signal-eth0')).toBeNull();
-    expect(items('addresses-eth0')).toBe('198.51.100.40/24 2001:db8:0:1::40/64');
-    expect(within(screen.getByTestId('iface-eth0')).getByText('Ethernet')).toBeTruthy();
+    expect(textOf('ipv4-eth0')).toBe('198.51.100.40/24');
+    expect(screen.getByText(de.netSpeed)).toBeTruthy();
+    expect(textOf('ipv6-eth0')).toBe('2001:db8:0:1::40/64');
   });
 
-  it('Wi-Fi without a signal line says Nicht verfügbar; an interface without addresses says so', async () => {
-    await open(metricsWith((m) => (m.network = structuredClone(wifiNoSignal))));
-    expect(textOf('signal-wlan0')).toContain(t.unavailableValue);
-    expect(items('addresses-wlan1')).toBe(t.netNoAddress);
+  it('several interfaces: one tab each, the one with the default route chosen, the choice kept with new values', async () => {
+    const es = await open(metricsWith((m) => (m.network = [...structuredClone(wifiNoSignal), { ...structuredClone(ethernetOnly[0]!), state: 'down' }])));
+    const tabs = within(screen.getByRole('tablist', { name: de.netPageInterfaces })).getAllByRole('tab');
+    expect(tabs.map((b) => b.textContent?.trim())).toEqual(['WLAN · wlan0', 'WLAN · wlan1', 'Ethernet · eth0']);
+    expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
+    expect(tabs[0]!.tabIndex).toBe(0);
+    expect(tabs[1]!.tabIndex).toBe(-1);
+    expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe('tab-wlan0');
+    await fireEvent.click(tabs[1]!);
+    expect(textOf('ipv4-wlan1')).toBe(t.netNoAddress);
+    expect(textOf('signal-wlan1')).toContain(t.unavailableValue);
+    es.send('metrics', snapshotAt(2, (s) => (s.network = [...structuredClone(wifiNoSignal), structuredClone(ethernetOnly[0]!)])));
+    await vi.waitFor(() => expect(screen.getByTestId('tab-wlan1').getAttribute('aria-selected')).toBe('true'));
+    expect(screen.getByTestId('iface-wlan1')).toBeTruthy();
+  });
+
+  it('the tabs follow the arrow keys, Home and End, and move the focus', async () => {
+    await open(metricsWith((m) => (m.network = [...structuredClone(wifiNoSignal), structuredClone(ethernetOnly[0]!)])));
+    const tab = (name: string) => screen.getByTestId('tab-' + name);
+    await fireEvent.keyDown(tab('wlan0'), { key: 'ArrowRight' });
+    expect(tab('wlan1').getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(tab('wlan1'));
+    await fireEvent.keyDown(tab('wlan1'), { key: 'End' });
+    expect(tab('eth0').getAttribute('aria-selected')).toBe('true');
+    await fireEvent.keyDown(tab('eth0'), { key: 'ArrowRight' });
+    expect(tab('wlan0').getAttribute('aria-selected')).toBe('true');
+    await fireEvent.keyDown(tab('wlan0'), { key: 'ArrowLeft' });
+    expect(tab('eth0').getAttribute('aria-selected')).toBe('true');
+    await fireEvent.keyDown(tab('eth0'), { key: 'Home' });
+    expect(tab('wlan0').getAttribute('aria-selected')).toBe('true');
+    await fireEvent.keyDown(tab('wlan0'), { key: 'a' });
+    expect(tab('wlan0').getAttribute('aria-selected')).toBe('true');
   });
 
   it('an answer from a service before N1 (no prefixes, no signal) shows the plain addresses', async () => {
@@ -83,29 +137,30 @@ describe('network page', () => {
         }
       }),
     );
-    expect(items('addresses-wlan0')).toBe('192.0.2.15 2001:db8::15');
+    expect(textOf('ipv4-wlan0')).toBe('192.0.2.15');
+    expect(textOf('ipv6-wlan0')).toBe('2001:db8::15');
     expect(textOf('signal-wlan0')).toContain(t.unavailableValue);
   });
 
-  it('hidden addresses: the count under the addresses, singular and plural, both languages; none: no note', async () => {
-    await open(metricsWith((m) => (m.network = structuredClone(hiddenAddresses))));
-    expect(textOf('hidden-wlan0')).toBe('2 IPv6-Adressen sind verborgen. Sie enthalten eine Hardwareadresse.');
-    expect(items('addresses-wlan0')).toBe('192.0.2.15/24 2001:db8::15/64');
-    expect(textOf('hidden-eth0')).toBe('Eine IPv6-Adresse ist verborgen. Sie enthält eine Hardwareadresse.');
-    expect(items('addresses-eth0')).toBe(t.netNoAddress);
+  it('hidden addresses and a hidden router: no note anywhere, the address itself never shown (D-C132)', async () => {
+    await open(
+      metricsWith((m) => {
+        m.network = structuredClone(hiddenAddresses);
+        m.routing = structuredClone(hiddenRouting);
+      }),
+    );
+    const page = screen.getByTestId('network-page').textContent ?? '';
+    expect(page).not.toMatch(/verborgen|Hardwareadresse/);
+    expect(textOf('route-ipv6')).toBe('Router über wlan0');
     setLang('en');
     await Promise.resolve();
-    expect(textOf('hidden-wlan0')).toBe('2 IPv6 addresses are hidden. They contain a hardware address.');
-    expect(textOf('hidden-eth0')).toBe('One IPv6 address is hidden. It contains a hardware address.');
-    cleanup();
-    setLang('de');
-    await open();
-    expect(screen.queryByTestId('hidden-wlan0')).toBeNull();
+    expect(screen.getByTestId('network-page').textContent ?? '').not.toMatch(/hidden|hardware address/i);
   });
 
   it('the servers behind a local resolver carry the sentence that they are used through it', async () => {
     await open(metricsWith((m) => (m.routing = structuredClone(behindStubRouting))));
-    expect(textOf('dns-servers')).toBe('198.51.100.53, 2001:db8:2::53 (genutzt über den Resolver auf dem Gerät)');
+    expect(textOf('dns-servers')).toBe('198.51.100.53 (genutzt über den Resolver auf dem Gerät)');
+    expect(textOf('dns-ipv6')).toBe('2001:db8:2::53');
     setLang('en');
     await Promise.resolve();
     expect(textOf('dns-servers')).toContain('used through the resolver on the device');
@@ -139,13 +194,100 @@ describe('network page', () => {
   });
 });
 
-describe('hidden-address note (task SF1)', () => {
-  const nic = (ipv6_hidden?: number) => ({ ...piMetrics.network[0]!, ipv6_hidden });
-  it('says nothing for zero or a service before SF1, the number otherwise', () => {
-    expect(hiddenNote(nic(0))).toBeNull();
-    expect(hiddenNote(nic(undefined))).toBeNull();
-    expect(hiddenNote(nic(1))).toBe(de['netHidden.one']);
-    expect(hiddenNote(nic(3))).toBe('3 IPv6-Adressen sind verborgen. Sie enthalten eine Hardwareadresse.');
+// ---- the card "Fernzugriff" (contract 11.1, D-C132) ----
+
+const tailscale = {
+  id: 'tailscale',
+  name_key: 'plg.tailscale.name',
+  state: 'active',
+  failures: 0,
+  host_software: ['tailscale'],
+  contributions: [{ point: 'section', page: 'network', view: 'network' }],
+  texts: { de: { 'plg.tailscale.name': 'Tailscale' }, en: { 'plg.tailscale.name': 'Tailscale' } },
+};
+
+/** The metrics, the plugin list and the providers, each from its own route. */
+function stubAll(providers: unknown, plugins: unknown[] = [tailscale], anyAvailable = true) {
+  const answer = (url: string): unknown => {
+    if (url.startsWith('/api/v1/plugins/connectivity')) return providers;
+    if (url.startsWith('/api/v1/plugins')) return { schema_version: 1, system: 'ok', any_available: anyAvailable, plugins };
+    return piMetrics;
+  };
+  const fn = vi.fn().mockImplementation(async (url: string) =>
+    providers === 'down' && url.startsWith('/api/v1/plugins/connectivity') ? new Response('{}', { status: 503 }) : new Response(JSON.stringify(answer(url))),
+  );
+  vi.stubGlobal('fetch', fn);
+  return fn;
+}
+
+async function openRemote(providers: unknown, plugins?: unknown[], anyAvailable?: boolean) {
+  const fn = stubAll(providers, plugins, anyAvailable);
+  await loadPlugins();
+  render(Network);
+  await screen.findByTestId('interfaces');
+  FakeEventSource.last.open();
+  return fn;
+}
+
+const provider = (over: Record<string, unknown> = {}) => ({
+  schema_version: 1,
+  providers: [{ id: 'tailscale', read: 'ok', state: 'connected', object_state: 'managed', addresses: ['fd7a:115c:a1e0::7', '100.64.0.7'], interface: 'tailscale0', network: 'example.net', stale: false, ...over }],
+});
+
+describe('remote access card', () => {
+  it('a connected provider: its name, the word, the IPv4 address with a copy button and the link to its sub-page', async () => {
+    const fn = await openRemote(provider());
+    const row = await screen.findByTestId('remote-tailscale');
+    await vi.waitFor(() => expect(within(row).getByText(de['remoteState.connected'])).toBeTruthy());
+    expect(within(row).getByText('Tailscale')).toBeTruthy();
+    expect(textOf('remote-address-tailscale')).toBe('100.64.0.7');
+    expect(within(row).getByRole('button', { name: 'fd7a:115c:a1e0::7 kopieren'.replace('fd7a:115c:a1e0::7', '100.64.0.7') })).toBeTruthy();
+    expect(screen.getByTestId('remote-details-tailscale').getAttribute('href')).toBe('#/network/tailscale');
+    // Asked once when the page opens; no timer.
+    const asked = () => fn.mock.calls.filter(([u]) => String(u).startsWith('/api/v1/plugins/connectivity')).length;
+    expect(asked()).toBe(1);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(asked()).toBe(1);
+  });
+
+  it('every other state has its word and the same link; an unread provider says Nicht lesbar', async () => {
+    for (const [over, word] of [
+      [{ state: 'needs_login', addresses: [] }, de['remoteState.needs_login']],
+      [{ state: 'not_installed', addresses: [] }, de['remoteState.not_installed']],
+      [{ state: 'stopped', addresses: [] }, de['remoteState.stopped']],
+      [{ state: 'error', addresses: [] }, de['remoteState.error']],
+      [{ read: 'unavailable', state: undefined, addresses: [] }, de['remoteState.unreadable']],
+    ] as const) {
+      await openRemote(provider(over));
+      const row = await screen.findByTestId('remote-tailscale');
+      await vi.waitFor(() => expect(within(row).getByText(word)).toBeTruthy());
+      expect(screen.queryByTestId('remote-address-tailscale')).toBeNull();
+      expect(screen.getByTestId('remote-details-tailscale')).toBeTruthy();
+      cleanup();
+      forgetPlugins();
+    }
+  });
+
+  it('no provider: one sentence and the link to the extensions; none when no plugin fits', async () => {
+    await openRemote({ schema_version: 1, providers: [] }, []);
+    expect((await screen.findByTestId('remote-none')).textContent).toBe(de.netRemoteNone);
+    expect(screen.getByRole('link', { name: de.netRemoteAdd }).getAttribute('href')).toBe('#/plugins');
+    cleanup();
+    forgetPlugins();
+    await openRemote('down', [], false);
+    expect((await screen.findByTestId('remote-none')).textContent).toBe(de.netRemoteNone);
+    expect(screen.queryByRole('link', { name: de.netRemoteAdd })).toBeNull();
+  });
+
+  it('refuses a provider answer of the wrong shape', async () => {
+    await openRemote({ schema_version: 1, providers: [{ id: 'tailscale', read: 'ok', state: 'flying', addresses: [], stale: false }] }, []);
+    expect(await screen.findByTestId('remote-none')).toBeTruthy();
+  });
+
+  it('the page itself shows no part of a plugin: the section is on the sub-page', async () => {
+    await openRemote(provider());
+    await screen.findByTestId('remote-tailscale');
+    expect(screen.queryByTestId('plg-frame-tailscale-section')).toBeNull();
   });
 });
 
