@@ -58,7 +58,11 @@ func (b *tailnetBroker) TailscaleShields(_ context.Context, down bool, grant, _ 
 	}
 	return brokerclient.CodeSuccess
 }
-func (b *tailnetBroker) calls() []string { b.mu.Lock(); defer b.mu.Unlock(); return slices.Clone(b.shields) }
+func (b *tailnetBroker) calls() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return slices.Clone(b.shields)
+}
 
 type tailnetRig struct {
 	b       *tailnetBroker
