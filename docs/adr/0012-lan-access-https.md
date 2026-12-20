@@ -324,3 +324,57 @@ Nothing of this is implemented; TR1 implements it. Nothing is Verified.
 **What TR1d must check on the device** (not verified): the real update with the LAN criteria through an own address, including the effect of `IPAddressAllow=` on a connection whose source and destination are the same LAN address, and the time the four requests take; a rollback by a broken LAN path (for example a release whose script has the wrong type) and `lan_untested` with the address taken away; the installer on a real terminal (`setpriv`, `openssl pkey`, `curl --cacert` with the self-signed certificate, `avahi-daemon` detection, the printed fingerprints against the three browsers' warnings); the 3-minute flow for LAN on, LAN off over an SSH tunnel and "new certificate" from a browser, and a reboot in the middle; that a connection with the old certificate is really ended by a new key; and the unit-forms dry run, which reports the new helper unit as refused by the preceding helper (D-C111).
 
 **TR1d-4 (device).** Observed on one device, class D, not Verified, with one failure (no audit entry for a rollback at start; fixed in TR1-FIX3, not yet observed on the device): [INSTALL.md](../INSTALL.md#results-on-the-reference-device-tr1d-4) and [AUTH.md](../AUTH.md#observations-on-the-reference-device-tr1d-4).
+
+## Amendment A6: reachability through the tailnet (G9.4, proposal)
+
+**A6 (G9.4 stop point 1, written 2026-12-20; proposal, not accepted).** [ADR 0016](0016-tailscale-plugin.md) T7 chose option (b): Oarfish itself listens on the tailnet, as a core function, after the plugin. This amendment is the design of that step. It changes nothing until the owner has decided the questions at its end; the code follows in G9.4 after that.
+
+**Facts it builds on.**
+
+- A LAN listener binds only addresses of physical interfaces in private ranges (N1 rule 1 and 2); `tailscale0` has no `device` entry, so today no listener and no certificate name exists for a tailnet address ([ADR 0016](0016-tailscale-plugin.md) T7, device observation).
+- The daemon runs with `--shields-up=true` and `--netfilter-mode=off` ([ADR 0016](0016-tailscale-plugin.md) T8): nothing on the tailnet reaches any port of the device, and the daemon adds no firewall rule.
+- The core reads the provider `network.connectivity` (`state`: state, object state, up to 4 addresses, interface) since D-C132 (pull request 120, not merged when this was written), and checks the answer with its own decoder.
+- `oarfish.service` has no `IPAddressAllow=`; the update helper's unit allows loopback and the private ranges of N1 only, and its health criteria (N9) use the loopback and one LAN address.
+
+**T-1. Which address is a tailnet address.** An address of the device on which a tailnet listener may open. All of: (1) it is one of the addresses in the last `state` answer of an active provider whose `state` is `connected`; (2) it lies in `100.64.0.0/10` or `fd7a:115c:a1e0::/48`; (3) `/proc` shows it on the interface that the same answer names (`if_inet6` for IPv6; for IPv4 the rule 5 of N1, the most specific connected network, on that interface); (4) it is not a LAN address. The provider is asked when the service starts with the setting on, when the setting is switched on, when the plugin list changes and every 5 minutes; the addresses in `/proc` are read every 30 s with the LAN addresses, so a vanished address closes its listener within 30 s. *Estimate:* one provider answer every 5 minutes, kept by the host for its minimum age; no measurable idle CPU.
+
+**T-2. The listener.** The supervisor of N1 opens one HTTPS socket on port 8484 per tailnet address, with the same certificate, the same TLS rules (N5), the same connection bounds (N7 item 7) and the same handler. A tailnet listener **closes before TLS** every connection whose source is not in `100.64.0.0/10` or `fd7a:115c:a1e0::/48`. No wildcard socket, no plain listener, and no tailnet listener without a loaded certificate (ORB-SEC-011). A request over it is marked as coming over the tailnet; the page shows that path like a LAN path.
+
+**T-3. The certificate.** The certificate of N3 names the tailnet addresses too, under the same renewal rules (at most one renewal per 10 minutes, kept key, two fingerprints). Consequence the person sees: switching tailnet access on renews the certificate once, so the browser warning comes again on the LAN as well; the key fingerprint stays the same. The node's DNS name of the tailnet (`<label>.<tailnet>.ts.net`) is **not** named in G9.4: it is data of the daemon, the device cannot resolve it (`--accept-dns=false`, ADR 0016 T8), and it would put the tailnet's name into a certificate that every LAN browser sees.
+
+**T-4. Sign-in, lanes and the loopback assumptions.** Unchanged in kind: the sign-in, CSRF, the Host and Origin checks per listener (N5), the administration mode and its grant (ORB-TS-009: the tailnet is a network, not an identity). The lanes of N6 count a tailnet source like a LAN source: L2 per source, in the same global bound as the LAN, so a busy tailnet cannot lock out a known browser (L1), a session (L4) or loopback (L3). The twelve answers of N7 treat a tailnet request like a LAN request; `/healthz` over the tailnet answers like over the LAN, `/readyz` stays loopback only.
+
+**T-5. The setting `tailnet_access`.** A new key of `settings.json` (schema 4), values `on` and `off`, default **off**, also after an update and when the plugin is installed. It is offered only while the plugin is active and its daemon is `managed` (set up or taken over by Oarfish): Oarfish does not change the flags of a daemon it only uses (`in_use`, ADR 0016 T5). Changing it needs the administration mode and follows N8: commit-confirmed with 3 minutes, a pending record that a restart rolls back, the audit target `settings/tailnet`. "On" may be confirmed over any path; "off" is offered and confirmed only in a session that did not arrive over the tailnet. With the setting on and the provider not connected, nothing listens and the page says why.
+
+**T-6. The daemon's side (owner question E1).** For a connection from the tailnet to reach port 8484, the daemon must let it in. Two ways exist:
+
+| | (i) `shields-up` follows the setting, `netfilter-mode=off` stays (recommended) | (ii) `netfilter-mode=on` |
+|---|---|---|
+| What changes | The fixed argument list of `up` gets a second form with `--shields-up=false`, used only while `tailnet_access` is on; off and on are a new `up` with the same fixed list otherwise | The daemon writes its own firewall chains: it accepts everything on `tailscale0` and drops spoofed tailnet sources on other interfaces |
+| Firewall of the device | Untouched by Oarfish and by the daemon | Changed by the daemon, outside Oarfish's catalogue; ORB-NET-005 needs the dialog to name it, and it can bypass a firewall the person set up (UFW) |
+| What else is reachable from the tailnet | Every service of the device that listens on all addresses, for example SSH on port 22 | The same, because the accept rule is for the whole interface |
+| A host firewall that blocks `tailscale0` (UFW by default on Ubuntu when enabled) | Blocks port 8484 too; nobody can confirm over the tailnet, so the change is taken back after 3 minutes and the page says that a firewall of the device may block it | Bypassed |
+| Undo | `tailnet_access` off, or "Trennen", or the rollback: `up` with `--shields-up=true` | Chains stay until `down` or the daemon's cleanup |
+
+**Recommendation (i).** Oarfish changes no firewall, the daemon changes none either, and the person's firewall keeps the last word. Neither way limits the tailnet to port 8484; that limit belongs in the tailnet's own access rules, which the person controls. The dialog before "on" says so plainly:
+
+> Geräte in Ihrem Tailnet erreichen Oarfish dann unter https://100.x.y.z:8484. Die Anmeldung bleibt nötig. Auch andere Dienste dieses Geräts, die auf allen Adressen lauschen, zum Beispiel SSH, sind dann aus Ihrem Tailnet erreichbar. Beschränken können Sie das in den Zugriffsregeln Ihres Tailnets. Bestätigen Sie die Änderung innerhalb von 3 Minuten über die neue Adresse oder hier, sonst nimmt Oarfish sie zurück.
+
+The host inventory (ADR 0015 P10 H1) already names an active firewall; when it names one, the dialog adds: "Auf diesem Gerät ist eine Firewall aktiv. Sie kann den Zugriff aus dem Tailnet blockieren."
+
+**T-7. What this costs in the privileged parts.** The second form of the argument list is a new fixed vector in the worker (`tailscale.up` with a closed parameter `shields`, `up` or `down`; no free argument) and one more row in the broker's catalogue. Both are in the signed component set, so G9.4 needs **component set 7**, signed offline by the owner. The core part (T-1 to T-5) needs no root.
+
+**T-8. Update health.** The helper's criteria (N9) do not use the tailnet path, and its unit's `IPAddressAllow=` is not widened: an update never depends on the tailnet, and a broken tailnet path does not roll back an update. The service lists the tailnet addresses in `/healthz` on loopback under a new member `tailnet`, which the helper ignores.
+
+**T-9. Not in G9.4.** The vendor's `serve` and `funnel`, any access from the internet, a DNS name in the certificate, a tailnet listener on a daemon that Oarfish does not manage, a firewall rule written by Oarfish, the exit node (G9.5).
+
+**Tests the code must bring (class C).** The address rule of T-1 with fixtures (a tailnet address on another interface, outside the ranges, not in the provider's answer, the provider not connected); the source filter before TLS; the certificate names with and without tailnet; the setting with commit-confirmed, rollback at start, "off" refused over the tailnet; the worker's two vectors and the refusal of any other value; the dialog texts in both languages.
+
+**What only a device can show (class D, owner's devices; not verified).** On the Raspberry Pi Zero 2 W with Raspberry Pi OS and on the Raspberry Pi 5 with Ubuntu, each with a second device in a test tailnet: sign-in over `https://<tailnet address>:8484` works and the administration mode is needed as on the LAN; the certificate warning names the tailnet address; confirming over the tailnet keeps the change, not confirming takes it back after 3 minutes and closes the listener; "Trennen" while signed in over the tailnet cuts the session and the LAN path still works; SSH from the tailnet is reachable exactly while the setting is on (to see that the dialog is right); on Ubuntu with UFW enabled the change is taken back and the page names the firewall; an update with the setting on commits; `nft list ruleset` and `iptables -S` are the same before and after.
+
+**Owner questions (draft decisions; the code starts after the answers).**
+
+- **E1.** The daemon's side: (i) `shields-up` follows the setting, no firewall change (recommended), (ii) `netfilter-mode=on`, or (iii) cut G9.4 to after the MVP (then D-C70 item 5 and UC-05 are amended, ADR 0016 T7).
+- **E2.** The certificate names the tailnet addresses, and the browser warning comes once more on the LAN after switching on (recommended), or a second certificate only for the tailnet (two fingerprints, rejected in N3).
+- **E3.** The setting is offered only for a `managed` daemon (recommended), or also for `in_use` (Oarfish would change the flags of a daemon it did not set up).
+- **E4.** G9.4 ships with component set 7 in its own release (recommended), or waits for the next set.

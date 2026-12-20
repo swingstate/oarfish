@@ -653,3 +653,7 @@ Routes: `POST /api/v1/plugins/use` takes `adopt`; `POST /api/v1/plugins/package`
 | `tailscale0` had no IPv4 address and the state "Unbekannt" | The interface has no connected route; a tunnel reports `unknown` | The service asks for the address of an interface without one (ioctl `SIOCGIFADDR`, no netlink) and shows it when the kernel lists it as local; `unknown` with a carrier is shown as up |
 | A Tailscale removed by hand stayed listed | The cached list of unit files (up to 30 minutes) | A unit that only that list names counts only while its file exists |
 
+
+## Amendment A4: G9.4 stop point 1 (proposal)
+
+**A4 (written 2026-12-20; proposal, not accepted).** The design of T7 (b) is [ADR 0012 A6](0012-lan-access-https.md#amendment-a6-reachability-through-the-tailnet-g94-proposal). For this ADR it proposes: in T8 the row `--shields-up` becomes "**On**, and off only while the setting `tailnet_access` is on (ADR 0012 A6 T-6, owner question E1)"; `--netfilter-mode` stays `off`; the worker gets the closed parameter `shields` for `tailscale.up` and the broker one catalogue row, which needs component set 7. The tailnet's access rules stay the person's. Nothing here is built until the owner has answered E1 to E4.
