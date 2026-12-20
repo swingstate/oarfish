@@ -27,6 +27,8 @@ import (
 	"time"
 
 	"github.com/swingstate/oarfish/backend/internal/securefile"
+
+	"github.com/swingstate/oarfish/backend/internal/lanaddr"
 )
 
 // Values of ADR 0012 N3.
@@ -219,7 +221,10 @@ func (m *Manager) Check(names Names) (renewed bool, err error) {
 		current[a.Unmap()] = true
 	}
 	for a := range m.present {
-		if _, known := m.gone[a]; !current[a] && !known {
+		// A tailnet address is not remembered: it is named only while
+		// tailnet access is on (ADR 0012 A6 T-3), and the file keeps private
+		// addresses only.
+		if _, known := m.gone[a]; !current[a] && !known && !lanaddr.IsTailnet(a) {
 			m.gone[a] = now // it was a LAN address until now
 		}
 	}

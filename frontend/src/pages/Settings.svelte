@@ -22,6 +22,7 @@
     lanUrl,
     newCertificate,
     setLan,
+    setTailnet,
     setUpdateNotice,
     type About,
     type ChangeKind,
@@ -43,7 +44,10 @@
 
   let busy = $state(false);
   let confirmCert = $state(false);
+  let confirmTailnet = $state(false);
   let message = $state<{ text: string; tone: Tone; seq: number } | null>(null);
+  // The card whose action the message answers.
+  let messageCard = $state<'lan' | 'tailnet'>('lan');
   let noticeMessage = $state<{ text: string; seq: number } | null>(null);
   let seq = 0;
 
@@ -106,11 +110,13 @@
     if (busy) return;
     busy = true;
     message = null;
+    messageCard = kind === 'tailnet_on' || (kind === 'confirm' && pending?.kind === 'tailnet_on') ? 'tailnet' : 'lan';
     const r = await withAdmin(action, (x) => !x.ok && x.code === 'admin_required');
     if (!alive) return;
     busy = false;
     if (r === null) return;
     confirmCert = false;
+    confirmTailnet = false;
     if (r.ok) {
       adopt(r.view);
       if (kind === 'confirm') say(t.setConfirmed, 'success');
@@ -149,7 +155,20 @@
     else clearUpdateNotice();
   }
 
-  const kindText = (k: ChangeKind): string => (k === 'lan_on' ? t.setKindLanOn : k === 'lan_off' ? t.setKindLanOff : t.setKindCertificate);
+  const kindText = (k: ChangeKind): string =>
+    k === 'lan_on' ? t.setKindLanOn : k === 'lan_off' ? t.setKindLanOff : k === 'tailnet_on' ? t.setKindTailnetOn : t.setKindCertificate;
+
+  // Access through the tailnet (ADR 0012 A6): why it cannot be switched on.
+  const tailnet = $derived(view?.tailnet ?? null);
+  const tailnetBlocked = $derived(
+    tailnet === null || tailnet.state === 'on'
+      ? ''
+      : view?.lan !== 'on'
+        ? t.setTailnetReasonLan
+        : tailnet.reason
+          ? t[`setTailnetReason_${tailnet.reason}`]
+          : '',
+  );
 
   const aboutItems = $derived<KeyValueItem[]>(
     about
@@ -176,6 +195,20 @@
 
 <!-- A line may break after a colon, never inside a pair; the text stays one string. -->
 {#snippet fingerprint(hex: string)}{#each colonHex(hex).split(':') as pair, i}{#if i > 0}:<wbr />{/if}{pair}{/each}{/snippet}
+
+{#snippet pendingBlock(p: NonNullable<SettingsView['pending']>)}
+  <div class="block pending" data-testid="pending">
+    <h3>{fmt('setPendingHeading', { change: kindText(p.kind) })}</h3>
+    <p data-testid="countdown">{fmt('setPendingSeconds', { seconds: secondsLeft })}</p>
+    <p>{t.setPendingRule}</p>
+    {#if p.kind === 'certificate'}<p>{t.setCertCompare}</p>{/if}
+    {#if canConfirm}
+      <div><button type="button" class="primary" disabled={busy} onclick={() => void run(() => confirmChange(), 'confirm')}>{t.setConfirm}</button></div>
+    {:else}
+      <p data-testid="confirm-path">{t.setConfirmElsewhere}</p>
+    {/if}
+  </div>
+{/snippet}
 
 <PageHeader title={t.settingsTitle} />
 
@@ -227,18 +260,8 @@
           {/if}
         {/if}
 
-        {#if pending}
-          <div class="block pending" data-testid="pending">
-            <h3>{fmt('setPendingHeading', { change: kindText(pending.kind) })}</h3>
-            <p data-testid="countdown">{fmt('setPendingSeconds', { seconds: secondsLeft })}</p>
-            <p>{t.setPendingRule}</p>
-            {#if pending.kind === 'certificate'}<p>{t.setCertCompare}</p>{/if}
-            {#if canConfirm}
-              <div><button type="button" class="primary" disabled={busy} onclick={() => void run(() => confirmChange(), 'confirm')}>{t.setConfirm}</button></div>
-            {:else}
-              <p data-testid="confirm-path">{t.setConfirmElsewhere}</p>
-            {/if}
-          </div>
+        {#if pending && pending.kind !== 'tailnet_on'}
+          {@render pendingBlock(pending)}
         {:else if view.lan === 'off'}
           <p class="secondary">{t.setLanOffHint}</p>
           <div><button type="button" disabled={busy} onclick={() => void run(() => setLan(true), 'lan_on')}>{t.setLanSwitchOn}</button></div>
@@ -251,7 +274,7 @@
               <button type="button" disabled={busy} onclick={() => (confirmCert = false)}>{t.setCancel}</button>
             </div>
           </div>
-        {:else}
+        {:else if !pending}
           <div class="actions">
             {#if view.lan_off_available}
               <button type="button" disabled={busy} onclick={() => void run(() => setLan(false), 'lan_off')}>{t.setLanSwitchOff}</button>
@@ -261,11 +284,59 @@
           {#if !view.lan_off_available}<p class="secondary" data-testid="lan-off-path">{t.setLanOffPath}</p>{/if}
         {/if}
 
-        {#if message}
+        {#if message && messageCard === 'lan'}
           {#key message.seq}<FormMessage tone={message.tone} testid="lan-message"><p>{message.text}</p></FormMessage>{/key}
         {/if}
       {/if}
     </Card>
+
+    {#if view && tailnet}
+      <Card id="tailnet" title={t.setTailnetHeading} icon="network" data-testid="tailnet-card">
+        <p class="line">
+          <span>{t.setTailnetState}</span>
+          <Badge tone={tailnet.state === 'on' ? 'success' : 'neutral'}>{tailnet.state === 'on' ? t.setOn : t.setOff}</Badge>
+        </p>
+        {#if tailnet.state === 'on'}
+          <ul data-testid="tailnet-addresses">
+            {#each tailnet.addresses as address (address)}
+              <li class="num">{lanUrl(address)}</li>
+            {:else}
+              <li class="secondary">{t.setTailnetNoAddress}</li>
+            {/each}
+          </ul>
+        {/if}
+        {#if pending?.kind === 'tailnet_on'}
+          {@render pendingBlock(pending)}
+        {:else if tailnet.state === 'on'}
+          {#if tailnet.off_available}
+            <div><button type="button" disabled={busy || pending !== null} onclick={() => void run(() => setTailnet(false), 'tailnet_on')}>{t.setTailnetSwitchOff}</button></div>
+          {:else}
+            <p class="secondary" data-testid="tailnet-off-path">{t.setTailnetOffPath}</p>
+          {/if}
+        {:else if tailnetBlocked}
+          <p class="secondary">{t.setTailnetHint}</p>
+          <p class="secondary" data-testid="tailnet-reason">{tailnetBlocked}</p>
+        {:else if confirmTailnet}
+          <div class="block pending" data-testid="tailnet-confirm">
+            <p>{t.setTailnetHint}</p>
+            <p>{t.setTailnetWarning}</p>
+            <p>{t.setTailnetCert}</p>
+            <p>{t.setTailnetFirewall}</p>
+            <p>{t.setTailnetConfirmHint}</p>
+            <div class="actions">
+              <button type="button" class="primary" disabled={busy} onclick={() => void run(() => setTailnet(true), 'tailnet_on')}>{t.setTailnetSwitchOn}</button>
+              <button type="button" disabled={busy} onclick={() => (confirmTailnet = false)}>{t.setCancel}</button>
+            </div>
+          </div>
+        {:else}
+          <p class="secondary">{t.setTailnetHint}</p>
+          <div><button type="button" disabled={busy || pending !== null} onclick={() => (confirmTailnet = true)}>{t.setTailnetSwitchOn}</button></div>
+        {/if}
+        {#if message && messageCard === 'tailnet'}
+          {#key message.seq}<FormMessage tone={message.tone} testid="tailnet-message"><p>{message.text}</p></FormMessage>{/key}
+        {/if}
+      </Card>
+    {/if}
 
     <Card id="appearance" title={t.themeHeading} icon="settings">
       <div class="setting">

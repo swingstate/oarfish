@@ -293,3 +293,53 @@ func FuzzRead(f *testing.F) {
 		}
 	})
 }
+
+// ADR 0012 A6 T-1: a tailnet address is in a tailnet range, held by the device
+// now (IPv6 on an interface that is not physical), and not a LAN address. The
+// candidates come from the daemon and are input.
+func TestTailnet(t *testing.T) {
+	m := base()
+	iface(m, "eth0", true, false)
+	iface(m, "tun0", false, false)
+	m["proc/net/fib_trie"] = &fstest.MapFile{Data: []byte(fibTrie("10.0.0.5", "100.64.0.7", "100.64.0.9"))}
+	m["proc/net/route"] = &fstest.MapFile{Data: []byte(route([3]string{"eth0", net10, mask8}))}
+	m["proc/net/if_inet6"] = &fstest.MapFile{Data: []byte(
+		inet6("fd7a:115c:a1e0::7", "tun0", 0, 0) +
+			inet6("fd7a:115c:a1e0::8", "eth0", 0, 0) +
+			inet6("fd7a:115c:a1e0::9", "tun0", 0, 0x40))} // tentative
+	cands := []netip.Addr{
+		netip.MustParseAddr("100.64.0.7"),        // kept
+		netip.MustParseAddr("100.64.0.8"),        // not held by the device
+		netip.MustParseAddr("10.0.0.5"),          // a LAN address, outside the ranges
+		netip.MustParseAddr("100.128.0.1"),       // outside 100.64.0.0/10
+		netip.MustParseAddr("fd7a:115c:a1e0::7"), // kept
+		netip.MustParseAddr("fd7a:115c:a1e0::8"), // on a physical interface
+		netip.MustParseAddr("fd7a:115c:a1e0::9"), // tentative
+		netip.MustParseAddr("fd7a:115c:a1e1::7"), // outside the /48
+		netip.MustParseAddr("::ffff:100.64.0.7"), // mapped: the same address once
+	}
+	got := Reader{FS: m}.Tailnet(cands)
+	want := []string{"100.64.0.7", "fd7a:115c:a1e0::7"}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for _, w := range want {
+		if !has(got, w) {
+			t.Errorf("missing %s in %v", w, got)
+		}
+	}
+	if got := (Reader{FS: fstest.MapFS{}}).Tailnet(cands); len(got) != 0 {
+		t.Errorf("without files: %v", got)
+	}
+}
+
+func TestIsTailnet(t *testing.T) {
+	for s, want := range map[string]bool{
+		"100.64.0.0": true, "100.127.255.255": true, "100.63.255.255": false, "100.128.0.0": false,
+		"fd7a:115c:a1e0::1": true, "fd7a:115c:a1e1::1": false, "192.168.1.1": false, "::ffff:100.64.0.1": true,
+	} {
+		if got := IsTailnet(netip.MustParseAddr(s)); got != want {
+			t.Errorf("%s: %v", s, got)
+		}
+	}
+}

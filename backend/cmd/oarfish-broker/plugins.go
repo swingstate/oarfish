@@ -223,7 +223,7 @@ func capabilityOf(r request) string {
 	case opTailscaleStatus, opTailscaleUse:
 		// The use is confirmed in order to read: it grants no more than that.
 		return capTailscaleRead
-	case opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscaleAdopt:
+	case opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscaleAdopt, opTailscaleShieldsDown, opTailscaleShieldsUp:
 		return capTailscaleControl
 	case opTailscalePlan, opTailscaleInstall:
 		return capPackageInstall

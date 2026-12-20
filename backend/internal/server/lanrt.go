@@ -77,6 +77,28 @@ func (rt *LANRuntime) stopLocked() {
 	rt.lan, rt.cancel = nil, nil
 }
 
+// Sync makes the listeners follow at once, for example after the tailnet
+// addresses changed (ADR 0012 A6). Nothing while LAN access is off.
+func (rt *LANRuntime) Sync() {
+	rt.mu.Lock()
+	l := rt.lan
+	rt.mu.Unlock()
+	if l != nil {
+		l.Sync()
+	}
+}
+
+// TailnetAddresses are the tailnet addresses with an open listener.
+func (rt *LANRuntime) TailnetAddresses() []string {
+	rt.mu.Lock()
+	l := rt.lan
+	rt.mu.Unlock()
+	if l == nil {
+		return []string{}
+	}
+	return l.TailnetAddresses()
+}
+
 // Status is the `lan` member of /healthz.
 func (rt *LANRuntime) Status() LANStatus {
 	rt.mu.Lock()

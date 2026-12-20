@@ -653,3 +653,7 @@ Routes: `POST /api/v1/plugins/use` takes `adopt`; `POST /api/v1/plugins/package`
 | `tailscale0` had no IPv4 address and the state "Unbekannt" | The interface has no connected route; a tunnel reports `unknown` | The service asks for the address of an interface without one (ioctl `SIOCGIFADDR`, no netlink) and shows it when the kernel lists it as local; `unknown` with a carrier is shown as up |
 | A Tailscale removed by hand stayed listed | The cached list of unit files (up to 30 minutes) | A unit that only that list names counts only while its file exists |
 
+
+## Amendment A4: G9.4 (reachability through the tailnet)
+
+**A4 (written 2026-12-20; accepted 2026-12-20 with the owner's answers, D-C133).** The design of T7 (b) is [ADR 0012 A6](0012-lan-access-https.md#amendment-a6-reachability-through-the-tailnet-g94). For this ADR: in T8 the row `--shields-up` becomes "**On**, and off only while the setting `tailnet_access` is on"; `--netfilter-mode` stays `off`. The broker keeps the shield of a `managed` daemon in a marker file of its own and has two new operations, `tailscale.shields_down` (with the grant) and `tailscale.shields_up` (the core's own); `login_start` and `up` of a `managed` daemon use the kept value. These parts are in the next component set (owner answer E4). The tailnet's access rules stay the person's.

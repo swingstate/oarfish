@@ -392,7 +392,7 @@ The plugin host runs in the service; [ADR 0015 A5](adr/0015-plugin-system.md#ame
 
 ## Settings page and its scenario mode (SET1)
 
-`?mock=settings-<name>` before `#/settings`, with `<name>` one of `off`, `on`, `from-lan`, `pending`, `rolled-back`. `src/dev/settingsMock.ts` answers every request of the page from `lib/settings.fixtures.ts`; a change answers with the state it started with. Development server only, with the same build check as the other scenario modes.
+`?mock=settings-<name>` before `#/settings`, with `<name>` one of `off`, `on`, `from-lan`, `pending`, `rolled-back`, and since G9.4 `tailnet-off`, `tailnet-on`, `tailnet-pending`, `tailnet-later`. `src/dev/settingsMock.ts` answers every request of the page from `lib/settings.fixtures.ts`; a change answers with the state it started with. Development server only, with the same build check as the other scenario modes.
 
 ## Activity page and its scenario mode (Gate G7, step G7.4)
 

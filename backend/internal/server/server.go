@@ -34,6 +34,7 @@ type config struct {
 	admin        AdminMode
 	lan          func() LANStatus
 	lanInfo      func() LANInfo
+	tailnetInfo  func(*http.Request) TailnetInfo
 	about        *AboutConfig
 	settings     SettingsControl
 	plugins      PluginHost

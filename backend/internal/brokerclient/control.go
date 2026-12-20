@@ -58,3 +58,49 @@ func (c *Client) TailscaleControl(ctx context.Context, action TailscaleAction, g
 	}
 	return got
 }
+
+// The two operations of the kept shield (ADR 0012 A6 T-7). An older broker
+// does not have them: Status lists the operations of the broker that runs.
+const (
+	OpTailscaleShieldsDown = "tailscale.shields_down"
+	OpTailscaleShieldsUp   = "tailscale.shields_up"
+)
+
+// TailscaleShields sends tailscale.shields_down with the grant of the
+// administration mode, or tailscale.shields_up, which is the core's own and
+// carries no grant.
+func (c *Client) TailscaleShields(ctx context.Context, down bool, grant, cid string) Code {
+	if !validCorrelationID(cid) || down && !ValidGrant(grant) {
+		return CodeInternal
+	}
+	var b []byte
+	var ok bool
+	if down {
+		b, ok = line(struct {
+			head
+			Grant  string `json:"grant"`
+			Plugin string `json:"plugin"`
+		}{head{protocolVersion, OpTailscaleShieldsDown, cid}, grant, tailscalePlugin})
+	} else {
+		b, ok = line(struct {
+			head
+			Plugin string `json:"plugin"`
+		}{head{protocolVersion, OpTailscaleShieldsUp, cid}, tailscalePlugin})
+	}
+	if !ok {
+		return CodeInternal
+	}
+	raw, code := c.exchange(ctx, PluginDeadline, b)
+	if code != "" {
+		return code
+	}
+	m, ok := strictMembers(raw, []string{"v", "code", "retry_after_s"})
+	if !ok || string(m["v"]) != "1" {
+		return CodeInternal
+	}
+	got, ok := codeIn(m, tailscaleCodeSet)
+	if !ok {
+		return CodeInternal
+	}
+	return got
+}

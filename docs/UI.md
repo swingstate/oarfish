@@ -648,7 +648,8 @@ Every step that changes something needs the administration mode. A refusal shows
 - **Waiting change.** The seconds left (counted down in the page, not announced every second), the rule "taken back after 3 minutes", and "Änderung bestätigen". A waiting LAN off has no button in a session from the local network. When the time is over the page reads the state once. No other change is offered while one waits.
 - **New certificate.** A confirmation first, which says that the browser will warn again. From the local network the request ends its own connection, so its answer can be lost; the page then says to reload and confirm within 3 minutes. While the change waits, the new fingerprints are shown with the sentence to compare them. A comparison made over the very connection that is being checked does not prove its origin.
 - **Rolled-back change.** Kind and time, with "Hinweis schließen".
-- **Refusals.** One sentence each (`lib/settingsErrors.ts`): `path_required`, `change_pending`, `nothing_pending`, `already_in_state`, `lan_off`, `admin_required`, `apply_failed`, `io_error`, `settings_unavailable`, no answer, unknown. After a refusal the state is read again.
+- **Refusals.** One sentence each (`lib/settingsErrors.ts`): `path_required`, `change_pending`, `nothing_pending`, `already_in_state`, `lan_off`, `admin_required`, `apply_failed`, `io_error`, `settings_unavailable`, `tailnet_on`, `tailnet_unavailable` (G9.4), no answer, unknown. After a refusal the state is read again.
+- **Access through the tailnet (G9.4, [ADR 0012 A6](adr/0012-lan-access-https.md#amendment-a6-reachability-through-the-tailnet-g94)).** A card "Zugriff über Tailnet", only when the settings answer has the member `tailnet` (a service before G9.4 has none). Off by default. While it cannot be switched on the card says why in one sentence (LAN access off, the system parts of Oarfish before the next component set, the extension Tailscale not active, a Tailscale that Oarfish did not set up, not connected) and offers no button. "Zugriff über Tailnet einschalten" first shows the confirmation of A6 T-6 (SSH and other services become reachable from the tailnet, the access rules of the tailnet limit that, the certificate warning comes once more, a firewall of the device can block it, confirm within 3 minutes); the change then waits in this card like any other. On, the card lists the tailnet addresses as `https://<address>:8484`. Off is sent at once without a confirmation and is not offered in a session that came over the tailnet. A refusal is shown in this card; `tailnet_on` (LAN off while it is on) in the LAN card.
 - **Appearance.** The card "Darstellung" with `ThemeChoice` (VR1a, see [Theme choice](#theme-choice-vr1a)); the choice stays in the browser.
 - **Language.** The `LanguageSwitch`; the choice stays in the browser (D-C77).
 - **Update notice.** One checkbox, stored on the device (default on, D-C119), no administration mode. While it is on, the app asks the notice route once when it opens; the service asks GitHub at most once in 24 hours (ADR 0010 A11.1). The Update page shows the time of the last check.
@@ -1367,6 +1368,26 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `setKindLanOn` | Zugriff eingeschaltet | access switched on |
 | `setKindLanOff` | Zugriff ausgeschaltet | access switched off |
 | `setKindCertificate` | neues Zertifikat | new certificate |
+| `setTailnetHeading` | Zugriff über Tailnet | Access through the tailnet |
+| `setTailnetState` | Erreichbar aus Ihrem Tailnet | Reachable from your tailnet |
+| `setTailnetHint` | Geräte in Ihrem Tailnet erreichen Oarfish dann über die Tailnet-Adresse dieses Geräts. Die Anmeldung bleibt nötig. | Devices in your tailnet then reach Oarfish at the tailnet address of this device. Signing in is still needed. |
+| `setTailnetSwitchOn` | Zugriff über Tailnet einschalten | Switch tailnet access on |
+| `setTailnetSwitchOff` | Zugriff über Tailnet ausschalten | Switch tailnet access off |
+| `setTailnetWarning` | Auch andere Dienste dieses Geräts, die auf allen Adressen lauschen, zum Beispiel SSH, sind dann aus Ihrem Tailnet erreichbar. Beschränken können Sie das in den Zugriffsregeln Ihres Tailnets. | Other services that listen on all addresses, for example SSH, can then be reached from your tailnet too. You can limit that in the access rules of your tailnet. |
+| `setTailnetCert` | Das Zertifikat bekommt die Tailnet-Adresse dazu. Der Browser warnt danach einmal erneut, auch im lokalen Netz. | The certificate gets the tailnet address too. The browser then warns once more, on the local network as well. |
+| `setTailnetFirewall` | Eine Firewall auf dem Gerät kann den Zugriff blockieren. Dann nimmt Oarfish die Änderung nach 3 Minuten zurück. | A firewall on the device can block the access. Oarfish then takes the change back after 3 minutes. |
+| `setTailnetConfirmHint` | Bestätigen Sie die Änderung innerhalb von 3 Minuten über die neue Adresse oder hier, sonst nimmt Oarfish sie zurück. | Confirm the change within 3 minutes over the new address or here, or Oarfish takes it back. |
+| `setTailnetOffPath` | Ausschalten geht nicht über das Tailnet, weil die Verbindung sonst endet. Nutzen Sie das lokale Netz. | Switching off does not work over the tailnet, because the connection would end. Use the local network. |
+| `setTailnetNoAddress` | Zurzeit keine Tailnet-Adresse. Prüfen Sie die Verbindung von Tailscale. | No tailnet address at the moment. Check the connection of Tailscale. |
+| `setTailnetReasonLan` | Schalten Sie zuerst den Zugriff aus dem lokalen Netz ein. | Switch access from the local network on first. |
+| `setTailnetReason_broker_unavailable` | Der Systemdienst von Oarfish antwortet gerade nicht. | The system service of Oarfish does not answer at the moment. |
+| `setTailnetReason_needs_component_set` | Das kommt mit dem nächsten Update der Systemteile von Oarfish. | This comes with the next update of the system parts of Oarfish. |
+| `setTailnetReason_plugin_inactive` | Die Erweiterung Tailscale ist nicht aktiv. | The extension Tailscale is not active. |
+| `setTailnetReason_not_managed` | Nur für ein Tailscale, das Oarfish eingerichtet hat. | Only for a Tailscale that Oarfish set up. |
+| `setTailnetReason_not_connected` | Tailscale ist nicht verbunden. | Tailscale is not connected. |
+| `setKindTailnetOn` | Zugriff über Tailnet eingeschaltet | tailnet access switched on |
+| `setErrTailnetOn` | Schalten Sie zuerst den Zugriff über Tailnet aus. | Switch access through the tailnet off first. |
+| `setErrTailnetUnavailable` | Der Zugriff über Tailnet lässt sich gerade nicht einschalten. | Access through the tailnet cannot be switched on at the moment. |
 | `setLangHint` | Die Wahl wird in diesem Browser gespeichert. | The choice is kept in this browser. |
 | `setNoticeHeading` | Update-Hinweis | Update notice |
 | `setNoticeSwitch` | Auf neue Versionen hinweisen | Tell me about new versions |

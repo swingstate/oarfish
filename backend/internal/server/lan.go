@@ -50,6 +50,11 @@ type LANConfig struct {
 	// AllowBind is the last check before a socket is bound: the address must be
 	// one of the private ranges. Tests replace it to bind on loopback.
 	AllowBind func(netip.Addr) bool
+	// Tailnet gives the tailnet addresses on which a listener may open now
+	// (ADR 0012 A6 T-1), or none; nil is none. AllowTailnetBind is its last
+	// check before a socket is bound: a tailnet range. Tests replace both.
+	Tailnet          func() []netip.Addr
+	AllowTailnetBind func(netip.Addr) bool
 	// Log receives short messages without addresses of other devices.
 	Log func(msg string, args ...any)
 }
@@ -64,14 +69,16 @@ type LAN struct {
 	cfg  LANConfig
 	host atomic.Value // string: the label of the host name
 
-	mu   sync.Mutex
-	open map[netip.Addr]*lanSocket
-	last lanaddr.Snapshot
+	mu       sync.Mutex
+	open     map[netip.Addr]*lanSocket
+	last     lanaddr.Snapshot
+	lastTail []netip.Addr
 }
 
 type lanSocket struct {
-	srv *http.Server
-	ln  net.Listener
+	srv     *http.Server
+	ln      net.Listener
+	tailnet bool
 }
 
 // NewLAN returns a supervisor; Run or Sync starts it.
@@ -90,6 +97,9 @@ func NewLAN(cfg LANConfig) *LAN {
 	}
 	if cfg.AllowBind == nil {
 		cfg.AllowBind = func(a netip.Addr) bool { return lanaddr.IsPrivate(a) }
+	}
+	if cfg.AllowTailnetBind == nil {
+		cfg.AllowTailnetBind = lanaddr.IsTailnet
 	}
 	if cfg.Log == nil {
 		cfg.Log = func(string, ...any) {}
@@ -124,16 +134,36 @@ func (l *LAN) Sync() {
 	l.host.Store(snap.Hostname)
 	l.cfg.Gate.SetOwn(snap.Own)
 
+	// The tailnet addresses (ADR 0012 A6): never a LAN address, always in a
+	// tailnet range.
+	lan := map[netip.Addr]bool{}
+	for _, a := range snap.LAN {
+		lan[a] = true
+	}
+	var tail []netip.Addr
+	if l.cfg.Tailnet != nil {
+		for _, a := range l.cfg.Tailnet() {
+			if !lan[a] && l.cfg.AllowTailnetBind(a) {
+				tail = append(tail, a)
+			}
+		}
+	}
+
 	// The certificate first: a listener exists only with a loaded certificate.
-	if _, err := l.cfg.Certs.Check(tlscert.Names{Host: snap.Hostname, Addrs: snap.LAN}); err != nil {
+	// It names the tailnet addresses too (ADR 0012 A6 T-3).
+	names := tlscert.Names{Host: snap.Hostname, Addrs: append(append([]netip.Addr(nil), snap.LAN...), tail...)}
+	if _, err := l.cfg.Certs.Check(names); err != nil {
 		l.cfg.Log("the certificate could not be made or written", "error", err.Error())
 	}
-	want := map[netip.Addr]bool{}
+	want := map[netip.Addr]bool{} // the value: a tailnet address
 	if l.cfg.Certs.Loaded() {
 		for _, a := range snap.LAN {
 			if l.cfg.AllowBind(a) {
-				want[a] = true
+				want[a] = false
 			}
+		}
+		for _, a := range tail {
+			want[a] = true
 		}
 	} else {
 		l.cfg.Log("no certificate; the LAN listeners stay closed")
@@ -141,32 +171,37 @@ func (l *LAN) Sync() {
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.last = snap
+	l.last, l.lastTail = snap, tail
 	for a, s := range l.open {
-		if !want[a] {
+		if tailnet, ok := want[a]; !ok || tailnet != s.tailnet {
 			_ = s.srv.Close()
 			delete(l.open, a)
-			l.cfg.Log("LAN listener closed: the address is gone")
+			l.cfg.Log("LAN listener closed: the address is gone", "tailnet", s.tailnet)
 		}
 	}
-	for a := range want {
+	for a, tailnet := range want {
 		if _, ok := l.open[a]; ok {
 			continue
 		}
-		s, err := l.bind(a)
+		s, err := l.bind(a, tailnet)
 		if err != nil {
-			l.cfg.Log("LAN listener could not be opened", "error", err.Error())
+			l.cfg.Log("LAN listener could not be opened", "error", err.Error(), "tailnet", tailnet)
 			continue
 		}
 		l.open[a] = s
-		l.cfg.Log("LAN listener opened")
+		l.cfg.Log("LAN listener opened", "tailnet", tailnet)
 	}
 }
 
 // bind opens the HTTPS listener of one address. It is the only place that
-// creates a LAN socket, and it needs a loaded certificate.
-func (l *LAN) bind(a netip.Addr) (*lanSocket, error) {
-	if !a.IsValid() || a.IsUnspecified() || a.Zone() != "" || !l.cfg.AllowBind(a) {
+// creates a LAN socket, and it needs a loaded certificate. A tailnet listener
+// takes connections from a tailnet range only (ADR 0012 A6 T-2).
+func (l *LAN) bind(a netip.Addr, tailnet bool) (*lanSocket, error) {
+	allow := l.cfg.AllowBind
+	if tailnet {
+		allow = l.cfg.AllowTailnetBind
+	}
+	if !a.IsValid() || a.IsUnspecified() || a.Zone() != "" || !allow(a) {
 		return nil, errors.New("address refused")
 	}
 	if !l.cfg.Certs.Loaded() {
@@ -180,21 +215,30 @@ func (l *LAN) bind(a netip.Addr) (*lanSocket, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := OnLAN(l.cfg.Handler, LANListener{Addr: a, Port: l.cfg.Port, Hostname: l.Hostname})
+	h := OnLAN(l.cfg.Handler, LANListener{Addr: a, Port: l.cfg.Port, Hostname: l.Hostname, Tailnet: tailnet})
 	srv := NewWithTimeouts(net.JoinHostPort(a.String(), l.cfg.Port), h, l.cfg.Timeouts)
 	srv.TLSNextProto = map[string]func(*http.Server, *tls.Conn, http.Handler){} // HTTP/1.1 only
-	ln := TLSListener(raw, l.cfg.Certs.TLSConfig(), l.cfg.Gate)
+	var ln net.Listener
+	if tailnet {
+		ln = TailnetTLSListener(raw, l.cfg.Certs.TLSConfig(), l.cfg.Gate)
+	} else {
+		ln = TLSListener(raw, l.cfg.Certs.TLSConfig(), l.cfg.Gate)
+	}
 	go func() { _ = srv.Serve(ln) }()
-	return &lanSocket{srv: srv, ln: ln}, nil
+	return &lanSocket{srv: srv, ln: ln, tailnet: tailnet}, nil
 }
 
 // Status is the `lan` member of /healthz on loopback (ADR 0012 N9): the
-// addresses with an open listener and the certificate in use.
+// LAN addresses with an open listener and the certificate in use. A tailnet
+// listener is not in it: the update helper never depends on the tailnet
+// (ADR 0012 A6 T-8).
 func (l *LAN) Status() LANStatus {
 	l.mu.Lock()
 	addrs := make([]netip.Addr, 0, len(l.open))
-	for a := range l.open {
-		addrs = append(addrs, a)
+	for a, s := range l.open {
+		if !s.tailnet {
+			addrs = append(addrs, a)
+		}
 	}
 	l.mu.Unlock()
 	sort.Slice(addrs, func(i, j int) bool { return addrs[i].Less(addrs[j]) })
@@ -206,12 +250,30 @@ func (l *LAN) Status() LANStatus {
 	return st
 }
 
-// Names are the names the certificate has to carry now: the host name and the
-// LAN addresses of the last read.
+// TailnetAddresses are the tailnet addresses with an open listener, sorted.
+func (l *LAN) TailnetAddresses() []string {
+	l.mu.Lock()
+	addrs := make([]netip.Addr, 0, 2)
+	for a, s := range l.open {
+		if s.tailnet {
+			addrs = append(addrs, a)
+		}
+	}
+	l.mu.Unlock()
+	sort.Slice(addrs, func(i, j int) bool { return addrs[i].Less(addrs[j]) })
+	out := make([]string, 0, len(addrs))
+	for _, a := range addrs {
+		out = append(out, a.String())
+	}
+	return out
+}
+
+// Names are the names the certificate has to carry now: the host name, the
+// LAN addresses and the tailnet addresses of the last read.
 func (l *LAN) Names() tlscert.Names {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return tlscert.Names{Host: l.last.Hostname, Addrs: append([]netip.Addr(nil), l.last.LAN...)}
+	return tlscert.Names{Host: l.last.Hostname, Addrs: append(append([]netip.Addr(nil), l.last.LAN...), l.lastTail...)}
 }
 
 // Close closes every listener and the connections they hold at once. The

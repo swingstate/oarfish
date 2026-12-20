@@ -30,6 +30,7 @@ type SettingsControl interface {
 	Confirm(w lanset.Who) error
 	DismissNotice() error
 	SetUpdateNotice(w lanset.Who, on bool) error
+	SetTailnet(w lanset.Who, on bool) error
 }
 
 var _ SettingsControl = (*lanset.Controller)(nil)
@@ -49,6 +50,20 @@ type LANInfo struct {
 
 // WithLANInfo gives GET /api/v1/settings the addresses and fingerprints.
 func WithLANInfo(info func() LANInfo) Option { return func(cfg *config) { cfg.lanInfo = info } }
+
+// TailnetInfo is what the settings page shows about access through the
+// tailnet (ADR 0012 A6): why it cannot be switched on now ("" when it can),
+// and the tailnet addresses with an open listener.
+type TailnetInfo struct {
+	Reason    string
+	Addresses []string
+}
+
+// WithTailnetInfo gives GET /api/v1/settings the state of tailnet access.
+// Without it the setting is not offered.
+func WithTailnetInfo(info func(*http.Request) TailnetInfo) Option {
+	return func(cfg *config) { cfg.tailnetInfo = info }
+}
 
 type settingsAPI struct {
 	authAPI
@@ -70,6 +85,20 @@ type settingsView struct {
 	CertSHA256   string   `json:"cert_sha256"`
 	KeySHA256    string   `json:"key_sha256"`
 	UpdateNotice string   `json:"update_notice"` // on | off
+	// Since G9.4 (ADR 0012 A6), additive. Tailnet is null in a build or on
+	// a device without it.
+	Tailnet *tailnetView `json:"tailnet"`
+}
+
+type tailnetView struct {
+	State string `json:"state"` // on | off
+	// Reason is why it cannot be switched on now, "" when it can.
+	Reason    string   `json:"reason"`
+	Addresses []string `json:"addresses"`
+	// FromTailnet: this request came over the tailnet; off is not offered
+	// then (OffAvailable false).
+	FromTailnet  bool `json:"from_tailnet"`
+	OffAvailable bool `json:"off_available"`
 }
 
 type pendingView struct {
@@ -99,6 +128,16 @@ func (a *settingsAPI) view(r *http.Request) settingsView {
 	v.UpdateNotice = "off"
 	if st.UpdateNotice {
 		v.UpdateNotice = "on"
+	}
+	if a.cfg.tailnetInfo != nil {
+		info := a.cfg.tailnetInfo(r)
+		tv := &tailnetView{State: "off", Reason: info.Reason, Addresses: []string{}, FromTailnet: fromTailnet(r)}
+		if st.Tailnet {
+			tv.State = "on"
+			tv.Addresses = append(tv.Addresses, info.Addresses...)
+		}
+		tv.OffAvailable = !tv.FromTailnet
+		v.Tailnet = tv
 	}
 	if p := st.Pending; p != nil {
 		v.Pending = &pendingView{Kind: p.Kind, RemainingSeconds: int((p.Remaining + time.Second - 1) / time.Second), WindowSeconds: int(lanset.Window / time.Second)}
@@ -141,6 +180,7 @@ func (a *settingsAPI) change(w http.ResponseWriter, r *http.Request, s *auth.Ses
 		Op           string  `json:"op"`
 		LAN          *string `json:"lan"`
 		UpdateNotice *string `json:"update_notice"`
+		Tailnet      *string `json:"tailnet"`
 	}
 	if !decodeUpdateBody(w, r, &body) {
 		return
@@ -156,6 +196,13 @@ func (a *settingsAPI) change(w http.ResponseWriter, r *http.Request, s *auth.Ses
 	case body.UpdateNotice != nil:
 		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
 		return
+	case body.Op == "set_tailnet" && body.LAN == nil && body.Tailnet != nil && (*body.Tailnet == "on" || *body.Tailnet == "off") && a.cfg.tailnetInfo != nil:
+		on := *body.Tailnet == "on"
+		apply = func(who lanset.Who) error { return a.c.SetTailnet(who, on) }
+		target = audit.TargetSettingsTailnet
+	case body.Tailnet != nil:
+		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
+		return
 	case body.Op == "set_lan" && body.LAN != nil && (*body.LAN == "on" || *body.LAN == "off"):
 		on := *body.LAN == "on"
 		apply = func(who lanset.Who) error { return a.c.SetLAN(who, on) }
@@ -169,7 +216,12 @@ func (a *settingsAPI) change(w http.ResponseWriter, r *http.Request, s *auth.Ses
 	if needsAdmin && !a.admin(w, r, s, audit.SettingChanged, target) {
 		return
 	}
-	if err := apply(a.who(r, s)); err != nil {
+	who := a.who(r, s)
+	if target == audit.TargetSettingsTailnet && a.cfg.admin != nil {
+		// Tailnet on brings the shield down: the broker checks the grant itself.
+		who.Grant, _ = a.cfg.admin.Grant(s)
+	}
+	if err := apply(who); err != nil {
 		a.refuse(w, r, err)
 		return
 	}
@@ -213,7 +265,7 @@ func (a *settingsAPI) dismiss(w http.ResponseWriter, r *http.Request, _ *auth.Se
 }
 
 func (a *settingsAPI) who(r *http.Request, s *auth.Session) lanset.Who {
-	return lanset.Who{User: s.Username, CID: correlationID(r), FromLAN: lanOf(r) != nil}
+	return lanset.Who{User: s.Username, CID: correlationID(r), FromLAN: lanOf(r) != nil, FromTailnet: fromTailnet(r)}
 }
 
 // admin checks the administration mode of the session; it audits and answers
@@ -243,6 +295,10 @@ func (a *settingsAPI) refuse(w http.ResponseWriter, r *http.Request, err error) 
 		writeError(w, r, http.StatusConflict, apiError{Code: "already_in_state", Message: "The setting already has this value.", Recovery: "Reload the page."})
 	case errors.Is(err, lanset.ErrLANOff):
 		writeError(w, r, http.StatusConflict, apiError{Code: "lan_off", Message: "Access from the local network is off, so there is no certificate to replace.", Recovery: "Switch it on first."})
+	case errors.Is(err, lanset.ErrTailnetOn):
+		writeError(w, r, http.StatusConflict, apiError{Code: "tailnet_on", Message: "Access through the tailnet is on, and it needs access from the local network.", Recovery: "Switch access through the tailnet off first."})
+	case errors.As(err, new(*lanset.UnavailableError)):
+		writeError(w, r, http.StatusConflict, apiError{Code: "tailnet_unavailable", Message: "Access through the tailnet cannot be switched on now.", Recovery: "Reload the page; it says why."})
 	case errors.Is(err, lanset.ErrStorage):
 		writeError(w, r, http.StatusInternalServerError, apiError{Code: "io_error", Message: "The setting could not be written.", Recovery: "Check the storage of the device and try again."})
 	default:
