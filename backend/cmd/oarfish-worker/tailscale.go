@@ -67,11 +67,35 @@ const (
 // broker and the core check the same form.
 var loginURLForm = regexp.MustCompile(`^https://login\.tailscale\.com/a/[A-Za-z0-9]{12,32}$`)
 
+// The two values of the kept shield (ADR 0012 A6 T-7). up is the default of
+// ADR 0016 T8: nothing on the tailnet reaches the device. down holds only while
+// the person switched the setting tailnet_access on.
+const (
+	shieldsUp   = "up"
+	shieldsDown = "down"
+)
+
 // ownSettings is the fixed list of ADR 0016 T8 for a daemon Oarfish set up: it
 // takes no name resolution, no routes and no firewall rules from the network,
-// lets nothing on the network reach the device and makes no one an operator.
-var ownSettings = []string{"--reset", "--accept-dns=false", "--accept-routes=false", "--netfilter-mode=off",
-	"--shields-up=true", "--ssh=false", "--advertise-routes=", "--advertise-exit-node=false", "--exit-node=", "--operator="}
+// makes no one an operator and, unless the kept shield is down, lets nothing on
+// the network reach the device. There are exactly two forms of it.
+func ownSettings(open bool) []string {
+	shields := "--shields-up=true"
+	if open {
+		shields = "--shields-up=false"
+	}
+	return []string{"--reset", "--accept-dns=false", "--accept-routes=false", "--netfilter-mode=off",
+		shields, "--ssh=false", "--advertise-routes=", "--advertise-exit-node=false", "--exit-node=", "--operator="}
+}
+
+// shieldsSetting is the fixed vector of tailscale.shields for a running daemon:
+// it changes this one preference and no other.
+func shieldsSetting(open bool) []string {
+	if open {
+		return []string{"set", "--shields-up=false"}
+	}
+	return []string{"set", "--shields-up=true"}
+}
 
 // backendStates is the closed set of the daemon's state words.
 var backendStates = []string{"NoState", "InUseOtherUser", "NeedsLogin", "NeedsMachineAuth", "Stopped", "Starting", "Running"}
@@ -187,12 +211,16 @@ func (v vendor) run(timeout time.Duration, out io.Writer, args ...string) error 
 	return cmd.Run()
 }
 
-// control runs login_start, up, down or logout. managed says that Oarfish set
-// the daemon up; the broker takes it from its ledger. A daemon Oarfish only
-// uses gets the bare up and down, so that none of its settings change, and is
-// never signed in or out. Each operation first reads the daemon's state and
-// refuses one in which it makes no sense.
-func (v vendor) control(op string, managed bool) (refusal string) {
+// control runs login_start, up, down, logout, shields_down or shields_up.
+// managed says that Oarfish set the daemon up; the broker takes it from its
+// ledger. open is the kept shield (down) for login_start and up, which the
+// broker keeps too. A daemon Oarfish only uses
+// gets the bare up and down, so that none of its settings change, and is never
+// signed in or out, nor its shield changed. Each operation first reads the
+// daemon's state and refuses one in which it makes no sense; a shield
+// operation on a daemon that does not run changes nothing here, because its next up carries
+// the kept value.
+func (v vendor) control(op string, managed, open bool) (refusal string) {
 	if !managed && op != "tailscale.up" && op != "tailscale.down" {
 		return "host_not_managed"
 	}
@@ -204,12 +232,17 @@ func (v vendor) control(op string, managed bool) (refusal string) {
 	var args []string
 	switch op {
 	case "tailscale.login_start":
-		states, args = []string{"NeedsLogin"}, append(append([]string{"up"}, ownSettings...), loginTimeout)
+		states, args = []string{"NeedsLogin"}, append(append([]string{"up"}, ownSettings(open)...), loginTimeout)
 	case "tailscale.up":
 		states, args = []string{"Stopped"}, []string{"up"}
 		if managed {
-			args = append(append(args, ownSettings...), upTimeout)
+			args = append(append(args, ownSettings(open)...), upTimeout)
 		}
+	case "tailscale.shields_down", "tailscale.shields_up":
+		if !slices.Contains([]string{"Running", "Starting", "NeedsMachineAuth"}, st.State) {
+			return refusalNone
+		}
+		states, args = []string{"Running", "Starting", "NeedsMachineAuth"}, shieldsSetting(op == "tailscale.shields_down")
 	case "tailscale.down":
 		states, args = []string{"Running", "Starting", "NeedsMachineAuth"}, []string{"down"}
 	case "tailscale.logout":

@@ -33,8 +33,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 5
-	workerVersion    = "worker-5"
+	catalogueVersion = 6
+	workerVersion    = "worker-6"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -61,7 +61,7 @@ const (
 )
 
 // members are the names a request file may carry.
-var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan"}
+var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields"}
 
 var classes = []string{"packages", "hostread", "netread", "tailscale"}
 
@@ -70,7 +70,7 @@ var classes = []string{"packages", "hostread", "netread", "tailscale"}
 var operations = map[string]string{"worker.probe": "hostread", "host.probe": "hostread",
 	"tailscale.status": "tailscale", "tailscale.use": "tailscale", "tailscale.login_start": "tailscale",
 	"tailscale.up": "tailscale", "tailscale.down": "tailscale", "tailscale.logout": "tailscale",
-	"tailscale.adopt": "tailscale", "tailscale.purge": "packages",
+	"tailscale.adopt": "tailscale", "tailscale.shields_down": "tailscale", "tailscale.shields_up": "tailscale", "tailscale.purge": "packages",
 	"tailscale.plan": "packages", "tailscale.install": "packages", "tailscale.remove": "packages"}
 
 func main() {
@@ -115,8 +115,8 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case "tailscale.adopt":
 		refusal := ts.adopt(req.Preflight)
 		res.Refusal = &refusal
-	case "tailscale.login_start", "tailscale.up", "tailscale.down", "tailscale.logout":
-		refusal := ts.control(req.Op, *req.Managed)
+	case "tailscale.login_start", "tailscale.up", "tailscale.down", "tailscale.logout", "tailscale.shields_down", "tailscale.shields_up":
+		refusal := ts.control(req.Op, *req.Managed, req.Shields == shieldsDown)
 		res.Refusal = &refusal
 	case "tailscale.plan", "tailscale.install", "tailscale.remove", "tailscale.purge":
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
@@ -173,8 +173,8 @@ func phaseWriter(dir, cid string) func(string) {
 }
 
 // request is the file of the broker. Action belongs to host.probe only, Managed
-// to it and to login_start, up, down and logout; Preflight to host.probe, tailscale.use, .install and .remove; Plan to
-// tailscale.install.
+// to it and to login_start, up, down, logout, shields_down and shields_up; Preflight to host.probe, tailscale.use, .install and .remove; Plan to
+// tailscale.install; Shields (the kept shield, up or down) to login_start and up.
 type request struct {
 	V             int    `json:"v"`
 	Op            string `json:"op"`
@@ -184,6 +184,7 @@ type request struct {
 	Preflight     string `json:"preflight,omitempty"`
 	Managed       *bool  `json:"managed,omitempty"`
 	Plan          string `json:"plan,omitempty"`
+	Shields       string `json:"shields,omitempty"`
 }
 
 // result is the file of the worker. The members are fixed per operation:
@@ -283,8 +284,12 @@ func readRequest(path, cid string) (request, time.Time, error) {
 	// tailscale.use, .install and .remove have the preflight id, .install the
 	// plan id too.
 	probe := r.Op == "host.probe"
-	control := r.Op == "tailscale.login_start" || r.Op == "tailscale.up" || r.Op == "tailscale.down" || r.Op == "tailscale.logout"
+	control := r.Op == "tailscale.login_start" || r.Op == "tailscale.up" || r.Op == "tailscale.down" || r.Op == "tailscale.logout" ||
+		r.Op == "tailscale.shields_down" || r.Op == "tailscale.shields_up"
+	shields := r.Op == "tailscale.login_start" || r.Op == "tailscale.up"
 	switch {
+	case (r.Shields != "") != shields, shields && r.Shields != shieldsUp && r.Shields != shieldsDown:
+		return request{}, time.Time{}, errNoRequest
 	case (r.Action != "") != probe, (r.Managed != nil) != (probe || control),
 		(r.Preflight != "") != (probe || r.Op == "tailscale.use" || r.Op == "tailscale.adopt" || r.Op == "tailscale.install" || r.Op == "tailscale.remove" || r.Op == "tailscale.purge"),
 		(r.Plan != "") != (r.Op == "tailscale.install"):

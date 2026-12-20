@@ -49,7 +49,7 @@ func (p corePolicy) Allow(c Caller, op Operation, _ string) (bool, code) {
 		opHostProbe, opHostLedger,
 		opPluginList, opPluginInstall, opPluginGrant, opPluginRevoke, opPluginActivate, opPluginDeactivate,
 		opPluginRemove, opPluginPurge, opPluginRun, opPluginStop, opPluginStopAll,
-		opTailscaleStatus, opTailscaleUse, opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscalePlan, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge, opOperationStatus:
+		opTailscaleStatus, opTailscaleUse, opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscalePlan, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge, opTailscaleShieldsDown, opTailscaleShieldsUp, opOperationStatus:
 		return true, ""
 	}
 	return false, codeInternal

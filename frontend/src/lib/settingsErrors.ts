@@ -14,6 +14,8 @@ const texts: Record<string, keyof Texts> = {
   io_error: 'setErrStorage',
   settings_unavailable: 'setErrUnavailable',
   network: 'setErrNetwork',
+  tailnet_on: 'setErrTailnetOn',
+  tailnet_unavailable: 'setErrTailnetUnavailable',
 };
 
 export function settingsErrorText(code: string): string {

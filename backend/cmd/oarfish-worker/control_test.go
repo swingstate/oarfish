@@ -51,6 +51,9 @@ func calls(t *testing.T, v vendor, dir string) []string {
 const settings = "--reset --accept-dns=false --accept-routes=false --netfilter-mode=off --shields-up=true --ssh=false" +
 	" --advertise-routes= --advertise-exit-node=false --exit-node= --operator="
 
+// openSettings is the second form, with the kept shield down (ADR 0012 A6 T-7).
+var openSettings = strings.Replace(settings, "--shields-up=true", "--shields-up=false", 1)
+
 const goodLogin = "https://login.tailscale.com/a/0123456789abc"
 
 // The argument lists of ADR 0016 T8: the fixed list for a daemon Oarfish set
@@ -59,16 +62,23 @@ func TestControlArguments(t *testing.T) {
 	for _, c := range []struct {
 		op      string
 		managed bool
+		open    bool
 		state   string
 		want    string
 	}{
-		{"tailscale.login_start", true, "NeedsLogin", "up " + settings + " --timeout=5s"},
-		{"tailscale.up", true, "Stopped", "up " + settings + " --timeout=10s"},
-		{"tailscale.up", false, "Stopped", "up"},
-		{"tailscale.down", true, "Running", "down"},
-		{"tailscale.down", false, "Starting", "down"},
-		{"tailscale.logout", true, "Running", "logout"},
-		{"tailscale.logout", true, "Stopped", "logout"},
+		{"tailscale.login_start", true, false, "NeedsLogin", "up " + settings + " --timeout=5s"},
+		{"tailscale.login_start", true, true, "NeedsLogin", "up " + openSettings + " --timeout=5s"},
+		{"tailscale.up", true, false, "Stopped", "up " + settings + " --timeout=10s"},
+		{"tailscale.up", true, true, "Stopped", "up " + openSettings + " --timeout=10s"},
+		{"tailscale.up", false, false, "Stopped", "up"},
+		{"tailscale.up", false, true, "Stopped", "up"},
+		{"tailscale.down", true, false, "Running", "down"},
+		{"tailscale.down", false, false, "Starting", "down"},
+		{"tailscale.logout", true, false, "Running", "logout"},
+		{"tailscale.logout", true, false, "Stopped", "logout"},
+		{"tailscale.shields_down", true, false, "Running", "set --shields-up=false"},
+		{"tailscale.shields_up", true, false, "Running", "set --shields-up=true"},
+		{"tailscale.shields_down", true, false, "Starting", "set --shields-up=false"},
 	} {
 		login := ""
 		if c.op == "tailscale.login_start" {
@@ -76,7 +86,7 @@ func TestControlArguments(t *testing.T) {
 		}
 		v, dir := controlVendor(t, c.state, login)
 		t.Setenv("HOME", "/nowhere")
-		if got := v.control(c.op, c.managed); got != refusalNone {
+		if got := v.control(c.op, c.managed, c.open); got != refusalNone {
 			t.Errorf("%s %v: %s", c.op, c.managed, got)
 		}
 		if got := calls(t, v, dir); len(got) != 1 || got[0] != c.want {
@@ -105,14 +115,14 @@ func TestControlRefusals(t *testing.T) {
 				continue
 			}
 			v, dir := controlVendor(t, state, "")
-			if got := v.control(op, true); got != refusalState || len(calls(t, v, dir)) != 0 {
+			if got := v.control(op, true, false); got != refusalState || len(calls(t, v, dir)) != 0 {
 				t.Errorf("%s in %s: %s %v", op, state, got, calls(t, v, dir))
 			}
 		}
 	}
 	for _, op := range []string{"tailscale.login_start", "tailscale.logout"} {
 		v, dir := controlVendor(t, "NeedsLogin", goodLogin)
-		if got := v.control(op, false); got != "host_not_managed" || len(calls(t, v, dir)) != 0 {
+		if got := v.control(op, false, false); got != "host_not_managed" || len(calls(t, v, dir)) != 0 {
 			t.Errorf("%s of a daemon only used: %s", op, got)
 		}
 	}
@@ -120,12 +130,29 @@ func TestControlRefusals(t *testing.T) {
 	if err := os.WriteFile(dir+"/fail", nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := v.control("tailscale.down", true); got != refusalCLIFailed {
+	if got := v.control("tailscale.down", true, false); got != refusalCLIFailed {
 		t.Errorf("a failing down: %s", got)
 	}
 	v.program += ".gone"
-	if got := v.control("tailscale.down", true); got != refusalNotInstalled {
+	if got := v.control("tailscale.down", true, false); got != refusalNotInstalled {
 		t.Errorf("without a program: %s", got)
+	}
+}
+
+// A shield operation on a daemon that does not run changes nothing now: the next up
+// carries the kept value. A daemon Oarfish only uses never gets it.
+func TestShieldsWithoutRunningDaemon(t *testing.T) {
+	for _, state := range []string{"Stopped", "NeedsLogin", "NoState"} {
+		v, dir := controlVendor(t, state, "")
+		for _, op := range []string{"tailscale.shields_down", "tailscale.shields_up"} {
+			if got := v.control(op, true, false); got != refusalNone || len(calls(t, v, dir)) != 0 {
+				t.Errorf("%s %s: %s %v", op, state, got, calls(t, v, dir))
+			}
+		}
+	}
+	v, dir := controlVendor(t, "Running", "")
+	if got := v.control("tailscale.shields_down", false, false); got != "host_not_managed" || len(calls(t, v, dir)) != 0 {
+		t.Errorf("a daemon only used: %s %v", got, calls(t, v, dir))
 	}
 }
 
@@ -141,7 +168,7 @@ func TestLoginStart(t *testing.T) {
 		if err := os.WriteFile(dir+"/fail", nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got := v.control("tailscale.login_start", true); got != c.want {
+		if got := v.control("tailscale.login_start", true, false); got != c.want {
 			t.Errorf("%q: %s, want %s", c.url, got, c.want)
 		}
 	}

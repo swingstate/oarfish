@@ -6,7 +6,7 @@ import { handleUnauthorized, postJSON, request } from './session';
 
 const LAN_SCHEME = 'https:';
 
-export const changeKinds = ['lan_on', 'lan_off', 'certificate'] as const;
+export const changeKinds = ['lan_on', 'lan_off', 'certificate', 'tailnet_on'] as const;
 export type ChangeKind = (typeof changeKinds)[number];
 
 export interface SettingsView {
@@ -23,6 +23,22 @@ export interface SettingsView {
   cert_sha256: string;
   key_sha256: string;
   update_notice: 'on' | 'off';
+  /** Access through the tailnet (ADR 0012 A6); null or missing where the service has none. */
+  tailnet?: TailnetView | null;
+}
+
+export const tailnetReasons = ['broker_unavailable', 'needs_component_set', 'plugin_inactive', 'not_managed', 'not_connected'] as const;
+export type TailnetReason = (typeof tailnetReasons)[number];
+
+export interface TailnetView {
+  state: 'on' | 'off';
+  /** Why it cannot be switched on now; empty when it can. */
+  reason: '' | TailnetReason;
+  /** Tailnet addresses with an open listener; empty while off. */
+  addresses: string[];
+  /** This request came over the tailnet: off is not offered then. */
+  from_tailnet: boolean;
+  off_available: boolean;
 }
 
 export interface About {
@@ -38,6 +54,22 @@ export interface About {
 const isKind = (k: unknown): boolean => (changeKinds as readonly unknown[]).includes(k);
 const onOff = (v: unknown): boolean => v === 'on' || v === 'off';
 const fingerprint = (v: unknown): boolean => typeof v === 'string' && /^([0-9a-f]{64})?$/.test(v);
+const address = (a: unknown): boolean => typeof a === 'string' && /^[0-9a-fA-F:.]{2,45}$/.test(a);
+
+function isTailnetView(v: unknown): boolean {
+  if (v === undefined || v === null) return true;
+  const n = v as Partial<TailnetView>;
+  return (
+    typeof n === 'object' &&
+    onOff(n.state) &&
+    (n.reason === '' || (tailnetReasons as readonly unknown[]).includes(n.reason)) &&
+    Array.isArray(n.addresses) &&
+    n.addresses.length <= 4 &&
+    n.addresses.every(address) &&
+    typeof n.from_tailnet === 'boolean' &&
+    typeof n.off_available === 'boolean'
+  );
+}
 
 export function isSettingsView(v: unknown): v is SettingsView {
   const s = v as Partial<SettingsView> | null;
@@ -52,9 +84,10 @@ export function isSettingsView(v: unknown): v is SettingsView {
     (s.pending === null || (typeof s.pending === 'object' && isKind(s.pending.kind) && Number.isInteger(s.pending.remaining_seconds))) &&
     (s.notice === null || (typeof s.notice === 'object' && isKind(s.notice.kind) && typeof s.notice.at === 'string')) &&
     Array.isArray(s.addresses) &&
-    s.addresses.every((a) => typeof a === 'string' && /^[0-9a-fA-F:.]{2,45}$/.test(a)) &&
+    s.addresses.every(address) &&
     fingerprint(s.cert_sha256) &&
-    fingerprint(s.key_sha256)
+    fingerprint(s.key_sha256) &&
+    isTailnetView(s.tailnet)
   );
 }
 
@@ -110,5 +143,7 @@ export const setLan = (on: boolean, fetchFn: typeof fetch = fetch) => change('PO
 export const newCertificate = (fetchFn: typeof fetch = fetch) => change('POST', '/api/v1/settings', { op: 'new_certificate' }, fetchFn);
 export const confirmChange = (fetchFn: typeof fetch = fetch) => change('POST', '/api/v1/settings/confirm', {}, fetchFn);
 export const dismissNotice = (fetchFn: typeof fetch = fetch) => change('DELETE', '/api/v1/settings/notice', undefined, fetchFn);
+export const setTailnet = (on: boolean, fetchFn: typeof fetch = fetch) =>
+  change('POST', '/api/v1/settings', { op: 'set_tailnet', tailnet: on ? 'on' : 'off' }, fetchFn);
 export const setUpdateNotice = (on: boolean, fetchFn: typeof fetch = fetch) =>
   change('POST', '/api/v1/settings', { op: 'set_update_notice', update_notice: on ? 'on' : 'off' }, fetchFn);

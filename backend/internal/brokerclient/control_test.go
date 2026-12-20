@@ -51,3 +51,27 @@ func TestTailscaleControlAnswers(t *testing.T) {
 		}
 	}
 }
+
+// ADR 0012 A6 T-7: down carries the grant, up does not.
+func TestTailscaleShieldsRequests(t *testing.T) {
+	f := newFakeBroker(t, answering(`{"v":1,"code":"success"}`+"\n"))
+	c, ctx := client(f.path), context.Background()
+	if code := c.TailscaleShields(ctx, true, testGrant, hostCID); code != CodeSuccess {
+		t.Errorf("down: %s", code)
+	}
+	if code := c.TailscaleShields(ctx, false, "", hostCID); code != CodeSuccess {
+		t.Errorf("up: %s", code)
+	}
+	want := `{"v":1,"op":"tailscale.shields_down","correlation_id":"` + hostCID + `","grant":"` + testGrant + `","plugin":"tailscale"}` + "\n" +
+		`{"v":1,"op":"tailscale.shields_up","correlation_id":"` + hostCID + `","plugin":"tailscale"}` + "\n"
+	if strings.Join(f.lines, "") != want {
+		t.Errorf("lines %q", f.lines)
+	}
+	sent := len(f.lines)
+	if c.TailscaleShields(ctx, true, "no grant", hostCID) != CodeInternal || c.TailscaleShields(ctx, false, "", "x") != CodeInternal {
+		t.Error("a malformed request was accepted")
+	}
+	if len(f.lines) != sent {
+		t.Error("a malformed request was sent")
+	}
+}

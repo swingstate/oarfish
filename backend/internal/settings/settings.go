@@ -2,8 +2,9 @@
 // S9): /var/lib/oarfish/settings.json, schema versioned, strictly decoded,
 // written atomically. It holds lan, since TR1c-3 the record of a commit-confirmed
 // change that is not confirmed yet (pending) and the notice of a change that was
-// taken back (notice), and since SET1 the switch of the update notice
-// (update_notice).
+// taken back (notice), since SET1 the switch of the update notice
+// (update_notice), and since G9.4 the switch of the access through the tailnet
+// (tailnet, ADR 0012 A6 T-5).
 package settings
 
 import (
@@ -23,15 +24,22 @@ import (
 // FileName is the settings file below the state directory.
 const FileName = "settings.json"
 
-// SchemaVersion is the version the service writes. Version 1 (TR1c-1, lan
-// only; it cannot carry pending or notice) and version 2 (TR1c-3) are still
-// read; neither can carry update_notice.
+// SchemaVersion is the newest version the service reads. Version 1 (TR1c-1,
+// lan only; it cannot carry pending or notice) and version 2 (TR1c-3) are still
+// read; neither can carry update_notice. Version 4 adds tailnet and is written
+// only while the tailnet setting, or a change or notice of it, is there;
+// otherwise the service writes version 3, so that a release before G9.4 still
+// reads the file after a rollback.
 //
 // A new schema version is written only on a change, never because the service
 // started: an older file stays as it is until a value in it changes (D-C118).
 // Taking a pending change back at start is such a change. An older release
 // cannot read a newer schema and then starts with LAN access off.
-const SchemaVersion = 3
+const SchemaVersion = 4
+
+// schemaWithoutTailnet is the version written when nothing of tailnet is in
+// the file.
+const schemaWithoutTailnet = 3
 
 // maxSize bounds what is read; a settings file is a few dozen bytes.
 const maxSize = 4 << 10
@@ -49,6 +57,9 @@ type Settings struct {
 	// UpdateNoticeOff says that the person switched the update notice off
 	// (ADR 0010 A11.1, D-C68). The zero value is on.
 	UpdateNoticeOff bool
+	// Tailnet says whether the service listens on its tailnet addresses too
+	// (ADR 0012 A6 T-5). The zero value is off.
+	Tailnet bool
 }
 
 // The kinds of a change.
@@ -56,13 +67,20 @@ const (
 	KindLANOn       = "lan_on"
 	KindLANOff      = "lan_off"
 	KindCertificate = "certificate"
+	// KindTailnetOn is the one change of tailnet that waits for a
+	// confirmation; switching it off is applied at once (ADR 0012 A6 T-5).
+	KindTailnetOn = "tailnet_on"
 )
+
+// IsTailnetKind says that a change of this kind is about the tailnet setting.
+func IsTailnetKind(k string) bool { return k == KindTailnetOn }
 
 // Pending is the record written before a commit-confirmed change is applied.
 type Pending struct {
 	Kind string
-	// PreviousLAN is the value of lan before the change.
-	PreviousLAN bool
+	// Previous is the value before the change of the setting the kind is
+	// about: tailnet for the tailnet kinds, lan for the others.
+	Previous bool
 }
 
 // Notice says that a change of Kind was taken back at At.
@@ -87,10 +105,11 @@ type fileForm struct {
 	Pending       *pendingForm `json:"pending"`
 	Notice        *noticeForm  `json:"notice"`
 	UpdateNotice  *string      `json:"update_notice"`
+	Tailnet       *string      `json:"tailnet"`
 }
 
 func validKind(k string) bool {
-	return k == KindLANOn || k == KindLANOff || k == KindCertificate
+	return k == KindLANOn || k == KindLANOff || k == KindCertificate || IsTailnetKind(k)
 }
 
 func onOff(v string) (bool, bool) {
@@ -150,6 +169,26 @@ func Decode(data []byte) (Settings, error) {
 		}
 		s.UpdateNoticeOff = !notice
 	}
+	// tailnet belongs to schema 4 and is always there.
+	if *f.SchemaVersion < 4 {
+		if f.Tailnet != nil {
+			return Settings{}, errors.New("settings file: tailnet needs schema 4")
+		}
+	} else {
+		if f.Tailnet == nil {
+			return Settings{}, errors.New("settings file: key tailnet is missing")
+		}
+		tn, ok := onOff(*f.Tailnet)
+		if !ok {
+			return Settings{}, errors.New(`settings file: tailnet must be "on" or "off"`)
+		}
+		s.Tailnet = tn
+	}
+	for _, k := range []*string{kindOf(f.Pending), kindOfNotice(f.Notice)} {
+		if k != nil && IsTailnetKind(*k) && *f.SchemaVersion < 4 {
+			return Settings{}, errors.New("settings file: a change of tailnet needs schema 4")
+		}
+	}
 	if p := f.Pending; p != nil {
 		if p.Kind == nil || !validKind(*p.Kind) || p.Previous == nil {
 			return Settings{}, errors.New("settings file: pending is not valid")
@@ -161,10 +200,11 @@ func Decode(data []byte) (Settings, error) {
 		// The kind and the two values must agree: a record that says lan_on
 		// while lan was already on is not one this code wrote.
 		if (*p.Kind == KindLANOn && !(on && !prev)) || (*p.Kind == KindLANOff && !(!on && prev)) ||
-			(*p.Kind == KindCertificate && on != prev) {
+			(*p.Kind == KindCertificate && on != prev) ||
+			(*p.Kind == KindTailnetOn && !(s.Tailnet && !prev)) {
 			return Settings{}, errors.New("settings file: pending does not match lan")
 		}
-		s.Pending = &Pending{Kind: *p.Kind, PreviousLAN: prev}
+		s.Pending = &Pending{Kind: *p.Kind, Previous: prev}
 	}
 	if n := f.Notice; n != nil {
 		if n.Kind == nil || !validKind(*n.Kind) || n.At == nil {
@@ -179,17 +219,45 @@ func Decode(data []byte) (Settings, error) {
 	return s, nil
 }
 
-// Encode is the file form of s.
+// kindOf and kindOfNotice are the kind of a record, or nil.
+func kindOf(p *pendingForm) *string {
+	if p == nil {
+		return nil
+	}
+	return p.Kind
+}
+
+func kindOfNotice(n *noticeForm) *string {
+	if n == nil {
+		return nil
+	}
+	return n.Kind
+}
+
+// withTailnet says that the file needs schema 4.
+func withTailnet(s Settings) bool {
+	return s.Tailnet || s.Pending != nil && IsTailnetKind(s.Pending.Kind) || s.Notice != nil && IsTailnetKind(s.Notice.Kind)
+}
+
+// Encode is the file form of s: schema 4 when something of tailnet is in it,
+// otherwise schema 3 without the key.
 func Encode(s Settings) []byte {
 	var b strings.Builder
-	fmt.Fprintf(&b, "{\"schema_version\":%d,\"lan\":%q", SchemaVersion, state(s.LAN))
+	version := schemaWithoutTailnet
+	if withTailnet(s) {
+		version = SchemaVersion
+	}
+	fmt.Fprintf(&b, "{\"schema_version\":%d,\"lan\":%q", version, state(s.LAN))
 	if p := s.Pending; p != nil {
-		fmt.Fprintf(&b, ",\"pending\":{\"kind\":%q,\"previous\":%q}", p.Kind, state(p.PreviousLAN))
+		fmt.Fprintf(&b, ",\"pending\":{\"kind\":%q,\"previous\":%q}", p.Kind, state(p.Previous))
 	}
 	if n := s.Notice; n != nil {
 		fmt.Fprintf(&b, ",\"notice\":{\"kind\":%q,\"at\":%q}", n.Kind, n.At.UTC().Format(time.RFC3339))
 	}
 	fmt.Fprintf(&b, ",\"update_notice\":%q", state(!s.UpdateNoticeOff))
+	if version == SchemaVersion {
+		fmt.Fprintf(&b, ",\"tailnet\":%q", state(s.Tailnet))
+	}
 	b.WriteString("}\n")
 	return []byte(b.String())
 }

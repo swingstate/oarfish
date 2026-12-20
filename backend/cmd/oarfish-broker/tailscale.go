@@ -28,8 +28,17 @@ import (
 //	tailscale.up, .down
 //	                  connect and disconnect; a daemon Oarfish only uses gets
 //	                  the bare commands, which change none of its settings.
+//	tailscale.shields_down, .shields_up
+//	                  keep the shield of a daemon Oarfish set up (ADR 0012 A6
+//	                  T-7) and set it on the running daemon; login_start and up
+//	                  carry the kept value from then on.
 //
-// The four need a grant of the administration mode. None has an argument.
+// They need a grant of the administration mode, except shields_up: bringing
+// the shield up is always safe, and the core does it on its own, after a
+// change that was not confirmed, at its start and after a plugin change. It
+// is refused only when the ledger does not hold a daemon Oarfish set up; the
+// plugin need not be active and the switch against plugins does not stop it.
+// None has an argument.
 const (
 	opTailscaleStatus = "tailscale.status"
 	opTailscaleUse    = "tailscale.use"
@@ -40,6 +49,18 @@ const (
 	// tailscale.adopt: a foreign Tailscale, used or not, becomes one Oarfish
 	// manages, after the person confirmed it in a dialog that names it.
 	opTailscaleAdopt = "tailscale.adopt"
+	// The kept shield of a managed daemon.
+	opTailscaleShieldsDown = "tailscale.shields_down"
+	opTailscaleShieldsUp   = "tailscale.shields_up"
+
+	// The two values of the kept shield. up is the default of ADR 0016 T8.
+	shieldsUp   = "up"
+	shieldsDown = "down"
+	// shieldsMarker, in the state folder, says that the kept shield is down.
+	// A file of its own and not a member of the ledger, so that the broker of
+	// an earlier component set still reads the ledger; that broker ignores the
+	// file and brings the shield up again with its next up.
+	shieldsMarker = "tailscale-shields-down"
 
 	capTailscaleRead    = "tailscale.read"
 	capTailscaleControl = "tailscale.control"
@@ -63,12 +84,18 @@ func isTailscaleOp(op string) bool {
 }
 
 func isControlOp(op string) bool {
-	return op == opTailscaleLogin || op == opTailscaleUp || op == opTailscaleDown || op == opTailscaleLogout
+	return op == opTailscaleLogin || op == opTailscaleUp || op == opTailscaleDown || op == opTailscaleLogout ||
+		op == opTailscaleShieldsDown || op == opTailscaleShieldsUp
 }
 
 // ownOnly are the control operations for a daemon Oarfish set up, never for
 // one it only uses.
-func ownOnly(op string) bool { return op == opTailscaleLogin || op == opTailscaleLogout }
+func ownOnly(op string) bool {
+	return op == opTailscaleLogin || op == opTailscaleLogout || op == opTailscaleShieldsDown || op == opTailscaleShieldsUp
+}
+
+// carriesShield are the operations whose worker request names the kept shield.
+func carriesShield(op string) bool { return op == opTailscaleLogin || op == opTailscaleUp }
 
 // The refusals a worker may give, per operation. Anything else makes its
 // result invalid.
@@ -265,7 +292,8 @@ func (b *broker) tailscaleOp(c Caller, req request) answer {
 		return ""
 	}
 	var proof func() code
-	if !read {
+	closing := req.Op == opTailscaleShieldsUp
+	if !read && !closing {
 		proof = func() code { return b.requireGrant(req) }
 		// Not while the package is installed or removed: the object is not
 		// foreign then.
@@ -273,7 +301,16 @@ func (b *broker) tailscaleOp(c Caller, req request) answer {
 			return refuse(codeOSBusy)
 		}
 	}
-	if code := b.checkForPlugin(req, capability, held, proof); code != "" {
+	check := func() code { return b.checkForPlugin(req, capability, held, proof) }
+	if closing {
+		check = func() code {
+			if _, ok := pluginByID(req.Plugin); !ok {
+				return codePluginUnknown
+			}
+			return held()
+		}
+	}
+	if code := check(); code != "" {
 		return refuse(code)
 	}
 	if read {
@@ -307,6 +344,20 @@ func (b *broker) tailscaleOp(c Caller, req request) answer {
 	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Preflight: req.Preflight}
 	if control {
 		wr.Managed = &managed
+	}
+	if req.Op == opTailscaleShieldsDown || closing {
+		// The kept value is written before the worker runs: a daemon that is
+		// stopped gets it with its next up, and a worker that fails leaves the
+		// value the core asked for, which it sends again.
+		if err := b.keepShield(!closing); err != nil {
+			return refuse(codeInternal)
+		}
+	}
+	if carriesShield(req.Op) {
+		wr.Shields = shieldsUp
+		if b.keptShieldDown() {
+			wr.Shields = shieldsDown
+		}
 	}
 	switch err := b.writeRequest(wr); {
 	case errors.Is(err, errExists):
@@ -392,6 +443,10 @@ func (b *broker) applyAdopt(req request) answer {
 	}
 	if err := b.writeLedger(entries); err != nil {
 		return answer{Code: codeInternal}
+	}
+	// A daemon taken over starts with the shield up.
+	if b.keepShield(false) != nil {
+		b.j.line("op=" + req.Op + " cid=" + req.CorrelationID + " shields=failed")
 	}
 	return answer{Code: codeSuccess, HostState: string(hostManaged)}
 }

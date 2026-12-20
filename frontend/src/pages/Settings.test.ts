@@ -2,7 +2,7 @@
 // refusal of the settings API, the countdown, the notice of a change that was
 // taken back, language, the switch of the update notice, About.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import Settings from './Settings.svelte';
 import { adminAnswered, adminAsked } from '../lib/admin.svelte';
 import { adoptAdmin, clearAdmin } from '../lib/adminState.svelte';
@@ -10,7 +10,7 @@ import { textOf } from '../lib/harness.fake';
 import { de, en, t } from '../lib/i18n';
 import { setLang } from '../lib/lang.svelte';
 import { colonHex, lanUrl, type SettingsView } from '../lib/settings';
-import { aboutBuild, certHex, keyHex, lanOff, lanOn, lanOnFromLan, rolledBack, waiting } from '../lib/settings.fixtures';
+import { aboutBuild, certHex, keyHex, lanOff, lanOn, lanOnFromLan, rolledBack, tailnetOff, tailnetOn, waiting } from '../lib/settings.fixtures';
 import { clearUpdateNotice, noticeVersion } from '../lib/updateNotice.svelte';
 
 type Reply = SettingsView | { status: number; code: string } | 'network';
@@ -288,6 +288,91 @@ describe('settings page: language, update notice, About', () => {
     }
     for (const control of document.querySelectorAll('button, input')) {
       expect(control.getAttribute('tabindex')).toBeNull();
+    }
+  });
+});
+
+describe('settings page: access through the tailnet (ADR 0012 A6)', () => {
+  const card = () => screen.getByTestId('tailnet-card');
+
+  it('is not shown where the service has no such setting', async () => {
+    await open(lanOn);
+    expect(screen.queryByTestId('tailnet-card')).toBeNull();
+  });
+
+  it('off: the dialog names SSH, the certificate and the firewall before anything is sent', async () => {
+    await open({ ...lanOn, tailnet: tailnetOff }, waiting('tailnet_on', { ...lanOn, tailnet: tailnetOn }));
+    expect((card().textContent ?? '')).toContain(de.setTailnetHint);
+    await press(de.setTailnetSwitchOn);
+    const dialog = screen.getByTestId('tailnet-confirm');
+    for (const text of [de.setTailnetWarning, de.setTailnetCert, de.setTailnetFirewall, de.setTailnetConfirmHint]) {
+      expect((dialog.textContent ?? '')).toContain(text);
+    }
+    expect(sent).toHaveLength(0);
+    await fireEvent.click(within(dialog).getByRole('button', { name: de.setTailnetSwitchOn }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({ method: 'POST', url: '/api/v1/settings', body: { op: 'set_tailnet', tailnet: 'on' } });
+    const p = await screen.findByTestId('pending');
+    expect(card().contains(p)).toBe(true);
+    expect((p.textContent ?? '')).toContain(de.setKindTailnetOn);
+    expect(screen.getByTestId('tailnet-addresses').textContent).toContain(lanUrl('100.64.0.7'));
+    // The LAN card offers nothing while the change waits.
+    expect(screen.queryByRole('button', { name: de.setLanSwitchOff })).toBeNull();
+  });
+
+  it('shows why it cannot be switched on', async () => {
+    for (const [reason, text] of [
+      ['needs_component_set', de.setTailnetReason_needs_component_set],
+      ['not_managed', de.setTailnetReason_not_managed],
+      ['plugin_inactive', de.setTailnetReason_plugin_inactive],
+      ['not_connected', de.setTailnetReason_not_connected],
+    ] as const) {
+      await open({ ...lanOn, tailnet: { ...tailnetOff, reason } });
+      expect(screen.getByTestId('tailnet-reason').textContent).toBe(text);
+      expect(screen.queryByRole('button', { name: de.setTailnetSwitchOn })).toBeNull();
+      cleanup();
+    }
+    await open({ ...lanOff, tailnet: tailnetOff });
+    expect(screen.getByTestId('tailnet-reason').textContent).toBe(de.setTailnetReasonLan);
+  });
+
+  it('on: off is sent at once, and not offered over the tailnet', async () => {
+    await open({ ...lanOn, tailnet: tailnetOn }, { ...lanOn, tailnet: tailnetOff });
+    await press(de.setTailnetSwitchOff);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).toEqual({ op: 'set_tailnet', tailnet: 'off' });
+    cleanup();
+    await open({ ...lanOnFromLan, tailnet: { ...tailnetOn, from_tailnet: true, off_available: false } });
+    expect(screen.queryByRole('button', { name: de.setTailnetSwitchOff })).toBeNull();
+    expect(screen.getByTestId('tailnet-off-path').textContent).toBe(de.setTailnetOffPath);
+  });
+
+  it('a refusal is shown in its own card', async () => {
+    await open({ ...lanOn, tailnet: tailnetOff }, { status: 409, code: 'tailnet_unavailable' });
+    await press(de.setTailnetSwitchOn);
+    await fireEvent.click(within(screen.getByTestId('tailnet-confirm')).getByRole('button', { name: de.setTailnetSwitchOn }));
+    expect((await screen.findByTestId('tailnet-message')).textContent?.trim()).toBe(de.setErrTailnetUnavailable);
+    expect(screen.queryByTestId('lan-message')).toBeNull();
+  });
+
+  it('LAN off while tailnet access is on is refused with its own text', async () => {
+    await open({ ...lanOn, tailnet: tailnetOn }, { status: 409, code: 'tailnet_on' });
+    await press(de.setLanSwitchOff);
+    expect(await message()).toBe(de.setErrTailnetOn);
+  });
+
+  it('refuses a view with a tailnet member of another shape', async () => {
+    const { isSettingsView } = await import('../lib/settings');
+    expect(isSettingsView({ ...lanOn, tailnet: tailnetOn })).toBe(true);
+    expect(isSettingsView({ ...lanOn, tailnet: null })).toBe(true);
+    expect(isSettingsView({ ...lanOn, tailnet: { ...tailnetOn, reason: 'other' } })).toBe(false);
+    expect(isSettingsView({ ...lanOn, tailnet: { ...tailnetOn, addresses: ['x y'] } })).toBe(false);
+    expect(isSettingsView({ ...lanOn, tailnet: { ...tailnetOn, state: 'maybe' } })).toBe(false);
+  });
+
+  it('has every text in English too', () => {
+    for (const k of Object.keys(de).filter((k) => k.startsWith('setTailnet'))) {
+      expect(en[k as keyof typeof en], k).toBeTruthy();
     }
   });
 });

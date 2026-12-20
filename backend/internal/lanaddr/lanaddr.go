@@ -200,3 +200,62 @@ func sortedKeys(m map[netip.Addr]bool) []netip.Addr {
 	sort.Slice(out, func(i, j int) bool { return out[i].Less(out[j]) })
 	return out
 }
+
+// The address ranges of a tailnet (ADR 0012 A6 T-1): the shared address space
+// the vendor's daemon gives its nodes, and its IPv6 prefix.
+var (
+	tailnetV4 = netip.MustParsePrefix("100.64.0.0/10")
+	tailnetV6 = netip.MustParsePrefix("fd7a:115c:a1e0::/48")
+)
+
+// IsTailnet reports whether a is in one of the two ranges of a tailnet. The
+// connection gate uses it for the source of a connection to a tailnet
+// listener.
+func IsTailnet(a netip.Addr) bool {
+	a = a.Unmap()
+	if !a.IsValid() || a.Zone() != "" {
+		return false
+	}
+	return tailnetV4.Contains(a) || tailnetV6.Contains(a)
+}
+
+// Tailnet keeps of the candidates (the addresses the daemon names) those on
+// which a tailnet listener may open (ADR 0012 A6 T-1): in a tailnet range, held
+// by the device now, not a LAN address, and, for IPv6, on an interface that is
+// not physical (the daemon's tunnel). The kernel's local table has no
+// interface for IPv4, so an IPv4 candidate must be a local address of the
+// device in the range and nothing more. A file that cannot be read keeps
+// nothing of its family.
+func (r Reader) Tailnet(candidates []netip.Addr) []netip.Addr {
+	lan := map[netip.Addr]bool{}
+	for _, a := range r.Read().LAN {
+		lan[a] = true
+	}
+	held := map[netip.Addr]bool{}
+	if data, err := source.ReadFile(r.FS, pathInet6, maxFile); err == nil {
+		for _, e := range parse.ParseInet6(data) {
+			if e.Scope != parse.Inet6ScopeGlobal || e.Flags&(parse.Inet6FlagDADFail|parse.Inet6FlagTentative) != 0 {
+				continue
+			}
+			if !validInterface(e.Iface) || isPhysical(r.FS, e.Iface) {
+				continue
+			}
+			held[e.Addr] = true
+		}
+	}
+	if trie, err := source.ReadFile(r.FS, pathFibTrie, maxFile); err == nil {
+		for _, a := range parse.ParseFibTrieLocal(trie) {
+			if a.Is4() {
+				held[a] = true
+			}
+		}
+	}
+	keep := map[netip.Addr]bool{}
+	for _, a := range candidates {
+		a = a.Unmap()
+		if IsTailnet(a) && held[a] && !lan[a] && !a.IsLoopback() {
+			keep[a] = true
+		}
+	}
+	return sortedKeys(keep)
+}

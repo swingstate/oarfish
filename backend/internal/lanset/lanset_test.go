@@ -113,7 +113,7 @@ func TestPendingIsWrittenBeforeItIsApplied(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := r.file()
-	if !f.LAN || f.Pending == nil || f.Pending.Kind != settings.KindLANOn || f.Pending.PreviousLAN {
+	if !f.LAN || f.Pending == nil || f.Pending.Kind != settings.KindLANOn || f.Pending.Previous {
 		t.Fatalf("file = %+v; want lan on, pending lan_on with previous off", f)
 	}
 	if !r.net.enabled {
@@ -254,9 +254,9 @@ func TestPendingIsRolledBackAtStartBeforeAnyListener(t *testing.T) {
 		want bool
 		kind string
 	}{
-		{"lan on", settings.Settings{LAN: true, Pending: &settings.Pending{Kind: settings.KindLANOn, PreviousLAN: false}}, false, settings.KindLANOn},
-		{"lan off", settings.Settings{LAN: false, Pending: &settings.Pending{Kind: settings.KindLANOff, PreviousLAN: true}}, true, settings.KindLANOff},
-		{"certificate", settings.Settings{LAN: true, Pending: &settings.Pending{Kind: settings.KindCertificate, PreviousLAN: true}}, true, settings.KindCertificate},
+		{"lan on", settings.Settings{LAN: true, Pending: &settings.Pending{Kind: settings.KindLANOn, Previous: false}}, false, settings.KindLANOn},
+		{"lan off", settings.Settings{LAN: false, Pending: &settings.Pending{Kind: settings.KindLANOff, Previous: true}}, true, settings.KindLANOff},
+		{"certificate", settings.Settings{LAN: true, Pending: &settings.Pending{Kind: settings.KindCertificate, Previous: true}}, true, settings.KindCertificate},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRig(t, &tc.in)
@@ -311,7 +311,7 @@ func TestCertificateChangeRestoresTheOldKeyFilesAtStart(t *testing.T) {
 	write(tlscert.CertFile, "new cert")
 	write(tlscert.OldKeyFile, "old key")
 	write(tlscert.OldCertFile, "old cert")
-	if err := settings.Save(dir, settings.Settings{LAN: true, Pending: &settings.Pending{Kind: settings.KindCertificate, PreviousLAN: true}}); err != nil {
+	if err := settings.Save(dir, settings.Settings{LAN: true, Pending: &settings.Pending{Kind: settings.KindCertificate, Previous: true}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Open(Config{StateDir: dir, Clock: clocktest.New(), Net: &fakeNet{}}); err != nil {

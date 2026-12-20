@@ -37,8 +37,11 @@ var DefaultGateLimits = GateLimits{LANTotal: 64, PerSource: 16, Handshakes: 4, H
 type Gate struct {
 	lim GateLimits
 	// allowSource says whether the source of a connection to a LAN listener is
-	// in the private ranges of ADR 0012 N1 rule 2. Tests replace it.
-	allowSource func(netip.Addr) bool
+	// in the private ranges of ADR 0012 N1 rule 2; allowTailnet whether the
+	// source of a connection to a tailnet listener is in a tailnet range (ADR
+	// 0012 A6 T-2). Tests replace them.
+	allowSource  func(netip.Addr) bool
+	allowTailnet func(netip.Addr) bool
 
 	mu        sync.Mutex
 	lan       int
@@ -52,7 +55,7 @@ type Gate struct {
 // NewGate returns a gate with the given limits.
 func NewGate(lim GateLimits) *Gate {
 	return &Gate{
-		lim: lim, allowSource: lanaddr.IsPrivate,
+		lim: lim, allowSource: lanaddr.IsPrivate, allowTailnet: lanaddr.IsTailnet,
 		perSource: map[netip.Addr]int{}, own: map[netip.Addr]bool{},
 		handshakes: make(chan struct{}, lim.Handshakes),
 	}
@@ -93,13 +96,15 @@ func (g *Gate) AdmitLoopback() (release func(), ok bool) { return g.admitReserve
 // other source must be private (a router that forwards the port is the common
 // case this refuses, TL6) and must be within the total and the per-source bound.
 func (g *Gate) AdmitLAN(src netip.Addr) (release func(), ok bool) {
-	release, _, ok = g.admitLAN(src)
+	release, _, ok = g.admitLAN(src, false)
 	return release, ok
 }
 
 // admitLAN is AdmitLAN and also says whether the source counted as the device's
-// own, decided once so that the reserve and the handshake rule agree.
-func (g *Gate) admitLAN(src netip.Addr) (release func(), own, ok bool) {
+// own, decided once so that the reserve and the handshake rule agree. For a
+// tailnet listener the source must be in a tailnet range instead; it shares
+// the bounds of the LAN (ADR 0012 A6 T-4).
+func (g *Gate) admitLAN(src netip.Addr, tailnet bool) (release func(), own, ok bool) {
 	src = src.Unmap()
 	g.mu.Lock()
 	own = src.IsLoopback() || g.own[src]
@@ -108,7 +113,11 @@ func (g *Gate) admitLAN(src netip.Addr) (release func(), own, ok bool) {
 		release, ok = g.admitReserve()
 		return release, true, ok
 	}
-	if !g.allowSource(src) {
+	allow := g.allowSource
+	if tailnet {
+		allow = g.allowTailnet
+	}
+	if !allow(src) {
 		return nil, false, false
 	}
 	g.mu.Lock()
@@ -221,20 +230,32 @@ func looksLikeHTTP(hdr [5]byte) bool {
 // *tls.Conn (the HTTP server sets r.TLS from it). There is no way to get a
 // connection from this listener without TLS: ORB-SEC-011.
 func TLSListener(ln net.Listener, cfg *tls.Config, g *Gate) net.Listener {
-	l := &tlsListener{Listener: ln, cfg: cfg, g: g, ready: make(chan net.Conn), done: make(chan struct{})}
+	return newTLSListener(ln, cfg, g, false)
+}
+
+// TailnetTLSListener is TLSListener for a tailnet address (ADR 0012 A6 T-2): a
+// connection whose source is not in a tailnet range, or an own address of the
+// device, is closed before TLS.
+func TailnetTLSListener(ln net.Listener, cfg *tls.Config, g *Gate) net.Listener {
+	return newTLSListener(ln, cfg, g, true)
+}
+
+func newTLSListener(ln net.Listener, cfg *tls.Config, g *Gate, tailnet bool) net.Listener {
+	l := &tlsListener{Listener: ln, cfg: cfg, g: g, tailnet: tailnet, ready: make(chan net.Conn), done: make(chan struct{})}
 	go l.acceptLoop()
 	return l
 }
 
 type tlsListener struct {
 	net.Listener
-	cfg   *tls.Config
-	g     *Gate
-	ready chan net.Conn
-	done  chan struct{}
-	once  sync.Once
-	errMu sync.Mutex
-	err   error
+	cfg     *tls.Config
+	g       *Gate
+	tailnet bool
+	ready   chan net.Conn
+	done    chan struct{}
+	once    sync.Once
+	errMu   sync.Mutex
+	err     error
 }
 
 func (l *tlsListener) acceptLoop() {
@@ -252,7 +273,7 @@ func (l *tlsListener) acceptLoop() {
 			_ = c.Close()
 			continue
 		}
-		release, own, ok := l.g.admitLAN(src)
+		release, own, ok := l.g.admitLAN(src, l.tailnet)
 		if !ok {
 			_ = c.Close() // before TLS: the bound is full or the source is foreign
 			continue

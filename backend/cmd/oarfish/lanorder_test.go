@@ -42,9 +42,9 @@ func TestStartRollsBackBeforeAnyLANListener(t *testing.T) {
 		in    settings.Settings
 		lanOn bool
 	}{
-		{"unconfirmed on", settings.Settings{LAN: true, Pending: &settings.Pending{Kind: settings.KindLANOn, PreviousLAN: false}}, false},
-		{"unconfirmed off", settings.Settings{LAN: false, Pending: &settings.Pending{Kind: settings.KindLANOff, PreviousLAN: true}}, true},
-		{"unconfirmed certificate", settings.Settings{LAN: true, Pending: &settings.Pending{Kind: settings.KindCertificate, PreviousLAN: true}}, true},
+		{"unconfirmed on", settings.Settings{LAN: true, Pending: &settings.Pending{Kind: settings.KindLANOn, Previous: false}}, false},
+		{"unconfirmed off", settings.Settings{LAN: false, Pending: &settings.Pending{Kind: settings.KindLANOff, Previous: true}}, true},
+		{"unconfirmed certificate", settings.Settings{LAN: true, Pending: &settings.Pending{Kind: settings.KindCertificate, Previous: true}}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
