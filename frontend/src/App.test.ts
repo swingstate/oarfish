@@ -42,14 +42,14 @@ describe('App', () => {
     const nav = await screen.findByRole('navigation', { name: t.navLabel });
     expect(nav).toBeTruthy();
     expect(screen.getByRole('link', { name: t.navDashboard }).getAttribute('aria-current')).toBe('page');
-    expect(screen.getByRole('link', { name: t.navDevice }).getAttribute('aria-current')).toBeNull();
+    expect(screen.getByRole('link', { name: t.navHardware }).getAttribute('aria-current')).toBeNull();
     expect(FakeEventSource.instances.length).toBeLessThanOrEqual(1);
 
-    await fireEvent.click(screen.getByRole('link', { name: t.navDevice }));
+    await fireEvent.click(screen.getByRole('link', { name: t.navHardware }));
     // jsdom fires hashchange asynchronously
     expect(await screen.findByRole('heading', { level: 1, name: t.deviceTitle })).toBeTruthy();
     expect(await screen.findByText('Raspberry Pi Zero 2 W Rev 1.0')).toBeTruthy();
-    expect(screen.getByRole('link', { name: t.navDevice }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: t.navHardware }).getAttribute('aria-current')).toBe('page');
     // Leaving Dashboard closes its stream: nobody watches, nothing is sampled.
     expect(FakeEventSource.instances.every((es) => es.closed)).toBe(true);
 
@@ -59,7 +59,7 @@ describe('App', () => {
   });
 
   it('opens the device page directly from the address', async () => {
-    location.hash = '#/device';
+    location.hash = '#/hardware';
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => (url === '/api/v1/session' ? new Response(JSON.stringify(signedIn)) : Promise.reject(new TypeError('offline')))),
@@ -140,15 +140,15 @@ describe('App shell', () => {
       expect(['A', 'BUTTON', 'SUMMARY', 'MAIN']).toContain(el.tagName);
       if (el.hasAttribute('tabindex')) expect(Number(el.getAttribute('tabindex'))).toBeLessThanOrEqual(0);
     }
-    await fireEvent.click(screen.getByRole('link', { name: t.navDevice }));
+    await fireEvent.click(screen.getByRole('link', { name: t.navHardware }));
     await screen.findByText('Raspberry Pi Zero 2 W Rev 1.0');
     for (const el of interactive(document)) expect(['A', 'BUTTON', 'SUMMARY', 'MAIN']).toContain(el.tagName);
-    await waitFor(() => expect(document.title).toBe(`${t.navDevice} · ${t.brandName}`));
+    await waitFor(() => expect(document.title).toBe(`${t.navHardware} · ${t.brandName}`));
     expect(document.querySelectorAll('[aria-live]')).toHaveLength(0);
   });
 
   it('keeps the page when the skip link is used', async () => {
-    location.hash = '#/device';
+    location.hash = '#/hardware';
     await stubApi();
     render(App);
     await screen.findByText('Raspberry Pi Zero 2 W Rev 1.0');
@@ -176,7 +176,7 @@ describe('header strip (VR1a)', () => {
     await screen.findByTestId('hostname');
     expect(document.activeElement).toBe(document.body);
 
-    await fireEvent.click(screen.getByRole('link', { name: t.navDevice }));
+    await fireEvent.click(screen.getByRole('link', { name: t.navHardware }));
     const heading = await screen.findByRole('heading', { level: 1, name: t.deviceTitle });
     await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(document.querySelectorAll('details.user-menu')).toHaveLength(1);

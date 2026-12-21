@@ -33,6 +33,12 @@
   } from '../lib/updateErrors';
   import { reloadIfNewVersion } from '../lib/version';
 
+  interface Props {
+    /** Shown as an area of the page Einstellungen (D-C135): that page has the header. */
+    embedded?: boolean;
+  }
+  let { embedded = false }: Props = $props();
+
   // ADR 0010 U3, U9, A11.3. Polling runs only while a job runs or while the page
   // waits for the restart after "activating", every 2 s, and stops when the page
   // closes. The page checks on its own only when the State says a check is due
@@ -386,7 +392,7 @@
 <svelte:window onkeydown={onConfirmKey} />
 
 <div data-testid="update">
-  <PageHeader title={t.updateTitle} />
+  {#if !embedded}<PageHeader title={t.updateTitle} />{/if}
 
   {#if reloadHint}
     <Notice tone="information" data-testid="upd-reload-hint">

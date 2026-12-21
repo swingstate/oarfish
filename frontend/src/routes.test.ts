@@ -4,12 +4,13 @@ import { icons } from './lib/icons.fake';
 import { routeFromHash, routes, type Route } from './routes';
 
 describe('navigation list', () => {
-  it('lists Dashboard first, then Gerät, then Speicher in Workload, then Netzwerk, Aktivität, Update and Einstellungen in System (Erweiterungen before Einstellungen, specification 7.2), and the account page outside it', () => {
+  it('is one flat list (specification 7.2, D-C135): Dashboard, Hardware, Speicher, Netzwerk, Aktivität, Erweiterungen, Einstellungen, and the account page outside it', () => {
     const nav = routes.filter((r) => r.nav !== false);
-    expect(nav.map((r) => r.id)).toEqual(['dashboard', 'device', 'storage', 'network', 'activity', 'update', 'plugins', 'settings']);
-    expect(nav.map((r) => de[r.labelKey])).toEqual(['Dashboard', 'Gerät', 'Speicher', 'Netzwerk', 'Aktivität', 'Update', 'Erweiterungen', 'Einstellungen']);
-    expect(nav.map((r) => en[r.labelKey])).toEqual(['Dashboard', 'Device', 'Storage', 'Network', 'Activity', 'Update', 'Extensions', 'Settings']);
-    expect(nav.map((r) => r.group)).toEqual([undefined, undefined, 'workload', 'system', 'system', 'system', 'system', 'system']);
+    expect(nav.map((r) => r.id)).toEqual(['dashboard', 'hardware', 'storage', 'network', 'activity', 'plugins', 'settings']);
+    expect(nav.map((r) => de[r.labelKey])).toEqual(['Dashboard', 'Hardware', 'Speicher', 'Netzwerk', 'Aktivität', 'Erweiterungen', 'Einstellungen']);
+    expect(nav.map((r) => en[r.labelKey])).toEqual(['Dashboard', 'Hardware', 'Storage', 'Network', 'Activity', 'Extensions', 'Settings']);
+    expect(routes.every((r) => !('group' in r))).toBe(true);
+    expect(routes.some((r) => r.id === 'update')).toBe(false);
     expect(nav.find((r) => r.id === 'storage')?.icon).toBe('drive');
     expect(nav.find((r) => r.id === 'plugins')?.icon).toBe('puzzle');
     expect(routeFromHash('#/storage').id).toBe('storage');
@@ -17,7 +18,10 @@ describe('navigation list', () => {
     expect(nav.find((r) => r.id === 'network')?.icon).toBe('network');
     expect(routeFromHash('#/network').id).toBe('network');
     expect(routeFromHash('#/activity').id).toBe('activity');
-    expect(routeFromHash('#/update').id).toBe('update');
+    // The update is an area of Einstellungen; the old address of the page is gone (no bookmarks to keep).
+    expect(routeFromHash('#/settings/update').id).toBe('settings');
+    expect(routeFromHash('#/update').id).toBe('dashboard');
+    expect(routeFromHash('#/device').id).toBe('dashboard');
     expect(routes.filter((r) => r.nav === false).map((r) => r.id)).toEqual(['account']);
     expect(routeFromHash('#/account').id).toBe('account');
   });
@@ -34,7 +38,7 @@ describe('navigation list', () => {
   });
 
   it('resolves an address to its page, and anything else to the first page', () => {
-    expect(routeFromHash('#/device').id).toBe('device');
+    expect(routeFromHash('#/hardware').id).toBe('hardware');
     expect(routeFromHash('#/').id).toBe('dashboard');
     expect(routeFromHash('').id).toBe('dashboard');
     expect(routeFromHash('#main').id).toBe('dashboard');

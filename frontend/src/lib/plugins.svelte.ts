@@ -8,7 +8,6 @@
 import { fmt } from './i18n';
 import { lang } from './lang.svelte';
 import { handleUnauthorized, postJSON, type SendResult } from './session';
-import type { NavGroup } from './ui';
 
 export interface Contribution {
   point: string;
@@ -219,16 +218,6 @@ export function contributions(point: string, match: (c: Contribution) => boolean
   const out: { plugin: PluginEntry; c: Contribution }[] = [];
   for (const p of shownPlugins()) for (const c of p.contributions) if (c.point === point && match(c)) out.push({ plugin: p, c });
   return out;
-}
-
-/** The plugin pages for the navigation, per group, while active or failed (contract 2.1, 6). */
-export function pluginNav(): { id: string; href: string; label: string; group: NavGroup }[] {
-  return contributions('page').map(({ plugin, c }) => ({
-    id: 'x-' + plugin.id,
-    href: `#/x/${plugin.id}/${c.view ?? ''}`,
-    label: pluginName(plugin),
-    group: c.group === 'workload' ? 'workload' : 'system',
-  }));
 }
 
 // ---- texts --------------------------------------------------------------
@@ -465,11 +454,11 @@ export function parsePluginHash(hash: string): { id: string; view: string } | nu
 /** The core pages a link_internal may name (contract.CorePages), with their address. */
 const corePaths: Record<string, string> = {
   dashboard: '#/',
-  device: '#/device',
+  device: '#/hardware',
   storage: '#/storage',
   network: '#/network',
   activity: '#/activity',
-  update: '#/update',
+  update: '#/settings/update',
   settings: '#/settings',
   plugins: '#/plugins',
 };

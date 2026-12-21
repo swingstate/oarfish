@@ -17,7 +17,7 @@
   import { fetchSession, logout, onSessionLost, sessionUser, type SessionInfo } from './lib/session';
   import { onPowerAccepted, type PowerAction } from './lib/power';
   import type { NavItem } from './lib/ui';
-  import { contributions, forgetPlugins, loadPlugins, parsePluginHash, pluginName, pluginNav, pluginsOverview } from './lib/plugins.svelte';
+  import { contributions, forgetPlugins, loadPlugins, parsePluginHash, pluginName, pluginsOverview } from './lib/plugins.svelte';
   import { routeFromHash, routes } from './routes';
 
   // Nothing of the app is shown before the session state is known (ADR 0009):
@@ -115,13 +115,11 @@
   const sectionPlugin = $derived(sectionId ? (pluginsOverview()?.plugins.find((p) => p.id === sectionId) ?? null) : null);
   const route = $derived(sectionId ? routes.find((r) => r.id === 'network')! : routeFromHash(hash, coreRoutes));
 
-  // A derived list: the labels follow the chosen language. Plugin pages come
-  // after the core entries of their group, plugins in the order of their id.
-  const items = $derived<NavItem[]>([
-    ...coreRoutes.filter((r) => r.nav !== false).map((r) => ({ id: r.id, href: r.path, label: t[r.labelKey], icon: r.icon, group: r.group })),
-    ...pluginNav().map((p) => ({ ...p, icon: 'info' as const })),
-  ]);
-  const currentId = $derived(pluginView ? 'x-' + pluginView.plugin.id : route.id);
+  // A derived list: the labels follow the chosen language. The menu is flat
+  // and has the core pages only: a plugin gets no entry of its own (D-C135).
+  const items = $derived<NavItem[]>(coreRoutes.filter((r) => r.nav !== false).map((r) => ({ id: r.id, href: r.path, label: t[r.labelKey], icon: r.icon })));
+  // A plugin's page is reached from Erweiterungen, which stays the current entry.
+  const currentId = $derived(pluginView ? 'plugins' : route.id);
   const accountRoute = routes.find((r) => r.id === 'account')!;
 
   const title = $derived(

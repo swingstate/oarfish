@@ -99,6 +99,6 @@ describe('page "Erweiterungen" (specification 7.2, 7.3)', () => {
     render(PluginsPage);
     const entry = await screen.findByTestId('plg-entry-probe');
     await waitFor(() => expect(entry.textContent).toContain(t.plgDiagnosticReady));
-    expect(within(entry).getByRole('link', { name: t.plgOpenPage }).getAttribute('href')).toBe('#/x/probe/start');
+    expect(within(entry).getByRole('link', { name: fmt('plgOpenPageOf', { name: 'Probe' }) }).getAttribute('href')).toBe('#/x/probe/start');
   });
 });

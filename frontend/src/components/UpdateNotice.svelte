@@ -18,7 +18,7 @@
 {#if part !== 'load' && noticeVersion()}
   <div class="wrap">
     <Notice tone="information" data-testid="update-notice">
-      <p>{fmt('updNoticeText', { version: noticeVersion()! })} <a href="#/update">{t.updNoticeLink}</a></p>
+      <p>{fmt('updNoticeText', { version: noticeVersion()! })} <a href="#/settings/update">{t.updNoticeLink}</a></p>
     </Notice>
   </div>
 {/if}

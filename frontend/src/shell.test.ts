@@ -1,4 +1,4 @@
-// The shell of U1: grouped navigation (specification 7.2), the language switch,
+// The shell of U1: the flat navigation (specification 7.2, D-C135), the language switch,
 // the version line, and what the frontend must not call yet.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,50 +25,44 @@ afterEach(() => {
   location.hash = '';
 });
 
-/** The lists of the navigation: the group name (or null at the top) and the link texts. */
-function lists(nav: HTMLElement) {
-  return Array.from(nav.querySelectorAll('ul')).map((ul) => ({
-    label: ul.getAttribute('aria-labelledby') ? document.getElementById(ul.getAttribute('aria-labelledby')!)!.textContent : null,
-    links: Array.from(ul.querySelectorAll('a')).map((a) => a.textContent?.trim()),
-  }));
+/** The link texts of the navigation, in order. */
+function links(nav: HTMLElement) {
+  return Array.from(nav.querySelectorAll('a')).map((a) => a.textContent?.trim());
 }
 
-describe('navigation groups (specification 7.2)', () => {
+describe('flat navigation (specification 7.2, D-C135)', () => {
   const items: NavItem[] = [
     { id: 'dashboard', href: '#/', label: 'Dashboard', icon: 'home' },
-    { id: 'device', href: '#/device', label: 'Gerät', icon: 'device' },
-    { id: 'apps', href: '#/apps', label: 'Apps', icon: 'chip', group: 'workload' },
-    { id: 'update', href: '#/update', label: 'Update', icon: 'chip', group: 'system' },
+    { id: 'hardware', href: '#/hardware', label: 'Hardware', icon: 'device' },
+    { id: 'settings', href: '#/settings', label: 'Einstellungen', icon: 'settings' },
   ];
 
-  it('shows the top entries first, then Workload, then System, each group named', () => {
+  it('shows one list in the given order, without group headings', () => {
     render(AppShell, { items, current: 'dashboard', children: page });
-    expect(lists(screen.getByRole('navigation', { name: t.navLabel }))).toEqual([
-      { label: null, links: ['Dashboard', 'Gerät'] },
-      { label: t.navGroupWorkload, links: ['Apps'] },
-      { label: t.navGroupSystem, links: ['Update'] },
-    ]);
+    const nav = screen.getByRole('navigation', { name: t.navLabel });
+    expect(nav.querySelectorAll('ul')).toHaveLength(1);
+    expect(nav.querySelector('p')).toBeNull();
+    expect(nav.querySelector('[aria-labelledby]')).toBeNull();
+    expect(links(nav)).toEqual(['Dashboard', 'Hardware', 'Einstellungen']);
   });
 
-  it('shows no group name for a group without an entry', () => {
-    render(AppShell, { items: items.slice(0, 2), current: 'dashboard', children: page });
-    expect(screen.queryByText(t.navGroupWorkload)).toBeNull();
-    expect(screen.queryByText(t.navGroupSystem)).toBeNull();
-    expect(lists(screen.getByRole('navigation', { name: t.navLabel }))).toHaveLength(1);
+  it('marks exactly the current entry', () => {
+    render(AppShell, { items, current: 'hardware', children: page });
+    const marked = screen.getAllByRole('link', { current: 'page' });
+    expect(marked.map((a) => a.textContent?.trim())).toEqual(['Hardware']);
   });
 
-  it('has an entry only for a page that exists: Dashboard and Gerät in no group, Speicher in Workload, then Netzwerk, Aktivität and Update in System (7.2 order)', () => {
+  it('has an entry only for a page that exists, in the order of the owner: Dashboard, Hardware, Speicher, Netzwerk, Aktivität, Erweiterungen, Einstellungen', () => {
     const nav = routes.filter((r) => r.nav !== false);
-    expect(nav.map((r) => [r.id, r.path, r.group])).toEqual([
-      ['dashboard', '#/', undefined],
-      ['device', '#/device', undefined],
-      ['storage', '#/storage', 'workload'],
-      ['network', '#/network', 'system'],
-      ['activity', '#/activity', 'system'],
-      ['update', '#/update', 'system'],
+    expect(nav.map((r) => [r.id, r.path])).toEqual([
+      ['dashboard', '#/'],
+      ['hardware', '#/hardware'],
+      ['storage', '#/storage'],
+      ['network', '#/network'],
+      ['activity', '#/activity'],
       // only while a plugin fits this device: App.svelte leaves it out otherwise (G8.3)
-      ['plugins', '#/plugins', 'system'],
-      ['settings', '#/settings', 'system'],
+      ['plugins', '#/plugins'],
+      ['settings', '#/settings'],
     ]);
   });
 });
@@ -108,7 +102,7 @@ describe('language switch in the shell', () => {
     await fireEvent.click(english);
     expect(document.documentElement.lang).toBe('en');
     expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Device' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Hardware' })).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Language' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'English' }).getAttribute('aria-pressed')).toBe('true');
     expect(document.title).toBe('Settings · Oarfish');
@@ -118,7 +112,7 @@ describe('language switch in the shell', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }));
     expect(document.documentElement.lang).toBe('de');
-    expect(screen.getByRole('link', { name: 'Gerät' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Hardware' })).toBeTruthy();
   });
 
   it('is not in the sidebar any more; on the settings page it is reachable with the keyboard, after the navigation', async () => {
@@ -128,7 +122,7 @@ describe('language switch in the shell', () => {
     expect(screen.getByRole('button', { name: 'Deutsch' }).closest('header')).toBeNull();
     const focusable = Array.from(document.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), summary'));
     const names = focusable.map((e) => e.textContent?.trim());
-    expect(names.indexOf('Gerät')).toBeLessThan(names.indexOf('Deutsch'));
+    expect(names.indexOf('Hardware')).toBeLessThan(names.indexOf('Deutsch'));
     expect(names.indexOf('Deutsch') + 1).toBe(names.indexOf('English'));
     for (const name of ['Deutsch', 'English']) {
       const button = screen.getByRole('button', { name });

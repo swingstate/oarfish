@@ -542,7 +542,7 @@ describe('the whole app after accepted', () => {
     expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([t.pwrStatusReboot]);
     expect(document.title).toBe(`${t.pwrStatusReboot} · ${t.brandName}`);
     // Navigation by address changes nothing now.
-    location.hash = '#/update';
+    location.hash = '#/settings/update';
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     await flush(60_000);
     const after = calls.slice(at).map((c) => c.key);

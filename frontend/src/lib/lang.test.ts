@@ -26,7 +26,8 @@ describe('start language', () => {
     expect(initLang()).toBe('en');
     expect(document.documentElement.lang).toBe('en');
     expect(t.navDashboard).toBe(en.navDashboard);
-    expect(t.navGroupSystem).toBe('System');
+    expect(t.navHardware).toBe('Hardware');
+    expect(t.setAreaGeneral).toBe('General');
   });
 
   it('does not write to the store just by starting', () => {

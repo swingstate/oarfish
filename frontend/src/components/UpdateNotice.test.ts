@@ -33,7 +33,7 @@ describe('update notice', () => {
     render(UpdateNotice);
     const note = await screen.findByTestId('update-notice');
     expect(note.textContent).toContain(de.updNoticeText.replace('{version}', 'v9.9.9'));
-    expect(screen.getByRole('link', { name: de.updNoticeLink }).getAttribute('href')).toBe('#/update');
+    expect(screen.getByRole('link', { name: de.updNoticeLink }).getAttribute('href')).toBe('#/settings/update');
     expect(calls).toEqual(['/api/v1/settings', '/api/v1/update/notice']);
   });
 

@@ -732,7 +732,7 @@ describe('restart', () => {
 
   it('in the app, the 401 leads to the login page, and after login the page shows the last result', async () => {
     vi.stubGlobal('EventSource', FakeEventSource);
-    location.hash = '#/update';
+    location.hash = '#/settings/update';
     let reply: Reply = ok(scenario('apply-activating'));
     serve({
       'GET /api/v1/session': () => ok(signedIn),
@@ -755,7 +755,7 @@ describe('restart', () => {
 
   it('in the app, the state-changing requests carry the CSRF token of the session as JSON', async () => {
     vi.stubGlobal('EventSource', FakeEventSource);
-    location.hash = '#/update';
+    location.hash = '#/settings/update';
     serve({ 'GET /api/v1/session': () => ok(signedIn), [GET]: () => ok(upToDate()), [CHECK]: () => ok(upToDate()) });
     render(App);
     await flush();
@@ -764,8 +764,11 @@ describe('restart', () => {
     const check = calls.find((c) => c.key === CHECK)!;
     expect(check.headers['X-Oarfish-CSRF']).toBe(sentinelCsrf);
     expect(check.headers['Content-Type']).toBe('application/json');
-    expect(document.title).toBe(`${t.navUpdate} · ${t.brandName}`);
-    expect(screen.getByRole('link', { name: t.navUpdate }).getAttribute('aria-current')).toBe('page');
+    // The update is an area of Einstellungen (D-C135): that entry is the current one, the area link is marked too.
+    expect(document.title).toBe(`${t.navSettings} · ${t.brandName}`);
+    expect(screen.getByRole('link', { name: t.navSettings }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: t.setAreaUpdate }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([t.settingsTitle]);
   });
 });
 
