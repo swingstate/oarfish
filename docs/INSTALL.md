@@ -518,6 +518,20 @@ sudo rm /etc/oarfish/no-plugins
 
 The installer never creates this file, and an update does not touch it; `--uninstall --purge` removes it with `/etc/oarfish`. No installer run is needed for G8.2: the broker makes its folder `/var/lib/oarfish-broker/plugins/` itself (root, 0700), and the unit files did not change.
 
+## Tailscale: recovery without the plugin
+
+The extension Tailscale is optional. If something goes wrong with it, the device stays reachable through the wired or wireless network and through Oarfish itself. Over SSH, as root:
+
+```bash
+sudo touch /etc/oarfish/no-plugins   # plugins off, Oarfish keeps running (see above)
+sudo systemctl stop tailscaled       # stops the daemon and takes its routing rules away
+sudo systemctl disable tailscaled    # only if it must not start again
+```
+
+Oarfish never stops `tailscaled` itself (it only restarts it), so the emergency switch alone does not stop the daemon. "Entfernen" on the page Netzwerk removes the package (the login stays in `/var/lib/tailscale`, the empty `nft` tables stay until the next restart). Neither the installation nor an update needs Tailscale. Observed on one device with Ubuntu 26.04, not Verified ([ADR 0016 A5](adr/0016-tailscale-plugin.md#amendment-a5-g93-as-observed)).
+
+**Two interfaces in one network.** If a device is connected to the same network by cable and by wireless, no address belongs to exactly one interface, and Oarfish offers no HTTPS in the home network ([ADR 0012](adr/0012-lan-access-https.md)). The page is then reachable on the device itself and through the tailnet only. Switch one of the two interfaces off (the wireless one, as a rule) to get the address back.
+
 ## Uninstall
 
 ```bash

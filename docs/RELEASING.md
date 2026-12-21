@@ -588,6 +588,28 @@ German:
 >
 > **Nicht geprüft.** Übernahme, vollständiges Entfernen und Anmeldung liefen noch auf keinem Gerät.
 
+## Release notes for the G9.3 and G9.4 release
+
+These texts go into the release notes with `gh release edit` after the release workflow (AGENT_RULES 10.8), for `<TAG>`, the release that carries component set 7 ([ADR 0016 A5](adr/0016-tailscale-plugin.md#amendment-a5-g93-as-observed), [ADR 0012 A6](adr/0012-lan-access-https.md#amendment-a6-reachability-through-the-tailnet-g94)).
+
+> **Reachable through the tailnet.** The new setting "Zugriff über Tailnet" (off by default) lets devices in your tailnet reach Oarfish. It needs administration mode, asks for a confirmation within 3 minutes and takes itself back if you do not give it. Other services of the device that listen on all addresses, such as SSH, become reachable from your tailnet too.
+>
+> **Network page.** The page Netzwerk is compact: the home network with its IPv4 address in front, the remote access card and the traffic on one screen.
+>
+> **Update from the update page.** `<TAG>` replaces privileged parts of Oarfish, so the page asks for a second confirmation. No installer run is needed.
+>
+> **Not verified.** The workflow was run on one Raspberry Pi 5 with Ubuntu 26.04 and is not Verified. Confirming the setting over the tailnet address, the update with the extension active and its rollback were not run before this release.
+
+German:
+
+> **Erreichbar über das Tailnet.** Die neue Einstellung "Zugriff über Tailnet" (standardmäßig aus) lässt Geräte in Ihrem Tailnet Oarfish erreichen. Sie braucht den Administrationsmodus, fragt innerhalb von 3 Minuten nach einer Bestätigung und nimmt sich selbst zurück, wenn Sie sie nicht geben. Auch andere Dienste des Geräts, die auf allen Adressen lauschen, zum Beispiel SSH, sind dann aus Ihrem Tailnet erreichbar.
+>
+> **Netzwerkseite.** Die Seite Netzwerk ist kompakt: Heimnetz mit der IPv4-Adresse vorn, die Karte Fernzugriff und der Datenverkehr auf einem Bildschirm.
+>
+> **Update über die Update-Seite.** `<TAG>` ersetzt privilegierte Teile von Oarfish, deshalb fragt die Seite ein zweites Mal nach. Der Installer ist nicht nötig.
+>
+> **Nicht geprüft.** Der Ablauf lief auf einem Raspberry Pi 5 mit Ubuntu 26.04 und ist nicht Verified. Die Bestätigung über die Tailnet-Adresse, das Update bei aktiver Erweiterung und sein Rückfall liefen vor diesem Release nicht.
+
 ## Verify a release manually
 
 **A release with a key list (from TR1d on):** `scripts/verify-release.sh <dir> release/oarfish-roots.pub` checks the key list with two of the roots (also with `minisign`), the signature of `checksums.txt` with the release key of the list, the hashes, the manifest, the tarball and the signature of the component set. By hand: `minisign -V` each `release-keys.json.sig.<id>` with the root whose id it names (two must verify), then `checksums.txt.sig` with the key of the list whose `key_id` `minisign -V` prints, then the hashes.
