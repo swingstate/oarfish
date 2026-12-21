@@ -43,7 +43,7 @@ Table C-1 (machine-checked): extension points.
 
 | Id | What it is | Where it appears | Needs |
 |---|---|---|---|
-| `page` | A page of the plugin with its own navigation entry | In the navigation group the manifest names (`workload` or `system`), after the core entries of that group, plugins in the order of their id | Any granted capability |
+| `page` | A page of the plugin | Reached with the link "Öffnen" in the plugin's row on the page Erweiterungen; no navigation entry of its own (D-C135) | Any granted capability |
 | `section` | A section of the plugin inside a core page | On an accepting page (2.2), after the core's own sections, as one card with the plugin's name | Any granted capability |
 | `dashboard.card` | One card on the Dashboard | After the core cards, plugins in the order of their id | A read capability |
 | `settings.section` | A section on the page Einstellungen | In the area "Erweiterungen" at the end of the page, never between the core's sections | Any granted capability |
@@ -53,7 +53,7 @@ Table C-1 (machine-checked): extension points.
 ### 2.1 `page`
 
 - **Elements:** all of section 3.
-- **Placement:** one navigation entry per page, with a label key and an icon from the core's icon set (an unknown icon name falls back to a neutral icon). The entry appears only while the plugin is active (specification 7.1, "Keine Fake-Funktion").
+- **Placement:** no navigation entry (D-C135). The core menu is flat and lists core pages only; a page of a plugin is reached with "Öffnen" in the plugin's row on the page Erweiterungen, which is also the current entry while the page is shown, and the page has a link back to it. The link appears only while the plugin is active (specification 7.1, "Keine Fake-Funktion"). The manifest still carries `group`, an icon and a label key and the core still validates them, but they place nothing; a plugin gets a menu entry only where the specification names it (Apps, G10).
 - **Views:** a page has one start view and may have further views of the same plugin, reached by `link_internal` or as the result of an action. The address is `#/x/<plugin id>/<view>`; the core owns the router.
 - **Heading:** the core renders the one `h1` from the plugin's label key. The plugin cannot set the document title beyond it.
 
@@ -189,7 +189,7 @@ Table C-6 (machine-checked): behaviour per extension point.
 
 | Extension point | Inactive or not installed | Slow (past the time budget of section 12) | Failed or invalid answer |
 |---|---|---|---|
-| `page` | No navigation entry; the address shows the first core page | The page frame with "Wird geladen …", then the error state at the deadline | The page frame with the error state and "Erneut versuchen"; the navigation and every other page work |
+| `page` | No link "Öffnen"; the address shows the first core page | The page frame with "Wird geladen …", then the error state at the deadline | The page frame with the error state and "Erneut versuchen"; the navigation and every other page work |
 | `section` | Nothing: no card, no placeholder | The core page is complete without it; the card shows "Wird geladen …", then the error state | A compact error state inside the card; the core page is untouched |
 | `dashboard.card` | Nothing | The last answer with "Veraltet", or nothing if there is none | The last answer with "Veraltet", then a compact "Nicht verfügbar" |
 | `settings.section` | Nothing | As `section` | As `section` |
@@ -306,7 +306,7 @@ Table C-7 (machine-checked): limits per plugin and per page. All are proposals.
 
 | Limit | Value |
 |---|---|
-| `page` contributions per plugin | 1 navigation entry, 8 views |
+| `page` contributions per plugin | 1 page, 8 views |
 | `section` contributions per plugin and page | 1 |
 | Plugin sections per core page, all plugins | 4 |
 | `dashboard.card` per plugin | 1 |

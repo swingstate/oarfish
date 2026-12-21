@@ -21,7 +21,7 @@ How a device updates Oarfish from the GUI, what is checked, what happens when so
 | Part | Where | Privilege |
 |---|---|---|
 | Update service | `backend/internal/updater`, routes in `backend/internal/server/update.go` | the unprivileged service user `oarfish` |
-| Update page | `frontend/src/pages/Update.svelte` (System > Update) | browser |
+| Update page | `frontend/src/pages/Update.svelte` (Einstellungen > Update, `#/settings/update`) | browser |
 | Update helper | `backend/cmd/oarfish-update-helper`, units `oarfish-update-helper.socket`, `.service`, `oarfish-update-recover.service` | root, socket activated, empty capability set, writes only below `/opt/oarfish` and `/var/lib/oarfish-update` |
 | Shared verification | `backend/internal/relverify` | used by both |
 

@@ -424,7 +424,7 @@ Open <http://127.0.0.1:8484> on your computer, enter the token, a user name and 
 grep -E 'VmRSS|VmHWM' /proc/$(systemctl show -p MainPID --value oarfish)/status
 ```
 
-Wait about a minute with no browser tab open on Home (close it or switch to the Gerät page), then once more:
+Wait about a minute with no browser tab open on Home (close it or switch to the Hardware page), then once more:
 
 ```bash
 grep -E 'VmRSS|VmHWM' /proc/$(systemctl show -p MainPID --value oarfish)/status

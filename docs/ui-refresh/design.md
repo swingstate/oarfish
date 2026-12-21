@@ -62,7 +62,7 @@ VR1 uses none. The mockup's six array and share hues appear only in elements cla
 | Topic | Rule |
 |---|---|
 | Sidebar, from 60 rem | 14 rem: brand, administration-mode bar, navigation, version line. The user menu and the account entry leave the sidebar |
-| Groups and order | No heading: Dashboard, Gerät. "Workload": Speicher. "System": Netzwerk, Aktivität, Update, Erweiterungen, Einstellungen, then plugin pages |
+| Order | One flat list, no group headings (D-C135, it was grouped in VR0): Dashboard, Hardware (was Gerät), Speicher, Netzwerk, Aktivität, Erweiterungen, Einstellungen. Update is an area of Einstellungen; plugin pages have no entry and are opened from Erweiterungen |
 | Erweiterungen entry | Only when a plugin is available (built rule). Moves before Einstellungen (specification 7.2). New puzzle-piece icon |
 | Header strip | The first row of the main column: page title, the connection indicator on pages with a stream, the user menu. The update notice stays directly below it. Not sticky, not translucent |
 | Below 60 rem | The built wrapping top bar with brand, administration-mode bar and navigation. The header strip is below it, with the user menu. Nothing is sticky, nothing scrolls sideways |
@@ -134,7 +134,7 @@ States: **loading** and **error** use `EmptyState` with a retry button; **empty*
 | Dashboard, VR1a | Alerts (full width); tiles CPU, memory, storage, temperature, each with its value, meter and facts, the rest behind the technical details; then network and "Gerät"; then plugin cards | tiles 1 / 2 / 4; "Gerät" and network 1 / 1 / 2 | loading, error, empty (no sensor, file system or interface), stale, lost |
 | Anmelden, Einrichten, power status, VR1a | One centred card as built | one column at all widths | busy, field error, form error, unreachable |
 | Einstellungen, VR1a | The built cards plus "Darstellung" | as built | as built |
-| Gerät, VR1b | Support card with profile and limitations (full); hardware, system; CPU and memory "Auslastung jetzt" from the live stream; sensors; capabilities (full); host card; plugin sections; reload | 1 / 2 / 2 to 3 | loading, error; stale and lost for the live values |
+| Gerät (now Hardware, D-C135), VR1b | Support card with profile and limitations (full); hardware, system; CPU and memory "Auslastung jetzt" from the live stream; sensors; capabilities (full); host card; plugin sections; reload | 1 / 2 / 2 to 3 | loading, error; stale and lost for the live values |
 | Speicher, VR1b | Boot medium; file systems; further mounts; plugin sections | 1 / 1 / 2 for the file system entries | loading, error, empty, stale, lost |
 | Netzwerk, VR1b | "Heimnetz" card (interface, address with copy, gateway, DNS, host name); interfaces; routing; plugin sections | 1 / 2 / 2 to 3 | loading, error, empty, stale, lost |
 | Aktivität, VR1b | Power card; service card with summary, search, state filter, list; panel "Aktionen" below its row | list rows stack on phone | loading, error, systemd missing, broker missing, empty filter result |

@@ -330,13 +330,13 @@ To try a commit on a real device before a release, build the release files with 
 
 ## Update page and its scenario mode (Gate G6, step G6.8)
 
-The Update page ([`UI.md`](UI.md#update-page-step-g68)) is `frontend/src/pages/Update.svelte` with its client `lib/update.ts`, the code sentences `lib/updateErrors.ts` and the fixtures `lib/update.fixtures.ts`. `npm test` in `frontend/` runs its tests (`pages/Update.test.ts`, `lib/update.test.ts`); they use fake timers for the polling, the 60-second lock and the 3-minute restart limit, and a fake server with plain response objects. **At the time of this step nothing of the page had run against a real update service or on a device; the G6.9 device run exercised it through the GUI update and its GUI texts on one device** ([`UPDATE.md`](UPDATE.md#results-on-the-reference-device)).
+The update controls ([`UI.md`](UI.md#update-page-step-g68), the area Update of the page Einstellungen since D-C135) are `frontend/src/pages/Update.svelte` with its client `lib/update.ts`, the code sentences `lib/updateErrors.ts` and the fixtures `lib/update.fixtures.ts`. `npm test` in `frontend/` runs its tests (`pages/Update.test.ts`, `lib/update.test.ts`); they use fake timers for the polling, the 60-second lock and the 3-minute restart limit, and a fake server with plain response objects. **At the time of this step nothing of the page had run against a real update service or on a device; the G6.9 device run exercised it through the GUI update and its GUI texts on one device** ([`UPDATE.md`](UPDATE.md#results-on-the-reference-device)).
 
 **Scenario mode.** To see every state of the page without a device, start the Vite development server and add `?mock=<scenario>` before the `#`:
 
 ```bash
 cd frontend && npm run dev     # or make dev
-# then open http://localhost:5173/?mock=available#/update
+# then open http://localhost:5173/?mock=available#/settings/update
 ```
 
 With `?mock=…` a fake fetch layer answers `/api/v1/session` (signed in as the synthetic user `admin-test`, with a CSRF token) and the four update routes from the fixtures; every other request goes on unchanged (the Dashboard and `/healthz` still need the backend). It exists only in the development server: `main.ts` imports `src/dev/updateMock.ts` in a branch that is `false` in a production build, and `vite.config.ts` fails `npm run build` if the marker string `oarfish-dev-mock` appears in any output file. An unknown scenario prints the list in the browser console and changes nothing. The proxy problem of `make dev` is not touched by this mode.
