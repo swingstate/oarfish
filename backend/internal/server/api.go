@@ -98,6 +98,7 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 	pw := &powerAPI{authAPI: *a, p: cfg.power}
 	ad := &adminAPI{authAPI: *a}
 	st := &settingsAPI{authAPI: *a, c: cfg.settings}
+	fi := &filesAPI{authAPI: *a, f: cfg.files}
 	pl := &pluginsAPI{authAPI: *a, h: cfg.plugins, objects: cfg.objects}
 	return map[string]route{
 		"/api/v1/session": {target: audit.TargetSession, endpoints: map[string]endpoint{
@@ -213,6 +214,25 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/plugins/connectivity": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: pl.connectivity},
 		}},
+		// Files (ADR 0017 F-10): a path is in a body, never in an address.
+		"/api/v1/files": {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: fi.available},
+		}},
+		"/api/v1/files/roots": {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: fi.roots},
+		}},
+		"/api/v1/files/list": {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: fi.list},
+		}},
+		"/api/v1/files/view": {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: fi.view},
+		}},
+		"/api/v1/files/download": {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: fi.prepare},
+		}},
+		filesDownloadPath: {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: fi.download},
+		}},
 		"/api/v1/events": {target: audit.TargetEvents, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, handle: func(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 				handleEvents(w, r, cfg, s)
@@ -223,7 +243,11 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 
 func apiServe(a *authAPI, cfg config, routes map[string]route) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		rt, ok := routes[r.URL.Path]
+		path := r.URL.Path
+		if strings.HasPrefix(path, filesDownloadPath) {
+			path = filesDownloadPath // the one route with a variable part, the ticket
+		}
+		rt, ok := routes[path]
 		if !ok {
 			writeError(w, r, http.StatusNotFound, apiError{
 				Code:     "not_found",

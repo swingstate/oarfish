@@ -33,7 +33,11 @@ type broker struct {
 	// opMu guards operation.json.
 	packageAt map[string]time.Time
 	opMu      sync.Mutex
-	classes   map[string]bool // worker classes with a start of this broker in progress (TR1b-2)
+	// files are the rate windows of the operations of files, filesOf the last
+	// request of each of its classes (F2). opMu guards transfer.json too.
+	files   map[string]*[]time.Time
+	filesOf map[string]string
+	classes map[string]bool // worker classes with a start of this broker in progress (TR1b-2)
 
 	// pluginMu serializes the plugin operations: the registry and the units
 	// of plugins change one operation at a time. ledgerMu does the same for
@@ -88,13 +92,15 @@ func (b *broker) respond(c Caller, line []byte) []byte {
 		a = b.packageOp(c, req) // writes its own lines of the record
 	case req.Op == opOperationStatus:
 		a = b.operationStatus(c, req)
+	case isFilesOp(req.Op):
+		a = b.filesOp(c, req) // writes its own lines of the record
 	case isWorkerOp(req.Op):
 		a = b.workerOp(c, req) // writes its own lines of the record
 	}
 	a.V = protocolMax
 	b.logLine(req, a.Code)
 	b.record(req, a, tag)
-	if a.Code == codeAccepted {
+	if a.Code == codeAccepted && isPowerOp(req.Op) {
 		b.recordFailed(req, b.rec.flush()) // the shutdown ends the broker without a chance to
 	}
 	return encode(a)
@@ -206,9 +212,18 @@ func (b *broker) status() statusAnswer {
 
 // ---- busy, rate window and idle (B4, B8, D-C89 items 6 and 7) ---------------
 
+// windows are all rate windows. Called with b.mu held.
+func (b *broker) windows() []*[]time.Time {
+	out := []*[]time.Time{&b.window, &b.probes, &b.runs}
+	for _, w := range b.files {
+		out = append(out, w)
+	}
+	return out
+}
+
 // prune drops the slots that left the windows. Called with b.mu held.
 func (b *broker) prune(now time.Time) {
-	for _, w := range []*[]time.Time{&b.window, &b.probes, &b.runs} {
+	for _, w := range b.windows() {
 		i := 0
 		for i < len(*w) && !now.Before((*w)[i].Add(b.o.rateWindow)) {
 			i++
@@ -258,8 +273,7 @@ func (b *broker) end() {
 }
 
 // mayExit reports whether the broker may exit when it has been idle long
-// enough: no operation runs, the rate window, the probe window and the open
-// window are empty, and no power operation was accepted (D-C89 item 6: after `accepted` the broker runs until the
+// enough: no operation runs, every rate window and the open window are empty, and no power operation was accepted (D-C89 item 6: after `accepted` the broker runs until the
 // shutdown ends it or RuntimeMaxSec= does).
 func (b *broker) mayExit() bool {
 	if b.admin.openLeft() > 0 {
@@ -268,7 +282,12 @@ func (b *broker) mayExit() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.prune(b.now())
-	return !b.running && len(b.window) == 0 && len(b.probes) == 0 && len(b.runs) == 0 && !b.power
+	for _, w := range b.windows() {
+		if len(*w) > 0 {
+			return false
+		}
+	}
+	return !b.running && !b.power
 }
 
 // windowEmptyAt is when the last slot leaves the windows (zero when empty).
@@ -279,9 +298,9 @@ func (b *broker) windowEmptyAt() time.Time {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	for _, w := range [][]time.Time{b.window, b.probes, b.runs} {
-		if len(w) > 0 {
-			if t := w[len(w)-1].Add(b.o.rateWindow); t.After(at) {
+	for _, w := range b.windows() {
+		if len(*w) > 0 {
+			if t := (*w)[len(*w)-1].Add(b.o.rateWindow); t.After(at) {
 				at = t
 			}
 		}

@@ -394,6 +394,10 @@ The plugin host runs in the service; [ADR 0015 A5](adr/0015-plugin-system.md#ame
 - Since G9.1 and G9.2 `make fuzz` also runs the readers of the vendor's output and of the login address: `FuzzParseStatus`, `FuzzParseSimulation`, `FuzzLoginURL` (`./cmd/oarfish-worker`) and `FuzzDecodeStatusResult` (`./cmd/oarfish-broker`), for example `go test -run '^$' -fuzz '^FuzzParseStatus$' -fuzztime 60s ./cmd/oarfish-worker` in `backend/`. CI does not fuzz them because this step does not change the workflows; their seeds run in `make test`. The tests of the package and control operations run fake `apt-get`, `dpkg` and `tailscale` programs; no test touches the machine's packages or a real daemon.
 - Size budgets before and after: see the report of the step and [`UI.md`](UI.md#size-and-performance).
 
+## Files page and its scenario mode (F2)
+
+`?mock=files` before `#/files` shows the page with synthetic folders (`src/dev/filesMock.ts`, data in `lib/files.fixtures.ts`); `?mock=files-error` answers every listing with `busy`. A download saves nothing useful. Development server only, with the same build check as the other scenario modes. `make fuzz` and the CI step also run `FuzzCheckPath` (`./cmd/oarfish-worker`), the path rule of the reader.
+
 ## Settings page and its scenario mode (SET1)
 
 `?mock=settings-<name>` before `#/settings`, with `<name>` one of `off`, `on`, `from-lan`, `pending`, `rolled-back`, and since G9.4 `tailnet-off`, `tailnet-on`, `tailnet-pending`, `tailnet-later`. `src/dev/settingsMock.ts` answers every request of the page from `lib/settings.fixtures.ts`; a change answers with the state it started with. Development server only, with the same build check as the other scenario modes.

@@ -514,6 +514,124 @@ The class `tailscale` (G9.1, [ADR 0016](0016-tailscale-plugin.md) T2) has the li
 tailscale
 ```
 
+The classes `files` and `files-transfer` (F2, [ADR 0017](0017-files.md) F-4) see an empty folder with the four roots in it and nothing else of the system. They have one capability, reading without regard to a file's mode, and get the service's socket from systemd. They differ in the time only:
+
+```worker-argv files
+--unit=oarfish-op-files.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+--property=AmbientCapabilities=
+--property=RootDirectory=/var/lib/oarfish-broker/empty
+--property=MountAPIVFS=no
+--property=ProtectSystem=strict
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=BindReadOnlyPaths=-/home
+--property=BindReadOnlyPaths=-/media
+--property=BindReadOnlyPaths=-/mnt
+--property=BindReadOnlyPaths=-/srv
+--property=BindReadOnlyPaths=/opt/oarfish/components/active/oarfish-worker
+--property=BindReadOnlyPaths=/var/lib/oarfish-broker/requests
+--property=BindPaths=/var/lib/oarfish-broker/results
+--property=ProtectProc=invisible
+--property=ProcSubset=pid
+--property=BindReadOnlyPaths=/proc/self/mountinfo
+--property=PrivateDevices=yes
+--property=DevicePolicy=closed
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallFilter=~open_by_handle_at
+--property=SystemCallErrorNumber=EPERM
+--property=NoExecPaths=/
+--property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
+--property=OpenFile=/run/oarfish/files/stream.sock:stream
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=64M
+--property=RuntimeMaxSec=20
+--
+/opt/oarfish/components/active/oarfish-worker
+files
+```
+
+```worker-argv files-transfer
+--unit=oarfish-op-files-transfer.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+--property=AmbientCapabilities=
+--property=RootDirectory=/var/lib/oarfish-broker/empty
+--property=MountAPIVFS=no
+--property=ProtectSystem=strict
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=BindReadOnlyPaths=-/home
+--property=BindReadOnlyPaths=-/media
+--property=BindReadOnlyPaths=-/mnt
+--property=BindReadOnlyPaths=-/srv
+--property=BindReadOnlyPaths=/opt/oarfish/components/active/oarfish-worker
+--property=BindReadOnlyPaths=/var/lib/oarfish-broker/requests
+--property=BindPaths=/var/lib/oarfish-broker/results
+--property=ProtectProc=invisible
+--property=ProcSubset=pid
+--property=BindReadOnlyPaths=/proc/self/mountinfo
+--property=PrivateDevices=yes
+--property=DevicePolicy=closed
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallFilter=~open_by_handle_at
+--property=SystemCallErrorNumber=EPERM
+--property=NoExecPaths=/
+--property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
+--property=OpenFile=/run/oarfish/files/stream.sock:stream
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=64M
+--property=RuntimeMaxSec=1800
+--
+/opt/oarfish/components/active/oarfish-worker
+files-transfer
+```
+
 **What the device has to check in TR1d** (class C here): `systemd-run` from the broker's sandbox starts these lists (the spike used a different list); `ExecPaths=` with the link `components/active`; the modes and owners of `requests/` and `results/` and the group of a result file; a worker that outlives the broker's exit; the probe's answer; the helper's service and `oarfish.service` start and work with `ReadOnlyPaths=/run`; the installer on an installed device makes `results/`; the two-step rule (the dry run names the helper's unit and the service unit, TR1d carries the exception line). Ubuntu (systemd 255) is not checked.
 
 **TR1d-4 (device).** Parts of the checks of A3 and A4 were observed on one device, class D, not Verified: [AUTH.md](../AUTH.md#observations-on-the-reference-device-tr1d-4).
@@ -544,7 +662,7 @@ The marker for the change-back in the broker's open window is D-C117 ([DECISIONS
 - **S2, level "Content":** reading in Files (`files.list`, `files.view`, `files.read`, inside the fixed roots) needs the session only, by the owner's decision. `containers.inspect` and `.logs` stay at the administration mode. The write functions of Files are level "Change".
 - **S4, the row `files.list`, `files.read`:** the operations are `files.roots`, `files.list`, `files.view` and `files.read` in F2, with a root id and a relative path and no offset and no masking; the write operations follow with the amendment before F3. **S1:** the class `files` has one capability (`CAP_DAC_READ_SEARCH`); a second class writes with the rights of the target directory's owner, never as root.
 
-Nothing of it is built.
+The reading half is built with F2, as two classes, `files` and `files-transfer`, with the same rights ([ADR 0017 A2](0017-files.md#amendment-a2-f2-as-implemented)). Writing is not built.
 
 ## Amendment A9: the device name as a typed operation (ONB2)
 

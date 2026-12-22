@@ -18,9 +18,11 @@
     onclose: () => void;
     /** Where the focus goes on closing; without it, to where it was on opening. */
     returnFocus?: HTMLElement;
+    /** Wider, for a text that is read (the view of a file). */
+    wide?: boolean;
     children: Snippet;
   }
-  let { id, title, open = true, busy = false, onclose, returnFocus, children }: Props = $props();
+  let { id, title, open = true, busy = false, onclose, returnFocus, wide = false, children }: Props = $props();
 
   let dialog: HTMLDialogElement | undefined = $state();
   let titleEl: HTMLElement | undefined = $state();
@@ -86,7 +88,7 @@
   }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="{id}-title" onkeydown={onKey} oncancel={onCancel} data-testid="{id}-dialog">
+<dialog bind:this={dialog} class:wide aria-labelledby="{id}-title" onkeydown={onKey} oncancel={onCancel} data-testid="{id}-dialog">
   {#if open}
     <div class="content">
       <h2 id="{id}-title" tabindex="-1" bind:this={titleEl}>{title}</h2>
@@ -105,6 +107,10 @@
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-raised);
+  }
+
+  .wide {
+    width: min(64rem, calc(100vw - 2 * var(--space-4)));
   }
 
   dialog::backdrop {

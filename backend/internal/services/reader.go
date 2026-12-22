@@ -447,10 +447,10 @@ func count(rows []Row) Counts {
 // answer of systemctl could not be used.
 var ErrNoMainPID = errors.New("services: no main process")
 
-// mainPID reads the MainPID of a plugin's unit with the third shape. Only a
-// unit of the plugin form is read; the output is one line "MainPID=<n>".
+// mainPID reads the MainPID of a unit with the third shape. Only the unit of a
+// plugin or of a worker of Files is read; the output is one line "MainPID=<n>".
 func (r *reader) mainPID(unit string) (int, error) {
-	if !pluginUnit.MatchString(unit) || !r.available() {
+	if !mainPIDUnit(unit) || !r.available() {
 		return 0, ErrNoMainPID
 	}
 	out, c := r.call(shapeMainPID(unit), callDeadline)

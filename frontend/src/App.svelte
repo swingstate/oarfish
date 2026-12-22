@@ -16,6 +16,7 @@
   import { takeSetupToken } from './lib/setupLink';
   import { t } from './lib/i18n';
   import { fetchSession, logout, onSessionLost, sessionUser, type SessionInfo } from './lib/session';
+  import { filesAvailable, forgetFiles, loadFilesAvailable } from './lib/files.svelte';
   import { onPowerAccepted, type PowerAction } from './lib/power';
   import type { NavItem } from './lib/ui';
   import { contributions, forgetPlugins, loadPlugins, parsePluginHash, pluginName, pluginsOverview } from './lib/plugins.svelte';
@@ -45,6 +46,7 @@
       phase = firstStart ? 'onboarding' : 'app';
       // From memory: this starts no plugin (ADR 0015 P6).
       void loadPlugins();
+      void loadFilesAvailable();
     } else {
       firstStart = false;
       phase = session.state === 'setup_required' ? 'setup' : 'login';
@@ -87,6 +89,7 @@
     loginNotice = 'loggedOut';
     username = '';
     forgetPlugins();
+    forgetFiles();
     phase = 'login';
   }
 
@@ -105,6 +108,7 @@
       username = '';
       firstStart = false;
       forgetPlugins();
+      forgetFiles();
       if (reason === 'setup_required') {
         phase = 'setup';
       } else {
@@ -125,7 +129,7 @@
   // (specification 7.2); a plugin's page only while the plugin is active
   // (contract 2.1). An address of a page that does not exist shows the first page.
   const anyPlugin = $derived(pluginsOverview()?.any_available === true);
-  const coreRoutes = $derived(routes.filter((r) => r.id !== 'plugins' || anyPlugin));
+  const coreRoutes = $derived(routes.filter((r) => (r.id !== 'plugins' || anyPlugin) && (r.id !== 'files' || filesAvailable())));
   const pluginView = $derived.by(() => {
     const target = parsePluginHash(hash);
     if (!target) return null;

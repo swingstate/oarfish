@@ -68,6 +68,9 @@ type workerClass struct {
 	mdwe bool
 	// exec is one program besides the worker that the class may execute.
 	exec string
+	// reader: the class sees the roots of Files and nothing else (ADR 0017
+	// F-4), with a vector of its own.
+	reader bool
 	// memoryMax: MemoryMax=. apt needs more than the other classes where the
 	// kernel enforces the limit.
 	memoryMax string
@@ -80,6 +83,10 @@ var workerTable = []workerClass{
 	// tailscale reaches the daemon's local socket and nothing else; the vendor's
 	// program is named as the one other file it may execute.
 	{name: classTailscale, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, exec: tailscaleProgram, memoryMax: "64M"},
+	// The two classes of Files differ in their time only: a download must not
+	// stop browsing.
+	{name: classFiles, runtimeMax: "20", reader: true, memoryMax: "64M"},
+	{name: classTransfer, runtimeMax: "1800", reader: true, memoryMax: "64M"},
 }
 
 func lookupClass(name string) (workerClass, bool) {
@@ -98,6 +105,9 @@ func workerUnit(class string) string { return "oarfish-op-" + class + ".service"
 // program name). The ADR's table in amendment A4 lists the same lines;
 // TestWorkerArgvMatchesTheADR compares them.
 func workerArgv(c workerClass) []string {
+	if c.reader {
+		return readerArgv(c)
+	}
 	a := []string{
 		"--unit=" + workerUnit(c.name),
 		"--collect",
@@ -159,6 +169,74 @@ func workerArgv(c workerClass) []string {
 	return append(a, "--", workerProgram, c.name)
 }
 
+// readerArgv is the vector of the two classes of Files. Its / is an empty
+// folder, and what the worker needs is bound into it: the roots, read-only and
+// each only where the device has it, its program, the requests, the results,
+// and the list of its mounts. Its one capability reads without regard to the
+// mode of a file, so open_by_handle_at, which opens by number and not by path,
+// is taken out of the filter. Two lines of the other classes are missing on
+// purpose: ProtectHome= would empty /home, and RestrictSUIDSGID= makes openat2
+// fail, on which the walk rests (it guards writing, and nothing is writable
+// here but the results).
+func readerArgv(c workerClass) []string {
+	a := []string{
+		"--unit=" + workerUnit(c.name),
+		"--collect",
+		"--quiet",
+		"--no-ask-password",
+		"--service-type=exec",
+	}
+	p := func(kv string) { a = append(a, "--property="+kv) }
+	results := stateDir + "/" + resultsDirName
+	p("User=root")
+	p("Group=root")
+	p("UMask=0027")
+	p("NoNewPrivileges=yes")
+	p("CapabilityBoundingSet=CAP_DAC_READ_SEARCH")
+	p("AmbientCapabilities=")
+	p("RootDirectory=" + filesEmptyRoot)
+	p("MountAPIVFS=no")
+	p("ProtectSystem=strict")
+	p("ReadWritePaths=" + results)
+	for _, r := range filesRoots {
+		p("BindReadOnlyPaths=-" + r.Path)
+	}
+	p("BindReadOnlyPaths=" + workerProgram)
+	p("BindReadOnlyPaths=" + stateDir + "/" + requestsDirName)
+	p("BindPaths=" + results)
+	p("ProtectProc=invisible")
+	p("ProcSubset=pid")
+	p("BindReadOnlyPaths=/proc/self/mountinfo")
+	p("PrivateDevices=yes")
+	p("DevicePolicy=closed")
+	p("PrivateNetwork=yes")
+	p("ProtectKernelTunables=yes")
+	p("ProtectKernelModules=yes")
+	p("ProtectKernelLogs=yes")
+	p("ProtectControlGroups=yes")
+	p("ProtectClock=yes")
+	p("ProtectHostname=yes")
+	p("RestrictNamespaces=yes")
+	p("RestrictRealtime=yes")
+	p("LockPersonality=yes")
+	p("MemoryDenyWriteExecute=yes")
+	p("RestrictAddressFamilies=AF_UNIX")
+	p("IPAddressDeny=any")
+	p("SystemCallArchitectures=native")
+	p("SystemCallFilter=@system-service")
+	p("SystemCallFilter=~open_by_handle_at")
+	p("SystemCallErrorNumber=EPERM")
+	p("NoExecPaths=/")
+	p("ExecPaths=" + workerProgram)
+	p("OpenFile=" + filesSocket + ":" + filesSocketName)
+	p("Nice=10")
+	p("IOSchedulingClass=idle")
+	p("TasksMax=16")
+	p("MemoryMax=" + c.memoryMax)
+	p("RuntimeMaxSec=" + c.runtimeMax)
+	return append(a, "--", workerProgram, c.name)
+}
+
 // allowedWorkerShape reports whether args is exactly the vector of one class.
 // It is the last check before systemd-run starts.
 func allowedWorkerShape(args []string) bool {
@@ -211,6 +289,8 @@ type workerResult struct {
 	Tailscale *tailscaleStatus `json:"-"`
 	// tailscale.plan with refusal "none" only.
 	Plan *packagePlan `json:"-"`
+	// files.roots only.
+	Roots []string `json:"-"`
 }
 
 const (
@@ -228,6 +308,7 @@ var (
 	refusalKeys      = append(slices.Clone(resultKeys), "refusal")
 	statusResultKeys = append(slices.Clone(resultKeys), "refusal", "tailscale")
 	planResultKeys   = append(slices.Clone(resultKeys), "refusal", "plan")
+	rootsResultKeys  = append(slices.Clone(resultKeys), "refusal", "roots")
 )
 
 // decodeResult is the strict decoder of a result: at most maxFileBytes, one
@@ -240,8 +321,11 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	case opHostProbe:
 		keys = hostProbeKeys
 	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge,
-		opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscaleShieldsDown, opTailscaleShieldsUp:
+		opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscaleShieldsDown, opTailscaleShieldsUp,
+		opFilesList, opFilesView, opFilesRead:
 		keys = refusalKeys
+	case opFilesRoots:
+		keys = rootsResultKeys
 	case opTailscalePlan:
 		keys, limit = planResultKeys, maxStatusResultBytes
 	case opTailscaleStatus:
@@ -352,6 +436,18 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 			r.Plan = p
 		}
 	}
+	if isFilesOp(op) {
+		var s *string
+		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(filesRefusals[op], code(*s)) {
+			return workerResult{}, errResult
+		}
+		r.Refusal = *s
+		if op == opFilesRoots {
+			if r.Roots, err = decodeRoots(m["roots"]); err != nil {
+				return workerResult{}, errResult
+			}
+		}
+	}
 	return r, nil
 }
 
@@ -403,7 +499,7 @@ func strictMembers(data []byte, allowed []string) (map[string]json.RawMessage, e
 }
 
 // workerRequest is the request file. The worker reads it; nothing in it is a
-// command, a program or a path.
+// command or a program, and the one path in it is relative to a root of Files.
 type workerRequest struct {
 	V             int    `json:"v"`
 	Op            string `json:"op"`
@@ -417,6 +513,11 @@ type workerRequest struct {
 	Managed   *bool  `json:"managed,omitempty"`   // also tailscale.login_start, .up, .down, .logout
 	Plan      string `json:"plan,omitempty"`      // tailscale.install
 	Shields   string `json:"shields,omitempty"`   // tailscale.login_start, .up: the kept shield
+	// The operations of files (ADR 0017 F-5).
+	Root   string `json:"root,omitempty"`
+	Path   string `json:"path,omitempty"`
+	After  string `json:"after,omitempty"`
+	Hidden bool   `json:"hidden,omitempty"`
 }
 
 func (b *broker) requestsDir() string { return filepath.Join(b.o.stateDir, requestsDirName) }
@@ -476,11 +577,15 @@ func (b *broker) writeRequest(wr workerRequest) error {
 		return errExists
 	}
 	wr.V = 1
-	data, err := json.Marshal(wr)
-	if err != nil {
+	// Without the escapes for markup: a path of the longest form has to fit
+	// into maxFileBytes, and "<" would take six bytes.
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(wr); err != nil {
 		return err
 	}
-	data = append(data, '\n')
+	data := buf.Bytes()
 	tmp := filepath.Join(b.requestsDir(), "."+cid+".tmp")
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
@@ -751,6 +856,9 @@ func (b *broker) awaitResult(req request, class workerClass, unit string) answer
 					return answer{Code: code(res.Refusal)}
 				}
 				return answer{Code: codeSuccess, Tailscale: res.Tailscale}
+			}
+			if req.Op == opFilesRoots {
+				return answer{Code: codeSuccess, Roots: &res.Roots}
 			}
 			if req.Op == opHostProbe {
 				if res.Refusal != "none" {

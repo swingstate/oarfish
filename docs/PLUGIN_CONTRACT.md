@@ -268,7 +268,7 @@ A way to reach the device or other networks beyond the local network, for exampl
 - The core shows all providers in one card "Fernzugriff" on the page Netzwerk, each with its plugin's name, its state as a word, its first IPv4 address and the link to the sub-page of its section (D-C132). Local access without any provider stays complete (ORB-NET-004).
 - Whether Oarfish itself listens on a provider's interface is not part of this contract (ADR 0015 P10 H6).
 
-### 11.2 `files.source`, version 1 (definition; F1 and F2 complete it)
+### 11.2 `files.source`, version 1 (definition; the first provider completes it)
 
 A further root for the core page Files that belongs to a plugin (ORB-FIL-005). Needs the capability `files.source`.
 
@@ -279,7 +279,7 @@ A further root for the core page Files that belongs to a plugin (ORB-FIL-005). N
 | `read` (root id, an opaque position, an offset) | One part of at most 192 KiB and whether more follows |
 
 - Positions are opaque values of the provider. The core never builds a path for a provider and never passes one from the browser.
-- The core applies its own rules to everything a provider returns: the size limit, the masking of secrets, the audit entry per access, text only (ORB-FIL-004). A provider's root appears only while its plugin is active.
+- The core applies its own rules to everything a provider returns: the size limit, the audit entry per access, text only (ORB-FIL-004). Content is not masked (D-C136); a provider must not offer a root that holds secrets. A provider's root appears only while its plugin is active.
 - A provider never serves a path of the core's block list (ORB-FIL-002); the root side enforces this for any root a typed operation reads.
 - Writing is not part of version 1 (specification 4.3).
 

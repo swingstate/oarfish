@@ -41,13 +41,22 @@ var systemctlEnv = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C"}
 
 // The read shapes, character for character; --output=json is not used
 // (A3.2). The third shape (G8.3, D-C124, ADR 0015 A5) reads one property,
-// MainPID, of the unit of a compiled-in plugin, so that the plugin host can
-// check the peer of a plugin's stream (ADR 0015 A2 finding 1). No other `show`
+// MainPID, of the unit of a compiled-in plugin or of a worker of Files, so
+// that the core can check the peer of its stream (ADR 0015 A2 finding 1). No other `show`
 // exists on the read path.
 var (
 	shapeListUnits     = []string{"list-units", "--type=service", "--all", "--no-legend", "--no-pager", "--plain"}
 	shapeListUnitFiles = []string{"list-unit-files", "--type=service", "--no-legend", "--no-pager"}
 )
+
+// filesUnits are the two units of the workers of Files (ADR 0017 F-6): the
+// third shape reads their MainPID too, for the peer of the stream.
+var filesUnits = []string{"oarfish-op-files.service", "oarfish-op-files-transfer.service"}
+
+// mainPIDUnit says whether the third shape may name unit.
+func mainPIDUnit(unit string) bool {
+	return pluginUnit.MatchString(unit) || slices.Contains(filesUnits, unit)
+}
 
 // pluginUnit is the form of a plugin's unit: oarfish-plugin-<id>.service with
 // an id of the first-party form of ADR 0015 P3.
@@ -61,7 +70,7 @@ func shapeMainPID(unit string) []string {
 // allowedShape reports whether args is exactly one of the shapes. It is the
 // last check before a process starts.
 func allowedShape(args []string) bool {
-	if len(args) == 5 && pluginUnit.MatchString(args[4]) && slices.Equal(args, shapeMainPID(args[4])) {
+	if len(args) == 5 && mainPIDUnit(args[4]) && slices.Equal(args, shapeMainPID(args[4])) {
 		return true
 	}
 	return slices.Equal(args, shapeListUnits) || slices.Equal(args, shapeListUnitFiles)
