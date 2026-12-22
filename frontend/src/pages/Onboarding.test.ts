@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import App from '../App.svelte';
+import { adoptAdmin, clearAdmin } from '../lib/adminState.svelte';
 import { genericArm64, piZero2W, unsupportedX86 } from '../lib/device.fixtures';
 import { FakeEventSource } from '../lib/eventsource.fake';
 import { msg, t } from '../lib/i18n';
@@ -10,7 +11,7 @@ import { overviewOf, probeEntry } from '../lib/plugins.fixtures';
 import { forgetPlugins } from '../lib/plugins.svelte';
 import { forgetSession } from '../lib/session';
 import { loginRequired, setupRequired, signedIn } from '../lib/session.fixtures';
-import { lanOff, lanOn, lanOnFromLan } from '../lib/settings.fixtures';
+import { lanOff, lanOn, lanOnFromLan, waiting, withName } from '../lib/settings.fixtures';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -68,6 +69,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  clearAdmin();
   forgetSession();
   forgetPlugins();
   vi.unstubAllGlobals();
@@ -205,5 +207,29 @@ describe('first start', () => {
     render(App);
     expect(await screen.findByTestId('login')).toBeTruthy();
     expect(screen.queryByTestId('onboarding')).toBeNull();
+  });
+
+  it('lets the person change the device name in the step Hardware, and goes on meanwhile (ONB2)', async () => {
+    serve({ settings: () => json(200, withName(lanOn)) });
+    routes['GET /api/v1/session'] = () => json(200, setupRequired);
+    routes['POST /api/v1/settings'] = () => json(200, waiting('hostname', withName(lanOn, { name: 'oarfish-test-a' })));
+    await createAccount();
+    await click(t.onbNext);
+    expect((await screen.findByTestId('device-name-value')).textContent).toBe('oarfish-test');
+    expect(screen.queryByTestId('onb-hostname')).toBeNull();
+    adoptAdmin({ open: true, remaining_seconds: 900 });
+    await click(t.hnDialogTitle);
+    await fireEvent.input(screen.getByLabelText(t.hnField), { target: { value: 'oarfish-test-a' } });
+    await click(t.hnSubmit);
+    await screen.findByTestId('device-name-pending');
+    expect(calls.filter((c) => !c.startsWith('GET '))).toEqual(['POST /api/v1/setup', 'POST /api/v1/settings']);
+    // The next step does not wait for the confirmation, and going back shows it again.
+    await click(t.onbNext);
+    expect(heading(t.onbStepPlugins)).toBeTruthy();
+    routes['GET /api/v1/settings'] = () => json(200, waiting('hostname', withName(lanOn, { name: 'oarfish-test-a' }), 60));
+    await click(t.onbBack);
+    expect(screen.getByTestId('device-name-pending')).toBeTruthy();
+    // The seconds left are read again, not counted from the first visit.
+    await waitFor(() => expect(screen.getByTestId('device-name-countdown').textContent).toContain('60'));
   });
 });

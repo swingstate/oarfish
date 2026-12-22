@@ -6,8 +6,11 @@ import { handleUnauthorized, postJSON, request } from './session';
 
 const LAN_SCHEME = 'https:';
 
-export const changeKinds = ['lan_on', 'lan_off', 'certificate', 'tailnet_on'] as const;
+export const changeKinds = ['lan_on', 'lan_off', 'certificate', 'tailnet_on', 'hostname'] as const;
 export type ChangeKind = (typeof changeKinds)[number];
+/** A notice may also say that a new device name could not be taken back (ADR 0012 A7 H-2). */
+export const noticeKinds = [...changeKinds, 'hostname_kept'] as const;
+export type NoticeKind = (typeof noticeKinds)[number];
 
 export interface SettingsView {
   schema_version: 1;
@@ -16,7 +19,7 @@ export interface SettingsView {
   from_lan: boolean;
   lan_off_available: boolean;
   pending: { kind: ChangeKind; remaining_seconds: number; window_seconds: number } | null;
-  notice: { kind: ChangeKind; at: string } | null;
+  notice: { kind: NoticeKind; at: string } | null;
   /** Addresses with an open listener; empty while LAN access is off. */
   addresses: string[];
   /** 64 lower-case hex digits, or empty. */
@@ -25,6 +28,21 @@ export interface SettingsView {
   update_notice: 'on' | 'off';
   /** Access through the tailnet (ADR 0012 A6); null or missing where the service has none. */
   tailnet?: TailnetView | null;
+  /** The device name and whether it can be changed here (ADR 0012 A7); null or missing where the service has none. */
+  hostname?: HostnameView | null;
+}
+
+export const hostnameReasons = ['broker_unavailable', 'needs_component_set', 'not_supported'] as const;
+export type HostnameReason = (typeof hostnameReasons)[number];
+
+export interface HostnameView {
+  name: string;
+  /** Why the name cannot be changed here; empty when it can. */
+  reason: '' | HostnameReason;
+  /** A responder for <name>.local runs on the device. */
+  local: boolean;
+  /** A Tailscale daemon runs: the name in the tailnet follows. */
+  tailscale: boolean;
 }
 
 export const tailnetReasons = ['broker_unavailable', 'needs_component_set', 'plugin_inactive', 'not_managed', 'not_connected'] as const;
@@ -52,6 +70,7 @@ export interface About {
 }
 
 const isKind = (k: unknown): boolean => (changeKinds as readonly unknown[]).includes(k);
+const isNoticeKind = (k: unknown): boolean => (noticeKinds as readonly unknown[]).includes(k);
 const onOff = (v: unknown): boolean => v === 'on' || v === 'off';
 const fingerprint = (v: unknown): boolean => typeof v === 'string' && /^([0-9a-f]{64})?$/.test(v);
 const address = (a: unknown): boolean => typeof a === 'string' && /^[0-9a-fA-F:.]{2,45}$/.test(a);
@@ -71,6 +90,19 @@ function isTailnetView(v: unknown): boolean {
   );
 }
 
+function isHostnameView(v: unknown): boolean {
+  if (v === undefined || v === null) return true;
+  const n = v as Partial<HostnameView>;
+  return (
+    typeof n === 'object' &&
+    typeof n.name === 'string' &&
+    n.name.length <= 255 &&
+    (n.reason === '' || (hostnameReasons as readonly unknown[]).includes(n.reason)) &&
+    typeof n.local === 'boolean' &&
+    typeof n.tailscale === 'boolean'
+  );
+}
+
 export function isSettingsView(v: unknown): v is SettingsView {
   const s = v as Partial<SettingsView> | null;
   return (
@@ -82,12 +114,13 @@ export function isSettingsView(v: unknown): v is SettingsView {
     typeof s.from_lan === 'boolean' &&
     typeof s.lan_off_available === 'boolean' &&
     (s.pending === null || (typeof s.pending === 'object' && isKind(s.pending.kind) && Number.isInteger(s.pending.remaining_seconds))) &&
-    (s.notice === null || (typeof s.notice === 'object' && isKind(s.notice.kind) && typeof s.notice.at === 'string')) &&
+    (s.notice === null || (typeof s.notice === 'object' && isNoticeKind(s.notice.kind) && typeof s.notice.at === 'string')) &&
     Array.isArray(s.addresses) &&
     s.addresses.every(address) &&
     fingerprint(s.cert_sha256) &&
     fingerprint(s.key_sha256) &&
-    isTailnetView(s.tailnet)
+    isTailnetView(s.tailnet) &&
+    isHostnameView(s.hostname)
   );
 }
 
@@ -133,8 +166,8 @@ export const fetchAbout = (fetchFn: typeof fetch = fetch) => read('/api/v1/about
 /** A change of the settings: the new view, or the typed code ('network' and 'shape' are the client's). */
 export type ChangeResult = { ok: true; view: SettingsView } | { ok: false; code: string };
 
-async function change(method: 'POST' | 'DELETE', url: string, body: unknown, fetchFn: typeof fetch): Promise<ChangeResult> {
-  const r = method === 'POST' ? await postJSON(url, body, fetchFn) : await request(method, url, body, fetchFn);
+async function change(method: 'POST' | 'DELETE', url: string, body: unknown, fetchFn: typeof fetch, timeoutMs?: number): Promise<ChangeResult> {
+  const r = method === 'POST' ? await postJSON(url, body, fetchFn, timeoutMs) : await request(method, url, body, fetchFn);
   if (!r.ok) return { ok: false, code: r.code };
   return isSettingsView(r.body) ? { ok: true, view: r.body } : { ok: false, code: 'shape' };
 }
@@ -147,3 +180,6 @@ export const setTailnet = (on: boolean, fetchFn: typeof fetch = fetch) =>
   change('POST', '/api/v1/settings', { op: 'set_tailnet', tailnet: on ? 'on' : 'off' }, fetchFn);
 export const setUpdateNotice = (on: boolean, fetchFn: typeof fetch = fetch) =>
   change('POST', '/api/v1/settings', { op: 'set_update_notice', update_notice: on ? 'on' : 'off' }, fetchFn);
+// The root side may need up to 40 s for one operation (brokerclient.HostnameDeadline).
+export const setHostname = (name: string, fetchFn: typeof fetch = fetch) =>
+  change('POST', '/api/v1/settings', { op: 'set_hostname', hostname: name }, fetchFn, 45000);

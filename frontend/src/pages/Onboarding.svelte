@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Badge from '../components/Badge.svelte';
+  import DeviceName from '../components/DeviceName.svelte';
   import KeyValueList from '../components/KeyValueList.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import StepLine from '../components/StepLine.svelte';
@@ -14,7 +15,8 @@
   import { tierTone } from '../lib/ui';
 
   // Steps 2 to 5 of the first start (ORB-ONB-001). Step 1 is the page Setup.
-  // Everything here only reads; nothing is installed, switched or saved.
+  // Everything here only reads, except the device name, which the person can
+  // change (ORB-ONB-006, ONB2); nothing is installed or switched.
   let { onLeave }: { onLeave: () => void } = $props();
 
   /** undefined while loading, null when it could not be read. */
@@ -33,13 +35,23 @@
     // The heading of the new step takes the focus, so that it is announced.
     requestRouteFocus();
     step = to;
+    // A name that waits: its seconds left are the service's, not those of the first visit.
+    if (to === 2 && settings?.pending?.kind === 'hostname') readSettings();
+  }
+
+  function readSettings(): void {
+    void fetchSettings().then((r) => {
+      // What is shown stays when the state cannot be read again.
+      if (r.ok) settings = r.value;
+      else settings ??= null;
+    });
   }
 
   // Before the header of the first step is mounted.
   requestRouteFocus();
 
   onMount(() => {
-    void fetchSettings().then((r) => (settings = r.ok ? r.value : null));
+    readSettings();
     void fetchDevice().then((r) => (device = r.ok ? r.device : null));
     void fetchMetrics().then((r) => (hostname = r.ok ? r.metrics.hostname : null));
     void loadPlugins(true).then((o) => (overview = o));
@@ -81,7 +93,11 @@
       {/if}
       <p><a href="#/settings">{t.onbSettingsLink}</a></p>
     {:else if step === 2}
-      <KeyValueList items={[{ label: t.onbDeviceName, value: hostname ?? null, placeholder: hostname === undefined ? t.onbLoading : t.unknownValue, testid: 'onb-hostname' }]} />
+      {#if settings?.hostname}
+        <DeviceName view={{ ...settings, hostname: settings.hostname }} onview={(v) => (settings = v)} onreload={readSettings} />
+      {:else}
+        <KeyValueList items={[{ label: t.onbDeviceName, value: hostname ?? null, placeholder: hostname === undefined ? t.onbLoading : t.unknownValue, testid: 'onb-hostname' }]} />
+      {/if}
       {#if device}
         <KeyValueList
           items={[
