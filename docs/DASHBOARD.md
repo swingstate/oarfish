@@ -35,6 +35,7 @@ Everything is read from files through the read-only, size-limited file source of
 | Address prefixes (task N1) | the connected route of `/proc/net/route` (IPv4) and `/proc/net/if_inet6` (IPv6), the reads above | none new | — | slow |
 | Wi-Fi signal (task N1) | `/proc/net/wireless`, only when a Wi-Fi interface exists | `parse.ParseWireless` (level in dBm, link quality) | 16 KiB | fast |
 | Device, disk, removable (task ST1) | the link `/sys/dev/block/<major>:<minor>` of a real file system, then `/sys/block/<disk>/removable` | kernel names only | link; 128 B | slow |
+| Arrays (ST2) | `/sys/block/<md…>/md/` `array_state`, `degraded`, `sync_action`, `sync_completed` | the kernel's words from a closed list; at most 8 arrays | 128 B each | slow |
 | Other mounts (task ST1) | `/proc/self/mountinfo` (the read above), `statfs` for memory and overlay mounts only | memory, overlay and network kinds, at most 8 | — | slow |
 
 Fast values are read on every sample (about every 2 seconds while somebody watches), slow values every 30 seconds. A value that cannot be read is `null`, never an error. Cpufreq that the kernel does not provide is `null`, not a failure.
@@ -120,6 +121,7 @@ One snapshot. `schema_version` changes only when a field is changed or removed, 
 | `memory` | `total_bytes`, `available_bytes`, `used_bytes` (total minus available), `swap_total_bytes`, `swap_used_bytes`; each a number or `null`; swap is `null` when the kernel gives no swap data |
 | `temperatures[]` | `id` (`thermal_zone0`, `hwmon0_temp1`), `name`, `source` (`thermal_zone`, `hwmon`), `cpu` (bool), `celsius` (0.1 °C or `null`) |
 | `storage[]` | `mount_point`, `fs_type`, `total_bytes`, `used_bytes`, `available_bytes`, `used_percent` (0.1); since ST1 `device` and `disk` (kernel names or `""`), `removable` (bool or `null`), `usb` (bool) |
+| `arrays[]` | since ST2: `name` (kernel name), `volume` (the last part of its mount point or `""`), `state`, `degraded`, `sync` (`""` when idle), `sync_percent` (or `null`) |
 | `mounts[]` (task ST1) | `mount_point`, `fs_type`, `kind` (`memory`, `overlay`, `network`), `total_bytes`, `used_bytes`, `available_bytes`, `used_percent`, each `null` for a network share or when unreadable |
 | `network[]` | `name`, `kind` (`ethernet`, `wifi`, `other`), `state` (operstate), `link_up`, `speed_mbps` or `null`, `rx_bytes` and `tx_bytes` (counters) or `null`, `ipv4[]`, `ipv6[]`; since N1 `ipv4_cidr[]` and `ipv6_cidr[]` (the same addresses with prefix length, same order) and `signal` (`{level_dbm, link_quality}`, each a number or `null`; `null` unless the interface is Wi-Fi and listed in `/proc/net/wireless`); since SF1 `ipv6_hidden` (the number of global IPv6 addresses left out because they contain the hardware address; `0` when none) |
 | `routing` (task N0) | `ipv4` and `ipv6`: `{status, interface, gateway, gateway_hidden}`; `dns`: `{status, servers[{address, local}], hidden, via_local_resolver}` (`via_local_resolver` since N1: the servers are those behind a resolver stub on the device). `status` is `found`, `none` (the file was read and holds no value) or `unreadable`; `interface` and `gateway` are `null` unless found, `gateway` also for a route without gateway and when `gateway_hidden` is true. An added field: `schema_version` stays `1`; a page that finds no `routing` shows no routing part |
@@ -154,6 +156,8 @@ A small rule engine (ORB-DASH-005) with three levels: `critical`, `relevant`, `i
 | `swap_in_use` | relevant | swap total known and > 0, and swap occupied ≥ **25 %** of the swap total | `percent`, `used_mib` |
 | `storage_usage:<mount>` | relevant | a real file system used > **85 %** | `mount`, `percent`, `threshold` |
 | `storage_usage:<mount>` | critical | used > **95 %** | `mount`, `percent`, `threshold` |
+| `raid_degraded:<array>` | critical | an array of the kernel misses at least one member | `name`, `missing` |
+| `drive_health:<drive>` | relevant | the last health reading of the drive warns; it is read by the page Speicher only, never by a timer | `drive`, `read_at` |
 | `network_no_link` | relevant | interfaces exist, but none has `operstate` `up` | none |
 | `cpu_load` | relevant | one-minute load > number of logical cores | `load`, `cores` |
 | `support_generic` | informational | support tier is Generic (Generic Mode) | none |

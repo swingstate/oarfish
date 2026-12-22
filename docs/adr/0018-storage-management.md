@@ -288,6 +288,17 @@ The samples do not prove that every block is zero. They and the missing signatur
 
 The specification has the texts of ST-10 since version 0.4.19. ADR 0014 points here (A10).
 
+## Amendment A2: ST2 as implemented
+
+**A2 (2026-12-22).** Class C unless said otherwise; nothing is Verified. The results of the spike on both cards are added here before the merge.
+
+- **Operations.** As ST-4, catalogue version 9, worker classes as ST-7 (ADR 0014 A11). A change with two runs (format, create, add) goes to its second run when someone asks for its state; the service asks every 3 s until the end, so a closed page does not stop it.
+- **Routes of the service.** `GET /api/v1/storage`, `GET /api/v1/storage/health` (kept for 10 minutes, `fresh=1` asks again), `POST /api/v1/storage/action`, `GET /api/v1/storage/operation`. The look needs a session, a change also the administration mode.
+- **Audit.** Actions and results as ADR 0009 A14. The count of drives, the file system and the level of ST-8 are not recorded: the audit entry has no free field, and the action says what was done.
+- **Temperature.** It comes with the health reading, not with the live data: the sensor files do not name their drive in a form the page could match.
+- **"SMART auffällig"** instead of "SMART Warnung": the word list of the page has no "Warnung".
+- **Unmounting** has no dialog. It loses nothing and can be taken back with "Einhängen".
+
 ## Sources read on 2026-12-22
 
 - systemd 257, `systemd.mount`: https://www.freedesktop.org/software/systemd/man/257/systemd.mount.html (ordering with `nofail`, unit names, time limit only in `/etc/fstab`, folders are created).

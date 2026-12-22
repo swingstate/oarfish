@@ -215,3 +215,12 @@ Recorded with the pull request of the fix step SF1 (2026-11-28; `docs/ROADMAP.md
 - **Speicher** (class D): "Weitere Einhängepunkte" showed only `/tmp`, "Im Arbeitsspeicher", 207,6 MiB, 0 B used, with "Nicht dauerhaft"; `/home`, `/root` and `/usr/lib/modules` were absent. "Dateisysteme" was unchanged (`/` and `/boot/firmware`, both marked as the boot medium). The defect of ST1 is fixed on this device.
 - **Netzwerk** (class D): under `wlan0` "2 IPv6-Adressen sind verborgen. Sie enthalten eine Hardwareadresse."; `/proc/net/if_inet6` has two global EUI-64 addresses of `wlan0` (flags `00`, neither tentative nor failed) and no other global one, and the address list showed only the IPv4 address with `/24`. The tunnel interface had no note. No address was written down.
 - **Memory:** the VmHWM of the service after both pages were open was 33,020 kB; `MemoryPeak` is not set for the unit. **Journal:** no warning of the service since the update.
+
+## Amendment: ST2 as implemented
+
+Recorded with the step ST2 (2026-12-22, D-C138, [ADR 0018](0018-storage-management.md) ST-6, ST-10).
+
+- **Arrays.** The snapshot has the member `arrays`, read in the slow tier. The allow-list that `TestMetricsOpenOnlyAllowListedFiles` enforces gains the listing of `sys/block` and, below `sys/block/md<n>/md/`, exactly `array_state`, `degraded`, `sync_action` and `sync_completed`. No program runs.
+- **Alerts.** `raid_degraded` (critical) when an array misses a member; `drive_health` (relevant) from the last health reading that the page Speicher asked for, with its time. Nothing reads the drives by a timer.
+- **Bound.** Real file systems and other mounts are 16 each (before: 8), because every volume is one more.
+- **Evidence:** class C (`TestDiscoverArrays`, `TestStorageHealthIsKept`). Not Verified.

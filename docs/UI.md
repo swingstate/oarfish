@@ -21,6 +21,7 @@ The tokens in this file are named and explicit on purpose. They are meant to be 
    - [Restart and shutdown](#restart-and-shutdown-step-g75)
    - [Network page](#network-page-task-n1)
    - [Storage page](#storage-page-task-st1)
+   - [Managed drives](#managed-drives-adr-0018-st2)
    - [Plugins](#plugins-renderer-extension-points-and-the-page-erweiterungen-g83)
    - [Settings page](#settings-page-step-set1)
    - [Visual refresh](#visual-refresh-vr1)
@@ -583,13 +584,13 @@ Tests: `pages/Device.test.ts`.
 
 ### Storage page (task ST1)
 
-`pages/Storage.svelte` on `#/storage`, a page of its own in the flat menu (specification 7.2; ORB-STO-001 to -003, the low-capacity part of -004, -005, -006; ADR 0008, amendment "N1 and ST1 as implemented"). The same live data path as the page Netzwerk; the boot medium comes from `GET /api/v1/device` (read once). **Read-only:** no button that changes a medium, no health value, no write-load hint.
+`pages/Storage.svelte` on `#/storage`, a page of its own in the flat menu (specification 7.2; ORB-STO-001 to -003, the low-capacity part of -004, -005, -006; ADR 0008, amendment "N1 and ST1 as implemented"). The same live data path as the page Netzwerk; the boot medium comes from `GET /api/v1/device` (read once). **Read-only** in this form: no button that changes a medium, no health value, no write-load hint. It is what the page shows while the root side cannot manage drives; otherwise the part [Managed drives](#managed-drives-adr-0018-st2) takes its place.
 
 - **Dateisysteme** (card): the kind of the boot medium under the heading ("Bootmedium: SD-/MMC-Karte", NVMe, USB-Datenträger, "Unbekannt"); one row per real file system with its mount point (`h3`), its marks, the device and the file system, and at the right the used percent, a `Meter` and "… von … frei". The device is the kernel name the service sent, else "Unbekannt"; never a UUID, a label or the mount source.
 - **Marks** (badges with a word): the file systems on the disk of `/` are marked as the boot medium and are never called removable; a removable or USB disk is marked as removable.
 - **Low-capacity warning:** the existing alert's sentence and impact as one line under the row, above 85 % (relevant, warning tone) and above 95 % (critical), for real file systems only; thresholds as in [`DASHBOARD.md`](DASHBOARD.md).
 - **Weitere Einhängepunkte** (card, only when there are any): memory, overlay and network mounts of the device by their kind (never a bind mount of the service's own sandbox, task SF1; on the reference image only `/tmp`), as a badge; memory also says that its content is lost at a restart. A share has no size, and none is shown.
-- **Bound:** at most 8 real file systems and 8 other mounts (ADR 0008 ST1.2).
+- **Bound:** at most 16 real file systems and 16 other mounts (ADR 0008 ST1.2, raised with ST2).
 
 | State | What the user sees | Test (`pages/Storage.test.ts`) |
 |---|---|---|
@@ -606,6 +607,20 @@ Tests: `pages/Device.test.ts`.
 | English | The same page in English. | "the same in English" |
 
 **Accessibility of the page.** One `h1`, a card `h2` each, an `h3` per mount; native lists; the meter is a native `progress` with a label; marks and warnings are text; the page reflows at 390 CSS pixels (checked in jsdom only, not in a real browser).
+
+### Managed drives (ADR 0018, ST2)
+
+`components/storage/ManagedStorage.svelte` on the page Speicher, when `GET /api/v1/storage` answers with drives ([ADR 0018](adr/0018-storage-management.md) ST-8; ORB-STO-005, -006, -008 to -012). An older root side gets one line and the read-only page above; a failed read gets a line with "Erneut versuchen".
+
+- **Tabs** "Übersicht" and "Arrays" (`role="tablist"`, arrow keys), and "Neu laden", which also asks the drives for their health again.
+- **Four tiles:** Kapazität (all drives that can be used, raw), Belegt, Arrays, SMART ("Alle gesund", "1 auffällig", "Keine Werte").
+- **Cards:** "Aktive Laufwerke" (each array with its members, then single mounted drives), "Verfügbar" (one button per drive: "Einhängen" when it has a file system, else "Formatieren"; "Neues Array" from two drives on, or "RAID-Unterstützung installieren"), "System & Boot" (lock, only "Details") and "Nicht verfügbar" (only when there is one). "Weitere Einhängepunkte" stands below, closed.
+- **Row** (`DriveRow`): kernel name, state as one word, one line with kind, size, content, temperature and SMART; at the right the bar with percent when mounted; the menu "…" (`RowMenu`: arrow keys, Escape). A mounted volume below `/mnt` links to Files.
+- **Dialogs** (`StorageDialog`, one form for all questions): a line that names the drive, the fields, at most one warning, two buttons. A drive that is not empty needs the tick "Daten löschen" before the button works. The administration mode is asked for when the button is pressed.
+- **A change** is followed every 2 s until it ends; its step stands in one line (`role="status"`), the buttons are off meanwhile, and the drives are read again at the end. A change that runs when the page opens is followed too.
+- **Reading:** when the page opens, after a change and on reload. Used space, missing members and the progress of an array come with the live data. The temperature comes with the health reading.
+
+Tests: `pages/StorageManaged.test.ts`. Scenarios: `drives-empty`, `drives-stick`, `drives-raid`, `drives-sync`, `drives-degraded`, `drives-no-tools`. Seen in Chromium at 1280 (light, dark) and 390 pixels without sideways scrolling; not with a screen reader, in forced colours, Safari or Firefox.
 
 ### Files page (ADR 0017, F2)
 
@@ -873,6 +888,156 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `stoKind.network` | Netzwerkfreigabe | Network share |
 | `stoKind.other` | Sonstige | Other |
 | `stoKindNote.memory` | Der Inhalt geht beim Neustart verloren. | The content is lost on a restart. |
+| `drvTabs` | Ansicht | View |
+| `drvTabOverview` | Übersicht | Overview |
+| `drvTabArrays` | Arrays | Arrays |
+| `drvReload` | Neu laden | Reload |
+| `drvReason_needs_component_set` | Laufwerke verwalten geht mit dem nächsten Update der Systemteile von Oarfish. | Managing drives comes with the next update of the system parts of Oarfish. |
+| `drvReadError` | Die Laufwerke konnten nicht gelesen werden. | The drives could not be read. |
+| `drvCapacity` | Kapazität | Capacity |
+| `drvArraysCount` | {count} aktiv | {count} active |
+| `drvArraysNone` | Keins | None |
+| `drvSmartAll` | Alle gesund | All healthy |
+| `drvSmartOne` | 1 auffällig | 1 warning |
+| `drvSmartMany` | {count} auffällig | {count} warnings |
+| `drvSmartNone` | Keine Werte | No values |
+| `drvSmartInstall` | SMART-Unterstützung installieren | Install SMART support |
+| `drvRaidInstall` | RAID-Unterstützung installieren | Install RAID support |
+| `drvRaidUnsupported` | Dieses System kann keine Arrays anlegen. | This system cannot create arrays. |
+| `drvActive` | Aktive Laufwerke | Active drives |
+| `drvActiveNone` | Keine aktiven Laufwerke. | No active drives. |
+| `drvSingles` | Einzeln | Single |
+| `drvFree` | Verfügbar | Available |
+| `drvFreeNone` | Kein freies Laufwerk. | No free drive. |
+| `drvSystem` | System & Boot | System & boot |
+| `drvOff` | Nicht verfügbar | Not available |
+| `drvMore` | {count} weitere Laufwerke werden nicht angezeigt. | {count} more drives are not shown. |
+| `drvLocked` | Geschützt | Protected |
+| `drvNewArray` | Neues Array | New array |
+| `drvManageArray` | Array verwalten | Manage array |
+| `drvArraysEmpty` | Kein Array. | No array. |
+| `drvInArray` | Im Array · {name} | In array · {name} |
+| `drvState.system` | Bootmedium | Boot medium |
+| `drvState.empty` | Leer | Empty |
+| `drvState.available` | Nicht eingehängt | Not mounted |
+| `drvState.other` | Belegt | Occupied |
+| `drvState.mounted` | Eingehängt | Mounted |
+| `drvState.array` | Im Array | In array |
+| `drvState.busy` | In Benutzung | In use |
+| `drvState.failed` | Nicht verfügbar | Not available |
+| `drvReason.held` | Wird vom System benutzt | Used by the system |
+| `drvReason.no_medium` | Kein Medium | No medium |
+| `drvReason.read_only` | Schreibgeschützt | Write-protected |
+| `drvReason.unreadable` | Nicht lesbar | Not readable |
+| `drvReason.system_unknown` | Systemlaufwerk nicht erkannt | System drive not recognised |
+| `drvKind.nvme` | NVMe | NVMe |
+| `drvKind.sata` | SATA | SATA |
+| `drvKind.usb` | USB | USB |
+| `drvKind.sd` | SD-Karte | SD card |
+| `drvKind.emmc` | eMMC | eMMC |
+| `drvKind.virtual` | Virtuell | Virtual |
+| `drvKind.unknown` | Laufwerk | Drive |
+| `drvFs.ext4` | ext4 | ext4 |
+| `drvFs.exfat` | exFAT | exFAT |
+| `drvFs.vfat` | FAT | FAT |
+| `drvFs.ntfs` | NTFS | NTFS |
+| `drvFs.btrfs` | Btrfs | Btrfs |
+| `drvFs.xfs` | XFS | XFS |
+| `drvFsChoice.ext4` | ext4 (empfohlen) | ext4 (recommended) |
+| `drvFsChoice.exfat` | exFAT · für Windows und Mac | exFAT · for Windows and Mac |
+| `drvFsChoice.btrfs` | Btrfs · mit Prüfsummen | Btrfs · with checksums |
+| `drvFsChoice.xfs` | XFS · für große Dateien | XFS · for large files |
+| `drvContent.gpt` | Partitionstabelle | Partition table |
+| `drvContent.dos` | Partitionstabelle | Partition table |
+| `drvContent.linux_raid_member` | Teil eines Arrays | Part of an array |
+| `drvContent.unknown` | Unbekannter Inhalt | Unknown content |
+| `drvQuoted` | „{label}“ | “{label}” |
+| `drvArrayOk` | Synchron | In sync |
+| `drvArraySync` | Abgleich | Syncing |
+| `drvArrayRebuild` | Wird aufgebaut | Rebuilding |
+| `drvArrayDegraded` | Laufwerk fehlt | Drive missing |
+| `drvArrayOff` | Nicht aktiv | Not active |
+| `drvArrayUse` | {used} von {total} belegt · {percent} | {used} of {total} used · {percent} |
+| `drvUsed` | Belegt | Used |
+| `drvFreeSpace` | Frei | Free |
+| `drvSize` | Größe | Size |
+| `drvMembers` | Laufwerke | Drives |
+| `drvSmartOk` | SMART in Ordnung | SMART OK |
+| `drvSmartWarning` | SMART auffällig | SMART warning |
+| `drvMenu` | Aktionen für {name} | Actions for {name} |
+| `drvDetails` | Details | Details |
+| `drvMount` | Einhängen | Mount |
+| `drvUnmount` | Aushängen | Unmount |
+| `drvFormat` | Formatieren | Format |
+| `drvReplace` | Laufwerk ersetzen | Replace drive |
+| `drvDissolve` | Array auflösen | Dissolve array |
+| `drvModel` | Modell | Model |
+| `drvKindLabel` | Anschluss | Connection |
+| `drvContentLabel` | Inhalt | Content |
+| `drvNothing` | Leer | Empty |
+| `drvMountPoint` | Eingehängt unter | Mounted at |
+| `drvReadOnly` | nur lesen | read-only |
+| `drvTemperature` | Temperatur | Temperature |
+| `drvSpare` | Reserve | Spare |
+| `drvWritten` | Geschrieben | Written |
+| `drvHours` | Betriebsstunden | Operating hours |
+| `drvStarts` | Starts | Starts |
+| `drvUnsafe` | Unsauber ausgeschaltet | Unsafe power-offs |
+| `drvMediaErrors` | Lesefehler | Media errors |
+| `drvClose` | Schließen | Close |
+| `drvName` | Name | Name |
+| `drvNameDefault` | daten | data |
+| `drvNameInvalid` | Bis zu 11 Zeichen: a bis z und 0 bis 9, am Anfang ein Buchstabe. | Up to 11 characters: a to z and 0 to 9, starting with a letter. |
+| `drvFileSystem` | Dateisystem | File system |
+| `drvVolume` | Dateisystem auf dem Laufwerk | File system on the drive |
+| `drvFormatWarning` | Alle Daten auf dem Laufwerk werden gelöscht. | All data on the drive will be deleted. |
+| `drvArrayWarning` | Alle Daten auf diesen Laufwerken werden gelöscht. | All data on these drives will be deleted. |
+| `drvDissolveWarning` | Alle Daten im Array werden gelöscht. | All data in the array will be deleted. |
+| `drvErase` | Daten löschen | Delete data |
+| `drvNoBackup` | Ersetzt kein Backup. | Does not replace a backup. |
+| `drvNoOwner` | Kein eindeutiges Benutzerkonto gefunden: Dateien kann hier nur lesen. | No single user account found: Files can only read here. |
+| `drvArraySize` | RAID 1 · {size} | RAID 1 · {size} |
+| `drvPickTwo` | Wählen Sie mindestens zwei Laufwerke. | Choose at least two drives. |
+| `drvPickOne` | Kein passendes Laufwerk frei. | No suitable drive is free. |
+| `drvNewDrive` | Neues Laufwerk | New drive |
+| `drvCreate` | Array anlegen | Create array |
+| `drvInstall` | Installieren | Install |
+| `drvInstallRaid` | Installiert das Paket mdadm aus den Quellen des Systems. | Installs the package mdadm from the sources of the system. |
+| `drvInstallSmart` | Installiert das Paket smartmontools aus den Quellen des Systems. | Installs the package smartmontools from the sources of the system. |
+| `drvStarting` | Wird gestartet … | Starting … |
+| `drvStep` | Schritt {step} von {steps} | Step {step} of {steps} |
+| `drvDone` | Fertig. | Done. |
+| `drvLost` | Der Ausgang ist nicht bekannt. Die Laufwerke wurden neu gelesen. | The outcome is not known. The drives were read again. |
+| `drvPhase.mounting` | Wird eingehängt | Mounting |
+| `drvPhase.unmounting` | Wird ausgehängt | Unmounting |
+| `drvPhase.dissolving` | Array wird aufgelöst | Dissolving the array |
+| `drvPhase.installing` | Wird installiert | Installing |
+| `drvPhase.preparing` | Laufwerk wird vorbereitet | Preparing the drive |
+| `drvPhase.formatting` | Wird formatiert | Formatting |
+| `drvPhase.creating` | Array wird angelegt | Creating the array |
+| `drvPhase.adding` | Laufwerk wird hinzugefügt | Adding the drive |
+| `drvErr.drive_unknown` | Dieses Laufwerk gibt es nicht mehr. | This drive no longer exists. |
+| `drvErr.drive_changed` | Das Laufwerk hat sich geändert. Prüfen Sie es und versuchen Sie es erneut. | The drive has changed. Check it and try again. |
+| `drvErr.drive_system` | Das ist das Systemlaufwerk. Es ist geschützt. | This is the system drive. It is protected. |
+| `drvErr.drive_busy` | Das Laufwerk ist in Benutzung. | The drive is in use. |
+| `drvErr.drive_not_empty` | Auf dem Laufwerk sind Daten. | There is data on the drive. |
+| `drvErr.drive_too_small` | Das Laufwerk ist zu klein. | The drive is too small. |
+| `drvErr.name_invalid` | Bis zu 11 Zeichen: a bis z und 0 bis 9, am Anfang ein Buchstabe. | Up to 11 characters: a to z and 0 to 9, starting with a letter. |
+| `drvErr.name_taken` | Diesen Namen gibt es schon. | This name already exists. |
+| `drvErr.filesystem_unsupported` | Dieses System unterstützt das Dateisystem nicht. | This system does not support the file system. |
+| `drvErr.volume_in_use` | Es sind noch Dateien geöffnet. | Files are still open. |
+| `drvErr.array_unsupported` | Dieses System kann keine Arrays anlegen. | This system cannot create arrays. |
+| `drvErr.array_too_small` | Das Array braucht mehr Laufwerke. | The array needs more drives. |
+| `drvErr.storage_failed` | Das hat nicht geklappt. Prüfen Sie das Laufwerk. | That did not work. Check the drive. |
+| `drvErr.already_in_state` | Das ist bereits so. | It is already like that. |
+| `drvErr.busy` | Es läuft bereits ein anderer Vorgang. | Another operation is already running. |
+| `drvErr.os_busy` | Das System installiert gerade Pakete. Versuchen Sie es später erneut. | The system is installing packages. Try again later. |
+| `drvErr.unavailable` | Die Laufwerke können gerade nicht verwaltet werden. | The drives cannot be managed right now. |
+| `drvErr.partial` | Der Vorgang wurde nur zum Teil fertig. Prüfen Sie das Laufwerk. | The operation finished only in part. Check the drive. |
+| `drvErr.not_enough_space` | Auf dem Systemlaufwerk ist nicht genug Platz. | There is not enough space on the system drive. |
+| `drvErr.source_unreachable` | Die Paketquellen sind nicht erreichbar. | The package sources cannot be reached. |
+| `drvErr.package_source_unknown` | Das Paket gibt es in den Quellen des Systems nicht. | The sources of the system do not have the package. |
+| `drvErr.package_install_failed` | Die Installation ist fehlgeschlagen. | The installation failed. |
 | `netHeading` | Netzwerk | Network |
 | `netNone` | Keine Netzwerkschnittstellen gefunden. | No network interfaces found. |
 | `netNoAddress` | Keine Adresse | No address |

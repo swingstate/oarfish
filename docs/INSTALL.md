@@ -249,6 +249,8 @@ sudo sh install.sh            # the install.sh of the installed release, as in "
 
 After step 3 the helper starts with a fresh state; the update page may show once that the helper rebuilt its state. Then try the update again from the GUI.
 
+Drives that were set up on the page Speicher stay as they are: the data, the mount units `mnt-<name>.mount` in `/etc/systemd/system` and the arrays, also with `--purge` ([ADR 0018](adr/0018-storage-management.md) ST-7).
+
 
 ## Hardware test results
 
