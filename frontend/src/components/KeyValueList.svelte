@@ -4,8 +4,8 @@
   import type { KeyValueItem } from '../lib/ui';
   import Badge from './Badge.svelte';
 
-  /** `lined`: one line between neighbouring rows. */
-  let { items, lined = false }: { items: KeyValueItem[]; lined?: boolean } = $props();
+  /** `lined`: one line between neighbouring rows. `aligned`: the values start on one line, for sentences. */
+  let { items, lined = false, aligned = false }: { items: KeyValueItem[]; lined?: boolean; aligned?: boolean } = $props();
 </script>
 
 <!--
@@ -13,7 +13,7 @@
   row: side by side when they fit, the value below the label when they do not.
   So a narrow card or a long German word cannot squeeze either into a thin column.
 -->
-<dl class="kv" class:lined>
+<dl class="kv" class:lined class:aligned>
   {#each items as item}
     <div class="row">
       <dt>{item.label}</dt>
@@ -95,6 +95,15 @@
 
   .lined dd {
     font-weight: var(--weight-medium);
+  }
+
+  .aligned .row {
+    display: grid;
+    grid-template-columns: minmax(0, 8.75rem) minmax(0, 1fr);
+  }
+
+  .aligned dd {
+    text-align: start;
   }
 
   .note,

@@ -61,9 +61,7 @@
 <div data-testid="account">
   <PageHeader title={t.accountTitle} />
   <div class="stack narrow">
-    <p data-testid="account-user">{fmt('accountSignedInAs', { user })}</p>
-    <p class="note">{t.accountSessionNote}</p>
-    <Card id="password" title={t.accountPasswordHeading} icon="lock">
+    <Card id="password" title={t.accountPasswordHeading} icon="lock" sub={fmt('accountSignedInAs', { user })}>
       <div class="stack">
         {#key errorSeq}
           {#if error}<FormMessage tone="critical" testid="form-error">{error.text}</FormMessage>{/if}
@@ -102,9 +100,5 @@
 <style>
   .narrow {
     max-width: 36rem;
-  }
-
-  .note {
-    color: var(--color-text-secondary);
   }
 </style>

@@ -248,6 +248,6 @@ describe('network scenario mode', () => {
     expect(installMetricsMock('network-route-dns')).toBe(true);
     render(Device);
     await screen.findByText('Raspberry Pi Zero 2 W Rev 1.0');
-    expect(row('memory')).toBe('512 MiB (davon 406 MiB nutzbar)');
+    expect(row('memory')).toBe('512 MiB (406 MiB nutzbar)');
   });
 });

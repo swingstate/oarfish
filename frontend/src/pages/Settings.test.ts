@@ -126,7 +126,6 @@ describe('settings page: LAN access', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await open(waiting('lan_on', lanOn, 175), lanOn);
     expect(textOf('countdown')).toBe(de.setPendingSeconds.replace('{seconds}', '175'));
-    expect(screen.getByText(de.setPendingRule)).toBeTruthy();
     // No other change while one waits.
     expect(screen.queryByRole('button', { name: de.setCertNew })).toBeNull();
     await vi.advanceTimersByTimeAsync(5000);
@@ -243,7 +242,7 @@ describe('settings page: the notice of a change that was taken back', () => {
 });
 
 describe('settings page: language, update notice, About', () => {
-  const box = () => screen.getByRole('checkbox', { name: t.setNoticeSwitch }) as HTMLInputElement;
+  const box = () => screen.getByRole('switch', { name: t.setNoticeSwitch }) as HTMLInputElement;
 
   it('has the language switch, and the page follows it', async () => {
     await open(lanOn);
@@ -260,7 +259,7 @@ describe('settings page: language, update notice, About', () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]?.body).toEqual({ op: 'set_update_notice', update_notice: 'off' });
     expect(adminAsked()).toBe(false);
-    expect(box().checked).toBe(false);
+    await waitFor(() => expect(box().checked).toBe(false));
     await fireEvent.click(box());
     await waitFor(() => expect(noticeVersion()).toBe('v9.9.9'));
     expect(sent[1]?.body).toEqual({ op: 'set_update_notice', update_notice: 'on' });
@@ -283,7 +282,7 @@ describe('settings page: language, update notice, About', () => {
   it('has one h1, a named region per card and native, named controls', async () => {
     await open(lanOn);
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    for (const name of [de.setLanHeading, de.langLabel, de.setNoticeHeading, de.setAboutHeading]) {
+    for (const name of [de.setLanHeading, de.themeHeading, de.setAboutHeading]) {
       expect(screen.getByRole('region', { name })).toBeTruthy();
     }
     for (const control of document.querySelectorAll('button, input')) {
@@ -302,10 +301,9 @@ describe('settings page: access through the tailnet (ADR 0012 A6)', () => {
 
   it('off: the dialog names SSH, the certificate and the firewall before anything is sent', async () => {
     await open({ ...lanOn, tailnet: tailnetOff }, waiting('tailnet_on', { ...lanOn, tailnet: tailnetOn }));
-    expect((card().textContent ?? '')).toContain(de.setTailnetHint);
     await press(de.setTailnetSwitchOn);
     const dialog = screen.getByTestId('tailnet-confirm');
-    for (const text of [de.setTailnetWarning, de.setTailnetCert, de.setTailnetFirewall, de.setTailnetConfirmHint]) {
+    for (const text of [de.setTailnetHint, de.setTailnetWarning, de.setTailnetCert, de.setTailnetFirewall, de.setTailnetConfirmHint]) {
       expect((dialog.textContent ?? '')).toContain(text);
     }
     expect(sent).toHaveLength(0);

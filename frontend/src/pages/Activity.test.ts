@@ -275,9 +275,8 @@ describe('activity page states', () => {
 // ---- the start modes (ADR 0011 A9) --------------------------------------------------
 
 describe('activity start modes', () => {
-  it('known: the time of the start modes is shown, no note, no re-read', async () => {
+  it('known: no note, no re-read', async () => {
     await open(sampleList());
-    expect(text(byTestId('act-modes-read-at'))).toContain('Startmodi gelesen:');
     expect(screen.queryByTestId('act-modes-pending')).toBeNull();
     expect(screen.queryByTestId('act-modes-unavailable')).toBeNull();
     await flush(60_000);
@@ -697,7 +696,6 @@ describe('activity scenario mode', () => {
           expect(text(byTestId('act-modes-pending'))).toBe(t.actModesPending);
           await flush(7_000);
           expect(screen.queryByTestId('act-modes-pending')).toBeNull();
-          expect(byTestId('act-modes-read-at')).toBeTruthy();
           break;
         case 'start-modes-pending-long':
           expect(text(byTestId('act-modes-pending'))).toBe(t.actModesPending);

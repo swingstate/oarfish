@@ -138,7 +138,6 @@ describe('update page states', () => {
 
   it('state never checked: says so and checks once on opening', async () => {
     await open(scenario('never'));
-    expect(text('upd-never')).toBe(t.updNeverChecked);
     expect(text('upd-check-state')).toBe(t['updCheckState.never']);
     expect(text('upd-checked-at')).toBe(t.updNever);
     expect(count(CHECK)).toBe(1);
@@ -149,7 +148,6 @@ describe('update page states', () => {
     expect(text('upd-installed')).toBe('0.1.0-alpha.7');
     expect(text('upd-check-state')).toBe(t['updCheckState.ok']);
     expect(text('upd-checked-at')).toMatch(/^07\.11\.2026, \d\d:\d\d$/);
-    expect(text('upd-next-check')).toMatch(/^07\.11\.2026, \d\d:\d\d$/);
     expect(text('upd-up-to-date')).toBe(t.updUpToDate);
     expect(screen.queryByTestId('upd-available')).toBeNull();
   });
@@ -160,22 +158,30 @@ describe('update page states', () => {
     expect(text('upd-channel')).toBe(t['updChannel.prerelease']);
     expect(text('upd-size')).toBe('3,3 MiB');
     expect(text('upd-signature')).toBe(t.updSignatureChecked);
-    expect(text('upd-signature-note')).toBe(t.updSignatureCheckedNote);
     expect(text('upd-available')).toContain(t.updRollbackText);
-    expect(text('upd-notes-source')).toBe(t.updNotesSource);
+    expect(text('upd-notes-card')).toContain(t.updNotesSource);
     expect(screen.getByRole('button', { name: t.updApply })).toBeTruthy();
   });
 
   it('state update available, stable and without notes', async () => {
     await open(scenario('available-stable'));
     expect(text('upd-channel')).toBe(t['updChannel.stable']);
-    expect(text('upd-available')).toContain(t.updNotesEmpty);
+    expect(text('upd-notes-card')).toContain(t.updNotesEmpty);
   });
 
   it('state update available but not verified: the code sentence, no apply button', async () => {
     await open(scenario('available-unverified'));
     expect(text('upd-signature')).toBe(t.updSignatureFailed);
     expect(text('upd-unverified')).toContain(t['updErr.signature_invalid']);
+    // The sentence of this code says it already; it is not said twice.
+    expect(text('upd-unverified')).not.toContain(t.updSignatureFailedNote);
+    expect(screen.queryByTestId('upd-apply')).toBeNull();
+  });
+
+  it('state update available but not verified, with a code that does not say what follows: the note does', async () => {
+    const st = structuredClone(scenario('available-unverified'));
+    st.available!.verify_error = { ...st.available!.verify_error!, code: 'http_503' };
+    await open(st);
     expect(text('upd-unverified')).toContain(t.updSignatureFailedNote);
     expect(screen.queryByTestId('upd-apply')).toBeNull();
   });
@@ -193,14 +199,14 @@ describe('update page states', () => {
     expect(count(GET)).toBe(reads); // the job is over: no more polling
   });
 
-  it('state check failed: the code sentence, the retry hint and the next check', async () => {
+  it('state check failed: the code sentence, and the button to check again', async () => {
     await open(scenario('check-failed'));
     expect(text('upd-check-state')).toBe(t['updCheckState.error']);
     expect(text('upd-check-error')).toContain(t.updCheckFailed);
     expect(text('upd-check-error')).toContain(t['updErr.tls_failure']);
     expect(t['updErr.tls_failure']).toMatch(/Datum und Uhrzeit/);
     expect(en['updErr.tls_failure']).toMatch(/date and time/);
-    expect(text('upd-next-check')).toMatch(/^07\.11\.2026/);
+    expect((byTestId('upd-check-now') as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('state check rate limited: the wait from retry_after_seconds, and "Check now" stays locked', async () => {
@@ -346,7 +352,7 @@ describe('release notes', () => {
     expect(document.querySelector('script, b')).toBeNull();
     // Scrollable and reachable with the keyboard, named by its heading.
     expect(notes.getAttribute('tabindex')).toBe('0');
-    expect(screen.getByRole('region', { name: t.updNotesHeading })).toBe(notes);
+    expect(screen.getByRole('group', { name: t.updNotesHeading })).toBe(notes);
   });
 });
 

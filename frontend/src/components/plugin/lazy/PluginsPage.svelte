@@ -22,7 +22,7 @@
     type PluginDetail,
     type PluginEntry,
   } from '../../../lib/plugins.svelte';
-  import type { Tone } from '../../../lib/ui';
+  import type { KeyValueItem, Tone } from '../../../lib/ui';
 
   // The page "Erweiterungen" (specification 7.2, 7.3; ADR 0015 P6; G8.3). It
   // reads the broker's registry when it opens (fresh=1) and shows each plugin
@@ -87,13 +87,14 @@
     dialog = { kind, detail: r.value };
   }
 
-  function facts(p: PluginEntry): { label: string; value: string | null; mono?: boolean }[] {
+  const publisherText = (d: PluginDetail | undefined) => (d?.publisher ? (has('plgPublisher.' + d.publisher) ? msg('plgPublisher.' + d.publisher) : d.publisher) : '');
+  /** The line under the name: who made it and its version. */
+  const origin = (p: PluginEntry) => [publisherText(details[p.id]), p.version].filter(Boolean).join(' · ');
+
+  function facts(p: PluginEntry): KeyValueItem[] {
     const d = details[p.id];
-    const rows: { label: string; value: string | null; mono?: boolean }[] = [
-      { label: t.plgVersion, value: p.version ?? null, mono: true },
-      { label: t.plgPublisher, value: d?.publisher ? (has('plgPublisher.' + d.publisher) ? msg('plgPublisher.' + d.publisher) : d.publisher) : null },
-    ];
-    if (p.state === 'active' || p.state === 'failed' || p.failures > 0) rows.push({ label: t.plgFailures, value: String(p.failures), mono: true });
+    const rows: KeyValueItem[] = [];
+    if (p.failures > 0) rows.push({ label: t.plgFailures, value: String(p.failures), mono: true });
     // diagnostic.probe: only on the plugin's own entry (D-C124 item 3).
     if (p.state === 'active' && d?.diagnostic_provided) {
       rows.push({ label: t.plgDiagnostic, value: d.diagnostic?.state === 'ready' ? t.plgDiagnosticReady : t.plgDiagnosticNone });
@@ -101,13 +102,40 @@
     return rows;
   }
 
+  const hostRef: Record<string, string> = { firewall_backend: 'hostFirewall.', network_backend: 'hostBackend.', manager: 'hostManager.' };
+
+  /** A fact of the host in plain words. An active unit only means that its service runs: a firewall may still be off. */
+  function hostFact(f: PluginDetail['host_facts'][number]): string {
+    const key = (hostRef[f.kind] ?? '') + f.ref;
+    const state = has('plgHostState.' + f.state) ? msg('plgHostState.' + f.state) : f.state;
+    return fmt('hostNamed', { name: hostRef[f.kind] && has(key) ? msg(key) : f.ref, state });
+  }
+
+  /** What the install and approval dialog says besides the capabilities (specification 7.3). */
+  function dialogItems(d: PluginDetail): KeyValueItem[] {
+    // The extension itself brings no package; its software follows in a step of its own.
+    const later = d.capabilities.some((c) => c.id.startsWith('package.install:'));
+    const name = pluginName(d.plugin);
+    const codes = (list: string[], none: string) => (list.length > 0 ? list.join(', ') : none);
+    return [
+      { label: t.plgDialogPlatforms, value: [...d.platforms.arch, ...d.platforms.os_adapters.map((a) => (has('adapter.' + a) ? msg('adapter.' + a) : a))].join(', ') },
+      { label: t.plgDialogPackages, value: codes(d.packages, later ? fmt('plgDialogLaterPackages', { name }) : t.plgDialogNoPackages) },
+      { label: t.plgDialogEffects, value: codes(d.effects, later ? fmt('plgDialogLaterEffects', { name }) : t.plgDialogNoEffects) },
+      {
+        label: t.plgDialogHost,
+        value: d.host_read !== 'known' ? t.plgDialogHostUnknown : d.host_facts.length === 0 ? t.plgDialogNoHost : d.host_facts.map(hostFact).join(', '),
+        testid: 'plg-dialog-host',
+      },
+      { label: t.plgDialogData, value: fmt('plgDialogDataLine', { size: formatBytes(d.state_max_bytes ?? 0) ?? '' }) },
+      { label: t.plgDialogRemoval, value: d.keeps_packages && (later || d.packages.length > 0) ? `${t.plgDialogRemovalLine} ${t.plgDialogRemovalPackages}` : t.plgDialogRemovalLine },
+    ];
+  }
+
   const capText = (id: string) => (has('plgCap.' + id) ? msg('plgCap.' + id) : id);
 </script>
 
 <div class="page">
   <PageHeader title={t.navPlugins} />
-  <p class="secondary">{t.plgIntro}</p>
-
   {#if overview && overview.system === 'disabled'}
     <EmptyState icon="warning" tone="warning" title={t.plgDisabled} description={t.plgDisabledHint} role="alert" titleTestid="plg-disabled" />
   {:else if overview && overview.system !== 'ok'}
@@ -127,17 +155,17 @@
       <h2 class="visually-hidden">{t.plgListHeading}</h2>
       <div class="list">
         {#each overview.plugins as p (p.id)}
-          <Card id="plg-entry-{p.id}" title={pluginName(p)} icon="chip" wide data-testid="plg-entry-{p.id}">
-            <p>{ptext(p, p.summary_key)}</p>
-            <div class="state">
-              <Badge tone={stateTone(p.state)} data-testid="plg-state-{p.id}">{stateText(p.state)}</Badge>
+          <Card id="plg-entry-{p.id}" title={pluginName(p)} icon="puzzle" sub={origin(p)} data-testid="plg-entry-{p.id}">
+            {#snippet aside()}<Badge tone={stateTone(p.state)} data-testid="plg-state-{p.id}">{stateText(p.state)}</Badge>{/snippet}
+            <div class="text">
+              <p>{ptext(p, p.summary_key)}</p>
               {#if p.state === 'unavailable' && p.reason_detail && has('plgReasonDetail.' + p.reason_detail)}
                 <p data-testid="plg-reason-{p.id}">{fmt('plgNotOffered', { reason: msg('plgReasonDetail.' + p.reason_detail) })}</p>
               {:else if p.reason && has('plgReason.' + p.reason)}
                 <p data-testid="plg-reason-{p.id}">{msg('plgReason.' + p.reason)}</p>
               {/if}
             </div>
-            <KeyValueList items={facts(p)} />
+            {#if facts(p).length > 0}<KeyValueList lined items={facts(p)} />{/if}
             {#if message && message.id === p.id}
               <Notice tone={message.tone} role={message.tone === 'critical' ? 'alert' : 'status'}><p>{message.text}</p></Notice>
             {/if}
@@ -158,19 +186,20 @@
                 {#if p.state === 'active' || p.state === 'needs_approval' || p.state === 'failed'}
                   <button type="button" disabled={busy !== null} onclick={() => void run(p, 'deactivate')} data-testid="plg-deactivate">{t.plgDeactivate}</button>
                 {/if}
+                {#if p.state === 'active'}
+                  {#each p.contributions.filter((c) => c.point === 'page') as c (c.view)}
+                    <a class="button" href="#/x/{p.id}/{c.view}" aria-label={fmt('plgOpenPageOf', { name: pluginName(p) })}>{t.plgOpenPage}</a>
+                  {/each}
+                {/if}
                 {#if p.state !== 'available'}
                   <button type="button" disabled={busy !== null} onclick={() => ((deleteData = true), (dialog = { kind: 'remove', plugin: p }))} data-testid="plg-remove">{t.plgRemove}</button>
                 {/if}
               </div>
             {/if}
-            {#if p.state === 'active'}
-              {#each p.contributions.filter((c) => c.point === 'page') as c (c.view)}
-                <p><a href="#/x/{p.id}/{c.view}" aria-label={fmt('plgOpenPageOf', { name: pluginName(p) })}>{t.plgOpenPage}</a></p>
-              {/each}
-            {/if}
           </Card>
         {/each}
       </div>
+      <p class="hint">{t.plgIntro}</p>
     {/if}
   {/if}
 </div>
@@ -180,54 +209,23 @@
   {@const p = d.plugin}
   {@const op = dialog.kind}
   <Dialog id="plg-{op}" title={fmt(op === 'install' ? 'plgDialogInstall' : 'plgDialogApprove', { name: pluginName(p) })} busy={busy !== null} onclose={() => (dialog = null)}>
-    <section>
-      <h3>{t.plgDialogPurpose}</h3>
+    <div>
       <p>{ptext(p, p.summary_key)}</p>
-      <KeyValueList
-        items={[
-          { label: t.plgPublisher, value: d.publisher ? (has('plgPublisher.' + d.publisher) ? msg('plgPublisher.' + d.publisher) : d.publisher) : null },
-          { label: t.plgVersion, value: p.version ?? null, mono: true },
-          { label: t.plgDialogPlatforms, value: [...d.platforms.arch, ...d.platforms.os_adapters.map((a) => (has('adapter.' + a) ? msg('adapter.' + a) : a))].join(', ') },
-        ]}
-      />
-    </section>
+      <p class="hint" data-testid="plg-dialog-origin">{t.plgPublisher}: {publisherText(d) || t.unavailableValue} · {t.plgVersion} {p.version ?? t.unavailableValue}</p>
+    </div>
     <section>
-      <h3>{t.plgDialogCaps}</h3>
+      <h3 class="overline">{t.plgDialogCaps}</h3>
       <ul data-testid="plg-dialog-caps">
         {#each d.capabilities as c (c.id)}
           <li>
             <p>{capText(c.id)}</p>
-            <p class="secondary">{fmt('plgDialogReason', { reason: ptext(p, c.reason_key) })}</p>
+            <p class="hint">{fmt('plgDialogReason', { reason: ptext(p, c.reason_key) })}</p>
           </li>
         {/each}
       </ul>
     </section>
-    <section>
-      <h3>{t.plgDialogPackages}</h3>
-      {#if d.packages.length === 0}<p>{t.plgDialogNoPackages}</p>{:else}<ul>{#each d.packages as pk (pk)}<li><code>{pk}</code></li>{/each}</ul>{/if}
-    </section>
-    <section>
-      <h3>{t.plgDialogEffects}</h3>
-      {#if d.effects.length === 0}<p>{t.plgDialogNoEffects}</p>{:else}<ul>{#each d.effects as ef (ef)}<li><code>{ef}</code></li>{/each}</ul>{/if}
-    </section>
-    <section>
-      <h3>{t.plgDialogHost}</h3>
-      {#if d.host_read !== 'known'}
-        <p>{t.plgDialogHostUnknown}</p>
-      {:else if d.host_facts.length === 0}
-        <p data-testid="plg-dialog-nohost">{t.plgDialogNoHost}</p>
-      {:else}
-        <ul>{#each d.host_facts as f (f.preflight)}<li><code>{f.kind}/{f.ref}</code>: {f.state}</li>{/each}</ul>
-      {/if}
-    </section>
-    <section>
-      <h3>{t.plgDialogData}</h3>
-      <p>{fmt('plgDialogDataLine', { size: formatBytes(d.state_max_bytes ?? 0) ?? '' })}</p>
-      <h3>{t.plgDialogRemoval}</h3>
-      <p>{t.plgDialogRemovalLine}</p>
-      {#if d.keeps_packages && d.packages.length > 0}<p>{t.plgDialogRemovalPackages}</p>{/if}
-    </section>
-    <p>{t.plgDialogAdmin}</p>
+    <KeyValueList lined aligned items={dialogItems(d)} />
+    <p class="hint">{t.plgDialogAdmin}</p>
     <div class="buttons">
       <button type="button" class="primary" disabled={busy !== null} onclick={() => void run(p, op)} data-testid="plg-dialog-confirm">{op === 'install' ? t.plgConfirmInstall : t.plgConfirmApprove}</button>
       <button type="button" disabled={busy !== null} onclick={() => (dialog = null)}>{t.plgCancel}</button>
@@ -241,8 +239,8 @@
       <input type="checkbox" bind:checked={deleteData} aria-describedby="plg-remove-help" data-testid="plg-remove-data" />
       <span>{t.plgRemoveData}</span>
     </label>
-    <p class="secondary" id="plg-remove-help">{t.plgRemoveDataHelp}</p>
-    <p>{t.plgDialogAdmin}</p>
+    <p class="hint" id="plg-remove-help">{t.plgRemoveDataHelp}</p>
+    <p class="hint">{t.plgDialogAdmin}</p>
     <div class="buttons">
       <button type="button" class="primary" disabled={busy !== null} onclick={() => void run(p, deleteData ? 'remove' : 'remove_keep')} data-testid="plg-remove-confirm">{t.plgConfirmRemove}</button>
       <button type="button" disabled={busy !== null} onclick={() => (dialog = null)}>{t.plgCancel}</button>
@@ -252,35 +250,50 @@
 
 <style>
   .page,
-  .list,
   section {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
 
   .page {
-    gap: var(--space-4);
+    gap: var(--space-3);
   }
 
-  h3 {
-    font-size: var(--text-md);
-    font-weight: var(--weight-semibold);
+  /* Three cards in a row on a laptop, one on a phone. */
+  .list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+    gap: var(--grid-gap);
+  }
+
+  /* The buttons of neighbouring cards stand on one line. */
+  .list :global(.card > .body) {
+    flex: 1;
+    grid-template-rows: 1fr;
+    align-content: end;
+  }
+
+  .text {
+    display: grid;
+    align-content: start;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
   }
 
   ul {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--space-1);
     padding-inline-start: var(--space-4);
+    font-size: var(--text-sm);
     list-style: disc;
   }
 
-  .state,
   .buttons {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2) var(--space-3);
+    gap: var(--space-2);
   }
 
   .check {
@@ -291,16 +304,4 @@
     font-weight: var(--weight-medium);
   }
 
-  .secondary {
-    color: var(--color-text-secondary);
-  }
-
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 </style>

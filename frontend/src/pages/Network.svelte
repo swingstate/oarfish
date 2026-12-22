@@ -153,7 +153,7 @@
           {/if}
         </Card>
 
-        <Card id="remote" title={t.netRemote} icon="network" sub={t.netRemoteSub} data-testid="remote-card">
+        <Card id="remote" title={t.netRemote} icon="network" data-testid="remote-card">
           {#if remoteRows.length === 0}
             {#if remote !== undefined}
               <p class="secondary caption" data-testid="remote-none">{t.netRemoteNone}</p>
@@ -186,11 +186,11 @@
             <div class="rates">
               <div>
                 <p class="secondary caption">{t.netRx}</p>
-                <p class="figure num" data-testid="rx-now">{rate(live.rates[primary.name]?.rx)}</p>
+                <p class="figure num" class:waiting={!live.rates[primary.name]?.rx} data-testid="rx-now">{rate(live.rates[primary.name]?.rx)}</p>
               </div>
               <div>
                 <p class="secondary caption">{t.netTx}</p>
-                <p class="figure num" data-testid="tx-now">{rate(live.rates[primary.name]?.tx)}</p>
+                <p class="figure num" class:waiting={!live.rates[primary.name]?.tx} data-testid="tx-now">{rate(live.rates[primary.name]?.tx)}</p>
               </div>
             </div>
             <KeyValueList
@@ -280,6 +280,14 @@
     font-weight: var(--weight-bold);
     letter-spacing: -0.02em;
     overflow-wrap: anywhere;
+  }
+  /* "Wird ermittelt …" is a word, not a figure: small enough to stay on one line. */
+  .figure.waiting {
+    font-size: var(--text-md);
+    font-weight: var(--weight-regular);
+    letter-spacing: 0;
+    line-height: calc(var(--text-2xl) * 1.2);
+    color: var(--color-text-secondary);
   }
   .rates {
     display: grid;
