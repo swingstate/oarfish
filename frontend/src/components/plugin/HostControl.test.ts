@@ -135,7 +135,8 @@ describe('sign-in and control beside the section (ADR 0016 T2, T3)', () => {
     await fireEvent.click(screen.getByTestId('ctl-down'));
     dialog = screen.getByRole('dialog');
     expect(dialog.textContent).toContain(fmt('ctlDownText', { object: 'Tailscale' }));
-    expect(dialog.textContent).toContain(fmt('ctlListed'));
+    // Only signing out leaves an entry in the tailnet's administration.
+    expect(dialog.textContent).not.toContain(fmt('ctlListed'));
     expect(posts(f)).toEqual([{ id: 'tailscale', action: 'up' }]);
     await waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
   });

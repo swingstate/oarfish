@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import App from '../App.svelte';
 import { FakeEventSource } from '../lib/eventsource.fake';
-import { t } from '../lib/i18n';
+import { fmt, t } from '../lib/i18n';
 import { piMetrics } from '../lib/metrics.fixtures';
 import { forgetSession } from '../lib/session';
 import { loginRequired, sentinelCsrf, setupRequired, signedIn } from '../lib/session.fixtures';
@@ -304,7 +304,7 @@ describe('signed in', () => {
     signedInApp({ 'POST /api/v1/account/password': () => apiError(403, 'wrong_password') });
     await screen.findByTestId('account');
     expect(screen.getByRole('heading', { level: 1, name: t.accountTitle })).toBeTruthy();
-    expect(screen.getByTestId('account-user').textContent).toContain('admin-test');
+    expect(screen.getByTestId('account').textContent).toContain(fmt('accountSignedInAs', { user: 'admin-test' }));
     expect(input(t.currentPasswordLabel).getAttribute('autocomplete')).toBe('current-password');
     expect(input(t.newPasswordLabel).getAttribute('autocomplete')).toBe('new-password');
     const fill = async (current: string, next: string, repeat = next) => {

@@ -98,11 +98,8 @@
         />
         <div data-testid="onb-support">
           <p class="support"><span>{t.onbSupport}</span> <Badge tone={tierTone(device.support.tier)}>{msg('tier.' + device.support.tier)}</Badge></p>
-          <p class="secondary">
-            {#if device.support.tier === 'generic'}<strong>{t.genericNoticeTitle}.</strong>{/if}
-            {#if device.support.tier === 'unsupported'}<strong>{t.unsupportedNoticeTitle}.</strong>{/if}
-            {msg(device.support.explanation_key)}
-          </p>
+          <p class="secondary">{msg(device.support.explanation_key)}</p>
+          {#if device.support.tier === 'generic'}<p class="secondary" data-testid="onb-generic">{t.onbGeneric}</p>{/if}
         </div>
       {:else}
         {@render pending(device)}

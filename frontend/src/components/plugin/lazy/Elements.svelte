@@ -51,6 +51,12 @@
     }
   }
 
+  /** The status elements that follow each other from this place on. */
+  function statusRun(from: number): Elem[] {
+    const end = elems.findIndex((x, n) => n > from && x.type !== 'status');
+    return elems.slice(from, end < 0 ? undefined : end);
+  }
+
   function href(e: Elem): string | null {
     return internalHref(plugin.id, e, corePath);
   }
@@ -60,9 +66,15 @@
   {#if e.type === 'text'}
     <p class="text">{e.text_key ? pt(e.text_key, e.params) : (e.data ?? '')}</p>
   {:else if e.type === 'status'}
-    <div><Badge tone={tone(e.tone)}>{pt(e.label_key)}</Badge></div>
+    <!-- Badges that follow each other stand in one line. -->
+    {#if elems[i - 1]?.type !== 'status'}
+      <div class="badges">
+        {#each statusRun(i) as b, bi (bi)}<Badge tone={tone(b.tone)}>{pt(b.label_key)}</Badge>{/each}
+      </div>
+    {/if}
   {:else if e.type === 'key_value'}
     <KeyValueList
+      lined
       items={(e.rows ?? []).map((r) => ({
         label: pt(r.label_key),
         value: r.value_key ? pt(r.value_key) : (r.value ?? null),
@@ -152,7 +164,7 @@
     <div><button type="button" class="link" onclick={() => (leaving = e)}>{pt(e.label_key)}</button></div>
   {:else if e.type === 'link_internal'}
     {@const h = href(e)}
-    {#if h}<p><a href={h}>{pt(e.label_key)}</a></p>{/if}
+    {#if h}<p class="text"><a href={h}>{pt(e.label_key)}</a></p>{/if}
   {/if}
 {/each}
 
@@ -174,6 +186,17 @@
   .copy,
   .address {
     overflow-wrap: anywhere;
+  }
+
+  .text,
+  .copy {
+    font-size: var(--text-sm);
+  }
+
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
   }
 
   .group,

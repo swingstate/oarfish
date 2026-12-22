@@ -142,7 +142,7 @@ describe('first start', () => {
     await click(t.onbNext);
     await waitFor(() => expect(screen.getByTestId('onb-support').textContent).toContain(msg('tier.' + tier)));
     expect(screen.getByTestId('onb-support').textContent).toContain(msg(device.support.explanation_key));
-    if (tier === 'generic') expect(screen.getByText(`${t.genericNoticeTitle}.`)).toBeTruthy();
+    expect(screen.queryByTestId('onb-generic')?.textContent).toBe(tier === 'generic' ? t.onbGeneric : undefined);
   });
 
   it.each(['available', 'installed', 'active', 'needs_approval', 'incompatible', 'failed'])('lists a plugin in the state %s', async (state) => {

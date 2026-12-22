@@ -1,18 +1,28 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import Device from './Device.svelte';
+import { FakeEventSource } from '../lib/eventsource.fake';
+import { genericMetrics, piMetrics } from '../lib/metrics.fixtures';
 import { genericArm64, piZero2W, unsupportedX86 } from '../lib/device.fixtures';
 import { hostFixture } from '../lib/host.fixtures';
-import { msg, t } from '../lib/i18n';
+import { fmt, msg, t } from '../lib/i18n';
 import { setLang } from '../lib/lang.svelte';
 
+beforeEach(() => {
+  FakeEventSource.reset();
+  vi.stubGlobal('EventSource', FakeEventSource);
+});
 afterEach(() => vi.unstubAllGlobals());
 
-// The Gerät page reads /api/v1/device, and its Host card /api/v1/host.
+// The page Hardware reads /api/v1/device, the live values, and in its Host card /api/v1/host.
 function stubDevice(body: unknown, status = 200) {
   const fetchFn = vi.fn().mockImplementation((url: string) =>
     Promise.resolve(
-      url === '/api/v1/host' ? new Response(JSON.stringify(hostFixture)) : new Response(JSON.stringify(body), { status }),
+      url === '/api/v1/host'
+        ? new Response(JSON.stringify(hostFixture))
+        : url === '/api/v1/metrics'
+          ? new Response(JSON.stringify(body === genericArm64 ? genericMetrics : piMetrics))
+          : new Response(JSON.stringify(body), { status }),
     ),
   );
   vi.stubGlobal('fetch', fetchFn);
@@ -28,15 +38,15 @@ describe('Gerät page: installed memory (task N0)', () => {
     stubDevice(piZero2W);
     const { unmount } = render(Device);
     await screen.findByText('Raspberry Pi Zero 2 W Rev 1.0');
-    expect(row()).toBe('512 MiB (davon 406 MiB nutzbar)');
+    expect(row()).toBe('512 MiB (406 MiB nutzbar)');
     unmount();
     setLang('en');
     try {
       stubDevice(piZero2W);
       render(Device);
       await screen.findByText('Raspberry Pi Zero 2 W Rev 1.0');
-      expect(row()).toBe('512 MiB (406 MiB of it usable)');
-      expect(screen.getByText('Only 512 MiB of memory')).toBeTruthy();
+      expect(row()).toBe('512 MiB (406 MiB usable)');
+      expect(screen.getByText(fmt('limitationMemoryInstalled', { installed: '512 MiB' }))).toBeTruthy();
     } finally {
       setLang('de');
     }
@@ -47,7 +57,7 @@ describe('Gerät page: installed memory (task N0)', () => {
     render(Device);
     await screen.findByText('Synthetic Board A1');
     expect(row()).toBe('7970 MiB');
-    expect(screen.queryByText(/8192 MiB|8 GiB/)).toBeNull();
+    expect(screen.queryByText(/8192 MiB|(?<![,.\d])8 GiB/)).toBeNull();
   });
 
   it('keeps "etwa" in the limitation when the size is not known (a service before task N0)', async () => {
@@ -57,7 +67,7 @@ describe('Gerät page: installed memory (task N0)', () => {
     render(Device);
     await screen.findByText('Raspberry Pi Zero 2 W Rev 1.0');
     expect(row()).toBe('406 MiB');
-    expect(screen.getByText('Nur etwa 512 MiB Arbeitsspeicher')).toBeTruthy();
+    expect(screen.getByText('Etwa 512 MiB Arbeitsspeicher')).toBeTruthy();
   });
 
   it('shows the installed size with an unknown total, without a note', async () => {
@@ -81,7 +91,7 @@ describe('Gerät page', () => {
     expect(screen.getByText('Debian GNU/Linux 13 (trixie)')).toBeTruthy();
     expect(screen.getByText('6.18.50+rpt-rpi-v8')).toBeTruthy();
     // Task N0: the installed size from the board profile, the usable memory as a note.
-    expect(screen.getByTestId('memory').textContent?.replace(/\s+/g, ' ').trim()).toBe('512 MiB (davon 406 MiB nutzbar)');
+    expect(screen.getByTestId('memory').textContent?.replace(/\s+/g, ' ').trim()).toBe('512 MiB (406 MiB nutzbar)');
     expect(screen.getByTestId('cpu-temperature').textContent?.trim()).toBe('43,3 °C');
     expect(screen.getByText(t['bootMedium.mmc'])).toBeTruthy();
     expect(screen.getByText(msg('adapter.raspberry_pi_os'))).toBeTruthy();
@@ -90,16 +100,16 @@ describe('Gerät page', () => {
     expect(screen.getByTestId('tier').textContent).toBe(t['tier.compatible']);
     expect(screen.getByText(t['support.compatible.profile_not_verified'])).toBeTruthy();
     // Task N0: with the installed size known the limitation says it without "etwa".
-    expect(screen.getByText('Nur 512 MiB Arbeitsspeicher')).toBeTruthy();
+    expect(screen.getByText('512 MiB Arbeitsspeicher')).toBeTruthy();
     expect(screen.queryByText(t['limitation.memory_512mb'])).toBeNull();
-    expect(t['limitation.memory_512mb']).toBe('Nur etwa 512 MiB Arbeitsspeicher'); // binary unit like the rest of the UI
+    expect(t['limitation.memory_512mb']).toBe('Etwa 512 MiB Arbeitsspeicher'); // binary unit like the rest of the UI
     expect(screen.getByText(t['limitation.evidence_one_device'])).toBeTruthy();
     // It is never presented as verified, and it is not generic mode.
     expect(screen.queryByText(t['tier.verified'])).toBeNull();
-    expect(screen.queryByText(new RegExp(t.genericNoticeTitle))).toBeNull();
+    expect(screen.queryByText(t['tier.generic'])).toBeNull();
   });
 
-  it('lists every capability with its state, and keeps the technical source behind a disclosure', async () => {
+  it('lists every capability with its state, and keeps the list behind a disclosure', async () => {
     stubDevice(genericArm64);
     render(Device);
     await screen.findByText('Synthetic Board A1');
@@ -110,10 +120,12 @@ describe('Gerät page', () => {
     expect(journald.getAttribute('data-available')).toBe('false');
     expect(within(journald as HTMLElement).getByText(t.capUnavailable)).toBeTruthy();
     expect(within(journald as HTMLElement).getByText(t['capabilityReason.not_found'], { exact: false })).toBeTruthy();
-    // The source is inside <details>, closed by default (progressive disclosure).
-    const details = journald.querySelector('details')!;
+    expect(journald.textContent).toContain('/run/systemd/journal/socket');
+    // The whole card is closed by default; its head says how many are there.
+    const details = journald.closest('details')!;
     expect(details.open).toBe(false);
-    expect(details.textContent).toContain('/run/systemd/journal/socket');
+    const available = genericArm64.capabilities.filter((c) => c.available).length;
+    expect(details.querySelector('summary')!.textContent).toContain(fmt('capCount', { available, total: genericArm64.capabilities.length }));
   });
 
   it('shows Generic Mode with a clear notice, unknown values, and no board-specific action', async () => {
@@ -122,16 +134,14 @@ describe('Gerät page', () => {
     await screen.findByText('Synthetic Board A1');
 
     expect(screen.getByTestId('tier').textContent).toBe(t['tier.generic']);
-    const notice = screen.getByText(t['support.generic.no_board_profile'], { exact: false });
-    expect(notice.textContent).toContain(t.genericNoticeTitle);
+    expect(screen.getByTestId('support-text').textContent).toBe(t['support.generic.no_board_profile']);
     expect(screen.getByText(t['limitation.generic_mode'])).toBeTruthy();
     // Unknown values are labelled, not blank.
     expect(screen.getAllByText(t.unknownValue).length).toBeGreaterThan(0);
     expect(screen.getByTestId('cpu-temperature').textContent?.trim()).toBe(t.unavailableValue);
     expect(t['bootMedium.unknown']).toBe(t.unknownValue); // boot medium "unknown" is one of the labelled unknowns
-    // The only control is "reload"; nothing can change the board.
-    const buttons = screen.getAllByRole('button');
-    expect(buttons.map((b) => b.textContent?.trim())).toEqual([t.deviceReload]);
+    // There is no control; nothing can change the board.
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
     expect(document.querySelector('[data-board-action]')).toBeNull();
   });
 
@@ -140,10 +150,9 @@ describe('Gerät page', () => {
     render(Device);
     await screen.findByText(t['tier.unsupported']);
 
-    const notice = screen.getByText(t['support.unsupported.not_arm64'], { exact: false });
-    expect(notice.textContent).toContain(t.unsupportedNoticeTitle);
+    expect(screen.getByTestId('support-text').textContent).toBe(t['support.unsupported.not_arm64']);
     expect(screen.getByText('amd64')).toBeTruthy();
-    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
   it('shows an error and can retry when the API is not reachable', async () => {
@@ -158,7 +167,7 @@ describe('Gerät page', () => {
     vi.stubGlobal('fetch', fetchFn);
     render(Device);
 
-    expect((await screen.findByRole('alert')).textContent).toBe(t.deviceError);
+    expect((await screen.findByRole('alert')).textContent).toContain(t.deviceError);
     await fireEvent.click(screen.getByRole('button', { name: t.deviceReload }));
     expect(await screen.findByText('Raspberry Pi Zero 2 W Rev 1.0')).toBeTruthy();
     expect(deviceCalls(fetchFn)).toBe(2);
@@ -168,5 +177,17 @@ describe('Gerät page', () => {
     stubDevice({ ...piZero2W, support: { ...piZero2W.support, limitations: ['brand_new_limitation'] } });
     render(Device);
     expect(await screen.findByText('limitation.brand_new_limitation')).toBeTruthy();
+  });
+
+  it('shows the load of the moment from the live values, and closes the stream with the page', async () => {
+    stubDevice(piZero2W);
+    const { unmount } = render(Device);
+    const now = await screen.findByTestId('load-now');
+    expect(within(now).getByRole('region', { name: t.cpuHeading })).toBeTruthy();
+    expect(within(now).getByRole('region', { name: t.memHeading })).toBeTruthy();
+    expect(screen.getByTestId('cpu-usage').textContent).toContain('%');
+    expect(FakeEventSource.instances).toHaveLength(1);
+    unmount();
+    expect(FakeEventSource.last.closed).toBe(true);
   });
 });

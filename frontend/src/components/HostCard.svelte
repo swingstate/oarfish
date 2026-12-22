@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import Card from './Card.svelte';
+  import FoldCard from './FoldCard.svelte';
   import KeyValueList from './KeyValueList.svelte';
   import { fetchHost, hostRows, type HostRow } from '../lib/host';
   import { t } from '../lib/i18n';
@@ -28,8 +28,7 @@
   const truncated = $derived(rows.some((r) => r.truncated));
 </script>
 
-<Card id="host" title={t.hostHeading} icon="network" wide data-state={phase}>
-  <p class="secondary">{t.hostIntro}</p>
+<FoldCard id="host" title={t.hostHeading} data-state={phase}>
   {#if phase === 'loading'}
     <p role="status">{t.hostLoading}</p>
   {:else if phase === 'error'}
@@ -38,9 +37,11 @@
       <button type="button" onclick={load}>{t.hostReload}</button>
     </div>
   {:else}
-    <KeyValueList
-      items={rows.map((r) => ({ label: r.label, value: r.value, placeholder: t.hostUnknown, testid: 'host-' + r.kind }))}
-    />
+    <div class="cols">
+      {#each [rows.slice(0, Math.ceil(rows.length / 2)), rows.slice(Math.ceil(rows.length / 2))] as half, i (i)}
+        <KeyValueList lined items={half.map((r) => ({ label: r.label, value: r.value, placeholder: t.hostUnknown, testid: 'host-' + r.kind }))} />
+      {/each}
+    </div>
     {#if ports && ports.items.length > 0}
       <details>
         <summary>{t.hostPortsDetails}</summary>
@@ -53,21 +54,23 @@
     {/if}
     {#if truncated}<p class="secondary">{t.hostTruncated}</p>{/if}
   {/if}
-</Card>
+</FoldCard>
 
 <style>
   .secondary {
     color: var(--color-text-secondary);
   }
 
+  .cols {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    column-gap: var(--space-6);
+  }
+
   .error {
     display: grid;
     gap: var(--space-2);
     justify-items: start;
-  }
-
-  details {
-    margin-top: var(--space-3);
   }
 
   .ports {

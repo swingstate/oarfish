@@ -54,13 +54,18 @@ export async function fetchConnectivity(fetchFn: typeof fetch = fetch): Promise<
   }
 }
 
+/** The provider's software is there, but Oarfish did not set it up and nobody confirmed its use: not a fault. */
+const isForeign = (p: RemoteProvider) => p.read === 'ok' && p.state === 'error' && p.object_state === 'foreign';
+
 /** The word of a provider's state; an unread one is "Nicht lesbar". */
-export function remoteStateKey(p: RemoteProvider): `remoteState.${RemoteState | 'unreadable'}` {
+export function remoteStateKey(p: RemoteProvider): `remoteState.${RemoteState | 'foreign' | 'unreadable'}` {
+  if (isForeign(p)) return 'remoteState.foreign';
   return p.read === 'ok' && p.state ? `remoteState.${p.state}` : 'remoteState.unreadable';
 }
 
 export function remoteTone(p: RemoteProvider): Tone {
   if (p.read !== 'ok') return 'warning';
+  if (isForeign(p)) return 'information';
   switch (p.state) {
     case 'connected':
       return 'success';

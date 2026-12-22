@@ -2,15 +2,25 @@
   import { onMount } from 'svelte';
   import Badge from '../components/Badge.svelte';
   import Card from '../components/Card.svelte';
+  import ConnectionIndicator from '../components/ConnectionIndicator.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import FoldCard from '../components/FoldCard.svelte';
   import HostCard from '../components/HostCard.svelte';
   import PluginParts from '../components/plugin/PluginParts.svelte';
   import KeyValueList from '../components/KeyValueList.svelte';
-  import Notice from '../components/Notice.svelte';
+  import Meter from '../components/Meter.svelte';
+  import MetricValue from '../components/MetricValue.svelte';
   import PageHeader from '../components/PageHeader.svelte';
-  import { fetchDevice, formatCelsius, formatMemory, type Device } from '../lib/device';
+  import { fetchDevice, formatMemory, type Device } from '../lib/device';
+  import * as f from '../lib/format';
   import { fmt, has, msg, t } from '../lib/i18n';
-  import { tierTone, type Tone } from '../lib/ui';
+  import { LiveSnapshot } from '../lib/live.svelte';
+  import { cpuTemperature, memoryUsedPercent } from '../lib/metrics';
+  import { tierTone, type KeyValueItem } from '../lib/ui';
+
+  // The page Hardware (ORB-DET; docs/UI.md, "Hardware page"; VR1b): one card with
+  // the profile, the hardware and the system, the load now from the live data
+  // path of the Dashboard, and the technical lists closed below. Read-only.
 
   let phase = $state<'loading' | 'error' | 'ready'>('loading');
   let device = $state<Device | null>(null);
@@ -26,13 +36,16 @@
     }
   }
 
-  onMount(load);
+  const live = new LiveSnapshot();
+  onMount(() => {
+    void load();
+    return live.start();
+  });
+  const s = $derived(live.snapshot);
 
   const osName = (d: Device) =>
     d.os.pretty_name ?? (d.os.id ? `${d.os.id}${d.os.version_id ? ' ' + d.os.version_id : ''}` : null);
 
-  /** The explanation of the support status is a notice. Only a problem tier is coloured. */
-  const noticeTone = (tier: string): Tone => (tier === 'generic' ? 'information' : tier === 'unsupported' || tier === 'experimental' ? tierTone(tier) : 'neutral');
   const label = (prefix: string, value: string) => msg(has(prefix + value) ? prefix + value : prefix + 'unknown');
 
   // Task N0: the installed memory comes from the board profile. Where it is
@@ -51,9 +64,34 @@
     if (key === 'memory_512mb' && installed !== null) return fmt('limitationMemoryInstalled', { installed });
     return msg('limitation.' + key);
   }
+
+  function hardwareItems(d: Device): KeyValueItem[] {
+    return [
+      { label: t.fieldModel, value: d.hardware.model, placeholder: t.unknownValue },
+      { label: t.fieldVendor, value: d.hardware.vendor, placeholder: t.unknownValue },
+      { label: t.fieldSoc, value: d.hardware.soc_family, placeholder: t.unknownValue },
+      ...(d.hardware.revision_code ? [{ label: t.fieldRevision, value: d.hardware.revision_code, mono: true }] : []),
+      memoryItem(d),
+      { label: t.fieldBootMedium, value: msg('bootMedium.' + d.boot_medium.type) },
+      // The live value where it is there, else the one of the detection.
+      { label: t.fieldCpuTemp, value: f.formatCelsius((s ? cpuTemperature(s) : null) ?? d.sensors.cpu_temperature_celsius), mono: true, testid: 'cpu-temperature' },
+    ];
+  }
+
+  function systemItems(d: Device): KeyValueItem[] {
+    return [
+      { label: t.fieldOs, value: osName(d), placeholder: t.unknownValue },
+      { label: t.fieldOsAdapter, value: label('adapter.', d.os.adapter), note: label('adapterStatus.', d.os.adapter_status) },
+      { label: t.fieldKernel, value: d.kernel.release, placeholder: t.unknownValue, mono: true },
+      { label: t.fieldArch, value: d.hardware.arch },
+      ...(s ? [{ label: t.sumUptime, value: f.formatUptime(s.uptime_seconds), placeholder: t.unknownValue, testid: 'uptime' }] : []),
+    ];
+  }
 </script>
 
-<PageHeader title={t.deviceTitle} />
+<PageHeader title={t.deviceTitle}>
+  {#snippet aside()}<ConnectionIndicator state={live.conn} />{/snippet}
+</PageHeader>
 
 {#if phase === 'loading'}
   <EmptyState icon="clock" title={t.deviceLoading} role="status" />
@@ -62,159 +100,189 @@
     <button type="button" onclick={load}>{t.deviceReload}</button>
   </EmptyState>
 {:else}
-  {@const s = device.support}
-  <div class="card-grid">
-    <Card id="support" title={t.supportHeading} wide>
-      <div class="tier">
-        <Badge tone={tierTone(s.tier)} data-testid="tier">{msg('tier.' + s.tier)}</Badge>
+  {@const sup = device.support}
+  {@const available = device.capabilities.filter((c) => c.available).length}
+  <div class="stack">
+    <Card id="board" title={t.boardHeading} plain>
+      <div class="cols">
+        <section class="part" aria-labelledby="support-heading">
+          <h3 class="overline" id="support-heading">{t.fieldProfile}</h3>
+          <p class="profile"><span class="name num">{device.profile.id} {device.profile.version}</span> <Badge tone={tierTone(sup.tier)} data-testid="tier">{msg('tier.' + sup.tier)}</Badge></p>
+          <p class="hint" data-testid="support-text" data-tier={sup.tier}>{msg(sup.explanation_key)}</p>
+          {#if sup.limitations.length > 0}
+            <h4 class="overline">{t.limitationsHeading}</h4>
+            <ul class="limitations">
+              {#each sup.limitations as key (key)}
+                <li><Badge icon="info">{limitationText(device, key)}</Badge></li>
+              {/each}
+            </ul>
+          {/if}
+        </section>
+        <section class="part" aria-labelledby="hardware-heading">
+          <h3 class="overline" id="hardware-heading">{t.hardwareHeading}</h3>
+          <KeyValueList lined items={hardwareItems(device)} />
+        </section>
+        <section class="part" aria-labelledby="os-heading">
+          <h3 class="overline" id="os-heading">{t.osHeading}</h3>
+          <KeyValueList lined items={systemItems(device)} />
+        </section>
       </div>
-      <Notice tone={noticeTone(s.tier)} data-tier={s.tier}>
-        <p>
-          {#if s.tier === 'generic'}<strong>{t.genericNoticeTitle}.</strong>{/if}
-          {#if s.tier === 'unsupported'}<strong>{t.unsupportedNoticeTitle}.</strong>{/if}
-          {msg(s.explanation_key)}
-        </p>
-      </Notice>
-      <KeyValueList
-        items={[
-          { label: t.fieldProfile, value: `${device.profile.id} ${device.profile.version}`, mono: true },
-          { label: t.fieldMatchedBy, value: msg('matchedBy.' + device.profile.matched_by) },
-        ]}
-      />
-      {#if s.limitations.length > 0}
-        <div class="limitations">
-          <h3>{t.limitationsHeading}</h3>
-          <ul>
-            {#each s.limitations as key (key)}
-              <li>{limitationText(device, key)}</li>
-            {/each}
-          </ul>
+    </Card>
+
+    {#if s}
+      <section class="now" aria-labelledby="now-heading" data-testid="load-now">
+        <h2 class="overline" id="now-heading">{t.loadNowHeading}</h2>
+        <div class="tiles">
+          <Card id="cpu" title={t.cpuHeading} tile stale={live.stale}>
+            <p class="metric num" data-testid="cpu-usage">
+              {#if s.cpu.usage_percent === null}{t.unavailableValue}{:else}<MetricValue text={f.formatPercent(s.cpu.usage_percent) ?? ''} />{/if}
+            </p>
+            <Meter value={s.cpu.usage_percent} label={t.cpuUsage} />
+            <KeyValueList
+              items={[
+                {
+                  label: t.cpuLoadAll,
+                  value: s.cpu.load ? [s.cpu.load.one, s.cpu.load.five, s.cpu.load.fifteen].map(f.formatLoad).join(' · ') : null,
+                  mono: true,
+                  testid: 'cpu-load',
+                },
+              ]}
+            />
+          </Card>
+          <Card id="memory" title={t.memHeading} tile stale={live.stale}>
+            <p class="metric num" data-testid="memory-used">
+              {#if s.memory.used_bytes === null || s.memory.total_bytes === null}{t.unavailableValue}{:else}<MetricValue text={f.formatBytes(s.memory.used_bytes) ?? ''} /> <span class="of">{fmt('ofTotal', { total: f.formatBytes(s.memory.total_bytes) ?? '' })}</span>{/if}
+            </p>
+            <Meter value={memoryUsedPercent(s)} label={t.memUsed} />
+            <KeyValueList
+              items={[
+                { label: t.memAvailable, value: f.formatBytes(s.memory.available_bytes), mono: true },
+                {
+                  label: t.memSwapShort,
+                  value: s.memory.swap_total_bytes
+                    ? fmt('memUsedOf', { used: f.formatBytes(s.memory.swap_used_bytes) ?? t.unknownValue, total: f.formatBytes(s.memory.swap_total_bytes) ?? '' })
+                    : t.memSwapNone,
+                  mono: true,
+                  testid: 'swap',
+                },
+              ]}
+            />
+          </Card>
         </div>
-      {/if}
-    </Card>
+      </section>
+    {/if}
 
-    <Card id="hardware" title={t.hardwareHeading} icon="device">
-      <KeyValueList
-        items={[
-          { label: t.fieldModel, value: device.hardware.model, placeholder: t.unknownValue },
-          { label: t.fieldVendor, value: device.hardware.vendor, placeholder: t.unknownValue },
-          { label: t.fieldSoc, value: device.hardware.soc_family, placeholder: t.unknownValue },
-          { label: t.fieldArch, value: device.hardware.arch },
-          ...(device.hardware.revision_code ? [{ label: t.fieldRevision, value: device.hardware.revision_code, mono: true }] : []),
-          memoryItem(device),
-        ]}
-      />
-    </Card>
-
-    <Card id="os" title={t.osHeading} icon="chip">
-      <KeyValueList
-        items={[
-          { label: t.fieldOs, value: osName(device), placeholder: t.unknownValue },
-          { label: t.fieldOsAdapter, value: label('adapter.', device.os.adapter), note: label('adapterStatus.', device.os.adapter_status) },
-          { label: t.fieldKernel, value: device.kernel.release, placeholder: t.unknownValue, mono: true },
-        ]}
-      />
-    </Card>
-
-    <Card id="sensors" title={t.sensorsHeading} icon="thermometer">
-      <KeyValueList
-        items={[
-          { label: t.fieldCpuTemp, value: formatCelsius(device.sensors.cpu_temperature_celsius), mono: true, testid: 'cpu-temperature' },
-          { label: t.fieldBootMedium, value: msg('bootMedium.' + device.boot_medium.type) },
-        ]}
-      />
-    </Card>
-
-    <Card id="capabilities" title={t.capabilitiesHeading} icon="success" wide>
-      <p class="secondary">{t.capabilitiesIntro}</p>
-      <ul class="capabilities tile-list">
+    <FoldCard id="capabilities" title={t.capabilitiesHeading}>
+      {#snippet aside()}{fmt('capCount', { available, total: device!.capabilities.length })}{/snippet}
+      <ul class="capabilities">
         {#each device.capabilities as cap (cap.id)}
           <li data-available={cap.available}>
-            <div class="line">
-              <span>{msg('capability.' + cap.id)}</span>
-              {#if cap.available}
-                <Badge tone="success" icon="success">{t.capAvailable}</Badge>
-              {:else}
-                <Badge tone="neutral">{t.capUnavailable}</Badge>
-              {/if}
-            </div>
-            <details>
-              <summary>{t.capDetails}</summary>
-              <div class="details-body">
-                <p>{t.capSource}: <code>{cap.source}</code></p>
-                {#if cap.reason}<p>{t.capReason}: {msg('capabilityReason.' + cap.reason)}</p>{/if}
-              </div>
-            </details>
+            <span>{msg('capability.' + cap.id)}</span>
+            {#if cap.available}
+              <Badge tone="success" icon="success">{t.capAvailable}</Badge>
+            {:else}
+              <Badge tone="neutral">{t.capUnavailable}</Badge>
+            {/if}
+            <span class="source"><code>{cap.source}</code>{#if cap.reason}: {msg('capabilityReason.' + cap.reason)}{/if}</span>
           </li>
         {/each}
       </ul>
-    </Card>
-
+      <p class="hint">{t.fieldMatchedBy}: {msg('matchedBy.' + device.profile.matched_by)}</p>
+    </FoldCard>
     <HostCard />
     <PluginParts point="section" page="device" />
-  </div>
-
-  <div class="actions">
-    <button type="button" onclick={load}>{t.deviceReload}</button>
   </div>
 {/if}
 
 <style>
-  .tier {
-    display: flex;
+  /* Three columns on a laptop, one below the other on a phone. */
+  .cols {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    gap: var(--space-4) var(--space-6);
+    padding-block: var(--space-1);
   }
 
-  .tier :global(.badge) {
-    min-height: 1.75rem;
-    padding: 0 var(--space-3);
+  .part {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .profile {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  .name {
     font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    overflow-wrap: anywhere;
   }
 
   .limitations {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+
+  h4 {
+    margin-top: var(--space-1);
+  }
+
+  .now {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
   }
 
-  h3 {
-    font-size: var(--text-sm);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-text-secondary);
-  }
-
-  .limitations ul {
+  .tiles {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
-    padding-inline-start: var(--space-4);
-    list-style: disc;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: var(--grid-gap);
   }
 
-  .secondary {
-    color: var(--color-text-secondary);
+  .tiles :global(.tile > .body) {
+    gap: var(--space-2);
   }
 
-  .line {
+  .metric {
     display: flex;
     flex-wrap: wrap;
-    overflow-wrap: anywhere;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-1) var(--space-3);
+    align-items: baseline;
+    column-gap: var(--space-1);
   }
 
-  .details-body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
-    padding: var(--space-1) 0;
+  .of {
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
-    overflow-wrap: anywhere;
   }
 
-  .actions {
-    margin-top: var(--space-4);
+  .capabilities {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+    column-gap: var(--space-6);
+    font-size: var(--text-sm);
+  }
+
+  .capabilities li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 var(--space-3);
+    padding-block: var(--space-1);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .source {
+    flex-basis: 100%;
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+    overflow-wrap: anywhere;
   }
 </style>

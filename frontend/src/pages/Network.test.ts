@@ -256,6 +256,8 @@ describe('remote access card', () => {
       [{ state: 'not_installed', addresses: [] }, de['remoteState.not_installed']],
       [{ state: 'stopped', addresses: [] }, de['remoteState.stopped']],
       [{ state: 'error', addresses: [] }, de['remoteState.error']],
+      // Software that Oarfish did not set up is no fault.
+      [{ state: 'error', object_state: 'foreign', addresses: [] }, de['remoteState.foreign']],
       [{ read: 'unavailable', state: undefined, addresses: [] }, de['remoteState.unreadable']],
     ] as const) {
       await openRemote(provider(over));

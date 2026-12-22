@@ -67,7 +67,7 @@
       case 'up':
         return ['ctlUpText', managed ? 'ctlSettings' : 'ctlUpKeeps'];
       case 'down':
-        return ['ctlDownText', 'ctlListed'];
+        return ['ctlDownText'];
       case 'logout':
         return ['ctlLogoutText', 'ctlListed'];
       default:
@@ -175,18 +175,20 @@
     <div role="status"><Badge tone="information">{t.ctlLoginOpen}</Badge></div>
     {#if address}
       <p>{t.ctlLoginText}</p>
-      <div><button type="button" class="link" onclick={() => (leaving = true)} data-testid="ctl-link">{t.ctlLoginLink}</button></div>
-      <div class="copy">
-        <code class="num">{address}</code>
+      <code class="num">{address}</code>
+      <div class="buttons">
+        <!-- Opens through the dialog "Sie verlassen Oarfish" (contract 4.4, ADR 0016 T3). -->
+        <button type="button" class="primary" onclick={() => (leaving = true)} data-testid="ctl-link">{t.ctlLoginOpenPage}</button>
         <button type="button" onclick={() => void copy(address)} aria-label="{t.plgCopy}: {t.ctlLoginLink}">{copied ? t.plgCopied : t.plgCopy}</button>
+        <button type="button" onclick={cancelLogin} data-testid="ctl-cancel">{t.plgCancel}</button>
       </div>
       <p class="secondary">{fmt('ctlLoginHost', { host: new URL(address).host })}</p>
     {:else}
       <p>{t.ctlLoginWaiting}</p>
+      <div class="buttons">
+        <button type="button" onclick={cancelLogin} data-testid="ctl-cancel">{t.plgCancel}</button>
+      </div>
     {/if}
-    <div class="buttons">
-      <button type="button" onclick={cancelLogin} data-testid="ctl-cancel">{t.plgCancel}</button>
-    </div>
   </div>
 {:else}
   {#if login === 'expired'}
@@ -216,7 +218,7 @@
     {#if version}
       <p class="secondary">{fmt('ctlInstalled', { object: name, version })}</p>
     {/if}
-    <p>{t.plgDialogAdmin}</p>
+    <p class="secondary">{t.plgDialogAdmin}</p>
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void run(action)} data-testid="ctl-confirm">{fmt(buttonKeys[action] + 'Confirm')}</button>
       <button type="button" disabled={busy} onclick={() => (asking = null)}>{t.plgCancel}</button>
@@ -237,8 +239,7 @@
 {/if}
 
 <style>
-  .buttons,
-  .copy {
+  .buttons {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

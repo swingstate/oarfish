@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from 'svelte';
   import Notice from '../../Notice.svelte';
   import Dialog from '../../Dialog.svelte';
+  import KeyValueList from '../../KeyValueList.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, has, t } from '../../../lib/i18n';
   import {
@@ -17,6 +18,7 @@
     type PackagePlan,
     type PluginEntry,
   } from '../../../lib/plugins.svelte';
+  import type { KeyValueItem } from '../../../lib/ui';
 
   // The core's own installation and removal beside a plugin's section (ADR
   // 0016 T2, T9). The core offers them, asks in its own dialog and follows the
@@ -65,6 +67,24 @@
 
   const errorText = (code: string): string => (has('hostErr.' + code) ? fmt('hostErr.' + code, { object: name }) : t[pluginErrorKey(code)]);
   const megabytes = (bytes: number): number => Math.round(bytes / 1e5) / 10;
+
+  /** What the installation does, one fact per row (ADR 0016 T2, T5, T8; specification 7.3). */
+  const planItems = $derived.by((): KeyValueItem[] => {
+    if (!planned) return [];
+    const p = planned;
+    const text = (key: string) => fmt(key, { object: name });
+    return [
+      { label: t.pkgRowSource, value: fmt('pkgSource', { distribution: p.distribution }) },
+      { label: t.pkgPackages, value: p.packages.map((x) => fmt(x.upgrade ? 'pkgUpgrade' : 'pkgNew', { name: x.name, version: x.version })).join(', '), testid: 'pkg-packages' },
+      { label: t.pkgRowSize, value: fmt('pkgSizes', { download: megabytes(p.download_bytes), installed: megabytes(p.installed_kib * 1024), free: megabytes(p.free_bytes) }) },
+      { label: t.pkgRowService, value: text('pkgAutostart') },
+      { label: t.pkgRowLogs, value: text('pkgLogs') },
+      { label: t.pkgRowNetwork, value: text('pkgSystem') },
+      { label: t.pkgRowAccess, value: text('pkgSettings') },
+      { label: t.pkgRowFirewall, value: text('pkgFirewall') },
+      { label: t.pkgRowIptables, value: text('pkgIptables') },
+    ];
+  });
 
   async function load(): Promise<void> {
     const r = await fetchHostObject(plugin.id);
@@ -185,18 +205,8 @@
 
 {#if planned}
   <Dialog id="pkg-install-{plugin.id}" title={fmt('pkgInstallTitle', { object: name })} {busy} onclose={() => (planned = null)}>
-    <p>{fmt('pkgSource', { distribution: planned.distribution })}</p>
-    <p>{t.pkgPackages}</p>
-    <ul>
-      {#each planned.packages as p (p.name)}
-        <li>{fmt(p.upgrade ? 'pkgUpgrade' : 'pkgNew', { name: p.name, version: p.version })}</li>
-      {/each}
-    </ul>
-    <p>{fmt('pkgSizes', { download: megabytes(planned.download_bytes), installed: megabytes(planned.installed_kib * 1024), free: megabytes(planned.free_bytes) })}</p>
-    {#each ['pkgIptables', 'pkgAutostart', 'pkgLogs', 'pkgSystem', 'pkgSettings', 'pkgFirewall'] as key (key)}
-      <p>{fmt(key, { object: name })}</p>
-    {/each}
-    <p>{t.plgDialogAdmin}</p>
+    <KeyValueList lined aligned items={planItems} />
+    <p class="secondary">{t.plgDialogAdmin}</p>
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void start('install', planned?.id ?? '')} data-testid="pkg-install-confirm">{t.pkgInstallConfirm}</button>
       <button type="button" disabled={busy} onclick={() => (planned = null)}>{t.plgCancel}</button>
@@ -220,7 +230,7 @@
     {#if signOutError}
       <Notice tone="critical" role="alert"><p>{signOutError}</p></Notice>
     {/if}
-    <p>{t.plgDialogAdmin}</p>
+    <p class="secondary">{t.plgDialogAdmin}</p>
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void start(purging ? 'purge' : 'remove')} data-testid="pkg-remove-confirm">{purging ? t.pkgPurgeConfirm : t.pkgRemoveConfirm}</button>
       <button type="button" disabled={busy} onclick={() => (removing = false)}>{t.plgCancel}</button>
