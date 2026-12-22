@@ -266,7 +266,7 @@ And the relevant part for the unknown-ARM64 fixture `generic-arm64-debian`:
 
 ## The Gerät page
 
-Navigation has two entries, "Status" (the existing health view) and "Gerät" (`#/device`). The page shows the support status first (tier, explanation, profile, limitations), then hardware, operating system, sensors and boot medium, and the capability list with the probe source behind a disclosure. All texts come from `frontend/src/lib/locales/de.ts` (default) and `en.ts` (prepared, same keys).
+Since D-C135 the page is called Hardware and has the address `#/hardware`; the text below describes it as it was built in G4. Navigation had two entries, "Status" (the existing health view) and "Gerät" (`#/device`). The page shows the support status first (tier, explanation, profile, limitations), then hardware, operating system, sensors and boot medium, and the capability list with the probe source behind a disclosure. All texts come from `frontend/src/lib/locales/de.ts` (default) and `en.ts` (prepared, same keys).
 
 | State | What the page shows |
 |---|---|

@@ -376,3 +376,35 @@ describe('settings page: access through the tailnet (ADR 0012 A6)', () => {
     }
   });
 });
+
+describe('areas of the page (D-C135)', () => {
+  afterEach(() => {
+    location.hash = '';
+  });
+
+  it('has the general area at #/settings and no update area content', async () => {
+    location.hash = '#/settings';
+    await open(lanOff);
+    const nav = screen.getByRole('list', { name: t.setAreasLabel });
+    expect(within(nav).getByRole('link', { name: t.setAreaGeneral }).getAttribute('aria-current')).toBe('page');
+    expect(within(nav).getByRole('link', { name: t.setAreaUpdate }).getAttribute('href')).toBe('#/settings/update');
+    expect(within(nav).getByRole('link', { name: t.setAreaUpdate }).getAttribute('aria-current')).toBeNull();
+    expect(screen.getByTestId('settings-page')).toBeTruthy();
+    expect(screen.queryByTestId('update')).toBeNull();
+  });
+
+  it('shows the update controls, under the one heading of the page, at #/settings/update, and follows the address', async () => {
+    location.hash = '#/settings/update';
+    await open(lanOff);
+    expect(screen.getByTestId('update')).toBeTruthy();
+    expect(screen.queryByTestId('settings-page')).toBeNull();
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([t.settingsTitle]);
+    expect(screen.getByRole('link', { name: t.setAreaUpdate }).getAttribute('aria-current')).toBe('page');
+
+    location.hash = '#/settings';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    expect(await screen.findByTestId('settings-page')).toBeTruthy();
+    expect(screen.queryByTestId('update')).toBeNull();
+    expect(screen.getByRole('link', { name: t.setAreaGeneral }).getAttribute('aria-current')).toBe('page');
+  });
+});

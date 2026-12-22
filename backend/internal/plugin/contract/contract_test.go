@@ -145,7 +145,7 @@ func TestTablesEqualTheDocument(t *testing.T) {
 func TestChangedDocumentFails(t *testing.T) {
 	doc := readContract(t)
 	for _, c := range []struct{ name, old, new string }{
-		{"limit", "| `page` contributions per plugin | 1 navigation entry, 8 views |", "| `page` contributions per plugin | 1 navigation entry, 9 views |"},
+		{"limit", "| `page` contributions per plugin | 1 page, 8 views |", "| `page` contributions per plugin | 1 page, 9 views |"},
 		{"manifest size", "| Manifest | 16 KiB |", "| Manifest | 32 KiB |"},
 		{"element limit", "| 24 rows; a value 200 characters |", "| 24 rows; a value 300 characters |"},
 		{"prose", "| Nothing: no card, no placeholder |", "| Nothing |"},

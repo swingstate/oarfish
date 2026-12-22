@@ -24,15 +24,13 @@ export const deUi = {
   skipLink: 'Zum Inhalt springen',
   navLabel: 'Hauptnavigation',
   navDashboard: 'Dashboard',
-  navDevice: 'Gerät',
-  navGroupWorkload: 'Workload',
-  navGroupSystem: 'System',
+  navHardware: 'Hardware',
   langLabel: 'Sprache',
   langGerman: 'Deutsch',
   langEnglish: 'English',
   versionLine: 'Version {version}',
   dashboardTitle: 'Dashboard',
-  deviceTitle: 'Gerät',
+  deviceTitle: 'Hardware',
 
   // ---- Connection: indicator at the top right ----
   connIndicatorLive: 'Live',
@@ -63,7 +61,7 @@ export const deUi = {
   sumUptime: 'Laufzeit',
   sumSupport: 'Supportstatus',
   sumNetwork: 'Netzwerk',
-  sumDeviceLink: 'Details auf der Seite Gerät',
+  sumDeviceLink: 'Details auf der Seite Hardware',
   uptimeDaysHours: '{days} T {hours} Std.',
   uptimeHoursMinutes: '{hours} Std. {minutes} Min.',
   uptimeMinutes: '{minutes} Min.',
@@ -353,7 +351,6 @@ export const deUi = {
   errorGeneric: 'Das hat nicht funktioniert. Versuchen Sie es erneut.',
 
   // ---- Update page (G6.8, ADR 0010 U9) ----
-  navUpdate: 'Update',
   updateTitle: 'Update',
   updLoading: 'Update-Zustand wird geladen …',
   updLoadError: 'Der Update-Zustand konnte nicht geladen werden.',
@@ -705,6 +702,9 @@ export const deUi = {
   setThemeMode: 'Modus',
   themeHint: 'Automatisch folgt dem System. Die Wahl wird in diesem Browser gespeichert.',
   settingsTitle: 'Einstellungen',
+  setAreasLabel: 'Bereiche der Einstellungen',
+  setAreaGeneral: 'Allgemein',
+  setAreaUpdate: 'Update',
   setLoading: 'Einstellungen werden geladen …',
   setLoadError: 'Die Einstellungen konnten nicht geladen werden.',
   setReadFailed: 'Der neue Stand konnte nicht gelesen werden. Laden Sie die Seite neu.',
@@ -762,9 +762,9 @@ export const deUi = {
   setLangHint: 'Die Wahl wird in diesem Browser gespeichert.',
   setNoticeHeading: 'Update-Hinweis',
   setNoticeSwitch: 'Auf neue Versionen hinweisen',
-  setNoticeHint: 'Oarfish fragt beim Öffnen höchstens einmal in 24 Stunden bei GitHub nach. Die letzte Prüfung zeigt die Seite Update. Die Einstellung gilt für das Gerät.',
+  setNoticeHint: 'Oarfish fragt beim Öffnen höchstens einmal in 24 Stunden bei GitHub nach. Die letzte Prüfung zeigt der Bereich Update. Die Einstellung gilt für das Gerät.',
   updNoticeText: 'Version {version} ist verfügbar.',
-  updNoticeLink: 'Zur Seite Update',
+  updNoticeLink: 'Zum Update',
   setAboutHeading: 'Über Oarfish',
   setAboutVersion: 'Version',
   setAboutCommit: 'Commit',
@@ -811,7 +811,9 @@ export const deUi = {
   plgDeactivate: 'Ausschalten',
   plgRemove: 'Entfernen …',
   plgRetry: 'Erneut versuchen',
-  plgOpenPage: 'Seite der Erweiterung öffnen',
+  plgOpenPage: 'Öffnen',
+  plgOpenPageOf: 'Öffnen: {name}',
+  plgBackToList: 'Zurück zu Erweiterungen',
   plgDone: 'Erledigt.',
   plgCancel: 'Abbrechen',
   plgClose: 'Schließen',
@@ -1020,7 +1022,7 @@ export const deApi = {
   'alert.support_generic.impact':
     'Oarfish zeigt allgemeine Linux-Informationen. Board-spezifische Funktionen gibt es nicht.',
   'alert.support_generic.next':
-    'Auf der Seite Gerät steht der Grund. Ein passendes Boardprofil würde mehr Funktionen freischalten.',
+    'Auf der Seite Hardware steht der Grund. Ein passendes Boardprofil würde mehr Funktionen freischalten.',
   'support.unsupported.not_linux':
     'Oarfish läuft hier nicht unter Linux. Unterstützt wird nur Linux auf 64-Bit-ARM-Geräten.',
   'support.unsupported.not_arm64':

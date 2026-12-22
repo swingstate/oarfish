@@ -172,15 +172,30 @@ describe('navigation with plugins (specification 7.2, contract 2.1)', () => {
     expect(within(nav).queryByRole('link', { name: t.navPlugins })).toBeNull();
   });
 
-  it('has the entry while a plugin fits, and the plugin page only while it is active', async () => {
+  it('has the entry while a plugin fits; a plugin page has no entry of its own and Erweiterungen stays current (D-C135)', async () => {
     stub([probeEntry()], () => json(ready));
     location.hash = '#/x/probe/start';
     render(App);
     const nav = await screen.findByRole('navigation', { name: t.navLabel });
-    expect(await within(nav).findByRole('link', { name: t.navPlugins })).toBeTruthy();
-    expect(within(nav).getByRole('link', { name: 'Probe' }).getAttribute('href')).toBe('#/x/probe/start');
+    const entry = await within(nav).findByRole('link', { name: t.navPlugins });
+    expect(within(nav).queryByRole('link', { name: 'Probe' })).toBeNull();
+    expect(within(nav).getAllByRole('link', { current: 'page' })).toEqual([entry]);
     expect(await screen.findByRole('heading', { level: 1, name: 'Probe' })).toBeTruthy();
     expect(await screen.findByText('Bereit')).toBeTruthy();
+    // The page leads back to the page Erweiterungen.
+    expect(screen.getByRole('link', { name: t.plgBackToList }).getAttribute('href')).toBe('#/plugins');
+  });
+
+  it('opens a plugin page from its row on Erweiterungen and goes back', async () => {
+    stub([probeEntry()], () => json(ready));
+    location.hash = '#/plugins';
+    render(App);
+    const open = await screen.findByRole('link', { name: fmt('plgOpenPageOf', { name: 'Probe' }) });
+    expect(open.textContent).toBe(t.plgOpenPage);
+    await fireEvent.click(open);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Probe' })).toBeTruthy();
+    await fireEvent.click(screen.getByRole('link', { name: t.plgBackToList }));
+    expect(await screen.findByRole('heading', { level: 1, name: t.navPlugins })).toBeTruthy();
   });
 
   it('keeps the plugin page of a failed plugin, with the error state and no start', async () => {
@@ -188,7 +203,8 @@ describe('navigation with plugins (specification 7.2, contract 2.1)', () => {
     location.hash = '#/x/probe/start';
     render(App);
     const nav = await screen.findByRole('navigation', { name: t.navLabel });
-    expect(await within(nav).findByRole('link', { name: 'Probe' })).toBeTruthy();
+    expect(await within(nav).findByRole('link', { name: t.navPlugins, current: 'page' })).toBeTruthy();
+    expect(within(nav).queryByRole('link', { name: 'Probe' })).toBeNull();
     expect(await screen.findByText(t.plgPartFailed)).toBeTruthy();
     expect(viewCalls(f)).toHaveLength(0);
   });

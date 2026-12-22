@@ -12,15 +12,13 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   skipLink: 'Skip to content',
   navLabel: 'Main navigation',
   navDashboard: 'Dashboard',
-  navDevice: 'Device',
-  navGroupWorkload: 'Workload',
-  navGroupSystem: 'System',
+  navHardware: 'Hardware',
   langLabel: 'Language',
   langGerman: 'Deutsch',
   langEnglish: 'English',
   versionLine: 'Version {version}',
   dashboardTitle: 'Dashboard',
-  deviceTitle: 'Device',
+  deviceTitle: 'Hardware',
 
   // ---- Connection: indicator at the top right ----
   connIndicatorLive: 'Live',
@@ -51,7 +49,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   sumUptime: 'Uptime',
   sumSupport: 'Support status',
   sumNetwork: 'Network',
-  sumDeviceLink: 'Details on the Device page',
+  sumDeviceLink: 'Details on the Hardware page',
   uptimeDaysHours: '{days} d {hours} h',
   uptimeHoursMinutes: '{hours} h {minutes} min',
   uptimeMinutes: '{minutes} min',
@@ -341,7 +339,6 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   errorGeneric: 'That did not work. Try again.',
 
   // ---- Update page (G6.8, ADR 0010 U9) ----
-  navUpdate: 'Update',
   updateTitle: 'Update',
   updLoading: 'Loading the update state …',
   updLoadError: 'The update state could not be loaded.',
@@ -693,6 +690,9 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   setThemeMode: 'Mode',
   themeHint: 'Automatic follows the system. The choice is kept in this browser.',
   settingsTitle: 'Settings',
+  setAreasLabel: 'Areas of the settings',
+  setAreaGeneral: 'General',
+  setAreaUpdate: 'Update',
   setLoading: 'Loading the settings …',
   setLoadError: 'The settings could not be loaded.',
   setReadFailed: 'The new state could not be read. Reload the page.',
@@ -750,9 +750,9 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   setLangHint: 'The choice is kept in this browser.',
   setNoticeHeading: 'Update notice',
   setNoticeSwitch: 'Tell me about new versions',
-  setNoticeHint: 'On opening, Oarfish asks GitHub at most once in 24 hours. The page Update shows the last check. The setting applies to the device.',
+  setNoticeHint: 'On opening, Oarfish asks GitHub at most once in 24 hours. The Update area shows the last check. The setting applies to the device.',
   updNoticeText: 'Version {version} is available.',
-  updNoticeLink: 'Go to the Update page',
+  updNoticeLink: 'Go to Update',
   setAboutHeading: 'About Oarfish',
   setAboutVersion: 'Version',
   setAboutCommit: 'Commit',
@@ -799,7 +799,9 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   plgDeactivate: 'Turn off',
   plgRemove: 'Remove …',
   plgRetry: 'Try again',
-  plgOpenPage: 'Open the extension page',
+  plgOpenPage: 'Open',
+  plgOpenPageOf: 'Open: {name}',
+  plgBackToList: 'Back to Extensions',
   plgDone: 'Done.',
   plgCancel: 'Cancel',
   plgClose: 'Close',
@@ -1003,7 +1005,7 @@ export const enApi: { [K in keyof typeof deApi]: string } = {
   'alert.support_generic.impact':
     'Oarfish shows general Linux information. There are no board-specific functions.',
   'alert.support_generic.next':
-    'The Device page gives the reason. A matching board profile would unlock more functions.',
+    'The Hardware page gives the reason. A matching board profile would unlock more functions.',
   'support.unsupported.not_linux':
     'Oarfish is not running on Linux here. Only Linux on 64-bit ARM devices is supported.',
   'support.unsupported.not_arm64':

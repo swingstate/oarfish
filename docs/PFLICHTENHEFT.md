@@ -2,9 +2,9 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.15
+- Dokumentversion: 0.4.16
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
-- Stand: 18. Dezember 2026
+- Stand: 21. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
 - Produktfokus: Single-Board-Computer, Edge-Geräte und kleine Linux-Appliances
 - Initial verifizierte Plattform: Raspberry Pi Zero 2 W mit Raspberry Pi OS Lite 64-bit
@@ -618,18 +618,23 @@ Files ist im MVP ein lesender Dateizugriff auf feste Wurzeln. Welche Wurzeln das
 
 ### 7.2 Informationsarchitektur
 
-| Gruppe | Eintrag | Inhalt |
-|---|---|---|
-| (oben) | Dashboard | Zustand, Hinweise, Karten und, nach dem MVP und falls eingeschaltet, Verlauf. |
-| (oben) | Gerät | Modell, SoC, OS, Kernel, Supportstatus, Fähigkeiten, Sensoren und Bootmedium. |
-| Workload | Apps | Beitrag des Containerplugins: Anwendungen, Templates, Logs und Lifecycle. |
-| Workload | Storage | Dateisysteme, Bootmedium, Belegung und Schreiblast-Hinweis; nur lesend. |
-| Workload | Files | Nur lesend, feste Wurzeln (6.13). |
-| System | Network | Schnittstellen, Standardroute, DNS und WLAN-Anzeige; Beitrag von Tailscale. |
-| System | Activity | Dienste, Neustart, Reboot und Shutdown; Journal und Prozesse als Reserve. |
-| System | Update | Oarfish-Update (9.5). |
-| System | Erweiterungen | Plugins, Berechtigungen, Versionen, Updates und Kompatibilität; Oarfish Assist erscheint als Beitrag, wenn das Plugin aktiv ist. |
-| System | Settings | Konto, Sprache, Zugriff und HTTPS, Update-Hinweis und, nach dem MVP, Verlauf. |
+Das Hauptmenü ist eine flache Liste ohne Gruppenüberschriften (D-C135, ersetzt die Gruppen aus D-C71). Die Einträge stehen in dieser Reihenfolge:
+
+| Eintrag | Inhalt |
+|---|---|
+| Dashboard | Zustand, Hinweise, Karten und, nach dem MVP und falls eingeschaltet, Verlauf. |
+| Hardware | Modell, SoC, OS, Kernel, Supportstatus, Fähigkeiten, Sensoren und Bootmedium (früher "Gerät"). |
+| Speicher | Dateisysteme, Bootmedium, Belegung und Schreiblast-Hinweis; nur lesend. |
+| Netzwerk | Schnittstellen, Standardroute, DNS und WLAN-Anzeige; Beitrag von Tailscale. |
+| Aktivität | Dienste, Neustart, Reboot und Shutdown; Journal und Prozesse als Reserve. |
+| Erweiterungen | Die eine Seite, auf der alle Plugins verwaltet werden: Berechtigungen, Versionen, Updates und Kompatibilität; Oarfish Assist erscheint als Beitrag, wenn das Plugin aktiv ist. Eine Erweiterung mit eigener Seite hat in ihrer Zeile den Link "Öffnen". |
+| Einstellungen | Konto, Sprache, Zugriff und HTTPS, Update-Hinweis und, nach dem MVP, Verlauf; dazu der Bereich "Update" mit dem Oarfish-Update (9.5). |
+
+Weitere Regeln der Navigation (D-C135):
+
+- Update ist kein Menüeintrag, sondern ein Bereich der Seite Einstellungen; der Update-Hinweis führt direkt dorthin.
+- Die Seite einer Erweiterung behält ihre Adresse `#/x/<id>/<view>` und hat keinen eigenen Menüeintrag. Solange sie offen ist, gilt Erweiterungen als aktueller Eintrag, und die Seite hat einen Link zurück zu Erweiterungen.
+- Eine Erweiterung bekommt keinen Menüeintrag, wenn das Pflichtenheft ihn nicht festlegt. Die geplante Ausnahme ist "Apps" (Beitrag des Containerplugins: Anwendungen, Templates, Logs und Lifecycle; G10, noch nicht gebaut). "Files" (nur lesend, feste Wurzeln, 6.13) bekommt seinen Platz in der Liste, wenn die Funktion gebaut wird.
 
 Einträge erscheinen erst, wenn die Funktion existiert (7.1, "Keine Fake-Funktion"). Die Umsetzung der Navigation ist ein eigener Schritt (U1); bis dahin gilt die vorhandene Oberfläche.
 
@@ -1299,3 +1304,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.13 | 13. Dezember 2026 | Abschnitt 14.2: die visuelle Überarbeitung VR1 (mit VR0, VR1a und VR1b) steht nach G8.3 und vor G9.0 statt vor G13 (D-C122, Entscheidung des Eigentümers vom 12. Dezember 2026); Kopfzeile: Dokumentversion, Status und Stand. Keine Anforderung ändert sich. |
 | 0.4.14 | 14. Dezember 2026 | Abschnitt 8.2: die Zeilen für Plugin-Register, Verzeichnis des Eingerichteten, Plugin-Zustand, Plugin-Sockets und Notfallschalter sagen, in welchem Schritt sie umgesetzt sind (G8.2, G8.3; D-C124, ADR 0015 A4 und A5); Kopfzeile: Dokumentversion und Stand. Beschreibt den Stand des Codes, keine geänderte Anforderung; nichts ist auf einem Gerät verifiziert. |
 | 0.4.15 | 18. Dezember 2026 | Abschnitt 7.3: was der Installationsdialog beim Plugin Tailscale zusätzlich zeigt (ADR 0016 T8 und T12, G9.2; D-C129); Kopfzeile: Dokumentversion und Stand. Die Anforderung beschreibt den gebauten Dialog; nichts davon ist auf einem Gerät verifiziert. |
+| 0.4.16 | 21. Dezember 2026 | Abschnitt 7.2: flaches Hauptmenü ohne Gruppen (Dashboard, Hardware, Speicher, Netzwerk, Aktivität, Erweiterungen, Einstellungen); "Gerät" heißt "Hardware"; Update ist ein Bereich der Seite Einstellungen; Seiten von Erweiterungen haben keinen eigenen Menüeintrag und sind über "Öffnen" auf der Seite Erweiterungen erreichbar (D-C135, Entscheidung des Eigentümers vom 20. Dezember 2026, ersetzt Abschnitt 7.2 und D-C71 Punkt 1 für die Navigation); Kopfzeile: Dokumentversion und Stand. Beschreibt die gebaute Navigation, keine neue Funktion; nichts davon ist auf einem Gerät verifiziert. |

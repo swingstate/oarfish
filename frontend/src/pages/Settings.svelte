@@ -10,6 +10,7 @@
   import PageHeader from '../components/PageHeader.svelte';
   import PluginParts from '../components/plugin/PluginParts.svelte';
   import ThemeChoice from '../components/ThemeChoice.svelte';
+  import Update from './Update.svelte';
   import { withAdmin } from '../lib/admin.svelte';
   import { formatDateTime } from '../lib/format';
   import { fmt, t } from '../lib/i18n';
@@ -31,12 +32,16 @@
   } from '../lib/settings';
   import { settingsErrorText } from '../lib/settingsErrors';
   import type { KeyValueItem, Tone } from '../lib/ui';
+  import { SETTINGS_GENERAL_HASH, SETTINGS_UPDATE_HASH, settingsArea } from '../lib/settingsArea';
   import { askUpdateNotice, clearUpdateNotice } from '../lib/updateNotice.svelte';
 
   // SET1 (ADR 0012 N8, D-C119; docs/UI.md, "Settings page"). A change of the
   // network side runs in the administration mode and waits for its
   // confirmation; the service keeps the timer. The page only counts the seconds
   // down and reads the state again when they are over. No polling otherwise.
+  // The area follows the address (D-C135); a click on an area link changes only the fragment.
+  let hash = $state(location.hash);
+  const area = $derived(settingsArea(hash));
   let phase = $state<'loading' | 'error' | 'ready'>('loading');
   let view = $state<SettingsView | null>(null);
   let about = $state<About | null>(null);
@@ -210,8 +215,19 @@
   </div>
 {/snippet}
 
+<svelte:window onhashchange={() => (hash = location.hash)} />
+
 <PageHeader title={t.settingsTitle} />
 
+<!-- The areas are addresses, so a link to the update area works from anywhere (the update notice). -->
+<ul class="areas" aria-label={t.setAreasLabel}>
+  <li><a href={SETTINGS_GENERAL_HASH} aria-current={area === 'general' ? 'page' : undefined}>{t.setAreaGeneral}</a></li>
+  <li><a href={SETTINGS_UPDATE_HASH} aria-current={area === 'update' ? 'page' : undefined}>{t.setAreaUpdate}</a></li>
+</ul>
+
+{#if area === 'update'}
+  <Update embedded />
+{:else}
 <div data-testid="settings-page" class="stack">
   {#if view?.notice}
     <Notice tone="warning" data-testid="rollback-notice">
@@ -380,8 +396,44 @@
     <PluginParts point="settings.section" />
   </div>
 </div>
+{/if}
 
 <style>
+  /* A labelled list, not a second navigation landmark: the shell has one \`nav\`. */
+  .areas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    margin-bottom: var(--grid-gap);
+  }
+
+  .areas a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.375rem;
+    padding: var(--space-1) var(--space-4);
+    font-weight: var(--weight-medium);
+    color: var(--color-text);
+    text-decoration: none;
+    border-radius: var(--radius-md);
+  }
+
+  .areas a:hover {
+    background: var(--color-surface-muted);
+  }
+
+  .areas a[aria-current='page'] {
+    color: var(--color-accent-subtle-fg);
+    background: var(--color-accent-subtle-bg);
+    font-weight: var(--weight-semibold);
+  }
+
+  @media (forced-colors: active) {
+    .areas a[aria-current='page'] {
+      border: 1px solid Highlight;
+    }
+  }
+
   /* Two columns, as in the design; wide cards keep the whole row. */
   .settings-grid {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));

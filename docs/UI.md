@@ -1,6 +1,6 @@
 # User interface foundation
 
-Oarfish has one app shell, one set of design tokens, a small set of components, designed states, and the pages built on them, in a light and a dark theme: Dashboard and Gerät (UI foundation task, D-C42, D-C43; the first page was called Home until the shell of task U1, D-C71), since Gate G5.1 the access pages Einrichten (setup), Anmelden (login) and Konto (account), described in [`AUTH.md`](AUTH.md) and in [Access states](#access-states-gate-g51) below, since step G6.8 the page Update, described in [Update page](#update-page-step-g68) below, since step G7.4 the page Aktivität with the service list and start, stop and restart, described in [Activity page](#activity-page-step-g74) below, since step G7.5 restart and shutdown of the device on the same page, described in [Restart and shutdown](#restart-and-shutdown-step-g75) below, and since the step UF1 with N1 and ST1 the pages Netzwerk and Speicher, described in [Network page](#network-page-task-n1) and [Storage page](#storage-page-task-st1) below. The normative sources are specification 7 (GUI principles), ORB-GEN-003 (progressive disclosure), ORB-GEN-006 (texts from translation resources), ORB-NFR-006 (bundle size), ORB-NFR-011 (keyboard, WCAG 2.2 AA) and ORB-NFR-012 (browsers). The Dashboard itself is described in [`DASHBOARD.md`](DASHBOARD.md#dashboard-page).
+Oarfish has one app shell, one set of design tokens, a small set of components, designed states, and the pages built on them, in a light and a dark theme: Dashboard and Hardware (UI foundation task, D-C42, D-C43; the first page was called Home until the shell of task U1, D-C71), since Gate G5.1 the access pages Einrichten (setup), Anmelden (login) and Konto (account), described in [`AUTH.md`](AUTH.md) and in [Access states](#access-states-gate-g51) below, since step G6.8 the update controls (an area of the page Einstellungen since D-C135), described in [Update page](#update-page-step-g68) below, since step G7.4 the page Aktivität with the service list and start, stop and restart, described in [Activity page](#activity-page-step-g74) below, since step G7.5 restart and shutdown of the device on the same page, described in [Restart and shutdown](#restart-and-shutdown-step-g75) below, and since the step UF1 with N1 and ST1 the pages Netzwerk and Speicher, described in [Network page](#network-page-task-n1) and [Storage page](#storage-page-task-st1) below. The normative sources are specification 7 (GUI principles), ORB-GEN-003 (progressive disclosure), ORB-GEN-006 (texts from translation resources), ORB-NFR-006 (bundle size), ORB-NFR-011 (keyboard, WCAG 2.2 AA) and ORB-NFR-012 (browsers). The Dashboard itself is described in [`DASHBOARD.md`](DASHBOARD.md#dashboard-page).
 
 **Status: implemented and tested** with jsdom unit tests and with headless Chrome on one developer Mac (layout checks at five widths, reference screenshots). **Checked once on a Raspberry Pi Zero 2 W with `v0.1.0-alpha.5`** in Safari, Chrome and Firefox ([hardware result](INSTALL.md#ui-foundation-v010-alpha5)). The shell of task U1 (navigation groups, language choice, version line, tokens) was checked in Chrome on one Mac only. The Update page of step G6.8 was checked in Chrome on one Mac against the development scenario mode only; it has not run against a real update service or device. The second confirmation and the texts of G6.10 step c were checked in jsdom and, for layout only, in headless Chrome on one Mac against the scenario mode. The Activity page of step G7.4 and its restart and shutdown part of step G7.5 were checked in jsdom only (class C): not in any real browser, not against a real service, broker or device, and no real restart or shutdown was made. **Not verified:** a screen reader, keyboard use in Safari, forced-colours mode in a real browser, the lost-connection display on the device, the U1 shell on the device and in Safari and Firefox, the Update page against a device, and the Activity page in any real browser or against a device. The new look of VR1a (tokens, shell and header, theme choice, shared confirmation, Dashboard, access frame) was checked in jsdom and in headless Chromium on one Mac, not on a device. See [Verification status](#verification-status) and [Known gaps](#known-gaps).
 
@@ -83,6 +83,7 @@ frontend/src/
   lib/lang.svelte.ts       the chosen language, its browser store, html lang (D-C77)
   lib/version.ts           the version from /healthz for the sidebar footer
   lib/settings.ts          client of the settings routes and /api/v1/about, with run-time shape checks (SET1)
+  lib/settingsArea.ts      the areas of the page Einstellungen: Allgemein and Update (NAV1, D-C135)
   lib/settingsErrors.ts    the refusals of the settings routes to sentences (SET1)
   lib/settings.fixtures.ts synthetic settings states, for tests and the scenario mode (SET1)
   lib/updateNotice.svelte.ts the update notice: asked once at the opening, only while switched on (SET1)
@@ -283,7 +284,7 @@ Icons: `home`, `device`, `chip`, `memory`, `thermometer`, `drive`, `network`, `w
 
 ### Shell, navigation and language (task U1)
 
-**Navigation (specification 7.2, D-C71).** The first entry is "Dashboard" (it was "Home"; the address `#/` did not change). Entries without a group come first, then the group "Workload" (Apps, Storage, Files), then "System" (Network, Activity, Update, Erweiterungen, Settings). An entry exists only when its function exists (specification 7.1). Today there are seven entries: Dashboard (`#/`, `pages/Dashboard.svelte`) and Gerät (`#/device`, `pages/Device.svelte`) without a group, then in the group Workload Speicher (`#/storage`, `pages/Storage.svelte`, task ST1), then in the group System Netzwerk (`#/network`, `pages/Network.svelte`, task N1), Aktivität (`#/activity`, `pages/Activity.svelte`, step G7.4) Update (`#/update`, `pages/Update.svelte`, step G6.8) and Einstellungen (`#/settings`, `pages/Settings.svelte`, step SET1), in the order of specification 7.2. "Erweiterungen" stands before "Einstellungen" and has an entry only while a plugin fits the device. The group System appeared with Update in G6.8, the group Workload with Speicher. The page names Speicher / Storage and Netzwerk / Network follow specification 7.2; the German name of the entry "Storage" is a proposal for the owner's review. The page name Aktivität / Activity is a proposal for the owner's review. The account page `#/account` is reached from the user menu in the header strip and is not an entry. A page that comes later sets `group: 'workload'` or `group: 'system'` in `routes.ts`; the group name appears with its first entry.
+**Navigation (specification 7.2, D-C135).** The menu is one flat list without group headings (D-C135 replaces the groups of D-C71). The first entry is "Dashboard" (it was "Home"; the address `#/` did not change). An entry exists only when its function exists (specification 7.1). Today there are seven entries, in this order: Dashboard (`#/`, `pages/Dashboard.svelte`), Hardware (`#/hardware`, `pages/Device.svelte`; it was "Gerät" on `#/device` until D-C135, and nobody keeps a bookmark), Speicher (`#/storage`, `pages/Storage.svelte`, task ST1), Netzwerk (`#/network`, `pages/Network.svelte`, task N1), Aktivität (`#/activity`, `pages/Activity.svelte`, step G7.4), Erweiterungen (`#/plugins`; only while a plugin fits the device) and Einstellungen (`#/settings`, `pages/Settings.svelte`, step SET1). Update is not an entry: it is an area of the page Einstellungen (see [Settings page](#settings-page-step-set1)), and the update notice links straight to it. A plugin gets no entry unless the core specifies it (D-C135 item 6; Apps of G10 is the planned exception and is not built); a plugin's page is reached with "Öffnen" in the row of the plugin on Erweiterungen, keeps its address `#/x/<id>/<view>`, and while it is shown the entry Erweiterungen is the current one. The account page `#/account` is reached from the user menu in the header strip and is not an entry. The page names Speicher / Storage and Netzwerk / Network follow specification 7.2; the page name Aktivität / Activity is a proposal for the owner's review. A page that comes later adds one entry to `routes.ts`; there are no groups.
 
 **Language (ORB-GEN-006, D-C77).** German and English have the same keys; a test proves it. The start language follows the first language of `navigator.languages` that is German or English; anything else is English. The Deutsch and English buttons on the settings page change the language at once, without a reload, and set `html lang`. The choice is kept in `localStorage` under the key `oarfish.lang`; only the code `de` or `en` is stored, and any other stored value is ignored. A store that cannot be read or written (private window, blocked site data) does not break the app: it starts from the browser language and does not remember. Components read `t`, `msg` and `fmt` from `lib/i18n.ts` where they show them, so a change reaches the whole page. Numbers keep the German format and units stay binary (MiB) in both languages. The choice stays in the browser and is not part of the device's settings (D-C77); the sign-in and setup pages follow the stored choice or the browser.
 
@@ -375,7 +376,7 @@ The alert rules themselves (including the rule "no interface has a link") are un
 
 ### Update page (step G6.8)
 
-`pages/Update.svelte` on `#/update`, the first entry of the group System (specification 7.2 and 9.5; ADR 0010 U3, U9, A11 and A12). It reads `GET /api/v1/update` and sends `POST /api/v1/update/check`, `/apply` and `/discard` through `lib/update.ts`, with the CSRF token of `lib/session.ts` (`postJSON`). It does not call the notice route of A11.1 itself (see [Settings page](#settings-page-step-set1)). Rules:
+`pages/Update.svelte`, shown as the area Update of the page Einstellungen on `#/settings/update` (D-C135; it was the page `#/update` in the group System; the content, the behaviour and the tests are unchanged, and the page Einstellungen carries the one `h1`, which is why the component takes `embedded`) (specification 7.2 and 9.5; ADR 0010 U3, U9, A11 and A12). It reads `GET /api/v1/update` and sends `POST /api/v1/update/check`, `/apply` and `/discard` through `lib/update.ts`, with the CSRF token of `lib/session.ts` (`postJSON`). It does not call the notice route of A11.1 itself (see [Settings page](#settings-page-step-set1)). Rules:
 
 - **Checks.** On opening, the page sends `POST check {}` only when the State says `check.state` is `never` or `next_check_at` has passed; otherwise it only reads. "Jetzt prüfen" sends `{"force":true}` and is then disabled for 60 seconds with a visible countdown ("Eine neue Prüfung ist in 42 Sekunden möglich."). A `rate_limited` or `cooldown` answer, and a `rate_limited` check error in the State with `retry_after_seconds`, lock it for that long; `check.throttled` is said in words. The countdown is a one-second interval that exists only while the button is locked and sends nothing. No timer runs while the page is closed.
 - **Polling.** `GET /api/v1/update` every 2 seconds, only while `job.running` is true or while the page waits for the restart after `activating`; the component's cleanup stops it when the page is left.
@@ -417,7 +418,7 @@ Every fixture state also renders without a load error ("every state of the fixtu
 
 ### Activity page (step G7.4)
 
-`pages/Activity.svelte` on `#/activity`, in the group System after Netzwerk (specification 7.2; ORB-SVC-001, ORB-SVC-002, ORB-SVC-003; ADR 0011 B2, B3, B4 and amendment A5). It reads `GET /api/v1/services` and `GET /api/v1/services/action` and sends `POST /api/v1/services/action` through `lib/services.ts`, with the CSRF token of `lib/session.ts` (`postJSON`). Rules:
+`pages/Activity.svelte` on `#/activity`, after Netzwerk in the flat menu (specification 7.2; ORB-SVC-001, ORB-SVC-002, ORB-SVC-003; ADR 0011 B2, B3, B4 and amendment A5). It reads `GET /api/v1/services` and `GET /api/v1/services/action` and sends `POST /api/v1/services/action` through `lib/services.ts`, with the CSRF token of `lib/session.ts` (`postJSON`). Rules:
 
 - **Reads.** The list is read on opening, on "Aktualisieren" and once after an action has ended. The service caches the unit list for 5 s device-wide and keeps the start modes apart (ADR 0011 A9): "Gelesen: …" shows the time of the unit list, "Startmodi gelesen: …" the time of the start modes. While the start modes are pending (`start_modes` is `pending`), the page says "Die Startmodi werden noch gelesen. Die Liste ist vielleicht unvollständig: Dienste, die nicht geladen sind, fehlen noch." and reads the list again 3 s after each answer, at most 10 times in a row (any other read starts the count again; leaving the page stops it). When they could not be read (`unavailable`, or a word this version does not know), it says "Die Startmodi konnten nicht gelesen werden. …" and every start mode is "Unbekannt"; the list stays usable, and no button depends on the start mode. Otherwise there is no automatic refresh and no timer while nothing runs.
 - **The list.** A plain list (`ul`), one line per service as in an operating system's service view (D-C131): name in `code` with the description (or "Keine Beschreibung") below, the state as a `Badge` with a word, the start mode, and "Aktionen". Column heads are drawn above it; below 48rem the values stand under the name. "Kritischer Dienst: <kind>" and, for a restricted row, "Nur Neustart" or "Nicht von Oarfish verwaltet" stand under the description; the reason is the title of that word, is read by a screen reader, and for "Nur Neustart" also stands in the action panel. At most 100 rows are rendered; "Mehr anzeigen" adds the next 100, and a new filter starts at 100 again. A count line says how many services there are and how many are active, failed and inactive; "<n> von <m> Diensten angezeigt." appears when a filter is set or rows are held back.
@@ -506,7 +507,7 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 
 ### Network page (task N1)
 
-`pages/Network.svelte` on `#/network`, the first entry of the group System (specification 7.2; ORB-NET-001, ORB-NET-002 in part; ADR 0008, amendment "N1 and ST1 as implemented"; compact layout of D-C132). It uses the Dashboard's data path through `lib/live.svelte.ts`: one `GET /api/v1/metrics` for the first paint, then the `metrics` events, which the service samples only while a page watches; the connection indicator and the stale marks work as on the Dashboard. Nothing on the page changes the device. With the test data and Tailscale connected, the page fits a window of 1470 × 800 and of 1280 × 720 CSS pixels without scrolling (checked in headless Chromium with the "Erweitert" area closed).
+`pages/Network.svelte` on `#/network` (specification 7.2; ORB-NET-001, ORB-NET-002 in part; ADR 0008, amendment "N1 and ST1 as implemented"; compact layout of D-C132). It uses the Dashboard's data path through `lib/live.svelte.ts`: one `GET /api/v1/metrics` for the first paint, then the `metrics` events, which the service samples only while a page watches; the connection indicator and the stale marks work as on the Dashboard. Nothing on the page changes the device. With the test data and Tailscale connected, the page fits a window of 1470 × 800 and of 1280 × 720 CSS pixels without scrolling (checked in headless Chromium with the "Erweitert" area closed).
 
 - **Three cards in a row** (one below the other on a narrow window). "Heimnetz": the interface that carries the default route (else the first connected one) with kind, name and link state, large its first IPv4 address without the prefix and a "Kopieren" button, then the gateway and the IPv4 name servers. "Fernzugriff": see below. "Datenverkehr": the current receive and send rate of the same interface, large, and its totals since the start. No card stores a history, and no value stands in two upper cards.
 - **IPv4 in front, IPv6 under "Erweitert"** (D-C132). The upper cards and the tabs show IPv4 only. IPv6 addresses, the IPv6 default route and the IPv6 name servers stand in the closed area "Erweitert" (a native `details`) of the card "Schnittstellen". A device without an IPv4 default route shows its IPv6 address and route in front instead. The notes of the local resolver stay with the servers in front.
@@ -560,7 +561,7 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 
 ### Storage page (task ST1)
 
-`pages/Storage.svelte` on `#/storage`, the first entry of the group Workload, with which the group appears (specification 7.2; ORB-STO-001 to -003, the low-capacity part of -004, -005, -006; ADR 0008, amendment "N1 and ST1 as implemented"). The same live data path as the page Netzwerk; the boot medium comes from `GET /api/v1/device` (read once). **Read-only:** no button that changes a medium, no health value, no write-load hint.
+`pages/Storage.svelte` on `#/storage`, a page of its own in the flat menu (specification 7.2; ORB-STO-001 to -003, the low-capacity part of -004, -005, -006; ADR 0008, amendment "N1 and ST1 as implemented"). The same live data path as the page Netzwerk; the boot medium comes from `GET /api/v1/device` (read once). **Read-only:** no button that changes a medium, no health value, no write-load hint.
 
 - **Boot- und Rootmedium** (card): the kind of the boot medium from the detection ("SD-/MMC-Karte", "NVMe", "USB-Datenträger", "Unbekannt") and the device of the root file system ("mmcblk0p2").
 - **Dateisysteme** (card, one list item per real file system, an `h3` with its mount point): a `Meter`, the marks, the warning, then device, file system, size, used (with percent) and free. The device is the kernel name the service sent, else "Unbekannt"; never a UUID, a label or the mount source.
@@ -595,8 +596,8 @@ What a plugin contributes is drawn by the core with its own components (ADR 0015
 - **Frame** (`Framed.svelte`, `Part.svelte`). A section, a dashboard card and a settings section are the core's card with the plugin's title and the line "Erweiterung: name". Loading, error with "Erneut versuchen", "fehlgeschlagen" with a link to the page "Erweiterungen", and "nicht verfügbar" are the core's states (contract section 6); a failing or slow part never blocks the page around it. A card keeps its last answer and shows "Veraltet" when the next read fails; it reads again every 60 s while the tab is visible.
 - **Actions.** An action button sends its name, its point and the fixed arguments, nothing else. A confirmation level from the contract opens the core's confirmation dialog; an action that needs the administration mode opens the core's password dialog first (`withAdmin`). The result is shown in the part (`role="status"`), then the part reads its view again.
 - **Extension points.** `section` on Gerät (after the host card), Netzwerk and Speicher; `dashboard.card` on the Dashboard; `settings.section` on Einstellungen in an area "Erweiterungen"; object actions ("Weitere Aktionen") on a network interface, a file system, a service row of Aktivität and an alert. At most four parts in one place; more give the line "Weitere Erweiterungen" to the page "Erweiterungen". An object action opens a dialog with the plugin's view of that object. Its button is the plugin's label with "(Erweiterung name)", or the label alone when it already names the plugin.
-- **Plugin pages.** `#/x/<id>/<view>` in the navigation group System, only while the plugin is active or failed and contributes that page; any other address of that form shows the first page. The heading is the plugin's name. A failed plugin keeps its page and its parts, each with "fehlgeschlagen" and the link to the page "Erweiterungen", and is not started (contract section 6). While the emergency switch is set, no plugin part, page or object action is shown.
-- **Page "Erweiterungen"** (`#/plugins`, group System; in the navigation only while at least one plugin fits the device). It reads the registry fresh when it opens. Per plugin: name, publisher, version, state and reason in the core's words, and the buttons of its state: "Installieren", "Freigeben", "Aktivieren", "Deaktivieren", "Entfernen", "Erneut versuchen" (the last without the administration mode). The install and approval dialog of specification 7.3: purpose, publisher, platforms (architectures, and the operating systems by the core's names), every capability with the core's sentence and the plugin's reason, packages, effects, host facts (or "nicht lesbar"), the size of the data, what removal does, and the note that the administration mode is needed. Removal asks whether to delete the data (ticked by default). An active plugin that provides `diagnostic.probe` shows the self-test row on its entry only. When the broker says plugins are switched off, or cannot be reached, the page says so and offers no change (fail closed).
+- **Plugin pages.** `#/x/<id>/<view>`, with no menu entry of their own (D-C135): the entry Erweiterungen is the current one while a plugin page is shown, and the page has the link "Zurück zu Erweiterungen" under the heading. Only while the plugin is active or failed and contributes that page; any other address of that form shows the first page. The heading is the plugin's name. A failed plugin keeps its page and its parts, each with "fehlgeschlagen" and the link to the page "Erweiterungen", and is not started (contract section 6). While the emergency switch is set, no plugin part, page or object action is shown.
+- **Page "Erweiterungen"** (`#/plugins`; in the navigation only while at least one plugin fits the device). It is the one page where all plugins are managed. It reads the registry fresh when it opens. Per plugin: name, publisher, version, state and reason in the core's words, and the buttons of its state: "Installieren", "Freigeben", "Aktivieren", "Deaktivieren", "Entfernen", "Erneut versuchen" (the last without the administration mode), and for an active plugin that contributes a page the link "Öffnen" (its accessible name names the plugin). The install and approval dialog of specification 7.3: purpose, publisher, platforms (architectures, and the operating systems by the core's names), every capability with the core's sentence and the plugin's reason, packages, effects, host facts (or "nicht lesbar"), the size of the data, what removal does, and the note that the administration mode is needed. Removal asks whether to delete the data (ticked by default). An active plugin that provides `diagnostic.probe` shows the self-test row on its entry only. When the broker says plugins are switched off, or cannot be reached, the page says so and offers no change (fail closed).
 
 | State | What the user sees | Test |
 |---|---|---|
@@ -642,7 +643,7 @@ Every step that changes something needs the administration mode. A refusal shows
 
 ## Settings page (step SET1)
 
-`pages/Settings.svelte` on `#/settings`, the last entry of the group System, for a signed-in user. It reads `GET /api/v1/settings` and `GET /api/v1/about` once on opening and uses the settings routes of [ADR 0012 A5](adr/0012-lan-access-https.md#amendment-a5-tr1c-3-as-implemented). No privileged operation, no change to the helper or the broker.
+`pages/Settings.svelte` on `#/settings`, the last entry of the menu, for a signed-in user. Two areas, as a labelled list of links under the heading (not a second `nav` landmark): "Allgemein" (`#/settings`, everything below) and "Update" (`#/settings/update`, the update controls of [Update page](#update-page-step-g68), D-C135). The area is the address, so the update notice in the header strip and on the Dashboard links straight to it; the area is not a route of its own, and Einstellungen stays the current menu entry in both. It reads `GET /api/v1/settings` and `GET /api/v1/about` once on opening and uses the settings routes of [ADR 0012 A5](adr/0012-lan-access-https.md#amendment-a5-tr1c-3-as-implemented). No privileged operation, no change to the helper or the broker.
 
 - **LAN access.** State, the addresses with an open listener as `https://<address>:8484`, and both fingerprints (certificate, public key) in upper case with colons. Switching on or off and "Neues Zertifikat" run through `withAdmin` (see [Administration mode](#administration-mode-tr1b-1)). In a session from the local network "Zugriff ausschalten" is not offered; one sentence says that it needs the device itself or an SSH tunnel.
 - **Waiting change.** The seconds left (counted down in the page, not announced every second), the rule "taken back after 3 minutes", and "Änderung bestätigen". A waiting LAN off has no button in a session from the local network. When the time is over the page reads the state once. No other change is offered while one waits.
@@ -652,7 +653,7 @@ Every step that changes something needs the administration mode. A refusal shows
 - **Access through the tailnet (G9.4, [ADR 0012 A6](adr/0012-lan-access-https.md#amendment-a6-reachability-through-the-tailnet-g94)).** A card "Zugriff über Tailnet", only when the settings answer has the member `tailnet` (a service before G9.4 has none). Off by default. While it cannot be switched on the card says why in one sentence (LAN access off, the system parts of Oarfish before the next component set, the extension Tailscale not active, a Tailscale that Oarfish did not set up, not connected) and offers no button. "Zugriff über Tailnet einschalten" first shows the confirmation of A6 T-6 (SSH and other services become reachable from the tailnet, the access rules of the tailnet limit that, the certificate warning comes once more, a firewall of the device can block it, confirm within 3 minutes); the change then waits in this card like any other. On, the card lists the tailnet addresses as `https://<address>:8484`. Off is sent at once without a confirmation and is not offered in a session that came over the tailnet. A refusal is shown in this card; `tailnet_on` (LAN off while it is on) in the LAN card.
 - **Appearance.** The card "Darstellung" with `ThemeChoice` (VR1a, see [Theme choice](#theme-choice-vr1a)); the choice stays in the browser.
 - **Language.** The `LanguageSwitch`; the choice stays in the browser (D-C77).
-- **Update notice.** One checkbox, stored on the device (default on, D-C119), no administration mode. While it is on, the app asks the notice route once when it opens; the service asks GitHub at most once in 24 hours (ADR 0010 A11.1). The Update page shows the time of the last check.
+- **Update notice.** One checkbox, stored on the device (default on, D-C119), no administration mode. While it is on, the app asks the notice route once when it opens; the service asks GitHub at most once in 24 hours (ADR 0010 A11.1). The area Update shows the time of the last check.
 - **About.** Version, commit, build date, architecture, board profile and the ids of the valid release keys of the key list the service has verified. The update helper checks on its own; its list is not read here.
 
 **Status.** Tested in jsdom (`pages/Settings.test.ts`, `components/UpdateNotice.test.ts`) and viewed as screenshots from headless Chrome on one Mac against the scenario mode, at 320, 390 and 1280 CSS pixels, light and dark. Not checked: a device, a real service, Safari, Firefox, Chrome beyond these screenshots, a screen reader, forced colours.
@@ -661,7 +662,7 @@ Every step that changes something needs the administration mode. A refusal shows
 
 **The administration mode in the sidebar (SET1-FIX1).** Its button wraps inside the frame at the type size of the other buttons. Measured in headless Chrome with German texts at 320, 390, 960, 1024, 1280 and 1920 CSS pixels; seen as screenshots in light and dark.
 
-**Open point.** The switch of the update notice is only on the settings page. Whether the Update page should link to it is open; nothing changed.
+**Open point.** The switch of the update notice is only in the area Allgemein. Whether the area Update should link to it is open; nothing changed.
 
 ## Visual refresh (VR0, planned)
 
@@ -669,7 +670,7 @@ Every step that changes something needs the administration mode. A refusal shows
 
 VR1 gives the interface a new look and adds a theme choice. It adds no function and no write path (D-C122, D-C125).
 
-- **VR1b:** the pages Gerät, Netzwerk, Speicher, Aktivität, Update, Einstellungen, Konto and Erweiterungen and the plugin frames, `Switch` and `StepList`, one release and a device check. Until then these pages use the new tokens without their own redesign, so no release is made from this state (D-C126).
+- **VR1b:** the pages Hardware, Netzwerk, Speicher, Aktivität, Einstellungen (with the area Update), Konto and Erweiterungen and the plugin frames, `Switch` and `StepList`, one release and a device check. Until then these pages use the new tokens without their own redesign, so no release is made from this state (D-C126).
 
 The design record is [`UI_REFRESH.md`](UI_REFRESH.md): the class of every mockup element, the token changes, the components, the pages, the API fields and the build plan. A VR1 step moves what it builds into the sections of this file.
 
@@ -683,15 +684,13 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `skipLink` | Zum Inhalt springen | Skip to content |
 | `navLabel` | Hauptnavigation | Main navigation |
 | `navDashboard` | Dashboard | Dashboard |
-| `navDevice` | Gerät | Device |
-| `navGroupWorkload` | Workload | Workload |
-| `navGroupSystem` | System | System |
+| `navHardware` | Hardware | Hardware |
 | `langLabel` | Sprache | Language |
 | `langGerman` | Deutsch | Deutsch |
 | `langEnglish` | English | English |
 | `versionLine` | Version {version} | Version {version} |
 | `dashboardTitle` | Dashboard | Dashboard |
-| `deviceTitle` | Gerät | Device |
+| `deviceTitle` | Hardware | Hardware |
 | `connIndicatorLive` | Live | Live |
 | `connIndicatorConnecting` | Verbindet … | Connecting … |
 | `connIndicatorReconnecting` | Verbindet neu … | Reconnecting … |
@@ -728,7 +727,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `sumOs` | Betriebssystem | Operating system |
 | `sumUptime` | Laufzeit | Uptime |
 | `sumSupport` | Supportstatus | Support status |
-| `sumDeviceLink` | Details auf der Seite Gerät | Details on the Device page |
+| `sumDeviceLink` | Details auf der Seite Hardware | Details on the Hardware page |
 | `uptimeDaysHours` | {days} T {hours} Std. | {days} d {hours} h |
 | `uptimeHoursMinutes` | {hours} Std. {minutes} Min. | {hours} h {minutes} min |
 | `uptimeMinutes` | {minutes} Min. | {minutes} min |
@@ -992,7 +991,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `errorRequired` | Dieses Feld ist leer. | This field is empty. |
 | `errorNetwork` | Oarfish ist nicht erreichbar. Prüfen Sie die Verbindung und versuchen Sie es erneut. | Oarfish cannot be reached. Check the connection and try again. |
 | `errorGeneric` | Das hat nicht funktioniert. Versuchen Sie es erneut. | That did not work. Try again. |
-| `navUpdate` | Update | Update |
 | `updateTitle` | Update | Update |
 | `updLoading` | Update-Zustand wird geladen … | Loading the update state … |
 | `updLoadError` | Der Update-Zustand konnte nicht geladen werden. | The update state could not be loaded. |
@@ -1334,6 +1332,9 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 |---|---|---|
 | `navSettings` | Einstellungen | Settings |
 | `settingsTitle` | Einstellungen | Settings |
+| `setAreasLabel` | Bereiche der Einstellungen | Areas of the settings |
+| `setAreaGeneral` | Allgemein | General |
+| `setAreaUpdate` | Update | Update |
 | `setLoading` | Einstellungen werden geladen … | Loading the settings … |
 | `setLoadError` | Die Einstellungen konnten nicht geladen werden. | The settings could not be loaded. |
 | `setReadFailed` | Der neue Stand konnte nicht gelesen werden. Laden Sie die Seite neu. | The new state could not be read. Reload the page. |
@@ -1391,9 +1392,9 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `setLangHint` | Die Wahl wird in diesem Browser gespeichert. | The choice is kept in this browser. |
 | `setNoticeHeading` | Update-Hinweis | Update notice |
 | `setNoticeSwitch` | Auf neue Versionen hinweisen | Tell me about new versions |
-| `setNoticeHint` | Oarfish fragt beim Öffnen höchstens einmal in 24 Stunden bei GitHub nach. Die letzte Prüfung zeigt die Seite Update. Die Einstellung gilt für das Gerät. | On opening, Oarfish asks GitHub at most once in 24 hours. The page Update shows the last check. The setting applies to the device. |
+| `setNoticeHint` | Oarfish fragt beim Öffnen höchstens einmal in 24 Stunden bei GitHub nach. Die letzte Prüfung zeigt der Bereich Update. Die Einstellung gilt für das Gerät. | On opening, Oarfish asks GitHub at most once in 24 hours. The Update area shows the last check. The setting applies to the device. |
 | `updNoticeText` | Version {version} ist verfügbar. | Version {version} is available. |
-| `updNoticeLink` | Zur Seite Update | Go to the Update page |
+| `updNoticeLink` | Zum Update | Go to Update |
 | `setAboutHeading` | Über Oarfish | About Oarfish |
 | `setAboutVersion` | Version | Version |
 | `setAboutCommit` | Commit | Commit |
@@ -1439,7 +1440,9 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgDeactivate` | Ausschalten | Turn off |
 | `plgRemove` | Entfernen … | Remove … |
 | `plgRetry` | Erneut versuchen | Try again |
-| `plgOpenPage` | Seite der Erweiterung öffnen | Open the extension page |
+| `plgOpenPage` | Öffnen | Open |
+| `plgOpenPageOf` | Öffnen: {name} | Open: {name} |
+| `plgBackToList` | Zurück zu Erweiterungen | Back to Extensions |
 | `plgDone` | Erledigt. | Done. |
 | `plgCancel` | Abbrechen | Cancel |
 | `plgClose` | Schließen | Close |
@@ -1621,15 +1624,15 @@ Contrast of every pair (ratios computed from the token values; all are at or abo
 | Foreground on background | Min | Light | Dark | Use |
 |---|---|---|---|---|
 | `text` on `page` | 4.5 | 12.12 | 16.18 | body text |
-| `text-secondary` on `page` | 4.5 | 6.28 | 9.21 | labels, small print, placeholders, navigation group names, version line |
+| `text-secondary` on `page` | 4.5 | 6.28 | 9.21 | labels, small print, placeholders, version line |
 | `text-disabled` on `page` | 4.5 | 4.90 | 6.55 | disabled button text |
 | `accent` on `page` | 4.5 | 6.13 | 9.55 | links |
 | `text` on `surface` | 4.5 | 13.03 | 14.23 | body text |
-| `text-secondary` on `surface` | 4.5 | 6.75 | 8.10 | labels, small print, placeholders, navigation group names, version line |
+| `text-secondary` on `surface` | 4.5 | 6.75 | 8.10 | labels, small print, placeholders, version line |
 | `text-disabled` on `surface` | 4.5 | 5.27 | 5.76 | disabled button text |
 | `accent` on `surface` | 4.5 | 6.60 | 8.40 | links |
 | `text` on `surface-muted` | 4.5 | 11.46 | 16.18 | body text |
-| `text-secondary` on `surface-muted` | 4.5 | 5.94 | 9.21 | labels, small print, placeholders, navigation group names, version line |
+| `text-secondary` on `surface-muted` | 4.5 | 5.94 | 9.21 | labels, small print, placeholders, version line |
 | `text-disabled` on `surface-muted` | 4.5 | 4.63 | 6.55 | disabled button text |
 | `accent` on `surface-muted` | 4.5 | 5.80 | 9.55 | links |
 | `accent-fg` on `accent` | 4.5 | 6.60 | 9.61 | skip link |
@@ -1702,7 +1705,7 @@ D-C43: the UI renders what the API sends.
 
 1. Create `frontend/src/pages/<Name>.svelte`. Start with `<PageHeader title={t.…} />` and put the content in `Card`s inside a `<div class="card-grid">`.
 2. Add its title to `deUi` and `enUi` (for example `navSystem`, `systemTitle`).
-3. Add one entry to `routes` in `frontend/src/routes.ts`: `id`, `path` (`#/system`), `labelKey`, `icon`, `group` (`'workload'` or `'system'`, from specification 7.2; none for the entries at the top), `component`. That adds the navigation entry, the route and the tab title. Nothing else changes.
+3. Add one entry to `routes` in `frontend/src/routes.ts`: `id`, `path` (`#/system`), `labelKey`, `icon`, `component`. The menu has no groups (D-C135). That adds the navigation entry, the route and the tab title. Nothing else changes.
 4. Add a test next to the page. The navigation test (`routes.test.ts`) already checks that every entry has unique id and path, a text in both languages and a known icon.
 5. List the page in `docs/UI.md` (this file) and, if it is part of a gate, in that gate's document.
 
@@ -1773,6 +1776,8 @@ The word Verified is reserved for the support status of a board and operating sy
 **Checked for step G7.5 (2026-11-25), not Verified, class C only:** in jsdom, every state of [Restart and shutdown](#restart-and-shutdown-step-g75) and every power scenario of the scenario mode, the dialog's focus rules and Escape with a stand-in for `showModal`, the password cleared on close, error and success and kept out of storage, the address and the page, the waiting list, every refusal sentence, the status view's polling with fake timers (5 s, the 5-minute switch, the end of the polling), that only `/healthz` is requested while the status view shows, and both languages. **Not checked for G7.5:** any real browser (no headless Chrome, no layout check, no screenshots), the browser's own focus trap and inert background of the modal dialog, a keyboard walk-through with real key events, Safari, Firefox, a screen reader, forced colours, text spacing and 200 percent text size, the real service, the real broker, Ubuntu, the device, and a real restart or shutdown (G7.6).
 
 **Checked for TR1b-1 (2026-11-29), not Verified, class C only:** in jsdom, the header state and its counter, the password dialog (focus, Escape, "Abbrechen", every refusal sentence, no password kept), the rule that an action opens the dialog once and goes on, that the dialogs of restart, shutdown, the services and the update carry no password, and both languages. **Not checked for TR1b-1:** any real browser, the browser's own focus trap with two stacked modal dialogs (the dialog of the mode over the dialog of restart or shutdown), a keyboard walk-through, Safari, Firefox, a screen reader, forced colours, text spacing, the real service, the real broker and the device.
+
+**Checked for NAV1 (2026-12-21), not Verified, class C only:** in jsdom, the flat menu in its order and in both languages, the current entry, Hardware at `#/hardware`, the area Update of Einstellungen at `#/settings/update` (one `h1`, the area links, the follow of the address), the update notice link, the link "Öffnen" on Erweiterungen, a plugin page with Erweiterungen as the current entry and the link back, and the failed plugin's page. In a browser on one Mac (the built-in browser pane of the development tool, against the development server with synthetic values and a throwaway config outside the repository): Einstellungen (both areas), Erweiterungen and a plugin page at 360, 1280 and 1470 CSS pixels, light and dark for the pages named; one `nav`, one `h1`, no sideways scroll; at 1470 × 800 the area Update needs no scrolling (at 1280 × 720 with the update notice shown it scrolls 14 pixels). **Not checked:** the pages Dashboard, Hardware, Speicher, Netzwerk and Aktivität in the new menu (their content did not change), a keyboard walk-through with real key events, a screen reader, forced colours, Safari, Firefox, a device.
 
 **Checked for the step UF1 with N1 and ST1 (2026-11-27), not Verified, class C only:** in jsdom, the start-mode states of the [Activity page](#activity-page-step-g74), every state of the [Network page](#network-page-task-n1) and the [Storage page](#storage-page-task-st1), their scenarios, both languages, the navigation with the group Workload. **Observed on the device with `v0.1.0-alpha.16` (2026-11-28, class D, one browser, not Verified):** the owner and a reviewer viewed Aktivität (start modes known, the network units restart only), Netzwerk (signal, prefixes, routes, servers) and Speicher (file systems, boot medium, marks) through an SSH tunnel; the values agreed with the device ([ADR 0008](adr/0008-dashboard-metrics.md#amendment-n1-and-st1-as-implemented), device result). Found there: the page Speicher lists mounts of the sandbox of the service as "Weitere Einhängepunkte" (a defect), and the page Netzwerk hides EUI-64 addresses without a note; both are fixed by the step SF1 (class C in jsdom and by backend tests until its device check). **Not checked:** the layout at 320 to 1920 CSS pixels, a keyboard walk-through with real key events, a screen reader, forced colours, Safari and Firefox, and the load times of the page Aktivität. **Observed with `v0.1.0-alpha.17` (2026-11-28, class D, one browser):** after the restart of the update the update page reloaded itself and showed the sign-in page, because a restart ends all sessions; after the sign-in it showed the new version, with no reload by hand ([`UPDATE.md`](UPDATE.md)), and the pages Speicher and Netzwerk showed the fixes of SF1 ([ADR 0008](adr/0008-dashboard-metrics.md#amendment-sf1-as-implemented), device result).
 

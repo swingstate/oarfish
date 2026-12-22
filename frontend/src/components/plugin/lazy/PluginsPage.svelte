@@ -165,7 +165,7 @@
             {/if}
             {#if p.state === 'active'}
               {#each p.contributions.filter((c) => c.point === 'page') as c (c.view)}
-                <p><a href="#/x/{p.id}/{c.view}">{t.plgOpenPage}</a></p>
+                <p><a href="#/x/{p.id}/{c.view}" aria-label={fmt('plgOpenPageOf', { name: pluginName(p) })}>{t.plgOpenPage}</a></p>
               {/each}
             {/if}
           </Card>

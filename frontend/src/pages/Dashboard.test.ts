@@ -354,7 +354,7 @@ describe('Dashboard alerts', () => {
     expect(document.querySelectorAll('[onclick], [role="button"]')).toHaveLength(0);
     // Summaries are focusable and toggle with the keyboard by the browser; the link to the Device page is a real link.
     expect(document.querySelectorAll('summary').length).toBeGreaterThan(0);
-    expect(screen.getByRole('link', { name: t.sumDeviceLink }).getAttribute('href')).toBe('#/device');
+    expect(screen.getByRole('link', { name: t.sumDeviceLink }).getAttribute('href')).toBe('#/hardware');
     // Every progress bar has a name; every sparkline is a described image.
     for (const p of document.querySelectorAll('progress')) expect(p.getAttribute('aria-label')).toBeTruthy();
     // Every svg is either a decorative icon (hidden from assistive technology) or a described image.

@@ -2,7 +2,7 @@
   import { setContext, type Snippet } from 'svelte';
   import { t } from '../lib/i18n';
   import { SHELL_HEADER, type ShellHeader } from '../lib/shellHeader';
-  import type { NavGroup, NavItem } from '../lib/ui';
+  import type { NavItem } from '../lib/ui';
   import AdminBar from './AdminBar.svelte';
   import AdminDialog from './AdminDialog.svelte';
   import BrandMark from './BrandMark.svelte';
@@ -10,7 +10,7 @@
   import VersionLine from './VersionLine.svelte';
 
   interface Props {
-    /** Navigation entries, in order. A new page adds one entry to the list, nothing here. */
+    /** Navigation entries, in order, one flat list. A new page adds one entry to the list, nothing here. */
     items: NavItem[];
     /** The id of the entry whose page is shown. */
     current: string;
@@ -34,16 +34,6 @@
 
   let main: HTMLElement | undefined = $state();
 
-  // Specification 7.2: the entries without a group at the top, then Workload, then System.
-  // A group with no entry is not shown at all.
-  const sections = $derived(
-    [
-      { group: undefined, label: null, entries: items.filter((i) => !i.group) },
-      { group: 'workload' as NavGroup, label: t.navGroupWorkload, entries: items.filter((i) => i.group === 'workload') },
-      { group: 'system' as NavGroup, label: t.navGroupSystem, entries: items.filter((i) => i.group === 'system') },
-    ].filter((s) => s.entries.length > 0),
-  );
-
   // The skip link must not change the address: the address is the router.
   function skip(event: MouseEvent): void {
     event.preventDefault();
@@ -62,19 +52,16 @@
       </a>
       <AdminBar />
       <nav aria-label={t.navLabel}>
-        {#each sections as section (section.group ?? 'top')}
-          {#if section.label}<p class="group" id={`nav-group-${section.group}`}>{section.label}</p>{/if}
-          <ul aria-labelledby={section.label ? `nav-group-${section.group}` : undefined}>
-            {#each section.entries as item (item.id)}
-              <li>
-                <a href={item.href} aria-current={item.id === current ? 'page' : undefined}>
-                  <Icon name={item.icon} />
-                  <span>{item.label}</span>
-                </a>
-              </li>
-            {/each}
-          </ul>
-        {/each}
+        <ul>
+          {#each items as item (item.id)}
+            <li>
+              <a href={item.href} aria-current={item.id === current ? 'page' : undefined}>
+                <Icon name={item.icon} />
+                <span>{item.label}</span>
+              </a>
+            </li>
+          {/each}
+        </ul>
       </nav>
       <div class="foot">
         <VersionLine />
@@ -147,16 +134,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;
-  }
-
-  .group {
-    margin: var(--space-4) 0 var(--space-1);
-    padding: 0 var(--space-3);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-text-secondary);
   }
 
   .foot {
@@ -276,11 +253,6 @@
     nav ul {
       display: flex;
       flex-wrap: wrap;
-    }
-
-    .group {
-      margin: 0;
-      padding: 0;
     }
 
     /* The version line sits at the right of the top bar. */

@@ -16,7 +16,7 @@ describe('translations', () => {
 
   it('answers in German for a German browser', () => {
     expect(t.navDashboard).toBe(de.navDashboard);
-    expect(t.navDevice).toBe('Gerät');
+    expect(t.navHardware).toBe('Hardware');
   });
 
   it('looks up dynamic keys and shows an unknown key as itself', () => {

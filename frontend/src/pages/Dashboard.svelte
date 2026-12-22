@@ -451,7 +451,7 @@
         </Card>
         <Card id="device" title={t.deviceTitle} icon="device" {stale}>
           <KeyValueList items={deviceItems(s, device)} lined />
-          <p class="card-link"><a href="#/device" data-testid="device-page-link">{t.sumDeviceLink}</a></p>
+          <p class="card-link"><a href="#/hardware" data-testid="device-page-link">{t.sumDeviceLink}</a></p>
         </Card>
         <PluginParts point="dashboard.card" />
       </div>
