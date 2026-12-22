@@ -68,6 +68,8 @@ type Collector struct {
 	statfs StatfsFunc
 	// ifaceIPv4 asks for the address of an interface the files do not place.
 	ifaceIPv4 func(name string) (netip.Addr, bool)
+	// name is SetHostname's function, or nil.
+	name func() (string, bool)
 
 	mu       sync.Mutex
 	prev     parse.Stat
@@ -148,7 +150,17 @@ func (c *Collector) Collect(now time.Time) Snapshot {
 	return snap
 }
 
+// SetHostname gives the collector the device name to show in place of the
+// kernel's, when the function says true (ADR 0012 A7 H-1, H-8). It is called
+// once, before the first snapshot.
+func (c *Collector) SetHostname(name func() (string, bool)) { c.name = name }
+
 func (c *Collector) hostname() *string {
+	if c.name != nil {
+		if name, ok := c.name(); ok {
+			return nonEmpty(source.Clean(name, 64))
+		}
+	}
 	data, err := source.ReadFile(c.fsys, pathHostname, limitSmall)
 	if err != nil {
 		return nil

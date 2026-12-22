@@ -41,7 +41,13 @@ type Snapshot struct {
 }
 
 // Reader reads a Snapshot from a file system laid out like the root of Linux.
-type Reader struct{ FS fs.FS }
+type Reader struct {
+	FS fs.FS
+	// Name, when set and true, is the device name to use in place of the
+	// kernel's: the service's own copy of the kernel's name does not follow a
+	// change (ADR 0012 A7 H-1).
+	Name func() (string, bool)
+}
 
 // Host reads the real system.
 func Host() Reader { return Reader{FS: source.Host()} }
@@ -50,6 +56,11 @@ func Host() Reader { return Reader{FS: source.Host()} }
 // never makes an address a LAN address.
 func (r Reader) Read() Snapshot {
 	snap := Snapshot{Hostname: hostLabel(r.FS)}
+	if r.Name != nil {
+		if name, ok := r.Name(); ok {
+			snap.Hostname = Label(name)
+		}
+	}
 
 	physical := map[string]bool{}
 	for _, name := range listNames(r.FS) {

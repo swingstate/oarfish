@@ -619,3 +619,60 @@ func TestReplaceKeyWithoutOldCertificateRestoresToNoCertificate(t *testing.T) {
 		t.Fatalf("cert.pem must be gone: %v", err)
 	}
 }
+
+// ADR 0012 A7 H-3: a new device name by the person, and its rollback within 3
+// minutes, renew at once; the 10 minutes still hold for everything else, and
+// the key stays.
+func TestRenewalForANewNameIsNotDelayed(t *testing.T) {
+	m, clk, dir := open(t)
+	renamed := func(host string, addrs ...netip.Addr) Names { return Names{Host: host, Addrs: addrs} }
+	mustCheck(t, m, names(a1))
+	_, key := m.Fingerprints()
+	clk.Add(time.Minute)
+	if !mustCheck(t, m, names(a1, a2)) {
+		t.Fatal("first renewal refused")
+	}
+	// Without the call a new name waits like every other change.
+	clk.Add(time.Second)
+	if mustCheck(t, m, renamed("oarfish-test-a", a1, a2)) {
+		t.Fatal("a name that changed by itself must wait")
+	}
+	// The person's change, and its rollback 3 minutes later.
+	m.RenewForName()
+	if !mustCheck(t, m, renamed("oarfish-test-a", a1, a2)) {
+		t.Fatal("the renewal for the new name was held back")
+	}
+	if c, _ := readCert(t, dir); len(c.DNSNames) != 1 || c.DNSNames[0] != "oarfish-test-a.local" {
+		t.Fatalf("names %v", c.DNSNames)
+	}
+	clk.Add(3 * time.Minute)
+	m.RenewForName()
+	if !mustCheck(t, m, names(a1, a2)) {
+		t.Fatal("the renewal for the name from before was held back")
+	}
+	if c, _ := readCert(t, dir); len(c.DNSNames) != 1 || c.DNSNames[0] != "oarfish-test.local" {
+		t.Fatalf("names %v", c.DNSNames)
+	}
+	if _, k := m.Fingerprints(); k != key {
+		t.Error("the key changed")
+	}
+	if _, why := m.LastRenewal(); why != ReasonNames {
+		t.Errorf("reason %q", why)
+	}
+	// The call is used up: an address that flaps afterwards waits again.
+	clk.Add(time.Minute)
+	if mustCheck(t, m, names(a1, a2, netip.MustParseAddr("172.16.0.9"))) {
+		t.Fatal("an address change inside 10 minutes")
+	}
+	// A call with nothing to renew is used up too.
+	clk.Add(10 * time.Minute)
+	mustCheck(t, m, names(a1, a2, netip.MustParseAddr("172.16.0.9")))
+	m.RenewForName()
+	if mustCheck(t, m, names(a1, a2, netip.MustParseAddr("172.16.0.9"))) {
+		t.Fatal("a renewal without a reason")
+	}
+	clk.Add(time.Minute)
+	if mustCheck(t, m, renamed("oarfish-test-b", a1, a2)) {
+		t.Fatal("the call was not used up")
+	}
+}

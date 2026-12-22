@@ -3,8 +3,10 @@
 // written atomically. It holds lan, since TR1c-3 the record of a commit-confirmed
 // change that is not confirmed yet (pending) and the notice of a change that was
 // taken back (notice), since SET1 the switch of the update notice
-// (update_notice), and since G9.4 the switch of the access through the tailnet
-// (tailnet, ADR 0012 A6 T-5).
+// (update_notice), since G9.4 the switch of the access through the tailnet
+// (tailnet, ADR 0012 A6 T-5), and since ONB2 the record and the notices of a
+// change of the device name (ADR 0012 A7 H-2). The name itself is never in
+// the file.
 package settings
 
 import (
@@ -29,17 +31,23 @@ const FileName = "settings.json"
 // read; neither can carry update_notice. Version 4 adds tailnet and is written
 // only while the tailnet setting, or a change or notice of it, is there;
 // otherwise the service writes version 3, so that a release before G9.4 still
-// reads the file after a rollback.
+// reads the file after a rollback. Version 5 adds the kinds of a change of
+// the device name and is written only while such a change or its notice is in
+// the file (ADR 0012 A7 H-2).
 //
 // A new schema version is written only on a change, never because the service
 // started: an older file stays as it is until a value in it changes (D-C118).
 // Taking a pending change back at start is such a change. An older release
 // cannot read a newer schema and then starts with LAN access off.
-const SchemaVersion = 4
+const SchemaVersion = 5
 
-// schemaWithoutTailnet is the version written when nothing of tailnet is in
-// the file.
-const schemaWithoutTailnet = 3
+// schemaWithoutTailnet is the version written when nothing of tailnet and no
+// change of the device name is in the file; schemaTailnet when no change of the
+// device name is.
+const (
+	schemaWithoutTailnet = 3
+	schemaTailnet        = 4
+)
 
 // maxSize bounds what is read; a settings file is a few dozen bytes.
 const maxSize = 4 << 10
@@ -70,7 +78,15 @@ const (
 	// KindTailnetOn is the one change of tailnet that waits for a
 	// confirmation; switching it off is applied at once (ADR 0012 A6 T-5).
 	KindTailnetOn = "tailnet_on"
+	// KindHostname is a new device name that waits for its confirmation, and
+	// the notice that it was taken back. KindHostnameKept is a notice only:
+	// the name could not be taken back and stays (ADR 0012 A7 H-2 item 5).
+	KindHostname     = "hostname"
+	KindHostnameKept = "hostname_kept"
 )
+
+// IsHostnameKind says that a record of this kind is about the device name.
+func IsHostnameKind(k string) bool { return k == KindHostname || k == KindHostnameKept }
 
 // IsTailnetKind says that a change of this kind is about the tailnet setting.
 func IsTailnetKind(k string) bool { return k == KindTailnetOn }
@@ -109,7 +125,7 @@ type fileForm struct {
 }
 
 func validKind(k string) bool {
-	return k == KindLANOn || k == KindLANOff || k == KindCertificate || IsTailnetKind(k)
+	return k == KindLANOn || k == KindLANOff || k == KindCertificate || IsTailnetKind(k) || IsHostnameKind(k)
 }
 
 func onOff(v string) (bool, bool) {
@@ -188,6 +204,9 @@ func Decode(data []byte) (Settings, error) {
 		if k != nil && IsTailnetKind(*k) && *f.SchemaVersion < 4 {
 			return Settings{}, errors.New("settings file: a change of tailnet needs schema 4")
 		}
+		if k != nil && IsHostnameKind(*k) && *f.SchemaVersion < 5 {
+			return Settings{}, errors.New("settings file: a change of the device name needs schema 5")
+		}
 	}
 	if p := f.Pending; p != nil {
 		if p.Kind == nil || !validKind(*p.Kind) || p.Previous == nil {
@@ -200,7 +219,8 @@ func Decode(data []byte) (Settings, error) {
 		// The kind and the two values must agree: a record that says lan_on
 		// while lan was already on is not one this code wrote.
 		if (*p.Kind == KindLANOn && !(on && !prev)) || (*p.Kind == KindLANOff && !(!on && prev)) ||
-			(*p.Kind == KindCertificate && on != prev) ||
+			((*p.Kind == KindCertificate || *p.Kind == KindHostname) && on != prev) ||
+			*p.Kind == KindHostnameKept ||
 			(*p.Kind == KindTailnetOn && !(s.Tailnet && !prev)) {
 			return Settings{}, errors.New("settings file: pending does not match lan")
 		}
@@ -239,12 +259,21 @@ func withTailnet(s Settings) bool {
 	return s.Tailnet || s.Pending != nil && IsTailnetKind(s.Pending.Kind) || s.Notice != nil && IsTailnetKind(s.Notice.Kind)
 }
 
-// Encode is the file form of s: schema 4 when something of tailnet is in it,
-// otherwise schema 3 without the key.
+// withHostname says that the file needs schema 5.
+func withHostname(s Settings) bool {
+	return s.Pending != nil && IsHostnameKind(s.Pending.Kind) || s.Notice != nil && IsHostnameKind(s.Notice.Kind)
+}
+
+// Encode is the file form of s: schema 5 while a change of the device name or
+// its notice is in it, schema 4 when something of tailnet is, otherwise schema
+// 3 without the key tailnet.
 func Encode(s Settings) []byte {
 	var b strings.Builder
 	version := schemaWithoutTailnet
 	if withTailnet(s) {
+		version = schemaTailnet
+	}
+	if withHostname(s) {
 		version = SchemaVersion
 	}
 	fmt.Fprintf(&b, "{\"schema_version\":%d,\"lan\":%q", version, state(s.LAN))
@@ -255,7 +284,7 @@ func Encode(s Settings) []byte {
 		fmt.Fprintf(&b, ",\"notice\":{\"kind\":%q,\"at\":%q}", n.Kind, n.At.UTC().Format(time.RFC3339))
 	}
 	fmt.Fprintf(&b, ",\"update_notice\":%q", state(!s.UpdateNoticeOff))
-	if version == SchemaVersion {
+	if version >= schemaTailnet {
 		fmt.Fprintf(&b, ",\"tailnet\":%q", state(s.Tailnet))
 	}
 	b.WriteString("}\n")

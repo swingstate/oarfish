@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync/atomic"
 	"syscall"
 )
 
@@ -70,4 +71,31 @@ func ReadStatic(path string) (string, error) {
 		return "", ErrStatic
 	}
 	return name, nil
+}
+
+// Current is the name the service uses in place of the one from its start
+// (ADR 0012 A7 H-1). The service runs with its own copy of the kernel's name,
+// which does not follow a change; after an operation of ADR 0014 A9 it takes
+// the static name the system has just written, until its next start.
+type Current struct {
+	v atomic.Pointer[string]
+}
+
+// Take reads the static name from path and uses it from now on. A file that
+// cannot be read, or a name that does not pass the rule, changes nothing.
+func (c *Current) Take(path string) error {
+	name, err := ReadStatic(path)
+	if err != nil {
+		return err
+	}
+	c.v.Store(&name)
+	return nil
+}
+
+// Name is the name taken last; false when none was taken since the start.
+func (c *Current) Name() (string, bool) {
+	if p := c.v.Load(); p != nil {
+		return *p, true
+	}
+	return "", false
 }

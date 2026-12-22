@@ -158,6 +158,9 @@ const (
 	// TargetSettingsTailnet is the switch of the access through the tailnet
 	// (ADR 0012 A6 T-5).
 	TargetSettingsTailnet Target = "settings/tailnet"
+	// TargetSettingsHostname is the change of the device name (ADR 0012 A7,
+	// ONB2). The name itself is never part of an entry.
+	TargetSettingsHostname Target = "settings/hostname"
 	// TargetSystem is the target of a power action (A7, step G7.5).
 	TargetSystem Target = "system"
 	// TargetAdmin is the target of the administration mode (ADR 0014 S10).
@@ -438,7 +441,7 @@ var (
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
 		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true,
-		TargetSettingsLAN: true, TargetSettingsCertificate: true, TargetSettingsUpdateNotice: true, TargetSettingsTailnet: true}
+		TargetSettingsLAN: true, TargetSettingsCertificate: true, TargetSettingsUpdateNotice: true, TargetSettingsTailnet: true, TargetSettingsHostname: true}
 	results = map[Result]bool{Success: true, InvalidCredentials: true, InvalidSetupToken: true, RateLimited: true,
 		WrongPassword: true, PolicyRejected: true, Failed: true, HostRejected: true, OriginRejected: true, CSRFFailed: true,
 		Busy: true, SignatureInvalid: true, ChecksumMismatch: true, ManifestInvalid: true, DowngradeRefused: true,

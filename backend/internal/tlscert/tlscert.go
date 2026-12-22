@@ -91,6 +91,9 @@ type Manager struct {
 	reason   string
 	present  map[netip.Addr]bool      // LAN addresses at the last Check
 	gone     map[netip.Addr]time.Time // addresses that were LAN addresses and are not now
+	// renamed: the person changed the device name; the next renewal for the
+	// names is not held back by MinRenewGap (ADR 0012 A7 H-3).
+	renamed bool
 }
 
 // Open creates the directory, loads or makes the key and loads the certificate
@@ -209,7 +212,7 @@ func (m *Manager) base() time.Time {
 // the name or a current LAN address is not in it, the clock left its validity
 // period, or its end is within 30 days. A renewal happens at most once per 10
 // minutes (a flapping address must not write the SD card in a loop); the first
-// certificate is not delayed. The new certificate is used for new connections
+// certificate is not delayed, and neither is the one after RenewForName. The new certificate is used for new connections
 // at once. Check also keeps the memory of addresses that were LAN addresses.
 func (m *Manager) Check(names Names) (renewed bool, err error) {
 	m.mu.Lock()
@@ -234,16 +237,31 @@ func (m *Manager) Check(names Names) (renewed bool, err error) {
 	m.present = current
 
 	why := m.why(names, current)
+	renamed := m.renamed && why == ReasonNames
 	if why == "" {
+		m.renamed = false
 		return false, nil
 	}
-	if why != ReasonNew && !m.issuedAt.IsZero() && now.Sub(m.issuedAt) < MinRenewGap {
+	if why != ReasonNew && !renamed && !m.issuedAt.IsZero() && now.Sub(m.issuedAt) < MinRenewGap {
 		return false, nil
 	}
 	if err := m.issue(names, current, why); err != nil {
 		return false, err
 	}
+	m.renamed = false
 	return true, nil
+}
+
+// RenewForName says that the device name was changed by the person or taken
+// back: the next Check that finds the names of the certificate out of date
+// renews at once, outside the 10 minutes (ADR 0012 A7 H-3). The change of the
+// name has its own limits (one pending change, 6 per hour at the root side),
+// so this cannot write the certificate in a loop. It makes no certificate
+// itself and does nothing for a Check that needs none.
+func (m *Manager) RenewForName() {
+	m.mu.Lock()
+	m.renamed = true
+	m.mu.Unlock()
 }
 
 // why is the reason for a new certificate, or "" when the one in use is fine.

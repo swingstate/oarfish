@@ -50,6 +50,32 @@ type Tailnet interface {
 	Close() error
 }
 
+// Names is what a change of the device name acts on (ADR 0012 A7 H-2): the
+// three operations of the root side (ADR 0014 A9) and, after each, the name the
+// service uses and its certificate. Set sends the new name with the grant of
+// the person's administration mode; an error means that the name was not
+// changed. Revert brings the name from before back and needs no grant; an
+// error means that the new name stays. Confirm lets the root side forget the
+// name from before.
+type Names interface {
+	Set(grant, cid, name string) error
+	Revert(cid string) error
+	Confirm(cid string) error
+}
+
+// NameError is why the device name was not changed; Code is a fixed word that
+// the server maps to a typed answer, RetryAfter is set with a limit.
+type NameError struct {
+	Code       string
+	RetryAfter int
+}
+
+func (e *NameError) Error() string { return "the device name was not changed: " + e.Code }
+
+// NameUnavailable is the code of a NameError when the function is not there:
+// no broker, or one without the operations.
+const NameUnavailable = "hostname_unavailable"
+
 // Config configures a Controller.
 type Config struct {
 	StateDir string
@@ -57,8 +83,10 @@ type Config struct {
 	Net      Network
 	// Tailnet is nil in a build without it; then the setting is never on.
 	Tailnet Tailnet
-	Audit   func(audit.Event)
-	Log     func(msg string, args ...any)
+	// Names is nil in a build without the change of the device name.
+	Names Names
+	Audit func(audit.Event)
+	Log   func(msg string, args ...any)
 }
 
 // Who is the request behind a call.
@@ -177,13 +205,22 @@ func (c *Controller) RolledBackAtStart() bool { return c.rollback }
 
 func (c *Controller) rollBackAtStart(p *settings.Pending) {
 	c.rollback = true
-	if p.Kind == settings.KindCertificate {
+	cid := newCorrelationID()
+	kind := p.Kind
+	switch p.Kind {
+	case settings.KindCertificate:
 		if _, err := tlscert.RestoreKeyFiles(c.tlsDir); err != nil {
 			c.cfg.Log("the old certificate could not be put back", "error", err.Error())
 		}
+	case settings.KindHostname:
+		// Before any listener opens (ADR 0012 A7 H-2 item 5). A root side
+		// that cannot do it leaves the new name, and the notice says so.
+		if !c.revertName(cid) {
+			kind = settings.KindHostnameKept
+		}
 	}
 	next := c.cur
-	next.Pending, next.Notice = nil, &settings.Notice{Kind: p.Kind, At: c.cfg.Clock.Now()}
+	next.Pending, next.Notice = nil, &settings.Notice{Kind: kind, At: c.cfg.Clock.Now()}
 	if settings.IsTailnetKind(p.Kind) {
 		next.Tailnet = p.Previous
 	} else {
@@ -195,7 +232,25 @@ func (c *Controller) rollBackAtStart(p *settings.Pending) {
 		c.cfg.Log("the rollback could not be written", "error", err.Error())
 	}
 	c.cur = next
-	c.cfg.Audit(audit.Event{User: audit.NoUser, Action: audit.SettingRolledBack, Target: Target(p.Kind), Result: audit.RolledBack, CorrelationID: newCorrelationID()})
+	result := audit.RolledBack
+	if kind == settings.KindHostnameKept {
+		result = audit.RollbackFailed
+	}
+	c.cfg.Audit(audit.Event{User: audit.NoUser, Action: audit.SettingRolledBack, Target: Target(p.Kind), Result: result, CorrelationID: cid})
+}
+
+// revertName asks the root side for the name from before. False: the new name
+// stays.
+func (c *Controller) revertName(cid string) bool {
+	if c.cfg.Names == nil {
+		c.cfg.Log("the device name could not be taken back: the function is not there")
+		return false
+	}
+	if err := c.cfg.Names.Revert(cid); err != nil {
+		c.cfg.Log("the device name could not be taken back", "error", err.Error())
+		return false
+	}
+	return true
 }
 
 // Target is the audit target of a change of this kind.
@@ -207,6 +262,8 @@ func Target(kind string) audit.Target {
 		return audit.TargetSettingsCertificate
 	case settings.KindTailnetOn:
 		return audit.TargetSettingsTailnet
+	case settings.KindHostname, settings.KindHostnameKept:
+		return audit.TargetSettingsHostname
 	}
 	return audit.TargetSettings
 }
@@ -363,9 +420,16 @@ func (c *Controller) Confirm(w Who) error {
 	l.timer.Stop()
 	c.live = nil
 	c.cur = kept
-	if l.kind == settings.KindCertificate {
+	switch l.kind {
+	case settings.KindCertificate:
 		if err := c.cfg.Net.KeepKey(); err != nil {
 			c.cfg.Log("the old certificate could not be deleted", "error", err.Error())
+		}
+	case settings.KindHostname:
+		// The change is confirmed with the settings file. A root side that
+		// still keeps the name from before is told again with the next change.
+		if err := c.cfg.Names.Confirm(w.CID); err != nil {
+			c.cfg.Log("the root side still keeps the device name from before", "error", err.Error())
 		}
 	}
 	c.record(w, audit.SettingConfirmed, Target(l.kind), audit.Success)
@@ -380,6 +444,7 @@ func (c *Controller) expire(id uint64) {
 	if l == nil || l.id != id {
 		return
 	}
+	notice, result := l.kind, audit.RolledBack
 	switch l.kind {
 	case settings.KindLANOn:
 		c.cfg.Net.Disable()
@@ -395,9 +460,13 @@ func (c *Controller) expire(id uint64) {
 		if err := c.cfg.Tailnet.Close(); err != nil {
 			c.cfg.Log("the shield of the tailnet could not be brought up", "error", err.Error())
 		}
+	case settings.KindHostname:
+		if !c.revertName(l.cid) {
+			notice, result = settings.KindHostnameKept, audit.RollbackFailed
+		}
 	}
 	next := c.cur
-	next.Pending, next.Notice = nil, &settings.Notice{Kind: l.kind, At: c.cfg.Clock.Now()}
+	next.Pending, next.Notice = nil, &settings.Notice{Kind: notice, At: c.cfg.Clock.Now()}
 	if settings.IsTailnetKind(l.kind) {
 		next.Tailnet = l.previous
 	} else {
@@ -409,7 +478,56 @@ func (c *Controller) expire(id uint64) {
 	}
 	c.cur = next
 	c.live = nil
-	c.record(Who{User: l.user, CID: l.cid}, audit.SettingRolledBack, Target(l.kind), audit.RolledBack)
+	c.record(Who{User: l.user, CID: l.cid}, audit.SettingRolledBack, Target(l.kind), result)
+}
+
+// SetHostname changes the device name (ADR 0012 A7 H-2). The change waits for
+// its confirmation, which may come over any path. The caller has checked the
+// name against the rule and the administration mode of the session; the root
+// side checks both again. The name is given to the root side and is never
+// written to the settings file, the audit log or a log line.
+func (c *Controller) SetHostname(w Who, name string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	t := audit.TargetSettingsHostname
+	if c.live != nil {
+		c.record(w, audit.SettingChanged, t, audit.Pending)
+		return ErrPending
+	}
+	if c.cfg.Names == nil {
+		c.record(w, audit.SettingChanged, t, audit.Unavailable)
+		return &NameError{Code: NameUnavailable}
+	}
+	prev := c.cur
+	next := prev
+	next.Pending = &settings.Pending{Kind: settings.KindHostname, Previous: prev.LAN}
+	if err := settings.Save(c.cfg.StateDir, next); err != nil {
+		c.record(w, audit.SettingChanged, t, audit.Failed)
+		return ErrStorage
+	}
+	if err := c.cfg.Names.Set(w.Grant, w.CID, name); err != nil {
+		c.restoreFile(prev)
+		result := audit.Failed
+		var ne *NameError
+		if errors.As(err, &ne) {
+			switch ne.Code {
+			case "already_in_state":
+				result = audit.AlreadyInState
+			case "rate_limited":
+				result = audit.RateLimited
+			case "admin_required":
+				result = audit.AdminRequired
+			case NameUnavailable:
+				result = audit.Unavailable
+			}
+		}
+		c.record(w, audit.SettingChanged, t, result)
+		return err
+	}
+	c.cur = next
+	c.start(w, settings.KindHostname, prev.LAN)
+	c.record(w, audit.SettingChanged, t, audit.Success)
+	return nil
 }
 
 // SetTailnet switches access through the tailnet on or off (ADR 0012 A6
