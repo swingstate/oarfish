@@ -1,6 +1,6 @@
 # Visual refresh (VR1)
 
-Status: design record of step VR0. Design decided, nothing built. [`UI.md`](UI.md) describes what is built; where the two differ, `UI.md` and the specification apply until VR1a or VR1b changes them. Decisions: [D-C122 and D-C125](DECISIONS.md).
+Status: design record of step VR0. VR1a and VR1b are built; the device check of VR1b is open. [`UI.md`](UI.md#visual-refresh-vr1) describes what is built and names what VR1b left out; where the two differ, `UI.md` and the specification apply. Decisions: [D-C122 and D-C125](DECISIONS.md).
 
 The design follows an owner's mockup that is not stored in this repository. These pages describe it in words. A VR1 task reads it from the owner's folder when it needs a picture. The stage labels in the mockup are its author's proposal; the classes below are the ones that count.
 
