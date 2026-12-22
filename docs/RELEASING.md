@@ -612,7 +612,7 @@ German:
 
 ## Release notes for the Files release
 
-These texts go into the release notes with `gh release edit` after the release workflow (AGENT_RULES 10.8), for `<TAG>`, the release that carries catalogue version 7 ([ADR 0017 A2](adr/0017-files.md#amendment-a2-f2-as-implemented)).
+These texts go into the release notes with `gh release edit` after the release workflow (AGENT_RULES 10.8), for `<TAG>`, the release that carries component set 8 ([ADR 0017 A2](adr/0017-files.md#amendment-a2-f2-as-implemented)). The same release carries the first-start assistant and the change of the device name; their texts are in the next section.
 
 > **Files.** The new page Dateien shows the folders `/home`, `/media`, `/mnt` and `/srv` in two panes, side by side. You can look at text files and download files. It only reads: nothing on the hardware can be changed with it yet. Key stores stay blocked. The content of files is not masked.
 >
@@ -627,6 +627,24 @@ German:
 > **Update über die Update-Seite.** `<TAG>` ersetzt privilegierte Teile von Oarfish, deshalb fragt die Seite ein zweites Mal nach. Der Installer ist nicht nötig.
 >
 > **Nicht geprüft.** Die Ergebnisse der Gerätetests stehen im Pull Request.
+
+## Release notes for the first start and the device name
+
+These texts go into the notes of the same release as the Files texts above, before the paragraph about the update ([ADR 0014 A9](adr/0014-privileged-system-service.md#amendment-a9-the-device-name-as-a-typed-operation-onb2), [ADR 0012 A7](adr/0012-lan-access-https.md#amendment-a7-a-new-device-name-onb2)).
+
+> **First start.** After the first sign-in on a new installation an assistant leads through the basic settings.
+>
+> **Name of the hardware.** The name can be changed in the assistant and on the page Einstellungen. It takes effect at once, without a restart, and you stay signed in. Confirm it within 3 minutes, otherwise the previous name comes back. The browser may warn once about the new certificate.
+>
+> **Not verified.** The change of the name ran in containers only, not on a device, before this release.
+
+German:
+
+> **Erststart.** Nach der ersten Anmeldung an einer neuen Installation führt ein Assistent durch die Grundeinstellungen.
+>
+> **Name der Hardware.** Der Name lässt sich im Assistenten und auf der Seite Einstellungen ändern. Er gilt sofort, ohne Neustart, und Sie bleiben angemeldet. Bestätigen Sie ihn innerhalb von 3 Minuten, sonst kommt der vorige Name zurück. Der Browser warnt möglicherweise einmal vor dem neuen Zertifikat.
+>
+> **Nicht geprüft.** Das Ändern des Namens lief vor diesem Release nur in Containern, nicht auf einem Gerät.
 
 ## Verify a release manually
 
