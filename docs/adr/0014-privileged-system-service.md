@@ -776,3 +776,11 @@ Alternatives: *the broker runs `hostnamectl` itself* (a second program in the br
 **A9.6 Tests the code brings (class C).** Every row of the rule and of the threat table; the fixed argument lists of the worker and of the broker's new shape; refusal without grant and for a plugin; the rate limit; the record (interrupted write, a foreign form, a link); revert with and without a record; the worker against a fake `hostnamectl` and a fake `/etc/hosts` in every form; a fuzz target for the rule and the request decoder; the catalogue file equal to the code.
 
 **A9.7 As implemented (class C, 2026-12-22).** Catalogue 8, `worker-8`, `broker-5`; the build needs a new component set. The code is `cmd/oarfish-broker/hostname.go`, `cmd/oarfish-worker/hostname.go` and `internal/hostname`. The service sends the operations with `brokerclient.HostnameSet`, `HostnameRevert` and `HostnameConfirm` (40 s each). When an answer does not say whether the name was set (no answer in time, a failed worker), the service sends `system.hostname_revert` at once and follows what the system holds. When the broker still keeps a record from a change that was confirmed but whose confirmation it did not hear, the next change sends `system.hostname_confirm` first, once. Fuzz targets: the rule, the request, the worker's argument list and the client's answer decoder. Not run on a device.
+
+## Amendment A10: pointer of ST2.0
+
+**A10 (ST2.0, 2026-12-22).** [ADR 0018](0018-storage-management.md) (Accepted, D-C138) decides storage management. It changes three lines here; none of it is built.
+
+- **S1:** three worker classes come with ST2, `storage-read`, `storage-health` and `storage`. For `storage` the broker adds one `DeviceAllow=` line for each chosen drive, made from a kernel name that the broker found itself; no text of a request reaches the argument list.
+- **S3:** formatting and every change of a mirror are level "Extra"; mounting and unmounting are level "Change".
+- **S4, S7:** `storage.drives` replaces the planned `storage.mounts`. The open point of SF1 (a real partition under a path that the sandbox hides) is answered with it.
