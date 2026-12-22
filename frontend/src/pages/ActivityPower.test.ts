@@ -125,11 +125,10 @@ afterEach(() => {
 });
 
 describe('restart and shutdown card', () => {
-  it('one card with its h2, the intro and two native buttons; GET /api/v1/power once on opening, nothing else', async () => {
+  it('one named section with its h2 and two native buttons; GET /api/v1/power once on opening, nothing else', async () => {
     await openCard();
     const card = byTestId('pwr-card');
     expect(card.querySelector('h2')?.textContent).toContain(t.pwrHeading);
-    expect(text(card)).toContain(t.pwrIntro);
     expect(text(byTestId('pwr-open-reboot'))).toBe(t.pwrReboot);
     expect(text(byTestId('pwr-open-poweroff'))).toBe(t.pwrPoweroff);
     for (const b of card.querySelectorAll('button')) {
@@ -140,7 +139,7 @@ describe('restart and shutdown card', () => {
     expect(dialog().hasAttribute('open')).toBe(false);
   });
 
-  it('on the Activity page: below the services, one h1 on the page', async () => {
+  it('on the Activity page: above the services, one h1 on the page', async () => {
     serve({ 'GET /api/v1/services': () => ok(sampleList()), 'GET /api/v1/services/action': () => ok(noAction), [STATE]: () => ok(powerState()) });
     render(Activity);
     await flush();
@@ -148,7 +147,7 @@ describe('restart and shutdown card', () => {
     const page = byTestId('activity');
     const services = page.querySelector('[aria-labelledby="services-heading"]')!;
     const power = byTestId('pwr-card');
-    expect(services.compareDocumentPosition(power) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(services.compareDocumentPosition(power) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 
   it('broker unavailable: the notice, both buttons disabled, a click opens nothing and sends nothing', async () => {

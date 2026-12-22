@@ -10,6 +10,7 @@
   import PageHeader from '../components/PageHeader.svelte';
   import PluginParts from '../components/plugin/PluginParts.svelte';
   import ThemeChoice from '../components/ThemeChoice.svelte';
+  import Switch from '../components/Switch.svelte';
   import Update from './Update.svelte';
   import { withAdmin } from '../lib/admin.svelte';
   import { formatDateTime } from '../lib/format';
@@ -144,14 +145,11 @@
     else say(settingsErrorText(r.code), 'critical');
   }
 
-  async function switchNotice(event: Event): Promise<void> {
-    const box = event.currentTarget as HTMLInputElement;
-    const on = box.checked;
+  async function switchNotice(on: boolean): Promise<void> {
     noticeMessage = null;
     const r = await setUpdateNotice(on);
     if (!alive) return;
     if (!r.ok) {
-      box.checked = !on;
       noticeMessage = { text: settingsErrorText(r.code), seq: ++seq };
       return;
     }
@@ -179,10 +177,16 @@
     about
       ? [
           { label: t.setAboutVersion, value: about.version, mono: true },
-          { label: t.setAboutCommit, value: about.commit, mono: true },
           { label: t.setAboutBuilt, value: formatDateTime(about.build_date) },
-          { label: t.setAboutArch, value: about.architecture || null, mono: true },
           { label: t.setAboutProfile, value: about.board_profile || null, mono: true },
+        ]
+      : [],
+  );
+  const buildItems = $derived<KeyValueItem[]>(
+    about
+      ? [
+          { label: t.setAboutArch, value: about.architecture || null, mono: true },
+          { label: t.setAboutCommit, value: about.commit, mono: true },
           { label: t.setAboutKeys, value: about.release_keys.join(', ') || null, mono: true, testid: 'about-keys' },
         ]
       : [],
@@ -205,7 +209,6 @@
   <div class="block pending" data-testid="pending">
     <h3>{fmt('setPendingHeading', { change: kindText(p.kind) })}</h3>
     <p data-testid="countdown">{fmt('setPendingSeconds', { seconds: secondsLeft })}</p>
-    <p>{t.setPendingRule}</p>
     {#if p.kind === 'certificate'}<p>{t.setCertCompare}</p>{/if}
     {#if canConfirm}
       <div><button type="button" class="primary" disabled={busy} onclick={() => void run(() => confirmChange(), 'confirm')}>{t.setConfirm}</button></div>
@@ -237,7 +240,7 @@
   {/if}
 
   <div class="card-grid settings-grid">
-    <Card id="lan" title={t.setLanHeading} icon="network" wide data-testid="lan-card">
+    <Card id="lan" title={t.setLanHeading} icon="lock" data-testid="lan-card">
       {#if view === null}
         {#if phase === 'error'}
           <EmptyState compact icon="warning" tone="warning" title={t.setLoadError} role="alert">
@@ -247,39 +250,38 @@
           <EmptyState compact icon="clock" title={t.setLoading} role="status" />
         {/if}
       {:else}
-        <p class="line">
-          <span>{t.setLanState}</span>
-          <Badge tone={view.lan === 'on' ? 'success' : 'neutral'}>{view.lan === 'on' ? t.setOn : t.setOff}</Badge>
-        </p>
-
-        {#if view.lan === 'on'}
-          <section class="block" aria-labelledby="set-addresses">
-            <h3 id="set-addresses">{t.setAddresses}</h3>
-            <ul data-testid="lan-addresses">
+        <div class="setting">
+          <span class="key">{t.setLanState}</span>
+          {#if view.lan === 'on'}
+            <ul class="value" data-testid="lan-addresses">
               {#each view.addresses as address (address)}
                 <li class="num">{lanUrl(address)}</li>
               {:else}
-                <li class="secondary">{t.setNoAddress}</li>
+                <li>{t.setNoAddress}</li>
               {/each}
             </ul>
-          </section>
-          {#if view.cert_sha256}
-            <section class="block" aria-labelledby="set-fingerprints">
-              <h3 id="set-fingerprints">{t.setFingerprints}</h3>
-              <dl>
-                <dt>{t.setCertFingerprint}</dt>
-                <dd class="num" data-testid="cert-fingerprint">{@render fingerprint(view.cert_sha256)}</dd>
-                <dt>{t.setKeyFingerprint}</dt>
-                <dd class="num" data-testid="key-fingerprint">{@render fingerprint(view.key_sha256)}</dd>
-              </dl>
-            </section>
+          {:else}
+            <span class="value"></span>
           {/if}
+          <Badge tone={view.lan === 'on' ? 'success' : 'neutral'}>{view.lan === 'on' ? t.setOn : t.setOff}</Badge>
+        </div>
+        {#if view.lan === 'on' && view.cert_sha256}
+          <!-- Open while a new certificate waits: its fingerprints are to be compared then. -->
+          <details class="setting" open={pending?.kind === 'certificate'}>
+            <summary>{t.setFingerprints}</summary>
+            <dl>
+              <dt>{t.setCertFingerprint}</dt>
+              <dd class="num" data-testid="cert-fingerprint">{@render fingerprint(view.cert_sha256)}</dd>
+              <dt>{t.setKeyFingerprint}</dt>
+              <dd class="num" data-testid="key-fingerprint">{@render fingerprint(view.key_sha256)}</dd>
+            </dl>
+          </details>
         {/if}
 
         {#if pending && pending.kind !== 'tailnet_on'}
           {@render pendingBlock(pending)}
         {:else if view.lan === 'off'}
-          <p class="secondary">{t.setLanOffHint}</p>
+          <p class="hint">{t.setLanOffHint}</p>
           <div><button type="button" disabled={busy} onclick={() => void run(() => setLan(true), 'lan_on')}>{t.setLanSwitchOn}</button></div>
         {:else if confirmCert}
           <div class="block pending" data-testid="cert-confirm">
@@ -297,7 +299,7 @@
             {/if}
             <button type="button" disabled={busy} onclick={() => (confirmCert = true)}>{t.setCertNew}</button>
           </div>
-          {#if !view.lan_off_available}<p class="secondary" data-testid="lan-off-path">{t.setLanOffPath}</p>{/if}
+          {#if !view.lan_off_available}<p class="hint" data-testid="lan-off-path">{t.setLanOffPath}</p>{/if}
         {/if}
 
         {#if message && messageCard === 'lan'}
@@ -306,32 +308,53 @@
       {/if}
     </Card>
 
+    <Card id="appearance" title={t.themeHeading} icon="settings">
+      <div class="setting">
+        <span class="key">{t.setThemeMode}</span>
+        <div class="seg"><ThemeChoice /></div>
+      </div>
+      <div class="setting">
+        <span class="key">{t.langLabel}</span>
+        <div class="seg"><LanguageSwitch /></div>
+      </div>
+      {#if view}
+        <div class="setting switch-row" id="update-notice">
+          <Switch label={t.setNoticeSwitch} checked={view.update_notice === 'on'} onchange={(on) => void switchNotice(on)} />
+        </div>
+        <p class="hint">{t.setNoticeHint}</p>
+        {#if noticeMessage}
+          {#key noticeMessage.seq}<FormMessage tone="critical"><p>{noticeMessage.text}</p></FormMessage>{/key}
+        {/if}
+      {/if}
+    </Card>
+
     {#if view && tailnet}
       <Card id="tailnet" title={t.setTailnetHeading} icon="network" data-testid="tailnet-card">
-        <p class="line">
-          <span>{t.setTailnetState}</span>
+        <div class="setting">
+          <span class="key">{t.setTailnetState}</span>
+          {#if tailnet.state === 'on'}
+            <ul class="value" data-testid="tailnet-addresses">
+              {#each tailnet.addresses as address (address)}
+                <li class="num">{lanUrl(address)}</li>
+              {:else}
+                <li>{t.setTailnetNoAddress}</li>
+              {/each}
+            </ul>
+          {:else}
+            <span class="value"></span>
+          {/if}
           <Badge tone={tailnet.state === 'on' ? 'success' : 'neutral'}>{tailnet.state === 'on' ? t.setOn : t.setOff}</Badge>
-        </p>
-        {#if tailnet.state === 'on'}
-          <ul data-testid="tailnet-addresses">
-            {#each tailnet.addresses as address (address)}
-              <li class="num">{lanUrl(address)}</li>
-            {:else}
-              <li class="secondary">{t.setTailnetNoAddress}</li>
-            {/each}
-          </ul>
-        {/if}
+        </div>
         {#if pending?.kind === 'tailnet_on'}
           {@render pendingBlock(pending)}
         {:else if tailnet.state === 'on'}
           {#if tailnet.off_available}
             <div><button type="button" disabled={busy || pending !== null} onclick={() => void run(() => setTailnet(false), 'tailnet_on')}>{t.setTailnetSwitchOff}</button></div>
           {:else}
-            <p class="secondary" data-testid="tailnet-off-path">{t.setTailnetOffPath}</p>
+            <p class="hint" data-testid="tailnet-off-path">{t.setTailnetOffPath}</p>
           {/if}
         {:else if tailnetBlocked}
-          <p class="secondary">{t.setTailnetHint}</p>
-          <p class="secondary" data-testid="tailnet-reason">{tailnetBlocked}</p>
+          <p class="hint" data-testid="tailnet-reason">{tailnetBlocked}</p>
         {:else if confirmTailnet}
           <div class="block pending" data-testid="tailnet-confirm">
             <p>{t.setTailnetHint}</p>
@@ -345,7 +368,6 @@
             </div>
           </div>
         {:else}
-          <p class="secondary">{t.setTailnetHint}</p>
           <div><button type="button" disabled={busy || pending !== null} onclick={() => (confirmTailnet = true)}>{t.setTailnetSwitchOn}</button></div>
         {/if}
         {#if message && messageCard === 'tailnet'}
@@ -354,41 +376,13 @@
       </Card>
     {/if}
 
-    <Card id="appearance" title={t.themeHeading} icon="settings">
-      <div class="setting">
-        <span class="key">{t.setThemeMode}</span>
-        <div class="seg"><ThemeChoice /></div>
-      </div>
-      <p class="secondary">{t.themeHint}</p>
-    </Card>
-
-    <Card id="language" title={t.langLabel} icon="user">
-      <div class="setting">
-        <span class="key">{t.langLabel}</span>
-        <div class="seg"><LanguageSwitch /></div>
-      </div>
-      <p class="secondary">{t.setLangHint}</p>
-    </Card>
-
-    <Card id="update-notice" title={t.setNoticeHeading} icon="update">
-      {#if view}
-        <label class="check">
-          <input type="checkbox" checked={view.update_notice === 'on'} onchange={switchNotice} />
-          <span>{t.setNoticeSwitch}</span>
-        </label>
-        <p class="secondary">{t.setNoticeHint}</p>
-        {#if noticeMessage}
-          {#key noticeMessage.seq}<FormMessage tone="critical"><p>{noticeMessage.text}</p></FormMessage>{/key}
-        {/if}
-      {:else}
-        <p class="secondary">{phase === 'error' ? t.setLoadError : t.setLoading}</p>
-      {/if}
-    </Card>
-
-    <Card id="about" title={t.setAboutHeading} icon="info" wide>
+    <Card id="about" title={t.setAboutHeading} icon="info">
       {#if about}
-        <KeyValueList items={aboutItems} />
-        <p class="secondary">{t.setAboutKeysNote}</p>
+        <KeyValueList lined items={aboutItems} />
+        <details>
+          <summary>{t.technicalDetails}</summary>
+          <KeyValueList lined items={buildItems} />
+        </details>
       {:else}
         <p class="secondary">{aboutFailed ? t.setAboutError : t.setLoading}</p>
       {/if}
@@ -401,55 +395,79 @@
 <style>
   /* A labelled list, not a second navigation landmark: the shell has one \`nav\`. */
   .areas {
-    display: flex;
+    display: inline-flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
-    margin-bottom: var(--grid-gap);
+    gap: 2px;
+    margin-bottom: var(--space-3);
+    padding: 3px;
+    background: var(--color-surface-muted);
+    border-radius: 1.25rem;
   }
 
   .areas a {
     display: inline-flex;
     align-items: center;
-    min-height: 2.375rem;
-    padding: var(--space-1) var(--space-4);
+    min-height: 1.875rem;
+    padding: 0 var(--space-4);
+    font-size: var(--text-sm);
     font-weight: var(--weight-medium);
-    color: var(--color-text);
+    color: var(--color-text-secondary);
     text-decoration: none;
-    border-radius: var(--radius-md);
+    border: 1px solid transparent;
+    border-radius: var(--radius-full);
   }
 
   .areas a:hover {
-    background: var(--color-surface-muted);
+    color: var(--color-text);
   }
 
   .areas a[aria-current='page'] {
-    color: var(--color-accent-subtle-fg);
-    background: var(--color-accent-subtle-bg);
+    color: var(--color-text);
+    background: var(--color-surface);
+    border-color: var(--color-border-strong);
     font-weight: var(--weight-semibold);
   }
 
   @media (forced-colors: active) {
     .areas a[aria-current='page'] {
-      border: 1px solid Highlight;
+      border-color: Highlight;
     }
   }
 
-  /* Two columns, as in the design; wide cards keep the whole row. */
+  /* Two columns, as in the design. */
   .settings-grid {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
   }
 
+  /* One setting: its name, its value, its state or control. */
   .setting {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2) var(--space-4);
+    gap: var(--space-1) var(--space-4);
+    padding-bottom: var(--space-2);
     font-size: var(--text-sm);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .switch-row {
+    display: block;
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  details.setting {
+    display: block;
   }
 
   .key {
-    min-width: 5rem;
+    flex: 0 0 8.75rem;
     color: var(--color-text-secondary);
+  }
+
+  .value {
+    flex: 1 1 12rem;
+    font-weight: var(--weight-medium);
   }
 
   .seg {
@@ -479,7 +497,6 @@
     border-color: var(--color-border-strong);
   }
 
-  .line,
   .actions {
     display: flex;
     flex-wrap: wrap;
@@ -512,21 +529,9 @@
   }
 
   .pending {
+    font-size: var(--text-sm);
     padding: var(--space-3) var(--space-4);
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-md);
-  }
-
-  .check {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: var(--target-min);
-  }
-
-  .check input {
-    width: 1.25rem;
-    height: 1.25rem;
-    flex: none;
   }
 </style>

@@ -21,13 +21,15 @@
     wide?: boolean;
     /** A metric tile: a quiet heading above a big number. */
     tile?: boolean;
+    /** The title is for assistive technology only: the parts inside have their own headings. */
+    plain?: boolean;
     children: Snippet;
   }
-  let { id, title, icon, stale = false, wide = false, tile = false, sub, aside, children, ...rest }: Props = $props();
+  let { id, title, icon, stale = false, wide = false, tile = false, plain = false, sub, aside, children, ...rest }: Props = $props();
 </script>
 
 <section class="card" class:wide class:tile data-stale={stale} aria-labelledby="{id}-heading" {...rest}>
-  <div class="head">
+  <div class="head" class:visually-hidden={plain && !stale}>
     <div class="title">
       {#if icon}<span class="mark"><Icon name={icon} /></span>{/if}
       <div class="names">

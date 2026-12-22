@@ -7,7 +7,7 @@ import { cleanup, render, screen, within } from '@testing-library/svelte';
 import Storage from './Storage.svelte';
 import { FakeEventSource } from '../lib/eventsource.fake';
 import { installFakes, metricsWith, snapshotAt, textOf } from '../lib/harness.fake';
-import { de, en, t } from '../lib/i18n';
+import { de, en, fmt, t } from '../lib/i18n';
 import { setLang } from '../lib/lang.svelte';
 import { piZero2W } from '../lib/device.fixtures';
 import { nearlyFullStorage, otherMounts, piMetrics, piSnapshot, usbStick } from '../lib/metrics.fixtures';
@@ -45,12 +45,11 @@ describe('storage page', () => {
   it('the reference layout: root and boot on the card with device, type, size and use; the boot medium; /tmp as memory', async () => {
     await open();
     expect(screen.getByRole('heading', { level: 1, name: de.storagePageTitle })).toBeTruthy();
-    await vi.waitFor(() => expect(textOf('boot-kind')).toBe(`${de['bootMedium.mmc']}`));
-    expect(textOf('root-device')).toBe(`mmcblk0p2`);
+    await vi.waitFor(() => expect(textOf('filesystems')).toContain(fmt('stoBootMedium', { medium: de['bootMedium.mmc'] })));
     const root = screen.getByTestId('fs-/');
     expect(within(root).getByRole('heading', { level: 3 }).textContent).toBe('/');
     expect(textOf('device-/')).toBe(`mmcblk0p2`);
-    expect(within(root).getByText('ext4')).toBeTruthy();
+    expect(within(root).getByText('ext4', { exact: false })).toBeTruthy();
     expect(textOf('mark-/')).toBe(t.stoMarkBoot);
     expect(textOf('mark-/boot/firmware')).toBe(t.stoMarkBoot);
     expect(within(root).getByRole('progressbar')).toBeTruthy();
@@ -82,15 +81,14 @@ describe('storage page', () => {
     await open(metricsWith((m) => m.storage.forEach((d) => ((d.device = ''), (d.disk = ''), (d.removable = null)))));
     expect(screen.queryByTestId('mark-/')).toBeNull();
     expect(textOf('device-/')).toBe(`${t.unknownValue}`);
-    expect(textOf('root-device')).toBe(`${t.unavailableValue}`);
   });
 
   it('other mounts are shown by kind; a network share has no size', async () => {
     await open(metricsWith((m) => (m.mounts = structuredClone(otherMounts))));
     expect(textOf('kind-/mnt/share')).toBe(`${de['stoKind.network']}`);
-    expect(textOf('kind-note-/mnt/share')).toBe(de['stoKindNote.network']);
-    expect(within(screen.getByTestId('mount-/mnt/share')).getAllByText(t.unavailableValue).length).toBeGreaterThan(0);
-    expect(textOf('kind-note-/srv/overlay')).toBe(de['stoKindNote.overlay']);
+    // No size is said for it, and none is made up.
+    expect(textOf('mount-/mnt/share')).not.toMatch(/\d+(,\d)? (B|KiB|MiB|GiB)/);
+    expect(textOf('kind-/srv/overlay')).toBe(de['stoKind.overlay']);
     // A kind this version does not know is said neutrally.
     cleanup();
     await open(metricsWith((m) => (m.mounts = [{ ...otherMounts[0]!, kind: 'later-kind' }])));
@@ -129,7 +127,7 @@ describe('storage page', () => {
 
   it('the device summary is unreadable: the boot medium says Nicht verfügbar', async () => {
     await open(piMetrics, null);
-    expect(textOf('boot-kind')).toBe(`${t.unavailableValue}`);
+    expect(textOf('filesystems')).toContain(fmt('stoBootMedium', { medium: t.unavailableValue }));
   });
 
   it('loading, and a failed first read with the connection down', async () => {

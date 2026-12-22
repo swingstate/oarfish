@@ -52,7 +52,7 @@
   // One panel at a time; the row's button gets the focus back when it closes.
   let openRow = $state<string | null>(null);
   let panel: HTMLElement | undefined = $state();
-  const rowButtons: Record<string, HTMLButtonElement | undefined> = {};
+  const rowButtons: Record<string, HTMLButtonElement | undefined> = $state({});
 
   // The action that runs, and the one polite live region for it.
   let running = $state<{ unit: string; action: string } | null>(null);
@@ -227,6 +227,8 @@
 
 <div data-testid="activity">
   <PageHeader title={t.activityTitle} />
+  <!-- Reboot and shutdown (G7.5): independent of the service list, so it is there also without systemd or after a load error. -->
+  <ActivityPower />
 
   {#if phase === 'loading'}
     <EmptyState icon="clock" title={t.actLoading} role="status" data-state="loading" />
@@ -244,28 +246,27 @@
         </Notice>
       {/if}
 
-      <Card id="services" title={t.actServicesHeading} icon="activity">
+      <Card id="services" title={t.actServicesHeading} plain>
         <p role="status" class="live" data-testid="act-live">{live}</p>
         {#if loadMessage}
           {#key loadMessage.seq}<FormMessage tone="critical" testid="act-load-message">{loadMessage.text}</FormMessage>{/key}
         {/if}
 
         <div class="filters">
-          <div class="field">
-            <label for="act-query">{t.actFilterLabel}</label>
-            <input
-              id="act-query"
-              type="search"
-              autocomplete="off"
-              autocapitalize="off"
-              spellcheck="false"
-              bind:value={query}
-              oninput={() => (limit = pageSize)}
-              data-testid="act-query"
-            />
-          </div>
+          <label class="visually-hidden" for="act-query">{t.actFilterLabel}</label>
+          <input
+            id="act-query"
+            type="search"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            placeholder="{t.actFilterLabel} …"
+            bind:value={query}
+            oninput={() => (limit = pageSize)}
+            data-testid="act-query"
+          />
           <fieldset class="states">
-            <legend>{t.actStateFilterLabel}</legend>
+            <legend class="visually-hidden">{t.actStateFilterLabel}</legend>
             {#each stateFilters as f (f)}
               <label class="choice">
                 <input type="radio" name="act-state" value={f} bind:group={stateFilter} onchange={() => (limit = pageSize)} />
@@ -273,55 +274,45 @@
               </label>
             {/each}
           </fieldset>
-          <button type="button" onclick={() => void load()} disabled={refreshing} data-testid="act-refresh">{refreshing ? t.actRefreshing : t.actRefresh}</button>
+          <button type="button" class="refresh" onclick={() => void load()} disabled={refreshing} data-testid="act-refresh">{refreshing ? t.actRefreshing : t.actRefresh}</button>
         </div>
-        <div class="facts secondary">
-          <p class="secondary" data-testid="act-read-at">{fmt('actReadAt', { time: formatDateTime(list.read_at) ?? t.unknownValue })}</p>
-          {#if list.start_modes === 'known'}
-            {#if list.start_modes_read_at}
-              <p class="secondary" data-testid="act-modes-read-at">{fmt('actModesReadAt', { time: formatDateTime(list.start_modes_read_at) ?? t.unknownValue })}</p>
-            {/if}
-          {:else if list.start_modes === 'pending'}
-            <p data-testid="act-modes-pending">{t.actModesPending}</p>
-          {:else}
-            <p data-testid="act-modes-unavailable">{t.actModesUnavailable}</p>
-          {/if}
-          <p data-testid="act-counts">{countsText}</p>
-        </div>
+        {#if list.start_modes === 'pending'}
+          <p class="hint" data-testid="act-modes-pending">{t.actModesPending}</p>
+        {:else if list.start_modes !== 'known'}
+          <p class="hint" data-testid="act-modes-unavailable">{t.actModesUnavailable}</p>
+        {/if}
 
         {#if list.services.length === 0}
           <p data-testid="act-empty">{t.actNoServices}</p>
         {:else if filtered.length === 0}
           <p data-testid="act-no-match">{t.actNoMatch}</p>
         {:else}
-          {#if filtered.length !== list.services.length || visible.length < filtered.length}
-            <p class="secondary" data-testid="act-shown">{fmt('actShown', { shown: visible.length, total: filtered.length })}</p>
-          {/if}
           <!-- A plain list, one line per service. The column heads are for the eye; each row names its own values. -->
-          <div class="columns" aria-hidden="true">
-            <span>{t.actColName}</span><span>{t.actStateFilterLabel}</span><span>{t.actStartMode}</span>
+          <div class="scroll">
+          <div class="columns overline" aria-hidden="true">
+            <span>{t.actColName}</span><span>{t.actStateFilterLabel}</span><span>{t.actStartMode}</span><span>{t.actColNote}</span>
           </div>
           <ul class="services" data-testid="act-rows">
             {#each visible as r (r.name)}
               <li class="row" data-testid="act-row" data-name={r.name}>
                 <div class="who">
                   <code class="name">{r.name}</code>
-                  <div class="second">
-                  <p class="description secondary">{r.description || t.actNoDescription}</p>
-                  {#if r.critical !== '' || r.denied || r.restart_only}
-                    <p class="marks">
-                      {#if r.critical !== ''}<span data-testid="act-critical">{fmt('actCriticalRow', { kind: kindText(r.critical) })}</span>{/if}
-                      {#if r.denied}
-                        <span data-testid="act-denied" title={t.actDeniedNote}>{t.actDeniedRow}<span class="sr">. {t.actDeniedNote}</span></span>
-                      {:else if r.restart_only}
-                        <span data-testid="act-restart-only" title={t.actRestartOnlyNote}>{t.actRestartOnlyRow}<span class="sr">. {t.actRestartOnlyNote}</span></span>
-                      {/if}
-                    </p>
-                  {/if}
-                  </div>
+                  <p class="hint">{r.description || t.actNoDescription}</p>
                 </div>
                 <div class="state"><Badge tone={stateTone(r.active_state)} data-testid="act-state">{stateText(r.active_state)}</Badge></div>
                 <p class="mode" data-testid="act-mode"><span class="prefix">{t.actStartMode}:{' '}</span>{startModeText(r.start_mode)}</p>
+                <div class="notes">
+                  {#if r.critical !== '' || r.denied || r.restart_only}
+                    <p class="marks hint">
+                      {#if r.critical !== ''}<span data-testid="act-critical">{fmt('actCriticalRow', { kind: kindText(r.critical) })}</span>{/if}
+                      {#if r.denied}
+                        <span data-testid="act-denied">{t.actDeniedRow}<span class="sr">. {t.actDeniedNote}</span></span>
+                      {:else if r.restart_only}
+                        <span data-testid="act-restart-only">{t.actRestartOnlyRow}<span class="sr">. {t.actRestartOnlyNote}</span></span>
+                      {/if}
+                    </p>
+                  {/if}
+                </div>
                 <div class="action">
                   {#if !r.denied && offered(r).length > 0}
                     <button
@@ -339,7 +330,7 @@
                   {@const note = criticalNote(r.critical)}
                   <section class="panel" id="act-panel" tabindex="-1" bind:this={panel} aria-labelledby="act-panel-heading" data-testid="act-panel">
                     <h3 id="act-panel-heading">{fmt('actActionsFor', { name: r.name })}</h3>
-                    {#if r.restart_only}<p class="secondary">{t.actRestartOnlyNote}</p>{/if}
+                    {#if r.restart_only}<p>{t.actRestartOnlyNote}</p>{/if}
                     {#if note}<Notice tone="warning" data-testid="act-critical-note"><p>{note}</p></Notice>{/if}
                     {#if !list.broker_available}<p data-testid="act-panel-unavailable">{t['svcErr.unavailable']}</p>{/if}
                     {#each offered(r) as a (a)}
@@ -358,91 +349,93 @@
             {/each}
           </ul>
           {#if visible.length < filtered.length}
-            <div><button type="button" onclick={() => (limit += pageSize)} data-testid="act-more">{t.actShowMore}</button></div>
+            <div class="more"><button type="button" onclick={() => (limit += pageSize)} data-testid="act-more">{t.actShowMore}</button></div>
           {/if}
+          </div>
         {/if}
+        <div class="foot hint">
+          {#if filtered.length > 0}<p data-testid="act-shown">{fmt('actShown', { shown: visible.length, total: filtered.length })}</p>{/if}
+          <p data-testid="act-counts">{countsText}</p>
+          <p class="end" data-testid="act-read-at">{fmt('actReadAt', { time: formatDateTime(list.read_at) ?? t.unknownValue })}</p>
+        </div>
       </Card>
     </div>
   {/if}
-
-  <!-- Reboot and shutdown (G7.5): independent of the service list, so it is there also without systemd or after a load error. -->
-  <div class="stack power">
-    <ActivityPower />
-  </div>
 </div>
 
 <style>
-  .power {
-    margin-top: var(--space-5);
-  }
-
-  .secondary {
-    color: var(--color-text-secondary);
-  }
-
   .live:empty {
     display: none;
-  }
-
-  .facts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--space-4);
-    font-size: var(--text-xs);
   }
 
   .filters {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--space-3) var(--space-5);
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
   }
 
-  .field {
-    display: grid;
-    gap: var(--space-1);
+  .filters > input {
+    flex: 0 1 17.5rem;
     min-width: 0;
-    flex: 1 1 14rem;
+    min-height: 2rem;
   }
 
-  .field input {
-    min-height: var(--target-min);
-    min-width: 0;
-    width: 100%;
+  .refresh,
+  .foot .end {
+    margin-inline-start: auto;
   }
 
+  /* The state filter: native radio inputs drawn as one segmented control. */
   .states {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1) var(--space-3);
-    margin: 0;
-    padding: 0;
-    border: 0;
+    gap: 2px;
     min-width: 0;
-  }
-
-  .states legend {
-    padding: 0;
-    margin-bottom: var(--space-1);
-    font-size: var(--text-sm);
-  }
-
-  .field label,
-  .choice {
-    font-size: var(--text-sm);
+    margin: 0;
+    padding: 3px;
+    background: var(--color-surface-muted);
+    border: 0;
+    border-radius: 1.125rem;
   }
 
   .choice {
+    position: relative;
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1);
-    min-height: var(--target-min);
+    min-height: 1.75rem;
+    padding: 0 var(--space-3);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--color-text-secondary);
+    border: 1px solid transparent;
+    border-radius: var(--radius-full);
+    cursor: pointer;
+  }
+
+  .choice:has(input:checked) {
+    font-weight: var(--weight-semibold);
+    color: var(--color-text);
+    background: var(--color-surface);
+    border-color: var(--color-border-strong);
+  }
+
+  .choice:has(input:focus-visible) {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
   }
 
   .choice input {
-    width: 1rem;
-    height: 1rem;
+    position: absolute;
+    inset: 0;
     margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+
+  /* The frame of the hidden words in the rows; without it they stretch the page. */
+  .scroll {
+    position: relative;
   }
 
   .services {
@@ -454,17 +447,18 @@
   .columns,
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 7rem 13rem 6rem;
-    column-gap: var(--space-3);
+    grid-template-columns: minmax(0, 1.5fr) 7.5rem 8.5rem minmax(0, 1fr) 6rem;
+    column-gap: var(--space-4);
     align-items: center;
   }
 
   .columns {
-    padding-bottom: var(--space-1);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
-    color: var(--color-text-secondary);
-    border-bottom: 1px solid var(--color-border);
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    padding-block: var(--space-2);
+    background: var(--color-surface);
+    border-block: 1px solid var(--color-border);
   }
 
   .row {
@@ -474,44 +468,41 @@
     line-height: var(--leading-snug);
   }
 
-  .row:last-child {
-    border-bottom: 0;
-  }
-
-  .who {
+  .who,
+  .mode,
+  .notes {
     min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .name {
-    font-family: var(--font-sans);
-    font-size: var(--text-md);
+    font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
     overflow-wrap: anywhere;
-  }
-
-  .description {
-    overflow-wrap: anywhere;
-  }
-
-  .second {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--space-3);
   }
 
   .marks {
     display: flex;
     flex-wrap: wrap;
     gap: 0 var(--space-3);
-    font-weight: var(--weight-medium);
   }
 
   .action {
     justify-self: end;
   }
 
+  .more {
+    padding-block: var(--space-3);
+  }
+
+  .foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-4);
+  }
+
   /* The panel and what a plugin adds take the whole row. */
-  .row > :global(:nth-child(n + 5)) {
+  .row > :global(:nth-child(n + 6)) {
     grid-column: 1 / -1;
   }
 
@@ -526,8 +517,16 @@
     white-space: nowrap;
   }
 
+  /* On a laptop the list scrolls inside its card, so the filter and the page stay in view. */
+  @media (min-width: 60rem) and (min-height: 38rem) {
+    .scroll {
+      max-height: calc(100vh - 16.75rem);
+      overflow-y: auto;
+    }
+  }
+
   /* Narrow: the name on its own line, below it state, start mode and the button. */
-  @media (max-width: 47.999rem) {
+  @media (max-width: 59.999rem) {
     .columns {
       display: none;
     }
@@ -537,14 +536,21 @@
       row-gap: var(--space-1);
     }
 
-    .who {
+    .who,
+    .notes {
       grid-column: 1 / -1;
     }
 
-    .mode {
-      min-width: 0;
-      overflow-wrap: break-word;
-      hyphens: auto;
+    .notes {
+      order: 1;
+    }
+
+    .notes:empty {
+      display: none;
+    }
+
+    .row > :global(:nth-child(n + 6)) {
+      order: 2;
     }
 
     .prefix {
@@ -558,9 +564,10 @@
   .panel {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
-    margin-top: var(--space-2);
-    padding: var(--space-4);
+    gap: var(--space-2);
+    margin-block: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-surface-soft);
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-md);
   }
@@ -571,8 +578,15 @@
   }
 
   .choice-row {
-    display: grid;
-    gap: var(--space-1);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-4);
+  }
+
+  .choice-row p {
+    flex: 1 1 16rem;
   }
 
   @media (forced-colors: active) {
@@ -580,6 +594,10 @@
     .row,
     .columns {
       border-color: CanvasText;
+    }
+
+    .choice:has(input:checked) {
+      border-color: Highlight;
     }
   }
 </style>

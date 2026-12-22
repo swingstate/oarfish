@@ -8,10 +8,11 @@
   import KeyValueList from '../components/KeyValueList.svelte';
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
+  import StepList from '../components/StepList.svelte';
   import { withAdmin } from '../lib/admin.svelte';
   import { formatBytes, formatDateTime } from '../lib/format';
   import { fmt, t } from '../lib/i18n';
-  import type { Tone } from '../lib/ui';
+  import type { KeyValueItem, Tone } from '../lib/ui';
   import {
     applyUpdate,
     checkForUpdate,
@@ -49,6 +50,11 @@
   // Phases of the helper in which a transaction is under way (U5, U6), and the
   // component phases of U15 rule 4 among them (G6.10).
   const componentPhases = new Set(['c_switching', 'c_switched', 'c_verified', 'c_committed', 'c_rolling_back']);
+  /** The sentences of these codes already say that the version is not installed. */
+  const saysNotInstalled = new Set([
+    'signature_invalid', 'checksum_mismatch', 'manifest_invalid', 'unit_rejected',
+    'key_list_invalid', 'key_revoked', 'key_scope', 'component_set_old',
+  ]);
   const transient = new Set(['staging', 'switching', 'verifying', 'rolling_back', ...componentPhases]);
   const applySteps: JobStep[] = ['fetching_metadata', 'downloading', 'staging', 'activating', 'done'];
 
@@ -356,6 +362,26 @@
   const currentIndex = $derived(steps.indexOf(currentStep));
   const stepText = (s: JobStep) => t[`updStep.${s}`];
 
+  /** What stands at the right of the card's head. */
+  const status = $derived.by<{ text: string; tone: Tone }>(() => {
+    if (checkRunning) return { text: t.updChecking, tone: 'neutral' };
+    if (st?.check.state === 'error') return { text: t['updCheckState.error'], tone: 'warning' };
+    if (st?.available) return { text: t.updAvailableBadge, tone: 'information' };
+    if (st?.check.state === 'ok') return { text: t['updCheckState.ok'], tone: 'success' };
+    return { text: t['updCheckState.never'], tone: 'neutral' };
+  });
+
+  /** The facts of the version on offer; the confirmation shows the same rows. */
+  function offerItems(a: NonNullable<UpdateState['available']>, ids: boolean): KeyValueItem[] {
+    return [
+      { label: t.updSignature, value: a.verified ? t.updSignatureChecked : t.updSignatureFailed, testid: ids ? 'upd-signature' : undefined },
+      { label: t.updChannel, value: t[`updChannel.${a.channel}`], testid: ids ? 'upd-channel' : undefined },
+      { label: t.updDownloadSize, value: formatBytes(a.download_size), mono: true, testid: ids ? 'upd-size' : undefined },
+      { label: t.updDuring, value: t.updConfirmRestart },
+      { label: t.updRollbackLabel, value: t.updRollbackText },
+    ];
+  }
+
   const outcomeTone: Record<string, Tone> = {
     success: 'success',
     rolled_back: 'warning',
@@ -468,52 +494,86 @@
 
       <div class="pair">
         <Card id="version" title={t.updVersionHeading} icon="update">
-          <KeyValueList
-            items={[
-              { label: t.updInstalledVersion, value: st.installed_version || null, mono: true, testid: 'upd-installed', placeholder: t.unknownValue },
-              { label: t.updCheckStatus, value: checkRunning ? t.updChecking : t[`updCheckState.${st.check.state}`], testid: 'upd-check-state' },
-              { label: t.updCheckedAt, value: formatDateTime(st.check.checked_at), placeholder: t.updNever, testid: 'upd-checked-at' },
-              { label: t.updNextCheckAt, value: formatDateTime(st.check.next_check_at), testid: 'upd-next-check' },
-            ]}
-          />
+          {#snippet aside()}<Badge tone={status.tone} data-testid="upd-check-state">{status.text}</Badge>{/snippet}
+          <div class="versions">
+            <div class="box">
+              <p class="overline">{t.updInstalledVersion}</p>
+              <p class="version num" data-testid="upd-installed">{st.installed_version || t.unknownValue}</p>
+            </div>
+            {#if st.available}
+              <div class="box new">
+                <p class="overline">{t.updAvailableHeading}</p>
+                <p class="version num" data-testid="upd-available-version">{st.available.version}</p>
+              </div>
+            {/if}
+          </div>
           {#if checkRunning}
-            <p role="status" data-testid="upd-check-running">{t.updChecking}</p>
-          {:else if st.check.state === 'never'}
-            <p data-testid="upd-never">{t.updNeverChecked}</p>
+            <p class="visually-hidden" role="status" data-testid="upd-check-running">{t.updChecking}</p>
           {:else if st.check.state === 'error' && st.check.error}
             <Notice tone="warning" data-testid="upd-check-error">
               <p><strong>{t.updCheckFailed}</strong> {updateErrorText(st.check.error.code)}</p>
               {#if st.check.error.retry_after_seconds}
-                <p class="secondary">{fmt('updRetryHint', { duration: durationText(st.check.error.retry_after_seconds) })}</p>
+                <p>{fmt('updRetryHint', { duration: durationText(st.check.error.retry_after_seconds) })}</p>
               {/if}
             </Notice>
           {:else if st.check.state === 'ok' && st.available === null}
             <p class="calm" data-testid="upd-up-to-date"><Icon name="success" />{t.updUpToDate}</p>
           {/if}
+
+          {#if st.available}
+            {@const a = st.available}
+            <div class="offer" data-testid="upd-available">
+              {#if !a.verified}
+                <Notice tone="critical" data-testid="upd-unverified">
+                  <p>{a.verify_error ? updateErrorText(a.verify_error.code) : t.errorGeneric}{a.verify_error && saysNotInstalled.has(a.verify_error.code) ? '' : ` ${t.updSignatureFailedNote}`}</p>
+                </Notice>
+              {/if}
+              {#if canApply && confirmOpen}
+                <!-- The confirmation (ADR 0010 U9): target, effect, permission and the way back before the action (spec 7.1). -->
+                <section class="confirm" aria-labelledby="upd-confirm-heading" data-testid="upd-confirm">
+                  <h3 id="upd-confirm-heading">{t.updConfirmHeading}</h3>
+                  <KeyValueList
+                    lined
+                    aligned
+                    items={[{ label: t.updVersionLabel, value: fmt('updConfirmFromTo', { from: st.installed_version, to: a.version }) }, ...offerItems(a, false)]}
+                  />
+                  {#key errorSeq}
+                    {#if formError}<FormMessage tone="critical" testid="form-error">{formError.text}</FormMessage>{/if}
+                  {/key}
+                  <form class="form" novalidate onsubmit={(e) => void submitApply(e, a.version, false)}>
+                    <div class="buttons">
+                      <button type="submit" class="primary" bind:this={submitButton} disabled={busy} data-testid="upd-confirm-submit">{busy ? t.updConfirmWorking : t.updApply}</button>
+                      <button type="button" onclick={() => void closeConfirm()} disabled={busy}>{t.updCancel}</button>
+                    </div>
+                  </form>
+                </section>
+              {:else}
+                <KeyValueList lined aligned items={offerItems(a, true)} />
+              {/if}
+            </div>
+          {/if}
+
           {#if checkMessage}
             {#key checkMessage.seq}<FormMessage tone={checkMessage.tone} testid="upd-check-message">{checkMessage.text}</FormMessage>{/key}
           {/if}
           <div class="actions">
+            <p class="hint" id="upd-check-note">
+              {t.updCheckedAt}: <span class="num" data-testid="upd-checked-at">{formatDateTime(st.check.checked_at) ?? t.updNever}</span>
+              {#if lockLeft > 0}<span class="lock" data-testid="upd-check-lock">{fmt('updCheckLocked', { duration: durationText(lockLeft) })}</span>{/if}
+            </p>
             <button type="button" onclick={() => void runCheck(true)} disabled={checkRunning || lockLeft > 0 || !!job?.running || watching || restart !== 'none'} aria-describedby="upd-check-note" data-testid="upd-check-now">
               {checkRunning ? t.updChecking : t.updCheckNow}
             </button>
-            {#if lockLeft > 0}<p class="secondary" data-testid="upd-check-lock">{fmt('updCheckLocked', { duration: durationText(lockLeft) })}</p>{/if}
+            {#if canApply && !confirmOpen}
+              <button type="button" class="primary" bind:this={applyButton} onclick={() => void openConfirm()} data-testid="upd-apply">{t.updApply}</button>
+            {/if}
           </div>
-          <p class="secondary" id="upd-check-note">{t.updCheckNote}</p>
         </Card>
 
+        <div class="side">
         {#if showProgress}
           <Card id="progress" title={t.updProgressHeading} icon="clock" tabindex={-1} data-testid="upd-progress">
-            <ol class="steps" aria-label={t.updStepsLabel}>
-              {#each steps as s, i (s)}
-                {@const cur = currentIndex}
-                <li data-status={i < cur ? 'done' : i === cur ? 'current' : 'pending'} aria-current={i === cur ? 'step' : undefined}>
-                  <span class="mark">{#if i < cur}<Icon name="success" />{:else if i === cur}<Icon name="clock" />{/if}</span>
-                  <span class="name">{stepText(s)}</span>
-                  <span class="state">{i < cur ? t.updStepDone : i === cur ? t.updStepCurrent : t.updStepPending}</span>
-                </li>
-              {/each}
-            </ol>
+            <StepList label={t.updStepsLabel} steps={steps.map((x) => ({ id: x, text: stepText(x) }))} current={currentIndex} />
             <p role="status" class="live" data-testid="upd-live">
               {#if restart === 'restarting'}
                 {lastStep === 'activating' || lastStep === 'done' ? t.updRestarting : t.updNoAnswer}
@@ -574,10 +634,23 @@
           </Card>
         {/if}
 
+        {#if st.available}
+          <Card id="notes" title={t.updNotesHeading} icon="info" sub={t.updNotesSource} data-testid="upd-notes-card">
+            {#if st.available.notes.trim() === ''}
+              <p class="secondary">{t.updNotesEmpty}</p>
+            {:else}
+              <!-- Release notes are untrusted: one text node, never markup (ADR 0010 U9). The box scrolls, so it
+                   takes the focus to be scrolled with the keyboard (WCAG 2.1.1). -->
+              <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+              <div class="notes-text" role="group" aria-label={t.updNotesHeading} tabindex="0" data-testid="upd-notes">{st.available.notes}</div>
+            {/if}
+          </Card>
+        {/if}
+
         {#if st.last_result && !watching && restart === 'none'}
           {@const r = st.last_result}
           <Card id="result" title={t.updResultHeading} icon="info" data-testid="upd-result">
-            <div><Badge tone={outcomeTone[r.outcome] ?? 'neutral'} data-testid="upd-outcome">{knownOutcome(r.outcome) ? t[`updOutcome.${r.outcome}`] : t.unknownValue}</Badge></div>
+            {#snippet aside()}<Badge tone={outcomeTone[r.outcome] ?? 'neutral'} data-testid="upd-outcome">{knownOutcome(r.outcome) ? t[`updOutcome.${r.outcome}`] : t.unknownValue}</Badge>{/snippet}
             <p data-testid="upd-result-text">{resultText(r)}</p>
             {#each resultNotes(r) as note (note)}<p data-testid="upd-result-note">{note}</p>{/each}
             {#if r.outcome === 'rollback_failed' && r.reason_code === 'known_good_damaged'}
@@ -595,100 +668,71 @@
           </Card>
         {/if}
 
-        {#if st.available}
-          {@const a = st.available}
-          <Card id="available" title={t.updAvailableHeading} icon="update" data-testid="upd-available">
-            <div class="headline">
-              <span class="num version" data-testid="upd-available-version">{a.version}</span>
-              <Badge tone={a.channel === 'prerelease' ? 'information' : 'neutral'} data-testid="upd-channel">{t[`updChannel.${a.channel}`]}</Badge>
-            </div>
-            <KeyValueList
-              items={[
-                { label: t.updChannel, value: t[`updChannel.${a.channel}`] },
-                { label: t.updDownloadSize, value: formatBytes(a.download_size), mono: true, testid: 'upd-size' },
-                { label: t.updSignature, value: a.verified ? t.updSignatureChecked : t.updSignatureFailed, testid: 'upd-signature' },
-              ]}
-            />
-            {#if a.verified}
-              <p class="secondary" data-testid="upd-signature-note">{t.updSignatureCheckedNote}</p>
-            {:else}
-              <Notice tone="critical" data-testid="upd-unverified">
-                <p>{a.verify_error ? updateErrorText(a.verify_error.code) : t.errorGeneric} {t.updSignatureFailedNote}</p>
-              </Notice>
-            {/if}
-            <p><strong>{t.updRollbackLabel}:</strong> {t.updRollbackText}</p>
-
-            <div class="notes">
-              <h3 id="upd-notes-heading">{t.updNotesHeading}</h3>
-              <p class="secondary" data-testid="upd-notes-source">{t.updNotesSource}</p>
-              {#if a.notes.trim() === ''}
-                <p class="secondary">{t.updNotesEmpty}</p>
-              {:else}
-                <!-- Release notes are untrusted: one text node, never markup (ADR 0010 U9). The box scrolls, so it
-                     takes the focus to be scrolled with the keyboard (WCAG 2.1.1). -->
-                <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-                <div class="notes-text" role="region" aria-labelledby="upd-notes-heading" tabindex="0" data-testid="upd-notes">{a.notes}</div>
-              {/if}
-            </div>
-
-            {#if canApply && !confirmOpen}
-              <div><button type="button" class="primary" bind:this={applyButton} onclick={() => void openConfirm()} data-testid="upd-apply">{t.updApply}</button></div>
-            {/if}
-
-            {#if canApply && confirmOpen}
-              <!-- The confirmation (ADR 0010 U9): target, effect, permission and the way back before the action (spec 7.1). -->
-              <section class="confirm" aria-labelledby="upd-confirm-heading" data-testid="upd-confirm">
-                <h3 id="upd-confirm-heading">{t.updConfirmHeading}</h3>
-                <KeyValueList
-                  items={[
-                    { label: t.updVersionLabel, value: fmt('updConfirmFromTo', { from: st.installed_version, to: a.version }) },
-                    { label: t.updChannel, value: t[`updChannel.${a.channel}`] },
-                    { label: t.updDownloadSize, value: formatBytes(a.download_size), mono: true },
-                    { label: t.updSignature, value: t.updSignatureChecked },
-                  ]}
-                />
-                <p>{t.updRollbackText}</p>
-                <p>{t.updConfirmRestart}</p>
-                {#key errorSeq}
-                  {#if formError}<FormMessage tone="critical" testid="form-error">{formError.text}</FormMessage>{/if}
-                {/key}
-                <form class="form" novalidate onsubmit={(e) => void submitApply(e, a.version, false)}>
-                  <div class="buttons">
-                    <button type="submit" class="primary" bind:this={submitButton} disabled={busy} data-testid="upd-confirm-submit">{busy ? t.updConfirmWorking : t.updApply}</button>
-                    <button type="button" onclick={() => void closeConfirm()} disabled={busy}>{t.updCancel}</button>
-                  </div>
-                </form>
-              </section>
-            {/if}
-          </Card>
-        {/if}
+        </div>
       </div>
     </div>
   {/if}
 </div>
 
 <style>
-  /* Two columns where there is room for two readable ones, one otherwise. */
-  .pair {
+  /* The update at the left, what belongs to it at the right; one column on a narrow window. */
+  .pair,
+  .side {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
-    align-items: start;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
     gap: var(--grid-gap);
+  }
+
+  .side:empty {
+    display: none;
+  }
+
+  @media (min-width: 64rem) {
+    .pair {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+    }
   }
 
   .secondary {
     color: var(--color-text-secondary);
   }
 
+  .versions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .box {
+    flex: 1 1 11rem;
+    min-width: 0;
+    padding: var(--space-2) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .new {
+    background: var(--color-accent-subtle-bg);
+    border-color: var(--color-accent);
+  }
+
+  .version {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    overflow-wrap: anywhere;
+  }
+
   .calm {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: var(--space-2);
+    font-size: var(--text-sm);
   }
 
   .calm :global(.icon) {
     flex: none;
-    margin-top: 0.15em;
     color: var(--color-success-fg);
   }
 
@@ -697,20 +741,15 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2) var(--space-3);
+    gap: var(--space-2);
   }
 
-  .headline {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2) var(--space-3);
+  .actions .hint {
+    flex: 1 1 12rem;
   }
 
-  .version {
-    font-size: var(--text-lg);
-    font-weight: var(--weight-semibold);
-    overflow-wrap: anywhere;
+  .lock {
+    display: block;
   }
 
   .names {
@@ -720,25 +759,19 @@
     list-style: disc;
   }
 
-  .notes {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
-  }
-
   h3 {
     font-size: var(--text-md);
   }
 
   /* Plain text with its line breaks, in a box that scrolls instead of growing without end. */
   .notes-text {
-    max-height: 20rem;
+    max-height: 18rem;
     overflow: auto;
     padding: var(--space-3);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     font-size: var(--text-sm);
-    background: var(--color-surface-muted);
+    background: var(--color-surface-soft);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
   }
@@ -746,53 +779,15 @@
   .confirm {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
-    padding: var(--space-4);
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-md);
   }
 
-  .steps {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .steps li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1) var(--space-3);
-    min-height: var(--target-min);
-    color: var(--color-text-secondary);
-  }
-
-  .steps .mark {
-    display: inline-flex;
-    width: 1.25em;
-    flex: none;
-  }
-
-  .steps li[data-status='done'] .mark {
-    color: var(--color-success-fg);
-  }
-
-  .steps li[data-status='current'] {
-    color: var(--color-text);
-    font-weight: var(--weight-semibold);
-  }
-
-  .steps .state {
-    font-size: var(--text-sm);
-    font-weight: var(--weight-regular);
-    color: var(--color-text-secondary);
-  }
-
   @media (forced-colors: active) {
     .notes-text,
+    .box,
     .confirm {
       border-color: CanvasText;
     }

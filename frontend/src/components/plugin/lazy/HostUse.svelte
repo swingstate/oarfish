@@ -76,7 +76,7 @@
   <Dialog id="host-use-{plugin.id}" title={fmt(asking === 'adopt' ? 'hostAdoptTitle' : 'hostUseTitle', { object: name })} {busy} onclose={() => (asking = null)}>
     <p>{fmt(object.unit === 'active' ? 'hostUseRunning' : 'hostUseInstalled', { object: name })}</p>
     <p>{fmt(asking === 'adopt' ? 'hostAdoptText' : 'hostUseText', { object: name })}</p>
-    <p>{t.plgDialogAdmin}</p>
+    <p class="hint">{t.plgDialogAdmin}</p>
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void confirm()} data-testid="host-use-confirm">{asking === 'adopt' ? t.hostAdoptConfirm : t.hostUseConfirm}</button>
       <button type="button" disabled={busy} onclick={() => (asking = null)}>{t.plgCancel}</button>

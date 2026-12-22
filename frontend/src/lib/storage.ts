@@ -52,4 +52,5 @@ export function deviceText(s: Storage): string {
 
 /** An other mount is shown by its kind, never by its source. */
 export const mountKindText = (kind: string) => msg(has('stoKind.' + kind) ? 'stoKind.' + kind : 'stoKind.other');
-export const mountKindNote = (kind: string) => msg(has('stoKindNote.' + kind) ? 'stoKindNote.' + kind : 'stoKindNote.other');
+/** The one thing a person must know about the kind, or null. */
+export const mountKindNote = (kind: string) => (has('stoKindNote.' + kind) ? msg('stoKindNote.' + kind) : null);

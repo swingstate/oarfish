@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Badge from '../components/Badge.svelte';
   import Card from '../components/Card.svelte';
   import ConnectionIndicator from '../components/ConnectionIndicator.svelte';
   import EmptyState from '../components/EmptyState.svelte';
-  import KeyValueList from '../components/KeyValueList.svelte';
+  import Icon from '../components/Icon.svelte';
   import Meter from '../components/Meter.svelte';
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
@@ -13,9 +14,8 @@
   import * as f from '../lib/format';
   import { fmt, has, msg, t } from '../lib/i18n';
   import { LiveSnapshot } from '../lib/live.svelte';
-  import type { OtherMount, Storage } from '../lib/metrics';
-  import { capacityLevel, capacityWarning, deviceText, mountKindNote, mountKindText, rootDisk, storageMarks } from '../lib/storage';
-  import type { KeyValueItem, MeterLevel } from '../lib/ui';
+    import { capacityLevel, capacityWarning, deviceText, mountKindNote, mountKindText, rootDisk, storageMarks } from '../lib/storage';
+  import type { MeterLevel } from '../lib/ui';
 
   // Task ST1 (ORB-STO-001 to -003, the low-capacity part of -004, -005, -006;
   // docs/UI.md, "Storage page"). Read-only: no mount, no format, no health
@@ -33,38 +33,16 @@
   const s = $derived(live.snapshot);
   const lastUpdate = $derived(s ? f.formatClock(s.collected_at) : null);
   const root = $derived(s ? rootDisk(s.storage) : '');
-  const rootDevice = $derived(s?.storage.find((d) => d.mount_point === '/')?.device ?? '');
 
   const meterLevel = (p: number): MeterLevel => {
     const l = capacityLevel(p);
     return l === 'critical' ? 'critical' : l === 'relevant' ? 'relevant' : 'ok';
   };
 
-  function fsFacts(d: Storage): KeyValueItem[] {
-    return [
-      { label: t.stoDevice, value: deviceText(d), mono: true, testid: 'device-' + d.mount_point },
-      { label: t.storageFsType, value: d.fs_type, mono: true },
-      { label: t.stoTotal, value: f.formatBytes(d.total_bytes), mono: true },
-      { label: t.stoUsed, value: fmt('stoUsedValue', { used: f.formatBytes(d.used_bytes) ?? '', percent: f.formatPercent(d.used_percent) ?? '' }), mono: true },
-      { label: t.storageFree, value: f.formatBytes(d.available_bytes), mono: true },
-    ];
-  }
+  const joined = (parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ');
+  const freeOf = (free: number | null, total: number | null) => (free === null || total === null ? null : fmt('stoFreeOf', { free: f.formatBytes(free) ?? '', total: f.formatBytes(total) ?? '' }));
 
-  function otherFacts(m: OtherMount): KeyValueItem[] {
-    const used =
-      m.used_bytes === null || m.used_percent === null
-        ? null
-        : fmt('stoUsedValue', { used: f.formatBytes(m.used_bytes) ?? '', percent: f.formatPercent(m.used_percent) ?? '' });
-    return [
-      { label: t.stoDevice, value: mountKindText(m.kind), testid: 'kind-' + m.mount_point },
-      { label: t.storageFsType, value: m.fs_type, mono: true },
-      { label: t.stoTotal, value: f.formatBytes(m.total_bytes), mono: true },
-      { label: t.stoUsed, value: used, mono: true },
-      { label: t.storageFree, value: f.formatBytes(m.available_bytes), mono: true },
-    ];
-  }
-
-  const mediumText = (d: Device | null) => (d ? msg(has('bootMedium.' + d.boot_medium.type) ? 'bootMedium.' + d.boot_medium.type : 'bootMedium.unknown') : null);
+  const medium = $derived(device ? msg(has('bootMedium.' + device.boot_medium.type) ? 'bootMedium.' + device.boot_medium.type : 'bootMedium.unknown') : t.unavailableValue);
 </script>
 
 <PageHeader title={t.storagePageTitle}>
@@ -89,33 +67,34 @@
         </Notice>
       {/if}
 
-      <div class="card-grid">
-        <Card id="boot" title={t.stoBootHeading} icon="drive" stale={live.stale} wide data-testid="boot">
-          <div class="short"><KeyValueList
-            items={[
-              { label: t.stoBootKind, value: mediumText(device), testid: 'boot-kind' },
-              { label: t.stoRootDevice, value: rootDevice === '' ? null : rootDevice, mono: true, testid: 'root-device' },
-            ]}
-          /></div>
-        </Card>
-
-        <Card id="filesystems" title={t.stoFsHeading} icon="drive" stale={live.stale} wide data-testid="filesystems">
+      <div class="cards" class:two={s.mounts && s.mounts.length > 0}>
+        <Card id="filesystems" title={t.stoFsHeading} icon="drive" stale={live.stale} sub={fmt('stoBootMedium', { medium })} data-testid="filesystems">
           {#if s.storage.length === 0}
             <EmptyState compact icon="info" title={t.stoNone} titleTestid="no-filesystems" />
           {:else}
-            <ul class="tile-list">
+            <ul class="list">
               {#each s.storage as d (d.mount_point)}
                 {@const warning = capacityWarning(d)}
-                <li class="stack-sm" data-testid="fs-{d.mount_point}">
-                  <h3 class="mount num truncate" title={d.mount_point}>{d.mount_point}</h3>
-                  <Meter value={d.used_percent} level={meterLevel(d.used_percent)} label="{t.stoUsed} {d.mount_point}" />
-                  {#each storageMarks(d, root) as mark (mark)}
-                    <p class="mark" data-testid="mark-{d.mount_point}">{mark}</p>
-                  {/each}
+                <li data-testid="fs-{d.mount_point}">
+                  <div class="row">
+                    <div class="what">
+                      <div class="head">
+                        <h3 class="mount num truncate" title={d.mount_point}>{d.mount_point}</h3>
+                        {#each storageMarks(d, root) as mark (mark)}
+                          <Badge tone="information" data-testid="mark-{d.mount_point}">{mark}</Badge>
+                        {/each}
+                      </div>
+                      <p class="hint num"><span data-testid="device-{d.mount_point}">{deviceText(d)}</span> · {d.fs_type}</p>
+                    </div>
+                    <div class="use">
+                      <p class="num percent">{f.formatPercent(d.used_percent)}</p>
+                      <Meter value={d.used_percent} level={meterLevel(d.used_percent)} label="{t.stoUsed} {d.mount_point}" />
+                      <p class="hint num" data-testid="free-{d.mount_point}">{freeOf(d.available_bytes, d.total_bytes) ?? t.unavailableValue}</p>
+                    </div>
+                  </div>
                   {#if warning}
-                    <Notice tone={warning.tone} data-testid="warning-{d.mount_point}"><p>{warning.text}</p></Notice>
+                    <p class="warn" data-tone={warning.tone} data-testid="warning-{d.mount_point}"><Icon name={warning.tone === 'critical' ? 'critical' : 'warning'} /><span>{warning.text}</span></p>
                   {/if}
-                  <KeyValueList items={fsFacts(d)} />
                   <PluginObjectActions object="storage.filesystem" objectRef={d.mount_point} />
                 </li>
               {/each}
@@ -124,45 +103,120 @@
         </Card>
 
         {#if s.mounts && s.mounts.length > 0}
-          <Card id="mounts" title={t.stoOtherHeading} icon="drive" stale={live.stale} wide data-testid="mounts">
-            <p class="secondary">{t.stoOtherIntro}</p>
-            <ul class="tile-list">
+          <Card id="mounts" title={t.stoOtherHeading} icon="drive" stale={live.stale} data-testid="mounts">
+            <ul class="list">
               {#each s.mounts as m (m.mount_point)}
-                <li class="stack-sm" data-testid="mount-{m.mount_point}">
-                  <h3 class="mount num truncate" title={m.mount_point}>{m.mount_point}</h3>
-                  <p class="mark" data-testid="kind-note-{m.mount_point}">{mountKindNote(m.kind)}</p>
-                  <KeyValueList items={otherFacts(m)} />
+                <li data-testid="mount-{m.mount_point}">
+                  <div class="head">
+                    <h3 class="mount num truncate" title={m.mount_point}>{m.mount_point}</h3>
+                    <Badge data-testid="kind-{m.mount_point}">{mountKindText(m.kind)}</Badge>
+                  </div>
+                  <p class="hint num">{joined([m.fs_type, freeOf(m.available_bytes, m.total_bytes)])}</p>
+                  {#if mountKindNote(m.kind)}<p class="hint" data-testid="kind-note-{m.mount_point}">{mountKindNote(m.kind)}</p>{/if}
                 </li>
               {/each}
             </ul>
           </Card>
         {/if}
-        <PluginParts point="section" page="storage" />
       </div>
+      <PluginParts point="section" page="storage" />
     </div>
   {/if}
 </div>
 
 <style>
-  .stack-sm {
+  /* Two cards side by side on a laptop, one below the other on a phone. */
+  .cards {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
+    gap: var(--grid-gap);
+  }
+
+  @media (min-width: 75rem) {
+    .two {
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+      align-items: start;
+    }
+  }
+
+  .list > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+    padding-block: var(--space-2);
+  }
+
+  .list > li + li {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-5);
+  }
+
+  .what {
+    flex: 1 1 14rem;
     min-width: 0;
   }
-  /* Label and value stay close together in the card that spans the page. */
-  .short {
-    max-width: 32rem;
+
+  .use {
+    display: grid;
+    flex: 0 1 18rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 var(--space-3);
+    min-width: 0;
   }
+
+  .use .percent {
+    grid-column: 2;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    text-align: end;
+    min-width: 2.75rem;
+  }
+
+  .use > :global(.meter) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .use .hint {
+    grid-column: 1 / -1;
+  }
+
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-2);
+    min-width: 0;
+  }
+
   .mount {
-    margin: 0;
     font-size: var(--text-md);
     font-weight: var(--weight-semibold);
   }
-  .mark {
-    margin: 0;
-    font-size: var(--text-sm);
+
+  .hint {
+    overflow-wrap: anywhere;
   }
+
+  .warn {
+    display: flex;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-warning-fg);
+  }
+
+  .warn[data-tone='critical'] {
+    color: var(--color-critical-fg);
+  }
+
   .secondary {
     margin: 0;
     color: var(--color-text-secondary);

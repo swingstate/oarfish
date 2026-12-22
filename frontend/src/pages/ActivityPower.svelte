@@ -1,8 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import Card from '../components/Card.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
-  import Notice from '../components/Notice.svelte';
   import { t } from '../lib/i18n';
   import { overLoopback } from '../lib/reach';
   import { withAdmin } from '../lib/admin.svelte';
@@ -10,7 +8,7 @@
   import { powerErrorText, waitingText } from '../lib/powerErrors';
 
   // ADR 0011 B4, B6; ADR 0014 S3, S8; docs/UI.md, "Restart and shutdown". The
-  // card reads GET /api/v1/power once on opening (for the broker's socket) and
+  // two buttons stand above the service list. The component reads GET /api/v1/power once on opening (for the broker's socket) and
   // once each time the dialog opens (for the waiting actions). The dialog is the
   // shared ConfirmDialog: the focus goes back to the button that opened it;
   // Escape and "Abbrechen" close it while no request runs. The click on the
@@ -96,20 +94,18 @@
 
 </script>
 
-<Card id="power" title={t.pwrHeading} icon="power" data-testid="pwr-card">
-  <p>{t.pwrIntro}</p>
+<section class="bar" id="power" aria-labelledby="power-heading" data-testid="pwr-card">
+  <h2 class="visually-hidden" id="power-heading">{t.pwrHeading}</h2>
   {#if brokerAvailable === false}
-    <Notice tone="warning" data-testid="pwr-broker-missing"><p>{t['pwrErr.unavailable']}</p></Notice>
+    <p class="hint" data-testid="pwr-broker-missing">{t['pwrErr.unavailable']}</p>
   {/if}
-  <div class="buttons">
-    <button type="button" bind:this={openers.reboot} disabled={brokerAvailable === false || action !== null} onclick={() => openDialog('reboot')} data-testid="pwr-open-reboot"
-      >{t.pwrReboot}</button
-    >
-    <button type="button" bind:this={openers.poweroff} disabled={brokerAvailable === false || action !== null} onclick={() => openDialog('poweroff')} data-testid="pwr-open-poweroff"
-      >{t.pwrPoweroff}</button
-    >
-  </div>
-</Card>
+  <button type="button" bind:this={openers.reboot} disabled={brokerAvailable === false || action !== null} onclick={() => openDialog('reboot')} data-testid="pwr-open-reboot"
+    >{t.pwrReboot}</button
+  >
+  <button type="button" class="danger" bind:this={openers.poweroff} disabled={brokerAvailable === false || action !== null} onclick={() => openDialog('poweroff')} data-testid="pwr-open-poweroff"
+    >{t.pwrPoweroff}</button
+  >
+</section>
 
 <ConfirmDialog
   bind:this={dialog}
@@ -146,10 +142,13 @@
 </ConfirmDialog>
 
 <style>
-  .buttons {
+  .bar {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2) var(--space-3);
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
   }
 
   h3 {
