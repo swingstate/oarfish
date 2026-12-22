@@ -2,7 +2,7 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.17
+- Dokumentversion: 0.4.18
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
 - Stand: 22. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
@@ -414,6 +414,7 @@ Die folgenden Anforderungen sind verbindliche Grundlage für Implementierung, Te
 | ORB-ONB-003 | Oarfish muss standardmäßig auf Loopback und im lokalen Netz über HTTPS auf privaten Adressen lauschen; eine Installer-Option belässt Oarfish auf Loopback (D-C105). | MUSS | Keine öffentliche Bindung ohne bewusste Warnung und Freigabe. Der Installer schaltet den LAN-Zugriff über HTTPS standardmäßig ein; mit der Option bleibt Oarfish auf Loopback. Das Aus- und Einschalten in den Einstellungen erfolgt nach Anmeldung mit Bestätigung innerhalb weniger Minuten, sonst Rücknahme. |
 | ORB-ONB-004 | Plugins dürfen nicht ungefragt installiert oder aktiviert werden. | MUSS | Jede Installation zeigt Paketquelle, Berechtigungen und Auswirkungen. |
 | ORB-ONB-005 | AI-Funktionen müssen standardmäßig deaktiviert sein. | MUSS | Ohne Konfiguration erfolgt kein Provider-Aufruf. |
+| ORB-ONB-006 | Der Gerätename (der Hostname des Systems) muss im Einrichtungsassistenten und in den Einstellungen geändert werden können (D-C137). | MUSS | Nur ein gültiger Name aus einem DNS-Label wird angenommen. Die Änderung braucht den Administrationsmodus und die Bestätigung innerhalb weniger Minuten, sonst stellt Oarfish den vorherigen Namen wieder her. Die Adressen des Geräts bleiben erreichbar, laufende Sitzungen bleiben bestehen, das Zertifikat nennt den neuen Namen. Kein Gerätename steht in Audit oder Logs. |
 
 ### 6.2 Board-, OS- und Capability-Erkennung
 
@@ -1307,3 +1308,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.15 | 18. Dezember 2026 | Abschnitt 7.3: was der Installationsdialog beim Plugin Tailscale zusätzlich zeigt (ADR 0016 T8 und T12, G9.2; D-C129); Kopfzeile: Dokumentversion und Stand. Die Anforderung beschreibt den gebauten Dialog; nichts davon ist auf einem Gerät verifiziert. |
 | 0.4.16 | 21. Dezember 2026 | Abschnitt 7.2: flaches Hauptmenü ohne Gruppen (Dashboard, Hardware, Speicher, Netzwerk, Aktivität, Erweiterungen, Einstellungen); "Gerät" heißt "Hardware"; Update ist ein Bereich der Seite Einstellungen; Seiten von Erweiterungen haben keinen eigenen Menüeintrag und sind über "Öffnen" auf der Seite Erweiterungen erreichbar (D-C135, Entscheidung des Eigentümers vom 20. Dezember 2026, ersetzt Abschnitt 7.2 und D-C71 Punkt 1 für die Navigation); Kopfzeile: Dokumentversion und Stand. Beschreibt die gebaute Navigation, keine neue Funktion; nichts davon ist auf einem Gerät verifiziert. |
 | 0.4.17 | 22. Dezember 2026 | Entscheidungen zum Entwurfsstopp F1 (D-C136, ADR 0017 angenommen): Abschnitt 4.1 und 4.3 (Files liest mit Anmeldung und ändert im Administrationsmodus; Bearbeiten im Browser bleibt außerhalb des MVP); 6.13 (Überschrift und Einleitung: Dateimanager mit zwei Fenstern, vier feste Wurzeln, keine Maskierung von Dateiinhalten; Abnahmekriterien von ORB-FIL-001 bis -005; ORB-FIL-004 ohne Maskierung; neu ORB-FIL-006 für ändernde Funktionen, nie als root); ORB-SEC-012 (das Lesen in Files braucht nur die Sitzung); 7.2 (Files ohne "nur lesend"); 12.3 (AT-029); 14.2 (Schritt F3); 16 (Punkt 23); Kopfzeile: Dokumentversion und Stand. Ändert D-C75 Punkt 2. Nichts davon ist umgesetzt oder auf einem Gerät verifiziert. |
+| 0.4.18 | 22. Dezember 2026 | Entscheidung zum Gerätenamen (D-C137, ADR 0014 A9, ADR 0012 A7): Abschnitt 6.1, neu ORB-ONB-006 (der Gerätename kann im Einrichtungsassistenten und in den Einstellungen geändert werden, mit Administrationsmodus, Bestätigung und Rücknahme); ORB-ONB-001 bleibt unverändert; Kopfzeile: Dokumentversion. Nichts davon ist auf einem Gerät verifiziert. |

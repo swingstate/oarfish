@@ -106,6 +106,7 @@ Names are proposals; each step fixes its own in its amendment. Risk: **L** reads
 | `storage.mounts` | after TR1 | `hostread` | none | L | S7 |
 | `network.wifi` | after TR1 | `netread` | none | L | SSID, one nl80211 read (ADR 0012 N10) |
 | `mdns.install` | later | `packages` | none | M | one fixed responder package per OS adapter, where none answers (ADR 0012 N2) |
+| `system.hostname_set`, `.hostname_revert`, `.hostname_confirm` | ONB2 | `hostname`, `hostname`, `broker` | `.hostname_set`: the name (one DNS label); the others none | H, M, L | The device name through the system's own interface, with a kept previous name and a way back ([A9](#amendment-a9-the-device-name-as-a-typed-operation-onb2)) |
 | `files.list`, `files.read` | F2 | `files` | root id from a compiled-in list, relative path, offset | **H** | The only operations with a path (F-10): resolved beneath the root without following links out, block list, size limit, masking (ORB-FIL-001 to -004). F1 decides the roots |
 | `tailscale.plan`, `.install`, `.remove` | G9.2 | `packages` | the install: the id of the plan; install and remove: the preflight id (both 64 hex digits) | M, H, H | One pinned source and key, compiled in ([ADR 0016](0016-tailscale-plugin.md) T1, T2) |
 | `tailscale.status`, `.use` | G9.1 | `tailscale` | `.use`: the preflight id | L, M | `.use` is the confirmation of a foreign installation (ADR 0016 [A2](0016-tailscale-plugin.md#amendment-a2-g91-and-g92-as-implemented)) |
@@ -544,3 +545,66 @@ The marker for the change-back in the broker's open window is D-C117 ([DECISIONS
 - **S4, the row `files.list`, `files.read`:** the operations are `files.roots`, `files.list`, `files.view` and `files.read` in F2, with a root id and a relative path and no offset and no masking; the write operations follow with the amendment before F3. **S1:** the class `files` has one capability (`CAP_DAC_READ_SEARCH`); a second class writes with the rights of the target directory's owner, never as root.
 
 Nothing of it is built.
+
+## Amendment A9: the device name as a typed operation (ONB2)
+
+**A9 (ONB2 design stop, written 2026-12-22; proposed, accepted with D-C137 when its pull request is merged).** The first-start assistant shows the device name, which is the host name of the system. ONB2 lets the person change it there and on the page Einstellungen (specification ORB-ONB-006). The name in the local network, the certificate and the Host check are in [ADR 0012 A7](0012-lan-access-https.md#amendment-a7-a-new-device-name-onb2). Nothing here is Verified.
+
+**A9.1 Facts from both cards** (read-only, 2026-12-22, class D, release `v0.1.0-alpha.27`; the Raspberry Pi Zero 2 W with Raspberry Pi OS, Debian 13, systemd 257, and the Raspberry Pi 5 with Ubuntu 26.04, systemd 259; no name or address was recorded).
+
+| Question | Raspberry Pi OS card | Ubuntu card |
+|---|---|---|
+| `systemd-hostnamed` | present, started through the bus, not running when idle; its own unit may write `/etc` | the same |
+| Static name, running name, `/etc/hostname` | all equal; one valid lower-case label; no pretty name | the same |
+| Who answers mDNS | `avahi-daemon`, active, no name of its own in its configuration | nobody: no avahi, `systemd-resolved` with mDNS off on every link |
+| `/etc/hosts` | one line `127.0.1.1` with the name; the file carries the marker of cloud-init | the same |
+| `hosts:` in `/etc/nsswitch.conf` | `files mdns4_minimal [NOTFOUND=return] dns`, no `myhostname` | `files dns`, no `myhostname` |
+| cloud-init | present, `preserve_hostname: false`, a host name in the seed, a `previous-hostname` record, no `manage_etc_hosts` line | the same |
+| Network manager | NetworkManager, no line about the DHCP name | systemd-networkd, no line about the DHCP name |
+| `oarfish.service` | its own UTS namespace (`ProtectHostname=yes`): it does not see a later change of the name | the same |
+| Tailscale daemon | set up by Oarfish, running, node name equal to the host name, no name in its preferences | the same |
+
+**What follows.** (1) Both cards have the system's own interface for the name. (2) Without `myhostname`, the name resolves on the device only through its line in `/etc/hosts`; a name that is missing there makes `sudo` and other programs complain, so that line must follow. (3) The service reads the name in a namespace that is a copy from its start (ADR 0012 A7 says how it learns the new one). (4) On the Ubuntu card no `<name>.local` exists today, with or without this step. (5) **Assumptions, checked on the cards after the release:** `avahi-daemon` does not follow a new name by itself; cloud-init leaves a name alone that differs from its record; the network manager sends the new name with the next DHCP lease.
+
+**A9.2 The operations.** Three rows of the catalogue; `catalogue_version` rises by one.
+
+| Operation | Class | Arguments | Risk | Proof | What it does |
+|---|---|---|---|---|---|
+| `system.hostname_set` | `hostname` | `name` | H | the grant of the administration mode | keeps the previous name, then sets the new one |
+| `system.hostname_revert` | `hostname` | none | M | the core's own, no grant | sets the kept previous name again and drops the record |
+| `system.hostname_confirm` | `broker` | none | L | the core's own, no grant | drops the record of the previous name |
+
+- **The name rule,** one definition (`internal/hostname.Valid`), compiled into the page's check by a shared test vector, the service, the broker and the worker: one DNS label of 1 to 63 characters from `a` to `z`, `0` to `9` and the hyphen, no hyphen at the start or the end, no dot, **not all digits** (such a name reads like a part of an address), **not `localhost`**. Upper case is not accepted at the root side; the page writes what the person types in lower case. The name the device already has is `already_in_state`.
+- **The kept previous name.** Before the worker starts, the broker reads the static name from `/etc/hostname` (the broker's own running name is a copy from its start and may be old), checks it with the rule, and writes it to `hostname-previous` in its state folder (root, 0600, written atomically). While that file exists, a second `system.hostname_set` is `hostname_pending`. A previous name that does not pass the rule (a system set up with a name of another form) is `hostname_unsupported`: Oarfish could not set it again, so it does not start. `system.hostname_revert` without the file is `already_in_state`. The file is the only place besides the system's own files that holds a name.
+- **Why revert and confirm need no grant.** Revert sets a name the device had minutes ago and takes nothing from the request; the service sends it when the 3 minutes are over, at its start, and the grant of the person may be gone by then. It is the same shape as `tailscale.shields_up` ([ADR 0012 A6](0012-lan-access-https.md#amendment-a6-reachability-through-the-tailnet-g94) T-7).
+- **Limits.** One worker of the class at a time; `system.hostname_set` at most 6 times per hour and not within 30 s of the last one; the worker ends after 60 s at the latest.
+- **Codes.** `success`, `already_in_state`, `hostname_invalid`, `hostname_pending`, `hostname_unsupported` (the system's interface is missing or the previous name cannot be kept), `hostname_failed` (the system refused or the name read afterwards is not the one asked for), and the existing `rate_limited`, `busy`, `grant_required`, `bad_request`, `internal`. No answer and no error text carries a name.
+- **A plugin never gets them:** they are core operations and have no capability (ADR 0015 P4).
+
+**A9.3 The class `hostname` and what the worker does.** The vector of `systemd-run` is the one of the class `tailscale` (root, no capability, `ProtectSystem=strict`, `PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`, `ReadOnlyPaths=/run`, 60 s, 64M) with two differences: the one other program it may execute is `/usr/bin/hostnamectl`, and `ReadWritePaths=` also names the single file `/etc/hosts`. `ProtectHostname=yes` stays: the worker never sets the name itself.
+
+1. Check the name with the rule again. Refuse when `/usr/bin/hostnamectl` is missing (`hostname_unsupported`).
+2. Run `/usr/bin/hostnamectl --no-ask-password hostname <name>`: a fixed argument list with the checked name as its last element, no shell, an empty environment except `LC_ALL=C`, no standard input, output discarded, 20 s. `systemd-hostnamed` writes `/etc/hostname` and sets the running name; root needs no polkit question. The pretty name is not set.
+3. Read `/etc/hostname` again; it must be the name asked for, otherwise `hostname_failed` (specification 7.4: the state is read again).
+4. `/etc/hosts`: when exactly one line starts with `127.0.1.1` and carries the previous name as a whole word, that word is replaced by the new name, in place, with one write and a sync, in a file of at most 64 KiB. Any other form of the file is left alone and the result says `hosts: unchanged`. No other line is touched. *Why in place:* replacing the file needs write access to the whole of `/etc`. *What an interruption can leave:* a short file; the write is one call of a few hundred bytes, and the content is in memory of the worker until the sync returned. cloud-init does not rewrite the file on these cards (no `manage_etc_hosts`).
+5. The broker then asks systemd to restart the responder when it runs: `systemctl try-restart avahi-daemon.service`, one more fixed shape of the broker's one program; it does nothing where the unit is not active or does not exist. A failure of this step does not fail the operation; the result says `mdns: restarted`, `not_active` or `failed`.
+
+Alternatives: *the broker runs `hostnamectl` itself* (a second program in the broker, whose rule is one program, ADR 0011 B2); *writing `/etc/hostname` and calling `sethostname`* (the worker would need `CAP_SYS_ADMIN` and its own way around `ProtectHostname`, and it would bypass the system's interface); *`raspi-config`* (a board tool, not on Ubuntu; platform principle); *leaving `/etc/hosts` alone* (the name would not resolve on the device on both cards, A9.1); *a unit file change that takes `ProtectHostname=yes` from the service* (two-step rule, and the service still would not learn the moment of the change).
+
+**A9.4 Audit and record (S10).** The operations record of the broker and the audit file of the service name the operation, the fixed target `system/hostname`, the result code and the correlation id. **Neither the old nor the new name is ever written** to a record, a journal line, an error text or a result that is kept; the request file holds the new name until the worker has read it and is then removed, as for every worker.
+
+**A9.5 Threats.**
+
+| Threat | Answer |
+|---|---|
+| A name with a space, a quote, a semicolon, a control character or a line break | The rule allows 37 characters; the name is one argument element and never passes a shell |
+| An over-long name or one with other letters | Length and alphabet of the rule, at four places |
+| A name another device in the network has | The system's responder publishes another form (`<name>-2.local`), which Oarfish does not learn (ADR 0012 N2); every address keeps working, the dialog names them, and without a confirmation the previous name comes back |
+| A request without the administration mode, or from a plugin | `grant_required`; no capability exists for a plugin |
+| A core that is taken over | It can set a valid name 6 times per hour and revert; it cannot choose a path, a program or another file |
+| A rename while an update or a reboot runs | The service refuses while an update is active; a reboot while a change waits ends it by the rollback at the next start |
+| An interrupted write of the record or of `/etc/hosts` | The record is written atomically before anything changes; `/etc/hosts` as in A9.3 item 4 |
+| A link in place of `/etc/hosts` or of the record | Both are opened without following a link; a link is `hostname_failed` |
+| The previous-name record left behind | The service ends every waiting change with `system.hostname_confirm` or `system.hostname_revert`, also at its start; both remove it |
+
+**A9.6 Tests the code brings (class C).** Every row of the rule and of the threat table; the fixed argument lists of the worker and of the broker's new shape; refusal without grant and for a plugin; the rate limit; the record (interrupted write, a foreign form, a link); revert with and without a record; the worker against a fake `hostnamectl` and a fake `/etc/hosts` in every form; a fuzz target for the rule and the request decoder; the catalogue file equal to the code.

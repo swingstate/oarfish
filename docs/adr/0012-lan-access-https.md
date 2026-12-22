@@ -1,7 +1,7 @@
 # ADR 0012: LAN access with HTTPS: private addresses only, one self-signed certificate made by the service, a limiter with lanes, and a health check over the person's path
 
 - Status: **Accepted** (2026-11-28, accepted by the owner in chat with the changes of the second review of 2026-11-28; D-C106, [amendment A1](#amendment-a1-owner-decisions)). Implemented by TR1c-1 to TR1c-3 ([A3](#amendment-a3-tr1c-1-as-implemented), [A4](#amendment-a4-tr1c-2-as-implemented), [A5](#amendment-a5-tr1c-3-as-implemented)), class C only; nothing is Verified, and no release carries it before TR1d.
-- Amended: [A1](#amendment-a1-owner-decisions) (owner decisions), [A2](#amendment-a2-spike-before-tr1-spk1-findings) (SPK1 findings), A3 to A5 (TR1c as implemented), [A6](#amendment-a6-reachability-through-the-tailnet-g94) (reachability through the tailnet, G9.4; D-C133)
+- Amended: [A1](#amendment-a1-owner-decisions) (owner decisions), [A2](#amendment-a2-spike-before-tr1-spk1-findings) (SPK1 findings), A3 to A5 (TR1c as implemented), [A6](#amendment-a6-reachability-through-the-tailnet-g94) (reachability through the tailnet, G9.4; D-C133), [A7](#amendment-a7-a-new-device-name-onb2) (a new device name, ONB2; D-C137)
 - Closes D-D10. Rests on D-C105 (owner decisions of 2026-11-28), D-C70 and D-C101 items 2 and 4
 - Written against: `main` at commit `7da4e2678c3b74ccb9b859497f96a0203276cfc5` (merge of PR #76), release `v0.1.0-alpha.17`
 - Implemented by the transition TR1, together with [ADR 0013](0013-release-keys.md) and [ADR 0014](0014-privileged-system-service.md)
@@ -388,3 +388,35 @@ The host inventory (ADR 0015 P10 H1) already names an active firewall; when it n
 - **E2.** One certificate; it names the tailnet addresses too, and the browser warning comes once more after switching on.
 - **E3.** The setting exists only for a `managed` daemon.
 - **E4.** G9.4 is built now and ships with the next component set that is due anyway; no own release only for it.
+
+## Amendment A7: a new device name (ONB2)
+
+**A7 (ONB2 design stop, written 2026-12-22; proposed, accepted with D-C137 when its pull request is merged).** The person can change the device name in the first-start assistant and on the page Einstellungen (specification ORB-ONB-006). The operation at the root side and the facts from both cards are in [ADR 0014 A9](0014-privileged-system-service.md#amendment-a9-the-device-name-as-a-typed-operation-onb2). This amendment says what the change means for N2, N3, N5 and N8. Nothing is Verified.
+
+**H-1. Where the service takes the name from.** N2 reads `/proc/sys/kernel/hostname`. The service runs with `ProtectHostname=yes`, so that file is a copy from the start of the service (observed on both cards); a restart would show the new name, but a restart signs everybody out ([`AUTH.md`](../AUTH.md#what-changes-for-a-device)). So: **after a successful operation of ADR 0014 A9 the service reads the static name from `/etc/hostname`**, which the system has just written, checks it with the name rule, and uses it in place of the name from its start, until its next start. Nothing is restarted and no unit file changes; sessions and the administration mode stay. A name changed outside Oarfish is seen at the next start of the service, as before.
+
+**H-2. The change waits for its confirmation (N8, ORB-SEC-012).** A new kind `hostname` of the pending change:
+
+1. The page sends the new name with the administration mode. The service refuses while another change waits, while an update runs, and when the broker does not name the operations (ORB-GEN-004: the page then shows the name without "Ändern").
+2. The service writes the pending record (kind, time; **not the name**) and sends `system.hostname_set`. On success it takes the name as in H-1, makes the certificate anew (H-3) and starts **3 minutes**.
+3. A confirmation is a request of a signed-in session with the administration mode over **any path that works now**: an address, or the new name. The service then sends `system.hostname_confirm` and drops the pending record.
+4. Without one, the service sends `system.hostname_revert`, takes the name as in H-1, makes the certificate anew, and leaves the notice "taken back".
+5. **A restart, crash or reboot while it waits:** at its start the service finds the pending record and sends `system.hostname_revert` before any LAN listener opens. When the broker cannot do it (it lost the operations by a rollback of the component set, or it fails), the pending record becomes the notice "could not be taken back" and the page says plainly that the new name stays.
+
+`settings.json` carries the kind only while such a change or its notice exists, in a new schema number; otherwise the service writes the schema it wrote before, which an earlier release still reads (the rule of A6).
+
+**H-3. The certificate (N3).** A new name is a change by the person, and its rollback follows within 3 minutes; the limit of one renewal per 10 minutes would leave a certificate with the wrong name. **A renewal for a name change of H-2 is made at once, outside that limit.** It is bounded by the operation's own limit (6 per hour) and by the one pending change at a time: at most two certificates per change, each two small files. The key stays, so the key fingerprint stays; the certificate fingerprint changes, the browser warns once more, and the notice of N3 appears. The certificate names the new name only; while the change waits, a browser that still uses the old name gets a certificate without it, which is right, because the name no longer points here.
+
+**H-4. The Host check (N5).** It follows the name of H-1 at once. A request under the previous name gets the existing answer `host_rejected` with the addresses that work.
+
+**H-5. The name in the network (N2).** Oarfish still answers no mDNS. Where the system's responder runs (`avahi-daemon` on Raspberry Pi OS), the root side restarts it so that it publishes the new name (ADR 0014 A9.3 item 5). Where none runs (the Ubuntu card), no `<name>.local` exists before or after, the dialog shows addresses only, and nothing is installed (`mdns.install` stays "later"). When another device has the name, the responder publishes another form that the service does not learn; the addresses work, and the 3 minutes protect the person.
+
+**H-6. What the person sees.** Before, one dialog, in simple words: the new name; "Oarfish ist danach unter https://<neu>.local:8484 erreichbar" only where a name works today; the addresses that keep working; "Der Browser warnt einmal neu, der Fingerabdruck des Schlüssels bleibt gleich"; while a Tailscale daemon runs, "Das Gerät heißt dann auch in Ihrem Tailnet so"; and "Bestätigen Sie innerhalb von 3 Minuten, sonst stellt Oarfish den alten Namen wieder her". After: the countdown with one button and the link to the new address, which the page never follows by itself. A person who came by the old name confirms by opening an address or the new name and signing in there; the session by an address is untouched.
+
+**H-7. Tailscale.** The daemon's fixed arguments carry no host name ([ADR 0016 A2](0016-tailscale-plugin.md#amendment-a2-g91-and-g92-as-implemented)), so the node takes the system's name: its name in the tailnet and the tailnet's DNS name follow, also for a daemon Oarfish only uses. Tailnet addresses, the tailnet listeners, the certificate names of A6 T-3 and the setting `tailnet_access` do not change, and a rename calls no Tailscale operation.
+
+**H-8. Other places that show the name.** The Dashboard and the first-start assistant read the same name as H-1 (the metrics answer, member `hostname`), so they change at once. The router's list changes with the next DHCP lease; Oarfish changes no DHCP setting.
+
+**Tests the code brings (class C).** The whole flow against a fake broker: confirm over an address and over the new name; no confirmation; a restart while it waits; a broker without the operations; a broker that fails the revert; the certificate names and the count of renewals in each phase, inside the 10 minutes; a session and its administration mode that survive; the Host check before and after; the settings file in both schemas; no name in any log line, audit entry or error text.
+
+**What only a device can show (class D, both cards; not verified).** The time until the new `.local` name answers on Raspberry Pi OS and that the old one stops; that every address works throughout; the browser's behaviour under the old and the new name; the certificate in each phase; the rollback after 3 minutes, after a restart of the service and after a reboot; the name after a reboot (cloud-init); the node name in the tailnet; that no record holds a name.
