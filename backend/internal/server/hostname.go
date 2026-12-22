@@ -202,14 +202,19 @@ func (d *DeviceName) Set(grant, cid, name string) error {
 }
 
 // Revert sends system.hostname_revert. A root side that keeps no name from
-// before has nothing to bring back: the name is the one from before.
+// before has nothing to bring back: the name is the one from before. cid is the
+// ID of the change, which the audit log keeps. The root side takes an ID for
+// one worker operation only and refuses it a second time, so the call gets its
+// own, and the log line ties the two together.
 func (d *DeviceName) Revert(cid string) error {
 	if !d.available() {
 		return &lanset.NameError{Code: lanset.NameUnavailable}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), d.cfg.Timeout)
 	defer cancel()
-	code := d.cfg.Broker.HostnameRevert(ctx, cid)
+	own := d.cfg.NewID()
+	d.cfg.Log("the device name from before is asked back", "change", cid, "cid", own)
+	code := d.cfg.Broker.HostnameRevert(ctx, own)
 	d.follow()
 	if code != brokerclient.CodeSuccess && code != brokerclient.CodeAlreadyInState {
 		return &lanset.NameError{Code: string(code)}

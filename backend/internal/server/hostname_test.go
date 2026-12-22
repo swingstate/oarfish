@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -47,6 +48,21 @@ type nameBroker struct {
 	// setWrites: a failing set still wrote the name (the worker's end is
 	// not known)
 	setWrites bool
+	// used are the IDs of the worker operations so far: like the real root
+	// side, an ID that comes a second time is refused.
+	used map[string]bool
+}
+
+// use takes the ID of a worker operation, once.
+func (b *nameBroker) use(cid string) bool {
+	if b.used[cid] {
+		return false
+	}
+	if b.used == nil {
+		b.used = map[string]bool{}
+	}
+	b.used[cid] = true
+	return true
 }
 
 func newNameBroker(t *testing.T) *nameBroker {
@@ -68,7 +84,7 @@ func (b *nameBroker) Status(context.Context, string) (brokerclient.Status, broke
 	defer b.mu.Unlock()
 	return brokerclient.Status{Operations: slices.Clone(b.ops)}, brokerclient.CodeSuccess
 }
-func (b *nameBroker) HostnameSet(_ context.Context, name, grant, _ string) (brokerclient.Code, int) {
+func (b *nameBroker) HostnameSet(_ context.Context, name, grant, cid string) (brokerclient.Code, int) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.calls = append(b.calls, "set "+grant)
@@ -92,11 +108,14 @@ func (b *nameBroker) HostnameSet(_ context.Context, name, grant, _ string) (brok
 	if name == b.name() {
 		return brokerclient.CodeAlreadyInState, 0
 	}
+	if !b.use(cid) {
+		return brokerclient.CodeBadRequest, 0
+	}
 	b.kept = b.name()
 	b.write(name)
 	return brokerclient.CodeSuccess, 0
 }
-func (b *nameBroker) HostnameRevert(context.Context, string) brokerclient.Code {
+func (b *nameBroker) HostnameRevert(_ context.Context, cid string) brokerclient.Code {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.calls = append(b.calls, "revert")
@@ -105,6 +124,9 @@ func (b *nameBroker) HostnameRevert(context.Context, string) brokerclient.Code {
 	}
 	if b.kept == "" {
 		return brokerclient.CodeAlreadyInState
+	}
+	if !b.use(cid) {
+		return brokerclient.CodeBadRequest
 	}
 	b.write(b.kept)
 	b.kept = ""
@@ -156,6 +178,7 @@ type nameRig struct {
 	cur     *hostname.Current
 	log     *nameLog
 	changed int
+	ids     int
 	exists  map[string]bool
 }
 
@@ -167,13 +190,17 @@ func newNameRig(t *testing.T) *nameRig {
 		Kernel:  func() string { return nameBefore },
 		Changed: func() { r.changed++ },
 		Exists:  func(p string) bool { return r.exists[p] },
-		NewID:   func() string { return "00000000000000aa" },
+		NewID:   func() string { r.ids++; return fmt.Sprintf("%016x", r.ids) },
 		Log:     r.log.add,
 	})
 	return r
 }
 
-const nameCID = "0123456789abcdef"
+// Each change comes with an ID of its own, as each request does.
+const (
+	nameCID     = "0123456789abcdef"
+	nameNextCID = "0123456789abcdf0"
+)
 
 func nameCode(t *testing.T, err error) string {
 	t.Helper()
@@ -203,8 +230,10 @@ func TestDeviceNameFollowsTheStaticName(t *testing.T) {
 	if r.d.Name() != nameBefore || r.changed != 2 || r.b.name() != nameBefore {
 		t.Fatalf("after revert: %q, %d", r.d.Name(), r.changed)
 	}
-	_ = r.d.Set(testGrant, nameCID, nameNew)
-	if err := r.d.Confirm(nameCID); err != nil {
+	if err := r.d.Set(testGrant, nameNextCID, nameNew); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.d.Confirm(nameNextCID); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.b.list(); !slices.Equal(got, []string{"set " + testGrant, "revert", "set " + testGrant, "confirm"}) {
@@ -298,7 +327,7 @@ func TestDeviceNameSetAfterALostConfirmation(t *testing.T) {
 		t.Fatal("the lost confirmation must be an error")
 	}
 	r.b.confirmCode = ""
-	if err := r.d.Set(testGrant, nameCID, "oarfish-test-b"); err != nil {
+	if err := r.d.Set(testGrant, nameNextCID, "oarfish-test-b"); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.b.list(); !slices.Equal(got, []string{"set " + testGrant, "confirm", "set " + testGrant, "confirm", "set " + testGrant}) {
@@ -312,7 +341,7 @@ func TestDeviceNameSetAfterALostConfirmation(t *testing.T) {
 	r = newNameRig(t)
 	_ = r.d.Set(testGrant, nameCID, nameNew)
 	r.b.confirmCode = brokerclient.CodeTimeout
-	if got := nameCode(t, r.d.Set(testGrant, nameCID, "oarfish-test-b")); got != "hostname_pending" {
+	if got := nameCode(t, r.d.Set(testGrant, nameNextCID, "oarfish-test-b")); got != "hostname_pending" {
 		t.Fatalf("%s", got)
 	}
 	if got := r.b.list(); len(got) != 3 {
