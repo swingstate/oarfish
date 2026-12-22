@@ -105,7 +105,7 @@ All values are CSS custom properties on `:root` in `tokens.css`. The light set i
 
 Colour roles:
 
-- **Surfaces.** `page` is the grey background, `surface` is a card, `surface-soft` is a quiet box inside a card (the four facts of a confirmation); `surface-muted` is a track or a hover; in the dark theme it has the colour of `page` (owner baseline U0), so a track or a hover reads as a recess in a card.
+- **Surfaces.** `page` is the grey background, `surface` is a card, `surface-soft` is a quiet box inside a card (the four facts of a confirmation); `surface-muted` is a track or a hover; in the dark theme it has the colour of `panel` (V3.1 palette 2, black with teal), so a track or a hover reads as a recess in a card. `panel` is the frame around the cards (sidebar); it equals `surface` in the light theme.
 - **Text.** `text`, `text-secondary` and `text-disabled`. All three pass 4.5:1 on every surface. Disabled text is exempt from WCAG, but is held to the same minimum anyway, is derived from `text-secondary` toward the surface (about 1.5:1 weaker in the light theme), differs from `border`, and is never the only cue: a disabled control is a native `disabled` element and the pointer is `not-allowed`. `tokens.test.ts` checks these rules.
 - **Borders.** `border` separates parts and outlines buttons, pills and cards; it is decorative, since their text or icon identifies them. `border-strong` outlines a part that is only found by its edge (input, select) and passes 3:1. A meter has no border: its value stands as text beside it. In forced colours all of them have a system-colour border.
 - **Accent.** One colour, `accent`, for links, the current navigation entry, sparklines and normal meter fills. It is not a status.
@@ -118,38 +118,39 @@ Breakpoints (media queries cannot read custom properties): the shell changes fro
 
 | Token | Light | Dark |
 |---|---|---|
-| `--color-page` | `#f4f7fa` | `#0a1520` |
-| `--color-surface` | `#ffffff` | `#13222f` |
-| `--color-surface-muted` | `#ecf1f5` | `#0a1520` |
-| `--color-surface-soft` | `#f8fafc` | `#1a2c3b` |
-| `--color-backdrop` | `rgb(15 23 32 / 0.36)` | `rgb(0 0 0 / 0.55)` |
-| `--color-text` | `#1b3347` | `#ecf1f5` |
-| `--color-text-secondary` | `#485e70` | `#adb9c4` |
-| `--color-text-disabled` | `#5b6e80` | `#8d9caa` |
-| `--color-border` | `#dfe5eb` | `#26394a` |
-| `--color-border-strong` | `#617485` | `#8797a6` |
-| `--color-accent` | `#006869` | `#68cacb` |
-| `--color-accent-fg` | `#ffffff` | `#0e141b` |
-| `--color-accent-subtle-bg` | `#eafbfa` | `#0f3a40` |
-| `--color-accent-subtle-fg` | `#045050` | `#baf1f0` |
-| `--color-accent-hover` | `#045050` | `#53b8ba` |
-| `--color-focus-ring` | `#0e8a8c` | `#98e4e4` |
-| `--color-logo-ink` | `#1b3347` | `#dfe5eb` |
-| `--color-success-bg` | `#ebfbf3` | `#102f25` |
-| `--color-success-fg` | `#0c6b4d` | `#7ecaa9` |
-| `--color-success-border` | `#1f7a5a` | `#52a986` |
-| `--color-information-bg` | `#f1f7ff` | `#142a44` |
-| `--color-information-fg` | `#1f5b9f` | `#84bbfe` |
-| `--color-information-border` | `#2f6db5` | `#5998e3` |
-| `--color-warning-bg` | `#fff5ea` | `#33250f` |
-| `--color-warning-fg` | `#7e4f02` | `#e5ab66` |
-| `--color-warning-border` | `#9c640d` | `#c48737` |
-| `--color-critical-bg` | `#fef4f3` | `#3d1c1b` |
-| `--color-critical-fg` | `#9e2d28` | `#ff968a` |
-| `--color-critical-border` | `#c8443c` | `#e7685d` |
-| `--color-neutral-bg` | `#ecf1f5` | `#26394a` |
-| `--color-neutral-fg` | `#485e70` | `#cdd5dc` |
-| `--color-neutral-border` | `#617485` | `#8797a6` |
+| `--color-page` | `#f4f7fa` | `#0a0c0e` |
+| `--color-surface` | `#ffffff` | `#191d24` |
+| `--color-panel` | `#ffffff` | `#12151a` |
+| `--color-surface-muted` | `#ecf1f5` | `#12151a` |
+| `--color-surface-soft` | `#f8fafc` | `#12151a` |
+| `--color-backdrop` | `rgb(15 23 32 / 0.36)` | `rgb(0 0 0 / 0.65)` |
+| `--color-text` | `#1b3347` | `#e8ecef` |
+| `--color-text-secondary` | `#485e70` | `#a3abb5` |
+| `--color-text-disabled` | `#5b6e80` | `#8b939e` |
+| `--color-border` | `#dfe5eb` | `#2a2f3a` |
+| `--color-border-strong` | `#617485` | `#8b939e` |
+| `--color-accent` | `#006869` | `#2dd4bf` |
+| `--color-accent-fg` | `#ffffff` | `#0a0c0e` |
+| `--color-accent-subtle-bg` | `#eafbfa` | `#123b3a` |
+| `--color-accent-subtle-fg` | `#045050` | `#5eead4` |
+| `--color-accent-hover` | `#045050` | `#5eead4` |
+| `--color-focus-ring` | `#0e8a8c` | `#5eead4` |
+| `--color-logo-ink` | `#1b3347` | `#e8ecef` |
+| `--color-success-bg` | `#ebfbf3` | `#10352b` |
+| `--color-success-fg` | `#0c6b4d` | `#34d399` |
+| `--color-success-border` | `#1f7a5a` | `#34d399` |
+| `--color-information-bg` | `#f1f7ff` | `#10333d` |
+| `--color-information-fg` | `#1f5b9f` | `#22d3ee` |
+| `--color-information-border` | `#2f6db5` | `#22d3ee` |
+| `--color-warning-bg` | `#fff5ea` | `#3d2f12` |
+| `--color-warning-fg` | `#7e4f02` | `#fbbf24` |
+| `--color-warning-border` | `#9c640d` | `#fbbf24` |
+| `--color-critical-bg` | `#fef4f3` | `#411d29` |
+| `--color-critical-fg` | `#9e2d28` | `#fd8798` |
+| `--color-critical-border` | `#c8443c` | `#fb7185` |
+| `--color-neutral-bg` | `#ecf1f5` | `#252a31` |
+| `--color-neutral-fg` | `#485e70` | `#8b939e` |
+| `--color-neutral-border` | `#617485` | `#8b939e` |
 
 **Spacing**
 
