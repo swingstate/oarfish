@@ -77,7 +77,7 @@ describe('installation and removal of the package (ADR 0016 T2, T9)', () => {
       expect(screen.getByText(fmt(key, { object: 'Tailscale' }))).toBeTruthy();
     }
     expect(screen.getByText(fmt('pkgSource', { distribution: 'debian trixie' }))).toBeTruthy();
-    expect(screen.getByText(fmt('pkgUpgrade', { name: 'iptables', version: '1.8.11' }))).toBeTruthy();
+    expect(screen.getByTestId('pkg-packages').textContent).toContain(fmt('pkgUpgrade', { name: 'iptables', version: '1.8.11' }));
     expect(screen.getByText(fmt('pkgSizes', { download: 37.8, installed: 71.7, free: 2000 }))).toBeTruthy();
     expect(onchanged).not.toHaveBeenCalled();
     await fireEvent.click(screen.getByTestId('pkg-install-confirm'));

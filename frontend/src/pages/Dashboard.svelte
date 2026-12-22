@@ -558,6 +558,11 @@
     .pair {
       grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
     }
+
+    /* A plugin's card stands beside the two of the core, not below them. */
+    .pair:has(> :global(:nth-child(3))) {
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.05fr) minmax(0, 0.8fr);
+    }
   }
 
   .missing {

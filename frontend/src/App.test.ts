@@ -50,8 +50,8 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { level: 1, name: t.deviceTitle })).toBeTruthy();
     expect(await screen.findByText('Raspberry Pi Zero 2 W Rev 1.0')).toBeTruthy();
     expect(screen.getByRole('link', { name: t.navHardware }).getAttribute('aria-current')).toBe('page');
-    // Leaving Dashboard closes its stream: nobody watches, nothing is sampled.
-    expect(FakeEventSource.instances.every((es) => es.closed)).toBe(true);
+    // Leaving Dashboard closes its stream; the page Hardware has its own for the load of the moment.
+    expect(FakeEventSource.instances.filter((es) => !es.closed)).toEqual([FakeEventSource.last]);
 
     await fireEvent.click(screen.getByRole('link', { name: t.navDashboard }));
     expect(await screen.findByRole('heading', { level: 1, name: t.dashboardTitle })).toBeTruthy();
@@ -66,7 +66,7 @@ describe('App', () => {
     );
     render(App);
     expect(await screen.findByRole('heading', { level: 1, name: t.deviceTitle })).toBeTruthy();
-    expect(FakeEventSource.instances).toHaveLength(0); // the device page needs no stream
+    expect(FakeEventSource.instances.length).toBeLessThanOrEqual(1); // one stream for the load of the moment, never two
   });
 });
 

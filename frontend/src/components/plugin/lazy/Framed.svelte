@@ -47,7 +47,7 @@
 
 {#if bare}
   <div class="bare" data-testid="plg-frame-{plugin.id}-{c.point}">
-    <Card id="plg-{plugin.id}-state" {title} icon="chip">
+    <Card id="plg-{plugin.id}-state" {title} icon="puzzle">
       {@render view(3)}
     </Card>
     {#if hasHost}
@@ -57,8 +57,7 @@
     {/if}
   </div>
 {:else}
-  <Card id="plg-{plugin.id}-{c.point.replace('.', '-')}" {title} icon="chip" wide={!card} data-testid="plg-frame-{plugin.id}-{c.point}">
-    <p class="secondary">{fmt('plgFrameLine', { name: pluginName(plugin) })}</p>
+  <Card id="plg-{plugin.id}-{c.point.replace('.', '-')}" {title} icon="puzzle" wide={!card} sub={fmt('plgFrameLine', { name: pluginName(plugin) })} data-testid="plg-frame-{plugin.id}-{c.point}">
     {@render view(3)}
     {@render host()}
   </Card>
@@ -77,10 +76,5 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--grid-gap);
     min-width: 0;
-  }
-
-  .secondary {
-    color: var(--color-text-secondary);
-    font-size: var(--text-sm);
   }
 </style>

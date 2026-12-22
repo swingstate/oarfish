@@ -65,10 +65,38 @@ describe('page "Erweiterungen" (specification 7.2, 7.3)', () => {
     expect(dialog.textContent).not.toContain('raspberry_pi_os');
     expect(dialog.textContent).toContain(t.plgDialogNoPackages);
     expect(dialog.textContent).toContain(t.plgDialogNoEffects);
-    expect(within(dialog).getByTestId('plg-dialog-nohost').textContent).toBe(t.plgDialogNoHost);
+    expect(within(dialog).getByTestId('plg-dialog-host').textContent).toContain(t.plgDialogNoHost);
     expect(dialog.textContent).toContain(t.plgDialogRemovalLine);
     await fireEvent.click(within(dialog).getByTestId('plg-dialog-confirm'));
     await waitFor(() => expect(posts).toEqual([{ id: 'probe', op: 'install' }]));
+  });
+
+  it('says of an extension that installs software later what happens now, and the host facts in plain words', async () => {
+    const { fetchFn } = stub([probeEntry('available')]);
+    const answer = fetchFn.getMockImplementation()!;
+    fetchFn.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (!String(url).startsWith('/api/v1/plugins/detail')) return answer(url, init);
+      const d = probeDetail('available');
+      const preflight = 'a'.repeat(64);
+      return new Response(
+        JSON.stringify({
+          ...d,
+          capabilities: [...d.capabilities, { id: 'package.install:tailscale', reason_key: 'plg.probe.why', granted: false }],
+          host_facts: [
+            { kind: 'unit', ref: 'tailscaled.service', state: 'absent', preflight },
+            { kind: 'firewall_backend', ref: 'ufw', state: 'active', preflight },
+          ],
+        }),
+      );
+    });
+    render(PluginsPage);
+    await fireEvent.click(await screen.findByTestId('plg-install'));
+    const dialog = await screen.findByTestId('plg-install-dialog');
+    expect(dialog.textContent).toContain(fmt('plgDialogLaterPackages', { name: 'Probe' }));
+    expect(dialog.textContent).toContain(fmt('plgDialogLaterEffects', { name: 'Probe' }));
+    expect(dialog.textContent).toContain(t.plgDialogRemovalPackages);
+    // A running service of a firewall is not an active firewall.
+    expect(within(dialog).getByTestId('plg-dialog-host').textContent).toContain('tailscaled.service (nicht vorhanden), UFW (Dienst läuft)');
   });
 
   it('removes with the data by default, and keeps it when the person chooses', async () => {
