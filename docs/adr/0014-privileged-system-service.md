@@ -692,24 +692,72 @@ The reading half is built with F2, as two classes, `files` and `files-transfer`,
 | `system.hostname_revert` | `hostname` | none | M | the core's own, no grant | sets the kept previous name again and drops the record |
 | `system.hostname_confirm` | `broker` | none | L | the core's own, no grant | drops the record of the previous name |
 
-- **The name rule,** one definition (`internal/hostname.Valid`), compiled into the page's check by a shared test vector, the service, the broker and the worker: one DNS label of 1 to 63 characters from `a` to `z`, `0` to `9` and the hyphen, no hyphen at the start or the end, no dot, **not all digits** (such a name reads like a part of an address), **not `localhost`**. Upper case is not accepted at the root side; the page writes what the person types in lower case. The name the device already has is `already_in_state`.
+- **The name rule,** one definition (`internal/hostname.Valid`) for the service, a copy each in the broker and the worker (root programs import nothing of the module), and the page's check; one shared test vector (`internal/hostname/testdata/names.json`) tests all four: one DNS label of 1 to 63 characters from `a` to `z`, `0` to `9` and the hyphen, no hyphen at the start or the end, no dot, **not all digits** (such a name reads like a part of an address), **not `localhost`**. Upper case is not accepted at the root side; the page writes what the person types in lower case. The name the device already has is `already_in_state`.
 - **The kept previous name.** Before the worker starts, the broker reads the static name from `/etc/hostname` (the broker's own running name is a copy from its start and may be old), checks it with the rule, and writes it to `hostname-previous` in its state folder (root, 0600, written atomically). While that file exists, a second `system.hostname_set` is `hostname_pending`. A previous name that does not pass the rule (a system set up with a name of another form) is `hostname_unsupported`: Oarfish could not set it again, so it does not start. `system.hostname_revert` without the file is `already_in_state`. The file is the only place besides the system's own files that holds a name.
 - **Why revert and confirm need no grant.** Revert sets a name the device had minutes ago and takes nothing from the request; the service sends it when the 3 minutes are over, at its start, and the grant of the person may be gone by then. It is the same shape as `tailscale.shields_up` ([ADR 0012 A6](0012-lan-access-https.md#amendment-a6-reachability-through-the-tailnet-g94) T-7).
 - **Limits.** One worker of the class at a time; `system.hostname_set` at most 6 times per hour and not within 30 s of the last one; the worker ends after 60 s at the latest.
-- **Codes.** `success`, `already_in_state`, `hostname_invalid`, `hostname_pending`, `hostname_unsupported` (the system's interface is missing or the previous name cannot be kept), `hostname_failed` (the system refused or the name read afterwards is not the one asked for), and the existing `rate_limited`, `busy`, `grant_required`, `bad_request`, `internal`. No answer and no error text carries a name.
+- **Codes.** `success`, `already_in_state`, `hostname_invalid`, `hostname_pending`, `hostname_unsupported` (the system's interface is missing or the previous name cannot be kept), `hostname_failed` (the system refused or the name read afterwards is not the one asked for), and the existing `rate_limited`, `busy`, `admin_required`, `bad_request`, `internal`. No answer and no error text carries a name.
 - **A plugin never gets them:** they are core operations and have no capability (ADR 0015 P4).
 
 **A9.3 The class `hostname` and what the worker does.** The vector of `systemd-run` is the one of the class `tailscale` (root, no capability, `ProtectSystem=strict`, `PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`, `ReadOnlyPaths=/run`, 60 s, 64M) with two differences: the one other program it may execute is `/usr/bin/hostnamectl`, and `ReadWritePaths=` also names the single file `/etc/hosts`. `ProtectHostname=yes` stays: the worker never sets the name itself.
 
+```worker-argv hostname
+--unit=oarfish-op-hostname.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=yes
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ReadWritePaths=/etc/hosts
+--property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
+--property=ExecPaths=/usr/bin/hostnamectl
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=64M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+hostname
+```
+
 1. Check the name with the rule again. Refuse when `/usr/bin/hostnamectl` is missing (`hostname_unsupported`).
 2. Run `/usr/bin/hostnamectl --no-ask-password hostname <name>`: a fixed argument list with the checked name as its last element, no shell, an empty environment except `LC_ALL=C`, no standard input, output discarded, 20 s. `systemd-hostnamed` writes `/etc/hostname` and sets the running name; root needs no polkit question. The pretty name is not set.
 3. Read `/etc/hostname` again; it must be the name asked for, otherwise `hostname_failed` (specification 7.4: the state is read again).
-4. `/etc/hosts`: when exactly one line starts with `127.0.1.1` and carries the previous name as a whole word, that word is replaced by the new name, in place, with one write and a sync, in a file of at most 64 KiB. Any other form of the file is left alone and the result says `hosts: unchanged`. No other line is touched. *Why in place:* replacing the file needs write access to the whole of `/etc`. *What an interruption can leave:* a short file; the write is one call of a few hundred bytes, and the content is in memory of the worker until the sync returned. cloud-init does not rewrite the file on these cards (no `manage_etc_hosts`).
-5. The broker then asks systemd to restart the responder when it runs: `systemctl try-restart avahi-daemon.service`, one more fixed shape of the broker's one program; it does nothing where the unit is not active or does not exist. A failure of this step does not fail the operation; the result says `mdns: restarted`, `not_active` or `failed`.
+4. `/etc/hosts`: when exactly one line starts with `127.0.1.1` and carries the previous name as a whole word, that word is replaced by the new name, in place, with one write and a sync, in a file of at most 64 KiB. Any other form of the file is left alone; the name is set either way. No other line is touched. *Why in place:* replacing the file needs write access to the whole of `/etc`. *What an interruption can leave:* a short file; the write is one call of a few hundred bytes, and the content is in memory of the worker until the sync returned. cloud-init does not rewrite the file on these cards (no `manage_etc_hosts`).
+5. The broker then restarts the responder when it runs: it reads the state of `avahi-daemon.service` and, only when that is active, runs the existing restart shape of its one program for that fixed unit. A failure of this step does not fail the operation; the broker's journal line says `mdns=restarted`, `not_active` or `failed`.
 
 Alternatives: *the broker runs `hostnamectl` itself* (a second program in the broker, whose rule is one program, ADR 0011 B2); *writing `/etc/hostname` and calling `sethostname`* (the worker would need `CAP_SYS_ADMIN` and its own way around `ProtectHostname`, and it would bypass the system's interface); *`raspi-config`* (a board tool, not on Ubuntu; platform principle); *leaving `/etc/hosts` alone* (the name would not resolve on the device on both cards, A9.1); *a unit file change that takes `ProtectHostname=yes` from the service* (two-step rule, and the service still would not learn the moment of the change).
 
-**A9.4 Audit and record (S10).** The operations record of the broker and the audit file of the service name the operation, the fixed target `system/hostname`, the result code and the correlation id. **Neither the old nor the new name is ever written** to a record, a journal line, an error text or a result that is kept; the request file holds the new name until the worker has read it and is then removed, as for every worker.
+**A9.4 Audit and record (S10).** The operations record of the broker and the audit file of the service name the operation, the fixed target `system/hostname`, the result code and the correlation id. **Neither the old nor the new name is ever written** to a record, a journal line, an error text or a result that is kept; the request file holds the new name while the worker runs, and the broker removes it when the operation has ended.
 
 **A9.5 Threats.**
 
@@ -718,7 +766,7 @@ Alternatives: *the broker runs `hostnamectl` itself* (a second program in the br
 | A name with a space, a quote, a semicolon, a control character or a line break | The rule allows 37 characters; the name is one argument element and never passes a shell |
 | An over-long name or one with other letters | Length and alphabet of the rule, at four places |
 | A name another device in the network has | The system's responder publishes another form (`<name>-2.local`), which Oarfish does not learn (ADR 0012 N2); every address keeps working, the dialog names them, and without a confirmation the previous name comes back |
-| A request without the administration mode, or from a plugin | `grant_required`; no capability exists for a plugin |
+| A request without the administration mode, or from a plugin | `admin_required`; the member `plugin` is not part of the request, so a request that names one is `bad_request` |
 | A core that is taken over | It can set a valid name 6 times per hour and revert; it cannot choose a path, a program or another file |
 | A rename while an update or a reboot runs | The service refuses while an update is active; a reboot while a change waits ends it by the rollback at the next start |
 | An interrupted write of the record or of `/etc/hosts` | The record is written atomically before anything changes; `/etc/hosts` as in A9.3 item 4 |

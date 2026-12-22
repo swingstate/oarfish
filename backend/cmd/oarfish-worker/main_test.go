@@ -59,7 +59,7 @@ func TestProbeWritesTheResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The same line is the golden text of the broker's test (decodeResult).
-	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":7,"worker_version":"worker-7"}` + "\n"
+	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":8,"worker_version":"worker-8"}` + "\n"
 	if string(got) != want {
 		t.Fatalf("result %q, want %q", got, want)
 	}
@@ -191,6 +191,7 @@ func TestNewestRequestWithoutResult(t *testing.T) {
 var programCalls = map[string]string{
 	"tailscale.go": "exec.CommandContext(ctx, v.program,",
 	"system.go":    "exec.CommandContext(ctx, path, args...)",
+	"hostname.go":  "exec.CommandContext(ctx, program, args...)",
 }
 
 // The program is standard library only and reads neither a flag nor the
@@ -212,9 +213,10 @@ func TestStandardLibraryOnly(t *testing.T) {
 			}
 		}
 	}
-	// Two files run another program, each in exactly one place: tailscale.go
+	// Three files run another program, each in exactly one place: tailscale.go
 	// the vendor's program of the vendor value (ADR 0016 T2), system.go the
-	// package tools that packages.go names (class packages).
+	// package tools that packages.go names (class packages), hostname.go the
+	// system's program for the device name (ADR 0014 A9.3).
 	files, _ := filepath.Glob("*.go")
 	for _, name := range files {
 		if strings.HasSuffix(name, "_test.go") {

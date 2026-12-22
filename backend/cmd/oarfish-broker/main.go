@@ -41,7 +41,7 @@ const (
 	// binary, changed by hand with the code, and never the release version or
 	// the commit: the broker's bytes must not depend on either (D-C80 applied
 	// to the broker, D-C89).
-	buildID = "broker-4"
+	buildID = "broker-5"
 
 	// softMemoryLimit is the Go runtime's soft limit (B8). MemoryMax= of the
 	// unit is not enforced where the memory controller is absent (ADR 0010
@@ -91,6 +91,8 @@ type options struct {
 
 	systemctlPath  string
 	systemdRunPath string
+	// hostnameFile is the file of the system's static name (ONB2).
+	hostnameFile string
 	// runner starts systemctl; nil means runProgram. Only tests set it.
 	runner    func(path string, deadline time.Duration, args []string) (runResult, error)
 	updateDir string
@@ -142,6 +144,7 @@ func productionOptions() options {
 		now:             time.Now,
 		systemctlPath:   systemctlPath,
 		systemdRunPath:  systemdRunPath,
+		hostnameFile:    staticHostnameFile,
 		updateDir:       updateDir,
 		policy:          newCorePolicy,
 		grantsDir:       grantsDir,

@@ -38,6 +38,8 @@ type broker struct {
 	files   map[string]*[]time.Time
 	filesOf map[string]string
 	classes map[string]bool // worker classes with a start of this broker in progress (TR1b-2)
+	// hostnames are the accepted starts of system.hostname_set in the last hour (ONB2).
+	hostnames []time.Time
 
 	// pluginMu serializes the plugin operations: the registry and the units
 	// of plugins change one operation at a time. ledgerMu does the same for
@@ -94,6 +96,8 @@ func (b *broker) respond(c Caller, line []byte) []byte {
 		a = b.operationStatus(c, req)
 	case isFilesOp(req.Op):
 		a = b.filesOp(c, req) // writes its own lines of the record
+	case isHostnameOp(req.Op):
+		a = b.hostnameOp(c, req) // writes its own lines of the record
 	case isWorkerOp(req.Op):
 		a = b.workerOp(c, req) // writes its own lines of the record
 	}

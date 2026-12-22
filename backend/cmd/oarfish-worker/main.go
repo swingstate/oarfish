@@ -9,7 +9,8 @@
 // (TR1b-2) and host.probe (G8.2, the preflight of ADR 0015 P10 H4 on the
 // diagnostic object of the ledger), the two operations of class tailscale
 // (G9.1, tailscale.go), the three of class packages for Tailscale (G9.2,
-// packages.go) and the four that read files (F2, files.go). The operations of
+// packages.go), the four that read files (F2, files.go) and the two of class
+// hostname that set the device name (ONB2, hostname.go). The operations of
 // the other classes come later.
 //
 // The locations are constants, and the program reads neither a flag nor the
@@ -36,8 +37,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 7
-	workerVersion    = "worker-7"
+	catalogueVersion = 8
+	workerVersion    = "worker-8"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -65,9 +66,9 @@ const (
 
 // members are the names a request file may carry.
 var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields",
-	"root", "path", "after", "hidden"}
+	"root", "path", "after", "hidden", "name"}
 
-var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer}
+var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classHostname}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
@@ -76,7 +77,8 @@ var operations = map[string]string{"worker.probe": "hostread", "host.probe": "ho
 	"tailscale.up": "tailscale", "tailscale.down": "tailscale", "tailscale.logout": "tailscale",
 	"tailscale.adopt": "tailscale", "tailscale.shields_down": "tailscale", "tailscale.shields_up": "tailscale", "tailscale.purge": "packages",
 	"tailscale.plan": "packages", "tailscale.install": "packages", "tailscale.remove": "packages",
-	opFilesRoots: classFiles, opFilesList: classFiles, opFilesView: classFiles, opFilesRead: classTransfer}
+	opFilesRoots: classFiles, opFilesList: classFiles, opFilesView: classFiles, opFilesRead: classTransfer,
+	opHostnameSet: classHostname, opHostnameRevert: classHostname}
 
 func main() {
 	os.Exit(run(os.Args[1:], stateDir, hostProbeMarker, productionVendor, productionPackages, time.Now, os.Stderr))
@@ -126,6 +128,9 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case "tailscale.plan", "tailscale.install", "tailscale.remove", "tailscale.purge":
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		runPackages(pkg, req, &res)
+	case opHostnameSet, opHostnameRevert:
+		refusal := names.setName(req.Name)
+		res.Refusal = &refusal
 	case opFilesRoots, opFilesList, opFilesView, opFilesRead:
 		debug.SetMemoryLimit(filesMemLimit)
 		refusal, roots := filesRequest(filesFrom(), req, streamOut)
@@ -209,6 +214,8 @@ type request struct {
 	Path          string `json:"path,omitempty"`
 	After         string `json:"after,omitempty"`
 	Hidden        bool   `json:"hidden,omitempty"`
+	// Name: the device name to set (system.hostname_set, .hostname_revert).
+	Name string `json:"name,omitempty"`
 }
 
 // result is the file of the worker. The members are fixed per operation:
@@ -313,7 +320,10 @@ func readRequest(path, cid string) (request, time.Time, error) {
 		r.Op == "tailscale.shields_down" || r.Op == "tailscale.shields_up"
 	shields := r.Op == "tailscale.login_start" || r.Op == "tailscale.up"
 	withPath := r.Op == opFilesList || r.Op == opFilesView || r.Op == opFilesRead
+	named := r.Op == opHostnameSet || r.Op == opHostnameRevert
 	switch {
+	case (r.Name != "") != named:
+		return request{}, time.Time{}, errNoRequest
 	case (r.Root != "") != withPath, r.Path != "" && !withPath, (r.After != "" || r.Hidden) && r.Op != opFilesList:
 		return request{}, time.Time{}, errNoRequest
 	case (r.Shields != "") != shields, shields && r.Shields != shieldsUp && r.Shields != shieldsDown:

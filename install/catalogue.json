@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 7,
+  "catalogue_version": 8,
   "operations": [
     {
       "name": "worker.probe",
@@ -224,6 +224,27 @@
       "class": "files-transfer",
       "risk": "L",
       "proof": "session"
+    },
+    {
+      "name": "system.hostname_set",
+      "version": 1,
+      "class": "hostname",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "system.hostname_revert",
+      "version": 1,
+      "class": "hostname",
+      "risk": "M",
+      "proof": "core"
+    },
+    {
+      "name": "system.hostname_confirm",
+      "version": 1,
+      "class": "broker",
+      "risk": "L",
+      "proof": "core"
     }
   ]
 }

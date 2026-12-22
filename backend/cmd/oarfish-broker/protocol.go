@@ -109,6 +109,12 @@ var opKeys = map[string][]string{
 	opFilesList:  {"v", "op", "correlation_id", "root", "path", "after", "hidden"},
 	opFilesView:  {"v", "op", "correlation_id", "root", "path"},
 	opFilesRead:  {"v", "op", "correlation_id", "root", "path"},
+
+	// The device name (ADR 0014 A9): the new name, checked by the operation;
+	// revert and confirm take nothing.
+	opHostnameSet:     {"v", "op", "correlation_id", "grant", "name"},
+	opHostnameRevert:  {"v", "op", "correlation_id"},
+	opHostnameConfirm: {"v", "op", "correlation_id"},
 }
 
 // optionalPlugin are the operations that may carry the member plugin besides
@@ -196,6 +202,8 @@ type request struct {
 	Path   string
 	After  string
 	Hidden bool
+	// Name: system.hostname_set.
+	Name string
 }
 
 // readRequest reads one newline-terminated request of at most maxRequestBytes
@@ -338,6 +346,13 @@ func decodeRequest(line []byte) (request, error) {
 			*f.dst = *s
 		}
 	}
+	if raw, has := m["name"]; has {
+		var n *string
+		if json.Unmarshal(raw, &n) != nil || n == nil || len(*n) > 255 {
+			return request{}, errMalformed
+		}
+		r.Name = *n
+	}
 	if raw, has := m["hidden"]; has {
 		var h *bool
 		if json.Unmarshal(raw, &h) != nil || h == nil {
@@ -390,7 +405,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 		switch key {
 		case "v", "op", "unit", "correlation_id", "grant", "password", "new_password",
 			"plugin", "capabilities", "action", "preflight", "plan", "operation",
-			"root", "path", "after", "hidden":
+			"root", "path", "after", "hidden", "name":
 		default:
 			return nil, errMalformed
 		}
@@ -518,6 +533,12 @@ const (
 	codeFilesDirectoryTooLarge code = "files_directory_too_large"
 	codeFilesReadFailed        code = "files_read_failed"
 	codeFilesClientGone        code = "files_client_gone"
+
+	// The device name (ADR 0014 A9; ONB2).
+	codeHostnameInvalid     code = "hostname_invalid"     // the name does not pass the rule
+	codeHostnamePending     code = "hostname_pending"     // a change waits for its confirmation
+	codeHostnameUnsupported code = "hostname_unsupported" // no interface of the system, or a name that cannot be kept
+	codeHostnameFailed      code = "hostname_failed"      // the system refused, or the name read afterwards is another
 )
 
 // allCodes is every code the broker can answer.
@@ -539,6 +560,7 @@ var allCodes = []code{
 	codeFilesRootUnknown, codeFilesRootMissing, codeFilesPathInvalid, codeFilesBlocked, codeFilesNotFound,
 	codeFilesNotADirectory, codeFilesNotAFile, codeFilesNotText, codeFilesTooLarge, codeFilesDirectoryTooLarge,
 	codeFilesReadFailed, codeFilesClientGone,
+	codeHostnameInvalid, codeHostnamePending, codeHostnameUnsupported, codeHostnameFailed,
 }
 
 // answer is the reply to every request except status. State is a word of the
