@@ -1,7 +1,8 @@
 // The page Speicher (task ST1, ORB-STO-001 to -003, the low-capacity part of
 // -004; docs/UI.md, "Storage page"): file systems with device, type, size and
 // use, the boot medium, the marks, the other mounts by kind, the warning,
-// both languages, the empty and failed states. Read-only.
+// both languages, the empty and failed states. Read-only: the root side cannot
+// manage drives here. The managed page is in StorageManaged.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/svelte';
 import Storage from './Storage.svelte';
@@ -12,6 +13,7 @@ import { setLang } from '../lib/lang.svelte';
 import { piZero2W } from '../lib/device.fixtures';
 import { nearlyFullStorage, otherMounts, piMetrics, piSnapshot, usbStick } from '../lib/metrics.fixtures';
 import { capacityLevel, storageCriticalPercent, storageRelevantPercent } from '../lib/storage';
+import { overview } from '../lib/drives.fixtures';
 import type { Device } from '../lib/device';
 import type { MetricsResponse } from '../lib/metrics';
 
@@ -27,6 +29,7 @@ function serve(body: MetricsResponse | null, device: Device | null = piZero2W): 
     'fetch',
     vi.fn(async (url: string) => {
       if (url === '/api/v1/device') return device ? new Response(JSON.stringify(device)) : new Response('{}', { status: 503 });
+      if (url === '/api/v1/storage') return new Response(JSON.stringify(overview(null)));
       if (body === null) throw new TypeError('offline');
       return new Response(JSON.stringify(body));
     }),

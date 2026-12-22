@@ -121,6 +121,18 @@ export interface Snapshot {
   routing?: Routing;
   /** Task ST1, missing before it: the other mounts of the page Speicher. */
   mounts?: OtherMount[];
+  /** Task ST2, missing before it: the arrays of the kernel. */
+  arrays?: ArrayState[];
+}
+
+/** An array of the kernel (task ST2). Sync is what it copies or checks now, '' when idle. */
+export interface ArrayState {
+  name: string;
+  volume: string;
+  state: string;
+  degraded: number;
+  sync: string;
+  sync_percent: number | null;
 }
 
 export type AlertLevel = 'critical' | 'relevant' | 'informational';
@@ -212,6 +224,10 @@ function isOtherMount(v: unknown): v is OtherMount {
   );
 }
 
+function isArrayState(v: unknown): v is ArrayState {
+  return isObject(v) && isStr(v.name) && isStr(v.volume) && isStr(v.state) && isNum(v.degraded) && isStr(v.sync) && isNumOrNull(v.sync_percent);
+}
+
 function isInterface(v: unknown): v is NetworkInterface {
   return (
     isObject(v) &&
@@ -282,7 +298,8 @@ export function isSnapshot(v: unknown): v is Snapshot {
     Array.isArray(v.network) &&
     v.network.every(isInterface) &&
     (v.routing === undefined || isRouting(v.routing)) &&
-    (v.mounts === undefined || (Array.isArray(v.mounts) && v.mounts.every(isOtherMount)))
+    (v.mounts === undefined || (Array.isArray(v.mounts) && v.mounts.every(isOtherMount))) &&
+    (v.arrays === undefined || (Array.isArray(v.arrays) && v.arrays.every(isArrayState)))
   );
 }
 
