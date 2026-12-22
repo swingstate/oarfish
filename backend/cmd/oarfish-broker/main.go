@@ -41,7 +41,7 @@ const (
 	// binary, changed by hand with the code, and never the release version or
 	// the commit: the broker's bytes must not depend on either (D-C80 applied
 	// to the broker, D-C89).
-	buildID = "broker-3"
+	buildID = "broker-4"
 
 	// softMemoryLimit is the Go runtime's soft limit (B8). MemoryMax= of the
 	// unit is not enforced where the memory controller is absent (ADR 0010

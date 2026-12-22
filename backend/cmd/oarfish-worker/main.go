@@ -2,13 +2,15 @@
 // privilege broker starts it as a transient systemd unit with the class as the
 // only argument, `oarfish-worker <class>`, inside the sandbox of that class. It
 // has no socket and no protocol: it reads the request file the broker wrote
-// before the start and writes one result file. It writes no other file.
+// before the start and writes one result file. It writes no other file. The
+// file operations send content over a socket that systemd opened for them.
 //
 // It carries two diagnostic operations of class hostread: worker.probe
 // (TR1b-2) and host.probe (G8.2, the preflight of ADR 0015 P10 H4 on the
 // diagnostic object of the ledger), the two operations of class tailscale
-// (G9.1, tailscale.go) and the three of class packages for Tailscale (G9.2,
-// packages.go). The operations of the other classes come later.
+// (G9.1, tailscale.go), the three of class packages for Tailscale (G9.2,
+// packages.go) and the four that read files (F2, files.go). The operations of
+// the other classes come later.
 //
 // The locations are constants, and the program reads neither a flag nor the
 // environment: nothing in how it runs comes from a request. It is standard
@@ -24,6 +26,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"syscall"
 	"time"
@@ -33,8 +36,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 6
-	workerVersion    = "worker-6"
+	catalogueVersion = 7
+	workerVersion    = "worker-7"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -61,9 +64,10 @@ const (
 )
 
 // members are the names a request file may carry.
-var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields"}
+var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields",
+	"root", "path", "after", "hidden"}
 
-var classes = []string{"packages", "hostread", "netread", "tailscale"}
+var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
@@ -71,7 +75,8 @@ var operations = map[string]string{"worker.probe": "hostread", "host.probe": "ho
 	"tailscale.status": "tailscale", "tailscale.use": "tailscale", "tailscale.login_start": "tailscale",
 	"tailscale.up": "tailscale", "tailscale.down": "tailscale", "tailscale.logout": "tailscale",
 	"tailscale.adopt": "tailscale", "tailscale.shields_down": "tailscale", "tailscale.shields_up": "tailscale", "tailscale.purge": "packages",
-	"tailscale.plan": "packages", "tailscale.install": "packages", "tailscale.remove": "packages"}
+	"tailscale.plan": "packages", "tailscale.install": "packages", "tailscale.remove": "packages",
+	opFilesRoots: classFiles, opFilesList: classFiles, opFilesView: classFiles, opFilesRead: classTransfer}
 
 func main() {
 	os.Exit(run(os.Args[1:], stateDir, hostProbeMarker, productionVendor, productionPackages, time.Now, os.Stderr))
@@ -121,6 +126,13 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case "tailscale.plan", "tailscale.install", "tailscale.remove", "tailscale.purge":
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		runPackages(pkg, req, &res)
+	case opFilesRoots, opFilesList, opFilesView, opFilesRead:
+		debug.SetMemoryLimit(filesMemLimit)
+		refusal, roots := filesRequest(filesFrom(), req, streamOut)
+		res.Refusal = &refusal
+		if req.Op == opFilesRoots {
+			res.Roots = &roots
+		}
 	}
 	if err := writeResult(filepath.Join(dir, resultsOut), res); err != nil {
 		fmt.Fprintln(stderr, "oarfish-worker: result not written")
@@ -128,6 +140,13 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	}
 	return exitOK
 }
+
+// filesFrom and streamOut are the file system and the stream of the file
+// operations. Only tests replace them.
+var (
+	filesFrom = productionFiles
+	streamOut = inheritedStream
+)
 
 // productionPackages is the system of the device.
 var productionPackages = packageHost{stateDir: stateDir, updateDir: updateDir, run: runSystem,
@@ -174,7 +193,8 @@ func phaseWriter(dir, cid string) func(string) {
 
 // request is the file of the broker. Action belongs to host.probe only, Managed
 // to it and to login_start, up, down, logout, shields_down and shields_up; Preflight to host.probe, tailscale.use, .install and .remove; Plan to
-// tailscale.install; Shields (the kept shield, up or down) to login_start and up.
+// tailscale.install; Shields (the kept shield, up or down) to login_start and up;
+// Root, Path, After and Hidden to the file operations.
 type request struct {
 	V             int    `json:"v"`
 	Op            string `json:"op"`
@@ -185,13 +205,17 @@ type request struct {
 	Managed       *bool  `json:"managed,omitempty"`
 	Plan          string `json:"plan,omitempty"`
 	Shields       string `json:"shields,omitempty"`
+	Root          string `json:"root,omitempty"`
+	Path          string `json:"path,omitempty"`
+	After         string `json:"after,omitempty"`
+	Hidden        bool   `json:"hidden,omitempty"`
 }
 
 // result is the file of the worker. The members are fixed per operation:
 // host.probe adds refusal and host_state, tailscale.use adds refusal,
 // tailscale.status adds refusal and, when it refused nothing, tailscale;
 // the package operations add refusal, and tailscale.plan adds plan when it
-// refused nothing.
+// refused nothing. The file operations add refusal, and files.roots adds roots.
 type result struct {
 	V                int              `json:"v"`
 	CorrelationID    string           `json:"correlation_id"`
@@ -204,6 +228,7 @@ type result struct {
 	HostState        *string          `json:"host_state,omitempty"`
 	Tailscale        *tailscaleStatus `json:"tailscale,omitempty"`
 	Plan             *packagePlan     `json:"plan,omitempty"`
+	Roots            *[]string        `json:"roots,omitempty"`
 }
 
 var errNoRequest = errors.New("no request")
@@ -287,7 +312,10 @@ func readRequest(path, cid string) (request, time.Time, error) {
 	control := r.Op == "tailscale.login_start" || r.Op == "tailscale.up" || r.Op == "tailscale.down" || r.Op == "tailscale.logout" ||
 		r.Op == "tailscale.shields_down" || r.Op == "tailscale.shields_up"
 	shields := r.Op == "tailscale.login_start" || r.Op == "tailscale.up"
+	withPath := r.Op == opFilesList || r.Op == opFilesView || r.Op == opFilesRead
 	switch {
+	case (r.Root != "") != withPath, r.Path != "" && !withPath, (r.After != "" || r.Hidden) && r.Op != opFilesList:
+		return request{}, time.Time{}, errNoRequest
 	case (r.Shields != "") != shields, shields && r.Shields != shieldsUp && r.Shields != shieldsDown:
 		return request{}, time.Time{}, errNoRequest
 	case (r.Action != "") != probe, (r.Managed != nil) != (probe || control),

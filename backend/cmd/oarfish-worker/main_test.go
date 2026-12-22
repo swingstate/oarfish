@@ -59,7 +59,7 @@ func TestProbeWritesTheResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The same line is the golden text of the broker's test (decodeResult).
-	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":6,"worker_version":"worker-6"}` + "\n"
+	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":7,"worker_version":"worker-7"}` + "\n"
 	if string(got) != want {
 		t.Fatalf("result %q, want %q", got, want)
 	}
@@ -80,7 +80,8 @@ func TestExitCodes(t *testing.T) {
 	}{
 		{nil, exitUsage},
 		{[]string{"hostread", "extra"}, exitUsage},
-		{[]string{"files"}, exitUnknownClass},
+		{[]string{"containers"}, exitUnknownClass},
+		{[]string{"files"}, exitNoRequest},
 		{[]string{""}, exitUnknownClass},
 		{[]string{"HOSTREAD"}, exitUnknownClass},
 		{[]string{"hostread"}, exitNoRequest}, // no request in the folder

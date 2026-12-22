@@ -81,7 +81,7 @@ func (m *Manager) Close() {
 	m.reader.close()
 }
 
-// MainPID reads the main process of a plugin's unit, oarfish-plugin-<id>.service
-// (the third read shape, ADR 0015 A5). It is 0 and ErrNoMainPID when the unit
+// MainPID reads the main process of a plugin's unit, oarfish-plugin-<id>.service,
+// or of a worker of Files (the third read shape, ADR 0015 A5, ADR 0017 F-6). It is 0 and ErrNoMainPID when the unit
 // does not run.
 func (m *Manager) MainPID(unit string) (int, error) { return m.reader.mainPID(unit) }

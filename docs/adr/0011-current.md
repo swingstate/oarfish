@@ -135,7 +135,7 @@ The service reads units itself, not through the broker (R1; the recorded excepti
 
 ## 8. Error codes
 
-Closed set of the broker (`protocol.go`, `TestCodesMatchTheDocument`), 50 codes:
+Closed set of the broker (`protocol.go`, `TestCodesMatchTheDocument`), 73 codes:
 
 - Success: `success`, `accepted`
 - Request and policy: `bad_request`, `busy`, `rate_limited`
@@ -149,6 +149,7 @@ Closed set of the broker (`protocol.go`, `TestCodesMatchTheDocument`), 50 codes:
 - Tailscale (ADR 0016 T2, G9.1): `tailscale_not_installed`, `tailscale_daemon_unreachable`, `tailscale_output_invalid`, `tailscale_cli_failed`
 - Sign-in and control of Tailscale (ADR 0016 T2, G9.2): `tailscale_state`, `tailscale_login_url_invalid`
 - Package operations (ADR 0016 T2, G9.2): `os_busy`, `package_source_unknown`, `source_unreachable`, `package_key_mismatch`, `not_enough_space`, `plan_changed`, `package_install_failed`, `partial`, `operation_not_found`
+- Files (ADR 0017 F-5, F2): `files_root_unknown`, `files_root_missing`, `files_path_invalid`, `files_blocked`, `files_not_found`, `files_not_a_directory`, `files_not_a_file`, `files_not_text`, `files_too_large`, `files_directory_too_large`, `files_read_failed`, `files_client_gone`
 - Other: `internal`
 
 `internal` is also what a refusal by the policy for a non-core caller would answer (not reachable through the socket today), a failed `show`, an unreadable shape, an unusable verifier and a boot clock that cannot be read. `rate_limited` is the rate window of service operations and the password limiter. The client's own `unavailable` is not a broker code. A code of another kind of operation, or any unknown word, becomes `internal` in the client.

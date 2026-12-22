@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 6,
+  "catalogue_version": 7,
   "operations": [
     {
       "name": "worker.probe",
@@ -196,6 +196,34 @@
       "class": "tailscale",
       "risk": "L",
       "proof": "core"
+    },
+    {
+      "name": "files.roots",
+      "version": 1,
+      "class": "files",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "files.list",
+      "version": 1,
+      "class": "files",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "files.view",
+      "version": 1,
+      "class": "files",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "files.read",
+      "version": 1,
+      "class": "files-transfer",
+      "risk": "L",
+      "proof": "session"
     }
   ]
 }

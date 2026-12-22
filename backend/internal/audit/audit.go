@@ -122,6 +122,12 @@ const (
 	TailscaleConnected    Action = "tailscale_connected"
 	TailscaleDisconnected Action = "tailscale_disconnected"
 	TailscaleLoggedOut    Action = "tailscale_logged_out"
+	// Files (ADR 0017 F-9; F2), target files/<root id>, never a name or a path.
+	// A listing and a view are aggregated; a download that was started has an
+	// entry of its own, one that was refused is aggregated.
+	FilesListed     Action = "files_listed"
+	FilesViewed     Action = "files_viewed"
+	FilesDownloaded Action = "files_downloaded"
 )
 
 // Target is what the action was about. The set is closed.
@@ -163,6 +169,9 @@ const (
 	// TargetPlugins is the target of a refused request on the routes of
 	// /api/v1/plugins (G8.3); an entry about one plugin has plugin/<id>.
 	TargetPlugins Target = "plugins"
+	// TargetFiles is the target of a request on the routes of /api/v1/files
+	// that names no root; an access to a root has files/<root id> (F2).
+	TargetFiles Target = "files"
 )
 
 // Result is the outcome. The set is closed.
@@ -263,7 +272,50 @@ const (
 	PluginInactive       Result = "plugin_inactive"
 	CapabilityNotGranted Result = "capability_not_granted"
 	PlatformNotAllowed   Result = "platform_not_allowed"
+	// The refusals and ends of an access to files (ADR 0017 F-5, F2).
+	FilesRootUnknown       Result = "files_root_unknown"
+	FilesRootMissing       Result = "files_root_missing"
+	FilesPathInvalid       Result = "files_path_invalid"
+	FilesBlocked           Result = "files_blocked"
+	FilesNotFound          Result = "files_not_found"
+	FilesNotADirectory     Result = "files_not_a_directory"
+	FilesNotAFile          Result = "files_not_a_file"
+	FilesNotText           Result = "files_not_text"
+	FilesTooLarge          Result = "files_too_large"
+	FilesDirectoryTooLarge Result = "files_directory_too_large"
+	FilesReadFailed        Result = "files_read_failed"
+	FilesClientGone        Result = "files_client_gone"
 )
+
+// filesResults are the results that only files has.
+var filesResults = map[Result]bool{FilesRootUnknown: true, FilesRootMissing: true, FilesPathInvalid: true, FilesBlocked: true,
+	FilesNotFound: true, FilesNotADirectory: true, FilesNotAFile: true, FilesNotText: true, FilesTooLarge: true,
+	FilesDirectoryTooLarge: true, FilesReadFailed: true, FilesClientGone: true}
+
+// FilesResult maps the code an access to files ended with to a result.
+func FilesResult(code string) Result {
+	r := Result(code)
+	switch {
+	case filesResults[r], r == Success, r == Busy, r == RateLimited, r == Timeout, r == Unavailable:
+		return r
+	}
+	return Failed
+}
+
+// FilesRoots are the ids of the roots of ADR 0017 F-1. internal/files has a
+// test that keeps its table equal to this list.
+var FilesRoots = []string{"home", "media", "mnt", "srv"}
+
+// FilesTarget is files/<root id>, or files for a root that is not in the table:
+// what a request named is never recorded.
+func FilesTarget(root string) Target {
+	if !slices.Contains(FilesRoots, root) {
+		return TargetFiles
+	}
+	return Target(filesPrefix + root)
+}
+
+const filesPrefix = "files/"
 
 // PluginResult maps the code a plugin operation ended with (a broker code of
 // G8.2, or the service's own unavailable) to a result. bad_request, internal
@@ -380,11 +432,12 @@ var (
 		PluginInstalled: true, PluginApproved: true, PluginRevoked: true, PluginActivated: true,
 		PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
 		HostUseConfirmed: true, TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
-		TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true}
-	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true}
+		TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true,
+		FilesListed: true, FilesViewed: true, FilesDownloaded: true}
+	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, FilesListed: true, FilesViewed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
-		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true,
+		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true,
 		TargetSettingsLAN: true, TargetSettingsCertificate: true, TargetSettingsUpdateNotice: true, TargetSettingsTailnet: true}
 	results = map[Result]bool{Success: true, InvalidCredentials: true, InvalidSetupToken: true, RateLimited: true,
 		WrongPassword: true, PolicyRejected: true, Failed: true, HostRejected: true, OriginRejected: true, CSRFFailed: true,
@@ -484,6 +537,9 @@ func (e Event) validTarget() bool {
 		return validHostTarget(e.Target)
 	case pluginActions[e.Action]:
 		return validPluginTarget(e.Target)
+	case filesActions[e.Action]:
+		root, ok := strings.CutPrefix(string(e.Target), filesPrefix)
+		return e.Target == TargetFiles || ok && slices.Contains(FilesRoots, root)
 	}
 	return targets[e.Target] || validUpdateTarget(e.Target) || validServiceTarget(e.Target)
 }
@@ -493,8 +549,19 @@ var pluginActions = map[Action]bool{PluginInstalled: true, PluginApproved: true,
 	TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
 	TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true}
 
+var filesActions = map[Action]bool{FilesListed: true, FilesViewed: true, FilesDownloaded: true}
+
+// aggregated says whether the event is counted per minute. A download is
+// counted only when it was refused: its end keeps an entry of its own.
+func (e Event) aggregated() bool {
+	if e.Action == FilesDownloaded {
+		return e.Result != Success && e.Result != FilesReadFailed && e.Result != FilesClientGone
+	}
+	return aggregated[e.Action]
+}
+
 func (e Event) validate() error {
-	if !actions[e.Action] || !e.validTarget() || !results[e.Result] ||
+	if !actions[e.Action] || !e.validTarget() || !results[e.Result] && !filesResults[e.Result] ||
 		!userPattern.MatchString(e.User) || !correlationPattern.MatchString(e.CorrelationID) ||
 		(e.Plugin != "" && !pluginIDPattern.MatchString(e.Plugin)) {
 		return ErrInvalidEvent
@@ -632,7 +699,7 @@ func (l *Log) record(e Event) bool {
 	if l.closed {
 		return false
 	}
-	if aggregated[e.Action] {
+	if e.aggregated() {
 		l.aggregateLocked(en)
 		return true
 	}
@@ -647,7 +714,7 @@ func (l *Log) record(e Event) bool {
 // (Failures) and reported to the journal without data, like any failed write.
 // An aggregated action is refused (it would not be written now).
 func (l *Log) RecordDurable(e Event) bool {
-	if aggregated[e.Action] {
+	if e.aggregated() {
 		l.mu.Lock()
 		l.dropped++
 		l.mu.Unlock()

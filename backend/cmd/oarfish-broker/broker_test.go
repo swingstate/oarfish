@@ -654,12 +654,12 @@ func TestJournalLine(t *testing.T) {
 func TestStatus(t *testing.T) {
 	tb := newTestBroker(t, &fakeSys{})
 	out := string(tb.respond(Caller{UID: testUID}, []byte(`{"v":1,"op":"status","correlation_id":"`+testCID+`"}`)))
-	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-3","power_requested":false,"busy":false,"catalogue_version":6,` +
+	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-4","power_requested":false,"busy":false,"catalogue_version":7,` +
 		`"operations":["worker.probe","host.probe","host.ledger","plugin.list","plugin.install","plugin.grant","plugin.revoke","plugin.activate",` +
 		`"plugin.deactivate","plugin.remove","plugin.purge","plugin.run","plugin.stop","plugin.stop_all","tailscale.status","tailscale.use",` +
 		`"tailscale.plan","tailscale.install","tailscale.remove","op.status",` +
 		`"tailscale.login_start","tailscale.up","tailscale.down","tailscale.logout",` +
-		`"tailscale.adopt","tailscale.purge","tailscale.shields_down","tailscale.shields_up"],"plugins_disabled":false}` + "\n"
+		`"tailscale.adopt","tailscale.purge","tailscale.shields_down","tailscale.shields_up","files.roots","files.list","files.view","files.read"],"plugins_disabled":false}` + "\n"
 	if out != want {
 		t.Fatalf("status = %s, want %s", out, want)
 	}
@@ -785,6 +785,20 @@ func TestEveryCodeIsReached(t *testing.T) {
 		}
 	}
 	note(pkgRig(t).ask(t, statusOfOperation(testCID))) // operation_not_found
+	// Files (F2): the broker's own refusals, and those of the worker, which go
+	// to the service on the stream and to the broker in the result file.
+	note(newRig(t).ask(t, listLine("etc", "")))      // files_root_unknown
+	note(newRig(t).ask(t, listLine("home", "../x"))) // files_path_invalid
+	for op, codes := range filesRefusals {
+		o, _ := lookupOp(op)
+		for _, c := range codes {
+			res, err := decodeResult([]byte(filesResult(op, o.Class, testCID, string(c), "")), testCID, op, o.Class)
+			if err != nil {
+				t.Errorf("%s: the refusal %s is not taken", op, c)
+			}
+			note(answer{Code: code(res.Refusal)})
+		}
+	}
 	for _, c := range allCodes {
 		if !reached[c] {
 			t.Errorf("code %s is not reached", c)
