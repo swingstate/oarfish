@@ -152,6 +152,7 @@ describe('Setup page', () => {
 
     routes['POST /api/v1/setup'] = () => json(200, signedIn);
     await fill();
+    await fireEvent.click(await screen.findByRole('button', { name: t.onbSkip }));
     expect(await screen.findByTestId('dashboard')).toBeTruthy();
   });
 
@@ -173,6 +174,7 @@ describe('Setup page', () => {
     await type(t.passwordLabel, sentinelPassword);
     await type(t.passwordRepeatLabel, sentinelPassword);
     await fireEvent.submit(input(t.setupTokenLabel).form!);
+    await fireEvent.click(await screen.findByRole('button', { name: t.onbSkip }));
     expect(await screen.findByTestId('dashboard')).toBeTruthy();
     expect(body('POST /api/v1/setup').setup_token).toBe(linkToken);
     expect(calls.every((c) => !c.key.includes(linkToken))).toBe(true);

@@ -53,6 +53,7 @@ frontend/src/
   pages/Dashboard.svelte        Dashboard, built on the components
   pages/Device.svelte      Gerät, built on the components
   pages/Setup.svelte       Einrichten: first start with the setup token (G5.1), also from the setup link (TR1c-1)
+  pages/Onboarding.svelte  steps 2 to 5 of the first start, read-only (ONB1); step 1 is Setup
   pages/Login.svelte       Anmelden (G5.1)
   pages/Account.svelte     Konto: change the password (G5.1), reached from the user menu
   pages/Update.svelte      Update: versions, check, apply, progress and result (G6.8)
@@ -260,6 +261,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `UserMenu` | The signed-in user in the shell: a native `details` whose `summary` is the user name; inside, the link to Konto and the Abmelden button. | `username`, `accountHref`, `current`, `onLogout`, `busy` | The summary's accessible name is "Benutzermenü: <name>". Opened with Enter or Space. Not a live region. |
 | `FormField` | Label, optional help, input and the field's own error, tied together with `for`, `aria-describedby` and `aria-invalid`. | `id`, `label`, `value` (bindable), `type` (`text`, `password`), `autocomplete`, `help`, `error`, `disabled`, `input` (bindable element) | Always `autocapitalize="off"` and `spellcheck="false"`. An error adds a 2 px critical border and the error text below the field, never colour alone. |
 | `FormMessage` | The message area of a form. | `tone`, `testid` | `role="alert"` for `critical` (announced at once), `role="status"` otherwise. A new error is a new node, so the same sentence is announced again. |
+| `StepLine` | The five steps of the first start above the card's title (ONB1). | `label`, `steps` (names), `current` (index) | An ordered list; the current step has `aria-current="step"`, weight and a thicker bar, so it is not shown by colour alone. Not interactive. |
 | `PageHeader` | The header strip of a page: the one `h1`, an optional small aside (the connection indicator), the user menu, and below it the update notice. | `title`, `aside`, `holdFocus` | Not sticky. After a page change the focus goes to the `h1`, which gets `tabindex="-1"` only then. Below 40rem the title is on its own line. |
 | `Card` | A labelled section with a heading (`<id>-heading`), an icon and a body. | `id`, `title`, `icon`, `stale`, `wide`, `tile` (a tile of the Dashboard: smaller heading) | `stale`: the body is dimmed to `--opacity-stale` (contrast is tested at that opacity, including the tinted alerts) and the header shows the Veraltet badge. Every card of Dashboard, the alerts card included, uses it. |
 | `Badge` | A short status word. | `tone` (`neutral`, `success`, `information`, `warning`, `critical`), `icon` | The text is the meaning; the icon and colour only support it. |
@@ -351,6 +353,7 @@ The app shows nothing of the dashboard until `GET /api/v1/session` has answered 
 | Setup required | Einrichten: setup code with the command `sudo cat /var/lib/oarfish/setup-token`, user name, password twice; a read-only section "Erreichbarkeit" names how this page is reached: on a page opened over loopback the loopback address and, when the LAN is on (`/healthz`, member `lan`), the LAN addresses, with the SSH tunnel sentence; on a page opened from the local network the address it was opened at (`lib/reach.ts`, ADR 0012 N7 item 5). There is no binding choice. Focus starts on the first field, or on the user name when the token came with the setup link: `#/setup?token=<hex>` fills the field and is taken out of the address bar at once (ADR 0012 N4, `lib/setupLink.ts`). | "names the command for the token, says that Oarfish listens on this device only, and has accessible fields" |
 | Setup rule broken | The broken rule in the message area and at the field, the field marked invalid and focused, both password fields cleared. Nothing is sent. | "checks the rules before sending and names the broken one" |
 | Setup token wrong | "Der Einrichtungscode stimmt nicht. …", focus on the setup code. | "shows the server answer for a wrong token, then sets up and opens the app" |
+| First start, steps 2 to 5 | After the account is created in this browser, one flow with the step line Konto, Erreichbarkeit, Gerät, Erweiterungen, Fertig (ORB-ONB-001). Erreichbarkeit: the LAN addresses and the certificate fingerprint while LAN access is on (`GET /api/v1/settings`), otherwise "this device only"; a link to Einstellungen, no switch. Gerät: the device name (`GET /api/v1/metrics`, shown, not changed), model, operating system and support tier with its sentence (`GET /api/v1/device`); a link to Hardware. Erweiterungen: the plugins that fit this device with summary and state (`GET /api/v1/plugins?fresh=1`); nothing is installed there. Each step says when it is loading or cannot be read, and never blocks the next. "Zurück" and "Weiter" between steps 2 to 4, "Überspringen" or a link leaves. The new step's heading gets the focus. Nothing is kept: a reload, a later sign-in or another browser does not show the flow. | `Onboarding.test.ts` |
 | Login | Anmelden: user name (`autocomplete="username"`), password (`current-password`); focus on the user name. | "has labelled fields with the right autocomplete and the focus on the user name" |
 | Login failed | One sentence for a wrong user name and a wrong password; the password is cleared, the user name kept, focus on the password. | "gives the same sentence for a wrong user name and a wrong password, and clears the password" |
 | Rate limited | "Zu viele Versuche. Warten Sie 8 Sekunden …" ("eine Sekunde" for one, minutes from two minutes on). | "shows the wait time when rate limited" |
@@ -945,7 +948,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `sessionLoading` | Sitzung wird geprüft … | Checking the session … |
 | `sessionError` | Oarfish ist nicht erreichbar. | Oarfish cannot be reached. |
 | `setupTitle` | Oarfish einrichten | Set up Oarfish |
-| `setupIntro` | Legen Sie das Administratorkonto an. Ohne dieses Konto zeigt Oarfish keine Daten des Geräts. | Create the administrator account. Without it, Oarfish shows no data of the device. |
+| `setupIntro` | Legen Sie das Administratorkonto an. | Create the administrator account. |
 | `setupTokenLabel` | Einrichtungscode | Setup code |
 | `setupTokenHelp` | Nur wer Zugang zum Gerät hat, kann ihn lesen. Zeigen Sie ihn dort mit diesem Befehl an: | Only someone with access to the device can read it. Show it there with this command: |
 | `setupTokenCommand` | sudo cat /var/lib/oarfish/setup-token | sudo cat /var/lib/oarfish/setup-token |
@@ -960,6 +963,31 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `passwordRepeatLabel` | Passwort wiederholen | Repeat the password |
 | `setupSubmit` | Konto anlegen | Create account |
 | `setupWorking` | Konto wird angelegt … | Creating the account … |
+| `onbStepsLabel` | Schritte | Steps |
+| `onbStepAccount` | Konto | Account |
+| `onbStepAccess` | Erreichbarkeit | Access |
+| `onbStepDevice` | Gerät | Device |
+| `onbStepPlugins` | Erweiterungen | Extensions |
+| `onbStepDone` | Fertig | Done |
+| `onbLanOn` | Im lokalen Netz erreichbar unter: | Reachable in the local network at: |
+| `onbLanOnNoAddress` | Der Zugriff im lokalen Netz ist eingeschaltet, aber keine Adresse ist aktiv. | Access in the local network is on, but no address is active. |
+| `onbLanOff` | Oarfish ist nur auf diesem Gerät erreichbar. | Oarfish is reachable on this device only. |
+| `onbFingerprint` | Fingerabdruck des Zertifikats (SHA-256) | Certificate fingerprint (SHA-256) |
+| `onbWarning` | Der Browser warnt, weil das Gerät sein Zertifikat selbst erstellt hat. | The browser warns because the device created its certificate itself. |
+| `onbSettingsLink` | Ändern in den Einstellungen | Change in Settings |
+| `onbDeviceName` | Gerätename | Device name |
+| `onbModel` | Modell | Model |
+| `onbOs` | Betriebssystem | Operating system |
+| `onbSupport` | Unterstützung | Support |
+| `onbHardwareLink` | Details unter Hardware | Details under Hardware |
+| `onbPluginsLink` | Zu den Erweiterungen | Go to Extensions |
+| `onbDoneTitle` | Oarfish ist eingerichtet | Oarfish is set up |
+| `onbToDashboard` | Zum Dashboard | Go to Dashboard |
+| `onbBack` | Zurück | Back |
+| `onbNext` | Weiter | Next |
+| `onbSkip` | Überspringen | Skip |
+| `onbLoading` | Wird geladen … | Loading … |
+| `onbError` | Diese Angaben sind gerade nicht lesbar. | This information cannot be read right now. |
 | `loginTitle` | Anmelden | Sign in |
 | `loginIntro` | Melden Sie sich mit dem Administratorkonto an. | Sign in with the administrator account. |
 | `loginSubmit` | Anmelden | Sign in |

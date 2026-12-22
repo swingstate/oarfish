@@ -4,8 +4,10 @@
   import FormMessage from '../components/FormMessage.svelte';
   import Icon from '../components/Icon.svelte';
   import PageHeader from '../components/PageHeader.svelte';
+  import StepLine from '../components/StepLine.svelte';
   import { errorText, type ErrorField } from '../lib/authErrors';
   import { t } from '../lib/i18n';
+  import { onboardingSteps } from '../lib/onboardingSteps';
   import { lanAddresses, overLoopback, reachText } from '../lib/reach';
   import { passwordProblem, setup, usernamePattern, type SessionInfo } from '../lib/session';
 
@@ -79,6 +81,7 @@
 </script>
 
 <div data-testid="setup">
+  <StepLine label={t.onbStepsLabel} steps={onboardingSteps()} current={0} />
   <PageHeader title={t.setupTitle} />
   <div class="stack">
     <p>{t.setupIntro}</p>

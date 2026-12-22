@@ -44,7 +44,7 @@ On the device (or through SSH) read the token:
 sudo cat /var/lib/oarfish/setup-token
 ```
 
-Then open the GUI (through the SSH tunnel of [`INSTALL.md`](INSTALL.md#first-start-and-opening-the-gui)), paste the token, choose a user name and a password. The setup page also says, read-only, how it was reached: on loopback the loopback address, the LAN addresses while the LAN is on, and the SSH tunnel; from the LAN the address it was opened at (ADR 0012 N7 item 5); there is no binding choice yet. After the setup the token file is deleted and the browser is signed in. The installer's final message names the same command while no account exists.
+Then open the GUI (through the SSH tunnel of [`INSTALL.md`](INSTALL.md#first-start-and-opening-the-gui)), paste the token, choose a user name and a password. The setup page also says, read-only, how it was reached: on loopback the loopback address, the LAN addresses while the LAN is on, and the SSH tunnel; from the LAN the address it was opened at (ADR 0012 N7 item 5); there is no binding choice yet. After the setup the token file is deleted and the browser is signed in. The installer's final message names the same command while no account exists. After the account is created, the same browser shows the remaining steps of the first start once, read-only: reachability, device name and platform, optional plugins ([`UI.md`](UI.md#access-states-gate-g51)).
 
 The token is compared in constant time, accepts surrounding white space and upper-case hex (it is copied by hand), and is replaced at every restart while no account exists. A stale token file is removed at start when an account exists. Losing the file is harmless: restart the service and a new one is written.
 
