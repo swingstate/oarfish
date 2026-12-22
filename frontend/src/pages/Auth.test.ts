@@ -76,13 +76,12 @@ describe('session gate', () => {
 });
 
 describe('Setup page', () => {
-  it('names the command for the token, says that Oarfish listens on this device only, and has accessible fields', async () => {
+  it('names the command for the token and has accessible fields', async () => {
     serve({ 'GET /api/v1/session': () => json(200, setupRequired) });
     render(App);
     await screen.findByTestId('setup');
     expect(screen.getByRole('heading', { level: 1, name: t.setupTitle })).toBeTruthy();
     expect(screen.getByTestId('setup-command').textContent).toBe('sudo cat /var/lib/oarfish/setup-token');
-    expect(screen.getByTestId('setup-binding').textContent).toBe(t.setupBinding);
     expect(screen.queryByRole('radio')).toBeNull(); // no binding choice yet
     const expectations: [string, string, string][] = [
       [t.setupTokenLabel, 'text', 'off'],

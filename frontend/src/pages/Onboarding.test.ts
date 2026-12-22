@@ -10,8 +10,7 @@ import { overviewOf, probeEntry } from '../lib/plugins.fixtures';
 import { forgetPlugins } from '../lib/plugins.svelte';
 import { forgetSession } from '../lib/session';
 import { loginRequired, setupRequired, signedIn } from '../lib/session.fixtures';
-import { colonHex } from '../lib/settings';
-import { certHex, lanOff, lanOn, lanOnFromLan } from '../lib/settings.fixtures';
+import { lanOff, lanOn, lanOnFromLan } from '../lib/settings.fixtures';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -93,7 +92,6 @@ describe('first start', () => {
     expect(current()).toBe(t.onbStepAccess);
     expect(screen.queryByRole('button', { name: t.onbBack })).toBeNull();
     await waitFor(() => expect(screen.getByTestId('onb-access').textContent).toContain('https://192.0.2.7:8484'));
-    expect(screen.getByTestId('onb-fingerprint').textContent).toBe(colonHex(certHex));
 
     await click(t.onbNext);
     await waitFor(() => expect(document.activeElement).toBe(heading(t.onbStepDevice)));
@@ -116,12 +114,10 @@ describe('first start', () => {
     expect(screen.queryByTestId('onboarding')).toBeNull();
   });
 
-  it('says "this device only" without a fingerprint while LAN access is off', async () => {
+  it('says "this device only" while LAN access is off', async () => {
     serve({ settings: () => json(200, lanOff) });
     await createAccount();
     await waitFor(() => expect(screen.getByTestId('onb-access').textContent).toBe(t.onbLanOff));
-    expect(screen.queryByTestId('onb-fingerprint')).toBeNull();
-    expect(screen.queryByText(t.onbWarning)).toBeNull();
   });
 
   it('shows the addresses when the page was opened from the local network', async () => {

@@ -353,10 +353,10 @@ The app shows nothing of the dashboard until `GET /api/v1/session` has answered 
 |---|---|---|
 | Checking the session | `AuthShell` with "Sitzung wird geprüft …"; no navigation, no request for device data, no stream. | `Auth.test.ts` "shows nothing of the dashboard before the session state is known" |
 | Oarfish unreachable | "Oarfish ist nicht erreichbar." with the hint and "Erneut versuchen". | "says so when Oarfish cannot be reached, and tries again" |
-| Setup required | Einrichten: setup code with the command `sudo cat /var/lib/oarfish/setup-token`, user name, password twice; a read-only section "Erreichbarkeit" names how this page is reached: on a page opened over loopback the loopback address and, when the LAN is on (`/healthz`, member `lan`), the LAN addresses, with the SSH tunnel sentence; on a page opened from the local network the address it was opened at (`lib/reach.ts`, ADR 0012 N7 item 5). There is no binding choice. Focus starts on the first field, or on the user name when the token came with the setup link: `#/setup?token=<hex>` fills the field and is taken out of the address bar at once (ADR 0012 N4, `lib/setupLink.ts`). | "names the command for the token, says that Oarfish listens on this device only, and has accessible fields" |
+| Setup required | Einrichten: setup code with the command `sudo cat /var/lib/oarfish/setup-token`, user name, password twice. It says nothing about reachability; the next step does (owner, 2026-12-22). Focus starts on the first field, or on the user name when the token came with the setup link: `#/setup?token=<hex>` fills the field and is taken out of the address bar at once (ADR 0012 N4, `lib/setupLink.ts`). | "names the command for the token and has accessible fields" |
 | Setup rule broken | The broken rule in the message area and at the field, the field marked invalid and focused, both password fields cleared. Nothing is sent. | "checks the rules before sending and names the broken one" |
 | Setup token wrong | "Der Einrichtungscode stimmt nicht. …", focus on the setup code. | "shows the server answer for a wrong token, then sets up and opens the app" |
-| First start, steps 2 to 5 | After the account is created in this browser, one flow with the step line Konto, Erreichbarkeit, Gerät, Erweiterungen, Fertig (ORB-ONB-001). Erreichbarkeit: the LAN addresses and the certificate fingerprint while LAN access is on (`GET /api/v1/settings`), otherwise "this device only"; a link to Einstellungen, no switch. Gerät: the device name (`GET /api/v1/metrics`, shown, not changed), model, operating system and support tier with its sentence (`GET /api/v1/device`); a link to Hardware. Erweiterungen: the plugins that fit this device with summary and state (`GET /api/v1/plugins?fresh=1`); nothing is installed there. Each step says when it is loading or cannot be read, and never blocks the next. "Zurück" and "Weiter" between steps 2 to 4, "Überspringen" or a link leaves. The new step's heading gets the focus. Nothing is kept: a reload, a later sign-in or another browser does not show the flow. | `Onboarding.test.ts` |
+| First start, steps 2 to 5 | After the account is created in this browser, one flow with the step line Konto, Erreichbarkeit, Hardware, Erweiterungen, Fertig (ORB-ONB-001). Erreichbarkeit: the LAN addresses while LAN access is on (`GET /api/v1/settings`), otherwise "this device only"; a link to Einstellungen, no switch. Hardware: the device name (`GET /api/v1/metrics`, shown, not changed), model, operating system and support tier with its sentence (`GET /api/v1/device`); a link to Hardware. Erweiterungen: the plugins that fit this device with summary and state (`GET /api/v1/plugins?fresh=1`); nothing is installed there. Each step says when it is loading or cannot be read, and never blocks the next. "Zurück" and "Weiter" between steps 2 to 4, "Überspringen" or a link leaves. The new step's heading gets the focus. Nothing is kept: a reload, a later sign-in or another browser does not show the flow. | `Onboarding.test.ts` |
 | Login | Anmelden: user name (`autocomplete="username"`), password (`current-password`); focus on the user name. | "has labelled fields with the right autocomplete and the focus on the user name" |
 | Login failed | One sentence for a wrong user name and a wrong password; the password is cleared, the user name kept, focus on the password. | "gives the same sentence for a wrong user name and a wrong password, and clears the password" |
 | Rate limited | "Zu viele Versuche. Warten Sie 8 Sekunden …" ("eine Sekunde" for one, minutes from two minutes on). | "shows the wait time when rate limited" |
@@ -894,8 +894,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `sparkMemory` | Belegter Arbeitsspeicher der letzten Minuten, zuletzt {value} | Memory in use over the last minutes, now {value} |
 | `sparkTemperature` | Temperatur der letzten Minuten, zuletzt {value} | Temperature over the last minutes, now {value} |
 | `sparkNoData` | Noch kein Verlauf | No history yet |
-| `deviceLoading` | Geräteinformationen werden geladen … | Loading device information … |
-| `deviceError` | Die Geräteinformationen konnten nicht geladen werden. | The device information could not be loaded. |
+| `deviceLoading` | Hardwareinformationen werden geladen … | Loading hardware information … |
+| `deviceError` | Die Hardwareinformationen konnten nicht geladen werden. | The hardware information could not be loaded. |
 | `deviceErrorHint` | Prüfen Sie, ob Oarfish auf dem Gerät läuft, und laden Sie die Seite noch einmal. | Check that Oarfish is running on the device, then reload the page. |
 | `deviceReload` | Erneut laden | Reload |
 | `hostHeading` | Host | Host |
@@ -954,12 +954,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `setupTitle` | Oarfish einrichten | Set up Oarfish |
 | `setupIntro` | Legen Sie das Administratorkonto an. | Create the administrator account. |
 | `setupTokenLabel` | Einrichtungscode | Setup code |
-| `setupTokenHelp` | Nur wer Zugang zum Gerät hat, kann ihn lesen. Zeigen Sie ihn dort mit diesem Befehl an: | Only someone with access to the device can read it. Show it there with this command: |
+| `setupTokenHelp` | Auf dem Gerät mit diesem Befehl anzeigen: | Show it on the device with this command: |
 | `setupTokenCommand` | sudo cat /var/lib/oarfish/setup-token | sudo cat /var/lib/oarfish/setup-token |
-| `setupBindingHeading` | Erreichbarkeit | Reachability |
-| `setupBinding` | Oarfish ist nur auf diesem Gerät erreichbar (Loopback, 127.0.0.1). Von einem anderen Rechner aus nutzen Sie einen SSH-Tunnel. | Oarfish can only be reached on this device (loopback, 127.0.0.1). From another computer, use an SSH tunnel. |
-| `setupBindingLan` | Oarfish ist auf diesem Gerät (Loopback, 127.0.0.1) und im lokalen Netz erreichbar: {addresses}. Von einem anderen Rechner aus öffnen Sie eine dieser Adressen. Ein SSH-Tunnel geht ebenfalls. | Oarfish can be reached on this device (loopback, 127.0.0.1) and in the local network at {addresses}. From another computer, open one of these addresses. An SSH tunnel works as well. |
-| `setupBindingOnLan` | Sie haben Oarfish unter {address} geöffnet. Die Verbindung ist mit dem Zertifikat dieses Geräts verschlüsselt. | You opened Oarfish at {address}. The connection is encrypted with the certificate of this device. |
 | `usernameLabel` | Benutzername | User name |
 | `usernameHelp` | 1 bis 32 Zeichen: Kleinbuchstaben, Ziffern, Punkt, Bindestrich und Unterstrich. | 1 to 32 characters: lower-case letters, digits, dot, hyphen and underscore. |
 | `passwordLabel` | Passwort | Password |
@@ -970,14 +966,12 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `onbStepsLabel` | Schritte | Steps |
 | `onbStepAccount` | Konto | Account |
 | `onbStepAccess` | Erreichbarkeit | Access |
-| `onbStepDevice` | Gerät | Device |
+| `onbStepDevice` | Hardware | Hardware |
 | `onbStepPlugins` | Erweiterungen | Extensions |
 | `onbStepDone` | Fertig | Done |
 | `onbLanOn` | Im lokalen Netz erreichbar unter: | Reachable in the local network at: |
 | `onbLanOnNoAddress` | Der Zugriff im lokalen Netz ist eingeschaltet, aber keine Adresse ist aktiv. | Access in the local network is on, but no address is active. |
 | `onbLanOff` | Oarfish ist nur auf diesem Gerät erreichbar. | Oarfish is reachable on this device only. |
-| `onbFingerprint` | Fingerabdruck des Zertifikats (SHA-256) | Certificate fingerprint (SHA-256) |
-| `onbWarning` | Der Browser warnt, weil das Gerät sein Zertifikat selbst erstellt hat. | The browser warns because the device created its certificate itself. |
 | `onbSettingsLink` | Ändern in den Einstellungen | Change in Settings |
 | `onbDeviceName` | Gerätename | Device name |
 | `onbModel` | Modell | Model |

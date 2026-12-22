@@ -2,13 +2,11 @@
   import { onMount, tick, untrack } from 'svelte';
   import FormField from '../components/FormField.svelte';
   import FormMessage from '../components/FormMessage.svelte';
-  import Icon from '../components/Icon.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import StepLine from '../components/StepLine.svelte';
   import { errorText, type ErrorField } from '../lib/authErrors';
   import { t } from '../lib/i18n';
   import { onboardingSteps } from '../lib/onboardingSteps';
-  import { lanAddresses, overLoopback, reachText } from '../lib/reach';
   import { passwordProblem, setup, usernamePattern, type SessionInfo } from '../lib/session';
 
   interface Props {
@@ -29,11 +27,8 @@
   let userInput: HTMLInputElement | undefined = $state();
   let passwordInput: HTMLInputElement | undefined = $state();
 
-  let lan = $state<string[]>([]);
-
   onMount(() => {
     (token === '' ? tokenInput : userInput)?.focus();
-    if (overLoopback()) void lanAddresses().then((a) => (lan = a));
   });
 
   // Checks the server repeats; here they give a specific answer at once.
@@ -124,10 +119,6 @@
       <FormField id="setup-repeat" type="password" label={t.passwordRepeatLabel} autocomplete="new-password" bind:value={repeat} disabled={busy} />
       <div><button type="submit" class="primary" disabled={busy}>{busy ? t.setupWorking : t.setupSubmit}</button></div>
     </form>
-    <section class="binding" aria-labelledby="setup-binding-heading">
-      <h2 id="setup-binding-heading"><Icon name="lock" /> {t.setupBindingHeading}</h2>
-      <p data-testid="setup-binding">{reachText(lan)}</p>
-    </section>
   </div>
 </div>
 
@@ -137,17 +128,5 @@
     padding: var(--space-2) var(--space-3);
     background: var(--color-surface-muted);
     border-radius: var(--radius-md);
-  }
-
-  .binding h2 {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-size: var(--text-lg);
-    margin-bottom: var(--space-1);
-  }
-
-  .binding p {
-    color: var(--color-text-secondary);
   }
 </style>

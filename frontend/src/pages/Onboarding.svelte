@@ -10,7 +10,7 @@
   import { onboardingSteps } from '../lib/onboardingSteps';
   import { loadPlugins, pluginName, ptext, type PluginsOverview } from '../lib/plugins.svelte';
   import { requestRouteFocus } from '../lib/routeFocus';
-  import { colonHex, fetchSettings, lanUrl, type SettingsView } from '../lib/settings';
+  import { fetchSettings, lanUrl, type SettingsView } from '../lib/settings';
   import { tierTone } from '../lib/ui';
 
   // Steps 2 to 5 of the first start (ORB-ONB-001). Step 1 is the page Setup.
@@ -75,13 +75,6 @@
               <p>{t.onbLanOnNoAddress}</p>
             {/if}
           </div>
-          {#if settings.cert_sha256}
-            <div>
-              <p class="label">{t.onbFingerprint}</p>
-              <code class="fingerprint" data-testid="onb-fingerprint">{colonHex(settings.cert_sha256)}</code>
-            </div>
-            <p class="secondary">{t.onbWarning}</p>
-          {/if}
         {/if}
       {:else}
         {@render pending(settings)}
@@ -157,14 +150,8 @@
     overflow-wrap: anywhere;
   }
 
-  .label,
   .secondary {
     color: var(--color-text-secondary);
-  }
-
-  .fingerprint {
-    display: block;
-    font-size: var(--text-sm);
   }
 
   .support {
