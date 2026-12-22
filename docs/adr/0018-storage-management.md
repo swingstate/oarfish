@@ -1,25 +1,25 @@
 # ADR 0018: Storage management: drives, formatting, mounting and RAID 1 as typed operations that can never open the system drive
 
-- Status: **Proposed** (2026-12-22, design stop ST2.0). Nothing of it is built, nothing is Verified.
-- The owner's scope, given in chat on 2026-12-22: a page to manage the two NVMe drives of the Raspberry Pi 5, with formatting, and RAID 1 from two drives on. Both belong to the first step, not to a later one.
+- Status: **Accepted** (2026-12-22, design stop ST2.0; D-C138, [amendment A1](#amendment-a1-owner-decisions), accepted by the merge of its pull request). Nothing of it is built, nothing is Verified.
+- The owner's scope, given in chat on 2026-12-22: a page to manage the two NVMe drives of the Raspberry Pi 5, with formatting, and RAID 1 from two drives on. Both belong to the first step, not to a later one. The function is universal: it works with whatever drives a device has, and nothing in it is made for these two drives, this board or one system.
 - Rests on [ADR 0008](0008-dashboard-metrics.md) (page Speicher, task ST1), [ADR 0014](0014-privileged-system-service.md) (S1 to S4, S7, S10, A4, A9) and [ADR 0017](0017-files.md) (F-1 to F-3: the root `mnt`). Written against `main` at `4a999bb` (catalogue version 8).
-- This step changes documents only: this file and one row of [`ROADMAP.md`](../ROADMAP.md). No drive was written, mounted or changed.
+- This step changes documents only: this file, [`ROADMAP.md`](../ROADMAP.md) and, with the owner's decision, the specification, [`DECISIONS.md`](../DECISIONS.md) and a pointer in ADR 0014. No drive was written, mounted or changed.
 
 Labels as in ADR 0017: **Fact** (code or an accepted document), **Device observation** (class D, read-only), **Documentation** (listed in [Sources](#sources-read-on-2026-12-22)), **Assumption** (checked by the spike of ST-9). Everything without a label is a proposal.
 
 ## Read this first
 
-1. **The specification excludes this today.** Section 4.3 lists mounting, formatting and partitioning as not in the MVP, and ORB-STO-005 says that the MVP offers them not at all or read-only. Building it is a change of the baseline and needs the owner's decision ([question 1](#open-questions-for-the-owner)).
+1. **The specification excluded this until D-C138.** Section 4.3 listed mounting, formatting and partitioning as not in the MVP, and ORB-STO-005 said that the MVP offers them not at all or read-only. The owner changed this baseline (A1).
 2. **Section 5.3 conflicts with formatting.** It allows a storage change only with a way back. Formatting has none. The proposal is one named exception with stronger protection (ST-10), not a quiet reading of the rule.
 3. **Both NVMe drives are empty** (**Device observation**): no partition table, no file system, and zeros in all four samples of 16 MiB of each. A step with mounting alone would have nothing to mount, so formatting has to be in the first step.
-4. **The two drives cannot be told apart by model or size.** They are the same product with the same capacity. The page names them by their slot, and the root side checks the identity of the drive again before it writes.
-5. **RAID 1 works on the Ubuntu card with what is installed.** On Raspberry Pi OS the program `mdadm` is missing, so the function is not offered there in this step.
+4. **The two drives cannot be told apart by model or size.** They are the same product with the same capacity. The page numbers them by their connection, and the root side checks the identity of the drive again before it writes.
+5. **RAID 1 works on the Ubuntu card with what is installed.** On Raspberry Pi OS the program `mdadm` is missing; the page offers to install it when a mirror is possible (ST-6).
 
 ## The proposal in ten lines
 
 1. The page Speicher gets the card "Laufwerke" with every drive, its state and what can be done with it.
 2. "Einrichten" formats one drive with ext4 and mounts it at `/mnt/<name>`, also after every restart.
-3. "Spiegeln (RAID 1)" does the same with 2 to 4 drives as one mirror.
+3. "Spiegeln (RAID 1)" does the same with 2 to 8 drives as one mirror.
 4. "Trennen" and "Einbinden" unmount and mount; the data stays.
 5. A broken mirror raises an alert, and a new drive can be added to it on the page.
 6. The system drive is shown and never offered. The worker that writes gets only the chosen drives as devices, so it cannot open the system drive even if a check were wrong.
@@ -37,7 +37,12 @@ Labels as in ADR 0017: **Fact** (code or an accepted document), **Device observa
 
 ## ST-2. Which drives, and in which state
 
-A **drive** is a whole disk of the kinds NVMe, SATA or USB (`nvme*n*`, `sd*`). Loop, RAM and compressed-memory devices, optical drives and SD cards are not drives here. At most 16 are listed.
+**Universal rule (owner, 2026-12-22).** Oarfish finds the drives of the device at run time and offers what each one allows. No model, size, count, slot, board or distribution is assumed or compiled in.
+
+- A **drive** is every whole disk the kernel reports: NVMe, SATA, USB (sticks, disks, card readers), eMMC, a second SD card, and virtual disks (`nvme*n*`, `sd*`, `mmcblk*`, `vd*`). Loop, RAM and compressed-memory devices, optical drives and the boot areas of an eMMC are not drives. The kind is read from sysfs; an unknown kind is shown as "Laufwerk".
+- **No further drive** is a normal case: the page shows the system drive and one sentence. **One** drive can be set up, **two or more** also mirrored. Up to 16 are listed; if there are more, the page says how many are missing.
+- Drives of different kind and size can be mirrored together; the dialog says which size results, and that a USB drive slows the mirror down.
+- What a system lacks (a program, a kernel module) switches off only the function that needs it, with the reason on the page (specification: capabilities are detected, not derived from the name of the system).
 
 | State | Meaning | Actions |
 |---|---|---|
@@ -51,7 +56,7 @@ A **drive** is a whole disk of the kinds NVMe, SATA or USB (`nvme*n*`, `sd*`). L
 | `unknown` | Not readable, read-only or a contradiction between sources | none |
 
 - **Mounting a foreign drive** without formatting it is not in this step. It brings owners, file systems and partitions of other systems with it and needs its own rules.
-- **Shown:** kind, model, size, slot number, state, name. The number follows the order of the physical slots, so it stays the same after a restart. **Never read or shown:** serial number, WWN, NVMe identifiers (as in ADR 0008).
+- **Shown:** kind, model, size, number, state, name. The number follows the order of the physical connections, so it stays the same after a restart as long as nothing is plugged differently. **Never read or shown:** serial number, WWN, NVMe identifiers (as in ADR 0008).
 - **Health values** are not shown: no program that reads them is installed on either card, and ORB-STO-006 forbids guesses.
 
 ## ST-3. The system drive
@@ -68,9 +73,10 @@ The worker decides for every request anew, from the kernel's tables and not from
 |---|---|---|---|---|
 | `storage.drives` | `storage-read` | none | L | session |
 | `storage.format` | `storage` | one drive id, name, `erase` | **H** | administration mode, second dialog |
-| `storage.mirror_create` | `storage` | 2 to 4 drive ids, name, `erase` | **H** | administration mode, second dialog |
+| `storage.mirror_create` | `storage` | 2 to 8 drive ids, name, `erase` | **H** | administration mode, second dialog |
 | `storage.mirror_add` | `storage` | mirror id, one drive id, `erase` | **H** | administration mode, second dialog |
 | `storage.mirror_remove` | `storage` | mirror id | **H** | administration mode, second dialog |
+| `storage.mirror_tool_install` | `packages` | none | M | administration mode |
 | `storage.mount`, `storage.unmount` | `storage` | volume id | M | administration mode |
 
 - **Drive id:** a hash over the kernel name, the kernel's disk sequence number, the size and the state with its signatures. It is valid only as long as nothing changes. The worker computes it again; a difference is `drive_changed` and nothing is written. After opening the drive, the worker asks the kernel for the sequence number of the open device and compares once more, so a drive that was swapped in between is not touched.
@@ -105,7 +111,7 @@ The worker decides for every request anew, from the kernel's tables and not from
 | Btrfs mirror | Checksums find and repair wrong data | With one drive missing it does not mount without a special option, so the volume would be gone after a restart; the tool is missing on Raspberry Pi OS | No |
 | LVM or ZFS | Flexible | Much more to manage; ZFS is not in the kernel | No |
 
-- **Only where it works.** Without `mdadm` or the kernel module the button does not exist, and the page says in one line why. Installing `mdadm` on Raspberry Pi OS would be a package operation of its own, later.
+- **On every supported system.** When at least two drives could be mirrored and only `mdadm` is missing, the page offers "RAID-Unterstützung installieren". That is the typed operation `storage.mirror_tool_install`: exactly this one package, from the sources the system already has, without recommended packages (a mail server, for example), after a plan as in ADR 0016. Without the kernel module the button does not exist, and the page says in one line why.
 - **The first alignment** copies one whole drive to the other in the background. The volume can be used at once; the page shows the progress. It is not skipped, because the manual advises against it (**Documentation**).
 - **State without a program:** the service reads `array_state`, `degraded`, `sync_action` and `sync_completed` below `/sys/block/md*/md/`. These four file names join its allow-list.
 - **A drive fails:** alert `raid_degraded` (critical) on the Dashboard and on Speicher: "Ein Laufwerk des Spiegels fehlt. Die Daten sind noch da, aber nicht mehr doppelt." Next step: "Laufwerk ersetzen".
@@ -141,7 +147,7 @@ The card "Laufwerke" stands first on the page Speicher, one tile per drive and o
 
 ## ST-9. Build plan (step ST2)
 
-1. **Spike on the Ubuntu card, with image files as drives, never with the real ones** (class T), after the owner's yes: rights really needed for formatting and for the mirror; the device rule refuses another drive; the unit with `nofail`; a mirror that starts with one member; whether a new mount is visible in the running service and in Files; formatting through `/dev` when names change. On the Raspberry Pi OS card: reading, formatting and mounting only.
+1. **Spike on the Ubuntu card, with image files as drives, never with the real ones** (class T), after the owner's yes: rights really needed for formatting and for the mirror; the device rule refuses another drive; the unit with `nofail`; a mirror that starts with one member; whether a new mount is visible in the running service and in Files; formatting through `/dev` when names change. On the Raspberry Pi OS card the same, with the installation of `mdadm` and its removal afterwards, after the owner's yes; memory is measured there. Table tests with synthetic sysfs trees cover the kinds no card has: USB, SATA, eMMC, a second SD card, virtual disks, none, one, and more than 16.
 2. **Root side:** broker, worker, catalogue version 9, both classes, fuzz targets for the request and for the parsers of tool output.
 3. **Service and page:** routes, alert, card, dialogs, both languages.
 4. **Component set, signature, release,** then the check on the real drives. Formatting them needs the owner's word at that moment.
@@ -156,13 +162,14 @@ The card "Laufwerke" stands first on the page Speicher, one tile per drive and o
 | ORB-STO-008 (new) | The system drive is never offered and never writable: tests for `/` on SD card, USB, NVMe, on a mirror and on a mapped device, for an unknown `/`, and for a direct request with its id |
 | ORB-STO-009 (new) | A volume is mounted again after a restart; a missing or broken drive never stops the start of the device or of Oarfish |
 | ORB-STO-010 (new) | A mirror with a failed member keeps its data reachable, raises the alert, and is complete again after a new drive was added |
+| ORB-STO-011 (new) | The function works with the drives that are there: tests with no, one, two, mixed and more than 16 drives of every kind of ST-2; no model, size, board or system name in the code decides what is offered |
 | All | A drive that changed between the display and the click is refused; no serial number reaches a page, a log, a record or a test file |
 
 ## Threats
 
 | # | Threat | Control | Residual |
 |---|---|---|---|
-| TS1 | The wrong drive is formatted | Slot number, model, size and content in the dialog; id and sequence number checked at the root side; device rule | A person who confirms the wrong one of two filled drives |
+| TS1 | The wrong drive is formatted | Number, kind, model, size and content in the dialog; id and sequence number checked at the root side; device rule | A person who confirms the wrong one of two filled drives |
 | TS2 | The system drive is formatted | ST-3: rule from the kernel's tables, nothing offered when unknown, device rule as second barrier | A fault in both |
 | TS3 | A service that is taken over erases data drives | Administration mode, limits, record at the root side | With the captured password it can erase every drive that is not the system drive (TP1 of ADR 0014) |
 | TS4 | A prepared USB drive attacks the parser of its content | Probing only in a worker without network and capabilities; no foreign file system is mounted | A fault in `blkid` or the kernel's own probing, which runs when a drive is plugged in, with or without Oarfish |
@@ -170,19 +177,19 @@ The card "Laufwerke" stands first on the page Speicher, one tile per drive and o
 | TS6 | Programs with special rights or device files on the volume | `nosuid`, `nodev` | Programs without special rights can run |
 | TS7 | A volume keeps the device from starting | `nofail`, ORB-STO-009 | Measured only on the two cards |
 
-## ST-10. Changes to the specification (proposals, nothing is edited here)
+## ST-10. Changes to the specification (made with D-C138, except ADR 0008, which changes with the code)
 
 - **4.1:** add "Laufwerke einrichten: Formatieren, Ein- und Aushängen und RAID 1 für Laufwerke, die nicht das System tragen, im Administrationsmodus." **4.3:** "Partitionieren von Datenträgern, Ändern des Systemlaufwerks und andere RAID-Arten als RAID 1."
 - **5.3:** add "Ausnahme: Das Formatieren eines Laufwerks, das nicht das System trägt, hat keinen Rückfallweg. Es ist nur mit eigener Bestätigung zulässig, die Laufwerk und Inhalt nennt (ADR 0018)."
-- **6.5:** ORB-STO-005 with the new text, ORB-STO-008 to -010.
+- **6.5:** ORB-STO-005 with the new text, ORB-STO-008 to -011.
 - **ADR 0014:** S1 (the device lines), S4 (`storage.mounts` replaced), a pointer amendment. **ADR 0008:** the four sysfs names and the alert.
-- **`DECISIONS.md`:** the next free number when the owner has decided.
+- **`DECISIONS.md`:** D-C138.
 
 ## Not in this step
 
-Foreign drives without formatting, partitions, exFAT, encryption, SMART values, growing or renaming volumes, network shares, automatic mounting of USB sticks, moving the system to an NVMe drive, `mdadm` on Raspberry Pi OS.
+Foreign drives without formatting, partitions, exFAT, encryption, SMART values, growing or renaming volumes, network shares, automatic mounting of USB sticks, moving the system to another drive.
 
-## Open questions for the owner
+## Open questions for the owner (answered in A1)
 
 1. **D-DRAFT-ST2-01: when.** (a) Now, right after the next release and before the containers, as part of the MVP; (b) after the containers; (c) after the MVP. **Recommendation: (a).** The hardware is there, the file manager gains a real use, and containers can later keep their data on the drives.
 
@@ -210,6 +217,17 @@ Read-only, 2026-12-22. No serial number, address or name was recorded.
 | Ordinary login accounts | 1 | 1 |
 
 The samples do not prove that every block is zero. They and the missing signatures say that nothing usable is on the drives.
+
+## Amendment A1: owner decisions
+
+**A1 (2026-12-22).** The owner gave the scope in chat (formatting, and RAID 1 from two drives on; universal, so that it works with the drives that are there) and chose "Nach alpha.28, vor den Containern" on a decision card. Recorded as [D-C138](../DECISIONS.md).
+
+| Question | Decided |
+|---|---|
+| D-DRAFT-ST2-01 | (a): after the next release and before the containers, as part of the MVP |
+| The other choices | As recommended, accepted with the merge of this document |
+
+The specification has the texts of ST-10 since version 0.4.19. ADR 0014 points here (A10).
 
 ## Sources read on 2026-12-22
 

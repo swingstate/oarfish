@@ -2,7 +2,7 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.18
+- Dokumentversion: 0.4.19
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
 - Stand: 22. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
@@ -312,6 +312,7 @@ Profile dürfen keine beliebigen Shellkommandos enthalten. Sie referenzieren aus
 - systemd-Dienste, Journal, Prozesse, Netzwerk- und Storage-Übersicht. Die Journal- und die Prozessansicht sind Reserve und dürfen nach der MVP-Abnahme folgen (ORB-LOG-001, ORB-PRC-001, 6.4).
 - Zugriff im lokalen Netz über HTTPS mit selbstsigniertem Zertifikat, vom Installer standardmäßig eingeschaltet; eine Installer-Option belässt Oarfish auf Loopback (D-C105).
 - Dateizugriff (Files) auf feste, vom Produkt vorgegebene Verzeichnisse: Lesen mit Anmeldung; Ordner anlegen, Umbenennen, Verschieben, Kopieren, Löschen und Hochladen im Administrationsmodus (D-C136).
+- Laufwerke einrichten: Formatieren, Ein- und Aushängen und RAID 1 für Laufwerke, die nicht das System tragen, im Administrationsmodus (D-C138, ADR 0018).
 - Einstellungsspeicher (H1). Der Verlauf von CPU, Arbeitsspeicher und Temperatur folgt nach dem MVP (D-C101).
 - Sicheres Reboot und Shutdown mit Bestätigung.
 - Betriebssystem- und Kernel-Updates über die GUI, nach Anmeldung, als typisierte privilegierte Operation mit Plan, Bestätigung, Ergebnisprüfung und Rollback-Hinweis.
@@ -348,7 +349,7 @@ Der Core muss ohne alle Plugins vollständig starten. Tailscale ist weder für I
 - Ubuntu Core oder nicht-systemd-basierte Distributionen.
 - Bearbeiten von Dateien im Browser, Ändern von Besitzer und Rechten und vom Administrator freigegebene Verzeichnisse in Files.
 - Ändern der WLAN-Verbindung und Access Point.
-- Mounten, Formatieren und Partitionieren von Datenträgern.
+- Partitionieren von Datenträgern, Ändern des Systemlaufwerks und andere RAID-Arten als RAID 1.
 
 ### 4.4 Ziel nach dem MVP
 
@@ -394,6 +395,8 @@ Der Core muss ohne alle Plugins vollständig starten. Tailscale ist weder für I
 ### 5.3 Recovery-Prinzip
 
 Änderungen an Netzwerk, Bootpfad, Self-Update oder Storage dürfen nur angeboten werden, wenn Oarfish einen nachvollziehbaren Rückfallweg besitzt. Wenn ein sicherer Rückfallweg fehlt, ist die Aktion read-only oder nicht verfügbar.
+
+Ausnahme: Das Löschen des Inhalts eines Laufwerks, das nicht das System trägt (Formatieren, Spiegel anlegen, ergänzen oder auflösen), hat keinen Rückfallweg. Es ist nur im Administrationsmodus und mit einer eigenen Bestätigung zulässig, die Laufwerk und Inhalt nennt (D-C138, ADR 0018).
 
 ## 6. Funktionale Anforderungen
 
@@ -468,9 +471,13 @@ Die folgenden Anforderungen sind verbindliche Grundlage für Implementierung, Te
 | ORB-STO-002 | Oarfish muss das wahrscheinlich aktive Boot- und Rootmedium identifizieren. | MUSS | microSD, eMMC, USB, SATA oder NVMe werden soweit erkennbar korrekt zugeordnet. |
 | ORB-STO-003 | Removable Media und nicht persistente Mounts müssen markiert werden. | SOLL | Nutzer erkennt, welche Datenträger entfernt werden könnten. |
 | ORB-STO-004 | Die GUI muss Hinweise auf geringe freie Kapazität und ungewöhnliche Schreiblast geben können. | SOLL | Schwellwerte sind dokumentiert und führen zu verständlicher Warnung. |
-| ORB-STO-005 | Oarfish darf ohne explizite Freigabe keine Partitionierung oder Dateisystemerstellung durchführen. | MUSS | MVP bietet diese Funktionen nicht oder nur read-only. |
+| ORB-STO-005 | Oarfish darf ohne explizite Freigabe keine Partitionierung oder Dateisystemerstellung durchführen. | MUSS | Formatieren und Anlegen eines Spiegels gibt es nur im Administrationsmodus und nach einem Dialog, der Laufwerk und Inhalt nennt. Tests weisen nach: Ein Laufwerk mit Inhalt wird ohne ausdrückliche Löschbestätigung auf der Root-Seite abgelehnt; ein Laufwerk, das sich zwischen Anzeige und Klick geändert hat, ebenso. Partitionieren wird nicht angeboten. |
 | ORB-STO-006 | Storage-Health wird nur angezeigt, wenn der zugrunde liegende Bus und das Tool verlässliche Daten liefern. | MUSS | Keine erfundenen SMART-Werte für microSD oder nicht unterstützte Medien. |
 | ORB-STO-007 | Eigene Logs und Konfigurationen müssen schreibarm und rotiert sein. | MUSS | Keine unbeschränkte lokale Historie und keine Metrikdatenbank. Ein Verlauf mit fester Obergrenze, der atomar ersetzt wird, ist zulässig. |
+| ORB-STO-008 | Das Systemlaufwerk darf nie zum Einrichten angeboten und nie beschrieben werden. | MUSS | Tests weisen es nach für `/` auf SD-Karte, USB, NVMe, einem Spiegel und einem zugeordneten Gerät, für ein nicht bestimmbares `/` (dann wird kein Laufwerk angeboten) und für eine direkte Anfrage. |
+| ORB-STO-009 | Ein eingerichtetes Laufwerk wird nach einem Neustart wieder eingebunden. | MUSS | Ein fehlendes oder defektes Laufwerk verhindert weder den Systemstart noch den Start von Oarfish. |
+| ORB-STO-010 | Ein Spiegel (RAID 1) aus mindestens zwei Laufwerken kann angelegt, überwacht, ergänzt und aufgelöst werden. | MUSS | Nach dem Ausfall eines Laufwerks bleiben die Daten erreichbar und eine Warnung erscheint; nach dem Ergänzen eines neuen Laufwerks ist der Spiegel wieder vollständig. Fehlt nur das Programm dafür, kann es über die Oberfläche installiert werden; fehlt die Unterstützung im Kernel, wird die Funktion nicht angeboten und der Grund genannt. |
+| ORB-STO-011 | Die Laufwerksverwaltung muss mit den jeweils vorhandenen Laufwerken arbeiten, unabhängig von Art, Modell, Größe, Anzahl, Board und Distribution. | MUSS | Tests mit keinem, einem, zwei, gemischten und mehr als 16 Laufwerken (NVMe, SATA, USB, eMMC, weitere SD-Karte, virtuell) bestehen; kein Modell- oder Boardname entscheidet, was angeboten wird. |
 
 ### 6.6 Netzwerk und Konnektivität
 
@@ -1146,6 +1153,7 @@ Der Implementierungsagent muss vor jeder Arbeit:
 | G7 | System Core | Dienste, Journal, Prozesse, Reboot und Shutdown. Privilege Broker mit fester Allowlist (ORB-SEC-002). Journal und Prozesse sind Reserve nach der MVP-Abnahme. | Sicherer Dienstneustart End-to-End. Reboot und Shutdown auf dem Referenzgerät nachgewiesen (Nachweisklasse D, D-C87). |
 | G8 | Plugin Runtime | Manifest, Lifecycle, Capability-Modell und Beispielplugin. Capability-Prüfung im Broker (ORB-SEC-003). Host-Inventar und Plugin-Vertrag. Teilschritte G8.1 bis G8.3 nach ADR 0015 P9 (D-C121). | Fehlerhaftes Plugin blockiert Core nicht. |
 | G9 | Tailscale Plugin | Setup, Login, Status, Enable/Disable und Audit. Installation per GUI über eine typisierte Broker-Aktion (eigener Entwurfsstopp). | Realer Workflow auf Pi. |
+| ST2 | Laufwerke verwalten | Laufwerke zeigen, formatieren, ein- und aushängen, RAID 1 (ADR 0018, D-C138); nach dem Release mit F2 und vor G10. | ORB-STO-005 und ORB-STO-008 bis -011 nachgewiesen. |
 | G10 | Containers Plugin | Engine Detection, Liste, Details, Logs und Lifecycle. | Mindestens eine reale Engine verifiziert. |
 | G11 | Oarfish Assist | Provider-Setup, Read-only Tools, Redaction und UI. | Reale read-only Diagnose. |
 | G12 | Ubuntu Qualification | Ubuntu Server LTS ARM64 Adapter und physische oder gleichwertige Qualifikation. | Nach dem MVP (D-C101); im MVP nur Vorbereitung (16 Punkt 10). |
@@ -1154,7 +1162,7 @@ Der Implementierungsagent muss vor jeder Arbeit:
 
 G6 beginnt erst, wenn G5.1 PASS ist. G7 beginnt erst, wenn G6 einschließlich G6.10 abgenommen ist.
 
-Die Reihenfolge der weiteren Arbeit nach D-C101 Punkt 5, D-C103, D-C104, D-C120 und D-C122 ist: C2, kurze Ubuntu-Probe UBU0, der Schritt UF1 mit N1 und ST1 (D-C104), Entwurfsblock DB1 (D-D10, D-D12, privilegierter Systemdienst, Operationen für OS-Updates; Entscheidungen D-C105 bis D-C108, ADR 0012 bis 0014 angenommen), eine Transition TR1, F1 und F2 (Files, lesend), H1 (Einstellungsspeicher), SET1; danach nach D-C120 und D-C122: Entwurf G8.0, G8, visuelle Überarbeitung VR1 (VR0, VR1a, VR1b; nach G8.3 und vor G9.0, D-C122), Entwurf G9.0 und G9, F1, F2 und F3 (Files; D-C136), ONB1, Container-Probe ENG0 mit dem Entwurfsstopp vor G10, G10, G11, OS- und Kernel-Updates über die GUI (OSU1, Entwurf in DB1, Umsetzung nach TR1), G13; die Gate-Kennungen bleiben unverändert. Neben den Gates gibt es Entwurfsstopps ohne Gate-Kennung: D-D10 (LAN-Zugriff und HTTPS; standardmäßig eingeschaltet, D-C105; entschieden mit ADR 0012, D-C106), H1 (Einstellungsspeicher; der Verlauf folgt nach dem MVP) und F1 (Files, lesend). Ihre Ergebnisse stehen in `docs/ROADMAP.md` und `docs/DECISIONS.md`.
+Die Reihenfolge der weiteren Arbeit nach D-C101 Punkt 5, D-C103, D-C104, D-C120 und D-C122 ist: C2, kurze Ubuntu-Probe UBU0, der Schritt UF1 mit N1 und ST1 (D-C104), Entwurfsblock DB1 (D-D10, D-D12, privilegierter Systemdienst, Operationen für OS-Updates; Entscheidungen D-C105 bis D-C108, ADR 0012 bis 0014 angenommen), eine Transition TR1, F1 und F2 (Files, lesend), H1 (Einstellungsspeicher), SET1; danach nach D-C120 und D-C122: Entwurf G8.0, G8, visuelle Überarbeitung VR1 (VR0, VR1a, VR1b; nach G8.3 und vor G9.0, D-C122), Entwurf G9.0 und G9, F1, F2 und F3 (Files; D-C136), ONB1, ST2 (Laufwerke verwalten; D-C138), Container-Probe ENG0 mit dem Entwurfsstopp vor G10, G10, G11, OS- und Kernel-Updates über die GUI (OSU1, Entwurf in DB1, Umsetzung nach TR1), G13; die Gate-Kennungen bleiben unverändert. Neben den Gates gibt es Entwurfsstopps ohne Gate-Kennung: D-D10 (LAN-Zugriff und HTTPS; standardmäßig eingeschaltet, D-C105; entschieden mit ADR 0012, D-C106), H1 (Einstellungsspeicher; der Verlauf folgt nach dem MVP) und F1 (Files, lesend). Ihre Ergebnisse stehen in `docs/ROADMAP.md` und `docs/DECISIONS.md`.
 
 ### 14.3 Prompt-Struktur für den Implementierungsagenten
 
@@ -1309,3 +1317,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.16 | 21. Dezember 2026 | Abschnitt 7.2: flaches Hauptmenü ohne Gruppen (Dashboard, Hardware, Speicher, Netzwerk, Aktivität, Erweiterungen, Einstellungen); "Gerät" heißt "Hardware"; Update ist ein Bereich der Seite Einstellungen; Seiten von Erweiterungen haben keinen eigenen Menüeintrag und sind über "Öffnen" auf der Seite Erweiterungen erreichbar (D-C135, Entscheidung des Eigentümers vom 20. Dezember 2026, ersetzt Abschnitt 7.2 und D-C71 Punkt 1 für die Navigation); Kopfzeile: Dokumentversion und Stand. Beschreibt die gebaute Navigation, keine neue Funktion; nichts davon ist auf einem Gerät verifiziert. |
 | 0.4.17 | 22. Dezember 2026 | Entscheidungen zum Entwurfsstopp F1 (D-C136, ADR 0017 angenommen): Abschnitt 4.1 und 4.3 (Files liest mit Anmeldung und ändert im Administrationsmodus; Bearbeiten im Browser bleibt außerhalb des MVP); 6.13 (Überschrift und Einleitung: Dateimanager mit zwei Fenstern, vier feste Wurzeln, keine Maskierung von Dateiinhalten; Abnahmekriterien von ORB-FIL-001 bis -005; ORB-FIL-004 ohne Maskierung; neu ORB-FIL-006 für ändernde Funktionen, nie als root); ORB-SEC-012 (das Lesen in Files braucht nur die Sitzung); 7.2 (Files ohne "nur lesend"); 12.3 (AT-029); 14.2 (Schritt F3); 16 (Punkt 23); Kopfzeile: Dokumentversion und Stand. Ändert D-C75 Punkt 2. Nichts davon ist umgesetzt oder auf einem Gerät verifiziert. |
 | 0.4.18 | 22. Dezember 2026 | Entscheidung zum Gerätenamen (D-C137, ADR 0014 A9, ADR 0012 A7): Abschnitt 6.1, neu ORB-ONB-006 (der Gerätename kann im Einrichtungsassistenten und in den Einstellungen geändert werden, mit Administrationsmodus, Bestätigung und Rücknahme); ORB-ONB-001 bleibt unverändert; Kopfzeile: Dokumentversion. Nichts davon ist auf einem Gerät verifiziert. |
+| 0.4.19 | 22. Dezember 2026 | Entscheidung zur Laufwerksverwaltung (D-C138, ADR 0018 angenommen): Abschnitt 4.1 und 4.3 (Formatieren, Ein- und Aushängen und RAID 1 gehören zum MVP, Partitionieren und das Systemlaufwerk nicht); 5.3 (Ausnahme mit eigener Bestätigung); 6.5 (Abnahmekriterium von ORB-STO-005; neu ORB-STO-008 bis -011); 14.2 (Schritt ST2 vor G10); Kopfzeile: Dokumentversion. Nichts davon ist umgesetzt oder auf einem Gerät verifiziert. |
