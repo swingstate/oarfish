@@ -1,6 +1,7 @@
 # ADR 0017: Files, read-only: four fixed roots, a reader that sees only those roots, a path walk on `openat2`, a stream on a passed socket, and masking at the root side
 
-- Status: **Proposed** (2026-12-22). The owner has not answered the [open questions](#open-questions-for-the-owner). Nothing of it is built and nothing is Verified.
+- Status: **Proposed**, revised on 2026-12-22 after the owner's direction in chat ([revision R1](#revision-r1-the-owners-direction-two-panes-no-masking-writing-in-the-administration-mode)). The owner has not answered the [open questions](#open-questions-for-the-owner). Nothing of it is built and nothing is Verified.
+- **Where R1 and a section below disagree, R1 holds.** F-8 (masking) is withdrawn; F-10 (the page) and the questions are replaced; the title and the file name keep "read-only" until the owner's decision is recorded.
 - Rests on D-C39, D-C65, D-C75 (item 2), D-C87 (item 17), D-C101 (items 1, 2, 5), D-C105, D-C112, D-C120 to D-C122, D-C135; on [ADR 0009](0009-local-access-control-and-audit.md), [ADR 0011-current](0011-current.md), [ADR 0012](0012-lan-access-https.md) (N5 to N7), [ADR 0014](0014-privileged-system-service.md) (S1 to S4, S7, S10, A2, A4) and [ADR 0015](0015-plugin-system.md) (P4, P5, P8, A2, "Not decided here").
 - Written against: `main` at commit `08c5caaa6c06adab59e8fa61968f3477274d22fb` (catalogue version 6, Go 1.27.5).
 - The design stop F1 changes documents only: this file and one row of [`ROADMAP.md`](../ROADMAP.md). No code, test, unit, installer, workflow, catalogue, key or component set is changed; nothing was written or changed on a card.
@@ -18,6 +19,85 @@ Labels as in [ADR 0015](0015-plugin-system.md): **Fact** (code or an accepted do
 7. **Outside the scope, reported only.** ADR 0014 S7 describes the class `hostread` with "no `ProtectHome`", and the code starts every class with `ProtectHome=yes` (`backend/cmd/oarfish-broker/worker.go`, `workerArgv`). No operation depends on it today.
 8. **The memory figures of the measurement are not the worker's memory.** The measuring program forks before it starts each command, and the reported peak is that of the fork (about 10 to 12 MiB on both cards). The estimate for a reading worker stays the one of SPK1 (2.7 to 2.9 MB, ADR 0015 C5).
 
+## Revision R1: the owner's direction: two panes, no masking, writing in the administration mode
+
+**What the owner said (chat, 2026-12-22, after reading the first draft):** Files is a file manager with two panes side by side. Masking is dropped. Without the administration mode it only reads; in the administration mode it has all functions.
+
+This is a change of the baseline. It is a **proposal** until a decision is recorded and the specification is edited (AGENT_RULES 2.3); R1 says what that record must change.
+
+### R1.1 What changes in the baseline
+
+| Today | Source | With R1 |
+|---|---|---|
+| Files reads only; writing, uploading, deleting and editing are not part of the MVP | Specification 4.1, 4.3, 6.13 first paragraph, ORB-FIL-001; D-C75 item 2 | Reading as the normal state; creating a folder, renaming, moving, copying, deleting and uploading in the administration mode |
+| "Secrets in Dateiinhalten werden maskiert" | ORB-FIL-004, AT-029 ("Maskierung"), D-C75 item 2 | No masking of file content. A file is shown and downloaded as it is |
+| The block list, "Secrets" included, is never readable or writable | ORB-FIL-002 | **Unchanged.** Key stores and secret names stay blocked for reading and for writing (R1.3) |
+| "If writing ever comes, it must not run as root" | D-C75 item 2 | **Unchanged**, and it shapes R1.4 |
+| Reading content as root needs the administration mode | ADR 0014 S2, level "Content" | Open: the owner's words put reading before the mode ([question 4](#open-questions-for-the-owner)) |
+| Masking of logs and system files | ORB-LOG-002 | **Unchanged.** The roots hold neither logs nor system files, so the rule does not reach Files |
+
+Not changed: fixed roots (ORB-FIL-001), canonical paths (ORB-FIL-003), typed and audited operations, streamed and size-limited transfers (ORB-FIL-004), plugin roots (ORB-FIL-005), no generic privileged executor (ORB-SEC-012).
+
+### R1.2 What stays of the first draft
+
+F-1 (roots), F-3 (the walk), F-4 (the reader), F-5 (the read operations), F-6 (the stream), F-7 (limits), F-9 (audit), F-11 (plugin roots) stay. Without masking a download is byte-identical, so its length is known in advance and the frame of F-6 needs no count of masked values; `files_not_text` stays for the view only.
+
+### R1.3 Hidden entries and secrets without masking
+
+- **Key stores and secret names stay blocked**, for reading and writing: the directories `.ssh` and `.gnupg` and the name list of F-2. The check of a file's first piece for a private-key header is dropped with the masker; the name is the rule.
+- **Hidden entries** (a name that begins with a dot) are left out as before, and a switch "Versteckte anzeigen" shows them. **Recommendation: shown entries of this kind can be read but never written through Oarfish.** Start files of a shell and of a desktop session are hidden files in a home directory; whoever can write them runs code as that user at the next sign-in. [Question 6](#open-questions-for-the-owner).
+
+### R1.4 Writing (proposal; the frame, not yet the operation table)
+
+Serves D-C75 item 2, ORB-SEC-002, -006, -012, ORB-NFR-009.
+
+- **Functions:** new folder, rename, move, copy, delete, upload. **Not** in this design: editing a file in the browser, changing owner or mode, creating links, archives, mounting, network shares, a root chosen by the administrator.
+- **Never as root.** A second worker class, apart from the reader. It walks to the target directory with the walk of F-3, reads the numeric owner of that directory from the open descriptor, takes that user id and group id for itself and drops every capability before it creates, renames or removes anything. No account database is read (D-C39). **A directory that root owns is not writable through Oarfish** (`files_write_not_allowed`); on both cards that is true of `/srv`, `/media`, `/mnt` and `/home` themselves (**Device observation**), so writing happens inside a home directory or on a drive whose files belong to a user.
+- **Where.** Only inside the four roots, never across the mount rule, never in a blocked or hidden place. Source and target are each a root id and a relative path under the rules of F-3.
+- **How.** Create only with "must not exist" and without following a link; rename and move inside one file system atomically and never over an existing entry; a move to another file system is a copy and then a delete; nothing is overwritten without a second confirmation that names the entry; an upload is written under a temporary name in the target directory and renamed at the end, with a check of free space before it (**Proposal:** 1 GiB at most, and 256 MiB stay free). New files get mode 0644 and new folders 0755; a copy keeps the mode without the set-user-id and set-group-id bits. A recursive copy or delete counts the entries first, shows the number in its dialog and stops at 10,000 (**Proposal**).
+- **Proof.** Level "Change" of ADR 0014 S2: the administration mode and one dialog that says what happens. Delete and overwrite name the number of entries. One write operation at a time; a long one runs like a package operation with a status that the page follows.
+- **Audit.** One entry per write operation: the action (`files_created`, `files_renamed`, `files_moved`, `files_copied`, `files_deleted`, `files_uploaded`), `files/<root id>`, the result, the count. Whether a name is recorded is question 5; for a delete the case for a record of what was removed is stronger than for a read.
+
+**New threats.**
+
+| # | Threat | Control | Residual |
+|---|---|---|---|
+| TF13 | Writing a file that the system or a person later runs (a start file, a script, a key list) | Hidden entries and key stores are never written; nothing is written as root or into a directory root owns; an upload is never executable | A visible script in a home directory that its owner runs later. Write access to a home directory is close to the rights of that user |
+| TF14 | A service that is taken over deletes or overwrites while an administration mode is open | The root side enforces roots, names, the owner rule, the counts and one operation at a time | Everything a user owns in the roots can be removed. Oarfish makes no copy |
+| TF15 | The disk filled by uploads or copies | The size limit, the free-space check, one operation at a time | A drive that other programs fill at the same moment |
+| TF16 | A move or copy swapped under way (a link in place of a directory) | Every step is relative to an open descriptor and never follows a link, on both sides | None known |
+
+### R1.5 The page with two panes
+
+Replaces the parts "Parts" and "Not there at all" of F-10. The idea is the classic two-pane file manager; the look is Oarfish's own components (ORB-PLG-012 is not touched, it is a core page).
+
+- **Two panes side by side**, each with its own root, path line and listing; one is the active pane. Copy and move go from the active pane to the folder of the other. Below the breakpoint of a narrow window one pane is shown with a control that switches to the other (ORB-NFR-011).
+- **Keyboard:** the tab key changes the pane, the arrow keys move in the listing, the enter key opens; every function is also a visible button (WCAG 2.2 AA).
+- **Without the administration mode** the page shows listing, view and download and no write control at all. **With it** the row and pane functions appear (specification 7.1: a function is shown only where it works).
+- **Texts** of F-10 stay, without `filesDownloadHint` and `filesMasked`; the texts of the write functions and their dialogs are part of the write step.
+
+### R1.6 Steps
+
+**Recommendation: two steps, each with its own release.**
+
+| Step | Content | Needs |
+|---|---|---|
+| F2 | Two panes, listing, view, download; the reader of F-4; no masking | The plan of F-14 without the masker |
+| F3 | The write functions of R1.4 | A short design amendment with the operation table and its own spike on both cards (the change of user in the worker, the owner rule on a mounted drive, upload through TLS); a second new catalogue version and component set |
+
+One step for everything is possible, but then the first release of Files waits for the riskiest part. **Estimate:** writing roughly doubles the work on Files. Files was the first candidate for the cut line (D-C75); with writing in the MVP that sentence needs the owner's word too. [Question 3](#open-questions-for-the-owner).
+
+### R1.7 Changes to the specification that R1 needs (proposals, in addition to F-15)
+
+| Place | Change |
+|---|---|
+| 4.1, 4.3 | Files: reading as the normal state and writing in the administration mode; the line "Schreibender Dateizugriff, Hochladen, Löschen, Bearbeiten" leaves 4.3 except "Bearbeiten" and the administrator's own roots |
+| 6.13 | Heading and first paragraph; ORB-FIL-001 without "nur lesend"; ORB-FIL-004 without the masking clause; a new row ORB-FIL-006 for writing (typed operations, never as root, only in the roots, confirmation, audit) |
+| 12.3 | AT-029 without "Maskierung"; a new acceptance test for writing |
+| 16 | Item 23 names reading and writing |
+| `DECISIONS.md` | One decision that amends D-C75 item 2 |
+| ADR 0014 | S2 and S4 (the levels of the read and write operations), S1 (the two classes) |
+
 ## Requirements this design serves
 
 Specification 4.1, 4.3, 6.13 (ORB-FIL-001 to -005), 7.1, 7.2, 7.4, 10.2; ORB-GEN-001 to -004, ORB-LOG-002, ORB-SEC-002, -003, -005, -006, -007, -012, ORB-NFR-002, -007, -009, -011, ORB-PLG-012; AT-023, AT-029; section 16 items 19 and 23.
@@ -31,9 +111,9 @@ Specification 4.1, 4.3, 6.13 (ORB-FIL-001 to -005), 7.1, 7.2, 7.4, 10.2; ORB-GEN
 5. Four operations: `files.roots` (session), `files.list`, `files.view`, `files.read` (administration mode).
 6. Listings and content go from the worker to the service on a connected socket, in pieces of 64 KiB. No process holds more than a piece; nothing is written to the card.
 7. Limits: 1 MiB as text in the page, 1 GiB and 30 minutes per download, 200 entries per answer and 50,000 entries per directory.
-8. Masking runs in the worker. Text is masked in the view and in the download; a file that is not text is downloaded unchanged after a name and content check; a private key is refused whole.
+8. No masking of content (R1). Key stores and secret names stay blocked; hidden entries appear with a switch.
 9. The audit records the operation, the root id, the result and a count, never a name. Listings and views are aggregated per minute; every download has its own entry.
-10. The page "Dateien" is read-only by construction: roots, listing, text view, download. F2 needs a new catalogue version, a new component set that the owner signs, and one release.
+10. The page "Dateien" has two panes. Without the administration mode it reads; with it, in a second step, it creates, renames, moves, copies, deletes and uploads, never as root (R1). Each step needs a new catalogue version, a new component set that the owner signs, and one release.
 
 ## F-1. The first fixed roots
 
@@ -219,6 +299,8 @@ The largest file below a candidate today has 1.7 MB (Raspberry Pi OS card) and 8
 
 ## F-8. Masking
 
+**Withdrawn by R1.** The owner dropped the masking of file content. The section stays as the record of the first draft.
+
 Serves ORB-FIL-004, ORB-LOG-002, ORB-SEC-007, AT-023, AT-029.
 
 - **Where.** In the worker, before a byte leaves it. A compromised service then never holds the unmasked text of a view. Alternative: in the service (the masker would be testable in one place, but the secret would cross the boundary first). **Recommendation: at the root side.**
@@ -260,6 +342,8 @@ Serves ORB-FIL-004, ORB-SEC-006, -007, ORB-NFR-009, ORB-STO-007.
 - **Never recorded anywhere:** a name, a path, file content, a user name.
 
 ## F-10. The page
+
+**Partly replaced by R1.5** (two panes; write functions in the administration mode). Routes, untrusted input and states stay.
 
 Serves specification 7.1, 7.2, 7.4, ORB-GEN-001 to -003, ORB-NFR-011, ORB-PLG-012.
 
@@ -404,23 +488,27 @@ Nothing is Verified before VER1. Files read-only is the first candidate for the 
 
 | # | Question | Options | Recommendation | Consequence |
 |---|---|---|---|---|
-| D-DRAFT-F1-01 | Which roots does the first release have? | (a) `home`, `media`, `mnt`, `srv`; (b) without `home`; (c) (a) and `/var/log` | **(a)** | (b) shows nothing on both cards today. (c) needs the full log masker first |
+| D-DRAFT-F1-01 | Which roots does the first release have? | (a) `home`, `media`, `mnt`, `srv`; (b) without `home`; (c) (a) and `/var/log` | **(a)** | (b) shows nothing on both cards today. (c) needs a log masker first |
 | D-DRAFT-F1-02 | Who reads? | (a) root user id with one read capability, only the roots visible; (b) the same capability without the root user id; (c) no privilege | **(a)** | (b) is stricter but needs its own spike and a change of the worker pattern. (c) cannot open a home directory on either card |
-| D-DRAFT-F1-03 | How do download and masking fit? | (1) download unchanged; (2) text only; (3) text masked, other files unchanged after the checks | **(3)** | A downloaded text file can differ from the original; a secret inside an archive passes |
-| D-DRAFT-F1-04 | The limits | (a) 1 MiB view, 1 GiB and 30 minutes download, 200 and 50,000 entries; (b) a smaller download limit (256 MiB); (c) a larger one (4 GiB, 2 hours) | **(a)** | A larger file is shown with a sentence and cannot be downloaded |
-| D-DRAFT-F1-05 | Do file names go into the audit? | (a) no, root and count only; (b) a short hash of the path; (c) the path | **(a)** | The audit says that a file of a root was read, not which |
-| D-DRAFT-F1-06 | Hidden entries | (a) never shown; (b) a switch "Versteckte anzeigen", secret names stay blocked | **(a)** | Configuration files that begin with a dot cannot be read through Oarfish |
+| D-DRAFT-F1-03 | One step or two? | (a) F2 reads (two panes, view, download), F3 writes, each with a release; (b) everything in one step | **(a)** | With (a) Files is usable sooner and the risky part gets its own spike. With (b) one signing and one release less, and a later first release |
+| D-DRAFT-F1-04 | What needs the administration mode? | (a) nothing for listing, viewing and downloading, the mode for every write function; (b) the sign-in for listing, the mode for content and for writing | **(a)**, as the owner said | (a) amends ADR 0014 S2: a session that is left open can read every allowed file. (b) asks for the password once per 15 minutes before a file opens |
+| D-DRAFT-F1-05 | Do file names go into the audit? | (a) no, root and count only; (b) names for write functions only; (c) names always | **(a)** | The audit says that something in a root was read or removed, not what. (b) and (c) write personal names to the card and need a change of the audit's closed fields |
+| D-DRAFT-F1-06 | Hidden entries | (a) a switch shows them, read-only; key stores stay blocked; (b) the same, and writable; (c) never shown | **(a)** | With (b) a taken-over service can plant a start file and run code as that user |
+
+The limits of F-7, with 1 GiB for an upload, are taken as proposed unless the owner says otherwise; they can be changed until the build.
 
 ### Kurzfassung für den Eigentümer (Deutsch)
 
-Files zeigt Ordner und Dateien nur zum Lesen. Sechs Punkte brauchen Ihre Entscheidung.
+Files wird ein Dateimanager mit zwei Fenstern nebeneinander. Geschwärzt wird nichts mehr. Ohne Administrationsmodus kann man nur lesen, mit ihm auch ändern. Das ändert das Pflichtenheft, deshalb brauche ich sechs Antworten.
 
-1. **Welche Ordner?** Empfehlung: vier feste Ordner. Das sind die persönlichen Ordner (`/home`), Wechseldatenträger (`/media`), weitere Laufwerke (`/mnt`) und bereitgestellte Daten (`/srv`). Protokolle bleiben draußen. Heute liegt nur in den persönlichen Ordnern etwas.
-2. **Wer liest?** Der Oarfish-Dienst selbst darf diese Ordner nicht sehen. Empfehlung: ein kurzlebiger Helfer mit genau einem Recht, nämlich lesen. Er sieht nur die vier Ordner, hat kein Netz und kann nichts ändern.
-3. **Herunterladen und Schwärzen.** Empfehlung: Text wird geschwärzt, in der Ansicht und beim Herunterladen. Passwörter und Schlüssel werden dabei durch Sterne ersetzt. Bilder und Archive werden unverändert heruntergeladen. Dateien mit privaten Schlüsseln gibt es gar nicht.
-4. **Grenzen.** Empfehlung: Ansicht bis 1 MiB (etwa eine Million Zeichen), Download bis 1 GiB und höchstens 30 Minuten, 200 Einträge je Seite.
-5. **Dateinamen im Protokoll der Aktionen (Audit)?** Empfehlung: nein. Dort steht nur, dass in einem der vier Ordner gelesen wurde, und wie oft.
-6. **Versteckte Dateien** (Name beginnt mit einem Punkt). Empfehlung: nie anzeigen. Dort liegen die meisten Schlüssel und Passwörter.
+1. **Welche Ordner?** Empfehlung: vier feste Ordner. Das sind die persönlichen Ordner (`/home`), Wechseldatenträger (`/media`), weitere Laufwerke (`/mnt`) und bereitgestellte Daten (`/srv`).
+2. **Wer liest?** Der Oarfish-Dienst selbst darf diese Ordner nicht sehen. Empfehlung: ein kurzlebiger Helfer mit genau einem Recht, nämlich lesen.
+3. **Ein Schritt oder zwei?** Empfehlung: zwei. Zuerst kommt der Dateimanager zum Lesen und Herunterladen, danach das Ändern (neuer Ordner, umbenennen, verschieben, kopieren, löschen, hochladen). Das Ändern ist der heikle Teil und bekommt einen eigenen Versuch auf beiden Geräten.
+4. **Wofür braucht man den Administrationsmodus?** Empfehlung, wie von Ihnen gesagt: Lesen geht mit der Anmeldung, jedes Ändern braucht den Administrationsmodus.
+5. **Dateinamen im Protokoll der Aktionen (Audit)?** Empfehlung: nein, nur Ordner und Anzahl.
+6. **Versteckte Dateien** (Name beginnt mit einem Punkt). Empfehlung: mit einem Schalter anzeigen, aber nie ändern. Schlüssel-Ordner wie `.ssh` bleiben ganz gesperrt.
+
+Zwei Dinge gelten fest: Geändert wird nie als Root, sondern mit den Rechten des Besitzers des Ordners. Ordner, die Root gehören, kann Oarfish deshalb nicht ändern.
 
 Nichts davon ist gebaut. Auf beiden Karten wurde nur gelesen und gemessen.
 
