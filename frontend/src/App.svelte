@@ -7,6 +7,7 @@
   import UserMenu from './components/UserMenu.svelte';
   import Lazy from './components/plugin/Lazy.svelte';
   import Login from './pages/Login.svelte';
+  import Onboarding from './pages/Onboarding.svelte';
   import NetworkSection from './pages/NetworkSection.svelte';
   import PowerStatus from './pages/PowerStatus.svelte';
   import Setup from './pages/Setup.svelte';
@@ -23,13 +24,17 @@
 
   // Nothing of the app is shown before the session state is known (ADR 0009):
   // first "checking", then setup, login or the app.
-  type Phase = 'checking' | 'unreachable' | 'setup' | 'login' | 'app';
+  type Phase = 'checking' | 'unreachable' | 'setup' | 'login' | 'onboarding' | 'app';
   // The fragment of a setup link leaves the address bar at once (ADR 0012 N4).
   const linkToken = takeSetupToken();
   let phase = $state<Phase>('checking');
   let loginNotice = $state<'expired' | 'loggedOut' | null>(null);
   let username = $state('');
   let loggingOut = $state(false);
+  // Set when the account was created in this browser session: the steps after
+  // it are shown once and kept in memory only, so a reload leads to the
+  // Dashboard (ONB1).
+  let firstStart = false;
   let hash = $state(location.hash);
   // After an accepted reboot or shutdown (ADR 0011 B6) the status view replaces
   // the shell for good: no navigation, no page and no request except /healthz.
@@ -38,11 +43,12 @@
   function enter(session: SessionInfo): void {
     if (session.state === 'authenticated') {
       username = session.username ?? '';
-      phase = 'app';
+      phase = firstStart ? 'onboarding' : 'app';
       // From memory: this starts no plugin (ADR 0015 P6).
       void loadPlugins();
       void loadFilesAvailable();
     } else {
+      firstStart = false;
       phase = session.state === 'setup_required' ? 'setup' : 'login';
     }
   }
@@ -63,6 +69,19 @@
     else void check();
   }
 
+  function accountCreated(session: SessionInfo | null): void {
+    firstStart = true;
+    history.replaceState(null, '', location.pathname + location.search + '#/');
+    hash = '#/';
+    authenticated(session);
+  }
+
+  function leaveFirstStart(): void {
+    requestRouteFocus();
+    firstStart = false;
+    phase = 'app';
+  }
+
   async function signOut(): Promise<void> {
     loggingOut = true;
     await logout();
@@ -79,12 +98,15 @@
       if (location.hash === hash) return;
       requestRouteFocus();
       hash = location.hash;
+      // A link of the first start leads into the app.
+      if (phase === 'onboarding') leaveFirstStart();
     };
     window.addEventListener('hashchange', onHash);
     // A 401 from any request, or the end of the event stream's session, comes
     // back here once; the page that saw it is unmounted with the app.
     const stop = onSessionLost((reason) => {
       username = '';
+      firstStart = false;
       forgetPlugins();
       forgetFiles();
       if (reason === 'setup_required') {
@@ -137,14 +159,14 @@
             : sectionPlugin
               ? pluginName(sectionPlugin)
               : t[route.labelKey]
-          : phase === 'setup'
+          : phase === 'setup' || phase === 'onboarding'
             ? t.setupTitle
             : phase === 'login'
               ? t.loginTitle
               : t.brandName,
   );
   $effect(() => {
-    document.title = power !== null || phase === 'app' || phase === 'setup' || phase === 'login' ? `${title} · ${t.brandName}` : t.brandName;
+    document.title = power !== null || phase === 'app' || phase === 'setup' || phase === 'onboarding' || phase === 'login' ? `${title} · ${t.brandName}` : t.brandName;
   });
 </script>
 
@@ -173,7 +195,9 @@
 {:else}
   <AuthShell>
     {#if phase === 'setup'}
-      <Setup onAuthenticated={authenticated} {linkToken} />
+      <Setup onAuthenticated={accountCreated} {linkToken} />
+    {:else if phase === 'onboarding'}
+      <Onboarding onLeave={leaveFirstStart} />
     {:else if phase === 'login'}
       <Login notice={loginNotice} onAuthenticated={authenticated} />
     {:else if phase === 'unreachable'}

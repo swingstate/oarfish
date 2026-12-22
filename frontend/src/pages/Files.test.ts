@@ -93,19 +93,20 @@ describe('files page', () => {
     expect(await fireEvent.keyDown(document.activeElement!, { key: 'Tab' })).toBe(true);
   });
 
+  // By text, not by role: a role query reads the whole tree, and this one has 450 rows.
   it('loads a large folder in pages', async () => {
     render(Files);
     await openDemo();
     await fireEvent.click(await row(1, 'Bilder'));
     await row(1, 'bild-0200.jpg');
     expect(names(1)).toHaveLength(201);
-    await fireEvent.click(pane(1).getByRole('button', { name: de.filesMore }));
+    await fireEvent.click(pane(1).getByText(de.filesMore));
     await row(1, 'bild-0400.jpg');
     expect(calls.at(-1)!.body.after).toBe('bild-0200.jpg');
-    await fireEvent.click(pane(1).getByRole('button', { name: de.filesMore }));
+    await fireEvent.click(pane(1).getByText(de.filesMore));
     await row(1, 'bild-0450.jpg');
     expect(names(1)).toHaveLength(451);
-    expect(pane(1).queryByRole('button', { name: de.filesMore })).toBeNull();
+    expect(pane(1).queryByText(de.filesMore)).toBeNull();
   });
 
   it('shows hidden entries with the switch, in both panes', async () => {

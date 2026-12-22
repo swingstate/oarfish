@@ -53,6 +53,7 @@ frontend/src/
   pages/Dashboard.svelte        Dashboard, built on the components
   pages/Device.svelte      Gerät, built on the components
   pages/Setup.svelte       Einrichten: first start with the setup token (G5.1), also from the setup link (TR1c-1)
+  pages/Onboarding.svelte  steps 2 to 5 of the first start, read-only (ONB1); step 1 is Setup
   pages/Login.svelte       Anmelden (G5.1)
   pages/Account.svelte     Konto: change the password (G5.1), reached from the user menu
   pages/Update.svelte      Update: versions, check, apply, progress and result (G6.8)
@@ -261,6 +262,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `UserMenu` | The signed-in user in the shell: a native `details` whose `summary` is the user name; inside, the link to Konto and the Abmelden button. | `username`, `accountHref`, `current`, `onLogout`, `busy` | The summary's accessible name is "Benutzermenü: <name>". Opened with Enter or Space. Not a live region. |
 | `FormField` | Label, optional help, input and the field's own error, tied together with `for`, `aria-describedby` and `aria-invalid`. | `id`, `label`, `value` (bindable), `type` (`text`, `password`), `autocomplete`, `help`, `error`, `disabled`, `input` (bindable element) | Always `autocapitalize="off"` and `spellcheck="false"`. An error adds a 2 px critical border and the error text below the field, never colour alone. |
 | `FormMessage` | The message area of a form. | `tone`, `testid` | `role="alert"` for `critical` (announced at once), `role="status"` otherwise. A new error is a new node, so the same sentence is announced again. |
+| `StepLine` | The five steps of the first start above the card's title (ONB1). | `label`, `steps` (names), `current` (index) | An ordered list; the current step has `aria-current="step"`, weight and a thicker bar, so it is not shown by colour alone. Not interactive. |
 | `PageHeader` | The header strip of a page: the one `h1`, an optional small aside (the connection indicator), the user menu, and below it the update notice. | `title`, `aside`, `holdFocus` | Not sticky. After a page change the focus goes to the `h1`, which gets `tabindex="-1"` only then. Below 40rem the title is on its own line. |
 | `Card` | A labelled section with a heading (`<id>-heading`), an icon and a body. | `id`, `title`, `icon`, `stale`, `wide`, `sub`, `aside`, `tile` (a tile: smaller heading), `plain` (the heading is only for a screen reader, until the card is stale) | `stale`: the body is dimmed to `--opacity-stale` (contrast is tested at that opacity, including the tinted alerts) and the header shows the Veraltet badge. Every card of Dashboard, the alerts card included, uses it. |
 | `Badge` | A short status word. | `tone` (`neutral`, `success`, `information`, `warning`, `critical`), `icon` | The text is the meaning; the icon and colour only support it. |
@@ -353,9 +355,10 @@ The app shows nothing of the dashboard until `GET /api/v1/session` has answered 
 |---|---|---|
 | Checking the session | `AuthShell` with "Sitzung wird geprüft …"; no navigation, no request for device data, no stream. | `Auth.test.ts` "shows nothing of the dashboard before the session state is known" |
 | Oarfish unreachable | "Oarfish ist nicht erreichbar." with the hint and "Erneut versuchen". | "says so when Oarfish cannot be reached, and tries again" |
-| Setup required | Einrichten: setup code with the command `sudo cat /var/lib/oarfish/setup-token`, user name, password twice; a read-only section "Erreichbarkeit" names how this page is reached: on a page opened over loopback the loopback address and, when the LAN is on (`/healthz`, member `lan`), the LAN addresses, with the SSH tunnel sentence; on a page opened from the local network the address it was opened at (`lib/reach.ts`, ADR 0012 N7 item 5). There is no binding choice. Focus starts on the first field, or on the user name when the token came with the setup link: `#/setup?token=<hex>` fills the field and is taken out of the address bar at once (ADR 0012 N4, `lib/setupLink.ts`). | "names the command for the token, says that Oarfish listens on this device only, and has accessible fields" |
+| Setup required | Einrichten: setup code with the command `sudo cat /var/lib/oarfish/setup-token`, user name, password twice. It says nothing about reachability; the next step does (owner, 2026-12-22). Focus starts on the first field, or on the user name when the token came with the setup link: `#/setup?token=<hex>` fills the field and is taken out of the address bar at once (ADR 0012 N4, `lib/setupLink.ts`). | "names the command for the token and has accessible fields" |
 | Setup rule broken | The broken rule in the message area and at the field, the field marked invalid and focused, both password fields cleared. Nothing is sent. | "checks the rules before sending and names the broken one" |
 | Setup token wrong | "Der Einrichtungscode stimmt nicht. …", focus on the setup code. | "shows the server answer for a wrong token, then sets up and opens the app" |
+| First start, steps 2 to 5 | After the account is created in this browser, one flow with the step line Konto, Erreichbarkeit, Hardware, Erweiterungen, Fertig (ORB-ONB-001). Erreichbarkeit: the LAN addresses while LAN access is on (`GET /api/v1/settings`), otherwise "this device only"; a link to Einstellungen, no switch. Hardware: the device name (`GET /api/v1/metrics`, shown, not changed), model, operating system and support tier with its sentence (`GET /api/v1/device`); a link to Hardware. Erweiterungen: the plugins that fit this device with summary and state (`GET /api/v1/plugins?fresh=1`); nothing is installed there. Each step says when it is loading or cannot be read, and never blocks the next. "Zurück" and "Weiter" between steps 2 to 4, "Überspringen" or a link leaves. The new step's heading gets the focus. Nothing is kept: a reload, a later sign-in or another browser does not show the flow. | `Onboarding.test.ts` |
 | Login | Anmelden: user name (`autocomplete="username"`), password (`current-password`); focus on the user name. | "has labelled fields with the right autocomplete and the focus on the user name" |
 | Login failed | One sentence for a wrong user name and a wrong password; the password is cleared, the user name kept, focus on the password. | "gives the same sentence for a wrong user name and a wrong password, and clears the password" |
 | Rate limited | "Zu viele Versuche. Warten Sie 8 Sekunden …" ("eine Sekunde" for one, minutes from two minutes on). | "shows the wait time when rate limited" |
@@ -739,7 +742,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `connIndicatorPaused` | Pausiert | Paused |
 | `dashboardLoading` | Werte werden geladen … | Loading values … |
 | `dashboardLoadError` | Die Werte konnten nicht geladen werden. | The values could not be loaded. |
-| `dashboardLoadErrorHint` | Prüfen Sie, ob Oarfish auf dem Gerät läuft, und versuchen Sie es noch einmal. | Check that Oarfish is running on the device, then try again. |
+| `dashboardLoadErrorHint` | Prüfen Sie, ob Oarfish auf der Hardware läuft, und versuchen Sie es noch einmal. | Check that Oarfish is running on the hardware, then try again. |
 | `dashboardRetry` | Erneut versuchen | Try again |
 | `connConnecting` | Verbindung wird aufgebaut … | Connecting … |
 | `connLost` | Die Verbindung ist unterbrochen. Die Werte sind veraltet. Oarfish verbindet sich automatisch neu. | The connection is lost. The values are out of date. Oarfish reconnects by itself. |
@@ -750,7 +753,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `unavailableValue` | Nicht verfügbar | Not available |
 | `technicalDetails` | Technische Einzelheiten | Technical details |
 | `sumNetwork` | Netzwerk | Network |
-| `pwrTarget` | Dieses Gerät mit Oarfish und allen Diensten | This device with Oarfish and all services |
+| `pwrTarget` | Diese Hardware mit Oarfish und allen Diensten | This hardware with Oarfish and all services |
 | `pwrPermission` | Der Administrationsmodus muss offen sein. | The administration mode must be open. |
 | `confirmTarget` | Ziel | Target |
 | `confirmEffect` | Auswirkung | Effect |
@@ -886,8 +889,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `netDns` | DNS-Server | DNS servers |
 | `netDnsNone` | Keiner eingetragen | None configured |
 | `netDnsLocalServer` | {address} (lokal) | {address} (local) |
-| `netDnsLocal` | lokal heißt: ein Resolver auf dem Gerät, die Server dahinter sind hier nicht sichtbar | local means a resolver on the device; the servers behind it are not visible here |
-| `netDnsViaResolver` | genutzt über den Resolver auf dem Gerät | used through the resolver on the device |
+| `netDnsLocal` | lokal heißt: ein Resolver auf der Hardware, die Server dahinter sind hier nicht sichtbar | local means a resolver on the hardware; the servers behind it are not visible here |
+| `netDnsViaResolver` | genutzt über den Resolver auf der Hardware | used through the resolver on the hardware |
 | `netPageLink` | Details auf der Seite Netzwerk | Details on the Network page |
 | `navNetwork` | Netzwerk | Network |
 | `networkTitle` | Netzwerk | Network |
@@ -950,9 +953,9 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `sparkMemory` | Belegter Arbeitsspeicher der letzten Minuten, zuletzt {value} | Memory in use over the last minutes, now {value} |
 | `sparkTemperature` | Temperatur der letzten Minuten, zuletzt {value} | Temperature over the last minutes, now {value} |
 | `sparkNoData` | Noch kein Verlauf | No history yet |
-| `deviceLoading` | Geräteinformationen werden geladen … | Loading device information … |
-| `deviceError` | Die Geräteinformationen konnten nicht geladen werden. | The device information could not be loaded. |
-| `deviceErrorHint` | Prüfen Sie, ob Oarfish auf dem Gerät läuft, und laden Sie die Seite noch einmal. | Check that Oarfish is running on the device, then reload the page. |
+| `deviceLoading` | Hardwareinformationen werden geladen … | Loading hardware information … |
+| `deviceError` | Die Hardwareinformationen konnten nicht geladen werden. | The hardware information could not be loaded. |
+| `deviceErrorHint` | Prüfen Sie, ob Oarfish auf der Hardware läuft, und laden Sie die Seite noch einmal. | Check that Oarfish is running on the hardware, then reload the page. |
 | `deviceReload` | Erneut laden | Reload |
 | `hostHeading` | Host | Host |
 | `hostLoading` | Die Angaben zum Host werden gelesen … | Reading the host information … |
@@ -1008,14 +1011,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `sessionLoading` | Sitzung wird geprüft … | Checking the session … |
 | `sessionError` | Oarfish ist nicht erreichbar. | Oarfish cannot be reached. |
 | `setupTitle` | Oarfish einrichten | Set up Oarfish |
-| `setupIntro` | Legen Sie das Administratorkonto an. Ohne dieses Konto zeigt Oarfish keine Daten des Geräts. | Create the administrator account. Without it, Oarfish shows no data of the device. |
+| `setupIntro` | Legen Sie das Administratorkonto an. | Create the administrator account. |
 | `setupTokenLabel` | Einrichtungscode | Setup code |
-| `setupTokenHelp` | Nur wer Zugang zum Gerät hat, kann ihn lesen. Zeigen Sie ihn dort mit diesem Befehl an: | Only someone with access to the device can read it. Show it there with this command: |
+| `setupTokenHelp` | Auf der Hardware mit diesem Befehl anzeigen: | Show it on the hardware with this command: |
 | `setupTokenCommand` | sudo cat /var/lib/oarfish/setup-token | sudo cat /var/lib/oarfish/setup-token |
-| `setupBindingHeading` | Erreichbarkeit | Reachability |
-| `setupBinding` | Oarfish ist nur auf diesem Gerät erreichbar (Loopback, 127.0.0.1). Von einem anderen Rechner aus nutzen Sie einen SSH-Tunnel. | Oarfish can only be reached on this device (loopback, 127.0.0.1). From another computer, use an SSH tunnel. |
-| `setupBindingLan` | Oarfish ist auf diesem Gerät (Loopback, 127.0.0.1) und im lokalen Netz erreichbar: {addresses}. Von einem anderen Rechner aus öffnen Sie eine dieser Adressen. Ein SSH-Tunnel geht ebenfalls. | Oarfish can be reached on this device (loopback, 127.0.0.1) and in the local network at {addresses}. From another computer, open one of these addresses. An SSH tunnel works as well. |
-| `setupBindingOnLan` | Sie haben Oarfish unter {address} geöffnet. Die Verbindung ist mit dem Zertifikat dieses Geräts verschlüsselt. | You opened Oarfish at {address}. The connection is encrypted with the certificate of this device. |
 | `usernameLabel` | Benutzername | User name |
 | `usernameHelp` | 1 bis 32 Zeichen: Kleinbuchstaben, Ziffern, Punkt, Bindestrich und Unterstrich. | 1 to 32 characters: lower-case letters, digits, dot, hyphen and underscore. |
 | `passwordLabel` | Passwort | Password |
@@ -1023,6 +1022,30 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `passwordRepeatLabel` | Passwort wiederholen | Repeat the password |
 | `setupSubmit` | Konto anlegen | Create account |
 | `setupWorking` | Konto wird angelegt … | Creating the account … |
+| `onbStepsLabel` | Schritte | Steps |
+| `onbStepAccount` | Konto | Account |
+| `onbStepAccess` | Erreichbarkeit | Access |
+| `onbStepDevice` | Hardware | Hardware |
+| `onbStepPlugins` | Erweiterungen | Extensions |
+| `onbStepDone` | Fertig | Done |
+| `onbLanOn` | Im lokalen Netz erreichbar unter: | Reachable in the local network at: |
+| `onbLanOnNoAddress` | Der Zugriff im lokalen Netz ist eingeschaltet, aber keine Adresse ist aktiv. | Access in the local network is on, but no address is active. |
+| `onbLanOff` | Oarfish ist nur auf dieser Hardware erreichbar. | Oarfish is reachable on this hardware only. |
+| `onbSettingsLink` | Ändern in den Einstellungen | Change in Settings |
+| `onbDeviceName` | Hardwarename | Hardware name |
+| `onbModel` | Modell | Model |
+| `onbOs` | Betriebssystem | Operating system |
+| `onbSupport` | Unterstützung | Support |
+| `onbGeneric` | Generischer Modus: Es gibt nur die sicheren Standardfunktionen. | Generic mode: only the safe standard functions are offered. |
+| `onbHardwareLink` | Details unter Hardware | Details under Hardware |
+| `onbPluginsLink` | Zu den Erweiterungen | Go to Extensions |
+| `onbDoneTitle` | Oarfish ist eingerichtet | Oarfish is set up |
+| `onbToDashboard` | Zum Dashboard | Go to Dashboard |
+| `onbBack` | Zurück | Back |
+| `onbNext` | Weiter | Next |
+| `onbSkip` | Überspringen | Skip |
+| `onbLoading` | Wird geladen … | Loading … |
+| `onbError` | Diese Angaben sind gerade nicht lesbar. | This information cannot be read right now. |
 | `loginTitle` | Anmelden | Sign in |
 | `loginIntro` | Melden Sie sich mit dem Administratorkonto an. | Sign in with the administrator account. |
 | `loginSubmit` | Anmelden | Sign in |
@@ -1041,7 +1064,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `errorRateLimitedOneSecond` | Zu viele Versuche. Warten Sie eine Sekunde und versuchen Sie es dann erneut. | Too many attempts. Wait one second, then try again. |
 | `errorRateLimitedSeconds` | Zu viele Versuche. Warten Sie {seconds} Sekunden und versuchen Sie es dann erneut. | Too many attempts. Wait {seconds} seconds, then try again. |
 | `errorRateLimitedMinutes` | Zu viele Versuche. Warten Sie {minutes} Minuten und versuchen Sie es dann erneut. | Too many attempts. Wait {minutes} minutes, then try again. |
-| `errorSetupToken` | Der Einrichtungscode stimmt nicht. Lesen Sie ihn auf dem Gerät erneut aus. | The setup code is wrong. Read it again on the device. |
+| `errorSetupToken` | Der Einrichtungscode stimmt nicht. Lesen Sie ihn auf der Hardware erneut aus. | The setup code is wrong. Read it again on the hardware. |
 | `errorSetupDone` | Das Administratorkonto ist schon eingerichtet. Melden Sie sich an. | The administrator account exists already. Sign in. |
 | `errorUsername` | Dieser Benutzername ist nicht erlaubt. Erlaubt sind 1 bis 32 Kleinbuchstaben, Ziffern, Punkt, Bindestrich und Unterstrich. | This user name is not allowed. Allowed are 1 to 32 lower-case letters, digits, dot, hyphen and underscore. |
 | `errorPasswordShort` | Das Passwort ist zu kurz. Es braucht mindestens 12 Zeichen. | The password is too short. It needs at least 12 characters. |
@@ -1073,9 +1096,9 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `durOneSecond` | einer Sekunde | one second |
 | `durSeconds` | {n} Sekunden | {n} seconds |
 | `durMinutes` | {n} Minuten | {n} minutes |
-| `updHelperMissing` | Die Update-Funktion braucht den Update Helper der Installation. Er ist auf diesem Gerät nicht erreichbar. | The update function needs the update helper of the installation. It cannot be reached on this device. |
+| `updHelperMissing` | Die Update-Funktion braucht den Update Helper der Installation. Er ist auf dieser Hardware nicht erreichbar. | The update function needs the update helper of the installation. It cannot be reached on this hardware. |
 | `updHelperMissingHint` | Die Installationsanleitung beschreibt, wie der Installer ihn einrichtet. | The installation guide describes how the installer sets it up. |
-| `updNeedsAttention` | Der Update Helper meldet einen Zustand, der Aufmerksamkeit braucht. Prüfen Sie das Gerät, bevor Sie ein weiteres Update starten. | The update helper reports a state that needs attention. Check the device before you start another update. |
+| `updNeedsAttention` | Der Update Helper meldet einen Zustand, der Aufmerksamkeit braucht. Prüfen Sie die Hardware, bevor Sie ein weiteres Update starten. | The update helper reports a state that needs attention. Check the hardware before you start another update. |
 | `updRerunHint` | Die Installationsanleitung beschreibt, wie Sie den Installer erneut ausführen. | The installation guide describes how to run the installer again. |
 | `updCooldown` | Version {version} ist vor Kurzem zurückgerollt worden. Ein neuer Versuch ist in {duration} möglich. | Version {version} was rolled back a short time ago. A new attempt is possible in {duration}. |
 | `updCooldownAny` | Ein neues Update ist in {duration} möglich. | A new update is possible in {duration}. |
@@ -1126,7 +1149,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `updSetChange.mode` | Datei {name} erhält den Modus {mode} | File {name} gets mode {mode} |
 | `updComponentsFailService` | Schlägt das Update fehl, stellt Oarfish die bisherige Version mit ihrer Dienstdefinition wieder her. | If the update fails, Oarfish restores the previous version with its service definition. |
 | `updComponentsReplacing` | Die Bestandteile des Update Helpers werden ersetzt. Er startet dabei kurz neu. | The components of the update helper are being replaced. It restarts briefly meanwhile. |
-| `updSocketPending` | Die neue Socket-Unit des Update Helpers wird erst nach dem nächsten Neustart des Geräts wirksam. | The new socket unit of the update helper takes effect only after the next restart of the device. |
+| `updSocketPending` | Die neue Socket-Unit des Update Helpers wird erst nach dem nächsten Neustart der Hardware wirksam. | The new socket unit of the update helper takes effect only after the next restart of the hardware. |
 | `updProgressHeading` | Fortschritt | Progress |
 | `updStepsLabel` | Schritte des Updates | Steps of the update |
 | `updStep.checking` | Prüfen | Check |
@@ -1147,14 +1170,14 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `updJobFailed` | Das Update auf Version {version} wurde nicht ausgeführt. | The update to version {version} was not carried out. |
 | `updInstallerTitle` | Installer nötig | Installer needed |
 | `updInstallerText` | Diese Version lässt sich nicht von dieser Seite aus installieren. | This version cannot be installed from this page. |
-| `updInstallerSteps` | Laden Sie install.sh von der Release-Seite der Version {version} herunter und lesen Sie es. Führen Sie es dann auf dem Gerät mit sudo aus: | Download install.sh from the release page of version {version} and read it. Then run it on the device with sudo: |
+| `updInstallerSteps` | Laden Sie install.sh von der Release-Seite der Version {version} herunter und lesen Sie es. Führen Sie es dann auf der Hardware mit sudo aus: | Download install.sh from the release page of version {version} and read it. Then run it on the hardware with sudo: |
 | `updInstallerCommand` | sudo sh install.sh | sudo sh install.sh |
 | `updInstallerKept` | Einstellungen und Konto bleiben erhalten. Die Installationsanleitung beschreibt die Schritte. | Your settings and your account are kept. The installation guide describes the steps. |
 | `updInstallerDiffers` | Abweichende Bestandteile: | Components that differ: |
 | `updInstallerReason.installer_required` | Sie ersetzt privilegierte Teile von Oarfish, die der installierte Update Helper nicht selbst ersetzen kann. | It replaces privileged parts of Oarfish that the installed update helper cannot replace by itself. |
 | `updInstallerReason.key_changed` | Sie bringt einen Update Helper mit einem anderen Vertrauensschlüssel mit. Ein Schlüsselwechsel ist nur mit dem Installer möglich. | It brings an update helper with another trusted key. A change of the key is only possible with the installer. |
 | `updInstallerReason.unit_rejected` | Eine ihrer Unit-Dateien entspricht nicht den Regeln des installierten Update Helpers. | One of its unit files does not match the rules of the installed update helper. |
-| `updInstallerReason.requirements_not_met` | Sie stellt Anforderungen, die dieses Gerät mit dem installierten Update Helper nicht erfüllt. | It has requirements that this device does not meet with the installed update helper. |
+| `updInstallerReason.requirements_not_met` | Sie stellt Anforderungen, die diese Hardware mit dem installierten Update Helper nicht erfüllt. | It has requirements that this hardware does not meet with the installed update helper. |
 | `updResultHeading` | Letztes Update | Last update |
 | `updResult.success` | Das Update auf Version {to} ist abgeschlossen. | The update to version {to} is complete. |
 | `updResult.rolled_back` | Version {to} hat die Prüfung nach dem Start nicht bestanden. Oarfish hat Version {from} wiederhergestellt. | Version {to} did not pass the check after its start. Oarfish restored version {from}. |
@@ -1164,7 +1187,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `updResultUnknown` | Das letzte Update endete mit einem Ergebnis, das diese Version nicht kennt. | The last update ended with a result that this version does not know. |
 | `updResultComponentsUpdated` | Der Update Helper und seine Units wurden dabei ebenfalls ersetzt. | The update helper and its units were replaced as well. |
 | `updResultComponentsStay` | Der neue Update Helper hat seine Prüfung bestanden und bleibt installiert. | The new update helper passed its check and stays installed. |
-| `updResultLanUntested` | Die Seite konnte im lokalen Netz nicht geprüft werden, weil die Adresse des Geräts fehlte. Die Prüfung auf dem Gerät selbst war erfolgreich. | The page could not be checked over the local network, because the address of the device was not there. The check on the device itself passed. |
+| `updResultLanUntested` | Die Seite konnte im lokalen Netz nicht geprüft werden, weil die Adresse der Hardware fehlte. Die Prüfung auf der Hardware selbst war erfolgreich. | The page could not be checked over the local network, because the address of the hardware was not there. The check on the hardware itself passed. |
 | `updResultLanBrokenBefore` | Die Seite im lokalen Netz funktionierte schon vor dem Update nicht und tut es weiterhin nicht. Prüfen Sie den Zugriff aus dem lokalen Netz. | The page over the local network did not work before the update and still does not. Check access from the local network. |
 | `updResultLanFailed` | Die Seite im lokalen Netz funktionierte mit der neuen Version nicht. | The page over the local network did not work with the new version. |
 | `updComponentsReason.check` | Der neue Update Helper hat seine Prüfung beim ersten Start nicht bestanden. | The new update helper did not pass its check at its first start. |
@@ -1172,7 +1195,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `updComponentsReason.state` | Der gespeicherte Zustand des Update Helpers war nicht lesbar. | The saved state of the update helper could not be read. |
 | `updComponentsReason.switch` | Ein Schritt beim Umschalten auf die neuen Bestandteile ist fehlgeschlagen. | A step of the switch to the new components failed. |
 | `updKnownGoodDamaged` | Die gesicherten Bestandteile des Update Helpers sind beschädigt. Oarfish hat deshalb nichts umgeschaltet. | The saved components of the update helper are damaged. So Oarfish switched nothing. |
-| `updShellNeeded` | Jetzt muss eine Person mit Zugang zur Kommandozeile des Geräts eingreifen. Die Installationsanleitung (INSTALL.md) beschreibt die Schritte. | Now a person with access to the command line of the device has to act. The installation guide (INSTALL.md) describes the steps. |
+| `updShellNeeded` | Jetzt muss eine Person mit Zugang zur Kommandozeile der Hardware eingreifen. Die Installationsanleitung (INSTALL.md) beschreibt die Schritte. | Now a person with access to the command line of the hardware has to act. The installation guide (INSTALL.md) describes the steps. |
 | `updResultRebuilt` | Der Update Helper hat seinen Zustand neu aufgebaut, weil die Zustandsdatei fehlte oder nicht lesbar war. | The update helper rebuilt its state because the state file was missing or could not be read. |
 | `updOutcome.success` | Erfolgreich | Successful |
 | `updOutcome.rolled_back` | Zurückgerollt | Rolled back |
@@ -1189,7 +1212,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `updErr.manifest_invalid` | Die Beschreibung des Releases (Manifest) ist ungültig. Diese Version wird nicht installiert. | The release description (manifest) is not valid. This version is not installed. |
 | `updErr.downgrade_refused` | Diese Version ist älter als die installierte. Ein Downgrade ist hier nicht möglich. | This version is older than the installed one. A downgrade is not possible here. |
 | `updErr.already_installed` | Diese Version ist schon installiert. | This version is already installed. |
-| `updErr.requirements_not_met` | Dieses Gerät erfüllt die Anforderungen dieser Version nicht. | This device does not meet the requirements of this version. |
+| `updErr.requirements_not_met` | Diese Hardware erfüllt die Anforderungen dieser Version nicht. | This hardware does not meet the requirements of this version. |
 | `updErr.helper_too_old` | Der installierte Update Helper ist für diese Version zu alt. Installieren Sie sie mit dem Installer. | The installed update helper is too old for this version. Install it with the installer. |
 | `updErr.installer_required` | Diese Version muss mit dem Installer installiert werden. | This version must be installed with the installer. |
 | `updErr.confirmation_required` | Diese Version braucht eine zusätzliche Bestätigung. | This version needs an additional confirmation. |
@@ -1201,12 +1224,12 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `updErr.current_unhealthy` | Die installierte Version besteht ihre eigene Prüfung nicht. Deshalb startet kein Update. | The installed version does not pass its own health check. So no update starts. |
 | `updErr.cooldown` | Diese Version wurde vor Kurzem zurückgerollt. Versuchen Sie es später erneut. | This version was rolled back a short time ago. Try again later. |
 | `updErr.key_list_invalid` | Die Liste der gültigen Release-Schlüssel lässt sich nicht prüfen. Diese Version wird nicht installiert. | The list of valid release keys could not be verified. This version is not installed. |
-| `updErr.key_list_old` | Die Liste der Release-Schlüssel ist älter als die auf diesem Gerät. Das Gerät behält seine Liste. | The list of release keys is older than the one on this device. The device keeps its list. |
-| `updErr.key_list_conflict` | Eine Liste der Release-Schlüssel passt nicht zu der auf diesem Gerät. Das Gerät behält seine Liste. | A list of release keys does not match the one on this device. The device keeps its list. |
+| `updErr.key_list_old` | Die Liste der Release-Schlüssel ist älter als die auf dieser Hardware. Die Hardware behält ihre Liste. | The list of release keys is older than the one on this hardware. The hardware keeps its list. |
+| `updErr.key_list_conflict` | Eine Liste der Release-Schlüssel passt nicht zu der auf dieser Hardware. Die Hardware behält ihre Liste. | A list of release keys does not match the one on this hardware. The hardware keeps its list. |
 | `updErr.key_revoked` | Diese Version wurde mit einem Schlüssel signiert, der nicht mehr gültig ist. Sie wird nicht installiert. | This version was signed with a key that is no longer valid. It is not installed. |
 | `updErr.key_scope` | Diese Version wurde mit einem Schlüssel signiert, der sie nicht signieren darf. Sie wird nicht installiert. | This version was signed with a key that may not sign it. It is not installed. |
-| `updErr.component_set_old` | Diese Version bringt ältere privilegierte Komponenten mit als die auf diesem Gerät. Sie wird nicht installiert. | This version brings older privileged components than the ones on this device. It is not installed. |
-| `updErr.io_error` | Beim Lesen oder Schreiben auf dem Gerät ist ein Fehler aufgetreten. | A read or write error occurred on the device. |
+| `updErr.component_set_old` | Diese Version bringt ältere privilegierte Komponenten mit als die auf dieser Hardware. Sie wird nicht installiert. | This version brings older privileged components than the ones on this hardware. It is not installed. |
+| `updErr.io_error` | Beim Lesen oder Schreiben auf der Hardware ist ein Fehler aufgetreten. | A read or write error occurred on the hardware. |
 | `updErr.internal` | Ein interner Fehler ist aufgetreten. Versuchen Sie es erneut. | An internal error occurred. Try again. |
 | `updErr.unavailable` | Der Update Helper ist nicht erreichbar. | The update helper cannot be reached. |
 | `updErr.not_checked` | Prüfen Sie zuerst auf Updates. | Check for updates first. |
@@ -1215,10 +1238,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `updErr.too_large` | Eine Datei des Releases ist größer als erlaubt. | A file of the release is larger than allowed. |
 | `updErr.cache_error` | Der Zwischenspeicher für den Download ist nicht nutzbar. | The download cache cannot be used. |
 | `updErr.bad_response` | Die Antwort war nicht verwendbar. Versuchen Sie es erneut. | The answer could not be used. Try again. |
-| `updErr.dns_failure` | Der Name des Update-Servers ließ sich nicht auflösen. Prüfen Sie die Netzwerkverbindung des Geräts. | The name of the update server could not be resolved. Check the network connection of the device. |
-| `updErr.tls_failure` | Die sichere Verbindung zum Update-Server ist fehlgeschlagen. Prüfen Sie Datum und Uhrzeit des Geräts. | The secure connection to the update server failed. Check the date and time of the device. |
+| `updErr.dns_failure` | Der Name des Update-Servers ließ sich nicht auflösen. Prüfen Sie die Netzwerkverbindung der Hardware. | The name of the update server could not be resolved. Check the network connection of the hardware. |
+| `updErr.tls_failure` | Die sichere Verbindung zum Update-Server ist fehlgeschlagen. Prüfen Sie Datum und Uhrzeit der Hardware. | The secure connection to the update server failed. Check the date and time of the hardware. |
 | `updErr.timeout` | Der Update-Server hat nicht rechtzeitig geantwortet. Versuchen Sie es später erneut. | The update server did not answer in time. Try again later. |
-| `updErr.unreachable` | Der Update-Server ist nicht erreichbar. Prüfen Sie die Netzwerkverbindung des Geräts. | The update server cannot be reached. Check the network connection of the device. |
+| `updErr.unreachable` | Der Update-Server ist nicht erreichbar. Prüfen Sie die Netzwerkverbindung der Hardware. | The update server cannot be reached. Check the network connection of the hardware. |
 | `updErr.rate_limited` | Der Update-Server nimmt im Moment keine weiteren Anfragen an. | The update server accepts no more requests for now. |
 | `updErr.redirect_refused` | Der Update-Server hat auf ein nicht erlaubtes Ziel umgeleitet. Oarfish folgt dem nicht. | The update server redirected to a target that is not allowed. Oarfish does not follow it. |
 | `updErr.cancelled` | Der Vorgang wurde abgebrochen. | The operation was cancelled. |
@@ -1266,13 +1289,13 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `actEffect.start` | Der Dienst wird gestartet. Der Startmodus ändert sich nicht. | The service is started. Its start mode does not change. |
 | `actEffect.stop` | Der Dienst wird beendet. Was von ihm abhängt, kann ausfallen. | The service is stopped. What depends on it can fail. |
 | `actEffect.restart` | Der Dienst wird beendet und neu gestartet. Offene Verbindungen zu ihm werden getrennt. | The service is stopped and started again. Open connections to it are closed. |
-| `actCritical.network` | Dieser Dienst gehört zum Netzwerk. Ein Neustart kann die Verbindung zum Gerät kurz unterbrechen. | This service is part of the network. A restart can briefly interrupt the connection to the device. |
+| `actCritical.network` | Dieser Dienst gehört zum Netzwerk. Ein Neustart kann die Verbindung zur Hardware kurz unterbrechen. | This service is part of the network. A restart can briefly interrupt the connection to the hardware. |
 | `actCritical.ssh` | Dieser Dienst ermöglicht den Zugang per SSH. Ein Neustart trennt bestehende SSH-Verbindungen, auch einen SSH-Tunnel zu Oarfish. | This service provides access by SSH. A restart closes existing SSH connections, including an SSH tunnel to Oarfish. |
 | `actCritical.sshLan` | Dieser Dienst ermöglicht den Zugang per SSH. Ein Neustart trennt bestehende SSH-Verbindungen. | This service provides access by SSH. A restart closes existing SSH connections. |
 | `actCritical.remote_access` | Dieser Dienst ermöglicht den Zugang über Tailscale. Ein Neustart trennt diese Verbindung kurz. | This service provides access through Tailscale. A restart briefly closes this connection. |
 | `actCritical.container` | Dieser Dienst führt Container aus. Ein Stopp oder Neustart beendet laufende Container. | This service runs containers. A stop or restart ends running containers. |
 | `actCritical.time` | Dieser Dienst hält die Uhrzeit aktuell. Ohne ihn kann die Uhrzeit abweichen. | This service keeps the time current. Without it the time can drift. |
-| `actRestartOnlyNote` | Diesen Dienst können Sie nur neu starten. Ein Stopp würde den Zugang zum Gerät trennen. | You can only restart this service. Stopping it would cut the access to the device. |
+| `actRestartOnlyNote` | Diesen Dienst können Sie nur neu starten. Ein Stopp würde den Zugang zur Hardware trennen. | You can only restart this service. Stopping it would cut the access to the hardware. |
 | `actDeniedNote` | Diesen Dienst verwaltet Oarfish nicht. Er wird für Oarfish selbst oder für den Systemstart gebraucht. | Oarfish does not manage this service. It is needed by Oarfish itself or by the system start. |
 | `actKind.network` | Netzwerk | Network |
 | `actKind.ssh` | SSH | SSH |
@@ -1315,7 +1338,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `svcErr.unit_oneshot` | Dieser Dienst führt eine einmalige Aufgabe aus. Oarfish verwaltet solche Aufgaben nicht. | This service runs a one-time task. Oarfish does not manage such tasks. |
 | `svcErr.unit_template` | Diese Vorlage lässt sich nicht direkt starten. | This template cannot be started directly. |
 | `svcErr.refused_by_unit` | Der Dienst lässt diese Aktion nicht zu. | The service does not allow this action. |
-| `svcErr.operation_not_offered` | Diesen Dienst können Sie nur neu starten. Ein Stopp würde den Zugang zum Gerät trennen. | You can only restart this service. Stopping it would cut the access to the device. |
+| `svcErr.operation_not_offered` | Diesen Dienst können Sie nur neu starten. Ein Stopp würde den Zugang zur Hardware trennen. | You can only restart this service. Stopping it would cut the access to the hardware. |
 | `svcErr.already_in_state` | Der Dienst ist bereits in diesem Zustand. | The service is already in this state. |
 | `svcErr.job_failed` | Die Aktion ist fehlgeschlagen. Zustand jetzt: {state}. | The action failed. State now: {state}. |
 | `svcErr.timeout` | Die Aktion dauert zu lange. Das System führt sie vielleicht noch aus. Laden Sie die Liste gleich neu. | The action takes too long. The system may still be running it. Reload the list in a moment. |
@@ -1327,10 +1350,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pwrHeading` | Neustart und Herunterfahren | Restart and shutdown |
 | `pwrReboot` | Neu starten | Restart |
 | `pwrPoweroff` | Herunterfahren | Shut down |
-| `pwrRebootTitle` | Gerät neu starten? | Restart the device? |
+| `pwrRebootTitle` | Hardware neu starten? | Restart the hardware? |
 | `pwrRebootBody` | Oarfish und alle Dienste werden beendet. Alle Sitzungen enden; Sie melden sich danach neu an. | Oarfish and all services stop. All sessions end; you sign in again afterwards. |
-| `pwrPoweroffTitle` | Gerät herunterfahren? | Shut down the device? |
-| `pwrPoweroffBody` | Das Gerät schaltet sich aus und startet nicht von selbst wieder. Um es wieder einzuschalten, trennen Sie die Stromversorgung und schließen Sie sie wieder an. Bis dahin ist es nicht erreichbar. | The device switches off and does not start again by itself. To switch it on again, disconnect the power supply and connect it again. Until then it cannot be reached. |
+| `pwrPoweroffTitle` | Hardware herunterfahren? | Shut down the hardware? |
+| `pwrPoweroffBody` | Die Hardware schaltet sich aus und startet nicht von selbst wieder. Um sie wieder einzuschalten, trennen Sie die Stromversorgung und schließen Sie sie wieder an. Bis dahin ist die Hardware nicht erreichbar. | The hardware switches off and does not start again by itself. To switch it on again, disconnect the power supply and connect it again. Until then it cannot be reached. |
 | `pwrTunnel` | Wenn Sie über einen SSH-Tunnel verbunden sind, wird er getrennt. Bauen Sie ihn danach neu auf. | If you are connected through an SSH tunnel, it is closed. Open it again afterwards. |
 | `pwrTunnelBack` | Wenn Sie über einen SSH-Tunnel verbunden waren, bauen Sie ihn jetzt neu auf. Dann melden Sie sich an. | If you were connected through an SSH tunnel, set it up again now. Then sign in. |
 | `pwrReconnect` | Die Verbindung zu Oarfish wird getrennt. Laden Sie die Seite danach neu. | The connection to Oarfish is closed. Reload the page afterwards. |
@@ -1352,7 +1375,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `adminHeader` | Administrationsmodus, noch {min} Min. | Administration mode, {min} min. left |
 | `adminEnd` | Administrationsmodus beenden | End administration mode |
 | `adminDialogTitle` | Administrationsmodus öffnen | Open the administration mode |
-| `adminDialogBody` | Diese Aktion ändert etwas am Gerät. Dafür öffnen Sie den Administrationsmodus mit Ihrem Passwort. Er gilt 15 Minuten und wird durch Benutzung nicht verlängert. | This action changes something on the device. For it, you open the administration mode with your password. It lasts 15 minutes and is not extended by use. |
+| `adminDialogBody` | Diese Aktion ändert etwas an der Hardware. Dafür öffnen Sie den Administrationsmodus mit Ihrem Passwort. Er gilt 15 Minuten und wird durch Benutzung nicht verlängert. | This action changes something on the hardware. For it, you open the administration mode with your password. It lasts 15 minutes and is not extended by use. |
 | `adminPasswordLabel` | Passwort | Password |
 | `adminPasswordHelp` | Das Passwort ist das Ihrer Anmeldung. Danach geht die Aktion weiter. | The password is the one of your sign-in. The action then goes on. |
 | `adminOpen` | Öffnen | Open |
@@ -1367,7 +1390,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `adminErr.open_rate_limited` | Zu viele Versuche. Versuchen Sie es in einer Minute erneut. | Too many attempts. Try again in a minute. |
 | `pwrErr.update_running` | Gerade läuft ein Oarfish-Update. Neustart und Herunterfahren sind erst danach möglich. | An Oarfish update is running. Restart and shutdown are possible only after it. |
 | `pwrErr.admin_required` | Der Administrationsmodus ist nicht offen. Öffnen Sie ihn und versuchen Sie es erneut. | The administration mode is not open. Open it and try again. |
-| `pwrErr.too_early` | Das Gerät ist erst vor Kurzem gestartet. Neustart und Herunterfahren gehen frühestens drei Minuten nach dem Start. | The device has only just started. Restart and shutdown are possible three minutes after the start at the earliest. |
+| `pwrErr.too_early` | Die Hardware ist erst vor Kurzem gestartet. Neustart und Herunterfahren gehen frühestens drei Minuten nach dem Start. | The hardware has only just started. Restart and shutdown are possible three minutes after the start at the earliest. |
 | `pwrErr.already_requested` | Neustart oder Herunterfahren wurde bereits angefordert. | A restart or shutdown was already requested. |
 | `pwrErr.busy` | Eine andere Aktion läuft noch. Warten Sie, bis sie beendet ist. | Another action is still running. Wait until it has finished. |
 | `pwrErr.unavailable` | Der Privilege Broker ist nicht erreichbar. Neustart und Herunterfahren sind nicht möglich. | The privilege broker cannot be reached. Restart and shutdown are not possible. |
@@ -1377,12 +1400,12 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pwrErr.bad_request` | Die Aktion ist fehlgeschlagen. Laden Sie die Seite neu und versuchen Sie es erneut. | The action failed. Reload the page and try again. |
 | `pwrStatusReboot` | Neustart angefordert | Restart requested |
 | `pwrStatusPoweroff` | Herunterfahren angefordert | Shutdown requested |
-| `pwrDuringReboot` | Das Gerät startet neu … | The device is restarting … |
-| `pwrAfterReboot` | Das Gerät ist wieder erreichbar. Melden Sie sich an. | The device can be reached again. Sign in. |
+| `pwrDuringReboot` | Die Hardware startet neu … | The hardware is restarting … |
+| `pwrAfterReboot` | Die Hardware ist wieder erreichbar. Melden Sie sich an. | The hardware can be reached again. Sign in. |
 | `pwrSignIn` | Zur Anmeldung | Go to the sign-in |
-| `pwrRebootLate` | Das Gerät antwortet noch nicht. Prüfen Sie die Stromversorgung und das Netzwerk. | The device does not answer yet. Check the power supply and the network. |
-| `pwrDuringPoweroff` | Das Gerät fährt herunter … | The device is shutting down … |
-| `pwrAfterPoweroff` | Das Gerät antwortet nicht mehr. Nach dem Herunterfahren ist das erwartet. | The device no longer answers. After a shutdown this is expected. |
+| `pwrRebootLate` | Die Hardware antwortet noch nicht. Prüfen Sie die Stromversorgung und das Netzwerk. | The hardware does not answer yet. Check the power supply and the network. |
+| `pwrDuringPoweroff` | Die Hardware fährt herunter … | The hardware is shutting down … |
+| `pwrAfterPoweroff` | Die Hardware antwortet nicht mehr. Nach dem Herunterfahren ist das erwartet. | The hardware no longer answers. After a shutdown this is expected. |
 
 **Settings page and update notice (SET1).**
 
@@ -1404,10 +1427,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `setFingerprints` | Fingerabdrücke (SHA-256) | Fingerprints (SHA-256) |
 | `setCertFingerprint` | Zertifikat | Certificate |
 | `setKeyFingerprint` | Öffentlicher Schlüssel | Public key |
-| `setLanOffHint` | Erreichbar nur auf dem Gerät selbst oder über einen SSH-Tunnel. | Reachable only on the device itself or through an SSH tunnel. |
+| `setLanOffHint` | Erreichbar nur auf der Hardware selbst oder über einen SSH-Tunnel. | Reachable only on the hardware itself or through an SSH tunnel. |
 | `setLanSwitchOn` | Zugriff einschalten | Switch access on |
 | `setLanSwitchOff` | Zugriff ausschalten | Switch access off |
-| `setLanOffPath` | Ausschalten geht nur auf dem Gerät selbst oder über einen SSH-Tunnel. | Switching off works only on the device itself or through an SSH tunnel. |
+| `setLanOffPath` | Ausschalten geht nur auf der Hardware selbst oder über einen SSH-Tunnel. | Switching off works only on the hardware itself or through an SSH tunnel. |
 | `setCertNew` | Neues Zertifikat | New certificate |
 | `setCertWarning` | Schlüssel und Zertifikat werden neu erstellt. Der Browser warnt danach erneut. | The key and the certificate are made new. The browser will warn again. |
 | `setCertFromLan` | Ihre Verbindung endet dabei. Laden Sie die Seite innerhalb von 3 Minuten neu, prüfen Sie, was der Browser anzeigt, und bestätigen Sie die Änderung. | Your connection ends with it. Reload the page within 3 minutes, check the warning and confirm the change. |
@@ -1418,7 +1441,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `setPendingHeading` | Wartet auf Bestätigung: {change} | Waiting for confirmation: {change} |
 | `setPendingSeconds` | Noch {seconds} Sekunden, dann nimmt Oarfish die Änderung zurück. | {seconds} seconds left, then Oarfish takes the change back. |
 | `setConfirm` | Änderung bestätigen | Confirm change |
-| `setConfirmElsewhere` | Bestätigen Sie auf dem Gerät selbst oder über einen SSH-Tunnel, nicht aus dem lokalen Netz. | Confirm on the device itself or through an SSH tunnel, not from the local network. |
+| `setConfirmElsewhere` | Bestätigen Sie auf der Hardware selbst oder über einen SSH-Tunnel, nicht aus dem lokalen Netz. | Confirm on the hardware itself or through an SSH tunnel, not from the local network. |
 | `setConfirmed` | Die Änderung ist bestätigt. | The change is confirmed. |
 | `setRolledBack` | Eine Änderung wurde zurückgenommen: {change}, {time}. | A change was taken back: {change}, {time}. |
 | `setDismiss` | Hinweis schließen | Dismiss notice |
@@ -1427,12 +1450,12 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `setKindCertificate` | neues Zertifikat | new certificate |
 | `setTailnetHeading` | Zugriff über Tailnet | Access through the tailnet |
 | `setTailnetState` | Im Tailnet | Tailnet |
-| `setTailnetHint` | Geräte in Ihrem Tailnet erreichen Oarfish dann über die Tailnet-Adresse dieses Geräts. Die Anmeldung bleibt nötig. | Devices in your tailnet then reach Oarfish at the tailnet address of this device. Signing in is still needed. |
+| `setTailnetHint` | Hardware in Ihrem Tailnet erreicht Oarfish dann über die Tailnet-Adresse dieser Hardware. Die Anmeldung bleibt nötig. | Hardware in your tailnet then reaches Oarfish at the tailnet address of this hardware. Signing in is still needed. |
 | `setTailnetSwitchOn` | Zugriff über Tailnet einschalten | Switch tailnet access on |
 | `setTailnetSwitchOff` | Zugriff über Tailnet ausschalten | Switch tailnet access off |
-| `setTailnetWarning` | Auch andere Dienste dieses Geräts, die auf allen Adressen lauschen, zum Beispiel SSH, sind dann aus Ihrem Tailnet erreichbar. Beschränken können Sie das in den Zugriffsregeln Ihres Tailnets. | Other services that listen on all addresses, for example SSH, can then be reached from your tailnet too. You can limit that in the access rules of your tailnet. |
+| `setTailnetWarning` | Auch andere Dienste dieser Hardware, die auf allen Adressen lauschen, zum Beispiel SSH, sind dann aus Ihrem Tailnet erreichbar. Beschränken können Sie das in den Zugriffsregeln Ihres Tailnets. | Other services that listen on all addresses, for example SSH, can then be reached from your tailnet too. You can limit that in the access rules of your tailnet. |
 | `setTailnetCert` | Das Zertifikat bekommt die Tailnet-Adresse dazu. Der Browser warnt danach einmal erneut, auch im lokalen Netz. | The certificate gets the tailnet address too. The browser then warns once more, on the local network as well. |
-| `setTailnetFirewall` | Eine Firewall auf dem Gerät kann den Zugriff blockieren. Dann nimmt Oarfish die Änderung nach 3 Minuten zurück. | A firewall on the device can block the access. Oarfish then takes the change back after 3 minutes. |
+| `setTailnetFirewall` | Eine Firewall auf der Hardware kann den Zugriff blockieren. Dann nimmt Oarfish die Änderung nach 3 Minuten zurück. | A firewall on the hardware can block the access. Oarfish then takes the change back after 3 minutes. |
 | `setTailnetConfirmHint` | Bestätigen Sie die Änderung innerhalb von 3 Minuten über die neue Adresse oder hier, sonst nimmt Oarfish sie zurück. | Confirm the change within 3 minutes over the new address or here, or Oarfish takes it back. |
 | `setTailnetOffPath` | Ausschalten geht nicht über das Tailnet, weil die Verbindung sonst endet. Nutzen Sie das lokale Netz. | Switching off does not work over the tailnet, because the connection would end. Use the local network. |
 | `setTailnetNoAddress` | Zurzeit keine Tailnet-Adresse. Prüfen Sie die Verbindung von Tailscale. | No tailnet address at the moment. Check the connection of Tailscale. |
@@ -1457,14 +1480,14 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `setAboutProfile` | Boardprofil | Board profile |
 | `setAboutKeys` | Release-Schlüssel | Release keys |
 | `setAboutError` | Die Angaben konnten nicht geladen werden. | The details could not be loaded. |
-| `setErrPath` | Das geht nur auf dem Gerät selbst oder über einen SSH-Tunnel. | This works only on the device itself or through an SSH tunnel. |
+| `setErrPath` | Das geht nur auf der Hardware selbst oder über einen SSH-Tunnel. | This works only on the hardware itself or through an SSH tunnel. |
 | `setErrPending` | Eine andere Änderung wartet noch auf Bestätigung. | Another change is still waiting for confirmation. |
 | `setErrNothingPending` | Es wartet keine Änderung mehr. Vielleicht wurde sie zurückgenommen. | No change is waiting any more. It may have been taken back. |
 | `setErrAlready` | Die Einstellung hat diesen Wert schon. | The setting already has this value. |
 | `setErrLanOff` | Der Zugriff aus dem lokalen Netz ist aus. | Access from the local network is off. |
 | `setErrAdmin` | Dafür ist der Administrationsmodus nötig. Es wurde nichts geändert. | This needs the administration mode. Nothing was changed. |
 | `setErrApply` | Die Änderung konnte nicht angewendet werden und wurde nicht gemacht. | The change could not be applied and was not made. |
-| `setErrStorage` | Die Einstellung konnte nicht gespeichert werden. Prüfen Sie den Speicher des Geräts. | The setting could not be saved. Check the storage of the device. |
+| `setErrStorage` | Die Einstellung konnte nicht gespeichert werden. Prüfen Sie den Speicher der Hardware. | The setting could not be saved. Check the storage of the hardware. |
 | `setErrUnavailable` | Die Einstellungen sind zurzeit nicht verfügbar. | The settings are not available at the moment. |
 | `setErrNetwork` | Oarfish antwortet nicht. Laden Sie die Seite neu und prüfen Sie den Stand. | Oarfish does not answer. Reload the page and check the state. |
 | `setErrUnknown` | Das hat nicht geklappt. Laden Sie die Seite neu. | That did not work. Reload the page. |
@@ -1474,10 +1497,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgLoadError` | Die Erweiterungen konnten nicht geladen werden. | The extensions could not be loaded. |
 | `plgReload` | Neu laden | Reload |
 | `plgDisabled` | Erweiterungen sind abgeschaltet | Extensions are switched off |
-| `plgDisabledHint` | Auf dem Gerät ist der Notschalter gesetzt. Bis er entfernt ist, startet keine Erweiterung. | The emergency switch is set on the device. No extension starts until it is removed. |
+| `plgDisabledHint` | Auf der Hardware ist der Notschalter gesetzt. Bis er entfernt ist, startet keine Erweiterung. | The emergency switch is set on the hardware. No extension starts until it is removed. |
 | `plgUnreachable` | Erweiterungen sind nicht erreichbar | Extensions cannot be reached |
 | `plgUnreachableHint` | Der Dienst für Systemänderungen antwortet nicht. Prüfen Sie die Installation von Oarfish. | The service for system changes does not answer. Check the installation of Oarfish. |
-| `plgNone` | Für dieses Gerät gibt es keine Erweiterung. | There is no extension for this device. |
+| `plgNone` | Für diese Hardware gibt es keine Erweiterung. | There is no extension for this hardware. |
 | `plgListHeading` | Alle Erweiterungen | All extensions |
 | `plgVersion` | Version | Version |
 | `plgPublisher` | Herausgeber | Publisher |
@@ -1509,8 +1532,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgDialogLaterPackages` | Jetzt keine. {name} folgt in einem eigenen Schritt. | None now. {name} follows in a step of its own. |
 | `plgDialogEffects` | Änderungen | Changes |
 | `plgDialogNoEffects` | Nur im eigenen Datenordner | Only in its own data folder |
-| `plgDialogLaterEffects` | Jetzt nur im eigenen Datenordner. Das Gerät ändert sich erst, wenn Sie {name} installieren. | Now only in its own data folder. The device changes only when you install {name}. |
-| `plgDialogHost` | Vorgefunden | Found on the device |
+| `plgDialogLaterEffects` | Jetzt nur im eigenen Datenordner. Die Hardware ändert sich erst, wenn Sie {name} installieren. | Now only in its own data folder. The hardware changes only when you install {name}. |
+| `plgDialogHost` | Vorgefunden | Found on the hardware |
 | `plgDialogNoHost` | Liest keine Angaben zum Host | Reads nothing about the host |
 | `plgDialogHostUnknown` | Nicht lesbar. Es kann trotzdem etwas vorhanden sein. | Could not be read. Something may still be present. |
 | `plgDialogData` | Daten | Data |
@@ -1567,8 +1590,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `hostAdoptConfirm` | Übernehmen | Take over |
 | `hostUseButton` | Nur verwenden … | Only use it … |
 | `hostUseTitle` | Verwendung bestätigen | Confirm use |
-| `hostUseRunning` | Auf diesem Gerät läuft bereits {object}, das Oarfish nicht eingerichtet hat. | {object} is already running on this device, and Oarfish did not set it up. |
-| `hostUseInstalled` | Auf diesem Gerät ist bereits {object} installiert, das Oarfish nicht eingerichtet hat. | {object} is already installed on this device, and Oarfish did not set it up. |
+| `hostUseRunning` | Auf dieser Hardware läuft bereits {object}, das Oarfish nicht eingerichtet hat. | {object} is already running on this hardware, and Oarfish did not set it up. |
+| `hostUseInstalled` | Auf dieser Hardware ist bereits {object} installiert, das Oarfish nicht eingerichtet hat. | {object} is already installed on this hardware, and Oarfish did not set it up. |
 | `hostUseText` | Oarfish liest dann den Zustand der Verbindung und kann sie verbinden und trennen. Einstellungen, Anmeldung und Installation bleiben unverändert. | Oarfish then reads the state of the connection and can connect and disconnect it. Settings, sign-in and installation stay unchanged. |
 | `hostUseConfirm` | Verwendung bestätigen | Confirm use |
 | `pkgInstallButton` | {object} installieren … | Install {object} … |
@@ -1576,7 +1599,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pkgInstallTitle` | {object} installieren | Install {object} |
 | `pkgRemoveTitle` | {object} entfernen | Remove {object} |
 | `pkgPhaseStart` | Wird gestartet … | Starting … |
-| `pkgPhaseChecking` | Das Gerät wird geprüft … | Checking the device … |
+| `pkgPhaseChecking` | Die Hardware wird geprüft … | Checking the hardware … |
 | `pkgPhaseRefreshing` | Die Paketquelle wird gelesen … | Reading the package source … |
 | `pkgPhasePlanning` | Die Pakete werden berechnet … | Working out the packages … |
 | `pkgPhaseInstalling` | {object} wird installiert … | Installing {object} … |
@@ -1597,19 +1620,19 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pkgUpgrade` | {name} {version} (Aktualisierung) | {name} {version} (upgrade) |
 | `pkgSizes` | {download} MB laden, {installed} MB belegen, {free} MB frei | {download} MB to download, {installed} MB used, {free} MB free |
 | `pkgIptables` | Werkzeug für Firewall-Regeln, das {object} braucht. Es lädt keine Regeln. | Tool for firewall rules that {object} needs. It loads no rules. |
-| `pkgAutostart` | Startet sofort und bei jedem Start des Geräts | Starts at once and at every start of the device |
+| `pkgAutostart` | Startet sofort und bei jedem Start der Hardware | Starts at once and at every start of the hardware |
 | `pkgLogs` | Betriebsprotokolle gehen an den Hersteller. Oarfish kann das nicht abschalten. | Operating logs go to the vendor. Oarfish cannot switch that off. |
 | `pkgSystem` | Neue Schnittstelle tailscale0 mit eigenen Regeln zur Wegewahl. Heimnetz und Namensauflösung bleiben unverändert. | New interface tailscale0 with its own routing rules. Home network and name resolution stay unchanged. |
-| `pkgSettings` | Aus dem Tailnet ist am Gerät nichts erreichbar. | Nothing on the device can be reached from the tailnet. |
+| `pkgSettings` | Aus dem Tailnet ist an der Hardware nichts erreichbar. | Nothing on the hardware can be reached from the tailnet. |
 | `pkgFirewall` | Bleibt unverändert | Stays unchanged |
 | `pkgInstallConfirm` | Installieren | Install |
 | `pkgRemoveText` | {object} wird gestoppt und entfernt. Eine Verbindung über {object} bricht ab. | {object} is stopped and removed. A connection over {object} ends. |
-| `pkgRemoveKeeps` | Die Anmeldung und iptables bleiben auf dem Gerät. Ohne Abmeldung steht es weiter in der Verwaltung Ihres Tailnets. Nur Sie können es dort entfernen. | The sign-in and iptables stay on the device. Without signing out, it stays listed in the administration of your tailnet. Only you can remove it there. |
+| `pkgRemoveKeeps` | Die Anmeldung und iptables bleiben auf der Hardware. Ohne Abmeldung steht sie weiter in der Verwaltung Ihres Tailnets. Nur Sie können sie dort entfernen. | The sign-in and iptables stay on the hardware. Without signing out, it stays listed in the administration of your tailnet. Only you can remove it there. |
 | `pkgRemoveMasked` | Der Dienst wird gesperrt. Eine spätere Installation gibt ihn wieder frei. | The service is locked. A later installation unlocks it. |
 | `pkgPurgeButton` | {object} vollständig entfernen … | Remove {object} completely … |
 | `pkgPurgeTitle` | {object} vollständig entfernen | Remove {object} completely |
-| `pkgPurgeText` | {object} wird gestoppt und mit Anmeldung, Einstellungen, Paketquelle und Schlüssel vom Gerät gelöscht. Eine Verbindung über {object} bricht ab, auch Ihr eigener Zugriff. | {object} is stopped and deleted from the device with its sign-in, settings, package source and key. A connection through {object} ends, your own access too. |
-| `pkgPurgeAfter` | Nach einer neuen Installation müssen Sie das Gerät neu anmelden. | After a new installation you have to sign in the device again. |
+| `pkgPurgeText` | {object} wird gestoppt und mit Anmeldung, Einstellungen, Paketquelle und Schlüssel von der Hardware gelöscht. Eine Verbindung über {object} bricht ab, auch Ihr eigener Zugriff. | {object} is stopped and deleted from the hardware with its sign-in, settings, package source and key. A connection through {object} ends, your own access too. |
+| `pkgPurgeAfter` | Nach einer neuen Installation müssen Sie die Hardware neu anmelden. | After a new installation you have to sign in the hardware again. |
 | `pkgPurgeConfirm` | Vollständig entfernen | Remove completely |
 | `pkgRemoveConfirm` | Entfernen | Remove |
 | `pkgInstalled` | {object} ist installiert. | {object} is installed. |
@@ -1626,16 +1649,16 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `ctlUpTitle` | {object} verbinden | Connect {object} |
 | `ctlDownTitle` | {object} trennen | Disconnect {object} |
 | `ctlLogoutTitle` | Von {object} abmelden | Sign out of {object} |
-| `ctlLoginJoin` | Dieses Gerät wird Teil eines Tailnets. Wer sich mit der folgenden Adresse anmeldet, bestimmt, zu welchem Tailnet es gehört. Geräte in diesem Tailnet können es erreichen, sobald Sie das erlauben. | This device becomes part of a tailnet. Whoever signs in with the following address decides which tailnet it belongs to. Devices in that tailnet can reach it once you allow it. |
-| `ctlSettings` | Oarfish setzt dabei seine festen Einstellungen. Aus dem Tailnet ist am Gerät nichts erreichbar. Namensauflösung, Wege und Firewall bleiben unverändert. Es gibt keine Anmeldung per SSH und keine Weiterleitung für andere Geräte. Andere Einstellungen von {object} werden zurückgesetzt. | Oarfish applies its fixed settings. Nothing on the device can be reached from the tailnet. Name resolution, routes and firewall stay unchanged. There is no sign-in over SSH and no forwarding for other devices. Other settings of {object} are reset. |
+| `ctlLoginJoin` | Diese Hardware wird Teil eines Tailnets. Wer sich mit der folgenden Adresse anmeldet, bestimmt, zu welchem Tailnet sie gehört. Hardware in diesem Tailnet kann sie erreichen, sobald Sie das erlauben. | This hardware becomes part of a tailnet. Whoever signs in with the following address decides which tailnet it belongs to. Hardware in that tailnet can reach it once you allow it. |
+| `ctlSettings` | Oarfish setzt dabei seine festen Einstellungen. Aus dem Tailnet ist an der Hardware nichts erreichbar. Namensauflösung, Wege und Firewall bleiben unverändert. Es gibt keine Anmeldung per SSH und keine Weiterleitung für andere Hardware. Andere Einstellungen von {object} werden zurückgesetzt. | Oarfish applies its fixed settings. Nothing on the hardware can be reached from the tailnet. Name resolution, routes and firewall stay unchanged. There is no sign-in over SSH and no forwarding for other hardware. Other settings of {object} are reset. |
 | `ctlInstalled` | Installiert: {object} {version} | Installed: {object} {version} |
-| `ctlUpText` | Das Gerät verbindet sich mit dem Tailnet, an dem es angemeldet ist. | The device connects to the tailnet it is signed in to. |
+| `ctlUpText` | Die Hardware verbindet sich mit dem Tailnet, an dem sie angemeldet ist. | The hardware connects to the tailnet it is signed in to. |
 | `ctlUpKeeps` | Oarfish verbindet mit den vorhandenen Einstellungen und ändert keine. | Oarfish connects with the existing settings and changes none. |
 | `ctlDownText` | Die Verbindung über {object} endet. Was darüber läuft, bricht ab, auch Ihr eigener Zugriff. Die Anmeldung bleibt erhalten. | The connection over {object} ends. Whatever runs over it stops, your own access too. The sign-in is kept. |
-| `ctlLogoutText` | Das Gerät wird abgemeldet und verlässt das Tailnet. Was darüber läuft, bricht ab, auch Ihr eigener Zugriff. | The device is signed out and leaves the tailnet. Whatever runs over it stops, your own access too. |
-| `ctlListed` | In der Verwaltung Ihres Tailnets bleibt das Gerät aufgeführt. Nur Sie können es dort entfernen. | The device stays listed in the administration of your tailnet. Only you can remove it there. |
+| `ctlLogoutText` | Die Hardware wird abgemeldet und verlässt das Tailnet. Was darüber läuft, bricht ab, auch Ihr eigener Zugriff. | The hardware is signed out and leaves the tailnet. Whatever runs over it stops, your own access too. |
+| `ctlListed` | In der Verwaltung Ihres Tailnets bleibt die Hardware aufgeführt. Nur Sie können sie dort entfernen. | The hardware stays listed in the administration of your tailnet. Only you can remove it there. |
 | `ctlLoginOpen` | Anmeldung offen | Sign-in open |
-| `ctlLoginText` | Öffnen Sie die Adresse hier oder auf einem anderen Gerät und melden Sie sich an. | Open the address here or on another device and sign in. |
+| `ctlLoginText` | Öffnen Sie die Adresse hier oder auf anderer Hardware und melden Sie sich an. | Open the address here or on other hardware and sign in. |
 | `ctlLoginLink` | Adresse zur Anmeldung | Sign-in address |
 | `ctlLoginOpenPage` | Anmeldeseite öffnen … | Open the sign-in page … |
 | `ctlLoginHost` | Die Adresse führt zu {host}. | The address leads to {host}. |
