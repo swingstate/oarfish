@@ -2,9 +2,9 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.16
+- Dokumentversion: 0.4.17
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
-- Stand: 21. Dezember 2026
+- Stand: 22. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
 - Produktfokus: Single-Board-Computer, Edge-Geräte und kleine Linux-Appliances
 - Initial verifizierte Plattform: Raspberry Pi Zero 2 W mit Raspberry Pi OS Lite 64-bit
@@ -311,7 +311,7 @@ Profile dürfen keine beliebigen Shellkommandos enthalten. Sie referenzieren aus
 - Anzeige von Throttling, CPU-Frequenz und Power-Warnungen, soweit erkannt.
 - systemd-Dienste, Journal, Prozesse, Netzwerk- und Storage-Übersicht. Die Journal- und die Prozessansicht sind Reserve und dürfen nach der MVP-Abnahme folgen (ORB-LOG-001, ORB-PRC-001, 6.4).
 - Zugriff im lokalen Netz über HTTPS mit selbstsigniertem Zertifikat, vom Installer standardmäßig eingeschaltet; eine Installer-Option belässt Oarfish auf Loopback (D-C105).
-- Lesender Dateizugriff (Files) auf feste, vom Produkt vorgegebene Verzeichnisse.
+- Dateizugriff (Files) auf feste, vom Produkt vorgegebene Verzeichnisse: Lesen mit Anmeldung; Ordner anlegen, Umbenennen, Verschieben, Kopieren, Löschen und Hochladen im Administrationsmodus (D-C136).
 - Einstellungsspeicher (H1). Der Verlauf von CPU, Arbeitsspeicher und Temperatur folgt nach dem MVP (D-C101).
 - Sicheres Reboot und Shutdown mit Bestätigung.
 - Betriebssystem- und Kernel-Updates über die GUI, nach Anmeldung, als typisierte privilegierte Operation mit Plan, Bestätigung, Ergebnisprüfung und Rollback-Hinweis.
@@ -346,7 +346,7 @@ Der Core muss ohne alle Plugins vollständig starten. Tailscale ist weder für I
 - Self-hosted GitHub Runner auf MacBook oder SBC.
 - Öffentliche Internet-Exponierung des Management-UIs als Default.
 - Ubuntu Core oder nicht-systemd-basierte Distributionen.
-- Schreibender Dateizugriff, Hochladen, Löschen, Bearbeiten und vom Administrator freigegebene Verzeichnisse in Files.
+- Bearbeiten von Dateien im Browser, Ändern von Besitzer und Rechten und vom Administrator freigegebene Verzeichnisse in Files.
 - Ändern der WLAN-Verbindung und Access Point.
 - Mounten, Formatieren und Partitionieren von Datenträgern.
 
@@ -564,7 +564,7 @@ Die folgenden Anforderungen sind verbindliche Grundlage für Implementierung, Te
 | ORB-SEC-009 | Abhängigkeiten und Artefakte müssen automatisiert geprüft werden. | SOLL | Go-, npm-, SBOM- und Vulnerability-Checks laufen in CI. |
 | ORB-SEC-010 | Oarfish darf nicht automatisch einen öffentlichen Managementport öffnen. | MUSS | Öffentliche Bindung erfordert explizite Konfiguration und Warnung. Der Installer schaltet den LAN-Zugriff über HTTPS standardmäßig ein; eine Installer-Option belässt Oarfish auf Loopback (D-C105). Das Aus- und Einschalten in der GUI erfolgt nach Anmeldung mit Bestätigung innerhalb weniger Minuten, sonst Rücknahme (D-C101 Punkt 4); die Einzelheiten folgen aus D-D10. |
 | ORB-SEC-011 | Bei einer Bindung an eine Adresse außerhalb von Loopback bedient Oarfish ausschließlich HTTPS. Der Fingerabdruck des Zertifikats ist in der Installer-Ausgabe und in den Einstellungen sichtbar. | MUSS | Ein Start mit nicht-lokaler Adresse ohne TLS schlägt fehl; der Fingerabdruck ist an beiden Stellen sichtbar. Wann eine Bindung außerhalb von Loopback besteht, regelt ORB-SEC-010. |
-| ORB-SEC-012 | Eine Root-Aktion erfordert eine angemeldete Sitzung und den Administrationsmodus: Nach einmaliger Eingabe des Passworts sind Root-Aktionen 15 Minuten lang ohne erneute Abfrage möglich; Änderungen an Netzwerk- oder Zertifikatseinstellungen brauchen zusätzlich die Bestätigung innerhalb weniger Minuten (D-C105). Eine Abfrage ohne Argumente, die nur einen Zustand meldet, ist keine Root-Aktion und braucht nur die Sitzung (D-C108, ADR 0014). Kein generischer privilegierter Shell-Executor; ein Assistenz-Plugin erhält nie Root-Rechte. | MUSS | Sicherheitstests weisen Aktionen ohne Sitzung, ohne Administrationsmodus bzw. ohne Bestätigung ab. |
+| ORB-SEC-012 | Eine Root-Aktion erfordert eine angemeldete Sitzung und den Administrationsmodus: Nach einmaliger Eingabe des Passworts sind Root-Aktionen 15 Minuten lang ohne erneute Abfrage möglich; Änderungen an Netzwerk- oder Zertifikatseinstellungen brauchen zusätzlich die Bestätigung innerhalb weniger Minuten (D-C105). Eine Abfrage ohne Argumente, die nur einen Zustand meldet, ist keine Root-Aktion und braucht nur die Sitzung (D-C108, ADR 0014). Das Lesen in Files (Listen, Ansehen und Herunterladen innerhalb der festen Wurzeln, 6.13) braucht ebenfalls nur die Sitzung (D-C136). Kein generischer privilegierter Shell-Executor; ein Assistenz-Plugin erhält nie Root-Rechte. | MUSS | Sicherheitstests weisen Aktionen ohne Sitzung, ohne Administrationsmodus bzw. ohne Bestätigung ab. |
 
 ### 6.12 GitHub Actions, Releases, Installation und Self-Update
 
@@ -591,17 +591,18 @@ Die folgenden Anforderungen sind verbindliche Grundlage für Implementierung, Te
 | ORB-UPD-007 | Der privilegierte Update Helper darf nur Oarfish-Releases verwalten. | MUSS | Kein generischer Shell- oder Paketmanagerzugriff. |
 | ORB-UPD-008 | Tailscale darf für Installation, Release-Erkennung oder Update nicht erforderlich sein. | MUSS | Vollständiger Test ohne Tailscale besteht. |
 
-### 6.13 Files (lesend)
+### 6.13 Files
 
-Files ist im MVP ein lesender Dateizugriff auf feste Wurzeln. Welche Wurzeln das Release vorgibt, ist offen und wird im Entwurfsstopp F1 entschieden. Schreibender Zugriff gehört nicht zum MVP (4.3).
+Files ist ein Dateimanager mit zwei Fenstern auf festen Wurzeln (ADR 0017, D-C136). Die Wurzeln des ersten Release sind `/home`, `/media`, `/mnt` und `/srv`. Mit der Anmeldung liest Files nur (Listen, Ansehen, Herunterladen); im Administrationsmodus kommen Ordner anlegen, Umbenennen, Verschieben, Kopieren, Löschen und Hochladen dazu. Dateiinhalte werden nicht maskiert. Das Lesen wird im Schritt F2 gebaut, das Ändern im Schritt F3. Bearbeiten im Browser gehört nicht zum MVP (4.3).
 
 | ID | Anforderung | Prio | Abnahmekriterium |
 |---|---|---|---|
-| ORB-FIL-001 | Files zeigt Verzeichnisse und Dateien nur lesend und nur aus einer festen, vom Release vorgegebenen Liste von Wurzeln. | MUSS | Wird im Entwurfsstopp F1 festgelegt. |
-| ORB-FIL-002 | Eine feste Sperrliste (unter anderem `/etc`, `/usr`, `/boot`, `/opt/oarfish`, `/var/lib/oarfish*`, Secrets, `/proc`, `/sys`, `/dev`) ist nie lesbar oder schreibbar. | MUSS | Wird im Entwurfsstopp F1 festgelegt. |
-| ORB-FIL-003 | Pfade werden kanonisiert; kein Verlassen einer Wurzel, auch nicht über Symlinks. | MUSS | Wird im Entwurfsstopp F1 festgelegt. |
-| ORB-FIL-004 | Jeder Zugriff geschieht über eine typisierte, auditierte Operation; Secrets in Dateiinhalten werden maskiert; Übertragungen werden gestreamt und nach Größe begrenzt (Grenze in F1). | MUSS | Wird im Entwurfsstopp F1 festgelegt. |
-| ORB-FIL-005 | Wurzeln, die zu einem Plugin gehören, erscheinen nur bei aktivem Plugin. | SOLL | Wird im Entwurfsstopp F1 festgelegt. |
+| ORB-FIL-001 | Files zeigt Verzeichnisse und Dateien nur aus einer festen, vom Release vorgegebenen Liste von Wurzeln; ohne Administrationsmodus nur lesend. | MUSS | Die Liste der Wurzeln ist einkompiliert (`home`, `media`, `mnt`, `srv`; ADR 0017 F-1). Eine Anfrage nennt eine Wurzel-Kennung und einen relativen Pfad; eine unbekannte Kennung und ein absoluter Pfad werden abgelehnt. Ohne Administrationsmodus zeigt die Oberfläche kein Bedienelement zum Ändern. Eine fehlende Wurzel erscheint nicht. |
+| ORB-FIL-002 | Eine feste Sperrliste (unter anderem `/etc`, `/usr`, `/boot`, `/opt/oarfish`, `/var/lib/oarfish*`, Secrets, `/proc`, `/sys`, `/dev`) ist nie lesbar oder schreibbar. | MUSS | Tests weisen nach: Die Sperrliste und die Namensregeln für Secrets (Schlüssel-Ordner und Namensliste, ADR 0017 F-2 und R1.3) gelten auf der Root-Seite für jede Operation und jedes Pfadelement; ein gesperrter Eintrag wird weder gelistet noch gelesen noch geändert, auch nicht über einen Mount oder Bind-Mount; Gerätedateien, Sockets und FIFOs werden nie geöffnet. |
+| ORB-FIL-003 | Pfade werden kanonisiert; kein Verlassen einer Wurzel, auch nicht über Symlinks. | MUSS | Tests weisen nach: `..`, absolute Pfade, Symlinks, Mount-Übergänge außerhalb der Mount-Regel und ein Austausch während des Zugriffs führen nie aus der Wurzel; Symlinks werden gelistet, aber nie verfolgt; Namen mit Steuerzeichen oder ungültigem UTF-8 werden abgelehnt (ADR 0017 F-3). Das gilt für Quelle und Ziel jeder Operation. |
+| ORB-FIL-004 | Jeder Zugriff geschieht über eine typisierte, auditierte Operation; Übertragungen werden gestreamt und nach Größe begrenzt. Dateiinhalte werden nicht maskiert (D-C136). | MUSS | Listen, Ansehen und Herunterladen sind Operationen des Katalogs und brauchen die Sitzung. Jeder Zugriff steht im Audit mit Operation, Wurzel, Ergebnis und Korrelations-ID, ohne Pfad und ohne Namen; Listen- und Ansichtszugriffe dürfen je Wurzel und Minute zu einem Eintrag mit Anzahl zusammengefasst werden, jeder Download und jede ändernde Operation hat einen eigenen Eintrag. Grenzen: 1 MiB für die Ansicht, 1 GiB und 30 Minuten je Download, 200 Einträge je Antwort; kein Prozess hält mehr als einen Teil von 64 KiB. |
+| ORB-FIL-005 | Wurzeln, die zu einem Plugin gehören, erscheinen nur bei aktivem Plugin. | SOLL | Eine Wurzel mit Plugin-Kennung wird nur gelistet und nur bedient, solange das Plugin aktiv ist; ein Test mit einer Testtabelle weist beide Fälle nach. Das erste Release enthält keine Plugin-Wurzel. |
+| ORB-FIL-006 | Ändernde Funktionen (Ordner anlegen, Umbenennen, Verschieben, Kopieren, Löschen, Hochladen) gibt es nur im Administrationsmodus und nur innerhalb der Wurzeln. Sie laufen nie als root, sondern mit den Rechten des Besitzers des Zielordners. Versteckte Einträge (Name beginnt mit einem Punkt) können mit einem Schalter angezeigt und gelesen, aber nie geändert werden. | MUSS | Sicherheitstests weisen nach: ohne Administrationsmodus wird jede ändernde Operation abgelehnt; ein Ordner, der root gehört, ein versteckter und ein gesperrter Eintrag werden nie geändert; nichts wird ohne zweite Bestätigung überschrieben; Löschen und Überschreiben nennen die Anzahl der Einträge. Die Operationen legt eine Ergänzung zu ADR 0017 vor dem Schritt F3 fest. |
 
 ## 7. UX- und Interaktionsanforderungen
 
@@ -634,7 +635,7 @@ Weitere Regeln der Navigation (D-C135):
 
 - Update ist kein Menüeintrag, sondern ein Bereich der Seite Einstellungen; der Update-Hinweis führt direkt dorthin.
 - Die Seite einer Erweiterung behält ihre Adresse `#/x/<id>/<view>` und hat keinen eigenen Menüeintrag. Solange sie offen ist, gilt Erweiterungen als aktueller Eintrag, und die Seite hat einen Link zurück zu Erweiterungen.
-- Eine Erweiterung bekommt keinen Menüeintrag, wenn das Pflichtenheft ihn nicht festlegt. Die geplante Ausnahme ist "Apps" (Beitrag des Containerplugins: Anwendungen, Templates, Logs und Lifecycle; G10, noch nicht gebaut). "Files" (nur lesend, feste Wurzeln, 6.13) bekommt seinen Platz in der Liste, wenn die Funktion gebaut wird.
+- Eine Erweiterung bekommt keinen Menüeintrag, wenn das Pflichtenheft ihn nicht festlegt. Die geplante Ausnahme ist "Apps" (Beitrag des Containerplugins: Anwendungen, Templates, Logs und Lifecycle; G10, noch nicht gebaut). "Files" (feste Wurzeln, 6.13) bekommt seinen Platz in der Liste, wenn die Funktion gebaut wird.
 
 Einträge erscheinen erst, wenn die Funktion existiert (7.1, "Keine Fake-Funktion"). Die Umsetzung der Navigation ist ein eigener Schritt (U1); bis dahin gilt die vorhandene Oberfläche.
 
@@ -1062,7 +1063,7 @@ Das geschlossene Vokabular steht in ADR 0015 P4 (D-C121); hinzu kommen unter and
 | AT-026 | Offline-Betrieb | Core funktioniert nach Setup ohne Internet. |
 | AT-027 | Ubuntu Architecture Readiness | Adaptergrenzen und Fixtures zeigen, dass Ubuntu ohne Core-Rewrite integrierbar ist. |
 | AT-028 | LAN-Zugriff über HTTPS | Fingerabdruck sichtbar, kein Start ohne TLS bei nicht-lokaler Adresse. |
-| AT-029 | Files lesend | Kein Verlassen der Wurzel, Sperrliste, Symlinks, Maskierung. |
+| AT-029 | Files | Kein Verlassen der Wurzel, Sperrliste, Symlinks; Ändern nur im Administrationsmodus und nie als root (ORB-FIL-006). |
 | AT-030 | Verlauf (nach dem MVP, D-C101) | Schreiblast und Leerlauf-CPU mit eingeschalteter Hintergrundmessung. |
 
 ### 12.4 Nachweisführung
@@ -1152,7 +1153,7 @@ Der Implementierungsagent muss vor jeder Arbeit:
 
 G6 beginnt erst, wenn G5.1 PASS ist. G7 beginnt erst, wenn G6 einschließlich G6.10 abgenommen ist.
 
-Die Reihenfolge der weiteren Arbeit nach D-C101 Punkt 5, D-C103, D-C104, D-C120 und D-C122 ist: C2, kurze Ubuntu-Probe UBU0, der Schritt UF1 mit N1 und ST1 (D-C104), Entwurfsblock DB1 (D-D10, D-D12, privilegierter Systemdienst, Operationen für OS-Updates; Entscheidungen D-C105 bis D-C108, ADR 0012 bis 0014 angenommen), eine Transition TR1, F1 und F2 (Files, lesend), H1 (Einstellungsspeicher), SET1; danach nach D-C120 und D-C122: Entwurf G8.0, G8, visuelle Überarbeitung VR1 (VR0, VR1a, VR1b; nach G8.3 und vor G9.0, D-C122), Entwurf G9.0 und G9, F1 und F2, ONB1, Container-Probe ENG0 mit dem Entwurfsstopp vor G10, G10, G11, OS- und Kernel-Updates über die GUI (OSU1, Entwurf in DB1, Umsetzung nach TR1), G13; die Gate-Kennungen bleiben unverändert. Neben den Gates gibt es Entwurfsstopps ohne Gate-Kennung: D-D10 (LAN-Zugriff und HTTPS; standardmäßig eingeschaltet, D-C105; entschieden mit ADR 0012, D-C106), H1 (Einstellungsspeicher; der Verlauf folgt nach dem MVP) und F1 (Files, lesend). Ihre Ergebnisse stehen in `docs/ROADMAP.md` und `docs/DECISIONS.md`.
+Die Reihenfolge der weiteren Arbeit nach D-C101 Punkt 5, D-C103, D-C104, D-C120 und D-C122 ist: C2, kurze Ubuntu-Probe UBU0, der Schritt UF1 mit N1 und ST1 (D-C104), Entwurfsblock DB1 (D-D10, D-D12, privilegierter Systemdienst, Operationen für OS-Updates; Entscheidungen D-C105 bis D-C108, ADR 0012 bis 0014 angenommen), eine Transition TR1, F1 und F2 (Files, lesend), H1 (Einstellungsspeicher), SET1; danach nach D-C120 und D-C122: Entwurf G8.0, G8, visuelle Überarbeitung VR1 (VR0, VR1a, VR1b; nach G8.3 und vor G9.0, D-C122), Entwurf G9.0 und G9, F1, F2 und F3 (Files; D-C136), ONB1, Container-Probe ENG0 mit dem Entwurfsstopp vor G10, G10, G11, OS- und Kernel-Updates über die GUI (OSU1, Entwurf in DB1, Umsetzung nach TR1), G13; die Gate-Kennungen bleiben unverändert. Neben den Gates gibt es Entwurfsstopps ohne Gate-Kennung: D-D10 (LAN-Zugriff und HTTPS; standardmäßig eingeschaltet, D-C105; entschieden mit ADR 0012, D-C106), H1 (Einstellungsspeicher; der Verlauf folgt nach dem MVP) und F1 (Files, lesend). Ihre Ergebnisse stehen in `docs/ROADMAP.md` und `docs/DECISIONS.md`.
 
 ### 14.3 Prompt-Struktur für den Implementierungsagenten
 
@@ -1213,7 +1214,7 @@ Der MVP gilt als abgenommen, wenn:
 20. Es keinen bekannten kritischen oder hohen unbehandelten Security-Fund im MVP-Pfad gibt.
 21. Die Netzwerkansicht Standardroute und DNS zeigt.
 22. Oarfish im lokalen Netz über HTTPS erreichbar ist.
-23. Files feste Wurzeln lesend zeigt.
+23. Files feste Wurzeln zeigt, Dateien ansehen und herunterladen lässt und im Administrationsmodus die Funktionen von ORB-FIL-006 hat.
 24. Betriebssystem-Updates über die GUI ohne Shell ausführbar sind.
 
 ## 17. Verbleibende Entscheidungen und Defaultwerte
@@ -1305,3 +1306,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.14 | 14. Dezember 2026 | Abschnitt 8.2: die Zeilen für Plugin-Register, Verzeichnis des Eingerichteten, Plugin-Zustand, Plugin-Sockets und Notfallschalter sagen, in welchem Schritt sie umgesetzt sind (G8.2, G8.3; D-C124, ADR 0015 A4 und A5); Kopfzeile: Dokumentversion und Stand. Beschreibt den Stand des Codes, keine geänderte Anforderung; nichts ist auf einem Gerät verifiziert. |
 | 0.4.15 | 18. Dezember 2026 | Abschnitt 7.3: was der Installationsdialog beim Plugin Tailscale zusätzlich zeigt (ADR 0016 T8 und T12, G9.2; D-C129); Kopfzeile: Dokumentversion und Stand. Die Anforderung beschreibt den gebauten Dialog; nichts davon ist auf einem Gerät verifiziert. |
 | 0.4.16 | 21. Dezember 2026 | Abschnitt 7.2: flaches Hauptmenü ohne Gruppen (Dashboard, Hardware, Speicher, Netzwerk, Aktivität, Erweiterungen, Einstellungen); "Gerät" heißt "Hardware"; Update ist ein Bereich der Seite Einstellungen; Seiten von Erweiterungen haben keinen eigenen Menüeintrag und sind über "Öffnen" auf der Seite Erweiterungen erreichbar (D-C135, Entscheidung des Eigentümers vom 20. Dezember 2026, ersetzt Abschnitt 7.2 und D-C71 Punkt 1 für die Navigation); Kopfzeile: Dokumentversion und Stand. Beschreibt die gebaute Navigation, keine neue Funktion; nichts davon ist auf einem Gerät verifiziert. |
+| 0.4.17 | 22. Dezember 2026 | Entscheidungen zum Entwurfsstopp F1 (D-C136, ADR 0017 angenommen): Abschnitt 4.1 und 4.3 (Files liest mit Anmeldung und ändert im Administrationsmodus; Bearbeiten im Browser bleibt außerhalb des MVP); 6.13 (Überschrift und Einleitung: Dateimanager mit zwei Fenstern, vier feste Wurzeln, keine Maskierung von Dateiinhalten; Abnahmekriterien von ORB-FIL-001 bis -005; ORB-FIL-004 ohne Maskierung; neu ORB-FIL-006 für ändernde Funktionen, nie als root); ORB-SEC-012 (das Lesen in Files braucht nur die Sitzung); 7.2 (Files ohne "nur lesend"); 12.3 (AT-029); 14.2 (Schritt F3); 16 (Punkt 23); Kopfzeile: Dokumentversion und Stand. Ändert D-C75 Punkt 2. Nichts davon ist umgesetzt oder auf einem Gerät verifiziert. |

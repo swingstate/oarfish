@@ -1,10 +1,10 @@
-# ADR 0017: Files, read-only: four fixed roots, a reader that sees only those roots, a path walk on `openat2`, a stream on a passed socket, and masking at the root side
+# ADR 0017: Files: four fixed roots in two panes, a reader that sees only those roots, a path walk on `openat2`, a stream on a passed socket, and writing in the administration mode, never as root
 
-- Status: **Proposed**, revised on 2026-12-22 after the owner's direction in chat ([revision R1](#revision-r1-the-owners-direction-two-panes-no-masking-writing-in-the-administration-mode)). The owner has not answered the [open questions](#open-questions-for-the-owner). Nothing of it is built and nothing is Verified.
-- **Where R1 and a section below disagree, R1 holds.** F-8 (masking) is withdrawn; F-10 (the page) and the questions are replaced; the title and the file name keep "read-only" until the owner's decision is recorded.
+- Status: **Accepted** (2026-12-22, with the owner's decisions in chat: the direction of [revision R1](#revision-r1-the-owners-direction-two-panes-no-masking-writing-in-the-administration-mode) and all six recommendations of the open questions; D-C136, [amendment A1](#amendment-a1-owner-decisions)). Nothing of it is built and nothing is Verified.
+- **Where R1 or A1 and a section below disagree, R1 and A1 hold.** F-8 (masking) is withdrawn; F-10 (the page) is partly replaced; the acceptance texts of F-13 were changed by A1 before they went into the specification.
 - Rests on D-C39, D-C65, D-C75 (item 2), D-C87 (item 17), D-C101 (items 1, 2, 5), D-C105, D-C112, D-C120 to D-C122, D-C135; on [ADR 0009](0009-local-access-control-and-audit.md), [ADR 0011-current](0011-current.md), [ADR 0012](0012-lan-access-https.md) (N5 to N7), [ADR 0014](0014-privileged-system-service.md) (S1 to S4, S7, S10, A2, A4) and [ADR 0015](0015-plugin-system.md) (P4, P5, P8, A2, "Not decided here").
 - Written against: `main` at commit `08c5caaa6c06adab59e8fa61968f3477274d22fb` (catalogue version 6, Go 1.27.5).
-- The design stop F1 changes documents only: this file and one row of [`ROADMAP.md`](../ROADMAP.md). No code, test, unit, installer, workflow, catalogue, key or component set is changed; nothing was written or changed on a card.
+- The design stop F1 changes documents only: this file, one row of [`ROADMAP.md`](../ROADMAP.md) and, with the owner's decisions, the specification, [`DECISIONS.md`](../DECISIONS.md) and a pointer in ADR 0014. No code, test, unit, installer, workflow, catalogue, key or component set is changed; nothing was written or changed on a card.
 
 Labels as in [ADR 0015](0015-plugin-system.md): **Fact** (code or an accepted document says so), **Device observation** (class D, read-only, with the card), **Estimate**, **Assumption** (not read or observed here; the step that checks it is named), **Proposal**. **Documentation** is a page of official documentation, listed in [Sources](#sources-read-on-2026-12-22). Every number without a label is a proposal.
 
@@ -486,6 +486,8 @@ Nothing is Verified before VER1. Files read-only is the first candidate for the 
 
 ## Open questions for the owner
 
+As proposed; decided in [amendment A1](#amendment-a1-owner-decisions).
+
 | # | Question | Options | Recommendation | Consequence |
 |---|---|---|---|---|
 | D-DRAFT-F1-01 | Which roots does the first release have? | (a) `home`, `media`, `mnt`, `srv`; (b) without `home`; (c) (a) and `/var/log` | **(a)** | (b) shows nothing on both cards today. (c) needs a log masker first |
@@ -581,3 +583,29 @@ The memory row is the peak of the measuring program's fork, not of the reading c
 | A8 | The mount rule's list of file-system types fits the drives people attach | F2.4, with one drive on each card |
 | A9 | The card writes of a browsing session stay small against the budget of ORB-NFR-009 | F2.1, method of AT-022 |
 | A10 | The worker's memory stays below 3 MB and the service's addition below 1 MB | F2.1 and F2.4 |
+
+## Amendment A1: owner decisions
+
+**A1 (2026-12-22).** The owner gave the direction of revision R1 in words and then chose "Zwei Schritte, Rest wie empfohlen" on a decision card. Recorded as [D-C136](../DECISIONS.md).
+
+| Question | Decided |
+|---|---|
+| D-DRAFT-F1-01 | (a): the roots `home`, `media`, `mnt`, `srv` |
+| D-DRAFT-F1-02 | (a): the root user id with one read capability, only the roots visible |
+| D-DRAFT-F1-03 | (a): two steps. F2 reads, F3 writes, each with a release |
+| D-DRAFT-F1-04 | (a): the session for listing, viewing and downloading; the administration mode for every write function |
+| D-DRAFT-F1-05 | (a): no name and no path in the audit |
+| D-DRAFT-F1-06 | (a): a switch shows hidden entries read-only; key stores stay blocked |
+| Limits | As in F-7, and 1 GiB for an upload |
+
+**What follows for the text above.**
+
+- **F-5:** `files.list`, `files.view` and `files.read` need the session, not the administration mode. The rates and limits stay; they and the one-transfer rule are now the bound on a session that is left open. This amends ADR 0014 S2 for these three operations ([ADR 0014 A8](0014-privileged-system-service.md#amendment-a8-pointer-of-f1)) and adds a sentence to ORB-SEC-012.
+- **F-2, F-8:** no masker and no check of a file's content. The name rules and the two key-store directories are the block for secrets.
+- **F-13:** the acceptance texts in specification 0.4.17 are those of F-13 without masking, with reading on the session, and with the new row ORB-FIL-006 for writing. AT-029 loses "Maskierung"; its masking cases leave the test list, and the write cases are listed by the amendment before F3.
+- **F-14:** F2 is the plan without the masker and with the page of R1.5. F3 starts with an amendment of this ADR (the operation table of R1.4) and a spike on both cards.
+- **Threat TF7 changes:** a service that is taken over no longer needs an open administration mode to read what the rules allow in the roots; it needs it to write. The owner accepted this with question 4.
+
+**Not changed by the owner's answer:** the cut-line sentence of D-C75; the block list of ORB-FIL-002; "never as root" for writing.
+
+**Left open, named in D-C136:** [`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md) 11.2 still says that the core masks secrets in what a provider returns. The contract is corrected with its next revision in F2.
