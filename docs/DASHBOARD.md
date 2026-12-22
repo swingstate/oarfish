@@ -14,7 +14,7 @@ Everything is read from files through the read-only, size-limited file source of
 
 | Metric | File | Parser | Read limit | Tier |
 |---|---|---|---|---|
-| Host name | `/proc/sys/kernel/hostname` | `source.Clean`, 64 characters | 128 B | fast |
+| Host name | `/proc/sys/kernel/hostname`; after a change in Oarfish `/etc/hostname`, until the next start (ADR 0012 A7 H-1) | `source.Clean`, 64 characters | 128 B | fast |
 | Uptime | `/proc/uptime` | `parse.ParseUptime` | 128 B | fast |
 | Load average | `/proc/loadavg` | `parse.ParseLoadavg` | 128 B | fast |
 | CPU usage, logical cores | `/proc/stat` | `parse.ParseStat`; usage is the delta of two samples | 64 KiB | fast |
