@@ -781,6 +781,6 @@ Alternatives: *the broker runs `hostnamectl` itself* (a second program in the br
 
 **A10 (ST2.0, 2026-12-22).** [ADR 0018](0018-storage-management.md) (Accepted, D-C138) decides storage management. It changes three lines here; none of it is built.
 
-- **S1:** two worker classes come with ST2, `storage-read` and `storage`. For `storage` the broker adds one `DeviceAllow=` line for each chosen drive, made from a kernel name that the broker found itself; no text of a request reaches the argument list.
+- **S1:** three worker classes come with ST2, `storage-read`, `storage-health` and `storage`. For `storage` the broker adds one `DeviceAllow=` line for each chosen drive, made from a kernel name that the broker found itself; no text of a request reaches the argument list.
 - **S3:** formatting and every change of a mirror are level "Extra"; mounting and unmounting are level "Change".
 - **S4, S7:** `storage.drives` replaces the planned `storage.mounts`. The open point of SF1 (a real partition under a path that the sandbox hides) is answered with it.

@@ -58,7 +58,7 @@ Labels as in ADR 0017: **Fact** (code or an accepted document), **Device observa
 - **Partitions:** a drive with several file systems shows one line for each, and each is mounted on its own. Formatting always means the whole drive.
 - **Details** ("Details" in the menu of a drive): model, kind, size, connection speed, temperature, partitions with file system, label and size, mount point. The temperature is read from the kernel's sensor files, which exist for both NVMe drives of the Ubuntu card (**Device observation**); a drive without a sensor shows none.
 - **Never read or shown:** serial number, WWN, NVMe identifiers (as in ADR 0008).
-- **SMART** is in the mockup and not in this step: no program that reads it is installed on either card, and ORB-STO-006 forbids guesses. The fourth tile of the page is "Zustand" and says what is known: arrays, failed drives, nearly full volumes. SMART can take its place later.
+- **Health (SMART):** ST-6a. The fourth tile of the page shows it.
 
 ## ST-3. The system drive
 
@@ -79,7 +79,8 @@ The worker decides for every request anew, from the kernel's tables and not from
 | `storage.array_create` | `storage` | level, 2 to 8 drive ids, name, file system, `erase` | **H** | administration mode, dialog |
 | `storage.array_add` | `storage` | array id, one drive id, `erase` | **H** | administration mode, dialog |
 | `storage.array_remove` | `storage` | array id | **H** | administration mode, dialog |
-| `storage.array_tool_install` | `packages` | none | M | administration mode |
+| `storage.health` | `storage-health` | none | L | session |
+| `storage.tool_install` | `packages` | `raid` or `smart` | M | administration mode |
 
 - **Ids:** a hash over the kernel name, the kernel's disk sequence number, the size and the state with its signatures. It is valid only as long as nothing changes. The worker computes it again; a difference is `drive_changed` and nothing is written. After opening the drive, the worker asks the kernel for the sequence number of the open device and compares once more.
 - **`erase`** must be true for a drive that is not `empty`; otherwise the answer is `drive_not_empty`. The page can therefore never erase data because it showed an old state.
@@ -130,7 +131,7 @@ FAT32 is not offered (4 GiB per file), NTFS neither (made for Windows; exFAT cov
 | Btrfs mirror | Checksums find and repair wrong data | With one drive missing it does not mount without a special option, so the volume would be gone after a restart; the tool is missing on Raspberry Pi OS | No |
 | LVM or ZFS | Flexible | Much more to manage; ZFS is not in the kernel | No |
 
-- **On every supported system.** When at least two drives could be mirrored and only `mdadm` is missing, the page offers "RAID-Unterstützung installieren". That is the typed operation `storage.array_tool_install`: exactly this one package, from the sources the system already has, without recommended packages (a mail server, for example), after a plan as in ADR 0016. Without the kernel module the button does not exist, and the page says in one line why.
+- **On every supported system.** When at least two drives could be mirrored and only `mdadm` is missing, the page offers "RAID-Unterstützung installieren". That is the typed operation `storage.tool_install` with the tool `raid`: exactly this one package, from the sources the system already has, without recommended packages (a mail server, for example), after a plan as in ADR 0016. Without the kernel module the button does not exist, and the page says in one line why.
 - **The first alignment** copies one whole drive to the other in the background. The volume can be used at once; the page shows the progress. It is not skipped, because the manual advises against it (**Documentation**).
 - **State without a program:** the service reads `array_state`, `degraded`, `sync_action` and `sync_completed` below `/sys/block/md*/md/`. These four file names join its allow-list.
 - **A drive fails:** alert `raid_degraded` (critical) on the Dashboard and on Speicher: "Array daten: ein Laufwerk fehlt." Next step: "Laufwerk ersetzen".
@@ -140,6 +141,23 @@ FAT32 is not offered (4 GiB per file), NTFS neither (made for Windows; exFAT cov
 - **The dialog says once:** "Ersetzt kein Backup."
 - **Later levels:** RAID 0, 5 and 10, as in the mockup, each with its own rules for size, failure and warning. The operation, the ids and the page are made for it; the level is chosen on the page as soon as there is more than one.
 - **Not offered:** turning a volume with data into a mirror, spare drives.
+
+## ST-6a. Health of the drives (SMART)
+
+**NVMe: Oarfish reads it itself, no program needed.** Every NVMe drive answers one standard request with a fixed block of 512 bytes (Get Log Page, page 2). The worker sends exactly this one reading request and decodes the block; it is little code without a dependency. Tried read-only on both drives of the Ubuntu card: a complete answer in under 1 ms, as root only (**Device observation**).
+
+**SATA and USB: the system's program `smartctl`** (package `smartmontools`). There the values differ by maker, and USB adapters need special ways that this program knows in long lists; writing that again would be much work and less reliable. When such a drive is there and the program is missing, the page offers "SMART-Unterstützung installieren": the typed operation `storage.tool_install` with the fixed tool `smart`, exactly this package, without recommended packages; both cards have it in their sources (**Device observation**). The worker runs it with a fixed argument list and reads its JSON output, bounded.
+
+| Shown | NVMe | SATA, USB |
+|---|---|---|
+| In the row | "SMART 95 %" (100 minus the used life the drive reports) | "SMART in Ordnung" or "SMART Warnung"; a percent only when the drive reports its used life |
+| In the details | temperature, spare, written data, hours, starts, unsafe power-offs, media errors | the same, as far as reported |
+| Warning | a warning bit of the drive, spare below its threshold, used life from 90 %, media errors | the drive's own verdict, pending or unreadable sectors |
+
+- **No value is made up** (ORB-STO-006): SD cards and drives that do not answer show nothing; a percent never comes from an estimate.
+- **Operation `storage.health`:** no arguments, risk L, session; class `storage-health` with `CAP_SYS_ADMIN` and `CAP_SYS_RAWIO` (**Assumption** for the second, checked by the spike), the drives as devices, no network, no write access except its result. The reply never contains a serial number; the worker drops that field of `smartctl`.
+- **When:** when the page Speicher opens, at most every 10 minutes, and on reload. A sleeping disk is not woken (`smartctl` has a mode for it). No timer: a warning on the Dashboard comes from the last reading and says when it was.
+- **Not in this step:** starting self-tests.
 
 ## ST-7. The worker classes
 
@@ -159,11 +177,11 @@ The template is the page Speicher of the owner's mockup V3.1 (not in the reposit
 | Part | Content |
 |---|---|
 | Tabs | "Übersicht" and "Arrays" |
-| Four tiles | Kapazität, Belegt, Arrays, Zustand |
+| Four tiles | Kapazität, Belegt, Arrays, SMART ("Alle gesund" or the number of warnings) |
 | Card "Aktive Laufwerke" | Each array with level, state, file system, mount point and bar, its members below; then single mounted drives |
 | Card "Verfügbar" | Drives that are empty or not mounted, each with **one** button ("Formatieren" or "Einhängen") and the menu "…"; "Neues Array" when at least two drives can be used |
 | Card "System & Boot" | The system drive with a lock; beside it "Nicht verfügbar" with the failed drives, only when there are any |
-| Row of a drive | Icon, kernel name, state as one word; below it one line "NVMe · 119 GiB · 53 °C"; at the right bar and percent when mounted |
+| Row of a drive | Icon, kernel name, state as one word; below it one line "NVMe · 119 GiB · 53 °C · SMART 95 %"; at the right bar and percent when mounted |
 | Menu "…" | Details, Einhängen or Aushängen, "Formatieren …" |
 | Tab "Arrays" | Per array: used, free, size, members, progress of the alignment; menu "Laufwerk ersetzen …", "Array auflösen …" |
 
@@ -171,7 +189,7 @@ The template is the page Speicher of the owner's mockup V3.1 (not in the reposit
 - **"Formatieren":** Name (proposal `daten`), Dateisystem, the warning "Alle Daten auf dem Laufwerk werden gelöscht." When the drive holds something, its content stands in the line under the title, and the button is enabled only after the tick "Daten löschen".
 - **"Einhängen":** Name only.
 - **"Neues Array":** one dialog instead of the three steps of the mockup while there is one level: drives, name, file system, the resulting size, the same warning.
-- **Not taken from the mockup:** SMART values, "Scrub starten", "Dateisystem prüfen", creating single partitions, a free mount point. They are not hinted at.
+- **Not taken from the mockup:** "Scrub starten", "Dateisystem prüfen", creating single partitions, a free mount point. They are not hinted at.
 - **After success** the row shows the mount point as a link to Files.
 - **Weitere Einhängepunkte** (memory, network) of today's page move below, closed.
 - **Reading** happens when the page opens, after an action and on reload; used space and temperature come with the live data. An idle device starts no worker.
@@ -197,6 +215,7 @@ The template is the page Speicher of the owner's mockup V3.1 (not in the reposit
 | ORB-STO-010 (new) | A mirror with a failed member keeps its data reachable, raises the alert, and is complete again after a new drive was added |
 | ORB-STO-011 (new) | The function works with the drives that are there: tests with no, one, two, mixed and more than 16 drives of every kind of ST-2; no model, size, board or system name in the code decides what is offered |
 | ORB-STO-012 (new) | An existing file system (ext4, exFAT, FAT, NTFS, Btrfs, XFS) is mounted without changing its content; the dialog for formatting offers only file systems the device can make, with a default that fits the kind of drive |
+| ORB-STO-006 (new text) | NVMe health is read without an additional program; for SATA and USB the program can be installed from the page; a drive without reliable values shows none; hostile answers of a drive or of the program are refused by tests |
 | All | A drive that changed between the display and the click is refused; no serial number reaches a page, a log, a record or a test file |
 
 ## Threats
@@ -215,13 +234,13 @@ The template is the page Speicher of the owner's mockup V3.1 (not in the reposit
 
 - **4.1:** add "Laufwerke verwalten: Anzeigen, Ein- und Aushängen, Formatieren und RAID 1 für Laufwerke, die nicht das System tragen, im Administrationsmodus." **4.3:** "Frei gewählte Partitionen, Ändern des Systemlaufwerks und andere RAID-Arten als RAID 1."
 - **5.3:** add "Ausnahme: Das Formatieren eines Laufwerks, das nicht das System trägt, hat keinen Rückfallweg. Es ist nur mit eigener Bestätigung zulässig, die Laufwerk und Inhalt nennt (ADR 0018)."
-- **6.5:** ORB-STO-005 with the new text, ORB-STO-008 to -012.
+- **6.5:** ORB-STO-005 and -006 with the new text, ORB-STO-008 to -012.
 - **ADR 0014:** S1 (the device lines), S4 (`storage.mounts` replaced), a pointer amendment. **ADR 0008:** the four sysfs names and the alert.
 - **`DECISIONS.md`:** D-C138.
 
 ## Not in this step
 
-RAID 0, 5 and 10 (next levels), several partitions on one drive, SMART values, checking and repairing a file system, encryption, growing or renaming volumes, network shares, mounting a plugged-in stick without a click, moving the system to another drive.
+RAID 0, 5 and 10 (next levels), several partitions on one drive, SMART self-tests, checking and repairing a file system, encryption, growing or renaming volumes, network shares, mounting a plugged-in stick without a click, moving the system to another drive.
 
 ## Open questions for the owner (answered in A1)
 
@@ -246,7 +265,8 @@ Read-only, 2026-12-22. No serial number, address or name was recorded.
 | Kernel modules for exFAT, NTFS, Btrfs, XFS | present | present |
 | Temperature sensor of the drives | both NVMe, as kernel sensor files | — |
 | `udisks2` | active | installed, inactive |
-| SMART and NVMe tools | not installed | not installed |
+| SMART and NVMe tools | not installed, `smartmontools` available from the system's source | the same |
+| Health page of the NVMe drives, read as root | both answer: no warning, spare 100 %, used life 5 % and 13 %, no media errors | — |
 | Kernel: `raid1` as module, ext4 and loop built in, `CGROUP_BPF` | yes | yes |
 | `/proc/mdstat` | missing until the module is loaded | the same |
 | Disk sequence number in sysfs | present | present |
@@ -264,7 +284,7 @@ The samples do not prove that every block is zero. They and the missing signatur
 | D-DRAFT-ST2-01 | (a): after the next release and before the containers, as part of the MVP |
 | The other choices | As recommended, accepted with the merge of this document |
 
-**Later the same day** the owner added: find and show drives with details, mount, format with a choice of sensible file systems and a sensible default, RAID 1 where it is technically possible, other levels later; the page follows the mockup V3.1 and uses few words. The sections above hold this state.
+**Later the same day** the owner added: find and show drives with details, mount, format with a choice of sensible file systems and a sensible default, RAID 1 where it is technically possible, other levels later; SMART values, read by Oarfish itself or with a program that can be installed from the page; the page follows the mockup V3.1 and uses few words. The sections above hold this state.
 
 The specification has the texts of ST-10 since version 0.4.19. ADR 0014 points here (A10).
 
