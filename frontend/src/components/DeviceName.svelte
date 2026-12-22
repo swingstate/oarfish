@@ -207,8 +207,11 @@
   }
 
   .facts {
+    display: grid;
+    gap: var(--space-1);
     margin: 0;
     padding-inline-start: var(--space-5);
+    list-style: disc;
     font-size: var(--text-sm);
   }
 
