@@ -100,8 +100,8 @@ var allElements = []string{
 // Points is table C-1, in its order.
 var Points = []Point{
 	{
-		ID: PointPage, What: "A page of the plugin with its own navigation entry",
-		Where: "In the navigation group the manifest names (`workload` or `system`), after the core entries of that group, plugins in the order of their id",
+		ID: PointPage, What: "A page of the plugin",
+		Where: "Reached with the link \"Öffnen\" in the plugin's row on the page Erweiterungen; no navigation entry of its own (D-C135)",
 		Needs: "Any granted capability", Need: NeedAny,
 		Elements: allElements, // contract 2.1: all of section 3
 	},
@@ -297,7 +297,7 @@ type Behaviour struct {
 
 // Behaviours is table C-6.
 var Behaviours = []Behaviour{
-	{Point: PointPage, Inactive: "No navigation entry; the address shows the first core page", Slow: "The page frame with \"Wird geladen …\", then the error state at the deadline", Failed: "The page frame with the error state and \"Erneut versuchen\"; the navigation and every other page work"},
+	{Point: PointPage, Inactive: "No link \"Öffnen\"; the address shows the first core page", Slow: "The page frame with \"Wird geladen …\", then the error state at the deadline", Failed: "The page frame with the error state and \"Erneut versuchen\"; the navigation and every other page work"},
 	{Point: PointSection, Inactive: "Nothing: no card, no placeholder", Slow: "The core page is complete without it; the card shows \"Wird geladen …\", then the error state", Failed: "A compact error state inside the card; the core page is untouched"},
 	{Point: PointDashboardCard, Inactive: "Nothing", Slow: "The last answer with \"Veraltet\", or nothing if there is none", Failed: "The last answer with \"Veraltet\", then a compact \"Nicht verfügbar\""},
 	{Point: PointSettingsSection, Inactive: "Nothing", Slow: "As `section`", Failed: "As `section`"},
@@ -374,7 +374,7 @@ func (l LimitSet) Rows() [][2]string {
 		never = "Allowed"
 	}
 	return [][2]string{
-		{"`page` contributions per plugin", fmt.Sprintf("%d navigation entry, %d views", l.PageNavEntries, l.PageViews)},
+		{"`page` contributions per plugin", fmt.Sprintf("%d page, %d views", l.PageNavEntries, l.PageViews)},
 		{"`section` contributions per plugin and page", fmt.Sprint(l.SectionPerPage)},
 		{"Plugin sections per core page, all plugins", fmt.Sprint(l.SectionsPerCorePage)},
 		{"`dashboard.card` per plugin", fmt.Sprint(l.CardsPerPlugin)},
