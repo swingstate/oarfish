@@ -535,3 +535,12 @@ The marker for the change-back in the broker's open window is D-C117 ([DECISIONS
 ## Amendment A7: pointer of G8.3
 
 **A7 (G8.3, 2026-12-13).** **TP7: answered for the core side.** The plugin host of the service checks each peer of a plugin socket (uid 0 and `MainPID` of the plugin's unit), checks the granted capabilities before any call, and is the only caller of the broker for a plugin; a plugin never receives a grant ([ADR 0015 A5](0015-plugin-system.md#amendment-a5-g83-as-implemented)). The transient plugin unit gets `NoExecPaths=/` with `ExecPaths=` naming the one program; no unit file in `install/` changed. Nothing else here changes.
+
+## Amendment A8: pointer of F1
+
+**A8 (F1, 2026-12-22).** [ADR 0017](0017-files.md) (Accepted, D-C136) decides Files. It changes two lines here:
+
+- **S2, level "Content":** reading in Files (`files.list`, `files.view`, `files.read`, inside the fixed roots) needs the session only, by the owner's decision. `containers.inspect` and `.logs` stay at the administration mode. The write functions of Files are level "Change".
+- **S4, the row `files.list`, `files.read`:** the operations are `files.roots`, `files.list`, `files.view` and `files.read` in F2, with a root id and a relative path and no offset and no masking; the write operations follow with the amendment before F3. **S1:** the class `files` has one capability (`CAP_DAC_READ_SEARCH`); a second class writes with the rights of the target directory's owner, never as root.
+
+Nothing of it is built.
