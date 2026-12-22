@@ -1,6 +1,6 @@
 {
   "plg.probe.name": "Diagnostic extension",
-  "plg.probe.summary": "Checks that extensions run on this device. It changes nothing on the system.",
+  "plg.probe.summary": "Checks that extensions run on this hardware. It changes nothing on the system.",
   "plg.probe.why.system_read": "Shows that an extension may read system data.",
   "plg.probe.status.ready": "Answering",
   "plg.probe.start.intro": "This extension is for checks only. It shows each element once and changes nothing on the system.",

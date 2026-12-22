@@ -159,11 +159,11 @@ describe('network page', () => {
 
   it('the servers behind a local resolver carry the sentence that they are used through it', async () => {
     await open(metricsWith((m) => (m.routing = structuredClone(behindStubRouting))));
-    expect(textOf('dns-servers')).toBe('198.51.100.53 (genutzt über den Resolver auf dem Gerät)');
+    expect(textOf('dns-servers')).toBe('198.51.100.53 (genutzt über den Resolver auf der Hardware)');
     expect(textOf('dns-ipv6')).toBe('2001:db8:2::53');
     setLang('en');
     await Promise.resolve();
-    expect(textOf('dns-servers')).toContain('used through the resolver on the device');
+    expect(textOf('dns-servers')).toContain('used through the resolver on the hardware');
   });
 
   it('no network interface: the empty state', async () => {

@@ -1,6 +1,6 @@
 {
   "plg.probe.name": "Diagnose-Erweiterung",
-  "plg.probe.summary": "Prüft, ob Erweiterungen auf diesem Gerät laufen. Sie ändert am System nichts.",
+  "plg.probe.summary": "Prüft, ob Erweiterungen auf dieser Hardware laufen. Sie ändert am System nichts.",
   "plg.probe.why.system_read": "Zeigt, dass eine Erweiterung Systemdaten lesen darf.",
   "plg.probe.status.ready": "Antwortet",
   "plg.probe.start.intro": "Diese Erweiterung dient nur der Prüfung. Sie zeigt jeden Baustein einmal und ändert am System nichts.",

@@ -230,7 +230,7 @@ describe('activity page states', () => {
       expect(within(r).queryByRole('button')).toBeNull();
     }
     expect(t.actDeniedNote).toBe('Diesen Dienst verwaltet Oarfish nicht. Er wird für Oarfish selbst oder für den Systemstart gebraucht.');
-    expect(t.actRestartOnlyNote).toBe('Diesen Dienst können Sie nur neu starten. Ein Stopp würde den Zugang zum Gerät trennen.');
+    expect(t.actRestartOnlyNote).toBe('Diesen Dienst können Sie nur neu starten. Ein Stopp würde den Zugang zur Hardware trennen.');
   });
 
   it('state broker unavailable: the list stays, a notice says so, no action button works', async () => {

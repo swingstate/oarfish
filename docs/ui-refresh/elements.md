@@ -218,7 +218,7 @@ The catalogue shows only plugins that the device offers. No entry is listed ahea
 | T6 | Language | vr1 | VR1b | Built | `LanguageSwitch` |
 | T7 | Region and date format | vr1 | LATER:after the MVP | No setting | — |
 | T8 | Card "Dashboard": start page, live values, header clock | vr1 | LATER:after the MVP | No function | — |
-| T9 | Host name field and save | vr1 | LATER:after the MVP | Write function; ONB1 sets the name once, editing has no step | — |
+| T9 | Host name field and save | vr1 | LATER:after the MVP | Write function; ONB1 shows the name (read-only), changing it has no step | — |
 | T10 | mDNS switch | vr1 | LATER:after the MVP | Write function | — |
 | T11 | Time: NTP switch, server, time zone | vr1 | LATER:after the MVP | No function | — |
 | T12 | Oarfish update: installed, available, link | vr1 | VR1b | `about` and the update notice; the link leads to Update | `pages/Settings` |
