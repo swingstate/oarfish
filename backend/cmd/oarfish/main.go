@@ -26,6 +26,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/clock"
 	"github.com/swingstate/oarfish/backend/internal/files"
 	"github.com/swingstate/oarfish/backend/internal/host"
+	"github.com/swingstate/oarfish/backend/internal/hostname"
 	"github.com/swingstate/oarfish/backend/internal/hostobject"
 	"github.com/swingstate/oarfish/backend/internal/lanaddr"
 	"github.com/swingstate/oarfish/backend/internal/lanset"
@@ -208,6 +209,10 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	// has no goroutine, timer or file read until the first client connects.
 	tier := res.Support.Tier
 	collector := metrics.NewCollector(source.Host(), metrics.HostStatfs)
+	// The device name after a change by the person (ADR 0012 A7 H-1): the
+	// service's own copy of the kernel's name does not follow one.
+	deviceNameNow := &hostname.Current{}
+	collector.SetHostname(deviceNameNow.Name)
 	collector.SetInterfaceAddress(interfaceIPv4)
 	sampler := metrics.NewSampler(metrics.Config{
 		Collector:    collector,
@@ -254,6 +259,24 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		NewID: newCorrelationID,
 		Log:   func(msg string, args ...any) { log.Warn(msg, args...) },
 	})
+	lanAddrs := lanaddr.Host()
+	lanAddrs.Name = deviceNameNow.Name
+	// The change of the device name (ADR 0012 A7, ADR 0014 A9, ONB2): it needs
+	// a broker with the three operations.
+	deviceName := server.NewDeviceName(server.HostnameConfig{
+		Broker:  broker,
+		Current: deviceNameNow,
+		Kernel: func() string {
+			name, err := os.Hostname()
+			if err != nil {
+				return ""
+			}
+			return name
+		},
+		Changed: func() { rt.Renamed() },
+		NewID:   newCorrelationID,
+		Log:     func(msg string, args ...any) { log.Warn(msg, args...) },
+	})
 	rt = &server.LANRuntime{
 		Context: ctx,
 		OpenKeys: func() (server.KeyManager, error) {
@@ -261,14 +284,14 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		},
 		Open: func(k server.KeyManager) (*server.LAN, error) {
 			return server.NewLAN(server.LANConfig{
-				Addrs: lanaddr.Host(), Certs: k, Handler: srv.Handler, Gate: gate, Tailnet: tailnet.Addresses,
+				Addrs: lanAddrs, Certs: k, Handler: srv.Handler, Gate: gate, Tailnet: tailnet.Addresses,
 				Log: func(msg string, args ...any) { log.Info(msg, args...) },
 			}), nil
 		},
 	}
 	errc := make(chan error, 1)
 	err = startLAN(lanset.Config{
-		StateDir: stateDir, Net: rt, Tailnet: tailnet, Audit: auditLog.Record,
+		StateDir: stateDir, Net: rt, Tailnet: tailnet, Names: deviceName, Audit: auditLog.Record,
 		Log: func(msg string, args ...any) { log.Warn(msg, args...) },
 	}, log, func(ctl *lanset.Controller) error {
 		ctlRef = ctl
@@ -279,6 +302,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 			server.WithTailnetInfo(func(r *http.Request) server.TailnetInfo {
 				return server.TailnetInfo{Reason: tailnet.Reason(r.Context()), Addresses: rt.TailnetAddresses()}
 			}),
+			server.WithHostname(deviceName, upd),
 			server.WithAbout(server.AboutConfig{Architecture: res.Hardware.Arch, BoardProfile: res.Profile.ID, ReleaseKeys: upd.ReleaseKeyIDs})))
 		ln, err := net.Listen("tcp", addr)
 		if err != nil {

@@ -162,7 +162,9 @@ func TestOnlySystemctlExecutes(t *testing.T) {
 }
 
 // Standard library only, besides the module's own audit, clock, broker client
-// and rule-1 packages (no new dependency, AGENT_RULES 8.1).
+// and rule-1 packages (no new dependency, AGENT_RULES 8.1). hostname is the
+// rule of a device name, which the broker client checks before it sends one
+// (ADR 0014 A9); it imports the standard library only.
 func TestImports(t *testing.T) {
 	goTool := filepath.Join(runtime.GOROOT(), "bin", "go")
 	if _, err := os.Stat(goTool); err != nil {
@@ -180,7 +182,7 @@ func TestImports(t *testing.T) {
 			}
 			const mod = "github.com/swingstate/oarfish/backend/internal/"
 			switch strings.TrimPrefix(path, mod) {
-			case "services", "brokerclient", "unitname", "audit", "clock", "securefile":
+			case "services", "brokerclient", "unitname", "audit", "clock", "securefile", "hostname":
 				if strings.HasPrefix(path, mod) {
 					continue
 				}

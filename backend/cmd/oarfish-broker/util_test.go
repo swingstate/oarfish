@@ -221,6 +221,7 @@ func testOptions(t *testing.T, sys *fakeSys) (options, *clock, *syncBuffer) {
 	o.now = c.Now
 	o.systemctlPath = "/fake/systemctl"
 	o.systemdRunPath = "/fake/systemd-run"
+	o.hostnameFile = filepath.Join(t.TempDir(), "hostname")
 	o.lookupGID = func(string) (uint32, error) { return uint32(os.Getgid()), nil }
 	o.rootUID, o.rootGID = uint32(os.Getuid()), uint32(os.Getgid()) // the test user stands in for root
 	o.probeWait = 2 * time.Second

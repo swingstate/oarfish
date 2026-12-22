@@ -318,7 +318,8 @@ func TestAvailableIsStatOnly(t *testing.T) {
 // the admin and plugin operations and nothing else of the protocol: only
 // plugins.go names status (G8.3: the core reads the catalogue's operations and
 // the emergency switch, ADR 0015 P6), and no file imports os/exec. Updated on
-// purpose in G7.5, which adds the power operations and their codes.
+// purpose in G7.5, which adds the power operations and their codes, and in
+// ONB2, which adds the three operations of the device name (ADR 0014 A9).
 func TestNoOtherOperation(t *testing.T) {
 	files, _ := filepath.Glob("*.go")
 	var ops []string
@@ -351,7 +352,8 @@ func TestNoOtherOperation(t *testing.T) {
 		})
 	}
 	slices.Sort(ops)
-	if !slices.Equal(ops, []string{"service.restart", "service.start", "service.stop", "system.poweroff", "system.reboot"}) {
+	if !slices.Equal(ops, []string{"service.restart", "service.start", "service.stop",
+		"system.hostname_confirm", "system.hostname_revert", "system.hostname_set", "system.poweroff", "system.reboot"}) {
 		t.Errorf("operations %v", ops)
 	}
 }

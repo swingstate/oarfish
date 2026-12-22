@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import Badge from '../components/Badge.svelte';
   import Card from '../components/Card.svelte';
+  import DeviceName from '../components/DeviceName.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import FormMessage from '../components/FormMessage.svelte';
   import KeyValueList from '../components/KeyValueList.svelte';
@@ -75,7 +76,8 @@
   function adopt(v: SettingsView): void {
     view = v;
     stopTicker();
-    if (!v.pending) return;
+    // A waiting device name counts down in its own part.
+    if (!v.pending || v.pending.kind === 'hostname') return;
     now = Date.now();
     deadline = now + v.pending.remaining_seconds * 1000;
     ticker = setInterval(() => {
@@ -158,8 +160,15 @@
     else clearUpdateNotice();
   }
 
+  function noticeText(n: NonNullable<SettingsView['notice']>): string {
+    const time = formatDateTime(n.at) ?? n.at;
+    if (n.kind === 'hostname_kept') return fmt('hnKept', { time });
+    if (n.kind === 'hostname') return fmt('hnRolledBack', { time });
+    return fmt('setRolledBack', { change: kindText(n.kind), time });
+  }
+
   const kindText = (k: ChangeKind): string =>
-    k === 'lan_on' ? t.setKindLanOn : k === 'lan_off' ? t.setKindLanOff : k === 'tailnet_on' ? t.setKindTailnetOn : t.setKindCertificate;
+    k === 'lan_on' ? t.setKindLanOn : k === 'lan_off' ? t.setKindLanOff : k === 'tailnet_on' ? t.setKindTailnetOn : k === 'hostname' ? t.setKindHostname : t.setKindCertificate;
 
   // Access through the tailnet (ADR 0012 A6): why it cannot be switched on.
   const tailnet = $derived(view?.tailnet ?? null);
@@ -234,7 +243,7 @@
 <div data-testid="settings-page" class="stack">
   {#if view?.notice}
     <Notice tone="warning" data-testid="rollback-notice">
-      <p>{fmt('setRolledBack', { change: kindText(view.notice.kind), time: formatDateTime(view.notice.at) ?? view.notice.at })}</p>
+      <p>{noticeText(view.notice)}</p>
       <div><button type="button" onclick={() => void dismiss()}>{t.setDismiss}</button></div>
     </Notice>
   {/if}
@@ -278,11 +287,15 @@
           </details>
         {/if}
 
-        {#if pending && pending.kind !== 'tailnet_on'}
+        {#if view.hostname}
+          <DeviceName view={{ ...view, hostname: view.hostname }} onview={adopt} onreload={() => void load()} />
+        {/if}
+
+        {#if pending && pending.kind !== 'tailnet_on' && pending.kind !== 'hostname'}
           {@render pendingBlock(pending)}
         {:else if view.lan === 'off'}
           <p class="hint">{t.setLanOffHint}</p>
-          <div><button type="button" disabled={busy} onclick={() => void run(() => setLan(true), 'lan_on')}>{t.setLanSwitchOn}</button></div>
+          <div><button type="button" disabled={busy || pending !== null} onclick={() => void run(() => setLan(true), 'lan_on')}>{t.setLanSwitchOn}</button></div>
         {:else if confirmCert}
           <div class="block pending" data-testid="cert-confirm">
             <p>{t.setCertWarning}</p>

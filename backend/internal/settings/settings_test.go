@@ -231,7 +231,44 @@ func TestTailnetSchema(t *testing.T) {
 		`{"schema_version":3,"lan":"on","pending":{"kind":"tailnet_on","previous":"off"},"update_notice":"on"}`,
 		`{"schema_version":4,"lan":"on","pending":{"kind":"tailnet_on","previous":"off"},"update_notice":"on","tailnet":"off"}`,
 		`{"schema_version":4,"lan":"on","pending":{"kind":"tailnet_off","previous":"on"},"update_notice":"on","tailnet":"off"}`,
-		`{"schema_version":5,"lan":"on","update_notice":"on","tailnet":"off"}`,
+		`{"schema_version":6,"lan":"on","update_notice":"on","tailnet":"off"}`,
+	} {
+		if _, err := Decode([]byte(bad)); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+}
+
+// Schema 5 (ADR 0012 A7 H-2): written only while a change of the device name
+// or its notice is in the file, and it never carries a name.
+func TestHostnameSchema(t *testing.T) {
+	at := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	for want, s := range map[string]Settings{
+		`{"schema_version":5,"lan":"on","pending":{"kind":"hostname","previous":"on"},"update_notice":"on","tailnet":"off"}`:                 {LAN: true, Pending: &Pending{Kind: KindHostname, Previous: true}},
+		`{"schema_version":5,"lan":"off","pending":{"kind":"hostname","previous":"off"},"update_notice":"on","tailnet":"off"}`:               {Pending: &Pending{Kind: KindHostname}},
+		`{"schema_version":5,"lan":"on","notice":{"kind":"hostname","at":"2026-12-22T10:00:00Z"},"update_notice":"on","tailnet":"on"}`:       {LAN: true, Tailnet: true, Notice: &Notice{Kind: KindHostname, At: at}},
+		`{"schema_version":5,"lan":"on","notice":{"kind":"hostname_kept","at":"2026-12-22T10:00:00Z"},"update_notice":"on","tailnet":"off"}`: {LAN: true, Notice: &Notice{Kind: KindHostnameKept, At: at}},
+	} {
+		if got := string(Encode(s)); got != want+"\n" {
+			t.Errorf("encoded %s\nwant    %s", got, want)
+		}
+		got, err := Decode([]byte(want))
+		if err != nil || !same(got, s) {
+			t.Errorf("%s: %+v %v", want, got, err)
+		}
+	}
+	// Once the change and its notice are gone, the file is the one an earlier
+	// release reads.
+	if got := string(Encode(Settings{LAN: true})); got != `{"schema_version":3,"lan":"on","update_notice":"on"}`+"\n" {
+		t.Errorf("afterwards: %s", got)
+	}
+	for _, bad := range []string{
+		`{"schema_version":4,"lan":"on","pending":{"kind":"hostname","previous":"on"},"update_notice":"on","tailnet":"off"}`,
+		`{"schema_version":3,"lan":"on","notice":{"kind":"hostname","at":"2026-12-22T10:00:00Z"},"update_notice":"on"}`,
+		`{"schema_version":5,"lan":"on","pending":{"kind":"hostname","previous":"off"},"update_notice":"on","tailnet":"off"}`,
+		`{"schema_version":5,"lan":"on","pending":{"kind":"hostname_kept","previous":"on"},"update_notice":"on","tailnet":"off"}`,
+		`{"schema_version":5,"lan":"on","pending":{"kind":"hostname","previous":"on","name":"x"},"update_notice":"on","tailnet":"off"}`,
+		`{"schema_version":5,"lan":"on","pending":{"kind":"hostname","previous":"on"},"update_notice":"on"}`,
 	} {
 		if _, err := Decode([]byte(bad)); err == nil {
 			t.Errorf("accepted %s", bad)

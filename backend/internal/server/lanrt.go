@@ -11,6 +11,7 @@ import (
 // KeyManager is the certificate manager as the runtime uses it.
 type KeyManager interface {
 	CertSource
+	RenewForName()
 	ReplaceKey(tlscert.Names) error
 	KeepKey() error
 	RestoreKey() error
@@ -83,6 +84,21 @@ func (rt *LANRuntime) Sync() {
 	rt.mu.Lock()
 	l := rt.lan
 	rt.mu.Unlock()
+	if l != nil {
+		l.Sync()
+	}
+}
+
+// Renamed makes the Host check and the certificate follow a new device name
+// at once (ADR 0012 A7 H-3, H-4). No connection is closed: the key stays.
+// Nothing while LAN access is off; the name is read when it goes on.
+func (rt *LANRuntime) Renamed() {
+	rt.mu.Lock()
+	l, keys := rt.lan, rt.keys
+	rt.mu.Unlock()
+	if keys != nil {
+		keys.RenewForName()
+	}
 	if l != nil {
 		l.Sync()
 	}

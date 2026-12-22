@@ -90,7 +90,11 @@ jobs:
           go test -run '^$' -fuzz '^FuzzDecodeRemembered$' -fuzztime 5s ./internal/tlscert
           go test -run '^$' -fuzz '^FuzzReadRequest$' -fuzztime 5s ./cmd/oarfish-worker
           go test -run '^$' -fuzz '^FuzzCheckPath$' -fuzztime 5s ./cmd/oarfish-worker
+          go test -run '^$' -fuzz '^FuzzSetName$' -fuzztime 5s ./cmd/oarfish-worker
+          go test -run '^$' -fuzz '^FuzzHostnameRequest$' -fuzztime 5s ./cmd/oarfish-broker
+          go test -run '^$' -fuzz '^FuzzValid$' -fuzztime 5s ./internal/hostname
           go test -run '^$' -fuzz '^FuzzDecodeAdminAnswer$' -fuzztime 5s ./internal/brokerclient
+          go test -run '^$' -fuzz '^FuzzDecodeHostnameAnswer$' -fuzztime 5s ./internal/brokerclient
           for f in FuzzParseListUnits FuzzParseListUnitFiles; do
             go test -run '^$' -fuzz "^${f}\$" -fuzztime 5s ./internal/services
           done

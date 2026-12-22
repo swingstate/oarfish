@@ -16,6 +16,13 @@ const texts: Record<string, keyof Texts> = {
   network: 'setErrNetwork',
   tailnet_on: 'setErrTailnetOn',
   tailnet_unavailable: 'setErrTailnetUnavailable',
+  // The device name (ADR 0012 A7).
+  hostname_invalid: 'hnInvalid',
+  hostname_unavailable: 'hnErrUnavailable',
+  hostname_failed: 'hnErrFailed',
+  rate_limited: 'hnErrRateLimited',
+  update_running: 'hnErrUpdateRunning',
+  busy: 'hnErrBusy',
 };
 
 export function settingsErrorText(code: string): string {

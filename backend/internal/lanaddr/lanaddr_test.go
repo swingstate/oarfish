@@ -343,3 +343,23 @@ func TestIsTailnet(t *testing.T) {
 		}
 	}
 }
+
+// ADR 0012 A7 H-1: after a change by the person the name comes from the
+// function, in place of the kernel's copy from the start of the service.
+func TestNameInPlaceOfTheKernelName(t *testing.T) {
+	m := fstest.MapFS{"proc/sys/kernel/hostname": &fstest.MapFile{Data: []byte("oarfish-test\n")}}
+	taken, ok := "", false
+	r := Reader{FS: m, Name: func() (string, bool) { return taken, ok }}
+	if got := r.Read().Hostname; got != "oarfish-test" {
+		t.Fatalf("before a change: %q", got)
+	}
+	taken, ok = "oarfish-test-a", true
+	if got := r.Read().Hostname; got != "oarfish-test-a" {
+		t.Fatalf("after a change: %q", got)
+	}
+	// The function's name passes the same rule as the kernel's.
+	taken = "not a label"
+	if got := r.Read().Hostname; got != "" {
+		t.Fatalf("a name that is no label: %q", got)
+	}
+}

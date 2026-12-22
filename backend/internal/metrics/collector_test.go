@@ -656,3 +656,19 @@ func TestUnreadableThermalZonesAreNotSources(t *testing.T) {
 		t.Errorf("sensors = %v", ids)
 	}
 }
+
+// ADR 0012 A7 H-8: the Dashboard shows the device name the service uses
+// after a change, not the kernel's copy from its start.
+func TestHostnameInPlaceOfTheKernelName(t *testing.T) {
+	fsys := fstest.MapFS{"proc/sys/kernel/hostname": &fstest.MapFile{Data: []byte("oarfish-test\n")}}
+	taken, ok := "", false
+	c := NewCollector(fsys, fakeStatfs(nil))
+	c.SetHostname(func() (string, bool) { return taken, ok })
+	if s := c.Collect(t0); s.Hostname == nil || *s.Hostname != "oarfish-test" {
+		t.Fatalf("before a change: %v", s.Hostname)
+	}
+	taken, ok = "oarfish-test-a", true
+	if s := c.Collect(t0); s.Hostname == nil || *s.Hostname != "oarfish-test-a" {
+		t.Fatalf("after a change: %v", s.Hostname)
+	}
+}

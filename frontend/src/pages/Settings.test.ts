@@ -10,7 +10,7 @@ import { textOf } from '../lib/harness.fake';
 import { de, en, t } from '../lib/i18n';
 import { setLang } from '../lib/lang.svelte';
 import { colonHex, lanUrl, type SettingsView } from '../lib/settings';
-import { aboutBuild, certHex, keyHex, lanOff, lanOn, lanOnFromLan, rolledBack, tailnetOff, tailnetOn, waiting } from '../lib/settings.fixtures';
+import { aboutBuild, certHex, keyHex, lanOff, lanOn, lanOnFromLan, rolledBack, tailnetOff, tailnetOn, waiting, withName } from '../lib/settings.fixtures';
 import { clearUpdateNotice, noticeVersion } from '../lib/updateNotice.svelte';
 
 type Reply = SettingsView | { status: number; code: string } | 'network';
@@ -404,5 +404,136 @@ describe('areas of the page (D-C135)', () => {
     expect(await screen.findByTestId('settings-page')).toBeTruthy();
     expect(screen.queryByTestId('update')).toBeNull();
     expect(screen.getByRole('link', { name: t.setAreaGeneral }).getAttribute('aria-current')).toBe('page');
+  });
+});
+
+describe('settings page: the device name (ONB2, ADR 0012 A7)', () => {
+  const part = () => screen.getByTestId('device-name');
+  const ask = async () => fireEvent.click(await screen.findByRole('button', { name: t.hnDialogTitle }));
+  const type = async (value: string) => {
+    await fireEvent.input(screen.getByLabelText(t.hnField), { target: { value } });
+  };
+  const send = () => press(t.hnSubmit);
+  const renamed = (base: SettingsView, seconds?: number) => waiting('hostname', withName(base, { name: 'oarfish-test-a', local: true }), seconds);
+
+  it('is not shown where the service has no such function', async () => {
+    await open(lanOn);
+    expect(screen.queryByTestId('device-name')).toBeNull();
+  });
+
+  it.each(['broker_unavailable', 'needs_component_set', 'not_supported'] as const)('shows the name without a button and says why: %s', async (reason) => {
+    await open(withName(lanOn, { reason }));
+    expect(screen.getByTestId('device-name-value').textContent).toBe('oarfish-test');
+    expect(within(part()).queryByRole('button')).toBeNull();
+    expect(screen.getByTestId('device-name-reason').textContent).toBe(t[`hnReason_${reason}`]);
+  });
+
+  it('says before the change what happens, and only what is true here', async () => {
+    await open(withName(lanOn, { local: true, tailscale: true }));
+    await ask();
+    await type('oarfish-test-a');
+    const facts = screen.getByTestId('device-name-facts').textContent!;
+    expect(facts).toContain('https://oarfish-test-a.local:8484');
+    for (const a of lanOn.addresses) expect(facts).toContain(lanUrl(a));
+    for (const x of [t.hnCertificate, t.hnTailscale, t.hnConfirmHint]) expect(facts).toContain(x);
+    expect(sent).toEqual([]);
+    cleanup();
+    await open(withName(lanOff));
+    await ask();
+    await type('oarfish-test-a');
+    expect(screen.getByTestId('device-name-facts').textContent!.trim()).toBe(t.hnConfirmHint);
+  });
+
+  it('refuses a wrong name and the same name at the field, and sends nothing', async () => {
+    await open(withName(lanOn));
+    await ask();
+    for (const [value, text] of [
+      ['oar fish', t.hnInvalid],
+      ['-a', t.hnInvalid],
+      ['', t.hnInvalid],
+      ['Oarfish-Test', t.hnSame],
+    ] as const) {
+      await type(value);
+      await send();
+      const field = screen.getByLabelText(t.hnField);
+      expect(field.getAttribute('aria-invalid'), value).toBe('true');
+      expect(document.getElementById('device-name-input-error')?.textContent).toBe(text);
+      expect(document.activeElement).toBe(field);
+    }
+    expect(sent).toEqual([]);
+  });
+
+  it('sends the name in lower case, counts down, and keeps it', async () => {
+    await open(withName(lanOn), renamed(lanOn), withName(lanOn, { name: 'oarfish-test-a' }));
+    await ask();
+    await type(' Oarfish-Test-A ');
+    await send();
+    await screen.findByTestId('device-name-pending');
+    expect(sent).toEqual([{ method: 'POST', url: '/api/v1/settings', body: { op: 'set_hostname', hostname: 'oarfish-test-a' } }]);
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Neuer Name: oarfish-test-a'));
+    expect(screen.getByTestId('device-name-countdown').textContent).toContain('175');
+    // It waits in its own part only, and nothing else can be changed meanwhile.
+    expect(screen.queryByTestId('pending')).toBeNull();
+    expect(screen.queryByRole('button', { name: t.setCertNew })).toBeNull();
+    await press(t.hnConfirm);
+    await waitFor(() => expect(screen.queryByTestId('device-name-pending')).toBeNull());
+    expect(sent[1]).toEqual({ method: 'POST', url: '/api/v1/settings/confirm', body: {} });
+    expect(screen.getByTestId('device-name-message').textContent?.trim()).toBe(t.hnConfirmed);
+    expect(screen.getByTestId('device-name-value').textContent).toBe('oarfish-test-a');
+  });
+
+  it('asks for the administration mode; cancelled means nothing is sent and the dialog stays', async () => {
+    clearAdmin();
+    await open(withName(lanOn));
+    await ask();
+    await type('oarfish-test-a');
+    await send();
+    await waitFor(() => expect(adminAsked()).toBe(true));
+    adminAnswered(false);
+    await waitFor(() => expect((button(t.hnSubmit) as HTMLButtonElement).disabled).toBe(false));
+    expect(sent).toEqual([]);
+  });
+
+  it.each([
+    ['hostname_failed', 'hnErrFailed'],
+    ['hostname_unavailable', 'hnErrUnavailable'],
+    ['hostname_invalid', 'hnInvalid'],
+    ['already_in_state', 'hnSame'],
+    ['rate_limited', 'hnErrRateLimited'],
+    ['update_running', 'hnErrUpdateRunning'],
+    ['busy', 'hnErrBusy'],
+    ['change_pending', 'setErrPending'],
+  ] as const)('shows the refusal %s in the dialog', async (code, key) => {
+    await open(withName(lanOn), { status: 409, code });
+    await ask();
+    await type('oarfish-test-a');
+    await send();
+    expect((await screen.findByTestId('device-name-error')).textContent).toBe(t[key]);
+    expect(screen.queryByTestId('device-name-pending')).toBeNull();
+  });
+
+  it('opened under the old name: links instead of the button, because the old name is refused now', async () => {
+    vi.stubGlobal('location', { hostname: 'oarfish-test.local', hash: '' });
+    await open(renamed(lanOn));
+    expect(screen.queryByRole('button', { name: t.hnConfirm })).toBeNull();
+    const links = within(screen.getByTestId('device-name-links')).getAllByRole('link');
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['https://oarfish-test-a.local:8484', ...lanOn.addresses.map(lanUrl)].map((u) => `${u}/#/settings`));
+  });
+
+  it('reads the state again when the time is over, and says that the old name is back or that it is not', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open(renamed(lanOn, 2));
+    current = { ...withName(lanOn), notice: { kind: 'hostname', at: '2027-01-02T03:04:05Z' } };
+    await vi.advanceTimersByTimeAsync(3000);
+    await waitFor(() => expect(screen.getByTestId('rollback-notice').textContent).toContain('Der alte Name gilt wieder'));
+    expect(reads).toBe(2);
+    cleanup();
+    await open({ ...withName(lanOn), notice: { kind: 'hostname_kept', at: '2027-01-02T03:04:05Z' } });
+    expect(screen.getByTestId('rollback-notice').textContent).toContain('Der neue Name bleibt');
+  });
+
+  it('refuses a view with a hostname member of another shape', async () => {
+    await open({ ...lanOn, hostname: { name: 'oarfish-test', reason: 'other', local: true, tailscale: false } } as unknown as SettingsView);
+    expect(await screen.findByText(t.setLoadError)).toBeTruthy();
   });
 });

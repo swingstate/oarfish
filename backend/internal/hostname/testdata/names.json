@@ -1,0 +1,42 @@
+{
+  "valid": [
+    "a",
+    "pi",
+    "oarfish-test",
+    "oarfish-test-a",
+    "a1",
+    "1a",
+    "0-0",
+    "a-b-c",
+    "x9",
+    "abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0"
+  ],
+  "invalid": [
+    "",
+    " ",
+    "-",
+    "-a",
+    "a-",
+    "1",
+    "0123456789",
+    "localhost",
+    "Oarfish",
+    "oarfish.local",
+    "oar fish",
+    "oar_fish",
+    "oarfish\n",
+    "oarfish\u0000",
+    "oarfish;reboot",
+    "$(reboot)",
+    "`id`",
+    "a'b",
+    "a\"b",
+    "a/b",
+    "../etc",
+    "a\tb",
+    "b\u00fccher",
+    "\u0430\u0431\u0432",
+    "a\u200bb",
+    "abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz01"
+  ]
+}

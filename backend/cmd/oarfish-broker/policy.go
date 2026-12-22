@@ -50,7 +50,8 @@ func (p corePolicy) Allow(c Caller, op Operation, _ string) (bool, code) {
 		opPluginList, opPluginInstall, opPluginGrant, opPluginRevoke, opPluginActivate, opPluginDeactivate,
 		opPluginRemove, opPluginPurge, opPluginRun, opPluginStop, opPluginStopAll,
 		opTailscaleStatus, opTailscaleUse, opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscalePlan, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge, opTailscaleShieldsDown, opTailscaleShieldsUp, opOperationStatus,
-		opFilesRoots, opFilesList, opFilesView, opFilesRead:
+		opFilesRoots, opFilesList, opFilesView, opFilesRead,
+		opHostnameSet, opHostnameRevert, opHostnameConfirm:
 		return true, ""
 	}
 	return false, codeInternal

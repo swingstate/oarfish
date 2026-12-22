@@ -35,6 +35,8 @@ type config struct {
 	lan          func() LANStatus
 	lanInfo      func() LANInfo
 	tailnetInfo  func(*http.Request) TailnetInfo
+	deviceName   *DeviceName
+	nameUpdates  HostnameUpdates
 	about        *AboutConfig
 	settings     SettingsControl
 	plugins      PluginHost

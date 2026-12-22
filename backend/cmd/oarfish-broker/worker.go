@@ -68,6 +68,8 @@ type workerClass struct {
 	mdwe bool
 	// exec is one program besides the worker that the class may execute.
 	exec string
+	// write is one file besides the results folder that the class may write.
+	write string
 	// reader: the class sees the roots of Files and nothing else (ADR 0017
 	// F-4), with a vector of its own.
 	reader bool
@@ -87,6 +89,10 @@ var workerTable = []workerClass{
 	// stop browsing.
 	{name: classFiles, runtimeMax: "20", reader: true, memoryMax: "64M"},
 	{name: classTransfer, runtimeMax: "1800", reader: true, memoryMax: "64M"},
+	// hostname reaches the system bus and nothing else, runs the system's
+	// program for the name, and writes the one line of /etc/hosts (ADR 0014
+	// A9.3). It never sets the name itself: ProtectHostname=yes stays.
+	{name: classHostname, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, exec: hostnameProgram, write: hostsFile, memoryMax: "64M"},
 }
 
 func lookupClass(name string) (workerClass, bool) {
@@ -157,6 +163,9 @@ func workerArgv(c workerClass) []string {
 	p("SystemCallErrorNumber=EPERM")
 	p("ReadOnlyPaths=/run")
 	p("ReadWritePaths=" + stateDir + "/" + resultsDirName)
+	if c.write != "" {
+		p("ReadWritePaths=" + c.write)
+	}
 	p("ExecPaths=" + workerProgram)
 	if c.exec != "" {
 		p("ExecPaths=" + c.exec)
@@ -322,7 +331,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys = hostProbeKeys
 	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge,
 		opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscaleShieldsDown, opTailscaleShieldsUp,
-		opFilesList, opFilesView, opFilesRead:
+		opFilesList, opFilesView, opFilesRead, opHostnameSet, opHostnameRevert:
 		keys = refusalKeys
 	case opFilesRoots:
 		keys = rootsResultKeys
@@ -436,6 +445,13 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 			r.Plan = p
 		}
 	}
+	if isHostnameOp(op) {
+		var s *string
+		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(hostnameRefusals, code(*s)) {
+			return workerResult{}, errResult
+		}
+		r.Refusal = *s
+	}
 	if isFilesOp(op) {
 		var s *string
 		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(filesRefusals[op], code(*s)) {
@@ -518,6 +534,8 @@ type workerRequest struct {
 	Path   string `json:"path,omitempty"`
 	After  string `json:"after,omitempty"`
 	Hidden bool   `json:"hidden,omitempty"`
+	// system.hostname_set, .hostname_revert: the name to set (ADR 0014 A9).
+	Name string `json:"name,omitempty"`
 }
 
 func (b *broker) requestsDir() string { return filepath.Join(b.o.stateDir, requestsDirName) }
@@ -825,7 +843,7 @@ func (b *broker) workerOp(c Caller, req request) answer {
 // ended_without_result; the unit's Result= is never read.
 func (b *broker) awaitResult(req request, class workerClass, unit string) answer {
 	wait := b.o.probeWait
-	if isControlOp(req.Op) {
+	if isControlOp(req.Op) || isHostnameOp(req.Op) {
 		wait = b.o.controlWait
 	}
 	deadline := time.Now().Add(wait)
@@ -856,6 +874,12 @@ func (b *broker) awaitResult(req request, class workerClass, unit string) answer
 					return answer{Code: code(res.Refusal)}
 				}
 				return answer{Code: codeSuccess, Tailscale: res.Tailscale}
+			}
+			if isHostnameOp(req.Op) {
+				if res.Refusal != refusalNone {
+					return answer{Code: code(res.Refusal)}
+				}
+				return answer{Code: codeSuccess}
 			}
 			if req.Op == opFilesRoots {
 				return answer{Code: codeSuccess, Roots: &res.Roots}

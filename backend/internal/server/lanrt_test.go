@@ -94,3 +94,55 @@ func TestLANRuntimeEnableDisableAndKey(t *testing.T) {
 		t.Fatal("a new key needs LAN access to be on")
 	}
 }
+
+// ADR 0012 A7 H-3, H-4: after a new device name the certificate names it at
+// once, also a second time inside the 10 minutes; the key stays and no
+// connection is closed.
+func TestLANRuntimeFollowsANewName(t *testing.T) {
+	rt, r, certs := newRuntime(t)
+	rt.Renamed() // LAN off: nothing to do
+	if err := rt.Enable(); err != nil {
+		t.Fatal(err)
+	}
+	dnsNames := func() []string {
+		c, err := tls.Dial("tcp", r.bind.at("192.168.0.7:8484"), &tls.Config{InsecureSkipVerify: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		return c.ConnectionState().PeerCertificates[0].DNSNames
+	}
+	if got := dnsNames(); len(got) != 1 || got[0] != lanName {
+		t.Fatalf("names at first %v", got)
+	}
+	_, key := certs.Fingerprints()
+	_, held := peerSHA(t, r.bind.at("192.168.0.7:8484"))
+	defer held.Close()
+
+	for _, name := range []string{"oarfish-test-a", lanLabel, "oarfish-test-b"} {
+		r.addrs.set(name, "192.168.0.7")
+		rt.Renamed()
+		if got := dnsNames(); len(got) != 1 || got[0] != name+".local" {
+			t.Fatalf("after the change to %s: %v", name, got)
+		}
+		if r.lan.Hostname() != name {
+			t.Fatalf("the Host check uses %q", r.lan.Hostname())
+		}
+	}
+	if _, k := certs.Fingerprints(); k != key {
+		t.Error("the key changed")
+	}
+	// The connection from before is still there: a read ends by its deadline,
+	// not by the end of the connection.
+	_ = held.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	_, err := held.Read(make([]byte, 1))
+	if ne, ok := err.(interface{ Timeout() bool }); !ok || !ne.Timeout() {
+		t.Fatalf("the connection from before was ended: %v", err)
+	}
+	// A name that changes without the person waits like before.
+	r.addrs.set("oarfish-test-c", "192.168.0.7")
+	rt.Sync()
+	if got := dnsNames(); len(got) != 1 || got[0] != "oarfish-test-b.local" {
+		t.Fatalf("a renewal inside the 10 minutes: %v", got)
+	}
+}

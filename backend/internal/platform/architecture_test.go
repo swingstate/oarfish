@@ -330,7 +330,8 @@ func TestArchitectureMetricsSystemCallIsConfinedToStatfs(t *testing.T) {
 func TestArchitectureNoProductCodeRunsAProgram(t *testing.T) {
 	root := backendDir(t)
 	allowed := map[string]bool{"cmd/oarfish-update-helper/systemctl.go": false, "cmd/oarfish-broker/systemctl.go": false,
-		"internal/services/systemctl.go": false, "cmd/oarfish-worker/tailscale.go": false, "cmd/oarfish-worker/system.go": false}
+		"internal/services/systemctl.go": false, "cmd/oarfish-worker/tailscale.go": false, "cmd/oarfish-worker/system.go": false,
+		"cmd/oarfish-worker/hostname.go": false}
 	checked := 0
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
