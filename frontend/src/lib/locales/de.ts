@@ -1069,6 +1069,12 @@ export const deApi = {
     'Der Kernel kann Programme zwangsweise beenden, wenn der Speicher ausgeht.',
   'alert.memory_available.critical.next':
     'Sofort Anwendungen beenden. Auf Dauer weniger Dienste einplanen oder Hardware mit mehr Speicher nutzen.',
+  'alert.raid_degraded.cause': 'Array {name}: ein Laufwerk fehlt.',
+  'alert.raid_degraded.impact': 'Fällt noch ein Laufwerk aus, sind die Daten verloren.',
+  'alert.raid_degraded.next': 'Ersetzen Sie das Laufwerk auf der Seite Speicher.',
+  'alert.drive_health.cause': 'Laufwerk {drive} meldet eine Warnung (gelesen {read_at}).',
+  'alert.drive_health.impact': 'Das Laufwerk kann ausfallen.',
+  'alert.drive_health.next': 'Sichern Sie die Daten und tauschen Sie das Laufwerk.',
   'alert.swap_in_use.cause': 'Der Auslagerungsspeicher (Swap) ist zu {percent} % belegt ({used_mib} MiB).',
   'alert.swap_in_use.impact':
     'Belegter Swap heißt nicht, dass gerade ausgelagert wird. Wächst die Belegung weiter, kann das System langsamer werden und die SD-Karte schneller verschleißen.',

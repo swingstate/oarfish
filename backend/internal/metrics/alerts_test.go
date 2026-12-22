@@ -225,8 +225,8 @@ func TestAlertKeysAreUniqueAndComplete(t *testing.T) {
 		}
 		seen[k] = true
 	}
-	// 3 leveled rules x 2 levels x 3 parts + 4 simple rules x 3 parts.
-	if want := 3*2*3 + 4*3; len(keys) != want {
+	// 3 leveled rules x 2 levels x 3 parts + 6 simple rules x 3 parts.
+	if want := 3*2*3 + 6*3; len(keys) != want {
 		t.Errorf("%d keys, want %d", len(keys), want)
 	}
 }

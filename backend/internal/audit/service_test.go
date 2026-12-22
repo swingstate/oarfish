@@ -45,11 +45,14 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		"tailscale_installed", "tailscale_removed", "tailscale_failed",
 		"tailscale_login_started", "tailscale_connected", "tailscale_disconnected", "tailscale_logged_out",
 		// ADR 0017 F-9, F2
-		"files_listed", "files_viewed", "files_downloaded")
+		"files_listed", "files_viewed", "files_downloaded",
+		// ADR 0018, ST2
+		"storage_mounted", "storage_unmounted", "storage_formatted", "storage_array_created", "storage_array_extended", "storage_array_removed",
+		"storage_tool_installed", "storage_failed")
 	if got := keys(actions); !slices.Equal(got, wantActions) {
 		t.Errorf("actions %v\nwant %v", got, wantActions)
 	}
-	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed", "plugin_failed", "tailscale_failed", "files_listed", "files_viewed")) {
+	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed", "plugin_failed", "tailscale_failed", "files_listed", "files_viewed", "storage_failed")) {
 		t.Errorf("aggregated %v", got)
 	}
 	wantTargets := sorted("-", "setup", "session", "account/password", "device", "metrics", "events", "system", "admin",
@@ -59,6 +62,7 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		"plugins",                                                        // G8.3
 		"settings/lan", "settings/certificate", "settings/update_notice", // SET1-FIX1
 		"files",             // F2
+		"storage",           // ST2
 		"settings/tailnet",  // G9.4, ADR 0012 A6 T-5
 		"settings/hostname") // ONB2, ADR 0012 A7
 	if got := keys(targets); !slices.Equal(got, wantTargets) {

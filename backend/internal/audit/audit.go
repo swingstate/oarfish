@@ -128,6 +128,16 @@ const (
 	FilesListed     Action = "files_listed"
 	FilesViewed     Action = "files_viewed"
 	FilesDownloaded Action = "files_downloaded"
+	// Storage (ADR 0018; ST2), target storage: what was done and how it ended,
+	// never a name, a model or an id. storage_failed is aggregated.
+	StorageMounted       Action = "storage_mounted"
+	StorageUnmounted     Action = "storage_unmounted"
+	StorageFormatted     Action = "storage_formatted"
+	StorageArrayCreated  Action = "storage_array_created"
+	StorageArrayExtended Action = "storage_array_extended"
+	StorageArrayRemoved  Action = "storage_array_removed"
+	StorageToolInstalled Action = "storage_tool_installed"
+	StorageFailed        Action = "storage_failed"
 )
 
 // Target is what the action was about. The set is closed.
@@ -175,6 +185,8 @@ const (
 	// TargetFiles is the target of a request on the routes of /api/v1/files
 	// that names no root; an access to a root has files/<root id> (F2).
 	TargetFiles Target = "files"
+	// TargetStorage is the target of /api/v1/storage and of its actions (ST2).
+	TargetStorage Target = "storage"
 )
 
 // Result is the outcome. The set is closed.
@@ -289,6 +301,22 @@ const (
 	FilesReadFailed        Result = "files_read_failed"
 	FilesClientGone        Result = "files_client_gone"
 )
+
+// storageResults are the results that only storage has: the broker's codes of
+// ADR 0018 ST-4 and those of an installation of one of its programs.
+var storageResults = map[Result]bool{"drive_unknown": true, "drive_changed": true, "drive_system": true, "drive_busy": true, "drive_not_empty": true, "drive_too_small": true, "name_invalid": true, "name_taken": true, "filesystem_unsupported": true, "volume_in_use": true, "array_unsupported": true, "array_too_small": true, "storage_failed": true,
+	"os_busy": true, "source_unreachable": true, "package_source_unknown": true, "package_install_failed": true, "not_enough_space": true,
+	"partial": true, "ended_without_result": true, "result_invalid": true}
+
+// StorageResult maps the code a change of storage ended with to a result.
+func StorageResult(code string) Result {
+	r := Result(code)
+	switch {
+	case storageResults[r], r == Success, r == Busy, r == RateLimited, r == Timeout, r == Unavailable, r == AdminRequired, r == AlreadyInState, r == JobFailed:
+		return r
+	}
+	return Failed
+}
 
 // filesResults are the results that only files has.
 var filesResults = map[Result]bool{FilesRootUnknown: true, FilesRootMissing: true, FilesPathInvalid: true, FilesBlocked: true,
@@ -436,11 +464,13 @@ var (
 		PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
 		HostUseConfirmed: true, TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
 		TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true,
-		FilesListed: true, FilesViewed: true, FilesDownloaded: true}
-	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, FilesListed: true, FilesViewed: true}
+		FilesListed: true, FilesViewed: true, FilesDownloaded: true,
+		StorageMounted: true, StorageUnmounted: true, StorageFormatted: true, StorageArrayCreated: true, StorageArrayExtended: true,
+		StorageArrayRemoved: true, StorageToolInstalled: true, StorageFailed: true}
+	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
-		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true,
+		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true, TargetStorage: true,
 		TargetSettingsLAN: true, TargetSettingsCertificate: true, TargetSettingsUpdateNotice: true, TargetSettingsTailnet: true, TargetSettingsHostname: true}
 	results = map[Result]bool{Success: true, InvalidCredentials: true, InvalidSetupToken: true, RateLimited: true,
 		WrongPassword: true, PolicyRejected: true, Failed: true, HostRejected: true, OriginRejected: true, CSRFFailed: true,
@@ -564,7 +594,7 @@ func (e Event) aggregated() bool {
 }
 
 func (e Event) validate() error {
-	if !actions[e.Action] || !e.validTarget() || !results[e.Result] && !filesResults[e.Result] ||
+	if !actions[e.Action] || !e.validTarget() || !results[e.Result] && !filesResults[e.Result] && !storageResults[e.Result] ||
 		!userPattern.MatchString(e.User) || !correlationPattern.MatchString(e.CorrelationID) ||
 		(e.Plugin != "" && !pluginIDPattern.MatchString(e.Plugin)) {
 		return ErrInvalidEvent

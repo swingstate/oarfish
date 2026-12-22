@@ -1,5 +1,6 @@
 <script lang="ts">
   import PluginObjectActions from './plugin/PluginObjectActions.svelte';
+  import { formatDateTime } from '../lib/format';
   import { fmt, has, msg, t } from '../lib/i18n';
   import type { Alert, AlertMessage } from '../lib/metrics';
   import { levelIcon, levelTone } from '../lib/ui';
@@ -7,7 +8,11 @@
 
   let { alert }: { alert: Alert } = $props();
 
-  const text = (m: AlertMessage) => fmt(m.key, m.params);
+  // read_at is a time of the service (drive_health); shown as local date and time.
+  const text = (m: AlertMessage) => {
+    const at = typeof m.params?.read_at === 'string' ? formatDateTime(m.params.read_at) : null;
+    return fmt(m.key, at ? { ...m.params, read_at: at } : m.params);
+  };
   // The id is the rule, with the mount point after a colon for storage rules. A
   // rule without a short title simply has none; the cause then leads.
   const titleKey = $derived('alertTitle.' + alert.id.split(':')[0]);

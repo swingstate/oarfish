@@ -1054,6 +1054,12 @@ export const enApi: { [K in keyof typeof deApi]: string } = {
   'alert.memory_available.critical.impact': 'The kernel may kill programs when the memory runs out.',
   'alert.memory_available.critical.next':
     'Stop applications now. In the long run, plan fewer services or use hardware with more memory.',
+  'alert.raid_degraded.cause': 'Array {name}: a drive is missing.',
+  'alert.raid_degraded.impact': 'If another drive fails, the data is lost.',
+  'alert.raid_degraded.next': 'Replace the drive on the Storage page.',
+  'alert.drive_health.cause': 'Drive {drive} reports a warning (read {read_at}).',
+  'alert.drive_health.impact': 'The drive may fail.',
+  'alert.drive_health.next': 'Back up the data and replace the drive.',
   'alert.swap_in_use.cause': 'Swap is {percent} % occupied ({used_mib} MiB).',
   'alert.swap_in_use.impact':
     'Occupied swap does not mean that the system is swapping right now. If the occupation keeps growing, the system can get slower and the SD card can wear out faster.',
