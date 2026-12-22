@@ -1,0 +1,85 @@
+// A small made-up hardware for the page Dateien: the tests and the development
+// scenarios (src/dev/filesMock.ts) read it. Synthetic names only.
+import type { FileEntry, Listing } from './files.svelte';
+
+const day = 86400;
+const base = 1_797_000_000;
+const dir = (name: string, age = 1): FileEntry => ({ name, kind: 'directory', size: 0, mtime: base - age * day });
+const file = (name: string, size: number, age = 1): FileEntry => ({ name, kind: 'file', size, mtime: base - age * day });
+
+interface Folder {
+  entries: FileEntry[];
+  /** Entries that are blocked and never listed. */
+  blocked?: number;
+}
+
+const folders: Record<string, Folder> = {
+  'home:': { entries: [dir('demo', 2)] },
+  'home:demo': {
+    blocked: 1,
+    entries: [
+      file('.profile', 807, 40),
+      dir('Bilder', 3),
+      dir('Dokumente', 1),
+      dir('Musik', 60),
+      dir('Skripte', 12),
+      file('einkaufsliste.txt', 412, 2),
+      file('grundriss.pdf', 1_843_201, 30),
+      { name: 'letzte-sicherung', kind: 'link', size: 0, mtime: base - 5 * day },
+      file('notizen.md', 6_310, 1),
+      file('sicherung.tar.gz', 734_003_200, 5),
+      file('wetterdaten-2026-sehr-langer-name-der-nicht-in-die-spalte-passt.csv', 9_402_113, 4),
+    ],
+  },
+  'home:demo/Bilder': { entries: Array.from({ length: 450 }, (_, i) => file(`bild-${String(i + 1).padStart(4, '0')}.jpg`, 2_400_000 + i * 1013, 100 - (i % 90))) },
+  'home:demo/Dokumente': { entries: [dir('Verträge', 20), file('brief.txt', 1_204, 3), file('<b>fett</b>.txt', 12, 3)] },
+  'home:demo/Musik': { entries: [] },
+  'home:demo/Skripte': { entries: [file('messung.sh', 940, 12)] },
+  'home:demo/Dokumente/Verträge': { entries: [] },
+  'media:': { entries: [dir('DEMO-STICK', 1)] },
+  'media:DEMO-STICK': { entries: [dir('Filme', 9), file('readme.txt', 220, 9)] },
+  'media:DEMO-STICK/Filme': { entries: [file('urlaub.mp4', 1_650_000_000, 9)] },
+  'mnt:': { entries: [] },
+  'srv:': { entries: [dir('www', 14)] },
+  'srv:www': { entries: [file('index.html', 5_120, 14)] },
+};
+
+const text = '# Notizen\n\n- Lüfter bestellen\n- <script>alert(1)</script> bleibt Text\n\n' + 'Eine lange Zeile, die umbricht. '.repeat(12) + '\n';
+
+export const filesRoots = ['home', 'media', 'mnt', 'srv'];
+
+export interface FilesReply {
+  status: number;
+  body: unknown;
+}
+
+const refuse = (status: number, code: string): FilesReply => ({ status, body: { error: { code, message: 'mock', recovery: 'mock', correlation_id: 'mock' } } });
+
+/** The answer of the service to a request for files, or null for another path. */
+export function filesReply(path: string, body: Record<string, unknown> = {}, pageSize = 200): FilesReply | null {
+  if (path === '/api/v1/files') return { status: 200, body: { schema_version: 1, available: true } };
+  if (path === '/api/v1/files/roots') return { status: 200, body: { schema_version: 1, roots: filesRoots } };
+  const at = `${String(body.root)}:${String(body.path)}`;
+  if (path === '/api/v1/files/list') {
+    const folder = folders[at];
+    if (!folder) return refuse(404, 'files_not_found');
+    const byName = folder.entries.toSorted((a, b) => (a.name < b.name ? -1 : 1));
+    const shown = byName.filter((e) => body.hidden === true || !e.name.startsWith('.'));
+    const rest = shown.filter((e) => e.name > String(body.after ?? ''));
+    const answer: Listing = {
+      entries: rest.slice(0, pageSize),
+      total: shown.length,
+      left_out: byName.length - shown.length + (folder.blocked ?? 0),
+      more: rest.length > pageSize,
+    };
+    return { status: 200, body: { schema_version: 1, ...answer } };
+  }
+  if (path === '/api/v1/files/view') return /\.(txt|md|csv|sh|html)$/.test(at) ? { status: 200, body: text } : refuse(409, 'files_not_text');
+  if (path === '/api/v1/files/download') return at.endsWith('.mp4') ? refuse(409, 'files_too_large') : { status: 200, body: { schema_version: 1, ticket: '0123456789abcdef0123456789abcdef' } };
+  return null;
+}
+
+/** The answer as a Response: a view is text, everything else JSON. */
+export function filesResponse(r: FilesReply): Response {
+  return new Response(typeof r.body === 'string' ? r.body : JSON.stringify(r.body), { status: r.status });
+}

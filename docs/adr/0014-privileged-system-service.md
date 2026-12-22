@@ -661,4 +661,4 @@ The marker for the change-back in the broker's open window is D-C117 ([DECISIONS
 - **S2, level "Content":** reading in Files (`files.list`, `files.view`, `files.read`, inside the fixed roots) needs the session only, by the owner's decision. `containers.inspect` and `.logs` stay at the administration mode. The write functions of Files are level "Change".
 - **S4, the row `files.list`, `files.read`:** the operations are `files.roots`, `files.list`, `files.view` and `files.read` in F2, with a root id and a relative path and no offset and no masking; the write operations follow with the amendment before F3. **S1:** the class `files` has one capability (`CAP_DAC_READ_SEARCH`); a second class writes with the rights of the target directory's owner, never as root.
 
-Nothing of it is built.
+The reading half is built with F2, as two classes, `files` and `files-transfer`, with the same rights ([ADR 0017 A2](0017-files.md#amendment-a2-f2-as-implemented)). Writing is not built.

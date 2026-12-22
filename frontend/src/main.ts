@@ -24,9 +24,9 @@ function start(el: HTMLElement): void {
 // installs both mocks; each answers only its own routes.
 const scenario = import.meta.env.DEV ? new URLSearchParams(location.search).get('mock') : null;
 if (import.meta.env.DEV && scenario) {
-  void Promise.all([import('./dev/updateMock'), import('./dev/servicesMock'), import('./dev/metricsMock'), import('./dev/settingsMock')]).then(([update, services, metrics, settings]) => {
+  void Promise.all([import('./dev/updateMock'), import('./dev/servicesMock'), import('./dev/metricsMock'), import('./dev/settingsMock'), import('./dev/filesMock')]).then(([update, services, metrics, settings, files]) => {
     // The scenarios of the network card and the Gerät page (task N0) and of the settings page have their own names.
-    if (!settings.installSettingsMock(scenario) && !metrics.installMetricsMock(scenario)) {
+    if (!files.installFilesMock(scenario) && !settings.installSettingsMock(scenario) && !metrics.installMetricsMock(scenario)) {
       const forServices = services.installServicesMock(scenario);
       if (!forServices || update.scenarioNames().includes(scenario)) update.installUpdateMock(scenario);
     }

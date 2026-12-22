@@ -610,6 +610,24 @@ German:
 >
 > **Nicht geprüft.** Der Ablauf lief auf einem Raspberry Pi 5 mit Ubuntu 26.04 und ist nicht Verified. Die Bestätigung über die Tailnet-Adresse, das Update bei aktiver Erweiterung und sein Rückfall liefen vor diesem Release nicht.
 
+## Release notes for the Files release
+
+These texts go into the release notes with `gh release edit` after the release workflow (AGENT_RULES 10.8), for `<TAG>`, the release that carries catalogue version 7 ([ADR 0017 A2](adr/0017-files.md#amendment-a2-f2-as-implemented)).
+
+> **Files.** The new page Dateien shows the folders `/home`, `/media`, `/mnt` and `/srv` in two panes, side by side. You can look at text files and download files. It only reads: nothing on the hardware can be changed with it yet. Key stores stay blocked. The content of files is not masked.
+>
+> **Update from the update page.** `<TAG>` replaces privileged parts of Oarfish, so the page asks for a second confirmation. No installer run is needed.
+>
+> **Not verified.** See the results of the device tests in the pull request.
+
+German:
+
+> **Dateien.** Die neue Seite Dateien zeigt die Ordner `/home`, `/media`, `/mnt` und `/srv` in zwei Fenstern nebeneinander. Sie können Textdateien ansehen und Dateien herunterladen. Die Seite liest nur: Sie kann auf der Hardware noch nichts ändern. Schlüssel-Ordner bleiben gesperrt. Dateiinhalte werden nicht geschwärzt.
+>
+> **Update über die Update-Seite.** `<TAG>` ersetzt privilegierte Teile von Oarfish, deshalb fragt die Seite ein zweites Mal nach. Der Installer ist nicht nötig.
+>
+> **Nicht geprüft.** Die Ergebnisse der Gerätetests stehen im Pull Request.
+
 ## Verify a release manually
 
 **A release with a key list (from TR1d on):** `scripts/verify-release.sh <dir> release/oarfish-roots.pub` checks the key list with two of the roots (also with `minisign`), the signature of `checksums.txt` with the release key of the list, the hashes, the manifest, the tarball and the signature of the component set. By hand: `minisign -V` each `release-keys.json.sig.<id>` with the root whose id it names (two must verify), then `checksums.txt.sig` with the key of the list whose `key_id` `minisign -V` prints, then the hashes.

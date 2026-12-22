@@ -52,12 +52,13 @@ describe('flat navigation (specification 7.2, D-C135)', () => {
     expect(marked.map((a) => a.textContent?.trim())).toEqual(['Hardware']);
   });
 
-  it('has an entry only for a page that exists, in the order of the owner: Dashboard, Hardware, Speicher, Netzwerk, Aktivität, Erweiterungen, Einstellungen', () => {
+  it('has an entry only for a page that exists, in the order of the owner: Dashboard, Hardware, Speicher, Dateien, Netzwerk, Aktivität, Erweiterungen, Einstellungen', () => {
     const nav = routes.filter((r) => r.nav !== false);
     expect(nav.map((r) => [r.id, r.path])).toEqual([
       ['dashboard', '#/'],
       ['hardware', '#/hardware'],
       ['storage', '#/storage'],
+      ['files', '#/files'],
       ['network', '#/network'],
       ['activity', '#/activity'],
       // only while a plugin fits this device: App.svelte leaves it out otherwise (G8.3)

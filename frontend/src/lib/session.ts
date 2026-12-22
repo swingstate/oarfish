@@ -138,7 +138,7 @@ export type SendResult =
   | { ok: true; status: number; body: unknown }
   | { ok: false; code: string; retryAfter: number | null };
 
-export async function request(method: 'POST' | 'DELETE', url: string, body: unknown, fetchFn: typeof fetch, timeoutMs = 20000): Promise<SendResult> {
+export async function request(method: 'POST' | 'DELETE', url: string, body: unknown, fetchFn: typeof fetch, timeoutMs = 20000, as: 'json' | 'text' = 'json'): Promise<SendResult> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (csrf !== null) headers['X-Oarfish-CSRF'] = csrf;
   let res: Response;
@@ -161,6 +161,14 @@ export async function request(method: 'POST' | 'DELETE', url: string, body: unkn
       sessionLost(err.code === 'setup_required' ? 'setup_required' : 'expired');
     }
     return { ok: false, code: err.code || 'unknown', retryAfter: err.retryAfter };
+  }
+  if (as === 'text') {
+    // A body that ends early is a failed request, not a short text.
+    try {
+      return { ok: true, status: res.status, body: await res.text() };
+    } catch {
+      return { ok: false, code: 'network', retryAfter: null };
+    }
   }
   try {
     return { ok: true, status: res.status, body: (await res.json()) as unknown };
