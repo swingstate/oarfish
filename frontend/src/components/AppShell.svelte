@@ -103,7 +103,7 @@
 
   /* The header column is as tall as the page, so its background never ends early. */
   header {
-    background: var(--color-surface);
+    background: var(--color-panel);
   }
 
   .side {
