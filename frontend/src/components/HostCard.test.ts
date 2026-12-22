@@ -43,7 +43,7 @@ describe('Host card', () => {
     // The ports are in a disclosure, one line each.
     const details = screen.getByText(t.hostPortsDetails).closest('details')!;
     const items = within(details).getAllByRole('listitem').map((li) => li.textContent);
-    expect(items).toEqual(['22/TCP: alle Adressen, System', '8484/TCP: nur dieses Gerät, Oarfish', '5353/UDP: alle Adressen, anderes Programm']);
+    expect(items).toEqual(['22/TCP: alle Adressen, System', '8484/TCP: nur diese Hardware, Oarfish', '5353/UDP: alle Adressen, anderes Programm']);
     // Read only: no button, no form, no input.
     expect(screen.queryAllByRole('button')).toHaveLength(0);
     expect(document.querySelector('form, input, select, textarea')).toBeNull();

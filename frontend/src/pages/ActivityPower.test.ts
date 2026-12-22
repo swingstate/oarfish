@@ -380,7 +380,7 @@ describe('restart and shutdown dialog', () => {
     setLang('en');
     await openCard({}, powerState([{ kind: 'update_staged' }]));
     await openDialog('poweroff');
-    expect(dialog().querySelector('h2')!.textContent).toBe('Shut down the device?');
+    expect(dialog().querySelector('h2')!.textContent).toBe('Shut down the hardware?');
     expect(text(byTestId('pwr-tunnel'))).toBe('If you are connected through an SSH tunnel, it is closed. Open it again afterwards.');
     expect(text(byTestId('pwr-waiting'))).toContain('A prepared update will be discarded.');
     expect(text(confirmButton())).toBe('Shut down');
@@ -503,9 +503,9 @@ describe('power status view', () => {
     render(PowerStatus, { action: 'reboot' });
     await flush();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Restart requested');
-    expect(statusText()).toBe('The device is restarting …');
+    expect(statusText()).toBe('The hardware is restarting …');
     await flush(10_000);
-    expect(statusText()).toBe('The device can be reached again. Sign in.');
+    expect(statusText()).toBe('The hardware can be reached again. Sign in.');
   });
 });
 

@@ -173,9 +173,9 @@ describe('power sentences', () => {
   });
 
   it('the B6 texts, with "Bitte" left out (UI.md text rules)', () => {
-    expect(de.pwrAfterReboot).toBe('Das Gerät ist wieder erreichbar. Melden Sie sich an.');
-    expect(en.pwrAfterReboot).toBe('The device can be reached again. Sign in.');
-    expect(de.pwrRebootTitle).toBe('Gerät neu starten?');
+    expect(de.pwrAfterReboot).toBe('Die Hardware ist wieder erreichbar. Melden Sie sich an.');
+    expect(en.pwrAfterReboot).toBe('The hardware can be reached again. Sign in.');
+    expect(de.pwrRebootTitle).toBe('Hardware neu starten?');
     expect(de.pwrPoweroffBody).toContain('trennen Sie die Stromversorgung und schließen Sie sie wieder an');
     expect(de.pwrTunnel).toBe('Wenn Sie über einen SSH-Tunnel verbunden sind, wird er getrennt. Bauen Sie ihn danach neu auf.');
     expect(de.pwrTunnelBack).toBe('Wenn Sie über einen SSH-Tunnel verbunden waren, bauen Sie ihn jetzt neu auf. Dann melden Sie sich an.');

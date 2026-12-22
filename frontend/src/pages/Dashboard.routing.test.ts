@@ -72,11 +72,11 @@ describe('network card: default route and DNS (task N0)', () => {
 
   it('marks a local resolver stub and says that the servers behind it are not visible', async () => {
     await openWith(stubRouting);
-    expect(row('dns-servers')).toBe('127.0.0.53 (lokal) (lokal heißt: ein Resolver auf dem Gerät, die Server dahinter sind hier nicht sichtbar)');
+    expect(row('dns-servers')).toBe('127.0.0.53 (lokal) (lokal heißt: ein Resolver auf der Hardware, die Server dahinter sind hier nicht sichtbar)');
     cleanup();
     setLang('en');
     await openWith(stubRouting);
-    expect(row('dns-servers')).toBe('127.0.0.53 (local) (local means a resolver on the device; the servers behind it are not visible here)');
+    expect(row('dns-servers')).toBe('127.0.0.53 (local) (local means a resolver on the hardware; the servers behind it are not visible here)');
   });
 
   it('never shows a hidden gateway or server and has no note about it (D-C132); a tunnel has no gateway', async () => {
@@ -231,7 +231,7 @@ describe('network scenario mode', () => {
         await screen.findByTestId('routing', {}, { timeout: 2000 });
         expect(row('route-ipv4')).toBe(expected[name]);
         if (name === 'network-dns-stub') expect(row('dns-servers')).toContain('127.0.0.53 (lokal)');
-        if (name === 'network-resolver-stub') expect(row('dns-servers')).toContain('genutzt über den Resolver auf dem Gerät');
+        if (name === 'network-resolver-stub') expect(row('dns-servers')).toContain('genutzt über den Resolver auf der Hardware');
       } finally {
         window.EventSource = realES;
       }
