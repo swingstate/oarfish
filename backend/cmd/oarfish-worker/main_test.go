@@ -59,7 +59,7 @@ func TestProbeWritesTheResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The same line is the golden text of the broker's test (decodeResult).
-	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":8,"worker_version":"worker-8"}` + "\n"
+	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":9,"worker_version":"worker-9"}` + "\n"
 	if string(got) != want {
 		t.Fatalf("result %q, want %q", got, want)
 	}
@@ -189,9 +189,10 @@ func TestNewestRequestWithoutResult(t *testing.T) {
 
 // programCalls is the one call of each file that runs a program.
 var programCalls = map[string]string{
-	"tailscale.go": "exec.CommandContext(ctx, v.program,",
-	"system.go":    "exec.CommandContext(ctx, path, args...)",
-	"hostname.go":  "exec.CommandContext(ctx, program, args...)",
+	"tailscale.go":    "exec.CommandContext(ctx, v.program,",
+	"system.go":       "exec.CommandContext(ctx, path, args...)",
+	"storage_exec.go": "exec.CommandContext(ctx, program, args...)",
+	"hostname.go":     "exec.CommandContext(ctx, program, args...)",
 }
 
 // The program is standard library only and reads neither a flag nor the

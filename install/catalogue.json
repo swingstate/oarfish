@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 8,
+  "catalogue_version": 9,
   "operations": [
     {
       "name": "worker.probe",
@@ -245,6 +245,69 @@
       "class": "broker",
       "risk": "L",
       "proof": "core"
+    },
+    {
+      "name": "storage.drives",
+      "version": 1,
+      "class": "storage-read",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "storage.health",
+      "version": 1,
+      "class": "storage-health",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "storage.mount",
+      "version": 1,
+      "class": "storage",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "storage.unmount",
+      "version": 1,
+      "class": "storage",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "storage.format",
+      "version": 1,
+      "class": "storage",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "storage.array_create",
+      "version": 1,
+      "class": "storage",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "storage.array_add",
+      "version": 1,
+      "class": "storage",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "storage.array_remove",
+      "version": 1,
+      "class": "storage",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "storage.tool_install",
+      "version": 1,
+      "class": "packages",
+      "risk": "M",
+      "proof": "admin"
     }
   ]
 }

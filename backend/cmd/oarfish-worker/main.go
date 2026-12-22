@@ -10,8 +10,8 @@
 // diagnostic object of the ledger), the two operations of class tailscale
 // (G9.1, tailscale.go), the three of class packages for Tailscale (G9.2,
 // packages.go), the four that read files (F2, files.go) and the two of class
-// hostname that set the device name (ONB2, hostname.go). The operations of
-// the other classes come later.
+// hostname that set the device name (ONB2, hostname.go), and those of storage
+// (ST2, storage*.go). The operations of the other classes come later.
 //
 // The locations are constants, and the program reads neither a flag nor the
 // environment: nothing in how it runs comes from a request. It is standard
@@ -29,6 +29,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -37,8 +38,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 8
-	workerVersion    = "worker-8"
+	catalogueVersion = 9
+	workerVersion    = "worker-9"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -66,9 +67,10 @@ const (
 
 // members are the names a request file may carry.
 var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields",
-	"root", "path", "after", "hidden", "name"}
+	"root", "path", "after", "hidden", "name", "storage"}
 
-var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classHostname}
+var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classHostname,
+	classStorageRead, classStorageHealth, classStorage}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
@@ -78,7 +80,10 @@ var operations = map[string]string{"worker.probe": "hostread", "host.probe": "ho
 	"tailscale.adopt": "tailscale", "tailscale.shields_down": "tailscale", "tailscale.shields_up": "tailscale", "tailscale.purge": "packages",
 	"tailscale.plan": "packages", "tailscale.install": "packages", "tailscale.remove": "packages",
 	opFilesRoots: classFiles, opFilesList: classFiles, opFilesView: classFiles, opFilesRead: classTransfer,
-	opHostnameSet: classHostname, opHostnameRevert: classHostname}
+	opHostnameSet: classHostname, opHostnameRevert: classHostname,
+	opStorageDrives: classStorageRead, opStorageHealth: classStorageHealth, opStorageMount: classStorage, opStorageUnmount: classStorage,
+	opStorageFormat: classStorage, opStorageArrayCreate: classStorage, opStorageArrayAdd: classStorage, opStorageArrayRemove: classStorage,
+	opStorageToolInstall: "packages"}
 
 func main() {
 	os.Exit(run(os.Args[1:], stateDir, hostProbeMarker, productionVendor, productionPackages, time.Now, os.Stderr))
@@ -112,6 +117,7 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		refusal, state := hostProbe(req, marker)
 		res.Refusal, res.HostState = &refusal, &state
 	}
+	none := refusalNone
 	switch req.Op {
 	case "tailscale.status":
 		refusal, st := ts.status()
@@ -131,6 +137,20 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case opHostnameSet, opHostnameRevert:
 		refusal := names.setName(req.Name)
 		res.Refusal = &refusal
+	case opStorageDrives:
+		list := storageFrom().look(nil)
+		res.Refusal, res.Storage = &none, &list
+	case opStorageHealth:
+		readings := storageFrom().health()
+		res.Refusal, res.Health = &none, &readings
+	case opStorageToolInstall:
+		ctx, cancel := context.WithTimeout(context.Background(), installDeadline)
+		defer cancel()
+		refusal := pkg.installTool(ctx, req.Storage.Tool)
+		res.Refusal = &refusal
+	case opStorageMount, opStorageUnmount, opStorageFormat, opStorageArrayCreate, opStorageArrayAdd, opStorageArrayRemove:
+		refusal, made := storageFrom().change(req.Op, *req.Storage)
+		res.Refusal, res.Made = &refusal, made
 	case opFilesRoots, opFilesList, opFilesView, opFilesRead:
 		debug.SetMemoryLimit(filesMemLimit)
 		refusal, roots := filesRequest(filesFrom(), req, streamOut)
@@ -216,6 +236,8 @@ type request struct {
 	Hidden        bool   `json:"hidden,omitempty"`
 	// Name: the device name to set (system.hostname_set, .hostname_revert).
 	Name string `json:"name,omitempty"`
+	// Storage: the drives and choices of a change of storage.
+	Storage *storageRequest `json:"storage,omitempty"`
 }
 
 // result is the file of the worker. The members are fixed per operation:
@@ -223,6 +245,8 @@ type request struct {
 // tailscale.status adds refusal and, when it refused nothing, tailscale;
 // the package operations add refusal, and tailscale.plan adds plan when it
 // refused nothing. The file operations add refusal, and files.roots adds roots.
+// The storage operations add refusal; storage.drives adds storage,
+// storage.health health, and a change that made a volume made.
 type result struct {
 	V                int              `json:"v"`
 	CorrelationID    string           `json:"correlation_id"`
@@ -236,6 +260,9 @@ type result struct {
 	Tailscale        *tailscaleStatus `json:"tailscale,omitempty"`
 	Plan             *packagePlan     `json:"plan,omitempty"`
 	Roots            *[]string        `json:"roots,omitempty"`
+	Storage          *driveList       `json:"storage,omitempty"`
+	Health           *[]driveHealth   `json:"health,omitempty"`
+	Made             *storageMade     `json:"made,omitempty"`
 }
 
 var errNoRequest = errors.New("no request")
@@ -322,6 +349,8 @@ func readRequest(path, cid string) (request, time.Time, error) {
 	withPath := r.Op == opFilesList || r.Op == opFilesView || r.Op == opFilesRead
 	named := r.Op == opHostnameSet || r.Op == opHostnameRevert
 	switch {
+	case (r.Storage != nil) != (strings.HasPrefix(r.Op, "storage.") && r.Op != opStorageDrives && r.Op != opStorageHealth):
+		return request{}, time.Time{}, errNoRequest
 	case (r.Name != "") != named:
 		return request{}, time.Time{}, errNoRequest
 	case (r.Root != "") != withPath, r.Path != "" && !withPath, (r.After != "" || r.Hidden) && r.Op != opFilesList:

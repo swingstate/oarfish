@@ -115,6 +115,17 @@ var opKeys = map[string][]string{
 	opHostnameSet:     {"v", "op", "correlation_id", "grant", "name"},
 	opHostnameRevert:  {"v", "op", "correlation_id"},
 	opHostnameConfirm: {"v", "op", "correlation_id"},
+
+	// Storage (ADR 0018 ST-4): ids, one name, and values of fixed lists.
+	opStorageDrives:      {"v", "op", "correlation_id"},
+	opStorageHealth:      {"v", "op", "correlation_id"},
+	opStorageMount:       {"v", "op", "correlation_id", "grant", "id", "name"},
+	opStorageUnmount:     {"v", "op", "correlation_id", "grant", "id"},
+	opStorageFormat:      {"v", "op", "correlation_id", "grant", "drives", "name", "fs", "erase"},
+	opStorageArrayCreate: {"v", "op", "correlation_id", "grant", "level", "drives", "name", "fs", "erase"},
+	opStorageArrayAdd:    {"v", "op", "correlation_id", "grant", "id", "drives", "erase"},
+	opStorageArrayRemove: {"v", "op", "correlation_id", "grant", "id"},
+	opStorageToolInstall: {"v", "op", "correlation_id", "grant", "tool"},
 }
 
 // optionalPlugin are the operations that may carry the member plugin besides
@@ -202,8 +213,16 @@ type request struct {
 	Path   string
 	After  string
 	Hidden bool
-	// Name: system.hostname_set.
+	// Name: system.hostname_set, and the operations of storage that mount.
 	Name string
+	// The operations of storage: the id of a volume or an array, the ids of
+	// drives, and values of the fixed lists.
+	ID     string
+	Drives []string
+	FS     string
+	Level  string
+	Tool   string
+	Erase  bool
 }
 
 // readRequest reads one newline-terminated request of at most maxRequestBytes
@@ -353,12 +372,47 @@ func decodeRequest(line []byte) (request, error) {
 		}
 		r.Name = *n
 	}
-	if raw, has := m["hidden"]; has {
-		var h *bool
-		if json.Unmarshal(raw, &h) != nil || h == nil {
+	for _, f := range []struct {
+		key string
+		dst *bool
+	}{{"hidden", &r.Hidden}, {"erase", &r.Erase}} {
+		if raw, has := m[f.key]; has {
+			var h *bool
+			if json.Unmarshal(raw, &h) != nil || h == nil {
+				return request{}, errMalformed
+			}
+			*f.dst = *h
+		}
+	}
+	for _, f := range []struct {
+		key  string
+		dst  *string
+		good func(string) bool
+	}{{"id", &r.ID, storageIDForm.MatchString},
+		{"fs", &r.FS, func(s string) bool { return slices.Contains(storageFilesystems, s) }},
+		{"level", &r.Level, func(s string) bool { return s == "raid1" }},
+		{"tool", &r.Tool, func(s string) bool { return slices.Contains(storageTools, s) }}} {
+		if raw, has := m[f.key]; has {
+			var s *string
+			if json.Unmarshal(raw, &s) != nil || s == nil || !f.good(*s) {
+				return request{}, errMalformed
+			}
+			*f.dst = *s
+		}
+	}
+	if raw, has := m["drives"]; has {
+		least, most := 1, 1
+		if *op == opStorageArrayCreate {
+			least, most = 2, maxMembers
+		}
+		if json.Unmarshal(raw, &r.Drives) != nil || len(r.Drives) < least || len(r.Drives) > most {
 			return request{}, errMalformed
 		}
-		r.Hidden = *h
+		for i, id := range r.Drives {
+			if !storageIDForm.MatchString(id) || slices.Contains(r.Drives[:i], id) {
+				return request{}, errMalformed
+			}
+		}
 	}
 	for _, f := range []struct {
 		key string
@@ -405,7 +459,8 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 		switch key {
 		case "v", "op", "unit", "correlation_id", "grant", "password", "new_password",
 			"plugin", "capabilities", "action", "preflight", "plan", "operation",
-			"root", "path", "after", "hidden", "name":
+			"root", "path", "after", "hidden", "name",
+			"id", "drives", "fs", "level", "tool", "erase":
 		default:
 			return nil, errMalformed
 		}
@@ -539,6 +594,21 @@ const (
 	codeHostnamePending     code = "hostname_pending"     // a change waits for its confirmation
 	codeHostnameUnsupported code = "hostname_unsupported" // no interface of the system, or a name that cannot be kept
 	codeHostnameFailed      code = "hostname_failed"      // the system refused, or the name read afterwards is another
+
+	// Storage (ADR 0018 ST-4; ST2).
+	codeDriveUnknown          code = "drive_unknown"
+	codeDriveChanged          code = "drive_changed" // not what the page showed
+	codeDriveSystem           code = "drive_system"
+	codeDriveBusy             code = "drive_busy"
+	codeDriveNotEmpty         code = "drive_not_empty" // without erase
+	codeDriveTooSmall         code = "drive_too_small"
+	codeNameInvalid           code = "name_invalid"
+	codeNameTaken             code = "name_taken"
+	codeFilesystemUnsupported code = "filesystem_unsupported"
+	codeVolumeInUse           code = "volume_in_use" // open files
+	codeArrayUnsupported      code = "array_unsupported"
+	codeArrayTooSmall         code = "array_too_small" // the new drive is smaller than the array
+	codeStorageFailed         code = "storage_failed"  // a step did not work
 )
 
 // allCodes is every code the broker can answer.
@@ -561,6 +631,7 @@ var allCodes = []code{
 	codeFilesNotADirectory, codeFilesNotAFile, codeFilesNotText, codeFilesTooLarge, codeFilesDirectoryTooLarge,
 	codeFilesReadFailed, codeFilesClientGone,
 	codeHostnameInvalid, codeHostnamePending, codeHostnameUnsupported, codeHostnameFailed,
+	codeDriveUnknown, codeDriveChanged, codeDriveSystem, codeDriveBusy, codeDriveNotEmpty, codeDriveTooSmall, codeNameInvalid, codeNameTaken, codeFilesystemUnsupported, codeVolumeInUse, codeArrayUnsupported, codeArrayTooSmall, codeStorageFailed,
 }
 
 // answer is the reply to every request except status. State is a word of the
@@ -597,6 +668,9 @@ type answer struct {
 	// Set by a successful files.roots only: the ids of the roots that exist,
 	// possibly none.
 	Roots *[]string `json:"roots,omitempty"`
+	// Set by a successful storage.drives and storage.health only.
+	Storage *storageList     `json:"storage,omitempty"`
+	Health  *[]storageHealth `json:"health,omitempty"`
 	// ran is not part of the answer: systemctl was asked to do a job, so the
 	// record keeps a line of its own whatever the code.
 	ran bool

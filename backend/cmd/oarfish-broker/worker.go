@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -76,6 +77,11 @@ type workerClass struct {
 	// memoryMax: MemoryMax=. apt needs more than the other classes where the
 	// kernel enforces the limit.
 	memoryMax string
+	// storage: one of the three classes of ADR 0018 ST-7, with a vector of
+	// their own; devices is the rule for the chosen devices (ST-3), of the
+	// class storage only.
+	storage bool
+	devices []string
 }
 
 var workerTable = []workerClass{
@@ -93,6 +99,9 @@ var workerTable = []workerClass{
 	// program for the name, and writes the one line of /etc/hosts (ADR 0014
 	// A9.3). It never sets the name itself: ProtectHostname=yes stays.
 	{name: classHostname, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, exec: hostnameProgram, write: hostsFile, memoryMax: "64M"},
+	{name: classStorageRead, runtimeMax: "60", storage: true, memoryMax: "128M"},
+	{name: classStorageHealth, runtimeMax: "60", storage: true, memoryMax: "64M"},
+	{name: classStorage, runtimeMax: "3600", storage: true, memoryMax: "256M"},
 }
 
 func lookupClass(name string) (workerClass, bool) {
@@ -113,6 +122,9 @@ func workerUnit(class string) string { return "oarfish-op-" + class + ".service"
 func workerArgv(c workerClass) []string {
 	if c.reader {
 		return readerArgv(c)
+	}
+	if c.storage {
+		return storageArgv(c)
 	}
 	a := []string{
 		"--unit=" + workerUnit(c.name),
@@ -246,10 +258,97 @@ func readerArgv(c workerClass) []string {
 	return append(a, "--", workerProgram, c.name)
 }
 
-// allowedWorkerShape reports whether args is exactly the vector of one class.
-// It is the last check before systemd-run starts.
+// storageArgv is the vector of the three classes of storage (ADR 0018 ST-7).
+// storage-read has no capability and opens block devices to read, nothing else.
+// storage-health asks the drives and needs the two capabilities the kernel
+// wants for that. storage may write, but only to the chosen devices and to the
+// folders of its units and mount points; systemd itself mounts and unmounts.
+// Two lines of the other classes are missing on purpose: ProtectHome=yes would
+// hide a drive mounted at /home from the look at the mount table, and
+// ProtectKernelModules= hides the list of the kernel's file systems.
+func storageArgv(c workerClass) []string {
+	a := []string{
+		"--unit=" + workerUnit(c.name),
+		"--collect",
+		"--quiet",
+		"--no-ask-password",
+		"--service-type=exec",
+	}
+	p := func(kv string) { a = append(a, "--property="+kv) }
+	change := c.name == classStorage
+	p("User=root")
+	p("Group=root")
+	p("UMask=0027")
+	p("NoNewPrivileges=yes")
+	switch c.name {
+	case classStorageRead:
+		p("CapabilityBoundingSet=")
+	case classStorageHealth:
+		p("CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SYS_RAWIO")
+	case classStorage:
+		p("CapabilityBoundingSet=CAP_SYS_ADMIN CAP_CHOWN")
+	}
+	p("AmbientCapabilities=")
+	p("ProtectSystem=strict")
+	p("ProtectHome=read-only")
+	p("PrivateTmp=yes")
+	p("DevicePolicy=closed")
+	if !change {
+		p("DeviceAllow=block-* r")
+	}
+	p("PrivateNetwork=yes")
+	if !change {
+		p("ProtectKernelTunables=yes") // mdadm makes an array through /sys
+	}
+	p("ProtectKernelLogs=yes")
+	p("ProtectControlGroups=yes")
+	p("ProtectClock=yes")
+	p("ProtectHostname=yes")
+	p("RestrictNamespaces=yes")
+	p("RestrictRealtime=yes")
+	p("RestrictSUIDSGID=yes")
+	p("LockPersonality=yes")
+	p("MemoryDenyWriteExecute=yes")
+	p("RestrictAddressFamilies=AF_UNIX")
+	p("IPAddressDeny=any")
+	p("SystemCallArchitectures=native")
+	p("SystemCallFilter=@system-service")
+	p("SystemCallErrorNumber=EPERM")
+	p("ReadOnlyPaths=/run")
+	p("ReadWritePaths=" + stateDir + "/" + resultsDirName)
+	if change {
+		p("ReadWritePaths=/etc/systemd/system")
+		p("ReadWritePaths=/mnt")
+		p("ReadWritePaths=-/run/mdadm")
+	}
+	p("Nice=10")
+	p("IOSchedulingClass=idle")
+	p("TasksMax=16")
+	p("MemoryMax=" + c.memoryMax)
+	p("RuntimeMaxSec=" + c.runtimeMax)
+	for _, d := range c.devices {
+		p("DeviceAllow=" + d)
+	}
+	return append(a, "--", workerProgram, c.name)
+}
+
+// deviceRule is the one form of a device of the class storage: a drive, a
+// partition or an array with its access, or the number of a new array.
+var deviceRule = regexp.MustCompile(`^--property=DeviceAllow=(/dev/(nvme[0-9]{1,4}n[0-9]{1,4}(p[0-9]{1,3})?|sd[a-z]{1,3}[0-9]{0,3}|mmcblk[0-9]{1,3}(p[0-9]{1,3})?|vd[a-z]{1,3}[0-9]{0,3}|md[0-9]{1,7}(p[0-9]{1,3})?) rw?|/dev/block/9:[0-9]{1,3} rwm)$`)
+
+// allowedWorkerShape reports whether args is exactly the vector of one class;
+// that of storage may name devices, and needs at least one. It is the last
+// check before systemd-run starts.
 func allowedWorkerShape(args []string) bool {
 	for _, c := range workerTable {
+		if c.name == classStorage {
+			// The devices are the lines before the last three.
+			from, to := len(workerArgv(c))-3, len(args)-3
+			if to <= from || to-from > maxStorageDevices || slices.ContainsFunc(args[from:to], func(d string) bool { return !deviceRule.MatchString(d) }) {
+				continue
+			}
+			args = slices.Concat(args[:from], args[to:])
+		}
 		if slices.Equal(args, workerArgv(c)) {
 			return true
 		}
@@ -300,6 +399,10 @@ type workerResult struct {
 	Plan *packagePlan `json:"-"`
 	// files.roots only.
 	Roots []string `json:"-"`
+	// storage.drives, storage.health, and a change that made a volume.
+	Storage *storageList     `json:"-"`
+	Health  *[]storageHealth `json:"-"`
+	Made    *storageMade     `json:"-"`
 }
 
 const (
@@ -339,6 +442,14 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys, limit = planResultKeys, maxStatusResultBytes
 	case opTailscaleStatus:
 		keys, limit = statusResultKeys, maxStatusResultBytes
+	case opStorageDrives:
+		keys, limit = append(slices.Clone(refusalKeys), "storage"), maxStorageResult
+	case opStorageHealth:
+		keys, limit = append(slices.Clone(refusalKeys), "health"), maxStatusResultBytes
+	case opStorageUnmount, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall:
+		keys = refusalKeys
+	case opStorageMount, opStorageFormat, opStorageArrayCreate:
+		keys = append(slices.Clone(refusalKeys), "made")
 	}
 	if len(data) > limit {
 		return workerResult{}, errResult
@@ -356,6 +467,10 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		if _, has := m[extra]; has {
 			return workerResult{}, errResult
 		}
+	}
+	// made is there or not; the operation that needs it checks (keepMade).
+	if _, has := m["made"]; !has && slices.Contains(keys, "made") {
+		want--
 	}
 	if len(m) != want {
 		return workerResult{}, errResult
@@ -452,6 +567,32 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		}
 		r.Refusal = *s
 	}
+	if isStorageOp(op) {
+		allowed := storageRefusals
+		if op == opStorageToolInstall {
+			allowed = storageToolRefusals
+		} else if !isStorageChange(op) {
+			allowed = nil
+		}
+		var s *string
+		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(allowed, code(*s)) {
+			return workerResult{}, errResult
+		}
+		r.Refusal = *s
+		var err error
+		if raw, has := m["storage"]; has {
+			r.Storage, err = decodeStorageList(raw)
+		}
+		if raw, has := m["health"]; has {
+			r.Health, err = decodeStorageHealth(raw)
+		}
+		if raw, has := m["made"]; has {
+			r.Made, err = decodeStorageMade(raw)
+		}
+		if err != nil {
+			return workerResult{}, errResult
+		}
+	}
 	if isFilesOp(op) {
 		var s *string
 		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(filesRefusals[op], code(*s)) {
@@ -536,6 +677,8 @@ type workerRequest struct {
 	Hidden bool   `json:"hidden,omitempty"`
 	// system.hostname_set, .hostname_revert: the name to set (ADR 0014 A9).
 	Name string `json:"name,omitempty"`
+	// The changes of storage (ADR 0018 ST-4).
+	Storage *storageWork `json:"storage,omitempty"`
 }
 
 func (b *broker) requestsDir() string { return filepath.Join(b.o.stateDir, requestsDirName) }
@@ -646,7 +789,7 @@ func syncDir(path string) error {
 func (b *broker) readResult(cid string) (data []byte, found bool, err error) {
 	// The largest result of all operations; decodeResult applies the bound
 	// of its operation.
-	const most = maxStatusResultBytes
+	const most = maxStorageResult
 	path := filepath.Join(b.resultsDir(), cid+".json")
 	fi, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -842,8 +985,32 @@ func (b *broker) workerOp(c Caller, req request) answer {
 // when the unit has ended and there is no file, the code is
 // ended_without_result; the unit's Result= is never read.
 func (b *broker) awaitResult(req request, class workerClass, unit string) answer {
+	res, refusal := b.awaitWorker(req, class, unit)
+	if refusal != "" {
+		return answer{Code: refusal}
+	}
+	a := answer{Code: codeSuccess}
+	switch {
+	case req.Op == opHostProbe:
+		a.HostState = res.HostState
+	case isTailscaleOp(req.Op):
+		a.Tailscale = res.Tailscale
+	case req.Op == opFilesRoots:
+		a.Roots = &res.Roots
+	case !isHostnameOp(req.Op):
+		a.Class, a.CatalogueVersion, a.WorkerVersion = res.Class, res.CatalogueVersion, res.WorkerVersion
+	}
+	if res.Refusal != "" && res.Refusal != refusalNone && req.Op != opFilesRoots {
+		return answer{Code: code(res.Refusal), HostState: a.HostState}
+	}
+	return a
+}
+
+// awaitWorker waits for the result and decodes it; refusal is the code when
+// there is none that counts.
+func (b *broker) awaitWorker(req request, class workerClass, unit string) (res workerResult, refusal code) {
 	wait := b.o.probeWait
-	if isControlOp(req.Op) || isHostnameOp(req.Op) {
+	if isControlOp(req.Op) || isHostnameOp(req.Op) || isStorageOp(req.Op) {
 		wait = b.o.controlWait
 	}
 	deadline := time.Now().Add(wait)
@@ -854,46 +1021,25 @@ func (b *broker) awaitResult(req request, class workerClass, unit string) answer
 				// The worker may have written between the two reads.
 				data, found, err = b.readResult(req.CorrelationID)
 				if !found {
-					return answer{Code: codeEndedWithoutResult}
+					return workerResult{}, codeEndedWithoutResult
 				}
 			}
 		}
 		if found {
 			if err != nil {
-				return answer{Code: codeResultInvalid}
+				return workerResult{}, codeResultInvalid
 			}
 			res, err := decodeResult(data, req.CorrelationID, req.Op, class.name)
 			if err != nil {
-				return answer{Code: codeResultInvalid}
+				return workerResult{}, codeResultInvalid
 			}
 			if res.Code != resultSuccess {
-				return answer{Code: codeJobFailed}
+				return workerResult{}, codeJobFailed
 			}
-			if isTailscaleOp(req.Op) {
-				if res.Refusal != refusalNone {
-					return answer{Code: code(res.Refusal)}
-				}
-				return answer{Code: codeSuccess, Tailscale: res.Tailscale}
-			}
-			if isHostnameOp(req.Op) {
-				if res.Refusal != refusalNone {
-					return answer{Code: code(res.Refusal)}
-				}
-				return answer{Code: codeSuccess}
-			}
-			if req.Op == opFilesRoots {
-				return answer{Code: codeSuccess, Roots: &res.Roots}
-			}
-			if req.Op == opHostProbe {
-				if res.Refusal != "none" {
-					return answer{Code: code(res.Refusal), HostState: res.HostState}
-				}
-				return answer{Code: codeSuccess, HostState: res.HostState}
-			}
-			return answer{Code: codeSuccess, Class: res.Class, CatalogueVersion: res.CatalogueVersion, WorkerVersion: res.WorkerVersion}
+			return res, ""
 		}
 		if !time.Now().Before(deadline) {
-			return answer{Code: codeTimeout}
+			return workerResult{}, codeTimeout
 		}
 		time.Sleep(b.o.pollEvery)
 	}

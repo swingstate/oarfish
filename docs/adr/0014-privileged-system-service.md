@@ -784,3 +784,153 @@ Alternatives: *the broker runs `hostnamectl` itself* (a second program in the br
 - **S1:** three worker classes come with ST2, `storage-read`, `storage-health` and `storage`. For `storage` the broker adds one `DeviceAllow=` line for each chosen drive, made from a kernel name that the broker found itself; no text of a request reaches the argument list.
 - **S3:** formatting and every change of a mirror are level "Extra"; mounting and unmounting are level "Change".
 - **S4, S7:** `storage.drives` replaces the planned `storage.mounts`. The open point of SF1 (a real partition under a path that the sandbox hides) is answered with it.
+
+## Amendment A11: the classes of storage (ST2)
+
+**A11 (ST2, 2026-12-22).** The decisions are in [ADR 0018](0018-storage-management.md) (ST-4, ST-7). Catalogue 9, `worker-9`, `broker-6`; the build needs a new component set.
+
+**A11.1 `storage-read`** carries `storage.drives`. No capability, no network, block devices to read only.
+
+```worker-argv storage-read
+--unit=oarfish-op-storage-read.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=read-only
+--property=PrivateTmp=yes
+--property=DevicePolicy=closed
+--property=DeviceAllow=block-* r
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=128M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+storage-read
+```
+
+**A11.2 `storage-health`** carries `storage.health`. The two capabilities are what the kernel asks for a request to a drive.
+
+```worker-argv storage-health
+--unit=oarfish-op-storage-health.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SYS_RAWIO
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=read-only
+--property=PrivateTmp=yes
+--property=DevicePolicy=closed
+--property=DeviceAllow=block-* r
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=64M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+storage-health
+```
+
+**A11.3 `storage`** carries the changes. The broker puts one line per chosen device before the last three lines, `--property=DeviceAllow=/dev/<name> r` or `rw`, and for a new mirror `--property=DeviceAllow=/dev/block/9:<number> rwm`. The names come from its own look at the drives and pass one fixed pattern (`deviceRule`); a start without such a line is refused.
+
+```worker-argv storage
+--unit=oarfish-op-storage.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=CAP_SYS_ADMIN CAP_CHOWN
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=read-only
+--property=PrivateTmp=yes
+--property=DevicePolicy=closed
+--property=PrivateNetwork=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ReadWritePaths=/etc/systemd/system
+--property=ReadWritePaths=/mnt
+--property=ReadWritePaths=-/run/mdadm
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=256M
+--property=RuntimeMaxSec=3600
+--
+/opt/oarfish/components/active/oarfish-worker
+storage
+```
+
+Two lines of the other classes are missing on purpose. `ProtectHome=yes` would hide a drive that is mounted below `/home` from the look at the mount table; `read-only` keeps it visible. `ProtectKernelModules=yes` hides the list of file systems the kernel can load. In `storage`, `ProtectKernelTunables=yes` is missing too, because `mdadm` makes a mirror through `/sys`.
+
+**A11.4 `storage.tool_install`** runs in the class `packages`, whose vector is unchanged. It installs one of two packages compiled in, `mdadm` or `smartmontools`, from the sources the system has, without recommended packages, and only when the simulation removes and upgrades nothing.
