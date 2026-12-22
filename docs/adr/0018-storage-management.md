@@ -80,7 +80,7 @@ The worker decides for every request anew, from the kernel's tables and not from
 | `storage.array_add` | `storage` | array id, one drive id, `erase` | **H** | administration mode, dialog |
 | `storage.array_remove` | `storage` | array id | **H** | administration mode, dialog |
 | `storage.health` | `storage-health` | none | L | session |
-| `storage.tool_install` | `packages` | `raid` or `smart` | M | administration mode |
+| `storage.tool_install` | `storage-tools` (A2) | `raid` or `smart` | M | administration mode |
 
 - **Ids:** a hash over the kernel name, the kernel's disk sequence number, the size and the state with its signatures. It is valid only as long as nothing changes. The worker computes it again; a difference is `drive_changed` and nothing is written. After opening the drive, the worker asks the kernel for the sequence number of the open device and compares once more.
 - **`erase`** must be true for a drive that is not `empty`; otherwise the answer is `drive_not_empty`. The page can therefore never erase data because it showed an old state.

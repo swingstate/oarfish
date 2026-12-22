@@ -82,6 +82,10 @@ type workerClass struct {
 	// class storage only.
 	storage bool
 	devices []string
+	// startImage: the class may build the start image (initramfs). For that it
+	// sees the kernel's modules, reads block devices, copies programs with
+	// their set-user-id bit, and what it writes is readable for all.
+	startImage bool
 }
 
 var workerTable = []workerClass{
@@ -102,6 +106,9 @@ var workerTable = []workerClass{
 	{name: classStorageRead, runtimeMax: "60", storage: true, memoryMax: "128M"},
 	{name: classStorageHealth, runtimeMax: "60", storage: true, memoryMax: "64M"},
 	{name: classStorage, runtimeMax: "3600", storage: true, memoryMax: "256M"},
+	// As packages, but the package mdadm has the system's start image built
+	// anew, and what is built has to be what the system itself would build.
+	{name: classStorageTools, runtimeMax: "3600", families: "AF_UNIX AF_INET AF_INET6 AF_NETLINK", memoryMax: "512M", startImage: true},
 }
 
 func lookupClass(name string) (workerClass, bool) {
@@ -136,23 +143,36 @@ func workerArgv(c workerClass) []string {
 	p := func(kv string) { a = append(a, "--property="+kv) }
 	p("User=root")
 	p("Group=root")
-	p("UMask=0027")
+	if c.startImage {
+		p("UMask=0022")
+	} else {
+		p("UMask=0027")
+	}
 	p("NoNewPrivileges=yes")
 	p("CapabilityBoundingSet=")
 	p("AmbientCapabilities=")
 	if c.strict {
 		p("ProtectSystem=strict")
 	}
-	p("ProtectHome=yes")
-	p("PrivateTmp=yes")
-	p("PrivateDevices=yes")
+	if c.startImage {
+		p("ProtectHome=read-only")
+		p("PrivateTmp=yes")
+		p("DevicePolicy=closed")
+		p("DeviceAllow=block-* r")
+	} else {
+		p("ProtectHome=yes")
+		p("PrivateTmp=yes")
+		p("PrivateDevices=yes")
+	}
 	if c.noNetwork {
 		p("PrivateNetwork=yes")
 	}
 	if c.strict {
 		p("ProtectKernelTunables=yes")
 	}
-	p("ProtectKernelModules=yes")
+	if !c.startImage {
+		p("ProtectKernelModules=yes")
+	}
 	p("ProtectKernelLogs=yes")
 	if c.strict {
 		p("ProtectControlGroups=yes")
@@ -161,7 +181,9 @@ func workerArgv(c workerClass) []string {
 	p("ProtectHostname=yes")
 	p("RestrictNamespaces=yes")
 	p("RestrictRealtime=yes")
-	p("RestrictSUIDSGID=yes")
+	if !c.startImage {
+		p("RestrictSUIDSGID=yes")
+	}
 	p("LockPersonality=yes")
 	if c.mdwe {
 		p("MemoryDenyWriteExecute=yes")
@@ -262,7 +284,9 @@ func readerArgv(c workerClass) []string {
 // storage-read has no capability and opens block devices to read, nothing else.
 // storage-health asks the drives and needs the two capabilities the kernel
 // wants for that. storage may write, but only to the chosen devices and to the
-// folders of its units and mount points; systemd itself mounts and unmounts.
+// folders of its units and mount points; systemd itself mounts and unmounts. It
+// may make a device node, which mdadm does for a new array: the device rule
+// allows that for the one number the broker names.
 // Two lines of the other classes are missing on purpose: ProtectHome=yes would
 // hide a drive mounted at /home from the look at the mount table, and
 // ProtectKernelModules= hides the list of the kernel's file systems.
@@ -286,7 +310,7 @@ func storageArgv(c workerClass) []string {
 	case classStorageHealth:
 		p("CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SYS_RAWIO")
 	case classStorage:
-		p("CapabilityBoundingSet=CAP_SYS_ADMIN CAP_CHOWN")
+		p("CapabilityBoundingSet=CAP_SYS_ADMIN CAP_CHOWN CAP_MKNOD")
 	}
 	p("AmbientCapabilities=")
 	p("ProtectSystem=strict")
@@ -320,6 +344,8 @@ func storageArgv(c workerClass) []string {
 		p("ReadWritePaths=/etc/systemd/system")
 		p("ReadWritePaths=/mnt")
 		p("ReadWritePaths=-/run/mdadm")
+		p("RuntimeDirectory=mdadm") // where mdadm keeps udev away while it works
+		p("RuntimeDirectoryPreserve=yes")
 	}
 	p("Nice=10")
 	p("IOSchedulingClass=idle")

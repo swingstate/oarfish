@@ -895,7 +895,7 @@ storage-health
 --property=Group=root
 --property=UMask=0027
 --property=NoNewPrivileges=yes
---property=CapabilityBoundingSet=CAP_SYS_ADMIN CAP_CHOWN
+--property=CapabilityBoundingSet=CAP_SYS_ADMIN CAP_CHOWN CAP_MKNOD
 --property=AmbientCapabilities=
 --property=ProtectSystem=strict
 --property=ProtectHome=read-only
@@ -921,6 +921,8 @@ storage-health
 --property=ReadWritePaths=/etc/systemd/system
 --property=ReadWritePaths=/mnt
 --property=ReadWritePaths=-/run/mdadm
+--property=RuntimeDirectory=mdadm
+--property=RuntimeDirectoryPreserve=yes
 --property=Nice=10
 --property=IOSchedulingClass=idle
 --property=TasksMax=16
@@ -933,4 +935,47 @@ storage
 
 Two lines of the other classes are missing on purpose. `ProtectHome=yes` would hide a drive that is mounted below `/home` from the look at the mount table; `read-only` keeps it visible. `ProtectKernelModules=yes` hides the list of file systems the kernel can load. In `storage`, `ProtectKernelTunables=yes` is missing too, because `mdadm` makes a mirror through `/sys`.
 
-**A11.4 `storage.tool_install`** runs in the class `packages`, whose vector is unchanged. It installs one of two packages compiled in, `mdadm` or `smartmontools`, from the sources the system has, without recommended packages, and only when the simulation removes and upgrades nothing.
+In `storage`, `RuntimeDirectory=mdadm` makes the folder in which `mdadm` keeps udev away while it works; it stays afterwards, because the system's own watcher uses it too. `CAP_MKNOD` is needed for the node of a new mirror; the device rule allows it for that one number only (both class D, both cards).
+
+**A11.4 `storage-tools`** carries `storage.tool_install`. It installs one of two packages compiled in, `mdadm` or `smartmontools`, from the sources the system has, without recommended packages, and only when the simulation removes and upgrades nothing.
+
+The package `mdadm` has the system build its start image anew. Under the vector of `packages` that ended with an error on Raspberry Pi OS and left `initramfs-tools` half configured (the old image stayed). So this class sees the kernel's modules, may read block devices, may copy a program with its set-user-id bit, and writes files that are readable for all. An image built with this vector has the same files, modes, owners and sizes as one the system built itself (class D, both cards, 2026-12-22).
+
+```worker-argv storage-tools
+--unit=oarfish-op-storage-tools.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0022
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=ProtectHome=read-only
+--property=PrivateTmp=yes
+--property=DevicePolicy=closed
+--property=DeviceAllow=block-* r
+--property=ProtectKernelLogs=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=LockPersonality=yes
+--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=512M
+--property=RuntimeMaxSec=3600
+--
+/opt/oarfish/components/active/oarfish-worker
+storage-tools
+```

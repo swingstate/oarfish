@@ -28,6 +28,20 @@ type fakeStore struct {
 	seqs   map[string]string // what the open device says, when it differs
 	// noTable: sfdisk ends well, but the kernel shows no partition.
 	noTable bool
+	noLinks bool // the system makes no link for a new file system
+}
+
+// links makes the links by UUID, as udev does a moment later.
+func (f *fakeStore) links() {
+	for dev, s := range f.sigs {
+		_, rest, ok := strings.Cut(s, "ID_FS_UUID=")
+		if uuid, _, _ := strings.Cut(rest, "\n"); ok && uuid != "" && !f.noLinks {
+			f.dir("/dev/disk/by-uuid")
+			link := f.path("/dev/disk/by-uuid/" + uuid)
+			os.Remove(link)
+			f.must(os.Symlink("../../"+dev, link))
+		}
+	}
 }
 
 const (
@@ -58,7 +72,7 @@ func newFakeStore(t *testing.T) *fakeStore {
 	f.run, f.claim = f.program, f.open
 	f.hold = func(string) (func(), error) { return func() {}, nil }
 	f.nvme = func(string) ([]byte, error) { return nil, errors.New("no") }
-	f.wait = func(time.Duration) {}
+	f.wait = func(time.Duration) { f.links() }
 	f.chown = func(p string, uid, gid int) error {
 		f.chowns = append(f.chowns, fmt.Sprintf("%s %d:%d", strings.TrimPrefix(p, f.root), uid, gid))
 		return nil
@@ -504,7 +518,7 @@ func TestStorageFormat(t *testing.T) {
 		"wipefs --all --quiet /dev/nvme0n1",
 		"sfdisk --quiet --wipe always --wipe-partitions always /dev/nvme0n1",
 		"mkfs.ext4 -F -q -L daten -E root_owner=1000:1000 /dev/nvme0n1p1",
-		"systemctl daemon-reload", "systemctl enable --quiet mnt-daten.mount", "systemctl start mnt-daten.mount",
+		"systemctl enable --quiet --no-reload mnt-daten.mount", "systemctl daemon-reload", "systemctl start mnt-daten.mount",
 	}
 	if !slices.Equal(f.calls, want) {
 		t.Errorf("calls\n%s", strings.Join(f.calls, "\n"))
@@ -699,6 +713,20 @@ func TestStorageMount(t *testing.T) {
 	f.file(unitPath("fotos"), string(good))
 	if refusal, _ := f.change(opStorageUnmount, q); refusal != refusalNone || f.exists(unitPath("fotos")) || f.exists("/mnt/fotos") {
 		t.Errorf("unmount: %s", refusal)
+	}
+}
+
+// systemd would wait 90 seconds for a link that never comes.
+func TestStorageMountNeedsTheLink(t *testing.T) {
+	f := newFakeStore(t)
+	f.card()
+	f.nvmes()
+	f.sigs["nvme0n1"] = signed("ext4", uuidA, "")
+	f.noLinks = true
+	v := f.find("nvme0n1").Volumes[0]
+	q := storageRequest{Volume: &storageTarget{Name: "nvme0n1", ID: v.ID}, Name: "daten", UUID: v.UUID, Allowed: []string{"nvme0n1"}}
+	if refusal, _ := f.change(opStorageMount, q); refusal != refusalStorageFailed || slices.Contains(f.calls, "systemctl start mnt-daten.mount") || f.exists(unitPath("daten")) {
+		t.Errorf("%s, ran %v", refusal, f.calls)
 	}
 }
 

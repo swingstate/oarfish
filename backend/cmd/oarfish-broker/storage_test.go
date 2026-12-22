@@ -499,7 +499,7 @@ func TestStorageToolInstall(t *testing.T) {
 	if a := s.ask(t, s.line(opStorageToolInstall, `"tool":"raid"`)); a.Code != codeAccepted || s.settle(t).Result != codeSuccess {
 		t.Fatalf("install: %s", a.Code)
 	}
-	if s.works[0].Tool != "raid" || s.argvs[0][0] != "--unit="+workerUnit(classPackages) || len(s.deviceLines(0)) != 0 {
+	if s.works[0].Tool != "raid" || s.argvs[0][0] != "--unit="+workerUnit(classStorageTools) {
 		t.Errorf("work %+v, %v", s.works[0], s.argvs[0])
 	}
 }

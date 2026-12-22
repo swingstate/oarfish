@@ -70,7 +70,7 @@ var members = []string{"v", "op", "class", "correlation_id", "action", "prefligh
 	"root", "path", "after", "hidden", "name", "storage"}
 
 var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classHostname,
-	classStorageRead, classStorageHealth, classStorage}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
@@ -83,7 +83,7 @@ var operations = map[string]string{"worker.probe": "hostread", "host.probe": "ho
 	opHostnameSet: classHostname, opHostnameRevert: classHostname,
 	opStorageDrives: classStorageRead, opStorageHealth: classStorageHealth, opStorageMount: classStorage, opStorageUnmount: classStorage,
 	opStorageFormat: classStorage, opStorageArrayCreate: classStorage, opStorageArrayAdd: classStorage, opStorageArrayRemove: classStorage,
-	opStorageToolInstall: "packages"}
+	opStorageToolInstall: classStorageTools}
 
 func main() {
 	os.Exit(run(os.Args[1:], stateDir, hostProbeMarker, productionVendor, productionPackages, time.Now, os.Stderr))

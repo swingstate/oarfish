@@ -32,7 +32,7 @@ const classBroker = "broker"
 
 // workerClasses is the closed list of classes, in the order of the ADR.
 var workerClasses = []string{classPackages, classHostRead, classNetRead, classTailscale, classFiles, classTransfer, classHostname,
-	classStorageRead, classStorageHealth, classStorage}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools}
 
 // The risk levels and proofs of S2, S3 and S4 as far as the catalogue uses
 // them. L reads, M changes something that can be undone, H is close to root.
@@ -108,7 +108,7 @@ var catalogue = []catalogueOp{
 	{Name: opStorageArrayCreate, Version: 1, Class: classStorage, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opStorageArrayAdd, Version: 1, Class: classStorage, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opStorageArrayRemove, Version: 1, Class: classStorage, Risk: riskHigh, Proof: proofAdmin},
-	{Name: opStorageToolInstall, Version: 1, Class: classPackages, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opStorageToolInstall, Version: 1, Class: classStorageTools, Risk: riskMedium, Proof: proofAdmin},
 }
 
 // catalogueNames is the list of operation names that status answers.

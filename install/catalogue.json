@@ -305,7 +305,7 @@
     {
       "name": "storage.tool_install",
       "version": 1,
-      "class": "packages",
+      "class": "storage-tools",
       "risk": "M",
       "proof": "admin"
     }

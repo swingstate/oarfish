@@ -181,8 +181,13 @@ func (h storageHost) mount(ctx context.Context, name, device string, s signature
 	if err := writeFile(h.path(unitPath(name)), []byte(u.text())); err != nil {
 		return refusalStorageFailed
 	}
-	ok := h.command(ctx, systemctl, "daemon-reload") &&
-		h.command(ctx, systemctl, "enable", "--quiet", unitName(name)) &&
+	// systemd waits 90 seconds for a link that is not there; ask first. One
+	// reload is enough for the unit and its link: it takes seconds on a small
+	// board.
+	link := h.path("/dev/disk/by-uuid/" + u.uuid)
+	ok := h.waitFor(ctx, func() bool { to, err := os.Readlink(link); return err == nil && path.Base(to) == device }) &&
+		h.command(ctx, systemctl, "enable", "--quiet", "--no-reload", unitName(name)) &&
+		h.command(ctx, systemctl, "daemon-reload") &&
 		h.command(ctx, systemctl, "start", unitName(name))
 	if ok {
 		m, found := h.newLookup().at(mountRoot + "/" + name)
@@ -211,7 +216,7 @@ func (h storageHost) dropUnit(ctx context.Context, name string) bool {
 	if _, still := h.newLookup().at(mountRoot + "/" + name); still {
 		return false
 	}
-	h.command(ctx, systemctl, "disable", "--quiet", unitName(name))
+	h.command(ctx, systemctl, "disable", "--quiet", "--no-reload", unitName(name))
 	os.Remove(h.path(unitPath(name)))
 	h.command(ctx, systemctl, "daemon-reload")
 	os.Remove(h.path(mountRoot + "/" + name)) // removes an empty folder only

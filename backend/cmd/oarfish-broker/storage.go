@@ -34,6 +34,7 @@ const (
 	classStorageRead   = "storage-read"
 	classStorageHealth = "storage-health"
 	classStorage       = "storage"
+	classStorageTools  = "storage-tools"
 
 	opStorageDrives      = "storage.drives"
 	opStorageHealth      = "storage.health"
