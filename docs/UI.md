@@ -88,6 +88,7 @@ frontend/src/
   lib/settingsErrors.ts    the refusals of the settings routes to sentences (SET1)
   lib/settings.fixtures.ts synthetic settings states, for tests and the scenario mode (SET1)
   lib/updateNotice.svelte.ts the update notice: asked once at the opening, only while switched on (SET1)
+  dev/filesMock.ts         scenario mode of the page Dateien; never in a production build (F2)
   dev/settingsMock.ts      scenario mode of the settings page; never in a production build (SET1)
   test-setup.ts            tests start as a first visit by a German browser with an empty store
   lib/icons.ts             the own icon set (inline SVG paths)
@@ -269,7 +270,8 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `AlertList` | The alerts, grouped by level with a count per level. The only live region (`aria-live="polite"`). | `alerts`, `stale` | No alerts: one calm line. With `stale` the line says what was true at the last reading, in secondary text with a neutral clock icon instead of the green check. |
 | `AdminBar` | The state of the administration mode in the header column while it is open: "Administrationsmodus, noch N Min." (minutes rounded up, at least 1) and the button "Administrationsmodus beenden". | none | Nothing is shown while the mode is closed. A named `section`; the state is text, not colour. |
 | `AdminDialog` | The password dialog of the administration mode, in a `Dialog`; opened by `ensureAdmin()` of `lib/admin.svelte.ts`, mounted once in `AppShell`. | none | See [Administration mode](#administration-mode-tr1b-1): focus on the title, Escape and "Abbrechen" cancel, the password only in the input. |
-| `Dialog` | The frame of every modal dialog: a native `dialog` with a title (`h2`). | `id`, `title`, `open`, `busy`, `onclose`, `returnFocus`, `children` | Focus on the title on opening; the page behind is inert; Escape closes it unless `busy`; a click on the backdrop does not. On closing the focus goes back to the opener, also when that was disabled for the moment. |
+| `Dialog` | The frame of every modal dialog: a native `dialog` with a title (`h2`). | `id`, `title`, `open`, `busy`, `onclose`, `returnFocus`, `wide`, `children` | Focus on the title on opening; the page behind is inert; Escape closes it unless `busy`; a click on the backdrop does not. On closing the focus goes back to the opener, also when that was disabled for the moment. |
+| `FilePane` | One pane of the page Dateien: path line and listing. | `pane`, `active`, `hidden`, `onactive`, `onview`, `onplace` | See [Files page](#files-page-adr-0017-f2). A listing is one tab stop with arrow keys. |
 | `ConfirmDialog` | One confirmation of an action that changes something (specification 7.1), in a `Dialog`: target, effect, permission and what comes after, then "Abbrechen" and the confirm button. Used by restart and shutdown. | `id`, `open`, `title`, `target`, `effect`, `permission`, `fallback`, `confirmLabel`, `busyLabel`, `danger`, `busy`, `error`, `onconfirm`, `onclose`, `returnFocus`, `children` | While `busy` both buttons are disabled. `danger` frames the confirm button. An error is an alert. |
 | `AlertItem` | One alert: level icon, short title (if the rule has one), then cause, impact and next step in columns. | `alert` | Columns stack on a narrow card. The level is told by icon shape, heading text and colour. |
 | `MetricValue` | The big number of a Dashboard tile: number, unit and the rest of a formatted value in three sizes. | `text` | The text is unchanged, so it is read as one value. |
@@ -285,7 +287,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `EmptyState` | A state without data: loading, error, or "nothing found". | `icon`, `tone`, `title`, `description`, `compact`, `role` | Full size on a page, `compact` inside a card. Only an error state gets `role="alert"`. |
 | `Icon` | One of the own icons, decorative (`aria-hidden`). | `name` | Sizes with the text (`1.25em`), colour is `currentColor`. |
 
-Icons: `home`, `device`, `chip`, `memory`, `thermometer`, `drive`, `network`, `wifi`, `ethernet`, `info`, `warning`, `critical`, `success`, `clock`, `user`, `lock`, `update` (two arrows in a circle, for the Update entry and its cards, G6.8), `activity` (two service rows, each with a state dot and a name line, for the Aktivität entry and its card, G7.4), `settings` (two sliders, SET1), `puzzle` (a puzzle piece, for Erweiterungen, VR1a). They are 24 by 24 outline paths drawn for this project, so there is no icon library and no third-party licence. The icon for an interface follows the API field `kind` (`wifi`, `ethernet`, else the generic `network`).
+Icons: `home`, `device`, `chip`, `memory`, `thermometer`, `drive`, `folder`, `file`, `link`, `up`, `download`, `network`, `wifi`, `ethernet`, `info`, `warning`, `critical`, `success`, `clock`, `user`, `lock`, `update` (two arrows in a circle, for the Update entry and its cards, G6.8), `activity` (two service rows, each with a state dot and a name line, for the Aktivität entry and its card, G7.4), `settings` (two sliders, SET1), `puzzle` (a puzzle piece, for Erweiterungen, VR1a). They are 24 by 24 outline paths drawn for this project, so there is no icon library and no third-party licence. The icon for an interface follows the API field `kind` (`wifi`, `ethernet`, else the generic `network`).
 
 ### Shell, navigation and language (task U1)
 
@@ -603,6 +605,28 @@ Tests: `pages/Device.test.ts`.
 
 **Accessibility of the page.** One `h1`, a card `h2` each, an `h3` per mount; native lists; the meter is a native `progress` with a label; marks and warnings are text; the page reflows at 390 CSS pixels (checked in jsdom only, not in a real browser).
 
+### Files page (ADR 0017, F2)
+
+`pages/Files.svelte` on `#/files`, after Speicher in the flat menu ([ADR 0017](adr/0017-files.md) R1.5, F-10; ORB-FIL-001 to -005). It reads and never changes anything: there is no control to upload, create, rename, move, delete, edit or share. The entry exists only while the service says that the root side of this hardware knows the operations (`GET /api/v1/files`, asked once after sign-in; it starts nothing on the hardware).
+
+- **Two panes** (`FilePane`), each with its own path line and listing; a click or the focus makes one of them the active pane (accent border). Below 48rem one pane is shown and two buttons ("1: …", "2: …") choose it. Both are as tall as the window leaves room for, and each listing scrolls on its own.
+- **Path line:** "Ordner", the root, and each folder as a button. "Ordner" lists the four fixed folders with their directory.
+- **Listing:** "Eine Ebene höher", then folders before files, by name; icon, name (cut, full in the title), size, time (not in a narrow pane) and one download button per file. 200 entries at a time with "Weitere laden"; the order is over what is loaded. A link or a special file is shown and leads nowhere. One line says how many entries are left out.
+- **Keyboard:** a listing is one tab stop (`role="grid"`, moving `tabindex`): the arrow keys, Home, End, Page up and Page down move, the right arrow reaches the download button, Enter opens, Backspace goes one level up and returns to the folder one came from. Tab is never caught; it leads to the other pane.
+- **"Versteckte anzeigen"** applies to both panes and is off after every opening of the page. Key stores and secret names stay left out.
+- **View:** the core's dialog in its wide form with the text in a `pre`; a file that is not text or is larger than 1 MiB says so and offers the download.
+- **Download:** the request that names the file gets a ticket, and the browser saves the file itself; the page never holds it.
+- **Untrusted input:** names and content are text nodes only. A path is in a request body, never in an address; the position is kept in memory while the app is open and forgotten at sign-out.
+
+| State | What the user sees | Test (`pages/Files.test.ts`) |
+|---|---|---|
+| Start | The fixed folders in both panes. | "starts with the fixed folders in both panes …" |
+| Large folder | 200 entries and "Weitere laden". | "loads a large folder in pages" |
+| Empty folder, no folder at all | "Dieser Ordner ist leer."; "Auf dieser Hardware gibt es keinen der festen Ordner." | "empty folder, no folders …" |
+| Refused, busy, too large | The sentence of the code above the listing; an unknown code gets the general sentence. | "a refused folder shows the sentence …", "a download that is too large …" |
+| Not text | The sentence in the dialog, with "Herunterladen". | "a file that is not text offers the download" |
+| Read-only | No control that changes something. | "offers nothing that changes the hardware" |
+
 ### Plugins: renderer, extension points and the page "Erweiterungen" (G8.3)
 
 What a plugin contributes is drawn by the core with its own components (ADR 0015 P5, P6; [`PLUGIN_CONTRACT.md`](PLUGIN_CONTRACT.md) sections 2, 3, 6 and 10; amendment A5). A plugin sends elements, never markup, style, script or an address of its own.
@@ -793,6 +817,41 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `storageUsedOf` | {used} von {total} belegt | {used} of {total} used |
 | `storageFree` | Frei | Free |
 | `storageFsType` | Dateisystem | File system |
+| `navFiles` | Dateien | Files |
+| `filesReadOnly` | Nur lesen | Read-only |
+| `filesPane` | Fenster {n} | Pane {n} |
+| `filesPaneChoice` | Angezeigtes Fenster | Shown pane |
+| `filesRoots` | Ordner | Folders |
+| `filesPath` | Pfad | Path |
+| `filesRoot.home` | Persönliche Ordner | Home folders |
+| `filesRoot.media` | Wechseldatenträger | Removable drives |
+| `filesRoot.mnt` | Weitere Laufwerke | Further drives |
+| `filesRoot.srv` | Bereitgestellte Daten | Served data |
+| `filesUp` | Eine Ebene höher | One level up |
+| `filesHidden` | Versteckte anzeigen | Show hidden |
+| `filesLoading` | Wird gelesen … | Reading … |
+| `filesNoRoots` | Auf dieser Hardware gibt es keinen der festen Ordner. | None of the fixed folders exists on this hardware. |
+| `filesEmpty` | Dieser Ordner ist leer. | This folder is empty. |
+| `filesLeftOut` | {n} Einträge werden nicht angezeigt (versteckt oder gesperrt). | {n} entries are not shown (hidden or blocked). |
+| `filesLeftOutOne` | Ein Eintrag wird nicht angezeigt (versteckt oder gesperrt). | One entry is not shown (hidden or blocked). |
+| `filesMore` | Weitere laden | Load more |
+| `filesView` | Ansehen | View |
+| `filesDownload` | Herunterladen | Download |
+| `filesDownloadOf` | {name} herunterladen | Download {name} |
+| `filesKind.directory` | Ordner | Folder |
+| `filesKind.file` | Datei | File |
+| `filesKind.link` | Verknüpfung | Link |
+| `filesKind.other` | Sonstiges | Other |
+| `filesErr.files_too_large` | Die Datei ist zu groß für die Ansicht. Sie können sie herunterladen. | The file is too large to view. You can download it. |
+| `filesErr.files_too_large_download` | Die Datei ist größer als 1 GiB und kann nicht heruntergeladen werden. | The file is larger than 1 GiB and cannot be downloaded. |
+| `filesErr.files_not_text` | Diese Datei ist kein Text. Sie können sie herunterladen. | This file is not text. You can download it. |
+| `filesErr.files_blocked` | Dieser Eintrag ist gesperrt. | This entry is blocked. |
+| `filesErr.files_not_found` | Diesen Eintrag gibt es nicht mehr. | This entry no longer exists. |
+| `filesErr.files_root_missing` | Diesen Ordner gibt es auf der Hardware nicht. | This folder does not exist on the hardware. |
+| `filesErr.files_directory_too_large` | Der Ordner hat zu viele Einträge. | The folder has too many entries. |
+| `filesErr.files_read_failed` | Der Eintrag konnte nicht gelesen werden. | The entry could not be read. |
+| `filesErr.busy` | Es läuft bereits eine Übertragung. Versuchen Sie es gleich erneut. | A transfer is already running. Try again in a moment. |
+| `filesErr.unavailable` | Die Dateien können gerade nicht gelesen werden. | The files cannot be read right now. |
 | `navStorage` | Speicher | Storage |
 | `storagePageTitle` | Speicher | Storage |
 | `stoPageLoading` | Die Speicherdaten werden gelesen … | Reading the storage data … |
@@ -1779,6 +1838,8 @@ The step UF1 with N1 and ST1 adds 4,481 bytes: 83,478 against 78,997 for `origin
 Step G8.3 adds 7,934 bytes to the initial frontend: 104,769 against 96,835 for `origin/main` before it (`55c7ca5`), both from `scripts/check-budgets.sh` on the bundle of `make release-bundle` on a developer Mac (JavaScript 98,082 against 90,219, CSS 6,422 against 6,355). The initial part is the plugin overview, the navigation entry, the extension points and the texts of both languages. The renderer and the page "Erweiterungen" are a chunk loaded only when a plugin part or that page is shown, and is not counted above: 9,229 bytes of JavaScript and 1,231 bytes of CSS (`gzip -9 -n`; raw 30,350 and 5,145). No dependency was added. The `cmd/oarfish` binary for `linux/arm64` grew from 9,371,808 to 9,896,096 bytes (plugin host, plugin mode with `probe`, routes); the broker (3,670,176) and the worker (2,818,208) kept their size; the bundle grew from 9,025,736 to 9,202,064 bytes.
 
 Step VR1b takes 661 bytes off the initial frontend: 119,967 against 120,628 for `main` before it (`gzip -9 -n` per file on a developer Mac; JavaScript 110,491 against 111,904, CSS 9,203 against 8,453). The plugin chunk is not counted: 14,528 against 14,433. No dependency was added.
+
+The page Dateien (F2) is part of the initial frontend, which is 126,265 bytes with it (`scripts/check-budgets.sh` on the bundle of `make release-bundle`, on Linux; JavaScript 115,798, CSS 9,857). No dependency was added.
 
 Updating a sample changes text and attributes in place: no element is added or removed and the cards stay the same nodes (`Dashboard.update.test.ts`). The sparkline path is derived from its values and changes only when a sample arrives. No CSS animation exists.
 

@@ -608,4 +608,24 @@ The memory row is the peak of the measuring program's fork, not of the reading c
 
 **Not changed by the owner's answer:** the cut-line sentence of D-C75; the block list of ORB-FIL-002; "never as root" for writing.
 
-**Left open, named in D-C136:** [`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md) 11.2 still says that the core masks secrets in what a provider returns. The contract is corrected with its next revision in F2.
+**Left open, named in D-C136:** [`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md) 11.2 still says that the core masks secrets in what a provider returns. The contract is corrected with F2.
+
+## Amendment A2: F2 as implemented
+
+**A2 (2026-12-22).** Step 1 (listing, view, download; two panes) is built: catalogue version 7, `worker-7`, `broker-4`. It needs a new component set. Where it differs from the text above, A2 holds.
+
+- **The sandbox of F-4 is built another way.** `TemporaryFileSystem=/:ro` for the root did not take effect in the spike on both cards: the worker saw the whole system. The unit now has `RootDirectory=/var/lib/oarfish-broker/empty`, an empty folder that the broker makes (root, 0700), and binds the roots, the worker program and what it needs into it. As a second barrier the worker ends with `files_read_failed` when it can see `/etc/passwd`. `ProtectHome=` is not set, because it would hide the root `home`. `RestrictSUIDSGID=` is not set for these two classes: its filter is expected to refuse `openat2`; this was not tried. The exact command lines are in [ADR 0014](0014-privileged-system-service.md).
+- **Two classes instead of one.** `files` carries roots, listing and view, `files-transfer` the download, with the same rights. One worker of a class runs at a time, so a person can go on browsing during a download. A request for a busy class is tried again for up to about 4 s before the page says "busy".
+- **Rates (F-5)** are counted only for a request that finds its class free.
+- **`files.list` has the member `hidden`** (question 6). `.ssh`, `.gnupg` and the secret names of F-2 stay blocked with it.
+- **The end of a stream.** The worker ends its side and waits up to 5 s for the service to close, so that the service can still compare its process id with the unit's `MainPID`.
+- **The end of a download in the operations record** is written with the next request for files, because the broker does not live as long as a download. The service's own audit has the entry at once.
+- **Routes (F-10).** `GET /api/v1/files` says whether the page exists and starts no worker. A download whose file changes or shrinks ends the connection, so that the browser reports it as failed.
+
+**What is checked, and where.** Unit tests with a stand-in for the broker and the worker. The real service, broker and worker with the real units, in containers with systemd 255 (Ubuntu 24.04) and 259 (Ubuntu 26.04) on amd64: roots, listing, hidden entries, blocked and unknown places, a link, paging, view, a download of 200 MiB compared by hash, a download that was broken off, and browsing beside it. On both cards one spike of the reader before the change of the sandbox (class T).
+
+**The final reader on both cards (class T, 2026-12-22).** The worker's code with test locations below `/run`, started with the unit properties of the class, by a test program in place of the service and the broker; systemd 257 (Raspberry Pi OS, Raspberry Pi Zero 2 W) and 259 (Ubuntu 26.04, Raspberry Pi 5). On both: the four roots, a listing of `/home`, hidden entries, a view, a refused link, key store and `..`, a download of 32 MiB equal by hash, a download broken off, the peer as the main process of the unit. From start to end of a small request: about 320 ms on the Raspberry Pi Zero 2 W and 60 ms on the Raspberry Pi 5. The worker's peak resident memory was 5.8 to 6.3 MB, above the 3 MB of assumption A10. Different from the product: the locations, `/srv` as a bound test folder, `/home` named as the system partition for the mount rule, and on Raspberry Pi OS `ExecPaths=` with `+`, because `/run` is mounted `noexec` there.
+
+**Not checked.** The released version on either card, with service, broker and page together; a real drive below `/media` or `/mnt`, and so the mount rule outside of tests with made-up mount tables; the memory of the service, idle CPU and write load on the cards. Nothing is Verified.
+
+**Known limits.** A boot partition that is mounted somewhere below a root other than its usual place is not recognised as a system partition. With the switch for hidden entries, names such as `.netrc`, `.env` and `.git-credentials` are readable; they are not on the list of F-2.

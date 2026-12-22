@@ -9,6 +9,7 @@ import Account from './pages/Account.svelte';
 import Activity from './pages/Activity.svelte';
 import Device from './pages/Device.svelte';
 import Dashboard from './pages/Dashboard.svelte';
+import Files from './pages/Files.svelte';
 import Network from './pages/Network.svelte';
 import Plugins from './pages/Plugins.svelte';
 import Settings from './pages/Settings.svelte';
@@ -31,6 +32,8 @@ export const routes: readonly Route[] = [
   { id: 'dashboard', path: '#/', labelKey: 'navDashboard', icon: 'home', component: Dashboard },
   { id: 'hardware', path: '#/hardware', labelKey: 'navHardware', icon: 'device', component: Device },
   { id: 'storage', path: '#/storage', labelKey: 'navStorage', icon: 'drive', component: Storage },
+  // Only while the hardware can read files (ADR 0017 F-10): App.svelte leaves it out otherwise.
+  { id: 'files', path: '#/files', labelKey: 'navFiles', icon: 'folder', component: Files },
   { id: 'network', path: '#/network', labelKey: 'navNetwork', icon: 'network', component: Network },
   { id: 'activity', path: '#/activity', labelKey: 'navActivity', icon: 'activity', component: Activity },
   // Only while a plugin fits this device (specification 7.2): App.svelte leaves it out of the navigation otherwise.

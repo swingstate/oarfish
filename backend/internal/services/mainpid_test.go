@@ -12,7 +12,15 @@ func TestMainPIDShape(t *testing.T) {
 	if !slices.Equal(shapeMainPID("oarfish-plugin-probe.service"), want) || !allowedShape(want) {
 		t.Fatal(shapeMainPID("oarfish-plugin-probe.service"))
 	}
+	// The two units of Files (ADR 0017 F-6), by their exact names.
+	for _, u := range []string{"oarfish-op-files.service", "oarfish-op-files-transfer.service"} {
+		if !allowedShape(shapeMainPID(u)) {
+			t.Errorf("refused %s", u)
+		}
+	}
 	for _, args := range [][]string{
+		{"show", "--no-pager", "--property=MainPID", "--", "oarfish-op-proof.service"},
+		{"show", "--no-pager", "--property=MainPID", "--", "oarfish-op-files-other.service"},
 		{"show", "--no-pager", "--property=MainPID", "--", "ssh.service"},
 		{"show", "--no-pager", "--property=MainPID", "--", "oarfish.service"},
 		{"show", "--no-pager", "--property=MainPID", "--", "oarfish-plugin-a.service"},

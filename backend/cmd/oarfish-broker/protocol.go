@@ -19,7 +19,7 @@ const (
 	protocolMin = 1
 	protocolMax = 1
 
-	maxRequestBytes = 2 << 10 // the whole request including its newline (B2; two passwords need more than 1 KiB, TR1b-1)
+	maxRequestBytes = 4 << 10 // the whole request including its newline (B2; a path of files.list needs more than 2 KiB, F2)
 	cidLength       = 16      // correlation_id: exactly 16 lowercase hexadecimal digits (D-C89)
 
 	grantHexLen = 64  // a grant: 256 bits as 64 lowercase hexadecimal digits (ADR 0014 S3)
@@ -102,6 +102,13 @@ var opKeys = map[string][]string{
 	opTailscaleShieldsUp:   {"v", "op", "correlation_id", "plugin"},
 	opTailscaleAdopt:       {"v", "op", "correlation_id", "grant", "plugin", "preflight"},
 	opTailscalePurge:       {"v", "op", "correlation_id", "grant", "plugin", "preflight"},
+
+	// Files (ADR 0017 F-5): a root of the table and a path below it. The root
+	// and the path are checked by the operation, which answers its own codes.
+	opFilesRoots: {"v", "op", "correlation_id"},
+	opFilesList:  {"v", "op", "correlation_id", "root", "path", "after", "hidden"},
+	opFilesView:  {"v", "op", "correlation_id", "root", "path"},
+	opFilesRead:  {"v", "op", "correlation_id", "root", "path"},
 }
 
 // optionalPlugin are the operations that may carry the member plugin besides
@@ -184,6 +191,11 @@ type request struct {
 	// operation asked about.
 	Plan      string
 	Operation string
+	// Root, Path, After and Hidden: the operations of files.
+	Root   string
+	Path   string
+	After  string
+	Hidden bool
 }
 
 // readRequest reads one newline-terminated request of at most maxRequestBytes
@@ -317,6 +329,25 @@ func decodeRequest(line []byte) (request, error) {
 	for _, f := range []struct {
 		key string
 		dst *string
+	}{{"root", &r.Root}, {"path", &r.Path}, {"after", &r.After}} {
+		if raw, has := m[f.key]; has {
+			var s *string
+			if json.Unmarshal(raw, &s) != nil || s == nil {
+				return request{}, errMalformed
+			}
+			*f.dst = *s
+		}
+	}
+	if raw, has := m["hidden"]; has {
+		var h *bool
+		if json.Unmarshal(raw, &h) != nil || h == nil {
+			return request{}, errMalformed
+		}
+		r.Hidden = *h
+	}
+	for _, f := range []struct {
+		key string
+		dst *string
 	}{{"password", &r.Password}, {"new_password", &r.NewPassword}} {
 		if raw, has := m[f.key]; has {
 			var s *string
@@ -358,7 +389,8 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 		}
 		switch key {
 		case "v", "op", "unit", "correlation_id", "grant", "password", "new_password",
-			"plugin", "capabilities", "action", "preflight", "plan", "operation":
+			"plugin", "capabilities", "action", "preflight", "plan", "operation",
+			"root", "path", "after", "hidden":
 		default:
 			return nil, errMalformed
 		}
@@ -399,7 +431,7 @@ type code string
 
 const (
 	codeSuccess  code = "success"  // a service operation, or status
-	codeAccepted code = "accepted" // a power operation that systemd queued
+	codeAccepted code = "accepted" // a power operation that systemd queued, or a worker of files that was started
 
 	codeBadRequest          code = "bad_request"
 	codeBusy                code = "busy"
@@ -472,6 +504,20 @@ const (
 	codePackageInstallFailed code = "package_install_failed"
 	codePartial              code = "partial" // part of the change was made
 	codeOperationNotFound    code = "operation_not_found"
+
+	// Files (ADR 0017 F-5; F2).
+	codeFilesRootUnknown       code = "files_root_unknown"
+	codeFilesRootMissing       code = "files_root_missing"
+	codeFilesPathInvalid       code = "files_path_invalid"
+	codeFilesBlocked           code = "files_blocked"
+	codeFilesNotFound          code = "files_not_found"
+	codeFilesNotADirectory     code = "files_not_a_directory"
+	codeFilesNotAFile          code = "files_not_a_file"
+	codeFilesNotText           code = "files_not_text"
+	codeFilesTooLarge          code = "files_too_large"
+	codeFilesDirectoryTooLarge code = "files_directory_too_large"
+	codeFilesReadFailed        code = "files_read_failed"
+	codeFilesClientGone        code = "files_client_gone"
 )
 
 // allCodes is every code the broker can answer.
@@ -490,6 +536,9 @@ var allCodes = []code{
 	codeTailscaleState, codeTailscaleLoginURLInvalid,
 	codeOSBusy, codePackageSourceUnknown, codeSourceUnreachable, codePackageKeyMismatch, codeNotEnoughSpace,
 	codePlanChanged, codePackageInstallFailed, codePartial, codeOperationNotFound,
+	codeFilesRootUnknown, codeFilesRootMissing, codeFilesPathInvalid, codeFilesBlocked, codeFilesNotFound,
+	codeFilesNotADirectory, codeFilesNotAFile, codeFilesNotText, codeFilesTooLarge, codeFilesDirectoryTooLarge,
+	codeFilesReadFailed, codeFilesClientGone,
 }
 
 // answer is the reply to every request except status. State is a word of the
@@ -523,6 +572,9 @@ type answer struct {
 	Tailscale *tailscaleStatus `json:"tailscale,omitempty"`
 	// Set by a successful op.status only.
 	Operation *operationState `json:"operation,omitempty"`
+	// Set by a successful files.roots only: the ids of the roots that exist,
+	// possibly none.
+	Roots *[]string `json:"roots,omitempty"`
 	// ran is not part of the answer: systemctl was asked to do a job, so the
 	// record keeps a line of its own whatever the code.
 	ran bool

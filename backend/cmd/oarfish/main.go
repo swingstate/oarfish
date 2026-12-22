@@ -24,6 +24,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/auth"
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 	"github.com/swingstate/oarfish/backend/internal/clock"
+	"github.com/swingstate/oarfish/backend/internal/files"
 	"github.com/swingstate/oarfish/backend/internal/host"
 	"github.com/swingstate/oarfish/backend/internal/hostobject"
 	"github.com/swingstate/oarfish/backend/internal/lanaddr"
@@ -198,6 +199,11 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	}
 	go plugins.Start(ctx)
 
+	// Files (ADR 0017, F2): the broker starts a worker per request, and what it
+	// reads arrives on a socket that is opened at the first use.
+	fileSource := files.New(files.Config{Broker: broker, MainPID: svc.MainPID})
+	defer fileSource.Close()
+
 	// Metrics are read only while a browser watches (ORB-DASH-006): the sampler
 	// has no goroutine, timer or file read until the first client connects.
 	tier := res.Support.Tier
@@ -268,7 +274,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		ctlRef = ctl
 		srv = server.New(addr, server.NewHandler(web.Assets(),
 			server.WithDevice(dev), server.WithHost(inventory), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
-			server.WithServices(svc), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects),
+			server.WithServices(svc), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithFiles(fileSource),
 			server.WithLAN(rt.Status), server.WithSettings(ctl), server.WithLANInfo(rt.Info),
 			server.WithTailnetInfo(func(r *http.Request) server.TailnetInfo {
 				return server.TailnetInfo{Reason: tailnet.Reason(r.Context()), Addresses: rt.TailnetAddresses()}

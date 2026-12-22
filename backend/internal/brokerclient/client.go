@@ -30,7 +30,7 @@ const SocketPath = "/run/oarfish-broker/broker.sock"
 // The bounds of the protocol (A4.3) and of this client.
 const (
 	protocolVersion = 1
-	maxRequest      = 2 << 10 // the whole request line including its newline (two passwords fit, TR1b-1)
+	maxRequest      = 4 << 10 // the whole request line including its newline (two passwords fit, and a path of Files)
 	maxAnswer       = 8 << 10 // one answer line including its newline
 	// Deadline is the whole time the client waits for one operation: the
 	// broker's deadline of 100 s for the systemctl job, its verification read

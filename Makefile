@@ -79,6 +79,7 @@ fuzz: ## Fuzz the os-release, device-tree, metrics, password-hash, device-cookie
 		(cd backend && go test -run '^$$' -fuzz "^$$f\$$" -fuzztime $(FUZZTIME) ./cmd/oarfish-broker) || exit 1; \
 	done
 	cd backend && go test -run '^$$' -fuzz '^FuzzReadRequest$$' -fuzztime $(FUZZTIME) ./cmd/oarfish-worker
+	cd backend && go test -run '^$$' -fuzz '^FuzzCheckPath$$' -fuzztime $(FUZZTIME) ./cmd/oarfish-worker
 	cd backend && go test -run '^$$' -fuzz '^FuzzParseStatus$$' -fuzztime $(FUZZTIME) ./cmd/oarfish-worker
 	cd backend && go test -run '^$$' -fuzz '^FuzzParseSimulation$$' -fuzztime $(FUZZTIME) ./cmd/oarfish-worker
 	cd backend && go test -run '^$$' -fuzz '^FuzzLoginURL$$' -fuzztime $(FUZZTIME) ./cmd/oarfish-worker
