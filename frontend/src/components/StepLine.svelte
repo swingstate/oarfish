@@ -14,11 +14,11 @@
   .step-line {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1) var(--space-2);
+    gap: var(--space-1);
     margin: 0 0 var(--space-4);
     padding: 0;
     list-style: none;
-    font-size: var(--text-xs);
+    font-size: 0.6875rem;
     color: var(--color-text-secondary);
   }
 
