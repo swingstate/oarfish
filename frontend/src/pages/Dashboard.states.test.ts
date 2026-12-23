@@ -208,30 +208,6 @@ describe('Dashboard states', () => {
     expect(await tone('a_tier_from_the_future')).toBe('neutral');
     expect(await tone('unsupported')).toBe('critical');
   });
-
-  it('shows a link state honestly: up is success, no link and unknown are neutral grey, never a warning', async () => {
-    const es = await open();
-    es.send('metrics', snapshotAt(2, (s) => {
-      const nic = s.network[0]!;
-      s.network = [
-        { ...nic, name: 'nic-a', state: 'up', link_up: true },
-        { ...nic, name: 'nic-b', state: 'down', link_up: false },
-        { ...nic, name: 'nic-c', state: 'unknown', link_up: false },
-        { ...nic, name: 'nic-d', state: 'a_state_from_the_future', link_up: false },
-      ];
-    }));
-    await waitFor(() => expect(screen.getByTestId('network-nic-d')).toBeTruthy());
-    const badge = (name: string) => screen.getByTestId(`network-${name}`).querySelector('.badge')!;
-    expect([badge('nic-a'), badge('nic-b'), badge('nic-c'), badge('nic-d')].map((b) => b.getAttribute('data-tone'))).toEqual([
-      'success',
-      'neutral',
-      'neutral',
-      'neutral',
-    ]);
-    expect(badge('nic-b').textContent).toBe('Kein Link');
-    expect(badge('nic-c').textContent).toBe(t['linkState.unknown']);
-    expect(badge('nic-d').textContent).toBe(t['linkState.unknown']); // not a raw key
-  });
 });
 
 // A statement about the present is made only while the stream is live. Old values never say "all fine"
@@ -284,49 +260,6 @@ describe('Dashboard wording of stale and lost states', () => {
   it('keeps the wording free of an all-clear claim in every stale text', () => {
     for (const text of [t.alertsNoneStale, t.connLost, t.connStale]) expect(text).not.toMatch(/in Ordnung|alles gut|keine Probleme/i);
     expect(t.alertsNoneStale).toContain('letzten Abruf');
-  });
-
-  it('network rates: waiting only while live; the last rate when lost; "Nicht verfügbar" when there is none', async () => {
-    const es = await open();
-    expect(textOf('rx-wlan0')).toBe(t.netRateWaiting); // live, second reading still missing
-
-    es.send('metrics', snapshotAt(2, withBytes(4096, 1024)));
-    await waitFor(() => expect(textOf('rx-wlan0')).toBe('2,0 KiB/s')); // live
-    expect(textOf('tx-wlan0')).toBe('512 B/s');
-
-    es.dropAndRetry(); // lost: the last rate stays, inside the dimmed, marked card
-    await waitFor(() => expect(screen.getByTestId('connection-notice')).toBeTruthy());
-    expect(textOf('rx-wlan0')).toBe('2,0 KiB/s');
-    expect(screen.getByTestId('network-wlan0').closest('section')!.getAttribute('data-stale')).toBe('true');
-    expect(screen.getByTestId('dashboard').textContent).not.toContain(t.netRateWaiting);
-  });
-
-  it('network rates: a lost connection before a rate exists shows "Nicht verfügbar", never a promise', async () => {
-    const es = await open();
-    expect(textOf('rx-wlan0')).toBe(t.netRateWaiting);
-    es.dropAndRetry();
-    await waitFor(() => expect(screen.getByTestId('connection-notice')).toBeTruthy());
-    expect(textOf('rx-wlan0')).toBe(t.unavailableValue);
-    expect(textOf('tx-wlan0')).toBe(t.unavailableValue);
-    expect(screen.getByTestId('dashboard').textContent).not.toContain(t.netRateWaiting);
-
-    es.open(); // live again, still no second reading: waiting is true again
-    await waitFor(() => expect(textOf('rx-wlan0')).toBe(t.netRateWaiting));
-  });
-
-  it('network rates: an open but silent stream says "Nicht verfügbar" as well', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      stubMetrics(piMetrics);
-      render(Dashboard);
-      await vi.waitFor(() => expect(screen.queryByTestId('dashboard')).not.toBeNull());
-      FakeEventSource.last.open();
-      await vi.advanceTimersByTimeAsync(7000);
-      expect(textOf('rx-wlan0')).toBe(t.unavailableValue);
-      expect(screen.getByTestId('dashboard').textContent).not.toContain(t.netRateWaiting);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });
 
@@ -415,7 +348,6 @@ describe('Dashboard stale marking: alerts card, return from a hidden tab, no all
     expect(screen.getByTestId('dashboard').getAttribute('data-stale')).toBe('true');
     expect(screen.getByText(t.alertsNoneStale)).toBeTruthy();
     expect(noneIcon()).toEqual(iconPaths.clock);
-    expect(textOf('rx-wlan0')).not.toBe(t.netRateWaiting);
     // No notice about a lost connection: nothing is lost, the stream is opening ("Verbindet …").
     expect(screen.queryByTestId('connection-notice')).toBeNull();
 

@@ -1,11 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import AlertList from '../components/AlertList.svelte';
-  import Badge from '../components/Badge.svelte';
   import Card from '../components/Card.svelte';
   import ConnectionIndicator from '../components/ConnectionIndicator.svelte';
   import EmptyState from '../components/EmptyState.svelte';
-  import Icon from '../components/Icon.svelte';
   import KeyValueList from '../components/KeyValueList.svelte';
   import Meter from '../components/Meter.svelte';
   import MetricValue from '../components/MetricValue.svelte';
@@ -14,10 +12,9 @@
   import PluginParts from '../components/plugin/PluginParts.svelte';
   import Sparkline from '../components/Sparkline.svelte';
   import * as f from '../lib/format';
-  import { kindIcon } from '../lib/icons';
+  import { fetchConnectivity, remoteStateKey, remoteTone, type RemoteProvider } from '../lib/connectivity';
   import { fmt, has, msg, t } from '../lib/i18n';
   import {
-    computeRates,
     cpuTemperature,
     fetchMetrics,
     memoryUsedPercent,
@@ -25,15 +22,15 @@
     type Alert,
     type DeviceSummary,
     type History,
-    type Rate,
     type Snapshot,
     type Storage,
     type Temperature,
   } from '../lib/metrics';
-  import { routingItems } from '../lib/routing';
+  import { frontInterface } from '../lib/routing';
+  import { frontAddress } from '../lib/network';
   import { fetchSession, sessionLost } from '../lib/session';
   import { MetricsStream, type StreamState } from '../lib/stream';
-  import { linkTone, seriesRange, tierTone, type KeyValueItem, type MeterLevel } from '../lib/ui';
+  import { seriesRange, tierTone, type KeyValueItem, type MeterLevel } from '../lib/ui';
 
   let snapshot = $state<Snapshot | null>(null);
   let device = $state<DeviceSummary | null>(null);
@@ -41,7 +38,8 @@
   let cpuSeries = $state<(number | null)[]>([]);
   let memSeries = $state<(number | null)[]>([]);
   let tempSeries = $state<(number | null)[]>([]);
-  let rates = $state<Record<string, Rate>>({});
+  // The mesh VPN plugins that provide remote access (null: none, or not readable). Asked again every half minute.
+  let mesh = $state<RemoteProvider[] | null>(null);
   let conn = $state<StreamState>('connecting');
   let loadFailed = $state(false);
   // The tab was hidden and no value has arrived since: what is shown is from before the pause.
@@ -65,7 +63,6 @@
     const at = Date.parse(s.collected_at);
     if (at <= lastAt) return; // an older reading must not replace a newer one
     lastAt = at;
-    rates = computeRates(snapshot, s);
     snapshot = s;
     if (fromStream) {
       cpuSeries = pushPoint(cpuSeries, s.cpu.usage_percent);
@@ -136,7 +133,31 @@
     });
     stream.start();
     void load();
-    return () => stream.stop();
+    // The mesh VPN state: read now and every half minute, only while the tab is shown (ORB-DASH-006).
+    let gone = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const readMesh = () =>
+      void fetchConnectivity().then((r) => {
+        if (!gone) mesh = r;
+      });
+    const startMesh = () => {
+      if (timer !== undefined || document.hidden) return;
+      readMesh();
+      timer = setInterval(readMesh, 30000);
+    };
+    const stopMesh = () => {
+      clearInterval(timer);
+      timer = undefined;
+    };
+    const onVisibility = () => (document.hidden ? stopMesh() : startMesh());
+    document.addEventListener('visibilitychange', onVisibility);
+    startMesh();
+    return () => {
+      gone = true;
+      stopMesh();
+      document.removeEventListener('visibilitychange', onVisibility);
+      stream.stop();
+    };
   });
 
   const or = (value: string | null | undefined, fallback: string = t.unknownValue) => value ?? fallback;
@@ -161,12 +182,10 @@
 
   // The card "Gerät": the facts of the device, and how it is connected.
   const deviceItems = (s: Snapshot, d: DeviceSummary | null): KeyValueItem[] => {
-    const connected = [...new Set(s.network.filter((n) => n.link_up).map((n) => kindLabel(n.kind)))];
     return [
       { label: t.sumHost, value: s.hostname, placeholder: t.unknownValue, truncate: true, testid: 'hostname' },
       { label: t.sumBoard, value: d?.model ?? null, placeholder: t.unknownValue, note: d?.soc_family ?? null },
       { label: t.sumOs, value: d?.os_pretty_name ?? null, placeholder: t.unknownValue },
-      { label: t.sumNetwork, value: connected.join(', ') || null, placeholder: t.unknownValue, testid: 'device-network' },
       { label: t.sumUptime, value: f.formatUptime(s.uptime_seconds), placeholder: t.unknownValue, testid: 'uptime' },
       {
         label: t.sumSupport,
@@ -182,6 +201,21 @@
   // The temperature tile shows the processor sensor in big, else the first one.
   const mainSensor = (list: Temperature[]) => list.find((x) => x.cpu) ?? list[0];
   const sensorName = (x: Temperature) => (x.cpu ? t.tempSoc : x.name);
+
+  // The network tile: the interface that carries the default route, else the first one with a link.
+  const activeInterface = (s: Snapshot) => {
+    const via = frontInterface(s.routing);
+    return s.network.find((n) => n.name === via) ?? s.network.find((n) => n.link_up) ?? null;
+  };
+  // The mesh VPN row exists only when a plugin provides one that is set up and readable; without it nothing is drawn.
+  const meshProvider = $derived(
+    (mesh ?? []).filter((p) => p.read === 'ok' && p.state !== undefined && p.state !== 'not_installed').sort((a, b) => Number(b.state === 'connected') - Number(a.state === 'connected'))[0] ?? null,
+  );
+  const meshItem = (p: RemoteProvider): KeyValueItem => ({
+    label: t.netMesh,
+    value: null,
+    badge: { text: p.state === 'connected' ? t.netMeshActive : msg(remoteStateKey(p)), tone: remoteTone(p), testid: 'mesh-state' },
+  });
   const alertsTitle = $derived(alerts.length > 0 ? `${t.alertsHeading} (${alerts.length})` : t.alertsHeading);
 </script>
 
@@ -224,6 +258,19 @@
               items={[
                 { label: t.cpuLoad, value: s.cpu.load ? f.formatLoad(s.cpu.load.one) : null },
                 { label: t.cpuFreq, value: cpuFrequency(s), testid: 'cpu-frequency' },
+                s.temperatures.length === 0
+                  ? { label: t.tempHeading, value: null, placeholder: t.tempNone, testid: 'no-sensors' }
+                  : (() => {
+                      const main = mainSensor(s.temperatures)!;
+                      return {
+                        label: t.tempHeading,
+                        value: main.celsius === null ? null : f.formatCelsius(main.celsius),
+                        placeholder: t.unavailableValue,
+                        title: sensorName(main),
+                        mono: true,
+                        testid: 'temperature-' + main.id,
+                      };
+                    })(),
               ]}
             />
           </div>
@@ -236,6 +283,34 @@
             max={100}
             label={fmt('sparkCpu', { value: or(f.formatPercent(lastOf(cpuSeries)), t.unavailableValue) })}
           />
+          {#if s.temperatures.length > 0}
+            <Sparkline
+              values={tempSeries}
+              min={tempRange.min}
+              max={tempRange.max}
+              label={fmt('sparkTemperature', { value: or(f.formatCelsius(lastOf(tempSeries)), t.unavailableValue) })}
+            />
+            {#if s.temperatures.length > 1}
+              <ul class="rows">
+                {#each s.temperatures.filter((x) => x !== mainSensor(s.temperatures)) as sensor (sensor.id)}
+                  <li class="line">
+                    <span class="truncate" title={sensorName(sensor)}>{sensorName(sensor)}</span>
+                    {#if sensor.celsius === null}
+                      <strong class="secondary" data-testid="temperature-{sensor.id}">{t.unavailableValue}</strong>
+                    {:else}
+                      <strong class="num" data-testid="temperature-{sensor.id}">{f.formatCelsius(sensor.celsius)}</strong>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+            <KeyValueList
+              items={s.temperatures.map((sensor): KeyValueItem => ({
+                label: sensor.name,
+                value: `${sensor.id}, ${msg(has('tempSource.' + sensor.source) ? 'tempSource.' + sensor.source : 'tempSource.hwmon')}`,
+              }))}
+            />
+          {/if}
               <KeyValueList
                 items={[
                   { label: t.cpuGovernor, value: s.cpu.governor },
@@ -341,48 +416,26 @@
           {/if}
         </Card>
 
-        <Card id="temperature" title={t.tempHeading} tile {stale}>
-          {#if s.temperatures.length === 0}
-            <EmptyState compact icon="info" title={t.tempNone} titleTestid="no-sensors" />
+        <Card id="network" title={t.netHeading} tile {stale}>
+          {#if s.network.length === 0}
+            <EmptyState compact icon="info" title={t.netNone} titleTestid="no-network" />
           {:else}
-            {@const main = mainSensor(s.temperatures)!}
-            <p class="metric num" class:missing={main.celsius === null} data-testid="temperature-{main.id}">
-              {#if main.celsius === null}{t.unavailableValue}{:else}<MetricValue text={f.formatCelsius(main.celsius) ?? ''} />{/if}
-            </p>
-            <p class="caption secondary truncate" title={sensorName(main)}>{sensorName(main)}</p>
-            <details class="more">
-              <summary title={t.technicalDetails}><span class="visually-hidden">{t.technicalDetails}</span></summary>
-              <div class="details-body">
-            {#if s.temperatures.length > 1}
-              <ul class="rows">
-                {#each s.temperatures.filter((x) => x !== main) as sensor (sensor.id)}
-                  <li class="line">
-                    <span class="truncate" title={sensorName(sensor)}>{sensorName(sensor)}</span>
-                    {#if sensor.celsius === null}
-                      <strong class="secondary" data-testid="temperature-{sensor.id}">{t.unavailableValue}</strong>
-                    {:else}
-                      <strong class="num" data-testid="temperature-{sensor.id}">{f.formatCelsius(sensor.celsius)}</strong>
-                    {/if}
-                  </li>
-                {/each}
-              </ul>
-            {/if}
+            {@const nic = activeInterface(s)}
+            {#if nic === null}
+              <p class="metric missing" data-testid="net-none">{linkLabel('down')}</p>
+            {:else}
+              <p class="metric num" data-testid="network-{nic.name}"><MetricValue text={kindLabel(nic.kind)} /></p>
+              <div class="facts">
                 <KeyValueList
-                  items={s.temperatures.map((sensor): KeyValueItem => ({
-                    label: sensor.name,
-                    value: `${sensor.id}, ${msg(has('tempSource.' + sensor.source) ? 'tempSource.' + sensor.source : 'tempSource.hwmon')}`,
-                  }))}
+                  items={[
+                    { label: t.netInterface, value: nic.name, mono: true, truncate: true, testid: 'net-interface' },
+                    { label: t.netAddress, value: frontAddress(nic), placeholder: t.netNoAddress, mono: true, testid: 'net-address' },
+                    ...(meshProvider ? [meshItem(meshProvider)] : []),
+                  ]}
                 />
               </div>
-            </details>
-            <div class="graphs">
-            <Sparkline
-              values={tempSeries}
-              min={tempRange.min}
-              max={tempRange.max}
-              label={fmt('sparkTemperature', { value: or(f.formatCelsius(lastOf(tempSeries)), t.unavailableValue) })}
-            />
-            </div>
+            {/if}
+            <p class="card-link"><a href="#/network" data-testid="net-page-link">{t.netPageLink}</a></p>
           {/if}
         </Card>
       </div>
@@ -390,70 +443,13 @@
 
       <div class="grid-box">
       <div class="pair">
-        <Card id="network" title={t.netHeading} icon="network" {stale}>
-          {#if s.network.length === 0}
-            <EmptyState compact icon="info" title={t.netNone} titleTestid="no-network" />
-          {:else}
-            <ul class="rows">
-              {#each s.network as nic (nic.name)}
-                {@const rate = rates[nic.name]}
-                <!-- "Measuring" is only promised while live. Otherwise the last rate (dimmed with the card) or "not available". -->
-                {@const rateText = (bytes: number | null | undefined) => f.formatRate(bytes ?? null) ?? (live ? t.netRateWaiting : t.unavailableValue)}
-                <li class="nic-row" data-testid="network-{nic.name}">
-                  <div class="line nic-line">
-                    <span class="nic">
-                      <Icon name={kindIcon(nic.kind)} />
-                      <strong class="num truncate" title={nic.name}>{nic.name}</strong>
-                    </span>
-                    <p class="addresses">
-                      {#each [...nic.ipv4, ...nic.ipv6] as address (address)}
-                        <span class="address num mono">{address}</span>
-                      {:else}
-                        <span class="secondary">{t.netNoAddress}</span>
-                      {/each}
-                    </p>
-                    <Badge tone={linkTone(nic.state)}>{linkLabel(nic.state)}</Badge>
-                  </div>
-                  <div class="rates"><KeyValueList
-                    items={[
-                      { label: t.netRx, value: rateText(rate?.rx), mono: true, testid: 'rx-' + nic.name },
-                      { label: t.netTx, value: rateText(rate?.tx), mono: true, testid: 'tx-' + nic.name },
-                    ]}
-                  /></div>
-                  <details>
-                    <summary>{t.technicalDetails}</summary>
-                    <div class="details-body">
-                      <KeyValueList
-                        items={[
-                          { label: t.netKind, value: kindLabel(nic.kind) },
-                          { label: t.netSpeed, value: f.formatSpeed(nic.speed_mbps), mono: true },
-                          {
-                            label: t.netTotals,
-                            value: `${t.netRx} ${or(f.formatBytes(nic.rx_bytes), t.unavailableValue)}, ${t.netTx} ${or(f.formatBytes(nic.tx_bytes), t.unavailableValue)}`,
-                            mono: true,
-                          },
-                        ]}
-                      />
-                    </div>
-                  </details>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-          {#if s.routing}
-            <!-- Task N0 (ORB-NET-001): read every 30 s like the addresses; dimmed with the card when old. -->
-            <section class="stack-sm" aria-labelledby="routing-heading" data-testid="routing">
-              <h3 id="routing-heading" class="visually-hidden">{t.netRoutingHeading}</h3>
-              <KeyValueList items={routingItems(s.routing)} lined />
-            </section>
-          {/if}
-          <p class="card-link"><a href="#/network" data-testid="net-page-link">{t.netPageLink}</a></p>
-        </Card>
+        <!-- Cards of plugins (containers and apps, mesh VPN) come first, on the left, as in the mockup. The core
+             draws nothing for them and works without them (contract 2.2). -->
+        <PluginParts point="dashboard.card" />
         <Card id="device" title={t.deviceTitle} icon="device" {stale}>
           <KeyValueList items={deviceItems(s, device)} lined />
           <p class="card-link"><a href="#/hardware" data-testid="device-page-link">{t.sumDeviceLink}</a></p>
         </Card>
-        <PluginParts point="dashboard.card" />
       </div>
       </div>
     </div>
@@ -555,11 +551,18 @@
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 
-    .pair {
-      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    /* Without a plugin card the hardware card stands alone: its rows run in two columns, so it stays low. */
+    .pair:not(:has(> :global(:nth-child(2)))) :global(.kv) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--space-6);
     }
 
-    /* A plugin's card stands beside the two of the core, not below them. */
+    /* Cards of plugins stand beside the hardware card, not below it, and are as high as it. */
+    .pair:has(> :global(:nth-child(2))) {
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+      align-items: stretch;
+    }
+
     .pair:has(> :global(:nth-child(3))) {
       grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.05fr) minmax(0, 0.8fr);
     }
@@ -603,51 +606,6 @@
     padding: var(--space-2) 0 var(--space-1);
   }
 
-  .nic {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-  }
-
-  .nic :global(.icon) {
-    color: var(--color-text-secondary);
-  }
-
-  .nic-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
-  }
-
-  .nic-line {
-    justify-content: flex-start;
-    align-items: center;
-  }
-
-  .nic-line > :global(:last-child) {
-    margin-inline-start: auto;
-  }
-
-  .rates {
-    font-size: var(--text-sm);
-  }
-
-  #routing-heading + :global(dl) {
-    margin: 0;
-  }
-
-  .addresses {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--space-4);
-  }
-
-  .address {
-    font-size: var(--text-sm);
-    overflow-wrap: anywhere;
-  }
-
   /* The big number of a tile, then its caption, then the bar at the foot. */
   .metric {
     margin-top: var(--space-2);
@@ -673,22 +631,14 @@
     gap: 0 var(--space-3);
   }
 
-  .facts :global(.row),
-  .rates :global(.row) {
+  .facts :global(.row) {
     justify-content: flex-start;
     column-gap: var(--space-1);
   }
 
-  .facts :global(dd),
-  .rates :global(dd) {
+  .facts :global(dd) {
     text-align: start;
     font-weight: var(--weight-medium);
-  }
-
-  .rates :global(.kv) {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--space-4);
   }
 
   .graphs {
