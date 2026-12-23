@@ -15,7 +15,9 @@ import (
 	"io/fs"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -30,6 +32,95 @@ const (
 	maxContainerName   = 64
 	maxContainerImage  = 200
 )
+
+// The classes and operations of the containers (ADR 0019 C4). Podman's class
+// runs the engine as its own user, the other one reaches the root engine
+// Docker, which Oarfish only reads and steers.
+const (
+	classContainers     = "containers"
+	classContainersRoot = "containers-root"
+
+	opContainersList    = "containers.list"
+	opContainersStart   = "containers.start"
+	opContainersStop    = "containers.stop"
+	opContainersRestart = "containers.restart"
+
+	listDeadline = 15 * time.Second
+	stepDeadline = 45 * time.Second
+)
+
+// isContainersOp: the operations on the containers of an engine.
+func isContainersOp(op string) bool {
+	return op == opContainersList || isLifecycleOp(op)
+}
+
+func isLifecycleOp(op string) bool {
+	return op == opContainersStart || op == opContainersStop || op == opContainersRestart
+}
+
+// containersClass is the class that carries the operations of an engine.
+func containersClass(engine string) string {
+	if engine == engineDocker {
+		return classContainersRoot
+	}
+	return classContainers
+}
+
+// containerList is the member containers of a result.
+type containerList struct {
+	Rows []containerRow `json:"rows"`
+	More bool           `json:"more"`
+}
+
+// runContainers carries the four operations of the containers.
+func runContainers(h packageHost, req request, res *result) {
+	deadline := listDeadline
+	if isLifecycleOp(req.Op) {
+		deadline = stepDeadline
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), deadline)
+	defer cancel()
+	if req.Engine == engineRef {
+		run, ok := h.asEngineUser()
+		if !ok {
+			refusal := refusalEngineMissing
+			res.Refusal = &refusal
+			return
+		}
+		h.run = run
+	}
+	if req.Op == opContainersList {
+		rows, more, refusal := h.listContainers(ctx, req.Engine)
+		res.Refusal = &refusal
+		if refusal == refusalNone {
+			res.Containers = &containerList{Rows: rows, More: more}
+		}
+		return
+	}
+	refusal := h.controlContainer(ctx, req.Engine, strings.TrimPrefix(req.Op, "containers."), req.Container)
+	res.Refusal = &refusal
+}
+
+// asEngineUser answers a run function that starts a program as the engine's
+// user, in its home and with its runtime folder. The worker itself stays root:
+// it has to read the broker's request.
+func (h packageHost) asEngineUser() (func(context.Context, string, []string) ([]byte, int, error), bool) {
+	line, found, ok := h.userLine(engineUser)
+	f := strings.Split(line, ":")
+	if !ok || !found || len(f) < 7 {
+		return nil, false
+	}
+	uid, errU := strconv.ParseUint(f[2], 10, 32)
+	gid, errG := strconv.ParseUint(f[3], 10, 32)
+	if errU != nil || errG != nil || uid == 0 || f[5] != engineHome {
+		return nil, false
+	}
+	as := h.userRun
+	if as == nil {
+		as = runAsUser
+	}
+	return as(uint32(uid), uint32(gid)), true
+}
 
 // The closed set of lifecycle steps.
 var lifecycleSteps = []string{"start", "stop", "restart"}

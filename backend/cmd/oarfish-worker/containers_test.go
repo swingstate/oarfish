@@ -66,3 +66,32 @@ func TestContainers(t *testing.T) {
 		t.Error("docker accepted text")
 	}
 }
+
+func TestRunContainers(t *testing.T) {
+	id := strings.Repeat("a", 64)
+	f := newEngineFake(t)
+	var asUID uint32
+	f.h.userRun = func(uid, _ uint32) func(context.Context, string, []string) ([]byte, int, error) {
+		asUID = uid
+		return func(context.Context, string, []string) ([]byte, int, error) {
+			return []byte(`[{"Id":"` + id + `","Names":["web"],"Image":"x","State":"exited"}]`), 0, nil
+		}
+	}
+	var res result
+	runContainers(f.h, request{Op: opContainersList, Engine: engineRef}, &res)
+	if *res.Refusal != refusalEngineMissing {
+		t.Errorf("no user: %q", *res.Refusal)
+	}
+	f.write("etc/passwd", engineUser+":x:998:998:c:"+engineHome+":/usr/sbin/nologin\n")
+	res = result{}
+	runContainers(f.h, request{Op: opContainersList, Engine: engineRef}, &res)
+	if *res.Refusal != refusalNone || res.Containers == nil || len(res.Containers.Rows) != 1 || asUID != 998 {
+		t.Errorf("list: %q %v %d", *res.Refusal, res.Containers, asUID)
+	}
+	f.write("etc/passwd", engineUser+":x:0:0:c:"+engineHome+":/bin/sh\n")
+	res = result{}
+	runContainers(f.h, request{Op: opContainersStart, Engine: engineRef, Container: id}, &res)
+	if *res.Refusal != refusalEngineMissing {
+		t.Errorf("root as engine user: %q", *res.Refusal)
+	}
+}

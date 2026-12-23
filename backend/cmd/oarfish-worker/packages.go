@@ -113,6 +113,8 @@ type packageHost struct {
 	rules     func() ([]uint32, bool)
 	free      func(path string) (uint64, bool)
 	phase     func(word string)
+	// userRun starts a program as another user; nil is runAsUser.
+	userRun func(uid, gid uint32) func(context.Context, string, []string) ([]byte, int, error)
 }
 
 func (h packageHost) path(p string) string { return h.root + p }

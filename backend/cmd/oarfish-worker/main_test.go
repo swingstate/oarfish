@@ -80,7 +80,7 @@ func TestExitCodes(t *testing.T) {
 	}{
 		{nil, exitUsage},
 		{[]string{"hostread", "extra"}, exitUsage},
-		{[]string{"containers"}, exitUnknownClass},
+		{[]string{"images"}, exitUnknownClass},
 		{[]string{"files"}, exitNoRequest},
 		{[]string{""}, exitUnknownClass},
 		{[]string{"HOSTREAD"}, exitUnknownClass},
