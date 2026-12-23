@@ -316,6 +316,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   netInterface: 'Interface',
   netAddress: 'IP address',
   netMesh: 'Mesh VPN',
+  netMeshAddress: 'Mesh IP',
   netMeshActive: 'Active',
   netNoAddress: 'No address',
   netRx: 'Receive',

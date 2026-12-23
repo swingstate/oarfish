@@ -62,11 +62,11 @@ describe('Dashboard is data-driven (D-C43)', () => {
       x.temperatures = [{ id: 'long1', name: longSensor, source: 'hwmon', cpu: false, celsius: 41 }];
     });
     await open(m);
-    for (const full of [nic(0).name, longMount]) {
-      const el = screen.getAllByTitle(full)[0]!;
-      expect(el.textContent).toBe(full);
-      expect(el.classList.contains('truncate')).toBe(true);
-    }
+    const mount = screen.getAllByTitle(longMount)[0]!;
+    expect(mount.textContent).toBe(longMount);
+    expect(mount.classList.contains('truncate')).toBe(true);
+    // The interface name wraps inside its row; its full text is also the title.
+    expect(screen.getByTitle(nic(0).name).textContent).toContain(nic(0).name);
     // The sensor's name is a label in the technical details of the CPU tile; its value stands in the tile.
     expect(screen.getByText(longSensor, { selector: 'dt' }).closest('details')).not.toBeNull();
   });

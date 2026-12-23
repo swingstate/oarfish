@@ -10,6 +10,8 @@ import { installFakes, metricsWith, openDashboard, stubMetrics } from '../lib/ha
 import { setLang } from '../lib/lang.svelte';
 import { ethernetOnly, ethernetRouting, piMetrics, piRouting, piSnapshot, noRouteRouting } from '../lib/metrics.fixtures';
 import { isSnapshot } from '../lib/metrics';
+import { remoteAnswer } from '../dev/remote.fixtures';
+import { forgetPlugins } from '../lib/plugins.svelte';
 
 beforeEach(installFakes);
 afterEach(() => {
@@ -108,6 +110,22 @@ describe('network tile', () => {
     stubWithMesh(piMetrics, [tailscale('needs_login')]);
     render(Dashboard);
     await waitFor(() => expect(row('mesh-state')).toBe(t['remoteState.needs_login']));
+  });
+
+  it('shows Tailscale in the network tile with its address, and draws no card of its own for it', async () => {
+    forgetPlugins();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => remoteAnswer('connected', new URL(url, 'http://x')) ?? new Response(JSON.stringify(piMetrics))),
+    );
+    render(Dashboard);
+    await screen.findByTestId('dashboard');
+    await waitFor(() => expect(row('mesh-state')).toBe(t.netMeshActive));
+    expect(row('mesh-address')).toBe('100.64.0.7');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole('heading', { name: 'Tailscale' })).toBeNull();
+    expect(document.querySelector('.pair')!.children).toHaveLength(1); // only the Hardware card
+    forgetPlugins();
   });
 
   it('shows no mesh VPN row when the plugin is not installed, cannot be read, or does not exist', async () => {

@@ -12,7 +12,7 @@
   import PluginParts from '../components/plugin/PluginParts.svelte';
   import Sparkline from '../components/Sparkline.svelte';
   import * as f from '../lib/format';
-  import { fetchConnectivity, remoteStateKey, remoteTone, type RemoteProvider } from '../lib/connectivity';
+  import { fetchConnectivity, remoteAddress, remoteStateKey, remoteTone, type RemoteProvider } from '../lib/connectivity';
   import { fmt, has, msg, t } from '../lib/i18n';
   import {
     cpuTemperature,
@@ -39,7 +39,8 @@
   let memSeries = $state<(number | null)[]>([]);
   let tempSeries = $state<(number | null)[]>([]);
   // The mesh VPN plugins that provide remote access (null: none, or not readable). Asked again every half minute.
-  let mesh = $state<RemoteProvider[] | null>(null);
+  // undefined: not asked yet; null: no answer.
+  let mesh = $state<RemoteProvider[] | null | undefined>(undefined);
   let conn = $state<StreamState>('connecting');
   let loadFailed = $state(false);
   // The tab was hidden and no value has arrived since: what is shown is from before the pause.
@@ -211,11 +212,17 @@
   const meshProvider = $derived(
     (mesh ?? []).filter((p) => p.read === 'ok' && p.state !== undefined && p.state !== 'not_installed').sort((a, b) => Number(b.state === 'connected') - Number(a.state === 'connected'))[0] ?? null,
   );
-  const meshItem = (p: RemoteProvider): KeyValueItem => ({
-    label: t.netMesh,
-    value: null,
-    badge: { text: p.state === 'connected' ? t.netMeshActive : msg(remoteStateKey(p)), tone: remoteTone(p), testid: 'mesh-state' },
-  });
+  const meshItems = (p: RemoteProvider): KeyValueItem[] => [
+    {
+      label: t.netMesh,
+      value: null,
+      badge: { text: p.state === 'connected' ? t.netMeshActive : msg(remoteStateKey(p)), tone: remoteTone(p), testid: 'mesh-state' },
+    },
+    ...(p.state === 'connected' && remoteAddress(p) ? [{ label: t.netMeshAddress, value: remoteAddress(p), mono: true, testid: 'mesh-address' }] : []),
+  ];
+  // A mesh VPN plugin shows in the network tile, not as a card of its own. Plugin cards wait for the answer, so
+  // that such a card never flashes up first.
+  const meshIds = $derived((mesh ?? []).map((p) => p.id));
   const alertsTitle = $derived(alerts.length > 0 ? `${t.alertsHeading} (${alerts.length})` : t.alertsHeading);
 </script>
 
@@ -428,9 +435,9 @@
               <div class="facts">
                 <KeyValueList
                   items={[
-                    { label: t.netInterface, value: nic.name, mono: true, truncate: true, testid: 'net-interface' },
+                    { label: t.netInterface, value: nic.name, mono: true, title: nic.name, testid: 'net-interface' },
                     { label: t.netAddress, value: frontAddress(nic), placeholder: t.netNoAddress, mono: true, testid: 'net-address' },
-                    ...(meshProvider ? [meshItem(meshProvider)] : []),
+                    ...(meshProvider ? meshItems(meshProvider) : []),
                   ]}
                 />
               </div>
@@ -445,7 +452,7 @@
       <div class="pair">
         <!-- Cards of plugins (containers and apps, mesh VPN) come first, on the left, as in the mockup. The core
              draws nothing for them and works without them (contract 2.2). -->
-        <PluginParts point="dashboard.card" />
+        {#if mesh !== undefined}<PluginParts point="dashboard.card" exclude={meshIds} />{/if}
         <Card id="device" title={t.deviceTitle} icon="device" {stale}>
           <KeyValueList items={deviceItems(s, device)} lined />
           <p class="card-link"><a href="#/hardware" data-testid="device-page-link">{t.sumDeviceLink}</a></p>
