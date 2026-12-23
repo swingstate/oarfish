@@ -119,6 +119,7 @@ const (
 	// plugin/containers. engine_failed is aggregated.
 	EngineInstalled Action = "engine_installed"
 	EngineRemoved   Action = "engine_removed"
+	EngineMemory    Action = "engine_memory_on"
 	EngineFailed    Action = "engine_failed"
 	// Sign-in and control of Tailscale. tailscale_connected is written when
 	// the state first says connected after a sign-in or a connect. Nothing of
@@ -468,7 +469,7 @@ var (
 		PluginInstalled: true, PluginApproved: true, PluginRevoked: true, PluginActivated: true,
 		PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
 		HostUseConfirmed: true, TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
-		EngineInstalled: true, EngineRemoved: true, EngineFailed: true,
+		EngineInstalled: true, EngineRemoved: true, EngineMemory: true, EngineFailed: true,
 		TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true,
 		FilesListed: true, FilesViewed: true, FilesDownloaded: true,
 		StorageMounted: true, StorageUnmounted: true, StorageFormatted: true, StorageArrayCreated: true, StorageArrayExtended: true,
@@ -586,7 +587,7 @@ func (e Event) validTarget() bool {
 var pluginActions = map[Action]bool{PluginInstalled: true, PluginApproved: true, PluginRevoked: true,
 	PluginActivated: true, PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
 	TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
-	EngineInstalled: true, EngineRemoved: true, EngineFailed: true,
+	EngineInstalled: true, EngineRemoved: true, EngineMemory: true, EngineFailed: true,
 	TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true}
 
 var filesActions = map[Action]bool{FilesListed: true, FilesViewed: true, FilesDownloaded: true}

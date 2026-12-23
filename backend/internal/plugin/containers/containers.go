@@ -35,7 +35,7 @@ func Plugin(string) sdk.Plugin {
 }
 
 type object struct {
-	State, Version, Unit string
+	State, Version, Unit, Memory string
 }
 
 var (
@@ -61,11 +61,11 @@ func askObject(ctx context.Context, x *sdk.Exchange) (object, error) {
 	if err != nil {
 		return object{}, errCore
 	}
-	f, err := v.Fields("", []string{"state", "confirmable", "version", "unit", "interface"}, []string{"state", "confirmable"})
+	f, err := v.Fields("", []string{"state", "confirmable", "version", "unit", "interface", "memory"}, []string{"state", "confirmable"})
 	if err != nil {
 		return object{}, errCore
 	}
-	o := object{State: text(f, "state"), Version: text(f, "version"), Unit: text(f, "unit")}
+	o := object{State: text(f, "state"), Version: text(f, "version"), Unit: text(f, "unit"), Memory: text(f, "memory")}
 	if !objectStates[o.State] {
 		return object{}, errCore
 	}
@@ -97,6 +97,9 @@ func page(ctx context.Context, x *sdk.Exchange) ([]sdk.Element, error) {
 	}
 	if reUnitWord.MatchString(o.Unit) {
 		rows = append(rows, sdk.Row{LabelKey: "plg.containers.row.service", ValueKey: "plg.containers.service." + o.Unit})
+	}
+	if o.State == "managed" && (o.Memory == "on" || o.Memory == "off" || o.Memory == "restart") {
+		rows = append(rows, sdk.Row{LabelKey: "plg.containers.row.memory", ValueKey: "plg.containers.memory." + o.Memory})
 	}
 	if len(rows) > 0 {
 		out = append(out, sdk.KeyValue(rows...))

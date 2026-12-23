@@ -110,6 +110,9 @@ func (a *pluginsAPI) packageAudit(user, plugin, cid string, action brokerclient.
 		if action == brokerclient.PackageRemoveAction || action == brokerclient.PackagePurgeAction {
 			e.Action = removed
 		}
+		if action == brokerclient.PackageMemoryAction && plugin == "containers" {
+			e.Action = audit.EngineMemory
+		}
 	}
 	a.cfg.audit.Record(e)
 }
@@ -136,7 +139,7 @@ func (a *pluginsAPI) packageStart(w http.ResponseWriter, r *http.Request, s *aut
 		valid = body.Plan == "" && isPreflight(body.Preflight)
 	case brokerclient.PackageInstallAction:
 		valid = isPreflight(body.Plan) && isPreflight(body.Preflight)
-	case brokerclient.PackageRemoveAction, brokerclient.PackagePurgeAction:
+	case brokerclient.PackageRemoveAction, brokerclient.PackagePurgeAction, brokerclient.PackageMemoryAction:
 		valid = body.Plan == "" && isPreflight(body.Preflight)
 	}
 	if !valid {

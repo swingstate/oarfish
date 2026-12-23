@@ -21,5 +21,9 @@
   "plg.containers.drifted.text": "Podman ist nicht mehr so, wie Oarfish es eingerichtet hat. Oarfish ändert nichts daran.",
   "plg.containers.unknown.text": "Ob eine Container-Engine installiert ist, lässt sich gerade nicht prüfen. Lade die Seite in einer Minute neu.",
   "plg.containers.unreadable.title": "Zustand nicht lesbar",
-  "plg.containers.unreadable.text": "Oarfish konnte den Zustand der Container-Engine nicht lesen. Lade die Seite in einer Minute neu."
+  "plg.containers.unreadable.text": "Oarfish konnte den Zustand der Container-Engine nicht lesen. Lade die Seite in einer Minute neu.",
+  "plg.containers.row.memory": "Speichergrenzen",
+  "plg.containers.memory.on": "An",
+  "plg.containers.memory.off": "Aus",
+  "plg.containers.memory.restart": "An nach dem nächsten Neustart"
 }

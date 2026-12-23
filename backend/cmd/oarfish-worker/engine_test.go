@@ -304,3 +304,43 @@ func TestEngineRequest(t *testing.T) {
 		}
 	}
 }
+
+func TestEngineMemorySwitch(t *testing.T) {
+	const line = "console=serial0,115200 root=PARTUUID=1 rootwait cgroup_disable=memory"
+	setup := func(f *engineFake, cmd string) {
+		f.write("var/lib/dpkg/status", engineStatusPodman)
+		f.write("boot/firmware/cmdline.txt", cmd)
+		f.write("sys/fs/cgroup/cgroup.controllers", "cpuset cpu io pids\n")
+	}
+	f := newEngineFake(t)
+	setup(f, line+"\n")
+	if got := f.h.engineMemorySwitch(context.Background(), podmanManaged); got != refusalNone {
+		t.Fatalf("%q", got)
+	}
+	data, _ := os.ReadFile(filepath.Join(f.root, "boot/firmware/cmdline.txt"))
+	if string(data) != line+" "+cmdlineTokens+"\n" {
+		t.Errorf("file %q", data)
+	}
+	if b, _ := os.ReadFile(filepath.Join(f.root, "boot/firmware/cmdline.txt.oarfish-backup")); string(b) != line+"\n" {
+		t.Errorf("backup %q", b)
+	}
+	if got := f.h.engineMemorySwitch(context.Background(), podmanManaged); got != refusalAlreadyInState {
+		t.Errorf("twice: %q", got)
+	}
+	g := newEngineFake(t)
+	setup(g, line+"\n")
+	g.write("sys/fs/cgroup/cgroup.controllers", "cpuset memory pids\n")
+	if got := g.h.engineMemorySwitch(context.Background(), podmanManaged); got != refusalAlreadyInState {
+		t.Errorf("controller: %q", got)
+	}
+	h := newEngineFake(t)
+	setup(h, "a\nb\n")
+	if got := h.h.engineMemorySwitch(context.Background(), podmanManaged); got != refusalHostUnknown {
+		t.Errorf("two lines: %q", got)
+	}
+	k := newEngineFake(t)
+	setup(k, line+"\n")
+	if got := k.h.engineMemorySwitch(context.Background(), preflightID("package", "podman", "foreign")); got != refusalHostChanged {
+		t.Errorf("changed: %q", got)
+	}
+}

@@ -263,3 +263,12 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 | Docker | The software table also names `docker` and `containerd` (units, programs, sockets, interfaces, state folders) so that the host inventory sees them (C2). Nothing acts on them yet. |
 
 **Checked (class C, jsdom and Go tests with fake programs):** the plan, the installation and the removal against a fake system with the refusals of C3, the request forms, the ledger, the capabilities, the routing of the engine operations in the host object source, the plugin's page in both languages. **Spike (class D):** A2. **Not checked:** an installation and a removal through the page on a real card (done in the device test of this step, see the pull request), the memory switch, Docker.
+
+## Amendment A4 (G10.2): the memory switch as built
+
+- **Operation.** `containers.memory_switch_on`, class `packages`, risk High, proof administration mode, member `engine` (`podman`) and `preflight` as for a removal; it is held only for an engine the ledger holds as managed. Capability `package.install:podman` (it configures the engine Oarfish installed; no new capability word). Catalogue version 11, worker version 11. Phases `checking`, `writing`, `verifying`.
+- **What it does.** On Raspberry Pi OS the kernel starts with `cgroup_disable=memory`, so a container cannot get a memory limit. The worker adds the two fixed words `cgroup_enable=memory cgroup_memory=1` to the one line of `cmdline.txt` (under `/boot/firmware` or `/boot`), keeps a copy beside it once (`cmdline.txt.oarfish-backup`), replaces the file in one step and reads it back. It refuses a file that is not exactly one line, refuses when the controller is already there or the words are already written (`already_in_state`), and writes nothing else.
+- **Restart.** The operation does not restart the hardware. The dialog says that the limits work after the next restart; the person restarts with the existing restart control.
+- **State.** The host object of a managed engine carries `memory`: `on` (the kernel offers the controller), `restart` (the words are written, the controller is not yet there), `off` (the boot line turns it off, the switch is offered) or nothing (not known; Ubuntu on a Pi 5 needs no switch). The page shows it as one row. The audit gains `engine_memory_on`.
+- **Not done here.** The memory limit of a container itself is G10.3.
+

@@ -239,7 +239,7 @@ func capabilityOf(r request) string {
 		return capPackageInstall
 	case opTailscaleRemove, opTailscalePurge:
 		return capPackageRemove
-	case opEnginePlan, opEngineInstall:
+	case opEnginePlan, opEngineInstall, opMemorySwitch:
 		return "package.install:" + r.Engine
 	case opEngineRemove:
 		return "package.remove:" + r.Engine

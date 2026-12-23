@@ -95,6 +95,7 @@ var opKeys = map[string][]string{
 	opEnginePlan:    {"v", "op", "correlation_id", "grant", "plugin", "engine"},
 	opEngineInstall: {"v", "op", "correlation_id", "grant", "plugin", "engine", "plan", "preflight"},
 	opEngineRemove:  {"v", "op", "correlation_id", "grant", "plugin", "engine", "preflight"},
+	opMemorySwitch:  {"v", "op", "correlation_id", "grant", "plugin", "engine", "preflight"},
 
 	// The control operations have no argument (ADR 0016 T2).
 	opTailscaleLogin:  {"v", "op", "correlation_id", "grant", "plugin"},

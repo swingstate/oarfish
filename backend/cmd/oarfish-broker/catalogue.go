@@ -14,7 +14,7 @@ import (
 // The version of the catalogue is raised by hand with every change of the
 // table. The worker program has its own constant of the same number and
 // answers it in the probe, so a set whose broker and worker disagree shows.
-const catalogueVersion = 10
+const catalogueVersion = 11
 
 // The classes of workers (S1). One worker per class runs at a time.
 const (
@@ -112,6 +112,7 @@ var catalogue = []catalogueOp{
 	{Name: opEnginePlan, Version: 1, Class: classPackages, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opEngineInstall, Version: 1, Class: classPackages, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opEngineRemove, Version: 1, Class: classPackages, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opMemorySwitch, Version: 1, Class: classPackages, Risk: riskHigh, Proof: proofAdmin},
 }
 
 // catalogueNames is the list of operation names that status answers.

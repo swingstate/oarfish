@@ -53,6 +53,10 @@ func offered(o host.Object, granted []string) []string {
 	if (o.State == host.HostForeign || o.State == host.HostInUse) && o.Install == host.InstallPackage && slices.Contains(granted, capControl) {
 		out = append(out, "adopt")
 	}
+	// The memory limits of a managed engine (ADR 0019 A4).
+	if o.Ref == host.RefPodman && o.State == host.HostManaged && o.Memory == "off" && slices.Contains(granted, "package.install:"+o.Ref) {
+		out = append(out, "memory")
+	}
 	// A complete removal is for Tailscale only: an engine has none (ADR 0019 C9).
 	if o.Ref == host.RefTailscale && hostobject.Purgeable(o) && slices.Contains(granted, "package.remove:"+o.Ref) {
 		out = append(out, "purge")

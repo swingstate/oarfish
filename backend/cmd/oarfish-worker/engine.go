@@ -365,3 +365,76 @@ func (h packageHost) engineRemove(ctx context.Context, preflight string) (refusa
 	}
 	return refusalNone, false
 }
+
+// ---- the memory switch ------------------------------------------------------
+
+// containers.memory_switch_on (ADR 0019 A1, C4): on Raspberry Pi OS the kernel
+// is started with cgroup_disable=memory, so a container cannot get a memory
+// limit. Two fixed tokens in cmdline.txt turn the controller on after the next
+// start. The file is one line; a copy of it is kept beside it; the new file
+// replaces the old one in one step. The start itself is the person's, by the
+// operation that exists for it.
+const (
+	cmdlineTokens = "cgroup_enable=memory cgroup_memory=1"
+	maxCmdline    = 4 << 10
+)
+
+var (
+	cmdlinePaths   = []string{"/boot/firmware/cmdline.txt", "/boot/cmdline.txt"}
+	cgroupControls = "/sys/fs/cgroup/cgroup.controllers"
+)
+
+// engineMemorySwitch adds the tokens and keeps a copy of the file. The preflight
+// id is that of the managed engine, as for a removal.
+func (h packageHost) engineMemorySwitch(ctx context.Context, preflight string) (refusal string) {
+	h.phase("checking")
+	release, ok := h.lockUpdate()
+	if !ok {
+		return refusalOSBusy
+	}
+	defer release()
+	if present, _, known := h.packageStateOf(engineRef); !known {
+		return refusalHostUnknown
+	} else if !present || preflightID("package", engineRef, "managed") != preflight {
+		return refusalHostChanged
+	}
+	// The controller is already there: nothing to do.
+	if data, err := readBounded(h.path(cgroupControls), 4<<10); err == nil && slices.Contains(strings.Fields(string(data)), "memory") {
+		return refusalAlreadyInState
+	}
+	path := ""
+	for _, p := range cmdlinePaths {
+		if _, err := os.Lstat(h.path(p)); err == nil {
+			path = h.path(p)
+			break
+		}
+	}
+	if path == "" {
+		return refusalHostUnknown
+	}
+	data, err := readBounded(path, maxCmdline)
+	line := strings.TrimRight(string(data), "\n")
+	if err != nil || line == "" || strings.ContainsAny(line, "\n\r\x00") {
+		return refusalHostUnknown
+	}
+	words := strings.Fields(line)
+	if slices.Contains(words, "cgroup_enable=memory") && slices.Contains(words, "cgroup_memory=1") {
+		return refusalAlreadyInState // written, waiting for a start
+	}
+	h.phase("writing")
+	backup := path + ".oarfish-backup"
+	if _, err := os.Lstat(backup); errors.Is(err, fs.ErrNotExist) {
+		if writeFile(backup, data) != nil {
+			return refusalHostUnknown
+		}
+	}
+	if writeFile(path, []byte(line+" "+cmdlineTokens+"\n")) != nil {
+		return refusalPartial
+	}
+	h.phase("verifying")
+	check, err := readBounded(path, maxCmdline)
+	if err != nil || strings.TrimRight(string(check), "\n") != line+" "+cmdlineTokens {
+		return refusalPartial
+	}
+	return refusalNone
+}

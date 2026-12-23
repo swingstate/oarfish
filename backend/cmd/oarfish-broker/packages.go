@@ -37,6 +37,8 @@ const (
 	opEnginePlan    = "containers.engine_plan"
 	opEngineInstall = "containers.engine_install"
 	opEngineRemove  = "containers.engine_remove"
+	// opMemorySwitch turns the memory controller on for the next start (A4).
+	opMemorySwitch = "containers.memory_switch_on"
 
 	capPackageInstall = "package.install:tailscale"
 	capPackageRemove  = "package.remove:tailscale"
@@ -66,7 +68,7 @@ func isPackageOp(op string) bool {
 }
 
 func isEngineOp(op string) bool {
-	return op == opEnginePlan || op == opEngineInstall || op == opEngineRemove
+	return op == opEnginePlan || op == opEngineInstall || op == opEngineRemove || op == opMemorySwitch
 }
 
 // isPlanOp: the operations that answer a plan.
@@ -106,6 +108,7 @@ var packageRefusals = map[string][]code{
 	opEngineInstall: {codePackageSourceUnknown, codeSourceUnreachable, codeNotEnoughSpace, codeOSBusy,
 		codePackageInstallFailed, codePartial, codePlanChanged, codeHostForeignPresent, codeHostUnknown, codeHostChanged},
 	opEngineRemove: {codeOSBusy, codePartial, codeHostUnknown, codeHostChanged},
+	opMemorySwitch: {codeOSBusy, codePartial, codeHostUnknown, codeHostChanged, codeAlreadyInState},
 }
 
 // packagePhases are the steps of each operation in their order.
@@ -117,6 +120,7 @@ var packagePhases = map[string][]string{
 	opEnginePlan:       {"checking", "refreshing", "planning"},
 	opEngineInstall:    {"checking", "refreshing", "planning", "installing", "verifying"},
 	opEngineRemove:     {"checking", "removing", "verifying"},
+	opMemorySwitch:     {"checking", "writing", "verifying"},
 }
 
 // planPackage and packagePlan are what tailscale.plan answers.
@@ -415,6 +419,10 @@ func (b *broker) packageOp(c Caller, req request) answer {
 			return codeHostNotManaged
 		case req.Op == opTailscalePurge:
 			return "" // foreign, in use or managed; the worker checks the facts
+		case req.Op == opMemorySwitch && (i < 0 || entries[i].State != string(hostManaged)):
+			return codeHostNotManaged
+		case req.Op == opMemorySwitch:
+			return ""
 		case req.Op != opTailscaleRemove && req.Op != opEngineRemove && i >= 0:
 			return codeAlreadyInState
 		}

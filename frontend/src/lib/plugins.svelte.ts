@@ -308,6 +308,8 @@ export interface HostObject {
   state: string;
   version?: string;
   unit?: string;
+  /** Memory limits of a container engine: on, off, restart. */
+  memory?: string;
   confirmable: boolean;
   /** The id of the facts shown; the confirmation sends it back. */
   preflight: string;
@@ -374,7 +376,7 @@ export interface PackageOperation {
 /** Starts a plan, an installation or a removal; it needs the administration mode. The value names the operation. */
 export async function startPackage(
   id: string,
-  action: 'plan' | 'install' | 'remove' | 'purge',
+  action: 'plan' | 'install' | 'remove' | 'purge' | 'memory',
   plan: string,
   preflight: string,
   fetchFn: typeof fetch = fetch,

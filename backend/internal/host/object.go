@@ -20,6 +20,10 @@ type Object struct {
 	Interface string `json:"interface,omitempty"`
 	// Confirmable: the person can confirm the use of this foreign object.
 	Confirmable bool `json:"confirmable"`
+	// Memory is the state of the memory limits of a container engine: "on",
+	// "off" (the kernel can be told to turn them on), "restart" (told, the next
+	// start turns them on) or "" (not asked, or not known).
+	Memory string `json:"memory,omitempty"`
 	// Preflight is the id of the facts shown (H4 rule 3).
 	Preflight string `json:"preflight"`
 }

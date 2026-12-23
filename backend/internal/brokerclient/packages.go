@@ -24,6 +24,7 @@ const (
 	opEnginePlan    = "containers.engine_plan"
 	opEngineInstall = "containers.engine_install"
 	opEngineRemove  = "containers.engine_remove"
+	opMemorySwitch  = "containers.memory_switch_on"
 	containersID    = "containers"
 )
 
@@ -72,6 +73,9 @@ const (
 	PackageRemoveAction  PackageAction = "remove"
 	// PackagePurgeAction removes a Tailscale completely, whoever set it up.
 	PackagePurgeAction PackageAction = "purge"
+	// PackageMemoryAction turns the memory controller on for a managed engine
+	// (ADR 0019 A4); it needs a start of the hardware to take effect.
+	PackageMemoryAction PackageAction = "memory"
 )
 
 // PlanPackage is one package of a plan.
@@ -166,6 +170,8 @@ func (c *Client) EnginePackage(ctx context.Context, engine string, action Packag
 		body.head, body.Plan, body.Preflight = head{protocolVersion, opEngineInstall, cid}, plan, preflight
 	case action == PackageRemoveAction && plan == "" && id(preflight):
 		body.head, body.Preflight = head{protocolVersion, opEngineRemove, cid}, preflight
+	case action == PackageMemoryAction && plan == "" && id(preflight):
+		body.head, body.Preflight = head{protocolVersion, opMemorySwitch, cid}, preflight
 	default:
 		return CodeInternal
 	}
@@ -231,9 +237,9 @@ func (c *Client) OperationStatus(ctx context.Context, operation, cid string) (Op
 }
 
 var (
-	operationNames = []string{opPackagePlan, opPackageInstall, opPackageRemove, opPackagePurge, opEnginePlan, opEngineInstall, opEngineRemove,
+	operationNames = []string{opPackagePlan, opPackageInstall, opPackageRemove, opPackagePurge, opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch,
 		"storage.mount", "storage.unmount", "storage.format", "storage.array_create", "storage.array_add", "storage.array_remove", "storage.tool_install"}
-	phaseWords = []string{"", "checking", "refreshing", "planning", "installing", "verifying", "removing",
+	phaseWords = []string{"", "checking", "refreshing", "planning", "installing", "verifying", "removing", "writing",
 		"mounting", "unmounting", "preparing", "formatting", "creating", "adding", "dissolving"}
 	packageName    = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]{0,63}$`)
 	packageVersion = regexp.MustCompile(`^[A-Za-z0-9.+:~-]{1,64}$`)

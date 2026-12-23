@@ -462,7 +462,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	switch op {
 	case opHostProbe:
 		keys = hostProbeKeys
-	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge, opEngineInstall, opEngineRemove,
+	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge, opEngineInstall, opEngineRemove, opMemorySwitch,
 		opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscaleShieldsDown, opTailscaleShieldsUp,
 		opFilesList, opFilesView, opFilesRead, opHostnameSet, opHostnameRevert:
 		keys = refusalKeys

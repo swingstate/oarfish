@@ -38,8 +38,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 10
-	workerVersion    = "worker-10"
+	catalogueVersion = 11
+	workerVersion    = "worker-11"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -61,6 +61,7 @@ const (
 	opEnginePlan    = "containers.engine_plan"
 	opEngineInstall = "containers.engine_install"
 	opEngineRemove  = "containers.engine_remove"
+	opMemorySwitch  = "containers.memory_switch_on"
 )
 
 const (
@@ -87,7 +88,8 @@ var operations = map[string]string{"worker.probe": "hostread", "host.probe": "ho
 	"tailscale.adopt": "tailscale", "tailscale.shields_down": "tailscale", "tailscale.shields_up": "tailscale", "tailscale.purge": "packages",
 	"tailscale.plan": "packages", "tailscale.install": "packages", "tailscale.remove": "packages",
 	opEnginePlan: "packages", opEngineInstall: "packages", opEngineRemove: "packages",
-	opFilesRoots: classFiles, opFilesList: classFiles, opFilesView: classFiles, opFilesRead: classTransfer,
+	opMemorySwitch: "packages",
+	opFilesRoots:   classFiles, opFilesList: classFiles, opFilesView: classFiles, opFilesRead: classTransfer,
 	opHostnameSet: classHostname, opHostnameRevert: classHostname,
 	opStorageDrives: classStorageRead, opStorageHealth: classStorageHealth, opStorageMount: classStorage, opStorageUnmount: classStorage,
 	opStorageFormat: classStorage, opStorageArrayCreate: classStorage, opStorageArrayAdd: classStorage, opStorageArrayRemove: classStorage,
@@ -139,7 +141,7 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case "tailscale.login_start", "tailscale.up", "tailscale.down", "tailscale.logout", "tailscale.shields_down", "tailscale.shields_up":
 		refusal := ts.control(req.Op, *req.Managed, req.Shields == shieldsDown)
 		res.Refusal = &refusal
-	case "tailscale.plan", "tailscale.install", "tailscale.remove", "tailscale.purge", opEnginePlan, opEngineInstall, opEngineRemove:
+	case "tailscale.plan", "tailscale.install", "tailscale.remove", "tailscale.purge", opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch:
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		runPackages(pkg, req, &res)
 	case opHostnameSet, opHostnameRevert:
@@ -221,6 +223,8 @@ func runPackages(h packageHost, req request, res *result) {
 		if refusal, failed = h.engineRemove(ctx, req.Preflight); failed {
 			res.Code = "failed"
 		}
+	case opMemorySwitch:
+		refusal = h.engineMemorySwitch(ctx, req.Preflight)
 	}
 	res.Refusal = &refusal
 }
@@ -379,7 +383,7 @@ func readRequest(path, cid string) (request, time.Time, error) {
 	case (r.Engine != "") != isEngineRequest(r.Op), r.Engine != "" && r.Engine != engineRef:
 		return request{}, time.Time{}, errNoRequest
 	case (r.Action != "") != probe, (r.Managed != nil) != (probe || control),
-		(r.Preflight != "") != (probe || r.Op == "tailscale.use" || r.Op == "tailscale.adopt" || r.Op == "tailscale.install" || r.Op == "tailscale.remove" || r.Op == "tailscale.purge" || r.Op == opEngineInstall || r.Op == opEngineRemove),
+		(r.Preflight != "") != (probe || r.Op == "tailscale.use" || r.Op == "tailscale.adopt" || r.Op == "tailscale.install" || r.Op == "tailscale.remove" || r.Op == "tailscale.purge" || r.Op == opEngineInstall || r.Op == opEngineRemove || r.Op == opMemorySwitch),
 		(r.Plan != "") != (r.Op == "tailscale.install" || r.Op == opEngineInstall):
 		return request{}, time.Time{}, errNoRequest
 	}
@@ -388,7 +392,7 @@ func readRequest(path, cid string) (request, time.Time, error) {
 
 // isEngineRequest: the operations that carry the member engine.
 func isEngineRequest(op string) bool {
-	return op == opEnginePlan || op == opEngineInstall || op == opEngineRemove
+	return op == opEnginePlan || op == opEngineInstall || op == opEngineRemove || op == opMemorySwitch
 }
 
 // strictMembers checks the top level of the request the way the broker's reader

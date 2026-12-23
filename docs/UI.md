@@ -1821,6 +1821,13 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pkgEngineAutostart` | Kein Hintergrunddienst. Container, die du später startest, kommen nach einem Neustart zurück. | No background service. Containers you start later come back after a restart. |
 | `pkgEngineRemoveText` | {object} wird entfernt. Die Programme verschwinden; Container, die gerade laufen, halten an. | {object} is removed. The programs go; containers that run now stop. |
 | `pkgEngineRemoveKeeps` | Der Benutzer für die Container, seine Abbilder und seine Daten bleiben auf der Hardware. | The user for the containers, its images and its data stay on the hardware. |
+| `pkgPhaseWriting` | Die Einstellung wird geschrieben … | Writing the setting … |
+| `pkgMemoryButton` | Speichergrenzen einschalten | Switch on memory limits |
+| `pkgMemoryTitle` | Speichergrenzen einschalten | Switch on memory limits |
+| `pkgMemoryText` | Diese Hardware startet ohne Speichergrenzen für Container. Oarfish fügt der Startzeile zwei Wörter hinzu und behält eine Kopie der Datei. | This hardware starts without memory limits for containers. Oarfish adds two words to the start line, and keeps a copy of the file. |
+| `pkgMemoryRestart` | Die Grenzen gelten nach dem nächsten Neustart der Hardware. | The limits work after the next restart of the hardware. |
+| `pkgMemoryConfirm` | Einschalten | Switch on |
+| `pkgMemoryDone` | Eingeschaltet. Die Grenzen gelten nach dem nächsten Neustart der Hardware. | Switched on. The limits work after the next restart of the hardware. |
 | `pkgNew` | {name} {version} (neu) | {name} {version} (new) |
 | `pkgUpgrade` | {name} {version} (Aktualisierung) | {name} {version} (upgrade) |
 | `pkgSizes` | {download} MB laden, {installed} MB belegen, {free} MB frei | {download} MB to download, {installed} MB used, {free} MB free |

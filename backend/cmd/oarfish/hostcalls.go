@@ -38,8 +38,12 @@ func hostCalls(objects *hostobject.Source, software func(plugin string) []string
 				if !ok {
 					return nil, pluginhost.CallBadRequest
 				}
-				return map[string]any{"state": o.State, "confirmable": o.Confirmable, "version": o.Version,
-					"unit": o.Unit, "interface": o.Interface}, ""
+				answer := map[string]any{"state": o.State, "confirmable": o.Confirmable, "version": o.Version,
+					"unit": o.Unit, "interface": o.Interface}
+				if o.Memory != "" {
+					answer["memory"] = o.Memory
+				}
+				return answer, ""
 			},
 		},
 		callTailscaleStatus: {
