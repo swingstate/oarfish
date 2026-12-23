@@ -373,7 +373,9 @@ func storageArgv(c workerClass) []string {
 // containersArgv is the vector of the class containers. The worker stays root to
 // read its request and starts the engine as the engine's user, so it needs
 // the two capabilities that change the user, which newuidmap needs too, and
-// no NoNewPrivileges, for newuidmap is set-user-id (spike of G10.1). The
+// no NoNewPrivileges, for newuidmap is set-user-id (spike of G10.1). No
+// ProtectHostname either: it blocks the call that names a container (device
+// test of G10.2). The
 // user's runtime folder and home are written; control groups belong to the
 // user's manager and namespaces are what a container is made of.
 func containersArgv(c workerClass) []string {
@@ -394,7 +396,6 @@ func containersArgv(c workerClass) []string {
 	p("ProtectHome=read-only")
 	p("ProtectKernelLogs=yes")
 	p("ProtectClock=yes")
-	p("ProtectHostname=yes")
 	p("RestrictRealtime=yes")
 	p("LockPersonality=yes")
 	p("RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK")

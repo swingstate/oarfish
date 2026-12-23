@@ -982,7 +982,7 @@ storage-tools
 
 ## Amendment A11: the worker class containers ([ADR 0019](0019-containers-plugin.md) A5)
 
-The broker runs `/usr/bin/systemd-run` for the class `containers` with the vector below. The worker stays root, reads its request and starts `/usr/bin/podman` as the user `oarfish-containers`. Unlike the other classes it has no `NoNewPrivileges` (`newuidmap` is set-user-id), keeps the two capabilities that change the user, writes the user's home and runtime folder, and may reach the network of the host, which a container's port needs.
+The broker runs `/usr/bin/systemd-run` for the class `containers` with the vector below. The worker stays root, reads its request and starts `/usr/bin/podman` as the user `oarfish-containers`. Unlike the other classes it has no `NoNewPrivileges` (`newuidmap` is set-user-id), keeps the two capabilities that change the user, writes the user's home and runtime folder, and may reach the network of the host, which a container's port needs. It has no `ProtectHostname` either: with it the start of a container fails (`sethostname: Operation not permitted`, device test).
 
 ```worker-argv containers
 --unit=oarfish-op-containers.service
@@ -999,7 +999,6 @@ The broker runs `/usr/bin/systemd-run` for the class `containers` with the vecto
 --property=ProtectHome=read-only
 --property=ProtectKernelLogs=yes
 --property=ProtectClock=yes
---property=ProtectHostname=yes
 --property=RestrictRealtime=yes
 --property=LockPersonality=yes
 --property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
