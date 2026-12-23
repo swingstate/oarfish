@@ -214,9 +214,15 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	deviceNameNow := &hostname.Current{}
 	collector.SetHostname(deviceNameNow.Name)
 	collector.SetInterfaceAddress(interfaceIPv4)
+	// Storage (ADR 0018, ST2): a page or an action starts a worker, nothing
+	// else does. An alert uses the last reading of the drives.
+	storage := server.NewStorageManager(server.StorageConfig{Broker: broker, NewID: newCorrelationID})
 	sampler := metrics.NewSampler(metrics.Config{
-		Collector:    collector,
-		AlertContext: func() metrics.AlertContext { return metrics.AlertContext{SupportTier: tier} },
+		Collector: collector,
+		AlertContext: func() metrics.AlertContext {
+			drives, at := storage.Warnings()
+			return metrics.AlertContext{SupportTier: tier, Drives: drives, DrivesAt: at}
+		},
 	})
 
 	// Reboot and shutdown (ADR 0011 B4 to B6, G7.5): the request goes to the
@@ -297,7 +303,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		ctlRef = ctl
 		srv = server.New(addr, server.NewHandler(web.Assets(),
 			server.WithDevice(dev), server.WithHost(inventory), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
-			server.WithServices(svc), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithFiles(fileSource),
+			server.WithServices(svc), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithFiles(fileSource), server.WithStorage(storage),
 			server.WithLAN(rt.Status), server.WithSettings(ctl), server.WithLANInfo(rt.Info),
 			server.WithTailnetInfo(func(r *http.Request) server.TailnetInfo {
 				return server.TailnetInfo{Reason: tailnet.Reason(r.Context()), Addresses: rt.TailnetAddresses()}

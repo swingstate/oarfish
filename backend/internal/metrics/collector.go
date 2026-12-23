@@ -106,6 +106,7 @@ type slowData struct {
 	sensors  []sensorRef
 	storage  []Storage
 	mounts   []OtherMount
+	arrays   []Array
 	ifaces   []ifaceStatic
 	governor *string
 	maxMHz   *float64
@@ -130,6 +131,7 @@ func (c *Collector) Collect(now time.Time) Snapshot {
 		Storage:       cloneStorage(c.slow.storage),
 		Network:       []NetworkInterface{},
 		Mounts:        cloneMounts(c.slow.mounts),
+		Arrays:        cloneArrays(c.slow.arrays),
 	}
 	snap.Hostname = c.hostname()
 	if data, err := source.ReadFile(c.fsys, pathUptime, limitSmall); err == nil {
@@ -285,6 +287,7 @@ func (c *Collector) refreshSlow() {
 		sensors:  discoverSensors(c.fsys),
 		storage:  storage,
 		mounts:   mounts,
+		arrays:   discoverArrays(c.fsys, storage),
 		ifaces:   discoverInterfaces(c.fsys),
 		governor: nil,
 		routing:  readRouting(c.fsys),
@@ -512,6 +515,67 @@ func (c *Collector) discoverStorage() ([]Storage, []OtherMount) {
 		out = out[:MaxMounts]
 	}
 	return out, others
+}
+
+// arrayWords are the words of array_state and sync_action that are shown.
+var (
+	arrayStates = map[string]bool{"clear": true, "inactive": true, "suspended": true, "readonly": true, "read-auto": true, "clean": true,
+		"active": true, "write-pending": true, "active-idle": true, "broken": true}
+	syncActions = map[string]bool{"resync": true, "recover": true, "check": true, "repair": true, "reshape": true}
+)
+
+// discoverArrays lists the arrays of the kernel: a device mdN with a state.
+func discoverArrays(fsys fs.FS, storage []Storage) []Array {
+	var out []Array
+	for _, name := range numbered(fsys, "sys/block", "md") {
+		word := func(file string) string {
+			data, err := source.ReadFile(fsys, "sys/block/"+name+"/md/"+file, limitSmall)
+			if err != nil {
+				return ""
+			}
+			return strings.TrimSpace(string(data))
+		}
+		a := Array{Name: name, State: word("array_state")}
+		if !arrayStates[a.State] || a.State == "clear" {
+			continue
+		}
+		if n, err := strconv.Atoi(word("degraded")); err == nil && n > 0 && n < 1000 {
+			a.Degraded = n
+		}
+		if s := word("sync_action"); syncActions[s] {
+			a.Sync = s
+			// "<done> / <all>" in sectors, or a word.
+			if done, all, ok := strings.Cut(word("sync_completed"), " / "); ok {
+				d, err1 := strconv.ParseUint(done, 10, 63)
+				n, err2 := strconv.ParseUint(all, 10, 63)
+				if err1 == nil && err2 == nil && n > 0 && d <= n {
+					p := round(float64(d)/float64(n)*100, 1)
+					a.SyncPercent = &p
+				}
+			}
+		}
+		for _, s := range storage {
+			if s.Disk == name {
+				a.Volume = s.MountPoint[strings.LastIndexByte(s.MountPoint, '/')+1:]
+				break
+			}
+		}
+		if out = append(out, a); len(out) == MaxArrays {
+			break
+		}
+	}
+	return out
+}
+
+func cloneArrays(in []Array) []Array {
+	out := append([]Array{}, in...)
+	for i := range out {
+		if p := out[i].SyncPercent; p != nil {
+			v := *p
+			out[i].SyncPercent = &v
+		}
+	}
+	return out
 }
 
 // bindMount reports whether a mount shows a directory inside its file system

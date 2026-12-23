@@ -99,6 +99,7 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 	ad := &adminAPI{authAPI: *a}
 	st := &settingsAPI{authAPI: *a, c: cfg.settings}
 	fi := &filesAPI{authAPI: *a, f: cfg.files}
+	sto := &storageAPI{authAPI: *a, m: cfg.storage}
 	pl := &pluginsAPI{authAPI: *a, h: cfg.plugins, objects: cfg.objects}
 	return map[string]route{
 		"/api/v1/session": {target: audit.TargetSession, endpoints: map[string]endpoint{
@@ -213,6 +214,19 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		// The card "Fernzugriff" of the page Netzwerk (contract 11.1).
 		"/api/v1/plugins/connectivity": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: pl.connectivity},
+		}},
+		"/api/v1/storage": {target: audit.TargetStorage, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: sto.get},
+		}},
+		"/api/v1/storage/health": {target: audit.TargetStorage, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: sto.healthOf},
+		}},
+		"/api/v1/storage/action": {target: audit.TargetStorage, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: sto.change},
+		}},
+		// The page asks again and again while a change runs: no use of the session.
+		"/api/v1/storage/operation": {target: audit.TargetStorage, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, handle: sto.step},
 		}},
 		// Files (ADR 0017 F-10): a path is in a body, never in an address.
 		"/api/v1/files": {target: audit.TargetFiles, endpoints: map[string]endpoint{

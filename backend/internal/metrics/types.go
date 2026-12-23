@@ -26,6 +26,8 @@ type Snapshot struct {
 	// store files on or rely on: memory, overlay and network file systems
 	// (task ST1, the page Speicher). The Dashboard does not show them.
 	Mounts []OtherMount `json:"mounts"`
+	// Arrays are the software mirrors and other arrays of the kernel (ST2).
+	Arrays []Array `json:"arrays"`
 }
 
 // CPU describes load, usage and frequency.
@@ -108,6 +110,20 @@ type OtherMount struct {
 	UsedBytes      *uint64  `json:"used_bytes"`
 	AvailableBytes *uint64  `json:"available_bytes"`
 	UsedPercent    *float64 `json:"used_percent"`
+}
+
+// Array is one array of the kernel (ADR 0018 ST-6), read from four files of
+// sysfs without a program. Volume is the last part of its mount point, "" when
+// it is not mounted.
+type Array struct {
+	Name     string `json:"name"` // the kernel name, md127
+	Volume   string `json:"volume"`
+	State    string `json:"state"`    // the kernel's array_state
+	Degraded int    `json:"degraded"` // missing members
+	// Sync is what the kernel copies or checks now: resync, recover, check,
+	// repair, "" when idle. SyncPercent is null when it is not known.
+	Sync        string   `json:"sync"`
+	SyncPercent *float64 `json:"sync_percent"`
 }
 
 // Network interface kinds.
@@ -212,7 +228,8 @@ type DNSServer struct {
 // Limits that keep a snapshot, and the work to build it, small.
 const (
 	MaxSensors    = 16
-	MaxMounts     = 8
+	MaxMounts     = 16
+	MaxArrays     = 8
 	MaxOther      = 8 // other mounts (task ST1)
 	MaxInterfaces = 8
 	MaxAddresses  = 4 // per interface and family

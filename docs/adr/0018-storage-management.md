@@ -80,7 +80,7 @@ The worker decides for every request anew, from the kernel's tables and not from
 | `storage.array_add` | `storage` | array id, one drive id, `erase` | **H** | administration mode, dialog |
 | `storage.array_remove` | `storage` | array id | **H** | administration mode, dialog |
 | `storage.health` | `storage-health` | none | L | session |
-| `storage.tool_install` | `packages` | `raid` or `smart` | M | administration mode |
+| `storage.tool_install` | `storage-tools` (A2) | `raid` or `smart` | M | administration mode |
 
 - **Ids:** a hash over the kernel name, the kernel's disk sequence number, the size and the state with its signatures. It is valid only as long as nothing changes. The worker computes it again; a difference is `drive_changed` and nothing is written. After opening the drive, the worker asks the kernel for the sequence number of the open device and compares once more.
 - **`erase`** must be true for a drive that is not `empty`; otherwise the answer is `drive_not_empty`. The page can therefore never erase data because it showed an old state.
@@ -136,7 +136,7 @@ FAT32 is not offered (4 GiB per file), NTFS neither (made for Windows; exFAT cov
 - **State without a program:** the service reads `array_state`, `degraded`, `sync_action` and `sync_completed` below `/sys/block/md*/md/`. These four file names join its allow-list.
 - **A drive fails:** alert `raid_degraded` (critical) on the Dashboard and on Speicher: "Array daten: ein Laufwerk fehlt." Next step: "Laufwerk ersetzen".
 - **Replacing:** `storage.array_add` takes failed or missing members out and adds the new drive, which must be at least as large as the array. It is refused while the mirror is complete.
-- **Restart with one drive:** the mirror has to start with the remaining drive and mount by itself. The system's own rules do that after a short wait (**Assumption**; the units for it are installed on the Ubuntu card).
+- **Restart with one drive:** the mirror has to start with the remaining drive and mount by itself. The system's own rules do that after a short wait (seen on both cards, A2).
 - **Dissolving:** unmount, remove the unit, stop the mirror, erase the marks on all members. All data is lost, and the dialog says so.
 - **The dialog says once:** "Ersetzt kein Backup."
 - **Later levels:** RAID 0, 5 and 10, as in the mockup, each with its own rules for size, failure and warning. The operation, the ids and the page are made for it; the level is chosen on the page as soon as there is more than one.
@@ -287,6 +287,44 @@ The samples do not prove that every block is zero. They and the missing signatur
 **Later the same day** the owner added: find and show drives with details, mount, format with a choice of sensible file systems and a sensible default, RAID 1 where it is technically possible, other levels later; SMART values, read by Oarfish itself or with a program that can be installed from the page; the page follows the mockup V3.1 and uses few words. The sections above hold this state.
 
 The specification has the texts of ST-10 since version 0.4.19. ADR 0014 points here (A10).
+
+## Amendment A2: ST2 as implemented
+
+**A2 (2026-12-22, 2026-12-23).** Class C unless said otherwise; nothing is Verified.
+
+- **Operations.** As ST-4, catalogue version 9, worker classes as ST-7 (ADR 0014 A11). A change with two runs (format, create, add) goes to its second run when someone asks for its state; the service asks every 3 s until the end, so a closed page does not stop it.
+- **Routes of the service.** `GET /api/v1/storage`, `GET /api/v1/storage/health` (kept for 10 minutes, `fresh=1` asks again), `POST /api/v1/storage/action`, `GET /api/v1/storage/operation`. The look needs a session, a change also the administration mode.
+- **Audit.** Actions and results as ADR 0009 A14. The count of drives, the file system and the level of ST-8 are not recorded: the audit entry has no free field, and the action says what was done.
+- **Temperature.** It comes with the health reading, not with the live data: the sensor files do not name their drive in a form the page could match.
+- **"SMART auffällig"** instead of "SMART Warnung": the word list of the page has no "Warnung".
+- **Unmounting** has no dialog. It loses nothing and can be taken back with "Einhängen".
+
+**What the spike showed (class D, 2026-12-22 and 2026-12-23).** Raspberry Pi Zero 2 W with Raspberry Pi OS (kernel 6.18, systemd 257) and Raspberry Pi 5 with Ubuntu 26.04 (kernel 7.0, systemd 259). The broker and the worker ran as built, with the image files as the only drives they could change, in a state folder and under unit names of their own, and without the check of the grant. The real drives were read only.
+
+| Question | Raspberry Pi OS card | Ubuntu card |
+|---|---|---|
+| A look at the drives | 1.8 s, the first one | 0.2 s, the first one |
+| Device rule: another drive, the SD card and the NVMe drives, also for reading | refused | refused |
+| Format and mount ext4 | 9.8 s, of it 7 s for two reloads of systemd; now one reload (6.4 s) | 3.1 s (2.1 s) |
+| Other file systems | exFAT; existing FAT32 and NTFS mounted | exFAT, Btrfs, XFS; existing FAT32 and NTFS mounted |
+| Unmount with an open file | `volume_in_use` | `volume_in_use` |
+| Mirror: create, lose a member, replace it, dissolve it | works, the data stayed until the last step | the same |
+| Start with one member and one single drive missing | the mirror and the drive that is there are mounted, the service runs | the same; the system's rule starts the mirror 30 s after its member appeared |
+| Health of the drives | no such drive | both NVMe drives answered in 0.2 s |
+| Install `mdadm` with `storage.tool_install` | works in the class `storage-tools` | was installed already |
+
+What it changed:
+
+- **Rights of `storage`:** `mdadm` needs its folder `/run/mdadm` and `CAP_MKNOD`. Without the capability it cannot open the new mirror.
+- **Class `storage-tools`** (ADR 0014 A11.4) in place of `packages`: installing `mdadm` has the system build its start image anew, and under `packages` that failed. The new class also has more tasks: with 16 its scripts could not fork.
+- **One reload of systemd** for each change in place of two. A mount first waits, for 10 s at most, until the system has made the link by UUID; before, a link that never came cost 90 s.
+
+What to know:
+
+- **After a restart** the mirror has another kernel number (`md127`). Nothing depends on it: ids and the list of volumes use the UUID.
+- **A missing drive** leaves one job of systemd waiting for 90 s. It delays neither the sign-in nor the service; until then the system calls itself "starting".
+- **NTFS:** the kernel gives the top folder of a mounted NTFS drive the mode 0777, whatever the mount says. Each local account can write there. FAT32 and exFAT follow the mount options (0755).
+- **Not checked:** real drives (stop point 3), an exFAT stick on Windows or macOS, the memory of the worker on the Zero 2 W, SATA and USB with `smartctl`, and with them the need for `CAP_SYS_RAWIO`.
 
 ## Sources read on 2026-12-22
 

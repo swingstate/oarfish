@@ -278,6 +278,9 @@ var metricsReadAllowList = []*regexp.Regexp{
 	// uevent (it can carry a partition label).
 	regexp.MustCompile(`^sys/dev/block/[0-9]{1,6}:[0-9]{1,8}$`),
 	regexp.MustCompile(`^sys/block/[A-Za-z0-9_-]{1,32}/removable$`),
+	// ST2 (ADR 0018 ST-6): which arrays there are, and four files of each.
+	regexp.MustCompile(`^sys/block$`),
+	regexp.MustCompile(`^sys/block/md[0-9]{1,7}/md/(array_state|degraded|sync_action|sync_completed)$`),
 }
 
 func metricsAllowed(name string) bool {

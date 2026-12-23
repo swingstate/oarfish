@@ -41,7 +41,7 @@ const (
 	// binary, changed by hand with the code, and never the release version or
 	// the commit: the broker's bytes must not depend on either (D-C80 applied
 	// to the broker, D-C89).
-	buildID = "broker-5"
+	buildID = "broker-6"
 
 	// softMemoryLimit is the Go runtime's soft limit (B8). MemoryMax= of the
 	// unit is not enforced where the memory controller is absent (ADR 0010
@@ -109,6 +109,9 @@ type options struct {
 	// controlWait is how long login_start, up, down and logout wait: they
 	// read the state, act and, for the login, read again.
 	controlWait time.Duration
+	// storageTurn is how long a look at the drives waits for the one before.
+	storageTurn time.Duration
+	sysBlock    string        // /sys/block
 	pollEvery   time.Duration // the interval of the polls while it waits
 
 	// The plugin system (G8.2).
@@ -156,6 +159,8 @@ func productionOptions() options {
 		recordMax:       recordMaxSize,
 		probeWait:       probeWait,
 		controlWait:     controlWait,
+		storageTurn:     5 * time.Second,
+		sysBlock:        "/sys/block",
 		pollEvery:       pollEvery,
 		noPluginsPath:   noPluginsPath,
 		vendorPrograms:  []string{tailscaleProgram, tailscaleDaemon},

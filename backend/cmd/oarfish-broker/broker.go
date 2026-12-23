@@ -46,6 +46,8 @@ type broker struct {
 	// the ledger (G8.2).
 	pluginMu sync.Mutex
 	ledgerMu sync.Mutex
+	// storageMu guards storage-operation.json and storage-volumes.json (ST2).
+	storageMu sync.Mutex
 }
 
 func newBroker(o options, uid uint32, j *journal) *broker {
@@ -98,6 +100,8 @@ func (b *broker) respond(c Caller, line []byte) []byte {
 		a = b.filesOp(c, req) // writes its own lines of the record
 	case isHostnameOp(req.Op):
 		a = b.hostnameOp(c, req) // writes its own lines of the record
+	case isStorageOp(req.Op):
+		a = b.storageOp(c, req) // writes its own lines of the record
 	case isWorkerOp(req.Op):
 		a = b.workerOp(c, req) // writes its own lines of the record
 	}
@@ -533,8 +537,9 @@ func (b *broker) powerOp(c Caller, req request) answer {
 		return answer{Code: codeBusy}
 	}
 	defer b.end()
-	// No restart while a package operation runs: dpkg would be cut off.
-	if b.packageRunning() {
+	// No restart while a package operation runs: dpkg would be cut off. The
+	// same for a change of storage.
+	if b.packageRunning() || b.storageRunning() {
 		return answer{Code: codeBusy}
 	}
 	lock, ok := checkUpdate(b.o.updateDir)

@@ -210,6 +210,8 @@ func apiTarget(path string) audit.Target {
 		"/api/v1/plugins/object", "/api/v1/plugins/use", "/api/v1/plugins/package", "/api/v1/plugins/operation",
 		"/api/v1/plugins/control", "/api/v1/plugins/connectivity":
 		return audit.TargetPlugins
+	case "/api/v1/storage", "/api/v1/storage/health", "/api/v1/storage/action", "/api/v1/storage/operation":
+		return audit.TargetStorage
 	case "/api/v1/files", "/api/v1/files/roots", "/api/v1/files/list", "/api/v1/files/view", "/api/v1/files/download", filesDownloadPath:
 		return audit.TargetFiles
 	}
