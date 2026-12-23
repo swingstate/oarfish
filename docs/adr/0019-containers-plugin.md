@@ -1,6 +1,6 @@
 # ADR 0019: Containers plugin design: rootless Podman for deploy, root engines only shown and controlled
 
-- Status: Proposed (design stop G10.0, 2026-12-23)
+- Status: **Accepted** (2026-12-23, the owner answered the open questions in chat; D-C140, [amendment A1](#amendment-a1-owner-decisions)). Nothing of it is built and nothing is Verified.
 - Requirements: ORB-CNT-001 to -011, ORB-GEN-005, ORB-NET-005, ORB-SEC-007 and -012, ORB-NFR-002, -016, -017, UC-06, UC-07, AT-016, AT-017, risk R-09
 - Related: D-C75, D-C120, ADR 0014, ADR 0015, ADR 0016
 
@@ -202,3 +202,24 @@ Specification 6.9: none needed. 14.2 and D-08: name Podman (G10.4). ADR 0014: tw
 | No publisher signature is checked by default for the template image | G10.3 |
 | Published ports on all addresses behave with ufw and the tailnet as described | G10.3 |
 | Docker and root Podman lifecycle by CLI works as described | G10.2 |
+
+## Amendment A1: owner decisions
+
+The owner answered the seven open questions on 2026-12-23 (D-C140). Where this amendment and the text above differ, this amendment holds.
+
+| Question | Decision |
+|---|---|
+| D-DRAFT-G10-01 | **Changed.** For the MVP Oarfish installs Podman. Installing Docker is required too, **after the MVP**, and the MVP must be prepared for it. |
+| D-DRAFT-G10-02 | As recommended: an existing Docker is read, started and stopped in the MVP. |
+| D-DRAFT-G10-03 | As recommended: no takeover of a foreign engine. |
+| D-DRAFT-G10-04 | As recommended (a): Oarfish offers the memory switch, with a dialog and a restart. |
+| D-DRAFT-G10-05 | As recommended: a small web server first. |
+| D-DRAFT-G10-06 | As recommended: reachable in the home network, named in the dialog. |
+| D-DRAFT-G10-07 | **Changed.** 5 MB and 2 GB are the defaults; both are configurable on a separate settings subpage under "Apps" (specification 7.2). |
+
+**What this changes in the design.**
+
+- **Prepared for Docker (C3, C4).** The package table, the ledger, the capabilities (`package.install:<engine>`, `package.remove:<engine>`) and the operations `containers.engine_plan`, `.engine_install` and `.engine_remove` are keyed by an engine id, a closed enum, from G10.1 on. The MVP table holds the entry `podman` only; a request for another id is refused. The entry `docker` (vendor source with a compiled-in key, as ADR 0016 T1) and what Oarfish may do with a Docker it installed, deploy included, get their own design stop after the MVP. Until then the rule "never deploy into a root engine" holds.
+- **Limits are settings (C6, C7).** Log size per container: 1, 5, 10 or 50 MB (default 5). Minimum free space for a deploy: 1, 2, 5 or 10 GB (default 2). Both are closed lists, changed at level Change, carried in the plan and checked by the worker. A changed log size applies to containers deployed afterwards.
+- **Page (C5).** The plugin's page is "Apps" with a settings subpage.
+- **Memory switch (C4).** `containers.memory_switch_on` is part of the build (G10.1), Raspberry Pi OS adapter only, level Extra.
