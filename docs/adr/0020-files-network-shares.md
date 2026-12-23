@@ -78,7 +78,7 @@ Labels as in ADR 0015: **Fact**, **Device observation**, **Estimate**, **Assumpt
 
 ## N-5. A hanging share must not hang anything else
 
-- **Assumption (spike):** `stat` of the automount point does not trigger the mount and does not block; a listing of `/mnt` therefore stays fast with a server down. The spike checks this on both cards with a server that drops packets.
+- **Checked on the Raspberry Pi Zero 2 W (see "Spike results"):** `stat` of the automount point does not trigger the mount and a listing of `/mnt` stays fast with the share unmounted. **It does not hold for a share that is already mounted when the server goes silent:** `stat` of the mount point then waits about 52 s. Hence rule 1 of the spike results: workers do not touch a share that the broker has not found reachable.
 - The write and read workers have a time limit of the unit (20 s for a listing). A process waiting in the kernel for a dead server cannot be killed before the soft limit of the mount; **the limit `soft` plus `x-systemd.mount-timeout`** bounds that time. The class of the reader answers `busy` in the meantime, as A2 does.
 - The broker never reads the mount table by entering a share; it reads `/proc/self/mountinfo` only.
 - The page shows the state of a share from the unit's state, not by touching the share.
@@ -142,3 +142,23 @@ SFTP, WebDAV, FTP and cloud storage; browsing the network for shares (mDNS or Ne
 | D-DRAFT-F4-02 | SMB and NFS |
 | D-DRAFT-F4-03 | The password is stored (root-only file, never shown again) |
 | D-DRAFT-F4-04 | Still open, not blocking: which real share (NAS or computer) serves for the test on the two cards; the owner names it when the spike starts |
+
+## Spike results, step 1 (class T, 2026-12-23)
+
+A Samba server on the Raspberry Pi 5 (Ubuntu 26.04) with a test share, mounted from the Raspberry Pi Zero 2 W (Raspberry Pi OS, `cifs-utils` already installed) by hand and by a mount unit with an automount unit, over the home network. Test data only; the server accepts the home network only. The kernels of both cards have the `cifs` and `nfs` modules (Pi 5: files in the module folder; Pi Zero: `cifs` loaded after the first mount, `nfs` module present). Not yet tried: NFS, and a mount at boot.
+
+| Check | Result |
+|---|---|
+| SMB version | 3.1.1 negotiated without any version option; files 0644 and folders 0755 as set; `nodev`, `nosuid`, `noexec` shown in the mount table |
+| Transfer, Pi Zero | 50 MB written in about 10 s, read in about 1.6 s, same hash both ways |
+| Unit with automount | The first access mounts in about 0.2 s. `stat` of the mount point and a listing of `/mnt` take about 12 ms and **do not start the mount** (assumption of N-5 confirmed for the unmounted state) |
+| Server process stopped (port closed) | Access to the share fails in about 0.1 s; `stat` and the listing of `/mnt` stay at 12 ms; the mount unit shows `failed` |
+| Server silent (packets dropped), share **not yet mounted** | The first access fails after about 5 s; nothing else is blocked |
+| **Share mounted, then the server goes silent** | **The assumption of N-5 does not hold here.** `stat` of the mount point blocked for about 52 s (then `Host is down`) and a listing inside the share for about 44 s, although the mount has `soft` and `echo_interval=10`. A listing of `/mnt` with no `stat` of the entries stayed at 18 ms; reading the mount table and `df /` were not affected |
+
+**What follows (proposals for the build):**
+
+1. The reader and write workers never `stat`, open or list a share without the broker first saying that it is reachable. The broker decides this by a short connection attempt to the share's address and port (2 s limit), not by touching the share. An unreachable share shows as "nicht erreichbar" and its folder is not opened.
+2. The listing of `/mnt` takes the type of an entry from the directory read and from the mount table, and does not `stat` a mount point that belongs to a share.
+3. Shorter limits are worth measuring in the spike F3.2: `echo_interval=5`, a smaller `x-systemd.idle-timeout`, and an unmount by the broker (lazy) when the check of point 1 fails twice; with an open file the share stays, as in ADR 0018.
+4. The time limit of the reader class (20 s) cannot end a process that waits in the kernel; point 1 is therefore a rule of the design, not an optimisation.
