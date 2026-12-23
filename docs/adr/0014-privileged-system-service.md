@@ -784,3 +784,198 @@ Alternatives: *the broker runs `hostnamectl` itself* (a second program in the br
 - **S1:** three worker classes come with ST2, `storage-read`, `storage-health` and `storage`. For `storage` the broker adds one `DeviceAllow=` line for each chosen drive, made from a kernel name that the broker found itself; no text of a request reaches the argument list.
 - **S3:** formatting and every change of a mirror are level "Extra"; mounting and unmounting are level "Change".
 - **S4, S7:** `storage.drives` replaces the planned `storage.mounts`. The open point of SF1 (a real partition under a path that the sandbox hides) is answered with it.
+
+## Amendment A11: the classes of storage (ST2)
+
+**A11 (ST2, 2026-12-22).** The decisions are in [ADR 0018](0018-storage-management.md) (ST-4, ST-7). Catalogue 9, `worker-9`, `broker-6`; the build needs a new component set.
+
+**A11.1 `storage-read`** carries `storage.drives`. No capability, no network, block devices to read only.
+
+```worker-argv storage-read
+--unit=oarfish-op-storage-read.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=read-only
+--property=PrivateTmp=yes
+--property=DevicePolicy=closed
+--property=DeviceAllow=block-* r
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=128M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+storage-read
+```
+
+**A11.2 `storage-health`** carries `storage.health`. The two capabilities are what the kernel asks for a request to a drive.
+
+```worker-argv storage-health
+--unit=oarfish-op-storage-health.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SYS_RAWIO
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=read-only
+--property=PrivateTmp=yes
+--property=DevicePolicy=closed
+--property=DeviceAllow=block-* r
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=64M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+storage-health
+```
+
+**A11.3 `storage`** carries the changes. The broker puts one line per chosen device before the last three lines, `--property=DeviceAllow=/dev/<name> r` or `rw`, and for a new mirror `--property=DeviceAllow=/dev/block/9:<number> rwm`. The names come from its own look at the drives and pass one fixed pattern (`deviceRule`); a start without such a line is refused.
+
+```worker-argv storage
+--unit=oarfish-op-storage.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=CAP_SYS_ADMIN CAP_CHOWN CAP_MKNOD
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=read-only
+--property=PrivateTmp=yes
+--property=DevicePolicy=closed
+--property=PrivateNetwork=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ReadWritePaths=/etc/systemd/system
+--property=ReadWritePaths=/mnt
+--property=ReadWritePaths=-/run/mdadm
+--property=RuntimeDirectory=mdadm
+--property=RuntimeDirectoryPreserve=yes
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=256M
+--property=RuntimeMaxSec=3600
+--
+/opt/oarfish/components/active/oarfish-worker
+storage
+```
+
+Two lines of the other classes are missing on purpose. `ProtectHome=yes` would hide a drive that is mounted below `/home` from the look at the mount table; `read-only` keeps it visible. `ProtectKernelModules=yes` hides the list of file systems the kernel can load. In `storage`, `ProtectKernelTunables=yes` is missing too, because `mdadm` makes a mirror through `/sys`.
+
+In `storage`, `RuntimeDirectory=mdadm` makes the folder in which `mdadm` keeps udev away while it works; it stays afterwards, because the system's own watcher uses it too. `CAP_MKNOD` is needed for the node of a new mirror; the device rule allows it for that one number only (both class D, both cards).
+
+**A11.4 `storage-tools`** carries `storage.tool_install`. It installs one of two packages compiled in, `mdadm` or `smartmontools`, from the sources the system has, without recommended packages, and only when the simulation removes and upgrades nothing.
+
+The package `mdadm` has the system build its start image anew. Under the vector of `packages` that ended with an error on Raspberry Pi OS and left `initramfs-tools` half configured (the old image stayed). So this class sees the kernel's modules, may read block devices, may copy a program with its set-user-id bit, writes files that are readable for all, and may have 256 tasks: with 16 the scripts of the image could not fork. An image built with this vector has the same files, modes, owners and sizes as one the system built itself (class D, both cards, 2026-12-22).
+
+```worker-argv storage-tools
+--unit=oarfish-op-storage-tools.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0022
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=ProtectHome=read-only
+--property=PrivateTmp=yes
+--property=DevicePolicy=closed
+--property=DeviceAllow=block-* r
+--property=ProtectKernelLogs=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=LockPersonality=yes
+--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=256
+--property=MemoryMax=512M
+--property=RuntimeMaxSec=3600
+--
+/opt/oarfish/components/active/oarfish-worker
+storage-tools
+```

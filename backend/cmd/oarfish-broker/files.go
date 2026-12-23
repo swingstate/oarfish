@@ -185,7 +185,7 @@ func (b *broker) filesOp(c Caller, req request) answer {
 		return refuse(codeBusy)
 	}
 	// Only when the worker is free, so that a refusal as busy uses no slot.
-	if ok, wait := b.takeFilesSlot(req.Op); !ok {
+	if ok, wait := b.takeNamedSlot(req.Op, filesRate[req.Op]); !ok {
 		return counted(answer{Code: codeRateLimited, RetryAfterS: wait})
 	}
 	b.closeTransfer(req)
@@ -235,8 +235,8 @@ func (b *broker) filesOp(c Caller, req request) answer {
 	return counted(answer{Code: codeAccepted})
 }
 
-// takeFilesSlot is the rate of one operation.
-func (b *broker) takeFilesSlot(op string) (ok bool, waitS int) {
+// takeNamedSlot is the rate of one reading operation, of files or storage.
+func (b *broker) takeNamedSlot(op string, most int) (ok bool, waitS int) {
 	b.mu.Lock()
 	w := b.files[op]
 	if w == nil {
@@ -247,7 +247,7 @@ func (b *broker) takeFilesSlot(op string) (ok bool, waitS int) {
 		b.files[op] = w
 	}
 	b.mu.Unlock()
-	return b.takeSlot(w, filesRate[op])
+	return b.takeSlot(w, most)
 }
 
 // keepFiles notes the request whose files the next request of the class removes;

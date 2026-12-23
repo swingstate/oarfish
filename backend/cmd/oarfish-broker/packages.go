@@ -364,7 +364,7 @@ func (b *broker) packageOp(c Caller, req request) answer {
 		return refuse(codeInternal)
 	}
 	b.pruneFiles()
-	if b.packageRunning() {
+	if b.packageRunning() || b.storageRunning() {
 		return refuse(codeOSBusy)
 	}
 	if running, ok := b.unitRunning(workerUnit(class.name)); !ok {
@@ -424,6 +424,9 @@ type operationState struct {
 func (b *broker) operationStatus(c Caller, req request) answer {
 	if ok, refusal := b.policy.Allow(c, Operation(req.Op), ""); !ok {
 		return answer{Code: refusal}
+	}
+	if a, ok := b.storageStatus(req.Operation); ok {
+		return a
 	}
 	b.packageRunning() // closes an ended one
 	b.opMu.Lock()

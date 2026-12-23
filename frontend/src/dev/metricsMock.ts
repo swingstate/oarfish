@@ -31,6 +31,7 @@ import {
   usbStick,
 } from '../lib/metrics.fixtures';
 import type { Alert, MetricsResponse, Routing, Snapshot } from '../lib/metrics';
+import { installStorageMock, storageScenario } from './storageMock';
 import { remoteAnswer, tunnelInterface, wiredWithoutLink, type RemoteScenario } from './remote.fixtures';
 
 /** A unique string: the production build is checked for it. */
@@ -144,9 +145,10 @@ function fakeEventSource(s: Scenario) {
 
 /** Replaces window.fetch and window.EventSource for these routes. Unknown scenario: nothing is replaced. */
 export function installMetricsMock(name: string): boolean {
-  const make = scenarios[name];
+  const drives = storageScenario(name);
+  const make = drives ? () => ({ routing: piRouting, device: piZero2W, snapshot: drives }) : scenarios[name];
   if (!make) return false;
-  const s = make();
+  const s: Scenario = make();
   const real = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -167,6 +169,7 @@ export function installMetricsMock(name: string): boolean {
     }
     return real(input, init);
   };
+  installStorageMock(name);
   window.EventSource = fakeEventSource(s) as unknown as typeof EventSource;
   console.info(`[${devMockMarker}] metrics scenario "${name}"`);
   return true;

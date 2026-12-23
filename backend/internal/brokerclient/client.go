@@ -238,9 +238,14 @@ func (c *Client) Power(ctx context.Context, op PowerOp, grant, correlationID str
 // replaces it: CodeInternal for an unusable answer, CodeUnavailable for no
 // answer at all.
 func (c *Client) exchange(ctx context.Context, deadline time.Duration, line []byte) ([]byte, Code) {
+	return c.exchangeUpTo(ctx, deadline, line, maxAnswer)
+}
+
+// exchangeUpTo is exchange for an answer of at most most bytes.
+func (c *Client) exchangeUpTo(ctx context.Context, deadline time.Duration, line []byte, most int) ([]byte, Code) {
 	ctx, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
-	raw, err := c.once(ctx, line)
+	raw, err := c.once(ctx, line, most)
 	if err != nil {
 		if errors.Is(err, errBadAnswer) {
 			return nil, CodeInternal
@@ -312,7 +317,7 @@ func validCorrelationID(s string) bool { return len(s) == 16 && isLowerHex(s) }
 
 var errBadAnswer = errors.New("unusable answer")
 
-func (c *Client) once(ctx context.Context, line []byte) ([]byte, error) {
+func (c *Client) once(ctx context.Context, line []byte, most int) ([]byte, error) {
 	conn, err := c.dial(ctx, c.socket)
 	if err != nil {
 		return nil, err
@@ -327,14 +332,14 @@ func (c *Client) once(ctx context.Context, line []byte) ([]byte, error) {
 	if _, err := conn.Write(line); err != nil {
 		return nil, err
 	}
-	raw, err := io.ReadAll(io.LimitReader(conn, maxAnswer+1))
+	raw, err := io.ReadAll(io.LimitReader(conn, int64(most)+1))
 	if err != nil {
 		return nil, err
 	}
 	if len(raw) == 0 {
 		return nil, io.ErrUnexpectedEOF // closed without an answer
 	}
-	if len(raw) > maxAnswer || raw[len(raw)-1] != '\n' || bytes.Count(raw, []byte("\n")) != 1 {
+	if len(raw) > most || raw[len(raw)-1] != '\n' || bytes.Count(raw, []byte("\n")) != 1 {
 		return nil, errBadAnswer
 	}
 	return raw[:len(raw)-1], nil

@@ -63,7 +63,7 @@ lint-backend:
 lint-frontend:
 	cd frontend && npm run check
 
-fuzz: ## Fuzz the os-release, device-tree, metrics, password-hash, device-cookie, update-helper request, broker request, service list, unit name, update service, release-verification, key-list, roots, settings, LAN address and certificate-memory parsers, the plugin manifest decoder, the plugin answer decoder, the plugin host's line and provider decoders, the plugin registry, the host ledger, the Tailscale status, the login address, the package simulation, the device name rule and its request and the host inventory's socket and package parsers (FUZZTIME=10s each)
+fuzz: ## Fuzz the os-release, device-tree, metrics, password-hash, device-cookie, update-helper request, broker request, service list, unit name, update service, release-verification, key-list, roots, settings, LAN address and certificate-memory parsers, the plugin manifest decoder, the plugin answer decoder, the plugin host's line and provider decoders, the plugin registry, the host ledger, the Tailscale status, the login address, the package simulation, the device name rule and its request, the look at the drives and their health and the host inventory's socket and package parsers (FUZZTIME=10s each)
 	cd backend && go test -run '^$$' -fuzz '^FuzzParseOSRelease$$' -fuzztime $(FUZZTIME) ./internal/platform/operating_system
 	cd backend && go test -run '^$$' -fuzz '^FuzzParseCompatible$$' -fuzztime $(FUZZTIME) ./internal/platform/hardware
 	@for f in FuzzParseStat FuzzParseMeminfo FuzzParseFibTrie FuzzParseInet6 FuzzParseMountinfo FuzzParseRoutes FuzzParseDefaultRoute4 FuzzParseDefaultRoute6 FuzzParseResolvConf FuzzParseWireless; do \
@@ -80,6 +80,10 @@ fuzz: ## Fuzz the os-release, device-tree, metrics, password-hash, device-cookie
 	done
 	cd backend && go test -run '^$$' -fuzz '^FuzzReadRequest$$' -fuzztime $(FUZZTIME) ./cmd/oarfish-worker
 	cd backend && go test -run '^$$' -fuzz '^FuzzCheckPath$$' -fuzztime $(FUZZTIME) ./cmd/oarfish-worker
+	@for f in FuzzParseMountTable FuzzParseProbe FuzzHealth FuzzReadUnit; do \
+		(cd backend && go test -run '^$$' -fuzz "^$$f\$$" -fuzztime $(FUZZTIME) ./cmd/oarfish-worker) || exit 1; \
+	done
+	cd backend && go test -run '^$$' -fuzz '^FuzzStorageResult$$' -fuzztime $(FUZZTIME) ./cmd/oarfish-broker
 	cd backend && go test -run '^$$' -fuzz '^FuzzParseStatus$$' -fuzztime $(FUZZTIME) ./cmd/oarfish-worker
 	cd backend && go test -run '^$$' -fuzz '^FuzzParseSimulation$$' -fuzztime $(FUZZTIME) ./cmd/oarfish-worker
 	cd backend && go test -run '^$$' -fuzz '^FuzzLoginURL$$' -fuzztime $(FUZZTIME) ./cmd/oarfish-worker
@@ -89,6 +93,7 @@ fuzz: ## Fuzz the os-release, device-tree, metrics, password-hash, device-cookie
 	cd backend && go test -run '^$$' -fuzz '^FuzzDecodeAdminAnswer$$' -fuzztime $(FUZZTIME) ./internal/brokerclient
 	cd backend && go test -run '^$$' -fuzz '^FuzzDecodeTailscale$$' -fuzztime $(FUZZTIME) ./internal/brokerclient
 	cd backend && go test -run '^$$' -fuzz '^FuzzDecodeOperation$$' -fuzztime $(FUZZTIME) ./internal/brokerclient
+	cd backend && go test -run '^$$' -fuzz '^FuzzDecodeStorage$$' -fuzztime $(FUZZTIME) ./internal/brokerclient
 	cd backend && go test -run '^$$' -fuzz '^FuzzDecodeHostnameAnswer$$' -fuzztime $(FUZZTIME) ./internal/brokerclient
 	@for f in FuzzParseListUnits FuzzParseListUnitFiles; do \
 		(cd backend && go test -run '^$$' -fuzz "^$$f\$$" -fuzztime $(FUZZTIME) ./internal/services) || exit 1; \

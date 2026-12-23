@@ -3,6 +3,7 @@ package metrics
 import (
 	"fmt"
 	"sort"
+	"time"
 )
 
 // Alert levels, most severe first (Pflichtenheft ORB-DASH-005).
@@ -59,6 +60,10 @@ type Alert struct {
 type AlertContext struct {
 	// SupportTier is the tier from device detection ("generic", "compatible", ...).
 	SupportTier string
+	// Drives are the drives whose last health reading warns, and DrivesAt is
+	// when that was (ADR 0018 ST-6a). Nothing reads the drives by a timer.
+	Drives   []string
+	DrivesAt time.Time
 }
 
 // Evaluate applies all rules to a snapshot. The result is never nil, sorted by
@@ -113,6 +118,27 @@ func Evaluate(s Snapshot, ctx AlertContext) []Alert {
 			continue
 		}
 		a.ID += ":" + st.MountPoint
+		add(a)
+	}
+
+	// 4a. Arrays: a member is missing, so one more failure loses the data.
+	for _, ar := range s.Arrays {
+		if ar.Degraded == 0 {
+			continue
+		}
+		name := ar.Volume
+		if name == "" {
+			name = ar.Name
+		}
+		a := simple("raid_degraded", LevelCritical, map[string]any{"name": name, "missing": ar.Degraded})
+		a.ID += ":" + ar.Name
+		add(a)
+	}
+
+	// 4b. The health of a drive, from the last reading.
+	for _, d := range ctx.Drives {
+		a := simple("drive_health", LevelRelevant, map[string]any{"drive": d, "read_at": ctx.DrivesAt.UTC().Format(time.RFC3339)})
+		a.ID += ":" + d
 		add(a)
 	}
 
@@ -193,6 +219,7 @@ func AlertKeys() []string {
 		{"cpu_temperature", []string{LevelRelevant, LevelCritical}},
 		{"memory_available", []string{LevelRelevant, LevelCritical}},
 		{"storage_usage", []string{LevelRelevant, LevelCritical}},
+		{"raid_degraded", nil}, {"drive_health", nil},
 		{"swap_in_use", nil}, {"network_no_link", nil}, {"cpu_load", nil},
 		{"support_generic", nil},
 	} {
