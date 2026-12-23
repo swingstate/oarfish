@@ -1,0 +1,204 @@
+# ADR 0019: Containers plugin design: rootless Podman for deploy, root engines only shown and controlled
+
+- Status: Proposed (design stop G10.0, 2026-12-23)
+- Requirements: ORB-CNT-001 to -011, ORB-GEN-005, ORB-NET-005, ORB-SEC-007 and -012, ORB-NFR-002, -016, -017, UC-06, UC-07, AT-016, AT-017, risk R-09
+- Related: D-C75, D-C120, ADR 0014, ADR 0015, ADR 0016
+
+## Read this first: findings and surprises
+
+1. **No memory limit on the reference device as shipped.** The kernel command line holds `cgroup_disable=memory` (not from `cmdline.txt`). `podman run --memory` then **fails** ("opening file `memory.max` for writing: No such file or directory"), and live memory values are zero (class D, Pi OS card). With `cgroup_enable=memory cgroup_memory=1` appended to `cmdline.txt` and a reboot, the limit is set and the values are real. The change was removed again.
+2. **Rootless Podman does not run under `NoNewPrivileges`** (class D, both cards), the setting every worker class so far uses.
+3. **Docker changes the host's network:** it turns on IP forwarding, sets the forward policy to drop, and published ports bypass ufw (Docker documentation). Docker was not installed or measured.
+4. **Removing Podman leaves directories** (`/var/lib/containers`, `/var/lib/cni` on the Pi OS card, `/run/podman` until a reboot), so removal by Oarfish must handle them.
+5. The documentation reading is partial: the engine APIs, the CLI JSON formats, image signature verification and the Ubuntu rootless notes were not read in full. Statements about them are **Assumptions**, checked in G10.1.
+
+## Device facts (class D, 2026-12-23)
+
+| Fact | Raspberry Pi OS card (Zero 2 W) | Ubuntu card (Raspberry Pi 5) |
+|---|---|---|
+| OS, kernel | Debian 13 trixie, 6.18, aarch64 | Ubuntu 26.04, 7.0, aarch64 |
+| cgroup v2 controllers | cpuset cpu io pids; **no memory** | includes memory |
+| Engines before | none | none |
+| User namespaces | allowed | allowed; `apparmor_restrict_unprivileged_userns` 1 |
+| Network and firewall | NetworkManager; nftables; no ufw | systemd-networkd; **ufw active** |
+| Memory, free disk | 415 MiB (262 available), zram swap; 110 GB | 3978 MiB; 53 GB |
+| Candidates: podman / docker.io | 5.4.2 / 26.1.5 | 5.7.0 / 29.1.3 |
+
+## Measurement (class D, Podman from the distribution, both cards)
+
+One temporary unprivileged user with lingering; image `docker.io/library/httpd:latest`, digest `sha256:54ab2173eabf90ae07c2c94d5d648fe4a33ca1e132c8fcd14096b0480541303f`; port published on loopback only.
+
+| Value | Pi OS card | Ubuntu card |
+|---|---|---|
+| Package download / added disk (apt) | 35.1 MB / 157 MB | 28.3 MB / 99 MB |
+| Installation time | 73 s | 21 s |
+| Resident, user manager idle | 16 MB | 16 MB |
+| Resident, all processes of the user with one container | about 59 MB | about 61 MB |
+| Available memory before / with container | 262 / 236 MiB (222 with limits on) | 3528 / 3474 MiB |
+| Image and storage on disk | 157 MB | 157 MB |
+| Pull / start / stop / list | 31 s / 0.7 to 0.9 s / 1.5 to 2.6 s / 0.25 s | 6 s / 0.2 s / not timed / not timed |
+| Memory limit 64 MB | fails without the switch; works with it | works |
+| Ruleset, `ip rule`, routes, links, forwarding | unchanged | unchanged |
+| Tailscale backend | running before, during, after | running before, during, after |
+| After removal | ruleset, routes, listeners, users, packages as before | the same |
+
+Card writes and CPU at idle were not measured separately. Start of containers after a reboot was not measured.
+
+**What stayed on the cards:** on the Pi OS card the security updates of `passwd` and `login.defs` that the installation pulled in, and downloaded package files in the apt cache. The temporary user, its data, the packages, the leftover directories and the boot-file change were removed. The Pi OS card was restarted twice; the Ubuntu card was not restarted.
+
+## C1. Engine access and the container user (ORB-CNT-006, -010, R-09, ORB-SEC-012, D-C75)
+
+| | Model | A compromised worker or plugin path reaches | A hostile image reaches | Sandbox needs | Can manage |
+|---|---|---|---|---|---|
+| a | Root worker, engine CLI by fixed argument vectors | With Docker: root (the CLI commands the root daemon). The fixed vectors are the only limit | As the engine runs it (root daemon: an escape is root) | root, `AF_UNIX`, the socket, no network for list, logs and lifecycle | list, inspect, logs, stats, start, stop, restart |
+| b | Root worker speaking the engine API | Same as a; no vector limit, the whole API is reachable in code | Same | Same, plus an HTTP client and two API dialects in a root program | Same |
+| c | Rootless Podman, dedicated unprivileged system user, worker runs as that user | That user: its containers, images and volumes; not root, not other users' files. Network as any local process (loopback and LAN) | An escape lands as that user (or a subordinate id), not root | `User=oarfish-containers`, user namespaces, setuid `newuidmap` (so no `NoNewPrivileges`, measured), the user's manager (linger) | All of a, plus deploy |
+| d | Rootless Docker | As c | As c | As c, plus a per-user daemon and vendor extras; more memory | As c |
+| e | `docker` group or `chmod` of a socket | Root, permanently, for every process of that account | Same | none | **Refused**: ORB-CNT-006, contract section 8 |
+
+**Recommendation.** One overall rule: **Oarfish deploys only into an engine that is not root; a root engine that the person already has is shown and started or stopped, never deployed into.**
+
+- **Podman: model c.** System user `oarfish-containers` (no login shell, home `/var/lib/oarfish-containers`, mode 0700, one subordinate id range of 65536, lingering on). Created by a typed operation from the package table, without arguments, and recorded in the ledger. No API socket is enabled; the worker runs the CLI by fixed vectors. Both cards: with `no_new_privs` set, `newuidmap` fails with "write to uid_map failed: Operation not permitted" (class D), so the `containers` class is the one worker class without `NoNewPrivileges=yes`. Its other restrictions stay. That a container started by a transient system unit survives the unit is an **Assumption**; G10.1 settles it (start in the user's own manager). Removal of the plugin keeps user and data; removal of the engine (`managed` only) deletes the user and, after a second dialog, images and volumes.
+- **Docker: model a**, list, inspect, logs, stats, start, stop, restart of existing containers. No create, no deploy. The dialog says that this path commands a root service (R-09).
+- **Existing root Podman containers** (`foreign`): same scope as Docker.
+- b is refused (wider root surface, two API dialects), d is not offered in the MVP, e is never done. No engine socket is opened by the core or a plugin process (ORB-CNT-006, answered; R-09 is limited to the Docker and root-Podman path, which has no create operation).
+
+## C2. Engine detection and host awareness (ORB-CNT-001, -002, -011, ORB-NET-005, ADR 0015 P10)
+
+Software table entries, data without commands:
+
+| Ref | Units | Binaries | Packages | Sockets (existence only) | State | Interfaces |
+|---|---|---|---|---|---|---|
+| `docker` | `docker.service`, `docker.socket` | `docker`, `dockerd` | `docker-ce`, `docker.io` | `/run/docker.sock` | `/var/lib/docker` | `docker0`, `br-*`, `veth*` |
+| `podman` | `podman.socket`, `podman.service` | `podman` | `podman` | `/run/podman/podman.sock` | `/var/lib/containers`, the container home | `podman*` |
+| `containerd` | `containerd.service` | `containerd` | `containerd`, `containerd.io` | `/run/containerd/containerd.sock` | `/var/lib/containerd` | none |
+
+One `container_engine` fact per engine (none, one, both). States as in P10 H3: `absent` offers the installation (Podman only); `foreign` shows that it exists and nothing else; `in_use` (dialog that names the engine) allows list, inspect, logs, stats and lifecycle; `managed` adds deploy and removal. A snap, a static binary or an engine inside a container is `host_foreign_present`. Containers and networks that Oarfish did not create are foreign objects: shown, changed only after a dialog that names them. Preflight id and `host_changed` as in H4. **Adoption of a foreign engine: out** (recommendation). D-C130 took over Tailscale because it has one daemon with one configuration; an engine carries other people's containers and data, and removal could destroy them.
+
+## C3. Engine installation (ORB-CNT-011, ORB-GEN-005, specification 5.2)
+
+| Option | For | Against |
+|---|---|---|
+| Never | No root surface for packages | No engine on a fresh card, so no deploy (ORB-CNT-007) without a shell |
+| **Podman from the distribution (recommended)** | No vendor key or source, no daemon, updates with the OS | Version follows the release (5.4.2 on the Pi OS card; 5.7.0 on the Ubuntu card) |
+| Docker from the vendor repository with a pinned key | Newest Docker | Root daemon, a new source and key, firewall changes, more memory and disk |
+| Both | Choice | Twice the build and test work |
+
+**Recommendation:** Podman from the distribution only, on `debian trixie` and `ubuntu` 26.04; every other release is `package_source_unknown`. Package table entry: ref `podman`, packages `podman`, `uidmap`, `passt` (installed without recommends; `dbus-user-session` must already be there, else it is added), units: the package itself enables `netavark-dhcp-proxy.socket` (socket `/run/podman/nv-proxy.sock`, `0660 root:root`, class D); all `podman*` units stay disabled; touches `package`, `user`. The plan before the click names packages and sizes, the new user, the kernel modules, no firewall change, no forwarding change and, on the Zero 2 W, the memory switch. Removal keeps images and volumes unless the second dialog says delete.
+
+**LAN path, name resolution, Oarfish access (C1 to C3).** Rootless Podman with `pasta` creates no host bridge, no firewall rule and no forwarding change (class D, both cards: ruleset, `ip rule`, routes, links and forwarding identical before and during a running container). A published port below 1024 is refused by the kernel for that user; port 8484 is refused by the operation. Docker is never installed; where it exists, Oarfish changes nothing of its network.
+
+## C4. Operations (ORB-CNT-004, -005, ORB-SEC-007, -012)
+
+Two worker classes: `containers` (runs as `oarfish-containers`, network only for deploy) and `containers-root` (root, `AF_UNIX` only, Docker and root Podman, no create). Package work stays in `packages`. Arguments are closed enums, ids and hashes; never a name, image, path, command or environment value.
+
+| Operation | Arguments | Level | Capability | Bounds |
+|---|---|---|---|---|
+| `containers.engine_plan` / `_install` / `_remove` | none; plan id and preflight id | Change | `package.install:podman`, `package.remove:podman` | as ADR 0016 T2; one package operation device-wide |
+| `containers.list` | engine | State | `container.read` | 64 entries, 256 KiB, 15 s |
+| `containers.stats` | engine | State | `container.read` | one snapshot, only while a viewer is there, at most every 10 s |
+| `containers.inspect` | engine, container id | Content | `container.read` | allow-list of fields |
+| `containers.logs` | engine, container id, lines (100 or 500) | Content | `container.read` | tail only, 64 KiB, no follow |
+| `containers.start`, `.stop`, `.restart` | engine, container id | Change | `container.control` | 1 per 10 s per container; state read again afterwards |
+| `containers.plan` | template id, typed values | Change | `container.deploy` | checks port, architecture, memory, disk |
+| `containers.deploy` | plan id, preflight id | Extra | `container.deploy` | 15 min |
+| `containers.remove` | engine, container id | Change | `container.deploy` | only containers Oarfish deployed |
+| `containers.memory_switch_on` | preflight id | Extra | `package.install:podman` | Raspberry Pi OS adapter only; adds two fixed tokens to `cmdline.txt` (backup, atomic write, one line checked); reboot by the existing operation. Only if D-DRAFT-G10-04 says so |
+
+Pause, pull and image update are not in the MVP. A container id is 64 hex characters, taken from a list the worker made; the worker lists again before acting and answers `container_gone` if it is missing (a replaced container has a new id). `inspect` returns image, state, health, ports, networks, volume names and targets, restart policy, resource limits. It drops environment, command line, entry point, labels and host paths of mounts. Logs may contain secrets the masking does not know; this is why they need the administration mode. New codes (proposal): `engine_not_installed`, `engine_output_invalid`, `engine_cli_failed`, `container_gone`, `image_arch_mismatch`, `port_reserved`.
+
+## C5. Views (ORB-CNT-002, -003, -004, ORB-DASH-007, ORB-PLG-007)
+
+One page: engine state (`key_value`, `status`), one `table` for both engines with an engine column and the line "Nur ansehen und steuern" for root engines; details (`key_value`, `table`); logs (`output`); deploy (`form`, `plan`, `progress`). Dashboard card: running and stopped counts (`key_value`, 2 rows), minimum age 60 s. Within table C-7 (50 rows, 256 KiB). No background read without a viewer. Engine bridges are never LAN addresses (ADR 0012 N1); no claim in `network.connectivity`.
+
+## C6. Deploy assistant and templates (UC-07, ORB-CNT-007 to -010, AT-017)
+
+Templates are compiled-in data in the worker: image by digest, port choice, data directory, memory and CPU limit, log cap, restart policy, minimum memory, architectures. No host mount outside `<home>/data/<template>`, no privileged mode, host network, device or added capability. Values: port from a free list (8080 to 8099), nothing free-text. The image architecture is checked from the manifest before the pull is used; a mismatch is blocked, never emulated. The digest pins the content; no publisher signature is checked. **First template:** a small static web server from the engine ecosystem's official images (recommended: the official nginx Alpine image; digest fixed in G10.3), tested by deploy, page fetch, stop, start, reboot, remove on both cards. Built from existing elements; **no U2 exception**. Compose and Quadlet are not used as formats; nothing here blocks them later.
+
+## C7. Resources (ORB-NFR-002, -016, -017)
+
+Rootless Podman has no daemon. Measured figures are in the table under "Measurement": about 16 MB resident for the lingering user's manager, about 60 MB with one small web server, about 100 to 160 MB of disk for the packages, plus images. Offered on: `aarch64`, cgroup v2, Debian trixie (Pi OS) and Ubuntu 26.04; others `unavailable` with the reason. Zero 2 W: page warns "wenig Arbeitsspeicher"; a template whose minimum exceeds the available memory is refused. Logs: 5 MB cap per deployed container, `k8s-file` set explicitly (the default is `journald` on the Ubuntu card and `k8s-file` on the Pi OS card). Deploy refused below 2 GB free (`not_enough_space`). A hard disk quota is not available without file system support; residual risk. Engine processes are shown as external, not as Oarfish's.
+
+## C8. LAN path and access
+
+Install: no interface, route, firewall or forwarding change for rootless Podman. Run: `pasta` needs no host bridge. Publishing: ports below 1024 refused by the kernel, 8484 refused by the operation; a published port listens on all addresses, also a Tailscale address when tailnet access is on; the dialog says so. Failure of the engine or a container cannot stop Oarfish (no dependency of its units). A hostile image can still use memory and CPU (finding 1) and reach the LAN as any local process. Emergency switch: stops the plugin and refuses its operations; running containers keep running and are named. Docker present: Oarfish changes none of its rules; only start, stop and restart of containers, which changes that engine's own rules as usual.
+
+## C9. Lifecycle
+
+Activate and deactivate the plugin leave engine and containers untouched. Plugin removal keeps the engine (compare ORB-TS-008). Engine removal only for `managed`: stops Oarfish's containers, removes packages, then asks separately before deleting images, volumes and the user. Updates of the engine come with the system (OSU1); the plugin never polls. After an Oarfish rollback an older broker names fewer operations and the page hides them. After a reboot, containers with a restart policy are started by the user's manager.
+
+## C10. New threats
+
+| Threat | Control | Residual |
+|---|---|---|
+| Hostile image or registry | Digest pin, closed template list | A bad digest chosen by us; no signature |
+| Container escape | Unprivileged user and user namespace | Kernel flaws |
+| Hostile logs or names | Bounds, strict parse, control characters removed, text only | Secrets in logs |
+| Publishing on 8484 or changing the firewall | Port list; rootless changes no rule | Root engines do what they did before |
+| Plugin calls control or deploy outside an action | Broker checks capability, level and proof | As for every plugin |
+| Id changed between list and action | Re-list, full id | none known |
+| Secrets in inspect | Field allow-list | New fields are dropped by default |
+| Resource exhaustion | Limits, minimum memory, disk check | On the Pi as shipped a limit cannot be set at all (D-DRAFT-G10-04); no disk quota |
+| Compromised package source | Distribution archive only | As the OS itself |
+| Socket or `docker` group opened by another tool | Shown as a finding; Oarfish never does it | Oarfish cannot prevent it |
+
+## C11. Build plan for G10
+
+| Step | Content | Accepted when | Release |
+|---|---|---|---|
+| G10.1 | Spike on both cards: rootless Podman from a worker unit (user manager, survival of the container, restart after reboot, AppArmor). Then user, package table, engine plan, install, remove, host facts | Spike results recorded; install and removal leave LAN and Tailscale unchanged; AT-016 | yes, component set |
+| G10.2 | Plugin, list, details, logs, stats, start, stop, restart (both engine kinds) | Views and lifecycle on both cards with a test container | yes, component set |
+| G10.3 | Deploy assistant, first template, remove | AT-017, UC-07 on both cards, survives reboot | yes, component set |
+| G10.4 | Evidence, security review notes, release | Roadmap row G10, specification 16 items 14 and 19 (containers part) | yes |
+
+If the spike fails, stop and return to the owner; G10.2 with a root engine alone would be useful but cannot deploy. First engine: **Podman** (no daemon, smaller, in both distributions' archives); The measurement supports it on both cards; the owner decides D-08 and D-D05 (D-DRAFT-G10-01). Nothing is Verified before VER1.
+
+| Requirement | Step |
+|---|---|
+| ORB-CNT-001, -002, -011 | G10.1, G10.2 |
+| ORB-CNT-003, -004, -005 | G10.2 |
+| ORB-CNT-006 | G10.1 (held by tests in every step) |
+| ORB-CNT-007, -008, -009 | G10.3 |
+| ORB-CNT-010 | stays open by design (C6) |
+
+## C12. Proposed document changes (when built)
+
+Specification 6.9: none needed. 14.2 and D-08: name Podman (G10.4). ADR 0014: two worker classes, the operation rows (G10.1). ADR 0015 P8: add `package.install:podman` (G10.1). PLUGIN_CONTRACT: no new element (G10.2). DETECTION.md: table entries (G10.1). UI.md: the page and dialogs (G10.2, G10.3). INSTALL.md: engine, user, removal (G10.3).
+
+## Open questions for the owner
+
+| No. | Question | Options | Recommendation and consequence |
+|---|---|---|---|
+| D-DRAFT-G10-01 | Which engine does Oarfish install? | Podman only; Docker only; both; none | Podman only: smallest, no root service; people who want Docker install it themselves |
+| D-DRAFT-G10-02 | What with an existing Docker? | show and start/stop; show only; ignore | Show and start/stop, never create: useful, but a second worker class with root |
+| D-DRAFT-G10-03 | Take over a foreign engine? | no; yes | No: other people's data stays untouched |
+| D-DRAFT-G10-04 | Memory limits on the Pi (switched off by the firmware) | (a) Oarfish offers the switch with a reboot; (b) deploy without a limit, with a warning; (c) no deploy on such a device | (a): tested once on the Pi OS card, limit and live values work; without it one application can take all memory and Oarfish with it. Risk: it writes the boot file |
+| D-DRAFT-G10-05 | First template | small web server (official image); another application you name | Web server: easy to test; not very useful by itself |
+| D-DRAFT-G10-06 | Who reaches a deployed application? | home network (and Tailscale if on); only the Pi itself | Home network, named in the dialog; "only the Pi" would be useless without a shell |
+| D-DRAFT-G10-07 | Storage limits | 5 MB log per container and 2 GB free space; other values | As proposed; images can still fill the card up to that line |
+
+## Kurzfassung (Deutsch)
+
+1. Oarfish installiert auf Wunsch nur Podman. Podman läuft ohne Admin-Rechte.
+2. Ein vorhandenes Docker wird angezeigt. Man kann Container starten und stoppen, aber keine neuen anlegen.
+3. Fremde Container-Software übernimmt Oarfish nicht.
+4. Auf dem Pi Zero sind Speichergrenzen ab Werk aus. Ich empfehle, dass Oarfish sie auf Wunsch einschaltet. Dafür startet der Pi einmal neu.
+5. Die erste Vorlage ist ein kleiner Webserver.
+6. Die Anwendung ist im Heimnetz erreichbar. Das steht vorher im Dialog.
+7. Logs sind begrenzt, und bei wenig freiem Platz wird nichts neu angelegt.
+
+## Sources read on 2026-12-23
+
+- Docker, "Install Docker Engine on Debian"
+- Docker, "Packet filtering and firewalls"
+
+## Assumptions and where each is checked
+
+| Assumption | Checked by |
+|---|---|
+| A container started through the user's manager survives the worker unit and returns after a reboot | G10.1 spike |
+| AppArmor does not block rootless Podman from a worker unit on Ubuntu | G10.1 spike |
+| `ps`, `inspect`, `stats` and `logs` output parses as described, bounded | G10.1, G10.2 |
+| No publisher signature is checked by default for the template image | G10.3 |
+| Published ports on all addresses behave with ufw and the tailnet as described | G10.3 |
+| Docker and root Podman lifecycle by CLI works as described | G10.2 |
