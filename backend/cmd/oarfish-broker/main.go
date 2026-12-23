@@ -121,7 +121,9 @@ type options struct {
 	vendorPrograms []string
 	// enginePrograms: the program of Podman; present after an installation it
 	// is Oarfish's (ADR 0019 A1).
-	enginePrograms  []string
+	enginePrograms []string
+	// dockerPrograms: the program of a Docker Oarfish uses; gone, the use ends.
+	dockerPrograms  []string
 	ownSourcePath   string
 	platform        func() platformFacts // the architecture and the os-release ids
 	privateStateDir string               // /var/lib/private: where systemd keeps a dynamic user's state
@@ -168,6 +170,7 @@ func productionOptions() options {
 		noPluginsPath:   noPluginsPath,
 		vendorPrograms:  []string{tailscaleProgram, tailscaleDaemon},
 		enginePrograms:  []string{podmanProgram},
+		dockerPrograms:  []string{dockerProgram},
 		ownSourcePath:   ownSourcePath,
 		platform:        productionPlatform,
 		privateStateDir: "/var/lib/private",

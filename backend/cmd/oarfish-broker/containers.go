@@ -9,6 +9,7 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"time"
 )
 
 const (
@@ -17,7 +18,15 @@ const (
 	opContainersStop    = "containers.stop"
 	opContainersRestart = "containers.restart"
 
-	classContainers = "containers"
+	opContainersUse = "containers.engine_use"
+
+	classContainers     = "containers"
+	classContainersRoot = "containers-root"
+
+	// dockerRef is the ref of Docker in the software table and the ledger,
+	// dockerProgram the program the root class runs.
+	dockerRef     = "docker"
+	dockerProgram = "/usr/bin/docker"
 
 	capContainerRead    = "container.read"
 	capContainerControl = "container.control"
@@ -38,12 +47,23 @@ const (
 )
 
 // containersRefusals are the refusals a worker may give for these operations.
-var containersRefusals = []code{codeEngineMissing, codeEngineOutput, codeEngineFailed, codeContainerGone}
+var containersRefusals = []code{codeEngineMissing, codeEngineOutput, codeEngineFailed, codeContainerGone, codeHostChanged}
 
 var reContainerID = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 func isContainersOp(op string) bool {
-	return op == opContainersList || isLifecycleOp(op)
+	return op == opContainersList || op == opContainersUse || isLifecycleOp(op)
+}
+
+// containerEngines is the closed list of engines of the containers operations.
+var containerEngines = []string{podmanRef, dockerRef}
+
+// engineClass is the class that reaches an engine.
+func engineClass(engine string) string {
+	if engine == dockerRef {
+		return classContainersRoot
+	}
+	return classContainers
 }
 
 func isLifecycleOp(op string) bool {
@@ -83,9 +103,14 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	if ok, refusal := b.policy.Allow(c, Operation(req.Op), ""); !ok {
 		return answer{Code: refusal}
 	}
-	target := "worker/" + classContainers
+	target := "worker/" + engineClass(req.Engine)
+	if req.Op == opContainersUse && req.Engine != dockerRef {
+		return answer{Code: codeBadRequest}
+	}
+	// changes: the operations that write the record and need a grant.
+	changes := isLifecycleOp(req.Op) || req.Op == opContainersUse
 	done := func(a answer) answer {
-		if isLifecycleOp(req.Op) {
+		if changes {
 			b.recordWorker(req, target, a.Code)
 		} else {
 			b.recordFailed(req, b.rec.reject(req.Op, target, "-", a.Code))
@@ -94,7 +119,7 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	}
 	capability := capContainerRead
 	var proof func() code
-	if isLifecycleOp(req.Op) {
+	if changes {
 		capability = capContainerControl
 		proof = func() code { return b.requireGrant(req) }
 	}
@@ -105,7 +130,17 @@ func (b *broker) containersOp(c Caller, req request) answer {
 		if err != nil {
 			return codeHostUnknown
 		}
-		if i := packageEntry(entries, req.Engine); i < 0 || entries[i].State != string(hostManaged) {
+		i := packageEntry(entries, req.Engine)
+		switch {
+		case req.Op == opContainersUse:
+			if i >= 0 {
+				return codeAlreadyInState
+			}
+		case req.Engine == dockerRef:
+			if i < 0 {
+				return codeHostUseNotConfirmed
+			}
+		case i < 0 || entries[i].State != string(hostManaged):
 			return codeHostNotManaged
 		}
 		return ""
@@ -113,7 +148,7 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	if code := b.checkForPlugin(req, capability, held, proof); code != "" {
 		return done(answer{Code: code})
 	}
-	slot, most := req.Op, containersPerMinute
+	slot, most := req.Op+":"+req.Engine, containersPerMinute
 	if isLifecycleOp(req.Op) {
 		slot, most = req.Op+":"+req.Container, stepsPerContainer
 	}
@@ -127,12 +162,15 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	if refusal != "" {
 		return done(answer{Code: refusal})
 	}
+	if req.Op == opContainersUse {
+		return done(b.applyEngineUse(req))
+	}
 	return done(answer{Code: codeSuccess, Containers: res.Containers})
 }
 
 // runContainers runs the worker of the class and waits for its end.
 func (b *broker) runContainers(req request) (workerResult, code) {
-	class, ok := lookupClass(classContainers)
+	class, ok := lookupClass(engineClass(req.Engine))
 	if !ok {
 		return workerResult{}, codeInternal
 	}
@@ -150,7 +188,7 @@ func (b *broker) runContainers(req request) (workerResult, code) {
 	} else if running {
 		return workerResult{}, codeBusy
 	}
-	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Engine: req.Engine, Container: req.Container}
+	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Engine: req.Engine, Container: req.Container, Preflight: req.Preflight}
 	switch err := b.writeRequest(wr); {
 	case errors.Is(err, errExists):
 		return workerResult{}, codeBadRequest
@@ -170,4 +208,26 @@ func (b *broker) runContainers(req request) (workerResult, code) {
 		refusal = codeResultInvalid
 	}
 	return res, refusal
+}
+
+// applyEngineUse writes the ledger entry of the confirmed use of Docker.
+func (b *broker) applyEngineUse(req request) answer {
+	b.ledgerMu.Lock()
+	defer b.ledgerMu.Unlock()
+	entries, err := b.readLedger()
+	if err != nil {
+		return answer{Code: codeHostUnknown}
+	}
+	if packageEntry(entries, dockerRef) >= 0 {
+		return answer{Code: codeHostChanged}
+	}
+	if !hostTransitionAllowed(hostForeign, hostInUse, byConfirmedUse) {
+		return answer{Code: codeInternal}
+	}
+	entries = append(entries, ledgerEntry{Kind: packageKind, Ref: dockerRef, State: string(hostInUse),
+		CID: req.CorrelationID, Plugin: req.Plugin, Time: b.now().UTC().Format(time.RFC3339)})
+	if err := b.writeLedger(entries); err != nil {
+		return answer{Code: codeInternal}
+	}
+	return answer{Code: codeSuccess}
 }

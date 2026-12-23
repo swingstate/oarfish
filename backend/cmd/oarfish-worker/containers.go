@@ -44,6 +44,7 @@ const (
 	opContainersStart   = "containers.start"
 	opContainersStop    = "containers.stop"
 	opContainersRestart = "containers.restart"
+	opContainersUse     = "containers.engine_use"
 
 	listDeadline = 15 * time.Second
 	stepDeadline = 45 * time.Second
@@ -51,7 +52,7 @@ const (
 
 // isContainersOp: the operations on the containers of an engine.
 func isContainersOp(op string) bool {
-	return op == opContainersList || isLifecycleOp(op)
+	return op == opContainersList || op == opContainersUse || isLifecycleOp(op)
 }
 
 func isLifecycleOp(op string) bool {
@@ -89,6 +90,11 @@ func runContainers(h packageHost, req request, res *result) {
 		}
 		h.run = run
 	}
+	if req.Op == opContainersUse {
+		refusal := h.useEngine(req.Preflight)
+		res.Refusal = &refusal
+		return
+	}
 	if req.Op == opContainersList {
 		rows, more, refusal := h.listContainers(ctx, req.Engine)
 		res.Refusal = &refusal
@@ -99,6 +105,21 @@ func runContainers(h packageHost, req request, res *result) {
 	}
 	refusal := h.controlContainer(ctx, req.Engine, strings.TrimPrefix(req.Op, "containers."), req.Container)
 	res.Refusal = &refusal
+}
+
+// useEngine checks that the Docker the person confirmed is still the one the
+// page showed: its program is there and nothing else has changed it.
+func (h packageHost) useEngine(preflight string) string {
+	switch programFact(h.path(dockerTool)) {
+	case "absent":
+		return refusalEngineMissing
+	case "unknown":
+		return refusalEngineFailed
+	}
+	if preflightID("package", engineDocker, "foreign") != preflight {
+		return "host_changed"
+	}
+	return refusalNone
 }
 
 // asEngineUser answers a run function that starts a program as the engine's

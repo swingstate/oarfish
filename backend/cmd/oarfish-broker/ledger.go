@@ -104,7 +104,7 @@ var errLedger = errors.New("ledger not usable")
 
 // The kinds and refs the ledger may hold: the diagnostic object of host.probe
 // and, since G9.1, the package Tailscale.
-var ledgerObjects = map[string][]string{diagnosticKind: {diagnosticRef}, packageKind: {tailscaleRef, podmanRef}}
+var ledgerObjects = map[string][]string{diagnosticKind: {diagnosticRef}, packageKind: {tailscaleRef, podmanRef, dockerRef}}
 
 // decodeLedger is the strict decoder: at most maxLedgerSize, the members
 // schema and entries only, schema 1 (another one, also a newer one, is

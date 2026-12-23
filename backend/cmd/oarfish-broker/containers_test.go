@@ -23,7 +23,7 @@ func TestContainersOperations(t *testing.T) {
 	}
 	result := func(op, extra string) {
 		r.onRun = func(r *rig) {
-			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers","code":"success","catalogue_version":12,"worker_version":"worker-12"`+extra+"}\n")
+			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers","code":"success","catalogue_version":13,"worker_version":"worker-13"`+extra+"}\n")
 		}
 	}
 	result(opContainersList, `,"refusal":"none","containers":{"rows":[{"id":"`+id+`","name":"web","image":"x","state":"exited"}],"more":false}`)
@@ -44,9 +44,36 @@ func TestContainersOperations(t *testing.T) {
 	if a := r.ask(t, start); a.Code != codeRateLimited {
 		t.Errorf("same container too often: %+v", a)
 	}
-	for _, bad := range []string{strings.Replace(start, id, "web", 1), strings.Replace(list, `"podman"`, `"docker"`, 1)} {
+	for _, bad := range []string{strings.Replace(start, id, "web", 1), strings.Replace(list, `"podman"`, `"containerd"`, 1)} {
 		if a := r.ask(t, bad); a.Code != codeBadRequest {
 			t.Errorf("accepted %s: %+v", bad, a)
 		}
+	}
+
+	// Docker: nothing before the confirmed use; then the other class.
+	docker := strings.Replace(list, `"podman"`, `"docker"`, 1)
+	if a := r.ask(t, docker); a.Code != codeHostUseNotConfirmed {
+		t.Fatalf("docker unconfirmed: %+v", a)
+	}
+	use := `{"v":1,"op":"containers.engine_use","correlation_id":"` + testCID + `","grant":"` + testGrant + `","plugin":"containers","engine":"docker","preflight":"` + foreignID + `"}`
+	root := func(op, extra string) {
+		r.onRun = func(r *rig) {
+			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers-root","code":"success","catalogue_version":13,"worker_version":"worker-13"`+extra+"}\n")
+		}
+	}
+	root(opContainersUse, `,"refusal":"none"`)
+	if a := r.ask(t, use); a.Code != codeSuccess {
+		t.Fatalf("use: %+v", a)
+	}
+	if i := packageEntry(r.ledger(t), dockerRef); i < 0 || r.ledger(t)[i].State != string(hostInUse) {
+		t.Fatalf("ledger %+v", r.ledger(t))
+	}
+	if a := r.ask(t, use); a.Code != codeAlreadyInState {
+		t.Errorf("use twice: %+v", a)
+	}
+	root(opContainersList, `,"refusal":"none","containers":{"rows":[],"more":false}`)
+	r.o.dockerPrograms = []string{r.state}
+	if a := r.ask(t, docker); a.Code != codeSuccess {
+		t.Errorf("docker list: %+v", a)
 	}
 }

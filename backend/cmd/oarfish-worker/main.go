@@ -38,8 +38,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 12
-	workerVersion    = "worker-12"
+	catalogueVersion = 13
+	workerVersion    = "worker-13"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -96,7 +96,7 @@ var operations = map[string]string{"worker.probe": "hostread", "host.probe": "ho
 	opStorageToolInstall: classStorageTools,
 	// The containers: by the engine of the request, one of two classes.
 	opContainersList: classContainers, opContainersStart: classContainers, opContainersStop: classContainers,
-	opContainersRestart: classContainers}
+	opContainersRestart: classContainers, opContainersUse: classContainersRoot}
 
 func main() {
 	os.Exit(run(os.Args[1:], stateDir, hostProbeMarker, productionVendor, productionPackages, time.Now, os.Stderr))
@@ -394,12 +394,13 @@ func readRequest(path, cid string) (request, time.Time, error) {
 		return request{}, time.Time{}, errNoRequest
 	case (r.Engine != "") != (isEngineRequest(r.Op) || isContainersOp(r.Op)),
 		isEngineRequest(r.Op) && r.Engine != engineRef,
-		isContainersOp(r.Op) && r.Engine != engineRef && r.Engine != engineDocker:
+		isContainersOp(r.Op) && r.Engine != engineRef && r.Engine != engineDocker,
+		r.Op == opContainersUse && r.Engine != engineDocker:
 		return request{}, time.Time{}, errNoRequest
 	case (r.Container != "") != isLifecycleOp(r.Op), r.Container != "" && !reContainerID.MatchString(r.Container):
 		return request{}, time.Time{}, errNoRequest
 	case (r.Action != "") != probe, (r.Managed != nil) != (probe || control),
-		(r.Preflight != "") != (probe || r.Op == "tailscale.use" || r.Op == "tailscale.adopt" || r.Op == "tailscale.install" || r.Op == "tailscale.remove" || r.Op == "tailscale.purge" || r.Op == opEngineInstall || r.Op == opEngineRemove || r.Op == opMemorySwitch),
+		(r.Preflight != "") != (probe || r.Op == "tailscale.use" || r.Op == "tailscale.adopt" || r.Op == "tailscale.install" || r.Op == "tailscale.remove" || r.Op == "tailscale.purge" || r.Op == opEngineInstall || r.Op == opEngineRemove || r.Op == opMemorySwitch || r.Op == opContainersUse),
 		(r.Plan != "") != (r.Op == "tailscale.install" || r.Op == opEngineInstall):
 		return request{}, time.Time{}, errNoRequest
 	}
