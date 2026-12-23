@@ -290,3 +290,9 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 - **Not built.** Ending the use from the page, details, logs, stats, the dashboard card.
 - **Device test (class D, worker code only; Ubuntu 26.04 on a Pi 5, Docker 29 from the distribution).** Use, list, stop, start and restart through the unit of `containers-root` pass. The test found that Docker writes a warning about its configuration to standard error when the home folder is closed; the worker now reads only the standard output of an engine. The service and the page wait for the signed set. Docker was removed afterwards; its empty firewall chains stay until the next restart.
 
+## Amendment A7: the installation on a device (ADR 0014 A12)
+
+- **Found with v0.1.0-alpha.29 (both cards).** The installation failed in the unit of `packages`, and the unit of `containers` could not start Podman from a fresh state.
+- **Fixed and tested (class D, worker with the unit properties, Raspberry Pi OS and Ubuntu).** Engine plan, install, list and removal pass; on Ubuntu also stop, start and restart of a container, which keeps running after the unit ended. The broker, the service and the page wait for the signed set.
+- **Texts.** The page says first that the plugin is the basis and that the engine is installed afterwards.
+

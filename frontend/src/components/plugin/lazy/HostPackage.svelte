@@ -47,7 +47,8 @@
   let step = $state<PackageOperation | null>(null);
   let error = $state<string | null>(null);
   let done = $state<string | null>(null);
-  const name = $derived(pluginName(plugin));
+  // The containers plugin installs an engine: its name stands in the texts, not the plugin's.
+  const name = $derived(plugin.id === 'containers' ? 'Podman' : pluginName(plugin));
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let alive = true;

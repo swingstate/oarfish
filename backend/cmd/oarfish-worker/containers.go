@@ -39,20 +39,26 @@ const (
 const (
 	classContainers     = "containers"
 	classContainersRoot = "containers-root"
+	// classContainersDeploy is the class containers with time for a download.
+	classContainersDeploy = "containers-deploy"
 
 	opContainersList    = "containers.list"
 	opContainersStart   = "containers.start"
 	opContainersStop    = "containers.stop"
 	opContainersRestart = "containers.restart"
 	opContainersUse     = "containers.engine_use"
+	opContainersDeploy  = "containers.deploy"
+	opContainersRemove  = "containers.remove"
 
 	listDeadline = 15 * time.Second
 	stepDeadline = 45 * time.Second
+	// deployDeadline: a small image on a slow card.
+	deployDeadline = 10 * time.Minute
 )
 
 // isContainersOp: the operations on the containers of an engine.
 func isContainersOp(op string) bool {
-	return op == opContainersList || op == opContainersUse || isLifecycleOp(op)
+	return op == opContainersList || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isLifecycleOp(op)
 }
 
 func isLifecycleOp(op string) bool {
@@ -76,8 +82,11 @@ type containerList struct {
 // runContainers carries the four operations of the containers.
 func runContainers(h packageHost, req request, res *result) {
 	deadline := listDeadline
-	if isLifecycleOp(req.Op) {
+	switch {
+	case isLifecycleOp(req.Op), req.Op == opContainersRemove:
 		deadline = stepDeadline
+	case req.Op == opContainersDeploy:
+		deadline = deployDeadline
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), deadline)
 	defer cancel()
@@ -103,6 +112,16 @@ func runContainers(h packageHost, req request, res *result) {
 		if refusal == refusalNone {
 			res.Containers = &containerList{Rows: rows, More: more}
 		}
+		return
+	}
+	switch req.Op {
+	case opContainersDeploy:
+		refusal := h.deploy(ctx, *req.Deploy, h.deployFacts(*req.Deploy))
+		res.Refusal = &refusal
+		return
+	case opContainersRemove:
+		refusal := h.removeContainer(ctx, req.Container)
+		res.Refusal = &refusal
 		return
 	}
 	refusal := h.controlContainer(ctx, req.Engine, strings.TrimPrefix(req.Op, "containers."), req.Container)
@@ -164,6 +183,8 @@ type containerRow struct {
 	Name  string `json:"name"`
 	Image string `json:"image"`
 	State string `json:"state"`
+	// Template: the template Oarfish deployed it from; empty for any other.
+	Template string `json:"template,omitempty"`
 }
 
 // containerStates are the words shown; any other word of an engine is "other".
@@ -216,6 +237,8 @@ func parsePodman(out []byte) ([]containerRow, error) {
 		Names []string `json:"Names"`
 		Image string   `json:"Image"`
 		State string   `json:"State"`
+		// Labels of the image and of the run; only Oarfish's own is read.
+		Labels map[string]string `json:"Labels"`
 	}
 	if len(out) > maxContainerOutput || json.Unmarshal(out, &in) != nil {
 		return nil, errEngineOutput
@@ -229,6 +252,9 @@ func parsePodman(out []byte) ([]containerRow, error) {
 		row, ok := newRow(c.ID, name, c.Image, c.State)
 		if !ok {
 			return nil, errEngineOutput
+		}
+		if t := c.Labels[templateLabel]; containerTemplates[t].image != "" {
+			row.Template = t
 		}
 		rows = append(rows, row)
 	}
