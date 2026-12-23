@@ -89,6 +89,8 @@ func runContainers(h packageHost, req request, res *result) {
 			return
 		}
 		h.run = run
+	} else if h.answers != nil {
+		h.run = h.answers
 	}
 	if req.Op == opContainersUse {
 		refusal := h.useEngine(req.Preflight)

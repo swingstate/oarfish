@@ -22,6 +22,9 @@ bin/
 /backend/cmd/oarfish-update-helper/oarfish-update-helper
 /backend/cmd/oarfish-update-helper/oarfish-update-helper.exe
 /backend/cmd/oarfish-update-helper/*.test
+/backend/cmd/oarfish/oarfish
+/backend/cmd/oarfish-broker/oarfish-broker
+/backend/cmd/oarfish-worker/oarfish-worker
 
 # State of the development backend (make dev): account, setup token, audit
 /.dev-state/
