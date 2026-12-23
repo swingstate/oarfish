@@ -813,3 +813,18 @@ All in the administration mode, never as root, with the identity rule of A3.2, t
 | TF24 | The editor overwrites a newer version | Size and time must match (`files_changed`), previous version into the trash | Two people editing within the same second |
 | TF25 | A link or an execute bit prepares an attack on another user of the hardware | Block-list and secret targets refused, no special bits, administration mode, audit | A visible script in a home directory that its owner runs |
 | TF26 | The trash is a hiding place or fills the drive | Hidden, 0700, a percentage limit and a 256 MiB reserve, emptied oldest first, reachable only through its operations | The trash holds data that the owner thought was gone, until it is emptied |
+
+### A3.15 Spike results, step 1 (class T, both cards, 2026-12-23)
+
+Run with a throwaway program (not in the repository) in a transient unit with the properties of the class, on the Raspberry Pi Zero 2 W (Raspberry Pi OS, systemd 257, kernel 6.18) and the Raspberry Pi 5 (Ubuntu 26.04, systemd 259, kernel 7.0), with test folders only. Same result on both.
+
+| Assumption | Result |
+|---|---|
+| A3-1 `RootDirectory=` with the change of user | Works **if the worker opens the target directory as root before the change and then works only relative to that descriptor** (`mkdirat`, `openat`, `unlinkat`). A path lookup after the change fails: the empty root folder has mode 0700 and root as owner, so a normal user cannot pass `/`. Another reason to keep the descriptor walk of F-3 |
+| A3-2 system call filter | `setgroups`, `setgid`, `setuid`, `prctl`, `mkdirat`, `openat` with `O_NOFOLLOW`, `unlinkat` pass `@system-service`. `renameat2` and `fchmodat` are **not yet tried** |
+| A3-3 no way back | After the change: user and group id of the owner, empty group list, `CapEff` and `CapPrm` zero, `NoNewPrivs` 1, and `setuid(0)` fails. `CapBnd` keeps the three bits that the unit granted: emptying the bounding set needs `CAP_SETPCAP`, which the class does not have. With `NoNewPrivs` and a user that is not root, nothing can use the remaining bits; recorded as a residual, not a hole |
+| Owner rule | A directory owned by root is refused before any change; a new file in the user's directory belongs to that user and group |
+
+**Finding that changes the unit.** With `NoNewPrivileges=yes` set explicitly **and** a `SystemCallFilter=` in the same unit, systemd 257 and 259 started the process **without `CAP_SETUID`** in its effective set, so `setuid` failed (`CapEff` 0x44 instead of 0xc4). Without the explicit `NoNewPrivileges=` line the capability stays, and the filter alone is fine. **The class `files-write` therefore does not set `NoNewPrivileges=` in the unit; the worker sets `PR_SET_NO_NEW_PRIVS` itself right after the change of user** (checked: `NoNewPrivs: 1` afterwards). The unit test of the order in TF17 includes this.
+
+**Still open for the spike F3.1:** `renameat2`, `fchmodat` and the filter; the owner rule on a drive formatted by ST2 and on an exFAT stick (A3-4); upload through TLS and memory; 10,000 small files in a copy and a delete with timing; the real worker with the `files-write` unit.
