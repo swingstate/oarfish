@@ -1481,7 +1481,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `hnNewAddress` | Neue Adresse: {url} | New address: {url} |
 | `hnAddressesStay` | Weiter erreichbar unter: {addresses} | Still reachable at: {addresses} |
 | `hnCertificate` | Der Browser warnt einmal neu. Der Fingerabdruck des Schlüssels bleibt gleich. | The browser warns once more. The fingerprint of the key stays the same. |
-| `hnTailscale` | Auch in Ihrem Tailnet heißt die Hardware dann so. | The hardware then has this name in your tailnet too. |
+| `hnTailscale` | In Ihrem Tailnet gilt der neue Name erst nach einem Neustart der Hardware. | In your tailnet the new name applies only after a restart of the hardware. |
 | `hnConfirmHint` | Bestätigen Sie danach innerhalb von 3 Minuten, sonst kommt der alte Name zurück. | Confirm within 3 minutes afterwards, or the old name comes back. |
 | `hnSubmit` | Namen ändern | Change name |
 | `hnWorking` | Name wird geändert … | Changing the name … |
