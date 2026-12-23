@@ -631,3 +631,185 @@ The memory row is the peak of the measuring program's fork, not of the reading c
 **Not checked.** A physical extra drive on either card; idle CPU and write load on the cards. Nothing is Verified.
 
 **Known limits.** A boot partition that is mounted somewhere below a root other than its usual place is not recognised as a system partition. With the switch for hidden entries, names such as `.netrc`, `.env` and `.git-credentials` are readable; they are not on the list of F-2.
+
+## Amendment A3: design of step F3 (writing, selection, menu bar); proposal
+
+**A3 (2026-12-23).** Status: **Proposed.** This is the amendment that A1 and ORB-FIL-006 require before F3. It changes documents only; no code, catalogue, unit or component set is touched, and nothing was run on a card. It builds on R1.4, which it makes concrete, and on A2. Where A3 and R1.4 differ, A3 holds once accepted. The owner's wish for a "fully featured" manager (chat, 2026-12-23) is answered by the staging in A3.1; network shares are a baseline change of their own and have [ADR 0020](0020-files-network-shares.md).
+
+Labels as above. Every number without a label is a proposal.
+
+### A3.1 Scope: one step with everything (owner, 2026-12-23)
+
+The owner chose "alles in einem": **one step F3, one gate, one release**, with every function below. The build may be cut into several pull requests inside that one gate, but nothing is released before all of it works on both cards.
+
+| Part | Content | Where |
+|---|---|---|
+| Core | New folder, rename, move, copy, delete with a trash, upload; selecting several entries; drag and drop between the panes; menu bar, function-key bar, context menu; filter by name; "Eigenschaften" | A3.2 to A3.10 |
+| Network shares | SMB and NFS shares that the broker mounts, used in Files | [ADR 0020](0020-files-network-shares.md) (a baseline change) |
+| More functions | Edit a text file in the page, create a link, pack and unpack archives, change the mode of an own entry, trash and restore | A3.14 (baseline change: 4.3 lists editing and mode changes as not in the MVP) |
+
+Owner change of an entry (`chown`) is not planned: it needs root, and writing is never root (D-C75 item 2).
+
+### A3.2 The write class and one identity per operation
+
+- **Class `files-write`**, a new worker class beside `files` and `files-transfer`. It starts with `CAP_SETUID`, `CAP_SETGID` and `CAP_DAC_READ_SEARCH` (to open the walk), no network, the roots bound **read-write** in its own file system (the two read classes keep them read-only), the same `RootDirectory=` sandbox as A2. One worker of this class runs at a time.
+- **Identity.** The worker walks to the target directory with the walk of F-3 and reads the owner's user id and group id from the open descriptor. It then sets group list to empty, its group id and then its user id to those numbers, drops every capability and sets the bounding set empty, **before** it creates, renames, copies or removes anything. No account database is read (D-C39). The worker therefore has exactly the rights that the owner has on that directory, nothing more. A directory owned by root, or whose owner id is 0, is refused with `files_write_not_allowed` (R1.4).
+- **One identity per operation.** Rename and move need the source's directory and the target's directory to have the same owner id, else `files_owner_differs`; a copy runs as the owner of the target directory and needs read rights of that user on the source; a delete runs as the owner of the directory that holds the entry. A move between two owners is "copy, then delete" as two operations, each with its own dialog.
+- **Group rights.** Only the directory's group id is set, no further groups. A person who can write through a second group but not as owner gets `files_write_not_allowed`. This is a stated limit, not a hole.
+- **Assumptions to check in the spike (class T, both cards):** A3-1 `RootDirectory=` together with the change of user works (the process must still reach its binds after the change); A3-2 `RestrictSUIDSGID=` stays unset for this class, as in A2, and `renameat2`, `openat2`, `mkdirat`, `unlinkat`, `fchmodat` pass the system call filter; A3-3 the process after the change cannot regain capabilities (read `CapEff`, `CapBnd` and `NoNewPrivs` from its own status file and fail the operation otherwise); A3-4 the owner rule on a mounted drive formatted by ST2 (top folder owned by the one ordinary account, ADR 0018 ST-5) and on a foreign exFAT or FAT stick (everything has the mount's owner).
+
+### A3.3 The operations (catalogue: the next version; names are proposals)
+
+All need the administration mode, the Host and Origin checks and CSRF as today. The arguments `root` and `path` are the validators of F-3; `names` is a list of 1 to 100 names, each under the rules of A3.4, all in the directory `path`.
+
+| Operation | Arguments | Risk | Effect |
+|---|---|---|---|
+| `files.count` | `root`, `path`, `names` | L | Counts entries, bytes and links below the selection; changes nothing. Feeds every dialog. At most 10,000 entries are counted; above that the answer is `files_too_many` |
+| `files.mkdir` | `root`, `path`, `name` | M | `mkdirat` mode 0755, never over an existing name |
+| `files.rename` | `root`, `path`, `name`, `new_name`, `replace` | M | `renameat2` with `RENAME_NOREPLACE`, or without it only when `replace` is true for a file over a file |
+| `files.move` | source `root`, `path`, `names`; target `root`, `path`; `replace` | M | One file system: `renameat2`. Another file system: copy, check, then delete as a single operation with one count |
+| `files.copy` | as `files.move` | M | Copy as in A3.5 |
+| `files.delete` | `root`, `path`, `names`, `expect`, `trash_percent`, `permanent` | **H** | Moves the selection into the trash (A3.5), or removes it for good when `permanent` is true or the trash cannot take it. `expect` is the count the dialog showed; the worker stops before the first change if the real count is higher |
+| `files.upload` | `root`, `path`, `name`, `size`, `replace` | M | One file from the stream of A3.6 |
+| `files.status` | none | L, session | State of the running write operation: step, done, total. The page polls it like a package operation (ADR 0016 A2) |
+| `files.cancel` | none | M | Ends the running operation at the next entry. What is already done stays done |
+
+**Why `H` for delete.** ADR 0014 S2 puts the removal of data at the level with a dialog that names what happens; the dialog names the number of entries and the bytes. Overwrite is not a separate operation but the argument `replace`, which is only set after the second question of A3.7.
+
+**Limits.** 10,000 entries and 8 GiB per operation, 30 minutes, one operation at a time (`files_busy`), 1 GiB per upload (A1), at least 256 MiB stay free on the target file system for an upload or a copy (check before, and again every 64 MiB).
+
+### A3.4 Names and places
+
+- A new name is 1 to 255 bytes, valid UTF-8, with no `/`, no NUL, no control character, not `.` or `..`, no leading or trailing space. It does **not** begin with a dot (`files_name_hidden`): nothing hidden is ever created through Oarfish, because start files of a shell or a session are hidden files (R1.3, TF13). It does not match the secret names of F-2 (`files_blocked`): a file cannot be created, renamed to or uploaded as `id_rsa` or `secret.key`.
+- The **source** of a rename, move, copy or delete is a visible entry that is not blocked. Hidden entries can be read through the switch but are never a source or a target of a write (ORB-FIL-006).
+- Never an entry that is a mount point (`files_is_mount`), never a root itself, never a place outside the roots, never across a mount in a recursion (the device number is compared at each step; the entry is counted as skipped and the operation goes on without it).
+- Links are entries. Rename, move and delete act on the link, never on its target, and no step follows one (`O_NOFOLLOW`, `RESOLVE_NO_SYMLINKS`). **Copy skips links and special files** and says how many in the answer. Hard links are copied as separate files. Extended attributes and ACLs are not copied.
+
+### A3.5 How a copy and a delete work
+
+- **Copy** reads with `O_NOFOLLOW`, writes a file under the temporary name `.oarfish-<random>` in the target directory (mode 0600 while it is written), `fsync`, sets the mode to the source's without set-user-id, set-group-id and sticky bits (new files otherwise 0644, folders 0755), sets the time of last change, then renames with `RENAME_NOREPLACE` (or over an existing file when `replace` is set). A copy that fails or is cancelled removes its temporary file; a copy of many files may leave the finished ones, and the answer says so. Chunks of 64 KiB, no process holds more than a chunk, and the memory of the worker stays near that of A2 (**Estimate:** 6 to 8 MB; checked in the spike).
+- **Delete** opens the directory with `O_DIRECTORY`, lists it, and removes entry by entry with `unlinkat`, first the files and then the empty folders, relative to the open descriptor; nothing is resolved by name twice. A folder that other programs fill during the operation ends with `files_changed`, and the answer says what is left.
+- **Trash (owner, 2026-12-23: a share of the space, set by the owner).** A delete moves the entries into a hidden folder `.oarfish-trash` (mode 0700, owner the identity of the operation) on the **same file system**, with `renameat2`, so it costs no copy and no space. For a drive or a share the folder is at the top of the mount; for the root `home` it is in the home directory of the owner. Each moved entry gets a number as its name and a small record (original root id, original path, time, size) beside it. If the entry is on another file system than any allowed trash folder, or the trash cannot hold it, the dialog says "Dieser Eintrag passt nicht in den Papierkorb und wird endgültig gelöscht" and needs the second confirmation (`permanent`).
+- **The size is a percentage.** The setting "Papierkorb: höchstens {p} % des Speichers" (default **5**, allowed 0 to 20; 0 switches the trash off) is kept in the service's settings and sent with each delete as `trash_percent`; the worker checks the range. **The base is the size of the file system**, not its free space (a free-space base would shrink the trash exactly when it is needed). Before each move the worker removes the oldest trash entries until the new entries fit under the limit; it also keeps at least 256 MiB free by emptying the oldest entries first. An entry larger than the limit goes straight to the permanent path above. **Open point for the owner's later wording:** "verfügbarer Platz" was read as "size of the storage"; question 3 asks again in one line.
+- **Restore and empty.** `files.trash_list`, `files.restore` (back to the recorded path; if that is gone or taken, to the root of the trash's volume under a free name, and the answer says where) and `files.trash_empty`. The trash folder itself is never listed in a normal listing (hidden name) and is only reachable through these operations, so the rules for hidden entries stay as they are. Trash entries are never executed, viewed or downloaded; restore first.
+
+### A3.6 Upload
+
+- Two steps like a download. `POST /api/v1/files/upload` with `{root, path, name, size, replace}` (all checks, the administration mode, the free-space check) answers a ticket: 128 random bits, valid 30 s, bound to the session, used once. `PUT /api/v1/files/upload/<ticket>` carries the body as a stream with an exact `Content-Length` that equals `size`.
+- The service passes the body in chunks of 64 KiB to the write worker on the connected socket (channel K1, ADR 0015 A2) and holds no file itself. The worker writes to a temporary name, `fsync`, checks the number of bytes, then renames. A broken connection or a wrong length removes the temporary file. A temporary file older than one day with the prefix of A3.5 is removed by the next write operation in that directory.
+- The type that the browser reports is never used; the executable bit is never set (R1.4, TF13).
+- The page uploads several files one after the other; a drop of a whole folder from the desktop is not accepted in F3 (files only; `webkitGetAsEntry` differs between browsers).
+- **Assumption (spike):** a 1 GiB upload through the TLS of the service does not exceed the memory budget of the Raspberry Pi Zero 2 W and finishes without a timeout of the connection bounds of ADR 0012 N7; the figure for the time is measured on both cards, not estimated.
+
+### A3.7 The page
+
+Replaces what R1.5 leaves open. The look is that of the owner's mockup V3.1 (not in the repository, D-C125 item 2) and the tokens of the refresh; the structure, not new colours.
+
+**The frame** (after the example of a classic two-pane manager, shown only in the administration mode as far as it writes):
+
+1. **Menu bar** on top of the two panes: *Datei*, *Bearbeiten*, *Ansicht*, *Gehe zu*, *Netzwerk*. On a narrow window it becomes one button "Menü".
+2. **Path line and tools** of each pane as in R1.5.
+3. **Function-key bar** below: `F2 Umbenennen`, `F3 Ansehen`, `F5 Kopieren`, `F6 Verschieben`, `F7 Neuer Ordner`, `F8 Löschen`, `F9 Menü`. Every key is also a button; a key whose function does not exist in the current state is not shown (specification 7.1).
+4. **Context menu** on a row (right click, long press, or the key for the menu) with the same functions.
+
+| Menu | Entries (without the administration mode only the first group of each is shown) |
+|---|---|
+| Datei | Ansehen, Herunterladen, Eigenschaften · Neuer Ordner, Neue Datei, Hochladen, Umbenennen, Bearbeiten, Löschen, Einpacken, Auspacken, Verknüpfung, Rechte |
+| Bearbeiten | Alles auswählen, Auswahl umkehren · Kopieren, Verschieben (to the other pane) |
+| Ansicht | Versteckte Einträge, Sortierung, Spalten, ein oder zwei Fenster, Aktualisieren |
+| Gehe zu | Eine Ebene höher, Wurzeln, Anderes Fenster, Papierkorb |
+| Netzwerk | Freigabe verbinden, trennen |
+
+Without the administration mode the page offers one more entry, "Ändern freischalten", which opens the existing dialog (`withAdmin`). It is a working function, not a reserved one.
+
+**Selection.** A row has a check box; Shift and Ctrl (Cmd) extend; the space key toggles; Insert and `*` as in the classic manager are not planned. Functions act on the selection, or on the row under the cursor when nothing is selected.
+
+**Drag and drop.** Drag a selection to the other pane: copy; with Shift: move. The same dialog as with the keys follows (nothing happens on the drop alone). A drop of files from the desktop onto a pane is an upload.
+
+**Dialogs, kept simple (owner rule).** One question, the numbers, two buttons.
+
+- Copy and move: "{n} Einträge, {size}, von {from} nach {to}." Buttons "Kopieren" or "Verschieben" and "Abbrechen".
+- Delete: "{n} Einträge ({size}) kommen in den Papierkorb." Buttons "In den Papierkorb" and "Abbrechen". When they do not fit or the trash is off: "{n} Einträge ({size}) werden endgültig gelöscht. Sie können das nicht rückgängig machen." Buttons "Endgültig löschen" and "Abbrechen"; the button is not the default one.
+- **Menu rule (owner):** simple and clear: few entries, plain verbs, the same words as the buttons; no sub-menus deeper than one level.
+- Name taken: "Es gibt schon einen Eintrag namens {name}." Buttons "Ersetzen", "Überspringen", "Abbrechen"; for a batch "für alle" as a check box. **Replace** needs this question; a folder is never replaced.
+- A running operation shows one progress line with "Abbrechen"; the page stays usable for reading.
+- **Words.** The interface says "Hardware", never "Gerät" (owner rule 2026-12-22). The texts of the dialogs are written with the page (key prefix `filesWrite`) and go through the text rules of [`UI.md`](../UI.md#text-rules).
+
+**Search** is a filter by name in the open folder (client side over the entries already loaded, with a note when more follow). A search below a folder is not part of F3: it would be a long walk of a worker that only reads.
+
+**Properties** shows name, kind, size, time, for a folder the count and size from `files.count`; owner and mode stay out (ORB-GEN-002, D-C39).
+
+### A3.8 Audit
+
+One entry per write operation: `files_created`, `files_renamed`, `files_moved`, `files_copied`, `files_deleted`, `files_uploaded`, `files_cancelled`, target `files/<root id>`, result, count, bytes. No name and no path (A1, question 5). The broker's record is written at once for every write operation, not summarised per minute like reads (F-9): each is a change.
+
+### A3.9 Threats (additions to R1.4)
+
+| # | Threat | Control | Residual |
+|---|---|---|---|
+| TF17 | The worker keeps root rights after the change of user | The order in A3.2, the check of `CapEff` and `NoNewPrivs` after the change, a unit test on the order, and the spike A3-3 | A fault in the kernel |
+| TF18 | A directory is swapped for a link during a copy or delete | Every step is relative to an open descriptor with `O_NOFOLLOW` | None known |
+| TF19 | Oarfish used to fill a drive or exhaust the card | Limits and the free-space rule of A3.3, one operation at a time | Another program fills the drive at the same moment |
+| TF20 | A name from a hostile source (a name with control characters, an enormous tree) | Name rules (A3.4), count limit, the dialog shows the count | None known |
+| TF21 | Overwriting a file that something runs | `replace` only after the question; hidden entries and secret names are never a target; no executable bit | A visible script that its owner runs later (TF13) |
+| TF22 | A mistaken delete | The count and bytes in the dialog; the button is not the default; the trash (A3.5) holds what fits under the percentage | A large entry, a drive with no trash, a permanent delete, and an emptied trash are gone |
+
+### A3.10 Acceptance criteria for F3 (to be added to AT-029 and ORB-FIL-006 when accepted)
+
+1. Without the administration mode every write operation is refused and the page shows no write control except "Ändern freischalten".
+2. A directory owned by root, a hidden entry, a blocked name, a mount point and a place outside the roots are never changed (the trash folder is the one hidden place that the trash operations alone reach); a name that begins with a dot or matches a secret name cannot be created.
+3. After the change of user the process has no capability and cannot get one (checked from its status file in a test).
+4. Nothing is replaced without the second question; a folder is never replaced; delete and copy name the number of entries; the operation stops before the first change when the real count is higher than the confirmed one.
+5. A link is never followed in any step; a swap during an operation never leaves the root.
+6. An upload of 100 MiB and one of 1 GiB arrive with the same SHA-256; a broken upload leaves no file; an upload above the limit or without the free space is refused before data moves.
+7. A delete moves into the trash while the entries fit under the set percentage and removes the oldest entries to make room; a restore returns an entry to its place or says where it went; 0 percent switches the trash off; an archive with a path that leaves the folder, a link, a device file or a bomb is not unpacked; a stale save of a text file is refused.
+8. Everything above is shown on the Raspberry Pi Zero 2 W (Raspberry Pi OS, systemd 257) and on the Raspberry Pi 5 (Ubuntu 26.04, systemd 259), measured in the same way on both, with a mounted drive below `/mnt`. Nothing is called Verified before that (AGENT_RULES).
+
+### A3.11 Build plan for F3
+
+1. Owner's answers (given 2026-12-23, A3.13); this amendment becomes **Accepted** by the merge of its pull request, with the owner's decisions recorded in `DECISIONS.md` (next free number) and ORB-FIL-006 and AT-029 edited as A3.10 says.
+2. **Spike F3.1 (class T, both cards, test locations only):** A3-1 to A3-4, the upload through TLS and its memory, one copy and one delete of 10,000 small files, timing on both cards.
+3. **Build:** catalogue and class, worker, broker rules, service routes, page, tests (units, fuzz targets for names and paths, the containers with systemd 255 and 259), a component set that the owner signs, one release.
+4. **Device test on both cards,** with a short click list for the owner, as for F2.
+
+### A3.12 Changes to other documents when A3 is accepted (proposals)
+
+| Place | Change |
+|---|---|
+| Specification 4.3 | The Files line becomes: "Ändern des Besitzers, frei gewählte Verzeichnisse als Wurzeln und Bearbeiten ganzer Dateien über 1 MiB" |
+| Specification 6.13 | Extend ORB-FIL-006 and its acceptance text by A3.10; a sentence for the menu bar and the function-key bar |
+| Specification 12.3 | AT-029 gets the write cases |
+| `ROADMAP.md` | Row F3 names the one step of A3.1 |
+| `DECISIONS.md` | One decision for the owner's answers |
+| ADR 0014 | S1 (the class `files-write`), S2 and S4 (the operations of A3.3) |
+| `docs/ui-refresh/elements.md` | Rows F3 and F4: the write elements move from "after the MVP" to F3 |
+
+### A3.13 Owner decisions (chat, 2026-12-23)
+
+| Id | Decision |
+|---|---|
+| D-DRAFT-F3-01 | **One step with everything:** core, network shares (ADR 0020), editor, links, archives, mode change, trash |
+| D-DRAFT-F3-02 | Menu bar with a simple, clear menu and the function-key bar |
+| D-DRAFT-F3-03 | A trash that the owner can set as a percentage of the storage (for example at most 5 %) |
+| (ADR 0020) | Other computers' shares are connected; Oarfish shares nothing; the password is stored |
+
+Still open, one line: the base of the percentage (size of the storage, as read here, or its free space).
+
+### A3.14 More functions (part of the one step)
+
+All in the administration mode, never as root, with the identity rule of A3.2, the names of A3.4 and the audit of A3.8.
+
+- **Edit a text file.** Operation `files.save` (risk M). The page opens a file through `files.view` (limit 1 MiB, valid UTF-8, no NUL byte) in a plain text field, **no editor library**. `files.save` sends the whole text with the size and time of change that `view` returned; the worker refuses with `files_changed` if the file differs now. It writes a temporary name in the same folder, keeps the mode, `fsync`, and renames over the file; the previous version goes to the trash first (A3.5). Line endings stay as they were. Hidden, blocked and secret-named files are never editable. A file that is not text is not offered. "Neue Datei" creates an empty file (mode 0644) and opens it.
+- **Create a link.** `files.symlink` (risk M): a name under A3.4 and a target text of 1 to 4096 bytes without NUL. A target that names the block list of F-2 or a secret name is refused. Oarfish never follows the link (F-3); it only sets it.
+- **Pack and unpack.** `files.pack` and `files.unpack` (risk M), with the standard library only (`archive/zip`, `archive/tar`, `compress/gzip`); formats `zip`, `tar` and `tar.gz`. **Pack:** the selection into a new archive named by the owner, never over an existing name, links and special files skipped and counted, same count and size limits as a copy. **Unpack:** always into a **new folder** named after the archive (never merged into an existing one). Every entry name is checked by the rules of A3.4 as a relative path: absolute paths, `..`, hidden names, secret names and names that are too long are skipped and counted; links, device files and hard links inside an archive are skipped; mode bits become 0644 and 0755 without the special bits. Limits: 10,000 entries, 8 GiB unpacked, a ratio of at most 100 to 1 between unpacked and packed size (an archive that exceeds it stops with `files_archive_bomb`), and the free-space rule. On the Raspberry Pi Zero 2 W the CPU time is measured in the spike; the operation runs in the one write slot and can be cancelled.
+- **Change the mode of an own entry.** `files.chmod` (risk M): permission bits for owner, group and others (read, write, execute) only; set-user-id, set-group-id and sticky bit are never settable. The identity is the owner of the entry's directory and must also own the entry (`files_owner_differs` otherwise). Optionally "auch in Unterordnern" with a count in the dialog. A dialog names what a changed execute bit allows. Hidden, blocked and secret entries are never changed. Oarfish never runs a file (TF13 holds).
+- **Trash operations** `files.trash_list`, `files.restore`, `files.trash_empty` (A3.5); the percentage is a setting on the "Einstellungen" page, next to the other file settings.
+
+**Threats added.**
+
+| # | Threat | Control | Residual |
+|---|---|---|---|
+| TF23 | An archive writes outside its folder, or is a bomb | Name rules per entry, limits and ratio, a new folder only, links skipped | A small file that the owner later runs |
+| TF24 | The editor overwrites a newer version | Size and time must match (`files_changed`), previous version into the trash | Two people editing within the same second |
+| TF25 | A link or an execute bit prepares an attack on another user of the hardware | Block-list and secret targets refused, no special bits, administration mode, audit | A visible script in a home directory that its owner runs |
+| TF26 | The trash is a hiding place or fills the drive | Hidden, 0700, a percentage limit and a 256 MiB reserve, emptied oldest first, reachable only through its operations | The trash holds data that the owner thought was gone, until it is emptied |
