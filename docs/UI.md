@@ -1828,6 +1828,21 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pkgMemoryRestart` | Die Grenzen gelten nach dem nächsten Neustart der Hardware. | The limits work after the next restart of the hardware. |
 | `pkgMemoryConfirm` | Einschalten | Switch on |
 | `pkgMemoryDone` | Eingeschaltet. Die Grenzen gelten nach dem nächsten Neustart der Hardware. | Switched on. The limits work after the next restart of the hardware. |
+| `cntTitle` | Container | Containers |
+| `cntNone` | Noch keine Container. | No containers yet. |
+| `cntMore` | Es werden nur die ersten 64 gezeigt. | Only the first 64 are shown. |
+| `cntStart` | Starten | Start |
+| `cntStop` | Stoppen | Stop |
+| `cntRestart` | Neu starten | Restart |
+| `cntConfirmStart` | Container {name} starten? | Start the container {name}? |
+| `cntConfirmStop` | Container {name} stoppen? Was er anbietet, ist bis zum nächsten Start nicht erreichbar. | Stop the container {name}? What it offers is not reachable until it is started again. |
+| `cntConfirmRestart` | Container {name} neu starten? Was er anbietet, ist kurz weg. | Restart the container {name}? What it offers is away for a moment. |
+| `cntRunning` | läuft | running |
+| `cntStopped` | gestoppt | stopped |
+| `cntOther` | anderes | other |
+| `hostErr.container_gone` | Diesen Container gibt es nicht mehr. Die Liste wurde neu geladen. | This container is no longer there. The list was loaded again. |
+| `hostErr.engine_cli_failed` | Podman hat den Schritt nicht ausgeführt. | Podman did not carry out the step. |
+| `hostErr.engine_output_invalid` | Die Antwort von Podman konnte nicht gelesen werden. | The answer of Podman could not be read. |
 | `pkgNew` | {name} {version} (neu) | {name} {version} (new) |
 | `pkgUpgrade` | {name} {version} (Aktualisierung) | {name} {version} (upgrade) |
 | `pkgSizes` | {download} MB laden, {installed} MB belegen, {free} MB frei | {download} MB to download, {installed} MB used, {free} MB free |

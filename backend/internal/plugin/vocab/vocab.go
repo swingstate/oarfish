@@ -116,6 +116,10 @@ var productCapabilities = []Capability{
 	// G9.2: sign in and out, connect and disconnect. The core's dialogs start
 	// each of them; no call of a plugin does.
 	{ID: "tailscale.control", Privileged: true},
+	// G10.2 (ADR 0019 C4): the list of an engine's containers, and start, stop
+	// and restart. The core asks for both; no call of a plugin does.
+	{ID: "container.read", Read: true},
+	{ID: "container.control", Privileged: true},
 }
 
 // productPackages is the package table: the one package of G9.2 (ADR 0016

@@ -292,6 +292,8 @@ var neededOps = []string{"plugin.list", "plugin.install", "plugin.grant", "plugi
 var capabilityOps = map[string][]string{
 	"package.install:tailscale": {"tailscale.plan", "tailscale.install", "op.status"},
 	"package.remove:tailscale":  {"tailscale.remove", "tailscale.purge", "op.status"},
+	"container.read":            {"containers.list"},
+	"container.control":         {"containers.start", "containers.stop", "containers.restart"},
 	"tailscale.control":         {"tailscale.login_start", "tailscale.up", "tailscale.down", "tailscale.logout", "tailscale.adopt"},
 	"tailscale.read":            {"tailscale.status", "tailscale.use"},
 }

@@ -202,6 +202,10 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/plugins/package": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: pl.packageStart},
 		}},
+		"/api/v1/plugins/containers": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodGet:  {access: needsSession, activity: true, handle: pl.containers},
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.containerStep},
+		}},
 		"/api/v1/plugins/operation": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: false, handle: pl.operation},
 		}},

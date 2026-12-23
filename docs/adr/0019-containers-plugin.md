@@ -273,3 +273,11 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 - **Not done here.** The memory limit of a container itself is G10.3.
 
 - **Device test (class D, worker code only).** Raspberry Pi OS on a Pi Zero 2 W: the switch wrote the two words, the file stayed one line, a second call answered `already_in_state`; after a restart the memory controller was there, and a container with a 32 MB limit read that limit and was killed when it asked for more. Ubuntu 26.04 on a Pi 5: the controller was there without the switch, the call answered `already_in_state`, the same limit worked. Broker and page wait for the signed component set.
+
+## Amendment A5 (G10.2, first part): list and steps for Podman
+
+- **Built.** Operations `containers.list`, `.start`, `.stop`, `.restart` (catalogue 12, worker 12), capabilities `container.read` and `container.control`, the worker class `containers`, the routes `GET` and `POST /api/v1/plugins/containers`, the core's list with its confirm dialog beside the page of the plugin, and the audit actions of ADR 0009 A16. The list is read when the page is opened and after a step.
+- **Class.** The worker of `containers` stays root (it has to read the broker's request, which is private to root) and starts `/usr/bin/podman` as `oarfish-containers` with its home and runtime folder. C4 said the class runs as that user; the program does, the worker does not. ADR 0014 A11 lists the unit's properties.
+- **Gate.** The broker lists and steps only for an engine the ledger holds as managed, for an active and granted plugin; a step needs the administration mode. A container id is 64 hex digits from a list; the worker lists again before a step and answers `container_gone` when it is not there. At most 20 lists a minute and six steps a minute on one container.
+- **Not yet built.** The Docker part (C2 `in_use`, the class `containers-root`), details, logs and stats, the dashboard card. The worker already reads and steers Docker.
+

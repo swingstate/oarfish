@@ -46,6 +46,8 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		"tailscale_login_started", "tailscale_connected", "tailscale_disconnected", "tailscale_logged_out",
 		// ADR 0019 A1, G10.1: the package of a container engine
 		"engine_installed", "engine_memory_on", "engine_removed", "engine_failed",
+		// ADR 0009 A16, G10.2: the steps on a container
+		"container_started", "container_stopped", "container_restarted", "container_failed",
 		// ADR 0017 F-9, F2
 		"files_listed", "files_viewed", "files_downloaded",
 		// ADR 0018, ST2
@@ -54,7 +56,7 @@ func TestClosedSetsAfterA7(t *testing.T) {
 	if got := keys(actions); !slices.Equal(got, wantActions) {
 		t.Errorf("actions %v\nwant %v", got, wantActions)
 	}
-	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed", "plugin_failed", "tailscale_failed", "engine_failed", "files_listed", "files_viewed", "storage_failed")) {
+	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed", "plugin_failed", "tailscale_failed", "engine_failed", "container_failed", "files_listed", "files_viewed", "storage_failed")) {
 		t.Errorf("aggregated %v", got)
 	}
 	wantTargets := sorted("-", "setup", "session", "account/password", "device", "metrics", "events", "system", "admin",

@@ -25,5 +25,7 @@
   "plg.containers.row.memory": "Speichergrenzen",
   "plg.containers.memory.on": "An",
   "plg.containers.memory.off": "Aus",
-  "plg.containers.memory.restart": "An nach dem nächsten Neustart"
+  "plg.containers.memory.restart": "An nach dem nächsten Neustart",
+  "plg.containers.why.read": "Zeigt die Container von Podman.",
+  "plg.containers.why.control": "Startet, stoppt und startet einen Container neu, wenn du es bestätigst."
 }

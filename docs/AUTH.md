@@ -641,6 +641,8 @@ For a plugin that names software of the device ([ADR 0016](adr/0016-tailscale-pl
 |---|---|---|
 | `GET /api/v1/plugins/object?id=` | What the device holds of the software: state, version, preflight id, the package operations offered and the id of a running one | none |
 | `POST /api/v1/plugins/use` | `{id, preflight, adopt}`: the confirmation of an installation that Oarfish did not set up; with `adopt` true its takeover | `host_use_confirmed`, target `host/package/<ref>` |
+| `GET /api/v1/plugins/containers?id=` | The containers of the plugin's engine Podman, read through the broker (needs `container.read`) | none |
+| `POST /api/v1/plugins/containers` | `{id, container, step}`, `step` one of `start`, `stop`, `restart`; administration mode, `container.control` | `container_started`, `container_stopped`, `container_restarted`, `container_failed` |
 | `POST /api/v1/plugins/package` | `{id, action, plan, preflight}`, `action` one of `plan`, `install`, `remove`, `purge`, `memory` (only the plugin Containers: memory limits on after the next restart; complete removal, also of an installation Oarfish did not make). Answers a code and the id of the operation | `tailscale_installed`, `tailscale_removed`, `tailscale_failed`; for the plugin Containers `engine_installed`, `engine_removed`, `engine_failed` (no `purge`) |
 | `GET /api/v1/plugins/operation?id=&operation=` | The phase and the result of that operation; `404 operation_not_found` | none; the service records the end itself |
 | `GET /api/v1/plugins/control?id=` | The state for the buttons of sign-in and connection, with the login address while a sign-in is open. Does **not** count as activity | `tailscale_connected`, once, when a sign-in or a connect has led to it |
