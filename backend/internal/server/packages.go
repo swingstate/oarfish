@@ -100,11 +100,15 @@ func (a *pluginsAPI) packageAudit(user, plugin, cid string, action brokerclient.
 	if a.cfg.audit == nil {
 		return
 	}
-	e := audit.Event{User: user, Action: audit.TailscaleFailed, Target: audit.PluginTarget(plugin), Result: audit.PackageResult(string(code)), CorrelationID: cid}
+	failed, installed, removed := audit.TailscaleFailed, audit.TailscaleInstalled, audit.TailscaleRemoved
+	if plugin == "containers" {
+		failed, installed, removed = audit.EngineFailed, audit.EngineInstalled, audit.EngineRemoved
+	}
+	e := audit.Event{User: user, Action: failed, Target: audit.PluginTarget(plugin), Result: audit.PackageResult(string(code)), CorrelationID: cid}
 	if code == brokerclient.CodeSuccess {
-		e.Action = audit.TailscaleInstalled
+		e.Action = installed
 		if action == brokerclient.PackageRemoveAction || action == brokerclient.PackagePurgeAction {
-			e.Action = audit.TailscaleRemoved
+			e.Action = removed
 		}
 	}
 	a.cfg.audit.Record(e)
