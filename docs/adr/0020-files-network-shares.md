@@ -1,4 +1,4 @@
-# ADR 0020: Files stage F4: network shares (SMB and NFS) that the broker mounts, used in Files like a drive
+# ADR 0020: Files: network shares (SMB and NFS) that the broker mounts, used in Files like a drive
 
 - Status: **Proposed** (design stop, 2026-12-23). Not accepted, not built, nothing Verified. It is a **change of the baseline** and stays non-normative until the owner decides (AGENT_RULES 2.3).
 - Rests on D-C75 (item 2), D-C136 and [ADR 0017](0017-files.md) (F-1 to F-4, R1.4, A2, A3), D-C138 and [ADR 0018](0018-storage-management.md) (ST-5, the mount units), [ADR 0014](0014-privileged-system-service.md) (S1 to S4, S7, S10), [ADR 0012](0012-lan-access-https.md) and [ADR 0015](0015-plugin-system.md) (A2, channel K1).
@@ -24,7 +24,7 @@ Labels as in ADR 0015: **Fact**, **Device observation**, **Estimate**, **Assumpt
 7. **The password** goes from the page to a short-lived worker on the connected socket and is written by it to a file that only root can read (0600, in the broker's state folder), used by the mount as `credentials=`. It is not returned, not shown again, not in the audit, not in any result, not in a log line.
 8. The client programs (`cifs-utils`, `nfs-common`) are installed on a click, as `mdadm` is in ST2, with the lessons of ADR 0018 A2 (limits for a package that rebuilds the boot image).
 9. Files reads and, in the administration mode, writes on a share like on a drive. The mount rule of F-3 is widened by one case: the whole file system of a share in the broker's list.
-10. Stage F4 has its own catalogue version, worker class, component set and release. It starts after F3 is released and after the owner has accepted this ADR.
+10. **Part of the one Files step F3** ([ADR 0017](0017-files.md) A3.1; owner, 2026-12-23: "alles in einem"): one gate, one release together with the write functions, its own worker class and a new catalogue version inside that step.
 
 ## N-1. What the baseline says today and what changes
 
@@ -33,13 +33,13 @@ Labels as in ADR 0015: **Fact**, **Device observation**, **Estimate**, **Assumpt
 | The roots are four, fixed, compiled in | ORB-FIL-001, F-1 | **Unchanged** |
 | Mounting is allowed for drives, by the broker, in the administration mode | ORB-STO-005, D-C138 | Network volumes join drives; same level and same proof |
 | "Vom Administrator freigegebene Verzeichnisse in Files" are not in the MVP | 4.3 | The line is narrowed: **free choice of any folder on the hardware** stays out; network shares enter |
-| Network shares "after the MVP" | `elements.md` F2, F4 | Moved into the MVP as stage F4 |
+| Network shares "after the MVP" | `elements.md` F2, F4 | Moved into the MVP as part of F3 |
 | The service and the workers have no network | ADR 0014 S7 | **Unchanged for workers.** The kernel's mount does the network traffic; the class that mounts gets no network of its own (N-4) |
 | No generic privileged executor | ORB-SEC-012 | **Unchanged.** Typed operations only; the mount unit text is compiled in |
 
-**Impact.** Product: the file manager becomes useful beyond the SD card (backups to a NAS, media from a NAS). Architecture: one new volume kind, one new class, one widened mount rule. Security: the first operation that makes the hardware connect to other computers on the owner's behalf, and the first stored password for a third party; both need the rules below. Delivery: roughly the size of ST2's mount part plus the credential handling; **Estimate:** between one third and one half of F3. Roadmap: a row F4 after F3 and before the containers' follow-up work (the owner decides the place, question 1).
+**Impact.** Product: the file manager becomes useful beyond the SD card (backups to a NAS, media from a NAS). Architecture: one new volume kind, one new class, one widened mount rule. Security: the first operation that makes the hardware connect to other computers on the owner's behalf, and the first stored password for a third party; both need the rules below. Delivery: roughly the size of ST2's mount part plus the credential handling; **Estimate:** between one third and one half of F3. Roadmap: part of the row F3.
 
-**Recommendation: accept**, with the limits of this ADR, as stage F4.
+**The owner accepted the direction on 2026-12-23** (answers below); this ADR becomes Accepted by the merge of its pull request.
 
 ## N-2. Changes to the specification when accepted (proposals)
 
@@ -51,8 +51,8 @@ Labels as in ADR 0015: **Fact**, **Device observation**, **Estimate**, **Assumpt
 | 12.3 | New acceptance test AT-0xx for shares (N-9) |
 | `DECISIONS.md` | One decision (next free number) |
 | ADR 0014 | S1 (class `shares`), S2 and S4 (the operations of N-4) |
-| `ROADMAP.md` | Row F4 |
-| `docs/ui-refresh/elements.md` | F2 and F4 from "after the MVP" to F4 |
+| `ROADMAP.md` | Row F3 names the network shares |
+| `docs/ui-refresh/elements.md` | F2 and F4 from "after the MVP" to F3 |
 
 ## N-3. The share as a volume
 
@@ -113,7 +113,7 @@ Labels as in ADR 0015: **Fact**, **Device observation**, **Estimate**, **Assumpt
 | TN8 | Data is copied out to a share by a taken-over service | The administration mode is needed for every write; copies are audited with counts | The mode is open at that moment (TF14) |
 | TN9 | The tool packages rebuild the boot image and fail with tight limits | The lesson of ADR 0018 A2: limits that the package needs; checked with the install on both cards | A broken package source |
 
-## N-9. Acceptance criteria for F4
+## N-9. Acceptance criteria for the share part of F3
 
 1. A share is added only in the administration mode, with a name, a kind and a host in a private range; a public address, the loopback address and the own address are refused with `share_host_not_allowed`.
 2. After a restart with the server switched off, the system starts at normal speed, the page shows "nicht erreichbar", and the listing of `/mnt` answers within the usual time.
@@ -123,10 +123,10 @@ Labels as in ADR 0015: **Fact**, **Device observation**, **Estimate**, **Assumpt
 6. SMB with version 1 and a clear password hash is not possible to set up.
 7. Both cards, the same tests, against at least one real SMB server and one NFS server in the local network (the owner names them; **Assumption:** a NAS or a computer with a share exists). Nothing is called Verified before that.
 
-## N-10. Build plan for F4
+## N-10. Build plan for the share part
 
 1. The owner's answers (below); this ADR **Accepted** by the merge of its pull request, with a decision in `DECISIONS.md` and the edits of N-2.
-2. **Spike F4.1 (class T, both cards):** kernel modules and client programs present or installable (**Assumption**: `cifs` and `nfs` modules exist on both kernels; read-only check first), automount behaviour with a dead server, the mount through the unit with a credential file, resolving under the class's limits, memory on the Raspberry Pi Zero 2 W.
+2. **Spike F3.2 (class T, both cards):** kernel modules and client programs present or installable (**Assumption**: `cifs` and `nfs` modules exist on both kernels; read-only check first), automount behaviour with a dead server, the mount through the unit with a credential file, resolving under the class's limits, memory on the Raspberry Pi Zero 2 W.
 3. **Build:** catalogue, class, broker rules, service routes, page (menu "Netzwerk": verbinden, trennen, Status), tests with a Samba and an NFS server in containers (class C), a component set, one release.
 4. **Device test on both cards,** short click list for the owner.
 
@@ -134,13 +134,11 @@ Labels as in ADR 0015: **Fact**, **Device observation**, **Estimate**, **Assumpt
 
 SFTP, WebDAV, FTP and cloud storage; browsing the network for shares (mDNS or NetBIOS discovery); Oarfish as a server of shares; Kerberos for NFS or SMB; shares that need a certificate; a share's own folders as additional roots (they appear below `/mnt` only).
 
-## Open questions for the owner
+## Owner decisions (chat, 2026-12-23)
 
-Asked in the thread in simple German, with a recommendation each.
-
-| Id | Question | Recommendation |
-|---|---|---|
-| D-DRAFT-F4-01 | Is "remote shares" meant as folders of other computers that Oarfish connects (not Oarfish sharing its own folders)? | Yes, as read here |
-| D-DRAFT-F4-02 | SMB and NFS in the first step, no other protocol | SMB and NFS |
-| D-DRAFT-F4-03 | Store the password so that the share comes back after a restart | Store it (root-only file), never show it again |
-| D-DRAFT-F4-04 | Which real share can be used for the test on the two cards? | Any NAS or computer with a share in the home network; the owner names it when the spike starts |
+| Id | Decision |
+|---|---|
+| D-DRAFT-F4-01 | Other computers' shares are connected; Oarfish opens no shares of its own |
+| D-DRAFT-F4-02 | SMB and NFS |
+| D-DRAFT-F4-03 | The password is stored (root-only file, never shown again) |
+| D-DRAFT-F4-04 | Still open, not blocking: which real share (NAS or computer) serves for the test on the two cards; the owner names it when the spike starts |
