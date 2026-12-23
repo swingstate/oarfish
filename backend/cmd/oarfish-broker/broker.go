@@ -100,6 +100,8 @@ func (b *broker) respond(c Caller, line []byte) []byte {
 		a = b.filesOp(c, req) // writes its own lines of the record
 	case isHostnameOp(req.Op):
 		a = b.hostnameOp(c, req) // writes its own lines of the record
+	case isContainersOp(req.Op):
+		a = b.containersOp(c, req) // writes its own lines of the record
 	case isStorageOp(req.Op):
 		a = b.storageOp(c, req) // writes its own lines of the record
 	case isWorkerOp(req.Op):

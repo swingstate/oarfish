@@ -97,6 +97,12 @@ var opKeys = map[string][]string{
 	opEngineRemove:  {"v", "op", "correlation_id", "grant", "plugin", "engine", "preflight"},
 	opMemorySwitch:  {"v", "op", "correlation_id", "grant", "plugin", "engine", "preflight"},
 
+	// The containers: an engine, and for a step the id of a container.
+	opContainersList:    {"v", "op", "correlation_id", "plugin", "engine"},
+	opContainersStart:   {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersStop:    {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersRestart: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+
 	// The control operations have no argument (ADR 0016 T2).
 	opTailscaleLogin:  {"v", "op", "correlation_id", "grant", "plugin"},
 	opTailscaleUp:     {"v", "op", "correlation_id", "grant", "plugin"},
@@ -216,6 +222,8 @@ type request struct {
 	Operation string
 	// Engine: the engine operations; one of engines.
 	Engine string
+	// Container: the id of a step on a container.
+	Container string
 	// Root, Path, After and Hidden: the operations of files.
 	Root   string
 	Path   string
@@ -361,6 +369,13 @@ func decodeRequest(line []byte) (request, error) {
 		}
 		r.Engine = *e
 	}
+	if raw, has := m["container"]; has {
+		var id *string
+		if json.Unmarshal(raw, &id) != nil || id == nil || !reContainerID.MatchString(*id) {
+			return request{}, errMalformed
+		}
+		r.Container = *id
+	}
 	if raw, has := m["operation"]; has {
 		var o *string
 		if json.Unmarshal(raw, &o) != nil || o == nil || !validCorrelationID(*o) {
@@ -475,7 +490,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 		case "v", "op", "unit", "correlation_id", "grant", "password", "new_password",
 			"plugin", "capabilities", "action", "preflight", "plan", "operation",
 			"root", "path", "after", "hidden", "name",
-			"id", "drives", "fs", "level", "tool", "erase", "engine":
+			"id", "drives", "fs", "level", "tool", "erase", "engine", "container":
 		default:
 			return nil, errMalformed
 		}
@@ -686,6 +701,8 @@ type answer struct {
 	// Set by a successful storage.drives and storage.health only.
 	Storage *storageList     `json:"storage,omitempty"`
 	Health  *[]storageHealth `json:"health,omitempty"`
+	// Set by a successful containers.list only.
+	Containers *containerList `json:"containers,omitempty"`
 	// ran is not part of the answer: systemctl was asked to do a job, so the
 	// record keeps a line of its own whatever the code.
 	ran bool

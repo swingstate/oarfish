@@ -396,6 +396,38 @@ export async function fetchPackageOperation(id: string, operation: string, fetch
     : { ok: false, code: 'shape', retryAfter: null };
 }
 
+/** A container of an engine; name and image are untrusted text. */
+export interface Container {
+  id: string;
+  name: string;
+  image: string;
+  state: string;
+}
+
+export interface ContainerList {
+  rows: Container[];
+  more: boolean;
+  /** The person may start and stop what is listed. */
+  control: boolean;
+}
+
+export type ContainerStep = 'start' | 'stop' | 'restart';
+
+export async function fetchContainers(id: string, fetchFn: typeof fetch = fetch): Promise<Fetched<ContainerList>> {
+  const r = await getJSON('/api/v1/plugins/containers?id=' + encodeURIComponent(id), fetchFn, 60000);
+  if (!r.ok) return r;
+  const b = r.body;
+  return isObj(b) && Array.isArray(b.rows) && typeof b.more === 'boolean' && typeof b.control === 'boolean'
+    ? { ok: true, value: b as unknown as ContainerList }
+    : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** Starts, stops or restarts a container; it needs the administration mode. */
+export async function sendContainerStep(id: string, container: string, step: ContainerStep, fetchFn: typeof fetch = fetch): Promise<Fetched<true>> {
+  const r = await postJSON('/api/v1/plugins/containers', { id, container, step }, fetchFn, 60000);
+  return r.ok ? { ok: true, value: true } : r;
+}
+
 /** Sign-in and control of Tailscale (ADR 0016 T2, T3). */
 export type ControlAction = 'login_start' | 'up' | 'down' | 'logout';
 

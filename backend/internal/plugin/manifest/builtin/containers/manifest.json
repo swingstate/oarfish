@@ -39,6 +39,14 @@
     {
       "id": "package.remove:podman",
       "reason_key": "plg.containers.why.remove"
+    },
+    {
+      "id": "container.read",
+      "reason_key": "plg.containers.why.read"
+    },
+    {
+      "id": "container.control",
+      "reason_key": "plg.containers.why.control"
     }
   ],
   "system_packages": [],

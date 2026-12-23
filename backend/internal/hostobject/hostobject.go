@@ -30,6 +30,8 @@ type Config struct {
 	// Packages installs and removes the package of Tailscale; nil leaves the
 	// two buttons without an effect.
 	Packages brokerclient.PackageAPI
+	// Containers lists and steers the containers of an engine.
+	Containers brokerclient.ContainerAPI
 	// Control signs in and out, connects and disconnects; nil leaves the
 	// buttons without an effect.
 	Control   brokerclient.ControlAPI
@@ -323,4 +325,20 @@ func (s *Source) forget() {
 	s.statusMu.Lock()
 	s.statusAt = time.Time{}
 	s.statusMu.Unlock()
+}
+
+// Containers lists the containers of an engine; the broker decides.
+func (s *Source) Containers(ctx context.Context, engine, cid string) (brokerclient.ContainerList, brokerclient.Code) {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return brokerclient.ContainerList{}, brokerclient.CodeUnavailable
+	}
+	return s.cfg.Containers.ContainerList(ctx, engine, cid)
+}
+
+// ContainerStep starts, stops or restarts a container; the broker decides.
+func (s *Source) ContainerStep(ctx context.Context, engine, step, id, grant, cid string) brokerclient.Code {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return brokerclient.CodeUnavailable
+	}
+	return s.cfg.Containers.ContainerStep(ctx, engine, step, id, grant, cid)
 }

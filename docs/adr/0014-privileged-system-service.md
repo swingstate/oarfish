@@ -979,3 +979,40 @@ The package `mdadm` has the system build its start image anew. Under the vector 
 /opt/oarfish/components/active/oarfish-worker
 storage-tools
 ```
+
+## Amendment A11: the worker class containers ([ADR 0019](0019-containers-plugin.md) A5)
+
+The broker runs `/usr/bin/systemd-run` for the class `containers` with the vector below. The worker stays root, reads its request and starts `/usr/bin/podman` as the user `oarfish-containers`. Unlike the other classes it has no `NoNewPrivileges` (`newuidmap` is set-user-id), keeps the two capabilities that change the user, writes the user's home and runtime folder, and may reach the network of the host, which a container's port needs. It has no `ProtectHostname` either: with it the start of a container fails (`sethostname: Operation not permitted`, device test).
+
+```worker-argv containers
+--unit=oarfish-op-containers.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=CapabilityBoundingSet=CAP_SETUID CAP_SETGID
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=read-only
+--property=ProtectKernelLogs=yes
+--property=ProtectClock=yes
+--property=RestrictRealtime=yes
+--property=LockPersonality=yes
+--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+--property=SystemCallArchitectures=native
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ReadWritePaths=/var/lib/oarfish-containers
+--property=ReadWritePaths=/run/user
+--property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
+--property=ExecPaths=/usr/bin/podman
+--property=Nice=10
+--property=TasksMax=256
+--property=MemoryMax=256M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+containers
+```

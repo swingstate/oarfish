@@ -49,7 +49,9 @@
       "ceiling": [
         "host.read:containers",
         "package.install:podman",
-        "package.remove:podman"
+        "package.remove:podman",
+        "container.read",
+        "container.control"
       ],
       "sandbox": "none",
       "arch": [

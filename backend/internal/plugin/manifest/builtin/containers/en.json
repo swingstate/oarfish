@@ -25,5 +25,7 @@
   "plg.containers.row.memory": "Memory limits",
   "plg.containers.memory.on": "On",
   "plg.containers.memory.off": "Off",
-  "plg.containers.memory.restart": "On after the next restart"
+  "plg.containers.memory.restart": "On after the next restart",
+  "plg.containers.why.read": "Shows the containers of Podman.",
+  "plg.containers.why.control": "Starts, stops and restarts a container when you confirm it."
 }

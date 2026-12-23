@@ -141,6 +141,8 @@ Unit names are not secrets and are audited as they are, bounded by the syntax ru
 
 **A15. The package of a container engine (G10.1; [ADR 0019](0019-containers-plugin.md) A1, A3).** The sets gain the actions `engine_installed`, `engine_removed`, `engine_memory_on` (the memory switch, ADR 0019 A4) and `engine_failed`, each with the target `plugin/containers`; `engine_failed` is aggregated. They are written from `POST /api/v1/plugins/package` exactly as the actions of Tailscale are (A13), and carry no package name, no version and no path.
 
+**A16. Steps on a container (G10.2; [ADR 0019](0019-containers-plugin.md) A5).** The sets gain `container_started`, `container_stopped`, `container_restarted` and `container_failed` (aggregated), each with the target `plugin/containers`, written from `POST /api/v1/plugins/containers`. They carry no container id, name or image.
+
 ## Forward compatibility with HTTPS
 
 Nothing in this ADR depends on plain HTTP except the cookie attributes, and those already switch on `r.TLS != nil`. When TLS is added: the cookie becomes `Secure` and takes the `__Host-` name prefix; the Host check gains the configured name; `Sec-Fetch-Site` and `Origin` checks, the CSRF header, the session store, the rate limiter and the audit are unchanged. Because the service does not derive `Secure` from forwarded headers, a TLS-terminating reverse proxy in front of a loopback listener would produce cookies without `Secure`; D-D10 must decide how that case is handled (for example by terminating TLS in Oarfish itself). That decision is not made here.

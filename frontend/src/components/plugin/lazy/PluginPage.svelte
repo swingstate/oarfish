@@ -1,6 +1,7 @@
 <script lang="ts">
   import PageHeader from '../../PageHeader.svelte';
   import HostPackage from './HostPackage.svelte';
+  import PluginContainers from './PluginContainers.svelte';
   import Part from './Part.svelte';
   import { fmt, t } from '../../../lib/i18n';
   import { pluginName, type PluginEntry } from '../../../lib/plugins.svelte';
@@ -27,6 +28,11 @@
   {/key}
   {#if hasHost}
     <HostPackage {plugin} onchanged={() => (generation += 1)} />
+  {/if}
+  {#if plugin.id === 'containers' && plugin.state === 'active'}
+    {#key generation}
+      <PluginContainers {plugin} />
+    {/key}
   {/if}
 </div>
 
