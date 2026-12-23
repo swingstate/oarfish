@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
 import Dashboard from './Dashboard.svelte';
 import { installFakes, metricsWith, openDashboard, snapshotAt, textOf } from '../lib/harness.fake';
-import { iconPaths, kindIcon } from '../lib/icons';
 import { t } from '../lib/i18n';
 import { piMetrics } from '../lib/metrics.fixtures';
 import type { NetworkInterface } from '../lib/metrics';
@@ -47,7 +46,7 @@ describe('Dashboard is data-driven (D-C43)', () => {
       x.temperatures = Array.from({ length: 16 }, (_, i) => ({ id: `probe${i}`, name: `Synthetic probe ${i}`, source: 'hwmon', cpu: i === 0, celsius: 30 + i }));
     });
     await open(m);
-    expect(document.querySelectorAll('[data-testid^="network-"]')).toHaveLength(8);
+    expect(document.querySelectorAll('[data-testid^="network-"]')).toHaveLength(1); // the tile shows the active interface only
     expect(document.querySelectorAll('[data-testid^="storage-"]')).toHaveLength(8);
     expect(document.querySelectorAll('[data-testid^="temperature-"]')).toHaveLength(16);
     expect(document.querySelectorAll('section.card progress')).toHaveLength(10); // cpu, memory and one per mount
@@ -63,46 +62,40 @@ describe('Dashboard is data-driven (D-C43)', () => {
       x.temperatures = [{ id: 'long1', name: longSensor, source: 'hwmon', cpu: false, celsius: 41 }];
     });
     await open(m);
-    for (const full of [nic(0).name, longMount, longSensor]) {
-      const el = screen.getAllByTitle(full)[0]!;
-      expect(el.textContent).toBe(full);
-      expect(el.classList.contains('truncate')).toBe(true);
+    const mount = screen.getAllByTitle(longMount)[0]!;
+    expect(mount.textContent).toBe(longMount);
+    expect(mount.classList.contains('truncate')).toBe(true);
+    // The interface name wraps inside its row; its full text is also the title.
+    expect(screen.getByTitle(nic(0).name).textContent).toContain(nic(0).name);
+    // The sensor's name is a label in the technical details of the CPU tile; its value stands in the tile.
+    expect(screen.getByText(longSensor, { selector: 'dt' }).closest('details')).not.toBeNull();
+  });
+
+  const up = (i: number): NetworkInterface => ({ ...nic(i), link_up: true, state: 'up' });
+
+  it('chooses the label by the API field kind; an unknown kind reads "Sonstige", never a raw key', async () => {
+    const expected = [t['netKind.wifi'], t['netKind.ethernet'], t['netKind.other'], t['netKind.other']]; // "quantum-link" is not known
+    for (let i = 0; i < 4; i++) {
+      await open(metricsWith((x) => (x.network = [up(i)])));
+      expect(screen.getByTestId(`network-${nic(i).name}`).textContent).toContain(expected[i]!);
+      expect(screen.getByTestId('dashboard').textContent).not.toContain('netKind.');
+      cleanup();
     }
   });
 
-  it('chooses the icon and the label by the API field kind; an unknown kind gets the neutral generic icon', async () => {
-    const m = metricsWith((x) => (x.network = Array.from({ length: 4 }, (_, i) => nic(i))));
-    await open(m);
-    const firstPath = (testId: string) => screen.getByTestId(testId).querySelector('svg path')!.getAttribute('d');
-    expect(firstPath(`network-${nic(0).name}`)).toBe(iconPaths.wifi[0]);
-    expect(firstPath('network-qq1-synth')).toBe(iconPaths.ethernet[0]);
-    expect(firstPath('network-qq2-synth')).toBe(iconPaths.network[0]);
-    expect(firstPath('network-qq3-synth')).toBe(iconPaths.network[0]); // "quantum-link" is not known
-    expect(kindIcon('anything else')).toBe('network');
-    // The kind label is in the technical details; an unknown kind reads "Sonstige", never a raw key.
-    const details = screen.getByTestId('network-qq3-synth').querySelector('details')!;
-    expect(details.textContent).toContain(t['netKind.other']);
-    expect(details.textContent).not.toContain('netKind.');
-  });
-
   it('shows a missing value as a clear neutral placeholder', async () => {
-    const m = metricsWith((x) => {
-      x.network = [{ ...nic(1), rx_bytes: null, tx_bytes: null, speed_mbps: null, ipv4: [], ipv6: [] }];
-    });
-    await open(m);
-    const li = screen.getByTestId('network-qq1-synth');
-    expect(li.textContent).toContain(t.netNoAddress);
-    expect(li.querySelector('details')!.textContent).toContain(t.unavailableValue);
+    await open(metricsWith((x) => (x.network = [{ ...up(1), ipv4: [], ipv6: [] }])));
+    expect(textOf('net-address')).toBe(t.netNoAddress);
   });
 
   it('follows a changing list without keeping a vanished entry', async () => {
     const es = await open();
-    es.send('metrics', snapshotAt(2, (s) => (s.network = [nic(1), nic(2)])));
-    await waitFor(() => expect(screen.getByTestId('network-qq2-synth')).toBeTruthy());
+    es.send('metrics', snapshotAt(2, (s) => (s.network = [up(1), up(2)])));
+    await waitFor(() => expect(screen.getByTestId('network-qq1-synth')).toBeTruthy());
     expect(screen.queryByTestId('network-wlan0')).toBeNull();
-    es.send('metrics', snapshotAt(4, (s) => (s.network = [nic(2)])));
+    es.send('metrics', snapshotAt(4, (s) => (s.network = [up(2)])));
     await waitFor(() => expect(screen.queryByTestId('network-qq1-synth')).toBeNull());
-    expect(textOf('network-qq2-synth')).toContain('192.0.2.12');
+    expect(textOf('net-address')).toBe('192.0.2.12');
   });
 });
 

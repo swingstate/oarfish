@@ -12,10 +12,12 @@
     point: 'section' | 'dashboard.card' | 'settings.section';
     /** The page id for sections. */
     page?: string;
+    /** Plugins whose parts are not drawn here: the Dashboard shows a mesh VPN inside its network tile, not as a card. */
+    exclude?: string[];
   }
-  let { point, page }: Props = $props();
+  let { point, page, exclude = [] }: Props = $props();
 
-  const all = $derived(contributions(point, (c) => point !== 'section' || c.page === page));
+  const all = $derived(contributions(point, (c) => point !== 'section' || c.page === page).filter(({ plugin }) => !exclude.includes(plugin.id)));
   const shown = $derived(all.slice(0, 4));
 </script>
 

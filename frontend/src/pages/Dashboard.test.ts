@@ -78,9 +78,8 @@ describe('Dashboard', () => {
     expect(text('storage-/')).toContain('32 %');
     expect(text('storage-/')).toContain('1,1 GiB von 3,8 GiB belegt');
     expect(text('storage-/boot/firmware')).toContain('10 %');
-    expect(text('network-wlan0')).toContain('192.0.2.15');
-    expect(text('network-wlan0')).toContain('2001:db8::15');
-    expect(text('network-wlan0')).toContain(t['linkState.up']);
+    expect(text('network-wlan0')).toContain(msg('netKind.wifi'));
+    expect(text('net-address')).toBe('192.0.2.15');
 
     // A value event changes the page in place.
     es.send('metrics', snap(2, (s) => {
@@ -97,40 +96,16 @@ describe('Dashboard', () => {
     expect(location.reload).toBeUndefined; // no navigation took place
   });
 
-  it('computes the transfer rates in the browser from the counters', async () => {
-    const es = await renderLive();
-    // The one-shot answer is the first sample; no rate can be known yet.
-    expect(text('rx-wlan0')).toBe(t.netRateWaiting);
-
-    es.send('metrics', snap(2, (s) => {
-      s.network[0]!.rx_bytes = 123456789 + 4096;
-      s.network[0]!.tx_bytes = 23456789 + 1024;
-    }));
-    await waitFor(() => expect(text('rx-wlan0')).toBe('2,0 KiB/s'));
-    expect(text('tx-wlan0')).toBe('512 B/s');
-
-    // A counter that goes backwards (interface reset) shows no rate instead of a negative one.
-    es.send('metrics', snap(4, (s) => {
-      s.network[0]!.rx_bytes = 10;
-      s.network[0]!.tx_bytes = 23456789 + 2048;
-    }));
-    await waitFor(() => expect(text('rx-wlan0')).toBe(t.netRateWaiting));
-    expect(text('tx-wlan0')).toBe('512 B/s');
-  });
-
   it('keeps the technical details collapsed (progressive disclosure, ORB-GEN-003)', async () => {
     await renderLive();
     const details = Array.from(document.querySelectorAll('details'));
-    expect(details.length).toBeGreaterThanOrEqual(4);
+    expect(details.length).toBeGreaterThanOrEqual(3);
     for (const d of details) expect(d.open).toBe(false);
     // The governor, interface type and file system type are in there, not in the open page.
     expect(document.querySelector('details')!.textContent).toContain('ondemand');
     expect(screen.getByText(t.cpuGovernor, { selector: 'dt' }).closest('details')).not.toBeNull();
     expect(screen.getAllByText(t.storageFsType, { selector: 'dt' })[0]!.closest('details')).not.toBeNull();
     expect(screen.getAllByText('ext4')[0]!.closest('details')).not.toBeNull();
-    // The device card names the connection too; the interface type itself sits in the details of the network card.
-    const network = document.querySelector('section[aria-labelledby="network-heading"]') as HTMLElement;
-    expect(within(network).getByText(msg('netKind.wifi')).closest('details')).not.toBeNull();
   });
 
   // ORB-NFR-014: the page copes with an unstable connection.
@@ -219,7 +194,11 @@ describe('Dashboard', () => {
 
   it('never lets an older reading replace a newer one', async () => {
     let resolve!: (r: Response) => void;
-    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => (resolve = r))));
+    // Only the metrics request waits; the mesh VPN route answers at once with nothing.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => (url.startsWith('/api/v1/plugins') ? Promise.resolve(new Response('{}', { status: 404 })) : new Promise<Response>((r) => (resolve = r)))),
+    );
     render(Dashboard);
     await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
     FakeEventSource.last.open();
@@ -411,7 +390,7 @@ describe('Dashboard on devices with less information', () => {
     await waitFor(() => expect(text('temperature-hwmon0_temp1')).toBe('38,9 °C'));
     expect(text('temperature-hwmon1_temp1')).toBe(t.unavailableValue);
     expect(screen.getByText('Composite', { selector: 'span' })).toBeTruthy();
-    expect(screen.getByText(t.tempSoc)).toBeTruthy();
+    expect(screen.getByTitle(t.tempSoc)).toBeTruthy(); // the processor sensor stands in the CPU tile
   });
 
   it('colours storage usage by threshold', async () => {
@@ -432,13 +411,18 @@ describe('Dashboard on devices with less information', () => {
 describe('Dashboard layout (VR1a)', () => {
   const titles = () => Array.from(document.querySelectorAll('section.card h2')).map((h) => h.textContent?.trim());
 
-  it('shows alerts, then the four tiles, then the network and device cards', async () => {
+  it('shows alerts, then the four tiles (CPU with its temperature, memory, storage, network), then the hardware card', async () => {
     await renderLive();
-    expect(titles()).toEqual([t.alertsHeading, t.cpuHeading, t.memHeading, t.storageHeading, t.tempHeading, t.netHeading, t.deviceTitle]);
+    expect(titles()).toEqual([t.alertsHeading, t.cpuHeading, t.memHeading, t.storageHeading, t.netHeading, t.deviceTitle]);
     expect(document.querySelectorAll('.tiles > section')).toHaveLength(4);
-    // One meter per tile with a percentage; the temperature has a value only, never a bar with a fixed limit (NEVER, D6).
-    expect(document.querySelector('section[aria-labelledby="temperature-heading"] progress')).toBeNull();
-    expect(text('device-network')).toBe(msg('netKind.wifi'));
+    // The temperature is a row of the CPU tile, with no bar of its own (NEVER, D6); no tile for it.
+    const cpu = document.querySelector('section[aria-labelledby="cpu-heading"]') as HTMLElement;
+    expect(within(cpu).getByTestId('temperature-thermal_zone0').textContent?.trim()).toBe('43,3 °C');
+    expect(cpu.querySelectorAll('progress')).toHaveLength(1);
+    expect(document.querySelector('section[aria-labelledby="temperature-heading"]')).toBeNull();
+    // The hardware card is the last one; plugin cards (containers, apps) would stand before it.
+    expect(document.querySelector('.pair')!.lastElementChild!.getAttribute('aria-labelledby')).toBe('device-heading');
+    expect(screen.queryByTestId('device-network')).toBeNull();
   });
 
   it('counts the alerts in the heading of their card', async () => {

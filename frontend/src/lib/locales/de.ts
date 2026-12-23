@@ -325,6 +325,11 @@ export const deUi = {
   // ---- Network ----
   netHeading: 'Netzwerk',
   netNone: 'Keine Netzwerkschnittstellen gefunden.',
+  netInterface: 'Schnittstelle',
+  netAddress: 'IP-Adresse',
+  netMesh: 'Mesh-VPN',
+  netMeshAddress: 'IP im Mesh',
+  netMeshActive: 'Aktiv',
   netNoAddress: 'Keine Adresse',
   netRx: 'Empfang',
   netTx: 'Senden',

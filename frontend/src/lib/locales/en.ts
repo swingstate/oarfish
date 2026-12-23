@@ -313,6 +313,11 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   // ---- Network ----
   netHeading: 'Network',
   netNone: 'No network interfaces found.',
+  netInterface: 'Interface',
+  netAddress: 'IP address',
+  netMesh: 'Mesh VPN',
+  netMeshAddress: 'Mesh IP',
+  netMeshActive: 'Active',
   netNoAddress: 'No address',
   netRx: 'Receive',
   netTx: 'Send',
