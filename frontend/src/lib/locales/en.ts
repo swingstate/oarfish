@@ -946,7 +946,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   hnNewAddress: 'New address: {url}',
   hnAddressesStay: 'Still reachable at: {addresses}',
   hnCertificate: 'The browser warns once more. The fingerprint of the key stays the same.',
-  hnTailscale: 'The hardware then has this name in your tailnet too.',
+  hnTailscale: 'In your tailnet the new name applies only after a restart of the hardware.',
   hnConfirmHint: 'Confirm within 3 minutes afterwards, or the old name comes back.',
   hnSubmit: 'Change name',
   hnWorking: 'Changing the name …',

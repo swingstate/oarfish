@@ -958,7 +958,7 @@ export const deUi = {
   hnNewAddress: 'Neue Adresse: {url}',
   hnAddressesStay: 'Weiter erreichbar unter: {addresses}',
   hnCertificate: 'Der Browser warnt einmal neu. Der Fingerabdruck des Schlüssels bleibt gleich.',
-  hnTailscale: 'Auch in Ihrem Tailnet heißt die Hardware dann so.',
+  hnTailscale: 'In Ihrem Tailnet gilt der neue Name erst nach einem Neustart der Hardware.',
   hnConfirmHint: 'Bestätigen Sie danach innerhalb von 3 Minuten, sonst kommt der alte Name zurück.',
   hnSubmit: 'Namen ändern',
   hnWorking: 'Name wird geändert …',
