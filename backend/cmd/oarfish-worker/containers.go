@@ -39,20 +39,26 @@ const (
 const (
 	classContainers     = "containers"
 	classContainersRoot = "containers-root"
+	// classContainersDeploy is the class containers with time for a download.
+	classContainersDeploy = "containers-deploy"
 
 	opContainersList    = "containers.list"
 	opContainersStart   = "containers.start"
 	opContainersStop    = "containers.stop"
 	opContainersRestart = "containers.restart"
 	opContainersUse     = "containers.engine_use"
+	opContainersDeploy  = "containers.deploy"
+	opContainersRemove  = "containers.remove"
 
 	listDeadline = 15 * time.Second
 	stepDeadline = 45 * time.Second
+	// deployDeadline: a small image on a slow card.
+	deployDeadline = 10 * time.Minute
 )
 
 // isContainersOp: the operations on the containers of an engine.
 func isContainersOp(op string) bool {
-	return op == opContainersList || op == opContainersUse || isLifecycleOp(op)
+	return op == opContainersList || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isLifecycleOp(op)
 }
 
 func isLifecycleOp(op string) bool {
@@ -76,8 +82,11 @@ type containerList struct {
 // runContainers carries the four operations of the containers.
 func runContainers(h packageHost, req request, res *result) {
 	deadline := listDeadline
-	if isLifecycleOp(req.Op) {
+	switch {
+	case isLifecycleOp(req.Op), req.Op == opContainersRemove:
 		deadline = stepDeadline
+	case req.Op == opContainersDeploy:
+		deadline = deployDeadline
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), deadline)
 	defer cancel()
@@ -103,6 +112,16 @@ func runContainers(h packageHost, req request, res *result) {
 		if refusal == refusalNone {
 			res.Containers = &containerList{Rows: rows, More: more}
 		}
+		return
+	}
+	switch req.Op {
+	case opContainersDeploy:
+		refusal := h.deploy(ctx, *req.Deploy, h.deployFacts(*req.Deploy))
+		res.Refusal = &refusal
+		return
+	case opContainersRemove:
+		refusal := h.removeContainer(ctx, req.Container)
+		res.Refusal = &refusal
 		return
 	}
 	refusal := h.controlContainer(ctx, req.Engine, strings.TrimPrefix(req.Op, "containers."), req.Container)

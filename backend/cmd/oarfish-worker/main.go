@@ -74,10 +74,10 @@ const (
 )
 
 // members are the names a request file may carry.
-var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container",
+var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "deploy",
 	"root", "path", "after", "hidden", "name", "storage"}
 
-var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classHostname, classContainers, classContainersRoot,
+var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classHostname, classContainers, classContainersRoot, classContainersDeploy,
 	classStorageRead, classStorageHealth, classStorage, classStorageTools}
 
 // operations is the worker's side of the catalogue: the operations it carries
@@ -96,7 +96,8 @@ var operations = map[string]string{"worker.probe": "hostread", "host.probe": "ho
 	opStorageToolInstall: classStorageTools,
 	// The containers: by the engine of the request, one of two classes.
 	opContainersList: classContainers, opContainersStart: classContainers, opContainersStop: classContainers,
-	opContainersRestart: classContainers, opContainersUse: classContainersRoot}
+	opContainersRestart: classContainers, opContainersUse: classContainersRoot,
+	opContainersDeploy: classContainersDeploy, opContainersRemove: classContainers}
 
 func main() {
 	os.Exit(run(os.Args[1:], stateDir, hostProbeMarker, productionVendor, productionPackages, time.Now, os.Stderr))
@@ -121,7 +122,7 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		return exitNoRequest
 	}
 	want := operations[req.Op]
-	if isContainersOp(req.Op) {
+	if isContainersOp(req.Op) && req.Op != opContainersDeploy {
 		want = containersClass(req.Engine)
 	}
 	if want != class {
@@ -263,11 +264,13 @@ type request struct {
 	Engine string `json:"engine,omitempty"`
 	// Container: the id of a lifecycle step.
 	Container string `json:"container,omitempty"`
-	Shields   string `json:"shields,omitempty"`
-	Root      string `json:"root,omitempty"`
-	Path      string `json:"path,omitempty"`
-	After     string `json:"after,omitempty"`
-	Hidden    bool   `json:"hidden,omitempty"`
+	// Deploy: the choice of a deploy.
+	Deploy  *deployChoice `json:"deploy,omitempty"`
+	Shields string        `json:"shields,omitempty"`
+	Root    string        `json:"root,omitempty"`
+	Path    string        `json:"path,omitempty"`
+	After   string        `json:"after,omitempty"`
+	Hidden  bool          `json:"hidden,omitempty"`
 	// Name: the device name to set (system.hostname_set, .hostname_revert).
 	Name string `json:"name,omitempty"`
 	// Storage: the drives and choices of a change of storage.
@@ -397,7 +400,10 @@ func readRequest(path, cid string) (request, time.Time, error) {
 		isContainersOp(r.Op) && r.Engine != engineRef && r.Engine != engineDocker,
 		r.Op == opContainersUse && r.Engine != engineDocker:
 		return request{}, time.Time{}, errNoRequest
-	case (r.Container != "") != isLifecycleOp(r.Op), r.Container != "" && !reContainerID.MatchString(r.Container):
+	case (r.Deploy != nil) != (r.Op == opContainersDeploy), r.Deploy != nil && !r.Deploy.valid(),
+		(r.Op == opContainersDeploy || r.Op == opContainersRemove) && r.Engine != engineRef:
+		return request{}, time.Time{}, errNoRequest
+	case (r.Container != "") != (isLifecycleOp(r.Op) || r.Op == opContainersRemove), r.Container != "" && !reContainerID.MatchString(r.Container):
 		return request{}, time.Time{}, errNoRequest
 	case (r.Action != "") != probe, (r.Managed != nil) != (probe || control),
 		(r.Preflight != "") != (probe || r.Op == "tailscale.use" || r.Op == "tailscale.adopt" || r.Op == "tailscale.install" || r.Op == "tailscale.remove" || r.Op == "tailscale.purge" || r.Op == opEngineInstall || r.Op == opEngineRemove || r.Op == opMemorySwitch || r.Op == opContainersUse),

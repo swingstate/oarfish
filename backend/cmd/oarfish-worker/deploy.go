@@ -8,6 +8,8 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -80,6 +82,46 @@ type deployHost struct {
 	freeBytes   uint64
 	portInUse   bool
 	memoryLimit bool
+}
+
+// deployFacts reads what a choice is checked against: the space where the
+// images go, whether the port is taken and whether the engine's user may limit
+// memory. A fact that cannot be read refuses.
+func (h packageHost) deployFacts(c deployChoice) (on deployHost) {
+	if h.free != nil {
+		if n, ok := h.free(h.path(engineHome)); ok {
+			on.freeBytes = n
+		}
+	}
+	on.portInUse = h.portBusy(c.Port)
+	line, found, ok := h.userLine(engineUser)
+	if f := strings.Split(line, ":"); ok && found && len(f) > 2 {
+		uid := f[2]
+		if _, err := strconv.ParseUint(uid, 10, 32); err == nil {
+			b, err := os.ReadFile(h.path("/sys/fs/cgroup/user.slice/user-" + uid + ".slice/user@" + uid + ".service/cgroup.controllers"))
+			on.memoryLimit = err == nil && slices.Contains(strings.Fields(string(b)), "memory")
+		}
+	}
+	return on
+}
+
+// portBusy reports whether something listens on the port, by the kernel's
+// tables of TCP sockets (state 0A, listening). A table that cannot be read
+// counts as taken.
+func (h packageHost) portBusy(port int) bool {
+	suffix := fmt.Sprintf(":%04X", port)
+	for _, table := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		b, err := os.ReadFile(h.path(table))
+		if err != nil {
+			return true
+		}
+		for _, line := range strings.Split(string(b), "\n") {
+			if f := strings.Fields(line); len(f) > 3 && f[3] == "0A" && strings.HasSuffix(f[1], suffix) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // deploy checks the choice against the hardware and the engine and starts the

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -55,5 +57,24 @@ func TestRemoveOnlyOwnContainers(t *testing.T) {
 	}
 	if got := h.removeContainer(context.Background(), own); got != refusalNone || !slices.Equal(removed, []string{own}) {
 		t.Errorf("own: %q %v", got, removed)
+	}
+}
+
+// The facts of a deploy: what cannot be read refuses.
+func TestDeployFacts(t *testing.T) {
+	f := packageHost{root: t.TempDir()}
+	on := f.deployFacts(deployChoice{Port: 8080})
+	if on.freeBytes != 0 || on.memoryLimit || !on.portInUse {
+		t.Errorf("%+v", on)
+	}
+	for _, name := range []string{"tcp", "tcp6"} {
+		dir := filepath.Join(f.root, "proc/net")
+		line := "  sl  local_address rem_address   st\n   0: 00000000:1F90 00000000:0000 0A 0\n"
+		if os.MkdirAll(dir, 0o755) != nil || os.WriteFile(filepath.Join(dir, name), []byte(line), 0o644) != nil {
+			t.Fatal("write")
+		}
+	}
+	if !f.portBusy(8080) || f.portBusy(8081) {
+		t.Error("port")
 	}
 }
