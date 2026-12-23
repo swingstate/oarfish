@@ -172,9 +172,10 @@ func TestRule4NoHardwareAddress(t *testing.T) {
 	}
 }
 
-// Rule 5: an IPv4 address that the networks of two interfaces contain is not a
-// LAN address (a tunnel's /32 inside the network of the Wi-Fi interface).
-func TestRule5ExactlyOneInterface(t *testing.T) {
+// Rule 5 (A8): an IPv4 address that the network of a non-physical interface
+// also contains is not a LAN address (a tunnel's /32 inside the network of the
+// Wi-Fi interface).
+func TestRule5NoTunnelInTheNetwork(t *testing.T) {
 	m := base()
 	iface(m, "wlan0", true, false)
 	iface(m, "tun0", false, false)
@@ -194,6 +195,38 @@ func TestRule5ExactlyOneInterface(t *testing.T) {
 	}
 	if !has(snap.Own, "10.0.0.5") {
 		t.Error("an address that is not a LAN address is still an own address")
+	}
+}
+
+// A8: cable and Wi-Fi in the same network. Both addresses are LAN addresses
+// because every interface that holds the network is physical.
+func TestRule5CableAndWifiInOneNetwork(t *testing.T) {
+	m := base()
+	iface(m, "eth0", true, false)
+	iface(m, "wlan0", true, false)
+	m["proc/net/fib_trie"] = &fstest.MapFile{Data: []byte(fibTrie("192.168.0.7", "192.168.0.8"))}
+	m["proc/net/route"] = &fstest.MapFile{Data: []byte(route(
+		[3]string{"eth0", net192, mask24},
+		[3]string{"wlan0", net192, mask24},
+	))}
+	snap := readFS(m)
+	if !has(snap.LAN, "192.168.0.7") || !has(snap.LAN, "192.168.0.8") {
+		t.Errorf("LAN = %v, want both addresses of the two physical interfaces", snap.LAN)
+	}
+}
+
+// A8: a bridge in the same network as a physical interface stays out.
+func TestRule5BridgeAndCableInOneNetwork(t *testing.T) {
+	m := base()
+	iface(m, "eth0", true, false)
+	iface(m, "br0", true, true)
+	m["proc/net/fib_trie"] = &fstest.MapFile{Data: []byte(fibTrie("192.168.0.7"))}
+	m["proc/net/route"] = &fstest.MapFile{Data: []byte(route(
+		[3]string{"eth0", net192, mask24},
+		[3]string{"br0", net192, mask24},
+	))}
+	if snap := readFS(m); has(snap.LAN, "192.168.0.7") {
+		t.Errorf("LAN = %v, a bridge in the network must keep the address out", snap.LAN)
 	}
 }
 

@@ -86,7 +86,9 @@ func (r Reader) Read() Snapshot {
 
 	// IPv4 has no interface in the trie: an address belongs to the interface
 	// whose connected network contains it, and it is a LAN address only when
-	// exactly one interface's network does (rule 5, ADR 0012 N1).
+	// every interface whose network contains it is physical (rule 5, ADR 0012 N1
+	// as amended by A8): cable and Wi-Fi in one network are fine, a tunnel's
+	// route inside the network of a physical interface is not.
 	trie, err1 := source.ReadFile(r.FS, pathFibTrie, maxFile)
 	routes, err2 := source.ReadFile(r.FS, pathRoute, maxFile)
 	if err1 == nil {
@@ -103,13 +105,17 @@ func (r Reader) Read() Snapshot {
 					owners[rt.Iface] = true
 				}
 			}
-			if len(owners) != 1 {
+			if len(owners) == 0 || !isPrivate(a) {
 				continue
 			}
+			all := true
 			for iface := range owners {
-				if physical[iface] && isPrivate(a) {
-					lan[a] = true
+				if !physical[iface] {
+					all = false
 				}
+			}
+			if all {
+				lan[a] = true
 			}
 		}
 	}
