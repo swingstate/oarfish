@@ -342,9 +342,9 @@ The class `packages` has had its first operations since G9.2 ([ADR 0016](0016-ta
 --service-type=exec
 --property=User=root
 --property=Group=root
---property=UMask=0027
+--property=UMask=0022
 --property=NoNewPrivileges=yes
---property=CapabilityBoundingSet=
+--property=CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_FSETID CAP_SETGID CAP_SETUID CAP_SETFCAP CAP_MAC_ADMIN
 --property=AmbientCapabilities=
 --property=ProtectHome=yes
 --property=PrivateTmp=yes
@@ -355,7 +355,6 @@ The class `packages` has had its first operations since G9.2 ([ADR 0016](0016-ta
 --property=ProtectHostname=yes
 --property=RestrictNamespaces=yes
 --property=RestrictRealtime=yes
---property=RestrictSUIDSGID=yes
 --property=LockPersonality=yes
 --property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 --property=SystemCallArchitectures=native
@@ -992,23 +991,10 @@ The broker runs `/usr/bin/systemd-run` for the class `containers` with the vecto
 --service-type=exec
 --property=User=root
 --property=Group=root
---property=UMask=0027
---property=CapabilityBoundingSet=CAP_SETUID CAP_SETGID
+--property=UMask=0022
+--property=CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_SYS_PTRACE
 --property=AmbientCapabilities=
---property=ProtectSystem=strict
---property=ProtectHome=read-only
---property=ProtectKernelLogs=yes
---property=ProtectClock=yes
---property=RestrictRealtime=yes
---property=LockPersonality=yes
---property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 --property=SystemCallArchitectures=native
---property=ReadWritePaths=/var/lib/oarfish-broker/results
---property=ReadWritePaths=/var/lib/oarfish-containers
---property=ReadWritePaths=/run/user
---property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
---property=ExecPaths=/usr/bin/podman
---property=Nice=10
 --property=TasksMax=256
 --property=MemoryMax=256M
 --property=RuntimeMaxSec=60
@@ -1064,3 +1050,11 @@ The class `containers-root` ([ADR 0019](0019-containers-plugin.md) A6) is as str
 /opt/oarfish/components/active/oarfish-worker
 containers-root
 ```
+
+## Amendment A12: what an installation and the engine's user need (ADR 0019 A7)
+
+On both reference devices with v0.1.0-alpha.29 the installation of Podman ended as partial and no container command worked. The earlier device tests had run the worker without its unit.
+
+- **Class `packages`.** A distribution's maintainer scripts need more than an empty bounding set: `uidmap` sets set-user-id bits, the engine's user gets a home of its own. The class now has `CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_FSETID CAP_SETGID CAP_SETUID CAP_SETFCAP CAP_MAC_ADMIN`, `UMask=0022` and no `RestrictSUIDSGID`. It is root running the package manager; the narrower set protected nothing the manager cannot do.
+- **Class `containers`.** Rootless Podman keeps one process that holds the namespaces of the first command for all later ones. File system restrictions of the unit therefore stayed on the containers (a read-only `/var/tmp`, a read-only runtime folder). The class now has no file system or system call restriction; the engine's program runs as the unprivileged engine user. The bounding set holds `CAP_SETUID CAP_SETGID CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_SYS_PTRACE` for `newuidmap`.
+

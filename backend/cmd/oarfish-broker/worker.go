@@ -154,13 +154,20 @@ func workerArgv(c workerClass) []string {
 	p := func(kv string) { a = append(a, "--property="+kv) }
 	p("User=root")
 	p("Group=root")
-	if c.startImage {
+	// The class of the packages installs from the distribution: its maintainer
+	// scripts make users and folders and set set-user-id bits (uidmap).
+	install := c.name == classPackages
+	if c.startImage || install {
 		p("UMask=0022")
 	} else {
 		p("UMask=0027")
 	}
 	p("NoNewPrivileges=yes")
-	p("CapabilityBoundingSet=")
+	if install {
+		p("CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_FSETID CAP_SETGID CAP_SETUID CAP_SETFCAP CAP_MAC_ADMIN")
+	} else {
+		p("CapabilityBoundingSet=")
+	}
 	p("AmbientCapabilities=")
 	if c.strict {
 		p("ProtectSystem=strict")
@@ -192,7 +199,7 @@ func workerArgv(c workerClass) []string {
 	p("ProtectHostname=yes")
 	p("RestrictNamespaces=yes")
 	p("RestrictRealtime=yes")
-	if !c.startImage {
+	if !c.startImage && !install {
 		p("RestrictSUIDSGID=yes")
 	}
 	p("LockPersonality=yes")
@@ -374,13 +381,13 @@ func storageArgv(c workerClass) []string {
 }
 
 // containersArgv is the vector of the class containers. The worker stays root to
-// read its request and starts the engine as the engine's user, so it needs
-// the two capabilities that change the user, which newuidmap needs too, and
-// no NoNewPrivileges, for newuidmap is set-user-id (spike of G10.1). No
-// ProtectHostname either: it blocks the call that names a container (device
-// test of G10.2). The
-// user's runtime folder and home are written; control groups belong to the
-// user's manager and namespaces are what a container is made of.
+// read its request and starts the engine as the engine's user; what protects
+// the system is that user. The unit has no file system, system call or
+// NoNewPrivileges restriction: rootless Podman keeps a process that holds the
+// mount and user namespace of the first command for all later ones, so a
+// restriction here would stay on the containers. newuidmap, set-user-id, needs
+// the capabilities of the bounding set (device test: with fewer it cannot write
+// the id map).
 func containersArgv(c workerClass) []string {
 	a := []string{
 		"--unit=" + workerUnit(c.name),
@@ -392,23 +399,10 @@ func containersArgv(c workerClass) []string {
 	p := func(kv string) { a = append(a, "--property="+kv) }
 	p("User=root")
 	p("Group=root")
-	p("UMask=0027")
-	p("CapabilityBoundingSet=CAP_SETUID CAP_SETGID")
+	p("UMask=0022")
+	p("CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_SYS_PTRACE")
 	p("AmbientCapabilities=")
-	p("ProtectSystem=strict")
-	p("ProtectHome=read-only")
-	p("ProtectKernelLogs=yes")
-	p("ProtectClock=yes")
-	p("RestrictRealtime=yes")
-	p("LockPersonality=yes")
-	p("RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK")
 	p("SystemCallArchitectures=native")
-	p("ReadWritePaths=" + stateDir + "/" + resultsDirName)
-	p("ReadWritePaths=/var/lib/oarfish-containers")
-	p("ReadWritePaths=/run/user")
-	p("ExecPaths=" + workerProgram)
-	p("ExecPaths=/usr/bin/podman")
-	p("Nice=10")
 	p("TasksMax=256")
 	p("MemoryMax=" + c.memoryMax)
 	p("RuntimeMaxSec=" + c.runtimeMax)
