@@ -118,7 +118,10 @@ type options struct {
 	noPluginsPath string // the emergency switch
 	// What the broker looks at to close a package operation (G9.2): the
 	// vendor's programs and Oarfish's source file.
-	vendorPrograms  []string
+	vendorPrograms []string
+	// enginePrograms: the program of Podman; present after an installation it
+	// is Oarfish's (ADR 0019 A1).
+	enginePrograms  []string
 	ownSourcePath   string
 	platform        func() platformFacts // the architecture and the os-release ids
 	privateStateDir string               // /var/lib/private: where systemd keeps a dynamic user's state
@@ -164,6 +167,7 @@ func productionOptions() options {
 		pollEvery:       pollEvery,
 		noPluginsPath:   noPluginsPath,
 		vendorPrograms:  []string{tailscaleProgram, tailscaleDaemon},
+		enginePrograms:  []string{podmanProgram},
 		ownSourcePath:   ownSourcePath,
 		platform:        productionPlatform,
 		privateStateDir: "/var/lib/private",

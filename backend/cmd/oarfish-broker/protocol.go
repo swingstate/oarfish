@@ -91,6 +91,11 @@ var opKeys = map[string][]string{
 	opTailscaleRemove:  {"v", "op", "correlation_id", "grant", "plugin", "preflight"},
 	opOperationStatus:  {"v", "op", "correlation_id", "operation"},
 
+	// The engine operations: the member engine names one of a closed list.
+	opEnginePlan:    {"v", "op", "correlation_id", "grant", "plugin", "engine"},
+	opEngineInstall: {"v", "op", "correlation_id", "grant", "plugin", "engine", "plan", "preflight"},
+	opEngineRemove:  {"v", "op", "correlation_id", "grant", "plugin", "engine", "preflight"},
+
 	// The control operations have no argument (ADR 0016 T2).
 	opTailscaleLogin:  {"v", "op", "correlation_id", "grant", "plugin"},
 	opTailscaleUp:     {"v", "op", "correlation_id", "grant", "plugin"},
@@ -208,6 +213,8 @@ type request struct {
 	// operation asked about.
 	Plan      string
 	Operation string
+	// Engine: the engine operations; one of engines.
+	Engine string
 	// Root, Path, After and Hidden: the operations of files.
 	Root   string
 	Path   string
@@ -346,6 +353,13 @@ func decodeRequest(line []byte) (request, error) {
 		}
 		r.Plan = *p
 	}
+	if raw, has := m["engine"]; has {
+		var e *string
+		if json.Unmarshal(raw, &e) != nil || e == nil || !slices.Contains(engines, *e) {
+			return request{}, errMalformed
+		}
+		r.Engine = *e
+	}
 	if raw, has := m["operation"]; has {
 		var o *string
 		if json.Unmarshal(raw, &o) != nil || o == nil || !validCorrelationID(*o) {
@@ -460,7 +474,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 		case "v", "op", "unit", "correlation_id", "grant", "password", "new_password",
 			"plugin", "capabilities", "action", "preflight", "plan", "operation",
 			"root", "path", "after", "hidden", "name",
-			"id", "drives", "fs", "level", "tool", "erase":
+			"id", "drives", "fs", "level", "tool", "erase", "engine":
 		default:
 			return nil, errMalformed
 		}

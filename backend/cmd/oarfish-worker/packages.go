@@ -565,6 +565,11 @@ var (
 // upgraded. ok is false when something would be removed, when nothing is
 // named or too much, or when the vendor's package is not among them.
 func parseSimulation(out []byte) (pkgs []planPackage, ok bool) {
+	return parseSimulationFor(out, vendorPackage)
+}
+
+// parseSimulationFor is parseSimulation for the package want.
+func parseSimulationFor(out []byte, want string) (pkgs []planPackage, ok bool) {
 	found := false
 	for line := range strings.Lines(string(out)) {
 		if remvLine.MatchString(line) {
@@ -577,7 +582,7 @@ func parseSimulation(out []byte) (pkgs []planPackage, ok bool) {
 		if m == nil || len(pkgs) == maxPlanPackages {
 			return nil, false
 		}
-		found = found || m[1] == vendorPackage
+		found = found || m[1] == want
 		pkgs = append(pkgs, planPackage{Name: m[1], Version: m[3], Upgrade: m[2] != ""})
 	}
 	slices.SortFunc(pkgs, func(a, b planPackage) int { return strings.Compare(a.Name, b.Name) })
@@ -630,7 +635,13 @@ func planIdentity(family, codename string, pkgs []planPackage) string {
 
 // simulate is the plan of the installation as apt sees it now.
 func (h packageHost) simulate(ctx context.Context, opts []string, family, codename string) (*packagePlan, string) {
-	install := []string{"--no-install-recommends", "install", vendorPackage}
+	return h.simulateFor(ctx, opts, family, codename, []string{vendorPackage}, vendorPackage)
+}
+
+// simulateFor is the plan of the installation of names as apt sees it now; the
+// package want has to be among what it adds.
+func (h packageHost) simulateFor(ctx context.Context, opts []string, family, codename string, names []string, want string) (*packagePlan, string) {
+	install := slices.Concat([]string{"--no-install-recommends", "install"}, names)
 	out, exit, err := h.run(ctx, aptGet, slices.Concat(opts, []string{"-s"}, install))
 	if lockHeld(out) {
 		return nil, refusalOSBusy
@@ -638,7 +649,7 @@ func (h packageHost) simulate(ctx context.Context, opts []string, family, codena
 	if err != nil || exit != 0 {
 		return nil, refusalInstallFailed
 	}
-	pkgs, ok := parseSimulation(out)
+	pkgs, ok := parseSimulationFor(out, want)
 	if !ok {
 		return nil, refusalInstallFailed
 	}
@@ -693,6 +704,11 @@ func (h packageHost) unitActive(ctx context.Context) bool {
 // vendor's package is on the system (a removed package of which only the
 // configuration stays is not), whole when it is installed completely.
 func (h packageHost) packageState() (present, whole, known bool) {
+	return h.packageStateOf(vendorPackage)
+}
+
+// packageStateOf is packageState for the package named.
+func (h packageHost) packageStateOf(pkg string) (present, whole, known bool) {
 	data, err := readBounded(h.path("/var/lib/dpkg/status"), 32<<20)
 	if err != nil {
 		return false, false, false
@@ -703,7 +719,7 @@ func (h packageHost) packageState() (present, whole, known bool) {
 		if v, found := strings.CutPrefix(line, "Package: "); found {
 			name = v
 		}
-		if v, found := strings.CutPrefix(line, "Status: "); found && name == vendorPackage {
+		if v, found := strings.CutPrefix(line, "Status: "); found && name == pkg {
 			switch f := strings.Fields(v); {
 			case len(f) != 3:
 				return false, false, false

@@ -63,7 +63,7 @@ func TestHostCalls(t *testing.T) {
 		want string
 	}{
 		{callHostObject, map[string]string{"ref": "tailscale"}, "host.read:network"},
-		{callHostObject, map[string]string{"ref": "docker"}, ""},
+		{callHostObject, map[string]string{"ref": "demo-fake"}, ""},
 		{callHostObject, map[string]string{"ref": "tailscale", "x": "y"}, ""},
 		{callHostObject, map[string]string{}, ""},
 		{callTailscaleStatus, map[string]string{}, "tailscale.read"},

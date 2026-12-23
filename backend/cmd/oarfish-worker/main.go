@@ -38,8 +38,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 9
-	workerVersion    = "worker-9"
+	catalogueVersion = 10
+	workerVersion    = "worker-10"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -56,6 +56,13 @@ const (
 
 // The exit codes. 0 is a result written; the others write no result, so the
 // broker answers ended_without_result.
+// The engine operations of the containers plugin (ADR 0019 A1).
+const (
+	opEnginePlan    = "containers.engine_plan"
+	opEngineInstall = "containers.engine_install"
+	opEngineRemove  = "containers.engine_remove"
+)
+
 const (
 	exitOK           = 0
 	exitUsage        = 2  // not exactly one argument
@@ -66,7 +73,7 @@ const (
 )
 
 // members are the names a request file may carry.
-var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields",
+var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine",
 	"root", "path", "after", "hidden", "name", "storage"}
 
 var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classHostname,
@@ -79,6 +86,7 @@ var operations = map[string]string{"worker.probe": "hostread", "host.probe": "ho
 	"tailscale.up": "tailscale", "tailscale.down": "tailscale", "tailscale.logout": "tailscale",
 	"tailscale.adopt": "tailscale", "tailscale.shields_down": "tailscale", "tailscale.shields_up": "tailscale", "tailscale.purge": "packages",
 	"tailscale.plan": "packages", "tailscale.install": "packages", "tailscale.remove": "packages",
+	opEnginePlan: "packages", opEngineInstall: "packages", opEngineRemove: "packages",
 	opFilesRoots: classFiles, opFilesList: classFiles, opFilesView: classFiles, opFilesRead: classTransfer,
 	opHostnameSet: classHostname, opHostnameRevert: classHostname,
 	opStorageDrives: classStorageRead, opStorageHealth: classStorageHealth, opStorageMount: classStorage, opStorageUnmount: classStorage,
@@ -131,7 +139,7 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case "tailscale.login_start", "tailscale.up", "tailscale.down", "tailscale.logout", "tailscale.shields_down", "tailscale.shields_up":
 		refusal := ts.control(req.Op, *req.Managed, req.Shields == shieldsDown)
 		res.Refusal = &refusal
-	case "tailscale.plan", "tailscale.install", "tailscale.remove", "tailscale.purge":
+	case "tailscale.plan", "tailscale.install", "tailscale.remove", "tailscale.purge", opEnginePlan, opEngineInstall, opEngineRemove:
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		runPackages(pkg, req, &res)
 	case opHostnameSet, opHostnameRevert:
@@ -181,9 +189,9 @@ var productionPackages = packageHost{stateDir: stateDir, updateDir: updateDir, r
 func runPackages(h packageHost, req request, res *result) {
 	deadline := planDeadline
 	switch req.Op {
-	case "tailscale.install":
+	case "tailscale.install", opEngineInstall:
 		deadline = installDeadline
-	case "tailscale.remove", "tailscale.purge":
+	case "tailscale.remove", "tailscale.purge", opEngineRemove:
 		deadline = removeDeadline
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), deadline)
@@ -202,6 +210,15 @@ func runPackages(h packageHost, req request, res *result) {
 	case "tailscale.purge":
 		var failed bool
 		if refusal, failed = h.purge(ctx, req.Preflight); failed {
+			res.Code = "failed"
+		}
+	case opEnginePlan:
+		refusal, res.Plan = h.enginePlan(ctx)
+	case opEngineInstall:
+		refusal = h.engineInstall(ctx, req.Plan, req.Preflight)
+	case opEngineRemove:
+		var failed bool
+		if refusal, failed = h.engineRemove(ctx, req.Preflight); failed {
 			res.Code = "failed"
 		}
 	}
@@ -229,11 +246,13 @@ type request struct {
 	Preflight     string `json:"preflight,omitempty"`
 	Managed       *bool  `json:"managed,omitempty"`
 	Plan          string `json:"plan,omitempty"`
-	Shields       string `json:"shields,omitempty"`
-	Root          string `json:"root,omitempty"`
-	Path          string `json:"path,omitempty"`
-	After         string `json:"after,omitempty"`
-	Hidden        bool   `json:"hidden,omitempty"`
+	// Engine: the engine operations; the one engine of the MVP.
+	Engine  string `json:"engine,omitempty"`
+	Shields string `json:"shields,omitempty"`
+	Root    string `json:"root,omitempty"`
+	Path    string `json:"path,omitempty"`
+	After   string `json:"after,omitempty"`
+	Hidden  bool   `json:"hidden,omitempty"`
 	// Name: the device name to set (system.hostname_set, .hostname_revert).
 	Name string `json:"name,omitempty"`
 	// Storage: the drives and choices of a change of storage.
@@ -357,12 +376,19 @@ func readRequest(path, cid string) (request, time.Time, error) {
 		return request{}, time.Time{}, errNoRequest
 	case (r.Shields != "") != shields, shields && r.Shields != shieldsUp && r.Shields != shieldsDown:
 		return request{}, time.Time{}, errNoRequest
+	case (r.Engine != "") != isEngineRequest(r.Op), r.Engine != "" && r.Engine != engineRef:
+		return request{}, time.Time{}, errNoRequest
 	case (r.Action != "") != probe, (r.Managed != nil) != (probe || control),
-		(r.Preflight != "") != (probe || r.Op == "tailscale.use" || r.Op == "tailscale.adopt" || r.Op == "tailscale.install" || r.Op == "tailscale.remove" || r.Op == "tailscale.purge"),
-		(r.Plan != "") != (r.Op == "tailscale.install"):
+		(r.Preflight != "") != (probe || r.Op == "tailscale.use" || r.Op == "tailscale.adopt" || r.Op == "tailscale.install" || r.Op == "tailscale.remove" || r.Op == "tailscale.purge" || r.Op == opEngineInstall || r.Op == opEngineRemove),
+		(r.Plan != "") != (r.Op == "tailscale.install" || r.Op == opEngineInstall):
 		return request{}, time.Time{}, errNoRequest
 	}
 	return r, fi.ModTime(), nil
+}
+
+// isEngineRequest: the operations that carry the member engine.
+func isEngineRequest(op string) bool {
+	return op == opEnginePlan || op == opEngineInstall || op == opEngineRemove
 }
 
 // strictMembers checks the top level of the request the way the broker's reader

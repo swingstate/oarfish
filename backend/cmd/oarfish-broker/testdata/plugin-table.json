@@ -43,6 +43,27 @@
       "link_hosts": [
         "login.tailscale.com"
       ]
+    },
+    {
+      "id": "containers",
+      "ceiling": [
+        "host.read:containers",
+        "package.install:podman",
+        "package.remove:podman"
+      ],
+      "sandbox": "none",
+      "arch": [
+        "arm64"
+      ],
+      "os_adapters": [
+        "raspberry_pi_os",
+        "ubuntu",
+        "debian_family"
+      ],
+      "boards": [
+        "*"
+      ],
+      "link_hosts": null
     }
   ]
 }

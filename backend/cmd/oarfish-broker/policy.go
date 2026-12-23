@@ -52,7 +52,8 @@ func (p corePolicy) Allow(c Caller, op Operation, _ string) (bool, code) {
 		opTailscaleStatus, opTailscaleUse, opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscalePlan, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge, opTailscaleShieldsDown, opTailscaleShieldsUp, opOperationStatus,
 		opFilesRoots, opFilesList, opFilesView, opFilesRead,
 		opHostnameSet, opHostnameRevert, opHostnameConfirm,
-		opStorageDrives, opStorageHealth, opStorageMount, opStorageUnmount, opStorageFormat, opStorageArrayCreate, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall:
+		opStorageDrives, opStorageHealth, opStorageMount, opStorageUnmount, opStorageFormat, opStorageArrayCreate, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall,
+		opEnginePlan, opEngineInstall, opEngineRemove:
 		return true, ""
 	}
 	return false, codeInternal

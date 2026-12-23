@@ -32,8 +32,17 @@ const (
 	opTailscalePurge  = "tailscale.purge"
 	opOperationStatus = "op.status"
 
+	// The engine operations of the containers plugin (ADR 0019 C4, A1): the
+	// package machinery above, keyed by an engine id of a closed list.
+	opEnginePlan    = "containers.engine_plan"
+	opEngineInstall = "containers.engine_install"
+	opEngineRemove  = "containers.engine_remove"
+
 	capPackageInstall = "package.install:tailscale"
 	capPackageRemove  = "package.remove:tailscale"
+	// The capabilities of the engine Podman (ADR 0019 A1).
+	capPackageInstallPodman = "package.install:podman"
+	capPackageRemovePodman  = "package.remove:podman"
 
 	operationFile    = "operation.json"
 	maxOperationFile = 1 << 10
@@ -48,11 +57,39 @@ const (
 	// The vendor's programs and Oarfish's source file, the facts the broker
 	// reads itself when it closes an operation.
 	tailscaleDaemon = "/usr/sbin/tailscaled"
+	podmanProgram   = "/usr/bin/podman"
 	ownSourcePath   = "/etc/apt/sources.list.d/oarfish-tailscale.list"
 )
 
 func isPackageOp(op string) bool {
-	return op == opTailscalePlan || op == opTailscaleInstall || op == opTailscaleRemove || op == opTailscalePurge
+	return op == opTailscalePlan || op == opTailscaleInstall || op == opTailscaleRemove || op == opTailscalePurge || isEngineOp(op)
+}
+
+func isEngineOp(op string) bool {
+	return op == opEnginePlan || op == opEngineInstall || op == opEngineRemove
+}
+
+// isPlanOp: the operations that answer a plan.
+func isPlanOp(op string) bool { return op == opTailscalePlan || op == opEnginePlan }
+
+// engines is the closed list of engine ids of a request (ADR 0019 A1). The
+// MVP holds Podman; Docker is a later entry of the same table.
+var engines = []string{podmanRef}
+
+// podmanRef is the ref of Podman in the software table and the ledger.
+const podmanRef = "podman"
+
+// refOfOp is the ref of the software a package operation is about.
+func refOfOp(op string) string {
+	if isEngineOp(op) {
+		return podmanRef
+	}
+	return tailscaleRef
+}
+
+// packageEntry finds the ledger's entry of a software.
+func packageEntry(entries []ledgerEntry, ref string) int {
+	return slices.IndexFunc(entries, func(e ledgerEntry) bool { return e.Kind == packageKind && e.Ref == ref })
 }
 
 // The refusals a worker may give per package operation.
@@ -64,6 +101,11 @@ var packageRefusals = map[string][]code{
 		codeHostUnknown, codeHostChanged},
 	opTailscaleRemove: {codeOSBusy, codePartial, codeHostUnknown, codeHostChanged},
 	opTailscalePurge:  {codeOSBusy, codePartial, codeHostUnknown, codeHostChanged},
+	opEnginePlan: {codePackageSourceUnknown, codeSourceUnreachable, codeNotEnoughSpace, codeOSBusy,
+		codePackageInstallFailed, codeHostForeignPresent, codeHostUnknown},
+	opEngineInstall: {codePackageSourceUnknown, codeSourceUnreachable, codeNotEnoughSpace, codeOSBusy,
+		codePackageInstallFailed, codePartial, codePlanChanged, codeHostForeignPresent, codeHostUnknown, codeHostChanged},
+	opEngineRemove: {codeOSBusy, codePartial, codeHostUnknown, codeHostChanged},
 }
 
 // packagePhases are the steps of each operation in their order.
@@ -72,6 +114,9 @@ var packagePhases = map[string][]string{
 	opTailscaleInstall: {"checking", "refreshing", "planning", "installing", "verifying"},
 	opTailscaleRemove:  {"checking", "removing", "verifying"},
 	opTailscalePurge:   {"checking", "removing", "verifying"},
+	opEnginePlan:       {"checking", "refreshing", "planning"},
+	opEngineInstall:    {"checking", "refreshing", "planning", "installing", "verifying"},
+	opEngineRemove:     {"checking", "removing", "verifying"},
 }
 
 // planPackage and packagePlan are what tailscale.plan answers.
@@ -98,7 +143,7 @@ var (
 
 // decodePlan is the strict form of the member plan: the worker's result is
 // input.
-func decodePlan(raw []byte) (*packagePlan, error) {
+func decodePlan(raw []byte, ref string) (*packagePlan, error) {
 	m, err := strictMembers(raw, []string{"id", "distribution", "packages", "download_bytes", "installed_kib", "free_bytes"})
 	if err != nil || len(m) != 6 {
 		return nil, errResult
@@ -123,7 +168,7 @@ func decodePlan(raw []byte) (*packagePlan, error) {
 			return nil, errResult
 		}
 	}
-	if !slices.ContainsFunc(p.Packages, func(pk planPackage) bool { return pk.Name == tailscaleRef }) {
+	if !slices.ContainsFunc(p.Packages, func(pk planPackage) bool { return pk.Name == ref }) {
 		return nil, errResult
 	}
 	return p, nil
@@ -235,7 +280,7 @@ func present(paths ...string) bool {
 // entry whose program is missing is dropped at the next read (dropGone). A
 // removal drops the entry when the program is gone.
 func (b *broker) applyPackage(o *packageOperation, end code) {
-	if o.Op == opTailscalePlan {
+	if isPlanOp(o.Op) {
 		return
 	}
 	b.ledgerMu.Lock()
@@ -245,27 +290,42 @@ func (b *broker) applyPackage(o *packageOperation, end code) {
 		b.j.line("op=" + o.Op + " cid=" + o.CID + " ledger=failed")
 		return
 	}
-	i := tailscaleEntry(entries)
+	ref := refOfOp(o.Op)
+	i := packageEntry(entries, ref)
+	// Oarfish's own source file marks a Tailscale it installed. An engine has
+	// none (the distribution's archive): the preflight demanded that it was
+	// absent, so its program there after an installation is Oarfish's.
+	programs := b.o.vendorPrograms
+	if ref == podmanRef {
+		programs = b.o.enginePrograms
+	}
 	switch {
-	case o.Op == opTailscaleInstall:
+	case o.Op == opTailscaleInstall || o.Op == opEngineInstall:
 		changed := []code{codeSuccess, codePartial, codeEndedWithoutResult, codeResultInvalid, codeJobFailed}
-		if !slices.Contains(changed, end) || !present(b.o.ownSourcePath) {
+		marker := present(b.o.ownSourcePath)
+		if ref == podmanRef {
+			marker = present(programs...)
+		}
+		if !slices.Contains(changed, end) || !marker {
 			return
 		}
-		e := ledgerEntry{Kind: packageKind, Ref: tailscaleRef, State: string(hostManaged), CID: o.CID, Plugin: o.Plugin,
+		e := ledgerEntry{Kind: packageKind, Ref: ref, State: string(hostManaged), CID: o.CID, Plugin: o.Plugin,
 			Time: b.now().UTC().Format(time.RFC3339)}
 		if i < 0 {
 			entries = append(entries, e)
 		} else {
 			entries[i] = e
 		}
-	case i < 0 || present(b.o.vendorPrograms...):
+	case i < 0 || present(programs...):
 		return
 	default:
 		entries = slices.Delete(entries, i, i+1)
 	}
 	if err := b.writeLedger(entries); err != nil {
 		b.j.line("op=" + o.Op + " cid=" + o.CID + " ledger=failed")
+		return
+	}
+	if ref == podmanRef {
 		return
 	}
 	// A new installation starts with the shield up, and a removed one keeps
@@ -286,6 +346,14 @@ func (b *broker) dropGone() {
 	entries, err := b.readLedger()
 	if err != nil {
 		return
+	}
+	if i := packageEntry(entries, podmanRef); i >= 0 && !present(b.o.enginePrograms...) {
+		if err := b.writeLedger(slices.Delete(entries, i, i+1)); err == nil {
+			b.j.line("ledger=object_gone ref=" + podmanRef)
+		}
+		if entries, err = b.readLedger(); err != nil {
+			return
+		}
 	}
 	i := tailscaleEntry(entries)
 	if i < 0 || present(b.o.vendorPrograms...) {
@@ -341,13 +409,13 @@ func (b *broker) packageOp(c Caller, req request) answer {
 		if err != nil {
 			return codeHostUnknown // unknown is not absent (H4 rule 4)
 		}
-		i := tailscaleEntry(entries)
+		i := packageEntry(entries, refOfOp(req.Op))
 		switch {
-		case req.Op == opTailscaleRemove && (i < 0 || entries[i].State != string(hostManaged)):
+		case (req.Op == opTailscaleRemove || req.Op == opEngineRemove) && (i < 0 || entries[i].State != string(hostManaged)):
 			return codeHostNotManaged
 		case req.Op == opTailscalePurge:
 			return "" // foreign, in use or managed; the worker checks the facts
-		case req.Op != opTailscaleRemove && i >= 0:
+		case req.Op != opTailscaleRemove && req.Op != opEngineRemove && i >= 0:
 			return codeAlreadyInState
 		}
 		return ""
@@ -382,7 +450,7 @@ func (b *broker) packageOp(c Caller, req request) answer {
 		return answer{Code: codeRateLimited, RetryAfterS: wait}
 	}
 
-	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Preflight: req.Preflight, Plan: req.Plan}
+	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Preflight: req.Preflight, Plan: req.Plan, Engine: req.Engine}
 	switch err := b.writeRequest(wr); {
 	case errors.Is(err, errExists):
 		return refuse(codeBadRequest)
@@ -449,7 +517,7 @@ func (b *broker) operationStatus(c Caller, req request) answer {
 		return answer{Code: codeSuccess, Operation: st}
 	}
 	st.Result, st.Step = code(o.Code), len(phases)
-	if o.Op == opTailscalePlan && st.Result == codeSuccess {
+	if isPlanOp(o.Op) && st.Result == codeSuccess {
 		data, found, err := b.readResult(o.CID)
 		if !found || err != nil {
 			return answer{Code: codeResultInvalid}

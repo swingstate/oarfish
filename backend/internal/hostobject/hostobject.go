@@ -207,9 +207,12 @@ func (s *Source) Package(ctx context.Context, ref string, action brokerclient.Pa
 	s.forget()
 	s.refresh()
 	o, ok := s.Object(ctx, ref)
+	engine := ref == host.RefPodman
 	switch {
-	case !ok || ref != host.RefTailscale:
+	case !ok || ref != host.RefTailscale && !engine:
 		return brokerclient.CodeBadRequest
+	case engine && action == brokerclient.PackagePurgeAction:
+		return brokerclient.CodeBadRequest // an engine has no purge (ADR 0019 C9)
 	case o.State == host.HostUnknown:
 		return brokerclient.CodeHostUnknown
 	case action == brokerclient.PackagePurgeAction && !Purgeable(o):
@@ -230,7 +233,12 @@ func (s *Source) Package(ctx context.Context, ref string, action brokerclient.Pa
 	if action == brokerclient.PackagePlanAction {
 		preflight = ""
 	}
-	code := s.cfg.Packages.TailscalePackage(ctx, action, plan, preflight, grant, cid)
+	var code brokerclient.Code
+	if engine {
+		code = s.cfg.Packages.EnginePackage(ctx, ref, action, plan, preflight, grant, cid)
+	} else {
+		code = s.cfg.Packages.TailscalePackage(ctx, action, plan, preflight, grant, cid)
+	}
 	s.forget()
 	return code
 }

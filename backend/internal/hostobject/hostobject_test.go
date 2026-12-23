@@ -101,7 +101,7 @@ func TestObjectFromInventoryAndLedger(t *testing.T) {
 	if o.State != "foreign" || !o.Confirmable || o.Version != "1.104.6" || o.Unit != "active" || o.Interface != "tailscale0" {
 		t.Fatalf("%+v", o)
 	}
-	if _, ok := r.Object(context.Background(), "docker"); ok {
+	if _, ok := r.Object(context.Background(), "demo-fake"); ok {
 		t.Error("an object outside the table")
 	}
 	r.b.rows = []brokerclient.LedgerRow{{Kind: "package", Ref: "tailscale", State: "managed"}}
@@ -196,6 +196,11 @@ type fakePackages struct {
 }
 
 func (f *fakePackages) Available() bool { return !f.gone }
+
+func (f *fakePackages) EnginePackage(_ context.Context, engine string, action brokerclient.PackageAction, plan, preflight, grant, _ string) brokerclient.Code {
+	f.started = append(f.started, fmt.Sprintf("engine %s %s %q %q %s", engine, action, plan, preflight, grant))
+	return f.code
+}
 
 func (f *fakePackages) TailscalePackage(_ context.Context, action brokerclient.PackageAction, plan, preflight, grant, _ string) brokerclient.Code {
 	f.started = append(f.started, fmt.Sprintf("%s %q %q %s", action, plan, preflight, grant))
