@@ -206,7 +206,11 @@ func workerArgv(c workerClass) []string {
 	}
 	p("Nice=10")
 	p("IOSchedulingClass=idle")
-	p("TasksMax=16")
+	if c.startImage {
+		p("TasksMax=256") // the scripts of the start image go wrong when they cannot fork
+	} else {
+		p("TasksMax=16")
+	}
 	p("MemoryMax=" + c.memoryMax)
 	p("RuntimeMaxSec=" + c.runtimeMax)
 	return append(a, "--", workerProgram, c.name)

@@ -939,7 +939,7 @@ In `storage`, `RuntimeDirectory=mdadm` makes the folder in which `mdadm` keeps u
 
 **A11.4 `storage-tools`** carries `storage.tool_install`. It installs one of two packages compiled in, `mdadm` or `smartmontools`, from the sources the system has, without recommended packages, and only when the simulation removes and upgrades nothing.
 
-The package `mdadm` has the system build its start image anew. Under the vector of `packages` that ended with an error on Raspberry Pi OS and left `initramfs-tools` half configured (the old image stayed). So this class sees the kernel's modules, may read block devices, may copy a program with its set-user-id bit, and writes files that are readable for all. An image built with this vector has the same files, modes, owners and sizes as one the system built itself (class D, both cards, 2026-12-22).
+The package `mdadm` has the system build its start image anew. Under the vector of `packages` that ended with an error on Raspberry Pi OS and left `initramfs-tools` half configured (the old image stayed). So this class sees the kernel's modules, may read block devices, may copy a program with its set-user-id bit, writes files that are readable for all, and may have 256 tasks: with 16 the scripts of the image could not fork. An image built with this vector has the same files, modes, owners and sizes as one the system built itself (class D, both cards, 2026-12-22).
 
 ```worker-argv storage-tools
 --unit=oarfish-op-storage-tools.service
@@ -972,7 +972,7 @@ The package `mdadm` has the system build its start image anew. Under the vector 
 --property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
 --property=Nice=10
 --property=IOSchedulingClass=idle
---property=TasksMax=16
+--property=TasksMax=256
 --property=MemoryMax=512M
 --property=RuntimeMaxSec=3600
 --

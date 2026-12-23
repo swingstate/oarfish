@@ -316,7 +316,7 @@ The specification has the texts of ST-10 since version 0.4.19. ADR 0014 points h
 What it changed:
 
 - **Rights of `storage`:** `mdadm` needs its folder `/run/mdadm` and `CAP_MKNOD`. Without the capability it cannot open the new mirror.
-- **Class `storage-tools`** (ADR 0014 A11.4) in place of `packages`: installing `mdadm` has the system build its start image anew, and under `packages` that failed.
+- **Class `storage-tools`** (ADR 0014 A11.4) in place of `packages`: installing `mdadm` has the system build its start image anew, and under `packages` that failed. The new class also has more tasks: with 16 its scripts could not fork.
 - **One reload of systemd** for each change in place of two. A mount first waits, for 10 s at most, until the system has made the link by UUID; before, a link that never came cost 90 s.
 
 What to know:
