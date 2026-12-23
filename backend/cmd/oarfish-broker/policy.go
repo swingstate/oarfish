@@ -40,7 +40,7 @@ func (p corePolicy) Allow(c Caller, op Operation, _ string) (bool, code) {
 	if c.UID != p.coreUID {
 		return false, codeInternal
 	}
-	if c.Plugin != "" && !optionalPlugin[string(op)] && !isPluginOp(string(op)) && !isTailscaleOp(string(op)) && !isPackageOp(string(op)) {
+	if c.Plugin != "" && !optionalPlugin[string(op)] && !isPluginOp(string(op)) && !isTailscaleOp(string(op)) && !isPackageOp(string(op)) && !isContainersOp(string(op)) {
 		return false, codeInternal
 	}
 	switch op {
@@ -53,7 +53,8 @@ func (p corePolicy) Allow(c Caller, op Operation, _ string) (bool, code) {
 		opFilesRoots, opFilesList, opFilesView, opFilesRead,
 		opHostnameSet, opHostnameRevert, opHostnameConfirm,
 		opStorageDrives, opStorageHealth, opStorageMount, opStorageUnmount, opStorageFormat, opStorageArrayCreate, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall,
-		opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch:
+		opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch,
+		opContainersList, opContainersStart, opContainersStop, opContainersRestart:
 		return true, ""
 	}
 	return false, codeInternal

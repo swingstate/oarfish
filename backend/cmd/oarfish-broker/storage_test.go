@@ -133,7 +133,7 @@ func (s *storeRig) work(t *testing.T) {
 				member = `,"made":` + string(b)
 			}
 		}
-		s.putResult(t, cid, `{"v":1,"correlation_id":"`+cid+`","op":"`+q.Op+`","class":"`+q.Class+`","code":"success","catalogue_version":11,"worker_version":"worker-11","refusal":"`+refusal+`"`+member+"}\n")
+		s.putResult(t, cid, `{"v":1,"correlation_id":"`+cid+`","op":"`+q.Op+`","class":"`+q.Class+`","code":"success","catalogue_version":12,"worker_version":"worker-12","refusal":"`+refusal+`"`+member+"}\n")
 	}
 }
 

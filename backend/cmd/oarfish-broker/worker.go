@@ -86,6 +86,8 @@ type workerClass struct {
 	// sees the kernel's modules, reads block devices, copies programs with
 	// their set-user-id bit, and what it writes is readable for all.
 	startImage bool
+	// containers: the class of the engine's user (ADR 0019 A2).
+	containers bool
 }
 
 var workerTable = []workerClass{
@@ -109,6 +111,9 @@ var workerTable = []workerClass{
 	// As packages, but the package mdadm has the system's start image built
 	// anew, and what is built has to be what the system itself would build.
 	{name: classStorageTools, runtimeMax: "3600", families: "AF_UNIX AF_INET AF_INET6 AF_NETLINK", memoryMax: "512M", startImage: true},
+	// containers runs the engine's program as the engine's user (ADR 0019 A2),
+	// with a vector of its own.
+	{name: classContainers, runtimeMax: "60", memoryMax: "256M", containers: true},
 }
 
 func lookupClass(name string) (workerClass, bool) {
@@ -132,6 +137,9 @@ func workerArgv(c workerClass) []string {
 	}
 	if c.storage {
 		return storageArgv(c)
+	}
+	if c.containers {
+		return containersArgv(c)
 	}
 	a := []string{
 		"--unit=" + workerUnit(c.name),
@@ -362,6 +370,47 @@ func storageArgv(c workerClass) []string {
 	return append(a, "--", workerProgram, c.name)
 }
 
+// containersArgv is the vector of the class containers. The worker stays root to
+// read its request and starts the engine as the engine's user, so it needs
+// the two capabilities that change the user, which newuidmap needs too, and
+// no NoNewPrivileges, for newuidmap is set-user-id (spike of G10.1). The
+// user's runtime folder and home are written; control groups belong to the
+// user's manager and namespaces are what a container is made of.
+func containersArgv(c workerClass) []string {
+	a := []string{
+		"--unit=" + workerUnit(c.name),
+		"--collect",
+		"--quiet",
+		"--no-ask-password",
+		"--service-type=exec",
+	}
+	p := func(kv string) { a = append(a, "--property="+kv) }
+	p("User=root")
+	p("Group=root")
+	p("UMask=0027")
+	p("CapabilityBoundingSet=CAP_SETUID CAP_SETGID")
+	p("AmbientCapabilities=")
+	p("ProtectSystem=strict")
+	p("ProtectHome=read-only")
+	p("ProtectKernelLogs=yes")
+	p("ProtectClock=yes")
+	p("ProtectHostname=yes")
+	p("RestrictRealtime=yes")
+	p("LockPersonality=yes")
+	p("RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK")
+	p("SystemCallArchitectures=native")
+	p("ReadWritePaths=" + stateDir + "/" + resultsDirName)
+	p("ReadWritePaths=/var/lib/oarfish-containers")
+	p("ReadWritePaths=/run/user")
+	p("ExecPaths=" + workerProgram)
+	p("ExecPaths=/usr/bin/podman")
+	p("Nice=10")
+	p("TasksMax=256")
+	p("MemoryMax=" + c.memoryMax)
+	p("RuntimeMaxSec=" + c.runtimeMax)
+	return append(a, "--", workerProgram, c.name)
+}
+
 // deviceRule is the one form of a device of the class storage: a drive, a
 // partition or an array with its access, or the number of a new array.
 var deviceRule = regexp.MustCompile(`^--property=DeviceAllow=(/dev/(nvme[0-9]{1,4}n[0-9]{1,4}(p[0-9]{1,3})?|sd[a-z]{1,3}[0-9]{0,3}|mmcblk[0-9]{1,3}(p[0-9]{1,3})?|vd[a-z]{1,3}[0-9]{0,3}|md[0-9]{1,7}(p[0-9]{1,3})?) rw?|/dev/block/9:[0-9]{1,3} rwm)$`)
@@ -433,6 +482,8 @@ type workerResult struct {
 	Storage *storageList     `json:"-"`
 	Health  *[]storageHealth `json:"-"`
 	Made    *storageMade     `json:"-"`
+	// containers.list only.
+	Containers *containerList `json:"-"`
 }
 
 const (
@@ -476,6 +527,10 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys, limit = append(slices.Clone(refusalKeys), "storage"), maxStorageResult
 	case opStorageHealth:
 		keys, limit = append(slices.Clone(refusalKeys), "health"), maxStatusResultBytes
+	case opContainersList:
+		keys, limit = append(slices.Clone(refusalKeys), "containers"), maxContainerList
+	case opContainersStart, opContainersStop, opContainersRestart:
+		keys = refusalKeys
 	case opStorageUnmount, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall:
 		keys = refusalKeys
 	case opStorageMount, opStorageFormat, opStorageArrayCreate:
@@ -491,7 +546,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	// A status carries the member tailscale, a plan the member plan, exactly
 	// when the worker refused nothing.
 	want := len(keys)
-	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan", opEnginePlan: "plan"}[op]
+	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan", opEnginePlan: "plan", opContainersList: "containers"}[op]
 	if extra != "" && string(bytes.TrimSpace(m["refusal"])) != `"`+refusalNone+`"` {
 		want--
 		if _, has := m[extra]; has {
@@ -623,6 +678,20 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 			return workerResult{}, errResult
 		}
 	}
+	if isContainersOp(op) {
+		var s *string
+		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(containersRefusals, code(*s)) {
+			return workerResult{}, errResult
+		}
+		r.Refusal = *s
+		if raw, has := m["containers"]; has {
+			var l containerList
+			if json.Unmarshal(raw, &l) != nil {
+				return workerResult{}, errResult
+			}
+			r.Containers = &l
+		}
+	}
 	if isFilesOp(op) {
 		var s *string
 		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(filesRefusals[op], code(*s)) {
@@ -700,8 +769,10 @@ type workerRequest struct {
 	Managed   *bool  `json:"managed,omitempty"`   // also tailscale.login_start, .up, .down, .logout
 	Plan      string `json:"plan,omitempty"`      // tailscale.install
 	// Engine: the engine operations (ADR 0019 A1).
-	Engine  string `json:"engine,omitempty"`
-	Shields string `json:"shields,omitempty"` // tailscale.login_start, .up: the kept shield
+	Engine string `json:"engine,omitempty"`
+	// Container: the containers steps.
+	Container string `json:"container,omitempty"`
+	Shields   string `json:"shields,omitempty"` // tailscale.login_start, .up: the kept shield
 	// The operations of files (ADR 0017 F-5).
 	Root   string `json:"root,omitempty"`
 	Path   string `json:"path,omitempty"`
@@ -1042,7 +1113,7 @@ func (b *broker) awaitResult(req request, class workerClass, unit string) answer
 // there is none that counts.
 func (b *broker) awaitWorker(req request, class workerClass, unit string) (res workerResult, refusal code) {
 	wait := b.o.probeWait
-	if isControlOp(req.Op) || isHostnameOp(req.Op) || isStorageOp(req.Op) {
+	if isControlOp(req.Op) || isHostnameOp(req.Op) || isStorageOp(req.Op) || isContainersOp(req.Op) {
 		wait = b.o.controlWait
 	}
 	deadline := time.Now().Add(wait)
