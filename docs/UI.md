@@ -1828,7 +1828,11 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pkgMemoryRestart` | Die Grenzen gelten nach dem nächsten Neustart der Hardware. | The limits work after the next restart of the hardware. |
 | `pkgMemoryConfirm` | Einschalten | Switch on |
 | `pkgMemoryDone` | Eingeschaltet. Die Grenzen gelten nach dem nächsten Neustart der Hardware. | Switched on. The limits work after the next restart of the hardware. |
-| `cntTitle` | Container | Containers |
+| `cntTitle` | Container von {engine} | Containers of {engine} |
+| `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn du es erlaubst. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
+| `cntUseButton` | Docker verwenden | Use Docker |
+| `cntUseText` | Oarfish darf die Container von Docker ansehen, starten, stoppen und neu starten. Es installiert, ändert und entfernt an Docker nichts. | Oarfish may see, start, stop and restart the containers of Docker. It installs, changes and removes nothing of Docker. |
+| `cntUseConfirm` | Verwenden | Use |
 | `cntNone` | Noch keine Container. | No containers yet. |
 | `cntMore` | Es werden nur die ersten 64 gezeigt. | Only the first 64 are shown. |
 | `cntStart` | Starten | Start |

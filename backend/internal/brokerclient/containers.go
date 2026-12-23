@@ -18,10 +18,14 @@ const (
 	maxContainerRows   = 64
 )
 
+// ContainerEngines are the engines whose containers can be read: Podman, and
+// a Docker the person confirmed to use.
+var ContainerEngines = []string{"podman", "docker"}
+
 // ContainerSteps is the closed list of steps on a container.
 var ContainerSteps = []string{"start", "stop", "restart"}
 
-var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone}, PackageCodes...))
+var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged}, PackageCodes...))
 
 // Container is one container of an engine. Name and image are untrusted text.
 type Container struct {
@@ -42,6 +46,7 @@ type ContainerAPI interface {
 	Available() bool
 	ContainerList(ctx context.Context, engine, cid string) (ContainerList, Code)
 	ContainerStep(ctx context.Context, engine, step, id, grant, cid string) Code
+	ContainerUse(ctx context.Context, preflight, grant, cid string) Code
 }
 
 var _ ContainerAPI = (*Client)(nil)
@@ -52,7 +57,7 @@ func ValidContainerID(id string) bool { return len(id) == 64 && isLowerHex(id) }
 // ContainerList asks for the containers of an engine.
 func (c *Client) ContainerList(ctx context.Context, engine, cid string) (ContainerList, Code) {
 	var none ContainerList
-	if !validCorrelationID(cid) || !slices.Contains(Engines, engine) {
+	if !validCorrelationID(cid) || !slices.Contains(ContainerEngines, engine) {
 		return none, CodeInternal
 	}
 	raw, code := c.containers(ctx, struct {
@@ -84,16 +89,21 @@ func (c *Client) ContainerList(ctx context.Context, engine, cid string) (Contain
 
 // ContainerStep starts, stops or restarts one container.
 func (c *Client) ContainerStep(ctx context.Context, engine, step, id, grant, cid string) Code {
-	if !validCorrelationID(cid) || !ValidGrant(grant) || !slices.Contains(Engines, engine) || !slices.Contains(ContainerSteps, step) || !ValidContainerID(id) {
+	if !validCorrelationID(cid) || !ValidGrant(grant) || !slices.Contains(ContainerEngines, engine) || !slices.Contains(ContainerSteps, step) || !ValidContainerID(id) {
 		return CodeInternal
 	}
-	raw, code := c.containers(ctx, struct {
+	return c.outcome(ctx, struct {
 		head
 		Grant     string `json:"grant"`
 		Plugin    string `json:"plugin"`
 		Engine    string `json:"engine"`
 		Container string `json:"container"`
 	}{head{protocolVersion, "containers." + step, cid}, grant, containersID, engine, id})
+}
+
+// outcome sends a request whose answer is a code alone.
+func (c *Client) outcome(ctx context.Context, body any) Code {
+	raw, code := c.containers(ctx, body)
 	if code != "" {
 		return code
 	}
@@ -106,6 +116,20 @@ func (c *Client) ContainerStep(ctx context.Context, engine, step, id, grant, cid
 		return CodeInternal
 	}
 	return got
+}
+
+// ContainerUse records the confirmed use of a Docker that was there before.
+func (c *Client) ContainerUse(ctx context.Context, preflight, grant, cid string) Code {
+	if !validCorrelationID(cid) || !ValidGrant(grant) || len(preflight) != 64 || !isLowerHex(preflight) {
+		return CodeInternal
+	}
+	return c.outcome(ctx, struct {
+		head
+		Grant     string `json:"grant"`
+		Plugin    string `json:"plugin"`
+		Engine    string `json:"engine"`
+		Preflight string `json:"preflight"`
+	}{head{protocolVersion, "containers.engine_use", cid}, grant, containersID, "docker", preflight})
 }
 
 func (c *Client) containers(ctx context.Context, body any) ([]byte, Code) {

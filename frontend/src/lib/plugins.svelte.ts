@@ -404,9 +404,19 @@ export interface Container {
   state: string;
 }
 
-export interface ContainerList {
+export interface EngineContainers {
+  /** podman or docker. */
+  engine: string;
+  /** false for a Docker whose use is not confirmed. */
+  usable: boolean;
+  preflight?: string;
   rows: Container[];
   more: boolean;
+  code?: string;
+}
+
+export interface ContainerList {
+  engines: EngineContainers[];
   /** The person may start and stop what is listed. */
   control: boolean;
 }
@@ -417,15 +427,24 @@ export async function fetchContainers(id: string, fetchFn: typeof fetch = fetch)
   const r = await getJSON('/api/v1/plugins/containers?id=' + encodeURIComponent(id), fetchFn, 60000);
   if (!r.ok) return r;
   const b = r.body;
-  return isObj(b) && Array.isArray(b.rows) && typeof b.more === 'boolean' && typeof b.control === 'boolean'
+  return isObj(b) && Array.isArray(b.engines) && b.engines.every((e) => isObj(e) && typeof e.engine === 'string' && Array.isArray(e.rows)) && typeof b.control === 'boolean'
     ? { ok: true, value: b as unknown as ContainerList }
     : { ok: false, code: 'shape', retryAfter: null };
 }
 
-/** Starts, stops or restarts a container; it needs the administration mode. */
-export async function sendContainerStep(id: string, container: string, step: ContainerStep, fetchFn: typeof fetch = fetch): Promise<Fetched<true>> {
-  const r = await postJSON('/api/v1/plugins/containers', { id, container, step }, fetchFn, 60000);
+async function postContainers(body: Record<string, string>, fetchFn: typeof fetch): Promise<Fetched<true>> {
+  const r = await postJSON('/api/v1/plugins/containers', body, fetchFn, 60000);
   return r.ok ? { ok: true, value: true } : r;
+}
+
+/** Starts, stops or restarts a container; it needs the administration mode. */
+export function sendContainerStep(id: string, engine: string, container: string, step: ContainerStep, fetchFn: typeof fetch = fetch): Promise<Fetched<true>> {
+  return postContainers({ id, engine, container, step }, fetchFn);
+}
+
+/** Confirms the use of a Docker that was there before Oarfish. */
+export function useDocker(id: string, preflight: string, fetchFn: typeof fetch = fetch): Promise<Fetched<true>> {
+  return postContainers({ id, engine: 'docker', step: 'use', preflight }, fetchFn);
 }
 
 /** Sign-in and control of Tailscale (ADR 0016 T2, T3). */
