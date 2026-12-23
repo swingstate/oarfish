@@ -95,3 +95,11 @@ func TestRunContainers(t *testing.T) {
 		t.Errorf("root as engine user: %q", *res.Refusal)
 	}
 }
+
+// A warning beside the answer is not part of it.
+func TestProgramAnswerWithoutItsWarnings(t *testing.T) {
+	out, code, err := runStdout(context.Background(), "/bin/sh", []string{"-c", "echo warning >&2; echo answer"})
+	if err != nil || code != 0 || string(out) != "answer\n" {
+		t.Fatalf("%q %d %v", out, code, err)
+	}
+}

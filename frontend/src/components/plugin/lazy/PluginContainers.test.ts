@@ -15,17 +15,24 @@ function answer(body: unknown, status = 200): void {
 }
 
 test('lists the containers with the steps that fit their state', async () => {
-  answer({ schema_version: 1, rows: [{ id, name: 'web', image: 'nginx', state: 'running' }], more: false, control: true });
+  answer({ schema_version: 1, engines: [{ engine: 'podman', usable: true, rows: [{ id, name: 'web', image: 'nginx', state: 'running' }], more: false }], control: true });
   render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
   expect(await screen.findByText('web')).toBeTruthy();
   expect(screen.getByTestId('cnt-stop')).toBeTruthy();
   expect(screen.queryByTestId('cnt-start')).toBeNull();
 });
 
-test('shows nothing when Oarfish set up no engine', async () => {
-  answer({ error: { code: 'host_not_managed' } }, 409);
+test('shows nothing when there is no engine', async () => {
+  answer({ schema_version: 1, engines: [], control: true });
   render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
   await new Promise((r) => setTimeout(r, 20));
   expect(screen.queryByRole('heading')).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('offers the use of a Docker that was there', async () => {
+  answer({ schema_version: 1, engines: [{ engine: 'docker', usable: false, preflight: 'b'.repeat(64), rows: [], more: false }], control: true });
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  expect(await screen.findByTestId('cnt-use')).toBeTruthy();
+  expect(screen.queryByTestId('cnt-start')).toBeNull();
 });

@@ -114,6 +114,9 @@ var workerTable = []workerClass{
 	// containers runs the engine's program as the engine's user (ADR 0019 A2),
 	// with a vector of its own.
 	{name: classContainers, runtimeMax: "60", memoryMax: "256M", containers: true},
+	// containers-root reaches the socket of the root engine Docker, to read
+	// and to steer what runs there; nothing is created or installed by it.
+	{name: classContainersRoot, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, exec: dockerProgram, memoryMax: "256M"},
 }
 
 func lookupClass(name string) (workerClass, bool) {
@@ -530,7 +533,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys, limit = append(slices.Clone(refusalKeys), "health"), maxStatusResultBytes
 	case opContainersList:
 		keys, limit = append(slices.Clone(refusalKeys), "containers"), maxContainerList
-	case opContainersStart, opContainersStop, opContainersRestart:
+	case opContainersStart, opContainersStop, opContainersRestart, opContainersUse:
 		keys = refusalKeys
 	case opStorageUnmount, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall:
 		keys = refusalKeys

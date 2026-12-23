@@ -359,6 +359,14 @@ func (b *broker) dropGone() {
 			return
 		}
 	}
+	if i := packageEntry(entries, dockerRef); i >= 0 && !present(b.o.dockerPrograms...) {
+		if err := b.writeLedger(slices.Delete(entries, i, i+1)); err == nil {
+			b.j.line("ledger=object_gone ref=" + dockerRef)
+		}
+		if entries, err = b.readLedger(); err != nil {
+			return
+		}
+	}
 	i := tailscaleEntry(entries)
 	if i < 0 || present(b.o.vendorPrograms...) {
 		return

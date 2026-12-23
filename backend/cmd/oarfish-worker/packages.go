@@ -113,6 +113,9 @@ type packageHost struct {
 	rules     func() ([]uint32, bool)
 	free      func(path string) (uint64, bool)
 	phase     func(word string)
+	// answers starts a program and answers only its standard output, for a
+	// program whose answer is parsed; nil is run.
+	answers func(context.Context, string, []string) ([]byte, int, error)
 	// userRun starts a program as another user; nil is runAsUser.
 	userRun func(uid, gid uint32) func(context.Context, string, []string) ([]byte, int, error)
 }

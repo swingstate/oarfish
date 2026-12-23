@@ -342,3 +342,13 @@ func (s *Source) ContainerStep(ctx context.Context, engine, step, id, grant, cid
 	}
 	return s.cfg.Containers.ContainerStep(ctx, engine, step, id, grant, cid)
 }
+
+// ContainerUse records the confirmed use of a Docker that was there before.
+func (s *Source) ContainerUse(ctx context.Context, preflight, grant, cid string) brokerclient.Code {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return brokerclient.CodeUnavailable
+	}
+	code := s.cfg.Containers.ContainerUse(ctx, preflight, grant, cid)
+	s.forget()
+	return code
+}

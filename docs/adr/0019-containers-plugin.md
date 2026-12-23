@@ -282,3 +282,11 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 - **Not yet built.** The Docker part (C2 `in_use`, the class `containers-root`), details, logs and stats, the dashboard card. The worker already reads and steers Docker.
 
 - **Device test (class D, worker code with the unit's properties).** On both cards, with a test container: list, stop, start and restart worked and the container kept running after the unit ended. With `ProtectHostname=yes` every start failed (`crun: sethostname: Operation not permitted`), so the class `containers` does not set it. Broker, service and page wait for the signed component set.
+
+## Amendment A6 (G10.2, second part): a Docker that was there before
+
+- **Built.** `containers.engine_use` (catalogue 13, worker 13), class `containers-root` (ADR 0014 A11), and the list and steps for `docker`. The page shows that Docker is there and reads nothing until the person confirms its use in a dialog that names it (C2 `in_use`). Oarfish installs, changes and removes nothing of Docker.
+- **Gate.** `engine_use` needs the administration mode, `container.control` and the preflight id of the foreign object; the worker checks that the program is there. The ledger then holds Docker as in use; a Docker removed outside Oarfish drops the entry. List and steps for Docker need that entry.
+- **Not built.** Ending the use from the page, details, logs, stats, the dashboard card.
+- **Device test (class D, worker code only; Ubuntu 26.04 on a Pi 5, Docker 29 from the distribution).** Use, list, stop, start and restart through the unit of `containers-root` pass. The test found that Docker writes a warning about its configuration to standard error when the home folder is closed; the worker now reads only the standard output of an engine. The service and the page wait for the signed set. Docker was removed afterwards; its empty firewall chains stay until the next restart.
+

@@ -102,6 +102,8 @@ var opKeys = map[string][]string{
 	opContainersStart:   {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	opContainersStop:    {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	opContainersRestart: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	// The confirmed use of a Docker that was there before Oarfish.
+	opContainersUse: {"v", "op", "correlation_id", "grant", "plugin", "engine", "preflight"},
 
 	// The control operations have no argument (ADR 0016 T2).
 	opTailscaleLogin:  {"v", "op", "correlation_id", "grant", "plugin"},
@@ -364,7 +366,11 @@ func decodeRequest(line []byte) (request, error) {
 	}
 	if raw, has := m["engine"]; has {
 		var e *string
-		if json.Unmarshal(raw, &e) != nil || e == nil || !slices.Contains(engines, *e) {
+		allowed := engines
+		if isContainersOp(r.Op) {
+			allowed = containerEngines
+		}
+		if json.Unmarshal(raw, &e) != nil || e == nil || !slices.Contains(allowed, *e) {
 			return request{}, errMalformed
 		}
 		r.Engine = *e
