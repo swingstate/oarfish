@@ -223,3 +223,23 @@ The owner answered the seven open questions on 2026-12-23 (D-C140). Where this a
 - **Limits are settings (C6, C7).** Log size per container: 1, 5, 10 or 50 MB (default 5). Minimum free space for a deploy: 1, 2, 5 or 10 GB (default 2). Both are closed lists, changed at level Change, carried in the plan and checked by the worker. A changed log size applies to containers deployed afterwards.
 - **Page (C5).** The plugin's page is "Apps" with a settings subpage.
 - **Memory switch (C4).** `containers.memory_switch_on` is part of the build (G10.1), Raspberry Pi OS adapter only, level Extra.
+
+## Amendment A2: spike of G10.1 (class D, 2026-12-23)
+
+The spike ran on both cards (Pi OS card: Zero 2 W, Debian 13; Ubuntu card: Pi 5, Ubuntu 26.04). Podman, `uidmap` and `passt` came from the distribution; the user `oarfish-containers` was made as C1 says (system user, home `/var/lib/oarfish-containers` mode 0700, one subordinate range of 65536, lingering). The image was the one of the earlier measurement, pinned by digest. Both cards were cleaned afterwards. Nothing here is Verified.
+
+| Question (ADR text) | Pi OS card | Ubuntu card |
+|---|---|---|
+| Podman starts from a transient system unit that runs as the user, without `NoNewPrivileges`, with `ProtectSystem=strict`, `ProtectHome=read-only`, a closed capability set and the address families of the class `packages` | Yes | Yes |
+| A container started in that unit **survives the end of the unit** (`podman run -d`; the container's own scope is made in the user's manager) | Yes, answers HTTP 200 afterwards | Yes, the same |
+| A container started by `systemd-run --user` in the user's manager runs | Yes | Yes |
+| `podman-restart.service` of the user's manager, enabled, with a container of restart policy `always` | Container is back after a reboot (up 41 s after the boot began) | Not rebooted; unit enabled, the rest as on the other card |
+| AppArmor blocks rootless Podman from a unit (Ubuntu assumption of C1) | No profile of Podman, `conmon`, `crun` or `pasta` denied anything; the only denials of the log belong to the profile of `who` | Same (`pasta` has a profile that loads without denial) |
+| Firewall rules, `ip rule`, routes, links and forwarding before and after install, run and container | Unchanged (hash of all of them equal) | Unchanged |
+
+**Two surprises that change the build:**
+
+1. `ProtectHome=yes` hides `/run/user`, so the user's runtime folder cannot be reached ("lstat /run/user/997: permission denied"). The class `containers` uses `ProtectHome=read-only`. The unit also needs `WorkingDirectory=` set to the user's home (otherwise the engine tries the calling account's folder and fails).
+2. `NoNewPrivileges=yes` made `newuidmap` fail on the first start of a fresh user ("write to uid_map failed: Operation not permitted"); once the user's pause process existed, a plain `podman ps` worked under it. A worker cannot rely on that, so C1 stays: the class `containers` runs without `NoNewPrivileges`.
+
+**Not yet measured:** a reboot of the Ubuntu card (it holds the owner's test set-up; to be done together with G10.3), the memory switch on the Pi OS card (it was measured by hand in G10.0; the operation is built in G10.1 and tested then), and the effect of a firewall other than `ufw`/`nftables` as shipped.
