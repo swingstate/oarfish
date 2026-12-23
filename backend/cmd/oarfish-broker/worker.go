@@ -462,13 +462,13 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	switch op {
 	case opHostProbe:
 		keys = hostProbeKeys
-	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge,
+	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge, opEngineInstall, opEngineRemove, opMemorySwitch,
 		opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscaleShieldsDown, opTailscaleShieldsUp,
 		opFilesList, opFilesView, opFilesRead, opHostnameSet, opHostnameRevert:
 		keys = refusalKeys
 	case opFilesRoots:
 		keys = rootsResultKeys
-	case opTailscalePlan:
+	case opTailscalePlan, opEnginePlan:
 		keys, limit = planResultKeys, maxStatusResultBytes
 	case opTailscaleStatus:
 		keys, limit = statusResultKeys, maxStatusResultBytes
@@ -491,7 +491,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	// A status carries the member tailscale, a plan the member plan, exactly
 	// when the worker refused nothing.
 	want := len(keys)
-	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan"}[op]
+	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan", opEnginePlan: "plan"}[op]
 	if extra != "" && string(bytes.TrimSpace(m["refusal"])) != `"`+refusalNone+`"` {
 		want--
 		if _, has := m[extra]; has {
@@ -582,8 +582,8 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		if r.Refusal != refusalNone && !slices.Contains(packageRefusals[op], code(r.Refusal)) {
 			return workerResult{}, errResult
 		}
-		if op == opTailscalePlan && r.Refusal == refusalNone {
-			p, err := decodePlan(m["plan"])
+		if isPlanOp(op) && r.Refusal == refusalNone {
+			p, err := decodePlan(m["plan"], refOfOp(op))
 			if err != nil {
 				return workerResult{}, errResult
 			}
@@ -699,7 +699,9 @@ type workerRequest struct {
 	Preflight string `json:"preflight,omitempty"` // also tailscale.use, .install, .remove
 	Managed   *bool  `json:"managed,omitempty"`   // also tailscale.login_start, .up, .down, .logout
 	Plan      string `json:"plan,omitempty"`      // tailscale.install
-	Shields   string `json:"shields,omitempty"`   // tailscale.login_start, .up: the kept shield
+	// Engine: the engine operations (ADR 0019 A1).
+	Engine  string `json:"engine,omitempty"`
+	Shields string `json:"shields,omitempty"` // tailscale.login_start, .up: the kept shield
 	// The operations of files (ADR 0017 F-5).
 	Root   string `json:"root,omitempty"`
 	Path   string `json:"path,omitempty"`

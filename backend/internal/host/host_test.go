@@ -263,7 +263,7 @@ func TestUnknownIsNotAbsent(t *testing.T) {
 // With an empty table nothing of the software table is read, and the kinds
 // that only the table fills are empty and ok.
 func TestAnEmptyTableFillsNothing(t *testing.T) {
-	if len(Product) != 1 || Product[0].Ref != RefTailscale {
+	if len(Product) != 4 || Product[0].Ref != RefTailscale || Product[2].Ref != RefPodman {
 		t.Fatalf("Product %+v", Product)
 	}
 	rec := &recorder{fsys: fixtureFS()}

@@ -47,8 +47,8 @@ const (
 var Domains = []string{DomainNetwork, DomainContainers, DomainPackages, DomainListeners}
 
 // Product is the software table of this build: Tailscale (G9.1, ADR 0016
-// T5); the engines come with G10. Tests of the mechanism use a table of
-// visibly fake refs.
+// T5) and the three container engines (G10.1, ADR 0019 C2). Tests of the
+// mechanism use a table of visibly fake refs.
 //
 // The package tailscale-archive-keyring of the vendor is not listed: it alone
 // does not mean that Tailscale is installed.
@@ -65,10 +65,41 @@ var Product = []Software{{
 		Foreign: []string{"/etc/apt/sources.list.d/tailscale.list", "/etc/apt/sources.list.d/tailscale.sources"},
 		Own:     []string{"/etc/apt/sources.list.d/oarfish-tailscale.list", "/etc/apt/keyrings/oarfish-tailscale.gpg"},
 	},
+}, {
+	// The engines (ADR 0019 C2). Podman is the one Oarfish installs; Docker and
+	// containerd are only shown. None of them has a source file of Oarfish's:
+	// Podman comes from the distribution's own archive.
+	Ref: RefDocker, Domain: DomainContainers,
+	Units:      []string{"docker.service"},
+	Packages:   []string{"docker-ce", "docker.io"},
+	Binaries:   []string{"/usr/bin/docker", "/usr/bin/dockerd"},
+	Sockets:    []string{"/run/docker.sock"},
+	Interfaces: []string{`^docker[0-9]{1,2}$`, `^br-[0-9a-f]{12}$`},
+	StateDirs:  []string{"/var/lib/docker"},
+}, {
+	Ref: RefPodman, Domain: DomainContainers,
+	Units:      []string{"podman.service"},
+	Packages:   []string{"podman"},
+	Binaries:   []string{"/usr/bin/podman"},
+	Sockets:    []string{"/run/podman/podman.sock"},
+	Interfaces: []string{`^podman[0-9]{1,2}$`},
+	StateDirs:  []string{"/var/lib/containers", "/var/lib/oarfish-containers"},
+}, {
+	Ref: RefContainerd, Domain: DomainContainers,
+	Units:     []string{"containerd.service"},
+	Packages:  []string{"containerd", "containerd.io"},
+	Binaries:  []string{"/usr/bin/containerd"},
+	Sockets:   []string{"/run/containerd/containerd.sock"},
+	StateDirs: []string{"/var/lib/containerd"},
 }}
 
-// RefTailscale is the ref of Tailscale in the software table.
-const RefTailscale = "tailscale"
+// The refs of the software table.
+const (
+	RefTailscale  = "tailscale"
+	RefDocker     = "docker"
+	RefPodman     = "podman"
+	RefContainerd = "containerd"
+)
 
 // backendUnit is an entry of a small generic table: a ref, a unit and, for a
 // network backend, the configuration whose presence is reported. These are

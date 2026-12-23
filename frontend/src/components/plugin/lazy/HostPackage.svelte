@@ -35,6 +35,7 @@
   let object = $state<HostObject | null>(null);
   let planned = $state<PackagePlan | null>(null);
   let removing = $state(false);
+  let switching = $state(false);
   // The removal asked for: of what Oarfish installed, or everything.
   let purging = $state(false);
   // Signed in: the dialog of the removal first offers the sign-out (T9).
@@ -61,6 +62,7 @@
     planning: 'pkgPhasePlanning',
     installing: 'pkgPhaseInstalling',
     removing: 'pkgPhaseRemoving',
+    writing: 'pkgPhaseWriting',
     verifying: 'pkgPhaseVerifying',
   };
   const phase = $derived(fmt(phaseKeys[step?.phase ?? ''] ?? 'pkgPhaseStart', { object: name }));
@@ -73,6 +75,16 @@
     if (!planned) return [];
     const p = planned;
     const text = (key: string) => fmt(key, { object: name });
+    if (plugin.id === 'containers') {
+      return [
+        { label: t.pkgRowSource, value: fmt('pkgEngineSource', { distribution: p.distribution }) },
+        { label: t.pkgPackages, value: p.packages.map((x) => fmt(x.upgrade ? 'pkgUpgrade' : 'pkgNew', { name: x.name, version: x.version })).join(', '), testid: 'pkg-packages' },
+        { label: t.pkgRowSize, value: fmt('pkgSizes', { download: megabytes(p.download_bytes), installed: megabytes(p.installed_kib * 1024), free: megabytes(p.free_bytes) }) },
+        { label: t.pkgRowUser, value: text('pkgEngineUser') },
+        { label: t.pkgRowService, value: text('pkgEngineAutostart') },
+        { label: t.pkgRowNetwork, value: text('pkgEngineSystem') },
+      ];
+    }
     return [
       { label: t.pkgRowSource, value: fmt('pkgSource', { distribution: p.distribution }) },
       { label: t.pkgPackages, value: p.packages.map((x) => fmt(x.upgrade ? 'pkgUpgrade' : 'pkgNew', { name: x.name, version: x.version })).join(', '), testid: 'pkg-packages' },
@@ -122,9 +134,10 @@
     const result = r.value.result ?? 'internal';
     if (result !== 'success') error = errorText(result);
     else if (r.value.plan) planned = r.value.plan;
-    else done = fmt(r.value.name === 'tailscale.install' ? 'pkgInstalled' : 'pkgRemoved', { object: name });
+    else if (/memory_switch_on$/.test(r.value.name)) done = t.pkgMemoryDone;
+    else done = fmt(/install$/.test(r.value.name) ? 'pkgInstalled' : 'pkgRemoved', { object: name });
     await load();
-    if (r.value.name !== 'tailscale.plan') onchanged();
+    if (!/plan$/.test(r.value.name)) onchanged();
   }
 
   async function openRemove(everything: boolean): Promise<void> {
@@ -155,7 +168,7 @@
     onchanged();
   }
 
-  async function start(action: 'plan' | 'install' | 'remove' | 'purge', plan = ''): Promise<void> {
+  async function start(action: 'plan' | 'install' | 'remove' | 'purge' | 'memory', plan = ''): Promise<void> {
     if (!object) return;
     const preflight = object.preflight;
     busy = true;
@@ -168,6 +181,7 @@
     busy = false;
     planned = null;
     removing = false;
+    switching = false;
     if (r === null || !alive) return; // the person cancelled the password dialog: nothing was sent
     if (!r.ok) {
       error = errorText(r.code);
@@ -190,6 +204,9 @@
     {/if}
     {#if object.actions.includes('remove')}
       <button type="button" disabled={busy} onclick={() => void openRemove(false)} data-testid="pkg-remove">{fmt('pkgRemoveButton', { object: name })}</button>
+    {/if}
+    {#if object.actions.includes('memory')}
+      <button type="button" disabled={busy} onclick={() => (switching = true)} data-testid="pkg-memory">{t.pkgMemoryButton}</button>
     {/if}
     {#if object.actions.includes('purge')}
       <button type="button" disabled={busy} onclick={() => void openRemove(true)} data-testid="pkg-purge">{fmt('pkgPurgeButton', { object: name })}</button>
@@ -214,9 +231,21 @@
   </Dialog>
 {/if}
 
+{#if switching}
+  <Dialog id="pkg-memory-{plugin.id}" title={t.pkgMemoryTitle} {busy} onclose={() => (switching = false)}>
+    <p>{t.pkgMemoryText}</p>
+    <p>{t.pkgMemoryRestart}</p>
+    <p class="secondary">{t.plgDialogAdmin}</p>
+    <div class="buttons">
+      <button type="button" class="primary" disabled={busy} onclick={() => void start('memory')} data-testid="pkg-memory-confirm">{t.pkgMemoryConfirm}</button>
+      <button type="button" disabled={busy} onclick={() => (switching = false)}>{t.plgCancel}</button>
+    </div>
+  </Dialog>
+{/if}
+
 {#if removing}
   <Dialog id="pkg-remove-{plugin.id}" title={fmt(purging ? 'pkgPurgeTitle' : 'pkgRemoveTitle', { object: name })} {busy} onclose={() => (removing = false)}>
-    {#each purging ? ['pkgPurgeText', 'pkgPurgeAfter', 'ctlListed'] : ['pkgRemoveText', 'pkgRemoveKeeps', 'pkgRemoveMasked'] as key (key)}
+    {#each purging ? ['pkgPurgeText', 'pkgPurgeAfter', 'ctlListed'] : plugin.id === 'containers' ? ['pkgEngineRemoveText', 'pkgEngineRemoveKeeps'] : ['pkgRemoveText', 'pkgRemoveKeeps', 'pkgRemoveMasked'] as key (key)}
       <p>{fmt(key, { object: name })}</p>
     {/each}
     {#if signedIn}

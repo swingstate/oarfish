@@ -1,5 +1,6 @@
 <script lang="ts">
   import PageHeader from '../../PageHeader.svelte';
+  import HostPackage from './HostPackage.svelte';
   import Part from './Part.svelte';
   import { fmt, t } from '../../../lib/i18n';
   import { pluginName, type PluginEntry } from '../../../lib/plugins.svelte';
@@ -12,15 +13,21 @@
     view: string;
   }
   let { plugin, view }: Props = $props();
+  // The core's own installation and removal of the plugin's software, beside the page (ADR 0019).
+  let generation = $state(0);
+  const hasHost = $derived((plugin.host_software?.length ?? 0) > 0 && plugin.state !== 'failed');
 </script>
 
 <div class="page">
   <PageHeader title={pluginName(plugin)} />
   <p class="back"><a href="#/plugins">{t.plgBackToList}</a></p>
   <p class="secondary">{fmt('plgFrameLine', { name: pluginName(plugin) })}</p>
-  {#key view}
+  {#key `${view} ${generation}`}
     <Part {plugin} query={{ id: plugin.id, point: 'page', view }} level={2} />
   {/key}
+  {#if hasHost}
+    <HostPackage {plugin} onchanged={() => (generation += 1)} />
+  {/if}
 </div>
 
 <style>

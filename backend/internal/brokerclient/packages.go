@@ -18,7 +18,20 @@ const (
 	opPackageRemove   = "tailscale.remove"
 	opPackagePurge    = "tailscale.purge"
 	opOperationStatus = "op.status"
+
+	// The engine operations of the containers plugin (ADR 0019 C4, A1): the
+	// same shape as the three above, keyed by an engine id of a closed list.
+	opEnginePlan    = "containers.engine_plan"
+	opEngineInstall = "containers.engine_install"
+	opEngineRemove  = "containers.engine_remove"
+	opMemorySwitch  = "containers.memory_switch_on"
+	containersID    = "containers"
 )
+
+// Engines is the closed list of engines Oarfish may install (ADR 0019 A1).
+// The MVP holds Podman only; a request for another is refused here and by the
+// broker.
+var Engines = []string{"podman"}
 
 // The codes of the package operations beyond those above.
 const (
@@ -60,6 +73,9 @@ const (
 	PackageRemoveAction  PackageAction = "remove"
 	// PackagePurgeAction removes a Tailscale completely, whoever set it up.
 	PackagePurgeAction PackageAction = "purge"
+	// PackageMemoryAction turns the memory controller on for a managed engine
+	// (ADR 0019 A4); it needs a start of the hardware to take effect.
+	PackageMemoryAction PackageAction = "memory"
 )
 
 // PlanPackage is one package of a plan.
@@ -95,6 +111,9 @@ type Operation struct {
 type PackageAPI interface {
 	Available() bool
 	TailscalePackage(ctx context.Context, action PackageAction, plan, preflight, grant, cid string) Code
+	// EnginePackage starts a package operation for a container engine of
+	// Engines; purge does not exist for an engine.
+	EnginePackage(ctx context.Context, engine string, action PackageAction, plan, preflight, grant, cid string) Code
 	OperationStatus(ctx context.Context, operation, cid string) (Operation, Code)
 }
 
@@ -126,6 +145,42 @@ func (c *Client) TailscalePackage(ctx context.Context, action PackageAction, pla
 	default:
 		return CodeInternal
 	}
+	return c.packageExchange(ctx, body)
+}
+
+// EnginePackage starts the plan, the installation or the removal of a
+// container engine.
+func (c *Client) EnginePackage(ctx context.Context, engine string, action PackageAction, plan, preflight, grant, cid string) Code {
+	id := func(s string) bool { return len(s) == 64 && isLowerHex(s) }
+	if !validCorrelationID(cid) || !ValidGrant(grant) || !slices.Contains(Engines, engine) {
+		return CodeInternal
+	}
+	body := struct {
+		head
+		Grant     string `json:"grant"`
+		Plugin    string `json:"plugin"`
+		Engine    string `json:"engine"`
+		Plan      string `json:"plan,omitempty"`
+		Preflight string `json:"preflight,omitempty"`
+	}{Grant: grant, Plugin: containersID, Engine: engine}
+	switch {
+	case action == PackagePlanAction && plan == "" && preflight == "":
+		body.head = head{protocolVersion, opEnginePlan, cid}
+	case action == PackageInstallAction && id(plan) && id(preflight):
+		body.head, body.Plan, body.Preflight = head{protocolVersion, opEngineInstall, cid}, plan, preflight
+	case action == PackageRemoveAction && plan == "" && id(preflight):
+		body.head, body.Preflight = head{protocolVersion, opEngineRemove, cid}, preflight
+	case action == PackageMemoryAction && plan == "" && id(preflight):
+		body.head, body.Preflight = head{protocolVersion, opMemorySwitch, cid}, preflight
+	default:
+		return CodeInternal
+	}
+	return c.packageExchange(ctx, body)
+}
+
+// packageExchange sends the request of a package operation and reads the code
+// of the answer.
+func (c *Client) packageExchange(ctx context.Context, body any) Code {
 	b, ok := line(body)
 	if !ok {
 		return CodeInternal
@@ -182,9 +237,9 @@ func (c *Client) OperationStatus(ctx context.Context, operation, cid string) (Op
 }
 
 var (
-	operationNames = []string{opPackagePlan, opPackageInstall, opPackageRemove, opPackagePurge,
+	operationNames = []string{opPackagePlan, opPackageInstall, opPackageRemove, opPackagePurge, opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch,
 		"storage.mount", "storage.unmount", "storage.format", "storage.array_create", "storage.array_add", "storage.array_remove", "storage.tool_install"}
-	phaseWords = []string{"", "checking", "refreshing", "planning", "installing", "verifying", "removing",
+	phaseWords = []string{"", "checking", "refreshing", "planning", "installing", "verifying", "removing", "writing",
 		"mounting", "unmounting", "preparing", "formatting", "creating", "adding", "dissolving"}
 	packageName    = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]{0,63}$`)
 	packageVersion = regexp.MustCompile(`^[A-Za-z0-9.+:~-]{1,64}$`)
@@ -202,7 +257,7 @@ func decodeOperation(raw json.RawMessage) (Operation, bool) {
 		o.Step < 0 || o.Step > o.Steps || o.Done != (o.Result != "") || o.Done && !packageCodeSet[o.Result] && !storageCodeSet[o.Result] {
 		return Operation{}, false
 	}
-	if (o.Plan != nil) != (o.Done && o.Name == opPackagePlan && o.Result == CodeSuccess) {
+	if (o.Plan != nil) != (o.Done && (o.Name == opPackagePlan || o.Name == opEnginePlan) && o.Result == CodeSuccess) {
 		return Operation{}, false
 	}
 	if p := o.Plan; p != nil {

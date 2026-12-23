@@ -125,6 +125,12 @@ var productPackages = []Package{{
 	Ref:     "tailscale",
 	Touches: []string{"package", "unit_state", "interface", "routes", "dns", "firewall"},
 	Effects: []string{"network_interface", "outbound_connections", "routes", "dns", "firewall", "system_service"},
+}, {
+	// Podman (G10.1, ADR 0019 C3): rootless, no daemon, no interface, route or
+	// firewall rule of its own. It adds one user and the packages.
+	Ref:     "podman",
+	Touches: []string{"package"},
+	Effects: []string{"outbound_connections"},
 }}
 
 // Product returns the vocabulary of this build: the tables above and the
@@ -147,7 +153,7 @@ func Product() (*Vocabulary, error) {
 		Effects:      slices.Clone(Effects),
 		Touches:      slices.Clone(Touches),
 		Packages:     slices.Clone(productPackages),
-		Software:     []Software{{Ref: "tailscale"}},
+		Software:     []Software{{Ref: "tailscale"}, {Ref: "podman"}},
 		Arch:         slices.Clone(Arch),
 		OSAdapters:   operating_system.AdapterNames(),
 		Boards:       boards,

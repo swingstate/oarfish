@@ -115,6 +115,12 @@ const (
 	TailscaleInstalled Action = "tailscale_installed"
 	TailscaleRemoved   Action = "tailscale_removed"
 	TailscaleFailed    Action = "tailscale_failed"
+	// The package of a container engine (ADR 0019; G10.1), target
+	// plugin/containers. engine_failed is aggregated.
+	EngineInstalled Action = "engine_installed"
+	EngineRemoved   Action = "engine_removed"
+	EngineMemory    Action = "engine_memory_on"
+	EngineFailed    Action = "engine_failed"
 	// Sign-in and control of Tailscale. tailscale_connected is written when
 	// the state first says connected after a sign-in or a connect. Nothing of
 	// an address or a name is in a record.
@@ -463,11 +469,12 @@ var (
 		PluginInstalled: true, PluginApproved: true, PluginRevoked: true, PluginActivated: true,
 		PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
 		HostUseConfirmed: true, TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
+		EngineInstalled: true, EngineRemoved: true, EngineMemory: true, EngineFailed: true,
 		TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true,
 		FilesListed: true, FilesViewed: true, FilesDownloaded: true,
 		StorageMounted: true, StorageUnmounted: true, StorageFormatted: true, StorageArrayCreated: true, StorageArrayExtended: true,
 		StorageArrayRemoved: true, StorageToolInstalled: true, StorageFailed: true}
-	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true}
+	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
 		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true, TargetStorage: true,
@@ -580,6 +587,7 @@ func (e Event) validTarget() bool {
 var pluginActions = map[Action]bool{PluginInstalled: true, PluginApproved: true, PluginRevoked: true,
 	PluginActivated: true, PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
 	TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
+	EngineInstalled: true, EngineRemoved: true, EngineMemory: true, EngineFailed: true,
 	TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true}
 
 var filesActions = map[Action]bool{FilesListed: true, FilesViewed: true, FilesDownloaded: true}

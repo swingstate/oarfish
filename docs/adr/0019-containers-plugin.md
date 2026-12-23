@@ -223,3 +223,53 @@ The owner answered the seven open questions on 2026-12-23 (D-C140). Where this a
 - **Limits are settings (C6, C7).** Log size per container: 1, 5, 10 or 50 MB (default 5). Minimum free space for a deploy: 1, 2, 5 or 10 GB (default 2). Both are closed lists, changed at level Change, carried in the plan and checked by the worker. A changed log size applies to containers deployed afterwards.
 - **Page (C5).** The plugin's page is "Apps" with a settings subpage.
 - **Memory switch (C4).** `containers.memory_switch_on` is part of the build (G10.1), Raspberry Pi OS adapter only, level Extra.
+
+## Amendment A2: spike of G10.1 (class D, 2026-12-23)
+
+The spike ran on both cards (Pi OS card: Zero 2 W, Debian 13; Ubuntu card: Pi 5, Ubuntu 26.04). Podman, `uidmap` and `passt` came from the distribution; the user `oarfish-containers` was made as C1 says (system user, home `/var/lib/oarfish-containers` mode 0700, one subordinate range of 65536, lingering). The image was the one of the earlier measurement, pinned by digest. Both cards were cleaned afterwards. Nothing here is Verified.
+
+| Question (ADR text) | Pi OS card | Ubuntu card |
+|---|---|---|
+| Podman starts from a transient system unit that runs as the user, without `NoNewPrivileges`, with `ProtectSystem=strict`, `ProtectHome=read-only`, a closed capability set and the address families of the class `packages` | Yes | Yes |
+| A container started in that unit **survives the end of the unit** (`podman run -d`; the container's own scope is made in the user's manager) | Yes, answers HTTP 200 afterwards | Yes, the same |
+| A container started by `systemd-run --user` in the user's manager runs | Yes | Yes |
+| `podman-restart.service` of the user's manager, enabled, with a container of restart policy `always` | Container is back after a reboot (up 41 s after the boot began) | Not rebooted; unit enabled, the rest as on the other card |
+| AppArmor blocks rootless Podman from a unit (Ubuntu assumption of C1) | No profile of Podman, `conmon`, `crun` or `pasta` denied anything; the only denials of the log belong to the profile of `who` | Same (`pasta` has a profile that loads without denial) |
+| Firewall rules, `ip rule`, routes, links and forwarding before and after install, run and container | Unchanged (hash of all of them equal) | Unchanged |
+
+**Two surprises that change the build:**
+
+1. `ProtectHome=yes` hides `/run/user`, so the user's runtime folder cannot be reached ("lstat /run/user/997: permission denied"). The class `containers` uses `ProtectHome=read-only`. The unit also needs `WorkingDirectory=` set to the user's home (otherwise the engine tries the calling account's folder and fails).
+2. `NoNewPrivileges=yes` made `newuidmap` fail on the first start of a fresh user ("write to uid_map failed: Operation not permitted"); once the user's pause process existed, a plain `podman ps` worked under it. A worker cannot rely on that, so C1 stays: the class `containers` runs without `NoNewPrivileges`.
+
+**Not yet measured:** a reboot of the Ubuntu card (it holds the owner's test set-up; to be done together with G10.3), the memory switch on the Pi OS card (it was measured by hand in G10.0; the operation is built in G10.1 and tested then), and the effect of a firewall other than `ufw`/`nftables` as shipped.
+
+## Amendment A3: G10.1 as built (2026-12-23)
+
+Built: the engine operations, the user, the plugin with its page and the core's dialog. **Not built yet:** the memory switch (`containers.memory_switch_on`, A1 item "Memory switch"). It is needed only when a container gets a memory limit (G10.3); it is the first task of the next step, so the catalogue changes once more before the release. Nothing here is Verified.
+
+| Part | As built |
+|---|---|
+| Operations | `containers.engine_plan`, `containers.engine_install`, `containers.engine_remove`, class `packages`, risk Medium, High, High, proof administration mode. Member `engine`, a closed list that holds `podman` (a request with another id is a malformed request, in the client, the broker and the worker). Plan and preflight are ids of 64 hexadecimal digits as for Tailscale. Catalogue version 10, worker version 10. |
+| Capabilities | `package.install:podman` for plan and install, `package.remove:podman` for remove. They are in the ceiling of the plugin `containers` (broker table) and nowhere else. The plugin also has `host.read:containers`. |
+| Ledger | Kind `package`, ref `podman`. Where an installation of Tailscale is Oarfish's when its source file is there, an engine has no source file: the entry is written when the program `/usr/bin/podman` is there after an installation (the preflight demanded that it was absent). An entry whose program is gone is dropped at the next read. |
+| Systems | `debian trixie` and `ubuntu resolute` (26.04). Any other answers `package_source_unknown`. |
+| Packages | `podman`, `uidmap`, `passt` and `dbus-user-session`, from the system's own sources, installed without recommends and never with a removal (`--no-remove`); each package of the plan is installed in the version the plan showed. The plan lists what apt would add or upgrade (11 packages on the Pi OS card, 10 on the Ubuntu card). No source file and no key are made. |
+| Preflight | The plan and the installation refuse when a Podman package, `/usr/bin/podman` or `/usr/local/bin/podman`, a snap or the socket `/run/podman/podman.sock` exists (`host_foreign_present`). |
+| User | `oarfish-containers`: system user, home `/var/lib/oarfish-containers` mode 0700, shell `/usr/sbin/nologin`, one range of 65536 subordinate ids (the first range above every range in `/etc/subuid` and `/etc/subgid`, at least 200000), lingering on. Made by `useradd`, `usermod` and `loginctl` in the worker, after the packages. An existing user of the name is used again, and a range it has is not added to. |
+| Removal | `apt-get remove` of the packages that are installed from a fixed list (`podman`, `uidmap`, `passt` and what only they bring), simulated first: if anything else would go, nothing is removed (`failed`). The user, its images and its volumes **stay**; deleting them is a decision of its own (C9), built with the deploy. There is no purge for an engine (the service refuses it, the page offers none). |
+| Service | The core's routes `POST /api/v1/plugins/package` and `GET /api/v1/plugins/operation` serve the plugin as they serve Tailscale; the ref comes from the plugin's manifest (`podman`). The audit gains `engine_installed`, `engine_removed` and `engine_failed` (target `plugin/containers`, `engine_failed` aggregated). |
+| Page | The plugin contributes a `page` (view `engine`), reached from Erweiterungen at `#/x/containers/engine`. The page shows the state of the engine; the core's dialog for installation and removal stands beside it (the plan names the packages, sizes, the new user, no service and no network change). The page "Apps" of C5 comes with G10.2. |
+| Docker | The software table also names `docker` and `containerd` (units, programs, sockets, interfaces, state folders) so that the host inventory sees them (C2). Nothing acts on them yet. |
+
+**Checked (class C, jsdom and Go tests with fake programs):** the plan, the installation and the removal against a fake system with the refusals of C3, the request forms, the ledger, the capabilities, the routing of the engine operations in the host object source, the plugin's page in both languages. **Spike (class D):** A2. **Not checked:** an installation and a removal through the page on a real card (done in the device test of this step, see the pull request), the memory switch, Docker.
+
+## Amendment A4 (G10.2): the memory switch as built
+
+- **Operation.** `containers.memory_switch_on`, class `packages`, risk High, proof administration mode, member `engine` (`podman`) and `preflight` as for a removal; it is held only for an engine the ledger holds as managed. Capability `package.install:podman` (it configures the engine Oarfish installed; no new capability word). Catalogue version 11, worker version 11. Phases `checking`, `writing`, `verifying`.
+- **What it does.** On Raspberry Pi OS the kernel starts with `cgroup_disable=memory`, so a container cannot get a memory limit. The worker adds the two fixed words `cgroup_enable=memory cgroup_memory=1` to the one line of `cmdline.txt` (under `/boot/firmware` or `/boot`), keeps a copy beside it once (`cmdline.txt.oarfish-backup`), replaces the file in one step and reads it back. It refuses a file that is not exactly one line, refuses when the controller is already there or the words are already written (`already_in_state`), and writes nothing else.
+- **Restart.** The operation does not restart the hardware. The dialog says that the limits work after the next restart; the person restarts with the existing restart control.
+- **State.** The host object of a managed engine carries `memory`: `on` (the kernel offers the controller), `restart` (the words are written, the controller is not yet there), `off` (the boot line turns it off, the switch is offered) or nothing (not known; Ubuntu on a Pi 5 needs no switch). The page shows it as one row. The audit gains `engine_memory_on`.
+- **Not done here.** The memory limit of a container itself is G10.3.
+
+- **Device test (class D, worker code only).** Raspberry Pi OS on a Pi Zero 2 W: the switch wrote the two words, the file stayed one line, a second call answered `already_in_state`; after a restart the memory controller was there, and a container with a 32 MB limit read that limit and was killed when it asked for more. Ubuntu 26.04 on a Pi 5: the controller was there without the switch, the call answered `already_in_state`, the same limit worked. Broker and page wait for the signed component set.

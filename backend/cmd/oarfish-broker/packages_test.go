@@ -326,7 +326,7 @@ func TestRemovedByHand(t *testing.T) {
 
 // TestPlanResult: the plan of the worker is input.
 func TestPlanResult(t *testing.T) {
-	if _, err := decodePlan([]byte(goodPlan)); err != nil {
+	if _, err := decodePlan([]byte(goodPlan), tailscaleRef); err != nil {
 		t.Fatal(err)
 	}
 	for name, bad := range map[string]string{
@@ -342,7 +342,7 @@ func TestPlanResult(t *testing.T) {
 		"no packages":             `{"id":"` + planID + `","distribution":"debian trixie","packages":[],"download_bytes":1,"installed_kib":1,"free_bytes":1}`,
 		"not an object":           `[1]`,
 	} {
-		if p, err := decodePlan([]byte(bad)); err == nil {
+		if p, err := decodePlan([]byte(bad), tailscaleRef); err == nil {
 			t.Errorf("%s: accepted %+v", name, p)
 		}
 	}
