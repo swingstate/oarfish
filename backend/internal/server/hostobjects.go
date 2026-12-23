@@ -53,7 +53,8 @@ func offered(o host.Object, granted []string) []string {
 	if (o.State == host.HostForeign || o.State == host.HostInUse) && o.Install == host.InstallPackage && slices.Contains(granted, capControl) {
 		out = append(out, "adopt")
 	}
-	if hostobject.Purgeable(o) && slices.Contains(granted, "package.remove:"+o.Ref) {
+	// A complete removal is for Tailscale only: an engine has none (ADR 0019 C9).
+	if o.Ref == host.RefTailscale && hostobject.Purgeable(o) && slices.Contains(granted, "package.remove:"+o.Ref) {
 		out = append(out, "purge")
 	}
 	return out

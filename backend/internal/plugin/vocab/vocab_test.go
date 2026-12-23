@@ -25,10 +25,10 @@ func TestProductHoldsOnlyBuiltSteps(t *testing.T) {
 			t.Errorf("%s is in the vocabulary and forbidden", c.ID)
 		}
 	}
-	if len(v.Packages) != 1 || v.Packages[0].Ref != "tailscale" || len(v.Packages[0].Touches) == 0 || len(v.Packages[0].Effects) == 0 {
+	if len(v.Packages) != 2 || v.Packages[0].Ref != "tailscale" || v.Packages[1].Ref != "podman" || len(v.Packages[0].Touches) == 0 || len(v.Packages[0].Effects) == 0 {
 		t.Errorf("package table %v", v.Packages)
 	}
-	if len(v.Software) != 1 || v.Software[0].Ref != "tailscale" {
+	if len(v.Software) != 2 || v.Software[0].Ref != "tailscale" || v.Software[1].Ref != "podman" {
 		t.Errorf("software table %v", v.Software)
 	}
 	if !slices.Equal(v.Sandboxes, []string{"none", "egress"}) {

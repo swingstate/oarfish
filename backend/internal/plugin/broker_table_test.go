@@ -122,9 +122,9 @@ func TestBrokerTableEqualsManifest(t *testing.T) {
 		if !slices.Equal(p.Boards, []string{"*"}) {
 			t.Errorf("%s: boards %v; the broker can only check *", p.ID, p.Boards)
 		}
-		for _, x := range []string{"container", "assist"} {
+		for _, x := range []string{"assist"} {
 			if strings.Contains(p.ID, x) {
-				t.Errorf("%s: a plugin of G10 or G11 is in the table", p.ID)
+				t.Errorf("%s: a plugin of G11 is in the table", p.ID)
 			}
 		}
 	}

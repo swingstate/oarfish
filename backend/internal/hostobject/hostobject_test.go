@@ -366,3 +366,51 @@ func (f *fakeBroker) TailscaleAdopt(_ context.Context, preflight, grant, _ strin
 	f.uses = append(f.uses, "adopt "+preflight+" "+grant)
 	return brokerclient.Answer{Code: f.useCode}
 }
+
+// The engine Podman takes the same package operations through the engine call
+// of the client, never a purge, and never the call of Tailscale.
+func TestPackageOfTheEngine(t *testing.T) {
+	podman := func(present bool) fixedInventory {
+		inv := host.Inventory{}
+		for _, k := range []host.Kind{host.KindPackage, host.KindUnit, host.KindInterface, host.KindContainerEngine} {
+			r := host.KindResult{Kind: k, Status: host.StatusOK}
+			if present && k == host.KindPackage {
+				r.Facts = []host.Fact{{Ref: "podman", State: host.StateInstalled, Install: host.InstallPackage, Version: "5.4.2"}}
+			}
+			inv.Kinds = append(inv.Kinds, r)
+		}
+		return fixedInventory{inv}
+	}
+	managed := []brokerclient.LedgerRow{{Kind: "package", Ref: "podman", State: "managed", Plugin: "containers"}}
+	cases := []struct {
+		name    string
+		present bool
+		rows    []brokerclient.LedgerRow
+		action  brokerclient.PackageAction
+		want    brokerclient.Code
+		started string
+	}{
+		{"plan", false, nil, brokerclient.PackagePlanAction, brokerclient.CodeAccepted, `engine podman plan "p" "" g`},
+		{"install", false, nil, brokerclient.PackageInstallAction, brokerclient.CodeAccepted, `engine podman install "p"`},
+		{"remove", true, managed, brokerclient.PackageRemoveAction, brokerclient.CodeAccepted, `engine podman remove "p"`},
+		{"purge", true, managed, brokerclient.PackagePurgeAction, brokerclient.CodeBadRequest, ""},
+		{"install over a foreign one", true, nil, brokerclient.PackageInstallAction, brokerclient.CodeHostForeignPresent, ""},
+		{"remove a foreign one", true, nil, brokerclient.PackageRemoveAction, brokerclient.CodeHostNotManaged, ""},
+	}
+	for _, c := range cases {
+		r := newRig(podman(c.present))
+		r.b.rows = c.rows
+		pk := &fakePackages{code: brokerclient.CodeAccepted}
+		r.cfg.Packages = pk
+		o, ok := r.Object(context.Background(), "podman")
+		if !ok {
+			t.Fatal("no object")
+		}
+		if got := r.Package(context.Background(), "podman", c.action, "p", o.Preflight, "g", "0123456789abcdef"); got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+		if (len(pk.started) == 1) != (c.want == brokerclient.CodeAccepted) || len(pk.started) == 1 && !strings.HasPrefix(pk.started[0], c.started) {
+			t.Errorf("%s: started %q", c.name, pk.started)
+		}
+	}
+}

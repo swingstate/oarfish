@@ -73,6 +73,16 @@
     if (!planned) return [];
     const p = planned;
     const text = (key: string) => fmt(key, { object: name });
+    if (plugin.id === 'containers') {
+      return [
+        { label: t.pkgRowSource, value: fmt('pkgEngineSource', { distribution: p.distribution }) },
+        { label: t.pkgPackages, value: p.packages.map((x) => fmt(x.upgrade ? 'pkgUpgrade' : 'pkgNew', { name: x.name, version: x.version })).join(', '), testid: 'pkg-packages' },
+        { label: t.pkgRowSize, value: fmt('pkgSizes', { download: megabytes(p.download_bytes), installed: megabytes(p.installed_kib * 1024), free: megabytes(p.free_bytes) }) },
+        { label: t.pkgRowUser, value: text('pkgEngineUser') },
+        { label: t.pkgRowService, value: text('pkgEngineAutostart') },
+        { label: t.pkgRowNetwork, value: text('pkgEngineSystem') },
+      ];
+    }
     return [
       { label: t.pkgRowSource, value: fmt('pkgSource', { distribution: p.distribution }) },
       { label: t.pkgPackages, value: p.packages.map((x) => fmt(x.upgrade ? 'pkgUpgrade' : 'pkgNew', { name: x.name, version: x.version })).join(', '), testid: 'pkg-packages' },
@@ -122,9 +132,9 @@
     const result = r.value.result ?? 'internal';
     if (result !== 'success') error = errorText(result);
     else if (r.value.plan) planned = r.value.plan;
-    else done = fmt(r.value.name === 'tailscale.install' ? 'pkgInstalled' : 'pkgRemoved', { object: name });
+    else done = fmt(/install$/.test(r.value.name) ? 'pkgInstalled' : 'pkgRemoved', { object: name });
     await load();
-    if (r.value.name !== 'tailscale.plan') onchanged();
+    if (!/plan$/.test(r.value.name)) onchanged();
   }
 
   async function openRemove(everything: boolean): Promise<void> {
@@ -216,7 +226,7 @@
 
 {#if removing}
   <Dialog id="pkg-remove-{plugin.id}" title={fmt(purging ? 'pkgPurgeTitle' : 'pkgRemoveTitle', { object: name })} {busy} onclose={() => (removing = false)}>
-    {#each purging ? ['pkgPurgeText', 'pkgPurgeAfter', 'ctlListed'] : ['pkgRemoveText', 'pkgRemoveKeeps', 'pkgRemoveMasked'] as key (key)}
+    {#each purging ? ['pkgPurgeText', 'pkgPurgeAfter', 'ctlListed'] : plugin.id === 'containers' ? ['pkgEngineRemoveText', 'pkgEngineRemoveKeeps'] : ['pkgRemoveText', 'pkgRemoveKeeps', 'pkgRemoveMasked'] as key (key)}
       <p>{fmt(key, { object: name })}</p>
     {/each}
     {#if signedIn}

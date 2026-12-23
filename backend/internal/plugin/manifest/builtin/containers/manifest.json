@@ -1,0 +1,70 @@
+{
+  "manifest_schema": 1,
+  "id": "containers",
+  "version": "0.1.0",
+  "publisher": "first_party",
+  "name_key": "plg.containers.name",
+  "summary_key": "plg.containers.summary",
+  "api": {
+    "contract_min": 1,
+    "contract_max": 1,
+    "contract_revision_min": 1,
+    "plugin_protocol_min": 1,
+    "plugin_protocol_max": 1
+  },
+  "platforms": {
+    "arch": [
+      "arm64"
+    ],
+    "os_adapters": [
+      "raspberry_pi_os",
+      "ubuntu"
+    ],
+    "boards": [
+      "*"
+    ],
+    "requires": [
+      "systemd"
+    ]
+  },
+  "capabilities": [
+    {
+      "id": "host.read:containers",
+      "reason_key": "plg.containers.why.host_read"
+    },
+    {
+      "id": "package.install:podman",
+      "reason_key": "plg.containers.why.install"
+    },
+    {
+      "id": "package.remove:podman",
+      "reason_key": "plg.containers.why.remove"
+    }
+  ],
+  "system_packages": [],
+  "host": {
+    "software": [
+      "podman"
+    ],
+    "touches": []
+  },
+  "effects": [],
+  "contributions": [
+    {
+      "point": "page",
+      "group": "workload",
+      "view": "engine"
+    }
+  ],
+  "texts": {
+    "de": "de.json",
+    "en": "en.json"
+  },
+  "sandbox": "none",
+  "state": {
+    "max_bytes": 4096
+  },
+  "removal": {
+    "keeps_system_packages": true
+  }
+}
