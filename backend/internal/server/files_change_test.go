@@ -76,13 +76,23 @@ func TestChangeRunsAndIsFollowed(t *testing.T) {
 	if w := f.broker.Writes(); len(w) != 1 || w[0].Q.Name != "x" || len(w[0].Grant) != 64 {
 		t.Fatalf("%+v", w)
 	}
-	// The record has the root and no name.
-	deadline = time.Now().Add(3 * time.Second)
-	for !strings.Contains(strings.Join(f.entries(), "\n"), "files_created files/home success") {
+	// The record has the root and no name. It is written when the change has
+	// ended, which can be after the page has read that: flush and look, and close
+	// the log (entries) only once it is there.
+	deadline = time.Now().Add(10 * time.Second)
+	for {
+		f.log.Flush()
+		raw, _ := os.ReadFile(filepath.Join(f.auth.stateDir, audit.DirName, audit.FileName))
+		if strings.Contains(string(raw), "files_created") {
+			break
+		}
 		if time.Now().After(deadline) {
 			t.Fatalf("audit: %v", f.entries())
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+	if !strings.Contains(strings.Join(f.entries(), "\n"), "files_created files/home success") {
+		t.Fatalf("audit: %v", f.entries())
 	}
 	if strings.Contains(strings.Join(f.entries(), "\n"), "\"x\"") {
 		t.Error("a name is in the record")
