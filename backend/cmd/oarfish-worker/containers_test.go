@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -101,5 +102,21 @@ func TestProgramAnswerWithoutItsWarnings(t *testing.T) {
 	out, code, err := runStdout(context.Background(), "/bin/sh", []string{"-c", "echo warning >&2; echo answer"})
 	if err != nil || code != 0 || string(out) != "answer\n" {
 		t.Fatalf("%q %d %v", out, code, err)
+	}
+}
+
+// Every operation on containers reaches runContainers: one that does not would
+// write a result without a refusal, which the broker refuses.
+func TestEveryContainersOperationIsCarried(t *testing.T) {
+	src, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, after, _ := strings.Cut(string(src), "case opContainersList,")
+	line, _, _ := strings.Cut(after, "\n")
+	for _, name := range []string{"opContainersStart", "opContainersStop", "opContainersRestart", "opContainersUse", "opContainersDeploy", "opContainersRemove"} {
+		if !strings.Contains(line, name) {
+			t.Errorf("%s is not carried", name)
+		}
 	}
 }

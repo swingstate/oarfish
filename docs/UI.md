@@ -1844,6 +1844,20 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsSettings` | Einstellungen | Settings |
 | `appsFilter` | Apps filtern … | Filter apps … |
 | `appsAll` | Alle | All |
+| `appsAdd` | App hinzufügen | Add app |
+| `appsExcalidraw` | Zeichenbrett im Browser. | A whiteboard in the browser. |
+| `appsPort` | Port | Port |
+| `appsOpenNetwork` | Im Heimnetz ohne Anmeldung erreichbar. | Reachable in the home network without a sign-in. |
+| `appsAddConfirm` | Hinzufügen | Add |
+| `appsPhaseChecking` | Prüfen … | Checking … |
+| `appsPhaseDownloading` | Herunterladen … | Downloading … |
+| `appsPhaseStarting` | Starten … | Starting … |
+| `appsOpen` | Öffnen | Open |
+| `appsRemove` | Entfernen | Remove |
+| `appsConfirmRemove` | {name} entfernen? Was in der App selbst gespeichert ist, geht verloren. | Remove {name}? What is stored inside the app is lost. |
+| `appsAllow` | Zum Hinzufügen erst die neue Berechtigung erlauben: | To add apps, allow the new permission first: |
+| `appsPortInUse` | Der Port ist belegt. Wähle einen anderen. | The port is in use. Choose another one. |
+| `appsExists` | Diese App gibt es schon. | This app is there already. |
 | `appsNoMatch` | Nichts passt zum Filter. | Nothing matches the filter. |
 | `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn du es erlaubst. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
 | `cntUseButton` | Docker verwenden | Use Docker |
@@ -1860,6 +1874,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `cntRunning` | läuft | running |
 | `cntStopped` | gestoppt | stopped |
 | `cntOther` | anderes | other |
+| `hostErr.memory_limit_unavailable` | Auf dieser Hardware sind Speichergrenzen aus. Schalte sie unter Apps, Einstellungen ein und starte neu. | Memory limits are off on this hardware. Switch them on under Apps, Settings, and restart. |
+| `hostErr.image_download_failed` | {object} ließ sich nicht herunterladen. Prüfe die Internetverbindung. | {object} could not be downloaded. Check the internet connection. |
 | `hostErr.container_gone` | Diesen Container gibt es nicht mehr. Die Liste wurde neu geladen. | This container is no longer there. The list was loaded again. |
 | `hostErr.engine_cli_failed` | Podman hat den Schritt nicht ausgeführt. | Podman did not carry out the step. |
 | `hostErr.engine_output_invalid` | Die Antwort von Podman konnte nicht gelesen werden. | The answer of Podman could not be read. |

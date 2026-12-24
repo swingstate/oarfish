@@ -102,6 +102,9 @@ var opKeys = map[string][]string{
 	opContainersStart:   {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	opContainersStop:    {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	opContainersRestart: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	// A template with the four values of a choice; a removal names a container.
+	opContainersDeploy: {"v", "op", "correlation_id", "grant", "plugin", "engine", "deploy"},
+	opContainersRemove: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	// The confirmed use of a Docker that was there before Oarfish.
 	opContainersUse: {"v", "op", "correlation_id", "grant", "plugin", "engine", "preflight"},
 
@@ -226,6 +229,8 @@ type request struct {
 	Engine string
 	// Container: the id of a step on a container.
 	Container string
+	// Deploy: the choice of containers.deploy.
+	Deploy *deployChoice
 	// Root, Path, After and Hidden: the operations of files.
 	Root   string
 	Path   string
@@ -382,6 +387,13 @@ func decodeRequest(line []byte) (request, error) {
 		}
 		r.Container = *id
 	}
+	if raw, has := m["deploy"]; has {
+		c, ok := decodeDeploy(raw)
+		if !ok {
+			return request{}, errMalformed
+		}
+		r.Deploy = c
+	}
 	if raw, has := m["operation"]; has {
 		var o *string
 		if json.Unmarshal(raw, &o) != nil || o == nil || !validCorrelationID(*o) {
@@ -496,7 +508,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 		case "v", "op", "unit", "correlation_id", "grant", "password", "new_password",
 			"plugin", "capabilities", "action", "preflight", "plan", "operation",
 			"root", "path", "after", "hidden", "name",
-			"id", "drives", "fs", "level", "tool", "erase", "engine", "container":
+			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "deploy":
 		default:
 			return nil, errMalformed
 		}

@@ -47,6 +47,10 @@
     {
       "id": "container.control",
       "reason_key": "plg.containers.why.control"
+    },
+    {
+      "id": "container.deploy",
+      "reason_key": "plg.containers.why.deploy"
     }
   ],
   "system_packages": [],

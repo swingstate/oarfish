@@ -38,8 +38,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 13
-	workerVersion    = "worker-13"
+	catalogueVersion = 14
+	workerVersion    = "worker-14"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -152,7 +152,10 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case "tailscale.plan", "tailscale.install", "tailscale.remove", "tailscale.purge", opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch:
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		runPackages(pkg, req, &res)
-	case opContainersList, opContainersStart, opContainersStop, opContainersRestart:
+	case opContainersList, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove:
+		if req.Op == opContainersDeploy {
+			pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
+		}
 		runContainers(pkg, req, &res)
 	case opHostnameSet, opHostnameRevert:
 		refusal := names.setName(req.Name)

@@ -7,7 +7,10 @@
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, has, t } from '../../../lib/i18n';
   import {
+    deployApp,
     fetchContainers,
+    fetchPackageOperation,
+    removeApp,
     pluginErrorKey,
     sendContainerStep,
     useDocker,
@@ -25,8 +28,9 @@
     /** Counts changes of the engine's software; each one reads the list again. */
     generation?: number;
     settings?: Snippet;
+    pollMs?: number;
   }
-  let { plugin, generation = 0, settings }: Props = $props();
+  let { plugin, generation = 0, settings, pollMs = 1500 }: Props = $props();
   let tab = $state<'apps' | 'settings'>('apps');
   let only = $state('');
   let filter = $state('');
@@ -37,8 +41,16 @@
   let using = $state<string | null>(null);
   let busy = $state(false);
   let error = $state<string | null>(null);
+  // The dialog of a new app (its port), the running setup and the app to remove.
+  let adding = $state<number | null>(null);
+  let phase = $state<string | null>(null);
+  let removing = $state<Container | null>(null);
   let alive = true;
-  onDestroy(() => (alive = false));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  onDestroy(() => {
+    alive = false;
+    clearTimeout(timer);
+  });
 
   const engineName = (engine: string): string => (engine === 'docker' ? 'Docker' : 'Podman');
   const errorText = (code: string, engine = 'podman'): string => (has('hostErr.' + code) ? fmt('hostErr.' + code, { object: engineName(engine) }) : t[pluginErrorKey(code)]);
@@ -71,6 +83,89 @@
   const shown = $derived(
     rows.filter((r) => (only === '' || r.engine === only) && `${r.row.name} ${r.row.image}`.toLowerCase().includes(filter.trim().toLowerCase())),
   );
+
+  const templates: Record<string, string> = { excalidraw: 'Excalidraw' };
+  const canAdd = $derived(engines.some((e) => e.engine === 'podman' && e.usable && !e.code));
+  const exists = $derived(rows.some((r) => r.row.template === 'excalidraw'));
+  // The first port of the accepted ones that no listed app uses.
+  const freePort = $derived(Array.from({ length: 20 }, (_, i) => 8080 + i).find((p) => !rows.some((r) => r.row.port === p)) ?? 8080);
+  const portValid = $derived(adding !== null && Number.isInteger(adding) && adding >= 8080 && adding <= 8099);
+  // The app speaks plain HTTP on its own port of this hardware.
+  function appAddress(port: number): string {
+    const u = new URL('/', location.href);
+    u.protocol = 'http:';
+    u.port = String(port);
+    return u.href;
+  }
+  const phaseKeys: Record<string, 'appsPhaseChecking' | 'appsPhaseDownloading' | 'appsPhaseStarting'> = {
+    checking: 'appsPhaseChecking',
+    downloading: 'appsPhaseDownloading',
+    starting: 'appsPhaseStarting',
+  };
+
+  function deployError(code: string): string {
+    if (code === 'host_port_in_use') return t.appsPortInUse;
+    if (code === 'already_in_state') return t.appsExists;
+    return has('hostErr.' + code) ? fmt('hostErr.' + code, { object: templates.excalidraw }) : t[pluginErrorKey(code)];
+  }
+
+  async function add(): Promise<void> {
+    if (adding === null || !portValid) return;
+    const port = adding;
+    busy = true;
+    error = null;
+    const r = await withAdmin(
+      () => deployApp(plugin.id, 'excalidraw', port),
+      (x) => !x.ok && x.code === 'admin_required',
+    );
+    busy = false;
+    adding = null;
+    if (r === null || !alive) return;
+    if (!r.ok) {
+      error = deployError(r.code);
+      return;
+    }
+    phase = t.appsPhaseChecking;
+    schedule(r.value);
+  }
+
+  function schedule(operation: string): void {
+    clearTimeout(timer);
+    timer = setTimeout(() => void ask(operation), pollMs);
+  }
+
+  async function ask(operation: string): Promise<void> {
+    const r = await fetchPackageOperation(plugin.id, operation);
+    if (!alive) return;
+    if (!r.ok) {
+      // The service or the broker may be gone for a moment; the setup runs on.
+      if (['network', 'unavailable', 'rate_limited'].includes(r.code)) return schedule(operation);
+      error = deployError(r.code);
+    } else if (!r.value.done) {
+      phase = t[phaseKeys[r.value.phase ?? ''] ?? 'appsPhaseChecking'];
+      return schedule(operation);
+    } else if (r.value.result !== 'success') {
+      error = deployError(r.value.result ?? 'internal');
+    }
+    phase = null;
+    await load();
+  }
+
+  async function remove(): Promise<void> {
+    if (!removing) return;
+    const row = removing;
+    busy = true;
+    error = null;
+    const r = await withAdmin(
+      () => removeApp(plugin.id, row.id),
+      (x) => !x.ok && x.code === 'admin_required',
+    );
+    busy = false;
+    removing = null;
+    if (r === null || !alive) return;
+    if (!r.ok) error = errorText(r.code);
+    await load();
+  }
 
   async function run(): Promise<void> {
     if (!asked) return;
@@ -128,11 +223,24 @@
           </div>
         {/if}
         <input type="search" bind:value={filter} placeholder={t.appsFilter} aria-label={t.appsFilter} />
+        {#if list?.deploy && canAdd && !exists}
+          <button type="button" class="primary" disabled={busy || phase !== null} onclick={() => (adding = freePort)} data-testid="apps-add">{t.appsAdd}</button>
+        {/if}
       </div>
     {/if}
   </div>
   {#if tab === 'apps'}
     <Card id="apps-list" title={t.appsTotal} plain>
+      {#if phase !== null}
+        <div role="status" data-testid="apps-progress">
+          <p>{phase}</p>
+          <progress aria-label={phase}></progress>
+          <p class="secondary">{t.pkgTakesTime}</p>
+        </div>
+      {/if}
+      {#if list?.deploy === false && canAdd}
+        <p class="secondary">{t.appsAllow} <a href="#/plugins">{t.plgBackToList}</a></p>
+      {/if}
       {#each engines as e (e.engine)}
         {#if !e.usable}
           <div class="note">
@@ -158,11 +266,17 @@
               </span>
               <Badge tone="information">{engineName(engine)}</Badge>
               <Badge tone={row.state === 'running' ? 'success' : 'warning'}>{stateText(row.state)}</Badge>
+              {#if row.port && row.state === 'running'}
+                <a href={appAddress(row.port)} target="_blank" rel="noopener noreferrer" data-testid="apps-open">{t.appsOpen}</a>
+              {/if}
               {#if list?.control}
                 <span class="buttons">
                   {#each stepsFor(row.state) as step (step)}
                     <button type="button" disabled={busy} onclick={() => (asked = { engine, row, step })} data-testid="cnt-{step}">{t[stepKeys[step]]}</button>
                   {/each}
+                  {#if row.template && list?.deploy}
+                    <button type="button" disabled={busy} onclick={() => (removing = row)} data-testid="apps-remove">{t.appsRemove}</button>
+                  {/if}
                 </span>
               {/if}
             </li>
@@ -190,6 +304,30 @@
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void confirmUse()} data-testid="cnt-use-confirm">{t.cntUseConfirm}</button>
       <button type="button" disabled={busy} onclick={() => (using = null)}>{t.plgCancel}</button>
+    </div>
+  </Dialog>
+{/if}
+
+{#if adding !== null}
+  <Dialog id="apps-add-{plugin.id}" title={t.appsAdd} {busy} onclose={() => (adding = null)}>
+    <p><strong>Excalidraw</strong>: {t.appsExcalidraw}</p>
+    <label>{t.appsPort} <input type="number" min="8080" max="8099" bind:value={adding} data-testid="apps-port" /></label>
+    <p class="secondary">{t.appsOpenNetwork}</p>
+    <p class="secondary">{t.plgDialogAdmin}</p>
+    <div class="buttons">
+      <button type="button" class="primary" disabled={busy || !portValid} onclick={() => void add()} data-testid="apps-add-confirm">{t.appsAddConfirm}</button>
+      <button type="button" disabled={busy} onclick={() => (adding = null)}>{t.plgCancel}</button>
+    </div>
+  </Dialog>
+{/if}
+
+{#if removing}
+  <Dialog id="apps-remove-{plugin.id}" title={t.appsRemove} {busy} onclose={() => (removing = null)}>
+    <p>{fmt('appsConfirmRemove', { name: templates[removing.template ?? ''] ?? removing.name })}</p>
+    <p class="secondary">{t.plgDialogAdmin}</p>
+    <div class="buttons">
+      <button type="button" class="primary" disabled={busy} onclick={() => void remove()} data-testid="apps-remove-confirm">{t.appsRemove}</button>
+      <button type="button" disabled={busy} onclick={() => (removing = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>
 {/if}

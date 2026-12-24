@@ -116,6 +116,8 @@ var workerTable = []workerClass{
 	{name: classContainers, runtimeMax: "60", memoryMax: "256M", containers: true},
 	// containers-root reaches the socket of the root engine Docker, to read
 	// and to steer what runs there; nothing is created or installed by it.
+	// containers-deploy is containers with time and room for a download.
+	{name: classContainersDeploy, runtimeMax: "900", memoryMax: "512M", containers: true},
 	{name: classContainersRoot, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, exec: dockerProgram, memoryMax: "256M"},
 }
 
@@ -527,7 +529,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys, limit = append(slices.Clone(refusalKeys), "health"), maxStatusResultBytes
 	case opContainersList:
 		keys, limit = append(slices.Clone(refusalKeys), "containers"), maxContainerList
-	case opContainersStart, opContainersStop, opContainersRestart, opContainersUse:
+	case opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove:
 		keys = refusalKeys
 	case opStorageUnmount, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall:
 		keys = refusalKeys
@@ -678,7 +680,8 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	}
 	if isContainersOp(op) {
 		var s *string
-		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(containersRefusals, code(*s)) {
+		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(containersRefusals, code(*s)) &&
+			!(op == opContainersDeploy && slices.Contains(deployRefusals, code(*s))) {
 			return workerResult{}, errResult
 		}
 		r.Refusal = *s
@@ -770,7 +773,9 @@ type workerRequest struct {
 	Engine string `json:"engine,omitempty"`
 	// Container: the containers steps.
 	Container string `json:"container,omitempty"`
-	Shields   string `json:"shields,omitempty"` // tailscale.login_start, .up: the kept shield
+	// Deploy: containers.deploy.
+	Deploy  *deployChoice `json:"deploy,omitempty"`
+	Shields string        `json:"shields,omitempty"` // tailscale.login_start, .up: the kept shield
 	// The operations of files (ADR 0017 F-5).
 	Root   string `json:"root,omitempty"`
 	Path   string `json:"path,omitempty"`

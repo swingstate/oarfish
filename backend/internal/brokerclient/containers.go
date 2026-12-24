@@ -13,6 +13,8 @@ const (
 	CodeEngineOutput  Code = "engine_output_invalid"
 	CodeEngineFailed  Code = "engine_cli_failed"
 	CodeContainerGone Code = "container_gone"
+	CodeNoMemoryLimit Code = "memory_limit_unavailable"
+	CodeImageDownload Code = "image_download_failed"
 
 	containersDeadline = 60 * time.Second
 	maxContainerRows   = 64
@@ -25,7 +27,7 @@ var ContainerEngines = []string{"podman", "docker"}
 // ContainerSteps is the closed list of steps on a container.
 var ContainerSteps = []string{"start", "stop", "restart"}
 
-var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged}, PackageCodes...))
+var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload}, PackageCodes...))
 
 // Container is one container of an engine. Name and image are untrusted text.
 type Container struct {
@@ -33,6 +35,9 @@ type Container struct {
 	Name  string `json:"name"`
 	Image string `json:"image"`
 	State string `json:"state"`
+	// Template and Port: set for a container Oarfish deployed.
+	Template string `json:"template,omitempty"`
+	Port     int    `json:"port,omitempty"`
 }
 
 // ContainerList is what the broker answers to containers.list.
@@ -47,12 +52,71 @@ type ContainerAPI interface {
 	ContainerList(ctx context.Context, engine, cid string) (ContainerList, Code)
 	ContainerStep(ctx context.Context, engine, step, id, grant, cid string) Code
 	ContainerUse(ctx context.Context, preflight, grant, cid string) Code
+	ContainerDeploy(ctx context.Context, choice Deploy, grant, cid string) Code
+	ContainerRemove(ctx context.Context, id, grant, cid string) Code
 }
 
 var _ ContainerAPI = (*Client)(nil)
 
 // ValidContainerID: 64 lowercase hexadecimal digits.
 func ValidContainerID(id string) bool { return len(id) == 64 && isLowerHex(id) }
+
+// Deploy is the choice of a new app: a template, the port it is reached on and
+// the two limits, each of a closed list.
+type Deploy struct {
+	Template  string `json:"template"`
+	Port      int    `json:"port"`
+	LogMB     int    `json:"log_mb"`
+	MinFreeGB int    `json:"min_free_gb"`
+}
+
+// DeployTemplates, the ports and the limits the broker accepts.
+var (
+	DeployTemplates = []string{"excalidraw"}
+	DeployLogMB     = []int{1, 5, 10, 50}
+	DeployMinFreeGB = []int{1, 2, 5, 10}
+)
+
+// The ports a new app may be reached on.
+const (
+	FirstDeployPort = 8080
+	LastDeployPort  = 8099
+)
+
+// Valid: every value is one of its list.
+func (d Deploy) Valid() bool {
+	return slices.Contains(DeployTemplates, d.Template) && d.Port >= FirstDeployPort && d.Port <= LastDeployPort &&
+		slices.Contains(DeployLogMB, d.LogMB) && slices.Contains(DeployMinFreeGB, d.MinFreeGB)
+}
+
+// ContainerDeploy starts a deploy. CodeAccepted means that it runs; its steps
+// and its end are read with OperationStatus and cid.
+func (c *Client) ContainerDeploy(ctx context.Context, choice Deploy, grant, cid string) Code {
+	if !validCorrelationID(cid) || !ValidGrant(grant) || !choice.Valid() {
+		return CodeInternal
+	}
+	return c.outcome(ctx, struct {
+		head
+		Grant  string `json:"grant"`
+		Plugin string `json:"plugin"`
+		Engine string `json:"engine"`
+		Deploy Deploy `json:"deploy"`
+	}{head{protocolVersion, "containers.deploy", cid}, grant, containersID, "podman", choice})
+}
+
+// ContainerRemove removes a container Oarfish deployed.
+func (c *Client) ContainerRemove(ctx context.Context, id, grant, cid string) Code {
+	if !validCorrelationID(cid) || !ValidGrant(grant) || !ValidContainerID(id) {
+		return CodeInternal
+	}
+	return c.outcome(ctx, struct {
+		head
+		Grant     string `json:"grant"`
+		Plugin    string `json:"plugin"`
+		Engine    string `json:"engine"`
+		Container string `json:"container"`
+	}{head{protocolVersion, "containers.remove", cid}, grant, containersID, "podman", id})
+}
 
 // ContainerList asks for the containers of an engine.
 func (c *Client) ContainerList(ctx context.Context, engine, cid string) (ContainerList, Code) {
