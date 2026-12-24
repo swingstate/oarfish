@@ -1,5 +1,5 @@
 {
-  "plg.containers.name": "Container",
+  "plg.containers.name": "Apps",
   "plg.containers.summary": "Grundlage für Container. Die Engine Podman installierst du danach unter „Öffnen“.",
   "plg.containers.why.host_read": "Erkennt, ob schon eine Container-Engine installiert ist.",
   "plg.containers.why.install": "Installiert Podman aus den Paketquellen deines Systems, wenn du es bestätigst. Es kommt nur Podman mit dem, was es braucht, und ein Benutzer für die Container dazu.",

@@ -142,10 +142,19 @@
   const route = $derived(sectionId ? routes.find((r) => r.id === 'network')! : routeFromHash(hash, coreRoutes));
 
   // A derived list: the labels follow the chosen language. The menu is flat
-  // and has the core pages only: a plugin gets no entry of its own (D-C135).
-  const items = $derived<NavItem[]>(coreRoutes.filter((r) => r.nav !== false).map((r) => ({ id: r.id, href: r.path, label: t[r.labelKey], icon: r.icon })));
+  // (D-C135): the core pages, and Apps (D-C141).
+  // The one plugin with an entry of its own: Apps, while the plugin is active (D-C141).
+  const apps = $derived(contributions('page', (c) => c.view !== undefined).find(({ plugin }) => plugin.id === 'containers' && plugin.state === 'active'));
+  const items = $derived.by<NavItem[]>(() => {
+    const list: NavItem[] = coreRoutes.filter((r) => r.nav !== false).map((r) => ({ id: r.id, href: r.path, label: t[r.labelKey], icon: r.icon }));
+    if (apps) {
+      const at = list.findIndex((i) => i.id === 'storage');
+      list.splice(at < 0 ? list.length : at, 0, { id: 'apps', href: `#/x/containers/${apps.c.view}`, label: pluginName(apps.plugin), icon: 'apps' });
+    }
+    return list;
+  });
   // A plugin's page is reached from Erweiterungen, which stays the current entry.
-  const currentId = $derived(pluginView ? 'plugins' : route.id);
+  const currentId = $derived(pluginView ? (apps && pluginView.plugin.id === 'containers' ? 'apps' : 'plugins') : route.id);
   const accountRoute = routes.find((r) => r.id === 'account')!;
 
   const title = $derived(
