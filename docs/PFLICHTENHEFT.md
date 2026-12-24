@@ -2,7 +2,7 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.22
+- Dokumentversion: 0.4.25
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
 - Stand: 24. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
@@ -312,6 +312,7 @@ Profile dürfen keine beliebigen Shellkommandos enthalten. Sie referenzieren aus
 - systemd-Dienste, Journal, Prozesse, Netzwerk- und Storage-Übersicht. Die Journal- und die Prozessansicht sind Reserve und dürfen nach der MVP-Abnahme folgen (ORB-LOG-001, ORB-PRC-001, 6.4).
 - Zugriff im lokalen Netz über HTTPS mit selbstsigniertem Zertifikat, vom Installer standardmäßig eingeschaltet; eine Installer-Option belässt Oarfish auf Loopback (D-C105).
 - Dateizugriff (Files) auf feste, vom Produkt vorgegebene Verzeichnisse: Lesen mit Anmeldung; im Administrationsmodus Ordner anlegen, Umbenennen, Verschieben, Kopieren, Löschen (mit Papierkorb), Hochladen, Textdateien bearbeiten, Verknüpfungen anlegen, Packen und Entpacken und Rechte eigener Einträge ändern (D-C136, D-C144). Netzwerkfreigaben (SMB, NFS) anderer Rechner werden eingebunden und wie ein Laufwerk genutzt (D-C144).
+- Verknüpfung des Oarfish-Kontos mit einem Benutzer der Hardware (vorhanden oder neu angelegt, mit eigenem Ordner) und Verwaltung seiner SSH-Schlüssel (D-C149, ADR 0021).
 - Laufwerke verwalten: Anzeigen, Ein- und Aushängen, Formatieren und RAID 1 für Laufwerke, die nicht das System tragen, im Administrationsmodus (D-C138, ADR 0018).
 - Einstellungsspeicher (H1). Der Verlauf von CPU, Arbeitsspeicher und Temperatur folgt nach dem MVP (D-C101).
 - Sicheres Reboot und Shutdown mit Bestätigung.
@@ -421,6 +422,7 @@ Die folgenden Anforderungen sind verbindliche Grundlage für Implementierung, Te
 | ORB-ONB-004 | Plugins dürfen nicht ungefragt installiert oder aktiviert werden. | MUSS | Jede Installation zeigt Paketquelle, Berechtigungen und Auswirkungen. |
 | ORB-ONB-005 | AI-Funktionen müssen standardmäßig deaktiviert sein. | MUSS | Ohne Konfiguration erfolgt kein Provider-Aufruf. |
 | ORB-ONB-006 | Der Gerätename (der Hostname des Systems) muss im Einrichtungsassistenten und in den Einstellungen geändert werden können (D-C137). | MUSS | Nur ein gültiger Name aus einem DNS-Label wird angenommen. Die Änderung braucht den Administrationsmodus und die Bestätigung innerhalb weniger Minuten, sonst stellt Oarfish den vorherigen Namen wieder her. Die Adressen des Geräts bleiben erreichbar, laufende Sitzungen bleiben bestehen, das Zertifikat nennt den neuen Namen. Kein Gerätename steht in Audit oder Logs. |
+| ORB-ONB-007 | Das Oarfish-Konto muss mit einem Benutzer der Hardware verknüpft werden können: mit einem vorhandenen oder einem neu angelegten (D-C149, ADR 0021). | MUSS | Die Wahl steht im Einrichtungsassistenten und auf der Kontoseite; "Später" ist möglich. Ein neu angelegter Benutzer hat einen eigenen Ordner, kein Passwort und keine Systemrechte. Passwörter werden nicht abgeglichen. Oarfish löscht keinen Benutzer und keinen Benutzerordner. |
 
 ### 6.2 Board-, OS- und Capability-Erkennung
 
@@ -567,6 +569,7 @@ Nach dem MVP (D-C143): Die Anforderungen dieses Abschnitts gelten unverändert, 
 | ORB-AUTH-001 | Das MVP muss ein lokales Administratorkonto unterstützen. | MUSS | Anmeldung, Abmeldung und Passwortänderung funktionieren. |
 | ORB-AUTH-002 | Sitzungen müssen serverseitig invalidierbar und durch sichere Cookies geschützt sein. | MUSS | HttpOnly, SameSite und angemessene Lebensdauer sind umgesetzt. |
 | ORB-AUTH-003 | Anmeldeversuche müssen rate-limitiert werden. | MUSS | Wiederholte Fehlversuche führen zu zeitlicher Begrenzung. |
+| ORB-AUTH-006 | Die SSH-Schlüssel des verknüpften Benutzers müssen in der GUI angezeigt, hinzugefügt und entfernt werden können (D-C149, ADR 0021). | MUSS | Nur im Administrationsmodus und nur öffentliche Schlüssel; private Schlüssel werden abgelehnt. Bei einem Benutzer, der root werden kann, prüft der Broker beim Hinzufügen zusätzlich das Passwort, und die Oberfläche warnt. Name und Schlüssel stehen weder im Audit noch in Logs. |
 | ORB-SEC-001 | Core und Webprozess müssen unprivilegiert laufen. | MUSS | Dedizierter Benutzer ohne Login-Shell und ohne pauschale sudo-Rechte. |
 | ORB-SEC-002 | Privilegierte Operationen müssen über einen eng begrenzten Broker erfolgen. | MUSS | Nur definierte, typisierte, validierte und auditierte Operationen eines privilegierten Systemdienstes sind verfügbar; der Katalog wächst ohne Installer-Lauf (D-C101). |
 | ORB-SEC-003 | Der Broker muss Board- und Plugin-Capabilities prüfen. | MUSS | Nicht freigegebene Operationen werden technisch abgelehnt. |
@@ -1342,3 +1345,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.20 | 24. Dezember 2026 | Entscheidung zu Oarfish Assist (D-C143): Abschnitt 4.1 und 4.3 (Assist ist nicht Teil des MVP), 6.10 (Abnahme nach dem MVP), 14.2 (G11), 16 (Punkt 15 entfällt für das MVP); Kopfzeile: Dokumentversion und Stand. |
 | 0.4.21 | 24. Dezember 2026 | Entscheidung zum Dateimanager F3 (D-C144, ADR 0017 A3 und ADR 0020 angenommen): Abschnitt 4.1 und 4.3 (Files ändert mit Papierkorb, bearbeitet Textdateien, packt und ändert Rechte; Netzwerkfreigaben gehören zum MVP; `chown` und frei gewählte Wurzeln bleiben außen), 6.13 (ORB-FIL-006 erweitert, neu ORB-FIL-007 bis -010), 12.3 (AT-029 erweitert, neu AT-031), 16 (Punkt 23). |
 | 0.4.22 | 24. Dezember 2026 | Entscheidung zu Backup (D-C146): Abschnitt 4.1 bis 4.3 (Backup Plugin im MVP, Cloud-Ziele, Zeitplan und App-Daten außen), 6.14 neu (ORB-BAK-001 bis -009), 13.2 (Kopierweg entfällt), 14.2 (BK1), 16 (Punkt 24). |
+| 0.4.25 | 24. Dezember 2026 | Entscheidung zum Benutzer der Hardware (D-C149, ADR 0021 angenommen): Abschnitt 4.1; 6.1, neu ORB-ONB-007; 6.11, neu ORB-AUTH-006; Kopfzeile: Dokumentversion. Die Versionen 0.4.23 und 0.4.24 gehören zu anderen offenen Änderungen. Nichts davon ist auf einem Gerät verifiziert. |
