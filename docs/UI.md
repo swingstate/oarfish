@@ -945,6 +945,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesRightOwner` | Besitzer | Owner |
 | `filesRightGroup` | Gruppe | Group |
 | `filesRightOthers` | Alle anderen | Everyone else |
+| `filesRightNew` | Die Häkchen zeigen nicht den jetzigen Stand, sondern was neu gelten soll. | The ticks do not show the current rights but what shall apply from now. |
 | `filesRightRunHint` | Ausführen erlaubt, eine Datei als Programm zu starten oder einen Ordner zu betreten. | Run allows starting a file as a program or entering a folder. |
 | `filesRightRecursive` | Auch in Unterordnern | In subfolders too |
 | `filesDlgApply` | Übernehmen | Apply |

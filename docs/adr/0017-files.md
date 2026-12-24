@@ -828,3 +828,15 @@ Run with a throwaway program (not in the repository) in a transient unit with th
 **Finding that changes the unit.** With `NoNewPrivileges=yes` set explicitly **and** a `SystemCallFilter=` in the same unit, systemd 257 and 259 started the process **without `CAP_SETUID`** in its effective set, so `setuid` failed (`CapEff` 0x44 instead of 0xc4). Without the explicit `NoNewPrivileges=` line the capability stays, and the filter alone is fine. **The class `files-write` therefore does not set `NoNewPrivileges=` in the unit; the worker sets `PR_SET_NO_NEW_PRIVS` itself right after the change of user** (checked: `NoNewPrivs: 1` afterwards). The unit test of the order in TF17 includes this.
 
 **Still open for the spike F3.1:** `renameat2`, `fchmodat` and the filter; the owner rule on a drive formatted by ST2 and on an exFAT stick (A3-4); upload through TLS and memory; 10,000 small files in a copy and a delete with timing; the real worker with the `files-write` unit.
+
+### A3.16 As built, and test on hardware (class T, both cards, 2026-12-24)
+
+Where the build differs from the text above or fills a gap in it:
+
+- **Rights.** The dialog shows what shall apply, not the current bits (listings carry no mode). With "auch in Unterordnern" a file below keeps its right to run only where the new bits also have it; none is added. Hidden, blocked and secret entries are skipped and counted.
+- **Editor.** `files.save` is an operation of its own beside `files.upload`. The previous version goes to the trash as a second name before the new one takes its place, so the name is never missing; with the trash off or full the file is saved without it. A file with mixed line endings is not edited. A new file is an upload of nothing.
+- **Links.** The target is at most 1024 bytes, so that the request stays below 4 KiB.
+- **Archives.** Pack leaves out hidden and secret entries, links and special files. The ratio of 100 to 1 allows 16 MiB more, so that a small archive of compressible files opens.
+- **Trash list.** At most 200 entries are shown, the newest first.
+
+Tested with the worker in a transient unit with the properties of the class, not through an installed Oarfish: every operation including link, rights, save, pack and unpack of 200 MiB (zip and tar.gz, content equal) and an upload of 300 MiB. Pack and unpack of 200 MiB took about 21 s each on the Raspberry Pi Zero 2 W and 5 to 6 s on the Raspberry Pi 5. **Not tested:** the broker, the service and the page on hardware; upload through TLS and a browser; an upload of 1 GiB.

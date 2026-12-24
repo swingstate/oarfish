@@ -165,6 +165,7 @@ export const deUi = {
   filesRightOwner: 'Besitzer',
   filesRightGroup: 'Gruppe',
   filesRightOthers: 'Alle anderen',
+  filesRightNew: 'Die Häkchen zeigen nicht den jetzigen Stand, sondern was neu gelten soll.',
   filesRightRunHint: 'Ausführen erlaubt, eine Datei als Programm zu starten oder einen Ordner zu betreten.',
   filesRightRecursive: 'Auch in Unterordnern',
   filesDlgApply: 'Übernehmen',

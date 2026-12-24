@@ -153,6 +153,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   filesRightOwner: 'Owner',
   filesRightGroup: 'Group',
   filesRightOthers: 'Everyone else',
+  filesRightNew: 'The ticks do not show the current rights but what shall apply from now.',
   filesRightRunHint: 'Run allows starting a file as a program or entering a folder.',
   filesRightRecursive: 'In subfolders too',
   filesDlgApply: 'Apply',

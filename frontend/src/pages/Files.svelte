@@ -724,6 +724,7 @@
             {/each}
           </tbody>
         </table>
+        <p class="secondary">{t.filesRightNew}</p>
         <p class="secondary">{t.filesRightRunHint}</p>
         {#if j.folders}
           <label class="check">
