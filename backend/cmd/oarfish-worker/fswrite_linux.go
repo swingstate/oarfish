@@ -525,7 +525,12 @@ func (w *writer) mkdir(root, path string, c changeWork) (string, changeResult) {
 	if err := syscall.Mkdirat(f.fd, c.Name, 0o755); err != nil {
 		return refusalOfWrite(err), res
 	}
-	_ = syscall.Fchmodat(f.fd, c.Name, 0o755, 0) // the mask of the unit does not apply
+	// The mask of the unit does not apply. The mode is set on the opened folder:
+	// by name it would follow a link put there in between.
+	if made, err := openDirectory(f.fd, c.Name); err == nil {
+		_ = syscall.Fchmod(made, 0o755)
+		syscall.Close(made)
+	}
 	res.Entries = 1
 	return "none", res
 }
