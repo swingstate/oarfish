@@ -432,6 +432,8 @@ export interface EngineContainers {
 export interface ContainerList {
   /** Apps may be added and removed. */
   deploy?: boolean;
+  /** Where the data of new apps goes, "" the system card; null: not chosen. */
+  place?: string | null;
   engines: EngineContainers[];
   /** The person may start and stop what is listed. */
   control: boolean;
@@ -461,6 +463,11 @@ export function sendContainerStep(id: string, engine: string, container: string,
 /** Removes an app Oarfish set up; it needs the administration mode. */
 export function removeApp(id: string, container: string, fetchFn: typeof fetch = fetch): Promise<Fetched<true>> {
   return postContainers({ id, engine: 'podman', container, step: 'remove' }, fetchFn);
+}
+
+/** Chooses where the data of new apps goes; it needs the administration mode. */
+export function chooseAppPlace(id: string, place: string, fetchFn: typeof fetch = fetch): Promise<Fetched<true>> {
+  return postContainers({ id, engine: 'podman', step: 'place', place }, fetchFn);
 }
 
 /** Adds an app from a template; the value names the operation that runs. */

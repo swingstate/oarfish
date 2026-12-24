@@ -71,7 +71,7 @@ test('adds an app and follows it to its end', async () => {
         engines[0].rows = [{ id, name: 'oarfish-excalidraw', image: 'img', state: 'running', template: 'excalidraw', port: 8080 }];
         return new Response(JSON.stringify({ operation: { name: 'containers.deploy', done: true, step: 3, steps: 3, result: 'success' } }));
       }
-      return new Response(JSON.stringify({ schema_version: 1, engines, control: true, deploy: true }));
+      return new Response(JSON.stringify({ schema_version: 1, engines, control: true, deploy: true, place: '' }));
     }),
   );
   render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry, pollMs: 1 });
@@ -89,4 +89,27 @@ test('offers no new app while the permission is missing', async () => {
   render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
   expect(await screen.findByRole('link')).toBeTruthy();
   expect(screen.queryByTestId('apps-add')).toBeNull();
+});
+
+test('asks for the place of app data before the first app', async () => {
+  const sent: unknown[] = [];
+  let place: string | null = null;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        sent.push(JSON.parse(String(init.body)));
+        place = '';
+        return new Response(JSON.stringify({ schema_version: 1 }));
+      }
+      if (String(url).includes('/storage')) return new Response(JSON.stringify({ reason: 'broker_unavailable', storage: null, operation: '' }));
+      return new Response(JSON.stringify({ schema_version: 1, engines: [{ engine: 'podman', usable: true, rows: [], more: false }], control: true, deploy: true, place }));
+    }),
+  );
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  expect(await screen.findByTestId('apps-place-none')).toBeTruthy();
+  expect(screen.queryByTestId('apps-add')).toBeNull();
+  await fireEvent.click(screen.getByTestId('apps-place-save'));
+  expect(await screen.findByTestId('apps-add')).toBeTruthy();
+  expect(sent).toEqual([{ id: 'containers', engine: 'podman', step: 'place', place: '' }]);
 });

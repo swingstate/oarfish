@@ -47,7 +47,7 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		// ADR 0019 A1, G10.1: the package of a container engine
 		"engine_installed", "engine_memory_on", "engine_removed", "engine_failed",
 		// ADR 0009 A16, G10.2: the steps on a container
-		"container_started", "container_stopped", "container_restarted", "container_failed", "container_deployed", "container_removed",
+		"container_started", "container_stopped", "container_restarted", "container_failed", "container_deployed", "container_removed", "container_place_set",
 		// ADR 0017 F-9, F2
 		"files_listed", "files_viewed", "files_downloaded",
 		// ADR 0018, ST2

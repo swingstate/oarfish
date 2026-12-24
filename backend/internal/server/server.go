@@ -41,6 +41,7 @@ type config struct {
 	settings     SettingsControl
 	plugins      PluginHost
 	objects      HostObjects
+	appPlace     AppPlace
 	files        FilesSource
 	storage      *StorageManager
 	views        *viewCounter

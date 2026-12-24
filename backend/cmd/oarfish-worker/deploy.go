@@ -20,18 +20,33 @@ type containerTemplate struct {
 	image    string // repository@digest of a multi-architecture index
 	port     int    // inside the container
 	memoryMB int
-	// data is the folder inside the container that a named volume of the
-	// engine's user holds; it stays when the app is removed. Empty: the app
-	// keeps nothing.
-	data string
+	// folders are the folders inside the container that lie in the app's
+	// folder on the chosen place; they stay when the app is removed.
+	folders []appMount
+	// extra are further ports with a fixed number, "port/protocol".
+	extra []extraPort
+	env   []string
+}
+
+type appMount struct{ sub, inside string }
+
+type extraPort struct {
+	port  int
+	proto string
 }
 
 // The templates. The digest pins the content; no publisher signature is
 // checked. excalidraw: the official image, served by its own nginx.
 // uptime-kuma: the official image "2-slim" (no browser, no bundled database).
+// syncthing: the official image; PUID 0 is the engine's user, so that what it
+// syncs belongs to that user.
 var containerTemplates = map[string]containerTemplate{
 	"excalidraw":  {image: "docker.io/excalidraw/excalidraw@sha256:f7ee194addd607bf831d2af0f0a34463dd4225e426cf35199ef0b12a803398e9", port: 80, memoryMB: 128},
-	"uptime-kuma": {image: "docker.io/louislam/uptime-kuma@sha256:4028be66c425621731407e992343d486f7b74e4e28956de032ce85552285beaa", port: 3001, memoryMB: 256, data: "/app/data"},
+	"uptime-kuma": {image: "docker.io/louislam/uptime-kuma@sha256:4028be66c425621731407e992343d486f7b74e4e28956de032ce85552285beaa", port: 3001, memoryMB: 256, folders: []appMount{{"data", "/app/data"}}},
+	"syncthing": {image: "docker.io/syncthing/syncthing@sha256:49a99e4b6c1304ecd7b726a0fc04c6481a51aa47b5b1cecfb7b595f2ef4f9078", port: 8384, memoryMB: 256,
+		folders: []appMount{{"config", "/var/syncthing"}, {"sync", "/var/syncthing/Sync"}},
+		extra:   []extraPort{{22000, "tcp"}, {22000, "udp"}},
+		env:     []string{"PUID=0", "PGID=0"}},
 }
 
 const (
@@ -61,16 +76,20 @@ type deployChoice struct {
 	Port      int    `json:"port"`
 	LogMB     int    `json:"log_mb"`
 	MinFreeGB int    `json:"min_free_gb"`
+	// Place: where the app's folders go; "" is the system card.
+	Place string `json:"place,omitempty"`
 }
 
 func (c deployChoice) valid() bool {
 	_, ok := containerTemplates[c.Template]
 	return ok && c.Port >= firstPort && c.Port <= lastPort &&
-		slices.Contains(logSizesMB, c.LogMB) && slices.Contains(minFreeGB, c.MinFreeGB)
+		slices.Contains(logSizesMB, c.LogMB) && slices.Contains(minFreeGB, c.MinFreeGB) &&
+		(c.Place == "" || validVolumeName(c.Place))
 }
 
 // deployArgs is the fixed vector of "podman run" for a choice.
-func deployArgs(c deployChoice) []string {
+// folder is the app's folder on the chosen place.
+func deployArgs(c deployChoice, folder string) []string {
 	t := containerTemplates[c.Template]
 	args := []string{"run", "--detach",
 		"--name", "oarfish-" + c.Template,
@@ -81,8 +100,14 @@ func deployArgs(c deployChoice) []string {
 		"--pids-limit", "256",
 		"--log-driver", "k8s-file",
 		"--log-opt", "max-size=" + strconv.Itoa(c.LogMB) + "mb"}
-	if t.data != "" {
-		args = append(args, "--volume", "oarfish-"+c.Template+":"+t.data)
+	for _, x := range t.extra {
+		args = append(args, "--publish", strconv.Itoa(x.port)+":"+strconv.Itoa(x.port)+"/"+x.proto)
+	}
+	for _, e := range t.env {
+		args = append(args, "--env", e)
+	}
+	for _, m := range t.folders {
+		args = append(args, "--volume", folder+"/"+m.sub+":"+m.inside)
 	}
 	return append(args, t.image)
 }
@@ -92,6 +117,8 @@ type deployHost struct {
 	freeBytes   uint64
 	portInUse   bool
 	memoryLimit bool
+	// uid and gid of the engine's user, the owner of an app's folders.
+	uid, gid int
 }
 
 // deployFacts reads what a choice is checked against: the space where the
@@ -104,9 +131,16 @@ func (h packageHost) deployFacts(c deployChoice) (on deployHost) {
 		}
 	}
 	on.portInUse = h.portBusy(c.Port)
+	for _, x := range containerTemplates[c.Template].extra {
+		on.portInUse = on.portInUse || x.proto == "tcp" && h.portBusy(x.port)
+	}
 	line, found, ok := h.userLine(engineUser)
 	if f := strings.Split(line, ":"); ok && found && len(f) > 2 {
 		uid := f[2]
+		if len(f) > 3 {
+			on.uid, _ = strconv.Atoi(f[2])
+			on.gid, _ = strconv.Atoi(f[3])
+		}
 		if _, err := strconv.ParseUint(uid, 10, 32); err == nil {
 			b, err := os.ReadFile(h.path("/sys/fs/cgroup/user.slice/user-" + uid + ".slice/user@" + uid + ".service/cgroup.controllers"))
 			on.memoryLimit = err == nil && slices.Contains(strings.Fields(string(b)), "memory")
@@ -170,7 +204,17 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 		return refusalDownload
 	}
 	h.step("starting")
-	if _, code, err := h.run(ctx, podmanTool, deployArgs(c)); err != nil || code != 0 {
+	folder := ""
+	if t := containerTemplates[c.Template]; len(t.folders) > 0 {
+		var subs []string
+		for _, m := range t.folders {
+			subs = append(subs, m.sub)
+		}
+		if folder, refusal = h.appFolders(c.Place, c.Template, subs, on.uid, on.gid); refusal != refusalNone {
+			return refusal
+		}
+	}
+	if _, code, err := h.run(ctx, podmanTool, deployArgs(c, folder)); err != nil || code != 0 {
 		return refusalEngineFailed
 	}
 	if _, code, err := h.run(ctx, systemctl, []string{"--user", "enable", systemctlUserUnit}); err != nil || code != 0 {
@@ -180,7 +224,7 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 }
 
 // removeContainer removes a container that Oarfish deployed, with what it
-// wrote inside itself; the named volume with its data stays. Any other
+// wrote inside itself; the app's folders with its data stay. Any other
 // container is left alone.
 func (h packageHost) removeContainer(ctx context.Context, id string) string {
 	if !reContainerID.MatchString(id) {

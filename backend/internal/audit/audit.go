@@ -128,6 +128,7 @@ const (
 	// An app set up from a template, and removed again (ADR 0019 A8).
 	ContainerDeployed Action = "container_deployed"
 	ContainerRemoved  Action = "container_removed"
+	ContainerPlaceSet Action = "container_place_set"
 	EngineFailed      Action = "engine_failed"
 	// Sign-in and control of Tailscale. tailscale_connected is written when
 	// the state first says connected after a sign-in or a connect. Nothing of
@@ -478,7 +479,7 @@ var (
 		PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
 		HostUseConfirmed: true, TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
 		EngineInstalled: true, EngineRemoved: true, EngineMemory: true, EngineFailed: true,
-		ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true,
+		ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true, ContainerPlaceSet: true,
 		TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true,
 		FilesListed: true, FilesViewed: true, FilesDownloaded: true,
 		StorageMounted: true, StorageUnmounted: true, StorageFormatted: true, StorageArrayCreated: true, StorageArrayExtended: true,
@@ -597,7 +598,7 @@ var pluginActions = map[Action]bool{PluginInstalled: true, PluginApproved: true,
 	PluginActivated: true, PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
 	TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
 	EngineInstalled: true, EngineRemoved: true, EngineMemory: true, EngineFailed: true,
-	ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true,
+	ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true, ContainerPlaceSet: true,
 	TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true}
 
 var filesActions = map[Action]bool{FilesListed: true, FilesViewed: true, FilesDownloaded: true}

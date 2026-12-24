@@ -1003,7 +1003,7 @@ The broker runs `/usr/bin/systemd-run` for the class `containers` with the vecto
 containers
 ```
 
-The class `containers-deploy` ([ADR 0019](0019-containers-plugin.md) A8) is the class `containers` with the time and memory of a download.
+The class `containers-deploy` ([ADR 0019](0019-containers-plugin.md) A8) is the class `containers` with the time and memory of a download, and `CAP_CHOWN` to give the app's folders to the engine's user (A10).
 
 ```worker-argv containers-deploy
 --unit=oarfish-op-containers-deploy.service
@@ -1014,7 +1014,7 @@ The class `containers-deploy` ([ADR 0019](0019-containers-plugin.md) A8) is the 
 --property=User=root
 --property=Group=root
 --property=UMask=0022
---property=CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_SYS_PTRACE
+--property=CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_SYS_PTRACE CAP_CHOWN
 --property=AmbientCapabilities=
 --property=SystemCallArchitectures=native
 --property=TasksMax=256
