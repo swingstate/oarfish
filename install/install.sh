@@ -66,7 +66,7 @@ OARFISH_ROOT_KEYS='532CADCF1012F6C8:RWTI9hIQz60sU8aVBUW0yz1IBBafzUt/RmugHnM3kcSe
 # The lowest key list version and component set number accepted (R4, R1): those of this
 # installer's release (scripts/check-release-keys.sh). An older list or set is refused.
 OARFISH_MIN_LIST_VERSION='1'
-OARFISH_MIN_SET_NUMBER='10'
+OARFISH_MIN_SET_NUMBER='11'
 
 SERVICE_USER='oarfish'
 LISTEN_ADDR='127.0.0.1:8484'
@@ -1322,6 +1322,7 @@ do_uninstall() {
       say "    kept the update state and lock directory $UPDATE_STATE_DIR (use --purge to remove it)"
     fi
   fi
+  say "    users of this system, their folders and SSH keys are never removed"
   say "Oarfish is uninstalled."
 }
 

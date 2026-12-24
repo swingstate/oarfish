@@ -416,6 +416,9 @@ export interface Container {
   /** Set for an app Oarfish set up. */
   template?: string;
   port?: number;
+  /** What a running container uses. */
+  memory_kib?: number;
+  cpu_percent?: number;
 }
 
 export interface EngineContainers {
@@ -429,9 +432,18 @@ export interface EngineContainers {
   code?: string;
 }
 
+export interface AppLimits {
+  log_mb: number;
+  min_free_gb: number;
+}
+
 export interface ContainerList {
+  /** Limits of apps added from now on. */
+  limits?: AppLimits;
   /** Apps may be added and removed. */
   deploy?: boolean;
+  /** Where the data of new apps goes, "" the system card; null: not chosen. */
+  place?: string | null;
   engines: EngineContainers[];
   /** The person may start and stop what is listed. */
   control: boolean;
@@ -463,9 +475,25 @@ export function removeApp(id: string, container: string, fetchFn: typeof fetch =
   return postContainers({ id, engine: 'podman', container, step: 'remove' }, fetchFn);
 }
 
+/** Chooses where the data of new apps goes; it needs the administration mode. */
+export function chooseAppPlace(id: string, place: string, fetchFn: typeof fetch = fetch): Promise<Fetched<true>> {
+  return postContainers({ id, engine: 'podman', step: 'place', place }, fetchFn);
+}
+
+/** Sets the limits of apps added from now on; it needs the administration mode. */
+export function setAppLimits(id: string, limits: AppLimits, fetchFn: typeof fetch = fetch): Promise<Fetched<true>> {
+  return postContainers({ id, engine: 'podman', step: 'limits', ...limits }, fetchFn);
+}
+
 /** Adds an app from a template; the value names the operation that runs. */
-export async function deployApp(id: string, template: string, port: number, fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
-  const r = await postJSON('/api/v1/plugins/containers', { id, engine: 'podman', step: 'deploy', template, port }, fetchFn, 60000);
+export async function deployApp(
+  id: string,
+  template: string,
+  port: number,
+  account?: { email: string; password: string },
+  fetchFn: typeof fetch = fetch,
+): Promise<Fetched<string>> {
+  const r = await postJSON('/api/v1/plugins/containers', { id, engine: 'podman', step: 'deploy', template, port, ...account }, fetchFn, 60000);
   if (!r.ok) return r;
   return isObj(r.body) && typeof r.body.operation === 'string' ? { ok: true, value: r.body.operation } : { ok: false, code: 'shape', retryAfter: null };
 }

@@ -124,6 +124,9 @@ type Config struct {
 	// peer and listen are replaced by the tests.
 	peer   func(c conn) (uid, pid int, err error)
 	listen func(path string) (listener, error)
+	// offerDiagnostics offers the diagnostic plugins like any other; only the
+	// tests set it (D-C151).
+	offerDiagnostics bool
 	// timing, shortened by the tests
 	startDeadline  time.Duration
 	viewDeadline   time.Duration
@@ -360,6 +363,9 @@ func (h *Host) Overview(ctx context.Context, refresh bool) Overview {
 	defer h.mu.Unlock()
 	o := Overview{System: h.system}
 	for _, id := range h.order {
+		if h.hiddenLocked(id) {
+			continue
+		}
 		p := h.pluginLocked(id)
 		if p.State != StateUnavailable {
 			o.AnyAvailable = true
@@ -369,11 +375,18 @@ func (h *Host) Overview(ctx context.Context, refresh bool) Overview {
 	return o
 }
 
-// Plugin answers one plugin's state from memory.
+// hiddenLocked reports whether the product does not show the plugin: a
+// diagnostic plugin is for the tests and is not offered (D-C151). One that an
+// earlier version installed stays visible, so that it can be removed.
+func (h *Host) hiddenLocked(id string) bool {
+	return !h.cfg.offerDiagnostics && slices.Contains(contract.DiagnosticPlugins, id) && !h.reg[id].Installed
+}
+
+// Plugin answers one plugin's state from memory. A hidden plugin is not known.
 func (h *Host) Plugin(id string) (Plugin, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if _, ok := h.defs[id]; !ok {
+	if _, ok := h.defs[id]; !ok || h.hiddenLocked(id) {
 		return Plugin{}, false
 	}
 	return h.pluginLocked(id), true

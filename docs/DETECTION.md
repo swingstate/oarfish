@@ -182,7 +182,7 @@ The user-facing explanation key is `support.<tier>.<reason>`; the translation fi
 
 `support.board_actions_allowed` is true only when a board profile matched and the tier is not Generic or Unsupported. **Every future board-specific action must check it** (ORB-HW-007, ORB-NFR-015). G4 has no such action.
 
-Results for the fixtures: Pi Zero 2 W + Raspberry Pi OS → Compatible; the same hardware + Ubuntu → Compatible with the limitation `os_adapter_not_qualified`; Pi Zero 2 W + plain Debian → Generic; Pi 4 + Raspberry Pi OS → Generic (hardware recognised as a Raspberry Pi, no board profile ships for it; a Raspberry Pi model without a shipped board profile is Generic in the MVP until a board or family profile exists, decision D-C26, and then becomes Compatible by a data change); unknown ARM64 → Generic; x86_64 → Unsupported.
+Results for the fixtures: Pi Zero 2 W + Raspberry Pi OS → Compatible; the same hardware + Ubuntu → Compatible with the limitation `os_adapter_not_qualified`; Pi Zero 2 W + plain Debian → Generic; Pi 5 + Ubuntu → Compatible with the limitation `os_adapter_not_qualified` (step HW0, profile `raspberry-pi-5`, not checked through the released program on a device); Pi 4 + Raspberry Pi OS → Generic (hardware recognised as a Raspberry Pi, no board profile ships for it; a Raspberry Pi model without a shipped board profile is Generic in the MVP until a board or family profile exists, decision D-C26, and then becomes Compatible by a data change); unknown ARM64 → Generic; x86_64 → Unsupported.
 
 ## API: `GET /api/v1/device`
 

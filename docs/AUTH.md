@@ -92,6 +92,9 @@ All bodies are JSON. Every response carries `X-Correlation-ID` (64 random bits a
 | `GET /api/v1/account` | yes | User name, display name, start folder, creation time, the live sessions (ID, browser and system, `local`, `lan` or `tailnet`, times) and the last 8 actions from the audit log. No address and no token. |
 | `POST /api/v1/account/profile` | yes, with CSRF | `{display_name?, start_folder?}`. Stored in `auth/profile.json`, apart from the account file so that an older version still starts after a rollback. |
 | `POST /api/v1/account/sessions` | yes, with CSRF | `{id}` or `{others: true}`. Signs other browsers out; the own session ends by logout. |
+| `GET /api/v1/account/user` | yes | The linked user of the hardware (ADR 0021): `reason` (empty, `broker_unavailable` or `needs_component_set`), `name`, `made`. |
+| `POST /api/v1/account/user` | yes, with CSRF | `{action: users, link, create or unlink, name}`. Needs the administration mode. |
+| `POST /api/v1/account/keys` | yes, with CSRF | `{action: list, add or remove, key, password, fingerprint, revision}`. Needs the administration mode; the broker asks for the password when the user can become root. Answers with the keys as they are now. |
 | `GET /api/v1/device`, `GET /api/v1/metrics`, `GET /api/v1/events` | yes | As before ([`DETECTION.md`](DETECTION.md), [`DASHBOARD.md`](DASHBOARD.md)). GET only, no body. The event stream ends with its session. |
 | `GET /healthz` | no | `{"status":"ok","version":"...","pid":n}`, no device data. The installer's health check (it only looks for `"status":"ok"`) and the update helper's. |
 | `GET /readyz` | no (loopback only) | `{"status":"ok","account_file":bool,"argon2":bool}`, or `503 {"status":"not_ready"}`. The two members are read by the helper's LAN criteria (ADR 0012 N9). See above. |

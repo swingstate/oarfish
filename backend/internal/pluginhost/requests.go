@@ -482,7 +482,10 @@ func (h *Host) Manage(ctx context.Context, id, op, grant string) brokerclient.Co
 		return brokerclient.CodeUnavailable
 	}
 	h.refresh(ctx, true)
-	p, _ := h.Plugin(id)
+	p, known := h.Plugin(id)
+	if !known {
+		return brokerclient.CodeBadRequest // a diagnostic plugin that is not installed (D-C151)
+	}
 	var a brokerclient.Answer
 	cid := h.cfg.NewCID()
 	switch op {

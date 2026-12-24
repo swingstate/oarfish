@@ -32,6 +32,7 @@ function serve(table: Partial<Record<'settings' | 'device' | 'metrics' | 'plugin
     'GET /api/v1/metrics': metrics,
     'GET /api/v1/plugins': plugins,
     'GET /api/v1/plugins?fresh=1': plugins,
+    'GET /api/v1/account/user': () => json(200, { schema_version: 1, reason: '', name: '', made: false }),
   };
   calls = [];
   vi.stubGlobal(
@@ -44,7 +45,14 @@ function serve(table: Partial<Record<'settings' | 'device' | 'metrics' | 'plugin
   );
 }
 
+/** Creates the account and leaves the choice of a user for later. */
 async function createAccount(): Promise<void> {
+  await toUserStep();
+  await screen.findByText(t.huUseExisting!);
+  await click(t.onbNext);
+}
+
+async function toUserStep(): Promise<void> {
   render(App);
   await screen.findByTestId('setup');
   for (const [label, value] of [
@@ -77,22 +85,21 @@ afterEach(() => {
 });
 
 describe('first start', () => {
-  it('names the five steps before the account exists and asks for nothing of the device', async () => {
+  it('names the six steps before the account exists and asks for nothing of the device', async () => {
     serve();
     render(App);
     await screen.findByTestId('setup');
     const list = screen.getByRole('list', { name: t.onbStepsLabel });
-    expect([...list.querySelectorAll('li')].map((li) => li.textContent)).toEqual([t.onbStepAccount, t.onbStepAccess, t.onbStepDevice, t.onbStepPlugins, t.onbStepDone]);
+    expect([...list.querySelectorAll('li')].map((li) => li.textContent)).toEqual([t.onbStepAccount, t.onbStepUser, t.onbStepAccess, t.onbStepDevice, t.onbStepPlugins, t.onbStepDone]);
     expect(current()).toBe(t.onbStepAccount);
     expect(calls.filter((c) => c !== 'GET /healthz')).toEqual(['GET /api/v1/session']);
   });
 
-  it('walks all five steps, forwards and back, with the focus on each new heading, and only reads', async () => {
+  it('walks all six steps, forwards and back, with the focus on each new heading, and only reads', async () => {
     serve();
     await createAccount();
     await waitFor(() => expect(document.activeElement).toBe(heading(t.onbStepAccess)));
     expect(current()).toBe(t.onbStepAccess);
-    expect(screen.queryByRole('button', { name: t.onbBack })).toBeNull();
     await waitFor(() => expect(screen.getByTestId('onb-access').textContent).toContain('https://192.0.2.7:8484'));
 
     await click(t.onbNext);

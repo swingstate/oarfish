@@ -20,6 +20,8 @@ func FuzzDecodeAnswer(f *testing.F) {
 		`[{"type":"link_external","label_key":"plg.p.a","url":"https://example.org/x"}]`,
 		`[{"type":"progress","operation":"0123456789abcdef","phase_key":"plg.p.a"}]`,
 		`[{"type":"notice","tone":"warning","text_key":"plg.p.a"}]`,
+		`[{"type":"key_value","rows":[{"label_key":"plg.p.a","value":""}]}]`,
+		`[{"type":"table","columns":["plg.p.a"],"table_rows":[{"cells":[{"data":""}]}]}]`,
 		`[]`, `{}`, `[null]`,
 	} {
 		for _, p := range []string{PointPage, PointSection, PointDashboardCard, PointSettingsSection} {

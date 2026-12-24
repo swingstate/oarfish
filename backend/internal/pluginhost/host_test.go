@@ -280,6 +280,7 @@ func newEnv(t *testing.T, mutate ...func(*Config)) *env {
 		defer e.mu.Unlock()
 		return e.uid, e.pid, nil
 	}
+	cfg.offerDiagnostics = true
 	cfg.startDeadline = 500 * time.Millisecond
 	cfg.viewDeadline = 500 * time.Millisecond
 	cfg.actionDeadline = 500 * time.Millisecond
@@ -1012,5 +1013,37 @@ func TestNarrowerGrantKeepsRunning(t *testing.T) {
 	}
 	if e.b.count("plugin.run") != 1 {
 		t.Errorf("started %d times", e.b.count("plugin.run"))
+	}
+}
+
+// The product does not offer a diagnostic plugin (D-C151): it is not listed,
+// not known and not installable. One that an earlier version installed is
+// shown, can be removed, and is gone after it.
+func TestDiagnosticPluginIsNotOffered(t *testing.T) {
+	e := newEnv(t, func(c *Config) { c.offerDiagnostics = false })
+	ctx := context.Background()
+	grant := strings.Repeat("b", 64)
+	listed := func() bool {
+		return slices.ContainsFunc(e.h.Overview(ctx, false).Plugins, func(p Plugin) bool { return p.ID == "probe" })
+	}
+	if p, ok := e.h.Plugin("probe"); !ok || p.State != StateActive || !listed() {
+		t.Fatalf("an installed one is not shown: %+v", p)
+	}
+	if c := e.h.Manage(ctx, "probe", ManageRemove, grant); c != brokerclient.CodeSuccess || e.b.count("plugin.purge probe") != 1 {
+		t.Fatal(c)
+	}
+	// The broker lists every plugin of its table, installed or not.
+	e.b.mu.Lock()
+	e.b.reg["probe"] = brokerclient.PluginState{ID: "probe", Granted: []string{}}
+	e.b.mu.Unlock()
+	e.h.refresh(ctx, true)
+	if _, ok := e.h.Plugin("probe"); ok || listed() {
+		t.Fatal("a diagnostic plugin is offered")
+	}
+	if c := e.h.Manage(ctx, "probe", ManageInstall, grant); c != brokerclient.CodeBadRequest || e.b.count("plugin.install probe") != 0 {
+		t.Fatal(c)
+	}
+	if o := e.h.Overview(ctx, false); !o.AnyAvailable || len(o.Plugins) != 2 {
+		t.Fatalf("the other plugins: %+v", o)
 	}
 }

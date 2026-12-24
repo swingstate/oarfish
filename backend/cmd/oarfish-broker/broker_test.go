@@ -655,7 +655,7 @@ func TestJournalLine(t *testing.T) {
 func TestStatus(t *testing.T) {
 	tb := newTestBroker(t, &fakeSys{})
 	out := string(tb.respond(Caller{UID: testUID}, []byte(`{"v":1,"op":"status","correlation_id":"`+testCID+`"}`)))
-	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-6","power_requested":false,"busy":false,"catalogue_version":15,` +
+	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-6","power_requested":false,"busy":false,"catalogue_version":16,` +
 		`"operations":["worker.probe","host.probe","host.ledger","plugin.list","plugin.install","plugin.grant","plugin.revoke","plugin.activate",` +
 		`"plugin.deactivate","plugin.remove","plugin.purge","plugin.run","plugin.stop","plugin.stop_all","tailscale.status","tailscale.use",` +
 		`"tailscale.plan","tailscale.install","tailscale.remove","op.status",` +
@@ -663,7 +663,7 @@ func TestStatus(t *testing.T) {
 		`"tailscale.adopt","tailscale.purge","tailscale.shields_down","tailscale.shields_up","files.roots","files.list","files.view","files.read","files.mkdir","files.rename","files.move","files.copy","files.delete","files.count","files.trash_list","files.restore","files.trash_empty","files.upload","files.save","files.symlink","files.chmod","files.pack","files.unpack",` +
 		`"system.hostname_set","system.hostname_revert","system.hostname_confirm",` +
 		`"storage.drives","storage.health","storage.mount","storage.unmount","storage.format","storage.array_create","storage.array_add",` +
-		`"storage.array_remove","storage.tool_install","shares.list","shares.add","shares.remove","shares.mount","shares.unmount","containers.engine_plan","containers.engine_install","containers.engine_remove","containers.memory_switch_on","containers.list","containers.start","containers.stop","containers.restart","containers.engine_use","containers.deploy","containers.remove"],"plugins_disabled":false}` + "\n"
+		`"storage.array_remove","storage.tool_install","shares.list","shares.add","shares.remove","shares.mount","shares.unmount","containers.engine_plan","containers.engine_install","containers.engine_remove","containers.memory_switch_on","containers.list","containers.start","containers.stop","containers.restart","containers.engine_use","containers.deploy","containers.remove","account.linked","account.users","account.link","account.create","account.unlink","account.keys","account.key_add","account.key_remove"],"plugins_disabled":false}` + "\n"
 	if out != want {
 		t.Fatalf("status = %s, want %s", out, want)
 	}
@@ -827,6 +827,15 @@ func TestEveryCodeIsReached(t *testing.T) {
 		note(sr.ask(t, addShare("nas", "smb", "nas.lan", "media", "anna", "secret")))
 	}
 	note(shareRig(t).ask(t, shareByID(opSharesMount, strings.Repeat("a", 32)))) // share_unknown
+	// The user of the hardware (ADR 0021).
+	for _, c := range accountRefusals {
+		as := accountStoreRig(t)
+		note(as.ask(t, accountLine(opAccountKeys))) // account_not_linked
+		note(as.ask(t, accountLine(opAccountLink, "name", "anna")))
+		note(as.ask(t, accountLine(opAccountLink, "name", "bert"))) // account_linked
+		as.refusal = string(c)
+		note(as.ask(t, accountLine(opAccountKeyRemove, "fingerprint", testFP, "revision", testRev)))
+	}
 	for _, c := range allCodes {
 		if !reached[c] {
 			t.Errorf("code %s is not reached", c)

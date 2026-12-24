@@ -23,7 +23,7 @@ func TestContainersOperations(t *testing.T) {
 	}
 	result := func(op, extra string) {
 		r.onRun = func(r *rig) {
-			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers","code":"success","catalogue_version":15,"worker_version":"worker-15"`+extra+"}\n")
+			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers","code":"success","catalogue_version":16,"worker_version":"worker-16"`+extra+"}\n")
 		}
 	}
 	result(opContainersList, `,"refusal":"none","containers":{"rows":[{"id":"`+id+`","name":"web","image":"x","state":"exited"}],"more":false}`)
@@ -58,7 +58,7 @@ func TestContainersOperations(t *testing.T) {
 	use := `{"v":1,"op":"containers.engine_use","correlation_id":"` + testCID + `","grant":"` + testGrant + `","plugin":"containers","engine":"docker","preflight":"` + foreignID + `"}`
 	root := func(op, extra string) {
 		r.onRun = func(r *rig) {
-			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers-root","code":"success","catalogue_version":15,"worker_version":"worker-15"`+extra+"}\n")
+			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers-root","code":"success","catalogue_version":16,"worker_version":"worker-16"`+extra+"}\n")
 		}
 	}
 	root(opContainersUse, `,"refusal":"none"`)
@@ -96,6 +96,8 @@ func TestContainersDeploy(t *testing.T) {
 		strings.Replace(deploy, `8080`, `80`, 1),
 		strings.Replace(deploy, `"log_mb":5`, `"log_mb":7`, 1),
 		strings.Replace(deploy, `"min_free_gb":2`, `"min_free_gb":2,"image":"x"`, 1),
+		strings.Replace(deploy, `"min_free_gb":2`, `"min_free_gb":2,"place":"../srv"`, 1),
+		strings.Replace(deploy, `"min_free_gb":2`, `"min_free_gb":2,"place":""`, 1),
 		strings.Replace(deploy, `"podman"`, `"docker"`, 1),
 	} {
 		if a := r.ask(t, bad); a.Code != codeBadRequest {
@@ -103,7 +105,7 @@ func TestContainersDeploy(t *testing.T) {
 		}
 	}
 	r.onRun = func(r *rig) {
-		r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.deploy","class":"containers-deploy","code":"success","catalogue_version":15,"worker_version":"worker-15","refusal":"image_download_failed"}`+"\n")
+		r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.deploy","class":"containers-deploy","code":"success","catalogue_version":16,"worker_version":"worker-16","refusal":"image_download_failed"}`+"\n")
 	}
 	if a := r.ask(t, deploy); a.Code != codeAccepted {
 		t.Fatalf("deploy: %+v", a)
@@ -114,5 +116,24 @@ func TestContainersDeploy(t *testing.T) {
 	}
 	if l := r.ledger(t); len(l) != 1 || l[0].Ref != podmanRef {
 		t.Errorf("ledger %+v", l)
+	}
+}
+
+// Safebucket takes the address and the first account, and only it does.
+func TestDecodeDeployAccount(t *testing.T) {
+	const base = `{"template":"safebucket","port":8080,"log_mb":5,"min_free_gb":2`
+	const account = `,"host":"192.0.2.7","email":"me@example.org","password":"a-long-password"`
+	if c, ok := decodeDeploy([]byte(base + account + `}`)); !ok || c.Password != "a-long-password" {
+		t.Fatal("refused", c)
+	}
+	for _, bad := range []string{
+		base + `}`,
+		base + strings.Replace(account, "a-long-password", "short", 1) + `}`,
+		base + strings.Replace(account, "192.0.2.7", "a b", 1) + `}`,
+		strings.Replace(base, "safebucket", "excalidraw", 1) + account + `}`,
+	} {
+		if _, ok := decodeDeploy([]byte(bad)); ok {
+			t.Error("accepted", bad)
+		}
 	}
 }

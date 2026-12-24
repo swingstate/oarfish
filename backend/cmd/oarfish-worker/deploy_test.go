@@ -79,13 +79,18 @@ func TestDeployFacts(t *testing.T) {
 	}
 }
 
-// An app with data gets a volume of its own; one without gets none.
-func TestDeployVolume(t *testing.T) {
-	for id, want := range map[string]bool{"excalidraw": false, "uptime-kuma": true} {
-		args := deployArgs(deployChoice{Template: id, Port: 8080, LogMB: 5, MinFreeGB: 2})
-		i := slices.Index(args, "--volume")
-		if (i >= 0) != want || want && args[i+1] != "oarfish-uptime-kuma:/app/data" {
-			t.Errorf("%s: %v", id, args)
+// An app with data gets folders of the chosen place; one without gets none.
+func TestDeployFolders(t *testing.T) {
+	args := deployArgs(deployChoice{Template: "excalidraw", Port: 8080, LogMB: 5, MinFreeGB: 2}, "")
+	if slices.Contains(args, "--volume") {
+		t.Error(args)
+	}
+	args = deployArgs(deployChoice{Template: "syncthing", Port: 8081, LogMB: 5, MinFreeGB: 2}, "/mnt/daten/oarfish-apps/syncthing")
+	line := strings.Join(args, " ")
+	for _, want := range []string{"--publish 8081:8384", "--publish 22000:22000/udp", "--env PUID=0",
+		"--volume /mnt/daten/oarfish-apps/syncthing/sync:/var/syncthing/Sync"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("%s is missing in %s", want, line)
 		}
 	}
 }

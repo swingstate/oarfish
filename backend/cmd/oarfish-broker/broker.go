@@ -106,6 +106,8 @@ func (b *broker) respond(c Caller, line []byte) []byte {
 		a = b.containersOp(c, req) // writes its own lines of the record
 	case isShareOp(req.Op):
 		a = b.sharesOp(c, req) // writes its own lines of the record
+	case isAccountOp(req.Op):
+		a = b.accountOp(c, req) // writes its own lines of the record
 	case isStorageOp(req.Op):
 		a = b.storageOp(c, req) // writes its own lines of the record
 	case isWorkerOp(req.Op):
@@ -301,6 +303,14 @@ func (b *broker) mayExit() bool {
 			return false
 		}
 	}
+	return !b.running && !b.power
+}
+
+// quiet reports that nothing runs that the end of the broker would cut off. The
+// rate windows do not count: they guard one broker, and this one is replaced.
+func (b *broker) quiet() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	return !b.running && !b.power
 }
 

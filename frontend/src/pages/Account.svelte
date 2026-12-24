@@ -3,14 +3,18 @@
   import Card from '../components/Card.svelte';
   import FormField from '../components/FormField.svelte';
   import FormMessage from '../components/FormMessage.svelte';
+  import HardwareUserCard from '../components/HardwareUserCard.svelte';
   import PageHeader from '../components/PageHeader.svelte';
+  import SshKeysCard from '../components/SshKeysCard.svelte';
   import { errorText, type ErrorField } from '../lib/authErrors';
   import { fmt, has, msg, t } from '../lib/i18n';
   import { endSessions, fetchAccount, saveProfile, type Account, type AccountActivity } from '../lib/account';
   import { closeAdmin, ensureAdmin } from '../lib/admin.svelte';
   import { adminIsOpen, adminMinutesLeft } from '../lib/adminState.svelte';
   import { rootLabel } from '../lib/files.svelte';
+  import { loadUserLink, userLink } from '../lib/hardwareUser.svelte';
   import { formatDateTime } from '../lib/format';
+  import { startFolder } from '../lib/profile.svelte';
   import { changePassword, passwordProblem, sessionUser } from '../lib/session';
 
   const user = sessionUser() ?? '';
@@ -20,9 +24,22 @@
   let saveFailed = $state(false);
   let working = $state(false);
   const title = $derived(account?.display_name || user);
-  const folders = ['', 'home', 'media', 'mnt', 'srv'];
+  const linked = $derived(userLink()?.reason === '' ? userLink()!.name : '');
+  const folders = $derived(['', ...(linked ? ['own'] : []), 'home', 'media', 'mnt', 'srv']);
+  const folderName = (f: string) => (f === '' ? t.accStartNone : f === 'own' ? t.accStartOwn : rootLabel(f));
 
-  onMount(() => void fetchAccount().then((a) => (account = a)));
+  const load = () => void fetchAccount().then((a) => (account = a));
+  onMount(() => {
+    load();
+    void loadUserLink();
+  });
+  // A new link changes the start folder and the activity.
+  let seen: string | null = null;
+  $effect(() => {
+    const now = `${linked} ${startFolder()}`;
+    if (seen !== null && seen !== now) load();
+    seen = now;
+  });
 
   /** Runs a change and takes over the answer; a failure is said once. */
   async function apply(change: Promise<Account | null>): Promise<boolean> {
@@ -180,20 +197,22 @@
             <div class="end"><button type="button" disabled={working} onclick={() => void apply(endSessions({ others: true }))}>{t.accEndOthers}</button></div>
           {/if}
         </Card>
+        <Card id="files" title={t.accFiles} icon="folder">
+          <div class="line">
+            <label class="key" for="account-start">{t.accStartFolder}</label>
+            <span class="secondary">{t.accStartFolderHelp}</span>
+            <select id="account-start" value={folders.includes(account.start_folder) ? account.start_folder : ''} disabled={working} onchange={(e) => void apply(saveProfile({ start_folder: e.currentTarget.value }))}>
+              {#each folders as f (f)}<option value={f}>{folderName(f)}</option>{/each}
+            </select>
+          </div>
+        </Card>
       {/if}
     </div>
 
     {#if account}
       <div class="column">
-        <Card id="files" title={t.accFiles} icon="folder">
-          <div class="line">
-            <label class="key" for="account-start">{t.accStartFolder}</label>
-            <span class="secondary">{t.accStartFolderHelp}</span>
-            <select id="account-start" value={account.start_folder} disabled={working} onchange={(e) => void apply(saveProfile({ start_folder: e.currentTarget.value }))}>
-              {#each folders as f (f)}<option value={f}>{f === '' ? t.accStartNone : rootLabel(f)}</option>{/each}
-            </select>
-          </div>
-        </Card>
+        {#if userLink()?.reason === ''}<HardwareUserCard />{/if}
+        {#if linked}{#key linked}<SshKeysCard user={linked} />{/key}{/if}
         <Card id="activity" title={t.accActivity} icon="clock">
           <ul class="list" data-testid="account-activity">
             {#each account.activity as a, i (i)}
@@ -287,6 +306,10 @@
     border-top: 1px solid var(--color-border);
   }
 
+  .line button {
+    white-space: nowrap;
+  }
+
   .key {
     font-weight: var(--weight-medium);
   }
@@ -320,6 +343,17 @@
 
     .line {
       grid-template-columns: minmax(0, 1fr) auto;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .line .key {
+      grid-column: 1 / -1;
+    }
+
+    .line {
+      row-gap: 0;
+      padding: var(--space-1) 0;
     }
   }
 </style>
