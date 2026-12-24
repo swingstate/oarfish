@@ -12,7 +12,7 @@ Labels: **Fact** (with its source), **Assumption** (with the step that checks it
 1. Today an app is data compiled into the worker, and its id is a closed list in the broker. Every new app version therefore needs a component set, a signature and a release (**Fact:** `backend/cmd/oarfish-worker/deploy.go`, `backend/cmd/oarfish-broker/containers.go`).
 2. The data moves into **one signed file, the app list**. It is signed offline by the owner and fetched apart from releases. A list can never widen what an app may do: that stays in the code of the root side.
 3. "Verified" for an app is a mark of its own, for one app version on one hardware with one system. It says nothing about the support tier of the hardware, which stays "Compatible" (specification 3.6).
-4. Own containers break one rule of ADR 0019 (C4, C6: nothing typed by a person reaches the engine). The rule becomes: **typed and checked fields, never an engine option, a command line or a host path**.
+4. Own containers break one rule of ADR 0019 (C4, C6: nothing typed by a person reaches the engine). The rule becomes: **typed and checked fields, never an engine option or a command line; the only folders of the hardware a person can name are existing ones on a mounted drive** (D1a).
 5. Going back after an app update is not only a matter of the image. An app may have converted its data; the old version then cannot read it. The design therefore copies the app's settings before every update.
 6. Oarfish cannot hide a registry password from root on the hardware or from somebody who has the card. This is stated, not solved.
 
@@ -108,15 +108,26 @@ A second way beside the list: "Eigenen Container anlegen". Always marked **"Nich
 | Image | `registry/path:tag` or with a digest. A short name like `nginx` becomes `docker.io/library/nginx:latest`, shown before the click; Oarfish never searches several registries |
 | Registry | any host name with a valid certificate; no plain HTTP, no switched-off certificate check |
 | Ports | up to 8, TCP or UDP; on the hardware from 1024 up, never 8484 and never one in use |
-| Folders | up to 4 paths inside the container; the place on the hardware is always `<place>/oarfish-apps/own-<name>/<folder>` (question 2). Not `/`, `/proc`, `/sys`, `/dev`, `/run` |
+| Folders | up to 4 paths inside the container; on the hardware either an own folder, `<place>/oarfish-apps/own-<name>/<folder>`, or an existing folder on a drive (D1a). Inside the container not `/`, `/proc`, `/sys`, `/dev`, `/run` |
 | Variables | up to 32; checked name, value up to 1 KiB without control characters |
 | Arguments | up to 16 single fields for the program **inside** the container, handed over one by one after the image name, so none can become an engine option and no shell reads them |
 | Memory | a closed list from 64 MB up to what the hardware has; a limit is mandatory |
 | Start | after a reboot: yes or no |
 
+### D1a. Existing folders on drives (owner decision, 2026-12-24)
+
+A person may give an own container existing folders, for example a music collection.
+
+- **Which.** A folder below a drive that is mounted under `/mnt` as in ADR 0018, chosen from a list, not typed. The request carries the drive's name and the path below it. Not the drive's top folder, not `oarfish-apps` (the data of other apps), not the trash or another hidden folder, nothing on the system card, no network share.
+- **Read only by default.** "Darf ändern und löschen" is a choice per folder. The dialog then says: "Dieses ungeprüfte Image kann alle Dateien in diesem Ordner ändern und löschen."
+- **Checked by the root side.** The worker opens every step of the path without following a link and checks the mount table again, at creation and before every update.
+- **Rights.** The engine mounts the folder as its unprivileged user, so a container never gets more than that user may read or write. Oarfish changes no owner and no mode of existing files. If the user cannot read the folder, or not write where writing was chosen, the check of D3 says so before the download. How often that happens with folders made by Files, and whether an extra right for the engine's user is a good way out, is measured in AP1 (**Assumption:** reading works with the usual modes 0755 and 0644, writing often does not).
+- **Drive missing.** The container is not started into an empty folder: without the mounted drive it stays stopped and the page says why (**Assumption**, AP1, also after a reboot).
+- **Updates and removal.** Existing folders are never copied before an update and never deleted with the container; the update dialog says that the way back does not cover them.
+
 ### D2. What is not possible, also not in an "expert mode"
 
-Privileged mode, host network or host processes, added capabilities, devices (USB, GPIO, graphics), engine sockets, folders outside the container's own place, security options, ports below 1024, images of another architecture, building images, Compose files, a terminal in the container. The page says for a wish like that: "Das lässt Oarfish nicht zu." Compose and Quadlet stay behind the MVP (ORB-CNT-010).
+Privileged mode, host network or host processes, added capabilities, devices (USB, GPIO, graphics), engine sockets, folders of the system or of other apps, whole drives, security options, ports below 1024, images of another architecture, building images, Compose files, a terminal in the container. The page says for a wish like that: "Das lässt Oarfish nicht zu." Compose and Quadlet stay behind the MVP (ORB-CNT-010).
 
 ### D3. Two steps, and why this is no shell
 
@@ -125,7 +136,7 @@ Privileged mode, host network or host processes, added capabilities, devices (US
 
 The content of an image is foreign code whoever chooses it. What protects the hardware is the box, not the choice: an unprivileged user, a user namespace, the default capabilities of the engine or fewer, `no-new-privileges` (**Assumption** that common images run with it, spike AP1), limits for memory, processes and logs. No field of the request is ever put into a command line as text, and nothing of it runs as root on the hardware. So "no generic privileged executor" holds. The broker checks every field, the worker checks it again.
 
-**Update:** "Nach neuer Version suchen" resolves the tag again; if the digest changed, section B applies, with "the port answers" as the health check, and all own folders count as `state` with the size shown. An image given by digest has no updates.
+**Update:** "Nach neuer Version suchen" resolves the tag again; if the digest changed, section B applies, with "the port answers" as the health check, and all own folders count as `state` with the size shown; existing folders (D1a) are left out. An image given by digest has no updates.
 
 **Changing** a container in place is not in alpha.32: remove it and create it with the same name; its folders stay.
 
@@ -134,7 +145,8 @@ The content of an image is foreign code whoever chooses it. What protects the ha
 | Threat | Control | Residual |
 |---|---|---|
 | Hostile image | The box above, "Nicht geprüft", a dialog that names registry and publisher path | It can use the internet and reach devices in the home network, like any computer there |
-| Escape from a container | Unprivileged user | It reaches the data of the other apps, because all share one engine user. A second user was considered: about 16 MB more memory (measured in ADR 0019) and a second image store, too much for the Raspberry Pi Zero 2 W. To be looked at again before external lists |
+| A container damages an existing folder it was given | Read only by default, a warning per folder, the drive is chosen by the person | With the right to write, everything in that folder can be lost; Oarfish has no copy of it |
+| Escape from a container | Unprivileged user | It reaches the data of the other apps and what the engine's user may read on the drives, because all share one engine user. A second user was considered: about 16 MB more memory (measured in ADR 0019) and a second image store, too much for the Raspberry Pi Zero 2 W. To be looked at again before external lists |
 | A container attacks Oarfish | Loopback is not reachable (**Fact:** the engine's default `--no-map-gw`, podman-run manual; measured in AP1); the HTTPS address needs the sign-in | Attempts to sign in, slowed down by the login limiter |
 | Variables hold passwords | All values are treated as secret: never on a command line, not in the audit, never shown again, only the names | Readable for root and inside the container |
 | Card fills up | Size checked before, minimum free space, log limit | A container can fill its folders; no disk quota (ADR 0019 C7) |
@@ -191,7 +203,7 @@ One step after the other, each with its own pull request. Opus is worth its pric
 | No. | Question | Options | Recommendation |
 |---|---|---|---|
 | D-DRAFT-AP-01 | Which key signs the app list? | (a) an own key, one-time effort with two root keys; (b) the existing component key | (a): a mistake with it can never touch the part that runs as root |
-| D-DRAFT-AP-02 | Which folders may an own container use? | (a) only its own folder; (b) also existing folders on a drive, chosen by the person | (a) for the MVP: with (b) a foreign image could read, change or delete existing files, and file owners often do not fit |
+| D-DRAFT-AP-02 (**answered: b**, 2026-12-24, see D1a) | Which folders may an own container use? | (a) only its own folder; (b) also existing folders on a drive, chosen by the person | (a) for the MVP: with (b) a foreign image could read, change or delete existing files, and file owners often do not fit |
 
 ## Assumptions and where each is checked
 
@@ -202,6 +214,7 @@ One step after the other, each with its own pull request. Opus is worth its pric
 | Common images run with `no-new-privileges` | AP1; if not, it is a per-list-entry fact and a shown choice for own containers |
 | Architecture, size and digest can be read before the download with the engine's own program, also with a sign-in | AP1 |
 | Signing in and downloading leave no copy of the token in the engine user's folder | AP1 |
+| Rights on existing folders, and no start into an empty folder when a drive is missing (D1a) | AP1 |
 | The measured facts of ADR 0019 hold for the Podman versions of both cards at that time | AP1 |
 
 ## Sources read on 2026-12-24
@@ -216,5 +229,5 @@ One step after the other, each with its own pull request. Opus is worth its pric
 1. Es gibt eine eigene App-Liste, die du signierst. Neue App-Versionen brauchen dann kein Oarfish-Release mehr.
 2. Jede App bekommt den Knopf „Aktualisieren“. Klappt die neue Version nicht, kommt die alte mit ihren Daten zurück.
 3. Das Zeichen „Verified“ gilt für eine App-Version auf einer bestimmten Hardware mit einem bestimmten System. Es gibt das Zeichen nur nach einem echten Test, und du vergibst es mit deiner Signatur.
-4. Eigene Container aus dem Netz gehen auch, mit fester Eingabemaske. Sie tragen immer „Nicht geprüft“ und bekommen nie Zugriff auf das System.
+4. Eigene Container aus dem Netz gehen auch, mit fester Eingabemaske. Sie tragen immer „Nicht geprüft“ und bekommen nie Zugriff auf das System. Vorhandene Ordner auf Laufwerken kannst du ihnen geben, zuerst nur zum Lesen.
 5. Für private Images meldest du dich bei Docker Hub oder einer anderen Quelle an, am besten mit einem Lese-Token. Der liegt nur für root lesbar auf der Karte.
