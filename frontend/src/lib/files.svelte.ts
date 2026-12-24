@@ -6,7 +6,7 @@ import { startFolder } from './profile.svelte';
 import { waitText } from './authErrors';
 import { formatDateTime } from './format';
 import { has, msg, t } from './i18n';
-import { handleUnauthorized, postJSON, request, type SendResult } from './session';
+import { handleUnauthorized, postJSON, request, type SendResult, putContent } from './session';
 
 export type EntryKind = 'directory' | 'file' | 'link' | 'other';
 
@@ -89,7 +89,7 @@ function isListing(v: unknown): v is Listing {
   return isObj(v) && Array.isArray(v.entries) && v.entries.every(isEntry) && isCount(v.total) && isCount(v.left_out) && typeof v.more === 'boolean';
 }
 
-async function getJSON(url: string, fetchFn: typeof fetch): Promise<Answer<unknown>> {
+export async function getJSON(url: string, fetchFn: typeof fetch): Promise<Answer<unknown>> {
   try {
     const res = await fetchFn(url, { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(30000) });
     if (await handleUnauthorized(res)) return { ok: false, code: 'unauthenticated', retryAfter: null };
@@ -173,4 +173,115 @@ export function filesErrorText(code: string, retryAfter: number | null, download
   if (code === 'files_too_large' && download) return t['filesErr.files_too_large_download'];
   const key = `filesErr.${code}`;
   return has(key) ? msg(key) : t.errorGeneric;
+}
+
+// ---- changes (F3) -------------------------------------------------------
+
+export type ChangeOp = 'mkdir' | 'rename' | 'move' | 'copy' | 'delete' | 'count' | 'trash_list' | 'restore' | 'trash_empty' | 'symlink' | 'chmod' | 'pack' | 'unpack';
+
+/** What the page sends; the names are in the body only. */
+export interface ChangeBody {
+  op: ChangeOp;
+  root: string;
+  path: string;
+  names?: string[];
+  name?: string;
+  new_name?: string;
+  dest_root?: string;
+  dest_path?: string;
+  replace?: boolean;
+  expect?: number;
+  permanent?: boolean;
+  target?: string;
+  mode?: number;
+  recursive?: boolean;
+}
+
+export interface ChangeState {
+  id: string;
+  op: string;
+  state: 'running' | 'done';
+  code?: string;
+  done: number;
+  total: number;
+  bytes: number;
+  entries: number;
+  skipped: number;
+  trashed: boolean;
+  /** restore: what did not get its old place or name. */
+  elsewhere?: number;
+  /** files_exists: the name that is taken. */
+  name?: string;
+  /** trash_list. */
+  items?: TrashItem[];
+}
+
+export interface TrashItem {
+  id: string;
+  name: string;
+  dir: string;
+  time: number;
+  bytes: number;
+  entries: number;
+}
+
+function isState(v: unknown): v is ChangeState {
+  return (
+    isObj(v) &&
+    typeof v.id === 'string' &&
+    (v.state === 'running' || v.state === 'done') &&
+    isCount(v.done) &&
+    isCount(v.total) &&
+    isCount(v.bytes) &&
+    isCount(v.entries) &&
+    isCount(v.skipped) &&
+    typeof v.trashed === 'boolean' &&
+    (v.code === undefined || typeof v.code === 'string')
+  );
+}
+
+/** Starts a change; a count answers with its numbers at once. Needs the administration mode, except the count. */
+export async function sendChange(body: ChangeBody, fetchFn: typeof fetch = fetch): Promise<Answer<ChangeState>> {
+  const r = await postJSON('/api/v1/files/change', body, fetchFn, 30000);
+  if (!r.ok) return r;
+  return isState(r.body) ? { ok: true, value: r.body } : shape;
+}
+
+/** How far a change is. */
+export async function fetchChange(id: string, fetchFn: typeof fetch = fetch): Promise<Answer<ChangeState>> {
+  const r = await getJSON('/api/v1/files/change?id=' + encodeURIComponent(id), fetchFn);
+  if (!r.ok) return r;
+  return isState(r.value) ? { ok: true, value: r.value } : shape;
+}
+
+/** Ends a running change; what was done stays. */
+export async function cancelChange(id: string, fetchFn: typeof fetch = fetch): Promise<void> {
+  await postJSON('/api/v1/files/change/cancel', { id }, fetchFn, 30000);
+}
+
+/** The share of the space a trash may take; null when there are no files here. */
+export async function fetchTrashPercent(fetchFn: typeof fetch = fetch): Promise<number | null> {
+  const r = await getJSON('/api/v1/files/settings', fetchFn);
+  return r.ok && isObj(r.value) && typeof r.value.trash_percent === 'number' ? r.value.trash_percent : null;
+}
+
+export async function saveTrashPercent(percent: number, fetchFn: typeof fetch = fetch): Promise<Answer<number>> {
+  const r = await postJSON('/api/v1/files/settings', { trash_percent: percent }, fetchFn);
+  if (!r.ok) return r;
+  return isObj(r.body) && typeof r.body.trash_percent === 'number' ? { ok: true, value: r.body.trash_percent } : shape;
+}
+
+/** The first step of an upload: the hardware checks and answers a ticket. */
+export async function prepareUpload(body: { root: string; path: string; name: string; size: number; replace: boolean; base_size?: number; base_mtime?: number }, fetchFn: typeof fetch = fetch): Promise<Answer<{ ticket: string; id: string }>> {
+  const r = await postJSON('/api/v1/files/upload', body, fetchFn, 30000);
+  if (!r.ok) return r;
+  const b = r.body;
+  return isObj(b) && typeof b.ticket === 'string' && /^[0-9a-f]{32}$/.test(b.ticket) && typeof b.id === 'string' ? { ok: true, value: { ticket: b.ticket, id: b.id } } : shape;
+}
+
+/** The second step: the content. */
+export async function sendUpload(ticket: string, content: Blob, signal: AbortSignal, fetchFn: typeof fetch = fetch): Promise<{ ok: true; trashed: boolean } | { ok: false; code: string; retryAfter: number | null }> {
+  const r = await putContent('/api/v1/files/upload/' + ticket, content, signal, fetchFn);
+  // trashed: a saved file's old version went into the trash.
+  return r.ok ? { ok: true, trashed: (r.body as { trashed?: unknown } | null)?.trashed === true } : r;
 }

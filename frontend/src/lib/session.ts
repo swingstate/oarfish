@@ -191,6 +191,29 @@ export function postJSON(url: string, body: unknown, fetchFn: typeof fetch = fet
   return request('POST', url, body, fetchFn, timeoutMs);
 }
 
+/**
+ * The content of a file to an upload ticket. It has no time limit of its own:
+ * the caller ends it with the signal. Never throws.
+ */
+export async function putContent(url: string, content: Blob, signal: AbortSignal, fetchFn: typeof fetch = fetch): Promise<SendResult> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' };
+  if (csrf !== null) headers['X-Oarfish-CSRF'] = csrf;
+  let res: Response;
+  try {
+    res = await fetchFn(url, { method: 'PUT', headers, body: content, cache: 'no-store', credentials: 'same-origin', signal });
+  } catch {
+    return { ok: false, code: signal.aborted ? 'files_cancelled' : 'network', retryAfter: null };
+  }
+  if (!res.ok) {
+    const err = await errorOf(res);
+    if (res.status === 401 && (err.code === 'unauthenticated' || err.code === 'setup_required')) {
+      sessionLost(err.code === 'setup_required' ? 'setup_required' : 'expired');
+    }
+    return { ok: false, code: err.code || 'unknown', retryAfter: err.retryAfter };
+  }
+  return { ok: true, status: res.status, body: await res.json().catch(() => null) };
+}
+
 async function send(method: 'POST' | 'DELETE', url: string, body: unknown, fetchFn: typeof fetch): Promise<ActionResult> {
   const result = await request(method, url, body, fetchFn);
   if (!result.ok) return result;

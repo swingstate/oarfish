@@ -55,7 +55,10 @@ type endpoint struct {
 	// activity: a request here counts as use of the session and moves its idle
 	// deadline. The event stream and the session status do not (E2).
 	activity bool
-	handle   func(w http.ResponseWriter, r *http.Request, s *auth.Session)
+	// content: the body is the content of a file, not JSON. A form cannot
+	// send this type either, and the token and the origin are checked.
+	content bool
+	handle  func(w http.ResponseWriter, r *http.Request, s *auth.Session)
 }
 
 type route struct {
@@ -100,6 +103,7 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 	st := &settingsAPI{authAPI: *a, c: cfg.settings}
 	fi := &filesAPI{authAPI: *a, f: cfg.files}
 	sto := &storageAPI{authAPI: *a, m: cfg.storage}
+	sha := &sharesAPI{authAPI: *a, m: cfg.shares}
 	pl := &pluginsAPI{authAPI: *a, h: cfg.plugins, objects: cfg.objects}
 	return map[string]route{
 		"/api/v1/session": {target: audit.TargetSession, endpoints: map[string]endpoint{
@@ -246,8 +250,18 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 			http.MethodGet: {access: needsSession, handle: sto.step},
 		}},
 		// Files (ADR 0017 F-10): a path is in a body, never in an address.
+		"/api/v1/shares": {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: sha.get},
+		}},
+		"/api/v1/shares/action": {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: sha.change},
+		}},
 		"/api/v1/files": {target: audit.TargetFiles, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: fi.available},
+		}},
+		"/api/v1/files/settings": {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodGet:  {access: needsSession, activity: true, handle: fi.settings},
+			http.MethodPost: {access: needsSession, activity: true, handle: fi.setSettings},
 		}},
 		"/api/v1/files/roots": {target: audit.TargetFiles, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: fi.roots},
@@ -260,6 +274,19 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		}},
 		"/api/v1/files/download": {target: audit.TargetFiles, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: fi.prepare},
+		}},
+		"/api/v1/files/change": {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: fi.change},
+			http.MethodGet:  {access: needsSession, handle: fi.changeState},
+		}},
+		"/api/v1/files/change/cancel": {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: fi.changeCancel},
+		}},
+		"/api/v1/files/upload": {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: fi.prepareUpload},
+		}},
+		filesUploadPath: {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodPut: {access: needsSession, activity: true, content: true, handle: fi.upload},
 		}},
 		filesDownloadPath: {target: audit.TargetFiles, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: fi.download},
@@ -276,7 +303,10 @@ func apiServe(a *authAPI, cfg config, routes map[string]route) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		if strings.HasPrefix(path, filesDownloadPath) {
-			path = filesDownloadPath // the one route with a variable part, the ticket
+			path = filesDownloadPath // a route with a variable part, the ticket
+		}
+		if strings.HasPrefix(path, filesUploadPath) {
+			path = filesUploadPath
 		}
 		rt, ok := routes[path]
 		if !ok {
@@ -308,7 +338,7 @@ func apiServe(a *authAPI, cfg config, routes map[string]route) http.Handler {
 				})
 				return
 			}
-			if !jsonContentType(r) {
+			if !jsonContentType(r) && !(ep.content && octetContentType(r)) {
 				writeError(w, r, http.StatusUnsupportedMediaType, apiError{
 					Code:     "unsupported_media_type",
 					Message:  "This endpoint only accepts JSON.",

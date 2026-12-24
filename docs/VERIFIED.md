@@ -19,4 +19,4 @@
 
 ## Apps
 
-The mark "Verified" of an app is separate from the rules above: it covers one app version on one hardware with one system and does not change the support tier of the hardware. Its checks, its record and its end are in [ADR 0023](adr/0023-app-list-and-own-containers.md#c-the-mark-verified-for-an-app) (Proposed, D-C147).
+The mark "Verified" of an app is separate from the rules above: it covers one app version on one hardware with one system and does not change the support tier of the hardware. Its checks, its record and its end are in [ADR 0023](adr/0023-app-list-and-own-containers.md#c-the-mark-verified-for-an-app) (D-C147).

@@ -62,7 +62,8 @@ Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspbe
 | (design stop) ST2.0, (task) ST2 | Storage management on the page Speicher: show, mount and format whatever drives the device has, RAID 1 from two drives on, never the system drive ([ADR 0018](adr/0018-storage-management.md), accepted with D-C138; specification 6.5). ST2 is released since v0.1.0-alpha.29; its root side ran on both cards with image files and on the Ubuntu card with two real NVMe drives (class D, ADR 0018 A2). Open: the corrected size check for a replacement drive, which needs the next component set. |
 | (probe) ENG0 | Container engine probe on the device, just before the design stop of G10 (D-C120). Done with G10.0, results in [ADR 0019](adr/0019-containers-plugin.md). |
 | G10 | Docker and Podman plugin; the service's access to the engine is decided in a design stop before G10 (D-C75). The design stop G10.0 is decided in [ADR 0019](adr/0019-containers-plugin.md) (D-C140); no code yet. Installing Docker follows after the MVP (D-C140). Order of the app templates, and external template lists after the MVP: D-C142; the apps of the MVP: D-C145. |
-| (design stop) AP0, (task) AP1 to AP5 | Apps, second part: the signed app list, updates per app with a way back, the app mark "Verified", own containers and registry sign-in ([ADR 0023](adr/0023-app-list-and-own-containers.md), Proposed; D-C147). After the app templates of G10, for `v0.1.0-alpha.32`, in one component set with the backup plugin. Nothing is built. |
+| (design stop) BK0, (task) BK1 | Backup plugin: save the settings of Oarfish into one encrypted file (download, drive or network share), restore like a migration assistant, also on new hardware, with a notice "settings not saved yet" (specification 6.14, ORB-BAK-001 to -009; D-C146). BK0 decides the file format, the encryption, the list of saved items and the broker operations in [ADR 0022](adr/0022-backup-plugin.md) (accepted 2026-12-24); BK1 builds it, for `v0.1.0-alpha.32` (owner, 2026-12-24), after Files and the shares are merged, before G13. Nothing built. |
+| (design stop) AP0, (task) AP1 to AP5 | Apps, second part: the signed app list, updates per app with a way back, the app mark "Verified", own containers and registry sign-in ([ADR 0023](adr/0023-app-list-and-own-containers.md), accepted with D-C147). After the app templates of G10, for `v0.1.0-alpha.32`, in one component set with the backup plugin. Nothing is built. |
 | G11 | Oarfish Assist, read-only; it never gets root (D-C101 item 2). After the MVP (D-C143). |
 | (task) OSU1 | OS and kernel updates through the GUI (ORB-OSU-001 to ORB-OSU-003, D-C101, D-C103): design in DB1, build after TR1. Not started (design: ADR 0014 S6). |
 | (task) VER1 | Evidence for the status Verified (specification 3.6, 16 item 8), under the rules of [`VERIFIED.md`](VERIFIED.md) (D-C103); part of the G13 acceptance. Not started. |
@@ -78,7 +79,7 @@ Items the specification asks for that no step covers yet. Each keeps the proposa
 | Diagnostics bundle with preview and redaction | 13.1 | Behind the MVP, with G11 (D-C143), which needs the same redaction. |
 | Recovery flag to start without plugins | 13.3 | Decided (D-C121, [ADR 0015](adr/0015-plugin-system.md) P6): the file `/etc/oarfish/no-plugins`, built in G8.2 (broker) and G8.3 (core). |
 | `/etc/oarfish/config.json` | 8.2 | Decide in DB1: the service cannot write `/etc` (`ProtectSystem=strict`); either the privileged service writes it, or 8.2 names the settings store of H1. |
-| Documented backup path | 13.2 | Plan in G13, after TR1 has fixed the file layout. |
+| Documented backup path | 13.2 | Replaced by the Backup plugin (BK0, BK1; D-C146). |
 
 ## Behind the MVP
 

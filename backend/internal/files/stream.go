@@ -19,8 +19,10 @@ const (
 	frameHeader = 'H'
 	frameData   = 'D'
 	frameEnd    = 'E'
-	maxPiece    = 64 << 10
-	maxControl  = 1 << 10 // a header or an end
+	// frameProgress: done of total entries and the bytes so far (F3).
+	frameProgress = 'P'
+	maxPiece      = 64 << 10
+	maxControl    = 1 << 10 // a header or an end
 
 	headerWait = 5 * time.Second
 	// frameWait is long: a drive may have to start first.
@@ -43,12 +45,19 @@ type end struct {
 	Total   int    `json:"total"`
 	LeftOut int    `json:"left_out"`
 	More    bool   `json:"more"`
+	// Of a write (F3).
+	Entries   int    `json:"entries"`
+	Skipped   int    `json:"skipped"`
+	Trashed   bool   `json:"trashed"`
+	Elsewhere int    `json:"elsewhere,omitempty"`
+	Name      string `json:"name,omitempty"`
 }
 
 // refusals are the codes a header may carry instead of success.
 var refusals = []brokerclient.Code{brokerclient.CodeFilesRootUnknown, brokerclient.CodeFilesRootMissing, brokerclient.CodeFilesPathInvalid,
 	brokerclient.CodeFilesBlocked, brokerclient.CodeFilesNotFound, brokerclient.CodeFilesNotADirectory, brokerclient.CodeFilesNotAFile,
-	brokerclient.CodeFilesNotText, brokerclient.CodeFilesTooLarge, brokerclient.CodeFilesDirectoryTooLarge, brokerclient.CodeFilesReadFailed}
+	brokerclient.CodeFilesNotText, brokerclient.CodeFilesTooLarge, brokerclient.CodeFilesDirectoryTooLarge, brokerclient.CodeFilesReadFailed,
+	brokerclient.CodeFilesWriteNotAllowed}
 
 func (h header) valid() bool {
 	if h.V != 1 {
@@ -58,6 +67,10 @@ func (h header) valid() bool {
 		return slices.Contains(refusals, brokerclient.Code(h.Code))
 	}
 	switch brokerclient.FilesOp(h.Op) {
+	case brokerclient.FilesMkdir, brokerclient.FilesRename, brokerclient.FilesMove, brokerclient.FilesCopy, brokerclient.FilesDelete, brokerclient.FilesCount,
+		brokerclient.FilesTrashList, brokerclient.FilesRestore, brokerclient.FilesTrashEmpty,
+		brokerclient.FilesUpload, brokerclient.FilesSave, brokerclient.FilesSymlink, brokerclient.FilesChmod, brokerclient.FilesPack, brokerclient.FilesUnpack:
+		return h.Kind == "" && h.Size == 0
 	case brokerclient.FilesList:
 		return h.Kind == "list" && h.Size == 0
 	case brokerclient.FilesView:

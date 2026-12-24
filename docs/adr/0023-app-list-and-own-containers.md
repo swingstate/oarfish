@@ -1,6 +1,6 @@
 # ADR 0023: Apps: a signed app list, updates per app, the app mark "Verified", own containers and registry sign-in
 
-- Status: **Proposed** (2026-12-24). The scope is the owner's (D-C147); the design is accepted by the merge of its pull request, the [questions](#questions-for-the-owner-answered) were answered on 2026-12-24. Documents only: nothing is built, nothing is Verified.
+- Status: **Accepted** (2026-12-24, by the owner's merge of its pull request; D-C147). The [questions](#questions-for-the-owner-answered) were answered on 2026-12-24. Documents only: nothing is built, nothing is Verified.
 - Requirements: ORB-CNT-007 to -010, new ORB-CNT-012 to -017, ORB-SEC-007 and -012, ORB-NFR-016 and -017, UC-07, AT-017, new AT-032 and AT-033
 - Builds on: [ADR 0019](0019-containers-plugin.md) (rootless Podman, templates), [ADR 0013](0013-release-keys.md) (offline keys, key list), [ADR 0020](0020-files-network-shares.md) N-6 (a stored password), [`VERIFIED.md`](../VERIFIED.md)
 - Written against `main` at `4369a29` and the open pull request for app data folders (ADR 0019 A10). The numbers 0021 and 0022 are left to designs that are being written at the same time.

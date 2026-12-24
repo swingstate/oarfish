@@ -213,7 +213,8 @@ describe('files page', () => {
   it('offers nothing that changes the hardware', async () => {
     render(Files);
     await openDemo();
-    const words = [...document.querySelectorAll('button')].map((b) => `${b.textContent} ${b.getAttribute('aria-label') ?? ''}`).join(' ');
+    // The menu Bearbeiten holds the selection; its title is not a change.
+    const words = [...document.querySelectorAll('button:not([data-testid="menubar-edit"])')].map((b) => `${b.textContent} ${b.getAttribute('aria-label') ?? ''}`).join(' ');
     expect(words).not.toMatch(/löschen|umbenennen|hochladen|verschieben|kopieren|bearbeiten|neuer ordner/i);
     expect(document.querySelector('input[type="file"]')).toBeNull();
   });
