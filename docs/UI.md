@@ -271,7 +271,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `Badge` | A short status word. | `tone` (`neutral`, `success`, `information`, `warning`, `critical`), `icon` | The text is the meaning; the icon and colour only support it. |
 | `Notice` | A sentence or two that explains a state, with an icon. Not a live region. | `tone` | Used for the lost-connection explanation and the support explanation. |
 | `AlertList` | The alerts, grouped by level with a count per level. The only live region (`aria-live="polite"`). | `alerts`, `stale` | No alerts: one calm line. With `stale` the line says what was true at the last reading, in secondary text with a neutral clock icon instead of the green check. |
-| `AdminBar` | The state of the administration mode in the header column while it is open: "Administrationsmodus, noch N Min." (minutes rounded up, at least 1) and the button "Administrationsmodus beenden". | none | Nothing is shown while the mode is closed. A named `section`; the state is text, not colour. |
+| `AdminBar` | The state of the administration mode in the header column while it is open: one quiet line "Admin · N Min." (minutes rounded up, at least 1) with the short button "Beenden" (accessible name "Administrationsmodus beenden"). | none | Nothing is shown while the mode is closed. A named `section`; the state is text, not colour. |
 | `AdminDialog` | The password dialog of the administration mode, in a `Dialog`; opened by `ensureAdmin()` of `lib/admin.svelte.ts`, mounted once in `AppShell`. | none | See [Administration mode](#administration-mode-tr1b-1): focus on the title, Escape and "Abbrechen" cancel, the password only in the input. |
 | `Dialog` | The frame of every modal dialog: a native `dialog` with a title (`h2`). | `id`, `title`, `open`, `busy`, `onclose`, `returnFocus`, `wide`, `children` | Focus on the title on opening; the page behind is inert; Escape closes it unless `busy`; a click on the backdrop does not. On closing the focus goes back to the opener, also when that was disabled for the moment. |
 | `FilePane` | One pane of the page Dateien: path line and listing. | `pane`, `active`, `hidden`, `onactive`, `onview`, `onplace` | See [Files page](#files-page-adr-0017-f2). A listing is one tab stop with arrow keys. |
@@ -280,11 +280,11 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `MetricValue` | The big number of a Dashboard tile: number, unit and the rest of a formatted value in three sizes. | `text` | The text is unchanged, so it is read as one value. |
 | `Meter` | A usage bar. A native `progress` element with an accessible name. | `value`, `label`, `level` (`ok`, `relevant`, `critical`) | `ok` is the accent; the other two use warning and critical, like the storage alerts. The fill does not animate. |
 | `Sparkline` | A small inline-SVG line of the last minutes. | `values`, `min`, `max`, `label` | An image with a text alternative. Fewer than two values: the text "Noch kein Verlauf". It is redrawn only when new data arrives. |
-| `FoldCard` | A card that is closed at first: a native `details` whose `summary` holds the heading. For details few people need (Fähigkeiten and Host on the page Hardware). | `id`, `title`, `aside`, `children` | A named region also while it is closed; `aside` is seen in both states. |
+| `FoldCard` | A card that is closed at first: a native `details` whose `summary` holds the heading. For details few people need (Diagnose on the page Hardware). | `id`, `title`, `aside`, `children` | A named region also while it is closed; `aside` is seen in both states. |
 | `Switch` | One setting that is on or off (the update notice). | `checked`, `label`, `disabled`, `onchange`, `testid` | A native checkbox with `role="switch"`, its visible label, and the word "Ein" or "Aus" beside the track. It shows the stored value until the new one has arrived. |
 | `StepList` | The steps of a running task (the update). | `label`, `steps` (`id`, `text`), `current` | An ordered list; the current step has `aria-current="step"`; the state of each step is a word. No spinner and no estimate. |
 | `KeyValueList` | Label and value pairs as a definition list; with `lined`, one line between rows; with `aligned`, the values start at one left edge. | `items` (`label`, `value`, `note`, `mono`, `placeholder`, `title`, `testid`, `badge`, `truncate`, `link`), `lined`, `aligned` | Never collapses (see [Layout rules](#layout-rules-and-breakpoints)). `null` shows a neutral placeholder. `truncate` cuts to one line with the full text in `title`. |
-| `HostCard` | The closed card "Host" on the page Hardware (G8.2): what the host inventory found (`GET /api/v1/host`), in plain words, one `KeyValueList` row per kind and the open ports in a `details` list. Read only. | none | Loads on its own: `role="status"` while it reads, `role="alert"` with "Angaben zum Host neu laden" when the read fails; a kind that could not be read says "Nicht lesbar", never "Keine gefunden". See [Host card](#host-card-on-the-gerät-page-g82). |
+| `DiagnosisCard` | The closed card "Diagnose" on the page Hardware: the capability checks and what the host inventory found (`GET /api/v1/host`), in framed parts with a tinted head (Prüfungen, Netzwerk und System, Software, a table of the open ports). Its head says how many checks are ok and how many ports are open. Read only. | `capabilities`, `matchedBy` | The inventory loads on its own: `role="status"` while it reads, `role="alert"` with "Angaben zum Host neu laden" when the read fails; a kind that could not be read says "Nicht lesbar", never "Keine gefunden". See [Diagnosis card](#diagnosis-card-on-the-hardware-page). |
 | `ConnectionIndicator` | A small pill at the top right of Dashboard. | `state` | `live`, `connecting`, `reconnecting`, `stale`, `paused`, each with its own text. Not a live region. |
 | `CopyButton` | A small button beside an address that copies it (page Netzwerk, D-C132). | `value`, `testid` | Says "Kopiert" after a copy; when the browser refuses, it stays "Kopieren". Named "<value> kopieren". |
 | `EmptyState` | A state without data: loading, error, or "nothing found". | `icon`, `tone`, `title`, `description`, `compact`, `role` | Full size on a page, `compact` inside a card. Only an error state gets `role="alert"`. |
@@ -512,7 +512,7 @@ Every power scenario of the development scenario mode renders in jsdom without a
 
 Since TR1b-1 every action that changes something on the device needs the administration mode (ADR 0014 S3; the service actions, restart and shutdown, the Oarfish update and its second confirmation). `lib/adminState.svelte.ts` holds whether it is open and until when (from the session status and the answers of `/api/v1/admin`), `lib/admin.svelte.ts` opens and ends it and has the one rule of an action: `withAdmin(run, refused)` runs the action at once when the mode is open; otherwise `AdminDialog` asks for the password once and the action goes on; when the service says the mode ended on the way (`admin_required`), the dialog opens once more and the action is sent again. A cancelled dialog sends nothing. The page never sees a grant: the service keeps it in the memory of the session.
 
-- **The header.** `AdminBar` in the header column, above the navigation, while the mode is open: "Administrationsmodus, noch 12 Min." and the button "Administrationsmodus beenden". The counter follows the service's estimate and closes at its end; the broker's deadline is the one that counts.
+- **The header.** `AdminBar` in the header column, above the navigation, while the mode is open: "Admin · 12 Min." and the button "Beenden" (accessible name "Administrationsmodus beenden"). The counter follows the service's estimate and closes at its end; the broker's deadline is the one that counts.
 - **The dialog.** A native modal dialog (`showModal()`; the same rules as the dialog of restart and shutdown: the focus goes to the title, back to the element that was focused on closing; Escape, "Abbrechen" and the browser's cancel close it while no request runs). Title "Administrationsmodus öffnen", a sentence that says what the mode is and that it lasts 15 minutes and is not extended by use, one labelled `input type="password"` (`autocomplete="current-password"`) with its help text, "Abbrechen" and "Öffnen". The password is only in the input element and in the one request; the code reads it from the element and clears it on close, on every error and on success. No variable, store, log, fixture or URL holds it.
 - **Errors.** One sentence in the dialog as an alert, the field cleared and focused, marked invalid: a wrong password, a wait ("Zu viele Versuche. Versuchen Sie es in … erneut."), too many sessions with the mode open, the broker not reachable, an internal error, no mode in this build, two different passwords (account and administration), too many attempts at the broker (the last two also on the account page's password form) (`lib/adminErrors.ts`, own sentences in both languages). On the pages, a refusal `admin_required` after the second try uses the sentence of the page's route.
 - **Tests.** `lib/admin.test.ts` (the state, the two requests, the rule of an action), `components/Admin.test.ts` (the header, the dialog with focus, cancel, errors, no password kept), and the scenarios `power-admin-closed` and `admin-dialog` of the development mode. Checked in jsdom only, with a stand-in for `showModal`; not in a real browser, with a screen reader, in forced colours or on a device.
@@ -557,21 +557,21 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 
 - **First card, three columns:** the profile with the support status, one sentence and the limitations as short marks; the hardware (model, SoC, installed memory, boot medium, CPU temperature); the operating system (system, adapter, kernel, architecture, uptime).
 - **"Auslastung jetzt":** two tiles, CPU (percent, load over 1, 5 and 15 minutes) and Arbeitsspeicher (used of total, available, swap).
-- **Closed at first** (`FoldCard`): Fähigkeiten, whose head says how many are there, with the technical source of each, and Host. Then the plugin sections.
+- **Closed at first** (`FoldCard`): Diagnose (`DiagnosisCard`). Then the plugin sections.
 - The page has no button besides "Erneut laden" after a failed read.
 
 Tests: `pages/Device.test.ts`.
 
-### Host card on the Gerät page (G8.2)
+### Diagnosis card on the Hardware page
 
-`components/HostCard.svelte`, the last card of the core on the page Hardware, a `FoldCard` that is closed at first (ADR 0015 P10 H1, H2; amendment A4). It reads `GET /api/v1/host` once when the page opens, apart from the device information, so the rest of the page neither waits for it nor fails with it. **Read only:** no button that changes anything; the only button is the reload after an error.
+`components/DiagnosisCard.svelte`, the last card of the core on the page Hardware, a `FoldCard` that is closed at first. It holds the capability checks of the detection (name, source, and the reason where one is not available) and the host inventory (ADR 0015 P10 H1, H2; amendment A4). The inventory is read once from `GET /api/v1/host` when the page opens, apart from the device information, so the rest of the page neither waits for it nor fails with it. **Read only:** no button that changes anything; the only button is the reload after an error.
 
-- **Rows** (`lib/host.ts`, `hostRows`), in this order: Netzwerkverwaltung, Namensauflösung, Firewall, Standardroute, Virtuelle Netzwerkschnittstellen, Offene Ports, Kernel-Funktionen, Container-Engines, Andere Verwaltungsprogramme; Dienste and Pakete only when the software table names something (in G8.2 it is empty, so they are not shown). A tool is named with "aktiv" or "nicht aktiv"; a port as "22/TCP: alle Adressen, System". No address, host name or user name is shown: a port has a scope ("nur dieses Gerät", "alle Adressen", "eine Adresse") and an owner ("System", "Oarfish", "anderes Programm").
+- **Rows** (`lib/host.ts`, `hostRows`), in this order: Netzwerkverwaltung, Namensauflösung, Firewall, Standardroute, Virtuelle Netzwerkschnittstellen, Offene Ports, Kernel-Funktionen, Container-Engines, Andere Verwaltungsprogramme; Dienste and Pakete only when the software table names something (in G8.2 it is empty, so they are not shown). A tool is named with "aktiv" or "nicht aktiv"; a port as one table row (Port, Erreichbar von, Programm), the same port over IPv4 and IPv6 once. No address, host name or user name is shown: a port has a scope ("nur dieses Gerät", "alle Adressen", "eine Adresse") and an owner ("System", "Oarfish", "anderes Programm").
 - **Unknown is not none.** A kind the core could not read shows "Nicht lesbar"; "Keine gefunden" only when it was read and nothing was there.
 - **Bound.** At most 64 facts per kind; when the core cut a list, the card says "Es gibt mehr Einträge, als hier gezeigt werden."
 - **Texts.** The labels and states are in the table below (`host…` keys); the words of the inventory (`hostField.*`, `hostBackend.*`, `hostFirewall.*`, `hostManager.*`, `hostResolver.*`, `hostIf.*`, `hostFeature.*`, `hostState.*`, `hostScope.*`, `hostOwner.*`) are in the API group, with the same keys in both languages.
 
-| State | What the user sees | Test (`components/HostCard.test.ts`) |
+| State | What the user sees | Test (`components/DiagnosisCard.test.ts`) |
 |---|---|---|
 | Loading | "Die Angaben zum Host werden gelesen …" (`role="status"`). | "shows a loading state, then the facts in plain words" |
 | Facts | The rows above; the ports in "Ports anzeigen". | the same |
@@ -580,7 +580,7 @@ Tests: `pages/Device.test.ts`.
 | Cut list | The sentence about more entries. | "says when a kind has more entries than shown" |
 | English | The same rows in English. | "speaks English with the same rows" |
 
-**Accessibility of the card.** A named `section` (`h2` "Host"), a definition list, the ports as a native list inside a native `details`; every state is text; no colour carries meaning; the card reflows with the others (checked in jsdom only, not in a real browser or with a screen reader).
+**Accessibility of the card.** A named `section` (`h2` "Diagnose") with named parts (`h3`), lists, a definition list and a native table for the ports; every state is text; no colour carries meaning; the card reflows with the others (checked in jsdom only, not in a real browser or with a screen reader).
 
 ### Storage page (task ST1)
 
@@ -1130,17 +1130,23 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `deviceError` | Die Hardwareinformationen konnten nicht geladen werden. | The hardware information could not be loaded. |
 | `deviceErrorHint` | Prüfen Sie, ob Oarfish auf der Hardware läuft, und laden Sie die Seite noch einmal. | Check that Oarfish is running on the hardware, then reload the page. |
 | `deviceReload` | Erneut laden | Reload |
-| `hostHeading` | Host | Host |
+| `diagHeading` | Diagnose | Diagnostics |
+| `diagChecks` | {available} von {total} Prüfungen ok | {available} of {total} checks ok |
+| `diagPorts` | Ports offen: {count} | Open ports: {count} |
+| `diagChecksHeading` | Prüfungen | Checks |
+| `diagSystemHeading` | Netzwerk und System | Network and system |
+| `diagSoftwareHeading` | Software | Software |
+| `diagPort` | Port | Port |
+| `diagScope` | Erreichbar von | Reachable from |
+| `diagOwner` | Programm | Program |
 | `hostLoading` | Die Angaben zum Host werden gelesen … | Reading the host information … |
 | `hostError` | Die Angaben zum Host konnten nicht geladen werden. | The host information could not be loaded. |
 | `hostReload` | Angaben zum Host neu laden | Reload the host information |
 | `hostUnknown` | Nicht lesbar | Could not be read |
 | `hostNone` | Keine gefunden | None found |
 | `hostTruncated` | Es gibt mehr Einträge, als hier gezeigt werden. | There are more entries than shown here. |
-| `hostPortsDetails` | Ports anzeigen | Show ports |
 | `hostNamed` | {name} ({state}) | {name} ({state}) |
 | `hostIface` | {name} ({kind}) | {name} ({kind}) |
-| `hostPort` | {port}/{protocol}: {scope}, {owner} | {port}/{protocol}: {scope}, {owner} |
 | `hostPortsCount` | {count} offen | {count} open |
 | `hostRouteVia` | {family} über {iface} | {family} through {iface} |
 | `hostRouteNone` | {family}: keine | {family}: none |
@@ -1167,8 +1173,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `limitationsHeading` | Bekannte Einschränkungen | Known limitations |
 | `fieldCpuTemp` | Temperatur | Temperature |
 | `fieldBootMedium` | Bootmedium | Boot medium |
-| `capabilitiesHeading` | Fähigkeiten | Capabilities |
-| `capCount` | {available} von {total} verfügbar | {available} of {total} available |
 | `capAvailable` | Verfügbar | Available |
 | `capUnavailable` | Nicht verfügbar | Not available |
 | `tier.verified` | Verifiziert | Verified |
@@ -1545,8 +1549,9 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pwrWait.other` | Eine weitere Aktion wartet. | Another action is waiting. |
 | `pwrWorking` | Wird gesendet … | Sending … |
 | `adminBarLabel` | Administrationsmodus | Administration mode |
-| `adminHeader` | Administrationsmodus, noch {min} Min. | Administration mode, {min} min. left |
+| `adminHeader` | Admin · {min} Min. | Admin · {min} min. |
 | `adminEnd` | Administrationsmodus beenden | End administration mode |
+| `adminEndShort` | Beenden | End |
 | `adminDialogTitle` | Administrationsmodus öffnen | Open the administration mode |
 | `adminDialogBody` | Diese Aktion ändert etwas an der Hardware. Dafür öffnen Sie den Administrationsmodus mit Ihrem Passwort. Er gilt 15 Minuten und wird durch Benutzung nicht verlängert. | This action changes something on the hardware. For it, you open the administration mode with your password. It lasts 15 minutes and is not extended by use. |
 | `adminPasswordLabel` | Passwort | Password |
