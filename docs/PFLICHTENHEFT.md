@@ -2,7 +2,7 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.25
+- Dokumentversion: 0.4.26
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
 - Stand: 24. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
@@ -700,6 +700,8 @@ Der Installationsdialog zeigt mindestens:
 6. Deinstallations- und Recovery-Verhalten.
 7. Was das Host-Inventar gefunden hat: eine vorhandene Installation, andere Anbieter derselben Funktion, Firewall und Netzwerkverwaltung (D-C121).
 
+Der Dialog nennt zuerst in einfachen Sätzen, was das Plugin darf, nach einem Update nur das Neue. Änderungen an Paketen, Diensten oder am Netzwerk stehen immer in diesem ersten Teil. Die übrigen Angaben stehen im selben Dialog unter „Details“, das zunächst geschlossen ist (D-C154). Wartet ein Plugin auf eine Bestätigung, sagen das auch seine Seite und seine Abschnitte und führen zum Dialog.
+
 Beim Plugin Tailscale zeigt der Installationsdialog zusätzlich die mitinstallierte Abhängigkeit `iptables`, falls sie fehlt, den Dienst, der sofort gestartet wird, das Hochladen von Protokollen an den Hersteller und die weiteren Wirkungen des Dienstes auf das Gerät (ADR 0016 T8, D-C129).
 
 Wie Plugins sich einfügen, verhalten und aussehen, regelt der Plugin-Vertrag `docs/PLUGIN_CONTRACT.md` mit eigener Version (D-C121).
@@ -1362,3 +1364,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.23 | 24. Dezember 2026 | Entscheidung zu Apps und eigenen Containern (D-C147, ADR 0023): Abschnitt 4.1 und 4.3, 6.9 (neu ORB-CNT-012 bis -017), 12.3 (neu AT-032 und AT-033), 14.2 (G10); Kopfzeile: Dokumentversion. Die Version 0.4.22 gehört zur Entscheidung D-C146. Nichts davon ist umgesetzt. |
 | 0.4.24 | 24. Dezember 2026 | Entscheidung zum zweiten Faktor (D-C148, ADR 0024 vorgeschlagen): Abschnitt 4.1, 6.11 (neu ORB-AUTH-004 und -005), 12.3 (AT-034), 16 (Punkt 25); Kopfzeile: Dokumentversion. |
 | 0.4.25 | 24. Dezember 2026 | Entscheidung zum Benutzer der Hardware (D-C149, ADR 0021 angenommen): Abschnitt 4.1; 6.1, neu ORB-ONB-007; 6.11, neu ORB-AUTH-006; Kopfzeile: Dokumentversion. Die Versionen 0.4.23 und 0.4.24 gehören zu anderen offenen Änderungen. Nichts davon ist auf einem Gerät verifiziert. |
+| 0.4.26 | 24. Dezember 2026 | Abschnitt 7.3: Bestätigungsdialog kurz, Einzelheiten unter „Details“; Hinweis auf der Seite des Plugins (D-C154). Nichts davon ist auf einem Gerät verifiziert. |

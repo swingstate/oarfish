@@ -1,5 +1,6 @@
 <script lang="ts">
   import Card from '../../Card.svelte';
+  import ApprovalNotice from './ApprovalNotice.svelte';
   import HostControl from './HostControl.svelte';
   import HostPackage from './HostPackage.svelte';
   import HostUse from './HostUse.svelte';
@@ -46,6 +47,7 @@
 {/snippet}
 
 {#if bare}
+  <ApprovalNotice {plugin} onapproved={() => (software += 1)} />
   <div class="bare" data-testid="plg-frame-{plugin.id}-{c.point}">
     <Card id="plg-{plugin.id}-state" {title} icon="puzzle">
       {@render view(3)}
@@ -58,6 +60,7 @@
   </div>
 {:else}
   <Card id="plg-{plugin.id}-{c.point.replace('.', '-')}" {title} icon="puzzle" wide={!card} sub={fmt('plgFrameLine', { name: pluginName(plugin) })} data-testid="plg-frame-{plugin.id}-{c.point}">
+    {#if !card}<ApprovalNotice {plugin} onapproved={() => (software += 1)} />{/if}
     {@render view(3)}
     {@render host()}
   </Card>
