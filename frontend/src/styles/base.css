@@ -72,6 +72,12 @@ code {
   outline: var(--focus-ring-width) solid var(--color-focus-ring);
   outline-offset: var(--focus-ring-offset);
 }
+/* Headings only get the focus from a script (after a page change or a new state),
+   so that a screen reader reads them. They are not controls and show no frame. */
+:is(h1, h2, h3, h4):focus-visible {
+  outline: none;
+}
+
 
 button {
   min-width: var(--target-min);
