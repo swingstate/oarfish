@@ -1184,6 +1184,8 @@ export const deUi = {
   appsAll: 'Alle',
   appsAdd: 'App hinzufügen',
   appsExcalidraw: 'Zeichenbrett im Browser.',
+  appsUptimeKuma: 'Überwacht Webseiten und Dienste. Beim ersten Öffnen legst du ein Konto an.',
+  appsConfirmRemoveKept: '{name} entfernen? Die Daten bleiben und sind nach erneutem Hinzufügen wieder da.',
   appsPort: 'Port',
   appsOpenNetwork: 'Im Heimnetz ohne Anmeldung erreichbar.',
   appsAddConfirm: 'Hinzufügen',

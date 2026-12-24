@@ -80,7 +80,8 @@ test('adds an app and follows it to its end', async () => {
   expect((await screen.findByTestId('apps-open')).getAttribute('href')).toContain(':8080/');
   expect(sent).toEqual([{ id: 'containers', engine: 'podman', step: 'deploy', template: 'excalidraw', port: 8080 }]);
   expect(screen.getByTestId('apps-remove')).toBeTruthy();
-  expect(screen.queryByTestId('apps-add')).toBeNull();
+  // Uptime Kuma is still to add.
+  expect(screen.getByTestId('apps-add')).toBeTruthy();
 });
 
 test('offers no new app while the permission is missing', async () => {

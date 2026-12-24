@@ -306,3 +306,11 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 - **Remove** takes only a container that carries the template label and Oarfish's name, with its anonymous volumes. The image stays.
 - **An update** adds the capability: the plugin then waits for approval and runs with the granted ones; the page Apps stays and asks for it.
 - **Fixed with it.** The worker of catalogue 13 did not carry `containers.engine_use`: "Docker verwenden" failed in v0.1.0-alpha.30. The device test of A6 had not covered this path. A test now holds that every container operation is carried.
+
+## Amendment A9 (G10.3): Uptime Kuma and app data
+
+- **Template.** Uptime Kuma, the official image `2-slim` by the digest of its multi-architecture index, port 3001 inside, 256 MB. No new broker operation; the template id joins the closed list.
+- **Data.** An app that keeps data gets a named volume `oarfish-<template>` of the engine's user, not the folder `<home>/data/<template>` of C6: Podman sets the ownership inside the user namespace itself. Removing the app keeps the volume; adding it again uses it. Deleting the data is not built.
+- **First account.** The app asks for its account at the first visit; until then anyone in the home network can create it. The dialog says that an account is created at the first visit.
+- **Measured (without memory limit, before setup).** Raspberry Pi Zero 2 W: download 120 s, answers after 30 s, about 125 MB resident, 150 MB left available. Pi 5: download 34 s, answers after 5 s, about 160 MB resident.
+- **Device test (class D, worker with the unit properties, Ubuntu 26.04 on a Pi 5).** Add, list, remove, add again: the data written before is still there, 106 MB of 256 MB in use. Not run on the Pi Zero (its memory limits are off).

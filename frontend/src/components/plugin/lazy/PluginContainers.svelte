@@ -84,9 +84,16 @@
     rows.filter((r) => (only === '' || r.engine === only) && `${r.row.name} ${r.row.image}`.toLowerCase().includes(filter.trim().toLowerCase())),
   );
 
-  const templates: Record<string, string> = { excalidraw: 'Excalidraw' };
+  // The templates the broker accepts, with whether the app keeps data.
+  const templates = {
+    excalidraw: { name: 'Excalidraw', text: 'appsExcalidraw', data: false },
+    'uptime-kuma': { name: 'Uptime Kuma', text: 'appsUptimeKuma', data: true },
+  } as const;
+  type TemplateId = keyof typeof templates;
+  const known = (id: string | undefined): TemplateId | null => (id && Object.hasOwn(templates, id) ? (id as TemplateId) : null);
+  let chosen = $state<TemplateId>('excalidraw');
   const canAdd = $derived(engines.some((e) => e.engine === 'podman' && e.usable && !e.code));
-  const exists = $derived(rows.some((r) => r.row.template === 'excalidraw'));
+  const missing = $derived((Object.keys(templates) as TemplateId[]).filter((id) => !rows.some((r) => r.row.template === id)));
   // The first port of the accepted ones that no listed app uses.
   const freePort = $derived(Array.from({ length: 20 }, (_, i) => 8080 + i).find((p) => !rows.some((r) => r.row.port === p)) ?? 8080);
   const portValid = $derived(adding !== null && Number.isInteger(adding) && adding >= 8080 && adding <= 8099);
@@ -106,7 +113,7 @@
   function deployError(code: string): string {
     if (code === 'host_port_in_use') return t.appsPortInUse;
     if (code === 'already_in_state') return t.appsExists;
-    return has('hostErr.' + code) ? fmt('hostErr.' + code, { object: templates.excalidraw }) : t[pluginErrorKey(code)];
+    return has('hostErr.' + code) ? fmt('hostErr.' + code, { object: templates[chosen].name }) : t[pluginErrorKey(code)];
   }
 
   async function add(): Promise<void> {
@@ -115,7 +122,7 @@
     busy = true;
     error = null;
     const r = await withAdmin(
-      () => deployApp(plugin.id, 'excalidraw', port),
+      () => deployApp(plugin.id, chosen, port),
       (x) => !x.ok && x.code === 'admin_required',
     );
     busy = false;
@@ -223,8 +230,8 @@
           </div>
         {/if}
         <input type="search" bind:value={filter} placeholder={t.appsFilter} aria-label={t.appsFilter} />
-        {#if list?.deploy && canAdd && !exists}
-          <button type="button" class="primary" disabled={busy || phase !== null} onclick={() => (adding = freePort)} data-testid="apps-add">{t.appsAdd}</button>
+        {#if list?.deploy && canAdd && missing.length > 0}
+          <button type="button" class="primary" disabled={busy || phase !== null} onclick={() => ((chosen = missing[0]), (adding = freePort))} data-testid="apps-add">{t.appsAdd}</button>
         {/if}
       </div>
     {/if}
@@ -310,7 +317,12 @@
 
 {#if adding !== null}
   <Dialog id="apps-add-{plugin.id}" title={t.appsAdd} {busy} onclose={() => (adding = null)}>
-    <p><strong>Excalidraw</strong>: {t.appsExcalidraw}</p>
+    <fieldset>
+      <legend class="secondary">{t.appsTotal}</legend>
+      {#each missing as id (id)}
+        <label><input type="radio" bind:group={chosen} value={id} data-testid="apps-template-{id}" /> <strong>{templates[id].name}</strong>: {t[templates[id].text]}</label>
+      {/each}
+    </fieldset>
     <label>{t.appsPort} <input type="number" min="8080" max="8099" bind:value={adding} data-testid="apps-port" /></label>
     <p class="secondary">{t.appsOpenNetwork}</p>
     <p class="secondary">{t.plgDialogAdmin}</p>
@@ -323,7 +335,8 @@
 
 {#if removing}
   <Dialog id="apps-remove-{plugin.id}" title={t.appsRemove} {busy} onclose={() => (removing = null)}>
-    <p>{fmt('appsConfirmRemove', { name: templates[removing.template ?? ''] ?? removing.name })}</p>
+    {@const id = known(removing.template)}
+    <p>{fmt(id && templates[id].data ? 'appsConfirmRemoveKept' : 'appsConfirmRemove', { name: id ? templates[id].name : removing.name })}</p>
     <p class="secondary">{t.plgDialogAdmin}</p>
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void remove()} data-testid="apps-remove-confirm">{t.appsRemove}</button>
@@ -440,6 +453,14 @@
 
   .image {
     overflow-wrap: anywhere;
+  }
+
+  fieldset {
+    display: grid;
+    gap: var(--space-2);
+    border: 0;
+    margin: 0;
+    padding: 0;
   }
 
   .secondary {

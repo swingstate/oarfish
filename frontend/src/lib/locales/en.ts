@@ -1172,6 +1172,8 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   appsAll: 'All',
   appsAdd: 'Add app',
   appsExcalidraw: 'A whiteboard in the browser.',
+  appsUptimeKuma: 'Watches websites and services. You create an account when you first open it.',
+  appsConfirmRemoveKept: 'Remove {name}? Its data stays and is back when you add it again.',
   appsPort: 'Port',
   appsOpenNetwork: 'Reachable in the home network without a sign-in.',
   appsAddConfirm: 'Add',
