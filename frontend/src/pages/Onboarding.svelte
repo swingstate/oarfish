@@ -5,6 +5,7 @@
   import KeyValueList from '../components/KeyValueList.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import StepLine from '../components/StepLine.svelte';
+  import UserChoice from '../components/UserChoice.svelte';
   import { fetchDevice, type Device } from '../lib/device';
   import { has, msg, t } from '../lib/i18n';
   import { fetchMetrics } from '../lib/metrics';
@@ -14,9 +15,10 @@
   import { fetchSettings, lanUrl, type SettingsView } from '../lib/settings';
   import { tierTone } from '../lib/ui';
 
-  // Steps 2 to 5 of the first start (ORB-ONB-001). Step 1 is the page Setup.
-  // Everything here only reads, except the device name, which the person can
-  // change (ORB-ONB-006, ONB2); nothing is installed or switched.
+  // Steps 2 to 6 of the first start (ORB-ONB-001). Step 1 is the page Setup.
+  // Everything here only reads, except the user of the hardware (ORB-ONB-007)
+  // and the device name (ORB-ONB-006, ONB2), which the person can choose and
+  // change; nothing is installed or switched.
   let { onLeave }: { onLeave: () => void } = $props();
 
   /** undefined while loading, null when it could not be read. */
@@ -27,7 +29,7 @@
 
   let step = $state(1);
   const names = $derived(onboardingSteps());
-  const title = $derived(step === 4 ? t.onbDoneTitle : names[step]!);
+  const title = $derived(step === 5 ? t.onbDoneTitle : names[step]!);
   // The plugins that fit this device; an unavailable one is not offered here.
   const fitting = $derived(overview?.plugins.filter((p) => p.state !== 'unavailable') ?? []);
 
@@ -36,7 +38,7 @@
     requestRouteFocus();
     step = to;
     // A name that waits: its seconds left are the service's, not those of the first visit.
-    if (to === 2 && settings?.pending?.kind === 'hostname') readSettings();
+    if (to === 3 && settings?.pending?.kind === 'hostname') readSettings();
   }
 
   function readSettings(): void {
@@ -73,6 +75,8 @@
   {/key}
   <div class="stack">
     {#if step === 1}
+      <UserChoice />
+    {:else if step === 2}
       {#if settings}
         {#if settings.lan === 'off'}
           <p data-testid="onb-access">{t.onbLanOff}</p>
@@ -92,7 +96,7 @@
         {@render pending(settings)}
       {/if}
       <p><a href="#/settings">{t.onbSettingsLink}</a></p>
-    {:else if step === 2}
+    {:else if step === 3}
       {#if settings?.hostname}
         <DeviceName view={{ ...settings, hostname: settings.hostname }} onview={(v) => (settings = v)} onreload={readSettings} />
       {:else}
@@ -114,7 +118,7 @@
         {@render pending(device)}
       {/if}
       <p><a href="#/hardware">{t.onbHardwareLink}</a></p>
-    {:else if step === 3}
+    {:else if step === 4}
       {#if overview}
         {#if overview.system === 'disabled'}
           <p role="alert">{t.plgDisabled}</p>
@@ -139,7 +143,7 @@
     {/if}
 
     <div class="actions">
-      {#if step === 4}
+      {#if step === 5}
         <button type="button" class="primary" onclick={onLeave}>{t.onbToDashboard}</button>
       {:else}
         <button type="button" class="skip" onclick={onLeave}>{t.onbSkip}</button>

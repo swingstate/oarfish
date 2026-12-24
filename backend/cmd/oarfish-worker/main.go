@@ -38,8 +38,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 15
-	workerVersion    = "worker-15"
+	catalogueVersion = 16
+	workerVersion    = "worker-16"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -75,10 +75,10 @@ const (
 
 // members are the names a request file may carry.
 var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "deploy",
-	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares"}
+	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account"}
 
 var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
@@ -100,6 +100,8 @@ var operations = map[string]string{"worker.probe": "hostread", "host.probe": "ho
 	opStorageFormat: classStorage, opStorageArrayCreate: classStorage, opStorageArrayAdd: classStorage, opStorageArrayRemove: classStorage,
 	opStorageToolInstall: classStorageTools,
 	opSharesAdd:          classShares, opSharesRemove: classShares, opSharesMount: classShares, opSharesUnmount: classShares,
+	opAccountUsers: classAccountKeys, opAccountLink: classAccountKeys, opAccountCreate: classAccounts,
+	opAccountKeys: classAccountKeys, opAccountKeyAdd: classAccountKeys, opAccountKeyRemove: classAccountKeys,
 	// The containers: by the engine of the request, one of two classes.
 	opContainersList: classContainers, opContainersStart: classContainers, opContainersStop: classContainers,
 	opContainersRestart: classContainers, opContainersUse: classContainersRoot,
@@ -169,6 +171,9 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case opSharesAdd, opSharesRemove, opSharesMount, opSharesUnmount:
 		refusal := sharesFrom().change(req.Op, *req.Share)
 		res.Refusal = &refusal
+	case opAccountUsers, opAccountLink, opAccountCreate, opAccountKeys, opAccountKeyAdd, opAccountKeyRemove:
+		refusal, facts := accountsHost.change(req.Op, *req.Account)
+		res.Refusal, res.Account = &refusal, facts
 	case opStorageDrives:
 		list := storageFrom().look(nil)
 		res.Refusal, res.Storage = &none, &list
@@ -306,6 +311,8 @@ type request struct {
 	// the operations of files.
 	Share  *shareRequest `json:"share,omitempty"`
 	Shares []string      `json:"shares,omitempty"`
+	// Account: the operations on the user of the hardware (ADR 0021).
+	Account *accountRequest `json:"account,omitempty"`
 }
 
 // result is the file of the worker. The members are fixed per operation:
@@ -332,6 +339,7 @@ type result struct {
 	Health           *[]driveHealth   `json:"health,omitempty"`
 	Made             *storageMade     `json:"made,omitempty"`
 	Containers       *containerList   `json:"containers,omitempty"`
+	Account          *accountResult   `json:"account,omitempty"`
 }
 
 var errNoRequest = errors.New("no request")
@@ -419,6 +427,8 @@ func readRequest(path, cid string) (request, time.Time, error) {
 	named := r.Op == opHostnameSet || r.Op == opHostnameRevert
 	switch {
 	case (r.Share != nil) != strings.HasPrefix(r.Op, "shares."), r.Share != nil && !r.Share.valid():
+		return request{}, time.Time{}, errNoRequest
+	case (r.Account != nil) != isAccountOp(r.Op), r.Account != nil && !r.Account.valid(r.Op):
 		return request{}, time.Time{}, errNoRequest
 	case r.Shares != nil && !strings.HasPrefix(r.Op, "files."):
 		return request{}, time.Time{}, errNoRequest

@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 15,
+  "catalogue_version": 16,
   "operations": [
     {
       "name": "worker.probe",
@@ -524,6 +524,62 @@
       "version": 1,
       "class": "containers",
       "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "account.linked",
+      "version": 1,
+      "class": "broker",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "account.users",
+      "version": 1,
+      "class": "account-keys",
+      "risk": "L",
+      "proof": "admin"
+    },
+    {
+      "name": "account.link",
+      "version": 1,
+      "class": "account-keys",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "account.create",
+      "version": 1,
+      "class": "accounts",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "account.unlink",
+      "version": 1,
+      "class": "broker",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "account.keys",
+      "version": 1,
+      "class": "account-keys",
+      "risk": "L",
+      "proof": "admin"
+    },
+    {
+      "name": "account.key_add",
+      "version": 1,
+      "class": "account-keys",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "account.key_remove",
+      "version": 1,
+      "class": "account-keys",
+      "risk": "H",
       "proof": "admin"
     }
   ]

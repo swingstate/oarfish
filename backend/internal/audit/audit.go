@@ -173,6 +173,14 @@ const (
 	ShareMounted   Action = "share_mounted"
 	ShareUnmounted Action = "share_unmounted"
 	ShareFailed    Action = "share_failed"
+	// The user of the hardware (ADR 0021), target account: never a name, a key
+	// or its comment. account_user_failed is aggregated.
+	AccountUserLinked   Action = "account_user_linked"
+	AccountUserCreated  Action = "account_user_created"
+	AccountUserUnlinked Action = "account_user_unlinked"
+	SSHKeyAdded         Action = "ssh_key_added"
+	SSHKeyRemoved       Action = "ssh_key_removed"
+	AccountUserFailed   Action = "account_user_failed"
 )
 
 // Target is what the action was about. The set is closed.
@@ -382,6 +390,21 @@ func ShareResult(code string) Result {
 	return StorageResult(code)
 }
 
+// accountResults are the results that only the user of the hardware has.
+var accountResults = map[Result]bool{"password_required": true, "account_name_invalid": true, "account_name_taken": true, "account_user_unknown": true,
+	"account_linked": true, "account_not_linked": true, "account_create_failed": true, "account_home_unsafe": true, "account_key_invalid": true,
+	"account_key_weak": true, "account_keys_changed": true, "account_keys_full": true, "account_key_unknown": true, "account_ssh_unsupported": true,
+	"account_failed": true}
+
+// AccountResult maps the code an operation on the user ended with to a result.
+func AccountResult(code string) Result {
+	switch r := Result(code); {
+	case accountResults[r], r == WrongPassword, r == OpenRateLimited:
+		return r
+	}
+	return StorageResult(code)
+}
+
 // filesResults are the results that only files has.
 var filesResults = map[Result]bool{FilesRootUnknown: true, FilesRootMissing: true, FilesPathInvalid: true, FilesBlocked: true,
 	FilesNotFound: true, FilesNotADirectory: true, FilesNotAFile: true, FilesNotText: true, FilesTooLarge: true,
@@ -538,8 +561,9 @@ var (
 		FilesCreated: true, FilesRenamed: true, FilesMoved: true, FilesCopied: true, FilesDeleted: true, FilesRestored: true, FilesUploaded: true, FilesSaved: true, FilesModeChanged: true, FilesCancelled: true,
 		StorageMounted: true, StorageUnmounted: true, StorageFormatted: true, StorageArrayCreated: true, StorageArrayExtended: true,
 		StorageArrayRemoved: true, StorageToolInstalled: true, StorageFailed: true,
-		ShareAdded: true, ShareRemoved: true, ShareMounted: true, ShareUnmounted: true, ShareFailed: true}
-	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, ShareFailed: true}
+		ShareAdded: true, ShareRemoved: true, ShareMounted: true, ShareUnmounted: true, ShareFailed: true,
+		AccountUserLinked: true, AccountUserCreated: true, AccountUserUnlinked: true, SSHKeyAdded: true, SSHKeyRemoved: true, AccountUserFailed: true}
+	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, ShareFailed: true, AccountUserFailed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true, TargetAccount: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
 		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true, TargetStorage: true,
