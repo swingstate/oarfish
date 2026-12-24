@@ -2,6 +2,7 @@
 // in a request body, never in an address, and the position of the two panes is
 // kept in memory only: a reload shows the folders again. Names and content come
 // from the hardware and are text, never markup. Nothing here throws.
+import { forgetUserLink, loadUserLink, ownPlace } from './hardwareUser.svelte';
 import { startFolder } from './profile.svelte';
 import { waitText } from './authErrors';
 import { formatDateTime } from './format';
@@ -55,6 +56,8 @@ export function filesAvailable(): boolean {
 
 export async function loadFilesAvailable(fetchFn: typeof fetch = fetch): Promise<void> {
   const r = await getJSON('/api/v1/files', fetchFn);
+  // The start folder "own" needs the name of the linked user first.
+  if (startFolder() === 'own') await loadUserLink(fetchFn);
   available = r.ok && isObj(r.value) && r.value.available === true;
 }
 
@@ -62,15 +65,21 @@ export async function loadFilesAvailable(fetchFn: typeof fetch = fetch): Promise
 export function forgetFiles(): void {
   available = false;
   places = start();
+  forgetUserLink();
 }
 
 /** The position of a pane, kept while another page is shown. */
 // A pane that was never moved opens at the start folder of the account, if one is chosen.
 const moved = [false, false];
-export const placeOf = (pane: 0 | 1): Place => (!moved[pane] && places[pane].root === null && startFolder() !== '' ? { root: startFolder(), path: '' } : places[pane]);
+function startPlace(): Place {
+  if (startFolder() === 'own') return ownPlace() ?? { root: null, path: '' };
+  return { root: startFolder() || null, path: '' };
+}
+export const placeOf = (pane: 0 | 1): Place => (!moved[pane] && places[pane].root === null ? startPlace() : places[pane]);
 export function keepPlace(pane: 0 | 1, p: Place): void {
   // The first listing at the start folder is not a move.
-  moved[pane] ||= !(p.path === '' && p.root === (startFolder() || null));
+  const s = startPlace();
+  moved[pane] ||= !(p.path === s.path && p.root === s.root);
   places[pane] = p;
 }
 

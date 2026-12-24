@@ -93,6 +93,8 @@ type workerClass struct {
 	containers bool
 	// shares: the class of network shares (ADR 0020).
 	shares bool
+	// accounts: the two classes of the user of the hardware (ADR 0021).
+	accounts bool
 }
 
 var workerTable = []workerClass{
@@ -129,6 +131,8 @@ var workerTable = []workerClass{
 	// and to steer what runs there; nothing is created or installed by it.
 	// containers-deploy is containers with time and room for a download.
 	{name: classContainersDeploy, runtimeMax: "900", memoryMax: "512M", containers: true},
+	{name: classAccounts, runtimeMax: "60", accounts: true, memoryMax: "64M"},
+	{name: classAccountKeys, runtimeMax: "60", accounts: true, memoryMax: "64M"},
 	{name: classContainersRoot, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, exec: dockerProgram, memoryMax: "256M"},
 }
 
@@ -159,6 +163,9 @@ func workerArgv(c workerClass) []string {
 	}
 	if c.shares {
 		return sharesArgv(c)
+	}
+	if c.accounts {
+		return accountsArgv(c)
 	}
 	a := []string{
 		"--unit=" + workerUnit(c.name),
@@ -567,6 +574,8 @@ type workerResult struct {
 	Made    *storageMade     `json:"-"`
 	// containers.list only.
 	Containers *containerList `json:"-"`
+	// The operations on the user of the hardware.
+	Account *accountFacts `json:"-"`
 }
 
 const (
@@ -617,6 +626,8 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys = refusalKeys
 	case opStorageUnmount, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall:
 		keys = refusalKeys
+	case opAccountUsers, opAccountLink, opAccountCreate, opAccountKeys, opAccountKeyAdd, opAccountKeyRemove:
+		keys, limit = append(slices.Clone(refusalKeys), "account"), maxAccountOut
 	case opStorageMount, opStorageFormat, opStorageArrayCreate:
 		keys = append(slices.Clone(refusalKeys), "made")
 	}
@@ -631,6 +642,9 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	// when the worker refused nothing.
 	want := len(keys)
 	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan", opEnginePlan: "plan", opContainersList: "containers"}[op]
+	if isAccountOp(op) {
+		extra = "account"
+	}
 	if extra != "" && string(bytes.TrimSpace(m["refusal"])) != `"`+refusalNone+`"` {
 		want--
 		if _, has := m[extra]; has {
@@ -742,6 +756,18 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 			return workerResult{}, errResult
 		}
 		r.Refusal = *s
+	}
+	if isAccountOp(op) {
+		var s *string
+		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(accountRefusals, code(*s)) {
+			return workerResult{}, errResult
+		}
+		r.Refusal = *s
+		if raw, has := m["account"]; has {
+			if r.Account, err = decodeAccountFacts(op, raw); err != nil {
+				return workerResult{}, errResult
+			}
+		}
 	}
 	if isStorageOp(op) {
 		allowed := storageRefusals
@@ -882,6 +908,8 @@ type workerRequest struct {
 	Share *shareEntry `json:"share,omitempty"`
 	// The operations of files: the mounted shares the worker may enter.
 	Shares []string `json:"shares,omitempty"`
+	// The operations on the user of the hardware (ADR 0021).
+	Account *accountWork `json:"account,omitempty"`
 }
 
 func (b *broker) requestsDir() string { return filepath.Join(b.o.stateDir, requestsDirName) }
@@ -1213,7 +1241,7 @@ func (b *broker) awaitResult(req request, class workerClass, unit string) answer
 // there is none that counts.
 func (b *broker) awaitWorker(req request, class workerClass, unit string) (res workerResult, refusal code) {
 	wait := b.o.probeWait
-	if isControlOp(req.Op) || isHostnameOp(req.Op) || isStorageOp(req.Op) || isContainersOp(req.Op) || isShareOp(req.Op) {
+	if isControlOp(req.Op) || isHostnameOp(req.Op) || isStorageOp(req.Op) || isContainersOp(req.Op) || isShareOp(req.Op) || isAccountOp(req.Op) {
 		wait = b.o.controlWait
 	}
 	deadline := time.Now().Add(wait)
