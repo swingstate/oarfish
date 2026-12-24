@@ -42,10 +42,19 @@
   const wanted = $derived(hostnameTyped(typed));
 
   let seconds = $state(0);
+  // The time is over. The certificate changes with the name, so the open page
+  // may not reach the service again before the browser has accepted it.
+  let over = $state(false);
   $effect(() => {
     if (!pending) return;
     const deadline = Date.now() + pending.remaining_seconds * 1000;
-    const count = () => (seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    const count = () => {
+      // Not read back from the state: the effect would then start over each second.
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      seconds = left;
+      over = left === 0;
+      return left;
+    };
     count();
     const ticker = setInterval(() => {
       if (count() > 0) return;
@@ -119,15 +128,20 @@
 
   {#if pending}
     <div class="waiting" data-testid="device-name-pending">
-      <h3 tabindex="-1" bind:this={heading}>{fmt('hnPendingHeading', { name })}</h3>
-      <p data-testid="device-name-countdown">{fmt('hnPendingSeconds', { seconds })}</p>
-      {#if moved}
-        <p>{t.hnConfirmElsewhere}</p>
-        <ul data-testid="device-name-links">
-          {#each urls as url (url)}<li><a href="{url}/#/settings">{url}</a></li>{/each}
-        </ul>
+      <h3 tabindex="-1" bind:this={heading}>{over ? t.hnOverHeading : fmt('hnPendingHeading', { name })}</h3>
+      {#if over}
+        <p role="status" data-testid="device-name-over">{t.hnOver}</p>
+        <div><button type="button" class="primary" onclick={() => window.location.reload()}>{t.hnReload}</button></div>
       {:else}
-        <div><button type="button" class="primary" disabled={busy} onclick={() => void keep()}>{t.hnConfirm}</button></div>
+        <p data-testid="device-name-countdown">{fmt('hnPendingSeconds', { seconds })}</p>
+        {#if moved}
+          <p>{t.hnConfirmElsewhere}</p>
+          <ul data-testid="device-name-links">
+            {#each urls as url (url)}<li><a href="{url}/#/settings">{url}</a></li>{/each}
+          </ul>
+        {:else}
+          <div><button type="button" class="primary" disabled={busy} onclick={() => void keep()}>{t.hnConfirm}</button></div>
+        {/if}
       {/if}
     </div>
   {/if}

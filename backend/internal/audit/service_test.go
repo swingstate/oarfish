@@ -55,14 +55,16 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		// ADR 0018, ST2
 		"storage_mounted", "storage_unmounted", "storage_formatted", "storage_array_created", "storage_array_extended", "storage_array_removed",
 		"storage_tool_installed", "storage_failed",
-		"share_added", "share_removed", "share_mounted", "share_unmounted", "share_failed")
+		"share_added", "share_removed", "share_mounted", "share_unmounted", "share_failed",
+		// the account page
+		"profile_changed", "session_ended")
 	if got := keys(actions); !slices.Equal(got, wantActions) {
 		t.Errorf("actions %v\nwant %v", got, wantActions)
 	}
 	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed", "plugin_failed", "tailscale_failed", "engine_failed", "container_failed", "files_listed", "files_viewed", "storage_failed", "share_failed")) {
 		t.Errorf("aggregated %v", got)
 	}
-	wantTargets := sorted("-", "setup", "session", "account/password", "device", "metrics", "events", "system", "admin",
+	wantTargets := sorted("-", "setup", "session", "account/password", "account", "device", "metrics", "events", "system", "admin",
 		"update", "services", "power", "settings", // ADR 0012 N7 item 10, TR1c-2
 		"about",                                                          // SET1
 		"host",                                                           // G8.2

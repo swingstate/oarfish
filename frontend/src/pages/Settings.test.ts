@@ -244,6 +244,10 @@ describe('settings page: the notice of a change that was taken back', () => {
 });
 
 describe('settings page: language, update notice, About', () => {
+  afterEach(() => {
+    location.hash = '';
+  });
+
   const box = () => screen.getByRole('switch', { name: t.setNoticeSwitch }) as HTMLInputElement;
 
   it('has the language switch, and the page follows it', async () => {
@@ -254,6 +258,7 @@ describe('settings page: language, update notice, About', () => {
   });
 
   it('switches the update notice off and on without the administration mode', async () => {
+    location.hash = '#/settings/update';
     clearAdmin();
     await open(lanOff, { ...lanOff, update_notice: 'off' }, lanOff);
     expect(box().checked).toBe(true);
@@ -268,6 +273,7 @@ describe('settings page: language, update notice, About', () => {
   });
 
   it('a refused switch goes back and says why', async () => {
+    location.hash = '#/settings/update';
     await open(lanOff, { status: 500, code: 'io_error' });
     await fireEvent.click(box());
     await screen.findByText(de.setErrStorage);
@@ -532,6 +538,21 @@ describe('settings page: the device name (ONB2, ADR 0012 A7)', () => {
     cleanup();
     await open({ ...withName(lanOn), notice: { kind: 'hostname_kept', at: '2027-01-02T03:04:05Z' } });
     expect(screen.getByTestId('rollback-notice').textContent).toContain('Der neue Name bleibt');
+  });
+
+  it('says what to do when the page cannot reach the service after the time, without the button to keep the name', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const reload = vi.fn();
+    vi.stubGlobal('location', { hostname: '192.0.2.10', hash: '', reload });
+    await open(renamed(lanOn, 2));
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('certificate'))));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect((await screen.findByTestId('device-name-over')).textContent).toBe(t.hnOver);
+    expect(screen.queryByTestId('device-name-countdown')).toBeNull();
+    expect(screen.queryByRole('button', { name: t.hnConfirm })).toBeNull();
+    expect(screen.queryByText(t.setReadFailed)).toBeNull();
+    await press(t.hnReload);
+    expect(reload).toHaveBeenCalledOnce();
   });
 
   it('refuses a view with a hostname member of another shape', async () => {

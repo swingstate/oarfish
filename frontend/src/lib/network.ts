@@ -48,3 +48,16 @@ export function frontAddress(nic: NetworkInterface): string | null {
 
 export const linkLabel = (state: string) => msg(has('linkState.' + state) ? 'linkState.' + state : 'linkState.unknown');
 export const kindLabel = (kind: string) => msg(has('netKind.' + kind) ? 'netKind.' + kind : 'netKind.other');
+
+/** Ethernet, WLAN or Tailscale; null for an interface that has no such plain word. */
+function plainKind(nic: NetworkInterface): string | null {
+  if (nic.kind === 'ethernet' || nic.kind === 'wifi') return kindLabel(nic.kind);
+  return /^tailscale\d+$/.test(nic.name) ? 'Tailscale' : null;
+}
+
+/** The plain word where only one interface of that kind is there; with several, the system name is added. */
+export function interfaceName(nic: NetworkInterface, all: NetworkInterface[]): string {
+  const word = plainKind(nic);
+  if (word === null) return nic.name;
+  return all.filter((n) => plainKind(n) === word).length > 1 ? `${word} · ${nic.name}` : word;
+}

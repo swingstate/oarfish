@@ -191,6 +191,8 @@ func apiTarget(path string) audit.Target {
 		return audit.TargetSetup
 	case "/api/v1/account/password":
 		return audit.TargetPassword
+	case "/api/v1/account", "/api/v1/account/profile", "/api/v1/account/sessions":
+		return audit.TargetAccount
 	case "/api/v1/admin":
 		return audit.TargetAdmin
 	case "/api/v1/about":
@@ -205,7 +207,7 @@ func apiTarget(path string) audit.Target {
 		return audit.TargetEvents
 	case "/api/v1/update", "/api/v1/update/notice", "/api/v1/update/check", "/api/v1/update/apply", "/api/v1/update/discard":
 		return audit.TargetUpdate
-	case "/api/v1/services", "/api/v1/services/action":
+	case "/api/v1/services", "/api/v1/services/action", "/api/v1/services/usage":
 		return audit.TargetServices
 	case "/api/v1/power":
 		return audit.TargetPower
@@ -344,12 +346,19 @@ type sessionResponse struct {
 	// Admin says whether the administration mode of this session is open and
 	// for how long (ADR 0014 S3). Present only when authenticated.
 	Admin *adminView `json:"admin,omitempty"`
+	// DisplayName and StartFolder are the administrator's own choices.
+	DisplayName string `json:"display_name,omitempty"`
+	StartFolder string `json:"start_folder,omitempty"`
 }
 
 func (a *authAPI) authenticated(s *auth.Session, e auth.Expiry) sessionResponse {
 	v := a.adminOf(s)
 	resp := authenticated(s, e)
 	resp.Admin = &v
+	if a.cfg.auth != nil {
+		p := a.cfg.auth.Profile()
+		resp.DisplayName, resp.StartFolder = p.DisplayName, p.StartFolder
+	}
 	return resp
 }
 
@@ -448,6 +457,7 @@ func (a *authAPI) login(w http.ResponseWriter, r *http.Request, _ *auth.Session)
 		return
 	}
 	a.record(r, s.Username, audit.LoginSucceeded, audit.TargetSession, audit.Success)
+	a.cfg.auth.Sessions().Describe(s, clientName(r.UserAgent()), viaName(r))
 	a.startSession(w, r, token, s)
 }
 
@@ -474,6 +484,7 @@ func (a *authAPI) setup(w http.ResponseWriter, r *http.Request, _ *auth.Session)
 		_ = a.cfg.admin.Enroll(r.Context(), password, correlationID(r))
 	}
 	password = ""
+	a.cfg.auth.Sessions().Describe(s, clientName(r.UserAgent()), viaName(r))
 	a.startSession(w, r, token, s)
 }
 

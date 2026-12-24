@@ -20,12 +20,18 @@ type containerTemplate struct {
 	image    string // repository@digest of a multi-architecture index
 	port     int    // inside the container
 	memoryMB int
+	// data is the folder inside the container that a named volume of the
+	// engine's user holds; it stays when the app is removed. Empty: the app
+	// keeps nothing.
+	data string
 }
 
 // The templates. The digest pins the content; no publisher signature is
 // checked. excalidraw: the official image, served by its own nginx.
+// uptime-kuma: the official image "2-slim" (no browser, no bundled database).
 var containerTemplates = map[string]containerTemplate{
-	"excalidraw": {image: "docker.io/excalidraw/excalidraw@sha256:f7ee194addd607bf831d2af0f0a34463dd4225e426cf35199ef0b12a803398e9", port: 80, memoryMB: 128},
+	"excalidraw":  {image: "docker.io/excalidraw/excalidraw@sha256:f7ee194addd607bf831d2af0f0a34463dd4225e426cf35199ef0b12a803398e9", port: 80, memoryMB: 128},
+	"uptime-kuma": {image: "docker.io/louislam/uptime-kuma@sha256:4028be66c425621731407e992343d486f7b74e4e28956de032ce85552285beaa", port: 3001, memoryMB: 256, data: "/app/data"},
 }
 
 const (
@@ -66,7 +72,7 @@ func (c deployChoice) valid() bool {
 // deployArgs is the fixed vector of "podman run" for a choice.
 func deployArgs(c deployChoice) []string {
 	t := containerTemplates[c.Template]
-	return []string{"run", "--detach",
+	args := []string{"run", "--detach",
 		"--name", "oarfish-" + c.Template,
 		"--label", templateLabel + "=" + c.Template,
 		"--restart", "always",
@@ -74,8 +80,11 @@ func deployArgs(c deployChoice) []string {
 		"--memory", strconv.Itoa(t.memoryMB) + "m",
 		"--pids-limit", "256",
 		"--log-driver", "k8s-file",
-		"--log-opt", "max-size=" + strconv.Itoa(c.LogMB) + "mb",
-		t.image}
+		"--log-opt", "max-size=" + strconv.Itoa(c.LogMB) + "mb"}
+	if t.data != "" {
+		args = append(args, "--volume", "oarfish-"+c.Template+":"+t.data)
+	}
+	return append(args, t.image)
 }
 
 // deployHost is what the checks of a deploy need to know of the hardware.
@@ -171,7 +180,8 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 }
 
 // removeContainer removes a container that Oarfish deployed, with what it
-// wrote inside itself. Any other container is left alone.
+// wrote inside itself; the named volume with its data stays. Any other
+// container is left alone.
 func (h packageHost) removeContainer(ctx context.Context, id string) string {
 	if !reContainerID.MatchString(id) {
 		return refusalContainerGone

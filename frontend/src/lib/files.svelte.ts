@@ -2,6 +2,7 @@
 // in a request body, never in an address, and the position of the two panes is
 // kept in memory only: a reload shows the folders again. Names and content come
 // from the hardware and are text, never markup. Nothing here throws.
+import { startFolder } from './profile.svelte';
 import { waitText } from './authErrors';
 import { formatDateTime } from './format';
 import { has, msg, t } from './i18n';
@@ -64,8 +65,12 @@ export function forgetFiles(): void {
 }
 
 /** The position of a pane, kept while another page is shown. */
-export const placeOf = (pane: 0 | 1): Place => places[pane];
+// A pane that was never moved opens at the start folder of the account, if one is chosen.
+const moved = [false, false];
+export const placeOf = (pane: 0 | 1): Place => (!moved[pane] && places[pane].root === null && startFolder() !== '' ? { root: startFolder(), path: '' } : places[pane]);
 export function keepPlace(pane: 0 | 1, p: Place): void {
+  // The first listing at the start folder is not a move.
+  moved[pane] ||= !(p.path === '' && p.root === (startFolder() || null));
   places[pane] = p;
 }
 

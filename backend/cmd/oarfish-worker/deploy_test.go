@@ -78,3 +78,14 @@ func TestDeployFacts(t *testing.T) {
 		t.Error("port")
 	}
 }
+
+// An app with data gets a volume of its own; one without gets none.
+func TestDeployVolume(t *testing.T) {
+	for id, want := range map[string]bool{"excalidraw": false, "uptime-kuma": true} {
+		args := deployArgs(deployChoice{Template: id, Port: 8080, LogMB: 5, MinFreeGB: 2})
+		i := slices.Index(args, "--volume")
+		if (i >= 0) != want || want && args[i+1] != "oarfish-uptime-kuma:/app/data" {
+			t.Errorf("%s: %v", id, args)
+		}
+	}
+}

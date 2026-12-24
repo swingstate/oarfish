@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import Network from './Network.svelte';
+import { interfaceName } from '../lib/network';
 import { FakeEventSource } from '../lib/eventsource.fake';
 import { installFakes, metricsWith, snapshotAt, stubMetrics, textOf } from '../lib/harness.fake';
 import { de, en, t } from '../lib/i18n';
@@ -96,7 +97,7 @@ describe('network page', () => {
   it('several interfaces: one tab each, the one with the default route chosen, the choice kept with new values', async () => {
     const es = await open(metricsWith((m) => (m.network = [...structuredClone(wifiNoSignal), { ...structuredClone(ethernetOnly[0]!), state: 'down' }])));
     const tabs = within(screen.getByRole('tablist', { name: de.netPageInterfaces })).getAllByRole('tab');
-    expect(tabs.map((b) => b.textContent?.trim())).toEqual(['WLAN · wlan0', 'WLAN · wlan1', 'Ethernet · eth0']);
+    expect(tabs.map((b) => b.textContent?.trim())).toEqual(['WLAN · wlan0', 'WLAN · wlan1', 'Ethernet']);
     expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
     expect(tabs[0]!.tabIndex).toBe(0);
     expect(tabs[1]!.tabIndex).toBe(-1);
@@ -107,6 +108,14 @@ describe('network page', () => {
     es.send('metrics', snapshotAt(2, (s) => (s.network = [...structuredClone(wifiNoSignal), structuredClone(ethernetOnly[0]!)])));
     await vi.waitFor(() => expect(screen.getByTestId('tab-wlan1').getAttribute('aria-selected')).toBe('true'));
     expect(screen.getByTestId('iface-wlan1')).toBeTruthy();
+  });
+
+  it('names a tab by its kind alone where there is one of it', () => {
+    const wlan = structuredClone(wifiNoSignal[0]!);
+    const eth = structuredClone(ethernetOnly[0]!);
+    const tun = { ...eth, name: 'tailscale0', kind: 'other' };
+    const all = [eth, wlan, tun];
+    expect(all.map((n) => interfaceName(n, all))).toEqual(['Ethernet', 'WLAN', 'Tailscale']);
   });
 
   it('the tabs follow the arrow keys, Home and End, and move the focus', async () => {
@@ -157,13 +166,10 @@ describe('network page', () => {
     expect(screen.getByTestId('network-page').textContent ?? '').not.toMatch(/hidden|hardware address/i);
   });
 
-  it('the servers behind a local resolver carry the sentence that they are used through it', async () => {
+  it('the servers behind a local resolver stand alone, without a sentence about the resolver', async () => {
     await open(metricsWith((m) => (m.routing = structuredClone(behindStubRouting))));
-    expect(textOf('dns-servers')).toBe('198.51.100.53 (genutzt über den Resolver auf der Hardware)');
+    expect(textOf('dns-servers')).toBe('198.51.100.53');
     expect(textOf('dns-ipv6')).toBe('2001:db8:2::53');
-    setLang('en');
-    await Promise.resolve();
-    expect(textOf('dns-servers')).toContain('used through the resolver on the hardware');
   });
 
   it('no network interface: the empty state', async () => {

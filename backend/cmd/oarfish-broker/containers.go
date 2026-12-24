@@ -67,7 +67,7 @@ var deployRefusals = []code{codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryL
 // The closed lists of a choice; the worker holds the same ones and the
 // templates themselves.
 var (
-	deployTemplates = []string{"excalidraw"}
+	deployTemplates = []string{"excalidraw", "uptime-kuma"}
 	deployLogMB     = []int{1, 5, 10, 50}
 	deployMinFreeGB = []int{1, 2, 5, 10}
 )

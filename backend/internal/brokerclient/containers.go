@@ -72,7 +72,7 @@ type Deploy struct {
 
 // DeployTemplates, the ports and the limits the broker accepts.
 var (
-	DeployTemplates = []string{"excalidraw"}
+	DeployTemplates = []string{"excalidraw", "uptime-kuma"}
 	DeployLogMB     = []int{1, 5, 10, 50}
 	DeployMinFreeGB = []int{1, 2, 5, 10}
 )
