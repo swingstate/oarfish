@@ -46,6 +46,7 @@
   let using = $state<string | null>(null);
   let busy = $state(false);
   let error = $state<string | null>(null);
+  let loadError = $state<string | null>(null);
   // The dialog of a new app (its port), the running setup and the app to remove.
   let adding = $state<number | null>(null);
   let phase = $state<string | null>(null);
@@ -60,7 +61,9 @@
   });
 
   const engineName = (engine: string): string => (engine === 'docker' ? 'Docker' : 'Podman');
-  const errorText = (code: string, engine = 'podman'): string => (has('hostErr.' + code) ? fmt('hostErr.' + code, { object: engineName(engine) }) : t[pluginErrorKey(code)]);
+  // A code with no sentence of its own is named, so that it can be reported.
+  const general = (code: string): string => (pluginErrorKey(code) === 'plgErrUnknown' ? `${t.plgErrUnknown} (${code})` : t[pluginErrorKey(code)]);
+  const errorText = (code: string, engine = 'podman'): string => (has('hostErr.' + code) ? fmt('hostErr.' + code, { object: engineName(engine) }) : general(code));
   const stateText = (state: string): string => (state === 'running' ? t.cntRunning : state === 'exited' || state === 'stopped' || state === 'created' ? t.cntStopped : t.cntOther);
   const stepKeys = { start: 'cntStart', stop: 'cntStop', restart: 'cntRestart' } as const;
   const confirmKeys = { start: 'cntConfirmStart', stop: 'cntConfirmStop', restart: 'cntConfirmRestart' } as const;
@@ -70,12 +73,9 @@
   async function load(): Promise<void> {
     const r = await fetchContainers(plugin.id);
     if (!alive) return;
-    if (r.ok) {
-      list = r.value;
-      return;
-    }
-    list = null;
-    error = errorText(r.code);
+    list = r.ok ? r.value : null;
+    // Apart from the error of a step: the next load that works takes it away.
+    loadError = r.ok ? null : fmt('appsLoadError', { reason: errorText(r.code) });
   }
 
   $effect(() => {
@@ -128,7 +128,7 @@
   function deployError(code: string): string {
     if (code === 'host_port_in_use') return t.appsPortInUse;
     if (code === 'already_in_state') return t.appsExists;
-    return has('hostErr.' + code) ? fmt('hostErr.' + code, { object: templates[chosen].name }) : t[pluginErrorKey(code)];
+    return has('hostErr.' + code) ? fmt('hostErr.' + code, { object: templates[chosen].name }) : general(code);
   }
 
   async function savePlace(place: string): Promise<void> {
@@ -355,6 +355,9 @@
 <div class="settings" hidden={engines.length > 0 && tab !== 'settings'}>
   {@render settings?.()}
 </div>
+{#if loadError}
+  <Notice tone="critical" role="alert"><p>{loadError}</p></Notice>
+{/if}
 {#if error}
   <Notice tone="critical" role="alert"><p>{error}</p></Notice>
 {/if}

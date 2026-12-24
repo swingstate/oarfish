@@ -56,6 +56,10 @@ import (
 // service from the settings file, with TLS, one per LAN address.
 const defaultListen = "127.0.0.1:8484"
 
+// The container routes look for this interface when a request comes: a method
+// that is missing here fails the build instead of every page view.
+var _ server.Containers = (*hostobject.Source)(nil)
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == pluginMode {
 		os.Exit(runPlugin(os.Args[2:]))

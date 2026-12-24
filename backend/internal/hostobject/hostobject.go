@@ -343,6 +343,26 @@ func (s *Source) ContainerStep(ctx context.Context, engine, step, id, grant, cid
 	return s.cfg.Containers.ContainerStep(ctx, engine, step, id, grant, cid)
 }
 
+// ContainerDeploy starts the setup of an app; the broker decides.
+func (s *Source) ContainerDeploy(ctx context.Context, choice brokerclient.Deploy, grant, cid string) brokerclient.Code {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return brokerclient.CodeUnavailable
+	}
+	code := s.cfg.Containers.ContainerDeploy(ctx, choice, grant, cid)
+	s.forget()
+	return code
+}
+
+// ContainerRemove removes an app Oarfish set up; the broker decides.
+func (s *Source) ContainerRemove(ctx context.Context, id, grant, cid string) brokerclient.Code {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return brokerclient.CodeUnavailable
+	}
+	code := s.cfg.Containers.ContainerRemove(ctx, id, grant, cid)
+	s.forget()
+	return code
+}
+
 // ContainerUse records the confirmed use of a Docker that was there before.
 func (s *Source) ContainerUse(ctx context.Context, preflight, grant, cid string) brokerclient.Code {
 	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {

@@ -2081,11 +2081,13 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgRemoveDataHelp` | Ohne Haken sind sie bei einer neuen Installation wieder da. | Without the tick they are back after a new installation. |
 | `plgConfirmRemove` | Entfernen | Remove |
 | `plgErrAdmin` | Dafür ist der Administrationsmodus nötig. Es wurde nichts geändert. | This needs the administration mode. Nothing was changed. |
+| `plgErrInactive` | Die Erweiterung ist nicht aktiv. Aktivieren Sie sie unter „Erweiterungen“. | The extension is not active. Activate it on the page Extensions. |
 | `plgErrUnavailable` | Erweiterungen sind zurzeit nicht verfügbar. | Extensions are not available at the moment. |
 | `plgErrNetwork` | Oarfish antwortet nicht. Laden Sie die Seite neu und prüfen Sie den Stand. | Oarfish does not answer. Reload the page and check the state. |
 | `plgErrBusy` | Gerade arbeiten zwei Erweiterungen. Versuchen Sie es in einigen Sekunden erneut. | Two extensions are at work right now. Try again in a few seconds. |
 | `plgErrRate` | Erweiterungen wurden zu oft gestartet. Versuchen Sie es in einigen Sekunden erneut. | Extensions were started too often. Try again in a few seconds. |
 | `plgErrUnknown` | Das hat nicht geklappt. Laden Sie die Seite neu; der Zustand dort ist aktuell. | That did not work. Reload the page; the state shown there is current. |
+| `appsLoadError` | Die App-Liste konnte nicht geladen werden. {reason} | The list of apps could not be loaded. {reason} |
 | `plgFrameLine` | Erweiterung: {name} | Extension: {name} |
 | `plgPartLoading` | Wird geladen … | Loading … |
 | `plgPartError` | Die Erweiterung hat nicht richtig geantwortet. Oarfish selbst ist davon nicht betroffen. | The extension did not answer properly. Oarfish itself is not affected. |
