@@ -240,6 +240,19 @@
 
 {#if area === 'update'}
   <Update embedded />
+  {#if view}
+    <div class="notice-card">
+      <Card id="update-hint" title={t.setNoticeHeading} icon="info">
+        <div class="setting switch-row" id="update-notice">
+          <Switch label={t.setNoticeSwitch} checked={view.update_notice === 'on'} onchange={(on) => void switchNotice(on)} />
+        </div>
+        <p class="hint">{t.setNoticeHint}</p>
+        {#if noticeMessage}
+          {#key noticeMessage.seq}<FormMessage tone="critical"><p>{noticeMessage.text}</p></FormMessage>{/key}
+        {/if}
+      </Card>
+    </div>
+  {/if}
 {:else}
 <div data-testid="settings-page" class="stack">
   {#if view?.notice}
@@ -331,15 +344,6 @@
         <span class="key">{t.langLabel}</span>
         <div class="seg"><LanguageSwitch /></div>
       </div>
-      {#if view}
-        <div class="setting switch-row" id="update-notice">
-          <Switch label={t.setNoticeSwitch} checked={view.update_notice === 'on'} onchange={(on) => void switchNotice(on)} />
-        </div>
-        <p class="hint">{t.setNoticeHint}</p>
-        {#if noticeMessage}
-          {#key noticeMessage.seq}<FormMessage tone="critical"><p>{noticeMessage.text}</p></FormMessage>{/key}
-        {/if}
-      {/if}
     </Card>
 
     {#if view && tailnet}
@@ -407,6 +411,10 @@
 {/if}
 
 <style>
+  .notice-card {
+    margin-top: var(--space-3);
+  }
+
   /* A labelled list, not a second navigation landmark: the shell has one \`nav\`. */
   .areas {
     display: inline-flex;

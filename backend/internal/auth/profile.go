@@ -1,0 +1,99 @@
+package auth
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/swingstate/oarfish/backend/internal/securefile"
+)
+
+// The profile holds what the administrator chose about their account. It is a
+// file of its own, not a member of account.json: an older version of the
+// service refuses an account file with a member it does not know, and a
+// rollback must still start. A missing or unreadable profile is an empty one.
+const (
+	ProfileFileName = "profile.json"
+	maxProfileLen   = 1 << 10
+	// MaxDisplayName is the limit of the display name, in characters.
+	MaxDisplayName = 64
+)
+
+// StartFolders are the places the file manager can open with; "" is its own choice.
+var StartFolders = []string{"", "home", "media", "mnt", "srv"}
+
+// Profile is the content of profile.json.
+type Profile struct {
+	SchemaVersion int    `json:"schema_version"`
+	DisplayName   string `json:"display_name"`
+	StartFolder   string `json:"start_folder"`
+}
+
+// ErrInvalidProfile means a value outside the rules.
+var ErrInvalidProfile = errors.New("invalid profile value")
+
+func (p Profile) validate() error {
+	if !utf8.ValidString(p.DisplayName) || utf8.RuneCountInString(p.DisplayName) > MaxDisplayName ||
+		strings.IndexFunc(p.DisplayName, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
+		return ErrInvalidProfile
+	}
+	for _, f := range StartFolders {
+		if p.StartFolder == f {
+			return nil
+		}
+	}
+	return ErrInvalidProfile
+}
+
+func (m *Manager) profilePath() string {
+	return filepath.Join(m.stateDir, AuthDirName, ProfileFileName)
+}
+
+// Profile reads the stored profile.
+func (m *Manager) Profile() Profile {
+	empty := Profile{SchemaVersion: 1}
+	f, err := os.Open(m.profilePath())
+	if err != nil {
+		return empty
+	}
+	defer f.Close()
+	var p Profile
+	if json.NewDecoder(io.LimitReader(f, maxProfileLen)).Decode(&p) != nil || p.SchemaVersion != 1 || p.validate() != nil {
+		return empty
+	}
+	return p
+}
+
+// SetProfile stores the profile.
+func (m *Manager) SetProfile(p Profile) error {
+	p.SchemaVersion = 1
+	p.DisplayName = strings.TrimSpace(p.DisplayName)
+	if err := p.validate(); err != nil {
+		return err
+	}
+	data, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	m.changeMu.Lock()
+	defer m.changeMu.Unlock()
+	if err := securefile.WriteAtomic(m.profilePath(), append(data, '\n')); err != nil {
+		return ErrUnavailable
+	}
+	return nil
+}
+
+// CreatedAt is when the account was made.
+func (m *Manager) CreatedAt() (t string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.account == nil {
+		return ""
+	}
+	return m.account.CreatedAt.UTC().Format("2006-01-02T15:04:05Z")
+}

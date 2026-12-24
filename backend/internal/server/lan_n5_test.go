@@ -362,6 +362,7 @@ func TestLANSetupModeServesOnlyTheAllowedSet(t *testing.T) {
 		{"GET", "/api/v1/update", 401, "setup_required"},
 		{"POST", "/api/v1/update/apply", 401, "setup_required"},
 		{"GET", "/api/v1/services", 401, "setup_required"},
+		{"GET", "/api/v1/services/usage", 401, "setup_required"},
 		{"POST", "/api/v1/services/action", 401, "setup_required"},
 		{"GET", "/api/v1/power", 401, "setup_required"},
 		{"POST", "/api/v1/power", 401, "setup_required"},

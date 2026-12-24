@@ -5,6 +5,7 @@
 // cookie itself is HttpOnly; the page never sees it. Every state-changing
 // request sends the token in X-Oarfish-CSRF and its body as JSON.
 
+import { adoptProfile } from './profile.svelte';
 import { adoptAdmin, clearAdmin, isAdminView, type AdminView } from './adminState.svelte';
 
 export type SessionState = 'setup_required' | 'login_required' | 'authenticated';
@@ -15,6 +16,8 @@ export interface SessionInfo {
   state: SessionState;
   username?: string;
   csrf_token?: string;
+  display_name?: string;
+  start_folder?: string;
   expires_at?: string;
   idle_expires_at?: string;
   idle_timeout_seconds?: number;
@@ -81,6 +84,7 @@ function adopt(s: SessionInfo): SessionInfo {
   csrf = signedIn ? (s.csrf_token ?? null) : null;
   user = signedIn ? (s.username ?? null) : null;
   adoptAdmin(signedIn ? s.admin : undefined);
+  adoptProfile(signedIn ? (s.display_name ?? '') : '', signedIn ? (s.start_folder ?? '') : '');
   return s;
 }
 
