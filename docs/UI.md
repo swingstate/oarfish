@@ -654,7 +654,7 @@ What a plugin contributes is drawn by the core with its own components (ADR 0015
 - **Frame** (`Framed.svelte`, `Part.svelte`). A section, a dashboard card and a settings section are the core's card with the plugin's title and, under it, the line "Erweiterung: name". Status elements that follow each other stand in one line; pairs have the lines of the core's lists. Loading, error with "Erneut versuchen", "fehlgeschlagen" with a link to the page "Erweiterungen", and "nicht verfügbar" are the core's states (contract section 6); a failing or slow part never blocks the page around it. A card keeps its last answer and shows "Veraltet" when the next read fails; it reads again every 60 s while the tab is visible.
 - **Actions.** An action button sends its name, its point and the fixed arguments, nothing else. A confirmation level from the contract opens the core's confirmation dialog; an action that needs the administration mode opens the core's password dialog first (`withAdmin`). The result is shown in the part (`role="status"`), then the part reads its view again.
 - **Extension points.** `section` on Gerät (after the host card), Netzwerk and Speicher; `dashboard.card` on the Dashboard; `settings.section` on Einstellungen in an area "Erweiterungen"; object actions ("Weitere Aktionen") on a network interface, a file system, a service row of Aktivität and an alert. At most four parts in one place; more give the line "Weitere Erweiterungen" to the page "Erweiterungen". An object action opens a dialog with the plugin's view of that object. Its button is the plugin's label with "(Erweiterung name)", or the label alone when it already names the plugin.
-- **Plugin pages.** `#/x/<id>/<view>`, with no menu entry of their own (D-C135): the entry Erweiterungen is the current one while a plugin page is shown, and the page has the link "Zurück zu Erweiterungen" under the heading. Only while the plugin is active or failed and contributes that page; any other address of that form shows the first page. The heading is the plugin's name. A failed plugin keeps its page and its parts, each with "fehlgeschlagen" and the link to the page "Erweiterungen", and is not started (contract section 6). While the emergency switch is set, no plugin part, page or object action is shown.
+- **Plugin pages.** `#/x/<id>/<view>`, with no menu entry of their own (D-C135): the entry Erweiterungen is the current one while a plugin page is shown, and the page has the link "Zurück zu Erweiterungen" under the heading. The one exception is **Apps** (D-C141): while the containers plugin is active its page has the menu entry Apps before Speicher, no back link, and shows the containers of all engines (counts, a filter, one row per container) with the plugin's view and the engine's installation behind the tab Einstellungen. Only while the plugin is active or failed and contributes that page; any other address of that form shows the first page. The heading is the plugin's name. A failed plugin keeps its page and its parts, each with "fehlgeschlagen" and the link to the page "Erweiterungen", and is not started (contract section 6). While the emergency switch is set, no plugin part, page or object action is shown.
 - **Page "Erweiterungen"** (`#/plugins`; in the navigation only while at least one plugin fits the device). It is the one page where all plugins are managed. It reads the registry fresh when it opens. One card per plugin in one grid, three in a row on a laptop (VR1b): name, publisher and version, the state as a badge, the purpose, the reason in the core's words, and the buttons of its state: "Installieren", "Rechte bestätigen", "Einschalten", "Ausschalten", "Entfernen", "Erneut versuchen" (the last without the administration mode), and for an active plugin that contributes a page the link "Öffnen" (its accessible name names the plugin). The install and approval dialog of specification 7.3: purpose, publisher, platforms (architectures, and the operating systems by the core's names), every capability with the core's sentence and the plugin's reason, packages, effects, host facts (or "nicht lesbar"), the size of the data, what removal does, and the note that the administration mode is needed. A host fact says of a unit only whether its service runs ("UFW (Dienst läuft)"), because a firewall can be off while its service runs. An extension that may install software later (`package.install:…`) says that no package comes now and that the device changes only with that step of its own. Below the cards one line says that extensions come only from signed Oarfish releases. Removal asks whether to delete the data (ticked by default). An active plugin that provides `diagnostic.probe` shows the self-test row on its entry only. When the broker says plugins are switched off, or cannot be reached, the page says so and offers no change (fail closed).
 
 | State | What the user sees | Test |
@@ -1833,19 +1833,25 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pkgMemoryRestart` | Die Grenzen gelten nach dem nächsten Neustart der Hardware. | The limits work after the next restart of the hardware. |
 | `pkgMemoryConfirm` | Einschalten | Switch on |
 | `pkgMemoryDone` | Eingeschaltet. Die Grenzen gelten nach dem nächsten Neustart der Hardware. | Switched on. The limits work after the next restart of the hardware. |
-| `cntTitle` | Container von {engine} | Containers of {engine} |
+| `appsTotal` | Apps | Apps |
+| `appsRunning` | Läuft | Running |
+| `appsStopped` | Gestoppt | Stopped |
+| `appsSettings` | Einstellungen | Settings |
+| `appsFilter` | Apps filtern … | Filter apps … |
+| `appsAll` | Alle | All |
+| `appsNoMatch` | Nichts passt zum Filter. | Nothing matches the filter. |
 | `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn du es erlaubst. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
 | `cntUseButton` | Docker verwenden | Use Docker |
 | `cntUseText` | Oarfish darf die Container von Docker ansehen, starten, stoppen und neu starten. Es installiert, ändert und entfernt an Docker nichts. | Oarfish may see, start, stop and restart the containers of Docker. It installs, changes and removes nothing of Docker. |
 | `cntUseConfirm` | Verwenden | Use |
-| `cntNone` | Noch keine Container. | No containers yet. |
+| `cntNone` | Noch keine Apps. | No apps yet. |
 | `cntMore` | Es werden nur die ersten 64 gezeigt. | Only the first 64 are shown. |
 | `cntStart` | Starten | Start |
 | `cntStop` | Stoppen | Stop |
 | `cntRestart` | Neu starten | Restart |
-| `cntConfirmStart` | Container {name} starten? | Start the container {name}? |
-| `cntConfirmStop` | Container {name} stoppen? Was er anbietet, ist bis zum nächsten Start nicht erreichbar. | Stop the container {name}? What it offers is not reachable until it is started again. |
-| `cntConfirmRestart` | Container {name} neu starten? Was er anbietet, ist kurz weg. | Restart the container {name}? What it offers is away for a moment. |
+| `cntConfirmStart` | {name} starten? | Start {name}? |
+| `cntConfirmStop` | {name} stoppen? Was er anbietet, ist bis zum nächsten Start nicht erreichbar. | Stop {name}? What it offers is not reachable until it is started again. |
+| `cntConfirmRestart` | {name} neu starten? Was er anbietet, ist kurz weg. | Restart {name}? What it offers is away for a moment. |
 | `cntRunning` | läuft | running |
 | `cntStopped` | gestoppt | stopped |
 | `cntOther` | anderes | other |

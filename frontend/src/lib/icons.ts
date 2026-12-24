@@ -3,6 +3,8 @@
 // meaning (WCAG 1.4.1), so Icon.svelte always renders them aria-hidden.
 
 export const iconPaths = {
+  // Four tiles (the entry Apps).
+  apps: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h6v6h-6z'],
   home: ['M3 11l9-8 9 8', 'M5 10v10h14V10', 'M10 20v-6h4v6'],
   device: ['M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z', 'M6 9h5', 'M6 13h12', 'M18 9h.01'],
   chip: [
