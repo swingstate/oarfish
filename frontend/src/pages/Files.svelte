@@ -2,11 +2,12 @@
   import Badge from '../components/Badge.svelte';
   import Dialog from '../components/Dialog.svelte';
   import FilePane from '../components/FilePane.svelte';
+  import TextEditor from '../components/TextEditor.svelte';
   import MenuList from '../components/MenuList.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import Switch from '../components/Switch.svelte';
   import { onDestroy } from 'svelte';
-  import { cancelChange, fetchChange, fetchText, filesErrorText, joinPath, rootDir, sendChange, startDownload, timeText, type ChangeBody, type ChangeState, type FileEntry, type TrashItem, prepareUpload, sendUpload } from '../lib/files.svelte';
+  import { cancelChange, fetchChange, fetchText, filesErrorText, joinPath, rootDir, sendChange, startDownload, timeText, fetchListing, type ChangeBody, type ChangeState, type FileEntry, type TrashItem, prepareUpload, sendUpload } from '../lib/files.svelte';
   import { formatBytes } from '../lib/format';
   import { fmt, msg, t } from '../lib/i18n';
   import { grouped, type MenuEntry } from '../lib/menu';
@@ -34,7 +35,9 @@
   let downloading = $state(false);
 
   // ---- changes (F3) ----------------------------------------------------------
-  type Kind = 'new' | 'rename' | 'copy' | 'move' | 'delete';
+  type Kind = 'new' | 'rename' | 'copy' | 'move' | 'delete' | 'newfile' | 'link' | 'chmod' | 'pack' | 'unpack';
+  /** These are counted before they run. */
+  const counts = (j: { kind: Kind; recursive: boolean }): boolean => ['copy', 'move', 'delete', 'pack'].includes(j.kind) || (j.kind === 'chmod' && j.recursive);
   interface Job {
     kind: Kind;
     root: string;
@@ -49,6 +52,11 @@
     permanent: boolean;
     error: string | null;
     busy: boolean;
+    target: string;
+    /** chmod: the permission bits, whether a folder is chosen and whether what is inside changes too. */
+    mode: number;
+    folders: boolean;
+    recursive: boolean;
     /** The name that is taken: the second question before anything is replaced. */
     taken: string | null;
   }
@@ -186,7 +194,7 @@
     const here = paneRefs[active]!.selection();
     const other = paneRefs[active === 0 ? 1 : 0]!.where();
     if (here.root === null) return;
-    if (kind !== 'new' && here.names.length === 0) {
+    if (kind !== 'new' && kind !== 'newfile' && kind !== 'link' && here.names.length === 0) {
       notice = t.filesSelectFirst;
       return;
     }
@@ -196,10 +204,20 @@
     }
     job = {
       kind, root: here.root, path: here.path, names: here.names, destRoot: other.root ?? '', destPath: other.path,
-      counted: null, text: kind === 'rename' ? (here.names[0] ?? '') : '', replace: false, permanent: false, error: null, busy: false, taken: null,
+      counted: null, text: kind === 'rename' ? (here.names[0] ?? '') : kind === 'pack' ? (here.names[0] ?? '') + '.zip' : '', replace: false, permanent: false, error: null, busy: false, taken: null,
+      target: '', mode: here.entries.some((e) => e.kind === 'directory') ? 0o755 : 0o644, folders: here.entries.some((e) => e.kind === 'directory'), recursive: false,
     };
-    if (kind === 'copy' || kind === 'move' || kind === 'delete') void count();
+    if (counts(job)) void count();
   }
+
+  const titles = $derived<Record<Kind, string>>({
+    new: t.filesDlgNewTitle, rename: t.filesDlgRenameTitle, copy: t.filesDlgCopyTitle, move: t.filesDlgMoveTitle, delete: t.filesDlgDeleteTitle,
+    newfile: t.filesNewFile, link: t.filesLink, chmod: t.filesRights, pack: t.filesPack, unpack: t.filesUnpack,
+  });
+  const goTexts = $derived<Record<Kind, string>>({
+    new: t.filesDlgCreate, rename: t.filesDlgRename, copy: t.filesDlgCopy, move: t.filesDlgMove, delete: t.filesDlgDelete,
+    newfile: t.filesDlgCreate, link: t.filesDlgCreate, chmod: t.filesDlgApply, pack: t.filesPack, unpack: t.filesUnpack,
+  });
 
   async function count(): Promise<void> {
     const mine = job;
@@ -218,10 +236,20 @@
         return { op: 'mkdir', root: j.root, path: j.path, name: j.text.trim() };
       case 'rename':
         return { op: 'rename', root: j.root, path: j.path, names: j.names, new_name: j.text.trim(), replace: j.replace };
+      case 'link':
+        return { op: 'symlink', root: j.root, path: j.path, name: j.text.trim(), target: j.target };
+      case 'chmod':
+        return { op: 'chmod', root: j.root, path: j.path, names: j.names, mode: j.mode, recursive: j.recursive, expect: j.recursive ? expect : undefined };
+      case 'pack':
+        return { op: 'pack', root: j.root, path: j.path, names: j.names, name: j.text.trim(), expect };
+      case 'unpack':
+        return { op: 'unpack', root: j.root, path: j.path, names: j.names };
       case 'delete':
         return { op: 'delete', root: j.root, path: j.path, names: j.names, expect, permanent: j.permanent };
+      case 'newfile':
+        throw new Error('a new file is an upload');
       default:
-        return { op: j.kind, root: j.root, path: j.path, names: j.names, dest_root: j.destRoot, dest_path: j.destPath, replace: j.replace, expect };
+        return { op: j.kind as 'copy' | 'move', root: j.root, path: j.path, names: j.names, dest_root: j.destRoot, dest_path: j.destPath, replace: j.replace, expect };
     }
   }
 
@@ -260,15 +288,16 @@
     const mine = job;
     if (!mine || mine.busy) return;
     // Nothing runs before its count is shown.
-    if ((mine.kind === 'copy' || mine.kind === 'move' || mine.kind === 'delete') && !mine.counted) return;
+    if (counts(mine) && !mine.counted) return;
     if (!(await ensureAdmin())) return;
     mine.busy = true;
     mine.error = null;
+    if (mine.kind === 'newfile') return void newFile(mine);
     const r = await sendChange(body(mine));
     mine.busy = false;
     if (!r.ok) {
       if (r.code === 'files_needs_permanent') mine.permanent = true;
-      else if (r.code === 'files_exists' && mine.kind !== 'new') mine.taken = mine.kind === 'rename' ? mine.text.trim() : (mine.names[0] ?? '');
+      else if (r.code === 'files_exists' && ['copy', 'move', 'rename'].includes(mine.kind)) mine.taken = mine.kind === 'rename' ? mine.text.trim() : (mine.names[0] ?? '');
       else mine.error = filesErrorText(r.code, r.retryAfter);
       return;
     }
@@ -276,6 +305,46 @@
     last = mine;
     running = r.value;
     follow(r.value.id);
+  }
+
+  // ---- editing (A3.14) --------------------------------------------------------
+  let editing = $state<{ root: string; path: string; name: string; size: number; mtime: number; pane: 0 | 1 } | null>(null);
+
+  function edit(): void {
+    notice = null;
+    const pane = paneRefs[active]!;
+    const entry = pane.current();
+    const at = pane.where();
+    if (at.root === null || entry?.kind !== 'file') notice = t.filesSelectFile;
+    else if (entry.size > 1 << 20) notice = t['filesErr.files_too_large'];
+    else editing = { root: at.root, path: at.path, name: entry.name, size: entry.size, mtime: entry.mtime, pane: active };
+  }
+
+  function edited(saved: boolean): void {
+    editing = null;
+    if (!saved) return;
+    notice = t.filesSaved;
+    void paneRefs[0]?.reload();
+    void paneRefs[1]?.reload();
+  }
+
+  /** An empty file, made as an upload of nothing, and opened. */
+  async function newFile(mine: Job): Promise<void> {
+    const name = mine.text.trim();
+    const ticket = await prepareUpload({ root: mine.root, path: mine.path, name, size: 0, replace: false });
+    const sent = ticket.ok ? await sendUpload(ticket.value.ticket, new Blob([]), new AbortController().signal) : ticket;
+    mine.busy = false;
+    if (!sent.ok) {
+      mine.error = filesErrorText(sent.code, sent.retryAfter);
+      return;
+    }
+    const pane = active;
+    job = null;
+    void paneRefs[0]?.reload();
+    void paneRefs[1]?.reload();
+    const listing = await fetchListing(mine.root, mine.path, '', hidden);
+    const made = listing.ok ? listing.value.entries.find((e) => e.name === name) : undefined;
+    if (made) editing = { root: mine.root, path: mine.path, name, size: made.size, mtime: made.mtime, pane };
   }
 
   function follow(id: string): void {
@@ -303,7 +372,7 @@
       return;
     }
     // Nothing was done: ask before anything is replaced.
-    if (s.code === 'files_exists' && s.name && last && last.kind !== 'new' && last.kind !== 'delete' && !last.replace) {
+    if (s.code === 'files_exists' && s.name && last && ['copy', 'move', 'rename'].includes(last.kind) && !last.replace) {
       job = { ...last, taken: s.name, error: null, busy: false };
       notice = null;
       return;
@@ -399,8 +468,10 @@
         return [
           ...(entry?.kind === 'file' ? [item('view', t.filesView, viewCurrent, { key: 'F3' }), item('download', t.filesDownload, () => void downloadCurrent())] : []),
           ...(entry ? [item('properties', t.filesProperties, () => void showProperties())] : []),
-          ...(write ? [item('new', t.filesFnNew, () => begin('new'), { key: 'F7' }), item('upload', t.filesUpload, () => chooser?.click())] : []),
-          ...(some ? [item('rename', t.filesFnRename, () => begin('rename'), { key: 'F2' }), item('delete', t.filesFnDelete, () => begin('delete'), { key: 'F8' })] : []),
+          ...(write && entry?.kind === 'file' ? [item('edit', t.filesEdit, edit, { key: 'F4' })] : []),
+          ...(write ? [item('new', t.filesFnNew, () => begin('new'), { key: 'F7' }), item('newfile', t.filesNewFile, () => begin('newfile')), item('upload', t.filesUpload, () => chooser?.click()), item('link', t.filesLink, () => begin('link'))] : []),
+          ...(some ? [item('rename', t.filesFnRename, () => begin('rename'), { key: 'F2' }), item('delete', t.filesFnDelete, () => begin('delete'), { key: 'F8' }), item('pack', t.filesPack, () => begin('pack')), item('chmod', t.filesRights, () => begin('chmod'))] : []),
+          ...(write && entry?.kind === 'file' && /\.(zip|tar|tar\.gz|tgz)$/i.test(entry.name) ? [item('unpack', t.filesUnpack, () => begin('unpack'))] : []),
           ...(mayChange ? [] : [item('unlock', t.filesUnlock, () => void unlock())]),
         ];
       case 'edit':
@@ -456,8 +527,13 @@
 
   /** The function keys work where the cursor is in a pane. */
   function onKeys(event: KeyboardEvent): void {
-    if (job || menu || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (job || editing || menu || event.altKey || event.ctrlKey || event.metaKey) return;
     if (!(event.target instanceof HTMLElement) || !event.target.closest('[role="grid"]')) return;
+    if (event.key === 'F4' && mayChange && !busy) {
+      event.preventDefault();
+      edit();
+      return;
+    }
     if (event.key === 'F3' || event.key === 'F9') {
       event.preventDefault();
       if (event.key === 'F3') viewCurrent();
@@ -555,6 +631,7 @@
     {#if mayChange}<button type="button" data-testid="fn-rename" onclick={() => begin('rename')} disabled={busy}><kbd>F2</kbd> {t.filesFnRename}</button>{/if}
     <button type="button" data-testid="fn-view" onclick={viewCurrent}><kbd>F3</kbd> {t.filesView}</button>
     {#if mayChange}
+      <button type="button" data-testid="fn-edit" onclick={edit} disabled={busy}><kbd>F4</kbd> {t.filesEdit}</button>
       <button type="button" data-testid="fn-copy" onclick={() => begin('copy')} disabled={busy}><kbd>F5</kbd> {t.filesFnCopy}</button>
       <button type="button" data-testid="fn-move" onclick={() => begin('move')} disabled={busy}><kbd>F6</kbd> {t.filesFnMove}</button>
       <button type="button" data-testid="fn-new" onclick={() => begin('new')} disabled={busy}><kbd>F7</kbd> {t.filesFnNew}</button>
@@ -588,9 +665,13 @@
   </Dialog>
 {/if}
 
+{#if editing}
+  <TextEditor root={editing.root} path={editing.path} name={editing.name} size={editing.size} mtime={editing.mtime} onclose={edited} />
+{/if}
+
 {#if job}
   {@const j = job}
-  <Dialog id="files-change" title={j.kind === 'new' ? t.filesDlgNewTitle : j.kind === 'rename' ? t.filesDlgRenameTitle : j.kind === 'copy' ? t.filesDlgCopyTitle : j.kind === 'move' ? t.filesDlgMoveTitle : t.filesDlgDeleteTitle} onclose={() => (job = null)}>
+  <Dialog id="files-change" title={titles[j.kind]} onclose={() => (job = null)}>
     <form
       onsubmit={(e) => {
         e.preventDefault();
@@ -598,28 +679,74 @@
         void go();
       }}
     >
-      {#if j.kind === 'new' || j.kind === 'rename'}
+      {#if j.kind === 'new' || j.kind === 'rename' || j.kind === 'newfile' || j.kind === 'link'}
         <label>
           <span>{t.filesDlgName}</span>
           <input type="text" bind:value={j.text} maxlength="255" autocomplete="off" spellcheck="false" data-testid="files-name" />
         </label>
+        {#if j.kind === 'link'}
+          <label>
+            <span>{t.filesLinkTarget}</span>
+            <input type="text" bind:value={j.target} maxlength="1024" autocomplete="off" spellcheck="false" data-testid="files-target" />
+          </label>
+        {/if}
       {:else}
         <p data-testid="files-names">{j.names.length === 1 ? j.names[0] : fmt('filesSelectedCount', { n: String(j.names.length) })}</p>
         {#if j.counted}
           <p class="secondary" data-testid="files-counted">{fmt('filesDlgCount', { entries: String(j.counted.entries), size: sizeOf(j.counted.bytes) })}</p>
           {#if j.kind === 'copy' && j.counted.skipped > 0}<p class="secondary">{fmt('filesDlgCountSkipped', { n: String(j.counted.skipped) })}</p>{/if}
-        {:else if !j.error}
+        {:else if !j.error && counts(j)}
           <p class="secondary" role="status">{t.filesDlgCounting}</p>
         {/if}
-        {#if j.kind !== 'delete'}<p class="secondary">{fmt('filesDlgTarget', { place: placeText(j.destRoot, j.destPath) })}</p>{/if}
+        {#if j.kind === 'copy' || j.kind === 'move'}<p class="secondary">{fmt('filesDlgTarget', { place: placeText(j.destRoot, j.destPath) })}</p>{/if}
         {#if j.kind === 'delete'}<p class="secondary">{j.permanent ? t.filesDlgPermanent : t.filesDlgToTrash}</p>{/if}
+      {/if}
+      {#if j.kind === 'pack'}
+        <label>
+          <span>{t.filesPackName}</span>
+          <input type="text" bind:value={j.text} maxlength="255" autocomplete="off" spellcheck="false" data-testid="files-name" />
+        </label>
+      {/if}
+      {#if j.kind === 'chmod'}
+        <table class="rights">
+          <thead>
+            <tr><td></td><th>{t.filesRightRead}</th><th>{t.filesRightWrite}</th><th>{t.filesRightRun}</th></tr>
+          </thead>
+          <tbody>
+            {#each [t.filesRightOwner, t.filesRightGroup, t.filesRightOthers] as who, w (w)}
+              <tr>
+                <th>{who}</th>
+                {#each [t.filesRightRead, t.filesRightWrite, t.filesRightRun] as what, r (r)}
+                  {@const bit = (4 >> r) << (6 - 3 * w)}
+                  <td><input type="checkbox" aria-label="{who}: {what}" data-testid="right-{w}-{r}" checked={(j.mode & bit) !== 0} onchange={(e) => (j.mode = e.currentTarget.checked ? j.mode | bit : j.mode & ~bit)} /></td>
+                {/each}
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+        <p class="secondary">{t.filesRightRunHint}</p>
+        {#if j.folders}
+          <label class="check">
+            <input
+              type="checkbox"
+              data-testid="files-recursive"
+              checked={j.recursive}
+              onchange={(e) => {
+                j.recursive = e.currentTarget.checked;
+                j.counted = null;
+                if (j.recursive) void count();
+              }}
+            />
+            <span>{t.filesRightRecursive}</span>
+          </label>
+        {/if}
       {/if}
       {#if j.taken !== null}<p role="alert" data-testid="files-taken">{fmt(j.names.length > 1 ? 'filesDlgTakenMany' : 'filesDlgTaken', { name: j.taken })}</p>{/if}
       {#if j.error}<p role="alert" class="error">{j.error}</p>{/if}
       <div class="actions">
         <button type="button" onclick={() => (job = null)}>{t.filesDlgCancel}</button>
-        <button type="submit" class="primary" class:danger={j.kind === 'delete'} aria-disabled={j.busy || ((j.kind === 'copy' || j.kind === 'move' || j.kind === 'delete') && !j.counted) ? true : undefined} data-testid="files-go">
-          {j.taken !== null ? t.filesDlgReplace : j.kind === 'new' ? t.filesDlgCreate : j.kind === 'rename' ? t.filesDlgRename : j.kind === 'copy' ? t.filesDlgCopy : j.kind === 'move' ? t.filesDlgMove : j.permanent ? t.filesDlgPermanentBtn : t.filesDlgDelete}
+        <button type="submit" class="primary" class:danger={j.kind === 'delete'} aria-disabled={j.busy || (counts(j) && !j.counted) ? true : undefined} data-testid="files-go">
+          {j.taken !== null ? t.filesDlgReplace : j.permanent ? t.filesDlgPermanentBtn : goTexts[j.kind]}
         </button>
       </div>
     </form>
@@ -730,6 +857,18 @@
   dd {
     margin: 0;
     overflow-wrap: anywhere;
+  }
+
+  .rights {
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+  }
+
+  .rights th,
+  .rights td {
+    padding: var(--space-1) var(--space-2);
+    text-align: start;
+    font-weight: var(--weight-regular);
   }
 
   .tools kbd {

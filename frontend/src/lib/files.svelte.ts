@@ -172,7 +172,7 @@ export function filesErrorText(code: string, retryAfter: number | null, download
 
 // ---- changes (F3) -------------------------------------------------------
 
-export type ChangeOp = 'mkdir' | 'rename' | 'move' | 'copy' | 'delete' | 'count' | 'trash_list' | 'restore' | 'trash_empty';
+export type ChangeOp = 'mkdir' | 'rename' | 'move' | 'copy' | 'delete' | 'count' | 'trash_list' | 'restore' | 'trash_empty' | 'symlink' | 'chmod' | 'pack' | 'unpack';
 
 /** What the page sends; the names are in the body only. */
 export interface ChangeBody {
@@ -187,6 +187,9 @@ export interface ChangeBody {
   replace?: boolean;
   expect?: number;
   permanent?: boolean;
+  target?: string;
+  mode?: number;
+  recursive?: boolean;
 }
 
 export interface ChangeState {
@@ -264,7 +267,7 @@ export async function saveTrashPercent(percent: number, fetchFn: typeof fetch = 
 }
 
 /** The first step of an upload: the hardware checks and answers a ticket. */
-export async function prepareUpload(body: { root: string; path: string; name: string; size: number; replace: boolean }, fetchFn: typeof fetch = fetch): Promise<Answer<{ ticket: string; id: string }>> {
+export async function prepareUpload(body: { root: string; path: string; name: string; size: number; replace: boolean; base_size?: number; base_mtime?: number }, fetchFn: typeof fetch = fetch): Promise<Answer<{ ticket: string; id: string }>> {
   const r = await postJSON('/api/v1/files/upload', body, fetchFn, 30000);
   if (!r.ok) return r;
   const b = r.body;

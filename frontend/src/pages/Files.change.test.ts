@@ -221,3 +221,69 @@ describe('files page, menus', () => {
     expect(screen.getByTestId('files-properties-list').textContent).toContain('notizen.md');
   });
 });
+
+describe('files page, further functions', () => {
+  const changes = () => calls.filter((c) => c.path === '/api/v1/files/change').map((c) => c.body);
+
+  async function choose(menu: string, name = 'notizen.md'): Promise<void> {
+    (await row(1, name)).focus();
+    await fireEvent.click(screen.getByTestId('menubar-file'));
+    await fireEvent.click(screen.getByTestId(`menu-${menu}`));
+  }
+
+  beforeEach(() => adoptAdmin({ open: true, remaining_seconds: 600 }));
+
+  it('makes a link with its name and target', async () => {
+    render(Files);
+    await openDemo();
+    await choose('link');
+    await fireEvent.input(screen.getByTestId('files-name'), { target: { value: 'l' } });
+    await fireEvent.input(screen.getByTestId('files-target'), { target: { value: 'notizen.md' } });
+    await fireEvent.click(screen.getByTestId('files-go'));
+    await vi.waitFor(() => expect(changes().at(-1)).toEqual({ op: 'symlink', root: 'home', path: 'demo', name: 'l', target: 'notizen.md' }));
+  });
+
+  it('sets the chosen rights', async () => {
+    render(Files);
+    await openDemo();
+    await choose('chmod');
+    await fireEvent.click(screen.getByTestId('right-0-2'));
+    await fireEvent.click(screen.getByTestId('files-go'));
+    await vi.waitFor(() => expect(changes().at(-1)).toMatchObject({ op: 'chmod', names: ['notizen.md'], mode: 0o744, recursive: false }));
+  });
+
+  it('packs after a count, under a name that can be changed', async () => {
+    render(Files);
+    await openDemo();
+    await choose('pack');
+    expect((screen.getByTestId('files-name') as HTMLInputElement).value).toBe('notizen.md.zip');
+    await vi.waitFor(() => expect(screen.getByTestId('files-counted')).toBeTruthy());
+    await fireEvent.click(screen.getByTestId('files-go'));
+    await vi.waitFor(() => expect(changes().at(-1)).toMatchObject({ op: 'pack', names: ['notizen.md'], name: 'notizen.md.zip' }));
+  });
+
+  it('asks before changes in the editor are thrown away', async () => {
+    render(Files);
+    await openDemo();
+    await choose('edit');
+    const field = (await vi.waitFor(() => screen.getByTestId('files-text'))) as HTMLTextAreaElement;
+    await fireEvent.input(field, { target: { value: field.value + 'x' } });
+    await fireEvent.click(screen.getByTestId('files-edit-close'));
+    expect(screen.getByTestId('files-discard')).toBeTruthy();
+    await fireEvent.click(screen.getByTestId('files-edit-close'));
+    await vi.waitFor(() => expect(screen.queryByTestId('files-text')).toBeNull());
+  });
+
+  it('saves with the size and time of the opened file', async () => {
+    render(Files);
+    await openDemo();
+    await choose('edit');
+    const field = (await vi.waitFor(() => screen.getByTestId('files-text'))) as HTMLTextAreaElement;
+    await fireEvent.input(field, { target: { value: 'neu' } });
+    await fireEvent.click(screen.getByTestId('files-save'));
+    await vi.waitFor(() => expect(calls.find((c) => c.path === '/api/v1/files/upload')?.body).toMatchObject({ name: 'notizen.md', size: 3, replace: false }));
+    const body = calls.find((c) => c.path === '/api/v1/files/upload')!.body;
+    expect(typeof body.base_size).toBe('number');
+    expect(typeof body.base_mtime).toBe('number');
+  });
+});
