@@ -113,3 +113,19 @@ test('asks for the place of app data before the first app', async () => {
   expect(await screen.findByTestId('apps-add')).toBeTruthy();
   expect(sent).toEqual([{ id: 'containers', engine: 'podman', step: 'place', place: '' }]);
 });
+
+test('says why the list could not be loaded, and takes it away when it loads', async () => {
+  answer({ error: { code: 'plugin_inactive' } }, 409);
+  const { rerender } = render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry, generation: 0 });
+  expect((await screen.findByRole('alert')).textContent).toContain('nicht aktiv');
+  answer({ schema_version: 1, engines: [], control: true });
+  await rerender({ plugin: { id: 'containers' } as PluginEntry, generation: 1 });
+  await new Promise((r) => setTimeout(r, 20));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('names the code of an error it has no sentence for', async () => {
+  answer({ error: { code: 'contribution_unknown' } }, 404);
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  expect((await screen.findByRole('alert')).textContent).toContain('(contribution_unknown)');
+});

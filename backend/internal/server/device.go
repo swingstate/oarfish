@@ -43,6 +43,8 @@ type deviceHardware struct {
 	// MemoryInstalledBytes is the memory on the board, from the matched board
 	// profile (task N0); null for a board whose profile does not name it.
 	MemoryInstalledBytes *uint64 `json:"memory_installed_bytes"`
+	// CPUCore is the name of the processor core, for example "Cortex-A53".
+	CPUCore *string `json:"cpu_core"`
 }
 
 type deviceOS struct {
@@ -101,6 +103,7 @@ func buildDeviceResponse(src DeviceSource) deviceResponse {
 			SoCFamily:    nullable(r.SoCFamily),
 			Arch:         r.Hardware.Arch,
 			RevisionCode: nullable(r.Hardware.RevisionCode),
+			CPUCore:      nullable(r.Hardware.CPUCore),
 		},
 		OS: deviceOS{
 			ID:            nullable(r.OS.ID),

@@ -601,7 +601,7 @@ export function fieldProblem(f: FormFieldWire, v: string): { key: string; params
 }
 
 /** The core text of an error code of the plugin routes. */
-export function pluginErrorKey(code: string): 'plgErrAdmin' | 'plgErrUnavailable' | 'plgErrNetwork' | 'plgErrBusy' | 'plgErrRate' | 'plgErrUnknown' {
+export function pluginErrorKey(code: string): 'plgErrAdmin' | 'plgErrInactive' | 'plgErrUnavailable' | 'plgErrNetwork' | 'plgErrBusy' | 'plgErrRate' | 'plgErrUnknown' {
   switch (code) {
     case 'admin_required':
       return 'plgErrAdmin';
@@ -609,6 +609,8 @@ export function pluginErrorKey(code: string): 'plgErrAdmin' | 'plgErrUnavailable
     case 'unavailable':
     case 'plugins_disabled':
       return 'plgErrUnavailable';
+    case 'plugin_inactive':
+      return 'plgErrInactive';
     case 'network':
       return 'plgErrNetwork';
     case 'plugins_busy':

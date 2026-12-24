@@ -40,6 +40,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/platform/source"
 	"github.com/swingstate/oarfish/backend/internal/plugin/vocab"
 	"github.com/swingstate/oarfish/backend/internal/pluginhost"
+	"github.com/swingstate/oarfish/backend/internal/procs"
 	"github.com/swingstate/oarfish/backend/internal/server"
 	"github.com/swingstate/oarfish/backend/internal/services"
 	"github.com/swingstate/oarfish/backend/internal/tlscert"
@@ -54,6 +55,10 @@ import (
 // (server.ValidateListen, ADR 0012 N1): the LAN listeners are opened by the
 // service from the settings file, with TLS, one per LAN address.
 const defaultListen = "127.0.0.1:8484"
+
+// The container routes look for this interface when a request comes: a method
+// that is missing here fails the build instead of every page view.
+var _ server.Containers = (*hostobject.Source)(nil)
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == pluginMode {
@@ -306,7 +311,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		ctlRef = ctl
 		srv = server.New(addr, server.NewHandler(web.Assets(),
 			server.WithDevice(dev), server.WithHost(inventory), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
-			server.WithServices(svc), server.WithUsage(usage.New(source.Host(), runtime.NumCPU(), time.Now)), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithAppPlace(server.NewAppPlace(stateDir)), server.WithFiles(fileSource), server.WithFilesTrash(trash.Percent), server.WithFilesTrashSet(trash.Set), server.WithStorage(storage),
+			server.WithServices(svc), server.WithUsage(usage.New(source.Host(), runtime.NumCPU(), time.Now)), server.WithProcesses(procs.New(source.Host(), os.Getpagesize(), time.Now)), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithAppPlace(server.NewAppPlace(stateDir)), server.WithFiles(fileSource), server.WithFilesTrash(trash.Percent), server.WithFilesTrashSet(trash.Set), server.WithStorage(storage),
 			server.WithHardwareUser(&server.HardwareUser{Broker: broker, NewID: newCorrelationID}),
 			server.WithShares(&server.Shares{Broker: broker, NewID: newCorrelationID}),
 			server.WithLAN(rt.Status), server.WithSettings(ctl), server.WithLANInfo(rt.Info),
