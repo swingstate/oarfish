@@ -226,7 +226,7 @@ func (f *fakeStore) program(_ context.Context, program string, args []string, st
 			p = last + "p1"
 		}
 		if !f.noTable && !f.exists("/sys/class/block/"+p) {
-			f.part(last, p, 16*gb-partitionLoss)
+			f.part(last, p, partitionOf(16*gb, 512))
 		}
 		delete(f.sigs, p)
 	case mdadmTool:
@@ -599,6 +599,29 @@ func TestStorageFormatRefusals(t *testing.T) {
 	f.noTable = true
 	if refusal, _ := f.both(opStorageFormat, storageRequest{Drives: []storageTarget{target(f.find("nvme0n1"))}, Name: "daten", FS: "ext4"}); refusal != refusalStorageFailed {
 		t.Errorf("no partition: %s", refusal)
+	}
+}
+
+// The numbers of two NVMe drives of one model, read from a device: the second
+// one has to be large enough to replace the first.
+func TestStoragePartitionLength(t *testing.T) {
+	const sector, drive, partition = 512, 250069680, 250066944
+	const component, offset = 124966912 * 1024, 133120 * sector
+	if got := partitionOf(drive*sector, sector); got != partition*sector || got < component+offset {
+		t.Errorf("partition of %d sectors, want %d", got/sector, partition)
+	}
+	if got := partitionOf(drive*sector-1<<20, sector); got >= component+offset {
+		t.Errorf("a smaller drive has %d sectors", got/sector)
+	}
+	// A whole number of MiB loses two; blocks of 4096 bytes keep more.
+	if got := partitionOf(256<<20, 0); got != 254<<20 {
+		t.Errorf("256 MiB: %d", got)
+	}
+	if a, b := partitionOf(10<<20+17<<10, 512), partitionOf(10<<20+17<<10, 4096); a != 9<<20 || b != 8<<20 {
+		t.Errorf("blocks: %d and %d", a, b)
+	}
+	if got := partitionOf(1<<20, 512); got != 0 {
+		t.Errorf("no room: %d", got)
 	}
 }
 
