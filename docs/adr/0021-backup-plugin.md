@@ -1,0 +1,91 @@
+# ADR 0021: Backup plugin: one encrypted file with the settings of Oarfish, restored like a move to new hardware
+
+- Status: **Proposed** (design stop BK0, 2026-12-24). The scope is the owner's ([D-C146](../DECISIONS.md), specification 6.14, ORB-BAK-001 to -008); the choices in "Open questions" wait for the owner. Nothing is built.
+- Rests on [ADR 0009](0009-local-access-control-and-audit.md) (account, Argon2id), [ADR 0014](0014-privileged-system-service.md) (broker, workers, administration mode), [ADR 0015](0015-plugin-system.md) (plugins), [ADR 0018](0018-storage-management.md) (drives), [ADR 0019](0019-containers-plugin.md) (apps), [ADR 0020](0020-files-network-shares.md) (network shares).
+- Release target: the release after the one with the file manager and the app templates (`v0.1.0-alpha.32`). The build starts after the write functions of Files and the network shares are merged.
+
+## B-1. Shape
+
+A First-Party plugin `backup` that can be left out. As with the other First-Party plugins, the plugin contributes the page, the menu notice and the capability; the collecting, encrypting and applying are typed operations of the root side. It has its own package in the code and can be worked on separately, but it is released and signed with Oarfish.
+
+## B-2. What is saved
+
+A closed list in the code, no paths from a request.
+
+| Section | Content | Restored how |
+|---|---|---|
+| Account | user name, display name, start folder, password hash | B-6 |
+| Settings | network reachability, tailnet access, notices, file settings, log and disk limits of apps, place for app data | written by the service through its own settings code |
+| Hardware name | the name | offered; applied with the existing rename and its 3 minute confirmation |
+| Shares | name, kind, host, share, user, password | added again with `shares.add` logic |
+| Drives | name, file system identifier, mount point of the drives Oarfish mounts | mounted only when a drive with the same identifier is there; never formatted |
+| Plugins | which are installed and switched on | installed again from the running release |
+| Components | which programs Oarfish installed (engine, remote access, tools) | **offered for installation again** through the typed operations; never copied |
+| Apps | template, port, data place | added again from the running release's template; the data is not in the backup |
+
+Never saved: the operating system, packages, the TLS certificate and its key, sessions, the setup token, the broker's verifier and records, the audit, logs, caches, downloaded images, the sign-in of the remote access (the person signs in again), files on drives and shares.
+
+The root side's state files are never copied back. A restore states an intent, and the existing operations with their checks carry it out. This also keeps a backup from one hardware or release usable on another.
+
+## B-3. File format
+
+- One file, `oarfish-<date>.oarfish-backup`, at most 8 MiB.
+- A clear header: magic `OARFISHBAK`, format version, Argon2id parameters, salt, nonce. The header is authenticated as additional data.
+- The body: AES-256-GCM (Go standard library) over one JSON document with the sections of B-2, each with its own schema version. No archive format and no file names, so a file cannot write a path.
+- Key: Argon2id (`golang.org/x/crypto`, already a reviewed dependency), proposed m = 64 MiB, t = 3, p = 1 (**Assumption**: fits the Pi Zero 2 W; measured in BK1 on both cards). A reader accepts parameters only within fixed bounds.
+- Password: at least 12 characters, entered twice, never stored, never logged.
+
+## B-4. Who sees the secrets
+
+A worker of a new class `backup` receives the password on the connected socket (as `shares.add` does with the share password), reads the root parts, takes the service's parts from the request, encrypts, and returns **only ciphertext**. On restore it decrypts, returns a preview without any secret, and applies the root parts itself. The service never sees a share password. Plaintext exists only in the memory of the worker.
+
+New operations, all in the administration mode: `backup.create` (M), `backup.inspect` (M), `backup.restore` (H). Audit: `backup_created`, `backup_restored`, with the target kind and the section names, no values.
+
+## B-5. Targets
+
+The worker returns bytes; no new code writes to drives.
+
+- Download: the service hands the file to the browser.
+- Drive or network share: the file is written and read with the write engine and the rules of Files (ADR 0017, ADR 0020), into a folder the person picks. A folder that Files cannot write is not a target.
+- Restore reads from an upload or from a picked file.
+
+## B-6. Restore
+
+1. Pick the file, enter the backup password.
+2. Preview: date, hardware name, release, sections, and what will differ here. A higher format or section version than the running release knows is refused; a lower one is read.
+3. Choose the sections. Confirm.
+4. Oarfish first writes a backup of the current state, with the same password, to the broker's state folder (0600, the last one only).
+5. Order: account, settings, plugins, drives, shares; then the offers (programs, apps, hardware name). Each step goes through the existing operation and its check. A failed step stops the run; the changes of the run that can be taken back are taken back from the copy of step 4, and the page says what stayed.
+6. Reachability: a restore never cuts the connection it runs on. A setting that would do that is shown and left to the person, with the existing confirmation window.
+
+On new hardware the first-start assistant offers "restore from a backup" after the first account; it switches the plugin on and runs the same steps.
+
+## B-7. The notice "settings not saved yet"
+
+The service keeps a small marker file of its own (not in `settings.json`, so no schema change): set after each successful change of a saved item, cleared after a backup was written to a target or downloaded completely. While it is set, the user menu at the top right shows a dot and an entry "Einstellungen noch nicht gesichert" that leads to the page. A switch on the plugin's page turns the notice off; it is on by default. Without the plugin there is no notice.
+
+## B-8. Threats
+
+| | Threat | Answer | Rest risk |
+|---|---|---|---|
+| TB1 | The file is stolen and the password guessed | Argon2id, at least 12 characters, no unencrypted form | A weak password |
+| TB2 | A changed or foreign file is restored | authenticated encryption, strict decoding, closed list, every value checked as if typed by hand, preview | A person restores a file they were given with its password |
+| TB3 | Restore locks the person out | account proof (question Q1), reachability rule of B-6, copy of step 4 | A forgotten password of the restored account: documented recovery of ADR 0009 |
+| TB4 | A secret reaches a log or the page | secrets only in the worker, no values in audit and results, a test with a unique test password | Root on the hardware |
+| TB5 | A taken-over service asks for a backup | administration mode at the root side; the password of the file is chosen by the asker, so this level is the protection | The rest risk of ADR 0014 S3 (a captured password) |
+| TB6 | A crafted header uses up memory | fixed bounds before the key is derived, size limit | None known |
+
+## B-9. Steps of the build (BK1)
+
+1. BK1a: format, create and download, restore by upload of account, settings, shares.
+2. BK1b: drive and share as targets, plugins, drives, apps and programs, the first-start entry, the notice.
+
+Each step is tested on both cards with the unit properties of the worker. The proof of ORB-BAK-005 is a restore of one card's backup on the other. A new worker class means a new catalogue version and a newly signed component set.
+
+## Open questions
+
+| | Question | Proposal |
+|---|---|---|
+| Q1 | Which password signs in after a restore? | The one from the backup, as in a move. The page asks for it once before it takes over the account; without it the current password stays and everything else is restored. |
+| Q2 | Does a restore install the missing programs and apps by itself? | One list with a button "install all"; nothing is installed without that click. |
+| Q3 | Sections to choose, or all or nothing? | All preselected, each can be left out. |
