@@ -117,7 +117,7 @@ var pluginTable = []pluginDef{
 		// The containers plugin (G10.1, ADR 0019). The ceiling holds what this
 		// build can do: the installation and removal of Podman.
 		ID:         "containers",
-		Ceiling:    []string{"host.read:containers", capPackageInstallPodman, capPackageRemovePodman, capContainerRead, capContainerControl},
+		Ceiling:    []string{"host.read:containers", capPackageInstallPodman, capPackageRemovePodman, capContainerRead, capContainerControl, capContainerDeploy},
 		Sandbox:    sandboxNone,
 		Arch:       []string{"arm64"},
 		OSAdapters: []string{"raspberry_pi_os", "ubuntu", "debian_family"},

@@ -23,9 +23,9 @@ type containerTemplate struct {
 }
 
 // The templates. The digest pins the content; no publisher signature is
-// checked. web: the official nginx Alpine image, 1.30.9.
+// checked. excalidraw: the official image, served by its own nginx.
 var containerTemplates = map[string]containerTemplate{
-	"web": {image: "docker.io/library/nginx@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce", port: 80, memoryMB: 128},
+	"excalidraw": {image: "docker.io/excalidraw/excalidraw@sha256:f7ee194addd607bf831d2af0f0a34463dd4225e426cf35199ef0b12a803398e9", port: 80, memoryMB: 128},
 }
 
 const (
@@ -46,6 +46,7 @@ var (
 const (
 	refusalNoMemoryLimit = "memory_limit_unavailable"
 	refusalExists        = "already_in_state"
+	refusalDownload      = "image_download_failed"
 )
 
 // deployChoice is what a person chose.
@@ -124,6 +125,13 @@ func (h packageHost) portBusy(port int) bool {
 	return false
 }
 
+// step writes the phase for the page, where there is one.
+func (h packageHost) step(word string) {
+	if h.phase != nil {
+		h.phase(word)
+	}
+}
+
 // deploy checks the choice against the hardware and the engine and starts the
 // container. The containers of a restart policy come back after a restart of
 // the hardware through the user's podman-restart.service.
@@ -139,6 +147,7 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 	case !on.memoryLimit:
 		return refusalNoMemoryLimit
 	}
+	h.step("checking")
 	rows, _, refusal := h.listContainers(ctx, engineRef)
 	if refusal != refusalNone {
 		return refusal
@@ -146,6 +155,12 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 	if slices.ContainsFunc(rows, func(r containerRow) bool { return r.Name == "oarfish-"+c.Template }) {
 		return refusalExists
 	}
+	// The download first, so that the page can say what takes the time.
+	h.step("downloading")
+	if _, code, err := h.run(ctx, podmanTool, []string{"pull", "--quiet", containerTemplates[c.Template].image}); err != nil || code != 0 {
+		return refusalDownload
+	}
+	h.step("starting")
 	if _, code, err := h.run(ctx, podmanTool, deployArgs(c)); err != nil || code != 0 {
 		return refusalEngineFailed
 	}

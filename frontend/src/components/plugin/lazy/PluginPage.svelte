@@ -29,7 +29,7 @@
       <HostPackage {plugin} onchanged={() => (generation += 1)} />
     {/if}
   {/snippet}
-  {#if plugin.id === 'containers' && plugin.state === 'active'}
+  {#if plugin.id === 'containers' && (plugin.state === 'active' || plugin.state === 'needs_approval')}
     <PluginContainers {plugin} {generation} settings={parts} />
   {:else}
     <p class="back"><a href="#/plugins">{t.plgBackToList}</a></p>

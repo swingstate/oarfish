@@ -294,6 +294,7 @@ var capabilityOps = map[string][]string{
 	"package.remove:tailscale":  {"tailscale.remove", "tailscale.purge", "op.status"},
 	"container.read":            {"containers.list"},
 	"container.control":         {"containers.start", "containers.stop", "containers.restart"},
+	"container.deploy":          {"containers.deploy", "containers.remove"},
 	"tailscale.control":         {"tailscale.login_start", "tailscale.up", "tailscale.down", "tailscale.logout", "tailscale.adopt"},
 	"tailscale.read":            {"tailscale.status", "tailscale.use"},
 }

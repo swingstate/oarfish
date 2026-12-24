@@ -296,3 +296,13 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 - **Fixed and tested (class D, worker with the unit properties, Raspberry Pi OS and Ubuntu).** Engine plan, install, list and removal pass; on Ubuntu also stop, start and restart of a container, which keeps running after the unit ended. The broker, the service and the page wait for the signed set.
 - **Texts.** The page says first that the plugin is the basis and that the engine is installed afterwards.
 
+## Amendment A8 (G10.3, first part): add and remove an app
+
+- **Built.** `containers.deploy` and `containers.remove` (catalogue 14, worker 14, capability `container.deploy`), class `containers-deploy`. One template: **Excalidraw**, the official image by the digest of its multi-architecture index, port 80 inside, 128 MB, restart always, log size capped. It replaces the small web server of C11 as the first template (owner decision, D-C142).
+- **A person chooses** a port from 8080 to 8099. The log size (5 MB) and the minimum free space (2 GB) are the defaults of A1; the settings page for them is not built.
+- **No separate plan operation.** C4 foresaw `containers.plan` and a plan id. The choice is made of closed lists only, so `deploy` checks the hardware itself (free space, port, memory limits, existing app) and answers at once; its steps and end are read like a package operation (`checking`, `downloading`, `starting`). Its proof is the administration mode, not "Extra".
+- **Start after a restart** through `podman-restart.service` of the engine's user.
+- **Reach.** The app speaks plain HTTP on its port in the home network (and the tailnet, if access is on) without a sign-in; the dialog says so (D-DRAFT-G10-06, answered).
+- **Remove** takes only a container that carries the template label and Oarfish's name, with its anonymous volumes. The image stays.
+- **An update** adds the capability: the plugin then waits for approval and runs with the granted ones; the page Apps stays and asks for it.
+- **Fixed with it.** The worker of catalogue 13 did not carry `containers.engine_use`: "Docker verwenden" failed in v0.1.0-alpha.30. The device test of A6 had not covered this path. A test now holds that every container operation is carried.

@@ -3,6 +3,9 @@ import { afterEach, expect, test, vi } from 'vitest';
 import PluginContainers from './PluginContainers.svelte';
 import type { PluginEntry } from '../../../lib/plugins.svelte';
 
+// The administration mode is open: its own dialog has its own tests.
+vi.mock('../../../lib/admin.svelte', () => ({ withAdmin: (run: () => Promise<unknown>) => run() }));
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -52,4 +55,37 @@ test('counts the apps of both engines and filters them', async () => {
   expect(screen.getAllByTestId('cnt-row')).toHaveLength(2);
   await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'graf' } });
   expect(screen.getAllByTestId('cnt-row')).toHaveLength(1);
+});
+
+test('adds an app and follows it to its end', async () => {
+  const sent: unknown[] = [];
+  const engines = [{ engine: 'podman', usable: true, rows: [] as unknown[], more: false }];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        sent.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ schema_version: 1, code: 'accepted', operation: '0123456789abcdef' }));
+      }
+      if (String(url).includes('/operation?')) {
+        engines[0].rows = [{ id, name: 'oarfish-excalidraw', image: 'img', state: 'running', template: 'excalidraw', port: 8080 }];
+        return new Response(JSON.stringify({ operation: { name: 'containers.deploy', done: true, step: 3, steps: 3, result: 'success' } }));
+      }
+      return new Response(JSON.stringify({ schema_version: 1, engines, control: true, deploy: true }));
+    }),
+  );
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry, pollMs: 1 });
+  await fireEvent.click(await screen.findByTestId('apps-add'));
+  await fireEvent.click(screen.getByTestId('apps-add-confirm'));
+  expect((await screen.findByTestId('apps-open')).getAttribute('href')).toContain(':8080/');
+  expect(sent).toEqual([{ id: 'containers', engine: 'podman', step: 'deploy', template: 'excalidraw', port: 8080 }]);
+  expect(screen.getByTestId('apps-remove')).toBeTruthy();
+  expect(screen.queryByTestId('apps-add')).toBeNull();
+});
+
+test('offers no new app while the permission is missing', async () => {
+  answer({ schema_version: 1, engines: [{ engine: 'podman', usable: true, rows: [], more: false }], control: true, deploy: false });
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  expect(await screen.findByRole('link')).toBeTruthy();
+  expect(screen.queryByTestId('apps-add')).toBeNull();
 });
