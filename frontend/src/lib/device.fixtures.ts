@@ -23,6 +23,7 @@ export const piZero2W: Device = {
     revision_code: '902120',
     memory_total_bytes: 415404 * 1024,
     memory_installed_bytes: 512 * 1048576,
+    cpu_core: 'Cortex-A53',
   },
   os: {
     id: 'debian',

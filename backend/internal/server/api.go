@@ -188,6 +188,10 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/services/usage": {target: audit.TargetServices, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, handle: handleUsage(cfg)},
 		}},
+		// Polled while the Hardware page is open: not use of the session.
+		"/api/v1/processes": {target: audit.TargetServices, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, handle: handleProcesses(cfg)},
+		}},
 		"/api/v1/services/action": {target: audit.TargetServices, endpoints: map[string]endpoint{
 			http.MethodGet:  {access: needsSession, activity: true, handle: sv.lastAction},
 			http.MethodPost: {access: needsSession, activity: true, handle: sv.action},

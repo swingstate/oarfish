@@ -44,6 +44,7 @@ type Info struct {
 	SoCFamily        string
 	Compatible       []string
 	RevisionCode     string
+	CPUCore          string
 	MemoryTotalBytes uint64
 }
 
@@ -72,6 +73,7 @@ func Detect(fsys fs.FS, env Env) Info {
 
 	dt := readDeviceTree(fsys)
 	cpu := readCPUInfo(fsys)
+	info.CPUCore = cpu.Core
 	if !detectRaspberryPi(&info, dt, cpu) {
 		detectGenericARM64(&info, fsys, dt)
 	}
