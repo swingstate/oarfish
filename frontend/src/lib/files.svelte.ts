@@ -275,7 +275,8 @@ export async function prepareUpload(body: { root: string; path: string; name: st
 }
 
 /** The second step: the content. */
-export async function sendUpload(ticket: string, content: Blob, signal: AbortSignal, fetchFn: typeof fetch = fetch): Promise<{ ok: true } | { ok: false; code: string; retryAfter: number | null }> {
+export async function sendUpload(ticket: string, content: Blob, signal: AbortSignal, fetchFn: typeof fetch = fetch): Promise<{ ok: true; trashed: boolean } | { ok: false; code: string; retryAfter: number | null }> {
   const r = await putContent('/api/v1/files/upload/' + ticket, content, signal, fetchFn);
-  return r.ok ? { ok: true } : r;
+  // trashed: a saved file's old version went into the trash.
+  return r.ok ? { ok: true, trashed: (r.body as { trashed?: unknown } | null)?.trashed === true } : r;
 }

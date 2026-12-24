@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"path"
+	"strconv"
 	"strings"
 	"syscall"
 	"unicode/utf8"
@@ -134,6 +135,10 @@ func (m *chmodder) entry(dir int, name string, here uint64, below bool) string {
 	if errors.Is(err, syscall.EACCES) && kind == syscall.S_IFREG {
 		fd, err = openat2(dir, name, syscall.O_WRONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_NOCTTY, resolveStep|resolveNoXdev)
 	}
+	// No right at all, not even for its owner: give it the right to read first.
+	if errors.Is(err, syscall.EACCES) && allowRead(dir, name, st) == nil {
+		fd, err = openat2(dir, name, flags, resolveStep|resolveNoXdev)
+	}
 	if err != nil {
 		return refusalOfWrite(err)
 	}
@@ -172,6 +177,22 @@ func (m *chmodder) entry(dir int, name string, here uint64, below bool) string {
 	m.done++
 	m.w.progress(m.done, m.total, 0)
 	return ""
+}
+
+// allowRead adds the owner's right to read to an entry that cannot be opened.
+// The entry is held by an O_PATH descriptor, so that no link is followed.
+func allowRead(dir int, name string, was statxBuf) error {
+	const oPath = 0x200000
+	fd, err := openat2(dir, name, oPath|syscall.O_NOFOLLOW, resolveStep|resolveNoXdev)
+	if err != nil {
+		return err
+	}
+	defer syscall.Close(fd)
+	st, err := statx(fd, "", atEmptyPath)
+	if err != nil || !sameEntry(st, was) || st.UID != was.UID {
+		return syscall.EACCES
+	}
+	return syscall.Chmod("/proc/self/fd/"+strconv.Itoa(fd), uint32(st.Mode)&0o7777|0o400)
 }
 
 func (w *writer) chmod(rootID, rel string, c changeWork) (string, changeResult) {

@@ -62,6 +62,8 @@ func (w *writer) upload(root, path string, c changeWork) (string, changeResult) 
 	}
 	st, err := entryKind(f.fd, c.Name)
 	switch {
+	case save && err == nil && int(st.UID) != f.uid:
+		return filesOwnerDiffers, res
 	case save:
 	case err == nil && st.Mode&sFmt == syscall.S_IFDIR:
 		return filesIsDirectory, res
@@ -160,6 +162,7 @@ func (w *writer) upload(root, path string, c changeWork) (string, changeResult) 
 	}
 	kept = true
 	res.Entries, res.Bytes = 1, got
+	_ = syncDirectory(f.fd) // the content is safe already; this keeps its name
 	return "none", res
 }
 

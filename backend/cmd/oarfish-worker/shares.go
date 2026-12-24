@@ -77,9 +77,13 @@ func (q *shareRequest) valid() bool {
 type shareHost struct {
 	storageHost
 	dial func(a netip.Addr, port uint16) error
+	// own are the addresses of this machine.
+	own func() ([]netip.Addr, bool)
 }
 
-var sharesFrom = func() shareHost { return shareHost{storageHost: storageFrom(), dial: dialShare} }
+var sharesFrom = func() shareHost {
+	return shareHost{storageHost: storageFrom(), dial: dialShare, own: systemAddresses}
+}
 
 // lookup gives the addresses of a server, as the system resolves its name.
 func (h shareHost) lookup(ctx context.Context, host string) []netip.Addr {
@@ -111,39 +115,77 @@ func privateAddress(a netip.Addr) bool {
 	return a.IsPrivate() || a.IsLinkLocalUnicast() || sharedRange.Contains(a)
 }
 
-// reach looks the server up and tries its port. All its addresses must be
-// private ones.
-func (h shareHost) reach(ctx context.Context, q shareRequest) string {
-	addrs := h.lookup(ctx, q.Host)
-	if len(addrs) == 0 {
-		return refusalShareUnreachable
+// allowed: the address of a share may be a private one of another machine.
+func (h shareHost) allowed(addrs []netip.Addr) string {
+	own, ok := h.own()
+	if !ok {
+		return refusalShareFailed
 	}
-	if slices.ContainsFunc(addrs, func(a netip.Addr) bool { return !privateAddress(a) }) {
-		return refusalShareHost
+	for _, a := range addrs {
+		a = a.Unmap()
+		if !privateAddress(a) || slices.ContainsFunc(own, func(o netip.Addr) bool { return o.Unmap().WithZone("") == a }) {
+			return refusalShareHost
+		}
 	}
+	return refusalNone
+}
+
+func (h shareHost) answers(q shareRequest, a netip.Addr) bool {
 	port := uint16(445)
 	if q.Kind == "nfs" {
 		port = 2049
 	}
+	return h.dial(a, port) == nil
+}
+
+// reach looks the server up and tries its port. All its addresses must be
+// allowed ones; the one that answers, IPv4 first, goes into the unit.
+func (h shareHost) reach(ctx context.Context, q shareRequest) (netip.Addr, string) {
+	var none netip.Addr
+	addrs := h.lookup(ctx, q.Host)
+	if len(addrs) == 0 {
+		return none, refusalShareUnreachable
+	}
+	if refusal := h.allowed(addrs); refusal != refusalNone {
+		return none, refusal
+	}
+	slices.SortStableFunc(addrs, func(a, b netip.Addr) int {
+		switch {
+		case a.Unmap().Is4() == b.Unmap().Is4():
+			return 0
+		case a.Unmap().Is4():
+			return -1
+		}
+		return 1
+	})
 	for _, a := range addrs {
-		if h.dial(a.Unmap(), port) == nil {
-			return refusalNone
+		a = a.Unmap()
+		// An address of one link only cannot be written without its interface.
+		if a.Is6() && a.IsLinkLocalUnicast() {
+			continue
+		}
+		if h.answers(q, a) {
+			return a, refusalNone
 		}
 	}
-	return refusalShareUnreachable
+	return none, refusalShareUnreachable
 }
 
 // shareUnit is the whole unit file. Nothing but checked values gets into it.
 // The files of an SMB share belong to the ordinary account of the machine;
 // without one there is no one to give them to, and the share is read-only.
-func (h shareHost) shareUnit(q shareRequest) string {
+const unitMarker = "# Written by Oarfish (page Dateien). Changed by hand, it is no longer managed there.\n"
+
+// The unit names the checked address, never the name of the server: mount and
+// start do not look the name up again.
+func (h shareHost) shareUnit(q shareRequest, at netip.Addr) string {
 	// soft: a server that is gone gives an error instead of a program that
 	// waits for ever.
 	options := "_netdev,nofail,nosuid,nodev,noexec,soft"
 	what, fsType := "", ""
 	switch q.Kind {
 	case "smb":
-		what, fsType = "//"+q.Host+"/"+q.Share, "cifs"
+		what, fsType = "//"+at.String()+"/"+q.Share, "cifs"
 		options += ",echo_interval=5,file_mode=0644,dir_mode=0755"
 		if uid, gid, ok := h.account(); ok {
 			options += ",uid=" + strconv.Itoa(uid) + ",gid=" + strconv.Itoa(gid)
@@ -156,10 +198,14 @@ func (h shareHost) shareUnit(q shareRequest) string {
 			options += ",credentials=" + credentialDir + "/" + q.ID + ".cred"
 		}
 	case "nfs":
-		what, fsType = q.Host+":"+q.Share, "nfs4"
+		host := at.String()
+		if at.Is6() {
+			host = "[" + host + "]"
+		}
+		what, fsType = host+":"+q.Share, "nfs4"
 		options += ",timeo=50,retrans=2"
 	}
-	return "# Written by Oarfish (page Dateien). Changed by hand, it is no longer managed there.\n" +
+	return unitMarker +
 		"[Unit]\nDescription=Oarfish share " + q.Name + "\n\n" +
 		"[Mount]\nWhat=" + what + "\nWhere=" + mountRoot + "/" + q.Name + "\nType=" + fsType + "\nOptions=" + options + "\nTimeoutSec=15\n\n" +
 		"[Install]\nWantedBy=remote-fs.target\n"
@@ -171,14 +217,32 @@ func (h shareHost) mountedAt(q shareRequest) bool {
 	return ok && (q.Kind == "nfs" && m.fs == "nfs4" || q.Kind == "smb" && (m.fs == "cifs" || m.fs == "smb3"))
 }
 
-// ours reports whether the unit file is the one this share has. gone is true
-// when there is none.
-func (h shareHost) ours(q shareRequest) (ours, gone bool) {
+// ours reads the unit of a share: the mark of Oarfish, its place and its share.
+// The options are not compared: the account or a later release may change what
+// would be written now. at is the address it mounts; gone: there is no unit.
+func (h shareHost) ours(q shareRequest) (at netip.Addr, ours, gone bool) {
 	data, err := os.ReadFile(h.path(unitPath(q.Name)))
 	if errors.Is(err, fs.ErrNotExist) {
-		return false, true
+		return at, false, true
 	}
-	return err == nil && string(data) == h.shareUnit(q), false
+	text := string(data)
+	if err != nil || !strings.HasPrefix(text, unitMarker) || !strings.Contains(text, "\nWhere="+mountRoot+"/"+q.Name+"\n") {
+		return at, false, false
+	}
+	_, rest, _ := strings.Cut(text, "\nWhat=")
+	what, _, _ := strings.Cut(rest, "\n")
+	var host string
+	var ok bool
+	if q.Kind == "smb" {
+		host, ok = strings.CutSuffix(what, "/"+q.Share)
+		host, ours = strings.CutPrefix(host, "//")
+		ok = ok && ours
+	} else {
+		host, ok = strings.CutSuffix(what, ":"+q.Share)
+		host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	}
+	at, err = netip.ParseAddr(host)
+	return at, ok && err == nil, false
 }
 
 func (h shareHost) toolThere(kind string) bool {
@@ -201,21 +265,25 @@ func (h shareHost) change(op string, q shareRequest) string {
 	case opSharesAdd:
 		return h.add(ctx, q)
 	case opSharesMount:
-		if ours, _ := h.ours(q); !ours {
+		at, ours, _ := h.ours(q)
+		if !ours {
 			return refusalShareFailed
 		}
 		if h.mountedAt(q) {
 			return refusalNone
 		}
-		if refusal := h.reach(ctx, q); refusal != refusalNone {
+		if refusal := h.allowed([]netip.Addr{at}); refusal != refusalNone {
 			return refusal
+		}
+		if !h.answers(q, at) {
+			return refusalShareUnreachable
 		}
 		if !h.start(ctx, q) {
 			return refusalShareMount
 		}
 		return refusalNone
 	case opSharesUnmount:
-		if ours, _ := h.ours(q); !ours {
+		if _, ours, _ := h.ours(q); !ours {
 			return refusalShareFailed
 		}
 		h.command(ctx, systemctl, "stop", unitName(q.Name))
@@ -224,10 +292,14 @@ func (h shareHost) change(op string, q shareRequest) string {
 		}
 		return refusalNone
 	case opSharesRemove:
-		// A unit that somebody changed is theirs now; only the entry of the
-		// list goes.
-		if ours, _ := h.ours(q); !ours {
+		// Success only when nothing is left: a unit that somebody took over
+		// stays, and so does the entry of the list.
+		_, ours, gone := h.ours(q)
+		switch {
+		case gone:
 			return refusalNone
+		case !ours:
+			return refusalShareFailed
 		}
 		if !h.dropUnit(ctx, q.Name) {
 			return refusalVolumeInUse
@@ -244,10 +316,11 @@ func (h shareHost) add(ctx context.Context, q shareRequest) string {
 	case !h.nameFree(h.newLookup(), q.Name):
 		return refusalNameTaken
 	}
-	if refusal := h.reach(ctx, q); refusal != refusalNone {
+	at, refusal := h.reach(ctx, q)
+	if refusal != refusalNone {
 		return refusal
 	}
-	if err := writeFile(h.path(unitPath(q.Name)), []byte(h.shareUnit(q))); err != nil {
+	if err := writeFile(h.path(unitPath(q.Name)), []byte(h.shareUnit(q, at))); err != nil {
 		return refusalShareFailed
 	}
 	if h.command(ctx, systemctl, "enable", "--quiet", "--no-reload", unitName(q.Name)) &&

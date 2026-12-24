@@ -51,7 +51,8 @@ func newFakeShare(t *testing.T) *fakeShare {
 				return errors.New("no")
 			}
 			return nil
-		}}
+		},
+		own: func() ([]netip.Addr, bool) { return []netip.Addr{netip.MustParseAddr("192.168.1.2")}, true }}
 	f.h.run = f.run
 	return f
 }
@@ -62,8 +63,9 @@ var smbShare = shareRequest{ID: strings.Repeat("a", 32), Name: "nas", Kind: "smb
 // gives the files to the ordinary account, and runs nothing from the share.
 func TestShareUnit(t *testing.T) {
 	f := newFakeShare(t)
-	text := f.h.shareUnit(smbShare)
-	for _, want := range []string{"What=//nas.lan/media\n", "Where=/mnt/nas\n", "Type=cifs\n", "nosuid,nodev,noexec,soft", ",uid=1000,gid=1000,",
+	at := netip.MustParseAddr("192.168.1.9")
+	text := f.h.shareUnit(smbShare, at)
+	for _, want := range []string{"What=//192.168.1.9/media\n", "Where=/mnt/nas\n", "Type=cifs\n", "nosuid,nodev,noexec,soft", ",uid=1000,gid=1000,",
 		"credentials=/var/lib/oarfish-broker/shares/" + smbShare.ID + ".cred\n"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in\n%s", want, text)
@@ -71,11 +73,11 @@ func TestShareUnit(t *testing.T) {
 	}
 	guest := smbShare
 	guest.User = ""
-	if !strings.Contains(f.h.shareUnit(guest), ",guest\n") {
+	if !strings.Contains(f.h.shareUnit(guest, at), ",guest\n") {
 		t.Error("no guest")
 	}
 	nfs := shareRequest{ID: smbShare.ID, Name: "nas", Kind: "nfs", Host: "192.168.1.9", Share: "/srv/media"}
-	if text := f.h.shareUnit(nfs); !strings.Contains(text, "What=192.168.1.9:/srv/media\n") || !strings.Contains(text, "Type=nfs4\n") {
+	if text := f.h.shareUnit(nfs, at); !strings.Contains(text, "What=192.168.1.9:/srv/media\n") || !strings.Contains(text, "Type=nfs4\n") {
 		t.Error(text)
 	}
 }
@@ -115,6 +117,7 @@ func TestShareRefusals(t *testing.T) {
 		"no program":     {func(f *fakeShare) { f.h.root += "/none" }, refusalShareTool},
 		"public address": {func(f *fakeShare) { f.addrs = append(f.addrs, netip.MustParseAddr("8.8.8.8")) }, refusalShareHost},
 		"this machine":   {func(f *fakeShare) { f.addrs = []netip.Addr{netip.MustParseAddr("127.0.0.1")} }, refusalShareHost},
+		"own address":    {func(f *fakeShare) { f.addrs = []netip.Addr{netip.MustParseAddr("192.168.1.2")} }, refusalShareHost},
 		"silent":         {func(f *fakeShare) { f.answer = false }, refusalShareUnreachable},
 		"does not mount": {func(f *fakeShare) { f.fail = "start" }, refusalShareMount},
 	} {
@@ -133,7 +136,17 @@ func TestShareRefusals(t *testing.T) {
 	if r := f.h.change(opSharesMount, smbShare); r != refusalShareFailed {
 		t.Errorf("mount of a foreign unit: %s", r)
 	}
-	if r := f.h.change(opSharesRemove, smbShare); r != refusalNone || !f.exists(unitPath("nas")) {
+	if r := f.h.change(opSharesRemove, smbShare); r != refusalShareFailed || !f.exists(unitPath("nas")) {
 		t.Errorf("remove of a foreign unit: %s", r)
+	}
+	// A unit of Oarfish with other options is still the share's.
+	f = newFakeShare(t)
+	text := f.h.shareUnit(smbShare, netip.MustParseAddr("192.168.1.9"))
+	f.file(unitPath("nas"), strings.Replace(text, ",uid=1000,gid=1000", ",ro", 1))
+	if r := f.h.change(opSharesRemove, smbShare); r != refusalNone || f.exists(unitPath("nas")) {
+		t.Errorf("remove after a change of the account: %s", r)
+	}
+	if r := f.h.change(opSharesRemove, smbShare); r != refusalNone {
+		t.Errorf("remove with no unit: %s", r)
 	}
 }

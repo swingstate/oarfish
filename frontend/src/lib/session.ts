@@ -207,7 +207,7 @@ export async function putContent(url: string, content: Blob, signal: AbortSignal
     }
     return { ok: false, code: err.code || 'unknown', retryAfter: err.retryAfter };
   }
-  return { ok: true, status: res.status, body: null };
+  return { ok: true, status: res.status, body: await res.json().catch(() => null) };
 }
 
 async function send(method: 'POST' | 'DELETE', url: string, body: unknown, fetchFn: typeof fetch): Promise<ActionResult> {

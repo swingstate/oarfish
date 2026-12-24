@@ -301,10 +301,11 @@ func renameNoFlags(oldDir int, oldName string, newDir int, newName string) error
 		return err
 	}
 	_, _, e := syscall.Syscall6(syscall.SYS_LINKAT, uintptr(oldDir), uintptr(unsafe.Pointer(o)), uintptr(newDir), uintptr(unsafe.Pointer(n)), 0, 0)
-	switch e {
-	case 0:
+	if e == 0 {
 		return syscall.Unlinkat(oldDir, oldName)
-	case syscall.EEXIST:
+	}
+	// A plain rename can replace a file; only a folder takes this way.
+	if st, err := statx(oldDir, oldName, atNoFollow); err != nil || st.Mode&sFmt != syscall.S_IFDIR {
 		return e
 	}
 	return syscall.Renameat(oldDir, oldName, newDir, newName)
@@ -555,6 +556,10 @@ func (w *writer) sweep(f *folder) {
 		}
 		st, err := entryKind(f.fd, n)
 		if err != nil || int(st.UID) != f.uid || st.MntID != f.mntID {
+			continue
+		}
+		// A share can be in use by another machine: only what has rested a day.
+		if m, ok := w.h.mount(f.mntID); ok && slices.Contains(shareTypes, m.fstype) && w.now().Unix()-st.CtimeSec < 24*3600 {
 			continue
 		}
 		quiet := *w
@@ -1375,12 +1380,16 @@ func (t *trash) meta(id string) (trashMeta, bool) {
 		return trashMeta{}, false
 	}
 	defer syscall.Close(dir)
-	fd, err := openat2(dir, "meta", syscall.O_RDONLY|syscall.O_NOFOLLOW, resolveStep|resolveNoXdev)
+	// A pipe under this name must not hold the program.
+	fd, err := openat2(dir, "meta", syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_NOCTTY, resolveStep|resolveNoXdev)
 	if err != nil {
 		return trashMeta{}, false
 	}
 	f := os.NewFile(uintptr(fd), "meta")
 	defer f.Close()
+	if st, err := statx(fd, "", atEmptyPath); err != nil || st.Mode&sFmt != syscall.S_IFREG {
+		return trashMeta{}, false
+	}
 	var m trashMeta
 	data, err := io.ReadAll(io.LimitReader(f, 4<<10))
 	if err != nil || json.Unmarshal(data, &m) != nil || m.V != 1 {

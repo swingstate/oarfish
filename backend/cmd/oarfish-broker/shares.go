@@ -247,22 +247,27 @@ func (b *broker) sharesOp(c Caller, req request) answer {
 		return counted(answer{Code: codeRateLimited, RetryAfterS: wait})
 	}
 	b.pruneFiles()
-	if entry.User != "" && req.Op == opSharesAdd {
-		if b.writeCredential(entry.ID, entry.User, req.Password) != nil {
+	// The entry is written before the worker runs: a unit is never without one,
+	// whatever happens to the worker or to this program.
+	if req.Op == opSharesAdd {
+		if entry.User != "" && b.writeCredential(entry.ID, entry.User, req.Password) != nil {
+			return refuse(codeInternal)
+		}
+		if b.writeShares(append(shares, entry)) != nil {
+			b.recordFailed(req, b.dropCredential(entry.ID))
 			return refuse(codeInternal)
 		}
 	}
 	refusal := b.runShares(req, class, unit, entry)
 	switch {
 	case refusal != "":
-		if req.Op == opSharesAdd {
+		// The worker takes back what it made when it says why. When it did not
+		// answer, the entry stays, so that the share can be removed.
+		if req.Op == opSharesAdd && slices.Contains(shareRefusals, refusal) {
+			b.recordFailed(req, b.writeShares(shares))
 			b.recordFailed(req, b.dropCredential(entry.ID))
 		}
 		return refuse(refusal)
-	case req.Op == opSharesAdd:
-		if b.writeShares(append(shares, entry)) != nil {
-			return refuse(codePartial)
-		}
 	case req.Op == opSharesRemove:
 		if b.writeShares(slices.Delete(shares, at, at+1)) != nil || b.dropCredential(entry.ID) != nil {
 			return refuse(codePartial)

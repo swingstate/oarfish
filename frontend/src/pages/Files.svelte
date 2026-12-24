@@ -321,10 +321,10 @@
     else editing = { root: at.root, path: at.path, name: entry.name, size: entry.size, mtime: entry.mtime, pane: active };
   }
 
-  function edited(saved: boolean): void {
+  function edited(saved: boolean, kept?: boolean): void {
     editing = null;
     if (!saved) return;
-    notice = t.filesSaved;
+    notice = kept ? t.filesSaved : t.filesSavedNoOld;
     void paneRefs[0]?.reload();
     void paneRefs[1]?.reload();
   }
@@ -389,6 +389,8 @@
       return;
     }
     notice = s.code === 'success' ? (s.trashed ? fmt('filesFinishedTrash', { entries: String(s.entries) }) : s.entries > 0 ? fmt('filesFinishedCounts', { entries: String(s.entries) }) : t.filesFinished) : filesErrorText(s.code ?? 'files_write_failed', null);
+    // An archive holds no hidden file, key or link: say that something is not in it.
+    if (s.code === 'success' && s.skipped > 0 && (s.op === 'files.pack' || s.op === 'files.unpack')) notice += ' ' + fmt('filesFinishedSkipped', { n: String(s.skipped) });
     void paneRefs[0]?.reload();
     void paneRefs[1]?.reload();
   }

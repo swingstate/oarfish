@@ -991,6 +991,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesDlgApply` | Übernehmen | Apply |
 | `filesSave` | Speichern | Save |
 | `filesSaved` | Gespeichert. | Saved. |
+| `filesSavedNoOld` | Gespeichert. Die alte Fassung wurde nicht aufgehoben. | Saved. The old version was not kept. |
 | `filesEditDiscard` | Die Änderungen sind noch nicht gespeichert. | The changes are not saved yet. |
 | `filesEditDiscardButton` | Verwerfen | Discard |
 | `filesEditMixed` | Diese Datei mischt zwei Arten von Zeilenenden. Sie wird hier nicht bearbeitet. | This file mixes two kinds of line endings. It is not edited here. |
@@ -1019,6 +1020,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesFinished` | Fertig. | Done. |
 | `filesFinishedCounts` | Fertig: {entries} Einträge. | Done: {entries} entries. |
 | `filesFinishedTrash` | Fertig: {entries} Einträge sind im Papierkorb. | Done: {entries} entries are in the trash. |
+| `filesFinishedSkipped` | {n} Einträge wurden ausgelassen. | {n} entries were left out. |
 | `filesStopped` | Angehalten. Was schon getan ist, bleibt so. | Stopped. What was done stays as it is. |
 | `filesErr.files_write_not_allowed` | Dieser Ordner kann hier nicht geändert werden. | This folder cannot be changed here. |
 | `filesErr.files_exists` | Ein Eintrag mit diesem Namen gibt es schon. | An entry with this name exists already. |

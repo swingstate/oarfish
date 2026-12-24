@@ -14,7 +14,8 @@
     name: string;
     size: number;
     mtime: number;
-    onclose: (saved: boolean) => void;
+    /** kept: the old version is in the trash. */
+    onclose: (saved: boolean, kept?: boolean) => void;
   }
   let { root, path, name, size, mtime, onclose }: Props = $props();
 
@@ -65,7 +66,7 @@
     const ticket = await prepareUpload({ root, path, name, size: content.size, replace: false, base_size: size, base_mtime: mtime });
     const sent = ticket.ok ? await sendUpload(ticket.value.ticket, content, abort.signal) : ticket;
     busy = false;
-    if (sent.ok) onclose(true);
+    if (sent.ok) onclose(true, sent.trashed);
     else error = filesErrorText(sent.code, sent.retryAfter);
   }
 
