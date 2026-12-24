@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -172,6 +173,7 @@ type folder struct {
 	uid, gid int
 	dev      device
 	mntID    uint64
+	at       string // the path below the root; set for the folder of a trash
 }
 
 func (f *folder) close() {
@@ -422,7 +424,9 @@ type tally struct {
 	bytes            int64
 }
 
-func (t *tally) tooMuch() bool { return t.entries > maxChangeEntries || t.bytes > maxChangeBytes }
+func (t *tally) tooMuch() bool {
+	return t.entries+t.skipped > maxChangeEntries || t.bytes > maxChangeBytes
+}
 
 // openDirectory opens a directory below dir for reading, on the same file system.
 func openDirectory(dir int, name string) (int, error) {
@@ -520,6 +524,44 @@ func (w *writer) becomeOwner(f *folder) string {
 		return filesWriteFailed
 	}
 	return ""
+}
+
+// ---- leftovers --------------------------------------------------------------------
+
+// leftover is the name of a temporary file or folder of a change.
+func leftover(name string) bool {
+	id, ok := strings.CutPrefix(name, tempPrefix)
+	id = strings.TrimSuffix(id, "-old")
+	_, err := hex.DecodeString(id)
+	return ok && len(id) == 8 && err == nil && id == strings.ToLower(id)
+}
+
+// sweep removes what a change that was killed left in the folder. One change
+// runs at a time, so none of it is in use. A temporary name never holds the only
+// copy of anything: it is a copy, an upload, an archive, or a second name.
+func (w *writer) sweep(f *folder) {
+	dir, err := openDirectory(f.fd, ".")
+	if err != nil {
+		return
+	}
+	defer syscall.Close(dir)
+	names, err := readNames(dir)
+	if err != nil {
+		return
+	}
+	for _, n := range names {
+		if !leftover(n) {
+			continue
+		}
+		st, err := entryKind(f.fd, n)
+		if err != nil || int(st.UID) != f.uid || st.MntID != f.mntID {
+			continue
+		}
+		quiet := *w
+		quiet.cancelled = func() bool { return false }
+		quiet.progress = func(int, int, int64) {}
+		_ = (&remover{w: &quiet, here: f.mntID}).entry(f.fd, n)
+	}
 }
 
 // ---- the operations ------------------------------------------------------------
@@ -636,7 +678,7 @@ func (w *writer) placeEntry(src *folder, name string, dst *folder, newName strin
 	if err != nil {
 		return refusalOfWrite(err)
 	}
-	if st.MntID != src.mntID && st.Mode&sFmt == syscall.S_IFDIR || w.h.isMount(src.fd, name) {
+	if w.h.isMount(src.fd, name) || st.Mode&sFmt == syscall.S_IFDIR && w.h.holdsMount(src.fd, name) {
 		return filesIsMount
 	}
 	flags := uint(renameNoReplace)
@@ -657,6 +699,22 @@ func (w *writer) placeEntry(src *folder, name string, dst *folder, newName strin
 	return ""
 }
 
+// holdsMount: something is mounted below the folder name of dir. A rename would
+// take it along, into the trash too.
+func (h *hostFiles) holdsMount(dir int, name string) bool {
+	at, err := os.Readlink("/proc/self/fd/" + strconv.Itoa(dir))
+	if err != nil {
+		return true // what cannot be told is left alone
+	}
+	below := strings.TrimSuffix(at, "/") + "/" + name + "/"
+	for _, m := range h.mounts {
+		if strings.HasPrefix(m.point, below) {
+			return true
+		}
+	}
+	return false
+}
+
 // isMount: the entry is the top of another mount.
 func (h *hostFiles) isMount(dir int, name string) bool {
 	st, err := statx(dir, name, atNoFollow)
@@ -674,6 +732,13 @@ func (w *writer) countOnly(root, path string, c changeWork) (string, changeResul
 		return code, res
 	}
 	defer f.close()
+	// Counting needs no more rights than the change that follows. A folder of
+	// root is counted too and refused by the change.
+	if f.uid != 0 && f.gid != 0 {
+		if code := w.becomeOwner(f); code != "" {
+			return code, res
+		}
+	}
 	t, code := w.countNames(f, c.Names)
 	res.Entries, res.Skipped, res.Bytes = t.entries, t.skipped, t.bytes
 	if code != "" {
@@ -682,8 +747,8 @@ func (w *writer) countOnly(root, path string, c changeWork) (string, changeResul
 	return "none", res
 }
 
-// openFolderForRead is openFolder without the rule for the owner: counting
-// changes nothing, so a folder of root may be counted.
+// openFolderForRead is openFolder under the name of its use: counting changes
+// nothing, so a folder of root may be counted.
 func (w *writer) openFolderForRead(root, path string) (*folder, string) {
 	f, code := w.openFolder(root, path)
 	return f, code
@@ -786,6 +851,7 @@ func (w *writer) moveOrCopy(root, path string, c changeWork) (string, changeResu
 	if free, _ := fsFree(dst.fd); free < t.bytes+keepFree {
 		return filesNoSpace, res
 	}
+	w.sweep(dst)
 	cp := &copier{w: w, total: t.entries, seen: map[string]stamp{}, free: func() int64 { f, _ := fsFree(dst.fd); return f }}
 	for _, n := range c.Names {
 		if code := cp.entry(src.fd, n, dst.fd, n, src.mntID, c.Replace); code != "" {
@@ -858,6 +924,10 @@ func (c *copier) tick() { c.w.progress(c.done, c.total, c.bytes) }
 func (c *copier) entry(src int, name string, dst int, newName string, here uint64, replace bool) string {
 	if c.w.cancelled() {
 		return filesCancelled
+	}
+	// The limits hold during the copy too: what was counted can have grown.
+	if c.done+c.skipped >= maxChangeEntries {
+		return filesTooMany
 	}
 	st, err := entryKind(src, name)
 	if err != nil {
@@ -977,6 +1047,10 @@ func (c *copier) file(src int, name string, dst int, newName string, st statxBuf
 		}
 		c.bytes += int64(n)
 		c.since += int64(n)
+		if c.bytes > maxChangeBytes {
+			cleanup()
+			return filesTooMany
+		}
 		if unflushed += n; unflushed >= flushEvery {
 			unflushed = 0
 			if err := dropWritten(in, out); err != nil {
@@ -1118,10 +1192,9 @@ func (w *writer) remove(root, path string, c changeWork) (string, changeResult) 
 	}
 	defer f.close()
 	// The top folder of the entry's place is where its trash is (A3.5).
-	el, _ := pathElements(path)
 	var top *folder
-	if !c.Permanent && c.TrashPercent > 0 && len(el) > 0 {
-		top, _ = w.openFolder(root, el[0])
+	if !c.Permanent && c.TrashPercent > 0 {
+		top, _ = w.trashTop(root, path, f)
 		if top != nil {
 			defer top.close()
 		}

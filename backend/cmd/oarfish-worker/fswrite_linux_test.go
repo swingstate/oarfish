@@ -423,3 +423,67 @@ func TestTheProductionIdentityIsRefusedForRoot(t *testing.T) {
 		t.Fatal("becoming root was accepted")
 	}
 }
+
+func TestLeftoversOfAKilledChangeAreSwept(t *testing.T) {
+	r := newWriteRig(t)
+	r.own(t, "u/dst")
+	r.own(t, "u/dst/.oarfish-0123abcd")
+	r.own(t, "u/dst/.oarfish-trash")
+	r.put(t, "u/dst/.oarfish-deadbeef", "half")
+	r.put(t, "u/dst/.oarfish-deadbeef-old", "second name")
+	r.put(t, "u/dst/.oarfish-notes", "mine")
+	r.put(t, "u/f", "x")
+	for _, n := range []string{".oarfish-deadbeef", ".oarfish-deadbeef-old"} {
+		if os.Geteuid() == 0 {
+			if err := os.Chown(filepath.Join(r.dir, "u/dst", n), 1000, 1000); err != nil {
+				t.Skip(err)
+			}
+		}
+	}
+	code, _ := r.w.change("home", "u", changeWork{Action: actionCopy, Names: []string{"f"}, DestRoot: "home", DestPath: "u/dst", Expect: 1})
+	wantCode(t, code, "none")
+	for _, gone := range []string{"u/dst/.oarfish-0123abcd", "u/dst/.oarfish-deadbeef", "u/dst/.oarfish-deadbeef-old"} {
+		if r.exists(gone) {
+			t.Errorf("%s is still there", gone)
+		}
+	}
+	if !r.exists("u/dst/.oarfish-trash") || !r.exists("u/dst/.oarfish-notes") {
+		t.Fatal("what is not a temporary name was removed")
+	}
+}
+
+func TestAFolderWithAMountBelowIsNotRenamed(t *testing.T) {
+	r := newWriteRig(t)
+	r.own(t, "u/d/drive")
+	real, err := filepath.EvalSymlinks(r.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, _ := r.w.change("home", "u", changeWork{Action: actionMkdir, Name: "first"}) // loads the mount table
+	wantCode(t, code, "none")
+	r.src.mounts[1<<40] = mountEntry{point: filepath.Join(real, "u/d/drive")}
+	code, _ = r.w.change("home", "u", changeWork{Action: actionRename, Names: []string{"d"}, NewName: "e"})
+	wantCode(t, code, filesIsMount)
+}
+
+func TestTheTrashIsAtTheTopOfTheOwnersFolders(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root to make a folder of root")
+	}
+	r := newWriteRig(t)
+	if err := os.Mkdir(filepath.Join(r.dir, "shared"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r.own(t, "shared/me")
+	r.own(t, "shared/me/sub")
+	r.own(t, "shared/me/.oarfish-trash") // the fake identity would make it as root
+	r.put(t, "shared/me/sub/f", "x")
+	if err := os.Chown(filepath.Join(r.dir, "shared/me/sub/f"), 1000, 1000); err != nil {
+		t.Skip(err)
+	}
+	code, res := r.w.change("home", "shared/me/sub", changeWork{Action: actionDelete, Names: []string{"f"}, Expect: 1, TrashPercent: 5})
+	wantCode(t, code, "none")
+	if !res.Trashed || !r.exists("shared/me/.oarfish-trash") || r.exists("shared/.oarfish-trash") {
+		t.Fatalf("res %+v", res)
+	}
+}

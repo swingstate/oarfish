@@ -203,6 +203,7 @@ func (w *writer) pack(rootID, rel string, c changeWork) (string, changeResult) {
 	if free, _ := fsFree(f.fd); free < t.bytes+keepFree {
 		return filesNoSpace, res
 	}
+	w.sweep(f)
 	tmp := tempPrefix + w.nonce()
 	fd, err := syscall.Openat(f.fd, tmp, syscall.O_WRONLY|syscall.O_CREAT|syscall.O_EXCL|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0o600)
 	if err != nil {
@@ -462,6 +463,7 @@ func (w *writer) unpack(rootID, rel string, c changeWork) (string, changeResult)
 	if err != nil || st.Mode&sFmt != syscall.S_IFREG {
 		return filesArchive, res
 	}
+	w.sweep(f)
 	tmp := tempPrefix + w.nonce()
 	if err := syscall.Mkdirat(f.fd, tmp, 0o700); err != nil {
 		return refusalOfWrite(err), res

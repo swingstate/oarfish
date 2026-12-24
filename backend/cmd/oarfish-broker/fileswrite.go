@@ -12,8 +12,9 @@ import (
 // grant and the rate, starts the worker and answers accepted without waiting:
 // what the worker does goes to the service on the stream, with its progress,
 // its counts and its end. There is no result file: the worker is no longer root
-// when it ends. The record names the root and never a path or a name, a
-// start line and an end line, as a download does.
+// when it ends. The record of the broker is the line that the operation was
+// started, with the root and never a path or a name; how it ended is recorded
+// by the service, which reads the end of the stream.
 const (
 	classFilesWrite = "files-write"
 

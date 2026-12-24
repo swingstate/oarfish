@@ -1008,7 +1008,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesDlgCounting` | Zähle … | Counting … |
 | `filesDlgCount` | {entries} Einträge, {size} | {entries} entries, {size} |
 | `filesDlgCountSkipped` | {n} Verknüpfungen oder Sonderdateien werden ausgelassen. | {n} links or special entries are left out. |
-| `filesDlgToTrash` | Sie kommen zuerst in den Papierkorb. | They go to the trash first. |
+| `filesDlgToTrash` | Sie kommen zuerst in den Papierkorb. Alte Einträge dort können dabei verschwinden. | They go to the trash first. Old entries there may be removed for this. |
 | `filesDlgForGood` | Sie werden endgültig gelöscht. | They are deleted for good. |
 | `filesDlgPermanent` | Das passt nicht in den Papierkorb. Endgültig löschen? | This does not fit in the trash. Delete for good? |
 | `filesDlgPermanentBtn` | Endgültig löschen | Delete for good |

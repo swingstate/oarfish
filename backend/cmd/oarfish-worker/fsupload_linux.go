@@ -74,6 +74,7 @@ func (w *writer) upload(root, path string, c changeWork) (string, changeResult) 
 	if free, _ := fsFree(f.fd); free < c.Size+keepFree {
 		return filesNoSpace, res
 	}
+	w.sweep(f)
 	tmp := tempPrefix + w.nonce()
 	out, err := syscall.Openat(f.fd, tmp, syscall.O_WRONLY|syscall.O_CREAT|syscall.O_EXCL|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0o600)
 	if err != nil {

@@ -272,7 +272,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   filesDlgCounting: 'Counting …',
   filesDlgCount: '{entries} entries, {size}',
   filesDlgCountSkipped: '{n} links or special entries are left out.',
-  filesDlgToTrash: 'They go to the trash first.',
+  filesDlgToTrash: 'They go to the trash first. Old entries there may be removed for this.',
   filesDlgForGood: 'They are deleted for good.',
   filesDlgPermanent: 'This does not fit in the trash. Delete for good?',
   filesDlgPermanentBtn: 'Delete for good',

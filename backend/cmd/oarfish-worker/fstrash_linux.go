@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"syscall"
 )
 
@@ -30,16 +31,37 @@ type trashEntry struct {
 	Entries int    `json:"entries"`
 }
 
-// openTop opens the first folder of the place of path, where its trash is.
-func (w *writer) openTop(root, path string) (*folder, string) {
+// trashTop opens the folder that holds the trash for entries of f, the folder at
+// path: the highest folder above it, below the root, that is on the same mount
+// and has the same owner. That is the home directory of a user, the top of a
+// drive, or a user's own folder on either.
+func (w *writer) trashTop(root, path string, f *folder) (*folder, string) {
 	el, code := checkPath(path)
 	if code != "" {
 		return nil, code
 	}
-	if len(el) == 0 {
-		return nil, filesWriteNotAllowed // a root has no trash of its own
+	for i := 1; i <= len(el); i++ {
+		top, code := w.openFolder(root, strings.Join(el[:i], "/"))
+		if code != "" {
+			return nil, code
+		}
+		if top.mntID == f.mntID && top.uid == f.uid {
+			top.at = strings.Join(el[:i], "/")
+			return top, ""
+		}
+		top.close()
 	}
-	return w.openFolder(root, el[0])
+	return nil, filesWriteNotAllowed // a root has no trash of its own
+}
+
+// openTop opens the folder with the trash of the place of path.
+func (w *writer) openTop(root, path string) (*folder, string) {
+	f, code := w.openFolder(root, path)
+	if code != "" {
+		return nil, code
+	}
+	defer f.close()
+	return w.trashTop(root, path, f)
 }
 
 // openTrash opens the trash below top without making it; nil with no code means
@@ -148,7 +170,6 @@ func (w *writer) restore(root, path string, ids []string) (string, changeResult)
 		return code, res
 	}
 	defer top.close()
-	el, _ := pathElements(path)
 	tr, code := w.openTrash(top)
 	if tr == nil {
 		if code != "" {
@@ -177,7 +198,7 @@ func (w *writer) restore(root, path string, ids []string) (string, changeResult)
 			return code, res
 		}
 		it := restoreItem{id: id, name: m.Name, to: top, moved: true}
-		if was, code := checkPath(m.Dir); code == "" && m.Root == root && len(was) > 0 && was[0] == el[0] {
+		if _, code := checkPath(m.Dir); code == "" && m.Root == root && (m.Dir == top.at || strings.HasPrefix(m.Dir, top.at+"/")) {
 			if f, code := w.openFolder(root, m.Dir); code == "" {
 				if f.uid == top.uid && f.mntID == top.mntID {
 					it.to, it.moved = f, false

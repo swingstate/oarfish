@@ -840,3 +840,15 @@ Where the build differs from the text above or fills a gap in it:
 - **Trash list.** At most 200 entries are shown, the newest first.
 
 Tested with the worker in a transient unit with the properties of the class, not through an installed Oarfish: every operation including link, rights, save, pack and unpack of 200 MiB (zip and tar.gz, content equal) and an upload of 300 MiB. Pack and unpack of 200 MiB took about 21 s each on the Raspberry Pi Zero 2 W and 5 to 6 s on the Raspberry Pi 5. **Not tested:** the broker, the service and the page on hardware; upload through TLS and a browser; an upload of 1 GiB.
+
+### A3.17 After the first review (2026-12-24)
+
+- **A folder with a mount below it is not renamed,** as it is not moved or deleted.
+- **The limits of A3.3 hold during a copy,** not only in the count before it. Left out entries count towards the limit of entries.
+- **Where the trash is.** The highest folder above the entries, below the root, on the same mount and of the same owner: the home directory, the top of a drive, or a user's own folder on either. A restore goes only below that folder. This changes "top of the mount" of A3.5 for a drive under `/media/<user>/`, whose first folder belongs to root.
+- **The delete dialog says** that old entries of the trash may be removed to make room (A3.5).
+- **A folder goes with everything in it,** hidden entries and secret names too: A3.4 rules the chosen entry. Pack and unpack leave them out.
+- **Leftovers.** A temporary name of a change that was killed is removed by the next copy, upload, pack or unpack in that folder. One change runs at a time, and a temporary name never holds the only copy of anything.
+- **The count runs as the owner** of the folder where that is not root.
+- **Record.** The broker writes that an operation was started; how it ended is recorded by the service. If the service stops in the middle, the end is missing.
+- **Accepted as it is:** `files.count` belongs to the class of the changes and takes its one place for the time of the count.

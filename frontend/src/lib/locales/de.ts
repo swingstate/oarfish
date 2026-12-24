@@ -284,7 +284,7 @@ export const deUi = {
   filesDlgCounting: 'Zähle …',
   filesDlgCount: '{entries} Einträge, {size}',
   filesDlgCountSkipped: '{n} Verknüpfungen oder Sonderdateien werden ausgelassen.',
-  filesDlgToTrash: 'Sie kommen zuerst in den Papierkorb.',
+  filesDlgToTrash: 'Sie kommen zuerst in den Papierkorb. Alte Einträge dort können dabei verschwinden.',
   filesDlgForGood: 'Sie werden endgültig gelöscht.',
   filesDlgPermanent: 'Das passt nicht in den Papierkorb. Endgültig löschen?',
   filesDlgPermanentBtn: 'Endgültig löschen',
