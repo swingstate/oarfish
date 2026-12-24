@@ -116,6 +116,10 @@ type packageHost struct {
 	// answers starts a program and answers only its standard output, for a
 	// program whose answer is parsed; nil is run.
 	answers func(context.Context, string, []string) ([]byte, int, error)
+	// own gives the addresses of this machine; nil is the system's.
+	own func() ([]netip.Addr, bool)
+	// secretEvery: how often an app's log is read for its first password.
+	secretEvery time.Duration
 	// userRun starts a program as another user; nil is runAsUser.
 	userRun func(uid, gid uint32) func(context.Context, string, []string) ([]byte, int, error)
 }

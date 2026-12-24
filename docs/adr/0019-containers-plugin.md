@@ -322,3 +322,10 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 - **Folders.** `<base>/oarfish-apps/<template>/<folder>`, base `/srv` or `/mnt/<name>`, owned by the engine's user. This replaces the named volume of A9 and the folder of C6; no release had the volume. Every step is opened without following a link; a folder that is there is taken only when the engine's user owns it, and a new one only while it is empty. The class `containers-deploy` gets `CAP_CHOWN` for this.
 - **Syncthing.** The official image by digest, the page on the chosen port, 22000 for the exchange (TCP and UDP), 256 MB, `PUID=0` so that the files belong to the engine's user. Discovery on the local network (21027) is not published. The page of Syncthing has no password until one is set; the dialog says so.
 - **Device test (class D, worker with the unit properties).** Raspberry Pi 5 with Ubuntu 26.04 and Raspberry Pi Zero 2 W with Pi OS (memory limits switched on for the test): add Syncthing on the system card, its page answers, remove, add again. On the Pi 5 also on an ext4 file system in an image file mounted below `/mnt`, and Uptime Kuma with a folder. No real drive, and not the service or the page.
+
+## Amendment A11 (G10.3): Navidrome, Audiobookshelf, Jellyfin
+
+- **Templates.** The official images by the digest of their multi-architecture index: Navidrome 0.66.0 (port 4533 inside, 256 MB), Audiobookshelf (port 80, 512 MB), Jellyfin 12.4 (port 8096, 1536 MB). No new broker operation; the ids join the closed list.
+- **Folders.** Settings and databases, and apart from them the media: `music`; `audiobooks` and `podcasts`; `media`. Media are put there with the page Dateien.
+- **Minimum memory.** A template may name the memory the hardware needs in all; `deploy` refuses with `not_enough_memory`. Jellyfin asks for 1800 MiB of MemTotal, so that hardware sold with 2 GB passes and a Zero 2 W does not.
+- **Not measured yet.** Memory in use and the device test on both reference boards.

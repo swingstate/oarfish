@@ -57,18 +57,20 @@ const (
 	codeNoMemoryLimit code = "memory_limit_unavailable"
 	codeImageDownload code = "image_download_failed"
 	codeAppFolder     code = "app_folder_unusable"
+	codeLittleMemory  code = "not_enough_memory"
+	codeDNSExists     code = "dns_app_exists"
 )
 
 // containersRefusals are the refusals a worker may give for these operations.
 var containersRefusals = []code{codeEngineMissing, codeEngineOutput, codeEngineFailed, codeContainerGone, codeHostChanged}
 
 // deployRefusals are the further refusals of a deploy.
-var deployRefusals = []code{codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder}
+var deployRefusals = []code{codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeLittleMemory, codeDNSExists}
 
 // The closed lists of a choice; the worker holds the same ones and the
 // templates themselves.
 var (
-	deployTemplates = []string{"excalidraw", "syncthing", "uptime-kuma"}
+	deployTemplates = []string{"adguard", "audiobookshelf", "excalidraw", "jellyfin", "navidrome", "pihole", "syncthing", "uptime-kuma"}
 	deployLogMB     = []int{1, 5, 10, 50}
 	deployMinFreeGB = []int{1, 2, 5, 10}
 )

@@ -91,7 +91,12 @@
   // The templates the broker accepts, with whether the app keeps data.
   const templates = {
     excalidraw: { name: 'Excalidraw', text: 'appsExcalidraw', data: false },
+    audiobookshelf: { name: 'Audiobookshelf', text: 'appsAudiobookshelf', data: true },
+    jellyfin: { name: 'Jellyfin', text: 'appsJellyfin', data: true },
+    navidrome: { name: 'Navidrome', text: 'appsNavidrome', data: true },
     syncthing: { name: 'Syncthing', text: 'appsSyncthing', data: true },
+    adguard: { name: 'AdGuard Home', text: 'appsAdguard', data: true },
+    pihole: { name: 'Pi-hole', text: 'appsPihole', data: true },
     'uptime-kuma': { name: 'Uptime Kuma', text: 'appsUptimeKuma', data: true },
   } as const;
   type TemplateId = keyof typeof templates;
@@ -104,8 +109,9 @@
   const freePort = $derived(Array.from({ length: 20 }, (_, i) => 8080 + i).find((p) => !rows.some((r) => r.row.port === p)) ?? 8080);
   const portValid = $derived(adding !== null && Number.isInteger(adding) && adding >= 8080 && adding <= 8099);
   // The app speaks plain HTTP on its own port of this hardware.
-  function appAddress(port: number): string {
-    const u = new URL('/', location.href);
+  function appAddress(port: number, template?: string): string {
+    // Pi-hole has no page at its root.
+    const u = new URL(template === 'pihole' ? '/admin/' : '/', location.href);
     u.protocol = 'http:';
     u.port = String(port);
     return u.href;
@@ -303,7 +309,7 @@
               <Badge tone="information">{engineName(engine)}</Badge>
               <Badge tone={row.state === 'running' ? 'success' : 'warning'}>{stateText(row.state)}</Badge>
               {#if row.port && row.state === 'running'}
-                <a href={appAddress(row.port)} target="_blank" rel="noopener noreferrer" data-testid="apps-open">{t.appsOpen}</a>
+                <a href={appAddress(row.port, row.template)} target="_blank" rel="noopener noreferrer" data-testid="apps-open">{t.appsOpen}</a>
               {/if}
               {#if list?.control}
                 <span class="buttons">

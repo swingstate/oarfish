@@ -17,6 +17,8 @@ const (
 	CodeNoMemoryLimit Code = "memory_limit_unavailable"
 	CodeImageDownload Code = "image_download_failed"
 	CodeAppFolder     Code = "app_folder_unusable"
+	CodeLittleMemory  Code = "not_enough_memory"
+	CodeDNSExists     Code = "dns_app_exists"
 
 	containersDeadline = 60 * time.Second
 	maxContainerRows   = 64
@@ -29,7 +31,7 @@ var ContainerEngines = []string{"podman", "docker"}
 // ContainerSteps is the closed list of steps on a container.
 var ContainerSteps = []string{"start", "stop", "restart"}
 
-var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload, CodeAppFolder}, PackageCodes...))
+var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload, CodeAppFolder, CodeLittleMemory, CodeDNSExists}, PackageCodes...))
 
 // Container is one container of an engine. Name and image are untrusted text.
 type Container struct {
@@ -76,7 +78,7 @@ type Deploy struct {
 
 // DeployTemplates, the ports and the limits the broker accepts.
 var (
-	DeployTemplates = []string{"excalidraw", "syncthing", "uptime-kuma"}
+	DeployTemplates = []string{"adguard", "audiobookshelf", "excalidraw", "jellyfin", "navidrome", "pihole", "syncthing", "uptime-kuma"}
 	DeployLogMB     = []int{1, 5, 10, 50}
 	DeployMinFreeGB = []int{1, 2, 5, 10}
 )

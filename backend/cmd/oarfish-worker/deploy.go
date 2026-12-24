@@ -20,15 +20,28 @@ type containerTemplate struct {
 	image    string // repository@digest of a multi-architecture index
 	port     int    // inside the container
 	memoryMB int
+	// minTotalMB refuses hardware with less memory in all.
+	minTotalMB int
 	// folders are the folders inside the container that lie in the app's
 	// folder on the chosen place; they stay when the app is removed.
 	folders []appMount
 	// extra are further ports with a fixed number, "port/protocol".
 	extra []extraPort
 	env   []string
+	// args replace the command of the image.
+	args []string
+	// dns: the app answers DNS on port 53 (appdns.go).
+	dns bool
+	// secretAfter: the app prints its first password behind these words.
+	secretAfter string
 }
 
-type appMount struct{ sub, inside string }
+// appMount is one folder of an app. content marks what a person puts there or
+// gets from the app (music, films), apart from its settings and database.
+type appMount struct {
+	sub, inside string
+	content     bool
+}
 
 type extraPort struct {
 	port  int
@@ -39,14 +52,32 @@ type extraPort struct {
 // checked. excalidraw: the official image, served by its own nginx.
 // uptime-kuma: the official image "2-slim" (no browser, no bundled database).
 // syncthing: the official image; PUID 0 is the engine's user, so that what it
-// syncs belongs to that user.
+// syncs belongs to that user. navidrome, audiobookshelf, jellyfin: the
+// official images; the media lie in the app's own folders. adguard: the web
+// page stays on port 80 inside, the default of its first setup. pihole: it
+// answers every address that reaches it, as the router's devices do.
 var containerTemplates = map[string]containerTemplate{
 	"excalidraw":  {image: "docker.io/excalidraw/excalidraw@sha256:f7ee194addd607bf831d2af0f0a34463dd4225e426cf35199ef0b12a803398e9", port: 80, memoryMB: 128},
-	"uptime-kuma": {image: "docker.io/louislam/uptime-kuma@sha256:4028be66c425621731407e992343d486f7b74e4e28956de032ce85552285beaa", port: 3001, memoryMB: 256, folders: []appMount{{"data", "/app/data"}}},
+	"uptime-kuma": {image: "docker.io/louislam/uptime-kuma@sha256:4028be66c425621731407e992343d486f7b74e4e28956de032ce85552285beaa", port: 3001, memoryMB: 256, folders: []appMount{{sub: "data", inside: "/app/data"}}},
 	"syncthing": {image: "docker.io/syncthing/syncthing@sha256:49a99e4b6c1304ecd7b726a0fc04c6481a51aa47b5b1cecfb7b595f2ef4f9078", port: 8384, memoryMB: 256,
-		folders: []appMount{{"config", "/var/syncthing"}, {"sync", "/var/syncthing/Sync"}},
+		folders: []appMount{{sub: "config", inside: "/var/syncthing"}, {sub: "sync", inside: "/var/syncthing/Sync", content: true}},
 		extra:   []extraPort{{22000, "tcp"}, {22000, "udp"}},
 		env:     []string{"PUID=0", "PGID=0"}},
+	"navidrome": {image: "docker.io/deluan/navidrome@sha256:3df0fca81d2b81d3ccff31ab654dff091f87925aaf88ff1724fc4a6baed2e04f", port: 4533, memoryMB: 256,
+		folders: []appMount{{sub: "data", inside: "/data"}, {sub: "music", inside: "/music", content: true}}},
+	"audiobookshelf": {image: "ghcr.io/advplyr/audiobookshelf@sha256:75bb72d40f0bc36791f24c3a1aef95cd4ddab3e1e39ad5eab9ea4fca91a9ef69", port: 80, memoryMB: 512,
+		folders: []appMount{{sub: "config", inside: "/config"}, {sub: "metadata", inside: "/metadata"},
+			{sub: "audiobooks", inside: "/audiobooks", content: true}, {sub: "podcasts", inside: "/podcasts", content: true}}},
+	// Not for hardware below 2 GB, which shows less than that as its total.
+	"jellyfin": {image: "docker.io/jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771", port: 8096, memoryMB: 1536, minTotalMB: 1800,
+		folders: []appMount{{sub: "config", inside: "/config"}, {sub: "cache", inside: "/cache"}, {sub: "media", inside: "/media", content: true}}},
+	"adguard": {image: "docker.io/adguard/adguardhome@sha256:3b4649c9b1488ba0f4aca57c9a054bf70af1d712d34accd061c7d6fb7e450eb5", port: 80, memoryMB: 256, dns: true,
+		folders: []appMount{{sub: "conf", inside: "/opt/adguardhome/conf"}, {sub: "work", inside: "/opt/adguardhome/work"}},
+		args:    []string{"--no-check-update", "-c", "/opt/adguardhome/conf/AdGuardHome.yaml", "-w", "/opt/adguardhome/work", "--web-addr", "0.0.0.0:80"}},
+	"pihole": {image: "docker.io/pihole/pihole@sha256:dfc42061ef48df869b8ac128ff7a5d4af021d113419ac1458995f100f870d026", port: 80, memoryMB: 256, dns: true,
+		folders:     []appMount{{sub: "etc", inside: "/etc/pihole"}},
+		env:         []string{"FTLCONF_dns_listeningMode=all"},
+		secretAfter: "assigning random password: "},
 }
 
 const (
@@ -66,6 +97,7 @@ var (
 // The refusals of a deploy, beside refusalNoSpace and refusalPortInUse.
 const (
 	refusalNoMemoryLimit = "memory_limit_unavailable"
+	refusalLittleMemory  = "not_enough_memory"
 	refusalExists        = "already_in_state"
 	refusalDownload      = "image_download_failed"
 )
@@ -89,7 +121,7 @@ func (c deployChoice) valid() bool {
 
 // deployArgs is the fixed vector of "podman run" for a choice.
 // folder is the app's folder on the chosen place.
-func deployArgs(c deployChoice, folder string) []string {
+func deployArgs(c deployChoice, folder, dnsBind string) []string {
 	t := containerTemplates[c.Template]
 	args := []string{"run", "--detach",
 		"--name", "oarfish-" + c.Template,
@@ -103,13 +135,22 @@ func deployArgs(c deployChoice, folder string) []string {
 	for _, x := range t.extra {
 		args = append(args, "--publish", strconv.Itoa(x.port)+":"+strconv.Itoa(x.port)+"/"+x.proto)
 	}
+	if t.dns {
+		at := ""
+		if dnsBind != "" {
+			at = dnsBind + ":"
+		}
+		for _, proto := range []string{"tcp", "udp"} {
+			args = append(args, "--publish", at+"53:53/"+proto)
+		}
+	}
 	for _, e := range t.env {
 		args = append(args, "--env", e)
 	}
 	for _, m := range t.folders {
 		args = append(args, "--volume", folder+"/"+m.sub+":"+m.inside)
 	}
-	return append(args, t.image)
+	return append(append(args, t.image), t.args...)
 }
 
 // deployHost is what the checks of a deploy need to know of the hardware.
@@ -117,6 +158,10 @@ type deployHost struct {
 	freeBytes   uint64
 	portInUse   bool
 	memoryLimit bool
+	totalBytes  uint64
+	// dnsBind and dnsFree: where port 53 goes and whether it can.
+	dnsBind string
+	dnsFree bool
 	// uid and gid of the engine's user, the owner of an app's folders.
 	uid, gid int
 }
@@ -134,6 +179,12 @@ func (h packageHost) deployFacts(c deployChoice) (on deployHost) {
 	for _, x := range containerTemplates[c.Template].extra {
 		on.portInUse = on.portInUse || x.proto == "tcp" && h.portBusy(x.port)
 	}
+	if b, err := os.ReadFile(h.path("/proc/meminfo")); err == nil {
+		on.totalBytes = memTotalBytes(b)
+	}
+	if containerTemplates[c.Template].dns {
+		on.dnsBind, on.dnsFree = h.dnsBind(h.lanAddress())
+	}
 	line, found, ok := h.userLine(engineUser)
 	if f := strings.Split(line, ":"); ok && found && len(f) > 2 {
 		uid := f[2]
@@ -147,6 +198,17 @@ func (h packageHost) deployFacts(c deployChoice) (on deployHost) {
 		}
 	}
 	return on
+}
+
+// memTotalBytes is MemTotal of /proc/meminfo, 0 when it is not there.
+func memTotalBytes(meminfo []byte) uint64 {
+	for _, line := range strings.Split(string(meminfo), "\n") {
+		if f := strings.Fields(line); len(f) == 3 && f[0] == "MemTotal:" && f[2] == "kB" {
+			n, _ := strconv.ParseUint(f[1], 10, 40)
+			return n << 10
+		}
+	}
+	return 0
 }
 
 // portBusy reports whether something listens on the port, by the kernel's
@@ -183,6 +245,8 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 		return refusalEngineFailed
 	}
 	switch {
+	case on.totalBytes < uint64(containerTemplates[c.Template].minTotalMB)<<20:
+		return refusalLittleMemory
 	case on.freeBytes < uint64(c.MinFreeGB)<<30:
 		return refusalNoSpace
 	case on.portInUse:
@@ -195,17 +259,29 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 	if refusal != refusalNone {
 		return refusal
 	}
+	t := containerTemplates[c.Template]
+	if t.dns {
+		if slices.ContainsFunc(rows, func(r containerRow) bool {
+			return r.Name != "oarfish-"+c.Template && containerTemplates[r.Template].dns
+		}) {
+			return refusalDNSExists
+		}
+	}
 	if slices.ContainsFunc(rows, func(r containerRow) bool { return r.Name == "oarfish-"+c.Template }) {
 		return refusalExists
 	}
 	// The download first, so that the page can say what takes the time.
 	h.step("downloading")
-	if _, code, err := h.run(ctx, podmanTool, []string{"pull", "--quiet", containerTemplates[c.Template].image}); err != nil || code != 0 {
+	if _, code, err := h.run(ctx, podmanTool, []string{"pull", "--quiet", t.image}); err != nil || code != 0 {
 		return refusalDownload
 	}
 	h.step("starting")
+	// Only now: whether the port is free matters when the app is not there yet.
+	if t.dns && !on.dnsFree {
+		return refusalPortInUse
+	}
 	folder := ""
-	if t := containerTemplates[c.Template]; len(t.folders) > 0 {
+	if len(t.folders) > 0 {
 		var subs []string
 		for _, m := range t.folders {
 			subs = append(subs, m.sub)
@@ -214,8 +290,19 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 			return refusal
 		}
 	}
-	if _, code, err := h.run(ctx, podmanTool, deployArgs(c, folder)); err != nil || code != 0 {
+	if t.dns && !h.openDNSPort() {
 		return refusalEngineFailed
+	}
+	if _, code, err := h.run(ctx, podmanTool, deployArgs(c, folder, on.dnsBind)); err != nil || code != 0 {
+		if t.dns {
+			// A container that was made but did not start would hold the name.
+			_, _, _ = h.run(ctx, podmanTool, []string{"rm", "--force", "--ignore", "--volumes", "oarfish-" + c.Template})
+			h.closeDNSPort()
+		}
+		return refusalEngineFailed
+	}
+	if t.secretAfter != "" {
+		h.keepSecret(ctx, "oarfish-"+c.Template, t.secretAfter, folder, on.uid, on.gid)
 	}
 	if _, code, err := h.run(ctx, systemctl, []string{"--user", "enable", systemctlUserUnit}); err != nil || code != 0 {
 		return refusalEngineFailed
@@ -239,6 +326,9 @@ func (h packageHost) removeContainer(ctx context.Context, id string) string {
 		return refusalContainerGone
 	}
 	if _, code, err := h.run(ctx, podmanTool, []string{"rm", "--force", "--volumes", id}); err != nil || code != 0 {
+		return refusalEngineFailed
+	}
+	if containerTemplates[rows[i].Template].dns && !h.closeDNSPort() {
 		return refusalEngineFailed
 	}
 	return refusalNone

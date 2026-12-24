@@ -60,6 +60,15 @@ func TestRemoveOnlyOwnContainers(t *testing.T) {
 	}
 }
 
+// An app with a minimum is refused on hardware with less memory.
+func TestDeployMinimumMemory(t *testing.T) {
+	c := deployChoice{Template: "jellyfin", Port: 8080, LogMB: 5, MinFreeGB: 2}
+	on := deployHost{freeBytes: 3 << 30, memoryLimit: true, totalBytes: 415 << 20}
+	if got := (packageHost{}).deploy(context.Background(), c, on); got != refusalLittleMemory {
+		t.Errorf("%q", got)
+	}
+}
+
 // The facts of a deploy: what cannot be read refuses.
 func TestDeployFacts(t *testing.T) {
 	f := packageHost{root: t.TempDir()}
@@ -81,11 +90,11 @@ func TestDeployFacts(t *testing.T) {
 
 // An app with data gets folders of the chosen place; one without gets none.
 func TestDeployFolders(t *testing.T) {
-	args := deployArgs(deployChoice{Template: "excalidraw", Port: 8080, LogMB: 5, MinFreeGB: 2}, "")
+	args := deployArgs(deployChoice{Template: "excalidraw", Port: 8080, LogMB: 5, MinFreeGB: 2}, "", "")
 	if slices.Contains(args, "--volume") {
 		t.Error(args)
 	}
-	args = deployArgs(deployChoice{Template: "syncthing", Port: 8081, LogMB: 5, MinFreeGB: 2}, "/mnt/daten/oarfish-apps/syncthing")
+	args = deployArgs(deployChoice{Template: "syncthing", Port: 8081, LogMB: 5, MinFreeGB: 2}, "/mnt/daten/oarfish-apps/syncthing", "")
 	line := strings.Join(args, " ")
 	for _, want := range []string{"--publish 8081:8384", "--publish 22000:22000/udp", "--env PUID=0",
 		"--volume /mnt/daten/oarfish-apps/syncthing/sync:/var/syncthing/Sync"} {

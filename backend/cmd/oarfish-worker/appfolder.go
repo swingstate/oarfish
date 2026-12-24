@@ -64,18 +64,21 @@ func (h packageHost) appFolders(place, app string, subs []string, uid, gid int) 
 		return "", refusalFolder
 	}
 	defer dir.Close()
-	top, err := ownFolder(dir, appsFolder, uid, gid)
+	top, err := ownFolder(dir, appsFolder, uid, gid, 0, 0)
 	if err != nil {
 		return "", refusalFolder
 	}
 	defer top.Close()
-	own, err := ownFolder(top, app, uid, gid)
+	own, err := ownFolder(top, app, uid, gid, 0, 0)
 	if err != nil {
 		return "", refusalFolder
 	}
 	defer own.Close()
+	// An image may give its folder to a user of its own, which is one of the
+	// ids below the engine's user.
+	first, count := h.subids()
 	for _, sub := range subs {
-		f, err := ownFolder(own, sub, uid, gid)
+		f, err := ownFolder(own, sub, uid, gid, first, count)
 		if err != nil {
 			return "", refusalFolder
 		}
@@ -84,10 +87,28 @@ func (h packageHost) appFolders(place, app string, subs []string, uid, gid int) 
 	return strings.Join([]string{base, appsFolder, app}, "/"), refusalNone
 }
 
+// subids is the range of ids of the engine's user; 0, 0 when there is none.
+func (h packageHost) subids() (first, count int) {
+	data, err := readBounded(h.path("/etc/subuid"), 1<<20)
+	if err != nil {
+		return 0, 0
+	}
+	for line := range strings.Lines(string(data)) {
+		if p := strings.Split(strings.TrimRight(line, "\n"), ":"); len(p) == 3 && p[0] == engineUser {
+			a, e1 := strconv.Atoi(p[1])
+			b, e2 := strconv.Atoi(p[2])
+			if e1 == nil && e2 == nil && a >= subidFirst && b > 0 {
+				return a, b
+			}
+		}
+	}
+	return 0, 0
+}
+
 // ownFolder opens name below parent as a folder of uid, and makes it when it is
 // not there. A link, a file and a folder of another account are refused; a
 // folder just made is taken only while it is still empty and root's.
-func ownFolder(parent *os.File, name string, uid, gid int) (*os.File, error) {
+func ownFolder(parent *os.File, name string, uid, gid, first, count int) (*os.File, error) {
 	made := true
 	if err := syscall.Mkdirat(int(parent.Fd()), name, 0o755); errors.Is(err, syscall.EEXIST) {
 		made = false
@@ -125,7 +146,7 @@ func ownFolder(parent *os.File, name string, uid, gid int) (*os.File, error) {
 			f.Close()
 			return nil, err
 		}
-	} else if int(st.Uid) != uid {
+	} else if other := int(st.Uid); other != uid && (other < first || other >= first+count) {
 		f.Close()
 		return nil, errors.New("another owner: " + strconv.Itoa(int(st.Uid)))
 	}
