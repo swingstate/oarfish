@@ -471,8 +471,14 @@ export function chooseAppPlace(id: string, place: string, fetchFn: typeof fetch 
 }
 
 /** Adds an app from a template; the value names the operation that runs. */
-export async function deployApp(id: string, template: string, port: number, fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
-  const r = await postJSON('/api/v1/plugins/containers', { id, engine: 'podman', step: 'deploy', template, port }, fetchFn, 60000);
+export async function deployApp(
+  id: string,
+  template: string,
+  port: number,
+  account?: { email: string; password: string },
+  fetchFn: typeof fetch = fetch,
+): Promise<Fetched<string>> {
+  const r = await postJSON('/api/v1/plugins/containers', { id, engine: 'podman', step: 'deploy', template, port, ...account }, fetchFn, 60000);
   if (!r.ok) return r;
   return isObj(r.body) && typeof r.body.operation === 'string' ? { ok: true, value: r.body.operation } : { ok: false, code: 'shape', retryAfter: null };
 }

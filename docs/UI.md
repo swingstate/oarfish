@@ -2092,6 +2092,13 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsPlaceSave` | Übernehmen | Use this |
 | `appsPlaceChange` | Ändern | Change |
 | `appsSyncthing` | Gleicht Ordner zwischen deinen Rechnern ab. Leg beim ersten Öffnen ein Passwort fest. | Keeps folders in step between your computers. Set a password when you first open it. |
+| `appsSafebucket` | Dateien teilen. Braucht Hardware mit mindestens 1 GiB Arbeitsspeicher. | Share files. Needs hardware with at least 1 GiB of memory. |
+| `appsEmail` | E-Mail | E-mail |
+| `appsPassword` | Passwort | Password |
+| `appsPasswordRule` | Mindestens 12 Zeichen, ohne Leerzeichen und Umlaute. | At least 12 characters, no spaces or accented letters. |
+| `appsSafebucketAddress` | Im Heimnetz erreichbar, unverschlüsselt. Hochladen geht nur über die Adresse, die du jetzt benutzt. | Reachable in the home network, not encrypted. Uploads work only over the address you use now. |
+| `hostErr.hardware_too_small` | Diese Hardware hat zu wenig Arbeitsspeicher für {object}. | This hardware has too little memory for {object}. |
+| `hostErr.app_setup_failed` | {object} konnte nicht eingerichtet werden. | {object} could not be set up. |
 | `hostErr.app_folder_unusable` | Der Speicherort ist nicht nutzbar. Prüfe das Laufwerk oder wähle einen anderen. | The place cannot be used. Check the drive or choose another. |
 | `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn du es erlaubst. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
 | `cntUseButton` | Docker verwenden | Use Docker |

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"slices"
 	"time"
@@ -16,7 +17,7 @@ import (
 // The containers of the engines (ADR 0019 C4, C5):
 //
 //	GET  /api/v1/plugins/containers?id=   the engines that are there, and their containers
-//	POST /api/v1/plugins/containers {id, engine, step, container, preflight, template, port, place}
+//	POST /api/v1/plugins/containers {id, engine, step, container, preflight, template, port, place, email, password}
 //
 // step is start, stop or restart, or use: the confirmed use of a Docker that
 // was there before Oarfish, or deploy: a new app from a template, answered
@@ -134,6 +135,8 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		Template  string `json:"template"`
 		Port      int    `json:"port"`
 		Place     string `json:"place"`
+		Email     string `json:"email"`
+		Password  string `json:"password"`
 	}
 	if !decodePluginBody(w, r, &body, maxAuthBody) {
 		return
@@ -146,9 +149,15 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	use := body.Step == "use"
 	valid := known && slices.Contains(brokerclient.ContainerEngines, body.Engine)
 	deploy := body.Step == "deploy"
-	choice := brokerclient.Deploy{Template: body.Template, Port: body.Port, LogMB: defaultLogMB, MinFreeGB: defaultMinFreeGB}
+	choice := brokerclient.Deploy{Template: body.Template, Port: body.Port, LogMB: defaultLogMB, MinFreeGB: defaultMinFreeGB,
+		Email: body.Email, Password: body.Password}
+	// Safebucket's page talks to its store directly: both are set up for the
+	// address this request came to.
+	if deploy && body.Template == "safebucket" {
+		choice.Host = hostName(r.Host)
+	}
 	if !deploy {
-		valid = valid && body.Template == "" && body.Port == 0
+		valid = valid && body.Template == "" && body.Port == 0 && body.Email == "" && body.Password == ""
 	}
 	placing := body.Step == "place"
 	if !placing {
@@ -296,4 +305,12 @@ func (a *pluginsAPI) followDeploy(user, plugin, cid string) {
 			return
 		}
 	}
+}
+
+// hostName is the name or address of a Host header without its port.
+func hostName(host string) string {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		return h
+	}
+	return host
 }

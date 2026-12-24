@@ -26,6 +26,9 @@ type containerTemplate struct {
 	// extra are further ports with a fixed number, "port/protocol".
 	extra []extraPort
 	env   []string
+	// part is a second container; minMemoryMB is the hardware an app needs.
+	part        *partTemplate
+	minMemoryMB int
 }
 
 type appMount struct{ sub, inside string }
@@ -47,6 +50,10 @@ var containerTemplates = map[string]containerTemplate{
 		folders: []appMount{{"config", "/var/syncthing"}, {"sync", "/var/syncthing/Sync"}},
 		extra:   []extraPort{{22000, "tcp"}, {22000, "udp"}},
 		env:     []string{"PUID=0", "PGID=0"}},
+	"safebucket": {image: "ghcr.io/safebucket/safebucket@sha256:d6687abe2eb32dcabccc4a4612995d03113b4cbd813ea6a845078fed87df7dc4", port: 8080, memoryMB: 256,
+		folders: []appMount{{"data", "/app/data"}}, minMemoryMB: 900,
+		part: &partTemplate{name: "store", image: "docker.io/rustfs/rustfs@sha256:1803faef57627e2d9c2e7d89d655d712ddded5389040054987163043fecb6a3c",
+			memoryMB: 384, port: 9000, folder: appMount{"store", "/data"}}},
 }
 
 const (
@@ -78,13 +85,25 @@ type deployChoice struct {
 	MinFreeGB int    `json:"min_free_gb"`
 	// Place: where the app's folders go; "" is the system card.
 	Place string `json:"place,omitempty"`
+	// Host, Email, Password: for a template with a part only; the address the
+	// person used and the first account of the app.
+	Host     string `json:"host,omitempty"`
+	Email    string `json:"email,omitempty"`
+	Password string `json:"password,omitempty"`
 }
 
 func (c deployChoice) valid() bool {
 	_, ok := containerTemplates[c.Template]
 	return ok && c.Port >= firstPort && c.Port <= lastPort &&
 		slices.Contains(logSizesMB, c.LogMB) && slices.Contains(minFreeGB, c.MinFreeGB) &&
-		(c.Place == "" || validVolumeName(c.Place))
+		(c.Place == "" || validVolumeName(c.Place)) && c.validAccount()
+}
+
+func (c deployChoice) validAccount() bool {
+	if containerTemplates[c.Template].part == nil {
+		return c.Host == "" && c.Email == "" && c.Password == ""
+	}
+	return reAppHost.MatchString(c.Host) && reAppEmail.MatchString(c.Email) && reAppPassword.MatchString(c.Password)
 }
 
 // deployArgs is the fixed vector of "podman run" for a choice.
@@ -95,11 +114,17 @@ func deployArgs(c deployChoice, folder string) []string {
 		"--name", "oarfish-" + c.Template,
 		"--label", templateLabel + "=" + c.Template,
 		"--restart", "always",
-		"--publish", strconv.Itoa(c.Port) + ":" + strconv.Itoa(t.port),
 		"--memory", strconv.Itoa(t.memoryMB) + "m",
 		"--pids-limit", "256",
 		"--log-driver", "k8s-file",
 		"--log-opt", "max-size=" + strconv.Itoa(c.LogMB) + "mb"}
+	if t.part == nil {
+		args = append(args, "--publish", strconv.Itoa(c.Port)+":"+strconv.Itoa(t.port))
+	} else {
+		// The part publishes the port; the app lives in its network.
+		args = append(args, "--network", "container:oarfish-"+c.Template+"-"+t.part.name,
+			"--user", "0:0", "--env-file", folder+"/app.env")
+	}
 	for _, x := range t.extra {
 		args = append(args, "--publish", strconv.Itoa(x.port)+":"+strconv.Itoa(x.port)+"/"+x.proto)
 	}
@@ -117,6 +142,7 @@ type deployHost struct {
 	freeBytes   uint64
 	portInUse   bool
 	memoryLimit bool
+	memoryMB    uint64
 	// uid and gid of the engine's user, the owner of an app's folders.
 	uid, gid int
 }
@@ -133,6 +159,17 @@ func (h packageHost) deployFacts(c deployChoice) (on deployHost) {
 	on.portInUse = h.portBusy(c.Port)
 	for _, x := range containerTemplates[c.Template].extra {
 		on.portInUse = on.portInUse || x.proto == "tcp" && h.portBusy(x.port)
+	}
+	if p := containerTemplates[c.Template].part; p != nil {
+		on.portInUse = on.portInUse || h.portBusy(p.port)
+	}
+	if b, err := os.ReadFile(h.path("/proc/meminfo")); err == nil {
+		for _, line := range strings.Split(string(b), "\n") {
+			if f := strings.Fields(line); len(f) > 1 && f[0] == "MemTotal:" {
+				kb, _ := strconv.ParseUint(f[1], 10, 64)
+				on.memoryMB = kb >> 10
+			}
+		}
 	}
 	line, found, ok := h.userLine(engineUser)
 	if f := strings.Split(line, ":"); ok && found && len(f) > 2 {
@@ -182,7 +219,10 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 	if !c.valid() {
 		return refusalEngineFailed
 	}
+	t := containerTemplates[c.Template]
 	switch {
+	case on.memoryMB < uint64(t.minMemoryMB):
+		return refusalSmall
 	case on.freeBytes < uint64(c.MinFreeGB)<<30:
 		return refusalNoSpace
 	case on.portInUse:
@@ -200,21 +240,34 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 	}
 	// The download first, so that the page can say what takes the time.
 	h.step("downloading")
-	if _, code, err := h.run(ctx, podmanTool, []string{"pull", "--quiet", containerTemplates[c.Template].image}); err != nil || code != 0 {
-		return refusalDownload
+	images := []string{t.image}
+	if t.part != nil {
+		images = append(images, t.part.image)
+	}
+	for _, image := range images {
+		if _, code, err := h.run(ctx, podmanTool, []string{"pull", "--quiet", image}); err != nil || code != 0 {
+			return refusalDownload
+		}
 	}
 	h.step("starting")
 	folder := ""
-	if t := containerTemplates[c.Template]; len(t.folders) > 0 {
+	if len(t.folders) > 0 {
 		var subs []string
 		for _, m := range t.folders {
 			subs = append(subs, m.sub)
+		}
+		if t.part != nil {
+			subs = append(subs, t.part.folder.sub)
 		}
 		if folder, refusal = h.appFolders(c.Place, c.Template, subs, on.uid, on.gid); refusal != refusalNone {
 			return refusal
 		}
 	}
-	if _, code, err := h.run(ctx, podmanTool, deployArgs(c, folder)); err != nil || code != 0 {
+	if t.part != nil {
+		if refusal = h.deployWithPart(ctx, c, on, folder); refusal != refusalNone {
+			return refusal
+		}
+	} else if _, code, err := h.run(ctx, podmanTool, deployArgs(c, folder)); err != nil || code != 0 {
 		return refusalEngineFailed
 	}
 	if _, code, err := h.run(ctx, systemctl, []string{"--user", "enable", systemctlUserUnit}); err != nil || code != 0 {
@@ -240,6 +293,12 @@ func (h packageHost) removeContainer(ctx context.Context, id string) string {
 	}
 	if _, code, err := h.run(ctx, podmanTool, []string{"rm", "--force", "--volumes", id}); err != nil || code != 0 {
 		return refusalEngineFailed
+	}
+	if p := containerTemplates[rows[i].Template].part; p != nil {
+		name := "oarfish-" + rows[i].Template + "-" + p.name
+		if _, code, err := h.run(ctx, podmanTool, []string{"rm", "--force", "--volumes", name}); err != nil || code != 0 {
+			return refusalEngineFailed
+		}
 	}
 	return refusalNone
 }

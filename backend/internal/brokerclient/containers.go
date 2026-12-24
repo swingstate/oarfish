@@ -17,6 +17,8 @@ const (
 	CodeNoMemoryLimit Code = "memory_limit_unavailable"
 	CodeImageDownload Code = "image_download_failed"
 	CodeAppFolder     Code = "app_folder_unusable"
+	CodeHardwareSmall Code = "hardware_too_small"
+	CodeAppSetup      Code = "app_setup_failed"
 
 	containersDeadline = 60 * time.Second
 	maxContainerRows   = 64
@@ -29,7 +31,7 @@ var ContainerEngines = []string{"podman", "docker"}
 // ContainerSteps is the closed list of steps on a container.
 var ContainerSteps = []string{"start", "stop", "restart"}
 
-var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload, CodeAppFolder}, PackageCodes...))
+var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload, CodeAppFolder, CodeHardwareSmall, CodeAppSetup}, PackageCodes...))
 
 // Container is one container of an engine. Name and image are untrusted text.
 type Container struct {
@@ -72,11 +74,15 @@ type Deploy struct {
 	MinFreeGB int    `json:"min_free_gb"`
 	// Place: where the app's data goes, "" the system card or a volume name.
 	Place string `json:"place,omitempty"`
+	// Host, Email, Password: Safebucket only.
+	Host     string `json:"host,omitempty"`
+	Email    string `json:"email,omitempty"`
+	Password string `json:"password,omitempty"`
 }
 
 // DeployTemplates, the ports and the limits the broker accepts.
 var (
-	DeployTemplates = []string{"excalidraw", "syncthing", "uptime-kuma"}
+	DeployTemplates = []string{"excalidraw", "safebucket", "syncthing", "uptime-kuma"}
 	DeployLogMB     = []int{1, 5, 10, 50}
 	DeployMinFreeGB = []int{1, 2, 5, 10}
 )
@@ -90,8 +96,21 @@ const (
 // Valid: every value is one of its list.
 func (d Deploy) Valid() bool {
 	return slices.Contains(DeployTemplates, d.Template) && d.Port >= FirstDeployPort && d.Port <= LastDeployPort &&
-		slices.Contains(DeployLogMB, d.LogMB) && slices.Contains(DeployMinFreeGB, d.MinFreeGB) && (d.Place == "" || ValidPlace(d.Place))
+		slices.Contains(DeployLogMB, d.LogMB) && slices.Contains(DeployMinFreeGB, d.MinFreeGB) && (d.Place == "" || ValidPlace(d.Place)) && d.validAccount()
 }
+
+func (d Deploy) validAccount() bool {
+	if d.Template != "safebucket" {
+		return d.Host == "" && d.Email == "" && d.Password == ""
+	}
+	return reAppHost.MatchString(d.Host) && reAppEmail.MatchString(d.Email) && reAppPassword.MatchString(d.Password)
+}
+
+var (
+	reAppHost     = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$`)
+	reAppEmail    = regexp.MustCompile(`^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,185}$`)
+	reAppPassword = regexp.MustCompile(`^[!-~]{12,72}$`)
+)
 
 // ValidPlace: a volume name of the storage (ADR 0018).
 func ValidPlace(s string) bool { return rePlace.MatchString(s) }

@@ -322,3 +322,12 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 - **Folders.** `<base>/oarfish-apps/<template>/<folder>`, base `/srv` or `/mnt/<name>`, owned by the engine's user. This replaces the named volume of A9 and the folder of C6; no release had the volume. Every step is opened without following a link; a folder that is there is taken only when the engine's user owns it, and a new one only while it is empty. The class `containers-deploy` gets `CAP_CHOWN` for this.
 - **Syncthing.** The official image by digest, the page on the chosen port, 22000 for the exchange (TCP and UDP), 256 MB, `PUID=0` so that the files belong to the engine's user. Discovery on the local network (21027) is not published. The page of Syncthing has no password until one is set; the dialog says so.
 - **Device test (class D, worker with the unit properties).** Raspberry Pi 5 with Ubuntu 26.04 and Raspberry Pi Zero 2 W with Pi OS (memory limits switched on for the test): add Syncthing on the system card, its page answers, remove, add again. On the Pi 5 also on an ext4 file system in an image file mounted below `/mnt`, and Uptime Kuma with a folder. No real drive, and not the service or the page.
+
+## Amendment A11 (G10.3): Safebucket
+
+- **Two containers.** Safebucket (`oarfish-safebucket`) and its object store RustFS (`oarfish-safebucket-store`), both official images by digest, 256 MB and 384 MB. The app uses the store's network, so no extra package for names inside a network is needed; the store publishes the chosen port and 9000. The list shows one app; start, stop, restart and remove act on both.
+- **Address.** The page of Safebucket uploads to the store directly. Both are set up for the address the person used to reach Oarfish, taken from that request by the service. Over another address the uploads fail. Plain HTTP in the home network.
+- **First account.** The person types e-mail and password (12 to 72 printable characters) in the dialog. The password goes with the deploy to the root side and into a file of the app's folder that only the engine's user reads; it is in no log, no audit entry and no command line.
+- **Keys.** Token, second-factor and store keys are random, kept in the app's folder (mode 0600) and used again when the app is added again. The bucket and its rule for the app's page are made with the `curl` of the store's image; the worker itself speaks to no network.
+- **Hardware.** Refused below 900 MiB of memory in all (ORB-CNT-008), so not on a Raspberry Pi Zero 2 W.
+

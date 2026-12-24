@@ -57,18 +57,20 @@ const (
 	codeNoMemoryLimit code = "memory_limit_unavailable"
 	codeImageDownload code = "image_download_failed"
 	codeAppFolder     code = "app_folder_unusable"
+	codeHardwareSmall code = "hardware_too_small"
+	codeAppSetup      code = "app_setup_failed"
 )
 
 // containersRefusals are the refusals a worker may give for these operations.
 var containersRefusals = []code{codeEngineMissing, codeEngineOutput, codeEngineFailed, codeContainerGone, codeHostChanged}
 
 // deployRefusals are the further refusals of a deploy.
-var deployRefusals = []code{codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder}
+var deployRefusals = []code{codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeHardwareSmall, codeAppSetup}
 
 // The closed lists of a choice; the worker holds the same ones and the
 // templates themselves.
 var (
-	deployTemplates = []string{"excalidraw", "syncthing", "uptime-kuma"}
+	deployTemplates = []string{"excalidraw", "safebucket", "syncthing", "uptime-kuma"}
 	deployLogMB     = []int{1, 5, 10, 50}
 	deployMinFreeGB = []int{1, 2, 5, 10}
 )
@@ -85,20 +87,48 @@ type deployChoice struct {
 	LogMB     int    `json:"log_mb"`
 	MinFreeGB int    `json:"min_free_gb"`
 	Place     string `json:"place,omitempty"`
+	Host      string `json:"host,omitempty"`
+	Email     string `json:"email,omitempty"`
+	Password  string `json:"password,omitempty"`
 }
 
 // decodeDeploy takes the four members with values of the lists, and the place
 // of the data when it is not the system card.
 func decodeDeploy(raw []byte) (*deployChoice, bool) {
-	m, err := strictMembers(raw, []string{"template", "port", "log_mb", "min_free_gb", "place"})
+	m, err := strictMembers(raw, []string{"template", "port", "log_mb", "min_free_gb", "place", "host", "email", "password"})
 	var c deployChoice
 	if err != nil || json.Unmarshal(raw, &c) != nil {
 		return nil, false
 	}
 	return &c, slices.Contains(deployTemplates, c.Template) && c.Port >= firstDeployPort && c.Port <= lastDeployPort &&
 		slices.Contains(deployLogMB, c.LogMB) && slices.Contains(deployMinFreeGB, c.MinFreeGB) &&
-		(c.Place == "" && len(m) == 4 || rePlace.MatchString(c.Place) && len(m) == 5)
+		c.validParts(m)
 }
+
+// validParts: the four members, the place when it is not the system card, and
+// for Safebucket the address and the first account.
+func (c deployChoice) validParts(m map[string]json.RawMessage) bool {
+	n := 4
+	if c.Place != "" {
+		if !rePlace.MatchString(c.Place) {
+			return false
+		}
+		n++
+	}
+	if c.Template == "safebucket" {
+		if !reAppHost.MatchString(c.Host) || !reAppEmail.MatchString(c.Email) || !reAppPassword.MatchString(c.Password) {
+			return false
+		}
+		n += 3
+	}
+	return len(m) == n
+}
+
+var (
+	reAppHost     = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$`)
+	reAppEmail    = regexp.MustCompile(`^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,185}$`)
+	reAppPassword = regexp.MustCompile(`^[!-~]{12,72}$`)
+)
 
 // rePlace is a volume name of the storage (ADR 0018).
 var rePlace = regexp.MustCompile(`^[a-z][a-z0-9]{0,10}$`)

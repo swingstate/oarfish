@@ -117,6 +117,8 @@ type packageHost struct {
 	// program whose answer is parsed; nil is run.
 	answers func(context.Context, string, []string) ([]byte, int, error)
 	// userRun starts a program as another user; nil is runAsUser.
+	// pause between the tries to reach an app's store; tests use a short one.
+	pause   time.Duration
 	userRun func(uid, gid uint32) func(context.Context, string, []string) ([]byte, int, error)
 }
 

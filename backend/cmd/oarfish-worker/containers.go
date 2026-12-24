@@ -187,6 +187,8 @@ type containerRow struct {
 	Template string `json:"template,omitempty"`
 	// Port: where such a container is reached on the hardware.
 	Port int `json:"port,omitempty"`
+	// part: this container is the part of the template's app; not shown.
+	part string
 }
 
 // containerStates are the words shown; any other word of an engine is "other".
@@ -264,9 +266,35 @@ func parsePodman(out []byte) ([]containerRow, error) {
 				row.Port = c.Ports[0].HostPort
 			}
 		}
+		row.part = c.Labels[partLabel]
+		// A part publishes the port of its app.
+		if containerTemplates[row.part].part != nil && len(c.Ports) > 0 {
+			for _, port := range c.Ports {
+				if port.HostPort >= firstPort && port.HostPort <= lastPort {
+					row.Port = port.HostPort
+				}
+			}
+		}
 		rows = append(rows, row)
 	}
-	return rows, nil
+	return joinParts(rows), nil
+}
+
+// joinParts gives an app the port its part publishes and hides the part.
+func joinParts(rows []containerRow) []containerRow {
+	out := []containerRow{}
+	for _, r := range rows {
+		if containerTemplates[r.part].part != nil {
+			continue
+		}
+		for _, p := range rows {
+			if r.Template != "" && p.part == r.Template {
+				r.Port = p.Port
+			}
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 // parseDocker reads the one object per line of "docker ps --format json".
@@ -350,11 +378,25 @@ func (h packageHost) controlContainer(ctx context.Context, engine, step, id stri
 	if refusal != refusalNone {
 		return refusal
 	}
-	if !slices.ContainsFunc(rows, func(r containerRow) bool { return r.ID == id }) {
+	i := slices.IndexFunc(rows, func(r containerRow) bool { return r.ID == id })
+	if i < 0 {
 		return refusalContainerGone
 	}
-	if _, code, err := h.run(ctx, tool, []string{step, id}); err != nil || code != 0 {
-		return refusalEngineFailed
+	steps := [][]string{{step, id}}
+	if p := containerTemplates[rows[i].Template].part; engine == engineRef && p != nil {
+		// The app uses the part's network: the part starts first, stops last.
+		name := "oarfish-" + rows[i].Template + "-" + p.name
+		switch step {
+		case "stop":
+			steps = append(steps, []string{step, name})
+		default:
+			steps = [][]string{{step, name}, {step, id}}
+		}
+	}
+	for _, args := range steps {
+		if _, code, err := h.run(ctx, tool, args); err != nil || code != 0 {
+			return refusalEngineFailed
+		}
 	}
 	return refusalNone
 }
