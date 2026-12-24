@@ -336,3 +336,8 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 - Engine state `drifted` (the ledger says Oarfish installed it, the facts differ, for example after a failed installation) offered no action. It now offers the removal, with the same operation, confirmation and admin mode.
 - The worker accepts the preflight of `drifted`: it removes what is left of the engine's fixed package list, still only when nothing else would go with it, and succeeds when nothing is left. The broker then drops the ledger entry, and the engine can be installed again.
 
+## Amendment A13: limits of apps
+
+- The settings of the page Apps hold the two limits of C7: log size per app 1, 5, 10 or 50 MiB (default 5) and free space for a new app 1, 2, 5 or 10 GiB (default 2). Setting them needs the capability to add apps and the admin mode, and is audited (`container_limits_set`).
+- The service keeps them in its state directory and sends them with each setup; the broker and the worker accept only these values, as before. Apps that exist keep their settings.
+

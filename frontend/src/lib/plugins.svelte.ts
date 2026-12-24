@@ -429,7 +429,14 @@ export interface EngineContainers {
   code?: string;
 }
 
+export interface AppLimits {
+  log_mb: number;
+  min_free_gb: number;
+}
+
 export interface ContainerList {
+  /** Limits of apps added from now on. */
+  limits?: AppLimits;
   /** Apps may be added and removed. */
   deploy?: boolean;
   /** Where the data of new apps goes, "" the system card; null: not chosen. */
@@ -468,6 +475,11 @@ export function removeApp(id: string, container: string, fetchFn: typeof fetch =
 /** Chooses where the data of new apps goes; it needs the administration mode. */
 export function chooseAppPlace(id: string, place: string, fetchFn: typeof fetch = fetch): Promise<Fetched<true>> {
   return postContainers({ id, engine: 'podman', step: 'place', place }, fetchFn);
+}
+
+/** Sets the limits of apps added from now on; it needs the administration mode. */
+export function setAppLimits(id: string, limits: AppLimits, fetchFn: typeof fetch = fetch): Promise<Fetched<true>> {
+  return postContainers({ id, engine: 'podman', step: 'limits', ...limits }, fetchFn);
 }
 
 /** Adds an app from a template; the value names the operation that runs. */

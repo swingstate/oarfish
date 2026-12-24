@@ -5,6 +5,7 @@
   import Notice from '../../Notice.svelte';
   import Dialog from '../../Dialog.svelte';
   import AppPlace from './AppPlace.svelte';
+  import AppLimits from './AppLimits.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, has, t } from '../../../lib/i18n';
   import {
@@ -15,7 +16,9 @@
     removeApp,
     pluginErrorKey,
     sendContainerStep,
+    setAppLimits,
     useDocker,
+    type AppLimits as Limits,
     type Container,
     type ContainerList,
     type ContainerStep,
@@ -138,6 +141,19 @@
     busy = false;
     if (r === null || !alive) return;
     changing = false;
+    if (!r.ok) error = errorText(r.code);
+    await load();
+  }
+
+  async function saveLimits(limits: Limits): Promise<void> {
+    busy = true;
+    error = null;
+    const r = await withAdmin(
+      () => setAppLimits(plugin.id, limits),
+      (x) => !x.ok && x.code === 'admin_required',
+    );
+    busy = false;
+    if (r === null || !alive) return;
     if (!r.ok) error = errorText(r.code);
     await load();
   }
@@ -271,6 +287,9 @@
       <span>{t.appsPlace}: {list.place === '' ? t.appsPlaceSystem : list.place}</span>
       <button type="button" disabled={busy} onclick={() => (changing = true)} data-testid="apps-place-change">{t.appsPlaceChange}</button>
     </p>
+  {/if}
+  {#if tab === 'settings' && list?.deploy && list.limits}
+    <AppLimits limits={list.limits} {busy} onsave={(l) => void saveLimits(l)} />
   {/if}
   {#if tab === 'apps'}
     <Card id="apps-list" title={t.appsTotal} plain>

@@ -2091,6 +2091,12 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsPlaceSetup` | Laufwerk einrichten | Set up a drive |
 | `appsPlaceSave` | Übernehmen | Use this |
 | `appsPlaceChange` | Ändern | Change |
+| `appsLimits` | Grenzen für Apps | Limits for apps |
+| `appsLimitLog` | Größe des Protokolls je App | Log size per app |
+| `appsLimitFree` | Freier Platz für eine neue App | Free space for a new app |
+| `appsLimitsNew` | Gilt für neu hinzugefügte Apps. | Applies to apps added from now on. |
+| `appsMiB` | {n} MiB | {n} MiB |
+| `appsGiB` | {n} GiB | {n} GiB |
 | `appsSyncthing` | Gleicht Ordner zwischen deinen Rechnern ab. Leg beim ersten Öffnen ein Passwort fest. | Keeps folders in step between your computers. Set a password when you first open it. |
 | `appsSafebucket` | Dateien teilen. Braucht Hardware mit mindestens 1 GiB Arbeitsspeicher. | Share files. Needs hardware with at least 1 GiB of memory. |
 | `appsEmail` | E-Mail | E-mail |
