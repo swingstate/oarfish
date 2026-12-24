@@ -2,7 +2,7 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.20
+- Dokumentversion: 0.4.21
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
 - Stand: 24. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
@@ -311,7 +311,7 @@ Profile dürfen keine beliebigen Shellkommandos enthalten. Sie referenzieren aus
 - Anzeige von Throttling, CPU-Frequenz und Power-Warnungen, soweit erkannt.
 - systemd-Dienste, Journal, Prozesse, Netzwerk- und Storage-Übersicht. Die Journal- und die Prozessansicht sind Reserve und dürfen nach der MVP-Abnahme folgen (ORB-LOG-001, ORB-PRC-001, 6.4).
 - Zugriff im lokalen Netz über HTTPS mit selbstsigniertem Zertifikat, vom Installer standardmäßig eingeschaltet; eine Installer-Option belässt Oarfish auf Loopback (D-C105).
-- Dateizugriff (Files) auf feste, vom Produkt vorgegebene Verzeichnisse: Lesen mit Anmeldung; Ordner anlegen, Umbenennen, Verschieben, Kopieren, Löschen und Hochladen im Administrationsmodus (D-C136).
+- Dateizugriff (Files) auf feste, vom Produkt vorgegebene Verzeichnisse: Lesen mit Anmeldung; im Administrationsmodus Ordner anlegen, Umbenennen, Verschieben, Kopieren, Löschen (mit Papierkorb), Hochladen, Textdateien bearbeiten, Verknüpfungen anlegen, Packen und Entpacken und Rechte eigener Einträge ändern (D-C136, D-C144). Netzwerkfreigaben (SMB, NFS) anderer Rechner werden eingebunden und wie ein Laufwerk genutzt (D-C144).
 - Laufwerke verwalten: Anzeigen, Ein- und Aushängen, Formatieren und RAID 1 für Laufwerke, die nicht das System tragen, im Administrationsmodus (D-C138, ADR 0018).
 - Einstellungsspeicher (H1). Der Verlauf von CPU, Arbeitsspeicher und Temperatur folgt nach dem MVP (D-C101).
 - Sicheres Reboot und Shutdown mit Bestätigung.
@@ -348,7 +348,7 @@ Der Core muss ohne alle Plugins vollständig starten. Tailscale ist weder für I
 - Self-hosted GitHub Runner auf MacBook oder SBC.
 - Öffentliche Internet-Exponierung des Management-UIs als Default.
 - Ubuntu Core oder nicht-systemd-basierte Distributionen.
-- Bearbeiten von Dateien im Browser, Ändern von Besitzer und Rechten und vom Administrator freigegebene Verzeichnisse in Files.
+- Ändern des Besitzers (`chown`), frei gewählte Verzeichnisse als Wurzeln in Files, Oarfish als Server von Freigaben, SFTP, WebDAV, FTP und Cloud-Speicher als Ziel (D-C144).
 - Ändern der WLAN-Verbindung und Access Point.
 - Frei gewählte Partitionen, Ändern des Systemlaufwerks und andere RAID-Arten als RAID 1.
 
@@ -605,7 +605,7 @@ Nach dem MVP (D-C143): Die Anforderungen dieses Abschnitts gelten unverändert, 
 
 ### 6.13 Files
 
-Files ist ein Dateimanager mit zwei Fenstern auf festen Wurzeln (ADR 0017, D-C136). Die Wurzeln des ersten Release sind `/home`, `/media`, `/mnt` und `/srv`. Mit der Anmeldung liest Files nur (Listen, Ansehen, Herunterladen); im Administrationsmodus kommen Ordner anlegen, Umbenennen, Verschieben, Kopieren, Löschen und Hochladen dazu. Dateiinhalte werden nicht maskiert. Das Lesen wird im Schritt F2 gebaut, das Ändern im Schritt F3. Bearbeiten im Browser gehört nicht zum MVP (4.3).
+Files ist ein Dateimanager mit zwei Fenstern auf festen Wurzeln (ADR 0017, D-C136). Die Wurzeln des ersten Release sind `/home`, `/media`, `/mnt` und `/srv`. Mit der Anmeldung liest Files nur (Listen, Ansehen, Herunterladen); im Administrationsmodus kommen Ordner anlegen, Umbenennen, Verschieben, Kopieren, Löschen und Hochladen dazu. Dateiinhalte werden nicht maskiert. Das Lesen wird im Schritt F2 gebaut, alles Weitere im Schritt F3 (D-C144): Ändern, Papierkorb, Bearbeiten von Textdateien, Packen, Rechte und Netzwerkfreigaben.
 
 | ID | Anforderung | Prio | Abnahmekriterium |
 |---|---|---|---|
@@ -614,7 +614,11 @@ Files ist ein Dateimanager mit zwei Fenstern auf festen Wurzeln (ADR 0017, D-C13
 | ORB-FIL-003 | Pfade werden kanonisiert; kein Verlassen einer Wurzel, auch nicht über Symlinks. | MUSS | Tests weisen nach: `..`, absolute Pfade, Symlinks, Mount-Übergänge außerhalb der Mount-Regel und ein Austausch während des Zugriffs führen nie aus der Wurzel; Symlinks werden gelistet, aber nie verfolgt; Namen mit Steuerzeichen oder ungültigem UTF-8 werden abgelehnt (ADR 0017 F-3). Das gilt für Quelle und Ziel jeder Operation. |
 | ORB-FIL-004 | Jeder Zugriff geschieht über eine typisierte, auditierte Operation; Übertragungen werden gestreamt und nach Größe begrenzt. Dateiinhalte werden nicht maskiert (D-C136). | MUSS | Listen, Ansehen und Herunterladen sind Operationen des Katalogs und brauchen die Sitzung. Jeder Zugriff steht im Audit mit Operation, Wurzel, Ergebnis und Korrelations-ID, ohne Pfad und ohne Namen; Listen- und Ansichtszugriffe dürfen je Wurzel und Minute zu einem Eintrag mit Anzahl zusammengefasst werden, jeder Download und jede ändernde Operation hat einen eigenen Eintrag. Grenzen: 1 MiB für die Ansicht, 1 GiB und 30 Minuten je Download, 200 Einträge je Antwort; kein Prozess hält mehr als einen Teil von 64 KiB. |
 | ORB-FIL-005 | Wurzeln, die zu einem Plugin gehören, erscheinen nur bei aktivem Plugin. | SOLL | Eine Wurzel mit Plugin-Kennung wird nur gelistet und nur bedient, solange das Plugin aktiv ist; ein Test mit einer Testtabelle weist beide Fälle nach. Das erste Release enthält keine Plugin-Wurzel. |
-| ORB-FIL-006 | Ändernde Funktionen (Ordner anlegen, Umbenennen, Verschieben, Kopieren, Löschen, Hochladen) gibt es nur im Administrationsmodus und nur innerhalb der Wurzeln. Sie laufen nie als root, sondern mit den Rechten des Besitzers des Zielordners. Versteckte Einträge (Name beginnt mit einem Punkt) können mit einem Schalter angezeigt und gelesen, aber nie geändert werden. | MUSS | Sicherheitstests weisen nach: ohne Administrationsmodus wird jede ändernde Operation abgelehnt; ein Ordner, der root gehört, ein versteckter und ein gesperrter Eintrag werden nie geändert; nichts wird ohne zweite Bestätigung überschrieben; Löschen und Überschreiben nennen die Anzahl der Einträge. Die Operationen legt eine Ergänzung zu ADR 0017 vor dem Schritt F3 fest. |
+| ORB-FIL-006 | Ändernde Funktionen (Ordner anlegen, Umbenennen, Verschieben, Kopieren, Löschen, Hochladen, Bearbeiten von Textdateien, Verknüpfung anlegen, Packen, Entpacken, Rechte eigener Einträge ändern) gibt es nur im Administrationsmodus und nur innerhalb der Wurzeln. Sie laufen nie als root, sondern mit den Rechten des Besitzers des Zielordners. Versteckte Einträge (Name beginnt mit einem Punkt) können mit einem Schalter angezeigt und gelesen, aber nie geändert werden. | MUSS | Sicherheitstests weisen nach: ohne Administrationsmodus wird jede ändernde Operation abgelehnt; ein Ordner, der root gehört, ein versteckter und ein gesperrter Eintrag werden nie geändert; nichts wird ohne zweite Bestätigung überschrieben; Löschen und Überschreiben nennen die Anzahl der Einträge. Die Operationen stehen in ADR 0017 A3 und A3.14 (D-C144); der Besitzer eines Eintrags wird nie geändert. |
+| ORB-FIL-007 | Löschen verschiebt in einen Papierkorb auf demselben Dateisystem; seine Größe ist ein einstellbarer Prozentsatz des Speichers (Vorgabe 5 %, 0 schaltet ihn aus). | MUSS | Tests weisen nach: ein Eintrag, der unter die Grenze passt, ist wiederherstellbar; bei Überschreitung werden die ältesten Einträge entfernt, mindestens 256 MiB bleiben frei; ein Eintrag, der nicht passt, wird erst nach einer zweiten Bestätigung endgültig gelöscht; der Papierkorb ist nur über seine Operationen erreichbar (ADR 0017 A3.5). |
+| ORB-FIL-008 | Netzwerkfreigaben (SMB und NFS Version 4) anderer Rechner werden im Administrationsmodus vom Broker unter `/mnt/<Name>` eingehängt und in Files wie ein Laufwerk genutzt. Es werden nur Adressen privater Bereiche zugelassen, SMB 1 gibt es nie. | MUSS | Tests weisen nach: öffentliche Adressen, Loopback und die eigene Adresse werden abgelehnt (`share_host_not_allowed`); die Einhängung ist `nodev`, `nosuid`, `noexec`; ein Eintrag ist nur durch Oarfish änderbar, wenn Oarfish ihn angelegt hat (ADR 0020 N-3, N-4). |
+| ORB-FIL-009 | Das Kennwort einer Freigabe liegt nur in einer Datei, die nur root lesen kann; es wird nie angezeigt, nie zurückgegeben und nie protokolliert. | MUSS | Eine Suche nach einem eindeutigen Test-Kennwort in Audit, Betriebsprotokoll, Ergebnisdateien, Journal und Seite findet es nicht (ADR 0020 N-6). |
+| ORB-FIL-010 | Eine nicht erreichbare Freigabe hält weder den Systemstart noch Files auf. | MUSS | Mit ausgeschaltetem Server startet das System ohne Verzögerung, die Freigabe erscheint als „nicht erreichbar“, und der Broker meldet eine Freigabe erreichbar, bevor ein Worker sie berührt (ADR 0020 N-5 und Ergebnisse des Spikes). |
 
 ## 7. UX- und Interaktionsanforderungen
 
@@ -1075,7 +1079,8 @@ Das geschlossene Vokabular steht in ADR 0015 P4 (D-C121); hinzu kommen unter and
 | AT-026 | Offline-Betrieb | Core funktioniert nach Setup ohne Internet. |
 | AT-027 | Ubuntu Architecture Readiness | Adaptergrenzen und Fixtures zeigen, dass Ubuntu ohne Core-Rewrite integrierbar ist. |
 | AT-028 | LAN-Zugriff über HTTPS | Fingerabdruck sichtbar, kein Start ohne TLS bei nicht-lokaler Adresse. |
-| AT-029 | Files | Kein Verlassen der Wurzel, Sperrliste, Symlinks; Ändern nur im Administrationsmodus und nie als root (ORB-FIL-006). |
+| AT-029 | Files | Kein Verlassen der Wurzel, Sperrliste, Symlinks; Ändern nur im Administrationsmodus und nie als root; Papierkorb; Archive ohne Ausbruch; veraltetes Speichern wird abgelehnt (ORB-FIL-006, -007). |
+| AT-031 | Netzwerkfreigaben | Einhängen nur privater Adressen, Kennwort nirgends lesbar, nicht erreichbare Freigabe blockiert nichts, Lesen und Schreiben auf beiden Karten gegen echte SMB- und NFS-Gegenstellen (ORB-FIL-008 bis -010). |
 | AT-030 | Verlauf (nach dem MVP, D-C101) | Schreiblast und Leerlauf-CPU mit eingeschalteter Hintergrundmessung. |
 
 ### 12.4 Nachweisführung
@@ -1227,7 +1232,7 @@ Der MVP gilt als abgenommen, wenn:
 20. Es keinen bekannten kritischen oder hohen unbehandelten Security-Fund im MVP-Pfad gibt.
 21. Die Netzwerkansicht Standardroute und DNS zeigt.
 22. Oarfish im lokalen Netz über HTTPS erreichbar ist.
-23. Files feste Wurzeln zeigt, Dateien ansehen und herunterladen lässt und im Administrationsmodus die Funktionen von ORB-FIL-006 hat.
+23. Files feste Wurzeln zeigt, Dateien ansehen und herunterladen lässt, im Administrationsmodus die Funktionen von ORB-FIL-006 und -007 hat und Netzwerkfreigaben nach ORB-FIL-008 bis -010 einbindet.
 24. Betriebssystem-Updates über die GUI ohne Shell ausführbar sind.
 
 ## 17. Verbleibende Entscheidungen und Defaultwerte
@@ -1323,3 +1328,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.18 | 22. Dezember 2026 | Entscheidung zum Gerätenamen (D-C137, ADR 0014 A9, ADR 0012 A7): Abschnitt 6.1, neu ORB-ONB-006 (der Gerätename kann im Einrichtungsassistenten und in den Einstellungen geändert werden, mit Administrationsmodus, Bestätigung und Rücknahme); ORB-ONB-001 bleibt unverändert; Kopfzeile: Dokumentversion. Nichts davon ist auf einem Gerät verifiziert. |
 | 0.4.19 | 22. Dezember 2026 | Entscheidung zur Laufwerksverwaltung (D-C138, ADR 0018 angenommen): Abschnitt 4.1 und 4.3 (Anzeigen, Ein- und Aushängen, Formatieren und RAID 1 gehören zum MVP, frei gewählte Partitionen und das Systemlaufwerk nicht); 5.3 (Ausnahme mit eigener Bestätigung); 6.5 (Abnahmekriterien von ORB-STO-005 und -006; neu ORB-STO-008 bis -012); 14.2 (Schritt ST2 vor G10); Kopfzeile: Dokumentversion. Nichts davon ist umgesetzt oder auf einem Gerät verifiziert. |
 | 0.4.20 | 24. Dezember 2026 | Entscheidung zu Oarfish Assist (D-C143): Abschnitt 4.1 und 4.3 (Assist ist nicht Teil des MVP), 6.10 (Abnahme nach dem MVP), 14.2 (G11), 16 (Punkt 15 entfällt für das MVP); Kopfzeile: Dokumentversion und Stand. |
+| 0.4.21 | 24. Dezember 2026 | Entscheidung zum Dateimanager F3 (D-C144, ADR 0017 A3 und ADR 0020 angenommen): Abschnitt 4.1 und 4.3 (Files ändert mit Papierkorb, bearbeitet Textdateien, packt und ändert Rechte; Netzwerkfreigaben gehören zum MVP; `chown` und frei gewählte Wurzeln bleiben außen), 6.13 (ORB-FIL-006 erweitert, neu ORB-FIL-007 bis -010), 12.3 (AT-029 erweitert, neu AT-031), 16 (Punkt 23). |

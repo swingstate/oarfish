@@ -1,6 +1,6 @@
 # ADR 0020: Files: network shares (SMB and NFS) that the broker mounts, used in Files like a drive
 
-- Status: **Proposed** (design stop, 2026-12-23). Not accepted, not built, nothing Verified. It is a **change of the baseline** and stays non-normative until the owner decides (AGENT_RULES 2.3).
+- Status: **Accepted** (2026-12-24; the owner decided on 2026-12-23, [D-C144](../DECISIONS.md); specification 0.4.21). Not built, nothing Verified. It was a change of the baseline.
 - Rests on D-C75 (item 2), D-C136 and [ADR 0017](0017-files.md) (F-1 to F-4, R1.4, A2, A3), D-C138 and [ADR 0018](0018-storage-management.md) (ST-5, the mount units), [ADR 0014](0014-privileged-system-service.md) (S1 to S4, S7, S10), [ADR 0012](0012-lan-access-https.md) and [ADR 0015](0015-plugin-system.md) (A2, channel K1).
 - This step changes documents only. No code, catalogue, unit, key or component set is changed; nothing was run on a card (the cards were in use).
 
