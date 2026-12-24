@@ -51,6 +51,7 @@ func (p corePolicy) Allow(c Caller, op Operation, _ string) (bool, code) {
 		opPluginRemove, opPluginPurge, opPluginRun, opPluginStop, opPluginStopAll,
 		opTailscaleStatus, opTailscaleUse, opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscalePlan, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge, opTailscaleShieldsDown, opTailscaleShieldsUp, opOperationStatus,
 		opFilesRoots, opFilesList, opFilesView, opFilesRead,
+		opFilesMkdir, opFilesRename, opFilesMove, opFilesCopy, opFilesDelete, opFilesCount,
 		opHostnameSet, opHostnameRevert, opHostnameConfirm,
 		opStorageDrives, opStorageHealth, opStorageMount, opStorageUnmount, opStorageFormat, opStorageArrayCreate, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall,
 		opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch,

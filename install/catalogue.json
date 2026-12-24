@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 13,
+  "catalogue_version": 14,
   "operations": [
     {
       "name": "worker.probe",
@@ -222,6 +222,48 @@
       "name": "files.read",
       "version": 1,
       "class": "files-transfer",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "files.mkdir",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "files.rename",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "files.move",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "files.copy",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "files.delete",
+      "version": 1,
+      "class": "files-write",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "files.count",
+      "version": 1,
+      "class": "files-write",
       "risk": "L",
       "proof": "session"
     },

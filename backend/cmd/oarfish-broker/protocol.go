@@ -123,6 +123,14 @@ var opKeys = map[string][]string{
 	opFilesList:  {"v", "op", "correlation_id", "root", "path", "after", "hidden"},
 	opFilesView:  {"v", "op", "correlation_id", "root", "path"},
 	opFilesRead:  {"v", "op", "correlation_id", "root", "path"},
+	// The writing side (F3): the grant of the administration mode, the folder
+	// and what is done. The worker checks all of it again.
+	opFilesMkdir:  {"v", "op", "correlation_id", "grant", "root", "path", "name"},
+	opFilesRename: {"v", "op", "correlation_id", "grant", "root", "path", "names", "new_name", "replace"},
+	opFilesMove:   {"v", "op", "correlation_id", "grant", "root", "path", "names", "dest_root", "dest_path", "replace", "expect"},
+	opFilesCopy:   {"v", "op", "correlation_id", "grant", "root", "path", "names", "dest_root", "dest_path", "replace", "expect"},
+	opFilesDelete: {"v", "op", "correlation_id", "grant", "root", "path", "names", "expect", "trash_percent", "permanent"},
+	opFilesCount:  {"v", "op", "correlation_id", "root", "path", "names"},
 
 	// The device name (ADR 0014 A9): the new name, checked by the operation;
 	// revert and confirm take nothing.
@@ -231,6 +239,15 @@ type request struct {
 	Path   string
 	After  string
 	Hidden bool
+	// The writing side of files (F3).
+	Names        []string
+	NewName      string
+	DestRoot     string
+	DestPath     string
+	Replace      bool
+	Permanent    bool
+	Expect       int
+	TrashPercent int
 	// Name: system.hostname_set, and the operations of storage that mount.
 	Name string
 	// The operations of storage: the id of a volume or an array, the ids of
@@ -392,7 +409,7 @@ func decodeRequest(line []byte) (request, error) {
 	for _, f := range []struct {
 		key string
 		dst *string
-	}{{"root", &r.Root}, {"path", &r.Path}, {"after", &r.After}} {
+	}{{"root", &r.Root}, {"path", &r.Path}, {"after", &r.After}, {"dest_root", &r.DestRoot}, {"dest_path", &r.DestPath}, {"new_name", &r.NewName}} {
 		if raw, has := m[f.key]; has {
 			var s *string
 			if json.Unmarshal(raw, &s) != nil || s == nil {
@@ -411,7 +428,7 @@ func decodeRequest(line []byte) (request, error) {
 	for _, f := range []struct {
 		key string
 		dst *bool
-	}{{"hidden", &r.Hidden}, {"erase", &r.Erase}} {
+	}{{"hidden", &r.Hidden}, {"erase", &r.Erase}, {"replace", &r.Replace}, {"permanent", &r.Permanent}} {
 		if raw, has := m[f.key]; has {
 			var h *bool
 			if json.Unmarshal(raw, &h) != nil || h == nil {
@@ -434,6 +451,24 @@ func decodeRequest(line []byte) (request, error) {
 				return request{}, errMalformed
 			}
 			*f.dst = *s
+		}
+	}
+	if raw, has := m["names"]; has {
+		if json.Unmarshal(raw, &r.Names) != nil || len(r.Names) < 1 || len(r.Names) > maxChangeNames {
+			return request{}, errMalformed
+		}
+	}
+	for _, f := range []struct {
+		key  string
+		dst  *int
+		most int
+	}{{"expect", &r.Expect, 10_000}, {"trash_percent", &r.TrashPercent, 20}} {
+		if raw, has := m[f.key]; has {
+			var n *int
+			if json.Unmarshal(raw, &n) != nil || n == nil || *n < 0 || *n > f.most {
+				return request{}, errMalformed
+			}
+			*f.dst = *n
 		}
 	}
 	if raw, has := m["drives"]; has {
@@ -496,6 +531,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 		case "v", "op", "unit", "correlation_id", "grant", "password", "new_password",
 			"plugin", "capabilities", "action", "preflight", "plan", "operation",
 			"root", "path", "after", "hidden", "name",
+			"names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent",
 			"id", "drives", "fs", "level", "tool", "erase", "engine", "container":
 		default:
 			return nil, errMalformed
@@ -624,6 +660,19 @@ const (
 	codeFilesDirectoryTooLarge code = "files_directory_too_large"
 	codeFilesReadFailed        code = "files_read_failed"
 	codeFilesClientGone        code = "files_client_gone"
+	// The writing side (F3).
+	codeFilesWriteNotAllowed code = "files_write_not_allowed"
+	codeFilesExists          code = "files_exists"
+	codeFilesIsDirectory     code = "files_is_directory"
+	codeFilesOwnerDiffers    code = "files_owner_differs"
+	codeFilesIsMount         code = "files_is_mount"
+	codeFilesInvalidTarget   code = "files_invalid_target"
+	codeFilesTooMany         code = "files_too_many"
+	codeFilesChanged         code = "files_changed"
+	codeFilesNoSpace         code = "files_no_space"
+	codeFilesNeedsPermanent  code = "files_needs_permanent"
+	codeFilesCancelled       code = "files_cancelled"
+	codeFilesWriteFailed     code = "files_write_failed"
 
 	// The device name (ADR 0014 A9; ONB2).
 	codeHostnameInvalid     code = "hostname_invalid"     // the name does not pass the rule
@@ -666,6 +715,8 @@ var allCodes = []code{
 	codeFilesRootUnknown, codeFilesRootMissing, codeFilesPathInvalid, codeFilesBlocked, codeFilesNotFound,
 	codeFilesNotADirectory, codeFilesNotAFile, codeFilesNotText, codeFilesTooLarge, codeFilesDirectoryTooLarge,
 	codeFilesReadFailed, codeFilesClientGone,
+	codeFilesWriteNotAllowed, codeFilesExists, codeFilesIsDirectory, codeFilesOwnerDiffers, codeFilesIsMount, codeFilesInvalidTarget,
+	codeFilesTooMany, codeFilesChanged, codeFilesNoSpace, codeFilesNeedsPermanent, codeFilesCancelled, codeFilesWriteFailed,
 	codeHostnameInvalid, codeHostnamePending, codeHostnameUnsupported, codeHostnameFailed,
 	codeDriveUnknown, codeDriveChanged, codeDriveSystem, codeDriveBusy, codeDriveNotEmpty, codeDriveTooSmall, codeNameInvalid, codeNameTaken, codeFilesystemUnsupported, codeVolumeInUse, codeArrayUnsupported, codeArrayTooSmall, codeStorageFailed,
 }

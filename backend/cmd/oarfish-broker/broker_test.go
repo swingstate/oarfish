@@ -655,12 +655,12 @@ func TestJournalLine(t *testing.T) {
 func TestStatus(t *testing.T) {
 	tb := newTestBroker(t, &fakeSys{})
 	out := string(tb.respond(Caller{UID: testUID}, []byte(`{"v":1,"op":"status","correlation_id":"`+testCID+`"}`)))
-	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-6","power_requested":false,"busy":false,"catalogue_version":13,` +
+	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-6","power_requested":false,"busy":false,"catalogue_version":14,` +
 		`"operations":["worker.probe","host.probe","host.ledger","plugin.list","plugin.install","plugin.grant","plugin.revoke","plugin.activate",` +
 		`"plugin.deactivate","plugin.remove","plugin.purge","plugin.run","plugin.stop","plugin.stop_all","tailscale.status","tailscale.use",` +
 		`"tailscale.plan","tailscale.install","tailscale.remove","op.status",` +
 		`"tailscale.login_start","tailscale.up","tailscale.down","tailscale.logout",` +
-		`"tailscale.adopt","tailscale.purge","tailscale.shields_down","tailscale.shields_up","files.roots","files.list","files.view","files.read",` +
+		`"tailscale.adopt","tailscale.purge","tailscale.shields_down","tailscale.shields_up","files.roots","files.list","files.view","files.read","files.mkdir","files.rename","files.move","files.copy","files.delete","files.count",` +
 		`"system.hostname_set","system.hostname_revert","system.hostname_confirm",` +
 		`"storage.drives","storage.health","storage.mount","storage.unmount","storage.format","storage.array_create","storage.array_add",` +
 		`"storage.array_remove","storage.tool_install","containers.engine_plan","containers.engine_install","containers.engine_remove","containers.memory_switch_on","containers.list","containers.start","containers.stop","containers.restart","containers.engine_use"],"plugins_disabled":false}` + "\n"
@@ -802,6 +802,14 @@ func TestEveryCodeIsReached(t *testing.T) {
 			}
 			note(answer{Code: code(res.Refusal)})
 		}
+	}
+	// Files, writing (F3): the refusals of the worker come back in the result file.
+	for _, c := range filesWriteRefusals {
+		res, err := decodeResult([]byte(filesResult(opFilesCopy, classFilesWrite, testCID, string(c), "")), testCID, opFilesCopy, classFilesWrite)
+		if err != nil {
+			t.Errorf("the refusal %s is not taken", c)
+		}
+		note(answer{Code: code(res.Refusal)})
 	}
 	// The device name (ONB2): the broker's own refusals and those of the worker.
 	note(nameRig(t, "oarfish-test").ask(t, setNameLine("Not-A-Name")))   // hostname_invalid

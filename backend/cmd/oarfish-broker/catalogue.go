@@ -14,7 +14,7 @@ import (
 // The version of the catalogue is raised by hand with every change of the
 // table. The worker program has its own constant of the same number and
 // answers it in the probe, so a set whose broker and worker disagree shows.
-const catalogueVersion = 13
+const catalogueVersion = 14
 
 // The classes of workers (S1). One worker per class runs at a time.
 const (
@@ -31,7 +31,7 @@ const (
 const classBroker = "broker"
 
 // workerClasses is the closed list of classes, in the order of the ADR.
-var workerClasses = []string{classPackages, classHostRead, classNetRead, classTailscale, classFiles, classTransfer, classHostname,
+var workerClasses = []string{classPackages, classHostRead, classNetRead, classTailscale, classFiles, classTransfer, classFilesWrite, classHostname,
 	classStorageRead, classStorageHealth, classStorage, classStorageTools, classContainers, classContainersRoot}
 
 // The risk levels and proofs of S2, S3 and S4 as far as the catalogue uses
@@ -97,6 +97,12 @@ var catalogue = []catalogueOp{
 	{Name: opFilesList, Version: 1, Class: classFiles, Risk: riskLow, Proof: proofSession},
 	{Name: opFilesView, Version: 1, Class: classFiles, Risk: riskLow, Proof: proofSession},
 	{Name: opFilesRead, Version: 1, Class: classTransfer, Risk: riskLow, Proof: proofSession},
+	{Name: opFilesMkdir, Version: 1, Class: classFilesWrite, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opFilesRename, Version: 1, Class: classFilesWrite, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opFilesMove, Version: 1, Class: classFilesWrite, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opFilesCopy, Version: 1, Class: classFilesWrite, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opFilesDelete, Version: 1, Class: classFilesWrite, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opFilesCount, Version: 1, Class: classFilesWrite, Risk: riskLow, Proof: proofSession},
 	{Name: opHostnameSet, Version: 1, Class: classHostname, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opHostnameRevert, Version: 1, Class: classHostname, Risk: riskMedium, Proof: proofCore},
 	{Name: opHostnameConfirm, Version: 1, Class: classBroker, Risk: riskLow, Proof: proofCore},

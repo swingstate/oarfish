@@ -1,0 +1,142 @@
+package main
+
+import (
+	"errors"
+	"path/filepath"
+	"slices"
+)
+
+// The writing side of Files (ADR 0017 A3; F3): six operations of the class
+// files-write. The administration mode is their proof (a grant), except
+// files.count, which changes nothing. The broker checks the form, the root, the
+// grant and the rate, starts the worker and answers accepted without waiting:
+// what the worker does goes to the service on the stream, with its progress
+// and its counts. The record names the root and never a path or a name, a
+// start line and an end line, as a download does.
+const (
+	classFilesWrite = "files-write"
+
+	opFilesMkdir  = "files.mkdir"
+	opFilesRename = "files.rename"
+	opFilesMove   = "files.move"
+	opFilesCopy   = "files.copy"
+	opFilesDelete = "files.delete"
+	opFilesCount  = "files.count"
+
+	// maxChangeNames: the names of one selection. The whole request still has
+	// to fit its 4 KiB.
+	maxChangeNames = 64
+)
+
+// filesWriteRate is how many of an operation are accepted per rateWindow.
+var filesWriteRate = map[string]int{opFilesMkdir: 30, opFilesRename: 30, opFilesMove: 12, opFilesCopy: 12, opFilesDelete: 12, opFilesCount: 60}
+
+func isFilesWriteOp(op string) bool { _, ok := filesWriteRate[op]; return ok }
+
+// changeWork is the member change of the request to the worker.
+type changeWork struct {
+	Names        []string `json:"names,omitempty"`
+	Name         string   `json:"name,omitempty"`
+	NewName      string   `json:"new_name,omitempty"`
+	DestRoot     string   `json:"dest_root,omitempty"`
+	DestPath     string   `json:"dest_path,omitempty"`
+	Replace      bool     `json:"replace,omitempty"`
+	Expect       int      `json:"expect,omitempty"`
+	TrashPercent int      `json:"trash_percent,omitempty"`
+	Permanent    bool     `json:"permanent,omitempty"`
+}
+
+var filesWriteRefusals = []code{codeFilesRootUnknown, codeFilesRootMissing, codeFilesPathInvalid, codeFilesBlocked, codeFilesNotFound,
+	codeFilesNotADirectory, codeFilesClientGone, codeFilesWriteNotAllowed, codeFilesExists, codeFilesIsDirectory, codeFilesOwnerDiffers,
+	codeFilesIsMount, codeFilesInvalidTarget, codeFilesTooMany, codeFilesChanged, codeFilesNoSpace, codeFilesNeedsPermanent,
+	codeFilesCancelled, codeFilesWriteFailed}
+
+// withNames: the operations that carry a selection, and how many names they take.
+func namesFit(op string, n int) bool {
+	switch op {
+	case opFilesMkdir:
+		return n == 0
+	case opFilesRename:
+		return n == 1
+	}
+	return n >= 1 && n <= maxChangeNames
+}
+
+func (b *broker) filesWriteOp(c Caller, req request) answer {
+	if ok, refusal := b.policy.Allow(c, Operation(req.Op), ""); !ok {
+		return answer{Code: refusal}
+	}
+	op, _ := lookupOp(req.Op)
+	class, ok := lookupClass(op.Class)
+	if !ok {
+		return answer{Code: codeInternal}
+	}
+	offered := offeredRoots(filesRoots, b.pluginActive)
+	target, known := "files", false
+	if slices.Contains(offered, req.Root) {
+		target, known = "files/"+req.Root, true
+	}
+	counted := func(a answer) answer {
+		b.recordFailed(req, b.rec.reject(req.Op, target, "-", a.Code))
+		return a
+	}
+	refuse := func(code code) answer { return counted(answer{Code: code}) }
+	dest := req.Op == opFilesMove || req.Op == opFilesCopy
+	switch {
+	case !known:
+		return refuse(codeFilesRootUnknown)
+	case dest && !slices.Contains(offered, req.DestRoot):
+		return refuse(codeFilesRootUnknown)
+	case !validRelPath(req.Path), dest && !validRelPath(req.DestPath):
+		return refuse(codeFilesPathInvalid)
+	case !namesFit(req.Op, len(req.Names)), slices.ContainsFunc(req.Names, func(n string) bool { return !validElement(n) }):
+		return refuse(codeFilesPathInvalid)
+	case req.Op == opFilesMkdir && !validElement(req.Name), req.Op == opFilesRename && !validElement(req.NewName):
+		return refuse(codeFilesPathInvalid)
+	case !dest && (req.DestRoot != "" || req.DestPath != ""), req.Op != opFilesDelete && (req.Permanent || req.TrashPercent != 0),
+		req.Op == opFilesCount && req.Expect != 0:
+		return refuse(codeBadRequest)
+	}
+	if op.Proof == proofAdmin {
+		if code := b.requireGrant(req); code != "" {
+			return counted(answer{Code: code})
+		}
+	}
+	if !b.takeClass(class.name) {
+		return refuse(codeBusy)
+	}
+	defer b.releaseClass(class.name)
+	if b.ensureWorkerDirs() != nil || ensurePrivateDir(filepath.Join(b.o.stateDir, filepath.Base(filesEmptyRoot))) != nil {
+		return refuse(codeInternal)
+	}
+	unit := workerUnit(class.name)
+	if running, ok := b.unitRunning(unit); !ok {
+		return refuse(codeInternal)
+	} else if running {
+		return refuse(codeBusy)
+	}
+	if ok, wait := b.takeNamedSlot(req.Op, filesWriteRate[req.Op]); !ok {
+		return counted(answer{Code: codeRateLimited, RetryAfterS: wait})
+	}
+	b.pruneFiles()
+	b.dropFiles(class.name)
+	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Root: req.Root, Path: req.Path,
+		Change: &changeWork{Names: req.Names, Name: req.Name, NewName: req.NewName, DestRoot: req.DestRoot, DestPath: req.DestPath,
+			Replace: req.Replace, Expect: req.Expect, TrashPercent: req.TrashPercent, Permanent: req.Permanent}}
+	switch err := b.writeRequest(wr); {
+	case errors.Is(err, errExists):
+		return refuse(codeBadRequest)
+	case err != nil:
+		return refuse(codeInternal)
+	}
+	b.keepFiles(class.name, req.CorrelationID)
+	r, err := b.systemdRun(class)
+	if err != nil || r.TimedOut || r.Exit != 0 {
+		b.dropFiles(class.name)
+		return refuse(codeInternal)
+	}
+	if op.Proof == proofAdmin {
+		b.recordFailed(req, b.rec.add(req.Op, target, "-", "started", req.CorrelationID, "-"))
+	}
+	return answer{Code: codeAccepted}
+}
