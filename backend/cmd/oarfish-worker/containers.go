@@ -108,6 +108,9 @@ func runContainers(h packageHost, req request, res *result) {
 	}
 	if req.Op == opContainersList {
 		rows, more, refusal := h.listContainers(ctx, req.Engine)
+		if refusal == refusalNone && req.Engine != engineDocker {
+			h.addUsage(ctx, rows)
+		}
 		res.Refusal = &refusal
 		if refusal == refusalNone {
 			res.Containers = &containerList{Rows: rows, More: more}
@@ -187,6 +190,12 @@ type containerRow struct {
 	Template string `json:"template,omitempty"`
 	// Port: where such a container is reached on the hardware.
 	Port int `json:"port,omitempty"`
+	// part: this container is the part of the template's app; not shown.
+	part string
+	// What a running container uses (ADR 0019 A14).
+	MemoryKiB  int64 `json:"memory_kib,omitempty"`
+	CPUPercent int   `json:"cpu_percent,omitempty"`
+	partID     string
 }
 
 // containerStates are the words shown; any other word of an engine is "other".
@@ -267,9 +276,35 @@ func parsePodman(out []byte) ([]containerRow, error) {
 				}
 			}
 		}
+		row.part = c.Labels[partLabel]
+		// A part publishes the port of its app.
+		if containerTemplates[row.part].part != nil && len(c.Ports) > 0 {
+			for _, port := range c.Ports {
+				if port.HostPort >= firstPort && port.HostPort <= lastPort {
+					row.Port = port.HostPort
+				}
+			}
+		}
 		rows = append(rows, row)
 	}
-	return rows, nil
+	return joinParts(rows), nil
+}
+
+// joinParts gives an app the port its part publishes and hides the part.
+func joinParts(rows []containerRow) []containerRow {
+	out := []containerRow{}
+	for _, r := range rows {
+		if containerTemplates[r.part].part != nil {
+			continue
+		}
+		for _, p := range rows {
+			if r.Template != "" && p.part == r.Template {
+				r.Port, r.partID = p.Port, p.ID
+			}
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 // parseDocker reads the one object per line of "docker ps --format json".
@@ -353,17 +388,40 @@ func (h packageHost) controlContainer(ctx context.Context, engine, step, id stri
 	if refusal != refusalNone {
 		return refusal
 	}
-	if !slices.ContainsFunc(rows, func(r containerRow) bool { return r.ID == id }) {
+	i := slices.IndexFunc(rows, func(r containerRow) bool { return r.ID == id })
+	if i < 0 {
 		return refusalContainerGone
 	}
-	steps := []string{step}
-	// "podman restart" starts before the old network process has let go of
-	// the published ports, and the app stays stopped (device test, A12).
-	if engine == engineRef && step == "restart" {
-		steps = []string{"stop", "start"}
+	// An app with a part uses the part's network: the part starts first and
+	// stops last.
+	ids := []string{id}
+	if p := containerTemplates[rows[i].Template].part; engine == engineRef && p != nil {
+		ids = append(ids, "oarfish-"+rows[i].Template+"-"+p.name)
 	}
-	for _, s := range steps {
-		if _, code, err := h.run(ctx, tool, []string{s, id}); err != nil || code != 0 {
+	var steps [][]string
+	stop := func() {
+		for _, c := range ids {
+			steps = append(steps, []string{"stop", c})
+		}
+	}
+	start := func(verb string) {
+		for _, c := range slices.Backward(ids) {
+			steps = append(steps, []string{verb, c})
+		}
+	}
+	switch {
+	case step == "stop":
+		stop()
+	// "podman restart" can start before the old network process has let go of
+	// the published ports, and the app stays stopped (seen with podman 5.4.2).
+	case step == "restart" && engine == engineRef:
+		stop()
+		start("start")
+	default:
+		start(step)
+	}
+	for _, args := range steps {
+		if _, code, err := h.run(ctx, tool, args); err != nil || code != 0 {
 			return refusalEngineFailed
 		}
 	}

@@ -31,6 +31,11 @@ type server struct {
 	idle            time.Duration
 	requestDeadline time.Duration
 	maxConnections  int
+	// activeLink names the component set; startSet is what it named when this
+	// broker started. An update that switched it ends this broker early.
+	activeLink string
+	startSet   string
+	watchEvery time.Duration
 
 	active atomic.Int32 // connections being served now
 
@@ -39,7 +44,9 @@ type server struct {
 }
 
 func newServer(o options, uid uint32, refuseAll bool, b *broker) *server {
+	start, _ := os.Readlink(o.activeLink)
 	return &server{
+		activeLink: o.activeLink, startSet: start, watchEvery: o.watchEvery,
 		uid: uid, refuseAll: refuseAll, peerUID: o.peerUID, b: b, now: o.now,
 		idle: o.idle, requestDeadline: o.requestDeadline, maxConnections: o.maxConnections,
 	}
@@ -61,7 +68,21 @@ func (s *server) last() time.Time {
 // connection, with no connection being served, no operation running, an
 // empty rate window and no accepted power operation.
 func (s *server) mayExit() bool {
+	if s.superseded() {
+		return s.active.Load() == 0 && s.b.quiet()
+	}
 	return s.active.Load() == 0 && !s.now().Before(s.last().Add(s.idle)) && s.b.mayExit()
+}
+
+// superseded reports that the component set this broker belongs to was
+// replaced: the next request must reach the new broker, or a new service is
+// told what the old one could do. A link that cannot be read says nothing.
+func (s *server) superseded() bool {
+	if s.startSet == "" {
+		return false
+	}
+	now, err := os.Readlink(s.activeLink)
+	return err == nil && now != s.startSet
 }
 
 // nextWake is when the idle exit is checked next: the end of the idle time or
@@ -90,7 +111,11 @@ func (s *server) serve(ln *net.UnixListener) error {
 	s.touch()
 	for {
 		slots <- struct{}{}
-		ln.SetDeadline(s.nextWake())
+		wake := s.nextWake()
+		if look := s.now().Add(s.watchEvery); s.startSet != "" && look.Before(wake) {
+			wake = look
+		}
+		ln.SetDeadline(wake)
 		conn, err := ln.Accept()
 		if err != nil {
 			<-slots

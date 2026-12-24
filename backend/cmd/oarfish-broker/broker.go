@@ -306,6 +306,14 @@ func (b *broker) mayExit() bool {
 	return !b.running && !b.power
 }
 
+// quiet reports that nothing runs that the end of the broker would cut off. The
+// rate windows do not count: they guard one broker, and this one is replaced.
+func (b *broker) quiet() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return !b.running && !b.power
+}
+
 // windowEmptyAt is when the last slot leaves the windows (zero when empty).
 func (b *broker) windowEmptyAt() time.Time {
 	var at time.Time

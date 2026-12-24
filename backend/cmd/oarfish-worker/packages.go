@@ -121,6 +121,8 @@ type packageHost struct {
 	// secretEvery: how often an app's log is read for its first password.
 	secretEvery time.Duration
 	// userRun starts a program as another user; nil is runAsUser.
+	// pause between the tries to reach an app's store; tests use a short one.
+	pause   time.Duration
 	userRun func(uid, gid uint32) func(context.Context, string, []string) ([]byte, int, error)
 }
 

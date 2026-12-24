@@ -1,4 +1,4 @@
-// The first password of an app that makes one itself (ADR 0019 A12). It is
+// The first password of an app that makes one itself (ADR 0019 A17). It is
 // taken from the app's own log into a file of the app's folder, which the
 // person reads with the page Dateien. It is in no answer, journal or state.
 

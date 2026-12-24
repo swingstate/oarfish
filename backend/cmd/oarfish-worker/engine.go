@@ -329,22 +329,29 @@ func (h packageHost) engineRemove(ctx context.Context, preflight string) (refusa
 	}
 	defer release()
 	present, _, known := h.packageStateOf(engineRef)
+	// Changed outside Oarfish (ADR 0019 A12): the engine may be gone and only
+	// a part of what came with it is left.
+	drifted := preflight == preflightID("package", engineRef, "drifted")
 	switch {
 	case !known:
 		return refusalHostUnknown, false
-	case !present || preflightID("package", engineRef, "managed") != preflight:
+	case !drifted && (!present || preflightID("package", engineRef, "managed") != preflight):
 		return refusalHostChanged, false
 	}
+	engine := present
 	var installed []string
 	for _, pkg := range engineRemovable {
 		if p, _, k := h.packageStateOf(pkg); k && p {
 			installed = append(installed, pkg)
 		}
 	}
+	if len(installed) == 0 {
+		return refusalNone, false // nothing is left: the entry is dropped
+	}
 	sandbox := []string{"-o", "APT::Sandbox::User=root"}
 	out, exit, err := h.run(ctx, aptGet, slices.Concat(sandbox, []string{"-s", "--no-autoremove", "remove"}, installed))
 	gone := removals(out)
-	if err != nil || exit != 0 || !slices.Contains(gone, engineRef) ||
+	if err != nil || exit != 0 || (engine && !slices.Contains(gone, engineRef)) ||
 		slices.ContainsFunc(gone, func(n string) bool { return !slices.Contains(installed, n) }) {
 		return refusalNone, true
 	}

@@ -63,8 +63,8 @@ func TestRemoveOnlyOwnContainers(t *testing.T) {
 // An app with a minimum is refused on hardware with less memory.
 func TestDeployMinimumMemory(t *testing.T) {
 	c := deployChoice{Template: "jellyfin", Port: 8080, LogMB: 5, MinFreeGB: 2}
-	on := deployHost{freeBytes: 3 << 30, memoryLimit: true, totalBytes: 415 << 20}
-	if got := (packageHost{}).deploy(context.Background(), c, on); got != refusalLittleMemory {
+	on := deployHost{freeBytes: 3 << 30, memoryLimit: true, memoryMB: 415}
+	if got := (packageHost{}).deploy(context.Background(), c, on); got != refusalSmall {
 		t.Errorf("%q", got)
 	}
 }

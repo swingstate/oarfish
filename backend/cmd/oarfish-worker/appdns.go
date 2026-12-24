@@ -1,4 +1,4 @@
-// The apps that answer DNS (ADR 0019 A12): AdGuard Home and Pi-hole. Port 53
+// The apps that answer DNS (ADR 0019 A17): AdGuard Home and Pi-hole. Port 53
 // lies below the kernel's limit for ports of users without rights, so while one
 // of them is set up the limit is 53, and Oarfish puts it back when the app is
 // removed. Only one of them is set up at a time.
