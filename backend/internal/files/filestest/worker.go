@@ -33,12 +33,13 @@ type Broker struct {
 
 	mu      sync.Mutex
 	calls   []Call
+	writes  []WriteCall
 	workers sync.WaitGroup
 }
 
 // Service is a service with this broker, whose peer is the worker.
 func (b *Broker) Service() *files.Service {
-	return files.New(files.Config{Broker: b, Dir: b.Dir, BusyPause: 1,
+	return files.New(files.Config{Broker: b, Writer: b, Dir: b.Dir, BusyPause: 1,
 		MainPID: func(string) (int, error) { return Pid, nil },
 		Peer:    func(net.Conn) (int, int, error) { return 0, Pid, nil }})
 }
@@ -72,6 +73,47 @@ func (b *Broker) Files(_ context.Context, op brokerclient.FilesOp, q brokerclien
 		}()
 	}
 	return brokerclient.FilesAnswer{Code: brokerclient.CodeAccepted}
+}
+
+// WriteCall is one write the broker got.
+type WriteCall struct {
+	Op    brokerclient.FilesOp
+	Q     brokerclient.FilesChange
+	Grant string
+	CID   string
+}
+
+// FilesWrite answers a write like Files does a read, and runs Worker.
+func (b *Broker) FilesWrite(_ context.Context, op brokerclient.FilesOp, q brokerclient.FilesChange, grant, cid string) brokerclient.FilesAnswer {
+	b.mu.Lock()
+	b.writes = append(b.writes, WriteCall{op, q, grant, cid})
+	b.mu.Unlock()
+	c := Call{Op: op, CID: cid}
+	if b.Answer != nil {
+		if a := b.Answer(c); a.Code != "" {
+			return a
+		}
+	}
+	if b.Worker != nil {
+		b.workers.Add(1)
+		go func() {
+			defer b.workers.Done()
+			nc, err := net.Dial("unix", filepath.Join(b.Dir, "stream.sock"))
+			if err != nil {
+				return
+			}
+			defer nc.Close()
+			b.Worker(c, &Conn{Conn: nc, call: c})
+		}()
+	}
+	return brokerclient.FilesAnswer{Code: brokerclient.CodeAccepted}
+}
+
+// Writes are the writes so far.
+func (b *Broker) Writes() []WriteCall {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]WriteCall(nil), b.writes...)
 }
 
 // Calls are the requests so far.

@@ -878,7 +878,7 @@ func TestStorageOnlyAdds(t *testing.T) {
 			t.Errorf("%s: %v", name, got)
 		}
 	}
-	if len(storageTools) != 2 {
+	if len(storageTools) != 4 {
 		t.Error("another tool")
 	}
 }

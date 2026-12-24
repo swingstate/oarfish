@@ -74,6 +74,9 @@ type workerClass struct {
 	// reader: the class sees the roots of Files and nothing else (ADR 0017
 	// F-4), with a vector of its own.
 	reader bool
+	// writer: a reader whose roots are bound read-write and that may become
+	// the owner of a folder (ADR 0017 A3.2).
+	writer bool
 	// memoryMax: MemoryMax=. apt needs more than the other classes where the
 	// kernel enforces the limit.
 	memoryMax string
@@ -88,6 +91,8 @@ type workerClass struct {
 	startImage bool
 	// containers: the class of the engine's user (ADR 0019 A2).
 	containers bool
+	// shares: the class of network shares (ADR 0020).
+	shares bool
 }
 
 var workerTable = []workerClass{
@@ -101,12 +106,18 @@ var workerTable = []workerClass{
 	// stop browsing.
 	{name: classFiles, runtimeMax: "20", reader: true, memoryMax: "64M"},
 	{name: classTransfer, runtimeMax: "1800", reader: true, memoryMax: "64M"},
+	// files-write writes below the roots (F3): it may change user and group and
+	// read what it must, nothing else.
+	{name: classFilesWrite, runtimeMax: "1800", reader: true, writer: true, memoryMax: "128M"},
 	// hostname reaches the system bus and nothing else, runs the system's
 	// program for the name, and writes the one line of /etc/hosts (ADR 0014
 	// A9.3). It never sets the name itself: ProtectHostname=yes stays.
 	{name: classHostname, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, exec: hostnameProgram, write: hostsFile, memoryMax: "64M"},
 	{name: classStorageRead, runtimeMax: "60", storage: true, memoryMax: "128M"},
 	{name: classStorageHealth, runtimeMax: "60", storage: true, memoryMax: "64M"},
+	// shares writes the mount unit of a network share and has systemd mount it.
+	// It reaches private addresses only, to look the server up and to try it.
+	{name: classShares, runtimeMax: "60", shares: true, memoryMax: "64M"},
 	{name: classStorage, runtimeMax: "3600", storage: true, memoryMax: "256M"},
 	// As packages, but the package mdadm has the system's start image built
 	// anew, and what is built has to be what the system itself would build.
@@ -145,6 +156,9 @@ func workerArgv(c workerClass) []string {
 	}
 	if c.containers {
 		return containersArgv(c)
+	}
+	if c.shares {
+		return sharesArgv(c)
 	}
 	a := []string{
 		"--unit=" + workerUnit(c.name),
@@ -258,15 +272,26 @@ func readerArgv(c workerClass) []string {
 	p("User=root")
 	p("Group=root")
 	p("UMask=0027")
-	p("NoNewPrivileges=yes")
-	p("CapabilityBoundingSet=CAP_DAC_READ_SEARCH")
+	if c.writer {
+		// Not NoNewPrivileges=: with the system call filter it takes the capability to
+		// change the user away. The worker sets it itself after the change.
+		p("CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SETUID CAP_SETGID")
+	} else {
+		p("NoNewPrivileges=yes")
+		p("CapabilityBoundingSet=CAP_DAC_READ_SEARCH")
+	}
 	p("AmbientCapabilities=")
 	p("RootDirectory=" + filesEmptyRoot)
 	p("MountAPIVFS=no")
 	p("ProtectSystem=strict")
 	p("ReadWritePaths=" + results)
 	for _, r := range filesRoots {
-		p("BindReadOnlyPaths=-" + r.Path)
+		if c.writer {
+			p("BindPaths=-" + r.Path)
+			p("ReadWritePaths=-" + r.Path)
+		} else {
+			p("BindReadOnlyPaths=-" + r.Path)
+		}
 	}
 	p("BindReadOnlyPaths=" + workerProgram)
 	p("BindReadOnlyPaths=" + stateDir + "/" + requestsDirName)
@@ -411,6 +436,59 @@ func containersArgv(c workerClass) []string {
 	return append(a, "--", workerProgram, c.name)
 }
 
+// sharesArgv is the vector of the class shares (ADR 0020). It has no
+// capability: it writes a unit and a folder, and systemd mounts. Its network is
+// the private address ranges, to look a server up and to try its port.
+func sharesArgv(c workerClass) []string {
+	a := []string{
+		"--unit=" + workerUnit(c.name),
+		"--collect",
+		"--quiet",
+		"--no-ask-password",
+		"--service-type=exec",
+	}
+	p := func(kv string) { a = append(a, "--property="+kv) }
+	p("User=root")
+	p("Group=root")
+	p("UMask=0027")
+	p("NoNewPrivileges=yes")
+	p("CapabilityBoundingSet=")
+	p("AmbientCapabilities=")
+	p("ProtectSystem=strict")
+	p("ProtectHome=yes")
+	p("PrivateTmp=yes")
+	p("PrivateDevices=yes")
+	p("ProtectKernelTunables=yes")
+	p("ProtectKernelModules=yes")
+	p("ProtectKernelLogs=yes")
+	p("ProtectControlGroups=yes")
+	p("ProtectClock=yes")
+	p("ProtectHostname=yes")
+	p("RestrictNamespaces=yes")
+	p("RestrictRealtime=yes")
+	p("RestrictSUIDSGID=yes")
+	p("LockPersonality=yes")
+	p("MemoryDenyWriteExecute=yes")
+	p("RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK")
+	p("IPAddressDeny=any")
+	p("IPAddressAllow=" + privateRanges)
+	p("SystemCallArchitectures=native")
+	p("SystemCallFilter=@system-service")
+	p("SystemCallErrorNumber=EPERM")
+	p("ReadOnlyPaths=/run")
+	p("ReadWritePaths=" + stateDir + "/" + resultsDirName)
+	p("ReadWritePaths=/etc/systemd/system")
+	p("ReadWritePaths=/mnt")
+	p("TasksMax=16")
+	p("MemoryMax=" + c.memoryMax)
+	p("RuntimeMaxSec=" + c.runtimeMax)
+	return append(a, "--", workerProgram, c.name)
+}
+
+// privateRanges are the addresses a share server may have (ADR 0020), and
+// loopback for the resolver of the system.
+const privateRanges = "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 fc00::/7 fe80::/10 127.0.0.0/8 ::1/128"
+
 // deviceRule is the one form of a device of the class storage: a drive, a
 // partition or an array with its access, or the number of a new array.
 var deviceRule = regexp.MustCompile(`^--property=DeviceAllow=(/dev/(nvme[0-9]{1,4}n[0-9]{1,4}(p[0-9]{1,3})?|sd[a-z]{1,3}[0-9]{0,3}|mmcblk[0-9]{1,3}(p[0-9]{1,3})?|vd[a-z]{1,3}[0-9]{0,3}|md[0-9]{1,7}(p[0-9]{1,3})?) rw?|/dev/block/9:[0-9]{1,3} rwm)$`)
@@ -515,7 +593,8 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys = hostProbeKeys
 	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge, opEngineInstall, opEngineRemove, opMemorySwitch,
 		opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscaleShieldsDown, opTailscaleShieldsUp,
-		opFilesList, opFilesView, opFilesRead, opHostnameSet, opHostnameRevert:
+		opFilesList, opFilesView, opFilesRead, opHostnameSet, opHostnameRevert,
+		opSharesAdd, opSharesRemove, opSharesMount, opSharesUnmount:
 		keys = refusalKeys
 	case opFilesRoots:
 		keys = rootsResultKeys
@@ -652,6 +731,13 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		}
 		r.Refusal = *s
 	}
+	if isShareOp(op) {
+		var s *string
+		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(shareRefusals, code(*s)) {
+			return workerResult{}, errResult
+		}
+		r.Refusal = *s
+	}
 	if isStorageOp(op) {
 		allowed := storageRefusals
 		if op == opStorageToolInstall {
@@ -781,10 +867,16 @@ type workerRequest struct {
 	Path   string `json:"path,omitempty"`
 	After  string `json:"after,omitempty"`
 	Hidden bool   `json:"hidden,omitempty"`
+	// The writing side of files (F3).
+	Change *changeWork `json:"change,omitempty"`
 	// system.hostname_set, .hostname_revert: the name to set (ADR 0014 A9).
 	Name string `json:"name,omitempty"`
 	// The changes of storage (ADR 0018 ST-4).
 	Storage *storageWork `json:"storage,omitempty"`
+	// The operations of network shares (ADR 0020), except shares.list.
+	Share *shareEntry `json:"share,omitempty"`
+	// The operations of files: the mounted shares the worker may enter.
+	Shares []string `json:"shares,omitempty"`
 }
 
 func (b *broker) requestsDir() string { return filepath.Join(b.o.stateDir, requestsDirName) }
@@ -1116,7 +1208,7 @@ func (b *broker) awaitResult(req request, class workerClass, unit string) answer
 // there is none that counts.
 func (b *broker) awaitWorker(req request, class workerClass, unit string) (res workerResult, refusal code) {
 	wait := b.o.probeWait
-	if isControlOp(req.Op) || isHostnameOp(req.Op) || isStorageOp(req.Op) || isContainersOp(req.Op) {
+	if isControlOp(req.Op) || isHostnameOp(req.Op) || isStorageOp(req.Op) || isContainersOp(req.Op) || isShareOp(req.Op) {
 		wait = b.o.controlWait
 	}
 	deadline := time.Now().Add(wait)

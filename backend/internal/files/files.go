@@ -52,6 +52,7 @@ const (
 const (
 	unitFiles    = "oarfish-op-files.service"
 	unitTransfer = "oarfish-op-files-transfer.service"
+	unitWrite    = "oarfish-op-files-write.service"
 )
 
 // Roots are the ids of the fixed roots (F-1), in the order of the page.
@@ -62,6 +63,8 @@ type Config struct {
 	Broker brokerclient.FilesAPI
 	// MainPID reads the main process of a unit (services.Manager).
 	MainPID func(unit string) (int, error)
+	// Writer starts a write (F3); nil switches the writing side off.
+	Writer brokerclient.FilesWriteAPI
 	// Dir is the folder of the socket; empty is SocketDir.
 	Dir string
 	// Peer reads who connected; nil is the kernel's answer. Tests set it.
@@ -76,12 +79,15 @@ type Service struct {
 
 	turn     chan struct{} // roots, listing, view
 	download chan struct{} // one download
+	write    chan struct{} // one change (F3)
+	change   *Change       // the running or the last
 
 	mu       sync.Mutex
 	ln       *net.UnixListener
 	closed   bool
 	known    bool // the broker names the operations
 	waiting  map[string]*waiter
+	upload   *pendingUpload
 	pending  *pending // a download whose ticket was not used yet
 	admitted chan struct{}
 }
@@ -97,7 +103,7 @@ func New(cfg Config) *Service {
 	if cfg.BusyPause == 0 {
 		cfg.BusyPause = busyPause
 	}
-	return &Service{cfg: cfg, turn: make(chan struct{}, 1), download: make(chan struct{}, 1),
+	return &Service{cfg: cfg, turn: make(chan struct{}, 1), download: make(chan struct{}, 1), write: make(chan struct{}, 1),
 		waiting: map[string]*waiter{}, admitted: make(chan struct{}, 4)}
 }
 
@@ -332,6 +338,9 @@ func (s *Service) Close() {
 	if s.pending != nil {
 		s.dropLocked(s.pending)
 	}
+	if s.upload != nil {
+		s.dropUploadLocked(s.upload)
+	}
 	if s.ln != nil {
 		_ = s.ln.Close()
 		s.ln = nil
@@ -365,6 +374,11 @@ type waiter struct {
 }
 
 func (s *Service) start(ctx context.Context, op brokerclient.FilesOp, unit string, q Request, cid string) (*Stream, *Refusal) {
+	return s.startWith(ctx, op, unit, cid, func() brokerclient.FilesAnswer { return s.ask(ctx, op, q, cid) })
+}
+
+// startWith starts the worker by the given request and waits for its stream.
+func (s *Service) startWith(ctx context.Context, op brokerclient.FilesOp, unit, cid string, send func() brokerclient.FilesAnswer) (*Stream, *Refusal) {
 	if s.listen() != nil {
 		return nil, refuse(brokerclient.CodeUnavailable)
 	}
@@ -372,7 +386,7 @@ func (s *Service) start(ctx context.Context, op brokerclient.FilesOp, unit strin
 	s.mu.Lock()
 	s.waiting[cid] = w
 	s.mu.Unlock()
-	st, ref := s.await(ctx, w, q, cid)
+	st, ref := s.await(ctx, w, send)
 	if ref == nil {
 		return st, nil
 	}
@@ -394,8 +408,8 @@ func (s *Service) start(ctx context.Context, op brokerclient.FilesOp, unit strin
 // await returns the stream, or why there is none. After a refusal the value of
 // w.ch may be outstanding only when it was not taken here, so a refused stream
 // is closed and put back as nil.
-func (s *Service) await(ctx context.Context, w *waiter, q Request, cid string) (*Stream, *Refusal) {
-	if a := s.ask(ctx, w.op, q, cid); a.Code != brokerclient.CodeAccepted {
+func (s *Service) await(ctx context.Context, w *waiter, send func() brokerclient.FilesAnswer) (*Stream, *Refusal) {
+	if a := send(); a.Code != brokerclient.CodeAccepted {
 		return nil, &Refusal{a.Code, a.RetryAfterS}
 	}
 	t := time.NewTimer(connectWait)

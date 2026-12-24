@@ -631,6 +631,69 @@ files
 files-transfer
 ```
 
+The class `files-write` (F3, [ADR 0017 A3](0017-files.md)) is the writing side of Files. It is the vector of `files-transfer` with three differences: the roots are bound read-write (`BindPaths=` and `ReadWritePaths=`), the capability set also holds `CAP_SETUID` and `CAP_SETGID` so that the worker can become the owner of the folder it changes, and `NoNewPrivileges=yes` is not set in the unit, because with the system call filter it takes the capability to change the user away; the worker sets it itself, once it has become the owner (A3.15). It never works as root: a folder of root is refused. It writes no result file, because it ends as the owner of the folder; its end is on the stream. `MemoryMax=` is 128M and the worker drops the page cache of a copy as it goes, because the cache counts against the limit where the kernel enforces it.
+
+```worker-argv files-write
+--unit=oarfish-op-files-write.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SETUID CAP_SETGID
+--property=AmbientCapabilities=
+--property=RootDirectory=/var/lib/oarfish-broker/empty
+--property=MountAPIVFS=no
+--property=ProtectSystem=strict
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=BindPaths=-/home
+--property=ReadWritePaths=-/home
+--property=BindPaths=-/media
+--property=ReadWritePaths=-/media
+--property=BindPaths=-/mnt
+--property=ReadWritePaths=-/mnt
+--property=BindPaths=-/srv
+--property=ReadWritePaths=-/srv
+--property=BindReadOnlyPaths=/opt/oarfish/components/active/oarfish-worker
+--property=BindReadOnlyPaths=/var/lib/oarfish-broker/requests
+--property=BindPaths=/var/lib/oarfish-broker/results
+--property=ProtectProc=invisible
+--property=ProcSubset=pid
+--property=BindReadOnlyPaths=/proc/self/mountinfo
+--property=PrivateDevices=yes
+--property=DevicePolicy=closed
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallFilter=~open_by_handle_at
+--property=SystemCallErrorNumber=EPERM
+--property=NoExecPaths=/
+--property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
+--property=OpenFile=/run/oarfish/files/stream.sock:stream
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=128M
+--property=RuntimeMaxSec=1800
+--
+/opt/oarfish/components/active/oarfish-worker
+files-write
+```
+
 **What the device has to check in TR1d** (class C here): `systemd-run` from the broker's sandbox starts these lists (the spike used a different list); `ExecPaths=` with the link `components/active`; the modes and owners of `requests/` and `results/` and the group of a result file; a worker that outlives the broker's exit; the probe's answer; the helper's service and `oarfish.service` start and work with `ReadOnlyPaths=/run`; the installer on an installed device makes `results/`; the two-step rule (the dry run names the helper's unit and the service unit, TR1d carries the exception line). Ubuntu (systemd 255) is not checked.
 
 **TR1d-4 (device).** Parts of the checks of A3 and A4 were observed on one device, class D, not Verified: [AUTH.md](../AUTH.md#observations-on-the-reference-device-tr1d-4).
@@ -1080,3 +1143,52 @@ On both reference devices with v0.1.0-alpha.29 the installation of Podman ended 
 - **Class `packages`.** A distribution's maintainer scripts need more than an empty bounding set: `uidmap` sets set-user-id bits, the engine's user gets a home of its own. The class now has `CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_FSETID CAP_SETGID CAP_SETUID CAP_SETFCAP CAP_MAC_ADMIN`, `UMask=0022` and no `RestrictSUIDSGID`. It is root running the package manager; the narrower set protected nothing the manager cannot do.
 - **Class `containers`.** Rootless Podman keeps one process that holds the namespaces of the first command for all later ones. File system restrictions of the unit therefore stayed on the containers (a read-only `/var/tmp`, a read-only runtime folder). The class now has no file system or system call restriction; the engine's program runs as the unprivileged engine user. The bounding set holds `CAP_SETUID CAP_SETGID CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_SYS_PTRACE` for `newuidmap`.
 
+
+## Amendment A13: the worker class shares ([ADR 0020](0020-files-network-shares.md) A1)
+
+The broker runs `/usr/bin/systemd-run` for the class `shares` with the vector below. It has no capability; it writes a mount unit of a network share and has systemd mount it. Its network is the private address ranges, to look a server up and to try its port.
+
+```worker-argv shares
+--unit=oarfish-op-shares.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=yes
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+--property=IPAddressDeny=any
+--property=IPAddressAllow=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 fc00::/7 fe80::/10 127.0.0.0/8 ::1/128
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ReadWritePaths=/etc/systemd/system
+--property=ReadWritePaths=/mnt
+--property=TasksMax=16
+--property=MemoryMax=64M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+shares
+```

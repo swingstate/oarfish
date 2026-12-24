@@ -144,6 +144,18 @@ const (
 	FilesListed     Action = "files_listed"
 	FilesViewed     Action = "files_viewed"
 	FilesDownloaded Action = "files_downloaded"
+	// The writing side (ADR 0017 A3.8; F3): what was done and how it ended, with
+	// the root only. A refusal before the start is recorded by the same action.
+	FilesCreated     Action = "files_created"
+	FilesRenamed     Action = "files_renamed"
+	FilesMoved       Action = "files_moved"
+	FilesCopied      Action = "files_copied"
+	FilesDeleted     Action = "files_deleted"
+	FilesRestored    Action = "files_restored"
+	FilesUploaded    Action = "files_uploaded"
+	FilesSaved       Action = "files_saved"
+	FilesModeChanged Action = "files_mode_changed"
+	FilesCancelled   Action = "files_cancelled"
 	// Storage (ADR 0018; ST2), target storage: what was done and how it ended,
 	// never a name, a model or an id. storage_failed is aggregated.
 	StorageMounted       Action = "storage_mounted"
@@ -154,6 +166,12 @@ const (
 	StorageArrayRemoved  Action = "storage_array_removed"
 	StorageToolInstalled Action = "storage_tool_installed"
 	StorageFailed        Action = "storage_failed"
+	// Network shares (ADR 0020).
+	ShareAdded     Action = "share_added"
+	ShareRemoved   Action = "share_removed"
+	ShareMounted   Action = "share_mounted"
+	ShareUnmounted Action = "share_unmounted"
+	ShareFailed    Action = "share_failed"
 )
 
 // Target is what the action was about. The set is closed.
@@ -317,6 +335,22 @@ const (
 	FilesDirectoryTooLarge Result = "files_directory_too_large"
 	FilesReadFailed        Result = "files_read_failed"
 	FilesClientGone        Result = "files_client_gone"
+	// The ends of a write (F3).
+	FilesWriteNotAllowed Result = "files_write_not_allowed"
+	FilesExists          Result = "files_exists"
+	FilesIsDirectory     Result = "files_is_directory"
+	FilesOwnerDiffers    Result = "files_owner_differs"
+	FilesIsMount         Result = "files_is_mount"
+	FilesInvalidTarget   Result = "files_invalid_target"
+	FilesTooMany         Result = "files_too_many"
+	FilesChanged         Result = "files_changed"
+	FilesNoSpace         Result = "files_no_space"
+	FilesNeedsPermanent  Result = "files_needs_permanent"
+	FilesWouldLose       Result = "files_would_lose"
+	FilesArchiveBomb     Result = "files_archive_bomb"
+	FilesArchiveInvalid  Result = "files_archive_invalid"
+	FilesCancelledResult Result = "files_cancelled"
+	FilesWriteFailed     Result = "files_write_failed"
 )
 
 // storageResults are the results that only storage has: the broker's codes of
@@ -335,10 +369,26 @@ func StorageResult(code string) Result {
 	return Failed
 }
 
+// shareResults are the results that only network shares have.
+var shareResults = map[Result]bool{"share_host_not_allowed": true, "share_unreachable": true, "share_mount_failed": true,
+	"share_tool_missing": true, "share_unknown": true}
+
+// ShareResult maps the code a change of a share ended with to a result.
+func ShareResult(code string) Result {
+	if r := Result(code); shareResults[r] {
+		return r
+	}
+	return StorageResult(code)
+}
+
 // filesResults are the results that only files has.
 var filesResults = map[Result]bool{FilesRootUnknown: true, FilesRootMissing: true, FilesPathInvalid: true, FilesBlocked: true,
 	FilesNotFound: true, FilesNotADirectory: true, FilesNotAFile: true, FilesNotText: true, FilesTooLarge: true,
-	FilesDirectoryTooLarge: true, FilesReadFailed: true, FilesClientGone: true}
+	FilesDirectoryTooLarge: true, FilesReadFailed: true, FilesClientGone: true,
+	FilesArchiveBomb: true, FilesArchiveInvalid: true,
+	FilesWriteNotAllowed: true, FilesExists: true, FilesIsDirectory: true, FilesOwnerDiffers: true, FilesIsMount: true,
+	FilesInvalidTarget: true, FilesTooMany: true, FilesChanged: true, FilesNoSpace: true, FilesNeedsPermanent: true, FilesWouldLose: true,
+	FilesCancelledResult: true, FilesWriteFailed: true}
 
 // FilesResult maps the code an access to files ended with to a result.
 func FilesResult(code string) Result {
@@ -484,9 +534,11 @@ var (
 		ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true,
 		TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true,
 		FilesListed: true, FilesViewed: true, FilesDownloaded: true,
+		FilesCreated: true, FilesRenamed: true, FilesMoved: true, FilesCopied: true, FilesDeleted: true, FilesRestored: true, FilesUploaded: true, FilesSaved: true, FilesModeChanged: true, FilesCancelled: true,
 		StorageMounted: true, StorageUnmounted: true, StorageFormatted: true, StorageArrayCreated: true, StorageArrayExtended: true,
-		StorageArrayRemoved: true, StorageToolInstalled: true, StorageFailed: true}
-	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true}
+		StorageArrayRemoved: true, StorageToolInstalled: true, StorageFailed: true,
+		ShareAdded: true, ShareRemoved: true, ShareMounted: true, ShareUnmounted: true, ShareFailed: true}
+	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, ShareFailed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true, TargetAccount: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
 		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true, TargetStorage: true,
@@ -603,7 +655,8 @@ var pluginActions = map[Action]bool{PluginInstalled: true, PluginApproved: true,
 	ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true,
 	TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true}
 
-var filesActions = map[Action]bool{FilesListed: true, FilesViewed: true, FilesDownloaded: true}
+var filesActions = map[Action]bool{FilesListed: true, FilesViewed: true, FilesDownloaded: true, FilesCreated: true, FilesRenamed: true,
+	FilesMoved: true, FilesCopied: true, FilesDeleted: true, FilesRestored: true, FilesUploaded: true, FilesSaved: true, FilesModeChanged: true, FilesCancelled: true}
 
 // aggregated says whether the event is counted per minute. A download is
 // counted only when it was refused: its end keeps an entry of its own.
