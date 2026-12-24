@@ -275,6 +275,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `AdminDialog` | The password dialog of the administration mode, in a `Dialog`; opened by `ensureAdmin()` of `lib/admin.svelte.ts`, mounted once in `AppShell`. | none | See [Administration mode](#administration-mode-tr1b-1): focus on the title, Escape and "Abbrechen" cancel, the password only in the input. |
 | `Dialog` | The frame of every modal dialog: a native `dialog` with a title (`h2`). | `id`, `title`, `open`, `busy`, `onclose`, `returnFocus`, `wide`, `children` | Focus on the title on opening; the page behind is inert; Escape closes it unless `busy`; a click on the backdrop does not. On closing the focus goes back to the opener, also when that was disabled for the moment. |
 | `TrashCard` | Card Dateien on Einstellungen: the share of the storage a trash may take (0, 1, 2, 5, 10, 15, 20 %; 0 is off). Changing it needs the administration mode; hidden where there are no files. | none | See [Files](#files). |
+| `MenuList` | The open list of a menu of the page Dateien: one level, arrow keys, Escape and a press outside close it. | `label`, `entries`, `at`, `onclose` | See [Files page](#files-page-adr-0017-f2). |
 | `FilePane` | One pane of the page Dateien: path line and listing, marks of entries. | `pane`, `active`, `hidden`, `onactive`, `onview`, `onplace`; `selection()`, `where()`, `reload()` | See [Files page](#files-page-adr-0017-f2). A listing is one tab stop with arrow keys. |
 | `ConfirmDialog` | One confirmation of an action that changes something (specification 7.1), in a `Dialog`: target, effect, permission and what comes after, then "Abbrechen" and the confirm button. Used by restart and shutdown. | `id`, `open`, `title`, `target`, `effect`, `permission`, `fallback`, `confirmLabel`, `busyLabel`, `danger`, `busy`, `error`, `onconfirm`, `onclose`, `returnFocus`, `children` | While `busy` both buttons are disabled. `danger` frames the confirm button. An error is an alert. |
 | `AlertItem` | One alert: level icon, short title (if the rule has one), then cause, impact and next step in columns. | `alert` | Columns stack on a narrow card. The level is told by icon shape, heading text and colour. |
@@ -625,7 +626,7 @@ Tests: `pages/StorageManaged.test.ts`. Scenarios: `drives-empty`, `drives-stick`
 
 ### Files page (ADR 0017, F2)
 
-`pages/Files.svelte` on `#/files`, after Speicher in the flat menu ([ADR 0017](adr/0017-files.md) R1.5, F-10; ORB-FIL-001 to -005). Without the administration mode it reads and never changes anything: the only control that leads to a change is "Ändern freischalten", which opens the password dialog. With the mode open (ADR 0017 A3, F3) the page shows the function keys F7 Neuer Ordner, F2 Umbenennen, F5 Kopieren, F6 Verschieben and F8 Löschen, which work on the marked entries (a checkbox per row, Space or Insert on the keyboard) or the entry under the cursor, with the other pane as the target of copy and move. Copy, move and delete are counted first and confirmed with the numbers; a change runs on the hardware, the page shows its progress and may stop it, and both panes are read again at its end. Upload, the trash settings, the menu bar, editing, links, archives, rights and network shares follow in the next steps of F3. The entry exists only while the service says that the root side of this hardware knows the operations (`GET /api/v1/files`, asked once after sign-in; it starts nothing on the hardware).
+`pages/Files.svelte` on `#/files`, after Speicher in the flat menu ([ADR 0017](adr/0017-files.md) R1.5, F-10; ORB-FIL-001 to -005). Without the administration mode it reads and never changes anything: the only control that leads to a change is "Ändern freischalten", which opens the password dialog. With the mode open (ADR 0017 A3, F3) the function keys F7 Neuer Ordner, F2 Umbenennen, F5 Kopieren, F6 Verschieben and F8 Löschen work on the marked entries (a checkbox per row, Space or Insert on the keyboard) or the entry under the cursor, with the other pane as the target of copy and move. Copy, move and delete are counted first and confirmed with the numbers; a change runs on the hardware, the page shows its progress and may stop it, and both panes are read again at its end. On top of the panes is a menu bar (Datei, Bearbeiten, Ansicht, Gehe zu; one button "Menü" on a narrow window), below them the keys F2, F3 Ansehen, F5 to F8 and F9 Menü. A right click, a long press or the menu key on a row opens the same functions. A menu shows only what works now. Shift and Ctrl or Cmd extend the selection. Ansicht filters the loaded entries by name, sorts them, hides columns or the second pane. Editing, links, archives, rights and network shares follow in the next steps of F3. The entry exists only while the service says that the root side of this hardware knows the operations (`GET /api/v1/files`, asked once after sign-in; it starts nothing on the hardware).
 
 - **Two panes** (`FilePane`), each with its own path line and listing; a click or the focus makes one of them the active pane (accent border). Below 48rem one pane is shown and two buttons ("1: …", "2: …") choose it. Both are as tall as the window leaves room for, and each listing scrolls on its own.
 - **Path line:** "Ordner", the root, and each folder as a button. "Ordner" lists the four fixed folders with their directory.
@@ -906,6 +907,29 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesTrashSetting` | Papierkorb: höchstens | Trash: at most |
 | `filesTrashShare` | {p} % des Speichers | {p} % of the storage |
 | `filesTrashOff` | Aus (sofort endgültig löschen) | Off (delete for good) |
+| `filesMenu` | Menü | Menu |
+| `filesMenuFile` | Datei | File |
+| `filesMenuEdit` | Bearbeiten | Edit |
+| `filesMenuView` | Ansicht | View |
+| `filesMenuGo` | Gehe zu | Go to |
+| `filesProperties` | Eigenschaften | Properties |
+| `filesPropKind` | Art | Kind |
+| `filesPropInside` | Inhalt | Contains |
+| `filesSelectAll` | Alles auswählen | Select all |
+| `filesInvert` | Auswahl umkehren | Invert selection |
+| `filesFilter` | Nach Namen filtern | Filter by name |
+| `filesFilterNone` | Kein Eintrag passt zum Filter. | No entry matches the filter. |
+| `filesSortName` | Nach Name sortieren | Sort by name |
+| `filesSortSize` | Größe | Size |
+| `filesSortTime` | Geändert | Changed |
+| `filesColumnSize` | Spalte Größe | Column size |
+| `filesColumnTime` | Spalte Geändert | Column changed |
+| `filesSinglePane` | Nur ein Fenster | One pane only |
+| `filesRefresh` | Aktualisieren | Refresh |
+| `filesOtherPane` | Anderes Fenster | Other pane |
+| `filesSelectFile` | Wählen Sie zuerst eine Datei. | Choose a file first. |
+| `filesBySize` | Nach Größe sortieren | Sort by size |
+| `filesByTime` | Nach Datum sortieren | Sort by date |
 | `filesTrash` | Papierkorb | Trash |
 | `filesTrashNoPlace` | Den Papierkorb gibt es innerhalb eines Ordners, zum Beispiel im eigenen Benutzerordner. | There is a trash inside a folder, for example in your own home folder. |
 | `filesTrashNothing` | Der Papierkorb ist leer. | The trash is empty. |

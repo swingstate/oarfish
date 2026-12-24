@@ -2,12 +2,14 @@
   import Badge from '../components/Badge.svelte';
   import Dialog from '../components/Dialog.svelte';
   import FilePane from '../components/FilePane.svelte';
+  import MenuList from '../components/MenuList.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import Switch from '../components/Switch.svelte';
   import { onDestroy } from 'svelte';
-  import { cancelChange, fetchChange, fetchText, filesErrorText, joinPath, rootDir, sendChange, startDownload, type ChangeBody, type ChangeState, type FileEntry, type TrashItem, prepareUpload, sendUpload } from '../lib/files.svelte';
+  import { cancelChange, fetchChange, fetchText, filesErrorText, joinPath, rootDir, sendChange, startDownload, timeText, type ChangeBody, type ChangeState, type FileEntry, type TrashItem, prepareUpload, sendUpload } from '../lib/files.svelte';
   import { formatBytes } from '../lib/format';
-  import { fmt, t } from '../lib/i18n';
+  import { fmt, msg, t } from '../lib/i18n';
+  import { grouped, type MenuEntry } from '../lib/menu';
   import { ensureAdmin } from '../lib/admin.svelte';
   import { adminIsOpen } from '../lib/adminState.svelte';
 
@@ -65,7 +67,7 @@
   let last: Job | null = null;
   let notice = $state<string | null>(null);
   let poller: ReturnType<typeof setTimeout> | undefined;
-  let paneRefs: Array<{ selection: () => { root: string | null; path: string; names: string[]; entries: FileEntry[] }; where: () => { root: string | null; path: string }; reload: () => Promise<void> } | undefined> = $state([undefined, undefined]);
+  let paneRefs: Array<FilePane | undefined> = $state([undefined, undefined]);
   onDestroy(() => clearTimeout(poller));
 
   const mayChange = $derived(adminIsOpen());
@@ -325,13 +327,146 @@
     if (running) await cancelChange(running.id);
   }
 
+  // ---- menus (A3.7) -----------------------------------------------------------
+  let sort = $state<'name' | 'size' | 'time'>('name');
+  let showSize = $state(true);
+  let showTime = $state(true);
+  let filtering = $state(false);
+  let single = $state(false);
+  let menu = $state<{ id: string; label: string; entries: MenuEntry[]; at?: { x: number; y: number }; from: HTMLElement | null } | null>(null);
+  interface Properties {
+    name: string;
+    kind: FileEntry['kind'];
+    size: number | null;
+    mtime: FileEntry['mtime'];
+    /** What a folder holds; null while it is counted. */
+    inside: { entries: number; bytes: number } | null;
+    error: string | null;
+  }
+  let properties = $state<Properties | null>(null);
+
+  const other = (): 0 | 1 => (active === 0 ? 1 : 0);
+
+  function viewCurrent(): void {
+    notice = null;
+    const pane = paneRefs[active]!;
+    const entry = pane.current();
+    const at = pane.where();
+    if (at.root === null || entry?.kind !== 'file') notice = t.filesSelectFile;
+    else void view(at.root, joinPath(at.path, entry.name), entry);
+  }
+
+  async function downloadCurrent(): Promise<void> {
+    const pane = paneRefs[active]!;
+    const entry = pane.current();
+    const at = pane.where();
+    if (at.root === null || entry?.kind !== 'file') return;
+    notice = null;
+    const r = await startDownload(at.root, joinPath(at.path, entry.name));
+    if (!r.ok) notice = filesErrorText(r.code, r.retryAfter, true);
+  }
+
+  async function showProperties(): Promise<void> {
+    const pane = paneRefs[active]!;
+    const entry = pane.current();
+    const at = pane.where();
+    if (at.root === null || !entry) return;
+    properties = { name: entry.name, kind: entry.kind, size: entry.kind === 'file' ? entry.size : null, mtime: entry.mtime, inside: null, error: null };
+    const mine = properties;
+    if (entry.kind !== 'directory') return;
+    const r = await sendChange({ op: 'count', root: at.root, path: at.path, names: [entry.name] });
+    if (properties !== mine) return;
+    if (r.ok) mine.inside = { entries: r.value.entries, bytes: r.value.bytes };
+    else mine.error = filesErrorText(r.code, r.retryAfter);
+  }
+
+  const item = (id: string, label: string, run: () => void, extra: { key?: string; checked?: boolean } = {}): MenuEntry => ({ id, label, run, ...extra });
+
+  const menuTitles = $derived({ file: t.filesMenuFile, edit: t.filesMenuEdit, view: t.filesMenuView, go: t.filesMenuGo });
+  type MenuId = keyof typeof menuTitles;
+
+  /** The entries that apply now: what does not work is not shown. */
+  function entriesOf(id: MenuId): MenuEntry[] {
+    const pane = paneRefs[active]!;
+    const at = pane.where();
+    const inFolder = at.root !== null;
+    const here = pane.selection();
+    const entry = pane.current();
+    const write = mayChange && !busy && inFolder;
+    const some = write && here.names.length > 0;
+    switch (id) {
+      case 'file':
+        return [
+          ...(entry?.kind === 'file' ? [item('view', t.filesView, viewCurrent, { key: 'F3' }), item('download', t.filesDownload, () => void downloadCurrent())] : []),
+          ...(entry ? [item('properties', t.filesProperties, () => void showProperties())] : []),
+          ...(write ? [item('new', t.filesFnNew, () => begin('new'), { key: 'F7' }), item('upload', t.filesUpload, () => chooser?.click())] : []),
+          ...(some ? [item('rename', t.filesFnRename, () => begin('rename'), { key: 'F2' }), item('delete', t.filesFnDelete, () => begin('delete'), { key: 'F8' })] : []),
+          ...(mayChange ? [] : [item('unlock', t.filesUnlock, () => void unlock())]),
+        ];
+      case 'edit':
+        return [
+          ...(inFolder ? [item('select-all', t.filesSelectAll, () => pane.selectAll()), item('invert', t.filesInvert, () => pane.invert())] : []),
+          ...(some ? [item('copy', t.filesFnCopy, () => begin('copy'), { key: 'F5' }), item('move', t.filesFnMove, () => begin('move'), { key: 'F6' })] : []),
+        ];
+      case 'view':
+        return [
+          item('hidden', t.filesHidden, () => (hidden = !hidden), { checked: hidden }),
+          item('filter', t.filesFilter, () => (filtering = !filtering), { checked: filtering }),
+          item('sort-name', t.filesSortName, () => (sort = 'name'), { checked: sort === 'name' }),
+          item('sort-size', t.filesBySize, () => (sort = 'size'), { checked: sort === 'size' }),
+          item('sort-time', t.filesByTime, () => (sort = 'time'), { checked: sort === 'time' }),
+          item('col-size', t.filesColumnSize, () => (showSize = !showSize), { checked: showSize }),
+          item('col-time', t.filesColumnTime, () => (showTime = !showTime), { checked: showTime }),
+          item('single', t.filesSinglePane, () => (single = !single), { checked: single }),
+          item('refresh', t.filesRefresh, () => void Promise.all(paneRefs.map((r) => r?.reload()))),
+        ];
+      case 'go':
+        return [
+          ...(inFolder ? [item('up', t.filesUp, () => pane.goUp()), item('roots', t.filesRoots, () => pane.goRoots())] : []),
+          item('other', t.filesOtherPane, () => (active = other())),
+          ...(mayChange && !busy && inFolder ? [item('trash', t.filesTrash, () => void openTrash())] : []),
+        ];
+    }
+  }
+
+  const allEntries = (): MenuEntry[] => grouped((Object.keys(menuTitles) as MenuId[]).map((id) => ({ title: menuTitles[id], entries: entriesOf(id) })));
+
+  function openMenu(id: MenuId | 'all' | 'row', at?: { x: number; y: number }): void {
+    if (menu?.id === id && id !== 'row') {
+      menu = null;
+      return;
+    }
+    const from = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // The menu of a row has the same functions, without the view of the page.
+    const entries = id === 'all' ? allEntries() : id === 'row' ? [...entriesOf('file'), ...entriesOf('edit')] : entriesOf(id);
+    menu = { id, label: id === 'all' || id === 'row' ? t.filesMenu : menuTitles[id], entries, at, from };
+  }
+
+  /** Below the button that opens a list; the list moves inside the window by itself. */
+  function below(event: MouseEvent): { x: number; y: number } {
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    return { x: box.left, y: box.bottom };
+  }
+
+  function closeMenu(back: boolean): void {
+    const from = menu?.from;
+    menu = null;
+    if (back) from?.focus();
+  }
+
   /** The function keys work where the cursor is in a pane. */
   function onKeys(event: KeyboardEvent): void {
-    if (!mayChange || job || busy || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (job || menu || event.altKey || event.ctrlKey || event.metaKey) return;
     if (!(event.target instanceof HTMLElement) || !event.target.closest('[role="grid"]')) return;
+    if (event.key === 'F3' || event.key === 'F9') {
+      event.preventDefault();
+      if (event.key === 'F3') viewCurrent();
+      else openMenu('all');
+      return;
+    }
     const kinds: Record<string, Kind> = { F2: 'rename', F5: 'copy', F6: 'move', F7: 'new', F8: 'delete' };
     const kind = kinds[event.key];
-    if (kind === undefined) return;
+    if (kind === undefined || !mayChange || busy) return;
     event.preventDefault();
     begin(kind);
   }
@@ -367,20 +502,23 @@
 <svelte:window onkeydown={onKeys} />
 
 <div class="files" data-testid="files-page">
-  <div class="tools" role="toolbar" aria-label={t.filesToolbar}>
-    {#if mayChange}
-      <button type="button" data-testid="fn-new" onclick={() => begin('new')} disabled={busy}><kbd>F7</kbd> {t.filesFnNew}</button>
-      <button type="button" data-testid="fn-rename" onclick={() => begin('rename')} disabled={busy}><kbd>F2</kbd> {t.filesFnRename}</button>
-      <button type="button" data-testid="fn-copy" onclick={() => begin('copy')} disabled={busy}><kbd>F5</kbd> {t.filesFnCopy}</button>
-      <button type="button" data-testid="fn-move" onclick={() => begin('move')} disabled={busy}><kbd>F6</kbd> {t.filesFnMove}</button>
-      <button type="button" data-testid="fn-delete" onclick={() => begin('delete')} disabled={busy}><kbd>F8</kbd> {t.filesFnDelete}</button>
-      <button type="button" data-testid="fn-upload" onclick={() => chooser?.click()} disabled={busy}>{t.filesUpload}</button>
-      <input type="file" multiple hidden bind:this={chooser} onchange={chosen} data-testid="files-chooser" />
-      <button type="button" data-testid="fn-trash" onclick={() => void openTrash()} disabled={busy}>{t.filesTrash}</button>
-    {:else}
+  <div class="menubar">
+    <div class="menus wide" role="toolbar" aria-label={t.filesMenu}>
+      {#each Object.entries(menuTitles) as [id, title] (id)}
+        <div class="drop">
+          <button type="button" aria-haspopup="menu" aria-expanded={menu?.id === id} data-testid="menubar-{id}" onclick={() => openMenu(id as MenuId)}>{title}</button>
+          {#if menu?.id === id}<MenuList label={menu.label} entries={menu.entries} onclose={closeMenu} />{/if}
+        </div>
+      {/each}
+    </div>
+    <div class="drop narrow">
+      <button type="button" aria-haspopup="menu" aria-expanded={menu?.id === 'all'} data-testid="menubar-all" onclick={(e) => openMenu('all', below(e))}>{t.filesMenu}</button>
+    </div>
+    {#if !mayChange}
       <button type="button" data-testid="unlock" onclick={() => void unlock()}>{t.filesUnlock}</button>
       <span class="hint">{t.filesReadOnlyHint}</span>
     {/if}
+    {#if mayChange}<input type="file" multiple hidden bind:this={chooser} onchange={chosen} data-testid="files-chooser" />{/if}
   </div>
   {#if notice}<p class="notice" role="status" data-testid="files-notice">{notice}</p>{/if}
   {#if running}
@@ -398,22 +536,57 @@
     </div>
   {/if}
   <div class="bar">
-    <div class="choice" role="group" aria-label={t.filesPaneChoice}>
+    <div class="choice" class:single role="group" aria-label={t.filesPaneChoice}>
       {#each panes as p (p)}
         <button type="button" class="truncate" aria-pressed={active === p} onclick={() => (active = p)}>{p + 1}: {labels[p]}</button>
       {/each}
     </div>
     <div class="switch"><Switch label={t.filesHidden} checked={hidden} onchange={(v) => (hidden = v)} testid="hidden-switch" /></div>
   </div>
-  <div class="panes">
+  <div class="panes" class:single>
     {#each panes as p (p)}
       <!-- svelte-ignore a11y_no_static_element_interactions (dropping is a second way; the buttons do the same) -->
-      <div class="slot" class:away={active !== p} data-testid="slot-{p + 1}" ondragover={(e) => dragOver(e, p)} ondrop={(e) => drop(e, p)}>
-        <FilePane bind:this={paneRefs[p]} pane={p} active={active === p} {hidden} onactive={() => (active = p)} onview={(root, path, e) => void view(root, path, e)} onplace={(l) => (labels[p] = l)} drag={mayChange && !busy ? (on) => (dragFrom = on ? p : null) : undefined} />
+      <div class="slot" class:away={active !== p} class:off={single && active !== p} data-testid="slot-{p + 1}" ondragover={(e) => dragOver(e, p)} ondrop={(e) => drop(e, p)}>
+        <FilePane bind:this={paneRefs[p]} pane={p} active={active === p} {hidden} onactive={() => (active = p)} onview={(root, path, e) => void view(root, path, e)} onplace={(l) => (labels[p] = l)} {sort} {showSize} {showTime} {filtering} oncontext={(at) => openMenu('row', at)} drag={mayChange && !busy ? (on) => (dragFrom = on ? p : null) : undefined} />
       </div>
     {/each}
   </div>
+  <div class="tools" role="toolbar" aria-label={t.filesToolbar}>
+    {#if mayChange}<button type="button" data-testid="fn-rename" onclick={() => begin('rename')} disabled={busy}><kbd>F2</kbd> {t.filesFnRename}</button>{/if}
+    <button type="button" data-testid="fn-view" onclick={viewCurrent}><kbd>F3</kbd> {t.filesView}</button>
+    {#if mayChange}
+      <button type="button" data-testid="fn-copy" onclick={() => begin('copy')} disabled={busy}><kbd>F5</kbd> {t.filesFnCopy}</button>
+      <button type="button" data-testid="fn-move" onclick={() => begin('move')} disabled={busy}><kbd>F6</kbd> {t.filesFnMove}</button>
+      <button type="button" data-testid="fn-new" onclick={() => begin('new')} disabled={busy}><kbd>F7</kbd> {t.filesFnNew}</button>
+      <button type="button" data-testid="fn-delete" onclick={() => begin('delete')} disabled={busy}><kbd>F8</kbd> {t.filesFnDelete}</button>
+    {/if}
+    <button type="button" aria-haspopup="menu" data-testid="fn-menu" onclick={(e) => openMenu('all', below(e))}><kbd>F9</kbd> {t.filesMenu}</button>
+  </div>
 </div>
+
+{#if menu && (menu.id === 'all' || menu.id === 'row')}
+  <MenuList label={menu.label} entries={menu.entries} at={menu.at ?? { x: 8, y: 8 }} onclose={closeMenu} />
+{/if}
+
+{#if properties}
+  {@const q = properties}
+  <Dialog id="files-properties" title={t.filesProperties} onclose={() => (properties = null)}>
+    <dl data-testid="files-properties-list">
+      <dt>{t.filesDlgName}</dt>
+      <dd>{q.name}</dd>
+      <dt>{t.filesPropKind}</dt>
+      <dd>{msg(`filesKind.${q.kind}`)}</dd>
+      {#if q.size !== null}<dt>{t.filesSortSize}</dt><dd>{sizeOf(q.size)}</dd>{/if}
+      <dt>{t.filesSortTime}</dt>
+      <dd>{timeText(q.mtime)}</dd>
+      {#if q.kind === 'directory'}
+        <dt>{t.filesPropInside}</dt>
+        <dd role="status">{q.inside ? fmt('filesDlgCount', { entries: String(q.inside.entries), size: sizeOf(q.inside.bytes) }) : q.error ? q.error : t.filesDlgCounting}</dd>
+      {/if}
+    </dl>
+    <div class="actions"><button type="button" onclick={() => (properties = null)}>{t.actClose}</button></div>
+  </Dialog>
+{/if}
 
 {#if job}
   {@const j = job}
@@ -523,6 +696,42 @@
     gap: var(--space-2);
   }
 
+  .menubar,
+  .menus {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .menubar {
+    gap: var(--space-2);
+  }
+
+  .drop {
+    position: relative;
+  }
+
+  .drop.narrow {
+    display: none;
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-1) var(--space-3);
+    font-size: var(--text-sm);
+  }
+
+  dt {
+    color: var(--color-text-secondary);
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
   .tools kbd {
     font-family: var(--font-mono);
     font-size: var(--text-xs);
@@ -595,11 +804,23 @@
     margin-inline-start: auto;
   }
 
+  .panes.single {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .slot.off {
+    display: none;
+  }
+
   /* The choice of the pane exists only where one pane is shown. */
   .choice {
     display: none;
     gap: var(--space-1);
     min-width: 0;
+  }
+
+  .choice.single {
+    display: flex;
   }
 
   .choice button {
@@ -625,10 +846,18 @@
   .slot {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    height: max(20rem, calc(100vh - 11rem));
+    height: max(20rem, calc(100vh - 14rem));
   }
 
   @media (max-width: 47.999rem) {
+    .menus.wide {
+      display: none;
+    }
+
+    .drop.narrow {
+      display: block;
+    }
+
     .choice {
       display: flex;
     }
@@ -638,7 +867,7 @@
     }
 
     .slot {
-      height: max(20rem, calc(100vh - 19rem));
+      height: max(20rem, calc(100vh - 24rem));
     }
 
     .away {

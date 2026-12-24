@@ -19,8 +19,16 @@
     onplace: (label: string) => void;
     /** Entries can be dragged to the other pane; told when a drag starts and ends. */
     drag?: (on: boolean) => void;
+    /** Order of the entries; folders stay first. */
+    sort?: 'name' | 'size' | 'time';
+    showSize?: boolean;
+    showTime?: boolean;
+    /** A field that narrows the listing by name. */
+    filtering?: boolean;
+    /** The menu of a row is asked for, at this place in the window. */
+    oncontext?: (at: { x: number; y: number }) => void;
   }
-  let { pane, active, hidden, onactive, onview, onplace, drag }: Props = $props();
+  let { pane, active, hidden, onactive, onview, onplace, drag, sort = 'name', showSize = true, showTime = true, filtering = false, oncontext }: Props = $props();
 
   interface Row {
     key: string;
@@ -48,6 +56,10 @@
   let grid: HTMLElement | undefined = $state();
   // The marked entries by name (F3). They go with the folder that is left.
   let marked = $state<string[]>([]);
+  let filter = $state('');
+  // Where a range with Shift starts.
+  let anchor = '';
+  let press: ReturnType<typeof setTimeout> | undefined;
   // Only the newest request may change the pane.
   let turn = 0;
 
@@ -56,7 +68,12 @@
   const rows = $derived.by<Row[]>(() => {
     const { root, path } = place;
     if (root === null) return roots.map((id) => ({ key: id, name: rootLabel(id), note: rootDir(id), icon: 'folder', to: { root: id, path: '' } }));
-    const list = sorted(entries).map<Row>((e) => ({ key: '/' + e.name, name: e.name, icon: icons[e.kind], entry: e, to: e.kind === 'directory' ? { root, path: joinPath(path, e.name) } : undefined }));
+    const want = filtering ? filter.trim().toLocaleLowerCase() : '';
+    const found = sorted(entries).filter((e) => want === '' || e.name.toLocaleLowerCase().includes(want));
+    // Largest and newest first; the order by name stays among equals.
+    const by = (e: FileEntry): number => (sort === 'size' ? (e.kind === 'file' ? e.size : 0) : Date.parse(String(e.mtime)) || Number(e.mtime) || 0);
+    if (sort !== 'name') found.sort((a, b) => Number(b.kind === 'directory') - Number(a.kind === 'directory') || by(b) - by(a));
+    const list = found.map<Row>((e) => ({ key: '/' + e.name, name: e.name, icon: icons[e.kind], entry: e, to: e.kind === 'directory' ? { root, path: joinPath(path, e.name) } : undefined }));
     return [{ key: '..', name: t.filesUp, icon: 'up', to: parentOf(place) }, ...list];
   });
 
@@ -74,6 +91,13 @@
   });
   $effect(() => onplace(crumbs.at(-1)!.label));
 
+  // Another order or filter puts other entries under the cursor: it goes to the top.
+  $effect(() => {
+    void [sort, filter, filtering];
+    row = 0;
+    col = 0;
+  });
+
   /** Shows a place. from is the name the focus goes to when it is there: the folder one came from. */
   async function open(to: Place, options: { focus?: boolean; from?: string } = {}): Promise<void> {
     const mine = ++turn;
@@ -88,6 +112,8 @@
     leftOut = 0;
     more = false;
     marked = [];
+    filter = '';
+    anchor = '';
     if (!answer.ok) error = filesErrorText(answer.code, answer.retryAfter);
     else if (Array.isArray(answer.value)) roots = answer.value;
     else {
@@ -134,12 +160,54 @@
 
   /** Where the pane is, and which entries are marked (or the one the cursor is on). */
   export function selection(): { root: string | null; path: string; names: string[]; entries: FileEntry[] } {
-    const names = marked.length > 0 ? marked : rows[row]?.entry ? [rows[row]!.entry!.name] : [];
+    // What the filter hides is never acted on, marked or not.
+    const shown = new Set(rows.flatMap((r) => (r.entry ? [r.entry.name] : [])));
+    const chosen = marked.filter((n) => shown.has(n));
+    const names = chosen.length > 0 ? chosen : rows[row]?.entry ? [rows[row]!.entry!.name] : [];
     return { root: place.root, path: place.path, names, entries: entries.filter((e) => names.includes(e.name)) };
   }
 
   export function where(): Place {
     return place;
+  }
+
+  /** The entry the cursor is on. */
+  export function current(): FileEntry | undefined {
+    return rows[row]?.entry;
+  }
+
+  export function selectAll(): void {
+    marked = rows.flatMap((r) => (r.entry ? [r.entry.name] : []));
+  }
+
+  export function invert(): void {
+    marked = rows.flatMap((r) => (r.entry && !marked.includes(r.entry.name) ? [r.entry.name] : []));
+  }
+
+  export function goUp(): void {
+    if (place.root !== null) void open(parentOf(place), { focus: true, from: keyAbove() });
+  }
+
+  export function goRoots(): void {
+    void open({ root: null, path: '' }, { focus: true });
+  }
+
+  /** Marks everything between the last chosen row and this one. */
+  function range(to: number): void {
+    const from = Math.max(0, rows.findIndex((r) => r.key === '/' + anchor));
+    const names = rows.slice(Math.min(from, to), Math.max(from, to) + 1).flatMap((r) => (r.entry ? [r.entry.name] : []));
+    marked = [...new Set([...marked, ...names])];
+  }
+
+  function context(i: number, at: { x: number; y: number }): void {
+    const e = rows[i]?.entry;
+    if (!e || !oncontext) return;
+    row = i;
+    col = 0;
+    // The menu works on the marked entries if this row is one of them.
+    if (!marked.includes(e.name)) marked = [];
+    onactive();
+    oncontext(at);
   }
 
   /** Reads the folder again; the marks are dropped. */
@@ -151,7 +219,13 @@
     marked = marked.includes(name) ? marked.filter((n) => n !== name) : [...marked, name];
   }
 
-  function activate(r: Row): void {
+  function activate(r: Row, event?: MouseEvent, i = 0): void {
+    if (r.entry && event && (event.shiftKey || event.ctrlKey || event.metaKey)) {
+      if (event.shiftKey) range(i);
+      else toggle(r.entry.name);
+      anchor = r.entry.name;
+      return;
+    }
     if (r.to) void open(r.to, { focus: true, from: r.key === '..' ? keyAbove() : undefined });
     else if (r.entry?.kind === 'file' && place.root !== null) onview(place.root, joinPath(place.path, r.entry.name), r.entry);
   }
@@ -195,7 +269,10 @@
     }
     if (!Object.hasOwn(moves, event.key)) return;
     event.preventDefault();
+    if (event.shiftKey && rows[row]?.entry) anchor ||= rows[row]!.entry!.name;
     moves[event.key]!();
+    if (event.shiftKey && anchor) range(row);
+    else anchor = '';
     if (rows[row]?.entry?.kind !== 'file') col = 0;
     void focusCell();
   }
@@ -220,6 +297,10 @@
     </ol>
   </nav>
 
+  {#if filtering && place.root !== null}
+    <input type="search" class="filter" bind:value={filter} aria-label={t.filesFilter} placeholder={t.filesFilter} autocomplete="off" data-testid="filter-{pane + 1}" />
+  {/if}
+
   {#if error}<p class="error" role="alert" data-testid="error-{pane + 1}"><Icon name="warning" /><span>{error}</span></p>{/if}
 
   <!-- svelte-ignore a11y_interactive_supports_focus (one of its cells has the tab stop) -->
@@ -242,6 +323,21 @@
           drag?.(true);
         }}
         ondragend={() => drag?.(false)}
+        oncontextmenu={(event) => {
+          if (!e || !oncontext) return;
+          event.preventDefault();
+          clearTimeout(press);
+          context(i, { x: event.clientX, y: event.clientY });
+        }}
+        onpointerdown={(event) => {
+          // A long press: not every touch browser sends contextmenu.
+          if (event.pointerType !== 'touch') return;
+          const at = { x: event.clientX, y: event.clientY };
+          press = setTimeout(() => context(i, at), 600);
+        }}
+        onpointerup={() => clearTimeout(press)}
+        onpointercancel={() => clearTimeout(press)}
+        onpointerleave={() => clearTimeout(press)}
       >
         <div class="cell" role="gridcell">
           {#if e}
@@ -256,7 +352,7 @@
             tabindex={i === row && col === 0 ? 0 : -1}
             aria-disabled={!r.to && e?.kind !== 'file' ? true : undefined}
             onfocus={() => ((row = i), (col = 0))}
-            onclick={() => activate(r)}
+            onclick={(event) => activate(r, event, i)}
           >
             <span class="kind" data-kind={e?.kind ?? 'directory'}><Icon name={r.icon} /></span>
             <span class="truncate">{r.name}</span>
@@ -265,8 +361,8 @@
           </button>
         </div>
         {#if e}
-          <span class="size num" role="gridcell">{e.kind === 'file' ? formatBytes(e.size) : e.kind === 'directory' ? '' : msg(`filesKind.${e.kind}`)}</span>
-          <span class="time num" role="gridcell">{timeText(e.mtime)}</span>
+          <span class="size num" role="gridcell">{#if showSize}{e.kind === 'file' ? formatBytes(e.size) : e.kind === 'directory' ? '' : msg(`filesKind.${e.kind}`)}{/if}</span>
+          <span class="time num" role="gridcell">{#if showTime}{timeText(e.mtime)}{/if}</span>
           <div class="get" role="gridcell">
             {#if e.kind === 'file'}
               <button
@@ -296,6 +392,8 @@
       <p class="hint">{t.filesNoRoots}</p>
     {:else if !error && place.root !== null && entries.length === 0}
       <p class="hint">{t.filesEmpty}</p>
+    {:else if !error && filtering && filter.trim() !== '' && rows.length <= 1}
+      <p class="hint">{t.filesFilterNone}</p>
     {/if}
     {#if leftOut > 0}<p class="hint" data-testid="left-out-{pane + 1}">{leftOut === 1 ? t.filesLeftOutOne : fmt('filesLeftOut', { n: leftOut })}</p>{/if}
     {#if more}<button type="button" aria-disabled={loading ? true : undefined} onclick={() => !loading && void loadMore()}>{t.filesMore}</button>{/if}
@@ -358,6 +456,11 @@
   .crumb[aria-current] {
     font-weight: var(--weight-bold);
     color: var(--color-text);
+  }
+
+  .filter {
+    margin: var(--space-1) var(--space-3) 0;
+    font-size: var(--text-sm);
   }
 
   .grid {

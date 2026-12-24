@@ -48,7 +48,7 @@ async function openDemo(): Promise<void> {
   await fireEvent.click(await row(2, t['filesRoot.srv']));
   await row(2, 'www');
   // The pane that was clicked last is the active one: go back to the first.
-  await fireEvent.focusIn(await row(1, 'notizen.md'));
+  (await row(1, 'notizen.md')).focus();
 }
 
 describe('files page, writing', () => {
@@ -103,7 +103,8 @@ describe('files page, trash and replace', () => {
     adoptAdmin({ open: true, remaining_seconds: 600 });
     render(Files);
     await openDemo();
-    await fireEvent.click(screen.getByTestId('fn-trash'));
+    await fireEvent.click(screen.getByTestId('menubar-go'));
+    await fireEvent.click(screen.getByTestId('menu-trash'));
     const list = await vi.waitFor(() => screen.getByTestId('trash-list'));
     expect((screen.getByTestId('trash-restore') as HTMLButtonElement).disabled).toBe(true);
     await fireEvent.click(within(list).getByRole('checkbox'));
@@ -116,7 +117,8 @@ describe('files page, trash and replace', () => {
     adoptAdmin({ open: true, remaining_seconds: 600 });
     render(Files);
     await openDemo();
-    await fireEvent.click(screen.getByTestId('fn-trash'));
+    await fireEvent.click(screen.getByTestId('menubar-go'));
+    await fireEvent.click(screen.getByTestId('menu-trash'));
     await vi.waitFor(() => screen.getByTestId('trash-list'));
     await fireEvent.click(screen.getByTestId('trash-clear'));
     expect(changes().some((b) => b.op === 'trash_empty')).toBe(false);
@@ -158,5 +160,64 @@ describe('files page, upload and drag', () => {
     await fireEvent.drop(screen.getByTestId('slot-2'));
     await vi.waitFor(() => screen.getByTestId('files-counted'));
     expect(calls.filter((c) => c.path === '/api/v1/files/change').map((c) => c.body.op)).toEqual(['count']);
+  });
+});
+
+describe('files page, menus', () => {
+  it('shows only reading functions while the mode is closed', async () => {
+    render(Files);
+    await openDemo();
+    await fireEvent.click(screen.getByTestId('menubar-file'));
+    expect(screen.getByTestId('menu-view')).toBeTruthy();
+    expect(screen.getByTestId('menu-unlock')).toBeTruthy();
+    for (const id of ['new', 'upload', 'rename', 'delete']) expect(screen.queryByTestId(`menu-${id}`)).toBeNull();
+    await fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('selects everything and copies it from the menu', async () => {
+    adoptAdmin({ open: true, remaining_seconds: 600 });
+    render(Files);
+    await openDemo();
+    await fireEvent.click(screen.getByTestId('menubar-edit'));
+    await fireEvent.click(screen.getByTestId('menu-select-all'));
+    await fireEvent.click(screen.getByTestId('menubar-edit'));
+    await fireEvent.click(screen.getByTestId('menu-copy'));
+    await vi.waitFor(() => expect((calls.find((c) => c.body.op === 'count')?.body.names as string[]).length).toBeGreaterThan(1));
+  });
+
+  it('opens the functions of a row with the right button', async () => {
+    adoptAdmin({ open: true, remaining_seconds: 600 });
+    render(Files);
+    await openDemo();
+    await fireEvent.contextMenu(await row(1, 'notizen.md'));
+    await fireEvent.click(screen.getByTestId('menu-rename'));
+    expect((screen.getByTestId('files-name') as HTMLInputElement).value).toBe('notizen.md');
+  });
+
+  it('never acts on a marked entry that the filter hides', async () => {
+    adoptAdmin({ open: true, remaining_seconds: 600 });
+    render(Files);
+    await openDemo();
+    await fireEvent.click(within(screen.getByTestId('pane-1')).getByLabelText(fmt('filesSelectToggle', { name: 'notizen.md' })));
+    await fireEvent.click(screen.getByTestId('menubar-view'));
+    await fireEvent.click(screen.getByTestId('menu-filter'));
+    await fireEvent.input(screen.getByTestId('filter-1'), { target: { value: 'zzz' } });
+    await fireEvent.click(screen.getByTestId('fn-delete'));
+    expect(screen.queryByTestId('files-names')).toBeNull();
+    expect(screen.getByTestId('files-notice').textContent).toBe(de.filesSelectFirst);
+  });
+
+  it('filters the listing by name and shows properties', async () => {
+    render(Files);
+    await openDemo();
+    await fireEvent.click(screen.getByTestId('menubar-view'));
+    await fireEvent.click(screen.getByTestId('menu-filter'));
+    await fireEvent.input(screen.getByTestId('filter-1'), { target: { value: 'notiz' } });
+    expect([...screen.getByTestId('pane-1').querySelectorAll<HTMLElement>('.name')].map((e) => e.title)).toEqual([de.filesUp, 'notizen.md']);
+    await fireEvent.focus(await row(1, 'notizen.md'));
+    await fireEvent.click(screen.getByTestId('menubar-file'));
+    await fireEvent.click(screen.getByTestId('menu-properties'));
+    expect(screen.getByTestId('files-properties-list').textContent).toContain('notizen.md');
   });
 });
