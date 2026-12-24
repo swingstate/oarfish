@@ -1,4 +1,4 @@
-# ADR 0021: Backup plugin: one encrypted file with the settings of Oarfish, restored like a move to new hardware
+# ADR 0022: Backup plugin: one encrypted file with the settings of Oarfish, restored like a move to new hardware
 
 - Status: **Accepted** (2026-12-24, the owner accepted the proposals of "Decided questions" and added the label of B-10). The scope is the owner's ([D-C146](../DECISIONS.md), specification 6.14, ORB-BAK-001 to -009). Nothing is built.
 - Rests on [ADR 0009](0009-local-access-control-and-audit.md) (account, Argon2id), [ADR 0014](0014-privileged-system-service.md) (broker, workers, administration mode), [ADR 0015](0015-plugin-system.md) (plugins), [ADR 0018](0018-storage-management.md) (drives), [ADR 0019](0019-containers-plugin.md) (apps), [ADR 0020](0020-files-network-shares.md) (network shares).
@@ -24,6 +24,8 @@ A closed list in the code, no paths from a request.
 | Apps | template, port, data place | added again from the running release's template; the data is not in the backup |
 
 Never saved: the operating system, packages, the TLS certificate and its key, sessions, the setup token, the broker's verifier and records, the audit, logs, caches, downloaded images, the sign-in of the remote access (the person signs in again), files on drives and shares.
+
+Own containers, their variables and registry sign-ins are proposed elsewhere (ADR 0023, not yet accepted). If accepted, they join this list, the variables and sign-ins as secrets; images and app data stay out.
 
 The root side's state files are never copied back. A restore states an intent, and the existing operations with their checks carry it out. This also keeps a backup from one hardware or release usable on another.
 
