@@ -2,9 +2,9 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.19
+- Dokumentversion: 0.4.20
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
-- Stand: 22. Dezember 2026
+- Stand: 24. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
 - Produktfokus: Single-Board-Computer, Edge-Geräte und kleine Linux-Appliances
 - Initial verifizierte Plattform: Raspberry Pi Zero 2 W mit Raspberry Pi OS Lite 64-bit
@@ -317,7 +317,7 @@ Profile dürfen keine beliebigen Shellkommandos enthalten. Sie referenzieren aus
 - Sicheres Reboot und Shutdown mit Bestätigung.
 - Betriebssystem- und Kernel-Updates über die GUI, nach Anmeldung, als typisierte privilegierte Operation mit Plan, Bestätigung, Ergebnisprüfung und Rollback-Hinweis.
 - Plugin Manager mit versionierten Manifesten und Capability-Freigabe.
-- First-Party-Plugins für Tailscale, Containers und Oarfish Assist.
+- First-Party-Plugins für Tailscale und Containers (Oarfish Assist folgt nach dem MVP, D-C143).
 - GitHub-Actions-CI und Linux-ARM64-Release-Builds.
 - Erstinstallation über `install.sh` aus einem GitHub Release.
 - GUI-basierter Self-Update-Prozess mit Signaturprüfung, Healthcheck und Rollback.
@@ -342,6 +342,7 @@ Der Core muss ohne alle Plugins vollständig starten. Tailscale ist weder für I
 - Kubernetes, Swarm, Nomad oder Cluster-Orchestrierung.
 - Öffentlicher Plugin-Marketplace und ungeprüfte Drittplugins.
 - Vollständiger Docker-Compose- und Podman-Quadlet-Editor.
+- Oarfish Assist, mit den Anforderungen aus 6.10 (nach dem MVP, D-C143).
 - Lokale LLM-Inferenz auf dem Zero 2 W.
 - GitHub-Deployment per SSH auf das Zielgerät.
 - Self-hosted GitHub Runner auf MacBook oder SBC.
@@ -539,6 +540,8 @@ Die folgenden Anforderungen sind verbindliche Grundlage für Implementierung, Te
 | ORB-CNT-011 | Das Plugin darf keine Engine ungefragt installieren. | MUSS | Installation ist eigener, explizit bestätigter Workflow. |
 
 ### 6.10 First-Party-Plugin Oarfish Assist
+
+Nach dem MVP (D-C143): Die Anforderungen dieses Abschnitts gelten unverändert, ihre Abnahme ist nicht Teil des MVP.
 
 | ID | Anforderung | Prio | Abnahmekriterium |
 |---|---|---|---|
@@ -1156,7 +1159,7 @@ Der Implementierungsagent muss vor jeder Arbeit:
 | G9 | Tailscale Plugin | Setup, Login, Status, Enable/Disable und Audit. Installation per GUI über eine typisierte Broker-Aktion (eigener Entwurfsstopp). | Realer Workflow auf Pi. |
 | ST2 | Laufwerke verwalten | Laufwerke zeigen, formatieren, ein- und aushängen, RAID 1 (ADR 0018, D-C138); nach dem Release mit F2 und vor G10. | ORB-STO-005 und ORB-STO-008 bis -012 nachgewiesen. |
 | G10 | Containers Plugin | Engine Detection, Liste, Details, Logs und Lifecycle. | Mindestens eine reale Engine verifiziert. |
-| G11 | Oarfish Assist | Provider-Setup, Read-only Tools, Redaction und UI. | Reale read-only Diagnose. |
+| G11 | Oarfish Assist | Provider-Setup, Read-only Tools, Redaction und UI. | Nach dem MVP (D-C143). Reale read-only Diagnose. |
 | G12 | Ubuntu Qualification | Ubuntu Server LTS ARM64 Adapter und physische oder gleichwertige Qualifikation. | Nach dem MVP (D-C101); im MVP nur Vorbereitung (16 Punkt 10). |
 | G13 | Hardening und MVP | Security Review, UX, Performance, Dokumentation und Release. | Alle MVP-MUSS-Abnahmen bestanden. |
 | Post-MVP | Weitere SBCs | Armbian, Rockchip und weitere Boardfamilien. | Je Board dokumentierter Supportstatus. |
@@ -1216,7 +1219,7 @@ Der MVP gilt als abgenommen, wenn:
 12. Dashboard sowie Dienste (Anzeigen, Neustart), Reboot und Shutdown auf realer Hardware funktionieren.
 13. Tailscale als optionales Plugin eingerichtet (einschließlich Installation), gesteuert und deaktiviert werden kann.
 14. Containerplugin mit mindestens einer realen Engine funktioniert.
-15. Oarfish Assist optional, read-only und ohne Shellzugriff einen realen Zustand erklären kann.
+15. (Entfällt für das MVP, D-C143: Oarfish Assist folgt danach.)
 16. Core ohne Tailscale, Containerengine und AI-Provider vollständig startet.
 17. GUI-Kernpfade kein Terminal, YAML oder Dateiedit benötigen und nach der Erstinstallation kein Installer-Lauf, ssh oder Shell nötig ist.
 18. Ressourcen-, Schreiblast- und Startzeitmessungen die MUSS-Grenzen einhalten.
@@ -1319,3 +1322,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.17 | 22. Dezember 2026 | Entscheidungen zum Entwurfsstopp F1 (D-C136, ADR 0017 angenommen): Abschnitt 4.1 und 4.3 (Files liest mit Anmeldung und ändert im Administrationsmodus; Bearbeiten im Browser bleibt außerhalb des MVP); 6.13 (Überschrift und Einleitung: Dateimanager mit zwei Fenstern, vier feste Wurzeln, keine Maskierung von Dateiinhalten; Abnahmekriterien von ORB-FIL-001 bis -005; ORB-FIL-004 ohne Maskierung; neu ORB-FIL-006 für ändernde Funktionen, nie als root); ORB-SEC-012 (das Lesen in Files braucht nur die Sitzung); 7.2 (Files ohne "nur lesend"); 12.3 (AT-029); 14.2 (Schritt F3); 16 (Punkt 23); Kopfzeile: Dokumentversion und Stand. Ändert D-C75 Punkt 2. Nichts davon ist umgesetzt oder auf einem Gerät verifiziert. |
 | 0.4.18 | 22. Dezember 2026 | Entscheidung zum Gerätenamen (D-C137, ADR 0014 A9, ADR 0012 A7): Abschnitt 6.1, neu ORB-ONB-006 (der Gerätename kann im Einrichtungsassistenten und in den Einstellungen geändert werden, mit Administrationsmodus, Bestätigung und Rücknahme); ORB-ONB-001 bleibt unverändert; Kopfzeile: Dokumentversion. Nichts davon ist auf einem Gerät verifiziert. |
 | 0.4.19 | 22. Dezember 2026 | Entscheidung zur Laufwerksverwaltung (D-C138, ADR 0018 angenommen): Abschnitt 4.1 und 4.3 (Anzeigen, Ein- und Aushängen, Formatieren und RAID 1 gehören zum MVP, frei gewählte Partitionen und das Systemlaufwerk nicht); 5.3 (Ausnahme mit eigener Bestätigung); 6.5 (Abnahmekriterien von ORB-STO-005 und -006; neu ORB-STO-008 bis -012); 14.2 (Schritt ST2 vor G10); Kopfzeile: Dokumentversion. Nichts davon ist umgesetzt oder auf einem Gerät verifiziert. |
+| 0.4.20 | 24. Dezember 2026 | Entscheidung zu Oarfish Assist (D-C143): Abschnitt 4.1 und 4.3 (Assist ist nicht Teil des MVP), 6.10 (Abnahme nach dem MVP), 14.2 (G11), 16 (Punkt 15 entfällt für das MVP); Kopfzeile: Dokumentversion und Stand. |

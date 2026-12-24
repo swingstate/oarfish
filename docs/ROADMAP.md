@@ -62,7 +62,7 @@ Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspbe
 | (design stop) ST2.0, (task) ST2 | Storage management on the page Speicher: show, mount and format whatever drives the device has, RAID 1 from two drives on, never the system drive ([ADR 0018](adr/0018-storage-management.md), accepted with D-C138; specification 6.5). ST2.0 is done on paper, with read-only facts from both cards (class D). ST2 is built: root side with catalogue 9, service and page (class C), and the root side ran on both cards with image files as drives (class D, ADR 0018 A2). Open: a new component set, the release, and the check with the real drives. |
 | (probe) ENG0 | Container engine probe on the device, just before the design stop of G10 (D-C120). Done with G10.0, results in [ADR 0019](adr/0019-containers-plugin.md). |
 | G10 | Docker and Podman plugin; the service's access to the engine is decided in a design stop before G10 (D-C75). The design stop G10.0 is decided in [ADR 0019](adr/0019-containers-plugin.md) (D-C140); no code yet. Installing Docker follows after the MVP (D-C140). Order of the app templates, and external template lists after the MVP: D-C142. |
-| G11 | Oarfish Assist, read-only MVP; it never gets root (D-C101 item 2). |
+| G11 | Oarfish Assist, read-only; it never gets root (D-C101 item 2). After the MVP (D-C143). |
 | (task) OSU1 | OS and kernel updates through the GUI (ORB-OSU-001 to ORB-OSU-003, D-C101, D-C103): design in DB1, build after TR1. Not started (design: ADR 0014 S6). |
 | (task) VER1 | Evidence for the status Verified (specification 3.6, 16 item 8), under the rules of [`VERIFIED.md`](VERIFIED.md) (D-C103); part of the G13 acceptance. Not started. |
 | G13 | Hardening and MVP acceptance. |
@@ -74,7 +74,7 @@ Items the specification asks for that no step covers yet. Each keeps the proposa
 | Item | Specification | Proposal |
 |---|---|---|
 | OpenAPI description of `/api/v1` | 8.7 | Plan in G13, with a test that every route is in the file. |
-| Diagnostics bundle with preview and redaction | 13.1 | Plan with G11, which needs the same redaction; otherwise behind the MVP. |
+| Diagnostics bundle with preview and redaction | 13.1 | Behind the MVP, with G11 (D-C143), which needs the same redaction. |
 | Recovery flag to start without plugins | 13.3 | Decided (D-C121, [ADR 0015](adr/0015-plugin-system.md) P6): the file `/etc/oarfish/no-plugins`, built in G8.2 (broker) and G8.3 (core). |
 | `/etc/oarfish/config.json` | 8.2 | Decide in DB1: the service cannot write `/etc` (`ProtectSystem=strict`); either the privileged service writes it, or 8.2 names the settings store of H1. |
 | Documented backup path | 13.2 | Plan in G13, after TR1 has fixed the file layout. |
