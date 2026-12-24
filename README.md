@@ -49,33 +49,9 @@ More apps, backup and restore, two-factor login, operating system updates from t
 
 ## Architecture
 
-```mermaid
-flowchart TB
-    browser["Browser"]
-    github["GitHub Releases<br>(signed)"]
+![Architecture: a browser talks to the unprivileged oarfish service on the hardware; the service uses plugins, a root update helper and a root privilege broker, and pulls signed releases from GitHub](docs/images/architecture.svg)
 
-    subgraph hw["Hardware: Linux ARM64 with systemd"]
-        service["<b>oarfish</b> service, unprivileged<br>web UI, API, login, audit"]
-        plugins["Plugins, separate processes<br>Tailscale, Containers"]
-        broker["<b>Privilege broker</b>, root<br>fixed list of typed operations"]
-        worker["Short-lived workers<br>one per task"]
-        helper["<b>Update helper</b>, root<br>verify, switch, roll back"]
-        linux["Linux: procfs, sysfs, systemd,<br>drives, network"]
-    end
-
-    browser -- "HTTPS in the LAN, HTTP on loopback<br>port 8484" --> service
-    service -- "reads" --> linux
-    service <--> plugins
-    service -- "Unix socket" --> broker
-    service -- "Unix socket" --> helper
-    broker -- "starts" --> worker
-    broker -- "starts and stops" --> plugins
-    broker -- "systemctl" --> linux
-    worker --> linux
-    service -- "HTTPS pull" --> github
-```
-
-The service that answers the browser runs without root. Anything that needs root goes through a broker that accepts only a fixed set of operations with checked arguments. Updates are pulled by the hardware itself; nothing connects to it from GitHub. Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the decision records in [`docs/adr/`](docs/adr/).
+The browser connects over HTTPS in the local network, or over HTTP on `127.0.0.1`, on port 8484. The service that answers it runs without root. Anything that needs root goes through a broker that accepts only a fixed set of operations with checked arguments. Updates are pulled by the hardware itself; nothing connects to it from GitHub. Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the decision records in [`docs/adr/`](docs/adr/).
 
 ## Install
 
