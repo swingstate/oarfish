@@ -356,8 +356,16 @@ func (h packageHost) controlContainer(ctx context.Context, engine, step, id stri
 	if !slices.ContainsFunc(rows, func(r containerRow) bool { return r.ID == id }) {
 		return refusalContainerGone
 	}
-	if _, code, err := h.run(ctx, tool, []string{step, id}); err != nil || code != 0 {
-		return refusalEngineFailed
+	steps := []string{step}
+	// "podman restart" starts before the old network process has let go of
+	// the published ports, and the app stays stopped (device test, A12).
+	if engine == engineRef && step == "restart" {
+		steps = []string{"stop", "start"}
+	}
+	for _, s := range steps {
+		if _, code, err := h.run(ctx, tool, []string{s, id}); err != nil || code != 0 {
+			return refusalEngineFailed
+		}
 	}
 	return refusalNone
 }

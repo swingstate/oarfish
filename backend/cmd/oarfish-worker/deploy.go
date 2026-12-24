@@ -293,6 +293,10 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 	if t.dns && !h.openDNSPort() {
 		return refusalEngineFailed
 	}
+	if t.dns && on.dnsBind != "" && !h.retryRestart() {
+		h.closeDNSPort()
+		return refusalEngineFailed
+	}
 	if _, code, err := h.run(ctx, podmanTool, deployArgs(c, folder, on.dnsBind)); err != nil || code != 0 {
 		if t.dns {
 			// A container that was made but did not start would hold the name.

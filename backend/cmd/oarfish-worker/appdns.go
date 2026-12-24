@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -25,7 +26,20 @@ const (
 	portLimitBefore = "# before: "
 
 	refusalDNSExists = "dns_app_exists"
+
+	// restartDropIn lets the engine's start of the apps try again: at a start
+	// of the hardware it can run before the network has its address, and port
+	// 53 is bound to that address beside the hardware's own resolver.
+	restartDropIn = "/etc/systemd/user/podman-restart.service.d/60-oarfish-dns.conf"
+	restartRetry  = "[Service]\nRestart=on-failure\nRestartSec=10\n"
 )
+
+// retryRestart writes restartDropIn; the next enable of the unit reads it.
+func (h packageHost) retryRestart() bool {
+	file := h.path(restartDropIn)
+	return os.MkdirAll(filepath.Dir(file), 0o755) == nil &&
+		os.WriteFile(file, []byte(restartRetry), 0o644) == nil
+}
 
 // openDNSPort lowers the limit to 53. A limit that already allows it is left
 // alone, and then nothing is to put back.
@@ -52,6 +66,11 @@ func (h packageHost) openDNSPort() bool {
 // closeDNSPort puts the limit back where Oarfish lowered it; without its file
 // it changes nothing.
 func (h packageHost) closeDNSPort() bool {
+	if err := os.Remove(h.path(restartDropIn)); err != nil && !os.IsNotExist(err) {
+		return false
+	}
+	// The folder goes too when nothing else is in it.
+	_ = os.Remove(filepath.Dir(h.path(restartDropIn)))
 	b, err := os.ReadFile(h.path(portLimitFile))
 	if os.IsNotExist(err) {
 		return true

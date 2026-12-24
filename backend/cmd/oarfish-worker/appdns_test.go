@@ -112,3 +112,20 @@ func TestKeepSecret(t *testing.T) {
 		t.Errorf("%q %v %d", b, err, len(calls))
 	}
 }
+
+// The retry of the engine's start goes with the limit.
+func TestDNSRestartRetry(t *testing.T) {
+	h := packageHost{root: t.TempDir()}
+	if !h.retryRestart() {
+		t.Fatal("write")
+	}
+	if b, err := os.ReadFile(h.path(restartDropIn)); err != nil || string(b) != restartRetry {
+		t.Fatal(string(b))
+	}
+	if !h.closeDNSPort() {
+		t.Fatal("close")
+	}
+	if _, err := os.Stat(h.path(restartDropIn)); !os.IsNotExist(err) {
+		t.Error("the drop-in stays")
+	}
+}
