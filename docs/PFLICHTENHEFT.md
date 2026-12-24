@@ -317,7 +317,7 @@ Profile dürfen keine beliebigen Shellkommandos enthalten. Sie referenzieren aus
 - Sicheres Reboot und Shutdown mit Bestätigung.
 - Betriebssystem- und Kernel-Updates über die GUI, nach Anmeldung, als typisierte privilegierte Operation mit Plan, Bestätigung, Ergebnisprüfung und Rollback-Hinweis.
 - Plugin Manager mit versionierten Manifesten und Capability-Freigabe.
-- First-Party-Plugins für Tailscale und Containers (Oarfish Assist folgt nach dem MVP, D-C143).
+- First-Party-Plugins für Tailscale, Containers und Backup (Oarfish Assist folgt nach dem MVP, D-C143).
 - GitHub-Actions-CI und Linux-ARM64-Release-Builds.
 - Erstinstallation über `install.sh` aus einem GitHub Release.
 - GUI-basierter Self-Update-Prozess mit Signaturprüfung, Healthcheck und Rollback.
@@ -329,6 +329,7 @@ Profile dürfen keine beliebigen Shellkommandos enthalten. Sie referenzieren aus
 | Oarfish Core | Dashboard, System, Auth, Audit, Installer-Metadaten und Self-Update. | nein |
 | Tailscale Plugin | Remote-Konnektivität und Tailnet-Status. | ja |
 | Containers Plugin | Docker- und Podman-Verwaltung. | ja |
+| Backup Plugin | Sicherung und Wiederherstellung der Oarfish-Einstellungen (6.14). | ja |
 | Oarfish Assist Plugin | LLM-gestützte Diagnose und Erklärungen. | ja |
 
 Der Core muss ohne alle Plugins vollständig starten. Tailscale ist weder für Installation, Updates noch Recovery erforderlich.
@@ -350,6 +351,7 @@ Der Core muss ohne alle Plugins vollständig starten. Tailscale ist weder für I
 - Ubuntu Core oder nicht-systemd-basierte Distributionen.
 - Ändern des Besitzers (`chown`), frei gewählte Verzeichnisse als Wurzeln in Files, Oarfish als Server von Freigaben, SFTP, WebDAV, FTP und Cloud-Speicher als Ziel (D-C144).
 - Ändern der WLAN-Verbindung und Access Point.
+- Cloud-Dienste als Sicherungsziel, zeitgesteuerte Sicherungen und Sicherung der Daten in Apps (6.14, D-C146).
 - Frei gewählte Partitionen, Ändern des Systemlaufwerks und andere RAID-Arten als RAID 1.
 
 ### 4.4 Ziel nach dem MVP
@@ -621,6 +623,22 @@ Files ist ein Dateimanager mit zwei Fenstern auf festen Wurzeln (ADR 0017, D-C13
 | ORB-FIL-008 | Netzwerkfreigaben (SMB und NFS Version 4) anderer Rechner werden im Administrationsmodus vom Broker unter `/mnt/<Name>` eingehängt und in Files wie ein Laufwerk genutzt. Es werden nur Adressen privater Bereiche zugelassen, SMB 1 gibt es nie. | MUSS | Tests weisen nach: öffentliche Adressen, Loopback und die eigene Adresse werden abgelehnt (`share_host_not_allowed`); die Einhängung ist `nodev`, `nosuid`, `noexec`; ein Eintrag ist nur durch Oarfish änderbar, wenn Oarfish ihn angelegt hat (ADR 0020 N-3, N-4). |
 | ORB-FIL-009 | Das Kennwort einer Freigabe liegt nur in einer Datei, die nur root lesen kann; es wird nie angezeigt, nie zurückgegeben und nie protokolliert. | MUSS | Eine Suche nach einem eindeutigen Test-Kennwort in Audit, Betriebsprotokoll, Ergebnisdateien, Journal und Seite findet es nicht (ADR 0020 N-6). |
 | ORB-FIL-010 | Eine nicht erreichbare Freigabe hält weder den Systemstart noch Files auf. | MUSS | Mit ausgeschaltetem Server startet das System ohne Verzögerung, die Freigabe erscheint als „nicht erreichbar“, und der Broker meldet eine Freigabe erreichbar, bevor ein Worker sie berührt (ADR 0020 N-5 und Ergebnisse des Spikes). |
+
+### 6.14 Backup und Wiederherstellung
+
+Backup ist ein First-Party-Plugin (D-C146): Wer es nicht braucht, lässt es aus, und der Core läuft ohne es. Es sichert nur Oarfish, nicht das Betriebssystem und kein Abbild der Karte. Entwurf und Entscheidungen im Einzelnen folgen in einem ADR im Entwurfsstopp BK0.
+
+| ID | Anforderung | Prio | Abnahmekriterium |
+|---|---|---|---|
+| ORB-BAK-001 | Das Plugin sichert die Einstellungen von Oarfish, das Administratorkonto, den Zustand und die Liste der Plugins, die Netzwerkfreigaben von Files und die Vorgaben der Apps in eine einzige Sicherungsdatei. Was gesichert wird, ist eine feste Liste im Code, keine frei gewählten Pfade. | MUSS | Eine Sicherung enthält genau die Einträge der Liste; Betriebssystem, Caches, Betriebsprotokolle und Dateien auf Laufwerken und Freigaben fehlen. |
+| ORB-BAK-002 | Die Sicherungsdatei ist immer verschlüsselt, mit einem Kennwort, das die Person bei jeder Sicherung eingibt; es wird nirgends gespeichert und ist nicht das Anmeldekennwort. Eine unverschlüsselte Sicherung gibt es nicht. | MUSS | Die Datei enthält ohne Kennwort keinen lesbaren Wert; ein falsches Kennwort ergibt einen klaren Fehler ohne Teilergebnis. |
+| ORB-BAK-003 | Ziele: Download im Browser, ein angeschlossenes Laufwerk und eine eingebundene Netzwerkfreigabe von Files (6.13). Cloud-Dienste sind nicht Teil des MVP. | MUSS | Auf jedes der drei Ziele lässt sich schreiben und von dort wiederherstellen; kein Zugangsdatum zu einem Cloud-Dienst liegt auf dem Gerät. |
+| ORB-BAK-004 | Sichern und Wiederherstellen laufen nur von Hand, im Administrationsmodus, über feste, geprüfte Vorgänge des Brokers; es gibt keinen Zeitplan. | MUSS | Es gibt keine Aufgabe, die ohne Klick sichert; die Vorgänge stehen im Katalog des Brokers. |
+| ORB-BAK-005 | Die Wiederherstellung ist ein Assistent wie bei einem Umzug: Datei wählen, Kennwort, Vorschau des Inhalts, Bestätigung. Sie funktioniert auch auf neuer Hardware (zum Beispiel nach einem Kartenschaden); hardwaregebundene Dinge wie das Zertifikat werden dabei neu erstellt. | MUSS | Eine Sicherung eines Geräts lässt sich auf einem frisch installierten anderen Gerät einspielen; danach stimmen Konto, Einstellungen und Freigaben, und das Zertifikat ist neu. |
+| ORB-BAK-006 | Vor dem Einspielen sichert Oarfish den aktuellen Zustand selbst. Schlägt die Prüfung nach dem Einspielen fehl, kehrt es zum vorigen Zustand zurück. Eine Sicherung aus einer neueren Version wird abgelehnt, eine aus einer älteren eingespielt. | MUSS | Ein absichtlich beschädigtes Backup lässt das Gerät unverändert; eine neuere Version wird mit klarer Meldung abgelehnt. |
+| ORB-BAK-007 | Ändert sich eine Einstellung, die gesichert wird, zeigt Oarfish „Einstellungen noch nicht gesichert“ im Menü oben rechts oder im linken Menü, mit einer Schaltfläche zum Sichern. Der Hinweis lässt sich in den Einstellungen ein- und ausschalten und verschwindet nach einer Sicherung. | MUSS | Nach einer Änderung erscheint der Hinweis, nach einer Sicherung nicht mehr; ausgeschaltet erscheint er nie. |
+| ORB-BAK-008 | Das Anmeldekennwort, der Schlüssel des Brokers und Zugangsdaten der Apps verlassen das Gerät nur verschlüsselt in der Sicherungsdatei; sie erscheinen nie im Log, im Audit oder in der Oberfläche. | MUSS | Tests und Durchsicht von Log, Audit und Antworten der Oberfläche finden keinen Klartext. |
+| ORB-BAK-009 | Die Oberfläche kennzeichnet klar, dass die Daten in den Apps (Container) nicht in der Sicherung der Einstellungen sind: beim Sichern, in der Vorschau und im Bericht der Wiederherstellung. | MUSS | An allen drei Stellen steht der Satz sichtbar, nicht nur in einer Hilfe. |
 
 ## 7. UX- und Interaktionsanforderungen
 
@@ -1107,17 +1125,9 @@ Das geschlossene Vokabular steht in ADR 0015 P4 (D-C121); hinzu kommen unter and
 
 ### 13.2 Backup und Wiederherstellung
 
-Im MVP müssen folgende Daten dokumentiert sicherbar sein:
+Sicherung und Wiederherstellung der Oarfish-Einstellungen sind im MVP ein First-Party-Plugin mit Oberfläche (6.14, D-C146). Der frühere dokumentierte Kopierweg (D-C69) entfällt dadurch.
 
-- Oarfish-Konfiguration,
-- Secret-Store,
-- Pluginmanifest und Pluginzustand,
-- lokale Boardprofil-Erweiterungen,
-- Auditkonfiguration.
-
-Im MVP ist das ein dokumentierter Kopierweg und keine unterstützte GUI-Aufgabe.
-
-Ein vollständiges Gerätebackup ist nicht Teil des MVP. Ein späteres Backup-Plugin darf System- und Anwendungsdaten getrennt behandeln.
+Ein vollständiges Gerätebackup mit Betriebssystem ist nicht Teil des MVP, ebenso nicht die Sicherung der Daten in Apps.
 
 ### 13.3 Recovery-Modi
 
@@ -1167,6 +1177,7 @@ Der Implementierungsagent muss vor jeder Arbeit:
 | G9 | Tailscale Plugin | Setup, Login, Status, Enable/Disable und Audit. Installation per GUI über eine typisierte Broker-Aktion (eigener Entwurfsstopp). | Realer Workflow auf Pi. |
 | ST2 | Laufwerke verwalten | Laufwerke zeigen, formatieren, ein- und aushängen, RAID 1 (ADR 0018, D-C138); nach dem Release mit F2 und vor G10. | ORB-STO-005 und ORB-STO-008 bis -012 nachgewiesen. |
 | G10 | Containers Plugin | Engine Detection, Liste, Details, Logs und Lifecycle. | Mindestens eine reale Engine verifiziert. |
+| BK1 | Backup Plugin | Sicherung und Wiederherstellung der Oarfish-Einstellungen (6.14, D-C146); Entwurfsstopp BK0 davor; nach G10 und vor G13. | ORB-BAK-001 bis -009 nachgewiesen. |
 | G11 | Oarfish Assist | Provider-Setup, Read-only Tools, Redaction und UI. | Nach dem MVP (D-C143). Reale read-only Diagnose. |
 | G12 | Ubuntu Qualification | Ubuntu Server LTS ARM64 Adapter und physische oder gleichwertige Qualifikation. | Nach dem MVP (D-C101); im MVP nur Vorbereitung (16 Punkt 10). |
 | G13 | Hardening und MVP | Security Review, UX, Performance, Dokumentation und Release. | Alle MVP-MUSS-Abnahmen bestanden. |
@@ -1174,7 +1185,7 @@ Der Implementierungsagent muss vor jeder Arbeit:
 
 G6 beginnt erst, wenn G5.1 PASS ist. G7 beginnt erst, wenn G6 einschließlich G6.10 abgenommen ist.
 
-Die Reihenfolge der weiteren Arbeit nach D-C101 Punkt 5, D-C103, D-C104, D-C120 und D-C122 ist: C2, kurze Ubuntu-Probe UBU0, der Schritt UF1 mit N1 und ST1 (D-C104), Entwurfsblock DB1 (D-D10, D-D12, privilegierter Systemdienst, Operationen für OS-Updates; Entscheidungen D-C105 bis D-C108, ADR 0012 bis 0014 angenommen), eine Transition TR1, F1 und F2 (Files, lesend), H1 (Einstellungsspeicher), SET1; danach nach D-C120 und D-C122: Entwurf G8.0, G8, visuelle Überarbeitung VR1 (VR0, VR1a, VR1b; nach G8.3 und vor G9.0, D-C122), Entwurf G9.0 und G9, F1, F2 und F3 (Files; D-C136), ONB1, ST2 (Laufwerke verwalten; D-C138), Container-Probe ENG0 mit dem Entwurfsstopp vor G10, G10, G11, OS- und Kernel-Updates über die GUI (OSU1, Entwurf in DB1, Umsetzung nach TR1), G13; die Gate-Kennungen bleiben unverändert. Neben den Gates gibt es Entwurfsstopps ohne Gate-Kennung: D-D10 (LAN-Zugriff und HTTPS; standardmäßig eingeschaltet, D-C105; entschieden mit ADR 0012, D-C106), H1 (Einstellungsspeicher; der Verlauf folgt nach dem MVP) und F1 (Files, lesend). Ihre Ergebnisse stehen in `docs/ROADMAP.md` und `docs/DECISIONS.md`.
+Die Reihenfolge der weiteren Arbeit nach D-C101 Punkt 5, D-C103, D-C104, D-C120 und D-C122 ist: C2, kurze Ubuntu-Probe UBU0, der Schritt UF1 mit N1 und ST1 (D-C104), Entwurfsblock DB1 (D-D10, D-D12, privilegierter Systemdienst, Operationen für OS-Updates; Entscheidungen D-C105 bis D-C108, ADR 0012 bis 0014 angenommen), eine Transition TR1, F1 und F2 (Files, lesend), H1 (Einstellungsspeicher), SET1; danach nach D-C120 und D-C122: Entwurf G8.0, G8, visuelle Überarbeitung VR1 (VR0, VR1a, VR1b; nach G8.3 und vor G9.0, D-C122), Entwurf G9.0 und G9, F1, F2 und F3 (Files; D-C136), ONB1, ST2 (Laufwerke verwalten; D-C138), Container-Probe ENG0 mit dem Entwurfsstopp vor G10, G10, BK1 (Backup; D-C146, Entwurfsstopp BK0), G11, OS- und Kernel-Updates über die GUI (OSU1, Entwurf in DB1, Umsetzung nach TR1), G13; die Gate-Kennungen bleiben unverändert. Neben den Gates gibt es Entwurfsstopps ohne Gate-Kennung: D-D10 (LAN-Zugriff und HTTPS; standardmäßig eingeschaltet, D-C105; entschieden mit ADR 0012, D-C106), H1 (Einstellungsspeicher; der Verlauf folgt nach dem MVP) und F1 (Files, lesend). Ihre Ergebnisse stehen in `docs/ROADMAP.md` und `docs/DECISIONS.md`.
 
 ### 14.3 Prompt-Struktur für den Implementierungsagenten
 
@@ -1236,6 +1247,7 @@ Der MVP gilt als abgenommen, wenn:
 21. Die Netzwerkansicht Standardroute und DNS zeigt.
 22. Oarfish im lokalen Netz über HTTPS erreichbar ist.
 23. Files feste Wurzeln zeigt, Dateien ansehen und herunterladen lässt, im Administrationsmodus die Funktionen von ORB-FIL-006 und -007 hat und Netzwerkfreigaben nach ORB-FIL-008 bis -010 einbindet.
+24. Das Backup Plugin Einstellungen sichert und auf neuer Hardware wiederherstellt (ORB-BAK-001 bis -009).
 24. Betriebssystem-Updates über die GUI ohne Shell ausführbar sind.
 25. Ein zweiter Faktor nach ORB-AUTH-004 und -005 zuschaltbar ist.
 
@@ -1333,4 +1345,5 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.19 | 22. Dezember 2026 | Entscheidung zur Laufwerksverwaltung (D-C138, ADR 0018 angenommen): Abschnitt 4.1 und 4.3 (Anzeigen, Ein- und Aushängen, Formatieren und RAID 1 gehören zum MVP, frei gewählte Partitionen und das Systemlaufwerk nicht); 5.3 (Ausnahme mit eigener Bestätigung); 6.5 (Abnahmekriterien von ORB-STO-005 und -006; neu ORB-STO-008 bis -012); 14.2 (Schritt ST2 vor G10); Kopfzeile: Dokumentversion. Nichts davon ist umgesetzt oder auf einem Gerät verifiziert. |
 | 0.4.20 | 24. Dezember 2026 | Entscheidung zu Oarfish Assist (D-C143): Abschnitt 4.1 und 4.3 (Assist ist nicht Teil des MVP), 6.10 (Abnahme nach dem MVP), 14.2 (G11), 16 (Punkt 15 entfällt für das MVP); Kopfzeile: Dokumentversion und Stand. |
 | 0.4.21 | 24. Dezember 2026 | Entscheidung zum Dateimanager F3 (D-C144, ADR 0017 A3 und ADR 0020 angenommen): Abschnitt 4.1 und 4.3 (Files ändert mit Papierkorb, bearbeitet Textdateien, packt und ändert Rechte; Netzwerkfreigaben gehören zum MVP; `chown` und frei gewählte Wurzeln bleiben außen), 6.13 (ORB-FIL-006 erweitert, neu ORB-FIL-007 bis -010), 12.3 (AT-029 erweitert, neu AT-031), 16 (Punkt 23). |
+| 0.4.22 | 24. Dezember 2026 | Entscheidung zu Backup (D-C146): Abschnitt 4.1 bis 4.3 (Backup Plugin im MVP, Cloud-Ziele, Zeitplan und App-Daten außen), 6.14 neu (ORB-BAK-001 bis -009), 13.2 (Kopierweg entfällt), 14.2 (BK1), 16 (Punkt 24). |
 | 0.4.24 | 24. Dezember 2026 | Entscheidung zum zweiten Faktor (D-C148, ADR 0024 vorgeschlagen): Abschnitt 4.1, 6.11 (neu ORB-AUTH-004 und -005), 12.3 (AT-034), 16 (Punkt 25); Kopfzeile: Dokumentversion. |
