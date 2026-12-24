@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"slices"
 	"time"
@@ -16,7 +17,7 @@ import (
 // The containers of the engines (ADR 0019 C4, C5):
 //
 //	GET  /api/v1/plugins/containers?id=   the engines that are there, and their containers
-//	POST /api/v1/plugins/containers {id, engine, step, container, preflight, template, port, place}
+//	POST /api/v1/plugins/containers {id, engine, step, container, preflight, template, port, place, email, password}
 //
 // step is start, stop or restart, or use: the confirmed use of a Docker that
 // was there before Oarfish, or deploy: a new app from a template, answered
@@ -63,6 +64,13 @@ type containersResponse struct {
 	// Place is where the data of new apps goes, "" the system card; nil
 	// while nothing is chosen.
 	Place *string `json:"place"`
+	// Limits of apps added from now on.
+	Limits appLimits `json:"limits"`
+}
+
+type appLimits struct {
+	LogMB     int `json:"log_mb"`
+	MinFreeGB int `json:"min_free_gb"`
 }
 
 func (a *pluginsAPI) containerSource(w http.ResponseWriter, r *http.Request, id string) (Containers, []string, bool) {
@@ -90,7 +98,9 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 	ctx, cancel := context.WithTimeout(r.Context(), containersTimeout)
 	defer cancel()
 	res := containersResponse{SchemaVersion: PluginsSchemaVersion, Engines: []engineContainers{}, Control: slices.Contains(granted, "container.control"), Deploy: slices.Contains(granted, "container.deploy")}
+	res.Limits = appLimits{defaultLogMB, defaultMinFreeGB}
 	if a.cfg.appPlace != nil {
+		res.Limits.LogMB, res.Limits.MinFreeGB = a.cfg.appPlace.AppLimits()
 		if place, chosen := a.cfg.appPlace.AppPlace(); chosen {
 			res.Place = &place
 		}
@@ -122,7 +132,7 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 
 var containerActions = map[string]audit.Action{"start": audit.ContainerStarted, "stop": audit.ContainerStopped, "restart": audit.ContainerRestarted,
 	"use": audit.HostUseConfirmed, "deploy": audit.ContainerDeployed, "remove": audit.ContainerRemoved,
-	"place": audit.ContainerPlaceSet}
+	"place": audit.ContainerPlaceSet, "limits": audit.ContainerLimitsSet}
 
 func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 	var body struct {
@@ -134,6 +144,10 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		Template  string `json:"template"`
 		Port      int    `json:"port"`
 		Place     string `json:"place"`
+		Email     string `json:"email"`
+		Password  string `json:"password"`
+		LogMB     int    `json:"log_mb"`
+		MinFreeGB int    `json:"min_free_gb"`
 	}
 	if !decodePluginBody(w, r, &body, maxAuthBody) {
 		return
@@ -146,11 +160,20 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	use := body.Step == "use"
 	valid := known && slices.Contains(brokerclient.ContainerEngines, body.Engine)
 	deploy := body.Step == "deploy"
-	choice := brokerclient.Deploy{Template: body.Template, Port: body.Port, LogMB: defaultLogMB, MinFreeGB: defaultMinFreeGB}
-	if !deploy {
-		valid = valid && body.Template == "" && body.Port == 0
+	choice := brokerclient.Deploy{Template: body.Template, Port: body.Port, LogMB: defaultLogMB, MinFreeGB: defaultMinFreeGB,
+		Email: body.Email, Password: body.Password}
+	// Safebucket's page talks to its store directly: both are set up for the
+	// address this request came to.
+	if deploy && body.Template == "safebucket" {
+		choice.Host = hostName(r.Host)
 	}
-	placing := body.Step == "place"
+	if !deploy {
+		valid = valid && body.Template == "" && body.Port == 0 && body.Email == "" && body.Password == ""
+	}
+	placing, limiting := body.Step == "place", body.Step == "limits"
+	if !limiting {
+		valid = valid && body.LogMB == 0 && body.MinFreeGB == 0
+	}
 	if !placing {
 		valid = valid && body.Place == ""
 	}
@@ -162,6 +185,9 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	case placing:
 		valid = valid && body.Engine == host.RefPodman && body.Container == "" && body.Preflight == "" && a.cfg.appPlace != nil &&
 			(body.Place == "" || brokerclient.ValidPlace(body.Place))
+	case limiting:
+		valid = valid && body.Engine == host.RefPodman && body.Container == "" && body.Preflight == "" && a.cfg.appPlace != nil &&
+			validLimits(body.LogMB, body.MinFreeGB)
 	default:
 		valid = valid && body.Preflight == "" && brokerclient.ValidContainerID(body.Container)
 		if body.Step == "remove" {
@@ -185,13 +211,13 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		switch {
 		case use:
 			e.Target, e.Result, e.Plugin = audit.HostTarget(string(host.ObjectKind), body.Engine), audit.PluginResult(string(code)), body.ID
-		case code != brokerclient.CodeSuccess && !placing:
+		case code != brokerclient.CodeSuccess && !placing && !limiting:
 			e.Action = audit.ContainerFailed
 		}
 		a.cfg.audit.Record(e)
 	}
 	needed := "container.control"
-	if deploy || placing || body.Step == "remove" {
+	if deploy || placing || limiting || body.Step == "remove" {
 		needed = "container.deploy"
 	}
 	grant, open := a.cfg.admin.Grant(s)
@@ -218,7 +244,20 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		writeJSON(w, http.StatusOK, map[string]any{"schema_version": PluginsSchemaVersion})
 		return
 	}
+	if limiting {
+		if err := a.cfg.appPlace.SetAppLimits(body.LogMB, body.MinFreeGB); err != nil {
+			record(brokerclient.CodeUnavailable)
+			writeError(w, r, http.StatusConflict, apiError{Code: "place_not_saved", Message: "The choice was not saved.", Recovery: "Try again."})
+			return
+		}
+		record(brokerclient.CodeSuccess)
+		writeJSON(w, http.StatusOK, map[string]any{"schema_version": PluginsSchemaVersion})
+		return
+	}
 	if deploy {
+		if a.cfg.appPlace != nil {
+			choice.LogMB, choice.MinFreeGB = a.cfg.appPlace.AppLimits()
+		}
 		chosen := false
 		if a.cfg.appPlace != nil {
 			choice.Place, chosen = a.cfg.appPlace.AppPlace()
@@ -296,4 +335,12 @@ func (a *pluginsAPI) followDeploy(user, plugin, cid string) {
 			return
 		}
 	}
+}
+
+// hostName is the name or address of a Host header without its port.
+func hostName(host string) string {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		return h
+	}
+	return host
 }

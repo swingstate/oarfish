@@ -9,7 +9,9 @@
   import MetricValue from '../components/MetricValue.svelte';
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
+  import { loadRenderer } from '../components/plugin/Lazy.svelte';
   import PluginParts from '../components/plugin/PluginParts.svelte';
+  import { contributions } from '../lib/plugins.svelte';
   import Sparkline from '../components/Sparkline.svelte';
   import * as f from '../lib/format';
   import { fetchConnectivity, remoteAddress, remoteStateKey, remoteTone, type RemoteProvider } from '../lib/connectivity';
@@ -223,6 +225,11 @@
   // A mesh VPN plugin shows in the network tile, not as a card of its own. Plugin cards wait for the answer, so
   // that such a card never flashes up first.
   const meshIds = $derived((mesh ?? []).map((p) => p.id));
+  // The containers plugin's card is the core's own, like its page Apps.
+  const apps = $derived.by(() => {
+    const found = contributions('page', (c) => c.view !== undefined).find(({ plugin }) => plugin.id === 'containers');
+    return found?.c.view ? { plugin: found.plugin, view: found.c.view } : null;
+  });
   const alertsTitle = $derived(alerts.length > 0 ? `${t.alertsHeading} (${alerts.length})` : t.alertsHeading);
 </script>
 
@@ -452,6 +459,10 @@
       <div class="pair">
         <!-- Cards of plugins (containers and apps, mesh VPN) come first, on the left, as in the mockup. The core
              draws nothing for them and works without them (contract 2.2). -->
+        {#if apps}
+          <!-- Nothing shows while the renderer loads, so the row does not jump twice. -->
+          {#await loadRenderer() then m}<m.AppsCard plugin={apps.plugin} view={apps.view} />{:catch}<!-- no card -->{/await}
+        {/if}
         {#if mesh !== undefined}<PluginParts point="dashboard.card" exclude={meshIds} />{/if}
         <Card id="device" title={t.deviceTitle} icon="device" {stale}>
           <KeyValueList items={deviceItems(s, device)} lined />

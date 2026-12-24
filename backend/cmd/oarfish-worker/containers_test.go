@@ -120,3 +120,22 @@ func TestEveryContainersOperationIsCarried(t *testing.T) {
 		}
 	}
 }
+
+// A restart of Podman is a stop and a start (ADR 0019 A15).
+func TestRestartIsStopAndStart(t *testing.T) {
+	id := strings.Repeat("a", 64)
+	var calls []string
+	h := packageHost{run: func(_ context.Context, _ string, args []string) ([]byte, int, error) {
+		if args[0] == "ps" {
+			return []byte(`[{"Id":"` + id + `","Names":["x"],"Image":"i","State":"running"}]`), 0, nil
+		}
+		calls = append(calls, args[0])
+		return nil, 0, nil
+	}}
+	if r := h.controlContainer(context.Background(), engineRef, "restart", id); r != refusalNone {
+		t.Fatal(r)
+	}
+	if !slices.Equal(calls, []string{"stop", "start"}) {
+		t.Errorf("%v", calls)
+	}
+}
