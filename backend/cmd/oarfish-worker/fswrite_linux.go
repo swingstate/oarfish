@@ -1423,7 +1423,9 @@ func filesWriteRequest(req request, open func() (io.WriteCloser, error)) string 
 	if answered && !header("success") {
 		return filesClientGone
 	}
-	w := newWriter(productionFiles().(*hostFiles), dropToOwner{})
+	h := productionFiles().(*hostFiles)
+	h.shares = req.Shares
+	w := newWriter(h, dropToOwner{})
 	gone := false
 	var last time.Time
 	w.progress = func(done, total int, bytes int64) {

@@ -41,7 +41,7 @@ func newFilesRig(t *testing.T) *filesRig {
 		t.Skipf("no statx with mount ids here: %v", err)
 	}
 	// The folder counts as the place of its name on the system's partition.
-	r.src.mounts = map[uint64]mountEntry{st.MntID: {st.device(), "/", "ext4"}}
+	r.src.mounts = map[uint64]mountEntry{st.MntID: {st.device(), "/", "ext4", ""}}
 	return r
 }
 
@@ -223,7 +223,7 @@ func TestFilesRefusesWithoutTheSandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := &hostFiles{absent: r.dir + "/absent", system: []string{"/"}, mounted: true,
-		mounts: map[uint64]mountEntry{st.MntID: {st.device(), "/", "ext4"}}}
+		mounts: map[uint64]mountEntry{st.MntID: {st.device(), "/", "ext4", ""}}}
 	if home, err := statx(-100, "/home", 0); err == nil && home.MntID == st.MntID && h.Exists(fileRoot{"home", "/home"}) {
 		t.Error("a folder of the top mount counts as a root")
 	}
@@ -546,7 +546,7 @@ broken
 38 35 0:44 / /mnt/share rw shared:2 master:3 - nfs4 host:/x rw
 39 35 bad / /x rw - ext4 a b
 `))
-	if err != nil || len(m) != 3 || m[36] != (mountEntry{device{98, 0}, "/", "ext4"}) || m[37].root != "/etc" || m[38].fstype != "nfs4" {
+	if err != nil || len(m) != 3 || m[36] != (mountEntry{device{98, 0}, "/", "ext4", "/mnt"}) || m[37].root != "/etc" || m[38].fstype != "nfs4" {
 		t.Errorf("%v %+v", err, m)
 	}
 }
@@ -571,7 +571,7 @@ func TestMountRule(t *testing.T) {
 		{drive, "/", "proc", false}, {drive, "/", "fuse.sshfs", false}, {drive, "/", "overlay", false},
 		{sys.device(), "/", "ext4", false}, {sys.device(), "/etc", "ext4", false},
 	} {
-		h.mounts[uint64(i)] = mountEntry{c.dev, c.root, c.fs}
+		h.mounts[uint64(i)] = mountEntry{c.dev, c.root, c.fs, ""}
 		if got := h.mayEnter(statxBuf{MntID: uint64(i), DevMajor: c.dev.major, DevMinor: c.dev.minor}); got != c.want {
 			t.Errorf("%+v: %v", c, got)
 		}
@@ -581,7 +581,7 @@ func TestMountRule(t *testing.T) {
 	}
 	h.mounted = true
 	for root, want := range map[string]bool{"/mnt": true, "/@/mnt": true, "/@mnt": true, "/etc": false, "/": false, "/home": false} {
-		h.mounts[50] = mountEntry{sys.device(), root, "ext4"}
+		h.mounts[50] = mountEntry{sys.device(), root, "ext4", ""}
 		if got := h.rootAllowed(fileRoot{"mnt", "/mnt"}, statxBuf{MntID: 50, DevMajor: sys.DevMajor, DevMinor: sys.DevMinor}); got != want {
 			t.Errorf("system folder %s as /mnt: %v", root, got)
 		}
@@ -662,4 +662,25 @@ func FuzzCheckPath(f *testing.F) {
 			t.Fatalf("%q accepted", p)
 		}
 	})
+}
+
+// F-3 widened: a network file system is entered only at /mnt/<name> of a
+// share the broker named.
+func TestShareMayBeEntered(t *testing.T) {
+	h := &hostFiles{shares: []string{"nas"}}
+	for _, c := range []struct {
+		m    mountEntry
+		want bool
+	}{
+		{mountEntry{root: "/", fstype: "cifs", point: "/mnt/nas"}, true},
+		{mountEntry{root: "/", fstype: "nfs4", point: "/mnt/nas"}, true},
+		{mountEntry{root: "/", fstype: "cifs", point: "/mnt/other"}, false},
+		{mountEntry{root: "/", fstype: "cifs", point: "/home/nas"}, false},
+		{mountEntry{root: "/", fstype: "tmpfs", point: "/mnt/nas"}, false},
+		{mountEntry{root: "/", fstype: "fuse.sshfs", point: "/mnt/nas"}, false},
+	} {
+		if got := h.isShare(c.m); got != c.want {
+			t.Errorf("%+v: %v", c.m, got)
+		}
+	}
 }

@@ -319,6 +319,9 @@ type fileSource interface {
 // filesRequest runs one of the operations and returns the code for the result
 // file ("none" when nothing was refused) and, for files.roots, the ids of the
 // roots that exist.
+// sharing is a file system that may be told the mounted shares.
+type sharing interface{ allowShares([]string) }
+
 func filesRequest(src fileSource, req request, open func() (io.WriteCloser, error)) (refusal string, roots []string) {
 	if req.Op == opFilesRoots {
 		roots = []string{}

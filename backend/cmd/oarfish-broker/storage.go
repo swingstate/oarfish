@@ -99,7 +99,7 @@ var storagePhases = map[string][]string{
 
 var (
 	storageFilesystems = []string{"ext4", "exfat", "btrfs", "xfs"}
-	storageTools       = []string{"raid", "smart"}
+	storageTools       = []string{"raid", "smart", "smb", "nfs"}
 
 	storageIDForm   = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	storageUUIDForm = regexp.MustCompile(`^[0-9A-Za-z:-]{0,40}$`)

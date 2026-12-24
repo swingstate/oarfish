@@ -240,7 +240,7 @@ func (c *Client) StorageChange(ctx context.Context, q StorageRequest, grant, cid
 
 var (
 	storageFilesystems = []string{"ext4", "exfat", "btrfs", "xfs"}
-	storageTools       = []string{"raid", "smart"}
+	storageTools       = []string{"raid", "smart", "smb", "nfs"}
 
 	driveName   = regexp.MustCompile(`^(nvme[0-9]{1,4}n[0-9]{1,4}|sd[a-z]{1,3}|mmcblk[0-9]{1,3}|vd[a-z]{1,3})$`)
 	arrayName   = regexp.MustCompile(`^md[0-9]{1,7}$`)

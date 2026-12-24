@@ -33,6 +33,8 @@ const (
 	atEmptyPath   = 0x1000
 	atNoFollow    = 0x100
 	atNoAutomount = 0x800
+	// atStatxDontSync: what the kernel has at hand, without asking a server.
+	atStatxDontSync = 0x4000
 
 	statxBasic = 0x7ff
 	statxMntID = 0x1000
@@ -117,12 +119,16 @@ func (s statxBuf) device() device { return device{s.DevMajor, s.DevMinor} }
 
 // diskTypes are the file systems of drives (F-2 layer 3). fuseblk is how a
 // drive with NTFS appears where the driver runs outside the kernel.
+// shareTypes are the file systems of a network share (ADR 0020).
+var shareTypes = []string{"cifs", "smb3", "nfs4"}
+
 var diskTypes = []string{"ext4", "ext3", "ext2", "vfat", "exfat", "btrfs", "xfs", "f2fs", "ntfs", "ntfs3", "fuseblk"}
 
 type mountEntry struct {
 	dev    device
 	root   string
 	fstype string
+	point  string
 }
 
 // parseMounts reads mountinfo into a table by mount id. A line that is not
@@ -144,7 +150,7 @@ func parseMounts(r io.Reader) (map[uint64]mountEntry, error) {
 		if err != nil || !ok || err1 != nil || err2 != nil {
 			continue
 		}
-		out[id] = mountEntry{dev: device{uint32(ma), uint32(mi)}, root: f[3], fstype: f[dash+1]}
+		out[id] = mountEntry{dev: device{uint32(ma), uint32(mi)}, root: f[3], fstype: f[dash+1], point: f[4]}
 	}
 	return out, sc.Err()
 }
@@ -161,6 +167,9 @@ type hostFiles struct {
 	// mounted: a root must be a mount of its own, as the sandbox makes it. A
 	// folder that is none is the empty place of a root the device lacks.
 	mounted bool
+	// shares are the mounted network shares, as the broker names them. A
+	// share of that name at /mnt may be entered (ADR 0020).
+	shares []string
 
 	mounts    map[uint64]mountEntry
 	mountsErr error
@@ -194,7 +203,14 @@ func (h *hostFiles) systemDevice(d device) bool {
 // that is not a partition of the system.
 func (h *hostFiles) mayEnter(st statxBuf) bool {
 	m, ok := h.mount(st.MntID)
-	return ok && slices.Contains(diskTypes, m.fstype) && m.root == "/" && !h.systemDevice(st.device())
+	return ok && m.root == "/" && (slices.Contains(diskTypes, m.fstype) && !h.systemDevice(st.device()) || h.isShare(m))
+}
+
+// isShare: the file system of a share, at the place of a share the broker
+// named. A network file system anywhere else stays closed.
+func (h *hostFiles) isShare(m mountEntry) bool {
+	name, ok := strings.CutPrefix(m.point, "/mnt/")
+	return ok && slices.Contains(shareTypes, m.fstype) && slices.Contains(h.shares, name)
 }
 
 // rootAllowed: the root itself is the place of its name on a partition of the
@@ -345,7 +361,13 @@ func (h *hostFiles) Page(root fileRoot, elements []string, p *page) ([]fileEntry
 	}
 	entries := make([]fileEntry, 0, len(p.names))
 	for _, n := range p.names {
-		st, err := statx(at, n, atNoFollow)
+		// A share is not asked for its attributes: a server that stopped
+		// answering would hold up the whole list.
+		flags := atNoFollow
+		if slices.Contains(h.shares, n) {
+			flags |= atStatxDontSync
+		}
+		st, err := statx(at, n, flags)
 		if errors.Is(err, syscall.ENOENT) {
 			continue // removed meanwhile
 		}
@@ -417,6 +439,8 @@ func (h *hostFiles) Open(root fileRoot, elements []string) (openedFile, int64, s
 	}
 	return &hostFile{File: os.NewFile(uintptr(fd), "file"), size: int64(st.Size), sec: st.MtimeSec, nsec: st.MtimeNsec}, int64(st.Size), ""
 }
+
+func (h *hostFiles) allowShares(names []string) { h.shares = names }
 
 // productionFiles is the file system inside the sandbox of the class.
 func productionFiles() fileSource {

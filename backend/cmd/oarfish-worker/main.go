@@ -75,10 +75,10 @@ const (
 
 // members are the names a request file may carry.
 var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "deploy",
-	"root", "path", "after", "hidden", "name", "storage", "change"}
+	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares"}
 
 var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
@@ -99,6 +99,7 @@ var operations = map[string]string{"worker.probe": "hostread", "host.probe": "ho
 	opStorageDrives: classStorageRead, opStorageHealth: classStorageHealth, opStorageMount: classStorage, opStorageUnmount: classStorage,
 	opStorageFormat: classStorage, opStorageArrayCreate: classStorage, opStorageArrayAdd: classStorage, opStorageArrayRemove: classStorage,
 	opStorageToolInstall: classStorageTools,
+	opSharesAdd:          classShares, opSharesRemove: classShares, opSharesMount: classShares, opSharesUnmount: classShares,
 	// The containers: by the engine of the request, one of two classes.
 	opContainersList: classContainers, opContainersStart: classContainers, opContainersStop: classContainers,
 	opContainersRestart: classContainers, opContainersUse: classContainersRoot,
@@ -165,6 +166,9 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case opHostnameSet, opHostnameRevert:
 		refusal := names.setName(req.Name)
 		res.Refusal = &refusal
+	case opSharesAdd, opSharesRemove, opSharesMount, opSharesUnmount:
+		refusal := sharesFrom().change(req.Op, *req.Share)
+		res.Refusal = &refusal
 	case opStorageDrives:
 		list := storageFrom().look(nil)
 		res.Refusal, res.Storage = &none, &list
@@ -185,7 +189,11 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		filesWriteRequest(req, streamOut)
 	case opFilesRoots, opFilesList, opFilesView, opFilesRead:
 		debug.SetMemoryLimit(filesMemLimit)
-		refusal, roots := filesRequest(filesFrom(), req, streamOut)
+		src := filesFrom()
+		if h, ok := src.(sharing); ok {
+			h.allowShares(req.Shares)
+		}
+		refusal, roots := filesRequest(src, req, streamOut)
 		res.Refusal = &refusal
 		if req.Op == opFilesRoots {
 			res.Roots = &roots
@@ -294,6 +302,10 @@ type request struct {
 	Storage *storageRequest `json:"storage,omitempty"`
 	// Change: what a write of Files does (F3); its action is the operation's.
 	Change *changeWork `json:"change,omitempty"`
+	// Share: the operations of network shares. Shares: the mounted shares, for
+	// the operations of files.
+	Share  *shareRequest `json:"share,omitempty"`
+	Shares []string      `json:"shares,omitempty"`
 }
 
 // result is the file of the worker. The members are fixed per operation:
@@ -406,6 +418,10 @@ func readRequest(path, cid string) (request, time.Time, error) {
 	withPath := r.Op == opFilesList || r.Op == opFilesView || r.Op == opFilesRead || isFilesWrite(r.Op)
 	named := r.Op == opHostnameSet || r.Op == opHostnameRevert
 	switch {
+	case (r.Share != nil) != strings.HasPrefix(r.Op, "shares."), r.Share != nil && !r.Share.valid():
+		return request{}, time.Time{}, errNoRequest
+	case r.Shares != nil && !strings.HasPrefix(r.Op, "files."):
+		return request{}, time.Time{}, errNoRequest
 	case (r.Change != nil) != isFilesWrite(r.Op):
 		return request{}, time.Time{}, errNoRequest
 	case (r.Storage != nil) != (strings.HasPrefix(r.Op, "storage.") && r.Op != opStorageDrives && r.Op != opStorageHealth):
