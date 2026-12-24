@@ -17,8 +17,10 @@
     onview: (root: string, path: string, entry: FileEntry) => void;
     /** Where the pane is, for the choice of the pane in a narrow window. */
     onplace: (label: string) => void;
+    /** Entries can be dragged to the other pane; told when a drag starts and ends. */
+    drag?: (on: boolean) => void;
   }
-  let { pane, active, hidden, onactive, onview, onplace }: Props = $props();
+  let { pane, active, hidden, onactive, onview, onplace, drag }: Props = $props();
 
   interface Row {
     key: string;
@@ -224,7 +226,23 @@
   <div class="grid" role="grid" aria-label={crumbs.at(-1)!.label} bind:this={grid} onkeydown={onKey}>
     {#each rows as r, i (r.key)}
       {@const e = r.entry}
-      <div class="row" class:marked={e && marked.includes(e.name)} role="row" aria-selected={e ? marked.includes(e.name) : undefined}>
+      <!-- svelte-ignore a11y_interactive_supports_focus (its cells are focused; dragging is a second way) -->
+      <div
+        class="row"
+        class:marked={e && marked.includes(e.name)}
+        role="row"
+        aria-selected={e ? marked.includes(e.name) : undefined}
+        draggable={e && drag ? 'true' : undefined}
+        ondragstart={(event) => {
+          if (!e) return;
+          // What is dragged is the marked entries, or else this one.
+          if (!marked.includes(e.name)) marked = [];
+          row = i;
+          event.dataTransfer?.setData('text/plain', e.name);
+          drag?.(true);
+        }}
+        ondragend={() => drag?.(false)}
+      >
         <div class="cell" role="gridcell">
           {#if e}
             <input type="checkbox" class="pick" tabindex="-1" aria-label={fmt('filesSelectToggle', { name: e.name })} checked={marked.includes(e.name)} onchange={() => toggle(e.name)} />

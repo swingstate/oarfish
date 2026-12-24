@@ -80,6 +80,8 @@ export function filesReply(path: string, body: Record<string, unknown> = {}, pag
   const state = (op: string, extra: Record<string, unknown> = {}) => ({
     schema_version: 1, id: '0123456789abcdef', op, state: 'running', done: 0, total: 0, bytes: 0, entries: 0, skipped: 0, trashed: false, ...extra,
   });
+  if (path === '/api/v1/files/upload') return body.name === 'da.txt' && body.replace !== true ? refuse(409, 'files_exists') : { status: 200, body: { schema_version: 1, ticket: 'f'.repeat(32), id: '0123456789abcdef' } };
+  if (path.startsWith('/api/v1/files/upload/')) return { status: 200, body: state('files.upload', { state: 'done', code: 'success', entries: 1 }) };
   if (path === '/api/v1/files/change') {
     if (body.op === 'count') return { status: 200, body: state('count', { state: 'done', code: 'success', entries: 4, bytes: 2048 }) };
     if (body.op === 'trash_list') return { status: 200, body: state('files.trash_list', { state: 'done', code: 'success', entries: 1, items: [{ id: '0000000000001-0000000a', name: 'alt.txt', dir: 'demo', time: 1, bytes: 12, entries: 1 }] }) };

@@ -23,6 +23,8 @@ type FilesSource interface {
 	View(ctx context.Context, q files.Request, cid string) (*files.Stream, *files.Refusal)
 	Prepare(ctx context.Context, owner any, q files.Request, cid string) (string, *files.Refusal)
 	Claim(owner any, ticket string) (*files.Stream, bool)
+	PrepareUpload(ctx context.Context, owner any, q files.ChangeRequest, grant, cid string) (string, *files.Refusal)
+	ClaimUpload(owner any, ticket string) (*files.Upload, bool)
 	// The writing side (F3).
 	BeginChange(ctx context.Context, owner any, op brokerclient.FilesOp, q files.ChangeRequest, grant, cid string) (*files.Change, *files.Refusal)
 	CurrentChange(owner any, id string) (*files.Change, bool)

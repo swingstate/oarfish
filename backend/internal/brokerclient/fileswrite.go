@@ -5,7 +5,7 @@ import (
 	"slices"
 )
 
-// The writing side of Files (ADR 0017 A3; F3). Nine operations of the class
+// The writing side of Files (ADR 0017 A3; F3). Ten operations of the class
 // files-write. The administration mode is their proof, a grant, except for the
 // count. The broker answers accepted once the worker is started; progress and
 // result come on the stream of internal/files.
@@ -22,6 +22,7 @@ const (
 	FilesTrashList  FilesOp = "files.trash_list"
 	FilesRestore    FilesOp = "files.restore"
 	FilesTrashEmpty FilesOp = "files.trash_empty"
+	FilesUpload     FilesOp = "files.upload"
 )
 
 // The codes that come on the stream or in the result of a write.
@@ -57,7 +58,11 @@ type FilesChange struct {
 	Expect       int // move, copy, delete: the entries the dialog showed
 	TrashPercent int // delete
 	Permanent    bool
+	Size         int64 // upload
 }
+
+// MaxUploadBytes is the largest upload (ADR 0017 A1).
+const MaxUploadBytes = 1 << 30
 
 // writeCodes is the closed set of the broker's answers to a write.
 var writeCodes = setOf([]Code{CodeAccepted, CodeBadRequest, CodeBusy, CodeRateLimited, CodeInternal, CodeAdminRequired,
@@ -160,6 +165,9 @@ func filesWriteRequest(op FilesOp, q FilesChange, grant, cid string) ([]byte, bo
 	case FilesDelete:
 		m["names"], m["expect"], m["trash_percent"], m["permanent"] = q.Names, q.Expect, q.TrashPercent, q.Permanent
 		ok = names(1, MaxChangeNames)
+	case FilesUpload:
+		m["name"], m["size"], m["replace"] = q.Name, q.Size, q.Replace
+		ok = validFilesName(q.Name) && q.Size >= 0 && q.Size <= MaxUploadBytes
 	case FilesTrashList, FilesTrashEmpty:
 		ok = len(q.Names) == 0
 	case FilesRestore:

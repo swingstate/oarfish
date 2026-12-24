@@ -118,7 +118,7 @@ func (s *Service) BeginChange(ctx context.Context, owner any, op brokerclient.Fi
 func validOp(op brokerclient.FilesOp) bool {
 	return slices.Contains([]brokerclient.FilesOp{brokerclient.FilesMkdir, brokerclient.FilesRename, brokerclient.FilesMove,
 		brokerclient.FilesCopy, brokerclient.FilesDelete, brokerclient.FilesCount,
-		brokerclient.FilesTrashList, brokerclient.FilesRestore, brokerclient.FilesTrashEmpty}, op)
+		brokerclient.FilesTrashList, brokerclient.FilesRestore, brokerclient.FilesTrashEmpty, brokerclient.FilesUpload}, op)
 }
 
 // ValidChange is the form of a write; the root side checks it again.

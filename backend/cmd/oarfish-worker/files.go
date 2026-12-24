@@ -44,12 +44,13 @@ const (
 	opFilesTrashList  = "files.trash_list"
 	opFilesRestore    = "files.restore"
 	opFilesTrashEmpty = "files.trash_empty"
+	opFilesUpload     = "files.upload"
 )
 
 // filesWriteActions: the action of each writing operation.
 var filesWriteActions = map[string]string{opFilesMkdir: "mkdir", opFilesRename: "rename", opFilesMove: "move",
 	opFilesCopy: "copy", opFilesDelete: "delete", opFilesCount: "count",
-	opFilesTrashList: "trash_list", opFilesRestore: "restore", opFilesTrashEmpty: "trash_empty"}
+	opFilesTrashList: "trash_list", opFilesRestore: "restore", opFilesTrashEmpty: "trash_empty", opFilesUpload: "upload"}
 
 func isFilesWrite(op string) bool { _, ok := filesWriteActions[op]; return ok }
 
@@ -454,6 +455,8 @@ type changeWork struct {
 	Replace  bool   `json:"replace,omitempty"`
 	// Expect is the number of entries the dialog showed.
 	Expect int `json:"expect,omitempty"`
+	// Size is the announced size of an upload.
+	Size int64 `json:"size,omitempty"`
 	// TrashPercent is the setting of the owner; 0 switches the trash off.
 	TrashPercent int `json:"trash_percent,omitempty"`
 	// Permanent: delete for good, which the second question confirmed.

@@ -897,6 +897,11 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesDlgReplace` | Ersetzen | Replace |
 | `filesDlgTaken` | „{name}“ gibt es schon. Ersetzen? | "{name}" already exists. Replace it? |
 | `filesDlgTakenMany` | „{name}“ gibt es schon. Alle Einträge mit gleichem Namen ersetzen? | "{name}" already exists. Replace all entries with the same name? |
+| `filesUpload` | Hochladen | Upload |
+| `filesUploading` | Lade {name} hoch ({i} von {n}) | Uploading {name} ({i} of {n}) |
+| `filesUploaded` | Fertig: {n} Dateien hochgeladen. | Done: {n} files uploaded. |
+| `filesUploadNoPlace` | Hochladen geht innerhalb eines Ordners, zum Beispiel im eigenen Benutzerordner. | Uploading works inside a folder, for example in your own home folder. |
+| `filesSkip` | Überspringen | Skip |
 | `filesTrash` | Papierkorb | Trash |
 | `filesTrashNoPlace` | Den Papierkorb gibt es innerhalb eines Ordners, zum Beispiel im eigenen Benutzerordner. | There is a trash inside a folder, for example in your own home folder. |
 | `filesTrashNothing` | Der Papierkorb ist leer. | The trash is empty. |

@@ -87,6 +87,7 @@ type Service struct {
 	closed   bool
 	known    bool // the broker names the operations
 	waiting  map[string]*waiter
+	upload   *pendingUpload
 	pending  *pending // a download whose ticket was not used yet
 	admitted chan struct{}
 }
@@ -336,6 +337,9 @@ func (s *Service) Close() {
 	s.closed = true
 	if s.pending != nil {
 		s.dropLocked(s.pending)
+	}
+	if s.upload != nil {
+		s.dropUploadLocked(s.upload)
 	}
 	if s.ln != nil {
 		_ = s.ln.Close()

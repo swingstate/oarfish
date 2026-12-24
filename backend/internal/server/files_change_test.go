@@ -1,6 +1,8 @@
 package server
 
 import (
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -108,4 +110,67 @@ func correlationFrom(t *testing.T, s string) string {
 	}
 	rest := s[i+len(key):]
 	return rest[:strings.IndexByte(rest, '"')]
+}
+
+// put sends the content of an upload the way the page does.
+func (f *filesFixture) put(ticket, content, token string) *http.Response {
+	f.t.Helper()
+	r, err := http.NewRequest(http.MethodPut, f.srv.URL+"/api/v1/files/upload/"+ticket, strings.NewReader(content))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	r.AddCookie(&http.Cookie{Name: cookieName, Value: f.s.token})
+	r.Header.Set("Origin", f.srv.URL)
+	r.Header.Set("Content-Type", "application/octet-stream")
+	r.Header.Set(csrfHeader, token)
+	res, err := http.DefaultClient.Do(r)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.t.Cleanup(func() { res.Body.Close() })
+	return res
+}
+
+func TestUploadHasATicketThatWorksOnce(t *testing.T) {
+	got := make(chan string, 1)
+	f := newChangeFixture(t, &fakeAdmin{}, func(_ filestest.Call, c *filestest.Conn) {
+		_ = c.JSON('H', nil)
+		b, _ := io.ReadAll(c)
+		got <- string(b)
+		_ = c.JSON('E', map[string]any{"code": "success", "entries": 1, "bytes": len(b)})
+	})
+	r := f.do(f.s, http.MethodPost, "/api/v1/files/upload", `{"root":"home","path":"u","name":"a.txt","size":5,"replace":false}`)
+	var ticket struct {
+		Ticket string `json:"ticket"`
+	}
+	if err := json.Unmarshal([]byte(body(t, r)), &ticket); err != nil || len(ticket.Ticket) != 32 {
+		t.Fatalf("status %d", r.StatusCode)
+	}
+	if r := f.put(ticket.Ticket, "hello", "wrong"); r.StatusCode != http.StatusForbidden {
+		t.Fatalf("without the token: %d", r.StatusCode)
+	}
+	r = f.put(ticket.Ticket, "hello", f.s.csrf)
+	if s := body(t, r); r.StatusCode != http.StatusOK || !strings.Contains(s, `"code":"success"`) {
+		t.Fatalf("%d %s", r.StatusCode, s)
+	}
+	if c := <-got; c != "hello" {
+		t.Fatalf("content %q", c)
+	}
+	if r := f.put(ticket.Ticket, "hello", f.s.csrf); r.StatusCode != http.StatusNotFound {
+		t.Errorf("a used ticket: %d", r.StatusCode)
+	}
+}
+
+func TestUploadNeedsTheAdministrationModeAndALimit(t *testing.T) {
+	f := newChangeFixture(t, &fakeAdmin{closed: true}, nil)
+	if r := f.do(f.s, http.MethodPost, "/api/v1/files/upload", `{"root":"home","path":"u","name":"a","size":1}`); r.StatusCode != http.StatusForbidden {
+		t.Errorf("closed: %d", r.StatusCode)
+	}
+	f = newChangeFixture(t, &fakeAdmin{}, nil)
+	if r := f.do(f.s, http.MethodPost, "/api/v1/files/upload", `{"root":"home","path":"u","name":"a","size":1073741825}`); r.StatusCode == http.StatusOK {
+		t.Error("too large")
+	}
+	if len(f.broker.Writes()) != 0 {
+		t.Error("a write reached the broker")
+	}
 }

@@ -55,7 +55,10 @@ type endpoint struct {
 	// activity: a request here counts as use of the session and moves its idle
 	// deadline. The event stream and the session status do not (E2).
 	activity bool
-	handle   func(w http.ResponseWriter, r *http.Request, s *auth.Session)
+	// content: the body is the content of a file, not JSON. A form cannot
+	// send this type either, and the token and the origin are checked.
+	content bool
+	handle  func(w http.ResponseWriter, r *http.Request, s *auth.Session)
 }
 
 type route struct {
@@ -255,6 +258,12 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/files/change/cancel": {target: audit.TargetFiles, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: fi.changeCancel},
 		}},
+		"/api/v1/files/upload": {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: fi.prepareUpload},
+		}},
+		filesUploadPath: {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodPut: {access: needsSession, activity: true, content: true, handle: fi.upload},
+		}},
 		filesDownloadPath: {target: audit.TargetFiles, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: fi.download},
 		}},
@@ -270,7 +279,10 @@ func apiServe(a *authAPI, cfg config, routes map[string]route) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		if strings.HasPrefix(path, filesDownloadPath) {
-			path = filesDownloadPath // the one route with a variable part, the ticket
+			path = filesDownloadPath // a route with a variable part, the ticket
+		}
+		if strings.HasPrefix(path, filesUploadPath) {
+			path = filesUploadPath
 		}
 		rt, ok := routes[path]
 		if !ok {
@@ -302,7 +314,7 @@ func apiServe(a *authAPI, cfg config, routes map[string]route) http.Handler {
 				})
 				return
 			}
-			if !jsonContentType(r) {
+			if !jsonContentType(r) && !(ep.content && octetContentType(r)) {
 				writeError(w, r, http.StatusUnsupportedMediaType, apiError{
 					Code:     "unsupported_media_type",
 					Message:  "This endpoint only accepts JSON.",

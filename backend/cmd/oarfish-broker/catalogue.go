@@ -106,6 +106,7 @@ var catalogue = []catalogueOp{
 	{Name: opFilesTrashList, Version: 1, Class: classFilesWrite, Risk: riskLow, Proof: proofAdmin},
 	{Name: opFilesRestore, Version: 1, Class: classFilesWrite, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opFilesTrashEmpty, Version: 1, Class: classFilesWrite, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opFilesUpload, Version: 1, Class: classFilesWrite, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opHostnameSet, Version: 1, Class: classHostname, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opHostnameRevert, Version: 1, Class: classHostname, Risk: riskMedium, Proof: proofCore},
 	{Name: opHostnameConfirm, Version: 1, Class: classBroker, Risk: riskLow, Proof: proofCore},

@@ -289,6 +289,13 @@
       "proof": "admin"
     },
     {
+      "name": "files.upload",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
       "name": "system.hostname_set",
       "version": 1,
       "class": "hostname",

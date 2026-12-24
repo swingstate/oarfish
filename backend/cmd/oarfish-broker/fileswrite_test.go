@@ -118,3 +118,16 @@ func TestFilesWriteWorkerUnitKeepsTheSetuidCapabilityAndBindsReadWrite(t *testin
 		t.Error("the class has a network")
 	}
 }
+
+func TestFilesUploadCarriesTheSize(t *testing.T) {
+	r := newRig(t)
+	r.onRun = nil
+	if a := r.ask(t, writeLine(opFilesUpload, `"root":"home","path":"u","name":"a","size":1073741824,"replace":false`)); a.Code != codeAccepted {
+		t.Fatalf("%+v", a)
+	}
+	r = newRig(t)
+	r.onRun = nil
+	if a := r.ask(t, writeLine(opFilesUpload, `"root":"home","path":"u","name":"a","size":1073741825,"replace":false`)); a.Code != codeBadRequest {
+		t.Fatalf("too large: %+v", a)
+	}
+}

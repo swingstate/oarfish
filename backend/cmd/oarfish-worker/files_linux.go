@@ -458,6 +458,23 @@ func (s stream) Write(p []byte) (int, error) {
 	return n, nil
 }
 
+// Read takes the content of an upload; the end of the input is io.EOF.
+func (s stream) Read(p []byte) (int, error) {
+	for {
+		n, err := syscall.Read(int(s), p)
+		if errors.Is(err, syscall.EINTR) {
+			continue
+		}
+		if err != nil {
+			return 0, err
+		}
+		if n == 0 {
+			return 0, io.EOF
+		}
+		return n, nil
+	}
+}
+
 func (s stream) Close() error {
 	fd := int(s)
 	if syscall.Shutdown(fd, syscall.SHUT_WR) == nil &&

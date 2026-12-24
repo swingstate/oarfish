@@ -137,6 +137,7 @@ var opKeys = map[string][]string{
 	opFilesTrashList:  {"v", "op", "correlation_id", "grant", "root", "path"},
 	opFilesRestore:    {"v", "op", "correlation_id", "grant", "root", "path", "names"},
 	opFilesTrashEmpty: {"v", "op", "correlation_id", "grant", "root", "path"},
+	opFilesUpload:     {"v", "op", "correlation_id", "grant", "root", "path", "name", "size", "replace"},
 
 	// The device name (ADR 0014 A9): the new name, checked by the operation;
 	// revert and confirm take nothing.
@@ -254,6 +255,7 @@ type request struct {
 	DestPath     string
 	Replace      bool
 	Permanent    bool
+	Size         int
 	Expect       int
 	TrashPercent int
 	// Name: system.hostname_set, and the operations of storage that mount.
@@ -477,7 +479,7 @@ func decodeRequest(line []byte) (request, error) {
 		key  string
 		dst  *int
 		most int
-	}{{"expect", &r.Expect, 10_000}, {"trash_percent", &r.TrashPercent, 20}} {
+	}{{"expect", &r.Expect, 10_000}, {"trash_percent", &r.TrashPercent, 20}, {"size", &r.Size, 1 << 30}} {
 		if raw, has := m[f.key]; has {
 			var n *int
 			if json.Unmarshal(raw, &n) != nil || n == nil || *n < 0 || *n > f.most {
@@ -546,7 +548,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 		case "v", "op", "unit", "correlation_id", "grant", "password", "new_password",
 			"plugin", "capabilities", "action", "preflight", "plan", "operation",
 			"root", "path", "after", "hidden", "name",
-			"names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent",
+			"names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent", "size",
 			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "deploy":
 		default:
 			return nil, errMalformed

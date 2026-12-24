@@ -80,6 +80,7 @@ const (
 	actionTrashList  = "trash_list"
 	actionRestore    = "restore"
 	actionTrashEmpty = "trash_empty"
+	actionUpload     = "upload"
 )
 
 // changeResult is what an operation did.
@@ -113,6 +114,10 @@ type writer struct {
 	// other way, which needs a second drive.
 	renames func(src, dst *folder) bool
 	items   func([]trashEntry) // the trash list
+	// Of an upload: ready says that the checks passed and the content may
+	// come; body is where it comes from.
+	ready func() bool
+	body  io.Reader
 }
 
 func newWriter(h *hostFiles, ident ownerIdentity) *writer {
@@ -515,6 +520,8 @@ func (w *writer) change(root, path string, c changeWork) (string, changeResult) 
 		return w.restore(root, path, c.Names)
 	case actionTrashEmpty:
 		return w.trashEmpty(root, path)
+	case actionUpload:
+		return w.upload(root, path, c)
 	}
 	return fail(filesPathInvalid)
 }
@@ -1394,7 +1401,12 @@ func filesWriteRequest(req request, open func() (io.WriteCloser, error)) string 
 	}
 	c := *req.Change
 	c.Action = action
-	if writeJSONFrame(out, frameHeader, streamHeader{V: 1, CorrelationID: req.CorrelationID, Op: req.Op, Code: "success"}) != nil {
+	// An upload answers its header only after its checks.
+	header := func(code string) bool {
+		return writeJSONFrame(out, frameHeader, streamHeader{V: 1, CorrelationID: req.CorrelationID, Op: req.Op, Code: code}) == nil
+	}
+	answered := action != actionUpload
+	if answered && !header("success") {
 		return filesClientGone
 	}
 	w := newWriter(productionFiles().(*hostFiles), dropToOwner{})
@@ -1428,7 +1440,19 @@ func filesWriteRequest(req request, open func() (io.WriteCloser, error)) string 
 			gone = true
 		}
 	}
+	if action == actionUpload {
+		in, ok := out.(io.Reader)
+		if !ok {
+			return refuse(filesWriteFailed)
+		}
+		w.body = in
+		w.ready = func() bool { answered = true; return header("success") }
+		w.cancelled = func() bool { return gone } // the end of the input is not an end of the work
+	}
 	code, res := w.change(req.Root, req.Path, c)
+	if !answered {
+		return refuse(code)
+	}
 	if gone {
 		return filesClientGone
 	}

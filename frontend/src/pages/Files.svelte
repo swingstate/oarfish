@@ -5,7 +5,7 @@
   import PageHeader from '../components/PageHeader.svelte';
   import Switch from '../components/Switch.svelte';
   import { onDestroy } from 'svelte';
-  import { cancelChange, fetchChange, fetchText, filesErrorText, joinPath, rootDir, sendChange, startDownload, type ChangeBody, type ChangeState, type FileEntry, type TrashItem } from '../lib/files.svelte';
+  import { cancelChange, fetchChange, fetchText, filesErrorText, joinPath, rootDir, sendChange, startDownload, type ChangeBody, type ChangeState, type FileEntry, type TrashItem, prepareUpload, sendUpload } from '../lib/files.svelte';
   import { formatBytes } from '../lib/format';
   import { fmt, t } from '../lib/i18n';
   import { ensureAdmin } from '../lib/admin.svelte';
@@ -69,6 +69,111 @@
   onDestroy(() => clearTimeout(poller));
 
   const mayChange = $derived(adminIsOpen());
+
+  // ---- upload (A3.6) ----------------------------------------------------------
+  let uploading = $state<{ name: string; index: number; count: number; bytes: number; size: number } | null>(null);
+  /** A name that is taken: the upload waits for the answer. */
+  let ask = $state<{ name: string; answer: (a: 'replace' | 'skip' | 'stop') => void } | null>(null);
+  let chooser: HTMLInputElement | undefined = $state();
+  let abort: AbortController | undefined;
+  onDestroy(() => {
+    abort?.abort();
+    ask?.answer('stop');
+  });
+  const busy = $derived(!!running || !!uploading);
+
+  function question(name: string): Promise<'replace' | 'skip' | 'stop'> {
+    return new Promise((resolve) => {
+      ask = {
+        name,
+        answer: (a) => {
+          ask = null;
+          resolve(a);
+        },
+      };
+    });
+  }
+
+  /** One file after the other into the folder of a pane. */
+  async function upload(files: File[], pane: 0 | 1): Promise<void> {
+    notice = null;
+    const to = paneRefs[pane]!.where();
+    if (files.length === 0 || busy || job) return;
+    if (to.root === null || to.path === '') {
+      notice = t.filesUploadNoPlace;
+      return;
+    }
+    if (!(await ensureAdmin())) return;
+    const root = to.root;
+    let done = 0;
+    let failed: string | null = null;
+    abort = new AbortController();
+    const signal = abort.signal;
+    for (const [index, file] of files.entries()) {
+      uploading = { name: file.name, index: index + 1, count: files.length, bytes: 0, size: file.size };
+      const body = { root, path: to.path, name: file.name, size: file.size, replace: false };
+      let ticket = await prepareUpload(body);
+      if (!ticket.ok && ticket.code === 'files_exists') {
+        const a = await question(file.name);
+        if (a === 'stop') break;
+        if (a === 'skip') continue;
+        ticket = await prepareUpload({ ...body, replace: true });
+      }
+      if (signal.aborted) break;
+      if (!ticket.ok) {
+        failed = file.name + ': ' + filesErrorText(ticket.code, ticket.retryAfter);
+        break;
+      }
+      const id = ticket.value.id;
+      const look = setInterval(async () => {
+        const s = await fetchChange(id);
+        if (s.ok && uploading?.name === file.name && s.value.state === 'running') uploading.bytes = s.value.bytes;
+      }, 700);
+      const sent = await sendUpload(ticket.value.ticket, file, signal);
+      clearInterval(look);
+      if (!sent.ok) {
+        if (sent.code !== 'files_cancelled') failed = file.name + ': ' + filesErrorText(sent.code, sent.retryAfter);
+        break;
+      }
+      done++;
+    }
+    uploading = null;
+    notice = failed ?? (signal.aborted ? t.filesStopped : fmt('filesUploaded', { n: String(done) }));
+    void paneRefs[0]?.reload();
+    void paneRefs[1]?.reload();
+  }
+
+  function chosen(): void {
+    const files = [...(chooser?.files ?? [])];
+    if (chooser) chooser.value = '';
+    void upload(files, active);
+  }
+
+  // ---- drag and drop (A3.7) ---------------------------------------------------
+  let dragFrom: 0 | 1 | null = null;
+
+  function dragOver(event: DragEvent, pane: 0 | 1): void {
+    if (!mayChange || busy || job) return;
+    const types = event.dataTransfer?.types ?? [];
+    if ((dragFrom !== null && dragFrom !== pane) || (dragFrom === null && types.includes('Files'))) event.preventDefault();
+  }
+
+  /** Nothing happens on the drop alone: the dialog of the keys follows. */
+  function drop(event: DragEvent, pane: 0 | 1): void {
+    if (!mayChange || busy || job) return;
+    event.preventDefault();
+    if (dragFrom !== null) {
+      if (dragFrom === pane) return;
+      active = dragFrom;
+      dragFrom = null;
+      begin(event.shiftKey ? 'move' : 'copy');
+      return;
+    }
+    // A folder cannot be uploaded; only files come along.
+    const items = [...(event.dataTransfer?.items ?? [])];
+    const files = [...(event.dataTransfer?.files ?? [])].filter((_, i) => !items[i]?.webkitGetAsEntry?.()?.isDirectory);
+    void upload(files, pane);
+  }
 
   async function unlock(): Promise<void> {
     await ensureAdmin();
@@ -222,7 +327,7 @@
 
   /** The function keys work where the cursor is in a pane. */
   function onKeys(event: KeyboardEvent): void {
-    if (!mayChange || job || running || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!mayChange || job || busy || event.altKey || event.ctrlKey || event.metaKey) return;
     if (!(event.target instanceof HTMLElement) || !event.target.closest('[role="grid"]')) return;
     const kinds: Record<string, Kind> = { F2: 'rename', F5: 'copy', F6: 'move', F7: 'new', F8: 'delete' };
     const kind = kinds[event.key];
@@ -264,12 +369,14 @@
 <div class="files" data-testid="files-page">
   <div class="tools" role="toolbar" aria-label={t.filesToolbar}>
     {#if mayChange}
-      <button type="button" data-testid="fn-new" onclick={() => begin('new')} disabled={!!running}><kbd>F7</kbd> {t.filesFnNew}</button>
-      <button type="button" data-testid="fn-rename" onclick={() => begin('rename')} disabled={!!running}><kbd>F2</kbd> {t.filesFnRename}</button>
-      <button type="button" data-testid="fn-copy" onclick={() => begin('copy')} disabled={!!running}><kbd>F5</kbd> {t.filesFnCopy}</button>
-      <button type="button" data-testid="fn-move" onclick={() => begin('move')} disabled={!!running}><kbd>F6</kbd> {t.filesFnMove}</button>
-      <button type="button" data-testid="fn-delete" onclick={() => begin('delete')} disabled={!!running}><kbd>F8</kbd> {t.filesFnDelete}</button>
-      <button type="button" data-testid="fn-trash" onclick={() => void openTrash()} disabled={!!running}>{t.filesTrash}</button>
+      <button type="button" data-testid="fn-new" onclick={() => begin('new')} disabled={busy}><kbd>F7</kbd> {t.filesFnNew}</button>
+      <button type="button" data-testid="fn-rename" onclick={() => begin('rename')} disabled={busy}><kbd>F2</kbd> {t.filesFnRename}</button>
+      <button type="button" data-testid="fn-copy" onclick={() => begin('copy')} disabled={busy}><kbd>F5</kbd> {t.filesFnCopy}</button>
+      <button type="button" data-testid="fn-move" onclick={() => begin('move')} disabled={busy}><kbd>F6</kbd> {t.filesFnMove}</button>
+      <button type="button" data-testid="fn-delete" onclick={() => begin('delete')} disabled={busy}><kbd>F8</kbd> {t.filesFnDelete}</button>
+      <button type="button" data-testid="fn-upload" onclick={() => chooser?.click()} disabled={busy}>{t.filesUpload}</button>
+      <input type="file" multiple hidden bind:this={chooser} onchange={chosen} data-testid="files-chooser" />
+      <button type="button" data-testid="fn-trash" onclick={() => void openTrash()} disabled={busy}>{t.filesTrash}</button>
     {:else}
       <button type="button" data-testid="unlock" onclick={() => void unlock()}>{t.filesUnlock}</button>
       <span class="hint">{t.filesReadOnlyHint}</span>
@@ -283,6 +390,13 @@
       <button type="button" onclick={() => void stop()}>{t.filesStop}</button>
     </div>
   {/if}
+  {#if uploading}
+    <div class="run" role="status" data-testid="files-uploading">
+      <progress max={Math.max(1, uploading.size)} value={uploading.bytes} aria-label={t.filesUpload}></progress>
+      <span>{fmt('filesUploading', { name: uploading.name, i: String(uploading.index), n: String(uploading.count) })}</span>
+      <button type="button" onclick={() => abort?.abort()}>{t.filesStop}</button>
+    </div>
+  {/if}
   <div class="bar">
     <div class="choice" role="group" aria-label={t.filesPaneChoice}>
       {#each panes as p (p)}
@@ -293,8 +407,9 @@
   </div>
   <div class="panes">
     {#each panes as p (p)}
-      <div class="slot" class:away={active !== p}>
-        <FilePane bind:this={paneRefs[p]} pane={p} active={active === p} {hidden} onactive={() => (active = p)} onview={(root, path, e) => void view(root, path, e)} onplace={(l) => (labels[p] = l)} />
+      <!-- svelte-ignore a11y_no_static_element_interactions (dropping is a second way; the buttons do the same) -->
+      <div class="slot" class:away={active !== p} data-testid="slot-{p + 1}" ondragover={(e) => dragOver(e, p)} ondrop={(e) => drop(e, p)}>
+        <FilePane bind:this={paneRefs[p]} pane={p} active={active === p} {hidden} onactive={() => (active = p)} onview={(root, path, e) => void view(root, path, e)} onplace={(l) => (labels[p] = l)} drag={mayChange && !busy ? (on) => (dragFrom = on ? p : null) : undefined} />
       </div>
     {/each}
   </div>
@@ -367,6 +482,18 @@
         <button type="button" class="danger" data-testid="trash-clear" onclick={() => (b.sure ? void changeTrash({ op: 'trash_empty', root: b.root, path: b.path }) : (b.sure = true))}>{b.sure ? t.filesDlgPermanentBtn : t.filesTrashClear}</button>
         <button type="button" class="primary" data-testid="trash-restore" disabled={b.chosen.length === 0 || b.chosen.length > 64} onclick={() => void changeTrash({ op: 'restore', root: b.root, path: b.path, names: [...b.chosen] })}>{t.filesTrashRestore}</button>
       {/if}
+    </div>
+  </Dialog>
+{/if}
+
+{#if ask}
+  {@const q = ask}
+  <Dialog id="files-taken" title={t.filesUpload} onclose={() => q.answer('stop')}>
+    <p role="alert">{fmt('filesDlgTaken', { name: q.name })}</p>
+    <div class="actions">
+      <button type="button" onclick={() => q.answer('stop')}>{t.filesDlgCancel}</button>
+      <button type="button" onclick={() => q.answer('skip')}>{t.filesSkip}</button>
+      <button type="button" class="primary" onclick={() => q.answer('replace')}>{t.filesDlgReplace}</button>
     </div>
   </Dialog>
 {/if}

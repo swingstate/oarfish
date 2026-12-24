@@ -6,7 +6,7 @@ import (
 	"slices"
 )
 
-// The writing side of Files (ADR 0017 A3; F3): nine operations of the class
+// The writing side of Files (ADR 0017 A3; F3): ten operations of the class
 // files-write. The administration mode is their proof (a grant), except
 // files.count, which changes nothing. The broker checks the form, the root, the
 // grant and the rate, starts the worker and answers accepted without waiting:
@@ -27,6 +27,7 @@ const (
 	opFilesTrashList  = "files.trash_list"
 	opFilesRestore    = "files.restore"
 	opFilesTrashEmpty = "files.trash_empty"
+	opFilesUpload     = "files.upload"
 
 	// maxChangeNames: the names of one selection. The whole request still has
 	// to fit its 4 KiB.
@@ -35,7 +36,7 @@ const (
 
 // filesWriteRate is how many of an operation are accepted per rateWindow.
 var filesWriteRate = map[string]int{opFilesMkdir: 30, opFilesRename: 30, opFilesMove: 12, opFilesCopy: 12, opFilesDelete: 12, opFilesCount: 60,
-	opFilesTrashList: 60, opFilesRestore: 12, opFilesTrashEmpty: 6}
+	opFilesTrashList: 60, opFilesRestore: 12, opFilesTrashEmpty: 6, opFilesUpload: 120}
 
 func isFilesWriteOp(op string) bool { _, ok := filesWriteRate[op]; return ok }
 
@@ -50,12 +51,13 @@ type changeWork struct {
 	Expect       int      `json:"expect,omitempty"`
 	TrashPercent int      `json:"trash_percent,omitempty"`
 	Permanent    bool     `json:"permanent,omitempty"`
+	Size         int      `json:"size,omitempty"`
 }
 
 // withNames: the operations that carry a selection, and how many names they take.
 func namesFit(op string, n int) bool {
 	switch op {
-	case opFilesMkdir, opFilesTrashList, opFilesTrashEmpty:
+	case opFilesMkdir, opFilesTrashList, opFilesTrashEmpty, opFilesUpload:
 		return n == 0
 	case opFilesRename:
 		return n == 1
@@ -92,7 +94,7 @@ func (b *broker) filesWriteOp(c Caller, req request) answer {
 		return refuse(codeFilesPathInvalid)
 	case !namesFit(req.Op, len(req.Names)), slices.ContainsFunc(req.Names, func(n string) bool { return !validElement(n) }):
 		return refuse(codeFilesPathInvalid)
-	case req.Op == opFilesMkdir && !validElement(req.Name), req.Op == opFilesRename && !validElement(req.NewName):
+	case (req.Op == opFilesMkdir || req.Op == opFilesUpload) && !validElement(req.Name), req.Op == opFilesRename && !validElement(req.NewName):
 		return refuse(codeFilesPathInvalid)
 	case !dest && (req.DestRoot != "" || req.DestPath != ""), req.Op != opFilesDelete && (req.Permanent || req.TrashPercent != 0),
 		req.Op == opFilesCount && req.Expect != 0:
@@ -123,7 +125,7 @@ func (b *broker) filesWriteOp(c Caller, req request) answer {
 	b.dropFiles(class.name)
 	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Root: req.Root, Path: req.Path,
 		Change: &changeWork{Names: req.Names, Name: req.Name, NewName: req.NewName, DestRoot: req.DestRoot, DestPath: req.DestPath,
-			Replace: req.Replace, Expect: req.Expect, TrashPercent: req.TrashPercent, Permanent: req.Permanent}}
+			Replace: req.Replace, Expect: req.Expect, TrashPercent: req.TrashPercent, Permanent: req.Permanent, Size: req.Size}}
 	switch err := b.writeRequest(wr); {
 	case errors.Is(err, errExists):
 		return refuse(codeBadRequest)

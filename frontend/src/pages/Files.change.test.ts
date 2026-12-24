@@ -124,3 +124,39 @@ describe('files page, trash and replace', () => {
     await vi.waitFor(() => expect(changes().at(-1)).toEqual({ op: 'trash_empty', root: 'home', path: 'demo' }));
   });
 });
+
+describe('files page, upload and drag', () => {
+  const uploads = () => calls.filter((c) => c.path.startsWith('/api/v1/files/upload')).map((c) => [c.path, c.body.name, c.body.replace]);
+  const choose = async (name: string) => {
+    const input = screen.getByTestId('files-chooser') as HTMLInputElement;
+    Object.defineProperty(input, 'files', { value: [new File(['abc'], name)], configurable: true });
+    await fireEvent.change(input);
+  };
+
+  it('asks before it replaces, then sends the content to the ticket', async () => {
+    adoptAdmin({ open: true, remaining_seconds: 600 });
+    render(Files);
+    await openDemo();
+    await choose('da.txt');
+    await vi.waitFor(() => screen.getByText(fmt('filesDlgTaken', { name: 'da.txt' })));
+    expect(uploads()).toHaveLength(1);
+    await fireEvent.click(screen.getByRole('button', { name: t.filesDlgReplace }));
+    await vi.waitFor(() => expect(screen.getByTestId('files-notice').textContent).toBe(fmt('filesUploaded', { n: '1' })));
+    expect(uploads()).toEqual([
+      ['/api/v1/files/upload', 'da.txt', false],
+      ['/api/v1/files/upload', 'da.txt', true],
+      ['/api/v1/files/upload/' + 'f'.repeat(32), undefined, undefined],
+    ]);
+  });
+
+  it('opens the dialog of the copy when entries are dropped on the other pane, and does nothing alone', async () => {
+    adoptAdmin({ open: true, remaining_seconds: 600 });
+    render(Files);
+    await openDemo();
+    const from = (await row(1, 'notizen.md')).closest('[role="row"]')!;
+    await fireEvent.dragStart(from);
+    await fireEvent.drop(screen.getByTestId('slot-2'));
+    await vi.waitFor(() => screen.getByTestId('files-counted'));
+    expect(calls.filter((c) => c.path === '/api/v1/files/change').map((c) => c.body.op)).toEqual(['count']);
+  });
+});

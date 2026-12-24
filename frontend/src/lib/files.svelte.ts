@@ -5,7 +5,7 @@
 import { waitText } from './authErrors';
 import { formatDateTime } from './format';
 import { has, msg, t } from './i18n';
-import { handleUnauthorized, postJSON, request, type SendResult } from './session';
+import { handleUnauthorized, postJSON, request, type SendResult, putContent } from './session';
 
 export type EntryKind = 'directory' | 'file' | 'link' | 'other';
 
@@ -249,4 +249,18 @@ export async function fetchChange(id: string, fetchFn: typeof fetch = fetch): Pr
 /** Ends a running change; what was done stays. */
 export async function cancelChange(id: string, fetchFn: typeof fetch = fetch): Promise<void> {
   await postJSON('/api/v1/files/change/cancel', { id }, fetchFn, 30000);
+}
+
+/** The first step of an upload: the hardware checks and answers a ticket. */
+export async function prepareUpload(body: { root: string; path: string; name: string; size: number; replace: boolean }, fetchFn: typeof fetch = fetch): Promise<Answer<{ ticket: string; id: string }>> {
+  const r = await postJSON('/api/v1/files/upload', body, fetchFn, 30000);
+  if (!r.ok) return r;
+  const b = r.body;
+  return isObj(b) && typeof b.ticket === 'string' && /^[0-9a-f]{32}$/.test(b.ticket) && typeof b.id === 'string' ? { ok: true, value: { ticket: b.ticket, id: b.id } } : shape;
+}
+
+/** The second step: the content. */
+export async function sendUpload(ticket: string, content: Blob, signal: AbortSignal, fetchFn: typeof fetch = fetch): Promise<{ ok: true } | { ok: false; code: string; retryAfter: number | null }> {
+  const r = await putContent('/api/v1/files/upload/' + ticket, content, signal, fetchFn);
+  return r.ok ? { ok: true } : r;
 }
