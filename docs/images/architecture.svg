@@ -49,6 +49,8 @@
 <text x="515.6" y="621" font-size="15" fill="#1b3347" font-weight="500" text-anchor="middle" >Tailscale</text>
 <rect x="579.2" y="600" width="116.0" height="32" rx="9" fill="#ecf1f5" />
 <text x="637.2" y="621" font-size="15" fill="#1b3347" font-weight="500" text-anchor="middle" >Containers</text>
+<rect x="705.2" y="600" width="80.80000000000001" height="32" rx="9" fill="#ecf1f5" />
+<text x="745.6" y="621" font-size="15" fill="#1b3347" font-weight="500" text-anchor="middle" >Backup</text>
 <text x="798" y="579" font-size="14" fill="#485e70" font-weight="400" text-anchor="end" >own processes</text>
 <rect x="948" y="200" width="540" height="130" rx="18" fill="#fff" stroke="#dfe5eb" stroke-width="1.5" filter="url(#s)"/>
 <rect x="970" y="220" width="44" height="44" rx="12" fill="#eafbfa" />

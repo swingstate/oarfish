@@ -1,70 +1,69 @@
 # Oarfish
 
-Oarfish is a web interface for managing a small ARM Linux computer, such as a Raspberry Pi: watch it, manage its services, drives and network access, and update it, without opening a shell for everyday administration. It is written for people who run a home server or a small appliance and do not want to administer it on the command line.
+Run your own small server from the browser.
 
-It is one Go program with the web interface built in. The hardware needs no Node.js, Python, database, Git or container runtime to run it.
+Oarfish is web-based management for self-hosting on ARM single-board computers. You install it once, and from then on you do everything in the web interface: add apps, set up drives, manage files, keep an eye on the hardware, update. No terminal needed for daily use.
 
-**Status: alpha.** The newest release is [v0.1.0-alpha.30](https://github.com/swingstate/oarfish/releases/tag/v0.1.0-alpha.30) (prerelease). It has been tried on a Raspberry Pi Zero 2 W with Raspberry Pi OS Lite 64-bit, and partly on a Raspberry Pi 5 with Ubuntu Server. No combination of hardware and operating system counts as **Verified** yet ([rules](docs/VERIFIED.md)). Expect defects and changes, and do not rely on it for data you cannot lose.
+![The Apps page with three running apps](docs/images/apps.png)
+
+## Key features
+
+- **Apps with a click.** Excalidraw, Syncthing, Uptime Kuma and Safebucket are ready to add. Each app is updated on its own, and a mark shows where it has been tested. You can also run your own containers from any image, including images from a private registry.
+- **Drives and RAID.** Mount and format drives, or mirror two of them as a RAID 1. The system drive is never offered for formatting.
+- **A real file manager.** Two panes, upload, copy, move, a trash, a text editor, archives, and network shares (SMB and NFS).
+- **Backup and restore.** Save your settings into one encrypted file and bring them back, also on new hardware. App data and your own files are not part of it.
+- **Safe updates.** Oarfish updates itself. It checks the signature first and goes back to the previous version if the new one does not start properly.
+- **Remote access.** Add Tailscale and reach your hardware from anywhere, without opening a port on your router.
 
 ![Dashboard with CPU, memory, storage, network and hardware](docs/images/dashboard.png)
 
-![Storage page with a RAID 1 array, a USB stick and the boot medium](docs/images/storage.png)
+## Also in the box
 
-![Files page with two panes](docs/images/files.png)
+- Live view of CPU, memory, temperature, storage and network, with alerts.
+- Start, stop and restart services. Reboot or shut down.
+- See your network connections and give the hardware a new name.
+- One administrator account. Changes ask for the password again and are written to a log.
+- HTTPS in your home network. English and German, light and dark.
 
-*Screenshots of the alpha.30 interface with made-up demo data.*
+![The file manager with two panes](docs/images/files.png)
 
-## What it can do (released in alpha.30)
+![The Storage page with a RAID 1, a USB stick and the SD card](docs/images/storage.png)
 
-- **Dashboard:** live CPU, memory, temperature, storage and network values, with alerts.
-- **Hardware:** detected board, operating system and capabilities. The name of the hardware can be changed.
-- **Services and power:** list systemd services; start, stop and restart them; reboot and shut down.
-- **Storage:** show, mount and format drives, and build a RAID 1 from two drives. The system drive is never offered for formatting.
-- **Files:** browse, view text files and download, in two panes. Read-only.
-- **Network:** interfaces, addresses, Wi-Fi signal, gateway and DNS servers.
-- **Updates:** update Oarfish from the interface. The signature is checked, the new version is health-checked, and a failed update is rolled back.
-- **Access:** one local administrator account, a second password prompt for changes (administration mode), an audit log, and HTTPS in the home network.
-- **Optional plugins:** Tailscale (install, sign in, reach Oarfish through your tailnet) and Containers (install Podman; list, start, stop and restart containers).
-- German and English, light and dark.
+## Hardware
 
-## On `main`, not released yet
+Oarfish is developed on the Raspberry Pi Zero 2 W and the Raspberry Pi 5, with Raspberry Pi OS and Ubuntu Server. Support for Radxa boards with Rockchip chips is coming.
 
-- Changing files: create, rename, move, copy, delete with a trash, upload, edit text, archives, permissions.
-- Network shares (SMB, NFS).
-- Installing apps as containers: Excalidraw, Uptime Kuma, Syncthing.
-- A larger account page and live CPU and memory per service.
-
-## Planned
-
-More apps, backup and restore, two-factor login, operating system updates from the interface, Docker support, and later an optional read-only assistant. The order is in [`docs/ROADMAP.md`](docs/ROADMAP.md).
-
-## What it is not
-
-- Not an operating system or a distribution. It is installed on an existing Linux.
-- Not a web terminal. There is no shell or generic command execution, neither for the user nor for plugins.
-- Not a cloud service. There is no Oarfish account online and the installer sends no telemetry. Releases are downloaded from GitHub.
-- Not a multi-user system. There is one administrator.
-- Not for 32-bit ARM or x86. Releases are built for Linux ARM64 only.
-- Not finished. See the status above.
-
-## Architecture
-
-![Architecture: a browser talks to the unprivileged oarfish service on the hardware; the service uses plugins, a root update helper and a root privilege broker, and pulls signed releases from GitHub](docs/images/architecture.svg)
-
-The browser connects over HTTPS in the local network, or over HTTP on `127.0.0.1`, on port 8484. The service that answers it runs without root. Anything that needs root goes through a broker that accepts only a fixed set of operations with checked arguments. Updates are pulled by the hardware itself; nothing connects to it from GitHub. Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the decision records in [`docs/adr/`](docs/adr/).
+It is a single program. You do not need Node.js, Python, a database or Git on the hardware.
 
 ## Install
 
-You need 64-bit ARM Linux with systemd, OpenSSL 3 or newer and root access.
+You need a 64-bit ARM Linux with systemd and OpenSSL 3, and root access. This fetches the installer of the newest release and runs it:
 
 ```bash
-curl -fsSLO https://github.com/swingstate/oarfish/releases/download/v0.1.0-alpha.30/install.sh
-less install.sh                  # read it first
-sudo sh install.sh --dry-run     # changes nothing
+TAG=$(curl -fsSL https://api.github.com/repos/swingstate/oarfish/releases | awk -F'"' '/"tag_name"/ && !t {t=$4} END {print t}')
+curl -fsSLO "https://github.com/swingstate/oarfish/releases/download/$TAG/install.sh"
 sudo sh install.sh
 ```
 
-The installer verifies the release signatures before it installs anything. It prints the addresses, the certificate fingerprint and a one-time setup link. A first installation serves HTTPS on port 8484 in the local network with a self-signed certificate; `--loopback-only` limits it to `127.0.0.1`. Full instructions, uninstall and troubleshooting: [`docs/INSTALL.md`](docs/INSTALL.md).
+The installer checks the release signatures before it changes anything. At the end it shows the address and a one-time link to create your account. More in [`docs/INSTALL.md`](docs/INSTALL.md), including how to uninstall.
+
+## Good to know
+
+Oarfish is still in alpha. Things change quickly and can break, so keep a copy of anything you cannot afford to lose.
+
+It is **not**:
+
+- an operating system. It runs on the Linux you already have.
+- a web terminal. Nobody gets a shell through it, plugins included.
+- a cloud service. There is no online account and no telemetry from the installer.
+- made for teams. There is one administrator.
+- built for 32-bit ARM or x86.
+
+## How it works
+
+![Architecture: a browser talks to the unprivileged oarfish service on the hardware; the service uses plugins, a root update helper and a root privilege broker, and pulls signed releases from GitHub](docs/images/architecture.svg)
+
+The part that talks to your browser runs without root. Whatever needs root goes through a small broker that only knows a fixed list of operations. Updates are pulled by your hardware; nothing reaches in from outside. Details are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/adr/`](docs/adr/).
 
 ## Development
 
