@@ -3,6 +3,7 @@ package brokerclient
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"slices"
 	"time"
 )
@@ -15,6 +16,7 @@ const (
 	CodeContainerGone Code = "container_gone"
 	CodeNoMemoryLimit Code = "memory_limit_unavailable"
 	CodeImageDownload Code = "image_download_failed"
+	CodeAppFolder     Code = "app_folder_unusable"
 
 	containersDeadline = 60 * time.Second
 	maxContainerRows   = 64
@@ -27,7 +29,7 @@ var ContainerEngines = []string{"podman", "docker"}
 // ContainerSteps is the closed list of steps on a container.
 var ContainerSteps = []string{"start", "stop", "restart"}
 
-var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload}, PackageCodes...))
+var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload, CodeAppFolder}, PackageCodes...))
 
 // Container is one container of an engine. Name and image are untrusted text.
 type Container struct {
@@ -68,11 +70,13 @@ type Deploy struct {
 	Port      int    `json:"port"`
 	LogMB     int    `json:"log_mb"`
 	MinFreeGB int    `json:"min_free_gb"`
+	// Place: where the app's data goes, "" the system card or a volume name.
+	Place string `json:"place,omitempty"`
 }
 
 // DeployTemplates, the ports and the limits the broker accepts.
 var (
-	DeployTemplates = []string{"excalidraw", "uptime-kuma"}
+	DeployTemplates = []string{"excalidraw", "syncthing", "uptime-kuma"}
 	DeployLogMB     = []int{1, 5, 10, 50}
 	DeployMinFreeGB = []int{1, 2, 5, 10}
 )
@@ -86,8 +90,13 @@ const (
 // Valid: every value is one of its list.
 func (d Deploy) Valid() bool {
 	return slices.Contains(DeployTemplates, d.Template) && d.Port >= FirstDeployPort && d.Port <= LastDeployPort &&
-		slices.Contains(DeployLogMB, d.LogMB) && slices.Contains(DeployMinFreeGB, d.MinFreeGB)
+		slices.Contains(DeployLogMB, d.LogMB) && slices.Contains(DeployMinFreeGB, d.MinFreeGB) && (d.Place == "" || ValidPlace(d.Place))
 }
+
+// ValidPlace: a volume name of the storage (ADR 0018).
+func ValidPlace(s string) bool { return rePlace.MatchString(s) }
+
+var rePlace = regexp.MustCompile(`^[a-z][a-z0-9]{0,10}$`)
 
 // ContainerDeploy starts a deploy. CodeAccepted means that it runs; its steps
 // and its end are read with OperationStatus and cid.

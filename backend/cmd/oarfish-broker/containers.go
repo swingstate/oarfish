@@ -56,18 +56,19 @@ const (
 	codeContainerGone code = "container_gone"
 	codeNoMemoryLimit code = "memory_limit_unavailable"
 	codeImageDownload code = "image_download_failed"
+	codeAppFolder     code = "app_folder_unusable"
 )
 
 // containersRefusals are the refusals a worker may give for these operations.
 var containersRefusals = []code{codeEngineMissing, codeEngineOutput, codeEngineFailed, codeContainerGone, codeHostChanged}
 
 // deployRefusals are the further refusals of a deploy.
-var deployRefusals = []code{codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload}
+var deployRefusals = []code{codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder}
 
 // The closed lists of a choice; the worker holds the same ones and the
 // templates themselves.
 var (
-	deployTemplates = []string{"excalidraw", "uptime-kuma"}
+	deployTemplates = []string{"excalidraw", "syncthing", "uptime-kuma"}
 	deployLogMB     = []int{1, 5, 10, 50}
 	deployMinFreeGB = []int{1, 2, 5, 10}
 )
@@ -83,18 +84,24 @@ type deployChoice struct {
 	Port      int    `json:"port"`
 	LogMB     int    `json:"log_mb"`
 	MinFreeGB int    `json:"min_free_gb"`
+	Place     string `json:"place,omitempty"`
 }
 
-// decodeDeploy takes exactly the four members with values of the lists.
+// decodeDeploy takes the four members with values of the lists, and the place
+// of the data when it is not the system card.
 func decodeDeploy(raw []byte) (*deployChoice, bool) {
-	m, err := strictMembers(raw, []string{"template", "port", "log_mb", "min_free_gb"})
+	m, err := strictMembers(raw, []string{"template", "port", "log_mb", "min_free_gb", "place"})
 	var c deployChoice
-	if err != nil || len(m) != 4 || json.Unmarshal(raw, &c) != nil {
+	if err != nil || json.Unmarshal(raw, &c) != nil {
 		return nil, false
 	}
 	return &c, slices.Contains(deployTemplates, c.Template) && c.Port >= firstDeployPort && c.Port <= lastDeployPort &&
-		slices.Contains(deployLogMB, c.LogMB) && slices.Contains(deployMinFreeGB, c.MinFreeGB)
+		slices.Contains(deployLogMB, c.LogMB) && slices.Contains(deployMinFreeGB, c.MinFreeGB) &&
+		(c.Place == "" && len(m) == 4 || rePlace.MatchString(c.Place) && len(m) == 5)
 }
+
+// rePlace is a volume name of the storage (ADR 0018).
+var rePlace = regexp.MustCompile(`^[a-z][a-z0-9]{0,10}$`)
 
 var reContainerID = regexp.MustCompile(`^[0-9a-f]{64}$`)
 

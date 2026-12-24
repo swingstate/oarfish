@@ -2083,6 +2083,16 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsPortInUse` | Der Port ist belegt. Wähle einen anderen. | The port is in use. Choose another one. |
 | `appsExists` | Diese App gibt es schon. | This app is there already. |
 | `appsNoMatch` | Nichts passt zum Filter. | Nothing matches the filter. |
+| `appsPlace` | Speicherort für Apps | Place for apps |
+| `appsPlaceText` | Hier legen neue Apps ihre Daten ab. | New apps keep their data here. |
+| `appsPlaceDrive` | Laufwerk {name} ({size}) | Drive {name} ({size}) |
+| `appsPlaceSystem` | Systemkarte | System card |
+| `appsPlaceNoDrive` | Kein Laufwerk eingerichtet. Die Systemkarte hat wenig Platz und nutzt sich beim Schreiben ab. | No drive is set up. The system card has little room and wears with writing. |
+| `appsPlaceSetup` | Laufwerk einrichten | Set up a drive |
+| `appsPlaceSave` | Übernehmen | Use this |
+| `appsPlaceChange` | Ändern | Change |
+| `appsSyncthing` | Gleicht Ordner zwischen deinen Rechnern ab. Leg beim ersten Öffnen ein Passwort fest. | Keeps folders in step between your computers. Set a password when you first open it. |
+| `hostErr.app_folder_unusable` | Der Speicherort ist nicht nutzbar. Prüfe das Laufwerk oder wähle einen anderen. | The place cannot be used. Check the drive or choose another. |
 | `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn du es erlaubst. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
 | `cntUseButton` | Docker verwenden | Use Docker |
 | `cntUseText` | Oarfish darf die Container von Docker ansehen, starten, stoppen und neu starten. Es installiert, ändert und entfernt an Docker nichts. | Oarfish may see, start, stop and restart the containers of Docker. It installs, changes and removes nothing of Docker. |

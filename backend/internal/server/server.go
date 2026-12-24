@@ -42,6 +42,7 @@ type config struct {
 	settings      SettingsControl
 	plugins       PluginHost
 	objects       HostObjects
+	appPlace      AppPlace
 	files         FilesSource
 	filesTrash    func() int
 	filesTrashSet func(int) error
