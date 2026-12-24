@@ -47,7 +47,7 @@ func TestManifestOnlyReadsAndNamesTheEngine(t *testing.T) {
 	for _, c := range m.Capabilities {
 		caps = append(caps, c.ID)
 	}
-	if !slices.Equal(caps, []string{"host.read:containers", "package.install:podman", "package.remove:podman", "container.read", "container.control"}) || m.Sandbox != "none" ||
+	if !slices.Equal(caps, []string{"host.read:containers", "package.install:podman", "package.remove:podman", "container.read", "container.control", "container.deploy"}) || m.Sandbox != "none" ||
 		!slices.Equal(m.HostSoftware, []string{"podman"}) {
 		t.Fatalf("capabilities %v, sandbox %s, software %v", caps, m.Sandbox, m.HostSoftware)
 	}

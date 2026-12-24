@@ -120,6 +120,7 @@ var productCapabilities = []Capability{
 	// and restart. The core asks for both; no call of a plugin does.
 	{ID: "container.read", Read: true},
 	{ID: "container.control", Privileged: true},
+	{ID: "container.deploy", Privileged: true},
 }
 
 // productPackages is the package table: the one package of G9.2 (ADR 0016

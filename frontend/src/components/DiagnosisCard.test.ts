@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
-import HostCard from './HostCard.svelte';
+import DiagnosisCard from './DiagnosisCard.svelte';
 import { hostFixture } from '../lib/host.fixtures';
 import { fetchHost, hostRows } from '../lib/host';
 import { de, en, t } from '../lib/i18n';
@@ -18,32 +18,36 @@ function stubHost(...answers: (unknown | Error)[]) {
   return fetchFn;
 }
 
+const show = () => render(DiagnosisCard, { capabilities: [], matchedBy: 'device_tree' });
+
 const value = (kind: string) => screen.getByTestId('host-' + kind).textContent?.replace(/\s+/g, ' ').trim();
 
-describe('Host card', () => {
+describe('Diagnosis card', () => {
   it('shows a loading state, then the facts in plain words', async () => {
     stubHost(hostFixture);
-    render(HostCard);
+    show();
     expect(screen.getByRole('status').textContent).toBe(t.hostLoading);
     expect(await screen.findByText('Netzwerkverwaltung')).toBeTruthy();
-    expect(screen.getByRole('region', { name: t.hostHeading })).toBeTruthy();
+    expect(screen.getByRole('region', { name: t.diagHeading })).toBeTruthy();
     expect(value('network_backend')).toBe('NetworkManager (aktiv)');
     expect(value('resolver')).toBe('systemd-resolved (lokaler Zwischenspeicher)');
     expect(value('firewall_backend')).toBe('nftables (nicht aktiv)');
     expect(value('route')).toBe('IPv4 über wlan0, IPv6: keine');
     expect(value('interface')).toBe('wg0 (WireGuard)');
     expect(value('kernel_feature')).toBe('Tunnel (TUN), nftables');
-    expect(value('listener')).toBe('3 offen');
     expect(value('container_engine')).toBe(t.hostNone);
     // A kind that could not be read says so; it is never "none".
     expect(value('manager')).toBe(t.hostUnknown);
     // With an empty software table, services and packages are not rows.
     expect(screen.queryByTestId('host-unit')).toBeNull();
     expect(screen.queryByTestId('host-package')).toBeNull();
-    // The ports are in a disclosure, one line each.
-    const details = screen.getByText(t.hostPortsDetails).closest('details')!;
-    const items = within(details).getAllByRole('listitem').map((li) => li.textContent);
-    expect(items).toEqual(['22/TCP: alle Adressen, System', '8484/TCP: nur diese Hardware, Oarfish', '5353/UDP: alle Adressen, anderes Programm']);
+    // The ports are a table, one row each.
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(rows.map((r) => [...r.querySelectorAll('td')].map((c) => c.textContent).join(' | '))).toEqual([
+      '22/TCP | alle Adressen | System',
+      '8484/TCP | nur diese Hardware | Oarfish',
+      '5353/UDP | alle Adressen | anderes Programm',
+    ]);
     // Read only: no button, no form, no input.
     expect(screen.queryAllByRole('button')).toHaveLength(0);
     expect(document.querySelector('form, input, select, textarea')).toBeNull();
@@ -51,7 +55,7 @@ describe('Host card', () => {
 
   it('shows an error with a way to load again', async () => {
     const fetchFn = stubHost(new TypeError('offline'), hostFixture);
-    render(HostCard);
+    show();
     expect((await screen.findByRole('alert')).textContent).toContain(t.hostError);
     await fireEvent.click(screen.getByRole('button', { name: t.hostReload }));
     expect(await screen.findByText('Netzwerkverwaltung')).toBeTruthy();
@@ -62,7 +66,7 @@ describe('Host card', () => {
     const inv = structuredClone(hostFixture);
     inv.kinds.find((k) => k.kind === 'listener')!.truncated = true;
     stubHost(inv);
-    render(HostCard);
+    show();
     expect(await screen.findByText(t.hostTruncated)).toBeTruthy();
   });
 
@@ -70,10 +74,10 @@ describe('Host card', () => {
     setLang('en');
     try {
       stubHost(hostFixture);
-      render(HostCard);
+      show();
       expect(await screen.findByText('Network management')).toBeTruthy();
       expect(value('route')).toBe('IPv4 through wlan0, IPv6: none');
-      expect(value('listener')).toBe('3 open');
+      expect(screen.getByTestId('diag-summary').textContent).toContain('Open ports: 3');
     } finally {
       setLang('de');
     }
@@ -81,6 +85,12 @@ describe('Host card', () => {
 });
 
 describe('host library', () => {
+  it('lists a port once when IPv4 and IPv6 both have it', () => {
+    const f = { ref: 'x', state: 'listening', port: 22, scope: 'all', owner: 'root' };
+    const rows = hostRows({ schema_version: 1, kinds: [{ kind: 'listener', status: 'ok', truncated: false, facts: [{ ...f, family: 'tcp4' }, { ...f, family: 'tcp6' }] }] });
+    expect(rows[0].ports).toHaveLength(1);
+  });
+
   it('refuses an answer of another shape', async () => {
     for (const body of [{}, { schema_version: 2, kinds: [] }, { schema_version: 1, kinds: [{ kind: 1 }] }, []]) {
       const r = await fetchHost(vi.fn().mockResolvedValue(new Response(JSON.stringify(body))));

@@ -23,7 +23,7 @@ func TestContainersOperations(t *testing.T) {
 	}
 	result := func(op, extra string) {
 		r.onRun = func(r *rig) {
-			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers","code":"success","catalogue_version":14,"worker_version":"worker-14"`+extra+"}\n")
+			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers","code":"success","catalogue_version":15,"worker_version":"worker-15"`+extra+"}\n")
 		}
 	}
 	result(opContainersList, `,"refusal":"none","containers":{"rows":[{"id":"`+id+`","name":"web","image":"x","state":"exited"}],"more":false}`)
@@ -58,7 +58,7 @@ func TestContainersOperations(t *testing.T) {
 	use := `{"v":1,"op":"containers.engine_use","correlation_id":"` + testCID + `","grant":"` + testGrant + `","plugin":"containers","engine":"docker","preflight":"` + foreignID + `"}`
 	root := func(op, extra string) {
 		r.onRun = func(r *rig) {
-			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers-root","code":"success","catalogue_version":14,"worker_version":"worker-14"`+extra+"}\n")
+			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers-root","code":"success","catalogue_version":15,"worker_version":"worker-15"`+extra+"}\n")
 		}
 	}
 	root(opContainersUse, `,"refusal":"none"`)
@@ -75,5 +75,44 @@ func TestContainersOperations(t *testing.T) {
 	r.o.dockerPrograms = []string{r.state}
 	if a := r.ask(t, docker); a.Code != codeSuccess {
 		t.Errorf("docker list: %+v", a)
+	}
+}
+
+// A deploy is accepted, followed with op.status and leaves the ledger alone;
+// a choice outside the closed lists is not read.
+func TestContainersDeploy(t *testing.T) {
+	r := newRig(t)
+	r.stopOK = true
+	r.installActive(t, "containers", "host.read:containers", "container.read", "container.control", "container.deploy")
+	writeFile(t, r.ledgerPath(), "", 0o600)
+	if err := r.writeLedger([]ledgerEntry{{Kind: packageKind, Ref: podmanRef, State: string(hostManaged),
+		CID: testCID, Plugin: "containers", Time: r.now().UTC().Format(time.RFC3339)}}); err != nil {
+		t.Fatal(err)
+	}
+	r.o.enginePrograms = []string{r.state}
+	deploy := `{"v":1,"op":"containers.deploy","correlation_id":"` + testCID + `","grant":"` + testGrant + `","plugin":"containers","engine":"podman","deploy":{"template":"excalidraw","port":8080,"log_mb":5,"min_free_gb":2}}`
+	for _, bad := range []string{
+		strings.Replace(deploy, `"excalidraw"`, `"nginx"`, 1),
+		strings.Replace(deploy, `8080`, `80`, 1),
+		strings.Replace(deploy, `"log_mb":5`, `"log_mb":7`, 1),
+		strings.Replace(deploy, `"min_free_gb":2`, `"min_free_gb":2,"image":"x"`, 1),
+		strings.Replace(deploy, `"podman"`, `"docker"`, 1),
+	} {
+		if a := r.ask(t, bad); a.Code != codeBadRequest {
+			t.Errorf("accepted %s: %+v", bad, a)
+		}
+	}
+	r.onRun = func(r *rig) {
+		r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.deploy","class":"containers-deploy","code":"success","catalogue_version":15,"worker_version":"worker-15","refusal":"image_download_failed"}`+"\n")
+	}
+	if a := r.ask(t, deploy); a.Code != codeAccepted {
+		t.Fatalf("deploy: %+v", a)
+	}
+	a := r.ask(t, `{"v":1,"op":"op.status","correlation_id":"`+otherOpCID+`","operation":"`+testCID+`"}`)
+	if a.Operation == nil || !a.Operation.Done || a.Operation.Result != codeImageDownload || a.Operation.Name != opContainersDeploy {
+		t.Fatalf("op.status: %+v %+v", a, a.Operation)
+	}
+	if l := r.ledger(t); len(l) != 1 || l[0].Ref != podmanRef {
+		t.Errorf("ledger %+v", l)
 	}
 }

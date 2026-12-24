@@ -185,6 +185,8 @@ type containerRow struct {
 	State string `json:"state"`
 	// Template: the template Oarfish deployed it from; empty for any other.
 	Template string `json:"template,omitempty"`
+	// Port: where such a container is reached on the hardware.
+	Port int `json:"port,omitempty"`
 }
 
 // containerStates are the words shown; any other word of an engine is "other".
@@ -239,6 +241,9 @@ func parsePodman(out []byte) ([]containerRow, error) {
 		State string   `json:"State"`
 		// Labels of the image and of the run; only Oarfish's own is read.
 		Labels map[string]string `json:"Labels"`
+		Ports  []struct {
+			HostPort int `json:"host_port"`
+		} `json:"Ports"`
 	}
 	if len(out) > maxContainerOutput || json.Unmarshal(out, &in) != nil {
 		return nil, errEngineOutput
@@ -255,6 +260,9 @@ func parsePodman(out []byte) ([]containerRow, error) {
 		}
 		if t := c.Labels[templateLabel]; containerTemplates[t].image != "" {
 			row.Template = t
+			if len(c.Ports) > 0 && c.Ports[0].HostPort >= firstPort && c.Ports[0].HostPort <= lastPort {
+				row.Port = c.Ports[0].HostPort
+			}
 		}
 		rows = append(rows, row)
 	}

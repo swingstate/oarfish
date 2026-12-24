@@ -121,6 +121,7 @@ var packagePhases = map[string][]string{
 	opEngineInstall:    {"checking", "refreshing", "planning", "installing", "verifying"},
 	opEngineRemove:     {"checking", "removing", "verifying"},
 	opMemorySwitch:     {"checking", "writing", "verifying"},
+	opContainersDeploy: {"checking", "downloading", "starting"},
 }
 
 // planPackage and packagePlan are what tailscale.plan answers.
@@ -202,7 +203,7 @@ func (b *broker) readOperation() (*packageOperation, error) {
 	}
 	m, err := strictMembers(data, []string{"op", "cid", "plugin", "code"})
 	var o packageOperation
-	if err != nil || len(m) != 4 || json.Unmarshal(data, &o) != nil || !isPackageOp(o.Op) || !validCorrelationID(o.CID) || !validPluginForm(o.Plugin) {
+	if err != nil || len(m) != 4 || json.Unmarshal(data, &o) != nil || !isPackageOp(o.Op) && o.Op != opContainersDeploy || !validCorrelationID(o.CID) || !validPluginForm(o.Plugin) {
 		return nil, errOperation
 	}
 	return &o, nil
@@ -214,6 +215,14 @@ func (b *broker) writeOperation(o packageOperation) error {
 		return err
 	}
 	return writeAtomic(b.o.stateDir, operationFile, append(data, '\n'), true)
+}
+
+// classOfOperation is the class that carries a followed operation.
+func classOfOperation(op string) string {
+	if op == opContainersDeploy {
+		return classContainersDeploy
+	}
+	return classPackages
 }
 
 // packageRunning: a package operation is not closed and its worker still runs.
@@ -235,7 +244,7 @@ func (b *broker) packageRunning() bool {
 func (b *broker) close(o *packageOperation) bool {
 	data, found, err := b.readResult(o.CID)
 	if !found {
-		if running, ok := b.unitRunning(workerUnit(classPackages)); !ok || running {
+		if running, ok := b.unitRunning(workerUnit(classOfOperation(o.Op))); !ok || running {
 			return false
 		}
 		data, found, err = b.readResult(o.CID)
@@ -244,7 +253,7 @@ func (b *broker) close(o *packageOperation) bool {
 	if found {
 		end = codeResultInvalid
 		if err == nil {
-			if res, err := decodeResult(data, o.CID, o.Op, classPackages); err == nil {
+			if res, err := decodeResult(data, o.CID, o.Op, classOfOperation(o.Op)); err == nil {
 				switch {
 				case res.Code != resultSuccess:
 					end = codeJobFailed
@@ -263,7 +272,7 @@ func (b *broker) close(o *packageOperation) bool {
 		return false
 	}
 	req := request{Op: o.Op, CorrelationID: o.CID, Plugin: o.Plugin}
-	b.recordWorker(req, "worker/"+classPackages, end)
+	b.recordWorker(req, "worker/"+classOfOperation(o.Op), end)
 	return true
 }
 
@@ -284,7 +293,7 @@ func present(paths ...string) bool {
 // entry whose program is missing is dropped at the next read (dropGone). A
 // removal drops the entry when the program is gone.
 func (b *broker) applyPackage(o *packageOperation, end code) {
-	if isPlanOp(o.Op) {
+	if isPlanOp(o.Op) || o.Op == opContainersDeploy {
 		return
 	}
 	b.ledgerMu.Lock()
@@ -538,7 +547,7 @@ func (b *broker) operationStatus(c Caller, req request) answer {
 		if !found || err != nil {
 			return answer{Code: codeResultInvalid}
 		}
-		res, err := decodeResult(data, o.CID, o.Op, classPackages)
+		res, err := decodeResult(data, o.CID, o.Op, classOfOperation(o.Op))
 		if err != nil || res.Plan == nil {
 			return answer{Code: codeResultInvalid}
 		}

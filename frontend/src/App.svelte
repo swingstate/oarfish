@@ -19,7 +19,7 @@
   import { filesAvailable, forgetFiles, loadFilesAvailable } from './lib/files.svelte';
   import { onPowerAccepted, type PowerAction } from './lib/power';
   import type { NavItem } from './lib/ui';
-  import { contributions, forgetPlugins, loadPlugins, parsePluginHash, pluginName, pluginsOverview } from './lib/plugins.svelte';
+  import { appsPage, contributions, forgetPlugins, loadPlugins, parsePluginHash, pluginName, pluginsOverview } from './lib/plugins.svelte';
   import { routeFromHash, routes } from './routes';
 
   // Nothing of the app is shown before the session state is known (ADR 0009):
@@ -133,7 +133,7 @@
   const pluginView = $derived.by(() => {
     const target = parsePluginHash(hash);
     if (!target) return null;
-    const found = contributions('page', (c) => c.view !== undefined).find(({ plugin }) => plugin.id === target.id);
+    const found = target.id === 'containers' ? appsPage() : contributions('page', (c) => c.view !== undefined).find(({ plugin }) => plugin.id === target.id);
     return found ? { plugin: found.plugin, view: target.view } : null;
   });
   // The sub-page of a plugin's section on the page Netzwerk (D-C132): part of that page.
@@ -142,10 +142,19 @@
   const route = $derived(sectionId ? routes.find((r) => r.id === 'network')! : routeFromHash(hash, coreRoutes));
 
   // A derived list: the labels follow the chosen language. The menu is flat
-  // and has the core pages only: a plugin gets no entry of its own (D-C135).
-  const items = $derived<NavItem[]>(coreRoutes.filter((r) => r.nav !== false).map((r) => ({ id: r.id, href: r.path, label: t[r.labelKey], icon: r.icon })));
+  // (D-C135): the core pages, and Apps (D-C141).
+  // The one plugin with an entry of its own: Apps, while the plugin runs (D-C141).
+  const apps = $derived(appsPage());
+  const items = $derived.by<NavItem[]>(() => {
+    const list: NavItem[] = coreRoutes.filter((r) => r.nav !== false).map((r) => ({ id: r.id, href: r.path, label: t[r.labelKey], icon: r.icon }));
+    if (apps) {
+      const at = list.findIndex((i) => i.id === 'storage');
+      list.splice(at < 0 ? list.length : at, 0, { id: 'apps', href: `#/x/containers/${apps.c.view}`, label: pluginName(apps.plugin), icon: 'apps' });
+    }
+    return list;
+  });
   // A plugin's page is reached from Erweiterungen, which stays the current entry.
-  const currentId = $derived(pluginView ? 'plugins' : route.id);
+  const currentId = $derived(pluginView ? (apps && pluginView.plugin.id === 'containers' ? 'apps' : 'plugins') : route.id);
   const accountRoute = routes.find((r) => r.id === 'account')!;
 
   const title = $derived(

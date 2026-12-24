@@ -16,10 +16,12 @@ import (
 // The containers of the engines (ADR 0019 C4, C5):
 //
 //	GET  /api/v1/plugins/containers?id=   the engines that are there, and their containers
-//	POST /api/v1/plugins/containers {id, engine, step, container, preflight}
+//	POST /api/v1/plugins/containers {id, engine, step, container, preflight, template, port}
 //
 // step is start, stop or restart, or use: the confirmed use of a Docker that
-// was there before Oarfish. The core asks, the broker decides again. Every POST
+// was there before Oarfish, or deploy: a new app from a template, answered
+// with the operation GET /api/v1/plugins/operation follows, or remove: an app
+// Oarfish set up. The core asks, the broker decides again. Every POST
 // needs the administration mode and is audited. The plugin takes no part.
 
 const containersTimeout = 60 * time.Second
@@ -29,7 +31,15 @@ type Containers interface {
 	Containers(ctx context.Context, engine, cid string) (brokerclient.ContainerList, brokerclient.Code)
 	ContainerStep(ctx context.Context, engine, step, id, grant, cid string) brokerclient.Code
 	ContainerUse(ctx context.Context, preflight, grant, cid string) brokerclient.Code
+	ContainerDeploy(ctx context.Context, choice brokerclient.Deploy, grant, cid string) brokerclient.Code
+	ContainerRemove(ctx context.Context, id, grant, cid string) brokerclient.Code
 }
+
+// The limits of a new app while there is no setting for them (ADR 0019 A1).
+const (
+	defaultLogMB     = 5
+	defaultMinFreeGB = 2
+)
 
 type engineContainers struct {
 	Engine string `json:"engine"`
@@ -48,6 +58,8 @@ type containersResponse struct {
 	Engines       []engineContainers `json:"engines"`
 	// Control: the person may start and stop what is listed.
 	Control bool `json:"control"`
+	// Deploy: apps may be added and removed.
+	Deploy bool `json:"deploy"`
 }
 
 func (a *pluginsAPI) containerSource(w http.ResponseWriter, r *http.Request, id string) (Containers, []string, bool) {
@@ -74,7 +86,7 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), containersTimeout)
 	defer cancel()
-	res := containersResponse{SchemaVersion: PluginsSchemaVersion, Engines: []engineContainers{}, Control: slices.Contains(granted, "container.control")}
+	res := containersResponse{SchemaVersion: PluginsSchemaVersion, Engines: []engineContainers{}, Control: slices.Contains(granted, "container.control"), Deploy: slices.Contains(granted, "container.deploy")}
 	for _, engine := range brokerclient.ContainerEngines {
 		o, ok := a.objects.Object(ctx, engine)
 		if !ok {
@@ -101,7 +113,7 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 }
 
 var containerActions = map[string]audit.Action{"start": audit.ContainerStarted, "stop": audit.ContainerStopped, "restart": audit.ContainerRestarted,
-	"use": audit.HostUseConfirmed}
+	"use": audit.HostUseConfirmed, "deploy": audit.ContainerDeployed, "remove": audit.ContainerRemoved}
 
 func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 	var body struct {
@@ -110,6 +122,8 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		Container string `json:"container"`
 		Step      string `json:"step"`
 		Preflight string `json:"preflight"`
+		Template  string `json:"template"`
+		Port      int    `json:"port"`
 	}
 	if !decodePluginBody(w, r, &body, maxAuthBody) {
 		return
@@ -121,10 +135,21 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	action, known := containerActions[body.Step]
 	use := body.Step == "use"
 	valid := known && slices.Contains(brokerclient.ContainerEngines, body.Engine)
-	if use {
+	deploy := body.Step == "deploy"
+	choice := brokerclient.Deploy{Template: body.Template, Port: body.Port, LogMB: defaultLogMB, MinFreeGB: defaultMinFreeGB}
+	if !deploy {
+		valid = valid && body.Template == "" && body.Port == 0
+	}
+	switch {
+	case use:
 		valid = valid && body.Engine == host.RefDocker && body.Container == "" && isPreflight(body.Preflight)
-	} else {
+	case deploy:
+		valid = valid && body.Engine == host.RefPodman && body.Container == "" && body.Preflight == "" && choice.Valid()
+	default:
 		valid = valid && body.Preflight == "" && brokerclient.ValidContainerID(body.Container)
+		if body.Step == "remove" {
+			valid = valid && body.Engine == host.RefPodman
+		}
 	}
 	if !valid {
 		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
@@ -148,8 +173,12 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		}
 		a.cfg.audit.Record(e)
 	}
+	needed := "container.control"
+	if deploy || body.Step == "remove" {
+		needed = "container.deploy"
+	}
 	grant, open := a.cfg.admin.Grant(s)
-	if !open || !slices.Contains(granted, "container.control") {
+	if !open || !slices.Contains(granted, needed) {
 		code := brokerclient.CodeAdminRequired
 		if open {
 			code = brokerclient.CodeCapabilityNotGranted
@@ -165,9 +194,19 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	ctx, cancel := context.WithTimeout(r.Context(), containersTimeout)
 	defer cancel()
 	var code brokerclient.Code
-	if use {
+	switch {
+	case use:
 		code = src.ContainerUse(ctx, body.Preflight, grant, cid)
-	} else {
+	case deploy:
+		if code = src.ContainerDeploy(ctx, choice, grant, cid); code == brokerclient.CodeAccepted {
+			// Recorded when it ends.
+			go a.followDeploy(s.Username, body.ID, cid)
+			writeJSON(w, http.StatusOK, packageResponse{SchemaVersion: PluginsSchemaVersion, Code: string(code), Operation: cid})
+			return
+		}
+	case body.Step == "remove":
+		code = src.ContainerRemove(ctx, body.Container, grant, cid)
+	default:
 		code = src.ContainerStep(ctx, body.Engine, body.Step, body.Container, grant, cid)
 	}
 	record(code)
@@ -176,4 +215,48 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"schema_version": PluginsSchemaVersion})
+}
+
+// followDeploy asks for the end of a deploy and records it. It exists only
+// while the deploy runs, and ends with the service.
+func (a *pluginsAPI) followDeploy(user, plugin, cid string) {
+	poll := a.cfg.operationPoll
+	if poll <= 0 {
+		poll = operationPoll
+	}
+	record := func(code brokerclient.Code) {
+		if a.cfg.audit == nil {
+			return
+		}
+		e := audit.Event{User: user, Action: audit.ContainerFailed, Target: audit.PluginTarget(plugin), Result: audit.PackageResult(string(code)), CorrelationID: cid}
+		if code == brokerclient.CodeSuccess {
+			e.Action = audit.ContainerDeployed
+		}
+		a.cfg.audit.Record(e)
+	}
+	t := time.NewTicker(poll)
+	defer t.Stop()
+	end := time.After(operationLimit)
+	for {
+		select {
+		case <-a.cfg.streamsDone:
+			return
+		case <-end:
+			record(brokerclient.CodeTimeout)
+			return
+		case <-t.C:
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), hostDeadline)
+		o, code := a.objects.Operation(ctx, host.RefPodman, cid, cid)
+		cancel()
+		switch {
+		case code == brokerclient.CodeSuccess && o.Done:
+			record(o.Result)
+			return
+		case code == brokerclient.CodeSuccess || code == brokerclient.CodeUnavailable:
+		default:
+			record(code)
+			return
+		}
+	}
 }
