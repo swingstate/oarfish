@@ -325,7 +325,7 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 
 ## Amendment A11 (G10.3): Safebucket
 
-- **Two containers.** Safebucket (`oarfish-safebucket`) and its object store RustFS (`oarfish-safebucket-store`), both official images by digest, 256 MB and 384 MB. The app uses the store's network, so no extra package for names inside a network is needed; the store publishes the chosen port and 9000. The list shows one app; start, stop, restart and remove act on both.
+- **Two containers.** Safebucket (`oarfish-safebucket`) and its object store RustFS (`oarfish-safebucket-store`), both official images by digest, 384 MB each (the app alone used 238 MB on a Pi 5 just after its setup). The app uses the store's network, so no extra package for names inside a network is needed; the store publishes the chosen port and 9000. The list shows one app; start, stop, restart and remove act on both.
 - **Address.** The page of Safebucket uploads to the store directly. Both are set up for the address the person used to reach Oarfish, taken from that request by the service. Over another address the uploads fail. Plain HTTP in the home network.
 - **First account.** The person types e-mail and password (12 to 72 printable characters) in the dialog. The password goes with the deploy to the root side and into a file of the app's folder that only the engine's user reads; it is in no log, no audit entry and no command line.
 - **Keys.** Token, second-factor and store keys are random, kept in the app's folder (mode 0600) and used again when the app is added again. The bucket and its rule for the app's page are made with the `curl` of the store's image; the worker itself speaks to no network.

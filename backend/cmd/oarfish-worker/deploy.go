@@ -50,7 +50,7 @@ var containerTemplates = map[string]containerTemplate{
 		folders: []appMount{{"config", "/var/syncthing"}, {"sync", "/var/syncthing/Sync"}},
 		extra:   []extraPort{{22000, "tcp"}, {22000, "udp"}},
 		env:     []string{"PUID=0", "PGID=0"}},
-	"safebucket": {image: "ghcr.io/safebucket/safebucket@sha256:d6687abe2eb32dcabccc4a4612995d03113b4cbd813ea6a845078fed87df7dc4", port: 8080, memoryMB: 256,
+	"safebucket": {image: "ghcr.io/safebucket/safebucket@sha256:d6687abe2eb32dcabccc4a4612995d03113b4cbd813ea6a845078fed87df7dc4", port: 8080, memoryMB: 384,
 		folders: []appMount{{"data", "/app/data"}}, minMemoryMB: 900,
 		part: &partTemplate{name: "store", image: "docker.io/rustfs/rustfs@sha256:1803faef57627e2d9c2e7d89d655d712ddded5389040054987163043fecb6a3c",
 			memoryMB: 384, port: 9000, folder: appMount{"store", "/data"}}},
