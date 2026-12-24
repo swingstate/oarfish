@@ -80,6 +80,7 @@ fuzz: ## Fuzz the os-release, device-tree, metrics, password-hash, device-cookie
 	done
 	cd backend && go test -run '^$$' -fuzz '^FuzzReadRequest$$' -fuzztime $(FUZZTIME) ./cmd/oarfish-worker
 	cd backend && go test -run '^$$' -fuzz '^FuzzCheckPath$$' -fuzztime $(FUZZTIME) ./cmd/oarfish-worker
+	cd backend && go test -run '^$$' -fuzz '^FuzzKeyLines$$' -fuzztime $(FUZZTIME) ./cmd/oarfish-worker
 	@for f in FuzzParseMountTable FuzzParseProbe FuzzHealth FuzzReadUnit; do \
 		(cd backend && go test -run '^$$' -fuzz "^$$f\$$" -fuzztime $(FUZZTIME) ./cmd/oarfish-worker) || exit 1; \
 	done
