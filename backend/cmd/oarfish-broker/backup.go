@@ -8,6 +8,8 @@ const (
 	classBackup    = "backup"
 	opBackupCreate = "backup.create"
 
+	capBackupCreate = "backup.create"
+
 	backupSocket = "/run/oarfish/backup/stream.sock"
 	// backupRate bounds the operation per minute; each one costs a key
 	// derivation.

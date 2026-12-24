@@ -1,0 +1,60 @@
+{
+  "manifest_schema": 1,
+  "id": "backup",
+  "version": "0.1.0",
+  "publisher": "first_party",
+  "name_key": "plg.backup.name",
+  "summary_key": "plg.backup.summary",
+  "api": {
+    "contract_min": 1,
+    "contract_max": 1,
+    "contract_revision_min": 1,
+    "plugin_protocol_min": 1,
+    "plugin_protocol_max": 1
+  },
+  "platforms": {
+    "arch": [
+      "arm64"
+    ],
+    "os_adapters": [
+      "raspberry_pi_os",
+      "ubuntu"
+    ],
+    "boards": [
+      "*"
+    ],
+    "requires": [
+      "systemd"
+    ]
+  },
+  "capabilities": [
+    {
+      "id": "backup.create",
+      "reason_key": "plg.backup.why.create"
+    }
+  ],
+  "system_packages": [],
+  "host": {
+    "software": [],
+    "touches": []
+  },
+  "effects": [],
+  "contributions": [
+    {
+      "point": "page",
+      "group": "system",
+      "view": "save"
+    }
+  ],
+  "texts": {
+    "de": "de.json",
+    "en": "en.json"
+  },
+  "sandbox": "none",
+  "state": {
+    "max_bytes": 4096
+  },
+  "removal": {
+    "keeps_system_packages": true
+  }
+}

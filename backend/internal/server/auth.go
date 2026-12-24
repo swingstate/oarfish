@@ -215,7 +215,7 @@ func apiTarget(path string) audit.Target {
 		return audit.TargetSettings
 	case "/api/v1/plugins", "/api/v1/plugins/detail", "/api/v1/plugins/manage", "/api/v1/plugins/view", "/api/v1/plugins/action",
 		"/api/v1/plugins/object", "/api/v1/plugins/use", "/api/v1/plugins/package", "/api/v1/plugins/operation",
-		"/api/v1/plugins/control", "/api/v1/plugins/connectivity", "/api/v1/plugins/containers":
+		"/api/v1/plugins/control", "/api/v1/plugins/connectivity", "/api/v1/plugins/containers", "/api/v1/backup":
 		return audit.TargetPlugins
 	case "/api/v1/storage", "/api/v1/storage/health", "/api/v1/storage/action", "/api/v1/storage/operation":
 		return audit.TargetStorage
