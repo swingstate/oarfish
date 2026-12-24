@@ -286,4 +286,29 @@ describe('files page, further functions', () => {
     expect(typeof body.base_size).toBe('number');
     expect(typeof body.base_mtime).toBe('number');
   });
+
+  it('says when a saved file has no old version left', async () => {
+    render(Files);
+    await openDemo();
+    await choose('edit');
+    const field = (await vi.waitFor(() => screen.getByTestId('files-text'))) as HTMLTextAreaElement;
+    await fireEvent.input(field, { target: { value: 'neu' } });
+    await fireEvent.click(screen.getByTestId('files-save'));
+    await vi.waitFor(() => expect(screen.getByTestId('files-notice').textContent).toBe(de.filesSavedNoOld));
+  });
+
+  it('says how many entries an archive left out', async () => {
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (path, init) => {
+      if (String(path).startsWith('/api/v1/files/change?id='))
+        return filesResponse({ status: 200, body: { schema_version: 1, id: '0123456789abcdef', op: 'files.pack', state: 'done', code: 'success', done: 1, total: 1, bytes: 1, entries: 1, skipped: 2, trashed: false } });
+      return answer(path, init);
+    });
+    render(Files);
+    await openDemo();
+    await choose('pack');
+    await vi.waitFor(() => expect(screen.getByTestId('files-counted')).toBeTruthy());
+    await fireEvent.click(screen.getByTestId('files-go'));
+    await vi.waitFor(() => expect(screen.getByTestId('files-notice').textContent).toContain(fmt('filesFinishedSkipped', { n: '2' })));
+  });
 });
