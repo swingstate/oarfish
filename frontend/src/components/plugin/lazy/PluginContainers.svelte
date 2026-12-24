@@ -4,9 +4,11 @@
   import Card from '../../Card.svelte';
   import Notice from '../../Notice.svelte';
   import Dialog from '../../Dialog.svelte';
+  import AppPlace from './AppPlace.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, has, t } from '../../../lib/i18n';
   import {
+    chooseAppPlace,
     deployApp,
     fetchContainers,
     fetchPackageOperation,
@@ -45,6 +47,8 @@
   let adding = $state<number | null>(null);
   let phase = $state<string | null>(null);
   let removing = $state<Container | null>(null);
+  // The choice of the place for app data is open again.
+  let changing = $state(false);
   let alive = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
   onDestroy(() => {
@@ -87,6 +91,7 @@
   // The templates the broker accepts, with whether the app keeps data.
   const templates = {
     excalidraw: { name: 'Excalidraw', text: 'appsExcalidraw', data: false },
+    syncthing: { name: 'Syncthing', text: 'appsSyncthing', data: true },
     'uptime-kuma': { name: 'Uptime Kuma', text: 'appsUptimeKuma', data: true },
   } as const;
   type TemplateId = keyof typeof templates;
@@ -94,6 +99,7 @@
   let chosen = $state<TemplateId>('excalidraw');
   const canAdd = $derived(engines.some((e) => e.engine === 'podman' && e.usable && !e.code));
   const missing = $derived((Object.keys(templates) as TemplateId[]).filter((id) => !rows.some((r) => r.row.template === id)));
+  const choosePlace = $derived(!!list?.deploy && canAdd && (list.place === null || changing));
   // The first port of the accepted ones that no listed app uses.
   const freePort = $derived(Array.from({ length: 20 }, (_, i) => 8080 + i).find((p) => !rows.some((r) => r.row.port === p)) ?? 8080);
   const portValid = $derived(adding !== null && Number.isInteger(adding) && adding >= 8080 && adding <= 8099);
@@ -114,6 +120,20 @@
     if (code === 'host_port_in_use') return t.appsPortInUse;
     if (code === 'already_in_state') return t.appsExists;
     return has('hostErr.' + code) ? fmt('hostErr.' + code, { object: templates[chosen].name }) : t[pluginErrorKey(code)];
+  }
+
+  async function savePlace(place: string): Promise<void> {
+    busy = true;
+    error = null;
+    const r = await withAdmin(
+      () => chooseAppPlace(plugin.id, place),
+      (x) => !x.ok && x.code === 'admin_required',
+    );
+    busy = false;
+    if (r === null || !alive) return;
+    changing = false;
+    if (!r.ok) error = errorText(r.code);
+    await load();
   }
 
   async function add(): Promise<void> {
@@ -230,12 +250,21 @@
           </div>
         {/if}
         <input type="search" bind:value={filter} placeholder={t.appsFilter} aria-label={t.appsFilter} />
-        {#if list?.deploy && canAdd && missing.length > 0}
+        {#if list?.deploy && canAdd && list.place !== null && missing.length > 0}
           <button type="button" class="primary" disabled={busy || phase !== null} onclick={() => ((chosen = missing[0]), (adding = freePort))} data-testid="apps-add">{t.appsAdd}</button>
         {/if}
       </div>
     {/if}
   </div>
+  {#if choosePlace && list}
+    <AppPlace place={list.place ?? null} {busy} onchoose={(p) => void savePlace(p)} oncancel={changing ? () => (changing = false) : undefined} />
+  {/if}
+  {#if tab === 'settings' && list?.deploy && typeof list.place === 'string' && !changing}
+    <p class="note">
+      <span>{t.appsPlace}: {list.place === '' ? t.appsPlaceSystem : list.place}</span>
+      <button type="button" disabled={busy} onclick={() => (changing = true)} data-testid="apps-place-change">{t.appsPlaceChange}</button>
+    </p>
+  {/if}
   {#if tab === 'apps'}
     <Card id="apps-list" title={t.appsTotal} plain>
       {#if phase !== null}

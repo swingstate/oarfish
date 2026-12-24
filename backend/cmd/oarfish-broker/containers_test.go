@@ -96,6 +96,8 @@ func TestContainersDeploy(t *testing.T) {
 		strings.Replace(deploy, `8080`, `80`, 1),
 		strings.Replace(deploy, `"log_mb":5`, `"log_mb":7`, 1),
 		strings.Replace(deploy, `"min_free_gb":2`, `"min_free_gb":2,"image":"x"`, 1),
+		strings.Replace(deploy, `"min_free_gb":2`, `"min_free_gb":2,"place":"../srv"`, 1),
+		strings.Replace(deploy, `"min_free_gb":2`, `"min_free_gb":2,"place":""`, 1),
 		strings.Replace(deploy, `"podman"`, `"docker"`, 1),
 	} {
 		if a := r.ask(t, bad); a.Code != codeBadRequest {
