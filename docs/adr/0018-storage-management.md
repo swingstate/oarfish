@@ -290,7 +290,7 @@ The specification has the texts of ST-10 since version 0.4.19. ADR 0014 points h
 
 ## Amendment A2: ST2 as implemented
 
-**A2 (2026-12-22, 2026-12-23).** Class C unless said otherwise; nothing is Verified.
+**A2 (2026-12-22 to 2026-12-24).** Class C unless said otherwise; nothing is Verified.
 
 - **Operations.** As ST-4, catalogue version 9, worker classes as ST-7 (ADR 0014 A11). A change with two runs (format, create, add) goes to its second run when someone asks for its state; the service asks every 3 s until the end, so a closed page does not stop it.
 - **Routes of the service.** `GET /api/v1/storage`, `GET /api/v1/storage/health` (kept for 10 minutes, `fresh=1` asks again), `POST /api/v1/storage/action`, `GET /api/v1/storage/operation`. The look needs a session, a change also the administration mode.
@@ -324,7 +324,28 @@ What to know:
 - **After a restart** the mirror has another kernel number (`md127`). Nothing depends on it: ids and the list of volumes use the UUID.
 - **A missing drive** leaves one job of systemd waiting for 90 s. It delays neither the sign-in nor the service; until then the system calls itself "starting".
 - **NTFS:** the kernel gives the top folder of a mounted NTFS drive the mode 0777, whatever the mount says. Each local account can write there. FAT32 and exFAT follow the mount options (0755).
-- **Not checked:** real drives (stop point 3), an exFAT stick on Windows or macOS, the memory of the worker on the Zero 2 W, SATA and USB with `smartctl`, and with them the need for `CAP_SYS_RAWIO`.
+- **Not checked:** an exFAT stick on Windows or macOS, the memory of the worker on the Zero 2 W, SATA and USB with `smartctl`, and with them the need for `CAP_SYS_RAWIO`. The real drives are below.
+
+**The check with the real drives (stop point 3, class D, 2026-12-24).** Raspberry Pi 5 with Ubuntu 26.04 (kernel 7.0) and two NVMe drives of 119 GiB behind one PCIe link, both empty before, formatted with the owner's word. The broker and the worker were built from the code of v0.1.0-alpha.30 with the same limits to a state folder and unit names of their own, without the check of the grant, and could change these two drives only. The page itself and the installed root side did not make these changes.
+
+| Question | Result |
+|---|---|
+| A look | both drives empty, the SD card is the system drive; both answered with their health |
+| Format and mount | ext4 7.5 s, exFAT 6.4 s, Btrfs 12.6 s (its module loaded for the first time), XFS 2.6 s |
+| Write and read 1 GiB | 312 to 367 MiB/s and about 400 MiB/s, the limit of the link |
+| Refusals | `drive_busy` for a mounted drive, `drive_not_empty` without `erase` |
+| Mirror of both drives | 12.5 s, usable at once; the first copy runs on at about 200 MiB/s, 10 minutes for 119 GiB |
+| Restart in the middle of the first copy | the mirror was mounted 5 s after the kernel's start with its content, and the copy went on where it was |
+| Lose a member, then add the same drive again | lost: seen, the content stayed readable. Adding was refused with `array_too_small`; with the correction below it took 1.7 s, and the copy ran on for 10 minutes and ended whole |
+| Dissolve the mirror | 1.9 s, both drives empty |
+| Kernel log | no error of a drive or of the link |
+
+What it showed:
+
+- **A restart while a mirror copies takes 90 s longer** on Ubuntu. On the way down the unit `blk-availability` of the package `lvm2` waits for the end of the copy until systemd stops it. Nothing is lost.
+- **A new drive of the same size was refused** (`array_too_small`). The check took off 2 MiB for the partition table, but on these drives it takes 1.3 MiB, and a drive of the same model has no more room than the lost one. The image files had whole MiB sizes and did not show it. The check now counts what `sfdisk` leaves. The installed worker of alpha.30 still has the fault; the correction comes with the next component set.
+- **Temperature:** at 73 to 75 °C while a mirror copies, one drive comes near the limit it names itself (82 °C); at rest it had 61 °C. The page shows the value and does not judge it.
+- **Btrfs:** the kernel logged "unable to release extent buffer" when it was unmounted. No error followed and the unmount succeeded; the cause was not looked for.
 
 ## Sources read on 2026-12-22
 
