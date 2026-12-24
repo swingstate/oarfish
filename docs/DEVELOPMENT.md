@@ -396,6 +396,8 @@ The plugin host runs in the service; [ADR 0015 A5](adr/0015-plugin-system.md#ame
 
 ## Files page and its scenario mode (F2)
 
+`?mock=account` before `#/account` shows the page Konto with a linked user of the hardware (`src/dev/accountMock.ts`); `?mock=account-made` with one that Oarfish made, `?mock=account-none` without a link. The same rules apply as for the next one.
+
 `?mock=files` before `#/files` shows the page with synthetic folders (`src/dev/filesMock.ts`, data in `lib/files.fixtures.ts`); `?mock=files-error` answers every listing with `busy`. A download saves nothing useful. Development server only, with the same build check as the other scenario modes. `make fuzz` and the CI step also run `FuzzCheckPath` (`./cmd/oarfish-worker`), the path rule of the reader.
 
 `?mock=drives-empty`, `drives-stick`, `drives-raid`, `drives-sync`, `drives-degraded` and `drives-no-tools` before `#/storage` show the managed page Speicher with synthetic drives (`src/dev/storageMock.ts`, data in `lib/drives.fixtures.ts`); a change runs for two questions and then ends. The administration mode opens with any password.

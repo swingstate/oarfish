@@ -54,9 +54,9 @@ frontend/src/
   pages/Dashboard.svelte        Dashboard, built on the components
   pages/Device.svelte      Gerät, built on the components
   pages/Setup.svelte       Einrichten: first start with the setup token (G5.1), also from the setup link (TR1c-1)
-  pages/Onboarding.svelte  steps 2 to 5 of the first start (ONB1), read-only except the device name (ONB2); step 1 is Setup
+  pages/Onboarding.svelte  steps 2 to 6 of the first start (ONB1), read-only except the user (ACC1) and the device name (ONB2); step 1 is Setup
   pages/Login.svelte       Anmelden (G5.1)
-  pages/Account.svelte     Konto: change the password (G5.1), reached from the user menu
+  pages/Account.svelte     Konto: name, password, signed-in browsers, user of the hardware and SSH keys, reached from the user menu
   pages/Update.svelte      Update: versions, check, apply, progress and result (G6.8)
   pages/Activity.svelte    Aktivität: the service list, its filter, and start, stop and restart (G7.4)
   pages/ActivityPower.svelte the card "Neustart und Herunterfahren" and its confirmation dialog (G7.5)
@@ -89,6 +89,7 @@ frontend/src/
   lib/settingsErrors.ts    the refusals of the settings routes to sentences (SET1)
   lib/settings.fixtures.ts synthetic settings states, for tests and the scenario mode (SET1)
   lib/updateNotice.svelte.ts the update notice: asked once at the opening, only while switched on (SET1)
+  dev/accountMock.ts       scenario mode of the page Konto; never in a production build (ACC1)
   dev/filesMock.ts         scenario mode of the page Dateien; never in a production build (F2)
   dev/settingsMock.ts      scenario mode of the settings page; never in a production build (SET1)
   test-setup.ts            tests start as a first visit by a German browser with an empty store
@@ -278,6 +279,9 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `MenuList` | The open list of a menu of the page Dateien: one level, arrow keys, Escape and a press outside close it. | `label`, `entries`, `at`, `onclose` | See [Files page](#files-page-adr-0017-f2). |
 | `TextEditor` | Editing a text file of at most 1 MiB in a plain text field; saving names the size and time of the opened file and keeps line endings. Closing with changes is asked a second time. | `root`, `path`, `name`, `size`, `mtime`, `onclose` | See [Files page](#files-page-adr-0017-f2). |
 | `SharesDialog` | Network shares (ADR 0020): the connected SMB and NFS shares with their state, connect, disconnect, remove with a second question, and the form that adds one. A missing program can be installed from it. The password is sent once and not kept. | `onclose`, `onopen` | See [Files page](#files-page-adr-0017-f2) |
+| `UserChoice` | The choice of a user of the hardware (ORB-ONB-007, ADR 0021): one that exists or a new one, on the first start and on the page Konto. The names are read after a click, in the administration mode. After a choice the own folder becomes the start folder, unless one was chosen before | `onlinked` | See [First start](#access-states-gate-g51) |
+| `HardwareUserCard` | Konto: the linked user with "Ordner öffnen" and "Verknüpfung lösen" (with a second question), or `UserChoice`. Not shown while the root side lacks the operations | none | ADR 0021, section 6 |
+| `SshKeysCard` | Konto: the SSH keys of the linked user (ORB-AUTH-006), read in the administration mode. Remove asks a second time, with a warning for the last key when password sign-in is off. The dialog takes a pasted key or a `.pub` file, refuses a private key before anything is sent, shows name and fingerprint, and asks for the password with a warning when the user can become root | `user` | ADR 0021, sections 4 and 5 |
 | `FilePane` | One pane of the page Dateien: path line and listing, marks of entries. | `pane`, `active`, `hidden`, `onactive`, `onview`, `onplace`; `selection()`, `where()`, `reload()` | See [Files page](#files-page-adr-0017-f2). A listing is one tab stop with arrow keys. |
 | `ConfirmDialog` | One confirmation of an action that changes something (specification 7.1), in a `Dialog`: target, effect, permission and what comes after, then "Abbrechen" and the confirm button. Used by restart and shutdown. | `id`, `open`, `title`, `target`, `effect`, `permission`, `fallback`, `confirmLabel`, `busyLabel`, `danger`, `busy`, `error`, `onconfirm`, `onclose`, `returnFocus`, `children` | While `busy` both buttons are disabled. `danger` frames the confirm button. An error is an alert. |
 | `AlertItem` | One alert: level icon, short title (if the rule has one), then cause, impact and next step in columns. | `alert` | Columns stack on a narrow card. The level is told by icon shape, heading text and colour. |
@@ -365,7 +369,7 @@ The app shows nothing of the dashboard until `GET /api/v1/session` has answered 
 | Setup required | Einrichten: setup code with the command `sudo cat /var/lib/oarfish/setup-token`, user name, password twice. It says nothing about reachability; the next step does (owner, 2026-12-22). Focus starts on the first field, or on the user name when the token came with the setup link: `#/setup?token=<hex>` fills the field and is taken out of the address bar at once (ADR 0012 N4, `lib/setupLink.ts`). | "names the command for the token and has accessible fields" |
 | Setup rule broken | The broken rule in the message area and at the field, the field marked invalid and focused, both password fields cleared. Nothing is sent. | "checks the rules before sending and names the broken one" |
 | Setup token wrong | "Der Einrichtungscode stimmt nicht. …", focus on the setup code. | "shows the server answer for a wrong token, then sets up and opens the app" |
-| First start, steps 2 to 5 | After the account is created in this browser, one flow with the step line Konto, Erreichbarkeit, Hardware, Erweiterungen, Fertig (ORB-ONB-001). Erreichbarkeit: the LAN addresses while LAN access is on (`GET /api/v1/settings`), otherwise "this device only"; a link to Einstellungen, no switch. Hardware: the device name with "Ändern" (`DeviceName`, ONB2; only shown where it cannot be changed), model, operating system and support tier with its sentence (`GET /api/v1/device`); a link to Hardware. Erweiterungen: the plugins that fit this device with summary and state (`GET /api/v1/plugins?fresh=1`); nothing is installed there. Each step says when it is loading or cannot be read, and never blocks the next. "Zurück" and "Weiter" between steps 2 to 4, "Überspringen" or a link leaves. The new step's heading gets the focus. Nothing is kept: a reload, a later sign-in or another browser does not show the flow. | `Onboarding.test.ts` |
+| First start, steps 2 to 6 | After the account is created in this browser, one flow with the step line Konto, Benutzer, Erreichbarkeit, Hardware, Erweiterungen, Fertig (ORB-ONB-001). Benutzer: `UserChoice` (ORB-ONB-007); "Weiter" without a choice is "later". Erreichbarkeit: the LAN addresses while LAN access is on (`GET /api/v1/settings`), otherwise "this device only"; a link to Einstellungen, no switch. Hardware: the device name with "Ändern" (`DeviceName`, ONB2; only shown where it cannot be changed), model, operating system and support tier with its sentence (`GET /api/v1/device`); a link to Hardware. Erweiterungen: the plugins that fit this device with summary and state (`GET /api/v1/plugins?fresh=1`); nothing is installed there. Each step says when it is loading or cannot be read, and never blocks the next. "Zurück" and "Weiter" between steps 2 to 5, "Überspringen" or a link leaves. The new step's heading gets the focus. Nothing is kept: a reload, a later sign-in or another browser does not show the flow. | `Onboarding.test.ts` |
 | Login | Anmelden: user name (`autocomplete="username"`), password (`current-password`); focus on the user name. | "has labelled fields with the right autocomplete and the focus on the user name" |
 | Login failed | One sentence for a wrong user name and a wrong password; the password is cleared, the user name kept, focus on the password. | "gives the same sentence for a wrong user name and a wrong password, and clears the password" |
 | Rate limited | "Zu viele Versuche. Warten Sie 8 Sekunden …" ("eine Sekunde" for one, minutes from two minutes on). | "shows the wait time when rate limited" |
@@ -1444,6 +1448,81 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `accAct.system_poweroff` | Heruntergefahren | Shutdown |
 | `accAct.setting_changed` | Einstellung geändert | Setting changed |
 | `accAct.update_started` | Update gestartet | Update started |
+| `accStartOwn` | Eigener Ordner | Own folder |
+| `onbStepUser` | Benutzer | User |
+| `huTitle` | Benutzer auf der Hardware | User on the hardware |
+| `huIntro` | Der Benutzer bekommt den eigenen Ordner für Dateien und die SSH-Schlüssel. Das geht auch später auf der Seite Konto. | The user has the own folder for files and the SSH keys. This can also be done later on the page Account. |
+| `huUseExisting` | Vorhandenen Benutzer verwenden | Use an existing user |
+| `huUseExistingHelp` | Zum Beispiel den Benutzer, mit dem Sie Oarfish installiert haben. | For example the user you installed Oarfish with. |
+| `huCreateNew` | Neuen Benutzer anlegen | Create a new user |
+| `huCreateNewHelp` | Mit eigenem Ordner, ohne Systemrechte und ohne Passwort. | With a folder of its own, without system rights and without a password. |
+| `huNoUsers` | Es gibt keinen passenden Benutzer. | There is no suitable user. |
+| `huUser` | Benutzer | User |
+| `huNewName` | Name des neuen Benutzers | Name of the new user |
+| `huNewNameHelp` | Kleinbuchstaben, Ziffern und Bindestrich. | Lower-case letters, digits and hyphen. |
+| `huLink` | Verwenden | Use |
+| `huCreate` | Anlegen | Create |
+| `huWorking` | Einen Moment … | One moment … |
+| `huLinked` | Verknüpft mit {name}. | Linked with {name}. |
+| `huExisting` | Eigener Ordner: /home/{name} | Own folder: /home/{name} |
+| `huMade` | Von Oarfish angelegt. Eigener Ordner: /home/{name} | Created by Oarfish. Own folder: /home/{name} |
+| `huOpenFolder` | Ordner öffnen | Open folder |
+| `huUnlink` | Verknüpfung lösen | Remove link |
+| `huUnlinkYes` | Lösen | Remove |
+| `huUnlinkAsk` | Benutzer, Ordner und SSH-Schlüssel bleiben auf der Hardware. | The user, the folder and the SSH keys stay on the hardware. |
+| `huNeedsSet` | Dafür fehlt noch ein Update der Komponenten. | This needs an update of the components first. |
+| `huUnavailable` | Das ist gerade nicht verfügbar. | This is not available right now. |
+| `huErr.account_name_invalid` | Dieser Name geht nicht. Erlaubt sind Kleinbuchstaben, Ziffern und Bindestrich, am Anfang ein Buchstabe. | This name does not work. Use lower-case letters, digits and hyphen, starting with a letter. |
+| `huErr.account_name_taken` | Diesen Namen gibt es schon. | This name already exists. |
+| `huErr.account_user_unknown` | Diesen Benutzer gibt es nicht mehr. Lösen Sie die Verknüpfung. | This user no longer exists. Remove the link. |
+| `huErr.account_linked` | Es ist schon ein Benutzer verknüpft. Laden Sie die Seite neu. | A user is linked already. Reload the page. |
+| `huErr.account_not_linked` | Es ist kein Benutzer verknüpft. Laden Sie die Seite neu. | No user is linked. Reload the page. |
+| `huErr.account_create_failed` | Der Benutzer konnte nicht angelegt werden. | The user could not be created. |
+| `huErr.account_home_unsafe` | Der Ordner des Benutzers ist für andere beschreibbar oder gehört jemand anderem. SSH würde die Schlüssel dort nicht annehmen. | The folder of the user can be written by others or belongs to somebody else. SSH would not accept the keys there. |
+| `huErr.account_key_invalid` | Das ist kein gültiger öffentlicher SSH-Schlüssel. | This is not a valid public SSH key. |
+| `huErr.account_key_weak` | Dieser Schlüssel ist zu schwach. RSA braucht mindestens 3072 Bit. | This key is too weak. RSA needs at least 3072 bits. |
+| `huErr.account_keys_changed` | Die Schlüssel haben sich inzwischen geändert. Prüfen Sie die Liste. | The keys have changed meanwhile. Check the list. |
+| `huErr.account_keys_full` | Es sind schon zu viele Schlüssel eingetragen. | There are too many keys already. |
+| `huErr.account_key_unknown` | Diesen Schlüssel gibt es nicht mehr. | This key no longer exists. |
+| `huErr.account_ssh_unsupported` | SSH ist auf dieser Hardware anders eingerichtet. Oarfish ändert dort nichts. | SSH is set up differently on this hardware. Oarfish changes nothing there. |
+| `huErr.already_in_state` | Dieser Schlüssel ist schon eingetragen. | This key is there already. |
+| `huErr.password_required` | Geben Sie Ihr Passwort ein. | Enter your password. |
+| `huErr.wrong_password` | Das Passwort ist falsch. | The password is wrong. |
+| `huErr.open_rate_limited` | Zu viele Versuche. Warten Sie einige Minuten. | Too many attempts. Wait a few minutes. |
+| `huErr.busy` | Oarfish arbeitet gerade an etwas anderem. Versuchen Sie es gleich noch einmal. | Oarfish is busy with something else. Try again in a moment. |
+| `huErr.os_busy` | Gerade wird Software installiert. Versuchen Sie es danach noch einmal. | Software is being installed. Try again afterwards. |
+| `skTitle` | SSH-Schlüssel | SSH keys |
+| `skIntro` | Mit diesen Schlüsseln kann sich ein Computer per SSH anmelden. | With these keys a computer can sign in over SSH. |
+| `skShow` | Anzeigen | Show |
+| `skOff` | SSH ist auf dieser Hardware ausgeschaltet. | SSH is turned off on this hardware. |
+| `skNone` | Noch kein Schlüssel eingetragen. | No key yet. |
+| `skNoName` | Ohne Namen | Without a name |
+| `skAdded` | von Oarfish hinzugefügt | added by Oarfish |
+| `skOptions` | mit Einschränkungen | with restrictions |
+| `skRemove` | Entfernen | Remove |
+| `skRemoveName` | {name} entfernen | Remove {name} |
+| `skRemoveYes` | Wirklich entfernen | Really remove |
+| `skRemoveLast` | Letzten Schlüssel entfernen | Remove the last key |
+| `skLastWarning` | Danach kann sich niemand mehr per SSH als {name} anmelden. Oarfish bleibt erreichbar. | Nobody can sign in over SSH as {name} afterwards. Oarfish stays reachable. |
+| `skNotStandard` | SSH ist hier anders eingerichtet. Die Schlüssel werden nur angezeigt. | SSH is set up differently here. The keys are only shown. |
+| `skLimited` | SSH lässt auf dieser Hardware nur bestimmte Benutzer zu. | SSH allows only certain users on this hardware. |
+| `skOther` | Es gibt weitere Schlüssel in einer zweiten Datei (authorized_keys2). | There are more keys in a second file (authorized_keys2). |
+| `skAdd` | Schlüssel hinzufügen | Add key |
+| `skAddSubmit` | Hinzufügen | Add |
+| `skKeyLabel` | Öffentlicher Schlüssel | Public key |
+| `skKeyHelp` | Der Inhalt der Datei mit der Endung .pub. | The content of the file that ends in .pub. |
+| `skFile` | oder Datei wählen | or choose a file |
+| `skHowTitle` | Wie bekomme ich einen Schlüssel? | How do I get a key? |
+| `skHow` | Geben Sie auf Ihrem Computer im Terminal diesen Befehl ein. Danach liegt der öffentliche Schlüssel im Ordner .ssh in der Datei id_ed25519.pub. | Enter this command in the terminal of your computer. The public key is then in the folder .ssh, in the file id_ed25519.pub. |
+| `skPrivate` | Das war ein privater Schlüssel. Er wurde nicht gesendet. Nehmen Sie die Datei mit der Endung .pub. | That was a private key. It was not sent. Use the file that ends in .pub. |
+| `skInvalid` | Das ist noch kein öffentlicher SSH-Schlüssel. | This is not a public SSH key yet. |
+| `skFor` | für {name} | for {name} |
+| `skWarning` | Ein Computer mit diesem Schlüssel bekommt vollen Zugriff auf das System. | A computer with this key gets full access to the system. |
+| `accAct.account_user_linked` | Benutzer der Hardware verknüpft | User of the hardware linked |
+| `accAct.account_user_created` | Benutzer der Hardware angelegt | User of the hardware created |
+| `accAct.account_user_unlinked` | Verknüpfung mit dem Benutzer gelöst | Link with the user removed |
+| `accAct.ssh_key_added` | SSH-Schlüssel hinzugefügt | SSH key added |
+| `accAct.ssh_key_removed` | SSH-Schlüssel entfernt | SSH key removed |
 | `accountPasswordHeading` | Passwort ändern | Change password |
 | `currentPasswordLabel` | Aktuelles Passwort | Current password |
 | `newPasswordLabel` | Neues Passwort | New password |
