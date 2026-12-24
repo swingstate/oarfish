@@ -95,7 +95,8 @@
     if (!r.ok) {
       // After a change the device may be briefly out of reach: what is shown stays.
       if (view === null) phase = 'error';
-      else say(t.setReadFailed, 'warning');
+      // A waiting device name says itself what to do.
+      else if (view.pending?.kind !== 'hostname') say(t.setReadFailed, 'warning');
       return;
     }
     adopt(r.value);
