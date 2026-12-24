@@ -415,6 +415,41 @@
       "proof": "admin"
     },
     {
+      "name": "shares.list",
+      "version": 1,
+      "class": "broker",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "shares.add",
+      "version": 1,
+      "class": "shares",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "shares.remove",
+      "version": 1,
+      "class": "shares",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "shares.mount",
+      "version": 1,
+      "class": "shares",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "shares.unmount",
+      "version": 1,
+      "class": "shares",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
       "name": "containers.engine_plan",
       "version": 1,
       "class": "packages",

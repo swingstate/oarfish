@@ -56,6 +56,7 @@ func (p corePolicy) Allow(c Caller, op Operation, _ string) (bool, code) {
 		opFilesSave, opFilesSymlink, opFilesChmod, opFilesPack, opFilesUnpack,
 		opHostnameSet, opHostnameRevert, opHostnameConfirm,
 		opStorageDrives, opStorageHealth, opStorageMount, opStorageUnmount, opStorageFormat, opStorageArrayCreate, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall,
+		opSharesList, opSharesAdd, opSharesRemove, opSharesMount, opSharesUnmount,
 		opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch,
 		opContainersList, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove:
 		return true, ""

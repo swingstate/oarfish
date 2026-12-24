@@ -32,7 +32,7 @@ const classBroker = "broker"
 
 // workerClasses is the closed list of classes, in the order of the ADR.
 var workerClasses = []string{classPackages, classHostRead, classNetRead, classTailscale, classFiles, classTransfer, classFilesWrite, classHostname,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classContainers, classContainersRoot, classContainersDeploy}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classContainers, classContainersRoot, classContainersDeploy}
 
 // The risk levels and proofs of S2, S3 and S4 as far as the catalogue uses
 // them. L reads, M changes something that can be undone, H is close to root.
@@ -124,6 +124,11 @@ var catalogue = []catalogueOp{
 	{Name: opStorageArrayAdd, Version: 1, Class: classStorage, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opStorageArrayRemove, Version: 1, Class: classStorage, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opStorageToolInstall, Version: 1, Class: classStorageTools, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opSharesList, Version: 1, Class: classBroker, Risk: riskLow, Proof: proofSession},
+	{Name: opSharesAdd, Version: 1, Class: classShares, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opSharesRemove, Version: 1, Class: classShares, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opSharesMount, Version: 1, Class: classShares, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opSharesUnmount, Version: 1, Class: classShares, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opEnginePlan, Version: 1, Class: classPackages, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opEngineInstall, Version: 1, Class: classPackages, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opEngineRemove, Version: 1, Class: classPackages, Risk: riskHigh, Proof: proofAdmin},

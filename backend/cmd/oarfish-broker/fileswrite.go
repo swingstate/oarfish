@@ -139,7 +139,7 @@ func (b *broker) filesWriteOp(c Caller, req request) answer {
 	}
 	b.pruneFiles()
 	b.dropFiles(class.name)
-	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Root: req.Root, Path: req.Path,
+	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Root: req.Root, Path: req.Path, Shares: b.mountedShares(),
 		Change: &changeWork{Names: req.Names, Name: req.Name, NewName: req.NewName, DestRoot: req.DestRoot, DestPath: req.DestPath,
 			Replace: req.Replace, Expect: req.Expect, TrashPercent: req.TrashPercent, Permanent: req.Permanent, Size: req.Size,
 			Target: req.Target, Mode: req.Mode, Recursive: req.Recursive, BaseSize: req.BaseSize, BaseMTime: req.BaseMTime}}

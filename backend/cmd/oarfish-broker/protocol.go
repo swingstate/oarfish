@@ -160,6 +160,11 @@ var opKeys = map[string][]string{
 	opStorageArrayAdd:    {"v", "op", "correlation_id", "grant", "id", "drives", "erase"},
 	opStorageArrayRemove: {"v", "op", "correlation_id", "grant", "id"},
 	opStorageToolInstall: {"v", "op", "correlation_id", "grant", "tool"},
+	opSharesList:         {"v", "op", "correlation_id"},
+	opSharesAdd:          {"v", "op", "correlation_id", "grant", "name", "kind", "host", "share", "user", "password"},
+	opSharesRemove:       {"v", "op", "correlation_id", "grant", "id"},
+	opSharesMount:        {"v", "op", "correlation_id", "grant", "id"},
+	opSharesUnmount:      {"v", "op", "correlation_id", "grant", "id"},
 }
 
 // optionalPlugin are the operations that may carry the member plugin besides
@@ -278,6 +283,11 @@ type request struct {
 	Level  string
 	Tool   string
 	Erase  bool
+	// shares.add: what a person types about a share; Name and Password too.
+	Kind  string
+	Host  string
+	Share string
+	User  string
 }
 
 // readRequest reads one newline-terminated request of at most maxRequestBytes
@@ -480,6 +490,19 @@ func decodeRequest(line []byte) (request, error) {
 			*f.dst = *s
 		}
 	}
+	// The forms are checked by the operation, which names what is wrong.
+	for _, f := range []struct {
+		key string
+		dst *string
+	}{{"kind", &r.Kind}, {"host", &r.Host}, {"share", &r.Share}, {"user", &r.User}} {
+		if raw, has := m[f.key]; has {
+			var s *string
+			if json.Unmarshal(raw, &s) != nil || s == nil || len(*s) > 1024 {
+				return request{}, errMalformed
+			}
+			*f.dst = *s
+		}
+	}
 	if raw, has := m["names"]; has {
 		if json.Unmarshal(raw, &r.Names) != nil || len(r.Names) < 1 || len(r.Names) > maxChangeNames {
 			return request{}, errMalformed
@@ -519,7 +542,7 @@ func decodeRequest(line []byte) (request, error) {
 	}{{"password", &r.Password}, {"new_password", &r.NewPassword}} {
 		if raw, has := m[f.key]; has {
 			var s *string
-			if json.Unmarshal(raw, &s) != nil || s == nil || len(*s) < 1 || len(*s) > maxPassword {
+			if json.Unmarshal(raw, &s) != nil || s == nil || len(*s) < 1 && !(*op == opSharesAdd && f.key == "password") || len(*s) > maxPassword {
 				return request{}, errMalformed
 			}
 			*f.dst = *s
@@ -560,7 +583,8 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 			"plugin", "capabilities", "action", "preflight", "plan", "operation",
 			"root", "path", "after", "hidden", "name",
 			"names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent", "size", "target", "mode", "recursive", "base_size", "base_mtime",
-			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "deploy":
+			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "deploy",
+			"kind", "host", "share", "user":
 		default:
 			return nil, errMalformed
 		}
@@ -709,6 +733,13 @@ const (
 	codeArrayUnsupported      code = "array_unsupported"
 	codeArrayTooSmall         code = "array_too_small" // the new drive is smaller than the array
 	codeStorageFailed         code = "storage_failed"  // a step did not work
+	// Network shares (ADR 0020).
+	codeShareHost        code = "share_host_not_allowed" // not an address of a private network
+	codeShareUnreachable code = "share_unreachable"      // nothing answers on the port
+	codeShareMountFailed code = "share_mount_failed"     // wrong name of the share, user or password
+	codeShareToolMissing code = "share_tool_missing"
+	codeShareUnknown     code = "share_unknown"
+	codeShareFailed      code = "share_failed"
 )
 
 // allCodes is every code the broker can answer.
@@ -732,6 +763,7 @@ var allCodes = []code{
 	codeFilesReadFailed, codeFilesClientGone,
 	codeHostnameInvalid, codeHostnamePending, codeHostnameUnsupported, codeHostnameFailed,
 	codeDriveUnknown, codeDriveChanged, codeDriveSystem, codeDriveBusy, codeDriveNotEmpty, codeDriveTooSmall, codeNameInvalid, codeNameTaken, codeFilesystemUnsupported, codeVolumeInUse, codeArrayUnsupported, codeArrayTooSmall, codeStorageFailed,
+	codeShareHost, codeShareUnreachable, codeShareMountFailed, codeShareToolMissing, codeShareUnknown, codeShareFailed,
 }
 
 // answer is the reply to every request except status. State is a word of the
@@ -773,6 +805,8 @@ type answer struct {
 	Health  *[]storageHealth `json:"health,omitempty"`
 	// Set by a successful containers.list only.
 	Containers *containerList `json:"containers,omitempty"`
+	// Set by a successful shares.list only.
+	Shares *[]shareEntry `json:"shares,omitempty"`
 	// ran is not part of the answer: systemctl was asked to do a job, so the
 	// record keeps a line of its own whatever the code.
 	ran bool

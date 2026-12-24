@@ -1143,3 +1143,52 @@ On both reference devices with v0.1.0-alpha.29 the installation of Podman ended 
 - **Class `packages`.** A distribution's maintainer scripts need more than an empty bounding set: `uidmap` sets set-user-id bits, the engine's user gets a home of its own. The class now has `CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_FSETID CAP_SETGID CAP_SETUID CAP_SETFCAP CAP_MAC_ADMIN`, `UMask=0022` and no `RestrictSUIDSGID`. It is root running the package manager; the narrower set protected nothing the manager cannot do.
 - **Class `containers`.** Rootless Podman keeps one process that holds the namespaces of the first command for all later ones. File system restrictions of the unit therefore stayed on the containers (a read-only `/var/tmp`, a read-only runtime folder). The class now has no file system or system call restriction; the engine's program runs as the unprivileged engine user. The bounding set holds `CAP_SETUID CAP_SETGID CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_SYS_PTRACE` for `newuidmap`.
 
+
+## Amendment A13: the worker class shares ([ADR 0020](0020-files-network-shares.md) A1)
+
+The broker runs `/usr/bin/systemd-run` for the class `shares` with the vector below. It has no capability; it writes a mount unit of a network share and has systemd mount it. Its network is the private address ranges, to look a server up and to try its port.
+
+```worker-argv shares
+--unit=oarfish-op-shares.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=yes
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+--property=IPAddressDeny=any
+--property=IPAddressAllow=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 fc00::/7 fe80::/10 127.0.0.0/8 ::1/128
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ReadWritePaths=/etc/systemd/system
+--property=ReadWritePaths=/mnt
+--property=TasksMax=16
+--property=MemoryMax=64M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+shares
+```
