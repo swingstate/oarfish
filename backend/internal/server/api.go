@@ -248,6 +248,13 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/files/download": {target: audit.TargetFiles, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: fi.prepare},
 		}},
+		"/api/v1/files/change": {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: fi.change},
+			http.MethodGet:  {access: needsSession, handle: fi.changeState},
+		}},
+		"/api/v1/files/change/cancel": {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: fi.changeCancel},
+		}},
 		filesDownloadPath: {target: audit.TargetFiles, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: fi.download},
 		}},

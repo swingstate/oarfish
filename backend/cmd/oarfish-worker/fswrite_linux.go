@@ -1218,7 +1218,19 @@ func filesWriteRequest(req request, open func() (io.WriteCloser, error)) string 
 			gone = true
 		}
 	}
-	w.cancelled = func() bool { return gone }
+	var looked time.Time
+	w.cancelled = func() bool {
+		// The service ends a change by closing its side of the socket; look at it
+		// now and then, so that a copy of one large file stops too.
+		if st, ok := out.(stream); ok && !gone && time.Since(looked) > 100*time.Millisecond {
+			looked = time.Now()
+			var b [1]byte
+			if n, _, err := syscall.Recvfrom(int(st), b[:], syscall.MSG_PEEK|syscall.MSG_DONTWAIT); n == 0 && err == nil {
+				gone = true
+			}
+		}
+		return gone
+	}
 	code, res := w.change(req.Root, req.Path, c)
 	if gone {
 		return filesClientGone

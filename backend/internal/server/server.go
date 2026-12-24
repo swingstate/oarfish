@@ -42,6 +42,7 @@ type config struct {
 	plugins      PluginHost
 	objects      HostObjects
 	files        FilesSource
+	filesTrash   func() int
 	storage      *StorageManager
 	views        *viewCounter
 	// operationPoll overrides how often a package operation is followed; tests

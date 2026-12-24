@@ -23,6 +23,10 @@ type FilesSource interface {
 	View(ctx context.Context, q files.Request, cid string) (*files.Stream, *files.Refusal)
 	Prepare(ctx context.Context, owner any, q files.Request, cid string) (string, *files.Refusal)
 	Claim(owner any, ticket string) (*files.Stream, bool)
+	// The writing side (F3).
+	BeginChange(ctx context.Context, owner any, op brokerclient.FilesOp, q files.ChangeRequest, grant, cid string) (*files.Change, *files.Refusal)
+	CurrentChange(owner any, id string) (*files.Change, bool)
+	CancelChange(owner any, id string) bool
 }
 
 // WithFiles enables the routes of /api/v1/files (ADR 0017, F2).

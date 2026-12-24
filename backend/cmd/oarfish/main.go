@@ -202,7 +202,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 
 	// Files (ADR 0017, F2): the broker starts a worker per request, and what it
 	// reads arrives on a socket that is opened at the first use.
-	fileSource := files.New(files.Config{Broker: broker, MainPID: svc.MainPID})
+	fileSource := files.New(files.Config{Broker: broker, Writer: broker, MainPID: svc.MainPID})
 	defer fileSource.Close()
 
 	// Metrics are read only while a browser watches (ORB-DASH-006): the sampler
