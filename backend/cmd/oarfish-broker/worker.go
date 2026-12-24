@@ -427,7 +427,12 @@ func containersArgv(c workerClass) []string {
 	p("User=root")
 	p("Group=root")
 	p("UMask=0022")
-	p("CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_SYS_PTRACE")
+	// A deploy gives the app's folders to the engine's user.
+	bounding := "CAP_SETUID CAP_SETGID CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_SYS_PTRACE"
+	if c.name == classContainersDeploy {
+		bounding += " CAP_CHOWN"
+	}
+	p("CapabilityBoundingSet=" + bounding)
 	p("AmbientCapabilities=")
 	p("SystemCallArchitectures=native")
 	p("TasksMax=256")
