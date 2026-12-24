@@ -1,0 +1,1199 @@
+//go:build linux
+
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strings"
+	"syscall"
+	"time"
+	"unsafe"
+)
+
+// The writing side of Files (ADR 0017 A3; step F3). It runs in the class
+// files-write and does what the reading classes never do: create, rename, move,
+// copy and delete below the fixed roots. Four rules shape all of it.
+//
+//  1. Never as root. The directory that is changed is opened first, as root,
+//     with the walk of F-3. Its owner is read from the open descriptor, and the
+//     process becomes that user and group (no other group) and drops every
+//     capability before any entry is created or removed (A3.2). Nothing is
+//     looked up by a path afterwards: every step is relative to an open
+//     descriptor and never follows a link.
+//  2. One ownerIdentity per operation. A move needs both folders to have the same
+//     owner; a copy runs as the owner of the target folder; a delete as the
+//     owner of the folder that holds the entries.
+//  3. Counted before changed. A copy, a move and a delete count what they
+//     touch first. The count may not exceed what the dialog showed (expect),
+//     and nothing changes when it does.
+//  4. Nothing hidden, nothing secret, nothing that is a mount, and nothing is
+//     replaced without the word replace (A3.4).
+
+// The limits of A3.3.
+const (
+	maxChangeEntries = 10_000
+	maxChangeBytes   = 8 << 30
+	keepFree         = 256 << 20 // stays free for an upload or a copy
+	freeCheckEvery   = 64 << 20
+	copyPiece        = 64 << 10
+	trashName        = ".oarfish-trash"
+	tempPrefix       = ".oarfish-"
+	maxTrashPercent  = 20
+)
+
+// The refusals of a change, in addition to those of Files.
+const (
+	filesWriteNotAllowed = "files_write_not_allowed"
+	filesExists          = "files_exists"
+	filesIsDirectory     = "files_is_directory"
+	filesOwnerDiffers    = "files_owner_differs"
+	filesIsMount         = "files_is_mount"
+	filesInvalidTarget   = "files_invalid_target"
+	filesTooMany         = "files_too_many"
+	filesChanged         = "files_changed"
+	filesNoSpace         = "files_no_space"
+	filesNeedsPermanent  = "files_needs_permanent"
+	filesCancelled       = "files_cancelled"
+	filesWriteFailed     = "files_write_failed"
+)
+
+// The actions of a change.
+const (
+	actionCount  = "count"
+	actionMkdir  = "mkdir"
+	actionRename = "rename"
+	actionMove   = "move"
+	actionCopy   = "copy"
+	actionDelete = "delete"
+)
+
+// changeWork is the member change of the request (the broker checked it, and
+// the worker checks it again).
+type changeWork struct {
+	Action string   `json:"action"`
+	Names  []string `json:"names,omitempty"` // entries of the folder Root/Path
+	Name   string   `json:"name,omitempty"`  // mkdir: the new folder
+	// NewName: rename.
+	NewName  string `json:"new_name,omitempty"`
+	DestRoot string `json:"dest_root,omitempty"` // move and copy
+	DestPath string `json:"dest_path,omitempty"`
+	Replace  bool   `json:"replace,omitempty"`
+	// Expect is the number of entries the dialog showed.
+	Expect int `json:"expect,omitempty"`
+	// TrashPercent is the setting of the owner; 0 switches the trash off.
+	TrashPercent int `json:"trash_percent,omitempty"`
+	// Permanent: delete for good, which the second question confirmed.
+	Permanent bool `json:"permanent,omitempty"`
+}
+
+// changeResult is what an operation did.
+type changeResult struct {
+	Entries int   // entries made, moved, copied or removed
+	Skipped int   // links, special files and foreign mounts left out
+	Bytes   int64 // of the content
+	Trashed bool  // delete: the entries went into the trash
+}
+
+// ownerIdentity is how the process becomes the owner of a folder. Production drops
+// every capability; a test records the call.
+type ownerIdentity interface {
+	become(uid, gid int) error
+}
+
+// writer is the engine of one operation.
+type writer struct {
+	h         *hostFiles
+	ident     ownerIdentity
+	progress  func(done, total int, bytes int64)
+	cancelled func() bool
+	now       func() time.Time
+	nonce     func() string
+}
+
+func newWriter(h *hostFiles, ident ownerIdentity) *writer {
+	return &writer{h: h, ident: ident, now: time.Now, cancelled: func() bool { return false },
+		progress: func(int, int, int64) {}, nonce: func() string {
+			var b [4]byte
+			_, _ = rand.Read(b[:])
+			return hex.EncodeToString(b[:])
+		}}
+}
+
+// ---- names -----------------------------------------------------------------------
+
+// validNewName is the rule for a name that is made (A3.4): a valid element, no
+// leading or trailing space, not hidden and not a secret. The refusal is the
+// code that says why.
+func validNewName(name string) string {
+	switch {
+	case !validElement(name), name != strings.TrimSpace(name):
+		return filesPathInvalid
+	case hiddenName(name):
+		return filesBlocked
+	case secretName(name):
+		return filesBlocked
+	}
+	return ""
+}
+
+// validSource is the rule for an entry that is changed: a valid element that is
+// neither hidden nor secret.
+func validSource(name string) string {
+	if !validElement(name) {
+		return filesPathInvalid
+	}
+	if hiddenName(name) || secretName(name) {
+		return filesBlocked
+	}
+	return ""
+}
+
+// ---- opening the folders ---------------------------------------------------------
+
+// folder is an open directory with what the rules need to know of it.
+type folder struct {
+	fd       int
+	uid, gid int
+	dev      device
+	mntID    uint64
+}
+
+func (f *folder) close() {
+	if f.fd >= 0 {
+		syscall.Close(f.fd)
+		f.fd = -1
+	}
+}
+
+func rootNamed(id string) (fileRoot, bool) {
+	i := slices.IndexFunc(fileRoots, func(r fileRoot) bool { return r.id == id })
+	if i < 0 {
+		return fileRoot{}, false
+	}
+	return fileRoots[i], true
+}
+
+// openFolder walks to a folder and reads its owner. A folder of root is not
+// writable through Oarfish (A3.2).
+func (w *writer) openFolder(rootID, path string) (*folder, string) {
+	root, ok := rootNamed(rootID)
+	if !ok {
+		return nil, filesRootUnknown
+	}
+	el, code := checkPath(path)
+	if code != "" {
+		return nil, code
+	}
+	for _, e := range el {
+		if hiddenName(e) {
+			return nil, filesBlocked // nothing hidden is a place of a change
+		}
+	}
+	fd, code := w.h.walk(root, el)
+	if code != "" {
+		return nil, code
+	}
+	st, err := statx(fd, "", atEmptyPath)
+	if err != nil {
+		syscall.Close(fd)
+		return nil, filesWriteFailed
+	}
+	if len(el) == 0 {
+		syscall.Close(fd)
+		return nil, filesWriteNotAllowed // a root itself is never a place of a change
+	}
+	return &folder{fd: fd, uid: int(st.UID), gid: int(st.GID), dev: st.device(), mntID: st.MntID}, ""
+}
+
+// ---- small system calls -----------------------------------------------------------
+
+const (
+	renameNoReplace = 1 << 0
+
+	sFmt = syscall.S_IFMT
+)
+
+func renameat2(oldDir int, oldName string, newDir int, newName string, flags uint) error {
+	o, err := syscall.BytePtrFromString(oldName)
+	if err != nil {
+		return err
+	}
+	n, err := syscall.BytePtrFromString(newName)
+	if err != nil {
+		return err
+	}
+	for {
+		_, _, e := syscall.Syscall6(sysRenameat2, uintptr(oldDir), uintptr(unsafe.Pointer(o)), uintptr(newDir), uintptr(unsafe.Pointer(n)), uintptr(flags), 0)
+		if e == syscall.EINTR {
+			continue
+		}
+		if e != 0 {
+			return e
+		}
+		return nil
+	}
+}
+
+func unlinkat(dir int, name string, flags int) error {
+	p, err := syscall.BytePtrFromString(name)
+	if err != nil {
+		return err
+	}
+	for {
+		_, _, e := syscall.Syscall(syscall.SYS_UNLINKAT, uintptr(dir), uintptr(unsafe.Pointer(p)), uintptr(flags))
+		if e == syscall.EINTR {
+			continue
+		}
+		if e != 0 {
+			return e
+		}
+		return nil
+	}
+}
+
+const atRemoveDir = 0x200
+
+// setTimes sets the time of last change of an open file, keeping the access time.
+func setTimes(fd int, sec int64, nsec uint32) {
+	ts := [2]syscall.Timespec{{Nsec: (1 << 30) - 2}, {Sec: sec, Nsec: int64(nsec)}} // UTIME_OMIT, then the time
+	_, _, _ = syscall.Syscall6(syscall.SYS_UTIMENSAT, uintptr(fd), 0, uintptr(unsafe.Pointer(&ts[0])), 0, 0, 0)
+}
+
+func fsFree(fd int) (free, total int64) {
+	var s syscall.Statfs_t
+	if err := syscall.Fstatfs(fd, &s); err != nil {
+		return 0, 0
+	}
+	return int64(s.Bavail) * int64(s.Bsize), int64(s.Blocks) * int64(s.Bsize)
+}
+
+// refusalOfWrite maps the error of a change.
+func refusalOfWrite(err error) string {
+	switch {
+	case errors.Is(err, syscall.ENOENT):
+		return filesNotFound
+	case errors.Is(err, syscall.EEXIST), errors.Is(err, syscall.ENOTEMPTY):
+		return filesExists
+	case errors.Is(err, syscall.EACCES), errors.Is(err, syscall.EPERM), errors.Is(err, syscall.EROFS):
+		return filesWriteNotAllowed
+	case errors.Is(err, syscall.ENOSPC), errors.Is(err, syscall.EDQUOT):
+		return filesNoSpace
+	case errors.Is(err, syscall.EXDEV):
+		return filesInvalidTarget
+	case errors.Is(err, syscall.EISDIR):
+		return filesIsDirectory
+	}
+	return filesWriteFailed
+}
+
+// entryKind reads one entry without following a link.
+func entryKind(dir int, name string) (statxBuf, error) { return statx(dir, name, atNoFollow) }
+
+// ---- counting -------------------------------------------------------------------
+
+// tally is the result of counting what a change touches.
+type tally struct {
+	entries, skipped int
+	bytes            int64
+}
+
+func (t *tally) tooMuch() bool { return t.entries > maxChangeEntries || t.bytes > maxChangeBytes }
+
+// openDirectory opens a directory below dir for reading, on the same file system.
+func openDirectory(dir int, name string) (int, error) {
+	return openat2(dir, name, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, resolveStep|resolveNoXdev)
+}
+
+func readNames(fd int) ([]string, error) {
+	dup, err := syscall.Dup(fd)
+	if err != nil {
+		return nil, err
+	}
+	f := os.NewFile(uintptr(dup), "directory")
+	defer f.Close()
+	var all []string
+	for {
+		names, err := f.Readdirnames(256)
+		all = append(all, names...)
+		if len(all) > maxChangeEntries+1 {
+			return all, nil // far more than allowed; the caller counts it as too many
+		}
+		if errors.Is(err, io.EOF) {
+			return all, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+}
+
+// count adds the entry name of dir and, for a directory, everything below it.
+// A link, a special file and a foreign mount are skipped and counted as such.
+func (w *writer) count(dir int, name string, here uint64, t *tally) string {
+	if w.cancelled() {
+		return filesCancelled
+	}
+	st, err := entryKind(dir, name)
+	if err != nil {
+		return refusalOfWrite(err)
+	}
+	if st.MntID != here {
+		t.skipped++
+		return ""
+	}
+	switch st.Mode & sFmt {
+	case syscall.S_IFREG:
+		t.entries++
+		t.bytes += int64(st.Size)
+	case syscall.S_IFDIR:
+		t.entries++
+		sub, err := openDirectory(dir, name)
+		if err != nil {
+			return refusalOfWrite(err)
+		}
+		defer syscall.Close(sub)
+		names, err := readNames(sub)
+		if err != nil {
+			return filesWriteFailed
+		}
+		for _, n := range names {
+			if code := w.count(sub, n, here, t); code != "" {
+				return code
+			}
+			if t.tooMuch() {
+				return filesTooMany
+			}
+		}
+	default:
+		t.skipped++
+	}
+	if t.tooMuch() {
+		return filesTooMany
+	}
+	return ""
+}
+
+// countNames counts the selection of a folder.
+func (w *writer) countNames(f *folder, names []string) (tally, string) {
+	var t tally
+	for _, n := range names {
+		if code := w.count(f.fd, n, f.mntID, &t); code != "" {
+			return t, code
+		}
+	}
+	return t, ""
+}
+
+// ---- become the owner ------------------------------------------------------------
+
+func (w *writer) becomeOwner(f *folder) string {
+	if f.uid == 0 {
+		return filesWriteNotAllowed
+	}
+	if w.ident.become(f.uid, f.gid) != nil {
+		return filesWriteFailed
+	}
+	return ""
+}
+
+// ---- the operations ------------------------------------------------------------
+
+// change runs one action of a request. It returns the code for the result file
+// ("none" when nothing was refused) and what was done.
+func (w *writer) change(root, path string, c changeWork) (string, changeResult) {
+	var res changeResult
+	fail := func(code string) (string, changeResult) { return code, res }
+	if c.TrashPercent < 0 || c.TrashPercent > maxTrashPercent || len(c.Names) > 200 {
+		return fail(filesPathInvalid)
+	}
+	for _, n := range c.Names {
+		if code := validSource(n); code != "" {
+			return fail(code)
+		}
+	}
+	if len(c.Names) != len(slices.Compact(sortedCopy(c.Names))) {
+		return fail(filesPathInvalid) // the same name twice
+	}
+	switch c.Action {
+	case actionMkdir:
+		return w.mkdir(root, path, c)
+	case actionRename:
+		return w.rename(root, path, c)
+	case actionMove, actionCopy:
+		return w.moveOrCopy(root, path, c)
+	case actionDelete:
+		return w.remove(root, path, c)
+	case actionCount:
+		return w.countOnly(root, path, c)
+	}
+	return fail(filesPathInvalid)
+}
+
+func sortedCopy(s []string) []string {
+	c := slices.Clone(s)
+	slices.Sort(c)
+	return c
+}
+
+func (w *writer) mkdir(root, path string, c changeWork) (string, changeResult) {
+	var res changeResult
+	if code := validNewName(c.Name); code != "" {
+		return code, res
+	}
+	f, code := w.openFolder(root, path)
+	if code != "" {
+		return code, res
+	}
+	defer f.close()
+	if code := w.becomeOwner(f); code != "" {
+		return code, res
+	}
+	if err := syscall.Mkdirat(f.fd, c.Name, 0o755); err != nil {
+		return refusalOfWrite(err), res
+	}
+	res.Entries = 1
+	return "none", res
+}
+
+func (w *writer) rename(root, path string, c changeWork) (string, changeResult) {
+	var res changeResult
+	if len(c.Names) != 1 {
+		return filesPathInvalid, res
+	}
+	if code := validNewName(c.NewName); code != "" {
+		return code, res
+	}
+	f, code := w.openFolder(root, path)
+	if code != "" {
+		return code, res
+	}
+	defer f.close()
+	if code := w.becomeOwner(f); code != "" {
+		return code, res
+	}
+	if code := w.placeEntry(f, c.Names[0], f, c.NewName, c.Replace); code != "" {
+		return code, res
+	}
+	res.Entries = 1
+	return "none", res
+}
+
+// placeEntry moves one entry within a file system with a rename. A name that is
+// taken refuses, unless replace is set and both are files.
+func (w *writer) placeEntry(src *folder, name string, dst *folder, newName string, replace bool) string {
+	st, err := entryKind(src.fd, name)
+	if err != nil {
+		return refusalOfWrite(err)
+	}
+	if st.MntID != src.mntID && st.Mode&sFmt == syscall.S_IFDIR || w.h.isMount(src.fd, name) {
+		return filesIsMount
+	}
+	flags := uint(renameNoReplace)
+	if replace {
+		dt, derr := entryKind(dst.fd, newName)
+		switch {
+		case derr == nil && (dt.Mode&sFmt == syscall.S_IFDIR || st.Mode&sFmt == syscall.S_IFDIR):
+			return filesIsDirectory // a folder is never replaced and never replaces
+		case derr == nil:
+			flags = 0
+		case !errors.Is(derr, syscall.ENOENT):
+			return refusalOfWrite(derr)
+		}
+	}
+	if err := renameat2(src.fd, name, dst.fd, newName, flags); err != nil {
+		return refusalOfWrite(err)
+	}
+	return ""
+}
+
+// isMount: the entry is the top of another mount.
+func (h *hostFiles) isMount(dir int, name string) bool {
+	st, err := statx(dir, name, atNoFollow)
+	if err != nil {
+		return false
+	}
+	parent, err := statx(dir, "", atEmptyPath)
+	return err == nil && st.MntID != parent.MntID
+}
+
+func (w *writer) countOnly(root, path string, c changeWork) (string, changeResult) {
+	var res changeResult
+	f, code := w.openFolderForRead(root, path)
+	if code != "" {
+		return code, res
+	}
+	defer f.close()
+	t, code := w.countNames(f, c.Names)
+	res.Entries, res.Skipped, res.Bytes = t.entries, t.skipped, t.bytes
+	if code != "" {
+		return code, res
+	}
+	return "none", res
+}
+
+// openFolderForRead is openFolder without the rule for the owner: counting
+// changes nothing, so a folder of root may be counted.
+func (w *writer) openFolderForRead(root, path string) (*folder, string) {
+	f, code := w.openFolder(root, path)
+	return f, code
+}
+
+func (w *writer) moveOrCopy(root, path string, c changeWork) (string, changeResult) {
+	var res changeResult
+	if len(c.Names) == 0 {
+		return filesPathInvalid, res
+	}
+	src, code := w.openFolder(root, path)
+	if code != "" {
+		return code, res
+	}
+	defer src.close()
+	dst, code := w.openFolder(c.DestRoot, c.DestPath)
+	if code != "" {
+		return code, res
+	}
+	defer dst.close()
+	// A folder into itself or into what it holds.
+	if root == c.DestRoot {
+		for _, n := range c.Names {
+			own := n
+			if path != "" {
+				own = path + "/" + n
+			}
+			if c.DestPath == own || strings.HasPrefix(c.DestPath, own+"/") {
+				return filesInvalidTarget, res
+			}
+		}
+	}
+	sameFolder := root == c.DestRoot && path == c.DestPath
+	if sameFolder {
+		return filesInvalidTarget, res
+	}
+	if c.Action == actionMove && src.uid != dst.uid {
+		return filesOwnerDiffers, res
+	}
+	if code := w.becomeOwner(dst); code != "" {
+		return code, res
+	}
+	// What is there already, and the counts.
+	for _, n := range c.Names {
+		dt, err := entryKind(dst.fd, n)
+		switch {
+		case err == nil && !c.Replace:
+			return filesExists, res
+		case err == nil:
+			st, serr := entryKind(src.fd, n)
+			if serr != nil {
+				return refusalOfWrite(serr), res
+			}
+			if dt.Mode&sFmt == syscall.S_IFDIR || st.Mode&sFmt == syscall.S_IFDIR {
+				return filesIsDirectory, res
+			}
+		case !errors.Is(err, syscall.ENOENT):
+			return refusalOfWrite(err), res
+		}
+	}
+	t, code := w.countNames(src, c.Names)
+	if code != "" {
+		return code, res
+	}
+	if c.Expect > 0 && t.entries > c.Expect {
+		return filesChanged, res
+	}
+	if src.dev == dst.dev && c.Action == actionMove {
+		return w.moveSameDevice(src, dst, c, t)
+	}
+	if free, _ := fsFree(dst.fd); free < t.bytes+keepFree {
+		return filesNoSpace, res
+	}
+	cp := &copier{w: w, total: t.entries, free: func() int64 { f, _ := fsFree(dst.fd); return f }}
+	for _, n := range c.Names {
+		if code := cp.entry(src.fd, n, dst.fd, n, src.mntID, c.Replace); code != "" {
+			res = cp.result()
+			return code, res
+		}
+	}
+	res = cp.result()
+	if c.Action == actionMove {
+		// Copied: now remove the original, as one more step of the same operation.
+		for _, n := range c.Names {
+			rm := &remover{w: w, total: t.entries, here: src.mntID}
+			if code := rm.entry(src.fd, n); code != "" {
+				res.Skipped += rm.skipped
+				return code, res
+			}
+			res.Skipped += rm.skipped
+		}
+	}
+	return "none", res
+}
+
+func (w *writer) moveSameDevice(src, dst *folder, c changeWork, t tally) (string, changeResult) {
+	var res changeResult
+	for _, n := range c.Names {
+		if w.cancelled() {
+			return filesCancelled, res
+		}
+		if code := w.placeEntry(src, n, dst, n, c.Replace); code != "" {
+			return code, res
+		}
+		res.Entries++
+		w.progress(res.Entries, len(c.Names), 0)
+	}
+	res.Entries = t.entries
+	res.Skipped = t.skipped
+	res.Bytes = t.bytes
+	return "none", res
+}
+
+// ---- copying --------------------------------------------------------------------
+
+type copier struct {
+	w       *writer
+	total   int
+	done    int
+	skipped int
+	bytes   int64
+	since   int64 // bytes since the last check of the free space
+	free    func() int64
+}
+
+func (c *copier) result() changeResult {
+	return changeResult{Entries: c.done, Skipped: c.skipped, Bytes: c.bytes}
+}
+
+func (c *copier) tick() { c.w.progress(c.done, c.total, c.bytes) }
+
+// entry copies one entry of src to the name in dst; replace is allowed for the
+// top level files only.
+func (c *copier) entry(src int, name string, dst int, newName string, here uint64, replace bool) string {
+	if c.w.cancelled() {
+		return filesCancelled
+	}
+	st, err := entryKind(src, name)
+	if err != nil {
+		return refusalOfWrite(err)
+	}
+	if st.MntID != here {
+		c.skipped++
+		return ""
+	}
+	switch st.Mode & sFmt {
+	case syscall.S_IFREG:
+		if code := c.file(src, name, dst, newName, st, replace); code != "" {
+			return code
+		}
+	case syscall.S_IFDIR:
+		if code := c.directory(src, name, dst, newName, st, here); code != "" {
+			return code
+		}
+	default:
+		c.skipped++
+		return ""
+	}
+	c.done++
+	c.tick()
+	return ""
+}
+
+func modeOf(st statxBuf) uint32 {
+	return uint32(st.Mode) & 0o777 // no set-user-id, set-group-id or sticky bit
+}
+
+func (c *copier) directory(src int, name string, dst int, newName string, st statxBuf, here uint64) string {
+	if err := syscall.Mkdirat(dst, newName, 0o700); err != nil {
+		return refusalOfWrite(err)
+	}
+	made, err := openat2(dst, newName, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, resolveStep|resolveNoXdev)
+	if err != nil {
+		return refusalOfWrite(err)
+	}
+	defer syscall.Close(made)
+	from, err := openDirectory(src, name)
+	if err != nil {
+		return refusalOfWrite(err)
+	}
+	defer syscall.Close(from)
+	names, err := readNames(from)
+	if err != nil {
+		return filesWriteFailed
+	}
+	for _, n := range names {
+		if code := c.entry(from, n, made, n, here, false); code != "" {
+			return code
+		}
+	}
+	if err := syscall.Fchmod(made, modeOf(st)|0o700); err != nil && !errors.Is(err, syscall.EPERM) {
+		return refusalOfWrite(err)
+	}
+	if modeOf(st)&0o700 != 0o700 {
+		_ = syscall.Fchmod(made, modeOf(st))
+	}
+	setTimes(made, st.MtimeSec, st.MtimeNsec)
+	return ""
+}
+
+func (c *copier) file(src int, name string, dst int, newName string, st statxBuf, replace bool) string {
+	in, err := openat2(src, name, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_NOCTTY, resolveStep|resolveNoXdev)
+	if err != nil {
+		return refusalOfWrite(err)
+	}
+	defer syscall.Close(in)
+	if now, err := statx(in, "", atEmptyPath); err != nil || now.Mode&sFmt != syscall.S_IFREG {
+		return filesChanged
+	}
+	tmp := tempPrefix + c.w.nonce()
+	out, err := syscall.Openat(dst, tmp, syscall.O_WRONLY|syscall.O_CREAT|syscall.O_EXCL|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0o600)
+	if err != nil {
+		return refusalOfWrite(err)
+	}
+	cleanup := func() { _ = syscall.Close(out); _ = unlinkat(dst, tmp, 0) }
+	buf := make([]byte, copyPiece)
+	for {
+		if c.w.cancelled() {
+			cleanup()
+			return filesCancelled
+		}
+		n, rerr := syscall.Read(in, buf)
+		if rerr != nil {
+			if errors.Is(rerr, syscall.EINTR) || errors.Is(rerr, syscall.EAGAIN) {
+				continue
+			}
+			cleanup()
+			return filesWriteFailed
+		}
+		if n == 0 {
+			break
+		}
+		for off := 0; off < n; {
+			m, werr := syscall.Write(out, buf[off:n])
+			if werr != nil {
+				if errors.Is(werr, syscall.EINTR) {
+					continue
+				}
+				cleanup()
+				return refusalOfWrite(werr)
+			}
+			off += m
+		}
+		c.bytes += int64(n)
+		c.since += int64(n)
+		if c.since >= freeCheckEvery {
+			c.since = 0
+			if c.free != nil && c.free() < keepFree/2 {
+				cleanup()
+				return filesNoSpace
+			}
+			c.tick()
+		}
+	}
+	if err := syscall.Fsync(out); err != nil {
+		cleanup()
+		return refusalOfWrite(err)
+	}
+	if err := syscall.Fchmod(out, modeOf(st)); err != nil {
+		cleanup()
+		return refusalOfWrite(err)
+	}
+	setTimes(out, st.MtimeSec, st.MtimeNsec)
+	flags := uint(renameNoReplace)
+	if replace {
+		flags = 0
+	}
+	if err := renameat2(dst, tmp, dst, newName, flags); err != nil {
+		cleanup()
+		return refusalOfWrite(err)
+	}
+	_ = syscall.Close(out)
+	return ""
+}
+
+// ---- removing -------------------------------------------------------------------
+
+type remover struct {
+	w       *writer
+	total   int
+	done    int
+	skipped int
+	bytes   int64
+	here    uint64
+}
+
+// entry removes one entry; a directory is emptied first. A link is removed as
+// a link, never followed. A foreign mount is left alone.
+func (r *remover) entry(dir int, name string) string {
+	if r.w.cancelled() {
+		return filesCancelled
+	}
+	st, err := entryKind(dir, name)
+	if err != nil {
+		if errors.Is(err, syscall.ENOENT) {
+			return ""
+		}
+		return refusalOfWrite(err)
+	}
+	if st.MntID != r.here {
+		r.skipped++
+		return filesIsMount
+	}
+	if st.Mode&sFmt != syscall.S_IFDIR {
+		if err := unlinkat(dir, name, 0); err != nil {
+			return refusalOfWrite(err)
+		}
+		r.done++
+		r.bytes += int64(st.Size)
+		r.w.progress(r.done, r.total, r.bytes)
+		return ""
+	}
+	sub, err := openDirectory(dir, name)
+	if err != nil {
+		return refusalOfWrite(err)
+	}
+	names, rerr := readNames(sub)
+	if rerr != nil {
+		syscall.Close(sub)
+		return filesWriteFailed
+	}
+	for _, n := range names {
+		if code := r.entry(sub, n); code != "" {
+			syscall.Close(sub)
+			return code
+		}
+	}
+	syscall.Close(sub)
+	if err := unlinkat(dir, name, atRemoveDir); err != nil {
+		if errors.Is(err, syscall.ENOTEMPTY) {
+			return filesChanged // something was added meanwhile
+		}
+		return refusalOfWrite(err)
+	}
+	r.done++
+	r.w.progress(r.done, r.total, r.bytes)
+	return ""
+}
+
+// ---- delete and the trash -------------------------------------------------------
+
+// trashMeta is the record beside a trashed entry (A3.5).
+type trashMeta struct {
+	V       int    `json:"v"`
+	Root    string `json:"root"`
+	Dir     string `json:"dir"`
+	Name    string `json:"name"`
+	Time    int64  `json:"time"`
+	Bytes   int64  `json:"bytes"`
+	Entries int    `json:"entries"`
+}
+
+func (w *writer) remove(root, path string, c changeWork) (string, changeResult) {
+	var res changeResult
+	if len(c.Names) == 0 {
+		return filesPathInvalid, res
+	}
+	f, code := w.openFolder(root, path)
+	if code != "" {
+		return code, res
+	}
+	defer f.close()
+	// The top folder of the entry's place is where its trash is (A3.5).
+	el, _ := pathElements(path)
+	var top *folder
+	if !c.Permanent && c.TrashPercent > 0 && len(el) > 0 {
+		top, _ = w.openFolder(root, el[0])
+		if top != nil {
+			defer top.close()
+		}
+	}
+	if code := w.becomeOwner(f); code != "" {
+		return code, res
+	}
+	t, code := w.countNames(f, c.Names)
+	if code != "" {
+		return code, res
+	}
+	if c.Expect > 0 && t.entries > c.Expect {
+		return filesChanged, res
+	}
+	// Mount points are never removed.
+	for _, n := range c.Names {
+		if w.h.isMount(f.fd, n) {
+			return filesIsMount, res
+		}
+	}
+	if c.Permanent || c.TrashPercent == 0 {
+		return w.removeForGood(f, c.Names, t)
+	}
+	tr, code := w.trashFor(top, f, root, path, t, c.TrashPercent)
+	if code != "" {
+		return code, res
+	}
+	defer tr.close()
+	now := w.now()
+	for _, n := range c.Names {
+		if w.cancelled() {
+			return filesCancelled, res
+		}
+		st, err := entryKind(f.fd, n)
+		if err != nil {
+			return refusalOfWrite(err), res
+		}
+		var share tally
+		if st.Mode&sFmt == syscall.S_IFDIR || st.Mode&sFmt == syscall.S_IFREG {
+			if code := w.count(f.fd, n, f.mntID, &share); code != "" {
+				return code, res
+			}
+		}
+		if code := tr.put(f, n, trashMeta{V: 1, Root: root, Dir: path, Name: n, Time: now.Unix(), Bytes: share.bytes, Entries: share.entries}); code != "" {
+			return code, res
+		}
+		res.Entries++
+		w.progress(res.Entries, len(c.Names), 0)
+	}
+	res.Entries, res.Skipped, res.Bytes, res.Trashed = t.entries, t.skipped, t.bytes, true
+	return "none", res
+}
+
+func (w *writer) removeForGood(f *folder, names []string, t tally) (string, changeResult) {
+	var res changeResult
+	rm := &remover{w: w, total: t.entries, here: f.mntID}
+	for _, n := range names {
+		if code := rm.entry(f.fd, n); code != "" {
+			res.Entries, res.Skipped, res.Bytes = rm.done, rm.skipped, rm.bytes
+			return code, res
+		}
+	}
+	res.Entries, res.Skipped, res.Bytes = rm.done, rm.skipped, rm.bytes
+	return "none", res
+}
+
+// trash is the folder .oarfish-trash of one top folder.
+type trash struct {
+	w  *writer
+	fd int
+}
+
+func (t *trash) close() {
+	if t.fd >= 0 {
+		syscall.Close(t.fd)
+		t.fd = -1
+	}
+}
+
+// trashFor opens or makes the trash for entries of folder f. top is the top
+// folder of the place (the home directory of the owner, or the top of a drive).
+// The refusal files_needs_permanent says: this cannot go in the trash, ask for
+// the second confirmation.
+func (w *writer) trashFor(top, f *folder, root, path string, t tally, percent int) (*trash, string) {
+	if top == nil || top.uid != f.uid || top.dev != f.dev {
+		return nil, filesNeedsPermanent
+	}
+	if err := syscall.Mkdirat(top.fd, trashName, 0o700); err != nil && !errors.Is(err, syscall.EEXIST) {
+		return nil, filesNeedsPermanent
+	}
+	fd, err := openat2(top.fd, trashName, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, resolveStep|resolveNoXdev)
+	if err != nil {
+		return nil, filesNeedsPermanent
+	}
+	st, err := statx(fd, "", atEmptyPath)
+	if err != nil || int(st.UID) != f.uid || st.device() != f.dev {
+		syscall.Close(fd)
+		return nil, filesNeedsPermanent
+	}
+	free, total := fsFree(fd)
+	limit := total / 100 * int64(percent)
+	if t.bytes > limit {
+		syscall.Close(fd)
+		return nil, filesNeedsPermanent
+	}
+	tr := &trash{w: w, fd: fd}
+	// Make room: the oldest entries go first, until the new ones fit under the
+	// limit and the file system keeps its reserve free.
+	items, used := tr.items()
+	for _, it := range items {
+		if used+t.bytes <= limit && free >= keepFree {
+			break
+		}
+		if tr.purge(it.id) {
+			used -= it.bytes
+			free, _ = fsFree(fd)
+		}
+	}
+	if used+t.bytes > limit {
+		syscall.Close(fd)
+		return nil, filesNeedsPermanent
+	}
+	return tr, ""
+}
+
+type trashItem struct {
+	id    string
+	bytes int64
+}
+
+// items lists the entries of the trash, oldest first, and their total size.
+func (t *trash) items() ([]trashItem, int64) {
+	names, err := readNames(t.fd)
+	if err != nil {
+		return nil, 0
+	}
+	slices.Sort(names)
+	var out []trashItem
+	var used int64
+	for _, n := range names {
+		if !validTrashID(n) {
+			continue
+		}
+		it := trashItem{id: n}
+		if m, ok := t.meta(n); ok {
+			it.bytes = m.Bytes
+		}
+		used += it.bytes
+		out = append(out, it)
+	}
+	return out, used
+}
+
+func validTrashID(id string) bool {
+	if len(id) != 22 || id[13] != '-' {
+		return false
+	}
+	for i, c := range id {
+		if i == 13 {
+			continue
+		}
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func (t *trash) meta(id string) (trashMeta, bool) {
+	dir, err := openat2(t.fd, id, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, resolveStep|resolveNoXdev)
+	if err != nil {
+		return trashMeta{}, false
+	}
+	defer syscall.Close(dir)
+	fd, err := openat2(dir, "meta", syscall.O_RDONLY|syscall.O_NOFOLLOW, resolveStep|resolveNoXdev)
+	if err != nil {
+		return trashMeta{}, false
+	}
+	f := os.NewFile(uintptr(fd), "meta")
+	defer f.Close()
+	var m trashMeta
+	data, err := io.ReadAll(io.LimitReader(f, 4<<10))
+	if err != nil || json.Unmarshal(data, &m) != nil || m.V != 1 {
+		return trashMeta{}, false
+	}
+	return m, true
+}
+
+// purge removes one item of the trash for good.
+func (t *trash) purge(id string) bool {
+	st, err := statx(t.fd, id, atNoFollow)
+	if err != nil {
+		return false
+	}
+	rm := &remover{w: t.w, here: st.MntID}
+	return rm.entry(t.fd, id) == ""
+}
+
+// put moves one entry into the trash: a folder named by the time and a random
+// part holds the entry under the name "item" and the record "meta".
+func (t *trash) put(from *folder, name string, m trashMeta) string {
+	id := fmt.Sprintf("%013d-%08s", t.w.now().UnixMilli(), t.w.nonce())
+	if !validTrashID(id) {
+		return filesWriteFailed
+	}
+	if err := syscall.Mkdirat(t.fd, id, 0o700); err != nil {
+		return filesNeedsPermanent
+	}
+	dir, err := openat2(t.fd, id, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, resolveStep|resolveNoXdev)
+	if err != nil {
+		_ = unlinkat(t.fd, id, atRemoveDir)
+		return filesNeedsPermanent
+	}
+	defer syscall.Close(dir)
+	data, _ := json.Marshal(m)
+	mf, err := syscall.Openat(dir, "meta", syscall.O_WRONLY|syscall.O_CREAT|syscall.O_EXCL|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0o600)
+	if err != nil {
+		_ = unlinkat(t.fd, id, atRemoveDir)
+		return filesNeedsPermanent
+	}
+	_, werr := syscall.Write(mf, data)
+	_ = syscall.Close(mf)
+	if werr != nil {
+		_ = unlinkat(dir, "meta", 0)
+		_ = unlinkat(t.fd, id, atRemoveDir)
+		return refusalOfWrite(werr)
+	}
+	if err := renameat2(from.fd, name, dir, "item", renameNoReplace); err != nil {
+		_ = unlinkat(dir, "meta", 0)
+		_ = unlinkat(t.fd, id, atRemoveDir)
+		if errors.Is(err, syscall.EXDEV) {
+			return filesNeedsPermanent
+		}
+		return refusalOfWrite(err)
+	}
+	return ""
+}
+
+// ---- the ownerIdentity ----------------------------------------------------------------
+
+// dropToOwner is the production ownerIdentity: no group but the owner's, the owner's
+// user id, no capability, no new privileges, and the way back shut (A3.2).
+type dropToOwner struct{}
+
+func (dropToOwner) become(uid, gid int) error {
+	if uid <= 0 || gid < 0 {
+		return errors.New("not a user")
+	}
+	if err := syscall.Setgroups([]int{}); err != nil {
+		return err
+	}
+	if err := syscall.Setgid(gid); err != nil {
+		return err
+	}
+	if err := syscall.Setuid(uid); err != nil {
+		return err
+	}
+	if _, _, e := syscall.RawSyscall(syscall.SYS_PRCTL, 38 /* PR_SET_NO_NEW_PRIVS */, 1, 0); e != 0 {
+		return e
+	}
+	return verifyUnprivileged(uid, gid)
+}
+
+// verifyUnprivileged checks the state after the change: the ids are the owner's,
+// no capability is held, and root cannot be had again.
+func verifyUnprivileged(uid, gid int) error {
+	if syscall.Getuid() != uid || syscall.Geteuid() != uid || syscall.Getgid() != gid || syscall.Getegid() != gid {
+		return errors.New("ids differ")
+	}
+	var hdr = struct {
+		version uint32
+		pid     int32
+	}{version: 0x20080522}
+	var data [2]struct{ effective, permitted, inheritable uint32 }
+	if _, _, e := syscall.RawSyscall(syscall.SYS_CAPGET, uintptr(unsafe.Pointer(&hdr)), uintptr(unsafe.Pointer(&data[0])), 0); e != 0 {
+		return e
+	}
+	for _, d := range data {
+		if d.effective != 0 || d.permitted != 0 {
+			return errors.New("capabilities held")
+		}
+	}
+	if syscall.Setuid(0) == nil {
+		return errors.New("root again")
+	}
+	if g, err := syscall.Getgroups(); err != nil || len(g) != 0 {
+		return errors.New("groups")
+	}
+	return nil
+}

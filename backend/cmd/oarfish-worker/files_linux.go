@@ -71,9 +71,9 @@ type statxBuf struct {
 	Mask      uint32
 	_         uint32
 	_         uint64
-	_         uint32
-	_         uint32
-	_         uint32
+	Nlink     uint32
+	UID       uint32
+	GID       uint32
 	Mode      uint16
 	_         uint16
 	Ino       uint64
