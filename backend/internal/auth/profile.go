@@ -24,8 +24,9 @@ const (
 	MaxDisplayName = 64
 )
 
-// StartFolders are the places the file manager can open with; "" is its own choice.
-var StartFolders = []string{"", "home", "media", "mnt", "srv"}
+// StartFolders are the places the file manager can open with; "" is its own
+// choice, "own" the folder of the linked user of the hardware (ADR 0021).
+var StartFolders = []string{"", "own", "home", "media", "mnt", "srv"}
 
 // Profile is the content of profile.json.
 type Profile struct {

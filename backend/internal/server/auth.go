@@ -191,7 +191,7 @@ func apiTarget(path string) audit.Target {
 		return audit.TargetSetup
 	case "/api/v1/account/password":
 		return audit.TargetPassword
-	case "/api/v1/account", "/api/v1/account/profile", "/api/v1/account/sessions":
+	case "/api/v1/account/user", "/api/v1/account/keys", "/api/v1/account", "/api/v1/account/profile", "/api/v1/account/sessions":
 		return audit.TargetAccount
 	case "/api/v1/admin":
 		return audit.TargetAdmin

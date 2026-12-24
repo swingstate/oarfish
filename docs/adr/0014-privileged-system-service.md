@@ -86,7 +86,7 @@ Alternatives: *one always-running daemon* (resident memory, ADR 0010 U1); *widen
 
 **This changes accepted rules:** the fresh password for reboot and shutdown (D-C87 item 7) and for the Oarfish update (ADR 0010 Q3, D-C55) becomes the administration mode; service actions, today one click without a password (D-C87 item 7), need it. A reboot is a click within it (D-C105 item 6). The level "State" reads ORB-SEC-012 so that a report without arguments is not a root **action**; the specification does not say this, so it is part of D-DRAFT-DB1-29 and needs a sentence in ORB-SEC-012 if accepted.
 
-**What the root side protects against, and what not (second review, H3).** The password of the mode is the password of the sign-in. A service that is taken over sees it at the person's next sign-in, can keep it, and can then call `admin.open` itself at any time, at night and after every boot. The root side therefore does **not** protect against a service that has captured the password. It does protect: against a logic error of the service that would run a root action without the mode; against a stolen or left-open session; and in the window between a takeover and the person's next sign-in, in which the attacker has no grant. TB1 and T1 shrink by that, not more. The price: third-party code in a root program, a second password store, and TP6. The owner accepted it with this knowledge (A1). The remedy after a takeover is a new installation.
+**What the root side protects against, and what not (second review, H3).** The password of the mode is the password of the sign-in. A service that is taken over sees it at the person's next sign-in, can keep it, and can then call `admin.open` itself at any time, at night and after every boot. The root side therefore does **not** protect against a service that has captured the password. It does protect: against a logic error of the service that would run a root action without the mode; against a stolen or left-open session; and in the window between a takeover and the person's next sign-in, in which the attacker has no grant. TB1 and T1 shrink by that, not more. The price: third-party code in a root program, a second password store, and TP6. The owner accepted it with this knowledge (A1). The remedy after a takeover is a new installation. With a user of the hardware that can become root, such a service gains more: Amendment A14.
 
 Alternatives: *the 15 minutes in the service's session* (simple, no new code as root, but P3 stays, now with LAN exposure; the fallback if the owner does not want Argon2id in a root program); *a password per dangerous action* (D-C105 decided otherwise); *a sliding window* (an open tab would keep it open).
 
@@ -1191,4 +1191,95 @@ The broker runs `/usr/bin/systemd-run` for the class `shares` with the vector be
 --
 /opt/oarfish/components/active/oarfish-worker
 shares
+```
+
+## Amendment A14: the worker classes accounts and account-keys ([ADR 0021](0021-hardware-user.md) A1)
+
+The broker runs `/usr/bin/systemd-run` for the two classes of the user of the hardware with the vectors below.
+
+- **`accounts`** makes an ordinary user with `/usr/sbin/useradd`. That program writes the user files in `/etc`, makes the home directory and gives it away, so the class may write `/etc` and `/home` and has `CAP_CHOWN` and `CAP_FOWNER`, nothing else.
+- **`account-keys`** reads the list of users and the settings of the SSH server, and reads and writes `authorized_keys`. It has `CAP_SETUID` and `CAP_SETGID` only, to become the user on the one thread that touches the home directory; root without other capabilities cannot look into a home directory of mode 0700. It has no `NoNewPrivileges=`, for the reason of the writing class of Files (with the filter of system calls it takes the change of user away); the thread sets it itself after the change and checks what it holds.
+
+S3 said what a service that was taken over gains with a captured password: narrow, typed operations. `account.key_add` for a user that can become root is more than that; the owner accepted it (D-C149, ADR 0021 section 5).
+
+```worker-argv accounts
+--unit=oarfish-op-accounts.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ReadWritePaths=/etc
+--property=ReadWritePaths=/home
+--property=TasksMax=16
+--property=MemoryMax=64M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+accounts
+```
+
+```worker-argv account-keys
+--unit=oarfish-op-account-keys.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=CapabilityBoundingSet=CAP_SETUID CAP_SETGID
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ReadWritePaths=/home
+--property=TasksMax=16
+--property=MemoryMax=64M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+account-keys
 ```
