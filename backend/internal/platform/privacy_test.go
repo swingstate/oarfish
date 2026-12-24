@@ -258,7 +258,7 @@ func TestDetectionOpensOnlyAllowListedFiles(t *testing.T) {
 // docs/DASHBOARD.md). The hardware address of an interface, the machine id, the
 // environment, process data, user databases and SSH data are not on it.
 var metricsReadAllowList = []*regexp.Regexp{
-	regexp.MustCompile(`^proc/(stat|loadavg|uptime|meminfo|self/mountinfo|sys/kernel/hostname)$`),
+	regexp.MustCompile(`^proc/(stat|loadavg|uptime|meminfo|diskstats|self/mountinfo|sys/kernel/hostname)$`),
 	// Task N1: /proc/net/wireless for the signal (level and link quality only).
 	regexp.MustCompile(`^proc/net/(fib_trie|route|if_inet6|ipv6_route|wireless)$`),
 	// Task N0 (ADR 0008, amendment "N0 as implemented"): only the nameserver

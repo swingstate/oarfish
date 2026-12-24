@@ -31,6 +31,7 @@ type config struct {
 	updater       UpdateService
 	services      ServiceControl
 	usage         UsageReader
+	processes     ProcessReader
 	power         *PowerConfig
 	admin         AdminMode
 	lan           func() LANStatus

@@ -28,6 +28,8 @@ const (
 	pathLoadavg   = "proc/loadavg"
 	pathUptime    = "proc/uptime"
 	pathMeminfo   = "proc/meminfo"
+	pathDiskstats = "proc/diskstats"
+	dirSysBlock   = "sys/block"
 	pathHostname  = "proc/sys/kernel/hostname"
 	pathMountinfo = "proc/self/mountinfo"
 	pathFibTrie   = "proc/net/fib_trie"
@@ -74,6 +76,9 @@ type Collector struct {
 	mu       sync.Mutex
 	prev     parse.Stat
 	havePrev bool
+	prevCore []parse.CoreTimes
+	prevDisk map[string]parse.DiskStat
+	prevAt   time.Time
 	slowAt   time.Time
 	slow     slowData
 }
@@ -111,6 +116,7 @@ type slowData struct {
 	governor *string
 	maxMHz   *float64
 	routing  Routing
+	drives   map[string]bool
 }
 
 // Collect reads the device. now decides whether the slow tier is due.
@@ -142,6 +148,7 @@ func (c *Collector) Collect(now time.Time) Snapshot {
 	}
 	snap.CPU = c.cpu()
 	snap.Memory = c.memory()
+	snap.DiskIO = c.diskIO(now)
 	for _, s := range c.slow.sensors {
 		t := s.Temperature
 		t.Celsius = readCelsius(c.fsys, s.path)
@@ -171,7 +178,7 @@ func (c *Collector) hostname() *string {
 }
 
 func (c *Collector) cpu() CPU {
-	out := CPU{Governor: c.slow.governor, Frequency: Frequency{MaxMHz: c.slow.maxMHz}}
+	out := CPU{CoreUsage: []float64{}, Governor: c.slow.governor, Frequency: Frequency{MaxMHz: c.slow.maxMHz}}
 	if data, err := source.ReadFile(c.fsys, pathStat, limitStat); err == nil {
 		if st, ok := parse.ParseStat(data); ok {
 			if st.Cores > 0 {
@@ -187,6 +194,9 @@ func (c *Collector) cpu() CPU {
 				}
 			}
 			c.prev, c.havePrev = st, true
+			cores := parse.ParseCoreTimes(data)
+			out.CoreUsage = coreUsage(c.prevCore, cores)
+			c.prevCore = cores
 		} else {
 			c.havePrev = false
 		}
@@ -217,6 +227,9 @@ func (c *Collector) memory() Memory {
 		avail = min(m.Free+m.Buffers+m.Cached, m.Total)
 	}
 	used := m.Total - avail
+	if m.Cached > 0 && m.Cached <= m.Total {
+		out.CachedBytes = &m.Cached
+	}
 	out.TotalBytes, out.AvailableBytes, out.UsedBytes = &m.Total, &avail, &used
 	if m.HasSwap {
 		swapUsed := m.SwapTotal - m.SwapFree
@@ -291,6 +304,7 @@ func (c *Collector) refreshSlow() {
 		ifaces:   discoverInterfaces(c.fsys),
 		governor: nil,
 		routing:  readRouting(c.fsys),
+		drives:   discoverDrives(c.fsys),
 	}
 	addTunnelAddresses(c.fsys, c.slow.ifaces, c.ifaceIPv4)
 	if data, err := source.ReadFile(c.fsys, dirCPUFreq+"/scaling_governor", limitSmall); err == nil {
@@ -1137,3 +1151,89 @@ func round(v float64, decimals int) float64 {
 }
 
 func clamp(v, lo, hi float64) float64 { return math.Max(lo, math.Min(hi, v)) }
+
+// coreUsage is the usage of each processor between two readings. It is empty
+// when there is no comparable earlier reading (the first one, or a processor
+// that went off or came back).
+func coreUsage(prev, now []parse.CoreTimes) []float64 {
+	out := []float64{}
+	if len(prev) != len(now) {
+		return out
+	}
+	for i, n := range now {
+		p := prev[i]
+		if n.Total <= p.Total || n.Idle < p.Idle || n.Idle-p.Idle > n.Total-p.Total {
+			return []float64{}
+		}
+		d := float64(n.Total - p.Total)
+		out = append(out, round(clamp((d-float64(n.Idle-p.Idle))/d*100, 0, 100), 1))
+	}
+	return out
+}
+
+// diskIO reads /proc/diskstats and keeps the whole drives of /sys/block.
+func (c *Collector) diskIO(now time.Time) *DiskIO {
+	data, err := source.ReadFile(c.fsys, pathDiskstats, limitStat)
+	if err != nil || len(c.slow.drives) == 0 {
+		c.prevDisk = nil
+		return nil
+	}
+	cur := map[string]parse.DiskStat{}
+	out := &DiskIO{}
+	for _, d := range parse.ParseDiskstats(data) {
+		if c.slow.drives[d.Name] {
+			cur[d.Name] = d
+			out.Requests += d.Reads + d.Writes
+		}
+	}
+	if len(cur) == 0 {
+		c.prevDisk = nil
+		return nil
+	}
+	seconds := now.Sub(c.prevAt).Seconds()
+	if c.prevDisk != nil && seconds > 0 {
+		var read, write, ops, ms uint64
+		var busy float64
+		for name, d := range cur {
+			p, ok := c.prevDisk[name]
+			if !ok || d.Reads < p.Reads || d.Writes < p.Writes || d.ReadSectors < p.ReadSectors || d.WriteSector < p.WriteSector || d.BusyMs < p.BusyMs {
+				continue
+			}
+			read += d.ReadSectors - p.ReadSectors
+			write += d.WriteSector - p.WriteSector
+			ops += d.Reads - p.Reads + d.Writes - p.Writes
+			if d.ReadMs >= p.ReadMs && d.WriteMs >= p.WriteMs {
+				ms += d.ReadMs - p.ReadMs + d.WriteMs - p.WriteMs
+			}
+			busy = max(busy, float64(d.BusyMs-p.BusyMs)/(seconds*1000)*100)
+		}
+		r, w, b := round(float64(read*512)/seconds, 0), round(float64(write*512)/seconds, 0), round(clamp(busy, 0, 100), 1)
+		out.ReadBytesPerSecond, out.WriteBytesPerSecond, out.BusyPercent = &r, &w, &b
+		if ops > 0 {
+			l := round(float64(ms)/float64(ops), 1)
+			out.LatencyMs = &l
+		}
+	}
+	c.prevDisk, c.prevAt = cur, now
+	return out
+}
+
+// discoverDrives names the whole drives: the entries of /sys/block without
+// the devices that live in memory or on top of other drives.
+func discoverDrives(fsys fs.FS) map[string]bool {
+	entries, err := fs.ReadDir(fsys, dirSysBlock)
+	if err != nil {
+		return nil
+	}
+	drives := map[string]bool{}
+	for _, e := range entries {
+		n := e.Name()
+		virtual := strings.HasPrefix(n, "loop") || strings.HasPrefix(n, "ram") || strings.HasPrefix(n, "zram") ||
+			strings.HasPrefix(n, "md") || strings.HasPrefix(n, "dm-") || strings.HasPrefix(n, "sr") ||
+			strings.HasPrefix(n, "nbd") || strings.HasPrefix(n, "fd") || strings.Contains(n, "boot")
+		if !virtual && len(drives) < 64 {
+			drives[n] = true
+		}
+	}
+	return drives
+}

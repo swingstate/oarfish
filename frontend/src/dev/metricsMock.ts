@@ -143,6 +143,14 @@ function fakeEventSource(s: Scenario) {
   };
 }
 
+const mockProcesses = [
+  { name: 'homeassistant', cpu_percent: 4.2, memory_bytes: 137 * 1048576 },
+  { name: 'node-red', cpu_percent: 1.8, memory_bytes: 55 * 1048576 },
+  { name: 'podman', cpu_percent: 0.9, memory_bytes: 35 * 1048576 },
+  { name: 'oarfish', cpu_percent: 0.6, memory_bytes: 23 * 1048576 },
+  { name: 'mosquitto', cpu_percent: 0.4, memory_bytes: 9 * 1048576 },
+];
+
 /** Replaces window.fetch and window.EventSource for these routes. Unknown scenario: nothing is replaced. */
 export function installMetricsMock(name: string): boolean {
   const drives = storageScenario(name);
@@ -162,6 +170,7 @@ export function installMetricsMock(name: string): boolean {
         return json(reading(s));
       }
       if (url.pathname === '/api/v1/device') return json(s.device);
+      if (url.pathname === '/api/v1/processes') return json({ schema_version: 1, processes: mockProcesses });
       if (s.remote) {
         const answer = remoteAnswer(s.remote, url);
         if (answer) return answer;
