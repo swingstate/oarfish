@@ -803,14 +803,6 @@ func TestEveryCodeIsReached(t *testing.T) {
 			note(answer{Code: code(res.Refusal)})
 		}
 	}
-	// Files, writing (F3): the refusals of the worker come back in the result file.
-	for _, c := range filesWriteRefusals {
-		res, err := decodeResult([]byte(filesResult(opFilesCopy, classFilesWrite, testCID, string(c), "")), testCID, opFilesCopy, classFilesWrite)
-		if err != nil {
-			t.Errorf("the refusal %s is not taken", c)
-		}
-		note(answer{Code: code(res.Refusal)})
-	}
 	// The device name (ONB2): the broker's own refusals and those of the worker.
 	note(nameRig(t, "oarfish-test").ask(t, setNameLine("Not-A-Name")))   // hostname_invalid
 	note(nameRig(t, "Not-A-Name").ask(t, setNameLine("oarfish-test-a"))) // hostname_unsupported

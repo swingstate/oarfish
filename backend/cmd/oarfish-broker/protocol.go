@@ -672,19 +672,6 @@ const (
 	codeFilesDirectoryTooLarge code = "files_directory_too_large"
 	codeFilesReadFailed        code = "files_read_failed"
 	codeFilesClientGone        code = "files_client_gone"
-	// The writing side (F3).
-	codeFilesWriteNotAllowed code = "files_write_not_allowed"
-	codeFilesExists          code = "files_exists"
-	codeFilesIsDirectory     code = "files_is_directory"
-	codeFilesOwnerDiffers    code = "files_owner_differs"
-	codeFilesIsMount         code = "files_is_mount"
-	codeFilesInvalidTarget   code = "files_invalid_target"
-	codeFilesTooMany         code = "files_too_many"
-	codeFilesChanged         code = "files_changed"
-	codeFilesNoSpace         code = "files_no_space"
-	codeFilesNeedsPermanent  code = "files_needs_permanent"
-	codeFilesCancelled       code = "files_cancelled"
-	codeFilesWriteFailed     code = "files_write_failed"
 
 	// The device name (ADR 0014 A9; ONB2).
 	codeHostnameInvalid     code = "hostname_invalid"     // the name does not pass the rule
@@ -727,8 +714,6 @@ var allCodes = []code{
 	codeFilesRootUnknown, codeFilesRootMissing, codeFilesPathInvalid, codeFilesBlocked, codeFilesNotFound,
 	codeFilesNotADirectory, codeFilesNotAFile, codeFilesNotText, codeFilesTooLarge, codeFilesDirectoryTooLarge,
 	codeFilesReadFailed, codeFilesClientGone,
-	codeFilesWriteNotAllowed, codeFilesExists, codeFilesIsDirectory, codeFilesOwnerDiffers, codeFilesIsMount, codeFilesInvalidTarget,
-	codeFilesTooMany, codeFilesChanged, codeFilesNoSpace, codeFilesNeedsPermanent, codeFilesCancelled, codeFilesWriteFailed,
 	codeHostnameInvalid, codeHostnamePending, codeHostnameUnsupported, codeHostnameFailed,
 	codeDriveUnknown, codeDriveChanged, codeDriveSystem, codeDriveBusy, codeDriveNotEmpty, codeDriveTooSmall, codeNameInvalid, codeNameTaken, codeFilesystemUnsupported, codeVolumeInUse, codeArrayUnsupported, codeArrayTooSmall, codeStorageFailed,
 }

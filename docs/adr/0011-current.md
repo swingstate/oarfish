@@ -150,7 +150,6 @@ Closed set of the broker (`protocol.go`, `TestCodesMatchTheDocument`), 90 codes:
 - Sign-in and control of Tailscale (ADR 0016 T2, G9.2): `tailscale_state`, `tailscale_login_url_invalid`
 - Package operations (ADR 0016 T2, G9.2): `os_busy`, `package_source_unknown`, `source_unreachable`, `package_key_mismatch`, `not_enough_space`, `plan_changed`, `package_install_failed`, `partial`, `operation_not_found`
 - Files (ADR 0017 F-5, F2): `files_root_unknown`, `files_root_missing`, `files_path_invalid`, `files_blocked`, `files_not_found`, `files_not_a_directory`, `files_not_a_file`, `files_not_text`, `files_too_large`, `files_directory_too_large`, `files_read_failed`, `files_client_gone`
-- Files, writing (ADR 0017 A3, F3): `files_write_not_allowed`, `files_exists`, `files_is_directory`, `files_owner_differs`, `files_is_mount`, `files_invalid_target`, `files_too_many`, `files_changed`, `files_no_space`, `files_needs_permanent`, `files_cancelled`, `files_write_failed`
 - The device name ([ADR 0014 A9](0014-privileged-system-service.md#amendment-a9-the-device-name-as-a-typed-operation-onb2), ONB2): `hostname_invalid`, `hostname_pending`, `hostname_unsupported`, `hostname_failed`.
 - Storage (ADR 0018 ST-4, ST2): `drive_unknown`, `drive_changed`, `drive_system`, `drive_busy`, `drive_not_empty`, `drive_too_small`, `name_invalid`, `name_taken`, `filesystem_unsupported`, `volume_in_use`, `array_unsupported`, `array_too_small`, `storage_failed`
 - Other: `internal`

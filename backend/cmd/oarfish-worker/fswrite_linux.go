@@ -42,10 +42,13 @@ const (
 	maxChangeBytes   = 8 << 30
 	keepFree         = 256 << 20 // stays free for an upload or a copy
 	freeCheckEvery   = 64 << 20
-	copyPiece        = 64 << 10
-	trashName        = ".oarfish-trash"
-	tempPrefix       = ".oarfish-"
-	maxTrashPercent  = 20
+	// flushEvery: the page cache of a copy counts against MemoryMax= of the unit
+	// where the kernel enforces it; what is written is pushed out and dropped.
+	flushEvery      = 8 << 20
+	copyPiece       = 64 << 10
+	trashName       = ".oarfish-trash"
+	tempPrefix      = ".oarfish-"
+	maxTrashPercent = 20
 )
 
 // The refusals of a change, in addition to those of Files.
@@ -253,6 +256,16 @@ func fsFree(fd int) (free, total int64) {
 		return 0, 0
 	}
 	return int64(s.Bavail) * int64(s.Bsize), int64(s.Blocks) * int64(s.Bsize)
+}
+
+// dropWritten writes the copy so far to the drive and gives the cached pages of
+// both files back. Errors change nothing: the fsync at the end decides.
+func dropWritten(in, out int) {
+	const dontNeed = 4 // POSIX_FADV_DONTNEED
+	_ = syscall.Fdatasync(out)
+	for _, fd := range []int{in, out} {
+		_, _, _ = syscall.Syscall6(syscall.SYS_FADVISE64, uintptr(fd), 0, 0, dontNeed, 0, 0)
+	}
 }
 
 // refusalOfWrite maps the error of a change.
@@ -737,6 +750,7 @@ func (c *copier) file(src int, name string, dst int, newName string, st statxBuf
 	}
 	cleanup := func() { _ = syscall.Close(out); _ = unlinkat(dst, tmp, 0) }
 	buf := make([]byte, copyPiece)
+	unflushed := 0
 	for {
 		if c.w.cancelled() {
 			cleanup()
@@ -766,13 +780,17 @@ func (c *copier) file(src int, name string, dst int, newName string, st statxBuf
 		}
 		c.bytes += int64(n)
 		c.since += int64(n)
+		if unflushed += n; unflushed >= flushEvery {
+			unflushed = 0
+			dropWritten(in, out)
+			c.tick() // the caller throttles; a large file shows that it moves
+		}
 		if c.since >= freeCheckEvery {
 			c.since = 0
 			if c.free != nil && c.free() < keepFree/2 {
 				cleanup()
 				return filesNoSpace
 			}
-			c.tick()
 		}
 	}
 	if err := syscall.Fsync(out); err != nil {

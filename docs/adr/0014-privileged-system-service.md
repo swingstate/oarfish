@@ -631,7 +631,7 @@ files
 files-transfer
 ```
 
-The class `files-write` (F3, [ADR 0017 A3](0017-files.md)) is the writing side of Files. It is the vector of `files-transfer` with three differences: the roots are bound read-write (`BindPaths=` and `ReadWritePaths=`), the capability set also holds `CAP_SETUID` and `CAP_SETGID` so that the worker can become the owner of the folder it changes, and `NoNewPrivileges=yes` is not set in the unit, because with the system call filter it takes the capability to change the user away; the worker sets it itself, once it has become the owner (A3.15). It never works as root: a folder of root is refused.
+The class `files-write` (F3, [ADR 0017 A3](0017-files.md)) is the writing side of Files. It is the vector of `files-transfer` with three differences: the roots are bound read-write (`BindPaths=` and `ReadWritePaths=`), the capability set also holds `CAP_SETUID` and `CAP_SETGID` so that the worker can become the owner of the folder it changes, and `NoNewPrivileges=yes` is not set in the unit, because with the system call filter it takes the capability to change the user away; the worker sets it itself, once it has become the owner (A3.15). It never works as root: a folder of root is refused. It writes no result file, because it ends as the owner of the folder; its end is on the stream. `MemoryMax=` is 128M and the worker drops the page cache of a copy as it goes, because the cache counts against the limit where the kernel enforces it.
 
 ```worker-argv files-write
 --unit=oarfish-op-files-write.service
@@ -687,7 +687,7 @@ The class `files-write` (F3, [ADR 0017 A3](0017-files.md)) is the writing side o
 --property=Nice=10
 --property=IOSchedulingClass=idle
 --property=TasksMax=16
---property=MemoryMax=64M
+--property=MemoryMax=128M
 --property=RuntimeMaxSec=1800
 --
 /opt/oarfish/components/active/oarfish-worker

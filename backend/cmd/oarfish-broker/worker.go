@@ -106,7 +106,7 @@ var workerTable = []workerClass{
 	{name: classTransfer, runtimeMax: "1800", reader: true, memoryMax: "64M"},
 	// files-write writes below the roots (F3): it may change user and group and
 	// read what it must, nothing else.
-	{name: classFilesWrite, runtimeMax: "1800", reader: true, writer: true, memoryMax: "64M"},
+	{name: classFilesWrite, runtimeMax: "1800", reader: true, writer: true, memoryMax: "128M"},
 	// hostname reaches the system bus and nothing else, runs the system's
 	// program for the name, and writes the one line of /etc/hosts (ADR 0014
 	// A9.3). It never sets the name itself: ProtectHostname=yes stays.
@@ -532,8 +532,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys = hostProbeKeys
 	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge, opEngineInstall, opEngineRemove, opMemorySwitch,
 		opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscaleShieldsDown, opTailscaleShieldsUp,
-		opFilesList, opFilesView, opFilesRead, opFilesMkdir, opFilesRename, opFilesMove, opFilesCopy, opFilesDelete, opFilesCount,
-		opHostnameSet, opHostnameRevert:
+		opFilesList, opFilesView, opFilesRead, opHostnameSet, opHostnameRevert:
 		keys = refusalKeys
 	case opFilesRoots:
 		keys = rootsResultKeys
@@ -710,13 +709,6 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 			}
 			r.Containers = &l
 		}
-	}
-	if isFilesWriteOp(op) {
-		var s *string
-		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(filesWriteRefusals, code(*s)) {
-			return workerResult{}, errResult
-		}
-		r.Refusal = *s
 	}
 	if isFilesOp(op) {
 		var s *string

@@ -10,8 +10,9 @@ import (
 // files-write. The administration mode is their proof (a grant), except
 // files.count, which changes nothing. The broker checks the form, the root, the
 // grant and the rate, starts the worker and answers accepted without waiting:
-// what the worker does goes to the service on the stream, with its progress
-// and its counts. The record names the root and never a path or a name, a
+// what the worker does goes to the service on the stream, with its progress,
+// its counts and its end. There is no result file: the worker is no longer root
+// when it ends. The record names the root and never a path or a name, a
 // start line and an end line, as a download does.
 const (
 	classFilesWrite = "files-write"
@@ -45,11 +46,6 @@ type changeWork struct {
 	TrashPercent int      `json:"trash_percent,omitempty"`
 	Permanent    bool     `json:"permanent,omitempty"`
 }
-
-var filesWriteRefusals = []code{codeFilesRootUnknown, codeFilesRootMissing, codeFilesPathInvalid, codeFilesBlocked, codeFilesNotFound,
-	codeFilesNotADirectory, codeFilesClientGone, codeFilesWriteNotAllowed, codeFilesExists, codeFilesIsDirectory, codeFilesOwnerDiffers,
-	codeFilesIsMount, codeFilesInvalidTarget, codeFilesTooMany, codeFilesChanged, codeFilesNoSpace, codeFilesNeedsPermanent,
-	codeFilesCancelled, codeFilesWriteFailed}
 
 // withNames: the operations that carry a selection, and how many names they take.
 func namesFit(op string, n int) bool {

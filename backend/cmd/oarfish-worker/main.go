@@ -178,8 +178,7 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		res.Refusal, res.Made = &refusal, made
 	case opFilesMkdir, opFilesRename, opFilesMove, opFilesCopy, opFilesDelete, opFilesCount:
 		debug.SetMemoryLimit(filesMemLimit)
-		refusal := filesWriteRequest(req, streamOut)
-		res.Refusal = &refusal
+		filesWriteRequest(req, streamOut)
 	case opFilesRoots, opFilesList, opFilesView, opFilesRead:
 		debug.SetMemoryLimit(filesMemLimit)
 		refusal, roots := filesRequest(filesFrom(), req, streamOut)
@@ -187,6 +186,11 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		if req.Op == opFilesRoots {
 			res.Roots = &roots
 		}
+	}
+	// A write ends as the owner of the folder, who cannot write into the results
+	// folder; its end is on the stream, and there is no result file.
+	if isFilesWrite(req.Op) {
+		return exitOK
 	}
 	if err := writeResult(filepath.Join(dir, resultsOut), res); err != nil {
 		fmt.Fprintln(stderr, "oarfish-worker: result not written")
