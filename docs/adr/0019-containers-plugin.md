@@ -339,6 +339,10 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 
 ## Amendment A12 (G10.3): AdGuard Home and Pi-hole
 
+- **Current rule** (C8): ports below 1024 are refused by the kernel, and a deploy changes no setting of the system. **New rule** (owner decision, D-C150): the port limit below.
+- **AdGuard Home's page** stays on port 80 inside (`--web-addr`), the default of its first setup. A person who picks another port there reaches it again after a restart of the app.
+- **Folders.** A folder of an app may belong to an id of the engine user's subordinate range, because Pi-hole gives its folder to its own user.
+- **Pi-hole's password file** has mode 0600 and belongs to the engine's user. The password is in no answer, state or journal of Oarfish; the engine's own container log holds it too.
 - **Templates.** The official images by the digest of their multi-architecture index, 256 MB each, the page on the chosen port, port 53 (TCP and UDP). Only one of the two is set up at a time (`dns_app_exists`).
 - **Port 53.** While a DNS app is set up, `net.ipv4.ip_unprivileged_port_start` is 53 (`/etc/sysctl.d/60-oarfish-dns.conf`); removing the app puts the earlier value back and removes the file. This lets every user without rights listen on ports from 53 on for that time.
 - **Beside the hardware's own resolver.** Where only a loopback address holds port 53 (systemd-resolved), the app is bound to the address of the home network, and that resolver keeps working. When this address changes, the app has to be removed and added again.
