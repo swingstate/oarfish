@@ -44,6 +44,7 @@ type config struct {
 	files         FilesSource
 	filesTrash    func() int
 	filesTrashSet func(int) error
+	shares        *Shares
 	storage       *StorageManager
 	views         *viewCounter
 	// operationPoll overrides how often a package operation is followed; tests

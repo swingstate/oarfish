@@ -217,7 +217,7 @@ func apiTarget(path string) audit.Target {
 		return audit.TargetPlugins
 	case "/api/v1/storage", "/api/v1/storage/health", "/api/v1/storage/action", "/api/v1/storage/operation":
 		return audit.TargetStorage
-	case "/api/v1/files", "/api/v1/files/roots", "/api/v1/files/settings", "/api/v1/files/list", "/api/v1/files/view", "/api/v1/files/download", "/api/v1/files/change", "/api/v1/files/change/cancel", "/api/v1/files/upload", filesUploadPath, filesDownloadPath:
+	case "/api/v1/shares", "/api/v1/shares/action", "/api/v1/files", "/api/v1/files/roots", "/api/v1/files/settings", "/api/v1/files/list", "/api/v1/files/view", "/api/v1/files/download", "/api/v1/files/change", "/api/v1/files/change/cancel", "/api/v1/files/upload", filesUploadPath, filesDownloadPath:
 		return audit.TargetFiles
 	}
 	if strings.HasPrefix(path, filesDownloadPath) || strings.HasPrefix(path, filesUploadPath) {

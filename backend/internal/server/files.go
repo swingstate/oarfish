@@ -101,7 +101,7 @@ func (a *filesAPI) list(w http.ResponseWriter, r *http.Request, s *auth.Session)
 		After  string `json:"after"`
 		Hidden bool   `json:"hidden"`
 	}
-	if a.missing(w, r) || !decodePluginBody(w, r, &body, maxFilesBody) {
+	if a.missing(w, r) || !decodePluginBody(w, r, &body, maxFilesBody) || a.shareDown(w, r, body.Root, body.Path) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), filesDeadline)
@@ -128,7 +128,7 @@ type place struct {
 // view answers POST /api/v1/files/view: the text as it is in the file.
 func (a *filesAPI) view(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 	var body place
-	if a.missing(w, r) || !decodePluginBody(w, r, &body, maxFilesBody) {
+	if a.missing(w, r) || !decodePluginBody(w, r, &body, maxFilesBody) || a.shareDown(w, r, body.Root, body.Path) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), filesDeadline)
@@ -149,7 +149,7 @@ func (a *filesAPI) view(w http.ResponseWriter, r *http.Request, s *auth.Session)
 // lets the browser fetch it itself, so that the page never holds it.
 func (a *filesAPI) prepare(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 	var body place
-	if a.missing(w, r) || !decodePluginBody(w, r, &body, maxFilesBody) {
+	if a.missing(w, r) || !decodePluginBody(w, r, &body, maxFilesBody) || a.shareDown(w, r, body.Root, body.Path) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), filesDeadline)

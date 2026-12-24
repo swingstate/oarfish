@@ -103,6 +103,7 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 	st := &settingsAPI{authAPI: *a, c: cfg.settings}
 	fi := &filesAPI{authAPI: *a, f: cfg.files}
 	sto := &storageAPI{authAPI: *a, m: cfg.storage}
+	sha := &sharesAPI{authAPI: *a, m: cfg.shares}
 	pl := &pluginsAPI{authAPI: *a, h: cfg.plugins, objects: cfg.objects}
 	return map[string]route{
 		"/api/v1/session": {target: audit.TargetSession, endpoints: map[string]endpoint{
@@ -236,6 +237,12 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 			http.MethodGet: {access: needsSession, handle: sto.step},
 		}},
 		// Files (ADR 0017 F-10): a path is in a body, never in an address.
+		"/api/v1/shares": {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: sha.get},
+		}},
+		"/api/v1/shares/action": {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: sha.change},
+		}},
 		"/api/v1/files": {target: audit.TargetFiles, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: fi.available},
 		}},

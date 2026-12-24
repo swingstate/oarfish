@@ -35,7 +35,7 @@ func (a *filesAPI) prepareUpload(w http.ResponseWriter, r *http.Request, s *auth
 		BaseSize  int64 `json:"base_size"`
 		BaseMTime int64 `json:"base_mtime"`
 	}
-	if a.missing(w, r) || !decodePluginBody(w, r, &body, maxChangeBody) {
+	if a.missing(w, r) || !decodePluginBody(w, r, &body, maxChangeBody) || a.shareDown(w, r, body.Root, body.Path) {
 		return
 	}
 	cid := correlationID(r)

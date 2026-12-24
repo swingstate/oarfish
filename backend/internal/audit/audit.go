@@ -164,6 +164,12 @@ const (
 	StorageArrayRemoved  Action = "storage_array_removed"
 	StorageToolInstalled Action = "storage_tool_installed"
 	StorageFailed        Action = "storage_failed"
+	// Network shares (ADR 0020).
+	ShareAdded     Action = "share_added"
+	ShareRemoved   Action = "share_removed"
+	ShareMounted   Action = "share_mounted"
+	ShareUnmounted Action = "share_unmounted"
+	ShareFailed    Action = "share_failed"
 )
 
 // Target is what the action was about. The set is closed.
@@ -360,6 +366,18 @@ func StorageResult(code string) Result {
 	return Failed
 }
 
+// shareResults are the results that only network shares have.
+var shareResults = map[Result]bool{"share_host_not_allowed": true, "share_unreachable": true, "share_mount_failed": true,
+	"share_tool_missing": true, "share_unknown": true}
+
+// ShareResult maps the code a change of a share ended with to a result.
+func ShareResult(code string) Result {
+	if r := Result(code); shareResults[r] {
+		return r
+	}
+	return StorageResult(code)
+}
+
 // filesResults are the results that only files has.
 var filesResults = map[Result]bool{FilesRootUnknown: true, FilesRootMissing: true, FilesPathInvalid: true, FilesBlocked: true,
 	FilesNotFound: true, FilesNotADirectory: true, FilesNotAFile: true, FilesNotText: true, FilesTooLarge: true,
@@ -515,8 +533,9 @@ var (
 		FilesListed: true, FilesViewed: true, FilesDownloaded: true,
 		FilesCreated: true, FilesRenamed: true, FilesMoved: true, FilesCopied: true, FilesDeleted: true, FilesRestored: true, FilesUploaded: true, FilesSaved: true, FilesModeChanged: true, FilesCancelled: true,
 		StorageMounted: true, StorageUnmounted: true, StorageFormatted: true, StorageArrayCreated: true, StorageArrayExtended: true,
-		StorageArrayRemoved: true, StorageToolInstalled: true, StorageFailed: true}
-	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true}
+		StorageArrayRemoved: true, StorageToolInstalled: true, StorageFailed: true,
+		ShareAdded: true, ShareRemoved: true, ShareMounted: true, ShareUnmounted: true, ShareFailed: true}
+	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, ShareFailed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
 		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true, TargetStorage: true,

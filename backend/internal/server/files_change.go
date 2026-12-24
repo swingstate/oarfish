@@ -74,6 +74,9 @@ func (a *filesAPI) change(w http.ResponseWriter, r *http.Request, s *auth.Sessio
 		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
 		return
 	}
+	if a.shareDown(w, r, body.Root, body.Path, body.Names...) || a.shareDown(w, r, body.DestRoot, body.DestPath) {
+		return
+	}
 	cid := correlationID(r)
 	var grant string
 	if kind.op != brokerclient.FilesCount {
