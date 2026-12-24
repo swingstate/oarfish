@@ -389,16 +389,33 @@ func (h packageHost) controlContainer(ctx context.Context, engine, step, id stri
 	if i < 0 {
 		return refusalContainerGone
 	}
-	steps := [][]string{{step, id}}
+	// An app with a part uses the part's network: the part starts first and
+	// stops last.
+	ids := []string{id}
 	if p := containerTemplates[rows[i].Template].part; engine == engineRef && p != nil {
-		// The app uses the part's network: the part starts first, stops last.
-		name := "oarfish-" + rows[i].Template + "-" + p.name
-		switch step {
-		case "stop":
-			steps = append(steps, []string{step, name})
-		default:
-			steps = [][]string{{step, name}, {step, id}}
+		ids = append(ids, "oarfish-"+rows[i].Template+"-"+p.name)
+	}
+	var steps [][]string
+	stop := func() {
+		for _, c := range ids {
+			steps = append(steps, []string{"stop", c})
 		}
+	}
+	start := func(verb string) {
+		for _, c := range slices.Backward(ids) {
+			steps = append(steps, []string{verb, c})
+		}
+	}
+	switch {
+	case step == "stop":
+		stop()
+	// "podman restart" can start before the old network process has let go of
+	// the published ports, and the app stays stopped (seen with podman 5.4.2).
+	case step == "restart" && engine == engineRef:
+		stop()
+		start("start")
+	default:
+		start(step)
 	}
 	for _, args := range steps {
 		if _, code, err := h.run(ctx, tool, args); err != nil || code != 0 {
