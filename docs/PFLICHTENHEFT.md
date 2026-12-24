@@ -636,6 +636,7 @@ Backup ist ein First-Party-Plugin (D-C146): Wer es nicht braucht, lässt es aus,
 | ORB-BAK-006 | Vor dem Einspielen sichert Oarfish den aktuellen Zustand selbst. Schlägt die Prüfung nach dem Einspielen fehl, kehrt es zum vorigen Zustand zurück. Eine Sicherung aus einer neueren Version wird abgelehnt, eine aus einer älteren eingespielt. | MUSS | Ein absichtlich beschädigtes Backup lässt das Gerät unverändert; eine neuere Version wird mit klarer Meldung abgelehnt. |
 | ORB-BAK-007 | Ändert sich eine Einstellung, die gesichert wird, zeigt Oarfish „Einstellungen noch nicht gesichert“ im Menü oben rechts oder im linken Menü, mit einer Schaltfläche zum Sichern. Der Hinweis lässt sich in den Einstellungen ein- und ausschalten und verschwindet nach einer Sicherung. | MUSS | Nach einer Änderung erscheint der Hinweis, nach einer Sicherung nicht mehr; ausgeschaltet erscheint er nie. |
 | ORB-BAK-008 | Das Anmeldekennwort, der Schlüssel des Brokers und Zugangsdaten der Apps verlassen das Gerät nur verschlüsselt in der Sicherungsdatei; sie erscheinen nie im Log, im Audit oder in der Oberfläche. | MUSS | Tests und Durchsicht von Log, Audit und Antworten der Oberfläche finden keinen Klartext. |
+| ORB-BAK-009 | Die Oberfläche kennzeichnet klar, dass die Daten in den Apps (Container) nicht in der Sicherung der Einstellungen sind: beim Sichern, in der Vorschau und im Bericht der Wiederherstellung. | MUSS | An allen drei Stellen steht der Satz sichtbar, nicht nur in einer Hilfe. |
 
 ## 7. UX- und Interaktionsanforderungen
 
@@ -1173,7 +1174,7 @@ Der Implementierungsagent muss vor jeder Arbeit:
 | G9 | Tailscale Plugin | Setup, Login, Status, Enable/Disable und Audit. Installation per GUI über eine typisierte Broker-Aktion (eigener Entwurfsstopp). | Realer Workflow auf Pi. |
 | ST2 | Laufwerke verwalten | Laufwerke zeigen, formatieren, ein- und aushängen, RAID 1 (ADR 0018, D-C138); nach dem Release mit F2 und vor G10. | ORB-STO-005 und ORB-STO-008 bis -012 nachgewiesen. |
 | G10 | Containers Plugin | Engine Detection, Liste, Details, Logs und Lifecycle. | Mindestens eine reale Engine verifiziert. |
-| BK1 | Backup Plugin | Sicherung und Wiederherstellung der Oarfish-Einstellungen (6.14, D-C146); Entwurfsstopp BK0 davor; nach G10 und vor G13. | ORB-BAK-001 bis -008 nachgewiesen. |
+| BK1 | Backup Plugin | Sicherung und Wiederherstellung der Oarfish-Einstellungen (6.14, D-C146); Entwurfsstopp BK0 davor; nach G10 und vor G13. | ORB-BAK-001 bis -009 nachgewiesen. |
 | G11 | Oarfish Assist | Provider-Setup, Read-only Tools, Redaction und UI. | Nach dem MVP (D-C143). Reale read-only Diagnose. |
 | G12 | Ubuntu Qualification | Ubuntu Server LTS ARM64 Adapter und physische oder gleichwertige Qualifikation. | Nach dem MVP (D-C101); im MVP nur Vorbereitung (16 Punkt 10). |
 | G13 | Hardening und MVP | Security Review, UX, Performance, Dokumentation und Release. | Alle MVP-MUSS-Abnahmen bestanden. |
@@ -1243,7 +1244,7 @@ Der MVP gilt als abgenommen, wenn:
 21. Die Netzwerkansicht Standardroute und DNS zeigt.
 22. Oarfish im lokalen Netz über HTTPS erreichbar ist.
 23. Files feste Wurzeln zeigt, Dateien ansehen und herunterladen lässt, im Administrationsmodus die Funktionen von ORB-FIL-006 und -007 hat und Netzwerkfreigaben nach ORB-FIL-008 bis -010 einbindet.
-24. Das Backup Plugin Einstellungen sichert und auf neuer Hardware wiederherstellt (ORB-BAK-001 bis -008).
+24. Das Backup Plugin Einstellungen sichert und auf neuer Hardware wiederherstellt (ORB-BAK-001 bis -009).
 24. Betriebssystem-Updates über die GUI ohne Shell ausführbar sind.
 
 ## 17. Verbleibende Entscheidungen und Defaultwerte
@@ -1340,4 +1341,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.19 | 22. Dezember 2026 | Entscheidung zur Laufwerksverwaltung (D-C138, ADR 0018 angenommen): Abschnitt 4.1 und 4.3 (Anzeigen, Ein- und Aushängen, Formatieren und RAID 1 gehören zum MVP, frei gewählte Partitionen und das Systemlaufwerk nicht); 5.3 (Ausnahme mit eigener Bestätigung); 6.5 (Abnahmekriterien von ORB-STO-005 und -006; neu ORB-STO-008 bis -012); 14.2 (Schritt ST2 vor G10); Kopfzeile: Dokumentversion. Nichts davon ist umgesetzt oder auf einem Gerät verifiziert. |
 | 0.4.20 | 24. Dezember 2026 | Entscheidung zu Oarfish Assist (D-C143): Abschnitt 4.1 und 4.3 (Assist ist nicht Teil des MVP), 6.10 (Abnahme nach dem MVP), 14.2 (G11), 16 (Punkt 15 entfällt für das MVP); Kopfzeile: Dokumentversion und Stand. |
 | 0.4.21 | 24. Dezember 2026 | Entscheidung zum Dateimanager F3 (D-C144, ADR 0017 A3 und ADR 0020 angenommen): Abschnitt 4.1 und 4.3 (Files ändert mit Papierkorb, bearbeitet Textdateien, packt und ändert Rechte; Netzwerkfreigaben gehören zum MVP; `chown` und frei gewählte Wurzeln bleiben außen), 6.13 (ORB-FIL-006 erweitert, neu ORB-FIL-007 bis -010), 12.3 (AT-029 erweitert, neu AT-031), 16 (Punkt 23). |
-| 0.4.22 | 24. Dezember 2026 | Entscheidung zu Backup (D-C146): Abschnitt 4.1 bis 4.3 (Backup Plugin im MVP, Cloud-Ziele, Zeitplan und App-Daten außen), 6.14 neu (ORB-BAK-001 bis -008), 13.2 (Kopierweg entfällt), 14.2 (BK1), 16 (Punkt 24). |
+| 0.4.22 | 24. Dezember 2026 | Entscheidung zu Backup (D-C146): Abschnitt 4.1 bis 4.3 (Backup Plugin im MVP, Cloud-Ziele, Zeitplan und App-Daten außen), 6.14 neu (ORB-BAK-001 bis -009), 13.2 (Kopierweg entfällt), 14.2 (BK1), 16 (Punkt 24). |

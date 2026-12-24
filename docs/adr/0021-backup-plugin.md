@@ -1,6 +1,6 @@
 # ADR 0021: Backup plugin: one encrypted file with the settings of Oarfish, restored like a move to new hardware
 
-- Status: **Proposed** (design stop BK0, 2026-12-24). The scope is the owner's ([D-C146](../DECISIONS.md), specification 6.14, ORB-BAK-001 to -008); the choices in "Open questions" wait for the owner. Nothing is built.
+- Status: **Accepted** (2026-12-24, the owner accepted the proposals of "Decided questions" and added the label of B-10). The scope is the owner's ([D-C146](../DECISIONS.md), specification 6.14, ORB-BAK-001 to -009). Nothing is built.
 - Rests on [ADR 0009](0009-local-access-control-and-audit.md) (account, Argon2id), [ADR 0014](0014-privileged-system-service.md) (broker, workers, administration mode), [ADR 0015](0015-plugin-system.md) (plugins), [ADR 0018](0018-storage-management.md) (drives), [ADR 0019](0019-containers-plugin.md) (apps), [ADR 0020](0020-files-network-shares.md) (network shares).
 - Release target: the release after the one with the file manager and the app templates (`v0.1.0-alpha.32`). The build starts after the write functions of Files and the network shares are merged.
 
@@ -70,7 +70,7 @@ The service keeps a small marker file of its own (not in `settings.json`, so no 
 |---|---|---|---|
 | TB1 | The file is stolen and the password guessed | Argon2id, at least 12 characters, no unencrypted form | A weak password |
 | TB2 | A changed or foreign file is restored | authenticated encryption, strict decoding, closed list, every value checked as if typed by hand, preview | A person restores a file they were given with its password |
-| TB3 | Restore locks the person out | account proof (question Q1), reachability rule of B-6, copy of step 4 | A forgotten password of the restored account: documented recovery of ADR 0009 |
+| TB3 | Restore locks the person out | account proof (Q1), reachability rule of B-6, copy of step 4 | A forgotten password of the restored account: documented recovery of ADR 0009 |
 | TB4 | A secret reaches a log or the page | secrets only in the worker, no values in audit and results, a test with a unique test password | Root on the hardware |
 | TB5 | A taken-over service asks for a backup | administration mode at the root side; the password of the file is chosen by the asker, so this level is the protection | The rest risk of ADR 0014 S3 (a captured password) |
 | TB6 | A crafted header uses up memory | fixed bounds before the key is derived, size limit | None known |
@@ -82,9 +82,19 @@ The service keeps a small marker file of its own (not in `settings.json`, so no 
 
 Each step is tested on both cards with the unit properties of the worker. The proof of ORB-BAK-005 is a restore of one card's backup on the other. A new worker class means a new catalogue version and a newly signed component set.
 
-## Open questions
+## B-10. What is not saved is said where it matters
 
-| | Question | Proposal |
+The data inside apps (containers and their folders) is **not** part of a settings backup. The page says so plainly, not only in a help text:
+
+- on the page of the plugin, next to the button that creates a backup;
+- in the preview of a restore, at the section Apps ("Apps are added again; their data is not included");
+- in the report after a restore.
+
+The same places say that the files on drives and shares are not included and that the remote access needs a new sign-in.
+
+## Decided questions
+
+| | Question | Decision |
 |---|---|---|
 | Q1 | Which password signs in after a restore? | The one from the backup, as in a move. The page asks for it once before it takes over the account; without it the current password stays and everything else is restored. |
 | Q2 | Does a restore install the missing programs and apps by itself? | One list with a button "install all"; nothing is installed without that click. |
