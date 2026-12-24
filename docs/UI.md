@@ -560,13 +560,14 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 
 **Accessibility of the page.** One `h1`, an `h2` per card; the tabs are native buttons with `role="tab"`, `aria-selected`, a roving `tabindex` and one `tabpanel` named by its tab; "Erweitert" is a native `details`; every state word is text; the copy buttons are named "<Adresse> kopieren". Checked in jsdom and in headless Chromium at 1470, 1280 and 390 CSS pixels; not with a screen reader, Safari, Firefox or a device.
 
-### Page Hardware (VR1b)
+### Page Hardware
 
-`pages/Device.svelte` on `#/hardware`. It reads `GET /api/v1/device` once; the load of the moment comes from the live values, as on the page Netzwerk, and its stream ends when the page is left. Without live values the rest of the page stays complete.
+`pages/Device.svelte` on `#/hardware`, built after the owner's design (D-C153). It reads `GET /api/v1/device` once; the load of the moment comes from the live values, as on the page Netzwerk; the busiest processes come from `GET /api/v1/processes` every 3 s while the page is open and visible. Under the heading: device name, model and system.
 
-- **First card, three columns:** the profile with the support status, one sentence and the limitations as short marks; the hardware (model, SoC, installed memory, boot medium, CPU temperature); the operating system (system, adapter, kernel, architecture, uptime).
-- **"Auslastung jetzt":** two tiles, CPU (percent, load over 1, 5 and 15 minutes) and Arbeitsspeicher (used of total, available, swap).
-- **Closed at first** (`FoldCard`): Diagnose (`DiagnosisCard`). Then the plugin sections.
+- **First card, three columns** (one on a narrow window): the profile with the support level, a drawing of the board and the known limitations; the hardware (model, SoC, processor with cores and clock, installed memory, boot medium with the disk of `/`, CPU temperature with "im Normalbereich" below 70 °C, else "erhöht"); the operating system (system, kernel, architecture, installed container engines with their version, uptime). The sentence about the support level is on the badge; it is shown in words only for Generic and Unsupported.
+- **Board drawings** (`assets/boards/<profile id>.svg`, else `generic-arm64.svg`): drawn for Oarfish (Apache-2.0), without logos, transparent around the board, so they need no frame in either theme.
+- **"Auslastung jetzt":** four tiles (two or one on a narrower window): CPU (percent, load, one bar per core), Arbeitsspeicher (used of total, cache, available, swap), Top-Prozesse (five: name, CPU, memory), Laufwerke (read and write rate, load of the busiest drive, requests since start, mean response time).
+- **Closed at first** (`FoldCard`): Diagnose (`DiagnosisCard`), whose foot also names the recognised system adapter, vendor and revision code. Then the plugin sections.
 - The page has no button besides "Erneut laden" after a failed read.
 
 Tests: `pages/Device.test.ts`.
@@ -1323,11 +1324,32 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `hostRouteVia` | {family} über {iface} | {family} through {iface} |
 | `hostRouteNone` | {family}: keine | {family}: none |
 | `hostRouteUnknown` | {family}: nicht lesbar | {family}: could not be read |
+| `fieldCpu` | CPU | CPU |
+| `cpuLast` | Last | Load |
+| `cpuPeriods` | (1 / 5 / 15 Min.) | (1 / 5 / 15 min) |
+| `coreName` | Kern {n} | Core {n} |
+| `memUsedPercent` | {percent} belegt | {percent} in use |
+| `memCache` | Cache | Cache |
+| `tempNormal` | im Normalbereich | normal range |
+| `tempHigh` | erhöht | high |
+| `boardAlt` | Zeichnung: {name} | Drawing: {name} |
+| `procHeading` | Top-Prozesse | Top processes |
+| `procName` | Prozess | Process |
+| `procCpu` | CPU | CPU |
+| `procRam` | Belegt | Memory |
+| `procNone` | Nicht verfügbar | Not available |
+| `ioHeading` | Laufwerke | Drives |
+| `ioRead` | ↓ lesen | ↓ read |
+| `ioWrite` | ↑ schreiben | ↑ write |
+| `ioLoad` | Last | Load |
+| `ioRequests` | Zugriffe seit dem Start | Requests since start |
+| `ioLatency` | Antwortzeit im Mittel | Mean response time |
+| `ioMs` | {value} ms | {value} ms |
+| `installed` | Installiert | Installed |
 | `hardwareHeading` | Hardware | Hardware |
 | `fieldModel` | Modell | Model |
 | `boardHeading` | Board und Betriebssystem | Board and operating system |
 | `loadNowHeading` | Auslastung jetzt | Load now |
-| `cpuLoadAll` | Last (1 / 5 / 15 Min.) | Load (1 / 5 / 15 min) |
 | `ofTotal` | von {total} | of {total} |
 | `fieldVendor` | Hersteller | Vendor |
 | `fieldSoc` | SoC | SoC |

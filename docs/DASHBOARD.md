@@ -53,7 +53,8 @@ Fast values are read on every sample (about every 2 seconds while somebody watch
 ## Privacy rules
 
 - The host name and the IP addresses appear in the live GUI and the live API only. They are not logged, not in test output, not in fixtures (except the synthetic ones below), not in documentation, not in commit messages or pull request descriptions.
-- Never read, and never shown: MAC addresses (`/sys/class/net/*/address` is not on the allow-list), serial numbers, machine id, user names, environment variables, process lists, SSH data.
+- Never read, and never shown: MAC addresses (`/sys/class/net/*/address` is not on the allow-list), serial numbers, machine id, user names, environment variables, SSH data. Processes: see the next point.
+- The busiest processes (D-C153) are not part of the snapshot. `GET /api/v1/processes` reads `/proc/stat` and `/proc/<pid>/stat` only (never a command line, environment or user), answers at most five entries with name, processor share and memory, and keeps nothing on disk.
 - Since task N1, `/proc/net/wireless` and `/run/systemd/resolve/resolv.conf` are on the allow-list (the second with the rules of `resolv.conf`), and since task ST1 the link `/sys/dev/block/<major>:<minor>` and `/sys/block/<disk>/removable`. The identity files of a medium (serial, CID, CSD) and `uevent` are never read, and a mount source (a share, a path by UUID or label) never reaches the output (`TestStorageDeviceOnlyFromTheKernelName`, `TestStorageOtherMounts`).
 - Since task N0, `/proc/net/ipv6_route` and `/etc/resolv.conf` are on the allow-list. Of `resolv.conf` only the address of a `nameserver` line reaches the output; comments, search domains and options never do (`TestParseResolvConfNeverEchoesOtherText`, `TestRoutingGenericARM64`). A gateway or name server whose IPv6 address is built from a hardware address is never shown (`TestRoutingLinkLocalAndDerivedAddresses`).
 - Fixtures contain only the host name `oarfish-test` and IP addresses from the documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`). `TestFixturesContainNoPrivateData` enforces that and nothing else is allowed.
@@ -115,13 +116,15 @@ One snapshot. `schema_version` changes only when a field is changed or removed, 
 | `uptime_seconds` | number or `null` |
 | `cpu.usage_percent` | 0 to 100, since the previous sample; `null` for the first |
 | `cpu.cores` | logical cores or `null` |
+| `cpu.core_usage[]` | 0 to 100 per logical core since the previous sample; empty for the first |
 | `cpu.load` | `{one, five, fifteen}` or `null` |
 | `cpu.frequency` | `{current_mhz, max_mhz}`, each a number or `null` |
 | `cpu.governor` | text or `null` |
-| `memory` | `total_bytes`, `available_bytes`, `used_bytes` (total minus available), `swap_total_bytes`, `swap_used_bytes`; each a number or `null`; swap is `null` when the kernel gives no swap data |
+| `memory` | `total_bytes`, `available_bytes`, `used_bytes` (total minus available), `cached_bytes` (page cache), `swap_total_bytes`, `swap_used_bytes`; each a number or `null`; swap is `null` when the kernel gives no swap data |
 | `temperatures[]` | `id` (`thermal_zone0`, `hwmon0_temp1`), `name`, `source` (`thermal_zone`, `hwmon`), `cpu` (bool), `celsius` (0.1 °C or `null`) |
 | `storage[]` | `mount_point`, `fs_type`, `total_bytes`, `used_bytes`, `available_bytes`, `used_percent` (0.1); since ST1 `device` and `disk` (kernel names or `""`), `removable` (bool or `null`), `usb` (bool) |
 | `arrays[]` | since ST2: `name` (kernel name), `volume` (the last part of its mount point or `""`), `state`, `degraded`, `sync` (`""` when idle), `sync_percent` (or `null`) |
+| `disk_io` | sum of the whole drives from `/proc/diskstats` and `/sys/block`: `read_bytes_per_second`, `write_bytes_per_second`, `busy_percent` (busiest drive), `requests` (since start), `latency_ms`; rates, load and latency `null` for the first sample; `null` as a whole when unreadable |
 | `mounts[]` (task ST1) | `mount_point`, `fs_type`, `kind` (`memory`, `overlay`, `network`), `total_bytes`, `used_bytes`, `available_bytes`, `used_percent`, each `null` for a network share or when unreadable |
 | `network[]` | `name`, `kind` (`ethernet`, `wifi`, `other`), `state` (operstate), `link_up`, `speed_mbps` or `null`, `rx_bytes` and `tx_bytes` (counters) or `null`, `ipv4[]`, `ipv6[]`; since N1 `ipv4_cidr[]` and `ipv6_cidr[]` (the same addresses with prefix length, same order) and `signal` (`{level_dbm, link_quality}`, each a number or `null`; `null` unless the interface is Wi-Fi and listed in `/proc/net/wireless`); since SF1 `ipv6_hidden` (the number of global IPv6 addresses left out because they contain the hardware address; `0` when none) |
 | `routing` (task N0) | `ipv4` and `ipv6`: `{status, interface, gateway, gateway_hidden}`; `dns`: `{status, servers[{address, local}], hidden, via_local_resolver}` (`via_local_resolver` since N1: the servers are those behind a resolver stub on the device). `status` is `found`, `none` (the file was read and holds no value) or `unreadable`; `interface` and `gateway` are `null` unless found, `gateway` also for a route without gateway and when `gateway_hidden` is true. An added field: `schema_version` stays `1`; a page that finds no `routing` shows no routing part |

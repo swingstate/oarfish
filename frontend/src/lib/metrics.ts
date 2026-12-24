@@ -94,6 +94,15 @@ export interface Routing {
   dns: { status: string; servers: DnsServer[]; hidden: number; via_local_resolver?: boolean };
 }
 
+/** The traffic of the whole drives; rates, load and latency are null on the first sample. */
+export interface DiskIO {
+  read_bytes_per_second: number | null;
+  write_bytes_per_second: number | null;
+  busy_percent: number | null;
+  requests: number;
+  latency_ms: number | null;
+}
+
 /** One reading of the device (schema_version 1). Unknown values are null. */
 export interface Snapshot {
   schema_version: number;
@@ -106,8 +115,11 @@ export interface Snapshot {
     load: Load | null;
     frequency: { current_mhz: number | null; max_mhz: number | null };
     governor: string | null;
+    /** Per processor, empty for the first sample; missing from an older service. */
+    core_usage?: number[];
   };
   memory: {
+    cached_bytes?: number | null;
     total_bytes: number | null;
     available_bytes: number | null;
     used_bytes: number | null;
@@ -116,6 +128,7 @@ export interface Snapshot {
   };
   temperatures: Temperature[];
   storage: Storage[];
+  disk_io?: DiskIO | null;
   network: NetworkInterface[];
   /** Missing in the answer of a service before task N0; the page then shows no routing part. */
   routing?: Routing;
@@ -263,6 +276,17 @@ function isRouting(v: unknown): v is Routing {
   );
 }
 
+function isDiskIO(v: unknown): v is DiskIO {
+  return (
+    isObject(v) &&
+    isNumOrNull(v.read_bytes_per_second) &&
+    isNumOrNull(v.write_bytes_per_second) &&
+    isNumOrNull(v.busy_percent) &&
+    isNumOrNull(v.latency_ms) &&
+    typeof v.requests === 'number'
+  );
+}
+
 export function isSnapshot(v: unknown): v is Snapshot {
   if (!isObject(v) || v.schema_version !== 1 || !isStr(v.collected_at) || Number.isNaN(Date.parse(v.collected_at))) return false;
   if (!isStrOrNull(v.hostname) || !isNumOrNull(v.uptime_seconds)) return false;
@@ -275,7 +299,8 @@ export function isSnapshot(v: unknown): v is Snapshot {
     !isStrOrNull(cpu.governor) ||
     !isObject(cpu.frequency) ||
     !isNumOrNull(cpu.frequency.current_mhz) ||
-    !isNumOrNull(cpu.frequency.max_mhz)
+    !isNumOrNull(cpu.frequency.max_mhz) ||
+    !(cpu.core_usage === undefined || (Array.isArray(cpu.core_usage) && cpu.core_usage.every((n) => typeof n === 'number')))
   ) {
     return false;
   }
@@ -286,7 +311,8 @@ export function isSnapshot(v: unknown): v is Snapshot {
     !isNumOrNull(mem.available_bytes) ||
     !isNumOrNull(mem.used_bytes) ||
     !isNumOrNull(mem.swap_total_bytes) ||
-    !isNumOrNull(mem.swap_used_bytes)
+    !isNumOrNull(mem.swap_used_bytes) ||
+    !(mem.cached_bytes === undefined || isNumOrNull(mem.cached_bytes))
   ) {
     return false;
   }
@@ -299,6 +325,7 @@ export function isSnapshot(v: unknown): v is Snapshot {
     v.network.every(isInterface) &&
     (v.routing === undefined || isRouting(v.routing)) &&
     (v.mounts === undefined || (Array.isArray(v.mounts) && v.mounts.every(isOtherMount))) &&
+    (v.disk_io === undefined || v.disk_io === null || isDiskIO(v.disk_io)) &&
     (v.arrays === undefined || (Array.isArray(v.arrays) && v.arrays.every(isArrayState)))
   );
 }
