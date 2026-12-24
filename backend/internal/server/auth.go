@@ -186,6 +186,8 @@ func apiTarget(path string) audit.Target {
 		return audit.TargetSetup
 	case "/api/v1/account/password":
 		return audit.TargetPassword
+	case "/api/v1/account", "/api/v1/account/profile", "/api/v1/account/sessions":
+		return audit.TargetAccount
 	case "/api/v1/admin":
 		return audit.TargetAdmin
 	case "/api/v1/about":
@@ -443,6 +445,7 @@ func (a *authAPI) login(w http.ResponseWriter, r *http.Request, _ *auth.Session)
 		return
 	}
 	a.record(r, s.Username, audit.LoginSucceeded, audit.TargetSession, audit.Success)
+	a.cfg.auth.Sessions().Describe(s, clientName(r.UserAgent()), viaName(r))
 	a.startSession(w, r, token, s)
 }
 
@@ -469,6 +472,7 @@ func (a *authAPI) setup(w http.ResponseWriter, r *http.Request, _ *auth.Session)
 		_ = a.cfg.admin.Enroll(r.Context(), password, correlationID(r))
 	}
 	password = ""
+	a.cfg.auth.Sessions().Describe(s, clientName(r.UserAgent()), viaName(r))
 	a.startSession(w, r, token, s)
 }
 

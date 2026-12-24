@@ -113,6 +113,15 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/account/password": {target: audit.TargetPassword, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: a.changePassword},
 		}},
+		"/api/v1/account": {target: audit.TargetAccount, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: a.account},
+		}},
+		"/api/v1/account/profile": {target: audit.TargetAccount, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: a.changeProfile},
+		}},
+		"/api/v1/account/sessions": {target: audit.TargetAccount, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: a.endSessions},
+		}},
 		"/api/v1/admin": {target: audit.TargetAdmin, endpoints: map[string]endpoint{
 			http.MethodPost:   {access: needsSession, activity: true, handle: ad.open},
 			http.MethodDelete: {access: needsSession, activity: true, handle: ad.close},

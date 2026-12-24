@@ -89,6 +89,9 @@ All bodies are JSON. Every response carries `X-Correlation-ID` (64 random bits a
 | `POST /api/v1/session` | no | Login `{username, password}`. Sets the session cookie, answers with the session state. An existing session of the same browser is ended first. An empty JSON object `{}` is the probe of the update helper (ADR 0012 N9): `400 invalid_request` with no hash, limiter slot, device cookie or audit entry. |
 | `DELETE /api/v1/session` | yes, with CSRF | Logout: ends the session and its event streams, clears the cookie. |
 | `POST /api/v1/account/password` | yes, with CSRF | `{current_password, new_password}`. Ends every other session. |
+| `GET /api/v1/account` | yes | User name, display name, start folder, creation time, the live sessions (ID, browser and system, `local`, `lan` or `tailnet`, times) and the last 8 actions from the audit log. No address and no token. |
+| `POST /api/v1/account/profile` | yes, with CSRF | `{display_name?, start_folder?}`. Stored in `auth/profile.json`, apart from the account file so that an older version still starts after a rollback. |
+| `POST /api/v1/account/sessions` | yes, with CSRF | `{id}` or `{others: true}`. Signs other browsers out; the own session ends by logout. |
 | `GET /api/v1/device`, `GET /api/v1/metrics`, `GET /api/v1/events` | yes | As before ([`DETECTION.md`](DETECTION.md), [`DASHBOARD.md`](DASHBOARD.md)). GET only, no body. The event stream ends with its session. |
 | `GET /healthz` | no | `{"status":"ok","version":"...","pid":n}`, no device data. The installer's health check (it only looks for `"status":"ok"`) and the update helper's. |
 | `GET /readyz` | no (loopback only) | `{"status":"ok","account_file":bool,"argon2":bool}`, or `503 {"status":"not_ready"}`. The two members are read by the helper's LAN criteria (ADR 0012 N9). See above. |
@@ -256,8 +259,8 @@ At start every one of these that exists is checked (ORB-SEC-005): a directory or
 | `time` | UTC, RFC 3339, seconds; for an aggregated entry the time of its first event |
 | `user` | the account name, or `-`. A failed login or a rejected request is always `-`, never the name that was typed (people type their password into the user name field). |
 | `plugin` | empty in the core |
-| `action` | `setup_completed`, `login_succeeded`, `login_failed`, `logout`, `password_changed`, `password_change_failed`, `request_rejected` (and the later actions of ADR 0009 A6, A7, A11, A13) |
-| `target` | `setup`, `session`, `account/password`, `device`, `metrics`, `events`, `update`, `services`, `power`, `settings`, `about`, `-` (and the patterns of ADR 0009 A6, A7) |
+| `action` | `setup_completed`, `login_succeeded`, `login_failed`, `logout`, `password_changed`, `password_change_failed`, `profile_changed`, `session_ended`, `request_rejected` (and the later actions of ADR 0009 A6, A7, A11, A13) |
+| `target` | `setup`, `session`, `account/password`, `account`, `device`, `metrics`, `events`, `update`, `services`, `power`, `settings`, `about`, `-` (and the patterns of ADR 0009 A6, A7) |
 | `result` | `success`, `invalid_credentials`, `invalid_setup_token`, `rate_limited`, `wrong_password`, `policy_rejected`, `error`, `host_rejected`, `origin_rejected`, `csrf_failed` |
 | `correlation_id` | the server's ID of the request (of the first request for an aggregated entry) |
 | `count` | 1, or the number of events in an aggregated entry |
