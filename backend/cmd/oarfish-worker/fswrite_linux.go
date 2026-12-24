@@ -81,6 +81,11 @@ const (
 	actionRestore    = "restore"
 	actionTrashEmpty = "trash_empty"
 	actionUpload     = "upload"
+	actionSave       = "save"
+	actionSymlink    = "symlink"
+	actionChmod      = "chmod"
+	actionPack       = "pack"
+	actionUnpack     = "unpack"
 )
 
 // changeResult is what an operation did.
@@ -520,8 +525,16 @@ func (w *writer) change(root, path string, c changeWork) (string, changeResult) 
 		return w.restore(root, path, c.Names)
 	case actionTrashEmpty:
 		return w.trashEmpty(root, path)
-	case actionUpload:
+	case actionUpload, actionSave:
 		return w.upload(root, path, c)
+	case actionSymlink:
+		return w.symlink(root, path, c)
+	case actionChmod:
+		return w.chmod(root, path, c)
+	case actionPack:
+		return w.pack(root, path, c)
+	case actionUnpack:
+		return w.unpack(root, path, c)
 	}
 	return fail(filesPathInvalid)
 }

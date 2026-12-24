@@ -455,6 +455,14 @@ type changeWork struct {
 	Replace  bool   `json:"replace,omitempty"`
 	// Expect is the number of entries the dialog showed.
 	Expect int `json:"expect,omitempty"`
+	// Target: the text of a link.
+	Target string `json:"target,omitempty"`
+	// Mode and Recursive: chmod.
+	Mode      int  `json:"mode,omitempty"`
+	Recursive bool `json:"recursive,omitempty"`
+	// BaseSize and BaseMTime: what the edited file was when it was opened.
+	BaseSize  int64 `json:"base_size,omitempty"`
+	BaseMTime int64 `json:"base_mtime,omitempty"`
 	// Size is the announced size of an upload.
 	Size int64 `json:"size,omitempty"`
 	// TrashPercent is the setting of the owner; 0 switches the trash off.

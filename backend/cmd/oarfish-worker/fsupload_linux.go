@@ -14,7 +14,11 @@ import (
 // there. The end of the input is the end of the file; anything but exactly the
 // announced size removes it.
 
-const maxUploadBytes = 1 << 30
+const (
+	maxUploadBytes = 1 << 30
+	// maxEditBytes is the largest text the page edits (A3.14), as it views.
+	maxEditBytes = 1 << 20
+)
 
 func (w *writer) upload(root, path string, c changeWork) (string, changeResult) {
 	var res changeResult
@@ -24,16 +28,41 @@ func (w *writer) upload(root, path string, c changeWork) (string, changeResult) 
 	if c.Size < 0 || c.Size > maxUploadBytes {
 		return filesTooMany, res
 	}
+	save := c.Action == actionSave
+	if save && c.Size > maxEditBytes {
+		return filesTooMany, res
+	}
 	f, code := w.openFolder(root, path)
 	if code != "" {
 		return code, res
 	}
 	defer f.close()
+	// The trash of a saved file is below the top folder of its place.
+	var top *folder
+	if el, _ := pathElements(path); save && c.TrashPercent > 0 && len(el) > 0 {
+		if top, _ = w.openFolder(root, el[0]); top != nil {
+			defer top.close()
+		}
+	}
 	if code := w.becomeOwner(f); code != "" {
 		return code, res
 	}
+	// unchanged: the file is still what the page opened.
+	var mode uint32 = 0o644
+	unchanged := func() bool {
+		st, err := entryKind(f.fd, c.Name)
+		if err != nil || st.Mode&sFmt != syscall.S_IFREG || int64(st.Size) != c.BaseSize || st.MtimeSec != c.BaseMTime {
+			return false
+		}
+		mode = uint32(st.Mode) & 0o777
+		return true
+	}
+	if save && !unchanged() {
+		return filesChanged, res
+	}
 	st, err := entryKind(f.fd, c.Name)
 	switch {
+	case save:
 	case err == nil && st.Mode&sFmt == syscall.S_IFDIR:
 		return filesIsDirectory, res
 	case err == nil && !c.Replace:
@@ -106,13 +135,21 @@ func (w *writer) upload(root, path string, c changeWork) (string, changeResult) 
 	if err := syscall.Fsync(out); err != nil {
 		return refusalOfWrite(err), res
 	}
-	// Never the executable bit, whatever the file was (R1.4).
-	if err := syscall.Fchmod(out, 0o644); err != nil {
+	if save && !unchanged() {
+		return filesChanged, res
+	}
+	// Never the executable bit for an upload, whatever the file was (R1.4); a
+	// saved file keeps its mode.
+	if err := syscall.Fchmod(out, mode); err != nil {
 		return refusalOfWrite(err), res
 	}
 	flags := uint(renameNoReplace)
 	if c.Replace {
 		flags = 0
+	}
+	if save {
+		flags = 0
+		res.Trashed = w.keepVersion(top, f, root, path, c)
 	}
 	if err := renameat2(f.fd, tmp, f.fd, c.Name, flags); err != nil {
 		if errors.Is(err, syscall.EEXIST) {
@@ -123,4 +160,27 @@ func (w *writer) upload(root, path string, c changeWork) (string, changeResult) 
 	kept = true
 	res.Entries, res.Bytes = 1, got
 	return "none", res
+}
+
+// keepVersion puts the version that is about to be replaced into the trash. It
+// is a second name of the file, so that the name itself is never missing; where
+// there is no trash, or it is full, the file is replaced without one.
+func (w *writer) keepVersion(top, f *folder, root, path string, c changeWork) bool {
+	if top == nil {
+		return false
+	}
+	spare := tempPrefix + w.nonce() + "-old"
+	if err := linkat(f.fd, c.Name, f.fd, spare); err != nil {
+		return false
+	}
+	tr, code := w.trashFor(top, f, root, path, tally{bytes: c.BaseSize}, c.TrashPercent)
+	if code == "" {
+		defer tr.close()
+		code = tr.put(f, spare, trashMeta{V: 1, Root: root, Dir: path, Name: c.Name, Time: w.now().Unix(), Bytes: c.BaseSize, Entries: 1})
+	}
+	if code != "" {
+		_ = unlinkat(f.fd, spare, 0)
+		return false
+	}
+	return true
 }
