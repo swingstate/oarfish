@@ -105,6 +105,22 @@ func TestSameHardwareUnderUbuntu(t *testing.T) {
 	}
 }
 
+// HW0: the Raspberry Pi 5 has a board profile and is Compatible, not Verified.
+// The board exists in several memory sizes, so the profile names none.
+func TestPi5WithUbuntuIsCompatible(t *testing.T) {
+	r := detect(t, platformtest.Fixture(t, "pi5-ubuntu"), linuxARM64)
+	if r.SoCFamily != "BCM2712" || r.Profile.ID != "raspberry-pi-5" || r.Profile.MatchedBy != profiles.MatchedByCompatible {
+		t.Errorf("soc = %q, profile = %+v", r.SoCFamily, r.Profile)
+	}
+	s := r.Support
+	if s.Tier != TierCompatible || s.Reason != ReasonProfileNotVerified || !slices.Equal(s.Limitations, []string{LimitOSNotQualified}) {
+		t.Errorf("support = %+v", s)
+	}
+	if r.OS.VersionID != "26.04" || r.InstalledMemoryBytes != 0 {
+		t.Errorf("os = %+v, installed = %d", r.OS, r.InstalledMemoryBytes)
+	}
+}
+
 // ORB-HW-007, ORB-NFR-015, AT-005: unknown ARM64 starts in Generic Mode and
 // offers no board-specific action.
 func TestUnknownARM64IsGenericMode(t *testing.T) {
