@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -44,6 +45,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/tlscert"
 	"github.com/swingstate/oarfish/backend/internal/trustkey"
 	"github.com/swingstate/oarfish/backend/internal/updater"
+	"github.com/swingstate/oarfish/backend/internal/usage"
 	"github.com/swingstate/oarfish/backend/internal/version"
 	"github.com/swingstate/oarfish/backend/internal/web"
 )
@@ -303,7 +305,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		ctlRef = ctl
 		srv = server.New(addr, server.NewHandler(web.Assets(),
 			server.WithDevice(dev), server.WithHost(inventory), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
-			server.WithServices(svc), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithAppPlace(server.NewAppPlace(stateDir)), server.WithFiles(fileSource), server.WithStorage(storage),
+			server.WithServices(svc), server.WithUsage(usage.New(source.Host(), runtime.NumCPU(), time.Now)), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithAppPlace(server.NewAppPlace(stateDir)), server.WithFiles(fileSource), server.WithStorage(storage),
 			server.WithLAN(rt.Status), server.WithSettings(ctl), server.WithLANInfo(rt.Info),
 			server.WithTailnetInfo(func(r *http.Request) server.TailnetInfo {
 				return server.TailnetInfo{Reason: tailnet.Reason(r.Context()), Addresses: rt.TailnetAddresses()}

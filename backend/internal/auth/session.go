@@ -31,6 +31,11 @@ type Session struct {
 	admin adminState  // the grant of the administration mode, session memory only
 	lane  sessionLane // L4: the failed password checks of this session (lanes.go)
 	dig   [sha256.Size]byte
+	// ID names the session in the list of the account page. It is random and
+	// says nothing about the token.
+	ID     string
+	client string // guarded by the store's lock; kept in memory only
+	via    string
 
 	lastSeen time.Time // guarded by the store's lock
 	seq      uint64    // creation order; breaks ties between equal Created times
@@ -98,9 +103,13 @@ func (st *Sessions) Create(username string) (string, *Session, error) {
 	if err != nil {
 		return "", nil, err
 	}
+	id, err := randomToken(12)
+	if err != nil {
+		return "", nil, err
+	}
 	now := st.clock.Now()
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Session{Username: username, CSRFToken: csrf, Created: now, lastSeen: now, ctx: ctx, cancel: cancel}
+	s := &Session{ID: id, Username: username, CSRFToken: csrf, Created: now, lastSeen: now, ctx: ctx, cancel: cancel}
 
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -169,6 +178,53 @@ func (st *Sessions) DeleteOthers(keep *Session) {
 			st.removeLocked(d, s)
 		}
 	}
+}
+
+// Info is one live session as the account page shows it.
+type Info struct {
+	ID       string
+	Client   string
+	Via      string
+	Created  time.Time
+	LastSeen time.Time
+}
+
+// Describe notes which browser a session is and how it reached the service.
+func (st *Sessions) Describe(s *Session, client, via string) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	s.client, s.via = client, via
+}
+
+// List is every live session, the newest first.
+func (st *Sessions) List() []Info {
+	now := st.clock.Now()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.removeExpiredLocked(now)
+	all := make([]*Session, 0, len(st.byDigest))
+	for _, s := range st.byDigest {
+		all = append(all, s)
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].seq > all[j].seq })
+	out := make([]Info, 0, len(all))
+	for _, s := range all {
+		out = append(out, Info{ID: s.ID, Client: s.client, Via: s.via, Created: s.Created, LastSeen: s.lastSeen})
+	}
+	return out
+}
+
+// EndByID ends the session with this ID and reports whether there was one.
+func (st *Sessions) EndByID(id string) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for d, s := range st.byDigest {
+		if s.ID == id {
+			st.removeLocked(d, s)
+			return true
+		}
+	}
+	return false
 }
 
 // CloseAll ends every session (shutdown).

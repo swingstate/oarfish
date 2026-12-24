@@ -84,6 +84,14 @@ async function open(list: ServicesList | (() => Reply), extra: Record<string, Ha
   serve({ [LIST]: typeof list === 'function' ? list : () => ok(list), [LAST]: () => ok(noAction), ...extra });
   render(Activity);
   await flush();
+  await showAll();
+}
+
+/** The page starts with the running services and two open groups; most tests look at every row. */
+async function showAll(): Promise<void> {
+  const all = screen.queryByLabelText(t['actFilter.all']);
+  if (all) await fireEvent.click(all);
+  for (const b of document.querySelectorAll('button[data-group][aria-expanded="false"]')) await fireEvent.click(b);
 }
 
 const byTestId = (id: string) => screen.getByTestId(id);
@@ -124,6 +132,7 @@ describe('activity page states', () => {
     fail = false;
     await fireEvent.click(screen.getByRole('button', { name: t.dashboardRetry }));
     await flush();
+    await showAll();
     expect(screen.getAllByTestId('act-row').length).toBe(sampleList().services.length);
   });
 
@@ -148,7 +157,8 @@ describe('activity page states', () => {
     expect(screen.getAllByRole('heading', { level: 1 }).length).toBe(1);
     expect(screen.getByRole('heading', { level: 2, name: t.actServicesHeading })).toBeTruthy();
     const rows = screen.getAllByTestId('act-row');
-    expect(rows.map((r) => r.getAttribute('data-name'))).toEqual(sampleList().services.map((s) => s.name));
+    // Grouped: every row is there once.
+    expect(rows.map((r) => r.getAttribute('data-name')).sort()).toEqual(sampleList().services.map((s) => s.name).sort());
     const app = rowOf('demo-app.service');
     expect(app.querySelector('code')?.textContent).toBe('demo-app.service');
     expect(text(within(app).getByTestId('act-state'))).toBe('aktiv');
@@ -180,17 +190,12 @@ describe('activity page states', () => {
     await open(l);
     expect(l.counts).toEqual({ total: 9, active: 4, failed: 0, inactive: 4 });
     expect(text(byTestId('act-counts'))).toBe('9 Dienste, davon 4 aktiv, 0 fehlgeschlagen, 4 inaktiv und 1 im Übergang.');
-    await fireEvent.click(screen.getByLabelText(t['actFilter.transition']));
-    expect(screen.getAllByTestId('act-row').map((r) => r.dataset.name)).toEqual(['example-run.service']);
-    // The other filters keep their meaning: exactly their own state.
-    for (const f of ['active', 'failed', 'inactive'] as const) {
-      await fireEvent.click(screen.getByLabelText(t[`actFilter.${f}`]));
-      const states = screen.queryAllByTestId('act-row').map((r) => l.services.find((s) => s.name === r.dataset.name)!.active_state);
-      expect(states.length).toBe(l.counts[f]);
-      expect(states.every((s) => s === f)).toBe(true);
-    }
-    await fireEvent.click(screen.getByLabelText(t['actFilter.all']));
-    expect(screen.getAllByTestId('act-row').length).toBe(l.counts.total);
+    // "Aktive" is everything that is not inactive.
+    await fireEvent.click(screen.getByLabelText(t['actFilter.running']));
+    await showAll();
+    await fireEvent.click(screen.getByLabelText(t['actFilter.running']));
+    expect(screen.getAllByTestId('act-row').map((r) => r.dataset.name)).toContain('example-run.service');
+    expect(screen.getAllByTestId('act-row').length).toBe(l.counts.total - l.counts.inactive);
   });
 
   it('the count line adds up for every active state of the closed set', async () => {
@@ -209,13 +214,11 @@ describe('activity page states', () => {
       expect(nums.slice(1).reduce((a, b) => a + b, 0), s).toBe(3);
       if (['active', 'failed', 'inactive'].includes(s)) expect(text(byTestId('act-counts')), s).not.toContain('Übergang');
       else expect(text(byTestId('act-counts')), s).toContain('1 im Übergang');
-      // The filter shows the row under exactly one group.
-      let seen = 0;
-      for (const f of ['active', 'failed', 'inactive', 'transition'] as const) {
-        await fireEvent.click(screen.getByLabelText(t[`actFilter.${f}`]));
-        if (screen.queryAllByTestId('act-row').some((r) => r.dataset.name === 'demo-b.service')) seen++;
-      }
-      expect(seen, s).toBe(1);
+      // "Aktive" shows every state but inactive, "Fehlgeschlagen" only failed.
+      await fireEvent.click(screen.getByLabelText(t['actFilter.running']));
+      expect(screen.queryAllByTestId('act-row').some((r) => r.dataset.name === 'demo-b.service'), s).toBe(s !== 'inactive');
+      await fireEvent.click(screen.getByLabelText(fmt('actFilterFailed', { count: counts.failed })));
+      expect(screen.queryAllByTestId('act-row').some((r) => r.dataset.name === 'demo-b.service'), s).toBe(s === 'failed');
     }
   });
 
@@ -351,12 +354,11 @@ describe('activity list tools', () => {
     expect(screen.getAllByTestId('act-row').map((r) => r.dataset.name)).toEqual(['ssh.service']);
     expect(text(byTestId('act-shown'))).toBe(fmt('actShown', { shown: 1, total: 1 }));
     await fireEvent.input(q, { target: { value: '' } });
-    await fireEvent.click(screen.getByLabelText(t['actFilter.failed']));
+    const failed = () => screen.getByLabelText(fmt('actFilterFailed', { count: failedList().counts.failed }));
+    await fireEvent.click(failed());
     expect(screen.getAllByTestId('act-row').map((r) => r.dataset.name)).toEqual(['demo-broken.service', 'example-crash.service', 'sample-sync.service']);
-    await fireEvent.click(screen.getByLabelText(t['actFilter.inactive']));
-    expect(screen.getAllByTestId('act-row').every((r) => text(within(r).getByTestId('act-state')) === 'inaktiv')).toBe(true);
-    await fireEvent.click(screen.getByLabelText(t['actFilter.active']));
-    expect(screen.getAllByTestId('act-row').every((r) => text(within(r).getByTestId('act-state')) === 'aktiv')).toBe(true);
+    await fireEvent.click(screen.getByLabelText(t['actFilter.running']));
+    expect(screen.getAllByTestId('act-row').every((r) => text(within(r).getByTestId('act-state')) !== 'inaktiv')).toBe(true);
     await fireEvent.input(q, { target: { value: 'kein-solcher-dienst' } });
     expect(text(byTestId('act-no-match'))).toBe(t.actNoMatch);
     await fireEvent.click(screen.getByLabelText(t['actFilter.all']));
@@ -364,12 +366,12 @@ describe('activity list tools', () => {
     expect(screen.getAllByTestId('act-row').length).toBe(failedList().services.length);
     // The state filter is a labelled group of native radio inputs.
     expect(screen.getByRole('group', { name: t.actStateFilterLabel })).toBeTruthy();
-    expect(screen.getAllByRole('radio').length).toBe(5);
+    expect(screen.getAllByRole('radio').length).toBe(3);
   });
 
   it('the empty filter state of the scenario list-filtered-empty', async () => {
     await open(noFailedList());
-    await fireEvent.click(screen.getByLabelText(t['actFilter.failed']));
+    await fireEvent.click(screen.getByLabelText(fmt('actFilterFailed', { count: 0 })));
     expect(text(byTestId('act-no-match'))).toBe(t.actNoMatch);
   });
 
@@ -384,6 +386,43 @@ describe('activity list tools', () => {
     expect(screen.queryByTestId('act-more')).toBeNull();
     await fireEvent.input(byTestId('act-query'), { target: { value: 'demo-unit' } });
     expect(screen.getAllByTestId('act-row').length).toBe(100);
+  });
+
+  it('groups the services, and shows the live load and memory of each and of each group', async () => {
+    const usage = {
+      schema_version: 1,
+      cpu_percent: 12,
+      memory_used_bytes: 500 * 1048576,
+      memory_total_bytes: 4096 * 1048576,
+      memory_estimated: true,
+      units: [
+        { name: 'ssh.service', cpu_percent: 1.5, memory_bytes: 10 * 1048576 },
+        { name: 'oarfish.service', cpu_percent: 2, memory_bytes: 20 * 1048576 },
+      ],
+    };
+    const rows = [row('demo-a.service', 'active', 'enabled'), row('oarfish.service', 'active', 'enabled'), row('ssh.service', 'active', 'enabled')];
+    serve({
+      [LIST]: () => ok({ ...sampleList(), services: rows }),
+      [LAST]: () => ok(noAction),
+      'GET /api/v1/services/usage': () => ok(usage),
+    });
+    render(Activity);
+    await flush();
+    // Oarfish and the network are open, the system is closed at first.
+    expect(screen.getAllByTestId('act-row').map((r) => r.dataset.name)).toEqual(['oarfish.service', 'ssh.service']);
+    expect(text(within(rowOf('ssh.service')).getByTestId('act-mem'))).toContain('10');
+    expect(text(within(rowOf('ssh.service')).getByTestId('act-cpu'))).toContain('%');
+    expect(text(byTestId('act-group-oarfish'))).toContain('20');
+    expect(text(byTestId('act-totals'))).toContain('500');
+    expect(byTestId('act-estimated')).toBeTruthy();
+    await fireEvent.click(within(byTestId('act-group-system')).getByRole('button'));
+    expect(screen.getAllByTestId('act-row').length).toBe(3);
+    const before = count('GET /api/v1/services/usage');
+    await flush(3000);
+    expect(count('GET /api/v1/services/usage')).toBe(before + 1);
+    cleanup();
+    await flush(10_000);
+    expect(count('GET /api/v1/services/usage')).toBe(before + 1);
   });
 
   it('"Aktualisieren" reads once and shows the new reading; no automatic refresh', async () => {
@@ -451,7 +490,7 @@ describe('activity action panel', () => {
     const btnB = within(rowOf('demo-batch.service')).getByTestId('act-actions');
     expect(btnA.getAttribute('aria-expanded')).toBe('false');
     expect(btnA.getAttribute('aria-label')).toBe('Aktionen für demo-app.service');
-    expect(btnA.textContent?.trim()).toBe(t.actActions);
+    expect(btnA.textContent?.trim()).toBe('⋯');
     await fireEvent.click(btnA);
     await flush();
     const panel = byTestId('act-panel');
@@ -668,6 +707,7 @@ describe('activity scenario mode', () => {
       expect(installServicesMock(name)).toBe(true);
       render(Activity);
       await flush(500);
+      await showAll();
       const page = byTestId('activity');
       switch (name) {
         case 'loading':

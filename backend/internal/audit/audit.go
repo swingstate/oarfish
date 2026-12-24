@@ -72,6 +72,8 @@ const (
 	Logout               Action = "logout"
 	PasswordChanged      Action = "password_changed"
 	PasswordChangeFailed Action = "password_change_failed"
+	ProfileChanged       Action = "profile_changed"
+	SessionEnded         Action = "session_ended"
 	RequestRejected      Action = "request_rejected" // aggregated
 	// The actions of the update (ADR 0009 amendment A6). Neither is aggregated.
 	UpdateStarted  Action = "update_started"
@@ -164,6 +166,7 @@ const (
 	TargetSetup    Target = "setup"
 	TargetSession  Target = "session"
 	TargetPassword Target = "account/password"
+	TargetAccount  Target = "account"
 	TargetDevice   Target = "device"
 	TargetMetrics  Target = "metrics"
 	TargetEvents   Target = "events"
@@ -470,7 +473,7 @@ func UpdateTarget(version string) Target { return Target("update/" + version) }
 
 var (
 	actions = map[Action]bool{SetupCompleted: true, LoginSucceeded: true, LoginFailed: true, Logout: true,
-		PasswordChanged: true, PasswordChangeFailed: true, RequestRejected: true,
+		PasswordChanged: true, PasswordChangeFailed: true, ProfileChanged: true, SessionEnded: true, RequestRejected: true,
 		UpdateStarted: true, UpdateFinished: true,
 		ServiceStart: true, ServiceStop: true, ServiceRestart: true,
 		SystemReboot: true, SystemPoweroff: true, AdminOpened: true, AdminClosed: true, AdminFailed: true,
@@ -485,7 +488,7 @@ var (
 		StorageMounted: true, StorageUnmounted: true, StorageFormatted: true, StorageArrayCreated: true, StorageArrayExtended: true,
 		StorageArrayRemoved: true, StorageToolInstalled: true, StorageFailed: true}
 	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true}
-	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true,
+	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true, TargetAccount: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
 		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true, TargetStorage: true,
 		TargetSettingsLAN: true, TargetSettingsCertificate: true, TargetSettingsUpdateNotice: true, TargetSettingsTailnet: true, TargetSettingsHostname: true}

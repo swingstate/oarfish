@@ -261,7 +261,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `ThemeChoice` | Three buttons, Hell, Dunkel and Automatisch, on the settings page (VR1a). | none | A `group` named "Darstellung" or "Appearance"; the chosen button has `aria-pressed="true"` and a bar. |
 | `VersionLine` | The Oarfish version in the sidebar footer, from `/healthz`. | none | Shows nothing while the request runs and nothing when it fails or answers something that is not a version: no error banner. Not a live region. |
 | `UpdateNotice` | "Version <version> ist verfügbar." with a link to the Update page, directly below the header strip (SET1, moved by VR1a). | `part` (`load`: ask once, mounted with the signed-in app; `show`: the notice itself) | Nothing while the switch is off, nothing newer exists or a request fails. Not a live region. |
-| `UserMenu` | The signed-in user in the shell: a native `details` whose `summary` is the user name; inside, the link to Konto and the Abmelden button. | `username`, `accountHref`, `current`, `onLogout`, `busy` | The summary's accessible name is "Benutzermenü: <name>". Opened with Enter or Space. Not a live region. |
+| `UserMenu` | The signed-in user in the shell: a native `details` whose `summary` is the user name; the menu drops down over the page without moving it, with the link to Konto, turning the administration mode on (the password dialog) or off, Abmelden, and Neu starten and Herunterfahren (`ActivityPower` in its menu form, with its confirmation dialog). A click outside or Escape closes it, but not while the dialog is open. | `username`, `accountHref`, `current`, `onLogout`, `busy` | The summary's accessible name is "Benutzermenü: <name>". Opened with Enter or Space. Not a live region. |
 | `FormField` | Label, optional help, input and the field's own error, tied together with `for`, `aria-describedby` and `aria-invalid`. | `id`, `label`, `value` (bindable), `type` (`text`, `password`), `autocomplete`, `help`, `error`, `disabled`, `input` (bindable element) | Always `autocapitalize="off"` and `spellcheck="false"`. An error adds a 2 px critical border and the error text below the field, never colour alone. |
 | `FormMessage` | The message area of a form. | `tone`, `testid` | `role="alert"` for `critical` (announced at once), `role="status"` otherwise. A new error is a new node, so the same sentence is announced again. |
 | `StepLine` | The five steps of the first start above the card's title (ONB1). | `label`, `steps` (names), `current` (index) | An ordered list; the current step has `aria-current="step"`, weight and a thicker bar, so it is not shown by colour alone. Not interactive. |
@@ -434,6 +434,7 @@ Every fixture state also renders without a load error ("every state of the fixtu
 
 - **Reads.** The list is read on opening, on "Aktualisieren" and once after an action has ended. The service caches the unit list for 5 s device-wide and keeps the start modes apart (ADR 0011 A9): "Gelesen: …" below the list shows the time of the unit list; the time of the start modes is not shown. While the start modes are pending (`start_modes` is `pending`), the page says "Die Startmodi werden noch gelesen. Die Liste ist vielleicht unvollständig: Dienste, die nicht geladen sind, fehlen noch." and reads the list again 3 s after each answer, at most 10 times in a row (any other read starts the count again; leaving the page stops it). When they could not be read (`unavailable`, or a word this version does not know), it says "Die Startmodi konnten nicht gelesen werden. …" and every start mode is "Unbekannt"; the list stays usable, and no button depends on the start mode. Otherwise there is no automatic refresh and no timer while nothing runs.
 - **The list.** A plain list (`ul`), one line per service as in an operating system's service view (D-C131): name in `code` with the description (or "Keine Beschreibung") below, the state as a `Badge` with a word, the start mode, and "Aktionen". On a window of at least 60 × 38 rem the list scrolls inside its card and the column heads stay in place, so the page itself does not scroll. Column heads are drawn above it; below 48rem the values stand under the name. "Kritischer Dienst: <kind>" and, for a restricted row, "Nur Neustart" or "Nicht von Oarfish verwaltet" stand under the description; the reason is read by a screen reader and, for "Nur Neustart", stands in the action panel. At most 100 rows are rendered; "Mehr anzeigen" adds the next 100, and a new filter starts at 100 again. A count line says how many services there are and how many are active, failed and inactive; "<n> von <m> Diensten angezeigt." appears when a filter is set or rows are held back.
+- **Groups and load (task manager).** The rows stand in four groups that open and close: Oarfish, Netzwerk und Zugriff, Freigaben und Apps, System (`lib/serviceGroups.ts`); Oarfish, the network group and groups with a failed service start open. The filter is Aktive (default), Alle, Fehlgeschlagen. Each row and each group head show CPU (share of all processors) and memory, rows are sorted by memory, and the filter bar shows the totals of the hardware. The values come from `GET /api/v1/services/usage` about every 3 s; reading them does not extend the session. They pause while the page is hidden or a row's actions are open. Where the kernel does not measure memory per service (Raspberry Pi OS), it is the sum of the processes and the page says it is estimated. The button of a row reads ⋯; its accessible name stays "Aktionen für <name>".
 - **Filter.** A labelled search field matches the name and the description (case ignored); a group of four radio inputs ("Zustand": Alle, Aktiv, Fehlgeschlagen, Inaktiv) matches the active state.
 - **Actions.** A row that is not denied has one native button "Aktionen" (its accessible name is "Aktionen für <name>"). It opens an inline panel below the row, not a modal: per offered action its effect sentence and its button (Start, Stop, Neustart), the note of the critical kind if any, and "Schließen". Only one panel is open at a time. The focus moves into the panel (the panel itself, `tabindex="-1"`, named by its `h3`) and back to the row's button when the panel closes; Escape and "Schließen" close it. A click on an action button is the one confirmation of D-C87 item 7; there is no password. The panel then closes, and while the action runs every action button is disabled.
 - **Which buttons.** The service sends the offered actions per row and the page shows those it knows: Start when the state is not active; Stop when it is active, activating or reloading and the row is not restart only; Neustart for every row that is not denied. A restart-only row offers Neustart only (ADR 0011 A1.2, A3.4 rule 11) and says "Diesen Dienst können Sie nur neu starten. Ein Stopp würde den Zugang zum Gerät trennen." A denied row (rule 10) has no button and says "Nicht von Oarfish verwaltet. Diesen Dienst verwaltet Oarfish nicht. Er wird für Oarfish selbst oder für den Systemstart gebraucht." The broker decides again for every request; these buttons are a convenience, not the boundary.
@@ -523,8 +524,8 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 
 - **Three cards in a row** (one below the other on a narrow window). "Heimnetz": the interface that carries the default route (else the first connected one) with kind, name and link state, large its first IPv4 address without the prefix and a "Kopieren" button, then the gateway and the IPv4 name servers. "Fernzugriff": see below. "Datenverkehr": the current receive and send rate of the same interface, large, and its totals since the start. No card stores a history, and no value stands in two upper cards.
 - **IPv4 in front, IPv6 under "Erweitert"** (D-C132). The upper cards and the tabs show IPv4 only. IPv6 addresses, the IPv6 default route and the IPv6 name servers stand in the closed area "Erweitert" (a native `details`) of the card "Schnittstellen". A device without an IPv4 default route shows its IPv6 address and route in front instead. The notes of the local resolver stay with the servers in front.
-- **Schnittstellen** (one card, an `h2`): one tab per interface (`role="tablist"`, the arrow keys, Home and End move the choice and the focus; with one interface there are no tabs). The tab of the interface with the default route is chosen first; the choice stays when new values arrive. Two columns: link state (a `Badge` with a word), the Wi-Fi signal, the IPv4 addresses with their prefix, the gateway (only at the interface of the default route); the speed (only when known), receive and send rate, the totals. Then the actions of plugins on the interface ("Weitere Aktionen"), then "Erweitert".
-- **Fernzugriff** (contract 11.1, D-C132). The core asks `GET /api/v1/plugins/connectivity` once when the page opens and again when the plugin list changes; there is no timer. One row per plugin that provides `network.connectivity` or has a section on this page: its name, its state as a word ("Verbunden", "Verbindet", "Anmeldung nötig", "Getrennt", "Nicht installiert", "Bereits vorhanden", "Fehler", "Nicht lesbar"), its first IPv4 address with "Kopieren", and the link "Details und Verwaltung ›" to its sub-page. Software that Oarfish did not set up and nobody confirmed says "Bereits vorhanden", which is no fault (seen as "Fehler" in G9.3). Without any: "Kein Fernzugriff eingerichtet." and, while a plugin fits the device, the link "Erweiterungen ansehen". Local access stays complete without a provider (ORB-NET-004).
+- **Schnittstellen** (one card, an `h2`): one tab per interface (`role="tablist"`, the arrow keys, Home and End move the choice and the focus; with one interface there are no tabs). A tab says "Ethernet", "WLAN" or "Tailscale" where there is one interface of that kind; with several it adds the system name ("WLAN · wlan1"), and any other interface shows its system name. The same names stand in the heads of the upper cards. The tab of the interface with the default route is chosen first; the choice stays when new values arrive. Two columns: link state (a `Badge` with a word), the Wi-Fi signal, the IPv4 addresses with their prefix, the gateway (only at the interface of the default route); the speed (only when known), receive and send rate, the totals. Then the actions of plugins on the interface ("Weitere Aktionen"), then "Erweitert".
+- **Mesh-VPN** (contract 11.1, D-C132). The core asks `GET /api/v1/plugins/connectivity` once when the page opens and again when the plugin list changes; there is no timer. One row per plugin that provides `network.connectivity` or has a section on this page: its name, its state as a word ("Verbunden", "Verbindet", "Anmeldung nötig", "Getrennt", "Nicht installiert", "Bereits vorhanden", "Fehler", "Nicht lesbar"), its first IPv4 address with "Kopieren", and the link "Details und Verwaltung ›" to its sub-page. Software that Oarfish did not set up and nobody confirmed says "Bereits vorhanden", which is no fault (seen as "Fehler" in G9.3). Without any: "Kein Fernzugriff eingerichtet." and, while a plugin fits the device, the link "Erweiterungen ansehen". Local access stays complete without a provider (ORB-NET-004).
 - **Sub-page of a plugin's section** (`pages/NetworkSection.svelte` on `#/network/<plugin id>`, part of Netzwerk in the navigation): the link "‹ Zurück zu Netzwerk", the plugin's name as `h1`, then two cards side by side: the plugin's section (`Framed` with `bare`) and "Verwaltung" with the core's controls for the plugin's software (`HostUse`, `HostControl`, `HostPackage`). A page, not a dialog, because the section opens dialogs itself. A plugin that is not active shows "Diese Erweiterung ist nicht aktiv. …".
 - **Wi-Fi signal** (only for an interface of kind `wifi`): "-52 dBm, Linkqualität 58" and a plain word in parentheses. **The word is a proposal** (thresholds not measured): "gut" from -60 dBm, "mittel" from -70 dBm, "schwach" below. Without a level in dBm there is no word; without a signal line "Nicht verfügbar". The link quality is the driver's number.
 - **Hidden addresses** (task SF1 as changed by D-C132). An IPv6 address, a gateway or a server that contains a hardware address is never shown, and no note says so: a hidden router reads "Router über wlan0", a hidden address is left out.
@@ -703,7 +704,7 @@ Every step that changes something needs the administration mode. A refusal shows
 
 `pages/Settings.svelte` on `#/settings`, the last entry of the menu, for a signed-in user. Two areas, as a labelled list of links under the heading (not a second `nav` landmark): "Allgemein" (`#/settings`, everything below) and "Update" (`#/settings/update`, the update controls of [Update page](#update-page-step-g68), D-C135). The area is the address, so the update notice in the header strip and on the Dashboard links straight to it; the area is not a route of its own, and Einstellungen stays the current menu entry in both. It reads `GET /api/v1/settings` and `GET /api/v1/about` once on opening and uses the settings routes of [ADR 0012 A5](adr/0012-lan-access-https.md#amendment-a5-tr1c-3-as-implemented). No privileged operation, no change to the helper or the broker.
 
-- **Layout (VR1b).** Two columns of cards: "Zugriff", "Darstellung" (mode, language, update notice), "Zugriff über Tailnet" where it exists, "Über Oarfish"; then the plugin sections. Label left, value or control right.
+- **Layout (VR1b).** Two columns of cards: "Zugriff", "Darstellung" (mode, language), "Zugriff über Tailnet" where it exists, "Über Oarfish"; then the plugin sections. Label left, value or control right.
 - **LAN access.** State, the addresses with an open listener as `https://<address>:8484`, and both fingerprints (certificate, public key) in upper case with colons, closed at first and open while a new certificate waits. Switching on or off and "Neues Zertifikat" run through `withAdmin` (see [Administration mode](#administration-mode-tr1b-1)). In a session from the local network "Zugriff ausschalten" is not offered; one sentence says that it needs the device itself or an SSH tunnel.
 - **Waiting change.** The seconds left after which the change is taken back (counted down in the page, not announced every second), and "Änderung bestätigen". A waiting LAN off has no button in a session from the local network. When the time is over the page reads the state once. No other change is offered while one waits.
 - **New certificate.** A confirmation first, which says that the browser will warn again. From the local network the request ends its own connection, so its answer can be lost; the page then says to reload and confirm within 3 minutes. While the change waits, the new fingerprints are shown with the sentence to compare them. A comparison made over the very connection that is being checked does not prove its origin.
@@ -722,7 +723,7 @@ Every step that changes something needs the administration mode. A refusal shows
 
 **The administration mode in the sidebar (SET1-FIX1).** Its button wraps inside the frame at the type size of the other buttons. Measured in headless Chrome with German texts at 320, 390, 960, 1024, 1280 and 1920 CSS pixels; seen as screenshots in light and dark.
 
-**Open point.** The switch of the update notice is only in the area Allgemein. Whether the area Update should link to it is open; nothing changed.
+**The switch of the update notice** stands in the area Update, in its own card "Hinweis auf neue Versionen" below the update controls.
 
 ## Visual refresh (VR1)
 
@@ -1063,7 +1064,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `netDnsNone` | Keiner eingetragen | None configured |
 | `netDnsLocalServer` | {address} (lokal) | {address} (local) |
 | `netDnsLocal` | lokal heißt: ein Resolver auf der Hardware, die Server dahinter sind hier nicht sichtbar | local means a resolver on the hardware; the servers behind it are not visible here |
-| `netDnsViaResolver` | genutzt über den Resolver auf der Hardware | used through the resolver on the hardware |
 | `netPageLink` | Details auf der Seite Netzwerk | Details on the Network page |
 | `navNetwork` | Netzwerk | Network |
 | `networkTitle` | Netzwerk | Network |
@@ -1075,13 +1075,13 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `netPageLoadError` | Die Netzwerkdaten konnten nicht gelesen werden. | The network data could not be read. |
 | `netPageLoadErrorHint` | Versuchen Sie es in einigen Sekunden erneut. | Try again in a few seconds. |
 | `netHome` | Heimnetz | Home network |
-| `netHomeVia` | über {kind} · {name} | via {kind} · {name} |
+| `netHomeVia` | über {name} | via {name} |
 | `netGateway` | Gateway | Gateway |
 | `netCopy` | Kopieren | Copy |
 | `netCopied` | Kopiert | Copied |
 | `netCopyLabel` | {address} kopieren | Copy {address} |
-| `netRemote` | Fernzugriff | Remote access |
-| `netRemoteNone` | Kein Fernzugriff eingerichtet. | No remote access set up. |
+| `netRemote` | Mesh-VPN | Mesh VPN |
+| `netRemoteNone` | Kein Mesh-VPN eingerichtet. | No mesh VPN set up. |
 | `netRemoteAdd` | Erweiterungen ansehen | See extensions |
 | `netRemoteDetails` | Details und Verwaltung | Details and management |
 | `netRemoteAddress` | Adresse | Address |
@@ -1230,6 +1230,52 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `loginExpired` | Die Sitzung ist beendet. Melden Sie sich erneut an. | The session has ended. Sign in again. |
 | `loginLoggedOut` | Sie sind abgemeldet. | You are signed out. |
 | `accountSignedInAs` | Angemeldet als {user}. | Signed in as {user}. |
+| `accProfileSince` | Anmeldename {user} · Administrator · Konto seit {date} | Sign-in name {user} · Administrator · account since {date} |
+| `accRename` | Konto benennen | Name the account |
+| `accNameLabel` | Name des Kontos | Account name |
+| `accNameHelp` | Wird oben rechts angezeigt. Zum Anmelden bleibt der Anmeldename. | Shown at the top right. Signing in still uses the sign-in name. |
+| `accSave` | Speichern | Save |
+| `accCancel` | Abbrechen | Cancel |
+| `accSaveFailed` | Das wurde nicht gespeichert. Versuchen Sie es erneut. | That was not saved. Try again. |
+| `accSecurity` | Sicherheit | Security |
+| `accPassword` | Passwort | Password |
+| `accAdmin` | Admin-Modus | Admin mode |
+| `accAdminOn` | an, noch {min} Min. | on, {min} min left |
+| `accAdminOff` | aus, gilt 15 Minuten | off, lasts 15 minutes |
+| `accBrowsers` | Angemeldete Browser | Signed-in browsers |
+| `accThisBrowser` | Dieser Browser | This browser |
+| `accBrowser` | Anderer Browser | Another browser |
+| `accVia.local` | über diese Hardware oder ssh | from the hardware or over ssh |
+| `accVia.lan` | im Heimnetz | on the home network |
+| `accVia.tailnet` | über Mesh-VPN | over Mesh VPN |
+| `accLastSeen` | zuletzt {time} | last seen {time} |
+| `accEnd` | Abmelden | Sign out |
+| `accEndOthers` | Alle anderen abmelden | Sign out all others |
+| `accFiles` | Dateien | Files |
+| `accStartFolder` | Startordner | Start folder |
+| `accStartFolderHelp` | Hier öffnet der Dateimanager. | The file manager opens here. |
+| `accStartNone` | Übersicht aller Ordner | Overview of all folders |
+| `accActivity` | Letzte Aktivität | Recent activity |
+| `accActivityNone` | Noch nichts verzeichnet. | Nothing recorded yet. |
+| `accFailedMark` | nicht erfolgreich | not successful |
+| `accTimes` | {count}-mal | {count} times |
+| `accAct.setup_completed` | Konto angelegt | Account created |
+| `accAct.login_succeeded` | Angemeldet | Signed in |
+| `accAct.login_failed` | Anmeldung fehlgeschlagen | Sign-in failed |
+| `accAct.logout` | Abgemeldet | Signed out |
+| `accAct.password_changed` | Passwort geändert | Password changed |
+| `accAct.password_change_failed` | Passwort ändern fehlgeschlagen | Password change failed |
+| `accAct.profile_changed` | Konto geändert | Account changed |
+| `accAct.session_ended` | Anderen Browser abgemeldet | Signed another browser out |
+| `accAct.admin_opened` | Admin-Modus eingeschaltet | Admin mode turned on |
+| `accAct.admin_failed` | Admin-Modus nicht geöffnet | Admin mode not opened |
+| `accAct.service_start` | Dienst gestartet | Service started |
+| `accAct.service_stop` | Dienst gestoppt | Service stopped |
+| `accAct.service_restart` | Dienst neu gestartet | Service restarted |
+| `accAct.system_reboot` | Neustart | Restart |
+| `accAct.system_poweroff` | Heruntergefahren | Shutdown |
+| `accAct.setting_changed` | Einstellung geändert | Setting changed |
+| `accAct.update_started` | Update gestartet | Update started |
 | `accountPasswordHeading` | Passwort ändern | Change password |
 | `currentPasswordLabel` | Aktuelles Passwort | Current password |
 | `newPasswordLabel` | Neues Passwort | New password |
@@ -1445,10 +1491,13 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `actFilterLabel` | Name oder Beschreibung enthält | Name or description contains |
 | `actStateFilterLabel` | Zustand | State |
 | `actFilter.all` | Alle | All |
-| `actFilter.active` | Aktiv | Active |
-| `actFilter.failed` | Fehlgeschlagen | Failed |
-| `actFilter.inactive` | Inaktiv | Inactive |
-| `actFilter.transition` | Im Übergang | In transition |
+| `actFilter.running` | Aktive | Running |
+| `actFilterFailed` | Fehlgeschlagen ({count}) | Failed ({count}) |
+| `actGroup.oarfish` | Oarfish | Oarfish |
+| `actGroup.network` | Netzwerk und Zugriff | Network and access |
+| `actGroup.apps` | Freigaben und Apps | Shares and apps |
+| `actGroup.system` | System | System |
+| `actMemoryEstimated` | Speicher je Dienst ist hier geschätzt. | Memory per service is an estimate here. |
 | `actShown` | {shown} von {total} Diensten angezeigt. | {shown} of {total} services shown. |
 | `actNoMatch` | Kein Dienst passt zum Filter. | No service matches the filter. |
 | `actNoServices` | Das System meldet keine Dienste. | The system reports no services. |
@@ -1457,7 +1506,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `actColNote` | Besonderheit | Note |
 | `actStartMode` | Startmodus | Start mode |
 | `actNoDescription` | Keine Beschreibung | No description |
-| `actActions` | Aktionen | Actions |
 | `actActionsFor` | Aktionen für {name} | Actions for {name} |
 | `actClose` | Schließen | Close |
 | `actStart` | Start | Start |
@@ -1553,10 +1601,12 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `adminEnd` | Administrationsmodus beenden | End administration mode |
 | `adminEndShort` | Beenden | End |
 | `adminDialogTitle` | Administrationsmodus öffnen | Open the administration mode |
-| `adminDialogBody` | Diese Aktion ändert etwas an der Hardware. Dafür öffnen Sie den Administrationsmodus mit Ihrem Passwort. Er gilt 15 Minuten und wird durch Benutzung nicht verlängert. | This action changes something on the hardware. For it, you open the administration mode with your password. It lasts 15 minutes and is not extended by use. |
+| `adminDialogBody` | Zum Ändern an der Hardware braucht es Ihr Passwort. Der Modus gilt 15 Minuten und wird durch Benutzung nicht verlängert. | Changing something on the hardware needs your password. The mode lasts 15 minutes and using it does not extend it. |
 | `adminPasswordLabel` | Passwort | Password |
 | `adminPasswordHelp` | Das Passwort ist das Ihrer Anmeldung. Danach geht die Aktion weiter. | The password is the one of your sign-in. The action then goes on. |
 | `adminOpen` | Öffnen | Open |
+| `adminMenuOn` | Admin-Modus einschalten | Turn on admin mode |
+| `adminMenuOff` | Admin-Modus beenden | Turn off admin mode |
 | `adminWorking` | Wird geöffnet … | Opening … |
 | `adminErr.wrong_password` | Das Passwort ist falsch. | The password is wrong. |
 | `adminErr.rate_limited` | Zu viele Versuche. Versuchen Sie es in {duration} erneut. | Too many attempts. Try again in {duration}. |
@@ -1679,6 +1729,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `hnErrRateLimited` | Der Name wurde zu oft geändert. Warten Sie etwas und versuchen Sie es noch einmal. | The name was changed too often. Wait a while and try again. |
 | `hnErrUpdateRunning` | Gerade läuft ein Update. Ändern Sie den Namen danach. | An update is running. Change the name afterwards. |
 | `hnErrBusy` | Eine andere Änderung läuft noch. Versuchen Sie es gleich noch einmal. | Another change is still running. Try again in a moment. |
+| `setNoticeHeading` | Hinweis auf neue Versionen | New version notice |
 | `setNoticeSwitch` | Auf neue Versionen hinweisen | Tell me about new versions |
 | `setNoticeHint` | Oarfish fragt dafür höchstens einmal am Tag bei GitHub nach. | For this, Oarfish asks GitHub at most once a day. |
 | `updNoticeText` | Version {version} ist verfügbar. | Version {version} is available. |

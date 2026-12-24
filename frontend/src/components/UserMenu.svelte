@@ -1,5 +1,8 @@
 <script lang="ts">
+  import { closeAdmin, ensureAdmin } from '../lib/admin.svelte';
+  import { adminIsOpen } from '../lib/adminState.svelte';
   import { t } from '../lib/i18n';
+  import ActivityPower from '../pages/ActivityPower.svelte';
 
   interface Props {
     username: string;
@@ -10,25 +13,56 @@
     busy?: boolean;
   }
   let { username, accountHref, current, onLogout, busy = false }: Props = $props();
+
+  let open = $state(false);
+  let root: HTMLDetailsElement | undefined = $state();
+
+  async function toggleAdmin(): Promise<void> {
+    // Close first and put the focus on the menu button, so the password dialog can give it back there.
+    open = false;
+    root?.querySelector('summary')?.focus();
+    if (adminIsOpen()) await closeAdmin();
+    else await ensureAdmin();
+  }
+
+  // The menu lies over the page: a click beside it or Escape closes it. While
+  // a dialog of the menu is open, both belong to the dialog.
+  const dialogOpen = () => document.querySelector('dialog[open]') !== null;
+  function onClick(e: MouseEvent): void {
+    if (open && !dialogOpen() && e.target instanceof Node && !root?.contains(e.target)) open = false;
+  }
+  function onKey(e: KeyboardEvent): void {
+    if (open && e.key === 'Escape' && !e.defaultPrevented && !dialogOpen()) {
+      open = false;
+      root?.querySelector('summary')?.focus();
+    }
+  }
 </script>
 
-<!-- A native disclosure in the header strip: the user name opens the account link and the logout
-     button. Keyboard: Tab to the summary, Enter or Space opens it. -->
-<details class="user-menu">
+<svelte:window onclick={onClick} onkeydown={onKey} />
+
+<!-- A native disclosure in the header strip: the user name opens a menu that lies over the page,
+     with the account, the admin mode, logout, restart and shutdown. Keyboard: Tab to the summary, Enter or Space opens it. -->
+<details class="user-menu" bind:this={root} bind:open>
   <summary aria-label={`${t.userMenuLabel}: ${username}`}>
     <span class="avatar" aria-hidden="true">{username.slice(0, 1).toUpperCase()}</span>
     <span class="name truncate" title={username}>{username}</span>
   </summary>
-  <ul>
-    <li><a href={accountHref} aria-current={current ? 'page' : undefined}>{t.navAccount}</a></li>
-    <li><button type="button" onclick={onLogout} disabled={busy}>{t.logout}</button></li>
-  </ul>
+  <div class="menu">
+    <ul>
+      <li><a href={accountHref} aria-current={current ? 'page' : undefined} onclick={() => (open = false)}>{t.navAccount}</a></li>
+      <li><button type="button" onclick={() => void toggleAdmin()} data-testid="menu-admin">{adminIsOpen() ? t.adminMenuOff : t.adminMenuOn}</button></li>
+      <li><button type="button" onclick={onLogout} disabled={busy}>{t.logout}</button></li>
+    </ul>
+    <!-- Mounted only while open, so the page does not ask for the power state before. -->
+    {#if open}<div class="power"><ActivityPower menu /></div>{/if}
+  </div>
 </details>
 
 <style>
-  /* The last item of the header strip. It opens in the flow of the page, so it never covers
-     what has the focus. */
+  /* The last item of the header strip. */
   .user-menu {
+    position: relative;
     min-width: 0;
   }
 
@@ -72,19 +106,52 @@
     max-width: 10rem;
   }
 
-  ul {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-2) var(--space-3);
-    padding: var(--space-2) 0 0;
+  .menu {
+    position: absolute;
+    inset-block-start: calc(100% + var(--space-1));
+    inset-inline-end: 0;
+    z-index: 20;
+    display: grid;
+    gap: var(--space-1);
+    min-width: 13rem;
+    padding: var(--space-2);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
   }
 
-  a {
-    display: inline-flex;
+  ul {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .power {
+    border-top: 1px solid var(--color-border);
+    padding-top: var(--space-1);
+  }
+
+  a,
+  li button {
+    display: flex;
     align-items: center;
+    justify-content: flex-start;
+    width: 100%;
     min-height: var(--target-min);
+    padding: 0 var(--space-3);
+    font-size: var(--text-sm);
+    color: var(--color-text);
+    text-decoration: none;
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-sm);
+  }
+
+  a:hover,
+  li button:hover:not(:disabled) {
+    background: var(--color-surface-muted);
   }
 
   a[aria-current='page'] {
@@ -92,7 +159,8 @@
   }
 
   @media (forced-colors: active) {
-    summary {
+    summary,
+    .menu {
       border-color: CanvasText;
     }
   }

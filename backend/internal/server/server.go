@@ -30,6 +30,7 @@ type config struct {
 	allowedHosts []string
 	updater      UpdateService
 	services     ServiceControl
+	usage        UsageReader
 	power        *PowerConfig
 	admin        AdminMode
 	lan          func() LANStatus
