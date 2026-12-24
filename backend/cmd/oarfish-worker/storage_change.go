@@ -670,9 +670,11 @@ func (h storageHost) removeArray(ctx context.Context, q storageRequest) string {
 var storageTools = map[string]struct{ pkg, program string }{
 	"raid":  {"mdadm", mdadmTool},
 	"smart": {"smartmontools", smartTool},
+	"smb":   {"cifs-utils", cifsTool},
+	"nfs":   {"nfs-common", nfsTool},
 }
 
-// installTool installs one of the two packages from the sources the system
+// installTool installs one of the packages from the sources the system
 // has, without recommended packages: refresh and simulate in folders of its
 // own, refuse when anything would be removed or upgraded, then install.
 func (h packageHost) installTool(ctx context.Context, tool string) (refusal string) {

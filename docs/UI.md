@@ -274,7 +274,11 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `AdminBar` | The state of the administration mode in the header column while it is open: one quiet line "Admin · N Min." (minutes rounded up, at least 1) with the short button "Beenden" (accessible name "Administrationsmodus beenden"). | none | Nothing is shown while the mode is closed. A named `section`; the state is text, not colour. |
 | `AdminDialog` | The password dialog of the administration mode, in a `Dialog`; opened by `ensureAdmin()` of `lib/admin.svelte.ts`, mounted once in `AppShell`. | none | See [Administration mode](#administration-mode-tr1b-1): focus on the title, Escape and "Abbrechen" cancel, the password only in the input. |
 | `Dialog` | The frame of every modal dialog: a native `dialog` with a title (`h2`). | `id`, `title`, `open`, `busy`, `onclose`, `returnFocus`, `wide`, `children` | Focus on the title on opening; the page behind is inert; Escape closes it unless `busy`; a click on the backdrop does not. On closing the focus goes back to the opener, also when that was disabled for the moment. |
-| `FilePane` | One pane of the page Dateien: path line and listing. | `pane`, `active`, `hidden`, `onactive`, `onview`, `onplace` | See [Files page](#files-page-adr-0017-f2). A listing is one tab stop with arrow keys. |
+| `TrashCard` | Card Dateien on Einstellungen: the share of the storage a trash may take (0, 1, 2, 5, 10, 15, 20 %; 0 is off). Changing it needs the administration mode; hidden where there are no files. | none | See [Files](#files). |
+| `MenuList` | The open list of a menu of the page Dateien: one level, arrow keys, Escape and a press outside close it. | `label`, `entries`, `at`, `onclose` | See [Files page](#files-page-adr-0017-f2). |
+| `TextEditor` | Editing a text file of at most 1 MiB in a plain text field; saving names the size and time of the opened file and keeps line endings. Closing with changes is asked a second time. | `root`, `path`, `name`, `size`, `mtime`, `onclose` | See [Files page](#files-page-adr-0017-f2). |
+| `SharesDialog` | Network shares (ADR 0020): the connected SMB and NFS shares with their state, connect, disconnect, remove with a second question, and the form that adds one. A missing program can be installed from it. The password is sent once and not kept. | `onclose`, `onopen` | See [Files page](#files-page-adr-0017-f2) |
+| `FilePane` | One pane of the page Dateien: path line and listing, marks of entries. | `pane`, `active`, `hidden`, `onactive`, `onview`, `onplace`; `selection()`, `where()`, `reload()` | See [Files page](#files-page-adr-0017-f2). A listing is one tab stop with arrow keys. |
 | `ConfirmDialog` | One confirmation of an action that changes something (specification 7.1), in a `Dialog`: target, effect, permission and what comes after, then "Abbrechen" and the confirm button. Used by restart and shutdown. | `id`, `open`, `title`, `target`, `effect`, `permission`, `fallback`, `confirmLabel`, `busyLabel`, `danger`, `busy`, `error`, `onconfirm`, `onclose`, `returnFocus`, `children` | While `busy` both buttons are disabled. `danger` frames the confirm button. An error is an alert. |
 | `AlertItem` | One alert: level icon, short title (if the rule has one), then cause, impact and next step in columns. | `alert` | Columns stack on a narrow card. The level is told by icon shape, heading text and colour. |
 | `MetricValue` | The big number of a Dashboard tile: number, unit and the rest of a formatted value in three sizes. | `text` | The text is unchanged, so it is read as one value. |
@@ -625,7 +629,7 @@ Tests: `pages/StorageManaged.test.ts`. Scenarios: `drives-empty`, `drives-stick`
 
 ### Files page (ADR 0017, F2)
 
-`pages/Files.svelte` on `#/files`, after Speicher in the flat menu ([ADR 0017](adr/0017-files.md) R1.5, F-10; ORB-FIL-001 to -005). It reads and never changes anything: there is no control to upload, create, rename, move, delete, edit or share. The entry exists only while the service says that the root side of this hardware knows the operations (`GET /api/v1/files`, asked once after sign-in; it starts nothing on the hardware).
+`pages/Files.svelte` on `#/files`, after Speicher in the flat menu ([ADR 0017](adr/0017-files.md) R1.5, F-10; ORB-FIL-001 to -005). Without the administration mode it reads and never changes anything: the only control that leads to a change is "Ändern freischalten", which opens the password dialog. With the mode open (ADR 0017 A3, F3) the function keys F7 Neuer Ordner, F2 Umbenennen, F5 Kopieren, F6 Verschieben and F8 Löschen work on the marked entries (a checkbox per row, Space or Insert on the keyboard) or the entry under the cursor, with the other pane as the target of copy and move. Copy, move and delete are counted first and confirmed with the numbers; a change runs on the hardware, the page shows its progress and may stop it, and both panes are read again at its end. On top of the panes is a menu bar (Datei, Bearbeiten, Ansicht, Gehe zu; one button "Menü" on a narrow window), below them the keys F2, F3 Ansehen, F5 to F8 and F9 Menü. A right click, a long press or the menu key on a row opens the same functions. A menu shows only what works now. Shift and Ctrl or Cmd extend the selection. Ansicht filters the loaded entries by name, sorts them, hides columns or the second pane. With the mode open, F4 Bearbeiten and the menu Datei offer editing a text, Neue Datei, Verknüpfung, Einpacken, Auspacken and Rechte. Network shares follow in the next step of F3. The entry exists only while the service says that the root side of this hardware knows the operations (`GET /api/v1/files`, asked once after sign-in; it starts nothing on the hardware).
 
 - **Two panes** (`FilePane`), each with its own path line and listing; a click or the focus makes one of them the active pane (accent border). Below 48rem one pane is shown and two buttons ("1: …", "2: …") choose it. Both are as tall as the window leaves room for, and each listing scrolls on its own.
 - **Path line:** "Ordner", the root, and each folder as a button. "Ordner" lists the four fixed folders with their directory.
@@ -871,6 +875,170 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesErr.files_read_failed` | Der Eintrag konnte nicht gelesen werden. | The entry could not be read. |
 | `filesErr.busy` | Es läuft bereits eine Übertragung. Versuchen Sie es gleich erneut. | A transfer is already running. Try again in a moment. |
 | `filesErr.unavailable` | Die Dateien können gerade nicht gelesen werden. | The files cannot be read right now. |
+| `filesToolbar` | Änderungen an den Dateien | Changes of the files |
+| `filesUnlock` | Ändern freischalten | Unlock changes |
+| `filesReadOnlyHint` | Ändern ist gesperrt. Schalte es frei, um Dateien anzulegen, umzubenennen, zu kopieren, zu verschieben oder zu löschen. | Changes are locked. Unlock them to create, rename, copy, move or delete. |
+| `filesFnNew` | Neuer Ordner | New folder |
+| `filesFnRename` | Umbenennen | Rename |
+| `filesFnCopy` | Kopieren | Copy |
+| `filesFnMove` | Verschieben | Move |
+| `filesFnDelete` | Löschen | Delete |
+| `filesSelectedCount` | {n} ausgewählt | {n} selected |
+| `filesSelectFirst` | Wähle zuerst einen Eintrag aus. | Select an entry first. |
+| `filesOneRoot` | Öffne zuerst in beiden Fenstern einen Ordner. | Open a folder in both panes first. |
+| `filesSelectToggle` | {name} auswählen | Select {name} |
+| `filesDlgName` | Name | Name |
+| `filesDlgNewTitle` | Neuer Ordner | New folder |
+| `filesDlgCreate` | Anlegen | Create |
+| `filesDlgRenameTitle` | Umbenennen | Rename |
+| `filesDlgRename` | Umbenennen | Rename |
+| `filesDlgCopyTitle` | In das andere Fenster kopieren | Copy to the other pane |
+| `filesDlgMoveTitle` | In das andere Fenster verschieben | Move to the other pane |
+| `filesDlgDeleteTitle` | Löschen | Delete |
+| `filesDlgCopy` | Kopieren | Copy |
+| `filesDlgMove` | Verschieben | Move |
+| `filesDlgDelete` | Löschen | Delete |
+| `filesDlgCancel` | Abbrechen | Cancel |
+| `filesDlgReplace` | Ersetzen | Replace |
+| `filesDlgTaken` | „{name}“ gibt es schon. Ersetzen? | "{name}" already exists. Replace it? |
+| `filesDlgTakenMany` | „{name}“ gibt es schon. Alle Einträge mit gleichem Namen ersetzen? | "{name}" already exists. Replace all entries with the same name? |
+| `filesUpload` | Hochladen | Upload |
+| `filesUploading` | Lade {name} hoch ({i} von {n}) | Uploading {name} ({i} of {n}) |
+| `filesUploaded` | Fertig: {n} Dateien hochgeladen. | Done: {n} files uploaded. |
+| `filesUploadNoPlace` | Hochladen geht innerhalb eines Ordners, zum Beispiel im eigenen Benutzerordner. | Uploading works inside a folder, for example in your own home folder. |
+| `filesSkip` | Überspringen | Skip |
+| `filesTrashSetting` | Papierkorb: höchstens | Trash: at most |
+| `filesTrashShare` | {p} % des Speichers | {p} % of the storage |
+| `filesTrashOff` | Aus (sofort endgültig löschen) | Off (delete for good) |
+| `filesMenu` | Menü | Menu |
+| `filesMenuFile` | Datei | File |
+| `filesMenuEdit` | Bearbeiten | Edit |
+| `filesMenuView` | Ansicht | View |
+| `filesMenuGo` | Gehe zu | Go to |
+| `filesMenuNet` | Netzwerk | Network |
+| `sharesTitle` | Netzwerk-Freigaben | Network shares |
+| `sharesNone` | Noch keine Freigabe verbunden. | No share connected yet. |
+| `sharesOn` | Verbunden | Connected |
+| `sharesOff` | Getrennt | Disconnected |
+| `sharesSilent` | Server antwortet nicht | Server does not answer |
+| `sharesOpen` | Öffnen | Open |
+| `sharesConnect` | Verbinden | Connect |
+| `sharesDisconnect` | Trennen | Disconnect |
+| `sharesRemove` | Entfernen | Remove |
+| `sharesRemoveAsk` | „{name}“ entfernen? Die Dateien auf dem Server bleiben. | Remove “{name}”? The files on the server stay. |
+| `sharesAdd` | Freigabe hinzufügen | Add share |
+| `sharesKind` | Art | Kind |
+| `sharesKindSmb` | Windows-Freigabe (SMB) | Windows share (SMB) |
+| `sharesKindNfs` | NFS | NFS |
+| `sharesName` | Name (klein, ohne Leerzeichen) | Name (lower case, no spaces) |
+| `sharesHost` | Server | Server |
+| `sharesShare` | Name der Freigabe | Share name |
+| `sharesPath` | Pfad auf dem Server | Path on the server |
+| `sharesUser` | Benutzer (leer = Gast) | User (empty = guest) |
+| `sharesPassword` | Kennwort | Password |
+| `sharesWorking` | Läuft … | Working … |
+| `sharesInstall` | Programm installieren | Install program |
+| `sharesInstallFailed` | Die Installation hat nicht geklappt. | The installation did not work. |
+| `sharesErr.shares_unavailable` | Netzwerk-Freigaben sind noch nicht verfügbar. Dafür müssen die Komponenten aktualisiert werden. | Network shares are not available yet. The components need an update. |
+| `sharesErr.share_host_not_allowed` | Nur Server im eigenen Netzwerk sind erlaubt. | Only servers in your own network are allowed. |
+| `sharesErr.share_unreachable` | Der Server antwortet nicht. | The server does not answer. |
+| `sharesErr.share_mount_failed` | Verbinden nicht möglich. Freigabe, Benutzer und Kennwort prüfen. | Could not connect. Check share, user and password. |
+| `sharesErr.share_tool_missing` | Dafür fehlt ein Programm auf der Hardware. | A program is missing on the hardware. |
+| `sharesErr.share_unknown` | Diese Freigabe gibt es nicht mehr. | This share no longer exists. |
+| `sharesErr.share_failed` | Das hat nicht geklappt. | That did not work. |
+| `sharesErr.name_taken` | Der Name ist schon vergeben. | The name is already taken. |
+| `sharesErr.name_invalid` | Name: klein, mit Buchstabe beginnen, nur Buchstaben, Ziffern und Bindestrich. | Name: lower case, start with a letter, letters, digits and hyphen only. |
+| `sharesErr.bad_request` | Die Eingaben prüfen. | Check what you entered. |
+| `sharesErr.volume_in_use` | Die Freigabe wird gerade benutzt. | The share is in use. |
+| `sharesErr.busy` | Es läuft gerade etwas anderes. Gleich noch einmal versuchen. | Something else is running. Try again in a moment. |
+| `sharesErr.os_busy` | Das System ist gerade beschäftigt. | The system is busy. |
+| `sharesErr.admin_required` | Dafür ist der Verwaltungsmodus nötig. | This needs the administration mode. |
+| `filesErr.share_unreachable` | Der Server dieser Freigabe antwortet nicht. | The server of this share does not answer. |
+| `filesProperties` | Eigenschaften | Properties |
+| `filesPropKind` | Art | Kind |
+| `filesPropInside` | Inhalt | Contains |
+| `filesSelectAll` | Alles auswählen | Select all |
+| `filesInvert` | Auswahl umkehren | Invert selection |
+| `filesFilter` | Nach Namen filtern | Filter by name |
+| `filesFilterNone` | Kein Eintrag passt zum Filter. | No entry matches the filter. |
+| `filesSortName` | Nach Name sortieren | Sort by name |
+| `filesSortSize` | Größe | Size |
+| `filesSortTime` | Geändert | Changed |
+| `filesColumnSize` | Spalte Größe | Column size |
+| `filesColumnTime` | Spalte Geändert | Column changed |
+| `filesSinglePane` | Nur ein Fenster | One pane only |
+| `filesRefresh` | Aktualisieren | Refresh |
+| `filesOtherPane` | Anderes Fenster | Other pane |
+| `filesSelectFile` | Wählen Sie zuerst eine Datei. | Choose a file first. |
+| `filesBySize` | Nach Größe sortieren | Sort by size |
+| `filesByTime` | Nach Datum sortieren | Sort by date |
+| `filesEdit` | Bearbeiten | Edit |
+| `filesNewFile` | Neue Datei | New file |
+| `filesLink` | Verknüpfung | Link |
+| `filesLinkTarget` | Ziel der Verknüpfung | Target of the link |
+| `filesPack` | Einpacken | Pack |
+| `filesPackName` | Name des Archivs (.zip, .tar oder .tar.gz) | Name of the archive (.zip, .tar or .tar.gz) |
+| `filesUnpack` | Auspacken | Unpack |
+| `filesRights` | Rechte | Permissions |
+| `filesRightRead` | Lesen | Read |
+| `filesRightWrite` | Schreiben | Write |
+| `filesRightRun` | Ausführen | Run |
+| `filesRightOwner` | Besitzer | Owner |
+| `filesRightGroup` | Gruppe | Group |
+| `filesRightOthers` | Alle anderen | Everyone else |
+| `filesRightNew` | Die Häkchen zeigen nicht den jetzigen Stand, sondern was neu gelten soll. | The ticks do not show the current rights but what shall apply from now. |
+| `filesRightRunHint` | Ausführen erlaubt, eine Datei als Programm zu starten oder einen Ordner zu betreten. | Run allows starting a file as a program or entering a folder. |
+| `filesRightRecursive` | Auch in Unterordnern | In subfolders too |
+| `filesDlgApply` | Übernehmen | Apply |
+| `filesSave` | Speichern | Save |
+| `filesSaved` | Gespeichert. | Saved. |
+| `filesSavedNoOld` | Gespeichert. Die alte Fassung wurde nicht aufgehoben. | Saved. The old version was not kept. |
+| `filesEditDiscard` | Die Änderungen sind noch nicht gespeichert. | The changes are not saved yet. |
+| `filesEditDiscardButton` | Verwerfen | Discard |
+| `filesEditMixed` | Diese Datei mischt zwei Arten von Zeilenenden. Sie wird hier nicht bearbeitet. | This file mixes two kinds of line endings. It is not edited here. |
+| `filesErr.files_archive_bomb` | Das Archiv wird beim Auspacken viel zu groß. Es wurde nicht ausgepackt. | The archive gets far too large when unpacked. It was not unpacked. |
+| `filesErr.files_archive_invalid` | Das ist kein Archiv, das ausgepackt werden kann. | This is not an archive that can be unpacked. |
+| `filesTrash` | Papierkorb | Trash |
+| `filesTrashNoPlace` | Den Papierkorb gibt es innerhalb eines Ordners, zum Beispiel im eigenen Benutzerordner. | There is a trash inside a folder, for example in your own home folder. |
+| `filesTrashNothing` | Der Papierkorb ist leer. | The trash is empty. |
+| `filesTrashRestore` | Wiederherstellen | Restore |
+| `filesTrashClear` | Papierkorb leeren | Empty trash |
+| `filesTrashSure` | Alles im Papierkorb wird endgültig gelöscht. | Everything in the trash is deleted for good. |
+| `filesTrashEmptied` | Der Papierkorb ist geleert. | The trash is empty now. |
+| `filesRestored` | Wiederhergestellt: {entries}. | Restored: {entries}. |
+| `filesRestoredElsewhere` | {n} davon unter anderem Namen oder Ort. | {n} of them under another name or place. |
+| `filesDlgCounting` | Zähle … | Counting … |
+| `filesDlgCount` | {entries} Einträge, {size} | {entries} entries, {size} |
+| `filesDlgCountSkipped` | {n} Verknüpfungen oder Sonderdateien werden ausgelassen. | {n} links or special entries are left out. |
+| `filesDlgToTrash` | Sie kommen zuerst in den Papierkorb. Alte Einträge dort können dabei verschwinden. | They go to the trash first. Old entries there may be removed for this. |
+| `filesDlgForGood` | Sie werden endgültig gelöscht. | They are deleted for good. |
+| `filesDlgPermanent` | Das passt nicht in den Papierkorb. Endgültig löschen? | This does not fit in the trash. Delete for good? |
+| `filesDlgPermanentBtn` | Endgültig löschen | Delete for good |
+| `filesDlgTarget` | Ziel: {place} | Target: {place} |
+| `filesRunning` | Arbeite … | Working … |
+| `filesProgress` | {done} von {total} Einträgen, {size} | {done} of {total} entries, {size} |
+| `filesStop` | Anhalten | Stop |
+| `filesFinished` | Fertig. | Done. |
+| `filesFinishedCounts` | Fertig: {entries} Einträge. | Done: {entries} entries. |
+| `filesFinishedTrash` | Fertig: {entries} Einträge sind im Papierkorb. | Done: {entries} entries are in the trash. |
+| `filesFinishedSkipped` | {n} Einträge wurden ausgelassen. | {n} entries were left out. |
+| `filesStopped` | Angehalten. Was schon getan ist, bleibt so. | Stopped. What was done stays as it is. |
+| `filesErr.files_write_not_allowed` | Dieser Ordner kann hier nicht geändert werden. | This folder cannot be changed here. |
+| `filesErr.files_exists` | Ein Eintrag mit diesem Namen gibt es schon. | An entry with this name exists already. |
+| `filesErr.files_is_directory` | Ein Ordner kann nicht ersetzt werden. | A folder cannot be replaced. |
+| `filesErr.files_owner_differs` | Die beiden Ordner gehören verschiedenen Benutzern. Kopiere stattdessen. | The two folders belong to different users. Copy instead. |
+| `filesErr.files_is_mount` | Dieser Eintrag ist ein anderes Laufwerk oder eine Freigabe. Öffne ihn und ändere, was darin liegt. | This entry is another drive or share. Open it and change what is inside. |
+| `filesErr.files_invalid_target` | Dieses Ziel geht nicht. Ein Ordner kann nicht in sich selbst. | This target does not work. A folder cannot go into itself. |
+| `filesErr.files_too_many` | Das ist zu viel für einen Schritt: bis zu 10.000 Einträge und 8 GiB. | That is too much for one step: up to 10,000 entries and 8 GiB. |
+| `filesErr.files_changed` | Der Inhalt hat sich inzwischen geändert. Lade neu und versuche es noch einmal. | The content changed in the meantime. Reload and try again. |
+| `filesErr.files_no_space` | Es ist nicht genug Platz. | There is not enough space. |
+| `filesErr.files_needs_permanent` | Das passt nicht in den Papierkorb. | This does not fit in the trash. |
+| `filesErr.files_would_lose` | Verschieben würde Verknüpfungen oder Sonderdateien verlieren. Stattdessen kopieren. | Moving would lose links or special files. Copy instead. |
+| `filesErr.files_cancelled` | Angehalten. Was schon getan ist, bleibt so. | Stopped. What was done stays as it is. |
+| `filesErr.files_write_failed` | Die Änderung hat nicht geklappt. Versuche es noch einmal. | The change did not work. Try again. |
+| `filesErr.files_path_invalid` | Dieser Name oder Pfad ist nicht erlaubt. | This name or path cannot be used. |
+| `filesErr.admin_required` | Ändern ist gesperrt. Schalte es zuerst frei. | Changes are locked. Unlock them first. |
+| `filesErr.change_unknown` | Diese Änderung ist nicht mehr bekannt. Lade den Ordner neu. | This change is not known any more. Reload the folder. |
 | `navStorage` | Speicher | Storage |
 | `storagePageTitle` | Speicher | Storage |
 | `stoPageLoading` | Die Speicherdaten werden gelesen … | Reading the storage data … |

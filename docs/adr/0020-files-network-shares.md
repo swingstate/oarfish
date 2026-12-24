@@ -162,3 +162,22 @@ A Samba server on the Raspberry Pi 5 (Ubuntu 26.04) with a test share, mounted f
 2. The listing of `/mnt` takes the type of an entry from the directory read and from the mount table, and does not `stat` a mount point that belongs to a share.
 3. Shorter limits are worth measuring in the spike F3.2: `echo_interval=5`, a smaller `x-systemd.idle-timeout`, and an unmount by the broker (lazy) when the check of point 1 fails twice; with an open file the share stays, as in ADR 0018.
 4. The time limit of the reader class (20 s) cannot end a process that waits in the kernel; point 1 is therefore a rule of the design, not an optimisation.
+
+## Amendment A1: as built (F3)
+
+Where the build differs from the text above, this amendment counts.
+
+- **No automount.** Each share has a mount unit only, wanted by `remote-fs.target`. A server that is off at boot leaves the share "Getrennt" until "Verbinden" or the next start. With automount every look at the place would try to mount and hold up whoever looks.
+- **Password.** It travels in the service's request to the broker, as the administration password does, and the broker writes the credential file. It is not in the request to the worker, and the worker never reads it. The file is removed, not overwritten: overwriting does not reach the old blocks of a flash card.
+- **Reachability.** The service tries the server's port (2 seconds, a result counts for 10 seconds) before the page or Files looks into a mounted share. A silent server gives `share_unreachable`.
+- **Mount rule.** With every request of Files the broker names the shares that are mounted. The worker enters a network file system only at `/mnt/<name>` of such a share, and asks a share's place for its attributes without a round trip to the server.
+- **Refusals.** `share_mount_failed` stands for wrong user or password, unknown share, unsupported protocol and a timeout: the mount program's text is in the system's journal only.
+- **Programs.** `cifs-utils` and `nfs-common` are installed by `storage.tool_install` with `smb` and `nfs`.
+- **Options.** `_netdev,nofail,nosuid,nodev,noexec,soft`; SMB also `echo_interval=5,file_mode=0644,dir_mode=0755` and the ordinary account as owner (read-only when there is not exactly one); NFS also `timeo=50,retrans=2`. No `seal`, no idle timeout.
+- **Not built.** IPv6 addresses typed as the server, a domain or workgroup field.
+- **Rename on NFS.** NFS knows no flags of a rename. A file is then linked and unlinked, a folder renamed after a look.
+
+### Test on hardware (A1)
+
+Run on both reference cards on 2026-12-24 with the worker in a unit of its own, not through the installed system, against an SMB server and an NFSv4 server on the other card or the same one. Passed: add, list the mount folder, list the share, refusal for a share that is not named, new folder, rename, copy, move, rights, pack, delete into the trash, trash list and empty, disconnect, connect, remove, refusal of a public address. Writing needs the folder to belong to an ordinary account, as everywhere in Files. Not tested: the page and the broker on hardware, a server that stops answering while connected, a restart, a NAS or a Windows machine as server, the installation of the programs from the page.
+- **After the review (2026-12-24).** The unit names the checked address (N-1 item 4), IPv4 first; an IPv6 address of one link only is not used; mount and start do not look the name up again, so a server with a new address is removed and added again. The hardware's own addresses are refused. A unit is recognised by the mark of Oarfish, its place and its share, not by its whole text; removing answers success only when no unit is left. The entry of the list is written before the worker runs and stays when the worker does not answer.

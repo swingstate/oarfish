@@ -112,6 +112,7 @@ type options struct {
 	// storageTurn is how long a look at the drives waits for the one before.
 	storageTurn time.Duration
 	sysBlock    string        // /sys/block
+	mountinfo   string        // the mount table, for the network shares
 	pollEvery   time.Duration // the interval of the polls while it waits
 
 	// The plugin system (G8.2).
@@ -166,6 +167,7 @@ func productionOptions() options {
 		controlWait:     controlWait,
 		storageTurn:     5 * time.Second,
 		sysBlock:        "/sys/block",
+		mountinfo:       "/proc/self/mountinfo",
 		pollEvery:       pollEvery,
 		noPluginsPath:   noPluginsPath,
 		vendorPrograms:  []string{tailscaleProgram, tailscaleDaemon},
