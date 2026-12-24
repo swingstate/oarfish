@@ -360,7 +360,6 @@ export const deUi = {
   'netKind.other': 'Sonstige',
 
   // ---- Network page (task N1) ----
-  netDnsViaResolver: 'genutzt über den Resolver auf der Hardware',
   netPageLink: 'Details auf der Seite Netzwerk',
   navNetwork: 'Netzwerk',
   networkTitle: 'Netzwerk',
@@ -372,7 +371,7 @@ export const deUi = {
   netPageLoadError: 'Die Netzwerkdaten konnten nicht gelesen werden.',
   netPageLoadErrorHint: 'Versuchen Sie es in einigen Sekunden erneut.',
   netHome: 'Heimnetz',
-  netHomeVia: 'über {kind} · {name}',
+  netHomeVia: 'über {name}',
   netGateway: 'Gateway',
   netCopy: 'Kopieren',
   netCopied: 'Kopiert',

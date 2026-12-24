@@ -14,7 +14,7 @@
   import { fmt, msg, t } from '../lib/i18n';
   import { LiveSnapshot } from '../lib/live.svelte';
   import type { NetworkInterface } from '../lib/metrics';
-  import { frontAddress, ipv4Of, ipv6Of, kindLabel, linkLabel, signalText } from '../lib/network';
+  import { frontAddress, ipv4Of, ipv6Of, interfaceName, linkLabel, signalText } from '../lib/network';
   import { contributions, pluginName, pluginsOverview } from '../lib/plugins.svelte';
   import { frontDnsItem, frontInterface, gatewayItem, ipv6RoutingItems } from '../lib/routing';
   import { linkTone, type KeyValueItem } from '../lib/ui';
@@ -76,7 +76,7 @@
   // ---- the interfaces card: the chosen tab stays when new values arrive ----
   let chosen = $state<string | null>(null);
   const current = $derived(s ? (s.network.find((n) => n.name === chosen) ?? primary ?? s.network[0] ?? null) : null);
-  const tabLabel = (nic: NetworkInterface) => (nic.kind === 'wifi' || nic.kind === 'ethernet' ? `${kindLabel(nic.kind)} · ${nic.name}` : nic.name);
+  const label = (nic: NetworkInterface) => interfaceName(nic, s?.network ?? []);
   let tabs: HTMLButtonElement[] = $state([]);
 
   function onTabKey(e: KeyboardEvent, i: number): void {
@@ -143,7 +143,7 @@
       {/if}
 
       <div class="top">
-        <Card id="home" title={t.netHome} icon="home" stale={live.stale} sub={primary ? fmt('netHomeVia', { kind: kindLabel(primary.kind), name: primary.name }) : undefined}>
+        <Card id="home" title={t.netHome} icon="home" stale={live.stale} sub={primary ? fmt('netHomeVia', { name: label(primary) }) : undefined}>
           {#snippet aside()}{#if primary}<Badge tone={linkTone(primary.state)}>{linkLabel(primary.state)}</Badge>{/if}{/snippet}
           {#if mainAddress}
             <p class="figure-line"><span class="figure num" data-testid="home-address">{mainAddress}</span><CopyButton value={mainAddress} testid="copy-home" /></p>
@@ -182,7 +182,7 @@
         </Card>
 
         {#if primary}
-          <Card id="traffic" title={t.netTraffic} icon="activity" stale={live.stale} sub="{t.netRateNow} · {primary.name}">
+          <Card id="traffic" title={t.netTraffic} icon="activity" stale={live.stale} sub="{t.netRateNow} · {label(primary)}">
             <div class="rates">
               <div>
                 <p class="secondary caption">{t.netRx}</p>
@@ -220,7 +220,8 @@
                     bind:this={tabs[i]}
                     onclick={() => (chosen = nic.name)}
                     onkeydown={(e) => onTabKey(e, i)}
-                    data-testid="tab-{nic.name}">{tabLabel(nic)}</button
+                    title={nic.name}
+                    data-testid="tab-{nic.name}">{label(nic)}</button
                   >
                 {/each}
               </div>

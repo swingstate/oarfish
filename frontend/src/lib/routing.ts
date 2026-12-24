@@ -39,7 +39,6 @@ function dnsItem(d: Routing['dns'], family: 'front' | 'ipv6', label = t.netDns, 
   const notes: string[] = [];
   // The notes stand once, at the servers in front.
   if (family === 'ipv6') return { ...item, value: servers.map((s) => s.address).join(', ') };
-  if (d.via_local_resolver) notes.push(t.netDnsViaResolver);
   if (servers.some((s) => s.local)) notes.push(t.netDnsLocal);
   const value = servers.map((s) => (s.local ? fmt('netDnsLocalServer', { address: s.address }) : s.address)).join(', ');
   return { ...item, value, note: notes.length > 0 ? notes.join('; ') : null };

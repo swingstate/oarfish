@@ -348,7 +348,6 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   'netKind.other': 'Other',
 
   // ---- Network page (task N1) ----
-  netDnsViaResolver: 'used through the resolver on the hardware',
   netPageLink: 'Details on the Network page',
   navNetwork: 'Network',
   networkTitle: 'Network',
@@ -360,7 +359,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   netPageLoadError: 'The network data could not be read.',
   netPageLoadErrorHint: 'Try again in a few seconds.',
   netHome: 'Home network',
-  netHomeVia: 'via {kind} · {name}',
+  netHomeVia: 'via {name}',
   netGateway: 'Gateway',
   netCopy: 'Copy',
   netCopied: 'Copied',
