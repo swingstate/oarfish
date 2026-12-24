@@ -207,3 +207,23 @@ func TestABombAndABrokenArchiveLeaveNothing(t *testing.T) {
 		t.Fatalf("something was left: %v", entries)
 	}
 }
+
+// Every writing operation has to reach filesWriteRequest: a missing case ends
+// the worker without a word on the stream.
+func TestEveryWritingOperationIsDispatched(t *testing.T) {
+	src, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := strings.Index(string(src), "case opFilesMkdir,")
+	arm := string(src)[i : i+strings.Index(string(src)[i:], "filesWriteRequest")]
+	for op := range filesWriteActions {
+		name := "opFiles"
+		for _, part := range strings.Split(strings.TrimPrefix(op, "files."), "_") {
+			name += strings.ToUpper(part[:1]) + part[1:]
+		}
+		if !strings.Contains(arm, name+",") && !strings.Contains(arm, name+":") {
+			t.Errorf("%s is not dispatched", op)
+		}
+	}
+}

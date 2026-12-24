@@ -179,7 +179,8 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case opStorageMount, opStorageUnmount, opStorageFormat, opStorageArrayCreate, opStorageArrayAdd, opStorageArrayRemove:
 		refusal, made := storageFrom().change(req.Op, *req.Storage)
 		res.Refusal, res.Made = &refusal, made
-	case opFilesMkdir, opFilesRename, opFilesMove, opFilesCopy, opFilesDelete, opFilesCount, opFilesTrashList, opFilesRestore, opFilesTrashEmpty, opFilesUpload:
+	case opFilesMkdir, opFilesRename, opFilesMove, opFilesCopy, opFilesDelete, opFilesCount, opFilesTrashList, opFilesRestore, opFilesTrashEmpty, opFilesUpload,
+		opFilesSave, opFilesSymlink, opFilesChmod, opFilesPack, opFilesUnpack:
 		debug.SetMemoryLimit(filesMemLimit)
 		filesWriteRequest(req, streamOut)
 	case opFilesRoots, opFilesList, opFilesView, opFilesRead:
