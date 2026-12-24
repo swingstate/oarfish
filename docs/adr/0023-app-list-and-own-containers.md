@@ -1,6 +1,6 @@
 # ADR 0023: Apps: a signed app list, updates per app, the app mark "Verified", own containers and registry sign-in
 
-- Status: **Proposed** (2026-12-24). The scope is the owner's (D-C147); the design is accepted by the merge of its pull request, together with the answers to the [open questions](#open-questions-for-the-owner). Documents only: nothing is built, nothing is Verified.
+- Status: **Proposed** (2026-12-24). The scope is the owner's (D-C147); the design is accepted by the merge of its pull request, the [questions](#questions-for-the-owner-answered) were answered on 2026-12-24. Documents only: nothing is built, nothing is Verified.
 - Requirements: ORB-CNT-007 to -010, new ORB-CNT-012 to -017, ORB-SEC-007 and -012, ORB-NFR-016 and -017, UC-07, AT-017, new AT-032 and AT-033
 - Builds on: [ADR 0019](0019-containers-plugin.md) (rootless Podman, templates), [ADR 0013](0013-release-keys.md) (offline keys, key list), [ADR 0020](0020-files-network-shares.md) N-6 (a stored password), [`VERIFIED.md`](../VERIFIED.md)
 - Written against `main` at `4369a29` and the open pull request for app data folders (ADR 0019 A10). The numbers 0021 and 0022 are left to designs that are being written at the same time.
@@ -40,8 +40,8 @@ The schema has **no** member for a command, an engine option, a host path, a dev
 ### A2. Signature
 
 - The owner signs one line, `app-list <number> <sha256 of apps.json>`, with minisign in legacy mode, as with a component set (ADR 0013 R1). The word `app-list` keeps a signature from being used for anything else.
-- **Key: a new offline key with the scope `apps`** (recommended, question 1). ADR 0013 R2 foresaw further scopes; a verifier that does not know a scope ignores that entry and keeps the rest (**Fact:** R2, RK11). It needs one new key list signed by two root keys, once.
-- Not the release key in GitHub: a taken-over account could then bring images onto every hardware. Not the component key by default: it signs code that runs as root and would come out of its storage for every small app update.
+- **Key: a new offline key with the scope `apps`** (owner decision, 2026-12-24). ADR 0013 R2 foresaw further scopes; a verifier that does not know a scope ignores that entry and keeps the rest (**Fact:** R2, RK11). It needs one new key list signed by two root keys, once.
+- Not the release key in GitHub: a taken-over account could then bring images onto every hardware. Not the component key: it signs code that runs as root and would come out of its storage for every small app update.
 - No program, workflow or implementation agent reads, makes or moves a private key. The owner gets a script that prints what changed, takes the hash and signs, like the one for component sets.
 
 ### A3. Fetching and accepting
@@ -185,7 +185,7 @@ D-C142 asks for them. An entry of an external list is turned into the request of
 
 | Step | Content | Accepted when | Model |
 |---|---|---|---|
-| AP0 | This design | Merge of its pull request, two answers | Opus |
+| AP0 | This design | Merge of its pull request | Opus |
 | AP1 | Spike on **both** cards: copy of a state folder and way back, start after a reboot, `no-new-privileges` with ten common images, reading size and architecture before the download, loopback not reachable, sign-in without traces | Every **Assumption** here has a result | Sonnet |
 | AP2 | App list: format, strict reader with fuzz test, key scope, signing script, accepting, the page with versions; compiled-in templates removed | A list with a higher number brings a new app version without a release; forged, old and damaged lists are refused | Sonnet; Opus reviews the verification |
 | AP3 | Update and way back per app | A prepared faulty version returns by itself to the old one with its data; power cut at every step | Sonnet |
@@ -196,13 +196,13 @@ One step after the other, each with its own pull request. Opus is worth its pric
 
 **Release `v0.1.0-alpha.32`.** alpha.31 stays as it is. The backup plugin is planned for the same release. Both change the broker, the catalogue and the component set, so they share **one** component set and one signature. Order: AP1 to AP4, then the backup build, then AP5 on the finished state, because a backup has to know the final list of things it saves: the installed-app records, own containers with their variables, and registry sign-ins (secret, only inside the encrypted file). Images and app data are not part of it. If alpha.32 takes too long, the clean cut is after AP3: app list and updates first, own containers and registry sign-in in the release after.
 
-**The owner's part:** make the `apps` key and sign the new key list once (question 1); sign one component set and the first app list; click through one own container and one app update.
+**The owner's part:** make the `apps` key and sign the new key list once (A2); sign one component set and the first app list; click through one own container and one app update.
 
-## Open questions for the owner
+## Questions for the owner (answered)
 
 | No. | Question | Options | Recommendation |
 |---|---|---|---|
-| D-DRAFT-AP-01 | Which key signs the app list? | (a) an own key, one-time effort with two root keys; (b) the existing component key | (a): a mistake with it can never touch the part that runs as root |
+| D-DRAFT-AP-01 (**answered: a**, 2026-12-24) | Which key signs the app list? | (a) an own key, one-time effort with two root keys; (b) the existing component key | (a): a mistake with it can never touch the part that runs as root |
 | D-DRAFT-AP-02 (**answered: b**, 2026-12-24, see D1a) | Which folders may an own container use? | (a) only its own folder; (b) also existing folders on a drive, chosen by the person | (a) for the MVP: with (b) a foreign image could read, change or delete existing files, and file owners often do not fit |
 
 ## Assumptions and where each is checked
