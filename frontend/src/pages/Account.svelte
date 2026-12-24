@@ -1,14 +1,55 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import Card from '../components/Card.svelte';
   import FormField from '../components/FormField.svelte';
   import FormMessage from '../components/FormMessage.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import { errorText, type ErrorField } from '../lib/authErrors';
-  import { fmt, t } from '../lib/i18n';
+  import { fmt, has, msg, t } from '../lib/i18n';
+  import { endSessions, fetchAccount, saveProfile, type Account, type AccountActivity } from '../lib/account';
+  import { closeAdmin, ensureAdmin } from '../lib/admin.svelte';
+  import { adminIsOpen, adminMinutesLeft } from '../lib/adminState.svelte';
+  import { rootLabel } from '../lib/files.svelte';
+  import { formatDateTime } from '../lib/format';
   import { changePassword, passwordProblem, sessionUser } from '../lib/session';
 
   const user = sessionUser() ?? '';
+  let account = $state<Account | null>(null);
+  let renaming = $state(false);
+  let name = $state('');
+  let saveFailed = $state(false);
+  let working = $state(false);
+  const title = $derived(account?.display_name || user);
+  const folders = ['', 'home', 'media', 'mnt', 'srv'];
+
+  onMount(() => void fetchAccount().then((a) => (account = a)));
+
+  /** Runs a change and takes over the answer; a failure is said once. */
+  async function apply(change: Promise<Account | null>): Promise<boolean> {
+    working = true;
+    const next = await change;
+    working = false;
+    saveFailed = next === null;
+    if (next) account = next;
+    return next !== null;
+  }
+
+  function startRename(): void {
+    name = account?.display_name ?? '';
+    renaming = true;
+  }
+
+  async function rename(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    if (await apply(saveProfile({ display_name: name }))) renaming = false;
+  }
+
+  function activityText(a: AccountActivity): string {
+    let text = has(`accAct.${a.action}`) ? msg(`accAct.${a.action}`) : a.action;
+    if (a.count > 1) text += ` · ${fmt('accTimes', { count: a.count })}`;
+    if (a.result !== 'success' && !a.action.endsWith('_failed')) text += ` (${t.accFailedMark})`;
+    return text;
+  }
   let current = $state('');
   let next = $state('');
   let repeat = $state('');
@@ -60,8 +101,31 @@
 
 <div data-testid="account">
   <PageHeader title={t.accountTitle} />
-  <div class="stack narrow">
-    <Card id="password" title={t.accountPasswordHeading} icon="lock" sub={fmt('accountSignedInAs', { user })}>
+  <div class="grid">
+    <section class="profile" data-testid="account-profile">
+      <span class="avatar" aria-hidden="true">{title.slice(0, 1).toUpperCase()}</span>
+      {#if renaming}
+        <form class="rename" novalidate onsubmit={rename}>
+          <FormField id="account-name" label={t.accNameLabel} help={t.accNameHelp} autocomplete="off" bind:value={name} disabled={working} />
+          <div class="buttons">
+            <button type="submit" class="primary" disabled={working}>{t.accSave}</button>
+            <button type="button" onclick={() => (renaming = false)}>{t.accCancel}</button>
+          </div>
+        </form>
+      {:else}
+        <div class="who">
+          <h2>{title}</h2>
+          <p class="secondary">{account ? fmt('accProfileSince', { user, date: formatDateTime(account.created_at) ?? '' }) : fmt('accountSignedInAs', { user })}</p>
+        </div>
+        {#if account}<button type="button" onclick={startRename}>{t.accRename}</button>{/if}
+      {/if}
+    </section>
+    {#if saveFailed}<div class="wide"><FormMessage tone="critical">{t.accSaveFailed}</FormMessage></div>{/if}
+
+    <div class="column">
+      <Card id="password" title={t.accSecurity} icon="lock">
+        <details class="line-details">
+          <summary>{t.accountPasswordHeading}</summary>
       <div class="stack">
         {#key errorSeq}
           {#if error}<FormMessage tone="critical" testid="form-error">{error.text}</FormMessage>{/if}
@@ -93,12 +157,169 @@
           <div><button type="submit" class="primary" disabled={busy}>{busy ? t.accountWorking : t.accountSubmit}</button></div>
         </form>
       </div>
-    </Card>
+        </details>
+        <div class="line">
+          <span class="key">{t.accAdmin}</span>
+          <span class="secondary">{adminIsOpen() ? fmt('accAdminOn', { min: adminMinutesLeft() }) : t.accAdminOff}</span>
+          <button type="button" onclick={() => void (adminIsOpen() ? closeAdmin() : ensureAdmin())}>{adminIsOpen() ? t.adminMenuOff : t.adminMenuOn}</button>
+        </div>
+      </Card>
+
+      {#if account}
+        <Card id="browsers" title={t.accBrowsers} icon="network">
+          <ul class="list" data-testid="account-sessions">
+            {#each account.sessions as s (s.id)}
+              <li class="line">
+                <span class="key">{s.current ? t.accThisBrowser : s.client || t.accBrowser}</span>
+                <span class="secondary">{[s.current ? s.client : '', s.via ? msg(`accVia.${s.via}`) : '', fmt('accLastSeen', { time: formatDateTime(s.last_seen_at) ?? '' })].filter(Boolean).join(' · ')}</span>
+                {#if !s.current}<button type="button" disabled={working} onclick={() => void apply(endSessions({ id: s.id }))}>{t.accEnd}</button>{/if}
+              </li>
+            {/each}
+          </ul>
+          {#if account.sessions.length > 1}
+            <div class="end"><button type="button" disabled={working} onclick={() => void apply(endSessions({ others: true }))}>{t.accEndOthers}</button></div>
+          {/if}
+        </Card>
+      {/if}
+    </div>
+
+    {#if account}
+      <div class="column">
+        <Card id="files" title={t.accFiles} icon="folder">
+          <div class="line">
+            <label class="key" for="account-start">{t.accStartFolder}</label>
+            <span class="secondary">{t.accStartFolderHelp}</span>
+            <select id="account-start" value={account.start_folder} disabled={working} onchange={(e) => void apply(saveProfile({ start_folder: e.currentTarget.value }))}>
+              {#each folders as f (f)}<option value={f}>{f === '' ? t.accStartNone : rootLabel(f)}</option>{/each}
+            </select>
+          </div>
+        </Card>
+        <Card id="activity" title={t.accActivity} icon="clock">
+          <ul class="list" data-testid="account-activity">
+            {#each account.activity as a, i (i)}
+              <li class="line"><span class="key">{formatDateTime(a.time)}</span><span class="secondary">{activityText(a)}</span></li>
+            {:else}
+              <li class="secondary">{t.accActivityNone}</li>
+            {/each}
+          </ul>
+        </Card>
+      </div>
+    {/if}
   </div>
 </div>
 
 <style>
-  .narrow {
-    max-width: 36rem;
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--space-3);
+  }
+
+  .profile,
+  .wide {
+    grid-column: 1 / -1;
+  }
+
+  .profile {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-surface);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+  }
+
+  .avatar {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    font-weight: var(--weight-bold);
+    color: var(--color-page);
+    background: var(--color-logo-ink);
+    border-radius: var(--radius-full);
+  }
+
+  .who,
+  .rename {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .rename {
+    display: grid;
+    gap: var(--space-2);
+    max-width: 28rem;
+  }
+
+  .buttons {
+    display: flex;
+    gap: var(--space-2);
+  }
+
+  .column {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .secondary {
+    color: var(--color-text-secondary);
+  }
+
+  .list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .line {
+    display: grid;
+    grid-template-columns: 9.5rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: var(--target-min);
+    font-size: var(--text-sm);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .key {
+    font-weight: var(--weight-medium);
+  }
+
+  .line-details summary {
+    min-height: var(--target-min);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+  }
+
+  select {
+    min-height: 2rem;
+    padding: 0 var(--space-3);
+    font: inherit;
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-full);
+  }
+
+  .end {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: var(--space-2);
+  }
+
+  @media (max-width: 59.999rem) {
+    .grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .line {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
   }
 </style>

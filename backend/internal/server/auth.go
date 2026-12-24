@@ -341,12 +341,19 @@ type sessionResponse struct {
 	// Admin says whether the administration mode of this session is open and
 	// for how long (ADR 0014 S3). Present only when authenticated.
 	Admin *adminView `json:"admin,omitempty"`
+	// DisplayName and StartFolder are the administrator's own choices.
+	DisplayName string `json:"display_name,omitempty"`
+	StartFolder string `json:"start_folder,omitempty"`
 }
 
 func (a *authAPI) authenticated(s *auth.Session, e auth.Expiry) sessionResponse {
 	v := a.adminOf(s)
 	resp := authenticated(s, e)
 	resp.Admin = &v
+	if a.cfg.auth != nil {
+		p := a.cfg.auth.Profile()
+		resp.DisplayName, resp.StartFolder = p.DisplayName, p.StartFolder
+	}
 	return resp
 }
 

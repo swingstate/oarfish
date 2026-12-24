@@ -1230,6 +1230,52 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `loginExpired` | Die Sitzung ist beendet. Melden Sie sich erneut an. | The session has ended. Sign in again. |
 | `loginLoggedOut` | Sie sind abgemeldet. | You are signed out. |
 | `accountSignedInAs` | Angemeldet als {user}. | Signed in as {user}. |
+| `accProfileSince` | Anmeldename {user} · Administrator · Konto seit {date} | Sign-in name {user} · Administrator · account since {date} |
+| `accRename` | Konto benennen | Name the account |
+| `accNameLabel` | Name des Kontos | Account name |
+| `accNameHelp` | Wird oben rechts angezeigt. Zum Anmelden bleibt der Anmeldename. | Shown at the top right. Signing in still uses the sign-in name. |
+| `accSave` | Speichern | Save |
+| `accCancel` | Abbrechen | Cancel |
+| `accSaveFailed` | Das wurde nicht gespeichert. Versuchen Sie es erneut. | That was not saved. Try again. |
+| `accSecurity` | Sicherheit | Security |
+| `accPassword` | Passwort | Password |
+| `accAdmin` | Admin-Modus | Admin mode |
+| `accAdminOn` | an, noch {min} Min. | on, {min} min left |
+| `accAdminOff` | aus, gilt 15 Minuten | off, lasts 15 minutes |
+| `accBrowsers` | Angemeldete Browser | Signed-in browsers |
+| `accThisBrowser` | Dieser Browser | This browser |
+| `accBrowser` | Anderer Browser | Another browser |
+| `accVia.local` | über diese Hardware oder ssh | from the hardware or over ssh |
+| `accVia.lan` | im Heimnetz | on the home network |
+| `accVia.tailnet` | über Mesh-VPN | over Mesh VPN |
+| `accLastSeen` | zuletzt {time} | last seen {time} |
+| `accEnd` | Abmelden | Sign out |
+| `accEndOthers` | Alle anderen abmelden | Sign out all others |
+| `accFiles` | Dateien | Files |
+| `accStartFolder` | Startordner | Start folder |
+| `accStartFolderHelp` | Hier öffnet der Dateimanager. | The file manager opens here. |
+| `accStartNone` | Übersicht aller Ordner | Overview of all folders |
+| `accActivity` | Letzte Aktivität | Recent activity |
+| `accActivityNone` | Noch nichts verzeichnet. | Nothing recorded yet. |
+| `accFailedMark` | nicht erfolgreich | not successful |
+| `accTimes` | {count}-mal | {count} times |
+| `accAct.setup_completed` | Konto angelegt | Account created |
+| `accAct.login_succeeded` | Angemeldet | Signed in |
+| `accAct.login_failed` | Anmeldung fehlgeschlagen | Sign-in failed |
+| `accAct.logout` | Abgemeldet | Signed out |
+| `accAct.password_changed` | Passwort geändert | Password changed |
+| `accAct.password_change_failed` | Passwort ändern fehlgeschlagen | Password change failed |
+| `accAct.profile_changed` | Konto geändert | Account changed |
+| `accAct.session_ended` | Anderen Browser abgemeldet | Signed another browser out |
+| `accAct.admin_opened` | Admin-Modus eingeschaltet | Admin mode turned on |
+| `accAct.admin_failed` | Admin-Modus nicht geöffnet | Admin mode not opened |
+| `accAct.service_start` | Dienst gestartet | Service started |
+| `accAct.service_stop` | Dienst gestoppt | Service stopped |
+| `accAct.service_restart` | Dienst neu gestartet | Service restarted |
+| `accAct.system_reboot` | Neustart | Restart |
+| `accAct.system_poweroff` | Heruntergefahren | Shutdown |
+| `accAct.setting_changed` | Einstellung geändert | Setting changed |
+| `accAct.update_started` | Update gestartet | Update started |
 | `accountPasswordHeading` | Passwort ändern | Change password |
 | `currentPasswordLabel` | Aktuelles Passwort | Current password |
 | `newPasswordLabel` | Neues Passwort | New password |

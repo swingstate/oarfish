@@ -15,6 +15,7 @@
   import { requestRouteFocus } from './lib/routeFocus';
   import { takeSetupToken } from './lib/setupLink';
   import { t } from './lib/i18n';
+  import { displayName } from './lib/profile.svelte';
   import { fetchSession, logout, onSessionLost, sessionUser, type SessionInfo } from './lib/session';
   import { filesAvailable, forgetFiles, loadFilesAvailable } from './lib/files.svelte';
   import { onPowerAccepted, type PowerAction } from './lib/power';
@@ -188,7 +189,7 @@
   <UpdateNotice part="load" />
   <AppShell {items} current={currentId}>
     {#snippet account()}
-      <UserMenu username={username || (sessionUser() ?? '')} accountHref={accountRoute.path} current={route.id === 'account'} onLogout={signOut} busy={loggingOut} />
+      <UserMenu username={displayName() || username || (sessionUser() ?? '')} accountHref={accountRoute.path} current={route.id === 'account'} onLogout={signOut} busy={loggingOut} />
     {/snippet}
     {#snippet notice()}<UpdateNotice part="show" />{/snippet}
     {#if pluginView}
