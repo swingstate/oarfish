@@ -242,6 +242,10 @@ describe('settings page: the notice of a change that was taken back', () => {
 });
 
 describe('settings page: language, update notice, About', () => {
+  afterEach(() => {
+    location.hash = '';
+  });
+
   const box = () => screen.getByRole('switch', { name: t.setNoticeSwitch }) as HTMLInputElement;
 
   it('has the language switch, and the page follows it', async () => {
@@ -252,6 +256,7 @@ describe('settings page: language, update notice, About', () => {
   });
 
   it('switches the update notice off and on without the administration mode', async () => {
+    location.hash = '#/settings/update';
     clearAdmin();
     await open(lanOff, { ...lanOff, update_notice: 'off' }, lanOff);
     expect(box().checked).toBe(true);
@@ -266,6 +271,7 @@ describe('settings page: language, update notice, About', () => {
   });
 
   it('a refused switch goes back and says why', async () => {
+    location.hash = '#/settings/update';
     await open(lanOff, { status: 500, code: 'io_error' });
     await fireEvent.click(box());
     await screen.findByText(de.setErrStorage);

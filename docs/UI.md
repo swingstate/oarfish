@@ -704,7 +704,7 @@ Every step that changes something needs the administration mode. A refusal shows
 
 `pages/Settings.svelte` on `#/settings`, the last entry of the menu, for a signed-in user. Two areas, as a labelled list of links under the heading (not a second `nav` landmark): "Allgemein" (`#/settings`, everything below) and "Update" (`#/settings/update`, the update controls of [Update page](#update-page-step-g68), D-C135). The area is the address, so the update notice in the header strip and on the Dashboard links straight to it; the area is not a route of its own, and Einstellungen stays the current menu entry in both. It reads `GET /api/v1/settings` and `GET /api/v1/about` once on opening and uses the settings routes of [ADR 0012 A5](adr/0012-lan-access-https.md#amendment-a5-tr1c-3-as-implemented). No privileged operation, no change to the helper or the broker.
 
-- **Layout (VR1b).** Two columns of cards: "Zugriff", "Darstellung" (mode, language, update notice), "Zugriff über Tailnet" where it exists, "Über Oarfish"; then the plugin sections. Label left, value or control right.
+- **Layout (VR1b).** Two columns of cards: "Zugriff", "Darstellung" (mode, language), "Zugriff über Tailnet" where it exists, "Über Oarfish"; then the plugin sections. Label left, value or control right.
 - **LAN access.** State, the addresses with an open listener as `https://<address>:8484`, and both fingerprints (certificate, public key) in upper case with colons, closed at first and open while a new certificate waits. Switching on or off and "Neues Zertifikat" run through `withAdmin` (see [Administration mode](#administration-mode-tr1b-1)). In a session from the local network "Zugriff ausschalten" is not offered; one sentence says that it needs the device itself or an SSH tunnel.
 - **Waiting change.** The seconds left after which the change is taken back (counted down in the page, not announced every second), and "Änderung bestätigen". A waiting LAN off has no button in a session from the local network. When the time is over the page reads the state once. No other change is offered while one waits.
 - **New certificate.** A confirmation first, which says that the browser will warn again. From the local network the request ends its own connection, so its answer can be lost; the page then says to reload and confirm within 3 minutes. While the change waits, the new fingerprints are shown with the sentence to compare them. A comparison made over the very connection that is being checked does not prove its origin.
@@ -723,7 +723,7 @@ Every step that changes something needs the administration mode. A refusal shows
 
 **The administration mode in the sidebar (SET1-FIX1).** Its button wraps inside the frame at the type size of the other buttons. Measured in headless Chrome with German texts at 320, 390, 960, 1024, 1280 and 1920 CSS pixels; seen as screenshots in light and dark.
 
-**Open point.** The switch of the update notice is only in the area Allgemein. Whether the area Update should link to it is open; nothing changed.
+**The switch of the update notice** stands in the area Update, in its own card "Hinweis auf neue Versionen" below the update controls.
 
 ## Visual refresh (VR1)
 
@@ -1680,6 +1680,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `hnErrRateLimited` | Der Name wurde zu oft geändert. Warten Sie etwas und versuchen Sie es noch einmal. | The name was changed too often. Wait a while and try again. |
 | `hnErrUpdateRunning` | Gerade läuft ein Update. Ändern Sie den Namen danach. | An update is running. Change the name afterwards. |
 | `hnErrBusy` | Eine andere Änderung läuft noch. Versuchen Sie es gleich noch einmal. | Another change is still running. Try again in a moment. |
+| `setNoticeHeading` | Hinweis auf neue Versionen | New version notice |
 | `setNoticeSwitch` | Auf neue Versionen hinweisen | Tell me about new versions |
 | `setNoticeHint` | Oarfish fragt dafür höchstens einmal am Tag bei GitHub nach. | For this, Oarfish asks GitHub at most once a day. |
 | `updNoticeText` | Version {version} ist verfügbar. | Version {version} is available. |

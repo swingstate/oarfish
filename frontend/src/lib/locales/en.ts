@@ -979,6 +979,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   hnErrRateLimited: 'The name was changed too often. Wait a while and try again.',
   hnErrUpdateRunning: 'An update is running. Change the name afterwards.',
   hnErrBusy: 'Another change is still running. Try again in a moment.',
+  setNoticeHeading: 'New version notice',
   setNoticeSwitch: 'Tell me about new versions',
   setNoticeHint: 'For this, Oarfish asks GitHub at most once a day.',
   updNoticeText: 'Version {version} is available.',

@@ -991,6 +991,7 @@ export const deUi = {
   hnErrRateLimited: 'Der Name wurde zu oft geändert. Warten Sie etwas und versuchen Sie es noch einmal.',
   hnErrUpdateRunning: 'Gerade läuft ein Update. Ändern Sie den Namen danach.',
   hnErrBusy: 'Eine andere Änderung läuft noch. Versuchen Sie es gleich noch einmal.',
+  setNoticeHeading: 'Hinweis auf neue Versionen',
   setNoticeSwitch: 'Auf neue Versionen hinweisen',
   setNoticeHint: 'Oarfish fragt dafür höchstens einmal am Tag bei GitHub nach.',
   updNoticeText: 'Version {version} ist verfügbar.',
