@@ -3,6 +3,7 @@
 - Status: **Accepted** (2026-12-23, the owner answered the open questions in chat; D-C140, [amendment A1](#amendment-a1-owner-decisions)). Nothing of it is built and nothing is Verified.
 - Requirements: ORB-CNT-001 to -011, ORB-GEN-005, ORB-NET-005, ORB-SEC-007 and -012, ORB-NFR-002, -016, -017, UC-06, UC-07, AT-016, AT-017, risk R-09
 - Related: D-C75, D-C120, ADR 0014, ADR 0015, ADR 0016
+- Proposed change: [ADR 0023](0023-app-list-and-own-containers.md) (signed app list, app updates, own containers) replaces the compiled-in templates of C6 and the closed argument values of C4 for own containers
 
 ## Read this first: findings and surprises
 

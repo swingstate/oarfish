@@ -16,3 +16,7 @@
 4. **Record.** One evidence file per combination, `docs/evidence/<profile>-<os>-<version>.md`: device model and revision, OS image, kernel, release and commit, date, method and the result of each item; no host names, addresses or serial numbers. The profile's `tested_combinations` entry points to it with `evidence_ref`, and `support_tier` changes in the same pull request. The owner runs the device steps and merges; the implementation agent never sets Verified.
 5. **Validator.** `support_tier: "verified"` needs a `tested_combinations` entry with every core function (`install`, `dashboard`, `system_functions`, `self_update`, `rollback`, `plugins`) and an `evidence_ref` (`backend/internal/platform/profiles/validate.go`). Because the `plugins` row applies only after G8, Verified is not set before G8.
 6. **Repeat run.** Before each MVP release, and after any release that changes the component set, the units, the OS adapter or the detection for that board: on a fresh card, install, reboot, dashboard values, one service restart, one GUI update and one rollback. If it fails, the profile goes back to Compatible in the same release.
+
+## Apps
+
+The mark "Verified" of an app is separate from the rules above: it covers one app version on one hardware with one system and does not change the support tier of the hardware. Its checks, its record and its end are in [ADR 0023](adr/0023-app-list-and-own-containers.md#c-the-mark-verified-for-an-app) (Proposed, D-C147).
