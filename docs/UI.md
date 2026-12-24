@@ -1846,6 +1846,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsAll` | Alle | All |
 | `appsAdd` | App hinzufügen | Add app |
 | `appsExcalidraw` | Zeichenbrett im Browser. | A whiteboard in the browser. |
+| `appsUptimeKuma` | Überwacht Webseiten und Dienste. Beim ersten Öffnen legst du ein Konto an. | Watches websites and services. You create an account when you first open it. |
+| `appsConfirmRemoveKept` | {name} entfernen? Die Daten bleiben und sind nach erneutem Hinzufügen wieder da. | Remove {name}? Its data stays and is back when you add it again. |
 | `appsPort` | Port | Port |
 | `appsOpenNetwork` | Im Heimnetz ohne Anmeldung erreichbar. | Reachable in the home network without a sign-in. |
 | `appsAddConfirm` | Hinzufügen | Add |
