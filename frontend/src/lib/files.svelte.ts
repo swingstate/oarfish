@@ -84,7 +84,7 @@ function isListing(v: unknown): v is Listing {
   return isObj(v) && Array.isArray(v.entries) && v.entries.every(isEntry) && isCount(v.total) && isCount(v.left_out) && typeof v.more === 'boolean';
 }
 
-async function getJSON(url: string, fetchFn: typeof fetch): Promise<Answer<unknown>> {
+export async function getJSON(url: string, fetchFn: typeof fetch): Promise<Answer<unknown>> {
   try {
     const res = await fetchFn(url, { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(30000) });
     if (await handleUnauthorized(res)) return { ok: false, code: 'unauthenticated', retryAfter: null };
@@ -168,4 +168,70 @@ export function filesErrorText(code: string, retryAfter: number | null, download
   if (code === 'files_too_large' && download) return t['filesErr.files_too_large_download'];
   const key = `filesErr.${code}`;
   return has(key) ? msg(key) : t.errorGeneric;
+}
+
+// ---- changes (F3) -------------------------------------------------------
+
+export type ChangeOp = 'mkdir' | 'rename' | 'move' | 'copy' | 'delete' | 'count';
+
+/** What the page sends; the names are in the body only. */
+export interface ChangeBody {
+  op: ChangeOp;
+  root: string;
+  path: string;
+  names?: string[];
+  name?: string;
+  new_name?: string;
+  dest_root?: string;
+  dest_path?: string;
+  replace?: boolean;
+  expect?: number;
+  permanent?: boolean;
+}
+
+export interface ChangeState {
+  id: string;
+  op: string;
+  state: 'running' | 'done';
+  code?: string;
+  done: number;
+  total: number;
+  bytes: number;
+  entries: number;
+  skipped: number;
+  trashed: boolean;
+}
+
+function isState(v: unknown): v is ChangeState {
+  return (
+    isObj(v) &&
+    typeof v.id === 'string' &&
+    (v.state === 'running' || v.state === 'done') &&
+    isCount(v.done) &&
+    isCount(v.total) &&
+    isCount(v.bytes) &&
+    isCount(v.entries) &&
+    isCount(v.skipped) &&
+    typeof v.trashed === 'boolean' &&
+    (v.code === undefined || typeof v.code === 'string')
+  );
+}
+
+/** Starts a change; a count answers with its numbers at once. Needs the administration mode, except the count. */
+export async function sendChange(body: ChangeBody, fetchFn: typeof fetch = fetch): Promise<Answer<ChangeState>> {
+  const r = await postJSON('/api/v1/files/change', body, fetchFn, 30000);
+  if (!r.ok) return r;
+  return isState(r.body) ? { ok: true, value: r.body } : shape;
+}
+
+/** How far a change is. */
+export async function fetchChange(id: string, fetchFn: typeof fetch = fetch): Promise<Answer<ChangeState>> {
+  const r = await getJSON('/api/v1/files/change?id=' + encodeURIComponent(id), fetchFn);
+  if (!r.ok) return r;
+  return isState(r.value) ? { ok: true, value: r.value } : shape;
+}
+
+/** Ends a running change; what was done stays. */
+export async function cancelChange(id: string, fetchFn: typeof fetch = fetch): Promise<void> {
+  await postJSON('/api/v1/files/change/cancel', { id }, fetchFn, 30000);
 }

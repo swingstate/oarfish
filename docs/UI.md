@@ -274,7 +274,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `AdminBar` | The state of the administration mode in the header column while it is open: "Administrationsmodus, noch N Min." (minutes rounded up, at least 1) and the button "Administrationsmodus beenden". | none | Nothing is shown while the mode is closed. A named `section`; the state is text, not colour. |
 | `AdminDialog` | The password dialog of the administration mode, in a `Dialog`; opened by `ensureAdmin()` of `lib/admin.svelte.ts`, mounted once in `AppShell`. | none | See [Administration mode](#administration-mode-tr1b-1): focus on the title, Escape and "Abbrechen" cancel, the password only in the input. |
 | `Dialog` | The frame of every modal dialog: a native `dialog` with a title (`h2`). | `id`, `title`, `open`, `busy`, `onclose`, `returnFocus`, `wide`, `children` | Focus on the title on opening; the page behind is inert; Escape closes it unless `busy`; a click on the backdrop does not. On closing the focus goes back to the opener, also when that was disabled for the moment. |
-| `FilePane` | One pane of the page Dateien: path line and listing. | `pane`, `active`, `hidden`, `onactive`, `onview`, `onplace` | See [Files page](#files-page-adr-0017-f2). A listing is one tab stop with arrow keys. |
+| `FilePane` | One pane of the page Dateien: path line and listing, marks of entries. | `pane`, `active`, `hidden`, `onactive`, `onview`, `onplace`; `selection()`, `where()`, `reload()` | See [Files page](#files-page-adr-0017-f2). A listing is one tab stop with arrow keys. |
 | `ConfirmDialog` | One confirmation of an action that changes something (specification 7.1), in a `Dialog`: target, effect, permission and what comes after, then "Abbrechen" and the confirm button. Used by restart and shutdown. | `id`, `open`, `title`, `target`, `effect`, `permission`, `fallback`, `confirmLabel`, `busyLabel`, `danger`, `busy`, `error`, `onconfirm`, `onclose`, `returnFocus`, `children` | While `busy` both buttons are disabled. `danger` frames the confirm button. An error is an alert. |
 | `AlertItem` | One alert: level icon, short title (if the rule has one), then cause, impact and next step in columns. | `alert` | Columns stack on a narrow card. The level is told by icon shape, heading text and colour. |
 | `MetricValue` | The big number of a Dashboard tile: number, unit and the rest of a formatted value in three sizes. | `text` | The text is unchanged, so it is read as one value. |
@@ -624,7 +624,7 @@ Tests: `pages/StorageManaged.test.ts`. Scenarios: `drives-empty`, `drives-stick`
 
 ### Files page (ADR 0017, F2)
 
-`pages/Files.svelte` on `#/files`, after Speicher in the flat menu ([ADR 0017](adr/0017-files.md) R1.5, F-10; ORB-FIL-001 to -005). It reads and never changes anything: there is no control to upload, create, rename, move, delete, edit or share. The entry exists only while the service says that the root side of this hardware knows the operations (`GET /api/v1/files`, asked once after sign-in; it starts nothing on the hardware).
+`pages/Files.svelte` on `#/files`, after Speicher in the flat menu ([ADR 0017](adr/0017-files.md) R1.5, F-10; ORB-FIL-001 to -005). Without the administration mode it reads and never changes anything: the only control that leads to a change is "Ändern freischalten", which opens the password dialog. With the mode open (ADR 0017 A3, F3) the page shows the function keys F7 Neuer Ordner, F2 Umbenennen, F5 Kopieren, F6 Verschieben and F8 Löschen, which work on the marked entries (a checkbox per row, Space or Insert on the keyboard) or the entry under the cursor, with the other pane as the target of copy and move. Copy, move and delete are counted first and confirmed with the numbers; a change runs on the hardware, the page shows its progress and may stop it, and both panes are read again at its end. Upload, the trash settings, the menu bar, editing, links, archives, rights and network shares follow in the next steps of F3. The entry exists only while the service says that the root side of this hardware knows the operations (`GET /api/v1/files`, asked once after sign-in; it starts nothing on the hardware).
 
 - **Two panes** (`FilePane`), each with its own path line and listing; a click or the focus makes one of them the active pane (accent border). Below 48rem one pane is shown and two buttons ("1: …", "2: …") choose it. Both are as tall as the window leaves room for, and each listing scrolls on its own.
 - **Path line:** "Ordner", the root, and each folder as a button. "Ordner" lists the four fixed folders with their directory.
@@ -870,6 +870,61 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesErr.files_read_failed` | Der Eintrag konnte nicht gelesen werden. | The entry could not be read. |
 | `filesErr.busy` | Es läuft bereits eine Übertragung. Versuchen Sie es gleich erneut. | A transfer is already running. Try again in a moment. |
 | `filesErr.unavailable` | Die Dateien können gerade nicht gelesen werden. | The files cannot be read right now. |
+| `filesToolbar` | Änderungen an den Dateien | Changes of the files |
+| `filesUnlock` | Ändern freischalten | Unlock changes |
+| `filesReadOnlyHint` | Ändern ist gesperrt. Schalte es frei, um Dateien anzulegen, umzubenennen, zu kopieren, zu verschieben oder zu löschen. | Changes are locked. Unlock them to create, rename, copy, move or delete. |
+| `filesFnNew` | Neuer Ordner | New folder |
+| `filesFnRename` | Umbenennen | Rename |
+| `filesFnCopy` | Kopieren | Copy |
+| `filesFnMove` | Verschieben | Move |
+| `filesFnDelete` | Löschen | Delete |
+| `filesSelectedCount` | {n} ausgewählt | {n} selected |
+| `filesSelectFirst` | Wähle zuerst einen Eintrag aus. | Select an entry first. |
+| `filesOneRoot` | Öffne zuerst in beiden Fenstern einen Ordner. | Open a folder in both panes first. |
+| `filesSelectToggle` | {name} auswählen | Select {name} |
+| `filesDlgName` | Name | Name |
+| `filesDlgNewTitle` | Neuer Ordner | New folder |
+| `filesDlgCreate` | Anlegen | Create |
+| `filesDlgRenameTitle` | Umbenennen | Rename |
+| `filesDlgRename` | Umbenennen | Rename |
+| `filesDlgCopyTitle` | In das andere Fenster kopieren | Copy to the other pane |
+| `filesDlgMoveTitle` | In das andere Fenster verschieben | Move to the other pane |
+| `filesDlgDeleteTitle` | Löschen | Delete |
+| `filesDlgCopy` | Kopieren | Copy |
+| `filesDlgMove` | Verschieben | Move |
+| `filesDlgDelete` | Löschen | Delete |
+| `filesDlgCancel` | Abbrechen | Cancel |
+| `filesDlgReplace` | Einträge mit gleichem Namen ersetzen | Replace entries with the same name |
+| `filesDlgCounting` | Zähle … | Counting … |
+| `filesDlgCount` | {entries} Einträge, {size} | {entries} entries, {size} |
+| `filesDlgCountSkipped` | {n} Verknüpfungen oder Sonderdateien werden ausgelassen. | {n} links or special entries are left out. |
+| `filesDlgToTrash` | Sie kommen zuerst in den Papierkorb. | They go to the trash first. |
+| `filesDlgForGood` | Sie werden endgültig gelöscht. | They are deleted for good. |
+| `filesDlgPermanent` | Das passt nicht in den Papierkorb. Endgültig löschen? | This does not fit in the trash. Delete for good? |
+| `filesDlgPermanentBtn` | Endgültig löschen | Delete for good |
+| `filesDlgTarget` | Ziel: {place} | Target: {place} |
+| `filesRunning` | Arbeite … | Working … |
+| `filesProgress` | {done} von {total} Einträgen, {size} | {done} of {total} entries, {size} |
+| `filesStop` | Anhalten | Stop |
+| `filesFinished` | Fertig. | Done. |
+| `filesFinishedCounts` | Fertig: {entries} Einträge. | Done: {entries} entries. |
+| `filesFinishedTrash` | Fertig: {entries} Einträge sind im Papierkorb. | Done: {entries} entries are in the trash. |
+| `filesStopped` | Angehalten. Was schon getan ist, bleibt so. | Stopped. What was done stays as it is. |
+| `filesErr.files_write_not_allowed` | Dieser Ordner kann hier nicht geändert werden. | This folder cannot be changed here. |
+| `filesErr.files_exists` | Ein Eintrag mit diesem Namen gibt es schon. | An entry with this name exists already. |
+| `filesErr.files_is_directory` | Ein Ordner kann nicht ersetzt werden. | A folder cannot be replaced. |
+| `filesErr.files_owner_differs` | Die beiden Ordner gehören verschiedenen Benutzern. Kopiere stattdessen. | The two folders belong to different users. Copy instead. |
+| `filesErr.files_is_mount` | Dieser Eintrag ist ein anderes Laufwerk oder eine Freigabe. Öffne ihn und ändere, was darin liegt. | This entry is another drive or share. Open it and change what is inside. |
+| `filesErr.files_invalid_target` | Dieses Ziel geht nicht. Ein Ordner kann nicht in sich selbst. | This target does not work. A folder cannot go into itself. |
+| `filesErr.files_too_many` | Das ist zu viel für einen Schritt: bis zu 10.000 Einträge und 8 GiB. | That is too much for one step: up to 10,000 entries and 8 GiB. |
+| `filesErr.files_changed` | Der Inhalt hat sich inzwischen geändert. Lade neu und versuche es noch einmal. | The content changed in the meantime. Reload and try again. |
+| `filesErr.files_no_space` | Es ist nicht genug Platz. | There is not enough space. |
+| `filesErr.files_needs_permanent` | Das passt nicht in den Papierkorb. | This does not fit in the trash. |
+| `filesErr.files_cancelled` | Angehalten. Was schon getan ist, bleibt so. | Stopped. What was done stays as it is. |
+| `filesErr.files_write_failed` | Die Änderung hat nicht geklappt. Versuche es noch einmal. | The change did not work. Try again. |
+| `filesErr.files_path_invalid` | Dieser Name oder Pfad ist nicht erlaubt. | This name or path cannot be used. |
+| `filesErr.admin_required` | Ändern ist gesperrt. Schalte es zuerst frei. | Changes are locked. Unlock them first. |
+| `filesErr.change_unknown` | Diese Änderung ist nicht mehr bekannt. Lade den Ordner neu. | This change is not known any more. Reload the folder. |
 | `navStorage` | Speicher | Storage |
 | `storagePageTitle` | Speicher | Storage |
 | `stoPageLoading` | Die Speicherdaten werden gelesen … | Reading the storage data … |

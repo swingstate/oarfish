@@ -1,0 +1,97 @@
+// The page Dateien, writing (ADR 0017 A3, F3): the controls exist only while the
+// administration mode is open, a big change is counted and confirmed, and the
+// page follows the change to its end.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
+import Files from './Files.svelte';
+import { filesReply, filesResponse } from '../lib/files.fixtures';
+import { forgetFiles } from '../lib/files.svelte';
+import { adoptAdmin, clearAdmin } from '../lib/adminState.svelte';
+import { de, fmt, t } from '../lib/i18n';
+import { setLang } from '../lib/lang.svelte';
+
+let calls: { path: string; body: Record<string, unknown> }[] = [];
+
+beforeEach(() => {
+  calls = [];
+  forgetFiles();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, init?: RequestInit) => {
+      const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+      calls.push({ path, body });
+      const r = filesReply(path, body);
+      if (!r) throw new TypeError('offline');
+      return filesResponse(r);
+    }),
+  );
+});
+afterEach(() => {
+  cleanup();
+  clearAdmin();
+  setLang('de');
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const row = (n: 1 | 2, name: string) =>
+  vi.waitFor(() => {
+    const found = [...screen.getByTestId(`pane-${n}`).querySelectorAll<HTMLElement>('.name')].find((e) => e.title === name);
+    expect(found, name).toBeTruthy();
+    return found!;
+  });
+
+async function openDemo(): Promise<void> {
+  await fireEvent.click(await row(1, t['filesRoot.home']));
+  await fireEvent.click(await row(1, 'demo'));
+  await row(1, 'notizen.md');
+  await fireEvent.click(await row(2, t['filesRoot.srv']));
+  await row(2, 'www');
+  // The pane that was clicked last is the active one: go back to the first.
+  await fireEvent.focusIn(await row(1, 'notizen.md'));
+}
+
+describe('files page, writing', () => {
+  it('shows one button and no function keys while the mode is closed', async () => {
+    render(Files);
+    await row(1, de['filesRoot.home']);
+    expect(screen.getByTestId('unlock').textContent).toBe(de.filesUnlock);
+    for (const id of ['fn-new', 'fn-rename', 'fn-copy', 'fn-move', 'fn-delete']) expect(screen.queryByTestId(id)).toBeNull();
+    expect(calls.some((c) => c.path === '/api/v1/files/change')).toBe(false);
+  });
+
+  it('creates a folder: the name goes in the body and nothing is counted', async () => {
+    adoptAdmin({ open: true, remaining_seconds: 600 });
+    render(Files);
+    await openDemo();
+    await fireEvent.click(screen.getByTestId('fn-new'));
+    await fireEvent.input(screen.getByTestId('files-name'), { target: { value: 'Neu' } });
+    await fireEvent.click(screen.getByTestId('files-go'));
+    await vi.waitFor(() => expect(calls.find((c) => c.path === '/api/v1/files/change')?.body).toEqual({ op: 'mkdir', root: 'home', path: 'demo', name: 'Neu' }));
+    await vi.waitFor(() => expect(screen.getByTestId('files-notice').textContent).toBe(fmt('filesFinishedCounts', { entries: '4' })));
+    expect(calls.some((c) => c.body.op === 'count')).toBe(false);
+  });
+
+  it('copies the marked entries to the other pane after a count, with the numbers of the count', async () => {
+    adoptAdmin({ open: true, remaining_seconds: 600 });
+    render(Files);
+    await openDemo();
+    await fireEvent.click(within(screen.getByTestId('pane-1')).getByLabelText(fmt('filesSelectToggle', { name: 'notizen.md' })));
+    await fireEvent.click(screen.getByTestId('fn-copy'));
+    await vi.waitFor(() => expect(screen.getByTestId('files-counted').textContent).toBe(fmt('filesDlgCount', { entries: '4', size: '2,0 KiB' })));
+    await fireEvent.click(screen.getByTestId('files-go'));
+    await vi.waitFor(() =>
+      expect(calls.filter((c) => c.path === '/api/v1/files/change').at(-1)?.body).toEqual({
+        op: 'copy', root: 'home', path: 'demo', names: ['notizen.md'], dest_root: 'srv', dest_path: '', replace: false, expect: 4,
+      }),
+    );
+  });
+
+  it('asks to select something first', async () => {
+    adoptAdmin({ open: true, remaining_seconds: 600 });
+    render(Files);
+    await row(1, de['filesRoot.home']);
+    await fireEvent.click(screen.getByTestId('fn-copy'));
+    expect(screen.queryByTestId('files-name')).toBeNull();
+  });
+});

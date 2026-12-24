@@ -76,6 +76,17 @@ export function filesReply(path: string, body: Record<string, unknown> = {}, pag
   }
   if (path === '/api/v1/files/view') return /\.(txt|md|csv|sh|html)$/.test(at) ? { status: 200, body: text } : refuse(409, 'files_not_text');
   if (path === '/api/v1/files/download') return at.endsWith('.mp4') ? refuse(409, 'files_too_large') : { status: 200, body: { schema_version: 1, ticket: '0123456789abcdef0123456789abcdef' } };
+  // Changes (F3): a count answers at once, a change is done at the first question.
+  const state = (op: string, extra: Record<string, unknown> = {}) => ({
+    schema_version: 1, id: '0123456789abcdef', op, state: 'running', done: 0, total: 0, bytes: 0, entries: 0, skipped: 0, trashed: false, ...extra,
+  });
+  if (path === '/api/v1/files/change') {
+    if (body.op === 'count') return { status: 200, body: state('count', { state: 'done', code: 'success', entries: 4, bytes: 2048 }) };
+    if (body.op === undefined) return { status: 200, body: state('mkdir', { state: 'done', code: 'success', entries: 4 }) };
+    return { status: 200, body: state(String(body.op)) };
+  }
+  if (path.startsWith('/api/v1/files/change?id=')) return { status: 200, body: state('copy', { state: 'done', code: 'success', entries: 4, bytes: 2048, done: 4, total: 4 }) };
+  if (path === '/api/v1/files/change/cancel') return { status: 200, body: { schema_version: 1 } };
   return null;
 }
 

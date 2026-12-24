@@ -4,11 +4,18 @@
   import FilePane from '../components/FilePane.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import Switch from '../components/Switch.svelte';
-  import { fetchText, filesErrorText, startDownload, type FileEntry } from '../lib/files.svelte';
-  import { t } from '../lib/i18n';
+  import { onDestroy } from 'svelte';
+  import { cancelChange, fetchChange, fetchText, filesErrorText, joinPath, rootDir, sendChange, startDownload, type ChangeBody, type ChangeState, type FileEntry } from '../lib/files.svelte';
+  import { formatBytes } from '../lib/format';
+  import { fmt, t } from '../lib/i18n';
+  import { ensureAdmin } from '../lib/admin.svelte';
+  import { adminIsOpen } from '../lib/adminState.svelte';
 
-  // The page Dateien (ADR 0017, F2; docs/UI.md, "Files page"): two panes that
-  // read. There is no control that changes anything on the hardware.
+  // The page Dateien (ADR 0017, F2 and F3; docs/UI.md, "Files page"): two panes.
+  // Reading needs the session. Changing needs the administration mode: without
+  // it the page shows one button that unlocks it, and no control that changes
+  // anything. A change that is big is counted first and confirmed with its
+  // numbers; it then runs on the hardware and the page follows it.
   const panes = [0, 1] as const;
   let active = $state<0 | 1>(0);
   let hidden = $state(false);
@@ -23,6 +30,137 @@
   }
   let viewed = $state<Viewed | null>(null);
   let downloading = $state(false);
+
+  // ---- changes (F3) ----------------------------------------------------------
+  type Kind = 'new' | 'rename' | 'copy' | 'move' | 'delete';
+  interface Job {
+    kind: Kind;
+    root: string;
+    path: string;
+    names: string[];
+    destRoot: string;
+    destPath: string;
+    /** The entries and bytes the count found, null while it runs. */
+    counted: { entries: number; bytes: number; skipped: number } | null;
+    text: string;
+    replace: boolean;
+    permanent: boolean;
+    error: string | null;
+    busy: boolean;
+  }
+  let job = $state<Job | null>(null);
+  let running = $state<ChangeState | null>(null);
+  let notice = $state<string | null>(null);
+  let poller: ReturnType<typeof setTimeout> | undefined;
+  let paneRefs: Array<{ selection: () => { root: string | null; path: string; names: string[]; entries: FileEntry[] }; where: () => { root: string | null; path: string }; reload: () => Promise<void> } | undefined> = $state([undefined, undefined]);
+  onDestroy(() => clearTimeout(poller));
+
+  const mayChange = $derived(adminIsOpen());
+
+  async function unlock(): Promise<void> {
+    await ensureAdmin();
+  }
+
+  function begin(kind: Kind): void {
+    notice = null;
+    const here = paneRefs[active]!.selection();
+    const other = paneRefs[active === 0 ? 1 : 0]!.where();
+    if (here.root === null) return;
+    if (kind !== 'new' && here.names.length === 0) {
+      notice = t.filesSelectFirst;
+      return;
+    }
+    if ((kind === 'copy' || kind === 'move') && other.root === null) {
+      notice = t.filesOneRoot;
+      return;
+    }
+    job = {
+      kind, root: here.root, path: here.path, names: here.names, destRoot: other.root ?? '', destPath: other.path,
+      counted: null, text: kind === 'rename' ? (here.names[0] ?? '') : '', replace: false, permanent: false, error: null, busy: false,
+    };
+    if (kind === 'copy' || kind === 'move' || kind === 'delete') void count();
+  }
+
+  async function count(): Promise<void> {
+    const mine = job;
+    if (!mine) return;
+    const r = await sendChange({ op: 'count', root: mine.root, path: mine.path, names: mine.names });
+    if (job !== mine) return;
+    if (r.ok) mine.counted = { entries: r.value.entries, bytes: r.value.bytes, skipped: r.value.skipped };
+    else mine.error = filesErrorText(r.code, r.retryAfter);
+  }
+
+  function body(j: Job): ChangeBody {
+    const expect = j.counted?.entries;
+    switch (j.kind) {
+      case 'new':
+        return { op: 'mkdir', root: j.root, path: j.path, name: j.text.trim() };
+      case 'rename':
+        return { op: 'rename', root: j.root, path: j.path, names: j.names, new_name: j.text.trim(), replace: j.replace };
+      case 'delete':
+        return { op: 'delete', root: j.root, path: j.path, names: j.names, expect, permanent: j.permanent };
+      default:
+        return { op: j.kind, root: j.root, path: j.path, names: j.names, dest_root: j.destRoot, dest_path: j.destPath, replace: j.replace, expect };
+    }
+  }
+
+  async function go(): Promise<void> {
+    const mine = job;
+    if (!mine || mine.busy) return;
+    if (!(await ensureAdmin())) return;
+    mine.busy = true;
+    mine.error = null;
+    const r = await sendChange(body(mine));
+    mine.busy = false;
+    if (!r.ok) {
+      if (r.code === 'files_needs_permanent') mine.permanent = true;
+      else mine.error = filesErrorText(r.code, r.retryAfter);
+      return;
+    }
+    job = null;
+    running = r.value;
+    follow(r.value.id);
+  }
+
+  function follow(id: string): void {
+    clearTimeout(poller);
+    poller = setTimeout(async () => {
+      const r = await fetchChange(id);
+      if (!r.ok) {
+        running = null;
+        notice = filesErrorText(r.code, r.retryAfter);
+        return;
+      }
+      running = r.value;
+      if (r.value.state === 'running') return follow(id);
+      finished(r.value);
+    }, 400);
+  }
+
+  function finished(s: ChangeState): void {
+    running = null;
+    notice = s.code === 'success' ? (s.trashed ? fmt('filesFinishedTrash', { entries: String(s.entries) }) : s.entries > 0 ? fmt('filesFinishedCounts', { entries: String(s.entries) }) : t.filesFinished) : filesErrorText(s.code ?? 'files_write_failed', null);
+    void paneRefs[0]?.reload();
+    void paneRefs[1]?.reload();
+  }
+
+  async function stop(): Promise<void> {
+    if (running) await cancelChange(running.id);
+  }
+
+  /** The function keys work where the cursor is in a pane. */
+  function onKeys(event: KeyboardEvent): void {
+    if (!mayChange || job || running || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!(event.target instanceof HTMLElement) || !event.target.closest('[role="grid"]')) return;
+    const kinds: Record<string, Kind> = { F2: 'rename', F5: 'copy', F6: 'move', F7: 'new', F8: 'delete' };
+    const kind = kinds[event.key];
+    if (kind === undefined) return;
+    event.preventDefault();
+    begin(kind);
+  }
+
+  const sizeOf = (n: number): string => formatBytes(n) ?? '';
+  const placeText = (root: string, path: string): string => rootDir(root) + (path === '' ? '' : '/' + path);
 
   async function view(root: string, path: string, entry: FileEntry): Promise<void> {
     viewed = { root, path, name: entry.name, text: null, error: null };
@@ -44,10 +182,34 @@
 </script>
 
 <PageHeader title={t.navFiles}>
-  {#snippet aside()}<Badge tone="neutral" icon="lock">{t.filesReadOnly}</Badge>{/snippet}
+  {#snippet aside()}
+    {#if !mayChange}<Badge tone="neutral" icon="lock">{t.filesReadOnly}</Badge>{/if}
+  {/snippet}
 </PageHeader>
 
+<svelte:window onkeydown={onKeys} />
+
 <div class="files" data-testid="files-page">
+  <div class="tools" role="toolbar" aria-label={t.filesToolbar}>
+    {#if mayChange}
+      <button type="button" data-testid="fn-new" onclick={() => begin('new')} disabled={!!running}><kbd>F7</kbd> {t.filesFnNew}</button>
+      <button type="button" data-testid="fn-rename" onclick={() => begin('rename')} disabled={!!running}><kbd>F2</kbd> {t.filesFnRename}</button>
+      <button type="button" data-testid="fn-copy" onclick={() => begin('copy')} disabled={!!running}><kbd>F5</kbd> {t.filesFnCopy}</button>
+      <button type="button" data-testid="fn-move" onclick={() => begin('move')} disabled={!!running}><kbd>F6</kbd> {t.filesFnMove}</button>
+      <button type="button" data-testid="fn-delete" onclick={() => begin('delete')} disabled={!!running}><kbd>F8</kbd> {t.filesFnDelete}</button>
+    {:else}
+      <button type="button" data-testid="unlock" onclick={() => void unlock()}>{t.filesUnlock}</button>
+      <span class="hint">{t.filesReadOnlyHint}</span>
+    {/if}
+  </div>
+  {#if notice}<p class="notice" role="status" data-testid="files-notice">{notice}</p>{/if}
+  {#if running}
+    <div class="run" role="status" data-testid="files-running">
+      <progress max={Math.max(1, running.total)} value={running.done} aria-label={t.filesRunning}></progress>
+      <span>{running.total > 0 ? fmt('filesProgress', { done: String(running.done), total: String(running.total), size: sizeOf(running.bytes) }) : t.filesRunning}</span>
+      <button type="button" onclick={() => void stop()}>{t.filesStop}</button>
+    </div>
+  {/if}
   <div class="bar">
     <div class="choice" role="group" aria-label={t.filesPaneChoice}>
       {#each panes as p (p)}
@@ -59,11 +221,50 @@
   <div class="panes">
     {#each panes as p (p)}
       <div class="slot" class:away={active !== p}>
-        <FilePane pane={p} active={active === p} {hidden} onactive={() => (active = p)} onview={(root, path, e) => void view(root, path, e)} onplace={(l) => (labels[p] = l)} />
+        <FilePane bind:this={paneRefs[p]} pane={p} active={active === p} {hidden} onactive={() => (active = p)} onview={(root, path, e) => void view(root, path, e)} onplace={(l) => (labels[p] = l)} />
       </div>
     {/each}
   </div>
 </div>
+
+{#if job}
+  {@const j = job}
+  <Dialog id="files-change" title={j.kind === 'new' ? t.filesDlgNewTitle : j.kind === 'rename' ? t.filesDlgRenameTitle : j.kind === 'copy' ? t.filesDlgCopyTitle : j.kind === 'move' ? t.filesDlgMoveTitle : t.filesDlgDeleteTitle} onclose={() => (job = null)}>
+    <form
+      onsubmit={(e) => {
+        e.preventDefault();
+        void go();
+      }}
+    >
+      {#if j.kind === 'new' || j.kind === 'rename'}
+        <label>
+          <span>{t.filesDlgName}</span>
+          <input type="text" bind:value={j.text} maxlength="255" autocomplete="off" spellcheck="false" data-testid="files-name" />
+        </label>
+      {:else}
+        <p data-testid="files-names">{j.names.length === 1 ? j.names[0] : fmt('filesSelectedCount', { n: String(j.names.length) })}</p>
+        {#if j.counted}
+          <p class="secondary" data-testid="files-counted">{fmt('filesDlgCount', { entries: String(j.counted.entries), size: sizeOf(j.counted.bytes) })}</p>
+          {#if j.counted.skipped > 0}<p class="secondary">{fmt('filesDlgCountSkipped', { n: String(j.counted.skipped) })}</p>{/if}
+        {:else if !j.error}
+          <p class="secondary" role="status">{t.filesDlgCounting}</p>
+        {/if}
+        {#if j.kind !== 'delete'}<p class="secondary">{fmt('filesDlgTarget', { place: placeText(j.destRoot, j.destPath) })}</p>{/if}
+        {#if j.kind === 'delete'}<p class="secondary">{j.permanent ? t.filesDlgPermanent : t.filesDlgToTrash}</p>{/if}
+      {/if}
+      {#if j.kind === 'rename' || j.kind === 'copy' || j.kind === 'move'}
+        <label class="check"><input type="checkbox" bind:checked={j.replace} /> <span>{t.filesDlgReplace}</span></label>
+      {/if}
+      {#if j.error}<p role="alert" class="error">{j.error}</p>{/if}
+      <div class="actions">
+        <button type="button" onclick={() => (job = null)}>{t.filesDlgCancel}</button>
+        <button type="submit" class="primary" class:danger={j.kind === 'delete'} aria-disabled={j.busy || ((j.kind === 'copy' || j.kind === 'move' || j.kind === 'delete') && !j.counted) ? true : undefined} data-testid="files-go">
+          {j.kind === 'new' ? t.filesDlgCreate : j.kind === 'rename' ? t.filesDlgRename : j.kind === 'copy' ? t.filesDlgCopy : j.kind === 'move' ? t.filesDlgMove : j.permanent ? t.filesDlgPermanentBtn : t.filesDlgDelete}
+        </button>
+      </div>
+    </form>
+  </Dialog>
+{/if}
 
 {#if viewed}
   <Dialog id="file" title={viewed.name} wide onclose={() => (viewed = null)}>
@@ -83,6 +284,56 @@
 {/if}
 
 <style>
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .tools kbd {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .hint,
+  .notice {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+
+  .run {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    font-size: var(--text-sm);
+  }
+
+  .run progress {
+    flex: 1;
+    min-width: 8rem;
+  }
+
+  form {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  label {
+    display: grid;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+  }
+
+  label.check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
   .files {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

@@ -44,6 +44,8 @@
   let row = $state(0);
   let col = $state(0);
   let grid: HTMLElement | undefined = $state();
+  // The marked entries by name (F3). They go with the folder that is left.
+  let marked = $state<string[]>([]);
   // Only the newest request may change the pane.
   let turn = 0;
 
@@ -83,6 +85,7 @@
     entries = [];
     leftOut = 0;
     more = false;
+    marked = [];
     if (!answer.ok) error = filesErrorText(answer.code, answer.retryAfter);
     else if (Array.isArray(answer.value)) roots = answer.value;
     else {
@@ -127,6 +130,25 @@
     if (!answer.ok) error = filesErrorText(answer.code, answer.retryAfter, true);
   }
 
+  /** Where the pane is, and which entries are marked (or the one the cursor is on). */
+  export function selection(): { root: string | null; path: string; names: string[]; entries: FileEntry[] } {
+    const names = marked.length > 0 ? marked : rows[row]?.entry ? [rows[row]!.entry!.name] : [];
+    return { root: place.root, path: place.path, names, entries: entries.filter((e) => names.includes(e.name)) };
+  }
+
+  export function where(): Place {
+    return place;
+  }
+
+  /** Reads the folder again; the marks are dropped. */
+  export async function reload(): Promise<void> {
+    await open(place);
+  }
+
+  function toggle(name: string): void {
+    marked = marked.includes(name) ? marked.filter((n) => n !== name) : [...marked, name];
+  }
+
   function activate(r: Row): void {
     if (r.to) void open(r.to, { focus: true, from: r.key === '..' ? keyAbove() : undefined });
     else if (r.entry?.kind === 'file' && place.root !== null) onview(place.root, joinPath(place.path, r.entry.name), r.entry);
@@ -158,6 +180,15 @@
       if (place.root === null) return;
       event.preventDefault();
       void open(parentOf(place), { focus: true, from: keyAbove() });
+      return;
+    }
+    if ((event.key === ' ' || event.key === 'Insert') && rows[row]?.entry) {
+      event.preventDefault();
+      toggle(rows[row]!.entry!.name);
+      if (event.key === 'Insert') {
+        row = Math.min(last, row + 1);
+        void focusCell();
+      }
       return;
     }
     if (!Object.hasOwn(moves, event.key)) return;
@@ -193,8 +224,11 @@
   <div class="grid" role="grid" aria-label={crumbs.at(-1)!.label} bind:this={grid} onkeydown={onKey}>
     {#each rows as r, i (r.key)}
       {@const e = r.entry}
-      <div class="row" role="row">
+      <div class="row" class:marked={e && marked.includes(e.name)} role="row" aria-selected={e ? marked.includes(e.name) : undefined}>
         <div class="cell" role="gridcell">
+          {#if e}
+            <input type="checkbox" class="pick" tabindex="-1" aria-label={fmt('filesSelectToggle', { name: e.name })} checked={marked.includes(e.name)} onchange={() => toggle(e.name)} />
+          {/if}
           <button
             type="button"
             class="name"
@@ -323,6 +357,17 @@
     border-radius: var(--radius-sm);
   }
 
+  .row.marked {
+    background: var(--color-accent-subtle-bg);
+  }
+
+  .pick {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+  }
+
   .row:hover {
     background: var(--color-surface-muted);
   }
@@ -332,6 +377,9 @@
   }
 
   .cell {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
     min-width: 0;
   }
 
@@ -344,7 +392,8 @@
     align-items: center;
     justify-content: flex-start;
     gap: var(--space-2);
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     min-height: 2rem;
     padding: 0 var(--space-2);
     font-size: var(--text-sm);
