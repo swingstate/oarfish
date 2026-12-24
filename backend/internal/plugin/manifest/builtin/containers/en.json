@@ -1,6 +1,6 @@
 {
   "plg.containers.name": "Apps",
-  "plg.containers.summary": "The basis for containers. You install the engine Podman afterwards under “Open”.",
+  "plg.containers.summary": "Set up and manage apps in containers.",
   "plg.containers.why.host_read": "Recognises whether a container engine is already installed.",
   "plg.containers.why.install": "Installs Podman from your system's own package sources when you confirm it. Only Podman and what it needs is added, and one user for the containers.",
   "plg.containers.why.remove": "Removes Podman when you confirm it. Images and data of the containers stay.",

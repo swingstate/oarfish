@@ -665,7 +665,7 @@ What a plugin contributes is drawn by the core with its own components (ADR 0015
 - **Actions.** An action button sends its name, its point and the fixed arguments, nothing else. A confirmation level from the contract opens the core's confirmation dialog; an action that needs the administration mode opens the core's password dialog first (`withAdmin`). The result is shown in the part (`role="status"`), then the part reads its view again.
 - **Extension points.** `section` on Gerät (after the host card), Netzwerk and Speicher; `dashboard.card` on the Dashboard; `settings.section` on Einstellungen in an area "Erweiterungen"; object actions ("Weitere Aktionen") on a network interface, a file system, a service row of Aktivität and an alert. At most four parts in one place; more give the line "Weitere Erweiterungen" to the page "Erweiterungen". An object action opens a dialog with the plugin's view of that object. Its button is the plugin's label with "(Erweiterung name)", or the label alone when it already names the plugin.
 - **Plugin pages.** `#/x/<id>/<view>`, with no menu entry of their own (D-C135): the entry Erweiterungen is the current one while a plugin page is shown, and the page has the link "Zurück zu Erweiterungen" under the heading. The one exception is **Apps** (D-C141): while the containers plugin is active its page has the menu entry Apps before Speicher, no back link, and shows the containers of all engines (counts, a filter, one row per container) with the plugin's view and the engine's installation behind the tab Einstellungen. Only while the plugin is active or failed and contributes that page; any other address of that form shows the first page. The heading is the plugin's name. A failed plugin keeps its page and its parts, each with "fehlgeschlagen" and the link to the page "Erweiterungen", and is not started (contract section 6). While the emergency switch is set, no plugin part, page or object action is shown.
-- **Page "Erweiterungen"** (`#/plugins`; in the navigation only while at least one plugin fits the device). It is the one page where all plugins are managed. It reads the registry fresh when it opens. One card per plugin in one grid, three in a row on a laptop (VR1b): name, publisher and version, the state as a badge, the purpose, the reason in the core's words, and the buttons of its state: "Installieren", "Rechte bestätigen", "Einschalten", "Ausschalten", "Entfernen", "Erneut versuchen" (the last without the administration mode), and for an active plugin that contributes a page the link "Öffnen" (its accessible name names the plugin). The install and approval dialog of specification 7.3: purpose, publisher, platforms (architectures, and the operating systems by the core's names), every capability with the core's sentence and the plugin's reason, packages, effects, host facts (or "nicht lesbar"), the size of the data, what removal does, and the note that the administration mode is needed. A host fact says of a unit only whether its service runs ("UFW (Dienst läuft)"), because a firewall can be off while its service runs. An extension that may install software later (`package.install:…`) says that no package comes now and that the device changes only with that step of its own. Below the cards one line says that extensions come only from signed Oarfish releases. Removal asks whether to delete the data (ticked by default). An active plugin that provides `diagnostic.probe` shows the self-test row on its entry only. The diagnostic plugin `probe` is not offered: it is shown only where an earlier version installed it, until it is removed (D-C151). When the broker says plugins are switched off, or cannot be reached, the page says so and offers no change (fail closed).
+- **Page "Erweiterungen"** (`#/plugins`; in the navigation only while at least one plugin fits the device). It is the one page where all plugins are managed. It reads the registry fresh when it opens. One card per plugin in one grid, three in a row on a laptop (VR1b): name, publisher and version, the state as a badge, the purpose, the reason in the core's words, and the buttons of its state: "Installieren", "Rechte bestätigen", "Einschalten", "Ausschalten", "Entfernen", "Erneut versuchen" (the last without the administration mode), and for an active plugin that contributes a page the link "Öffnen" (its accessible name names the plugin). The install and approval dialog of specification 7.3 (`GrantDialog.svelte`, D-C154): one short sentence per capability in the core's words, after an update only the new ones, and the line that only what the person starts is changed. Behind "Details", closed at first: purpose, publisher and version, every capability with the plugin's reason and its id, platforms, packages, effects, host facts (or "nicht lesbar"), the size of the data, and what removal does. A host fact says of a unit only whether its service runs ("UFW (Dienst läuft)"), because a firewall can be off while its service runs. An extension that may install software later (`package.install:…`) says that no package comes now and that the device changes only with that step of its own. Below the cards one line says that extensions come only from signed Oarfish releases. Removal asks whether to delete the data (ticked by default). A plugin in the state `needs_approval` runs with the granted capabilities: its page, sections, cards and buttons stay in their places, and its page (Apps included) and its sections show the notice "Bestätigung nötig" with the button "Rechte bestätigen …", which opens the same dialog there (`ApprovalNotice.svelte`, `GrantDialog.svelte`). An active plugin that provides `diagnostic.probe` shows the self-test row on its entry only. The diagnostic plugin `probe` is not offered: it is shown only where an earlier version installed it, until it is removed (D-C151). When the broker says plugins are switched off, or cannot be reached, the page says so and offers no change (fail closed).
 
 | State | What the user sees | Test |
 |---|---|---|
@@ -2055,16 +2055,20 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgClose` | Schließen | Close |
 | `plgDialogInstall` | {name} installieren | Install {name} |
 | `plgDialogApprove` | Rechte von {name} bestätigen | Confirm the permissions of {name} |
+| `plgDialogCan` | {name} darf dann: | {name} may then: |
+| `plgDialogNew` | Neu nach dem Update. {name} darf dann auch: | New after the update. {name} may then also: |
+| `plgDialogOnlyYou` | Installiert, geändert oder entfernt wird nur, was Sie selbst auslösen. | Only what you start yourself is installed, changed or removed. |
+| `plgDialogDetails` | Details | Details |
 | `plgDialogPlatforms` | Passt zu | Fits |
 | `plgDialogCaps` | Rechte der Erweiterung | Rights of the extension |
-| `plgDialogReason` | Grund: {reason} | Reason: {reason} |
 | `plgDialogPackages` | Systempakete | System packages |
 | `plgDialogNoPackages` | Keine | None |
-| `plgDialogLaterPackages` | Jetzt keine. {name} folgt in einem eigenen Schritt. | None now. {name} follows in a step of its own. |
+| `plgDialogLaterPackages` | Jetzt keine. Software installieren Sie in einem eigenen Schritt. | None now. You install software in a step of its own. |
 | `plgDialogEffects` | Änderungen | Changes |
 | `plgDialogNoEffects` | Nur im eigenen Datenordner | Only in its own data folder |
-| `plgDialogLaterEffects` | Jetzt nur im eigenen Datenordner. Die Hardware ändert sich erst, wenn Sie {name} installieren. | Now only in its own data folder. The hardware changes only when you install {name}. |
+| `plgDialogLaterEffects` | Jetzt nur im eigenen Datenordner | Now only in its own data folder |
 | `plgDialogHost` | Vorgefunden | Found on the hardware |
+| `plgDialogUnit` | Dienst {name} | Service {name} |
 | `plgDialogNoHost` | Liest keine Angaben zum Host | Reads nothing about the host |
 | `plgDialogHostUnknown` | Nicht lesbar. Es kann trotzdem etwas vorhanden sein. | Could not be read. Something may still be present. |
 | `plgDialogData` | Daten | Data |
@@ -2150,10 +2154,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pkgRowFirewall` | Firewall | Firewall |
 | `pkgRowIptables` | iptables | iptables |
 | `pkgRowUser` | Benutzer | User |
-| `pkgEngineSource` | Die Paketquellen, die dein System schon hat, für {distribution}. Oarfish fügt keine Quelle und keinen Schlüssel hinzu. | The package sources your system already has, for {distribution}. Oarfish adds no source and no key. |
+| `pkgEngineSource` | Die Paketquellen, die Ihr System schon hat, für {distribution}. Oarfish fügt keine Quelle und keinen Schlüssel hinzu. | The package sources your system already has, for {distribution}. Oarfish adds no source and no key. |
 | `pkgEngineUser` | Ein neuer Benutzer ohne Anmeldung, für die Container. Sein Ordner ist privat. | One new user without a login, for the containers. Its folder is private. |
 | `pkgEngineSystem` | Keine neue Schnittstelle, keine Route und keine Firewall-Regel. Heimnetz und Namensauflösung bleiben unverändert. | No new interface, no route and no firewall rule. Home network and name resolution stay unchanged. |
-| `pkgEngineAutostart` | Kein Hintergrunddienst. Container, die du später startest, kommen nach einem Neustart zurück. | No background service. Containers you start later come back after a restart. |
+| `pkgEngineAutostart` | Kein Hintergrunddienst. Container, die Sie später starten, kommen nach einem Neustart zurück. | No background service. Containers you start later come back after a restart. |
 | `pkgEngineRemoveText` | {object} wird entfernt. Die Programme verschwinden; Container, die gerade laufen, halten an. | {object} is removed. The programs go; containers that run now stop. |
 | `pkgEngineRemoveKeeps` | Der Benutzer für die Container, seine Abbilder und seine Daten bleiben auf der Hardware. | The user for the containers, its images and its data stay on the hardware. |
 | `pkgPhaseWriting` | Die Einstellung wird geschrieben … | Writing the setting … |
@@ -2171,7 +2175,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsAll` | Alle | All |
 | `appsAdd` | App hinzufügen | Add app |
 | `appsExcalidraw` | Zeichenbrett im Browser. | A whiteboard in the browser. |
-| `appsUptimeKuma` | Überwacht Webseiten und Dienste. Beim ersten Öffnen legst du ein Konto an. | Watches websites and services. You create an account when you first open it. |
+| `appsUptimeKuma` | Überwacht Webseiten und Dienste. Beim ersten Öffnen legen Sie ein Konto an. | Watches websites and services. You create an account when you first open it. |
 | `appsConfirmRemoveKept` | {name} entfernen? Die Daten bleiben und sind nach erneutem Hinzufügen wieder da. | Remove {name}? Its data stays and is back when you add it again. |
 | `appsPort` | Port | Port |
 | `appsOpenNetwork` | Im Heimnetz ohne Anmeldung erreichbar. | Reachable in the home network without a sign-in. |
@@ -2202,16 +2206,16 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsGiB` | {n} GiB | {n} GiB |
 | `appsCardCpu` | {value} CPU | {value} CPU |
 | `appsCardAll` | Alle Apps ({n}) | All apps ({n}) |
-| `appsSyncthing` | Gleicht Ordner zwischen deinen Rechnern ab. Leg beim ersten Öffnen ein Passwort fest. | Keeps folders in step between your computers. Set a password when you first open it. |
+| `appsSyncthing` | Gleicht Ordner zwischen Ihren Rechnern ab. Legen Sie beim ersten Öffnen ein Passwort fest. | Keeps folders in step between your computers. Set a password when you first open it. |
 | `appsSafebucket` | Dateien teilen. Braucht Hardware mit mindestens 1 GiB Arbeitsspeicher. | Share files. Needs hardware with at least 1 GiB of memory. |
 | `appsEmail` | E-Mail | E-mail |
 | `appsPassword` | Passwort | Password |
 | `appsPasswordRule` | Mindestens 12 Zeichen, ohne Leerzeichen und Umlaute. | At least 12 characters, no spaces or accented letters. |
-| `appsSafebucketAddress` | Im Heimnetz erreichbar, unverschlüsselt. Hochladen geht nur über die Adresse, die du jetzt benutzt. | Reachable in the home network, not encrypted. Uploads work only over the address you use now. |
+| `appsSafebucketAddress` | Im Heimnetz erreichbar, unverschlüsselt. Hochladen geht nur über die Adresse, die Sie jetzt benutzen. | Reachable in the home network, not encrypted. Uploads work only over the address you use now. |
 | `hostErr.hardware_too_small` | Diese Hardware hat zu wenig Arbeitsspeicher für {object}. | This hardware has too little memory for {object}. |
 | `hostErr.app_setup_failed` | {object} konnte nicht eingerichtet werden. | {object} could not be set up. |
 | `hostErr.app_folder_unusable` | Der Speicherort ist nicht nutzbar. Prüfe das Laufwerk oder wähle einen anderen. | The place cannot be used. Check the drive or choose another. |
-| `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn du es erlaubst. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
+| `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn Sie es erlauben. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
 | `cntUseButton` | Docker verwenden | Use Docker |
 | `cntUseText` | Oarfish darf die Container von Docker ansehen, starten, stoppen und neu starten. Es installiert, ändert und entfernt an Docker nichts. | Oarfish may see, start, stop and restart the containers of Docker. It installs, changes and removes nothing of Docker. |
 | `cntUseConfirm` | Verwenden | Use |

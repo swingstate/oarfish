@@ -300,7 +300,7 @@
           <p class="secondary">{t.pkgTakesTime}</p>
         </div>
       {/if}
-      {#if list?.deploy === false && canAdd}
+      {#if list?.deploy === false && canAdd && plugin.state !== 'needs_approval'}
         <p class="secondary">{t.appsAllow} <a href="#/plugins">{t.plgBackToList}</a></p>
       {/if}
       {#each engines as e (e.engine)}
