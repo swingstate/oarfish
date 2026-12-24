@@ -37,10 +37,10 @@ const (
 	stagePrepare = "prepare"
 	stageFinish  = "finish"
 
-	// minDrive is the smallest drive that is formatted; partitionLoss is what
-	// the partition table and the alignment take of a drive.
-	minDrive      = 64 << 20
-	partitionLoss = 2 << 20
+	// minDrive is the smallest drive that is formatted. A partition of this
+	// program starts at partitionGrain and is a multiple of it long.
+	minDrive       = 64 << 20
+	partitionGrain = 1 << 20
 
 	refusalDriveUnknown   = "drive_unknown"
 	refusalDriveChanged   = "drive_changed"
@@ -468,10 +468,21 @@ func (h storageHost) addable(list driveList, q storageRequest) string {
 		offset = max(offset, h.number("/sys/block/"+a.Name+"/md/dev-"+s+"/offset")*512)
 	}
 	d := list.Drives[slices.IndexFunc(list.Drives, func(d drive) bool { return d.Name == q.Drives[0].Name })]
-	if need == 0 || d.Size < need+offset+partitionLoss {
+	if need == 0 || partitionOf(d.Size, h.number("/sys/block/"+d.Name+"/queue/logical_block_size")) < need+offset {
 		return refusalArrayTooSmall
 	}
 	return ""
+}
+
+// partitionOf is the length of the one partition that sfdisk makes on a drive
+// of this size. It is exact: a drive of the same model as the lost one has no
+// room to spare. At the end the table keeps its copy, 16 KiB and one block.
+func partitionOf(size, block uint64) uint64 {
+	kept := partitionGrain + 16<<10 + max(block, 512)
+	if size < kept {
+		return 0
+	}
+	return (size - kept) / partitionGrain * partitionGrain
 }
 
 // finish is the second run: the partitions the broker found on the drives of
