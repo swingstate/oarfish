@@ -181,6 +181,7 @@ func init() {
 		brokerclient.CodeFilesTooMany:         {http.StatusConflict, "This is too much for one step.", "Change up to 10,000 entries and 8 GiB at a time."},
 		brokerclient.CodeFilesChanged:         {http.StatusConflict, "The content changed in the meantime.", "Reload the folder and try again."},
 		brokerclient.CodeFilesNoSpace:         {http.StatusConflict, "There is not enough space.", "Free some space, then try again."},
+		brokerclient.CodeFilesWouldLose:       {http.StatusConflict, "Moving this would lose links or special files.", "Copy it instead, or move it on the same drive."},
 		brokerclient.CodeFilesNeedsPermanent:  {http.StatusConflict, "This cannot go into the trash.", "Delete it for good, or make room in the trash."},
 		brokerclient.CodeFilesCancelled:       {http.StatusConflict, "The change was cancelled.", "What was done stays as it is."},
 		brokerclient.CodeFilesWriteFailed:     {http.StatusConflict, "The change did not work.", "Try again."},

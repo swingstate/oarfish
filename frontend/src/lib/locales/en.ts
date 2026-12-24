@@ -188,6 +188,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   'filesErr.files_changed': 'The content changed in the meantime. Reload and try again.',
   'filesErr.files_no_space': 'There is not enough space.',
   'filesErr.files_needs_permanent': 'This does not fit in the trash.',
+  'filesErr.files_would_lose': 'Moving would lose links or special files. Copy instead.',
   'filesErr.files_cancelled': 'Stopped. What was done stays as it is.',
   'filesErr.files_write_failed': 'The change did not work. Try again.',
   'filesErr.files_path_invalid': 'This name or path cannot be used.',

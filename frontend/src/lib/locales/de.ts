@@ -200,6 +200,7 @@ export const deUi = {
   'filesErr.files_changed': 'Der Inhalt hat sich inzwischen geändert. Lade neu und versuche es noch einmal.',
   'filesErr.files_no_space': 'Es ist nicht genug Platz.',
   'filesErr.files_needs_permanent': 'Das passt nicht in den Papierkorb.',
+  'filesErr.files_would_lose': 'Verschieben würde Verknüpfungen oder Sonderdateien verlieren. Stattdessen kopieren.',
   'filesErr.files_cancelled': 'Angehalten. Was schon getan ist, bleibt so.',
   'filesErr.files_write_failed': 'Die Änderung hat nicht geklappt. Versuche es noch einmal.',
   'filesErr.files_path_invalid': 'Dieser Name oder Pfad ist nicht erlaubt.',

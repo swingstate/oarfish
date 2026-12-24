@@ -32,6 +32,7 @@ const (
 	CodeFilesChanged         Code = "files_changed"
 	CodeFilesNoSpace         Code = "files_no_space"
 	CodeFilesNeedsPermanent  Code = "files_needs_permanent"
+	CodeFilesWouldLose       Code = "files_would_lose"
 	CodeFilesCancelled       Code = "files_cancelled"
 	CodeFilesWriteFailed     Code = "files_write_failed"
 )

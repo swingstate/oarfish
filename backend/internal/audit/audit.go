@@ -334,6 +334,7 @@ const (
 	FilesChanged         Result = "files_changed"
 	FilesNoSpace         Result = "files_no_space"
 	FilesNeedsPermanent  Result = "files_needs_permanent"
+	FilesWouldLose       Result = "files_would_lose"
 	FilesCancelledResult Result = "files_cancelled"
 	FilesWriteFailed     Result = "files_write_failed"
 )
@@ -359,7 +360,7 @@ var filesResults = map[Result]bool{FilesRootUnknown: true, FilesRootMissing: tru
 	FilesNotFound: true, FilesNotADirectory: true, FilesNotAFile: true, FilesNotText: true, FilesTooLarge: true,
 	FilesDirectoryTooLarge: true, FilesReadFailed: true, FilesClientGone: true,
 	FilesWriteNotAllowed: true, FilesExists: true, FilesIsDirectory: true, FilesOwnerDiffers: true, FilesIsMount: true,
-	FilesInvalidTarget: true, FilesTooMany: true, FilesChanged: true, FilesNoSpace: true, FilesNeedsPermanent: true,
+	FilesInvalidTarget: true, FilesTooMany: true, FilesChanged: true, FilesNoSpace: true, FilesNeedsPermanent: true, FilesWouldLose: true,
 	FilesCancelledResult: true, FilesWriteFailed: true}
 
 // FilesResult maps the code an access to files ended with to a result.

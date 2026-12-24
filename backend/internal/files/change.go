@@ -191,7 +191,7 @@ func writeRefusal(c brokerclient.Code) bool {
 		brokerclient.CodeFilesBlocked, brokerclient.CodeFilesNotFound, brokerclient.CodeFilesNotADirectory, brokerclient.CodeFilesWriteNotAllowed,
 		brokerclient.CodeFilesExists, brokerclient.CodeFilesIsDirectory, brokerclient.CodeFilesOwnerDiffers, brokerclient.CodeFilesIsMount,
 		brokerclient.CodeFilesInvalidTarget, brokerclient.CodeFilesTooMany, brokerclient.CodeFilesChanged, brokerclient.CodeFilesNoSpace,
-		brokerclient.CodeFilesNeedsPermanent, brokerclient.CodeFilesCancelled, brokerclient.CodeFilesWriteFailed}, c)
+		brokerclient.CodeFilesNeedsPermanent, brokerclient.CodeFilesWouldLose, brokerclient.CodeFilesCancelled, brokerclient.CodeFilesWriteFailed}, c)
 }
 
 // CurrentChange is the change that runs or ran last, when asked by its owner.

@@ -80,7 +80,10 @@ type statxBuf struct {
 	Size      uint64
 	_         uint64
 	_         uint64
-	_         [48]byte // atime, btime, ctime
+	_         [32]byte // atime, btime
+	CtimeSec  int64
+	CtimeNsec uint32
+	_         int32
 	MtimeSec  int64
 	MtimeNsec uint32
 	_         int32

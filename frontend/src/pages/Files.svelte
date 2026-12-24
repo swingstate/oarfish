@@ -50,6 +50,7 @@
   }
   let job = $state<Job | null>(null);
   let running = $state<ChangeState | null>(null);
+  let last: Job | null = null;
   let notice = $state<string | null>(null);
   let poller: ReturnType<typeof setTimeout> | undefined;
   let paneRefs: Array<{ selection: () => { root: string | null; path: string; names: string[]; entries: FileEntry[] }; where: () => { root: string | null; path: string }; reload: () => Promise<void> } | undefined> = $state([undefined, undefined]);
@@ -91,7 +92,8 @@
   }
 
   function body(j: Job): ChangeBody {
-    const expect = j.counted?.entries;
+    // Everything the count saw, links included: more than this and nothing happens.
+    const expect = j.counted ? j.counted.entries + j.counted.skipped : undefined;
     switch (j.kind) {
       case 'new':
         return { op: 'mkdir', root: j.root, path: j.path, name: j.text.trim() };
@@ -107,6 +109,8 @@
   async function go(): Promise<void> {
     const mine = job;
     if (!mine || mine.busy) return;
+    // Nothing runs before its count is shown.
+    if ((mine.kind === 'copy' || mine.kind === 'move' || mine.kind === 'delete') && !mine.counted) return;
     if (!(await ensureAdmin())) return;
     mine.busy = true;
     mine.error = null;
@@ -118,6 +122,7 @@
       return;
     }
     job = null;
+    last = mine;
     running = r.value;
     follow(r.value.id);
   }
@@ -139,6 +144,13 @@
 
   function finished(s: ChangeState): void {
     running = null;
+    // What does not fit in the trash is only known when the worker has looked:
+    // the dialog comes back with the second question.
+    if (s.code === 'files_needs_permanent' && last?.kind === 'delete' && !last.permanent) {
+      job = { ...last, permanent: true, error: filesErrorText(s.code, null), busy: false };
+      notice = null;
+      return;
+    }
     notice = s.code === 'success' ? (s.trashed ? fmt('filesFinishedTrash', { entries: String(s.entries) }) : s.entries > 0 ? fmt('filesFinishedCounts', { entries: String(s.entries) }) : t.filesFinished) : filesErrorText(s.code ?? 'files_write_failed', null);
     void paneRefs[0]?.reload();
     void paneRefs[1]?.reload();
@@ -245,7 +257,7 @@
         <p data-testid="files-names">{j.names.length === 1 ? j.names[0] : fmt('filesSelectedCount', { n: String(j.names.length) })}</p>
         {#if j.counted}
           <p class="secondary" data-testid="files-counted">{fmt('filesDlgCount', { entries: String(j.counted.entries), size: sizeOf(j.counted.bytes) })}</p>
-          {#if j.counted.skipped > 0}<p class="secondary">{fmt('filesDlgCountSkipped', { n: String(j.counted.skipped) })}</p>{/if}
+          {#if j.kind === 'copy' && j.counted.skipped > 0}<p class="secondary">{fmt('filesDlgCountSkipped', { n: String(j.counted.skipped) })}</p>{/if}
         {:else if !j.error}
           <p class="secondary" role="status">{t.filesDlgCounting}</p>
         {/if}

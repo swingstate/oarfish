@@ -150,7 +150,7 @@ func TestCopyKeepsContentModeAndTimeAndSkipsLinks(t *testing.T) {
 	if err := os.Symlink("/etc/passwd", filepath.Join(r.dir, "u/src/link")); err != nil {
 		t.Fatal(err)
 	}
-	code, res := r.w.change("home", "u", changeWork{Action: actionCopy, Names: []string{"src"}, DestRoot: "home", DestPath: "u/dst"})
+	code, res := r.w.change("home", "u", changeWork{Action: actionCopy, Names: []string{"src"}, DestRoot: "home", DestPath: "u/dst", Expect: 10_000})
 	wantCode(t, code, "none")
 	if res.Entries != 4 || res.Skipped != 1 {
 		t.Fatalf("res %+v", res)
@@ -185,16 +185,16 @@ func TestCopyRefusesWhatIsThereAndAFolderIntoItself(t *testing.T) {
 	r.own(t, "u/e")
 	r.put(t, "u/f", "1")
 	r.put(t, "u/e/f", "2")
-	code, _ := r.w.change("home", "u", changeWork{Action: actionCopy, Names: []string{"f"}, DestRoot: "home", DestPath: "u/e"})
+	code, _ := r.w.change("home", "u", changeWork{Action: actionCopy, Names: []string{"f"}, DestRoot: "home", DestPath: "u/e", Expect: 10_000})
 	wantCode(t, code, filesExists)
-	code, _ = r.w.change("home", "u", changeWork{Action: actionCopy, Names: []string{"f"}, DestRoot: "home", DestPath: "u/e", Replace: true})
+	code, _ = r.w.change("home", "u", changeWork{Action: actionCopy, Names: []string{"f"}, DestRoot: "home", DestPath: "u/e", Replace: true, Expect: 10_000})
 	wantCode(t, code, "none")
 	if r.read(t, "u/e/f") != "1" {
 		t.Fatal("not replaced")
 	}
-	code, _ = r.w.change("home", "u", changeWork{Action: actionCopy, Names: []string{"d"}, DestRoot: "home", DestPath: "u/d/in"})
+	code, _ = r.w.change("home", "u", changeWork{Action: actionCopy, Names: []string{"d"}, DestRoot: "home", DestPath: "u/d/in", Expect: 10_000})
 	wantCode(t, code, filesInvalidTarget)
-	code, _ = r.w.change("home", "u", changeWork{Action: actionMove, Names: []string{"f"}, DestRoot: "home", DestPath: "u"})
+	code, _ = r.w.change("home", "u", changeWork{Action: actionMove, Names: []string{"f"}, DestRoot: "home", DestPath: "u", Expect: 10_000})
 	wantCode(t, code, filesInvalidTarget)
 }
 
@@ -202,7 +202,7 @@ func TestMoveInTheSameFileSystemRenames(t *testing.T) {
 	r := newWriteRig(t)
 	r.own(t, "u/to")
 	r.put(t, "u/f", "x")
-	code, res := r.w.change("home", "u", changeWork{Action: actionMove, Names: []string{"f"}, DestRoot: "home", DestPath: "u/to"})
+	code, res := r.w.change("home", "u", changeWork{Action: actionMove, Names: []string{"f"}, DestRoot: "home", DestPath: "u/to", Expect: 10_000})
 	wantCode(t, code, "none")
 	if res.Entries != 1 || r.exists("u/f") || r.read(t, "u/to/f") != "x" {
 		t.Fatalf("res %+v", res)
@@ -219,7 +219,7 @@ func TestMoveNeedsTheSameOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.put(t, "u/f", "x")
-	code, _ := r.w.change("home", "u", changeWork{Action: actionMove, Names: []string{"f"}, DestRoot: "home", DestPath: "v"})
+	code, _ := r.w.change("home", "u", changeWork{Action: actionMove, Names: []string{"f"}, DestRoot: "home", DestPath: "v", Expect: 10_000})
 	wantCode(t, code, filesOwnerDiffers)
 	if !r.exists("u/f") {
 		t.Fatal("moved anyway")
@@ -258,7 +258,7 @@ func TestDeleteForGoodRemovesTreesAndLinksButNotWhatTheyPointAt(t *testing.T) {
 	if err := os.Symlink("../keep", filepath.Join(r.dir, "u/d/ln")); err != nil {
 		t.Fatal(err)
 	}
-	code, res := r.w.change("home", "u", changeWork{Action: actionDelete, Names: []string{"d"}, Permanent: true})
+	code, res := r.w.change("home", "u", changeWork{Action: actionDelete, Names: []string{"d"}, Permanent: true, Expect: 10_000})
 	wantCode(t, code, "none")
 	if r.exists("u/d") || !r.exists("u/keep") {
 		t.Fatalf("res %+v", res)
@@ -270,7 +270,7 @@ func TestDeleteGoesToTheTrashAndRecordsWhere(t *testing.T) {
 	r.put(t, "u/sub/f.txt", "bye")
 	r.own(t, "u/sub")
 	r.own(t, "u/"+trashName) // the test identity does not change the user, so the trash is made as its owner by hand
-	code, res := r.w.change("home", "u/sub", changeWork{Action: actionDelete, Names: []string{"f.txt"}, TrashPercent: 20})
+	code, res := r.w.change("home", "u/sub", changeWork{Action: actionDelete, Names: []string{"f.txt"}, TrashPercent: 20, Expect: 10_000})
 	if code == filesNeedsPermanent {
 		t.Skip("the test file system is too small for the trash")
 	}
@@ -295,16 +295,90 @@ func TestTrashOffAndTooSmallNeedTheSecondQuestion(t *testing.T) {
 	r := newWriteRig(t)
 	r.put(t, "u/sub/f", "x")
 	r.own(t, "u/sub")
-	// The trash is never made at the root of the place, only below its first folder.
-	code, _ := r.w.change("home", "u/sub", changeWork{Action: actionDelete, Names: []string{"f"}, TrashPercent: 0})
-	wantCode(t, code, "none") // 0 = off: removed for good, as the setting says
-	if r.exists("u/sub/f") {
-		t.Fatal("still there")
+	// Without a trash nothing is removed until deleting for good is asked for.
+	code, _ := r.w.change("home", "u/sub", changeWork{Action: actionDelete, Names: []string{"f"}, TrashPercent: 0, Expect: 1})
+	wantCode(t, code, filesNeedsPermanent)
+	if !r.exists("u/sub/f") {
+		t.Fatal("removed without the second question")
 	}
-	r.put(t, "u/sub/g", strings.Repeat("x", 1<<20))
-	code, _ = r.w.change("home", "u/sub", changeWork{Action: actionDelete, Names: []string{"g"}, TrashPercent: 1})
-	if code != filesNeedsPermanent && code != "none" {
-		t.Fatalf("code %q", code)
+	code, _ = r.w.change("home", "u/sub", changeWork{Action: actionDelete, Names: []string{"f"}, Permanent: true, Expect: 1})
+	wantCode(t, code, "none")
+}
+
+func TestNothingRunsWithoutTheCountTheDialogShowed(t *testing.T) {
+	r := newWriteRig(t)
+	r.put(t, "u/d/a", "x")
+	r.own(t, "u/d")
+	r.own(t, "u/to")
+	for _, a := range []string{actionCopy, actionMove, actionDelete} {
+		code, _ := r.w.change("home", "u", changeWork{Action: a, Names: []string{"d"}, DestRoot: "home", DestPath: "u/to", Permanent: true})
+		wantCode(t, code, filesChanged)
+	}
+	if !r.exists("u/d/a") || r.exists("u/to/d") {
+		t.Fatal("something happened")
+	}
+}
+
+// moveAcross moves as between two drives.
+func moveAcross(r *writeRig, during func()) (string, changeResult) {
+	r.w.renames = func(_, _ *folder) bool { return false }
+	if during != nil {
+		done := false
+		r.w.progress = func(entries, total int, _ int64) {
+			if !done && entries == total {
+				done = true
+				during()
+			}
+		}
+	}
+	return r.w.change("home", "u", changeWork{Action: actionMove, Names: []string{"d"}, DestRoot: "home", DestPath: "u/to", Expect: 10_000})
+}
+
+func TestAMoveAcrossDrivesRefusesWhatACopyWouldLeaveBehind(t *testing.T) {
+	r := newWriteRig(t)
+	r.put(t, "u/d/a", "x")
+	r.own(t, "u/d")
+	r.own(t, "u/to")
+	if err := os.Symlink("a", filepath.Join(r.dir, "u/d/link")); err != nil {
+		t.Fatal(err)
+	}
+	code, _ := moveAcross(r, nil)
+	wantCode(t, code, filesWouldLose)
+	if !r.exists("u/d/a") || !r.exists("u/d/link") || r.exists("u/to/d") {
+		t.Fatal("something was done")
+	}
+}
+
+func TestAMoveAcrossDrivesKeepsWhatCameOrChangedAfterTheCopy(t *testing.T) {
+	for name, during := range map[string]func(t *testing.T, r *writeRig){
+		"new":     func(t *testing.T, r *writeRig) { r.put(t, "u/d/late", "new") },
+		"changed": func(t *testing.T, r *writeRig) { r.put(t, "u/d/a", "a newer and longer version") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newWriteRig(t)
+			r.put(t, "u/d/a", "x")
+			r.own(t, "u/d")
+			r.own(t, "u/to")
+			code, _ := moveAcross(r, func() { during(t, r) })
+			wantCode(t, code, filesChanged)
+			kept := map[string]string{"new": "u/d/late", "changed": "u/d/a"}[name]
+			if !r.exists(kept) {
+				t.Fatal("removed what was not copied")
+			}
+		})
+	}
+}
+
+func TestAMoveAcrossDrivesMoves(t *testing.T) {
+	r := newWriteRig(t)
+	r.put(t, "u/d/sub/a", "x")
+	r.own(t, "u/d")
+	r.own(t, "u/d/sub")
+	r.own(t, "u/to")
+	code, _ := moveAcross(r, nil)
+	wantCode(t, code, "none")
+	if r.exists("u/d") || r.read(t, "u/to/d/sub/a") != "x" {
+		t.Fatal("not moved")
 	}
 }
 
@@ -313,7 +387,7 @@ func TestCancelStopsTheCopyAndLeavesNoTempFile(t *testing.T) {
 	r.own(t, "u/to")
 	r.put(t, "u/big", strings.Repeat("x", 1<<20))
 	r.w.cancelled = func() bool { return true }
-	code, _ := r.w.change("home", "u", changeWork{Action: actionCopy, Names: []string{"big"}, DestRoot: "home", DestPath: "u/to"})
+	code, _ := r.w.change("home", "u", changeWork{Action: actionCopy, Names: []string{"big"}, DestRoot: "home", DestPath: "u/to", Expect: 10_000})
 	wantCode(t, code, filesCancelled)
 	ents, _ := os.ReadDir(filepath.Join(r.dir, "u/to"))
 	if len(ents) != 0 {
@@ -326,7 +400,7 @@ func TestHiddenAndSecretEntriesAreNotChanged(t *testing.T) {
 	r.put(t, "u/.profile", "x")
 	r.put(t, "u/id_rsa", "x")
 	for _, n := range []string{".profile", "id_rsa"} {
-		code, _ := r.w.change("home", "u", changeWork{Action: actionDelete, Names: []string{n}, Permanent: true})
+		code, _ := r.w.change("home", "u", changeWork{Action: actionDelete, Names: []string{n}, Permanent: true, Expect: 10_000})
 		wantCode(t, code, filesBlocked)
 	}
 	code, _ := r.w.change("home", ".ssh", changeWork{Action: actionMkdir, Name: "x"})
@@ -336,9 +410,9 @@ func TestHiddenAndSecretEntriesAreNotChanged(t *testing.T) {
 func TestDuplicateNamesAndOutOfRangeSettingsAreRefused(t *testing.T) {
 	r := newWriteRig(t)
 	r.put(t, "u/a", "x")
-	code, _ := r.w.change("home", "u", changeWork{Action: actionDelete, Names: []string{"a", "a"}, Permanent: true})
+	code, _ := r.w.change("home", "u", changeWork{Action: actionDelete, Names: []string{"a", "a"}, Permanent: true, Expect: 10_000})
 	wantCode(t, code, filesPathInvalid)
-	code, _ = r.w.change("home", "u", changeWork{Action: actionDelete, Names: []string{"a"}, TrashPercent: 21})
+	code, _ = r.w.change("home", "u", changeWork{Action: actionDelete, Names: []string{"a"}, TrashPercent: 21, Expect: 10_000})
 	wantCode(t, code, filesPathInvalid)
 	code, _ = r.w.change("home", "u", changeWork{Action: "format"})
 	wantCode(t, code, filesPathInvalid)

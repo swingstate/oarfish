@@ -920,6 +920,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesErr.files_changed` | Der Inhalt hat sich inzwischen geändert. Lade neu und versuche es noch einmal. | The content changed in the meantime. Reload and try again. |
 | `filesErr.files_no_space` | Es ist nicht genug Platz. | There is not enough space. |
 | `filesErr.files_needs_permanent` | Das passt nicht in den Papierkorb. | This does not fit in the trash. |
+| `filesErr.files_would_lose` | Verschieben würde Verknüpfungen oder Sonderdateien verlieren. Stattdessen kopieren. | Moving would lose links or special files. Copy instead. |
 | `filesErr.files_cancelled` | Angehalten. Was schon getan ist, bleibt so. | Stopped. What was done stays as it is. |
 | `filesErr.files_write_failed` | Die Änderung hat nicht geklappt. Versuche es noch einmal. | The change did not work. Try again. |
 | `filesErr.files_path_invalid` | Dieser Name oder Pfad ist nicht erlaubt. | This name or path cannot be used. |

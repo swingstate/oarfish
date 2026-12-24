@@ -63,6 +63,7 @@ const (
 	filesChanged         = "files_changed"
 	filesNoSpace         = "files_no_space"
 	filesNeedsPermanent  = "files_needs_permanent"
+	filesWouldLose       = "files_would_lose"
 	filesCancelled       = "files_cancelled"
 	filesWriteFailed     = "files_write_failed"
 )
@@ -99,11 +100,15 @@ type writer struct {
 	cancelled func() bool
 	now       func() time.Time
 	nonce     func() string
+	// renames: a move between these two folders is a rename. Tests force the
+	// other way, which needs a second drive.
+	renames func(src, dst *folder) bool
 }
 
 func newWriter(h *hostFiles, ident ownerIdentity) *writer {
 	return &writer{h: h, ident: ident, now: time.Now, cancelled: func() bool { return false },
-		progress: func(int, int, int64) {}, nonce: func() string {
+		progress: func(int, int, int64) {},
+		renames:  func(src, dst *folder) bool { return src.mntID == dst.mntID }, nonce: func() string {
 			var b [4]byte
 			_, _ = rand.Read(b[:])
 			return hex.EncodeToString(b[:])
@@ -196,6 +201,32 @@ func (w *writer) openFolder(rootID, path string) (*folder, string) {
 	return &folder{fd: fd, uid: int(st.UID), gid: int(st.GID), dev: st.device(), mntID: st.MntID}, ""
 }
 
+// folderChain is every folder from below the root down to path.
+func (w *writer) folderChain(rootID, path string) ([]statxBuf, string) {
+	root, ok := rootNamed(rootID)
+	if !ok {
+		return nil, filesRootUnknown
+	}
+	el, code := checkPath(path)
+	if code != "" {
+		return nil, code
+	}
+	var chain []statxBuf
+	for i := 1; i <= len(el); i++ {
+		fd, code := w.h.walk(root, el[:i])
+		if code != "" {
+			return nil, code
+		}
+		st, err := statx(fd, "", atEmptyPath)
+		syscall.Close(fd)
+		if err != nil {
+			return nil, filesWriteFailed
+		}
+		chain = append(chain, st)
+	}
+	return chain, ""
+}
+
 // ---- small system calls -----------------------------------------------------------
 
 const (
@@ -259,13 +290,53 @@ func fsFree(fd int) (free, total int64) {
 }
 
 // dropWritten writes the copy so far to the drive and gives the cached pages of
-// both files back. Errors change nothing: the fsync at the end decides.
-func dropWritten(in, out int) {
+// both files back. A failed write fails the copy here: the kernel reports it
+// once, so a later fsync of the same file would not.
+func dropWritten(in, out int) error {
 	const dontNeed = 4 // POSIX_FADV_DONTNEED
-	_ = syscall.Fdatasync(out)
+	if err := syscall.Fdatasync(out); err != nil {
+		return err
+	}
 	for _, fd := range []int{in, out} {
 		_, _, _ = syscall.Syscall6(syscall.SYS_FADVISE64, uintptr(fd), 0, 0, dontNeed, 0, 0)
 	}
+	return nil
+}
+
+// syncDirectory makes the names of a folder safe on the drive.
+func syncDirectory(dir int) error {
+	fd, err := openat2(dir, ".", syscall.O_RDONLY|syscall.O_DIRECTORY, resolveStep|resolveNoXdev)
+	if err != nil {
+		return err
+	}
+	defer syscall.Close(fd)
+	return syscall.Fsync(fd)
+}
+
+// stamp is what an entry was when it was copied.
+type stamp struct {
+	major, minor, links, nsec, cnsec uint32
+	ino, size                        uint64
+	sec, csec                        int64
+}
+
+func stampOf(st statxBuf) stamp {
+	return stamp{major: st.DevMajor, minor: st.DevMinor, links: st.Nlink, ino: st.Ino, size: st.Size,
+		sec: st.MtimeSec, nsec: st.MtimeNsec, csec: st.CtimeSec, cnsec: st.CtimeNsec}
+}
+
+// same: a is what was copied and b is what is there now. A file with a second
+// name changes its time of status when that name is removed, so that time and
+// the count of names are not compared for it.
+func (a stamp) same(b stamp) bool {
+	if a.links > 1 {
+		a.links, b.links, a.csec, b.csec, a.cnsec, b.cnsec = 0, 0, 0, 0, 0, 0
+	}
+	return a == b
+}
+
+func sameEntry(a, b statxBuf) bool {
+	return a.DevMajor == b.DevMajor && a.DevMinor == b.DevMinor && a.Ino == b.Ino
 }
 
 // refusalOfWrite maps the error of a change.
@@ -295,6 +366,7 @@ func entryKind(dir int, name string) (statxBuf, error) { return statx(dir, name,
 // tally is the result of counting what a change touches.
 type tally struct {
 	entries, skipped int
+	mounts           int // of the skipped ones, other drives
 	bytes            int64
 }
 
@@ -340,6 +412,7 @@ func (w *writer) count(dir int, name string, here uint64, t *tally) string {
 	}
 	if st.MntID != here {
 		t.skipped++
+		t.mounts++
 		return ""
 	}
 	switch st.Mode & sFmt {
@@ -388,7 +461,7 @@ func (w *writer) countNames(f *folder, names []string) (tally, string) {
 // ---- become the owner ------------------------------------------------------------
 
 func (w *writer) becomeOwner(f *folder) string {
-	if f.uid == 0 {
+	if f.uid == 0 || f.gid == 0 {
 		return filesWriteNotAllowed
 	}
 	if w.ident.become(f.uid, f.gid) != nil {
@@ -452,6 +525,7 @@ func (w *writer) mkdir(root, path string, c changeWork) (string, changeResult) {
 	if err := syscall.Mkdirat(f.fd, c.Name, 0o755); err != nil {
 		return refusalOfWrite(err), res
 	}
+	_ = syscall.Fchmodat(f.fd, c.Name, 0o755, 0) // the mask of the unit does not apply
 	res.Entries = 1
 	return "none", res
 }
@@ -511,7 +585,7 @@ func (w *writer) placeEntry(src *folder, name string, dst *folder, newName strin
 func (h *hostFiles) isMount(dir int, name string) bool {
 	st, err := statx(dir, name, atNoFollow)
 	if err != nil {
-		return false
+		return !errors.Is(err, syscall.ENOENT) // what cannot be read is left alone
 	}
 	parent, err := statx(dir, "", atEmptyPath)
 	return err == nil && st.MntID != parent.MntID
@@ -566,15 +640,35 @@ func (w *writer) moveOrCopy(root, path string, c changeWork) (string, changeResu
 			}
 		}
 	}
-	sameFolder := root == c.DestRoot && path == c.DestPath
-	if sameFolder {
+	// The same folder under a second mount is the same folder.
+	from, err1 := statx(src.fd, "", atEmptyPath)
+	to, err2 := statx(dst.fd, "", atEmptyPath)
+	if err1 != nil || err2 != nil {
+		return filesWriteFailed, res
+	}
+	if root == c.DestRoot && path == c.DestPath || sameEntry(from, to) {
 		return filesInvalidTarget, res
 	}
 	if c.Action == actionMove && src.uid != dst.uid {
 		return filesOwnerDiffers, res
 	}
+	// Nor does a second mount let a folder go into itself: no folder above the
+	// target may be one of the selection.
+	above, code := w.folderChain(c.DestRoot, c.DestPath)
+	if code != "" {
+		return code, res
+	}
 	if code := w.becomeOwner(dst); code != "" {
 		return code, res
+	}
+	for _, n := range c.Names {
+		st, err := entryKind(src.fd, n)
+		if err != nil {
+			return refusalOfWrite(err), res
+		}
+		if slices.ContainsFunc(above, func(a statxBuf) bool { return sameEntry(a, st) }) {
+			return filesInvalidTarget, res
+		}
 	}
 	// What is there already, and the counts.
 	for _, n := range c.Names {
@@ -598,16 +692,24 @@ func (w *writer) moveOrCopy(root, path string, c changeWork) (string, changeResu
 	if code != "" {
 		return code, res
 	}
-	if c.Expect > 0 && t.entries > c.Expect {
+	if t.entries+t.skipped > c.Expect {
 		return filesChanged, res
 	}
-	if src.dev == dst.dev && c.Action == actionMove {
-		return w.moveSameDevice(src, dst, c, t)
+	if c.Action == actionMove {
+		if t.mounts > 0 {
+			return filesIsMount, res
+		}
+		if w.renames(src, dst) {
+			return w.moveSameDevice(src, dst, c, t)
+		}
+		if t.skipped > 0 {
+			return filesWouldLose, res // a copy would leave them behind
+		}
 	}
 	if free, _ := fsFree(dst.fd); free < t.bytes+keepFree {
 		return filesNoSpace, res
 	}
-	cp := &copier{w: w, total: t.entries, free: func() int64 { f, _ := fsFree(dst.fd); return f }}
+	cp := &copier{w: w, total: t.entries, seen: map[string]stamp{}, free: func() int64 { f, _ := fsFree(dst.fd); return f }}
 	for _, n := range c.Names {
 		if code := cp.entry(src.fd, n, dst.fd, n, src.mntID, c.Replace); code != "" {
 			res = cp.result()
@@ -616,9 +718,16 @@ func (w *writer) moveOrCopy(root, path string, c changeWork) (string, changeResu
 	}
 	res = cp.result()
 	if c.Action == actionMove {
-		// Copied: now remove the original, as one more step of the same operation.
+		// Copied: now remove the original, as one more step of the same operation,
+		// and only what was copied and is still as it was.
+		if cp.skipped > 0 {
+			return filesWouldLose, res
+		}
+		if err := syncDirectory(dst.fd); err != nil {
+			return refusalOfWrite(err), res
+		}
 		for _, n := range c.Names {
-			rm := &remover{w: w, total: t.entries, here: src.mntID}
+			rm := &remover{w: w, total: t.entries, here: src.mntID, only: cp.seen}
 			if code := rm.entry(src.fd, n); code != "" {
 				res.Skipped += rm.skipped
 				return code, res
@@ -657,6 +766,8 @@ type copier struct {
 	bytes   int64
 	since   int64 // bytes since the last check of the free space
 	free    func() int64
+	at      string           // the folder being copied, below the selection
+	seen    map[string]stamp // what was copied, as it was
 }
 
 func (c *copier) result() changeResult {
@@ -678,6 +789,12 @@ func (c *copier) entry(src int, name string, dst int, newName string, here uint6
 	if st.MntID != here {
 		c.skipped++
 		return ""
+	}
+	above := c.at
+	c.at += "/" + name
+	defer func() { c.at = above }()
+	if c.seen != nil {
+		c.seen[c.at] = stampOf(st)
 	}
 	switch st.Mode & sFmt {
 	case syscall.S_IFREG:
@@ -731,6 +848,9 @@ func (c *copier) directory(src int, name string, dst int, newName string, st sta
 		_ = syscall.Fchmod(made, modeOf(st))
 	}
 	setTimes(made, st.MtimeSec, st.MtimeNsec)
+	if err := syscall.Fsync(made); err != nil {
+		return refusalOfWrite(err)
+	}
 	return ""
 }
 
@@ -782,7 +902,10 @@ func (c *copier) file(src int, name string, dst int, newName string, st statxBuf
 		c.since += int64(n)
 		if unflushed += n; unflushed >= flushEvery {
 			unflushed = 0
-			dropWritten(in, out)
+			if err := dropWritten(in, out); err != nil {
+				cleanup()
+				return refusalOfWrite(err)
+			}
 			c.tick() // the caller throttles; a large file shows that it moves
 		}
 		if c.since >= freeCheckEvery {
@@ -792,6 +915,10 @@ func (c *copier) file(src int, name string, dst int, newName string, st statxBuf
 				return filesNoSpace
 			}
 		}
+	}
+	if after, err := statx(in, "", atEmptyPath); err != nil || !stampOf(st).same(stampOf(after)) {
+		cleanup()
+		return filesChanged // written to while it was copied
 	}
 	if err := syscall.Fsync(out); err != nil {
 		cleanup()
@@ -823,6 +950,8 @@ type remover struct {
 	skipped int
 	bytes   int64
 	here    uint64
+	only    map[string]stamp // a move: nothing else may be removed
+	at      string
 }
 
 // entry removes one entry; a directory is emptied first. A link is removed as
@@ -841,6 +970,16 @@ func (r *remover) entry(dir int, name string) string {
 	if st.MntID != r.here {
 		r.skipped++
 		return filesIsMount
+	}
+	above := r.at
+	r.at += "/" + name
+	defer func() { r.at = above }()
+	if r.only != nil {
+		was, copied := r.only[r.at]
+		isDir := st.Mode&sFmt == syscall.S_IFDIR
+		if !copied || isDir && (was.ino != st.Ino || was.major != st.DevMajor || was.minor != st.DevMinor) || !isDir && !was.same(stampOf(st)) {
+			return filesChanged // new or written to since the copy: it stays
+		}
 	}
 	if st.Mode&sFmt != syscall.S_IFDIR {
 		if err := unlinkat(dir, name, 0); err != nil {
@@ -917,17 +1056,23 @@ func (w *writer) remove(root, path string, c changeWork) (string, changeResult) 
 	if code != "" {
 		return code, res
 	}
-	if c.Expect > 0 && t.entries > c.Expect {
+	if t.entries+t.skipped > c.Expect {
 		return filesChanged, res
 	}
-	// Mount points are never removed.
+	// Mount points are never removed, nor is a folder that holds one.
+	if t.mounts > 0 {
+		return filesIsMount, res
+	}
 	for _, n := range c.Names {
 		if w.h.isMount(f.fd, n) {
 			return filesIsMount, res
 		}
 	}
-	if c.Permanent || c.TrashPercent == 0 {
+	if c.Permanent {
 		return w.removeForGood(f, c.Names, t)
+	}
+	if c.TrashPercent == 0 {
+		return filesNeedsPermanent, res // no trash: deleting for good is asked for
 	}
 	tr, code := w.trashFor(top, f, root, path, t, c.TrashPercent)
 	if code != "" {
@@ -1163,7 +1308,11 @@ func (dropToOwner) become(uid, gid int) error {
 	if err := syscall.Setuid(uid); err != nil {
 		return err
 	}
-	if _, _, e := syscall.RawSyscall(syscall.SYS_PRCTL, 38 /* PR_SET_NO_NEW_PRIVS */, 1, 0); e != 0 {
+	if _, _, e := syscall.AllThreadsSyscall(syscall.SYS_PRCTL, 38 /* PR_SET_NO_NEW_PRIVS */, 1, 0); e == syscall.ENOTSUP { // a test build with cgo
+		if _, _, e = syscall.RawSyscall(syscall.SYS_PRCTL, 38, 1, 0); e != 0 {
+			return e
+		}
+	} else if e != 0 {
 		return e
 	}
 	return verifyUnprivileged(uid, gid)
