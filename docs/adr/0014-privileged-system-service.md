@@ -1192,3 +1192,94 @@ The broker runs `/usr/bin/systemd-run` for the class `shares` with the vector be
 /opt/oarfish/components/active/oarfish-worker
 shares
 ```
+
+## Amendment A14: the worker classes accounts and account-keys ([ADR 0021](0021-hardware-user.md) A1)
+
+The broker runs `/usr/bin/systemd-run` for the two classes of the user of the hardware with the vectors below.
+
+- **`accounts`** makes an ordinary user with `/usr/sbin/useradd`. That program writes the user files in `/etc`, makes the home directory and gives it away, so the class may write `/etc` and `/home` and has `CAP_CHOWN` and `CAP_FOWNER`, nothing else.
+- **`account-keys`** reads the list of users and the settings of the SSH server, and reads and writes `authorized_keys`. It has `CAP_SETUID` and `CAP_SETGID` only, to become the user on the one thread that touches the home directory; root without other capabilities cannot look into a home directory of mode 0700. It has no `NoNewPrivileges=`, for the reason of the writing class of Files (with the filter of system calls it takes the change of user away); the thread sets it itself after the change and checks what it holds.
+
+S3 said what a service that was taken over gains with a captured password: narrow, typed operations. `account.key_add` for a user that can become root is more than that; the owner accepted it (D-C149, ADR 0021 section 5).
+
+```worker-argv accounts
+--unit=oarfish-op-accounts.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ReadWritePaths=/etc
+--property=ReadWritePaths=/home
+--property=TasksMax=16
+--property=MemoryMax=64M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+accounts
+```
+
+```worker-argv account-keys
+--unit=oarfish-op-account-keys.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=CapabilityBoundingSet=CAP_SETUID CAP_SETGID
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ReadWritePaths=/home
+--property=TasksMax=16
+--property=MemoryMax=64M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+account-keys
+```

@@ -165,6 +165,17 @@ var opKeys = map[string][]string{
 	opSharesRemove:       {"v", "op", "correlation_id", "grant", "id"},
 	opSharesMount:        {"v", "op", "correlation_id", "grant", "id"},
 	opSharesUnmount:      {"v", "op", "correlation_id", "grant", "id"},
+
+	// The user of the hardware (ADR 0021). The password of key_add is empty
+	// when the page was not asked for one.
+	opAccountLinked:    {"v", "op", "correlation_id"},
+	opAccountUsers:     {"v", "op", "correlation_id", "grant"},
+	opAccountLink:      {"v", "op", "correlation_id", "grant", "name"},
+	opAccountCreate:    {"v", "op", "correlation_id", "grant", "name"},
+	opAccountUnlink:    {"v", "op", "correlation_id", "grant"},
+	opAccountKeys:      {"v", "op", "correlation_id", "grant"},
+	opAccountKeyAdd:    {"v", "op", "correlation_id", "grant", "key", "password"},
+	opAccountKeyRemove: {"v", "op", "correlation_id", "grant", "fingerprint", "revision"},
 }
 
 // optionalPlugin are the operations that may carry the member plugin besides
@@ -288,6 +299,10 @@ type request struct {
 	Host  string
 	Share string
 	User  string
+	// account.key_add, .key_remove.
+	Key         string
+	Fingerprint string
+	Revision    string
 }
 
 // readRequest reads one newline-terminated request of at most maxRequestBytes
@@ -481,7 +496,10 @@ func decodeRequest(line []byte) (request, error) {
 	}{{"id", &r.ID, storageIDForm.MatchString},
 		{"fs", &r.FS, func(s string) bool { return slices.Contains(storageFilesystems, s) }},
 		{"level", &r.Level, func(s string) bool { return s == "raid1" }},
-		{"tool", &r.Tool, func(s string) bool { return slices.Contains(storageTools, s) }}} {
+		{"tool", &r.Tool, func(s string) bool { return slices.Contains(storageTools, s) }},
+		{"key", &r.Key, func(s string) bool { return s != "" && len(s) <= maxAccountKey }},
+		{"fingerprint", &r.Fingerprint, fingerprintForm.MatchString},
+		{"revision", &r.Revision, revisionForm.MatchString}} {
 		if raw, has := m[f.key]; has {
 			var s *string
 			if json.Unmarshal(raw, &s) != nil || s == nil || !f.good(*s) {
@@ -542,7 +560,7 @@ func decodeRequest(line []byte) (request, error) {
 	}{{"password", &r.Password}, {"new_password", &r.NewPassword}} {
 		if raw, has := m[f.key]; has {
 			var s *string
-			if json.Unmarshal(raw, &s) != nil || s == nil || len(*s) < 1 && !(*op == opSharesAdd && f.key == "password") || len(*s) > maxPassword {
+			if json.Unmarshal(raw, &s) != nil || s == nil || len(*s) < 1 && !((*op == opSharesAdd || *op == opAccountKeyAdd) && f.key == "password") || len(*s) > maxPassword {
 				return request{}, errMalformed
 			}
 			*f.dst = *s
@@ -584,7 +602,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 			"root", "path", "after", "hidden", "name",
 			"names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent", "size", "target", "mode", "recursive", "base_size", "base_mtime",
 			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "deploy",
-			"kind", "host", "share", "user":
+			"kind", "host", "share", "user", "key", "fingerprint", "revision":
 		default:
 			return nil, errMalformed
 		}
@@ -740,6 +758,22 @@ const (
 	codeShareToolMissing code = "share_tool_missing"
 	codeShareUnknown     code = "share_unknown"
 	codeShareFailed      code = "share_failed"
+	// The user of the hardware (ADR 0021).
+	codeAccountName       code = "account_name_invalid"
+	codeAccountTaken      code = "account_name_taken"
+	codeAccountUnknown    code = "account_user_unknown" // no ordinary user, or not the one that was linked
+	codeAccountLinked     code = "account_linked"       // a user is linked already
+	codeAccountNotLinked  code = "account_not_linked"
+	codeAccountCreate     code = "account_create_failed"
+	codeAccountHome       code = "account_home_unsafe" // a link, or writable for others: the SSH server would refuse it too
+	codeAccountKey        code = "account_key_invalid"
+	codeAccountKeyWeak    code = "account_key_weak"
+	codeAccountChanged    code = "account_keys_changed" // not what the page showed
+	codeAccountFull       code = "account_keys_full"
+	codeAccountKeyUnknown code = "account_key_unknown"
+	codeAccountSSH        code = "account_ssh_unsupported"
+	codeAccountFailed     code = "account_failed"
+	codePasswordRequired  code = "password_required" // the user can become root
 )
 
 // allCodes is every code the broker can answer.
@@ -764,6 +798,8 @@ var allCodes = []code{
 	codeHostnameInvalid, codeHostnamePending, codeHostnameUnsupported, codeHostnameFailed,
 	codeDriveUnknown, codeDriveChanged, codeDriveSystem, codeDriveBusy, codeDriveNotEmpty, codeDriveTooSmall, codeNameInvalid, codeNameTaken, codeFilesystemUnsupported, codeVolumeInUse, codeArrayUnsupported, codeArrayTooSmall, codeStorageFailed,
 	codeShareHost, codeShareUnreachable, codeShareMountFailed, codeShareToolMissing, codeShareUnknown, codeShareFailed,
+	codeAccountName, codeAccountTaken, codeAccountUnknown, codeAccountLinked, codeAccountNotLinked, codeAccountCreate, codeAccountHome,
+	codeAccountKey, codeAccountKeyWeak, codeAccountChanged, codeAccountFull, codeAccountKeyUnknown, codeAccountSSH, codeAccountFailed, codePasswordRequired,
 }
 
 // answer is the reply to every request except status. State is a word of the
@@ -807,6 +843,8 @@ type answer struct {
 	Containers *containerList `json:"containers,omitempty"`
 	// Set by a successful shares.list only.
 	Shares *[]shareEntry `json:"shares,omitempty"`
+	// Set by a successful operation on the user of the hardware only.
+	Account *accountAnswer `json:"account,omitempty"`
 	// ran is not part of the answer: systemctl was asked to do a job, so the
 	// record keeps a line of its own whatever the code.
 	ran bool
