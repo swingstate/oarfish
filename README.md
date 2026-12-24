@@ -1,76 +1,118 @@
 # Oarfish
 
-Oarfish is a GUI-first management platform for ARM single-board computers and embedded Linux.
+Oarfish is a web interface for managing a small ARM Linux computer, such as a Raspberry Pi: watch it, manage its services, drives and network access, and update it, without opening a shell for everyday administration. It is written for people who run a home server or a small appliance and do not want to administer it on the command line.
 
-The authoritative specification is [`docs/PFLICHTENHEFT.md`](docs/PFLICHTENHEFT.md). Architecture decisions live in [`docs/adr/`](docs/adr/), the gate sequence in [`docs/ROADMAP.md`](docs/ROADMAP.md). The standing rules for the implementation agent are in [`docs/AGENT_RULES.md`](docs/AGENT_RULES.md); only the files that configure the development tool and the files with machine-specific values (`*.local.md`) stay local and untracked.
+It is one Go program with the web interface built in. The hardware needs no Node.js, Python, database, Git or container runtime to run it.
 
-## Status
+**Status: alpha.** The newest release is [v0.1.0-alpha.30](https://github.com/swingstate/oarfish/releases/tag/v0.1.0-alpha.30) (prerelease). It has been tried on a Raspberry Pi Zero 2 W with Raspberry Pi OS Lite 64-bit, and partly on a Raspberry Pi 5 with Ubuntu Server. No combination of hardware and operating system counts as **Verified** yet ([rules](docs/VERIFIED.md)). Expect defects and changes, and do not rely on it for data you cannot lose.
 
-Gates G1 to G7 have passed: CI, signed releases, the installer, detection, the dashboard, local access control and audit, the GUI self-update with rollback (G6) and the privilege broker for systemd services, reboot and shutdown (G7). The latest release is on the [release page](https://github.com/swingstate/oarfish/releases). Each gate was observed on one Raspberry Pi Zero 2 W with Raspberry Pi OS Lite 64-bit, which Oarfish reports as **Compatible, not Verified**; nothing has run on Ubuntu Server (fixtures and adapter tests only), on other boards or on other Raspberry Pi models. What comes next, and in which order, is in [`docs/ROADMAP.md`](docs/ROADMAP.md) (decision D-C101).
+![Dashboard with CPU, memory, storage, network and hardware](docs/images/dashboard.png)
 
-What the binary does today:
+![Storage page with a RAID 1 array, a USB stick and the boot medium](docs/images/storage.png)
 
-- serves `GET /healthz` (`{"status":"ok","version":"...","pid":n}`, public, no device data) and `GET /readyz`
-- protects everything else under `/api/v1` with one local administrator account: setup with a one-time token, login, logout, password change, in-memory sessions, CSRF, origin and Host checks, a rate-limited login and its own audit file ([`docs/AUTH.md`](docs/AUTH.md))
-- detects the board, the operating system, the kernel and the capabilities from files, without running a program ([`docs/DETECTION.md`](docs/DETECTION.md))
-- streams live metrics (CPU, memory, temperatures, storage, network with default route and DNS) and alerts while a browser watches ([`docs/DASHBOARD.md`](docs/DASHBOARD.md))
-- updates itself from the GUI: it checks the release page, verifies the signature in a separate root helper, switches atomically, checks the health and rolls back on failure; a release that changes the privileged components needs a second confirmation ([`docs/UPDATE.md`](docs/UPDATE.md))
-- lists systemd services and starts, stops or restarts them, and reboots or shuts down the device with the password, through a privilege broker with a closed list of typed operations ([ADR 0011](docs/adr/0011-privilege-broker.md))
-- serves the pages Dashboard, Gerät, Aktivität, Update and Konto in German and English
-- refuses to listen on anything but a literal loopback address (D-C29, D-C48)
+![Files page with two panes](docs/images/files.png)
 
-Not yet: LAN access and HTTPS (D-D10), key rotation (D-D12), files, settings, network and storage pages, plugins (Tailscale, containers, Oarfish Assist), several users.
+*Screenshots of the alpha.30 interface with made-up demo data.*
 
-## Install (Linux ARM64 with systemd and OpenSSL 3)
+## What it can do (released in alpha.30)
+
+- **Dashboard:** live CPU, memory, temperature, storage and network values, with alerts.
+- **Hardware:** detected board, operating system and capabilities. The name of the hardware can be changed.
+- **Services and power:** list systemd services; start, stop and restart them; reboot and shut down.
+- **Storage:** show, mount and format drives, and build a RAID 1 from two drives. The system drive is never offered for formatting.
+- **Files:** browse, view text files and download, in two panes. Read-only.
+- **Network:** interfaces, addresses, Wi-Fi signal, gateway and DNS servers.
+- **Updates:** update Oarfish from the interface. The signature is checked, the new version is health-checked, and a failed update is rolled back.
+- **Access:** one local administrator account, a second password prompt for changes (administration mode), an audit log, and HTTPS in the home network.
+- **Optional plugins:** Tailscale (install, sign in, reach Oarfish through your tailnet) and Containers (install Podman; list, start, stop and restart containers).
+- German and English, light and dark.
+
+## On `main`, not released yet
+
+- Changing files: create, rename, move, copy, delete with a trash, upload, edit text, archives, permissions.
+- Network shares (SMB, NFS).
+- Installing apps as containers: Excalidraw, Uptime Kuma, Syncthing.
+- A larger account page and live CPU and memory per service.
+
+## Planned
+
+More apps, backup and restore, two-factor login, operating system updates from the interface, Docker support, and later an optional read-only assistant. The order is in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+
+## What it is not
+
+- Not an operating system or a distribution. It is installed on an existing Linux.
+- Not a web terminal. There is no shell or generic command execution, neither for the user nor for plugins.
+- Not a cloud service. There is no Oarfish account online and the installer sends no telemetry. Releases are downloaded from GitHub.
+- Not a multi-user system. There is one administrator.
+- Not for 32-bit ARM or x86. Releases are built for Linux ARM64 only.
+- Not finished. See the status above.
+
+## Architecture
+
+```mermaid
+flowchart TB
+    browser["Browser"]
+    github["GitHub Releases<br>(signed)"]
+
+    subgraph hw["Hardware: Linux ARM64 with systemd"]
+        service["<b>oarfish</b> service, unprivileged<br>web UI, API, login, audit"]
+        plugins["Plugins, separate processes<br>Tailscale, Containers"]
+        broker["<b>Privilege broker</b>, root<br>fixed list of typed operations"]
+        worker["Short-lived workers<br>one per task"]
+        helper["<b>Update helper</b>, root<br>verify, switch, roll back"]
+        linux["Linux: procfs, sysfs, systemd,<br>drives, network"]
+    end
+
+    browser -- "HTTPS in the LAN, HTTP on loopback<br>port 8484" --> service
+    service -- "reads" --> linux
+    service <--> plugins
+    service -- "Unix socket" --> broker
+    service -- "Unix socket" --> helper
+    broker -- "starts" --> worker
+    broker -- "starts and stops" --> plugins
+    broker -- "systemctl" --> linux
+    worker --> linux
+    service -- "HTTPS pull" --> github
+```
+
+The service that answers the browser runs without root. Anything that needs root goes through a broker that accepts only a fixed set of operations with checked arguments. Updates are pulled by the hardware itself; nothing connects to it from GitHub. Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the decision records in [`docs/adr/`](docs/adr/).
+
+## Install
+
+You need 64-bit ARM Linux with systemd, OpenSSL 3 or newer and root access.
 
 ```bash
-curl -fsSLO https://github.com/swingstate/oarfish/releases/download/<tag>/install.sh
+curl -fsSLO https://github.com/swingstate/oarfish/releases/download/v0.1.0-alpha.30/install.sh
 less install.sh                  # read it first
-sudo sh install.sh --dry-run
+sudo sh install.sh --dry-run     # changes nothing
 sudo sh install.sh
 ```
 
-The GUI listens on `127.0.0.1:8484` only; reach it from another machine with an SSH tunnel. The binary refuses any other listen address until LAN access and HTTPS are designed (D-C48, D-D10). On first start the GUI asks for the setup token: `sudo cat /var/lib/oarfish/setup-token` on the device. Release signing key id: `11F1C52777090BFC`. Full instructions, uninstall and troubleshooting: [`docs/INSTALL.md`](docs/INSTALL.md).
+The installer verifies the release signatures before it installs anything. It prints the addresses, the certificate fingerprint and a one-time setup link. A first installation serves HTTPS on port 8484 in the local network with a self-signed certificate; `--loopback-only` limits it to `127.0.0.1`. Full instructions, uninstall and troubleshooting: [`docs/INSTALL.md`](docs/INSTALL.md).
 
-## Platform baseline
+## Development
 
-- Initial verified target: Raspberry Pi Zero 2 W with Raspberry Pi OS Lite 64-bit
-- Mandatory future target: Ubuntu Server LTS ARM64
-- Primary runtime architecture: Linux ARM64
-- Backend: Go. Frontend: Svelte 5 and TypeScript, embedded into the Go binary
-- Delivery: signed GitHub Releases, a pull-based installer for the first installation, GUI self-update after it
-
-The target device needs no Node.js, Python, database, Git, or container runtime.
-
-## Quick start
-
-Requirements on the development machine: Go (version in [`backend/go.mod`](backend/go.mod)), Node.js 22+, npm, make.
+You need Go (version in [`backend/go.mod`](backend/go.mod)), Node.js 22 or 24, npm and make.
 
 ```bash
 make deps    # npm ci
-make build   # frontend build + host binary -> bin/oarfish
+make build   # frontend and host binary -> bin/oarfish
 mkdir -m 0700 -p .dev-state
-bin/oarfish -state-dir .dev-state   # listens on 127.0.0.1:8484 (only a loopback address is accepted, D-C48)
+bin/oarfish -state-dir .dev-state   # http://127.0.0.1:8484, setup token in .dev-state/setup-token
 ```
-
-Open <http://127.0.0.1:8484/> (the setup page asks for the token in `.dev-state/setup-token`) or `curl http://127.0.0.1:8484/healthz`.
 
 Other targets: `make dev`, `make test`, `make lint`, `make build-arm64`, `make release-bundle`. See [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 
-## Repository layout
-
 | Path | Content |
 |---|---|
-| `backend/` | Go module: `cmd/oarfish` entry point, `internal/` packages |
-| `frontend/` | Svelte 5 + TypeScript + Vite (build time only) |
-| `install/` | `install.sh` (POSIX sh installer) and the systemd units of the service, the update helper and the broker (shipped inside the bundle) |
-| `docs/` | Specification, ADRs, rules for the implementation agent, roadmap, architecture, install and development guides |
-| `scripts/` | Release packaging, signing, verification, installer tests and smoke tests |
-| `.github/workflows/` | CI and release (hosted runners only; no deployment to devices) |
-| `Makefile` | Developer entry points |
+| `backend/` | Go: the service, the update helper, the privilege broker, the worker and the plugins |
+| `frontend/` | Svelte 5 and TypeScript, built with Vite and embedded into the binary |
+| `install/` | Installer and systemd units |
+| `scripts/` | Release packaging, signing, verification and tests |
+| `docs/` | Specification, decision records, roadmap and guides |
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for how the pieces fit together.
+The authoritative specification is [`docs/PFLICHTENHEFT.md`](docs/PFLICHTENHEFT.md) (German). The rules for the implementation agent are in [`docs/AGENT_RULES.md`](docs/AGENT_RULES.md).
 
 ## License
 
-Oarfish is licensed under the Apache License 2.0 (SPDX identifier `Apache-2.0`), see [`LICENSE`](LICENSE). The repository is public (decisions D-C13, D-C14 and D-C17 in [`docs/DECISIONS.md`](docs/DECISIONS.md); checklist in [`docs/PUBLICATION_CHECKLIST.md`](docs/PUBLICATION_CHECKLIST.md)).
+Apache License 2.0, see [`LICENSE`](LICENSE). Third-party notices: [`THIRD_PARTY_NOTICES.txt`](THIRD_PARTY_NOTICES.txt).
