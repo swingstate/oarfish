@@ -40,7 +40,8 @@ var shownActions = map[audit.Action]bool{
 	audit.PasswordChanged: true, audit.PasswordChangeFailed: true, audit.ProfileChanged: true, audit.SessionEnded: true,
 	audit.AdminOpened: true, audit.AdminFailed: true, audit.ServiceStart: true, audit.ServiceStop: true,
 	audit.ServiceRestart: true, audit.SystemReboot: true, audit.SystemPoweroff: true, audit.SettingChanged: true,
-	audit.UpdateStarted: true,
+	audit.UpdateStarted: true, audit.AccountUserLinked: true, audit.AccountUserCreated: true, audit.AccountUserUnlinked: true,
+	audit.SSHKeyAdded: true, audit.SSHKeyRemoved: true,
 }
 
 // clientName reduces the User-Agent to browser and system, from a closed set.

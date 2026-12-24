@@ -236,7 +236,7 @@ func (h accountHost) users() ([]accountUser, bool) {
 		if e1 != nil || e2 != nil || uid < firstUserID || uid > lastUserID || gid < 1 {
 			continue
 		}
-		if f[6] == "" || strings.HasSuffix(f[6], "/nologin") || strings.HasSuffix(f[6], "/false") || filepath.Clean(f[5]) != f[5] || filepath.Dir(f[5]) != "/home" {
+		if f[6] == "" || strings.HasSuffix(f[6], "/nologin") || strings.HasSuffix(f[6], "/false") || f[5] != "/home/"+f[0] {
 			continue
 		}
 		fi, err := os.Lstat(h.path(f[5]))
