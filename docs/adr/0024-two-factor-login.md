@@ -28,7 +28,7 @@ One local administrator account protected by a password (ORB-AUTH-001 to -003). 
 
 **T8. Switching off** needs the current password and a code or a recovery code.
 
-**T9. What does not change.** The administration mode asks for the password only (ADR 0014 S3); the broker, its catalogue and the component set are not touched. The factor protects the sign-in, not a session that exists.
+**T9. What does not change.** The administration mode asks for the password only (ADR 0014 S3); the broker, its catalogue and the component set are not touched. The factor protects the sign-in, not a session that exists. A check of the factor by the broker itself (for example before adding an SSH key for a user with `sudo`, discussed in another open proposal) would be its own later step: the secret and the record of used time steps would then move to the root side. AUTH2 keeps both behind one small interface so that this stays possible.
 
 **T10. Audit.** `mfa_enabled`, `mfa_disabled`, `mfa_recovery_codes_replaced`, `mfa_recovery_code_used`, and `mfa_failed` (aggregated like the failed logins). No code and no secret in any entry, log line or error.
 
