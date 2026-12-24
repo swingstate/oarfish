@@ -634,7 +634,7 @@ The memory row is the peak of the measuring program's fork, not of the reading c
 
 ## Amendment A3: design of step F3 (writing, selection, menu bar); proposal
 
-**A3 (2026-12-23).** Status: **Proposed.** This is the amendment that A1 and ORB-FIL-006 require before F3. It changes documents only; no code, catalogue, unit or component set is touched, and nothing was run on a card. It builds on R1.4, which it makes concrete, and on A2. Where A3 and R1.4 differ, A3 holds once accepted. The owner's wish for a "fully featured" manager (chat, 2026-12-23) is answered by the staging in A3.1; network shares are a baseline change of their own and have [ADR 0020](0020-files-network-shares.md).
+**A3 (2026-12-23).** Status: **Accepted** (2026-12-24, with the owner's decisions of A3.13 and [D-C144](../DECISIONS.md); the build follows this amendment). This is the amendment that A1 and ORB-FIL-006 require before F3. It changes documents only; no code, catalogue, unit or component set is touched, and nothing was run on a card. It builds on R1.4, which it makes concrete, and on A2. Where A3 and R1.4 differ, A3 holds once accepted. The owner's wish for a "fully featured" manager (chat, 2026-12-23) is answered by the staging in A3.1; network shares are a baseline change of their own and have [ADR 0020](0020-files-network-shares.md).
 
 Labels as above. Every number without a label is a proposal.
 
