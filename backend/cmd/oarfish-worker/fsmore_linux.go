@@ -5,7 +5,6 @@ package main
 import (
 	"errors"
 	"path"
-	"strconv"
 	"strings"
 	"syscall"
 	"unicode/utf8"
@@ -180,19 +179,18 @@ func (m *chmodder) entry(dir int, name string, here uint64, below bool) string {
 }
 
 // allowRead adds the owner's right to read to an entry that cannot be opened.
-// The entry is held by an O_PATH descriptor, so that no link is followed.
+// fchmodat2 with "no follow" never changes what a link points to; a kernel
+// without it (before 6.6) leaves the entry as it is.
 func allowRead(dir int, name string, was statxBuf) error {
-	const oPath = 0x200000
-	fd, err := openat2(dir, name, oPath|syscall.O_NOFOLLOW, resolveStep|resolveNoXdev)
+	const sysFchmodat2, atSymlinkNoFollow = 452, 0x100
+	p, err := syscall.BytePtrFromString(name)
 	if err != nil {
 		return err
 	}
-	defer syscall.Close(fd)
-	st, err := statx(fd, "", atEmptyPath)
-	if err != nil || !sameEntry(st, was) || st.UID != was.UID {
-		return syscall.EACCES
+	if _, _, e := syscall.Syscall6(sysFchmodat2, uintptr(dir), uintptr(unsafe.Pointer(p)), uintptr(uint32(was.Mode)&0o7777|0o400), atSymlinkNoFollow, 0, 0); e != 0 {
+		return e
 	}
-	return syscall.Chmod("/proc/self/fd/"+strconv.Itoa(fd), uint32(st.Mode)&0o7777|0o400)
+	return nil
 }
 
 func (w *writer) chmod(rootID, rel string, c changeWork) (string, changeResult) {

@@ -11,7 +11,6 @@ import (
 	"io"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -174,6 +173,10 @@ type folder struct {
 	dev      device
 	mntID    uint64
 	at       string // the path below the root; set for the folder of a trash
+	// host is the path as the mount table names it. The walk followed no link,
+	// and the program could not read it from /proc once it has dropped its
+	// rights.
+	host string
 }
 
 func (f *folder) close() {
@@ -220,7 +223,7 @@ func (w *writer) openFolder(rootID, path string) (*folder, string) {
 		syscall.Close(fd)
 		return nil, filesWriteNotAllowed // a root itself is never a place of a change
 	}
-	return &folder{fd: fd, uid: int(st.UID), gid: int(st.GID), dev: st.device(), mntID: st.MntID}, ""
+	return &folder{fd: fd, uid: int(st.UID), gid: int(st.GID), dev: st.device(), mntID: st.MntID, host: root.path + "/" + strings.Join(el, "/")}, ""
 }
 
 // folderChain is every folder from below the root down to path.
@@ -683,7 +686,7 @@ func (w *writer) placeEntry(src *folder, name string, dst *folder, newName strin
 	if err != nil {
 		return refusalOfWrite(err)
 	}
-	if w.h.isMount(src.fd, name) || st.Mode&sFmt == syscall.S_IFDIR && w.h.holdsMount(src.fd, name) {
+	if w.h.isMount(src.fd, name) || st.Mode&sFmt == syscall.S_IFDIR && w.h.holdsMount(src, name) {
 		return filesIsMount
 	}
 	flags := uint(renameNoReplace)
@@ -706,12 +709,8 @@ func (w *writer) placeEntry(src *folder, name string, dst *folder, newName strin
 
 // holdsMount: something is mounted below the folder name of dir. A rename would
 // take it along, into the trash too.
-func (h *hostFiles) holdsMount(dir int, name string) bool {
-	at, err := os.Readlink("/proc/self/fd/" + strconv.Itoa(dir))
-	if err != nil {
-		return true // what cannot be told is left alone
-	}
-	below := strings.TrimSuffix(at, "/") + "/" + name + "/"
+func (h *hostFiles) holdsMount(dir *folder, name string) bool {
+	below := strings.TrimSuffix(dir.host, "/") + "/" + name + "/"
 	for _, m := range h.mounts {
 		if strings.HasPrefix(m.point, below) {
 			return true
