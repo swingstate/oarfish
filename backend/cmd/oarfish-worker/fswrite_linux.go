@@ -269,11 +269,43 @@ func renameat2(oldDir int, oldName string, newDir int, newName string, flags uin
 		if e == syscall.EINTR {
 			continue
 		}
+		// NFS knows no flags of a rename.
+		if e == syscall.EINVAL && flags == renameNoReplace {
+			return renameNoFlags(oldDir, oldName, newDir, newName)
+		}
 		if e != 0 {
 			return e
 		}
 		return nil
 	}
+}
+
+// renameNoFlags is a rename that replaces nothing, without the kernel's flag. A
+// file is linked and unlinked, which cannot replace; a folder cannot be linked
+// and is renamed after a look, and a rename never replaces a folder with
+// something in it.
+func renameNoFlags(oldDir int, oldName string, newDir int, newName string) error {
+	if _, err := statx(newDir, newName, atNoFollow); err == nil {
+		return syscall.EEXIST
+	} else if !errors.Is(err, syscall.ENOENT) {
+		return err
+	}
+	o, err := syscall.BytePtrFromString(oldName)
+	if err != nil {
+		return err
+	}
+	n, err := syscall.BytePtrFromString(newName)
+	if err != nil {
+		return err
+	}
+	_, _, e := syscall.Syscall6(syscall.SYS_LINKAT, uintptr(oldDir), uintptr(unsafe.Pointer(o)), uintptr(newDir), uintptr(unsafe.Pointer(n)), 0, 0)
+	switch e {
+	case 0:
+		return syscall.Unlinkat(oldDir, oldName)
+	case syscall.EEXIST:
+		return e
+	}
+	return syscall.Renameat(oldDir, oldName, newDir, newName)
 }
 
 func unlinkat(dir int, name string, flags int) error {

@@ -684,3 +684,35 @@ func TestShareMayBeEntered(t *testing.T) {
 		}
 	}
 }
+
+// On NFS a rename has no flags; the way without them still replaces nothing.
+func TestRenameWithoutFlags(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{"a": "1", "b": "2"} {
+		if err := os.WriteFile(dir+"/"+name, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(dir+"/d", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fd, err := syscall.Open(dir, syscall.O_RDONLY|syscall.O_DIRECTORY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(fd)
+	if err := renameNoFlags(fd, "a", fd, "b"); !errors.Is(err, syscall.EEXIST) {
+		t.Fatalf("replaced: %v", err)
+	}
+	for _, c := range [][2]string{{"a", "c"}, {"d", "e"}} {
+		if err := renameNoFlags(fd, c[0], fd, c[1]); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Lstat(dir + "/" + c[0]); !os.IsNotExist(err) {
+			t.Errorf("%s stayed", c[0])
+		}
+		if _, err := os.Lstat(dir + "/" + c[1]); err != nil {
+			t.Errorf("%s: %v", c[1], err)
+		}
+	}
+}
