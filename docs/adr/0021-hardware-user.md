@@ -1,6 +1,6 @@
 # ADR 0021: The Oarfish account and a user of the hardware: linked, not synchronised
 
-- Status: **Accepted** (2026-12-24, [D-C149](../DECISIONS.md), specification 0.4.25; in force when its pull request is merged). Not built, nothing is Verified. It was a change of the baseline (D-C39, specification 4.1, 6.1 and 6.11).
+- Status: **Accepted** (2026-12-24, [D-C149](../DECISIONS.md), specification 0.4.25; in force when its pull request is merged). Built as step ACC1 ([Amendment A1](#amendment-a1-what-was-built-and-measured-acc1-2026-12-24)), nothing is Verified. It was a change of the baseline (D-C39, specification 4.1, 6.1 and 6.11).
 - Rests on [ADR 0014](0014-privileged-system-service.md) (S2 to S4, A9, A12), [ADR 0009](0009-local-access-control-and-audit.md), [ADR 0017](0017-files.md) (F-1, A3.2) and D-C137 (the first-start assistant may change the system through a typed operation).
 - Documents only. The device facts were read without changing anything; no name, address or key was recorded.
 
@@ -146,3 +146,35 @@ The rule for a user that can become root:
 ## 10. Order
 
 ACC1: spike, then link and create, the assistant step and the own folder, then the key operations; one release. F3 is merged, so nothing blocks the start; the catalogue version follows the one of F3. Not in this step: deleting users, several Oarfish accounts, making a key pair in the browser, a home directory on another drive.
+
+## Amendment A1: what was built and measured (ACC1, 2026-12-24)
+
+**Differences from the text above.**
+
+| Section | Built |
+|---|---|
+| 4, worker class | Two classes ([ADR 0014](0014-privileged-system-service.md), Amendment A14): `accounts` runs only `account.create`, with write access to `/etc` and `/home`, `CAP_CHOWN` and `CAP_FOWNER`; `account-keys` does everything else, with `CAP_SETUID` and `CAP_SETGID` only. The broker runs one of them at a time |
+| 4, operations | One more: `account.linked` tells the page the linked name with a session only; the broker answers it from its file. `account.users` carries the name of a creation that was cut short |
+| 4, key operations | The worker drops the identity and every capability for the one thread that reads and writes, then checks that it did. This class runs without `NoNewPrivileges=`, as the write class of Files does; the thread sets it itself |
+| 3, candidates | The home directory must be `/home/<name>`, not only a direct child of `/home` |
+| 1 of section 4, record | One file `account.json` at the root side: the link, the fingerprints of keys that Oarfish added, or the name of a creation that has not ended |
+| 5, rule 1 | A wrong password counts in the limiter of the administration mode |
+| 6, SSH not running | The page learns it only with the administration mode, so the card stays and says that SSH is turned off |
+| 7, uninstall | The installer prints that users it does not know about are kept, without a name |
+
+**Measured on both cards** (class T, isolated units with the broker's real vectors and the built worker; a throwaway user, removed afterwards and checked). Not through the installed page.
+
+| Check | Raspberry Pi OS card | Ubuntu card |
+|---|---|---|
+| `account.create`: home 0700, right owner, one group, password locked, no `sudo` | ok | ok |
+| `account.create` for a name that exists | refused | refused |
+| `account.users`, `account.link`; `root` is refused | ok | ok |
+| `account.key_add`: `.ssh` 0700, file 0600, owner and fingerprint right | ok | ok |
+| Sign-in over SSH with that key while the password is locked | ok | ok |
+| The same key again; an old revision | refused | refused |
+| `account.key_remove`, then sign-in | refused by `sshd` | refused by `sshd` |
+| The user is put into the group `sudo`: `account.key_add` without the password | refused | refused |
+| `.ssh` is a link | refused | refused |
+| Lines with a key in the journal of the units | 0 | 0 |
+
+**Not measured:** the whole way through the installed page, Files in the new home directory, a power cut during `account.create`. They belong to the check of the release that carries this step.

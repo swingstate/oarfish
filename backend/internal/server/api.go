@@ -103,6 +103,7 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 	st := &settingsAPI{authAPI: *a, c: cfg.settings}
 	fi := &filesAPI{authAPI: *a, f: cfg.files}
 	sto := &storageAPI{authAPI: *a, m: cfg.storage}
+	hu := &hardwareUserAPI{authAPI: *a, m: cfg.hardwareUser}
 	sha := &sharesAPI{authAPI: *a, m: cfg.shares}
 	pl := &pluginsAPI{authAPI: *a, h: cfg.plugins, objects: cfg.objects}
 	return map[string]route{
@@ -250,6 +251,14 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 			http.MethodGet: {access: needsSession, handle: sto.step},
 		}},
 		// Files (ADR 0017 F-10): a path is in a body, never in an address.
+		// The user of the hardware (ADR 0021): names and keys are in bodies only.
+		"/api/v1/account/user": {target: audit.TargetAccount, endpoints: map[string]endpoint{
+			http.MethodGet:  {access: needsSession, activity: true, handle: hu.get},
+			http.MethodPost: {access: needsSession, activity: true, handle: hu.user},
+		}},
+		"/api/v1/account/keys": {target: audit.TargetAccount, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: hu.keys},
+		}},
 		"/api/v1/shares": {target: audit.TargetFiles, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: sha.get},
 		}},

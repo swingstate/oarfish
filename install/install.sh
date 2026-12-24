@@ -1322,6 +1322,7 @@ do_uninstall() {
       say "    kept the update state and lock directory $UPDATE_STATE_DIR (use --purge to remove it)"
     fi
   fi
+  say "    users of this system, their folders and SSH keys are never removed"
   say "Oarfish is uninstalled."
 }
 
