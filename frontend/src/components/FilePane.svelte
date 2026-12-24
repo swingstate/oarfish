@@ -188,6 +188,10 @@
     if (place.root !== null) void open(parentOf(place), { focus: true, from: keyAbove() });
   }
 
+  export function goTo(to: Place): void {
+    void open(to, { focus: true });
+  }
+
   export function goRoots(): void {
     void open({ root: null, path: '' }, { focus: true });
   }

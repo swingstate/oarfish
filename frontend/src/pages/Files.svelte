@@ -4,6 +4,7 @@
   import FilePane from '../components/FilePane.svelte';
   import TextEditor from '../components/TextEditor.svelte';
   import MenuList from '../components/MenuList.svelte';
+  import SharesDialog from '../components/SharesDialog.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import Switch from '../components/Switch.svelte';
   import { onDestroy } from 'svelte';
@@ -451,7 +452,8 @@
 
   const item = (id: string, label: string, run: () => void, extra: { key?: string; checked?: boolean } = {}): MenuEntry => ({ id, label, run, ...extra });
 
-  const menuTitles = $derived({ file: t.filesMenuFile, edit: t.filesMenuEdit, view: t.filesMenuView, go: t.filesMenuGo });
+  let sharing = $state(false);
+  const menuTitles = $derived({ file: t.filesMenuFile, edit: t.filesMenuEdit, view: t.filesMenuView, go: t.filesMenuGo, net: t.filesMenuNet });
   type MenuId = keyof typeof menuTitles;
 
   /** The entries that apply now: what does not work is not shown. */
@@ -491,6 +493,8 @@
           item('single', t.filesSinglePane, () => (single = !single), { checked: single }),
           item('refresh', t.filesRefresh, () => void Promise.all(paneRefs.map((r) => r?.reload()))),
         ];
+      case 'net':
+        return [item('shares', t.sharesTitle, () => (sharing = true))];
       case 'go':
         return [
           ...(inFolder ? [item('up', t.filesUp, () => pane.goUp()), item('roots', t.filesRoots, () => pane.goRoots())] : []),
@@ -663,6 +667,16 @@
     </dl>
     <div class="actions"><button type="button" onclick={() => (properties = null)}>{t.actClose}</button></div>
   </Dialog>
+{/if}
+
+{#if sharing}
+  <SharesDialog
+    onclose={() => (sharing = false)}
+    onopen={(name) => {
+      sharing = false;
+      paneRefs[active]!.goTo({ root: 'mnt', path: name });
+    }}
+  />
 {/if}
 
 {#if editing}

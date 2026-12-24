@@ -277,6 +277,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `TrashCard` | Card Dateien on Einstellungen: the share of the storage a trash may take (0, 1, 2, 5, 10, 15, 20 %; 0 is off). Changing it needs the administration mode; hidden where there are no files. | none | See [Files](#files). |
 | `MenuList` | The open list of a menu of the page Dateien: one level, arrow keys, Escape and a press outside close it. | `label`, `entries`, `at`, `onclose` | See [Files page](#files-page-adr-0017-f2). |
 | `TextEditor` | Editing a text file of at most 1 MiB in a plain text field; saving names the size and time of the opened file and keeps line endings. Closing with changes is asked a second time. | `root`, `path`, `name`, `size`, `mtime`, `onclose` | See [Files page](#files-page-adr-0017-f2). |
+| `SharesDialog` | Network shares (ADR 0020): the connected SMB and NFS shares with their state, connect, disconnect, remove with a second question, and the form that adds one. A missing program can be installed from it. The password is sent once and not kept. | `onclose`, `onopen` | See [Files page](#files-page-adr-0017-f2) |
 | `FilePane` | One pane of the page Dateien: path line and listing, marks of entries. | `pane`, `active`, `hidden`, `onactive`, `onview`, `onplace`; `selection()`, `where()`, `reload()` | See [Files page](#files-page-adr-0017-f2). A listing is one tab stop with arrow keys. |
 | `ConfirmDialog` | One confirmation of an action that changes something (specification 7.1), in a `Dialog`: target, effect, permission and what comes after, then "Abbrechen" and the confirm button. Used by restart and shutdown. | `id`, `open`, `title`, `target`, `effect`, `permission`, `fallback`, `confirmLabel`, `busyLabel`, `danger`, `busy`, `error`, `onconfirm`, `onclose`, `returnFocus`, `children` | While `busy` both buttons are disabled. `danger` frames the confirm button. An error is an alert. |
 | `AlertItem` | One alert: level icon, short title (if the rule has one), then cause, impact and next step in columns. | `alert` | Columns stack on a narrow card. The level is told by icon shape, heading text and colour. |
@@ -913,6 +914,45 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesMenuEdit` | Bearbeiten | Edit |
 | `filesMenuView` | Ansicht | View |
 | `filesMenuGo` | Gehe zu | Go to |
+| `filesMenuNet` | Netzwerk | Network |
+| `sharesTitle` | Netzwerk-Freigaben | Network shares |
+| `sharesNone` | Noch keine Freigabe verbunden. | No share connected yet. |
+| `sharesOn` | Verbunden | Connected |
+| `sharesOff` | Getrennt | Disconnected |
+| `sharesSilent` | Server antwortet nicht | Server does not answer |
+| `sharesOpen` | Öffnen | Open |
+| `sharesConnect` | Verbinden | Connect |
+| `sharesDisconnect` | Trennen | Disconnect |
+| `sharesRemove` | Entfernen | Remove |
+| `sharesRemoveAsk` | „{name}“ entfernen? Die Dateien auf dem Server bleiben. | Remove “{name}”? The files on the server stay. |
+| `sharesAdd` | Freigabe hinzufügen | Add share |
+| `sharesKind` | Art | Kind |
+| `sharesKindSmb` | Windows-Freigabe (SMB) | Windows share (SMB) |
+| `sharesKindNfs` | NFS | NFS |
+| `sharesName` | Name (klein, ohne Leerzeichen) | Name (lower case, no spaces) |
+| `sharesHost` | Server | Server |
+| `sharesShare` | Name der Freigabe | Share name |
+| `sharesPath` | Pfad auf dem Server | Path on the server |
+| `sharesUser` | Benutzer (leer = Gast) | User (empty = guest) |
+| `sharesPassword` | Kennwort | Password |
+| `sharesWorking` | Läuft … | Working … |
+| `sharesInstall` | Programm installieren | Install program |
+| `sharesInstallFailed` | Die Installation hat nicht geklappt. | The installation did not work. |
+| `sharesErr.shares_unavailable` | Netzwerk-Freigaben sind noch nicht verfügbar. Dafür müssen die Komponenten aktualisiert werden. | Network shares are not available yet. The components need an update. |
+| `sharesErr.share_host_not_allowed` | Nur Server im eigenen Netzwerk sind erlaubt. | Only servers in your own network are allowed. |
+| `sharesErr.share_unreachable` | Der Server antwortet nicht. | The server does not answer. |
+| `sharesErr.share_mount_failed` | Verbinden nicht möglich. Freigabe, Benutzer und Kennwort prüfen. | Could not connect. Check share, user and password. |
+| `sharesErr.share_tool_missing` | Dafür fehlt ein Programm auf der Hardware. | A program is missing on the hardware. |
+| `sharesErr.share_unknown` | Diese Freigabe gibt es nicht mehr. | This share no longer exists. |
+| `sharesErr.share_failed` | Das hat nicht geklappt. | That did not work. |
+| `sharesErr.name_taken` | Der Name ist schon vergeben. | The name is already taken. |
+| `sharesErr.name_invalid` | Name: klein, mit Buchstabe beginnen, nur Buchstaben, Ziffern und Bindestrich. | Name: lower case, start with a letter, letters, digits and hyphen only. |
+| `sharesErr.bad_request` | Die Eingaben prüfen. | Check what you entered. |
+| `sharesErr.volume_in_use` | Die Freigabe wird gerade benutzt. | The share is in use. |
+| `sharesErr.busy` | Es läuft gerade etwas anderes. Gleich noch einmal versuchen. | Something else is running. Try again in a moment. |
+| `sharesErr.os_busy` | Das System ist gerade beschäftigt. | The system is busy. |
+| `sharesErr.admin_required` | Dafür ist der Verwaltungsmodus nötig. | This needs the administration mode. |
+| `filesErr.share_unreachable` | Der Server dieser Freigabe antwortet nicht. | The server of this share does not answer. |
 | `filesProperties` | Eigenschaften | Properties |
 | `filesPropKind` | Art | Kind |
 | `filesPropInside` | Inhalt | Contains |

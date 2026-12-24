@@ -162,3 +162,16 @@ A Samba server on the Raspberry Pi 5 (Ubuntu 26.04) with a test share, mounted f
 2. The listing of `/mnt` takes the type of an entry from the directory read and from the mount table, and does not `stat` a mount point that belongs to a share.
 3. Shorter limits are worth measuring in the spike F3.2: `echo_interval=5`, a smaller `x-systemd.idle-timeout`, and an unmount by the broker (lazy) when the check of point 1 fails twice; with an open file the share stays, as in ADR 0018.
 4. The time limit of the reader class (20 s) cannot end a process that waits in the kernel; point 1 is therefore a rule of the design, not an optimisation.
+
+## Amendment A1: as built (F3)
+
+Where the build differs from the text above, this amendment counts.
+
+- **No automount.** Each share has a mount unit only, wanted by `remote-fs.target`. A server that is off at boot leaves the share "Getrennt" until "Verbinden" or the next start. With automount every look at the place would try to mount and hold up whoever looks.
+- **Password.** It travels in the service's request to the broker, as the administration password does, and the broker writes the credential file. It is not in the request to the worker, and the worker never reads it. The file is removed, not overwritten: overwriting does not reach the old blocks of a flash card.
+- **Reachability.** The service tries the server's port (2 seconds, a result counts for 10 seconds) before the page or Files looks into a mounted share. A silent server gives `share_unreachable`.
+- **Mount rule.** With every request of Files the broker names the shares that are mounted. The worker enters a network file system only at `/mnt/<name>` of such a share, and asks a share's place for its attributes without a round trip to the server.
+- **Refusals.** `share_mount_failed` stands for wrong user or password, unknown share, unsupported protocol and a timeout: the mount program's text is in the system's journal only.
+- **Programs.** `cifs-utils` and `nfs-common` are installed by `storage.tool_install` with `smb` and `nfs`.
+- **Options.** `_netdev,nofail,nosuid,nodev,noexec,soft`; SMB also `echo_interval=5,file_mode=0644,dir_mode=0755` and the ordinary account as owner (read-only when there is not exactly one); NFS also `timeo=50,retrans=2`. No `seal`, no idle timeout.
+- **Not built.** IPv6 addresses typed as the server, a domain or workgroup field.
