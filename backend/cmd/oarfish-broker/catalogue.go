@@ -14,7 +14,7 @@ import (
 // The version of the catalogue is raised by hand with every change of the
 // table. The worker program has its own constant of the same number and
 // answers it in the probe, so a set whose broker and worker disagree shows.
-const catalogueVersion = 14
+const catalogueVersion = 15
 
 // The classes of workers (S1). One worker per class runs at a time.
 const (
@@ -31,8 +31,8 @@ const (
 const classBroker = "broker"
 
 // workerClasses is the closed list of classes, in the order of the ADR.
-var workerClasses = []string{classPackages, classHostRead, classNetRead, classTailscale, classFiles, classTransfer, classHostname,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classContainers, classContainersRoot, classContainersDeploy}
+var workerClasses = []string{classPackages, classHostRead, classNetRead, classTailscale, classFiles, classTransfer, classFilesWrite, classHostname,
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classContainers, classContainersRoot, classContainersDeploy}
 
 // The risk levels and proofs of S2, S3 and S4 as far as the catalogue uses
 // them. L reads, M changes something that can be undone, H is close to root.
@@ -97,6 +97,21 @@ var catalogue = []catalogueOp{
 	{Name: opFilesList, Version: 1, Class: classFiles, Risk: riskLow, Proof: proofSession},
 	{Name: opFilesView, Version: 1, Class: classFiles, Risk: riskLow, Proof: proofSession},
 	{Name: opFilesRead, Version: 1, Class: classTransfer, Risk: riskLow, Proof: proofSession},
+	{Name: opFilesMkdir, Version: 1, Class: classFilesWrite, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opFilesRename, Version: 1, Class: classFilesWrite, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opFilesMove, Version: 1, Class: classFilesWrite, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opFilesCopy, Version: 1, Class: classFilesWrite, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opFilesDelete, Version: 1, Class: classFilesWrite, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opFilesCount, Version: 1, Class: classFilesWrite, Risk: riskLow, Proof: proofSession},
+	{Name: opFilesTrashList, Version: 1, Class: classFilesWrite, Risk: riskLow, Proof: proofAdmin},
+	{Name: opFilesRestore, Version: 1, Class: classFilesWrite, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opFilesTrashEmpty, Version: 1, Class: classFilesWrite, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opFilesUpload, Version: 1, Class: classFilesWrite, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opFilesSave, Version: 1, Class: classFilesWrite, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opFilesSymlink, Version: 1, Class: classFilesWrite, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opFilesChmod, Version: 1, Class: classFilesWrite, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opFilesPack, Version: 1, Class: classFilesWrite, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opFilesUnpack, Version: 1, Class: classFilesWrite, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opHostnameSet, Version: 1, Class: classHostname, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opHostnameRevert, Version: 1, Class: classHostname, Risk: riskMedium, Proof: proofCore},
 	{Name: opHostnameConfirm, Version: 1, Class: classBroker, Risk: riskLow, Proof: proofCore},
@@ -109,6 +124,11 @@ var catalogue = []catalogueOp{
 	{Name: opStorageArrayAdd, Version: 1, Class: classStorage, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opStorageArrayRemove, Version: 1, Class: classStorage, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opStorageToolInstall, Version: 1, Class: classStorageTools, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opSharesList, Version: 1, Class: classBroker, Risk: riskLow, Proof: proofSession},
+	{Name: opSharesAdd, Version: 1, Class: classShares, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opSharesRemove, Version: 1, Class: classShares, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opSharesMount, Version: 1, Class: classShares, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opSharesUnmount, Version: 1, Class: classShares, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opEnginePlan, Version: 1, Class: classPackages, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opEngineInstall, Version: 1, Class: classPackages, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opEngineRemove, Version: 1, Class: classPackages, Risk: riskHigh, Proof: proofAdmin},

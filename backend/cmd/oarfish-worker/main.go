@@ -38,8 +38,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 14
-	workerVersion    = "worker-14"
+	catalogueVersion = 15
+	workerVersion    = "worker-15"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -75,10 +75,10 @@ const (
 
 // members are the names a request file may carry.
 var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "deploy",
-	"root", "path", "after", "hidden", "name", "storage"}
+	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares"}
 
-var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classHostname, classContainers, classContainersRoot, classContainersDeploy,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools}
+var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy,
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
@@ -90,10 +90,16 @@ var operations = map[string]string{"worker.probe": "hostread", "host.probe": "ho
 	opEnginePlan: "packages", opEngineInstall: "packages", opEngineRemove: "packages",
 	opMemorySwitch: "packages",
 	opFilesRoots:   classFiles, opFilesList: classFiles, opFilesView: classFiles, opFilesRead: classTransfer,
+	opFilesMkdir: classFilesWrite, opFilesRename: classFilesWrite, opFilesMove: classFilesWrite, opFilesCopy: classFilesWrite,
+	opFilesDelete: classFilesWrite, opFilesCount: classFilesWrite,
+	opFilesTrashList: classFilesWrite, opFilesRestore: classFilesWrite, opFilesTrashEmpty: classFilesWrite,
+	opFilesUpload: classFilesWrite, opFilesSave: classFilesWrite, opFilesSymlink: classFilesWrite,
+	opFilesChmod: classFilesWrite, opFilesPack: classFilesWrite, opFilesUnpack: classFilesWrite,
 	opHostnameSet: classHostname, opHostnameRevert: classHostname,
 	opStorageDrives: classStorageRead, opStorageHealth: classStorageHealth, opStorageMount: classStorage, opStorageUnmount: classStorage,
 	opStorageFormat: classStorage, opStorageArrayCreate: classStorage, opStorageArrayAdd: classStorage, opStorageArrayRemove: classStorage,
 	opStorageToolInstall: classStorageTools,
+	opSharesAdd:          classShares, opSharesRemove: classShares, opSharesMount: classShares, opSharesUnmount: classShares,
 	// The containers: by the engine of the request, one of two classes.
 	opContainersList: classContainers, opContainersStart: classContainers, opContainersStop: classContainers,
 	opContainersRestart: classContainers, opContainersUse: classContainersRoot,
@@ -160,6 +166,9 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case opHostnameSet, opHostnameRevert:
 		refusal := names.setName(req.Name)
 		res.Refusal = &refusal
+	case opSharesAdd, opSharesRemove, opSharesMount, opSharesUnmount:
+		refusal := sharesFrom().change(req.Op, *req.Share)
+		res.Refusal = &refusal
 	case opStorageDrives:
 		list := storageFrom().look(nil)
 		res.Refusal, res.Storage = &none, &list
@@ -174,13 +183,26 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case opStorageMount, opStorageUnmount, opStorageFormat, opStorageArrayCreate, opStorageArrayAdd, opStorageArrayRemove:
 		refusal, made := storageFrom().change(req.Op, *req.Storage)
 		res.Refusal, res.Made = &refusal, made
+	case opFilesMkdir, opFilesRename, opFilesMove, opFilesCopy, opFilesDelete, opFilesCount, opFilesTrashList, opFilesRestore, opFilesTrashEmpty, opFilesUpload,
+		opFilesSave, opFilesSymlink, opFilesChmod, opFilesPack, opFilesUnpack:
+		debug.SetMemoryLimit(filesMemLimit)
+		filesWriteRequest(req, streamOut)
 	case opFilesRoots, opFilesList, opFilesView, opFilesRead:
 		debug.SetMemoryLimit(filesMemLimit)
-		refusal, roots := filesRequest(filesFrom(), req, streamOut)
+		src := filesFrom()
+		if h, ok := src.(sharing); ok {
+			h.allowShares(req.Shares)
+		}
+		refusal, roots := filesRequest(src, req, streamOut)
 		res.Refusal = &refusal
 		if req.Op == opFilesRoots {
 			res.Roots = &roots
 		}
+	}
+	// A write ends as the owner of the folder, who cannot write into the results
+	// folder; its end is on the stream, and there is no result file.
+	if isFilesWrite(req.Op) {
+		return exitOK
 	}
 	if err := writeResult(filepath.Join(dir, resultsOut), res); err != nil {
 		fmt.Fprintln(stderr, "oarfish-worker: result not written")
@@ -278,6 +300,12 @@ type request struct {
 	Name string `json:"name,omitempty"`
 	// Storage: the drives and choices of a change of storage.
 	Storage *storageRequest `json:"storage,omitempty"`
+	// Change: what a write of Files does (F3); its action is the operation's.
+	Change *changeWork `json:"change,omitempty"`
+	// Share: the operations of network shares. Shares: the mounted shares, for
+	// the operations of files.
+	Share  *shareRequest `json:"share,omitempty"`
+	Shares []string      `json:"shares,omitempty"`
 }
 
 // result is the file of the worker. The members are fixed per operation:
@@ -387,9 +415,15 @@ func readRequest(path, cid string) (request, time.Time, error) {
 	control := r.Op == "tailscale.login_start" || r.Op == "tailscale.up" || r.Op == "tailscale.down" || r.Op == "tailscale.logout" ||
 		r.Op == "tailscale.shields_down" || r.Op == "tailscale.shields_up"
 	shields := r.Op == "tailscale.login_start" || r.Op == "tailscale.up"
-	withPath := r.Op == opFilesList || r.Op == opFilesView || r.Op == opFilesRead
+	withPath := r.Op == opFilesList || r.Op == opFilesView || r.Op == opFilesRead || isFilesWrite(r.Op)
 	named := r.Op == opHostnameSet || r.Op == opHostnameRevert
 	switch {
+	case (r.Share != nil) != strings.HasPrefix(r.Op, "shares."), r.Share != nil && !r.Share.valid():
+		return request{}, time.Time{}, errNoRequest
+	case r.Shares != nil && !strings.HasPrefix(r.Op, "files."):
+		return request{}, time.Time{}, errNoRequest
+	case (r.Change != nil) != isFilesWrite(r.Op):
+		return request{}, time.Time{}, errNoRequest
 	case (r.Storage != nil) != (strings.HasPrefix(r.Op, "storage.") && r.Op != opStorageDrives && r.Op != opStorageHealth):
 		return request{}, time.Time{}, errNoRequest
 	case (r.Name != "") != named:

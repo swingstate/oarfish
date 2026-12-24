@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 14,
+  "catalogue_version": 15,
   "operations": [
     {
       "name": "worker.probe",
@@ -226,6 +226,111 @@
       "proof": "session"
     },
     {
+      "name": "files.mkdir",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "files.rename",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "files.move",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "files.copy",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "files.delete",
+      "version": 1,
+      "class": "files-write",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "files.count",
+      "version": 1,
+      "class": "files-write",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "files.trash_list",
+      "version": 1,
+      "class": "files-write",
+      "risk": "L",
+      "proof": "admin"
+    },
+    {
+      "name": "files.restore",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "files.trash_empty",
+      "version": 1,
+      "class": "files-write",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "files.upload",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "files.save",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "files.symlink",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "files.chmod",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "files.pack",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "files.unpack",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
       "name": "system.hostname_set",
       "version": 1,
       "class": "hostname",
@@ -306,6 +411,41 @@
       "name": "storage.tool_install",
       "version": 1,
       "class": "storage-tools",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "shares.list",
+      "version": 1,
+      "class": "broker",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "shares.add",
+      "version": 1,
+      "class": "shares",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "shares.remove",
+      "version": 1,
+      "class": "shares",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "shares.mount",
+      "version": 1,
+      "class": "shares",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "shares.unmount",
+      "version": 1,
+      "class": "shares",
       "risk": "M",
       "proof": "admin"
     },

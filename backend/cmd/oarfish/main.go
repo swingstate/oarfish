@@ -204,7 +204,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 
 	// Files (ADR 0017, F2): the broker starts a worker per request, and what it
 	// reads arrives on a socket that is opened at the first use.
-	fileSource := files.New(files.Config{Broker: broker, MainPID: svc.MainPID})
+	fileSource := files.New(files.Config{Broker: broker, Writer: broker, MainPID: svc.MainPID})
 	defer fileSource.Close()
 
 	// Metrics are read only while a browser watches (ORB-DASH-006): the sampler
@@ -298,6 +298,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		},
 	}
 	errc := make(chan error, 1)
+	trash := files.NewTrashSetting(filepath.Join(stateDir, "files.json"))
 	err = startLAN(lanset.Config{
 		StateDir: stateDir, Net: rt, Tailnet: tailnet, Names: deviceName, Audit: auditLog.Record,
 		Log: func(msg string, args ...any) { log.Warn(msg, args...) },
@@ -305,7 +306,8 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		ctlRef = ctl
 		srv = server.New(addr, server.NewHandler(web.Assets(),
 			server.WithDevice(dev), server.WithHost(inventory), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
-			server.WithServices(svc), server.WithUsage(usage.New(source.Host(), runtime.NumCPU(), time.Now)), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithAppPlace(server.NewAppPlace(stateDir)), server.WithFiles(fileSource), server.WithStorage(storage),
+			server.WithServices(svc), server.WithUsage(usage.New(source.Host(), runtime.NumCPU(), time.Now)), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithAppPlace(server.NewAppPlace(stateDir)), server.WithFiles(fileSource), server.WithFilesTrash(trash.Percent), server.WithFilesTrashSet(trash.Set), server.WithStorage(storage),
+			server.WithShares(&server.Shares{Broker: broker, NewID: newCorrelationID}),
 			server.WithLAN(rt.Status), server.WithSettings(ctl), server.WithLANInfo(rt.Info),
 			server.WithTailnetInfo(func(r *http.Request) server.TailnetInfo {
 				return server.TailnetInfo{Reason: tailnet.Reason(r.Context()), Addresses: rt.TailnetAddresses()}

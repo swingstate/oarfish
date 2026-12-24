@@ -100,7 +100,7 @@ export interface Change {
   name?: string;
   fs?: string;
   level?: 'raid1';
-  tool?: 'raid' | 'smart';
+  tool?: 'raid' | 'smart' | 'smb' | 'nfs';
   erase?: boolean;
 }
 

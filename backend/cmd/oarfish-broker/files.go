@@ -195,7 +195,7 @@ func (b *broker) filesOp(c Caller, req request) answer {
 	// newest retainCount, and paths would stay on the card.
 	b.dropFiles(class.name)
 	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID,
-		Root: req.Root, Path: req.Path, After: req.After, Hidden: req.Hidden}
+		Root: req.Root, Path: req.Path, After: req.After, Hidden: req.Hidden, Shares: b.mountedShares()}
 	switch err := b.writeRequest(wr); {
 	case errors.Is(err, errExists):
 		return refuse(codeBadRequest)

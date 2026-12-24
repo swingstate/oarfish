@@ -126,6 +126,23 @@ var opKeys = map[string][]string{
 	opFilesList:  {"v", "op", "correlation_id", "root", "path", "after", "hidden"},
 	opFilesView:  {"v", "op", "correlation_id", "root", "path"},
 	opFilesRead:  {"v", "op", "correlation_id", "root", "path"},
+	// The writing side (F3): the grant of the administration mode, the folder
+	// and what is done. The worker checks all of it again.
+	opFilesMkdir:      {"v", "op", "correlation_id", "grant", "root", "path", "name"},
+	opFilesRename:     {"v", "op", "correlation_id", "grant", "root", "path", "names", "new_name", "replace"},
+	opFilesMove:       {"v", "op", "correlation_id", "grant", "root", "path", "names", "dest_root", "dest_path", "replace", "expect"},
+	opFilesCopy:       {"v", "op", "correlation_id", "grant", "root", "path", "names", "dest_root", "dest_path", "replace", "expect"},
+	opFilesDelete:     {"v", "op", "correlation_id", "grant", "root", "path", "names", "expect", "trash_percent", "permanent"},
+	opFilesCount:      {"v", "op", "correlation_id", "root", "path", "names"},
+	opFilesTrashList:  {"v", "op", "correlation_id", "grant", "root", "path"},
+	opFilesRestore:    {"v", "op", "correlation_id", "grant", "root", "path", "names"},
+	opFilesTrashEmpty: {"v", "op", "correlation_id", "grant", "root", "path"},
+	opFilesUpload:     {"v", "op", "correlation_id", "grant", "root", "path", "name", "size", "replace"},
+	opFilesSave:       {"v", "op", "correlation_id", "grant", "root", "path", "name", "size", "base_size", "base_mtime", "trash_percent"},
+	opFilesSymlink:    {"v", "op", "correlation_id", "grant", "root", "path", "name", "target"},
+	opFilesChmod:      {"v", "op", "correlation_id", "grant", "root", "path", "names", "mode", "recursive", "expect"},
+	opFilesPack:       {"v", "op", "correlation_id", "grant", "root", "path", "names", "name", "expect"},
+	opFilesUnpack:     {"v", "op", "correlation_id", "grant", "root", "path", "names"},
 
 	// The device name (ADR 0014 A9): the new name, checked by the operation;
 	// revert and confirm take nothing.
@@ -143,6 +160,11 @@ var opKeys = map[string][]string{
 	opStorageArrayAdd:    {"v", "op", "correlation_id", "grant", "id", "drives", "erase"},
 	opStorageArrayRemove: {"v", "op", "correlation_id", "grant", "id"},
 	opStorageToolInstall: {"v", "op", "correlation_id", "grant", "tool"},
+	opSharesList:         {"v", "op", "correlation_id"},
+	opSharesAdd:          {"v", "op", "correlation_id", "grant", "name", "kind", "host", "share", "user", "password"},
+	opSharesRemove:       {"v", "op", "correlation_id", "grant", "id"},
+	opSharesMount:        {"v", "op", "correlation_id", "grant", "id"},
+	opSharesUnmount:      {"v", "op", "correlation_id", "grant", "id"},
 }
 
 // optionalPlugin are the operations that may carry the member plugin besides
@@ -236,6 +258,21 @@ type request struct {
 	Path   string
 	After  string
 	Hidden bool
+	// The writing side of files (F3).
+	Names        []string
+	NewName      string
+	DestRoot     string
+	DestPath     string
+	Replace      bool
+	Permanent    bool
+	Size         int
+	Target       string
+	Mode         int
+	Recursive    bool
+	BaseSize     int
+	BaseMTime    int
+	Expect       int
+	TrashPercent int
 	// Name: system.hostname_set, and the operations of storage that mount.
 	Name string
 	// The operations of storage: the id of a volume or an array, the ids of
@@ -246,6 +283,11 @@ type request struct {
 	Level  string
 	Tool   string
 	Erase  bool
+	// shares.add: what a person types about a share; Name and Password too.
+	Kind  string
+	Host  string
+	Share string
+	User  string
 }
 
 // readRequest reads one newline-terminated request of at most maxRequestBytes
@@ -404,7 +446,7 @@ func decodeRequest(line []byte) (request, error) {
 	for _, f := range []struct {
 		key string
 		dst *string
-	}{{"root", &r.Root}, {"path", &r.Path}, {"after", &r.After}} {
+	}{{"root", &r.Root}, {"path", &r.Path}, {"after", &r.After}, {"dest_root", &r.DestRoot}, {"dest_path", &r.DestPath}, {"new_name", &r.NewName}, {"target", &r.Target}} {
 		if raw, has := m[f.key]; has {
 			var s *string
 			if json.Unmarshal(raw, &s) != nil || s == nil {
@@ -423,7 +465,7 @@ func decodeRequest(line []byte) (request, error) {
 	for _, f := range []struct {
 		key string
 		dst *bool
-	}{{"hidden", &r.Hidden}, {"erase", &r.Erase}} {
+	}{{"hidden", &r.Hidden}, {"erase", &r.Erase}, {"replace", &r.Replace}, {"permanent", &r.Permanent}, {"recursive", &r.Recursive}} {
 		if raw, has := m[f.key]; has {
 			var h *bool
 			if json.Unmarshal(raw, &h) != nil || h == nil {
@@ -448,6 +490,38 @@ func decodeRequest(line []byte) (request, error) {
 			*f.dst = *s
 		}
 	}
+	// The forms are checked by the operation, which names what is wrong.
+	for _, f := range []struct {
+		key string
+		dst *string
+	}{{"kind", &r.Kind}, {"host", &r.Host}, {"share", &r.Share}, {"user", &r.User}} {
+		if raw, has := m[f.key]; has {
+			var s *string
+			if json.Unmarshal(raw, &s) != nil || s == nil || len(*s) > 1024 {
+				return request{}, errMalformed
+			}
+			*f.dst = *s
+		}
+	}
+	if raw, has := m["names"]; has {
+		if json.Unmarshal(raw, &r.Names) != nil || len(r.Names) < 1 || len(r.Names) > maxChangeNames {
+			return request{}, errMalformed
+		}
+	}
+	for _, f := range []struct {
+		key  string
+		dst  *int
+		most int
+	}{{"expect", &r.Expect, 10_000}, {"trash_percent", &r.TrashPercent, 20}, {"size", &r.Size, 1 << 30},
+		{"mode", &r.Mode, 0o777}, {"base_size", &r.BaseSize, 1 << 20}, {"base_mtime", &r.BaseMTime, 1 << 40}} {
+		if raw, has := m[f.key]; has {
+			var n *int
+			if json.Unmarshal(raw, &n) != nil || n == nil || *n < 0 || *n > f.most {
+				return request{}, errMalformed
+			}
+			*f.dst = *n
+		}
+	}
 	if raw, has := m["drives"]; has {
 		least, most := 1, 1
 		if *op == opStorageArrayCreate {
@@ -468,7 +542,7 @@ func decodeRequest(line []byte) (request, error) {
 	}{{"password", &r.Password}, {"new_password", &r.NewPassword}} {
 		if raw, has := m[f.key]; has {
 			var s *string
-			if json.Unmarshal(raw, &s) != nil || s == nil || len(*s) < 1 || len(*s) > maxPassword {
+			if json.Unmarshal(raw, &s) != nil || s == nil || len(*s) < 1 && !(*op == opSharesAdd && f.key == "password") || len(*s) > maxPassword {
 				return request{}, errMalformed
 			}
 			*f.dst = *s
@@ -508,7 +582,9 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 		case "v", "op", "unit", "correlation_id", "grant", "password", "new_password",
 			"plugin", "capabilities", "action", "preflight", "plan", "operation",
 			"root", "path", "after", "hidden", "name",
-			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "deploy":
+			"names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent", "size", "target", "mode", "recursive", "base_size", "base_mtime",
+			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "deploy",
+			"kind", "host", "share", "user":
 		default:
 			return nil, errMalformed
 		}
@@ -657,6 +733,13 @@ const (
 	codeArrayUnsupported      code = "array_unsupported"
 	codeArrayTooSmall         code = "array_too_small" // the new drive is smaller than the array
 	codeStorageFailed         code = "storage_failed"  // a step did not work
+	// Network shares (ADR 0020).
+	codeShareHost        code = "share_host_not_allowed" // not an address of a private network
+	codeShareUnreachable code = "share_unreachable"      // nothing answers on the port
+	codeShareMountFailed code = "share_mount_failed"     // wrong name of the share, user or password
+	codeShareToolMissing code = "share_tool_missing"
+	codeShareUnknown     code = "share_unknown"
+	codeShareFailed      code = "share_failed"
 )
 
 // allCodes is every code the broker can answer.
@@ -680,6 +763,7 @@ var allCodes = []code{
 	codeFilesReadFailed, codeFilesClientGone,
 	codeHostnameInvalid, codeHostnamePending, codeHostnameUnsupported, codeHostnameFailed,
 	codeDriveUnknown, codeDriveChanged, codeDriveSystem, codeDriveBusy, codeDriveNotEmpty, codeDriveTooSmall, codeNameInvalid, codeNameTaken, codeFilesystemUnsupported, codeVolumeInUse, codeArrayUnsupported, codeArrayTooSmall, codeStorageFailed,
+	codeShareHost, codeShareUnreachable, codeShareMountFailed, codeShareToolMissing, codeShareUnknown, codeShareFailed,
 }
 
 // answer is the reply to every request except status. State is a word of the
@@ -721,6 +805,8 @@ type answer struct {
 	Health  *[]storageHealth `json:"health,omitempty"`
 	// Set by a successful containers.list only.
 	Containers *containerList `json:"containers,omitempty"`
+	// Set by a successful shares.list only.
+	Shares *[]shareEntry `json:"shares,omitempty"`
 	// ran is not part of the answer: systemctl was asked to do a job, so the
 	// record keeps a line of its own whatever the code.
 	ran bool

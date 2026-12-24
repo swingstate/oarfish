@@ -23,6 +23,12 @@ type FilesSource interface {
 	View(ctx context.Context, q files.Request, cid string) (*files.Stream, *files.Refusal)
 	Prepare(ctx context.Context, owner any, q files.Request, cid string) (string, *files.Refusal)
 	Claim(owner any, ticket string) (*files.Stream, bool)
+	PrepareUpload(ctx context.Context, owner any, q files.ChangeRequest, grant, cid string) (string, *files.Refusal)
+	ClaimUpload(owner any, ticket string) (*files.Upload, bool)
+	// The writing side (F3).
+	BeginChange(ctx context.Context, owner any, op brokerclient.FilesOp, q files.ChangeRequest, grant, cid string) (*files.Change, *files.Refusal)
+	CurrentChange(owner any, id string) (*files.Change, bool)
+	CancelChange(owner any, id string) bool
 }
 
 // WithFiles enables the routes of /api/v1/files (ADR 0017, F2).
@@ -95,7 +101,7 @@ func (a *filesAPI) list(w http.ResponseWriter, r *http.Request, s *auth.Session)
 		After  string `json:"after"`
 		Hidden bool   `json:"hidden"`
 	}
-	if a.missing(w, r) || !decodePluginBody(w, r, &body, maxFilesBody) {
+	if a.missing(w, r) || !decodePluginBody(w, r, &body, maxFilesBody) || a.shareDown(w, r, body.Root, body.Path) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), filesDeadline)
@@ -122,7 +128,7 @@ type place struct {
 // view answers POST /api/v1/files/view: the text as it is in the file.
 func (a *filesAPI) view(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 	var body place
-	if a.missing(w, r) || !decodePluginBody(w, r, &body, maxFilesBody) {
+	if a.missing(w, r) || !decodePluginBody(w, r, &body, maxFilesBody) || a.shareDown(w, r, body.Root, body.Path) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), filesDeadline)
@@ -143,7 +149,7 @@ func (a *filesAPI) view(w http.ResponseWriter, r *http.Request, s *auth.Session)
 // lets the browser fetch it itself, so that the page never holds it.
 func (a *filesAPI) prepare(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 	var body place
-	if a.missing(w, r) || !decodePluginBody(w, r, &body, maxFilesBody) {
+	if a.missing(w, r) || !decodePluginBody(w, r, &body, maxFilesBody) || a.shareDown(w, r, body.Root, body.Path) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), filesDeadline)

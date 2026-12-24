@@ -655,15 +655,15 @@ func TestJournalLine(t *testing.T) {
 func TestStatus(t *testing.T) {
 	tb := newTestBroker(t, &fakeSys{})
 	out := string(tb.respond(Caller{UID: testUID}, []byte(`{"v":1,"op":"status","correlation_id":"`+testCID+`"}`)))
-	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-6","power_requested":false,"busy":false,"catalogue_version":14,` +
+	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-6","power_requested":false,"busy":false,"catalogue_version":15,` +
 		`"operations":["worker.probe","host.probe","host.ledger","plugin.list","plugin.install","plugin.grant","plugin.revoke","plugin.activate",` +
 		`"plugin.deactivate","plugin.remove","plugin.purge","plugin.run","plugin.stop","plugin.stop_all","tailscale.status","tailscale.use",` +
 		`"tailscale.plan","tailscale.install","tailscale.remove","op.status",` +
 		`"tailscale.login_start","tailscale.up","tailscale.down","tailscale.logout",` +
-		`"tailscale.adopt","tailscale.purge","tailscale.shields_down","tailscale.shields_up","files.roots","files.list","files.view","files.read",` +
+		`"tailscale.adopt","tailscale.purge","tailscale.shields_down","tailscale.shields_up","files.roots","files.list","files.view","files.read","files.mkdir","files.rename","files.move","files.copy","files.delete","files.count","files.trash_list","files.restore","files.trash_empty","files.upload","files.save","files.symlink","files.chmod","files.pack","files.unpack",` +
 		`"system.hostname_set","system.hostname_revert","system.hostname_confirm",` +
 		`"storage.drives","storage.health","storage.mount","storage.unmount","storage.format","storage.array_create","storage.array_add",` +
-		`"storage.array_remove","storage.tool_install","containers.engine_plan","containers.engine_install","containers.engine_remove","containers.memory_switch_on","containers.list","containers.start","containers.stop","containers.restart","containers.engine_use","containers.deploy","containers.remove"],"plugins_disabled":false}` + "\n"
+		`"storage.array_remove","storage.tool_install","shares.list","shares.add","shares.remove","shares.mount","shares.unmount","containers.engine_plan","containers.engine_install","containers.engine_remove","containers.memory_switch_on","containers.list","containers.start","containers.stop","containers.restart","containers.engine_use","containers.deploy","containers.remove"],"plugins_disabled":false}` + "\n"
 	if out != want {
 		t.Fatalf("status = %s, want %s", out, want)
 	}
@@ -820,6 +820,13 @@ func TestEveryCodeIsReached(t *testing.T) {
 		note(sr.ask(t, sr.line(opStorageMount, `"id":"`+idOf("sdb1")+`","name":"daten"`)))
 		note(answer{Code: sr.settle(t).Result})
 	}
+	// Network shares (ADR 0020): as for storage.
+	for _, c := range shareRefusals {
+		sr := shareRig(t)
+		sr.refusal = string(c)
+		note(sr.ask(t, addShare("nas", "smb", "nas.lan", "media", "anna", "secret")))
+	}
+	note(shareRig(t).ask(t, shareByID(opSharesMount, strings.Repeat("a", 32)))) // share_unknown
 	for _, c := range allCodes {
 		if !reached[c] {
 			t.Errorf("code %s is not reached", c)

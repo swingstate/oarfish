@@ -24,28 +24,31 @@ type config struct {
 	metrics *metricsConfig
 	// streamsDone is closed when the server shuts down, so that open event
 	// streams end and Shutdown does not wait for them.
-	streamsDone  <-chan struct{}
-	auth         *auth.Manager
-	audit        *audit.Log
-	allowedHosts []string
-	updater      UpdateService
-	services     ServiceControl
-	usage        UsageReader
-	power        *PowerConfig
-	admin        AdminMode
-	lan          func() LANStatus
-	lanInfo      func() LANInfo
-	tailnetInfo  func(*http.Request) TailnetInfo
-	deviceName   *DeviceName
-	nameUpdates  HostnameUpdates
-	about        *AboutConfig
-	settings     SettingsControl
-	plugins      PluginHost
-	objects      HostObjects
-	appPlace     AppPlace
-	files        FilesSource
-	storage      *StorageManager
-	views        *viewCounter
+	streamsDone   <-chan struct{}
+	auth          *auth.Manager
+	audit         *audit.Log
+	allowedHosts  []string
+	updater       UpdateService
+	services      ServiceControl
+	usage         UsageReader
+	power         *PowerConfig
+	admin         AdminMode
+	lan           func() LANStatus
+	lanInfo       func() LANInfo
+	tailnetInfo   func(*http.Request) TailnetInfo
+	deviceName    *DeviceName
+	nameUpdates   HostnameUpdates
+	about         *AboutConfig
+	settings      SettingsControl
+	plugins       PluginHost
+	objects       HostObjects
+	appPlace      AppPlace
+	files         FilesSource
+	filesTrash    func() int
+	filesTrashSet func(int) error
+	shares        *Shares
+	storage       *StorageManager
+	views         *viewCounter
 	// operationPoll overrides how often a package operation is followed; tests
 	// use a short one.
 	operationPoll time.Duration

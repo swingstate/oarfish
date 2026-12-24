@@ -56,7 +56,7 @@ Serves D-C75 item 2, ORB-SEC-002, -006, -012, ORB-NFR-009.
 - **Where.** Only inside the four roots, never across the mount rule, never in a blocked or hidden place. Source and target are each a root id and a relative path under the rules of F-3.
 - **How.** Create only with "must not exist" and without following a link; rename and move inside one file system atomically and never over an existing entry; a move to another file system is a copy and then a delete; nothing is overwritten without a second confirmation that names the entry; an upload is written under a temporary name in the target directory and renamed at the end, with a check of free space before it (**Proposal:** 1 GiB at most, and 256 MiB stay free). New files get mode 0644 and new folders 0755; a copy keeps the mode without the set-user-id and set-group-id bits. A recursive copy or delete counts the entries first, shows the number in its dialog and stops at 10,000 (**Proposal**).
 - **Proof.** Level "Change" of ADR 0014 S2: the administration mode and one dialog that says what happens. Delete and overwrite name the number of entries. One write operation at a time; a long one runs like a package operation with a status that the page follows.
-- **Audit.** One entry per write operation: the action (`files_created`, `files_renamed`, `files_moved`, `files_copied`, `files_deleted`, `files_uploaded`), `files/<root id>`, the result, the count. Whether a name is recorded is question 5; for a delete the case for a record of what was removed is stronger than for a read.
+- **Audit.** One entry per write operation: the action (`files_created`, `files_renamed`, `files_moved`, `files_copied`, `files_deleted`, `files_restored`, `files_uploaded`), `files/<root id>`, the result, the count. Whether a name is recorded is question 5; for a delete the case for a record of what was removed is stronger than for a read.
 
 **New threats.**
 
@@ -741,7 +741,7 @@ Without the administration mode the page offers one more entry, "Ändern freisch
 
 ### A3.8 Audit
 
-One entry per write operation: `files_created`, `files_renamed`, `files_moved`, `files_copied`, `files_deleted`, `files_uploaded`, `files_cancelled`, target `files/<root id>`, result, count, bytes. No name and no path (A1, question 5). The broker's record is written at once for every write operation, not summarised per minute like reads (F-9): each is a change.
+One entry per write operation: `files_created`, `files_renamed`, `files_moved`, `files_copied`, `files_deleted`, `files_restored`, `files_uploaded`, `files_cancelled`, target `files/<root id>`, result, count, bytes. No name and no path (A1, question 5). The broker's record is written at once for every write operation, not summarised per minute like reads (F-9): each is a change.
 
 ### A3.9 Threats (additions to R1.4)
 
@@ -828,3 +828,27 @@ Run with a throwaway program (not in the repository) in a transient unit with th
 **Finding that changes the unit.** With `NoNewPrivileges=yes` set explicitly **and** a `SystemCallFilter=` in the same unit, systemd 257 and 259 started the process **without `CAP_SETUID`** in its effective set, so `setuid` failed (`CapEff` 0x44 instead of 0xc4). Without the explicit `NoNewPrivileges=` line the capability stays, and the filter alone is fine. **The class `files-write` therefore does not set `NoNewPrivileges=` in the unit; the worker sets `PR_SET_NO_NEW_PRIVS` itself right after the change of user** (checked: `NoNewPrivs: 1` afterwards). The unit test of the order in TF17 includes this.
 
 **Still open for the spike F3.1:** `renameat2`, `fchmodat` and the filter; the owner rule on a drive formatted by ST2 and on an exFAT stick (A3-4); upload through TLS and memory; 10,000 small files in a copy and a delete with timing; the real worker with the `files-write` unit.
+
+### A3.16 As built, and test on hardware (class T, both cards, 2026-12-24)
+
+Where the build differs from the text above or fills a gap in it:
+
+- **Rights.** The dialog shows what shall apply, not the current bits (listings carry no mode). With "auch in Unterordnern" a file below keeps its right to run only where the new bits also have it; none is added. Hidden, blocked and secret entries are skipped and counted.
+- **Editor.** `files.save` is an operation of its own beside `files.upload`. The previous version goes to the trash as a second name before the new one takes its place, so the name is never missing; with the trash off or full the file is saved without it. A file with mixed line endings is not edited. A new file is an upload of nothing.
+- **Links.** The target is at most 1024 bytes, so that the request stays below 4 KiB.
+- **Archives.** Pack leaves out hidden and secret entries, links and special files. The ratio of 100 to 1 allows 16 MiB more, so that a small archive of compressible files opens.
+- **Trash list.** At most 200 entries are shown, the newest first.
+
+Tested with the worker in a transient unit with the properties of the class, not through an installed Oarfish: every operation including link, rights, save, pack and unpack of 200 MiB (zip and tar.gz, content equal) and an upload of 300 MiB. Pack and unpack of 200 MiB took about 21 s each on the Raspberry Pi Zero 2 W and 5 to 6 s on the Raspberry Pi 5. **Not tested:** the broker, the service and the page on hardware; upload through TLS and a browser; an upload of 1 GiB.
+
+### A3.17 After the first review (2026-12-24)
+
+- **A folder with a mount below it is not renamed,** as it is not moved or deleted.
+- **The limits of A3.3 hold during a copy,** not only in the count before it. Left out entries count towards the limit of entries.
+- **Where the trash is.** The highest folder above the entries, below the root, on the same mount and of the same owner: the home directory, the top of a drive, or a user's own folder on either. A restore goes only below that folder. This changes "top of the mount" of A3.5 for a drive under `/media/<user>/`, whose first folder belongs to root.
+- **The delete dialog says** that old entries of the trash may be removed to make room (A3.5).
+- **A folder goes with everything in it,** hidden entries and secret names too: A3.4 rules the chosen entry. Pack and unpack leave them out.
+- **Leftovers.** A temporary name of a change that was killed is removed by the next copy, upload, pack or unpack in that folder. One change runs at a time, and a temporary name never holds the only copy of anything.
+- **The count runs as the owner** of the folder where that is not root.
+- **Record.** The broker writes that an operation was started; how it ended is recorded by the service. If the service stops in the middle, the end is missing.
+- **Accepted as it is:** `files.count` belongs to the class of the changes and takes its one place for the time of the count.
