@@ -68,7 +68,9 @@
   };
   const phase = $derived(fmt(phaseKeys[step?.phase ?? ''] ?? 'pkgPhaseStart', { object: name }));
 
-  const errorText = (code: string): string => (has('hostErr.' + code) ? fmt('hostErr.' + code, { object: name }) : t[pluginErrorKey(code)]);
+  // A code with no sentence of its own is named, so that it can be reported.
+  const errorText = (code: string): string =>
+    has('hostErr.' + code) ? fmt('hostErr.' + code, { object: name }) : pluginErrorKey(code) === 'plgErrUnknown' ? `${t.plgErrUnknown} (${code})` : t[pluginErrorKey(code)];
   const megabytes = (bytes: number): number => Math.round(bytes / 1e5) / 10;
 
   /** What the installation does, one fact per row (ADR 0016 T2, T5, T8; specification 7.3). */
