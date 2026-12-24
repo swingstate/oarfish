@@ -1003,6 +1003,28 @@ The broker runs `/usr/bin/systemd-run` for the class `containers` with the vecto
 containers
 ```
 
+The class `containers-deploy` ([ADR 0019](0019-containers-plugin.md) A8) is the class `containers` with the time and memory of a download.
+
+```worker-argv containers-deploy
+--unit=oarfish-op-containers-deploy.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0022
+--property=CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_SYS_PTRACE
+--property=AmbientCapabilities=
+--property=SystemCallArchitectures=native
+--property=TasksMax=256
+--property=MemoryMax=512M
+--property=RuntimeMaxSec=900
+--
+/opt/oarfish/components/active/oarfish-worker
+containers-deploy
+```
+
 The class `containers-root` ([ADR 0019](0019-containers-plugin.md) A6) is as strict as `tailscale`: no network but the local socket of Docker, no capabilities.
 
 ```worker-argv containers-root

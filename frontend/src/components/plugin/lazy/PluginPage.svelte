@@ -21,18 +21,20 @@
 
 <div class="page">
   <PageHeader title={pluginName(plugin)} />
-  <p class="back"><a href="#/plugins">{t.plgBackToList}</a></p>
-  <p class="secondary">{fmt('plgFrameLine', { name: pluginName(plugin) })}</p>
-  {#key `${view} ${generation}`}
-    <Part {plugin} query={{ id: plugin.id, point: 'page', view }} level={2} />
-  {/key}
-  {#if hasHost}
-    <HostPackage {plugin} onchanged={() => (generation += 1)} />
-  {/if}
-  {#if plugin.id === 'containers' && plugin.state === 'active'}
-    {#key generation}
-      <PluginContainers {plugin} />
+  {#snippet parts()}
+    {#key `${view} ${generation}`}
+      <Part {plugin} query={{ id: plugin.id, point: 'page', view }} level={2} />
     {/key}
+    {#if hasHost}
+      <HostPackage {plugin} onchanged={() => (generation += 1)} />
+    {/if}
+  {/snippet}
+  {#if plugin.id === 'containers' && (plugin.state === 'active' || plugin.state === 'needs_approval')}
+    <PluginContainers {plugin} {generation} settings={parts} />
+  {:else}
+    <p class="back"><a href="#/plugins">{t.plgBackToList}</a></p>
+    <p class="secondary">{fmt('plgFrameLine', { name: pluginName(plugin) })}</p>
+    {@render parts()}
   {/if}
 </div>
 

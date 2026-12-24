@@ -158,7 +158,7 @@ describe('extension points (contract 2, table C-6)', () => {
     expect(await screen.findByText('Raspberry Pi Zero 2 W Rev 1.0')).toBeTruthy();
     expect(await screen.findByText(t.plgPartError)).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: t.deviceTitle })).toBeTruthy();
-    expect(screen.getByRole('region', { name: t.hostHeading })).toBeTruthy();
+    expect(screen.getByRole('region', { name: t.diagHeading })).toBeTruthy();
   });
 });
 

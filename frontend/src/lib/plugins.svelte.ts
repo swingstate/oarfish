@@ -213,6 +213,17 @@ function shownPlugins(): PluginEntry[] {
   return (overview?.plugins ?? []).filter((p) => p.state === 'active' || p.state === 'failed').toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+/**
+ * The page Apps: the containers plugin's page. It stays while a new capability
+ * of an update waits for approval; the plugin then runs with the granted ones.
+ */
+export function appsPage(): { plugin: PluginEntry; c: Contribution } | undefined {
+  if (overview?.system === 'disabled') return undefined;
+  const plugin = overview?.plugins.find((p) => p.id === 'containers' && (p.state === 'active' || p.state === 'needs_approval'));
+  const c = plugin?.contributions.find((x) => x.point === 'page' && x.view !== undefined);
+  return plugin && c ? { plugin, c } : undefined;
+}
+
 /** The contributions of one point of the shown plugins, with their plugin, in plugin id order. */
 export function contributions(point: string, match: (c: Contribution) => boolean = () => true): { plugin: PluginEntry; c: Contribution }[] {
   const out: { plugin: PluginEntry; c: Contribution }[] = [];
@@ -402,6 +413,9 @@ export interface Container {
   name: string;
   image: string;
   state: string;
+  /** Set for an app Oarfish set up. */
+  template?: string;
+  port?: number;
 }
 
 export interface EngineContainers {
@@ -416,6 +430,8 @@ export interface EngineContainers {
 }
 
 export interface ContainerList {
+  /** Apps may be added and removed. */
+  deploy?: boolean;
   engines: EngineContainers[];
   /** The person may start and stop what is listed. */
   control: boolean;
@@ -432,7 +448,7 @@ export async function fetchContainers(id: string, fetchFn: typeof fetch = fetch)
     : { ok: false, code: 'shape', retryAfter: null };
 }
 
-async function postContainers(body: Record<string, string>, fetchFn: typeof fetch): Promise<Fetched<true>> {
+async function postContainers(body: Record<string, string | number>, fetchFn: typeof fetch): Promise<Fetched<true>> {
   const r = await postJSON('/api/v1/plugins/containers', body, fetchFn, 60000);
   return r.ok ? { ok: true, value: true } : r;
 }
@@ -440,6 +456,18 @@ async function postContainers(body: Record<string, string>, fetchFn: typeof fetc
 /** Starts, stops or restarts a container; it needs the administration mode. */
 export function sendContainerStep(id: string, engine: string, container: string, step: ContainerStep, fetchFn: typeof fetch = fetch): Promise<Fetched<true>> {
   return postContainers({ id, engine, container, step }, fetchFn);
+}
+
+/** Removes an app Oarfish set up; it needs the administration mode. */
+export function removeApp(id: string, container: string, fetchFn: typeof fetch = fetch): Promise<Fetched<true>> {
+  return postContainers({ id, engine: 'podman', container, step: 'remove' }, fetchFn);
+}
+
+/** Adds an app from a template; the value names the operation that runs. */
+export async function deployApp(id: string, template: string, port: number, fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
+  const r = await postJSON('/api/v1/plugins/containers', { id, engine: 'podman', step: 'deploy', template, port }, fetchFn, 60000);
+  if (!r.ok) return r;
+  return isObj(r.body) && typeof r.body.operation === 'string' ? { ok: true, value: r.body.operation } : { ok: false, code: 'shape', retryAfter: null };
 }
 
 /** Confirms the use of a Docker that was there before Oarfish. */

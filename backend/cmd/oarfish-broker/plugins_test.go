@@ -120,7 +120,7 @@ func TestPluginTableFileEqualsCode(t *testing.T) {
 // capabilities of its own package and one host for a link; that of containers
 // the two of the engine Podman and the read of its domain.
 func TestPluginTableForm(t *testing.T) {
-	if len(pluginTable) != 3 || pluginTable[2].ID != "containers" || !slices.Equal(pluginTable[2].Ceiling, []string{"host.read:containers", "package.install:podman", "package.remove:podman", "container.read", "container.control"}) || pluginTable[0].ID != "probe" || !slices.Equal(pluginTable[0].Ceiling, []string{"system.read"}) || pluginTable[0].Sandbox != sandboxNone ||
+	if len(pluginTable) != 3 || pluginTable[2].ID != "containers" || !slices.Equal(pluginTable[2].Ceiling, []string{"host.read:containers", "package.install:podman", "package.remove:podman", "container.read", "container.control", "container.deploy"}) || pluginTable[0].ID != "probe" || !slices.Equal(pluginTable[0].Ceiling, []string{"system.read"}) || pluginTable[0].Sandbox != sandboxNone ||
 		pluginTable[1].ID != "tailscale" || !slices.Equal(pluginTable[1].Ceiling, []string{"host.read:network", "tailscale.read", "tailscale.control", "package.install:tailscale", "package.remove:tailscale"}) || pluginTable[1].Sandbox != sandboxNone ||
 		len(pluginTable[0].LinkHosts) != 0 || !slices.Equal(pluginTable[1].LinkHosts, []string{"login.tailscale.com"}) {
 		t.Fatalf("table %+v", pluginTable)
@@ -134,7 +134,7 @@ func TestPluginTableForm(t *testing.T) {
 				t.Errorf("%s: capability %q", p.ID, c)
 			}
 			for _, never := range []string{"package.", "container.", "ai.", "files.", "admin.", "system.power", "os.", "network.routes.write", "plugin.", "host.diagnostic"} {
-				if strings.HasPrefix(c, never) && c != capPackageInstall && c != capPackageRemove && c != capPackageInstallPodman && c != capPackageRemovePodman && c != capContainerRead && c != capContainerControl {
+				if strings.HasPrefix(c, never) && c != capPackageInstall && c != capPackageRemove && c != capPackageInstallPodman && c != capPackageRemovePodman && c != capContainerRead && c != capContainerControl && c != capContainerDeploy {
 					t.Errorf("%s: capability %q is not for a plugin of G8", p.ID, c)
 				}
 			}

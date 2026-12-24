@@ -14,7 +14,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-// The page Hardware reads /api/v1/device, the live values, and in its Host card /api/v1/host.
+// The page Hardware reads /api/v1/device, the live values, and in its Diagnose card /api/v1/host.
 function stubDevice(body: unknown, status = 200) {
   const fetchFn = vi.fn().mockImplementation((url: string) =>
     Promise.resolve(
@@ -114,7 +114,7 @@ describe('Gerät page', () => {
     render(Device);
     await screen.findByText('Synthetic Board A1');
 
-    const items = document.querySelectorAll('.capabilities li');
+    const items = document.querySelectorAll('.checks li');
     expect(items.length).toBe(genericArm64.capabilities.length);
     const journald = Array.from(items).find((li) => li.textContent?.includes(t['capability.journald']))!;
     expect(journald.getAttribute('data-available')).toBe('false');
@@ -125,7 +125,7 @@ describe('Gerät page', () => {
     const details = journald.closest('details')!;
     expect(details.open).toBe(false);
     const available = genericArm64.capabilities.filter((c) => c.available).length;
-    expect(details.querySelector('summary')!.textContent).toContain(fmt('capCount', { available, total: genericArm64.capabilities.length }));
+    expect(details.querySelector('summary')!.textContent).toContain(fmt('diagChecks', { available, total: genericArm64.capabilities.length }));
   });
 
   it('shows Generic Mode with a clear notice, unknown values, and no board-specific action', async () => {

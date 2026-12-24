@@ -6,6 +6,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"regexp"
 	"slices"
@@ -18,10 +19,18 @@ const (
 	opContainersStop    = "containers.stop"
 	opContainersRestart = "containers.restart"
 
+	// A template is deployed by a class with time for a download; the answer
+	// is accepted and op.status follows it. Only what Oarfish deployed is
+	// removed (ADR 0019 A8).
+	opContainersDeploy = "containers.deploy"
+	opContainersRemove = "containers.remove"
+
 	opContainersUse = "containers.engine_use"
 
 	classContainers     = "containers"
 	classContainersRoot = "containers-root"
+	// classContainersDeploy is the class containers with time for a download.
+	classContainersDeploy = "containers-deploy"
 
 	// dockerRef is the ref of Docker in the software table and the ledger,
 	// dockerProgram the program the root class runs.
@@ -30,6 +39,7 @@ const (
 
 	capContainerRead    = "container.read"
 	capContainerControl = "container.control"
+	capContainerDeploy  = "container.deploy"
 
 	containersPerMinute = 20
 	// stepsPerContainer: at most this many steps a minute on one container.
@@ -44,15 +54,52 @@ const (
 	codeEngineOutput  code = "engine_output_invalid"
 	codeEngineFailed  code = "engine_cli_failed"
 	codeContainerGone code = "container_gone"
+	codeNoMemoryLimit code = "memory_limit_unavailable"
+	codeImageDownload code = "image_download_failed"
 )
 
 // containersRefusals are the refusals a worker may give for these operations.
 var containersRefusals = []code{codeEngineMissing, codeEngineOutput, codeEngineFailed, codeContainerGone, codeHostChanged}
 
+// deployRefusals are the further refusals of a deploy.
+var deployRefusals = []code{codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload}
+
+// The closed lists of a choice; the worker holds the same ones and the
+// templates themselves.
+var (
+	deployTemplates = []string{"excalidraw"}
+	deployLogMB     = []int{1, 5, 10, 50}
+	deployMinFreeGB = []int{1, 2, 5, 10}
+)
+
+const (
+	firstDeployPort = 8080
+	lastDeployPort  = 8099
+)
+
+// deployChoice is what a person chose.
+type deployChoice struct {
+	Template  string `json:"template"`
+	Port      int    `json:"port"`
+	LogMB     int    `json:"log_mb"`
+	MinFreeGB int    `json:"min_free_gb"`
+}
+
+// decodeDeploy takes exactly the four members with values of the lists.
+func decodeDeploy(raw []byte) (*deployChoice, bool) {
+	m, err := strictMembers(raw, []string{"template", "port", "log_mb", "min_free_gb"})
+	var c deployChoice
+	if err != nil || len(m) != 4 || json.Unmarshal(raw, &c) != nil {
+		return nil, false
+	}
+	return &c, slices.Contains(deployTemplates, c.Template) && c.Port >= firstDeployPort && c.Port <= lastDeployPort &&
+		slices.Contains(deployLogMB, c.LogMB) && slices.Contains(deployMinFreeGB, c.MinFreeGB)
+}
+
 var reContainerID = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 func isContainersOp(op string) bool {
-	return op == opContainersList || op == opContainersUse || isLifecycleOp(op)
+	return op == opContainersList || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isLifecycleOp(op)
 }
 
 // containerEngines is the closed list of engines of the containers operations.
@@ -77,6 +124,9 @@ type containerRow struct {
 	Name  string `json:"name"`
 	Image string `json:"image"`
 	State string `json:"state"`
+	// Template and Port: set for a container Oarfish deployed.
+	Template string `json:"template,omitempty"`
+	Port     int    `json:"port,omitempty"`
 }
 
 type containerList struct {
@@ -91,7 +141,8 @@ func (l *containerList) valid() bool {
 		return false
 	}
 	for _, r := range l.Rows {
-		if !reContainerID.MatchString(r.ID) || !slices.Contains(containerStates, r.State) || len(r.Name) > 4*64 || len(r.Image) > 4*200 {
+		if !reContainerID.MatchString(r.ID) || !slices.Contains(containerStates, r.State) || len(r.Name) > 4*64 || len(r.Image) > 4*200 ||
+			r.Template != "" && !slices.Contains(deployTemplates, r.Template) || r.Port != 0 && (r.Template == "" || r.Port < firstDeployPort || r.Port > lastDeployPort) {
 			return false
 		}
 	}
@@ -107,8 +158,12 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	if req.Op == opContainersUse && req.Engine != dockerRef {
 		return answer{Code: codeBadRequest}
 	}
+	// A template goes into Podman only, and only from there is one removed.
+	if (req.Op == opContainersDeploy || req.Op == opContainersRemove) && req.Engine != podmanRef {
+		return answer{Code: codeBadRequest}
+	}
 	// changes: the operations that write the record and need a grant.
-	changes := isLifecycleOp(req.Op) || req.Op == opContainersUse
+	changes := isLifecycleOp(req.Op) || req.Op == opContainersUse || req.Op == opContainersDeploy || req.Op == opContainersRemove
 	done := func(a answer) answer {
 		if changes {
 			b.recordWorker(req, target, a.Code)
@@ -121,6 +176,9 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	var proof func() code
 	if changes {
 		capability = capContainerControl
+		if req.Op == opContainersDeploy || req.Op == opContainersRemove {
+			capability = capContainerDeploy
+		}
 		proof = func() code { return b.requireGrant(req) }
 	}
 	held := func() code {
@@ -149,7 +207,7 @@ func (b *broker) containersOp(c Caller, req request) answer {
 		return done(answer{Code: code})
 	}
 	slot, most := req.Op+":"+req.Engine, containersPerMinute
-	if isLifecycleOp(req.Op) {
+	if isLifecycleOp(req.Op) || req.Op == opContainersRemove {
 		slot, most = req.Op+":"+req.Container, stepsPerContainer
 	}
 	if ok, wait := b.takeNamedSlot(slot, most); !ok {
@@ -157,6 +215,14 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	}
 	if b.packageRunning() {
 		return done(answer{Code: codeOSBusy})
+	}
+	if req.Op == opContainersDeploy {
+		a := b.startDeploy(req)
+		if a.Code == codeAccepted {
+			b.recordWorkerStart(req, "worker/"+classContainersDeploy)
+			return a
+		}
+		return done(a)
 	}
 	res, refusal := b.runContainers(req)
 	if refusal != "" {
@@ -208,6 +274,54 @@ func (b *broker) runContainers(req request) (workerResult, code) {
 		refusal = codeResultInvalid
 	}
 	return res, refusal
+}
+
+// startDeploy starts the worker of a deploy and answers accepted: the
+// download takes minutes. It is the operation op.status follows, and nothing
+// else that installs runs beside it.
+func (b *broker) startDeploy(req request) answer {
+	class, ok := lookupClass(classContainersDeploy)
+	if !ok || req.Deploy == nil {
+		return answer{Code: codeInternal}
+	}
+	if !b.takeClass(class.name) {
+		return answer{Code: codeOSBusy}
+	}
+	defer b.releaseClass(class.name)
+	if b.ensureWorkerDirs() != nil {
+		return answer{Code: codeInternal}
+	}
+	b.pruneFiles()
+	if b.packageRunning() || b.storageRunning() {
+		return answer{Code: codeOSBusy}
+	}
+	if running, ok := b.unitRunning(workerUnit(class.name)); !ok {
+		return answer{Code: codeInternal}
+	} else if running {
+		return answer{Code: codeOSBusy}
+	}
+	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Engine: req.Engine, Deploy: req.Deploy}
+	switch err := b.writeRequest(wr); {
+	case errors.Is(err, errExists):
+		return answer{Code: codeBadRequest}
+	case err != nil:
+		return answer{Code: codeInternal}
+	}
+	b.opMu.Lock()
+	defer b.opMu.Unlock()
+	o := packageOperation{Op: req.Op, CID: req.CorrelationID, Plugin: req.Plugin}
+	if err := b.writeOperation(o); err != nil {
+		b.removeRequest(req.CorrelationID)
+		return answer{Code: codeInternal}
+	}
+	r, err := b.systemdRun(class)
+	if err != nil || r.TimedOut || r.Exit != 0 {
+		b.removeRequest(req.CorrelationID)
+		o.Code = string(codeInternal)
+		_ = b.writeOperation(o)
+		return answer{Code: codeInternal}
+	}
+	return answer{Code: codeAccepted}
 }
 
 // applyEngineUse writes the ledger entry of the confirmed use of Docker.

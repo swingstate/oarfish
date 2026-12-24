@@ -14,7 +14,7 @@ import (
 // The version of the catalogue is raised by hand with every change of the
 // table. The worker program has its own constant of the same number and
 // answers it in the probe, so a set whose broker and worker disagree shows.
-const catalogueVersion = 13
+const catalogueVersion = 14
 
 // The classes of workers (S1). One worker per class runs at a time.
 const (
@@ -32,7 +32,7 @@ const classBroker = "broker"
 
 // workerClasses is the closed list of classes, in the order of the ADR.
 var workerClasses = []string{classPackages, classHostRead, classNetRead, classTailscale, classFiles, classTransfer, classHostname,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classContainers, classContainersRoot}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classContainers, classContainersRoot, classContainersDeploy}
 
 // The risk levels and proofs of S2, S3 and S4 as far as the catalogue uses
 // them. L reads, M changes something that can be undone, H is close to root.
@@ -118,6 +118,8 @@ var catalogue = []catalogueOp{
 	{Name: opContainersStop, Version: 1, Class: classContainers, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opContainersRestart, Version: 1, Class: classContainers, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opContainersUse, Version: 1, Class: classContainersRoot, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opContainersDeploy, Version: 1, Class: classContainersDeploy, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opContainersRemove, Version: 1, Class: classContainers, Risk: riskMedium, Proof: proofAdmin},
 }
 
 // catalogueNames is the list of operation names that status answers.

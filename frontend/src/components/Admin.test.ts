@@ -73,10 +73,10 @@ describe('the header state', () => {
     adoptAdmin({ open: true, remaining_seconds: 720 });
     render(AdminBar);
     expect(text(byTestId('adm-left'))).toBe(fmt('adminHeader', { min: 12 }));
-    expect(text(byTestId('adm-left'))).toBe('Administrationsmodus, noch 12 Min.');
+    expect(text(byTestId('adm-left'))).toBe('Admin · 12 Min.');
     expect(byTestId('adm-bar').getAttribute('aria-label')).toBe(t.adminBarLabel);
     await flush(60_000 * 2 + 1000);
-    expect(text(byTestId('adm-left'))).toBe('Administrationsmodus, noch 10 Min.');
+    expect(text(byTestId('adm-left'))).toBe('Admin · 10 Min.');
     await fireEvent.click(byTestId('adm-end'));
     await flush();
     expect(posts).toEqual(['DELETE /api/v1/admin']);
@@ -88,8 +88,8 @@ describe('the header state', () => {
     setLang('en');
     adoptAdmin({ open: true, remaining_seconds: 300 });
     render(AdminBar);
-    expect(text(byTestId('adm-left'))).toBe('Administration mode, 5 min. left');
-    expect(text(byTestId('adm-end'))).toBe('End administration mode');
+    expect(text(byTestId('adm-left'))).toBe('Admin · 5 min.');
+    expect(byTestId('adm-end').getAttribute('aria-label')).toBe('End administration mode');
   });
 });
 
