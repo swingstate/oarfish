@@ -319,6 +319,7 @@ Profile dürfen keine beliebigen Shellkommandos enthalten. Sie referenzieren aus
 - Betriebssystem- und Kernel-Updates über die GUI, nach Anmeldung, als typisierte privilegierte Operation mit Plan, Bestätigung, Ergebnisprüfung und Rollback-Hinweis.
 - Plugin Manager mit versionierten Manifesten und Capability-Freigabe.
 - First-Party-Plugins für Tailscale, Containers und Backup (Oarfish Assist folgt nach dem MVP, D-C143).
+- Apps aus einer signierten App-Liste, die ohne Oarfish-Release aktualisiert wird, mit einem Prüfzeichen je App, Hardware und Betriebssystem; dazu eigene Container aus frei gewählten Images, auch mit Anmeldung bei einer Registry (6.9, D-C147).
 - GitHub-Actions-CI und Linux-ARM64-Release-Builds.
 - Erstinstallation über `install.sh` aus einem GitHub Release.
 - GUI-basierter Self-Update-Prozess mit Signaturprüfung, Healthcheck und Rollback.
@@ -344,6 +345,7 @@ Der Core muss ohne alle Plugins vollständig starten. Tailscale ist weder für I
 - Kubernetes, Swarm, Nomad oder Cluster-Orchestrierung.
 - Öffentlicher Plugin-Marketplace und ungeprüfte Drittplugins.
 - Vollständiger Docker-Compose- und Podman-Quadlet-Editor.
+- Fremde App-Listen (D-C142) sowie eigene Container mit Zugriff auf Systemordner, Geräteanschlüsse, das Netzwerk des Hosts oder erweiterte Rechte (D-C147).
 - Oarfish Assist, mit den Anforderungen aus 6.10 (nach dem MVP, D-C143).
 - Lokale LLM-Inferenz auf dem Zero 2 W.
 - GitHub-Deployment per SSH auf das Zielgerät.
@@ -542,6 +544,12 @@ Die folgenden Anforderungen sind verbindliche Grundlage für Implementierung, Te
 | ORB-CNT-009 | Image-Architektur muss vor Deployment gegen Hostarchitektur geprüft werden. | MUSS | Nicht passendes Image wird blockiert oder klar als emuliert markiert. |
 | ORB-CNT-010 | Docker Compose und Podman Quadlet bleiben getrennte zukünftige Backends. | SOLL | Keine erzwungene 1:1-Konvertierung. |
 | ORB-CNT-011 | Das Plugin darf keine Engine ungefragt installieren. | MUSS | Installation ist eigener, explizit bestätigter Workflow. |
+| ORB-CNT-012 | Die angebotenen Apps stehen in einer App-Liste, die der Eigentümer offline signiert und die Oarfish unabhängig vom Release abholt (ADR 0023 A). | MUSS | Eine neue Liste bringt eine neue App-Version ohne Oarfish-Release; eine gefälschte, beschädigte oder ältere Liste wird abgelehnt; eine Liste kann keine Rechte erweitern und keine laufende App stoppen. |
+| ORB-CNT-013 | Jede App lässt sich einzeln per Knopf aktualisieren und kehrt bei einem Fehler mit ihren Einstellungen zur vorigen Version zurück. | MUSS | Eine absichtlich fehlerhafte Version führt von selbst zur alten Version mit ihren Daten zurück; ohne Platz für die Kopie wird nicht aktualisiert; nichts geschieht ohne Klick. |
+| ORB-CNT-014 | Das Zeichen „Verified“ einer App nennt App-Version, Hardware und Betriebssystem und wird nur nach einem Test auf echter Hardware vergeben; es ist unabhängig von der Supportstufe der Hardware (3.6). | MUSS | Zu jedem Zeichen gibt es eine Nachweisdatei nach ADR 0023 C; auf anderer Hardware steht „Auf dieser Hardware nicht geprüft“. |
+| ORB-CNT-015 | Eigene Container lassen sich aus einem frei gewählten Image anlegen, über eine Maske mit typisierten, geprüften Feldern. Sie sind immer als „Nicht geprüft“ gekennzeichnet. | MUSS | Ein öffentliches Image aus zwei verschiedenen Registries läuft; Architektur und Größe werden vor dem Download geprüft. |
+| ORB-CNT-016 | Eigene Container erhalten nie privilegierten Modus, Host-Netzwerk, Geräte, zusätzliche Capabilities, Engine-Sockets, Ordner des Systems oder anderer Apps oder ganze Laufwerke; vorhandene Ordner auf eingebundenen Laufwerken bekommen sie nur durch Auswahl der Person, standardmäßig nur lesend; sie laufen nie in einer Engine mit Root-Rechten. | MUSS | Für jeden Punkt gibt es einen Test, der die Ablehnung zeigt. |
+| ORB-CNT-017 | Zugangsdaten einer Registry liegen nur in einer Datei, die nur root lesen kann; sie werden nie angezeigt, nie zurückgegeben und nie protokolliert und stehen der Engine nur während Prüfung und Download zur Verfügung. | MUSS | Eine Suche nach einem eindeutigen Test-Token in Audit, Betriebsprotokoll, Journal, Ordner des Engine-Benutzers und Seite findet es nicht. |
 
 ### 6.10 First-Party-Plugin Oarfish Assist
 
@@ -1104,6 +1112,8 @@ Das geschlossene Vokabular steht in ADR 0015 P4 (D-C121); hinzu kommen unter and
 | AT-028 | LAN-Zugriff über HTTPS | Fingerabdruck sichtbar, kein Start ohne TLS bei nicht-lokaler Adresse. |
 | AT-029 | Files | Kein Verlassen der Wurzel, Sperrliste, Symlinks; Ändern nur im Administrationsmodus und nie als root; Papierkorb; Archive ohne Ausbruch; veraltetes Speichern wird abgelehnt (ORB-FIL-006, -007). |
 | AT-031 | Netzwerkfreigaben | Einhängen nur privater Adressen, Kennwort nirgends lesbar, nicht erreichbare Freigabe blockiert nichts, Lesen und Schreiben auf beiden Karten gegen echte SMB- und NFS-Gegenstellen (ORB-FIL-008 bis -010). |
+| AT-032 | App-Liste, App-Update, Prüfzeichen | Neue Liste ohne Release, Ablehnung falscher Listen, Update und Rückkehr mit Daten auf beiden Karten; Nachweisdateien der Apps des MVP. |
+| AT-033 | Eigene Container | Öffentliches und privates Image, Ablehnung aller Punkte von ORB-CNT-016, Test-Token nirgends lesbar, auf beiden Karten. |
 | AT-034 | Zweiter Faktor | Anmeldung mit Code und mit Wiederherstellungscode, kein Code zweimal, Rückweg auf der Hardware, kein Geheimnis in Audit oder Log. |
 | AT-030 | Verlauf (nach dem MVP, D-C101) | Schreiblast und Leerlauf-CPU mit eingeschalteter Hintergrundmessung. |
 
@@ -1179,7 +1189,7 @@ Der Implementierungsagent muss vor jeder Arbeit:
 | G8 | Plugin Runtime | Manifest, Lifecycle, Capability-Modell und Beispielplugin. Capability-Prüfung im Broker (ORB-SEC-003). Host-Inventar und Plugin-Vertrag. Teilschritte G8.1 bis G8.3 nach ADR 0015 P9 (D-C121). | Fehlerhaftes Plugin blockiert Core nicht. |
 | G9 | Tailscale Plugin | Setup, Login, Status, Enable/Disable und Audit. Installation per GUI über eine typisierte Broker-Aktion (eigener Entwurfsstopp). | Realer Workflow auf Pi. |
 | ST2 | Laufwerke verwalten | Laufwerke zeigen, formatieren, ein- und aushängen, RAID 1 (ADR 0018, D-C138); nach dem Release mit F2 und vor G10. | ORB-STO-005 und ORB-STO-008 bis -012 nachgewiesen. |
-| G10 | Containers Plugin | Engine Detection, Liste, Details, Logs und Lifecycle. | Mindestens eine reale Engine verifiziert. |
+| G10 | Containers Plugin | Engine Detection, Liste, Details, Logs und Lifecycle; danach App-Liste, App-Updates und eigene Container (ADR 0023, D-C147). | Mindestens eine reale Engine verifiziert. |
 | BK1 | Backup Plugin | Sicherung und Wiederherstellung der Oarfish-Einstellungen (6.14, D-C146); Entwurfsstopp BK0 davor; nach G10 und vor G13. | ORB-BAK-001 bis -009 nachgewiesen. |
 | G11 | Oarfish Assist | Provider-Setup, Read-only Tools, Redaction und UI. | Nach dem MVP (D-C143). Reale read-only Diagnose. |
 | G12 | Ubuntu Qualification | Ubuntu Server LTS ARM64 Adapter und physische oder gleichwertige Qualifikation. | Nach dem MVP (D-C101); im MVP nur Vorbereitung (16 Punkt 10). |
@@ -1349,5 +1359,6 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.20 | 24. Dezember 2026 | Entscheidung zu Oarfish Assist (D-C143): Abschnitt 4.1 und 4.3 (Assist ist nicht Teil des MVP), 6.10 (Abnahme nach dem MVP), 14.2 (G11), 16 (Punkt 15 entfällt für das MVP); Kopfzeile: Dokumentversion und Stand. |
 | 0.4.21 | 24. Dezember 2026 | Entscheidung zum Dateimanager F3 (D-C144, ADR 0017 A3 und ADR 0020 angenommen): Abschnitt 4.1 und 4.3 (Files ändert mit Papierkorb, bearbeitet Textdateien, packt und ändert Rechte; Netzwerkfreigaben gehören zum MVP; `chown` und frei gewählte Wurzeln bleiben außen), 6.13 (ORB-FIL-006 erweitert, neu ORB-FIL-007 bis -010), 12.3 (AT-029 erweitert, neu AT-031), 16 (Punkt 23). |
 | 0.4.22 | 24. Dezember 2026 | Entscheidung zu Backup (D-C146): Abschnitt 4.1 bis 4.3 (Backup Plugin im MVP, Cloud-Ziele, Zeitplan und App-Daten außen), 6.14 neu (ORB-BAK-001 bis -009), 13.2 (Kopierweg entfällt), 14.2 (BK1), 16 (Punkt 24). |
+| 0.4.23 | 24. Dezember 2026 | Entscheidung zu Apps und eigenen Containern (D-C147, ADR 0023): Abschnitt 4.1 und 4.3, 6.9 (neu ORB-CNT-012 bis -017), 12.3 (neu AT-032 und AT-033), 14.2 (G10); Kopfzeile: Dokumentversion. Die Version 0.4.22 gehört zur Entscheidung D-C146. Nichts davon ist umgesetzt. |
 | 0.4.24 | 24. Dezember 2026 | Entscheidung zum zweiten Faktor (D-C148, ADR 0024 vorgeschlagen): Abschnitt 4.1, 6.11 (neu ORB-AUTH-004 und -005), 12.3 (AT-034), 16 (Punkt 25); Kopfzeile: Dokumentversion. |
 | 0.4.25 | 24. Dezember 2026 | Entscheidung zum Benutzer der Hardware (D-C149, ADR 0021 angenommen): Abschnitt 4.1; 6.1, neu ORB-ONB-007; 6.11, neu ORB-AUTH-006; Kopfzeile: Dokumentversion. Die Versionen 0.4.23 und 0.4.24 gehören zu anderen offenen Änderungen. Nichts davon ist auf einem Gerät verifiziert. |
