@@ -5,7 +5,7 @@
   import PageHeader from '../components/PageHeader.svelte';
   import Switch from '../components/Switch.svelte';
   import { onDestroy } from 'svelte';
-  import { cancelChange, fetchChange, fetchText, filesErrorText, joinPath, rootDir, sendChange, startDownload, type ChangeBody, type ChangeState, type FileEntry } from '../lib/files.svelte';
+  import { cancelChange, fetchChange, fetchText, filesErrorText, joinPath, rootDir, sendChange, startDownload, type ChangeBody, type ChangeState, type FileEntry, type TrashItem } from '../lib/files.svelte';
   import { formatBytes } from '../lib/format';
   import { fmt, t } from '../lib/i18n';
   import { ensureAdmin } from '../lib/admin.svelte';
@@ -47,7 +47,19 @@
     permanent: boolean;
     error: string | null;
     busy: boolean;
+    /** The name that is taken: the second question before anything is replaced. */
+    taken: string | null;
   }
+  interface Trash {
+    root: string;
+    path: string;
+    items: TrashItem[] | null;
+    chosen: string[];
+    /** Emptying is asked a second time. */
+    sure: boolean;
+    error: string | null;
+  }
+  let trash = $state<Trash | null>(null);
   let job = $state<Job | null>(null);
   let running = $state<ChangeState | null>(null);
   let last: Job | null = null;
@@ -77,7 +89,7 @@
     }
     job = {
       kind, root: here.root, path: here.path, names: here.names, destRoot: other.root ?? '', destPath: other.path,
-      counted: null, text: kind === 'rename' ? (here.names[0] ?? '') : '', replace: false, permanent: false, error: null, busy: false,
+      counted: null, text: kind === 'rename' ? (here.names[0] ?? '') : '', replace: false, permanent: false, error: null, busy: false, taken: null,
     };
     if (kind === 'copy' || kind === 'move' || kind === 'delete') void count();
   }
@@ -106,6 +118,37 @@
     }
   }
 
+  /** The trash of the place the active pane is in: its first folder. */
+  async function openTrash(): Promise<void> {
+    notice = null;
+    const here = paneRefs[active]!.where();
+    if (here.root === null || here.path === '') {
+      notice = t.filesTrashNoPlace;
+      return;
+    }
+    if (!(await ensureAdmin())) return;
+    trash = { root: here.root, path: here.path, items: null, chosen: [], sure: false, error: null };
+    const mine = trash;
+    const r = await sendChange({ op: 'trash_list', root: mine.root, path: mine.path });
+    if (trash !== mine) return;
+    if (r.ok) mine.items = r.value.items ?? [];
+    else mine.error = filesErrorText(r.code, r.retryAfter);
+  }
+
+  async function changeTrash(body: ChangeBody): Promise<void> {
+    const mine = trash;
+    if (!mine || !(await ensureAdmin())) return;
+    const r = await sendChange(body);
+    if (!r.ok) {
+      mine.error = filesErrorText(r.code, r.retryAfter);
+      return;
+    }
+    trash = null;
+    last = null;
+    running = r.value;
+    follow(r.value.id);
+  }
+
   async function go(): Promise<void> {
     const mine = job;
     if (!mine || mine.busy) return;
@@ -118,6 +161,7 @@
     mine.busy = false;
     if (!r.ok) {
       if (r.code === 'files_needs_permanent') mine.permanent = true;
+      else if (r.code === 'files_exists' && mine.kind !== 'new') mine.taken = mine.kind === 'rename' ? mine.text.trim() : (mine.names[0] ?? '');
       else mine.error = filesErrorText(r.code, r.retryAfter);
       return;
     }
@@ -149,6 +193,22 @@
     if (s.code === 'files_needs_permanent' && last?.kind === 'delete' && !last.permanent) {
       job = { ...last, permanent: true, error: filesErrorText(s.code, null), busy: false };
       notice = null;
+      return;
+    }
+    // Nothing was done: ask before anything is replaced.
+    if (s.code === 'files_exists' && s.name && last && last.kind !== 'new' && last.kind !== 'delete' && !last.replace) {
+      job = { ...last, taken: s.name, error: null, busy: false };
+      notice = null;
+      return;
+    }
+    if (s.code === 'success' && s.op === 'files.restore') {
+      notice = fmt('filesRestored', { entries: String(s.entries) }) + (s.elsewhere ? ' ' + fmt('filesRestoredElsewhere', { n: String(s.elsewhere) }) : '');
+      void paneRefs[0]?.reload();
+      void paneRefs[1]?.reload();
+      return;
+    }
+    if (s.code === 'success' && s.op === 'files.trash_empty') {
+      notice = t.filesTrashEmptied;
       return;
     }
     notice = s.code === 'success' ? (s.trashed ? fmt('filesFinishedTrash', { entries: String(s.entries) }) : s.entries > 0 ? fmt('filesFinishedCounts', { entries: String(s.entries) }) : t.filesFinished) : filesErrorText(s.code ?? 'files_write_failed', null);
@@ -209,6 +269,7 @@
       <button type="button" data-testid="fn-copy" onclick={() => begin('copy')} disabled={!!running}><kbd>F5</kbd> {t.filesFnCopy}</button>
       <button type="button" data-testid="fn-move" onclick={() => begin('move')} disabled={!!running}><kbd>F6</kbd> {t.filesFnMove}</button>
       <button type="button" data-testid="fn-delete" onclick={() => begin('delete')} disabled={!!running}><kbd>F8</kbd> {t.filesFnDelete}</button>
+      <button type="button" data-testid="fn-trash" onclick={() => void openTrash()} disabled={!!running}>{t.filesTrash}</button>
     {:else}
       <button type="button" data-testid="unlock" onclick={() => void unlock()}>{t.filesUnlock}</button>
       <span class="hint">{t.filesReadOnlyHint}</span>
@@ -245,6 +306,7 @@
     <form
       onsubmit={(e) => {
         e.preventDefault();
+        if (j.taken !== null) j.replace = true;
         void go();
       }}
     >
@@ -264,17 +326,48 @@
         {#if j.kind !== 'delete'}<p class="secondary">{fmt('filesDlgTarget', { place: placeText(j.destRoot, j.destPath) })}</p>{/if}
         {#if j.kind === 'delete'}<p class="secondary">{j.permanent ? t.filesDlgPermanent : t.filesDlgToTrash}</p>{/if}
       {/if}
-      {#if j.kind === 'rename' || j.kind === 'copy' || j.kind === 'move'}
-        <label class="check"><input type="checkbox" bind:checked={j.replace} /> <span>{t.filesDlgReplace}</span></label>
-      {/if}
+      {#if j.taken !== null}<p role="alert" data-testid="files-taken">{fmt(j.names.length > 1 ? 'filesDlgTakenMany' : 'filesDlgTaken', { name: j.taken })}</p>{/if}
       {#if j.error}<p role="alert" class="error">{j.error}</p>{/if}
       <div class="actions">
         <button type="button" onclick={() => (job = null)}>{t.filesDlgCancel}</button>
         <button type="submit" class="primary" class:danger={j.kind === 'delete'} aria-disabled={j.busy || ((j.kind === 'copy' || j.kind === 'move' || j.kind === 'delete') && !j.counted) ? true : undefined} data-testid="files-go">
-          {j.kind === 'new' ? t.filesDlgCreate : j.kind === 'rename' ? t.filesDlgRename : j.kind === 'copy' ? t.filesDlgCopy : j.kind === 'move' ? t.filesDlgMove : j.permanent ? t.filesDlgPermanentBtn : t.filesDlgDelete}
+          {j.taken !== null ? t.filesDlgReplace : j.kind === 'new' ? t.filesDlgCreate : j.kind === 'rename' ? t.filesDlgRename : j.kind === 'copy' ? t.filesDlgCopy : j.kind === 'move' ? t.filesDlgMove : j.permanent ? t.filesDlgPermanentBtn : t.filesDlgDelete}
         </button>
       </div>
     </form>
+  </Dialog>
+{/if}
+
+{#if trash}
+  {@const b = trash}
+  <Dialog id="files-trash" title={t.filesTrash} wide onclose={() => (trash = null)}>
+    <p class="secondary">{placeText(b.root, b.path.split('/')[0] ?? '')}</p>
+    {#if b.error}<p role="alert" class="error">{b.error}</p>{/if}
+    {#if b.items === null && !b.error}
+      <p role="status" class="secondary">{t.filesLoading}</p>
+    {:else if b.items && b.items.length === 0}
+      <p class="secondary" data-testid="trash-empty">{t.filesTrashNothing}</p>
+    {:else if b.items}
+      <ul class="trash" data-testid="trash-list">
+        {#each b.items as item (item.id)}
+          <li>
+            <label class="check">
+              <input type="checkbox" value={item.id} bind:group={b.chosen} />
+              <span class="truncate">{item.name}</span>
+              <span class="secondary truncate">{placeText(b.root, item.dir)} · {sizeOf(item.bytes)}</span>
+            </label>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if b.sure}<p role="alert">{t.filesTrashSure}</p>{/if}
+    <div class="actions">
+      <button type="button" onclick={() => (trash = null)}>{t.actClose}</button>
+      {#if b.items && b.items.length > 0}
+        <button type="button" class="danger" data-testid="trash-clear" onclick={() => (b.sure ? void changeTrash({ op: 'trash_empty', root: b.root, path: b.path }) : (b.sure = true))}>{b.sure ? t.filesDlgPermanentBtn : t.filesTrashClear}</button>
+        <button type="button" class="primary" data-testid="trash-restore" disabled={b.chosen.length === 0 || b.chosen.length > 64} onclick={() => void changeTrash({ op: 'restore', root: b.root, path: b.path, names: [...b.chosen] })}>{t.filesTrashRestore}</button>
+      {/if}
+    </div>
   </Dialog>
 {/if}
 
@@ -344,6 +437,18 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
+  }
+
+  .trash {
+    max-height: calc(100vh - 18rem);
+    margin: 0;
+    padding: 0;
+    overflow: auto;
+    list-style: none;
+  }
+
+  .trash label {
+    min-width: 0;
   }
 
   .files {

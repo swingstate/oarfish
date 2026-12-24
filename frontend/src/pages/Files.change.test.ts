@@ -95,3 +95,32 @@ describe('files page, writing', () => {
     expect(screen.queryByTestId('files-name')).toBeNull();
   });
 });
+
+describe('files page, trash and replace', () => {
+  const changes = () => calls.filter((c) => c.path === '/api/v1/files/change').map((c) => c.body);
+
+  it('lists the trash of the place and restores what was chosen', async () => {
+    adoptAdmin({ open: true, remaining_seconds: 600 });
+    render(Files);
+    await openDemo();
+    await fireEvent.click(screen.getByTestId('fn-trash'));
+    const list = await vi.waitFor(() => screen.getByTestId('trash-list'));
+    expect((screen.getByTestId('trash-restore') as HTMLButtonElement).disabled).toBe(true);
+    await fireEvent.click(within(list).getByRole('checkbox'));
+    await fireEvent.click(screen.getByTestId('trash-restore'));
+    await vi.waitFor(() => expect(changes().at(-1)).toEqual({ op: 'restore', root: 'home', path: 'demo', names: ['0000000000001-0000000a'] }));
+    expect(changes()[0]).toEqual({ op: 'trash_list', root: 'home', path: 'demo' });
+  });
+
+  it('empties the trash only after the second question', async () => {
+    adoptAdmin({ open: true, remaining_seconds: 600 });
+    render(Files);
+    await openDemo();
+    await fireEvent.click(screen.getByTestId('fn-trash'));
+    await vi.waitFor(() => screen.getByTestId('trash-list'));
+    await fireEvent.click(screen.getByTestId('trash-clear'));
+    expect(changes().some((b) => b.op === 'trash_empty')).toBe(false);
+    await fireEvent.click(screen.getByTestId('trash-clear'));
+    await vi.waitFor(() => expect(changes().at(-1)).toEqual({ op: 'trash_empty', root: 'home', path: 'demo' }));
+  });
+});

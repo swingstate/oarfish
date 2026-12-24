@@ -894,7 +894,18 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesDlgMove` | Verschieben | Move |
 | `filesDlgDelete` | Löschen | Delete |
 | `filesDlgCancel` | Abbrechen | Cancel |
-| `filesDlgReplace` | Einträge mit gleichem Namen ersetzen | Replace entries with the same name |
+| `filesDlgReplace` | Ersetzen | Replace |
+| `filesDlgTaken` | „{name}“ gibt es schon. Ersetzen? | "{name}" already exists. Replace it? |
+| `filesDlgTakenMany` | „{name}“ gibt es schon. Alle Einträge mit gleichem Namen ersetzen? | "{name}" already exists. Replace all entries with the same name? |
+| `filesTrash` | Papierkorb | Trash |
+| `filesTrashNoPlace` | Den Papierkorb gibt es innerhalb eines Ordners, zum Beispiel im eigenen Benutzerordner. | There is a trash inside a folder, for example in your own home folder. |
+| `filesTrashNothing` | Der Papierkorb ist leer. | The trash is empty. |
+| `filesTrashRestore` | Wiederherstellen | Restore |
+| `filesTrashClear` | Papierkorb leeren | Empty trash |
+| `filesTrashSure` | Alles im Papierkorb wird endgültig gelöscht. | Everything in the trash is deleted for good. |
+| `filesTrashEmptied` | Der Papierkorb ist geleert. | The trash is empty now. |
+| `filesRestored` | Wiederhergestellt: {entries}. | Restored: {entries}. |
+| `filesRestoredElsewhere` | {n} davon unter anderem Namen oder Ort. | {n} of them under another name or place. |
 | `filesDlgCounting` | Zähle … | Counting … |
 | `filesDlgCount` | {entries} Einträge, {size} | {entries} entries, {size} |
 | `filesDlgCountSkipped` | {n} Verknüpfungen oder Sonderdateien werden ausgelassen. | {n} links or special entries are left out. |

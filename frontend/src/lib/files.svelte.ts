@@ -172,7 +172,7 @@ export function filesErrorText(code: string, retryAfter: number | null, download
 
 // ---- changes (F3) -------------------------------------------------------
 
-export type ChangeOp = 'mkdir' | 'rename' | 'move' | 'copy' | 'delete' | 'count';
+export type ChangeOp = 'mkdir' | 'rename' | 'move' | 'copy' | 'delete' | 'count' | 'trash_list' | 'restore' | 'trash_empty';
 
 /** What the page sends; the names are in the body only. */
 export interface ChangeBody {
@@ -200,6 +200,21 @@ export interface ChangeState {
   entries: number;
   skipped: number;
   trashed: boolean;
+  /** restore: what did not get its old place or name. */
+  elsewhere?: number;
+  /** files_exists: the name that is taken. */
+  name?: string;
+  /** trash_list. */
+  items?: TrashItem[];
+}
+
+export interface TrashItem {
+  id: string;
+  name: string;
+  dir: string;
+  time: number;
+  bytes: number;
+  entries: number;
 }
 
 function isState(v: unknown): v is ChangeState {

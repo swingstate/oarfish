@@ -82,6 +82,7 @@ export function filesReply(path: string, body: Record<string, unknown> = {}, pag
   });
   if (path === '/api/v1/files/change') {
     if (body.op === 'count') return { status: 200, body: state('count', { state: 'done', code: 'success', entries: 4, bytes: 2048 }) };
+    if (body.op === 'trash_list') return { status: 200, body: state('files.trash_list', { state: 'done', code: 'success', entries: 1, items: [{ id: '0000000000001-0000000a', name: 'alt.txt', dir: 'demo', time: 1, bytes: 12, entries: 1 }] }) };
     if (body.op === undefined) return { status: 200, body: state('mkdir', { state: 'done', code: 'success', entries: 4 }) };
     return { status: 200, body: state(String(body.op)) };
   }
