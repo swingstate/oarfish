@@ -75,9 +75,9 @@ const (
 
 // members are the names a request file may carry.
 var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "deploy",
-	"root", "path", "after", "hidden", "name", "storage"}
+	"root", "path", "after", "hidden", "name", "storage", "change"}
 
-var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classHostname, classContainers, classContainersRoot, classContainersDeploy,
+var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy,
 	classStorageRead, classStorageHealth, classStorage, classStorageTools}
 
 // operations is the worker's side of the catalogue: the operations it carries
@@ -90,6 +90,8 @@ var operations = map[string]string{"worker.probe": "hostread", "host.probe": "ho
 	opEnginePlan: "packages", opEngineInstall: "packages", opEngineRemove: "packages",
 	opMemorySwitch: "packages",
 	opFilesRoots:   classFiles, opFilesList: classFiles, opFilesView: classFiles, opFilesRead: classTransfer,
+	opFilesMkdir: classFilesWrite, opFilesRename: classFilesWrite, opFilesMove: classFilesWrite, opFilesCopy: classFilesWrite,
+	opFilesDelete: classFilesWrite, opFilesCount: classFilesWrite,
 	opHostnameSet: classHostname, opHostnameRevert: classHostname,
 	opStorageDrives: classStorageRead, opStorageHealth: classStorageHealth, opStorageMount: classStorage, opStorageUnmount: classStorage,
 	opStorageFormat: classStorage, opStorageArrayCreate: classStorage, opStorageArrayAdd: classStorage, opStorageArrayRemove: classStorage,
@@ -171,6 +173,10 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case opStorageMount, opStorageUnmount, opStorageFormat, opStorageArrayCreate, opStorageArrayAdd, opStorageArrayRemove:
 		refusal, made := storageFrom().change(req.Op, *req.Storage)
 		res.Refusal, res.Made = &refusal, made
+	case opFilesMkdir, opFilesRename, opFilesMove, opFilesCopy, opFilesDelete, opFilesCount:
+		debug.SetMemoryLimit(filesMemLimit)
+		refusal := filesWriteRequest(req, streamOut)
+		res.Refusal = &refusal
 	case opFilesRoots, opFilesList, opFilesView, opFilesRead:
 		debug.SetMemoryLimit(filesMemLimit)
 		refusal, roots := filesRequest(filesFrom(), req, streamOut)
@@ -275,6 +281,8 @@ type request struct {
 	Name string `json:"name,omitempty"`
 	// Storage: the drives and choices of a change of storage.
 	Storage *storageRequest `json:"storage,omitempty"`
+	// Change: what a write of Files does (F3); its action is the operation's.
+	Change *changeWork `json:"change,omitempty"`
 }
 
 // result is the file of the worker. The members are fixed per operation:
@@ -384,9 +392,11 @@ func readRequest(path, cid string) (request, time.Time, error) {
 	control := r.Op == "tailscale.login_start" || r.Op == "tailscale.up" || r.Op == "tailscale.down" || r.Op == "tailscale.logout" ||
 		r.Op == "tailscale.shields_down" || r.Op == "tailscale.shields_up"
 	shields := r.Op == "tailscale.login_start" || r.Op == "tailscale.up"
-	withPath := r.Op == opFilesList || r.Op == opFilesView || r.Op == opFilesRead
+	withPath := r.Op == opFilesList || r.Op == opFilesView || r.Op == opFilesRead || isFilesWrite(r.Op)
 	named := r.Op == opHostnameSet || r.Op == opHostnameRevert
 	switch {
+	case (r.Change != nil) != isFilesWrite(r.Op):
+		return request{}, time.Time{}, errNoRequest
 	case (r.Storage != nil) != (strings.HasPrefix(r.Op, "storage.") && r.Op != opStorageDrives && r.Op != opStorageHealth):
 		return request{}, time.Time{}, errNoRequest
 	case (r.Name != "") != named:

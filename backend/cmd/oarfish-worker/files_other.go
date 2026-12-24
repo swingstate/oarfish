@@ -20,3 +20,6 @@ func (noFiles) Open(fileRoot, []string) (openedFile, int64, string) { return nil
 func productionFiles() fileSource { return noFiles{} }
 
 func inheritedStream() (io.WriteCloser, error) { return nil, errors.New("no stream") }
+
+// filesWriteRequest: no write without Linux.
+func filesWriteRequest(request, func() (io.WriteCloser, error)) string { return filesRootMissing }

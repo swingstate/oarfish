@@ -32,7 +32,22 @@ const (
 	opFilesList  = "files.list"
 	opFilesView  = "files.view"
 	opFilesRead  = "files.read"
+
+	// The class and the six operations of the writing side (F3, fswrite_linux.go).
+	classFilesWrite = "files-write"
+	opFilesMkdir    = "files.mkdir"
+	opFilesRename   = "files.rename"
+	opFilesMove     = "files.move"
+	opFilesCopy     = "files.copy"
+	opFilesDelete   = "files.delete"
+	opFilesCount    = "files.count"
 )
+
+// filesWriteActions: the action of each writing operation.
+var filesWriteActions = map[string]string{opFilesMkdir: "mkdir", opFilesRename: "rename", opFilesMove: "move",
+	opFilesCopy: "copy", opFilesDelete: "delete", opFilesCount: "count"}
+
+func isFilesWrite(op string) bool { _, ok := filesWriteActions[op]; return ok }
 
 // The limits of F-7.
 const (
@@ -201,7 +216,9 @@ const (
 	frameHeader = 'H'
 	frameData   = 'D'
 	frameEnd    = 'E'
-	maxPiece    = 64 << 10
+	// frameProgress reports the progress of a change: done of total entries and bytes.
+	frameProgress = 'P'
+	maxPiece      = 64 << 10
 )
 
 type streamHeader struct {
@@ -221,6 +238,17 @@ type streamEnd struct {
 	Total   int  `json:"total"`
 	LeftOut int  `json:"left_out"`
 	More    bool `json:"more"`
+	// Of a change (F3).
+	Entries int  `json:"entries,omitempty"`
+	Skipped int  `json:"skipped,omitempty"`
+	Trashed bool `json:"trashed,omitempty"`
+}
+
+// streamProgress is the body of a progress frame.
+type streamProgress struct {
+	Done  int   `json:"done"`
+	Total int   `json:"total"`
+	Bytes int64 `json:"bytes"`
 }
 
 func writeFrame(w io.Writer, kind byte, data []byte) error {
@@ -405,4 +433,23 @@ func sendFile(out io.Writer, h streamHeader, f openedFile, refuse func(string) (
 		return end.Code, nil
 	}
 	return "none", nil
+}
+
+// changeWork is the member change of the request (the broker checked it, and
+// the worker checks it again).
+type changeWork struct {
+	Action string   `json:"action"`
+	Names  []string `json:"names,omitempty"` // entries of the folder Root/Path
+	Name   string   `json:"name,omitempty"`  // mkdir: the new folder
+	// NewName: rename.
+	NewName  string `json:"new_name,omitempty"`
+	DestRoot string `json:"dest_root,omitempty"` // move and copy
+	DestPath string `json:"dest_path,omitempty"`
+	Replace  bool   `json:"replace,omitempty"`
+	// Expect is the number of entries the dialog showed.
+	Expect int `json:"expect,omitempty"`
+	// TrashPercent is the setting of the owner; 0 switches the trash off.
+	TrashPercent int `json:"trash_percent,omitempty"`
+	// Permanent: delete for good, which the second question confirmed.
+	Permanent bool `json:"permanent,omitempty"`
 }

@@ -74,25 +74,6 @@ const (
 	actionDelete = "delete"
 )
 
-// changeWork is the member change of the request (the broker checked it, and
-// the worker checks it again).
-type changeWork struct {
-	Action string   `json:"action"`
-	Names  []string `json:"names,omitempty"` // entries of the folder Root/Path
-	Name   string   `json:"name,omitempty"`  // mkdir: the new folder
-	// NewName: rename.
-	NewName  string `json:"new_name,omitempty"`
-	DestRoot string `json:"dest_root,omitempty"` // move and copy
-	DestPath string `json:"dest_path,omitempty"`
-	Replace  bool   `json:"replace,omitempty"`
-	// Expect is the number of entries the dialog showed.
-	Expect int `json:"expect,omitempty"`
-	// TrashPercent is the setting of the owner; 0 switches the trash off.
-	TrashPercent int `json:"trash_percent,omitempty"`
-	// Permanent: delete for good, which the second question confirmed.
-	Permanent bool `json:"permanent,omitempty"`
-}
-
 // changeResult is what an operation did.
 type changeResult struct {
 	Entries int   // entries made, moved, copied or removed
@@ -1196,4 +1177,58 @@ func verifyUnprivileged(uid, gid int) error {
 		return errors.New("groups")
 	}
 	return nil
+}
+
+// ---- the request of a write ------------------------------------------------------
+
+// filesWriteRequest runs one writing operation of a request and returns the
+// code for the result file. The stream carries a header, progress frames and
+// an end frame with the counts; a stream that breaks cancels the work.
+func filesWriteRequest(req request, open func() (io.WriteCloser, error)) string {
+	out, err := open()
+	if err != nil {
+		return filesClientGone
+	}
+	defer out.Close()
+	refuse := func(code string) string {
+		if writeJSONFrame(out, frameHeader, streamHeader{V: 1, CorrelationID: req.CorrelationID, Op: req.Op, Code: code}) != nil {
+			return filesClientGone
+		}
+		return code
+	}
+	action, ok := filesWriteActions[req.Op]
+	if !ok || req.Change == nil || req.Change.Action != "" {
+		return refuse(filesPathInvalid)
+	}
+	c := *req.Change
+	c.Action = action
+	if writeJSONFrame(out, frameHeader, streamHeader{V: 1, CorrelationID: req.CorrelationID, Op: req.Op, Code: "success"}) != nil {
+		return filesClientGone
+	}
+	w := newWriter(productionFiles().(*hostFiles), dropToOwner{})
+	gone := false
+	var last time.Time
+	w.progress = func(done, total int, bytes int64) {
+		if now := time.Now(); now.Sub(last) < 250*time.Millisecond {
+			return
+		} else {
+			last = now
+		}
+		if writeJSONFrame(out, frameProgress, streamProgress{Done: done, Total: total, Bytes: bytes}) != nil {
+			gone = true
+		}
+	}
+	w.cancelled = func() bool { return gone }
+	code, res := w.change(req.Root, req.Path, c)
+	if gone {
+		return filesClientGone
+	}
+	end := streamEnd{Code: code, Entries: res.Entries, Skipped: res.Skipped, Bytes: res.Bytes, Trashed: res.Trashed}
+	if code == "none" {
+		end.Code = "success"
+	}
+	if writeJSONFrame(out, frameEnd, end) != nil {
+		return filesClientGone
+	}
+	return code
 }
