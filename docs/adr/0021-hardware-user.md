@@ -1,6 +1,6 @@
 # ADR 0021: The Oarfish account and a user of the hardware: linked, not synchronised
 
-- Status: **Proposed** (2026-12-24). Nothing is built, nothing is Verified. It changes the baseline (D-C39, specification 6.1 and 6.11) and needs the owner's decision.
+- Status: **Accepted** (2026-12-24, [D-C149](../DECISIONS.md), specification 0.4.25; in force when its pull request is merged). Not built, nothing is Verified. It was a change of the baseline (D-C39, specification 4.1, 6.1 and 6.11).
 - Rests on [ADR 0014](0014-privileged-system-service.md) (S2 to S4, A9, A12), [ADR 0009](0009-local-access-control-and-audit.md), [ADR 0017](0017-files.md) (F-1, A3.2) and D-C137 (the first-start assistant may change the system through a typed operation).
 - Documents only. The device facts were read without changing anything; no name, address or key was recorded.
 
@@ -19,9 +19,9 @@ Who installs Oarfish chooses: (1) use the Linux user that is there already, or (
 5. The own folder is the home directory. Files needs no change on the root side: it shows `/home` and writes with the rights of the owner of a folder (**Fact**, ADR 0017 A3.2), so new files belong to the user.
 6. The link is kept at the root side, as user id and name together. If either no longer matches, the link is void.
 7. SSH keys: list, add, remove, with typed operations. Oarfish takes **public** keys only.
-8. **Adding a key for a user who can become root is adding root access.** That case has its own rule (section 5) and is the open question.
+8. **Adding a key for a user who can become root is adding root access.** The owner allows it from the start, with the password entered again and a plain warning (section 5).
 9. Oarfish never deletes a user or a home directory, not when unlinking and not at uninstall.
-10. One new catalogue version and one signed component set, after F3.
+10. One new catalogue version and one signed component set.
 
 ## 1. Device facts
 
@@ -63,7 +63,7 @@ New worker class `accounts`: no network, one at a time.
 | `account.create` | name | H | makes the user, checks it, stores the link |
 | `account.unlink` | none | M | removes the link, nothing else |
 | `account.keys` | none | L, mode | type, SHA-256 fingerprint and comment of each key |
-| `account.key_add` | one public key | H | section 5 |
+| `account.key_add` | one public key; the password for a user that can become root | H | section 5 |
 | `account.key_remove` | fingerprint, revision | H | removes exactly this entry |
 
 No operation takes a path, a user id, a group, a shell or an option. The key operations act on the linked user only, never on a name from the request.
@@ -93,12 +93,19 @@ ADR 0014 S3 states openly: a service that is taken over sees the password at the
 - **A user is "unprivileged" only if Oarfish made it and it is still in no other group.** Everybody else counts as able to become root. Oarfish does not try to understand `sudoers`; a wrong guess would be the dangerous one.
 - For an unprivileged user, `account.key_add` needs the administration mode and one clear dialog. What a takeover gains is a shell without rights; accepted, stated.
 
-| Option for an existing user | Gain | Price |
-|---|---|---|
-| **A. See and remove keys now; add once a second factor exists that the broker checks** | A captured password alone never becomes root access | Until then a new computer is added over SSH, as today |
-| B. Add at once, with the password again and a warning | Everything in the page from the start | A takeover of the service becomes a root shell that stays |
+**Decision (owner, 2026-12-24): keys can be added for such a user from the start, with the password again and a warning.** The author had recommended to wait for a second factor that the broker checks (option A); the owner chose the other option (B) with the risk stated on the card.
 
-**Recommendation: A.** The second factor helps only if the **broker** checks the code and refuses a used one; a check in the service can be skipped by whoever took the service over. That is a requirement for the step AUTH2, which today plans the check in the service.
+The rule for a user that can become root:
+
+1. `account.key_add` carries the Oarfish password in addition to the open administration mode. **The broker** checks it against its own verifier, with the limiter for wrong passwords; a check in the service would not count. The password is never stored, logged or recorded.
+2. The broker, not the page, decides which rule applies. A request without the password is refused with `password_required`.
+3. The dialog says in one sentence that a computer with this key gets full access to the system, and shows the fingerprint and the user before the click.
+4. Every added key is an audit entry (without name, key or comment), appears in "Letzte Aktivität", and the key list marks keys that Oarfish added.
+5. Removing needs the mode only: taking access away must stay easy.
+
+**What this stops and what not.** It stops a stolen session and an administration mode left open. It does **not** stop a service that was taken over and saw the password: that attacker can add a key and keeps a root shell, also after Oarfish is updated or removed. The owner accepts this residual risk. It changes the statement of ADR 0014 S3 about what a takeover gains; the build adds a pointer there.
+
+**Later.** When the broker can check the second factor (a separate step after AUTH2), this operation is the first that should ask for it.
 
 ## 6. The page
 
@@ -132,14 +139,10 @@ ADR 0014 S3 states openly: a service that is taken over sees the password at the
 
 - Both ways pass on both cards from the first start to an SSH sign-in with a key that was added in the page.
 - The new user cannot become root and is in no additional group.
-- For a user that Oarfish did not make, adding follows the option decided in section 5; a test sends the request to the broker directly.
+- For a user that Oarfish did not make, the broker refuses `account.key_add` without the password or with a wrong one, also with an open administration mode; a test sends the request to the broker directly.
 - A search for the test user's name and key finds nothing in audit, journal and operations record.
 - Fuzz targets: the key parser, the name rule, the reader of `authorized_keys`.
 
 ## 10. Order
 
-ACC1: spike, then link and create, the assistant step and the own folder, then the key operations; one release. It starts after F3 is merged, because both add a catalogue version. Not in this step: deleting users, several Oarfish accounts, making a key pair in the browser, a home directory on another drive.
-
-## Open question for the owner
-
-Section 5: option A or B for adding keys to an existing user.
+ACC1: spike, then link and create, the assistant step and the own folder, then the key operations; one release. F3 is merged, so nothing blocks the start; the catalogue version follows the one of F3. Not in this step: deleting users, several Oarfish accounts, making a key pair in the browser, a home directory on another drive.
