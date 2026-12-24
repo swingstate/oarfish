@@ -766,3 +766,11 @@ G8.3 built the core side of the plugin system: the plugin host in the service, p
 - **Changed rule.** The text above says that a plugin page sits "in Workload" or in the navigation group System and has an entry of its own. Since D-C135 the main menu is flat and has core pages only. A plugin's page keeps its address `#/x/<id>/<view>` but has no entry: it is reached with the link "Öffnen" in the plugin's row on the page Erweiterungen, which is the current entry while the page is shown, and the page has a link back. Apps (G10) is the one planned exception and is not built.
 - **Unchanged.** The manifest still carries `group` and the core still validates it ([`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md) 2.1); it places nothing now. The contract's core page names (`device`, `update`) are API vocabulary and stay; a `link_internal` to them goes to `#/hardware` and `#/settings/update`. No backend, manifest or broker change.
 - **Not verified on a device.** Class C only.
+
+## Amendment A8: diagnostic plugins are not offered (D-C151)
+
+- **Status:** accepted with D-C151.
+- **Changed rule.** `probe` proved the plugin system; since there are product plugins it has no purpose for a person. The plugin host does not list a plugin of the core's list of diagnostic plugins ([`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md) 11.3), answers it as unknown, and refuses to install it. This also takes it out of the first start.
+- **Installed by an earlier version.** The broker's registry says so; then the plugin is shown and works as before, and can be switched off and removed. After the removal it is gone from the page. Data kept at the removal (at most 4 KiB) stays in its folder.
+- **Unchanged.** The manifest, the plugin mode, the broker's table and the worker: no file of the component set changes. The automated tests use `probe` as before. A device check of the extension points now uses a product plugin.
+- **Not verified on a device.** Class C only.
