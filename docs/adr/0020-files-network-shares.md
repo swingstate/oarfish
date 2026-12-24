@@ -175,3 +175,8 @@ Where the build differs from the text above, this amendment counts.
 - **Programs.** `cifs-utils` and `nfs-common` are installed by `storage.tool_install` with `smb` and `nfs`.
 - **Options.** `_netdev,nofail,nosuid,nodev,noexec,soft`; SMB also `echo_interval=5,file_mode=0644,dir_mode=0755` and the ordinary account as owner (read-only when there is not exactly one); NFS also `timeo=50,retrans=2`. No `seal`, no idle timeout.
 - **Not built.** IPv6 addresses typed as the server, a domain or workgroup field.
+- **Rename on NFS.** NFS knows no flags of a rename. A file is then linked and unlinked, a folder renamed after a look.
+
+### Test on hardware (A1)
+
+Run on both reference cards on 2026-12-24 with the worker in a unit of its own, not through the installed system, against an SMB server and an NFSv4 server on the other card or the same one. Passed: add, list the mount folder, list the share, refusal for a share that is not named, new folder, rename, copy, move, rights, pack, delete into the trash, trash list and empty, disconnect, connect, remove, refusal of a public address. Writing needs the folder to belong to an ordinary account, as everywhere in Files. Not tested: the page and the broker on hardware, a server that stops answering while connected, a restart, a NAS or a Windows machine as server, the installation of the programs from the page.
