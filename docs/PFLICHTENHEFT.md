@@ -305,7 +305,7 @@ Profile dürfen keine beliebigen Shellkommandos enthalten. Sie referenzieren aus
 - Einzelgeräte-Verwaltung für ARM64-SBCs mit systemd.
 - Raspberry Pi Zero 2 W mit Raspberry Pi OS Lite 64-bit als Verified-Plattform.
 - Architekturvorbereitung für Ubuntu Server LTS ARM64.
-- Lokale Anmeldung und sichere Sitzung für einen Administrator.
+- Lokale Anmeldung und sichere Sitzung für einen Administrator, mit einem zuschaltbaren zweiten Faktor (D-C148).
 - Geräteerkennung mit Board-, OS-, Kernel- und Architekturinformationen.
 - Dashboard mit realen Ressourcen-, Temperatur-, Speicher- und Netzwerkdaten.
 - Anzeige von Throttling, CPU-Frequenz und Power-Warnungen, soweit erkannt.
@@ -577,6 +577,8 @@ Nach dem MVP (D-C143): Die Anforderungen dieses Abschnitts gelten unverändert, 
 | ORB-AUTH-001 | Das MVP muss ein lokales Administratorkonto unterstützen. | MUSS | Anmeldung, Abmeldung und Passwortänderung funktionieren. |
 | ORB-AUTH-002 | Sitzungen müssen serverseitig invalidierbar und durch sichere Cookies geschützt sein. | MUSS | HttpOnly, SameSite und angemessene Lebensdauer sind umgesetzt. |
 | ORB-AUTH-003 | Anmeldeversuche müssen rate-limitiert werden. | MUSS | Wiederholte Fehlversuche führen zu zeitlicher Begrenzung. |
+| ORB-AUTH-004 | Das Konto muss sich mit einem zweiten Faktor schützen lassen: ein Einmalcode aus einer Authenticator-App (TOTP), ohne externen Dienst. Standardmäßig aus (D-C148, ADR 0024). | MUSS | Einschalten mit QR-Code und bestätigendem Code; die Anmeldung verlangt dann Passwort und Code; ein Code gilt nur einmal; Fehlversuche sind rate-limitiert. |
+| ORB-AUTH-005 | Der Verlust des Handys darf nicht aussperren. | MUSS | Einmal-Wiederherstellungscodes funktionieren je einmal; ein dokumentierter Weg auf der Hardware schaltet den zweiten Faktor ab, ohne das Konto zu löschen. |
 | ORB-AUTH-006 | Die SSH-Schlüssel des verknüpften Benutzers müssen in der GUI angezeigt, hinzugefügt und entfernt werden können (D-C149, ADR 0021). | MUSS | Nur im Administrationsmodus und nur öffentliche Schlüssel; private Schlüssel werden abgelehnt. Bei einem Benutzer, der root werden kann, prüft der Broker beim Hinzufügen zusätzlich das Passwort, und die Oberfläche warnt. Name und Schlüssel stehen weder im Audit noch in Logs. |
 | ORB-SEC-001 | Core und Webprozess müssen unprivilegiert laufen. | MUSS | Dedizierter Benutzer ohne Login-Shell und ohne pauschale sudo-Rechte. |
 | ORB-SEC-002 | Privilegierte Operationen müssen über einen eng begrenzten Broker erfolgen. | MUSS | Nur definierte, typisierte, validierte und auditierte Operationen eines privilegierten Systemdienstes sind verfügbar; der Katalog wächst ohne Installer-Lauf (D-C101). |
@@ -1112,6 +1114,7 @@ Das geschlossene Vokabular steht in ADR 0015 P4 (D-C121); hinzu kommen unter and
 | AT-031 | Netzwerkfreigaben | Einhängen nur privater Adressen, Kennwort nirgends lesbar, nicht erreichbare Freigabe blockiert nichts, Lesen und Schreiben auf beiden Karten gegen echte SMB- und NFS-Gegenstellen (ORB-FIL-008 bis -010). |
 | AT-032 | App-Liste, App-Update, Prüfzeichen | Neue Liste ohne Release, Ablehnung falscher Listen, Update und Rückkehr mit Daten auf beiden Karten; Nachweisdateien der Apps des MVP. |
 | AT-033 | Eigene Container | Öffentliches und privates Image, Ablehnung aller Punkte von ORB-CNT-016, Test-Token nirgends lesbar, auf beiden Karten. |
+| AT-034 | Zweiter Faktor | Anmeldung mit Code und mit Wiederherstellungscode, kein Code zweimal, Rückweg auf der Hardware, kein Geheimnis in Audit oder Log. |
 | AT-030 | Verlauf (nach dem MVP, D-C101) | Schreiblast und Leerlauf-CPU mit eingeschalteter Hintergrundmessung. |
 
 ### 12.4 Nachweisführung
@@ -1259,6 +1262,7 @@ Der MVP gilt als abgenommen, wenn:
 23. Files feste Wurzeln zeigt, Dateien ansehen und herunterladen lässt, im Administrationsmodus die Funktionen von ORB-FIL-006 und -007 hat und Netzwerkfreigaben nach ORB-FIL-008 bis -010 einbindet.
 24. Das Backup Plugin Einstellungen sichert und auf neuer Hardware wiederherstellt (ORB-BAK-001 bis -009).
 24. Betriebssystem-Updates über die GUI ohne Shell ausführbar sind.
+25. Ein zweiter Faktor nach ORB-AUTH-004 und -005 zuschaltbar ist.
 
 ## 17. Verbleibende Entscheidungen und Defaultwerte
 
@@ -1356,4 +1360,5 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.21 | 24. Dezember 2026 | Entscheidung zum Dateimanager F3 (D-C144, ADR 0017 A3 und ADR 0020 angenommen): Abschnitt 4.1 und 4.3 (Files ändert mit Papierkorb, bearbeitet Textdateien, packt und ändert Rechte; Netzwerkfreigaben gehören zum MVP; `chown` und frei gewählte Wurzeln bleiben außen), 6.13 (ORB-FIL-006 erweitert, neu ORB-FIL-007 bis -010), 12.3 (AT-029 erweitert, neu AT-031), 16 (Punkt 23). |
 | 0.4.22 | 24. Dezember 2026 | Entscheidung zu Backup (D-C146): Abschnitt 4.1 bis 4.3 (Backup Plugin im MVP, Cloud-Ziele, Zeitplan und App-Daten außen), 6.14 neu (ORB-BAK-001 bis -009), 13.2 (Kopierweg entfällt), 14.2 (BK1), 16 (Punkt 24). |
 | 0.4.23 | 24. Dezember 2026 | Entscheidung zu Apps und eigenen Containern (D-C147, ADR 0023): Abschnitt 4.1 und 4.3, 6.9 (neu ORB-CNT-012 bis -017), 12.3 (neu AT-032 und AT-033), 14.2 (G10); Kopfzeile: Dokumentversion. Die Version 0.4.22 gehört zur Entscheidung D-C146. Nichts davon ist umgesetzt. |
+| 0.4.24 | 24. Dezember 2026 | Entscheidung zum zweiten Faktor (D-C148, ADR 0024 vorgeschlagen): Abschnitt 4.1, 6.11 (neu ORB-AUTH-004 und -005), 12.3 (AT-034), 16 (Punkt 25); Kopfzeile: Dokumentversion. |
 | 0.4.25 | 24. Dezember 2026 | Entscheidung zum Benutzer der Hardware (D-C149, ADR 0021 angenommen): Abschnitt 4.1; 6.1, neu ORB-ONB-007; 6.11, neu ORB-AUTH-006; Kopfzeile: Dokumentversion. Die Versionen 0.4.23 und 0.4.24 gehören zu anderen offenen Änderungen. Nichts davon ist auf einem Gerät verifiziert. |
