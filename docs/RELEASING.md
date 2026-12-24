@@ -258,6 +258,17 @@ CI runs the fixture tests in the job "Signing and tamper tests" and the Go tests
 
 **Verification status.** Class C only. Read-only run against the published releases on 2026-11-26, for the bundle of `main` at the R-check base (`c2e86f9c3e7e6ef8dc769843f750d91a7d42d29f`): `v0.1.0-alpha.1` to `v0.1.0-alpha.6` skipped (legacy), `v0.1.0-alpha.7` to `v0.1.0-alpha.12` skipped (four-file sets), nothing comparable, PASS; the four units that the helper of `v0.1.0-alpha.12` lints passed its lint and the two broker units were listed as not linted, PASS. First run on a real tag: `v0.1.0-alpha.13` (G7.6b, 2026-11-26, the job `build` of the release workflow, before signing): `component-set` printed the set hash `887757cffa9e4046d39fc56e5c476eb898cb19ba4f7e89aded8585650590d219`, skipped `v0.1.0-alpha.1` to `v0.1.0-alpha.6` (legacy) and `v0.1.0-alpha.7` to `v0.1.0-alpha.12` (four-file sets), named `v0.1.0-alpha.12` as the directly preceding release and passed with nothing to compare; `unit-forms` accepted the four units that the helper of `v0.1.0-alpha.12` lints, listed the two broker units as not linted, and passed. The local run before the tag printed the same lines and the same set hash. Not verified: a real network failure in the workflow, a comparable earlier set (`v0.1.0-alpha.13` is the first published release with a seven-file set, so the next release is the first that has one to compare with), an exception line, a failing check on a real tag.
 
+## Release notes
+
+The update page shows the release notes as they are, as plain text and at most 4 KiB. They are for the person who decides whether to update.
+
+- Only what changed, as a few short lines in simple English. Each line starts with `- `.
+- No Markdown beyond that: no headings, backticks, links or quote marks, because the page does not render them.
+- No install commands, no commit, no key IDs, no verification text and no test status. Installing and verifying are in [`INSTALL.md`](INSTALL.md) and below in this document; what was tested on hardware is in the pull request and in the documents.
+- One further line only if the person has to do something (for example run the installer once), or for an exception of [Release checks](#release-checks-d-c92-and-the-two-step-rule).
+
+The notes of a release are the file `release/notes/<version>.md` (`<version>` without the leading `v`), merged to `main` before the tag. The release workflow publishes exactly that file; without it the release has no notes. This rule replaces the form of the sections "Release notes for ..." further down, which stay as the record of earlier releases.
+
 ## Release procedure
 
 1. Merge the change to `main`; wait for CI. **Since TR1a** the merged `main` must hold the key list and the signature of the component set of exactly that commit, and the two minimums of `install.sh` ([Release keys](#release-keys-adr-0013)); the release-key check refuses the tag otherwise.
