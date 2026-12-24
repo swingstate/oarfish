@@ -5,6 +5,7 @@
   import Notice from '../../Notice.svelte';
   import Dialog from '../../Dialog.svelte';
   import AppPlace from './AppPlace.svelte';
+  import AppLimits from './AppLimits.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, has, t } from '../../../lib/i18n';
   import {
@@ -15,7 +16,9 @@
     removeApp,
     pluginErrorKey,
     sendContainerStep,
+    setAppLimits,
     useDocker,
+    type AppLimits as Limits,
     type Container,
     type ContainerList,
     type ContainerStep,
@@ -91,6 +94,7 @@
   // The templates the broker accepts, with whether the app keeps data.
   const templates = {
     excalidraw: { name: 'Excalidraw', text: 'appsExcalidraw', data: false },
+    safebucket: { name: 'Safebucket', text: 'appsSafebucket', data: true },
     syncthing: { name: 'Syncthing', text: 'appsSyncthing', data: true },
     'uptime-kuma': { name: 'Uptime Kuma', text: 'appsUptimeKuma', data: true },
   } as const;
@@ -103,6 +107,11 @@
   // The first port of the accepted ones that no listed app uses.
   const freePort = $derived(Array.from({ length: 20 }, (_, i) => 8080 + i).find((p) => !rows.some((r) => r.row.port === p)) ?? 8080);
   const portValid = $derived(adding !== null && Number.isInteger(adding) && adding >= 8080 && adding <= 8099);
+  // Safebucket makes its first account while it is set up.
+  let email = $state('');
+  let password = $state('');
+  const account = $derived(chosen === 'safebucket' ? { email: email.trim(), password } : undefined);
+  const accountValid = $derived(!account || (/^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,185}$/.test(account.email) && /^[!-~]{12,72}$/.test(account.password)));
   // The app speaks plain HTTP on its own port of this hardware.
   function appAddress(port: number): string {
     const u = new URL('/', location.href);
@@ -136,17 +145,31 @@
     await load();
   }
 
+  async function saveLimits(limits: Limits): Promise<void> {
+    busy = true;
+    error = null;
+    const r = await withAdmin(
+      () => setAppLimits(plugin.id, limits),
+      (x) => !x.ok && x.code === 'admin_required',
+    );
+    busy = false;
+    if (r === null || !alive) return;
+    if (!r.ok) error = errorText(r.code);
+    await load();
+  }
+
   async function add(): Promise<void> {
-    if (adding === null || !portValid) return;
+    if (adding === null || !portValid || !accountValid) return;
     const port = adding;
     busy = true;
     error = null;
     const r = await withAdmin(
-      () => deployApp(plugin.id, chosen, port),
+      () => deployApp(plugin.id, chosen, port, account),
       (x) => !x.ok && x.code === 'admin_required',
     );
     busy = false;
     adding = null;
+    password = '';
     if (r === null || !alive) return;
     if (!r.ok) {
       error = deployError(r.code);
@@ -265,6 +288,9 @@
       <button type="button" disabled={busy} onclick={() => (changing = true)} data-testid="apps-place-change">{t.appsPlaceChange}</button>
     </p>
   {/if}
+  {#if tab === 'settings' && list?.deploy && list.limits}
+    <AppLimits limits={list.limits} {busy} onsave={(l) => void saveLimits(l)} />
+  {/if}
   {#if tab === 'apps'}
     <Card id="apps-list" title={t.appsTotal} plain>
       {#if phase !== null}
@@ -353,10 +379,17 @@
       {/each}
     </fieldset>
     <label>{t.appsPort} <input type="number" min="8080" max="8099" bind:value={adding} data-testid="apps-port" /></label>
-    <p class="secondary">{t.appsOpenNetwork}</p>
+    {#if chosen === 'safebucket'}
+      <label>{t.appsEmail} <input type="email" bind:value={email} autocomplete="off" data-testid="apps-email" /></label>
+      <label>{t.appsPassword} <input type="password" bind:value={password} autocomplete="new-password" data-testid="apps-password" /></label>
+      <p class="secondary">{t.appsPasswordRule}</p>
+      <p class="secondary">{t.appsSafebucketAddress}</p>
+    {:else}
+      <p class="secondary">{t.appsOpenNetwork}</p>
+    {/if}
     <p class="secondary">{t.plgDialogAdmin}</p>
     <div class="buttons">
-      <button type="button" class="primary" disabled={busy || !portValid} onclick={() => void add()} data-testid="apps-add-confirm">{t.appsAddConfirm}</button>
+      <button type="button" class="primary" disabled={busy || !portValid || !accountValid} onclick={() => void add()} data-testid="apps-add-confirm">{t.appsAddConfirm}</button>
       <button type="button" disabled={busy} onclick={() => (adding = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>

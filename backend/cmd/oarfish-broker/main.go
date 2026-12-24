@@ -48,15 +48,17 @@ const (
 	// A4), so the program limits itself.
 	softMemoryLimit = 40 << 20 // 16 MiB and, for the one Argon2id hash at a time, 24 MiB more (ADR 0014 S3)
 
-	idleExit        = 30 * time.Second  // B8: exit 30 s after the last connection
-	requestDeadline = 5 * time.Second   // time to send the request line
-	maxConnections  = 4                 // connections served at once; more wait in the backlog
-	opDeadline      = 100 * time.Second // B2, A3.3: deadline of each mutating systemctl call
-	showDeadline    = 5 * time.Second   // deadline of each show call (A4)
-	verifyDelay     = 1 * time.Second   // A3.3: the verification read after start and restart
-	rateWindow      = 60 * time.Second  // B4: the window of the rate limit
-	rateMax         = 10                // B4: mutating service operations per window
-	probeMax        = 4                 // worker.probe per window; each writes two lines of the record
+	idleExit = 30 * time.Second // B8: exit 30 s after the last connection
+	// activeComponents is the link the update helper switches.
+	activeComponents = "/opt/oarfish/components/active"
+	requestDeadline  = 5 * time.Second   // time to send the request line
+	maxConnections   = 4                 // connections served at once; more wait in the backlog
+	opDeadline       = 100 * time.Second // B2, A3.3: deadline of each mutating systemctl call
+	showDeadline     = 5 * time.Second   // deadline of each show call (A4)
+	verifyDelay      = 1 * time.Second   // A3.3: the verification read after start and restart
+	rateWindow       = 60 * time.Second  // B4: the window of the rate limit
+	rateMax          = 10                // B4: mutating service operations per window
+	probeMax         = 4                 // worker.probe per window; each writes two lines of the record
 )
 
 const (
@@ -129,7 +131,10 @@ type options struct {
 	platform        func() platformFacts // the architecture and the os-release ids
 	privateStateDir string               // /var/lib/private: where systemd keeps a dynamic user's state
 
-	idle            time.Duration
+	idle time.Duration
+	// activeLink is the link to the component set; see server.superseded.
+	activeLink      string
+	watchEvery      time.Duration
 	requestDeadline time.Duration
 	maxConnections  int
 	opDeadline      time.Duration
@@ -177,6 +182,8 @@ func productionOptions() options {
 		platform:        productionPlatform,
 		privateStateDir: "/var/lib/private",
 		idle:            idleExit,
+		activeLink:      activeComponents,
+		watchEvery:      2 * time.Second,
 		requestDeadline: requestDeadline,
 		maxConnections:  maxConnections,
 		opDeadline:      opDeadline,

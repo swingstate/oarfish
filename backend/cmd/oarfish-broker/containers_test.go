@@ -118,3 +118,22 @@ func TestContainersDeploy(t *testing.T) {
 		t.Errorf("ledger %+v", l)
 	}
 }
+
+// Safebucket takes the address and the first account, and only it does.
+func TestDecodeDeployAccount(t *testing.T) {
+	const base = `{"template":"safebucket","port":8080,"log_mb":5,"min_free_gb":2`
+	const account = `,"host":"192.0.2.7","email":"me@example.org","password":"a-long-password"`
+	if c, ok := decodeDeploy([]byte(base + account + `}`)); !ok || c.Password != "a-long-password" {
+		t.Fatal("refused", c)
+	}
+	for _, bad := range []string{
+		base + `}`,
+		base + strings.Replace(account, "a-long-password", "short", 1) + `}`,
+		base + strings.Replace(account, "192.0.2.7", "a b", 1) + `}`,
+		strings.Replace(base, "safebucket", "excalidraw", 1) + account + `}`,
+	} {
+		if _, ok := decodeDeploy([]byte(bad)); ok {
+			t.Error("accepted", bad)
+		}
+	}
+}
