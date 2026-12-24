@@ -63,17 +63,25 @@ function isInventory(v: unknown): v is HostInventory {
   );
 }
 
-/** One row of the Host card: a label, a plain value, and an optional list. */
+/** One open port in plain words. */
+export interface HostPort {
+  port: string;
+  protocol: string;
+  scope: string;
+  owner: string;
+}
+
+/** One row of the host facts: a label, a plain value, and the open ports of the listener row. */
 export interface HostRow {
   kind: string;
   label: string;
   /** Null: the kind could not be read. */
   value: string | null;
-  items: string[];
+  ports: HostPort[];
   truncated: boolean;
 }
 
-/** The order of the rows on the card. unit and package appear only with facts. */
+/** The order of the rows. unit and package appear only with facts. */
 const order = [
   'network_backend',
   'resolver',
@@ -95,16 +103,22 @@ function withState(prefix: string, f: HostFact): string {
   return fmt('hostNamed', { name: name(prefix, f.ref), state: msg(f.state === 'active' ? 'hostState.active' : 'hostState.inactive') });
 }
 
-function listener(f: HostFact): string {
-  return fmt('hostPort', {
-    port: String(f.port ?? ''),
-    protocol: f.family?.startsWith('udp') ? 'UDP' : 'TCP',
-    scope: name('hostScope.', f.scope ?? ''),
-    owner: name('hostOwner.', f.owner ?? ''),
-  });
+/** The open ports, each once: the same port over IPv4 and IPv6 is one row. */
+function listeners(facts: HostFact[]): HostPort[] {
+  const rows = new Map<string, HostPort>();
+  for (const f of facts) {
+    const row = {
+      port: String(f.port ?? ''),
+      protocol: f.family?.startsWith('udp') ? 'UDP' : 'TCP',
+      scope: name('hostScope.', f.scope ?? ''),
+      owner: name('hostOwner.', f.owner ?? ''),
+    };
+    rows.set(JSON.stringify(row), row);
+  }
+  return [...rows.values()];
 }
 
-/** The rows of the Host card, in plain words. */
+/** The host facts in plain words. */
 export function hostRows(inv: HostInventory): HostRow[] {
   const rows: HostRow[] = [];
   for (const kind of order) {
@@ -112,12 +126,12 @@ export function hostRows(inv: HostInventory): HostRow[] {
     if (!k) continue;
     const label = msg('hostField.' + kind);
     if (k.status !== 'ok') {
-      rows.push({ kind, label, value: null, items: [], truncated: false });
+      rows.push({ kind, label, value: null, ports: [], truncated: false });
       continue;
     }
     const present = k.facts.filter((f) => f.state !== 'absent' && f.state !== 'not_installed' && f.state !== 'not_loaded');
     let value: string;
-    let items: string[] = [];
+    let ports: HostPort[] = [];
     switch (kind) {
       case 'network_backend':
       case 'firewall_backend':
@@ -142,8 +156,8 @@ export function hostRows(inv: HostInventory): HostRow[] {
         value = present.length === 0 ? t.hostNone : present.map((f) => fmt('hostIface', { name: f.ref, kind: name('hostIf.', f.state) })).join(', ');
         break;
       case 'listener':
-        value = present.length === 0 ? t.hostNone : fmt('hostPortsCount', { count: present.length });
-        items = present.map(listener);
+        ports = listeners(present);
+        value = ports.length === 0 ? t.hostNone : fmt('hostPortsCount', { count: ports.length });
         break;
       case 'kernel_feature':
         // tun also says when the module is only loadable, and no feature reads
@@ -162,7 +176,7 @@ export function hostRows(inv: HostInventory): HostRow[] {
         if (k.facts.length === 0 && (kind === 'unit' || kind === 'package')) continue;
         value = present.length === 0 ? t.hostNone : present.map((f) => f.ref).join(', ');
     }
-    rows.push({ kind, label, value, items, truncated: k.truncated });
+    rows.push({ kind, label, value, ports, truncated: k.truncated });
   }
   return rows;
 }

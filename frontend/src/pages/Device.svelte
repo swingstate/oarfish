@@ -3,9 +3,8 @@
   import Badge from '../components/Badge.svelte';
   import Card from '../components/Card.svelte';
   import ConnectionIndicator from '../components/ConnectionIndicator.svelte';
+  import DiagnosisCard from '../components/DiagnosisCard.svelte';
   import EmptyState from '../components/EmptyState.svelte';
-  import FoldCard from '../components/FoldCard.svelte';
-  import HostCard from '../components/HostCard.svelte';
   import PluginParts from '../components/plugin/PluginParts.svelte';
   import KeyValueList from '../components/KeyValueList.svelte';
   import Meter from '../components/Meter.svelte';
@@ -20,7 +19,7 @@
 
   // The page Hardware (ORB-DET; docs/UI.md, "Hardware page"; VR1b): one card with
   // the profile, the hardware and the system, the load now from the live data
-  // path of the Dashboard, and the technical lists closed below. Read-only.
+  // path of the Dashboard, and the diagnostics closed below. Read-only.
 
   let phase = $state<'loading' | 'error' | 'ready'>('loading');
   let device = $state<Device | null>(null);
@@ -101,7 +100,6 @@
   </EmptyState>
 {:else}
   {@const sup = device.support}
-  {@const available = device.capabilities.filter((c) => c.available).length}
   <div class="stack">
     <Card id="board" title={t.boardHeading} plain>
       <div class="cols">
@@ -172,24 +170,7 @@
       </section>
     {/if}
 
-    <FoldCard id="capabilities" title={t.capabilitiesHeading}>
-      {#snippet aside()}{fmt('capCount', { available, total: device!.capabilities.length })}{/snippet}
-      <ul class="capabilities">
-        {#each device.capabilities as cap (cap.id)}
-          <li data-available={cap.available}>
-            <span>{msg('capability.' + cap.id)}</span>
-            {#if cap.available}
-              <Badge tone="success" icon="success">{t.capAvailable}</Badge>
-            {:else}
-              <Badge tone="neutral">{t.capUnavailable}</Badge>
-            {/if}
-            <span class="source"><code>{cap.source}</code>{#if cap.reason}: {msg('capabilityReason.' + cap.reason)}{/if}</span>
-          </li>
-        {/each}
-      </ul>
-      <p class="hint">{t.fieldMatchedBy}: {msg('matchedBy.' + device.profile.matched_by)}</p>
-    </FoldCard>
-    <HostCard />
+    <DiagnosisCard capabilities={device.capabilities} matchedBy={device.profile.matched_by} />
     <PluginParts point="section" page="device" />
   </div>
 {/if}
@@ -260,29 +241,5 @@
   .of {
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
-  }
-
-  .capabilities {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
-    column-gap: var(--space-6);
-    font-size: var(--text-sm);
-  }
-
-  .capabilities li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0 var(--space-3);
-    padding-block: var(--space-1);
-    border-bottom: 1px solid var(--color-border);
-  }
-
-  .source {
-    flex-basis: 100%;
-    font-size: var(--text-xs);
-    color: var(--color-text-secondary);
-    overflow-wrap: anywhere;
   }
 </style>
