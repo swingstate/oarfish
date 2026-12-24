@@ -68,6 +68,7 @@ Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspbe
 | G11 | Oarfish Assist, read-only; it never gets root (D-C101 item 2). After the MVP (D-C143). |
 | (task) OSU1 | OS and kernel updates through the GUI (ORB-OSU-001 to ORB-OSU-003, D-C101, D-C103): design in DB1, build after TR1. Not started (design: ADR 0014 S6). |
 | (task) AUTH2 | Second factor for the sign-in: a one-time code from an authenticator app, recovery codes, a way back on the hardware (ORB-AUTH-004, ORB-AUTH-005, D-C148, [ADR 0024](adr/0024-two-factor-login.md)). Opt-in. Planned for `v0.1.0-alpha.33`. Not started. |
+| (task) HW0 to HW2, VER-Pi5 | The Raspberry Pi 5 is the first hardware to be verified, with Ubuntu 26.04 (D-C152). HW0 (board and SoC profile, the Pi 5 shows as Compatible) is done in its PR, not released; HW1 (fan, undervoltage, power supply, RTC, PCIe link, sensor names, firmware version), HW2 (throttling through a typed root read) and the test run of [`VERIFIED.md`](VERIFIED.md) are not started. |
 | (task) VER1 | Evidence for the status Verified (specification 3.6, 16 item 8), under the rules of [`VERIFIED.md`](VERIFIED.md) (D-C103); part of the G13 acceptance. Not started. |
 | G13 | Hardening and MVP acceptance. |
 

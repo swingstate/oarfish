@@ -15,6 +15,7 @@ The fixtures contain **no** serial numbers, MAC addresses, machine ids, host nam
 | `pi-zero-2w-raspios` | Raspberry Pi Zero 2 W Rev 1.0 (revision code 902120) with Raspberry Pi OS (Debian 13 base, `/etc/rpi-issue` present) |
 | `pi-zero-2w-ubuntu` | the same hardware files, byte for byte, with Ubuntu 24.04 |
 | `pi4-raspios` | Raspberry Pi 4 Model B, Raspberry Pi OS: a Raspberry Pi for which no board profile ships |
+| `pi5-ubuntu` | Raspberry Pi 5 Model B Rev 1.1 with Ubuntu 26.04; model, compatible strings and kernel release follow values read on one Pi 5 (2026-12-24), the files are hand-written |
 | `generic-arm64-debian` | unknown ARM64 board with a device tree, Debian 12, NVMe root, a sensor under hwmon only |
 | `generic-arm64-ubuntu` | unknown ARM64 server without a device tree (DMI only), Ubuntu 24.04, SCSI/SATA root |
 | `unknown-arm64-minimal` | unknown ARM64 with nothing but procfs, sysfs, systemd and `/usr/lib/os-release` |
