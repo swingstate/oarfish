@@ -108,6 +108,9 @@ func runContainers(h packageHost, req request, res *result) {
 	}
 	if req.Op == opContainersList {
 		rows, more, refusal := h.listContainers(ctx, req.Engine)
+		if refusal == refusalNone && req.Engine != engineDocker {
+			h.addUsage(ctx, rows)
+		}
 		res.Refusal = &refusal
 		if refusal == refusalNone {
 			res.Containers = &containerList{Rows: rows, More: more}
@@ -189,6 +192,10 @@ type containerRow struct {
 	Port int `json:"port,omitempty"`
 	// part: this container is the part of the template's app; not shown.
 	part string
+	// What a running container uses (ADR 0019 A14).
+	MemoryKiB  int64 `json:"memory_kib,omitempty"`
+	CPUPercent int   `json:"cpu_percent,omitempty"`
+	partID     string
 }
 
 // containerStates are the words shown; any other word of an engine is "other".
@@ -289,7 +296,7 @@ func joinParts(rows []containerRow) []containerRow {
 		}
 		for _, p := range rows {
 			if r.Template != "" && p.part == r.Template {
-				r.Port = p.Port
+				r.Port, r.partID = p.Port, p.ID
 			}
 		}
 		out = append(out, r)

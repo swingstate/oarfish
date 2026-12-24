@@ -341,3 +341,8 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 - The settings of the page Apps hold the two limits of C7: log size per app 1, 5, 10 or 50 MiB (default 5) and free space for a new app 1, 2, 5 or 10 GiB (default 2). Setting them needs the capability to add apps and the admin mode, and is audited (`container_limits_set`).
 - The service keeps them in its state directory and sends them with each setup; the broker and the worker accept only these values, as before. Apps that exist keep their settings.
 
+## Amendment A14: card Apps on the Dashboard
+
+- The list of Podman's containers carries memory and processor of each running one, read once with `stats --no-stream` in the same operation. Best effort: without it (for example without memory control) the list is the same without the numbers.
+- The Dashboard draws a card when the containers plugin is active and a container exists: at most four, those using most memory, then processor. The card is the core's, like the page Apps (C5). Docker's containers have no numbers yet.
+

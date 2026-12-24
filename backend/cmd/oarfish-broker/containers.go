@@ -164,6 +164,9 @@ type containerRow struct {
 	// Template and Port: set for a container Oarfish deployed.
 	Template string `json:"template,omitempty"`
 	Port     int    `json:"port,omitempty"`
+	// What a running container uses (ADR 0019 A14).
+	MemoryKiB  int64 `json:"memory_kib,omitempty"`
+	CPUPercent int   `json:"cpu_percent,omitempty"`
 }
 
 type containerList struct {
@@ -179,7 +182,8 @@ func (l *containerList) valid() bool {
 	}
 	for _, r := range l.Rows {
 		if !reContainerID.MatchString(r.ID) || !slices.Contains(containerStates, r.State) || len(r.Name) > 4*64 || len(r.Image) > 4*200 ||
-			r.Template != "" && !slices.Contains(deployTemplates, r.Template) || r.Port != 0 && (r.Template == "" || r.Port < firstDeployPort || r.Port > lastDeployPort) {
+			r.Template != "" && !slices.Contains(deployTemplates, r.Template) || r.Port != 0 && (r.Template == "" || r.Port < firstDeployPort || r.Port > lastDeployPort) ||
+			r.MemoryKiB < 0 || r.MemoryKiB > 1<<40 || r.CPUPercent < 0 || r.CPUPercent > 100*1024 {
 			return false
 		}
 	}

@@ -42,6 +42,9 @@ type Container struct {
 	// Template and Port: set for a container Oarfish deployed.
 	Template string `json:"template,omitempty"`
 	Port     int    `json:"port,omitempty"`
+	// What a running container uses (ADR 0019 A14).
+	MemoryKiB  int64 `json:"memory_kib,omitempty"`
+	CPUPercent int   `json:"cpu_percent,omitempty"`
 }
 
 // ContainerList is what the broker answers to containers.list.

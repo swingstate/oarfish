@@ -1418,6 +1418,8 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   appsLimitsNew: 'Applies to apps added from now on.',
   appsMiB: '{n} MiB',
   appsGiB: '{n} GiB',
+  appsCardCpu: '{value} CPU',
+  appsCardAll: 'All apps ({n})',
   appsSyncthing: 'Keeps folders in step between your computers. Set a password when you first open it.',
   appsSafebucket: 'Share files. Needs hardware with at least 1 GiB of memory.',
   appsEmail: 'E-mail',

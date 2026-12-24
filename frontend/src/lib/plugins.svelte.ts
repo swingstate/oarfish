@@ -416,6 +416,9 @@ export interface Container {
   /** Set for an app Oarfish set up. */
   template?: string;
   port?: number;
+  /** What a running container uses. */
+  memory_kib?: number;
+  cpu_percent?: number;
 }
 
 export interface EngineContainers {

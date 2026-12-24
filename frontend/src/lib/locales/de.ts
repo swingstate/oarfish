@@ -1430,6 +1430,8 @@ export const deUi = {
   appsLimitsNew: 'Gilt für neu hinzugefügte Apps.',
   appsMiB: '{n} MiB',
   appsGiB: '{n} GiB',
+  appsCardCpu: '{value} CPU',
+  appsCardAll: 'Alle Apps ({n})',
   appsSyncthing: 'Gleicht Ordner zwischen deinen Rechnern ab. Leg beim ersten Öffnen ein Passwort fest.',
   appsSafebucket: 'Dateien teilen. Braucht Hardware mit mindestens 1 GiB Arbeitsspeicher.',
   appsEmail: 'E-Mail',
