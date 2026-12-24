@@ -1192,3 +1192,10 @@ The broker runs `/usr/bin/systemd-run` for the class `shares` with the vector be
 /opt/oarfish/components/active/oarfish-worker
 shares
 ```
+
+## Amendment: a replaced broker ends at once
+
+- The broker reads at its start what `components/active` names. While it runs it looks every 2 s; when the link names another set it exits as soon as no connection is served, no operation runs and no power operation was accepted, without waiting for the idle time or the rate windows. The next request starts the new broker through the socket.
+- Why: after an update the new service asked the old broker what it can do, and apps were set up with the old broker's limits. The update helper is unchanged.
+- It works from the update after the one that brings it: the broker it replaces does not have it yet.
+
