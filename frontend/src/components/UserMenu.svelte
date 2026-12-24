@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { closeAdmin, ensureAdmin } from '../lib/admin.svelte';
+  import { adminIsOpen } from '../lib/adminState.svelte';
   import { t } from '../lib/i18n';
   import ActivityPower from '../pages/ActivityPower.svelte';
 
@@ -14,6 +16,14 @@
 
   let open = $state(false);
   let root: HTMLDetailsElement | undefined = $state();
+
+  async function toggleAdmin(): Promise<void> {
+    // Close first and put the focus on the menu button, so the password dialog can give it back there.
+    open = false;
+    root?.querySelector('summary')?.focus();
+    if (adminIsOpen()) await closeAdmin();
+    else await ensureAdmin();
+  }
 
   // The menu lies over the page: a click beside it or Escape closes it. While
   // a dialog of the menu is open, both belong to the dialog.
@@ -32,7 +42,7 @@
 <svelte:window onclick={onClick} onkeydown={onKey} />
 
 <!-- A native disclosure in the header strip: the user name opens a menu that lies over the page,
-     with the account, logout, restart and shutdown. Keyboard: Tab to the summary, Enter or Space opens it. -->
+     with the account, the admin mode, logout, restart and shutdown. Keyboard: Tab to the summary, Enter or Space opens it. -->
 <details class="user-menu" bind:this={root} bind:open>
   <summary aria-label={`${t.userMenuLabel}: ${username}`}>
     <span class="avatar" aria-hidden="true">{username.slice(0, 1).toUpperCase()}</span>
@@ -41,6 +51,7 @@
   <div class="menu">
     <ul>
       <li><a href={accountHref} aria-current={current ? 'page' : undefined} onclick={() => (open = false)}>{t.navAccount}</a></li>
+      <li><button type="button" onclick={() => void toggleAdmin()} data-testid="menu-admin">{adminIsOpen() ? t.adminMenuOff : t.adminMenuOn}</button></li>
       <li><button type="button" onclick={onLogout} disabled={busy}>{t.logout}</button></li>
     </ul>
     <!-- Mounted only while open, so the page does not ask for the power state before. -->

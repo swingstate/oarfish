@@ -156,12 +156,16 @@
 
   .menu {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: stretch;
     margin: 0;
   }
 
   .menu button {
+    display: flex;
+    align-items: center;
     justify-content: flex-start;
+    width: 100%;
     min-height: var(--target-min);
     padding: 0 var(--space-3);
     font-size: var(--text-sm);

@@ -261,7 +261,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `ThemeChoice` | Three buttons, Hell, Dunkel and Automatisch, on the settings page (VR1a). | none | A `group` named "Darstellung" or "Appearance"; the chosen button has `aria-pressed="true"` and a bar. |
 | `VersionLine` | The Oarfish version in the sidebar footer, from `/healthz`. | none | Shows nothing while the request runs and nothing when it fails or answers something that is not a version: no error banner. Not a live region. |
 | `UpdateNotice` | "Version <version> ist verfügbar." with a link to the Update page, directly below the header strip (SET1, moved by VR1a). | `part` (`load`: ask once, mounted with the signed-in app; `show`: the notice itself) | Nothing while the switch is off, nothing newer exists or a request fails. Not a live region. |
-| `UserMenu` | The signed-in user in the shell: a native `details` whose `summary` is the user name; the menu drops down over the page without moving it, with the link to Konto, Abmelden, and Neu starten and Herunterfahren (`ActivityPower` in its menu form, with its confirmation dialog). A click outside or Escape closes it, but not while the dialog is open. | `username`, `accountHref`, `current`, `onLogout`, `busy` | The summary's accessible name is "Benutzermenü: <name>". Opened with Enter or Space. Not a live region. |
+| `UserMenu` | The signed-in user in the shell: a native `details` whose `summary` is the user name; the menu drops down over the page without moving it, with the link to Konto, turning the administration mode on (the password dialog) or off, Abmelden, and Neu starten and Herunterfahren (`ActivityPower` in its menu form, with its confirmation dialog). A click outside or Escape closes it, but not while the dialog is open. | `username`, `accountHref`, `current`, `onLogout`, `busy` | The summary's accessible name is "Benutzermenü: <name>". Opened with Enter or Space. Not a live region. |
 | `FormField` | Label, optional help, input and the field's own error, tied together with `for`, `aria-describedby` and `aria-invalid`. | `id`, `label`, `value` (bindable), `type` (`text`, `password`), `autocomplete`, `help`, `error`, `disabled`, `input` (bindable element) | Always `autocapitalize="off"` and `spellcheck="false"`. An error adds a 2 px critical border and the error text below the field, never colour alone. |
 | `FormMessage` | The message area of a form. | `tone`, `testid` | `role="alert"` for `critical` (announced at once), `role="status"` otherwise. A new error is a new node, so the same sentence is announced again. |
 | `StepLine` | The five steps of the first start above the card's title (ONB1). | `label`, `steps` (names), `current` (index) | An ordered list; the current step has `aria-current="step"`, weight and a thicker bar, so it is not shown by colour alone. Not interactive. |
@@ -1555,10 +1555,12 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `adminEnd` | Administrationsmodus beenden | End administration mode |
 | `adminEndShort` | Beenden | End |
 | `adminDialogTitle` | Administrationsmodus öffnen | Open the administration mode |
-| `adminDialogBody` | Diese Aktion ändert etwas an der Hardware. Dafür öffnen Sie den Administrationsmodus mit Ihrem Passwort. Er gilt 15 Minuten und wird durch Benutzung nicht verlängert. | This action changes something on the hardware. For it, you open the administration mode with your password. It lasts 15 minutes and is not extended by use. |
+| `adminDialogBody` | Zum Ändern an der Hardware braucht es Ihr Passwort. Der Modus gilt 15 Minuten und wird durch Benutzung nicht verlängert. | Changing something on the hardware needs your password. The mode lasts 15 minutes and using it does not extend it. |
 | `adminPasswordLabel` | Passwort | Password |
 | `adminPasswordHelp` | Das Passwort ist das Ihrer Anmeldung. Danach geht die Aktion weiter. | The password is the one of your sign-in. The action then goes on. |
 | `adminOpen` | Öffnen | Open |
+| `adminMenuOn` | Admin-Modus einschalten | Turn on admin mode |
+| `adminMenuOff` | Admin-Modus beenden | Turn off admin mode |
 | `adminWorking` | Wird geöffnet … | Opening … |
 | `adminErr.wrong_password` | Das Passwort ist falsch. | The password is wrong. |
 | `adminErr.rate_limited` | Zu viele Versuche. Versuchen Sie es in {duration} erneut. | Too many attempts. Try again in {duration}. |

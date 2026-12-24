@@ -546,7 +546,7 @@
   .row,
   .group {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 7.5rem 7rem 4.5rem minmax(0, 12rem) 2.5rem;
+    grid-template-columns: minmax(0, 1fr) 5.5rem 6.5rem 3.5rem minmax(0, 10rem) 2rem;
     column-gap: var(--space-3);
     align-items: center;
   }
@@ -583,6 +583,8 @@
   }
 
   .group button {
+    display: flex;
+    align-items: center;
     grid-column: 1 / 4;
     justify-content: flex-start;
     gap: var(--space-2);
