@@ -790,7 +790,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   skAddSubmit: 'Add',
   skKeyLabel: 'Public key',
   skKeyHelp: 'The content of the file that ends in .pub.',
-  skFile: 'or choose a file',
+  skFile: 'Choose file',
   skHowTitle: 'How do I get a key?',
   skHow: 'Enter this command in the terminal of your computer. The public key is then in the folder .ssh, in the file id_ed25519.pub.',
   skPrivate: 'That was a private key. It was not sent. Use the file that ends in .pub.',

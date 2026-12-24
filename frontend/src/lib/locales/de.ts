@@ -802,7 +802,7 @@ export const deUi = {
   skAddSubmit: 'Hinzufügen',
   skKeyLabel: 'Öffentlicher Schlüssel',
   skKeyHelp: 'Der Inhalt der Datei mit der Endung .pub.',
-  skFile: 'oder Datei wählen',
+  skFile: 'Datei wählen',
   skHowTitle: 'Wie bekomme ich einen Schlüssel?',
   skHow: 'Geben Sie auf Ihrem Computer im Terminal diesen Befehl ein. Danach liegt der öffentliche Schlüssel im Ordner .ssh in der Datei id_ed25519.pub.',
   skPrivate: 'Das war ein privater Schlüssel. Er wurde nicht gesendet. Nehmen Sie die Datei mit der Endung .pub.',

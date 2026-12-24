@@ -25,6 +25,7 @@
   let fingerprint = $state<string | null>(null);
   let hasPassword = $state(false);
   let addError = $state<string | null>(null);
+  let file: HTMLInputElement | undefined = $state();
   let password: HTMLInputElement | undefined = $state();
 
   const pasted = $derived(pastedKey(text));
@@ -87,10 +88,10 @@
   }
 
   async function choose(event: Event & { currentTarget: HTMLInputElement }): Promise<void> {
-    const file = event.currentTarget.files?.[0];
+    const picked = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!file) return;
-    text = file.size > 8192 ? '?' : await file.text();
+    if (!picked) return;
+    text = picked.size > 8192 ? '?' : await picked.text();
     typed();
   }
 
@@ -164,7 +165,10 @@
       <label for="ssh-key">{t.skKeyLabel}</label>
       <textarea id="ssh-key" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off" bind:value={text} oninput={typed} disabled={busy} aria-describedby="ssh-key-help"></textarea>
       <p class="secondary" id="ssh-key-help">{t.skKeyHelp}</p>
-      <label class="file">{t.skFile}<input type="file" accept=".pub" onchange={choose} disabled={busy} data-testid="ssh-file" /></label>
+      <div>
+        <button type="button" disabled={busy} onclick={() => file?.click()}>{t.skFile}</button>
+        <input type="file" accept=".pub" hidden bind:this={file} onchange={choose} data-testid="ssh-file" />
+      </div>
       <details>
         <summary>{t.skHowTitle}</summary>
         <p class="secondary">{t.skHow}</p>
@@ -212,6 +216,10 @@
     gap: var(--space-3);
   }
 
+  .what {
+    flex: 1;
+  }
+
   .what,
   .preview {
     display: grid;
@@ -249,12 +257,9 @@
     font-weight: var(--weight-medium);
   }
 
-  .file {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-    font-size: var(--text-sm);
+  button {
+    flex: none;
+    white-space: nowrap;
   }
 
   textarea,

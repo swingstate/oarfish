@@ -197,13 +197,6 @@
             <div class="end"><button type="button" disabled={working} onclick={() => void apply(endSessions({ others: true }))}>{t.accEndOthers}</button></div>
           {/if}
         </Card>
-      {/if}
-    </div>
-
-    {#if account}
-      <div class="column">
-        {#if userLink()?.reason === ''}<HardwareUserCard />{/if}
-        {#if linked}{#key linked}<SshKeysCard user={linked} />{/key}{/if}
         <Card id="files" title={t.accFiles} icon="folder">
           <div class="line">
             <label class="key" for="account-start">{t.accStartFolder}</label>
@@ -213,6 +206,13 @@
             </select>
           </div>
         </Card>
+      {/if}
+    </div>
+
+    {#if account}
+      <div class="column">
+        {#if userLink()?.reason === ''}<HardwareUserCard />{/if}
+        {#if linked}{#key linked}<SshKeysCard user={linked} />{/key}{/if}
         <Card id="activity" title={t.accActivity} icon="clock">
           <ul class="list" data-testid="account-activity">
             {#each account.activity as a, i (i)}
@@ -306,6 +306,10 @@
     border-top: 1px solid var(--color-border);
   }
 
+  .line button {
+    white-space: nowrap;
+  }
+
   .key {
     font-weight: var(--weight-medium);
   }
@@ -339,6 +343,17 @@
 
     .line {
       grid-template-columns: minmax(0, 1fr) auto;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .line .key {
+      grid-column: 1 / -1;
+    }
+
+    .line {
+      row-gap: 0;
+      padding: var(--space-1) 0;
     }
   }
 </style>

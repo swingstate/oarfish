@@ -1511,7 +1511,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `skAddSubmit` | Hinzufügen | Add |
 | `skKeyLabel` | Öffentlicher Schlüssel | Public key |
 | `skKeyHelp` | Der Inhalt der Datei mit der Endung .pub. | The content of the file that ends in .pub. |
-| `skFile` | oder Datei wählen | or choose a file |
+| `skFile` | Datei wählen | Choose file |
 | `skHowTitle` | Wie bekomme ich einen Schlüssel? | How do I get a key? |
 | `skHow` | Geben Sie auf Ihrem Computer im Terminal diesen Befehl ein. Danach liegt der öffentliche Schlüssel im Ordner .ssh in der Datei id_ed25519.pub. | Enter this command in the terminal of your computer. The public key is then in the folder .ssh, in the file id_ed25519.pub. |
 | `skPrivate` | Das war ein privater Schlüssel. Er wurde nicht gesendet. Nehmen Sie die Datei mit der Endung .pub. | That was a private key. It was not sent. Use the file that ends in .pub. |
