@@ -8,13 +8,16 @@
   import { powerErrorText, waitingText } from '../lib/powerErrors';
 
   // ADR 0011 B4, B6; ADR 0014 S3, S8; docs/UI.md, "Restart and shutdown". The
-  // two buttons stand above the service list. The component reads GET /api/v1/power once on opening (for the broker's socket) and
+  // two buttons stand in the user menu. The component reads GET /api/v1/power once on opening (for the broker's socket) and
   // once each time the dialog opens (for the waiting actions). The dialog is the
   // shared ConfirmDialog: the focus goes back to the button that opened it;
   // Escape and "Abbrechen" close it while no request runs. The click on the
   // confirm button is the one click of the action; it needs the administration
   // mode, and when that is not open the password dialog of the mode opens once
   // and the action goes on (lib/admin.svelte.ts). The page never sees a password.
+
+  /** In the user menu the two buttons are menu entries, one below the other. */
+  let { menu = false }: { menu?: boolean } = $props();
 
   let brokerAvailable = $state<boolean | null>(null);
 
@@ -94,8 +97,8 @@
 
 </script>
 
-<section class="bar" id="power" aria-labelledby="power-heading" data-testid="pwr-card">
-  <h2 class="visually-hidden" id="power-heading">{t.pwrHeading}</h2>
+<section class="bar" class:menu id={menu ? 'power-menu' : 'power'} aria-labelledby={menu ? 'power-menu-heading' : 'power-heading'} data-testid="pwr-card">
+  <h2 class="visually-hidden" id={menu ? 'power-menu-heading' : 'power-heading'}>{t.pwrHeading}</h2>
   {#if brokerAvailable === false}
     <p class="hint" data-testid="pwr-broker-missing">{t['pwrErr.unavailable']}</p>
   {/if}
@@ -109,7 +112,7 @@
 
 <ConfirmDialog
   bind:this={dialog}
-  id="pwr"
+  id={menu ? 'pwr-menu' : 'pwr'}
   open={action !== null}
   {title}
   target={t.pwrTarget}
@@ -149,6 +152,30 @@
     justify-content: flex-end;
     gap: var(--space-2);
     margin-bottom: var(--space-3);
+  }
+
+  .menu {
+    display: grid;
+    justify-items: stretch;
+    margin: 0;
+  }
+
+  .menu button {
+    justify-content: flex-start;
+    min-height: var(--target-min);
+    padding: 0 var(--space-3);
+    font-size: var(--text-sm);
+    background: transparent;
+    border: 0;
+    text-align: start;
+  }
+
+  .menu button:hover:not(:disabled) {
+    background: var(--color-surface-muted);
+  }
+
+  .menu .danger {
+    color: var(--color-critical-fg);
   }
 
   h3 {

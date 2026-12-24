@@ -174,6 +174,12 @@ async function answer(m: Mock, method: string, path: string, body: Record<string
     const next = m.s.first?.shift() ?? l;
     return later(json({ ...next, read_at: new Date().toISOString() }), signal);
   }
+  if (path === '/api/v1/services/usage' && method === 'GET') {
+    // Invented load for every second unit of the list, so the table has something to show.
+    const l = m.s.list;
+    const units = (typeof l === 'object' ? l.services : []).map((u, i) => ({ name: u.name, cpu_percent: (i % 5) * 0.4, memory_bytes: (((i * 7) % 23) + 1) * 3_000_000 }));
+    return later(json({ schema_version: 1, cpu_percent: 12, memory_used_bytes: 1_200_000_000, memory_total_bytes: 4_000_000_000, memory_estimated: false, units }), signal);
+  }
   if (path === '/api/v1/services/action' && method === 'GET') {
     const next = m.actions.length > 1 ? m.actions.shift()! : (m.actions[0] ?? noAction);
     return later(json(next), signal);

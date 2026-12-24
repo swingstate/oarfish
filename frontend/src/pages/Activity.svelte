@@ -9,14 +9,15 @@
   import PluginObjectActions from '../components/plugin/PluginObjectActions.svelte';
   import ActivityPower from './ActivityPower.svelte';
   import { withAdmin } from '../lib/admin.svelte';
-  import { formatDateTime } from '../lib/format';
+  import { formatBytes, formatDateTime, formatPercent } from '../lib/format';
+  import { groupOf, serviceGroups, type ServiceGroup } from '../lib/serviceGroups';
+  import { fetchUsage, type Usage } from '../lib/usage';
   import { fmt, t } from '../lib/i18n';
   import type { Tone } from '../lib/ui';
   import {
     fetchAction,
     fetchServices,
     serviceActions,
-    stateGroup,
     transitionCount,
     submitAction,
     type ServiceAction,
@@ -37,8 +38,9 @@
   const pendingReads = 10;
   const pageSize = 100;
 
-  type StateFilter = 'all' | 'active' | 'failed' | 'inactive' | 'transition';
-  const stateFilters: StateFilter[] = ['all', 'active', 'failed', 'inactive', 'transition'];
+  type StateFilter = 'running' | 'all' | 'failed';
+  const stateFilters: StateFilter[] = ['running', 'all', 'failed'];
+  const usageMs = 3000;
 
   let phase = $state<'loading' | 'error' | 'systemd' | 'ready'>('loading');
   let list = $state<ServicesList | null>(null);
@@ -46,7 +48,11 @@
   let loadMessage = $state<{ text: string; seq: number } | null>(null);
 
   let query = $state('');
-  let stateFilter = $state<StateFilter>('all');
+  let stateFilter = $state<StateFilter>('running');
+  // The groups a person opened or closed; the others follow their default.
+  let folded = $state<Partial<Record<ServiceGroup, boolean>>>({});
+  let usage = $state<Usage | null>(null);
+  let usageTimer: ReturnType<typeof setTimeout> | undefined;
   let limit = $state(pageSize);
 
   // One panel at a time; the row's button gets the focus back when it closes.
@@ -98,6 +104,19 @@
     }
     // A refresh failed: the last list stays, the message area says so.
     loadMessage = { text: t.actLoadError, seq: ++seq };
+  }
+
+  // ---- the live values -------------------------------------------------------------
+
+  // Read every 3 s while the page is seen. While a panel is open the values
+  // stand still, so that no row moves under the pointer.
+  async function readUsage(): Promise<void> {
+    if (!document.hidden && openRow === null) {
+      const u = await fetchUsage();
+      if (!alive) return;
+      if (openRow === null) usage = u;
+    }
+    if (alive) usageTimer = setTimeout(() => void readUsage(), usageMs);
   }
 
   // ---- the action ------------------------------------------------------------------
@@ -182,6 +201,7 @@
 
   onMount(() => {
     void load();
+    void readUsage();
     // An action that runs already (started before the page was opened) is shown and followed.
     void fetchAction().then((r) => {
       if (!alive || !r.ok || r.state.action?.step !== 'running' || running) return;
@@ -194,6 +214,7 @@
       alive = false;
       clearTimeout(pollTimer);
       clearTimeout(pendingTimer);
+      clearTimeout(usageTimer);
     };
   });
 
@@ -202,16 +223,52 @@
   const stateTone = (s: string): Tone =>
     s === 'active' ? 'success' : s === 'failed' ? 'critical' : s === 'maintenance' ? 'warning' : ['activating', 'deactivating', 'reloading', 'refreshing'].includes(s) ? 'information' : 'neutral';
 
+  const used = $derived(new Map(usage?.units.map((u) => [u.name, u]) ?? []));
+  const memoryOf = (name: string) => used.get(name)?.memory_bytes ?? null;
+
   const filtered = $derived.by(() => {
     if (!list) return [];
     const q = query.trim().toLowerCase();
     return list.services.filter(
       (r) =>
-        (stateFilter === 'all' || stateGroup(r.active_state) === stateFilter) &&
+        (stateFilter === 'all' || (stateFilter === 'failed' ? r.active_state === 'failed' : r.active_state !== 'inactive')) &&
         (q === '' || r.name.toLowerCase().includes(q) || r.description.toLowerCase().includes(q)),
     );
   });
-  const visible = $derived(filtered.slice(0, limit));
+
+  // The groups with their rows, the largest memory first. Oarfish and the
+  // network are open at first; so is a group with a failed service, and every
+  // group while the person searches or looks for failures.
+  const groups = $derived.by(() =>
+    serviceGroups
+      .map((id) => {
+        const rows = filtered.filter((r) => groupOf(r) === id).sort((a, b) => (memoryOf(b.name) ?? -1) - (memoryOf(a.name) ?? -1));
+        const sum = (key: 'cpu_percent' | 'memory_bytes') => {
+          const values = rows.map((r) => used.get(r.name)?.[key] ?? null).filter((v) => v !== null);
+          return values.length === 0 ? null : values.reduce((x, y) => x + y, 0);
+        };
+        const initially = id === 'oarfish' || id === 'network' || rows.some((r) => r.active_state === 'failed');
+        const open = query.trim() !== '' || stateFilter === 'failed' || (folded[id] ?? initially);
+        return { id, rows, open, cpu: sum('cpu_percent'), memory: sum('memory_bytes') };
+      })
+      .filter((g) => g.rows.length > 0),
+  );
+  const openCount = $derived(groups.reduce((n, g) => n + (g.open ? g.rows.length : 0), 0));
+  // At most `limit` rows are drawn, over all open groups.
+  const drawn = $derived.by(() => {
+    let left = limit;
+    return groups.map((g) => {
+      const rows = g.open ? g.rows.slice(0, Math.max(0, left)) : [];
+      left -= rows.length;
+      return { ...g, visible: rows };
+    });
+  });
+  const shown = $derived(Math.min(limit, openCount));
+  const largest = $derived(Math.max(1, ...(usage?.units.map((u) => u.memory_bytes ?? 0) ?? [])));
+  const largestGroup = $derived(Math.max(1, ...groups.map((g) => g.memory ?? 0)));
+  const percentText = (v: number | null | undefined) => (v === null || v === undefined ? '–' : (formatPercent(v) ?? '–'));
+  const bytesText = (v: number | null | undefined) => (v === null || v === undefined ? '–' : (formatBytes(v) ?? '–'));
+
   // The count line adds up: rows in another state than active, failed or
   // inactive are named as their own group when there are any.
   const countsText = $derived.by(() => {
@@ -270,10 +327,16 @@
             {#each stateFilters as f (f)}
               <label class="choice">
                 <input type="radio" name="act-state" value={f} bind:group={stateFilter} onchange={() => (limit = pageSize)} />
-                {t[`actFilter.${f}`]}
+                {f === 'failed' ? fmt('actFilterFailed', { count: list.counts.failed }) : t[`actFilter.${f}`]}
               </label>
             {/each}
           </fieldset>
+          {#if usage}
+            <p class="totals" data-testid="act-totals">
+              <span>{t.cpuHeading} <strong class="num">{percentText(usage.cpu_percent)}</strong></span>
+              <span>{t.memHeading} <strong class="num">{bytesText(usage.memory_used_bytes)}</strong> {fmt('ofTotal', { total: bytesText(usage.memory_total_bytes) })}</span>
+            </p>
+          {/if}
           <button type="button" class="refresh" onclick={() => void load()} disabled={refreshing} data-testid="act-refresh">{refreshing ? t.actRefreshing : t.actRefresh}</button>
         </div>
         {#if list.start_modes === 'pending'}
@@ -287,31 +350,46 @@
         {:else if filtered.length === 0}
           <p data-testid="act-no-match">{t.actNoMatch}</p>
         {:else}
-          <!-- A plain list, one line per service. The column heads are for the eye; each row names its own values. -->
+          <!-- One plain list: a head per group, one line per service. The column heads are for the eye; each row names its own values. -->
           <div class="scroll">
           <div class="columns overline" aria-hidden="true">
-            <span>{t.actColName}</span><span>{t.actStateFilterLabel}</span><span>{t.actStartMode}</span><span>{t.actColNote}</span>
+            <span>{t.actColName}</span><span>{t.actStateFilterLabel}</span><span>{t.actStartMode}</span><span class="end-col">{t.cpuHeading}</span><span class="end-col">{t.memHeading}</span>
           </div>
           <ul class="services" data-testid="act-rows">
-            {#each visible as r (r.name)}
+            {#each drawn as g (g.id)}
+              <li class="group" data-testid="act-group-{g.id}">
+                <button type="button" aria-expanded={g.open} data-group={g.id} onclick={() => (folded[g.id] = !g.open)}>
+                  <span class="chevron" aria-hidden="true">{g.open ? '▾' : '▸'}</span>
+                  {t[`actGroup.${g.id}`]} <span class="hint">{g.rows.length}</span>
+                </button>
+                <span class="cpu num">{percentText(g.cpu)}</span>
+                <span class="mem">
+                  <span class="bar" aria-hidden="true"><svg viewBox="0 0 100 4" preserveAspectRatio="none"><rect width={(100 * (g.memory ?? 0)) / largestGroup} height="4" /></svg></span>
+                  <span class="num">{bytesText(g.memory)}</span>
+                </span>
+              </li>
+            {#each g.visible as r (r.name)}
               <li class="row" data-testid="act-row" data-name={r.name}>
                 <div class="who">
                   <code class="name">{r.name}</code>
-                  <p class="hint">{r.description || t.actNoDescription}</p>
-                </div>
-                <div class="state"><Badge tone={stateTone(r.active_state)} data-testid="act-state">{stateText(r.active_state)}</Badge></div>
-                <p class="mode" data-testid="act-mode"><span class="prefix">{t.actStartMode}:{' '}</span>{startModeText(r.start_mode)}</p>
-                <div class="notes">
+                  <span class="hint desc">{r.description || t.actNoDescription}</span>
                   {#if r.critical !== '' || r.denied || r.restart_only}
-                    <p class="marks hint">
+                    <span class="marks hint">
                       {#if r.critical !== ''}<span data-testid="act-critical">{fmt('actCriticalRow', { kind: kindText(r.critical) })}</span>{/if}
                       {#if r.denied}
                         <span data-testid="act-denied">{t.actDeniedRow}<span class="sr">. {t.actDeniedNote}</span></span>
                       {:else if r.restart_only}
                         <span data-testid="act-restart-only">{t.actRestartOnlyRow}<span class="sr">. {t.actRestartOnlyNote}</span></span>
                       {/if}
-                    </p>
+                    </span>
                   {/if}
+                </div>
+                <div class="state"><Badge tone={stateTone(r.active_state)} data-testid="act-state">{stateText(r.active_state)}</Badge></div>
+                <p class="mode" data-testid="act-mode"><span class="prefix">{t.actStartMode}:{' '}</span>{startModeText(r.start_mode)}</p>
+                <p class="cpu num" data-testid="act-cpu"><span class="prefix">{t.cpuHeading}:{' '}</span>{percentText(used.get(r.name)?.cpu_percent)}</p>
+                <div class="mem" data-testid="act-mem">
+                  <span class="bar" aria-hidden="true"><svg viewBox="0 0 100 4" preserveAspectRatio="none"><rect width={(100 * (memoryOf(r.name) ?? 0)) / largest} height="4" /></svg></span>
+                  <span class="num"><span class="prefix">{t.memHeading}:{' '}</span>{bytesText(memoryOf(r.name))}</span>
                 </div>
                 <div class="action">
                   {#if !r.denied && offered(r).length > 0}
@@ -322,7 +400,8 @@
                       aria-expanded={openRow === r.name}
                       aria-controls={openRow === r.name ? 'act-panel' : undefined}
                       aria-label={fmt('actActionsFor', { name: r.name })}
-                      data-testid="act-actions">{t.actActions}</button
+                      class="dots"
+                      data-testid="act-actions">⋯</button
                     >
                   {/if}
                 </div>
@@ -347,15 +426,17 @@
                 <PluginObjectActions object="service" objectRef={r.name} />
               </li>
             {/each}
+            {/each}
           </ul>
-          {#if visible.length < filtered.length}
+          {#if shown < openCount}
             <div class="more"><button type="button" onclick={() => (limit += pageSize)} data-testid="act-more">{t.actShowMore}</button></div>
           {/if}
           </div>
         {/if}
         <div class="foot hint">
-          {#if filtered.length > 0}<p data-testid="act-shown">{fmt('actShown', { shown: visible.length, total: filtered.length })}</p>{/if}
+          {#if openCount > 0}<p data-testid="act-shown">{fmt('actShown', { shown, total: openCount })}</p>{/if}
           <p data-testid="act-counts">{countsText}</p>
+          {#if usage?.memory_estimated}<p data-testid="act-estimated">{t.actMemoryEstimated}</p>{/if}
           <p class="end" data-testid="act-read-at">{fmt('actReadAt', { time: formatDateTime(list.read_at) ?? t.unknownValue })}</p>
         </div>
       </Card>
@@ -444,11 +525,29 @@
     list-style: none;
   }
 
+  .totals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-4);
+    margin-inline-start: auto;
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+
+  .totals strong {
+    color: var(--color-text);
+  }
+
+  .totals + .refresh {
+    margin-inline-start: 0;
+  }
+
   .columns,
-  .row {
+  .row,
+  .group {
     display: grid;
-    grid-template-columns: minmax(0, 1.5fr) 7.5rem 8.5rem minmax(0, 1fr) 6rem;
-    column-gap: var(--space-4);
+    grid-template-columns: minmax(0, 1fr) 7.5rem 7rem 4.5rem minmax(0, 12rem) 2.5rem;
+    column-gap: var(--space-3);
     align-items: center;
   }
 
@@ -456,35 +555,109 @@
     position: sticky;
     inset-block-start: 0;
     z-index: 1;
-    padding-block: var(--space-2);
+    padding: var(--space-1) var(--space-2);
     background: var(--color-surface);
     border-block: 1px solid var(--color-border);
   }
 
+  .end-col,
+  .cpu {
+    text-align: end;
+  }
+
   .row {
-    padding: 0.375rem 0;
+    padding: 0.0625rem var(--space-2);
     border-bottom: 1px solid var(--color-border);
     font-size: var(--text-sm);
     line-height: var(--leading-snug);
   }
 
-  .who,
-  .mode,
-  .notes {
+  .group {
+    margin-top: var(--space-1);
+    padding: 0 var(--space-2);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    color: var(--color-accent-subtle-fg);
+    background: var(--color-accent-subtle-bg);
+    border-radius: var(--radius-sm);
+  }
+
+  .group button {
+    grid-column: 1 / 4;
+    justify-content: flex-start;
+    gap: var(--space-2);
+    min-height: var(--target-min);
+    padding: 0;
+    color: inherit;
+    font-weight: inherit;
+    background: transparent;
+    border: 0;
+  }
+
+  .who {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+    min-width: 0;
+    padding-inline-start: var(--space-4);
+    white-space: nowrap;
+  }
+
+  .desc {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mode {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+
+  .mem {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .mem > .num {
+    flex: none;
+    min-width: 5.5rem;
+    text-align: end;
+  }
+
+  .bar {
+    flex: 1;
+    min-width: 0;
+    height: 0.3125rem;
+    background: var(--color-surface-muted);
+    border-radius: var(--radius-full);
+    overflow: hidden;
+  }
+
+  .bar svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    fill: var(--color-accent);
   }
 
   .name {
     font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
-    overflow-wrap: anywhere;
   }
 
   .marks {
     display: flex;
-    flex-wrap: wrap;
     gap: 0 var(--space-3);
+  }
+
+  .action .dots {
+    min-height: var(--target-min);
+    min-width: var(--target-min);
+    padding: 0;
+    background: transparent;
+    border-color: transparent;
   }
 
   .action {
@@ -502,7 +675,7 @@
   }
 
   /* The panel and what a plugin adds take the whole row. */
-  .row > :global(:nth-child(n + 6)) {
+  .row > :global(:nth-child(n + 7)) {
     grid-column: 1 / -1;
   }
 
@@ -525,31 +698,38 @@
     }
   }
 
-  /* Narrow: the name on its own line, below it state, start mode and the button. */
+  /* Narrow: the name on its own line, below it the values and the button. */
   @media (max-width: 59.999rem) {
     .columns {
       display: none;
     }
 
     .row {
-      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-columns: repeat(4, auto) minmax(0, 1fr) auto;
       row-gap: var(--space-1);
     }
 
-    .who,
-    .notes {
+    .who {
       grid-column: 1 / -1;
+      flex-wrap: wrap;
+      padding-inline-start: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
 
-    .notes {
-      order: 1;
+    .group {
+      grid-template-columns: minmax(0, 1fr) auto auto;
     }
 
-    .notes:empty {
+    .group button {
+      grid-column: 1;
+    }
+
+    .bar {
       display: none;
     }
 
-    .row > :global(:nth-child(n + 6)) {
+    .row > :global(:nth-child(n + 7)) {
       order: 2;
     }
 
