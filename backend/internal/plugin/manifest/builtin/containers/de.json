@@ -18,7 +18,7 @@
   "plg.containers.absent.text": "Noch keine Container-Engine. Installiere Podman.",
   "plg.containers.managed.text": "Podman ist installiert.",
   "plg.containers.foreign.text": "Auf dieser Hardware war schon eine Container-Engine. Oarfish ändert nichts daran.",
-  "plg.containers.drifted.text": "Podman wurde außerhalb von Oarfish geändert.",
+  "plg.containers.drifted.text": "Podman ist unvollständig oder wurde außerhalb von Oarfish geändert. Entferne es und installiere es neu.",
   "plg.containers.unknown.text": "Ob eine Container-Engine installiert ist, lässt sich gerade nicht prüfen. Lade die Seite in einer Minute neu.",
   "plg.containers.unreadable.title": "Zustand nicht lesbar",
   "plg.containers.unreadable.text": "Oarfish konnte den Zustand der Container-Engine nicht lesen. Lade die Seite in einer Minute neu.",

@@ -331,3 +331,8 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 - **Keys.** Token, second-factor and store keys are random, kept in the app's folder (mode 0600) and used again when the app is added again. The bucket and its rule for the app's page are made with the `curl` of the store's image; the worker itself speaks to no network.
 - **Hardware.** Refused below 900 MiB of memory in all (ORB-CNT-008), so not on a Raspberry Pi Zero 2 W.
 
+## Amendment A12: a changed engine can be removed
+
+- Engine state `drifted` (the ledger says Oarfish installed it, the facts differ, for example after a failed installation) offered no action. It now offers the removal, with the same operation, confirmation and admin mode.
+- The worker accepts the preflight of `drifted`: it removes what is left of the engine's fixed package list, still only when nothing else would go with it, and succeeds when nothing is left. The broker then drops the ledger entry, and the engine can be installed again.
+
