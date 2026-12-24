@@ -31,6 +31,9 @@ func (a *filesAPI) prepareUpload(w http.ResponseWriter, r *http.Request, s *auth
 		Name    string `json:"name"`
 		Size    int64  `json:"size"`
 		Replace bool   `json:"replace"`
+		// Given when an opened text is saved: the file as it was.
+		BaseSize  int64 `json:"base_size"`
+		BaseMTime int64 `json:"base_mtime"`
 	}
 	if a.missing(w, r) || !decodePluginBody(w, r, &body, maxChangeBody) {
 		return
@@ -53,9 +56,18 @@ func (a *filesAPI) prepareUpload(w http.ResponseWriter, r *http.Request, s *auth
 	ctx, cancel := context.WithTimeout(r.Context(), filesDeadline)
 	defer cancel()
 	q := files.ChangeRequest{Root: body.Root, Path: body.Path, Name: body.Name, Size: body.Size, Replace: body.Replace}
+	action := audit.FilesUploaded
+	if body.BaseMTime != 0 {
+		if body.Size > brokerclient.MaxEditBytes || body.BaseSize > brokerclient.MaxEditBytes {
+			a.refused(w, r, &files.Refusal{Code: brokerclient.CodeFilesTooMany})
+			return
+		}
+		action = audit.FilesSaved
+		q.Replace, q.BaseSize, q.BaseMTime, q.TrashPercent = false, body.BaseSize, body.BaseMTime, a.trashPercent()
+	}
 	ticket, ref := a.f.PrepareUpload(ctx, s, q, grant, cid)
 	if ref != nil {
-		a.record(s, audit.FilesUploaded, body.Root, string(ref.Code), cid)
+		a.record(s, action, body.Root, string(ref.Code), cid)
 		a.refused(w, r, ref)
 		return
 	}
@@ -90,7 +102,11 @@ func (a *filesAPI) upload(w http.ResponseWriter, r *http.Request, s *auth.Sessio
 	close(finished)
 	_ = rc.SetWriteDeadline(time.Now().Add(filesDeadline))
 	st := u.Change.State()
-	a.watch(s.Username, audit.FilesUploaded, u.Change)
+	action := audit.FilesUploaded
+	if st.Op == string(brokerclient.FilesSave) {
+		action = audit.FilesSaved
+	}
+	a.watch(s.Username, action, u.Change)
 	if st.Code != string(brokerclient.CodeSuccess) {
 		a.refused(w, r, &files.Refusal{Code: brokerclient.Code(st.Code)})
 		return

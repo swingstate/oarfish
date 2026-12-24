@@ -39,8 +39,12 @@ func (s *Service) PrepareUpload(ctx context.Context, owner any, q ChangeRequest,
 	if !take(ctx, s.write, 0) {
 		return "", refuse(brokerclient.CodeBusy)
 	}
-	st, ref := s.startWith(ctx, brokerclient.FilesUpload, unitWrite, cid, func() brokerclient.FilesAnswer {
-		return s.askWrite(ctx, brokerclient.FilesUpload, q, grant, cid)
+	op := brokerclient.FilesUpload
+	if q.BaseMTime != 0 {
+		op = brokerclient.FilesSave
+	}
+	st, ref := s.startWith(ctx, op, unitWrite, cid, func() brokerclient.FilesAnswer {
+		return s.askWrite(ctx, op, q, grant, cid)
 	})
 	var b [16]byte
 	if ref == nil {
@@ -53,7 +57,7 @@ func (s *Service) PrepareUpload(ctx context.Context, owner any, q ChangeRequest,
 		<-s.write
 		return "", ref
 	}
-	c := &Change{st: ChangeState{ID: cid, Op: string(brokerclient.FilesUpload), State: StateRunning}, root: q.Root, conn: st, ended: make(chan struct{}), owner: owner}
+	c := &Change{st: ChangeState{ID: cid, Op: string(op), State: StateRunning}, root: q.Root, conn: st, ended: make(chan struct{}), owner: owner}
 	p := &pendingUpload{ticket: hex.EncodeToString(b[:]), owner: owner, change: c, size: q.Size}
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -23,6 +23,11 @@ const (
 	FilesRestore    FilesOp = "files.restore"
 	FilesTrashEmpty FilesOp = "files.trash_empty"
 	FilesUpload     FilesOp = "files.upload"
+	FilesSave       FilesOp = "files.save"
+	FilesSymlink    FilesOp = "files.symlink"
+	FilesChmod      FilesOp = "files.chmod"
+	FilesPack       FilesOp = "files.pack"
+	FilesUnpack     FilesOp = "files.unpack"
 )
 
 // The codes that come on the stream or in the result of a write.
@@ -40,6 +45,8 @@ const (
 	CodeFilesWouldLose       Code = "files_would_lose"
 	CodeFilesCancelled       Code = "files_cancelled"
 	CodeFilesWriteFailed     Code = "files_write_failed"
+	CodeFilesArchiveBomb     Code = "files_archive_bomb"
+	CodeFilesArchiveInvalid  Code = "files_archive_invalid"
 )
 
 // MaxChangeNames is the number of names of one selection; the whole request is
@@ -58,11 +65,19 @@ type FilesChange struct {
 	Expect       int // move, copy, delete: the entries the dialog showed
 	TrashPercent int // delete
 	Permanent    bool
-	Size         int64 // upload
+	Size         int64  // upload, save
+	Target       string // symlink
+	Mode         int    // chmod
+	Recursive    bool
+	BaseSize     int64 // save: the file as it was opened
+	BaseMTime    int64
 }
 
 // MaxUploadBytes is the largest upload (ADR 0017 A1).
 const MaxUploadBytes = 1 << 30
+
+// MaxEditBytes is the largest text the page saves.
+const MaxEditBytes = 1 << 20
 
 // writeCodes is the closed set of the broker's answers to a write.
 var writeCodes = setOf([]Code{CodeAccepted, CodeBadRequest, CodeBusy, CodeRateLimited, CodeInternal, CodeAdminRequired,
@@ -168,6 +183,20 @@ func filesWriteRequest(op FilesOp, q FilesChange, grant, cid string) ([]byte, bo
 	case FilesUpload:
 		m["name"], m["size"], m["replace"] = q.Name, q.Size, q.Replace
 		ok = validFilesName(q.Name) && q.Size >= 0 && q.Size <= MaxUploadBytes
+	case FilesSave:
+		m["name"], m["size"], m["base_size"], m["base_mtime"], m["trash_percent"] = q.Name, q.Size, q.BaseSize, q.BaseMTime, q.TrashPercent
+		ok = validFilesName(q.Name) && q.Size >= 0 && q.Size <= MaxEditBytes && q.BaseSize >= 0 && q.BaseSize <= MaxEditBytes && q.BaseMTime > 0
+	case FilesSymlink:
+		m["name"], m["target"] = q.Name, q.Target
+		ok = validFilesName(q.Name) && q.Target != "" && len(q.Target) <= 1024
+	case FilesChmod:
+		m["names"], m["mode"], m["recursive"], m["expect"] = q.Names, q.Mode, q.Recursive, q.Expect
+		ok = names(1, MaxChangeNames) && q.Mode >= 0 && q.Mode <= 0o777
+	case FilesPack:
+		m["names"], m["name"], m["expect"] = q.Names, q.Name, q.Expect
+		ok = names(1, MaxChangeNames) && validFilesName(q.Name)
+	case FilesUnpack:
+		m["names"], ok = q.Names, names(1, 1)
 	case FilesTrashList, FilesTrashEmpty:
 		ok = len(q.Names) == 0
 	case FilesRestore:

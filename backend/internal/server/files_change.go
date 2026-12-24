@@ -42,6 +42,10 @@ var changeOps = map[string]struct {
 	"trash_list":  {brokerclient.FilesTrashList, audit.FilesListed},
 	"restore":     {brokerclient.FilesRestore, audit.FilesRestored},
 	"trash_empty": {brokerclient.FilesTrashEmpty, audit.FilesDeleted},
+	"symlink":     {brokerclient.FilesSymlink, audit.FilesCreated},
+	"chmod":       {brokerclient.FilesChmod, audit.FilesModeChanged},
+	"pack":        {brokerclient.FilesPack, audit.FilesCreated},
+	"unpack":      {brokerclient.FilesUnpack, audit.FilesCreated},
 }
 
 // change answers POST /api/v1/files/change.
@@ -58,6 +62,9 @@ func (a *filesAPI) change(w http.ResponseWriter, r *http.Request, s *auth.Sessio
 		Replace   bool     `json:"replace"`
 		Expect    int      `json:"expect"`
 		Permanent bool     `json:"permanent"`
+		Target    string   `json:"target"`
+		Mode      int      `json:"mode"`
+		Recursive bool     `json:"recursive"`
 	}
 	if a.missing(w, r) || !decodePluginBody(w, r, &body, maxChangeBody) {
 		return
@@ -86,7 +93,8 @@ func (a *filesAPI) change(w http.ResponseWriter, r *http.Request, s *auth.Sessio
 		percent = a.cfg.filesTrash()
 	}
 	q := files.ChangeRequest{Root: body.Root, Path: body.Path, Names: body.Names, Name: body.Name, NewName: body.NewName,
-		DestRoot: body.DestRoot, DestPath: body.DestPath, Replace: body.Replace, Expect: body.Expect, Permanent: body.Permanent}
+		DestRoot: body.DestRoot, DestPath: body.DestPath, Replace: body.Replace, Expect: body.Expect, Permanent: body.Permanent,
+		Target: body.Target, Mode: body.Mode, Recursive: body.Recursive}
 	if kind.op == brokerclient.FilesDelete {
 		q.TrashPercent = percent
 	}
@@ -196,6 +204,8 @@ func init() {
 		brokerclient.CodeFilesNeedsPermanent:  {http.StatusConflict, "This cannot go into the trash.", "Delete it for good, or make room in the trash."},
 		brokerclient.CodeFilesCancelled:       {http.StatusConflict, "The change was cancelled.", "What was done stays as it is."},
 		brokerclient.CodeFilesWriteFailed:     {http.StatusConflict, "The change did not work.", "Try again."},
+		brokerclient.CodeFilesArchiveBomb:     {http.StatusConflict, "This archive unpacks to far more than its size.", "It is not unpacked."},
+		brokerclient.CodeFilesArchiveInvalid:  {http.StatusConflict, "This is not an archive that can be unpacked.", "Zip, tar and tar.gz work."},
 		brokerclient.CodeTimeout:              {http.StatusGatewayTimeout, "This took too long.", "Try again."},
 		brokerclient.CodeBadRequest:           {http.StatusBadRequest, "This request cannot be used.", "Reload the page."},
 	} {

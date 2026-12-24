@@ -69,7 +69,7 @@ func (h header) valid() bool {
 	switch brokerclient.FilesOp(h.Op) {
 	case brokerclient.FilesMkdir, brokerclient.FilesRename, brokerclient.FilesMove, brokerclient.FilesCopy, brokerclient.FilesDelete, brokerclient.FilesCount,
 		brokerclient.FilesTrashList, brokerclient.FilesRestore, brokerclient.FilesTrashEmpty,
-		brokerclient.FilesUpload:
+		brokerclient.FilesUpload, brokerclient.FilesSave, brokerclient.FilesSymlink, brokerclient.FilesChmod, brokerclient.FilesPack, brokerclient.FilesUnpack:
 		return h.Kind == "" && h.Size == 0
 	case brokerclient.FilesList:
 		return h.Kind == "list" && h.Size == 0

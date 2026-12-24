@@ -660,7 +660,7 @@ func TestStatus(t *testing.T) {
 		`"plugin.deactivate","plugin.remove","plugin.purge","plugin.run","plugin.stop","plugin.stop_all","tailscale.status","tailscale.use",` +
 		`"tailscale.plan","tailscale.install","tailscale.remove","op.status",` +
 		`"tailscale.login_start","tailscale.up","tailscale.down","tailscale.logout",` +
-		`"tailscale.adopt","tailscale.purge","tailscale.shields_down","tailscale.shields_up","files.roots","files.list","files.view","files.read","files.mkdir","files.rename","files.move","files.copy","files.delete","files.count","files.trash_list","files.restore","files.trash_empty","files.upload",` +
+		`"tailscale.adopt","tailscale.purge","tailscale.shields_down","tailscale.shields_up","files.roots","files.list","files.view","files.read","files.mkdir","files.rename","files.move","files.copy","files.delete","files.count","files.trash_list","files.restore","files.trash_empty","files.upload","files.save","files.symlink","files.chmod","files.pack","files.unpack",` +
 		`"system.hostname_set","system.hostname_revert","system.hostname_confirm",` +
 		`"storage.drives","storage.health","storage.mount","storage.unmount","storage.format","storage.array_create","storage.array_add",` +
 		`"storage.array_remove","storage.tool_install","containers.engine_plan","containers.engine_install","containers.engine_remove","containers.memory_switch_on","containers.list","containers.start","containers.stop","containers.restart","containers.engine_use","containers.deploy","containers.remove"],"plugins_disabled":false}` + "\n"

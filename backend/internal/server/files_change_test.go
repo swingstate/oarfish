@@ -23,7 +23,7 @@ func newChangeFixture(t *testing.T, admin *fakeAdmin, worker func(filestest.Call
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &filestest.Broker{Dir: filepath.Join(dir, "s"), Worker: worker, Operations: []string{"files.roots", "files.list", "files.view", "files.read", "files.mkdir"}}
+	b := &filestest.Broker{Dir: filepath.Join(dir, "s"), Worker: worker, Operations: []string{"files.roots", "files.list", "files.view", "files.read", "files.mkdir", "files.upload", "files.save"}}
 	a := newTestAuth(t, clock.System())
 	log, err := audit.Open(a.stateDir, clock.System(), nil)
 	if err != nil {
@@ -185,5 +185,22 @@ func TestTheTrashSettingNeedsTheAdministrationMode(t *testing.T) {
 	}
 	if r := f.do(f.s, http.MethodPost, "/api/v1/files/settings", `{"trash_percent":21}`); r.StatusCode != http.StatusBadRequest {
 		t.Errorf("out of range: %d", r.StatusCode)
+	}
+}
+
+func TestSavingAnOpenedTextIsItsOwnOperation(t *testing.T) {
+	ops := make(chan string, 1)
+	f := newChangeFixture(t, &fakeAdmin{}, func(call filestest.Call, c *filestest.Conn) {
+		ops <- string(call.Op)
+		_ = c.JSON('H', nil)
+		b, _ := io.ReadAll(c)
+		_ = c.JSON('E', map[string]any{"code": "success", "entries": 1, "bytes": len(b)})
+	})
+	r := f.do(f.s, http.MethodPost, "/api/v1/files/upload", `{"root":"home","path":"u","name":"a","size":2,"base_size":1,"base_mtime":7}`)
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("%d %s", r.StatusCode, body(t, r))
+	}
+	if op := <-ops; op != "files.save" {
+		t.Errorf("op %s", op)
 	}
 }

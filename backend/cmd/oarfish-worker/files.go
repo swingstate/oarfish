@@ -45,12 +45,18 @@ const (
 	opFilesRestore    = "files.restore"
 	opFilesTrashEmpty = "files.trash_empty"
 	opFilesUpload     = "files.upload"
+	opFilesSave       = "files.save"
+	opFilesSymlink    = "files.symlink"
+	opFilesChmod      = "files.chmod"
+	opFilesPack       = "files.pack"
+	opFilesUnpack     = "files.unpack"
 )
 
 // filesWriteActions: the action of each writing operation.
 var filesWriteActions = map[string]string{opFilesMkdir: "mkdir", opFilesRename: "rename", opFilesMove: "move",
 	opFilesCopy: "copy", opFilesDelete: "delete", opFilesCount: "count",
-	opFilesTrashList: "trash_list", opFilesRestore: "restore", opFilesTrashEmpty: "trash_empty", opFilesUpload: "upload"}
+	opFilesTrashList: "trash_list", opFilesRestore: "restore", opFilesTrashEmpty: "trash_empty", opFilesUpload: "upload",
+	opFilesSave: "save", opFilesSymlink: "symlink", opFilesChmod: "chmod", opFilesPack: "pack", opFilesUnpack: "unpack"}
 
 func isFilesWrite(op string) bool { _, ok := filesWriteActions[op]; return ok }
 

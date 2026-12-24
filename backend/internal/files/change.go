@@ -118,7 +118,8 @@ func (s *Service) BeginChange(ctx context.Context, owner any, op brokerclient.Fi
 func validOp(op brokerclient.FilesOp) bool {
 	return slices.Contains([]brokerclient.FilesOp{brokerclient.FilesMkdir, brokerclient.FilesRename, brokerclient.FilesMove,
 		brokerclient.FilesCopy, brokerclient.FilesDelete, brokerclient.FilesCount,
-		brokerclient.FilesTrashList, brokerclient.FilesRestore, brokerclient.FilesTrashEmpty, brokerclient.FilesUpload}, op)
+		brokerclient.FilesTrashList, brokerclient.FilesRestore, brokerclient.FilesTrashEmpty, brokerclient.FilesUpload,
+		brokerclient.FilesSave, brokerclient.FilesSymlink, brokerclient.FilesChmod, brokerclient.FilesPack, brokerclient.FilesUnpack}, op)
 }
 
 // ValidChange is the form of a write; the root side checks it again.
@@ -222,7 +223,8 @@ func writeRefusal(c brokerclient.Code) bool {
 		brokerclient.CodeFilesBlocked, brokerclient.CodeFilesNotFound, brokerclient.CodeFilesNotADirectory, brokerclient.CodeFilesWriteNotAllowed,
 		brokerclient.CodeFilesExists, brokerclient.CodeFilesIsDirectory, brokerclient.CodeFilesOwnerDiffers, brokerclient.CodeFilesIsMount,
 		brokerclient.CodeFilesInvalidTarget, brokerclient.CodeFilesTooMany, brokerclient.CodeFilesChanged, brokerclient.CodeFilesNoSpace,
-		brokerclient.CodeFilesNeedsPermanent, brokerclient.CodeFilesWouldLose, brokerclient.CodeFilesCancelled, brokerclient.CodeFilesWriteFailed}, c)
+		brokerclient.CodeFilesNeedsPermanent, brokerclient.CodeFilesWouldLose, brokerclient.CodeFilesCancelled, brokerclient.CodeFilesWriteFailed,
+		brokerclient.CodeFilesArchiveBomb, brokerclient.CodeFilesArchiveInvalid}, c)
 }
 
 // CurrentChange is the change that runs or ran last, when asked by its owner.

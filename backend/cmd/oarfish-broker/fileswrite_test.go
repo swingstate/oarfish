@@ -131,3 +131,33 @@ func TestFilesUploadCarriesTheSize(t *testing.T) {
 		t.Fatalf("too large: %+v", a)
 	}
 }
+
+func TestTheFurtherFilesOperations(t *testing.T) {
+	good := map[string]string{
+		opFilesSave:    `"root":"home","path":"u","name":"a","size":3,"base_size":0,"base_mtime":5,"trash_percent":5`,
+		opFilesSymlink: `"root":"home","path":"u","name":"l","target":"a/b"`,
+		opFilesChmod:   `"root":"home","path":"u","names":["a"],"mode":488,"recursive":true,"expect":3`,
+		opFilesPack:    `"root":"home","path":"u","names":["a"],"name":"a.zip","expect":1`,
+		opFilesUnpack:  `"root":"home","path":"u","names":["a.zip"]`,
+	}
+	for op, members := range good {
+		r := newRig(t)
+		r.onRun = nil
+		if a := r.ask(t, writeLine(op, members)); a.Code != codeAccepted {
+			t.Errorf("%s: %+v", op, a)
+		}
+	}
+	for op, members := range map[string]string{
+		opFilesSave:    `"root":"home","path":"u","name":"a","size":1048577,"base_size":0,"base_mtime":5,"trash_percent":5`,
+		opFilesSymlink: `"root":"home","path":"u","name":"l","target":""`,
+		opFilesChmod:   `"root":"home","path":"u","names":["a"],"mode":2048,"recursive":false,"expect":0`,
+		opFilesPack:    `"root":"home","path":"u","names":["a"],"name":"../a.zip","expect":1`,
+		opFilesUnpack:  `"root":"home","path":"u","names":["a.zip","b.zip"]`,
+	} {
+		r := newRig(t)
+		r.onRun = nil
+		if a := r.ask(t, writeLine(op, members)); a.Code == codeAccepted {
+			t.Errorf("%s was accepted", op)
+		}
+	}
+}

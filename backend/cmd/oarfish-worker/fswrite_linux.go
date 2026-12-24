@@ -1418,7 +1418,8 @@ func filesWriteRequest(req request, open func() (io.WriteCloser, error)) string 
 	header := func(code string) bool {
 		return writeJSONFrame(out, frameHeader, streamHeader{V: 1, CorrelationID: req.CorrelationID, Op: req.Op, Code: code}) == nil
 	}
-	answered := action != actionUpload
+	takesBody := action == actionUpload || action == actionSave
+	answered := !takesBody
 	if answered && !header("success") {
 		return filesClientGone
 	}
@@ -1453,7 +1454,7 @@ func filesWriteRequest(req request, open func() (io.WriteCloser, error)) string 
 			gone = true
 		}
 	}
-	if action == actionUpload {
+	if takesBody {
 		in, ok := out.(io.Reader)
 		if !ok {
 			return refuse(filesWriteFailed)

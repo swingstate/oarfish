@@ -296,6 +296,41 @@
       "proof": "admin"
     },
     {
+      "name": "files.save",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "files.symlink",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "files.chmod",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "files.pack",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "files.unpack",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
       "name": "system.hostname_set",
       "version": 1,
       "class": "hostname",

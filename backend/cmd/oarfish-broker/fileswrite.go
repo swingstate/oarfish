@@ -28,6 +28,14 @@ const (
 	opFilesRestore    = "files.restore"
 	opFilesTrashEmpty = "files.trash_empty"
 	opFilesUpload     = "files.upload"
+	opFilesSave       = "files.save"
+	opFilesSymlink    = "files.symlink"
+	opFilesChmod      = "files.chmod"
+	opFilesPack       = "files.pack"
+	opFilesUnpack     = "files.unpack"
+	// maxLinkTarget: the text of a link; maxEditBytes: a text the page saves.
+	maxLinkTarget = 1024
+	maxEditBytes  = 1 << 20
 
 	// maxChangeNames: the names of one selection. The whole request still has
 	// to fit its 4 KiB.
@@ -36,7 +44,8 @@ const (
 
 // filesWriteRate is how many of an operation are accepted per rateWindow.
 var filesWriteRate = map[string]int{opFilesMkdir: 30, opFilesRename: 30, opFilesMove: 12, opFilesCopy: 12, opFilesDelete: 12, opFilesCount: 60,
-	opFilesTrashList: 60, opFilesRestore: 12, opFilesTrashEmpty: 6, opFilesUpload: 120}
+	opFilesTrashList: 60, opFilesRestore: 12, opFilesTrashEmpty: 6, opFilesUpload: 120,
+	opFilesSave: 60, opFilesSymlink: 30, opFilesChmod: 12, opFilesPack: 6, opFilesUnpack: 6}
 
 func isFilesWriteOp(op string) bool { _, ok := filesWriteRate[op]; return ok }
 
@@ -52,14 +61,19 @@ type changeWork struct {
 	TrashPercent int      `json:"trash_percent,omitempty"`
 	Permanent    bool     `json:"permanent,omitempty"`
 	Size         int      `json:"size,omitempty"`
+	Target       string   `json:"target,omitempty"`
+	Mode         int      `json:"mode,omitempty"`
+	Recursive    bool     `json:"recursive,omitempty"`
+	BaseSize     int      `json:"base_size,omitempty"`
+	BaseMTime    int      `json:"base_mtime,omitempty"`
 }
 
 // withNames: the operations that carry a selection, and how many names they take.
 func namesFit(op string, n int) bool {
 	switch op {
-	case opFilesMkdir, opFilesTrashList, opFilesTrashEmpty, opFilesUpload:
+	case opFilesMkdir, opFilesTrashList, opFilesTrashEmpty, opFilesUpload, opFilesSave, opFilesSymlink:
 		return n == 0
-	case opFilesRename:
+	case opFilesRename, opFilesUnpack:
 		return n == 1
 	}
 	return n >= 1 && n <= maxChangeNames
@@ -94,9 +108,11 @@ func (b *broker) filesWriteOp(c Caller, req request) answer {
 		return refuse(codeFilesPathInvalid)
 	case !namesFit(req.Op, len(req.Names)), slices.ContainsFunc(req.Names, func(n string) bool { return !validElement(n) }):
 		return refuse(codeFilesPathInvalid)
-	case (req.Op == opFilesMkdir || req.Op == opFilesUpload) && !validElement(req.Name), req.Op == opFilesRename && !validElement(req.NewName):
+	case slices.Contains([]string{opFilesMkdir, opFilesUpload, opFilesSave, opFilesSymlink, opFilesPack}, req.Op) && !validElement(req.Name), req.Op == opFilesRename && !validElement(req.NewName):
 		return refuse(codeFilesPathInvalid)
-	case !dest && (req.DestRoot != "" || req.DestPath != ""), req.Op != opFilesDelete && (req.Permanent || req.TrashPercent != 0),
+	case !dest && (req.DestRoot != "" || req.DestPath != ""), req.Op != opFilesDelete && req.Permanent, req.Op != opFilesDelete && req.Op != opFilesSave && req.TrashPercent != 0,
+		req.Op == opFilesSymlink && (req.Target == "" || len(req.Target) > maxLinkTarget),
+		req.Op == opFilesSave && (req.Size > maxEditBytes || req.BaseMTime == 0),
 		req.Op == opFilesCount && req.Expect != 0:
 		return refuse(codeBadRequest)
 	}
@@ -125,7 +141,8 @@ func (b *broker) filesWriteOp(c Caller, req request) answer {
 	b.dropFiles(class.name)
 	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Root: req.Root, Path: req.Path,
 		Change: &changeWork{Names: req.Names, Name: req.Name, NewName: req.NewName, DestRoot: req.DestRoot, DestPath: req.DestPath,
-			Replace: req.Replace, Expect: req.Expect, TrashPercent: req.TrashPercent, Permanent: req.Permanent, Size: req.Size}}
+			Replace: req.Replace, Expect: req.Expect, TrashPercent: req.TrashPercent, Permanent: req.Permanent, Size: req.Size,
+			Target: req.Target, Mode: req.Mode, Recursive: req.Recursive, BaseSize: req.BaseSize, BaseMTime: req.BaseMTime}}
 	switch err := b.writeRequest(wr); {
 	case errors.Is(err, errExists):
 		return refuse(codeBadRequest)
