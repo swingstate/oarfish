@@ -2,7 +2,7 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.21
+- Dokumentversion: 0.4.24
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
 - Stand: 24. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
@@ -305,7 +305,7 @@ Profile dürfen keine beliebigen Shellkommandos enthalten. Sie referenzieren aus
 - Einzelgeräte-Verwaltung für ARM64-SBCs mit systemd.
 - Raspberry Pi Zero 2 W mit Raspberry Pi OS Lite 64-bit als Verified-Plattform.
 - Architekturvorbereitung für Ubuntu Server LTS ARM64.
-- Lokale Anmeldung und sichere Sitzung für einen Administrator.
+- Lokale Anmeldung und sichere Sitzung für einen Administrator, mit einem zuschaltbaren zweiten Faktor (D-C148).
 - Geräteerkennung mit Board-, OS-, Kernel- und Architekturinformationen.
 - Dashboard mit realen Ressourcen-, Temperatur-, Speicher- und Netzwerkdaten.
 - Anzeige von Throttling, CPU-Frequenz und Power-Warnungen, soweit erkannt.
@@ -565,6 +565,8 @@ Nach dem MVP (D-C143): Die Anforderungen dieses Abschnitts gelten unverändert, 
 | ORB-AUTH-001 | Das MVP muss ein lokales Administratorkonto unterstützen. | MUSS | Anmeldung, Abmeldung und Passwortänderung funktionieren. |
 | ORB-AUTH-002 | Sitzungen müssen serverseitig invalidierbar und durch sichere Cookies geschützt sein. | MUSS | HttpOnly, SameSite und angemessene Lebensdauer sind umgesetzt. |
 | ORB-AUTH-003 | Anmeldeversuche müssen rate-limitiert werden. | MUSS | Wiederholte Fehlversuche führen zu zeitlicher Begrenzung. |
+| ORB-AUTH-004 | Das Konto muss sich mit einem zweiten Faktor schützen lassen: ein Einmalcode aus einer Authenticator-App (TOTP), ohne externen Dienst. Standardmäßig aus (D-C148, ADR 0024). | MUSS | Einschalten mit QR-Code und bestätigendem Code; die Anmeldung verlangt dann Passwort und Code; ein Code gilt nur einmal; Fehlversuche sind rate-limitiert. |
+| ORB-AUTH-005 | Der Verlust des Handys darf nicht aussperren. | MUSS | Einmal-Wiederherstellungscodes funktionieren je einmal; ein dokumentierter Weg auf der Hardware schaltet den zweiten Faktor ab, ohne das Konto zu löschen. |
 | ORB-SEC-001 | Core und Webprozess müssen unprivilegiert laufen. | MUSS | Dedizierter Benutzer ohne Login-Shell und ohne pauschale sudo-Rechte. |
 | ORB-SEC-002 | Privilegierte Operationen müssen über einen eng begrenzten Broker erfolgen. | MUSS | Nur definierte, typisierte, validierte und auditierte Operationen eines privilegierten Systemdienstes sind verfügbar; der Katalog wächst ohne Installer-Lauf (D-C101). |
 | ORB-SEC-003 | Der Broker muss Board- und Plugin-Capabilities prüfen. | MUSS | Nicht freigegebene Operationen werden technisch abgelehnt. |
@@ -1081,6 +1083,7 @@ Das geschlossene Vokabular steht in ADR 0015 P4 (D-C121); hinzu kommen unter and
 | AT-028 | LAN-Zugriff über HTTPS | Fingerabdruck sichtbar, kein Start ohne TLS bei nicht-lokaler Adresse. |
 | AT-029 | Files | Kein Verlassen der Wurzel, Sperrliste, Symlinks; Ändern nur im Administrationsmodus und nie als root; Papierkorb; Archive ohne Ausbruch; veraltetes Speichern wird abgelehnt (ORB-FIL-006, -007). |
 | AT-031 | Netzwerkfreigaben | Einhängen nur privater Adressen, Kennwort nirgends lesbar, nicht erreichbare Freigabe blockiert nichts, Lesen und Schreiben auf beiden Karten gegen echte SMB- und NFS-Gegenstellen (ORB-FIL-008 bis -010). |
+| AT-034 | Zweiter Faktor | Anmeldung mit Code und mit Wiederherstellungscode, kein Code zweimal, Rückweg auf der Hardware, kein Geheimnis in Audit oder Log. |
 | AT-030 | Verlauf (nach dem MVP, D-C101) | Schreiblast und Leerlauf-CPU mit eingeschalteter Hintergrundmessung. |
 
 ### 12.4 Nachweisführung
@@ -1234,6 +1237,7 @@ Der MVP gilt als abgenommen, wenn:
 22. Oarfish im lokalen Netz über HTTPS erreichbar ist.
 23. Files feste Wurzeln zeigt, Dateien ansehen und herunterladen lässt, im Administrationsmodus die Funktionen von ORB-FIL-006 und -007 hat und Netzwerkfreigaben nach ORB-FIL-008 bis -010 einbindet.
 24. Betriebssystem-Updates über die GUI ohne Shell ausführbar sind.
+25. Ein zweiter Faktor nach ORB-AUTH-004 und -005 zuschaltbar ist.
 
 ## 17. Verbleibende Entscheidungen und Defaultwerte
 
@@ -1329,3 +1333,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.19 | 22. Dezember 2026 | Entscheidung zur Laufwerksverwaltung (D-C138, ADR 0018 angenommen): Abschnitt 4.1 und 4.3 (Anzeigen, Ein- und Aushängen, Formatieren und RAID 1 gehören zum MVP, frei gewählte Partitionen und das Systemlaufwerk nicht); 5.3 (Ausnahme mit eigener Bestätigung); 6.5 (Abnahmekriterien von ORB-STO-005 und -006; neu ORB-STO-008 bis -012); 14.2 (Schritt ST2 vor G10); Kopfzeile: Dokumentversion. Nichts davon ist umgesetzt oder auf einem Gerät verifiziert. |
 | 0.4.20 | 24. Dezember 2026 | Entscheidung zu Oarfish Assist (D-C143): Abschnitt 4.1 und 4.3 (Assist ist nicht Teil des MVP), 6.10 (Abnahme nach dem MVP), 14.2 (G11), 16 (Punkt 15 entfällt für das MVP); Kopfzeile: Dokumentversion und Stand. |
 | 0.4.21 | 24. Dezember 2026 | Entscheidung zum Dateimanager F3 (D-C144, ADR 0017 A3 und ADR 0020 angenommen): Abschnitt 4.1 und 4.3 (Files ändert mit Papierkorb, bearbeitet Textdateien, packt und ändert Rechte; Netzwerkfreigaben gehören zum MVP; `chown` und frei gewählte Wurzeln bleiben außen), 6.13 (ORB-FIL-006 erweitert, neu ORB-FIL-007 bis -010), 12.3 (AT-029 erweitert, neu AT-031), 16 (Punkt 23). |
+| 0.4.24 | 24. Dezember 2026 | Entscheidung zum zweiten Faktor (D-C148, ADR 0024 vorgeschlagen): Abschnitt 4.1, 6.11 (neu ORB-AUTH-004 und -005), 12.3 (AT-034), 16 (Punkt 25); Kopfzeile: Dokumentversion. |

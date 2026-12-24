@@ -64,6 +64,7 @@ Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspbe
 | G10 | Docker and Podman plugin; the service's access to the engine is decided in a design stop before G10 (D-C75). The design stop G10.0 is decided in [ADR 0019](adr/0019-containers-plugin.md) (D-C140); no code yet. Installing Docker follows after the MVP (D-C140). Order of the app templates, and external template lists after the MVP: D-C142; the apps of the MVP: D-C145. |
 | G11 | Oarfish Assist, read-only; it never gets root (D-C101 item 2). After the MVP (D-C143). |
 | (task) OSU1 | OS and kernel updates through the GUI (ORB-OSU-001 to ORB-OSU-003, D-C101, D-C103): design in DB1, build after TR1. Not started (design: ADR 0014 S6). |
+| (task) AUTH2 | Second factor for the sign-in: a one-time code from an authenticator app, recovery codes, a way back on the hardware (ORB-AUTH-004, ORB-AUTH-005, D-C148, [ADR 0024](adr/0024-two-factor-login.md)). Opt-in. Planned for `v0.1.0-alpha.33`. Not started. |
 | (task) VER1 | Evidence for the status Verified (specification 3.6, 16 item 8), under the rules of [`VERIFIED.md`](VERIFIED.md) (D-C103); part of the G13 acceptance. Not started. |
 | G13 | Hardening and MVP acceptance. |
 
