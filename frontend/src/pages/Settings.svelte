@@ -10,6 +10,7 @@
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import PluginParts from '../components/plugin/PluginParts.svelte';
+  import TrashCard from '../components/TrashCard.svelte';
   import ThemeChoice from '../components/ThemeChoice.svelte';
   import Switch from '../components/Switch.svelte';
   import Update from './Update.svelte';
@@ -340,6 +341,8 @@
         {/if}
       {/if}
     </Card>
+
+    <TrashCard />
 
     {#if view && tailnet}
       <Card id="tailnet" title={t.setTailnetHeading} icon="network" data-testid="tailnet-card">

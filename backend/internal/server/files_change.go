@@ -20,6 +20,9 @@ import (
 // default is 5.
 func WithFilesTrash(percent func() int) Option { return func(c *config) { c.filesTrash = percent } }
 
+// WithFilesTrashSet lets the page change that percentage.
+func WithFilesTrashSet(set func(int) error) Option { return func(c *config) { c.filesTrashSet = set } }
+
 const (
 	defaultTrashPercent = 5
 	maxChangeBody       = 4 << 10

@@ -239,6 +239,10 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/files": {target: audit.TargetFiles, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: fi.available},
 		}},
+		"/api/v1/files/settings": {target: audit.TargetFiles, endpoints: map[string]endpoint{
+			http.MethodGet:  {access: needsSession, activity: true, handle: fi.settings},
+			http.MethodPost: {access: needsSession, activity: true, handle: fi.setSettings},
+		}},
 		"/api/v1/files/roots": {target: audit.TargetFiles, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: fi.roots},
 		}},

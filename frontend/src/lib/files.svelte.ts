@@ -251,6 +251,18 @@ export async function cancelChange(id: string, fetchFn: typeof fetch = fetch): P
   await postJSON('/api/v1/files/change/cancel', { id }, fetchFn, 30000);
 }
 
+/** The share of the space a trash may take; null when there are no files here. */
+export async function fetchTrashPercent(fetchFn: typeof fetch = fetch): Promise<number | null> {
+  const r = await getJSON('/api/v1/files/settings', fetchFn);
+  return r.ok && isObj(r.value) && typeof r.value.trash_percent === 'number' ? r.value.trash_percent : null;
+}
+
+export async function saveTrashPercent(percent: number, fetchFn: typeof fetch = fetch): Promise<Answer<number>> {
+  const r = await postJSON('/api/v1/files/settings', { trash_percent: percent }, fetchFn);
+  if (!r.ok) return r;
+  return isObj(r.body) && typeof r.body.trash_percent === 'number' ? { ok: true, value: r.body.trash_percent } : shape;
+}
+
 /** The first step of an upload: the hardware checks and answers a ticket. */
 export async function prepareUpload(body: { root: string; path: string; name: string; size: number; replace: boolean }, fetchFn: typeof fetch = fetch): Promise<Answer<{ ticket: string; id: string }>> {
   const r = await postJSON('/api/v1/files/upload', body, fetchFn, 30000);

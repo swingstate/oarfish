@@ -174,3 +174,16 @@ func TestUploadNeedsTheAdministrationModeAndALimit(t *testing.T) {
 		t.Error("a write reached the broker")
 	}
 }
+
+func TestTheTrashSettingNeedsTheAdministrationMode(t *testing.T) {
+	f := newChangeFixture(t, &fakeAdmin{closed: true}, nil)
+	if s := body(t, f.do(f.s, http.MethodGet, "/api/v1/files/settings", "")); !strings.Contains(s, `"trash_percent":7`) {
+		t.Fatalf("%s", s)
+	}
+	if r := f.do(f.s, http.MethodPost, "/api/v1/files/settings", `{"trash_percent":0}`); r.StatusCode != http.StatusForbidden {
+		t.Errorf("closed: %d", r.StatusCode)
+	}
+	if r := f.do(f.s, http.MethodPost, "/api/v1/files/settings", `{"trash_percent":21}`); r.StatusCode != http.StatusBadRequest {
+		t.Errorf("out of range: %d", r.StatusCode)
+	}
+}
