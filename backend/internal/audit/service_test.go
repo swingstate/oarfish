@@ -51,7 +51,7 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		// ADR 0017 F-9, F2
 		"files_listed", "files_viewed", "files_downloaded",
 		// ADR 0017 A3.8, F3
-		"files_created", "files_renamed", "files_moved", "files_copied", "files_deleted", "files_uploaded", "files_cancelled",
+		"files_created", "files_renamed", "files_moved", "files_copied", "files_deleted", "files_restored", "files_uploaded", "files_cancelled",
 		// ADR 0018, ST2
 		"storage_mounted", "storage_unmounted", "storage_formatted", "storage_array_created", "storage_array_extended", "storage_array_removed",
 		"storage_tool_installed", "storage_failed")

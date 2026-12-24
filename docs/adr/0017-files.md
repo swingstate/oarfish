@@ -56,7 +56,7 @@ Serves D-C75 item 2, ORB-SEC-002, -006, -012, ORB-NFR-009.
 - **Where.** Only inside the four roots, never across the mount rule, never in a blocked or hidden place. Source and target are each a root id and a relative path under the rules of F-3.
 - **How.** Create only with "must not exist" and without following a link; rename and move inside one file system atomically and never over an existing entry; a move to another file system is a copy and then a delete; nothing is overwritten without a second confirmation that names the entry; an upload is written under a temporary name in the target directory and renamed at the end, with a check of free space before it (**Proposal:** 1 GiB at most, and 256 MiB stay free). New files get mode 0644 and new folders 0755; a copy keeps the mode without the set-user-id and set-group-id bits. A recursive copy or delete counts the entries first, shows the number in its dialog and stops at 10,000 (**Proposal**).
 - **Proof.** Level "Change" of ADR 0014 S2: the administration mode and one dialog that says what happens. Delete and overwrite name the number of entries. One write operation at a time; a long one runs like a package operation with a status that the page follows.
-- **Audit.** One entry per write operation: the action (`files_created`, `files_renamed`, `files_moved`, `files_copied`, `files_deleted`, `files_uploaded`), `files/<root id>`, the result, the count. Whether a name is recorded is question 5; for a delete the case for a record of what was removed is stronger than for a read.
+- **Audit.** One entry per write operation: the action (`files_created`, `files_renamed`, `files_moved`, `files_copied`, `files_deleted`, `files_restored`, `files_uploaded`), `files/<root id>`, the result, the count. Whether a name is recorded is question 5; for a delete the case for a record of what was removed is stronger than for a read.
 
 **New threats.**
 
@@ -741,7 +741,7 @@ Without the administration mode the page offers one more entry, "Ändern freisch
 
 ### A3.8 Audit
 
-One entry per write operation: `files_created`, `files_renamed`, `files_moved`, `files_copied`, `files_deleted`, `files_uploaded`, `files_cancelled`, target `files/<root id>`, result, count, bytes. No name and no path (A1, question 5). The broker's record is written at once for every write operation, not summarised per minute like reads (F-9): each is a change.
+One entry per write operation: `files_created`, `files_renamed`, `files_moved`, `files_copied`, `files_deleted`, `files_restored`, `files_uploaded`, `files_cancelled`, target `files/<root id>`, result, count, bytes. No name and no path (A1, question 5). The broker's record is written at once for every write operation, not summarised per minute like reads (F-9): each is a change.
 
 ### A3.9 Threats (additions to R1.4)
 

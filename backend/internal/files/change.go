@@ -38,7 +38,26 @@ type ChangeState struct {
 	Entries int    `json:"entries"`
 	Skipped int    `json:"skipped"`
 	Trashed bool   `json:"trashed"`
+	// Elsewhere: restore, what did not get its old place or name.
+	Elsewhere int `json:"elsewhere,omitempty"`
+	// Name is the name that is taken, with files_exists.
+	Name string `json:"name,omitempty"`
+	// Items is the trash list.
+	Items []TrashItem `json:"items,omitempty"`
 }
+
+// TrashItem is one item of a trash.
+type TrashItem struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Dir     string `json:"dir"`
+	Time    int64  `json:"time"`
+	Bytes   int64  `json:"bytes"`
+	Entries int    `json:"entries"`
+}
+
+// maxTrashItems is the most a trash list holds.
+const maxTrashItems = 200
 
 // Change is one running or finished write.
 type Change struct {
@@ -98,7 +117,8 @@ func (s *Service) BeginChange(ctx context.Context, owner any, op brokerclient.Fi
 
 func validOp(op brokerclient.FilesOp) bool {
 	return slices.Contains([]brokerclient.FilesOp{brokerclient.FilesMkdir, brokerclient.FilesRename, brokerclient.FilesMove,
-		brokerclient.FilesCopy, brokerclient.FilesDelete, brokerclient.FilesCount}, op)
+		brokerclient.FilesCopy, brokerclient.FilesDelete, brokerclient.FilesCount,
+		brokerclient.FilesTrashList, brokerclient.FilesRestore, brokerclient.FilesTrashEmpty}, op)
 }
 
 // ValidChange is the form of a write; the root side checks it again.
@@ -136,8 +156,9 @@ func (s *Service) follow(c *Change) {
 		defer c.mu.Unlock()
 		c.st.State, c.st.Code = StateDone, code
 		c.st.Entries, c.st.Skipped, c.st.Bytes, c.st.Trashed = e.Entries, e.Skipped, e.Bytes, e.Trashed
+		c.st.Elsewhere, c.st.Name = e.Elsewhere, e.Name
 	}
-	buf := make([]byte, maxControl)
+	buf := make([]byte, maxPiece)
 	for {
 		_ = c.conn.conn.SetReadDeadline(time.Now().Add(changeFrameWait))
 		kind, body, err := readFrame(c.conn.conn, buf)
@@ -162,6 +183,16 @@ func (s *Service) follow(c *Change) {
 			}
 			c.mu.Lock()
 			c.st.Done, c.st.Total, c.st.Bytes = p.Done, p.Total, p.Bytes
+			c.mu.Unlock()
+		case frameData:
+			var items []TrashItem
+			c.mu.Lock()
+			if c.st.Op != string(brokerclient.FilesTrashList) || json.Unmarshal(body, &items) != nil || len(c.st.Items)+len(items) > maxTrashItems {
+				c.mu.Unlock()
+				finish(string(brokerclient.CodeFilesWriteFailed), end{})
+				return
+			}
+			c.st.Items = append(c.st.Items, items...)
 			c.mu.Unlock()
 		case frameEnd:
 			var e end

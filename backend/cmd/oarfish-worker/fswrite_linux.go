@@ -76,6 +76,10 @@ const (
 	actionMove   = "move"
 	actionCopy   = "copy"
 	actionDelete = "delete"
+
+	actionTrashList  = "trash_list"
+	actionRestore    = "restore"
+	actionTrashEmpty = "trash_empty"
 )
 
 // changeResult is what an operation did.
@@ -84,6 +88,11 @@ type changeResult struct {
 	Skipped int   // links, special files and foreign mounts left out
 	Bytes   int64 // of the content
 	Trashed bool  // delete: the entries went into the trash
+	// Elsewhere: restore, the entries that did not get their old place or name.
+	Elsewhere int
+	// Name is the name that is taken, with files_exists: the second question
+	// names it.
+	Name string
 }
 
 // ownerIdentity is how the process becomes the owner of a folder. Production drops
@@ -103,12 +112,13 @@ type writer struct {
 	// renames: a move between these two folders is a rename. Tests force the
 	// other way, which needs a second drive.
 	renames func(src, dst *folder) bool
+	items   func([]trashEntry) // the trash list
 }
 
 func newWriter(h *hostFiles, ident ownerIdentity) *writer {
 	return &writer{h: h, ident: ident, now: time.Now, cancelled: func() bool { return false },
-		progress: func(int, int, int64) {},
-		renames:  func(src, dst *folder) bool { return src.mntID == dst.mntID }, nonce: func() string {
+		progress: func(int, int, int64) {}, items: func([]trashEntry) {},
+		renames: func(src, dst *folder) bool { return src.mntID == dst.mntID }, nonce: func() string {
 			var b [4]byte
 			_, _ = rand.Read(b[:])
 			return hex.EncodeToString(b[:])
@@ -499,6 +509,12 @@ func (w *writer) change(root, path string, c changeWork) (string, changeResult) 
 		return w.remove(root, path, c)
 	case actionCount:
 		return w.countOnly(root, path, c)
+	case actionTrashList:
+		return w.trashList(root, path)
+	case actionRestore:
+		return w.restore(root, path, c.Names)
+	case actionTrashEmpty:
+		return w.trashEmpty(root, path)
 	}
 	return fail(filesPathInvalid)
 }
@@ -552,6 +568,9 @@ func (w *writer) rename(root, path string, c changeWork) (string, changeResult) 
 		return code, res
 	}
 	if code := w.placeEntry(f, c.Names[0], f, c.NewName, c.Replace); code != "" {
+		if code == filesExists {
+			res.Name = c.NewName
+		}
 		return code, res
 	}
 	res.Entries = 1
@@ -680,6 +699,7 @@ func (w *writer) moveOrCopy(root, path string, c changeWork) (string, changeResu
 		dt, err := entryKind(dst.fd, n)
 		switch {
 		case err == nil && !c.Replace:
+			res.Name = n
 			return filesExists, res
 		case err == nil:
 			st, serr := entryKind(src.fd, n)
@@ -1403,11 +1423,17 @@ func filesWriteRequest(req request, open func() (io.WriteCloser, error)) string 
 		}
 		return gone
 	}
+	w.items = func(chunk []trashEntry) {
+		if writeJSONFrame(out, frameData, chunk) != nil {
+			gone = true
+		}
+	}
 	code, res := w.change(req.Root, req.Path, c)
 	if gone {
 		return filesClientGone
 	}
-	end := streamEnd{Code: code, Entries: res.Entries, Skipped: res.Skipped, Bytes: res.Bytes, Trashed: res.Trashed}
+	end := streamEnd{Code: code, Entries: res.Entries, Skipped: res.Skipped, Bytes: res.Bytes, Trashed: res.Trashed,
+		Elsewhere: res.Elsewhere, Name: res.Name}
 	if code == "none" {
 		end.Code = "success"
 	}

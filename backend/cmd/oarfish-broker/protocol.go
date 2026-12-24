@@ -128,12 +128,15 @@ var opKeys = map[string][]string{
 	opFilesRead:  {"v", "op", "correlation_id", "root", "path"},
 	// The writing side (F3): the grant of the administration mode, the folder
 	// and what is done. The worker checks all of it again.
-	opFilesMkdir:  {"v", "op", "correlation_id", "grant", "root", "path", "name"},
-	opFilesRename: {"v", "op", "correlation_id", "grant", "root", "path", "names", "new_name", "replace"},
-	opFilesMove:   {"v", "op", "correlation_id", "grant", "root", "path", "names", "dest_root", "dest_path", "replace", "expect"},
-	opFilesCopy:   {"v", "op", "correlation_id", "grant", "root", "path", "names", "dest_root", "dest_path", "replace", "expect"},
-	opFilesDelete: {"v", "op", "correlation_id", "grant", "root", "path", "names", "expect", "trash_percent", "permanent"},
-	opFilesCount:  {"v", "op", "correlation_id", "root", "path", "names"},
+	opFilesMkdir:      {"v", "op", "correlation_id", "grant", "root", "path", "name"},
+	opFilesRename:     {"v", "op", "correlation_id", "grant", "root", "path", "names", "new_name", "replace"},
+	opFilesMove:       {"v", "op", "correlation_id", "grant", "root", "path", "names", "dest_root", "dest_path", "replace", "expect"},
+	opFilesCopy:       {"v", "op", "correlation_id", "grant", "root", "path", "names", "dest_root", "dest_path", "replace", "expect"},
+	opFilesDelete:     {"v", "op", "correlation_id", "grant", "root", "path", "names", "expect", "trash_percent", "permanent"},
+	opFilesCount:      {"v", "op", "correlation_id", "root", "path", "names"},
+	opFilesTrashList:  {"v", "op", "correlation_id", "grant", "root", "path"},
+	opFilesRestore:    {"v", "op", "correlation_id", "grant", "root", "path", "names"},
+	opFilesTrashEmpty: {"v", "op", "correlation_id", "grant", "root", "path"},
 
 	// The device name (ADR 0014 A9): the new name, checked by the operation;
 	// revert and confirm take nothing.

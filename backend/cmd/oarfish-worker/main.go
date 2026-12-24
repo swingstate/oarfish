@@ -92,6 +92,7 @@ var operations = map[string]string{"worker.probe": "hostread", "host.probe": "ho
 	opFilesRoots:   classFiles, opFilesList: classFiles, opFilesView: classFiles, opFilesRead: classTransfer,
 	opFilesMkdir: classFilesWrite, opFilesRename: classFilesWrite, opFilesMove: classFilesWrite, opFilesCopy: classFilesWrite,
 	opFilesDelete: classFilesWrite, opFilesCount: classFilesWrite,
+	opFilesTrashList: classFilesWrite, opFilesRestore: classFilesWrite, opFilesTrashEmpty: classFilesWrite,
 	opHostnameSet: classHostname, opHostnameRevert: classHostname,
 	opStorageDrives: classStorageRead, opStorageHealth: classStorageHealth, opStorageMount: classStorage, opStorageUnmount: classStorage,
 	opStorageFormat: classStorage, opStorageArrayCreate: classStorage, opStorageArrayAdd: classStorage, opStorageArrayRemove: classStorage,
@@ -176,7 +177,7 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case opStorageMount, opStorageUnmount, opStorageFormat, opStorageArrayCreate, opStorageArrayAdd, opStorageArrayRemove:
 		refusal, made := storageFrom().change(req.Op, *req.Storage)
 		res.Refusal, res.Made = &refusal, made
-	case opFilesMkdir, opFilesRename, opFilesMove, opFilesCopy, opFilesDelete, opFilesCount:
+	case opFilesMkdir, opFilesRename, opFilesMove, opFilesCopy, opFilesDelete, opFilesCount, opFilesTrashList, opFilesRestore, opFilesTrashEmpty:
 		debug.SetMemoryLimit(filesMemLimit)
 		filesWriteRequest(req, streamOut)
 	case opFilesRoots, opFilesList, opFilesView, opFilesRead:

@@ -149,6 +149,7 @@ const (
 	FilesMoved     Action = "files_moved"
 	FilesCopied    Action = "files_copied"
 	FilesDeleted   Action = "files_deleted"
+	FilesRestored  Action = "files_restored"
 	FilesUploaded  Action = "files_uploaded"
 	FilesCancelled Action = "files_cancelled"
 	// Storage (ADR 0018; ST2), target storage: what was done and how it ended,
@@ -507,7 +508,7 @@ var (
 		ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true,
 		TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true,
 		FilesListed: true, FilesViewed: true, FilesDownloaded: true,
-		FilesCreated: true, FilesRenamed: true, FilesMoved: true, FilesCopied: true, FilesDeleted: true, FilesUploaded: true, FilesCancelled: true,
+		FilesCreated: true, FilesRenamed: true, FilesMoved: true, FilesCopied: true, FilesDeleted: true, FilesRestored: true, FilesUploaded: true, FilesCancelled: true,
 		StorageMounted: true, StorageUnmounted: true, StorageFormatted: true, StorageArrayCreated: true, StorageArrayExtended: true,
 		StorageArrayRemoved: true, StorageToolInstalled: true, StorageFailed: true}
 	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true}
@@ -628,7 +629,7 @@ var pluginActions = map[Action]bool{PluginInstalled: true, PluginApproved: true,
 	TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true}
 
 var filesActions = map[Action]bool{FilesListed: true, FilesViewed: true, FilesDownloaded: true, FilesCreated: true, FilesRenamed: true,
-	FilesMoved: true, FilesCopied: true, FilesDeleted: true, FilesUploaded: true, FilesCancelled: true}
+	FilesMoved: true, FilesCopied: true, FilesDeleted: true, FilesRestored: true, FilesUploaded: true, FilesCancelled: true}
 
 // aggregated says whether the event is counted per minute. A download is
 // counted only when it was refused: its end keeps an entry of its own.

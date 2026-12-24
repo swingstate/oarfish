@@ -268,6 +268,27 @@
       "proof": "session"
     },
     {
+      "name": "files.trash_list",
+      "version": 1,
+      "class": "files-write",
+      "risk": "L",
+      "proof": "admin"
+    },
+    {
+      "name": "files.restore",
+      "version": 1,
+      "class": "files-write",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "files.trash_empty",
+      "version": 1,
+      "class": "files-write",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
       "name": "system.hostname_set",
       "version": 1,
       "class": "hostname",

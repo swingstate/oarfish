@@ -34,18 +34,22 @@ const (
 	opFilesRead  = "files.read"
 
 	// The class and the six operations of the writing side (F3, fswrite_linux.go).
-	classFilesWrite = "files-write"
-	opFilesMkdir    = "files.mkdir"
-	opFilesRename   = "files.rename"
-	opFilesMove     = "files.move"
-	opFilesCopy     = "files.copy"
-	opFilesDelete   = "files.delete"
-	opFilesCount    = "files.count"
+	classFilesWrite   = "files-write"
+	opFilesMkdir      = "files.mkdir"
+	opFilesRename     = "files.rename"
+	opFilesMove       = "files.move"
+	opFilesCopy       = "files.copy"
+	opFilesDelete     = "files.delete"
+	opFilesCount      = "files.count"
+	opFilesTrashList  = "files.trash_list"
+	opFilesRestore    = "files.restore"
+	opFilesTrashEmpty = "files.trash_empty"
 )
 
 // filesWriteActions: the action of each writing operation.
 var filesWriteActions = map[string]string{opFilesMkdir: "mkdir", opFilesRename: "rename", opFilesMove: "move",
-	opFilesCopy: "copy", opFilesDelete: "delete", opFilesCount: "count"}
+	opFilesCopy: "copy", opFilesDelete: "delete", opFilesCount: "count",
+	opFilesTrashList: "trash_list", opFilesRestore: "restore", opFilesTrashEmpty: "trash_empty"}
 
 func isFilesWrite(op string) bool { _, ok := filesWriteActions[op]; return ok }
 
@@ -239,9 +243,11 @@ type streamEnd struct {
 	LeftOut int  `json:"left_out"`
 	More    bool `json:"more"`
 	// Of a change (F3).
-	Entries int  `json:"entries,omitempty"`
-	Skipped int  `json:"skipped,omitempty"`
-	Trashed bool `json:"trashed,omitempty"`
+	Entries   int    `json:"entries,omitempty"`
+	Skipped   int    `json:"skipped,omitempty"`
+	Trashed   bool   `json:"trashed,omitempty"`
+	Elsewhere int    `json:"elsewhere,omitempty"` // restore
+	Name      string `json:"name,omitempty"`      // files_exists: the name that is taken
 }
 
 // streamProgress is the body of a progress frame.

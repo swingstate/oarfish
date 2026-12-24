@@ -5,7 +5,7 @@ import (
 	"slices"
 )
 
-// The writing side of Files (ADR 0017 A3; F3). Six operations of the class
+// The writing side of Files (ADR 0017 A3; F3). Nine operations of the class
 // files-write. The administration mode is their proof, a grant, except for the
 // count. The broker answers accepted once the worker is started; progress and
 // result come on the stream of internal/files.
@@ -18,6 +18,10 @@ const (
 	FilesCopy   FilesOp = "files.copy"
 	FilesDelete FilesOp = "files.delete"
 	FilesCount  FilesOp = "files.count"
+
+	FilesTrashList  FilesOp = "files.trash_list"
+	FilesRestore    FilesOp = "files.restore"
+	FilesTrashEmpty FilesOp = "files.trash_empty"
 )
 
 // The codes that come on the stream or in the result of a write.
@@ -156,6 +160,10 @@ func filesWriteRequest(op FilesOp, q FilesChange, grant, cid string) ([]byte, bo
 	case FilesDelete:
 		m["names"], m["expect"], m["trash_percent"], m["permanent"] = q.Names, q.Expect, q.TrashPercent, q.Permanent
 		ok = names(1, MaxChangeNames)
+	case FilesTrashList, FilesTrashEmpty:
+		ok = len(q.Names) == 0
+	case FilesRestore:
+		m["names"], ok = q.Names, names(1, MaxChangeNames)
 	case FilesCount:
 		m["names"], ok = q.Names, names(1, MaxChangeNames)
 	}

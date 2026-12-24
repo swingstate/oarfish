@@ -6,7 +6,7 @@ import (
 	"slices"
 )
 
-// The writing side of Files (ADR 0017 A3; F3): six operations of the class
+// The writing side of Files (ADR 0017 A3; F3): nine operations of the class
 // files-write. The administration mode is their proof (a grant), except
 // files.count, which changes nothing. The broker checks the form, the root, the
 // grant and the rate, starts the worker and answers accepted without waiting:
@@ -23,6 +23,10 @@ const (
 	opFilesCopy   = "files.copy"
 	opFilesDelete = "files.delete"
 	opFilesCount  = "files.count"
+	// The trash of a place: all need the administration mode.
+	opFilesTrashList  = "files.trash_list"
+	opFilesRestore    = "files.restore"
+	opFilesTrashEmpty = "files.trash_empty"
 
 	// maxChangeNames: the names of one selection. The whole request still has
 	// to fit its 4 KiB.
@@ -30,7 +34,8 @@ const (
 )
 
 // filesWriteRate is how many of an operation are accepted per rateWindow.
-var filesWriteRate = map[string]int{opFilesMkdir: 30, opFilesRename: 30, opFilesMove: 12, opFilesCopy: 12, opFilesDelete: 12, opFilesCount: 60}
+var filesWriteRate = map[string]int{opFilesMkdir: 30, opFilesRename: 30, opFilesMove: 12, opFilesCopy: 12, opFilesDelete: 12, opFilesCount: 60,
+	opFilesTrashList: 60, opFilesRestore: 12, opFilesTrashEmpty: 6}
 
 func isFilesWriteOp(op string) bool { _, ok := filesWriteRate[op]; return ok }
 
@@ -50,7 +55,7 @@ type changeWork struct {
 // withNames: the operations that carry a selection, and how many names they take.
 func namesFit(op string, n int) bool {
 	switch op {
-	case opFilesMkdir:
+	case opFilesMkdir, opFilesTrashList, opFilesTrashEmpty:
 		return n == 0
 	case opFilesRename:
 		return n == 1

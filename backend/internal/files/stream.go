@@ -46,9 +46,11 @@ type end struct {
 	LeftOut int    `json:"left_out"`
 	More    bool   `json:"more"`
 	// Of a write (F3).
-	Entries int  `json:"entries"`
-	Skipped int  `json:"skipped"`
-	Trashed bool `json:"trashed"`
+	Entries   int    `json:"entries"`
+	Skipped   int    `json:"skipped"`
+	Trashed   bool   `json:"trashed"`
+	Elsewhere int    `json:"elsewhere,omitempty"`
+	Name      string `json:"name,omitempty"`
 }
 
 // refusals are the codes a header may carry instead of success.
@@ -65,7 +67,8 @@ func (h header) valid() bool {
 		return slices.Contains(refusals, brokerclient.Code(h.Code))
 	}
 	switch brokerclient.FilesOp(h.Op) {
-	case brokerclient.FilesMkdir, brokerclient.FilesRename, brokerclient.FilesMove, brokerclient.FilesCopy, brokerclient.FilesDelete, brokerclient.FilesCount:
+	case brokerclient.FilesMkdir, brokerclient.FilesRename, brokerclient.FilesMove, brokerclient.FilesCopy, brokerclient.FilesDelete, brokerclient.FilesCount,
+		brokerclient.FilesTrashList, brokerclient.FilesRestore, brokerclient.FilesTrashEmpty:
 		return h.Kind == "" && h.Size == 0
 	case brokerclient.FilesList:
 		return h.Kind == "list" && h.Size == 0

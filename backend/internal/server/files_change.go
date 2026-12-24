@@ -30,12 +30,15 @@ var changeOps = map[string]struct {
 	op     brokerclient.FilesOp
 	action audit.Action
 }{
-	"mkdir":  {brokerclient.FilesMkdir, audit.FilesCreated},
-	"rename": {brokerclient.FilesRename, audit.FilesRenamed},
-	"move":   {brokerclient.FilesMove, audit.FilesMoved},
-	"copy":   {brokerclient.FilesCopy, audit.FilesCopied},
-	"delete": {brokerclient.FilesDelete, audit.FilesDeleted},
-	"count":  {brokerclient.FilesCount, audit.FilesListed},
+	"mkdir":       {brokerclient.FilesMkdir, audit.FilesCreated},
+	"rename":      {brokerclient.FilesRename, audit.FilesRenamed},
+	"move":        {brokerclient.FilesMove, audit.FilesMoved},
+	"copy":        {brokerclient.FilesCopy, audit.FilesCopied},
+	"delete":      {brokerclient.FilesDelete, audit.FilesDeleted},
+	"count":       {brokerclient.FilesCount, audit.FilesListed},
+	"trash_list":  {brokerclient.FilesTrashList, audit.FilesListed},
+	"restore":     {brokerclient.FilesRestore, audit.FilesRestored},
+	"trash_empty": {brokerclient.FilesTrashEmpty, audit.FilesDeleted},
 }
 
 // change answers POST /api/v1/files/change.
@@ -88,13 +91,13 @@ func (a *filesAPI) change(w http.ResponseWriter, r *http.Request, s *auth.Sessio
 	defer cancel()
 	c, ref := a.f.BeginChange(ctx, s, kind.op, q, grant, cid)
 	if ref != nil {
-		if kind.op != brokerclient.FilesCount || ref.Code != brokerclient.CodeBusy {
+		if !waits(kind.op) || ref.Code != brokerclient.CodeBusy {
 			a.record(s, kind.action, body.Root, string(ref.Code), cid)
 		}
 		a.refused(w, r, ref)
 		return
 	}
-	if kind.op == brokerclient.FilesCount {
+	if waits(kind.op) {
 		select {
 		case <-c.Ended():
 		case <-time.After(countWait):
@@ -115,6 +118,11 @@ func (a *filesAPI) change(w http.ResponseWriter, r *http.Request, s *auth.Sessio
 	}
 	go a.watch(s.Username, kind.action, c)
 	writeJSON(w, http.StatusOK, changeAnswer{SchemaVersion: FilesSchemaVersion, ID: cid, ChangeState: c.State()})
+}
+
+// waits: an operation that only looks is answered with its result.
+func waits(op brokerclient.FilesOp) bool {
+	return op == brokerclient.FilesCount || op == brokerclient.FilesTrashList
 }
 
 type changeAnswer struct {
