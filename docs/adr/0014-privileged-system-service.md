@@ -1289,3 +1289,54 @@ account-keys
 - The broker reads at its start what `components/active` names. While it runs it looks every 2 s; when the link names another set it exits as soon as no connection is served, no operation runs and no power operation was accepted, without waiting for the idle time or the rate windows. The next request starts the new broker through the socket.
 - Why: after an update the new service asked the old broker what it can do, and apps were set up with the old broker's limits. The update helper is unchanged.
 - It works from the update after the one that brings it: the broker it replaces does not have it yet.
+
+## Amendment: the class backup ([ADR 0022](0022-backup-plugin.md) A1)
+
+The vector of the class `backup`, under the rules of this ADR:
+
+```worker-argv backup
+--unit=oarfish-op-backup.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=yes
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
+--property=OpenFile=/run/oarfish/backup/stream.sock:stream
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=192M
+--property=RuntimeMaxSec=120
+--
+/opt/oarfish/components/active/oarfish-worker
+backup
+```

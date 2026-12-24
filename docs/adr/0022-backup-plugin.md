@@ -101,3 +101,12 @@ The same places say that the files on drives and shares are not included and tha
 | Q1 | Which password signs in after a restore? | The one from the backup, as in a move. The page asks for it once before it takes over the account; without it the current password stays and everything else is restored. |
 | Q2 | Does a restore install the missing programs and apps by itself? | One list with a button "install all"; nothing is installed without that click. |
 | Q3 | Sections to choose, or all or nothing? | All preselected, each can be left out. |
+
+## Amendment A1 (BK1a): the worker of the class backup
+
+- **Imports.** The workers import the standard library only. The class `backup` adds the file format of this module (`internal/backup`) and argon2 with what it needs, the same third-party code the broker carries (ADR 0014 S3). This widens what a root program contains, on **Proposal** until the owner has merged it.
+- **Input.** The class gets the connected socket of the service with `OpenFile=`, as the classes of Files do. The password and the parts of the service are read from it, never from the request file; the answer is one line with a code and a size, then the file. No result file.
+- **Catalogue** 17 adds `backup.create` (risk M, administration mode, at most 6 a minute).
+
+The vector of the class is kept in ADR 0014, where the test `TestWorkerArgvMatchesTheADR` reads it.
+

@@ -59,7 +59,7 @@ func TestProbeWritesTheResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The same line is the golden text of the broker's test (decodeResult).
-	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":16,"worker_version":"worker-16"}` + "\n"
+	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":17,"worker_version":"worker-17"}` + "\n"
 	if string(got) != want {
 		t.Fatalf("result %q, want %q", got, want)
 	}
@@ -196,7 +196,16 @@ var programCalls = map[string]string{
 }
 
 // The program is standard library only and reads neither a flag nor the
-// environment.
+// environment. The one exception is the class backup (ADR 0022): the file
+// format of this module and argon2 with what it needs, the same third-party
+// code the broker carries (ADR 0014 S3).
+var backupImports = map[string]bool{
+	"github.com/swingstate/oarfish/backend/internal/backup": true,
+	"golang.org/x/crypto/argon2":                            true,
+	"golang.org/x/crypto/blake2b":                           true,
+	"golang.org/x/sys/cpu":                                  true,
+}
+
 func TestStandardLibraryOnly(t *testing.T) {
 	goTool := filepath.Join(runtime.GOROOT(), "bin", "go")
 	out, err := exec.Command(goTool, "list", "-deps", "-f", "{{.ImportPath}} {{.Standard}}", ".").CombinedOutput()
@@ -205,7 +214,7 @@ func TestStandardLibraryOnly(t *testing.T) {
 	}
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		path, std, _ := strings.Cut(line, " ")
-		if path != "github.com/swingstate/oarfish/backend/cmd/oarfish-worker" && std != "true" {
+		if path != "github.com/swingstate/oarfish/backend/cmd/oarfish-worker" && std != "true" && !backupImports[path] {
 			t.Errorf("depends on %s", path)
 		}
 		for _, bad := range []string{"net", "net/http", "plugin", "flag"} {

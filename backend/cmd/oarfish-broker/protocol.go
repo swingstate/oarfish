@@ -161,6 +161,7 @@ var opKeys = map[string][]string{
 	opStorageArrayRemove: {"v", "op", "correlation_id", "grant", "id"},
 	opStorageToolInstall: {"v", "op", "correlation_id", "grant", "tool"},
 	opSharesList:         {"v", "op", "correlation_id"},
+	opBackupCreate:       {"v", "op", "correlation_id", "grant"},
 	opSharesAdd:          {"v", "op", "correlation_id", "grant", "name", "kind", "host", "share", "user", "password"},
 	opSharesRemove:       {"v", "op", "correlation_id", "grant", "id"},
 	opSharesMount:        {"v", "op", "correlation_id", "grant", "id"},

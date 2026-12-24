@@ -95,6 +95,8 @@ type workerClass struct {
 	shares bool
 	// accounts: the two classes of the user of the hardware (ADR 0021).
 	accounts bool
+	// stream: the socket of the service that is handed to the worker.
+	stream string
 }
 
 var workerTable = []workerClass{
@@ -134,6 +136,9 @@ var workerTable = []workerClass{
 	{name: classAccounts, runtimeMax: "60", accounts: true, memoryMax: "64M"},
 	{name: classAccountKeys, runtimeMax: "60", accounts: true, memoryMax: "64M"},
 	{name: classContainersRoot, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, exec: dockerProgram, memoryMax: "256M"},
+	// backup reads what only root can read and encrypts it for the service
+	// (ADR 0022 B-4). The data passes on the socket only.
+	{name: classBackup, runtimeMax: "120", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, stream: backupSocket, memoryMax: "192M"},
 }
 
 func lookupClass(name string) (workerClass, bool) {
@@ -244,6 +249,9 @@ func workerArgv(c workerClass) []string {
 	p("ExecPaths=" + workerProgram)
 	if c.exec != "" {
 		p("ExecPaths=" + c.exec)
+	}
+	if c.stream != "" {
+		p("OpenFile=" + c.stream + ":" + filesSocketName)
 	}
 	p("Nice=10")
 	p("IOSchedulingClass=idle")
