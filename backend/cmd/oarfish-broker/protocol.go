@@ -160,11 +160,15 @@ var opKeys = map[string][]string{
 	opStorageArrayAdd:    {"v", "op", "correlation_id", "grant", "id", "drives", "erase"},
 	opStorageArrayRemove: {"v", "op", "correlation_id", "grant", "id"},
 	opStorageToolInstall: {"v", "op", "correlation_id", "grant", "tool"},
-	opSharesList:         {"v", "op", "correlation_id"},
-	opSharesAdd:          {"v", "op", "correlation_id", "grant", "name", "kind", "host", "share", "user", "password"},
-	opSharesRemove:       {"v", "op", "correlation_id", "grant", "id"},
-	opSharesMount:        {"v", "op", "correlation_id", "grant", "id"},
-	opSharesUnmount:      {"v", "op", "correlation_id", "grant", "id"},
+	// ADR 0018 A3.
+	opStorageArrayFormat:    {"v", "op", "correlation_id", "grant", "id", "name", "fs", "erase"},
+	opStorageArrayCheck:     {"v", "op", "correlation_id", "grant", "id"},
+	opStorageArrayCheckStop: {"v", "op", "correlation_id", "grant", "id"},
+	opSharesList:            {"v", "op", "correlation_id"},
+	opSharesAdd:             {"v", "op", "correlation_id", "grant", "name", "kind", "host", "share", "user", "password"},
+	opSharesRemove:          {"v", "op", "correlation_id", "grant", "id"},
+	opSharesMount:           {"v", "op", "correlation_id", "grant", "id"},
+	opSharesUnmount:         {"v", "op", "correlation_id", "grant", "id"},
 
 	// The user of the hardware (ADR 0021). The password of key_add is empty
 	// when the page was not asked for one.

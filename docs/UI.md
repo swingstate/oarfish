@@ -626,6 +626,7 @@ Tests: `pages/Device.test.ts`.
 - **Four tiles:** Kapazität (all drives that can be used, raw), Belegt, Arrays, SMART ("Alle gesund", "1 auffällig", "Keine Werte").
 - **Cards:** "Aktive Laufwerke" (each array with its members, then single mounted drives), "Verfügbar" (one button per drive: "Einhängen" when it has a file system, else "Formatieren"; "Neues Array" from two drives on, or "RAID-Unterstützung installieren"), "System & Boot" (lock, only "Details") and "Nicht verfügbar" (only when there is one). "Weitere Einhängepunkte" stands below, closed.
 - **Row** (`DriveRow`): kernel name, state as one word, one line with kind, size, content, temperature and SMART; at the right the bar with percent when mounted; the menu "…" (`RowMenu`: arrow keys, Escape). A mounted volume below `/mnt` links to Files.
+- **Tab "Arrays"** (ADR 0018 A3): one card for each array with its use, its members, "Letzte Prüfung" and its actions as buttons: "Einhängen" or "Aushängen", "Prüfen" or "Prüfung stoppen" (the progress stands beside the name), "Laufwerk ersetzen" while a drive is missing, "Neu formatieren" and "Array auflösen". The last two open a dialog with the tick "Daten löschen" or the warning.
 - **Dialogs** (`StorageDialog`, one form for all questions): a line that names the drive, the fields, at most one warning, two buttons. A drive that is not empty needs the tick "Daten löschen" before the button works. The administration mode is asked for when the button is pressed.
 - **A change** is followed every 2 s until it ends; its step stands in one line (`role="status"`), the buttons are off meanwhile, and the drives are read again at the end. A change that runs when the page opens is followed too.
 - **Reading:** when the page opens, after a change and on reload. Used space, missing members and the progress of an array come with the live data. The temperature comes with the health reading.
@@ -1145,6 +1146,17 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `drvFormat` | Formatieren | Format |
 | `drvReplace` | Laufwerk ersetzen | Replace drive |
 | `drvDissolve` | Array auflösen | Dissolve array |
+| `drvReformat` | Neu formatieren | Format again |
+| `drvCheck` | Prüfen | Check |
+| `drvCheckStop` | Prüfung stoppen | Stop check |
+| `drvArrayCheck` | Wird geprüft | Checking |
+| `drvLastCheck` | Letzte Prüfung | Last check |
+| `drvCheckNone` | Seit dem Neustart keine | None since the restart |
+| `drvCheckClean` | {date} · keine Abweichungen | {date} · no differences |
+| `drvCheckFound` | {date} · {count} Abweichungen | {date} · {count} differences |
+| `drvCheckStopped` | {date} · abgebrochen | {date} · stopped |
+| `drvPhase.checking` | Prüfung startet | Starting the check |
+| `drvPhase.stopping` | Prüfung wird gestoppt | Stopping the check |
 | `drvModel` | Modell | Model |
 | `drvKindLabel` | Anschluss | Connection |
 | `drvContentLabel` | Inhalt | Content |

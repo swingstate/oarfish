@@ -16,6 +16,7 @@ import (
 // fakeStore is a system in a temporary folder: a tree like sysfs, a mount
 // table, and programs that change both the way the real ones do.
 type fakeStore struct {
+	journal string // what journalctl answers
 	storageHost
 	t      *testing.T
 	sigs   map[string]string // what blkid -o udev prints per device; "?" is unreadable
@@ -210,6 +211,9 @@ func (f *fakeStore) program(_ context.Context, program string, args []string, st
 		}
 	}
 	f.calls = append(f.calls, strings.Join(append([]string{path.Base(program)}, args...), " "))
+	if program == journalTool {
+		return []byte(f.journal), 0, nil
+	}
 	if f.fail != "" && strings.Contains(f.calls[len(f.calls)-1], f.fail) {
 		return nil, 1, nil
 	}
@@ -930,4 +934,85 @@ func FuzzReadUnit(f *testing.F) {
 			t.Errorf("%q counts as Oarfish's", text)
 		}
 	})
+}
+
+// ADR 0018 A3: a new file system on the mirror, and the data check.
+func TestStorageArrayFormatAndCheck(t *testing.T) {
+	f := newFakeStore(t)
+	f.card()
+	f.nvmes()
+	q := storageRequest{Drives: []storageTarget{target(f.find("nvme0n1")), target(f.find("nvme1n1"))}, Name: "daten", FS: "ext4", Level: "raid1"}
+	if refusal, _ := f.both(opStorageArrayCreate, q); refusal != refusalNone {
+		t.Fatal(refusal)
+	}
+	request := func() storageRequest {
+		a := f.look(nil).Arrays[0]
+		return storageRequest{Array: &storageTarget{Name: "md64", ID: a.ID}, UUID: uuidR, Allowed: []string{"md64", "nvme0n1", "nvme1n1"}, Name: "neu", FS: "btrfs", Erase: true}
+	}
+	for name, c := range map[string]struct {
+		prep func(*storageRequest)
+		want string
+	}{
+		"without erase": {func(q *storageRequest) { q.Erase = false }, refusalDriveNotEmpty},
+		"exfat":         {func(q *storageRequest) { q.FS = "exfat" }, refusalFilesystem},
+		"a bad name":    {func(q *storageRequest) { q.Name = "Neu" }, refusalVolumeName},
+		"another array": {func(q *storageRequest) { q.UUID = uuidA }, refusalDriveChanged},
+		"a name in use": {func(q *storageRequest) { f.dir("/mnt/belegt"); f.file("/mnt/belegt/x", ""); q.Name = "belegt" }, refusalNameTaken},
+		"an open file":  {func(q *storageRequest) { f.inUse = true }, refusalVolumeInUse},
+	} {
+		q := request()
+		c.prep(&q)
+		f.calls = nil
+		refusal, _ := f.change(opStorageArrayFormat, q)
+		if refusal != c.want || slices.ContainsFunc(f.calls, func(s string) bool { return strings.HasPrefix(s, "wipefs") || strings.HasPrefix(s, "mkfs") }) {
+			t.Errorf("%s: %s, want %s; ran %v", name, refusal, c.want, f.calls)
+		}
+		f.inUse = false
+	}
+	f.calls = nil
+	refusal, made := f.change(opStorageArrayFormat, request())
+	if refusal != refusalNone || made == nil || made.Name != "neu" || made.Array != uuidR || f.exists(unitPath("daten")) || !f.exists(unitPath("neu")) {
+		t.Fatalf("format: %s %+v\n%s", refusal, made, strings.Join(f.calls, "\n"))
+	}
+	if !slices.Contains(f.calls, "wipefs --all --quiet /dev/md64") || slices.ContainsFunc(f.calls, func(s string) bool { return strings.HasPrefix(s, "mdadm") }) {
+		t.Errorf("calls\n%s", strings.Join(f.calls, "\n"))
+	}
+
+	control := f.place("md64") + "/md/sync_action"
+	check := func(op, now, want, after string) {
+		t.Helper()
+		f.file(control, now+"\n")
+		if refusal, _ := f.change(op, request()); refusal != want || f.text(control) != after {
+			t.Errorf("%s while %s: %s, sync_action %s; want %s, %s", op, now, refusal, f.text(control), want, after)
+		}
+	}
+	check(opStorageArrayCheck, "idle", refusalNone, "check")
+	check(opStorageArrayCheck, "check", refusalAlreadyInState, "check")
+	check(opStorageArrayCheck, "resync", refusalDriveBusy, "resync")
+	check(opStorageArrayCheckStop, "check", refusalNone, "idle")
+	check(opStorageArrayCheckStop, "resync", refusalAlreadyInState, "resync")
+	f.file(f.place("md64")+"/md/degraded", "1\n")
+	check(opStorageArrayCheck, "idle", refusalArray, "idle")
+	f.file(f.place("md64")+"/md/degraded", "0\n")
+
+	// The last check: only when the kernel's last action was one and it is over.
+	f.file(journalTool, "")
+	f.journal = "1798200000.123456 host kernel: md: md64: data-check done.\n"
+	f.file(f.place("md64")+"/md/mismatch_cnt", "128\n")
+	f.file(f.place("md64")+"/md/last_sync_action", "resync\n")
+	if c := f.look(nil).Arrays[0].Check; c != nil {
+		t.Errorf("after a resync: %+v", c)
+	}
+	f.file(f.place("md64")+"/md/last_sync_action", "check\n")
+	if c := f.look(nil).Arrays[0].Check; c == nil || *c != (arrayCheck{At: 1798200000, Done: true, Errors: 128}) {
+		t.Errorf("done: %+v", c)
+	}
+	f.journal = "1798200000.1 host kernel: md: md64: data-check interrupted.\n"
+	if c := f.look(nil).Arrays[0].Check; c == nil || c.Done {
+		t.Errorf("interrupted: %+v", c)
+	}
+	f.journal = ""
+	if c := f.look(nil).Arrays[0].Check; c != nil {
+		t.Errorf("no line: %+v", c)
+	}
 }

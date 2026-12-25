@@ -168,6 +168,10 @@ const (
 	StorageArrayRemoved  Action = "storage_array_removed"
 	StorageToolInstalled Action = "storage_tool_installed"
 	StorageFailed        Action = "storage_failed"
+	// ADR 0018 A3.
+	StorageArrayFormatted    Action = "storage_array_formatted"
+	StorageArrayCheckStarted Action = "storage_array_check_started"
+	StorageArrayCheckStopped Action = "storage_array_check_stopped"
 	// Network shares (ADR 0020).
 	ShareAdded     Action = "share_added"
 	ShareRemoved   Action = "share_removed"
@@ -562,6 +566,7 @@ var (
 		FilesCreated: true, FilesRenamed: true, FilesMoved: true, FilesCopied: true, FilesDeleted: true, FilesRestored: true, FilesUploaded: true, FilesSaved: true, FilesModeChanged: true, FilesCancelled: true,
 		StorageMounted: true, StorageUnmounted: true, StorageFormatted: true, StorageArrayCreated: true, StorageArrayExtended: true,
 		StorageArrayRemoved: true, StorageToolInstalled: true, StorageFailed: true,
+		StorageArrayFormatted: true, StorageArrayCheckStarted: true, StorageArrayCheckStopped: true,
 		ShareAdded: true, ShareRemoved: true, ShareMounted: true, ShareUnmounted: true, ShareFailed: true,
 		AccountUserLinked: true, AccountUserCreated: true, AccountUserUnlinked: true, SSHKeyAdded: true, SSHKeyRemoved: true, AccountUserFailed: true}
 	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, ShareFailed: true, AccountUserFailed: true}

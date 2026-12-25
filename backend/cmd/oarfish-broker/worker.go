@@ -624,11 +624,11 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys, limit = append(slices.Clone(refusalKeys), "containers"), maxContainerList
 	case opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove:
 		keys = refusalKeys
-	case opStorageUnmount, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall:
+	case opStorageUnmount, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall, opStorageArrayCheck, opStorageArrayCheckStop:
 		keys = refusalKeys
 	case opAccountUsers, opAccountLink, opAccountCreate, opAccountKeys, opAccountKeyAdd, opAccountKeyRemove:
 		keys, limit = append(slices.Clone(refusalKeys), "account"), maxAccountOut
-	case opStorageMount, opStorageFormat, opStorageArrayCreate:
+	case opStorageMount, opStorageFormat, opStorageArrayCreate, opStorageArrayFormat:
 		keys = append(slices.Clone(refusalKeys), "made")
 	}
 	if len(data) > limit {
