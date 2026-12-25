@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import PluginsPage from './lazy/PluginsPage.svelte';
 import { adoptAdmin, clearAdmin } from '../../lib/adminState.svelte';
+import { filesAvailable, forgetFiles } from '../../lib/files.svelte';
 import { fmt, msg, t } from '../../lib/i18n';
 import { overviewOf, probeDetail, probeEntry } from '../../lib/plugins.fixtures';
 import { forgetPlugins, type PluginEntry } from '../../lib/plugins.svelte';
@@ -27,6 +28,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   forgetPlugins();
+  forgetFiles();
   clearAdmin();
 });
 
@@ -128,5 +130,50 @@ describe('page "Erweiterungen" (specification 7.2, 7.3)', () => {
     const entry = await screen.findByTestId('plg-entry-probe');
     await waitFor(() => expect(entry.textContent).toContain(t.plgDiagnosticReady));
     expect(within(entry).getByRole('link', { name: fmt('plgOpenPageOf', { name: 'Probe' }) }).getAttribute('href')).toBe('#/x/probe/start');
+  });
+});
+
+describe('the extension Files (ADR 0017 A4)', () => {
+  const entry = (state: string): PluginEntry => ({ ...probeEntry(state), id: 'files', contributions: state === 'active' ? [{ point: 'page', group: 'system', view: 'manager' }] : [] });
+
+  /** A service whose answer to "are there files" follows the plugin. */
+  function service(on: boolean, shares?: unknown) {
+    adoptAdmin({ open: true, remaining_seconds: 600 });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/v1/files') return json({ schema_version: 1, available: on });
+        if (url === '/api/v1/plugins/manage') {
+          on = !on;
+          return json({ schema_version: 1, code: 'success', shares });
+        }
+        if (url.startsWith('/api/v1/plugins/detail')) return json(probeDetail());
+        return json(overviewOf([entry(on ? 'active' : 'installed')]));
+      }),
+    );
+  }
+
+  it('brings its page when it is switched on, and takes it away again', async () => {
+    service(false);
+    render(PluginsPage);
+    await fireEvent.click(await screen.findByTestId('plg-activate'));
+    await waitFor(() => expect(filesAvailable()).toBe(true));
+    // Its page is the page Dateien of the core, not one drawn from elements.
+    expect((await screen.findByText(t.plgOpenPage)).getAttribute('href')).toBe('#/files');
+    await fireEvent.click(screen.getByTestId('plg-deactivate'));
+    await waitFor(() => expect(filesAvailable()).toBe(false));
+  });
+
+  it('names the shares that are still connected, and says when that is not known', async () => {
+    service(true, { known: true, connected: ['nas', 'archiv'] });
+    render(PluginsPage);
+    await fireEvent.click(await screen.findByTestId('plg-deactivate'));
+    expect(await screen.findByText(fmt('plgSharesLeft', { names: 'nas, archiv' }))).toBeTruthy();
+    cleanup();
+    forgetPlugins();
+    service(true, { known: false, connected: [] });
+    render(PluginsPage);
+    await fireEvent.click(await screen.findByTestId('plg-deactivate'));
+    expect(await screen.findByText(t.plgSharesUnknown)).toBeTruthy();
   });
 });

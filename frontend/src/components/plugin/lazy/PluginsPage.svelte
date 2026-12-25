@@ -10,6 +10,7 @@
   import GrantDialog from './GrantDialog.svelte';
   import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
+  import { loadFilesAvailable } from '../../../lib/files.svelte';
   import { fmt, has, msg, t } from '../../../lib/i18n';
   import {
     fetchPluginDetail,
@@ -21,6 +22,7 @@
     ptext,
     publisherText,
     type ManageOp,
+    type ManageResult,
     type PluginDetail,
     type PluginEntry,
   } from '../../../lib/plugins.svelte';
@@ -50,6 +52,8 @@
       return;
     }
     phase = 'ready';
+    // The menu entry Dateien follows its plugin.
+    if (o.plugins.some((p) => p.id === 'files')) void loadFilesAvailable();
     for (const p of o.plugins) void loadDetail(p.id);
   }
 
@@ -67,6 +71,13 @@
     return has('plgState.' + s) ? msg('plgState.' + s) : s;
   }
 
+  /** Done, or what is left of the shares of Files. */
+  function doneText(r: ManageResult): { text: string; tone: Tone } {
+    if (r.shares && !r.shares.known) return { text: t.plgSharesUnknown, tone: 'warning' };
+    if (r.shares && r.shares.connected.length > 0) return { text: fmt('plgSharesLeft', { names: r.shares.connected.join(', ') }), tone: 'warning' };
+    return { text: t.plgDone, tone: 'success' };
+  }
+
   async function run(p: PluginEntry, op: ManageOp): Promise<void> {
     busy = p.id;
     message = null;
@@ -75,7 +86,7 @@
     busy = null;
     dialog = null;
     if (r === null) return; // cancelled: nothing was sent
-    message = r.ok ? { id: p.id, text: t.plgDone, tone: 'success' } : { id: p.id, text: t[pluginErrorKey(r.code)], tone: 'critical' };
+    message = r.ok ? { id: p.id, ...doneText(r.value) } : { id: p.id, text: t[pluginErrorKey(r.code)], tone: 'critical' };
     await load();
   }
 
@@ -158,7 +169,7 @@
                 {/if}
                 {#if p.state === 'active'}
                   {#each p.contributions.filter((c) => c.point === 'page') as c (c.view)}
-                    <a class="button" href="#/x/{p.id}/{c.view}" aria-label={fmt('plgOpenPageOf', { name: pluginName(p) })}>{t.plgOpenPage}</a>
+                    <a class="button" href={p.id === 'files' ? '#/files' : `#/x/${p.id}/${c.view}`} aria-label={fmt('plgOpenPageOf', { name: pluginName(p) })}>{t.plgOpenPage}</a>
                   {/each}
                 {/if}
                 {#if p.state !== 'available'}

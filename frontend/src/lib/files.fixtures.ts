@@ -1,6 +1,7 @@
 // A small made-up hardware for the page Dateien: the tests and the development
 // scenarios (src/dev/filesMock.ts) read it. Synthetic names only.
 import type { FileEntry, Listing } from './files.svelte';
+import type { Share } from './shares';
 
 const day = 86400;
 const base = 1_797_000_000;
@@ -40,6 +41,7 @@ const folders: Record<string, Folder> = {
   'media:DEMO-STICK': { entries: [dir('Filme', 9), file('readme.txt', 220, 9)] },
   'media:DEMO-STICK/Filme': { entries: [file('urlaub.mp4', 1_650_000_000, 9)] },
   'mnt:': { entries: [] },
+  'mnt:nas': { entries: [dir('Filme', 9), dir('Musik', 30), file('liesmich.txt', 1_020, 45)] },
   'srv:': { entries: [dir('www', 14)] },
   'srv:www': { entries: [file('index.html', 5_120, 14)] },
 };
@@ -54,6 +56,12 @@ export interface FilesReply {
 }
 
 const refuse = (status: number, code: string): FilesReply => ({ status, body: { error: { code, message: 'mock', recovery: 'mock', correlation_id: 'mock' } } });
+
+/** Two shares of other computers: one is connected, one is not. */
+export const demoShares: Share[] = [
+  { id: 'a'.repeat(32), name: 'nas', kind: 'smb', host: 'nas.example', share: 'medien', user: 'demo', mounted: true, reachable: true },
+  { id: 'b'.repeat(32), name: 'archiv', kind: 'nfs', host: 'archiv.example', share: '/export/archiv', mounted: false, reachable: true },
+];
 
 /** The answer of the service to a request for files, or null for another path. */
 export function filesReply(path: string, body: Record<string, unknown> = {}, pageSize = 200): FilesReply | null {
