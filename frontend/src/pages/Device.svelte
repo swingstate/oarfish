@@ -470,7 +470,7 @@
 
   th:first-child,
   td:first-child {
-    width: 46%;
+    width: 38%;
     text-align: start;
   }
 
