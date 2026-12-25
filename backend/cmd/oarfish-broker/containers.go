@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"slices"
 	"time"
+
+	"github.com/swingstate/oarfish/backend/internal/applist"
 )
 
 const (
@@ -68,9 +70,9 @@ var containersRefusals = []code{codeEngineMissing, codeEngineOutput, codeEngineF
 var deployRefusals = []code{codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeHardwareSmall, codeAppSetup}
 
 // The closed lists of a choice; the worker holds the same ones and the
-// templates themselves.
+// templates themselves. The apps are those of the app list (ADR 0023).
 var (
-	deployTemplates = []string{"excalidraw", "safebucket", "syncthing", "uptime-kuma"}
+	deployTemplates = applist.FloorIDs()
 	deployLogMB     = []int{1, 5, 10, 50}
 	deployMinFreeGB = []int{1, 2, 5, 10}
 )
