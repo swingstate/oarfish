@@ -147,7 +147,8 @@
   const off = $derived(by('off'));
   const healthOf = (d: Drive) => health?.find((h) => h.name === d.name);
 
-  const capacity = $derived(list.drives.filter((d) => placeOfDrive(d) !== 'off').reduce((n, d) => n + d.size, 0));
+  // What can hold data: the mounted file systems. The two drives of a RAID 1 count once.
+  const capacity = $derived(snapshot.storage.reduce((n, s) => n + s.total_bytes, 0));
   const used = $derived(snapshot.storage.reduce((n, s) => n + s.used_bytes, 0));
   const activeArrays = $derived(arrays.filter((a) => a.active).length);
   const warnings = $derived((health ?? []).filter((h) => h.warning).length);

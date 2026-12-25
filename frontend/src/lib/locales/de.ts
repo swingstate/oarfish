@@ -341,7 +341,7 @@ export const deUi = {
   drvReload: 'Neu laden',
   drvReason_needs_component_set: 'Laufwerke verwalten geht mit dem nächsten Update der Systemteile von Oarfish.',
   drvReadError: 'Die Laufwerke konnten nicht gelesen werden.',
-  drvCapacity: 'Kapazität',
+  drvCapacity: 'Nutzbarer Platz',
   drvArraysCount: '{count} aktiv',
   drvArraysNone: 'Keins',
   drvSmartAll: 'Alle gesund',

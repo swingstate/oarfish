@@ -184,7 +184,7 @@ describe('Gerät page', () => {
     expect(await screen.findByText('limitation.brand_new_limitation')).toBeTruthy();
   });
 
-  it('shows the cores, the cache, the drives, the busiest processes and the container engines', async () => {
+  it('shows the cores, the cache, the drives, the busiest processes, and the container engines only in the diagnostics', async () => {
     const host = structuredClone(hostFixture);
     host.kinds.find((k) => k.kind === 'container_engine')!.facts = [{ ref: 'podman', state: 'inactive', version: '5.6.2' }];
     stubDevice(piZero2W, 200, host);
@@ -194,8 +194,9 @@ describe('Gerät page', () => {
     expect(screen.getByTestId('cache').textContent).toContain('63,0 MiB');
     expect(screen.getByTestId('io-read').textContent).toBe('512,0 KiB/s');
     expect((await screen.findByTestId('processes')).textContent).toContain('oarfish');
-    expect((await screen.findByTestId('engine-podman')).textContent).toContain('5.6.2');
-    expect(screen.queryByTestId('engine-docker')).toBeNull();
+    const engine = await screen.findByText(/Podman/i);
+    expect(engine.closest('details')).toBeTruthy();
+    expect(document.querySelector('#os-heading')!.parentElement!.textContent).not.toMatch(/Podman/i);
   });
 
   it('draws the neutral board for a profile without a drawing', async () => {

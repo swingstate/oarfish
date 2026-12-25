@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import Storage from './Storage.svelte';
 import { adoptAdmin, clearAdmin } from '../lib/adminState.svelte';
-import { arrayState, driveLine, fsChoices, proposeName, validName, type Drive, type DriveList, type Health } from '../lib/drives';
+import { arrayState, driveLine, fsChoices, proposeName, sizeText, validName, type Drive, type DriveList, type Health } from '../lib/drives';
 import { arrayUse, degraded, drive, emptyDrives, goodHealth, health, liveMirror, mirrored, mountedStick, overview, stickUse, storageServer, volume, withStick } from '../lib/drives.fixtures';
 import { FakeEventSource } from '../lib/eventsource.fake';
 import { installFakes, metricsWith, snapshotAt, textOf } from '../lib/harness.fake';
@@ -152,6 +152,9 @@ describe('the managed page', () => {
       m.arrays = [liveMirror()];
     });
     expect(textOf('array-md127')).toContain('daten RAID 1 Synchron ext4 · /mnt/daten');
+    // Usable: the array once, not its two drives.
+    const others = metricsWith(() => {}).storage.reduce((n, x) => n + x.total_bytes, 0);
+    expect(textOf('tile-capacity')).toContain(sizeText(others + arrayUse.total_bytes));
     expect(textOf('drive-nvme0n1')).toContain('Im Array · daten');
     expect(textOf('drive-nvme0n1')).toContain('18 %');
     FakeEventSource.last.open();
