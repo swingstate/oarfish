@@ -5,6 +5,7 @@
   import Notice from '../../Notice.svelte';
   import Dialog from '../../Dialog.svelte';
   import Elements from './Elements.svelte';
+  import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, t } from '../../../lib/i18n';
   import {
@@ -139,7 +140,7 @@
   <Dialog id="{prefix}-confirm" title={t.plgConfirmTitle} onclose={() => (confirming = null)}>
     <p>{ptext(plugin, c.e.label_key)}</p>
     <p class="secondary">{fmt('plgConfirmFrom', { name: pluginName(plugin) })} {ptext(plugin, c.e.confirm_key)}</p>
-    {#if needsAdmin}<p class="hint">{t.plgDialogAdmin}</p>{/if}
+    {#if needsAdmin && !adminIsOpen()}<p class="hint">{t.plgDialogAdmin}</p>{/if}
     <div class="buttons">
       <button type="button" class="primary" onclick={() => void run(c.e, c.args)}>{t.plgConfirmRun}</button>
       <button type="button" onclick={() => (confirming = null)}>{t.plgCancel}</button>

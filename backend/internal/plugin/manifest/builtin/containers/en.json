@@ -16,7 +16,7 @@
   "plg.containers.service.inactive": "Not running",
   "plg.containers.service.failed": "Failed",
   "plg.containers.absent.text": "No container engine yet. Install Podman.",
-  "plg.containers.managed.text": "Podman is installed.",
+  "plg.containers.managed.text": "Ready. Podman works only while an app runs.",
   "plg.containers.foreign.text": "A container engine was already on this hardware. Oarfish changes nothing about it.",
   "plg.containers.drifted.text": "Podman is incomplete or was changed outside Oarfish. Remove it and install it again.",
   "plg.containers.unknown.text": "Whether a container engine is installed cannot be checked right now. Reload the page in a minute.",

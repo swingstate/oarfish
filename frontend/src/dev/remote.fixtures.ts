@@ -1,6 +1,6 @@
 // Synthetic answers of the plugin routes for the page Netzwerk with Tailscale
 // (D-C132, docs/DEVELOPMENT.md); a fixture file, so the check for device names in production code (D-C43) leaves it out: the plugin list, the card "Fernzugriff", the
-// section on the sub-page and the core's controls beside it. Only the
+// section in the tab and the core's controls beside it. Only the
 // development scenario mode imports this file (dev/metricsMock.ts). Synthetic
 // data only: the documentation and shared address ranges and example.net.
 
@@ -14,11 +14,10 @@ const texts = {
     'plg.tailscale.state.connected': 'Verbunden',
     'plg.tailscale.state.needs_login': 'Anmeldung nötig',
     'plg.tailscale.row.network': 'Netz',
-    'plg.tailscale.row.node': 'Gerätename',
+    'plg.tailscale.row.node': 'Hardwarename',
     'plg.tailscale.row.address': 'Adresse',
     'plg.tailscale.row.version': 'Version',
     'plg.tailscale.row.interface': 'Schnittstelle',
-    'plg.tailscale.copy.address': 'Erste Adresse',
     'plg.tailscale.link.network': 'Zur Seite Netzwerk',
   },
   en: {
@@ -32,7 +31,6 @@ const texts = {
     'plg.tailscale.row.address': 'Address',
     'plg.tailscale.row.version': 'Version',
     'plg.tailscale.row.interface': 'Interface',
-    'plg.tailscale.copy.address': 'First address',
     'plg.tailscale.link.network': 'To the page Network',
   },
 };
@@ -75,13 +73,12 @@ function view(s: RemoteScenario, point: string) {
     return [state, ...(connected ? [{ type: 'key_value', rows: [row('address', addresses[0]!), row('version', '1.106.6')] }] : []), link];
   }
   const rows = connected
-    ? [row('network', 'example.net'), row('node', 'oarfish-test'), ...addresses.map((a) => row('address', a)), row('version', '1.106.6'), row('interface', 'tailscale0')]
-    : [row('version', '1.106.6'), row('interface', 'tailscale0')];
+    ? [row('network', 'example.net'), row('node', 'oarfish-test'), row('version', '1.106.6')]
+    : [row('version', '1.106.6')];
   return [
     { type: 'status', tone: 'neutral', label_key: 'plg.tailscale.object.managed' },
     state,
     { type: 'key_value', rows },
-    ...(connected ? [{ type: 'value_copy', label_key: 'plg.tailscale.copy.address', copy: addresses[0] }] : []),
   ];
 }
 

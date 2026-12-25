@@ -351,3 +351,12 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 ## Amendment A15: a restart is a stop and a start
 
 - With Podman the worker stops the app and starts it again instead of `podman restart`: on a Pi Zero 2 W (Podman 5.4.2) a restart of an app with published ports mostly failed and left it stopped.
+
+## Amendment A16: what each app uses
+
+- **Memory and processor now.** The service reads them itself from the control groups of the running containers (`libpod-<id>.scope` in the manager of the engine's user), without root and without the broker: `GET /api/v1/services/usage` gains `containers` with id, share of all processors, memory and memory limit. The page Apps asks every 3 seconds while its settings are shown. The numbers of A14 stay for the card of the Dashboard; `podman stats` answers a mean since the start there, not the load now.
+- **Disk space.** `containers.sizes` (catalogue 23, worker 23, capability `container.read`, proof session, Podman only) answers per container the size of its image with what it wrote inside itself, and path and size of the app's folder of A10; the dialog "Details" of an app shows the path. The worker takes the folder's path from the engine only in the exact form A10 makes for that template and adds it up with `du` inside the engine's user namespace; it needs no further capability. After 18 seconds what is not added up has no size; the paths are read first. It runs in a class of its own, `containers-sizes`, so that the list and the steps do not wait. The page asks once when it is opened and when an app came or went. Two apps with the same image layers each count them.
+- **An app with a part** counts both containers; the list names the second one (`part_id`).
+- **Engine state.** Podman has no service that runs all the time; "inactive" is normal and is no longer shown for the engine Oarfish installed. A failed one still is.
+- **Docker** is not measured.
+- **Checked.** Go and jsdom tests with fake programs; the three Podman commands by hand as an unprivileged user with Podman 4.9 on x86-64 (a created, not running container). **Not checked:** a running app, the unit, both cards, the page on a device.

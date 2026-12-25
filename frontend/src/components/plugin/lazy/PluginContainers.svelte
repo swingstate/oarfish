@@ -4,8 +4,13 @@
   import Card from '../../Card.svelte';
   import Notice from '../../Notice.svelte';
   import Dialog from '../../Dialog.svelte';
+  import AddApp from './AddApp.svelte';
   import AppPlace from './AppPlace.svelte';
   import AppLimits from './AppLimits.svelte';
+  import AppDetails from './AppDetails.svelte';
+  import AppsUsage from './AppsUsage.svelte';
+  import { adminIsOpen } from '../../../lib/adminState.svelte';
+  import { appTemplate, appTemplates, knownTemplate, type TemplateId } from '../../../lib/appTemplates';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, has, t } from '../../../lib/i18n';
   import {
@@ -37,6 +42,7 @@
   }
   let { plugin, generation = 0, settings, pollMs = 1500 }: Props = $props();
   let tab = $state<'apps' | 'settings'>('apps');
+  let detailed = $state<{ engine: string; row: Container } | null>(null);
   let only = $state('');
   let filter = $state('');
 
@@ -47,8 +53,8 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
   let loadError = $state<string | null>(null);
-  // The dialog of a new app (its port), the running setup and the app to remove.
-  let adding = $state<number | null>(null);
+  // The wizard of a new app, the running setup and the app to remove.
+  let adding = $state(false);
   let phase = $state<string | null>(null);
   let removing = $state<Container | null>(null);
   // The choice of the place for app data is open again.
@@ -91,27 +97,13 @@
     rows.filter((r) => (only === '' || r.engine === only) && `${r.row.name} ${r.row.image}`.toLowerCase().includes(filter.trim().toLowerCase())),
   );
 
-  // The templates the broker accepts, with whether the app keeps data.
-  const templates = {
-    excalidraw: { name: 'Excalidraw', text: 'appsExcalidraw', data: false },
-    safebucket: { name: 'Safebucket', text: 'appsSafebucket', data: true },
-    syncthing: { name: 'Syncthing', text: 'appsSyncthing', data: true },
-    'uptime-kuma': { name: 'Uptime Kuma', text: 'appsUptimeKuma', data: true },
-  } as const;
-  type TemplateId = keyof typeof templates;
-  const known = (id: string | undefined): TemplateId | null => (id && Object.hasOwn(templates, id) ? (id as TemplateId) : null);
+  // The app that is being set up, for the sentence of an error.
   let chosen = $state<TemplateId>('excalidraw');
   const canAdd = $derived(engines.some((e) => e.engine === 'podman' && e.usable && !e.code));
-  const missing = $derived((Object.keys(templates) as TemplateId[]).filter((id) => !rows.some((r) => r.row.template === id)));
+  const missing = $derived((Object.keys(appTemplates) as TemplateId[]).filter((id) => !rows.some((r) => r.row.template === id)));
   const choosePlace = $derived(!!list?.deploy && canAdd && (list.place === null || changing));
   // The first port of the accepted ones that no listed app uses.
   const freePort = $derived(Array.from({ length: 20 }, (_, i) => 8080 + i).find((p) => !rows.some((r) => r.row.port === p)) ?? 8080);
-  const portValid = $derived(adding !== null && Number.isInteger(adding) && adding >= 8080 && adding <= 8099);
-  // Safebucket makes its first account while it is set up.
-  let email = $state('');
-  let password = $state('');
-  const account = $derived(chosen === 'safebucket' ? { email: email.trim(), password } : undefined);
-  const accountValid = $derived(!account || (/^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,185}$/.test(account.email) && /^[!-~]{12,72}$/.test(account.password)));
   // The app speaks plain HTTP on its own port of this hardware.
   function appAddress(port: number): string {
     const u = new URL('/', location.href);
@@ -128,7 +120,7 @@
   function deployError(code: string): string {
     if (code === 'host_port_in_use') return t.appsPortInUse;
     if (code === 'already_in_state') return t.appsExists;
-    return has('hostErr.' + code) ? fmt('hostErr.' + code, { object: templates[chosen].name }) : general(code);
+    return has('hostErr.' + code) ? fmt('hostErr.' + code, { object: appTemplate(chosen).name }) : general(code);
   }
 
   async function savePlace(place: string): Promise<void> {
@@ -158,18 +150,16 @@
     await load();
   }
 
-  async function add(): Promise<void> {
-    if (adding === null || !portValid || !accountValid) return;
-    const port = adding;
+  async function add(template: TemplateId, port: number, account?: { email: string; password: string }): Promise<void> {
+    chosen = template;
     busy = true;
     error = null;
     const r = await withAdmin(
-      () => deployApp(plugin.id, chosen, port, account),
+      () => deployApp(plugin.id, template, port, account),
       (x) => !x.ok && x.code === 'admin_required',
     );
     busy = false;
-    adding = null;
-    password = '';
+    adding = false;
     if (r === null || !alive) return;
     if (!r.ok) {
       error = deployError(r.code);
@@ -251,13 +241,6 @@
 </script>
 
 {#if engines.length > 0}
-  <div class="tiles">
-    {#each [{ id: 'total', title: t.appsTotal, value: rows.length }, { id: 'running', title: t.appsRunning, value: running }, { id: 'stopped', title: t.appsStopped, value: stopped }] as tile (tile.id)}
-      <Card id="apps-{tile.id}" title={tile.title} tile>
-        <p class="tile-value">{tile.value}</p>
-      </Card>
-    {/each}
-  </div>
   <div class="bar">
     <div class="tabs">
       <button type="button" aria-pressed={tab === 'apps'} onclick={() => (tab = 'apps')}>{t.appsTotal}</button>
@@ -274,22 +257,24 @@
         {/if}
         <input type="search" bind:value={filter} placeholder={t.appsFilter} aria-label={t.appsFilter} />
         {#if list?.deploy && canAdd && list.place !== null && missing.length > 0}
-          <button type="button" class="primary" disabled={busy || phase !== null} onclick={() => ((chosen = missing[0]), (adding = freePort))} data-testid="apps-add">{t.appsAdd}</button>
+          <button type="button" class="primary" disabled={busy || phase !== null} onclick={() => (adding = true)} data-testid="apps-add">{t.appsAdd}</button>
         {/if}
       </div>
     {/if}
   </div>
+  {#if tab === 'apps'}
+    <div class="tiles">
+      {#each [{ id: 'total', title: t.appsTotal, value: rows.length }, { id: 'running', title: t.appsRunning, value: running }, { id: 'stopped', title: t.appsStopped, value: stopped }] as tile (tile.id)}
+        <Card id="apps-{tile.id}" title={tile.title} tile>
+          <p class="tile-value">{tile.value}</p>
+        </Card>
+      {/each}
+    </div>
+  {:else}
+    <AppsUsage {plugin} rows={engines.filter((e) => e.engine === 'podman').flatMap((e) => e.rows)} docker={engines.some((e) => e.engine === 'docker' && e.rows.length > 0)} onopen={(row) => (detailed = { engine: 'podman', row })} />
+  {/if}
   {#if choosePlace && list}
     <AppPlace place={list.place ?? null} {busy} onchoose={(p) => void savePlace(p)} oncancel={changing ? () => (changing = false) : undefined} />
-  {/if}
-  {#if tab === 'settings' && list?.deploy && typeof list.place === 'string' && !changing}
-    <p class="note">
-      <span>{t.appsPlace}: {list.place === '' ? t.appsPlaceSystem : list.place}</span>
-      <button type="button" disabled={busy} onclick={() => (changing = true)} data-testid="apps-place-change">{t.appsPlaceChange}</button>
-    </p>
-  {/if}
-  {#if tab === 'settings' && list?.deploy && list.limits}
-    <AppLimits limits={list.limits} {busy} onsave={(l) => void saveLimits(l)} />
   {/if}
   {#if tab === 'apps'}
     <Card id="apps-list" title={t.appsTotal} plain>
@@ -331,6 +316,7 @@
               {#if row.port && row.state === 'running'}
                 <a href={appAddress(row.port)} target="_blank" rel="noopener noreferrer" data-testid="apps-open">{t.appsOpen}</a>
               {/if}
+              <button type="button" onclick={() => (detailed = { engine, row })} data-testid="apps-details">{t.appsDetails}</button>
               {#if list?.control}
                 <span class="buttons">
                   {#each stepsFor(row.state) as step (step)}
@@ -351,9 +337,22 @@
     </Card>
   {/if}
 {/if}
-<!-- Always in the same place, so that a running installation keeps its state. -->
+<!-- The engine stays mounted, so that a running installation keeps its state. -->
 <div class="settings" hidden={engines.length > 0 && tab !== 'settings'}>
-  {@render settings?.()}
+  {#if engines.length > 0 && tab === 'settings' && list?.deploy && list.limits}
+    <AppLimits
+      limits={list.limits}
+      place={typeof list.place === 'string' ? list.place || t.appsPlaceSystem : null}
+      {busy}
+      onsave={(l) => void saveLimits(l)}
+      onplace={() => (changing = true)}
+    />
+  {/if}
+  {#if settings}
+    <Card id="apps-engine" title={t.appsEngine} sub={t.appsEngineSub}>
+      {@render settings()}
+    </Card>
+  {/if}
 </div>
 {#if loadError}
   <Notice tone="critical" role="alert"><p>{loadError}</p></Notice>
@@ -365,7 +364,7 @@
 {#if using !== null}
   <Dialog id="cnt-use-{plugin.id}" title={t.cntUseButton} {busy} onclose={() => (using = null)}>
     <p>{t.cntUseText}</p>
-    <p class="secondary">{t.plgDialogAdmin}</p>
+    {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void confirmUse()} data-testid="cnt-use-confirm">{t.cntUseConfirm}</button>
       <button type="button" disabled={busy} onclick={() => (using = null)}>{t.plgCancel}</button>
@@ -373,36 +372,28 @@
   </Dialog>
 {/if}
 
-{#if adding !== null}
-  <Dialog id="apps-add-{plugin.id}" title={t.appsAdd} {busy} onclose={() => (adding = null)}>
-    <fieldset>
-      <legend class="secondary">{t.appsTotal}</legend>
-      {#each missing as id (id)}
-        <label><input type="radio" bind:group={chosen} value={id} data-testid="apps-template-{id}" /> <strong>{templates[id].name}</strong>: {t[templates[id].text]}</label>
-      {/each}
-    </fieldset>
-    <label>{t.appsPort} <input type="number" min="8080" max="8099" bind:value={adding} data-testid="apps-port" /></label>
-    {#if chosen === 'safebucket'}
-      <label>{t.appsEmail} <input type="email" bind:value={email} autocomplete="off" data-testid="apps-email" /></label>
-      <label>{t.appsPassword} <input type="password" bind:value={password} autocomplete="new-password" data-testid="apps-password" /></label>
-      <p class="secondary">{t.appsPasswordRule}</p>
-      <p class="secondary">{t.appsSafebucketAddress}</p>
-    {:else}
-      <p class="secondary">{t.appsOpenNetwork}</p>
-    {/if}
-    <p class="secondary">{t.plgDialogAdmin}</p>
-    <div class="buttons">
-      <button type="button" class="primary" disabled={busy || !portValid || !accountValid} onclick={() => void add()} data-testid="apps-add-confirm">{t.appsAddConfirm}</button>
-      <button type="button" disabled={busy} onclick={() => (adding = null)}>{t.plgCancel}</button>
-    </div>
-  </Dialog>
+{#if adding}
+  <AddApp
+    id="apps-add-{plugin.id}"
+    choices={missing}
+    port={freePort}
+    place={list?.place || t.appsPlaceSystem}
+    {busy}
+    address={appAddress}
+    onadd={(template, port, account) => void add(template, port, account)}
+    onclose={() => (adding = false)}
+  />
+{/if}
+
+{#if detailed}
+  <AppDetails id="apps-details-{plugin.id}" plugin={plugin.id} engine={detailed.engine} row={detailed.row} address={appAddress} onclose={() => (detailed = null)} />
 {/if}
 
 {#if removing}
   <Dialog id="apps-remove-{plugin.id}" title={t.appsRemove} {busy} onclose={() => (removing = null)}>
-    {@const id = known(removing.template)}
-    <p>{fmt(id && templates[id].data ? 'appsConfirmRemoveKept' : 'appsConfirmRemove', { name: id ? templates[id].name : removing.name })}</p>
-    <p class="secondary">{t.plgDialogAdmin}</p>
+    {@const id = knownTemplate(removing.template)}
+    <p>{fmt(id && appTemplate(id).data ? 'appsConfirmRemoveKept' : 'appsConfirmRemove', { name: id ? appTemplate(id).name : removing.name })}</p>
+    {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void remove()} data-testid="apps-remove-confirm">{t.appsRemove}</button>
       <button type="button" disabled={busy} onclick={() => (removing = null)}>{t.plgCancel}</button>
@@ -413,7 +404,7 @@
 {#if asked}
   <Dialog id="cnt-confirm-{plugin.id}" title={t[stepKeys[asked.step]]} {busy} onclose={() => (asked = null)}>
     <p>{fmt(confirmKeys[asked.step], { name: asked.row.name || asked.row.id.slice(0, 12) })}</p>
-    <p class="secondary">{t.plgDialogAdmin}</p>
+    {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void run()} data-testid="cnt-confirm">{t[stepKeys[asked.step]]}</button>
       <button type="button" disabled={busy} onclick={() => (asked = null)}>{t.plgCancel}</button>
@@ -468,8 +459,8 @@
 
   .settings {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    gap: var(--grid-gap);
   }
 
   .settings[hidden] {
@@ -518,14 +509,6 @@
 
   .image {
     overflow-wrap: anywhere;
-  }
-
-  fieldset {
-    display: grid;
-    gap: var(--space-2);
-    border: 0;
-    margin: 0;
-    padding: 0;
   }
 
   .secondary {

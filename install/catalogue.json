@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 22,
+  "catalogue_version": 23,
   "operations": [
     {
       "name": "worker.probe",
@@ -502,6 +502,13 @@
       "name": "containers.list",
       "version": 1,
       "class": "containers",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "containers.sizes",
+      "version": 1,
+      "class": "containers-sizes",
       "risk": "L",
       "proof": "session"
     },

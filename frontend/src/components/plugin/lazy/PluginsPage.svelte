@@ -8,6 +8,7 @@
   import PageHeader from '../../PageHeader.svelte';
   import Dialog from '../../Dialog.svelte';
   import GrantDialog from './GrantDialog.svelte';
+  import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, has, msg, t } from '../../../lib/i18n';
   import {
@@ -185,7 +186,7 @@
       <span>{t.plgRemoveData}</span>
     </label>
     <p class="hint" id="plg-remove-help">{t.plgRemoveDataHelp}</p>
-    <p class="hint">{t.plgDialogAdmin}</p>
+    {#if !adminIsOpen()}<p class="hint">{t.plgDialogAdmin}</p>{/if}
     <div class="buttons">
       <button type="button" class="primary" disabled={busy !== null} onclick={() => void run(p, deleteData ? 'remove' : 'remove_keep')} data-testid="plg-remove-confirm">{t.plgConfirmRemove}</button>
       <button type="button" disabled={busy !== null} onclick={() => (dialog = null)}>{t.plgCancel}</button>

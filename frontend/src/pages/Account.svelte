@@ -10,7 +10,7 @@
   import { fmt, has, msg, t } from '../lib/i18n';
   import { endSessions, fetchAccount, saveProfile, type Account, type AccountActivity } from '../lib/account';
   import { closeAdmin, ensureAdmin } from '../lib/admin.svelte';
-  import { adminIsOpen, adminMinutesLeft } from '../lib/adminState.svelte';
+  import { adminForSession, adminIsOpen, adminMinutesLeft } from '../lib/adminState.svelte';
   import { rootLabel } from '../lib/files.svelte';
   import { loadUserLink, userLink } from '../lib/hardwareUser.svelte';
   import { formatDateTime } from '../lib/format';
@@ -177,7 +177,7 @@
         </details>
         <div class="line">
           <span class="key">{t.accAdmin}</span>
-          <span class="secondary">{adminIsOpen() ? fmt('accAdminOn', { min: adminMinutesLeft() }) : t.accAdminOff}</span>
+          <span class="secondary">{adminForSession() ? t.accAdminOnSession : adminIsOpen() ? fmt('accAdminOn', { min: adminMinutesLeft() }) : t.accAdminOff}</span>
           <button type="button" onclick={() => void (adminIsOpen() ? closeAdmin() : ensureAdmin())}>{adminIsOpen() ? t.adminMenuOff : t.adminMenuOn}</button>
         </div>
       </Card>

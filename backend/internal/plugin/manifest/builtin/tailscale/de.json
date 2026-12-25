@@ -29,7 +29,6 @@
   "plg.tailscale.service.active": "Läuft",
   "plg.tailscale.service.inactive": "Läuft nicht",
   "plg.tailscale.service.failed": "Fehlgeschlagen",
-  "plg.tailscale.copy.address": "Erste Adresse",
   "plg.tailscale.link.network": "Zur Seite Netzwerk",
   "plg.tailscale.absent.text": "Tailscale ist auf dieser Hardware nicht installiert. Oarfish funktioniert ohne Tailscale vollständig: Anmeldung, Updates und Verwaltung laufen über Ihr Heimnetz.",
   "plg.tailscale.foreign.text": "Dieses Tailscale wurde nicht mit Oarfish eingerichtet. Sie können es übernehmen, nur verwenden oder vollständig entfernen und neu installieren.",

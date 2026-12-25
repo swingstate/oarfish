@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io/fs"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,10 +20,11 @@ import (
 const (
 	root = "sys/fs/cgroup"
 	// Limits for untrusted or unexpected input.
-	maxDepth = 6
-	maxUnits = 1000
-	maxProcs = 2000
-	maxFile  = 64 << 10
+	maxDepth      = 6
+	maxUnits      = 1000
+	maxContainers = 128
+	maxProcs      = 2000
+	maxFile       = 64 << 10
 	// A reading younger than minAge is answered again; one older than maxAge
 	// is too old to compute a load from.
 	minAge = time.Second
@@ -37,6 +39,15 @@ type Unit struct {
 	MemoryBytes *int64
 }
 
+// Container is one running container of Podman, by its id. A nil value means it
+// could not be measured, a nil limit that there is none.
+type Container struct {
+	ID          string
+	CPUPercent  *float64
+	MemoryBytes *int64
+	MemoryLimit *int64
+}
+
 // Report is one reading.
 type Report struct {
 	CPUPercent       *float64
@@ -48,6 +59,7 @@ type Report struct {
 	// per process then.
 	MemoryEstimated bool
 	Units           []Unit
+	Containers      []Container
 }
 
 type sample struct {
@@ -93,15 +105,36 @@ func (r *Reader) Read() (Report, error) {
 	if r.prev != nil && now.Sub(r.prev.at) <= maxAge {
 		elapsed = now.Sub(r.prev.at)
 	}
+	load := func(name, dir string) *float64 {
+		usec, ok := r.value(dir+"/cpu.stat", "usage_usec")
+		if !ok {
+			return nil
+		}
+		cur.units[name] = usec
+		before, ok := r.earlier(name)
+		if !ok || elapsed <= 0 || usec < before {
+			return nil
+		}
+		p := percent(float64(usec-before), float64(elapsed.Microseconds())*float64(r.cpus()))
+		return &p
+	}
+	for _, dir := range r.containerDirs() {
+		id := reContainer.FindStringSubmatch(path.Base(dir))[1]
+		c := Container{ID: id, CPUPercent: load(id, dir)}
+		if b, ok := r.number(dir + "/memory.current"); ok {
+			c.MemoryBytes = &b
+		} else if b, ok := r.resident(dir); ok {
+			c.MemoryBytes = &b
+		}
+		// "max", no limit, is no number.
+		if b, ok := r.number(dir + "/memory.max"); ok && b > 0 {
+			c.MemoryLimit = &b
+		}
+		rep.Containers = append(rep.Containers, c)
+	}
 	for _, dir := range dirs {
 		u := Unit{Name: path.Base(dir)}
-		if usec, ok := r.value(dir+"/cpu.stat", "usage_usec"); ok {
-			cur.units[u.Name] = usec
-			if before, ok := r.earlier(u.Name); ok && elapsed > 0 && usec >= before {
-				p := percent(float64(usec-before), float64(elapsed.Microseconds())*float64(r.cpus()))
-				u.CPUPercent = &p
-			}
-		}
+		u.CPUPercent = load(u.Name, dir)
 		if b, ok := r.number(dir + "/memory.current"); ok {
 			u.MemoryBytes = &b
 		} else if b, ok := r.resident(dir); ok {
@@ -152,6 +185,33 @@ func (r *Reader) unitDirs() []string {
 			return fs.SkipDir
 		}
 		if strings.Count(p, "/")-strings.Count(root, "/") >= maxDepth {
+			return fs.SkipDir
+		}
+		return nil
+	})
+	return out
+}
+
+// reContainer is the control group Podman makes for a container in the manager
+// of the user it runs as.
+var reContainer = regexp.MustCompile(`^libpod-([0-9a-f]{64})\.scope$`)
+
+// containerDirs returns the control groups of the running containers of
+// Podman: user.slice/user-<uid>.slice/user@<uid>.service/.../libpod-<id>.scope.
+func (r *Reader) containerDirs() []string {
+	var out []string
+	top := root + "/user.slice"
+	_ = fs.WalkDir(r.fsys, top, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return nil
+		}
+		if reContainer.MatchString(d.Name()) {
+			if len(out) < maxContainers {
+				out = append(out, p)
+			}
+			return fs.SkipDir
+		}
+		if strings.Count(p, "/")-strings.Count(top, "/") >= maxDepth || strings.HasSuffix(d.Name(), ".scope") {
 			return fs.SkipDir
 		}
 		return nil

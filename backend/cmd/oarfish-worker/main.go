@@ -40,8 +40,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 22
-	workerVersion    = "worker-22"
+	catalogueVersion = 23
+	workerVersion    = "worker-23"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -106,7 +106,7 @@ var operations = map[string]string{opBackupCreate: classBackup, "worker.probe": 
 	opAccountUsers: classAccountKeys, opAccountLink: classAccountKeys, opAccountCreate: classAccounts,
 	opAccountKeys: classAccountKeys, opAccountKeyAdd: classAccountKeys, opAccountKeyRemove: classAccountKeys,
 	// The containers: by the engine of the request, one of two classes.
-	opContainersList: classContainers, opContainersStart: classContainers, opContainersStop: classContainers,
+	opContainersList: classContainers, opContainersSizes: classContainersSizes, opContainersStart: classContainers, opContainersStop: classContainers,
 	opContainersRestart: classContainers, opContainersUse: classContainersRoot,
 	opContainersDeploy: classContainersDeploy, opContainersRemove: classContainers}
 
@@ -133,7 +133,7 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		return exitNoRequest
 	}
 	want := operations[req.Op]
-	if isContainersOp(req.Op) && req.Op != opContainersDeploy {
+	if isContainersOp(req.Op) && req.Op != opContainersDeploy && req.Op != opContainersSizes {
 		want = containersClass(req.Engine)
 	}
 	if want != class {
@@ -179,7 +179,7 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case "tailscale.plan", "tailscale.install", "tailscale.remove", "tailscale.purge", opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch:
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		runPackages(pkg, req, &res)
-	case opContainersList, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove:
+	case opContainersList, opContainersSizes, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove:
 		if req.Op == opContainersDeploy {
 			pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		}
@@ -359,6 +359,7 @@ type result struct {
 	Health           *[]driveHealth   `json:"health,omitempty"`
 	Made             *storageMade     `json:"made,omitempty"`
 	Containers       *containerList   `json:"containers,omitempty"`
+	Sizes            *[]containerSize `json:"sizes,omitempty"`
 	Account          *accountResult   `json:"account,omitempty"`
 }
 
@@ -468,7 +469,7 @@ func readRequest(path, cid string) (request, time.Time, error) {
 		r.Op == opContainersUse && r.Engine != engineDocker:
 		return request{}, time.Time{}, errNoRequest
 	case (r.Deploy != nil) != (r.Op == opContainersDeploy), r.Deploy != nil && !r.Deploy.valid(),
-		(r.Op == opContainersDeploy || r.Op == opContainersRemove) && r.Engine != engineRef:
+		(r.Op == opContainersDeploy || r.Op == opContainersRemove || r.Op == opContainersSizes) && r.Engine != engineRef:
 		return request{}, time.Time{}, errNoRequest
 	case (r.Container != "") != (isLifecycleOp(r.Op) || r.Op == opContainersRemove), r.Container != "" && !reContainerID.MatchString(r.Container):
 		return request{}, time.Time{}, errNoRequest

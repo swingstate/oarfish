@@ -131,6 +131,8 @@ var workerTable = []workerClass{
 	{name: classContainers, runtimeMax: "60", memoryMax: "256M", containers: true},
 	// containers-root reaches the socket of the root engine Docker, to read
 	// and to steer what runs there; nothing is created or installed by it.
+	// containers-sizes is containers a second time, to add up folders beside it.
+	{name: classContainersSizes, runtimeMax: "60", memoryMax: "256M", containers: true},
 	// containers-deploy is containers with time and room for a download.
 	{name: classContainersDeploy, runtimeMax: "900", memoryMax: "512M", containers: true},
 	{name: classAccounts, runtimeMax: "60", accounts: true, memoryMax: "64M"},
@@ -582,6 +584,8 @@ type workerResult struct {
 	Made    *storageMade     `json:"-"`
 	// containers.list only.
 	Containers *containerList `json:"-"`
+	// containers.sizes only.
+	Sizes *[]containerSize `json:"-"`
 	// The operations on the user of the hardware.
 	Account *accountFacts `json:"-"`
 }
@@ -630,6 +634,8 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys, limit = append(slices.Clone(refusalKeys), "health"), maxStatusResultBytes
 	case opContainersList:
 		keys, limit = append(slices.Clone(refusalKeys), "containers"), maxContainerList
+	case opContainersSizes:
+		keys, limit = append(slices.Clone(refusalKeys), "sizes"), maxContainerList
 	case opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove:
 		keys = refusalKeys
 	case opStorageUnmount, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall, opStorageArrayCheck, opStorageArrayCheckStop:
@@ -649,7 +655,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	// A status carries the member tailscale, a plan the member plan, exactly
 	// when the worker refused nothing.
 	want := len(keys)
-	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan", opEnginePlan: "plan", opContainersList: "containers"}[op]
+	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan", opEnginePlan: "plan", opContainersList: "containers", opContainersSizes: "sizes"}[op]
 	if isAccountOp(op) {
 		extra = "account"
 	}
@@ -816,6 +822,13 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 				return workerResult{}, errResult
 			}
 			r.Containers = &l
+		}
+		if raw, has := m["sizes"]; has {
+			var l []containerSize
+			if json.Unmarshal(raw, &l) != nil {
+				return workerResult{}, errResult
+			}
+			r.Sizes = &l
 		}
 	}
 	if isFilesOp(op) {
