@@ -1733,6 +1733,7 @@ export const deUi = {
   ownDigest: 'Prüfsumme',
   ownNetwork: 'Im Heimnetz erreichbar, unverschlüsselt. Ob die App eine Anmeldung hat, prüft Oarfish nicht.',
   ownChecking: 'Wird bei der Registry geprüft …',
+  ownEnded: 'Der Container hat sich gleich wieder beendet und wurde entfernt. Oft fehlt eine Variable oder ein Ordner.',
   ownExists: 'Einen Container mit diesem Namen gibt es schon.',
   ownImageWrong: 'Das ist kein gültiger Name eines Images.',
   ownRefused: 'Das lässt Oarfish nicht zu. Prüfen Sie Ihre Eingaben.',

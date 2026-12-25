@@ -246,6 +246,7 @@ func TestOwnCreateCleansUp(t *testing.T) {
 	}{
 		"download":       {func(r *ownRig) { r.fail, r.said = "pull --quiet", "i/o timeout" }, refusalNoRegistry},
 		"start":          {func(r *ownRig) { r.fail = "run --detach" }, refusalEngineFailed},
+		"ends at once":   {func(r *ownRig) { r.fail = "inspect --type container" }, refusalStore},
 		"wrong hardware": {func(r *ownRig) { r.arch = "amd64" }, refusalImageArch},
 	} {
 		r := newOwnRig(t)
@@ -268,6 +269,28 @@ func TestOwnCreateCleansUp(t *testing.T) {
 	}
 	if got := r.createOwn(context.Background(), "../../x", time.Now()); got != refusalPlanGone {
 		t.Errorf("a path as id: %q", got)
+	}
+}
+
+// Only a container that stays up is started again without an end.
+func TestOwnRestartsOnlyWhatStaysUp(t *testing.T) {
+	for _, boot := range []bool{true, false} {
+		r, s := newOwnRig(t), ownSpec()
+		s.Boot = boot
+		_, p := r.plan(s)
+		if got := r.createOwn(context.Background(), p.ID, time.Now()); got != refusalNone {
+			t.Fatal(got)
+		}
+		if ran(r.calls, "run --detach") && ran(r.calls, "--restart always") != boot {
+			t.Errorf("boot %v: %v", boot, r.calls)
+		}
+	}
+	r, s := newOwnRig(t), ownSpec()
+	s.Boot = true
+	_, p := r.plan(s)
+	r.fail = "inspect --type container"
+	if got := r.createOwn(context.Background(), p.ID, time.Now()); got != refusalStore || ran(r.calls, "--restart always") {
+		t.Errorf("%q %v", got, r.calls)
 	}
 }
 

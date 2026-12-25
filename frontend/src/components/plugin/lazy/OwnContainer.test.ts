@@ -79,6 +79,15 @@ test('an own container: chosen, set up, checked and only then created', async ()
   await vi.waitFor(() => expect(sent.at(-1)).toEqual({ url: '/api/v1/apps/own/create', body: { plan: planID } }));
 });
 
+test('a container that ends at once says what is often missing', async () => {
+  server([], { '/api/v1/apps/own/plan': plan, '/api/v1/apps/own/create': op }, 'app_setup_failed');
+  render(PluginContainers, { plugin, pollMs: 1 });
+  await toSetup();
+  await fireEvent.click(screen.getByTestId('own-next'));
+  await fireEvent.click(await screen.findByTestId('own-create'));
+  expect((await screen.findByRole('alert')).textContent).toContain('gleich wieder beendet');
+});
+
 test('a refusal of the registry stays in the wizard', async () => {
   server([], { '/api/v1/apps/own/plan': 'image_not_found' });
   render(PluginContainers, { plugin, pollMs: 1 });

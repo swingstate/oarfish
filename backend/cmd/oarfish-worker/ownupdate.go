@@ -84,7 +84,7 @@ func (h packageHost) steady(ctx context.Context, name string, want []int) bool {
 	if h.pause > 0 {
 		pause = h.pause
 	}
-	good, tries, last := 0, 0, ""
+	good, down, tries, last := 0, 0, 0, ""
 	for ; tries < int(ownBoot/(3*time.Second)); tries++ {
 		running, restarts, have := h.ownState(ctx, name)
 		if running && (good == 0 || restarts == last) && !slices.ContainsFunc(want, func(p int) bool { return !slices.Contains(have, p) }) {
@@ -95,6 +95,13 @@ func (h packageHost) steady(ctx context.Context, name string, want []int) bool {
 		last = restarts
 		if good > need {
 			return true
+		}
+		// It ended and the engine gave up.
+		if down++; running {
+			down = 0
+		}
+		if down > need {
+			return false
 		}
 		select {
 		case <-ctx.Done():
@@ -174,7 +181,7 @@ func (h packageHost) updateOwn(ctx context.Context, row containerRow, on deployH
 	}
 	h.step("starting")
 	if h.podman(ctx, "rm", "--force", "--ignore", s.Container()) &&
-		h.startOwn(ctx, &next, image, on.uid, on.gid) == refusalNone && h.steady(ctx, s.Container(), published(s, listened)) {
+		h.startOwn(ctx, &next, image, on.uid, on.gid) == refusalNone && h.stayOwn(ctx, &next, published(s, listened)) {
 		if h.keepOwn(ownRecord{Spec: next, Image: image, Step: stepDone}) != nil {
 			return refusalEngineFailed
 		}
@@ -210,6 +217,9 @@ func (h packageHost) ownWayBack(ctx context.Context, r ownRecord, uid, gid int) 
 	folder, ok := h.ownFolder(&r.Spec)
 	if !ok || !h.podman(ctx, "rm", "--force", "--ignore", r.Spec.Container()) || !h.foldersBack(ctx, folder, ownSubs(&r.Spec)) ||
 		h.givenFolders(ctx, &r.Spec) != refusalNone || h.startOwn(ctx, &r.Spec, r.Image, uid, gid) != refusalNone {
+		return refusalUpdateFailed
+	}
+	if r.Spec.Boot && !h.podman(ctx, "update", "--restart", "always", r.Spec.Container()) {
 		return refusalUpdateFailed
 	}
 	return h.restartOwn(ctx, r, false)

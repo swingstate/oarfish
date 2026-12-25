@@ -282,6 +282,8 @@ Differences from section B: the record holds the choices and the two digests, no
 
 **Differences from D.** The size is not in the plan (A1). For an image without an index the architecture is checked after the download. An update counts as good when the container stays up for 15 seconds and the TCP ports that listened inside before listen again; otherwise the way back of B1 runs.
 
+**Start.** A new container has to stay up for 15 seconds. Only then it is started again whenever it ends and after a restart of the hardware; one that ends at once is removed (`app_setup_failed`), its folders stay. Measured before this rule: an image that ended at once was started again about six times a second, without an end.
+
 **Sign-ins (E).** `containers.registry_set` takes the token over the same socket, tries it with the registry and keeps only one that works: at most 8, one per registry, in a file only root reads. For a download the engine gets a file in the user's runtime folder that is removed afterwards. `containers.registry_list` and `containers.registry_remove` run in the broker and answer registry and user, never the token.
 
 **Capabilities.** `container.create` and `registry.credentials` are new and separate from `container.deploy`; the extension asks for them again after the update.
@@ -290,4 +292,6 @@ Differences from section B: the record holds the choices and the two digests, no
 
 Checked with tests and, for the engine's behaviour only, on both test cards (index with a sign-in file, literal values of an env file, listening ports in `/proc`). **Page.** "Eigener Container" is the last choice of "App hinzufügen" and has the same three steps: the image, what it gets, the plan as an overview. A folder that exists is chosen from a list. The list of apps marks the container "Nicht geprüft"; "Aktualisieren" looks for a new version of its tag. The settings tab has the card "Registry-Anmeldungen".
 
-Not tested yet: this part through the real broker on hardware.
+**Run on hardware.** The worker with the unit properties of its classes and a state folder of its own ran on the Ubuntu card (Podman 5.7.0): listing folders, refusals of a registry, a wrong sign-in, plan, create, an update to another version with its data kept, and the way back from a version that ends at once. Neither the journal, the request files nor the short-lived files held a value or a token afterwards.
+
+Not tested yet: the start after a reboot, the card with Raspberry Pi OS, a private image with a sign-in, and the whole way through broker and page, which needs the signed component set.

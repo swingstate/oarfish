@@ -67,7 +67,8 @@
   let updating = $state<Container | null>(null);
   // The search for a newer image of an own container found none.
   let current = $state(false);
-  let ownUpdate = false;
+  // What runs is the work on an own container.
+  let ownRun: 'create' | 'update' | null = null;
   // The choice of the place for app data is open again.
   let changing = $state(false);
   let alive = true;
@@ -185,6 +186,7 @@
 
   async function add(template: TemplateId, port: number, account?: { email: string; password: string }): Promise<void> {
     subject = appTemplate(template).name;
+    ownRun = null;
     busy = true;
     error = null;
     const r = await withAdmin(
@@ -216,7 +218,7 @@
     );
     busy = false;
     updating = null;
-    ownUpdate = !!row.own;
+    ownRun = row.own ? 'update' : null;
     if (r === null || !alive) return;
     if (!r.ok) {
       error = deployError(r.code);
@@ -228,6 +230,7 @@
 
   async function create(plan: OwnPlan, name: string): Promise<void> {
     subject = name;
+    ownRun = 'create';
     busy = true;
     error = null;
     const r = await withAdmin(
@@ -260,10 +263,11 @@
     } else if (!r.value.done) {
       phase = t[phaseKeys[r.value.phase ?? ''] ?? 'appsPhaseChecking'];
       return schedule(operation);
-    } else if (r.value.result === 'already_in_state' && ownUpdate) {
+    } else if (r.value.result === 'already_in_state' && ownRun === 'update') {
       current = true;
     } else if (r.value.result !== 'success') {
-      error = deployError(r.value.result ?? 'internal');
+      const code = r.value.result ?? 'internal';
+      error = ownRun === 'create' ? (code === 'app_setup_failed' ? t.ownEnded : ownError(code)) : deployError(code);
     }
     phase = null;
     await load();

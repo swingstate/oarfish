@@ -1721,6 +1721,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   ownDigest: 'Checksum',
   ownNetwork: 'Reachable in the home network, not encrypted. Oarfish does not check whether the app has a sign-in.',
   ownChecking: 'Checking with the registry …',
+  ownEnded: 'The container ended at once and was removed. Often a variable or a folder is missing.',
   ownExists: 'A container with this name already exists.',
   ownImageWrong: 'This is not a valid name of an image.',
   ownRefused: 'Oarfish does not allow this. Check your entries.',

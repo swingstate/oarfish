@@ -2380,6 +2380,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `ownDigest` | Prüfsumme | Checksum |
 | `ownNetwork` | Im Heimnetz erreichbar, unverschlüsselt. Ob die App eine Anmeldung hat, prüft Oarfish nicht. | Reachable in the home network, not encrypted. Oarfish does not check whether the app has a sign-in. |
 | `ownChecking` | Wird bei der Registry geprüft … | Checking with the registry … |
+| `ownEnded` | Der Container hat sich gleich wieder beendet und wurde entfernt. Oft fehlt eine Variable oder ein Ordner. | The container ended at once and was removed. Often a variable or a folder is missing. |
 | `ownExists` | Einen Container mit diesem Namen gibt es schon. | A container with this name already exists. |
 | `ownImageWrong` | Das ist kein gültiger Name eines Images. | This is not a valid name of an image. |
 | `ownRefused` | Das lässt Oarfish nicht zu. Prüfen Sie Ihre Eingaben. | Oarfish does not allow this. Check your entries. |

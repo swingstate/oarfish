@@ -312,16 +312,14 @@ func (h packageHost) givenFolders(ctx context.Context, s *owncontainer.Spec) str
 // ownArgs is the vector of "podman run" for an own container. folder is its
 // folder on the chosen place, env the file of the variables.
 func ownArgs(s *owncontainer.Spec, folder, env, image string) []string {
-	restart := "on-failure:5"
-	if s.Boot {
-		restart = "always"
-	}
 	args := []string{"run", "--detach", "--pull", "never",
 		"--name", s.Container(),
 		// The labels of the list apps are emptied: an image could bring them and
 		// pass for one.
 		"--label", templateLabel + "=", "--label", partLabel + "=", "--label", ownLabel + "=" + s.Name,
-		"--restart", restart,
+		// Not "always" from the start: an image that ends at once would be started
+		// again several times a second, without an end. See stayOwn.
+		"--restart", "on-failure:5",
 		"--security-opt", "no-new-privileges",
 		"--memory", strconv.Itoa(s.MemoryMB) + "m",
 		"--pids-limit", "256",
@@ -376,6 +374,12 @@ func (h packageHost) startOwn(ctx context.Context, s *owncontainer.Spec, image s
 		return refusalEngineFailed
 	}
 	return refusalNone
+}
+
+// stayOwn waits until a started container stays up; only then it is started
+// again whenever it ends and after a restart of the hardware.
+func (h packageHost) stayOwn(ctx context.Context, s *owncontainer.Spec, want []int) bool {
+	return h.steady(ctx, s.Container(), want) && (!s.Boot || h.podman(ctx, "update", "--restart", "always", s.Container()))
 }
 
 // imageFacts reads a downloaded image.
@@ -494,7 +498,11 @@ func (h packageHost) createOwn(ctx context.Context, id string, now time.Time) st
 	if !s.ValidStored() || h.keepOwn(ownRecord{Spec: *s, Image: image, Step: stepDone}) != nil {
 		return refusalEngineFailed
 	}
-	if refusal := h.startOwn(ctx, s, image, on.uid, on.gid); refusal != refusalNone {
+	refusal = h.startOwn(ctx, s, image, on.uid, on.gid)
+	if refusal == refusalNone && !h.stayOwn(ctx, s, nil) {
+		refusal = refusalStore
+	}
+	if refusal != refusalNone {
 		_ = h.podman(ctx, "rm", "--force", "--ignore", "--volumes", s.Container())
 		_ = os.Remove(filepath.Join(h.stateDir, ownRecordName(s.Name)))
 		h.dropImage(ctx, image)
