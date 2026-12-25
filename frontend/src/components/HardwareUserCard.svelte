@@ -7,7 +7,7 @@
   import FormMessage from './FormMessage.svelte';
   import UserChoice from './UserChoice.svelte';
 
-  // The card "Lokaler Linux-Benutzer" of the page Konto (ADR 0021 section 6).
+  // The card "Lokaler Benutzer" of the page Konto (ADR 0021 section 6).
   let asking = $state(false);
   let busy = $state(false);
   let error = $state<string | null>(null);
