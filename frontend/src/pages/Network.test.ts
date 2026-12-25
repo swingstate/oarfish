@@ -3,8 +3,9 @@
 // and Datenverkehr, the interfaces in tabs with IPv6 under "Erweitert", the
 // Wi-Fi signal, both languages, the empty and failed states, live updates,
 // and no SSID, no hardware address and no note about hidden addresses.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { loadRenderer } from '../components/plugin/Lazy.svelte';
 import Network from './Network.svelte';
 import { interfaceName } from '../lib/network';
 import { FakeEventSource } from '../lib/eventsource.fake';
@@ -298,6 +299,10 @@ describe('the tab of a plugin (D-C156)', () => {
   const view = { schema_version: 1, read_at: '2026-12-20T10:00:00Z', stale: false, elements: [{ type: 'text', text_key: 'plg.tailscale.x' }] };
   const plugin = { ...tailscale, texts: { de: { ...tailscale.texts.de, 'plg.tailscale.x': 'Von Oarfish eingerichtet' }, en: tailscale.texts.en } };
   const tunnel = { ...structuredClone(ethernetOnly[0]!), name: 'tailscale0', kind: 'other', ipv4: ['100.64.0.7'], ipv4_cidr: ['100.64.0.7/32'] };
+  // The renderer is a chunk of its own. Loading it the first time is not part
+  // of what the tests wait for.
+  beforeAll(async () => void (await loadRenderer()), 30_000);
+
   let connectivity = 0;
 
   async function openWith(body: MetricsResponse, props: { section?: string } = {}): Promise<FakeEventSource> {
