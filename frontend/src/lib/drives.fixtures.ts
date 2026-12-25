@@ -80,6 +80,12 @@ export const broken: DriveList = {
     { at: 1767225601, kind: 'array', device: 'md127', text: 'md/raid1:md127: Disk failure on nvme1n1p1, disabling device.' },
   ],
 };
+/** Both drives stopped answering: the array does not run, its file system is still mounted. */
+export const lost: DriveList = {
+  ...base,
+  drives: [card, ...[nvme0, nvme1].map((d) => ({ ...d, model: '', size: 0, link: '', state: 'failed', reason: 'no_medium' }) as Drive)],
+  arrays: [{ ...mirror, active: false, members: [], volume: null }],
+};
 export const mountedStick: DriveList = {
   ...base,
   drives: [card, { ...stick, state: 'mounted', volumes: [volume({ label: 'FOTOS', mount: '/mnt/fotos', managed: true })] }],

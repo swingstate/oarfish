@@ -2,7 +2,7 @@
 // only in the development server and only with one of the names below. The live
 // data comes from the metrics mock; this part answers the routes of storage from
 // synthetic data. Not in the production build (vite.config.ts checks that).
-import { arrayUse, broken, degraded, emptyDrives, liveMirror, mirrored, mountedStick, health, stickUse, storageServer, withStick } from '../lib/drives.fixtures';
+import { arrayUse, broken, degraded, emptyDrives, liveMirror, lost, mirrored, mountedStick, health, stickUse, storageServer, withStick } from '../lib/drives.fixtures';
 import { piSnapshot } from '../lib/metrics.fixtures';
 import type { Snapshot } from '../lib/metrics';
 
@@ -19,6 +19,7 @@ const scenarios: Record<string, { server: ReturnType<typeof storageServer>; snap
   'drives-sync': { server: storageServer(mirrored), snapshot: withArray({ sync: 'resync', sync_percent: 37.5 }) },
   'drives-degraded': { server: storageServer(degraded, mirrored, 'success', [health({ warning: true, life_percent: 4, celsius: 61 })]), snapshot: withArray({ degraded: 1 }) },
   'drives-broken': { server: storageServer(broken, broken, 'success', []), snapshot: withArray({ state: 'broken', degraded: 1 }) },
+  'drives-lost': { server: storageServer(lost, lost, 'success', []), snapshot: withArray() },
   'drives-no-tools': { server: storageServer(mountedStick, mountedStick, 'success', []), snapshot: { storage: [...system, stickUse] } },
 };
 
