@@ -2370,6 +2370,15 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsLimitFreeHint` | Sonst wird sie nicht hinzugefügt. | Otherwise it is not added. |
 | `appsEngine` | Podman | Podman |
 | `appsEngineSub` | Die Technik, mit der Ihre Apps laufen | What your apps run on |
+| `appsUpdates` | App-Updates | App updates |
+| `appsList` | App-Liste | App list |
+| `appsListHint` | Neue Versionen der Apps suchen. | Look for new versions of the apps. |
+| `appsListCheck` | Nach Updates suchen | Check for updates |
+| `appsListCurrent` | Die App-Liste ist aktuell. | The app list is up to date. |
+| `appsListMissing` | Die App-Liste konnte nicht geladen werden. | The app list could not be downloaded. |
+| `appsListRefused` | Die geladene App-Liste wurde nicht angenommen. | The downloaded app list was not accepted. |
+| `appsListLater` | Gleich noch einmal versuchen. | Try again in a moment. |
+| `appsListUnavailable` | Die Suche ist gerade nicht möglich. | The check is not possible right now. |
 | `ctlLogin` | Anmelden … | Sign in … |
 | `ctlUp` | Verbinden … | Connect … |
 | `ctlDown` | Trennen … | Disconnect … |

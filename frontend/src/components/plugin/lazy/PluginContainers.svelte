@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, type Snippet, untrack } from 'svelte';
+  import ActionRow from '../../ActionRow.svelte';
   import Badge from '../../Badge.svelte';
   import Card from '../../Card.svelte';
   import Notice from '../../Notice.svelte';
@@ -9,6 +10,7 @@
   import AppLimits from './AppLimits.svelte';
   import AppDetails from './AppDetails.svelte';
   import AppsUsage from './AppsUsage.svelte';
+  import { checkAppList, type AppListResult } from '../../../lib/appList';
   import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { appTemplate, appTemplates, knownTemplate, type TemplateId } from '../../../lib/appTemplates';
   import { withAdmin } from '../../../lib/admin.svelte';
@@ -65,6 +67,20 @@
     alive = false;
     clearTimeout(timer);
   });
+
+  // The search for a newer app list, on the settings tab.
+  let searching = $state(false);
+  let searched = $state<AppListResult | null>(null);
+  const searchedKeys = { current: 'appsListCurrent', missing: 'appsListMissing', refused: 'appsListRefused', later: 'appsListLater', unavailable: 'appsListUnavailable' } as const;
+  async function search(): Promise<void> {
+    searching = true;
+    searched = null;
+    const r = await checkAppList();
+    if (!alive) return;
+    searching = false;
+    searched = r;
+    if (r === 'current') void load();
+  }
 
   const engineName = (engine: string): string => (engine === 'docker' ? 'Docker' : 'Podman');
   // A code with no sentence of its own is named, so that it can be reported.
@@ -347,6 +363,13 @@
       onsave={(l) => void saveLimits(l)}
       onplace={() => (changing = true)}
     />
+  {/if}
+  {#if list?.deploy}
+    <Card id="apps-updates" title={t.appsUpdates}>
+      <ActionRow title={t.appsList} text={searched ? t[searchedKeys[searched]] : t.appsListHint}>
+        <button type="button" disabled={searching} onclick={() => void search()} data-testid="apps-check">{t.appsListCheck}</button>
+      </ActionRow>
+    </Card>
   {/if}
   {#if settings}
     <Card id="apps-engine" title={t.appsEngine} sub={t.appsEngineSub}>

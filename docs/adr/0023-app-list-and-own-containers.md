@@ -262,4 +262,6 @@ Not built yet: the service does not download a list or call the operation, the p
 
 `POST /api/v1/apps/check` (session and CSRF token, no administration mode) downloads `release/apps/apps.json` and `apps.json.sig` from the default branch into `<cache>/update/apps/` and calls `apps.list_accept`. A download that fails leaves nothing of an earlier one. Success answers with the time of the check; a refusal of the root side is passed on as its code.
 
-Not built yet: the button "Nach App-Updates suchen", the check when the page Apps is opened (at most once in 24 hours, with the update notice on), the kept date of the last successful fetch, and apps that only a newer list names.
+The settings tab of the page Apps has the button (card "App-Updates", "Nach Updates suchen").
+
+Not built yet: the check when the page Apps is opened (at most once in 24 hours, with the update notice on), the kept date of the last successful fetch, and apps that only a newer list names.

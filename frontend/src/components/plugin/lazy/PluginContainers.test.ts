@@ -157,3 +157,22 @@ test('the details of an app say where its data is and where it came from', async
   expect(text).toContain('Docker Hub');
   expect(text).toContain('1,0 MiB');
 });
+
+test('checks for a newer app list on the settings tab', async () => {
+  const posts: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        posts.push(String(url));
+        return new Response(JSON.stringify({ error: { code: 'app_list_missing' } }), { status: 502 });
+      }
+      return new Response(JSON.stringify({ schema_version: 1, engines: [{ engine: 'podman', usable: true, rows: [], more: false }], control: true, deploy: true, place: '' }));
+    }),
+  );
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  await fireEvent.click(await screen.findByTestId('apps-settings'));
+  await fireEvent.click(screen.getByTestId('apps-check'));
+  await vi.waitFor(() => expect(screen.getByText('Die App-Liste konnte nicht geladen werden.')).toBeTruthy());
+  expect(posts).toEqual(['/api/v1/apps/check']);
+});
