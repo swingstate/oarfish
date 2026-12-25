@@ -299,6 +299,9 @@ var capabilityOps = map[string][]string{
 	"container.read":            {"containers.list"},
 	"container.control":         {"containers.start", "containers.stop", "containers.restart"},
 	"container.deploy":          {"containers.deploy", "containers.update", "containers.remove"},
+	"files.read":                {"files.roots", "files.list", "files.view", "files.read"},
+	"files.write":               {"files.mkdir", "files.copy", "files.move", "files.delete", "files.upload"},
+	"files.shares":              {"shares.list", "shares.add", "shares.remove", "shares.mount", "shares.unmount"},
 	"tailscale.control":         {"tailscale.login_start", "tailscale.up", "tailscale.down", "tailscale.logout", "tailscale.adopt"},
 	"tailscale.read":            {"tailscale.status", "tailscale.use"},
 }
@@ -453,6 +456,27 @@ func (h *Host) pluginLocked(id string) Plugin {
 		p.State = StateActive
 	}
 	return p
+}
+
+// SwitchedOn reports whether the person has the plugin on and it fits this
+// hardware and this broker. It is the question of a page of the core that a
+// plugin switches (Files, Backup): a plugin that waits for the approval of a new
+// capability counts as on, and the broker refuses what is not granted. The
+// broker is asked only while the state is not known.
+func (h *Host) SwitchedOn(ctx context.Context, id string) bool {
+	h.mu.Lock()
+	known := h.system == SystemOK
+	h.mu.Unlock()
+	if !known {
+		h.refresh(ctx, false)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if _, ok := h.defs[id]; !ok || h.system != SystemOK || !h.reg[id].Installed || !h.reg[id].Active {
+		return false
+	}
+	s := h.pluginLocked(id).State
+	return s != StateUnavailable && s != StateIncompatible
 }
 
 // runnable reports whether the core may start the plugin now (the system is

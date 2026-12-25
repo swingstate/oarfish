@@ -118,6 +118,7 @@ type Stream struct {
 	end     end
 	done    bool
 	release func()
+	gone    func() // the service forgets the stream
 	once    sync.Once
 
 	// Of a download: the name of the file, for the browser, and what the audit
@@ -169,6 +170,9 @@ func (s *Stream) Next() ([]byte, error) {
 func (s *Stream) Close() {
 	s.once.Do(func() {
 		_ = s.conn.Close()
+		if s.gone != nil {
+			s.gone()
+		}
 		if s.release != nil {
 			s.release()
 		}

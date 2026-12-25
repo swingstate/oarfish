@@ -1,0 +1,8 @@
+{
+  "plg.files.name": "Dateien",
+  "plg.files.summary": "Dateien ansehen, kopieren und verschieben. Auch auf Freigaben im Heimnetz.",
+  "plg.files.why.read": "Zeigt Ordner und Dateien unter home, media, mnt und srv und lädt sie herunter.",
+  "plg.files.why.write": "Ändert Dateien in Ordnern normaler Konten, und nur im Admin-Modus.",
+  "plg.files.why.shares": "Verbindet Freigaben anderer Rechner im Heimnetz und trennt sie wieder.",
+  "plg.files.page.text": "Die Dateien öffnen Sie über den Menüpunkt Dateien."
+}

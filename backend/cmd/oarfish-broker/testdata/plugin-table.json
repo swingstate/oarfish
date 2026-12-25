@@ -71,7 +71,29 @@
     {
       "id": "backup",
       "ceiling": [
-        "backup.create"
+        "backup.create",
+        "files.shares"
+      ],
+      "sandbox": "none",
+      "arch": [
+        "arm64"
+      ],
+      "os_adapters": [
+        "raspberry_pi_os",
+        "ubuntu",
+        "debian_family"
+      ],
+      "boards": [
+        "*"
+      ],
+      "link_hosts": null
+    },
+    {
+      "id": "files",
+      "ceiling": [
+        "files.read",
+        "files.write",
+        "files.shares"
       ],
       "sandbox": "none",
       "arch": [

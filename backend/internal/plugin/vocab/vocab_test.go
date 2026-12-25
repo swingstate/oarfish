@@ -17,7 +17,8 @@ func TestProductHoldsOnlyBuiltSteps(t *testing.T) {
 	}
 	for _, c := range v.Capabilities {
 		for _, bad := range []string{"tailscale", "container", "ai.", "files."} {
-			if strings.HasPrefix(c.ID, bad) && c.ID != "tailscale.read" && c.ID != "tailscale.control" && c.ID != "container.read" && c.ID != "container.control" && c.ID != "container.deploy" {
+			if strings.HasPrefix(c.ID, bad) && c.ID != "tailscale.read" && c.ID != "tailscale.control" && c.ID != "container.read" && c.ID != "container.control" && c.ID != "container.deploy" &&
+				c.ID != "files.read" && c.ID != "files.write" && c.ID != "files.shares" {
 				t.Errorf("%s belongs to a later step", c.ID)
 			}
 		}
@@ -55,7 +56,7 @@ func TestLookupCapability(t *testing.T) {
 			t.Errorf("%s: %v", id, ok)
 		}
 	}
-	for id, want := range map[string]bool{"system.power": true, "admin.grant": true, "os.plan": true, "files.read": true, "network.routes.write": true, "system.read": false, "administrator": false} {
+	for id, want := range map[string]bool{"system.power": true, "admin.grant": true, "os.plan": true, "files.source": true, "files.read": false, "network.routes.write": true, "system.read": false, "administrator": false} {
 		if IsForbidden(id) != want {
 			t.Errorf("IsForbidden(%s) != %v", id, want)
 		}

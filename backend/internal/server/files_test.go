@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -17,6 +18,8 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/clock"
 	"github.com/swingstate/oarfish/backend/internal/files/filestest"
 )
+
+func filesAreOn(context.Context) bool { return true }
 
 type filesFixture struct {
 	t      *testing.T
@@ -41,7 +44,7 @@ func newFilesFixture(t *testing.T, worker func(filestest.Call, *filestest.Conn))
 	}
 	src := b.Service()
 	f := &filesFixture{t: t, broker: b, auth: a, s: a.completeSetup(t), log: log}
-	f.srv = httptest.NewServer(NewHandler(fstest.MapFS{}, WithAuth(a.m), WithAudit(log), WithFiles(src)))
+	f.srv = httptest.NewServer(NewHandler(fstest.MapFS{}, WithAuth(a.m), WithAudit(log), WithFiles(src), WithFilesActive(filesAreOn)))
 	t.Cleanup(func() { f.srv.Close(); src.Close(); b.Wait(); os.RemoveAll(dir) })
 	return f
 }
@@ -240,7 +243,7 @@ func TestFilesClientGone(t *testing.T) {
 }
 
 func TestFilesWithoutABroker(t *testing.T) {
-	h := signedInHandler(t)
+	h := signedInHandler(t, WithFilesActive(filesAreOn))
 	for path, want := range map[string]int{"/api/v1/files": 200, "/api/v1/files/roots": 503, "/api/v1/files/download/00": 503} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, newRequest(http.MethodGet, path, nil))

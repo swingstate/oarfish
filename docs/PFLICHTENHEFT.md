@@ -2,7 +2,7 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.27
+- Dokumentversion: 0.4.28
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
 - Stand: 25. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
@@ -620,7 +620,7 @@ Nach dem MVP (D-C143): Die Anforderungen dieses Abschnitts gelten unverändert, 
 
 ### 6.13 Files
 
-Files ist ein Dateimanager mit zwei Fenstern auf festen Wurzeln (ADR 0017, D-C136). Die Wurzeln des ersten Release sind `/home`, `/media`, `/mnt` und `/srv`. Mit der Anmeldung liest Files nur (Listen, Ansehen, Herunterladen); im Administrationsmodus kommen Ordner anlegen, Umbenennen, Verschieben, Kopieren, Löschen und Hochladen dazu. Dateiinhalte werden nicht maskiert. Das Lesen wird im Schritt F2 gebaut, alles Weitere im Schritt F3 (D-C144): Ändern, Papierkorb, Bearbeiten von Textdateien, Packen, Rechte und Netzwerkfreigaben.
+Files ist ein Dateimanager mit zwei Fenstern auf festen Wurzeln (ADR 0017, D-C136). Files ist ein Plugin des Release und nach Installation und Update ausgeschaltet (D-C158). Die Wurzeln des ersten Release sind `/home`, `/media`, `/mnt` und `/srv`. Mit der Anmeldung liest Files nur (Listen, Ansehen, Herunterladen); im Administrationsmodus kommen Ordner anlegen, Umbenennen, Verschieben, Kopieren, Löschen und Hochladen dazu. Dateiinhalte werden nicht maskiert. Das Lesen wird im Schritt F2 gebaut, alles Weitere im Schritt F3 (D-C144): Ändern, Papierkorb, Bearbeiten von Textdateien, Packen, Rechte und Netzwerkfreigaben.
 
 | ID | Anforderung | Prio | Abnahmekriterium |
 |---|---|---|---|
@@ -634,6 +634,7 @@ Files ist ein Dateimanager mit zwei Fenstern auf festen Wurzeln (ADR 0017, D-C13
 | ORB-FIL-008 | Netzwerkfreigaben (SMB und NFS Version 4) anderer Rechner werden im Administrationsmodus vom Broker unter `/mnt/<Name>` eingehängt und in Files wie ein Laufwerk genutzt. Es werden nur Adressen privater Bereiche zugelassen, SMB 1 gibt es nie. | MUSS | Tests weisen nach: öffentliche Adressen, Loopback und die eigene Adresse werden abgelehnt (`share_host_not_allowed`); die Einhängung ist `nodev`, `nosuid`, `noexec`; ein Eintrag ist nur durch Oarfish änderbar, wenn Oarfish ihn angelegt hat (ADR 0020 N-3, N-4). |
 | ORB-FIL-009 | Das Kennwort einer Freigabe liegt nur in einer Datei, die nur root lesen kann; es wird nie angezeigt, nie zurückgegeben und nie protokolliert. | MUSS | Eine Suche nach einem eindeutigen Test-Kennwort in Audit, Betriebsprotokoll, Ergebnisdateien, Journal und Seite findet es nicht (ADR 0020 N-6). |
 | ORB-FIL-010 | Eine nicht erreichbare Freigabe hält weder den Systemstart noch Files auf. | MUSS | Mit ausgeschaltetem Server startet das System ohne Verzögerung, die Freigabe erscheint als „nicht erreichbar“, und der Broker meldet eine Freigabe erreichbar, bevor ein Worker sie berührt (ADR 0020 N-5 und Ergebnisse des Spikes). |
+| ORB-FIL-011 | Files ist ein Plugin und standardmäßig ausgeschaltet. Ohne aktives Plugin gibt es keinen Menüeintrag, und Dienst und Broker lehnen jede Datei- und Freigabe-Operation ab, ohne einen Worker zu starten. Ausschalten trennt die Freigaben; ihre Liste, ihre Kennwörter und der Papierkorb bleiben. | MUSS | Tests weisen für jede Operation die Ablehnung bei fehlendem, ausgeschaltetem und nicht berechtigtem Plugin nach; eine Freigabe, die gerade benutzt wird, hält das Ausschalten nicht auf und wird genannt; Backup sichert und stellt Freigaben auch ohne Files wieder her. |
 
 ### 6.14 Backup und Wiederherstellung
 
@@ -682,7 +683,7 @@ Weitere Regeln der Navigation (D-C135):
 
 - Update ist kein Menüeintrag, sondern ein Bereich der Seite Einstellungen; der Update-Hinweis führt direkt dorthin.
 - Die Seite einer Erweiterung behält ihre Adresse `#/x/<id>/<view>` und hat keinen eigenen Menüeintrag. Solange sie offen ist, gilt Erweiterungen als aktueller Eintrag, und die Seite hat einen Link zurück zu Erweiterungen.
-- Eine Erweiterung bekommt keinen Menüeintrag, wenn das Pflichtenheft ihn nicht festlegt. Die geplante Ausnahme ist "Apps" (Beitrag des Containerplugins: Anwendungen, Templates, Logs und Lifecycle; G10, noch nicht gebaut). "Files" (feste Wurzeln, 6.13) bekommt seinen Platz in der Liste, wenn die Funktion gebaut wird.
+- Eine Erweiterung bekommt keinen Menüeintrag, wenn das Pflichtenheft ihn nicht festlegt. Die geplante Ausnahme ist "Apps" (Beitrag des Containerplugins: Anwendungen, Templates, Logs und Lifecycle; G10, noch nicht gebaut). Die zweite Ausnahme ist "Dateien" (Plugin Files, 6.13, D-C158): Der Eintrag steht nach Speicher, solange das Plugin aktiv ist, und führt auf die Seite `#/files` des Kerns.
 
 Einträge erscheinen erst, wenn die Funktion existiert (7.1, "Keine Fake-Funktion"). Die Umsetzung der Navigation ist ein eigener Schritt (U1); bis dahin gilt die vorhandene Oberfläche.
 
@@ -1366,3 +1367,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.25 | 24. Dezember 2026 | Entscheidung zum Benutzer der Hardware (D-C149, ADR 0021 angenommen): Abschnitt 4.1; 6.1, neu ORB-ONB-007; 6.11, neu ORB-AUTH-006; Kopfzeile: Dokumentversion. Die Versionen 0.4.23 und 0.4.24 gehören zu anderen offenen Änderungen. Nichts davon ist auf einem Gerät verifiziert. |
 | 0.4.26 | 24. Dezember 2026 | Abschnitt 7.3: Bestätigungsdialog kurz, Einzelheiten unter „Details“; Hinweis auf der Seite des Plugins (D-C154). Nichts davon ist auf einem Gerät verifiziert. |
 | 0.4.27 | 25. Dezember 2026 | ORB-SEC-012: Dauer des Administrationsmodus einstellbar, 5 bis 60 Minuten oder bis zum Abmelden, Standard 15 Minuten (D-C155); Kopfzeile: Dokumentversion und Stand. Nichts davon ist auf einem Gerät verifiziert. |
+| 0.4.28 | 25. Dezember 2026 | Files ist ein Plugin und standardmäßig ausgeschaltet (D-C158, ADR 0015 A10, ADR 0017 A4, ADR 0020 A2, ADR 0022 A3): 6.13 Einleitung, neu ORB-FIL-011; 7.2 (Menüeintrag Dateien nur bei aktivem Plugin); Kopfzeile: Dokumentversion. Nichts davon ist auf einem Gerät verifiziert. |

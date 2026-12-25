@@ -122,3 +122,9 @@ The vector of the class is kept in ADR 0014, where the test `TestWorkerArgvMatch
 - **Format.** The section account holds the account file and the profile; the section settings holds the settings file, the trash share and the limits of apps. Both are schema 1.
 - **Not yet built (ORB-BAK-006).** The copy of the current state on disk before a restore and the return to it, also after a power cut. Today a failed settings step takes itself back, and the account change is all or nothing.
 - **Audit.** `backup_restored`, and aggregated `backup_restore_failed`, target `plugins`, no values.
+
+## Amendment A3: a capability of its own for the shares (D-C158)
+
+- Files is a plugin and can be off. `backup.create` saves the shares as before. The restore reads and adds shares with a capability of its own, `files.shares`, and names Backup in the request. It gets neither `files.read` nor `files.write`.
+- Where Backup was approved before, the page asks once for the new capability. Until then a backup is created, and a restore leaves out the shares and says why.
+- A restore with Files switched off adds and connects the shares; they can be used in Files after it is switched on.

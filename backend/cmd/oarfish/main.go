@@ -313,7 +313,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		ctlRef = ctl
 		srv = server.New(addr, server.NewHandler(web.Assets(),
 			server.WithDevice(dev), server.WithHost(inventory), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
-			server.WithServices(svc), server.WithUsage(usage.New(source.Host(), runtime.NumCPU(), time.Now)), server.WithProcesses(procs.New(source.Host(), os.Getpagesize(), time.Now)), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithAppPlace(server.NewAppPlace(stateDir)), server.WithFiles(fileSource), server.WithFilesTrash(trash.Percent), server.WithFilesTrashSet(trash.Set), server.WithStorage(storage),
+			server.WithServices(svc), server.WithUsage(usage.New(source.Host(), runtime.NumCPU(), time.Now)), server.WithProcesses(procs.New(source.Host(), os.Getpagesize(), time.Now)), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithAppPlace(server.NewAppPlace(stateDir)), server.WithFiles(fileSource), server.WithFilesActive(func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "files") }), server.WithFilesTrash(trash.Percent), server.WithFilesTrashSet(trash.Set), server.WithStorage(storage),
 			server.WithAppList(&server.AppList{Fetch: upd, Broker: broker, NewID: newCorrelationID}),
 			server.WithHardwareUser(&server.HardwareUser{Broker: broker, NewID: newCorrelationID}),
 			server.WithShares(&server.Shares{Broker: broker, NewID: newCorrelationID}),
@@ -325,14 +325,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 						return backup.Profile{DisplayName: p.DisplayName, StartFolder: p.StartFolder},
 							backup.Settings{TrashPercent: trash.Percent(), AppLogMB: logMB, AppMinFreeGB: free}
 					}}),
-				Active: func(ctx context.Context) bool {
-					for _, p := range plugins.Overview(ctx, false).Plugins {
-						if p.ID == "backup" {
-							return p.State == pluginhost.StateActive
-						}
-					}
-					return false
-				},
+				Active: func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "backup") },
 			}),
 			server.WithLAN(rt.Status), server.WithSettings(ctl), server.WithLANInfo(rt.Info),
 			server.WithTailnetInfo(func(r *http.Request) server.TailnetInfo {

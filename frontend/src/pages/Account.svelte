@@ -14,6 +14,7 @@
   import { rootLabel } from '../lib/files.svelte';
   import { loadUserLink, userLink } from '../lib/hardwareUser.svelte';
   import { formatDateTime } from '../lib/format';
+  import { filesAvailable } from '../lib/files.svelte';
   import { startFolder } from '../lib/profile.svelte';
   import { changePassword, passwordProblem, sessionUser } from '../lib/session';
 
@@ -197,15 +198,17 @@
             <div class="end"><button type="button" disabled={working} onclick={() => void apply(endSessions({ others: true }))}>{t.accEndOthers}</button></div>
           {/if}
         </Card>
-        <Card id="files" title={t.accFiles} icon="folder">
-          <div class="line">
-            <label class="key" for="account-start">{t.accStartFolder}</label>
-            <span class="secondary">{t.accStartFolderHelp}</span>
-            <select id="account-start" value={folders.includes(account.start_folder) ? account.start_folder : ''} disabled={working} onchange={(e) => void apply(saveProfile({ start_folder: e.currentTarget.value }))}>
-              {#each folders as f (f)}<option value={f}>{folderName(f)}</option>{/each}
-            </select>
-          </div>
-        </Card>
+        {#if filesAvailable()}
+          <Card id="files" title={t.accFiles} icon="folder">
+            <div class="line">
+              <label class="key" for="account-start">{t.accStartFolder}</label>
+              <span class="secondary">{t.accStartFolderHelp}</span>
+              <select id="account-start" value={folders.includes(account.start_folder) ? account.start_folder : ''} disabled={working} onchange={(e) => void apply(saveProfile({ start_folder: e.currentTarget.value }))}>
+                {#each folders as f (f)}<option value={f}>{folderName(f)}</option>{/each}
+              </select>
+            </div>
+          </Card>
+        {/if}
       {/if}
     </div>
 

@@ -24,11 +24,17 @@ type restoreShares struct {
 	codes []brokerclient.Code
 }
 
-func (f *restoreShares) Shares(context.Context, string) ([]brokerclient.Share, brokerclient.Code) {
+func (f *restoreShares) Shares(_ context.Context, plugin, _ string) ([]brokerclient.Share, brokerclient.Code) {
+	if plugin != "backup" {
+		return nil, brokerclient.CodePluginInactive // Files is off
+	}
 	return []brokerclient.Share{{Name: "da"}}, brokerclient.CodeSuccess
 }
 
 func (f *restoreShares) ShareChange(_ context.Context, q brokerclient.ShareRequest, _, _ string) (brokerclient.Code, int) {
+	if q.Plugin != "backup" {
+		return brokerclient.CodePluginInactive, 0
+	}
 	f.added = append(f.added, q)
 	if len(f.codes) > 0 {
 		c := f.codes[0]

@@ -1,0 +1,8 @@
+{
+  "plg.files.name": "Files",
+  "plg.files.summary": "View, copy and move files. Also on shares in your home network.",
+  "plg.files.why.read": "Shows folders and files in home, media, mnt and srv and downloads them.",
+  "plg.files.why.write": "Changes files in folders of ordinary accounts, and only in admin mode.",
+  "plg.files.why.shares": "Connects shares of other machines in your home network and disconnects them.",
+  "plg.files.page.text": "Open your files with the menu entry Files."
+}

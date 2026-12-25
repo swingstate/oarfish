@@ -313,10 +313,20 @@ export async function sendAction(body: ActionBody, fetchFn: typeof fetch = fetch
 
 export type ManageOp = 'install' | 'approve' | 'activate' | 'deactivate' | 'remove' | 'remove_keep' | 'retry';
 
-export async function managePlugin(id: string, op: ManageOp, fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
-  const r = await postJSON('/api/v1/plugins/manage', { id, op }, fetchFn, 30000);
+/** What is left after Files was switched off: the shares that something still uses. */
+export interface ManageResult {
+  code: string;
+  shares?: { known: boolean; connected: string[] };
+}
+
+export async function managePlugin(id: string, op: ManageOp, fetchFn: typeof fetch = fetch): Promise<Fetched<ManageResult>> {
+  // Switching Files off disconnects its shares first, and a silent server takes its time.
+  const r = await postJSON('/api/v1/plugins/manage', { id, op }, fetchFn, id === 'files' ? 190000 : 30000);
   if (!r.ok) return r;
-  return isObj(r.body) && typeof r.body.code === 'string' ? { ok: true, value: r.body.code } : { ok: false, code: 'shape', retryAfter: null };
+  if (!isObj(r.body) || typeof r.body.code !== 'string') return { ok: false, code: 'shape', retryAfter: null };
+  const s = r.body.shares;
+  const shares = isObj(s) && typeof s.known === 'boolean' && Array.isArray(s.connected) ? { known: s.known, connected: s.connected.filter((x): x is string => typeof x === 'string') } : undefined;
+  return { ok: true, value: { code: r.body.code, shares } };
 }
 
 /** What the host holds of a plugin's software (ADR 0015 P10 H3). */

@@ -17,7 +17,14 @@ type shareStore struct {
 
 func shareRig(t *testing.T) *shareStore {
 	t.Helper()
-	s := &shareStore{rig: newRig(t)}
+	s := &shareStore{rig: newFilesRig(t)}
+	s.answerShares(t)
+	return s
+}
+
+// answerShares lets the workers of the class shares answer.
+func (s *shareStore) answerShares(t *testing.T) {
+	t.Helper()
 	s.o.mountinfo = filepath.Join(t.TempDir(), "mountinfo")
 	s.onRun = func(r *rig) {
 		paths, _ := filepath.Glob(filepath.Join(s.requestsDir(), "*.json"))
@@ -48,7 +55,6 @@ func shareRig(t *testing.T) *shareStore {
 			s.putResult(t, cid, `{"v":1,"correlation_id":"`+cid+`","op":"`+q.Op+`","class":"shares","code":"success","catalogue_version":26,"worker_version":"worker-26","refusal":"`+refusal+`"}`+"\n")
 		}
 	}
-	return s
 }
 
 func addShare(name, kind, host, share, user, password string) string {

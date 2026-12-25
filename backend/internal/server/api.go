@@ -278,45 +278,45 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 			http.MethodPost: {access: needsSession, activity: true, handle: bk.restore},
 		}},
 		"/api/v1/shares": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodGet: {access: needsSession, activity: true, handle: sha.get},
+			http.MethodGet: {access: needsSession, activity: true, handle: a.whileFilesOn(sha.get)},
 		}},
 		"/api/v1/shares/action": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodPost: {access: needsSession, activity: true, handle: sha.change},
+			http.MethodPost: {access: needsSession, activity: true, handle: a.whileFilesOn(sha.change)},
 		}},
 		"/api/v1/files": {target: audit.TargetFiles, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: fi.available},
 		}},
 		"/api/v1/files/settings": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodGet:  {access: needsSession, activity: true, handle: fi.settings},
-			http.MethodPost: {access: needsSession, activity: true, handle: fi.setSettings},
+			http.MethodGet:  {access: needsSession, activity: true, handle: a.whileFilesOn(fi.settings)},
+			http.MethodPost: {access: needsSession, activity: true, handle: a.whileFilesOn(fi.setSettings)},
 		}},
 		"/api/v1/files/roots": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodGet: {access: needsSession, activity: true, handle: fi.roots},
+			http.MethodGet: {access: needsSession, activity: true, handle: a.whileFilesOn(fi.roots)},
 		}},
 		"/api/v1/files/list": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodPost: {access: needsSession, activity: true, handle: fi.list},
+			http.MethodPost: {access: needsSession, activity: true, handle: a.whileFilesOn(fi.list)},
 		}},
 		"/api/v1/files/view": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodPost: {access: needsSession, activity: true, handle: fi.view},
+			http.MethodPost: {access: needsSession, activity: true, handle: a.whileFilesOn(fi.view)},
 		}},
 		"/api/v1/files/download": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodPost: {access: needsSession, activity: true, handle: fi.prepare},
+			http.MethodPost: {access: needsSession, activity: true, handle: a.whileFilesOn(fi.prepare)},
 		}},
 		"/api/v1/files/change": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodPost: {access: needsSession, activity: true, handle: fi.change},
-			http.MethodGet:  {access: needsSession, handle: fi.changeState},
+			http.MethodPost: {access: needsSession, activity: true, handle: a.whileFilesOn(fi.change)},
+			http.MethodGet:  {access: needsSession, handle: a.whileFilesOn(fi.changeState)},
 		}},
 		"/api/v1/files/change/cancel": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodPost: {access: needsSession, activity: true, handle: fi.changeCancel},
+			http.MethodPost: {access: needsSession, activity: true, handle: a.whileFilesOn(fi.changeCancel)},
 		}},
 		"/api/v1/files/upload": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodPost: {access: needsSession, activity: true, handle: fi.prepareUpload},
+			http.MethodPost: {access: needsSession, activity: true, handle: a.whileFilesOn(fi.prepareUpload)},
 		}},
 		filesUploadPath: {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodPut: {access: needsSession, activity: true, content: true, handle: fi.upload},
+			http.MethodPut: {access: needsSession, activity: true, content: true, handle: a.whileFilesOn(fi.upload)},
 		}},
 		filesDownloadPath: {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodGet: {access: needsSession, activity: true, handle: fi.download},
+			http.MethodGet: {access: needsSession, activity: true, handle: a.whileFilesOn(fi.download)},
 		}},
 		"/api/v1/events": {target: audit.TargetEvents, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, handle: func(w http.ResponseWriter, r *http.Request, s *auth.Session) {

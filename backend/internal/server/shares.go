@@ -23,6 +23,7 @@ const (
 	sharesMaxBody  = 4 << 10
 	sharesFresh    = 10 * time.Second // how long a look at the servers counts
 	shareProbeWait = 2 * time.Second
+	shareLeaves    = time.Second
 )
 
 // Shares is what the routes and Files share of the network shares.
@@ -68,7 +69,7 @@ func (m *Shares) look(ctx context.Context) ([]brokerclient.Share, map[string]boo
 	if m.reach != nil && time.Since(m.at) < sharesFresh {
 		return m.list, m.reach, brokerclient.CodeSuccess
 	}
-	list, code := m.Broker.Shares(ctx, m.NewID())
+	list, code := m.Broker.Shares(ctx, "", m.NewID())
 	if code != brokerclient.CodeSuccess {
 		return nil, nil, code
 	}
@@ -88,6 +89,42 @@ func (m *Shares) look(ctx context.Context) ([]brokerclient.Share, map[string]boo
 	wg.Wait()
 	m.list, m.reach, m.at = list, reach, time.Now()
 	return list, reach, code
+}
+
+// disconnectAll disconnects every share before Files is switched off, so that
+// none is left that nobody can disconnect any more. The list and the passwords
+// stay. It answers the names that are still connected, and whether that could be
+// read. All shares are asked, also those that are not connected now: one whose
+// server is off would come back at the next start of the hardware.
+func (m *Shares) disconnectAll(ctx context.Context, grant string, record func(brokerclient.Code)) (left []string, known bool) {
+	left = []string{}
+	list, code := m.Broker.Shares(ctx, "", m.NewID())
+	if code != brokerclient.CodeSuccess {
+		return left, false
+	}
+	if len(list) == 0 {
+		return left, true
+	}
+	for _, s := range list {
+		q := brokerclient.ShareRequest{Action: brokerclient.ShareUnmount, ID: s.ID}
+		code, _ := m.Broker.ShareChange(ctx, q, grant, m.NewID())
+		if code == "volume_in_use" {
+			// The worker of a copy that was just stopped may still be leaving.
+			time.Sleep(shareLeaves)
+			code, _ = m.Broker.ShareChange(ctx, q, grant, m.NewID())
+		}
+		record(code)
+	}
+	m.forget()
+	if list, code = m.Broker.Shares(ctx, "", m.NewID()); code != brokerclient.CodeSuccess {
+		return left, false
+	}
+	for _, s := range list {
+		if s.Mounted {
+			left = append(left, s.Name)
+		}
+	}
+	return left, true
 }
 
 func (m *Shares) forget() {
@@ -227,6 +264,8 @@ func (a *sharesAPI) change(w http.ResponseWriter, r *http.Request, s *auth.Sessi
 		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
 	case code == brokerclient.CodeAdminRequired:
 		writeError(w, r, http.StatusForbidden, errAdminRequired)
+	case brokerclient.SwitchedOff(code):
+		writeError(w, r, http.StatusConflict, errFilesOff)
 	case code == brokerclient.CodeRateLimited:
 		writeError(w, r, http.StatusTooManyRequests, apiError{Code: "rate_limited", Message: "Too many requests.", Recovery: "Wait a moment and try again.", RetryAfterSeconds: retry})
 	default:
