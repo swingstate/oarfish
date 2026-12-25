@@ -106,7 +106,7 @@ The same places say that the files on drives and shares are not included and tha
 
 - **Imports.** The workers import the standard library only. The class `backup` adds the file format of this module (`internal/backup`) and argon2 with what it needs, the same third-party code the broker carries (ADR 0014 S3). This widens what a root program contains; the owner decided it on 2026-12-24.
 - **Input.** The class gets the connected socket of the service with `OpenFile=`, as the classes of Files do. The password and the parts of the service are read from it, never from the request file; the answer is one line with a code and a size, then the file. No result file.
-- **Catalogue** 17 adds `backup.create` (risk M, administration mode, at most 6 a minute).
+- **Catalogue** 22 adds `backup.create` (risk M, administration mode, at most 6 a minute).
 
 The vector of the class is kept in ADR 0014, where the test `TestWorkerArgvMatchesTheADR` reads it.
 
@@ -115,7 +115,7 @@ The vector of the class is kept in ADR 0014, where the test `TestWorkerArgvMatch
 
 **Proposed**, accepted when the pull request with the restore is merged. It replaces, for the restore only, the last part of B-4, the operations `backup.inspect` and `backup.restore`, and the order of B-6 item 5.
 
-- **Who opens the file.** The browser gives the service the file and its password, so a service that was taken over could open the file in any design. The service therefore opens it itself (same format code, one at a time) and no root program reads a file from outside. The broker gets no new operation: a share is added with `shares.add`, as if a person typed it. The catalogue stays at 17.
+- **Who opens the file.** The browser gives the service the file and its password, so a service that was taken over could open the file in any design. The service therefore opens it itself (same format code, one at a time) and no root program reads a file from outside. The broker gets no new operation: a share is added with `shares.add`, as if a person typed it. The catalogue is not changed again.
 - **Routes.** `POST /api/v1/backup/inspect` (preview without a secret) and `POST /api/v1/backup/restore`, both in the administration mode, with the plugin switched on. File up to 256 KiB, request up to 512 KiB.
 - **What BK1a applies.** Settings: update notice, share of the trash, limits of new apps. Network reachability and tailnet access are shown and not changed. Shares: those whose name is not there; one that fails does not stop the others. Account: name, password and profile.
 - **Order.** Settings, shares, account: taking over the account ends the administration mode and the sign-in. Both passwords are checked before the first change.

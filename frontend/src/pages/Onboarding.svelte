@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import AdminDialog from '../components/AdminDialog.svelte';
   import Badge from '../components/Badge.svelte';
   import DeviceName from '../components/DeviceName.svelte';
   import KeyValueList from '../components/KeyValueList.svelte';
@@ -67,6 +68,9 @@
     <p role="alert">{t.onbError}</p>
   {/if}
 {/snippet}
+
+<!-- The assistant is outside AppShell, which has this dialog for the pages. -->
+<AdminDialog />
 
 <div data-testid="onboarding">
   <StepLine label={t.onbStepsLabel} steps={names} current={step} />

@@ -273,7 +273,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `Notice` | A sentence or two that explains a state, with an icon. Not a live region. | `tone` | Used for the lost-connection explanation and the support explanation. |
 | `AlertList` | The alerts, grouped by level with a count per level. The only live region (`aria-live="polite"`). | `alerts`, `stale` | No alerts: one calm line. With `stale` the line says what was true at the last reading, in secondary text with a neutral clock icon instead of the green check. |
 | `AdminBar` | The state of the administration mode in the header column while it is open: one quiet line "Admin · N Min." (minutes rounded up, at least 1) with the short button "Beenden" (accessible name "Administrationsmodus beenden"). | none | Nothing is shown while the mode is closed. A named `section`; the state is text, not colour. |
-| `AdminDialog` | The password dialog of the administration mode, in a `Dialog`; opened by `ensureAdmin()` of `lib/admin.svelte.ts`, mounted once in `AppShell`. | none | See [Administration mode](#administration-mode-tr1b-1): focus on the title, Escape and "Abbrechen" cancel, the password only in the input. |
+| `AdminDialog` | The password dialog of the administration mode, in a `Dialog`; opened by `ensureAdmin()` of `lib/admin.svelte.ts`, mounted once in `AppShell` and once in the first-start assistant, which is outside it. | none | See [Administration mode](#administration-mode-tr1b-1): focus on the title, Escape and "Abbrechen" cancel, the password only in the input. |
 | `Dialog` | The frame of every modal dialog: a native `dialog` with a title (`h2`). | `id`, `title`, `open`, `busy`, `onclose`, `returnFocus`, `wide`, `children` | Focus on the title on opening; the page behind is inert; Escape closes it unless `busy`; a click on the backdrop does not. On closing the focus goes back to the opener, also when that was disabled for the moment. |
 | `TrashCard` | Card Dateien on Einstellungen: the share of the storage a trash may take (0, 1, 2, 5, 10, 15, 20 %; 0 is off). Changing it needs the administration mode; hidden where there are no files. | none | See [Files](#files). |
 | `MenuList` | The open list of a menu of the page Dateien: one level, arrow keys, Escape and a press outside close it. | `label`, `entries`, `at`, `onclose` | See [Files page](#files-page-adr-0017-f2). |
@@ -308,7 +308,7 @@ Icons: `home`, `device`, `chip`, `memory`, `thermometer`, `drive`, `folder`, `fi
 
 **Version line.** The sidebar footer shows "Version <version>" from the `version` member of `/healthz` (a public route). The value is shown only if it consists of letters, digits and `. _ + -` (at most 64 characters). Besides the Update page, only `lib/updateNotice.svelte.ts` uses an update route, the notice route, and only while its switch is on (D-C119); `shell.test.ts` fails if another frontend source names it.
 
-**Sidebar footer.** It holds the version line. Below 60rem it sits at the right of the top bar.
+**Sidebar footer.** It holds the version line, centred. Below 60rem it sits at the right of the first line of the top bar.
 
 **Header strip (VR1a).** The first row of the content holds the page title, the connection indicator on pages with a stream and the user menu; the update notice is directly below it. It holds no search field, no notifications and no other status (D-C125 item 4). After a page change the focus moves to the `h1`.
 
@@ -320,7 +320,7 @@ D-C82. "Hell", "Dunkel" and "Automatisch" in the row "Modus" of the card "Darste
 
 **Use of the width (D-C131).** Lists of like entries (filesystems, other mounts, device capabilities) are tiles side by side (`.tile-list` in `base.css`, at least 19rem each, one column when narrow). The Update page puts its cards in two columns when each gets 30rem. The account form is at most 36rem wide. The page heading draws no focus ring: it takes the focus after a page change only so that it is announced, and it cannot be operated.
 
-- **Shell.** At 60rem and wider: a 15.5rem sidebar (14rem up to 85rem window width; brand, administration-mode bar, navigation in groups, and the footer with the version line at its bottom) and the content area, which starts next to the sidebar and is at most 80rem wide (`--content-max`). Below 60rem: a top bar with the brand and the navigation entries in a row that wraps, and the content below. The top bar scrolls away; nothing is `sticky` in the narrow layout, so a focused element is never hidden behind it (WCAG 2.4.11). The wide sidebar does not overlap content.
+- **Shell.** At 60rem and wider: a 15.5rem sidebar (14rem up to 85rem window width; brand, administration-mode bar, navigation in groups, and the footer with the version line at its bottom) and the content area, which starts next to the sidebar and is at most 80rem wide (`--content-max`). Below 60rem: a top bar with the brand, the administration-mode bar and the version in one line and the navigation entries without icons below (one row from about 48rem, wrapping when narrower), and the content below. The top bar scrolls away; nothing is `sticky` in the narrow layout, so a focused element is never hidden behind it (WCAG 2.4.11). The wide sidebar does not overlap content.
 - **Wide windows.** The content is centred in the space next to the sidebar and at most `--content-max` wide (the Dashboard allows more). The header strip is as wide as the window: the title starts at the left edge of the content, the connection indicator and the user menu sit at the top right edge, as in most web apps. The maximum width keeps the cards and the text lines readable. `components.test.ts` "AppShell layout rule" pins the rule in the source. (Changed 2026-12-18; the earlier rule "not centred" is withdrawn.)
 - **Cards.** An intrinsic grid: as many columns as fit, each at least 20rem (or the whole width when that is less). A wide card spans the row.
 - **Dashboard (VR1a, structure of mockup V3.1).** The alerts over the full width; then four tiles: CPU (usage, load, clock and the processor temperature in one tile), memory, storage and network (the active interface, its address and, when a mesh VPN plugin provides one, its state), in 1, 2 or 4 columns (content width below 34rem, from 34rem, from 58rem); then one row with the cards of plugins first and the card Hardware last, in 2 columns from 58rem (plugin 1.6 parts, hardware 1; three cards 1.35, 1.05 and 0.8). Without a plugin card the Hardware card stands alone and runs its rows in two columns. A mesh VPN plugin (a provider of `network.connectivity`) has no card here: its state and address are rows of the network tile, and its `dashboard.card` is not drawn on the Dashboard. The row is where the apps card of the container plugin (G10) will stand (requirement for that card: at most four containers, those using most memory and CPU, so that it is not higher than the Hardware card; the others are on the page Apps), as `dashboard.card` (contract 2.2): the core draws nothing for a plugin that is not there. No fixed card height. Container queries, not window widths, so the columns follow the space beside the sidebar.
@@ -562,9 +562,9 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 
 ### Page Hardware
 
-`pages/Device.svelte` on `#/hardware`, built after the owner's design (D-C153). It reads `GET /api/v1/device` once; the load of the moment comes from the live values, as on the page Netzwerk; the busiest processes come from `GET /api/v1/processes` every 3 s while the page is open and visible. Under the heading: device name, model and system.
+`pages/Device.svelte` on `#/hardware`, built after the owner's design (D-C153). It reads `GET /api/v1/device` once; the load of the moment comes from the live values, as on the page Netzwerk; the busiest processes come from `GET /api/v1/processes` every 3 s while the page is open and visible. Under the heading: model and system. The host name is on the dashboard.
 
-- **First card, three columns** (one on a narrow window): the profile with the support level, a drawing of the board and the known limitations; the hardware (model, SoC, processor with cores and clock, installed memory, boot medium with the disk of `/`, CPU temperature with "im Normalbereich" below 70 °C, else "erhöht"); the operating system (system, kernel, architecture, installed container engines with their version, uptime). The sentence about the support level is on the badge; it is shown in words only for Generic and Unsupported.
+- **First card, three columns** (one on a narrow window): the profile with the support level in one line and a drawing of the board; the hardware (model, SoC, processor with cores and clock, installed memory, boot medium with the disk of `/`, CPU temperature with "im Normalbereich" below 70 °C, else "erhöht"); the operating system (system, kernel, architecture, uptime) with the known limitations below it. Container engines are not part of the system; they are in the diagnostics. The sentence about the support level is on the badge; it is shown in words only for Generic and Unsupported.
 - **Board drawings** (`assets/boards/<profile id>.svg`, else `generic-arm64.svg`): drawn for Oarfish (Apache-2.0), without logos, transparent around the board, so they need no frame in either theme.
 - **"Auslastung jetzt":** four tiles (two or one on a narrower window): CPU (percent, load, one bar per core), Arbeitsspeicher (used of total, cache, available, swap), Top-Prozesse (five: name, CPU, memory), Laufwerke (read and write rate, load of the busiest drive, requests since start, mean response time).
 - **Closed at first** (`FoldCard`): Diagnose (`DiagnosisCard`), whose foot also names the recognised system adapter, vendor and revision code. Then the plugin sections.
@@ -623,9 +623,10 @@ Tests: `pages/Device.test.ts`.
 `components/storage/ManagedStorage.svelte` on the page Speicher, when `GET /api/v1/storage` answers with drives ([ADR 0018](adr/0018-storage-management.md) ST-8; ORB-STO-005, -006, -008 to -012). An older root side gets one line and the read-only page above; a failed read gets a line with "Erneut versuchen".
 
 - **Tabs** "Übersicht" and "Arrays" (`role="tablist"`, arrow keys), and "Neu laden", which also asks the drives for their health again.
-- **Four tiles:** Kapazität (all drives that can be used, raw), Belegt, Arrays, SMART ("Alle gesund", "1 auffällig", "Keine Werte").
+- **Four tiles:** Nutzbarer Platz (the sizes of the mounted file systems, so the drives of a RAID 1 count once and a drive without a mounted file system does not count), Belegt, Arrays, SMART ("Alle gesund", "1 auffällig", "Keine Werte").
 - **Cards:** "Aktive Laufwerke" (each array with its members, then single mounted drives), "Verfügbar" (one button per drive: "Einhängen" when it has a file system, else "Formatieren"; "Neues Array" from two drives on, or "RAID-Unterstützung installieren"), "System & Boot" (lock, only "Details") and "Nicht verfügbar" (only when there is one). "Weitere Einhängepunkte" stands below, closed.
 - **Row** (`DriveRow`): kernel name, state as one word, one line with kind, size, content, temperature and SMART; at the right the bar with percent when mounted; the menu "…" (`RowMenu`: arrow keys, Escape). A mounted volume below `/mnt` links to Files.
+- **Tab "Arrays"** (ADR 0018 A3): one card for each array with its use, its members, "Letzte Prüfung" and its actions as buttons: "Einhängen" or "Aushängen", "Prüfen" or "Prüfung stoppen" (the progress stands beside the name), "Laufwerk ersetzen" while a drive is missing, "Neu formatieren" and "Array auflösen". The last two open a dialog with the tick "Daten löschen" or the warning.
 - **Dialogs** (`StorageDialog`, one form for all questions): a line that names the drive, the fields, at most one warning, two buttons. A drive that is not empty needs the tick "Daten löschen" before the button works. The administration mode is asked for when the button is pressed.
 - **A change** is followed every 2 s until it ends; its step stands in one line (`role="status"`), the buttons are off meanwhile, and the drives are read again at the end. A change that runs when the page opens is followed too.
 - **Reading:** when the page opens, after a change and on reload. Used space, missing members and the progress of an array come with the live data. The temperature comes with the health reading.
@@ -1108,7 +1109,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `drvReload` | Neu laden | Reload |
 | `drvReason_needs_component_set` | Laufwerke verwalten geht mit dem nächsten Update der Systemteile von Oarfish. | Managing drives comes with the next update of the system parts of Oarfish. |
 | `drvReadError` | Die Laufwerke konnten nicht gelesen werden. | The drives could not be read. |
-| `drvCapacity` | Kapazität | Capacity |
+| `drvCapacity` | Nutzbarer Platz | Usable space |
 | `drvArraysCount` | {count} aktiv | {count} active |
 | `drvArraysNone` | Keins | None |
 | `drvSmartAll` | Alle gesund | All healthy |
@@ -1185,6 +1186,17 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `drvFormat` | Formatieren | Format |
 | `drvReplace` | Laufwerk ersetzen | Replace drive |
 | `drvDissolve` | Array auflösen | Dissolve array |
+| `drvReformat` | Neu formatieren | Format again |
+| `drvCheck` | Prüfen | Check |
+| `drvCheckStop` | Prüfung stoppen | Stop check |
+| `drvArrayCheck` | Wird geprüft | Checking |
+| `drvLastCheck` | Letzte Prüfung | Last check |
+| `drvCheckNone` | Seit dem Neustart keine | None since the restart |
+| `drvCheckClean` | {date} · keine Abweichungen | {date} · no differences |
+| `drvCheckFound` | {date} · {count} Abweichungen | {date} · {count} differences |
+| `drvCheckStopped` | {date} · abgebrochen | {date} · stopped |
+| `drvPhase.checking` | Prüfung startet | Starting the check |
+| `drvPhase.stopping` | Prüfung wird gestoppt | Stopping the check |
 | `drvModel` | Modell | Model |
 | `drvKindLabel` | Anschluss | Connection |
 | `drvContentLabel` | Inhalt | Content |

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import Storage from './Storage.svelte';
 import { adoptAdmin, clearAdmin } from '../lib/adminState.svelte';
-import { arrayState, driveLine, fsChoices, proposeName, validName, type Drive, type DriveList, type Health } from '../lib/drives';
+import { arrayState, driveLine, fsChoices, proposeName, sizeText, validName, type Drive, type DriveList, type Health } from '../lib/drives';
 import { arrayUse, degraded, drive, emptyDrives, goodHealth, health, liveMirror, mirrored, mountedStick, overview, stickUse, storageServer, volume, withStick } from '../lib/drives.fixtures';
 import { FakeEventSource } from '../lib/eventsource.fake';
 import { installFakes, metricsWith, snapshotAt, textOf } from '../lib/harness.fake';
@@ -152,14 +152,20 @@ describe('the managed page', () => {
       m.arrays = [liveMirror()];
     });
     expect(textOf('array-md127')).toContain('daten RAID 1 Synchron ext4 · /mnt/daten');
+    // Usable: the array once, not its two drives.
+    const others = metricsWith(() => {}).storage.reduce((n, x) => n + x.total_bytes, 0);
+    expect(textOf('tile-capacity')).toContain(sizeText(others + arrayUse.total_bytes));
     expect(textOf('drive-nvme0n1')).toContain('Im Array · daten');
     expect(textOf('drive-nvme0n1')).toContain('18 %');
     FakeEventSource.last.open();
     FakeEventSource.last.send('metrics', snapshotAt(2, (s) => (s.arrays = [liveMirror({ sync: 'resync', sync_percent: 37.5 })])));
     await vi.waitFor(() => expect(textOf('array-md127')).toMatch(/Abgleich 3[78] %/));
     await click('tab-arrays');
-    expect(await menu('md127')).toEqual([t.drvUnmount, `${t.drvReplace} …`, `${t.drvDissolve} …`]);
-    expect((screen.getByTestId('do-replace') as HTMLButtonElement).disabled).toBe(true);
+    // The actions are buttons on the array; replacing is there when a drive is missing.
+    const actions = () => [...screen.getByTestId('actions-md127').querySelectorAll('button')].map((b) => b.textContent!.trim());
+    expect(actions()).toEqual([t.drvUnmount, t.drvCheck, `${t.drvReformat} …`, `${t.drvDissolve} …`]);
+    // A resync runs: nothing to check now.
+    expect((screen.getByTestId('check-md127') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('a missing member: the state, the replacement, dissolving', async () => {
@@ -170,8 +176,7 @@ describe('the managed page', () => {
     expect(textOf('line-nvme0n1')).toContain(t.drvSmartWarning);
     expect(textOf('off')).toContain(de['drvReason.no_medium']);
     await click('tab-arrays');
-    await menu('md127');
-    await click('do-replace');
+    await click('replace-md127');
     // The only drive that fits is chosen.
     await click('storage-confirm');
     await vi.waitFor(() => expect(server.sent[0]).toEqual({ action: 'array_add', id: 'f'.repeat(32), drives: ['b'.repeat(32)], erase: false }));
@@ -181,11 +186,41 @@ describe('the managed page', () => {
     const server = storageServer(mirrored);
     await open(server, (m) => (m.arrays = [liveMirror()]));
     await click('tab-arrays');
-    await menu('md127');
-    await click('do-dissolve');
+    await click('dissolve-md127');
     expect(textOf('storage-warning')).toBe(t.drvDissolveWarning);
     await click('storage-confirm');
     await vi.waitFor(() => expect(server.sent[0]).toEqual({ action: 'array_remove', id: 'f'.repeat(32) }));
+  });
+
+  it('checks a mirror: start, progress, stop, and what was found', async () => {
+    const checked: DriveList = { ...mirrored, arrays: [{ ...mirrored.arrays[0]!, check: { at: 1798200000, done: true, errors: 0 } }] };
+    const server = storageServer(mirrored, checked);
+    await open(server, (m) => (m.arrays = [liveMirror()]));
+    await click('tab-arrays');
+    expect(textOf('manage-md127')).toContain(t.drvCheckNone);
+    await click('check-md127');
+    await vi.waitFor(() => expect(server.sent[0]).toEqual({ action: 'array_check', id: 'f'.repeat(32) }));
+    FakeEventSource.last.open();
+    FakeEventSource.last.send('metrics', snapshotAt(2, (s) => (s.arrays = [liveMirror({ sync: 'check', sync_percent: 25 })])));
+    await vi.waitFor(() => expect(textOf('array-md127')).toMatch(/Wird geprüft 25 %/));
+    await vi.waitFor(() => expect(screen.getByTestId('check-stop-md127')).toBeTruthy());
+    // When the live data says that it is over, the list is read again.
+    FakeEventSource.last.send('metrics', snapshotAt(3, (s) => (s.arrays = [liveMirror()])));
+    await vi.waitFor(() => expect(textOf('manage-md127')).toContain('keine Abweichungen'), { timeout: 5000 });
+  });
+
+  it('formats an array again only after the tick, keeping its name', async () => {
+    const server = storageServer(mirrored);
+    await open(server, (m) => (m.arrays = [liveMirror()]));
+    await click('tab-arrays');
+    await click('reformat-md127');
+    expect((screen.getByLabelText(t.drvName) as HTMLInputElement).value).toBe('daten');
+    expect([...(screen.getByTestId('storage-fs') as HTMLSelectElement).options].map((o) => o.value)).toEqual(['ext4', 'btrfs', 'xfs']);
+    const confirm = screen.getByTestId('storage-confirm') as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    await click('storage-erase');
+    await fireEvent.click(confirm);
+    await vi.waitFor(() => expect(server.sent[0]).toEqual({ action: 'array_format', id: 'f'.repeat(32), name: 'daten', fs: 'ext4', erase: true }));
   });
 
   it('missing programs are offered; a system without RAID says so', async () => {

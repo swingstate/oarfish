@@ -9,6 +9,7 @@
     | { kind: 'create' }
     | { kind: 'replace'; array: DriveArray }
     | { kind: 'dissolve'; array: DriveArray }
+    | { kind: 'reformat'; array: DriveArray }
     | { kind: 'tool'; tool: 'raid' | 'smart' };
 </script>
 
@@ -37,10 +38,12 @@
   const free = usable(start.list);
   const choices = fsChoices(start.list.formats, drive);
   const label = start.ask.kind === 'mount' ? start.ask.volume.label : drive ? (drive.volumes[0]?.label ?? '') : '';
+  // A new file system keeps the name the array had, unless another is typed.
+  const kept = start.ask.kind === 'reformat' ? (start.ask.array.volume?.label ?? '') : '';
   const need = start.ask.kind === 'replace' ? start.ask.array.size : 0;
   const candidates = start.ask.kind === 'replace' ? free.filter((d) => d.size >= need) : free;
 
-  let name = $state(proposeName(label, start.list));
+  let name = $state(validName(kept) ? kept : proposeName(label, start.list));
   let fs = $state(choices[0] ?? 'ext4');
   let picked = $state<string[]>(start.ask.kind === 'create' && free.length === 2 ? free.map((d) => d.id) : start.ask.kind === 'replace' && candidates.length === 1 ? [candidates[0]!.id] : []);
   let erase = $state(false);
@@ -51,22 +54,22 @@
 
   const chosen = $derived(drive ? [drive] : candidates.filter((d) => picked.includes(d.id)));
   /** Something is on a chosen drive: its deletion is asked for on its own. */
-  const holds = $derived(chosen.some((d) => d.state !== 'empty'));
-  const named = $derived(ask.kind === 'mount' || ask.kind === 'format' || ask.kind === 'create');
-  const makes = $derived(ask.kind === 'format' || ask.kind === 'create');
+  const holds = $derived(ask.kind === 'reformat' || chosen.some((d) => d.state !== 'empty'));
+  const named = $derived(ask.kind === 'mount' || ask.kind === 'format' || ask.kind === 'create' || ask.kind === 'reformat');
+  const makes = $derived(ask.kind === 'format' || ask.kind === 'create' || ask.kind === 'reformat');
   const ready = $derived((!holds || erase) && (ask.kind !== 'create' || chosen.length >= 2) && (ask.kind !== 'replace' || chosen.length === 1));
 
   const title = $derived(
-    ask.kind === 'details' ? ask.drive.name : { mount: t.drvMount, format: t.drvFormat, create: t.drvNewArray, replace: t.drvReplace, dissolve: t.drvDissolve, tool: ask.kind === 'tool' && ask.tool === 'raid' ? t.drvRaidInstall : t.drvSmartInstall }[ask.kind],
+    ask.kind === 'details' ? ask.drive.name : { mount: t.drvMount, format: t.drvFormat, create: t.drvNewArray, replace: t.drvReplace, dissolve: t.drvDissolve, reformat: t.drvReformat, tool: ask.kind === 'tool' && ask.tool === 'raid' ? t.drvRaidInstall : t.drvSmartInstall }[ask.kind],
   );
-  const confirm = $derived({ details: '', mount: t.drvMount, format: t.drvFormat, create: t.drvCreate, replace: t.drvReplace, dissolve: t.drvDissolve, tool: t.drvInstall }[ask.kind]);
+  const confirm = $derived({ details: '', mount: t.drvMount, format: t.drvFormat, create: t.drvCreate, replace: t.drvReplace, dissolve: t.drvDissolve, reformat: t.drvReformat, tool: t.drvInstall }[ask.kind]);
   const driveText = (d: Drive) => [d.name, kindText(d), sizeText(d.size), contentText(d)].filter(Boolean).join(' · ');
   const target = $derived(
     ask.kind === 'format'
       ? driveText(ask.drive)
       : ask.kind === 'mount'
         ? [ask.volume.name, fsText(ask.volume.fs), sizeText(ask.volume.size), ask.volume.label && fmt('drvQuoted', { label: ask.volume.label })].filter(Boolean).join(' · ')
-        : ask.kind === 'replace' || ask.kind === 'dissolve'
+        : ask.kind === 'replace' || ask.kind === 'dissolve' || ask.kind === 'reformat'
           ? `${arrayName(ask.array)} · ${sizeText(ask.array.size)}`
           : ask.kind === 'tool'
             ? ask.tool === 'raid'
@@ -76,7 +79,7 @@
               ? fmt('drvArraySize', { size: sizeText(Math.min(...chosen.map((d) => d.size))) })
               : '',
   );
-  const warning = $derived(ask.kind === 'format' ? t.drvFormatWarning : ask.kind === 'create' ? t.drvArrayWarning : ask.kind === 'replace' ? t.drvFormatWarning : ask.kind === 'dissolve' ? t.drvDissolveWarning : null);
+  const warning = $derived(ask.kind === 'format' ? t.drvFormatWarning : ask.kind === 'create' ? t.drvArrayWarning : ask.kind === 'replace' ? t.drvFormatWarning : ask.kind === 'dissolve' || ask.kind === 'reformat' ? t.drvDissolveWarning : null);
 
   function change(): Change | null {
     const drives = chosen.map((d) => d.id);
@@ -91,6 +94,8 @@
         return { action: 'array_add', id: ask.array.id, drives, erase };
       case 'dissolve':
         return { action: 'array_remove', id: ask.array.id };
+      case 'reformat':
+        return { action: 'array_format', id: ask.array.id, name, fs, erase };
       case 'tool':
         return { action: 'tool_install', tool: ask.tool };
     }

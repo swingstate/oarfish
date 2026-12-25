@@ -243,13 +243,16 @@ func (a *storageAPI) healthOf(w http.ResponseWriter, r *http.Request, _ *auth.Se
 
 // storageDone is the audit action of a change that succeeded.
 var storageDone = map[brokerclient.StorageAction]audit.Action{
-	brokerclient.StorageMount:       audit.StorageMounted,
-	brokerclient.StorageUnmount:     audit.StorageUnmounted,
-	brokerclient.StorageFormat:      audit.StorageFormatted,
-	brokerclient.StorageArrayCreate: audit.StorageArrayCreated,
-	brokerclient.StorageArrayAdd:    audit.StorageArrayExtended,
-	brokerclient.StorageArrayRemove: audit.StorageArrayRemoved,
-	brokerclient.StorageToolInstall: audit.StorageToolInstalled,
+	brokerclient.StorageMount:          audit.StorageMounted,
+	brokerclient.StorageUnmount:        audit.StorageUnmounted,
+	brokerclient.StorageFormat:         audit.StorageFormatted,
+	brokerclient.StorageArrayCreate:    audit.StorageArrayCreated,
+	brokerclient.StorageArrayAdd:       audit.StorageArrayExtended,
+	brokerclient.StorageArrayRemove:    audit.StorageArrayRemoved,
+	brokerclient.StorageToolInstall:    audit.StorageToolInstalled,
+	brokerclient.StorageArrayFormat:    audit.StorageArrayFormatted,
+	brokerclient.StorageArrayCheck:     audit.StorageArrayCheckStarted,
+	brokerclient.StorageArrayCheckStop: audit.StorageArrayCheckStopped,
 }
 
 func (a *storageAPI) record(user, cid string, action brokerclient.StorageAction, code brokerclient.Code) {

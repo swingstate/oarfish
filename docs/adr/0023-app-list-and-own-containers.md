@@ -231,3 +231,23 @@ One step after the other, each with its own pull request. Opus is worth its pric
 3. Das Zeichen „Verified“ gilt für eine App-Version auf einer bestimmten Hardware mit einem bestimmten System. Es gibt das Zeichen nur nach einem echten Test, und du vergibst es mit deiner Signatur.
 4. Eigene Container aus dem Netz gehen auch, mit fester Eingabemaske. Sie tragen immer „Nicht geprüft“ und bekommen nie Zugriff auf das System. Vorhandene Ordner auf Laufwerken kannst du ihnen geben, zuerst nur zum Lesen.
 5. Für private Images meldest du dich bei Docker Hub oder einer anderen Quelle an, am besten mit einem Lese-Token. Der liegt nur für root lesbar auf der Karte.
+
+## A1. Result of the spike AP1 (2026-12-25)
+
+Run on both test cards (Raspberry Pi OS 13 with Podman 5.4.2, Ubuntu 26.04 with Podman 5.7.0) as the engine's user, inside a unit with the properties of the class `containers-deploy`. All test objects were removed; firewall rules and routes were the same before and after on both. No reboot was made.
+
+| Assumption | Result |
+|---|---|
+| A stopped old container would come back | **Confirmed.** `podman-restart.service` starts a stopped container with the restart policy `always` too, so the old container is removed (B). Checked by restarting the service; a real reboot is open. |
+| State folders can be copied with their owners | **Yes.** `podman unshare cp -a` and the way back kept owners, modes and links. The class has no `CAP_FOWNER`: the worker cannot change the mode of a folder it gave away. |
+| Common images run with `no-new-privileges` | **Yes as far as measured:** eight of ten ran (nginx, httpd, Caddy, Redis, memcached, Mosquitto, PostgreSQL, MariaDB); Vaultwarden without a data folder and filebrowser on port 80 failed the same way with and without it. Mosquitto stopped on one card, with and without it. |
+| Architecture and size can be read before the download | **Architecture yes, size no.** `podman manifest inspect <image>:<tag>` gives the index with the digest per architecture. For the manifest of one architecture, and for an image without an index, the command fails, so the layer sizes are not available. |
+| Loopback is not reachable from a container | **Yes.** A listener on the hardware's loopback refused every address a container has. The HTTPS listener in the home network is reachable, as D4 says. |
+| Sign-in without traces | **Yes** for login, push and pull with `--authfile`: without it the pull is refused, and after the file is removed neither the token nor its base64 form is in the engine user's folders, its runtime folder, `/tmp` or the journal. Reading a private index with a sign-in was not measured (AP4). |
+| Rights on existing folders; no start into a missing folder | Reading works with 0755 and 0644, not with 0700. A folder of root can be mounted read-only; writing to it fails. A container whose folder is gone does not start. A drive that is really unmounted, also after a reboot, is open. |
+
+**Change to D3 (proposal, accepted by the merge).** The plan of an own container names registry, image, digest and architecture, not the size. Before the download the free space is checked against the setting; after it the size is shown, and an image that leaves less than the minimum free is removed again. No further program (such as `skopeo`) is installed for this.
+
+**Texts of the engine for fixed codes (AP4).** Matched on parts of the engine's error text, which is never shown or logged: `no image found in image index for architecture` (wrong architecture), `manifest unknown` (tag not found), `requested access to the resource is denied` (not found or private; Docker Hub does not tell the two apart), `authentication required` and `invalid username/password` (sign-in), `dial tcp` (registry not reachable), `tls: failed to verify certificate` (certificate or clock). An unreachable registry is retried three times before the engine gives up. The limit of Docker Hub was not provoked.
+
+**Still open:** one reboot per card (start after a reboot, drive missing after a reboot).

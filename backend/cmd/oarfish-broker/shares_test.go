@@ -45,7 +45,7 @@ func shareRig(t *testing.T) *shareStore {
 			if s.refusal != "" {
 				refusal = s.refusal
 			}
-			s.putResult(t, cid, `{"v":1,"correlation_id":"`+cid+`","op":"`+q.Op+`","class":"shares","code":"success","catalogue_version":17,"worker_version":"worker-17","refusal":"`+refusal+`"}`+"\n")
+			s.putResult(t, cid, `{"v":1,"correlation_id":"`+cid+`","op":"`+q.Op+`","class":"shares","code":"success","catalogue_version":22,"worker_version":"worker-22","refusal":"`+refusal+`"}`+"\n")
 		}
 	}
 	return s

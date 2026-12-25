@@ -216,7 +216,7 @@ func TestHostnameRequestRules(t *testing.T) {
 			t.Fatalf("%s: exit %d", op, code)
 		}
 		got, err := os.ReadFile(filepath.Join(dir, resultsOut, testCID+".json"))
-		want := `{"v":1,"correlation_id":"` + testCID + `","op":"` + op + `","class":"hostname","code":"success","catalogue_version":17,"worker_version":"worker-17","refusal":"none"}` + "\n"
+		want := `{"v":1,"correlation_id":"` + testCID + `","op":"` + op + `","class":"hostname","code":"success","catalogue_version":22,"worker_version":"worker-22","refusal":"none"}` + "\n"
 		if err != nil || string(got) != want {
 			t.Errorf("%s: result %q, %v", op, got, err)
 		}

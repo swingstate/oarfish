@@ -40,8 +40,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 17
-	workerVersion    = "worker-17"
+	catalogueVersion = 22
+	workerVersion    = "worker-22"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -100,6 +100,7 @@ var operations = map[string]string{opBackupCreate: classBackup, "worker.probe": 
 	opHostnameSet: classHostname, opHostnameRevert: classHostname,
 	opStorageDrives: classStorageRead, opStorageHealth: classStorageHealth, opStorageMount: classStorage, opStorageUnmount: classStorage,
 	opStorageFormat: classStorage, opStorageArrayCreate: classStorage, opStorageArrayAdd: classStorage, opStorageArrayRemove: classStorage,
+	opStorageArrayFormat: classStorage, opStorageArrayCheck: classStorage, opStorageArrayCheckStop: classStorage,
 	opStorageToolInstall: classStorageTools,
 	opSharesAdd:          classShares, opSharesRemove: classShares, opSharesMount: classShares, opSharesUnmount: classShares,
 	opAccountUsers: classAccountKeys, opAccountLink: classAccountKeys, opAccountCreate: classAccounts,
@@ -203,7 +204,8 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		defer cancel()
 		refusal := pkg.installTool(ctx, req.Storage.Tool)
 		res.Refusal = &refusal
-	case opStorageMount, opStorageUnmount, opStorageFormat, opStorageArrayCreate, opStorageArrayAdd, opStorageArrayRemove:
+	case opStorageMount, opStorageUnmount, opStorageFormat, opStorageArrayCreate, opStorageArrayAdd, opStorageArrayRemove,
+		opStorageArrayFormat, opStorageArrayCheck, opStorageArrayCheckStop:
 		refusal, made := storageFrom().change(req.Op, *req.Storage)
 		res.Refusal, res.Made = &refusal, made
 	case opFilesMkdir, opFilesRename, opFilesMove, opFilesCopy, opFilesDelete, opFilesCount, opFilesTrashList, opFilesRestore, opFilesTrashEmpty, opFilesUpload,

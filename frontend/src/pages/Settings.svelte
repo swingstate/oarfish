@@ -509,7 +509,8 @@
   }
 
   .seg :global(button) {
-    flex: 1;
+    /* As wide as its word at least: equal shares cut the longest one. */
+    flex: 1 0 auto;
     border-color: transparent;
     background: transparent;
     border-radius: var(--radius-full);

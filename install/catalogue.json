@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 17,
+  "catalogue_version": 22,
   "operations": [
     {
       "name": "worker.probe",
@@ -405,6 +405,27 @@
       "version": 1,
       "class": "storage",
       "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "storage.array_format",
+      "version": 1,
+      "class": "storage",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "storage.array_check",
+      "version": 1,
+      "class": "storage",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "storage.array_check_stop",
+      "version": 1,
+      "class": "storage",
+      "risk": "M",
       "proof": "admin"
     },
     {
