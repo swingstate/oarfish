@@ -3,7 +3,7 @@
 // look; the root side decides again. Models, labels and mount points come from
 // the hardware and are text, never markup. Nothing here throws.
 import { waitText } from './authErrors';
-import { formatBytes, formatPercent } from './format';
+import { formatBytes, formatPercent, formatDateTime } from './format';
 import { fmt, has, msg, t } from './i18n';
 import type { ArrayState, Snapshot, Storage } from './metrics';
 import { handleUnauthorized, postJSON } from './session';
@@ -51,6 +51,16 @@ export interface DriveArray {
   members: string[];
   volume: Volume | null;
   managed: boolean;
+  /** How the last data check since the start of the system ended. */
+  check?: ArrayCheck;
+}
+
+export interface ArrayCheck {
+  /** Seconds since 1970. */
+  at: number;
+  done: boolean;
+  /** Sectors in which the copies differed. */
+  errors: number;
 }
 
 export interface DriveList {
@@ -94,7 +104,7 @@ export interface Overview {
 }
 
 export interface Change {
-  action: 'mount' | 'unmount' | 'format' | 'array_create' | 'array_add' | 'array_remove' | 'tool_install';
+  action: 'mount' | 'unmount' | 'format' | 'array_create' | 'array_add' | 'array_remove' | 'array_format' | 'array_check' | 'array_check_stop' | 'tool_install';
   id?: string;
   drives?: string[];
   name?: string;
@@ -119,7 +129,7 @@ const isVolume = (v: unknown): v is Volume => isObj(v) && str(v.id, v.name, v.fs
 const isDrive = (v: unknown): v is Drive =>
   isObj(v) && str(v.id, v.name, v.kind, v.model, v.link, v.state, v.reason, v.array) && num(v.size) && bool(v.removable) && texts(v.content) && Array.isArray(v.volumes) && v.volumes.every(isVolume);
 const isArray = (v: unknown): v is DriveArray =>
-  isObj(v) && str(v.id, v.name, v.label, v.level) && num(v.size, v.slots, v.degraded) && bool(v.active, v.system, v.managed) && texts(v.members) && (v.volume === null || isVolume(v.volume));
+  isObj(v) && str(v.id, v.name, v.label, v.level) && num(v.size, v.slots, v.degraded) && bool(v.active, v.system, v.managed) && texts(v.members) && (v.volume === null || isVolume(v.volume)) && (v.check === undefined || (isObj(v.check) && num(v.check.at, v.check.errors) && bool(v.check.done)));
 const isList = (v: unknown): v is DriveList =>
   isObj(v) && Array.isArray(v.drives) && v.drives.every(isDrive) && Array.isArray(v.arrays) && v.arrays.every(isArray) && texts(v.formats) && num(v.more) && str(v.raid, v.smart) && bool(v.owner);
 const healthNumbers = ['life_percent', 'celsius', 'spare_percent', 'written_bytes', 'hours', 'starts', 'unsafe', 'media_errors'] as const;
@@ -248,9 +258,19 @@ export function arrayState(a: DriveArray, live: ArrayState | null): { text: stri
     const key = sync === 'recover' ? 'drvArrayRebuild' : 'drvArraySync';
     return { text: percent === null ? msg(key) : `${msg(key)} ${formatPercent(percent)}`, tone: sync === 'recover' ? 'warning' : 'information', percent };
   }
+  if (sync === 'check') return { text: percent === null ? t.drvArrayCheck : `${t.drvArrayCheck} ${formatPercent(percent)}`, tone: 'information', percent };
   if (!a.active) return { text: t.drvArrayOff, tone: 'warning', percent: null };
   if ((live?.degraded ?? a.degraded) > 0) return { text: t.drvArrayDegraded, tone: 'critical', percent: null };
   return { text: t.drvArrayOk, tone: 'success', percent: null };
+}
+
+/** When the array was last checked and what was found, in one line. */
+export function checkText(a: DriveArray): string {
+  const c = a.check;
+  if (!c) return t.drvCheckNone;
+  const date = formatDateTime(new Date(c.at * 1000).toISOString()) ?? t.unavailableValue;
+  if (!c.done) return fmt('drvCheckStopped', { date });
+  return c.errors === 0 ? fmt('drvCheckClean', { date }) : fmt('drvCheckFound', { date, count: c.errors });
 }
 
 export function smartText(h: Health | undefined): string | null {

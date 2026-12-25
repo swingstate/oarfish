@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { onMount } from 'svelte';
   import { withAdmin } from '../../lib/admin.svelte';
   import {
     arrayName,
-    drivesErrorText,
+    drivesErrorText, checkText,
     fetchHealth,
     fetchOperation,
     fetchOverview,
@@ -132,10 +133,21 @@
     return r;
   }
 
-  async function unmount(v: Volume): Promise<void> {
-    const r = await send({ action: 'unmount', id: v.id });
+  /** A change that asks nothing: it loses nothing. */
+  async function now(c: Change): Promise<void> {
+    const r = await send(c);
     if (r && !r.ok) say('critical', drivesErrorText(r.code, r.retryAfter));
   }
+  const unmount = (v: Volume) => now({ action: 'unmount', id: v.id });
+
+  // A data check runs on after the change that started it. When the live data
+  // says it is over, the list is read again for what it found.
+  let checking = false;
+  $effect(() => {
+    const runs = snapshot.arrays?.some((a) => a.sync === 'check') ?? false;
+    if (checking && !runs) untrack(() => void read());
+    checking = runs;
+  });
 
   // ---- what the page shows ----
   const by = (place: string) => list.drives.filter((d) => placeOfDrive(d) === place);
@@ -167,19 +179,6 @@
       else if (v.managed) items.push({ label: t.drvUnmount + suffix(v), run: () => void unmount(v), disabled: running !== '', testid: 'do-unmount' });
     }
     if (placeOfDrive(d) === 'free') items.push({ label: `${t.drvFormat} …`, run: () => (ask = { kind: 'format', drive: d }), disabled: running !== '', testid: 'do-format' });
-    return items;
-  }
-
-  function arrayMenu(a: DriveArray): MenuItem[] {
-    const missing = (liveArray(a.name, snapshot)?.degraded ?? a.degraded) > 0;
-    const items: MenuItem[] = [];
-    const v = a.volume;
-    if (v?.mount && v.managed) items.push({ label: t.drvUnmount, run: () => void unmount(v), disabled: running !== '', testid: 'do-unmount' });
-    if (!a.managed) return items;
-    items.push(
-      { label: `${t.drvReplace} …`, run: () => (ask = { kind: 'replace', array: a }), disabled: running !== '' || !missing, testid: 'do-replace' },
-      { label: `${t.drvDissolve} …`, run: () => (ask = { kind: 'dissolve', array: a }), disabled: running !== '', testid: 'do-dissolve' },
-    );
     return items;
   }
 
@@ -304,13 +303,11 @@
       {@const use = useOfDisk(a.name, snapshot)}
       {@const live = liveArray(a.name, snapshot)}
       {@const v = a.volume}
-      {@const items = arrayMenu(a)}
+      {@const sync = live?.sync ?? ''}
+      {@const missing = (live?.degraded ?? a.degraded) > 0}
       <Card id="card-{a.name}" title={arrayName(a)} plain {stale} data-testid="manage-{a.name}">
         <ArrayBlock array={a} {live} {use}>
-          {#snippet actions()}
-            {#if v && !v.mount}<button type="button" disabled={running !== ''} onclick={() => (ask = { kind: 'mount', volume: v })} data-testid="mount-{a.name}">{t.drvMount}</button>{/if}
-            {#if items.length > 0}<RowMenu label={fmt('drvMenu', { name: arrayName(a) })} {items} testid={a.name} />{/if}
-          {/snippet}
+          {#snippet actions()}{/snippet}
         </ArrayBlock>
         <KeyValueList
           lined
@@ -319,9 +316,24 @@
             { label: t.drvFreeSpace, value: use ? sizeText(use.free) : null, mono: true },
             { label: t.drvSize, value: sizeText(a.size), mono: true },
             { label: t.drvMembers, value: a.members.join(', ') || null, mono: true },
-            ...(live?.sync_percent != null ? [{ label: t.drvArraySync, value: formatPercent(live.sync_percent), mono: true }] : []),
+            ...(live?.sync_percent != null && sync !== 'check' ? [{ label: t.drvArraySync, value: formatPercent(live.sync_percent), mono: true }] : []),
+            ...(a.managed && sync !== 'check' ? [{ label: t.drvLastCheck, value: checkText(a) }] : []),
           ]}
         />
+        <div class="actions" data-testid="actions-{a.name}">
+          {#if v && !v.mount}<button type="button" disabled={running !== ''} onclick={() => (ask = { kind: 'mount', volume: v })} data-testid="mount-{a.name}">{t.drvMount}</button>{/if}
+          {#if v?.mount && v.managed}<button type="button" disabled={running !== ''} onclick={() => void unmount(v)} data-testid="unmount-{a.name}">{t.drvUnmount}</button>{/if}
+          {#if a.managed}
+            {#if sync === 'check'}
+              <button type="button" disabled={running !== ''} onclick={() => void now({ action: 'array_check_stop', id: a.id })} data-testid="check-stop-{a.name}">{t.drvCheckStop}</button>
+            {:else}
+              <button type="button" disabled={running !== '' || sync !== '' || missing || !a.active} onclick={() => void now({ action: 'array_check', id: a.id })} data-testid="check-{a.name}">{t.drvCheck}</button>
+            {/if}
+            {#if missing}<button type="button" class="primary" disabled={running !== ''} onclick={() => (ask = { kind: 'replace', array: a })} data-testid="replace-{a.name}">{t.drvReplace} …</button>{/if}
+            <button type="button" disabled={running !== '' || !a.active} onclick={() => (ask = { kind: 'reformat', array: a })} data-testid="reformat-{a.name}">{t.drvReformat} …</button>
+            <button type="button" disabled={running !== ''} onclick={() => (ask = { kind: 'dissolve', array: a })} data-testid="dissolve-{a.name}">{t.drvDissolve} …</button>
+          {/if}
+        </div>
       </Card>
     {:else}
       <p class="sub" data-testid="no-arrays">{list.raid === 'unsupported' ? t.drvRaidUnsupported : t.drvArraysEmpty}</p>
@@ -336,6 +348,12 @@
 {/if}
 
 <style>
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+  }
   ul {
     min-width: 0;
   }
