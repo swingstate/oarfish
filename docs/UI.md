@@ -2367,8 +2367,15 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsSafebucketAddress` | Im Heimnetz erreichbar, unverschlüsselt. Hochladen geht nur über die Adresse, die Sie jetzt benutzen. | Reachable in the home network, not encrypted. Uploads work only over the address you use now. |
 | `hostErr.hardware_too_small` | Diese Hardware hat zu wenig Arbeitsspeicher für {object}. | This hardware has too little memory for {object}. |
 | `hostErr.app_setup_failed` | {object} konnte nicht eingerichtet werden. | {object} could not be set up. |
+| `appsAudiobookshelf` | Hörbücher und Podcasts. Konto beim ersten Öffnen. | Audiobooks and podcasts. Account at first open. |
+| `appsJellyfin` | Filme und Serien. Braucht 2 GiB Arbeitsspeicher. Konto beim ersten Öffnen. | Films and series. Needs 2 GiB of memory. Account at first open. |
+| `appsNavidrome` | Musik streamen. Konto beim ersten Öffnen. | Music streaming. Account at first open. |
+| `appsAdguard` | Filtert Werbung per DNS. Konto beim ersten Öffnen, Port 80 dort lassen. Danach die Adresse der Hardware im Router als DNS-Server eintragen. | Filters ads by DNS. Account at first open, keep port 80 there. Then enter the address of the hardware as DNS server in your router. |
+| `appsPihole` | Filtert Werbung per DNS. Startpasswort auf der Seite Dateien unter oarfish-apps/pihole/passwort.txt. Danach die Adresse der Hardware im Router als DNS-Server eintragen. | Filters ads by DNS. First password on the page Files at oarfish-apps/pihole/passwort.txt. Then enter the address of the hardware as DNS server in your router. |
 | `hostErr.app_folder_unusable` | Der Speicherort ist nicht nutzbar. Prüfe das Laufwerk oder wähle einen anderen. | The place cannot be used. Check the drive or choose another. |
 | `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn Sie es erlauben. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
+| `hostErr.dns_app_exists` | Es läuft schon ein DNS-Filter. Entfernen Sie ihn zuerst. | A DNS filter is already set up. Remove it first. |
+| `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn du es erlaubst. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
 | `cntUseButton` | Docker verwenden | Use Docker |
 | `cntUseText` | Oarfish darf die Container von Docker ansehen, starten, stoppen und neu starten. Es installiert, ändert und entfernt an Docker nichts. | Oarfish may see, start, stop and restart the containers of Docker. It installs, changes and removes nothing of Docker. |
 | `cntUseConfirm` | Verwenden | Use |

@@ -70,13 +70,14 @@ const (
 	// An update (ADR 0023 B): the old version runs again, or neither does.
 	codeUpdateRolledBack code = "update_rolled_back"
 	codeUpdateFailed     code = "update_failed"
+	codeDNSExists        code = "dns_app_exists"
 )
 
 // containersRefusals are the refusals a worker may give for these operations.
 var containersRefusals = []code{codeEngineMissing, codeEngineOutput, codeEngineFailed, codeContainerGone, codeHostChanged}
 
 // deployRefusals are the further refusals of a deploy.
-var deployRefusals = []code{codeUpdateRolledBack, codeUpdateFailed, codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeHardwareSmall, codeAppSetup}
+var deployRefusals = []code{codeUpdateRolledBack, codeUpdateFailed, codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeHardwareSmall, codeAppSetup, codeDNSExists}
 
 // The closed lists of a choice; the worker holds the same ones and the
 // templates themselves. The apps are those of the app list (ADR 0023).

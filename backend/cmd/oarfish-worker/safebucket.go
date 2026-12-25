@@ -192,7 +192,7 @@ func (h packageHost) deployWithPart(ctx context.Context, c deployChoice, on depl
 		h.privateFile(folder+"/app.env", safebucketEnv(c, k), on.uid, on.gid) != nil {
 		return refusalFolder
 	}
-	for _, args := range [][]string{partArgs(c, folder), deployArgs(c, folder)} {
+	for _, args := range [][]string{partArgs(c, folder), deployArgs(c, folder, "")} {
 		if _, code, err := h.run(ctx, podmanTool, args); err != nil || code != 0 {
 			return h.undo(ctx, c.Template, refusalEngineFailed)
 		}

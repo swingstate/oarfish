@@ -360,3 +360,36 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 - **Engine state.** Podman has no service that runs all the time; "inactive" is normal and is no longer shown for the engine Oarfish installed. A failed one still is.
 - **Docker** is not measured.
 - **Checked.** Go and jsdom tests with fake programs; the three Podman commands by hand as an unprivileged user with Podman 4.9 on x86-64 (a created, not running container). **Not checked:** a running app, the unit, both cards, the page on a device.
+
+## Amendment A17 (G10.3): Navidrome, Audiobookshelf, Jellyfin
+
+- **Templates.** The official images by the digest of their multi-architecture index: Navidrome 0.66.0 (port 4533 inside, 256 MB), Audiobookshelf (port 80, 512 MB), Jellyfin 12.4 (port 8096, 1536 MB). No new broker operation; they are entries of the app list (ADR 0023 A).
+- **Folders.** Settings and databases, and apart from them the media: `music`; `audiobooks` and `podcasts`; `media`. Media are put there with the page Dateien.
+- **Minimum memory.** A template may name the memory the hardware needs in all; `deploy` refuses with `hardware_too_small`. Jellyfin asks for 1800 MiB of MemTotal, so that hardware sold with 2 GB passes and a Zero 2 W does not.
+- **Device test (class D, worker with the unit properties).** Raspberry Pi Zero 2 W with Pi OS (memory limits switched on for the test, podman 5.4.2) and Raspberry Pi 5 with Ubuntu 26.04 (podman 5.7.0), on the system card: add, the page answers, remove, add again with the folders of before. Jellyfin on the Zero is refused with `hardware_too_small` before any download. Not the service or the page of Oarfish, and no drive.
+
+| App | Memory in use, Zero / Pi 5 | Image | First start with download, Zero / Pi 5 |
+|---|---|---|---|
+| Navidrome | 15 / 15 MB | 240 MB | 57 / 11 s |
+| Audiobookshelf | 71 / 90 MB | 435 MB | 87 / 24 s |
+| Jellyfin | refused / 150 to 180 MB | 866 MB | refused / 51 s |
+
+## Amendment A18 (G10.3): AdGuard Home and Pi-hole
+
+- **In the app list** the special needs are words of `requires` (`port-53`, `adguard-web`, `pihole-setup`); what they do is fixed in the worker. An older Oarfish shows these two apps as needing a newer one.
+- **Current rule** (C8): ports below 1024 are refused by the kernel, and a deploy changes no setting of the system. **New rule** (owner decision, D-C159): the port limit below.
+- **AdGuard Home's page** stays on port 80 inside (`--web-addr`), the default of its first setup. A person who picks another port there reaches it again after a restart of the app.
+- **Folders.** A folder of an app may belong to an id of the engine user's subordinate range, because Pi-hole gives its folder to its own user.
+- **Pi-hole's password file** has mode 0600 and belongs to the engine's user. The password is in no answer, state or journal of Oarfish; the engine's own container log holds it too.
+- **Templates.** The official images by the digest of their multi-architecture index, 256 MB each, the page on the chosen port, port 53 (TCP and UDP). Only one of the two is set up at a time (`dns_app_exists`).
+- **Port 53.** While a DNS app is set up, `net.ipv4.ip_unprivileged_port_start` is 53 (`/etc/sysctl.d/60-oarfish-dns.conf`); removing the app puts the earlier value back and removes the file. This lets every user without rights listen on ports from 53 on for that time.
+- **Beside the hardware's own resolver.** Where only a loopback address holds port 53 (systemd-resolved), the app is bound to the address of the home network, and that resolver keeps working. When this address changes, the app has to be removed and added again.
+- **Start of the hardware.** With a bound address the engine's start of the apps can run before the network has it. A drop-in (`/etc/systemd/user/podman-restart.service.d/60-oarfish-dns.conf`) makes it try again every 10 s; it goes with the app.
+- **First password.** Pi-hole makes one itself; it is written to `passwort.txt` in the app's folder. AdGuard Home asks for an account in its own first setup.
+- **Restart.** The device test found that "podman restart" left apps with published ports stopped (A15).
+- **Device test** (same setup as in A17). Both boards: the limit goes to 53 and back, DNS answers another computer over UDP and TCP, the query log shows that computer's address, the second DNS app is refused, the app comes back after a start of the hardware, Pi-hole's `passwort.txt` logs in. AdGuard Home was tested with a configuration without an account in place of its first setup. No router was changed.
+
+| App | Memory in use, Zero / Pi 5 | Image | First start with download, Zero / Pi 5 |
+|---|---|---|---|
+| AdGuard Home | 49 / 48 MB | 78 MB | 18 / 5 s |
+| Pi-hole | 5 / 10 MB | 118 MB | 32 / 10 s |

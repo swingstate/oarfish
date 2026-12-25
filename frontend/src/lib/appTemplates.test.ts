@@ -23,7 +23,7 @@ it('says the same as the app list and the worker about images, memory and ports'
         {
           images: [a.image.split('@')[0], ...(second ? [part[1]] : [])],
           memoryMiB: a.memory_mb + (second ? Number(part[2]) : 0),
-          ports: [...new Set((a.extra_ports ?? []).map((p) => p.port))],
+          ports: [...new Set([...(a.requires?.includes('port-53') ? [53] : []), ...(a.extra_ports ?? []).map((p) => p.port)])],
           data: (a.folders ?? []).length > 0,
         },
       ];

@@ -285,8 +285,11 @@ func parsePodman(out []byte) ([]containerRow, error) {
 		}
 		if t := c.Labels[templateLabel]; containerTemplates[t].image != "" {
 			row.Template = t
-			if len(c.Ports) > 0 && c.Ports[0].HostPort >= firstPort && c.Ports[0].HostPort <= lastPort {
-				row.Port = c.Ports[0].HostPort
+			for _, p := range c.Ports {
+				if p.HostPort >= firstPort && p.HostPort <= lastPort {
+					row.Port = p.HostPort
+					break
+				}
 			}
 		}
 		row.part = c.Labels[partLabel]

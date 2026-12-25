@@ -123,3 +123,26 @@ func TestRecoverAfterPowerCut(t *testing.T) {
 		}
 	}
 }
+
+// An entry with a command of its own keeps it behind the image.
+func TestStartVersionWithCommand(t *testing.T) {
+	tpl := containerTemplates["uptime-kuma"]
+	saved := tpl
+	tpl.args = []string{"--flag", "value"}
+	containerTemplates["uptime-kuma"] = tpl
+	t.Cleanup(func() { containerTemplates["uptime-kuma"] = saved })
+	var run []string
+	h := packageHost{run: func(_ context.Context, _ string, args []string) ([]byte, int, error) {
+		if args[0] == "run" {
+			run = args
+		}
+		return nil, 0, nil
+	}}
+	image := "docker.io/louislam/uptime-kuma@sha256:" + strings.Repeat("1", 64)
+	if !h.startVersion(context.Background(), "uptime-kuma", updateRecord{Port: 8081, LogMB: 5}, image) {
+		t.Fatal("not started")
+	}
+	if n := len(run); n < 3 || !slices.Equal(run[n-3:], []string{image, "--flag", "value"}) {
+		t.Errorf("%v", run)
+	}
+}

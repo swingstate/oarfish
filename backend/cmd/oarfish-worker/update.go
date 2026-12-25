@@ -280,8 +280,18 @@ func (h packageHost) startVersion(ctx context.Context, app string, r updateRecor
 			return false
 		}
 	}
-	args := deployArgs(deployChoice{Template: app, Port: r.Port, LogMB: r.LogMB}, r.Folder)
-	args[len(args)-1] = image
+	t := containerTemplates[app]
+	// Port 53 is looked at here: until now the old container held it.
+	dnsBind := ""
+	if t.dns {
+		var free bool
+		if dnsBind, free = h.dnsBind(h.lanAddress()); !free {
+			return false
+		}
+	}
+	args := deployArgs(deployChoice{Template: app, Port: r.Port, LogMB: r.LogMB}, r.Folder, dnsBind)
+	// The image stands before the command that replaces its own.
+	args[len(args)-1-len(t.args)] = image
 	return h.podman(ctx, args...)
 }
 
