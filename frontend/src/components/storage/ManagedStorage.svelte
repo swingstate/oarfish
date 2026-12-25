@@ -152,17 +152,25 @@
   // ---- what the page shows ----
   const by = (place: string) => list.drives.filter((d) => placeOfDrive(d) === place);
   const arrays = $derived(list.arrays.filter((a) => !a.system));
+  // An array that does not run holds nothing one can use: it stands with what is not available.
+  const started = $derived(arrays.filter((a) => a.active));
+  const stopped = $derived(arrays.filter((a) => !a.active));
   const membersOf = (a: DriveArray) => list.drives.filter((d) => d.state === 'array' && (d.array === a.name || a.members.includes(d.name)));
   const singles = $derived(by('active').filter((d) => !arrays.some((a) => membersOf(a).includes(d))));
   const free = $derived(usable(list));
   const system = $derived(by('system'));
-  const off = $derived(by('off'));
+  const off = $derived(by('off').filter((d) => !stopped.some((a) => membersOf(a).includes(d))));
+  const membersIn = (some: DriveArray[]) => some.reduce((n, a) => n + membersOf(a).length, 0);
+  const offCount = $derived(membersIn(stopped) + off.length);
+  const hasOff = $derived(stopped.length > 0 || off.length > 0);
   const healthOf = (d: Drive) => health?.find((h) => h.name === d.name);
 
   // What can hold data: the mounted file systems. The two drives of a RAID 1 count once.
-  const capacity = $derived(snapshot.storage.reduce((n, s) => n + s.total_bytes, 0));
-  const used = $derived(snapshot.storage.reduce((n, s) => n + s.used_bytes, 0));
-  const activeArrays = $derived(arrays.filter((a) => a.active).length);
+  // A file system can stay mounted after its array stopped; it does not count.
+  const usableSystems = $derived(snapshot.storage.filter((s) => !stopped.some((a) => a.name === s.disk)));
+  const capacity = $derived(usableSystems.reduce((n, s) => n + s.total_bytes, 0));
+  const used = $derived(usableSystems.reduce((n, s) => n + s.used_bytes, 0));
+  const activeArrays = $derived(started.length);
   const warnings = $derived((health ?? []).filter((h) => h.warning).length);
   const smart = $derived(!healthRead ? '…' : !health || health.length === 0 ? t.drvSmartNone : warnings === 0 ? t.drvSmartAll : warnings === 1 ? t.drvSmartOne : fmt('drvSmartMany', { count: warnings }));
   /** A drive that only the system's program can ask is there. */
@@ -219,6 +227,15 @@
   </DriveRow>
 {/snippet}
 
+{#snippet groupOf(a: DriveArray, use = a.active ? useOfDisk(a.name, snapshot) : null)}
+  <div class="group">
+    <ArrayBlock array={a} live={liveArray(a.name, snapshot)} {use}>
+      {#snippet actions()}<button type="button" onclick={() => (tab = 'arrays')}>{t.drvManageArray}</button>{/snippet}
+    </ArrayBlock>
+    {#if membersOf(a).length > 0}<ul>{#each membersOf(a) as d (d.name)}{@render rowOf(d, use)}{/each}</ul>{/if}
+  </div>
+{/snippet}
+
 {#snippet newArray()}
   {#if free.length >= 2 || (arrays.length > 0 && list.raid === 'missing')}
     {#if list.raid === 'ready'}
@@ -255,22 +272,14 @@
         {#if smartWanted}<button type="button" class="link" disabled={running !== ''} onclick={() => (ask = { kind: 'tool', tool: 'smart' })} data-testid="install-smart">{t.drvSmartInstall}</button>{/if}
       </Card>
     </div>
-    <div class="cols">
+    <div class="cols" class:one={!hasOff}>
       <Card id="active" title={t.drvActive} {stale} data-testid="active">
-        {#snippet aside()}{@render count(arrays.reduce((n, a) => n + membersOf(a).length, 0) + singles.length)}{/snippet}
-        {#each arrays as a (a.name)}
-          {@const use = useOfDisk(a.name, snapshot)}
-          <div class="group">
-            <ArrayBlock array={a} live={liveArray(a.name, snapshot)} {use}>
-              {#snippet actions()}<button type="button" onclick={() => (tab = 'arrays')}>{t.drvManageArray}</button>{/snippet}
-            </ArrayBlock>
-            <ul>{#each membersOf(a) as d (d.name)}{@render rowOf(d, use)}{/each}</ul>
-          </div>
-        {/each}
+        {#snippet aside()}{@render count(membersIn(started) + singles.length)}{/snippet}
+        {#each started as a (a.name)}{@render groupOf(a)}{/each}
         {#if singles.length > 0}
-          {#if arrays.length > 0}<p class="sub">{t.drvSingles}</p>{/if}
+          {#if started.length > 0}<p class="sub">{t.drvSingles}</p>{/if}
           <ul>{#each singles as d (d.name)}{@render rowOf(d)}{/each}</ul>
-        {:else if arrays.length === 0}
+        {:else if started.length === 0}
           <p class="sub">{t.drvActiveNone}</p>
         {/if}
       </Card>
@@ -283,16 +292,15 @@
         {/if}
         {#if free.length >= 2 && list.raid === 'unsupported'}<p class="sub" data-testid="no-raid">{t.drvRaidUnsupported}</p>{/if}
       </Card>
-    </div>
-    <div class="cols even" class:one={off.length === 0}>
       <Card id="system" title={t.drvSystem} {stale} data-testid="system">
         {#snippet aside()}{@render count(system.length)}{/snippet}
         <ul>{#each system as d (d.name)}{@render rowOf(d)}{/each}</ul>
       </Card>
-      {#if off.length > 0}
+      {#if hasOff}
         <Card id="off" title={t.drvOff} data-testid="off">
-          {#snippet aside()}{@render count(off.length)}{/snippet}
-          <ul>{#each off as d (d.name)}{@render rowOf(d, null)}{/each}</ul>
+          {#snippet aside()}{@render count(offCount)}{/snippet}
+          {#each stopped as a (a.name)}{@render groupOf(a)}{/each}
+          {#if off.length > 0}<ul>{#each off as d (d.name)}{@render rowOf(d, null)}{/each}</ul>{/if}
         </Card>
       {/if}
     </div>
@@ -422,6 +430,7 @@
     padding-top: var(--space-2);
     border-top: 1px solid var(--color-border);
   }
+  .group + ul,
   .group > ul {
     border-top: 1px solid var(--color-border);
   }
@@ -448,13 +457,15 @@
   }
   @media (min-width: 64rem) {
     .cols {
-      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-    }
-    .cols.even {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-rows: 1fr;
     }
+    /* Without "Nicht verfügbar" the card of the system takes its own row. */
     .cols.one {
-      grid-template-columns: minmax(0, 1fr);
+      grid-auto-rows: auto;
+    }
+    .cols.one > :global(:last-child) {
+      grid-column: 1 / -1;
     }
   }
   @media (forced-colors: active) {

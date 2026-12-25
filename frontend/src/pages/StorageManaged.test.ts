@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/sve
 import Storage from './Storage.svelte';
 import { adoptAdmin, clearAdmin } from '../lib/adminState.svelte';
 import { arrayState, driveLine, fsChoices, proposeName, sizeText, validName, type Drive, type DriveList, type Health } from '../lib/drives';
-import { arrayUse, degraded, drive, emptyDrives, goodHealth, health, liveMirror, mirrored, mountedStick, overview, stickUse, storageServer, volume, withStick } from '../lib/drives.fixtures';
+import { arrayUse, degraded, drive, emptyDrives, goodHealth, health, liveMirror, lost, mirrored, mountedStick, overview, stickUse, storageServer, volume, withStick } from '../lib/drives.fixtures';
 import { FakeEventSource } from '../lib/eventsource.fake';
 import { installFakes, metricsWith, snapshotAt, textOf } from '../lib/harness.fake';
 import { de, en, fmt, t } from '../lib/i18n';
@@ -166,6 +166,20 @@ describe('the managed page', () => {
     expect(actions()).toEqual([t.drvUnmount, t.drvCheck, `${t.drvReformat} …`, `${t.drvDissolve} …`]);
     // A resync runs: nothing to check now.
     expect((screen.getByTestId('check-md127') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('an array that does not run stands with what is not available and counts nowhere', async () => {
+    await open(storageServer(lost, lost, 'success', []), (m) => {
+      m.storage = [...m.storage, arrayUse];
+      m.arrays = [liveMirror()];
+    });
+    expect(textOf('active')).toBe(`${t.drvActive} 0 ${t.drvActiveNone}`);
+    expect(textOf('off')).toContain(`${t.drvOff} 2`);
+    expect(textOf('off')).toContain(t.drvArrayOff);
+    expect(textOf('off')).not.toContain('GiB belegt');
+    expect(textOf('tile-arrays')).toContain(t.drvArraysNone);
+    const others = metricsWith(() => {}).storage.reduce((n, x) => n + x.total_bytes, 0);
+    expect(textOf('tile-capacity')).toContain(sizeText(others));
   });
 
   it('a missing member: the state, the replacement, dissolving', async () => {

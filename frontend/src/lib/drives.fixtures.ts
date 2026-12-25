@@ -66,6 +66,12 @@ export const degraded: DriveList = {
   drives: [card, inArray(nvme0), { ...nvme1, state: 'empty' }, drive({ id: id('9'), name: 'sdb', kind: 'usb', model: '', size: 0, state: 'failed', reason: 'no_medium', link: '' })],
   arrays: [{ ...mirror, degraded: 1, members: ['nvme0n1'] }],
 };
+/** Both drives stopped answering: the array does not run, its file system is still mounted. */
+export const lost: DriveList = {
+  ...base,
+  drives: [card, ...[nvme0, nvme1].map((d) => ({ ...d, model: '', size: 0, link: '', state: 'failed', reason: 'no_medium' }) as Drive)],
+  arrays: [{ ...mirror, active: false, members: [], volume: null }],
+};
 export const mountedStick: DriveList = {
   ...base,
   drives: [card, { ...stick, state: 'mounted', volumes: [volume({ label: 'FOTOS', mount: '/mnt/fotos', managed: true })] }],
