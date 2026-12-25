@@ -1,13 +1,14 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 import { foldersValid, insideValid, portsValid, suggestName } from '../../../lib/ownContainer';
-import type { PluginEntry } from '../../../lib/plugins.svelte';
+import { forgetPlugins, type PluginEntry } from '../../../lib/plugins.svelte';
 import PluginContainers from './PluginContainers.svelte';
 
 vi.mock('../../../lib/admin.svelte', () => ({ withAdmin: (run: () => Promise<unknown>) => run() }));
 
 afterEach(() => {
   cleanup();
+  forgetPlugins();
   vi.unstubAllGlobals();
 });
 

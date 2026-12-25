@@ -67,6 +67,10 @@ type ContainerSize struct {
 	DataKiB *int64 `json:"data_kib,omitempty"`
 	// Folder: where the app keeps its data.
 	Folder string `json:"folder,omitempty"`
+	// ImageKiB and Version: the image alone, and the version it says it has,
+	// which is foreign text.
+	ImageKiB int64  `json:"image_kib,omitempty"`
+	Version  string `json:"version,omitempty"`
 	// PreviousKiB: the kept version before the last update.
 	PreviousKiB *int64 `json:"previous_kib,omitempty"`
 }
@@ -224,7 +228,7 @@ func (c *Client) ContainerSizes(ctx context.Context, cid string) ([]ContainerSiz
 	var l []ContainerSize
 	if json.Unmarshal(raw, &l) != nil || l == nil || len(l) > maxContainerRows ||
 		slices.ContainsFunc(l, func(s ContainerSize) bool {
-			return !ValidContainerID(s.ID) || s.AppKiB < 0 || s.DataKiB != nil && *s.DataKiB < 0 || s.PreviousKiB != nil && *s.PreviousKiB < 0 ||
+			return !ValidContainerID(s.ID) || s.AppKiB < 0 || s.DataKiB != nil && *s.DataKiB < 0 || s.PreviousKiB != nil && *s.PreviousKiB < 0 || s.ImageKiB < 0 ||
 				s.Folder != "" && !reAppFolder.MatchString(s.Folder)
 		}) {
 		return nil, CodeInternal

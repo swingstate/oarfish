@@ -214,6 +214,9 @@ type containerSize struct {
 	AppKiB  int64  `json:"app_kib"`
 	DataKiB *int64 `json:"data_kib,omitempty"`
 	Folder  string `json:"folder,omitempty"`
+	// ImageKiB and Version: the image alone, and the version it says it has.
+	ImageKiB int64  `json:"image_kib,omitempty"`
+	Version  string `json:"version,omitempty"`
 	// PreviousKiB: the kept version before the last update.
 	PreviousKiB *int64 `json:"previous_kib,omitempty"`
 }
@@ -227,7 +230,7 @@ func validSizes(l *[]containerSize) bool {
 	}
 	bad := func(n int64) bool { return n < 0 || n > 1<<42 }
 	return !slices.ContainsFunc(*l, func(s containerSize) bool {
-		return !reContainerID.MatchString(s.ID) || bad(s.AppKiB) || s.DataKiB != nil && bad(*s.DataKiB) || s.PreviousKiB != nil && bad(*s.PreviousKiB) ||
+		return !reContainerID.MatchString(s.ID) || bad(s.AppKiB) || s.DataKiB != nil && bad(*s.DataKiB) || s.PreviousKiB != nil && bad(*s.PreviousKiB) || bad(s.ImageKiB) || len(s.Version) > 4*40 ||
 			s.Folder != "" && !reAppFolder.MatchString(s.Folder)
 	})
 }

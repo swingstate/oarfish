@@ -44,7 +44,6 @@
     ...(row.port ? [{ label: t.appsAddress, value: address(row.port, row.template), mono: true }] : []),
     ...(app && !app.data ? [{ label: t.appsPlace, value: t.appsDataNone }] : []),
     ...(measured && keepsData ? [{ label: t.appsPlace, value: size?.folder ?? null, placeholder: waiting, mono: true, testid: 'apps-folder' }] : []),
-    ...(measured ? [{ label: t.appsDetailApp, value: bytes(size?.app_kib), placeholder: waiting, mono: true }] : []),
     ...(measured && keepsData ? [{ label: t.appsDetailData, value: bytes(size?.data_kib), placeholder: waiting, mono: true }] : []),
     ...(app ? [{ label: t.appsMemory, value: fmt('appsMemoryMost', { n: app.memoryMiB }) }] : []),
   ]);
@@ -59,12 +58,21 @@
       ];
     }),
   );
+  // What was measured of the image: the version its maker wrote into it.
+  const facts = $derived<KeyValueItem[]>(
+    measured
+      ? [
+          { label: t.appsVersion, value: size?.version || null, placeholder: waiting ?? t.appsVersionNone, mono: true },
+          { label: t.appsImageSize, value: bytes(size?.image_kib ?? size?.app_kib), placeholder: waiting, mono: true },
+        ]
+      : [],
+  );
 </script>
 
 <Dialog {id} title={app?.name ?? row.own ?? (row.name || row.id.slice(0, 12))} {onclose} medium>
   {#if about.length > 0}<KeyValueList lined items={about} />{/if}
   <h3 class="overline">{t.appsImageHeading}</h3>
-  <KeyValueList lined items={images} />
+  <KeyValueList lined items={[...images, ...facts]} />
   {#if row.previous}
     <h3 class="overline">{t.appsPrevious}</h3>
     <KeyValueList lined items={[{ label: t.appsPreviousSize, value: before && fmt('appsPreviousMost', { size: before }), placeholder: waiting, mono: true }]} />
