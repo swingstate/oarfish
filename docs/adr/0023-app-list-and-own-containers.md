@@ -292,6 +292,8 @@ Differences from section B: the record holds the choices and the two digests, no
 
 Checked with tests and, for the engine's behaviour only, on both test cards (index with a sign-in file, literal values of an env file, listening ports in `/proc`). **Page.** "Eigener Container" is the last choice of "App hinzufügen" and has the same three steps: the image, what it gets, the plan as an overview. A folder that exists is chosen from a list. The list of apps marks the container "Nicht geprüft"; "Aktualisieren" looks for a new version of its tag. The settings tab has the card "Registry-Anmeldungen".
 
-**Run on hardware.** The worker with the unit properties of its classes and a state folder of its own ran on the Ubuntu card (Podman 5.7.0): listing folders, refusals of a registry, a wrong sign-in, plan, create, an update to another version with its data kept, and the way back from a version that ends at once. Neither the journal, the request files nor the short-lived files held a value or a token afterwards.
+**Run on hardware.** The worker with the unit properties of its classes and a state folder of its own ran on both cards, Ubuntu (Podman 5.7.0) and Raspberry Pi OS (Podman 5.4.2, with the memory controller switched on in the boot line): listing folders, refusals of a registry, a wrong sign-in, plan, create, an update to another version with its data kept, and the way back from a version that ends at once. Neither the journal, the request files nor the short-lived files held a value or a token afterwards.
 
-Not tested yet: the start after a reboot, the card with Raspberry Pi OS, a private image with a sign-in, and the whole way through broker and page, which needs the signed component set.
+The containers ran again after a reboot of the Ubuntu card; on the Raspberry Pi OS card this was checked by restarting `podman-restart.service`, not by a second reboot.
+
+Not tested yet: a private image with a sign-in, and the whole way through broker and page, which needs the signed component set.

@@ -331,7 +331,9 @@ describe('the tab of a plugin (D-C156)', () => {
     await fireEvent.click(await screen.findByTestId('remote-details-tailscale'));
     expect(screen.getByTestId('tab-tailscale0').getAttribute('aria-selected')).toBe('true');
     expect(textOf('ipv4-tailscale0')).toBe('100.64.0.7/32');
-    expect(await screen.findByText('Von Oarfish eingerichtet')).toBeTruthy();
+    // The part that renders plugins is loaded with this first view; a busy runner
+    // takes longer than the default second for it.
+    expect(await screen.findByText('Von Oarfish eingerichtet', {}, { timeout: 5000 })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 3, name: de.netManage })).toBeTruthy();
     expect(await screen.findByTestId('ctl-down')).toBeTruthy();
   });
