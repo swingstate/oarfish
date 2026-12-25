@@ -8,7 +8,7 @@ import (
 const appsLine = `{"v":1,"op":"apps.list_accept","correlation_id":"` + testCID + `"}` + "\n"
 
 func appsResult(refusal string) string {
-	return `{"v":1,"correlation_id":"` + testCID + `","op":"apps.list_accept","class":"apps-list","code":"success","catalogue_version":25,"worker_version":"worker-25","refusal":"` + refusal + `"}` + "\n"
+	return `{"v":1,"correlation_id":"` + testCID + `","op":"apps.list_accept","class":"apps-list","code":"success","catalogue_version":26,"worker_version":"worker-26","refusal":"` + refusal + `"}` + "\n"
 }
 
 // appsRig answers apps.list_accept with a worker that reports refusal.

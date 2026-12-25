@@ -23,7 +23,8 @@ import (
 // step is start, stop or restart, or use: the confirmed use of a Docker that
 // was there before Oarfish, or deploy: a new app from a template, answered
 // with the operation GET /api/v1/plugins/operation follows, or remove: an app
-// Oarfish set up, or place: where the data of new apps goes. The core asks, the broker decides again. Every POST
+// Oarfish set up, or update: the version of the app list for such an app, followed
+// like deploy, or place: where the data of new apps goes. The core asks, the broker decides again. Every POST
 // needs the administration mode and is audited. The plugin takes no part.
 
 const containersTimeout = 60 * time.Second
@@ -36,6 +37,7 @@ type Containers interface {
 	ContainerUse(ctx context.Context, preflight, grant, cid string) brokerclient.Code
 	ContainerDeploy(ctx context.Context, choice brokerclient.Deploy, grant, cid string) brokerclient.Code
 	ContainerRemove(ctx context.Context, id, grant, cid string) brokerclient.Code
+	ContainerUpdate(ctx context.Context, id, grant, cid string) brokerclient.Code
 }
 
 // The limits of a new app while there is no setting for them (ADR 0019 A1).
@@ -146,7 +148,7 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 }
 
 var containerActions = map[string]audit.Action{"start": audit.ContainerStarted, "stop": audit.ContainerStopped, "restart": audit.ContainerRestarted,
-	"use": audit.HostUseConfirmed, "deploy": audit.ContainerDeployed, "remove": audit.ContainerRemoved,
+	"use": audit.HostUseConfirmed, "deploy": audit.ContainerDeployed, "remove": audit.ContainerRemoved, "update": audit.ContainerUpdated,
 	"place": audit.ContainerPlaceSet, "limits": audit.ContainerLimitsSet}
 
 func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *auth.Session) {
@@ -205,7 +207,7 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 			validLimits(body.LogMB, body.MinFreeGB)
 	default:
 		valid = valid && body.Preflight == "" && brokerclient.ValidContainerID(body.Container)
-		if body.Step == "remove" {
+		if body.Step == "remove" || body.Step == "update" {
 			valid = valid && body.Engine == host.RefPodman
 		}
 	}
@@ -232,7 +234,7 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		a.cfg.audit.Record(e)
 	}
 	needed := "container.control"
-	if deploy || placing || limiting || body.Step == "remove" {
+	if deploy || placing || limiting || body.Step == "remove" || body.Step == "update" {
 		needed = "container.deploy"
 	}
 	grant, open := a.cfg.admin.Grant(s)
@@ -291,7 +293,13 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	case deploy:
 		if code = src.ContainerDeploy(ctx, choice, grant, cid); code == brokerclient.CodeAccepted {
 			// Recorded when it ends.
-			go a.followDeploy(s.Username, body.ID, cid)
+			go a.followDeploy(s.Username, body.ID, cid, audit.ContainerDeployed)
+			writeJSON(w, http.StatusOK, packageResponse{SchemaVersion: PluginsSchemaVersion, Code: string(code), Operation: cid})
+			return
+		}
+	case body.Step == "update":
+		if code = src.ContainerUpdate(ctx, body.Container, grant, cid); code == brokerclient.CodeAccepted {
+			go a.followDeploy(s.Username, body.ID, cid, audit.ContainerUpdated)
 			writeJSON(w, http.StatusOK, packageResponse{SchemaVersion: PluginsSchemaVersion, Code: string(code), Operation: cid})
 			return
 		}
@@ -310,7 +318,7 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 
 // followDeploy asks for the end of a deploy and records it. It exists only
 // while the deploy runs, and ends with the service.
-func (a *pluginsAPI) followDeploy(user, plugin, cid string) {
+func (a *pluginsAPI) followDeploy(user, plugin, cid string, done audit.Action) {
 	poll := a.cfg.operationPoll
 	if poll <= 0 {
 		poll = operationPoll
@@ -321,7 +329,7 @@ func (a *pluginsAPI) followDeploy(user, plugin, cid string) {
 		}
 		e := audit.Event{User: user, Action: audit.ContainerFailed, Target: audit.PluginTarget(plugin), Result: audit.PackageResult(string(code)), CorrelationID: cid}
 		if code == brokerclient.CodeSuccess {
-			e.Action = audit.ContainerDeployed
+			e.Action = done
 		}
 		a.cfg.audit.Record(e)
 	}

@@ -122,6 +122,7 @@ var packagePhases = map[string][]string{
 	opEngineRemove:     {"checking", "removing", "verifying"},
 	opMemorySwitch:     {"checking", "writing", "verifying"},
 	opContainersDeploy: {"checking", "downloading", "starting"},
+	opContainersUpdate: {"checking", "downloading", "copying", "starting"},
 }
 
 // planPackage and packagePlan are what tailscale.plan answers.
@@ -203,7 +204,7 @@ func (b *broker) readOperation() (*packageOperation, error) {
 	}
 	m, err := strictMembers(data, []string{"op", "cid", "plugin", "code"})
 	var o packageOperation
-	if err != nil || len(m) != 4 || json.Unmarshal(data, &o) != nil || !isPackageOp(o.Op) && o.Op != opContainersDeploy || !validCorrelationID(o.CID) || !validPluginForm(o.Plugin) {
+	if err != nil || len(m) != 4 || json.Unmarshal(data, &o) != nil || !isPackageOp(o.Op) && o.Op != opContainersDeploy && o.Op != opContainersUpdate || !validCorrelationID(o.CID) || !validPluginForm(o.Plugin) {
 		return nil, errOperation
 	}
 	return &o, nil
@@ -219,7 +220,7 @@ func (b *broker) writeOperation(o packageOperation) error {
 
 // classOfOperation is the class that carries a followed operation.
 func classOfOperation(op string) string {
-	if op == opContainersDeploy {
+	if op == opContainersDeploy || op == opContainersUpdate {
 		return classContainersDeploy
 	}
 	return classPackages
@@ -293,7 +294,7 @@ func present(paths ...string) bool {
 // entry whose program is missing is dropped at the next read (dropGone). A
 // removal drops the entry when the program is gone.
 func (b *broker) applyPackage(o *packageOperation, end code) {
-	if isPlanOp(o.Op) || o.Op == opContainersDeploy {
+	if isPlanOp(o.Op) || o.Op == opContainersDeploy || o.Op == opContainersUpdate {
 		return
 	}
 	b.ledgerMu.Lock()

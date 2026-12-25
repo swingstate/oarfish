@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, type Snippet, untrack } from 'svelte';
+  import ActionRow from '../../ActionRow.svelte';
   import Badge from '../../Badge.svelte';
   import Card from '../../Card.svelte';
   import Notice from '../../Notice.svelte';
@@ -9,6 +10,7 @@
   import AppLimits from './AppLimits.svelte';
   import AppDetails from './AppDetails.svelte';
   import AppsUsage from './AppsUsage.svelte';
+  import { checkAppList, type AppListResult } from '../../../lib/appList';
   import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { appTemplate, appTemplates, knownTemplate, type TemplateId } from '../../../lib/appTemplates';
   import { withAdmin } from '../../../lib/admin.svelte';
@@ -22,6 +24,7 @@
     pluginErrorKey,
     sendContainerStep,
     setAppLimits,
+    updateApp,
     useDocker,
     type AppLimits as Limits,
     type Container,
@@ -57,6 +60,8 @@
   let adding = $state(false);
   let phase = $state<string | null>(null);
   let removing = $state<Container | null>(null);
+  // The app to update.
+  let updating = $state<Container | null>(null);
   // The choice of the place for app data is open again.
   let changing = $state(false);
   let alive = true;
@@ -65,6 +70,20 @@
     alive = false;
     clearTimeout(timer);
   });
+
+  // The search for a newer app list, on the settings tab.
+  let searching = $state(false);
+  let searched = $state<AppListResult | null>(null);
+  const searchedKeys = { current: 'appsListCurrent', missing: 'appsListMissing', refused: 'appsListRefused', later: 'appsListLater', unavailable: 'appsListUnavailable' } as const;
+  async function search(): Promise<void> {
+    searching = true;
+    searched = null;
+    const r = await checkAppList();
+    if (!alive) return;
+    searching = false;
+    searched = r;
+    if (r === 'current') void load();
+  }
 
   const engineName = (engine: string): string => (engine === 'docker' ? 'Docker' : 'Podman');
   // A code with no sentence of its own is named, so that it can be reported.
@@ -112,9 +131,10 @@
     u.port = String(port);
     return u.href;
   }
-  const phaseKeys: Record<string, 'appsPhaseChecking' | 'appsPhaseDownloading' | 'appsPhaseStarting'> = {
+  const phaseKeys: Record<string, 'appsPhaseChecking' | 'appsPhaseDownloading' | 'appsPhaseCopying' | 'appsPhaseStarting'> = {
     checking: 'appsPhaseChecking',
     downloading: 'appsPhaseDownloading',
+    copying: 'appsPhaseCopying',
     starting: 'appsPhaseStarting',
   };
 
@@ -161,6 +181,27 @@
     );
     busy = false;
     adding = false;
+    if (r === null || !alive) return;
+    if (!r.ok) {
+      error = deployError(r.code);
+      return;
+    }
+    phase = t.appsPhaseChecking;
+    schedule(r.value);
+  }
+
+  async function update(): Promise<void> {
+    if (!updating) return;
+    const row = updating;
+    chosen = row.template as TemplateId;
+    busy = true;
+    error = null;
+    const r = await withAdmin(
+      () => updateApp(plugin.id, row.id),
+      (x) => !x.ok && x.code === 'admin_required',
+    );
+    busy = false;
+    updating = null;
     if (r === null || !alive) return;
     if (!r.ok) {
       error = deployError(r.code);
@@ -324,6 +365,9 @@
                     <button type="button" disabled={busy} onclick={() => (asked = { engine, row, step })} data-testid="cnt-{step}">{t[stepKeys[step]]}</button>
                   {/each}
                   {#if row.template && list?.deploy}
+                    {#if row.update}
+                      <button type="button" disabled={busy || phase !== null} onclick={() => (updating = row)} data-testid="apps-update">{t.appsUpdate}</button>
+                    {/if}
                     <button type="button" disabled={busy} onclick={() => (removing = row)} data-testid="apps-remove">{t.appsRemove}</button>
                   {/if}
                 </span>
@@ -349,6 +393,13 @@
       onplace={() => (changing = true)}
     />
   {/if}
+  {#if list?.deploy}
+    <Card id="apps-updates" title={t.appsUpdates}>
+      <ActionRow title={t.appsList} text={searched ? t[searchedKeys[searched]] : t.appsListHint}>
+        <button type="button" disabled={searching} onclick={() => void search()} data-testid="apps-check">{t.appsListCheck}</button>
+      </ActionRow>
+    </Card>
+  {/if}
   {#if settings}
     <Card id="apps-engine" title={t.appsEngine} sub={t.appsEngineSub}>
       {@render settings()}
@@ -360,6 +411,16 @@
 {/if}
 {#if error}
   <Notice tone="critical" role="alert"><p>{error}</p></Notice>
+{/if}
+
+{#if updating}
+  <Dialog id="apps-update-{plugin.id}" title={t.appsUpdate} {busy} onclose={() => (updating = null)}>
+    <p>{fmt('appsUpdateText', { name: updating.name })}</p>
+    <div class="buttons">
+      <button type="button" class="primary" disabled={busy} onclick={() => void update()} data-testid="apps-update-confirm">{t.appsUpdate}</button>
+      <button type="button" disabled={busy} onclick={() => (updating = null)}>{t.plgCancel}</button>
+    </div>
+  </Dialog>
 {/if}
 
 {#if using !== null}

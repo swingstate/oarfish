@@ -31,6 +31,9 @@ type containerTemplate struct {
 	// part is a second container; minMemoryMB is the hardware an app needs.
 	part        *partTemplate
 	minMemoryMB int
+	// state are the folders an update copies first (settings, database).
+	state  []string
+	health applist.Health
 	// args replace the command of the image.
 	args []string
 	// dns: the app answers DNS on port 53 (appdns.go).
@@ -99,9 +102,12 @@ next:
 		if a.State != applist.Offered || a.Needs() != "" {
 			continue
 		}
-		t := containerTemplate{image: a.Image, port: a.Port, memoryMB: a.MemoryMB, env: a.Env, minMemoryMB: a.MinMemoryMB}
+		t := containerTemplate{image: a.Image, port: a.Port, memoryMB: a.MemoryMB, env: a.Env, minMemoryMB: a.MinMemoryMB, health: a.Health}
 		for _, f := range a.Folders {
 			t.folders = append(t.folders, appMount{f.Name, f.Inside})
+			if f.Kind == applist.KindState {
+				t.state = append(t.state, f.Name)
+			}
 		}
 		for _, p := range a.ExtraPorts {
 			x := extraPort{p.Port, p.Proto}
@@ -315,6 +321,7 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 		return refusalNoMemoryLimit
 	}
 	h.step("checking")
+	h.recoverUpdates(ctx)
 	rows, _, refusal := h.listContainers(ctx, engineRef)
 	if refusal != refusalNone {
 		return refusal
@@ -404,6 +411,8 @@ func (h packageHost) removeContainer(ctx context.Context, id string) string {
 	if _, code, err := h.run(ctx, podmanTool, []string{"rm", "--force", "--volumes", id}); err != nil || code != 0 {
 		return refusalEngineFailed
 	}
+	// A removed app has no way back; its data folder stays.
+	_ = os.Remove(h.recordPath(rows[i].Template))
 	if p := containerTemplates[rows[i].Template].part; p != nil {
 		name := "oarfish-" + rows[i].Template + "-" + p.name
 		if _, code, err := h.run(ctx, podmanTool, []string{"rm", "--force", "--volumes", name}); err != nil || code != 0 {

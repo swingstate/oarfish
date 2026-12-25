@@ -49,6 +49,7 @@ const (
 	opContainersUse     = "containers.engine_use"
 	opContainersDeploy  = "containers.deploy"
 	opContainersRemove  = "containers.remove"
+	opContainersUpdate  = "containers.update"
 
 	listDeadline = 15 * time.Second
 	stepDeadline = 45 * time.Second
@@ -58,7 +59,7 @@ const (
 
 // isContainersOp: the operations on the containers of an engine.
 func isContainersOp(op string) bool {
-	return op == opContainersList || op == opContainersSizes || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isLifecycleOp(op)
+	return op == opContainersList || op == opContainersSizes || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || op == opContainersUpdate || isLifecycleOp(op)
 }
 
 func isLifecycleOp(op string) bool {
@@ -85,7 +86,7 @@ func runContainers(h packageHost, req request, res *result) {
 	switch {
 	case isLifecycleOp(req.Op), req.Op == opContainersRemove, req.Op == opContainersSizes:
 		deadline = stepDeadline
-	case req.Op == opContainersDeploy:
+	case req.Op == opContainersDeploy, req.Op == opContainersUpdate:
 		deadline = deployDeadline
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), deadline)
@@ -110,6 +111,7 @@ func runContainers(h packageHost, req request, res *result) {
 		rows, more, refusal := h.listContainers(ctx, req.Engine)
 		if refusal == refusalNone && req.Engine != engineDocker {
 			h.addUsage(ctx, rows)
+			markUpdates(rows)
 		}
 		res.Refusal = &refusal
 		if refusal == refusalNone {
@@ -127,6 +129,10 @@ func runContainers(h packageHost, req request, res *result) {
 		return
 	case opContainersDeploy:
 		refusal := h.deploy(ctx, *req.Deploy, h.deployFacts(*req.Deploy))
+		res.Refusal = &refusal
+		return
+	case opContainersUpdate:
+		refusal := h.updateContainer(ctx, req.Container, h.deployFacts(deployChoice{}))
 		res.Refusal = &refusal
 		return
 	case opContainersRemove:
@@ -197,6 +203,8 @@ type containerRow struct {
 	Template string `json:"template,omitempty"`
 	// Port: where such a container is reached on the hardware.
 	Port int `json:"port,omitempty"`
+	// Update: the app list has another version of this app.
+	Update bool `json:"update,omitempty"`
 	// part: this container is the part of the template's app; not shown.
 	part string
 	// What a running container uses (ADR 0019 A14).
@@ -434,4 +442,12 @@ func (h packageHost) controlContainer(ctx context.Context, engine, step, id stri
 		}
 	}
 	return refusalNone
+}
+
+// markUpdates marks the apps for which the list in use has another version.
+func markUpdates(rows []containerRow) {
+	for i, r := range rows {
+		t, ok := containerTemplates[r.Template]
+		rows[i].Update = ok && !t.blocked && r.Name == "oarfish-"+r.Template && reImageRef.MatchString(r.Image) && r.Image != t.image
+	}
 }

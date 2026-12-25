@@ -371,6 +371,16 @@ func (s *Source) ContainerRemove(ctx context.Context, id, grant, cid string) bro
 	return code
 }
 
+// ContainerUpdate updates an app Oarfish set up; the broker decides.
+func (s *Source) ContainerUpdate(ctx context.Context, id, grant, cid string) brokerclient.Code {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return brokerclient.CodeUnavailable
+	}
+	code := s.cfg.Containers.ContainerUpdate(ctx, id, grant, cid)
+	s.forget()
+	return code
+}
+
 // ContainerUse records the confirmed use of a Docker that was there before.
 func (s *Source) ContainerUse(ctx context.Context, preflight, grant, cid string) brokerclient.Code {
 	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {

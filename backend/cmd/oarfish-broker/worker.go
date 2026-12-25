@@ -639,7 +639,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys, limit = append(slices.Clone(refusalKeys), "containers"), maxContainerList
 	case opContainersSizes:
 		keys, limit = append(slices.Clone(refusalKeys), "sizes"), maxContainerList
-	case opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove:
+	case opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate:
 		keys = refusalKeys
 	case opStorageUnmount, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall, opStorageArrayCheck, opStorageArrayCheckStop:
 		keys = refusalKeys
@@ -822,7 +822,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	if isContainersOp(op) {
 		var s *string
 		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(containersRefusals, code(*s)) &&
-			!(op == opContainersDeploy && slices.Contains(deployRefusals, code(*s))) {
+			!((op == opContainersDeploy || op == opContainersUpdate) && slices.Contains(deployRefusals, code(*s))) {
 			return workerResult{}, errResult
 		}
 		r.Refusal = *s

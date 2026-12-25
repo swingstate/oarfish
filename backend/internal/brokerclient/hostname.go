@@ -102,12 +102,15 @@ func (c *Client) hostnameExchange(ctx context.Context, b []byte) (Code, int) {
 // decodeHostnameAnswer is the strict decoder: exactly v (the literal 1), code
 // (a word of HostnameCodes) and retry_after_s (a whole number of at least 1,
 // with rate_limited and only then). The answer never carries a name.
-func decodeHostnameAnswer(raw []byte) (Code, int) {
+func decodeHostnameAnswer(raw []byte) (Code, int) { return decodeShortAnswer(raw, hostnameCodeSet) }
+
+// decodeShortAnswer reads an answer of exactly v, code and retry_after_s.
+func decodeShortAnswer(raw []byte, codes map[Code]bool) (Code, int) {
 	m, ok := strictMembers(raw, []string{"v", "code", "retry_after_s"})
 	if !ok || string(m["v"]) != "1" {
 		return CodeInternal, 0
 	}
-	got, ok := codeIn(m, hostnameCodeSet)
+	got, ok := codeIn(m, codes)
 	if !ok {
 		return CodeInternal, 0
 	}
