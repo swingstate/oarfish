@@ -251,3 +251,9 @@ Run on both test cards (Raspberry Pi OS 13 with Podman 5.4.2, Ubuntu 26.04 with 
 **Texts of the engine for fixed codes (AP4).** Matched on parts of the engine's error text, which is never shown or logged: `no image found in image index for architecture` (wrong architecture), `manifest unknown` (tag not found), `requested access to the resource is denied` (not found or private; Docker Hub does not tell the two apart), `authentication required` and `invalid username/password` (sign-in), `dial tcp` (registry not reachable), `tls: failed to verify certificate` (certificate or clock). An unreachable registry is retried three times before the engine gives up. The limit of Docker Hub was not provoked.
 
 **Still open:** one reboot per card (start after a reboot, drive missing after a reboot).
+
+## A2. The root side of the list is built (AP2, catalogue 24)
+
+`apps.list_accept` takes no argument (proof: session; at most 3 a minute). The worker of the class `apps-list` reads `apps.json` and `apps.json.sig` from `/var/cache/oarfish/update/apps/`, without following a link, and verifies them with a key of the scope `apps` of the key list the update helper stored (`internal/keystore` reads that store and nothing writes it). An accepted list lies in `/var/lib/oarfish-broker/apps/`; the stored copy is verified again at every use, so a revoked key ends it. Refusals: `app_list_missing`, `_invalid`, `_signature`, `_old`, `_conflict`. The containers classes take their templates from the list in use; an app that a newer list withdraws, or that needs more than this program, is not set up any more and can still be removed.
+
+Not built yet: the service does not download a list or call the operation, the page does not offer it, and an app that only a newer list names cannot be chosen, because the broker checks ids against the carried list.

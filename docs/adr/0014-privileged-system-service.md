@@ -1110,6 +1110,55 @@ The class `containers-sizes` ([ADR 0019](0019-containers-plugin.md) A16) is the 
 containers-sizes
 ```
 
+The class `apps-list` ([ADR 0023](0023-app-list-and-own-containers.md) A2, `apps.list_accept`) reads the downloaded app list and writes the accepted one below the broker's state directory: no network, no capability, nothing executed but the worker.
+
+```worker-argv apps-list
+--unit=oarfish-op-apps-list.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=yes
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ReadWritePaths=/var/lib/oarfish-broker/apps
+--property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=64M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+apps-list
+```
+
 The class `containers-root` ([ADR 0019](0019-containers-plugin.md) A6) is as strict as `tailscale`: no network but the local socket of Docker, no capabilities.
 
 ```worker-argv containers-root

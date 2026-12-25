@@ -137,6 +137,9 @@ var workerTable = []workerClass{
 	{name: classContainersDeploy, runtimeMax: "900", memoryMax: "512M", containers: true},
 	{name: classAccounts, runtimeMax: "60", accounts: true, memoryMax: "64M"},
 	{name: classAccountKeys, runtimeMax: "60", accounts: true, memoryMax: "64M"},
+	// apps-list reads the downloaded list and writes the accepted one (ADR 0023
+	// A3). No network and no capability.
+	{name: classAppsList, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, write: stateDir + "/" + appsDir, memoryMax: "64M"},
 	{name: classContainersRoot, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, exec: dockerProgram, memoryMax: "256M"},
 	// backup reads what only root can read and encrypts it for the service
 	// (ADR 0022 B-4). The data passes on the socket only.
@@ -620,7 +623,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge, opEngineInstall, opEngineRemove, opMemorySwitch,
 		opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscaleShieldsDown, opTailscaleShieldsUp,
 		opFilesList, opFilesView, opFilesRead, opHostnameSet, opHostnameRevert,
-		opSharesAdd, opSharesRemove, opSharesMount, opSharesUnmount:
+		opSharesAdd, opSharesRemove, opSharesMount, opSharesUnmount, opAppsListAccept:
 		keys = refusalKeys
 	case opFilesRoots:
 		keys = rootsResultKeys
@@ -760,6 +763,13 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	if isHostnameOp(op) {
 		var s *string
 		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(hostnameRefusals, code(*s)) {
+			return workerResult{}, errResult
+		}
+		r.Refusal = *s
+	}
+	if op == opAppsListAccept {
+		var s *string
+		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(appListRefusals, code(*s)) {
 			return workerResult{}, errResult
 		}
 		r.Refusal = *s
@@ -953,7 +963,9 @@ func (b *broker) ensureWorkerDirs() error {
 		path string
 		mode os.FileMode
 		gid  uint32
-	}{{b.requestsDir(), requestsDirMode, b.o.rootGID}, {b.resultsDir(), resultsDirMode, serviceGID}} {
+	}{{b.requestsDir(), requestsDirMode, b.o.rootGID}, {b.resultsDir(), resultsDirMode, serviceGID},
+		// The accepted app list (ADR 0023): a missing path would fail its unit.
+		{filepath.Join(b.o.stateDir, appsDir), requestsDirMode, b.o.rootGID}} {
 		if _, err := os.Lstat(d.path); errors.Is(err, os.ErrNotExist) {
 			if err := os.Mkdir(d.path, 0o700); err != nil {
 				return errWorkerDirs
@@ -1262,7 +1274,7 @@ func (b *broker) awaitResult(req request, class workerClass, unit string) answer
 // there is none that counts.
 func (b *broker) awaitWorker(req request, class workerClass, unit string) (res workerResult, refusal code) {
 	wait := b.o.probeWait
-	if isControlOp(req.Op) || isHostnameOp(req.Op) || isStorageOp(req.Op) || isContainersOp(req.Op) || isShareOp(req.Op) || isAccountOp(req.Op) {
+	if isControlOp(req.Op) || isHostnameOp(req.Op) || isStorageOp(req.Op) || isContainersOp(req.Op) || isShareOp(req.Op) || isAccountOp(req.Op) || req.Op == opAppsListAccept {
 		wait = b.o.controlWait
 	}
 	deadline := time.Now().Add(wait)
