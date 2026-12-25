@@ -90,107 +90,145 @@
   const nameOf = (row: Container): string => row.name || row.id.slice(0, 12);
 </script>
 
-<div class="tiles">
-  <Card id="apps-use-cpu" title={t.cpuHeading} tile>
-    <p class="big num">{formatPercent(total.cpu) ?? '–'}</p>
-    <p class="secondary">{t.appsUseAll}</p>
-  </Card>
-  <Card id="apps-use-memory" title={t.memHeading} tile>
-    <p class="big num">{bytes(total.memory)}</p>
-    <p class="secondary">{usage?.memory_total_bytes ? fmt('ofTotal', { total: bytes(usage.memory_total_bytes) }) : t.appsUseAll}</p>
-  </Card>
-  <Card id="apps-use-disk" title={t.appsDisk} tile>
-    <p class="big num" data-testid="apps-disk-total">{diskText(total.disk)}</p>
-    <p class="secondary">{t.appsUseAll}</p>
-  </Card>
-</div>
+{#snippet meter(name: string, what: string, value: number | null)}
+  <Meter {value} label="{name}: {what}" level={level(value)} />
+{/snippet}
 
 <Card id="apps-use" title={t.appsUse}>
   {#if apps.length === 0}
     <p class="secondary">{t.appsUseNone}</p>
   {:else}
-    <ul>
-      {#each apps as a (a.row.id)}
-        {@const used = share(a.memory, a.limit)}
-        <li data-testid="apps-use-row">
-          <div class="app">
-            <span class="name">{nameOf(a.row)}</span>
-            <Badge tone={a.running ? 'success' : 'warning'}>{a.running ? t.cntRunning : t.cntStopped}</Badge>
-          </div>
-          <div class="value">
-            <span class="secondary">{t.cpuHeading}</span>
-            <strong class="num">{formatPercent(a.cpu) ?? '–'}</strong>
-            <Meter value={a.cpu} label="{nameOf(a.row)}: {t.cpuHeading}" level={level(a.cpu)} />
-          </div>
-          <div class="value">
-            <span class="secondary">{t.memHeading}</span>
-            <span><strong class="num">{bytes(a.memory)}</strong>{#if a.limit !== null}<span class="secondary">{' '}{fmt('ofTotal', { total: bytes(a.limit) })}</span>{/if}</span>
-            <Meter value={used} label="{nameOf(a.row)}: {t.memHeading}" level={level(used)} />
-          </div>
-          <div class="value">
-            <span class="secondary">{t.appsDisk}</span>
-            <strong class="num">{diskText(a.disk)}</strong>
-            {#if a.data !== null}<span class="secondary num">{fmt('appsDiskParts', { app: bytes(a.app), data: bytes(a.data) })}</span>{/if}
-          </div>
-        </li>
-      {/each}
-    </ul>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col"><span class="visually-hidden">{t.appsTotal}</span></th>
+          <th scope="col">{t.cpuHeading}</th>
+          <th scope="col">{t.memHeading}</th>
+          <th scope="col">{t.appsDisk}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {#each apps as a (a.row.id)}
+          {@const used = share(a.memory, a.limit)}
+          <tr data-testid="apps-use-row">
+            <th scope="row">
+              <span class="app">
+                <span class="name">{nameOf(a.row)}</span>
+                {#if !a.running}<Badge tone="warning">{t.cntStopped}</Badge>{/if}
+              </span>
+            </th>
+            <td>
+              <span class="label">{t.cpuHeading}</span>
+              <span class="value">
+                <strong class="num">{formatPercent(a.cpu) ?? '–'}</strong>
+                {#if a.running}{@render meter(nameOf(a.row), t.cpuHeading, a.cpu)}{/if}
+              </span>
+            </td>
+            <td>
+              <span class="label">{t.memHeading}</span>
+              <span class="value">
+                <span><strong class="num">{bytes(a.memory)}</strong>{#if a.limit !== null}<span class="secondary more">{' '}{fmt('ofTotal', { total: bytes(a.limit) })}</span>{/if}</span>
+                {#if a.running}{@render meter(nameOf(a.row), t.memHeading, used)}{/if}
+              </span>
+            </td>
+            <td>
+              <span class="label">{t.appsDisk}</span>
+              <strong class="num">{diskText(a.disk)}</strong>
+              {#if a.data !== null}<span class="secondary num more">{fmt('appsDiskParts', { data: bytes(a.data) })}</span>{/if}
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th scope="row">{t.appsUseAll}</th>
+          <td><span class="label">{t.cpuHeading}</span><strong class="num">{formatPercent(total.cpu) ?? '–'}</strong></td>
+          <td>
+            <span class="label">{t.memHeading}</span>
+            <strong class="num">{bytes(total.memory)}</strong>
+            {#if usage?.memory_total_bytes}<span class="secondary more">{fmt('ofTotal', { total: bytes(usage.memory_total_bytes) })}</span>{/if}
+          </td>
+          <td><span class="label">{t.appsDisk}</span><strong class="num" data-testid="apps-disk-total">{diskText(total.disk)}</strong></td>
+        </tr>
+      </tfoot>
+    </table>
   {/if}
   {#if docker}<p class="secondary">{t.appsUseDocker}</p>{/if}
 </Card>
 
 <style>
-  .tiles {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-    gap: var(--grid-gap);
-  }
-
-  .big {
-    font-size: var(--text-xl);
-    font-weight: var(--weight-bold);
-  }
-
   p {
     margin: 0;
   }
 
-  ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+  table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
   }
 
-  li {
-    display: grid;
-    grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr));
-    gap: var(--space-2) var(--space-6);
-    padding: var(--space-3) 0;
+  th,
+  td {
+    padding: var(--space-1) var(--space-6) var(--space-1) 0;
+    text-align: start;
+    vertical-align: middle;
   }
 
-  li + li {
+  th:last-child,
+  td:last-child {
+    padding-inline-end: 0;
+  }
+
+  thead th {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+  }
+
+  thead th:nth-child(1) {
+    width: 24%;
+  }
+
+  thead th:nth-child(2) {
+    width: 18%;
+  }
+
+  tbody tr,
+  tfoot tr {
+    height: 2.125rem;
     border-top: 1px solid var(--color-border);
+  }
+
+  tbody th,
+  tfoot th {
+    font-weight: var(--weight-semibold);
   }
 
   .app {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    align-self: center;
-    gap: var(--space-1) var(--space-2);
+    gap: var(--space-2);
     min-width: 0;
   }
 
   .name {
-    font-weight: var(--weight-semibold);
     overflow-wrap: anywhere;
   }
 
+  /* The number and its bar in one line. */
   .value {
     display: grid;
-    align-content: start;
-    gap: var(--space-1);
-    min-width: 0;
+    grid-template-columns: minmax(3rem, max-content) minmax(2.5rem, 1fr);
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  td:nth-child(3) .value {
+    grid-template-columns: 11.5rem minmax(2.5rem, 1fr);
+  }
+
+  .label {
+    display: none;
   }
 
   .secondary {
@@ -198,14 +236,57 @@
     font-size: var(--text-sm);
   }
 
-  @media (max-width: 48rem) {
-    li {
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
-      gap: var(--space-3) var(--space-4);
+  @media (max-width: 64rem) {
+    .more {
+      display: none;
     }
 
-    .app {
+    td:nth-child(3) .value {
+      grid-template-columns: 5.5rem minmax(2.5rem, 1fr);
+    }
+  }
+
+  /* A phone: the name above its three values. */
+  @media (max-width: 40rem) {
+    table,
+    tbody,
+    tfoot {
+      display: block;
+    }
+
+    thead {
+      display: none;
+    }
+
+    tbody tr,
+    tfoot tr {
+      display: grid;
+      grid-template-columns: 1fr 1.4fr 1.2fr;
+      gap: 0 var(--space-3);
+      height: auto;
+      padding: var(--space-2) 0;
+    }
+
+    th,
+    td {
+      padding: 0;
+    }
+
+    tbody th,
+    tfoot th {
       grid-column: 1 / -1;
+    }
+
+    .label {
+      display: block;
+      color: var(--color-text-secondary);
+      font-size: var(--text-xs);
+    }
+
+    .value,
+    td:nth-child(3) .value {
+      grid-template-columns: 1fr;
+      gap: var(--space-1);
     }
   }
 </style>

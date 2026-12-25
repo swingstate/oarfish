@@ -34,7 +34,7 @@ test('an app with a second container counts both', async () => {
   expect(text).toContain('5 %');
   expect(text).toContain('150,0 MiB');
   expect(text).toContain('768,0 MiB');
-  expect(text).toContain('App 2,0 MiB · Daten 1,0 MiB');
+  expect(text).toContain('davon Daten 1,0 MiB');
 });
 
 test('what cannot be measured is a dash, and a stopped app says so', async () => {
