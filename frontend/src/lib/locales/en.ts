@@ -507,6 +507,8 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   drvStepReplaceIfAgain: 'If the error returns, replace the drive.',
   drvLog: 'Show log ({count})',
   drvLogLabel: 'System log',
+  drvAlertFold: 'Details',
+  drvAlertClose: 'Close this alert',
   drvArrayUse: '{used} of {total} used · {percent}',
   drvUsed: 'Used',
   drvFreeSpace: 'Free',

@@ -22,7 +22,7 @@
     type Health,
     type Volume,
   } from '../../lib/drives';
-  import { driveProblems } from '../../lib/driveFaults';
+  import { driveProblems, readViews, saveViews, viewOf, withView, type Problem, type View } from '../../lib/driveFaults';
   import { formatPercent } from '../../lib/format';
   import { fmt, has, msg, t } from '../../lib/i18n';
   import type { Snapshot } from '../../lib/metrics';
@@ -163,6 +163,17 @@
 
   // ---- what the page shows ----
   const problems = $derived(driveProblems(list, snapshot));
+  let views = $state.raw(readViews());
+  function setView(p: Problem, view: View): void {
+    views = withView(views, problems, p, view);
+    saveViews(views);
+  }
+  // A failure that is over is forgotten, so that the next one is shown in full.
+  $effect(() => {
+    if (problems.length === 0) untrack(() => {
+      if (Object.keys(views).length > 0) saveViews((views = {}));
+    });
+  });
   const by = (place: string) => list.drives.filter((d) => placeOfDrive(d) === place);
   const arrays = $derived(list.arrays.filter((a) => !a.system));
   const membersOf = (a: DriveArray) => list.drives.filter((d) => d.state === 'array' && (d.array === a.name || a.members.includes(d.name)));
@@ -243,7 +254,7 @@
 {/snippet}
 
 {#each problems as p (p.id)}
-  <DriveAlert problem={p} disabled={running !== ''} onreplace={() => p.replace && (ask = { kind: 'replace', array: p.replace })} />
+  <DriveAlert problem={p} view={viewOf(views, p)} onview={(v) => setView(p, v)} disabled={running !== ''} onreplace={() => p.replace && (ask = { kind: 'replace', array: p.replace })} />
 {/each}
 
 <div class="bar">

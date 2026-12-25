@@ -91,5 +91,45 @@ function driveProblem(d: Drive, log: DriveFault[]): Problem | null {
   return null;
 }
 
+// ---- folded and closed alerts ----------------------------------------------
+// How a person left an alert, kept in this browser. It belongs to this very
+// failure: a later one of the same drive is shown in full again.
+
+export type View = 'open' | 'folded' | 'closed';
+const viewsKey = 'oarfish.driveAlerts';
+
+const failureOf = (p: Problem): string => [p.id, p.title, p.log[0]?.at ?? ''].join('|');
+
+export function readViews(): Record<string, View> {
+  try {
+    const v = JSON.parse(localStorage.getItem(viewsKey) ?? '{}') as unknown;
+    if (typeof v !== 'object' || v === null) return {};
+    return Object.fromEntries(Object.entries(v).filter((e): e is [string, View] => e[1] === 'folded' || e[1] === 'closed'));
+  } catch {
+    return {};
+  }
+}
+
+export const viewOf = (views: Record<string, View>, p: Problem): View => views[failureOf(p)] ?? 'open';
+
+/** The views after one change; those of failures that are over are dropped. */
+export function withView(views: Record<string, View>, problems: Problem[], p: Problem, view: View): Record<string, View> {
+  const next: Record<string, View> = {};
+  for (const x of problems) {
+    const v = x.id === p.id ? view : viewOf(views, x);
+    if (v !== 'open') next[failureOf(x)] = v;
+  }
+  return next;
+}
+
+export function saveViews(views: Record<string, View>): void {
+  try {
+    if (Object.keys(views).length === 0) localStorage.removeItem(viewsKey);
+    else localStorage.setItem(viewsKey, JSON.stringify(views));
+  } catch {
+    // Not kept: the alert is open again on the next visit.
+  }
+}
+
 /** The lines as they are shown and copied. */
 export const logText = (log: DriveFault[]): string => log.map((f) => `${faultTime(f.at)}  ${f.text}`).join('\n');

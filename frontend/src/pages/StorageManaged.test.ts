@@ -333,6 +333,41 @@ describe('a failing drive (ADR 0018 A4)', () => {
     expect(screen.queryByTestId('problem-nvme0n1')).toBeNull();
   });
 
+  it('can be folded and closed; a line stays, and the next failure is shown in full', async () => {
+    const live = (m: MetricsResponse) => (m.arrays = [liveMirror({ state: 'broken', degraded: 1 })]);
+    await open(storageServer(broken, broken, 'success', []), live);
+    const fold = screen.getByTestId('problem-fold');
+    expect(fold.getAttribute('aria-expanded')).toBe('true');
+    await fireEvent.click(fold);
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText(t.drvStepKeep)).toBeNull();
+    expect(textOf('problem-md127')).toContain(fmt('drvBrokenTitle', { name: 'daten' }));
+    await click('problem-close');
+    expect(screen.queryByTestId('problem-md127')).toBeNull();
+    expect(textOf('hidden-md127')).toContain(fmt('drvBrokenTitle', { name: 'daten' }));
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe(t.skShow));
+
+    // Kept for the next visit.
+    cleanup();
+    await open(storageServer(broken, broken, 'success', []), live);
+    expect(screen.queryByTestId('problem-md127')).toBeNull();
+    // A later failure of the same array is another one.
+    cleanup();
+    const later = { ...broken, faults: broken.faults!.map((f) => ({ ...f, at: f.at + 3600 })) };
+    await open(storageServer(later, later, 'success', []), live);
+    expect(screen.getByText(t.drvStepKeep)).toBeTruthy();
+
+    cleanup();
+    await open(storageServer(broken, broken, 'success', []), live);
+    await fireEvent.click(within(screen.getByTestId('hidden-md127')).getByRole('button'));
+    expect(screen.getByText(t.drvStepKeep)).toBeTruthy();
+    // Nothing wrong any more: nothing is kept.
+    await click('problem-close');
+    cleanup();
+    await open(storageServer(mirrored));
+    await vi.waitFor(() => expect(localStorage.getItem('oarfish.driveAlerts')).toBeNull());
+  });
+
   it('a missing drive can be replaced from the alert', async () => {
     await open(storageServer(degraded), (m) => (m.arrays = [liveMirror({ degraded: 1 })]));
     expect(textOf('problem-md127')).toContain(t.drvMissingText);

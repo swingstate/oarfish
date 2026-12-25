@@ -519,6 +519,8 @@ export const deUi = {
   drvStepReplaceIfAgain: 'Kommt der Fehler wieder, ersetzen Sie das Laufwerk.',
   drvLog: 'Log anzeigen ({count})',
   drvLogLabel: 'Log des Systems',
+  drvAlertFold: 'Einzelheiten',
+  drvAlertClose: 'Hinweis schließen',
   drvArrayUse: '{used} von {total} belegt · {percent}',
   drvUsed: 'Belegt',
   drvFreeSpace: 'Frei',

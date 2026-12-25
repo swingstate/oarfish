@@ -625,7 +625,7 @@ Tests: `pages/Device.test.ts`.
 `components/storage/ManagedStorage.svelte` on the page Speicher, when `GET /api/v1/storage` answers with drives ([ADR 0018](adr/0018-storage-management.md) ST-8; ORB-STO-005, -006, -008 to -012). An older root side gets one line and the read-only page above; a failed read gets a line with "Erneut versuchen".
 
 - **Tabs** "Übersicht" and "Arrays" (`role="tablist"`, arrow keys), and "Neu laden", which also asks the drives for their health again.
-- **A failing drive** (`DriveAlert`, `lib/driveFaults.ts`, ADR 0018 A4): a box above the tabs with what is wrong, "Das ist zu tun" in numbered steps, "Laufwerk ersetzen" only when an array that still works misses one, and "Log anzeigen" with the kernel's lines and a copy button. Several problems give several boxes; the drives of an array are told of with it.
+- **A failing drive** (`DriveAlert`, `lib/driveFaults.ts`, ADR 0018 A4): a box above the tabs with what is wrong, "Das ist zu tun" in numbered steps, "Laufwerk ersetzen" only when an array that still works misses one, and "Log anzeigen" with the kernel's lines and a copy button. Several problems give several boxes; the drives of an array are told of with it. A box can be folded to its title and closed to one line with "Anzeigen", which stays while the problem does; this is kept in the browser (`localStorage`, key `oarfish.driveAlerts`) for this one failure, and a later one is shown in full again.
 - **Four tiles:** Nutzbarer Platz (the sizes of the mounted file systems, so the drives of a RAID 1 count once and a drive without a mounted file system does not count), Belegt, Arrays, SMART ("Alle gesund", "1 auffällig", "Keine Werte").
 - **Cards:** "Aktive Laufwerke" (each array with its members, then single mounted drives), "Verfügbar" (one button per drive: "Einhängen" when it has a file system, else "Formatieren"; "Neues Array" from two drives on, or "RAID-Unterstützung installieren"), "System & Boot" (lock, only "Details") and "Nicht verfügbar" (only when there is one). "Weitere Einhängepunkte" stands below, closed.
 - **Row** (`DriveRow`): kernel name, state as one word, one line with kind, size, content, temperature and SMART; at the right the bar with percent when mounted; the menu "…" (`RowMenu`: arrow keys, Escape). A mounted volume below `/mnt` links to Files.
@@ -1264,6 +1264,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `drvStepReplaceIfAgain` | Kommt der Fehler wieder, ersetzen Sie das Laufwerk. | If the error returns, replace the drive. |
 | `drvLog` | Log anzeigen ({count}) | Show log ({count}) |
 | `drvLogLabel` | Log des Systems | System log |
+| `drvAlertFold` | Einzelheiten | Details |
+| `drvAlertClose` | Hinweis schließen | Close this alert |
 | `drvArrayUse` | {used} von {total} belegt · {percent} | {used} of {total} used · {percent} |
 | `drvUsed` | Belegt | Used |
 | `drvFreeSpace` | Frei | Free |

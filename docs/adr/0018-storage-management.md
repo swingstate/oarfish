@@ -370,7 +370,7 @@ What it showed:
 **A4 (2026-12-25, owner's word: an alert on the page Speicher, with the details in a log view, plain, and clear about what to do).** On the Ubuntu card both NVMe drives of a mirror, behind one PCIe switch, stopped answering in the same moment. The page said "Nicht aktiv" and the alert "ein Laufwerk fehlt", which was wrong: nothing could be read.
 
 - **The kernel's lines.** `storage.drives` answers with `faults`: at most 40 lines of the kernel's log since the start of the system, each with its time, its kind (`down`, `lost`, `io`, `array`, `fs`) and its drive or array. They are read with `journalctl` like the last data check (A3), by the class `storage-read`, whose limits are as before. The worker matches fixed patterns, cleans and bounds the text and leaves the name of the hardware out. When many accesses failed, the causes are asked for alone, so that they are not pushed out. No line, no fault: nothing is derived from a missing journal.
-- **The alert on Speicher** stands above everything else: what is wrong, "Das ist zu tun" in numbered steps, and "Log anzeigen", closed at first, with a copy button.
+- **The alert on Speicher** stands above everything else: what is wrong, "Das ist zu tun" in numbered steps, and "Log anzeigen", closed at first, with a copy button. It can be folded and closed (owner's word, 2026-12-25); closed, one line stays while the problem does, so that a failed array is never without a sign.
 
 | Case | Found by | Tone |
 |---|---|---|
