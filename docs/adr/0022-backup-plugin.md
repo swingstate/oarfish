@@ -105,7 +105,7 @@ The same places say that the files on drives and shares are not included and tha
 ## Amendment A1 (BK1a): the worker of the class backup
 
 - **Imports.** The workers import the standard library only. The class `backup` adds the file format of this module (`internal/backup`) and argon2 with what it needs, the same third-party code the broker carries (ADR 0014 S3). This widens what a root program contains; the owner decided it on 2026-12-24.
-- **Input.** The class gets the connected socket of the service with `OpenFile=`, as the classes of Files do. The password and the parts of the service are read from it, never from the request file; the answer is one line with a code and a size, then the file. No result file.
+- **Input.** The class gets the connected socket of the service with `OpenFile=`, as the classes of Files do. The password and the parts of the service are read from it, never from the request file; the answer is one line with a code and a size, then the file. No result file. The service accepts only the main process of that unit, so the unit is one of those whose MainPID it may ask for.
 - **Catalogue** 22 adds `backup.create` (risk M, administration mode, at most 6 a minute).
 
 The vector of the class is kept in ADR 0014, where the test `TestWorkerArgvMatchesTheADR` reads it.

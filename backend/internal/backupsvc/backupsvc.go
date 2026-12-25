@@ -20,11 +20,14 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 )
 
+// Unit is the unit of the worker, whose MainPID names the one peer of the
+// socket.
+const Unit = "oarfish-op-backup.service"
+
 const (
 	// SocketDir holds the socket the worker is given (OpenFile=).
 	SocketDir  = "/run/oarfish/backup"
 	socketName = "stream.sock"
-	unit       = "oarfish-op-backup.service"
 
 	connectWait = 15 * time.Second
 	workWait    = 90 * time.Second
@@ -171,7 +174,7 @@ func (s *Service) accept(ln *net.UnixListener) (*net.UnixConn, error) {
 	uid, pid, err := s.cfg.Peer(conn)
 	if err == nil && uid == 0 {
 		var main int
-		if main, err = s.cfg.MainPID(unit); err == nil && main == pid {
+		if main, err = s.cfg.MainPID(Unit); err == nil && main == pid {
 			return conn, nil
 		}
 	}
