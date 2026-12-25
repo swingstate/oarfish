@@ -154,6 +154,7 @@ Closed set of the broker (`protocol.go`, `TestCodesMatchTheDocument`), 90 codes:
 - Storage (ADR 0018 ST-4, ST2): `drive_unknown`, `drive_changed`, `drive_system`, `drive_busy`, `drive_not_empty`, `drive_too_small`, `name_invalid`, `name_taken`, `filesystem_unsupported`, `volume_in_use`, `array_unsupported`, `array_too_small`, `storage_failed`
 - Network shares (ADR 0020): `share_host_not_allowed`, `share_unreachable`, `share_mount_failed`, `share_tool_missing`, `share_unknown`, `share_failed`
 - The user of the hardware (ADR 0021): `account_name_invalid`, `account_name_taken`, `account_user_unknown`, `account_linked`, `account_not_linked`, `account_create_failed`, `account_home_unsafe`, `account_key_invalid`, `account_key_weak`, `account_keys_changed`, `account_keys_full`, `account_key_unknown`, `account_ssh_unsupported`, `account_failed`, `password_required`
+- The app list (ADR 0023): `app_list_missing`, `app_list_invalid`, `app_list_signature`, `app_list_old`, `app_list_conflict`
 - Other: `internal`
 
 `internal` is also what a refusal by the policy for a non-core caller would answer (not reachable through the socket today), a failed `show`, an unreadable shape, an unusable verifier and a boot clock that cannot be read. `rate_limited` is the rate window of service operations and the password limiter. The client's own `unavailable` is not a broker code. A code of another kind of operation, or any unknown word, becomes `internal` in the client.

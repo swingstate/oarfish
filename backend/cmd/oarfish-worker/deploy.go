@@ -37,6 +37,8 @@ type containerTemplate struct {
 	dns bool
 	// secretAfter: the app prints its first password behind these words.
 	secretAfter string
+	// blocked: a newer list withdrew it; it is not set up any more.
+	blocked bool
 }
 
 type appMount struct{ sub, inside string }
@@ -301,6 +303,8 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 	}
 	t := containerTemplates[c.Template]
 	switch {
+	case t.blocked:
+		return refusalEngineFailed
 	case on.memoryMB < uint64(t.minMemoryMB):
 		return refusalSmall
 	case on.freeBytes < uint64(c.MinFreeGB)<<30:
