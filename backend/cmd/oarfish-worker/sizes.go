@@ -36,6 +36,8 @@ type containerSize struct {
 	DataKiB *int64 `json:"data_kib,omitempty"`
 	// Folder: where the app keeps its data, in the exact form of appFolders.
 	Folder string `json:"folder,omitempty"`
+	// PreviousKiB: the kept version before the last update, its image and copy.
+	PreviousKiB *int64 `json:"previous_kib,omitempty"`
 }
 
 // reAppFolder is a folder below an app's own folder, as appFolders makes it.
@@ -86,6 +88,9 @@ func (h packageHost) containerSizes(ctx context.Context) ([]containerSize, strin
 	for i := range sizes {
 		if sizes[i].Folder != "" {
 			sizes[i].DataKiB = h.dataSize(ctx, sizes[i].Folder)
+		}
+		if p := h.previousOf(rows[i]); p != nil {
+			sizes[i].PreviousKiB = h.previousSize(ctx, p)
 		}
 	}
 	return sizes, refusalNone

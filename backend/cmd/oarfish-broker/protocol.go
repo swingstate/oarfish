@@ -106,9 +106,11 @@ var opKeys = map[string][]string{
 	opContainersStop:    {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	opContainersRestart: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	// A template with the four values of a choice; a removal names a container.
-	opContainersDeploy: {"v", "op", "correlation_id", "grant", "plugin", "engine", "deploy"},
-	opContainersRemove: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
-	opContainersUpdate: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersDeploy:       {"v", "op", "correlation_id", "grant", "plugin", "engine", "deploy"},
+	opContainersRemove:       {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersUpdate:       {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersUpdateBack:   {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersUpdateForget: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	// Own containers (ADR 0023 D, E). What a person wrote, and a token, go to
 	// the worker on the socket of the service and are no member here.
 	opOwnFolders:     {"v", "op", "correlation_id", "grant", "plugin", "engine"},

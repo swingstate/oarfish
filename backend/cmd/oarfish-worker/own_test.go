@@ -562,3 +562,42 @@ func TestOwnFolders(t *testing.T) {
 		}
 	}
 }
+
+// After a good update the version before stays until a person goes back to it or
+// deletes it.
+func TestOwnPreviousVersion(t *testing.T) {
+	for _, op := range []string{opContainersUpdateBack, opContainersUpdateForget} {
+		r := newOwnRig(t)
+		r.made()
+		old, _ := r.readOwn("web")
+		r.index = strings.ReplaceAll(r.index, "eeee", "abab")
+		if got := r.update(); got != refusalNone {
+			t.Fatalf("%q %v", got, r.calls)
+		}
+		rows, _, _ := r.listContainers(context.Background(), engineRef)
+		if r.markPrevious(rows); len(rows) != 1 || !rows[0].Previous {
+			t.Fatalf("not marked: %+v", rows)
+		}
+		now, _ := r.readOwn("web")
+		r.calls = nil
+		if got := r.previousStep(context.Background(), op, strings.Repeat("a", 64), r.deployFacts(deployChoice{})); got != refusalNone {
+			t.Fatalf("%s: %q %v", op, got, r.calls)
+		}
+		stays, goes := old.Image, now.Image
+		if op == opContainersUpdateForget {
+			stays, goes = now.Image, old.Image
+		}
+		if rec, _ := r.readOwn("web"); rec == nil || rec.Image != stays || rec.Prev != nil || rec.Step != stepDone {
+			t.Errorf("%s: %+v", op, rec)
+		}
+		if !ran(r.calls, "image rm "+goes) || !ran(r.calls, rmTool+" -rf --one-file-system -- /srv/oarfish-apps/own-web/.before-update") ||
+			ran(r.calls, "run --detach") != (op == opContainersUpdateBack) {
+			t.Errorf("%s: %v", op, r.calls)
+		}
+		for _, c := range r.calls {
+			if strings.Contains(c, "Bilder") && (strings.Contains(c, cpTool) || strings.Contains(c, rmTool)) {
+				t.Errorf("an existing folder is touched: %s", c)
+			}
+		}
+	}
+}

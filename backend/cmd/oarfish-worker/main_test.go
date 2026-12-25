@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -59,7 +60,7 @@ func TestProbeWritesTheResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The same line is the golden text of the broker's test (decodeResult).
-	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":27,"worker_version":"worker-27"}` + "\n"
+	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":28,"worker_version":"worker-28"}` + "\n"
 	if string(got) != want {
 		t.Fatalf("result %q, want %q", got, want)
 	}
@@ -298,4 +299,13 @@ func FuzzReadRequest(f *testing.F) {
 			t.Fatalf("accepted %q without exactly four members", data)
 		}
 	})
+}
+
+// A class missing from the list would refuse every operation it carries.
+func TestEveryClassOfAnOperationIsKnown(t *testing.T) {
+	for op, class := range operations {
+		if !slices.Contains(classes, class) {
+			t.Errorf("%s: the class %s is not known", op, class)
+		}
+	}
 }

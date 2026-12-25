@@ -371,12 +371,13 @@ func (s *Source) ContainerRemove(ctx context.Context, id, grant, cid string) bro
 	return code
 }
 
-// ContainerUpdate updates an app Oarfish set up; the broker decides.
-func (s *Source) ContainerUpdate(ctx context.Context, id, grant, cid string) brokerclient.Code {
+// ContainerUpdate updates an app Oarfish set up, or takes a step on the version
+// before the update; the broker decides.
+func (s *Source) ContainerUpdate(ctx context.Context, step, id, grant, cid string) brokerclient.Code {
 	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
 		return brokerclient.CodeUnavailable
 	}
-	code := s.cfg.Containers.ContainerUpdate(ctx, id, grant, cid)
+	code := s.cfg.Containers.ContainerUpdate(ctx, step, id, grant, cid)
 	s.forget()
 	return code
 }

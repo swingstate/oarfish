@@ -57,8 +57,9 @@ type updateRecord struct {
 	Port   int    `json:"port"`
 	LogMB  int    `json:"log_mb"`
 	Folder string `json:"folder,omitempty"`
-	Old    string `json:"old_image"`
-	New    string `json:"new_image"`
+	// Old is empty in a record that is done and has no version to go back to.
+	Old string `json:"old_image"`
+	New string `json:"new_image"`
 }
 
 func (h packageHost) recordPath(app string) string {
@@ -101,7 +102,7 @@ func (h packageHost) readRecord(app string) (*updateRecord, error) {
 	}
 	m := reAppFolder.FindStringSubmatch(r.Folder + "/x")
 	if r.Step != stepCopying && r.Step != stepRunning && r.Step != stepDone || r.Port < firstPort || r.Port > lastPort ||
-		!slices.Contains(logSizesMB, r.LogMB) || !reImageRef.MatchString(r.Old) || !reImageRef.MatchString(r.New) ||
+		!slices.Contains(logSizesMB, r.LogMB) || !reImageRef.MatchString(r.Old) && (r.Old != "" || r.Step != stepDone) || !reImageRef.MatchString(r.New) ||
 		r.Folder != "" && (m == nil || m[1] != app) {
 		return nil, errors.New("the record of " + app + " is not valid")
 	}
@@ -134,25 +135,34 @@ func stateFolders(app string) []string {
 	return out
 }
 
-// updateContainer puts the version of the list in the place of the one that
-// runs. free and memory are checked as for a deploy.
-func (h packageHost) updateContainer(ctx context.Context, id string, on deployHost) string {
+// rowForUpdate finishes what an earlier update left open and answers the
+// container, when it is one Oarfish set up.
+func (h packageHost) rowForUpdate(ctx context.Context, id string) (containerRow, string) {
 	if !reContainerID.MatchString(id) {
-		return refusalContainerGone
+		return containerRow{}, refusalContainerGone
 	}
 	h.recoverUpdates(ctx)
 	rows, _, refusal := h.listContainers(ctx, engineRef)
 	if refusal != refusalNone {
-		return refusal
+		return containerRow{}, refusal
 	}
 	i := slices.IndexFunc(rows, func(r containerRow) bool { return r.ID == id })
-	if i >= 0 && rows[i].Own != "" {
-		return h.updateOwn(ctx, rows[i], on)
+	if i < 0 || rows[i].Own == "" && (rows[i].Template == "" || rows[i].Name != "oarfish-"+rows[i].Template) {
+		return containerRow{}, refusalContainerGone
 	}
-	if i < 0 || rows[i].Template == "" || rows[i].Name != "oarfish-"+rows[i].Template {
-		return refusalContainerGone
+	return rows[i], refusalNone
+}
+
+// updateContainer puts the version of the list in the place of the one that
+// runs. free and memory are checked as for a deploy.
+func (h packageHost) updateContainer(ctx context.Context, id string, on deployHost) string {
+	row, refusal := h.rowForUpdate(ctx, id)
+	if refusal != refusalNone {
+		return refusal
 	}
-	row := rows[i]
+	if row.Own != "" {
+		return h.updateOwn(ctx, row, on)
+	}
 	app := row.Template
 	t, known := containerTemplates[app]
 	switch {
@@ -183,10 +193,15 @@ func (h packageHost) updateContainer(ctx context.Context, id string, on deployHo
 	if refusal := h.pull(ctx, t.image, on.uid, on.gid); refusal != refusalNone {
 		return refusal
 	}
-	// The copy of the update before this one gives way, then there must be
-	// room for the new one.
+	// The version before this one gives way, then there must be room for the
+	// new copy.
+	if p := h.previousOf(row); p != nil {
+		if refusal := h.forgetPrevious(ctx, app, p); refusal != refusalNone {
+			return refusal
+		}
+	}
 	if r.Folder != "" {
-		if !h.podman(ctx, "unshare", rmTool, "-rf", "--one-file-system", "--", r.Folder+"/"+copyFolder) {
+		if !h.dropCopy(ctx, r.Folder) {
 			return refusalFolder
 		}
 		if refusal := h.roomFor(ctx, r.Folder, stateFolders(app)); refusal != refusalNone {

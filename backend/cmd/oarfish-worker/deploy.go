@@ -409,7 +409,7 @@ func (h packageHost) removeContainer(ctx context.Context, id string) string {
 		if !h.podman(ctx, "rm", "--force", "--volumes", id) {
 			return refusalEngineFailed
 		}
-		h.forgetOwn(rows[i].Own)
+		h.dropRecord(ctx, rows[i])
 		return refusalNone
 	}
 	if i < 0 || rows[i].Template == "" || !strings.HasPrefix(rows[i].Name, "oarfish-") {
@@ -418,8 +418,7 @@ func (h packageHost) removeContainer(ctx context.Context, id string) string {
 	if _, code, err := h.run(ctx, podmanTool, []string{"rm", "--force", "--volumes", id}); err != nil || code != 0 {
 		return refusalEngineFailed
 	}
-	// A removed app has no way back; its data folder stays.
-	_ = os.Remove(h.recordPath(rows[i].Template))
+	h.dropRecord(ctx, rows[i])
 	if p := containerTemplates[rows[i].Template].part; p != nil {
 		name := "oarfish-" + rows[i].Template + "-" + p.name
 		if _, code, err := h.run(ctx, podmanTool, []string{"rm", "--force", "--volumes", name}); err != nil || code != 0 {

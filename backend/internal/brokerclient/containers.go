@@ -52,6 +52,8 @@ type Container struct {
 	CPUPercent int   `json:"cpu_percent,omitempty"`
 	// Update: the app list has another version of this app.
 	Update bool `json:"update,omitempty"`
+	// Previous: the version before the last update is kept.
+	Previous bool `json:"previous,omitempty"`
 	// PartID: the second container of an app.
 	PartID string `json:"part_id,omitempty"`
 }
@@ -65,6 +67,8 @@ type ContainerSize struct {
 	DataKiB *int64 `json:"data_kib,omitempty"`
 	// Folder: where the app keeps its data.
 	Folder string `json:"folder,omitempty"`
+	// PreviousKiB: the kept version before the last update.
+	PreviousKiB *int64 `json:"previous_kib,omitempty"`
 }
 
 // ContainerList is what the broker answers to containers.list.
@@ -82,7 +86,7 @@ type ContainerAPI interface {
 	ContainerUse(ctx context.Context, preflight, grant, cid string) Code
 	ContainerDeploy(ctx context.Context, choice Deploy, grant, cid string) Code
 	ContainerRemove(ctx context.Context, id, grant, cid string) Code
-	ContainerUpdate(ctx context.Context, id, grant, cid string) Code
+	ContainerUpdate(ctx context.Context, step, id, grant, cid string) Code
 }
 
 var _ ContainerAPI = (*Client)(nil)
@@ -174,10 +178,14 @@ func (c *Client) ContainerRemove(ctx context.Context, id, grant, cid string) Cod
 	}{head{protocolVersion, "containers.remove", cid}, grant, containersID, "podman", id})
 }
 
-// ContainerUpdate starts an update of an app to the version of the list. Like
-// a deploy, CodeAccepted means that it runs.
-func (c *Client) ContainerUpdate(ctx context.Context, id, grant, cid string) Code {
-	if !validCorrelationID(cid) || !ValidGrant(grant) || !ValidContainerID(id) {
+// updateOps are the update of an app to the version of the list, the way back
+// to the version before it, and deleting that version.
+var updateOps = map[string]string{"update": "containers.update", "update_back": "containers.update_back", "update_forget": "containers.update_forget"}
+
+// ContainerUpdate starts one of the steps of updateOps. Like a deploy,
+// CodeAccepted means that it runs.
+func (c *Client) ContainerUpdate(ctx context.Context, step, id, grant, cid string) Code {
+	if !validCorrelationID(cid) || !ValidGrant(grant) || !ValidContainerID(id) || updateOps[step] == "" {
 		return CodeInternal
 	}
 	return c.outcome(ctx, struct {
@@ -186,7 +194,7 @@ func (c *Client) ContainerUpdate(ctx context.Context, id, grant, cid string) Cod
 		Plugin    string `json:"plugin"`
 		Engine    string `json:"engine"`
 		Container string `json:"container"`
-	}{head{protocolVersion, "containers.update", cid}, grant, containersID, "podman", id})
+	}{head{protocolVersion, updateOps[step], cid}, grant, containersID, "podman", id})
 }
 
 // ContainerList asks for the containers of an engine.
@@ -216,7 +224,7 @@ func (c *Client) ContainerSizes(ctx context.Context, cid string) ([]ContainerSiz
 	var l []ContainerSize
 	if json.Unmarshal(raw, &l) != nil || l == nil || len(l) > maxContainerRows ||
 		slices.ContainsFunc(l, func(s ContainerSize) bool {
-			return !ValidContainerID(s.ID) || s.AppKiB < 0 || s.DataKiB != nil && *s.DataKiB < 0 ||
+			return !ValidContainerID(s.ID) || s.AppKiB < 0 || s.DataKiB != nil && *s.DataKiB < 0 || s.PreviousKiB != nil && *s.PreviousKiB < 0 ||
 				s.Folder != "" && !reAppFolder.MatchString(s.Folder)
 		}) {
 		return nil, CodeInternal

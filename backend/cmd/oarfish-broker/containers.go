@@ -31,6 +31,10 @@ const (
 	opContainersDeploy = "containers.deploy"
 	opContainersRemove = "containers.remove"
 	opContainersUpdate = "containers.update"
+	// Back to the version before the last update, and deleting that version
+	// (ADR 0023 B2).
+	opContainersUpdateBack   = "containers.update_back"
+	opContainersUpdateForget = "containers.update_forget"
 
 	opContainersUse = "containers.engine_use"
 
@@ -149,8 +153,13 @@ var rePlace = regexp.MustCompile(`^[a-z][a-z0-9]{0,10}$`)
 
 var reContainerID = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
+// isUpdateOp: an update and the two steps on the version before it.
+func isUpdateOp(op string) bool {
+	return op == opContainersUpdate || op == opContainersUpdateBack || op == opContainersUpdateForget
+}
+
 func isContainersOp(op string) bool {
-	return isOwnOp(op) || op == opContainersList || op == opContainersSizes || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || op == opContainersUpdate || isLifecycleOp(op)
+	return isOwnOp(op) || op == opContainersList || op == opContainersSizes || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isUpdateOp(op) || isLifecycleOp(op)
 }
 
 // containerEngines is the closed list of engines of the containers operations.
@@ -193,6 +202,8 @@ type containerRow struct {
 	CPUPercent int   `json:"cpu_percent,omitempty"`
 	// Update: the app list has another version of this app.
 	Update bool `json:"update,omitempty"`
+	// Previous: the version before the last update is kept.
+	Previous bool `json:"previous,omitempty"`
 	// PartID: the second container of an app.
 	PartID string `json:"part_id,omitempty"`
 }
@@ -203,6 +214,8 @@ type containerSize struct {
 	AppKiB  int64  `json:"app_kib"`
 	DataKiB *int64 `json:"data_kib,omitempty"`
 	Folder  string `json:"folder,omitempty"`
+	// PreviousKiB: the kept version before the last update.
+	PreviousKiB *int64 `json:"previous_kib,omitempty"`
 }
 
 // reAppFolder is the one form of an app's own folder.
@@ -214,7 +227,7 @@ func validSizes(l *[]containerSize) bool {
 	}
 	bad := func(n int64) bool { return n < 0 || n > 1<<42 }
 	return !slices.ContainsFunc(*l, func(s containerSize) bool {
-		return !reContainerID.MatchString(s.ID) || bad(s.AppKiB) || s.DataKiB != nil && bad(*s.DataKiB) ||
+		return !reContainerID.MatchString(s.ID) || bad(s.AppKiB) || s.DataKiB != nil && bad(*s.DataKiB) || s.PreviousKiB != nil && bad(*s.PreviousKiB) ||
 			s.Folder != "" && !reAppFolder.MatchString(s.Folder)
 	})
 }
@@ -234,7 +247,7 @@ func (l *containerList) valid() bool {
 		if !reContainerID.MatchString(r.ID) || !slices.Contains(containerStates, r.State) || len(r.Name) > 4*64 || len(r.Image) > 4*200 ||
 			r.Template != "" && !slices.Contains(deployTemplates, r.Template) || !r.validPort() || r.Own != "" && (r.Template != "" || !reOwnName.MatchString(r.Own)) ||
 			r.MemoryKiB < 0 || r.MemoryKiB > 1<<40 || r.CPUPercent < 0 || r.CPUPercent > 100*1024 ||
-			r.Update && r.Template == "" || r.PartID != "" && !reContainerID.MatchString(r.PartID) {
+			r.Update && r.Template == "" || r.Previous && r.Template == "" && r.Own == "" || r.PartID != "" && !reContainerID.MatchString(r.PartID) {
 			return false
 		}
 	}
@@ -264,11 +277,11 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	}
 	// A template goes into Podman only, and only from there is one removed;
 	// sizes are read of Podman only.
-	if (req.Op == opContainersDeploy || req.Op == opContainersRemove || req.Op == opContainersUpdate || req.Op == opContainersSizes || isOwnOp(req.Op)) && req.Engine != podmanRef {
+	if (req.Op == opContainersDeploy || req.Op == opContainersRemove || isUpdateOp(req.Op) || req.Op == opContainersSizes || isOwnOp(req.Op)) && req.Engine != podmanRef {
 		return answer{Code: codeBadRequest}
 	}
 	// changes: the operations that write the record and need a grant.
-	changes := isLifecycleOp(req.Op) || req.Op == opContainersUse || req.Op == opContainersDeploy || req.Op == opContainersRemove || req.Op == opContainersUpdate || isOwnOp(req.Op) && req.Op != opRegistryList
+	changes := isLifecycleOp(req.Op) || req.Op == opContainersUse || req.Op == opContainersDeploy || req.Op == opContainersRemove || isUpdateOp(req.Op) || isOwnOp(req.Op) && req.Op != opRegistryList
 	done := func(a answer) answer {
 		if changes {
 			b.recordWorker(req, target, a.Code)
@@ -281,7 +294,7 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	var proof func() code
 	if changes {
 		capability = capContainerControl
-		if req.Op == opContainersDeploy || req.Op == opContainersRemove || req.Op == opContainersUpdate {
+		if req.Op == opContainersDeploy || req.Op == opContainersRemove || isUpdateOp(req.Op) {
 			capability = capContainerDeploy
 		}
 		if own, ok := ownCapability[req.Op]; ok {
@@ -315,7 +328,7 @@ func (b *broker) containersOp(c Caller, req request) answer {
 		return done(answer{Code: code})
 	}
 	slot, most := req.Op+":"+req.Engine, containersPerMinute
-	if isLifecycleOp(req.Op) || req.Op == opContainersRemove || req.Op == opContainersUpdate {
+	if isLifecycleOp(req.Op) || req.Op == opContainersRemove || isUpdateOp(req.Op) {
 		slot, most = req.Op+":"+req.Container, stepsPerContainer
 	}
 	if ok, wait := b.takeNamedSlot(slot, most); !ok {
