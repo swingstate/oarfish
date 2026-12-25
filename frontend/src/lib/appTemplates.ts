@@ -1,6 +1,6 @@
 // What the page Apps says about the apps it can add. The images, the limits and
-// the ports are the worker's (backend/cmd/oarfish-worker/deploy.go, the only
-// place that decides them); appTemplates.test.ts keeps this copy equal.
+// the ports are those of the app list (release/apps/apps.json) and, for a second
+// container, the worker's (deploy.go); appTemplates.test.ts keeps this copy equal.
 export interface AppTemplate {
   name: string;
   /** The key of its sentence in the texts. */

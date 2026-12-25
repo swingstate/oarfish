@@ -2,20 +2,32 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { appTemplate, appTemplates, imageSource, type TemplateId } from './appTemplates';
 
-it('says the same as the worker about images, memory and ports', () => {
-  const source = readFileSync('../backend/cmd/oarfish-worker/deploy.go', 'utf8');
-  const table = source.slice(source.indexOf('var containerTemplates = '), source.indexOf('\n}\n', source.indexOf('var containerTemplates = ')));
-  const entries = table.split(/\n\t(?=")/).slice(1);
+interface ListedApp {
+  id: string;
+  image: string;
+  memory_mb: number;
+  folders?: unknown[];
+  extra_ports?: { port: number }[];
+  requires?: string[];
+}
+
+it('says the same as the app list and the worker about images, memory and ports', () => {
+  const { apps } = JSON.parse(readFileSync('../release/apps/apps.json', 'utf8')) as { apps: ListedApp[] };
+  // The only second container is the worker's own (partsByFeature).
+  const part = /FeatureSafebucket: \{name: "store", image: "([^@"]+)@sha256:[0-9a-f]{64}",\s*memoryMB: (\d+)/.exec(readFileSync('../backend/cmd/oarfish-worker/deploy.go', 'utf8'))!;
   const worker = Object.fromEntries(
-    entries.map((e) => [
-      /^"([a-z-]+)"/.exec(e)![1],
-      {
-        images: [...e.matchAll(/image:\s*"([^@"]+)@sha256:[0-9a-f]{64}"/g)].map((m) => m[1]),
-        memoryMiB: [...e.matchAll(/\bmemoryMB:\s*(\d+)/g)].reduce((n, m) => n + Number(m[1]), 0),
-        ports: [...new Set([...e.matchAll(/\{(\d+), "(?:tcp|udp)"\}/g)].map((m) => Number(m[1])))],
-        data: /folders:|folder:/.test(e),
-      },
-    ]),
+    apps.map((a) => {
+      const second = a.requires?.includes('safebucket-store');
+      return [
+        a.id,
+        {
+          images: [a.image.split('@')[0], ...(second ? [part[1]] : [])],
+          memoryMiB: a.memory_mb + (second ? Number(part[2]) : 0),
+          ports: [...new Set((a.extra_ports ?? []).map((p) => p.port))],
+          data: (a.folders ?? []).length > 0,
+        },
+      ];
+    }),
   );
   const page = Object.fromEntries(
     (Object.keys(appTemplates) as TemplateId[]).map((id) => {
