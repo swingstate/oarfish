@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 24,
+  "catalogue_version": 26,
   "operations": [
     {
       "name": "worker.probe",
@@ -542,6 +542,13 @@
     },
     {
       "name": "containers.deploy",
+      "version": 1,
+      "class": "containers-deploy",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "containers.update",
       "version": 1,
       "class": "containers-deploy",
       "risk": "H",

@@ -108,6 +108,7 @@ var opKeys = map[string][]string{
 	// A template with the four values of a choice; a removal names a container.
 	opContainersDeploy: {"v", "op", "correlation_id", "grant", "plugin", "engine", "deploy"},
 	opContainersRemove: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersUpdate: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	// The confirmed use of a Docker that was there before Oarfish.
 	opContainersUse: {"v", "op", "correlation_id", "grant", "plugin", "engine", "preflight"},
 

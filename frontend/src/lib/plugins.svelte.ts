@@ -426,6 +426,8 @@ export interface Container {
   /** What a running container uses. */
   memory_kib?: number;
   cpu_percent?: number;
+  /** The app list has another version of this app. */
+  update?: boolean;
   /** The second container of an app; its use counts to the app. */
   part_id?: string;
 }
@@ -522,6 +524,13 @@ export async function deployApp(
   fetchFn: typeof fetch = fetch,
 ): Promise<Fetched<string>> {
   const r = await postJSON('/api/v1/plugins/containers', { id, engine: 'podman', step: 'deploy', template, port, ...account }, fetchFn, 60000);
+  if (!r.ok) return r;
+  return isObj(r.body) && typeof r.body.operation === 'string' ? { ok: true, value: r.body.operation } : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** Updates an app to the version of the app list; answers the operation to follow. */
+export async function updateApp(id: string, container: string, fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
+  const r = await postJSON('/api/v1/plugins/containers', { id, engine: 'podman', step: 'update', container }, fetchFn, 60000);
   if (!r.ok) return r;
   return isObj(r.body) && typeof r.body.operation === 'string' ? { ok: true, value: r.body.operation } : { ok: false, code: 'shape', retryAfter: null };
 }

@@ -298,7 +298,7 @@ var capabilityOps = map[string][]string{
 	"backup.create":             {"backup.create"},
 	"container.read":            {"containers.list"},
 	"container.control":         {"containers.start", "containers.stop", "containers.restart"},
-	"container.deploy":          {"containers.deploy", "containers.remove"},
+	"container.deploy":          {"containers.deploy", "containers.update", "containers.remove"},
 	"tailscale.control":         {"tailscale.login_start", "tailscale.up", "tailscale.down", "tailscale.logout", "tailscale.adopt"},
 	"tailscale.read":            {"tailscale.status", "tailscale.use"},
 }

@@ -30,6 +30,7 @@ const (
 	// removed (ADR 0019 A8).
 	opContainersDeploy = "containers.deploy"
 	opContainersRemove = "containers.remove"
+	opContainersUpdate = "containers.update"
 
 	opContainersUse = "containers.engine_use"
 
@@ -66,13 +67,16 @@ const (
 	codeAppFolder     code = "app_folder_unusable"
 	codeHardwareSmall code = "hardware_too_small"
 	codeAppSetup      code = "app_setup_failed"
+	// An update (ADR 0023 B): the old version runs again, or neither does.
+	codeUpdateRolledBack code = "update_rolled_back"
+	codeUpdateFailed     code = "update_failed"
 )
 
 // containersRefusals are the refusals a worker may give for these operations.
 var containersRefusals = []code{codeEngineMissing, codeEngineOutput, codeEngineFailed, codeContainerGone, codeHostChanged}
 
 // deployRefusals are the further refusals of a deploy.
-var deployRefusals = []code{codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeHardwareSmall, codeAppSetup}
+var deployRefusals = []code{codeUpdateRolledBack, codeUpdateFailed, codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeHardwareSmall, codeAppSetup}
 
 // The closed lists of a choice; the worker holds the same ones and the
 // templates themselves. The apps are those of the app list (ADR 0023).
@@ -143,7 +147,7 @@ var rePlace = regexp.MustCompile(`^[a-z][a-z0-9]{0,10}$`)
 var reContainerID = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 func isContainersOp(op string) bool {
-	return op == opContainersList || op == opContainersSizes || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isLifecycleOp(op)
+	return op == opContainersList || op == opContainersSizes || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || op == opContainersUpdate || isLifecycleOp(op)
 }
 
 // containerEngines is the closed list of engines of the containers operations.
@@ -177,6 +181,8 @@ type containerRow struct {
 	// What a running container uses (ADR 0019 A14).
 	MemoryKiB  int64 `json:"memory_kib,omitempty"`
 	CPUPercent int   `json:"cpu_percent,omitempty"`
+	// Update: the app list has another version of this app.
+	Update bool `json:"update,omitempty"`
 	// PartID: the second container of an app.
 	PartID string `json:"part_id,omitempty"`
 }
@@ -218,7 +224,7 @@ func (l *containerList) valid() bool {
 		if !reContainerID.MatchString(r.ID) || !slices.Contains(containerStates, r.State) || len(r.Name) > 4*64 || len(r.Image) > 4*200 ||
 			r.Template != "" && !slices.Contains(deployTemplates, r.Template) || r.Port != 0 && (r.Template == "" || r.Port < firstDeployPort || r.Port > lastDeployPort) ||
 			r.MemoryKiB < 0 || r.MemoryKiB > 1<<40 || r.CPUPercent < 0 || r.CPUPercent > 100*1024 ||
-			r.PartID != "" && !reContainerID.MatchString(r.PartID) {
+			r.Update && r.Template == "" || r.PartID != "" && !reContainerID.MatchString(r.PartID) {
 			return false
 		}
 	}
@@ -236,11 +242,11 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	}
 	// A template goes into Podman only, and only from there is one removed;
 	// sizes are read of Podman only.
-	if (req.Op == opContainersDeploy || req.Op == opContainersRemove || req.Op == opContainersSizes) && req.Engine != podmanRef {
+	if (req.Op == opContainersDeploy || req.Op == opContainersRemove || req.Op == opContainersUpdate || req.Op == opContainersSizes) && req.Engine != podmanRef {
 		return answer{Code: codeBadRequest}
 	}
 	// changes: the operations that write the record and need a grant.
-	changes := isLifecycleOp(req.Op) || req.Op == opContainersUse || req.Op == opContainersDeploy || req.Op == opContainersRemove
+	changes := isLifecycleOp(req.Op) || req.Op == opContainersUse || req.Op == opContainersDeploy || req.Op == opContainersRemove || req.Op == opContainersUpdate
 	done := func(a answer) answer {
 		if changes {
 			b.recordWorker(req, target, a.Code)
@@ -253,7 +259,7 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	var proof func() code
 	if changes {
 		capability = capContainerControl
-		if req.Op == opContainersDeploy || req.Op == opContainersRemove {
+		if req.Op == opContainersDeploy || req.Op == opContainersRemove || req.Op == opContainersUpdate {
 			capability = capContainerDeploy
 		}
 		proof = func() code { return b.requireGrant(req) }
@@ -284,7 +290,7 @@ func (b *broker) containersOp(c Caller, req request) answer {
 		return done(answer{Code: code})
 	}
 	slot, most := req.Op+":"+req.Engine, containersPerMinute
-	if isLifecycleOp(req.Op) || req.Op == opContainersRemove {
+	if isLifecycleOp(req.Op) || req.Op == opContainersRemove || req.Op == opContainersUpdate {
 		slot, most = req.Op+":"+req.Container, stepsPerContainer
 	}
 	if ok, wait := b.takeNamedSlot(slot, most); !ok {
@@ -293,7 +299,7 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	if b.packageRunning() {
 		return done(answer{Code: codeOSBusy})
 	}
-	if req.Op == opContainersDeploy {
+	if req.Op == opContainersDeploy || req.Op == opContainersUpdate {
 		a := b.startDeploy(req)
 		if a.Code == codeAccepted {
 			b.recordWorkerStart(req, "worker/"+classContainersDeploy)
@@ -357,11 +363,11 @@ func (b *broker) runContainers(req request) (workerResult, code) {
 }
 
 // startDeploy starts the worker of a deploy and answers accepted: the
-// download takes minutes. It is the operation op.status follows, and nothing
+// download takes minutes. An update goes the same way. It is the operation op.status follows, and nothing
 // else that installs runs beside it.
 func (b *broker) startDeploy(req request) answer {
 	class, ok := lookupClass(classContainersDeploy)
-	if !ok || req.Deploy == nil {
+	if !ok || (req.Op == opContainersDeploy) != (req.Deploy != nil) {
 		return answer{Code: codeInternal}
 	}
 	if !b.takeClass(class.name) {
@@ -380,7 +386,7 @@ func (b *broker) startDeploy(req request) answer {
 	} else if running {
 		return answer{Code: codeOSBusy}
 	}
-	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Engine: req.Engine, Deploy: req.Deploy}
+	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Engine: req.Engine, Container: req.Container, Deploy: req.Deploy}
 	switch err := b.writeRequest(wr); {
 	case errors.Is(err, errExists):
 		return answer{Code: codeBadRequest}

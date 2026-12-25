@@ -2264,6 +2264,11 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsPhaseChecking` | Prüfen … | Checking … |
 | `appsPhaseDownloading` | Herunterladen … | Downloading … |
 | `appsPhaseStarting` | Starten … | Starting … |
+| `appsUpdate` | Aktualisieren | Update |
+| `appsUpdateText` | {name} wird kurz angehalten. Einstellungen werden vorher kopiert, Ihre Dateien nicht. Startet die neue Version nicht, läuft wieder die alte. | {name} stops for a short time. Its settings are copied first, your files are not. If the new version does not start, the old one runs again. |
+| `appsPhaseCopying` | Einstellungen kopieren … | Copying settings … |
+| `hostErr.update_rolled_back` | {object} wurde nicht aktualisiert. Die alte Version läuft wieder. | {object} was not updated. The old version runs again. |
+| `hostErr.update_failed` | {object} läuft nicht. Die Kopie der Einstellungen ist aufgehoben. | {object} is not running. The copy of its settings is kept. |
 | `appsOpen` | Öffnen | Open |
 | `appsRemove` | Entfernen | Remove |
 | `appsConfirmRemove` | {name} entfernen? Was in der App selbst gespeichert ist, geht verloren. | Remove {name}? What is stored inside the app is lost. |

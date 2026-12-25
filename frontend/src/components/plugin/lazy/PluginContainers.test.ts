@@ -176,3 +176,22 @@ test('checks for a newer app list on the settings tab', async () => {
   await vi.waitFor(() => expect(screen.getByText('Die App-Liste konnte nicht geladen werden.')).toBeTruthy());
   expect(posts).toEqual(['/api/v1/apps/check']);
 });
+
+test('updates an app after a confirmation', async () => {
+  const sent: unknown[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        sent.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ schema_version: 1, code: 'accepted', operation: 'f'.repeat(16) }));
+      }
+      return new Response(JSON.stringify({ schema_version: 1, control: true, deploy: true, place: '', engines: [{ engine: 'podman', usable: true, rows: [{ id, name: 'oarfish-excalidraw', image: 'x', state: 'running', template: 'excalidraw', port: 8080, update: true }], more: false }] }));
+    }),
+  );
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry, pollMs: 100000 });
+  await fireEvent.click(await screen.findByTestId('apps-update'));
+  expect(sent).toEqual([]);
+  await fireEvent.click(screen.getByTestId('apps-update-confirm'));
+  await vi.waitFor(() => expect(sent).toEqual([{ id: 'containers', engine: 'podman', step: 'update', container: id }]));
+});

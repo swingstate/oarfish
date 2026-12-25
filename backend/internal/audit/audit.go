@@ -130,6 +130,7 @@ const (
 	// An app set up from a template, and removed again (ADR 0019 A8).
 	ContainerDeployed  Action = "container_deployed"
 	ContainerRemoved   Action = "container_removed"
+	ContainerUpdated   Action = "container_updated"
 	ContainerPlaceSet  Action = "container_place_set"
 	ContainerLimitsSet Action = "container_limits_set"
 	EngineFailed       Action = "engine_failed"
@@ -568,7 +569,7 @@ var (
 		PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
 		HostUseConfirmed: true, TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
 		EngineInstalled: true, EngineRemoved: true, EngineMemory: true, EngineFailed: true,
-		ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true, ContainerPlaceSet: true, ContainerLimitsSet: true,
+		ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true, ContainerUpdated: true, ContainerPlaceSet: true, ContainerLimitsSet: true,
 		TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true,
 		FilesListed: true, FilesViewed: true, FilesDownloaded: true,
 		FilesCreated: true, FilesRenamed: true, FilesMoved: true, FilesCopied: true, FilesDeleted: true, FilesRestored: true, FilesUploaded: true, FilesSaved: true, FilesModeChanged: true, FilesCancelled: true,
@@ -693,7 +694,7 @@ var pluginActions = map[Action]bool{PluginInstalled: true, PluginApproved: true,
 	PluginActivated: true, PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
 	TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
 	EngineInstalled: true, EngineRemoved: true, EngineMemory: true, EngineFailed: true,
-	ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true, ContainerPlaceSet: true, ContainerLimitsSet: true,
+	ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true, ContainerUpdated: true, ContainerPlaceSet: true, ContainerLimitsSet: true,
 	TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true}
 
 var filesActions = map[Action]bool{FilesListed: true, FilesViewed: true, FilesDownloaded: true, FilesCreated: true, FilesRenamed: true,

@@ -47,6 +47,8 @@ type Container struct {
 	// What a running container uses (ADR 0019 A14).
 	MemoryKiB  int64 `json:"memory_kib,omitempty"`
 	CPUPercent int   `json:"cpu_percent,omitempty"`
+	// Update: the app list has another version of this app.
+	Update bool `json:"update,omitempty"`
 	// PartID: the second container of an app.
 	PartID string `json:"part_id,omitempty"`
 }
@@ -77,6 +79,7 @@ type ContainerAPI interface {
 	ContainerUse(ctx context.Context, preflight, grant, cid string) Code
 	ContainerDeploy(ctx context.Context, choice Deploy, grant, cid string) Code
 	ContainerRemove(ctx context.Context, id, grant, cid string) Code
+	ContainerUpdate(ctx context.Context, id, grant, cid string) Code
 }
 
 var _ ContainerAPI = (*Client)(nil)
@@ -166,6 +169,21 @@ func (c *Client) ContainerRemove(ctx context.Context, id, grant, cid string) Cod
 		Engine    string `json:"engine"`
 		Container string `json:"container"`
 	}{head{protocolVersion, "containers.remove", cid}, grant, containersID, "podman", id})
+}
+
+// ContainerUpdate starts an update of an app to the version of the list. Like
+// a deploy, CodeAccepted means that it runs.
+func (c *Client) ContainerUpdate(ctx context.Context, id, grant, cid string) Code {
+	if !validCorrelationID(cid) || !ValidGrant(grant) || !ValidContainerID(id) {
+		return CodeInternal
+	}
+	return c.outcome(ctx, struct {
+		head
+		Grant     string `json:"grant"`
+		Plugin    string `json:"plugin"`
+		Engine    string `json:"engine"`
+		Container string `json:"container"`
+	}{head{protocolVersion, "containers.update", cid}, grant, containersID, "podman", id})
 }
 
 // ContainerList asks for the containers of an engine.

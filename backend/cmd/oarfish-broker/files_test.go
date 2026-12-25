@@ -29,7 +29,7 @@ func listLine(root, path string) string {
 }
 
 func filesResult(op, class, cid, refusal, member string) string {
-	return `{"v":1,"correlation_id":"` + cid + `","op":"` + op + `","class":"` + class + `","code":"success","catalogue_version":24,"worker_version":"worker-24","refusal":"` + refusal + `"` + member + "}\n"
+	return `{"v":1,"correlation_id":"` + cid + `","op":"` + op + `","class":"` + class + `","code":"success","catalogue_version":26,"worker_version":"worker-26","refusal":"` + refusal + `"` + member + "}\n"
 }
 
 func (r *rig) hasRequest(cid string) bool { return exists(filepath.Join(r.requestsDir(), cid+".json")) }

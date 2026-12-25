@@ -19,7 +19,7 @@ import (
 const (
 	probeLine   = `{"v":1,"op":"worker.probe","correlation_id":"` + testCID + `"}`
 	probeUnit   = "oarfish-op-hostread.service"
-	goodResultF = `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":24,"worker_version":"worker-24"}` + "\n"
+	goodResultF = `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":26,"worker_version":"worker-26"}` + "\n"
 )
 
 type rig struct {
@@ -113,7 +113,7 @@ func (r *rig) records(t *testing.T) []recordLine {
 func TestProbeEndToEnd(t *testing.T) {
 	r := newRig(t)
 	a := r.ask(t, probeLine)
-	if a.Code != codeSuccess || a.Class != "hostread" || a.CatalogueVersion != catalogueVersion || a.WorkerVersion != "worker-24" {
+	if a.Code != codeSuccess || a.Class != "hostread" || a.CatalogueVersion != catalogueVersion || a.WorkerVersion != "worker-26" {
 		t.Fatalf("answer %+v", a)
 	}
 	runs := r.runList()
@@ -135,7 +135,7 @@ func TestProbeEndToEnd(t *testing.T) {
 		t.Fatalf("record %+v", rec)
 	}
 	raw, _ := os.ReadFile(filepath.Join(r.state, recordFile))
-	if strings.Contains(string(raw), "worker-24") || strings.Contains(string(raw), "catalogue_version") {
+	if strings.Contains(string(raw), "worker-26") || strings.Contains(string(raw), "catalogue_version") {
 		t.Error("the record holds the worker's output")
 	}
 	// No systemctl call stops or touches the worker.
@@ -492,7 +492,7 @@ func TestResultIsReadWhenTheUnitEndedAfterWriting(t *testing.T) {
 
 func TestBadResultsAreRefused(t *testing.T) {
 	good := goodResultF
-	big := strings.Replace(good, `"worker-24"`, `"worker-24"`+strings.Repeat(" ", maxFileBytes), 1)
+	big := strings.Replace(good, `"worker-26"`, `"worker-26"`+strings.Repeat(" ", maxFileBytes), 1)
 	for name, body := range map[string]string{
 		"oversize":             big,
 		"empty":                "",
@@ -501,7 +501,7 @@ func TestBadResultsAreRefused(t *testing.T) {
 		"unknown member":       strings.Replace(good, `"v":1,`, `"v":1,"x":1,`, 1),
 		"duplicate member":     strings.Replace(good, `"v":1,`, `"v":1,"v":1,`, 1),
 		"member in other case": strings.Replace(good, `"code"`, `"Code"`, 1),
-		"missing member":       strings.Replace(good, `,"worker_version":"worker-24"`, ``, 1),
+		"missing member":       strings.Replace(good, `,"worker_version":"worker-26"`, ``, 1),
 		"null member":          strings.Replace(good, `"success"`, `null`, 1),
 		"trailing data":        good + "{}",
 		"wrong v":              strings.Replace(good, `"v":1`, `"v":2`, 1),
@@ -510,11 +510,11 @@ func TestBadResultsAreRefused(t *testing.T) {
 		"other op":             strings.Replace(good, `"worker.probe"`, `"os.plan"`, 1),
 		"other class":          strings.Replace(good, `"hostread"`, `"netread"`, 1),
 		"unknown code":         strings.Replace(good, `"success"`, `"ok"`, 1),
-		"catalogue as string":  strings.Replace(good, `"catalogue_version":24`, `"catalogue_version":"3"`, 1),
-		"catalogue zero":       strings.Replace(good, `"catalogue_version":24`, `"catalogue_version":0`, 1),
-		"catalogue float":      strings.Replace(good, `"catalogue_version":24`, `"catalogue_version":1.5`, 1),
-		"version with space":   strings.Replace(good, `"worker-24"`, `"worker 2"`, 1),
-		"version too long":     strings.Replace(good, `"worker-24"`, `"worker-24-aaaaaaaaaaaaaaaa"`, 1),
+		"catalogue as string":  strings.Replace(good, `"catalogue_version":26`, `"catalogue_version":"3"`, 1),
+		"catalogue zero":       strings.Replace(good, `"catalogue_version":26`, `"catalogue_version":0`, 1),
+		"catalogue float":      strings.Replace(good, `"catalogue_version":26`, `"catalogue_version":1.5`, 1),
+		"version with space":   strings.Replace(good, `"worker-26"`, `"worker 2"`, 1),
+		"version too long":     strings.Replace(good, `"worker-26"`, `"worker-26-aaaaaaaaaaaaaaaa"`, 1),
 	} {
 		r := newRig(t)
 		r.onRun = func(r *rig) { r.putResult(t, testCID, body) }
@@ -707,7 +707,7 @@ func TestWorkerCatalogueVersionIsTheBrokers(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := regexp.MustCompile(`(?m)^\s*catalogueVersion\s*=\s*(\d+)$`).FindSubmatch(src)
-	if m == nil || string(m[1]) != "24" || catalogueVersion != 24 {
+	if m == nil || string(m[1]) != "26" || catalogueVersion != 26 {
 		t.Fatalf("worker constant %q, broker %d", m, catalogueVersion)
 	}
 	if !regexp.MustCompile(`"worker.probe": +"hostread"`).Match(src) || !regexp.MustCompile(`"host.probe": +"hostread"`).Match(src) {

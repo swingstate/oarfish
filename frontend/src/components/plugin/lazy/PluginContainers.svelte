@@ -24,6 +24,7 @@
     pluginErrorKey,
     sendContainerStep,
     setAppLimits,
+    updateApp,
     useDocker,
     type AppLimits as Limits,
     type Container,
@@ -59,6 +60,8 @@
   let adding = $state(false);
   let phase = $state<string | null>(null);
   let removing = $state<Container | null>(null);
+  // The app to update.
+  let updating = $state<Container | null>(null);
   // The choice of the place for app data is open again.
   let changing = $state(false);
   let alive = true;
@@ -127,9 +130,10 @@
     u.port = String(port);
     return u.href;
   }
-  const phaseKeys: Record<string, 'appsPhaseChecking' | 'appsPhaseDownloading' | 'appsPhaseStarting'> = {
+  const phaseKeys: Record<string, 'appsPhaseChecking' | 'appsPhaseDownloading' | 'appsPhaseCopying' | 'appsPhaseStarting'> = {
     checking: 'appsPhaseChecking',
     downloading: 'appsPhaseDownloading',
+    copying: 'appsPhaseCopying',
     starting: 'appsPhaseStarting',
   };
 
@@ -176,6 +180,27 @@
     );
     busy = false;
     adding = false;
+    if (r === null || !alive) return;
+    if (!r.ok) {
+      error = deployError(r.code);
+      return;
+    }
+    phase = t.appsPhaseChecking;
+    schedule(r.value);
+  }
+
+  async function update(): Promise<void> {
+    if (!updating) return;
+    const row = updating;
+    chosen = row.template as TemplateId;
+    busy = true;
+    error = null;
+    const r = await withAdmin(
+      () => updateApp(plugin.id, row.id),
+      (x) => !x.ok && x.code === 'admin_required',
+    );
+    busy = false;
+    updating = null;
     if (r === null || !alive) return;
     if (!r.ok) {
       error = deployError(r.code);
@@ -339,6 +364,9 @@
                     <button type="button" disabled={busy} onclick={() => (asked = { engine, row, step })} data-testid="cnt-{step}">{t[stepKeys[step]]}</button>
                   {/each}
                   {#if row.template && list?.deploy}
+                    {#if row.update}
+                      <button type="button" disabled={busy || phase !== null} onclick={() => (updating = row)} data-testid="apps-update">{t.appsUpdate}</button>
+                    {/if}
                     <button type="button" disabled={busy} onclick={() => (removing = row)} data-testid="apps-remove">{t.appsRemove}</button>
                   {/if}
                 </span>
@@ -382,6 +410,16 @@
 {/if}
 {#if error}
   <Notice tone="critical" role="alert"><p>{error}</p></Notice>
+{/if}
+
+{#if updating}
+  <Dialog id="apps-update-{plugin.id}" title={t.appsUpdate} {busy} onclose={() => (updating = null)}>
+    <p>{fmt('appsUpdateText', { name: updating.name })}</p>
+    <div class="buttons">
+      <button type="button" class="primary" disabled={busy} onclick={() => void update()} data-testid="apps-update-confirm">{t.appsUpdate}</button>
+      <button type="button" disabled={busy} onclick={() => (updating = null)}>{t.plgCancel}</button>
+    </div>
+  </Dialog>
 {/if}
 
 {#if using !== null}

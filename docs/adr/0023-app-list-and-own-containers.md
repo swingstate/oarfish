@@ -265,3 +265,9 @@ Not built yet: the service does not download a list or call the operation, the p
 The settings tab of the page Apps has the button (card "App-Updates", "Nach Updates suchen").
 
 Not built yet: the check when the page Apps is opened (at most once in 24 hours, with the update notice on), the kept date of the last successful fetch, and apps that only a newer list names.
+
+## B1. Updating an app is built (AP3, catalogue 26)
+
+`containers.update` (administration mode; class `containers-deploy`, followed like a deploy with the steps checking, downloading, copying, starting). The worker: checks space and memory, downloads the version of the list while the app runs, stops the app, copies its `state` folders (and the folder of its second container) to `.before-update` in the app's folder as the engine's user, starts the new version and waits for its page on the loopback port. No answer: the copy goes back and the old digest starts again (`update_rolled_back`); if that fails, `update_failed` and the record stays. A record `apps/installed/<id>.json` says whether the copy is whole, so the next update or deploy finishes the way back after a power cut without taking a half copy.
+
+Differences from section B: the record holds the choices and the two digests, not the whole list entry. Not built yet: "Zurück zur vorigen Version" and "Alte Version löschen" after a good update (the copy stays until the next update), the download size in the dialog (A1), and the way back right after a restart of the hardware.
