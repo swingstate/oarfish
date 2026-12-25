@@ -160,6 +160,7 @@ A small rule engine (ORB-DASH-005) with three levels: `critical`, `relevant`, `i
 | `storage_usage:<mount>` | relevant | a real file system used > **85 %** | `mount`, `percent`, `threshold` |
 | `storage_usage:<mount>` | critical | used > **95 %** | `mount`, `percent`, `threshold` |
 | `raid_degraded:<array>` | critical | an array of the kernel misses at least one member | `name`, `missing` |
+| `raid_failed:<array>` | critical | the kernel calls the array `broken`: its last drive failed too; takes the place of `raid_degraded` | `name` |
 | `drive_health:<drive>` | relevant | the last health reading of the drive warns; it is read by the page Speicher only, never by a timer | `drive`, `read_at` |
 | `network_no_link` | relevant | interfaces exist, but none has `operstate` `up` | none |
 | `cpu_load` | relevant | one-minute load > number of logical cores | `load`, `cores` |

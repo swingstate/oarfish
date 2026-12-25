@@ -134,6 +134,17 @@ type StorageList struct {
 	RAID    string         `json:"raid"`
 	SMART   string         `json:"smart"`
 	Owner   bool           `json:"owner"`
+	// Faults is what the kernel said about failing drives since the system
+	// started, oldest first (ADR 0018 A4). Its text is shown and never logged.
+	Faults []StorageFault `json:"faults,omitempty"`
+}
+
+// StorageFault is one line of the kernel. Device is a drive or an array.
+type StorageFault struct {
+	At     int64  `json:"at"`
+	Kind   string `json:"kind"` // down, lost, io, array or fs
+	Device string `json:"device"`
+	Text   string `json:"text"`
 }
 
 // StorageHealth is what one drive says about itself (ST-6a). A value that the
@@ -321,7 +332,10 @@ func decodeStorageList(raw []byte) (StorageList, bool) {
 	var l StorageList
 	if !decodeStrict(raw, &l) || l.Drives == nil || l.Arrays == nil || len(l.Drives) > 16 || len(l.Arrays) > 8 || l.More < 0 ||
 		bad(l.Formats, func(f string) bool { return slices.Contains(storageFilesystems, f) }) ||
-		!slices.Contains([]string{"ready", "missing", "unsupported"}, l.RAID) || !slices.Contains([]string{"ready", "missing"}, l.SMART) {
+		!slices.Contains([]string{"ready", "missing", "unsupported"}, l.RAID) || !slices.Contains([]string{"ready", "missing"}, l.SMART) ||
+		len(l.Faults) > 40 || bad(l.Faults, func(f StorageFault) bool {
+		return f.At > 0 && slices.Contains([]string{"down", "lost", "io", "array", "fs"}, f.Kind) && deviceName.MatchString(f.Device) && f.Text != "" && shown(f.Text, 960)
+	}) {
 		return StorageList{}, false
 	}
 	if bad(l.Drives, func(d StorageDrive) bool {

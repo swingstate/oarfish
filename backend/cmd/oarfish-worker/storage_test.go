@@ -1016,3 +1016,52 @@ func TestStorageArrayFormatAndCheck(t *testing.T) {
 		t.Errorf("no line: %+v", c)
 	}
 }
+
+// TestFaults (ADR 0018 A4): the kernel's lines about drives, oldest first, each
+// with its drive; the name of the hardware and unrelated lines are left out.
+func TestFaults(t *testing.T) {
+	f := newFakeStore(t)
+	f.card()
+	f.nvmes()
+	if got := f.look(nil).Faults; got != nil {
+		t.Errorf("without the program: %+v", got)
+	}
+	f.file(journalTool, "")
+	f.journal = strings.Join([]string{
+		"1798222124.4 myhost kernel: EXT4-fs warning (device md127): htree_dirblock_to_tree:1051: inode #2: comm ls: error -5 reading directory block",
+		"1798222100.1 myhost kernel: I/O error, dev sda1, sector 2048 op 0x0:(READ)",
+		"1798222099.1 myhost kernel: I/O error, dev mmcblk0p2, sector 2048 op 0x0:(READ)",
+		"1798222091.7 myhost kernel: md/raid1:md127: Disk failure on nvme1n1p1, disabling device.",
+		"                           md/raid1:md127: Operation continuing on 1 devices.",
+		"1798222091.6 myhost kernel: nvme nvme0: Disabling device after reset failure: -19",
+		"1798222090.6 myhost kernel: nvme nvme1: controller is down; will reset: CSTS=0xffffffff\x1b[31m, PCI_STATUS=0xffff",
+		"1798222000.1 myhost kernel: something else",
+	}, "\n") + "\n"
+	got := f.look(nil).Faults
+	want := []storageFault{
+		{1798222090, faultDown, "nvme1n1", "nvme nvme1: controller is down; will reset: CSTS=0xffffffff[31m, PCI_STATUS=0xffff"},
+		{1798222091, faultLost, "nvme0n1", "nvme nvme0: Disabling device after reset failure: -19"},
+		{1798222091, faultArray, "md127", "md/raid1:md127: Disk failure on nvme1n1p1, disabling device."},
+		{1798222099, faultIO, "mmcblk0", "I/O error, dev mmcblk0p2, sector 2048 op 0x0:(READ)"},
+		{1798222100, faultIO, "sda", "I/O error, dev sda1, sector 2048 op 0x0:(READ)"},
+		{1798222124, faultFS, "md127", "EXT4-fs warning (device md127): htree_dirblock_to_tree:1051: inode #2: comm ls: error -5 reading directory block"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+	// The look before a change asks nothing about faults.
+	if got := f.look([]string{"nvme0n1"}).Faults; got != nil {
+		t.Errorf("limited look: %+v", got)
+	}
+
+	// Thousands of failed accesses do not push the cause out.
+	f.journal = strings.Repeat("1798222100.1 myhost kernel: I/O error, dev sda, sector 1 op 0x0:(READ)\n", faultLines-1) + "1798222091.6 myhost kernel: nvme nvme0: Disabling device after reset failure: -19\n"
+	f.calls = nil
+	got = f.look(nil).Faults
+	if len(got) != maxFaults || got[0].Kind != faultLost {
+		t.Errorf("many: %d, first %+v", len(got), got[0])
+	}
+	if n := strings.Count(strings.Join(f.calls, "\n"), "--grep=nvme"); n != 2 {
+		t.Errorf("%d questions to the journal", n)
+	}
+}

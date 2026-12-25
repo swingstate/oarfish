@@ -63,6 +63,16 @@ export interface ArrayCheck {
   errors: number;
 }
 
+/** One line of the kernel about a failing drive since the start of the system. */
+export interface DriveFault {
+  /** Seconds since 1970. */
+  at: number;
+  kind: string;
+  /** A drive or an array. */
+  device: string;
+  text: string;
+}
+
 export interface DriveList {
   drives: Drive[];
   more: number;
@@ -71,6 +81,8 @@ export interface DriveList {
   raid: string;
   smart: string;
   owner: boolean;
+  /** Oldest first; an older root side sends none. */
+  faults?: DriveFault[];
 }
 
 export interface Health {
@@ -131,7 +143,7 @@ const isDrive = (v: unknown): v is Drive =>
 const isArray = (v: unknown): v is DriveArray =>
   isObj(v) && str(v.id, v.name, v.label, v.level) && num(v.size, v.slots, v.degraded) && bool(v.active, v.system, v.managed) && texts(v.members) && (v.volume === null || isVolume(v.volume)) && (v.check === undefined || (isObj(v.check) && num(v.check.at, v.check.errors) && bool(v.check.done)));
 const isList = (v: unknown): v is DriveList =>
-  isObj(v) && Array.isArray(v.drives) && v.drives.every(isDrive) && Array.isArray(v.arrays) && v.arrays.every(isArray) && texts(v.formats) && num(v.more) && str(v.raid, v.smart) && bool(v.owner);
+  isObj(v) && Array.isArray(v.drives) && v.drives.every(isDrive) && Array.isArray(v.arrays) && v.arrays.every(isArray) && texts(v.formats) && num(v.more) && str(v.raid, v.smart) && bool(v.owner) && (v.faults === undefined || (Array.isArray(v.faults) && v.faults.every((f) => isObj(f) && num(f.at) && str(f.kind, f.device, f.text))));
 const healthNumbers = ['life_percent', 'celsius', 'spare_percent', 'written_bytes', 'hours', 'starts', 'unsafe', 'media_errors'] as const;
 const isHealth = (v: unknown): v is Health => isObj(v) && str(v.name) && bool(v.warning) && healthNumbers.every((k) => v[k] === null || num(v[k]));
 const isOperation = (v: unknown): v is Operation => isObj(v) && str(v.name, v.phase) && bool(v.done) && num(v.step, v.steps) && (v.result === undefined || str(v.result));
@@ -259,6 +271,7 @@ export function arrayState(a: DriveArray, live: ArrayState | null): { text: stri
     return { text: percent === null ? msg(key) : `${msg(key)} ${formatPercent(percent)}`, tone: sync === 'recover' ? 'warning' : 'information', percent };
   }
   if (sync === 'check') return { text: percent === null ? t.drvArrayCheck : `${t.drvArrayCheck} ${formatPercent(percent)}`, tone: 'information', percent };
+  if (live?.state === 'broken') return { text: t.drvArrayBroken, tone: 'critical', percent: null };
   if (!a.active) return { text: t.drvArrayOff, tone: 'warning', percent: null };
   if ((live?.degraded ?? a.degraded) > 0) return { text: t.drvArrayDegraded, tone: 'critical', percent: null };
   return { text: t.drvArrayOk, tone: 'success', percent: null };

@@ -625,6 +625,7 @@ Tests: `pages/Device.test.ts`.
 `components/storage/ManagedStorage.svelte` on the page Speicher, when `GET /api/v1/storage` answers with drives ([ADR 0018](adr/0018-storage-management.md) ST-8; ORB-STO-005, -006, -008 to -012). An older root side gets one line and the read-only page above; a failed read gets a line with "Erneut versuchen".
 
 - **Tabs** "Übersicht" and "Arrays" (`role="tablist"`, arrow keys), and "Neu laden", which also asks the drives for their health again.
+- **A failing drive** (`DriveAlert`, `lib/driveFaults.ts`, ADR 0018 A4): a box above the tabs with what is wrong, "Das ist zu tun" in numbered steps, "Laufwerk ersetzen" only when an array that still works misses one, and "Log anzeigen" with the kernel's lines and a copy button. Several problems give several boxes; the drives of an array are told of with it.
 - **Four tiles:** Nutzbarer Platz (the sizes of the mounted file systems, so the drives of a RAID 1 count once and a drive without a mounted file system does not count), Belegt, Arrays, SMART ("Alle gesund", "1 auffällig", "Keine Werte").
 - **Cards:** "Aktive Laufwerke" (each array with its members, then single mounted drives), "Verfügbar" (one button per drive: "Einhängen" when it has a file system, else "Formatieren"; "Neues Array" from two drives on, or "RAID-Unterstützung installieren"), "System & Boot" (lock, only "Details") and "Nicht verfügbar" (only when there is one). "Weitere Einhängepunkte" stands below, closed.
 - **Row** (`DriveRow`): kernel name, state as one word, one line with kind, size, content, temperature and SMART; at the right the bar with percent when mounted; the menu "…" (`RowMenu`: arrow keys, Escape). A mounted volume below `/mnt` links to Files.
@@ -633,7 +634,7 @@ Tests: `pages/Device.test.ts`.
 - **A change** is followed every 2 s until it ends; its step stands in one line (`role="status"`), the buttons are off meanwhile, and the drives are read again at the end. A change that runs when the page opens is followed too.
 - **Reading:** when the page opens, after a change and on reload. Used space, missing members and the progress of an array come with the live data. The temperature comes with the health reading.
 
-Tests: `pages/StorageManaged.test.ts`. Scenarios: `drives-empty`, `drives-stick`, `drives-raid`, `drives-sync`, `drives-degraded`, `drives-no-tools`. Seen in Chromium at 1280 (light, dark) and 390 pixels without sideways scrolling; not with a screen reader, in forced colours, Safari or Firefox.
+Tests: `pages/StorageManaged.test.ts`. Scenarios: `drives-empty`, `drives-stick`, `drives-raid`, `drives-sync`, `drives-degraded`, `drives-broken`, `drives-no-tools`. Seen in Chromium at 1280 (light, dark) and 390 pixels without sideways scrolling; not with a screen reader, in forced colours, Safari or Firefox.
 
 ### Files page (ADR 0017, F2, F3 and A4)
 
@@ -1240,6 +1241,29 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `drvArrayRebuild` | Wird aufgebaut | Rebuilding |
 | `drvArrayDegraded` | Laufwerk fehlt | Drive missing |
 | `drvArrayOff` | Nicht aktiv | Not active |
+| `drvArrayBroken` | Nicht lesbar | Not readable |
+| `drvBrokenTitle` | „{name}“ ist nicht lesbar | “{name}” cannot be read |
+| `drvBrokenSilent` | Mehrere Laufwerke antworten seit {time} nicht mehr: {drives}. Fallen sie gleichzeitig aus, liegt es meist am Anschluss oder am Strom. | Several drives stopped answering at {time}: {drives}. When they fail together, the connection or the power is the usual cause. |
+| `drvBrokenText` | Das System kann das Array nicht mehr lesen. | The system can no longer read the array. |
+| `drvMissingTitle` | „{name}“: ein Laufwerk fehlt | “{name}”: a drive is missing |
+| `drvMissingText` | Die Daten sind noch lesbar. Fällt noch ein Laufwerk aus, sind sie verloren. | The data can still be read. If another drive fails, it is lost. |
+| `drvSilentTitle` | {drive} antwortet nicht | {drive} does not answer |
+| `drvSilent` | {drive} antwortet seit {time} nicht mehr. | {drive} stopped answering at {time}. |
+| `drvAwayTitle` | {drive} war kurz weg | {drive} was gone for a moment |
+| `drvAwayText` | Das Laufwerk hat um {time} nicht geantwortet. Jetzt antwortet es wieder. | The drive did not answer at {time}. It answers again now. |
+| `drvIoTitle` | Fehler beim Zugriff auf {drive} | Errors on {drive} |
+| `drvIoText` | Das System konnte Daten nicht lesen oder schreiben, zuerst um {time}. | The system could not read or write data, first at {time}. |
+| `drvTodo` | Das ist zu tun | What to do |
+| `drvStepKeep` | Formatieren und ersetzen Sie noch nichts. Die Daten können noch da sein. | Do not format or replace anything yet. The data may still be there. |
+| `drvStepPower` | Fahren Sie die Hardware herunter und trennen Sie sie eine Minute vom Strom. | Shut down the hardware and unplug its power for one minute. |
+| `drvStepPlug` | Stecken Sie Laufwerke, Adapter und Kabel neu fest. | Reseat the drives, the adapter and the cables. |
+| `drvStepStart` | Schalten Sie wieder ein und öffnen Sie diese Seite. Kommt der Fehler wieder, tauschen Sie Kabel, Adapter oder Netzteil. | Switch it on again and open this page. If the error returns, replace the cable, the adapter or the power supply. |
+| `drvStepBackup` | Sichern Sie jetzt die Daten. | Back up the data now. |
+| `drvStepReplace` | Fehlt das Laufwerk danach noch, ersetzen Sie es. | If the drive is still missing afterwards, replace it. |
+| `drvStepCheckPlug` | Prüfen Sie Kabel, Adapter und Netzteil. | Check the cable, the adapter and the power supply. |
+| `drvStepReplaceIfAgain` | Kommt der Fehler wieder, ersetzen Sie das Laufwerk. | If the error returns, replace the drive. |
+| `drvLog` | Log anzeigen ({count}) | Show log ({count}) |
+| `drvLogLabel` | Log des Systems | System log |
 | `drvArrayUse` | {used} von {total} belegt · {percent} | {used} of {total} used · {percent} |
 | `drvUsed` | Belegt | Used |
 | `drvFreeSpace` | Frei | Free |

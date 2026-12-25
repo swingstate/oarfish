@@ -365,6 +365,26 @@ What it showed:
 - **Catalogue version 19.** The worker classes and their limits are as before (ADR 0014 A11). Audit: ADR 0009 A19.
 - **Not in this step:** a check and repair of the file system (`fsck`), other RAID levels, changing the number of drives, resizing.
 
+## Amendment A4: a failing drive
+
+**A4 (2026-12-25, owner's word: an alert on the page Speicher, with the details in a log view, plain, and clear about what to do).** On the Ubuntu card both NVMe drives of a mirror, behind one PCIe switch, stopped answering in the same moment. The page said "Nicht aktiv" and the alert "ein Laufwerk fehlt", which was wrong: nothing could be read.
+
+- **The kernel's lines.** `storage.drives` answers with `faults`: at most 40 lines of the kernel's log since the start of the system, each with its time, its kind (`down`, `lost`, `io`, `array`, `fs`) and its drive or array. They are read with `journalctl` like the last data check (A3), by the class `storage-read`, whose limits are as before. The worker matches fixed patterns, cleans and bounds the text and leaves the name of the hardware out. When many accesses failed, the causes are asked for alone, so that they are not pushed out. No line, no fault: nothing is derived from a missing journal.
+- **The alert on Speicher** stands above everything else: what is wrong, "Das ist zu tun" in numbered steps, and "Log anzeigen", closed at first, with a copy button.
+
+| Case | Found by | Tone |
+|---|---|---|
+| Array not readable | the kernel's state `broken`, or an array that is off and whose members all failed | critical |
+| Array misses a drive | a missing member, no rebuild running | critical |
+| Drive does not answer | drive failed, and a line `down` or `lost` | critical |
+| Drive was gone for a moment | such a line, and the drive answers now | warning |
+| Errors on a drive | a line `io`, and the drive is there | warning |
+
+- **An array that cannot be read offers no button.** The first step says to format and replace nothing: when several drives vanish together the data is often still there. A line about a drive that is no longer listed raises nothing, because a stick that was pulled out writes the same lines.
+- **Dashboard:** new alert `raid_failed` (critical) in place of `raid_degraded` when the kernel calls the array `broken`. It comes from the live data and points to Speicher.
+- **Older root side:** it sends no `faults`; the alert then comes from the state alone, without a log.
+- **Not in this step:** a message when nobody has the page open, faults from before the last start, changes to the power saving of drives.
+
 ## Sources read on 2026-12-22
 
 - systemd 257, `systemd.mount`: https://www.freedesktop.org/software/systemd/man/257/systemd.mount.html (ordering with `nofail`, unit names, time limit only in `/etc/fstab`, folders are created).

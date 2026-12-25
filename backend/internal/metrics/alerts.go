@@ -121,9 +121,10 @@ func Evaluate(s Snapshot, ctx AlertContext) []Alert {
 		add(a)
 	}
 
-	// 4a. Arrays: a member is missing, so one more failure loses the data.
+	// 4a. Arrays: a member is missing, so one more failure loses the data. An
+	// array the kernel calls broken lost its last drive: nothing can be read.
 	for _, ar := range s.Arrays {
-		if ar.Degraded == 0 {
+		if ar.Degraded == 0 && ar.State != "broken" {
 			continue
 		}
 		name := ar.Volume
@@ -131,6 +132,9 @@ func Evaluate(s Snapshot, ctx AlertContext) []Alert {
 			name = ar.Name
 		}
 		a := simple("raid_degraded", LevelCritical, map[string]any{"name": name, "missing": ar.Degraded})
+		if ar.State == "broken" {
+			a = simple("raid_failed", LevelCritical, map[string]any{"name": name})
+		}
 		a.ID += ":" + ar.Name
 		add(a)
 	}
@@ -219,7 +223,7 @@ func AlertKeys() []string {
 		{"cpu_temperature", []string{LevelRelevant, LevelCritical}},
 		{"memory_available", []string{LevelRelevant, LevelCritical}},
 		{"storage_usage", []string{LevelRelevant, LevelCritical}},
-		{"raid_degraded", nil}, {"drive_health", nil},
+		{"raid_degraded", nil}, {"raid_failed", nil}, {"drive_health", nil},
 		{"swap_in_use", nil}, {"network_no_link", nil}, {"cpu_load", nil},
 		{"support_generic", nil},
 	} {
