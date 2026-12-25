@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import ActionRow from '../../ActionRow.svelte';
   import Badge from '../../Badge.svelte';
   import Notice from '../../Notice.svelte';
   import Dialog from '../../Dialog.svelte';
@@ -52,6 +53,13 @@
   });
 
   const buttonKeys: Record<ControlAction, string> = { login_start: 'ctlLogin', up: 'ctlUp', down: 'ctlDown', logout: 'ctlLogout' };
+  // The line of the list each button stands in.
+  const rowKeys: Record<ControlAction, [string, string]> = {
+    login_start: ['ctlAccount', 'ctlLoginHint'],
+    up: ['ctlLink', 'ctlUpHint'],
+    down: ['ctlLink', 'ctlDownHint'],
+    logout: ['ctlAccount', 'ctlLogoutHint'],
+  };
   const titleKeys: Record<ControlAction, string> = {
     login_start: 'ctlLoginTitle',
     up: 'ctlUpTitle',
@@ -196,11 +204,11 @@
     <p role="status">{t.ctlExpired}</p>
   {/if}
   {#if control?.actions.length}
-    <div class="buttons">
-      {#each control.actions as action (action)}
+    {#each control.actions as action (action)}
+      <ActionRow title={fmt(rowKeys[action][0])} text={fmt(rowKeys[action][1])}>
         <button type="button" class:primary={action === 'login_start' || action === 'up'} disabled={busy} onclick={() => void open(action)} data-testid="ctl-{action}">{fmt(buttonKeys[action])}</button>
-      {/each}
-    </div>
+      </ActionRow>
+    {/each}
   {/if}
 {/if}
 {#if error}

@@ -272,6 +272,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `Badge` | A short status word. | `tone` (`neutral`, `success`, `information`, `warning`, `critical`), `icon` | The text is the meaning; the icon and colour only support it. |
 | `Notice` | A sentence or two that explains a state, with an icon. Not a live region. | `tone` | Used for the lost-connection explanation and the support explanation. |
 | `AlertList` | The alerts, grouped by level with a count per level. The only live region (`aria-live="polite"`). | `alerts`, `stale` | No alerts: one calm line. With `stale` the line says what was true at the last reading, in secondary text with a neutral clock icon instead of the green check. |
+| `ActionRow` | One line of a list of settings or actions: a title with one short sentence on the left, the control on the right, a rule above. | `title`, `text`, the control as content | The lines stand directly below each other; the list sets no gap. The control is named by its own words or label. |
 | `AdminBar` | The state of the administration mode in the header column while it is open: one quiet line "Admin · N Min." (minutes rounded up, at least 1) with the short button "Beenden" (accessible name "Administrationsmodus beenden"). | none | Nothing is shown while the mode is closed. A named `section`; the state is text, not colour. |
 | `AdminDialog` | The password dialog of the administration mode, in a `Dialog`; opened by `ensureAdmin()` of `lib/admin.svelte.ts`, mounted once in `AppShell`. | none | See [Administration mode](#administration-mode-tr1b-1): focus on the title, Escape and "Abbrechen" cancel, the password only in the input. |
 | `Dialog` | The frame of every modal dialog: a native `dialog` with a title (`h2`). | `id`, `title`, `open`, `busy`, `onclose`, `returnFocus`, `wide`, `children` | Focus on the title on opening; the page behind is inert; Escape closes it unless `busy`; a click on the backdrop does not. On closing the focus goes back to the opener, also when that was disabled for the moment. |
@@ -536,6 +537,7 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 - **Schnittstellen** (one card, an `h2`): one tab per interface (`role="tablist"`, the arrow keys, Home and End move the choice and the focus; with one interface there are no tabs). A plugin with a section has a tab here too, see below. A tab says "Ethernet", "WLAN" or "Tailscale" where there is one interface of that kind; with several it adds the system name ("WLAN · wlan1"), and any other interface shows its system name. The same names stand in the heads of the upper cards. The tab of the interface with the default route is chosen first; the choice stays when new values arrive. Two columns: link state (a `Badge` with a word), the Wi-Fi signal, the IPv4 addresses with their prefix, the gateway (only at the interface of the default route); the speed (only when known), receive and send rate, the totals. Then the actions of plugins on the interface ("Weitere Aktionen"), then "Erweitert".
 - **Mesh-VPN** (contract 11.1, D-C132). The core asks `GET /api/v1/plugins/connectivity` once when the page opens and again when the plugin list changes; there is no timer. One row per plugin that provides `network.connectivity` or has a section on this page: its name, its state as a word ("Verbunden", "Verbindet", "Anmeldung nötig", "Getrennt", "Nicht installiert", "Bereits vorhanden", "Fehler", "Nicht lesbar"), its first IPv4 address with "Kopieren", and the link "Verwalten ›" to its tab in the card "Schnittstellen" (`#/network/<plugin id>`). After a change in that tab the core asks again. Software that Oarfish did not set up and nobody confirmed says "Bereits vorhanden", which is no fault (seen as "Fehler" in G9.3). Without any: "Kein Fernzugriff eingerichtet." and, while a plugin fits the device, the link "Erweiterungen ansehen". Local access stays complete without a provider (ORB-NET-004).
 - **Tab of a plugin** (D-C156). A plugin with a section on this page is managed in the card "Schnittstellen": in the tab of its interface (the one its provider names, else `<plugin id><number>`), below the values of the interface; while that interface is not there (not installed, not signed in), in a tab with the plugin's name. Two columns under `h3` headings: "Erweiterung: <Name>" with the plugin's section (`Framed` with `bare`) and "Verwaltung" with the core's controls for its software (`HostUse`, `HostControl`, `HostPackage`); above them the notice when rights wait for a confirmation. The part is loaded when the tab is opened and stays when the interface appears, so an open sign-in is not lost. `#/network/<plugin id>` opens the page with this tab; without such a section the tab of the default route is chosen.
+- **Page Apps, "Einstellungen"** (D-C157, ADR 0019 A16). Three tiles (CPU, memory and disk space of all apps), the card "Verbrauch je App" (`AppsUsage.svelte`: one row per app of Podman with CPU, memory with its limit, and disk space split into app and data; read every 3 seconds while shown, disk space once), then side by side "Neue Apps" (`AppLimits.svelte`: place, log, free space; "Übernehmen" appears with a change) and "Podman" (the plugin's view and the engine's actions). The counts of apps stand on "Apps" only.
 - **Wi-Fi signal** (only for an interface of kind `wifi`): "-52 dBm, Linkqualität 58" and a plain word in parentheses. **The word is a proposal** (thresholds not measured): "gut" from -60 dBm, "mittel" from -70 dBm, "schwach" below. Without a level in dBm there is no word; without a signal line "Nicht verfügbar". The link quality is the driver's number.
 - **Hidden addresses** (task SF1 as changed by D-C132). An IPv6 address, a gateway or a server that contains a hardware address is never shown, and no note says so: a hidden router reads "Router über wlan0", a hidden address is left out.
 - **Not on the page:** the SSID (ADR 0008 S1.5; no row and no placeholder, specification 7.1), any hardware address (decision 9), Bluetooth, a history over 24 hours, switches, an empty Ethernet card.
@@ -695,8 +697,8 @@ The first plugin that is a product ([ADR 0016](adr/0016-tailscale-plugin.md)). I
 |---|---|
 | Section on Netzwerk | From the plugin: the state, the origin ("von Oarfish eingerichtet" or already present), the network's name, the device's name and addresses, the version, at most four notes of the daemon |
 | Dashboard card | From the plugin: the state and the first address. Never the network's name |
-| Confirmation of use and takeover (`HostUse.svelte`) | A foreign installation: "Übernehmen …" (package installations) and "Nur verwenden …", one already in use: "Übernehmen …"; each with a dialog that says what Oarfish reads and does. "Vollständig entfernen …" stands with the installation buttons (`HostPackage.svelte`) |
-| Package (`HostPackage.svelte`) | "installieren …" reads a plan and shows one row per fact before the click: source, packages with versions, sizes, service, logs to the vendor, network, access, firewall, `iptables`; "entfernen …" says what stays. The phases follow as text. While signed in, the removal dialog offers "Zuerst abmelden" |
+| Confirmation of use and takeover (`HostUse.svelte`) | A foreign installation: "Übernehmen …" (package installations) and "Nur verwenden …", one already in use: "Übernehmen …"; each with a dialog that says what Oarfish reads and does. "Alles entfernen …" stands with the installation buttons (`HostPackage.svelte`) |
+| Package (`HostPackage.svelte`) | Each action is a line of a list (`ActionRow`), like those of the sign-in and the connection. "installieren …" reads a plan and shows one row per fact before the click: source, packages with versions, sizes, service, logs to the vendor, network, access, firewall, `iptables`; "entfernen …" says what stays. The phases follow as text. While signed in, the removal dialog offers "Zuerst abmelden" |
 | Control (`HostControl.svelte`) | "Anmelden", "Verbinden", "Trennen", "Abmelden", only those that fit the state and the origin, each with a dialog of the core |
 | Sign-in view | "Anmeldung offen": the address as text, the button "Anmeldeseite öffnen …", which opens it only through the dialog "Sie verlassen Oarfish" (contract 4.4), "Kopieren", the host the address leads to, "Abbrechen". The state is asked every 5 s, at most 60 times, not while the tab is hidden; then "Die Anmeldung ist abgelaufen". "Verbunden" appears only when the state says so with an address |
 
@@ -2137,8 +2139,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `hostUseInstalled` | Auf dieser Hardware ist bereits {object} installiert, das Oarfish nicht eingerichtet hat. | {object} is already installed on this hardware, and Oarfish did not set it up. |
 | `hostUseText` | Oarfish liest dann den Zustand der Verbindung und kann sie verbinden und trennen. Einstellungen, Anmeldung und Installation bleiben unverändert. | Oarfish then reads the state of the connection and can connect and disconnect it. Settings, sign-in and installation stay unchanged. |
 | `hostUseConfirm` | Verwendung bestätigen | Confirm use |
-| `pkgInstallButton` | {object} installieren … | Install {object} … |
-| `pkgRemoveButton` | {object} entfernen … | Remove {object} … |
+| `pkgInstallButton` | Installieren … | Install … |
+| `pkgRemoveButton` | Entfernen … | Remove … |
 | `pkgInstallTitle` | {object} installieren | Install {object} |
 | `pkgRemoveTitle` | {object} entfernen | Remove {object} |
 | `pkgPhaseStart` | Wird gestartet … | Starting … |
@@ -2167,7 +2169,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pkgEngineRemoveText` | {object} wird entfernt. Die Programme verschwinden; Container, die gerade laufen, halten an. | {object} is removed. The programs go; containers that run now stop. |
 | `pkgEngineRemoveKeeps` | Der Benutzer für die Container, seine Abbilder und seine Daten bleiben auf der Hardware. | The user for the containers, its images and its data stay on the hardware. |
 | `pkgPhaseWriting` | Die Einstellung wird geschrieben … | Writing the setting … |
-| `pkgMemoryButton` | Speichergrenzen einschalten | Switch on memory limits |
+| `pkgMemoryButton` | Einschalten … | Switch on … |
 | `pkgMemoryTitle` | Speichergrenzen einschalten | Switch on memory limits |
 | `pkgMemoryText` | Diese Hardware startet ohne Speichergrenzen für Container. Oarfish fügt der Startzeile zwei Wörter hinzu und behält eine Kopie der Datei. | This hardware starts without memory limits for containers. Oarfish adds two words to the start line, and keeps a copy of the file. |
 | `pkgMemoryRestart` | Die Grenzen gelten nach dem nächsten Neustart der Hardware. | The limits work after the next restart of the hardware. |
@@ -2212,10 +2214,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsRemove` | Entfernen | Remove |
 | `appsConfirmRemove` | {name} entfernen? Was in der App selbst gespeichert ist, geht verloren. | Remove {name}? What is stored inside the app is lost. |
 | `appsAllow` | Zum Hinzufügen erst die neue Berechtigung erlauben: | To add apps, allow the new permission first: |
-| `appsPortInUse` | Der Port ist belegt. Wähle einen anderen. | The port is in use. Choose another one. |
+| `appsPortInUse` | Der Port ist belegt. Wählen Sie einen anderen. | The port is in use. Choose another one. |
 | `appsExists` | Diese App gibt es schon. | This app is there already. |
 | `appsNoMatch` | Nichts passt zum Filter. | Nothing matches the filter. |
-| `appsPlace` | Speicherort für Apps | Place for apps |
+| `appsPlace` | Speicherort | Place |
 | `appsPlaceText` | Hier legen neue Apps ihre Daten ab. | New apps keep their data here. |
 | `appsPlaceDrive` | Laufwerk {name} ({size}) | Drive {name} ({size}) |
 | `appsPlaceSystem` | Systemkarte | System card |
@@ -2223,9 +2225,9 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsPlaceSetup` | Laufwerk einrichten | Set up a drive |
 | `appsPlaceSave` | Übernehmen | Use this |
 | `appsPlaceChange` | Ändern | Change |
-| `appsLimits` | Grenzen für Apps | Limits for apps |
-| `appsLimitLog` | Größe des Protokolls je App | Log size per app |
-| `appsLimitFree` | Freier Platz für eine neue App | Free space for a new app |
+| `appsLimits` | Neue Apps | New apps |
+| `appsLimitLog` | Protokoll je App | Log per app |
+| `appsLimitFree` | Freier Platz | Free space |
 | `appsLimitsNew` | Gilt für neu hinzugefügte Apps. | Applies to apps added from now on. |
 | `appsMiB` | {n} MiB | {n} MiB |
 | `appsGiB` | {n} GiB | {n} GiB |
@@ -2273,7 +2275,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pkgRemoveText` | {object} wird gestoppt und entfernt. Eine Verbindung über {object} bricht ab. | {object} is stopped and removed. A connection over {object} ends. |
 | `pkgRemoveKeeps` | Die Anmeldung und iptables bleiben auf der Hardware. Ohne Abmeldung steht sie weiter in der Verwaltung Ihres Tailnets. Nur Sie können sie dort entfernen. | The sign-in and iptables stay on the hardware. Without signing out, it stays listed in the administration of your tailnet. Only you can remove it there. |
 | `pkgRemoveMasked` | Der Dienst wird gesperrt. Eine spätere Installation gibt ihn wieder frei. | The service is locked. A later installation unlocks it. |
-| `pkgPurgeButton` | {object} vollständig entfernen … | Remove {object} completely … |
+| `pkgPurgeButton` | Alles entfernen … | Remove everything … |
 | `pkgPurgeTitle` | {object} vollständig entfernen | Remove {object} completely |
 | `pkgPurgeText` | {object} wird gestoppt und mit Anmeldung, Einstellungen, Paketquelle und Schlüssel von der Hardware gelöscht. Eine Verbindung über {object} bricht ab, auch Ihr eigener Zugriff. | {object} is stopped and deleted from the hardware with its sign-in, settings, package source and key. A connection through {object} ends, your own access too. |
 | `pkgPurgeAfter` | Nach einer neuen Installation müssen Sie die Hardware neu anmelden. | After a new installation you have to sign in the hardware again. |
@@ -2281,6 +2283,35 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pkgRemoveConfirm` | Entfernen | Remove |
 | `pkgInstalled` | {object} ist installiert. | {object} is installed. |
 | `pkgRemoved` | {object} ist entfernt. | {object} is removed. |
+| `ctlLink` | Verbindung | Connection |
+| `ctlAccount` | Anmeldung | Sign-in |
+| `ctlLoginHint` | Nimmt diese Hardware in Ihr Tailnet auf. | Adds this hardware to your tailnet. |
+| `ctlLogoutHint` | Die Hardware verlässt Ihr Tailnet. | The hardware leaves your tailnet. |
+| `ctlUpHint` | Verbindet diese Hardware mit Ihrem Tailnet. | Connects this hardware to your tailnet. |
+| `ctlDownHint` | Beendet die Verbindung. Die Anmeldung bleibt. | Ends the connection. The sign-in stays. |
+| `pkgProgram` | Programm | Program |
+| `pkgInstallHint` | {object} ist noch nicht installiert. | {object} is not installed yet. |
+| `pkgRemoveHint` | Entfernt {object}. Die Anmeldung bleibt gespeichert. | Removes {object}. The sign-in is kept. |
+| `pkgEngineRemoveHint` | Entfernt {object}. Laufende Apps halten an, Daten bleiben. | Removes {object}. Running apps stop, data stays. |
+| `pkgPurgeRow` | Programm und alle Daten | Program and all data |
+| `pkgPurgeHint` | Löscht auch Anmeldung und Einstellungen. | Also deletes the sign-in and the settings. |
+| `pkgMemoryRow` | Speichergrenzen | Memory limits |
+| `pkgMemoryHint` | Nötig, um Apps hinzuzufügen. Gelten nach einem Neustart. | Needed to add apps. They apply after a restart. |
+| `hostAdoptRow` | Mit Oarfish verwalten | Manage with Oarfish |
+| `hostAdoptHint` | Oarfish übernimmt Anmeldung, Verbindung und Entfernen. | Oarfish takes over sign-in, connection and removal. |
+| `hostUseRow` | Nur ansehen und verbinden | View and connect only |
+| `hostUseHint` | Einstellungen und Installation bleiben, wie sie sind. | Settings and installation stay as they are. |
+| `appsDisk` | Speicherplatz | Disk space |
+| `appsDiskParts` | App {app} · Daten {data} | App {app} · data {data} |
+| `appsMeasuring` | wird gemessen … | measuring … |
+| `appsUse` | Verbrauch je App | Use per app |
+| `appsUseAll` | alle Apps zusammen | all apps together |
+| `appsUseNone` | Noch keine App. Sobald eine läuft, sehen Sie hier CPU, Arbeitsspeicher und Speicherplatz. | No app yet. Once one runs, you see its CPU, memory and disk space here. |
+| `appsUseDocker` | Container von Docker misst Oarfish nicht. | Oarfish does not measure containers of Docker. |
+| `appsLimitLogHint` | Ältere Einträge fallen weg. | Older entries are dropped. |
+| `appsLimitFreeHint` | Sonst wird sie nicht hinzugefügt. | Otherwise it is not added. |
+| `appsEngine` | Podman | Podman |
+| `appsEngineSub` | Die Technik, mit der Ihre Apps laufen | What your apps run on |
 | `ctlLogin` | Anmelden … | Sign in … |
 | `ctlUp` | Verbinden … | Connect … |
 | `ctlDown` | Trennen … | Disconnect … |

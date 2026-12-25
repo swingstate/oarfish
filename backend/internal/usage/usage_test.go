@@ -2,6 +2,7 @@ package usage
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -53,6 +54,37 @@ func TestRead(t *testing.T) {
 	rep, _ = r.Read()
 	if rep.Units[0].CPUPercent != nil {
 		t.Fatal("a load over an hour must not be shown")
+	}
+}
+
+// The containers of Podman are found in the manager of their user; one without
+// a limit has none.
+func TestContainers(t *testing.T) {
+	id, other := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	const base = "sys/fs/cgroup/user.slice/user-997.slice/user@997.service/user.slice/libpod-"
+	m := fstest.MapFS{
+		"sys/fs/cgroup/system.slice/a.service/cpu.stat": file("usage_usec 0\n"),
+		base + id + ".scope/cpu.stat":                   file("usage_usec 0\n"),
+		base + id + ".scope/memory.current":             file("4096\n"),
+		base + id + ".scope/memory.max":                 file("8192\n"),
+		base + other + ".scope/memory.current":          file("1\n"),
+		base + other + ".scope/memory.max":              file("max\n"),
+		base + "conmon-" + id + ".scope/memory.current": file("1\n"),
+	}
+	now := time.Unix(100, 0)
+	r := New(m, 2, func() time.Time { return now })
+	if _, err := r.Read(); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(2 * time.Second)
+	m[base+id+".scope/cpu.stat"] = file("usage_usec 1000000\n")
+	rep, _ := r.Read()
+	if len(rep.Containers) != 2 {
+		t.Fatalf("%+v", rep.Containers)
+	}
+	c := rep.Containers[0]
+	if c.ID != id || *c.CPUPercent != 25 || *c.MemoryBytes != 4096 || *c.MemoryLimit != 8192 || rep.Containers[1].MemoryLimit != nil {
+		t.Fatalf("%+v", rep.Containers)
 	}
 }
 

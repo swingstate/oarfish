@@ -99,6 +99,7 @@ var opKeys = map[string][]string{
 
 	// The containers: an engine, and for a step the id of a container.
 	opContainersList:    {"v", "op", "correlation_id", "plugin", "engine"},
+	opContainersSizes:   {"v", "op", "correlation_id", "plugin", "engine"},
 	opContainersStart:   {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	opContainersStop:    {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	opContainersRestart: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
@@ -857,6 +858,8 @@ type answer struct {
 	Health  *[]storageHealth `json:"health,omitempty"`
 	// Set by a successful containers.list only.
 	Containers *containerList `json:"containers,omitempty"`
+	// Set by a successful containers.sizes only.
+	Sizes *[]containerSize `json:"sizes,omitempty"`
 	// Set by a successful shares.list only.
 	Shares *[]shareEntry `json:"shares,omitempty"`
 	// Set by a successful operation on the user of the hardware only.

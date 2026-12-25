@@ -77,7 +77,7 @@ const (
 var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "deploy",
 	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account"}
 
-var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy,
+var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy, classContainersSizes,
 	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys}
 
 // operations is the worker's side of the catalogue: the operations it carries
@@ -103,7 +103,7 @@ var operations = map[string]string{"worker.probe": "hostread", "host.probe": "ho
 	opAccountUsers: classAccountKeys, opAccountLink: classAccountKeys, opAccountCreate: classAccounts,
 	opAccountKeys: classAccountKeys, opAccountKeyAdd: classAccountKeys, opAccountKeyRemove: classAccountKeys,
 	// The containers: by the engine of the request, one of two classes.
-	opContainersList: classContainers, opContainersStart: classContainers, opContainersStop: classContainers,
+	opContainersList: classContainers, opContainersSizes: classContainersSizes, opContainersStart: classContainers, opContainersStop: classContainers,
 	opContainersRestart: classContainers, opContainersUse: classContainersRoot,
 	opContainersDeploy: classContainersDeploy, opContainersRemove: classContainers}
 
@@ -130,7 +130,7 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		return exitNoRequest
 	}
 	want := operations[req.Op]
-	if isContainersOp(req.Op) && req.Op != opContainersDeploy {
+	if isContainersOp(req.Op) && req.Op != opContainersDeploy && req.Op != opContainersSizes {
 		want = containersClass(req.Engine)
 	}
 	if want != class {
@@ -160,7 +160,7 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case "tailscale.plan", "tailscale.install", "tailscale.remove", "tailscale.purge", opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch:
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		runPackages(pkg, req, &res)
-	case opContainersList, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove:
+	case opContainersList, opContainersSizes, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove:
 		if req.Op == opContainersDeploy {
 			pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		}
@@ -339,6 +339,7 @@ type result struct {
 	Health           *[]driveHealth   `json:"health,omitempty"`
 	Made             *storageMade     `json:"made,omitempty"`
 	Containers       *containerList   `json:"containers,omitempty"`
+	Sizes            *[]containerSize `json:"sizes,omitempty"`
 	Account          *accountResult   `json:"account,omitempty"`
 }
 
@@ -448,7 +449,7 @@ func readRequest(path, cid string) (request, time.Time, error) {
 		r.Op == opContainersUse && r.Engine != engineDocker:
 		return request{}, time.Time{}, errNoRequest
 	case (r.Deploy != nil) != (r.Op == opContainersDeploy), r.Deploy != nil && !r.Deploy.valid(),
-		(r.Op == opContainersDeploy || r.Op == opContainersRemove) && r.Engine != engineRef:
+		(r.Op == opContainersDeploy || r.Op == opContainersRemove || r.Op == opContainersSizes) && r.Engine != engineRef:
 		return request{}, time.Time{}, errNoRequest
 	case (r.Container != "") != (isLifecycleOp(r.Op) || r.Op == opContainersRemove), r.Container != "" && !reContainerID.MatchString(r.Container):
 		return request{}, time.Time{}, errNoRequest

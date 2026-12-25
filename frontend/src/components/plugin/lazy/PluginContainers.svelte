@@ -7,6 +7,7 @@
   import AddApp from './AddApp.svelte';
   import AppPlace from './AppPlace.svelte';
   import AppLimits from './AppLimits.svelte';
+  import AppsUsage from './AppsUsage.svelte';
   import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { appTemplate, appTemplates, knownTemplate, type TemplateId } from '../../../lib/appTemplates';
   import { withAdmin } from '../../../lib/admin.svelte';
@@ -238,13 +239,6 @@
 </script>
 
 {#if engines.length > 0}
-  <div class="tiles">
-    {#each [{ id: 'total', title: t.appsTotal, value: rows.length }, { id: 'running', title: t.appsRunning, value: running }, { id: 'stopped', title: t.appsStopped, value: stopped }] as tile (tile.id)}
-      <Card id="apps-{tile.id}" title={tile.title} tile>
-        <p class="tile-value">{tile.value}</p>
-      </Card>
-    {/each}
-  </div>
   <div class="bar">
     <div class="tabs">
       <button type="button" aria-pressed={tab === 'apps'} onclick={() => (tab = 'apps')}>{t.appsTotal}</button>
@@ -266,17 +260,19 @@
       </div>
     {/if}
   </div>
+  {#if tab === 'apps'}
+    <div class="tiles">
+      {#each [{ id: 'total', title: t.appsTotal, value: rows.length }, { id: 'running', title: t.appsRunning, value: running }, { id: 'stopped', title: t.appsStopped, value: stopped }] as tile (tile.id)}
+        <Card id="apps-{tile.id}" title={tile.title} tile>
+          <p class="tile-value">{tile.value}</p>
+        </Card>
+      {/each}
+    </div>
+  {:else}
+    <AppsUsage {plugin} rows={engines.filter((e) => e.engine === 'podman').flatMap((e) => e.rows)} docker={engines.some((e) => e.engine === 'docker' && e.rows.length > 0)} />
+  {/if}
   {#if choosePlace && list}
     <AppPlace place={list.place ?? null} {busy} onchoose={(p) => void savePlace(p)} oncancel={changing ? () => (changing = false) : undefined} />
-  {/if}
-  {#if tab === 'settings' && list?.deploy && typeof list.place === 'string' && !changing}
-    <p class="note">
-      <span>{t.appsPlace}: {list.place === '' ? t.appsPlaceSystem : list.place}</span>
-      <button type="button" disabled={busy} onclick={() => (changing = true)} data-testid="apps-place-change">{t.appsPlaceChange}</button>
-    </p>
-  {/if}
-  {#if tab === 'settings' && list?.deploy && list.limits}
-    <AppLimits limits={list.limits} {busy} onsave={(l) => void saveLimits(l)} />
   {/if}
   {#if tab === 'apps'}
     <Card id="apps-list" title={t.appsTotal} plain>
@@ -338,9 +334,22 @@
     </Card>
   {/if}
 {/if}
-<!-- Always in the same place, so that a running installation keeps its state. -->
+<!-- The engine stays mounted, so that a running installation keeps its state. -->
 <div class="settings" hidden={engines.length > 0 && tab !== 'settings'}>
-  {@render settings?.()}
+  {#if engines.length > 0 && tab === 'settings' && list?.deploy && list.limits}
+    <AppLimits
+      limits={list.limits}
+      place={typeof list.place === 'string' ? list.place || t.appsPlaceSystem : null}
+      {busy}
+      onsave={(l) => void saveLimits(l)}
+      onplace={() => (changing = true)}
+    />
+  {/if}
+  {#if settings}
+    <Card id="apps-engine" title={t.appsEngine} sub={t.appsEngineSub}>
+      {@render settings()}
+    </Card>
+  {/if}
 </div>
 {#if loadError}
   <Notice tone="critical" role="alert"><p>{loadError}</p></Notice>
@@ -443,8 +452,8 @@
 
   .settings {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    gap: var(--grid-gap);
   }
 
   .settings[hidden] {

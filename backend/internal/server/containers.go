@@ -17,6 +17,7 @@ import (
 // The containers of the engines (ADR 0019 C4, C5):
 //
 //	GET  /api/v1/plugins/containers?id=   the engines that are there, and their containers
+//	GET  /api/v1/plugins/containers?id=&view=sizes   the room Podman's containers take (A16)
 //	POST /api/v1/plugins/containers {id, engine, step, container, preflight, template, port, place, email, password}
 //
 // step is start, stop or restart, or use: the confirmed use of a Docker that
@@ -30,6 +31,7 @@ const containersTimeout = 60 * time.Second
 // Containers is what these routes need; *hostobject.Source implements it.
 type Containers interface {
 	Containers(ctx context.Context, engine, cid string) (brokerclient.ContainerList, brokerclient.Code)
+	ContainerSizes(ctx context.Context, cid string) ([]brokerclient.ContainerSize, brokerclient.Code)
 	ContainerStep(ctx context.Context, engine, step, id, grant, cid string) brokerclient.Code
 	ContainerUse(ctx context.Context, preflight, grant, cid string) brokerclient.Code
 	ContainerDeploy(ctx context.Context, choice brokerclient.Deploy, grant, cid string) brokerclient.Code
@@ -87,8 +89,12 @@ func (a *pluginsAPI) containerSource(w http.ResponseWriter, r *http.Request, id 
 }
 
 func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
-	q, ok := query(w, r, "id")
+	q, ok := query(w, r, "id", "view")
 	if !ok {
+		return
+	}
+	if q.Has("view") && q.Get("view") != "sizes" {
+		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
 		return
 	}
 	src, granted, ok := a.containerSource(w, r, q.Get("id"))
@@ -97,6 +103,15 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), containersTimeout)
 	defer cancel()
+	if q.Has("view") {
+		sizes, code := src.ContainerSizes(ctx, correlationID(r))
+		if code != brokerclient.CodeSuccess {
+			writeError(w, r, http.StatusConflict, apiError{Code: string(code), Message: "The sizes could not be read.", Recovery: "Reload the page later."})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"schema_version": PluginsSchemaVersion, "sizes": sizes})
+		return
+	}
 	res := containersResponse{SchemaVersion: PluginsSchemaVersion, Engines: []engineContainers{}, Control: slices.Contains(granted, "container.control"), Deploy: slices.Contains(granted, "container.deploy")}
 	res.Limits = appLimits{defaultLogMB, defaultMinFreeGB}
 	if a.cfg.appPlace != nil {

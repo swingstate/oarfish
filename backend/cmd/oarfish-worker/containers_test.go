@@ -114,7 +114,7 @@ func TestEveryContainersOperationIsCarried(t *testing.T) {
 	}
 	_, after, _ := strings.Cut(string(src), "case opContainersList,")
 	line, _, _ := strings.Cut(after, "\n")
-	for _, name := range []string{"opContainersStart", "opContainersStop", "opContainersRestart", "opContainersUse", "opContainersDeploy", "opContainersRemove"} {
+	for _, name := range []string{"opContainersSizes", "opContainersStart", "opContainersStop", "opContainersRestart", "opContainersUse", "opContainersDeploy", "opContainersRemove"} {
 		if !strings.Contains(line, name) {
 			t.Errorf("%s is not carried", name)
 		}

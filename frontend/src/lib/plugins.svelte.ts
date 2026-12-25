@@ -426,6 +426,15 @@ export interface Container {
   /** What a running container uses. */
   memory_kib?: number;
   cpu_percent?: number;
+  /** The second container of an app; its use counts to the app. */
+  part_id?: string;
+}
+
+/** The room a container of Podman takes: its image, and the folder of its data. */
+export interface ContainerSize {
+  id: string;
+  app_kib: number;
+  data_kib?: number;
 }
 
 export interface EngineContainers {
@@ -464,6 +473,16 @@ export async function fetchContainers(id: string, fetchFn: typeof fetch = fetch)
   const b = r.body;
   return isObj(b) && Array.isArray(b.engines) && b.engines.every((e) => isObj(e) && typeof e.engine === 'string' && Array.isArray(e.rows)) && typeof b.control === 'boolean'
     ? { ok: true, value: b as unknown as ContainerList }
+    : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** Adds up the room the containers of Podman take; it can take some seconds. */
+export async function fetchContainerSizes(id: string, fetchFn: typeof fetch = fetch): Promise<Fetched<ContainerSize[]>> {
+  const r = await getJSON('/api/v1/plugins/containers?id=' + encodeURIComponent(id) + '&view=sizes', fetchFn, 60000);
+  if (!r.ok) return r;
+  const b = r.body;
+  return isObj(b) && Array.isArray(b.sizes) && b.sizes.every((s) => isObj(s) && typeof s.id === 'string' && typeof s.app_kib === 'number' && (s.data_kib === undefined || typeof s.data_kib === 'number'))
+    ? { ok: true, value: b.sizes as unknown as ContainerSize[] }
     : { ok: false, code: 'shape', retryAfter: null };
 }
 

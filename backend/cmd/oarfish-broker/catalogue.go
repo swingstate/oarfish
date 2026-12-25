@@ -32,7 +32,7 @@ const classBroker = "broker"
 
 // workerClasses is the closed list of classes, in the order of the ADR.
 var workerClasses = []string{classPackages, classHostRead, classNetRead, classTailscale, classFiles, classTransfer, classFilesWrite, classHostname,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classContainers, classContainersRoot, classContainersDeploy, classAccounts, classAccountKeys}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classContainers, classContainersRoot, classContainersDeploy, classContainersSizes, classAccounts, classAccountKeys}
 
 // The risk levels and proofs of S2, S3 and S4 as far as the catalogue uses
 // them. L reads, M changes something that can be undone, H is close to root.
@@ -134,6 +134,7 @@ var catalogue = []catalogueOp{
 	{Name: opEngineRemove, Version: 1, Class: classPackages, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opMemorySwitch, Version: 1, Class: classPackages, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opContainersList, Version: 1, Class: classContainers, Risk: riskLow, Proof: proofSession},
+	{Name: opContainersSizes, Version: 1, Class: classContainersSizes, Risk: riskLow, Proof: proofSession},
 	{Name: opContainersStart, Version: 1, Class: classContainers, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opContainersStop, Version: 1, Class: classContainers, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opContainersRestart, Version: 1, Class: classContainers, Risk: riskMedium, Proof: proofAdmin},

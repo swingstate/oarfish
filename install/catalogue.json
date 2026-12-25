@@ -485,6 +485,13 @@
       "proof": "session"
     },
     {
+      "name": "containers.sizes",
+      "version": 1,
+      "class": "containers-sizes",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
       "name": "containers.start",
       "version": 1,
       "class": "containers",

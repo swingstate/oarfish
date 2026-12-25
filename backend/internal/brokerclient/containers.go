@@ -45,6 +45,17 @@ type Container struct {
 	// What a running container uses (ADR 0019 A14).
 	MemoryKiB  int64 `json:"memory_kib,omitempty"`
 	CPUPercent int   `json:"cpu_percent,omitempty"`
+	// PartID: the second container of an app.
+	PartID string `json:"part_id,omitempty"`
+}
+
+// ContainerSize is the room one container takes (ADR 0019 A16): the image with
+// what it wrote inside itself, and the folder of its data when it has one that
+// could be added up.
+type ContainerSize struct {
+	ID      string `json:"id"`
+	AppKiB  int64  `json:"app_kib"`
+	DataKiB *int64 `json:"data_kib,omitempty"`
 }
 
 // ContainerList is what the broker answers to containers.list.
@@ -57,6 +68,7 @@ type ContainerList struct {
 type ContainerAPI interface {
 	Available() bool
 	ContainerList(ctx context.Context, engine, cid string) (ContainerList, Code)
+	ContainerSizes(ctx context.Context, cid string) ([]ContainerSize, Code)
 	ContainerStep(ctx context.Context, engine, step, id, grant, cid string) Code
 	ContainerUse(ctx context.Context, preflight, grant, cid string) Code
 	ContainerDeploy(ctx context.Context, choice Deploy, grant, cid string) Code
@@ -152,34 +164,60 @@ func (c *Client) ContainerRemove(ctx context.Context, id, grant, cid string) Cod
 // ContainerList asks for the containers of an engine.
 func (c *Client) ContainerList(ctx context.Context, engine, cid string) (ContainerList, Code) {
 	var none ContainerList
-	if !validCorrelationID(cid) || !slices.Contains(ContainerEngines, engine) {
+	if !slices.Contains(ContainerEngines, engine) {
 		return none, CodeInternal
+	}
+	raw, code := c.readContainers(ctx, "containers.list", engine, "containers", cid)
+	if code != CodeSuccess {
+		return none, code
+	}
+	var l ContainerList
+	if json.Unmarshal(raw, &l) != nil || l.Rows == nil || len(l.Rows) > maxContainerRows ||
+		slices.ContainsFunc(l.Rows, func(r Container) bool { return !ValidContainerID(r.ID) }) {
+		return none, CodeInternal
+	}
+	return l, CodeSuccess
+}
+
+// ContainerSizes asks how much room the containers of Podman take.
+func (c *Client) ContainerSizes(ctx context.Context, cid string) ([]ContainerSize, Code) {
+	raw, code := c.readContainers(ctx, "containers.sizes", "podman", "sizes", cid)
+	if code != CodeSuccess {
+		return nil, code
+	}
+	var l []ContainerSize
+	if json.Unmarshal(raw, &l) != nil || l == nil || len(l) > maxContainerRows ||
+		slices.ContainsFunc(l, func(s ContainerSize) bool {
+			return !ValidContainerID(s.ID) || s.AppKiB < 0 || s.DataKiB != nil && *s.DataKiB < 0
+		}) {
+		return nil, CodeInternal
+	}
+	return l, CodeSuccess
+}
+
+// readContainers sends a reading operation and returns the one member its
+// answer carries when it succeeded.
+func (c *Client) readContainers(ctx context.Context, op, engine, member, cid string) (json.RawMessage, Code) {
+	if !validCorrelationID(cid) {
+		return nil, CodeInternal
 	}
 	raw, code := c.containers(ctx, struct {
 		head
 		Plugin string `json:"plugin"`
 		Engine string `json:"engine"`
-	}{head{protocolVersion, "containers.list", cid}, containersID, engine})
+	}{head{protocolVersion, op, cid}, containersID, engine})
 	if code != "" {
-		return none, code
+		return nil, code
 	}
-	m, ok := strictMembers(raw, []string{"v", "code", "retry_after_s", "containers"})
+	m, ok := strictMembers(raw, []string{"v", "code", "retry_after_s", member})
 	if !ok || string(m["v"]) != "1" {
-		return none, CodeInternal
+		return nil, CodeInternal
 	}
 	got, ok := codeIn(m, containerCodeSet)
-	if !ok || (m["containers"] != nil) != (got == CodeSuccess) {
-		return none, CodeInternal
+	if !ok || (m[member] != nil) != (got == CodeSuccess) {
+		return nil, CodeInternal
 	}
-	if got != CodeSuccess {
-		return none, got
-	}
-	var l ContainerList
-	if json.Unmarshal(m["containers"], &l) != nil || l.Rows == nil || len(l.Rows) > maxContainerRows ||
-		slices.ContainsFunc(l.Rows, func(r Container) bool { return !ValidContainerID(r.ID) }) {
-		return none, CodeInternal
-	}
-	return l, CodeSuccess
+	return m[member], got
 }
 
 // ContainerStep starts, stops or restarts one container.

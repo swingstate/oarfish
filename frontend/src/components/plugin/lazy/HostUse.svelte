@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import ActionRow from '../../ActionRow.svelte';
   import Notice from '../../Notice.svelte';
   import Dialog from '../../Dialog.svelte';
   import { adminIsOpen } from '../../../lib/adminState.svelte';
@@ -60,14 +61,16 @@
 </script>
 
 {#if useOffered || adoptOffered}
-  <div class="buttons">
-    {#if adoptOffered}
+  {#if adoptOffered}
+    <ActionRow title={t.hostAdoptRow} text={t.hostAdoptHint}>
       <button type="button" class="primary" disabled={busy} onclick={() => (asking = 'adopt')} data-testid="host-adopt">{t.hostAdoptButton}</button>
-    {/if}
-    {#if useOffered}
+    </ActionRow>
+  {/if}
+  {#if useOffered}
+    <ActionRow title={t.hostUseRow} text={t.hostUseHint}>
       <button type="button" disabled={busy} onclick={() => (asking = 'use')} data-testid="host-use">{t.hostUseButton}</button>
-    {/if}
-  </div>
+    </ActionRow>
+  {/if}
 {/if}
 {#if error}
   <Notice tone="critical" role="alert"><p>{error}</p></Notice>

@@ -1088,6 +1088,28 @@ The class `containers-deploy` ([ADR 0019](0019-containers-plugin.md) A8) is the 
 containers-deploy
 ```
 
+The class `containers-sizes` ([ADR 0019](0019-containers-plugin.md) A16) is the class `containers` a second time: adding up the folders of the apps takes time and must not hold up the list or a step.
+
+```worker-argv containers-sizes
+--unit=oarfish-op-containers-sizes.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0022
+--property=CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_SYS_PTRACE
+--property=AmbientCapabilities=
+--property=SystemCallArchitectures=native
+--property=TasksMax=256
+--property=MemoryMax=256M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+containers-sizes
+```
+
 The class `containers-root` ([ADR 0019](0019-containers-plugin.md) A6) is as strict as `tailscale`: no network but the local socket of Docker, no capabilities.
 
 ```worker-argv containers-root

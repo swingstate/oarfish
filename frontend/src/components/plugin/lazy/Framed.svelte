@@ -48,11 +48,13 @@
 
 {#snippet host()}
   {#if hasHost}
-    <HostUse {plugin} onconfirmed={softwareChanged} />
-    {#key software}
-      <HostControl {plugin} onchanged={controlChanged} />
-    {/key}
-    <HostPackage {plugin} onchanged={softwareChanged} />
+    <div class="host">
+      <HostUse {plugin} onconfirmed={softwareChanged} />
+      {#key software}
+        <HostControl {plugin} onchanged={controlChanged} />
+      {/key}
+      <HostPackage {plugin} onchanged={softwareChanged} />
+    </div>
   {/if}
 {/snippet}
 
@@ -91,5 +93,14 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
     min-width: 0;
+  }
+  /* The lines of the list stand directly below each other; a message between them keeps its distance. */
+  .host {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .host > :global(:not(.action-row)) {
+    margin-block: var(--space-3);
   }
 </style>
