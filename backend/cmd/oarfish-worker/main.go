@@ -80,7 +80,7 @@ var members = []string{"v", "op", "class", "correlation_id", "action", "prefligh
 	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account"}
 
 var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys, classBackup}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys, classBackup, classAppsList}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
@@ -105,6 +105,7 @@ var operations = map[string]string{opBackupCreate: classBackup, "worker.probe": 
 	opSharesAdd:          classShares, opSharesRemove: classShares, opSharesMount: classShares, opSharesUnmount: classShares,
 	opAccountUsers: classAccountKeys, opAccountLink: classAccountKeys, opAccountCreate: classAccounts,
 	opAccountKeys: classAccountKeys, opAccountKeyAdd: classAccountKeys, opAccountKeyRemove: classAccountKeys,
+	opAppsListAccept: classAppsList,
 	// The containers: by the engine of the request, one of two classes.
 	opContainersList: classContainers, opContainersSizes: classContainersSizes, opContainersStart: classContainers, opContainersStop: classContainers,
 	opContainersRestart: classContainers, opContainersUse: classContainersRoot,
@@ -180,12 +181,17 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		runPackages(pkg, req, &res)
 	case opContainersList, opContainersSizes, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove:
+		// The apps are those of the list in use.
+		containerTemplates = appListFrom(dir).templates()
 		if req.Op == opContainersDeploy {
 			pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		}
 		runContainers(pkg, req, &res)
 	case opHostnameSet, opHostnameRevert:
 		refusal := names.setName(req.Name)
+		res.Refusal = &refusal
+	case opAppsListAccept:
+		refusal := appListFrom(dir).accept()
 		res.Refusal = &refusal
 	case opSharesAdd, opSharesRemove, opSharesMount, opSharesUnmount:
 		refusal := sharesFrom().change(req.Op, *req.Share)

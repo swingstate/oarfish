@@ -196,16 +196,21 @@ var programCalls = map[string]string{
 }
 
 // The program is standard library only, with two exceptions: the reader of the
-// app list (ADR 0023), which is standard library only itself, and the class
+// app list (ADR 0023: its reader, store, key list and signature check), which
+// is standard library only, and the class
 // backup (ADR 0022), which takes the file format of this module and argon2 with
 // what it needs, the same third-party code the broker carries (ADR 0014 S3).
 // It reads neither a flag nor the environment.
 var extraImports = map[string]bool{
-	"github.com/swingstate/oarfish/backend/internal/applist": true,
-	"github.com/swingstate/oarfish/backend/internal/backup":  true,
-	"golang.org/x/crypto/argon2":                             true,
-	"golang.org/x/crypto/blake2b":                            true,
-	"golang.org/x/sys/cpu":                                   true,
+	"github.com/swingstate/oarfish/backend/internal/applist":   true,
+	"github.com/swingstate/oarfish/backend/internal/appstore":  true,
+	"github.com/swingstate/oarfish/backend/internal/keystore":  true,
+	"github.com/swingstate/oarfish/backend/internal/relverify": true,
+	"github.com/swingstate/oarfish/backend/internal/trustkey":  true,
+	"github.com/swingstate/oarfish/backend/internal/backup":    true,
+	"golang.org/x/crypto/argon2":                               true,
+	"golang.org/x/crypto/blake2b":                              true,
+	"golang.org/x/sys/cpu":                                     true,
 }
 
 func TestStandardLibraryOnly(t *testing.T) {

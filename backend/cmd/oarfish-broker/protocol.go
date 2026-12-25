@@ -98,6 +98,8 @@ var opKeys = map[string][]string{
 	opMemorySwitch:  {"v", "op", "correlation_id", "grant", "plugin", "engine", "preflight"},
 
 	// The containers: an engine, and for a step the id of a container.
+	// The app list comes from a fixed place; nothing is chosen.
+	opAppsListAccept:    {"v", "op", "correlation_id"},
 	opContainersList:    {"v", "op", "correlation_id", "plugin", "engine"},
 	opContainersSizes:   {"v", "op", "correlation_id", "plugin", "engine"},
 	opContainersStart:   {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
@@ -831,6 +833,7 @@ var allCodes = []code{
 	codeShareHost, codeShareUnreachable, codeShareMountFailed, codeShareToolMissing, codeShareUnknown, codeShareFailed,
 	codeAccountName, codeAccountTaken, codeAccountUnknown, codeAccountLinked, codeAccountNotLinked, codeAccountCreate, codeAccountHome,
 	codeAccountKey, codeAccountKeyWeak, codeAccountChanged, codeAccountFull, codeAccountKeyUnknown, codeAccountSSH, codeAccountFailed, codePasswordRequired,
+	codeAppListMissing, codeAppListInvalid, codeAppListSignature, codeAppListOld, codeAppListConflict,
 }
 
 // answer is the reply to every request except status. State is a word of the
