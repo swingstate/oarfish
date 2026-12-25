@@ -66,13 +66,14 @@ const (
 	codeAppFolder     code = "app_folder_unusable"
 	codeHardwareSmall code = "hardware_too_small"
 	codeAppSetup      code = "app_setup_failed"
+	codeDNSExists     code = "dns_app_exists"
 )
 
 // containersRefusals are the refusals a worker may give for these operations.
 var containersRefusals = []code{codeEngineMissing, codeEngineOutput, codeEngineFailed, codeContainerGone, codeHostChanged}
 
 // deployRefusals are the further refusals of a deploy.
-var deployRefusals = []code{codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeHardwareSmall, codeAppSetup}
+var deployRefusals = []code{codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeHardwareSmall, codeAppSetup, codeDNSExists}
 
 // The closed lists of a choice; the worker holds the same ones and the
 // templates themselves. The apps are those of the app list (ADR 0023).

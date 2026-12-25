@@ -31,6 +31,12 @@ type containerTemplate struct {
 	// part is a second container; minMemoryMB is the hardware an app needs.
 	part        *partTemplate
 	minMemoryMB int
+	// args replace the command of the image.
+	args []string
+	// dns: the app answers DNS on port 53 (appdns.go).
+	dns bool
+	// secretAfter: the app prints its first password behind these words.
+	secretAfter string
 	// blocked: a newer list withdrew it; it is not set up any more.
 	blocked bool
 }
@@ -55,6 +61,21 @@ var partsByFeature = map[string]partTemplate{
 
 // extraPorts are the further ports an entry of a list may publish.
 var extraPorts = map[extraPort]bool{{22000, "tcp"}: true, {22000, "udp"}: true}
+
+// featuresByRequirement is what else an entry gets for a requirement: a fixed
+// part of this program (ADR 0019 A18). adguard: its web page stays on port 80
+// inside, the default of its first setup.
+var featuresByRequirement = map[string]func(*containerTemplate){
+	applist.FeaturePort53: func(t *containerTemplate) { t.dns = true },
+	applist.FeatureAdGuard: func(t *containerTemplate) {
+		t.args = []string{"--no-check-update", "-c", "/opt/adguardhome/conf/AdGuardHome.yaml", "-w", "/opt/adguardhome/work", "--web-addr", "0.0.0.0:80"}
+	},
+	applist.FeaturePihole: func(t *containerTemplate) {
+		// It answers every address that reaches it, as the router's devices do.
+		t.env = append(slices.Clone(t.env), "FTLCONF_dns_listeningMode=all")
+		t.secretAfter = "assigning random password: "
+	},
+}
 
 // floorList is the list the program carries. A test keeps it valid, so that a
 // failure here cannot reach a release.
@@ -92,6 +113,9 @@ next:
 		for _, r := range a.Requires {
 			if p, ok := partsByFeature[r]; ok {
 				t.part = &p
+			}
+			if f, ok := featuresByRequirement[r]; ok {
+				f(&t)
 			}
 		}
 		out[a.ID] = t
@@ -151,7 +175,7 @@ func (c deployChoice) validAccount() bool {
 
 // deployArgs is the fixed vector of "podman run" for a choice.
 // folder is the app's folder on the chosen place.
-func deployArgs(c deployChoice, folder string) []string {
+func deployArgs(c deployChoice, folder, dnsBind string) []string {
 	t := containerTemplates[c.Template]
 	args := []string{"run", "--detach",
 		"--name", "oarfish-" + c.Template,
@@ -171,13 +195,22 @@ func deployArgs(c deployChoice, folder string) []string {
 	for _, x := range t.extra {
 		args = append(args, "--publish", strconv.Itoa(x.port)+":"+strconv.Itoa(x.port)+"/"+x.proto)
 	}
+	if t.dns {
+		at := ""
+		if dnsBind != "" {
+			at = dnsBind + ":"
+		}
+		for _, proto := range []string{"tcp", "udp"} {
+			args = append(args, "--publish", at+"53:53/"+proto)
+		}
+	}
 	for _, e := range t.env {
 		args = append(args, "--env", e)
 	}
 	for _, m := range t.folders {
 		args = append(args, "--volume", folder+"/"+m.sub+":"+m.inside)
 	}
-	return append(args, t.image)
+	return append(append(args, t.image), t.args...)
 }
 
 // deployHost is what the checks of a deploy need to know of the hardware.
@@ -186,6 +219,9 @@ type deployHost struct {
 	portInUse   bool
 	memoryLimit bool
 	memoryMB    uint64
+	// dnsBind and dnsFree: where port 53 goes and whether it can.
+	dnsBind string
+	dnsFree bool
 	// uid and gid of the engine's user, the owner of an app's folders.
 	uid, gid int
 }
@@ -213,6 +249,9 @@ func (h packageHost) deployFacts(c deployChoice) (on deployHost) {
 				on.memoryMB = kb >> 10
 			}
 		}
+	}
+	if containerTemplates[c.Template].dns {
+		on.dnsBind, on.dnsFree = h.dnsBind(h.lanAddress())
 	}
 	line, found, ok := h.userLine(engineUser)
 	if f := strings.Split(line, ":"); ok && found && len(f) > 2 {
@@ -280,6 +319,13 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 	if refusal != refusalNone {
 		return refusal
 	}
+	if t.dns {
+		if slices.ContainsFunc(rows, func(r containerRow) bool {
+			return r.Name != "oarfish-"+c.Template && containerTemplates[r.Template].dns
+		}) {
+			return refusalDNSExists
+		}
+	}
 	if slices.ContainsFunc(rows, func(r containerRow) bool { return r.Name == "oarfish-"+c.Template }) {
 		return refusalExists
 	}
@@ -295,6 +341,10 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 		}
 	}
 	h.step("starting")
+	// Only now: whether the port is free matters when the app is not there yet.
+	if t.dns && !on.dnsFree {
+		return refusalPortInUse
+	}
 	folder := ""
 	if len(t.folders) > 0 {
 		var subs []string
@@ -308,12 +358,27 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 			return refusal
 		}
 	}
+	if t.dns && !h.openDNSPort() {
+		return refusalEngineFailed
+	}
+	if t.dns && on.dnsBind != "" && !h.retryRestart() {
+		h.closeDNSPort()
+		return refusalEngineFailed
+	}
 	if t.part != nil {
 		if refusal = h.deployWithPart(ctx, c, on, folder); refusal != refusalNone {
 			return refusal
 		}
-	} else if _, code, err := h.run(ctx, podmanTool, deployArgs(c, folder)); err != nil || code != 0 {
+	} else if _, code, err := h.run(ctx, podmanTool, deployArgs(c, folder, on.dnsBind)); err != nil || code != 0 {
+		if t.dns {
+			// A container that was made but did not start would hold the name.
+			_, _, _ = h.run(ctx, podmanTool, []string{"rm", "--force", "--ignore", "--volumes", "oarfish-" + c.Template})
+			h.closeDNSPort()
+		}
 		return refusalEngineFailed
+	}
+	if t.secretAfter != "" {
+		h.keepSecret(ctx, "oarfish-"+c.Template, t.secretAfter, folder, on.uid, on.gid)
 	}
 	if _, code, err := h.run(ctx, systemctl, []string{"--user", "enable", systemctlUserUnit}); err != nil || code != 0 {
 		return refusalEngineFailed
@@ -344,6 +409,9 @@ func (h packageHost) removeContainer(ctx context.Context, id string) string {
 		if _, code, err := h.run(ctx, podmanTool, []string{"rm", "--force", "--volumes", name}); err != nil || code != 0 {
 			return refusalEngineFailed
 		}
+	}
+	if containerTemplates[rows[i].Template].dns && !h.closeDNSPort() {
+		return refusalEngineFailed
 	}
 	return refusalNone
 }

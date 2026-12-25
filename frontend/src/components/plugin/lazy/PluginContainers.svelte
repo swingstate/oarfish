@@ -105,8 +105,9 @@
   // The first port of the accepted ones that no listed app uses.
   const freePort = $derived(Array.from({ length: 20 }, (_, i) => 8080 + i).find((p) => !rows.some((r) => r.row.port === p)) ?? 8080);
   // The app speaks plain HTTP on its own port of this hardware.
-  function appAddress(port: number): string {
-    const u = new URL('/', location.href);
+  function appAddress(port: number, template?: string): string {
+    // Pi-hole has no page at its root.
+    const u = new URL(template === 'pihole' ? '/admin/' : '/', location.href);
     u.protocol = 'http:';
     u.port = String(port);
     return u.href;
@@ -314,7 +315,7 @@
               <Badge tone="information">{engineName(engine)}</Badge>
               <Badge tone={row.state === 'running' ? 'success' : 'warning'}>{stateText(row.state)}</Badge>
               {#if row.port && row.state === 'running'}
-                <a href={appAddress(row.port)} target="_blank" rel="noopener noreferrer" data-testid="apps-open">{t.appsOpen}</a>
+                <a href={appAddress(row.port, row.template)} target="_blank" rel="noopener noreferrer" data-testid="apps-open">{t.appsOpen}</a>
               {/if}
               <button type="button" onclick={() => (detailed = { engine, row })} data-testid="apps-details">{t.appsDetails}</button>
               {#if list?.control}

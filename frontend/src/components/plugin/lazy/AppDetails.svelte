@@ -15,7 +15,7 @@
     plugin: string;
     engine: string;
     row: Container;
-    address: (port: number) => string;
+    address: (port: number, template?: string) => string;
     onclose: () => void;
   }
   let { id, plugin, engine, row, address, onclose }: Props = $props();
@@ -39,7 +39,7 @@
   const keepsData = $derived(app ? app.data : size?.folder !== undefined);
 
   const about = $derived<KeyValueItem[]>([
-    ...(row.port ? [{ label: t.appsAddress, value: address(row.port), mono: true }] : []),
+    ...(row.port ? [{ label: t.appsAddress, value: address(row.port, row.template), mono: true }] : []),
     ...(app && !app.data ? [{ label: t.appsPlace, value: t.appsDataNone }] : []),
     ...(measured && keepsData ? [{ label: t.appsPlace, value: size?.folder ?? null, placeholder: waiting, mono: true, testid: 'apps-folder' }] : []),
     ...(measured ? [{ label: t.appsDetailApp, value: bytes(size?.app_kib), placeholder: waiting, mono: true }] : []),

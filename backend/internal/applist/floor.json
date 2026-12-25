@@ -1,7 +1,89 @@
 {
   "schema_version": 1,
-  "list_number": 1,
+  "list_number": 2,
   "apps": [
+    {
+      "id": "adguard",
+      "name": "AdGuard Home",
+      "summary": {
+        "de": "Werbung im Heimnetz per DNS filtern.",
+        "en": "Filter ads in the home network by DNS."
+      },
+      "website": "https://adguard.com/adguard-home.html",
+      "licence": "GPL-3.0",
+      "version": "1",
+      "image": "docker.io/adguard/adguardhome@sha256:3b4649c9b1488ba0f4aca57c9a054bf70af1d712d34accd061c7d6fb7e450eb5",
+      "port": 80,
+      "folders": [
+        {
+          "name": "conf",
+          "inside": "/opt/adguardhome/conf",
+          "kind": "state"
+        },
+        {
+          "name": "work",
+          "inside": "/opt/adguardhome/work",
+          "kind": "state"
+        }
+      ],
+      "memory_mb": 256,
+      "architectures": [
+        "arm64"
+      ],
+      "health": {
+        "path": "/",
+        "seconds": 600
+      },
+      "requires": [
+        "port-53",
+        "adguard-web"
+      ],
+      "state": "offered"
+    },
+    {
+      "id": "audiobookshelf",
+      "name": "Audiobookshelf",
+      "summary": {
+        "de": "Hörbücher und Podcasts hören.",
+        "en": "Listen to audiobooks and podcasts."
+      },
+      "website": "https://www.audiobookshelf.org",
+      "licence": "GPL-3.0",
+      "version": "2",
+      "image": "ghcr.io/advplyr/audiobookshelf@sha256:75bb72d40f0bc36791f24c3a1aef95cd4ddab3e1e39ad5eab9ea4fca91a9ef69",
+      "port": 80,
+      "folders": [
+        {
+          "name": "config",
+          "inside": "/config",
+          "kind": "state"
+        },
+        {
+          "name": "metadata",
+          "inside": "/metadata",
+          "kind": "state"
+        },
+        {
+          "name": "audiobooks",
+          "inside": "/audiobooks",
+          "kind": "content"
+        },
+        {
+          "name": "podcasts",
+          "inside": "/podcasts",
+          "kind": "content"
+        }
+      ],
+      "memory_mb": 512,
+      "architectures": [
+        "arm64"
+      ],
+      "health": {
+        "path": "/",
+        "seconds": 600
+      },
+      "state": "offered"
+    },
     {
       "id": "excalidraw",
       "name": "Excalidraw",
@@ -22,6 +104,113 @@
         "path": "/",
         "seconds": 600
       },
+      "state": "offered"
+    },
+    {
+      "id": "jellyfin",
+      "name": "Jellyfin",
+      "summary": {
+        "de": "Eigene Filme und Serien ansehen.",
+        "en": "Watch your own films and series."
+      },
+      "website": "https://jellyfin.org",
+      "licence": "GPL-2.0",
+      "version": "12",
+      "image": "docker.io/jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771",
+      "port": 8096,
+      "folders": [
+        {
+          "name": "config",
+          "inside": "/config",
+          "kind": "state"
+        },
+        {
+          "name": "cache",
+          "inside": "/cache",
+          "kind": "state"
+        },
+        {
+          "name": "media",
+          "inside": "/media",
+          "kind": "content"
+        }
+      ],
+      "memory_mb": 1536,
+      "min_memory_mb": 1800,
+      "architectures": [
+        "arm64"
+      ],
+      "health": {
+        "path": "/",
+        "seconds": 600
+      },
+      "state": "offered"
+    },
+    {
+      "id": "navidrome",
+      "name": "Navidrome",
+      "summary": {
+        "de": "Eigene Musik streamen.",
+        "en": "Stream your own music."
+      },
+      "website": "https://www.navidrome.org",
+      "licence": "GPL-3.0",
+      "version": "0.66",
+      "image": "docker.io/deluan/navidrome@sha256:3df0fca81d2b81d3ccff31ab654dff091f87925aaf88ff1724fc4a6baed2e04f",
+      "port": 4533,
+      "folders": [
+        {
+          "name": "data",
+          "inside": "/data",
+          "kind": "state"
+        },
+        {
+          "name": "music",
+          "inside": "/music",
+          "kind": "content"
+        }
+      ],
+      "memory_mb": 256,
+      "architectures": [
+        "arm64"
+      ],
+      "health": {
+        "path": "/",
+        "seconds": 600
+      },
+      "state": "offered"
+    },
+    {
+      "id": "pihole",
+      "name": "Pi-hole",
+      "summary": {
+        "de": "Werbung im Heimnetz per DNS filtern.",
+        "en": "Filter ads in the home network by DNS."
+      },
+      "website": "https://pi-hole.net",
+      "licence": "EUPL-1.2",
+      "version": "2026.12",
+      "image": "docker.io/pihole/pihole@sha256:dfc42061ef48df869b8ac128ff7a5d4af021d113419ac1458995f100f870d026",
+      "port": 80,
+      "folders": [
+        {
+          "name": "etc",
+          "inside": "/etc/pihole",
+          "kind": "state"
+        }
+      ],
+      "memory_mb": 256,
+      "architectures": [
+        "arm64"
+      ],
+      "health": {
+        "path": "/admin/",
+        "seconds": 600
+      },
+      "requires": [
+        "port-53",
+        "pihole-setup"
+      ],
       "state": "offered"
     },
     {

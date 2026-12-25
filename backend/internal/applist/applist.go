@@ -37,9 +37,16 @@ const (
 	// FeatureSafebucket is the second container of Safebucket (ADR 0019 A11),
 	// which stays in the code of the root side.
 	FeatureSafebucket = "safebucket-store"
+	// FeaturePort53 is an app that answers DNS on port 53, FeatureAdGuard the
+	// command of AdGuard Home and FeaturePihole the settings of Pi-hole and its
+	// first password (ADR 0019 A18). Its variable names have small letters,
+	// which an older reader of the list refuses, so they are not in the list.
+	FeaturePort53  = "port-53"
+	FeatureAdGuard = "adguard-web"
+	FeaturePihole  = "pihole-setup"
 )
 
-var features = map[string]bool{FeatureSafebucket: true}
+var features = map[string]bool{FeatureSafebucket: true, FeaturePort53: true, FeatureAdGuard: true, FeaturePihole: true}
 
 // List is a parsed app list.
 type List struct {

@@ -21,6 +21,7 @@ const (
 	CodeAppFolder     Code = "app_folder_unusable"
 	CodeHardwareSmall Code = "hardware_too_small"
 	CodeAppSetup      Code = "app_setup_failed"
+	CodeDNSExists     Code = "dns_app_exists"
 
 	containersDeadline = 60 * time.Second
 	maxContainerRows   = 64
@@ -33,7 +34,7 @@ var ContainerEngines = []string{"podman", "docker"}
 // ContainerSteps is the closed list of steps on a container.
 var ContainerSteps = []string{"start", "stop", "restart"}
 
-var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload, CodeAppFolder, CodeHardwareSmall, CodeAppSetup}, PackageCodes...))
+var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload, CodeAppFolder, CodeHardwareSmall, CodeAppSetup, CodeDNSExists}, PackageCodes...))
 
 // Container is one container of an engine. Name and image are untrusted text.
 type Container struct {
