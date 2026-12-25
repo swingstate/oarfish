@@ -276,6 +276,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `AdminDialog` | The password dialog of the administration mode, in a `Dialog`; opened by `ensureAdmin()` of `lib/admin.svelte.ts`, mounted once in `AppShell`. | none | See [Administration mode](#administration-mode-tr1b-1): focus on the title, Escape and "Abbrechen" cancel, the password only in the input. |
 | `Dialog` | The frame of every modal dialog: a native `dialog` with a title (`h2`). | `id`, `title`, `open`, `busy`, `onclose`, `returnFocus`, `wide`, `children` | Focus on the title on opening; the page behind is inert; Escape closes it unless `busy`; a click on the backdrop does not. On closing the focus goes back to the opener, also when that was disabled for the moment. |
 | `TrashCard` | Card Dateien on Einstellungen: the share of the storage a trash may take (0, 1, 2, 5, 10, 15, 20 %; 0 is off). Changing it needs the administration mode; hidden where there are no files. | none | See [Files](#files). |
+| `AdminTimeCard` | Card Admin-Modus on Einstellungen: how long the mode stays on after the password (5, 10, 15, 30, 60 minutes or until sign-out; ADR 0014 A15). Changing it needs the administration mode and applies from the next opening; with "until sign-out" one sentence names the risk. Hidden while the installed components do not know the choice. | none | The header and the account page then show no minutes. |
 | `MenuList` | The open list of a menu of the page Dateien: one level, arrow keys, Escape and a press outside close it. | `label`, `entries`, `at`, `onclose` | See [Files page](#files-page-adr-0017-f2). |
 | `TextEditor` | Editing a text file of at most 1 MiB in a plain text field; saving names the size and time of the opened file and keeps line endings. Closing with changes is asked a second time. | `root`, `path`, `name`, `size`, `mtime`, `onclose` | See [Files page](#files-page-adr-0017-f2). |
 | `SharesDialog` | Network shares (ADR 0020): the connected SMB and NFS shares with their state, connect, disconnect, remove with a second question, and the form that adds one. A missing program can be installed from it. The password is sent once and not kept. | `onclose`, `onopen` | See [Files page](#files-page-adr-0017-f2) |
@@ -521,8 +522,8 @@ Every power scenario of the development scenario mode renders in jsdom without a
 
 Since TR1b-1 every action that changes something on the device needs the administration mode (ADR 0014 S3; the service actions, restart and shutdown, the Oarfish update and its second confirmation). `lib/adminState.svelte.ts` holds whether it is open and until when (from the session status and the answers of `/api/v1/admin`), `lib/admin.svelte.ts` opens and ends it and has the one rule of an action: `withAdmin(run, refused)` runs the action at once when the mode is open; otherwise `AdminDialog` asks for the password once and the action goes on; when the service says the mode ended on the way (`admin_required`), the dialog opens once more and the action is sent again. A cancelled dialog sends nothing. The page never sees a grant: the service keeps it in the memory of the session.
 
-- **The header.** `AdminBar` in the header column, above the navigation, while the mode is open: "Admin · 12 Min." and the button "Beenden" (accessible name "Administrationsmodus beenden"). The counter follows the service's estimate and closes at its end; the broker's deadline is the one that counts.
-- **The dialog.** A native modal dialog (`showModal()`; the same rules as the dialog of restart and shutdown: the focus goes to the title, back to the element that was focused on closing; Escape, "Abbrechen" and the browser's cancel close it while no request runs). Title "Administrationsmodus öffnen", a sentence that says what the mode is and that it lasts 15 minutes and is not extended by use, one labelled `input type="password"` (`autocomplete="current-password"`) with its help text, "Abbrechen" and "Öffnen". The password is only in the input element and in the one request; the code reads it from the element and clears it on close, on every error and on success. No variable, store, log, fixture or URL holds it.
+- **The header.** `AdminBar` in the header column, above the navigation, while the mode is open: "Admin · 12 Min." ("Admin-Modus an" when it was opened until sign-out) and the button "Beenden" (accessible name "Administrationsmodus beenden"). The counter follows the service's estimate and closes at its end; the broker's deadline is the one that counts.
+- **The dialog.** A native modal dialog (`showModal()`; the same rules as the dialog of restart and shutdown: the focus goes to the title, back to the element that was focused on closing; Escape, "Abbrechen" and the browser's cancel close it while no request runs). Title "Administrationsmodus öffnen", a sentence that says what the mode is (how long it lasts is chosen on Einstellungen, ADR 0014 A15), one labelled `input type="password"` (`autocomplete="current-password"`) with its help text, "Abbrechen" and "Öffnen". The password is only in the input element and in the one request; the code reads it from the element and clears it on close, on every error and on success. No variable, store, log, fixture or URL holds it.
 - **Errors.** One sentence in the dialog as an alert, the field cleared and focused, marked invalid: a wrong password, a wait ("Zu viele Versuche. Versuchen Sie es in … erneut."), too many sessions with the mode open, the broker not reachable, an internal error, no mode in this build, two different passwords (account and administration), too many attempts at the broker (the last two also on the account page's password form) (`lib/adminErrors.ts`, own sentences in both languages). On the pages, a refusal `admin_required` after the second try uses the sentence of the page's route.
 - **Tests.** `lib/admin.test.ts` (the state, the two requests, the rule of an action), `components/Admin.test.ts` (the header, the dialog with focus, cancel, errors, no password kept), and the scenarios `power-admin-closed` and `admin-dialog` of the development mode. Checked in jsdom only, with a stand-in for `showModal`; not in a real browser, with a screen reader, in forced colours or on a device.
 
@@ -1435,7 +1436,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `accPassword` | Passwort | Password |
 | `accAdmin` | Admin-Modus | Admin mode |
 | `accAdminOn` | an, noch {min} Min. | on, {min} min left |
-| `accAdminOff` | aus, gilt 15 Minuten | off, lasts 15 minutes |
+| `accAdminOff` | aus | off |
+| `accAdminOnSession` | an, bis zum Abmelden | on, until sign-out |
 | `accBrowsers` | Angemeldete Browser | Signed-in browsers |
 | `accThisBrowser` | Dieser Browser | This browser |
 | `accBrowser` | Anderer Browser | Another browser |
@@ -1867,10 +1869,16 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pwrWorking` | Wird gesendet … | Sending … |
 | `adminBarLabel` | Administrationsmodus | Administration mode |
 | `adminHeader` | Admin · {min} Min. | Admin · {min} min. |
+| `adminTime` | Nach dem Passwort eingeschaltet für | Stays on after the password for |
+| `adminTimeMinutes` | {n} Minuten | {n} minutes |
+| `adminTimeSession` | Bis zum Abmelden | Until sign-out |
+| `adminTimeNext` | Gilt ab dem nächsten Einschalten. | Applies from the next time it is turned on. |
+| `adminTimeRisk` | Gilt ab dem nächsten Einschalten. Wer dann an diesen Browser kommt, kann ohne Passwort Änderungen machen. | Applies from the next time it is turned on. Whoever gets to this browser can then make changes without the password. |
+| `adminHeaderSession` | Admin-Modus an | Admin mode on |
 | `adminEnd` | Administrationsmodus beenden | End administration mode |
 | `adminEndShort` | Beenden | End |
 | `adminDialogTitle` | Administrationsmodus öffnen | Open the administration mode |
-| `adminDialogBody` | Zum Ändern an der Hardware braucht es Ihr Passwort. Der Modus gilt 15 Minuten und wird durch Benutzung nicht verlängert. | Changing something on the hardware needs your password. The mode lasts 15 minutes and using it does not extend it. |
+| `adminDialogBody` | Zum Ändern an der Hardware braucht es Ihr Passwort. | Changing something on the hardware needs your password. |
 | `adminPasswordLabel` | Passwort | Password |
 | `adminPasswordHelp` | Das Passwort ist das Ihrer Anmeldung. Danach geht die Aktion weiter. | The password is the one of your sign-in. The action then goes on. |
 | `adminOpen` | Öffnen | Open |

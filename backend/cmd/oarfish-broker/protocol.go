@@ -190,6 +190,11 @@ func isWorkerOp(op string) bool {
 	return ok && o.Class != classBroker
 }
 
+// validGrantMinutes says whether admin.open may ask for this lifetime.
+func validGrantMinutes(n int) bool {
+	return n >= minGrantMinutes && n <= maxGrantMinutes || n == sessionGrantMinutes
+}
+
 func isServiceOp(op string) bool {
 	return op == opServiceStart || op == opServiceStop || op == opServiceRestart
 }
@@ -243,6 +248,7 @@ type request struct {
 	Grant         string // 64 lowercase hexadecimal digits, checked by the decoder
 	Password      string // admin.enroll, admin.open, admin.change (the old one); never logged or recorded
 	NewPassword   string // admin.change
+	Minutes       int    // admin.open, optional: the lifetime of the grant; 0 is the default
 	// Plugin is the member plugin: an id of the compiled-in table (the decoder
 	// checks only its form; pluginByID answers plugin_unknown). It is "" for
 	// the core's own request (ADR 0015 P4).
@@ -362,6 +368,9 @@ func decodeRequest(line []byte) (request, error) {
 	}
 	if _, has := m["plugin"]; has && optionalPlugin[*op] {
 		want = append(slices.Clone(want), "plugin")
+	}
+	if _, has := m["minutes"]; has && *op == opAdminOpen {
+		want = append(slices.Clone(want), "minutes")
 	}
 	if len(m) != len(want) {
 		return request{}, errMalformed
@@ -540,6 +549,13 @@ func decodeRequest(line []byte) (request, error) {
 			*f.dst = *n
 		}
 	}
+	if raw, has := m["minutes"]; has {
+		var n *int
+		if json.Unmarshal(raw, &n) != nil || n == nil || !validGrantMinutes(*n) {
+			return request{}, errMalformed
+		}
+		r.Minutes = *n
+	}
 	if raw, has := m["drives"]; has {
 		least, most := 1, 1
 		if *op == opStorageArrayCreate {
@@ -602,7 +618,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 			"root", "path", "after", "hidden", "name",
 			"names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent", "size", "target", "mode", "recursive", "base_size", "base_mtime",
 			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "deploy",
-			"kind", "host", "share", "user", "key", "fingerprint", "revision":
+			"kind", "host", "share", "user", "key", "fingerprint", "revision", "minutes":
 		default:
 			return nil, errMalformed
 		}

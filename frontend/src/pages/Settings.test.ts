@@ -31,8 +31,8 @@ function serve(state: SettingsView, ...next: Reply[]): void {
       const method = init?.method ?? 'GET';
       if (url === '/api/v1/about') return json(aboutBuild);
       if (url === '/api/v1/update/notice') return json({ schema_version: 1, installed_version: 'v0.0.0', available: { version: 'v9.9.9', channel: 'stable' } });
-      // The card Dateien has its own tests.
-      if (url.endsWith('/api/v1/files/settings')) return json({}, 503);
+      // The cards Dateien and Admin-Modus have their own tests.
+      if (url.endsWith('/api/v1/files/settings') || url === '/api/v1/account') return json({}, 503);
       if (method === 'GET') {
         reads++;
         return json(current);

@@ -10,6 +10,7 @@
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import PluginParts from '../components/plugin/PluginParts.svelte';
+  import AdminTimeCard from '../components/AdminTimeCard.svelte';
   import TrashCard from '../components/TrashCard.svelte';
   import ThemeChoice from '../components/ThemeChoice.svelte';
   import Switch from '../components/Switch.svelte';
@@ -347,6 +348,7 @@
       </div>
     </Card>
 
+    <AdminTimeCard />
     <TrashCard />
 
     {#if view && tailnet}

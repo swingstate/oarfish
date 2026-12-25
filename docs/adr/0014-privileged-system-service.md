@@ -59,7 +59,7 @@ Alternatives: *one always-running daemon* (resident memory, ADR 0010 U1); *widen
 1. The person enters the password once. The service passes it to the broker (`admin.open`); the broker checks it against a **root-owned verifier** `/var/lib/oarfish-broker/verifier` (0600, an Argon2id PHC string of its own).
 2. On success the broker makes a 256-bit **grant**, stores its SHA-256 and the deadline (`CLOCK_BOOTTIME`, now + 15 minutes) in `/run/oarfish-broker/grants/` (root-owned, tmpfs, and kept when the broker exits; a `RuntimeDirectory=` is removed at stop, so this needs another way, checked by the spike of S5) and returns the grant. The service keeps it in the memory of that session only, never in the browser.
 3. Every operation that changes something carries the grant. The broker checks it; **the helper checks the same file** before `activate`. At most 8 grants (the session maximum).
-4. **15 minutes from the password, not extended by use.** Afterwards the page asks again when the next action needs it. A running operation is not interrupted.
+4. **15 minutes from the password, not extended by use** (since A15 the person chooses the time). Afterwards the page asks again when the next action needs it. A running operation is not interrupted.
 
 | Ends it early | How |
 |---|---|
@@ -1289,3 +1289,15 @@ account-keys
 - The broker reads at its start what `components/active` names. While it runs it looks every 2 s; when the link names another set it exits as soon as no connection is served, no operation runs and no power operation was accepted, without waiting for the idle time or the rate windows. The next request starts the new broker through the socket.
 - Why: after an update the new service asked the old broker what it can do, and apps were set up with the old broker's limits. The update helper is unchanged.
 - It works from the update after the one that brings it: the broker it replaces does not have it yet.
+
+## Amendment A15: the person chooses how long the mode lasts
+
+Accepted by the owner on 2026-12-25 (D-C155). Changes S3 items 2 and 4 and D-DRAFT-DB1-27 ("15 minutes fixed"); everything else of S3 stays.
+
+- **Request.** `admin.open` takes an optional whole number `minutes`: 5 to 60, or exactly 720. Any other value is `bad_request`, before the password is hashed. Without it the grant lives 15 minutes, as before. No other operation takes the member.
+- **Root side.** The broker writes the deadline of the grant (`CLOCK_BOOTTIME`, now + `minutes`). The deadline counts from the password and is not extended by use. The update helper compares the deadline only and is unchanged.
+- **Until sign-out** is 720 minutes, the longest life of a session (`auth.AbsoluteTimeout`). The service closes the grant when the session ends: sign-out, 1 hour without use, 12 hours, a password change, a restart.
+- **Where the choice is kept.** In `auth/profile.json` (`admin_minutes`), not at the root side: the right password is the proof, and a service that has captured it could open the mode again and again under the old rule as well. Changing the choice needs the open mode, so a stolen session alone cannot prepare a longer one. It applies from the next opening.
+- **Older component set.** A broker before catalogue 18 does not know the member. The service reads `catalogue_version` from the status, then does not send it, and the page hides the choice (ORB-GEN-004). The catalogue number is raised for this although the table is unchanged; 17 is left to a change that was open at the same time.
+- **Risk, accepted.** With a long choice an unattended browser can change things for up to 12 hours; the person sees one sentence about it at the setting, and the header shows that the mode is on, with the button to end it.
+- **Evidence.** Unit tests of the broker, the client and the service with a simulated clock. Not tried on hardware.

@@ -28,6 +28,8 @@ export function installAccountMock(name: string): boolean {
     username: 'admin-test',
     display_name: 'Anna',
     start_folder: folder,
+    admin_minutes: 15,
+    admin_choice: true,
     created_at: at(60 * 24 * 12),
     sessions: [
       { id: 'a', current: true, client: 'Safari · Mac', via: 'lan', created_at: at(50), last_seen_at: at(0) },

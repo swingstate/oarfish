@@ -67,7 +67,12 @@ type Status struct {
 	Operations      []string
 	PluginsDisabled bool
 	PluginSystem    bool
+	// AdminMinutes: admin.open takes the member minutes (ADR 0014 A15).
+	AdminMinutes bool
 }
+
+// adminMinutesCatalogue is the first catalogue whose broker takes minutes.
+const adminMinutesCatalogue = 18
 
 // PluginState is one entry of plugin.list.
 type PluginState struct {
@@ -146,6 +151,13 @@ func decodeStatus(raw []byte) (Status, bool) {
 			}
 		}
 		s.Operations = list
+	}
+	if raw, has := m["catalogue_version"]; has {
+		n, ok := wholeNumber(raw)
+		if !ok {
+			return Status{}, false
+		}
+		s.AdminMinutes = n >= adminMinutesCatalogue
 	}
 	if pd, has := m["plugins_disabled"]; has {
 		var b *bool
