@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 19,
+  "catalogue_version": 23,
   "operations": [
     {
       "name": "worker.probe",
@@ -506,6 +506,13 @@
       "proof": "session"
     },
     {
+      "name": "containers.sizes",
+      "version": 1,
+      "class": "containers-sizes",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
       "name": "containers.start",
       "version": 1,
       "class": "containers",
@@ -601,6 +608,13 @@
       "version": 1,
       "class": "account-keys",
       "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "backup.create",
+      "version": 1,
+      "class": "backup",
+      "risk": "M",
       "proof": "admin"
     }
   ]

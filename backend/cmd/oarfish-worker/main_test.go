@@ -59,7 +59,7 @@ func TestProbeWritesTheResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The same line is the golden text of the broker's test (decodeResult).
-	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":19,"worker_version":"worker-19"}` + "\n"
+	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":23,"worker_version":"worker-23"}` + "\n"
 	if string(got) != want {
 		t.Fatalf("result %q, want %q", got, want)
 	}
@@ -195,9 +195,19 @@ var programCalls = map[string]string{
 	"hostname.go":     "exec.CommandContext(ctx, program, args...)",
 }
 
-// The program is standard library only, but for the reader of the app list
-// (ADR 0023), which is standard library only itself; it reads neither a flag
-// nor the environment.
+// The program is standard library only, with two exceptions: the reader of the
+// app list (ADR 0023), which is standard library only itself, and the class
+// backup (ADR 0022), which takes the file format of this module and argon2 with
+// what it needs, the same third-party code the broker carries (ADR 0014 S3).
+// It reads neither a flag nor the environment.
+var extraImports = map[string]bool{
+	"github.com/swingstate/oarfish/backend/internal/applist": true,
+	"github.com/swingstate/oarfish/backend/internal/backup":  true,
+	"golang.org/x/crypto/argon2":                             true,
+	"golang.org/x/crypto/blake2b":                            true,
+	"golang.org/x/sys/cpu":                                   true,
+}
+
 func TestStandardLibraryOnly(t *testing.T) {
 	goTool := filepath.Join(runtime.GOROOT(), "bin", "go")
 	out, err := exec.Command(goTool, "list", "-deps", "-f", "{{.ImportPath}} {{.Standard}}", ".").CombinedOutput()
@@ -206,7 +216,7 @@ func TestStandardLibraryOnly(t *testing.T) {
 	}
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		path, std, _ := strings.Cut(line, " ")
-		if path != "github.com/swingstate/oarfish/backend/cmd/oarfish-worker" && path != "github.com/swingstate/oarfish/backend/internal/applist" && std != "true" {
+		if path != "github.com/swingstate/oarfish/backend/cmd/oarfish-worker" && std != "true" && !extraImports[path] {
 			t.Errorf("depends on %s", path)
 		}
 		for _, bad := range []string{"net", "net/http", "plugin", "flag"} {

@@ -48,6 +48,7 @@ type config struct {
 	filesTrash    func() int
 	filesTrashSet func(int) error
 	shares        *Shares
+	backup        *Backup
 	hardwareUser  *HardwareUser
 	storage       *StorageManager
 	views         *viewCounter

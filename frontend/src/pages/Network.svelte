@@ -8,6 +8,7 @@
   import KeyValueList from '../components/KeyValueList.svelte';
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
+  import Lazy from '../components/plugin/Lazy.svelte';
   import PluginObjectActions from '../components/plugin/PluginObjectActions.svelte';
   import { fetchConnectivity, remoteAddress, remoteStateKey, remoteTone, sectionHref, type RemoteProvider } from '../lib/connectivity';
   import * as f from '../lib/format';
@@ -25,8 +26,11 @@
   // per interface. IPv4 in front; IPv6 only under "Erweitert". The live data
   // path of the Dashboard: sampled by the service only while a page watches.
   // No SSID (it needs netlink, ADR 0008 S1.5), and no hardware address
-  // anywhere (decision 9). Nothing on this page changes the device; a
-  // plugin's section is on its own sub-page, #/network/<id>.
+  // anywhere (decision 9). A plugin's section with the core's controls for its
+  // software is in the tab of its interface (D-C156); #/network/<id> opens it.
+  /** The plugin whose tab the address asks for. */
+  let { section = null }: { section?: string | null } = $props();
+
   const live = new LiveSnapshot();
   onMount(() => live.start());
 
@@ -44,10 +48,13 @@
   });
   const mainAddress = $derived(primary ? frontAddress(primary) : null);
 
-  // ---- remote access (contract 11.1): read when the page opens and when the plugin list changes ----
+  // ---- remote access (contract 11.1): read when the page opens, when the plugin list changes and after a change in a plugin's tab ----
   let remote = $state<RemoteProvider[] | null | undefined>(undefined);
+  // Raised after a change in the tab of a plugin, so the card says the same.
+  let changes = $state(0);
   $effect(() => {
     void pluginsOverview();
+    void changes;
     let gone = false;
     void fetchConnectivity().then((r) => {
       if (!gone) remote = r;
@@ -57,36 +64,72 @@
     };
   });
   const anyPlugin = $derived(pluginsOverview()?.any_available === true);
+  const sections = $derived(contributions('section', (c) => c.page === 'network').sort((a, b) => a.plugin.id.localeCompare(b.plugin.id)));
   // One row per plugin that provides remote access or has a section here, in plugin id order.
   const remoteRows = $derived.by(() => {
-    const sections = contributions('section', (c) => c.page === 'network').map(({ plugin }) => plugin);
     const byId = new Map(pluginsOverview()?.plugins.map((p) => [p.id, p]) ?? []);
-    const ids = [...new Set([...(remote ?? []).map((p) => p.id), ...sections.map((p) => p.id)])].sort();
+    const ids = [...new Set([...(remote ?? []).map((p) => p.id), ...sections.map(({ plugin }) => plugin.id)])].sort();
     return ids.map((id) => {
       const plugin = byId.get(id);
       return {
         id,
         name: plugin ? pluginName(plugin) : id,
         provider: remote?.find((p) => p.id === id) ?? null,
-        details: sections.some((p) => p.id === id),
+        details: sections.some(({ plugin }) => plugin.id === id),
       };
     });
   });
 
   // ---- the interfaces card: the chosen tab stays when new values arrive ----
+  // One tab per interface. A plugin with a section here has the tab of its
+  // interface, and a tab of its own while that interface is not there
+  // (software not installed, not signed in). Its key is the plugin, so the tab
+  // and an open sign-in stay when the interface appears.
+  interface Tab {
+    key: string;
+    /** The name in ids. */
+    name: string;
+    label: string;
+    nic: NetworkInterface | null;
+    section: (typeof sections)[number] | null;
+  }
+  const ownsInterface = (id: string, name: string): boolean => {
+    const known = remote?.find((p) => p.id === id)?.interface;
+    return known ? known === name : name.startsWith(id) && /^\d+$/.test(name.slice(id.length));
+  };
+  const sectionKey = (id: string) => 'plugin:' + id;
+  const tabs = $derived.by<Tab[]>(() => {
+    if (!s) return [];
+    const rest = [...sections];
+    const list = s.network.map((nic): Tab => {
+      const at = rest.findIndex(({ plugin }) => ownsInterface(plugin.id, nic.name));
+      const own = at < 0 ? null : rest.splice(at, 1)[0]!;
+      return { key: own ? sectionKey(own.plugin.id) : nic.name, name: nic.name, label: label(nic), nic, section: own };
+    });
+    return [...list, ...rest.map((own): Tab => ({ key: sectionKey(own.plugin.id), name: own.plugin.id, label: pluginName(own.plugin), nic: null, section: own }))];
+  });
   let chosen = $state<string | null>(null);
-  const current = $derived(s ? (s.network.find((n) => n.name === chosen) ?? primary ?? s.network[0] ?? null) : null);
+  $effect(() => {
+    if (section) chosen = sectionKey(section);
+  });
+  const current = $derived(tabs.find((x) => x.key === chosen) ?? tabs.find((x) => x.nic !== null && x.nic.name === primary?.name) ?? tabs[0] ?? null);
   const label = (nic: NetworkInterface) => interfaceName(nic, s?.network ?? []);
-  let tabs: HTMLButtonElement[] = $state([]);
+  let buttons: HTMLButtonElement[] = $state([]);
+  let card: HTMLElement | undefined = $state();
+
+  // The link in the card "Mesh-VPN" also works while its address is already open.
+  function manage(id: string): void {
+    chosen = sectionKey(id);
+    card?.scrollIntoView?.({ block: 'nearest' });
+  }
 
   function onTabKey(e: KeyboardEvent, i: number): void {
-    if (!s) return;
-    const n = s.network.length;
+    const n = tabs.length;
     const next = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
     if (next < 0) return;
     e.preventDefault();
-    chosen = s.network[next]!.name;
-    tabs[next]?.focus();
+    chosen = tabs[next]!.key;
+    buttons[next]?.focus();
   }
 
   function leftItems(nic: NetworkInterface): KeyValueItem[] {
@@ -174,7 +217,7 @@
                       <span class="addr"><span class="num" data-testid="remote-address-{row.id}">{address}</span><CopyButton value={address} /></span>
                     </div>
                   {/if}
-                  {#if row.details}<p class="card-link"><a href={sectionHref(row.id)} data-testid="remote-details-{row.id}">{t.netRemoteDetails} ›</a></p>{/if}
+                  {#if row.details}<p class="card-link"><a href={sectionHref(row.id)} onclick={() => manage(row.id)} data-testid="remote-details-{row.id}">{t.netRemoteDetails} ›</a></p>{/if}
                 </li>
               {/each}
             </ul>
@@ -204,24 +247,24 @@
         {/if}
       </div>
 
-      <div data-testid="interfaces">
+      <div data-testid="interfaces" bind:this={card}>
         <Card id="ifaces" title={t.netPageInterfaces} stale={live.stale}>
           {#snippet aside()}
-            {#if s.network.length > 1}
+            {#if tabs.length > 1}
               <div class="tabs" role="tablist" aria-label={t.netPageInterfaces}>
-                {#each s.network as nic, i (nic.name)}
+                {#each tabs as tab, i (tab.key)}
                   <button
                     type="button"
                     role="tab"
-                    id="tab-{nic.name}"
-                    aria-selected={current?.name === nic.name}
+                    id="tab-{tab.name}"
+                    aria-selected={current?.key === tab.key}
                     aria-controls="panel-iface"
-                    tabindex={current?.name === nic.name ? 0 : -1}
-                    bind:this={tabs[i]}
-                    onclick={() => (chosen = nic.name)}
+                    tabindex={current?.key === tab.key ? 0 : -1}
+                    bind:this={buttons[i]}
+                    onclick={() => (chosen = tab.key)}
                     onkeydown={(e) => onTabKey(e, i)}
-                    title={nic.name}
-                    data-testid="tab-{nic.name}">{label(nic)}</button
+                    title={tab.name}
+                    data-testid="tab-{tab.name}">{tab.label}</button
                   >
                 {/each}
               </div>
@@ -230,22 +273,35 @@
           {#if current === null}
             <EmptyState compact icon="info" title={t.netNone} titleTestid="no-network" />
           {:else}
+            {@const nic = current.nic}
+            {@const own = current.section}
             <div
               id="panel-iface"
               class="panel"
-              role={s.network.length > 1 ? 'tabpanel' : undefined}
-              aria-labelledby={s.network.length > 1 ? `tab-${current.name}` : undefined}
+              role={tabs.length > 1 ? 'tabpanel' : undefined}
+              aria-labelledby={tabs.length > 1 ? `tab-${current.name}` : undefined}
               data-testid="iface-{current.name}"
             >
-              <div class="cols">
-                <KeyValueList items={leftItems(current)} lined />
-                <KeyValueList items={rightItems(current)} lined />
-              </div>
-              <PluginObjectActions object="network.interface" objectRef={current.name} />
-              <details class="advanced" data-testid="advanced">
-                <summary>{t.netAdvanced}</summary>
-                <KeyValueList items={advancedItems(current)} lined />
-              </details>
+              {#if nic}
+                <div class="cols">
+                  <KeyValueList items={leftItems(nic)} lined />
+                  <KeyValueList items={rightItems(nic)} lined />
+                </div>
+              {/if}
+              {#if own}
+                {#key own.plugin.id}
+                  <div class="section" class:first={!nic}>
+                    <Lazy name="Framed" props={{ plugin: own.plugin, c: own.c, page: 'network', bare: true, onchanged: () => (changes += 1) }} />
+                  </div>
+                {/key}
+              {/if}
+              {#if nic}
+                <PluginObjectActions object="network.interface" objectRef={nic.name} />
+                <details class="advanced" data-testid="advanced">
+                  <summary>{t.netAdvanced}</summary>
+                  <KeyValueList items={advancedItems(nic)} lined />
+                </details>
+              {/if}
             </div>
           {/if}
         </Card>
@@ -359,6 +415,15 @@
     display: grid;
     gap: var(--space-2);
     min-width: 0;
+  }
+  .section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    margin-top: var(--space-2);
+  }
+  .section.first {
+    margin-top: 0;
   }
   .cols {
     display: grid;

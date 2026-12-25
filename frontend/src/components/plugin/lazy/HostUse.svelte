@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import ActionRow from '../../ActionRow.svelte';
   import Notice from '../../Notice.svelte';
   import Dialog from '../../Dialog.svelte';
+  import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, has, t } from '../../../lib/i18n';
   import {
@@ -59,14 +61,16 @@
 </script>
 
 {#if useOffered || adoptOffered}
-  <div class="buttons">
-    {#if adoptOffered}
+  {#if adoptOffered}
+    <ActionRow title={t.hostAdoptRow} text={t.hostAdoptHint}>
       <button type="button" class="primary" disabled={busy} onclick={() => (asking = 'adopt')} data-testid="host-adopt">{t.hostAdoptButton}</button>
-    {/if}
-    {#if useOffered}
+    </ActionRow>
+  {/if}
+  {#if useOffered}
+    <ActionRow title={t.hostUseRow} text={t.hostUseHint}>
       <button type="button" disabled={busy} onclick={() => (asking = 'use')} data-testid="host-use">{t.hostUseButton}</button>
-    {/if}
-  </div>
+    </ActionRow>
+  {/if}
 {/if}
 {#if error}
   <Notice tone="critical" role="alert"><p>{error}</p></Notice>
@@ -76,7 +80,7 @@
   <Dialog id="host-use-{plugin.id}" title={fmt(asking === 'adopt' ? 'hostAdoptTitle' : 'hostUseTitle', { object: name })} {busy} onclose={() => (asking = null)}>
     <p>{fmt(object.unit === 'active' ? 'hostUseRunning' : 'hostUseInstalled', { object: name })}</p>
     <p>{fmt(asking === 'adopt' ? 'hostAdoptText' : 'hostUseText', { object: name })}</p>
-    <p class="hint">{t.plgDialogAdmin}</p>
+    {#if !adminIsOpen()}<p class="hint">{t.plgDialogAdmin}</p>{/if}
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void confirm()} data-testid="host-use-confirm">{asking === 'adopt' ? t.hostAdoptConfirm : t.hostUseConfirm}</button>
       <button type="button" disabled={busy} onclick={() => (asking = null)}>{t.plgCancel}</button>

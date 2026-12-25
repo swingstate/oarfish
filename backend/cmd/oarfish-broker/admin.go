@@ -33,9 +33,14 @@ import (
 // against a service that has captured the password.
 
 const (
-	grantLifetime = 15 * time.Minute // from the password, not extended by use (S3 item 4)
-	maxGrants     = 8                // the session maximum (S3 item 3)
-	bootWindow    = 180 * time.Second
+	grantLifetime = 15 * time.Minute // from the password, not extended by use (S3 item 4); the default
+	// The other lifetimes a request may ask for (ADR 0014 A15): 5 to 60 whole
+	// minutes, or exactly the longest time a session can live.
+	minGrantMinutes     = 5
+	maxGrantMinutes     = 60
+	sessionGrantMinutes = 12 * 60
+	maxGrants           = 8 // the session maximum (S3 item 3)
+	bootWindow          = 180 * time.Second
 
 	limiterFreeFails = 4           // the 5th consecutive wrong password is the first one that waits
 	limiterBase      = time.Second // 1 s from the 5th, doubling
@@ -287,7 +292,7 @@ func writeAtomic(dir, name string, data []byte, sync bool) error {
 }
 
 // newGrant makes and stores a grant. Called with a.mu held.
-func (a *admin) newGrant(now time.Duration) (grant string, expiresInS int, c code) {
+func (a *admin) newGrant(now, lifetime time.Duration) (grant string, expiresInS int, c code) {
 	live, err := a.liveGrants(now)
 	if err != nil {
 		return "", 0, codeInternal
@@ -300,7 +305,7 @@ func (a *admin) newGrant(now time.Duration) (grant string, expiresInS int, c cod
 		return "", 0, codeInternal
 	}
 	grant = hex.EncodeToString(raw[:])
-	deadline := seconds(now + grantLifetime)
+	deadline := seconds(now + lifetime)
 	if err := writeAtomic(a.grantsDir, grantName(grant), []byte(strconv.FormatInt(deadline, 10)+"\n"), false); err != nil {
 		return "", 0, codeInternal
 	}
@@ -556,7 +561,11 @@ func (a *admin) open(now time.Duration, req request) (answer, string) {
 	if ans, ok := a.checkPassword(now, req.Password, 1); !ok {
 		return ans, "-"
 	}
-	grant, expires, c := a.newGrant(now)
+	lifetime := grantLifetime
+	if req.Minutes != 0 {
+		lifetime = time.Duration(req.Minutes) * time.Minute
+	}
+	grant, expires, c := a.newGrant(now, lifetime)
 	if c != "" {
 		return answer{Code: c}, "-"
 	}

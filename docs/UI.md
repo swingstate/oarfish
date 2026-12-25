@@ -272,10 +272,12 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `Badge` | A short status word. | `tone` (`neutral`, `success`, `information`, `warning`, `critical`), `icon` | The text is the meaning; the icon and colour only support it. |
 | `Notice` | A sentence or two that explains a state, with an icon. Not a live region. | `tone` | Used for the lost-connection explanation and the support explanation. |
 | `AlertList` | The alerts, grouped by level with a count per level. The only live region (`aria-live="polite"`). | `alerts`, `stale` | No alerts: one calm line. With `stale` the line says what was true at the last reading, in secondary text with a neutral clock icon instead of the green check. |
+| `ActionRow` | One line of a list of settings or actions: a title with one short sentence on the left, the control on the right, a rule above. | `title`, `text`, the control as content | The lines stand directly below each other; the list sets no gap. The control is named by its own words or label. |
 | `AdminBar` | The state of the administration mode in the header column while it is open: one quiet line "Admin · N Min." (minutes rounded up, at least 1) with the short button "Beenden" (accessible name "Administrationsmodus beenden"). | none | Nothing is shown while the mode is closed. A named `section`; the state is text, not colour. |
 | `AdminDialog` | The password dialog of the administration mode, in a `Dialog`; opened by `ensureAdmin()` of `lib/admin.svelte.ts`, mounted once in `AppShell` and once in the first-start assistant, which is outside it. | none | See [Administration mode](#administration-mode-tr1b-1): focus on the title, Escape and "Abbrechen" cancel, the password only in the input. |
 | `Dialog` | The frame of every modal dialog: a native `dialog` with a title (`h2`). | `id`, `title`, `open`, `busy`, `onclose`, `returnFocus`, `wide`, `children` | Focus on the title on opening; the page behind is inert; Escape closes it unless `busy`; a click on the backdrop does not. On closing the focus goes back to the opener, also when that was disabled for the moment. |
 | `TrashCard` | Card Dateien on Einstellungen: the share of the storage a trash may take (0, 1, 2, 5, 10, 15, 20 %; 0 is off). Changing it needs the administration mode; hidden where there are no files. | none | See [Files](#files). |
+| `AdminTimeCard` | Card Admin-Modus on Einstellungen: how long the mode stays on after the password (5, 10, 15, 30, 60 minutes or until sign-out; ADR 0014 A15). Changing it needs the administration mode and applies from the next opening; with "until sign-out" one sentence names the risk. Hidden while the installed components do not know the choice. | none | The header and the account page then show no minutes. |
 | `MenuList` | The open list of a menu of the page Dateien: one level, arrow keys, Escape and a press outside close it. | `label`, `entries`, `at`, `onclose` | See [Files page](#files-page-adr-0017-f2). |
 | `TextEditor` | Editing a text file of at most 1 MiB in a plain text field; saving names the size and time of the opened file and keeps line endings. Closing with changes is asked a second time. | `root`, `path`, `name`, `size`, `mtime`, `onclose` | See [Files page](#files-page-adr-0017-f2). |
 | `SharesDialog` | Network shares (ADR 0020): the connected SMB and NFS shares with their state, connect, disconnect, remove with a second question, and the form that adds one. A missing program can be installed from it. The password is sent once and not kept. | `onclose`, `onopen` | See [Files page](#files-page-adr-0017-f2) |
@@ -521,8 +523,8 @@ Every power scenario of the development scenario mode renders in jsdom without a
 
 Since TR1b-1 every action that changes something on the device needs the administration mode (ADR 0014 S3; the service actions, restart and shutdown, the Oarfish update and its second confirmation). `lib/adminState.svelte.ts` holds whether it is open and until when (from the session status and the answers of `/api/v1/admin`), `lib/admin.svelte.ts` opens and ends it and has the one rule of an action: `withAdmin(run, refused)` runs the action at once when the mode is open; otherwise `AdminDialog` asks for the password once and the action goes on; when the service says the mode ended on the way (`admin_required`), the dialog opens once more and the action is sent again. A cancelled dialog sends nothing. The page never sees a grant: the service keeps it in the memory of the session.
 
-- **The header.** `AdminBar` in the header column, above the navigation, while the mode is open: "Admin · 12 Min." and the button "Beenden" (accessible name "Administrationsmodus beenden"). The counter follows the service's estimate and closes at its end; the broker's deadline is the one that counts.
-- **The dialog.** A native modal dialog (`showModal()`; the same rules as the dialog of restart and shutdown: the focus goes to the title, back to the element that was focused on closing; Escape, "Abbrechen" and the browser's cancel close it while no request runs). Title "Administrationsmodus öffnen", a sentence that says what the mode is and that it lasts 15 minutes and is not extended by use, one labelled `input type="password"` (`autocomplete="current-password"`) with its help text, "Abbrechen" and "Öffnen". The password is only in the input element and in the one request; the code reads it from the element and clears it on close, on every error and on success. No variable, store, log, fixture or URL holds it.
+- **The header.** `AdminBar` in the header column, above the navigation, while the mode is open: "Admin · 12 Min." ("Admin-Modus an" when it was opened until sign-out) and the button "Beenden" (accessible name "Administrationsmodus beenden"). The counter follows the service's estimate and closes at its end; the broker's deadline is the one that counts.
+- **The dialog.** A native modal dialog (`showModal()`; the same rules as the dialog of restart and shutdown: the focus goes to the title, back to the element that was focused on closing; Escape, "Abbrechen" and the browser's cancel close it while no request runs). Title "Administrationsmodus öffnen", a sentence that says what the mode is (how long it lasts is chosen on Einstellungen, ADR 0014 A15), one labelled `input type="password"` (`autocomplete="current-password"`) with its help text, "Abbrechen" and "Öffnen". The password is only in the input element and in the one request; the code reads it from the element and clears it on close, on every error and on success. No variable, store, log, fixture or URL holds it.
 - **Errors.** One sentence in the dialog as an alert, the field cleared and focused, marked invalid: a wrong password, a wait ("Zu viele Versuche. Versuchen Sie es in … erneut."), too many sessions with the mode open, the broker not reachable, an internal error, no mode in this build, two different passwords (account and administration), too many attempts at the broker (the last two also on the account page's password form) (`lib/adminErrors.ts`, own sentences in both languages). On the pages, a refusal `admin_required` after the second try uses the sentence of the page's route.
 - **Tests.** `lib/admin.test.ts` (the state, the two requests, the rule of an action), `components/Admin.test.ts` (the header, the dialog with focus, cancel, errors, no password kept), and the scenarios `power-admin-closed` and `admin-dialog` of the development mode. Checked in jsdom only, with a stand-in for `showModal`; not in a real browser, with a screen reader, in forced colours or on a device.
 
@@ -532,15 +534,16 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 
 - **Three cards in a row** (one below the other on a narrow window). "Heimnetz": the interface that carries the default route (else the first connected one) with kind, name and link state, large its first IPv4 address without the prefix and a "Kopieren" button, then the gateway and the IPv4 name servers. "Fernzugriff": see below. "Datenverkehr": the current receive and send rate of the same interface, large, and its totals since the start. No card stores a history, and no value stands in two upper cards.
 - **IPv4 in front, IPv6 under "Erweitert"** (D-C132). The upper cards and the tabs show IPv4 only. IPv6 addresses, the IPv6 default route and the IPv6 name servers stand in the closed area "Erweitert" (a native `details`) of the card "Schnittstellen". A device without an IPv4 default route shows its IPv6 address and route in front instead. The notes of the local resolver stay with the servers in front.
-- **Schnittstellen** (one card, an `h2`): one tab per interface (`role="tablist"`, the arrow keys, Home and End move the choice and the focus; with one interface there are no tabs). A tab says "Ethernet", "WLAN" or "Tailscale" where there is one interface of that kind; with several it adds the system name ("WLAN · wlan1"), and any other interface shows its system name. The same names stand in the heads of the upper cards. The tab of the interface with the default route is chosen first; the choice stays when new values arrive. Two columns: link state (a `Badge` with a word), the Wi-Fi signal, the IPv4 addresses with their prefix, the gateway (only at the interface of the default route); the speed (only when known), receive and send rate, the totals. Then the actions of plugins on the interface ("Weitere Aktionen"), then "Erweitert".
-- **Mesh-VPN** (contract 11.1, D-C132). The core asks `GET /api/v1/plugins/connectivity` once when the page opens and again when the plugin list changes; there is no timer. One row per plugin that provides `network.connectivity` or has a section on this page: its name, its state as a word ("Verbunden", "Verbindet", "Anmeldung nötig", "Getrennt", "Nicht installiert", "Bereits vorhanden", "Fehler", "Nicht lesbar"), its first IPv4 address with "Kopieren", and the link "Details und Verwaltung ›" to its sub-page. Software that Oarfish did not set up and nobody confirmed says "Bereits vorhanden", which is no fault (seen as "Fehler" in G9.3). Without any: "Kein Fernzugriff eingerichtet." and, while a plugin fits the device, the link "Erweiterungen ansehen". Local access stays complete without a provider (ORB-NET-004).
-- **Sub-page of a plugin's section** (`pages/NetworkSection.svelte` on `#/network/<plugin id>`, part of Netzwerk in the navigation): the link "‹ Zurück zu Netzwerk", the plugin's name as `h1`, then two cards side by side: the plugin's section (`Framed` with `bare`) and "Verwaltung" with the core's controls for the plugin's software (`HostUse`, `HostControl`, `HostPackage`). A page, not a dialog, because the section opens dialogs itself. A plugin that is not active shows "Diese Erweiterung ist nicht aktiv. …".
+- **Schnittstellen** (one card, an `h2`): one tab per interface (`role="tablist"`, the arrow keys, Home and End move the choice and the focus; with one interface there are no tabs). A plugin with a section has a tab here too, see below. A tab says "Ethernet", "WLAN" or "Tailscale" where there is one interface of that kind; with several it adds the system name ("WLAN · wlan1"), and any other interface shows its system name. The same names stand in the heads of the upper cards. The tab of the interface with the default route is chosen first; the choice stays when new values arrive. Two columns: link state (a `Badge` with a word), the Wi-Fi signal, the IPv4 addresses with their prefix, the gateway (only at the interface of the default route); the speed (only when known), receive and send rate, the totals. Then the actions of plugins on the interface ("Weitere Aktionen"), then "Erweitert".
+- **Mesh-VPN** (contract 11.1, D-C132). The core asks `GET /api/v1/plugins/connectivity` once when the page opens and again when the plugin list changes; there is no timer. One row per plugin that provides `network.connectivity` or has a section on this page: its name, its state as a word ("Verbunden", "Verbindet", "Anmeldung nötig", "Getrennt", "Nicht installiert", "Bereits vorhanden", "Fehler", "Nicht lesbar"), its first IPv4 address with "Kopieren", and the link "Verwalten ›" to its tab in the card "Schnittstellen" (`#/network/<plugin id>`). After a change in that tab the core asks again. Software that Oarfish did not set up and nobody confirmed says "Bereits vorhanden", which is no fault (seen as "Fehler" in G9.3). Without any: "Kein Fernzugriff eingerichtet." and, while a plugin fits the device, the link "Erweiterungen ansehen". Local access stays complete without a provider (ORB-NET-004).
+- **Tab of a plugin** (D-C156). A plugin with a section on this page is managed in the card "Schnittstellen": in the tab of its interface (the one its provider names, else `<plugin id><number>`), below the values of the interface; while that interface is not there (not installed, not signed in), in a tab with the plugin's name. Two columns under `h3` headings: "Erweiterung: <Name>" with the plugin's section (`Framed` with `bare`) and "Verwaltung" with the core's controls for its software (`HostUse`, `HostControl`, `HostPackage`); above them the notice when rights wait for a confirmation. The part is loaded when the tab is opened and stays when the interface appears, so an open sign-in is not lost. `#/network/<plugin id>` opens the page with this tab; without such a section the tab of the default route is chosen.
+- **Page Apps, "Einstellungen"** (D-C157, ADR 0019 A16). The card "Verbrauch je App" (`AppsUsage.svelte`: a table with one line per app of Podman: CPU, memory with its limit, disk space and how much of it is data, and a last line for all apps; seven apps fit a laptop window without scrolling, a phone shows the name above the values; read every 3 seconds while shown, disk space once), then side by side "Neue Apps" (`AppLimits.svelte`: place, log, free space; "Übernehmen" appears with a change) and "Podman" (the plugin's view and the engine's actions). "Details" in the list, and the name in the table, open what belongs to one app (`AppDetails.svelte`): address, folder of its data, size of app and data, memory limit, image and its source. The counts of apps stand on "Apps" only.
 - **Wi-Fi signal** (only for an interface of kind `wifi`): "-52 dBm, Linkqualität 58" and a plain word in parentheses. **The word is a proposal** (thresholds not measured): "gut" from -60 dBm, "mittel" from -70 dBm, "schwach" below. Without a level in dBm there is no word; without a signal line "Nicht verfügbar". The link quality is the driver's number.
 - **Hidden addresses** (task SF1 as changed by D-C132). An IPv6 address, a gateway or a server that contains a hardware address is never shown, and no note says so: a hidden router reads "Router über wlan0", a hidden address is left out.
 - **Not on the page:** the SSID (ADR 0008 S1.5; no row and no placeholder, specification 7.1), any hardware address (decision 9), Bluetooth, a history over 24 hours, switches, an empty Ethernet card.
 - **Dashboard.** The network tile shows the kind, name and address of the active interface and the mesh VPN state, and ends with the link "Details auf der Seite Netzwerk"; the default route and the name servers are on that page.
 
-| State | What the user sees | Test (`pages/Network.test.ts`, `pages/NetworkSection.test.ts`) |
+| State | What the user sees | Test (`pages/Network.test.ts`) |
 |---|---|---|
 | Loading | "Die Netzwerkdaten werden gelesen …" as a status. | "loading, and a failed first read …" |
 | Load error | "Die Netzwerkdaten konnten nicht gelesen werden." as an alert with "Erneut versuchen", when the first read failed and the stream is down. | "loading, and a failed first read …" |
@@ -552,7 +555,7 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 | Hidden addresses | Nothing about them. | "hidden addresses and a hidden router …" |
 | Resolver stub | The servers behind it with the note. | "the servers behind a local resolver …" |
 | Remote access | Name, word, address, link; every state; none. | "remote access card" |
-| Sub-page | Back link, `h1`, section, "Verwaltung"; loading; not active. | "network section sub-page" |
+| Tab of a plugin | Interface values, section, "Verwaltung"; a tab of its own without the interface. | "the tab of a plugin …" |
 | No interface | "Keine Netzwerkschnittstellen gefunden." | "no network interface: the empty state" |
 | Live | A new signal replaces the old one. | "follows the stream …" |
 | Privacy | No hardware address, no SSID. | "shows no hardware address and no SSID" |
@@ -695,8 +698,8 @@ The first plugin that is a product ([ADR 0016](adr/0016-tailscale-plugin.md)). I
 |---|---|
 | Section on Netzwerk | From the plugin: the state, the origin ("von Oarfish eingerichtet" or already present), the network's name, the device's name and addresses, the version, at most four notes of the daemon |
 | Dashboard card | From the plugin: the state and the first address. Never the network's name |
-| Confirmation of use and takeover (`HostUse.svelte`) | A foreign installation: "Übernehmen …" (package installations) and "Nur verwenden …", one already in use: "Übernehmen …"; each with a dialog that says what Oarfish reads and does. "Vollständig entfernen …" stands with the installation buttons (`HostPackage.svelte`) |
-| Package (`HostPackage.svelte`) | "installieren …" reads a plan and shows one row per fact before the click: source, packages with versions, sizes, service, logs to the vendor, network, access, firewall, `iptables`; "entfernen …" says what stays. The phases follow as text. While signed in, the removal dialog offers "Zuerst abmelden" |
+| Confirmation of use and takeover (`HostUse.svelte`) | A foreign installation: "Übernehmen …" (package installations) and "Nur verwenden …", one already in use: "Übernehmen …"; each with a dialog that says what Oarfish reads and does. "Alles entfernen …" stands with the installation buttons (`HostPackage.svelte`) |
+| Package (`HostPackage.svelte`) | Each action is a line of a list (`ActionRow`), like those of the sign-in and the connection. "installieren …" reads a plan and shows one row per fact before the click: source, packages with versions, sizes, service, logs to the vendor, network, access, firewall, `iptables`; "entfernen …" says what stays. The phases follow as text. While signed in, the removal dialog offers "Zuerst abmelden" |
 | Control (`HostControl.svelte`) | "Anmelden", "Verbinden", "Trennen", "Abmelden", only those that fit the state and the origin, each with a dialog of the core |
 | Sign-in view | "Anmeldung offen": the address as text, the button "Anmeldeseite öffnen …", which opens it only through the dialog "Sie verlassen Oarfish" (contract 4.4), "Kopieren", the host the address leads to, "Abbrechen". The state is asked every 5 s, at most 60 times, not while the tab is hidden; then "Die Anmeldung ist abgelaufen". "Verbunden" appears only when the state says so with an address |
 
@@ -922,6 +925,46 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesMenuView` | Ansicht | View |
 | `filesMenuGo` | Gehe zu | Go to |
 | `filesMenuNet` | Netzwerk | Network |
+| `backupPassword` | Kennwort der Sicherung | Password of the backup |
+| `backupPasswordAgain` | Kennwort wiederholen | Repeat the password |
+| `backupPasswordHelp` | Mindestens 12 Zeichen. Es wird nirgends gespeichert. Ohne das Kennwort lässt sich die Datei nicht öffnen. | At least 12 characters. It is stored nowhere. Without it the file cannot be opened. |
+| `backupCreate` | Sicherung herunterladen | Download backup |
+| `backupBusy` | Sicherung wird erstellt … | Making the backup … |
+| `backupDone` | Die Sicherung wurde heruntergeladen. | The backup was downloaded. |
+| `backupMismatch` | Die beiden Kennwörter sind nicht gleich. | The two passwords differ. |
+| `backupErr.weak_password` | Das Kennwort braucht mindestens 12 Zeichen. | The password needs at least 12 characters. |
+| `backupErr.backup_unavailable` | Die Sicherung ist nicht verfügbar. Erweiterung einschalten und Komponenten aktualisieren. | The backup is not available. Switch on the extension and update the components. |
+| `backupErr.backup_failed` | Die Sicherung konnte nicht erstellt werden. | The backup could not be made. |
+| `backupErr.busy` | Gerade läuft schon eine Sicherung. | A backup is already being made. |
+| `backupErr.rate_limited` | Zu viele Versuche. Kurz warten. | Too many tries. Wait a moment. |
+| `backupErr.admin_required` | Dafür ist der Verwaltungsmodus nötig. | This needs the administration mode. |
+| `backupHeading` | Sichern | Back up |
+| `restoreHeading` | Wiederherstellen | Restore |
+| `restoreFile` | Sicherungsdatei | Backup file |
+| `restoreCheck` | Datei prüfen | Check the file |
+| `restoreFrom` | Sicherung von {hardware}, erstellt am {date} mit Version {release}. | Backup of {hardware}, made on {date} with version {release}. |
+| `restoreAccount` | Anmeldekonto ({name}) | Sign-in account ({name}) |
+| `restoreAccountName` | Anmeldekonto | Sign-in account |
+| `restoreSettings` | Einstellungen | Settings |
+| `restoreShares` | Netzwerk-Freigaben | Network shares |
+| `restoreShareExists` | schon vorhanden | already there |
+| `restoreLoginPassword` | Anmeldekennwort aus der Sicherung | Sign-in password from the backup |
+| `restoreCurrentPassword` | Ihr jetziges Anmeldekennwort | Your current sign-in password |
+| `restoreNetworkHint` | In der Sicherung war der Zugriff über das Netzwerk eingeschaltet. Er wird nicht geändert, stellen Sie ihn bei Bedarf auf der Netzwerkseite ein. | In the backup, access over the network was switched on. It is not changed; set it on the network page if you need it. |
+| `restoreStart` | Wiederherstellen | Restore |
+| `restoreBusy` | Wird wiederhergestellt … | Restoring … |
+| `restoreDone` | wiederhergestellt | restored |
+| `restoreFailed` | nicht wiederhergestellt | not restored |
+| `restoreSignIn` | Melden Sie sich neu an, mit Name und Kennwort aus der Sicherung. | Sign in again, with the name and password from the backup. |
+| `restoreSignInButton` | Zur Anmeldung | To the sign-in |
+| `backupNoApps` | Die Daten der Apps und die Dateien auf Laufwerken und Freigaben sind nicht in der Sicherung. | The data of apps and the files on drives and shares are not in the backup. |
+| `backupErr.not_a_backup` | Das ist keine Sicherung von Oarfish. | This is not a backup of Oarfish. |
+| `backupErr.wrong_backup_password` | Das Kennwort passt nicht, oder die Datei ist beschädigt. | The password is wrong, or the file is damaged. |
+| `backupErr.backup_newer` | Die Sicherung ist aus einer neueren Version. Aktualisieren Sie zuerst Oarfish. | The backup is from a newer release. Update Oarfish first. |
+| `backupErr.backup_invalid` | Der Inhalt der Sicherung ist nicht gültig. | The content of the backup is not valid. |
+| `backupErr.wrong_login_password` | Das ist nicht das Anmeldekennwort aus der Sicherung. | This is not the sign-in password of the backup. |
+| `backupErr.wrong_password` | Ihr jetziges Anmeldekennwort ist falsch. | Your current sign-in password is wrong. |
+| `restorePassword` | Kennwort dieser Sicherung | Password of this backup |
 | `sharesTitle` | Netzwerk-Freigaben | Network shares |
 | `sharesNone` | Noch keine Freigabe verbunden. | No share connected yet. |
 | `sharesOn` | Verbunden | Connected |
@@ -1268,7 +1311,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `netRemote` | Mesh-VPN | Mesh VPN |
 | `netRemoteNone` | Kein Mesh-VPN eingerichtet. | No mesh VPN set up. |
 | `netRemoteAdd` | Erweiterungen ansehen | See extensions |
-| `netRemoteDetails` | Details und Verwaltung | Details and management |
+| `netRemoteDetails` | Verwalten | Manage |
 | `netRemoteAddress` | Adresse | Address |
 | `remoteState.not_installed` | Nicht installiert | Not installed |
 | `remoteState.stopped` | Getrennt | Disconnected |
@@ -1287,9 +1330,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `netTotalsShort` | Seit dem Start | Since start |
 | `netAdvanced` | Erweitert | Advanced |
 | `netDnsIPv6` | DNS-Server IPv6 | DNS servers IPv6 |
-| `netBack` | Zurück zu Netzwerk | Back to Network |
 | `netManage` | Verwaltung | Management |
-| `netSectionGone` | Diese Erweiterung ist nicht aktiv. Ihr Bereich erscheint, sobald sie aktiv ist. | This extension is not active. Its area appears once it is active. |
 | `netSignal` | Signal | Signal |
 | `netSignalValue` | {level} dBm, Linkqualität {quality} | {level} dBm, link quality {quality} |
 | `netSignalLevel` | {level} dBm | {level} dBm |
@@ -1449,7 +1490,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `accPassword` | Passwort | Password |
 | `accAdmin` | Admin-Modus | Admin mode |
 | `accAdminOn` | an, noch {min} Min. | on, {min} min left |
-| `accAdminOff` | aus, gilt 15 Minuten | off, lasts 15 minutes |
+| `accAdminOff` | aus | off |
+| `accAdminOnSession` | an, bis zum Abmelden | on, until sign-out |
 | `accBrowsers` | Angemeldete Browser | Signed-in browsers |
 | `accThisBrowser` | Dieser Browser | This browser |
 | `accBrowser` | Anderer Browser | Another browser |
@@ -1881,10 +1923,16 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pwrWorking` | Wird gesendet … | Sending … |
 | `adminBarLabel` | Administrationsmodus | Administration mode |
 | `adminHeader` | Admin · {min} Min. | Admin · {min} min. |
+| `adminTime` | Nach dem Passwort eingeschaltet für | Stays on after the password for |
+| `adminTimeMinutes` | {n} Minuten | {n} minutes |
+| `adminTimeSession` | Bis zum Abmelden | Until sign-out |
+| `adminTimeNext` | Gilt ab dem nächsten Einschalten. | Applies from the next time it is turned on. |
+| `adminTimeRisk` | Gilt ab dem nächsten Einschalten. Wer dann an diesen Browser kommt, kann ohne Passwort Änderungen machen. | Applies from the next time it is turned on. Whoever gets to this browser can then make changes without the password. |
+| `adminHeaderSession` | Admin-Modus an | Admin mode on |
 | `adminEnd` | Administrationsmodus beenden | End administration mode |
 | `adminEndShort` | Beenden | End |
 | `adminDialogTitle` | Administrationsmodus öffnen | Open the administration mode |
-| `adminDialogBody` | Zum Ändern an der Hardware braucht es Ihr Passwort. Der Modus gilt 15 Minuten und wird durch Benutzung nicht verlängert. | Changing something on the hardware needs your password. The mode lasts 15 minutes and using it does not extend it. |
+| `adminDialogBody` | Zum Ändern an der Hardware braucht es Ihr Passwort. | Changing something on the hardware needs your password. |
 | `adminPasswordLabel` | Passwort | Password |
 | `adminPasswordHelp` | Das Passwort ist das Ihrer Anmeldung. Danach geht die Aktion weiter. | The password is the one of your sign-in. The action then goes on. |
 | `adminOpen` | Öffnen | Open |
@@ -2145,8 +2193,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `hostUseInstalled` | Auf dieser Hardware ist bereits {object} installiert, das Oarfish nicht eingerichtet hat. | {object} is already installed on this hardware, and Oarfish did not set it up. |
 | `hostUseText` | Oarfish liest dann den Zustand der Verbindung und kann sie verbinden und trennen. Einstellungen, Anmeldung und Installation bleiben unverändert. | Oarfish then reads the state of the connection and can connect and disconnect it. Settings, sign-in and installation stay unchanged. |
 | `hostUseConfirm` | Verwendung bestätigen | Confirm use |
-| `pkgInstallButton` | {object} installieren … | Install {object} … |
-| `pkgRemoveButton` | {object} entfernen … | Remove {object} … |
+| `pkgInstallButton` | Installieren … | Install … |
+| `pkgRemoveButton` | Entfernen … | Remove … |
 | `pkgInstallTitle` | {object} installieren | Install {object} |
 | `pkgRemoveTitle` | {object} entfernen | Remove {object} |
 | `pkgPhaseStart` | Wird gestartet … | Starting … |
@@ -2175,7 +2223,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pkgEngineRemoveText` | {object} wird entfernt. Die Programme verschwinden; Container, die gerade laufen, halten an. | {object} is removed. The programs go; containers that run now stop. |
 | `pkgEngineRemoveKeeps` | Der Benutzer für die Container, seine Abbilder und seine Daten bleiben auf der Hardware. | The user for the containers, its images and its data stay on the hardware. |
 | `pkgPhaseWriting` | Die Einstellung wird geschrieben … | Writing the setting … |
-| `pkgMemoryButton` | Speichergrenzen einschalten | Switch on memory limits |
+| `pkgMemoryButton` | Einschalten … | Switch on … |
 | `pkgMemoryTitle` | Speichergrenzen einschalten | Switch on memory limits |
 | `pkgMemoryText` | Diese Hardware startet ohne Speichergrenzen für Container. Oarfish fügt der Startzeile zwei Wörter hinzu und behält eine Kopie der Datei. | This hardware starts without memory limits for containers. Oarfish adds two words to the start line, and keeps a copy of the file. |
 | `pkgMemoryRestart` | Die Grenzen gelten nach dem nächsten Neustart der Hardware. | The limits work after the next restart of the hardware. |
@@ -2194,6 +2242,25 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsPort` | Port | Port |
 | `appsOpenNetwork` | Im Heimnetz ohne Anmeldung erreichbar. | Reachable in the home network without a sign-in. |
 | `appsAddConfirm` | Hinzufügen | Add |
+| `appsSteps` | Schritte | Steps |
+| `appsStepChoose` | App wählen | Choose app |
+| `appsStepSetup` | Einrichten | Set up |
+| `appsStepReview` | Übersicht | Review |
+| `appsNext` | Weiter | Next |
+| `appsBack` | Zurück | Back |
+| `appsApp` | App | App |
+| `appsPortRule` | Von 8080 bis 8099. Vorgeschlagen ist der erste freie. | From 8080 to 8099. The first free one is suggested. |
+| `appsEmailHelp` | Damit melden Sie sich in der App an. | You sign in to the app with it. |
+| `appsAddress` | Adresse | Address |
+| `appsMorePorts` | Weitere Ports | Further ports |
+| `appsData` | Daten | Data |
+| `appsDataNone` | Speichert nichts auf der Hardware | Stores nothing on the hardware |
+| `appsMemory` | Arbeitsspeicher | Memory |
+| `appsMemoryMost` | höchstens {n} MiB | {n} MiB at most |
+| `appsImageHeading` | Image | Image |
+| `appsImage` | Name | Name |
+| `appsSource` | Quelle | Source |
+| `appsImagePinned` | Oarfish lädt einen fest vorgegebenen Stand und prüft ihn über seine Prüfsumme. | Oarfish downloads one fixed version and checks it by its checksum. |
 | `appsPhaseChecking` | Prüfen … | Checking … |
 | `appsPhaseDownloading` | Herunterladen … | Downloading … |
 | `appsPhaseStarting` | Starten … | Starting … |
@@ -2201,10 +2268,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsRemove` | Entfernen | Remove |
 | `appsConfirmRemove` | {name} entfernen? Was in der App selbst gespeichert ist, geht verloren. | Remove {name}? What is stored inside the app is lost. |
 | `appsAllow` | Zum Hinzufügen erst die neue Berechtigung erlauben: | To add apps, allow the new permission first: |
-| `appsPortInUse` | Der Port ist belegt. Wähle einen anderen. | The port is in use. Choose another one. |
+| `appsPortInUse` | Der Port ist belegt. Wählen Sie einen anderen. | The port is in use. Choose another one. |
 | `appsExists` | Diese App gibt es schon. | This app is there already. |
 | `appsNoMatch` | Nichts passt zum Filter. | Nothing matches the filter. |
-| `appsPlace` | Speicherort für Apps | Place for apps |
+| `appsPlace` | Speicherort | Place |
 | `appsPlaceText` | Hier legen neue Apps ihre Daten ab. | New apps keep their data here. |
 | `appsPlaceDrive` | Laufwerk {name} ({size}) | Drive {name} ({size}) |
 | `appsPlaceSystem` | Systemkarte | System card |
@@ -2212,9 +2279,9 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsPlaceSetup` | Laufwerk einrichten | Set up a drive |
 | `appsPlaceSave` | Übernehmen | Use this |
 | `appsPlaceChange` | Ändern | Change |
-| `appsLimits` | Grenzen für Apps | Limits for apps |
-| `appsLimitLog` | Größe des Protokolls je App | Log size per app |
-| `appsLimitFree` | Freier Platz für eine neue App | Free space for a new app |
+| `appsLimits` | Neue Apps | New apps |
+| `appsLimitLog` | Protokoll je App | Log per app |
+| `appsLimitFree` | Freier Platz | Free space |
 | `appsLimitsNew` | Gilt für neu hinzugefügte Apps. | Applies to apps added from now on. |
 | `appsMiB` | {n} MiB | {n} MiB |
 | `appsGiB` | {n} GiB | {n} GiB |
@@ -2262,7 +2329,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pkgRemoveText` | {object} wird gestoppt und entfernt. Eine Verbindung über {object} bricht ab. | {object} is stopped and removed. A connection over {object} ends. |
 | `pkgRemoveKeeps` | Die Anmeldung und iptables bleiben auf der Hardware. Ohne Abmeldung steht sie weiter in der Verwaltung Ihres Tailnets. Nur Sie können sie dort entfernen. | The sign-in and iptables stay on the hardware. Without signing out, it stays listed in the administration of your tailnet. Only you can remove it there. |
 | `pkgRemoveMasked` | Der Dienst wird gesperrt. Eine spätere Installation gibt ihn wieder frei. | The service is locked. A later installation unlocks it. |
-| `pkgPurgeButton` | {object} vollständig entfernen … | Remove {object} completely … |
+| `pkgPurgeButton` | Alles entfernen … | Remove everything … |
 | `pkgPurgeTitle` | {object} vollständig entfernen | Remove {object} completely |
 | `pkgPurgeText` | {object} wird gestoppt und mit Anmeldung, Einstellungen, Paketquelle und Schlüssel von der Hardware gelöscht. Eine Verbindung über {object} bricht ab, auch Ihr eigener Zugriff. | {object} is stopped and deleted from the hardware with its sign-in, settings, package source and key. A connection through {object} ends, your own access too. |
 | `pkgPurgeAfter` | Nach einer neuen Installation müssen Sie die Hardware neu anmelden. | After a new installation you have to sign in the hardware again. |
@@ -2270,6 +2337,39 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pkgRemoveConfirm` | Entfernen | Remove |
 | `pkgInstalled` | {object} ist installiert. | {object} is installed. |
 | `pkgRemoved` | {object} ist entfernt. | {object} is removed. |
+| `ctlLink` | Verbindung | Connection |
+| `ctlAccount` | Anmeldung | Sign-in |
+| `ctlLoginHint` | Nimmt diese Hardware in Ihr Tailnet auf. | Adds this hardware to your tailnet. |
+| `ctlLogoutHint` | Die Hardware verlässt Ihr Tailnet. | The hardware leaves your tailnet. |
+| `ctlUpHint` | Verbindet diese Hardware mit Ihrem Tailnet. | Connects this hardware to your tailnet. |
+| `ctlDownHint` | Beendet die Verbindung. Die Anmeldung bleibt. | Ends the connection. The sign-in stays. |
+| `pkgProgram` | Programm | Program |
+| `pkgInstallHint` | {object} ist noch nicht installiert. | {object} is not installed yet. |
+| `pkgRemoveHint` | Entfernt {object}. Die Anmeldung bleibt gespeichert. | Removes {object}. The sign-in is kept. |
+| `pkgEngineRemoveHint` | Entfernt {object}. Laufende Apps halten an, Daten bleiben. | Removes {object}. Running apps stop, data stays. |
+| `pkgPurgeRow` | Programm und alle Daten | Program and all data |
+| `pkgPurgeHint` | Löscht auch Anmeldung und Einstellungen. | Also deletes the sign-in and the settings. |
+| `pkgMemoryRow` | Speichergrenzen | Memory limits |
+| `pkgMemoryHint` | Nötig, um Apps hinzuzufügen. Gelten nach einem Neustart. | Needed to add apps. They apply after a restart. |
+| `hostAdoptRow` | Mit Oarfish verwalten | Manage with Oarfish |
+| `hostAdoptHint` | Oarfish übernimmt Anmeldung, Verbindung und Entfernen. | Oarfish takes over sign-in, connection and removal. |
+| `hostUseRow` | Nur ansehen und verbinden | View and connect only |
+| `hostUseHint` | Einstellungen und Installation bleiben, wie sie sind. | Settings and installation stay as they are. |
+| `appsDetails` | Details | Details |
+| `appsDetailApp` | Größe der App | Size of the app |
+| `appsDetailData` | Größe der Daten | Size of the data |
+| `appsDetailClose` | Schließen | Close |
+| `appsDisk` | Speicherplatz | Disk space |
+| `appsDiskParts` | davon Daten {data} | {data} of it data |
+| `appsMeasuring` | wird gemessen … | measuring … |
+| `appsUse` | Verbrauch je App | Use per app |
+| `appsUseAll` | Alle Apps | All apps |
+| `appsUseNone` | Noch keine App. Sobald eine läuft, sehen Sie hier CPU, Arbeitsspeicher und Speicherplatz. | No app yet. Once one runs, you see its CPU, memory and disk space here. |
+| `appsUseDocker` | Container von Docker misst Oarfish nicht. | Oarfish does not measure containers of Docker. |
+| `appsLimitLogHint` | Ältere Einträge fallen weg. | Older entries are dropped. |
+| `appsLimitFreeHint` | Sonst wird sie nicht hinzugefügt. | Otherwise it is not added. |
+| `appsEngine` | Podman | Podman |
+| `appsEngineSub` | Die Technik, mit der Ihre Apps laufen | What your apps run on |
 | `ctlLogin` | Anmelden … | Sign in … |
 | `ctlUp` | Verbinden … | Connect … |
 | `ctlDown` | Trennen … | Disconnect … |

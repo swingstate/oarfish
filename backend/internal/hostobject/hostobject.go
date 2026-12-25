@@ -335,6 +335,14 @@ func (s *Source) Containers(ctx context.Context, engine, cid string) (brokerclie
 	return s.cfg.Containers.ContainerList(ctx, engine, cid)
 }
 
+// ContainerSizes asks how much room Podman's containers take; the broker decides.
+func (s *Source) ContainerSizes(ctx context.Context, cid string) ([]brokerclient.ContainerSize, brokerclient.Code) {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return nil, brokerclient.CodeUnavailable
+	}
+	return s.cfg.Containers.ContainerSizes(ctx, cid)
+}
+
 // ContainerStep starts, stops or restarts a container; the broker decides.
 func (s *Source) ContainerStep(ctx context.Context, engine, step, id, grant, cid string) brokerclient.Code {
 	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {

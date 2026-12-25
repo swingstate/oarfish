@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import ActionRow from '../../ActionRow.svelte';
   import Notice from '../../Notice.svelte';
   import Dialog from '../../Dialog.svelte';
   import KeyValueList from '../../KeyValueList.svelte';
+  import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, has, t } from '../../../lib/i18n';
   import {
@@ -201,20 +203,26 @@
     <p class="secondary">{t.pkgTakesTime}</p>
   </div>
 {:else if object}
-  <div class="buttons">
-    {#if object.actions.includes('install')}
-      <button type="button" class="primary" disabled={busy} onclick={() => void start('plan')} data-testid="pkg-install">{fmt('pkgInstallButton', { object: name })}</button>
-    {/if}
-    {#if object.actions.includes('remove')}
-      <button type="button" disabled={busy} onclick={() => void openRemove(false)} data-testid="pkg-remove">{fmt('pkgRemoveButton', { object: name })}</button>
-    {/if}
-    {#if object.actions.includes('memory')}
+  {#if object.actions.includes('install')}
+    <ActionRow title={t.pkgProgram} text={fmt('pkgInstallHint', { object: name })}>
+      <button type="button" class="primary" disabled={busy} onclick={() => void start('plan')} data-testid="pkg-install">{t.pkgInstallButton}</button>
+    </ActionRow>
+  {/if}
+  {#if object.actions.includes('memory')}
+    <ActionRow title={t.pkgMemoryRow} text={t.pkgMemoryHint}>
       <button type="button" disabled={busy} onclick={() => (switching = true)} data-testid="pkg-memory">{t.pkgMemoryButton}</button>
-    {/if}
-    {#if object.actions.includes('purge')}
-      <button type="button" disabled={busy} onclick={() => void openRemove(true)} data-testid="pkg-purge">{fmt('pkgPurgeButton', { object: name })}</button>
-    {/if}
-  </div>
+    </ActionRow>
+  {/if}
+  {#if object.actions.includes('remove')}
+    <ActionRow title={t.pkgProgram} text={fmt(plugin.id === 'containers' ? 'pkgEngineRemoveHint' : 'pkgRemoveHint', { object: name })}>
+      <button type="button" disabled={busy} onclick={() => void openRemove(false)} data-testid="pkg-remove">{t.pkgRemoveButton}</button>
+    </ActionRow>
+  {/if}
+  {#if object.actions.includes('purge')}
+    <ActionRow title={t.pkgPurgeRow} text={fmt('pkgPurgeHint', { object: name })}>
+      <button type="button" disabled={busy} onclick={() => void openRemove(true)} data-testid="pkg-purge">{t.pkgPurgeButton}</button>
+    </ActionRow>
+  {/if}
 {/if}
 {#if error}
   <Notice tone="critical" role="alert"><p>{error}</p></Notice>
@@ -226,7 +234,7 @@
 {#if planned}
   <Dialog id="pkg-install-{plugin.id}" title={fmt('pkgInstallTitle', { object: name })} {busy} onclose={() => (planned = null)}>
     <KeyValueList lined aligned items={planItems} />
-    <p class="secondary">{t.plgDialogAdmin}</p>
+    {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void start('install', planned?.id ?? '')} data-testid="pkg-install-confirm">{t.pkgInstallConfirm}</button>
       <button type="button" disabled={busy} onclick={() => (planned = null)}>{t.plgCancel}</button>
@@ -238,7 +246,7 @@
   <Dialog id="pkg-memory-{plugin.id}" title={t.pkgMemoryTitle} {busy} onclose={() => (switching = false)}>
     <p>{t.pkgMemoryText}</p>
     <p>{t.pkgMemoryRestart}</p>
-    <p class="secondary">{t.plgDialogAdmin}</p>
+    {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void start('memory')} data-testid="pkg-memory-confirm">{t.pkgMemoryConfirm}</button>
       <button type="button" disabled={busy} onclick={() => (switching = false)}>{t.plgCancel}</button>
@@ -262,7 +270,7 @@
     {#if signOutError}
       <Notice tone="critical" role="alert"><p>{signOutError}</p></Notice>
     {/if}
-    <p class="secondary">{t.plgDialogAdmin}</p>
+    {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void start(purging ? 'purge' : 'remove')} data-testid="pkg-remove-confirm">{purging ? t.pkgPurgeConfirm : t.pkgRemoveConfirm}</button>
       <button type="button" disabled={busy} onclick={() => (removing = false)}>{t.plgCancel}</button>

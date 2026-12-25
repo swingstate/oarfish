@@ -227,7 +227,7 @@ func section(ctx context.Context, x *sdk.Exchange) ([]sdk.Element, error) {
 		if s.Code != "success" {
 			out = append(out, failed(s.Code)...)
 		} else {
-			out = append(out, live(o, s)...)
+			out = append(out, live(s)...)
 		}
 	default: // foreign, or drifted without a program
 		if rows := inventoryRows(o); len(rows) > 0 {
@@ -256,8 +256,9 @@ func stateOf(s status) string {
 	return connection(s.State)
 }
 
-// live is what the daemon answered.
-func live(o object, s status) []sdk.Element {
+// live is what the daemon answered, without the addresses and the name of the
+// interface: the page shows them in the same tab (D-C156).
+func live(s status) []sdk.Element {
 	state := stateOf(s)
 	out := []sdk.Element{stateBadge(state)}
 	if s.Offline {
@@ -272,20 +273,11 @@ func live(o object, s status) []sdk.Element {
 			rows = append(rows, row(f.label, f.value))
 		}
 	}
-	for _, a := range s.Addresses {
-		rows = append(rows, row("address", a))
-	}
 	if s.Version != "" {
 		rows = append(rows, row("version", s.Version))
 	}
-	if o.Interface != "" {
-		rows = append(rows, row("interface", o.Interface))
-	}
 	if len(rows) > 0 {
 		out = append(out, sdk.KeyValue(rows...))
-	}
-	if len(s.Addresses) > 0 {
-		out = append(out, sdk.ValueCopy("plg.tailscale.copy.address", s.Addresses[0]))
 	}
 	if len(s.Health) > 0 {
 		notes := make([]sdk.Element, 0, len(s.Health))

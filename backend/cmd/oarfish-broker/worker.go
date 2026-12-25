@@ -95,6 +95,8 @@ type workerClass struct {
 	shares bool
 	// accounts: the two classes of the user of the hardware (ADR 0021).
 	accounts bool
+	// stream: the socket of the service that is handed to the worker.
+	stream string
 }
 
 var workerTable = []workerClass{
@@ -129,11 +131,16 @@ var workerTable = []workerClass{
 	{name: classContainers, runtimeMax: "60", memoryMax: "256M", containers: true},
 	// containers-root reaches the socket of the root engine Docker, to read
 	// and to steer what runs there; nothing is created or installed by it.
+	// containers-sizes is containers a second time, to add up folders beside it.
+	{name: classContainersSizes, runtimeMax: "60", memoryMax: "256M", containers: true},
 	// containers-deploy is containers with time and room for a download.
 	{name: classContainersDeploy, runtimeMax: "900", memoryMax: "512M", containers: true},
 	{name: classAccounts, runtimeMax: "60", accounts: true, memoryMax: "64M"},
 	{name: classAccountKeys, runtimeMax: "60", accounts: true, memoryMax: "64M"},
 	{name: classContainersRoot, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, exec: dockerProgram, memoryMax: "256M"},
+	// backup reads what only root can read and encrypts it for the service
+	// (ADR 0022 B-4). The data passes on the socket only.
+	{name: classBackup, runtimeMax: "120", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, stream: backupSocket, memoryMax: "192M"},
 }
 
 func lookupClass(name string) (workerClass, bool) {
@@ -244,6 +251,9 @@ func workerArgv(c workerClass) []string {
 	p("ExecPaths=" + workerProgram)
 	if c.exec != "" {
 		p("ExecPaths=" + c.exec)
+	}
+	if c.stream != "" {
+		p("OpenFile=" + c.stream + ":" + filesSocketName)
 	}
 	p("Nice=10")
 	p("IOSchedulingClass=idle")
@@ -574,6 +584,8 @@ type workerResult struct {
 	Made    *storageMade     `json:"-"`
 	// containers.list only.
 	Containers *containerList `json:"-"`
+	// containers.sizes only.
+	Sizes *[]containerSize `json:"-"`
 	// The operations on the user of the hardware.
 	Account *accountFacts `json:"-"`
 }
@@ -622,6 +634,8 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys, limit = append(slices.Clone(refusalKeys), "health"), maxStatusResultBytes
 	case opContainersList:
 		keys, limit = append(slices.Clone(refusalKeys), "containers"), maxContainerList
+	case opContainersSizes:
+		keys, limit = append(slices.Clone(refusalKeys), "sizes"), maxContainerList
 	case opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove:
 		keys = refusalKeys
 	case opStorageUnmount, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall, opStorageArrayCheck, opStorageArrayCheckStop:
@@ -641,7 +655,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	// A status carries the member tailscale, a plan the member plan, exactly
 	// when the worker refused nothing.
 	want := len(keys)
-	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan", opEnginePlan: "plan", opContainersList: "containers"}[op]
+	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan", opEnginePlan: "plan", opContainersList: "containers", opContainersSizes: "sizes"}[op]
 	if isAccountOp(op) {
 		extra = "account"
 	}
@@ -808,6 +822,13 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 				return workerResult{}, errResult
 			}
 			r.Containers = &l
+		}
+		if raw, has := m["sizes"]; has {
+			var l []containerSize
+			if json.Unmarshal(raw, &l) != nil {
+				return workerResult{}, errResult
+			}
+			r.Sizes = &l
 		}
 	}
 	if isFilesOp(op) {
