@@ -195,8 +195,9 @@ var programCalls = map[string]string{
 	"hostname.go":     "exec.CommandContext(ctx, program, args...)",
 }
 
-// The program is standard library only and reads neither a flag nor the
-// environment.
+// The program is standard library only, but for the reader of the app list
+// (ADR 0023), which is standard library only itself; it reads neither a flag
+// nor the environment.
 func TestStandardLibraryOnly(t *testing.T) {
 	goTool := filepath.Join(runtime.GOROOT(), "bin", "go")
 	out, err := exec.Command(goTool, "list", "-deps", "-f", "{{.ImportPath}} {{.Standard}}", ".").CombinedOutput()
@@ -205,7 +206,7 @@ func TestStandardLibraryOnly(t *testing.T) {
 	}
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		path, std, _ := strings.Cut(line, " ")
-		if path != "github.com/swingstate/oarfish/backend/cmd/oarfish-worker" && std != "true" {
+		if path != "github.com/swingstate/oarfish/backend/cmd/oarfish-worker" && path != "github.com/swingstate/oarfish/backend/internal/applist" && std != "true" {
 			t.Errorf("depends on %s", path)
 		}
 		for _, bad := range []string{"net", "net/http", "plugin", "flag"} {

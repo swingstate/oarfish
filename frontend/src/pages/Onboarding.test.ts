@@ -49,7 +49,7 @@ function serve(table: Partial<Record<'settings' | 'device' | 'metrics' | 'plugin
 async function createAccount(): Promise<void> {
   await toUserStep();
   await screen.findByText(t.huUseExisting!);
-  await click(t.onbNext);
+  await click(t.onbNextNoUser);
 }
 
 async function toUserStep(): Promise<void> {
@@ -237,6 +237,21 @@ describe('first start', () => {
     await givePassword();
     await screen.findByTestId('device-name-pending');
     expect(calls.filter((c) => !c.startsWith('GET '))).toEqual(['POST /api/v1/setup', 'POST /api/v1/admin', 'POST /api/v1/settings']);
+  });
+
+  it('says in the step Benutzer that going on without one changes nothing, and only while there is a choice', async () => {
+    serve();
+    await toUserStep();
+    expect((await screen.findByTestId('onb-user-later')).textContent).toBe(t.onbUserLater);
+    expect(screen.queryByRole('button', { name: t.onbNext })).toBeNull();
+    cleanup();
+    forgetSession();
+    serve();
+    routes['GET /api/v1/account/user'] = () => json(200, { schema_version: 1, reason: '', name: 'user-test', made: false });
+    await toUserStep();
+    await screen.findByTestId('user-linked');
+    expect(screen.queryByTestId('onb-user-later')).toBeNull();
+    expect(screen.getByRole('button', { name: t.onbNext })).toBeTruthy();
   });
 
   it('asks for the password in the step Benutzer, and cancelling gives the choice back', async () => {

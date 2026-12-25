@@ -150,6 +150,14 @@ ADR 0013 R11 step 10 with the Mac build of [ADR 0013 A2](adr/0013-release-keys.m
 
 A release whose set is unchanged needs no new signature: the build finds the signature of the earlier release.
 
+### The app list and its key (owner only)
+
+The app list (`release/apps/apps.json`, [ADR 0023](adr/0023-app-list-and-own-containers.md) A) is signed by a key of its own, with the scope `apps`. No program of Oarfish reads the signature yet (AP2 is not finished).
+
+**Once:** make the key as in ADR 0013 R11 (`minisign -G -p oarfish-apps-1.pub -s apps-1.key`, on the RAM disk, passphrase of D-C109), put the secret file into the password manager, add the public key to `release/keys/release-keys.json` as a third entry with `"scope": "apps"` and the next `list_version`, and sign the list with two roots as above. Set `OARFISH_MIN_LIST_VERSION` in the same pull request.
+
+**Each new list:** raise `list_number`, copy the file to `backend/internal/applist/floor.json`, and after its merge-ready review run `scripts/sign-app-list.sh /Volumes/keys/apps-1.key`. Commit `release/apps/apps.json.sig`.
+
 ## One-time setup: signing key (maintainer, local machine)
 
 This is how the key of the alpha releases was made (ADR 0005). Since TR1a nothing embeds it and it never enters a key list (ADR 0013 R10); the new release key of TR1d is made the same way and is named in the key list.
