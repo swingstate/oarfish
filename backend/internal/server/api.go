@@ -96,6 +96,7 @@ func apiHandler(cfg config) http.Handler {
 // apiRoutes is the table of the routes; apiTarget names the same targets for a
 // request that is refused before the table is looked at.
 func apiRoutes(cfg config, a *authAPI) map[string]route {
+	al := &appListAPI{l: cfg.appList}
 	u := &updateAPI{authAPI: *a, svc: cfg.updater}
 	sv := &servicesAPI{authAPI: *a, svc: cfg.services}
 	pw := &powerAPI{authAPI: *a, p: cfg.power}
@@ -181,6 +182,9 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		}},
 		"/api/v1/update/discard": {target: audit.TargetUpdate, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: u.discard},
+		}},
+		"/api/v1/apps/check": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: al.check},
 		}},
 		"/api/v1/services": {target: audit.TargetServices, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: sv.list},

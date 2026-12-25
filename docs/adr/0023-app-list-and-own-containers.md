@@ -257,3 +257,9 @@ Run on both test cards (Raspberry Pi OS 13 with Podman 5.4.2, Ubuntu 26.04 with 
 `apps.list_accept` takes no argument (proof: session; at most 3 a minute). The worker of the class `apps-list` reads `apps.json` and `apps.json.sig` from `/var/cache/oarfish/update/apps/`, without following a link, and verifies them with a key of the scope `apps` of the key list the update helper stored (`internal/keystore` reads that store and nothing writes it). An accepted list lies in `/var/lib/oarfish-broker/apps/`; the stored copy is verified again at every use, so a revoked key ends it. Refusals: `app_list_missing`, `_invalid`, `_signature`, `_old`, `_conflict`. The containers classes take their templates from the list in use; an app that a newer list withdraws, or that needs more than this program, is not set up any more and can still be removed.
 
 Not built yet: the service does not download a list or call the operation, the page does not offer it, and an app that only a newer list names cannot be chosen, because the broker checks ids against the carried list.
+
+## A3. The service downloads the list (AP2)
+
+`POST /api/v1/apps/check` (session and CSRF token, no administration mode) downloads `release/apps/apps.json` and `apps.json.sig` from the default branch into `<cache>/update/apps/` and calls `apps.list_accept`. A download that fails leaves nothing of an earlier one. Success answers with the time of the check; a refusal of the root side is passed on as its code.
+
+Not built yet: the button "Nach App-Updates suchen", the check when the page Apps is opened (at most once in 24 hours, with the update notice on), the kept date of the last successful fetch, and apps that only a newer list names.
