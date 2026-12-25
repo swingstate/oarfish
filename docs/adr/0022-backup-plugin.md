@@ -110,3 +110,15 @@ The same places say that the files on drives and shares are not included and tha
 
 The vector of the class is kept in ADR 0014, where the test `TestWorkerArgvMatchesTheADR` reads it.
 
+
+## Amendment A2 (BK1a): the restore runs in the service
+
+**Proposed**, accepted when the pull request with the restore is merged. It replaces, for the restore only, the last part of B-4, the operations `backup.inspect` and `backup.restore`, and the order of B-6 item 5.
+
+- **Who opens the file.** The browser gives the service the file and its password, so a service that was taken over could open the file in any design. The service therefore opens it itself (same format code, one at a time) and no root program reads a file from outside. The broker gets no new operation: a share is added with `shares.add`, as if a person typed it. The catalogue stays at 17.
+- **Routes.** `POST /api/v1/backup/inspect` (preview without a secret) and `POST /api/v1/backup/restore`, both in the administration mode, with the plugin switched on. File up to 256 KiB, request up to 512 KiB.
+- **What BK1a applies.** Settings: update notice, share of the trash, limits of new apps. Network reachability and tailnet access are shown and not changed. Shares: those whose name is not there; one that fails does not stop the others. Account: name, password and profile.
+- **Order.** Settings, shares, account: taking over the account ends the administration mode and the sign-in. Both passwords are checked before the first change.
+- **Format.** The section account holds the account file and the profile; the section settings holds the settings file, the trash share and the limits of apps. Both are schema 1.
+- **Not yet built (ORB-BAK-006).** The copy of the current state on disk before a restore and the return to it, also after a power cut. Today a failed settings step takes itself back, and the account change is all or nothing.
+- **Audit.** `backup_restored`, and aggregated `backup_restore_failed`, target `plugins`, no values.

@@ -44,37 +44,27 @@ type backupInput struct {
 	Settings json.RawMessage `json:"settings"`
 }
 
-// backupShare is a network share with its password, as the file holds it.
-type backupShare struct {
-	Name     string `json:"name"`
-	Kind     string `json:"kind"`
-	Host     string `json:"host"`
-	Share    string `json:"share"`
-	User     string `json:"user,omitempty"`
-	Password string `json:"password,omitempty"`
-}
-
 // readShareSecrets reads the broker's list of shares and their credential
 // files. A list or a file that does not read is an error: a backup never
 // leaves something out without saying so.
-func readShareSecrets(dir string) ([]backupShare, error) {
+func readShareSecrets(dir string) ([]backup.Share, error) {
 	data, err := os.ReadFile(filepath.Join(dir, "shares.json"))
 	if errors.Is(err, os.ErrNotExist) {
-		return []backupShare{}, nil
+		return []backup.Share{}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	var list []struct {
 		ID string `json:"id"`
-		backupShare
+		backup.Share
 	}
 	if err := json.Unmarshal(data, &list); err != nil {
 		return nil, err
 	}
-	out := []backupShare{}
+	out := []backup.Share{}
 	for _, e := range list {
-		s := e.backupShare
+		s := e.Share
 		s.Password = ""
 		if s.User != "" {
 			if !shareIDForm.MatchString(e.ID) {
@@ -128,18 +118,11 @@ func backupCreate(dir string, stream io.ReadWriter, hardware string, now time.Ti
 		return
 	}
 	defer clear(sharesData)
-	var settingsSchema struct {
-		SchemaVersion int `json:"schema_version"`
-	}
-	if json.Unmarshal(in.Settings, &settingsSchema) != nil {
-		answer(backupBadRequest, nil)
-		return
-	}
 	file, err := backup.Seal(backup.Document{
 		Created: now.UTC(), Hardware: hardware, Release: in.Release,
 		Sections: map[string]backup.Section{
 			backup.SectionAccount:  {Schema: 1, Data: in.Account},
-			backup.SectionSettings: {Schema: settingsSchema.SchemaVersion, Data: in.Settings},
+			backup.SectionSettings: {Schema: 1, Data: in.Settings},
 			backup.SectionShares:   {Schema: 1, Data: sharesData},
 		},
 	}, in.Password, cost)

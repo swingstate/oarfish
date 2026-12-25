@@ -51,7 +51,7 @@ const (
 	SectionShares   = "shares"
 )
 
-var knownSections = map[string]int{SectionAccount: 1, SectionSettings: 5, SectionShares: 1}
+var knownSections = map[string]int{SectionAccount: 1, SectionSettings: 1, SectionShares: 1}
 
 // Params are the cost parameters of the key derivation.
 type Params struct {

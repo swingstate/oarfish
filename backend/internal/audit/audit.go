@@ -186,6 +186,10 @@ const (
 	// backup_failed is aggregated.
 	BackupCreated Action = "backup_created"
 	BackupFailed  Action = "backup_failed"
+
+	// A restore of the settings from a backup file (ADR 0022 A2).
+	BackupRestored      Action = "backup_restored"
+	BackupRestoreFailed Action = "backup_restore_failed"
 )
 
 // Target is what the action was about. The set is closed.
@@ -568,8 +572,9 @@ var (
 		StorageArrayRemoved: true, StorageToolInstalled: true, StorageFailed: true,
 		ShareAdded: true, ShareRemoved: true, ShareMounted: true, ShareUnmounted: true, ShareFailed: true,
 		AccountUserLinked: true, AccountUserCreated: true, AccountUserUnlinked: true, SSHKeyAdded: true, SSHKeyRemoved: true, AccountUserFailed: true,
-		BackupCreated: true, BackupFailed: true}
-	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, ShareFailed: true, AccountUserFailed: true, BackupFailed: true}
+		BackupCreated: true, BackupFailed: true,
+		BackupRestored: true, BackupRestoreFailed: true}
+	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, ShareFailed: true, AccountUserFailed: true, BackupFailed: true, BackupRestoreFailed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true, TargetAccount: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
 		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true, TargetStorage: true,

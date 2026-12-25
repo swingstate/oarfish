@@ -267,6 +267,12 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/backup": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: bk.create},
 		}},
+		"/api/v1/backup/inspect": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: bk.inspect},
+		}},
+		"/api/v1/backup/restore": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: bk.restore},
+		}},
 		"/api/v1/shares": {target: audit.TargetFiles, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: sha.get},
 		}},

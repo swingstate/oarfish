@@ -61,11 +61,11 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		// the account page
 		"profile_changed", "session_ended",
 		// ADR 0022, backup
-		"backup_created", "backup_failed")
+		"backup_created", "backup_failed", "backup_restored", "backup_restore_failed")
 	if got := keys(actions); !slices.Equal(got, wantActions) {
 		t.Errorf("actions %v\nwant %v", got, wantActions)
 	}
-	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed", "plugin_failed", "tailscale_failed", "engine_failed", "container_failed", "files_listed", "files_viewed", "storage_failed", "share_failed", "account_user_failed", "backup_failed")) {
+	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed", "plugin_failed", "tailscale_failed", "engine_failed", "container_failed", "files_listed", "files_viewed", "storage_failed", "share_failed", "account_user_failed", "backup_failed", "backup_restore_failed")) {
 		t.Errorf("aggregated %v", got)
 	}
 	wantTargets := sorted("-", "setup", "session", "account/password", "account", "device", "metrics", "events", "system", "admin",

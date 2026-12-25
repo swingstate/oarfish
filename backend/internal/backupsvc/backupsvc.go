@@ -43,8 +43,11 @@ type Config struct {
 	// StateDir is the service's own state, from which the parts are read.
 	StateDir string
 	Release  string
-	Dir      string
-	Peer     func(net.Conn) (uid, pid int, err error)
+	// Extra gives the parts of the service that are not read from its files
+	// here: the profile, the trash setting and the limits of apps.
+	Extra func() (backup.Profile, backup.Settings)
+	Dir   string
+	Peer  func(net.Conn) (uid, pid int, err error)
 }
 
 // Service makes backups, one at a time.
@@ -66,21 +69,26 @@ func New(cfg Config) *Service {
 
 var errPeer = errors.New("backup: no peer credentials")
 
-// parts reads the service's own files. A settings file that was never written
-// stands for the defaults: everything off.
+// parts builds the sections of the service. A settings file that was never
+// written stands for the defaults: everything off.
 func (s *Service) parts() (account, settings json.RawMessage, err error) {
-	account, err = os.ReadFile(filepath.Join(s.cfg.StateDir, "auth", "account.json"))
-	if err != nil || !json.Valid(account) {
+	acc, err := os.ReadFile(filepath.Join(s.cfg.StateDir, "auth", "account.json"))
+	if err != nil || !json.Valid(acc) {
 		return nil, nil, errors.New("backup: no account")
 	}
-	settings, err = os.ReadFile(filepath.Join(s.cfg.StateDir, "settings.json"))
+	set, err := os.ReadFile(filepath.Join(s.cfg.StateDir, "settings.json"))
 	if errors.Is(err, os.ErrNotExist) {
-		return account, json.RawMessage(`{"schema_version":3,"lan":"off","update_notice":"on"}`), nil
-	}
-	if err != nil || !json.Valid(settings) {
+		set = []byte(`{"schema_version":3,"lan":"off","update_notice":"on"}`)
+	} else if err != nil || !json.Valid(set) {
 		return nil, nil, errors.New("backup: settings not readable")
 	}
-	return account, settings, nil
+	profile, extra := s.cfg.Extra()
+	extra.Settings = set
+	if account, err = json.Marshal(backup.Account{Account: acc, Profile: profile}); err != nil {
+		return nil, nil, err
+	}
+	settings, err = json.Marshal(extra)
+	return account, settings, err
 }
 
 // Create makes one encrypted backup file.

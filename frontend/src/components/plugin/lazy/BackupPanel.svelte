@@ -4,6 +4,7 @@
   import { t } from '../../../lib/i18n';
   import FormField from '../../FormField.svelte';
   import FormMessage from '../../FormMessage.svelte';
+  import RestorePanel from './RestorePanel.svelte';
 
   // The core's own part beside the plugin's page: the password, twice, and the
   // download (ADR 0022). The password is dropped after the request.
@@ -42,6 +43,7 @@
   }
 </script>
 
+<h2>{t.backupHeading}</h2>
 <form onsubmit={create} novalidate>
   <FormField id="backup-password" label={t.backupPassword} help={t.backupPasswordHelp} type="password" autocomplete="new-password" disabled={busy} bind:value={password} />
   <FormField id="backup-again" label={t.backupPasswordAgain} type="password" autocomplete="new-password" disabled={busy} bind:value={again} />
@@ -49,6 +51,7 @@
   {#if done}<FormMessage tone="success">{t.backupDone}</FormMessage>{/if}
   <button type="submit" disabled={busy}>{busy ? t.backupBusy : t.backupCreate}</button>
 </form>
+<RestorePanel />
 
 <style>
   form {

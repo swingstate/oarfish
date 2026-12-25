@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/swingstate/oarfish/backend/internal/audit"
@@ -25,6 +26,17 @@ type Backup struct {
 	Maker BackupMaker
 	// Active says whether the plugin is switched on.
 	Active func(ctx context.Context) bool
+	// Wait replaces time.Sleep in tests.
+	Wait func(time.Duration)
+	turn sync.Mutex
+}
+
+func (b *Backup) wait(d time.Duration) {
+	if b.Wait != nil {
+		b.Wait(d)
+		return
+	}
+	time.Sleep(d)
 }
 
 // WithBackup adds the backup.

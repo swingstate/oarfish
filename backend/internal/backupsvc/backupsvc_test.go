@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/swingstate/oarfish/backend/internal/backup"
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 )
 
@@ -57,6 +58,9 @@ func TestCreate(t *testing.T) {
 	run := func(w *worker, password string, peerPID int) ([]byte, brokerclient.Code) {
 		w.dir, w.got = filepath.Join(dir, "s"), make(chan string, 1)
 		s := New(Config{Broker: w, StateDir: state, Release: "v0", Dir: w.dir,
+			Extra: func() (backup.Profile, backup.Settings) {
+				return backup.Profile{DisplayName: "A"}, backup.Settings{TrashPercent: 5}
+			},
 			MainPID: func(string) (int, error) { return 7, nil },
 			Peer:    func(net.Conn) (int, int, error) { return 0, peerPID, nil }})
 		return s.Create(context.Background(), password, "grant", "0123456789abcdef")
@@ -67,7 +71,7 @@ func TestCreate(t *testing.T) {
 	if code != brokerclient.CodeSuccess || string(got) != file {
 		t.Fatalf("%q %q", code, got)
 	}
-	if in := <-w.got; !strings.Contains(in, `"account":{"username":"a"}`) || !strings.Contains(in, `"lan":"off"`) {
+	if in := <-w.got; !strings.Contains(in, `"account":{"account":{"username":"a"},"profile":{"display_name":"A"`) || !strings.Contains(in, `"lan":"off"`) {
 		t.Errorf("input %s", in)
 	}
 	for name, c := range map[string]struct {
