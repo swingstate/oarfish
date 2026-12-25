@@ -23,6 +23,8 @@ const (
 	sizesDeadline = 18 * time.Second
 	maxSizeKiB    = 1 << 40
 
+	maxImageVersion = 40
+
 	duTool = "/usr/bin/du"
 )
 
@@ -36,6 +38,9 @@ type containerSize struct {
 	DataKiB *int64 `json:"data_kib,omitempty"`
 	// Folder: where the app keeps its data, in the exact form of appFolders.
 	Folder string `json:"folder,omitempty"`
+	// ImageKiB and Version: the image alone, and the version it says it has.
+	ImageKiB int64  `json:"image_kib,omitempty"`
+	Version  string `json:"version,omitempty"`
 	// PreviousKiB: the kept version before the last update, its image and copy.
 	PreviousKiB *int64 `json:"previous_kib,omitempty"`
 }
@@ -82,6 +87,13 @@ func (h packageHost) containerSizes(ctx context.Context) ([]containerSize, strin
 				}
 			}
 		}
+		if r.Template != "" || r.Own != "" {
+			s.ImageKiB, s.Version = h.imageAbout(ctx, r.Image)
+			// Not every image says it; the list does for the one it names.
+			if t := containerTemplates[r.Template]; s.Version == "" && r.Image == t.image {
+				s.Version = t.version
+			}
+		}
 		sizes = append(sizes, s)
 	}
 	// Adding up takes the time that is left; every folder is known by now.
@@ -94,6 +106,21 @@ func (h packageHost) containerSizes(ctx context.Context) ([]containerSize, strin
 		}
 	}
 	return sizes, refusalNone
+}
+
+// imageAbout reads the size of an image and the version in its label, which is
+// foreign text.
+func (h packageHost) imageAbout(ctx context.Context, image string) (int64, string) {
+	out, code, err := h.run(ctx, podmanTool, []string{"image", "inspect", "--format", `{{.Size}} {{index .Labels "org.opencontainers.image.version"}}`, "--", image})
+	if err != nil || code != 0 || len(out) > maxContainerOutput {
+		return 0, ""
+	}
+	size, version, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
+	n, err := strconv.ParseInt(size, 10, 64)
+	if err != nil || n < 0 {
+		return 0, ""
+	}
+	return min(n/1024, maxSizeKiB), engineText(version, maxImageVersion)
 }
 
 // dataFolder is the folder of an app. The path comes from the engine and is

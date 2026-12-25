@@ -19,6 +19,8 @@ import (
 
 // containerTemplate is one application Oarfish can set up.
 type containerTemplate struct {
+	// version as the list names it.
+	version  string
 	image    string // repository@digest of a multi-architecture index
 	port     int    // inside the container
 	memoryMB int
@@ -102,7 +104,7 @@ next:
 		if a.State != applist.Offered || a.Needs() != "" {
 			continue
 		}
-		t := containerTemplate{image: a.Image, port: a.Port, memoryMB: a.MemoryMB, env: a.Env, minMemoryMB: a.MinMemoryMB, health: a.Health}
+		t := containerTemplate{image: a.Image, version: a.Version, port: a.Port, memoryMB: a.MemoryMB, env: a.Env, minMemoryMB: a.MinMemoryMB, health: a.Health}
 		for _, f := range a.Folders {
 			t.folders = append(t.folders, appMount{f.Name, f.Inside})
 			if f.Kind == applist.KindState {

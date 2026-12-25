@@ -200,6 +200,7 @@ export async function loadPlugins(fresh = false, fetchFn: typeof fetch = fetch):
 /** Forgets the list (logout). */
 export function forgetPlugins(): void {
   overview = null;
+  lastContainers.clear();
 }
 
 /**
@@ -453,6 +454,9 @@ export interface ContainerSize {
   data_kib?: number;
   /** Where the app keeps its data. */
   folder?: string;
+  /** The image alone, and the version it says it has. */
+  image_kib?: number;
+  version?: string;
   /** The kept version before the last update. */
   previous_kib?: number;
 }
@@ -488,15 +492,22 @@ export interface ContainerList {
   control: boolean;
 }
 
+// The lists as last read, so that the page Apps shows its cards at once while it
+// reads them again. In memory only; the logout forgets them.
+const lastContainers = new Map<string, ContainerList>();
+
+export const knownContainers = (id: string): ContainerList | null => lastContainers.get(id) ?? null;
+
 export type ContainerStep = 'start' | 'stop' | 'restart';
 
 export async function fetchContainers(id: string, fetchFn: typeof fetch = fetch): Promise<Fetched<ContainerList>> {
   const r = await getJSON('/api/v1/plugins/containers?id=' + encodeURIComponent(id), fetchFn, 60000);
   if (!r.ok) return r;
   const b = r.body;
-  return isObj(b) && Array.isArray(b.engines) && b.engines.every((e) => isObj(e) && typeof e.engine === 'string' && Array.isArray(e.rows)) && typeof b.control === 'boolean'
-    ? { ok: true, value: b as unknown as ContainerList }
-    : { ok: false, code: 'shape', retryAfter: null };
+  if (!isObj(b) || !Array.isArray(b.engines) || !b.engines.every((e) => isObj(e) && typeof e.engine === 'string' && Array.isArray(e.rows)) || typeof b.control !== 'boolean') return { ok: false, code: 'shape', retryAfter: null };
+  const value = b as unknown as ContainerList;
+  lastContainers.set(id, value);
+  return { ok: true, value };
 }
 
 /** Adds up the room the containers of Podman take; it can take some seconds. */
@@ -504,7 +515,7 @@ export async function fetchContainerSizes(id: string, fetchFn: typeof fetch = fe
   const r = await getJSON('/api/v1/plugins/containers?id=' + encodeURIComponent(id) + '&view=sizes', fetchFn, 60000);
   if (!r.ok) return r;
   const b = r.body;
-  return isObj(b) && Array.isArray(b.sizes) && b.sizes.every((s) => isObj(s) && typeof s.id === 'string' && typeof s.app_kib === 'number' && (s.data_kib === undefined || typeof s.data_kib === 'number') && (s.previous_kib === undefined || typeof s.previous_kib === 'number') && (s.folder === undefined || typeof s.folder === 'string'))
+  return isObj(b) && Array.isArray(b.sizes) && b.sizes.every((s) => isObj(s) && typeof s.id === 'string' && typeof s.app_kib === 'number' && (s.data_kib === undefined || typeof s.data_kib === 'number') && (s.previous_kib === undefined || typeof s.previous_kib === 'number') && (s.image_kib === undefined || typeof s.image_kib === 'number') && (s.version === undefined || typeof s.version === 'string') && (s.folder === undefined || typeof s.folder === 'string'))
     ? { ok: true, value: b.sizes as unknown as ContainerSize[] }
     : { ok: false, code: 'shape', retryAfter: null };
 }

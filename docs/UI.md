@@ -2351,6 +2351,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsMemory` | Arbeitsspeicher | Memory |
 | `appsMemoryMost` | höchstens {n} MiB | {n} MiB at most |
 | `appsImageHeading` | Image | Image |
+| `appsReading` | Apps werden gelesen … | Reading the apps … |
+| `appsVersion` | Version | Version |
+| `appsVersionNone` | nicht angegeben | not stated |
+| `appsImageSize` | Größe | Size |
 | `appsImage` | Name | Name |
 | `appsSource` | Quelle | Source |
 | `appsImagePinned` | Oarfish lädt einen fest vorgegebenen Stand und prüft ihn über seine Prüfsumme. | Oarfish downloads one fixed version and checks it by its checksum. |
@@ -2545,7 +2549,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `hostUseRow` | Nur ansehen und verbinden | View and connect only |
 | `hostUseHint` | Einstellungen und Installation bleiben, wie sie sind. | Settings and installation stay as they are. |
 | `appsDetails` | Details | Details |
-| `appsDetailApp` | Größe der App | Size of the app |
 | `appsDetailData` | Größe der Daten | Size of the data |
 | `appsDetailClose` | Schließen | Close |
 | `appsDisk` | Speicherplatz | Disk space |

@@ -23,6 +23,7 @@
     deployApp,
     fetchContainers,
     fetchPackageOperation,
+    knownContainers,
     removeApp,
     pluginErrorKey,
     sendContainerStep,
@@ -39,7 +40,8 @@
 
   // The page Apps: the core's own list of the engines' containers, and behind
   // the second tab the plugin's view with the engine (ADR 0019 C5). The list is
-  // read when the page is opened and after a step, never in the background.
+  // read when the page is opened and after a step, never in the background. Until
+  // it is read, the page shows its cards with the list of the last visit.
   interface Props {
     plugin: PluginEntry;
     /** Counts changes of the engine's software; each one reads the list again. */
@@ -53,7 +55,7 @@
   let only = $state('');
   let filter = $state('');
 
-  let list = $state<ContainerList | null>(null);
+  let list = $state<ContainerList | null>(untrack(() => knownContainers(plugin.id)));
   let asked = $state<{ engine: string; row: Container; step: ContainerStep } | null>(null);
   // The confirmation to use a Docker that was there before: the id of what was seen.
   let using = $state<string | null>(null);
@@ -119,11 +121,14 @@
   });
 
   const engines = $derived(list?.engines ?? []);
+  // The first reading takes a moment; the cards do not wait for it.
+  const waiting = $derived(list === null && loadError === null);
+  const framed = $derived(waiting || engines.length > 0);
   const rows = $derived(engines.flatMap((e) => e.rows.map((row) => ({ engine: e.engine, row }))));
   const running = $derived(rows.filter((r) => r.row.state === 'running').length);
   const stopped = $derived(rows.filter((r) => stateText(r.row.state) === t.cntStopped).length);
   const shown = $derived(
-    rows.filter((r) => (only === '' || r.engine === only) && `${r.row.name} ${r.row.image}`.toLowerCase().includes(filter.trim().toLowerCase())),
+    rows.filter((r) => (only === '' || r.engine === only) && `${called(r.row)} ${r.row.name} ${r.row.image}`.toLowerCase().includes(filter.trim().toLowerCase())),
   );
 
   // The app that is being set up, for the sentence of an error.
@@ -330,7 +335,7 @@
   }
 </script>
 
-{#if engines.length > 0}
+{#if framed}
   <div class="bar">
     <div class="tabs">
       <button type="button" aria-pressed={tab === 'apps'} onclick={() => (tab = 'apps')}>{t.appsTotal}</button>
@@ -356,7 +361,7 @@
     <div class="tiles">
       {#each [{ id: 'total', title: t.appsTotal, value: rows.length }, { id: 'running', title: t.appsRunning, value: running }, { id: 'stopped', title: t.appsStopped, value: stopped }] as tile (tile.id)}
         <Card id="apps-{tile.id}" title={tile.title} tile>
-          <p class="tile-value">{tile.value}</p>
+          <p class="tile-value">{waiting ? '–' : tile.value}</p>
         </Card>
       {/each}
     </div>
@@ -391,23 +396,21 @@
         {/if}
       {/each}
       {#if shown.length === 0}
-        <p class="secondary">{rows.length === 0 ? t.cntNone : t.appsNoMatch}</p>
+        <p class="secondary" role={waiting ? 'status' : undefined}>{waiting ? t.appsReading : rows.length === 0 ? t.cntNone : t.appsNoMatch}</p>
       {:else}
         <ul>
           {#each shown as { engine, row } (engine + row.id)}
             <li data-testid="cnt-row">
-              <span class="avatar" aria-hidden="true">{nameOf(row).slice(0, 1).toUpperCase()}</span>
-              <span class="what">
-                <span class="name">{nameOf(row)}</span>
-                <span class="secondary image">{row.image}</span>
-              </span>
+              <button type="button" class="app" title={t.appsDetails} onclick={() => (detailed = { engine, row })} data-testid="apps-details">
+                <span class="avatar" aria-hidden="true">{called(row).slice(0, 1).toUpperCase()}</span>
+                <span class="name">{called(row)}</span>
+              </button>
               <Badge tone="information">{engineName(engine)}</Badge>
               {#if row.own}<Badge tone="warning">{t.ownMark}</Badge>{/if}
               <Badge tone={row.state === 'running' ? 'success' : 'warning'}>{stateText(row.state)}</Badge>
               {#if row.port && row.state === 'running'}
                 <a href={appAddress(row.port, row.template)} target="_blank" rel="noopener noreferrer" data-testid="apps-open">{t.appsOpen}</a>
               {/if}
-              <button type="button" onclick={() => (detailed = { engine, row })} data-testid="apps-details">{t.appsDetails}</button>
               {#if list?.control}
                 <span class="buttons">
                   {#each stepsFor(row.state) as step (step)}
@@ -432,7 +435,7 @@
   {/if}
 {/if}
 <!-- The engine stays mounted, so that a running installation keeps its state. -->
-<div class="settings" hidden={engines.length > 0 && tab !== 'settings'}>
+<div class="settings" hidden={framed && tab !== 'settings'}>
   {#if engines.length > 0 && tab === 'settings' && list?.deploy && list.limits}
     <AppLimits
       limits={list.limits}
@@ -470,7 +473,7 @@
 
 {#if updating}
   <Dialog id="apps-update-{plugin.id}" title={t.appsUpdate} {busy} onclose={() => (updating = null)}>
-    <p>{fmt(updating.own ? 'ownUpdateText' : 'appsUpdateText', { name: nameOf(updating) })}</p>
+    <p>{fmt(updating.own ? 'ownUpdateText' : 'appsUpdateText', { name: called(updating) })}</p>
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => updating && void update(updating, 'update')} data-testid="apps-update-confirm">{t.appsUpdate}</button>
       <button type="button" disabled={busy} onclick={() => (updating = null)}>{t.plgCancel}</button>
@@ -530,11 +533,13 @@
 {/if}
 
 {#if detailed}
-  {@const row = detailed.row}
+  <!-- The row of the newest list: the one clicked may be of the last visit. -->
+  {@const open = detailed}
+  {@const row = rows.find((r) => r.engine === open.engine && r.row.id === open.row.id)?.row ?? open.row}
   <AppDetails
     id="apps-details-{plugin.id}"
     plugin={plugin.id}
-    engine={detailed.engine}
+    engine={open.engine}
     {row}
     address={appAddress}
     onprevious={phase === null && !busy && (row.own ? list?.create : list?.deploy) && list?.control
@@ -551,7 +556,7 @@
 {#if removing}
   <Dialog id="apps-remove-{plugin.id}" title={t.appsRemove} {busy} onclose={() => (removing = null)}>
     {@const id = knownTemplate(removing.template)}
-    <p>{fmt(removing.own ? 'ownConfirmRemove' : id && appTemplate(id).data ? 'appsConfirmRemoveKept' : 'appsConfirmRemove', { name: id ? appTemplate(id).name : nameOf(removing) })}</p>
+    <p>{fmt(removing.own ? 'ownConfirmRemove' : id && appTemplate(id).data ? 'appsConfirmRemoveKept' : 'appsConfirmRemove', { name: called(removing) })}</p>
     {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void remove()} data-testid="apps-remove-confirm">{t.appsRemove}</button>
@@ -562,7 +567,7 @@
 
 {#if asked}
   <Dialog id="cnt-confirm-{plugin.id}" title={t[stepKeys[asked.step]]} {busy} onclose={() => (asked = null)}>
-    <p>{fmt(confirmKeys[asked.step], { name: nameOf(asked.row) })}</p>
+    <p>{fmt(confirmKeys[asked.step], { name: called(asked.row) })}</p>
     {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void run()} data-testid="cnt-confirm">{t[stepKeys[asked.step]]}</button>
@@ -656,18 +661,27 @@
     font-weight: var(--weight-bold);
   }
 
-  .what {
-    display: grid;
+  /* The app itself opens its details; it looks like a line, not like a button. */
+  .app {
+    display: flex;
     flex: 1 1 12rem;
+    align-items: center;
+    gap: var(--space-3);
     min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    text-align: start;
+  }
+
+  .app:hover .name {
+    text-decoration: underline;
   }
 
   .name {
-    font-weight: var(--weight-semibold);
-  }
-
-  .image {
     overflow-wrap: anywhere;
+    font-weight: var(--weight-semibold);
   }
 
   .secondary {

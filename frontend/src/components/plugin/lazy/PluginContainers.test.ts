@@ -1,14 +1,16 @@
+import { createRawSnippet } from 'svelte';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 import { adoptAdmin } from '../../../lib/adminState.svelte';
 import PluginContainers from './PluginContainers.svelte';
-import type { PluginEntry } from '../../../lib/plugins.svelte';
+import { forgetPlugins, type PluginEntry } from '../../../lib/plugins.svelte';
 
 // The administration mode is open: its own dialog has its own tests.
 vi.mock('../../../lib/admin.svelte', () => ({ withAdmin: (run: () => Promise<unknown>) => run() }));
 
 afterEach(() => {
   cleanup();
+  forgetPlugins();
   adoptAdmin(null);
   vi.unstubAllGlobals();
 });
@@ -147,7 +149,7 @@ test('names the code of an error it has no sentence for', async () => {
 
 test('the details of an app say where its data is and where it came from', async () => {
   const list = { schema_version: 1, control: true, deploy: true, place: '', engines: [{ engine: 'podman', usable: true, rows: [{ id, name: 'syncthing', image: 'docker.io/syncthing/syncthing@sha256:' + 'c'.repeat(64), state: 'running', template: 'syncthing', port: 8081 }], more: false }] };
-  const sizes = { schema_version: 1, sizes: [{ id, app_kib: 2048, data_kib: 1024, folder: '/mnt/daten/oarfish-apps/syncthing' }] };
+  const sizes = { schema_version: 1, sizes: [{ id, app_kib: 2048, data_kib: 1024, folder: '/mnt/daten/oarfish-apps/syncthing', image_kib: 5120, version: '2.0.12' }] };
   vi.stubGlobal('fetch', vi.fn(async (u: string) => new Response(JSON.stringify(String(u).includes('view=sizes') ? sizes : list))));
   render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
   await fireEvent.click(await screen.findByTestId('apps-details'));
@@ -156,6 +158,8 @@ test('the details of an app say where its data is and where it came from', async
   expect(text).toContain('syncthing/syncthing');
   expect(text).toContain('Docker Hub');
   expect(text).toContain('1,0 MiB');
+  expect(text).toContain('5,0 MiB');
+  expect(text).toContain('2.0.12');
 });
 
 test('checks for a newer app list on the settings tab', async () => {
@@ -172,7 +176,7 @@ test('checks for a newer app list on the settings tab', async () => {
   );
   render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
   await fireEvent.click(await screen.findByTestId('apps-settings'));
-  await fireEvent.click(screen.getByTestId('apps-check'));
+  await fireEvent.click(await screen.findByTestId('apps-check'));
   await vi.waitFor(() => expect(screen.getByText('Die App-Liste konnte nicht geladen werden.')).toBeTruthy());
   expect(posts).toEqual(['/api/v1/apps/check']);
 });
@@ -225,4 +229,22 @@ test('goes back to the previous version or deletes it after a confirmation', asy
     await vi.waitFor(() => expect(sent).toEqual([{ id: 'containers', engine: 'podman', step, container: id }]));
     await vi.waitFor(() => expect(screen.queryByTestId('apps-previous-containers-dialog')).toBeNull());
   }
+});
+
+test('shows the cards at once, and the last list while it reads again', async () => {
+  let deliver: (r: Response) => void = () => {};
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => (deliver = r))));
+  const settings = createRawSnippet(() => ({ render: () => '<p>Podman ist installiert.</p>' }));
+  const first = render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry, settings });
+  expect(screen.getByText('Apps werden gelesen …')).toBeTruthy();
+  expect(screen.getByText('Podman ist installiert.').closest('[hidden]')).not.toBeNull();
+  const image = 'docker.io/excalidraw/excalidraw@sha256:' + 'c'.repeat(64);
+  const body = JSON.stringify({ schema_version: 1, control: true, deploy: true, place: '', engines: [{ engine: 'podman', usable: true, rows: [{ id, name: 'oarfish-excalidraw', image, state: 'running', template: 'excalidraw', port: 8080 }], more: false }] });
+  deliver(new Response(body));
+  expect(await screen.findByText('Excalidraw')).toBeTruthy();
+  expect(document.body.textContent).not.toContain('sha256');
+  first.unmount();
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry, settings });
+  expect(screen.getByText('Excalidraw')).toBeTruthy();
+  expect(screen.queryByText('Apps werden gelesen …')).toBeNull();
 });
