@@ -73,6 +73,13 @@ func (h packageHost) containerSizes(ctx context.Context) ([]containerSize, strin
 		if len(containerTemplates[r.Template].folders) > 0 {
 			s.Folder = h.dataFolder(ctx, r)
 		}
+		if r.Own != "" {
+			if o, err := h.readOwn(r.Own); err == nil {
+				if folder, ok := h.ownFolder(&o.Spec); ok {
+					s.Folder = folder
+				}
+			}
+		}
 		sizes = append(sizes, s)
 	}
 	// Adding up takes the time that is left; every folder is known by now.

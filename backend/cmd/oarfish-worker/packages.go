@@ -124,7 +124,12 @@ type packageHost struct {
 	// answersHTTP asks an app on this hardware for a page.
 	answersHTTP func(ctx context.Context, port int, path string) bool
 	// pause between the tries to reach an app's store; tests use a short one.
-	pause   time.Duration
+	pause time.Duration
+	// talk runs the engine with an input and keeps its errors apart; nil in
+	// tests that do not look at them.
+	talk engineTalk
+	// arch is this hardware's architecture; "" is the program's own.
+	arch    string
 	userRun func(uid, gid uint32) func(context.Context, string, []string) ([]byte, int, error)
 }
 

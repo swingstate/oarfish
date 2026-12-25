@@ -39,6 +39,8 @@ const (
 	// classContainersDeploy is the class containers with time for a download.
 	classContainersDeploy = "containers-deploy"
 	classContainersSizes  = "containers-sizes"
+	// classContainersOwn has the socket of the service (own.go).
+	classContainersOwn = "containers-own"
 
 	// dockerRef is the ref of Docker in the software table and the ledger,
 	// dockerProgram the program the root class runs.
@@ -77,7 +79,7 @@ const (
 var containersRefusals = []code{codeEngineMissing, codeEngineOutput, codeEngineFailed, codeContainerGone, codeHostChanged}
 
 // deployRefusals are the further refusals of a deploy.
-var deployRefusals = []code{codeUpdateRolledBack, codeUpdateFailed, codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeHardwareSmall, codeAppSetup, codeDNSExists}
+var deployRefusals = append(slices.Clone(ownRefusals), codeUpdateRolledBack, codeUpdateFailed, codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeHardwareSmall, codeAppSetup, codeDNSExists)
 
 // The closed lists of a choice; the worker holds the same ones and the
 // templates themselves. The apps are those of the app list (ADR 0023).
@@ -148,7 +150,7 @@ var rePlace = regexp.MustCompile(`^[a-z][a-z0-9]{0,10}$`)
 var reContainerID = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 func isContainersOp(op string) bool {
-	return op == opContainersList || op == opContainersSizes || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || op == opContainersUpdate || isLifecycleOp(op)
+	return isOwnOp(op) || op == opContainersList || op == opContainersSizes || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || op == opContainersUpdate || isLifecycleOp(op)
 }
 
 // containerEngines is the closed list of engines of the containers operations.
@@ -156,8 +158,13 @@ var containerEngines = []string{podmanRef, dockerRef}
 
 // containersOpClass is the class that carries an operation on an engine.
 func containersOpClass(op, engine string) string {
-	if op == opContainersSizes {
+	switch {
+	case op == opContainersSizes:
 		return classContainersSizes
+	case isOwnStream(op):
+		return classContainersOwn
+	case op == opRegistryList || op == opRegistryRemove:
+		return classBroker
 	}
 	if engine == dockerRef {
 		return classContainersRoot
@@ -179,6 +186,8 @@ type containerRow struct {
 	// Template and Port: set for a container Oarfish deployed.
 	Template string `json:"template,omitempty"`
 	Port     int    `json:"port,omitempty"`
+	// Own: the name of an own container (ADR 0023 D).
+	Own string `json:"own,omitempty"`
 	// What a running container uses (ADR 0019 A14).
 	MemoryKiB  int64 `json:"memory_kib,omitempty"`
 	CPUPercent int   `json:"cpu_percent,omitempty"`
@@ -197,7 +206,7 @@ type containerSize struct {
 }
 
 // reAppFolder is the one form of an app's own folder.
-var reAppFolder = regexp.MustCompile(`^(?:/srv|/mnt/[a-z][a-z0-9]{0,10})/oarfish-apps/[a-z][a-z-]{0,30}$`)
+var reAppFolder = regexp.MustCompile(`^(?:/srv|/mnt/[a-z][a-z0-9]{0,10})/oarfish-apps/(?:[a-z][a-z-]{0,30}|own-[a-z0-9-]{1,32})$`)
 
 func validSizes(l *[]containerSize) bool {
 	if l == nil || *l == nil || len(*l) > maxContainers {
@@ -223,13 +232,25 @@ func (l *containerList) valid() bool {
 	}
 	for _, r := range l.Rows {
 		if !reContainerID.MatchString(r.ID) || !slices.Contains(containerStates, r.State) || len(r.Name) > 4*64 || len(r.Image) > 4*200 ||
-			r.Template != "" && !slices.Contains(deployTemplates, r.Template) || r.Port != 0 && (r.Template == "" || r.Port < firstDeployPort || r.Port > lastDeployPort) ||
+			r.Template != "" && !slices.Contains(deployTemplates, r.Template) || !r.validPort() || r.Own != "" && (r.Template != "" || !reOwnName.MatchString(r.Own)) ||
 			r.MemoryKiB < 0 || r.MemoryKiB > 1<<40 || r.CPUPercent < 0 || r.CPUPercent > 100*1024 ||
 			r.Update && r.Template == "" || r.PartID != "" && !reContainerID.MatchString(r.PartID) {
 			return false
 		}
 	}
 	return true
+}
+
+// validPort: an app of the list has a port of its range, an own container any
+// port a person may choose, any other container none.
+func (r containerRow) validPort() bool {
+	switch {
+	case r.Port == 0:
+		return true
+	case r.Own != "":
+		return r.Port >= 1024 && r.Port <= 65535
+	}
+	return r.Template != "" && r.Port >= firstDeployPort && r.Port <= lastDeployPort
 }
 
 // containersOp runs a list or a step. The engine has to be one Oarfish set up.
@@ -243,11 +264,11 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	}
 	// A template goes into Podman only, and only from there is one removed;
 	// sizes are read of Podman only.
-	if (req.Op == opContainersDeploy || req.Op == opContainersRemove || req.Op == opContainersUpdate || req.Op == opContainersSizes) && req.Engine != podmanRef {
+	if (req.Op == opContainersDeploy || req.Op == opContainersRemove || req.Op == opContainersUpdate || req.Op == opContainersSizes || isOwnOp(req.Op)) && req.Engine != podmanRef {
 		return answer{Code: codeBadRequest}
 	}
 	// changes: the operations that write the record and need a grant.
-	changes := isLifecycleOp(req.Op) || req.Op == opContainersUse || req.Op == opContainersDeploy || req.Op == opContainersRemove || req.Op == opContainersUpdate
+	changes := isLifecycleOp(req.Op) || req.Op == opContainersUse || req.Op == opContainersDeploy || req.Op == opContainersRemove || req.Op == opContainersUpdate || isOwnOp(req.Op) && req.Op != opRegistryList
 	done := func(a answer) answer {
 		if changes {
 			b.recordWorker(req, target, a.Code)
@@ -262,6 +283,9 @@ func (b *broker) containersOp(c Caller, req request) answer {
 		capability = capContainerControl
 		if req.Op == opContainersDeploy || req.Op == opContainersRemove || req.Op == opContainersUpdate {
 			capability = capContainerDeploy
+		}
+		if own, ok := ownCapability[req.Op]; ok {
+			capability = own
 		}
 		proof = func() code { return b.requireGrant(req) }
 	}
@@ -297,10 +321,24 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	if ok, wait := b.takeNamedSlot(slot, most); !ok {
 		return done(answer{Code: codeRateLimited, RetryAfterS: wait})
 	}
+	switch req.Op {
+	case opRegistryList:
+		return done(b.registryList())
+	case opRegistryRemove:
+		return done(b.registryRemove(req.ID))
+	}
 	if b.packageRunning() {
 		return done(answer{Code: codeOSBusy})
 	}
-	if req.Op == opContainersDeploy || req.Op == opContainersUpdate {
+	if isOwnStream(req.Op) {
+		a := b.startOwn(req)
+		if a.Code == codeAccepted {
+			b.recordWorkerStart(req, target)
+			return a
+		}
+		return done(a)
+	}
+	if isDeployOp(req.Op) {
 		a := b.startDeploy(req)
 		if a.Code == codeAccepted {
 			b.recordWorkerStart(req, "worker/"+classContainersDeploy)
@@ -382,12 +420,15 @@ func (b *broker) startDeploy(req request) answer {
 	if b.packageRunning() || b.storageRunning() {
 		return answer{Code: codeOSBusy}
 	}
-	if running, ok := b.unitRunning(workerUnit(class.name)); !ok {
-		return answer{Code: codeInternal}
-	} else if running {
-		return answer{Code: codeOSBusy}
+	// The class containers-own uses the same short-lived files.
+	for _, name := range []string{class.name, classContainersOwn} {
+		if running, ok := b.unitRunning(workerUnit(name)); !ok {
+			return answer{Code: codeInternal}
+		} else if running {
+			return answer{Code: codeOSBusy}
+		}
 	}
-	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Engine: req.Engine, Container: req.Container, Deploy: req.Deploy}
+	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Engine: req.Engine, Container: req.Container, Deploy: req.Deploy, Plan: req.Plan}
 	switch err := b.writeRequest(wr); {
 	case errors.Is(err, errExists):
 		return answer{Code: codeBadRequest}

@@ -271,3 +271,21 @@ Not built yet: the check when the page Apps is opened (at most once in 24 hours,
 `containers.update` (administration mode; class `containers-deploy`, followed like a deploy with the steps checking, downloading, copying, starting). The worker: checks space and memory, downloads the version of the list while the app runs, stops the app, copies its `state` folders (and the folder of its second container) to `.before-update` in the app's folder as the engine's user, starts the new version and waits for its page on the loopback port. No answer: the copy goes back and the old digest starts again (`update_rolled_back`); if that fails, `update_failed` and the record stays. A record `apps/installed/<id>.json` says whether the copy is whole, so the next update or deploy finishes the way back after a power cut without taking a half copy.
 
 Differences from section B: the record holds the choices and the two digests, not the whole list entry. Not built yet: "Zurück zur vorigen Version" and "Alte Version löschen" after a good update (the copy stays until the next update), the download size in the dialog (A1), and the way back right after a restart of the hardware.
+
+## D5. The root side and the service of own containers are built (AP4, catalogue 27)
+
+**Rules.** `internal/owncontainer` holds what a description may say: name, image, ports, folders, place, variables, arguments, memory (64 to 4096 MB) and start with the hardware. Service, broker and worker use the same package. There is no member for privileges, devices, host networking, capabilities or free Podman options, and an unknown member is refused.
+
+**Plan and create.** The class `containers-own` (120 s, 256 MB) takes the description over the connected socket, never in a request file, an argument or a log. `containers.own_plan` checks it, asks the registry for the image and keeps one plan for 30 minutes; the answer names registry, image, digest, architecture and the folders. `containers.own_create` names only the id of the plan, uses it once and runs in the class `containers-deploy`. While a plan waits, its variables lie on the card in a file only root reads.
+
+**Folders.** `containers.own_folders` lists the folders of a drive for the choice (not planned in D). A given folder is opened without following a link, must be on the chosen drive and hold no other mount.
+
+**Differences from D.** The size is not in the plan (A1). For an image without an index the architecture is checked after the download. An update counts as good when the container stays up for 15 seconds and the TCP ports that listened inside before listen again; otherwise the way back of B1 runs.
+
+**Sign-ins (E).** `containers.registry_set` takes the token over the same socket, tries it with the registry and keeps only one that works: at most 8, one per registry, in a file only root reads. For a download the engine gets a file in the user's runtime folder that is removed afterwards. `containers.registry_list` and `containers.registry_remove` run in the broker and answer registry and user, never the token.
+
+**Capabilities.** `container.create` and `registry.credentials` are new and separate from `container.deploy`; the extension asks for them again after the update.
+
+**Correction to B1.** The service did not know the operation `containers.update` and its two failure codes, so following an update would have ended as an internal error. Corrected together with this part.
+
+Checked with tests and, for the engine's behaviour only, on both test cards (index with a sign-in file, literal values of an env file, listening ports in `/proc`). Not built yet: the page. Not tested yet: this part through the real broker on hardware.

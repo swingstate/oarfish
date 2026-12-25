@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 26,
+  "catalogue_version": 27,
   "operations": [
     {
       "name": "worker.probe",
@@ -552,6 +552,48 @@
       "version": 1,
       "class": "containers-deploy",
       "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "containers.own_folders",
+      "version": 1,
+      "class": "containers-own",
+      "risk": "L",
+      "proof": "admin"
+    },
+    {
+      "name": "containers.own_plan",
+      "version": 1,
+      "class": "containers-own",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "containers.own_create",
+      "version": 1,
+      "class": "containers-deploy",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "containers.registry_list",
+      "version": 1,
+      "class": "broker",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "containers.registry_set",
+      "version": 1,
+      "class": "containers-own",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "containers.registry_remove",
+      "version": 1,
+      "class": "broker",
+      "risk": "M",
       "proof": "admin"
     },
     {

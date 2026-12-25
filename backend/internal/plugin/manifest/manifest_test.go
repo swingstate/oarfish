@@ -118,6 +118,8 @@ func testVocabulary(t testing.TB) *vocab.Vocabulary {
 		vocab.Capability{ID: "container.read", Read: true, Privileged: true},
 		vocab.Capability{ID: "container.control", Privileged: true},
 		vocab.Capability{ID: "container.deploy", Privileged: true},
+		vocab.Capability{ID: "container.create", Privileged: true},
+		vocab.Capability{ID: "registry.credentials", Privileged: true},
 		vocab.Capability{ID: "ai.context.read", Read: true},
 	)
 	v.Packages = append(v.Packages, vocab.Package{

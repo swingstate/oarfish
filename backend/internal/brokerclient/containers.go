@@ -34,7 +34,7 @@ var ContainerEngines = []string{"podman", "docker"}
 // ContainerSteps is the closed list of steps on a container.
 var ContainerSteps = []string{"start", "stop", "restart"}
 
-var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload, CodeAppFolder, CodeHardwareSmall, CodeAppSetup, CodeDNSExists}, PackageCodes...))
+var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload, CodeAppFolder, CodeHardwareSmall, CodeAppSetup, CodeDNSExists, CodeUpdateRolledBack, CodeUpdateFailed}, append(ImageCodes, PackageCodes...)...))
 
 // Container is one container of an engine. Name and image are untrusted text.
 type Container struct {
@@ -45,6 +45,8 @@ type Container struct {
 	// Template and Port: set for a container Oarfish deployed.
 	Template string `json:"template,omitempty"`
 	Port     int    `json:"port,omitempty"`
+	// Own: the name of an own container (ADR 0023 D).
+	Own string `json:"own,omitempty"`
 	// What a running container uses (ADR 0019 A14).
 	MemoryKiB  int64 `json:"memory_kib,omitempty"`
 	CPUPercent int   `json:"cpu_percent,omitempty"`
@@ -139,7 +141,7 @@ var (
 func ValidPlace(s string) bool { return rePlace.MatchString(s) }
 
 // reAppFolder is the one form of an app's own folder.
-var reAppFolder = regexp.MustCompile(`^(?:/srv|/mnt/[a-z][a-z0-9]{0,10})/oarfish-apps/[a-z][a-z-]{0,30}$`)
+var reAppFolder = regexp.MustCompile(`^(?:/srv|/mnt/[a-z][a-z0-9]{0,10})/oarfish-apps/(?:[a-z][a-z-]{0,30}|own-[a-z0-9-]{1,32})$`)
 
 var rePlace = regexp.MustCompile(`^[a-z][a-z0-9]{0,10}$`)
 

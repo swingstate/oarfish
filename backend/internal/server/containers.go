@@ -65,6 +65,9 @@ type containersResponse struct {
 	Control bool `json:"control"`
 	// Deploy: apps may be added and removed.
 	Deploy bool `json:"deploy"`
+	// Create: own containers; Registries: sign-ins (ADR 0023 D, E).
+	Create     bool `json:"create"`
+	Registries bool `json:"registries"`
 	// Place is where the data of new apps goes, "" the system card; nil
 	// while nothing is chosen.
 	Place *string `json:"place"`
@@ -114,7 +117,8 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 		writeJSON(w, http.StatusOK, map[string]any{"schema_version": PluginsSchemaVersion, "sizes": sizes})
 		return
 	}
-	res := containersResponse{SchemaVersion: PluginsSchemaVersion, Engines: []engineContainers{}, Control: slices.Contains(granted, "container.control"), Deploy: slices.Contains(granted, "container.deploy")}
+	res := containersResponse{SchemaVersion: PluginsSchemaVersion, Engines: []engineContainers{}, Control: slices.Contains(granted, "container.control"), Deploy: slices.Contains(granted, "container.deploy"),
+		Create: a.cfg.own != nil && slices.Contains(granted, "container.create"), Registries: a.cfg.own != nil && slices.Contains(granted, "registry.credentials")}
 	res.Limits = appLimits{defaultLogMB, defaultMinFreeGB}
 	if a.cfg.appPlace != nil {
 		res.Limits.LogMB, res.Limits.MinFreeGB = a.cfg.appPlace.AppLimits()

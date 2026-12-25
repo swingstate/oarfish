@@ -19,6 +19,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/swingstate/oarfish/backend/internal/owncontainer"
 )
 
 const (
@@ -59,7 +61,12 @@ const (
 
 // isContainersOp: the operations on the containers of an engine.
 func isContainersOp(op string) bool {
-	return op == opContainersList || op == opContainersSizes || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || op == opContainersUpdate || isLifecycleOp(op)
+	return op == opContainersList || op == opContainersSizes || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || op == opContainersUpdate || op == opOwnCreate || isOwnStream(op) || isLifecycleOp(op)
+}
+
+// isOwnStream: the operations that get their input on the socket.
+func isOwnStream(op string) bool {
+	return op == opOwnPlan || op == opOwnFolders || op == opRegistrySet
 }
 
 func isLifecycleOp(op string) bool {
@@ -86,19 +93,19 @@ func runContainers(h packageHost, req request, res *result) {
 	switch {
 	case isLifecycleOp(req.Op), req.Op == opContainersRemove, req.Op == opContainersSizes:
 		deadline = stepDeadline
-	case req.Op == opContainersDeploy, req.Op == opContainersUpdate:
+	case req.Op == opContainersDeploy, req.Op == opContainersUpdate, req.Op == opOwnCreate:
 		deadline = deployDeadline
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), deadline)
 	defer cancel()
 	if req.Engine == engineRef {
-		run, ok := h.asEngineUser()
+		as, ok := h.asEngine()
 		if !ok {
 			refusal := refusalEngineMissing
 			res.Refusal = &refusal
 			return
 		}
-		h.run = run
+		h = as
 	} else if h.answers != nil {
 		h.run = h.answers
 	}
@@ -131,6 +138,10 @@ func runContainers(h packageHost, req request, res *result) {
 		refusal := h.deploy(ctx, *req.Deploy, h.deployFacts(*req.Deploy))
 		res.Refusal = &refusal
 		return
+	case opOwnCreate:
+		refusal := h.createOwn(ctx, req.Plan, time.Now())
+		res.Refusal = &refusal
+		return
 	case opContainersUpdate:
 		refusal := h.updateContainer(ctx, req.Container, h.deployFacts(deployChoice{}))
 		res.Refusal = &refusal
@@ -157,6 +168,20 @@ func (h packageHost) useEngine(preflight string) string {
 		return "host_changed"
 	}
 	return refusalNone
+}
+
+// asEngine is the host with everything run as the engine's user.
+func (h packageHost) asEngine() (packageHost, bool) {
+	run, ok := h.asEngineUser()
+	if !ok {
+		return h, false
+	}
+	h.run = run
+	if h.talk == nil && h.userRun == nil {
+		on := h.deployFacts(deployChoice{})
+		h.talk = talkAsUser(uint32(on.uid), uint32(on.gid))
+	}
+	return h, true
 }
 
 // asEngineUser answers a run function that starts a program as the engine's
@@ -203,6 +228,8 @@ type containerRow struct {
 	Template string `json:"template,omitempty"`
 	// Port: where such a container is reached on the hardware.
 	Port int `json:"port,omitempty"`
+	// Own: the name of an own container (ADR 0023 D); it has no template.
+	Own string `json:"own,omitempty"`
 	// Update: the app list has another version of this app.
 	Update bool `json:"update,omitempty"`
 	// part: this container is the part of the template's app; not shown.
@@ -267,7 +294,8 @@ func parsePodman(out []byte) ([]containerRow, error) {
 		// Labels of the image and of the run; only Oarfish's own is read.
 		Labels map[string]string `json:"Labels"`
 		Ports  []struct {
-			HostPort int `json:"host_port"`
+			HostPort int    `json:"host_port"`
+			Protocol string `json:"protocol"`
 		} `json:"Ports"`
 	}
 	if len(out) > maxContainerOutput || json.Unmarshal(out, &in) != nil {
@@ -293,6 +321,16 @@ func parsePodman(out []byte) ([]containerRow, error) {
 			}
 		}
 		row.part = c.Labels[partLabel]
+		// Both the label and the name have to say so.
+		if own := c.Labels[ownLabel]; own != "" && owncontainer.ValidName(own) && name == owncontainer.Prefix+own {
+			row.Own, row.Template, row.part = own, "", ""
+			for _, p := range c.Ports {
+				if p.Protocol == "tcp" && p.HostPort >= 1024 && p.HostPort <= 65535 {
+					row.Port = p.HostPort
+					break
+				}
+			}
+		}
 		// A part publishes the port of its app.
 		if containerTemplates[row.part].part != nil && len(c.Ports) > 0 {
 			for _, port := range c.Ports {

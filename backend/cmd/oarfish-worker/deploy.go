@@ -241,7 +241,7 @@ func (h packageHost) deployFacts(c deployChoice) (on deployHost) {
 			on.freeBytes = n
 		}
 	}
-	on.portInUse = h.portBusy(c.Port)
+	on.portInUse = c.Port != 0 && h.portBusy(c.Port)
 	for _, x := range containerTemplates[c.Template].extra {
 		on.portInUse = on.portInUse || x.proto == "tcp" && h.portBusy(x.port)
 	}
@@ -343,8 +343,8 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 		images = append(images, t.part.image)
 	}
 	for _, image := range images {
-		if _, code, err := h.run(ctx, podmanTool, []string{"pull", "--quiet", image}); err != nil || code != 0 {
-			return refusalDownload
+		if refusal := h.pull(ctx, image, on.uid, on.gid); refusal != refusalNone {
+			return refusal
 		}
 	}
 	h.step("starting")
@@ -405,6 +405,13 @@ func (h packageHost) removeContainer(ctx context.Context, id string) string {
 		return refusal
 	}
 	i := slices.IndexFunc(rows, func(r containerRow) bool { return r.ID == id })
+	if i >= 0 && rows[i].Own != "" {
+		if !h.podman(ctx, "rm", "--force", "--volumes", id) {
+			return refusalEngineFailed
+		}
+		h.forgetOwn(rows[i].Own)
+		return refusalNone
+	}
 	if i < 0 || rows[i].Template == "" || !strings.HasPrefix(rows[i].Name, "oarfish-") {
 		return refusalContainerGone
 	}

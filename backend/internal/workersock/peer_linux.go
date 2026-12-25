@@ -1,6 +1,6 @@
 //go:build linux
 
-package backupsvc
+package workersock
 
 import (
 	"net"

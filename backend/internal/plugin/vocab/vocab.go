@@ -121,6 +121,9 @@ var productCapabilities = []Capability{
 	{ID: "container.read", Read: true},
 	{ID: "container.control", Privileged: true},
 	{ID: "container.deploy", Privileged: true},
+	// ADR 0023 D, E: own containers, and sign-ins at registries.
+	{ID: "container.create", Privileged: true},
+	{ID: "registry.credentials", Privileged: true},
 	// ADR 0022: an encrypted file of the settings of Oarfish. The core's
 	// dialog asks for it; no call of a plugin does.
 	{ID: "backup.create", Privileged: true},

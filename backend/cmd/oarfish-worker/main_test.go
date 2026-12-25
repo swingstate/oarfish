@@ -59,7 +59,7 @@ func TestProbeWritesTheResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The same line is the golden text of the broker's test (decodeResult).
-	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":26,"worker_version":"worker-26"}` + "\n"
+	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":27,"worker_version":"worker-27"}` + "\n"
 	if string(got) != want {
 		t.Fatalf("result %q, want %q", got, want)
 	}
@@ -202,15 +202,16 @@ var programCalls = map[string]string{
 // what it needs, the same third-party code the broker carries (ADR 0014 S3).
 // It reads neither a flag nor the environment.
 var extraImports = map[string]bool{
-	"github.com/swingstate/oarfish/backend/internal/applist":   true,
-	"github.com/swingstate/oarfish/backend/internal/appstore":  true,
-	"github.com/swingstate/oarfish/backend/internal/keystore":  true,
-	"github.com/swingstate/oarfish/backend/internal/relverify": true,
-	"github.com/swingstate/oarfish/backend/internal/trustkey":  true,
-	"github.com/swingstate/oarfish/backend/internal/backup":    true,
-	"golang.org/x/crypto/argon2":                               true,
-	"golang.org/x/crypto/blake2b":                              true,
-	"golang.org/x/sys/cpu":                                     true,
+	"github.com/swingstate/oarfish/backend/internal/applist":      true,
+	"github.com/swingstate/oarfish/backend/internal/appstore":     true,
+	"github.com/swingstate/oarfish/backend/internal/keystore":     true,
+	"github.com/swingstate/oarfish/backend/internal/relverify":    true,
+	"github.com/swingstate/oarfish/backend/internal/trustkey":     true,
+	"github.com/swingstate/oarfish/backend/internal/backup":       true,
+	"github.com/swingstate/oarfish/backend/internal/owncontainer": true,
+	"golang.org/x/crypto/argon2":                                  true,
+	"golang.org/x/crypto/blake2b":                                 true,
+	"golang.org/x/sys/cpu":                                        true,
 }
 
 func TestStandardLibraryOnly(t *testing.T) {

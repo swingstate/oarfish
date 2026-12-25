@@ -1088,6 +1088,29 @@ The class `containers-deploy` ([ADR 0019](0019-containers-plugin.md) A8) is the 
 containers-deploy
 ```
 
+The class `containers-own` ([ADR 0023](0023-app-list-and-own-containers.md) D and E) gets what a person wrote, or the token of a registry, from the service on its socket, as the class `backup` does. It asks the registry and keeps a plan or a sign-in; it creates no container.
+
+```worker-argv containers-own
+--unit=oarfish-op-containers-own.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0022
+--property=CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_SYS_PTRACE CAP_CHOWN
+--property=AmbientCapabilities=
+--property=SystemCallArchitectures=native
+--property=OpenFile=/run/oarfish/containers/stream.sock:stream
+--property=TasksMax=256
+--property=MemoryMax=256M
+--property=RuntimeMaxSec=120
+--
+/opt/oarfish/components/active/oarfish-worker
+containers-own
+```
+
 The class `containers-sizes` ([ADR 0019](0019-containers-plugin.md) A16) is the class `containers` a second time: adding up the folders of the apps takes time and must not hold up the list or a step.
 
 ```worker-argv containers-sizes

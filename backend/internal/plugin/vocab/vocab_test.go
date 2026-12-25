@@ -17,7 +17,7 @@ func TestProductHoldsOnlyBuiltSteps(t *testing.T) {
 	}
 	for _, c := range v.Capabilities {
 		for _, bad := range []string{"tailscale", "container", "ai.", "files."} {
-			if strings.HasPrefix(c.ID, bad) && c.ID != "tailscale.read" && c.ID != "tailscale.control" && c.ID != "container.read" && c.ID != "container.control" && c.ID != "container.deploy" &&
+			if strings.HasPrefix(c.ID, bad) && c.ID != "tailscale.read" && c.ID != "tailscale.control" && c.ID != "container.read" && c.ID != "container.control" && c.ID != "container.deploy" && c.ID != "container.create" &&
 				c.ID != "files.read" && c.ID != "files.write" && c.ID != "files.shares" {
 				t.Errorf("%s belongs to a later step", c.ID)
 			}
