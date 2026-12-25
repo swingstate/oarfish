@@ -37,9 +37,14 @@ const (
 	opStorageArrayCreate = "storage.array_create"
 	opStorageArrayAdd    = "storage.array_add"
 	opStorageArrayRemove = "storage.array_remove"
-	opStorageToolInstall = "storage.tool_install"
+	// ADR 0018 A3.
+	opStorageArrayFormat    = "storage.array_format"
+	opStorageArrayCheck     = "storage.array_check"
+	opStorageArrayCheckStop = "storage.array_check_stop"
+	opStorageToolInstall    = "storage.tool_install"
 
-	blkidTool = "/usr/sbin/blkid"
+	blkidTool   = "/usr/sbin/blkid"
+	journalTool = "/usr/bin/journalctl"
 
 	maxDrives     = 16
 	maxVolumes    = 16 // of one drive
@@ -119,7 +124,17 @@ type array struct {
 	Members  []string `json:"members"` // the drives
 	UUID     string   `json:"uuid"`
 	Volume   *volume  `json:"volume"`
-	slaves   []string
+	// Check is the last data check since the system started, if there was one.
+	Check  *arrayCheck `json:"check,omitempty"`
+	slaves []string
+}
+
+// arrayCheck is how a data check ended (ADR 0018 A3): the time from the
+// kernel's line in the journal, and the sectors in which the copies differed.
+type arrayCheck struct {
+	At     int64  `json:"at"` // seconds since 1970
+	Done   bool   `json:"done"`
+	Errors uint64 `json:"errors"`
 }
 
 // driveList is what storage.drives answers.
@@ -740,6 +755,7 @@ func (l *lookup) array(name string) array {
 			a.Volume = &v
 		}
 	}
+	a.Check = h.lastCheck(name)
 	a.ID = identity(slices.Concat([]string{"array", name, a.UUID, strconv.Itoa(a.Slots), strconv.Itoa(a.Degraded)}, a.slaves)...)
 	return a
 }
@@ -863,4 +879,29 @@ func (h storageHost) account() (uid, gid int, ok bool) {
 		return 0, 0, false
 	}
 	return uid, gid, true
+}
+
+// lastCheck is the end of the last data check of an array. The kernel keeps
+// what was found until the next resync or recovery, but not when; that is read
+// from its line in the journal, which holds the time of this start only.
+func (h storageHost) lastCheck(name string) *arrayCheck {
+	md := "/sys/block/" + name + "/md/"
+	if h.text(md+"last_sync_action") != "check" || h.text(md+"sync_action") != "idle" || !h.exists(journalTool) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
+	defer cancel()
+	out, exit, err := h.run(ctx, journalTool, []string{"--dmesg", "--boot", "--quiet", "--no-pager", "--output=short-unix",
+		"--lines=1", "--grep=md: " + name + ": (data-)?check (done|interrupted)"}, "")
+	if err != nil || exit != 0 {
+		return nil
+	}
+	line := strings.TrimSpace(string(out))
+	stamp, _, _ := strings.Cut(line, " ")
+	whole, _, _ := strings.Cut(stamp, ".")
+	at, err := strconv.ParseInt(whole, 10, 64)
+	if err != nil || at <= 0 {
+		return nil
+	}
+	return &arrayCheck{At: at, Done: strings.HasSuffix(line, "check done."), Errors: h.number(md + "mismatch_cnt")}
 }

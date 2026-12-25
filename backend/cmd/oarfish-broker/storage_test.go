@@ -38,6 +38,8 @@ const (
 	madeUUID  = "99999999-8888-7777-6666-555555555555"
 )
 
+const otherUUID = "0f0e0d0c-1111-2222-3333-444455556666"
+
 func storageRig(t *testing.T) *storeRig {
 	t.Helper()
 	s := &storeRig{rig: newRig(t)}
@@ -133,7 +135,7 @@ func (s *storeRig) work(t *testing.T) {
 				member = `,"made":` + string(b)
 			}
 		}
-		s.putResult(t, cid, `{"v":1,"correlation_id":"`+cid+`","op":"`+q.Op+`","class":"`+q.Class+`","code":"success","catalogue_version":18,"worker_version":"worker-18","refusal":"`+refusal+`"`+member+"}\n")
+		s.putResult(t, cid, `{"v":1,"correlation_id":"`+cid+`","op":"`+q.Op+`","class":"`+q.Class+`","code":"success","catalogue_version":20,"worker_version":"worker-20","refusal":"`+refusal+`"`+member+"}\n")
 	}
 }
 
@@ -398,13 +400,40 @@ func TestStorageMirror(t *testing.T) {
 	if kept, _ := s.readVolumes(); len(kept) != 1 {
 		t.Errorf("list after unmounting %+v", kept)
 	}
+	// ADR 0018 A3: the check opens the devices to read, the new file system
+	// writes to the array only and keeps the entry of the array.
+	for _, op := range []string{opStorageArrayCheck, opStorageArrayCheckStop} {
+		if a := s.ask(t, s.line(op, `"id":"`+idOf("md127")+`"`)); a.Code != codeAccepted || s.settle(t).Result != codeSuccess {
+			t.Fatalf("%s: %s", op, a.Code)
+		}
+	}
+	if a := s.ask(t, s.line(opStorageArrayFormat, `"id":"`+idOf("md127")+`","name":"neu","fs":"ext4","erase":false`)); a.Code != codeDriveNotEmpty {
+		t.Errorf("format without erase: %s", a.Code)
+	}
+	if got := s.deviceLines(len(s.argvs) - 1); !slices.Equal(got, []string{"/dev/md127 r", "/dev/nvme0n1 r", "/dev/nvme0n1p1 r"}) {
+		t.Errorf("devices of a check %v", got)
+	}
+	before, _ := s.readVolumes()
+	s.made = &storageMade{Name: "neu", UUID: otherUUID, Array: arrayUUID}
+	if a := s.ask(t, s.line(opStorageArrayFormat, `"id":"`+idOf("md127")+`","name":"neu","fs":"ext4","erase":true`)); a.Code != codeAccepted || s.settle(t).Result != codeSuccess {
+		t.Fatalf("format: %s", a.Code)
+	}
+	if got := s.deviceLines(len(s.argvs) - 1); !slices.Equal(got, []string{"/dev/md127 rw", "/dev/nvme0n1 r", "/dev/nvme0n1p1 r"}) {
+		t.Errorf("devices of a new file system %v", got)
+	}
+	// The entry of the array is the new one and there is one only.
+	kept, _ := s.readVolumes()
+	if len(kept) != len(before) || !slices.Contains(kept, keptVolume{Name: "neu", UUID: otherUUID, Array: arrayUUID}) {
+		t.Errorf("list after formatting %+v", kept)
+	}
+	s.made = nil
 	if a := s.ask(t, s.line(opStorageArrayRemove, `"id":"`+idOf("md127")+`"`)); a.Code != codeAccepted || s.settle(t).Result != codeSuccess {
 		t.Fatalf("remove: %s", a.Code)
 	}
 	if kept, _ := s.readVolumes(); len(kept) != 0 {
 		t.Errorf("list after dissolving %+v", kept)
 	}
-	if got := s.deviceLines(3); !slices.Equal(got, []string{"/dev/md127 rw", "/dev/nvme0n1p1 rw", "/dev/nvme0n1 rw"}) {
+	if got := s.deviceLines(len(s.argvs) - 1); !slices.Equal(got, []string{"/dev/md127 rw", "/dev/nvme0n1p1 rw", "/dev/nvme0n1 rw"}) {
 		t.Errorf("devices of dissolving %v", got)
 	}
 }

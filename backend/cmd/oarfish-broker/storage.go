@@ -44,7 +44,11 @@ const (
 	opStorageArrayCreate = "storage.array_create"
 	opStorageArrayAdd    = "storage.array_add"
 	opStorageArrayRemove = "storage.array_remove"
-	opStorageToolInstall = "storage.tool_install"
+	// ADR 0018 A3.
+	opStorageArrayFormat    = "storage.array_format"
+	opStorageArrayCheck     = "storage.array_check"
+	opStorageArrayCheckStop = "storage.array_check_stop"
+	opStorageToolInstall    = "storage.tool_install"
 
 	stagePrepare = "prepare"
 	stageFinish  = "finish"
@@ -75,7 +79,7 @@ func isStorageOp(op string) bool { return strings.HasPrefix(op, "storage.") }
 func isStorageChange(op string) bool { return isStorageOp(op) && storageRate[op] == 0 }
 
 func erases(op string) bool {
-	return op == opStorageFormat || op == opStorageArrayCreate || op == opStorageArrayAdd || op == opStorageArrayRemove
+	return op == opStorageFormat || op == opStorageArrayCreate || op == opStorageArrayAdd || op == opStorageArrayRemove || op == opStorageArrayFormat
 }
 
 func twoRuns(op string) bool {
@@ -93,7 +97,8 @@ var storageToolRefusals = []code{codeOSBusy, codeAlreadyInState, codePackageSour
 
 // storagePhases are the steps op.status names.
 var storagePhases = map[string][]string{
-	opStorageMount: {"mounting"}, opStorageUnmount: {"unmounting"}, opStorageArrayRemove: {"dissolving"}, opStorageToolInstall: {"installing"},
+	opStorageMount: {"mounting"}, opStorageArrayFormat: {"formatting"}, opStorageArrayCheck: {"checking"}, opStorageArrayCheckStop: {"stopping"},
+	opStorageUnmount: {"unmounting"}, opStorageArrayRemove: {"dissolving"}, opStorageToolInstall: {"installing"},
 	opStorageFormat: {"preparing", "formatting"}, opStorageArrayCreate: {"preparing", "creating"}, opStorageArrayAdd: {"preparing", "adding"},
 }
 
@@ -156,7 +161,15 @@ type storageArray struct {
 	Members  []string       `json:"members"`
 	UUID     string         `json:"uuid,omitempty"`
 	Volume   *storageVolume `json:"volume"`
+	Check    *storageCheck  `json:"check,omitempty"`
 	Managed  bool           `json:"managed"`
+}
+
+// storageCheck is how the last data check of an array ended (A3).
+type storageCheck struct {
+	At     int64  `json:"at"`
+	Done   bool   `json:"done"`
+	Errors uint64 `json:"errors"`
 }
 
 type storageList struct {
@@ -236,7 +249,8 @@ func decodeStorageList(raw []byte) (*storageList, error) {
 		a := &l.Arrays[i]
 		if !storageIDForm.MatchString(a.ID) || !arrayNameForm.MatchString(a.Name) || !shownText(a.Label, 128) || !storageWordForm.MatchString(a.Level) ||
 			!storageUUIDForm.MatchString(a.UUID) || a.Slots < 0 || a.Slots > 64 || a.Degraded < 0 || a.Degraded > 64 || len(a.Members) > 64 ||
-			slices.ContainsFunc(a.Members, func(m string) bool { return !driveNameForm.MatchString(m) }) || a.Volume != nil && !a.Volume.valid() {
+			slices.ContainsFunc(a.Members, func(m string) bool { return !driveNameForm.MatchString(m) }) ||
+			a.Check != nil && (a.Check.At <= 0 || a.Check.At > 1<<40 || a.Check.Errors > 1<<53) || a.Volume != nil && !a.Volume.valid() {
 			return nil, errResult
 		}
 	}
@@ -480,7 +494,7 @@ func (b *broker) keepMade(o *storageOperation, made *storageMade) error {
 		return err
 	}
 	switch o.Op {
-	case opStorageMount, opStorageFormat, opStorageArrayCreate:
+	case opStorageMount, opStorageFormat, opStorageArrayCreate, opStorageArrayFormat:
 		if made == nil {
 			return errOperation
 		}
@@ -488,7 +502,9 @@ func (b *broker) keepMade(o *storageOperation, made *storageMade) error {
 		if array == "" {
 			array = o.Array
 		}
-		kept = slices.DeleteFunc(kept, func(k keptVolume) bool { return k.UUID == made.UUID || k.Name == made.Name && k.Array == "" })
+		kept = slices.DeleteFunc(kept, func(k keptVolume) bool {
+			return k.UUID == made.UUID || k.Name == made.Name && k.Array == "" || o.Op == opStorageArrayFormat && k.Array == array
+		})
 		kept = append(kept, keptVolume{Name: made.Name, UUID: made.UUID, Array: array})
 	case opStorageUnmount:
 		kept = slices.DeleteFunc(kept, func(k keptVolume) bool { return k.UUID == o.Work.UUID && k.Array == "" })
@@ -726,7 +742,7 @@ func (b *broker) storageChange(req request) answer {
 	if code := b.requireGrant(req); code != "" {
 		return refuse(code)
 	}
-	if hasName := req.Op == opStorageMount || req.Op == opStorageFormat || req.Op == opStorageArrayCreate; hasName && !volumeNameForm.MatchString(req.Name) {
+	if hasName := req.Op == opStorageMount || req.Op == opStorageFormat || req.Op == opStorageArrayCreate || req.Op == opStorageArrayFormat; hasName && !volumeNameForm.MatchString(req.Name) {
 		return refuse(codeNameInvalid)
 	}
 	// One change at a time, and none beside a package operation, an update or
@@ -871,6 +887,32 @@ func (b *broker) choose(req request, l *storageList, kept []keptVolume, o *stora
 			w.Array, w.UUID = &storageTarget{Name: a.Name, ID: a.ID}, a.UUID
 			w.Allowed = append(w.Allowed, a.Name)
 			devices = append(devices, b.arrayDevices(a.Name)...)
+		}
+		return devices, tooMany(devices)
+	}
+	if req.Op == opStorageArrayFormat || req.Op == opStorageArrayCheck || req.Op == opStorageArrayCheckStop {
+		a, code := array(req.ID)
+		if code != "" {
+			return nil, code
+		}
+		w.Array, w.UUID, w.Allowed = &storageTarget{Name: a.Name, ID: a.ID}, a.UUID, []string{a.Name}
+		access := "r"
+		if req.Op == opStorageArrayFormat {
+			switch {
+			case !req.Erase:
+				return nil, codeDriveNotEmpty
+			case req.FS == "exfat" || !slices.Contains(l.Formats, req.FS):
+				return nil, codeFilesystemUnsupported
+			// The array keeps its own name; another volume's is taken.
+			case b.nameKept(l, req.Name, slices.DeleteFunc(slices.Clone(kept), func(k keptVolume) bool { return k.Array == a.UUID })):
+				return nil, codeNameTaken
+			}
+			w.Name, w.FS, w.Erase, access = req.Name, req.FS, true, "rw"
+		}
+		devices = []string{"/dev/" + a.Name + " " + access}
+		for _, m := range a.Members {
+			w.Allowed = append(w.Allowed, m)
+			devices = append(devices, b.driveDevices(m, "r")...)
 		}
 		return devices, tooMany(devices)
 	}
