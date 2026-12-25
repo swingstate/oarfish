@@ -66,6 +66,20 @@ export const degraded: DriveList = {
   drives: [card, inArray(nvme0), { ...nvme1, state: 'empty' }, drive({ id: id('9'), name: 'sdb', kind: 'usb', model: '', size: 0, state: 'failed', reason: 'no_medium', link: '' })],
   arrays: [{ ...mirror, degraded: 1, members: ['nvme0n1'] }],
 };
+const dead = (d: Drive): Drive => ({ ...inArray(d), size: 0, state: 'failed', reason: 'no_medium', content: [] });
+/** Both drives of the mirror stopped answering at once. */
+export const broken: DriveList = {
+  ...base,
+  drives: [card, dead(nvme0), dead(nvme1)],
+  arrays: [{ ...mirror, active: false, degraded: 1, volume: null }],
+  faults: [
+    { at: 1767225600, kind: 'down', device: 'nvme0n1', text: 'nvme nvme0: controller is down; will reset: CSTS=0xffffffff, PCI_STATUS=0xffff' },
+    { at: 1767225600, kind: 'down', device: 'nvme1n1', text: 'nvme nvme1: controller is down; will reset: CSTS=0xffffffff, PCI_STATUS=0xffff' },
+    { at: 1767225601, kind: 'lost', device: 'nvme1n1', text: 'nvme nvme1: Disabling device after reset failure: -19' },
+    { at: 1767225601, kind: 'lost', device: 'nvme0n1', text: 'nvme nvme0: Disabling device after reset failure: -19' },
+    { at: 1767225601, kind: 'array', device: 'md127', text: 'md/raid1:md127: Disk failure on nvme1n1p1, disabling device.' },
+  ],
+};
 /** Both drives stopped answering: the array does not run, its file system is still mounted. */
 export const lost: DriveList = {
   ...base,

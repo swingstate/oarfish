@@ -625,6 +625,7 @@ Tests: `pages/Device.test.ts`.
 `components/storage/ManagedStorage.svelte` on the page Speicher, when `GET /api/v1/storage` answers with drives ([ADR 0018](adr/0018-storage-management.md) ST-8; ORB-STO-005, -006, -008 to -012). An older root side gets one line and the read-only page above; a failed read gets a line with "Erneut versuchen".
 
 - **Tabs** "Übersicht" and "Arrays" (`role="tablist"`, arrow keys), and "Neu laden", which also asks the drives for their health again.
+- **A failing drive** (`DriveAlert`, `lib/driveFaults.ts`, ADR 0018 A4): a box above the tabs with what is wrong, "Das ist zu tun" in numbered steps, "Laufwerk ersetzen" only when an array that still works misses one, and "Log anzeigen" with the kernel's lines and a copy button. Several problems give several boxes; the drives of an array are told of with it. A box can be folded to its title and closed to one line with "Anzeigen", which stays while the problem does; this is kept in the browser (`localStorage`, key `oarfish.driveAlerts`) for this one failure, and a later one is shown in full again.
 - **Four tiles:** Nutzbarer Platz (the sizes of the mounted file systems, so the drives of a RAID 1 count once and a drive without a mounted file system does not count, nor does the file system of an array that stopped), Belegt, Arrays, SMART ("Alle gesund", "1 auffällig", "Keine Werte").
 - **Cards:** "Aktive Laufwerke" (each running array with its members, then single mounted drives), "Verfügbar" (one button per drive: "Einhängen" when it has a file system, else "Formatieren"; "Neues Array" from two drives on, or "RAID-Unterstützung installieren"), "System & Boot" (lock, only "Details") and "Nicht verfügbar" (drives that cannot be used, and an array that does not run, without its use; only when there is one). From 64rem on they stand in two equal columns; with "Nicht verfügbar" all four are equally large, without it "System & Boot" takes the whole row. "Weitere Einhängepunkte" stands below, closed.
 - **Row** (`DriveRow`): kernel name, state as one word, one line with kind, size, content, temperature and SMART; at the right the bar with percent when mounted; the menu "…" (`RowMenu`: arrow keys, Escape). A mounted volume below `/mnt` links to Files.
@@ -633,7 +634,7 @@ Tests: `pages/Device.test.ts`.
 - **A change** is followed every 2 s until it ends; its step stands in one line (`role="status"`), the buttons are off meanwhile, and the drives are read again at the end. A change that runs when the page opens is followed too.
 - **Reading:** when the page opens, after a change and on reload. Used space, missing members and the progress of an array come with the live data. The temperature comes with the health reading.
 
-Tests: `pages/StorageManaged.test.ts`. Scenarios: `drives-empty`, `drives-stick`, `drives-raid`, `drives-sync`, `drives-degraded`, `drives-lost`, `drives-no-tools`. Seen in Chromium at 1280 (light, dark) and 390 pixels without sideways scrolling; not with a screen reader, in forced colours, Safari or Firefox.
+Tests: `pages/StorageManaged.test.ts`. Scenarios: `drives-empty`, `drives-stick`, `drives-raid`, `drives-sync`, `drives-degraded`, `drives-lost`, `drives-broken`, `drives-no-tools`. Seen in Chromium at 1280 (light, dark) and 390 pixels without sideways scrolling; not with a screen reader, in forced colours, Safari or Firefox.
 
 ### Files page (ADR 0017, F2, F3 and A4)
 
@@ -1240,6 +1241,31 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `drvArrayRebuild` | Wird aufgebaut | Rebuilding |
 | `drvArrayDegraded` | Laufwerk fehlt | Drive missing |
 | `drvArrayOff` | Nicht aktiv | Not active |
+| `drvArrayBroken` | Nicht lesbar | Not readable |
+| `drvBrokenTitle` | „{name}“ ist nicht lesbar | “{name}” cannot be read |
+| `drvBrokenSilent` | Mehrere Laufwerke antworten seit {time} nicht mehr: {drives}. Fallen sie gleichzeitig aus, liegt es meist am Anschluss oder am Strom. | Several drives stopped answering at {time}: {drives}. When they fail together, the connection or the power is the usual cause. |
+| `drvBrokenText` | Das System kann das Array nicht mehr lesen. | The system can no longer read the array. |
+| `drvMissingTitle` | „{name}“: ein Laufwerk fehlt | “{name}”: a drive is missing |
+| `drvMissingText` | Die Daten sind noch lesbar. Fällt noch ein Laufwerk aus, sind sie verloren. | The data can still be read. If another drive fails, it is lost. |
+| `drvSilentTitle` | {drive} antwortet nicht | {drive} does not answer |
+| `drvSilent` | {drive} antwortet seit {time} nicht mehr. | {drive} stopped answering at {time}. |
+| `drvAwayTitle` | {drive} war kurz weg | {drive} was gone for a moment |
+| `drvAwayText` | Das Laufwerk hat um {time} nicht geantwortet. Jetzt antwortet es wieder. | The drive did not answer at {time}. It answers again now. |
+| `drvIoTitle` | Fehler beim Zugriff auf {drive} | Errors on {drive} |
+| `drvIoText` | Das System konnte Daten nicht lesen oder schreiben, zuerst um {time}. | The system could not read or write data, first at {time}. |
+| `drvTodo` | Das ist zu tun | What to do |
+| `drvStepKeep` | Formatieren und ersetzen Sie noch nichts. Die Daten können noch da sein. | Do not format or replace anything yet. The data may still be there. |
+| `drvStepPower` | Fahren Sie die Hardware herunter und trennen Sie sie eine Minute vom Strom. | Shut down the hardware and unplug its power for one minute. |
+| `drvStepPlug` | Stecken Sie Laufwerke, Adapter und Kabel neu fest. | Reseat the drives, the adapter and the cables. |
+| `drvStepStart` | Schalten Sie wieder ein und öffnen Sie diese Seite. Kommt der Fehler wieder, tauschen Sie Kabel, Adapter oder Netzteil. | Switch it on again and open this page. If the error returns, replace the cable, the adapter or the power supply. |
+| `drvStepBackup` | Sichern Sie jetzt die Daten. | Back up the data now. |
+| `drvStepReplace` | Fehlt das Laufwerk danach noch, ersetzen Sie es. | If the drive is still missing afterwards, replace it. |
+| `drvStepCheckPlug` | Prüfen Sie Kabel, Adapter und Netzteil. | Check the cable, the adapter and the power supply. |
+| `drvStepReplaceIfAgain` | Kommt der Fehler wieder, ersetzen Sie das Laufwerk. | If the error returns, replace the drive. |
+| `drvLog` | Log anzeigen ({count}) | Show log ({count}) |
+| `drvLogLabel` | Log des Systems | System log |
+| `drvAlertFold` | Einzelheiten | Details |
+| `drvAlertClose` | Hinweis schließen | Close this alert |
 | `drvArrayUse` | {used} von {total} belegt · {percent} | {used} of {total} used · {percent} |
 | `drvUsed` | Belegt | Used |
 | `drvFreeSpace` | Frei | Free |
@@ -2336,6 +2362,78 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsPhaseCopying` | Einstellungen kopieren … | Copying settings … |
 | `hostErr.update_rolled_back` | {object} wurde nicht aktualisiert. Die alte Version läuft wieder. | {object} was not updated. The old version runs again. |
 | `hostErr.update_failed` | {object} läuft nicht. Die Kopie der Einstellungen ist aufgehoben. | {object} is not running. The copy of its settings is kept. |
+| `ownTitle` | Eigener Container | Own container |
+| `ownAbout` | Ein Image Ihrer Wahl, zum Beispiel von Docker Hub. | An image of your choice, for example from Docker Hub. |
+| `ownStepImage` | Image wählen | Choose image |
+| `ownImageHelp` | Zum Beispiel nginx oder ghcr.io/name/image:tag. | For example nginx or ghcr.io/name/image:tag. |
+| `ownNameHelp` | Kleinbuchstaben, Ziffern und Bindestriche. | Lowercase letters, digits and hyphens. |
+| `ownUnchecked` | Oarfish hat dieses Image nicht geprüft. Nehmen Sie nur Images, deren Quelle Sie vertrauen. | Oarfish has not checked this image. Only use images from a source you trust. |
+| `ownMark` | Nicht geprüft | Not checked |
+| `ownPorts` | Ports | Ports |
+| `ownPortsHelp` | Auf der Hardware ab 1024. Den Port im Container nennt die Anleitung des Images. | On the hardware from 1024 up. The instructions of the image name the port in the container. |
+| `ownPortHost` | Hardware | Hardware |
+| `ownPortInside` | Container | Container |
+| `ownPortKind` | Art | Type |
+| `ownPortUdp` | Port (UDP) | Port (UDP) |
+| `ownPortsWrong` | Ein Port fehlt, ist doppelt oder nicht erlaubt. 8484 gehört Oarfish. | A port is missing, used twice or not allowed. 8484 belongs to Oarfish. |
+| `ownPortAdd` | Port hinzufügen | Add port |
+| `ownFolders` | Ordner | Folders |
+| `ownFoldersHelp` | Was der Container in einem Ordner ablegt, bleibt bei Updates erhalten. | What the container stores in a folder is kept when it is updated. |
+| `ownFolderInside` | Pfad im Container | Path in the container |
+| `ownFolderNew` | Neuer Ordner | New folder |
+| `ownFolderExisting` | Vorhandener Ordner | Existing folder |
+| `ownFolderWrite` | Darf ändern und löschen | May change and delete |
+| `ownFolderWriteWarn` | Dieses ungeprüfte Image kann alle Dateien in diesem Ordner ändern und löschen. | This unchecked image can change and delete all files in this folder. |
+| `ownFolderOwnAt` | Eigener Ordner ({place}) | Own folder ({place}) |
+| `ownReads` | nur lesen | read only |
+| `ownWrites` | ändern und löschen | change and delete |
+| `ownPickDrive` | Laufwerk wählen | Choose a drive |
+| `ownPickLoading` | Ordner werden gelesen … | Reading folders … |
+| `ownPickNoDrive` | Kein Laufwerk eingerichtet. | No drive is set up. |
+| `ownPickEmpty` | Keine weiteren Ordner. | No more folders. |
+| `ownMore` | Weitere Einstellungen | More settings |
+| `ownVariables` | Variablen | Variables |
+| `ownVariableAdd` | Variable hinzufügen | Add variable |
+| `ownVariablesWrong` | Ein Name fehlt, ist doppelt oder enthält ein nicht erlaubtes Zeichen. | A name is missing, used twice or has a character that is not allowed. |
+| `ownValue` | Wert | Value |
+| `ownArguments` | Argumente | Arguments |
+| `ownArgumentsHelp` | Für das Programm im Container, je Feld eines. | For the program in the container, one per field. |
+| `ownArgumentAdd` | Argument hinzufügen | Add argument |
+| `ownBoot` | Nach einem Neustart der Hardware wieder starten | Start again after a restart of the hardware |
+| `ownYes` | Ja | Yes |
+| `ownNo` | Nein | No |
+| `ownArch` | Architektur | Architecture |
+| `ownDigest` | Prüfsumme | Checksum |
+| `ownNetwork` | Im Heimnetz erreichbar, unverschlüsselt. Ob die App eine Anmeldung hat, prüft Oarfish nicht. | Reachable in the home network, not encrypted. Oarfish does not check whether the app has a sign-in. |
+| `ownChecking` | Wird bei der Registry geprüft … | Checking with the registry … |
+| `ownEnded` | Der Container hat sich gleich wieder beendet und wurde entfernt. Oft fehlt eine Variable oder ein Ordner. | The container ended at once and was removed. Often a variable or a folder is missing. |
+| `ownExists` | Einen Container mit diesem Namen gibt es schon. | A container with this name already exists. |
+| `ownImageWrong` | Das ist kein gültiger Name eines Images. | This is not a valid name of an image. |
+| `ownRefused` | Das lässt Oarfish nicht zu. Prüfen Sie Ihre Eingaben. | Oarfish does not allow this. Check your entries. |
+| `ownUpdateText` | Gibt es eine neue Version, wird {name} kurz angehalten. Eigene Ordner werden vorher kopiert, vorhandene Ordner nicht. Startet die neue Version nicht, läuft wieder die alte. | If there is a new version, {name} stops for a moment. Own folders are copied first, existing folders are not. If the new version does not start, the old one runs again. |
+| `ownCurrent` | {name}: Es gibt keine neuere Version. | {name}: There is no newer version. |
+| `ownConfirmRemove` | {name} entfernen? Die Ordner bleiben auf der Hardware. Was sonst im Container gespeichert ist, geht verloren. | Remove {name}? The folders stay on the hardware. Anything else stored in the container is lost. |
+| `regTitle` | Registry-Anmeldungen | Registry sign-ins |
+| `regSub` | Für private Images und mehr Downloads bei Docker Hub | For private images and more downloads from Docker Hub |
+| `regAdd` | Anmeldung hinzufügen | Add sign-in |
+| `regRegistry` | Registry | Registry |
+| `regRegistryHelp` | Für Docker Hub: docker.io | For Docker Hub: docker.io |
+| `regToken` | Zugangstoken | Access token |
+| `regTokenHelp` | Nehmen Sie ein Token, das nur lesen darf, nicht Ihr Passwort. Bei Docker Hub unter Account settings, Personal access tokens. | Use a token that may only read, not your password. On Docker Hub under Account settings, Personal access tokens. |
+| `regSave` | Prüfen und speichern | Check and save |
+| `regConfirmRemove` | Anmeldung bei {name} entfernen? Das Token bleibt bei der Registry gültig, bis Sie es dort löschen. | Remove the sign-in at {name}? The token stays valid at the registry until you delete it there. |
+| `hostErr.image_rate_limited` | Die Registry lässt gerade keine weiteren Downloads zu. Versuchen Sie es später oder melden Sie sich dort an. | The registry allows no more downloads right now. Try again later or sign in there. |
+| `hostErr.image_auth_required` | Die Registry verlangt eine Anmeldung. Tragen Sie sie in den Einstellungen der Apps ein. | The registry asks for a sign-in. Add it in the settings of the apps. |
+| `hostErr.image_login_failed` | Die Registry hat Benutzer oder Token nicht angenommen. | The registry did not accept the user or the token. |
+| `hostErr.image_not_found` | Das Image gibt es dort nicht, oder es ist privat. | The image does not exist there, or it is private. |
+| `hostErr.image_arch_mismatch` | Dieses Image gibt es nicht für diese Hardware. | This image does not exist for this hardware. |
+| `hostErr.registry_unreachable` | Die Registry ist nicht erreichbar. | The registry cannot be reached. |
+| `hostErr.registry_tls` | Das Zertifikat der Registry ist ungültig. Prüfen Sie auch die Uhrzeit der Hardware. | The certificate of the registry is not valid. Also check the time of the hardware. |
+| `hostErr.registry_limit` | Mehr als acht Anmeldungen gehen nicht. | More than eight sign-ins are not possible. |
+| `hostErr.registry_unknown` | Diese Anmeldung gibt es nicht mehr. | This sign-in no longer exists. |
+| `hostErr.plan_unknown` | Die Übersicht ist abgelaufen. Legen Sie den Container noch einmal an. | The overview has expired. Create the container once more. |
+| `hostErr.folder_not_readable` | Der Container darf einen gewählten Ordner nicht lesen. | The container may not read a chosen folder. |
+| `hostErr.folder_not_writable` | Der Container darf in einen gewählten Ordner nicht schreiben. | The container may not write to a chosen folder. |
 | `appsOpen` | Öffnen | Open |
 | `appsRemove` | Entfernen | Remove |
 | `appsConfirmRemove` | {name} entfernen? Was in der App selbst gespeichert ist, geht verloren. | Remove {name}? What is stored inside the app is lost. |

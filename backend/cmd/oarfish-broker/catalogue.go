@@ -14,7 +14,7 @@ import (
 // The version of the catalogue is raised by hand with every change of the
 // table. The worker program has its own constant of the same number and
 // answers it in the probe, so a set whose broker and worker disagree shows.
-const catalogueVersion = 26
+const catalogueVersion = 27
 
 // The classes of workers (S1). One worker per class runs at a time.
 const (
@@ -32,7 +32,7 @@ const classBroker = "broker"
 
 // workerClasses is the closed list of classes, in the order of the ADR.
 var workerClasses = []string{classPackages, classHostRead, classNetRead, classTailscale, classFiles, classTransfer, classFilesWrite, classHostname,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classContainers, classContainersRoot, classContainersDeploy, classContainersSizes, classAccounts, classAccountKeys, classBackup, classAppsList}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classContainers, classContainersRoot, classContainersDeploy, classContainersOwn, classContainersSizes, classAccounts, classAccountKeys, classBackup, classAppsList}
 
 // The risk levels and proofs of S2, S3 and S4 as far as the catalogue uses
 // them. L reads, M changes something that can be undone, H is close to root.
@@ -144,6 +144,12 @@ var catalogue = []catalogueOp{
 	{Name: opContainersUse, Version: 1, Class: classContainersRoot, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opContainersDeploy, Version: 1, Class: classContainersDeploy, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opContainersUpdate, Version: 1, Class: classContainersDeploy, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opOwnFolders, Version: 1, Class: classContainersOwn, Risk: riskLow, Proof: proofAdmin},
+	{Name: opOwnPlan, Version: 1, Class: classContainersOwn, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opOwnCreate, Version: 1, Class: classContainersDeploy, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opRegistryList, Version: 1, Class: classBroker, Risk: riskLow, Proof: proofSession},
+	{Name: opRegistrySet, Version: 1, Class: classContainersOwn, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opRegistryRemove, Version: 1, Class: classBroker, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opContainersRemove, Version: 1, Class: classContainers, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opAccountLinked, Version: 1, Class: classBroker, Risk: riskLow, Proof: proofSession},
 	{Name: opAccountUsers, Version: 1, Class: classAccountKeys, Risk: riskLow, Proof: proofAdmin},

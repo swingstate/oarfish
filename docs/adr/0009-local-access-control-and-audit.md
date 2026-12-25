@@ -145,6 +145,8 @@ Unit names are not secrets and are audited as they are, bounded by the syntax ru
 
 **A17. Apps (G10.3; [ADR 0019](0019-containers-plugin.md) A8).** The sets gain `container_deployed` and `container_removed`, each with the target `plugin/containers`; a failure is `container_failed`. A deploy is recorded at its end. They carry no container id, name, image or port.
 
+**A20. Own containers and registries ([ADR 0023](0023-app-list-and-own-containers.md) D5).** The sets gain `registry_added` and `registry_removed`, with the target `plugin/containers`. An own container uses the existing `container_*` actions; a refused plan or sign-in is `container_failed`. No image, registry, user, folder, variable or token is recorded.
+
 **A19. Updating an app ([ADR 0023](0023-app-list-and-own-containers.md) B).** The sets gain `container_updated`, with the target `plugin/containers`, recorded at the end of the update; a failure is `container_failed`.
 
 **A18. The user of the hardware (ACC1; [ADR 0021](0021-hardware-user.md)).** The sets gain the actions `account_user_linked`, `account_user_created`, `account_user_unlinked`, `ssh_key_added`, `ssh_key_removed` and, aggregated like `login_failed`, `account_user_failed`, each with the target `account`; and as results the codes `account_*` of ADR 0021 and `password_required`. They are written from `POST /api/v1/account/user` and `POST /api/v1/account/keys`. Reading the users or the keys is not recorded. No name, key, fingerprint, comment or password is in an entry.

@@ -233,6 +233,22 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 			http.MethodGet:  {access: needsSession, activity: true, handle: pl.containers},
 			http.MethodPost: {access: needsSession, activity: true, handle: pl.containerStep},
 		}},
+		"/api/v1/apps/own/folders": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.ownFolders},
+		}},
+		"/api/v1/apps/own/plan": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.ownPlan},
+		}},
+		"/api/v1/apps/own/create": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.ownCreate},
+		}},
+		"/api/v1/apps/registries": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodGet:  {access: needsSession, activity: true, handle: pl.registries},
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.registrySet},
+		}},
+		"/api/v1/apps/registries/remove": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.registryRemove},
+		}},
 		"/api/v1/plugins/operation": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: false, handle: pl.operation},
 		}},

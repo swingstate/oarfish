@@ -121,7 +121,7 @@ func TestPluginTableFileEqualsCode(t *testing.T) {
 // the two of the engine Podman and the read of its domain.
 func TestPluginTableForm(t *testing.T) {
 	if len(pluginTable) != 5 || pluginTable[4].ID != "files" || !slices.Equal(pluginTable[4].Ceiling, []string{"files.read", "files.write", "files.shares"}) ||
-		pluginTable[3].ID != "backup" || !slices.Equal(pluginTable[3].Ceiling, []string{"backup.create", "files.shares"}) || pluginTable[2].ID != "containers" || !slices.Equal(pluginTable[2].Ceiling, []string{"host.read:containers", "package.install:podman", "package.remove:podman", "container.read", "container.control", "container.deploy"}) || pluginTable[0].ID != "probe" || !slices.Equal(pluginTable[0].Ceiling, []string{"system.read"}) || pluginTable[0].Sandbox != sandboxNone ||
+		pluginTable[3].ID != "backup" || !slices.Equal(pluginTable[3].Ceiling, []string{"backup.create", "files.shares"}) || pluginTable[2].ID != "containers" || !slices.Equal(pluginTable[2].Ceiling, []string{"host.read:containers", "package.install:podman", "package.remove:podman", "container.read", "container.control", "container.deploy", "container.create", "registry.credentials"}) || pluginTable[0].ID != "probe" || !slices.Equal(pluginTable[0].Ceiling, []string{"system.read"}) || pluginTable[0].Sandbox != sandboxNone ||
 		pluginTable[1].ID != "tailscale" || !slices.Equal(pluginTable[1].Ceiling, []string{"host.read:network", "tailscale.read", "tailscale.control", "package.install:tailscale", "package.remove:tailscale"}) || pluginTable[1].Sandbox != sandboxNone ||
 		len(pluginTable[0].LinkHosts) != 0 || !slices.Equal(pluginTable[1].LinkHosts, []string{"login.tailscale.com"}) {
 		t.Fatalf("table %+v", pluginTable)
@@ -135,7 +135,7 @@ func TestPluginTableForm(t *testing.T) {
 				t.Errorf("%s: capability %q", p.ID, c)
 			}
 			for _, never := range []string{"package.", "container.", "ai.", "admin.", "system.power", "os.", "network.routes.write", "plugin.", "host.diagnostic"} {
-				if strings.HasPrefix(c, never) && c != capPackageInstall && c != capPackageRemove && c != capPackageInstallPodman && c != capPackageRemovePodman && c != capContainerRead && c != capContainerControl && c != capContainerDeploy {
+				if strings.HasPrefix(c, never) && c != capPackageInstall && c != capPackageRemove && c != capPackageInstallPodman && c != capPackageRemovePodman && c != capContainerRead && c != capContainerControl && c != capContainerDeploy && c != capContainerCreate {
 					t.Errorf("%s: capability %q is not for a plugin of G8", p.ID, c)
 				}
 			}

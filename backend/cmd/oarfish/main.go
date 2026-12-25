@@ -35,6 +35,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/lanset"
 	"github.com/swingstate/oarfish/backend/internal/metrics"
 	"github.com/swingstate/oarfish/backend/internal/metrics/parse"
+	"github.com/swingstate/oarfish/backend/internal/ownsvc"
 	"github.com/swingstate/oarfish/backend/internal/platform/capabilities"
 	"github.com/swingstate/oarfish/backend/internal/platform/detector"
 	"github.com/swingstate/oarfish/backend/internal/platform/hardware"
@@ -315,6 +316,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 			server.WithDevice(dev), server.WithHost(inventory), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
 			server.WithServices(svc), server.WithUsage(usage.New(source.Host(), runtime.NumCPU(), time.Now)), server.WithProcesses(procs.New(source.Host(), os.Getpagesize(), time.Now)), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithAppPlace(server.NewAppPlace(stateDir)), server.WithFiles(fileSource), server.WithFilesActive(func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "files") }), server.WithFilesTrash(trash.Percent), server.WithFilesTrashSet(trash.Set), server.WithStorage(storage),
 			server.WithAppList(&server.AppList{Fetch: upd, Broker: broker, NewID: newCorrelationID}),
+			server.WithOwn(&server.Own{Asker: ownsvc.New(ownsvc.Config{Broker: broker, MainPID: svc.MainPID}), Broker: broker}),
 			server.WithHardwareUser(&server.HardwareUser{Broker: broker, NewID: newCorrelationID}),
 			server.WithShares(&server.Shares{Broker: broker, NewID: newCorrelationID}),
 			server.WithBackup(&server.Backup{

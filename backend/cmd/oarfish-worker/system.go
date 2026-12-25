@@ -4,9 +4,11 @@ package main
 
 import (
 	"context"
+	"io"
 	"os/exec"
 	"slices"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -21,12 +23,9 @@ func runSystem(ctx context.Context, path string, args []string) ([]byte, int, er
 // runAsUser is runSystem for the engine's user (ADR 0019 C4).
 func runAsUser(uid, gid uint32) func(context.Context, string, []string) ([]byte, int, error) {
 	return func(ctx context.Context, path string, args []string) ([]byte, int, error) {
-		runtime := "/run/user/" + strconv.FormatUint(uint64(uid), 10)
-		env := append(slices.Clone(programEnv), "HOME="+engineHome, "XDG_RUNTIME_DIR="+runtime,
-			"DBUS_SESSION_BUS_ADDRESS=unix:path="+runtime+"/bus")
+		env, sys := engineIdentity(uid, gid)
 		// Only the answer: a warning beside it would not parse.
-		return runProgram(ctx, path, args, env, engineHome,
-			&syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uid, Gid: gid, Groups: []uint32{}}}, false)
+		return runProgram(ctx, path, args, env, engineHome, sys, false)
 	}
 }
 
@@ -36,18 +35,42 @@ func runStdout(ctx context.Context, path string, args []string) ([]byte, int, er
 }
 
 func runProgram(ctx context.Context, path string, args, env []string, dir string, sys *syscall.SysProcAttr, withErrors bool) ([]byte, int, error) {
+	out := &boundedOutput{max: maxProgramOutput}
+	var said io.Writer
+	if withErrors {
+		said = out
+	}
+	code, err := start(ctx, path, args, env, dir, sys, nil, out, said)
+	return out.data, code, err
+}
+
+func start(ctx context.Context, path string, args, env []string, dir string, sys *syscall.SysProcAttr, in io.Reader, out, said io.Writer) (int, error) {
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Env, cmd.Dir, cmd.SysProcAttr = env, dir, sys
-	out := &boundedOutput{max: maxProgramOutput}
-	cmd.Stdout = out
-	if withErrors {
-		cmd.Stderr = out
-	}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, said
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = time.Minute
 	err := cmd.Run()
 	if cmd.ProcessState == nil {
-		return out.data, -1, err
+		return -1, err
 	}
-	return out.data, cmd.ProcessState.ExitCode(), err
+	return cmd.ProcessState.ExitCode(), err
+}
+
+// engineIdentity is the environment and the identity of the engine's user.
+func engineIdentity(uid, gid uint32) ([]string, *syscall.SysProcAttr) {
+	runtime := "/run/user/" + strconv.FormatUint(uint64(uid), 10)
+	return append(slices.Clone(programEnv), "HOME="+engineHome, "XDG_RUNTIME_DIR="+runtime, "DBUS_SESSION_BUS_ADDRESS=unix:path="+runtime+"/bus"),
+		&syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uid, Gid: gid, Groups: []uint32{}}}
+}
+
+// talkAsUser runs the engine as its user with a text on the standard input, and
+// keeps what it says apart from its answer.
+func talkAsUser(uid, gid uint32) engineTalk {
+	return func(ctx context.Context, args []string, input string) ([]byte, []byte, int, error) {
+		env, sys := engineIdentity(uid, gid)
+		out, said := &boundedOutput{max: maxProgramOutput}, &boundedOutput{max: maxProgramOutput}
+		code, err := start(ctx, podmanTool, args, env, engineHome, sys, strings.NewReader(input), out, said)
+		return out.data, said.data, code, err
+	}
 }

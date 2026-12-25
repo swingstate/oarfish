@@ -109,6 +109,14 @@ var opKeys = map[string][]string{
 	opContainersDeploy: {"v", "op", "correlation_id", "grant", "plugin", "engine", "deploy"},
 	opContainersRemove: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	opContainersUpdate: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	// Own containers (ADR 0023 D, E). What a person wrote, and a token, go to
+	// the worker on the socket of the service and are no member here.
+	opOwnFolders:     {"v", "op", "correlation_id", "grant", "plugin", "engine"},
+	opOwnPlan:        {"v", "op", "correlation_id", "grant", "plugin", "engine"},
+	opOwnCreate:      {"v", "op", "correlation_id", "grant", "plugin", "engine", "plan"},
+	opRegistryList:   {"v", "op", "correlation_id", "plugin", "engine"},
+	opRegistrySet:    {"v", "op", "correlation_id", "grant", "plugin", "engine"},
+	opRegistryRemove: {"v", "op", "correlation_id", "grant", "plugin", "engine", "id"},
 	// The confirmed use of a Docker that was there before Oarfish.
 	opContainersUse: {"v", "op", "correlation_id", "grant", "plugin", "engine", "preflight"},
 
@@ -878,6 +886,8 @@ type answer struct {
 	Containers *containerList `json:"containers,omitempty"`
 	// Set by a successful containers.sizes only.
 	Sizes *[]containerSize `json:"sizes,omitempty"`
+	// Registries: the sign-ins of containers.registry_list, without a token.
+	Registries *[]registryRow `json:"registries,omitempty"`
 	// Set by a successful shares.list only.
 	Shares *[]shareEntry `json:"shares,omitempty"`
 	// Set by a successful operation on the user of the hardware only.

@@ -22,6 +22,7 @@
     type Health,
     type Volume,
   } from '../../lib/drives';
+  import { driveProblems, readViews, saveViews, viewOf, withView, type Problem, type View } from '../../lib/driveFaults';
   import { formatPercent } from '../../lib/format';
   import { fmt, has, msg, t } from '../../lib/i18n';
   import type { Snapshot } from '../../lib/metrics';
@@ -34,6 +35,7 @@
   import KeyValueList from '../KeyValueList.svelte';
   import PluginObjectActions from '../plugin/PluginObjectActions.svelte';
   import ArrayBlock from './ArrayBlock.svelte';
+  import DriveAlert from './DriveAlert.svelte';
   import DriveRow from './DriveRow.svelte';
   import MountLink from './MountLink.svelte';
   import RowMenu, { type MenuItem } from './RowMenu.svelte';
@@ -149,7 +151,29 @@
     checking = runs;
   });
 
+  // The same when an array loses a drive while the page is open: the list then
+  // has the kernel's lines about it.
+  const arrayHealth = (s: Snapshot) => (s.arrays ?? []).map((a) => `${a.name} ${a.state === 'broken'} ${a.degraded}`).join();
+  let seen = '';
+  $effect(() => {
+    const now = arrayHealth(snapshot);
+    if (seen !== '' && seen !== now) untrack(() => void read());
+    seen = now;
+  });
+
   // ---- what the page shows ----
+  const problems = $derived(driveProblems(list, snapshot));
+  let views = $state.raw(readViews());
+  function setView(p: Problem, view: View): void {
+    views = withView(views, problems, p, view);
+    saveViews(views);
+  }
+  // A failure that is over is forgotten, so that the next one is shown in full.
+  $effect(() => {
+    if (problems.length === 0) untrack(() => {
+      if (Object.keys(views).length > 0) saveViews((views = {}));
+    });
+  });
   const by = (place: string) => list.drives.filter((d) => placeOfDrive(d) === place);
   const arrays = $derived(list.arrays.filter((a) => !a.system));
   // An array that does not run holds nothing one can use: it stands with what is not available.
@@ -246,6 +270,10 @@
   {/if}
 {/snippet}
 
+{#each problems as p (p.id)}
+  <DriveAlert problem={p} view={viewOf(views, p)} onview={(v) => setView(p, v)} disabled={running !== ''} onreplace={() => p.replace && (ask = { kind: 'replace', array: p.replace })} />
+{/each}
+
 <div class="bar">
   <div class="tabs" role="tablist" aria-label={t.drvTabs}>
     {#each tabs as [id, label], i (id)}
@@ -337,7 +365,7 @@
             {:else}
               <button type="button" disabled={running !== '' || sync !== '' || missing || !a.active} onclick={() => void now({ action: 'array_check', id: a.id })} data-testid="check-{a.name}">{t.drvCheck}</button>
             {/if}
-            {#if missing}<button type="button" class="primary" disabled={running !== ''} onclick={() => (ask = { kind: 'replace', array: a })} data-testid="replace-{a.name}">{t.drvReplace} …</button>{/if}
+            {#if missing && a.active}<button type="button" class="primary" disabled={running !== ''} onclick={() => (ask = { kind: 'replace', array: a })} data-testid="replace-{a.name}">{t.drvReplace} …</button>{/if}
             <button type="button" disabled={running !== '' || !a.active} onclick={() => (ask = { kind: 'reformat', array: a })} data-testid="reformat-{a.name}">{t.drvReformat} …</button>
             <button type="button" disabled={running !== ''} onclick={() => (ask = { kind: 'dissolve', array: a })} data-testid="dissolve-{a.name}">{t.drvDissolve} …</button>
           {/if}

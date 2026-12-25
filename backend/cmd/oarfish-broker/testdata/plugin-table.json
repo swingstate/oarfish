@@ -52,7 +52,9 @@
         "package.remove:podman",
         "container.read",
         "container.control",
-        "container.deploy"
+        "container.deploy",
+        "container.create",
+        "registry.credentials"
       ],
       "sandbox": "none",
       "arch": [

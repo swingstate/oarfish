@@ -28,5 +28,7 @@
   "plg.containers.memory.restart": "On after the next restart",
   "plg.containers.why.read": "Shows the containers of Podman.",
   "plg.containers.why.control": "Starts, stops and restarts a container when you confirm it.",
-  "plg.containers.why.deploy": "Sets up an app from a template and removes it again when you confirm. Other containers are left alone."
+  "plg.containers.why.deploy": "Sets up an app from a template and removes it again when you confirm. Other containers are left alone.",
+  "plg.containers.why.create": "Creates a container from an image you name yourself when you confirm. It runs without special rights.",
+  "plg.containers.why.registries": "Stores your sign-in at a registry to download private images."
 }

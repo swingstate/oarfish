@@ -146,6 +146,8 @@ type driveList struct {
 	RAID    string   `json:"raid"`    // ready, missing (the program) or unsupported (the kernel)
 	SMART   string   `json:"smart"`   // ready or missing
 	Owner   bool     `json:"owner"`   // there is exactly one ordinary account
+	// Faults is what the kernel said about failing drives since the start.
+	Faults []storageFault `json:"faults,omitempty"`
 }
 
 // storageHost is the system as the storage classes see it. root is "" in
@@ -547,6 +549,9 @@ func (h storageHost) look(only []string) driveList {
 		list.SMART = "ready"
 	}
 	_, _, list.Owner = h.account()
+	if only == nil {
+		list.Faults = h.faults()
+	}
 	blocks := h.names("/sys/block")
 	slices.SortFunc(blocks, naturalOrder)
 	for _, n := range blocks {

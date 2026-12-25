@@ -152,7 +152,7 @@ function isView(v: unknown): v is ViewAnswer {
   return isObj(v) && v.schema_version === 1 && typeof v.read_at === 'string' && typeof v.stale === 'boolean' && Array.isArray(v.elements) && v.elements.every((e) => isObj(e) && typeof e.type === 'string');
 }
 
-async function getJSON(url: string, fetchFn: typeof fetch, timeoutMs: number): Promise<{ ok: true; body: unknown } | { ok: false; code: string; retryAfter: number | null }> {
+export async function getJSON(url: string, fetchFn: typeof fetch, timeoutMs: number): Promise<{ ok: true; body: unknown } | { ok: false; code: string; retryAfter: number | null }> {
   try {
     const res = await fetchFn(url, { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(timeoutMs) });
     if (await handleUnauthorized(res)) return { ok: false, code: 'unauthenticated', retryAfter: null };
@@ -432,6 +432,8 @@ export interface Container {
   state: string;
   /** Set for an app Oarfish set up. */
   template?: string;
+  /** The name of an own container (ADR 0023 D). */
+  own?: string;
   port?: number;
   /** What a running container uses. */
   memory_kib?: number;
@@ -472,6 +474,9 @@ export interface ContainerList {
   limits?: AppLimits;
   /** Apps may be added and removed. */
   deploy?: boolean;
+  /** Own containers may be created, and sign-ins at registries kept. */
+  create?: boolean;
+  registries?: boolean;
   /** Where the data of new apps goes, "" the system card; null: not chosen. */
   place?: string | null;
   engines: EngineContainers[];

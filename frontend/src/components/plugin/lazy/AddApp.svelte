@@ -6,8 +6,8 @@
   import type { KeyValueItem } from '../../../lib/ui';
   import Dialog from '../../Dialog.svelte';
   import FormField from '../../FormField.svelte';
-  import Icon from '../../Icon.svelte';
   import KeyValueList from '../../KeyValueList.svelte';
+  import WizardSteps from './WizardSteps.svelte';
 
   // The wizard of a new app (ADR 0019 A1): choose it, set it up, read what will
   // happen. Nothing is sent before the button of the last step.
@@ -22,14 +22,16 @@
     busy: boolean;
     address: (port: number) => string;
     onadd: (template: TemplateId, port: number, account?: { email: string; password: string }) => void;
+    /** Offered as the last choice; goes on with the wizard of an own container. */
+    onown?: () => void;
     onclose: () => void;
   }
-  let { id, choices, port, place, busy, address, onadd, onclose }: Props = $props();
+  let { id, choices, port, place, busy, address, onadd, onown, onclose }: Props = $props();
 
   const steps = [t.appsStepChoose, t.appsStepSetup, t.appsStepReview];
   let step = $state(0);
   // svelte-ignore state_referenced_locally
-  let chosen = $state<TemplateId>(choices[0]!);
+  let picked = $state<TemplateId | 'own'>(choices[0] ?? 'own');
   // svelte-ignore state_referenced_locally
   let typedPort = $state<number | null>(port);
   // Safebucket makes its first account while it is set up.
@@ -37,6 +39,8 @@
   let password = $state('');
   let heading: HTMLElement | undefined = $state();
 
+  const own = $derived(picked === 'own');
+  const chosen = $derived<TemplateId>(picked === 'own' ? 'excalidraw' : picked);
   const app = $derived(appTemplate(chosen));
   const portValid = $derived(typedPort !== null && Number.isInteger(typedPort) && typedPort >= 8080 && typedPort <= 8099);
   const account = $derived(chosen === 'safebucket' ? { email: email.trim(), password } : undefined);
@@ -67,35 +71,30 @@
   function submit(event: SubmitEvent): void {
     event.preventDefault();
     if (busy || !ready) return;
-    if (step < 2) void go(step + 1);
+    if (own) onown?.();
+    else if (step < 2) void go(step + 1);
     else onadd(chosen, typedPort!, account);
   }
 </script>
 
 <Dialog {id} title={t.appsAdd} {busy} {onclose} medium>
-  <ol class="steps" aria-label={t.appsSteps}>
-    {#each steps as name, i (name)}
-      <li data-status={i < step ? 'done' : i === step ? 'current' : 'next'} aria-current={i === step ? 'step' : undefined}>
-        <span class="mark" aria-hidden="true">{#if i < step}<Icon name="success" />{:else}{i + 1}{/if}</span>
-        <span>{name}</span>
-      </li>
-    {/each}
-  </ol>
+  <WizardSteps {steps} {step} />
   <form novalidate autocomplete="off" onsubmit={submit}>
     <div class="page">
       <h3 class="visually-hidden" tabindex="-1" bind:this={heading}>{steps[step]}</h3>
       {#if step === 0}
         <label class="field">
           <span>{t.appsApp}</span>
-          <select bind:value={chosen} data-testid="apps-template">
+          <select bind:value={picked} data-testid="apps-template">
             {#each choices as c (c)}<option value={c}>{appTemplate(c).name}</option>{/each}
+            {#if onown}<option value="own">{t.ownTitle}</option>{/if}
           </select>
         </label>
         <div class="about" data-testid="apps-about">
-          <span class="avatar" aria-hidden="true">{app.name.slice(0, 1)}</span>
+          <span class="avatar" aria-hidden="true">{own ? '+' : app.name.slice(0, 1)}</span>
           <div>
-            <p class="name">{app.name}</p>
-            <p>{t[app.text]}</p>
+            <p class="name">{own ? t.ownTitle : app.name}</p>
+            <p>{own ? t.ownAbout : t[app.text]}</p>
           </div>
         </div>
       {:else if step === 1}
@@ -129,56 +128,6 @@
 </Dialog>
 
 <style>
-  .steps {
-    display: flex;
-    gap: var(--space-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    font-size: var(--text-sm);
-    color: var(--color-text-secondary);
-  }
-
-  .steps li {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: var(--space-2);
-    padding-bottom: var(--space-2);
-    border-bottom: 3px solid var(--color-border);
-  }
-
-  .steps li:not([data-status='next']) {
-    border-color: var(--color-accent);
-  }
-
-  .steps [data-status='current'] {
-    font-weight: var(--weight-semibold);
-    color: var(--color-text);
-  }
-
-  .mark {
-    display: inline-grid;
-    place-items: center;
-    flex: none;
-    width: 1.5rem;
-    height: 1.5rem;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
-    background: var(--color-surface-muted);
-    border-radius: var(--radius-full);
-  }
-
-  [data-status='current'] .mark {
-    color: var(--color-accent-fg);
-    background: var(--color-accent);
-  }
-
-  [data-status='done'] .mark {
-    color: var(--color-accent-subtle-fg);
-    background: var(--color-accent-subtle-bg);
-  }
-
   form,
   .page {
     display: grid;
@@ -247,15 +196,5 @@
 
   .gap {
     flex: 1;
-  }
-
-  @media (max-width: 30rem) {
-    .steps li:not([data-status='current']) span:last-child {
-      display: none;
-    }
-
-    .steps li:not([data-status='current']) {
-      flex: 0 0 auto;
-    }
   }
 </style>

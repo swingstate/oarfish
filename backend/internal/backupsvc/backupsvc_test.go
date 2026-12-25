@@ -26,7 +26,7 @@ func (w *worker) BackupCreate(context.Context, string, string) brokerclient.Code
 	if w.code != brokerclient.CodeAccepted {
 		return w.code
 	}
-	c, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: filepath.Join(w.dir, socketName), Net: "unix"})
+	c, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: filepath.Join(w.dir, "stream.sock"), Net: "unix"})
 	if err != nil {
 		return brokerclient.CodeInternal
 	}

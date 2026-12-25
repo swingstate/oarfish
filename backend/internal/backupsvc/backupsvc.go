@@ -18,6 +18,7 @@ import (
 
 	"github.com/swingstate/oarfish/backend/internal/backup"
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
+	"github.com/swingstate/oarfish/backend/internal/workersock"
 )
 
 // Unit is the unit of the worker, whose MainPID names the one peer of the
@@ -26,11 +27,9 @@ const Unit = "oarfish-op-backup.service"
 
 const (
 	// SocketDir holds the socket the worker is given (OpenFile=).
-	SocketDir  = "/run/oarfish/backup"
-	socketName = "stream.sock"
+	SocketDir = "/run/oarfish/backup"
 
-	connectWait = 15 * time.Second
-	workWait    = 90 * time.Second
+	workWait = 90 * time.Second
 )
 
 // The codes of the answer besides those of the broker.
@@ -64,13 +63,8 @@ func New(cfg Config) *Service {
 	if cfg.Dir == "" {
 		cfg.Dir = SocketDir
 	}
-	if cfg.Peer == nil {
-		cfg.Peer = peerCredentials
-	}
 	return &Service{cfg: cfg, turn: make(chan struct{}, 1)}
 }
-
-var errPeer = errors.New("backup: no peer credentials")
 
 // parts builds the sections of the service. A settings file that was never
 // written stands for the defaults: everything off.
@@ -119,67 +113,13 @@ func (s *Service) Create(ctx context.Context, password, grant, cid string) ([]by
 		return nil, brokerclient.CodeInternal
 	}
 	defer clear(input)
-	ln, err := s.listen()
-	if err != nil {
-		return nil, brokerclient.CodeUnavailable
-	}
-	defer ln.Close()
-	if code := s.cfg.Broker.BackupCreate(ctx, grant, cid); code != brokerclient.CodeAccepted {
+	sock := workersock.Socket{Dir: s.cfg.Dir, Unit: Unit, MainPID: s.cfg.MainPID, Peer: s.cfg.Peer}
+	conn, code := sock.Send(func() brokerclient.Code { return s.cfg.Broker.BackupCreate(ctx, grant, cid) }, input, workWait)
+	if code != brokerclient.CodeSuccess {
 		return nil, code
 	}
-	conn, err := s.accept(ln)
-	if err != nil {
-		return nil, brokerclient.CodeInternal
-	}
 	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(workWait))
-	if _, err := conn.Write(input); err != nil {
-		return nil, brokerclient.CodeInternal
-	}
-	if err := conn.CloseWrite(); err != nil {
-		return nil, brokerclient.CodeInternal
-	}
 	return readAnswer(conn)
-}
-
-// listen makes the folder (0700) and the socket (0600) anew for one request.
-func (s *Service) listen() (*net.UnixListener, error) {
-	if err := os.Mkdir(s.cfg.Dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
-		return nil, err
-	}
-	fi, err := os.Lstat(s.cfg.Dir)
-	if err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
-		return nil, errors.New("backup: the socket folder is not usable")
-	}
-	path := filepath.Join(s.cfg.Dir, socketName)
-	_ = os.Remove(path)
-	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
-	if err != nil {
-		return nil, err
-	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		_ = ln.Close()
-		return nil, err
-	}
-	return ln, nil
-}
-
-// accept takes the one connection: root, and the main process of the unit.
-func (s *Service) accept(ln *net.UnixListener) (*net.UnixConn, error) {
-	_ = ln.SetDeadline(time.Now().Add(connectWait))
-	conn, err := ln.AcceptUnix()
-	if err != nil {
-		return nil, err
-	}
-	uid, pid, err := s.cfg.Peer(conn)
-	if err == nil && uid == 0 {
-		var main int
-		if main, err = s.cfg.MainPID(Unit); err == nil && main == pid {
-			return conn, nil
-		}
-	}
-	_ = conn.Close()
-	return nil, errPeer
 }
 
 // readAnswer reads the line with the code and the size, then the file.

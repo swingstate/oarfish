@@ -29,6 +29,7 @@ type config struct {
 	audit         *audit.Log
 	allowedHosts  []string
 	appList       *AppList
+	own           *Own
 	updater       UpdateService
 	services      ServiceControl
 	usage         UsageReader

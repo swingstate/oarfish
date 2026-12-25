@@ -180,6 +180,21 @@ type storageList struct {
 	RAID    string         `json:"raid"`
 	SMART   string         `json:"smart"`
 	Owner   bool           `json:"owner"`
+	Faults  []storageFault `json:"faults,omitempty"`
+}
+
+// storageFault is one line of the kernel about a failing drive (A4).
+type storageFault struct {
+	At     int64  `json:"at"`
+	Kind   string `json:"kind"`
+	Device string `json:"device"`
+	Text   string `json:"text"`
+}
+
+var storageFaultKinds = []string{"down", "lost", "io", "array", "fs"}
+
+func (f storageFault) valid() bool {
+	return f.At > 0 && f.At < 1<<40 && slices.Contains(storageFaultKinds, f.Kind) && blockNameForm.MatchString(f.Device) && f.Text != "" && shownText(f.Text, 960)
 }
 
 type storageHealth struct {
@@ -232,7 +247,8 @@ func decodeStorageList(raw []byte) (*storageList, error) {
 	var l storageList
 	if !decodeInto(raw, &l) || len(l.Drives) > 16 || len(l.Arrays) > 8 || l.More < 0 || l.More > 1<<16 ||
 		!slices.Contains([]string{"ready", "missing", "unsupported"}, l.RAID) || !slices.Contains([]string{"ready", "missing"}, l.SMART) ||
-		slices.ContainsFunc(l.Formats, func(f string) bool { return !slices.Contains(storageFilesystems, f) }) {
+		slices.ContainsFunc(l.Formats, func(f string) bool { return !slices.Contains(storageFilesystems, f) }) ||
+		len(l.Faults) > 40 || slices.ContainsFunc(l.Faults, func(f storageFault) bool { return !f.valid() }) {
 		return nil, errResult
 	}
 	for i := range l.Drives {

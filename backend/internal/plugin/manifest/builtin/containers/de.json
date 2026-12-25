@@ -28,5 +28,7 @@
   "plg.containers.memory.restart": "An nach dem nächsten Neustart",
   "plg.containers.why.read": "Zeigt die Container von Podman.",
   "plg.containers.why.control": "Startet, stoppt und startet einen Container neu, wenn Sie es bestätigen.",
-  "plg.containers.why.deploy": "Legt eine App aus einer Vorlage an und entfernt sie wieder, wenn Sie es bestätigen. Fremde Container bleiben unberührt."
+  "plg.containers.why.deploy": "Legt eine App aus einer Vorlage an und entfernt sie wieder, wenn Sie es bestätigen. Fremde Container bleiben unberührt.",
+  "plg.containers.why.create": "Legt einen Container aus einem Image an, das Sie selbst nennen, wenn Sie es bestätigen. Er läuft ohne besondere Rechte.",
+  "plg.containers.why.registries": "Speichert Ihre Anmeldung bei einer Registry, um private Images zu laden."
 }

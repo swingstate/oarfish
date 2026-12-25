@@ -135,6 +135,9 @@ var workerTable = []workerClass{
 	{name: classContainersSizes, runtimeMax: "60", memoryMax: "256M", containers: true},
 	// containers-deploy is containers with time and room for a download.
 	{name: classContainersDeploy, runtimeMax: "900", memoryMax: "512M", containers: true},
+	// containers-own gets a description or a token from the service on a socket
+	// and asks a registry; it creates no container (ADR 0023 D, E).
+	{name: classContainersOwn, runtimeMax: "120", memoryMax: "256M", containers: true, stream: ownSocket},
 	{name: classAccounts, runtimeMax: "60", accounts: true, memoryMax: "64M"},
 	{name: classAccountKeys, runtimeMax: "60", accounts: true, memoryMax: "64M"},
 	// apps-list reads the downloaded list and writes the accepted one (ADR 0023
@@ -449,12 +452,15 @@ func containersArgv(c workerClass) []string {
 	p("UMask=0022")
 	// A deploy gives the app's folders to the engine's user.
 	bounding := "CAP_SETUID CAP_SETGID CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_SYS_PTRACE"
-	if c.name == classContainersDeploy {
+	if c.name == classContainersDeploy || c.name == classContainersOwn {
 		bounding += " CAP_CHOWN"
 	}
 	p("CapabilityBoundingSet=" + bounding)
 	p("AmbientCapabilities=")
 	p("SystemCallArchitectures=native")
+	if c.stream != "" {
+		p("OpenFile=" + c.stream + ":" + filesSocketName)
+	}
 	p("TasksMax=256")
 	p("MemoryMax=" + c.memoryMax)
 	p("RuntimeMaxSec=" + c.runtimeMax)
@@ -639,7 +645,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys, limit = append(slices.Clone(refusalKeys), "containers"), maxContainerList
 	case opContainersSizes:
 		keys, limit = append(slices.Clone(refusalKeys), "sizes"), maxContainerList
-	case opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate:
+	case opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opOwnCreate:
 		keys = refusalKeys
 	case opStorageUnmount, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall, opStorageArrayCheck, opStorageArrayCheckStop:
 		keys = refusalKeys
@@ -822,7 +828,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	if isContainersOp(op) {
 		var s *string
 		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(containersRefusals, code(*s)) &&
-			!((op == opContainersDeploy || op == opContainersUpdate) && slices.Contains(deployRefusals, code(*s))) {
+			!(isDeployOp(op) && slices.Contains(deployRefusals, code(*s))) {
 			return workerResult{}, errResult
 		}
 		r.Refusal = *s

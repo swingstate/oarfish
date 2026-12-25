@@ -400,7 +400,7 @@ The plugin host runs in the service; [ADR 0015 A5](adr/0015-plugin-system.md#ame
 
 `?mock=files` before `#/files` shows the page with synthetic folders (`src/dev/filesMock.ts`, data in `lib/files.fixtures.ts`); `?mock=files-admin` does so with the administration mode open, `?mock=files-shares` also with two shares; `?mock=files-error` answers every listing with `busy`. A download saves nothing useful. Development server only, with the same build check as the other scenario modes. `make fuzz` and the CI step also run `FuzzCheckPath` (`./cmd/oarfish-worker`), the path rule of the reader, and `FuzzKeyLines`, the reader of SSH keys.
 
-`?mock=drives-empty`, `drives-stick`, `drives-raid`, `drives-sync`, `drives-degraded`, `drives-lost` and `drives-no-tools` before `#/storage` show the managed page Speicher with synthetic drives (`src/dev/storageMock.ts`, data in `lib/drives.fixtures.ts`); a change runs for two questions and then ends. The administration mode opens with any password.
+`?mock=drives-empty`, `drives-stick`, `drives-raid`, `drives-sync`, `drives-degraded`, `drives-lost`, `drives-broken` and `drives-no-tools` before `#/storage` show the managed page Speicher with synthetic drives (`src/dev/storageMock.ts`, data in `lib/drives.fixtures.ts`); a change runs for two questions and then ends. The administration mode opens with any password.
 
 ## Settings page and its scenario mode (SET1)
 

@@ -40,8 +40,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 26
-	workerVersion    = "worker-26"
+	catalogueVersion = 27
+	workerVersion    = "worker-27"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -79,7 +79,7 @@ const (
 var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "deploy",
 	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account"}
 
-var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy,
+var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy, classContainersOwn,
 	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys, classBackup, classAppsList}
 
 // operations is the worker's side of the catalogue: the operations it carries
@@ -110,7 +110,8 @@ var operations = map[string]string{opBackupCreate: classBackup, "worker.probe": 
 	opContainersList: classContainers, opContainersSizes: classContainersSizes, opContainersStart: classContainers, opContainersStop: classContainers,
 	opContainersRestart: classContainers, opContainersUse: classContainersRoot,
 	opContainersDeploy: classContainersDeploy, opContainersRemove: classContainers,
-	opContainersUpdate: classContainersDeploy}
+	opContainersUpdate: classContainersDeploy, opOwnCreate: classContainersDeploy,
+	opOwnPlan: classContainersOwn, opOwnFolders: classContainersOwn, opRegistrySet: classContainersOwn}
 
 func main() {
 	os.Exit(run(os.Args[1:], stateDir, hostProbeMarker, productionVendor, productionPackages, time.Now, os.Stderr))
@@ -135,12 +136,27 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		return exitNoRequest
 	}
 	want := operations[req.Op]
-	if isContainersOp(req.Op) && req.Op != opContainersDeploy && req.Op != opContainersUpdate && req.Op != opContainersSizes {
+	if isContainersOp(req.Op) && req.Op != opContainersDeploy && req.Op != opContainersUpdate && req.Op != opContainersSizes && req.Op != opOwnCreate && !isOwnStream(req.Op) {
 		want = containersClass(req.Engine)
 	}
 	if want != class {
 		fmt.Fprintln(stderr, "oarfish-worker: operation not carried by this class")
 		return exitWrongClass
+	}
+	// The class containers-own answers on its stream only: what it gets holds
+	// secrets (ADR 0023 D and E).
+	if isOwnStream(req.Op) {
+		out, err := streamOut()
+		if err != nil {
+			return exitNoResult
+		}
+		defer out.Close()
+		both, ok := out.(io.ReadWriter)
+		if !ok {
+			return exitNoResult
+		}
+		ownRequest(pkg, req.Op, both, now())
+		return exitOK
 	}
 	// The class backup answers on its stream only, as the writes of Files do.
 	if req.Op == opBackupCreate {
@@ -181,10 +197,10 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case "tailscale.plan", "tailscale.install", "tailscale.remove", "tailscale.purge", opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch:
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		runPackages(pkg, req, &res)
-	case opContainersList, opContainersSizes, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate:
+	case opContainersList, opContainersSizes, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opOwnCreate:
 		// The apps are those of the list in use.
 		containerTemplates = appListFrom(dir).templates()
-		if req.Op == opContainersDeploy || req.Op == opContainersUpdate {
+		if req.Op == opContainersDeploy || req.Op == opContainersUpdate || req.Op == opOwnCreate {
 			pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		}
 		runContainers(pkg, req, &res)
@@ -476,13 +492,13 @@ func readRequest(path, cid string) (request, time.Time, error) {
 		r.Op == opContainersUse && r.Engine != engineDocker:
 		return request{}, time.Time{}, errNoRequest
 	case (r.Deploy != nil) != (r.Op == opContainersDeploy), r.Deploy != nil && !r.Deploy.valid(),
-		(r.Op == opContainersDeploy || r.Op == opContainersRemove || r.Op == opContainersUpdate || r.Op == opContainersSizes) && r.Engine != engineRef:
+		(r.Op == opContainersDeploy || r.Op == opContainersRemove || r.Op == opContainersUpdate || r.Op == opContainersSizes || r.Op == opOwnCreate || isOwnStream(r.Op)) && r.Engine != engineRef:
 		return request{}, time.Time{}, errNoRequest
 	case (r.Container != "") != (isLifecycleOp(r.Op) || r.Op == opContainersRemove || r.Op == opContainersUpdate), r.Container != "" && !reContainerID.MatchString(r.Container):
 		return request{}, time.Time{}, errNoRequest
 	case (r.Action != "") != probe, (r.Managed != nil) != (probe || control),
 		(r.Preflight != "") != (probe || r.Op == "tailscale.use" || r.Op == "tailscale.adopt" || r.Op == "tailscale.install" || r.Op == "tailscale.remove" || r.Op == "tailscale.purge" || r.Op == opEngineInstall || r.Op == opEngineRemove || r.Op == opMemorySwitch || r.Op == opContainersUse),
-		(r.Plan != "") != (r.Op == "tailscale.install" || r.Op == opEngineInstall):
+		(r.Plan != "") != (r.Op == "tailscale.install" || r.Op == opEngineInstall || r.Op == opOwnCreate):
 		return request{}, time.Time{}, errNoRequest
 	}
 	return r, fi.ModTime(), nil

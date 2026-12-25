@@ -146,6 +146,9 @@ func (h packageHost) updateContainer(ctx context.Context, id string, on deployHo
 		return refusal
 	}
 	i := slices.IndexFunc(rows, func(r containerRow) bool { return r.ID == id })
+	if i >= 0 && rows[i].Own != "" {
+		return h.updateOwn(ctx, rows[i], on)
+	}
 	if i < 0 || rows[i].Template == "" || rows[i].Name != "oarfish-"+rows[i].Template {
 		return refusalContainerGone
 	}
@@ -177,8 +180,8 @@ func (h packageHost) updateContainer(ctx context.Context, id string, on deployHo
 		}
 	}
 	h.step("downloading")
-	if !h.podman(ctx, "pull", "--quiet", t.image) {
-		return refusalDownload
+	if refusal := h.pull(ctx, t.image, on.uid, on.gid); refusal != refusalNone {
+		return refusal
 	}
 	// The copy of the update before this one gives way, then there must be
 	// room for the new one.
@@ -186,7 +189,7 @@ func (h packageHost) updateContainer(ctx context.Context, id string, on deployHo
 		if !h.podman(ctx, "unshare", rmTool, "-rf", "--one-file-system", "--", r.Folder+"/"+copyFolder) {
 			return refusalFolder
 		}
-		if refusal := h.roomForCopy(ctx, app, r.Folder); refusal != refusalNone {
+		if refusal := h.roomFor(ctx, r.Folder, stateFolders(app)); refusal != refusalNone {
 			return refusal
 		}
 	}
@@ -213,10 +216,10 @@ func (h packageHost) updateContainer(ctx context.Context, id string, on deployHo
 	return h.wayBack(ctx, app, r)
 }
 
-// roomForCopy refuses an update whose copy of the state would not fit.
-func (h packageHost) roomForCopy(ctx context.Context, app, folder string) string {
+// roomFor refuses an update whose copy of the folders would not fit.
+func (h packageHost) roomFor(ctx context.Context, folder string, subs []string) string {
 	need := int64(0)
-	for _, sub := range stateFolders(app) {
+	for _, sub := range subs {
 		n := h.dataSize(ctx, folder+"/"+sub)
 		if n == nil {
 			return refusalFolder
@@ -240,14 +243,19 @@ func (h packageHost) copyState(ctx context.Context, app, folder string) bool {
 			return false
 		}
 	}
-	if len(stateFolders(app)) == 0 {
+	return h.copyFolders(ctx, folder, stateFolders(app))
+}
+
+// copyFolders copies folders of an app into its copy folder.
+func (h packageHost) copyFolders(ctx context.Context, folder string, subs []string) bool {
+	if len(subs) == 0 {
 		return true
 	}
 	// The app's folder belongs to the engine's user.
 	if !h.podman(ctx, "unshare", "/usr/bin/mkdir", "--", folder+"/"+copyFolder) {
 		return false
 	}
-	for _, sub := range stateFolders(app) {
+	for _, sub := range subs {
 		if !h.podman(ctx, "unshare", cpTool, "-a", "--", folder+"/"+sub, folder+"/"+copyFolder+"/"+sub) {
 			return false
 		}
@@ -298,6 +306,7 @@ func (h packageHost) startVersion(ctx context.Context, app string, r updateRecor
 // recoverUpdates finishes what a power cut or the end of the unit left open:
 // an app whose record is not done gets its old version back.
 func (h packageHost) recoverUpdates(ctx context.Context) {
+	h.recoverOwn(ctx)
 	for app := range containerTemplates {
 		r, err := h.readRecord(app)
 		if err != nil || r == nil {
@@ -325,14 +334,8 @@ func (h packageHost) wayBack(ctx context.Context, app string, r updateRecord) st
 			return refusalUpdateFailed
 		}
 	}
-	for _, sub := range stateFolders(app) {
-		from := r.Folder + "/" + copyFolder + "/" + sub
-		// Nothing is removed before the copy is there to take its place.
-		if !h.podman(ctx, "unshare", "/usr/bin/test", "-d", from) ||
-			!h.podman(ctx, "unshare", rmTool, "-rf", "--one-file-system", "--", r.Folder+"/"+sub) ||
-			!h.podman(ctx, "unshare", cpTool, "-a", "--", from, r.Folder+"/"+sub) {
-			return refusalUpdateFailed
-		}
+	if !h.foldersBack(ctx, r.Folder, stateFolders(app)) {
+		return refusalUpdateFailed
 	}
 	if !h.startVersion(ctx, app, r, r.Old) {
 		return refusalUpdateFailed
@@ -341,6 +344,20 @@ func (h packageHost) wayBack(ctx context.Context, app string, r updateRecord) st
 		return refusalUpdateFailed
 	}
 	return refusalRolledBack
+}
+
+// foldersBack puts the copies in the place of the folders.
+func (h packageHost) foldersBack(ctx context.Context, folder string, subs []string) bool {
+	for _, sub := range subs {
+		from := folder + "/" + copyFolder + "/" + sub
+		// Nothing is removed before the copy is there to take its place.
+		if !h.podman(ctx, "unshare", testTool, "-d", from) ||
+			!h.podman(ctx, "unshare", rmTool, "-rf", "--one-file-system", "--", folder+"/"+sub) ||
+			!h.podman(ctx, "unshare", cpTool, "-a", "--", from, folder+"/"+sub) {
+			return false
+		}
+	}
+	return true
 }
 
 const wayBackDeadline = 3 * time.Minute

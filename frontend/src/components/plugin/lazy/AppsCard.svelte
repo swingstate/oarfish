@@ -46,7 +46,7 @@
     <ul>
       {#each rows as row (row.id)}
         <li data-testid="apps-card-row">
-          <span class="name">{row.name || row.id.slice(0, 12)}</span>
+          <span class="name">{row.own ?? (row.name || row.id.slice(0, 12))}</span>
           <span class="secondary">{used(row)}</span>
           <Badge tone={row.state === 'running' ? 'success' : 'warning'}>{stateText(row.state)}</Badge>
         </li>

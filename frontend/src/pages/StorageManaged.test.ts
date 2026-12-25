@@ -6,7 +6,8 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/sve
 import Storage from './Storage.svelte';
 import { adoptAdmin, clearAdmin } from '../lib/adminState.svelte';
 import { arrayState, driveLine, fsChoices, proposeName, sizeText, validName, type Drive, type DriveList, type Health } from '../lib/drives';
-import { arrayUse, degraded, drive, emptyDrives, goodHealth, health, liveMirror, lost, mirrored, mountedStick, overview, stickUse, storageServer, volume, withStick } from '../lib/drives.fixtures';
+import { driveProblems } from '../lib/driveFaults';
+import { arrayUse, broken, degraded, drive, emptyDrives, goodHealth, health, liveMirror, lost, mirrored, mountedStick, overview, stickUse, storageServer, volume, withStick } from '../lib/drives.fixtures';
 import { FakeEventSource } from '../lib/eventsource.fake';
 import { installFakes, metricsWith, snapshotAt, textOf } from '../lib/harness.fake';
 import { de, en, fmt, t } from '../lib/i18n';
@@ -323,5 +324,84 @@ describe('the rules', () => {
     expect(arrayState({ ...list.arrays[0]!, active: false }, null).text).toBe(t.drvArrayOff);
     expect(volume({}).mount).toBe('');
     expect(piSnapshot.arrays).toBeUndefined();
+  });
+});
+
+describe('a failing drive (ADR 0018 A4)', () => {
+  it('two drives that stop at once: what is wrong, what to do, and the log', async () => {
+    await open(storageServer(broken, broken, 'success', []), (m) => (m.arrays = [liveMirror({ state: 'broken', degraded: 1 })]));
+    const box = within(screen.getByTestId('problem-md127'));
+    expect(box.getByRole('heading', { level: 2 }).textContent).toBe(fmt('drvBrokenTitle', { name: 'daten' }));
+    expect(textOf('problem-md127')).toContain('nvme0n1, nvme1n1');
+    expect(box.getAllByRole('listitem').map((e) => e.textContent)).toEqual([t.drvStepKeep, t.drvStepPower, t.drvStepPlug, t.drvStepStart]);
+    // Nothing that could lose the data is offered here.
+    expect(screen.queryByTestId('problem-replace')).toBeNull();
+    const log = screen.getByTestId('problem-log') as HTMLDetailsElement;
+    expect(log.open).toBe(false);
+    expect(log.textContent).toContain(fmt('drvLog', { count: 5 }));
+    expect(log.querySelector('pre')!.textContent).toContain('nvme nvme1: Disabling device after reset failure: -19');
+    expect(textOf('array-md127')).toContain(t.drvArrayBroken);
+    await click('tab-arrays');
+    expect(screen.queryByTestId('replace-md127')).toBeNull();
+    // The drives are told of once, not a second time each.
+    expect(screen.queryByTestId('problem-nvme0n1')).toBeNull();
+  });
+
+  it('can be folded and closed; a line stays, and the next failure is shown in full', async () => {
+    const live = (m: MetricsResponse) => (m.arrays = [liveMirror({ state: 'broken', degraded: 1 })]);
+    await open(storageServer(broken, broken, 'success', []), live);
+    const fold = screen.getByTestId('problem-fold');
+    expect(fold.getAttribute('aria-expanded')).toBe('true');
+    await fireEvent.click(fold);
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText(t.drvStepKeep)).toBeNull();
+    expect(textOf('problem-md127')).toContain(fmt('drvBrokenTitle', { name: 'daten' }));
+    await click('problem-close');
+    expect(screen.queryByTestId('problem-md127')).toBeNull();
+    expect(textOf('hidden-md127')).toContain(fmt('drvBrokenTitle', { name: 'daten' }));
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe(t.skShow));
+
+    // Kept for the next visit.
+    cleanup();
+    await open(storageServer(broken, broken, 'success', []), live);
+    expect(screen.queryByTestId('problem-md127')).toBeNull();
+    // A later failure of the same array is another one.
+    cleanup();
+    const later = { ...broken, faults: broken.faults!.map((f) => ({ ...f, at: f.at + 3600 })) };
+    await open(storageServer(later, later, 'success', []), live);
+    expect(screen.getByText(t.drvStepKeep)).toBeTruthy();
+
+    cleanup();
+    await open(storageServer(broken, broken, 'success', []), live);
+    await fireEvent.click(within(screen.getByTestId('hidden-md127')).getByRole('button'));
+    expect(screen.getByText(t.drvStepKeep)).toBeTruthy();
+    // Nothing wrong any more: nothing is kept.
+    await click('problem-close');
+    cleanup();
+    await open(storageServer(mirrored));
+    await vi.waitFor(() => expect(localStorage.getItem('oarfish.driveAlerts')).toBeNull());
+  });
+
+  it('a missing drive can be replaced from the alert', async () => {
+    await open(storageServer(degraded), (m) => (m.arrays = [liveMirror({ degraded: 1 })]));
+    expect(textOf('problem-md127')).toContain(t.drvMissingText);
+    expect(screen.queryByTestId('problem-log')).toBeNull();
+    // An empty card reader is no fault.
+    expect(screen.queryByTestId('problem-sdb')).toBeNull();
+    await click('problem-replace');
+    expect(screen.getByTestId('storage-confirm')).toBeTruthy();
+  });
+
+  it('single drives: gone, back again, failed accesses; a healthy page shows nothing', () => {
+    const fault = (kind: string, device: string) => ({ at: 1767225600, kind, device, text: `${kind} <b>` });
+    const ids = (l: DriveList) => driveProblems(l, piSnapshot).map((p) => [p.id, p.tone, p.title]);
+    expect(ids(withStick)).toEqual([]);
+    expect(ids({ ...withStick, faults: [fault('down', 'nvme0n1'), fault('io', 'sda'), fault('io', 'sdz')] })).toEqual([
+      ['nvme0n1', 'warning', fmt('drvAwayTitle', { drive: 'nvme0n1' })],
+      ['sda', 'warning', fmt('drvIoTitle', { drive: 'sda' })],
+    ]);
+    expect(ids({ ...emptyDrives, drives: [drive({ state: 'failed', reason: 'no_medium', size: 0 })], faults: [fault('lost', 'nvme0n1')] })).toEqual([['nvme0n1', 'critical', fmt('drvSilentTitle', { drive: 'nvme0n1' })]]);
+    // While the mirror is built anew the alert has done its work.
+    expect(driveProblems(degraded, { ...piSnapshot, arrays: [liveMirror({ degraded: 1, sync: 'recover' })] })).toEqual([]);
   });
 });
