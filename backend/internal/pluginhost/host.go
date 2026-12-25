@@ -298,7 +298,7 @@ var capabilityOps = map[string][]string{
 	"backup.create":             {"backup.create"},
 	"container.read":            {"containers.list"},
 	"container.control":         {"containers.start", "containers.stop", "containers.restart"},
-	"container.deploy":          {"containers.deploy", "containers.update", "containers.remove"},
+	"container.deploy":          {"containers.deploy", "containers.update", "containers.update_back", "containers.update_forget", "containers.remove"},
 	"container.create":          {"containers.own_folders", "containers.own_plan", "containers.own_create"},
 	"registry.credentials":      {"containers.registry_list", "containers.registry_set", "containers.registry_remove"},
 	"files.read":                {"files.roots", "files.list", "files.view", "files.read"},

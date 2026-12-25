@@ -270,7 +270,16 @@ Not built yet: the check when the page Apps is opened (at most once in 24 hours,
 
 `containers.update` (administration mode; class `containers-deploy`, followed like a deploy with the steps checking, downloading, copying, starting). The worker: checks space and memory, downloads the version of the list while the app runs, stops the app, copies its `state` folders (and the folder of its second container) to `.before-update` in the app's folder as the engine's user, starts the new version and waits for its page on the loopback port. No answer: the copy goes back and the old digest starts again (`update_rolled_back`); if that fails, `update_failed` and the record stays. A record `apps/installed/<id>.json` says whether the copy is whole, so the next update or deploy finishes the way back after a power cut without taking a half copy.
 
-Differences from section B: the record holds the choices and the two digests, not the whole list entry. Not built yet: "Zurück zur vorigen Version" and "Alte Version löschen" after a good update (the copy stays until the next update), the download size in the dialog (A1), and the way back right after a restart of the hardware.
+Differences from section B: the record holds the choices and the two digests, not the whole list entry. Not built: the download size in the dialog (A1), and the way back right after a restart of the hardware; it runs with the next update of any app.
+
+## B2. The version before an update (AP3, catalogue 28)
+
+After a good update the record keeps the old digest, for an own container also its old description. The list of containers says `previous`, the sizes say `previous_kib`: the copy and the old image, layers shared with other images included, so it is the most that gets free. The details of the app offer both steps.
+
+- `containers.update_back` ("Zurück zur vorigen Version"; administration mode, class `containers-deploy`, steps checking and starting) first checks the copy, the room and the image while the app still runs. Then it writes the record that makes a power cut end in the old version, puts the copy back and starts the old digest. Only when the old version answers are the copy and the newer image removed. What changed in the copied folders since the update is lost.
+- `containers.update_forget` ("Alte Version löschen"; same class and proof, steps checking and removing) takes the old version out of the record before it removes the copy and the image, so half a copy is never a way back.
+
+The next update does the same as `containers.update_forget` after its download. Removing an app removes the image of the version before; its folder stays, with the copy.
 
 ## D5. The root side and the service of own containers are built (AP4, catalogue 27)
 

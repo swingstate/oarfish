@@ -2360,6 +2360,18 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsUpdate` | Aktualisieren | Update |
 | `appsUpdateText` | {name} wird kurz angehalten. Einstellungen werden vorher kopiert, Ihre Dateien nicht. Startet die neue Version nicht, läuft wieder die alte. | {name} stops for a short time. Its settings are copied first, your files are not. If the new version does not start, the old one runs again. |
 | `appsPhaseCopying` | Einstellungen kopieren … | Copying settings … |
+| `appsPhaseRemoving` | Löschen … | Deleting … |
+| `appsPrevious` | Vorige Version | Previous version |
+| `appsPreviousSize` | Belegt | Takes |
+| `appsPreviousMost` | bis zu {size} | up to {size} |
+| `appsGoBack` | Zurück zur vorigen Version | Back to the previous version |
+| `appsBackText` | {name} wird kurz angehalten. Änderungen an den Einstellungen seit dem Update gehen verloren, Ihre Dateien bleiben. | {name} stops for a short time. Changes to its settings since the update are lost, your files stay. |
+| `ownBackText` | {name} wird kurz angehalten. Eigene Ordner werden wie vor dem Update, Änderungen seitdem gehen verloren. Vorhandene Ordner bleiben, wie sie sind. | {name} stops for a short time. Own folders become as they were before the update, changes since then are lost. Existing folders stay as they are. |
+| `appsBackConfirm` | Zurückgehen | Go back |
+| `appsForget` | Alte Version löschen | Delete old version |
+| `appsForgetText` | {name} läuft weiter. Zurück zur vorigen Version geht danach nicht mehr. | {name} keeps running. Going back to the previous version is not possible after that. |
+| `appsForgetFrees` | Frei werden bis zu {size}. | This frees up to {size}. |
+| `appsForgetConfirm` | Löschen | Delete |
 | `hostErr.update_rolled_back` | {object} wurde nicht aktualisiert. Die alte Version läuft wieder. | {object} was not updated. The old version runs again. |
 | `hostErr.update_failed` | {object} läuft nicht. Die Kopie der Einstellungen ist aufgehoben. | {object} is not running. The copy of its settings is kept. |
 | `ownTitle` | Eigener Container | Own container |

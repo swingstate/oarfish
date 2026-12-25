@@ -69,6 +69,8 @@ type ownRecord struct {
 	Image string             `json:"image"` // by its digest
 	Step  string             `json:"step"`
 	Next  *owncontainer.Spec `json:"next,omitempty"`
+	// Prev is the version before the last good update, while it is kept.
+	Prev *ownBefore `json:"previous,omitempty"`
 }
 
 func ownRecordName(name string) string { return filepath.Join(appsDir, "own", name+".json") }
@@ -88,6 +90,7 @@ func (h packageHost) readOwn(name string) (*ownRecord, error) {
 	}
 	if r.Spec.Name != name || !r.Spec.ValidStored() || !reImageRef.MatchString(r.Image) ||
 		r.Next != nil && (r.Next.Name != name || !r.Next.ValidStored()) ||
+		r.Prev != nil && (r.Prev.Spec.Name != name || !r.Prev.Spec.ValidStored() || !reImageRef.MatchString(r.Prev.Image)) ||
 		r.Step != stepDone && r.Step != stepCopying && r.Step != stepRunning {
 		return nil, errors.New("the record of a container is not valid")
 	}

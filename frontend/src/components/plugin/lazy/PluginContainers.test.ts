@@ -195,3 +195,34 @@ test('updates an app after a confirmation', async () => {
   await fireEvent.click(screen.getByTestId('apps-update-confirm'));
   await vi.waitFor(() => expect(sent).toEqual([{ id: 'containers', engine: 'podman', step: 'update', container: id }]));
 });
+
+test('goes back to the previous version or deletes it after a confirmation', async () => {
+  const sent: unknown[] = [];
+  const list = { schema_version: 1, control: true, deploy: true, place: '', engines: [{ engine: 'podman', usable: true, rows: [{ id, name: 'oarfish-excalidraw', image: 'x', state: 'running', template: 'excalidraw', port: 8080, previous: true }], more: false }] };
+  const sizes = { schema_version: 1, sizes: [{ id, app_kib: 2048, previous_kib: 3072 }] };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        sent.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ error: { code: 'busy' } }), { status: 409 });
+      }
+      return new Response(JSON.stringify(String(url).includes('view=sizes') ? sizes : list));
+    }),
+  );
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  for (const [button, step, text] of [
+    ['apps-forget', 'update_forget', '3,0 MiB'],
+    ['apps-back', 'update_back', 'gehen verloren'],
+  ] as const) {
+    sent.length = 0;
+    await fireEvent.click(await screen.findByTestId('apps-details'));
+    await vi.waitFor(() => expect(screen.getByTestId('apps-details-containers-dialog').textContent).toContain('bis zu 3,0 MiB'));
+    await fireEvent.click(screen.getByTestId(button));
+    expect(screen.getByTestId('apps-previous-containers-dialog').textContent).toContain(text);
+    expect(sent).toEqual([]);
+    await fireEvent.click(screen.getByTestId('apps-previous-confirm'));
+    await vi.waitFor(() => expect(sent).toEqual([{ id: 'containers', engine: 'podman', step, container: id }]));
+    await vi.waitFor(() => expect(screen.queryByTestId('apps-previous-containers-dialog')).toBeNull());
+  }
+});

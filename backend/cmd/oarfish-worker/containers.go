@@ -61,7 +61,7 @@ const (
 
 // isContainersOp: the operations on the containers of an engine.
 func isContainersOp(op string) bool {
-	return op == opContainersList || op == opContainersSizes || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || op == opContainersUpdate || op == opOwnCreate || isOwnStream(op) || isLifecycleOp(op)
+	return op == opContainersList || op == opContainersSizes || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isUpdateOp(op) || op == opOwnCreate || isOwnStream(op) || isLifecycleOp(op)
 }
 
 // isOwnStream: the operations that get their input on the socket.
@@ -93,7 +93,7 @@ func runContainers(h packageHost, req request, res *result) {
 	switch {
 	case isLifecycleOp(req.Op), req.Op == opContainersRemove, req.Op == opContainersSizes:
 		deadline = stepDeadline
-	case req.Op == opContainersDeploy, req.Op == opContainersUpdate, req.Op == opOwnCreate:
+	case req.Op == opContainersDeploy, isUpdateOp(req.Op), req.Op == opOwnCreate:
 		deadline = deployDeadline
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), deadline)
@@ -119,6 +119,7 @@ func runContainers(h packageHost, req request, res *result) {
 		if refusal == refusalNone && req.Engine != engineDocker {
 			h.addUsage(ctx, rows)
 			markUpdates(rows)
+			h.markPrevious(rows)
 		}
 		res.Refusal = &refusal
 		if refusal == refusalNone {
@@ -144,6 +145,10 @@ func runContainers(h packageHost, req request, res *result) {
 		return
 	case opContainersUpdate:
 		refusal := h.updateContainer(ctx, req.Container, h.deployFacts(deployChoice{}))
+		res.Refusal = &refusal
+		return
+	case opContainersUpdateBack, opContainersUpdateForget:
+		refusal := h.previousStep(ctx, req.Op, req.Container, h.deployFacts(deployChoice{}))
 		res.Refusal = &refusal
 		return
 	case opContainersRemove:
@@ -232,6 +237,8 @@ type containerRow struct {
 	Own string `json:"own,omitempty"`
 	// Update: the app list has another version of this app.
 	Update bool `json:"update,omitempty"`
+	// Previous: the version before the last update is kept.
+	Previous bool `json:"previous,omitempty"`
 	// part: this container is the part of the template's app; not shown.
 	part string
 	// What a running container uses (ADR 0019 A14).

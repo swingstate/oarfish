@@ -440,6 +440,8 @@ export interface Container {
   cpu_percent?: number;
   /** The app list has another version of this app. */
   update?: boolean;
+  /** The version before the last update is kept. */
+  previous?: boolean;
   /** The second container of an app; its use counts to the app. */
   part_id?: string;
 }
@@ -451,6 +453,8 @@ export interface ContainerSize {
   data_kib?: number;
   /** Where the app keeps its data. */
   folder?: string;
+  /** The kept version before the last update. */
+  previous_kib?: number;
 }
 
 export interface EngineContainers {
@@ -500,7 +504,7 @@ export async function fetchContainerSizes(id: string, fetchFn: typeof fetch = fe
   const r = await getJSON('/api/v1/plugins/containers?id=' + encodeURIComponent(id) + '&view=sizes', fetchFn, 60000);
   if (!r.ok) return r;
   const b = r.body;
-  return isObj(b) && Array.isArray(b.sizes) && b.sizes.every((s) => isObj(s) && typeof s.id === 'string' && typeof s.app_kib === 'number' && (s.data_kib === undefined || typeof s.data_kib === 'number') && (s.folder === undefined || typeof s.folder === 'string'))
+  return isObj(b) && Array.isArray(b.sizes) && b.sizes.every((s) => isObj(s) && typeof s.id === 'string' && typeof s.app_kib === 'number' && (s.data_kib === undefined || typeof s.data_kib === 'number') && (s.previous_kib === undefined || typeof s.previous_kib === 'number') && (s.folder === undefined || typeof s.folder === 'string'))
     ? { ok: true, value: b.sizes as unknown as ContainerSize[] }
     : { ok: false, code: 'shape', retryAfter: null };
 }
@@ -543,9 +547,12 @@ export async function deployApp(
   return isObj(r.body) && typeof r.body.operation === 'string' ? { ok: true, value: r.body.operation } : { ok: false, code: 'shape', retryAfter: null };
 }
 
-/** Updates an app to the version of the app list; answers the operation to follow. */
-export async function updateApp(id: string, container: string, fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
-  const r = await postJSON('/api/v1/plugins/containers', { id, engine: 'podman', step: 'update', container }, fetchFn, 60000);
+/** An update, the way back to the version before it, and deleting that version. */
+export type UpdateStep = 'update' | 'update_back' | 'update_forget';
+
+/** Updates an app to the version of the app list, or takes a step on the version before; answers the operation to follow. */
+export async function updateApp(id: string, container: string, step: UpdateStep = 'update', fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
+  const r = await postJSON('/api/v1/plugins/containers', { id, engine: 'podman', step, container }, fetchFn, 60000);
   if (!r.ok) return r;
   return isObj(r.body) && typeof r.body.operation === 'string' ? { ok: true, value: r.body.operation } : { ok: false, code: 'shape', retryAfter: null };
 }

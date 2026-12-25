@@ -34,6 +34,7 @@
     type ContainerList,
     type ContainerStep,
     type PluginEntry,
+    type UpdateStep,
   } from '../../../lib/plugins.svelte';
 
   // The page Apps: the core's own list of the engines' containers, and behind
@@ -65,6 +66,8 @@
   let removing = $state<Container | null>(null);
   // The app to update.
   let updating = $state<Container | null>(null);
+  // The step on the version before the last update that waits for a yes.
+  let reverting = $state<{ row: Container; step: 'update_back' | 'update_forget'; size: string | null } | null>(null);
   // The search for a newer image of an own container found none.
   let current = $state(false);
   // What runs is the work on an own container.
@@ -140,11 +143,12 @@
     u.port = String(port);
     return u.href;
   }
-  const phaseKeys: Record<string, 'appsPhaseChecking' | 'appsPhaseDownloading' | 'appsPhaseCopying' | 'appsPhaseStarting'> = {
+  const phaseKeys: Record<string, 'appsPhaseChecking' | 'appsPhaseDownloading' | 'appsPhaseCopying' | 'appsPhaseStarting' | 'appsPhaseRemoving'> = {
     checking: 'appsPhaseChecking',
     downloading: 'appsPhaseDownloading',
     copying: 'appsPhaseCopying',
     starting: 'appsPhaseStarting',
+    removing: 'appsPhaseRemoving',
   };
 
   function deployError(code: string): string {
@@ -204,21 +208,25 @@
     schedule(r.value);
   }
 
-  async function update(): Promise<void> {
-    if (!updating) return;
-    const row = updating;
+  // The name for a sentence.
+  function called(row: Container): string {
     const known = knownTemplate(row.template);
-    subject = known ? appTemplate(known).name : nameOf(row);
+    return known ? appTemplate(known).name : nameOf(row);
+  }
+
+  async function update(row: Container, step: UpdateStep): Promise<void> {
+    subject = called(row);
     busy = true;
     error = null;
     current = false;
     const r = await withAdmin(
-      () => updateApp(plugin.id, row.id),
+      () => updateApp(plugin.id, row.id, step),
       (x) => !x.ok && x.code === 'admin_required',
     );
     busy = false;
     updating = null;
-    ownRun = row.own ? 'update' : null;
+    reverting = null;
+    ownRun = row.own && step === 'update' ? 'update' : null;
     if (r === null || !alive) return;
     if (!r.ok) {
       error = deployError(r.code);
@@ -464,8 +472,21 @@
   <Dialog id="apps-update-{plugin.id}" title={t.appsUpdate} {busy} onclose={() => (updating = null)}>
     <p>{fmt(updating.own ? 'ownUpdateText' : 'appsUpdateText', { name: nameOf(updating) })}</p>
     <div class="buttons">
-      <button type="button" class="primary" disabled={busy} onclick={() => void update()} data-testid="apps-update-confirm">{t.appsUpdate}</button>
+      <button type="button" class="primary" disabled={busy} onclick={() => updating && void update(updating, 'update')} data-testid="apps-update-confirm">{t.appsUpdate}</button>
       <button type="button" disabled={busy} onclick={() => (updating = null)}>{t.plgCancel}</button>
+    </div>
+  </Dialog>
+{/if}
+
+{#if reverting}
+  {@const back = reverting.step === 'update_back'}
+  <Dialog id="apps-previous-{plugin.id}" title={back ? t.appsGoBack : t.appsForget} {busy} onclose={() => (reverting = null)}>
+    <p>{fmt(back ? (reverting.row.own ? 'ownBackText' : 'appsBackText') : 'appsForgetText', { name: called(reverting.row) })}</p>
+    {#if !back && reverting.size}<p>{fmt('appsForgetFrees', { size: reverting.size })}</p>{/if}
+    {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
+    <div class="buttons">
+      <button type="button" class="primary" disabled={busy} onclick={() => reverting && void update(reverting.row, reverting.step)} data-testid="apps-previous-confirm">{back ? t.appsBackConfirm : t.appsForgetConfirm}</button>
+      <button type="button" disabled={busy} onclick={() => (reverting = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>
 {/if}
@@ -509,7 +530,22 @@
 {/if}
 
 {#if detailed}
-  <AppDetails id="apps-details-{plugin.id}" plugin={plugin.id} engine={detailed.engine} row={detailed.row} address={appAddress} onclose={() => (detailed = null)} />
+  {@const row = detailed.row}
+  <AppDetails
+    id="apps-details-{plugin.id}"
+    plugin={plugin.id}
+    engine={detailed.engine}
+    {row}
+    address={appAddress}
+    onprevious={phase === null && !busy && (row.own ? list?.create : list?.deploy) && list?.control
+      ? (step, size) => {
+          // Read before the dialog that holds the row closes.
+          reverting = { row, step, size };
+          detailed = null;
+        }
+      : undefined}
+    onclose={() => (detailed = null)}
+  />
 {/if}
 
 {#if removing}

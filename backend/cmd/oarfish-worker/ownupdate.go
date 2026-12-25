@@ -7,7 +7,6 @@ package main
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -157,8 +156,14 @@ func (h packageHost) updateOwn(ctx context.Context, row containerRow, on deployH
 	if !next.ValidStored() {
 		return refusalEngineFailed
 	}
+	if p := h.previousOf(row); p != nil {
+		if refusal := h.forgetPrevious(ctx, "", p); refusal != refusalNone {
+			return refusal
+		}
+		r.Prev = nil
+	}
 	if folder != "" {
-		if !h.podman(ctx, "unshare", rmTool, "-rf", "--one-file-system", "--", folder+"/"+copyFolder) {
+		if !h.dropCopy(ctx, folder) {
 			return refusalFolder
 		}
 		if refusal := h.roomFor(ctx, folder, ownSubs(s)); refusal != refusalNone {
@@ -182,7 +187,7 @@ func (h packageHost) updateOwn(ctx context.Context, row containerRow, on deployH
 	h.step("starting")
 	if h.podman(ctx, "rm", "--force", "--ignore", s.Container()) &&
 		h.startOwn(ctx, &next, image, on.uid, on.gid) == refusalNone && h.stayOwn(ctx, &next, published(s, listened)) {
-		if h.keepOwn(ownRecord{Spec: next, Image: image, Step: stepDone}) != nil {
+		if h.keepOwn(ownRecord{Spec: next, Image: image, Step: stepDone, Prev: &ownBefore{Spec: *s, Image: r.Image}}) != nil {
 			return refusalEngineFailed
 		}
 		return refusalNone
@@ -240,9 +245,4 @@ func (h packageHost) recoverOwn(ctx context.Context) {
 		on := h.deployFacts(deployChoice{})
 		h.ownWayBack(ctx, *r, on.uid, on.gid)
 	}
-}
-
-// forgetOwn forgets a container that is gone; its folders stay.
-func (h packageHost) forgetOwn(name string) {
-	_ = os.Remove(filepath.Join(h.stateDir, ownRecordName(name)))
 }

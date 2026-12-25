@@ -8,17 +8,19 @@
   import Dialog from '../../Dialog.svelte';
   import KeyValueList from '../../KeyValueList.svelte';
 
-  // Where an app keeps its data, what it takes and where it came from. It only
-  // reads; the steps stand in the list.
+  // Where an app keeps its data, what it takes and where it came from. The steps
+  // stand in the list, but for those on the version before the last update.
   interface Props {
     id: string;
     plugin: string;
     engine: string;
     row: Container;
     address: (port: number, template?: string) => string;
+    /** Set when the person may go back to the version before the last update. */
+    onprevious?: (step: 'update_back' | 'update_forget', size: string | null) => void;
     onclose: () => void;
   }
-  let { id, plugin, engine, row, address, onclose }: Props = $props();
+  let { id, plugin, engine, row, address, onprevious, onclose }: Props = $props();
 
   // Oarfish measures the containers of Podman only.
   const measured = $derived(engine === 'podman');
@@ -46,6 +48,7 @@
     ...(measured && keepsData ? [{ label: t.appsDetailData, value: bytes(size?.data_kib), placeholder: waiting, mono: true }] : []),
     ...(app ? [{ label: t.appsMemory, value: fmt('appsMemoryMost', { n: app.memoryMiB }) }] : []),
   ]);
+  const before = $derived(bytes(size?.previous_kib));
   const images = $derived<KeyValueItem[]>(
     // The template also names the second container; the digest is left out.
     (app ? app.images : [row.image.replace(/@sha256:[0-9a-f]+$/, '')]).flatMap((image) => {
@@ -62,11 +65,28 @@
   {#if about.length > 0}<KeyValueList lined items={about} />{/if}
   <h3 class="overline">{t.appsImageHeading}</h3>
   <KeyValueList lined items={images} />
+  {#if row.previous}
+    <h3 class="overline">{t.appsPrevious}</h3>
+    <KeyValueList lined items={[{ label: t.appsPreviousSize, value: before && fmt('appsPreviousMost', { size: before }), placeholder: waiting, mono: true }]} />
+    {#if onprevious}
+      <div class="steps">
+        <button type="button" onclick={() => onprevious('update_back', before)} data-testid="apps-back">{t.appsGoBack}</button>
+        <button type="button" onclick={() => onprevious('update_forget', before)} data-testid="apps-forget">{t.appsForget}</button>
+      </div>
+    {/if}
+  {/if}
   <div class="buttons"><button type="button" onclick={onclose} data-testid="apps-details-close">{t.appsDetailClose}</button></div>
 </Dialog>
 
 <style>
   .overline {
+    margin-top: var(--space-3);
+  }
+
+  .steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
     margin-top: var(--space-3);
   }
 

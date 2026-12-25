@@ -23,7 +23,7 @@ func TestContainersOperations(t *testing.T) {
 	}
 	result := func(op, extra string) {
 		r.onRun = func(r *rig) {
-			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers","code":"success","catalogue_version":27,"worker_version":"worker-27"`+extra+"}\n")
+			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers","code":"success","catalogue_version":28,"worker_version":"worker-28"`+extra+"}\n")
 		}
 	}
 	result(opContainersList, `,"refusal":"none","containers":{"rows":[{"id":"`+id+`","name":"web","image":"x","state":"exited"}],"more":false}`)
@@ -38,7 +38,7 @@ func TestContainersOperations(t *testing.T) {
 	sizes := strings.Replace(list, "containers.list", "containers.sizes", 1)
 	sized := func(row string) {
 		r.onRun = func(r *rig) {
-			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.sizes","class":"containers-sizes","code":"success","catalogue_version":27,"worker_version":"worker-27","refusal":"none","sizes":[`+row+"]}\n")
+			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.sizes","class":"containers-sizes","code":"success","catalogue_version":28,"worker_version":"worker-28","refusal":"none","sizes":[`+row+"]}\n")
 		}
 	}
 	sized(`{"id":"` + id + `","app_kib":10,"data_kib":0,"folder":"/mnt/daten/oarfish-apps/syncthing"}`)
@@ -78,7 +78,7 @@ func TestContainersOperations(t *testing.T) {
 	use := `{"v":1,"op":"containers.engine_use","correlation_id":"` + testCID + `","grant":"` + testGrant + `","plugin":"containers","engine":"docker","preflight":"` + foreignID + `"}`
 	root := func(op, extra string) {
 		r.onRun = func(r *rig) {
-			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers-root","code":"success","catalogue_version":27,"worker_version":"worker-27"`+extra+"}\n")
+			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers-root","code":"success","catalogue_version":28,"worker_version":"worker-28"`+extra+"}\n")
 		}
 	}
 	root(opContainersUse, `,"refusal":"none"`)
@@ -125,7 +125,7 @@ func TestContainersDeploy(t *testing.T) {
 		}
 	}
 	r.onRun = func(r *rig) {
-		r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.deploy","class":"containers-deploy","code":"success","catalogue_version":27,"worker_version":"worker-27","refusal":"image_download_failed"}`+"\n")
+		r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.deploy","class":"containers-deploy","code":"success","catalogue_version":28,"worker_version":"worker-28","refusal":"image_download_failed"}`+"\n")
 	}
 	if a := r.ask(t, deploy); a.Code != codeAccepted {
 		t.Fatalf("deploy: %+v", a)
@@ -159,6 +159,13 @@ func TestDecodeDeployAccount(t *testing.T) {
 }
 
 func TestContainersUpdateRunsAsAnOperation(t *testing.T) {
+	for _, op := range []string{opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget} {
+		t.Run(op, func(t *testing.T) { updateRuns(t, op) })
+	}
+}
+
+func updateRuns(t *testing.T, op string) {
+	t.Helper()
 	r := newRig(t)
 	r.stopOK = true
 	r.installActive(t, "containers", "host.read:containers", "container.read", "container.control", "container.deploy")
@@ -168,18 +175,18 @@ func TestContainersUpdateRunsAsAnOperation(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.o.enginePrograms = []string{r.state}
-	update := `{"v":1,"op":"containers.update","correlation_id":"` + testCID + `","grant":"` + testGrant + `","plugin":"containers","engine":"podman","container":"` + strings.Repeat("a", 64) + `"}`
+	update := `{"v":1,"op":"` + op + `","correlation_id":"` + testCID + `","grant":"` + testGrant + `","plugin":"containers","engine":"podman","container":"` + strings.Repeat("a", 64) + `"}`
 	if a := r.ask(t, strings.Replace(update, `"podman"`, `"docker"`, 1)); a.Code != codeBadRequest {
 		t.Errorf("docker: %+v", a)
 	}
 	r.onRun = func(r *rig) {
-		r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.update","class":"containers-deploy","code":"success","catalogue_version":27,"worker_version":"worker-27","refusal":"update_rolled_back"}`+"\n")
+		r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers-deploy","code":"success","catalogue_version":28,"worker_version":"worker-28","refusal":"update_rolled_back"}`+"\n")
 	}
 	if a := r.ask(t, update); a.Code != codeAccepted {
 		t.Fatalf("update: %+v", a)
 	}
 	a := r.ask(t, `{"v":1,"op":"op.status","correlation_id":"`+otherOpCID+`","operation":"`+testCID+`"}`)
-	if a.Operation == nil || !a.Operation.Done || a.Operation.Result != codeUpdateRolledBack || a.Operation.Name != opContainersUpdate {
+	if a.Operation == nil || !a.Operation.Done || a.Operation.Result != codeUpdateRolledBack || a.Operation.Name != op {
 		t.Fatalf("op.status: %+v %+v", a, a.Operation)
 	}
 }

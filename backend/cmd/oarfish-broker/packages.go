@@ -113,17 +113,19 @@ var packageRefusals = map[string][]code{
 
 // packagePhases are the steps of each operation in their order.
 var packagePhases = map[string][]string{
-	opTailscalePlan:    {"checking", "refreshing", "planning"},
-	opTailscaleInstall: {"checking", "refreshing", "planning", "installing", "verifying"},
-	opTailscaleRemove:  {"checking", "removing", "verifying"},
-	opTailscalePurge:   {"checking", "removing", "verifying"},
-	opEnginePlan:       {"checking", "refreshing", "planning"},
-	opEngineInstall:    {"checking", "refreshing", "planning", "installing", "verifying"},
-	opEngineRemove:     {"checking", "removing", "verifying"},
-	opMemorySwitch:     {"checking", "writing", "verifying"},
-	opContainersDeploy: {"checking", "downloading", "starting"},
-	opOwnCreate:        {"checking", "downloading", "starting"},
-	opContainersUpdate: {"checking", "downloading", "copying", "starting"},
+	opTailscalePlan:          {"checking", "refreshing", "planning"},
+	opTailscaleInstall:       {"checking", "refreshing", "planning", "installing", "verifying"},
+	opTailscaleRemove:        {"checking", "removing", "verifying"},
+	opTailscalePurge:         {"checking", "removing", "verifying"},
+	opEnginePlan:             {"checking", "refreshing", "planning"},
+	opEngineInstall:          {"checking", "refreshing", "planning", "installing", "verifying"},
+	opEngineRemove:           {"checking", "removing", "verifying"},
+	opMemorySwitch:           {"checking", "writing", "verifying"},
+	opContainersDeploy:       {"checking", "downloading", "starting"},
+	opOwnCreate:              {"checking", "downloading", "starting"},
+	opContainersUpdate:       {"checking", "downloading", "copying", "starting"},
+	opContainersUpdateBack:   {"checking", "starting"},
+	opContainersUpdateForget: {"checking", "removing"},
 }
 
 // planPackage and packagePlan are what tailscale.plan answers.

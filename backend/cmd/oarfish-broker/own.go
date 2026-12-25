@@ -73,7 +73,7 @@ func isOwnStream(op string) bool {
 
 // isDeployOp: the operations that download and start, followed by op.status.
 func isDeployOp(op string) bool {
-	return op == opContainersDeploy || op == opContainersUpdate || op == opOwnCreate
+	return op == opContainersDeploy || isUpdateOp(op) || op == opOwnCreate
 }
 
 // startOwn starts the worker with the socket and answers accepted; the service

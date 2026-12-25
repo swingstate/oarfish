@@ -37,7 +37,7 @@ type Containers interface {
 	ContainerUse(ctx context.Context, preflight, grant, cid string) brokerclient.Code
 	ContainerDeploy(ctx context.Context, choice brokerclient.Deploy, grant, cid string) brokerclient.Code
 	ContainerRemove(ctx context.Context, id, grant, cid string) brokerclient.Code
-	ContainerUpdate(ctx context.Context, id, grant, cid string) brokerclient.Code
+	ContainerUpdate(ctx context.Context, step, id, grant, cid string) brokerclient.Code
 }
 
 // The limits of a new app while there is no setting for them (ADR 0019 A1).
@@ -153,6 +153,7 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 
 var containerActions = map[string]audit.Action{"start": audit.ContainerStarted, "stop": audit.ContainerStopped, "restart": audit.ContainerRestarted,
 	"use": audit.HostUseConfirmed, "deploy": audit.ContainerDeployed, "remove": audit.ContainerRemoved, "update": audit.ContainerUpdated,
+	"update_back": audit.ContainerUpdateUndone, "update_forget": audit.ContainerPreviousDeleted,
 	"place": audit.ContainerPlaceSet, "limits": audit.ContainerLimitsSet}
 
 func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *auth.Session) {
@@ -181,6 +182,7 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	use := body.Step == "use"
 	valid := known && slices.Contains(brokerclient.ContainerEngines, body.Engine)
 	deploy := body.Step == "deploy"
+	updating := body.Step == "update" || body.Step == "update_back" || body.Step == "update_forget"
 	choice := brokerclient.Deploy{Template: body.Template, Port: body.Port, LogMB: defaultLogMB, MinFreeGB: defaultMinFreeGB,
 		Email: body.Email, Password: body.Password}
 	// Safebucket's page talks to its store directly: both are set up for the
@@ -211,7 +213,7 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 			validLimits(body.LogMB, body.MinFreeGB)
 	default:
 		valid = valid && body.Preflight == "" && brokerclient.ValidContainerID(body.Container)
-		if body.Step == "remove" || body.Step == "update" {
+		if body.Step == "remove" || updating {
 			valid = valid && body.Engine == host.RefPodman
 		}
 	}
@@ -238,7 +240,7 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		a.cfg.audit.Record(e)
 	}
 	needed := "container.control"
-	if deploy || placing || limiting || body.Step == "remove" || body.Step == "update" {
+	if deploy || placing || limiting || body.Step == "remove" || updating {
 		needed = "container.deploy"
 	}
 	grant, open := a.cfg.admin.Grant(s)
@@ -301,9 +303,9 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 			writeJSON(w, http.StatusOK, packageResponse{SchemaVersion: PluginsSchemaVersion, Code: string(code), Operation: cid})
 			return
 		}
-	case body.Step == "update":
-		if code = src.ContainerUpdate(ctx, body.Container, grant, cid); code == brokerclient.CodeAccepted {
-			go a.followDeploy(s.Username, body.ID, cid, audit.ContainerUpdated)
+	case updating:
+		if code = src.ContainerUpdate(ctx, body.Step, body.Container, grant, cid); code == brokerclient.CodeAccepted {
+			go a.followDeploy(s.Username, body.ID, cid, action)
 			writeJSON(w, http.StatusOK, packageResponse{SchemaVersion: PluginsSchemaVersion, Code: string(code), Operation: cid})
 			return
 		}
