@@ -329,7 +329,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   drvReload: 'Reload',
   drvReason_needs_component_set: 'Managing drives comes with the next update of the system parts of Oarfish.',
   drvReadError: 'The drives could not be read.',
-  drvCapacity: 'Capacity',
+  drvCapacity: 'Usable space',
   drvArraysCount: '{count} active',
   drvArraysNone: 'None',
   drvSmartAll: 'All healthy',

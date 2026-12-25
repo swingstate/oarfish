@@ -12,7 +12,6 @@
   import PageHeader from '../components/PageHeader.svelte';
   import { fetchDevice, formatMemory, type Device } from '../lib/device';
   import * as f from '../lib/format';
-  import type { HostInventory } from '../lib/host';
   import { fmt, has, msg, t } from '../lib/i18n';
   import { LiveSnapshot } from '../lib/live.svelte';
   import { cpuTemperature, memoryUsedPercent } from '../lib/metrics';
@@ -34,7 +33,6 @@
 
   let phase = $state<'loading' | 'error' | 'ready'>('loading');
   let device = $state<Device | null>(null);
-  let inventory = $state<HostInventory | null>(null);
   let processes = $state<Process[] | null>(null);
 
   async function load() {
@@ -74,7 +72,7 @@
   const label = (prefix: string, value: string) => msg(has(prefix + value) ? prefix + value : prefix + 'unknown');
 
   const subtitle = $derived(
-    device ? [s?.hostname, device.hardware.model?.replace(/ Rev [\d.]+$/, ''), osName(device)].filter(Boolean).join(' · ') : undefined,
+    device ? [device.hardware.model?.replace(/ Rev [\d.]+$/, ''), osName(device)].filter(Boolean).join(' · ') : undefined,
   );
 
   // Task N0: the installed memory comes from the board profile. Where it is
@@ -128,19 +126,11 @@
     ];
   }
 
-  // Container engines of the host inventory; a row only for an installed one.
-  const engines = $derived(
-    (inventory?.kinds.find((k) => k.kind === 'container_engine' && k.status === 'ok')?.facts ?? [])
-      .filter((x) => x.state !== 'absent' && x.state !== 'not_installed' && x.state !== 'not_loaded')
-      .map((x) => ({ label: x.ref.charAt(0).toUpperCase() + x.ref.slice(1), value: x.version ?? t.installed, mono: true, testid: 'engine-' + x.ref })),
-  );
-
   function systemItems(d: Device): KeyValueItem[] {
     return [
       { label: t.fieldOs, value: osName(d), placeholder: t.unknownValue },
       { label: t.fieldKernel, value: d.kernel.release, placeholder: t.unknownValue, mono: true },
       { label: t.fieldArch, value: d.hardware.arch },
-      ...engines,
       ...(s ? [{ label: t.sumUptime, value: f.formatUptime(s.uptime_seconds), placeholder: t.unknownValue, testid: 'uptime' }] : []),
     ];
   }
@@ -188,14 +178,6 @@
             alt={fmt('boardAlt', { name: device.hardware.model ?? device.profile.id })}
             data-testid="board-picture"
           />
-          {#if sup.limitations.length > 0}
-            <h4 class="overline">{t.limitationsHeading}</h4>
-            <ul class="limitations">
-              {#each sup.limitations as key (key)}
-                <li><Badge icon="info">{limitationText(device, key)}</Badge></li>
-              {/each}
-            </ul>
-          {/if}
         </section>
         <section class="part" aria-labelledby="hardware-heading">
           <h3 class="overline" id="hardware-heading">{t.hardwareHeading}</h3>
@@ -204,6 +186,14 @@
         <section class="part" aria-labelledby="os-heading">
           <h3 class="overline" id="os-heading">{t.osHeading}</h3>
           <KeyValueList lined items={systemItems(device)} />
+          {#if sup.limitations.length > 0}
+            <h4 class="overline">{t.limitationsHeading}</h4>
+            <ul class="limitations">
+              {#each sup.limitations as key (key)}
+                <li><Badge icon="info">{limitationText(device, key)}</Badge></li>
+              {/each}
+            </ul>
+          {/if}
         </section>
       </div>
     </Card>
@@ -313,7 +303,6 @@
       capabilities={device.capabilities}
       matchedBy={device.profile.matched_by}
       facts={detected(device)}
-      onInventory={(inv) => (inventory = inv)}
     />
     <PluginParts point="section" page="device" />
   </div>
@@ -330,7 +319,14 @@
 
   @media (min-width: 64rem) {
     .cols {
-      grid-template-columns: 14rem minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-columns: 14.5rem minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+
+  /* Room for a longer profile name and its badge in one line. */
+  @media (min-width: 80rem) {
+    .cols {
+      grid-template-columns: fit-content(18.5rem) minmax(0, 1fr) minmax(0, 1fr);
     }
   }
 
@@ -358,10 +354,9 @@
   /* The drawing has no background of its own, so it stands on the card in both themes. */
   .board {
     display: block;
-    justify-self: center;
     width: 100%;
-    max-width: 14rem;
-    max-height: 9rem;
+    max-width: 12.6rem;
+    max-height: 8.1rem;
     object-fit: contain;
   }
 
@@ -470,7 +465,7 @@
 
   th:first-child,
   td:first-child {
-    width: 46%;
+    width: 38%;
     text-align: start;
   }
 

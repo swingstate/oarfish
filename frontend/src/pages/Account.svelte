@@ -265,8 +265,12 @@
 
   .who,
   .rename {
-    flex: 1;
+    flex: 1 1 12rem;
     min-width: 0;
+  }
+
+  .profile > button {
+    margin-inline-start: auto;
   }
 
   .rename {
@@ -281,6 +285,8 @@
   }
 
   .column {
+    /* The rows follow the width of the card, not of the window. */
+    container-type: inline-size;
     display: grid;
     gap: var(--space-3);
     min-width: 0;
@@ -341,19 +347,17 @@
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .line {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
   }
 
-  @media (max-width: 40rem) {
-    .line .key {
-      grid-column: 1 / -1;
-    }
-
+  @container (max-width: 32rem) {
     .line {
+      grid-template-columns: minmax(0, 1fr) auto;
       row-gap: 0;
       padding: var(--space-1) 0;
+    }
+
+    .line .key {
+      grid-column: 1 / -1;
     }
   }
 </style>
