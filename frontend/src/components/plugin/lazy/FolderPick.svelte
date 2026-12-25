@@ -1,0 +1,106 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { withAdmin } from '../../../lib/admin.svelte';
+  import { t } from '../../../lib/i18n';
+  import { listFolders } from '../../../lib/ownContainer';
+
+  // Chooses a folder of a drive for an own container (ADR 0023 D1a): from a
+  // list, never typed. The drive itself cannot be chosen.
+  interface Props {
+    drive: string;
+    path: string;
+    errorText: (code: string) => string;
+    onpick: (drive: string, path: string) => void;
+  }
+  let { drive, path, errorText, onpick }: Props = $props();
+
+  let names = $state<string[] | null>(null);
+  let error = $state<string | null>(null);
+  let alive = true;
+  onMount(() => {
+    void open(drive, path);
+    return () => (alive = false);
+  });
+
+  async function open(d: string, p: string): Promise<void> {
+    names = null;
+    error = null;
+    const r = await withAdmin(
+      () => listFolders(d, p),
+      (x) => !x.ok && x.code === 'admin_required',
+    );
+    if (!alive) return;
+    onpick(d, p);
+    if (r === null) names = [];
+    else if (r.ok) names = r.value;
+    else {
+      names = [];
+      error = errorText(r.code);
+    }
+  }
+  const up = (): Promise<void> => (path === '' ? open('', '') : open(drive, path.split('/').slice(0, -1).join('/')));
+</script>
+
+<div class="pick" data-testid="own-pick">
+  <div class="at">
+    <span class="path">{drive === '' ? t.ownPickDrive : [drive, ...(path ? path.split('/') : [])].join(' / ')}</span>
+    {#if drive !== ''}<button type="button" onclick={() => void up()} data-testid="own-pick-up">{t.appsBack}</button>{/if}
+  </div>
+  {#if names === null}
+    <p class="help">{t.ownPickLoading}</p>
+  {:else if error}
+    <p class="help" role="alert">{error}</p>
+  {:else if names.length === 0}
+    <p class="help">{drive === '' ? t.ownPickNoDrive : t.ownPickEmpty}</p>
+  {:else}
+    <ul>
+      {#each names as name (name)}
+        <li><button type="button" onclick={() => void (drive === '' ? open(name, '') : open(drive, path === '' ? name : `${path}/${name}`))}>{name}</button></li>
+      {/each}
+    </ul>
+  {/if}
+</div>
+
+<style>
+  .pick {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    background: var(--color-surface-muted);
+    border-radius: var(--radius-md);
+  }
+
+  .at {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .path {
+    min-width: 0;
+    font-weight: var(--weight-medium);
+    overflow-wrap: anywhere;
+  }
+
+  ul {
+    display: grid;
+    gap: var(--space-1);
+    max-height: 10rem;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+  }
+
+  li button {
+    width: 100%;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
+  .help {
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+</style>

@@ -2336,6 +2336,77 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsPhaseCopying` | Einstellungen kopieren … | Copying settings … |
 | `hostErr.update_rolled_back` | {object} wurde nicht aktualisiert. Die alte Version läuft wieder. | {object} was not updated. The old version runs again. |
 | `hostErr.update_failed` | {object} läuft nicht. Die Kopie der Einstellungen ist aufgehoben. | {object} is not running. The copy of its settings is kept. |
+| `ownTitle` | Eigener Container | Own container |
+| `ownAbout` | Ein Image Ihrer Wahl, zum Beispiel von Docker Hub. | An image of your choice, for example from Docker Hub. |
+| `ownStepImage` | Image wählen | Choose image |
+| `ownImageHelp` | Zum Beispiel nginx oder ghcr.io/name/image:tag. | For example nginx or ghcr.io/name/image:tag. |
+| `ownNameHelp` | Kleinbuchstaben, Ziffern und Bindestriche. | Lowercase letters, digits and hyphens. |
+| `ownUnchecked` | Oarfish hat dieses Image nicht geprüft. Nehmen Sie nur Images, deren Quelle Sie vertrauen. | Oarfish has not checked this image. Only use images from a source you trust. |
+| `ownMark` | Nicht geprüft | Not checked |
+| `ownPorts` | Ports | Ports |
+| `ownPortsHelp` | Auf der Hardware ab 1024. Den Port im Container nennt die Anleitung des Images. | On the hardware from 1024 up. The instructions of the image name the port in the container. |
+| `ownPortHost` | Hardware | Hardware |
+| `ownPortInside` | Container | Container |
+| `ownPortKind` | Art | Type |
+| `ownPortUdp` | Port (UDP) | Port (UDP) |
+| `ownPortsWrong` | Ein Port fehlt, ist doppelt oder nicht erlaubt. 8484 gehört Oarfish. | A port is missing, used twice or not allowed. 8484 belongs to Oarfish. |
+| `ownPortAdd` | Port hinzufügen | Add port |
+| `ownFolders` | Ordner | Folders |
+| `ownFoldersHelp` | Was der Container in einem Ordner ablegt, bleibt bei Updates erhalten. | What the container stores in a folder is kept when it is updated. |
+| `ownFolderInside` | Pfad im Container | Path in the container |
+| `ownFolderNew` | Neuer Ordner | New folder |
+| `ownFolderExisting` | Vorhandener Ordner | Existing folder |
+| `ownFolderWrite` | Darf ändern und löschen | May change and delete |
+| `ownFolderWriteWarn` | Dieses ungeprüfte Image kann alle Dateien in diesem Ordner ändern und löschen. | This unchecked image can change and delete all files in this folder. |
+| `ownFolderOwnAt` | Eigener Ordner ({place}) | Own folder ({place}) |
+| `ownReads` | nur lesen | read only |
+| `ownWrites` | ändern und löschen | change and delete |
+| `ownPickDrive` | Laufwerk wählen | Choose a drive |
+| `ownPickLoading` | Ordner werden gelesen … | Reading folders … |
+| `ownPickNoDrive` | Kein Laufwerk eingerichtet. | No drive is set up. |
+| `ownPickEmpty` | Keine weiteren Ordner. | No more folders. |
+| `ownMore` | Weitere Einstellungen | More settings |
+| `ownVariables` | Variablen | Variables |
+| `ownVariableAdd` | Variable hinzufügen | Add variable |
+| `ownVariablesWrong` | Ein Name fehlt, ist doppelt oder enthält ein nicht erlaubtes Zeichen. | A name is missing, used twice or has a character that is not allowed. |
+| `ownValue` | Wert | Value |
+| `ownArguments` | Argumente | Arguments |
+| `ownArgumentsHelp` | Für das Programm im Container, je Feld eines. | For the program in the container, one per field. |
+| `ownArgumentAdd` | Argument hinzufügen | Add argument |
+| `ownBoot` | Nach einem Neustart der Hardware wieder starten | Start again after a restart of the hardware |
+| `ownYes` | Ja | Yes |
+| `ownNo` | Nein | No |
+| `ownArch` | Architektur | Architecture |
+| `ownDigest` | Prüfsumme | Checksum |
+| `ownNetwork` | Im Heimnetz erreichbar, unverschlüsselt. Ob die App eine Anmeldung hat, prüft Oarfish nicht. | Reachable in the home network, not encrypted. Oarfish does not check whether the app has a sign-in. |
+| `ownChecking` | Wird bei der Registry geprüft … | Checking with the registry … |
+| `ownExists` | Einen Container mit diesem Namen gibt es schon. | A container with this name already exists. |
+| `ownImageWrong` | Das ist kein gültiger Name eines Images. | This is not a valid name of an image. |
+| `ownRefused` | Das lässt Oarfish nicht zu. Prüfen Sie Ihre Eingaben. | Oarfish does not allow this. Check your entries. |
+| `ownUpdateText` | Gibt es eine neue Version, wird {name} kurz angehalten. Eigene Ordner werden vorher kopiert, vorhandene Ordner nicht. Startet die neue Version nicht, läuft wieder die alte. | If there is a new version, {name} stops for a moment. Own folders are copied first, existing folders are not. If the new version does not start, the old one runs again. |
+| `ownCurrent` | {name}: Es gibt keine neuere Version. | {name}: There is no newer version. |
+| `ownConfirmRemove` | {name} entfernen? Die Ordner bleiben auf der Hardware. Was sonst im Container gespeichert ist, geht verloren. | Remove {name}? The folders stay on the hardware. Anything else stored in the container is lost. |
+| `regTitle` | Registry-Anmeldungen | Registry sign-ins |
+| `regSub` | Für private Images und mehr Downloads bei Docker Hub | For private images and more downloads from Docker Hub |
+| `regAdd` | Anmeldung hinzufügen | Add sign-in |
+| `regRegistry` | Registry | Registry |
+| `regRegistryHelp` | Für Docker Hub: docker.io | For Docker Hub: docker.io |
+| `regToken` | Zugangstoken | Access token |
+| `regTokenHelp` | Nehmen Sie ein Token, das nur lesen darf, nicht Ihr Passwort. Bei Docker Hub unter Account settings, Personal access tokens. | Use a token that may only read, not your password. On Docker Hub under Account settings, Personal access tokens. |
+| `regSave` | Prüfen und speichern | Check and save |
+| `regConfirmRemove` | Anmeldung bei {name} entfernen? Das Token bleibt bei der Registry gültig, bis Sie es dort löschen. | Remove the sign-in at {name}? The token stays valid at the registry until you delete it there. |
+| `hostErr.image_rate_limited` | Die Registry lässt gerade keine weiteren Downloads zu. Versuchen Sie es später oder melden Sie sich dort an. | The registry allows no more downloads right now. Try again later or sign in there. |
+| `hostErr.image_auth_required` | Die Registry verlangt eine Anmeldung. Tragen Sie sie in den Einstellungen der Apps ein. | The registry asks for a sign-in. Add it in the settings of the apps. |
+| `hostErr.image_login_failed` | Die Registry hat Benutzer oder Token nicht angenommen. | The registry did not accept the user or the token. |
+| `hostErr.image_not_found` | Das Image gibt es dort nicht, oder es ist privat. | The image does not exist there, or it is private. |
+| `hostErr.image_arch_mismatch` | Dieses Image gibt es nicht für diese Hardware. | This image does not exist for this hardware. |
+| `hostErr.registry_unreachable` | Die Registry ist nicht erreichbar. | The registry cannot be reached. |
+| `hostErr.registry_tls` | Das Zertifikat der Registry ist ungültig. Prüfen Sie auch die Uhrzeit der Hardware. | The certificate of the registry is not valid. Also check the time of the hardware. |
+| `hostErr.registry_limit` | Mehr als acht Anmeldungen gehen nicht. | More than eight sign-ins are not possible. |
+| `hostErr.registry_unknown` | Diese Anmeldung gibt es nicht mehr. | This sign-in no longer exists. |
+| `hostErr.plan_unknown` | Die Übersicht ist abgelaufen. Legen Sie den Container noch einmal an. | The overview has expired. Create the container once more. |
+| `hostErr.folder_not_readable` | Der Container darf einen gewählten Ordner nicht lesen. | The container may not read a chosen folder. |
+| `hostErr.folder_not_writable` | Der Container darf in einen gewählten Ordner nicht schreiben. | The container may not write to a chosen folder. |
 | `appsOpen` | Öffnen | Open |
 | `appsRemove` | Entfernen | Remove |
 | `appsConfirmRemove` | {name} entfernen? Was in der App selbst gespeichert ist, geht verloren. | Remove {name}? What is stored inside the app is lost. |

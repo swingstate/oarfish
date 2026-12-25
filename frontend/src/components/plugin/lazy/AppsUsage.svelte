@@ -88,7 +88,7 @@
   const level = (value: number | null) => (value === null || value < 80 ? 'ok' : value < 95 ? 'relevant' : 'critical');
   const bytes = (v: number | null): string => formatBytes(v) ?? '–';
   const diskText = (v: number | null): string => (v === null && measuring && rows.length > 0 ? t.appsMeasuring : bytes(v));
-  const nameOf = (row: Container): string => row.name || row.id.slice(0, 12);
+  const nameOf = (row: Container): string => row.own ?? (row.name || row.id.slice(0, 12));
 </script>
 
 {#snippet meter(name: string, what: string, value: number | null)}

@@ -10,11 +10,14 @@
   import AppLimits from './AppLimits.svelte';
   import AppDetails from './AppDetails.svelte';
   import AppsUsage from './AppsUsage.svelte';
+  import OwnContainer from './OwnContainer.svelte';
+  import RegistryCard from './RegistryCard.svelte';
   import { checkAppList, type AppListResult } from '../../../lib/appList';
   import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { appTemplate, appTemplates, knownTemplate, type TemplateId } from '../../../lib/appTemplates';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, has, t } from '../../../lib/i18n';
+  import { createOwn, type OwnPlan } from '../../../lib/ownContainer';
   import {
     chooseAppPlace,
     deployApp,
@@ -57,11 +60,14 @@
   let error = $state<string | null>(null);
   let loadError = $state<string | null>(null);
   // The wizard of a new app, the running setup and the app to remove.
-  let adding = $state(false);
+  let adding = $state<'app' | 'own' | null>(null);
   let phase = $state<string | null>(null);
   let removing = $state<Container | null>(null);
   // The app to update.
   let updating = $state<Container | null>(null);
+  // The search for a newer image of an own container found none.
+  let current = $state(false);
+  let ownUpdate = false;
   // The choice of the place for app data is open again.
   let changing = $state(false);
   let alive = true;
@@ -117,10 +123,12 @@
   );
 
   // The app that is being set up, for the sentence of an error.
-  let chosen = $state<TemplateId>('excalidraw');
+  let subject = $state('');
+  const nameOf = (row: Container): string => row.own ?? (row.name || row.id.slice(0, 12));
   const canAdd = $derived(engines.some((e) => e.engine === 'podman' && e.usable && !e.code));
   const missing = $derived((Object.keys(appTemplates) as TemplateId[]).filter((id) => !rows.some((r) => r.row.template === id)));
-  const choosePlace = $derived(!!list?.deploy && canAdd && (list.place === null || changing));
+  const mayAdd = $derived(canAdd && ((!!list?.deploy && missing.length > 0) || !!list?.create));
+  const choosePlace = $derived((!!list?.deploy || !!list?.create) && canAdd && (list.place === null || changing));
   // The first port of the accepted ones that no listed app uses.
   const freePort = $derived(Array.from({ length: 20 }, (_, i) => 8080 + i).find((p) => !rows.some((r) => r.row.port === p)) ?? 8080);
   // The app speaks plain HTTP on its own port of this hardware.
@@ -141,8 +149,12 @@
   function deployError(code: string): string {
     if (code === 'host_port_in_use') return t.appsPortInUse;
     if (code === 'already_in_state') return t.appsExists;
-    return has('hostErr.' + code) ? fmt('hostErr.' + code, { object: appTemplate(chosen).name }) : general(code);
+    return has('hostErr.' + code) ? fmt('hostErr.' + code, { object: subject }) : general(code);
   }
+
+  // A sentence for the wizard of an own container and the sign-ins.
+  const ownError = (code: string): string =>
+    code === 'already_in_state' ? t.ownExists : code === 'image_name_invalid' ? t.ownImageWrong : code === 'invalid_request' ? t.ownRefused : code === 'host_port_in_use' ? t.appsPortInUse : has('hostErr.' + code) ? fmt('hostErr.' + code, { object: t.appsImageHeading }) : general(code);
 
   async function savePlace(place: string): Promise<void> {
     busy = true;
@@ -172,7 +184,7 @@
   }
 
   async function add(template: TemplateId, port: number, account?: { email: string; password: string }): Promise<void> {
-    chosen = template;
+    subject = appTemplate(template).name;
     busy = true;
     error = null;
     const r = await withAdmin(
@@ -180,7 +192,7 @@
       (x) => !x.ok && x.code === 'admin_required',
     );
     busy = false;
-    adding = false;
+    adding = null;
     if (r === null || !alive) return;
     if (!r.ok) {
       error = deployError(r.code);
@@ -193,18 +205,40 @@
   async function update(): Promise<void> {
     if (!updating) return;
     const row = updating;
-    chosen = row.template as TemplateId;
+    const known = knownTemplate(row.template);
+    subject = known ? appTemplate(known).name : nameOf(row);
     busy = true;
     error = null;
+    current = false;
     const r = await withAdmin(
       () => updateApp(plugin.id, row.id),
       (x) => !x.ok && x.code === 'admin_required',
     );
     busy = false;
     updating = null;
+    ownUpdate = !!row.own;
     if (r === null || !alive) return;
     if (!r.ok) {
       error = deployError(r.code);
+      return;
+    }
+    phase = t.appsPhaseChecking;
+    schedule(r.value);
+  }
+
+  async function create(plan: OwnPlan, name: string): Promise<void> {
+    subject = name;
+    busy = true;
+    error = null;
+    const r = await withAdmin(
+      () => createOwn(plan.id),
+      (x) => !x.ok && x.code === 'admin_required',
+    );
+    busy = false;
+    if (r === null || !alive) return;
+    adding = null;
+    if (!r.ok) {
+      error = ownError(r.code);
       return;
     }
     phase = t.appsPhaseChecking;
@@ -226,6 +260,8 @@
     } else if (!r.value.done) {
       phase = t[phaseKeys[r.value.phase ?? ''] ?? 'appsPhaseChecking'];
       return schedule(operation);
+    } else if (r.value.result === 'already_in_state' && ownUpdate) {
+      current = true;
     } else if (r.value.result !== 'success') {
       error = deployError(r.value.result ?? 'internal');
     }
@@ -298,8 +334,8 @@
           </div>
         {/if}
         <input type="search" bind:value={filter} placeholder={t.appsFilter} aria-label={t.appsFilter} />
-        {#if list?.deploy && canAdd && list.place !== null && missing.length > 0}
-          <button type="button" class="primary" disabled={busy || phase !== null} onclick={() => (adding = true)} data-testid="apps-add">{t.appsAdd}</button>
+        {#if mayAdd && list?.place !== null}
+          <button type="button" class="primary" disabled={busy || phase !== null} onclick={() => (adding = list?.deploy ? 'app' : 'own')} data-testid="apps-add">{t.appsAdd}</button>
         {/if}
       </div>
     {/if}
@@ -348,12 +384,13 @@
         <ul>
           {#each shown as { engine, row } (engine + row.id)}
             <li data-testid="cnt-row">
-              <span class="avatar" aria-hidden="true">{(row.name || row.id).slice(0, 1).toUpperCase()}</span>
+              <span class="avatar" aria-hidden="true">{nameOf(row).slice(0, 1).toUpperCase()}</span>
               <span class="what">
-                <span class="name">{row.name || row.id.slice(0, 12)}</span>
+                <span class="name">{nameOf(row)}</span>
                 <span class="secondary image">{row.image}</span>
               </span>
               <Badge tone="information">{engineName(engine)}</Badge>
+              {#if row.own}<Badge tone="warning">{t.ownMark}</Badge>{/if}
               <Badge tone={row.state === 'running' ? 'success' : 'warning'}>{stateText(row.state)}</Badge>
               {#if row.port && row.state === 'running'}
                 <a href={appAddress(row.port, row.template)} target="_blank" rel="noopener noreferrer" data-testid="apps-open">{t.appsOpen}</a>
@@ -364,8 +401,8 @@
                   {#each stepsFor(row.state) as step (step)}
                     <button type="button" disabled={busy} onclick={() => (asked = { engine, row, step })} data-testid="cnt-{step}">{t[stepKeys[step]]}</button>
                   {/each}
-                  {#if row.template && list?.deploy}
-                    {#if row.update}
+                  {#if (row.template && list?.deploy) || (row.own && list?.create)}
+                    {#if row.update || row.own}
                       <button type="button" disabled={busy || phase !== null} onclick={() => (updating = row)} data-testid="apps-update">{t.appsUpdate}</button>
                     {/if}
                     <button type="button" disabled={busy} onclick={() => (removing = row)} data-testid="apps-remove">{t.appsRemove}</button>
@@ -400,12 +437,18 @@
       </ActionRow>
     </Card>
   {/if}
+  {#if list?.registries && tab === 'settings'}
+    <RegistryCard errorText={ownError} />
+  {/if}
   {#if settings}
     <Card id="apps-engine" title={t.appsEngine} sub={t.appsEngineSub}>
       {@render settings()}
     </Card>
   {/if}
 </div>
+{#if current}
+  <Notice tone="information" role="status"><p>{fmt('ownCurrent', { name: subject })}</p></Notice>
+{/if}
 {#if loadError}
   <Notice tone="critical" role="alert"><p>{loadError}</p></Notice>
 {/if}
@@ -415,7 +458,7 @@
 
 {#if updating}
   <Dialog id="apps-update-{plugin.id}" title={t.appsUpdate} {busy} onclose={() => (updating = null)}>
-    <p>{fmt('appsUpdateText', { name: updating.name })}</p>
+    <p>{fmt(updating.own ? 'ownUpdateText' : 'appsUpdateText', { name: nameOf(updating) })}</p>
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void update()} data-testid="apps-update-confirm">{t.appsUpdate}</button>
       <button type="button" disabled={busy} onclick={() => (updating = null)}>{t.plgCancel}</button>
@@ -434,7 +477,7 @@
   </Dialog>
 {/if}
 
-{#if adding}
+{#if adding === 'app'}
   <AddApp
     id="apps-add-{plugin.id}"
     choices={missing}
@@ -443,7 +486,21 @@
     {busy}
     address={appAddress}
     onadd={(template, port, account) => void add(template, port, account)}
-    onclose={() => (adding = false)}
+    onown={list?.create ? () => (adding = 'own') : undefined}
+    onclose={() => (adding = null)}
+  />
+{:else if adding === 'own'}
+  <OwnContainer
+    id="apps-own-{plugin.id}"
+    port={freePort}
+    place={list?.place ?? ''}
+    placeName={list?.place || t.appsPlaceSystem}
+    {busy}
+    address={appAddress}
+    errorText={ownError}
+    oncreate={(plan, name) => void create(plan, name)}
+    onback={list?.deploy ? () => (adding = 'app') : undefined}
+    onclose={() => (adding = null)}
   />
 {/if}
 
@@ -454,7 +511,7 @@
 {#if removing}
   <Dialog id="apps-remove-{plugin.id}" title={t.appsRemove} {busy} onclose={() => (removing = null)}>
     {@const id = knownTemplate(removing.template)}
-    <p>{fmt(id && appTemplate(id).data ? 'appsConfirmRemoveKept' : 'appsConfirmRemove', { name: id ? appTemplate(id).name : removing.name })}</p>
+    <p>{fmt(removing.own ? 'ownConfirmRemove' : id && appTemplate(id).data ? 'appsConfirmRemoveKept' : 'appsConfirmRemove', { name: id ? appTemplate(id).name : nameOf(removing) })}</p>
     {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void remove()} data-testid="apps-remove-confirm">{t.appsRemove}</button>
@@ -465,7 +522,7 @@
 
 {#if asked}
   <Dialog id="cnt-confirm-{plugin.id}" title={t[stepKeys[asked.step]]} {busy} onclose={() => (asked = null)}>
-    <p>{fmt(confirmKeys[asked.step], { name: asked.row.name || asked.row.id.slice(0, 12) })}</p>
+    <p>{fmt(confirmKeys[asked.step], { name: nameOf(asked.row) })}</p>
     {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void run()} data-testid="cnt-confirm">{t[stepKeys[asked.step]]}</button>

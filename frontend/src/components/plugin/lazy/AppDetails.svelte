@@ -58,7 +58,7 @@
   );
 </script>
 
-<Dialog {id} title={app?.name ?? (row.name || row.id.slice(0, 12))} {onclose} medium>
+<Dialog {id} title={app?.name ?? row.own ?? (row.name || row.id.slice(0, 12))} {onclose} medium>
   {#if about.length > 0}<KeyValueList lined items={about} />{/if}
   <h3 class="overline">{t.appsImageHeading}</h3>
   <KeyValueList lined items={images} />

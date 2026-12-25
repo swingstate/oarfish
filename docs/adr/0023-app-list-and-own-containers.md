@@ -288,4 +288,6 @@ Differences from section B: the record holds the choices and the two digests, no
 
 **Correction to B1.** The service did not know the operation `containers.update` and its two failure codes, so following an update would have ended as an internal error. Corrected together with this part.
 
-Checked with tests and, for the engine's behaviour only, on both test cards (index with a sign-in file, literal values of an env file, listening ports in `/proc`). Not built yet: the page. Not tested yet: this part through the real broker on hardware.
+Checked with tests and, for the engine's behaviour only, on both test cards (index with a sign-in file, literal values of an env file, listening ports in `/proc`). **Page.** "Eigener Container" is the last choice of "App hinzufügen" and has the same three steps: the image, what it gets, the plan as an overview. A folder that exists is chosen from a list. The list of apps marks the container "Nicht geprüft"; "Aktualisieren" looks for a new version of its tag. The settings tab has the card "Registry-Anmeldungen".
+
+Not tested yet: this part through the real broker on hardware.
