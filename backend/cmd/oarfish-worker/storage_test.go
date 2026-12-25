@@ -1007,7 +1007,7 @@ func TestStorageArrayFormatAndCheck(t *testing.T) {
 	if c := f.look(nil).Arrays[0].Check; c == nil || *c != (arrayCheck{At: 1798200000, Done: true, Errors: 128}) {
 		t.Errorf("done: %+v", c)
 	}
-	f.journal = "1798200000.1 host kernel: md: md64: data-check interrupted.\n"
+	f.journal = "1798200000.1 host kernel: md: md64: check interrupted.\n"
 	if c := f.look(nil).Arrays[0].Check; c == nil || c.Done {
 		t.Errorf("interrupted: %+v", c)
 	}

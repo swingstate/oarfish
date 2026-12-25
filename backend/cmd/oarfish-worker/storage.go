@@ -892,7 +892,7 @@ func (h storageHost) lastCheck(name string) *arrayCheck {
 	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()
 	out, exit, err := h.run(ctx, journalTool, []string{"--dmesg", "--boot", "--quiet", "--no-pager", "--output=short-unix",
-		"--lines=1", "--grep=md: " + name + ": data-check (done|interrupted)"}, "")
+		"--lines=1", "--grep=md: " + name + ": (data-)?check (done|interrupted)"}, "")
 	if err != nil || exit != 0 {
 		return nil
 	}
@@ -903,5 +903,5 @@ func (h storageHost) lastCheck(name string) *arrayCheck {
 	if err != nil || at <= 0 {
 		return nil
 	}
-	return &arrayCheck{At: at, Done: strings.HasSuffix(line, "data-check done."), Errors: h.number(md + "mismatch_cnt")}
+	return &arrayCheck{At: at, Done: strings.HasSuffix(line, "check done."), Errors: h.number(md + "mismatch_cnt")}
 }
