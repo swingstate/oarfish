@@ -3,6 +3,7 @@
   import Badge from '../../Badge.svelte';
   import Notice from '../../Notice.svelte';
   import Dialog from '../../Dialog.svelte';
+  import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, has, t } from '../../../lib/i18n';
   import {
@@ -218,7 +219,7 @@
     {#if version}
       <p class="secondary">{fmt('ctlInstalled', { object: name, version })}</p>
     {/if}
-    <p class="secondary">{t.plgDialogAdmin}</p>
+    {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void run(action)} data-testid="ctl-confirm">{fmt(buttonKeys[action] + 'Confirm')}</button>
       <button type="button" disabled={busy} onclick={() => (asking = null)}>{t.plgCancel}</button>

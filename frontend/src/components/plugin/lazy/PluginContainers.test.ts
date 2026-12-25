@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, expect, test, vi } from 'vitest';
+import { adoptAdmin } from '../../../lib/adminState.svelte';
 import PluginContainers from './PluginContainers.svelte';
 import type { PluginEntry } from '../../../lib/plugins.svelte';
 
@@ -8,6 +9,7 @@ vi.mock('../../../lib/admin.svelte', () => ({ withAdmin: (run: () => Promise<unk
 
 afterEach(() => {
   cleanup();
+  adoptAdmin(null);
   vi.unstubAllGlobals();
 });
 
@@ -58,6 +60,7 @@ test('counts the apps of both engines and filters them', async () => {
 });
 
 test('adds an app and follows it to its end', async () => {
+  adoptAdmin({ open: true, remaining_seconds: 900 });
   const sent: unknown[] = [];
   const engines = [{ engine: 'podman', usable: true, rows: [] as unknown[], more: false }];
   vi.stubGlobal(
@@ -76,6 +79,18 @@ test('adds an app and follows it to its end', async () => {
   );
   render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry, pollMs: 1 });
   await fireEvent.click(await screen.findByTestId('apps-add'));
+  // Choose, set up, review: nothing is sent before the last button.
+  expect(screen.getByTestId('apps-about').textContent).toContain('Excalidraw');
+  await fireEvent.click(screen.getByTestId('apps-next'));
+  await fireEvent.input(screen.getByTestId('apps-port'), { target: { value: '9000' } });
+  expect((screen.getByTestId('apps-next') as HTMLButtonElement).disabled).toBe(true);
+  await fireEvent.input(screen.getByTestId('apps-port'), { target: { value: '8080' } });
+  await fireEvent.click(screen.getByTestId('apps-next'));
+  const review = screen.getByTestId('apps-review').textContent;
+  for (const part of [':8080/', 'excalidraw/excalidraw', 'Docker Hub (docker.io)', '128 MiB']) expect(review).toContain(part);
+  // The mode is open: no hint that it is needed.
+  expect(screen.queryByTestId('apps-needs-admin')).toBeNull();
+  expect(sent).toEqual([]);
   await fireEvent.click(screen.getByTestId('apps-add-confirm'));
   expect((await screen.findByTestId('apps-open')).getAttribute('href')).toContain(':8080/');
   expect(sent).toEqual([{ id: 'containers', engine: 'podman', step: 'deploy', template: 'excalidraw', port: 8080 }]);

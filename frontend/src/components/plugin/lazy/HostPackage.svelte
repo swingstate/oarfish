@@ -3,6 +3,7 @@
   import Notice from '../../Notice.svelte';
   import Dialog from '../../Dialog.svelte';
   import KeyValueList from '../../KeyValueList.svelte';
+  import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, has, t } from '../../../lib/i18n';
   import {
@@ -226,7 +227,7 @@
 {#if planned}
   <Dialog id="pkg-install-{plugin.id}" title={fmt('pkgInstallTitle', { object: name })} {busy} onclose={() => (planned = null)}>
     <KeyValueList lined aligned items={planItems} />
-    <p class="secondary">{t.plgDialogAdmin}</p>
+    {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void start('install', planned?.id ?? '')} data-testid="pkg-install-confirm">{t.pkgInstallConfirm}</button>
       <button type="button" disabled={busy} onclick={() => (planned = null)}>{t.plgCancel}</button>
@@ -238,7 +239,7 @@
   <Dialog id="pkg-memory-{plugin.id}" title={t.pkgMemoryTitle} {busy} onclose={() => (switching = false)}>
     <p>{t.pkgMemoryText}</p>
     <p>{t.pkgMemoryRestart}</p>
-    <p class="secondary">{t.plgDialogAdmin}</p>
+    {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void start('memory')} data-testid="pkg-memory-confirm">{t.pkgMemoryConfirm}</button>
       <button type="button" disabled={busy} onclick={() => (switching = false)}>{t.plgCancel}</button>
@@ -262,7 +263,7 @@
     {#if signOutError}
       <Notice tone="critical" role="alert"><p>{signOutError}</p></Notice>
     {/if}
-    <p class="secondary">{t.plgDialogAdmin}</p>
+    {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void start(purging ? 'purge' : 'remove')} data-testid="pkg-remove-confirm">{purging ? t.pkgPurgeConfirm : t.pkgRemoveConfirm}</button>
       <button type="button" disabled={busy} onclick={() => (removing = false)}>{t.plgCancel}</button>

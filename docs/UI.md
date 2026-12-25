@@ -2188,6 +2188,25 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsPort` | Port | Port |
 | `appsOpenNetwork` | Im Heimnetz ohne Anmeldung erreichbar. | Reachable in the home network without a sign-in. |
 | `appsAddConfirm` | Hinzufügen | Add |
+| `appsSteps` | Schritte | Steps |
+| `appsStepChoose` | App wählen | Choose app |
+| `appsStepSetup` | Einrichten | Set up |
+| `appsStepReview` | Übersicht | Review |
+| `appsNext` | Weiter | Next |
+| `appsBack` | Zurück | Back |
+| `appsApp` | App | App |
+| `appsPortRule` | Von 8080 bis 8099. Vorgeschlagen ist der erste freie. | From 8080 to 8099. The first free one is suggested. |
+| `appsEmailHelp` | Damit melden Sie sich in der App an. | You sign in to the app with it. |
+| `appsAddress` | Adresse | Address |
+| `appsMorePorts` | Weitere Ports | Further ports |
+| `appsData` | Daten | Data |
+| `appsDataNone` | Speichert nichts auf der Hardware | Stores nothing on the hardware |
+| `appsMemory` | Arbeitsspeicher | Memory |
+| `appsMemoryMost` | höchstens {n} MiB | {n} MiB at most |
+| `appsImageHeading` | Image | Image |
+| `appsImage` | Name | Name |
+| `appsSource` | Quelle | Source |
+| `appsImagePinned` | Oarfish lädt einen fest vorgegebenen Stand und prüft ihn über seine Prüfsumme. | Oarfish downloads one fixed version and checks it by its checksum. |
 | `appsPhaseChecking` | Prüfen … | Checking … |
 | `appsPhaseDownloading` | Herunterladen … | Downloading … |
 | `appsPhaseStarting` | Starten … | Starting … |
