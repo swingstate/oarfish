@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "list_number": 1,
+  "apps": [
+    {
+      "id": "excalidraw",
+      "name": "Excalidraw",
+      "summary": {
+        "de": "Skizzen und Zeichnungen im Browser.",
+        "en": "Sketches and drawings in the browser."
+      },
+      "website": "https://excalidraw.com",
+      "licence": "MIT",
+      "version": "2026-12",
+      "image": "docker.io/excalidraw/excalidraw@sha256:f7ee194addd607bf831d2af0f0a34463dd4225e426cf35199ef0b12a803398e9",
+      "port": 80,
+      "memory_mb": 128,
+      "architectures": [
+        "arm64"
+      ],
+      "health": {
+        "path": "/",
+        "seconds": 600
+      },
+      "state": "offered"
+    },
+    {
+      "id": "safebucket",
+      "name": "Safebucket",
+      "summary": {
+        "de": "Dateien im Browser teilen.",
+        "en": "Share files in the browser."
+      },
+      "website": "https://safebucket.io",
+      "licence": "Apache-2.0",
+      "version": "2026-12",
+      "image": "ghcr.io/safebucket/safebucket@sha256:d6687abe2eb32dcabccc4a4612995d03113b4cbd813ea6a845078fed87df7dc4",
+      "port": 8080,
+      "folders": [
+        {
+          "name": "data",
+          "inside": "/app/data",
+          "kind": "state"
+        }
+      ],
+      "memory_mb": 384,
+      "min_memory_mb": 900,
+      "architectures": [
+        "arm64"
+      ],
+      "health": {
+        "path": "/",
+        "seconds": 600
+      },
+      "requires": [
+        "safebucket-store"
+      ],
+      "state": "offered"
+    },
+    {
+      "id": "syncthing",
+      "name": "Syncthing",
+      "summary": {
+        "de": "Dateien zwischen Geräten abgleichen.",
+        "en": "Keep files in step between machines."
+      },
+      "website": "https://syncthing.net",
+      "licence": "MPL-2.0",
+      "version": "2",
+      "image": "docker.io/syncthing/syncthing@sha256:49a99e4b6c1304ecd7b726a0fc04c6481a51aa47b5b1cecfb7b595f2ef4f9078",
+      "port": 8384,
+      "extra_ports": [
+        {
+          "port": 22000,
+          "proto": "tcp"
+        },
+        {
+          "port": 22000,
+          "proto": "udp"
+        }
+      ],
+      "folders": [
+        {
+          "name": "config",
+          "inside": "/var/syncthing",
+          "kind": "state"
+        },
+        {
+          "name": "sync",
+          "inside": "/var/syncthing/Sync",
+          "kind": "content"
+        }
+      ],
+      "env": [
+        "PUID=0",
+        "PGID=0"
+      ],
+      "memory_mb": 256,
+      "architectures": [
+        "arm64"
+      ],
+      "health": {
+        "path": "/",
+        "seconds": 600
+      },
+      "state": "offered"
+    },
+    {
+      "id": "uptime-kuma",
+      "name": "Uptime Kuma",
+      "summary": {
+        "de": "Prüft, ob Dienste erreichbar sind.",
+        "en": "Checks whether services answer."
+      },
+      "website": "https://uptime.kuma.pet",
+      "licence": "MIT",
+      "version": "2",
+      "image": "docker.io/louislam/uptime-kuma@sha256:4028be66c425621731407e992343d486f7b74e4e28956de032ce85552285beaa",
+      "port": 3001,
+      "folders": [
+        {
+          "name": "data",
+          "inside": "/app/data",
+          "kind": "state"
+        }
+      ],
+      "memory_mb": 256,
+      "architectures": [
+        "arm64"
+      ],
+      "health": {
+        "path": "/",
+        "seconds": 600
+      },
+      "state": "offered"
+    }
+  ]
+}
