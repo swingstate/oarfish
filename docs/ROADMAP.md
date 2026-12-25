@@ -92,5 +92,5 @@ Items the specification asks for that no step covers yet. Each keeps the proposa
 | G12 | Full Ubuntu Server LTS ARM64 qualification, behind the MVP (D-C101 item 6, specification 14.2); the MVP keeps the preparation (specification 16 item 10). |
 | Reserve | Journal and process views (ORB-LOG-001, ORB-PRC-001; D-C69). |
 | (task) T1 | Throttling and undervoltage warnings (ORB-DASH-004). S1: undervoltage is readable from the `rpi_volt` hwmon alarm file; a frequency cap is not available as a flag. |
-| Web terminal | An optional expert plugin with its own design and decision; no administration task needs it (D-C101 item 1). |
+| Web terminal | An optional expert plugin with its own design and decision; no administration task needs it (D-C101 item 1). Change request for `v0.1.0-alpha.36`: [ADR 0025](adr/0025-web-terminal.md), proposed, not decided. |
 | Post-MVP | Armbian, Rockchip, additional boards and external plugins. |
