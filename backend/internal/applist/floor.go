@@ -1,6 +1,9 @@
 package applist
 
-import _ "embed"
+import (
+	"bytes"
+	_ "embed"
+)
 
 // floor is the copy of release/apps/apps.json that the programs carry (ADR 0023
 // A3), so that a fresh installation works without a second download. A test
@@ -8,6 +11,9 @@ import _ "embed"
 //
 //go:embed floor.json
 var floor []byte
+
+// FloorBytes are the exact bytes of the carried list.
+func FloorBytes() []byte { return bytes.Clone(floor) }
 
 // Floor parses the list this program carries.
 func Floor() (*List, error) { return Parse(floor) }

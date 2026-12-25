@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 23,
+  "catalogue_version": 24,
   "operations": [
     {
       "name": "worker.probe",
@@ -616,6 +616,13 @@
       "class": "backup",
       "risk": "M",
       "proof": "admin"
+    },
+    {
+      "name": "apps.list_accept",
+      "version": 1,
+      "class": "apps-list",
+      "risk": "L",
+      "proof": "session"
     }
   ]
 }

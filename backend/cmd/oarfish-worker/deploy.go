@@ -31,6 +31,8 @@ type containerTemplate struct {
 	// part is a second container; minMemoryMB is the hardware an app needs.
 	part        *partTemplate
 	minMemoryMB int
+	// blocked: a newer list withdrew it; it is not set up any more.
+	blocked bool
 }
 
 type appMount struct{ sub, inside string }
@@ -262,6 +264,8 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 	}
 	t := containerTemplates[c.Template]
 	switch {
+	case t.blocked:
+		return refusalEngineFailed
 	case on.memoryMB < uint64(t.minMemoryMB):
 		return refusalSmall
 	case on.freeBytes < uint64(c.MinFreeGB)<<30:

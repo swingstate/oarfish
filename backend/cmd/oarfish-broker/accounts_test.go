@@ -47,7 +47,7 @@ func accountStoreRig(t *testing.T) *accountStore {
 				return
 			}
 			res := map[string]any{"v": 1, "correlation_id": q.CorrelationID, "op": q.Op, "class": q.Class, "code": "success",
-				"catalogue_version": catalogueVersion, "worker_version": "worker-23", "refusal": "none"}
+				"catalogue_version": catalogueVersion, "worker_version": "worker-24", "refusal": "none"}
 			f := accountFacts{Users: []accountUser{{Name: "anna", UID: 1000, Extra: s.extra}}}
 			switch q.Op {
 			case opAccountLink, opAccountCreate:
