@@ -533,15 +533,15 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 
 - **Three cards in a row** (one below the other on a narrow window). "Heimnetz": the interface that carries the default route (else the first connected one) with kind, name and link state, large its first IPv4 address without the prefix and a "Kopieren" button, then the gateway and the IPv4 name servers. "Fernzugriff": see below. "Datenverkehr": the current receive and send rate of the same interface, large, and its totals since the start. No card stores a history, and no value stands in two upper cards.
 - **IPv4 in front, IPv6 under "Erweitert"** (D-C132). The upper cards and the tabs show IPv4 only. IPv6 addresses, the IPv6 default route and the IPv6 name servers stand in the closed area "Erweitert" (a native `details`) of the card "Schnittstellen". A device without an IPv4 default route shows its IPv6 address and route in front instead. The notes of the local resolver stay with the servers in front.
-- **Schnittstellen** (one card, an `h2`): one tab per interface (`role="tablist"`, the arrow keys, Home and End move the choice and the focus; with one interface there are no tabs). A tab says "Ethernet", "WLAN" or "Tailscale" where there is one interface of that kind; with several it adds the system name ("WLAN · wlan1"), and any other interface shows its system name. The same names stand in the heads of the upper cards. The tab of the interface with the default route is chosen first; the choice stays when new values arrive. Two columns: link state (a `Badge` with a word), the Wi-Fi signal, the IPv4 addresses with their prefix, the gateway (only at the interface of the default route); the speed (only when known), receive and send rate, the totals. Then the actions of plugins on the interface ("Weitere Aktionen"), then "Erweitert".
-- **Mesh-VPN** (contract 11.1, D-C132). The core asks `GET /api/v1/plugins/connectivity` once when the page opens and again when the plugin list changes; there is no timer. One row per plugin that provides `network.connectivity` or has a section on this page: its name, its state as a word ("Verbunden", "Verbindet", "Anmeldung nötig", "Getrennt", "Nicht installiert", "Bereits vorhanden", "Fehler", "Nicht lesbar"), its first IPv4 address with "Kopieren", and the link "Details und Verwaltung ›" to its sub-page. Software that Oarfish did not set up and nobody confirmed says "Bereits vorhanden", which is no fault (seen as "Fehler" in G9.3). Without any: "Kein Fernzugriff eingerichtet." and, while a plugin fits the device, the link "Erweiterungen ansehen". Local access stays complete without a provider (ORB-NET-004).
-- **Sub-page of a plugin's section** (`pages/NetworkSection.svelte` on `#/network/<plugin id>`, part of Netzwerk in the navigation): the link "‹ Zurück zu Netzwerk", the plugin's name as `h1`, then two cards side by side: the plugin's section (`Framed` with `bare`) and "Verwaltung" with the core's controls for the plugin's software (`HostUse`, `HostControl`, `HostPackage`). A page, not a dialog, because the section opens dialogs itself. A plugin that is not active shows "Diese Erweiterung ist nicht aktiv. …".
+- **Schnittstellen** (one card, an `h2`): one tab per interface (`role="tablist"`, the arrow keys, Home and End move the choice and the focus; with one interface there are no tabs). A plugin with a section has a tab here too, see below. A tab says "Ethernet", "WLAN" or "Tailscale" where there is one interface of that kind; with several it adds the system name ("WLAN · wlan1"), and any other interface shows its system name. The same names stand in the heads of the upper cards. The tab of the interface with the default route is chosen first; the choice stays when new values arrive. Two columns: link state (a `Badge` with a word), the Wi-Fi signal, the IPv4 addresses with their prefix, the gateway (only at the interface of the default route); the speed (only when known), receive and send rate, the totals. Then the actions of plugins on the interface ("Weitere Aktionen"), then "Erweitert".
+- **Mesh-VPN** (contract 11.1, D-C132). The core asks `GET /api/v1/plugins/connectivity` once when the page opens and again when the plugin list changes; there is no timer. One row per plugin that provides `network.connectivity` or has a section on this page: its name, its state as a word ("Verbunden", "Verbindet", "Anmeldung nötig", "Getrennt", "Nicht installiert", "Bereits vorhanden", "Fehler", "Nicht lesbar"), its first IPv4 address with "Kopieren", and the link "Verwalten ›" to its tab in the card "Schnittstellen" (`#/network/<plugin id>`). After a change in that tab the core asks again. Software that Oarfish did not set up and nobody confirmed says "Bereits vorhanden", which is no fault (seen as "Fehler" in G9.3). Without any: "Kein Fernzugriff eingerichtet." and, while a plugin fits the device, the link "Erweiterungen ansehen". Local access stays complete without a provider (ORB-NET-004).
+- **Tab of a plugin** (D-C156). A plugin with a section on this page is managed in the card "Schnittstellen": in the tab of its interface (the one its provider names, else `<plugin id><number>`), below the values of the interface; while that interface is not there (not installed, not signed in), in a tab with the plugin's name. Two columns under `h3` headings: "Erweiterung: <Name>" with the plugin's section (`Framed` with `bare`) and "Verwaltung" with the core's controls for its software (`HostUse`, `HostControl`, `HostPackage`); above them the notice when rights wait for a confirmation. The part is loaded when the tab is opened and stays when the interface appears, so an open sign-in is not lost. `#/network/<plugin id>` opens the page with this tab; without such a section the tab of the default route is chosen.
 - **Wi-Fi signal** (only for an interface of kind `wifi`): "-52 dBm, Linkqualität 58" and a plain word in parentheses. **The word is a proposal** (thresholds not measured): "gut" from -60 dBm, "mittel" from -70 dBm, "schwach" below. Without a level in dBm there is no word; without a signal line "Nicht verfügbar". The link quality is the driver's number.
 - **Hidden addresses** (task SF1 as changed by D-C132). An IPv6 address, a gateway or a server that contains a hardware address is never shown, and no note says so: a hidden router reads "Router über wlan0", a hidden address is left out.
 - **Not on the page:** the SSID (ADR 0008 S1.5; no row and no placeholder, specification 7.1), any hardware address (decision 9), Bluetooth, a history over 24 hours, switches, an empty Ethernet card.
 - **Dashboard.** The network tile shows the kind, name and address of the active interface and the mesh VPN state, and ends with the link "Details auf der Seite Netzwerk"; the default route and the name servers are on that page.
 
-| State | What the user sees | Test (`pages/Network.test.ts`, `pages/NetworkSection.test.ts`) |
+| State | What the user sees | Test (`pages/Network.test.ts`) |
 |---|---|---|
 | Loading | "Die Netzwerkdaten werden gelesen …" as a status. | "loading, and a failed first read …" |
 | Load error | "Die Netzwerkdaten konnten nicht gelesen werden." as an alert with "Erneut versuchen", when the first read failed and the stream is down. | "loading, and a failed first read …" |
@@ -553,7 +553,7 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 | Hidden addresses | Nothing about them. | "hidden addresses and a hidden router …" |
 | Resolver stub | The servers behind it with the note. | "the servers behind a local resolver …" |
 | Remote access | Name, word, address, link; every state; none. | "remote access card" |
-| Sub-page | Back link, `h1`, section, "Verwaltung"; loading; not active. | "network section sub-page" |
+| Tab of a plugin | Interface values, section, "Verwaltung"; a tab of its own without the interface. | "the tab of a plugin …" |
 | No interface | "Keine Netzwerkschnittstellen gefunden." | "no network interface: the empty state" |
 | Live | A new signal replaces the old one. | "follows the stream …" |
 | Privacy | No hardware address, no SSID. | "shows no hardware address and no SSID" |
@@ -1257,7 +1257,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `netRemote` | Mesh-VPN | Mesh VPN |
 | `netRemoteNone` | Kein Mesh-VPN eingerichtet. | No mesh VPN set up. |
 | `netRemoteAdd` | Erweiterungen ansehen | See extensions |
-| `netRemoteDetails` | Details und Verwaltung | Details and management |
+| `netRemoteDetails` | Verwalten | Manage |
 | `netRemoteAddress` | Adresse | Address |
 | `remoteState.not_installed` | Nicht installiert | Not installed |
 | `remoteState.stopped` | Getrennt | Disconnected |
@@ -1276,9 +1276,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `netTotalsShort` | Seit dem Start | Since start |
 | `netAdvanced` | Erweitert | Advanced |
 | `netDnsIPv6` | DNS-Server IPv6 | DNS servers IPv6 |
-| `netBack` | Zurück zu Netzwerk | Back to Network |
 | `netManage` | Verwaltung | Management |
-| `netSectionGone` | Diese Erweiterung ist nicht aktiv. Ihr Bereich erscheint, sobald sie aktiv ist. | This extension is not active. Its area appears once it is active. |
 | `netSignal` | Signal | Signal |
 | `netSignalValue` | {level} dBm, Linkqualität {quality} | {level} dBm, link quality {quality} |
 | `netSignalLevel` | {level} dBm | {level} dBm |

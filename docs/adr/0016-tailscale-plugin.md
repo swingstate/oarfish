@@ -184,7 +184,7 @@ Every operation of a plugin capability is refused without `plugin` (ADR 0015 P4)
 | Object state (P10) | the ledger and the inventory | "Von Oarfish eingerichtet", "Bereits vorhanden …" | core text |
 | Tailnet name | the current tailnet's name | `key_value` on the section only; **never** on the dashboard card, never in a log, the audit or model context | Personal accounts: **Assumption** that the name is the account's e-mail address. Question D-DRAFT-G9-04 |
 | Node name | the node's own host name | `key_value` | It is the device's host name, which Oarfish otherwise keeps out of its answers (DETECTION privacy); it is the person's own device on the person's own page, shown as text, not stored |
-| Addresses | the node's own addresses (at most 4: one in 100.64.0.0/10, one in fd7a:115c:a1e0::/48 as **Assumption**) | `key_value` with `value_copy` for the first | These are tailnet addresses, not LAN addresses |
+| Addresses | the node's own addresses (at most 4: one in 100.64.0.0/10, one in fd7a:115c:a1e0::/48 as **Assumption**) | `key_value` with `value_copy` for the first (since D-C156 shown by the core in the same tab and in the card "Mesh-VPN", not by the plugin) | These are tailnet addresses, not LAN addresses |
 | Version | the daemon's version | `key_value`, text | |
 | Update hint | **not from the daemon and not from a poll by the plugin** (T9) | a line "Update über die Paketverwaltung" only when OSU1's plan names a newer version | until OSU1, no hint |
 | Health messages | the daemon's health list | at most 4 `notice` elements, 200 characters each, control characters removed, and **dropped when they contain "@" or a name of another device** | the daemon's text is untrusted |

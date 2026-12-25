@@ -229,10 +229,14 @@ func TestSection(t *testing.T) {
 		}
 	}
 	a = view(t, contract.PointSection, "network", map[string]string{CallObject: object_("in_use", false), CallStatus: runningData})
-	for _, want := range []string{"plg.tailscale.object.in_use", "plg.tailscale.state.connected", "example-net", "device-a", "value_copy", "100.64.0.1", "plg.tailscale.health.title"} {
+	for _, want := range []string{"plg.tailscale.object.in_use", "plg.tailscale.state.connected", "example-net", "device-a", "plg.tailscale.health.title"} {
 		if !strings.Contains(a.raw, want) {
 			t.Errorf("in_use: %s is missing: %s", want, a.raw)
 		}
+	}
+	// The page shows the addresses in the same tab.
+	if strings.Contains(a.raw, "100.64.0.1") {
+		t.Errorf("in_use: the address stands twice: %s", a.raw)
 	}
 	for code, key := range errorTexts {
 		a = view(t, contract.PointSection, "network", map[string]string{CallObject: object_("in_use", false), CallStatus: `{"code":"` + code + `"}`})
