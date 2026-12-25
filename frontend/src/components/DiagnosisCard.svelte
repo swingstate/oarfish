@@ -5,7 +5,7 @@
   import Icon from './Icon.svelte';
   import KeyValueList from './KeyValueList.svelte';
   import type { Device } from '../lib/device';
-  import { fetchHost, hostRows, type HostInventory, type HostRow } from '../lib/host';
+  import { fetchHost, hostRows, type HostRow } from '../lib/host';
   import { fmt, msg, t } from '../lib/i18n';
 
   // The Diagnose card of the page Hardware: the capability checks of the
@@ -17,10 +17,8 @@
     matchedBy: string;
     /** Further facts of the detection, in the foot of the checks. */
     facts?: { label: string; value: string }[];
-    /** The page shows the container engines of the inventory itself. */
-    onInventory?: (inventory: HostInventory) => void;
   }
-  let { capabilities, matchedBy, facts = [], onInventory }: Props = $props();
+  let { capabilities, matchedBy, facts = [] }: Props = $props();
 
   let phase = $state<'loading' | 'error' | 'ready'>('loading');
   let rows = $state<HostRow[]>([]);
@@ -30,7 +28,6 @@
     const result = await fetchHost();
     if (result.ok) {
       rows = hostRows(result.inventory);
-      onInventory?.(result.inventory);
       phase = 'ready';
     } else {
       phase = 'error';

@@ -141,6 +141,7 @@
     gap: var(--space-2);
     margin-top: auto;
     padding: var(--space-4) var(--space-3) 0;
+    text-align: center;
   }
 
   .brand :global(svg) {

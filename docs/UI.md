@@ -308,7 +308,7 @@ Icons: `home`, `device`, `chip`, `memory`, `thermometer`, `drive`, `folder`, `fi
 
 **Version line.** The sidebar footer shows "Version <version>" from the `version` member of `/healthz` (a public route). The value is shown only if it consists of letters, digits and `. _ + -` (at most 64 characters). Besides the Update page, only `lib/updateNotice.svelte.ts` uses an update route, the notice route, and only while its switch is on (D-C119); `shell.test.ts` fails if another frontend source names it.
 
-**Sidebar footer.** It holds the version line. Below 60rem it sits at the right of the first line of the top bar.
+**Sidebar footer.** It holds the version line, centred. Below 60rem it sits at the right of the first line of the top bar.
 
 **Header strip (VR1a).** The first row of the content holds the page title, the connection indicator on pages with a stream and the user menu; the update notice is directly below it. It holds no search field, no notifications and no other status (D-C125 item 4). After a page change the focus moves to the `h1`.
 
@@ -562,9 +562,9 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 
 ### Page Hardware
 
-`pages/Device.svelte` on `#/hardware`, built after the owner's design (D-C153). It reads `GET /api/v1/device` once; the load of the moment comes from the live values, as on the page Netzwerk; the busiest processes come from `GET /api/v1/processes` every 3 s while the page is open and visible. Under the heading: device name, model and system.
+`pages/Device.svelte` on `#/hardware`, built after the owner's design (D-C153). It reads `GET /api/v1/device` once; the load of the moment comes from the live values, as on the page Netzwerk; the busiest processes come from `GET /api/v1/processes` every 3 s while the page is open and visible. Under the heading: model and system. The host name is on the dashboard.
 
-- **First card, three columns** (one on a narrow window): the profile with the support level, a drawing of the board and the known limitations; the hardware (model, SoC, processor with cores and clock, installed memory, boot medium with the disk of `/`, CPU temperature with "im Normalbereich" below 70 °C, else "erhöht"); the operating system (system, kernel, architecture, installed container engines with their version, uptime). The sentence about the support level is on the badge; it is shown in words only for Generic and Unsupported.
+- **First card, three columns** (one on a narrow window): the profile with the support level in one line and a drawing of the board; the hardware (model, SoC, processor with cores and clock, installed memory, boot medium with the disk of `/`, CPU temperature with "im Normalbereich" below 70 °C, else "erhöht"); the operating system (system, kernel, architecture, uptime) with the known limitations below it. Container engines are not part of the system; they are in the diagnostics. The sentence about the support level is on the badge; it is shown in words only for Generic and Unsupported.
 - **Board drawings** (`assets/boards/<profile id>.svg`, else `generic-arm64.svg`): drawn for Oarfish (Apache-2.0), without logos, transparent around the board, so they need no frame in either theme.
 - **"Auslastung jetzt":** four tiles (two or one on a narrower window): CPU (percent, load, one bar per core), Arbeitsspeicher (used of total, cache, available, swap), Top-Prozesse (five: name, CPU, memory), Laufwerke (read and write rate, load of the busiest drive, requests since start, mean response time).
 - **Closed at first** (`FoldCard`): Diagnose (`DiagnosisCard`), whose foot also names the recognised system adapter, vendor and revision code. Then the plugin sections.
