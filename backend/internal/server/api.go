@@ -106,6 +106,7 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 	hu := &hardwareUserAPI{authAPI: *a, m: cfg.hardwareUser}
 	sha := &sharesAPI{authAPI: *a, m: cfg.shares}
 	pl := &pluginsAPI{authAPI: *a, h: cfg.plugins, objects: cfg.objects}
+	bk := &backupAPI{authAPI: *a}
 	return map[string]route{
 		"/api/v1/session": {target: audit.TargetSession, endpoints: map[string]endpoint{
 			http.MethodGet:    {access: public, setupOpen: true, handle: a.sessionStatus},
@@ -188,6 +189,10 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/services/usage": {target: audit.TargetServices, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, handle: handleUsage(cfg)},
 		}},
+		// Polled while the Hardware page is open: not use of the session.
+		"/api/v1/processes": {target: audit.TargetServices, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, handle: handleProcesses(cfg)},
+		}},
 		"/api/v1/services/action": {target: audit.TargetServices, endpoints: map[string]endpoint{
 			http.MethodGet:  {access: needsSession, activity: true, handle: sv.lastAction},
 			http.MethodPost: {access: needsSession, activity: true, handle: sv.action},
@@ -258,6 +263,15 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		}},
 		"/api/v1/account/keys": {target: audit.TargetAccount, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: hu.keys},
+		}},
+		"/api/v1/backup": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: bk.create},
+		}},
+		"/api/v1/backup/inspect": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: bk.inspect},
+		}},
+		"/api/v1/backup/restore": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: bk.restore},
 		}},
 		"/api/v1/shares": {target: audit.TargetFiles, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: sha.get},

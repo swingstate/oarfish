@@ -68,6 +68,18 @@ func TestAdminOpenAnswer(t *testing.T) {
 	if a != (AdminAnswer{Code: CodeSuccess, Grant: testGrant, ExpiresInS: 900}) {
 		t.Fatalf("%+v", a)
 	}
+	// A lifetime is sent only when one was asked for, and up to 12 hours come back.
+	long := newFakeBroker(t, answering(strings.Replace(ok, "900", "43200", 1)))
+	if a := adminClient(long.path).Admin(context.Background(), AdminRequest{Op: AdminOpen, Password: fakePw, Minutes: 720, CorrelationID: cid}); a.ExpiresInS != 43200 {
+		t.Fatalf("%+v", a)
+	}
+	for f, want := range map[*fakeBroker]bool{f: false, long: true} {
+		f.mu.Lock()
+		if strings.Contains(f.lines[0], `"minutes":720`) != want || strings.Contains(f.lines[0], "minutes") != want {
+			t.Errorf("%q", f.lines[0])
+		}
+		f.mu.Unlock()
+	}
 	for _, c := range AdminCodes[1:] {
 		line := `{"v":1,"code":"` + string(c) + `"}` + "\n"
 		if c == CodeRateLimited {
@@ -94,23 +106,23 @@ func TestAdminAnswersThatCannotBeUsed(t *testing.T) {
 		op  AdminOp
 		ans string
 	}{
-		"success without grant":    {AdminOpen, `{"v":1,"code":"success"}`},
-		"grant without expiry":     {AdminOpen, `{"v":1,"code":"success","grant":"` + testGrant + `"}`},
-		"short grant":              {AdminOpen, `{"v":1,"code":"success","grant":"abc","expires_in_s":900}`},
-		"upper case grant":         {AdminOpen, `{"v":1,"code":"success","grant":"` + strings.Repeat("A", 64) + `","expires_in_s":900}`},
-		"expiry beyond 15 minutes": {AdminOpen, `{"v":1,"code":"success","grant":"` + testGrant + `","expires_in_s":901}`},
-		"expiry zero":              {AdminOpen, `{"v":1,"code":"success","grant":"` + testGrant + `","expires_in_s":0}`},
-		"grant on close":           {AdminClose, `{"v":1,"code":"success",` + good + `}`},
-		"grant with an error":      {AdminOpen, `{"v":1,"code":"wrong_password",` + good + `}`},
-		"service code":             {AdminOpen, `{"v":1,"code":"unit_denied"}`},
-		"power code":               {AdminOpen, `{"v":1,"code":"accepted"}`},
-		"admin_required":           {AdminOpen, `{"v":1,"code":"admin_required"}`},
-		"state":                    {AdminOpen, `{"v":1,"code":"wrong_password","state":"active"}`},
-		"retry without limit":      {AdminOpen, `{"v":1,"code":"wrong_password","retry_after_s":3}`},
-		"limit without retry":      {AdminOpen, `{"v":1,"code":"rate_limited"}`},
-		"unknown member":           {AdminOpen, `{"v":1,"code":"wrong_password","x":1}`},
-		"unknown word":             {AdminOpen, `{"v":1,"code":"my_new_code"}`},
-		"v 2":                      {AdminOpen, `{"v":2,"code":"wrong_password"}`},
+		"success without grant":  {AdminOpen, `{"v":1,"code":"success"}`},
+		"grant without expiry":   {AdminOpen, `{"v":1,"code":"success","grant":"` + testGrant + `"}`},
+		"short grant":            {AdminOpen, `{"v":1,"code":"success","grant":"abc","expires_in_s":900}`},
+		"upper case grant":       {AdminOpen, `{"v":1,"code":"success","grant":"` + strings.Repeat("A", 64) + `","expires_in_s":900}`},
+		"expiry beyond 12 hours": {AdminOpen, `{"v":1,"code":"success","grant":"` + testGrant + `","expires_in_s":43201}`},
+		"expiry zero":            {AdminOpen, `{"v":1,"code":"success","grant":"` + testGrant + `","expires_in_s":0}`},
+		"grant on close":         {AdminClose, `{"v":1,"code":"success",` + good + `}`},
+		"grant with an error":    {AdminOpen, `{"v":1,"code":"wrong_password",` + good + `}`},
+		"service code":           {AdminOpen, `{"v":1,"code":"unit_denied"}`},
+		"power code":             {AdminOpen, `{"v":1,"code":"accepted"}`},
+		"admin_required":         {AdminOpen, `{"v":1,"code":"admin_required"}`},
+		"state":                  {AdminOpen, `{"v":1,"code":"wrong_password","state":"active"}`},
+		"retry without limit":    {AdminOpen, `{"v":1,"code":"wrong_password","retry_after_s":3}`},
+		"limit without retry":    {AdminOpen, `{"v":1,"code":"rate_limited"}`},
+		"unknown member":         {AdminOpen, `{"v":1,"code":"wrong_password","x":1}`},
+		"unknown word":           {AdminOpen, `{"v":1,"code":"my_new_code"}`},
+		"v 2":                    {AdminOpen, `{"v":2,"code":"wrong_password"}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFakeBroker(t, answering(tc.ans+"\n"))

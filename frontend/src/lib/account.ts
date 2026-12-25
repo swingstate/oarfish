@@ -23,6 +23,9 @@ export interface Account {
   username: string;
   display_name: string;
   start_folder: string;
+  /** How long the administration mode lasts, in minutes, and whether it can be chosen. */
+  admin_minutes: number;
+  admin_choice: boolean;
   created_at: string;
   sessions: AccountSession[];
   activity: AccountActivity[];
@@ -50,5 +53,5 @@ async function change(url: string, body: unknown): Promise<Account | null> {
   return r.ok ? adopt(r.body) : null;
 }
 
-export const saveProfile = (body: { display_name?: string; start_folder?: string }): Promise<Account | null> => change('/api/v1/account/profile', body);
+export const saveProfile = (body: { display_name?: string; start_folder?: string; admin_minutes?: number }): Promise<Account | null> => change('/api/v1/account/profile', body);
 export const endSessions = (body: { id: string } | { others: true }): Promise<Account | null> => change('/api/v1/account/sessions', body);

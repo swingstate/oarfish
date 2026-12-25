@@ -707,12 +707,22 @@
     }
 
     .row {
-      grid-template-columns: repeat(4, auto) minmax(0, 1fr) auto;
+      display: flex;
+      flex-wrap: wrap;
       row-gap: var(--space-1);
+      padding-block: var(--space-1);
+    }
+
+    .mem > .num {
+      min-width: 0;
+    }
+
+    .action {
+      margin-inline-start: auto;
     }
 
     .who {
-      grid-column: 1 / -1;
+      flex: 0 0 100%;
       flex-wrap: wrap;
       padding-inline-start: 0;
       white-space: normal;
@@ -732,6 +742,7 @@
     }
 
     .row > :global(:nth-child(n + 7)) {
+      flex: 0 0 100%;
       order: 2;
     }
 

@@ -5,7 +5,7 @@
 // up in that plugin's own locale texts, never in the core's. Nothing here
 // throws, and nothing here runs a timer: a view is asked for only while a
 // page shows it.
-import { fmt } from './i18n';
+import { fmt, has, msg } from './i18n';
 import { lang } from './lang.svelte';
 import { handleUnauthorized, postJSON, type SendResult } from './session';
 
@@ -203,14 +203,15 @@ export function forgetPlugins(): void {
 }
 
 /**
- * The plugins whose parts are shown, by id: the active ones, and the failed
- * ones, whose parts show the error state with a link to the page
+ * The plugins whose parts are shown, by id: the active ones, those that wait
+ * for the approval of new capabilities and run with the granted ones, and the
+ * failed ones, whose parts show the error state with a link to the page
  * "Erweiterungen" (contract 6). None while the emergency switch is set: the
  * core starts no plugin then and shows no part of one (INSTALL.md).
  */
 function shownPlugins(): PluginEntry[] {
   if (overview?.system === 'disabled') return [];
-  return (overview?.plugins ?? []).filter((p) => p.state === 'active' || p.state === 'failed').toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return (overview?.plugins ?? []).filter((p) => p.state === 'active' || p.state === 'needs_approval' || p.state === 'failed').toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /**
@@ -239,6 +240,12 @@ export function ptext(p: PluginEntry, key: string | undefined, params?: Record<s
   const texts = p.texts?.[lang()] ?? p.texts?.de ?? {};
   const s = Object.hasOwn(texts, key) ? texts[key] : '';
   return s.replace(/\{(\w+)\}/g, (whole, name: string) => (params && Object.hasOwn(params, name) ? params[name] : whole));
+}
+
+/** Who made the plugin, in the core's words; '' when not known. */
+export function publisherText(d: PluginDetail | undefined): string {
+  if (!d?.publisher) return '';
+  return has('plgPublisher.' + d.publisher) ? msg('plgPublisher.' + d.publisher) : d.publisher;
 }
 
 /** The plugin's name in the chosen language, or its id. */
@@ -419,6 +426,17 @@ export interface Container {
   /** What a running container uses. */
   memory_kib?: number;
   cpu_percent?: number;
+  /** The second container of an app; its use counts to the app. */
+  part_id?: string;
+}
+
+/** The room a container of Podman takes: its image, and the folder of its data. */
+export interface ContainerSize {
+  id: string;
+  app_kib: number;
+  data_kib?: number;
+  /** Where the app keeps its data. */
+  folder?: string;
 }
 
 export interface EngineContainers {
@@ -457,6 +475,16 @@ export async function fetchContainers(id: string, fetchFn: typeof fetch = fetch)
   const b = r.body;
   return isObj(b) && Array.isArray(b.engines) && b.engines.every((e) => isObj(e) && typeof e.engine === 'string' && Array.isArray(e.rows)) && typeof b.control === 'boolean'
     ? { ok: true, value: b as unknown as ContainerList }
+    : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** Adds up the room the containers of Podman take; it can take some seconds. */
+export async function fetchContainerSizes(id: string, fetchFn: typeof fetch = fetch): Promise<Fetched<ContainerSize[]>> {
+  const r = await getJSON('/api/v1/plugins/containers?id=' + encodeURIComponent(id) + '&view=sizes', fetchFn, 60000);
+  if (!r.ok) return r;
+  const b = r.body;
+  return isObj(b) && Array.isArray(b.sizes) && b.sizes.every((s) => isObj(s) && typeof s.id === 'string' && typeof s.app_kib === 'number' && (s.data_kib === undefined || typeof s.data_kib === 'number') && (s.folder === undefined || typeof s.folder === 'string'))
+    ? { ok: true, value: b.sizes as unknown as ContainerSize[] }
     : { ok: false, code: 'shape', retryAfter: null };
 }
 
@@ -601,7 +629,7 @@ export function fieldProblem(f: FormFieldWire, v: string): { key: string; params
 }
 
 /** The core text of an error code of the plugin routes. */
-export function pluginErrorKey(code: string): 'plgErrAdmin' | 'plgErrUnavailable' | 'plgErrNetwork' | 'plgErrBusy' | 'plgErrRate' | 'plgErrUnknown' {
+export function pluginErrorKey(code: string): 'plgErrAdmin' | 'plgErrInactive' | 'plgErrUnavailable' | 'plgErrNetwork' | 'plgErrBusy' | 'plgErrRate' | 'plgErrUnknown' {
   switch (code) {
     case 'admin_required':
       return 'plgErrAdmin';
@@ -609,6 +637,8 @@ export function pluginErrorKey(code: string): 'plgErrAdmin' | 'plgErrUnavailable
     case 'unavailable':
     case 'plugins_disabled':
       return 'plgErrUnavailable';
+    case 'plugin_inactive':
+      return 'plgErrInactive';
     case 'network':
       return 'plgErrNetwork';
     case 'plugins_busy':

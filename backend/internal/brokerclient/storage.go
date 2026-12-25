@@ -31,13 +31,16 @@ type StorageAction string
 
 // The changes.
 const (
-	StorageMount       StorageAction = "mount"
-	StorageUnmount     StorageAction = "unmount"
-	StorageFormat      StorageAction = "format"
-	StorageArrayCreate StorageAction = "array_create"
-	StorageArrayAdd    StorageAction = "array_add"
-	StorageArrayRemove StorageAction = "array_remove"
-	StorageToolInstall StorageAction = "tool_install"
+	StorageMount          StorageAction = "mount"
+	StorageUnmount        StorageAction = "unmount"
+	StorageFormat         StorageAction = "format"
+	StorageArrayCreate    StorageAction = "array_create"
+	StorageArrayAdd       StorageAction = "array_add"
+	StorageArrayRemove    StorageAction = "array_remove"
+	StorageToolInstall    StorageAction = "tool_install"
+	StorageArrayFormat    StorageAction = "array_format"
+	StorageArrayCheck     StorageAction = "array_check"
+	StorageArrayCheckStop StorageAction = "array_check_stop"
 )
 
 // The codes of storage.
@@ -111,7 +114,15 @@ type StorageArray struct {
 	System   bool           `json:"system"`
 	Members  []string       `json:"members"`
 	Volume   *StorageVolume `json:"volume"`
+	Check    *StorageCheck  `json:"check,omitempty"`
 	Managed  bool           `json:"managed"`
+}
+
+// StorageCheck is how the last data check of an array ended (ADR 0018 A3).
+type StorageCheck struct {
+	At     int64  `json:"at"`
+	Done   bool   `json:"done"`
+	Errors uint64 `json:"errors"`
 }
 
 // StorageList is the look at the drives, and what this system can do.
@@ -266,10 +277,12 @@ func storageRequest(q StorageRequest, grant, cid string) ([]byte, bool) {
 	switch q.Action {
 	case StorageMount:
 		m["id"], m["name"], ok = q.ID, q.Name, storageID(q.ID)
-	case StorageUnmount, StorageArrayRemove:
+	case StorageUnmount, StorageArrayRemove, StorageArrayCheck, StorageArrayCheckStop:
 		m["id"], ok = q.ID, storageID(q.ID)
 	case StorageFormat:
 		ok = made() && ids(1, 1)
+	case StorageArrayFormat:
+		m["id"], m["name"], m["fs"], m["erase"], ok = q.ID, q.Name, q.FS, q.Erase, storageID(q.ID) && q.FS != "exfat" && slices.Contains(storageFilesystems, q.FS)
 	case StorageArrayCreate:
 		m["level"] = q.Level
 		ok = made() && ids(2, 8) && q.Level == "raid1"

@@ -241,7 +241,7 @@ const provider = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('remote access card', () => {
-  it('a connected provider: its name, the word, the IPv4 address with a copy button and the link to its sub-page', async () => {
+  it('a connected provider: its name, the word, the IPv4 address with a copy button and the link to its tab', async () => {
     const fn = await openRemote(provider());
     const row = await screen.findByTestId('remote-tailscale');
     await vi.waitFor(() => expect(within(row).getByText(de['remoteState.connected'])).toBeTruthy());
@@ -292,10 +292,65 @@ describe('remote access card', () => {
     expect(await screen.findByTestId('remote-none')).toBeTruthy();
   });
 
-  it('the page itself shows no part of a plugin: the section is on the sub-page', async () => {
-    await openRemote(provider());
-    await screen.findByTestId('remote-tailscale');
+});
+
+describe('the tab of a plugin (D-C156)', () => {
+  const view = { schema_version: 1, read_at: '2026-12-20T10:00:00Z', stale: false, elements: [{ type: 'text', text_key: 'plg.tailscale.x' }] };
+  const plugin = { ...tailscale, texts: { de: { ...tailscale.texts.de, 'plg.tailscale.x': 'Von Oarfish eingerichtet' }, en: tailscale.texts.en } };
+  const tunnel = { ...structuredClone(ethernetOnly[0]!), name: 'tailscale0', kind: 'other', ipv4: ['100.64.0.7'], ipv4_cidr: ['100.64.0.7/32'] };
+  let connectivity = 0;
+
+  async function openWith(body: MetricsResponse, props: { section?: string } = {}): Promise<FakeEventSource> {
+    connectivity = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.startsWith('/api/v1/plugins/connectivity')) {
+          connectivity += 1;
+          return new Response(JSON.stringify(provider()));
+        }
+        if (url.startsWith('/api/v1/plugins/view')) return new Response(JSON.stringify(view));
+        if (url.startsWith('/api/v1/plugins/control')) return new Response(JSON.stringify({ object_state: 'managed', code: 'success', state: 'Running', connected: true, actions: ['down', 'logout'] }));
+        if (url.startsWith('/api/v1/plugins/')) return new Response('{}', { status: 503 });
+        if (url.startsWith('/api/v1/plugins')) return new Response(JSON.stringify({ schema_version: 1, system: 'ok', any_available: true, plugins: [plugin] }));
+        return new Response(JSON.stringify(body));
+      }),
+    );
+    await loadPlugins();
+    render(Network, props);
+    await screen.findByTestId('interfaces');
+    FakeEventSource.last.open();
+    return FakeEventSource.last;
+  }
+
+  it('is the tab of its interface, with the values of the interface, the section and the management', async () => {
+    await openWith(metricsWith((m) => m.network.push(structuredClone(tunnel))));
+    expect(screen.getAllByRole('tab').map((b) => b.textContent?.trim())).toEqual(['WLAN', 'Tailscale']);
     expect(screen.queryByTestId('plg-frame-tailscale-section')).toBeNull();
+    // The link in the card "Mesh-VPN" opens the tab.
+    await fireEvent.click(await screen.findByTestId('remote-details-tailscale'));
+    expect(screen.getByTestId('tab-tailscale0').getAttribute('aria-selected')).toBe('true');
+    expect(textOf('ipv4-tailscale0')).toBe('100.64.0.7/32');
+    expect(await screen.findByText('Von Oarfish eingerichtet')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 3, name: de.netManage })).toBeTruthy();
+    expect(await screen.findByTestId('ctl-down')).toBeTruthy();
+  });
+
+  it('has a tab of its own without the interface, opened by the address; the part stays when the interface appears', async () => {
+    const es = await openWith(piMetrics, { section: 'tailscale' });
+    expect(screen.getByTestId('tab-tailscale').getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByTestId('advanced')).toBeNull();
+    const part = await screen.findByTestId('plg-frame-tailscale-section');
+    es.send('metrics', snapshotAt(2, (s) => s.network.push(structuredClone(tunnel))));
+    await vi.waitFor(() => expect(screen.getByTestId('tab-tailscale0').getAttribute('aria-selected')).toBe('true'));
+    expect(screen.getByTestId('plg-frame-tailscale-section')).toBe(part);
+    expect(textOf('ipv4-tailscale0')).toBe('100.64.0.7/32');
+    expect(connectivity).toBe(1);
+  });
+
+  it('an address of a plugin without a section here shows the interface of the default route', async () => {
+    await openWith(metricsWith((m) => m.network.push(structuredClone(tunnel))), { section: 'other' });
+    expect(screen.getByTestId('tab-wlan0').getAttribute('aria-selected')).toBe('true');
   });
 });
 

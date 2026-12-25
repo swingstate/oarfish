@@ -1,6 +1,6 @@
 {
   "plg.containers.name": "Apps",
-  "plg.containers.summary": "The basis for containers. You install the engine Podman afterwards under “Open”.",
+  "plg.containers.summary": "Set up and manage apps in containers.",
   "plg.containers.why.host_read": "Recognises whether a container engine is already installed.",
   "plg.containers.why.install": "Installs Podman from your system's own package sources when you confirm it. Only Podman and what it needs is added, and one user for the containers.",
   "plg.containers.why.remove": "Removes Podman when you confirm it. Images and data of the containers stay.",
@@ -16,7 +16,7 @@
   "plg.containers.service.inactive": "Not running",
   "plg.containers.service.failed": "Failed",
   "plg.containers.absent.text": "No container engine yet. Install Podman.",
-  "plg.containers.managed.text": "Podman is installed.",
+  "plg.containers.managed.text": "Ready. Podman works only while an app runs.",
   "plg.containers.foreign.text": "A container engine was already on this hardware. Oarfish changes nothing about it.",
   "plg.containers.drifted.text": "Podman is incomplete or was changed outside Oarfish. Remove it and install it again.",
   "plg.containers.unknown.text": "Whether a container engine is installed cannot be checked right now. Reload the page in a minute.",

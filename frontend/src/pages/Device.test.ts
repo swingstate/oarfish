@@ -15,11 +15,13 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 // The page Hardware reads /api/v1/device, the live values, and in its Diagnose card /api/v1/host.
-function stubDevice(body: unknown, status = 200) {
+function stubDevice(body: unknown, status = 200, host: unknown = hostFixture) {
   const fetchFn = vi.fn().mockImplementation((url: string) =>
     Promise.resolve(
       url === '/api/v1/host'
-        ? new Response(JSON.stringify(hostFixture))
+        ? new Response(JSON.stringify(host))
+        : url === '/api/v1/processes'
+          ? new Response(JSON.stringify({ schema_version: 1, processes: [{ name: 'oarfish', cpu_percent: 0.6, memory_bytes: 23 * 1048576 }] }))
         : url === '/api/v1/metrics'
           ? new Response(JSON.stringify(body === genericArm64 ? genericMetrics : piMetrics))
           : new Response(JSON.stringify(body), { status }),
@@ -92,9 +94,12 @@ describe('Gerät page', () => {
     expect(screen.getByText('6.18.50+rpt-rpi-v8')).toBeTruthy();
     // Task N0: the installed size from the board profile, the usable memory as a note.
     expect(screen.getByTestId('memory').textContent?.replace(/\s+/g, ' ').trim()).toBe('512 MiB (406 MiB nutzbar)');
-    expect(screen.getByTestId('cpu-temperature').textContent?.trim()).toBe('43,3 °C');
+    expect(screen.getByTestId('cpu-temperature').textContent).toContain('43,3 °C');
+    expect(screen.getByTestId('cpu-temperature').textContent).toContain(t.tempNormal);
     expect(screen.getByText(t['bootMedium.mmc'])).toBeTruthy();
-    expect(screen.getByText(msg('adapter.raspberry_pi_os'))).toBeTruthy();
+    expect((await screen.findByText(new RegExp(msg('adapter.raspberry_pi_os')))).textContent).toContain(t.fieldOsAdapter);
+    expect(screen.getByTestId('cpu-model').textContent).toContain('4× Cortex-A53 · 1,0 GHz');
+    expect(screen.getByTestId('board-picture').getAttribute('src')).toContain('raspberry-pi-zero-2-w');
 
     // Supportstatus: tier and its explanation, with the known limitations.
     expect(screen.getByTestId('tier').textContent).toBe(t['tier.compatible']);
@@ -177,6 +182,27 @@ describe('Gerät page', () => {
     stubDevice({ ...piZero2W, support: { ...piZero2W.support, limitations: ['brand_new_limitation'] } });
     render(Device);
     expect(await screen.findByText('limitation.brand_new_limitation')).toBeTruthy();
+  });
+
+  it('shows the cores, the cache, the drives, the busiest processes, and the container engines only in the diagnostics', async () => {
+    const host = structuredClone(hostFixture);
+    host.kinds.find((k) => k.kind === 'container_engine')!.facts = [{ ref: 'podman', state: 'inactive', version: '5.6.2' }];
+    stubDevice(piZero2W, 200, host);
+    render(Device);
+
+    expect((await screen.findByTestId('cores')).children).toHaveLength(4);
+    expect(screen.getByTestId('cache').textContent).toContain('63,0 MiB');
+    expect(screen.getByTestId('io-read').textContent).toBe('512,0 KiB/s');
+    expect((await screen.findByTestId('processes')).textContent).toContain('oarfish');
+    const engine = await screen.findByText(/Podman/i);
+    expect(engine.closest('details')).toBeTruthy();
+    expect(document.querySelector('#os-heading')!.parentElement!.textContent).not.toMatch(/Podman/i);
+  });
+
+  it('draws the neutral board for a profile without a drawing', async () => {
+    stubDevice(genericArm64);
+    render(Device);
+    expect((await screen.findByTestId('board-picture')).getAttribute('src')).toContain('generic-arm64');
   });
 
   it('shows the load of the moment from the live values, and closes the stream with the page', async () => {

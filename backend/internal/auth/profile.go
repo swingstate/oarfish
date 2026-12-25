@@ -6,7 +6,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -33,6 +35,27 @@ type Profile struct {
 	SchemaVersion int    `json:"schema_version"`
 	DisplayName   string `json:"display_name"`
 	StartFolder   string `json:"start_folder"`
+	// AdminMinutes is how long the administration mode lasts from the password;
+	// absent (0) is the default.
+	AdminMinutes int `json:"admin_minutes,omitempty"`
+}
+
+// The choices of the administration mode (ADR 0014 A15). AdminMinutesSession is
+// the whole sign-in: the longest life of a session, and the grant is closed
+// when the session ends before that.
+const (
+	DefaultAdminMinutes = 15
+	AdminMinutesSession = int(AbsoluteTimeout / time.Minute)
+)
+
+var AdminMinutesChoices = []int{5, 10, DefaultAdminMinutes, 30, 60, AdminMinutesSession}
+
+// AdminLasts is the choice, or the default.
+func (p Profile) AdminLasts() int {
+	if p.AdminMinutes == 0 {
+		return DefaultAdminMinutes
+	}
+	return p.AdminMinutes
 }
 
 // ErrInvalidProfile means a value outside the rules.
@@ -41,6 +64,9 @@ var ErrInvalidProfile = errors.New("invalid profile value")
 func (p Profile) validate() error {
 	if !utf8.ValidString(p.DisplayName) || utf8.RuneCountInString(p.DisplayName) > MaxDisplayName ||
 		strings.IndexFunc(p.DisplayName, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
+		return ErrInvalidProfile
+	}
+	if p.AdminMinutes != 0 && !slices.Contains(AdminMinutesChoices, p.AdminMinutes) {
 		return ErrInvalidProfile
 	}
 	for _, f := range StartFolders {

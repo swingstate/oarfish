@@ -32,14 +32,16 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/swingstate/oarfish/backend/internal/backup"
 )
 
 const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 16
-	workerVersion    = "worker-16"
+	catalogueVersion = 23
+	workerVersion    = "worker-23"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -78,11 +80,11 @@ var members = []string{"v", "op", "class", "correlation_id", "action", "prefligh
 	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account"}
 
 var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys, classBackup}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
-var operations = map[string]string{"worker.probe": "hostread", "host.probe": "hostread",
+var operations = map[string]string{opBackupCreate: classBackup, "worker.probe": "hostread", "host.probe": "hostread",
 	"tailscale.status": "tailscale", "tailscale.use": "tailscale", "tailscale.login_start": "tailscale",
 	"tailscale.up": "tailscale", "tailscale.down": "tailscale", "tailscale.logout": "tailscale",
 	"tailscale.adopt": "tailscale", "tailscale.shields_down": "tailscale", "tailscale.shields_up": "tailscale", "tailscale.purge": "packages",
@@ -98,12 +100,13 @@ var operations = map[string]string{"worker.probe": "hostread", "host.probe": "ho
 	opHostnameSet: classHostname, opHostnameRevert: classHostname,
 	opStorageDrives: classStorageRead, opStorageHealth: classStorageHealth, opStorageMount: classStorage, opStorageUnmount: classStorage,
 	opStorageFormat: classStorage, opStorageArrayCreate: classStorage, opStorageArrayAdd: classStorage, opStorageArrayRemove: classStorage,
+	opStorageArrayFormat: classStorage, opStorageArrayCheck: classStorage, opStorageArrayCheckStop: classStorage,
 	opStorageToolInstall: classStorageTools,
 	opSharesAdd:          classShares, opSharesRemove: classShares, opSharesMount: classShares, opSharesUnmount: classShares,
 	opAccountUsers: classAccountKeys, opAccountLink: classAccountKeys, opAccountCreate: classAccounts,
 	opAccountKeys: classAccountKeys, opAccountKeyAdd: classAccountKeys, opAccountKeyRemove: classAccountKeys,
 	// The containers: by the engine of the request, one of two classes.
-	opContainersList: classContainers, opContainersStart: classContainers, opContainersStop: classContainers,
+	opContainersList: classContainers, opContainersSizes: classContainersSizes, opContainersStart: classContainers, opContainersStop: classContainers,
 	opContainersRestart: classContainers, opContainersUse: classContainersRoot,
 	opContainersDeploy: classContainersDeploy, opContainersRemove: classContainers}
 
@@ -130,12 +133,28 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		return exitNoRequest
 	}
 	want := operations[req.Op]
-	if isContainersOp(req.Op) && req.Op != opContainersDeploy {
+	if isContainersOp(req.Op) && req.Op != opContainersDeploy && req.Op != opContainersSizes {
 		want = containersClass(req.Engine)
 	}
 	if want != class {
 		fmt.Fprintln(stderr, "oarfish-worker: operation not carried by this class")
 		return exitWrongClass
+	}
+	// The class backup answers on its stream only, as the writes of Files do.
+	if req.Op == opBackupCreate {
+		out, err := streamOut()
+		if err != nil {
+			return exitNoResult
+		}
+		defer out.Close()
+		both, ok := out.(io.ReadWriter)
+		if !ok {
+			return exitNoResult
+		}
+		debug.SetMemoryLimit(backupMemLimit)
+		hardware, _ := os.Hostname()
+		backupCreate(dir, both, hardware, now(), backup.DefaultParams)
+		return exitOK
 	}
 	res := result{V: 1, CorrelationID: req.CorrelationID, Op: req.Op, Class: class, Code: "success",
 		CatalogueVersion: catalogueVersion, WorkerVersion: workerVersion}
@@ -160,7 +179,7 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case "tailscale.plan", "tailscale.install", "tailscale.remove", "tailscale.purge", opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch:
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		runPackages(pkg, req, &res)
-	case opContainersList, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove:
+	case opContainersList, opContainersSizes, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove:
 		if req.Op == opContainersDeploy {
 			pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		}
@@ -185,7 +204,8 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		defer cancel()
 		refusal := pkg.installTool(ctx, req.Storage.Tool)
 		res.Refusal = &refusal
-	case opStorageMount, opStorageUnmount, opStorageFormat, opStorageArrayCreate, opStorageArrayAdd, opStorageArrayRemove:
+	case opStorageMount, opStorageUnmount, opStorageFormat, opStorageArrayCreate, opStorageArrayAdd, opStorageArrayRemove,
+		opStorageArrayFormat, opStorageArrayCheck, opStorageArrayCheckStop:
 		refusal, made := storageFrom().change(req.Op, *req.Storage)
 		res.Refusal, res.Made = &refusal, made
 	case opFilesMkdir, opFilesRename, opFilesMove, opFilesCopy, opFilesDelete, opFilesCount, opFilesTrashList, opFilesRestore, opFilesTrashEmpty, opFilesUpload,
@@ -339,6 +359,7 @@ type result struct {
 	Health           *[]driveHealth   `json:"health,omitempty"`
 	Made             *storageMade     `json:"made,omitempty"`
 	Containers       *containerList   `json:"containers,omitempty"`
+	Sizes            *[]containerSize `json:"sizes,omitempty"`
 	Account          *accountResult   `json:"account,omitempty"`
 }
 
@@ -448,7 +469,7 @@ func readRequest(path, cid string) (request, time.Time, error) {
 		r.Op == opContainersUse && r.Engine != engineDocker:
 		return request{}, time.Time{}, errNoRequest
 	case (r.Deploy != nil) != (r.Op == opContainersDeploy), r.Deploy != nil && !r.Deploy.valid(),
-		(r.Op == opContainersDeploy || r.Op == opContainersRemove) && r.Engine != engineRef:
+		(r.Op == opContainersDeploy || r.Op == opContainersRemove || r.Op == opContainersSizes) && r.Engine != engineRef:
 		return request{}, time.Time{}, errNoRequest
 	case (r.Container != "") != (isLifecycleOp(r.Op) || r.Op == opContainersRemove), r.Container != "" && !reContainerID.MatchString(r.Container):
 		return request{}, time.Time{}, errNoRequest

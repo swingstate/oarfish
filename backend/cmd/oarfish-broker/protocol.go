@@ -99,6 +99,7 @@ var opKeys = map[string][]string{
 
 	// The containers: an engine, and for a step the id of a container.
 	opContainersList:    {"v", "op", "correlation_id", "plugin", "engine"},
+	opContainersSizes:   {"v", "op", "correlation_id", "plugin", "engine"},
 	opContainersStart:   {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	opContainersStop:    {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	opContainersRestart: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
@@ -160,11 +161,16 @@ var opKeys = map[string][]string{
 	opStorageArrayAdd:    {"v", "op", "correlation_id", "grant", "id", "drives", "erase"},
 	opStorageArrayRemove: {"v", "op", "correlation_id", "grant", "id"},
 	opStorageToolInstall: {"v", "op", "correlation_id", "grant", "tool"},
-	opSharesList:         {"v", "op", "correlation_id"},
-	opSharesAdd:          {"v", "op", "correlation_id", "grant", "name", "kind", "host", "share", "user", "password"},
-	opSharesRemove:       {"v", "op", "correlation_id", "grant", "id"},
-	opSharesMount:        {"v", "op", "correlation_id", "grant", "id"},
-	opSharesUnmount:      {"v", "op", "correlation_id", "grant", "id"},
+	// ADR 0018 A3.
+	opStorageArrayFormat:    {"v", "op", "correlation_id", "grant", "id", "name", "fs", "erase"},
+	opStorageArrayCheck:     {"v", "op", "correlation_id", "grant", "id"},
+	opStorageArrayCheckStop: {"v", "op", "correlation_id", "grant", "id"},
+	opSharesList:            {"v", "op", "correlation_id"},
+	opBackupCreate:          {"v", "op", "correlation_id", "grant"},
+	opSharesAdd:             {"v", "op", "correlation_id", "grant", "name", "kind", "host", "share", "user", "password"},
+	opSharesRemove:          {"v", "op", "correlation_id", "grant", "id"},
+	opSharesMount:           {"v", "op", "correlation_id", "grant", "id"},
+	opSharesUnmount:         {"v", "op", "correlation_id", "grant", "id"},
 
 	// The user of the hardware (ADR 0021). The password of key_add is empty
 	// when the page was not asked for one.
@@ -188,6 +194,11 @@ var optionalPlugin = map[string]bool{opServiceStart: true, opServiceStop: true, 
 func isWorkerOp(op string) bool {
 	o, ok := lookupOp(op)
 	return ok && o.Class != classBroker
+}
+
+// validGrantMinutes says whether admin.open may ask for this lifetime.
+func validGrantMinutes(n int) bool {
+	return n >= minGrantMinutes && n <= maxGrantMinutes || n == sessionGrantMinutes
 }
 
 func isServiceOp(op string) bool {
@@ -243,6 +254,7 @@ type request struct {
 	Grant         string // 64 lowercase hexadecimal digits, checked by the decoder
 	Password      string // admin.enroll, admin.open, admin.change (the old one); never logged or recorded
 	NewPassword   string // admin.change
+	Minutes       int    // admin.open, optional: the lifetime of the grant; 0 is the default
 	// Plugin is the member plugin: an id of the compiled-in table (the decoder
 	// checks only its form; pluginByID answers plugin_unknown). It is "" for
 	// the core's own request (ADR 0015 P4).
@@ -362,6 +374,9 @@ func decodeRequest(line []byte) (request, error) {
 	}
 	if _, has := m["plugin"]; has && optionalPlugin[*op] {
 		want = append(slices.Clone(want), "plugin")
+	}
+	if _, has := m["minutes"]; has && *op == opAdminOpen {
+		want = append(slices.Clone(want), "minutes")
 	}
 	if len(m) != len(want) {
 		return request{}, errMalformed
@@ -540,6 +555,13 @@ func decodeRequest(line []byte) (request, error) {
 			*f.dst = *n
 		}
 	}
+	if raw, has := m["minutes"]; has {
+		var n *int
+		if json.Unmarshal(raw, &n) != nil || n == nil || !validGrantMinutes(*n) {
+			return request{}, errMalformed
+		}
+		r.Minutes = *n
+	}
 	if raw, has := m["drives"]; has {
 		least, most := 1, 1
 		if *op == opStorageArrayCreate {
@@ -602,7 +624,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 			"root", "path", "after", "hidden", "name",
 			"names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent", "size", "target", "mode", "recursive", "base_size", "base_mtime",
 			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "deploy",
-			"kind", "host", "share", "user", "key", "fingerprint", "revision":
+			"kind", "host", "share", "user", "key", "fingerprint", "revision", "minutes":
 		default:
 			return nil, errMalformed
 		}
@@ -841,6 +863,8 @@ type answer struct {
 	Health  *[]storageHealth `json:"health,omitempty"`
 	// Set by a successful containers.list only.
 	Containers *containerList `json:"containers,omitempty"`
+	// Set by a successful containers.sizes only.
+	Sizes *[]containerSize `json:"sizes,omitempty"`
 	// Set by a successful shares.list only.
 	Shares *[]shareEntry `json:"shares,omitempty"`
 	// Set by a successful operation on the user of the hardware only.

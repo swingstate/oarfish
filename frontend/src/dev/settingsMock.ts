@@ -29,6 +29,7 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 
 export function installSettingsMock(name: string): boolean {
   const state = scenarios[name];
   if (!state) return false;
+  let minutes = 15;
   const real = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -37,6 +38,10 @@ export function installSettingsMock(name: string): boolean {
       return json({ schema_version: 1, state: 'authenticated', username: 'admin', csrf_token: 'mock-csrf', admin: { open: true, remaining_seconds: 720 } });
     }
     if (path.startsWith('/api/v1/settings')) return json(state);
+    if (path === '/api/v1/account' || path === '/api/v1/account/profile') {
+      if (typeof init?.body === 'string') minutes = (JSON.parse(init.body) as { admin_minutes?: number }).admin_minutes ?? minutes;
+      return json({ schema_version: 1, username: 'admin', display_name: '', start_folder: '', admin_minutes: minutes, admin_choice: true, created_at: '', sessions: [], activity: [] });
+    }
     if (path === '/api/v1/about') return json(aboutBuild);
     if (path === '/api/v1/update/notice') return json({ schema_version: 1, installed_version: aboutBuild.version, available: { version: 'v0.0.1-example', channel: 'prerelease' } });
     if (path === '/healthz') return json({ status: 'ok', version: aboutBuild.version });

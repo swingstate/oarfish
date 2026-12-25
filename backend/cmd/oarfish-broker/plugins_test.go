@@ -115,12 +115,12 @@ func TestPluginTableFileEqualsCode(t *testing.T) {
 }
 
 // The form of the table: ids, capabilities, profiles and platforms the broker
-// can check. The plugins are probe, tailscale and containers (G10.1), and no
+// can check. The plugins are probe, tailscale, containers (G10.1) and backup, and no
 // entry of G11 is in it. The ceiling of tailscale holds the two package
 // capabilities of its own package and one host for a link; that of containers
 // the two of the engine Podman and the read of its domain.
 func TestPluginTableForm(t *testing.T) {
-	if len(pluginTable) != 3 || pluginTable[2].ID != "containers" || !slices.Equal(pluginTable[2].Ceiling, []string{"host.read:containers", "package.install:podman", "package.remove:podman", "container.read", "container.control", "container.deploy"}) || pluginTable[0].ID != "probe" || !slices.Equal(pluginTable[0].Ceiling, []string{"system.read"}) || pluginTable[0].Sandbox != sandboxNone ||
+	if len(pluginTable) != 4 || pluginTable[3].ID != "backup" || !slices.Equal(pluginTable[3].Ceiling, []string{"backup.create"}) || pluginTable[2].ID != "containers" || !slices.Equal(pluginTable[2].Ceiling, []string{"host.read:containers", "package.install:podman", "package.remove:podman", "container.read", "container.control", "container.deploy"}) || pluginTable[0].ID != "probe" || !slices.Equal(pluginTable[0].Ceiling, []string{"system.read"}) || pluginTable[0].Sandbox != sandboxNone ||
 		pluginTable[1].ID != "tailscale" || !slices.Equal(pluginTable[1].Ceiling, []string{"host.read:network", "tailscale.read", "tailscale.control", "package.install:tailscale", "package.remove:tailscale"}) || pluginTable[1].Sandbox != sandboxNone ||
 		len(pluginTable[0].LinkHosts) != 0 || !slices.Equal(pluginTable[1].LinkHosts, []string{"login.tailscale.com"}) {
 		t.Fatalf("table %+v", pluginTable)
@@ -239,7 +239,7 @@ func TestPluginLifecycle(t *testing.T) {
 	list := func() []pluginState {
 		t.Helper()
 		a := r.ask(t, pluginLine(opPluginList, ""))
-		if a.Code != codeSuccess || len(a.Plugins) != 3 {
+		if a.Code != codeSuccess || len(a.Plugins) != 4 {
 			t.Fatalf("list %+v", a)
 		}
 		return a.Plugins

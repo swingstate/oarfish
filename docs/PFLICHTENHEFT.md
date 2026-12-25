@@ -2,9 +2,9 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.25
+- Dokumentversion: 0.4.27
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
-- Stand: 24. Dezember 2026
+- Stand: 25. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
 - Produktfokus: Single-Board-Computer, Edge-Geräte und kleine Linux-Appliances
 - Initial verifizierte Plattform: Raspberry Pi Zero 2 W mit Raspberry Pi OS Lite 64-bit
@@ -591,7 +591,7 @@ Nach dem MVP (D-C143): Die Anforderungen dieses Abschnitts gelten unverändert, 
 | ORB-SEC-009 | Abhängigkeiten und Artefakte müssen automatisiert geprüft werden. | SOLL | Go-, npm-, SBOM- und Vulnerability-Checks laufen in CI. |
 | ORB-SEC-010 | Oarfish darf nicht automatisch einen öffentlichen Managementport öffnen. | MUSS | Öffentliche Bindung erfordert explizite Konfiguration und Warnung. Der Installer schaltet den LAN-Zugriff über HTTPS standardmäßig ein; eine Installer-Option belässt Oarfish auf Loopback (D-C105). Das Aus- und Einschalten in der GUI erfolgt nach Anmeldung mit Bestätigung innerhalb weniger Minuten, sonst Rücknahme (D-C101 Punkt 4); die Einzelheiten folgen aus D-D10. |
 | ORB-SEC-011 | Bei einer Bindung an eine Adresse außerhalb von Loopback bedient Oarfish ausschließlich HTTPS. Der Fingerabdruck des Zertifikats ist in der Installer-Ausgabe und in den Einstellungen sichtbar. | MUSS | Ein Start mit nicht-lokaler Adresse ohne TLS schlägt fehl; der Fingerabdruck ist an beiden Stellen sichtbar. Wann eine Bindung außerhalb von Loopback besteht, regelt ORB-SEC-010. |
-| ORB-SEC-012 | Eine Root-Aktion erfordert eine angemeldete Sitzung und den Administrationsmodus: Nach einmaliger Eingabe des Passworts sind Root-Aktionen 15 Minuten lang ohne erneute Abfrage möglich; Änderungen an Netzwerk- oder Zertifikatseinstellungen brauchen zusätzlich die Bestätigung innerhalb weniger Minuten (D-C105). Eine Abfrage ohne Argumente, die nur einen Zustand meldet, ist keine Root-Aktion und braucht nur die Sitzung (D-C108, ADR 0014). Das Lesen in Files (Listen, Ansehen und Herunterladen innerhalb der festen Wurzeln, 6.13) braucht ebenfalls nur die Sitzung (D-C136). Kein generischer privilegierter Shell-Executor; ein Assistenz-Plugin erhält nie Root-Rechte. | MUSS | Sicherheitstests weisen Aktionen ohne Sitzung, ohne Administrationsmodus bzw. ohne Bestätigung ab. |
+| ORB-SEC-012 | Eine Root-Aktion erfordert eine angemeldete Sitzung und den Administrationsmodus: Nach einmaliger Eingabe des Passworts sind Root-Aktionen für eine einstellbare Dauer ohne erneute Abfrage möglich (5 bis 60 Minuten oder bis zum Abmelden, Standard 15 Minuten; D-C155); Änderungen an Netzwerk- oder Zertifikatseinstellungen brauchen zusätzlich die Bestätigung innerhalb weniger Minuten (D-C105). Eine Abfrage ohne Argumente, die nur einen Zustand meldet, ist keine Root-Aktion und braucht nur die Sitzung (D-C108, ADR 0014). Das Lesen in Files (Listen, Ansehen und Herunterladen innerhalb der festen Wurzeln, 6.13) braucht ebenfalls nur die Sitzung (D-C136). Kein generischer privilegierter Shell-Executor; ein Assistenz-Plugin erhält nie Root-Rechte. | MUSS | Sicherheitstests weisen Aktionen ohne Sitzung, ohne Administrationsmodus bzw. ohne Bestätigung ab. |
 
 ### 6.12 GitHub Actions, Releases, Installation und Self-Update
 
@@ -699,6 +699,8 @@ Der Installationsdialog zeigt mindestens:
 5. Netzwerk- und Sicherheitsauswirkungen.
 6. Deinstallations- und Recovery-Verhalten.
 7. Was das Host-Inventar gefunden hat: eine vorhandene Installation, andere Anbieter derselben Funktion, Firewall und Netzwerkverwaltung (D-C121).
+
+Der Dialog nennt zuerst in einfachen Sätzen, was das Plugin darf, nach einem Update nur das Neue. Änderungen an Paketen, Diensten oder am Netzwerk stehen immer in diesem ersten Teil. Die übrigen Angaben stehen im selben Dialog unter „Details“, das zunächst geschlossen ist (D-C154). Wartet ein Plugin auf eine Bestätigung, sagen das auch seine Seite und seine Abschnitte und führen zum Dialog.
 
 Beim Plugin Tailscale zeigt der Installationsdialog zusätzlich die mitinstallierte Abhängigkeit `iptables`, falls sie fehlt, den Dienst, der sofort gestartet wird, das Hochladen von Protokollen an den Hersteller und die weiteren Wirkungen des Dienstes auf das Gerät (ADR 0016 T8, D-C129).
 
@@ -1362,3 +1364,5 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.23 | 24. Dezember 2026 | Entscheidung zu Apps und eigenen Containern (D-C147, ADR 0023): Abschnitt 4.1 und 4.3, 6.9 (neu ORB-CNT-012 bis -017), 12.3 (neu AT-032 und AT-033), 14.2 (G10); Kopfzeile: Dokumentversion. Die Version 0.4.22 gehört zur Entscheidung D-C146. Nichts davon ist umgesetzt. |
 | 0.4.24 | 24. Dezember 2026 | Entscheidung zum zweiten Faktor (D-C148, ADR 0024 vorgeschlagen): Abschnitt 4.1, 6.11 (neu ORB-AUTH-004 und -005), 12.3 (AT-034), 16 (Punkt 25); Kopfzeile: Dokumentversion. |
 | 0.4.25 | 24. Dezember 2026 | Entscheidung zum Benutzer der Hardware (D-C149, ADR 0021 angenommen): Abschnitt 4.1; 6.1, neu ORB-ONB-007; 6.11, neu ORB-AUTH-006; Kopfzeile: Dokumentversion. Die Versionen 0.4.23 und 0.4.24 gehören zu anderen offenen Änderungen. Nichts davon ist auf einem Gerät verifiziert. |
+| 0.4.26 | 24. Dezember 2026 | Abschnitt 7.3: Bestätigungsdialog kurz, Einzelheiten unter „Details“; Hinweis auf der Seite des Plugins (D-C154). Nichts davon ist auf einem Gerät verifiziert. |
+| 0.4.27 | 25. Dezember 2026 | ORB-SEC-012: Dauer des Administrationsmodus einstellbar, 5 bis 60 Minuten oder bis zum Abmelden, Standard 15 Minuten (D-C155); Kopfzeile: Dokumentversion und Stand. Nichts davon ist auf einem Gerät verifiziert. |

@@ -28,15 +28,34 @@ type Snapshot struct {
 	Mounts []OtherMount `json:"mounts"`
 	// Arrays are the software mirrors and other arrays of the kernel (ST2).
 	Arrays []Array `json:"arrays"`
+	// DiskIO is the traffic of the whole drives; null when it cannot be read.
+	DiskIO *DiskIO `json:"disk_io"`
 }
 
 // CPU describes load, usage and frequency.
 type CPU struct {
-	UsagePercent *float64  `json:"usage_percent"` // since the previous sample; null for the first
-	Cores        *int      `json:"cores"`
-	Load         *Load     `json:"load"`
-	Frequency    Frequency `json:"frequency"`
-	Governor     *string   `json:"governor"`
+	UsagePercent *float64 `json:"usage_percent"` // since the previous sample; null for the first
+	Cores        *int     `json:"cores"`
+	// CoreUsage is the usage of each logical processor since the previous
+	// sample, empty for the first one.
+	CoreUsage []float64 `json:"core_usage"`
+	Load      *Load     `json:"load"`
+	Frequency Frequency `json:"frequency"`
+	Governor  *string   `json:"governor"`
+}
+
+// DiskIO sums all whole drives (not partitions, arrays or memory devices). The
+// rates, the load and the latency compare with the previous sample and are null
+// for the first one.
+type DiskIO struct {
+	ReadBytesPerSecond  *float64 `json:"read_bytes_per_second"`
+	WriteBytesPerSecond *float64 `json:"write_bytes_per_second"`
+	// BusyPercent is the share of the time the busiest drive was working.
+	BusyPercent *float64 `json:"busy_percent"`
+	// Requests is the number of completed reads and writes since the start.
+	Requests uint64 `json:"requests"`
+	// LatencyMs is the mean time of the requests since the previous sample.
+	LatencyMs *float64 `json:"latency_ms"`
 }
 
 // Load is the load average over 1, 5 and 15 minutes.
@@ -58,6 +77,7 @@ type Memory struct {
 	TotalBytes     *uint64 `json:"total_bytes"`
 	AvailableBytes *uint64 `json:"available_bytes"`
 	UsedBytes      *uint64 `json:"used_bytes"`
+	CachedBytes    *uint64 `json:"cached_bytes"` // page cache
 	SwapTotalBytes *uint64 `json:"swap_total_bytes"`
 	SwapUsedBytes  *uint64 `json:"swap_used_bytes"`
 }

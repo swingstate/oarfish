@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, expect, test, vi } from 'vitest';
+import { adoptAdmin } from '../../../lib/adminState.svelte';
 import PluginContainers from './PluginContainers.svelte';
 import type { PluginEntry } from '../../../lib/plugins.svelte';
 
@@ -8,6 +9,7 @@ vi.mock('../../../lib/admin.svelte', () => ({ withAdmin: (run: () => Promise<unk
 
 afterEach(() => {
   cleanup();
+  adoptAdmin(null);
   vi.unstubAllGlobals();
 });
 
@@ -58,6 +60,7 @@ test('counts the apps of both engines and filters them', async () => {
 });
 
 test('adds an app and follows it to its end', async () => {
+  adoptAdmin({ open: true, remaining_seconds: 900 });
   const sent: unknown[] = [];
   const engines = [{ engine: 'podman', usable: true, rows: [] as unknown[], more: false }];
   vi.stubGlobal(
@@ -76,6 +79,18 @@ test('adds an app and follows it to its end', async () => {
   );
   render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry, pollMs: 1 });
   await fireEvent.click(await screen.findByTestId('apps-add'));
+  // Choose, set up, review: nothing is sent before the last button.
+  expect(screen.getByTestId('apps-about').textContent).toContain('Excalidraw');
+  await fireEvent.click(screen.getByTestId('apps-next'));
+  await fireEvent.input(screen.getByTestId('apps-port'), { target: { value: '9000' } });
+  expect((screen.getByTestId('apps-next') as HTMLButtonElement).disabled).toBe(true);
+  await fireEvent.input(screen.getByTestId('apps-port'), { target: { value: '8080' } });
+  await fireEvent.click(screen.getByTestId('apps-next'));
+  const review = screen.getByTestId('apps-review').textContent;
+  for (const part of [':8080/', 'excalidraw/excalidraw', 'Docker Hub (docker.io)', '128 MiB']) expect(review).toContain(part);
+  // The mode is open: no hint that it is needed.
+  expect(screen.queryByTestId('apps-needs-admin')).toBeNull();
+  expect(sent).toEqual([]);
   await fireEvent.click(screen.getByTestId('apps-add-confirm'));
   expect((await screen.findByTestId('apps-open')).getAttribute('href')).toContain(':8080/');
   expect(sent).toEqual([{ id: 'containers', engine: 'podman', step: 'deploy', template: 'excalidraw', port: 8080 }]);
@@ -112,4 +127,33 @@ test('asks for the place of app data before the first app', async () => {
   await fireEvent.click(screen.getByTestId('apps-place-save'));
   expect(await screen.findByTestId('apps-add')).toBeTruthy();
   expect(sent).toEqual([{ id: 'containers', engine: 'podman', step: 'place', place: '' }]);
+});
+
+test('says why the list could not be loaded, and takes it away when it loads', async () => {
+  answer({ error: { code: 'plugin_inactive' } }, 409);
+  const { rerender } = render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry, generation: 0 });
+  expect((await screen.findByRole('alert')).textContent).toContain('nicht aktiv');
+  answer({ schema_version: 1, engines: [], control: true });
+  await rerender({ plugin: { id: 'containers' } as PluginEntry, generation: 1 });
+  await new Promise((r) => setTimeout(r, 20));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('names the code of an error it has no sentence for', async () => {
+  answer({ error: { code: 'contribution_unknown' } }, 404);
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  expect((await screen.findByRole('alert')).textContent).toContain('(contribution_unknown)');
+});
+
+test('the details of an app say where its data is and where it came from', async () => {
+  const list = { schema_version: 1, control: true, deploy: true, place: '', engines: [{ engine: 'podman', usable: true, rows: [{ id, name: 'syncthing', image: 'docker.io/syncthing/syncthing@sha256:' + 'c'.repeat(64), state: 'running', template: 'syncthing', port: 8081 }], more: false }] };
+  const sizes = { schema_version: 1, sizes: [{ id, app_kib: 2048, data_kib: 1024, folder: '/mnt/daten/oarfish-apps/syncthing' }] };
+  vi.stubGlobal('fetch', vi.fn(async (u: string) => new Response(JSON.stringify(String(u).includes('view=sizes') ? sizes : list))));
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  await fireEvent.click(await screen.findByTestId('apps-details'));
+  await vi.waitFor(() => expect(screen.getByTestId('apps-folder').textContent).toContain('/mnt/daten/oarfish-apps/syncthing'));
+  const text = screen.getByTestId('apps-details-containers-dialog').textContent ?? '';
+  expect(text).toContain('syncthing/syncthing');
+  expect(text).toContain('Docker Hub');
+  expect(text).toContain('1,0 MiB');
 });

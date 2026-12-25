@@ -49,14 +49,19 @@ var (
 	shapeListUnitFiles = []string{"list-unit-files", "--type=service", "--no-legend", "--no-pager"}
 )
 
-// filesUnits are the two units of the workers of Files (ADR 0017 F-6): the
-// third shape reads their MainPID too, for the peer of the stream.
-var filesUnits = []string{"oarfish-op-files.service", "oarfish-op-files-transfer.service"}
+// filesUnits are the units of the workers of Files (ADR 0017 F-6, A3): the
+// third shape reads their MainPID too, for the peer of the stream. A test
+// compares them with files.Units.
+var filesUnits = []string{"oarfish-op-files.service", "oarfish-op-files-transfer.service", "oarfish-op-files-write.service"}
 
 // mainPIDUnit says whether the third shape may name unit.
 func mainPIDUnit(unit string) bool {
-	return pluginUnit.MatchString(unit) || slices.Contains(filesUnits, unit)
+	return pluginUnit.MatchString(unit) || slices.Contains(filesUnits, unit) || unit == backupUnit
 }
+
+// backupUnit is the unit of the worker of the backup (ADR 0022), for the same
+// check of the peer. A test compares it with backupsvc.Unit.
+const backupUnit = "oarfish-op-backup.service"
 
 // pluginUnit is the form of a plugin's unit: oarfish-plugin-<id>.service with
 // an id of the first-party form of ADR 0015 P3.

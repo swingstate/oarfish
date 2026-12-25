@@ -852,3 +852,7 @@ Tested with the worker in a transient unit with the properties of the class, not
 - **The count runs as the owner** of the folder where that is not root.
 - **Record.** The broker writes that an operation was started; how it ended is recorded by the service. If the service stops in the middle, the end is missing.
 - **Accepted as it is:** `files.count` belongs to the class of the changes and takes its one place for the time of the count.
+
+### A3.18 A write reported an error through the installed page (2026-12-25)
+
+Seen on the Ubuntu card with v0.1.0-alpha.32: "Neue Datei" answered an error, and the empty file was there. The service reads the MainPID of a worker's unit to check the peer of its stream (F-6), and the list of the units it may read did not have `oarfish-op-files-write.service`. So the service closed the stream of every operation of the write class. The tests before used the worker without the installed service. The unit is in the list now, and a test compares the list with the units that Files starts. Only the service changes. The write operations through the installed page are still to be tested on both cards with the release that carries this.

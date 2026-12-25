@@ -58,7 +58,7 @@ const (
 
 // isContainersOp: the operations on the containers of an engine.
 func isContainersOp(op string) bool {
-	return op == opContainersList || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isLifecycleOp(op)
+	return op == opContainersList || op == opContainersSizes || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isLifecycleOp(op)
 }
 
 func isLifecycleOp(op string) bool {
@@ -83,7 +83,7 @@ type containerList struct {
 func runContainers(h packageHost, req request, res *result) {
 	deadline := listDeadline
 	switch {
-	case isLifecycleOp(req.Op), req.Op == opContainersRemove:
+	case isLifecycleOp(req.Op), req.Op == opContainersRemove, req.Op == opContainersSizes:
 		deadline = stepDeadline
 	case req.Op == opContainersDeploy:
 		deadline = deployDeadline
@@ -118,6 +118,13 @@ func runContainers(h packageHost, req request, res *result) {
 		return
 	}
 	switch req.Op {
+	case opContainersSizes:
+		sizes, refusal := h.containerSizes(ctx)
+		res.Refusal = &refusal
+		if refusal == refusalNone {
+			res.Sizes = &sizes
+		}
+		return
 	case opContainersDeploy:
 		refusal := h.deploy(ctx, *req.Deploy, h.deployFacts(*req.Deploy))
 		res.Refusal = &refusal
@@ -195,7 +202,8 @@ type containerRow struct {
 	// What a running container uses (ADR 0019 A14).
 	MemoryKiB  int64 `json:"memory_kib,omitempty"`
 	CPUPercent int   `json:"cpu_percent,omitempty"`
-	partID     string
+	// PartID: the second container of the app; its use counts to the app.
+	PartID string `json:"part_id,omitempty"`
 }
 
 // containerStates are the words shown; any other word of an engine is "other".
@@ -299,7 +307,7 @@ func joinParts(rows []containerRow) []containerRow {
 		}
 		for _, p := range rows {
 			if r.Template != "" && p.part == r.Template {
-				r.Port, r.partID = p.Port, p.ID
+				r.Port, r.PartID = p.Port, p.ID
 			}
 		}
 		out = append(out, r)

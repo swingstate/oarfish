@@ -10,7 +10,7 @@
   import { fmt, has, msg, t } from '../lib/i18n';
   import { endSessions, fetchAccount, saveProfile, type Account, type AccountActivity } from '../lib/account';
   import { closeAdmin, ensureAdmin } from '../lib/admin.svelte';
-  import { adminIsOpen, adminMinutesLeft } from '../lib/adminState.svelte';
+  import { adminForSession, adminIsOpen, adminMinutesLeft } from '../lib/adminState.svelte';
   import { rootLabel } from '../lib/files.svelte';
   import { loadUserLink, userLink } from '../lib/hardwareUser.svelte';
   import { formatDateTime } from '../lib/format';
@@ -177,7 +177,7 @@
         </details>
         <div class="line">
           <span class="key">{t.accAdmin}</span>
-          <span class="secondary">{adminIsOpen() ? fmt('accAdminOn', { min: adminMinutesLeft() }) : t.accAdminOff}</span>
+          <span class="secondary">{adminForSession() ? t.accAdminOnSession : adminIsOpen() ? fmt('accAdminOn', { min: adminMinutesLeft() }) : t.accAdminOff}</span>
           <button type="button" onclick={() => void (adminIsOpen() ? closeAdmin() : ensureAdmin())}>{adminIsOpen() ? t.adminMenuOff : t.adminMenuOn}</button>
         </div>
       </Card>
@@ -265,8 +265,12 @@
 
   .who,
   .rename {
-    flex: 1;
+    flex: 1 1 12rem;
     min-width: 0;
+  }
+
+  .profile > button {
+    margin-inline-start: auto;
   }
 
   .rename {
@@ -281,6 +285,8 @@
   }
 
   .column {
+    /* The rows follow the width of the card, not of the window. */
+    container-type: inline-size;
     display: grid;
     gap: var(--space-3);
     min-width: 0;
@@ -341,19 +347,17 @@
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .line {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
   }
 
-  @media (max-width: 40rem) {
-    .line .key {
-      grid-column: 1 / -1;
-    }
-
+  @container (max-width: 32rem) {
     .line {
+      grid-template-columns: minmax(0, 1fr) auto;
       row-gap: 0;
       padding: var(--space-1) 0;
+    }
+
+    .line .key {
+      grid-column: 1 / -1;
     }
   }
 </style>

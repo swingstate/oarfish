@@ -203,3 +203,35 @@ func TestSetupEnrolsAndChangeReplacesTheVerifier(t *testing.T) {
 		t.Fatalf("changes %q", a.changes)
 	}
 }
+
+// How long the mode lasts is a choice of the account; changing it needs the open
+// mode, and the next opening uses it (ADR 0014 A15).
+func TestAdminMinutes(t *testing.T) {
+	f, a, _, s := adminFixture(t)
+	const path = "/api/v1/account/profile"
+	set := func(v string) req {
+		return req{method: http.MethodPost, path: path, session: &s, body: `{"admin_minutes":` + v + `}`}
+	}
+	a.closed = true
+	expect(t, f.do(set("60")), http.StatusForbidden, "admin_required")
+	a.closed = false
+	for _, bad := range []string{"0", "7", "61", "-5", "721"} {
+		expect(t, f.do(set(bad)), http.StatusBadRequest, "invalid_request")
+	}
+	open := req{method: http.MethodPost, path: adminPath, session: &s, body: `{"password":"` + testPassword + `"}`}
+	expect(t, f.do(open), http.StatusOK, "")
+	for _, good := range []string{"5", "720"} {
+		w := f.do(set(good))
+		expect(t, w, http.StatusOK, "")
+		if !strings.Contains(w.Body.String(), `"admin_minutes":`+good+`,"admin_choice":true`) {
+			t.Fatalf("%s", w.Body.String())
+		}
+	}
+	// Another change of the profile keeps it and needs no mode.
+	a.closed = true
+	expect(t, f.do(req{method: http.MethodPost, path: path, session: &s, body: `{"display_name":"Test"}`}), http.StatusOK, "")
+	expect(t, f.do(open), http.StatusOK, "")
+	if len(a.minutes) != 2 || a.minutes[0] != 15 || a.minutes[1] != 720 {
+		t.Fatalf("opened for %v", a.minutes)
+	}
+}

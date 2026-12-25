@@ -7,8 +7,9 @@
   import Notice from '../../Notice.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import Dialog from '../../Dialog.svelte';
+  import GrantDialog from './GrantDialog.svelte';
+  import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
-  import { formatBytes } from '../../../lib/format';
   import { fmt, has, msg, t } from '../../../lib/i18n';
   import {
     fetchPluginDetail,
@@ -18,6 +19,7 @@
     pluginName,
     pluginsOverview,
     ptext,
+    publisherText,
     type ManageOp,
     type PluginDetail,
     type PluginEntry,
@@ -87,7 +89,6 @@
     dialog = { kind, detail: r.value };
   }
 
-  const publisherText = (d: PluginDetail | undefined) => (d?.publisher ? (has('plgPublisher.' + d.publisher) ? msg('plgPublisher.' + d.publisher) : d.publisher) : '');
   /** The line under the name: who made it and its version. */
   const origin = (p: PluginEntry) => [publisherText(details[p.id]), p.version].filter(Boolean).join(' · ');
 
@@ -101,37 +102,6 @@
     }
     return rows;
   }
-
-  const hostRef: Record<string, string> = { firewall_backend: 'hostFirewall.', network_backend: 'hostBackend.', manager: 'hostManager.' };
-
-  /** A fact of the host in plain words. An active unit only means that its service runs: a firewall may still be off. */
-  function hostFact(f: PluginDetail['host_facts'][number]): string {
-    const key = (hostRef[f.kind] ?? '') + f.ref;
-    const state = has('plgHostState.' + f.state) ? msg('plgHostState.' + f.state) : f.state;
-    return fmt('hostNamed', { name: hostRef[f.kind] && has(key) ? msg(key) : f.ref, state });
-  }
-
-  /** What the install and approval dialog says besides the capabilities (specification 7.3). */
-  function dialogItems(d: PluginDetail): KeyValueItem[] {
-    // The extension itself brings no package; its software follows in a step of its own.
-    const later = d.capabilities.some((c) => c.id.startsWith('package.install:'));
-    const name = pluginName(d.plugin);
-    const codes = (list: string[], none: string) => (list.length > 0 ? list.join(', ') : none);
-    return [
-      { label: t.plgDialogPlatforms, value: [...d.platforms.arch, ...d.platforms.os_adapters.map((a) => (has('adapter.' + a) ? msg('adapter.' + a) : a))].join(', ') },
-      { label: t.plgDialogPackages, value: codes(d.packages, later ? fmt('plgDialogLaterPackages', { name }) : t.plgDialogNoPackages) },
-      { label: t.plgDialogEffects, value: codes(d.effects, later ? fmt('plgDialogLaterEffects', { name }) : t.plgDialogNoEffects) },
-      {
-        label: t.plgDialogHost,
-        value: d.host_read !== 'known' ? t.plgDialogHostUnknown : d.host_facts.length === 0 ? t.plgDialogNoHost : d.host_facts.map(hostFact).join(', '),
-        testid: 'plg-dialog-host',
-      },
-      { label: t.plgDialogData, value: fmt('plgDialogDataLine', { size: formatBytes(d.state_max_bytes ?? 0) ?? '' }) },
-      { label: t.plgDialogRemoval, value: d.keeps_packages && (later || d.packages.length > 0) ? `${t.plgDialogRemovalLine} ${t.plgDialogRemovalPackages}` : t.plgDialogRemovalLine },
-    ];
-  }
-
-  const capText = (id: string) => (has('plgCap.' + id) ? msg('plgCap.' + id) : id);
 </script>
 
 <div class="page">
@@ -205,32 +175,8 @@
 </div>
 
 {#if dialog && dialog.kind !== 'remove'}
-  {@const d = dialog.detail}
-  {@const p = d.plugin}
-  {@const op = dialog.kind}
-  <Dialog id="plg-{op}" title={fmt(op === 'install' ? 'plgDialogInstall' : 'plgDialogApprove', { name: pluginName(p) })} busy={busy !== null} onclose={() => (dialog = null)}>
-    <div>
-      <p>{ptext(p, p.summary_key)}</p>
-      <p class="hint" data-testid="plg-dialog-origin">{t.plgPublisher}: {publisherText(d) || t.unavailableValue} · {t.plgVersion} {p.version ?? t.unavailableValue}</p>
-    </div>
-    <section>
-      <h3 class="overline">{t.plgDialogCaps}</h3>
-      <ul data-testid="plg-dialog-caps">
-        {#each d.capabilities as c (c.id)}
-          <li>
-            <p>{capText(c.id)}</p>
-            <p class="hint">{fmt('plgDialogReason', { reason: ptext(p, c.reason_key) })}</p>
-          </li>
-        {/each}
-      </ul>
-    </section>
-    <KeyValueList lined aligned items={dialogItems(d)} />
-    <p class="hint">{t.plgDialogAdmin}</p>
-    <div class="buttons">
-      <button type="button" class="primary" disabled={busy !== null} onclick={() => void run(p, op)} data-testid="plg-dialog-confirm">{op === 'install' ? t.plgConfirmInstall : t.plgConfirmApprove}</button>
-      <button type="button" disabled={busy !== null} onclick={() => (dialog = null)}>{t.plgCancel}</button>
-    </div>
-  </Dialog>
+  {@const { kind, detail } = dialog}
+  <GrantDialog {kind} {detail} busy={busy !== null} onconfirm={() => void run(detail.plugin, kind)} onclose={() => (dialog = null)} />
 {:else if dialog && dialog.kind === 'remove'}
   {@const p = dialog.plugin}
   <Dialog id="plg-remove" title={fmt('plgRemoveTitle', { name: pluginName(p) })} busy={busy !== null} onclose={() => (dialog = null)}>
@@ -240,7 +186,7 @@
       <span>{t.plgRemoveData}</span>
     </label>
     <p class="hint" id="plg-remove-help">{t.plgRemoveDataHelp}</p>
-    <p class="hint">{t.plgDialogAdmin}</p>
+    {#if !adminIsOpen()}<p class="hint">{t.plgDialogAdmin}</p>{/if}
     <div class="buttons">
       <button type="button" class="primary" disabled={busy !== null} onclick={() => void run(p, deleteData ? 'remove' : 'remove_keep')} data-testid="plg-remove-confirm">{t.plgConfirmRemove}</button>
       <button type="button" disabled={busy !== null} onclick={() => (dialog = null)}>{t.plgCancel}</button>
@@ -249,14 +195,9 @@
 {/if}
 
 <style>
-  .page,
-  section {
+  .page {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
-  }
-
-  .page {
     gap: var(--space-3);
   }
 
@@ -279,14 +220,6 @@
     align-content: start;
     gap: var(--space-1);
     font-size: var(--text-sm);
-  }
-
-  ul {
-    display: grid;
-    gap: var(--space-1);
-    padding-inline-start: var(--space-4);
-    font-size: var(--text-sm);
-    list-style: disc;
   }
 
   .buttons {

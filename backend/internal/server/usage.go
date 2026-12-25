@@ -25,6 +25,13 @@ type usageUnit struct {
 	MemoryBytes *int64   `json:"memory_bytes"`
 }
 
+type usageContainer struct {
+	ID               string   `json:"id"`
+	CPUPercent       *float64 `json:"cpu_percent"`
+	MemoryBytes      *int64   `json:"memory_bytes"`
+	MemoryLimitBytes *int64   `json:"memory_limit_bytes"`
+}
+
 type usageResponse struct {
 	SchemaVersion    int         `json:"schema_version"`
 	CPUPercent       *float64    `json:"cpu_percent"`
@@ -32,6 +39,8 @@ type usageResponse struct {
 	MemoryTotalBytes *int64      `json:"memory_total_bytes"`
 	MemoryEstimated  bool        `json:"memory_estimated"`
 	Units            []usageUnit `json:"units"`
+	// Containers: the running containers of Podman (ADR 0019 A16).
+	Containers []usageContainer `json:"containers"`
 }
 
 func handleUsage(cfg config) func(http.ResponseWriter, *http.Request, *auth.Session) {
@@ -54,10 +63,14 @@ func handleUsage(cfg config) func(http.ResponseWriter, *http.Request, *auth.Sess
 		for i, u := range rep.Units {
 			units[i] = usageUnit{Name: u.Name, CPUPercent: u.CPUPercent, MemoryBytes: u.MemoryBytes}
 		}
+		containers := make([]usageContainer, len(rep.Containers))
+		for i, c := range rep.Containers {
+			containers[i] = usageContainer{ID: c.ID, CPUPercent: c.CPUPercent, MemoryBytes: c.MemoryBytes, MemoryLimitBytes: c.MemoryLimit}
+		}
 		writeJSON(w, http.StatusOK, usageResponse{
 			SchemaVersion: UsageSchemaVersion, CPUPercent: rep.CPUPercent,
 			MemoryUsedBytes: rep.MemoryUsedBytes, MemoryTotalBytes: rep.MemoryTotalBytes,
-			MemoryEstimated: rep.MemoryEstimated, Units: units,
+			MemoryEstimated: rep.MemoryEstimated, Units: units, Containers: containers,
 		})
 	}
 }

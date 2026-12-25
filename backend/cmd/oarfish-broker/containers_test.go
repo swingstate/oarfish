@@ -23,7 +23,7 @@ func TestContainersOperations(t *testing.T) {
 	}
 	result := func(op, extra string) {
 		r.onRun = func(r *rig) {
-			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers","code":"success","catalogue_version":16,"worker_version":"worker-16"`+extra+"}\n")
+			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers","code":"success","catalogue_version":23,"worker_version":"worker-23"`+extra+"}\n")
 		}
 	}
 	result(opContainersList, `,"refusal":"none","containers":{"rows":[{"id":"`+id+`","name":"web","image":"x","state":"exited"}],"more":false}`)
@@ -33,6 +33,26 @@ func TestContainersOperations(t *testing.T) {
 	result(opContainersList, `,"refusal":"none","containers":{"rows":[{"id":"x","name":"","image":"","state":"exited"}],"more":false}`)
 	if a := r.ask(t, list); a.Code != codeResultInvalid {
 		t.Errorf("bad row: %+v", a)
+	}
+	// The sizes come from their own class, for Podman only.
+	sizes := strings.Replace(list, "containers.list", "containers.sizes", 1)
+	sized := func(row string) {
+		r.onRun = func(r *rig) {
+			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.sizes","class":"containers-sizes","code":"success","catalogue_version":23,"worker_version":"worker-23","refusal":"none","sizes":[`+row+"]}\n")
+		}
+	}
+	sized(`{"id":"` + id + `","app_kib":10,"data_kib":0,"folder":"/mnt/daten/oarfish-apps/syncthing"}`)
+	if a := r.ask(t, sizes); a.Code != codeSuccess || a.Sizes == nil || len(*a.Sizes) != 1 || (*a.Sizes)[0].DataKiB == nil {
+		t.Errorf("sizes: %+v", a)
+	}
+	for _, bad := range []string{`"app_kib":-1`, `"app_kib":1,"folder":"/etc/oarfish-apps/x"`, `"app_kib":1,"folder":"/srv/oarfish-apps/../x"`} {
+		sized(`{"id":"` + id + `",` + bad + `}`)
+		if a := r.ask(t, sizes); a.Code != codeResultInvalid {
+			t.Errorf("bad size %s: %+v", bad, a)
+		}
+	}
+	if a := r.ask(t, strings.Replace(sizes, `"podman"`, `"docker"`, 1)); a.Code != codeBadRequest {
+		t.Errorf("sizes of docker: %+v", a)
 	}
 	result(opContainersStart, `,"refusal":"container_gone"`)
 	if a := r.ask(t, start); a.Code != codeContainerGone {
@@ -58,7 +78,7 @@ func TestContainersOperations(t *testing.T) {
 	use := `{"v":1,"op":"containers.engine_use","correlation_id":"` + testCID + `","grant":"` + testGrant + `","plugin":"containers","engine":"docker","preflight":"` + foreignID + `"}`
 	root := func(op, extra string) {
 		r.onRun = func(r *rig) {
-			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers-root","code":"success","catalogue_version":16,"worker_version":"worker-16"`+extra+"}\n")
+			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers-root","code":"success","catalogue_version":23,"worker_version":"worker-23"`+extra+"}\n")
 		}
 	}
 	root(opContainersUse, `,"refusal":"none"`)
@@ -105,7 +125,7 @@ func TestContainersDeploy(t *testing.T) {
 		}
 	}
 	r.onRun = func(r *rig) {
-		r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.deploy","class":"containers-deploy","code":"success","catalogue_version":16,"worker_version":"worker-16","refusal":"image_download_failed"}`+"\n")
+		r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.deploy","class":"containers-deploy","code":"success","catalogue_version":23,"worker_version":"worker-23","refusal":"image_download_failed"}`+"\n")
 	}
 	if a := r.ask(t, deploy); a.Code != codeAccepted {
 		t.Fatalf("deploy: %+v", a)

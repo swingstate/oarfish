@@ -49,7 +49,7 @@ function serve(table: Partial<Record<'settings' | 'device' | 'metrics' | 'plugin
 async function createAccount(): Promise<void> {
   await toUserStep();
   await screen.findByText(t.huUseExisting!);
-  await click(t.onbNext);
+  await click(t.onbNextNoUser);
 }
 
 async function toUserStep(): Promise<void> {
@@ -214,6 +214,57 @@ describe('first start', () => {
     render(App);
     expect(await screen.findByTestId('login')).toBeTruthy();
     expect(screen.queryByTestId('onboarding')).toBeNull();
+  });
+
+  // The mode is closed right after the account is made, and the assistant is not in AppShell.
+  async function givePassword(): Promise<void> {
+    const input = await screen.findByTestId('adm-password');
+    await fireEvent.input(input, { target: { value: 'Sentinel-Pw-3e9f1c7a' } });
+    await fireEvent.submit((input as HTMLInputElement).form!);
+  }
+
+  it('asks for the password before the device name is changed, and the change goes on', async () => {
+    serve({ settings: () => json(200, withName(lanOn)) });
+    routes['POST /api/v1/admin'] = () => json(200, { schema_version: 1, admin: { open: true, remaining_seconds: 900 } });
+    routes['POST /api/v1/settings'] = () => json(200, waiting('hostname', withName(lanOn, { name: 'oarfish-test-a' })));
+    await createAccount();
+    await click(t.onbNext);
+    await screen.findByTestId('device-name-value');
+    await click(t.hnDialogTitle);
+    await fireEvent.input(screen.getByLabelText(t.hnField), { target: { value: 'oarfish-test-a' } });
+    await click(t.hnSubmit);
+    expect(calls).not.toContain('POST /api/v1/settings');
+    await givePassword();
+    await screen.findByTestId('device-name-pending');
+    expect(calls.filter((c) => !c.startsWith('GET '))).toEqual(['POST /api/v1/setup', 'POST /api/v1/admin', 'POST /api/v1/settings']);
+  });
+
+  it('says in the step Benutzer that going on without one changes nothing, and only while there is a choice', async () => {
+    serve();
+    await toUserStep();
+    expect((await screen.findByTestId('onb-user-later')).textContent).toBe(t.onbUserLater);
+    expect(screen.queryByRole('button', { name: t.onbNext })).toBeNull();
+    cleanup();
+    forgetSession();
+    serve();
+    routes['GET /api/v1/account/user'] = () => json(200, { schema_version: 1, reason: '', name: 'user-test', made: false });
+    await toUserStep();
+    await screen.findByTestId('user-linked');
+    expect(screen.queryByTestId('onb-user-later')).toBeNull();
+    expect(screen.getByRole('button', { name: t.onbNext })).toBeTruthy();
+  });
+
+  it('asks for the password in the step Benutzer, and cancelling gives the choice back', async () => {
+    serve();
+    await toUserStep();
+    await screen.findByText(t.huUseExisting!);
+    const choice = screen.getByText(t.huUseExisting!).closest('button')!;
+    await fireEvent.click(choice);
+    await screen.findByTestId('adm-password');
+    await fireEvent.click(screen.getByTestId('adm-cancel'));
+    await waitFor(() => expect(screen.queryByTestId('adm-password')).toBeNull());
+    expect(choice.disabled).toBe(false);
+    expect(calls.filter((c) => !c.startsWith('GET '))).toEqual(['POST /api/v1/setup']);
   });
 
   it('lets the person change the device name in the step Hardware, and goes on meanwhile (ONB2)', async () => {

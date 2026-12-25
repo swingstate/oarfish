@@ -335,12 +335,40 @@ func (s *Source) Containers(ctx context.Context, engine, cid string) (brokerclie
 	return s.cfg.Containers.ContainerList(ctx, engine, cid)
 }
 
+// ContainerSizes asks how much room Podman's containers take; the broker decides.
+func (s *Source) ContainerSizes(ctx context.Context, cid string) ([]brokerclient.ContainerSize, brokerclient.Code) {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return nil, brokerclient.CodeUnavailable
+	}
+	return s.cfg.Containers.ContainerSizes(ctx, cid)
+}
+
 // ContainerStep starts, stops or restarts a container; the broker decides.
 func (s *Source) ContainerStep(ctx context.Context, engine, step, id, grant, cid string) brokerclient.Code {
 	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
 		return brokerclient.CodeUnavailable
 	}
 	return s.cfg.Containers.ContainerStep(ctx, engine, step, id, grant, cid)
+}
+
+// ContainerDeploy starts the setup of an app; the broker decides.
+func (s *Source) ContainerDeploy(ctx context.Context, choice brokerclient.Deploy, grant, cid string) brokerclient.Code {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return brokerclient.CodeUnavailable
+	}
+	code := s.cfg.Containers.ContainerDeploy(ctx, choice, grant, cid)
+	s.forget()
+	return code
+}
+
+// ContainerRemove removes an app Oarfish set up; the broker decides.
+func (s *Source) ContainerRemove(ctx context.Context, id, grant, cid string) brokerclient.Code {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return brokerclient.CodeUnavailable
+	}
+	code := s.cfg.Containers.ContainerRemove(ctx, id, grant, cid)
+	s.forget()
+	return code
 }
 
 // ContainerUse records the confirmed use of a Docker that was there before.

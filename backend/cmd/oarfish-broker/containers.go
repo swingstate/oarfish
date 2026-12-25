@@ -11,10 +11,16 @@ import (
 	"regexp"
 	"slices"
 	"time"
+
+	"github.com/swingstate/oarfish/backend/internal/applist"
 )
 
 const (
-	opContainersList    = "containers.list"
+	opContainersList = "containers.list"
+	// opContainersSizes adds up the room the containers take, in a class of its
+	// own so that it holds up nothing (ADR 0019 A16).
+	opContainersSizes = "containers.sizes"
+
 	opContainersStart   = "containers.start"
 	opContainersStop    = "containers.stop"
 	opContainersRestart = "containers.restart"
@@ -31,6 +37,7 @@ const (
 	classContainersRoot = "containers-root"
 	// classContainersDeploy is the class containers with time for a download.
 	classContainersDeploy = "containers-deploy"
+	classContainersSizes  = "containers-sizes"
 
 	// dockerRef is the ref of Docker in the software table and the ledger,
 	// dockerProgram the program the root class runs.
@@ -69,9 +76,9 @@ var containersRefusals = []code{codeEngineMissing, codeEngineOutput, codeEngineF
 var deployRefusals = []code{codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeHardwareSmall, codeAppSetup, codeDNSExists}
 
 // The closed lists of a choice; the worker holds the same ones and the
-// templates themselves.
+// templates themselves. The apps are those of the app list (ADR 0023).
 var (
-	deployTemplates = []string{"adguard", "audiobookshelf", "excalidraw", "jellyfin", "navidrome", "pihole", "safebucket", "syncthing", "uptime-kuma"}
+	deployTemplates = applist.FloorIDs()
 	deployLogMB     = []int{1, 5, 10, 50}
 	deployMinFreeGB = []int{1, 2, 5, 10}
 )
@@ -137,14 +144,17 @@ var rePlace = regexp.MustCompile(`^[a-z][a-z0-9]{0,10}$`)
 var reContainerID = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 func isContainersOp(op string) bool {
-	return op == opContainersList || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isLifecycleOp(op)
+	return op == opContainersList || op == opContainersSizes || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isLifecycleOp(op)
 }
 
 // containerEngines is the closed list of engines of the containers operations.
 var containerEngines = []string{podmanRef, dockerRef}
 
-// engineClass is the class that reaches an engine.
-func engineClass(engine string) string {
+// containersOpClass is the class that carries an operation on an engine.
+func containersOpClass(op, engine string) string {
+	if op == opContainersSizes {
+		return classContainersSizes
+	}
 	if engine == dockerRef {
 		return classContainersRoot
 	}
@@ -168,6 +178,30 @@ type containerRow struct {
 	// What a running container uses (ADR 0019 A14).
 	MemoryKiB  int64 `json:"memory_kib,omitempty"`
 	CPUPercent int   `json:"cpu_percent,omitempty"`
+	// PartID: the second container of an app.
+	PartID string `json:"part_id,omitempty"`
+}
+
+// containerSize is the room one container takes (ADR 0019 A16).
+type containerSize struct {
+	ID      string `json:"id"`
+	AppKiB  int64  `json:"app_kib"`
+	DataKiB *int64 `json:"data_kib,omitempty"`
+	Folder  string `json:"folder,omitempty"`
+}
+
+// reAppFolder is the one form of an app's own folder.
+var reAppFolder = regexp.MustCompile(`^(?:/srv|/mnt/[a-z][a-z0-9]{0,10})/oarfish-apps/[a-z][a-z-]{0,30}$`)
+
+func validSizes(l *[]containerSize) bool {
+	if l == nil || *l == nil || len(*l) > maxContainers {
+		return false
+	}
+	bad := func(n int64) bool { return n < 0 || n > 1<<42 }
+	return !slices.ContainsFunc(*l, func(s containerSize) bool {
+		return !reContainerID.MatchString(s.ID) || bad(s.AppKiB) || s.DataKiB != nil && bad(*s.DataKiB) ||
+			s.Folder != "" && !reAppFolder.MatchString(s.Folder)
+	})
 }
 
 type containerList struct {
@@ -184,7 +218,8 @@ func (l *containerList) valid() bool {
 	for _, r := range l.Rows {
 		if !reContainerID.MatchString(r.ID) || !slices.Contains(containerStates, r.State) || len(r.Name) > 4*64 || len(r.Image) > 4*200 ||
 			r.Template != "" && !slices.Contains(deployTemplates, r.Template) || r.Port != 0 && (r.Template == "" || r.Port < firstDeployPort || r.Port > lastDeployPort) ||
-			r.MemoryKiB < 0 || r.MemoryKiB > 1<<40 || r.CPUPercent < 0 || r.CPUPercent > 100*1024 {
+			r.MemoryKiB < 0 || r.MemoryKiB > 1<<40 || r.CPUPercent < 0 || r.CPUPercent > 100*1024 ||
+			r.PartID != "" && !reContainerID.MatchString(r.PartID) {
 			return false
 		}
 	}
@@ -196,12 +231,13 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	if ok, refusal := b.policy.Allow(c, Operation(req.Op), ""); !ok {
 		return answer{Code: refusal}
 	}
-	target := "worker/" + engineClass(req.Engine)
+	target := "worker/" + containersOpClass(req.Op, req.Engine)
 	if req.Op == opContainersUse && req.Engine != dockerRef {
 		return answer{Code: codeBadRequest}
 	}
-	// A template goes into Podman only, and only from there is one removed.
-	if (req.Op == opContainersDeploy || req.Op == opContainersRemove) && req.Engine != podmanRef {
+	// A template goes into Podman only, and only from there is one removed;
+	// sizes are read of Podman only.
+	if (req.Op == opContainersDeploy || req.Op == opContainersRemove || req.Op == opContainersSizes) && req.Engine != podmanRef {
 		return answer{Code: codeBadRequest}
 	}
 	// changes: the operations that write the record and need a grant.
@@ -273,12 +309,12 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	if req.Op == opContainersUse {
 		return done(b.applyEngineUse(req))
 	}
-	return done(answer{Code: codeSuccess, Containers: res.Containers})
+	return done(answer{Code: codeSuccess, Containers: res.Containers, Sizes: res.Sizes})
 }
 
 // runContainers runs the worker of the class and waits for its end.
 func (b *broker) runContainers(req request) (workerResult, code) {
-	class, ok := lookupClass(engineClass(req.Engine))
+	class, ok := lookupClass(containersOpClass(req.Op, req.Engine))
 	if !ok {
 		return workerResult{}, codeInternal
 	}
@@ -313,6 +349,9 @@ func (b *broker) runContainers(req request) (workerResult, code) {
 		refusal = code(res.Refusal)
 	}
 	if refusal == "" && req.Op == opContainersList && !res.Containers.valid() {
+		refusal = codeResultInvalid
+	}
+	if refusal == "" && req.Op == opContainersSizes && !validSizes(res.Sizes) {
 		refusal = codeResultInvalid
 	}
 	return res, refusal

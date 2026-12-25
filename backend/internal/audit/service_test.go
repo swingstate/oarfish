@@ -54,16 +54,18 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		"files_created", "files_renamed", "files_moved", "files_copied", "files_deleted", "files_restored", "files_uploaded", "files_saved", "files_mode_changed", "files_cancelled",
 		// ADR 0018, ST2
 		"storage_mounted", "storage_unmounted", "storage_formatted", "storage_array_created", "storage_array_extended", "storage_array_removed",
-		"storage_tool_installed", "storage_failed",
+		"storage_tool_installed", "storage_failed", "storage_array_formatted", "storage_array_check_started", "storage_array_check_stopped",
 		"share_added", "share_removed", "share_mounted", "share_unmounted", "share_failed",
 		// ADR 0021, ACC1
 		"account_user_linked", "account_user_created", "account_user_unlinked", "ssh_key_added", "ssh_key_removed", "account_user_failed",
 		// the account page
-		"profile_changed", "session_ended")
+		"profile_changed", "session_ended",
+		// ADR 0022, backup
+		"backup_created", "backup_failed", "backup_restored", "backup_restore_failed")
 	if got := keys(actions); !slices.Equal(got, wantActions) {
 		t.Errorf("actions %v\nwant %v", got, wantActions)
 	}
-	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed", "plugin_failed", "tailscale_failed", "engine_failed", "container_failed", "files_listed", "files_viewed", "storage_failed", "share_failed", "account_user_failed")) {
+	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed", "plugin_failed", "tailscale_failed", "engine_failed", "container_failed", "files_listed", "files_viewed", "storage_failed", "share_failed", "account_user_failed", "backup_failed", "backup_restore_failed")) {
 		t.Errorf("aggregated %v", got)
 	}
 	wantTargets := sorted("-", "setup", "session", "account/password", "account", "device", "metrics", "events", "system", "admin",

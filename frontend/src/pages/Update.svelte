@@ -391,6 +391,11 @@
   };
   const knownOutcome = (o: string): o is (typeof outcomes)[number] => (outcomes as readonly string[]).includes(o);
 
+  /** A plain success needs no card: the installed version says it. ADR 0012 N9 is a warning and stays. */
+  function needsReport(r: NonNullable<UpdateState['last_result']>): boolean {
+    return r.outcome !== 'success' || r.reason_code === 'lan_untested' || r.reason_code === 'lan_broken_before';
+  }
+
   /** The main sentence of the last result; two shapes have their own (F3 the rebuilt state, E5 the damaged copy). */
   function resultText(r: NonNullable<UpdateState['last_result']>): string {
     if (!knownOutcome(r.outcome)) return t.updResultUnknown;
@@ -647,7 +652,7 @@
           </Card>
         {/if}
 
-        {#if st.last_result && !watching && restart === 'none'}
+        {#if st.last_result && needsReport(st.last_result) && !watching && restart === 'none'}
           {@const r = st.last_result}
           <Card id="result" title={t.updResultHeading} icon="info" data-testid="upd-result">
             {#snippet aside()}<Badge tone={outcomeTone[r.outcome] ?? 'neutral'} data-testid="upd-outcome">{knownOutcome(r.outcome) ? t[`updOutcome.${r.outcome}`] : t.unknownValue}</Badge>{/snippet}

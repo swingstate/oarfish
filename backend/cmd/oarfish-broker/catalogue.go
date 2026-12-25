@@ -14,7 +14,7 @@ import (
 // The version of the catalogue is raised by hand with every change of the
 // table. The worker program has its own constant of the same number and
 // answers it in the probe, so a set whose broker and worker disagree shows.
-const catalogueVersion = 16
+const catalogueVersion = 23
 
 // The classes of workers (S1). One worker per class runs at a time.
 const (
@@ -32,7 +32,7 @@ const classBroker = "broker"
 
 // workerClasses is the closed list of classes, in the order of the ADR.
 var workerClasses = []string{classPackages, classHostRead, classNetRead, classTailscale, classFiles, classTransfer, classFilesWrite, classHostname,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classContainers, classContainersRoot, classContainersDeploy, classAccounts, classAccountKeys}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classContainers, classContainersRoot, classContainersDeploy, classContainersSizes, classAccounts, classAccountKeys, classBackup}
 
 // The risk levels and proofs of S2, S3 and S4 as far as the catalogue uses
 // them. L reads, M changes something that can be undone, H is close to root.
@@ -123,6 +123,9 @@ var catalogue = []catalogueOp{
 	{Name: opStorageArrayCreate, Version: 1, Class: classStorage, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opStorageArrayAdd, Version: 1, Class: classStorage, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opStorageArrayRemove, Version: 1, Class: classStorage, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opStorageArrayFormat, Version: 1, Class: classStorage, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opStorageArrayCheck, Version: 1, Class: classStorage, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opStorageArrayCheckStop, Version: 1, Class: classStorage, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opStorageToolInstall, Version: 1, Class: classStorageTools, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opSharesList, Version: 1, Class: classBroker, Risk: riskLow, Proof: proofSession},
 	{Name: opSharesAdd, Version: 1, Class: classShares, Risk: riskHigh, Proof: proofAdmin},
@@ -134,6 +137,7 @@ var catalogue = []catalogueOp{
 	{Name: opEngineRemove, Version: 1, Class: classPackages, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opMemorySwitch, Version: 1, Class: classPackages, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opContainersList, Version: 1, Class: classContainers, Risk: riskLow, Proof: proofSession},
+	{Name: opContainersSizes, Version: 1, Class: classContainersSizes, Risk: riskLow, Proof: proofSession},
 	{Name: opContainersStart, Version: 1, Class: classContainers, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opContainersStop, Version: 1, Class: classContainers, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opContainersRestart, Version: 1, Class: classContainers, Risk: riskMedium, Proof: proofAdmin},
@@ -148,6 +152,7 @@ var catalogue = []catalogueOp{
 	{Name: opAccountKeys, Version: 1, Class: classAccountKeys, Risk: riskLow, Proof: proofAdmin},
 	{Name: opAccountKeyAdd, Version: 1, Class: classAccountKeys, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opAccountKeyRemove, Version: 1, Class: classAccountKeys, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opBackupCreate, Version: 1, Class: classBackup, Risk: riskMedium, Proof: proofAdmin},
 }
 
 // catalogueNames is the list of operation names that status answers.
