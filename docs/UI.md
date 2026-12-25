@@ -397,14 +397,14 @@ The alert rules themselves (including the rule "no interface has a link") are un
 
 `pages/Update.svelte`, shown as the area Update of the page Einstellungen on `#/settings/update` (D-C135; it was the page `#/update` in the group System; the content, the behaviour and the tests are unchanged, and the page Einstellungen carries the one `h1`, which is why the component takes `embedded`) (specification 7.2 and 9.5; ADR 0010 U3, U9, A11 and A12). It reads `GET /api/v1/update` and sends `POST /api/v1/update/check`, `/apply` and `/discard` through `lib/update.ts`, with the CSRF token of `lib/session.ts` (`postJSON`). It does not call the notice route of A11.1 itself (see [Settings page](#settings-page-step-set1)). Rules:
 
-- **Layout (VR1b).** Two columns on a wide window. Left the card "Oarfish": the check state as a badge in its head, the installed and the available version in two boxes, the facts of the release in rows (signature, channel, size, what happens during the update and when it fails), and at the bottom the time of the last check with the buttons. Right what belongs to it: the progress, the failure, the second confirmation, the release notes, the last update. The time of the next check is not shown.
+- **Layout (VR1b).** Two columns on a wide window. Left the card "Oarfish": the check state as a badge in its head, the installed and the available version in two boxes, the facts of the release in rows (signature, channel, size, what happens during the update and when it fails), and at the bottom the time of the last check with the buttons. Right what belongs to it: the progress, the failure, the second confirmation, the release notes, the last update when it did not simply succeed. The time of the next check is not shown.
 - **Checks.** On opening, the page sends `POST check {}` only when the State says `check.state` is `never` or `next_check_at` has passed; otherwise it only reads. "Jetzt prüfen" sends `{"force":true}` and is then disabled for 60 seconds with a visible countdown ("Eine neue Prüfung ist in 42 Sekunden möglich."). A `rate_limited` or `cooldown` answer, and a `rate_limited` check error in the State with `retry_after_seconds`, lock it for that long; `check.throttled` is said in words. The countdown is a one-second interval that exists only while the button is locked and sends nothing. No timer runs while the page is closed.
 - **Polling.** `GET /api/v1/update` every 2 seconds, only while `job.running` is true or while the page waits for the restart after `activating`; the component's cleanup stops it when the page is left.
 - **Restart.** When reads fail during or after `activating`, the live region says "Der Dienst startet neu. Danach melden Sie sich erneut an." (before `activating` it says only "Oarfish antwortet gerade nicht. Die Seite fragt alle zwei Sekunden erneut.") and the page keeps reading every 2 seconds for at most 3 minutes; then it says "Der Dienst hat drei Minuten lang nicht geantwortet. Öffnen Sie die Seite später erneut." with "Erneut laden". A 401 takes the existing session-loss path to Anmelden; after signing in, the address `#/update` shows the page again with `last_result`. The page shows what the State says and claims nothing else about the process or its health.
 - **Reload after an update (task N0, ADR 0011 A8.8).** The page remembers the version of the service that served it (the first `GET /healthz` after it loaded, `lib/version.ts`). While it waits for the switch after `activating`, each poll first reads `/healthz`; as soon as it reports another version, the page loads itself again (`location.reload()`), before the State is read and the 401 of the new process takes the session-loss path. The new page then asks for the login and, after it, shows `#/update` with `last_result`. On opening, the page compares the versions once more, so a page that is still the old one after signing in again is reloaded too, and a rollback to the page's own version causes no reload. A reload is done once per version (`sessionStorage`, key `oarfish.reloadedFor`); if the page still differs after it, or the browser keeps no session storage, the page says in one sentence "Laden Sie die Seite neu, damit sie Version … zeigt." When a version cannot be read, nothing happens. The service sends `index.html` and every file without a content hash with `Cache-Control: no-cache`, hashed files of Vite with `public, max-age=31536000, immutable` ([`DEVELOPMENT.md`](DEVELOPMENT.md)).
 - **Confirmation.** An inline panel in place of the release's rows, not a modal dialog: from and to version, channel, size, signature status, the rollback sentence, and the sentence that the service restarts and everybody is signed out. Since TR1b-1 there is no password field: the click on the confirm button is the one click, and the administration mode is the proof ([Administration mode](#administration-mode-tr1b-1)); when it is not open, its dialog asks for the password once and the update goes on. The focus moves to the confirm button on opening and back to "Aktualisieren" on closing; Escape and "Abbrechen" close it.
 - **Untrusted text.** Release notes, versions, component names and codes from the API are text nodes only. The notes are one text node in a box with `white-space: pre-wrap`, at most 20rem high and scrollable, labelled "Von GitHub, nicht signiert". The server's English messages and the installer instruction of the service are never shown: every code has its own sentence (`lib/updateErrors.ts`), `http_<three digits>` shares one, and an unknown code gets "Das hat nicht funktioniert. Versuchen Sie es erneut."
-- **Network check (TR1c-3, ADR 0012 N9).** A successful result with the reason code `lan_untested` or `lan_broken_before`, and a rollback with `lan_failed`, add one sentence under the result (`updResultLanUntested`, `updResultLanBrokenBefore`, `updResultLanFailed`, German and English); the code stays in the details.
+- **Network check (TR1c-3, ADR 0012 N9).** A successful result with the reason code `lan_untested` or `lan_broken_before` keeps the result card; it, and a rollback with `lan_failed`, add one sentence under the result (`updResultLanUntested`, `updResultLanBrokenBefore`, `updResultLanFailed`, German and English); the code stays in the details.
 - **Shape checks.** `lib/update.ts` checks every answer at run time. A wrong structure, a step outside the closed set of the service or another schema version is a load error. A helper phase or a result outcome that this version does not know is kept and shown neutrally ("Unbekannt").
 
 | State | What the user sees | Test (`pages/Update.test.ts`) |
@@ -424,7 +424,7 @@ The alert rules themselves (including the rule "no interface has a link") are un
 | Components being replaced (F4) | While the page watches an update whose helper is in a component phase, or which the service reports as `handing_over` (the helper between its two processes, at most 60 s, ADR 0010 A17), the live region of the progress card says "Die Bestandteile des Update Helpers werden ersetzt. Er startet dabei kurz neu."; the warning "helper not present" is not shown then. Without `handing_over` the warning comes back. | "F4: a component phase …", "F4: an unreachable helper inside the bound …", "F4: past the bound …", "F4: the course after the second confirmation …" |
 | Installer required (F1) | A warning notice: "Installer nötig. Diese Version lässt sich nicht von dieser Seite aus installieren." and a reason sentence of the code (`installer_required`, `key_changed`, `unit_rejected`, `requirements_not_met`; without a code: `installer_required`); then download `install.sh` from the release page of the version, read it, run it on the device with sudo (the fixed command `sudo sh install.sh`); settings and account are kept; the installation guide; for `installer_required` the differing component names. No button. | "state installer required", "F1, <code>: …" (four tests), "F1: an installer view without a code …" |
 | Apply failed before activation | "Das Update auf Version … wurde nicht ausgeführt." with the sentence of the code. | "state apply failed before activation" |
-| Finished | A badge in words (Erfolgreich, Zurückgerollt, Bestandteile zurückgerollt, Wiederherstellung fehlgeschlagen, Abgebrochen; an unknown outcome reads "Unbekannt"), a sentence with both versions, the finish time, and the reason code under "Technische Einzelheiten". Since G6.10 step c: with `components_updated` one more sentence (success: the helper and its units were replaced as well; rolled back or aborted, F31: the new helper passed its check and stays); `components_rolled_back` with one sentence per reason group (the new helper failed its check: `helper_mismatch`, `key_changed`, `protocol_mismatch`; interrupted: `interrupted`; the state could not be read: `state_unreadable`; a step of the switch failed: `switch_failed`, `state_write_failed`, `reload_failed`; an unknown reason gets none); `rollback_failed` with `known_good_damaged`: its own sentence and that a person with a shell is needed, naming INSTALL.md; `aborted` with `state_rebuilt` (no versions, F3): its own sentence. | "state finished, …" (five tests), "… with an outcome this version does not know", "success with components_updated …", "F31: …", "aborted with components_updated …", "components_rolled_back, <reason>: …" (eight tests), "… a reason this version does not know …", "rollback_failed with known_good_damaged …", "F3: a rebuilt state …" |
+| Finished | A plain success shows no card (the installed version says it). Every other result, and a success with `lan_untested` or `lan_broken_before`, shows the card "Letztes Update": a badge in words (Erfolgreich, Zurückgerollt, Bestandteile zurückgerollt, Wiederherstellung fehlgeschlagen, Abgebrochen; an unknown outcome reads "Unbekannt"), a sentence with both versions, the finish time, and the reason code under "Technische Einzelheiten". Since G6.10 step c: with `components_updated` one more sentence (success: the helper and its units were replaced as well; rolled back or aborted, F31: the new helper passed its check and stays); `components_rolled_back` with one sentence per reason group (the new helper failed its check: `helper_mismatch`, `key_changed`, `protocol_mismatch`; interrupted: `interrupted`; the state could not be read: `state_unreadable`; a step of the switch failed: `switch_failed`, `state_write_failed`, `reload_failed`; an unknown reason gets none); `rollback_failed` with `known_good_damaged`: its own sentence and that a person with a shell is needed, naming INSTALL.md; `aborted` with `state_rebuilt` (no versions, F3): its own sentence. | "state finished, …", "… with an outcome this version does not know", "success with components_updated …", "F31: …", "aborted with components_updated …", "components_rolled_back, <reason>: …" (eight tests), "… a reason this version does not know …", "rollback_failed with known_good_damaged …", "F3: a rebuilt state …" |
 | Socket unit pending (D4) | An information notice "Die neue Socket-Unit des Update Helpers wird erst nach dem nächsten Neustart des Geräts wirksam." while `helper.socket_restart_pending` is true. | "success with components_updated …" |
 | Cooldown | "Version … ist vor Kurzem zurückgerollt worden. Ein neuer Versuch ist in … möglich."; no button for that version. | "state cooldown" |
 | Helper needs attention | A critical notice with the next step (run the installer again, as the installation guide describes). | "state helper needs attention" |
@@ -560,13 +560,14 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 
 **Accessibility of the page.** One `h1`, an `h2` per card; the tabs are native buttons with `role="tab"`, `aria-selected`, a roving `tabindex` and one `tabpanel` named by its tab; "Erweitert" is a native `details`; every state word is text; the copy buttons are named "<Adresse> kopieren". Checked in jsdom and in headless Chromium at 1470, 1280 and 390 CSS pixels; not with a screen reader, Safari, Firefox or a device.
 
-### Page Hardware (VR1b)
+### Page Hardware
 
-`pages/Device.svelte` on `#/hardware`. It reads `GET /api/v1/device` once; the load of the moment comes from the live values, as on the page Netzwerk, and its stream ends when the page is left. Without live values the rest of the page stays complete.
+`pages/Device.svelte` on `#/hardware`, built after the owner's design (D-C153). It reads `GET /api/v1/device` once; the load of the moment comes from the live values, as on the page Netzwerk; the busiest processes come from `GET /api/v1/processes` every 3 s while the page is open and visible. Under the heading: device name, model and system.
 
-- **First card, three columns:** the profile with the support status, one sentence and the limitations as short marks; the hardware (model, SoC, installed memory, boot medium, CPU temperature); the operating system (system, adapter, kernel, architecture, uptime).
-- **"Auslastung jetzt":** two tiles, CPU (percent, load over 1, 5 and 15 minutes) and Arbeitsspeicher (used of total, available, swap).
-- **Closed at first** (`FoldCard`): Diagnose (`DiagnosisCard`). Then the plugin sections.
+- **First card, three columns** (one on a narrow window): the profile with the support level, a drawing of the board and the known limitations; the hardware (model, SoC, processor with cores and clock, installed memory, boot medium with the disk of `/`, CPU temperature with "im Normalbereich" below 70 °C, else "erhöht"); the operating system (system, kernel, architecture, installed container engines with their version, uptime). The sentence about the support level is on the badge; it is shown in words only for Generic and Unsupported.
+- **Board drawings** (`assets/boards/<profile id>.svg`, else `generic-arm64.svg`): drawn for Oarfish (Apache-2.0), without logos, transparent around the board, so they need no frame in either theme.
+- **"Auslastung jetzt":** four tiles (two or one on a narrower window): CPU (percent, load, one bar per core), Arbeitsspeicher (used of total, cache, available, swap), Top-Prozesse (five: name, CPU, memory), Laufwerke (read and write rate, load of the busiest drive, requests since start, mean response time).
+- **Closed at first** (`FoldCard`): Diagnose (`DiagnosisCard`), whose foot also names the recognised system adapter, vendor and revision code. Then the plugin sections.
 - The page has no button besides "Erneut laden" after a failed read.
 
 Tests: `pages/Device.test.ts`.
@@ -664,7 +665,7 @@ What a plugin contributes is drawn by the core with its own components (ADR 0015
 - **Actions.** An action button sends its name, its point and the fixed arguments, nothing else. A confirmation level from the contract opens the core's confirmation dialog; an action that needs the administration mode opens the core's password dialog first (`withAdmin`). The result is shown in the part (`role="status"`), then the part reads its view again.
 - **Extension points.** `section` on Gerät (after the host card), Netzwerk and Speicher; `dashboard.card` on the Dashboard; `settings.section` on Einstellungen in an area "Erweiterungen"; object actions ("Weitere Aktionen") on a network interface, a file system, a service row of Aktivität and an alert. At most four parts in one place; more give the line "Weitere Erweiterungen" to the page "Erweiterungen". An object action opens a dialog with the plugin's view of that object. Its button is the plugin's label with "(Erweiterung name)", or the label alone when it already names the plugin.
 - **Plugin pages.** `#/x/<id>/<view>`, with no menu entry of their own (D-C135): the entry Erweiterungen is the current one while a plugin page is shown, and the page has the link "Zurück zu Erweiterungen" under the heading. The one exception is **Apps** (D-C141): while the containers plugin is active its page has the menu entry Apps before Speicher, no back link, and shows the containers of all engines (counts, a filter, one row per container) with the plugin's view and the engine's installation behind the tab Einstellungen. Only while the plugin is active or failed and contributes that page; any other address of that form shows the first page. The heading is the plugin's name. A failed plugin keeps its page and its parts, each with "fehlgeschlagen" and the link to the page "Erweiterungen", and is not started (contract section 6). While the emergency switch is set, no plugin part, page or object action is shown.
-- **Page "Erweiterungen"** (`#/plugins`; in the navigation only while at least one plugin fits the device). It is the one page where all plugins are managed. It reads the registry fresh when it opens. One card per plugin in one grid, three in a row on a laptop (VR1b): name, publisher and version, the state as a badge, the purpose, the reason in the core's words, and the buttons of its state: "Installieren", "Rechte bestätigen", "Einschalten", "Ausschalten", "Entfernen", "Erneut versuchen" (the last without the administration mode), and for an active plugin that contributes a page the link "Öffnen" (its accessible name names the plugin). The install and approval dialog of specification 7.3: purpose, publisher, platforms (architectures, and the operating systems by the core's names), every capability with the core's sentence and the plugin's reason, packages, effects, host facts (or "nicht lesbar"), the size of the data, what removal does, and the note that the administration mode is needed. A host fact says of a unit only whether its service runs ("UFW (Dienst läuft)"), because a firewall can be off while its service runs. An extension that may install software later (`package.install:…`) says that no package comes now and that the device changes only with that step of its own. Below the cards one line says that extensions come only from signed Oarfish releases. Removal asks whether to delete the data (ticked by default). An active plugin that provides `diagnostic.probe` shows the self-test row on its entry only. The diagnostic plugin `probe` is not offered: it is shown only where an earlier version installed it, until it is removed (D-C151). When the broker says plugins are switched off, or cannot be reached, the page says so and offers no change (fail closed).
+- **Page "Erweiterungen"** (`#/plugins`; in the navigation only while at least one plugin fits the device). It is the one page where all plugins are managed. It reads the registry fresh when it opens. One card per plugin in one grid, three in a row on a laptop (VR1b): name, publisher and version, the state as a badge, the purpose, the reason in the core's words, and the buttons of its state: "Installieren", "Rechte bestätigen", "Einschalten", "Ausschalten", "Entfernen", "Erneut versuchen" (the last without the administration mode), and for an active plugin that contributes a page the link "Öffnen" (its accessible name names the plugin). The install and approval dialog of specification 7.3 (`GrantDialog.svelte`, D-C154): one short sentence per capability in the core's words, after an update only the new ones, and the line that only what the person starts is changed. Behind "Details", closed at first: purpose, publisher and version, every capability with the plugin's reason and its id, platforms, packages, effects, host facts (or "nicht lesbar"), the size of the data, and what removal does. A host fact says of a unit only whether its service runs ("UFW (Dienst läuft)"), because a firewall can be off while its service runs. An extension that may install software later (`package.install:…`) says that no package comes now and that the device changes only with that step of its own. Below the cards one line says that extensions come only from signed Oarfish releases. Removal asks whether to delete the data (ticked by default). A plugin in the state `needs_approval` runs with the granted capabilities: its page, sections, cards and buttons stay in their places, and its page (Apps included) and its sections show the notice "Bestätigung nötig" with the button "Rechte bestätigen …", which opens the same dialog there (`ApprovalNotice.svelte`, `GrantDialog.svelte`). An active plugin that provides `diagnostic.probe` shows the self-test row on its entry only. The diagnostic plugin `probe` is not offered: it is shown only where an earlier version installed it, until it is removed (D-C151). When the broker says plugins are switched off, or cannot be reached, the page says so and offers no change (fail closed).
 
 | State | What the user sees | Test |
 |---|---|---|
@@ -1336,11 +1337,32 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `hostRouteVia` | {family} über {iface} | {family} through {iface} |
 | `hostRouteNone` | {family}: keine | {family}: none |
 | `hostRouteUnknown` | {family}: nicht lesbar | {family}: could not be read |
+| `fieldCpu` | CPU | CPU |
+| `cpuLast` | Last | Load |
+| `cpuPeriods` | (1 / 5 / 15 Min.) | (1 / 5 / 15 min) |
+| `coreName` | Kern {n} | Core {n} |
+| `memUsedPercent` | {percent} belegt | {percent} in use |
+| `memCache` | Cache | Cache |
+| `tempNormal` | im Normalbereich | normal range |
+| `tempHigh` | erhöht | high |
+| `boardAlt` | Zeichnung: {name} | Drawing: {name} |
+| `procHeading` | Top-Prozesse | Top processes |
+| `procName` | Prozess | Process |
+| `procCpu` | CPU | CPU |
+| `procRam` | Belegt | Memory |
+| `procNone` | Nicht verfügbar | Not available |
+| `ioHeading` | Laufwerke | Drives |
+| `ioRead` | ↓ lesen | ↓ read |
+| `ioWrite` | ↑ schreiben | ↑ write |
+| `ioLoad` | Last | Load |
+| `ioRequests` | Zugriffe seit dem Start | Requests since start |
+| `ioLatency` | Antwortzeit im Mittel | Mean response time |
+| `ioMs` | {value} ms | {value} ms |
+| `installed` | Installiert | Installed |
 | `hardwareHeading` | Hardware | Hardware |
 | `fieldModel` | Modell | Model |
 | `boardHeading` | Board und Betriebssystem | Board and operating system |
 | `loadNowHeading` | Auslastung jetzt | Load now |
-| `cpuLoadAll` | Last (1 / 5 / 15 Min.) | Load (1 / 5 / 15 min) |
 | `ofTotal` | von {total} | of {total} |
 | `fieldVendor` | Hersteller | Vendor |
 | `fieldSoc` | SoC | SoC |
@@ -2046,16 +2068,20 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgClose` | Schließen | Close |
 | `plgDialogInstall` | {name} installieren | Install {name} |
 | `plgDialogApprove` | Rechte von {name} bestätigen | Confirm the permissions of {name} |
+| `plgDialogCan` | {name} darf dann: | {name} may then: |
+| `plgDialogNew` | Neu nach dem Update. {name} darf dann auch: | New after the update. {name} may then also: |
+| `plgDialogOnlyYou` | Installiert, geändert oder entfernt wird nur, was Sie selbst auslösen. | Only what you start yourself is installed, changed or removed. |
+| `plgDialogDetails` | Details | Details |
 | `plgDialogPlatforms` | Passt zu | Fits |
 | `plgDialogCaps` | Rechte der Erweiterung | Rights of the extension |
-| `plgDialogReason` | Grund: {reason} | Reason: {reason} |
 | `plgDialogPackages` | Systempakete | System packages |
 | `plgDialogNoPackages` | Keine | None |
-| `plgDialogLaterPackages` | Jetzt keine. {name} folgt in einem eigenen Schritt. | None now. {name} follows in a step of its own. |
+| `plgDialogLaterPackages` | Jetzt keine. Software installieren Sie in einem eigenen Schritt. | None now. You install software in a step of its own. |
 | `plgDialogEffects` | Änderungen | Changes |
 | `plgDialogNoEffects` | Nur im eigenen Datenordner | Only in its own data folder |
-| `plgDialogLaterEffects` | Jetzt nur im eigenen Datenordner. Die Hardware ändert sich erst, wenn Sie {name} installieren. | Now only in its own data folder. The hardware changes only when you install {name}. |
+| `plgDialogLaterEffects` | Jetzt nur im eigenen Datenordner | Now only in its own data folder |
 | `plgDialogHost` | Vorgefunden | Found on the hardware |
+| `plgDialogUnit` | Dienst {name} | Service {name} |
 | `plgDialogNoHost` | Liest keine Angaben zum Host | Reads nothing about the host |
 | `plgDialogHostUnknown` | Nicht lesbar. Es kann trotzdem etwas vorhanden sein. | Could not be read. Something may still be present. |
 | `plgDialogData` | Daten | Data |
@@ -2072,11 +2098,13 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgRemoveDataHelp` | Ohne Haken sind sie bei einer neuen Installation wieder da. | Without the tick they are back after a new installation. |
 | `plgConfirmRemove` | Entfernen | Remove |
 | `plgErrAdmin` | Dafür ist der Administrationsmodus nötig. Es wurde nichts geändert. | This needs the administration mode. Nothing was changed. |
+| `plgErrInactive` | Die Erweiterung ist nicht aktiv. Aktivieren Sie sie unter „Erweiterungen“. | The extension is not active. Activate it on the page Extensions. |
 | `plgErrUnavailable` | Erweiterungen sind zurzeit nicht verfügbar. | Extensions are not available at the moment. |
 | `plgErrNetwork` | Oarfish antwortet nicht. Laden Sie die Seite neu und prüfen Sie den Stand. | Oarfish does not answer. Reload the page and check the state. |
 | `plgErrBusy` | Gerade arbeiten zwei Erweiterungen. Versuchen Sie es in einigen Sekunden erneut. | Two extensions are at work right now. Try again in a few seconds. |
 | `plgErrRate` | Erweiterungen wurden zu oft gestartet. Versuchen Sie es in einigen Sekunden erneut. | Extensions were started too often. Try again in a few seconds. |
 | `plgErrUnknown` | Das hat nicht geklappt. Laden Sie die Seite neu; der Zustand dort ist aktuell. | That did not work. Reload the page; the state shown there is current. |
+| `appsLoadError` | Die App-Liste konnte nicht geladen werden. {reason} | The list of apps could not be loaded. {reason} |
 | `plgFrameLine` | Erweiterung: {name} | Extension: {name} |
 | `plgPartLoading` | Wird geladen … | Loading … |
 | `plgPartError` | Die Erweiterung hat nicht richtig geantwortet. Oarfish selbst ist davon nicht betroffen. | The extension did not answer properly. Oarfish itself is not affected. |
@@ -2139,10 +2167,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pkgRowFirewall` | Firewall | Firewall |
 | `pkgRowIptables` | iptables | iptables |
 | `pkgRowUser` | Benutzer | User |
-| `pkgEngineSource` | Die Paketquellen, die dein System schon hat, für {distribution}. Oarfish fügt keine Quelle und keinen Schlüssel hinzu. | The package sources your system already has, for {distribution}. Oarfish adds no source and no key. |
+| `pkgEngineSource` | Die Paketquellen, die Ihr System schon hat, für {distribution}. Oarfish fügt keine Quelle und keinen Schlüssel hinzu. | The package sources your system already has, for {distribution}. Oarfish adds no source and no key. |
 | `pkgEngineUser` | Ein neuer Benutzer ohne Anmeldung, für die Container. Sein Ordner ist privat. | One new user without a login, for the containers. Its folder is private. |
 | `pkgEngineSystem` | Keine neue Schnittstelle, keine Route und keine Firewall-Regel. Heimnetz und Namensauflösung bleiben unverändert. | No new interface, no route and no firewall rule. Home network and name resolution stay unchanged. |
-| `pkgEngineAutostart` | Kein Hintergrunddienst. Container, die du später startest, kommen nach einem Neustart zurück. | No background service. Containers you start later come back after a restart. |
+| `pkgEngineAutostart` | Kein Hintergrunddienst. Container, die Sie später starten, kommen nach einem Neustart zurück. | No background service. Containers you start later come back after a restart. |
 | `pkgEngineRemoveText` | {object} wird entfernt. Die Programme verschwinden; Container, die gerade laufen, halten an. | {object} is removed. The programs go; containers that run now stop. |
 | `pkgEngineRemoveKeeps` | Der Benutzer für die Container, seine Abbilder und seine Daten bleiben auf der Hardware. | The user for the containers, its images and its data stay on the hardware. |
 | `pkgPhaseWriting` | Die Einstellung wird geschrieben … | Writing the setting … |
@@ -2160,7 +2188,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsAll` | Alle | All |
 | `appsAdd` | App hinzufügen | Add app |
 | `appsExcalidraw` | Zeichenbrett im Browser. | A whiteboard in the browser. |
-| `appsUptimeKuma` | Überwacht Webseiten und Dienste. Beim ersten Öffnen legst du ein Konto an. | Watches websites and services. You create an account when you first open it. |
+| `appsUptimeKuma` | Überwacht Webseiten und Dienste. Beim ersten Öffnen legen Sie ein Konto an. | Watches websites and services. You create an account when you first open it. |
 | `appsConfirmRemoveKept` | {name} entfernen? Die Daten bleiben und sind nach erneutem Hinzufügen wieder da. | Remove {name}? Its data stays and is back when you add it again. |
 | `appsPort` | Port | Port |
 | `appsOpenNetwork` | Im Heimnetz ohne Anmeldung erreichbar. | Reachable in the home network without a sign-in. |
@@ -2191,16 +2219,16 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsGiB` | {n} GiB | {n} GiB |
 | `appsCardCpu` | {value} CPU | {value} CPU |
 | `appsCardAll` | Alle Apps ({n}) | All apps ({n}) |
-| `appsSyncthing` | Gleicht Ordner zwischen deinen Rechnern ab. Leg beim ersten Öffnen ein Passwort fest. | Keeps folders in step between your computers. Set a password when you first open it. |
+| `appsSyncthing` | Gleicht Ordner zwischen Ihren Rechnern ab. Legen Sie beim ersten Öffnen ein Passwort fest. | Keeps folders in step between your computers. Set a password when you first open it. |
 | `appsSafebucket` | Dateien teilen. Braucht Hardware mit mindestens 1 GiB Arbeitsspeicher. | Share files. Needs hardware with at least 1 GiB of memory. |
 | `appsEmail` | E-Mail | E-mail |
 | `appsPassword` | Passwort | Password |
 | `appsPasswordRule` | Mindestens 12 Zeichen, ohne Leerzeichen und Umlaute. | At least 12 characters, no spaces or accented letters. |
-| `appsSafebucketAddress` | Im Heimnetz erreichbar, unverschlüsselt. Hochladen geht nur über die Adresse, die du jetzt benutzt. | Reachable in the home network, not encrypted. Uploads work only over the address you use now. |
+| `appsSafebucketAddress` | Im Heimnetz erreichbar, unverschlüsselt. Hochladen geht nur über die Adresse, die Sie jetzt benutzen. | Reachable in the home network, not encrypted. Uploads work only over the address you use now. |
 | `hostErr.hardware_too_small` | Diese Hardware hat zu wenig Arbeitsspeicher für {object}. | This hardware has too little memory for {object}. |
 | `hostErr.app_setup_failed` | {object} konnte nicht eingerichtet werden. | {object} could not be set up. |
 | `hostErr.app_folder_unusable` | Der Speicherort ist nicht nutzbar. Prüfe das Laufwerk oder wähle einen anderen. | The place cannot be used. Check the drive or choose another. |
-| `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn du es erlaubst. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
+| `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn Sie es erlauben. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
 | `cntUseButton` | Docker verwenden | Use Docker |
 | `cntUseText` | Oarfish darf die Container von Docker ansehen, starten, stoppen und neu starten. Es installiert, ändert und entfernt an Docker nichts. | Oarfish may see, start, stop and restart the containers of Docker. It installs, changes and removes nothing of Docker. |
 | `cntUseConfirm` | Verwenden | Use |

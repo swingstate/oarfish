@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ApprovalNotice from './ApprovalNotice.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import BackupPanel from './BackupPanel.svelte';
   import HostPackage from './HostPackage.svelte';
@@ -22,6 +23,7 @@
 
 <div class="page">
   <PageHeader title={pluginName(plugin)} />
+  <ApprovalNotice {plugin} onapproved={() => (generation += 1)} />
   {#snippet parts()}
     {#key `${view} ${generation}`}
       <Part {plugin} query={{ id: plugin.id, point: 'page', view }} level={2} />

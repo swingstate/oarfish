@@ -59,7 +59,7 @@ describe('page "Erweiterungen" (specification 7.2, 7.3)', () => {
     const dialog = await screen.findByTestId('plg-install-dialog');
     expect(within(dialog).getByRole('heading', { level: 2, name: fmt('plgDialogInstall', { name: 'Probe' }) })).toBeTruthy();
     expect(within(dialog).getByTestId('plg-dialog-caps').textContent).toContain(msg('plgCap.system.read'));
-    expect(dialog.textContent).toContain(fmt('plgDialogReason', { reason: 'Zeigt den Arbeitsspeicher.' }));
+    expect(dialog.textContent).toContain('Zeigt den Arbeitsspeicher.');
     // the operating systems by their names, never their ids
     expect(dialog.textContent).toContain('arm64, Raspberry Pi OS, Ubuntu');
     expect(dialog.textContent).not.toContain('raspberry_pi_os');
@@ -92,11 +92,11 @@ describe('page "Erweiterungen" (specification 7.2, 7.3)', () => {
     render(PluginsPage);
     await fireEvent.click(await screen.findByTestId('plg-install'));
     const dialog = await screen.findByTestId('plg-install-dialog');
-    expect(dialog.textContent).toContain(fmt('plgDialogLaterPackages', { name: 'Probe' }));
-    expect(dialog.textContent).toContain(fmt('plgDialogLaterEffects', { name: 'Probe' }));
+    expect(dialog.textContent).toContain(t.plgDialogLaterPackages);
+    expect(dialog.textContent).toContain(t.plgDialogLaterEffects);
     expect(dialog.textContent).toContain(t.plgDialogRemovalPackages);
     // A running service of a firewall is not an active firewall.
-    expect(within(dialog).getByTestId('plg-dialog-host').textContent).toContain('tailscaled.service (nicht vorhanden), UFW (Dienst läuft)');
+    expect(within(dialog).getByTestId('plg-dialog-host').textContent).toContain('Dienst tailscaled (nicht vorhanden), UFW (Dienst läuft)');
   });
 
   it('removes with the data by default, and keeps it when the person chooses', async () => {

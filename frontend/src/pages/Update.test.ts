@@ -276,7 +276,6 @@ describe('update page states', () => {
   });
 
   for (const [name, outcome, tone] of [
-    ['result-success', 'success', 'success'],
     ['result-rolled-back', 'rolled_back', 'warning'],
     ['result-components-rolled-back', 'components_rolled_back', 'warning'],
     ['result-rollback-failed', 'rollback_failed', 'critical'],
@@ -293,6 +292,14 @@ describe('update page states', () => {
         expect(text('upd-result')).toContain(t.updRerunHint);
         expect(text('upd-needs-attention')).toContain(t.updNeedsAttention);
       }
+    });
+  }
+
+  for (const name of ['result-success', 'result-success-components']) {
+    it(`state finished, ${name}: a plain success has no card`, async () => {
+      await open(scenario(name));
+      expect(screen.queryByTestId('upd-result')).toBeNull();
+      expect(byTestId('upd-installed')).toBeTruthy();
     });
   }
 
@@ -665,7 +672,7 @@ describe('restart', () => {
     reply = ok(scenario('result-success'));
     await flush(2000);
     expect(screen.queryByTestId('upd-progress')).toBeNull();
-    expect(text('upd-outcome')).toBe(t['updOutcome.success']);
+    expect(screen.queryByTestId('upd-result')).toBeNull();
     const end = count(GET);
     await flush(20_000);
     expect(count(GET)).toBe(end);
@@ -702,7 +709,8 @@ describe('restart', () => {
     expect(count(GET)).toBe(3);
     reply = ok(scenario('result-success'));
     await flush(2000);
-    expect(text('upd-outcome')).toBe(t['updOutcome.success']);
+    expect(screen.queryByTestId('upd-result')).toBeNull();
+    expect(byTestId('upd-installed')).toBeTruthy();
   });
 
   it('gives up after three minutes without an answer and advises to open the page again', async () => {
@@ -718,7 +726,8 @@ describe('restart', () => {
     reply = ok(scenario('result-success'));
     await fireEvent.click(screen.getByRole('button', { name: t.deviceReload }));
     await flush();
-    expect(text('upd-outcome')).toBe(t['updOutcome.success']);
+    expect(screen.queryByTestId('upd-result')).toBeNull();
+    expect(byTestId('upd-installed')).toBeTruthy();
   });
 
   it('a 401 after the restart takes the session-loss path once and stops polling', async () => {
@@ -756,7 +765,8 @@ describe('restart', () => {
     await fireEvent.input(screen.getByLabelText(t.passwordLabel), { target: { value: sentinelPassword } });
     await fireEvent.click(screen.getByRole('button', { name: t.loginSubmit }));
     await flush();
-    expect(text('upd-outcome')).toBe(t['updOutcome.success']);
+    expect(screen.queryByTestId('upd-result')).toBeNull();
+    expect(byTestId('upd-installed')).toBeTruthy();
   });
 
   it('in the app, the state-changing requests carry the CSRF token of the session as JSON', async () => {
@@ -954,16 +964,15 @@ describe('component update', () => {
     expect(text('upd-live')).toBe(fmt('updCurrentStep', { step: t['updStep.activating'] }));
     reply = ok(scenario('result-success-components'));
     await flush(2000);
-    expect(text('upd-outcome')).toBe(t['updOutcome.success']);
+    expect(screen.queryByTestId('upd-result')).toBeNull();
+    expect(byTestId('upd-installed')).toBeTruthy();
   });
 
   // ---- results (WP2) ----
 
-  it('success with components_updated: the components sentence, and the socket note while it is pending', async () => {
-    const s = scenario('result-success-components');
-    await open(s);
-    expect(text('upd-result-text')).toBe(fmt('updResult.success', { to: nextVersion }));
-    expect(text('upd-result-note')).toBe(t.updResultComponentsUpdated);
+  it('success with components_updated: the socket note while it is pending, no card', async () => {
+    await open(scenario('result-success-components'));
+    expect(screen.queryByTestId('upd-result')).toBeNull();
     expect(text('upd-socket-pending')).toBe(t.updSocketPending);
   });
 

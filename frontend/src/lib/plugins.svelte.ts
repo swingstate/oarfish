@@ -5,7 +5,7 @@
 // up in that plugin's own locale texts, never in the core's. Nothing here
 // throws, and nothing here runs a timer: a view is asked for only while a
 // page shows it.
-import { fmt } from './i18n';
+import { fmt, has, msg } from './i18n';
 import { lang } from './lang.svelte';
 import { handleUnauthorized, postJSON, type SendResult } from './session';
 
@@ -203,14 +203,15 @@ export function forgetPlugins(): void {
 }
 
 /**
- * The plugins whose parts are shown, by id: the active ones, and the failed
- * ones, whose parts show the error state with a link to the page
+ * The plugins whose parts are shown, by id: the active ones, those that wait
+ * for the approval of new capabilities and run with the granted ones, and the
+ * failed ones, whose parts show the error state with a link to the page
  * "Erweiterungen" (contract 6). None while the emergency switch is set: the
  * core starts no plugin then and shows no part of one (INSTALL.md).
  */
 function shownPlugins(): PluginEntry[] {
   if (overview?.system === 'disabled') return [];
-  return (overview?.plugins ?? []).filter((p) => p.state === 'active' || p.state === 'failed').toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return (overview?.plugins ?? []).filter((p) => p.state === 'active' || p.state === 'needs_approval' || p.state === 'failed').toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /**
@@ -239,6 +240,12 @@ export function ptext(p: PluginEntry, key: string | undefined, params?: Record<s
   const texts = p.texts?.[lang()] ?? p.texts?.de ?? {};
   const s = Object.hasOwn(texts, key) ? texts[key] : '';
   return s.replace(/\{(\w+)\}/g, (whole, name: string) => (params && Object.hasOwn(params, name) ? params[name] : whole));
+}
+
+/** Who made the plugin, in the core's words; '' when not known. */
+export function publisherText(d: PluginDetail | undefined): string {
+  if (!d?.publisher) return '';
+  return has('plgPublisher.' + d.publisher) ? msg('plgPublisher.' + d.publisher) : d.publisher;
 }
 
 /** The plugin's name in the chosen language, or its id. */
@@ -601,7 +608,7 @@ export function fieldProblem(f: FormFieldWire, v: string): { key: string; params
 }
 
 /** The core text of an error code of the plugin routes. */
-export function pluginErrorKey(code: string): 'plgErrAdmin' | 'plgErrUnavailable' | 'plgErrNetwork' | 'plgErrBusy' | 'plgErrRate' | 'plgErrUnknown' {
+export function pluginErrorKey(code: string): 'plgErrAdmin' | 'plgErrInactive' | 'plgErrUnavailable' | 'plgErrNetwork' | 'plgErrBusy' | 'plgErrRate' | 'plgErrUnknown' {
   switch (code) {
     case 'admin_required':
       return 'plgErrAdmin';
@@ -609,6 +616,8 @@ export function pluginErrorKey(code: string): 'plgErrAdmin' | 'plgErrUnavailable
     case 'unavailable':
     case 'plugins_disabled':
       return 'plgErrUnavailable';
+    case 'plugin_inactive':
+      return 'plgErrInactive';
     case 'network':
       return 'plgErrNetwork';
     case 'plugins_busy':

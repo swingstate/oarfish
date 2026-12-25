@@ -5,14 +5,22 @@
   import Icon from './Icon.svelte';
   import KeyValueList from './KeyValueList.svelte';
   import type { Device } from '../lib/device';
-  import { fetchHost, hostRows, type HostRow } from '../lib/host';
+  import { fetchHost, hostRows, type HostInventory, type HostRow } from '../lib/host';
   import { fmt, msg, t } from '../lib/i18n';
 
   // The Diagnose card of the page Hardware: the capability checks of the
   // detection and what the host inventory found (ADR 0015 P10 H1, G8.2),
   // closed at first and read only. The inventory loads on its own, so the rest
   // of the page does not wait for it and does not fail with it.
-  let { capabilities, matchedBy }: { capabilities: Device['capabilities']; matchedBy: string } = $props();
+  interface Props {
+    capabilities: Device['capabilities'];
+    matchedBy: string;
+    /** Further facts of the detection, in the foot of the checks. */
+    facts?: { label: string; value: string }[];
+    /** The page shows the container engines of the inventory itself. */
+    onInventory?: (inventory: HostInventory) => void;
+  }
+  let { capabilities, matchedBy, facts = [], onInventory }: Props = $props();
 
   let phase = $state<'loading' | 'error' | 'ready'>('loading');
   let rows = $state<HostRow[]>([]);
@@ -22,6 +30,7 @@
     const result = await fetchHost();
     if (result.ok) {
       rows = hostRows(result.inventory);
+      onInventory?.(result.inventory);
       phase = 'ready';
     } else {
       phase = 'error';
@@ -60,7 +69,7 @@
         </li>
       {/each}
     </ul>
-    <p class="hint foot">{t.fieldMatchedBy}: {msg('matchedBy.' + matchedBy)}</p>
+    <p class="hint foot">{t.fieldMatchedBy}: {msg('matchedBy.' + matchedBy)}{#each facts as f (f.label)}{' · '}{f.label}: {f.value}{/each}</p>
   </section>
 
   {#if phase === 'loading'}

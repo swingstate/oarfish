@@ -774,3 +774,11 @@ G8.3 built the core side of the plugin system: the plugin host in the service, p
 - **Installed by an earlier version.** The broker's registry says so; then the plugin is shown and works as before, and can be switched off and removed. After the removal it is gone from the page. Data kept at the removal (at most 4 KiB) stays in its folder.
 - **Unchanged.** The manifest, the plugin mode, the broker's table and the worker: no file of the component set changes. The automated tests use `probe` as before. A device check of the extension points now uses a product plugin.
 - **Not verified on a device.** Class C only.
+
+## Amendment A9: the confirmation dialog is short (D-C154)
+
+- **Status:** accepted with D-C154.
+- **Changed rule.** P4 lists what the installation dialog shows. It still shows all of it, in two parts: first one plain sentence per capability, after an update only for the capabilities that are not granted yet; then "Details", closed at first, with everything else and the capability ids. A change of packages, services or the network is always in the first part ([`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md) rule "Never hide").
+- **Where.** A plugin in the state `needs_approval` keeps its parts in their places and runs with the granted capabilities, as open question 05 decided. Before, only the page Apps stayed and the parts of other plugins disappeared. Its page and its sections say that a confirmation is needed and open the dialog there.
+- **Unchanged.** What the core sends to the broker, and the proof of the administration mode.
+- **Not verified on a device.** Class C only.

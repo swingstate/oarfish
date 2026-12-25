@@ -19,6 +19,8 @@ export interface Device {
     memory_total_bytes: number | null;
     /** The memory on the board, from its profile (task N0); null or missing when not known. */
     memory_installed_bytes?: number | null;
+    /** The processor core, for example "Cortex-A53"; null or missing when not known. */
+    cpu_core?: string | null;
   };
   os: {
     id: string | null;

@@ -49,9 +49,10 @@ var (
 	shapeListUnitFiles = []string{"list-unit-files", "--type=service", "--no-legend", "--no-pager"}
 )
 
-// filesUnits are the two units of the workers of Files (ADR 0017 F-6): the
-// third shape reads their MainPID too, for the peer of the stream.
-var filesUnits = []string{"oarfish-op-files.service", "oarfish-op-files-transfer.service"}
+// filesUnits are the units of the workers of Files (ADR 0017 F-6, A3): the
+// third shape reads their MainPID too, for the peer of the stream. A test
+// compares them with files.Units.
+var filesUnits = []string{"oarfish-op-files.service", "oarfish-op-files-transfer.service", "oarfish-op-files-write.service"}
 
 // mainPIDUnit says whether the third shape may name unit.
 func mainPIDUnit(unit string) bool {
