@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/swingstate/oarfish/backend/internal/applist"
 )
 
 // containerTemplate is one application Oarfish can set up.
@@ -38,22 +40,61 @@ type extraPort struct {
 	proto string
 }
 
-// The templates. The digest pins the content; no publisher signature is
-// checked. excalidraw: the official image, served by its own nginx.
-// uptime-kuma: the official image "2-slim" (no browser, no bundled database).
-// syncthing: the official image; PUID 0 is the engine's user, so that what it
-// syncs belongs to that user.
-var containerTemplates = map[string]containerTemplate{
-	"excalidraw":  {image: "docker.io/excalidraw/excalidraw@sha256:f7ee194addd607bf831d2af0f0a34463dd4225e426cf35199ef0b12a803398e9", port: 80, memoryMB: 128},
-	"uptime-kuma": {image: "docker.io/louislam/uptime-kuma@sha256:4028be66c425621731407e992343d486f7b74e4e28956de032ce85552285beaa", port: 3001, memoryMB: 256, folders: []appMount{{"data", "/app/data"}}},
-	"syncthing": {image: "docker.io/syncthing/syncthing@sha256:49a99e4b6c1304ecd7b726a0fc04c6481a51aa47b5b1cecfb7b595f2ef4f9078", port: 8384, memoryMB: 256,
-		folders: []appMount{{"config", "/var/syncthing"}, {"sync", "/var/syncthing/Sync"}},
-		extra:   []extraPort{{22000, "tcp"}, {22000, "udp"}},
-		env:     []string{"PUID=0", "PGID=0"}},
-	"safebucket": {image: "ghcr.io/safebucket/safebucket@sha256:d6687abe2eb32dcabccc4a4612995d03113b4cbd813ea6a845078fed87df7dc4", port: 8080, memoryMB: 384,
-		folders: []appMount{{"data", "/app/data"}}, minMemoryMB: 900,
-		part: &partTemplate{name: "store", image: "docker.io/rustfs/rustfs@sha256:1803faef57627e2d9c2e7d89d655d712ddded5389040054987163043fecb6a3c",
-			memoryMB: 384, port: 9000, folder: appMount{"store", "/data"}}},
+// The templates come from the app list (ADR 0023 A): data only. What needs more
+// than data stays here: the second container of an entry that requires it and
+// the further ports an entry may publish. A list cannot widen either.
+var containerTemplates = templatesOf(floorList())
+
+// partsByFeature are the second containers, by the requirement of an entry.
+var partsByFeature = map[string]partTemplate{
+	applist.FeatureSafebucket: {name: "store", image: "docker.io/rustfs/rustfs@sha256:1803faef57627e2d9c2e7d89d655d712ddded5389040054987163043fecb6a3c",
+		memoryMB: 384, port: 9000, folder: appMount{"store", "/data"}},
+}
+
+// extraPorts are the further ports an entry of a list may publish.
+var extraPorts = map[extraPort]bool{{22000, "tcp"}: true, {22000, "udp"}: true}
+
+// floorList is the list the program carries. A test keeps it valid, so that a
+// failure here cannot reach a release.
+func floorList() *applist.List {
+	l, err := applist.Floor()
+	if err != nil {
+		return nil
+	}
+	return l
+}
+
+// templatesOf takes the entries of a list that this program can set up: offered,
+// with requirements and further ports it knows.
+func templatesOf(l *applist.List) map[string]containerTemplate {
+	out := map[string]containerTemplate{}
+	if l == nil {
+		return out
+	}
+next:
+	for _, a := range l.Apps {
+		if a.State != applist.Offered || a.Needs() != "" {
+			continue
+		}
+		t := containerTemplate{image: a.Image, port: a.Port, memoryMB: a.MemoryMB, env: a.Env, minMemoryMB: a.MinMemoryMB}
+		for _, f := range a.Folders {
+			t.folders = append(t.folders, appMount{f.Name, f.Inside})
+		}
+		for _, p := range a.ExtraPorts {
+			x := extraPort{p.Port, p.Proto}
+			if !extraPorts[x] {
+				continue next
+			}
+			t.extra = append(t.extra, x)
+		}
+		for _, r := range a.Requires {
+			if p, ok := partsByFeature[r]; ok {
+				t.part = &p
+			}
+		}
+		out[a.ID] = t
+	}
+	return out
 }
 
 const (

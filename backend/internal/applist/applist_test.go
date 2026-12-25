@@ -3,6 +3,9 @@ package applist
 import (
 	"bytes"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -86,4 +89,19 @@ func FuzzParse(f *testing.F) {
 			t.Fatal("a list without an app")
 		}
 	})
+}
+
+// The root side imports this package: it stays standard library only.
+func TestStandardLibraryOnly(t *testing.T) {
+	goTool := filepath.Join(runtime.GOROOT(), "bin", "go")
+	out, err := exec.Command(goTool, "list", "-deps", "-f", "{{.ImportPath}} {{.Standard}}", ".").CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list: %v\n%s", err, out)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		path, std, _ := strings.Cut(line, " ")
+		if std != "true" && path != "github.com/swingstate/oarfish/backend/internal/applist" || path == "net" || path == "os/exec" {
+			t.Errorf("depends on %s", path)
+		}
+	}
 }

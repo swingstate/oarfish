@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"slices"
 	"time"
+
+	"github.com/swingstate/oarfish/backend/internal/applist"
 )
 
 // The operations on the containers of an engine (ADR 0019 C4).
@@ -85,7 +87,7 @@ type Deploy struct {
 
 // DeployTemplates, the ports and the limits the broker accepts.
 var (
-	DeployTemplates = []string{"excalidraw", "safebucket", "syncthing", "uptime-kuma"}
+	DeployTemplates = applist.FloorIDs()
 	DeployLogMB     = []int{1, 5, 10, 50}
 	DeployMinFreeGB = []int{1, 2, 5, 10}
 )

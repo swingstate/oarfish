@@ -369,7 +369,7 @@ The app shows nothing of the dashboard until `GET /api/v1/session` has answered 
 | Setup required | Einrichten: setup code with the command `sudo cat /var/lib/oarfish/setup-token`, user name, password twice. It says nothing about reachability; the next step does (owner, 2026-12-22). Focus starts on the first field, or on the user name when the token came with the setup link: `#/setup?token=<hex>` fills the field and is taken out of the address bar at once (ADR 0012 N4, `lib/setupLink.ts`). | "names the command for the token and has accessible fields" |
 | Setup rule broken | The broken rule in the message area and at the field, the field marked invalid and focused, both password fields cleared. Nothing is sent. | "checks the rules before sending and names the broken one" |
 | Setup token wrong | "Der Einrichtungscode stimmt nicht. …", focus on the setup code. | "shows the server answer for a wrong token, then sets up and opens the app" |
-| First start, steps 2 to 6 | After the account is created in this browser, one flow with the step line Konto, Benutzer, Erreichbarkeit, Hardware, Erweiterungen, Fertig (ORB-ONB-001). Benutzer: `UserChoice` (ORB-ONB-007); "Weiter" without a choice is "later". Erreichbarkeit: the LAN addresses while LAN access is on (`GET /api/v1/settings`), otherwise "this device only"; a link to Einstellungen, no switch. Hardware: the device name with "Ändern" (`DeviceName`, ONB2; only shown where it cannot be changed), model, operating system and support tier with its sentence (`GET /api/v1/device`); a link to Hardware. Erweiterungen: the plugins that fit this device with summary and state (`GET /api/v1/plugins?fresh=1`); nothing is installed there. Each step says when it is loading or cannot be read, and never blocks the next. "Zurück" and "Weiter" between steps 2 to 5, "Überspringen" or a link leaves. The new step's heading gets the focus. Nothing is kept: a reload, a later sign-in or another browser does not show the flow. | `Onboarding.test.ts` |
+| First start, steps 2 to 6 | After the account is created in this browser, one flow with the step line Konto, Lokaler Benutzer, Erreichbarkeit, Hardware, Erweiterungen, Fertig (ORB-ONB-001). Lokaler Benutzer: `UserChoice` (ORB-ONB-007); while no user is linked the button says "Ohne Verknüpfung weiter", which is "later", with one sentence that nothing changes then. "Einrichtung beenden" leaves the assistant from any step. Erreichbarkeit: the LAN addresses while LAN access is on (`GET /api/v1/settings`), otherwise "this device only"; a link to Einstellungen, no switch. Hardware: the device name with "Ändern" (`DeviceName`, ONB2; only shown where it cannot be changed), model, operating system and support tier with its sentence (`GET /api/v1/device`); a link to Hardware. Erweiterungen: the plugins that fit this device with summary and state (`GET /api/v1/plugins?fresh=1`); nothing is installed there. Each step says when it is loading or cannot be read, and never blocks the next. "Zurück" and "Weiter" between steps 2 to 5, "Überspringen" or a link leaves. The new step's heading gets the focus. Nothing is kept: a reload, a later sign-in or another browser does not show the flow. | `Onboarding.test.ts` |
 | Login | Anmelden: user name (`autocomplete="username"`), password (`current-password`); focus on the user name. | "has labelled fields with the right autocomplete and the focus on the user name" |
 | Login failed | One sentence for a wrong user name and a wrong password; the password is cleared, the user name kept, focus on the password. | "gives the same sentence for a wrong user name and a wrong password, and clears the password" |
 | Rate limited | "Zu viele Versuche. Warten Sie 8 Sekunden …" ("eine Sekunde" for one, minutes from two minutes on). | "shows the wait time when rate limited" |
@@ -1466,7 +1466,9 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `onbToDashboard` | Zum Dashboard | Go to Dashboard |
 | `onbBack` | Zurück | Back |
 | `onbNext` | Weiter | Next |
-| `onbSkip` | Überspringen | Skip |
+| `onbNextNoUser` | Ohne Verknüpfung weiter | Go on without a link |
+| `onbUserLater` | Ohne Verknüpfung bleibt alles, wie es ist. Sie können das später auf der Seite Konto nachholen. | Without a link everything stays as it is. You can do this later on the page Account. |
+| `onbSkip` | Einrichtung beenden | End the setup |
 | `onbLoading` | Wird geladen … | Loading … |
 | `onbError` | Diese Angaben sind gerade nicht lesbar. | This information cannot be read right now. |
 | `loginTitle` | Anmelden | Sign in |
@@ -1523,13 +1525,13 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `accAct.setting_changed` | Einstellung geändert | Setting changed |
 | `accAct.update_started` | Update gestartet | Update started |
 | `accStartOwn` | Eigener Ordner | Own folder |
-| `onbStepUser` | Benutzer | User |
-| `huTitle` | Benutzer auf der Hardware | User on the hardware |
-| `huIntro` | Der Benutzer bekommt den eigenen Ordner für Dateien und die SSH-Schlüssel. Das geht auch später auf der Seite Konto. | The user has the own folder for files and the SSH keys. This can also be done later on the page Account. |
-| `huUseExisting` | Vorhandenen Benutzer verwenden | Use an existing user |
-| `huUseExistingHelp` | Zum Beispiel den Benutzer, mit dem Sie Oarfish installiert haben. | For example the user you installed Oarfish with. |
-| `huCreateNew` | Neuen Benutzer anlegen | Create a new user |
-| `huCreateNewHelp` | Mit eigenem Ordner, ohne Systemrechte und ohne Passwort. | With a folder of its own, without system rights and without a password. |
+| `onbStepUser` | Lokaler Benutzer | Local user |
+| `huTitle` | Lokaler Benutzer | Local user |
+| `huIntro` | Ihr Konto gilt nur für Oarfish. Sie können es mit einem lokalen Benutzer verknüpfen: Der Dateimanager startet dann in dessen Ordner, und auf der Seite Konto verwalten Sie dessen SSH-Schlüssel. | Your account is only for Oarfish. You can link it to a local user. The file manager then starts in that user’s folder, and the page Account manages that user’s SSH keys. |
+| `huUseExisting` | Vorhandenen lokalen Benutzer verknüpfen | Link an existing local user |
+| `huUseExistingHelp` | Passt, wenn Sie sich schon per SSH anmelden. Ordner, Dateien und Schlüssel bleiben, wie sie sind. | Fits if you already sign in with SSH. The folder, files and keys stay as they are. |
+| `huCreateNew` | Neuen lokalen Benutzer anlegen | Make a new local user |
+| `huCreateNewHelp` | Passt, wenn Sie Ihre Dateien getrennt halten wollen. Eigener leerer Ordner, keine Systemrechte, kein Passwort. | Fits if you want to keep your files separate. An empty folder of its own, no system rights, no password. |
 | `huNoUsers` | Es gibt keinen passenden Benutzer. | There is no suitable user. |
 | `huUser` | Benutzer | User |
 | `huNewName` | Name des neuen Benutzers | Name of the new user |
@@ -1543,7 +1545,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `huOpenFolder` | Ordner öffnen | Open folder |
 | `huUnlink` | Verknüpfung lösen | Remove link |
 | `huUnlinkYes` | Lösen | Remove |
-| `huUnlinkAsk` | Benutzer, Ordner und SSH-Schlüssel bleiben auf der Hardware. | The user, the folder and the SSH keys stay on the hardware. |
+| `huUnlinkAsk` | Benutzer, Ordner und SSH-Schlüssel bleiben erhalten. | The user, the folder and the SSH keys stay. |
 | `huNeedsSet` | Dafür fehlt noch ein Update der Komponenten. | This needs an update of the components first. |
 | `huUnavailable` | Das ist gerade nicht verfügbar. | This is not available right now. |
 | `huErr.account_name_invalid` | Dieser Name geht nicht. Erlaubt sind Kleinbuchstaben, Ziffern und Bindestrich, am Anfang ein Buchstabe. | This name does not work. Use lower-case letters, digits and hyphen, starting with a letter. |
