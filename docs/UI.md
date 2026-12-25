@@ -1474,8 +1474,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `accAct.update_started` | Update gestartet | Update started |
 | `accStartOwn` | Eigener Ordner | Own folder |
 | `onbStepUser` | Linux-Benutzer | Linux user |
-| `huTitle` | Benutzer auf der Hardware | User on the hardware |
-| `huIntro` | Ihr Oarfish-Konto gilt nur für diese Webseite. Sie können es mit einem Linux-Benutzer der Hardware verknüpfen: Der Dateimanager startet dann in dessen Ordner, und auf der Seite Konto verwalten Sie dessen SSH-Schlüssel. | Your Oarfish account is only for this web page. You can link it to a Linux user of the hardware. The file manager then starts in that user’s folder, and the page Account manages that user’s SSH keys. |
+| `huTitle` | Lokaler Linux-Benutzer | Local Linux user |
+| `huIntro` | Ihr Oarfish-Konto gilt nur für diese Webseite. Sie können es mit einem lokalen Linux-Benutzer verknüpfen: Der Dateimanager startet dann in dessen Ordner, und auf der Seite Konto verwalten Sie dessen SSH-Schlüssel. | Your Oarfish account is only for this web page. You can link it to a local Linux user. The file manager then starts in that user’s folder, and the page Account manages that user’s SSH keys. |
 | `huUseExisting` | Vorhandenen Linux-Benutzer verknüpfen | Link an existing Linux user |
 | `huUseExistingHelp` | Passt, wenn Sie sich schon per SSH anmelden. Ordner, Dateien und Schlüssel bleiben, wie sie sind. | Fits if you already sign in with SSH. The folder, files and keys stay as they are. |
 | `huCreateNew` | Neuen Linux-Benutzer anlegen | Make a new Linux user |
@@ -1493,7 +1493,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `huOpenFolder` | Ordner öffnen | Open folder |
 | `huUnlink` | Verknüpfung lösen | Remove link |
 | `huUnlinkYes` | Lösen | Remove |
-| `huUnlinkAsk` | Benutzer, Ordner und SSH-Schlüssel bleiben auf der Hardware. | The user, the folder and the SSH keys stay on the hardware. |
+| `huUnlinkAsk` | Benutzer, Ordner und SSH-Schlüssel bleiben erhalten. | The user, the folder and the SSH keys stay. |
 | `huNeedsSet` | Dafür fehlt noch ein Update der Komponenten. | This needs an update of the components first. |
 | `huUnavailable` | Das ist gerade nicht verfügbar. | This is not available right now. |
 | `huErr.account_name_invalid` | Dieser Name geht nicht. Erlaubt sind Kleinbuchstaben, Ziffern und Bindestrich, am Anfang ein Buchstabe. | This name does not work. Use lower-case letters, digits and hyphen, starting with a letter. |
