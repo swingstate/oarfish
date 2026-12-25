@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 23,
+  "catalogue_version": 25,
   "operations": [
     {
       "name": "worker.probe",

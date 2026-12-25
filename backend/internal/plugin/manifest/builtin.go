@@ -14,6 +14,7 @@ import (
 //go:embed builtin/probe/manifest.json builtin/probe/de.json builtin/probe/en.json
 //go:embed builtin/tailscale/manifest.json builtin/tailscale/de.json builtin/tailscale/en.json
 //go:embed builtin/backup/manifest.json builtin/backup/de.json builtin/backup/en.json
+//go:embed builtin/files/manifest.json builtin/files/de.json builtin/files/en.json
 //go:embed builtin/containers/manifest.json builtin/containers/de.json builtin/containers/en.json
 var builtinFiles embed.FS
 
@@ -25,9 +26,9 @@ type Builtin struct {
 	Texts fs.FS
 }
 
-// builtinIDs are the plugins of this build: Backup (ADR 0022), Containers (G10.1), the example probe (G8) and
+// builtinIDs are the plugins of this build: Backup (ADR 0022), Containers (G10.1), Files (ADR 0017 A4), the example probe (G8) and
 // Tailscale (G9.1).
-var builtinIDs = []string{"backup", "containers", "probe", "tailscale"}
+var builtinIDs = []string{"backup", "containers", "files", "probe", "tailscale"}
 
 // Builtins returns the embedded files of every plugin of this build, in the
 // order of their id.

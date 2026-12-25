@@ -99,6 +99,9 @@ func (b *broker) filesWriteOp(c Caller, req request) answer {
 		return a
 	}
 	refuse := func(code code) answer { return counted(answer{Code: code}) }
+	if code := b.checkFiles(req); code != "" {
+		return refuse(code)
+	}
 	dest := req.Op == opFilesMove || req.Op == opFilesCopy
 	switch {
 	case !known:

@@ -40,8 +40,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 23
-	workerVersion    = "worker-23"
+	catalogueVersion = 25
+	workerVersion    = "worker-25"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"

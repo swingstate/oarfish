@@ -46,6 +46,7 @@ type config struct {
 	appPlace      AppPlace
 	files         FilesSource
 	filesTrash    func() int
+	filesActive   func(ctx context.Context) bool
 	filesTrashSet func(int) error
 	shares        *Shares
 	backup        *Backup

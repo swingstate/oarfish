@@ -456,6 +456,27 @@ func TestStates(t *testing.T) {
 			t.Errorf("%s: %s/%s, want %s/%s", c.name, p.State, p.Reason, c.want, c.reason)
 		}
 	}
+	// A page of the core asks only whether the person has the plugin on.
+	for name, c := range map[string]struct {
+		s     brokerclient.PluginState
+		inReg bool
+		want  bool
+	}{
+		"available":      {brokerclient.PluginState{ID: "beta", Granted: []string{}}, true, false},
+		"installed":      {brokerclient.PluginState{ID: "beta", Installed: true, Granted: []string{"system.read"}}, true, false},
+		"active":         {brokerclient.PluginState{ID: "beta", Installed: true, Active: true, Granted: []string{"system.read"}}, true, true},
+		"needs approval": {brokerclient.PluginState{ID: "beta", Installed: true, Active: true, Granted: []string{}}, true, true},
+		"old broker":     {brokerclient.PluginState{}, false, false},
+	} {
+		set("beta", c.s, c.inReg)
+		e.h.refresh(context.Background(), true)
+		if got := e.h.SwitchedOn(context.Background(), "beta"); got != c.want {
+			t.Errorf("%s: switched on %v", name, got)
+		}
+	}
+	if e.h.SwitchedOn(context.Background(), "none") {
+		t.Error("a plugin that is not in the build is on")
+	}
 	// the platform does not fit
 	e2 := newEnv(t, func(c *Config) { c.Platform.Arch = "armhf" })
 	if p, _ := e2.h.Plugin("probe"); p.State != StateUnavailable || p.Reason != ReasonPlatform {

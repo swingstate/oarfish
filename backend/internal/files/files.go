@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net"
 	"slices"
 	"strings"
@@ -94,6 +95,9 @@ type Service struct {
 	upload   *pendingUpload
 	pending  *pending // a download whose ticket was not used yet
 	admitted chan struct{}
+
+	openMu sync.Mutex // below mu: a stream may be closed while mu is held
+	open   map[*Stream]struct{}
 }
 
 // New returns the service. It opens nothing until the first request.
@@ -108,7 +112,7 @@ func New(cfg Config) *Service {
 		cfg.BusyPause = busyPause
 	}
 	return &Service{cfg: cfg, turn: make(chan struct{}, 1), download: make(chan struct{}, 1), write: make(chan struct{}, 1),
-		waiting: map[string]*waiter{}, admitted: make(chan struct{}, 4)}
+		waiting: map[string]*waiter{}, open: map[*Stream]struct{}{}, admitted: make(chan struct{}, 4)}
 }
 
 // Available says whether the running broker knows the operations. The answer of
@@ -334,6 +338,54 @@ func (s *Service) Claim(owner any, ticket string) (*Stream, bool) {
 	return p.st, true
 }
 
+func (s *Service) track(st *Stream) {
+	st.gone = func() {
+		s.openMu.Lock()
+		defer s.openMu.Unlock()
+		delete(s.open, st)
+	}
+	s.openMu.Lock()
+	defer s.openMu.Unlock()
+	s.open[st] = struct{}{}
+}
+
+// stopWait is how long StopAll waits for each kind of worker to end.
+const stopWait = 3 * time.Second
+
+// StopAll ends everything that runs or waits: a listing, a view, a download, an
+// upload and a change, which ends as cancelled at its next step. It is for the
+// moment the plugin Files is switched off (ADR 0017 A4); what is asked for
+// afterwards is the broker's to refuse.
+func (s *Service) StopAll(ctx context.Context) {
+	s.mu.Lock()
+	if s.pending != nil {
+		s.dropLocked(s.pending)
+	}
+	if s.upload != nil {
+		s.dropUploadLocked(s.upload)
+	}
+	c := s.change
+	s.mu.Unlock()
+	if c != nil {
+		c.mu.Lock()
+		if c.st.State == StateRunning {
+			c.cancel = true
+		}
+		c.mu.Unlock()
+	}
+	s.openMu.Lock()
+	open := slices.Collect(maps.Keys(s.open))
+	s.openMu.Unlock()
+	for _, st := range open {
+		st.Close()
+	}
+	for _, turn := range []chan struct{}{s.turn, s.download, s.write} {
+		if take(ctx, turn, stopWait) {
+			<-turn
+		}
+	}
+}
+
 // Close ends the socket and a download that waits.
 func (s *Service) Close() {
 	s.mu.Lock()
@@ -392,6 +444,7 @@ func (s *Service) startWith(ctx context.Context, op brokerclient.FilesOp, unit, 
 	s.mu.Unlock()
 	st, ref := s.await(ctx, w, send)
 	if ref == nil {
+		s.track(st)
 		return st, nil
 	}
 	s.mu.Lock()
