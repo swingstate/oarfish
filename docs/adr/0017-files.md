@@ -856,3 +856,36 @@ Tested with the worker in a transient unit with the properties of the class, not
 ### A3.18 A write reported an error through the installed page (2026-12-25)
 
 Seen on the Ubuntu card with v0.1.0-alpha.32: "Neue Datei" answered an error, and the empty file was there. The service reads the MainPID of a worker's unit to check the peer of its stream (F-6), and the list of the units it may read did not have `oarfish-op-files-write.service`. So the service closed the stream of every operation of the write class. The tests before used the worker without the installed service. The unit is in the list now, and a test compares the list with the units that Files starts. Only the service changes. The write operations through the installed page are still to be tested on both cards with the release that carries this.
+
+## Amendment A4: Files is a plugin, and the page follows the owner's design (D-C158)
+
+**Status:** accepted with D-C158 when the pull request is merged. Where it differs from the text above, this amendment counts.
+
+### A4.1 Off by default
+
+- **F-10 changes.** The page exists while the plugin `files` is active ([ADR 0015](0015-plugin-system.md) A10). It is off after an installation and after an update, also where Files was used before.
+- **Two locks.** The root side refuses each operation of files and shares with the code of the plugin check (`plugin_inactive`, `capability_not_granted`, `plugins_disabled`) and starts no worker. The service refuses its routes with `plugin_inactive` before it asks the root side; only `GET /api/v1/files` answers, with `available: false`. The lock of the root side is the one that counts.
+- **After an update** the shares that were connected stay connected until Files is switched on and off once, or until each is disconnected: disconnecting needs the administration mode, which no update has.
+
+### A4.2 Switching off
+
+In this order, with the proof of the person who switches it off: a running transfer or change is ended as with "Anhalten"; each share is disconnected (a share in use is tried once more after a second); the plugin is switched off. A share that stays connected does not keep the plugin on; the page names it, or says that the state is not known. The list of the shares, their passwords, the trash and its size stay, also when the plugin is removed with its data: they are not data of the plugin.
+
+### A4.3 The page
+
+As described in [`UI.md`](../UI.md), "Files page". It replaces the menu bar and the visible row of function keys of A3.7; the keys stay. Search and filter work on what is loaded and read nothing from the hardware.
+
+Left out of the owner's design, with the reason:
+
+| Design | Here | Reason |
+|---|---|---|
+| Used space, people and access on the card of a share | State of the connection | They belong to a file server of its own |
+| Number of elements per folder in the list | "Ordner"; counted on request in the details | One reading per folder |
+| Number at the trash | None | The trash is readable only in the administration mode |
+| Several files in one download | One file | One download runs at a time (F-5) |
+| Two panes below each other in a narrow window | One pane and a choice | Less scrolling |
+| WebDAV, cloud storage, synchronisation | Not there | Not part of the request |
+
+### A4.4 Evidence
+
+Class C: every operation against a plugin that is not installed, not active or without the capability, and against the emergency switch, with no worker started; the routes; switching off during a transfer and with a share in use; the page in jsdom and in headless Chromium at 1440, 1280 and 390 pixels, light and dark. Component catalogue 25. **Not verified on a device:** real shares, a restart after "Trennen", and the write operations through the installed page.

@@ -278,13 +278,12 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `Dialog` | The frame of every modal dialog: a native `dialog` with a title (`h2`). | `id`, `title`, `open`, `busy`, `onclose`, `returnFocus`, `wide`, `children` | Focus on the title on opening; the page behind is inert; Escape closes it unless `busy`; a click on the backdrop does not. On closing the focus goes back to the opener, also when that was disabled for the moment. |
 | `TrashCard` | Card Dateien on Einstellungen: the share of the storage a trash may take (0, 1, 2, 5, 10, 15, 20 %; 0 is off). Changing it needs the administration mode; hidden where there are no files. | none | See [Files](#files). |
 | `AdminTimeCard` | Card Admin-Modus on Einstellungen: how long the mode stays on after the password (5, 10, 15, 30, 60 minutes or until sign-out; ADR 0014 A15). Changing it needs the administration mode and applies from the next opening; with "until sign-out" one sentence names the risk. Hidden while the installed components do not know the choice. | none | The header and the account page then show no minutes. |
-| `MenuList` | The open list of a menu of the page Dateien: one level, arrow keys, Escape and a press outside close it. | `label`, `entries`, `at`, `onclose` | See [Files page](#files-page-adr-0017-f2). |
-| `TextEditor` | Editing a text file of at most 1 MiB in a plain text field; saving names the size and time of the opened file and keeps line endings. Closing with changes is asked a second time. | `root`, `path`, `name`, `size`, `mtime`, `onclose` | See [Files page](#files-page-adr-0017-f2). |
-| `SharesDialog` | Network shares (ADR 0020): the connected SMB and NFS shares with their state, connect, disconnect, remove with a second question, and the form that adds one. A missing program can be installed from it. The password is sent once and not kept. | `onclose`, `onopen` | See [Files page](#files-page-adr-0017-f2) |
+| `MenuList` | The open list of a menu of the page Dateien: one level, arrow keys, Escape and a press outside close it. | `label`, `entries`, `at`, `onclose` | See [Files page](#files-page-adr-0017-f2-f3-and-a4). |
+| `TextEditor` | Editing a text file of at most 1 MiB in a plain text field; saving names the size and time of the opened file and keeps line endings. Closing with changes is asked a second time. | `root`, `path`, `name`, `size`, `mtime`, `onclose` | See [Files page](#files-page-adr-0017-f2-f3-and-a4). |
 | `UserChoice` | The choice of a user of the hardware (ORB-ONB-007, ADR 0021): one that exists or a new one, on the first start and on the page Konto. The names are read after a click, in the administration mode. After a choice the own folder becomes the start folder, unless one was chosen before | `onlinked` | See [First start](#access-states-gate-g51) |
 | `HardwareUserCard` | Konto: the linked user with "Ordner öffnen" and "Verknüpfung lösen" (with a second question), or `UserChoice`. Not shown while the root side lacks the operations | none | ADR 0021, section 6 |
 | `SshKeysCard` | Konto: the SSH keys of the linked user (ORB-AUTH-006), read in the administration mode. Remove asks a second time, with a warning for the last key when password sign-in is off. The dialog takes a pasted key or a `.pub` file, refuses a private key before anything is sent, shows name and fingerprint, and asks for the password with a warning when the user can become root | `user` | ADR 0021, sections 4 and 5 |
-| `FilePane` | One pane of the page Dateien: path line and listing, marks of entries. | `pane`, `active`, `hidden`, `onactive`, `onview`, `onplace`; `selection()`, `where()`, `reload()` | See [Files page](#files-page-adr-0017-f2). A listing is one tab stop with arrow keys. |
+| `FilePane` | One pane of the page Dateien: choice of the place, path line, entries as a list or tiles, marks. | `pane`, `active`, `hidden`, `shares`, `match`, `selecting`, `view`, `detail`, `onactive`, `onview`, `onplace`, `oninfo`, `oncontext`; `selection()`, `marks()`, `where()`, `goTo()`, `reload()` | See [Files page](#files-page-adr-0017-f2-f3-and-a4). A listing is one tab stop with arrow keys. |
 | `ConfirmDialog` | One confirmation of an action that changes something (specification 7.1), in a `Dialog`: target, effect, permission and what comes after, then "Abbrechen" and the confirm button. Used by restart and shutdown. | `id`, `open`, `title`, `target`, `effect`, `permission`, `fallback`, `confirmLabel`, `busyLabel`, `danger`, `busy`, `error`, `onconfirm`, `onclose`, `returnFocus`, `children` | While `busy` both buttons are disabled. `danger` frames the confirm button. An error is an alert. |
 | `AlertItem` | One alert: level icon, short title (if the rule has one), then cause, impact and next step in columns. | `alert` | Columns stack on a narrow card. The level is told by icon shape, heading text and colour. |
 | `MetricValue` | The big number of a Dashboard tile: number, unit and the rest of a formatted value in three sizes. | `text` | The text is unchanged, so it is read as one value. |
@@ -636,27 +635,41 @@ Tests: `pages/Device.test.ts`.
 
 Tests: `pages/StorageManaged.test.ts`. Scenarios: `drives-empty`, `drives-stick`, `drives-raid`, `drives-sync`, `drives-degraded`, `drives-no-tools`. Seen in Chromium at 1280 (light, dark) and 390 pixels without sideways scrolling; not with a screen reader, in forced colours, Safari or Firefox.
 
-### Files page (ADR 0017, F2)
+### Files page (ADR 0017, F2, F3 and A4)
 
-`pages/Files.svelte` on `#/files`, after Speicher in the flat menu ([ADR 0017](adr/0017-files.md) R1.5, F-10; ORB-FIL-001 to -005). Without the administration mode it reads and never changes anything: the only control that leads to a change is "Ändern freischalten", which opens the password dialog. With the mode open (ADR 0017 A3, F3) the function keys F7 Neuer Ordner, F2 Umbenennen, F5 Kopieren, F6 Verschieben and F8 Löschen work on the marked entries (a checkbox per row, Space or Insert on the keyboard) or the entry under the cursor, with the other pane as the target of copy and move. Copy, move and delete are counted first and confirmed with the numbers; a change runs on the hardware, the page shows its progress and may stop it, and both panes are read again at its end. On top of the panes is a menu bar (Datei, Bearbeiten, Ansicht, Gehe zu; one button "Menü" on a narrow window), below them the keys F2, F3 Ansehen, F5 to F8 and F9 Menü. A right click, a long press or the menu key on a row opens the same functions. A menu shows only what works now. Shift and Ctrl or Cmd extend the selection. Ansicht filters the loaded entries by name, sorts them, hides columns or the second pane. With the mode open, F4 Bearbeiten and the menu Datei offer editing a text, Neue Datei, Verknüpfung, Einpacken, Auspacken and Rechte. Network shares follow in the next step of F3. The entry exists only while the service says that the root side of this hardware knows the operations (`GET /api/v1/files`, asked once after sign-in; it starts nothing on the hardware).
+`pages/Files.svelte` on `#/files`, after Speicher in the flat menu ([ADR 0017](adr/0017-files.md) A4; ORB-FIL-001 to -011). It is the page of the plugin **Files**, which is off after an installation and after an update: without the plugin there is no entry, and the address shows the first page. The entry follows `GET /api/v1/files` (`filesAvailable()`), read after sign-in and again whenever the page "Erweiterungen" reads its list. `#/x/files/manager` leads to the same page. While the plugin is off, the card Papierkorb on Einstellungen, the start folder and "Ordner öffnen" on Konto are not shown; their values stay.
 
-- **Two panes** (`FilePane`), each with its own path line and listing; a click or the focus makes one of them the active pane (accent border). Below 48rem one pane is shown and two buttons ("1: …", "2: …") choose it. Both are as tall as the window leaves room for, and each listing scrolls on its own.
-- **Path line:** "Ordner", the root, and each folder as a button. "Ordner" lists the four fixed folders with their directory.
-- **Listing:** "Eine Ebene höher", then folders before files, by name; icon, name (cut, full in the title), size, time (not in a narrow pane) and one download button per file. 200 entries at a time with "Weitere laden"; the order is over what is loaded. A link or a special file is shown and leads nowhere. One line says how many entries are left out.
-- **Keyboard:** a listing is one tab stop (`role="grid"`, moving `tabindex`): the arrow keys, Home, End, Page up and Page down move, the right arrow reaches the download button, Enter opens, Backspace goes one level up and returns to the folder one came from. Tab is never caught; it leads to the other pane.
-- **"Versteckte anzeigen"** applies to both panes and is off after every opening of the page. Key stores and secret names stay left out.
+**Tabs** (pills): "Freigaben" and "Datei-Manager". Every opening of the page starts in the file manager. The manager stays in the page while the other tab is shown, so a transfer goes on.
+
+**Datei-Manager** (`components/files/FileManager.svelte`), one card:
+
+- **First line:** "Neuer Ordner", "Hochladen", "Freigabe verbinden", "Kopieren", "Verschieben"; at the right the switch "Details", list or tiles, and the search. Without the administration mode the page reads and changes nothing: "Ändern freischalten" stands in place of the buttons that change something.
+- **Second line:** "Auswählen" (selection mode: a press on an entry marks it; its end drops the marks), "Sichtbare auswählen", how many are marked; at the right "Filter", "1/2 verbunden" (leads to the tab Freigaben; only when there is a share), "Papierkorb" and "Mehr" (new file, link, invert the selection, hidden entries, order, columns, one pane, way up, refresh). With marks, a bar offers what can be done with them.
+- **Two panes** (`FilePane`): the choice of the place (the four folders and the connected shares), "Aktiv" or the state of the connection, the path line, the entries, and a foot line with the count and the place. A click or the focus makes a pane the active one (accent border). The button between them swaps them. Both are as tall as the window leaves room for, and each listing scrolls on its own. Where the card is narrower than 40rem one pane is shown and two buttons ("1: …", "2: …") choose it.
+- **An entry:** icon by the kind or the ending, name (cut, full in the title), size or kind, day (not in a narrow pane), "…" with the functions of the entry, and the sign for its details. "Eine Ebene höher" comes first, then folders before files. 200 entries at a time with "Weitere laden". A link or a special file leads nowhere. One line says how many entries are left out.
+- **Search and filter** (`FilterPanel`: kind by the ending, size, date) narrow what both panes have loaded and read nothing. A folder stays visible with size and date. A pane that has not loaded its whole folder says "Nur die geladenen Einträge sind durchsucht." What is hidden by them is never acted on, marked or not.
+- **Details** (`FileDetails`): the folder of the active pane, or the entry whose sign was pressed, with its properties and functions; these are about that entry alone, whatever is marked. What a folder holds is counted only on request. Beside the panes from 55rem of the card, below them otherwise; closed at first in a narrow window.
+- **Changes** (ADR 0017 A3): copy, move, pack and delete are counted first and confirmed with the numbers (`ChangeDialog`), with the other pane as the target of copy and move; a change runs on the hardware, the page shows its progress and may stop it, and both panes are read again at its end. The trash is `TrashDialog`.
+- **Keyboard:** the entries of a pane are one tab stop (`role="grid"`, moving `tabindex`): the arrow keys, Home, End, Page up and Page down move, in the list the right arrow reaches "…" and the details, Enter opens, Backspace goes one level up and returns to the folder one came from, Space and Insert mark. Tab is never caught. F2 rename, F3 view, F4 edit, F5 copy, F6 move, F7 new folder, F8 delete, F9 every function as a menu. A right click, a long press or the menu key on an entry opens its functions; dragging to the other pane opens the dialog of the copy (Shift: move), dropping files uploads them.
+
+**Freigaben** (`components/files/SharesTab.svelte`): one card for each share of another computer with name, kind, address and the state as a word; "Im Datei-Manager öffnen" for a connected one, "Verbinden" for one that is not, and "…" with connect, disconnect and remove (asked a second time). `ShareForm` connects a new one; a missing program can be installed from it. The password is sent once and not kept. Oarfish offers no shares of its own.
+
 - **View:** the core's dialog in its wide form with the text in a `pre`; a file that is not text or is larger than 1 MiB says so and offers the download.
-- **Download:** the request that names the file gets a ticket, and the browser saves the file itself; the page never holds it.
+- **Download:** the request that names the file gets a ticket, and the browser saves the file itself; the page never holds it. One file at a time.
 - **Untrusted input:** names and content are text nodes only. A path is in a request body, never in an address; the position is kept in memory while the app is open and forgotten at sign-out.
 
-| State | What the user sees | Test (`pages/Files.test.ts`) |
+| State | What the user sees | Test (`pages/Files.test.ts` unless named) |
 |---|---|---|
+| Plugin off | No entry; the address shows the first page. | `shell.test.ts`: "is not there while the extension is off …" |
 | Start | The fixed folders in both panes. | "starts with the fixed folders in both panes …" |
 | Large folder | 200 entries and "Weitere laden". | "loads a large folder in pages" |
 | Empty folder, no folder at all | "Dieser Ordner ist leer."; "Auf dieser Hardware gibt es keinen der festen Ordner." | "empty folder, no folders …" |
-| Refused, busy, too large | The sentence of the code above the listing; an unknown code gets the general sentence. | "a refused folder shows the sentence …", "a download that is too large …" |
+| Refused, busy, too large | The sentence of the code; an unknown code gets the general sentence. | "a refused folder shows the sentence …", "a download that is too large …" |
+| Search in a part of a folder | What was found and that only the loaded entries were searched. | "searches what is loaded in both panes …" |
 | Not text | The sentence in the dialog, with "Herunterladen". | "a file that is not text offers the download" |
 | Read-only | No control that changes something. | "offers nothing that changes the hardware" |
+| Silent server | "Server antwortet nicht", no way in. | `components/files/ShareForm.test.ts` |
+| Switched off, a share in use | The shares that are still connected, by name, on "Erweiterungen". | `PluginsPage.test.ts`: "names the shares that are still connected …" |
 
 ### Plugins: renderer, extension points and the page "Erweiterungen" (G8.3)
 
@@ -668,7 +681,7 @@ What a plugin contributes is drawn by the core with its own components (ADR 0015
 - **Frame** (`Framed.svelte`, `Part.svelte`). A section, a dashboard card and a settings section are the core's card with the plugin's title and, under it, the line "Erweiterung: name". Status elements that follow each other stand in one line; pairs have the lines of the core's lists. Loading, error with "Erneut versuchen", "fehlgeschlagen" with a link to the page "Erweiterungen", and "nicht verfügbar" are the core's states (contract section 6); a failing or slow part never blocks the page around it. A card keeps its last answer and shows "Veraltet" when the next read fails; it reads again every 60 s while the tab is visible.
 - **Actions.** An action button sends its name, its point and the fixed arguments, nothing else. A confirmation level from the contract opens the core's confirmation dialog; an action that needs the administration mode opens the core's password dialog first (`withAdmin`). The result is shown in the part (`role="status"`), then the part reads its view again.
 - **Extension points.** `section` on Gerät (after the host card), Netzwerk and Speicher; `dashboard.card` on the Dashboard; `settings.section` on Einstellungen in an area "Erweiterungen"; object actions ("Weitere Aktionen") on a network interface, a file system, a service row of Aktivität and an alert. At most four parts in one place; more give the line "Weitere Erweiterungen" to the page "Erweiterungen". An object action opens a dialog with the plugin's view of that object. Its button is the plugin's label with "(Erweiterung name)", or the label alone when it already names the plugin.
-- **Plugin pages.** `#/x/<id>/<view>`, with no menu entry of their own (D-C135): the entry Erweiterungen is the current one while a plugin page is shown, and the page has the link "Zurück zu Erweiterungen" under the heading. The one exception is **Apps** (D-C141): while the containers plugin is active its page has the menu entry Apps before Speicher, no back link, and shows the containers of all engines (counts, a filter, one row per container) with the plugin's view and the engine's installation behind the tab Einstellungen. Only while the plugin is active or failed and contributes that page; any other address of that form shows the first page. The heading is the plugin's name. A failed plugin keeps its page and its parts, each with "fehlgeschlagen" and the link to the page "Erweiterungen", and is not started (contract section 6). While the emergency switch is set, no plugin part, page or object action is shown.
+- **Plugin pages.** `#/x/<id>/<view>`, with no menu entry of their own (D-C135): the entry Erweiterungen is the current one while a plugin page is shown, and the page has the link "Zurück zu Erweiterungen" under the heading. The exceptions are **Files** (D-C158), whose page is the core page [Dateien](#files-page-adr-0017-f2-f3-and-a4), and **Apps** (D-C141): while the containers plugin is active its page has the menu entry Apps before Speicher, no back link, and shows the containers of all engines (counts, a filter, one row per container) with the plugin's view and the engine's installation behind the tab Einstellungen. Only while the plugin is active or failed and contributes that page; any other address of that form shows the first page. The heading is the plugin's name. A failed plugin keeps its page and its parts, each with "fehlgeschlagen" and the link to the page "Erweiterungen", and is not started (contract section 6). While the emergency switch is set, no plugin part, page or object action is shown.
 - **Page "Erweiterungen"** (`#/plugins`; in the navigation only while at least one plugin fits the device). It is the one page where all plugins are managed. It reads the registry fresh when it opens. One card per plugin in one grid, three in a row on a laptop (VR1b): name, publisher and version, the state as a badge, the purpose, the reason in the core's words, and the buttons of its state: "Installieren", "Rechte bestätigen", "Einschalten", "Ausschalten", "Entfernen", "Erneut versuchen" (the last without the administration mode), and for an active plugin that contributes a page the link "Öffnen" (its accessible name names the plugin). The install and approval dialog of specification 7.3 (`GrantDialog.svelte`, D-C154): one short sentence per capability in the core's words, after an update only the new ones, and the line that only what the person starts is changed. Behind "Details", closed at first: purpose, publisher and version, every capability with the plugin's reason and its id, platforms, packages, effects, host facts (or "nicht lesbar"), the size of the data, and what removal does. A host fact says of a unit only whether its service runs ("UFW (Dienst läuft)"), because a firewall can be off while its service runs. An extension that may install software later (`package.install:…`) says that no package comes now and that the device changes only with that step of its own. Below the cards one line says that extensions come only from signed Oarfish releases. Removal asks whether to delete the data (ticked by default). A plugin in the state `needs_approval` runs with the granted capabilities: its page, sections, cards and buttons stay in their places, and its page (Apps included) and its sections show the notice "Bestätigung nötig" with the button "Rechte bestätigen …", which opens the same dialog there (`ApprovalNotice.svelte`, `GrantDialog.svelte`). An active plugin that provides `diagnostic.probe` shows the self-test row on its entry only. The diagnostic plugin `probe` is not offered: it is shown only where an earlier version installed it, until it is removed (D-C151). When the broker says plugins are switched off, or cannot be reached, the page says so and offers no change (fail closed).
 
 | State | What the user sees | Test |
@@ -869,7 +882,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesMore` | Weitere laden | Load more |
 | `filesView` | Ansehen | View |
 | `filesDownload` | Herunterladen | Download |
-| `filesDownloadOf` | {name} herunterladen | Download {name} |
 | `filesKind.directory` | Ordner | Folder |
 | `filesKind.file` | Datei | File |
 | `filesKind.link` | Verknüpfung | Link |
@@ -884,6 +896,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesErr.files_read_failed` | Der Eintrag konnte nicht gelesen werden. | The entry could not be read. |
 | `filesErr.busy` | Es läuft bereits eine Übertragung. Versuchen Sie es gleich erneut. | A transfer is already running. Try again in a moment. |
 | `filesErr.unavailable` | Die Dateien können gerade nicht gelesen werden. | The files cannot be read right now. |
+| `filesErr.plugin_inactive` | Dateien ist ausgeschaltet. Schalten Sie es unter „Erweiterungen“ ein. | Files is switched off. Switch it on under “Extensions”. |
 | `filesToolbar` | Änderungen an den Dateien | Changes of the files |
 | `filesUnlock` | Ändern freischalten | Unlock changes |
 | `filesReadOnlyHint` | Ändern ist gesperrt. Schalte es frei, um Dateien anzulegen, umzubenennen, zu kopieren, zu verschieben oder zu löschen. | Changes are locked. Unlock them to create, rename, copy, move or delete. |
@@ -921,10 +934,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesTrashOff` | Aus (sofort endgültig löschen) | Off (delete for good) |
 | `filesMenu` | Menü | Menu |
 | `filesMenuFile` | Datei | File |
-| `filesMenuEdit` | Bearbeiten | Edit |
 | `filesMenuView` | Ansicht | View |
 | `filesMenuGo` | Gehe zu | Go to |
-| `filesMenuNet` | Netzwerk | Network |
 | `backupPassword` | Kennwort der Sicherung | Password of the backup |
 | `backupPasswordAgain` | Kennwort wiederholen | Repeat the password |
 | `backupPasswordHelp` | Mindestens 12 Zeichen. Es wird nirgends gespeichert. Ohne das Kennwort lässt sich die Datei nicht öffnen. | At least 12 characters. It is stored nowhere. Without it the file cannot be opened. |
@@ -970,12 +981,11 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `sharesOn` | Verbunden | Connected |
 | `sharesOff` | Getrennt | Disconnected |
 | `sharesSilent` | Server antwortet nicht | Server does not answer |
-| `sharesOpen` | Öffnen | Open |
 | `sharesConnect` | Verbinden | Connect |
 | `sharesDisconnect` | Trennen | Disconnect |
 | `sharesRemove` | Entfernen | Remove |
 | `sharesRemoveAsk` | „{name}“ entfernen? Die Dateien auf dem Server bleiben. | Remove “{name}”? The files on the server stay. |
-| `sharesAdd` | Freigabe hinzufügen | Add share |
+| `sharesAdd` | Freigabe verbinden | Connect a share |
 | `sharesKind` | Art | Kind |
 | `sharesKindSmb` | Windows-Freigabe (SMB) | Windows share (SMB) |
 | `sharesKindNfs` | NFS | NFS |
@@ -1002,14 +1012,69 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `sharesErr.busy` | Es läuft gerade etwas anderes. Gleich noch einmal versuchen. | Something else is running. Try again in a moment. |
 | `sharesErr.os_busy` | Das System ist gerade beschäftigt. | The system is busy. |
 | `sharesErr.admin_required` | Dafür ist der Verwaltungsmodus nötig. | This needs the administration mode. |
+| `sharesErr.plugin_inactive` | Die Erweiterung ist ausgeschaltet. | The extension is switched off. |
+| `sharesErr.capability_not_granted` | Der Erweiterung fehlt die Zustimmung für Freigaben. Bestätigen Sie sie unter „Erweiterungen“. | The extension has no approval for shares. Approve it under “Extensions”. |
 | `filesErr.share_unreachable` | Der Server dieser Freigabe antwortet nicht. | The server of this share does not answer. |
+| `filesTabShares` | Freigaben | Shares |
+| `filesTabManager` | Datei-Manager | File manager |
+| `filesActive` | Aktiv | Active |
+| `filesPlace` | Ort | Place |
+| `filesDetails` | Details | Details |
+| `filesDetailsOf` | Details zu {name} | Details of {name} |
+| `filesDetailsClose` | Details schließen | Close details |
+| `filesDetailsHint` | Das Info-Zeichen zeigt die Details eines Eintrags. | The info sign shows the details of an entry. |
+| `filesActions` | Aktionen | Actions |
+| `filesActionsOf` | Aktionen für {name} | Actions for {name} |
+| `filesChosen` | Ausgewählter Eintrag | Chosen entry |
+| `filesCurrentFolder` | Aktueller Ordner | Current folder |
+| `filesCount` | Inhalt zählen | Count content |
+| `filesFoot` | {n} Einträge, davon {d} Ordner | {n} entries, {d} of them folders |
+| `filesFootPart` | {n} von {total} Einträgen geladen | {n} of {total} entries loaded |
+| `filesViewList` | Als Liste | As a list |
+| `filesViewTiles` | Als Kacheln | As tiles |
+| `filesSearch` | Suchen … | Search … |
+| `filesSearchBoth` | In beiden Fenstern suchen | Search in both windows |
+| `filesSelect` | Auswählen | Select |
+| `filesSelectDone` | Auswahl beenden | End selection |
+| `filesSelectVisible` | Sichtbare auswählen | Select visible |
+| `filesSelectNone` | Keine Auswahl | Nothing selected |
+| `filesSelectClear` | Auswahl aufheben | Clear selection |
+| `filesOpenFirst` | Öffnen Sie zuerst einen Ordner. | Open a folder first. |
+| `filesFilterCount` | Filter ({n}) | Filter ({n}) |
+| `filesFilterAny` | Alle | All |
+| `filesFilterFolders` | Nur Ordner | Folders only |
+| `filesFilterFiles` | Nur Dateien | Files only |
+| `filesFilterSmall` | Bis 1 MiB | Up to 1 MiB |
+| `filesFilterMedium` | 1 bis 100 MiB | 1 to 100 MiB |
+| `filesFilterLarge` | Über 100 MiB | Over 100 MiB |
+| `filesFilterToday` | Heute | Today |
+| `filesFilterWeek` | Letzte 7 Tage | Last 7 days |
+| `filesFilterOlder` | Älter | Older |
+| `filesFilterReset` | Zurücksetzen | Reset |
+| `filesFilterHint` | Gilt für die geöffneten Ordner in beiden Fenstern. Ordner bleiben bei Größe und Datum sichtbar. | Applies to the open folders in both windows. Folders stay visible with size and date. |
+| `filesFilterPart` | Nur die geladenen Einträge sind durchsucht. | Only the loaded entries are searched. |
+| `filesType.doc` | Dokument | Document |
+| `filesType.image` | Bild | Image |
+| `filesType.music` | Musik | Music |
+| `filesType.video` | Video | Video |
+| `filesType.archive` | Archiv | Archive |
+| `filesType.text` | Text oder Code | Text or code |
+| `filesConnected` | {n}/{total} verbunden | {n}/{total} connected |
+| `filesMoreMenu` | Mehr | More |
+| `filesMenuNew` | Neu | New |
+| `filesMenuSelection` | Auswahl | Selection |
+| `filesSwap` | Fenster tauschen | Swap windows |
+| `filesDirection` | Vom aktiven ins andere Fenster | From the active to the other window |
+| `sharesIntro` | Ordner anderer Computer im eigenen Netzwerk. | Folders of other computers in your network. |
+| `sharesOpenManager` | Im Datei-Manager öffnen | Open in the file manager |
+| `sharesAllGood` | Alle Freigaben sind erreichbar. | All shares can be reached. |
 | `filesProperties` | Eigenschaften | Properties |
 | `filesPropKind` | Art | Kind |
 | `filesPropInside` | Inhalt | Contains |
 | `filesSelectAll` | Alles auswählen | Select all |
 | `filesInvert` | Auswahl umkehren | Invert selection |
-| `filesFilter` | Nach Namen filtern | Filter by name |
-| `filesFilterNone` | Kein Eintrag passt zum Filter. | No entry matches the filter. |
+| `filesFilter` | Filter | Filter |
+| `filesFilterNone` | Kein Eintrag passt zu Suche und Filter. | No entry matches search and filter. |
 | `filesSortName` | Nach Name sortieren | Sort by name |
 | `filesSortSize` | Größe | Size |
 | `filesSortTime` | Geändert | Changed |
@@ -2113,6 +2178,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgOpenPageOf` | Öffnen: {name} | Open: {name} |
 | `plgBackToList` | Zurück zu Erweiterungen | Back to Extensions |
 | `plgDone` | Erledigt. | Done. |
+| `plgSharesLeft` | Ausgeschaltet. Noch verbunden, weil gerade benutzt: {names}. Schalten Sie Dateien später noch einmal ein und aus. | Switched off. Still connected, because in use: {names}. Switch Files on and off again later. |
+| `plgSharesUnknown` | Ausgeschaltet. Ob alle Freigaben getrennt sind, ist nicht bekannt. | Switched off. Whether all shares are disconnected is not known. |
 | `plgCancel` | Abbrechen | Cancel |
 | `plgClose` | Schließen | Close |
 | `plgDialogInstall` | {name} installieren | Install {name} |
@@ -2404,6 +2471,9 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `ctlLoggedOut` | Abgemeldet. | Signed out. |
 | `ctlLogoutFirst` | Zuerst abmelden | Sign out first |
 | `plgNotOffered` | Nicht für dieses System angeboten: {reason} | Not offered for this system: {reason} |
+| `plgCap.files.read` | Ordner und Dateien der Hardware anzeigen und herunterladen | Show and download folders and files of the hardware |
+| `plgCap.files.write` | Dateien hochladen, ändern und löschen | Upload, change and delete files |
+| `plgCap.files.shares` | Netzwerk-Freigaben verbinden und trennen | Connect and disconnect network shares |
 
 **Installation and removal of a plugin's software (ADR 0016 T2, T9).** Beside a plugin's section the core shows one button: "installieren …" while nothing is there, "entfernen …" for what Oarfish installed, and only where the grant names it. The installation starts with a plan (administration mode); its result is the content of the core's install dialog, which names the source, the packages, the sizes and what the software does on the device. The removal dialog names what stays. While an operation runs, the section shows the step and a progress bar and asks every two seconds, only while the page is open; a reloaded page follows the same operation. Refusals and failed ends show one sentence (`hostErr.*`). The plugin cannot word, open or start any of it.
 

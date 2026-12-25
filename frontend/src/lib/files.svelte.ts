@@ -5,7 +5,9 @@
 import { forgetUserLink, loadUserLink, ownPlace } from './hardwareUser.svelte';
 import { startFolder } from './profile.svelte';
 import { waitText } from './authErrors';
-import { formatDateTime } from './format';
+import { formatDateTime, formatDay } from './format';
+import type { IconName } from './icons';
+import type { Share } from './shares';
 import { has, msg, t } from './i18n';
 import { handleUnauthorized, postJSON, request, type SendResult, putContent } from './session';
 
@@ -38,6 +40,9 @@ export type Answer<T> = { ok: true; value: T } | { ok: false; code: string; retr
 const rootDirs: Readonly<Record<string, string>> = { home: '/home', media: '/media', mnt: '/mnt', srv: '/srv' };
 export const rootDir = (id: string): string => (Object.hasOwn(rootDirs, id) ? rootDirs[id]! : id);
 export const rootLabel = (id: string): string => (has(`filesRoot.${id}`) ? msg(`filesRoot.${id}`) : rootDir(id));
+
+/** A place as a path of the system. */
+export const placeText = (root: string, path: string): string => rootDir(root) + (path === '' ? '' : '/' + path);
 
 // ---- shared state -------------------------------------------------------
 
@@ -173,6 +178,76 @@ export function sorted(entries: readonly FileEntry[]): FileEntry[] {
 export function timeText(seconds: number): string {
   const d = new Date(seconds * 1000);
   return Number.isNaN(d.getTime()) ? t.unknownValue : (formatDateTime(d.toISOString()) ?? t.unknownValue);
+}
+
+/** Only the day, for the column of the list. */
+export function dayText(seconds: number): string {
+  const d = new Date(seconds * 1000);
+  return Number.isNaN(d.getTime()) ? t.unknownValue : (formatDay(d.toISOString()) ?? t.unknownValue);
+}
+
+export type FileType = 'doc' | 'image' | 'music' | 'video' | 'archive' | 'text';
+const endings: Record<FileType, RegExp> = {
+  doc: /\.(pdf|docx?|odt|rtf|xlsx?|ods|pptx?|odp|epub)$/i,
+  image: /\.(jpe?g|png|gif|webp|svg|heic|bmp|tiff?|avif)$/i,
+  music: /\.(mp3|flac|ogg|opus|m4a|wav|aac)$/i,
+  video: /\.(mp4|mkv|avi|mov|webm|m4v|mpe?g)$/i,
+  archive: /\.(zip|tar|tgz|gz|xz|bz2|zst|7z|rar)$/i,
+  text: /\.(txt|md|csv|log|json|ya?ml|toml|ini|conf|cfg|xml|html?|css|js|ts|py|sh|go|c|h|service)$/i,
+};
+
+/** What the ending of a name says; the content is not read. Null for another ending. */
+export function fileType(name: string): FileType | null {
+  return (Object.keys(endings) as FileType[]).find((k) => endings[k].test(name)) ?? null;
+}
+
+const typeIcons: Record<FileType, IconName> = { doc: 'file', image: 'image', music: 'music', video: 'video', archive: 'archive', text: 'code' };
+export function fileIcon(e: FileEntry): IconName {
+  if (e.kind === 'directory') return 'folder';
+  if (e.kind === 'link') return 'link';
+  if (e.kind === 'other') return 'info';
+  const type = fileType(e.name);
+  return type ? typeIcons[type] : 'file';
+}
+
+export interface FileFilter {
+  text: string;
+  kind: '' | 'directory' | 'file' | FileType;
+  size: '' | 'small' | 'medium' | 'large';
+  time: '' | 'today' | 'week' | 'older';
+}
+export const noFilter = (): FileFilter => ({ text: '', kind: '', size: '', time: '' });
+
+/**
+ * Whether an entry passes the search and the filter. Size and time are about
+ * files: a folder stays, so that one can still go into it.
+ */
+export function passes(e: FileEntry, f: FileFilter, now: Date = new Date()): boolean {
+  const want = f.text.trim().toLocaleLowerCase();
+  if (want !== '' && !e.name.toLocaleLowerCase().includes(want)) return false;
+  const folder = e.kind === 'directory';
+  if (f.kind === 'directory' && !folder) return false;
+  if (f.kind !== '' && f.kind !== 'directory' && e.kind !== 'file') return false;
+  if (f.kind !== '' && f.kind !== 'directory' && f.kind !== 'file' && fileType(e.name) !== f.kind) return false;
+  if (folder) return true;
+  const mib = 1 << 20;
+  if (f.size !== '' && e.kind !== 'file') return false;
+  if (f.size === 'small' && e.size > mib) return false;
+  if (f.size === 'medium' && (e.size <= mib || e.size > 100 * mib)) return false;
+  if (f.size === 'large' && e.size <= 100 * mib) return false;
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000;
+  const week = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime() / 1000;
+  if (f.time === 'today' && e.mtime < midnight) return false;
+  if (f.time === 'week' && e.mtime < week) return false;
+  if (f.time === 'older' && e.mtime >= week) return false;
+  return true;
+}
+
+/** The share a place is in: the shares are folders of /mnt with their names. */
+export function shareAt(p: Place, shares: readonly Share[]): Share | undefined {
+  if (p.root !== 'mnt' || p.path === '') return undefined;
+  const first = p.path.split('/')[0];
+  return shares.find((s) => s.name === first);
 }
 
 /** The sentence for an error code; the server's own message is never shown. */

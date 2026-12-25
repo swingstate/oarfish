@@ -16,6 +16,22 @@ const (
 	otherCID     = "fedcba9876543210"
 )
 
+// newFilesRig is a rig with the plugin Files active: without it every operation
+// of Files and of the network shares is refused (TestFilesNeedThePlugin).
+func newFilesRig(t *testing.T) *rig {
+	t.Helper()
+	r := newRig(t)
+	r.activate(t, pluginFiles, capFilesRead, capFilesWrite, capFilesShares)
+	return r
+}
+
+// activate writes the registry entry of an active plugin.
+func (r *rig) activate(t *testing.T, id string, granted ...string) {
+	t.Helper()
+	body, _ := json.Marshal(registryEntry{Schema: registrySchema, ID: id, Active: true, Granted: append([]string{}, granted...), Changed: "2026-01-02T03:04:05Z", CID: testCID})
+	r.putRegistry(t, id, string(body)+"\n")
+}
+
 func filesLine(op, cid, members string) string {
 	if members != "" {
 		members = "," + members
@@ -29,13 +45,13 @@ func listLine(root, path string) string {
 }
 
 func filesResult(op, class, cid, refusal, member string) string {
-	return `{"v":1,"correlation_id":"` + cid + `","op":"` + op + `","class":"` + class + `","code":"success","catalogue_version":24,"worker_version":"worker-24","refusal":"` + refusal + `"` + member + "}\n"
+	return `{"v":1,"correlation_id":"` + cid + `","op":"` + op + `","class":"` + class + `","code":"success","catalogue_version":25,"worker_version":"worker-25","refusal":"` + refusal + `"` + member + "}\n"
 }
 
 func (r *rig) hasRequest(cid string) bool { return exists(filepath.Join(r.requestsDir(), cid+".json")) }
 
 func TestFilesRootsAnswer(t *testing.T) {
-	r := newRig(t)
+	r := newFilesRig(t)
 	r.onRun = func(r *rig) {
 		r.putResult(t, testCID, filesResult(opFilesRoots, classFiles, testCID, "none", `,"roots":["home","srv"]`))
 	}
@@ -64,7 +80,7 @@ func TestFilesRootsAnswer(t *testing.T) {
 }
 
 func TestFilesListStartsAndDoesNotWait(t *testing.T) {
-	r := newRig(t)
+	r := newFilesRig(t)
 	r.onRun = nil // the worker writes nothing
 	if a := r.ask(t, listLine("home", `ada/<b>"x"`)); a.Code != codeAccepted {
 		t.Fatalf("%+v", a)
@@ -105,10 +121,10 @@ func TestFilesRefusedBeforeTheWorker(t *testing.T) {
 		strings.Replace(listLine("home", ""), `"path":""`, `"path":null`, 1):         codeBadRequest,
 		filesLine(opFilesView, testCID, `"root":"home","path":"a","offset":1`):       codeBadRequest,
 		filesLine(opFilesView, testCID, `"root":"home","path":"a","after":""`):       codeBadRequest,
-		filesLine(opFilesRead, testCID, `"root":"home","path":"a","plugin":"probe"`): codeBadRequest,
+		filesLine(opFilesRead, testCID, `"root":"home","path":"a","plugin":"probe"`): codePluginInactive,
 		filesLine(opFilesRoots, testCID, `"root":"home"`):                            codeBadRequest,
 	} {
-		r := newRig(t)
+		r := newFilesRig(t)
 		if a := r.ask(t, line); a.Code != want {
 			t.Errorf("%s: %s, want %s", line, a.Code, want)
 		}
@@ -154,7 +170,7 @@ func TestFilesPathVectors(t *testing.T) {
 }
 
 func TestFilesRates(t *testing.T) {
-	r := newRig(t)
+	r := newFilesRig(t)
 	r.onRun = nil
 	line := filesLine(opFilesRead, testCID, `"root":"home","path":"a"`)
 	for i := 0; i < filesRate[opFilesRead]; i++ {
@@ -179,7 +195,7 @@ func TestFilesRates(t *testing.T) {
 }
 
 func TestFilesOneOfEachClass(t *testing.T) {
-	r := newRig(t)
+	r := newFilesRig(t)
 	r.onRun = nil
 	r.setActive(transferUnit, true)
 	if a := r.ask(t, filesLine(opFilesRead, testCID, `"root":"home","path":"a"`)); a.Code != codeBusy {
@@ -206,7 +222,7 @@ func TestFilesRecord(t *testing.T) {
 		"no result":  {"", "ended_without_result"},
 		"bad result": {"{}", "result_invalid"},
 	} {
-		r := newRig(t)
+		r := newFilesRig(t)
 		r.onRun = nil
 		if a := r.ask(t, filesLine(opFilesRead, testCID, `"root":"srv","path":"private/letter"`)); a.Code != codeAccepted {
 			t.Fatalf("%+v", a)
@@ -239,7 +255,7 @@ func TestFilesRecord(t *testing.T) {
 }
 
 func TestFilesStartFailureLeavesNothing(t *testing.T) {
-	r := newRig(t)
+	r := newFilesRig(t)
 	r.runExit = 1
 	if a := r.ask(t, filesLine(opFilesRead, testCID, `"root":"home","path":"a"`)); a.Code != codeInternal {
 		t.Errorf("%+v", a)
@@ -252,7 +268,7 @@ func TestFilesStartFailureLeavesNothing(t *testing.T) {
 // ORB-FIL-005 with a table of the test: the released table has no such root.
 func TestPluginRootNeedsTheActivePlugin(t *testing.T) {
 	table := []filesRoot{{ID: "home", Path: "/home"}, {ID: "probe", Path: "/srv/probe", Plugin: "probe"}}
-	r := newRig(t)
+	r := newFilesRig(t)
 	has := func() bool { return slices.Contains(offeredRoots(table, r.pluginActive), "probe") }
 	if has() {
 		t.Error("offered while the plugin is not installed")
@@ -300,5 +316,97 @@ func TestReaderVector(t *testing.T) {
 	}
 	if c, _ := lookupClass(classTransfer); c.runtimeMax != "1800" || rateWindow != time.Minute {
 		t.Error("the times of F-5")
+	}
+}
+
+// ADR 0017 A4: Files is a plugin. While it is not active no operation of Files
+// or of the network shares starts a worker, whatever else the request says.
+func TestFilesNeedThePlugin(t *testing.T) {
+	lines := map[string]string{
+		opFilesRoots:      filesLine(opFilesRoots, testCID, ""),
+		opFilesList:       listLine("home", ""),
+		opFilesView:       filesLine(opFilesView, testCID, `"root":"home","path":"a"`),
+		opFilesRead:       filesLine(opFilesRead, testCID, `"root":"home","path":"a"`),
+		opFilesCount:      filesLine(opFilesCount, testCID, `"root":"home","path":"u","names":["a"]`),
+		opFilesMkdir:      writeLine(opFilesMkdir, `"root":"home","path":"u","name":"x"`),
+		opFilesRename:     writeLine(opFilesRename, `"root":"home","path":"u","names":["a"],"new_name":"c","replace":false`),
+		opFilesMove:       writeLine(opFilesMove, `"root":"home","path":"u","names":["a"],"dest_root":"srv","dest_path":"","replace":false,"expect":0`),
+		opFilesCopy:       writeLine(opFilesCopy, `"root":"home","path":"u","names":["a"],"dest_root":"srv","dest_path":"","replace":false,"expect":0`),
+		opFilesDelete:     writeLine(opFilesDelete, `"root":"home","path":"u","names":["a"],"expect":0,"trash_percent":5,"permanent":false`),
+		opFilesTrashList:  writeLine(opFilesTrashList, `"root":"home","path":"u"`),
+		opFilesRestore:    writeLine(opFilesRestore, `"root":"home","path":"u","names":["a"]`),
+		opFilesTrashEmpty: writeLine(opFilesTrashEmpty, `"root":"home","path":"u"`),
+		opFilesUpload:     writeLine(opFilesUpload, `"root":"home","path":"u","name":"x","size":1,"replace":false`),
+		opFilesSave:       writeLine(opFilesSave, `"root":"home","path":"u","name":"x","size":1,"base_size":1,"base_mtime":1,"trash_percent":5`),
+		opFilesSymlink:    writeLine(opFilesSymlink, `"root":"home","path":"u","name":"x","target":"y"`),
+		opFilesChmod:      writeLine(opFilesChmod, `"root":"home","path":"u","names":["a"],"mode":420,"recursive":false,"expect":0`),
+		opFilesPack:       writeLine(opFilesPack, `"root":"home","path":"u","names":["a"],"name":"x.zip","expect":0`),
+		opFilesUnpack:     writeLine(opFilesUnpack, `"root":"home","path":"u","names":["a.zip"]`),
+		opSharesList:      listShares,
+		opSharesAdd:       addShare("nas", "smb", "nas.lan", "media", "anna", "secret"),
+		opSharesRemove:    shareByID(opSharesRemove, strings.Repeat("a", 32)),
+		opSharesMount:     shareByID(opSharesMount, strings.Repeat("a", 32)),
+		opSharesUnmount:   shareByID(opSharesUnmount, strings.Repeat("a", 32)),
+	}
+	for op := range opKeys {
+		if _, ok := lines[op]; !ok && (isFilesOp(op) || isFilesWriteOp(op) || isShareOp(op)) {
+			t.Errorf("%s is not in this test", op)
+		}
+	}
+	states := map[string]struct {
+		set  func(r *rig)
+		want code
+	}{
+		"not installed": {func(*rig) {}, codePluginInactive},
+		"not active": {func(r *rig) {
+			r.putRegistry(t, pluginFiles, `{"schema":1,"id":"files","active":false,"granted":["files.read","files.shares","files.write"],"changed":"2026-01-02T03:04:05Z","cid":"`+testCID+`"}`+"\n")
+		}, codePluginInactive},
+		"not granted": {func(r *rig) { r.activate(t, pluginFiles) }, codeCapabilityNotGranted},
+		"all plugins off": {func(r *rig) {
+			r.activate(t, pluginFiles, capFilesRead, capFilesWrite, capFilesShares)
+			writeFile(t, r.o.noPluginsPath, "", 0o644)
+		}, codePluginsDisabled},
+	}
+	for name, s := range states {
+		for op, line := range lines {
+			if _, err := decodeRequest([]byte(line)); err != nil {
+				t.Fatalf("%s: the line has not the form of the operation: %v", op, err)
+			}
+			r := newRig(t)
+			s.set(r)
+			if a := r.ask(t, line); a.Code != s.want || a.Shares != nil || a.Roots != nil {
+				t.Errorf("%s, %s: %s, want %s", name, op, a.Code, s.want)
+			}
+			if len(r.runList()) != 0 || len(r.calls) != 0 {
+				t.Errorf("%s, %s: something ran", name, op)
+			}
+		}
+	}
+}
+
+// A restore of Backup reaches the shares while Files is off, and nothing else
+// of Files (ADR 0022).
+func TestBackupReachesOnlyTheShares(t *testing.T) {
+	s := &shareStore{rig: newRig(t)}
+	s.answerShares(t)
+	s.activate(t, "backup", capBackupCreate, capFilesShares)
+	as := func(line string) string { return strings.TrimSuffix(line, "}") + `,"plugin":"backup"}` }
+	if a := s.ask(t, as(addShare("nas", "smb", "nas.lan", "media", "anna", "secret"))); a.Code != codeSuccess {
+		t.Errorf("add: %s", a.Code)
+	}
+	if a := s.ask(t, as(listShares)); a.Code != codeSuccess || len(*a.Shares) != 1 {
+		t.Errorf("list: %s", a.Code)
+	}
+	if a := s.ask(t, listShares); a.Code != codePluginInactive {
+		t.Errorf("list without a plugin: %s", a.Code)
+	}
+	runs := len(s.runList())
+	for _, line := range []string{listLine("home", ""), writeLine(opFilesMkdir, `"root":"home","path":"u","name":"x"`)} {
+		if a := s.ask(t, as(line)); a.Code != codeCapabilityNotGranted {
+			t.Errorf("%s: %s", line, a.Code)
+		}
+	}
+	if len(s.runList()) != runs {
+		t.Error("a worker of Files ran for Backup")
 	}
 }

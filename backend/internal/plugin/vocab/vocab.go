@@ -86,7 +86,7 @@ var Arch = []string{"arm64"}
 // Forbidden are capability ids and prefixes never given to a plugin (ADR 0015
 // P4: "Never for a plugin" and "Not granted in the MVP"). A manifest that asks
 // for one is refused with its own code, so that the reason is visible.
-var Forbidden = []string{"system.power", "admin.", "files.", "os.", "network.routes.write"}
+var Forbidden = []string{"system.power", "admin.", "files.source", "os.", "network.routes.write"}
 
 // Vocabulary is everything a manifest is checked against.
 type Vocabulary struct {
@@ -124,6 +124,12 @@ var productCapabilities = []Capability{
 	// ADR 0022: an encrypted file of the settings of Oarfish. The core's
 	// dialog asks for it; no call of a plugin does.
 	{ID: "backup.create", Privileged: true},
+	// ADR 0017 A4: Files is a plugin. What it reads and writes, and the network
+	// shares. The core's page asks for all three; no call of a plugin does, and
+	// the broker's table gives them to Files, and the shares to Backup.
+	{ID: "files.read", Read: true, Privileged: true},
+	{ID: "files.write", Privileged: true},
+	{ID: "files.shares", Privileged: true},
 }
 
 // productPackages is the package table: the one package of G9.2 (ADR 0016

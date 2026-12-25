@@ -31,6 +31,10 @@
     {
       "id": "backup.create",
       "reason_key": "plg.backup.why.create"
+    },
+    {
+      "id": "files.shares",
+      "reason_key": "plg.backup.why.shares"
     }
   ],
   "system_packages": [],

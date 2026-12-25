@@ -42,6 +42,10 @@ func (b *Backup) wait(d time.Duration) {
 // WithBackup adds the backup.
 func WithBackup(b *Backup) Option { return func(c *config) { c.backup = b } }
 
+// pluginBackup names the plugin in what a restore asks of the shares: that works
+// while the plugin Files is off.
+const pluginBackup = "backup"
+
 const backupMaxBody = 4 << 10
 
 var errBackupUnavailable = apiError{Code: "backup_unavailable", Message: "The backup is not available.", Recovery: "Switch on the plugin Backup and update the components."}
