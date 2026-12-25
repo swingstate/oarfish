@@ -922,6 +922,46 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesMenuView` | Ansicht | View |
 | `filesMenuGo` | Gehe zu | Go to |
 | `filesMenuNet` | Netzwerk | Network |
+| `backupPassword` | Kennwort der Sicherung | Password of the backup |
+| `backupPasswordAgain` | Kennwort wiederholen | Repeat the password |
+| `backupPasswordHelp` | Mindestens 12 Zeichen. Es wird nirgends gespeichert. Ohne das Kennwort lässt sich die Datei nicht öffnen. | At least 12 characters. It is stored nowhere. Without it the file cannot be opened. |
+| `backupCreate` | Sicherung herunterladen | Download backup |
+| `backupBusy` | Sicherung wird erstellt … | Making the backup … |
+| `backupDone` | Die Sicherung wurde heruntergeladen. | The backup was downloaded. |
+| `backupMismatch` | Die beiden Kennwörter sind nicht gleich. | The two passwords differ. |
+| `backupErr.weak_password` | Das Kennwort braucht mindestens 12 Zeichen. | The password needs at least 12 characters. |
+| `backupErr.backup_unavailable` | Die Sicherung ist nicht verfügbar. Erweiterung einschalten und Komponenten aktualisieren. | The backup is not available. Switch on the extension and update the components. |
+| `backupErr.backup_failed` | Die Sicherung konnte nicht erstellt werden. | The backup could not be made. |
+| `backupErr.busy` | Gerade läuft schon eine Sicherung. | A backup is already being made. |
+| `backupErr.rate_limited` | Zu viele Versuche. Kurz warten. | Too many tries. Wait a moment. |
+| `backupErr.admin_required` | Dafür ist der Verwaltungsmodus nötig. | This needs the administration mode. |
+| `backupHeading` | Sichern | Back up |
+| `restoreHeading` | Wiederherstellen | Restore |
+| `restoreFile` | Sicherungsdatei | Backup file |
+| `restoreCheck` | Datei prüfen | Check the file |
+| `restoreFrom` | Sicherung von {hardware}, erstellt am {date} mit Version {release}. | Backup of {hardware}, made on {date} with version {release}. |
+| `restoreAccount` | Anmeldekonto ({name}) | Sign-in account ({name}) |
+| `restoreAccountName` | Anmeldekonto | Sign-in account |
+| `restoreSettings` | Einstellungen | Settings |
+| `restoreShares` | Netzwerk-Freigaben | Network shares |
+| `restoreShareExists` | schon vorhanden | already there |
+| `restoreLoginPassword` | Anmeldekennwort aus der Sicherung | Sign-in password from the backup |
+| `restoreCurrentPassword` | Ihr jetziges Anmeldekennwort | Your current sign-in password |
+| `restoreNetworkHint` | In der Sicherung war der Zugriff über das Netzwerk eingeschaltet. Er wird nicht geändert, stellen Sie ihn bei Bedarf auf der Netzwerkseite ein. | In the backup, access over the network was switched on. It is not changed; set it on the network page if you need it. |
+| `restoreStart` | Wiederherstellen | Restore |
+| `restoreBusy` | Wird wiederhergestellt … | Restoring … |
+| `restoreDone` | wiederhergestellt | restored |
+| `restoreFailed` | nicht wiederhergestellt | not restored |
+| `restoreSignIn` | Melden Sie sich neu an, mit Name und Kennwort aus der Sicherung. | Sign in again, with the name and password from the backup. |
+| `restoreSignInButton` | Zur Anmeldung | To the sign-in |
+| `backupNoApps` | Die Daten der Apps und die Dateien auf Laufwerken und Freigaben sind nicht in der Sicherung. | The data of apps and the files on drives and shares are not in the backup. |
+| `backupErr.not_a_backup` | Das ist keine Sicherung von Oarfish. | This is not a backup of Oarfish. |
+| `backupErr.wrong_backup_password` | Das Kennwort passt nicht, oder die Datei ist beschädigt. | The password is wrong, or the file is damaged. |
+| `backupErr.backup_newer` | Die Sicherung ist aus einer neueren Version. Aktualisieren Sie zuerst Oarfish. | The backup is from a newer release. Update Oarfish first. |
+| `backupErr.backup_invalid` | Der Inhalt der Sicherung ist nicht gültig. | The content of the backup is not valid. |
+| `backupErr.wrong_login_password` | Das ist nicht das Anmeldekennwort aus der Sicherung. | This is not the sign-in password of the backup. |
+| `backupErr.wrong_password` | Ihr jetziges Anmeldekennwort ist falsch. | Your current sign-in password is wrong. |
+| `restorePassword` | Kennwort dieser Sicherung | Password of this backup |
 | `sharesTitle` | Netzwerk-Freigaben | Network shares |
 | `sharesNone` | Noch keine Freigabe verbunden. | No share connected yet. |
 | `sharesOn` | Verbunden | Connected |

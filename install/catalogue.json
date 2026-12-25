@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 19,
+  "catalogue_version": 22,
   "operations": [
     {
       "name": "worker.probe",
@@ -601,6 +601,13 @@
       "version": 1,
       "class": "account-keys",
       "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "backup.create",
+      "version": 1,
+      "class": "backup",
+      "risk": "M",
       "proof": "admin"
     }
   ]

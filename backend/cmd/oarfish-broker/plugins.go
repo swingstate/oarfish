@@ -123,6 +123,16 @@ var pluginTable = []pluginDef{
 		OSAdapters: []string{"raspberry_pi_os", "ubuntu", "debian_family"},
 		Boards:     []string{"*"},
 	},
+	{
+		// The backup plugin (ADR 0022): it contributes a page and the right to
+		// ask for an encrypted file of the settings.
+		ID:         "backup",
+		Ceiling:    []string{capBackupCreate},
+		Sandbox:    sandboxNone,
+		Arch:       []string{"arm64"},
+		OSAdapters: []string{"raspberry_pi_os", "ubuntu", "debian_family"},
+		Boards:     []string{"*"},
+	},
 }
 
 func pluginByID(id string) (pluginDef, bool) {

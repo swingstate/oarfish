@@ -155,5 +155,6 @@ Nothing in this ADR depends on plain HTTP except the cookie attributes, and thos
 
 **A15. Network shares in the audit sets (amends E7; [ADR 0020](0020-files-network-shares.md), F3).** The sets gain the actions `share_added`, `share_removed`, `share_mounted`, `share_unmounted` and, aggregated like `login_failed`, `share_failed`; and as results `share_host_not_allowed`, `share_unreachable`, `share_mount_failed`, `share_tool_missing` and `share_unknown`. The target is `files`. No server, share, account or password is recorded. Nothing else in E7 changes.
 
-
 **A19. Managing an array (amends A14; [ADR 0018](0018-storage-management.md) A3).** The sets gain the actions `storage_array_formatted`, `storage_array_check_started` and `storage_array_check_stopped`, with the target and the results of A14. Nothing else changes.
+
+**Backup in the audit sets (amends E7; [ADR 0022](0022-backup-plugin.md)).** The sets gain the actions `backup_created` and `backup_restored` and, aggregated like `login_failed`, `backup_failed` and `backup_restore_failed`. The target is `plugins`; the results are existing ones. No password, name or content is recorded.

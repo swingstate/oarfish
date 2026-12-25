@@ -285,7 +285,12 @@ func (m *Manager) ChangePassword(ctx context.Context, s *Session, current, next 
 // is changed first. root may be nil. Its error is returned as it is and nothing
 // of the account has changed then. If the account cannot be stored afterwards,
 // the root step is undone.
-func (m *Manager) ChangePasswordWith(ctx context.Context, s *Session, current, next string, root RootStep) (err error) {
+func (m *Manager) ChangePasswordWith(ctx context.Context, s *Session, current, next string, root RootStep) error {
+	return m.changeAccount(ctx, s, current, next, "", root)
+}
+
+// changeAccount changes the password and, when username is not empty, the name.
+func (m *Manager) changeAccount(ctx context.Context, s *Session, current, next, username string, root RootStep) (err error) {
 	m.changeMu.Lock()
 	defer m.changeMu.Unlock()
 	m.mu.Lock()
@@ -325,6 +330,9 @@ func (m *Manager) ChangePasswordWith(ctx context.Context, s *Session, current, n
 	m.mu.Lock()
 	updated := *m.account
 	updated.PasswordHash = hash
+	if username != "" {
+		updated.Username = username
+	}
 	if err := m.store.Save(updated); err != nil {
 		m.mu.Unlock()
 		return ErrUnavailable
