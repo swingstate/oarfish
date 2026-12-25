@@ -1,7 +1,7 @@
 # ADR 0024: Two-factor login: an optional one-time code (TOTP) on top of the password
 
 - Status: **Proposed** (2026-12-24). The owner decided the scope ([D-C148](../DECISIONS.md)); the mechanism below is a proposal until this document is merged. Not built, nothing Verified.
-- Step: **AUTH2**, planned for `v0.1.0-alpha.33`.
+- Step: **AUTH2**, planned for `v0.1.0-alpha.34`.
 - Rests on [ADR 0009](0009-local-access-control-and-audit.md) (account, sessions, rate limit, audit) and [ADR 0012](0012-lan-access-https.md) (access from the local network).
 
 Every number without a label is a proposal.
