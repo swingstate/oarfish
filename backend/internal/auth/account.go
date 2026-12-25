@@ -85,6 +85,14 @@ func readAccount(path string) (*Account, error) {
 	if len(data) > maxAccountFileLen {
 		return nil, errors.New("file too large")
 	}
+	return DecodeAccount(data)
+}
+
+// DecodeAccount reads the content of an account file with every check.
+func DecodeAccount(data []byte) (*Account, error) {
+	if len(data) > maxAccountFileLen {
+		return nil, errors.New("file too large")
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	var acc Account

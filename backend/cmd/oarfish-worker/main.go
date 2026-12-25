@@ -32,14 +32,16 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/swingstate/oarfish/backend/internal/backup"
 )
 
 const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 20
-	workerVersion    = "worker-20"
+	catalogueVersion = 23
+	workerVersion    = "worker-23"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -77,12 +79,12 @@ const (
 var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "deploy",
 	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account"}
 
-var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy, classContainersSizes,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys}
+var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy,
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys, classBackup}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
-var operations = map[string]string{"worker.probe": "hostread", "host.probe": "hostread",
+var operations = map[string]string{opBackupCreate: classBackup, "worker.probe": "hostread", "host.probe": "hostread",
 	"tailscale.status": "tailscale", "tailscale.use": "tailscale", "tailscale.login_start": "tailscale",
 	"tailscale.up": "tailscale", "tailscale.down": "tailscale", "tailscale.logout": "tailscale",
 	"tailscale.adopt": "tailscale", "tailscale.shields_down": "tailscale", "tailscale.shields_up": "tailscale", "tailscale.purge": "packages",
@@ -137,6 +139,22 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	if want != class {
 		fmt.Fprintln(stderr, "oarfish-worker: operation not carried by this class")
 		return exitWrongClass
+	}
+	// The class backup answers on its stream only, as the writes of Files do.
+	if req.Op == opBackupCreate {
+		out, err := streamOut()
+		if err != nil {
+			return exitNoResult
+		}
+		defer out.Close()
+		both, ok := out.(io.ReadWriter)
+		if !ok {
+			return exitNoResult
+		}
+		debug.SetMemoryLimit(backupMemLimit)
+		hardware, _ := os.Hostname()
+		backupCreate(dir, both, hardware, now(), backup.DefaultParams)
+		return exitOK
 	}
 	res := result{V: 1, CorrelationID: req.CorrelationID, Op: req.Op, Class: class, Code: "success",
 		CatalogueVersion: catalogueVersion, WorkerVersion: workerVersion}

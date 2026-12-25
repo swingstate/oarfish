@@ -1320,6 +1320,57 @@ Accepted by the owner on 2026-12-25 (D-C155). Changes S3 items 2 and 4 and D-DRA
 - **Root side.** The broker writes the deadline of the grant (`CLOCK_BOOTTIME`, now + `minutes`). The deadline counts from the password and is not extended by use. The update helper compares the deadline only and is unchanged.
 - **Until sign-out** is 720 minutes, the longest life of a session (`auth.AbsoluteTimeout`). The service closes the grant when the session ends: sign-out, 1 hour without use, 12 hours, a password change, a restart.
 - **Where the choice is kept.** In `auth/profile.json` (`admin_minutes`), not at the root side: the right password is the proof, and a service that has captured it could open the mode again and again under the old rule as well. Changing the choice needs the open mode, so a stolen session alone cannot prepare a longer one. It applies from the next opening.
-- **Older component set.** A broker before catalogue 20 does not know the member. The service reads `catalogue_version` from the status, then does not send it, and the page hides the choice (ORB-GEN-004). The catalogue number is raised for this although the table is unchanged; 17 is left to a change that was open at the same time.
+- **Older component set.** A broker before catalogue 23 does not know the member. The service reads `catalogue_version` from the status, then does not send it, and the page hides the choice (ORB-GEN-004). The catalogue number is raised for this although the table is unchanged; 17 is left to a change that was open at the same time.
 - **Risk, accepted.** With a long choice an unattended browser can change things for up to 12 hours; the person sees one sentence about it at the setting, and the header shows that the mode is on, with the button to end it.
 - **Evidence.** Unit tests of the broker, the client and the service with a simulated clock. Not tried on hardware.
+
+## Amendment: the class backup ([ADR 0022](0022-backup-plugin.md) A1)
+
+The vector of the class `backup`, under the rules of this ADR:
+
+```worker-argv backup
+--unit=oarfish-op-backup.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=yes
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
+--property=OpenFile=/run/oarfish/backup/stream.sock:stream
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=192M
+--property=RuntimeMaxSec=120
+--
+/opt/oarfish/components/active/oarfish-worker
+backup
+```

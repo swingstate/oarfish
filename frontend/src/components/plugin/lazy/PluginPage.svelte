@@ -1,6 +1,7 @@
 <script lang="ts">
   import ApprovalNotice from './ApprovalNotice.svelte';
   import PageHeader from '../../PageHeader.svelte';
+  import BackupPanel from './BackupPanel.svelte';
   import HostPackage from './HostPackage.svelte';
   import PluginContainers from './PluginContainers.svelte';
   import Part from './Part.svelte';
@@ -39,6 +40,9 @@
     <p class="back"><a href="#/plugins">{t.plgBackToList}</a></p>
     <p class="secondary">{fmt('plgFrameLine', { name: pluginName(plugin) })}</p>
     {@render parts()}
+    {#if plugin.id === 'backup' && plugin.state === 'active'}
+      <BackupPanel />
+    {/if}
   {/if}
 </div>
 

@@ -72,7 +72,7 @@ type Status struct {
 }
 
 // adminMinutesCatalogue is the first catalogue whose broker takes minutes.
-const adminMinutesCatalogue = 20
+const adminMinutesCatalogue = 23
 
 // PluginState is one entry of plugin.list.
 type PluginState struct {

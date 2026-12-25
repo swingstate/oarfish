@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/swingstate/oarfish/backend/internal/backupsvc"
 	"github.com/swingstate/oarfish/backend/internal/files"
 )
 
@@ -76,5 +77,13 @@ func TestMainPIDRead(t *testing.T) {
 	r, _ := testReader(t, f)
 	if _, err := r.mainPID("ssh.service"); err == nil || f.count() != 0 {
 		t.Error("a unit outside the plugin form was read")
+	}
+}
+
+// The service asks for the MainPID of the backup worker; a unit that is not
+// allowed here makes every backup fail.
+func TestMainPIDOfTheBackupWorker(t *testing.T) {
+	if !mainPIDUnit(backupsvc.Unit) || !allowedShape(shapeMainPID(backupsvc.Unit)) {
+		t.Errorf("%s may not be asked for", backupsvc.Unit)
 	}
 }
