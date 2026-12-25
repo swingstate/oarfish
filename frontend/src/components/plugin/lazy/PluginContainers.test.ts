@@ -144,3 +144,16 @@ test('names the code of an error it has no sentence for', async () => {
   render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
   expect((await screen.findByRole('alert')).textContent).toContain('(contribution_unknown)');
 });
+
+test('the details of an app say where its data is and where it came from', async () => {
+  const list = { schema_version: 1, control: true, deploy: true, place: '', engines: [{ engine: 'podman', usable: true, rows: [{ id, name: 'syncthing', image: 'docker.io/syncthing/syncthing@sha256:' + 'c'.repeat(64), state: 'running', template: 'syncthing', port: 8081 }], more: false }] };
+  const sizes = { schema_version: 1, sizes: [{ id, app_kib: 2048, data_kib: 1024, folder: '/mnt/daten/oarfish-apps/syncthing' }] };
+  vi.stubGlobal('fetch', vi.fn(async (u: string) => new Response(JSON.stringify(String(u).includes('view=sizes') ? sizes : list))));
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  await fireEvent.click(await screen.findByTestId('apps-details'));
+  await vi.waitFor(() => expect(screen.getByTestId('apps-folder').textContent).toContain('/mnt/daten/oarfish-apps/syncthing'));
+  const text = screen.getByTestId('apps-details-containers-dialog').textContent ?? '';
+  expect(text).toContain('syncthing/syncthing');
+  expect(text).toContain('Docker Hub');
+  expect(text).toContain('1,0 MiB');
+});

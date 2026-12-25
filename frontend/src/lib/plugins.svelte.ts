@@ -435,6 +435,8 @@ export interface ContainerSize {
   id: string;
   app_kib: number;
   data_kib?: number;
+  /** Where the app keeps its data. */
+  folder?: string;
 }
 
 export interface EngineContainers {
@@ -481,7 +483,7 @@ export async function fetchContainerSizes(id: string, fetchFn: typeof fetch = fe
   const r = await getJSON('/api/v1/plugins/containers?id=' + encodeURIComponent(id) + '&view=sizes', fetchFn, 60000);
   if (!r.ok) return r;
   const b = r.body;
-  return isObj(b) && Array.isArray(b.sizes) && b.sizes.every((s) => isObj(s) && typeof s.id === 'string' && typeof s.app_kib === 'number' && (s.data_kib === undefined || typeof s.data_kib === 'number'))
+  return isObj(b) && Array.isArray(b.sizes) && b.sizes.every((s) => isObj(s) && typeof s.id === 'string' && typeof s.app_kib === 'number' && (s.data_kib === undefined || typeof s.data_kib === 'number') && (s.folder === undefined || typeof s.folder === 'string'))
     ? { ok: true, value: b.sizes as unknown as ContainerSize[] }
     : { ok: false, code: 'shape', retryAfter: null };
 }

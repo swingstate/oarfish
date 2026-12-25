@@ -41,13 +41,15 @@ func TestContainersOperations(t *testing.T) {
 			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.sizes","class":"containers-sizes","code":"success","catalogue_version":20,"worker_version":"worker-20","refusal":"none","sizes":[`+row+"]}\n")
 		}
 	}
-	sized(`{"id":"` + id + `","app_kib":10,"data_kib":0}`)
+	sized(`{"id":"` + id + `","app_kib":10,"data_kib":0,"folder":"/mnt/daten/oarfish-apps/syncthing"}`)
 	if a := r.ask(t, sizes); a.Code != codeSuccess || a.Sizes == nil || len(*a.Sizes) != 1 || (*a.Sizes)[0].DataKiB == nil {
 		t.Errorf("sizes: %+v", a)
 	}
-	sized(`{"id":"` + id + `","app_kib":-1}`)
-	if a := r.ask(t, sizes); a.Code != codeResultInvalid {
-		t.Errorf("bad size: %+v", a)
+	for _, bad := range []string{`"app_kib":-1`, `"app_kib":1,"folder":"/etc/oarfish-apps/x"`, `"app_kib":1,"folder":"/srv/oarfish-apps/../x"`} {
+		sized(`{"id":"` + id + `",` + bad + `}`)
+		if a := r.ask(t, sizes); a.Code != codeResultInvalid {
+			t.Errorf("bad size %s: %+v", bad, a)
+		}
 	}
 	if a := r.ask(t, strings.Replace(sizes, `"podman"`, `"docker"`, 1)); a.Code != codeBadRequest {
 		t.Errorf("sizes of docker: %+v", a)

@@ -36,10 +36,10 @@ func TestContainerSizes(t *testing.T) {
 	if refusal != refusalNone || len(sizes) != 3 {
 		t.Fatalf("%v %q", sizes, refusal)
 	}
-	if s := sizes[0]; s.AppKiB != 2000 || s.DataKiB == nil || *s.DataKiB != 4096 {
+	if s := sizes[0]; s.AppKiB != 2000 || s.DataKiB == nil || *s.DataKiB != 4096 || s.Folder != "/mnt/daten/oarfish-apps/syncthing" {
 		t.Errorf("syncthing: %+v", s)
 	}
-	if sizes[1].DataKiB != nil || sizes[2].DataKiB != nil || sizes[2].AppKiB != 0 {
+	if sizes[1].Folder != "" || sizes[2].Folder != "" || sizes[1].DataKiB != nil || sizes[2].DataKiB != nil || sizes[2].AppKiB != 0 {
 		t.Errorf("others: %+v", sizes[1:])
 	}
 	if len(measured) != 1 || measured[0] != "/mnt/daten/oarfish-apps/syncthing" {

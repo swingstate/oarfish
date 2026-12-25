@@ -7,6 +7,7 @@
   import AddApp from './AddApp.svelte';
   import AppPlace from './AppPlace.svelte';
   import AppLimits from './AppLimits.svelte';
+  import AppDetails from './AppDetails.svelte';
   import AppsUsage from './AppsUsage.svelte';
   import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { appTemplate, appTemplates, knownTemplate, type TemplateId } from '../../../lib/appTemplates';
@@ -41,6 +42,7 @@
   }
   let { plugin, generation = 0, settings, pollMs = 1500 }: Props = $props();
   let tab = $state<'apps' | 'settings'>('apps');
+  let detailed = $state<{ engine: string; row: Container } | null>(null);
   let only = $state('');
   let filter = $state('');
 
@@ -269,7 +271,7 @@
       {/each}
     </div>
   {:else}
-    <AppsUsage {plugin} rows={engines.filter((e) => e.engine === 'podman').flatMap((e) => e.rows)} docker={engines.some((e) => e.engine === 'docker' && e.rows.length > 0)} />
+    <AppsUsage {plugin} rows={engines.filter((e) => e.engine === 'podman').flatMap((e) => e.rows)} docker={engines.some((e) => e.engine === 'docker' && e.rows.length > 0)} onopen={(row) => (detailed = { engine: 'podman', row })} />
   {/if}
   {#if choosePlace && list}
     <AppPlace place={list.place ?? null} {busy} onchoose={(p) => void savePlace(p)} oncancel={changing ? () => (changing = false) : undefined} />
@@ -314,6 +316,7 @@
               {#if row.port && row.state === 'running'}
                 <a href={appAddress(row.port)} target="_blank" rel="noopener noreferrer" data-testid="apps-open">{t.appsOpen}</a>
               {/if}
+              <button type="button" onclick={() => (detailed = { engine, row })} data-testid="apps-details">{t.appsDetails}</button>
               {#if list?.control}
                 <span class="buttons">
                   {#each stepsFor(row.state) as step (step)}
@@ -380,6 +383,10 @@
     onadd={(template, port, account) => void add(template, port, account)}
     onclose={() => (adding = false)}
   />
+{/if}
+
+{#if detailed}
+  <AppDetails id="apps-details-{plugin.id}" plugin={plugin.id} engine={detailed.engine} row={detailed.row} address={appAddress} onclose={() => (detailed = null)} />
 {/if}
 
 {#if removing}

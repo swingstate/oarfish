@@ -16,8 +16,9 @@
     /** Containers of Docker are there; Oarfish does not measure them. */
     docker?: boolean;
     everyMs?: number;
+    onopen: (row: Container) => void;
   }
-  let { plugin, rows, docker = false, everyMs = 3000 }: Props = $props();
+  let { plugin, rows, docker = false, everyMs = 3000, onopen }: Props = $props();
 
   let usage = $state<Usage | null>(null);
   let sizes = $state<Map<string, ContainerSize> | null>(null);
@@ -113,7 +114,7 @@
           <tr data-testid="apps-use-row">
             <th scope="row">
               <span class="app">
-                <span class="name">{nameOf(a.row)}</span>
+                <button type="button" class="name" title={t.appsDetails} onclick={() => onopen(a.row)}>{nameOf(a.row)}</button>
                 {#if !a.running}<Badge tone="warning">{t.cntStopped}</Badge>{/if}
               </span>
             </th>
@@ -212,7 +213,17 @@
   }
 
   .name {
+    min-height: 0;
+    padding: 0;
+    font-weight: inherit;
+    text-align: start;
+    text-decoration: underline;
+    text-decoration-color: var(--color-border-strong, currentColor);
+    text-underline-offset: 0.2em;
     overflow-wrap: anywhere;
+    background: none;
+    border: 0;
+    border-radius: var(--radius-sm);
   }
 
   /* The number and its bar in one line. */

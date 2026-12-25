@@ -34,6 +34,8 @@ type containerSize struct {
 	// DataKiB: the app's folder; absent when there is none or it could not be
 	// added up in time.
 	DataKiB *int64 `json:"data_kib,omitempty"`
+	// Folder: where the app keeps its data, in the exact form of appFolders.
+	Folder string `json:"folder,omitempty"`
 }
 
 // reAppFolder is a folder below an app's own folder, as appFolders makes it.
@@ -69,29 +71,39 @@ func (h packageHost) containerSizes(ctx context.Context) ([]containerSize, strin
 	for _, r := range rows[:min(len(rows), maxContainers)] {
 		s := containerSize{ID: r.ID, AppKiB: used[r.ID] + used[r.PartID]}
 		if len(containerTemplates[r.Template].folders) > 0 {
-			s.DataKiB = h.dataSize(ctx, r)
+			s.Folder = h.dataFolder(ctx, r)
 		}
 		sizes = append(sizes, s)
+	}
+	// Adding up takes the time that is left; every folder is known by now.
+	for i := range sizes {
+		if sizes[i].Folder != "" {
+			sizes[i].DataKiB = h.dataSize(ctx, sizes[i].Folder)
+		}
 	}
 	return sizes, refusalNone
 }
 
-// dataSize adds up the folder of an app. The path comes from the engine and is
-// used only in the exact form appFolders makes for this template. The files of
-// an app belong to the ids of its containers: only the engine's own user
-// namespace reads them all.
-func (h packageHost) dataSize(ctx context.Context, r containerRow) *int64 {
+// dataFolder is the folder of an app. The path comes from the engine and is
+// used only in the exact form appFolders makes for this template.
+func (h packageHost) dataFolder(ctx context.Context, r containerRow) string {
 	out, code, err := h.run(ctx, podmanTool, []string{"inspect", "--type", "container", "--format", "{{range .Mounts}}{{println .Source}}{{end}}", r.ID})
 	if err != nil || code != 0 || len(out) > maxContainerOutput {
-		return nil
+		return ""
 	}
 	first, _, _ := strings.Cut(string(out), "\n")
 	m := reAppFolder.FindStringSubmatch(first)
 	if m == nil || m[1] != r.Template {
-		return nil
+		return ""
 	}
+	return path.Dir(first)
+}
+
+// dataSize adds up the folder of an app. The files belong to the ids of its
+// containers: only the engine's own user namespace reads them all.
+func (h packageHost) dataSize(ctx context.Context, folder string) *int64 {
 	// du ends with 1 when a file went away while it was reading; the sum stands.
-	out, code, err = h.run(ctx, podmanTool, []string{"unshare", duTool, "--summarize", "--block-size=1K", "--one-file-system", "--", path.Dir(first)})
+	out, code, err := h.run(ctx, podmanTool, []string{"unshare", duTool, "--summarize", "--block-size=1K", "--one-file-system", "--", folder})
 	if err != nil || code > 1 || ctx.Err() != nil {
 		return nil
 	}

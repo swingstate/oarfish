@@ -184,7 +184,11 @@ type containerSize struct {
 	ID      string `json:"id"`
 	AppKiB  int64  `json:"app_kib"`
 	DataKiB *int64 `json:"data_kib,omitempty"`
+	Folder  string `json:"folder,omitempty"`
 }
+
+// reAppFolder is the one form of an app's own folder.
+var reAppFolder = regexp.MustCompile(`^(?:/srv|/mnt/[a-z][a-z0-9]{0,10})/oarfish-apps/[a-z][a-z-]{0,30}$`)
 
 func validSizes(l *[]containerSize) bool {
 	if l == nil || *l == nil || len(*l) > maxContainers {
@@ -192,7 +196,8 @@ func validSizes(l *[]containerSize) bool {
 	}
 	bad := func(n int64) bool { return n < 0 || n > 1<<42 }
 	return !slices.ContainsFunc(*l, func(s containerSize) bool {
-		return !reContainerID.MatchString(s.ID) || bad(s.AppKiB) || s.DataKiB != nil && bad(*s.DataKiB)
+		return !reContainerID.MatchString(s.ID) || bad(s.AppKiB) || s.DataKiB != nil && bad(*s.DataKiB) ||
+			s.Folder != "" && !reAppFolder.MatchString(s.Folder)
 	})
 }
 

@@ -28,7 +28,7 @@ test('an app with a second container counts both', async () => {
     ]),
     { schema_version: 1, sizes: [{ id: id('a'), app_kib: 2048, data_kib: 1024 }] },
   );
-  render(AppsUsage, { plugin, rows: [{ id: id('a'), part_id: id('b'), name: 'safebucket', image: 'x', state: 'running' }] as Container[] });
+  render(AppsUsage, { onopen: () => undefined, plugin, rows: [{ id: id('a'), part_id: id('b'), name: 'safebucket', image: 'x', state: 'running' }] as Container[] });
   await vi.waitFor(() => expect(screen.getByTestId('apps-use-row').textContent).toContain('3,0 MiB'));
   const text = screen.getByTestId('apps-use-row').textContent ?? '';
   expect(text).toContain('5 %');
@@ -39,14 +39,14 @@ test('an app with a second container counts both', async () => {
 
 test('what cannot be measured is a dash, and a stopped app says so', async () => {
   serve(usage([]), { error: { code: 'bad_request' } }, 409);
-  render(AppsUsage, { plugin, rows: [{ id: id('a'), name: 'web', image: 'x', state: 'exited' }] as Container[] });
+  render(AppsUsage, { onopen: () => undefined, plugin, rows: [{ id: id('a'), name: 'web', image: 'x', state: 'exited' }] as Container[] });
   await vi.waitFor(() => expect(screen.getByTestId('apps-disk-total').textContent).toBe('–'));
   expect(screen.getByTestId('apps-use-row').textContent).toContain('gestoppt');
 });
 
 test('without an app nothing is added up', async () => {
   serve(usage([]), {});
-  render(AppsUsage, { plugin, rows: [] });
+  render(AppsUsage, { onopen: () => undefined, plugin, rows: [] });
   expect(await screen.findByText(/Noch keine App/)).toBeTruthy();
   expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('sizes'))).toBe(false);
 });

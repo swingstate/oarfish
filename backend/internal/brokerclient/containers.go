@@ -56,6 +56,8 @@ type ContainerSize struct {
 	ID      string `json:"id"`
 	AppKiB  int64  `json:"app_kib"`
 	DataKiB *int64 `json:"data_kib,omitempty"`
+	// Folder: where the app keeps its data.
+	Folder string `json:"folder,omitempty"`
 }
 
 // ContainerList is what the broker answers to containers.list.
@@ -130,6 +132,9 @@ var (
 // ValidPlace: a volume name of the storage (ADR 0018).
 func ValidPlace(s string) bool { return rePlace.MatchString(s) }
 
+// reAppFolder is the one form of an app's own folder.
+var reAppFolder = regexp.MustCompile(`^(?:/srv|/mnt/[a-z][a-z0-9]{0,10})/oarfish-apps/[a-z][a-z-]{0,30}$`)
+
 var rePlace = regexp.MustCompile(`^[a-z][a-z0-9]{0,10}$`)
 
 // ContainerDeploy starts a deploy. CodeAccepted means that it runs; its steps
@@ -188,7 +193,8 @@ func (c *Client) ContainerSizes(ctx context.Context, cid string) ([]ContainerSiz
 	var l []ContainerSize
 	if json.Unmarshal(raw, &l) != nil || l == nil || len(l) > maxContainerRows ||
 		slices.ContainsFunc(l, func(s ContainerSize) bool {
-			return !ValidContainerID(s.ID) || s.AppKiB < 0 || s.DataKiB != nil && *s.DataKiB < 0
+			return !ValidContainerID(s.ID) || s.AppKiB < 0 || s.DataKiB != nil && *s.DataKiB < 0 ||
+				s.Folder != "" && !reAppFolder.MatchString(s.Folder)
 		}) {
 		return nil, CodeInternal
 	}
