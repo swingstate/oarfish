@@ -250,7 +250,7 @@ var (
 )
 
 // productionPackages is the system of the device.
-var productionPackages = packageHost{stateDir: stateDir, updateDir: updateDir, run: runSystem,
+var productionPackages = packageHost{stateDir: stateDir, updateDir: updateDir, run: runSystem, answersHTTP: localPage,
 	addresses: systemAddresses, rules: systemRules, free: freeBytes}
 
 // runPackages carries the three package operations. Each has its deadline.

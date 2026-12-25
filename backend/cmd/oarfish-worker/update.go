@@ -1,0 +1,367 @@
+// Updating an app of the list, with the way back (ADR 0023 B). The new image is
+// downloaded while the old app runs; then the app stops, its folders of the
+// kind state are copied, and the new version is started. Where it does not
+// answer, the copy goes back and the old version is started from its digest.
+// A record written before the app stops lets the next operation finish the way
+// back after a power cut. Everything in the app's folder is done as the
+// engine's user inside its user namespace.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/swingstate/oarfish/backend/internal/applist"
+)
+
+const (
+	// The new version did not work and the old one runs again.
+	refusalRolledBack = "update_rolled_back"
+	// Neither version runs; the copy of the data is kept.
+	refusalUpdateFailed = "update_failed"
+
+	// copyFolder, in the app's folder, holds the state from before the last
+	// update. No container mounts it.
+	copyFolder = ".before-update"
+
+	cpTool = "/usr/bin/cp"
+	rmTool = "/usr/bin/rm"
+
+	updateFreeGB  = 2
+	defaultLogMB  = 5
+	maxRecordSize = 4 << 10
+
+	// stepCopying: the old app may be stopped, its data is as it was and the
+	// copy may be half. stepRunning: the copy is whole and the new version may
+	// have changed the data.
+	stepCopying = "copying"
+	stepRunning = "running"
+	stepDone    = "done"
+)
+
+// reImageRef is an image by its digest, the only form an update starts.
+var reImageRef = regexp.MustCompile(`^[a-z0-9][a-z0-9._/:-]{0,200}@sha256:[0-9a-f]{64}$`)
+
+// updateRecord is what an update of one app needs for its way back.
+type updateRecord struct {
+	Step   string `json:"step"`
+	Port   int    `json:"port"`
+	LogMB  int    `json:"log_mb"`
+	Folder string `json:"folder,omitempty"`
+	Old    string `json:"old_image"`
+	New    string `json:"new_image"`
+}
+
+func (h packageHost) recordPath(app string) string {
+	return filepath.Join(h.stateDir, appsDir, "installed", app+".json")
+}
+
+func (h packageHost) writeRecord(app string, r updateRecord) error {
+	p := h.recordPath(app)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return err
+	}
+	b, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(p+".new", os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
+		return err
+	}
+	return os.Rename(p+".new", p)
+}
+
+// readRecord answers nil for an app without a record. A record that cannot be
+// read or does not have the fixed form is an error: nothing is guessed.
+func (h packageHost) readRecord(app string) (*updateRecord, error) {
+	b, err := readBounded(h.recordPath(app), maxRecordSize)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var r updateRecord
+	if err := json.Unmarshal(b, &r); err != nil {
+		return nil, err
+	}
+	m := reAppFolder.FindStringSubmatch(r.Folder + "/x")
+	if r.Step != stepCopying && r.Step != stepRunning && r.Step != stepDone || r.Port < firstPort || r.Port > lastPort ||
+		!slices.Contains(logSizesMB, r.LogMB) || !reImageRef.MatchString(r.Old) || !reImageRef.MatchString(r.New) ||
+		r.Folder != "" && (m == nil || m[1] != app) {
+		return nil, errors.New("the record of " + app + " is not valid")
+	}
+	return &r, nil
+}
+
+// podman runs one step and reports whether it ended well.
+func (h packageHost) podman(ctx context.Context, args ...string) bool {
+	_, code, err := h.run(ctx, podmanTool, args)
+	return err == nil && code == 0
+}
+
+// containerNames are the app's container and, before it, the part whose network
+// it uses.
+func containerNames(app string) []string {
+	names := []string{"oarfish-" + app}
+	if p := containerTemplates[app].part; p != nil {
+		names = append(names, "oarfish-"+app+"-"+p.name)
+	}
+	return names
+}
+
+// stateFolders are the folders an update copies, the part's folder included.
+func stateFolders(app string) []string {
+	t := containerTemplates[app]
+	out := slices.Clone(t.state)
+	if t.part != nil {
+		out = append(out, t.part.folder.sub)
+	}
+	return out
+}
+
+// updateContainer puts the version of the list in the place of the one that
+// runs. free and memory are checked as for a deploy.
+func (h packageHost) updateContainer(ctx context.Context, id string, on deployHost) string {
+	if !reContainerID.MatchString(id) {
+		return refusalContainerGone
+	}
+	h.recoverUpdates(ctx)
+	rows, _, refusal := h.listContainers(ctx, engineRef)
+	if refusal != refusalNone {
+		return refusal
+	}
+	i := slices.IndexFunc(rows, func(r containerRow) bool { return r.ID == id })
+	if i < 0 || rows[i].Template == "" || rows[i].Name != "oarfish-"+rows[i].Template {
+		return refusalContainerGone
+	}
+	row := rows[i]
+	app := row.Template
+	t, known := containerTemplates[app]
+	switch {
+	case !known || t.blocked:
+		return refusalEngineFailed
+	case row.Image == t.image:
+		return refusalExists
+	case !reImageRef.MatchString(row.Image) || row.Port < firstPort || row.Port > lastPort:
+		return refusalEngineOutput
+	case on.memoryMB < uint64(t.minMemoryMB):
+		return refusalSmall
+	case on.freeBytes < updateFreeGB<<30:
+		return refusalNoSpace
+	case !on.memoryLimit:
+		return refusalNoMemoryLimit
+	}
+	r := updateRecord{Step: stepCopying, Port: row.Port, LogMB: defaultLogMB, Old: row.Image, New: t.image}
+	// A record of an earlier update knows the person's log size.
+	if old, err := h.readRecord(app); err == nil && old != nil {
+		r.LogMB = old.LogMB
+	}
+	if len(t.folders) > 0 {
+		if r.Folder = h.dataFolder(ctx, row); r.Folder == "" {
+			return refusalFolder
+		}
+	}
+	h.step("downloading")
+	if !h.podman(ctx, "pull", "--quiet", t.image) {
+		return refusalDownload
+	}
+	// The copy of the update before this one gives way, then there must be
+	// room for the new one.
+	if r.Folder != "" {
+		if !h.podman(ctx, "unshare", rmTool, "-rf", "--one-file-system", "--", r.Folder+"/"+copyFolder) {
+			return refusalFolder
+		}
+		if refusal := h.roomForCopy(ctx, app, r.Folder); refusal != refusalNone {
+			return refusal
+		}
+	}
+	if h.writeRecord(app, r) != nil {
+		return refusalEngineFailed
+	}
+	h.step("copying")
+	if !h.copyState(ctx, app, r.Folder) {
+		// Nothing is changed yet: the old containers start again.
+		return h.restartOld(ctx, app, r)
+	}
+	r.Step = stepRunning
+	if h.writeRecord(app, r) != nil {
+		return h.restartOld(ctx, app, r)
+	}
+	h.step("starting")
+	if h.startVersion(ctx, app, r, r.New) && h.healthy(ctx, r.Port, t.health) {
+		r.Step = stepDone
+		if h.writeRecord(app, r) != nil {
+			return refusalEngineFailed
+		}
+		return refusalNone
+	}
+	return h.wayBack(ctx, app, r)
+}
+
+// roomForCopy refuses an update whose copy of the state would not fit.
+func (h packageHost) roomForCopy(ctx context.Context, app, folder string) string {
+	need := int64(0)
+	for _, sub := range stateFolders(app) {
+		n := h.dataSize(ctx, folder+"/"+sub)
+		if n == nil {
+			return refusalFolder
+		}
+		need += *n
+	}
+	if h.free == nil {
+		return refusalNoSpace
+	}
+	free, ok := h.free(h.path(folder))
+	if !ok || free/1024 < uint64(need)+100<<10 {
+		return refusalNoSpace
+	}
+	return refusalNone
+}
+
+// copyState stops the app and copies its state folders.
+func (h packageHost) copyState(ctx context.Context, app, folder string) bool {
+	for _, name := range containerNames(app) {
+		if !h.podman(ctx, "stop", name) {
+			return false
+		}
+	}
+	if len(stateFolders(app)) == 0 {
+		return true
+	}
+	// The app's folder belongs to the engine's user.
+	if !h.podman(ctx, "unshare", "/usr/bin/mkdir", "--", folder+"/"+copyFolder) {
+		return false
+	}
+	for _, sub := range stateFolders(app) {
+		if !h.podman(ctx, "unshare", cpTool, "-a", "--", folder+"/"+sub, folder+"/"+copyFolder+"/"+sub) {
+			return false
+		}
+	}
+	return true
+}
+
+// restartOld starts the containers that were only stopped.
+func (h packageHost) restartOld(ctx context.Context, app string, r updateRecord) string {
+	for _, name := range slices.Backward(containerNames(app)) {
+		if !h.podman(ctx, "start", name) {
+			return refusalUpdateFailed
+		}
+	}
+	if os.Remove(h.recordPath(app)) != nil {
+		return refusalUpdateFailed
+	}
+	return refusalRolledBack
+}
+
+// startVersion replaces the app's container by one of the image. The part keeps
+// its container and starts again.
+func (h packageHost) startVersion(ctx context.Context, app string, r updateRecord, image string) bool {
+	names := containerNames(app)
+	if !h.podman(ctx, "rm", "--force", "--ignore", names[0]) {
+		return false
+	}
+	for _, part := range names[1:] {
+		if !h.podman(ctx, "start", part) {
+			return false
+		}
+	}
+	args := deployArgs(deployChoice{Template: app, Port: r.Port, LogMB: r.LogMB}, r.Folder)
+	args[len(args)-1] = image
+	return h.podman(ctx, args...)
+}
+
+// recoverUpdates finishes what a power cut or the end of the unit left open:
+// an app whose record is not done gets its old version back.
+func (h packageHost) recoverUpdates(ctx context.Context) {
+	for app := range containerTemplates {
+		r, err := h.readRecord(app)
+		if err != nil || r == nil {
+			continue
+		}
+		switch r.Step {
+		case stepCopying:
+			h.restartOld(ctx, app, *r)
+		case stepRunning:
+			h.wayBack(ctx, app, *r)
+		}
+	}
+}
+
+// wayBack puts the copy of the state back and starts the old version.
+func (h packageHost) wayBack(ctx context.Context, app string, r updateRecord) string {
+	// The deadline of the update may be what ended it.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), wayBackDeadline)
+	defer cancel()
+	if !h.podman(ctx, "rm", "--force", "--ignore", "oarfish-"+app) {
+		return refusalUpdateFailed
+	}
+	for _, name := range containerNames(app)[1:] {
+		if !h.podman(ctx, "stop", name) {
+			return refusalUpdateFailed
+		}
+	}
+	for _, sub := range stateFolders(app) {
+		from := r.Folder + "/" + copyFolder + "/" + sub
+		// Nothing is removed before the copy is there to take its place.
+		if !h.podman(ctx, "unshare", "/usr/bin/test", "-d", from) ||
+			!h.podman(ctx, "unshare", rmTool, "-rf", "--one-file-system", "--", r.Folder+"/"+sub) ||
+			!h.podman(ctx, "unshare", cpTool, "-a", "--", from, r.Folder+"/"+sub) {
+			return refusalUpdateFailed
+		}
+	}
+	if !h.startVersion(ctx, app, r, r.Old) {
+		return refusalUpdateFailed
+	}
+	if os.Remove(h.recordPath(app)) != nil {
+		return refusalUpdateFailed
+	}
+	return refusalRolledBack
+}
+
+const wayBackDeadline = 3 * time.Minute
+
+// healthy waits until the app's page answers, within the time of its entry.
+func (h packageHost) healthy(ctx context.Context, port int, check applist.Health) bool {
+	if h.answersHTTP == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(check.Seconds)*time.Second)
+	defer cancel()
+	pause := h.pause
+	if pause == 0 {
+		pause = 2 * time.Second
+	}
+	path := "/" + strings.TrimPrefix(check.Path, "/")
+	for {
+		if h.answersHTTP(ctx, port, path) {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(pause):
+		}
+	}
+}
+
+// answeredStatus reads the start of an HTTP answer, "HTTP/1.1 200".
+func answeredStatus(start string) bool {
+	version, status, ok := strings.Cut(start, " ")
+	code, err := strconv.Atoi(status)
+	return ok && err == nil && strings.HasPrefix(version, "HTTP/1.") && (code >= 200 && code < 400 || code == 401)
+}
