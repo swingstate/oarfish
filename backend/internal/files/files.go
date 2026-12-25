@@ -55,6 +55,10 @@ const (
 	unitWrite    = "oarfish-op-files-write.service"
 )
 
+// Units are the units of the workers. The service checks that the peer of a
+// stream is the main process of one of them, so it must be able to read each.
+var Units = []string{unitFiles, unitTransfer, unitWrite}
+
 // Roots are the ids of the fixed roots (F-1), in the order of the page.
 var Roots = []string{"home", "media", "mnt", "srv"}
 
