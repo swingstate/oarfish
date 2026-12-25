@@ -3,6 +3,8 @@ package services
 import (
 	"slices"
 	"testing"
+
+	"github.com/swingstate/oarfish/backend/internal/files"
 )
 
 // The third read shape (G8.3, D-C124, ADR 0015 A5): one property of a
@@ -12,8 +14,12 @@ func TestMainPIDShape(t *testing.T) {
 	if !slices.Equal(shapeMainPID("oarfish-plugin-probe.service"), want) || !allowedShape(want) {
 		t.Fatal(shapeMainPID("oarfish-plugin-probe.service"))
 	}
-	// The two units of Files (ADR 0017 F-6), by their exact names.
-	for _, u := range []string{"oarfish-op-files.service", "oarfish-op-files-transfer.service"} {
+	// Every unit that Files starts (ADR 0017 F-6, A3), by its exact name, and no
+	// more: a unit that is missing here fails each of its operations.
+	if !slices.Equal(filesUnits, files.Units) {
+		t.Errorf("filesUnits %q, Files starts %q", filesUnits, files.Units)
+	}
+	for _, u := range files.Units {
 		if !allowedShape(shapeMainPID(u)) {
 			t.Errorf("refused %s", u)
 		}
