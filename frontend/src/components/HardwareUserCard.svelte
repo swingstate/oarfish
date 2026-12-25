@@ -1,6 +1,6 @@
 <script lang="ts">
   import { withAdmin } from '../lib/admin.svelte';
-  import { keepPlace } from '../lib/files.svelte';
+  import { filesAvailable, keepPlace } from '../lib/files.svelte';
   import { ownPlace, unlinkUser, userErrorText, userLink } from '../lib/hardwareUser.svelte';
   import { fmt, t } from '../lib/i18n';
   import Card from './Card.svelte';
@@ -44,7 +44,7 @@
           <button type="button" disabled={busy} onclick={() => void unlink()}>{t.huUnlinkYes}</button>
           <button type="button" onclick={() => (asking = false)}>{t.accCancel}</button>
         {:else}
-          <button type="button" onclick={openFolder}>{t.huOpenFolder}</button>
+          {#if filesAvailable()}<button type="button" onclick={openFolder}>{t.huOpenFolder}</button>{/if}
           <button type="button" onclick={() => (asking = true)}>{t.huUnlink}</button>
         {/if}
       </span>

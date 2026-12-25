@@ -2,5 +2,6 @@
   "plg.backup.name": "Sicherung",
   "plg.backup.summary": "Sichert die Einstellungen von Oarfish in eine verschlüsselte Datei.",
   "plg.backup.why.create": "Liest Konto, Einstellungen und Netzwerkfreigaben und verschlüsselt sie mit Ihrem Kennwort.",
+  "plg.backup.why.shares": "Legt beim Wiederherstellen die Netzwerkfreigaben der Sicherung wieder an.",
   "plg.backup.apps.text": "Die Daten in Ihren Apps (Container) sind nicht in der Sicherung. Dateien auf Laufwerken und Freigaben auch nicht."
 }

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/swingstate/oarfish/backend/internal/audit"
@@ -317,6 +318,12 @@ func (a *pluginsAPI) manage(w http.ResponseWriter, r *http.Request, s *auth.Sess
 		writeError(w, r, http.StatusForbidden, errAdminRequired)
 		return
 	}
+	var shares *sharesLeft
+	if p.ID == pluginFiles && slices.Contains([]string{pluginhost.ManageDeactivate, pluginhost.ManageRemove, pluginhost.ManageRemoveKeep}, body.Op) && a.filesOn(r.Context()) {
+		// Each share may take the time of a server that does not answer.
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(3 * time.Minute))
+		shares = a.closeFiles(r, s, grant)
+	}
 	code := a.h.Manage(r.Context(), p.ID, body.Op, grant)
 	a.recordPlugin(r, s.Username, manageAudit[body.Op], p.ID, audit.PluginResult(string(code)))
 	if body.Op == pluginhost.ManageRemove && (code == brokerclient.CodeSuccess || code == brokerclient.CodeAlreadyInState) {
@@ -324,7 +331,11 @@ func (a *pluginsAPI) manage(w http.ResponseWriter, r *http.Request, s *auth.Sess
 	}
 	switch code {
 	case brokerclient.CodeSuccess, brokerclient.CodeAlreadyInState:
-		writeJSON(w, http.StatusOK, map[string]any{"schema_version": PluginsSchemaVersion, "code": string(code)})
+		out := map[string]any{"schema_version": PluginsSchemaVersion, "code": string(code)}
+		if shares != nil {
+			out["shares"] = shares
+		}
+		writeJSON(w, http.StatusOK, out)
 	case brokerclient.CodeAdminRequired:
 		writeError(w, r, http.StatusForbidden, errAdminRequired)
 	case brokerclient.CodeUnavailable:
@@ -336,6 +347,38 @@ func (a *pluginsAPI) manage(w http.ResponseWriter, r *http.Request, s *auth.Sess
 	default:
 		writeError(w, r, http.StatusConflict, apiError{Code: string(code), Message: "The extension could not be changed.", Recovery: "Reload the page; the state shown there is current."})
 	}
+}
+
+// sharesLeft is what the page says after Files was switched off: the shares
+// that are still connected because something uses them.
+type sharesLeft struct {
+	Known     bool     `json:"known"`
+	Connected []string `json:"connected"`
+}
+
+// closeFiles ends what Files does and disconnects the shares, while the plugin
+// still may (ADR 0017 A4). A share that cannot be disconnected does not keep the
+// plugin on. A person who leaves the page does not leave half of it.
+func (a *pluginsAPI) closeFiles(r *http.Request, s *auth.Session, grant string) *sharesLeft {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Minute)
+	defer cancel()
+	if a.cfg.files != nil {
+		a.cfg.files.StopAll(ctx)
+	}
+	if a.cfg.shares == nil {
+		return &sharesLeft{Known: true, Connected: []string{}}
+	}
+	left, known := a.cfg.shares.disconnectAll(ctx, grant, func(code brokerclient.Code) {
+		if a.cfg.audit == nil {
+			return
+		}
+		e := audit.Event{User: s.Username, Action: audit.ShareFailed, Target: audit.TargetFiles, Result: audit.ShareResult(string(code)), CorrelationID: correlationID(r)}
+		if code == brokerclient.CodeSuccess {
+			e.Action = audit.ShareUnmounted
+		}
+		a.cfg.audit.Record(e)
+	})
+	return &sharesLeft{Known: known, Connected: left}
 }
 
 func (a *pluginsAPI) recordPlugin(r *http.Request, user string, action audit.Action, id string, result audit.Result) {

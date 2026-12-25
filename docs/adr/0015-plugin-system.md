@@ -782,3 +782,12 @@ G8.3 built the core side of the plugin system: the plugin host in the service, p
 - **Where.** A plugin in the state `needs_approval` keeps its parts in their places and runs with the granted capabilities, as open question 05 decided. Before, only the page Apps stayed and the parts of other plugins disappeared. Its page and its sections say that a confirmation is needed and open the dialog there.
 - **Unchanged.** What the core sends to the broker, and the proof of the administration mode.
 - **Not verified on a device.** Class C only.
+
+## Amendment A10: Files as a plugin (D-C158)
+
+- **Status:** accepted with D-C158 when the pull request is merged.
+- **Changed rule.** P4 kept `files.*` away from every plugin. Now the plugin `files` of the core has the capabilities `files.read`, `files.write` and `files.shares`, and `backup` has `files.shares`. The broker's table (P7) is the ceiling: no other plugin can get them. `files.source` stays forbidden until a design stop fills it.
+- **Operations.** Every operation of a file or a share belongs to one of the three capabilities. The broker checks the emergency switch, the state of the plugin, its granted capabilities and the platform after the proof of the person and before anything is started. The proof of ADR 0014 stays: a plugin adds a condition and replaces none.
+- **The member `plugin`** names the plugin a request is made for. For these operations it may be absent and then means `files`, so that a service from before this change, after a step back to it, works while the plugin is active.
+- **A page of the core.** The page is `#/files` and is compiled into the core (contract table C-8). No plugin process runs for it.
+- **Not verified on a device.** Class C only.

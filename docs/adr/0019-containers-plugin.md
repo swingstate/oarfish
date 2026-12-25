@@ -377,7 +377,7 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 ## Amendment A18 (G10.3): AdGuard Home and Pi-hole
 
 - **In the app list** the special needs are words of `requires` (`port-53`, `adguard-web`, `pihole-setup`); what they do is fixed in the worker. An older Oarfish shows these two apps as needing a newer one.
-- **Current rule** (C8): ports below 1024 are refused by the kernel, and a deploy changes no setting of the system. **New rule** (owner decision, D-C158): the port limit below.
+- **Current rule** (C8): ports below 1024 are refused by the kernel, and a deploy changes no setting of the system. **New rule** (owner decision, D-C159): the port limit below.
 - **AdGuard Home's page** stays on port 80 inside (`--web-addr`), the default of its first setup. A person who picks another port there reaches it again after a restart of the app.
 - **Folders.** A folder of an app may belong to an id of the engine user's subordinate range, because Pi-hole gives its folder to its own user.
 - **Pi-hole's password file** has mode 0600 and belongs to the engine's user. The password is in no answer, state or journal of Oarfish; the engine's own container log holds it too.

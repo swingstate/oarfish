@@ -81,7 +81,8 @@ const MaxEditBytes = 1 << 20
 
 // writeCodes is the closed set of the broker's answers to a write.
 var writeCodes = setOf([]Code{CodeAccepted, CodeBadRequest, CodeBusy, CodeRateLimited, CodeInternal, CodeAdminRequired,
-	CodeOperationUnknown, CodeTimeout, CodeFilesRootUnknown, CodeFilesPathInvalid})
+	CodeOperationUnknown, CodeTimeout, CodeFilesRootUnknown, CodeFilesPathInvalid,
+	CodePluginInactive, CodePluginsDisabled, CodePluginUnknown, CodeCapabilityNotGranted, CodePlatformNotAllowed})
 
 // FilesWriteAPI is what internal/files needs of the broker for a write.
 type FilesWriteAPI interface {

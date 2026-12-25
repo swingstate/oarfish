@@ -189,8 +189,17 @@ var opKeys = map[string][]string{
 // optionalPlugin are the operations that may carry the member plugin besides
 // their own members: the operations of a capability a plugin can be granted
 // (ADR 0015 P4). A request made for a plugin names it; the core's own request
-// does not.
-var optionalPlugin = map[string]bool{opServiceStart: true, opServiceStop: true, opServiceRestart: true}
+// does not. The operations of Files and of the network shares run only for a
+// plugin; one without the member runs for the plugin Files (checkFiles).
+var optionalPlugin = func() map[string]bool {
+	m := map[string]bool{opServiceStart: true, opServiceStop: true, opServiceRestart: true}
+	for _, rates := range []map[string]int{filesRate, filesWriteRate, sharesRate} {
+		for op := range rates {
+			m[op] = true
+		}
+	}
+	return m
+}()
 
 // isWorkerOp is true for an operation that a worker carries (the catalogue).
 func isWorkerOp(op string) bool {

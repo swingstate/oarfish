@@ -44,7 +44,19 @@ const (
 // The other codes of Files come on the stream.
 var filesCodes = setOf([]Code{CodeSuccess, CodeAccepted, CodeBadRequest, CodeBusy, CodeRateLimited, CodeInternal,
 	CodeOperationUnknown, CodeTimeout, CodeJobFailed, CodeEndedWithoutResult, CodeResultInvalid,
-	CodeFilesRootUnknown, CodeFilesPathInvalid})
+	CodeFilesRootUnknown, CodeFilesPathInvalid,
+	CodePluginInactive, CodePluginsDisabled, CodePluginUnknown, CodeCapabilityNotGranted, CodePlatformNotAllowed})
+
+// SwitchedOff reports whether the broker refused because the plugin of the
+// request is not on, or may not do this (ADR 0017 A4). Files is a plugin: a
+// request of Files or of the network shares that names no plugin is made for it.
+func SwitchedOff(c Code) bool {
+	switch c {
+	case CodePluginInactive, CodePluginsDisabled, CodePluginUnknown, CodeCapabilityNotGranted, CodePlatformNotAllowed:
+		return true
+	}
+	return false
+}
 
 // FilesRequest names what is read. After and Hidden are for a listing.
 type FilesRequest struct {

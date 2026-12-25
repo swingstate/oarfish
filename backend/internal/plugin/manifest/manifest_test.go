@@ -289,7 +289,7 @@ var refusalCases = []refusalCase{
 	{name: "capability with a parameter it has not", code: CodeCapabilityUnknown, data: capabilities("system.read:x")},
 	{name: "capability never for a plugin", code: CodeCapabilityForbidden, data: capabilities("system.power")},
 	{name: "capability admin", code: CodeCapabilityForbidden, data: capabilities("admin.grant")},
-	{name: "capability files", code: CodeCapabilityForbidden, data: capabilities("files.read")},
+	{name: "capability files", code: CodeCapabilityForbidden, data: capabilities("files.source")},
 	{name: "capability not in the MVP", code: CodeCapabilityForbidden, data: capabilities("network.routes.write")},
 	{name: "capability twice", code: CodeDuplicateEntry, data: capabilities("system.read", "system.read")},
 	{name: "package capability, empty table", code: CodePackageRef, vocab: func(v *vocab.Vocabulary) { v.Packages = nil }, data: capabilities("package.install:tailscale")},

@@ -2,5 +2,6 @@
   "plg.backup.name": "Backup",
   "plg.backup.summary": "Saves the settings of Oarfish into one encrypted file.",
   "plg.backup.why.create": "Reads the account, the settings and the network shares and encrypts them with your password.",
+  "plg.backup.why.shares": "Adds the network shares of the backup again when you restore.",
   "plg.backup.apps.text": "The data inside your apps (containers) is not in the backup. Files on drives and shares are not either."
 }

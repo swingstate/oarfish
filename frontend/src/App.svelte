@@ -36,7 +36,9 @@
   // it are shown once and kept in memory only, so a reload leads to the
   // Dashboard (ONB1).
   let firstStart = false;
-  let hash = $state(location.hash);
+  // The page of the plugin Files is a page of the core (contract C-8).
+  const currentHash = (): string => (parsePluginHash(location.hash)?.id === 'files' ? '#/files' : location.hash);
+  let hash = $state(currentHash());
   // After an accepted reboot or shutdown (ADR 0011 B6) the status view replaces
   // the shell for good: no navigation, no page and no request except /healthz.
   let power = $state<PowerAction | null>(null);
@@ -96,9 +98,9 @@
 
   onMount(() => {
     const onHash = () => {
-      if (location.hash === hash) return;
+      if (currentHash() === hash) return;
       requestRouteFocus();
-      hash = location.hash;
+      hash = currentHash();
       // A link of the first start leads into the app.
       if (phase === 'onboarding') leaveFirstStart();
     };

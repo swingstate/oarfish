@@ -195,7 +195,7 @@ func (a *backupAPI) sharesHere(ctx context.Context) []string {
 	if a.cfg.shares == nil {
 		return nil
 	}
-	list, code := a.cfg.shares.Broker.Shares(ctx, a.cfg.shares.NewID())
+	list, code := a.cfg.shares.Broker.Shares(ctx, pluginBackup, a.cfg.shares.NewID())
 	if code != brokerclient.CodeSuccess {
 		return nil
 	}
@@ -337,7 +337,7 @@ func (a *backupAPI) restoreShares(ctx context.Context, r *http.Request, s *auth.
 		add := func() (brokerclient.Code, int) {
 			ctx, cancel := context.WithTimeout(ctx, brokerclient.StorageDeadline)
 			defer cancel()
-			return a.cfg.shares.Broker.ShareChange(ctx, brokerclient.ShareRequest{Action: brokerclient.ShareAdd, Name: q.Name,
+			return a.cfg.shares.Broker.ShareChange(ctx, brokerclient.ShareRequest{Plugin: pluginBackup, Action: brokerclient.ShareAdd, Name: q.Name,
 				Kind: q.Kind, Host: q.Host, Share: q.Share, User: q.User, Password: q.Password}, grant, a.cfg.shares.NewID())
 		}
 		code, retry := add()
