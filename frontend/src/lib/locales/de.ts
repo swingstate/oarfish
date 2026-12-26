@@ -185,6 +185,7 @@ export const deUi = {
   backupPasswordAgain: 'Kennwort wiederholen',
   backupPasswordHelp: 'Mindestens 12 Zeichen. Es wird nirgends gespeichert. Ohne das Kennwort lässt sich die Datei nicht öffnen.',
   backupCreate: 'Sicherung herunterladen',
+  backupLater: 'Apps und Daten sind noch nicht in der Sicherung. Sie kommen später dazu.',
   backupBusy: 'Sicherung wird erstellt …',
   backupDone: 'Die Sicherung wurde heruntergeladen.',
   backupMismatch: 'Die beiden Kennwörter sind nicht gleich.',

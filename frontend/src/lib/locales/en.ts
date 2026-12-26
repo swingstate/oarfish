@@ -173,6 +173,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   backupPasswordAgain: 'Repeat the password',
   backupPasswordHelp: 'At least 12 characters. It is stored nowhere. Without it the file cannot be opened.',
   backupCreate: 'Download backup',
+  backupLater: 'Apps and data are not in the backup yet. They will be added later.',
   backupBusy: 'Making the backup …',
   backupDone: 'The backup was downloaded.',
   backupMismatch: 'The two passwords differ.',

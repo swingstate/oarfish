@@ -46,6 +46,7 @@
 
 <div class="pair">
   <Card id="backup-create" title={t.backupHeading}>
+    <p>{t.backupLater}</p>
     <form onsubmit={create} novalidate>
       <FormField id="backup-password" label={t.backupPassword} help={t.backupPasswordHelp} type="password" autocomplete="new-password" disabled={busy} bind:value={password} />
       <FormField id="backup-again" label={t.backupPasswordAgain} type="password" autocomplete="new-password" disabled={busy} bind:value={again} />
