@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "list_number": 4,
+  "list_number": 5,
   "apps": [
     {
       "id": "adguard",
@@ -91,7 +91,16 @@
         "path": "/",
         "seconds": 600
       },
-      "state": "offered"
+      "state": "offered",
+      "verified": [
+        {
+          "image": "ghcr.io/advplyr/audiobookshelf@sha256:75bb72d40f0bc36791f24c3a1aef95cd4ddab3e1e39ad5eab9ea4fca91a9ef69",
+          "board": "raspberry-pi-5",
+          "system": "ubuntu 26.04",
+          "oarfish": "0.1.0-alpha.33",
+          "date": "2026-12-26"
+        }
+      ]
     },
     {
       "id": "excalidraw",
@@ -162,7 +171,16 @@
         "path": "/",
         "seconds": 600
       },
-      "state": "offered"
+      "state": "offered",
+      "verified": [
+        {
+          "image": "docker.io/jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771",
+          "board": "raspberry-pi-5",
+          "system": "ubuntu 26.04",
+          "oarfish": "0.1.0-alpha.33",
+          "date": "2026-12-26"
+        }
+      ]
     },
     {
       "id": "navidrome",
@@ -196,7 +214,16 @@
         "path": "/",
         "seconds": 600
       },
-      "state": "offered"
+      "state": "offered",
+      "verified": [
+        {
+          "image": "docker.io/deluan/navidrome@sha256:3df0fca81d2b81d3ccff31ab654dff091f87925aaf88ff1724fc4a6baed2e04f",
+          "board": "raspberry-pi-5",
+          "system": "ubuntu 26.04",
+          "oarfish": "0.1.0-alpha.33",
+          "date": "2026-12-26"
+        }
+      ]
     },
     {
       "id": "photoprism",
@@ -279,7 +306,16 @@
         "port-53",
         "pihole-setup"
       ],
-      "state": "offered"
+      "state": "offered",
+      "verified": [
+        {
+          "image": "docker.io/pihole/pihole@sha256:dfc42061ef48df869b8ac128ff7a5d4af021d113419ac1458995f100f870d026",
+          "board": "raspberry-pi-5",
+          "system": "ubuntu 26.04",
+          "oarfish": "0.1.0-alpha.33",
+          "date": "2026-12-26"
+        }
+      ]
     },
     {
       "id": "safebucket",
@@ -312,7 +348,16 @@
       "requires": [
         "safebucket-store"
       ],
-      "state": "offered"
+      "state": "offered",
+      "verified": [
+        {
+          "image": "ghcr.io/safebucket/safebucket@sha256:d6687abe2eb32dcabccc4a4612995d03113b4cbd813ea6a845078fed87df7dc4",
+          "board": "raspberry-pi-5",
+          "system": "ubuntu 26.04",
+          "oarfish": "0.1.0-alpha.33",
+          "date": "2026-12-26"
+        }
+      ]
     },
     {
       "id": "syncthing",
@@ -360,7 +405,16 @@
         "path": "/",
         "seconds": 600
       },
-      "state": "offered"
+      "state": "offered",
+      "verified": [
+        {
+          "image": "docker.io/syncthing/syncthing@sha256:49a99e4b6c1304ecd7b726a0fc04c6481a51aa47b5b1cecfb7b595f2ef4f9078",
+          "board": "raspberry-pi-5",
+          "system": "ubuntu 26.04",
+          "oarfish": "0.1.0-alpha.33",
+          "date": "2026-12-26"
+        }
+      ]
     },
     {
       "id": "uptime-kuma",
@@ -389,7 +443,16 @@
         "path": "/",
         "seconds": 600
       },
-      "state": "offered"
+      "state": "offered",
+      "verified": [
+        {
+          "image": "docker.io/louislam/uptime-kuma@sha256:4028be66c425621731407e992343d486f7b74e4e28956de032ce85552285beaa",
+          "board": "raspberry-pi-5",
+          "system": "ubuntu 26.04",
+          "oarfish": "0.1.0-alpha.33",
+          "date": "2026-12-26"
+        }
+      ]
     }
   ]
 }
