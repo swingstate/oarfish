@@ -12,6 +12,7 @@
   const parts = [
     ['Svelte', 'MIT'],
     ['Vite', 'MIT'],
+    ['qrcode-generator', 'MIT'],
     ['Go', 'BSD 3-Clause'],
     ['golang.org/x/crypto', 'BSD 3-Clause'],
   ];
