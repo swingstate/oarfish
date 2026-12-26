@@ -3,6 +3,7 @@ package procs
 import (
 	"fmt"
 	"io/fs"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -60,5 +61,42 @@ func TestRead(t *testing.T) {
 func TestReadWithoutProc(t *testing.T) {
 	if _, err := New(fstest.MapFS{}, 4096, time.Now).Read(); err == nil {
 		t.Fatal("no error")
+	}
+}
+
+func TestBusiest(t *testing.T) {
+	m := fstest.MapFS{
+		"proc/stat":      {Data: []byte("cpu 100 0 0 900 0\n")},
+		"etc/passwd":     {Data: []byte("root:x:0:0::/root:/bin/sh\noarfish:x:998:998::/:/usr/sbin/nologin\n")},
+		"proc/1/stat":    stat(1, "oarfish", 10, 900),
+		"proc/1/status":  {Data: []byte("Name:\toarfish\nUid:\t998\t998\t998\t998\n")},
+		"proc/1/cgroup":  {Data: []byte("0::/system.slice/oarfish.service\n")},
+		"proc/2/stat":    stat(2, "nginx", 10, 800),
+		"proc/2/status":  {Data: []byte("Uid:\t100000\t100000\t100000\t100000\n")},
+		"proc/2/cgroup":  {Data: []byte("0::/system.slice/libpod-abc.scope\n")},
+		"proc/3/stat":    stat(3, "bash", 10, 700),
+		"proc/3/cgroup":  {Data: []byte("0::/user.slice/user-1000.slice/session-1.scope\n")},
+		"proc/1/cmdline": {Data: []byte("secret")},
+	}
+	for pid := 10; pid < 50; pid++ {
+		m[fmt.Sprintf("proc/%d/stat", pid)] = stat(pid, "idle", 0, 1)
+	}
+	rec := recorder{m, map[string]bool{}}
+	r := New(rec, 4096, func() time.Time { return time.Unix(1000, 0) })
+	list, total, err := r.Busiest()
+	if err != nil || total != 43 || len(list) != MostBusy {
+		t.Fatalf("total %d, %d rows, %v", total, len(list), err)
+	}
+	want := []Detail{{User: "oarfish", Kind: "service", Unit: "oarfish.service"}, {User: "100000", Kind: "container"}, {Kind: "session"}}
+	for i, w := range want {
+		got := list[i]
+		if got.User != w.User || got.Kind != w.Kind || got.Unit != w.Unit || got.PID != i+1 {
+			t.Errorf("row %d = %+v", i, got)
+		}
+	}
+	for n := range rec.opened {
+		if strings.HasSuffix(n, "/cmdline") || strings.HasSuffix(n, "/environ") {
+			t.Errorf("opened %q", n)
+		}
 	}
 }

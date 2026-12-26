@@ -107,7 +107,7 @@ Items the specification asks for that no step covers yet. Each keeps the proposa
 |---|---|
 | (task) H2 | 24-hour history of CPU, memory and temperature, behind the MVP (D-C101 item 6); the specification change is made (4.1, 12.3; D-C103). |
 | G12 | Full Ubuntu Server LTS ARM64 qualification, behind the MVP (D-C101 item 6, specification 14.2); the MVP keeps the preparation (specification 16 item 10). |
-| Reserve | Journal and process views (ORB-LOG-001, ORB-PRC-001; D-C69). |
+| Reserve | Journal view (ORB-LOG-001; D-C69). The process view is built with D-C163. |
 | (task) T1 | Throttling and undervoltage warnings (ORB-DASH-004). S1: undervoltage is readable from the `rpi_volt` hwmon alarm file; a frequency cap is not available as a flag. |
 | Web terminal | An optional expert plugin with its own design and decision; no administration task needs it (D-C101 item 1). After the MVP (D-C162); [ADR 0025](adr/0025-web-terminal.md) stays a proposal. |
 | Installing Docker | Oarfish installs Docker itself; the MVP reads, starts and stops an existing engine (D-C140, D-C162). |
