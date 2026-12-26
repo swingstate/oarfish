@@ -1,76 +1,93 @@
 # Oarfish
 
-Oarfish is a GUI-first management platform for ARM single-board computers and embedded Linux.
+Run your own small server from the browser.
 
-The authoritative specification is [`docs/PFLICHTENHEFT.md`](docs/PFLICHTENHEFT.md). Architecture decisions live in [`docs/adr/`](docs/adr/), the gate sequence in [`docs/ROADMAP.md`](docs/ROADMAP.md). The standing rules for the implementation agent are in [`docs/AGENT_RULES.md`](docs/AGENT_RULES.md); only the files that configure the development tool and the files with machine-specific values (`*.local.md`) stay local and untracked.
+Oarfish is web-based management for self-hosting on ARM single-board computers. You install it once, and from then on you do everything in the web interface: add apps, set up drives, manage files, keep an eye on the hardware, update. No terminal needed for daily use.
 
-## Status
+![The Apps page with three running apps](docs/images/apps.png)
 
-Gates G1 to G7 have passed: CI, signed releases, the installer, detection, the dashboard, local access control and audit, the GUI self-update with rollback (G6) and the privilege broker for systemd services, reboot and shutdown (G7). The latest release is on the [release page](https://github.com/swingstate/oarfish/releases). Each gate was observed on one Raspberry Pi Zero 2 W with Raspberry Pi OS Lite 64-bit, which Oarfish reports as **Compatible, not Verified**; nothing has run on Ubuntu Server (fixtures and adapter tests only), on other boards or on other Raspberry Pi models. What comes next, and in which order, is in [`docs/ROADMAP.md`](docs/ROADMAP.md) (decision D-C101).
+## Key features
 
-What the binary does today:
+- **Apps with a click.** Excalidraw, Syncthing, Uptime Kuma and Safebucket are ready to add. Each app is updated on its own, and a mark shows where it has been tested. You can also run your own containers from any image, including images from a private registry.
+- **Drives and RAID.** Mount and format drives, or mirror two of them as a RAID 1. The system drive is never offered for formatting.
+- **A real file manager.** Two panes, upload, copy, move, a trash, a text editor, archives, and network shares (SMB and NFS).
+- **Backup and restore.** Save your settings into one encrypted file and bring them back, also on new hardware. App data and your own files are not part of it.
+- **Safe updates.** Oarfish updates itself. It checks the signature first and goes back to the previous version if the new one does not start properly.
+- **Remote access.** Add Tailscale and reach your hardware from anywhere, without opening a port on your router.
 
-- serves `GET /healthz` (`{"status":"ok","version":"...","pid":n}`, public, no device data) and `GET /readyz`
-- protects everything else under `/api/v1` with one local administrator account: setup with a one-time token, login, logout, password change, in-memory sessions, CSRF, origin and Host checks, a rate-limited login and its own audit file ([`docs/AUTH.md`](docs/AUTH.md))
-- detects the board, the operating system, the kernel and the capabilities from files, without running a program ([`docs/DETECTION.md`](docs/DETECTION.md))
-- streams live metrics (CPU, memory, temperatures, storage, network with default route and DNS) and alerts while a browser watches ([`docs/DASHBOARD.md`](docs/DASHBOARD.md))
-- updates itself from the GUI: it checks the release page, verifies the signature in a separate root helper, switches atomically, checks the health and rolls back on failure; a release that changes the privileged components needs a second confirmation ([`docs/UPDATE.md`](docs/UPDATE.md))
-- lists systemd services and starts, stops or restarts them, and reboots or shuts down the device with the password, through a privilege broker with a closed list of typed operations ([ADR 0011](docs/adr/0011-privilege-broker.md))
-- serves the pages Dashboard, Gerät, Aktivität, Update and Konto in German and English
-- refuses to listen on anything but a literal loopback address (D-C29, D-C48)
+![Dashboard with CPU, memory, storage, network and hardware](docs/images/dashboard.png)
 
-Not yet: LAN access and HTTPS (D-D10), key rotation (D-D12), files, settings, network and storage pages, plugins (Tailscale, containers, Oarfish Assist), several users.
+## Also in the box
 
-## Install (Linux ARM64 with systemd and OpenSSL 3)
+- Live view of CPU, memory, temperature, storage and network, with alerts.
+- Start, stop and restart services. Reboot or shut down.
+- See your network connections and give the hardware a new name.
+- One administrator account. Changes ask for the password again and are written to a log.
+- HTTPS in your home network. English and German, light and dark.
+
+![The file manager with two panes](docs/images/files.png)
+
+![The Storage page with a RAID 1, a USB stick and the SD card](docs/images/storage.png)
+
+## Hardware
+
+Oarfish is developed on the Raspberry Pi Zero 2 W and the Raspberry Pi 5, with Raspberry Pi OS and Ubuntu Server. Support for Radxa boards with Rockchip chips is coming.
+
+It is a single program. You do not need Node.js, Python, a database or Git on the hardware.
+
+## Install
+
+You need a 64-bit ARM Linux with systemd and OpenSSL 3, and root access. This fetches the installer of the newest release and runs it:
 
 ```bash
-curl -fsSLO https://github.com/swingstate/oarfish/releases/download/<tag>/install.sh
-less install.sh                  # read it first
-sudo sh install.sh --dry-run
+TAG=$(curl -fsSL https://api.github.com/repos/swingstate/oarfish/releases | awk -F'"' '/"tag_name"/ && !t {t=$4} END {print t}')
+curl -fsSLO "https://github.com/swingstate/oarfish/releases/download/$TAG/install.sh"
 sudo sh install.sh
 ```
 
-The GUI listens on `127.0.0.1:8484` only; reach it from another machine with an SSH tunnel. The binary refuses any other listen address until LAN access and HTTPS are designed (D-C48, D-D10). On first start the GUI asks for the setup token: `sudo cat /var/lib/oarfish/setup-token` on the device. Release signing key id: `11F1C52777090BFC`. Full instructions, uninstall and troubleshooting: [`docs/INSTALL.md`](docs/INSTALL.md).
+The installer checks the release signatures before it changes anything. At the end it shows the address and a one-time link to create your account. More in [`docs/INSTALL.md`](docs/INSTALL.md), including how to uninstall.
 
-## Platform baseline
+## Good to know
 
-- Initial verified target: Raspberry Pi Zero 2 W with Raspberry Pi OS Lite 64-bit
-- Mandatory future target: Ubuntu Server LTS ARM64
-- Primary runtime architecture: Linux ARM64
-- Backend: Go. Frontend: Svelte 5 and TypeScript, embedded into the Go binary
-- Delivery: signed GitHub Releases, a pull-based installer for the first installation, GUI self-update after it
+Oarfish is still in alpha. Things change quickly and can break, so keep a copy of anything you cannot afford to lose.
 
-The target device needs no Node.js, Python, database, Git, or container runtime.
+It is **not**:
 
-## Quick start
+- an operating system. It runs on the Linux you already have.
+- a web terminal. Nobody gets a shell through it, plugins included.
+- a cloud service. There is no online account and no telemetry from the installer.
+- made for teams. There is one administrator.
+- built for 32-bit ARM or x86.
 
-Requirements on the development machine: Go (version in [`backend/go.mod`](backend/go.mod)), Node.js 22+, npm, make.
+## How it works
+
+![Architecture: a browser talks to the unprivileged oarfish service on the hardware; the service uses plugins, a root update helper and a root privilege broker, and pulls signed releases from GitHub](docs/images/architecture.svg)
+
+The part that talks to your browser runs without root. Whatever needs root goes through a small broker that only knows a fixed list of operations. Updates are pulled by your hardware; nothing reaches in from outside. Details are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/adr/`](docs/adr/).
+
+## Development
+
+You need Go (version in [`backend/go.mod`](backend/go.mod)), Node.js 22 or 24, npm and make.
 
 ```bash
 make deps    # npm ci
-make build   # frontend build + host binary -> bin/oarfish
+make build   # frontend and host binary -> bin/oarfish
 mkdir -m 0700 -p .dev-state
-bin/oarfish -state-dir .dev-state   # listens on 127.0.0.1:8484 (only a loopback address is accepted, D-C48)
+bin/oarfish -state-dir .dev-state   # http://127.0.0.1:8484, setup token in .dev-state/setup-token
 ```
-
-Open <http://127.0.0.1:8484/> (the setup page asks for the token in `.dev-state/setup-token`) or `curl http://127.0.0.1:8484/healthz`.
 
 Other targets: `make dev`, `make test`, `make lint`, `make build-arm64`, `make release-bundle`. See [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 
-## Repository layout
-
 | Path | Content |
 |---|---|
-| `backend/` | Go module: `cmd/oarfish` entry point, `internal/` packages |
-| `frontend/` | Svelte 5 + TypeScript + Vite (build time only) |
-| `install/` | `install.sh` (POSIX sh installer) and the systemd units of the service, the update helper and the broker (shipped inside the bundle) |
-| `docs/` | Specification, ADRs, rules for the implementation agent, roadmap, architecture, install and development guides |
-| `scripts/` | Release packaging, signing, verification, installer tests and smoke tests |
-| `.github/workflows/` | CI and release (hosted runners only; no deployment to devices) |
-| `Makefile` | Developer entry points |
+| `backend/` | Go: the service, the update helper, the privilege broker, the worker and the plugins |
+| `frontend/` | Svelte 5 and TypeScript, built with Vite and embedded into the binary |
+| `install/` | Installer and systemd units |
+| `scripts/` | Release packaging, signing, verification and tests |
+| `docs/` | Specification, decision records, roadmap and guides |
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for how the pieces fit together.
+The authoritative specification is [`docs/PFLICHTENHEFT.md`](docs/PFLICHTENHEFT.md) (German). The rules for the implementation agent are in [`docs/AGENT_RULES.md`](docs/AGENT_RULES.md).
 
 ## License
 
-Oarfish is licensed under the Apache License 2.0 (SPDX identifier `Apache-2.0`), see [`LICENSE`](LICENSE). The repository is public (decisions D-C13, D-C14 and D-C17 in [`docs/DECISIONS.md`](docs/DECISIONS.md); checklist in [`docs/PUBLICATION_CHECKLIST.md`](docs/PUBLICATION_CHECKLIST.md)).
+Apache License 2.0, see [`LICENSE`](LICENSE). Third-party notices: [`THIRD_PARTY_NOTICES.txt`](THIRD_PARTY_NOTICES.txt).
