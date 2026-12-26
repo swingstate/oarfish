@@ -57,13 +57,8 @@ export const iconPaths = {
   update: ['M20 12a8 8 0 0 1-14 5.3', 'M4 12a8 8 0 0 1 14-5.3', 'M18 2.5v4.2h-4.2', 'M6 21.5v-4.2h4.2'],
   // Two sliders (the Settings entry, SET1).
   settings: ['M4 8h9M17 8h3', 'M4 16h3M11 16h9', 'M15 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', 'M9 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'],
-  // Two service rows, each with a state dot and a name line (the Activity entry, G7.4).
-  activity: [
-    'M4 4h16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z',
-    'M4 14h16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z',
-    'M7 7h.01M7 17h.01',
-    'M11 7h6M11 17h6',
-  ],
+  // A heartbeat trace (the Activity entry, mockup V3.1).
+  activity: ['M3 12h4l2.5-7 4 14 2.5-7h5'],
   // A puzzle piece (the Erweiterungen entry, VR1a).
   puzzle: ['M9 5a2 2 0 0 1 4 0v1h4a1 1 0 0 1 1 1v4h1a2 2 0 0 1 0 4h-1v4a1 1 0 0 1-1 1h-4v-1a2 2 0 0 0-4 0v1H5a1 1 0 0 1-1-1v-4h1a2 2 0 0 0 0-4H4V7a1 1 0 0 1 1-1h4z'],
   // A power symbol: an open ring with a bar (the restart and shutdown card, G7.5).
