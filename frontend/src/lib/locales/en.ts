@@ -801,6 +801,14 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   'tier.unsupported': 'Unsupported',
 
   // ---- Access: setup, sign-in, account (ADR 0009) ----
+  navAbout: 'About Oarfish',
+  aboutTagline: 'GUI-first app and container management for SBCs.',
+  aboutNews: 'What’s new',
+  aboutSource: 'Source code',
+  aboutDocs: 'Documentation',
+  aboutReport: 'Report a problem',
+  aboutParts: 'Open-source components',
+  aboutNotices: 'Licence texts',
   navAccount: 'Account',
   accountTitle: 'Account',
   userMenuLabel: 'User menu',

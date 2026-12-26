@@ -327,7 +327,7 @@ D-C82. "Hell", "Dunkel" and "Automatisch" in the row "Modus" of the card "Darste
 - **Shell.** At 60rem and wider: a 15.5rem sidebar (14rem up to 85rem window width; brand, administration-mode bar, navigation in groups, and the footer with the version line at its bottom) and the content area, which starts next to the sidebar and is at most 80rem wide (`--content-max`). Below 60rem: a top bar with the brand, the administration-mode bar and the version in one line and the navigation entries without icons below (one row from about 48rem, wrapping when narrower), and the content below. The top bar scrolls away; nothing is `sticky` in the narrow layout, so a focused element is never hidden behind it (WCAG 2.4.11). The wide sidebar does not overlap content.
 - **Wide windows.** The content is centred in the space next to the sidebar and at most `--content-max` wide (the Dashboard allows more). The header strip is as wide as the window: the title starts at the left edge of the content, the connection indicator and the user menu sit at the top right edge, as in most web apps. The maximum width keeps the cards and the text lines readable. `components.test.ts` "AppShell layout rule" pins the rule in the source. (Changed 2026-12-18; the earlier rule "not centred" is withdrawn.)
 - **Cards.** An intrinsic grid: as many columns as fit, each at least 20rem (or the whole width when that is less). A wide card spans the row.
-- **Dashboard (VR1a, structure of mockup V3.1).** The alerts over the full width; then four tiles: CPU (usage, load, clock and the processor temperature in one tile), memory, storage and network (the active interface, its address and, when a mesh VPN plugin provides one, its state), in 1, 2 or 4 columns (content width below 34rem, from 34rem, from 58rem); then one row with the cards of plugins first and the card Hardware last, in 2 columns from 58rem (plugin 1.6 parts, hardware 1; three cards 1.35, 1.05 and 0.8). Without a plugin card the Hardware card stands alone and runs its rows in two columns. A mesh VPN plugin (a provider of `network.connectivity`) has no card here: its state and address are rows of the network tile, and its `dashboard.card` is not drawn on the Dashboard. The row is where the apps card of the container plugin (G10) will stand (at most four apps, those using most memory and CPU, so that it is not higher than the Hardware card; name, state, engine, CPU and memory of now, and at the right of its head how many of all run; the others are on the page Apps; a narrow window shows name and state only), as `dashboard.card` (contract 2.2): the core draws nothing for a plugin that is not there. No fixed card height. Container queries, not window widths, so the columns follow the space beside the sidebar.
+- **Dashboard (VR1a, structure of mockup V3.1).** The alerts over the full width; then four tiles: CPU (usage, load, clock and the processor temperature in one tile), memory, storage and network (the active interface, its address and, when a mesh VPN plugin provides one, its state), in 1, 2 or 4 columns (content width below 34rem, from 34rem, from 58rem); then one row with the cards of plugins first and the card Hardware last, side by side from 58rem (each plugin or apps card 1.6 parts, hardware 1), all as high as the tallest. Without a plugin card the Hardware card takes the whole row; a Hardware card from 44rem wide runs its rows in two columns. No style counts the cards, because they arrive after the first paint. A mesh VPN plugin (a provider of `network.connectivity`) has no card here: its state and address are rows of the network tile, and its `dashboard.card` is not drawn on the Dashboard. The row is where the apps card of the container plugin (G10) will stand (at most four apps, those using most memory and CPU, so that it is not higher than the Hardware card; name, state, engine, CPU and memory of now, and at the right of its head how many of all run; the others are on the page Apps; a narrow window shows name and state only), as `dashboard.card` (contract 2.2): the core draws nothing for a plugin that is not there. No fixed card height. Container queries, not window widths, so the columns follow the space beside the sidebar.
 - **Look of the Dashboard (VR1a).** The sizes follow the owner's design so that the page fits a window of 1470 × 800 CSS pixels with up to three alerts. A tile has a small heading in capitals, a big number with a small unit, a caption and, at its foot, the bar; the temperature tile has the line of the last minutes there. A small control at the top right of a tile opens the technical details: the line of the last minutes (CPU, memory), swap, further file systems and sensors. An alert is one running paragraph: a tinted round icon, the level word, the title, cause, impact and next step; the terms "Ursache" and "Auswirkung" are read by screen readers only. The group headings per level stay for screen readers. Cards have no visible border (they keep one in forced colours).
 - **Label and value.** `KeyValueList` is a wrapping row, not a grid with fixed columns. Label and value sit side by side when they fit; when they do not, the value moves below the label. Neither is ever squeezed into a thin column. Long words break (`overflow-wrap: anywhere`) rather than overflow.
 - **Grids inside grids** always declare `minmax(0, 1fr)` tracks, so a long unbreakable name can never widen a card.
@@ -1548,6 +1548,14 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `tier.experimental` | Experimentell | Experimental |
 | `tier.generic` | Generisch | Generic |
 | `tier.unsupported` | Nicht unterstützt | Unsupported |
+| `navAbout` | Über Oarfish | About Oarfish |
+| `aboutTagline` | GUI-first App- und Container-Management für SBCs. | GUI-first app and container management for SBCs. |
+| `aboutNews` | Was ist neu | What’s new |
+| `aboutSource` | Quellcode | Source code |
+| `aboutDocs` | Dokumentation | Documentation |
+| `aboutReport` | Fehler melden | Report a problem |
+| `aboutParts` | Open-Source-Bausteine | Open-source components |
+| `aboutNotices` | Lizenztexte | Licence texts |
 | `navAccount` | Konto | Account |
 | `accountTitle` | Konto | Account |
 | `userMenuLabel` | Benutzermenü | User menu |
@@ -2824,6 +2832,10 @@ D-C43: the UI renders what the API sends.
 5. List the page in `docs/UI.md` (this file) and, if it is part of a gate, in that gate's document.
 
 Do not add an entry for a function that does not exist yet (specification 7.1, "Keine Fake-Funktion").
+
+## About page
+
+`#/about` (`pages/About.svelte`) is outside the menu and is reached from the version line. It shows the version, a link to the release notes (the update area), links to the repository (source, documentation, issues, licence, each in a new tab) and the third-party projects of `THIRD_PARTY_NOTICES.txt`, closed at first. It calls only `/healthz`.
 
 ## Add a card
 
