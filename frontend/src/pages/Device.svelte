@@ -173,10 +173,10 @@
       const amps = decimal(p.supply_max_milliamps / 1000);
       const needed = d.profile.supply_required_milliamps ?? 0;
       const note = p.supply_max_milliamps < needed ? fmt('psuWeak', { amps: decimal(needed / 1000) }) : null;
-      items.push({ label: t.psuLabel, value: fmt('psuAmps', { amps }), note, testid: 'psu' });
+      items.push({ label: t.psuLabel, value: fmt('psuAmps', { amps }), note, warn: note !== null, testid: 'psu' });
     }
     if (p.undervoltage === true || (p.undervoltage === false && d.profile.sensors?.includes('undervoltage'))) {
-      items.push({ label: t.undervoltageLabel, value: p.undervoltage ? t.undervoltageYes : t.undervoltageNo, testid: 'undervoltage' });
+      items.push({ label: t.undervoltageLabel, value: p.undervoltage ? t.undervoltageYes : t.undervoltageNo, warn: p.undervoltage, testid: 'undervoltage' });
     }
     if (p.clock_battery_millivolts !== null) {
       const mv = p.clock_battery_millivolts;
@@ -450,7 +450,7 @@
   .sensors {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    align-items: start;
+    align-items: stretch;
     gap: var(--grid-gap);
   }
 
