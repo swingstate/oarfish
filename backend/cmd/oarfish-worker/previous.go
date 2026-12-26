@@ -16,11 +16,13 @@ import (
 const (
 	opContainersUpdateBack   = "containers.update_back"
 	opContainersUpdateForget = "containers.update_forget"
+	opContainersRemoveData   = "containers.remove_data"
 )
 
-// isUpdateOp: an update and the two steps on the version before it.
+// isUpdateOp: the steps on an app that run like an update: an update, the two
+// steps on the version before it, and removing the app with its data.
 func isUpdateOp(op string) bool {
-	return op == opContainersUpdate || op == opContainersUpdateBack || op == opContainersUpdateForget
+	return op == opContainersUpdate || op == opContainersUpdateBack || op == opContainersUpdateForget || op == opContainersRemoveData
 }
 
 // ownBefore is the version of an own container before its last update.

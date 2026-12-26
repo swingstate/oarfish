@@ -19,6 +19,7 @@ const (
 	CodeNoMemoryLimit Code = "memory_limit_unavailable"
 	CodeImageDownload Code = "image_download_failed"
 	CodeAppFolder     Code = "app_folder_unusable"
+	CodeAppDataKept   Code = "app_data_kept"
 	CodeHardwareSmall Code = "hardware_too_small"
 	CodeAppSetup      Code = "app_setup_failed"
 	CodeDNSExists     Code = "dns_app_exists"
@@ -203,7 +204,7 @@ func (c *Client) ContainerRemove(ctx context.Context, id, grant, cid string) Cod
 
 // updateOps are the update of an app to the version of the list, the way back
 // to the version before it, and deleting that version.
-var updateOps = map[string]string{"update": "containers.update", "update_back": "containers.update_back", "update_forget": "containers.update_forget"}
+var updateOps = map[string]string{"update": "containers.update", "update_back": "containers.update_back", "update_forget": "containers.update_forget", "remove_data": "containers.remove_data"}
 
 // ContainerUpdate starts one of the steps of updateOps. Like a deploy,
 // CodeAccepted means that it runs.

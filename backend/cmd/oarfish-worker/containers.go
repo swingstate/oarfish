@@ -178,6 +178,11 @@ func runContainers(h packageHost, req request, res *result) {
 		refusal := h.previousStep(ctx, req.Op, req.Container, h.deployFacts(deployChoice{}))
 		res.Refusal = &refusal
 		return
+	case opContainersRemoveData:
+		h.step("removing")
+		refusal := h.removeWithData(ctx, req.Container)
+		res.Refusal = &refusal
+		return
 	case opContainersRemove:
 		refusal := h.removeContainer(ctx, req.Container)
 		res.Refusal = &refusal

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
-  import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { appName } from '../../../lib/appTemplates';
   import { formatBytes } from '../../../lib/format';
   import { fmt, t } from '../../../lib/i18n';
@@ -9,6 +8,7 @@
   import { systemPlaceText } from '../../../lib/systemDrive.svelte';
   import Badge from '../../Badge.svelte';
   import Card from '../../Card.svelte';
+  import AdminField from '../../AdminField.svelte';
   import Dialog from '../../Dialog.svelte';
   import Notice from '../../Notice.svelte';
 
@@ -64,6 +64,7 @@
     if (r !== null && !r.ok) error = errorText(r.code);
     await load();
   }
+  let auth = $state<ReturnType<typeof AdminField>>();
 </script>
 
 <Card id="apps-images" wide title={t.appsImages} sub={fmt('appsImagesAt', { place: systemPlaceText() })}>
@@ -102,9 +103,9 @@
 {#if removing}
   <Dialog id="image-remove-{plugin.id}" title={t.appsImageDelete} {busy} onclose={() => (removing = null)}>
     <p>{fmt('appsImageDeleteText', { name: shortName(removing), size: size(removing) })}</p>
-    {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
+    <AdminField bind:this={auth} />
     <div class="buttons">
-      <button type="button" class="primary" disabled={busy} onclick={() => void remove()} data-testid="image-remove-confirm">{t.appsImageDelete}</button>
+      <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && void remove()} data-testid="image-remove-confirm">{t.appsImageDelete}</button>
       <button type="button" disabled={busy} onclick={() => (removing = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>

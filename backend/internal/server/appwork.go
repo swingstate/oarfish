@@ -13,7 +13,7 @@ import (
 // was left, so that a failure is not missed. It is kept in memory only.
 type appWork struct {
 	Operation string `json:"operation"`
-	// Step is deploy, create, update, update_back or update_forget.
+	// Step is deploy, create, update, update_back, update_forget or remove_data.
 	Step string `json:"step"`
 	// App is the id of an app of the list, Own the name of an own container.
 	App string `json:"app,omitempty"`

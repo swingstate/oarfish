@@ -1,10 +1,14 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { adoptAdmin } from '../../../lib/adminState.svelte';
 import { foldersValid, insideValid, portsValid, suggestName } from '../../../lib/ownContainer';
 import { forgetPlugins, type PluginEntry } from '../../../lib/plugins.svelte';
 import PluginContainers from './PluginContainers.svelte';
 
 vi.mock('../../../lib/admin.svelte', () => ({ withAdmin: (run: () => Promise<unknown>) => run() }));
+
+// The mode is open: the password field has its own tests.
+beforeEach(() => adoptAdmin({ open: true, remaining_seconds: 900 }));
 
 afterEach(() => {
   cleanup();

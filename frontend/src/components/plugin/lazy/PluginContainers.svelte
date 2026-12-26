@@ -5,6 +5,7 @@
   import Card from '../../Card.svelte';
   import Icon from '../../Icon.svelte';
   import Notice from '../../Notice.svelte';
+  import AdminField from '../../AdminField.svelte';
   import Dialog from '../../Dialog.svelte';
   import AddApp from './AddApp.svelte';
   import AppMark from './AppMark.svelte';
@@ -76,6 +77,9 @@
   let adding = $state<'app' | 'own' | null>(null);
   let phase = $state<string | null>(null);
   let removing = $state<Container | null>(null);
+  // Deleting the data cannot be undone: it is off each time the dialog opens.
+  let removeData = $state(false);
+  let auth = $state<ReturnType<typeof AdminField>>();
   // The app to update.
   let updating = $state<Container | null>(null);
   // The step on the version before the last update that waits for a yes.
@@ -355,6 +359,12 @@
   async function remove(): Promise<void> {
     if (!removing) return;
     const row = removing;
+    // With its data the removal takes longer: it runs beside the page, as an update does.
+    if (removeData) {
+      removing = null;
+      await update(row, 'remove_data');
+      return;
+    }
     busy = true;
     error = null;
     const r = await change(
@@ -503,7 +513,7 @@
                     {#if row.update || row.own}
                       <button type="button" disabled={busy || phase !== null} onclick={() => (updating = row)} data-testid="apps-update">{t.appsUpdate}</button>
                     {/if}
-                    <button type="button" disabled={busy} onclick={() => (removing = row)} data-testid="apps-remove">{t.appsRemove}</button>
+                    <button type="button" disabled={busy} onclick={() => ((removeData = false), (removing = row))} data-testid="apps-remove">{t.appsRemove}</button>
                   {/if}
                 </span>
               {/if}
@@ -573,8 +583,9 @@
 {#if updating}
   <Dialog id="apps-update-{plugin.id}" title={t.appsUpdate} {busy} onclose={() => (updating = null)}>
     <p>{fmt(updating.own ? 'ownUpdateText' : 'appsUpdateText', { name: called(updating) })}</p>
+    <AdminField bind:this={auth} />
     <div class="buttons">
-      <button type="button" class="primary" disabled={busy} onclick={() => updating && void update(updating, 'update')} data-testid="apps-update-confirm">{t.appsUpdate}</button>
+      <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && updating && void update(updating, 'update')} data-testid="apps-update-confirm">{t.appsUpdate}</button>
       <button type="button" disabled={busy} onclick={() => (updating = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>
@@ -585,9 +596,9 @@
   <Dialog id="apps-previous-{plugin.id}" title={back ? t.appsGoBack : t.appsForget} {busy} onclose={() => (reverting = null)}>
     <p>{fmt(back ? (reverting.row.own ? 'ownBackText' : 'appsBackText') : 'appsForgetText', { name: called(reverting.row) })}</p>
     {#if !back && reverting.size}<p>{fmt('appsForgetFrees', { size: reverting.size })}</p>{/if}
-    {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
+    <AdminField bind:this={auth} />
     <div class="buttons">
-      <button type="button" class="primary" disabled={busy} onclick={() => reverting && void update(reverting.row, reverting.step)} data-testid="apps-previous-confirm">{back ? t.appsBackConfirm : t.appsForgetConfirm}</button>
+      <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && reverting && void update(reverting.row, reverting.step)} data-testid="apps-previous-confirm">{back ? t.appsBackConfirm : t.appsForgetConfirm}</button>
       <button type="button" disabled={busy} onclick={() => (reverting = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>
@@ -596,9 +607,9 @@
 {#if using !== null}
   <Dialog id="cnt-use-{plugin.id}" title={t.cntUseButton} {busy} onclose={() => (using = null)}>
     <p>{t.cntUseText}</p>
-    {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
+    <AdminField bind:this={auth} />
     <div class="buttons">
-      <button type="button" class="primary" disabled={busy} onclick={() => void confirmUse()} data-testid="cnt-use-confirm">{t.cntUseConfirm}</button>
+      <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && void confirmUse()} data-testid="cnt-use-confirm">{t.cntUseConfirm}</button>
       <button type="button" disabled={busy} onclick={() => (using = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>
@@ -654,12 +665,23 @@
 {/if}
 
 {#if removing}
-  <Dialog id="apps-remove-{plugin.id}" title={t.appsRemove} {busy} onclose={() => (removing = null)}>
-    {@const id = knownTemplate(removing.template)}
-    <p>{fmt(removing.own ? 'ownConfirmRemove' : id && appTemplate(id).data ? 'appsConfirmRemoveKept' : 'appsConfirmRemove', { name: called(removing) })}</p>
-    {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
+  {@const id = knownTemplate(removing.template)}
+  {@const data = removing.own || (!!id && appTemplate(id).data)}
+  <Dialog id="apps-remove-{plugin.id}" title={fmt('appsRemoveTitle', { name: called(removing) })} {busy} onclose={() => (removing = null)}>
+    <p>{t.appsRemoveText}</p>
+    {#if data}
+      <label class="choice">
+        <input type="checkbox" bind:checked={removeData} disabled={busy} data-testid="apps-remove-data" />
+        <span>{t.appsRemoveData}</span>
+      </label>
+      <p class="secondary" data-testid="apps-remove-note">{removeData ? t.appsRemoveGone : removing.own ? t.appsRemoveKeptOwn : t.appsRemoveKept}</p>
+      {#if removeData && removing.own}<p class="secondary">{t.appsRemoveGiven}</p>{/if}
+    {:else}
+      <p class="secondary">{t.appsRemoveNoData}</p>
+    {/if}
+    <AdminField bind:this={auth} />
     <div class="buttons">
-      <button type="button" class="primary" disabled={busy} onclick={() => void remove()} data-testid="apps-remove-confirm">{t.appsRemove}</button>
+      <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && void remove()} data-testid="apps-remove-confirm">{data && removeData ? t.appsRemoveWithData : t.appsRemove}</button>
       <button type="button" disabled={busy} onclick={() => (removing = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>
@@ -668,9 +690,9 @@
 {#if asked}
   <Dialog id="cnt-confirm-{plugin.id}" title={t[stepKeys[asked.step]]} {busy} onclose={() => (asked = null)}>
     <p>{fmt(confirmKeys[asked.step], { name: called(asked.row) })}</p>
-    {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
+    <AdminField bind:this={auth} />
     <div class="buttons">
-      <button type="button" class="primary" disabled={busy} onclick={() => void run()} data-testid="cnt-confirm">{t[stepKeys[asked.step]]}</button>
+      <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && void run()} data-testid="cnt-confirm">{t[stepKeys[asked.step]]}</button>
       <button type="button" disabled={busy} onclick={() => (asked = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>
@@ -704,6 +726,13 @@
 
   .bar,
   .tools,
+  .choice {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: var(--weight-medium);
+  }
+
   .buttons {
     display: flex;
     flex-wrap: wrap;

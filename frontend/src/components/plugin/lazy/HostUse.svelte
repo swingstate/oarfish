@@ -2,8 +2,8 @@
   import { onMount } from 'svelte';
   import ActionRow from '../../ActionRow.svelte';
   import Notice from '../../Notice.svelte';
+  import AdminField from '../../AdminField.svelte';
   import Dialog from '../../Dialog.svelte';
-  import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, has, t } from '../../../lib/i18n';
   import {
@@ -58,6 +58,7 @@
     await load();
     if (r.ok) onconfirmed();
   }
+  let auth = $state<ReturnType<typeof AdminField>>();
 </script>
 
 {#if useOffered || adoptOffered}
@@ -80,9 +81,9 @@
   <Dialog id="host-use-{plugin.id}" title={fmt(asking === 'adopt' ? 'hostAdoptTitle' : 'hostUseTitle', { object: name })} {busy} onclose={() => (asking = null)}>
     <p>{fmt(object.unit === 'active' ? 'hostUseRunning' : 'hostUseInstalled', { object: name })}</p>
     <p>{fmt(asking === 'adopt' ? 'hostAdoptText' : 'hostUseText', { object: name })}</p>
-    {#if !adminIsOpen()}<p class="hint">{t.plgDialogAdmin}</p>{/if}
+    <AdminField bind:this={auth} />
     <div class="buttons">
-      <button type="button" class="primary" disabled={busy} onclick={() => void confirm()} data-testid="host-use-confirm">{asking === 'adopt' ? t.hostAdoptConfirm : t.hostUseConfirm}</button>
+      <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && void confirm()} data-testid="host-use-confirm">{asking === 'adopt' ? t.hostAdoptConfirm : t.hostUseConfirm}</button>
       <button type="button" disabled={busy} onclick={() => (asking = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>
