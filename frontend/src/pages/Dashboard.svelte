@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sensorName } from '../lib/sensors';
   import { onMount } from 'svelte';
   import AlertList from '../components/AlertList.svelte';
   import Card from '../components/Card.svelte';
@@ -203,7 +204,6 @@
   const systemDisk = (list: Storage[]) => list.find((d) => d.mount_point === '/') ?? list[0];
   // The temperature tile shows the processor sensor in big, else the first one.
   const mainSensor = (list: Temperature[]) => list.find((x) => x.cpu) ?? list[0];
-  const sensorName = (x: Temperature) => (x.cpu ? t.tempSoc : x.name);
 
   // The network tile: the interface that carries the default route, else the first one with a link.
   const activeInterface = (s: Snapshot) => {

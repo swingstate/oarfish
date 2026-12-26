@@ -145,6 +145,7 @@ A profile is a JSON file under `backend/internal/platform/profiles/data/{soc,boa
 | `sensor_bindings` | soc_family, board (optional) | `{sensor, handler}` with a known sensor and an allow-listed handler |
 | `storage_hints.boot_media` | board (optional) | usual boot media (`mmc`, `nvme`, `usb`) |
 | `installed_memory_mib` | board (optional) | the memory on the board in MiB, 1 to 1048576, only for a board that exists with one size (task N0; the Raspberry Pi Zero 2 W: 512). It is never derived from `MemTotal` |
+| `supply_required_milliamps` | board (optional) | the current a power supply has to offer for the full power of the board, 1 to 20000 (step HW1; the Raspberry Pi 5: 5000) |
 | `known_limitations` | all (optional) | limitation **keys** (`memory_512mb`), not text; the GUI translates them |
 | `documentation_links` | all (optional) | a path under `docs/` or a `swingstate/oarfish` URL |
 
@@ -394,3 +395,7 @@ grep VmRSS /proc/$(systemctl show -p MainPID --value oarfish)/status   # memory,
 ```
 
 Expected for a Pi Zero 2 W with Raspberry Pi OS: model `Raspberry Pi Zero 2 W Rev 1.0`, SoC `BCM2837`, adapter `raspberry_pi_os`, tier `compatible`, boot medium `mmc`, all capabilities available (journald depends on the image).
+
+## Installed board lists (ADR 0026)
+
+Besides the built-in profiles, Oarfish takes a signed list of board and SoC profiles from `release/boards/` of the default branch or as an upload (`POST /api/v1/boards/check`, `POST /api/v1/boards/upload`). `GET /api/v1/device` names it in `profile_list` (`number`, 0 for built-in only; `skipped`). See [ADR 0026](adr/0026-board-profile-lists.md).

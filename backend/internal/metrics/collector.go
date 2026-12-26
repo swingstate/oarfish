@@ -117,6 +117,7 @@ type slowData struct {
 	maxMHz   *float64
 	routing  Routing
 	drives   map[string]bool
+	board    boardRefs
 }
 
 // Collect reads the device. now decides whether the slow tier is due.
@@ -154,6 +155,7 @@ func (c *Collector) Collect(now time.Time) Snapshot {
 		t.Celsius = readCelsius(c.fsys, s.path)
 		snap.Temperatures = append(snap.Temperatures, t)
 	}
+	snap.Fans, snap.Power = c.slow.board.read(c.fsys)
 	snap.Network = c.network()
 	snap.Routing = c.slow.routing.clone()
 	return snap
@@ -305,6 +307,7 @@ func (c *Collector) refreshSlow() {
 		governor: nil,
 		routing:  readRouting(c.fsys),
 		drives:   discoverDrives(c.fsys),
+		board:    discoverBoard(c.fsys),
 	}
 	if data, err := source.ReadFile(c.fsys, dirCPUFreq+"/scaling_governor", limitSmall); err == nil {
 		c.slow.governor = nonEmpty(source.Clean(string(data), 32))
@@ -370,6 +373,7 @@ func discoverSensors(fsys fs.FS) []sensorRef {
 		})
 		seen[normaliseSensorName(name)] = true
 	}
+	nvme := nvmeByHwmon(fsys)
 	for _, dir := range numbered(fsys, dirHwmon, "hwmon") {
 		base := dirHwmon + "/" + dir
 		name := cleanName(fsys, base+"/name", dir)
@@ -392,6 +396,12 @@ func discoverSensors(fsys fs.FS) []sensorRef {
 				display = label
 			} else if len(inputs) > 1 {
 				display = name + " " + n
+			}
+			if drive := nvme[dir]; drive != "" {
+				display = drive
+				if len(inputs) > 1 {
+					display += " " + n
+				}
 			}
 			out = append(out, sensorRef{
 				Temperature: Temperature{ID: dir + "_temp" + n, Name: display, Source: "hwmon"},

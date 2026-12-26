@@ -97,6 +97,7 @@ func apiHandler(cfg config) http.Handler {
 // request that is refused before the table is looked at.
 func apiRoutes(cfg config, a *authAPI) map[string]route {
 	al := &appListAPI{l: cfg.appList}
+	bo := &boardsAPI{b: cfg.boards}
 	u := &updateAPI{authAPI: *a, svc: cfg.updater}
 	sv := &servicesAPI{authAPI: *a, svc: cfg.services}
 	pw := &powerAPI{authAPI: *a, p: cfg.power}
@@ -203,6 +204,12 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		}},
 		"/api/v1/apps/check": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: al.check},
+		}},
+		"/api/v1/boards/check": {target: audit.TargetDevice, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: bo.check},
+		}},
+		"/api/v1/boards/upload": {target: audit.TargetDevice, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: bo.upload},
 		}},
 		"/api/v1/services": {target: audit.TargetServices, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: sv.list},
