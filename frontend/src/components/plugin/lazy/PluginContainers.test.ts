@@ -89,8 +89,10 @@ test('adds an app and follows it to its end', async () => {
   render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry, pollMs: 1 });
   await fireEvent.click(await screen.findByTestId('apps-add'));
   // Choose, set up, review: nothing is sent before the last button.
+  await fireEvent.input(screen.getByTestId('apps-search'), { target: { value: 'excali' } });
+  expect(screen.queryByTestId('apps-pick-adguard')).toBeNull();
+  await fireEvent.click(screen.getByTestId('apps-pick-excalidraw'));
   expect(screen.getByTestId('apps-about').textContent).toContain('Excalidraw');
-  await fireEvent.click(screen.getByTestId('apps-next'));
   await fireEvent.input(screen.getByTestId('apps-port'), { target: { value: '9000' } });
   expect((screen.getByTestId('apps-next') as HTMLButtonElement).disabled).toBe(true);
   await fireEvent.input(screen.getByTestId('apps-port'), { target: { value: '8080' } });
@@ -365,9 +367,9 @@ test('names a drive that cannot be read and does not offer it', async () => {
 });
 
 test('the wizard says where the data of an app goes', async () => {
-  for (const [place, name, folder] of [['', 'Systemkarte', '/srv/oarfish-apps/navidrome'], ['daten', 'Laufwerk daten', '/mnt/daten/oarfish-apps/navidrome']]) {
+  for (const [place, name, folder] of [['', 'Systemlaufwerk', '/srv/oarfish-apps/navidrome'], ['daten', 'Laufwerk daten', '/mnt/daten/oarfish-apps/navidrome']]) {
     const { unmount } = render(AddApp, { id: 'a', choices: ['navidrome'], port: 8080, place, busy: false, address: (p: number) => `http://x:${p}/`, onadd: () => {}, onclose: () => {} });
-    await fireEvent.click(screen.getByTestId('apps-next'));
+    await fireEvent.click(screen.getByTestId('apps-pick-navidrome'));
     expect(screen.getByTestId('apps-where').textContent).toContain(name);
     expect(screen.getByText(folder!)).toBeTruthy();
     await fireEvent.click(screen.getByTestId('apps-next'));

@@ -15,6 +15,7 @@
     ['qrcode-generator', 'MIT'],
     ['Go', 'BSD 3-Clause'],
     ['golang.org/x/crypto', 'BSD 3-Clause'],
+    ['Simple Icons', 'CC0 1.0'],
   ];
 
   let version = $state<string | null>(null);

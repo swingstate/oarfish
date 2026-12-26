@@ -538,6 +538,32 @@ export async function fetchContainers(id: string, fetchFn: typeof fetch = fetch)
   return { ok: true, value };
 }
 
+/** One image Podman keeps (ADR 0019 A19). */
+export interface ContainerImage {
+  id: string;
+  name?: string;
+  version?: string;
+  size_kib: number;
+  /** The containers made from it. */
+  used?: string[];
+  /** The version before an app's last update. */
+  kept?: boolean;
+}
+
+export async function fetchContainerImages(id: string, fetchFn: typeof fetch = fetch): Promise<Fetched<ContainerImage[]>> {
+  const r = await getJSON('/api/v1/plugins/containers?id=' + encodeURIComponent(id) + '&view=images', fetchFn, 60000);
+  if (!r.ok) return r;
+  const b = r.body;
+  return isObj(b) && Array.isArray(b.images) && b.images.every((i) => isObj(i) && typeof i.id === 'string' && typeof i.size_kib === 'number' && (i.used === undefined || Array.isArray(i.used)))
+    ? { ok: true, value: b.images as unknown as ContainerImage[] }
+    : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** Deletes an image nothing uses. */
+export function removeContainerImage(id: string, image: string, fetchFn: typeof fetch = fetch): Promise<Fetched<true>> {
+  return postContainers({ id, engine: 'podman', step: 'image_remove', image }, fetchFn);
+}
+
 /** Adds up the room the containers of Podman take; it can take some seconds. */
 export async function fetchContainerSizes(id: string, fetchFn: typeof fetch = fetch): Promise<Fetched<ContainerSize[]>> {
   const r = await getJSON('/api/v1/plugins/containers?id=' + encodeURIComponent(id) + '&view=sizes', fetchFn, 60000);

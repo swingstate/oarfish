@@ -19,12 +19,13 @@ import (
 //
 //	GET  /api/v1/plugins/containers?id=   the engines that are there, and their containers
 //	GET  /api/v1/plugins/containers?id=&view=sizes   the room Podman's containers take (A16)
+//	GET  /api/v1/plugins/containers?id=&view=images  the images Podman keeps (A18)
 //	POST /api/v1/plugins/containers {id, engine, step, container, preflight, template, port, place, email, password}
 //
 // step is start, stop or restart, or use: the confirmed use of a Docker that
 // was there before Oarfish, or deploy: a new app from a template, answered
 // with the operation GET /api/v1/plugins/operation follows, or remove: an app
-// Oarfish set up, or update: the version of the app list for such an app, followed
+// Oarfish set up, or image_remove: an image nothing uses, or update: the version of the app list for such an app, followed
 // like deploy, or place: where the data of new apps goes. The core asks, the broker decides again. Every POST
 // needs the administration mode and is audited. The plugin takes no part.
 
@@ -34,6 +35,8 @@ const containersTimeout = 60 * time.Second
 type Containers interface {
 	Containers(ctx context.Context, engine, cid string) (brokerclient.ContainerList, brokerclient.Code)
 	ContainerSizes(ctx context.Context, cid string) ([]brokerclient.ContainerSize, brokerclient.Code)
+	ContainerImages(ctx context.Context, cid string) ([]brokerclient.ContainerImage, brokerclient.Code)
+	ContainerImageRemove(ctx context.Context, id, grant, cid string) brokerclient.Code
 	ContainerStep(ctx context.Context, engine, step, id, grant, cid string) brokerclient.Code
 	ContainerUse(ctx context.Context, preflight, grant, cid string) brokerclient.Code
 	ContainerDeploy(ctx context.Context, choice brokerclient.Deploy, grant, cid string) brokerclient.Code
@@ -103,7 +106,7 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 	if !ok {
 		return
 	}
-	if q.Has("view") && q.Get("view") != "sizes" {
+	if q.Has("view") && q.Get("view") != "sizes" && q.Get("view") != "images" {
 		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
 		return
 	}
@@ -113,6 +116,15 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), containersTimeout)
 	defer cancel()
+	if q.Get("view") == "images" {
+		images, code := src.ContainerImages(ctx, correlationID(r))
+		if code != brokerclient.CodeSuccess {
+			writeError(w, r, http.StatusConflict, apiError{Code: string(code), Message: "The images could not be read.", Recovery: "Reload the page later."})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"schema_version": PluginsSchemaVersion, "images": images})
+		return
+	}
 	if q.Has("view") {
 		sizes, code := src.ContainerSizes(ctx, correlationID(r))
 		if code != brokerclient.CodeSuccess {
@@ -164,13 +176,14 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 var containerActions = map[string]audit.Action{"start": audit.ContainerStarted, "stop": audit.ContainerStopped, "restart": audit.ContainerRestarted,
 	"use": audit.HostUseConfirmed, "deploy": audit.ContainerDeployed, "remove": audit.ContainerRemoved, "update": audit.ContainerUpdated,
 	"update_back": audit.ContainerUpdateUndone, "update_forget": audit.ContainerPreviousDeleted,
-	"place": audit.ContainerPlaceSet, "limits": audit.ContainerLimitsSet}
+	"place": audit.ContainerPlaceSet, "limits": audit.ContainerLimitsSet, "image_remove": audit.ContainerImageRemoved}
 
 func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 	var body struct {
 		ID        string `json:"id"`
 		Engine    string `json:"engine"`
 		Container string `json:"container"`
+		Image     string `json:"image"`
 		Step      string `json:"step"`
 		Preflight string `json:"preflight"`
 		Template  string `json:"template"`
@@ -210,7 +223,13 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	if !placing {
 		valid = valid && body.Place == ""
 	}
+	imaging := body.Step == "image_remove"
+	if !imaging {
+		valid = valid && body.Image == ""
+	}
 	switch {
+	case imaging:
+		valid = valid && body.Engine == host.RefPodman && body.Container == "" && body.Preflight == "" && brokerclient.ValidContainerID(body.Image)
 	case use:
 		valid = valid && body.Engine == host.RefDocker && body.Container == "" && isPreflight(body.Preflight)
 	case deploy:
@@ -250,7 +269,7 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		a.cfg.audit.Record(e)
 	}
 	needed := "container.control"
-	if deploy || placing || limiting || body.Step == "remove" || updating {
+	if deploy || placing || limiting || imaging || body.Step == "remove" || updating {
 		needed = "container.deploy"
 	}
 	grant, open := a.cfg.admin.Grant(s)
@@ -321,6 +340,8 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 			writeJSON(w, http.StatusOK, packageResponse{SchemaVersion: PluginsSchemaVersion, Code: string(code), Operation: cid})
 			return
 		}
+	case imaging:
+		code = src.ContainerImageRemove(ctx, body.Image, grant, cid)
 	case body.Step == "remove":
 		code = src.ContainerRemove(ctx, body.Container, grant, cid)
 	default:
