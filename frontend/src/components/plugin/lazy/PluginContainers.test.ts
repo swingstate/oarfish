@@ -324,9 +324,16 @@ test('marks an app that was tested on this hardware', async () => {
   });
   render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
   await screen.findByText('Navidrome');
+  // The list stays free of the mark; the details of an app carry it.
+  for (const r of screen.getAllByTestId('cnt-row')) expect(r.textContent).not.toContain('Verified');
   // Not for another version than the tested one, and not without a mark.
-  expect(screen.getAllByTestId('apps-verified')).toHaveLength(1);
-  expect(screen.getAllByTestId('cnt-row')[0]!.textContent).toContain('Verified');
+  for (const [i, marked] of [true, false, false].entries()) {
+    await fireEvent.click(screen.getAllByTestId('apps-details')[i]!);
+    const said = (await screen.findByTestId('apps-tested')).textContent;
+    expect(said?.includes('Verified')).toBe(marked);
+    expect(said?.includes('Raspberry Pi Zero 2 W')).toBe(marked);
+    await fireEvent.click(screen.getByTestId('apps-details-close'));
+  }
 });
 
 test('a step waits for the list that is being read', async () => {
