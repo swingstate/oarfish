@@ -1,6 +1,9 @@
 package backup
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"slices"
+)
 
 // The content of the three sections (ADR 0022, B-2), each at schema 1. The
 // files of the service are carried as it holds them and are read on restore
@@ -34,4 +37,24 @@ type Share struct {
 	Share    string `json:"share"`
 	User     string `json:"user,omitempty"`
 	Password string `json:"password,omitempty"`
+}
+
+// AllSections are the sections a backup can hold, in their order.
+var AllSections = []string{SectionAccount, SectionSettings, SectionShares}
+
+// ValidSelection says whether names is a choice of sections: at least one,
+// each known and each once. No names stand for all of them.
+func ValidSelection(names []string) bool {
+	if names == nil {
+		return true
+	}
+	if len(names) == 0 {
+		return false
+	}
+	for i, n := range names {
+		if !slices.Contains(AllSections, n) || slices.Contains(names[:i], n) {
+			return false
+		}
+	}
+	return true
 }

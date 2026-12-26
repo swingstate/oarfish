@@ -28,8 +28,12 @@ async function post(path: string, body: unknown, fetchFn: typeof fetch): Promise
   }
 }
 
-export async function createBackup(password: string, fetchFn: typeof fetch = fetch): Promise<BackupResult> {
-  const r = await post('/api/v1/backup', { password }, fetchFn);
+/** The parts a backup can hold in this release. */
+export const BACKUP_PARTS = ['account', 'settings', 'shares'] as const;
+export type BackupPart = (typeof BACKUP_PARTS)[number];
+
+export async function createBackup(password: string, sections: readonly BackupPart[], fetchFn: typeof fetch = fetch): Promise<BackupResult> {
+  const r = await post('/api/v1/backup', { password, sections }, fetchFn);
   return r.ok ? { ok: true, file: await r.response.blob() } : r;
 }
 

@@ -63,7 +63,7 @@ func TestCreate(t *testing.T) {
 			},
 			MainPID: func(string) (int, error) { return 7, nil },
 			Peer:    func(net.Conn) (int, int, error) { return 0, peerPID, nil }})
-		return s.Create(context.Background(), password, "grant", "0123456789abcdef")
+		return s.Create(context.Background(), password, []string{"account"}, "grant", "0123456789abcdef")
 	}
 	const password = "korrekt-pferd-batterie"
 	w := &worker{code: brokerclient.CodeAccepted, answer: ok}
@@ -71,7 +71,7 @@ func TestCreate(t *testing.T) {
 	if code != brokerclient.CodeSuccess || string(got) != file {
 		t.Fatalf("%q %q", code, got)
 	}
-	if in := <-w.got; !strings.Contains(in, `"account":{"account":{"username":"a"},"profile":{"display_name":"A"`) || !strings.Contains(in, `"lan":"off"`) {
+	if in := <-w.got; !strings.Contains(in, `"account":{"account":{"username":"a"},"profile":{"display_name":"A"`) || !strings.Contains(in, `"lan":"off"`) || !strings.Contains(in, `"sections":["account"]`) {
 		t.Errorf("input %s", in)
 	}
 	for name, c := range map[string]struct {

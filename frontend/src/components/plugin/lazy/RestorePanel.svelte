@@ -3,43 +3,74 @@
   import { backupErrorText, fileToBase64, inspectBackup, MAX_RESTORE_BYTES, restoreBackup, type BackupPreview, type RestoreReport } from '../../../lib/backup';
   import { formatDateTime } from '../../../lib/format';
   import { fmt, has, msg, t } from '../../../lib/i18n';
+  import Card from '../../Card.svelte';
   import FormField from '../../FormField.svelte';
   import FormMessage from '../../FormMessage.svelte';
+  import Icon from '../../Icon.svelte';
+  import PartList, { type Part } from './PartList.svelte';
 
-  // The restore (ADR 0022, B-6): file and password, what is in it, what to
-  // take, and the report. The passwords are dropped after the restore.
-  let files = $state<FileList | undefined>();
+  // The restore in three steps (ADR 0022, B-6): file and password, what to
+  // take, the report. The passwords are dropped after the restore.
+  let chosenFile = $state<File | null>(null);
   let password = $state('');
   let file = '';
   let preview = $state<BackupPreview | null>(null);
   let report = $state<RestoreReport | null>(null);
-  let takeAccount = $state(true);
-  let takeSettings = $state(true);
-  let takeShares = $state(true);
+  let chosen = $state<Record<string, boolean>>({});
   let loginPassword = $state('');
   let currentPassword = $state('');
   let busy = $state(false);
+  let over = $state(false);
   let error = $state<string | null>(null);
+  let picker = $state<HTMLInputElement>();
 
-  function forget(): void {
+  const step = $derived(report ? 2 : preview ? 1 : 0);
+  const steps = $derived([t.restoreStepFile, t.restoreStepChoose, t.restoreStepDone]);
+  const sub = $derived(preview ? fmt('restoreSummary', { hardware: preview.hardware, date: formatDateTime(preview.created) ?? '' }) : t.restoreSub);
+  const parts = $derived.by<Part[]>(() => {
+    if (!preview) return [];
+    const list: Part[] = [];
+    if (preview.account) list.push({ id: 'account', icon: 'user', title: t.backupPartAccount, text: preview.account.username });
+    if (preview.settings) list.push({ id: 'settings', icon: 'settings', title: t.restoreSettings, text: t.backupPartSettingsText });
+    if (preview.shares.length > 0) {
+      const text = fmt('restoreShareCount', { count: preview.shares.length, there: preview.shares.filter((s) => s.exists).length });
+      list.push({ id: 'shares', icon: 'network', title: t.restoreShares, text });
+    }
+    return list;
+  });
+  const takes = (id: string) => parts.some((p) => p.id === id) && chosen[id] === true;
+  const ready = $derived(parts.some((p) => chosen[p.id]) && (!takes('account') || (loginPassword !== '' && currentPassword !== '')));
+
+  function start(): void {
     preview = null;
     report = null;
     error = null;
     file = '';
+    loginPassword = currentPassword = '';
+  }
+
+  function pick(list: FileList | null | undefined): void {
+    start();
+    chosenFile = list?.[0] ?? null;
+  }
+
+  function dropped(event: DragEvent): void {
+    event.preventDefault();
+    over = false;
+    if (!busy) pick(event.dataTransfer?.files);
   }
 
   async function check(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    forget();
-    const chosen = files?.[0];
-    if (!chosen || !password) return;
-    if (chosen.size > MAX_RESTORE_BYTES) {
+    start();
+    if (!chosenFile || !password) return;
+    if (chosenFile.size > MAX_RESTORE_BYTES) {
       error = backupErrorText('not_a_backup');
       return;
     }
     if (!(await ensureAdmin())) return;
     busy = true;
-    file = await fileToBase64(chosen);
+    file = await fileToBase64(chosenFile);
     const r = await inspectBackup(password, file);
     busy = false;
     if (!r.ok) {
@@ -47,25 +78,23 @@
       return;
     }
     preview = r.value;
-    takeAccount = !!r.value.account;
-    takeSettings = !!r.value.settings;
-    takeShares = r.value.shares.length > 0;
+    chosen = { account: !!r.value.account, settings: !!r.value.settings, shares: r.value.shares.length > 0 };
   }
 
   async function restore(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     error = null;
-    if (takeAccount && (!loginPassword || !currentPassword)) return;
-    if (!(await ensureAdmin())) return;
+    if (!ready || !(await ensureAdmin())) return;
     busy = true;
+    const account = takes('account');
     const r = await restoreBackup({
       password,
       file,
-      account: takeAccount,
-      settings: takeSettings,
-      shares: takeShares,
-      login_password: takeAccount ? loginPassword : '',
-      current_password: takeAccount ? currentPassword : '',
+      account,
+      settings: takes('settings'),
+      shares: takes('shares'),
+      login_password: account ? loginPassword : '',
+      current_password: account ? currentPassword : '',
     });
     busy = false;
     if (!r.ok) {
@@ -74,6 +103,7 @@
     }
     preview = null;
     password = loginPassword = currentPassword = file = '';
+    chosenFile = null;
     report = r.value;
   }
 
@@ -85,65 +115,174 @@
   }
 </script>
 
-<h2>{t.restoreHeading}</h2>
-<form onsubmit={check} novalidate>
-  <label for="restore-file">{t.restoreFile}</label>
-  <input id="restore-file" type="file" accept=".oarfish-backup" disabled={busy} bind:files onchange={forget} />
-  <FormField id="restore-password" label={t.restorePassword} type="password" autocomplete="off" disabled={busy} bind:value={password} />
-  <button type="submit" disabled={busy || !files?.length || !password}>{t.restoreCheck}</button>
-</form>
+<Card id="backup-restore" title={t.restoreHeading} {sub} icon="upload">
+  <div class="flow">
+    <ol class="steps" aria-label={t.restoreSteps}>
+      {#each steps as name, i (name)}
+        <li aria-current={i === step ? 'step' : undefined}><span class="number">{i + 1}</span>{name}</li>
+      {/each}
+    </ol>
 
-{#if preview}
-  <form onsubmit={restore} novalidate>
-    <p>{fmt('restoreFrom', { hardware: preview.hardware, date: formatDateTime(preview.created) ?? '', release: preview.release })}</p>
-    {#if preview.account}
-      <label><input type="checkbox" bind:checked={takeAccount} disabled={busy} /> {fmt('restoreAccount', { name: preview.account.username })}</label>
-      {#if takeAccount}
-        <FormField id="restore-login" label={t.restoreLoginPassword} type="password" autocomplete="off" disabled={busy} bind:value={loginPassword} />
-        <FormField id="restore-current" label={t.restoreCurrentPassword} type="password" autocomplete="current-password" disabled={busy} bind:value={currentPassword} />
-      {/if}
-    {/if}
-    {#if preview.settings}
-      <label><input type="checkbox" bind:checked={takeSettings} disabled={busy} /> {t.restoreSettings}</label>
-      {#if preview.settings.lan || preview.settings.tailnet}<p>{t.restoreNetworkHint}</p>{/if}
-    {/if}
-    {#if preview.shares.length > 0}
-      <label><input type="checkbox" bind:checked={takeShares} disabled={busy} /> {t.restoreShares}</label>
-      <ul>
-        {#each preview.shares as s (s.name)}
-          <li>{s.name} ({s.host}, {s.share}){#if s.exists}: {t.restoreShareExists}{/if}</li>
+    {#if report}
+      <ul class="report" data-testid="restore-report">
+        {#if report.account !== 'skipped'}<li>{t.backupPartAccount}: {part(report.account)}</li>{/if}
+        {#if report.settings !== 'skipped'}<li>{t.restoreSettings}: {part(report.settings)}</li>{/if}
+        {#each report.shares as s (s.name)}
+          <li>{s.name}: {shareResult(s.result)}</li>
         {/each}
       </ul>
+      {#if report.sign_in_again}<FormMessage tone="success">{t.restoreSignIn}</FormMessage>{/if}
+      <div class="actions">
+        {#if report.sign_in_again}
+          <button type="button" class="primary" onclick={() => location.reload()}>{t.restoreSignInButton}</button>
+        {:else}
+          <button type="button" class="primary" onclick={start}>{t.restoreAgain}</button>
+        {/if}
+      </div>
+    {:else if preview}
+      <form onsubmit={restore} novalidate>
+        <PartList label={t.restoreWhat} {parts} bind:chosen disabled={busy} />
+        {#if takes('account')}
+          <div class="two">
+            <FormField id="restore-login" label={t.restoreLoginPassword} type="password" autocomplete="off" disabled={busy} bind:value={loginPassword} />
+            <FormField id="restore-current" label={t.restoreCurrentPassword} type="password" autocomplete="current-password" disabled={busy} bind:value={currentPassword} />
+          </div>
+          <p class="hint">{t.restoreThenSignIn}</p>
+        {/if}
+        {#if takes('settings') && (preview.settings?.lan || preview.settings?.tailnet)}<p class="hint">{t.restoreNetworkHint}</p>{/if}
+        {#if error}<FormMessage tone="critical">{error}</FormMessage>{/if}
+        <div class="actions">
+          <button type="button" disabled={busy} onclick={start}>{t.restoreCancel}</button>
+          <button type="submit" class="primary" disabled={busy || !ready}>{busy ? t.restoreBusy : t.restoreStart}</button>
+        </div>
+      </form>
+    {:else}
+      <form onsubmit={check} novalidate>
+        <!-- The button is the way in for the keyboard; dropping is in addition. -->
+        <div
+          class="drop"
+          class:over
+          role="group"
+          aria-label={t.restoreFile}
+          ondragover={(e) => {
+            e.preventDefault();
+            over = true;
+          }}
+          ondragleave={() => (over = false)}
+          ondrop={dropped}
+        >
+          <Icon name="file" />
+          <span>{chosenFile ? chosenFile.name : t.restoreDrop}</span>
+          <input type="file" accept=".oarfish-backup" hidden bind:this={picker} onchange={(e) => pick(e.currentTarget.files)} data-testid="restore-file" />
+          <button type="button" disabled={busy} onclick={() => picker?.click()}>{t.restoreChoose}</button>
+        </div>
+        <FormField id="restore-password" label={t.restorePassword} type="password" autocomplete="off" disabled={busy} bind:value={password} />
+        {#if error}<FormMessage tone="critical">{error}</FormMessage>{/if}
+        <div class="actions">
+          <button type="submit" class="primary" disabled={busy || !chosenFile || !password}>{t.restoreCheck}</button>
+        </div>
+      </form>
     {/if}
-    <p>{t.backupNoApps}</p>
-    <button type="submit" disabled={busy || !(takeAccount || takeSettings || takeShares) || (takeAccount && (!loginPassword || !currentPassword))}>
-      {busy ? t.restoreBusy : t.restoreStart}
-    </button>
-  </form>
-{/if}
-
-{#if error}<FormMessage tone="critical">{error}</FormMessage>{/if}
-
-{#if report}
-  <ul data-testid="restore-report">
-    {#if report.settings !== 'skipped'}<li>{t.restoreSettings}: {part(report.settings)}</li>{/if}
-    {#if report.account !== 'skipped'}<li>{t.restoreAccountName}: {part(report.account)}</li>{/if}
-    {#each report.shares as s (s.name)}
-      <li>{s.name}: {shareResult(s.result)}</li>
-    {/each}
-  </ul>
-  <p>{t.backupNoApps}</p>
-  {#if report.sign_in_again}
-    <FormMessage tone="success">{t.restoreSignIn}</FormMessage>
-    <button type="button" onclick={() => location.reload()}>{t.restoreSignInButton}</button>
-  {/if}
-{/if}
+  </div>
+</Card>
 
 <style>
+  .flow,
   form {
-    display: grid;
-    grid-template-columns: minmax(0, 24rem);
+    display: flex;
+    flex: 1;
+    flex-direction: column;
     gap: var(--space-3);
-    justify-items: start;
+  }
+
+  .steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .steps li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .number {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.35rem;
+    height: 1.35rem;
+    font-weight: var(--weight-bold);
+    background: var(--color-surface-muted);
+    border-radius: var(--radius-full);
+  }
+
+  li[aria-current='step'] {
+    color: var(--color-text);
+    font-weight: var(--weight-bold);
+  }
+
+  li[aria-current='step'] .number {
+    color: var(--color-accent-fg);
+    background: var(--color-accent);
+  }
+
+  .drop {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: 8rem;
+    padding: var(--space-4);
+    font-size: var(--text-sm);
+    text-align: center;
+    overflow-wrap: anywhere;
+    color: var(--color-text-secondary);
+    border: 2px dashed var(--color-border-strong);
+    border-radius: var(--radius-md);
+  }
+
+  .drop.over {
+    background: var(--color-accent-subtle-bg);
+  }
+
+  .two {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: var(--space-2);
+  }
+
+  .hint {
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .report {
+    display: grid;
+    gap: var(--space-2);
+    padding: 0;
+    list-style: none;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    margin-top: auto;
+  }
+
+  @media (forced-colors: active) {
+    li[aria-current='step'] {
+      text-decoration: underline;
+    }
   }
 </style>

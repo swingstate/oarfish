@@ -42,6 +42,9 @@ type backupInput struct {
 	// Account and Settings are the files of the service, as it holds them.
 	Account  json.RawMessage `json:"account"`
 	Settings json.RawMessage `json:"settings"`
+	// Sections are the parts the person chose; absent means all. A part that
+	// was not chosen is not read and not written.
+	Sections []string `json:"sections"`
 }
 
 // readShareSecrets reads the broker's list of shares and their credential
@@ -103,28 +106,37 @@ func backupCreate(dir string, stream io.ReadWriter, hardware string, now time.Ti
 	raw, err := io.ReadAll(io.LimitReader(stream, maxBackupInput+1))
 	defer clear(raw)
 	var in backupInput
-	if err != nil || len(raw) > maxBackupInput || json.Unmarshal(raw, &in) != nil || len(in.Account) == 0 || len(in.Settings) == 0 {
+	if err != nil || len(raw) > maxBackupInput || json.Unmarshal(raw, &in) != nil || len(in.Account) == 0 || len(in.Settings) == 0 || !backup.ValidSelection(in.Sections) {
 		answer(backupBadRequest, nil)
 		return
 	}
-	shares, err := readShareSecrets(dir)
-	if err != nil {
-		answer(backupFailed, nil)
-		return
+	chosen := in.Sections
+	if chosen == nil {
+		chosen = backup.AllSections
 	}
-	sharesData, err := json.Marshal(shares)
-	if err != nil {
-		answer(backupFailed, nil)
-		return
+	sections := map[string]backup.Section{}
+	var sharesData []byte
+	defer func() { clear(sharesData) }()
+	for _, name := range chosen {
+		switch name {
+		case backup.SectionAccount:
+			sections[name] = backup.Section{Schema: 1, Data: in.Account}
+		case backup.SectionSettings:
+			sections[name] = backup.Section{Schema: 1, Data: in.Settings}
+		case backup.SectionShares:
+			shares, err := readShareSecrets(dir)
+			if err == nil {
+				sharesData, err = json.Marshal(shares)
+			}
+			if err != nil {
+				answer(backupFailed, nil)
+				return
+			}
+			sections[name] = backup.Section{Schema: 1, Data: sharesData}
+		}
 	}
-	defer clear(sharesData)
 	file, err := backup.Seal(backup.Document{
-		Created: now.UTC(), Hardware: hardware, Release: in.Release,
-		Sections: map[string]backup.Section{
-			backup.SectionAccount:  {Schema: 1, Data: in.Account},
-			backup.SectionSettings: {Schema: 1, Data: in.Settings},
-			backup.SectionShares:   {Schema: 1, Data: sharesData},
-		},
+		Created: now.UTC(), Hardware: hardware, Release: in.Release, Sections: sections,
 	}, in.Password, cost)
 	switch {
 	case errors.Is(err, backup.ErrWeakPassword):
