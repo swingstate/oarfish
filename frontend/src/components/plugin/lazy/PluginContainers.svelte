@@ -15,7 +15,7 @@
   import RegistryCard from './RegistryCard.svelte';
   import { checkAppList, type AppListResult } from '../../../lib/appList';
   import { adminIsOpen } from '../../../lib/adminState.svelte';
-  import { appName as called, appTemplate, appTemplates, knownTemplate, type TemplateId } from '../../../lib/appTemplates';
+  import { appName as called, appTemplate, appTemplates, knownTemplate, placeText, type TemplateId } from '../../../lib/appTemplates';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, has, t } from '../../../lib/i18n';
   import { createOwn, type OwnPlan } from '../../../lib/ownContainer';
@@ -512,7 +512,7 @@
   {#if engines.length > 0 && tab === 'settings' && list?.deploy && list.limits}
     <AppLimits
       limits={list.limits}
-      place={typeof list.place === 'string' ? list.place || t.appsPlaceSystem : null}
+      place={typeof list.place === 'string' ? placeText(list.place) : null}
       {busy}
       onsave={(l) => void saveLimits(l)}
       onplace={() => (changing = true)}
@@ -588,7 +588,7 @@
     id="apps-add-{plugin.id}"
     choices={missing}
     port={freePort}
-    place={list?.place || t.appsPlaceSystem}
+    place={list?.place ?? ''}
     {busy}
     address={appAddress}
     verified={list?.verified}
@@ -601,7 +601,6 @@
     id="apps-own-{plugin.id}"
     port={freePort}
     place={list?.place ?? ''}
-    placeName={list?.place || t.appsPlaceSystem}
     {busy}
     address={appAddress}
     errorText={ownError}

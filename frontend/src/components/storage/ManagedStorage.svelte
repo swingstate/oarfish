@@ -187,6 +187,8 @@
   const membersIn = (some: DriveArray[]) => some.reduce((n, a) => n + membersOf(a).length, 0);
   const offCount = $derived(membersIn(stopped) + off.length);
   const hasOff = $derived(stopped.length > 0 || off.length > 0);
+  // With the system drive alone there is nothing to use, prepare or join.
+  const alone = $derived(list.drives.length === system.length && arrays.length === 0 && list.more === 0);
   const healthOf = (d: Drive) => health?.find((h) => h.name === d.name);
 
   // What can hold data: the mounted file systems. The two drives of a RAID 1 count once.
@@ -301,25 +303,27 @@
       </Card>
     </div>
     <div class="cols" class:one={!hasOff}>
-      <Card id="active" title={t.drvActive} {stale} data-testid="active">
-        {#snippet aside()}{@render count(membersIn(started) + singles.length)}{/snippet}
-        {#each started as a (a.name)}{@render groupOf(a)}{/each}
-        {#if singles.length > 0}
-          {#if started.length > 0}<p class="sub">{t.drvSingles}</p>{/if}
-          <ul>{#each singles as d (d.name)}{@render rowOf(d)}{/each}</ul>
-        {:else if started.length === 0}
-          <p class="sub">{t.drvActiveNone}</p>
-        {/if}
-      </Card>
-      <Card id="free" title={t.drvFree} data-testid="free">
-        {#snippet aside()}{@render count(free.length)}{@render newArray()}{/snippet}
-        {#if free.length > 0}
-          <ul>{#each free as d (d.name)}{@render rowOf(d)}{/each}</ul>
-        {:else}
-          <p class="sub">{t.drvFreeNone}</p>
-        {/if}
-        {#if free.length >= 2 && list.raid === 'unsupported'}<p class="sub" data-testid="no-raid">{t.drvRaidUnsupported}</p>{/if}
-      </Card>
+      {#if !alone}
+        <Card id="active" title={t.drvActive} {stale} data-testid="active">
+          {#snippet aside()}{@render count(membersIn(started) + singles.length)}{/snippet}
+          {#each started as a (a.name)}{@render groupOf(a)}{/each}
+          {#if singles.length > 0}
+            {#if started.length > 0}<p class="sub">{t.drvSingles}</p>{/if}
+            <ul>{#each singles as d (d.name)}{@render rowOf(d)}{/each}</ul>
+          {:else if started.length === 0}
+            <p class="sub">{t.drvActiveNone}</p>
+          {/if}
+        </Card>
+        <Card id="free" title={t.drvFree} data-testid="free">
+          {#snippet aside()}{@render count(free.length)}{@render newArray()}{/snippet}
+          {#if free.length > 0}
+            <ul>{#each free as d (d.name)}{@render rowOf(d)}{/each}</ul>
+          {:else}
+            <p class="sub">{t.drvFreeNone}</p>
+          {/if}
+          {#if free.length >= 2 && list.raid === 'unsupported'}<p class="sub" data-testid="no-raid">{t.drvRaidUnsupported}</p>{/if}
+        </Card>
+      {/if}
       <Card id="system" title={t.drvSystem} {stale} data-testid="system">
         {#snippet aside()}{@render count(system.length)}{/snippet}
         <ul>{#each system as d (d.name)}{@render rowOf(d)}{/each}</ul>

@@ -5,6 +5,7 @@ import { adoptAdmin } from '../../../lib/adminState.svelte';
 import AppPlace from './AppPlace.svelte';
 import { unreadableMounts } from '../../../lib/driveFaults';
 import { fetchOverview } from '../../../lib/drives';
+import AddApp from './AddApp.svelte';
 import PluginContainers from './PluginContainers.svelte';
 import { forgetPlugins, type PluginEntry } from '../../../lib/plugins.svelte';
 
@@ -95,6 +96,7 @@ test('adds an app and follows it to its end', async () => {
   await fireEvent.input(screen.getByTestId('apps-port'), { target: { value: '8080' } });
   await fireEvent.click(screen.getByTestId('apps-next'));
   const review = screen.getByTestId('apps-review').textContent;
+  expect(screen.getByTestId('apps-where').textContent).toContain('Speichert nichts');
   for (const part of [':8080/', 'excalidraw/excalidraw', 'Docker Hub (docker.io)', '128 MiB']) expect(review).toContain(part);
   // The mode is open: no hint that it is needed.
   expect(screen.queryByTestId('apps-needs-admin')).toBeNull();
@@ -349,4 +351,16 @@ test('names a drive that cannot be read and does not offer it', async () => {
   expect(drive.closest('label')!.textContent).toContain('nicht lesbar');
   await fireEvent.click(screen.getByTestId('apps-place-save'));
   expect(chosen).toHaveBeenCalledWith('');
+});
+
+test('the wizard says where the data of an app goes', async () => {
+  for (const [place, name, folder] of [['', 'Systemkarte', '/srv/oarfish-apps/navidrome'], ['daten', 'Laufwerk daten', '/mnt/daten/oarfish-apps/navidrome']]) {
+    const { unmount } = render(AddApp, { id: 'a', choices: ['navidrome'], port: 8080, place, busy: false, address: (p: number) => `http://x:${p}/`, onadd: () => {}, onclose: () => {} });
+    await fireEvent.click(screen.getByTestId('apps-next'));
+    expect(screen.getByTestId('apps-where').textContent).toContain(name);
+    expect(screen.getByText(folder!)).toBeTruthy();
+    await fireEvent.click(screen.getByTestId('apps-next'));
+    expect(screen.getByTestId('apps-review').textContent).toContain(name);
+    unmount();
+  }
 });

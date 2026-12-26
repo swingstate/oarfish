@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { adminIsOpen } from '../../../lib/adminState.svelte';
-  import { appTemplate, imageSource, type TemplateId } from '../../../lib/appTemplates';
+  import { appFolder, appTemplate, imageSource, placeText, type TemplateId } from '../../../lib/appTemplates';
   import { fmt, t } from '../../../lib/i18n';
   import { testedText } from '../../../lib/appTested';
   import type { VerifiedApps } from '../../../lib/plugins.svelte';
@@ -20,7 +20,7 @@
     choices: TemplateId[];
     /** The first free port. */
     port: number;
-    /** The place for app data in words. */
+    /** The place for app data: "" is the system card. */
     place: string;
     busy: boolean;
     /** Which apps were tested on this hardware. */
@@ -52,12 +52,21 @@
   const accountValid = $derived(!account || (/^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,185}$/.test(account.email) && /^[!-~]{12,72}$/.test(account.password)));
   const ready = $derived(step === 0 || (portValid && accountValid));
 
+  // Where the data goes stands in the set-up step and once more before the end.
+  const where = $derived<KeyValueItem[]>(
+    app.data
+      ? [
+          { label: t.appsPlace, value: placeText(place), testid: 'apps-where' },
+          { label: t.appsFolder, value: appFolder(place, chosen), mono: true },
+        ]
+      : [{ label: t.appsPlace, value: t.appsDataNone, testid: 'apps-where' }],
+  );
   const setup = $derived<KeyValueItem[]>([
     { label: t.appsApp, value: app.name },
     { label: t.appsAddress, value: address(typedPort ?? port), mono: true },
     ...(app.ports ? [{ label: t.appsMorePorts, value: app.ports.join(', '), mono: true }] : []),
     ...(account ? [{ label: t.appsEmail, value: account.email }] : []),
-    { label: t.appsData, value: app.data ? place : t.appsDataNone },
+    ...where,
     { label: t.appsMemory, value: fmt('appsMemoryMost', { n: app.memoryMiB }) },
   ]);
   const images = $derived<KeyValueItem[]>(
@@ -115,6 +124,8 @@
           <FormField id="apps-email" label={t.appsEmail} help={t.appsEmailHelp} autocomplete="off" bind:value={email} />
           <FormField id="apps-password" type="password" label={t.appsPassword} help={t.appsPasswordRule} autocomplete="new-password" bind:value={password} />
         {/if}
+        <KeyValueList lined items={where} />
+        {#if app.data}<p class="help">{t.appsPlaceWhere}</p>{/if}
       {:else}
         <div data-testid="apps-review">
           <KeyValueList lined items={setup} />

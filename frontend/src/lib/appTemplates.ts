@@ -1,6 +1,8 @@
 // What the page Apps says about the apps it can add. The images, the limits and
 // the ports are those of the app list (release/apps/apps.json) and, for a second
 // container, the worker's (deploy.go); appTemplates.test.ts keeps this copy equal.
+import { fmt, t } from './i18n';
+
 export interface AppTemplate {
   name: string;
   /** The key of its sentence in the texts. */
@@ -46,3 +48,9 @@ export function imageSource(image: string): string {
   const host = image.slice(0, image.indexOf('/'));
   return registries[host] ? `${registries[host]} (${host})` : host;
 }
+
+/** The place for app data in words; "" is the system card. */
+export const placeText = (place: string): string => (place ? fmt('appsPlaceNamed', { name: place }) : t.appsPlaceSystem);
+
+/** The folder of an app at that place, as the root side makes it. */
+export const appFolder = (place: string, app: string): string => `${place ? '/mnt/' + place : '/srv'}/oarfish-apps/${app}`;

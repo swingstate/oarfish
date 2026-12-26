@@ -627,7 +627,7 @@ Tests: `pages/Device.test.ts`.
 - **Tabs** "Übersicht" and "Arrays" (`role="tablist"`, arrow keys), and "Neu laden", which also asks the drives for their health again.
 - **A failing drive** (`DriveAlert`, `lib/driveFaults.ts`, ADR 0018 A4): a box above the tabs with what is wrong, "Das ist zu tun" in numbered steps, "Laufwerk ersetzen" only when an array that still works misses one, and "Log anzeigen" with the kernel's lines and a copy button. Several problems give several boxes; the drives of an array are told of with it. A box can be folded to its title and closed to one line with "Anzeigen", which stays while the problem does; this is kept in the browser (`localStorage`, key `oarfish.driveAlerts`) for this one failure, and a later one is shown in full again.
 - **Four tiles:** Nutzbarer Platz (the sizes of the mounted file systems, so the drives of a RAID 1 count once and a drive without a mounted file system does not count, nor does the file system of an array that stopped), Belegt, Arrays, SMART ("Alle gesund", "1 auffällig", "Keine Werte").
-- **Cards:** "Aktive Laufwerke" (each running array with its members, then single mounted drives), "Verfügbar" (one button per drive: "Einhängen" when it has a file system, else "Formatieren"; "Neues Array" from two drives on, or "RAID-Unterstützung installieren"), "System & Boot" (lock, only "Details") and "Nicht verfügbar" (drives that cannot be used, and an array that does not run, without its use; only when there is one). From 64rem on they stand in two equal columns; with "Nicht verfügbar" all four are equally large, without it "System & Boot" takes the whole row. "Weitere Einhängepunkte" stands below, closed.
+- **Cards:** "Aktive Laufwerke" (each running array with its members, then single mounted drives), "Verfügbar" (one button per drive: "Einhängen" when it has a file system, else "Formatieren"; "Neues Array" from two drives on, or "RAID-Unterstützung installieren"), "System & Boot" (lock, only "Details") and "Nicht verfügbar" (drives that cannot be used, and an array that does not run, without its use; only when there is one). From 64rem on they stand in two equal columns; with "Nicht verfügbar" all four are equally large, without it "System & Boot" takes the whole row. While the system drive is the only one, "Aktive Laufwerke" and "Verfügbar" are left out. "Weitere Einhängepunkte" stands below, closed.
 - **Row** (`DriveRow`): kernel name, state as one word, one line with kind, size, content, temperature and SMART; at the right the bar with percent when mounted; the menu "…" (`RowMenu`: arrow keys, Escape). A mounted volume below `/mnt` links to Files.
 - **Tab "Arrays"** (ADR 0018 A3): one card for each array with its use, its members, "Letzte Prüfung" and its actions as buttons: "Einhängen" or "Aushängen", "Prüfen" or "Prüfung stoppen" (the progress stands beside the name), "Laufwerk ersetzen" while a drive is missing, "Neu formatieren" and "Array auflösen". The last two open a dialog with the tick "Daten löschen" or the warning.
 - **Dialogs** (`StorageDialog`, one form for all questions): a line that names the drive, the fields, at most one warning, two buttons. A drive that is not empty needs the tick "Daten löschen" before the button works. The administration mode is asked for when the button is pressed.
@@ -2346,7 +2346,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsEmailHelp` | Damit melden Sie sich in der App an. | You sign in to the app with it. |
 | `appsAddress` | Adresse | Address |
 | `appsMorePorts` | Weitere Ports | Further ports |
-| `appsData` | Daten | Data |
 | `appsDataNone` | Speichert nichts auf der Hardware | Stores nothing on the hardware |
 | `appsMemory` | Arbeitsspeicher | Memory |
 | `appsMemoryMost` | höchstens {n} MiB | {n} MiB at most |
@@ -2476,6 +2475,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsEngineName` | Engine | Engine |
 | `appsState` | Status | State |
 | `appsPlaceDead` | Laufwerk {name} ({size}), nicht lesbar | Drive {name} ({size}), not readable |
+| `appsFolder` | Ordner | Folder |
+| `appsPlaceNamed` | Laufwerk {name} | Drive {name} |
+| `appsPlaceWhere` | Der Speicherort lässt sich in den Einstellungen der Seite Apps ändern. | The place can be changed in the settings of the page Apps. |
+| `ownFolderWhere` | Neue Ordner liegen auf: {place} | New folders are on: {place} |
 | `appsPlaceLook` | Seite Speicher öffnen | Open the page Storage |
 | `appsFailedAdd` | {name} wurde nicht hinzugefügt. | {name} was not added. |
 | `appsFailedUpdate` | {name} wurde nicht aktualisiert. | {name} was not updated. |
