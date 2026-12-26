@@ -425,6 +425,17 @@ describe('Dashboard layout (VR1a)', () => {
     expect(screen.queryByTestId('device-network')).toBeNull();
   });
 
+  it('shows no alerts box without an alert, and shows it as soon as one arrives', async () => {
+    const es = await renderLive({ ...piMetrics, alerts: [] });
+    const box = screen.getByTestId('alerts-box');
+    expect(box.classList.contains('visually-hidden')).toBe(true);
+    expect(box.querySelector('[aria-live]')).not.toBeNull(); // there before the first alert, so that it is announced
+    es.send('alerts', { schema_version: 1, alerts: [criticalTemperatureAlert] });
+    await waitFor(() => expect(box.classList.contains('visually-hidden')).toBe(false));
+    es.send('alerts', { schema_version: 1, alerts: [] });
+    await waitFor(() => expect(box.classList.contains('visually-hidden')).toBe(true));
+  });
+
   it('counts the alerts in the heading of their card', async () => {
     await renderLive({ ...piMetrics, alerts: [criticalTemperatureAlert, relevantStorageAlert] });
     expect(titles()[0]).toBe(`${t.alertsHeading} (2)`);
