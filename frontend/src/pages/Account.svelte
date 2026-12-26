@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import Card from '../components/Card.svelte';
+  import Dialog from '../components/Dialog.svelte';
   import FormField from '../components/FormField.svelte';
   import FormMessage from '../components/FormMessage.svelte';
   import HardwareUserCard from '../components/HardwareUserCard.svelte';
@@ -69,6 +70,22 @@
     if (a.result !== 'success' && !a.action.endsWith('_failed')) text += ` (${t.accFailedMark})`;
     return text;
   }
+  let changing = $state(false);
+  let allActivity = $state(false);
+  const activityShown = 5;
+
+  function openPassword(): void {
+    done = false;
+    error = null;
+    changing = true;
+  }
+
+  function closePassword(): void {
+    if (busy) return;
+    clear();
+    changing = false;
+  }
+
   let current = $state('');
   let next = $state('');
   let repeat = $state('');
@@ -99,6 +116,7 @@
     if (result.ok) {
       error = null;
       done = true;
+      changing = false;
       return;
     }
     await fail(errorText(result.code, result.retryAfter));
@@ -117,6 +135,20 @@
     (e.field === 'password' ? nextInput : currentInput)?.focus();
   }
 </script>
+
+{#snippet startRow()}
+  {#if account && filesAvailable()}
+    <div class="acc-row">
+      <label class="acc-key" for="account-start">{t.accStartFolder}</label>
+      <span class="acc-value">{t.accStartFolderHelp}</span>
+      <span class="acc-actions">
+        <select id="account-start" value={folders.includes(account.start_folder) ? account.start_folder : ''} disabled={working} onchange={(e) => void apply(saveProfile({ start_folder: e.currentTarget.value }))}>
+          {#each folders as f (f)}<option value={f}>{folderName(f)}</option>{/each}
+        </select>
+      </span>
+    </div>
+  {/if}
+{/snippet}
 
 <div data-testid="account">
   <PageHeader title={t.accountTitle} />
@@ -141,15 +173,65 @@
     </section>
     {#if saveFailed}<div class="wide"><FormMessage tone="critical">{t.accSaveFailed}</FormMessage></div>{/if}
 
-    <div class="column">
-      <Card id="password" title={t.accSecurity} icon="lock">
-        <details class="line-details">
-          <summary>{t.accountPasswordHeading}</summary>
-      <div class="stack">
+    <Card id="signin" title={t.accSignIn} icon="lock" wide={!account}>
+      {#if done}<FormMessage tone="success" testid="account-done">{t.accountChanged}</FormMessage>{/if}
+      <div class="acc-row">
+        <span class="acc-key">{t.accPassword}</span>
+        <span class="acc-value"></span>
+        <span class="acc-actions"><button type="button" onclick={openPassword}>{t.accountPasswordHeading}</button></span>
+      </div>
+      <MfaCard onchange={load} />
+      <div class="acc-row">
+        <span class="acc-key">{t.accAdmin}</span>
+        <span class="acc-value">{adminForSession() ? t.accAdminOnSession : adminIsOpen() ? fmt('accAdminOn', { min: adminMinutesLeft() }) : t.accAdminOff}</span>
+        <span class="acc-actions"><button type="button" onclick={() => void (adminIsOpen() ? closeAdmin() : ensureAdmin())}>{adminIsOpen() ? t.adminMenuOff : t.adminMenuOn}</button></span>
+      </div>
+    </Card>
+
+    {#if account}
+      <Card id="browsers" title={t.accBrowsers} icon="network">
+        <ul class="list" data-testid="account-sessions">
+          {#each account.sessions as s (s.id)}
+            <li class="acc-row">
+              <span class="acc-key">{s.current ? t.accThisBrowser : s.client || t.accBrowser}</span>
+              <span class="acc-value">{[s.current ? s.client : '', s.via ? msg(`accVia.${s.via}`) : '', fmt('accLastSeen', { time: formatDateTime(s.last_seen_at) ?? '' })].filter(Boolean).join(' · ')}</span>
+              {#if !s.current}<span class="acc-actions"><button type="button" disabled={working} onclick={() => void apply(endSessions({ id: s.id }))}>{t.accEnd}</button></span>{/if}
+            </li>
+          {/each}
+        </ul>
+        {#if account.sessions.length > 1}
+          <div class="end"><button type="button" disabled={working} onclick={() => void apply(endSessions({ others: true }))}>{t.accEndOthers}</button></div>
+        {/if}
+      </Card>
+
+      {#if userLink()?.reason === ''}
+        <HardwareUserCard wide={!linked}>{@render startRow()}</HardwareUserCard>
+        {#if linked}{#key linked}<SshKeysCard user={linked} />{/key}{/if}
+      {:else if filesAvailable()}
+        <Card id="files" title={t.accFiles} icon="folder" wide>{@render startRow()}</Card>
+      {/if}
+
+      <Card id="activity" title={t.accActivity} icon="clock" wide>
+        <ul class="list" data-testid="account-activity">
+          {#each allActivity ? account.activity : account.activity.slice(0, activityShown) as a, i (i)}
+            <li class="acc-row"><span class="acc-key">{formatDateTime(a.time)}</span><span class="acc-value">{activityText(a)}</span></li>
+          {:else}
+            <li class="secondary">{t.accActivityNone}</li>
+          {/each}
+        </ul>
+        {#if account.activity.length > activityShown}
+          <div class="end"><button type="button" aria-expanded={allActivity} onclick={() => (allActivity = !allActivity)}>{allActivity ? t.accActivityLess : t.accActivityMore}</button></div>
+        {/if}
+      </Card>
+    {/if}
+  </div>
+</div>
+
+{#if changing}
+  <Dialog id="password-change" title={t.accountPasswordHeading} {busy} onclose={closePassword}>
         {#key errorSeq}
           {#if error}<FormMessage tone="critical" testid="form-error">{error.text}</FormMessage>{/if}
         {/key}
-        {#if done}<FormMessage tone="success" testid="account-done">{t.accountChanged}</FormMessage>{/if}
         <form class="form" novalidate onsubmit={submit}>
           <FormField
             id="account-current"
@@ -173,71 +255,19 @@
             disabled={busy}
           />
           <FormField id="account-repeat" type="password" label={t.newPasswordRepeatLabel} autocomplete="new-password" bind:value={repeat} disabled={busy} />
-          <div><button type="submit" class="primary" disabled={busy}>{busy ? t.accountWorking : t.accountSubmit}</button></div>
+          <div class="end">
+            <button type="button" disabled={busy} onclick={closePassword}>{t.accCancel}</button>
+            <button type="submit" class="primary" disabled={busy}>{busy ? t.accountWorking : t.accountSubmit}</button>
+          </div>
         </form>
-      </div>
-        </details>
-        <div class="line">
-          <span class="key">{t.accAdmin}</span>
-          <span class="secondary">{adminForSession() ? t.accAdminOnSession : adminIsOpen() ? fmt('accAdminOn', { min: adminMinutesLeft() }) : t.accAdminOff}</span>
-          <button type="button" onclick={() => void (adminIsOpen() ? closeAdmin() : ensureAdmin())}>{adminIsOpen() ? t.adminMenuOff : t.adminMenuOn}</button>
-        </div>
-      </Card>
-
-      <MfaCard onchange={load} />
-
-      {#if account}
-        <Card id="browsers" title={t.accBrowsers} icon="network">
-          <ul class="list" data-testid="account-sessions">
-            {#each account.sessions as s (s.id)}
-              <li class="line">
-                <span class="key">{s.current ? t.accThisBrowser : s.client || t.accBrowser}</span>
-                <span class="secondary">{[s.current ? s.client : '', s.via ? msg(`accVia.${s.via}`) : '', fmt('accLastSeen', { time: formatDateTime(s.last_seen_at) ?? '' })].filter(Boolean).join(' · ')}</span>
-                {#if !s.current}<button type="button" disabled={working} onclick={() => void apply(endSessions({ id: s.id }))}>{t.accEnd}</button>{/if}
-              </li>
-            {/each}
-          </ul>
-          {#if account.sessions.length > 1}
-            <div class="end"><button type="button" disabled={working} onclick={() => void apply(endSessions({ others: true }))}>{t.accEndOthers}</button></div>
-          {/if}
-        </Card>
-        {#if filesAvailable()}
-          <Card id="files" title={t.accFiles} icon="folder">
-            <div class="line">
-              <label class="key" for="account-start">{t.accStartFolder}</label>
-              <span class="secondary">{t.accStartFolderHelp}</span>
-              <select id="account-start" value={folders.includes(account.start_folder) ? account.start_folder : ''} disabled={working} onchange={(e) => void apply(saveProfile({ start_folder: e.currentTarget.value }))}>
-                {#each folders as f (f)}<option value={f}>{folderName(f)}</option>{/each}
-              </select>
-            </div>
-          </Card>
-        {/if}
-      {/if}
-    </div>
-
-    {#if account}
-      <div class="column">
-        {#if userLink()?.reason === ''}<HardwareUserCard />{/if}
-        {#if linked}{#key linked}<SshKeysCard user={linked} />{/key}{/if}
-        <Card id="activity" title={t.accActivity} icon="clock">
-          <ul class="list" data-testid="account-activity">
-            {#each account.activity as a, i (i)}
-              <li class="line"><span class="key">{formatDateTime(a.time)}</span><span class="secondary">{activityText(a)}</span></li>
-            {:else}
-              <li class="secondary">{t.accActivityNone}</li>
-            {/each}
-          </ul>
-        </Card>
-      </div>
-    {/if}
-  </div>
-</div>
+  </Dialog>
+{/if}
 
 <style>
+  /* Two equal columns; the cards of a row are equally high. */
   .grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
     gap: var(--space-3);
   }
 
@@ -290,14 +320,6 @@
     gap: var(--space-2);
   }
 
-  .column {
-    /* The rows follow the width of the card, not of the window. */
-    container-type: inline-size;
-    display: grid;
-    gap: var(--space-3);
-    min-width: 0;
-  }
-
   .secondary {
     color: var(--color-text-secondary);
   }
@@ -308,28 +330,40 @@
     list-style: none;
   }
 
-  .line {
-    display: grid;
-    grid-template-columns: 9.5rem minmax(0, 1fr) auto;
+  /* One row of every card: name, value, actions. Also used by the parts of
+     the cards that are components of their own. */
+  .grid :global(.acc-row) {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-3);
+    gap: var(--space-1) var(--space-3);
     min-height: var(--target-min);
+    padding: var(--space-1) 0;
     font-size: var(--text-sm);
     border-top: 1px solid var(--color-border);
   }
 
-  .line button {
+  .grid :global(.acc-key) {
+    flex: 0 0 7.5rem;
+    font-weight: var(--weight-medium);
+  }
+
+  .grid :global(.acc-value) {
+    flex: 1 1 5rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--color-text-secondary);
+  }
+
+  .grid :global(.acc-actions) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-inline-start: auto;
+  }
+
+  .grid :global(.acc-actions button) {
     white-space: nowrap;
-  }
-
-  .key {
-    font-weight: var(--weight-medium);
-  }
-
-  .line-details summary {
-    min-height: var(--target-min);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
   }
 
   select {
@@ -345,25 +379,13 @@
   .end {
     display: flex;
     justify-content: flex-end;
+    gap: var(--space-2);
     padding-top: var(--space-2);
   }
 
   @media (max-width: 59.999rem) {
     .grid {
       grid-template-columns: minmax(0, 1fr);
-    }
-
-  }
-
-  @container (max-width: 32rem) {
-    .line {
-      grid-template-columns: minmax(0, 1fr) auto;
-      row-gap: 0;
-      padding: var(--space-1) 0;
-    }
-
-    .line .key {
-      grid-column: 1 / -1;
     }
   }
 </style>
