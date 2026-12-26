@@ -1,6 +1,6 @@
 # ADR 0025: Web terminal for the linked user of the hardware
 
-- Status: **Proposed** (2026-12-25). Change request: the owner asked for a web terminal in `v0.1.0-alpha.36` and decided E1 to E3 and that the second factor is required (table at the end); the rest is a proposal. Nothing is built, nothing is Verified.
+- Status: **Proposed** (2026-12-25). Change request: the owner asked for a web terminal in `v0.1.0-alpha.36` and decided E1 to E3 and that the second factor is required (table at the end); the rest is a proposal. Nothing is built, nothing is Verified. **Moved behind the MVP** (D-C162, 2026-12-26): E3 and the section "Placement in alpha.36" no longer apply.
 - Rests on [ADR 0014](0014-privileged-system-service.md) (broker, workers, administration mode) and [ADR 0021](0021-hardware-user.md) (the linked user, who can become root).
 
 Every number without a label is a proposal.

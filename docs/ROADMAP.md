@@ -1,6 +1,6 @@
 # Oarfish delivery roadmap
 
-The status of every gate and task, and the order of the work from now (D-C101 item 5, with D-C103 item 4, D-C104 item 1 and D-C120). A row says what holds now in at most three sentences (D-C102); the history is in the ADRs, [`UPDATE.md`](UPDATE.md) and [`DECISIONS.md`](DECISIONS.md). One task at a time, nothing in parallel. Updating the status line of a gate or task is part of its definition of done; the rules for the implementation agent are in [`AGENT_RULES.md`](AGENT_RULES.md) (D-C79), and each gate gets its own prompt. A later gate is not implemented early unless the specification is changed first.
+The status of every gate and task, and the order of the work from now (D-C101 item 5, with D-C103 item 4, D-C104 item 1, D-C120 and D-C162). A row says what holds now in at most three sentences (D-C102); the history is in the ADRs, [`UPDATE.md`](UPDATE.md) and [`DECISIONS.md`](DECISIONS.md). One task at a time, nothing in parallel. Updating the status line of a gate or task is part of its definition of done; the rules for the implementation agent are in [`AGENT_RULES.md`](AGENT_RULES.md) (D-C79), and each gate gets its own prompt. A later gate is not implemented early unless the specification is changed first.
 
 ## Done
 
@@ -31,6 +31,23 @@ The status of every gate and task, and the order of the work from now (D-C101 it
 | (task) D1 | Short current versions of ADR 0010 and ADR 0011 ([`0010-current.md`](adr/0010-current.md), [`0011-current.md`](adr/0011-current.md)), and the section "Reading and output economy" in [`AGENT_RULES.md`](AGENT_RULES.md) so that a session reads those instead of the long histories. Docs only. Done in its PR. |
 
 Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspberry Pi OS Lite 64-bit) is Compatible.
+
+## Releases up to the MVP (D-C162)
+
+| Release | Content |
+|---|---|
+| `v0.1.0-alpha.35` | The new update page with ordinary and security updates (OSU1, first part), fan and sensors of the Raspberry Pi 5 with its board profile (HW1, HW2), and the other open items of the MVP listed below. Kernel, boot loader and firmware updates are shown only. |
+| `v0.1.0-alpha.36` | Installation of kernel, boot loader and firmware updates (OSU1, second part). |
+| `v0.1.0-alpha.37` | Clean up: fixes, documents and leftovers, no new function. |
+| `v0.1.0-alpha.38` | The MVP: VER-Pi5, VER1 and the G13 acceptance (specification 16). |
+
+Open items for `v0.1.0-alpha.35`:
+
+- Backup: the notice "settings not saved yet", a drive or a network share as target, the copy before a restore.
+- The first-start assistant and Files walked through on both reference devices.
+- The open checks on Ubuntu and of the rollback of an update.
+- The open items of the specification: the OpenAPI description (8.7), the place of `config.json` (8.2), the write-load hint (ORB-STO-004), the SSID on the page Netzwerk and the clock hint of the second factor (ADR 0024 T11).
+- Apps and containers: what is still open of AP2 to AP5 and G10.
 
 ## Next, in this order (D-C101 item 5, D-C103, D-C104, D-C120, D-C122)
 
@@ -65,12 +82,12 @@ Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspbe
 | G10 | Docker and Podman plugin; the service's access to the engine is decided in a design stop before G10 (D-C75). The design stop G10.0 is decided in [ADR 0019](adr/0019-containers-plugin.md) (D-C140); no code yet. Installing Docker follows after the MVP (D-C140). Order of the app templates, and external template lists after the MVP: D-C142; the apps of the MVP: D-C145, split between alpha.31 and alpha.33 by D-C150. |
 | (design stop) BK0, (task) BK1 | Backup plugin: save the settings of Oarfish into one encrypted file (download, drive or network share), restore like a migration assistant, also on new hardware, with a notice "settings not saved yet" (specification 6.14, ORB-BAK-001 to -009; D-C146). BK0 decides the file format, the encryption, the list of saved items and the broker operations in [ADR 0022](adr/0022-backup-plugin.md) (accepted 2026-12-24); BK1 builds it, for `v0.1.0-alpha.32` (owner, 2026-12-24), after Files and the shares are merged, before G13. Nothing built. |
 | (design stop) AP0, (task) AP1 to AP5 | Apps, second part: the signed app list, updates per app with a way back, the app mark "Verified", own containers and registry sign-in ([ADR 0023](adr/0023-app-list-and-own-containers.md), accepted with D-C147). After the app templates of G10, for `v0.1.0-alpha.32`, in one component set with the backup plugin. AP1 (spike, ADR 0023 A1) is done but for one reboot per card; of AP2 the list format, the signature check and the signing script exist and the programs take their app templates from the list; accepting a newer list (`apps.list_accept`, catalogue 24, A2) is built; the service downloads it on `POST /api/v1/apps/check` (A3); the settings tab of Apps has the button. AP3: updating an app with the automatic way back is built (B1), as are going back to the version before and deleting it (B2, catalogue 28). AP4: own containers and registry sign-in are built (D5, catalogue 27); the root side ran on both cards. |
-| G11 | Oarfish Assist, read-only; it never gets root (D-C101 item 2). After the MVP (D-C143). |
-| (task) OSU1 | OS and kernel updates through the GUI (ORB-OSU-001 to ORB-OSU-003, D-C101, D-C103): design in DB1, build after TR1. Not started (design: ADR 0014 S6). Two releases (D-C160): `v0.1.0-alpha.35` the new update page and ordinary and security updates, kernel and firmware shown only; `v0.1.0-alpha.36` their installation. |
+| G11 | Oarfish Assist, read-only; it never gets root (D-C101 item 2). After the MVP (D-C143, D-C162). |
+| (task) OSU1 | OS and kernel updates through the GUI (ORB-OSU-001 to ORB-OSU-003, D-C101, D-C103): design in DB1, build after TR1. Not started (design: ADR 0014 S6). Two releases (D-C160): `v0.1.0-alpha.35` the new update page and ordinary and security updates, kernel and firmware shown only; `v0.1.0-alpha.36` their installation (D-C162). |
 | (task) AUTH2 | Second factor for the sign-in: a one-time code from an authenticator app, recovery codes, a way back on the hardware (ORB-AUTH-004, ORB-AUTH-005, D-C148, [ADR 0024](adr/0024-two-factor-login.md)). Opt-in. Planned for `v0.1.0-alpha.34`. Built with tests ([`AUTH.md`](AUTH.md#second-factor)); not released, not run on a card. Open: the clock hint of ADR 0024 T11. |
-| (task) HW0 to HW2, VER-Pi5 | The Raspberry Pi 5 is the first hardware to be verified, with Ubuntu 26.04 (D-C152). HW0 (board and SoC profile, the Pi 5 shows as Compatible) is done in its PR, not released; HW1 (fan, undervoltage, power supply, RTC, PCIe link, sensor names, firmware version), HW2 (throttling through a typed root read) and the test run of [`VERIFIED.md`](VERIFIED.md) are not started. |
-| (task) VER1 | Evidence for the status Verified (specification 3.6, 16 item 8), under the rules of [`VERIFIED.md`](VERIFIED.md) (D-C103); part of the G13 acceptance. Not started. |
-| G13 | Hardening and MVP acceptance. |
+| (task) HW0 to HW2, VER-Pi5 | The Raspberry Pi 5 is the first hardware to be verified, with Ubuntu 26.04 (D-C152). HW0 (board and SoC profile, the Pi 5 shows as Compatible) is done in its PR, not released; HW1 (fan, undervoltage, power supply, RTC, PCIe link, sensor names, firmware version), HW2 (throttling through a typed root read) and the test run of [`VERIFIED.md`](VERIFIED.md) are not started; HW1 and HW2 are in `v0.1.0-alpha.35`, the test run goes with `v0.1.0-alpha.38` (D-C162). |
+| (task) VER1 | Evidence for the status Verified (specification 3.6, 16 item 8), under the rules of [`VERIFIED.md`](VERIFIED.md) (D-C103); part of the G13 acceptance. Not started; with `v0.1.0-alpha.38` (D-C162). |
+| G13 | Hardening and MVP acceptance, on `v0.1.0-alpha.38` (D-C162). |
 
 ## Specification items without a step
 
@@ -78,7 +95,7 @@ Items the specification asks for that no step covers yet. Each keeps the proposa
 
 | Item | Specification | Proposal |
 |---|---|---|
-| OpenAPI description of `/api/v1` | 8.7 | Plan in G13, with a test that every route is in the file. |
+| OpenAPI description of `/api/v1` | 8.7 | In `v0.1.0-alpha.35` (D-C162), with a test that every route is in the file. |
 | Diagnostics bundle with preview and redaction | 13.1 | Behind the MVP, with G11 (D-C143), which needs the same redaction. |
 | Recovery flag to start without plugins | 13.3 | Decided (D-C121, [ADR 0015](adr/0015-plugin-system.md) P6): the file `/etc/oarfish/no-plugins`, built in G8.2 (broker) and G8.3 (core). |
 | `/etc/oarfish/config.json` | 8.2 | Decide in DB1: the service cannot write `/etc` (`ProtectSystem=strict`); either the privileged service writes it, or 8.2 names the settings store of H1. |
@@ -92,5 +109,7 @@ Items the specification asks for that no step covers yet. Each keeps the proposa
 | G12 | Full Ubuntu Server LTS ARM64 qualification, behind the MVP (D-C101 item 6, specification 14.2); the MVP keeps the preparation (specification 16 item 10). |
 | Reserve | Journal and process views (ORB-LOG-001, ORB-PRC-001; D-C69). |
 | (task) T1 | Throttling and undervoltage warnings (ORB-DASH-004). S1: undervoltage is readable from the `rpi_volt` hwmon alarm file; a frequency cap is not available as a flag. |
-| Web terminal | An optional expert plugin with its own design and decision; no administration task needs it (D-C101 item 1). Change request for `v0.1.0-alpha.36`: [ADR 0025](adr/0025-web-terminal.md), proposed, not decided. |
+| Web terminal | An optional expert plugin with its own design and decision; no administration task needs it (D-C101 item 1). After the MVP (D-C162); [ADR 0025](adr/0025-web-terminal.md) stays a proposal. |
+| Installing Docker | Oarfish installs Docker itself; the MVP reads, starts and stops an existing engine (D-C140, D-C162). |
+| Tailscale app shares and names | Apps reachable under their own names in the tailnet (D-C162). |
 | Post-MVP | Armbian, Rockchip, additional boards and external plugins. |
