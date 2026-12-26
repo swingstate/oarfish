@@ -346,6 +346,7 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 
 - The list of Podman's containers carries memory and processor of each running one, read once with `stats --no-stream` in the same operation. Best effort: without it (for example without memory control) the list is the same without the numbers.
 - The Dashboard draws a card when the containers plugin is active and a container exists: at most four, those using most memory, then processor. The card is the core's, like the page Apps (C5). Docker's containers have no numbers yet.
+- alpha.34, after mockup V3.1: a table with name, state, engine, CPU and memory, and how many of all apps run. The numbers are those of now (A16), read every 5 seconds while the page is in view; the list is still read once.
 
 
 ## Amendment A15: a restart is a stop and a start

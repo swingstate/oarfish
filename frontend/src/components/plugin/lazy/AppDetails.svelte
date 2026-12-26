@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { appTemplate, imageSource, knownTemplate } from '../../../lib/appTemplates';
+  import { appName, appTemplate, imageSource, knownTemplate } from '../../../lib/appTemplates';
   import { formatBytes } from '../../../lib/format';
   import { fmt, t } from '../../../lib/i18n';
-  import { fetchContainerSizes, type Container, type ContainerSize } from '../../../lib/plugins.svelte';
+  import { testedText } from '../../../lib/appTested';
+  import { fetchContainerSizes, type Container, type ContainerSize, type VerifiedApps } from '../../../lib/plugins.svelte';
   import type { KeyValueItem } from '../../../lib/ui';
   import Dialog from '../../Dialog.svelte';
   import KeyValueList from '../../KeyValueList.svelte';
@@ -15,12 +16,14 @@
     plugin: string;
     engine: string;
     row: Container;
+    /** Which apps were tested on this hardware. */
+    verified?: VerifiedApps;
     address: (port: number, template?: string) => string;
     /** Set when the person may go back to the version before the last update. */
     onprevious?: (step: 'update_back' | 'update_forget', size: string | null) => void;
     onclose: () => void;
   }
-  let { id, plugin, engine, row, address, onprevious, onclose }: Props = $props();
+  let { id, plugin, engine, row, verified, address, onprevious, onclose }: Props = $props();
 
   // Oarfish measures the containers of Podman only.
   const measured = $derived(engine === 'podman');
@@ -48,6 +51,7 @@
     ...(app ? [{ label: t.appsMemory, value: fmt('appsMemoryMost', { n: app.memoryMiB }) }] : []),
   ]);
   const before = $derived(bytes(size?.previous_kib));
+  const tested = $derived(verified && row.template ? [{ label: t.appsVerified, value: testedText(verified, row.current ? row.template : undefined), testid: 'apps-tested' }] : []);
   const images = $derived<KeyValueItem[]>(
     // The template also names the second container; the digest is left out.
     (app ? app.images : [row.image.replace(/@sha256:[0-9a-f]+$/, '')]).flatMap((image) => {
@@ -69,10 +73,10 @@
   );
 </script>
 
-<Dialog {id} title={app?.name ?? row.own ?? (row.name || row.id.slice(0, 12))} {onclose} medium>
+<Dialog {id} title={appName(row)} {onclose} medium>
   {#if about.length > 0}<KeyValueList lined items={about} />{/if}
   <h3 class="overline">{t.appsImageHeading}</h3>
-  <KeyValueList lined items={[...images, ...facts]} />
+  <KeyValueList lined items={[...images, ...facts, ...tested]} />
   {#if row.previous}
     <h3 class="overline">{t.appsPrevious}</h3>
     <KeyValueList lined items={[{ label: t.appsPreviousSize, value: before && fmt('appsPreviousMost', { size: before }), placeholder: waiting, mono: true }]} />

@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -33,6 +34,7 @@ const (
 	maxContainerOutput = 1 << 20
 	maxContainerName   = 64
 	maxContainerImage  = 200
+	maxAppMarks        = 64
 )
 
 // The classes and operations of the containers (ADR 0019 C4). Podman's class
@@ -85,6 +87,17 @@ func containersClass(engine string) string {
 type containerList struct {
 	Rows []containerRow `json:"rows"`
 	More bool           `json:"more"`
+	// Marks of the versions the list in use has (ADR 0023 C), Podman only.
+	Marks []appMark `json:"marks,omitempty"`
+}
+
+// appMark is one "Verified" mark of an app of the list.
+type appMark struct {
+	Template string `json:"template"`
+	Board    string `json:"board"`
+	System   string `json:"system"`
+	Oarfish  string `json:"oarfish"`
+	Date     string `json:"date"`
 }
 
 // runContainers carries the four operations of the containers.
@@ -124,6 +137,9 @@ func runContainers(h packageHost, req request, res *result) {
 		res.Refusal = &refusal
 		if refusal == refusalNone {
 			res.Containers = &containerList{Rows: rows, More: more}
+			if req.Engine != engineDocker {
+				res.Containers.Marks = appMarks()
+			}
 		}
 		return
 	}
@@ -237,6 +253,8 @@ type containerRow struct {
 	Own string `json:"own,omitempty"`
 	// Update: the app list has another version of this app.
 	Update bool `json:"update,omitempty"`
+	// Current: it runs the version the list in use has.
+	Current bool `json:"current,omitempty"`
 	// Previous: the version before the last update is kept.
 	Previous bool `json:"previous,omitempty"`
 	// part: this container is the part of the template's app; not shown.
@@ -489,10 +507,30 @@ func (h packageHost) controlContainer(ctx context.Context, engine, step, id stri
 	return refusalNone
 }
 
-// markUpdates marks the apps for which the list in use has another version.
+// appMarks are the marks of the apps the list in use offers.
+func appMarks() []appMark {
+	var out []appMark
+	for _, id := range slices.Sorted(maps.Keys(containerTemplates)) {
+		t := containerTemplates[id]
+		if t.blocked {
+			continue
+		}
+		for _, m := range t.marks {
+			if len(out) == maxAppMarks {
+				return out
+			}
+			out = append(out, appMark{Template: id, Board: m.Board, System: m.System, Oarfish: m.Oarfish, Date: m.Date})
+		}
+	}
+	return out
+}
+
+// markUpdates marks the apps for which the list in use has another version, and
+// those that run the version it has.
 func markUpdates(rows []containerRow) {
 	for i, r := range rows {
 		t, ok := containerTemplates[r.Template]
 		rows[i].Update = ok && !t.blocked && r.Name == "oarfish-"+r.Template && reImageRef.MatchString(r.Image) && r.Image != t.image
+		rows[i].Current = ok && !t.blocked && r.Image == t.image
 	}
 }

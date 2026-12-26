@@ -12,6 +12,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 	"github.com/swingstate/oarfish/backend/internal/host"
 	"github.com/swingstate/oarfish/backend/internal/pluginhost"
+	"github.com/swingstate/oarfish/backend/internal/version"
 )
 
 // The containers of the engines (ADR 0019 C4, C5):
@@ -73,6 +74,10 @@ type containersResponse struct {
 	Place *string `json:"place"`
 	// Limits of apps added from now on.
 	Limits appLimits `json:"limits"`
+	// Work is the last work on an app while it runs or after it failed.
+	Work *appWork `json:"work,omitempty"`
+	// Verified: the marks of the app list that hold here.
+	Verified *verifiedApps `json:"verified,omitempty"`
 }
 
 type appLimits struct {
@@ -140,6 +145,10 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 				e.Code = string(code)
 			} else {
 				e.Rows, e.More = list.Rows, list.More
+				if engine == host.RefPodman {
+					a.works.listed(list.Rows)
+					res.Verified = verifiedHere(a.cfg.device, version.Version, list.Marks)
+				}
 			}
 		case engine == host.RefDocker && o.State == host.HostForeign:
 			e.Preflight = o.Preflight
@@ -148,6 +157,7 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 		}
 		res.Engines = append(res.Engines, e)
 	}
+	res.Work = a.works.current()
 	writeJSON(w, http.StatusOK, res)
 }
 
@@ -298,6 +308,7 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		code = src.ContainerUse(ctx, body.Preflight, grant, cid)
 	case deploy:
 		if code = src.ContainerDeploy(ctx, choice, grant, cid); code == brokerclient.CodeAccepted {
+			a.works.begin(appWork{Operation: cid, Step: body.Step, App: body.Template}, "", "")
 			// Recorded when it ends.
 			go a.followDeploy(s.Username, body.ID, cid, audit.ContainerDeployed)
 			writeJSON(w, http.StatusOK, packageResponse{SchemaVersion: PluginsSchemaVersion, Code: string(code), Operation: cid})
@@ -305,6 +316,7 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		}
 	case updating:
 		if code = src.ContainerUpdate(ctx, body.Step, body.Container, grant, cid); code == brokerclient.CodeAccepted {
+			a.works.begin(appWork{Operation: cid, Step: body.Step}, body.Container, "")
 			go a.followDeploy(s.Username, body.ID, cid, action)
 			writeJSON(w, http.StatusOK, packageResponse{SchemaVersion: PluginsSchemaVersion, Code: string(code), Operation: cid})
 			return
@@ -330,6 +342,7 @@ func (a *pluginsAPI) followDeploy(user, plugin, cid string, done audit.Action) {
 		poll = operationPoll
 	}
 	record := func(code brokerclient.Code) {
+		a.works.end(cid, code)
 		if a.cfg.audit == nil {
 			return
 		}

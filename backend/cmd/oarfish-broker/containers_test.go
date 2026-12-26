@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -133,6 +135,11 @@ func TestContainersDeploy(t *testing.T) {
 	a := r.ask(t, `{"v":1,"op":"op.status","correlation_id":"`+otherOpCID+`","operation":"`+testCID+`"}`)
 	if a.Operation == nil || !a.Operation.Done || a.Operation.Result != codeImageDownload || a.Operation.Name != opContainersDeploy {
 		t.Fatalf("op.status: %+v %+v", a, a.Operation)
+	}
+	// The request may hold a password: only its name stays, so that the id is
+	// not used again.
+	if data, err := os.ReadFile(filepath.Join(r.requestsDir(), testCID+".json")); err != nil || len(data) != 0 {
+		t.Errorf("request after the end: %d bytes, %v", len(data), err)
 	}
 	if l := r.ledger(t); len(l) != 1 || l[0].Ref != podmanRef {
 		t.Errorf("ledger %+v", l)

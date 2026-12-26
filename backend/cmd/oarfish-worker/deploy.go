@@ -44,6 +44,8 @@ type containerTemplate struct {
 	secretAfter string
 	// blocked: a newer list withdrew it; it is not set up any more.
 	blocked bool
+	// marks are the "Verified" marks of this very image (ADR 0023 C).
+	marks []applist.Mark
 }
 
 type appMount struct{ sub, inside string }
@@ -124,6 +126,11 @@ next:
 			}
 			if f, ok := featuresByRequirement[r]; ok {
 				f(&t)
+			}
+		}
+		for _, m := range a.Verified {
+			if m.Image == a.Image {
+				t.marks = append(t.marks, m)
 			}
 		}
 		out[a.ID] = t
@@ -337,6 +344,9 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 	}
 	if slices.ContainsFunc(rows, func(r containerRow) bool { return r.Name == "oarfish-"+c.Template }) {
 		return refusalExists
+	}
+	if len(t.folders) > 0 && !h.placeUsable(c.Place, on.uid, on.gid) {
+		return refusalFolder
 	}
 	// The download first, so that the page can say what takes the time.
 	h.step("downloading")

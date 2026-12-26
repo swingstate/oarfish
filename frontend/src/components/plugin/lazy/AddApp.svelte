@@ -1,9 +1,12 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { adminIsOpen } from '../../../lib/adminState.svelte';
-  import { appTemplate, imageSource, type TemplateId } from '../../../lib/appTemplates';
+  import { appFolder, appTemplate, imageSource, placeText, type TemplateId } from '../../../lib/appTemplates';
   import { fmt, t } from '../../../lib/i18n';
+  import { testedText } from '../../../lib/appTested';
+  import type { VerifiedApps } from '../../../lib/plugins.svelte';
   import type { KeyValueItem } from '../../../lib/ui';
+  import Badge from '../../Badge.svelte';
   import Dialog from '../../Dialog.svelte';
   import FormField from '../../FormField.svelte';
   import KeyValueList from '../../KeyValueList.svelte';
@@ -17,16 +20,18 @@
     choices: TemplateId[];
     /** The first free port. */
     port: number;
-    /** The place for app data in words. */
+    /** The place for app data: "" is the system card. */
     place: string;
     busy: boolean;
+    /** Which apps were tested on this hardware. */
+    verified?: VerifiedApps;
     address: (port: number) => string;
     onadd: (template: TemplateId, port: number, account?: { email: string; password: string }) => void;
     /** Offered as the last choice; goes on with the wizard of an own container. */
     onown?: () => void;
     onclose: () => void;
   }
-  let { id, choices, port, place, busy, address, onadd, onown, onclose }: Props = $props();
+  let { id, choices, port, place, busy, verified, address, onadd, onown, onclose }: Props = $props();
 
   const steps = [t.appsStepChoose, t.appsStepSetup, t.appsStepReview];
   let step = $state(0);
@@ -47,12 +52,21 @@
   const accountValid = $derived(!account || (/^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,185}$/.test(account.email) && /^[!-~]{12,72}$/.test(account.password)));
   const ready = $derived(step === 0 || (portValid && accountValid));
 
+  // Where the data goes stands in the set-up step and once more before the end.
+  const where = $derived<KeyValueItem[]>(
+    app.data
+      ? [
+          { label: t.appsPlace, value: placeText(place), testid: 'apps-where' },
+          { label: t.appsFolder, value: appFolder(place, chosen), mono: true },
+        ]
+      : [{ label: t.appsPlace, value: t.appsDataNone, testid: 'apps-where' }],
+  );
   const setup = $derived<KeyValueItem[]>([
     { label: t.appsApp, value: app.name },
     { label: t.appsAddress, value: address(typedPort ?? port), mono: true },
     ...(app.ports ? [{ label: t.appsMorePorts, value: app.ports.join(', '), mono: true }] : []),
     ...(account ? [{ label: t.appsEmail, value: account.email }] : []),
-    { label: t.appsData, value: app.data ? place : t.appsDataNone },
+    ...where,
     { label: t.appsMemory, value: fmt('appsMemoryMost', { n: app.memoryMiB }) },
   ]);
   const images = $derived<KeyValueItem[]>(
@@ -95,6 +109,9 @@
           <div>
             <p class="name">{own ? t.ownTitle : app.name}</p>
             <p>{own ? t.ownAbout : t[app.text]}</p>
+            {#if verified && !own}
+              <p class="help" data-testid="apps-tested">{#if verified.apps[chosen]}<Badge tone="success">{t.appsVerified}</Badge>{/if} {testedText(verified, chosen)}</p>
+            {/if}
           </div>
         </div>
       {:else if step === 1}
@@ -107,6 +124,8 @@
           <FormField id="apps-email" label={t.appsEmail} help={t.appsEmailHelp} autocomplete="off" bind:value={email} />
           <FormField id="apps-password" type="password" label={t.appsPassword} help={t.appsPasswordRule} autocomplete="new-password" bind:value={password} />
         {/if}
+        <KeyValueList lined items={where} />
+        {#if app.data}<p class="help">{t.appsPlaceWhere}</p>{/if}
       {:else}
         <div data-testid="apps-review">
           <KeyValueList lined items={setup} />
