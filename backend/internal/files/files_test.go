@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -65,6 +66,32 @@ func TestList(t *testing.T) {
 	}
 	if fi, err := os.Stat(filepath.Join(b.Dir, "stream.sock")); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("the socket: %v %v", fi, err)
+	}
+}
+
+// What containers use comes from the broker; a worker cannot say it.
+func TestListingNamesWhatIsUsed(t *testing.T) {
+	b, s := newBroker(t, func(_ filestest.Call, c *filestest.Conn) {
+		c.List(`{"name":"a","kind":"directory","size":0,"mtime":5}`+"\n"+`{"name":"b","kind":"directory","size":0,"mtime":5,"used":["x"]}`+"\n", map[string]any{"total": 2})
+	})
+	web := []string{"web"}
+	for want, used := range map[string][]brokerclient.FilesUsed{
+		"- -": nil, "[web] -": {{Name: "a", By: web}}, "[web] [web]": {{By: web}}, "- []": {{Name: "b", By: []string{}}},
+	} {
+		b.Used = used
+		l, ref := s.List(ctx, files.Request{Root: "srv"}, cid)
+		if ref != nil || len(l.Entries) != 2 {
+			t.Fatalf("%+v %+v", l, ref)
+		}
+		got := []string{"-", "-"}
+		for i, e := range l.Entries {
+			if e.Used != nil {
+				got[i] = fmt.Sprint(*e.Used)
+			}
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%v: %v", used, got)
+		}
 	}
 }
 

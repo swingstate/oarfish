@@ -1114,6 +1114,11 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `sharesOpenManager` | Im Datei-Manager öffnen | Open in the file manager |
 | `sharesAllGood` | Alle Freigaben sind erreichbar. | All shares can be reached. |
 | `filesProperties` | Eigenschaften | Properties |
+| `filesUsed` | Wird von {apps} benutzt | Used by {apps} |
+| `filesUsedByOne` | einer App | an app |
+| `filesUsedByMany` | mehreren Apps | several apps |
+| `filesUsedFolder` | Dieser Ordner wird von {apps} benutzt. Er lässt sich deshalb nicht löschen, umbenennen oder verschieben. | This folder is used by {apps}. That is why it cannot be deleted, renamed or moved. |
+| `filesUsedFile` | Diese Datei wird von {apps} benutzt. Sie lässt sich deshalb nicht löschen, umbenennen oder verschieben. | This file is used by {apps}. That is why it cannot be deleted, renamed or moved. |
 | `filesPropKind` | Art | Kind |
 | `filesPropInside` | Inhalt | Contains |
 | `filesSelectAll` | Alles auswählen | Select all |
@@ -1187,6 +1192,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesErr.files_is_directory` | Ein Ordner kann nicht ersetzt werden. | A folder cannot be replaced. |
 | `filesErr.files_owner_differs` | Die beiden Ordner gehören verschiedenen Benutzern. Kopiere stattdessen. | The two folders belong to different users. Copy instead. |
 | `filesErr.files_is_mount` | Dieser Eintrag ist ein anderes Laufwerk oder eine Freigabe. Öffne ihn und ändere, was darin liegt. | This entry is another drive or share. Open it and change what is inside. |
+| `filesErr.files_in_use` | Mindestens ein Eintrag wird von einer App benutzt. Er lässt sich nicht löschen, umbenennen oder verschieben. | At least one entry is used by an app. It cannot be deleted, renamed or moved. |
 | `filesErr.files_invalid_target` | Dieses Ziel geht nicht. Ein Ordner kann nicht in sich selbst. | This target does not work. A folder cannot go into itself. |
 | `filesErr.files_too_many` | Das ist zu viel für einen Schritt: bis zu 10.000 Einträge und 8 GiB. | That is too much for one step: up to 10,000 entries and 8 GiB. |
 | `filesErr.files_changed` | Der Inhalt hat sich inzwischen geändert. Lade neu und versuche es noch einmal. | The content changed in the meantime. Reload and try again. |

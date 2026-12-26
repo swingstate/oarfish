@@ -47,6 +47,8 @@ const (
 	CodeFilesWriteFailed     Code = "files_write_failed"
 	CodeFilesArchiveBomb     Code = "files_archive_bomb"
 	CodeFilesArchiveInvalid  Code = "files_archive_invalid"
+	// A container uses the folder; the broker answers it before a worker starts.
+	CodeFilesInUse Code = "files_in_use"
 )
 
 // MaxChangeNames is the number of names of one selection; the whole request is
@@ -81,7 +83,7 @@ const MaxEditBytes = 1 << 20
 
 // writeCodes is the closed set of the broker's answers to a write.
 var writeCodes = setOf([]Code{CodeAccepted, CodeBadRequest, CodeBusy, CodeRateLimited, CodeInternal, CodeAdminRequired,
-	CodeOperationUnknown, CodeTimeout, CodeFilesRootUnknown, CodeFilesPathInvalid,
+	CodeOperationUnknown, CodeTimeout, CodeFilesRootUnknown, CodeFilesPathInvalid, CodeFilesInUse,
 	CodePluginInactive, CodePluginsDisabled, CodePluginUnknown, CodeCapabilityNotGranted, CodePlatformNotAllowed})
 
 // FilesWriteAPI is what internal/files needs of the broker for a write.

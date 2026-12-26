@@ -2,7 +2,7 @@
   import { onDestroy, onMount, tick } from 'svelte';
   import { ensureAdmin } from '../../lib/admin.svelte';
   import { adminIsOpen } from '../../lib/adminState.svelte';
-  import { cancelChange, fetchChange, fetchListing, fetchText, filesErrorText, joinPath, noFilter, passes, prepareUpload, sendChange, sendUpload, shareAt, startDownload, type ChangeBody, type ChangeState, type FileEntry, type Place } from '../../lib/files.svelte';
+  import { cancelChange, fetchChange, fetchListing, fetchText, filesErrorText, joinPath, noFilter, passes, prepareUpload, sendChange, sendUpload, shareAt, startDownload, usedText, usersText, type ChangeBody, type ChangeState, type FileEntry, type Place } from '../../lib/files.svelte';
   import { fetchMounts, type Mounts } from '../../lib/fileStorage';
   import { formatBytes } from '../../lib/format';
   import { fmt, t } from '../../lib/i18n';
@@ -185,6 +185,10 @@
     }
     if ((kind === 'copy' || kind === 'move') && other.root === null) {
       notice = t.filesOneRoot;
+      return;
+    }
+    if (['rename', 'move', 'delete'].includes(kind) && here.entries.some((e) => e.used)) {
+      notice = here.entries.length === 1 ? usedText(here.entries[0]!) : t['filesErr.files_in_use'];
       return;
     }
     job = {
@@ -467,19 +471,21 @@
     const one = entries.length === 1 ? entries[0]! : null;
     const file = one?.kind === 'file';
     const write = mayChange && !busy;
+    // What a container uses stays where it is; the last line says why.
+    const used = entries.some((e) => e.used);
     return [
       ...(file ? [item('view', t.filesView, viewCurrent, { key: 'F3' }), item('download', t.filesDownload, () => void downloadCurrent())] : []),
       ...(one ? [item('properties', t.filesDetails, () => void showDetails(one))] : []),
       ...(write && file ? [item('edit', t.filesEdit, edit, { key: 'F4' })] : []),
       ...(write && entries.length > 0
         ? [
-            ...(one ? [item('rename', t.filesFnRename, () => begin('rename'), { key: 'F2' })] : []),
+            ...(one && !used ? [item('rename', t.filesFnRename, () => begin('rename'), { key: 'F2' })] : []),
             item('copy', t.filesFnCopy, () => begin('copy'), { key: 'F5' }),
-            item('move', t.filesFnMove, () => begin('move'), { key: 'F6' }),
+            ...(used ? [] : [item('move', t.filesFnMove, () => begin('move'), { key: 'F6' })]),
             item('pack', t.filesPack, () => begin('pack')),
             ...(file && /\.(zip|tar|tar\.gz|tgz)$/i.test(one.name) ? [item('unpack', t.filesUnpack, () => begin('unpack'))] : []),
             item('chmod', t.filesRights, () => begin('chmod')),
-            item('delete', t.filesFnDelete, () => begin('delete'), { key: 'F8' }),
+            used ? { head: fmt('filesUsed', { apps: usersText(entries) }) } : item('delete', t.filesFnDelete, () => begin('delete'), { key: 'F8' }),
           ]
         : []),
     ];
@@ -663,8 +669,12 @@
       {#if marks.length === 1 && marks[0]?.kind === 'file'}<button type="button" data-testid="bulk-download" onclick={() => void downloadCurrent()}>{t.filesDownload}</button>{/if}
       {#if mayChange}
         <button type="button" data-testid="bulk-copy" onclick={() => begin('copy')} disabled={busy}>{t.filesFnCopy}</button>
-        <button type="button" data-testid="bulk-move" onclick={() => begin('move')} disabled={busy}>{t.filesFnMove}</button>
-        <button type="button" class="warn" data-testid="bulk-delete" onclick={() => begin('delete')} disabled={busy}>{t.filesFnDelete}</button>
+        {#if marks.some((e) => e.used)}
+          <span class="hint" data-testid="bulk-used">{fmt('filesUsed', { apps: usersText(marks) })}</span>
+        {:else}
+          <button type="button" data-testid="bulk-move" onclick={() => begin('move')} disabled={busy}>{t.filesFnMove}</button>
+          <button type="button" class="warn" data-testid="bulk-delete" onclick={() => begin('delete')} disabled={busy}>{t.filesFnDelete}</button>
+        {/if}
       {/if}
       <button type="button" data-testid="bulk-clear" onclick={() => paneRefs[active]!.clear()}>{t.filesSelectClear}</button>
     </div>

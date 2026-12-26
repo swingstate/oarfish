@@ -122,6 +122,10 @@ func runContainers(h packageHost, req request, res *result) {
 	} else if h.answers != nil {
 		h.run = h.answers
 	}
+	if req.Engine == engineRef && changesContainers(req.Op) {
+		h.foldersChanging()
+		defer h.foldersChanged()
+	}
 	if req.Op == opContainersUse {
 		refusal := h.useEngine(req.Preflight)
 		res.Refusal = &refusal
@@ -131,6 +135,7 @@ func runContainers(h packageHost, req request, res *result) {
 		rows, more, refusal := h.listContainers(ctx, req.Engine)
 		if refusal == refusalNone && req.Engine != engineDocker {
 			h.addUsage(ctx, rows)
+			h.noteFolders(ctx, rows)
 			markUpdates(rows)
 			h.markPrevious(rows)
 		}

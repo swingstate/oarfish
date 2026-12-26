@@ -7,6 +7,7 @@ const day = 86400;
 const base = 1_797_000_000;
 const dir = (name: string, age = 1): FileEntry => ({ name, kind: 'directory', size: 0, mtime: base - age * day });
 const file = (name: string, size: number, age = 1): FileEntry => ({ name, kind: 'file', size, mtime: base - age * day });
+const used = (e: FileEntry): FileEntry => ({ ...e, used: ['navidrome'] });
 
 interface Folder {
   entries: FileEntry[];
@@ -42,8 +43,12 @@ const folders: Record<string, Folder> = {
   'media:DEMO-STICK/Filme': { entries: [file('urlaub.mp4', 1_650_000_000, 9)] },
   'mnt:': { entries: [] },
   'mnt:nas': { entries: [dir('Filme', 9), dir('Musik', 30), file('liesmich.txt', 1_020, 45)] },
-  'srv:': { entries: [dir('oarfish-apps', 2), dir('www', 14)] },
-  'srv:oarfish-apps': { entries: [dir('navidrome', 2)] },
+  'srv:': { entries: [used(dir('oarfish-apps', 2)), dir('www', 14)] },
+  // Navidrome is installed; Jellyfin was removed and its folder was kept.
+  'srv:oarfish-apps': { entries: [dir('jellyfin', 30), used(dir('navidrome', 2))] },
+  'srv:oarfish-apps/navidrome': { entries: [used(dir('data', 2)), used(dir('music', 1))] },
+  'srv:oarfish-apps/navidrome/data': { entries: [used(file('navidrome.db', 9_400_320, 1))] },
+  'srv:oarfish-apps/navidrome/music': { entries: [file('lied.mp3', 7_204_113, 1)] },
   'srv:www': { entries: [file('index.html', 5_120, 14)] },
 };
 

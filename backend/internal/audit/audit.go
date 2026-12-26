@@ -398,6 +398,7 @@ const (
 	FilesArchiveInvalid  Result = "files_archive_invalid"
 	FilesCancelledResult Result = "files_cancelled"
 	FilesWriteFailed     Result = "files_write_failed"
+	FilesInUse           Result = "files_in_use"
 )
 
 // storageResults are the results that only storage has: the broker's codes of
@@ -450,7 +451,7 @@ var filesResults = map[Result]bool{FilesRootUnknown: true, FilesRootMissing: tru
 	FilesArchiveBomb: true, FilesArchiveInvalid: true,
 	FilesWriteNotAllowed: true, FilesExists: true, FilesIsDirectory: true, FilesOwnerDiffers: true, FilesIsMount: true,
 	FilesInvalidTarget: true, FilesTooMany: true, FilesChanged: true, FilesNoSpace: true, FilesNeedsPermanent: true, FilesWouldLose: true,
-	FilesCancelledResult: true, FilesWriteFailed: true}
+	FilesCancelledResult: true, FilesWriteFailed: true, FilesInUse: true}
 
 // FilesResult maps the code an access to files ended with to a result.
 func FilesResult(code string) Result {
