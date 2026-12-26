@@ -56,6 +56,8 @@ type config struct {
 	backup        *Backup
 	hardwareUser  *HardwareUser
 	storage       *StorageManager
+	os            OSBroker
+	newOSID       func() string
 	views         *viewCounter
 	// operationPoll overrides how often a package operation is followed; tests
 	// use a short one.

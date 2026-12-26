@@ -92,7 +92,7 @@ func TestOperationStatus(t *testing.T) {
 		t.Error(code)
 	}
 	for name, member := range map[string]string{
-		"another name":         strings.Replace(running, "tailscale.install", "os.apply", 1),
+		"another name":         strings.Replace(running, "tailscale.install", "os.upgrade", 1),
 		"another word":         strings.Replace(running, "installing", "<b>", 1),
 		"step past the end":    strings.Replace(running, `"step":4`, `"step":9`, 1),
 		"done without result":  strings.Replace(running, "false", "true", 1),

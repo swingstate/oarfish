@@ -127,6 +127,9 @@ var packagePhases = map[string][]string{
 	opContainersUpdateBack:   {"checking", "starting"},
 	opContainersUpdateForget: {"checking", "removing"},
 	opContainersRemoveData:   {"checking", "removing"},
+	opOSRefresh:              {"refreshing", "planning"},
+	opOSApply:                {"checking", "planning", "installing", "verifying"},
+	opOSRepair:               {"checking", "installing", "verifying"},
 }
 
 // planPackage and packagePlan are what tailscale.plan answers.
@@ -208,7 +211,7 @@ func (b *broker) readOperation() (*packageOperation, error) {
 	}
 	m, err := strictMembers(data, []string{"op", "cid", "plugin", "code"})
 	var o packageOperation
-	if err != nil || len(m) != 4 || json.Unmarshal(data, &o) != nil || !isPackageOp(o.Op) && !isDeployOp(o.Op) || !validCorrelationID(o.CID) || !validPluginForm(o.Plugin) {
+	if err != nil || len(m) != 4 || json.Unmarshal(data, &o) != nil || !isPackageOp(o.Op) && !isDeployOp(o.Op) && !isOSOp(o.Op) || !validCorrelationID(o.CID) || !validPluginForm(o.Plugin) {
 		return nil, errOperation
 	}
 	return &o, nil
@@ -226,6 +229,9 @@ func (b *broker) writeOperation(o packageOperation) error {
 func classOfOperation(op string) string {
 	if isDeployOp(op) {
 		return classContainersDeploy
+	}
+	if isOSOp(op) {
+		return classOS
 	}
 	return classPackages
 }
@@ -301,7 +307,7 @@ func present(paths ...string) bool {
 // entry whose program is missing is dropped at the next read (dropGone). A
 // removal drops the entry when the program is gone.
 func (b *broker) applyPackage(o *packageOperation, end code) {
-	if isPlanOp(o.Op) || isDeployOp(o.Op) {
+	if isPlanOp(o.Op) || isDeployOp(o.Op) || isOSOp(o.Op) {
 		return
 	}
 	b.ledgerMu.Lock()

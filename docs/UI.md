@@ -402,11 +402,14 @@ The alert rules themselves (including the rule "no interface has a link") are un
 
 `pages/Update.svelte`, shown as the area Update of the page Einstellungen on `#/settings/update` (D-C135; it was the page `#/update` in the group System; the content, the behaviour and the tests are unchanged, and the page Einstellungen carries the one `h1`, which is why the component takes `embedded`) (specification 7.2 and 9.5; ADR 0010 U3, U9, A11 and A12). It reads `GET /api/v1/update` and sends `POST /api/v1/update/check`, `/apply` and `/discard` through `lib/update.ts`, with the CSRF token of `lib/session.ts` (`postJSON`). It does not call the notice route of A11.1 itself (see [Settings page](#settings-page-step-set1)). Rules:
 
-- **Layout (VR1b).** Two columns on a wide window. Left the card "Oarfish": the check state as a badge in its head, the installed and the available version in two boxes, the facts of the release in rows (signature, channel, size, what happens during the update and when it fails), and at the bottom the time of the last check with the buttons. Right what belongs to it: the progress, the failure, the second confirmation, the release notes, the last update when it did not simply succeed. The time of the next check is not shown.
+- **Layout (OSU1, D-C162).** Two cards of the same height on a wide window, one column below 64 rem. Left the card "Oarfish": the check state as a badge in its head, the installed and the available version, the facts of the release, the check buttons, then the progress, failure, second confirmation, release notes (folded) and last update; below them "Apps" (apps with a newer version, each with "Aktualisieren", and the search for a newer app list), "Erweiterungen" (updated together with Oarfish; Tailscale has its own button when its package has an update) and, at the foot, the switch of the update notice. Right the card "Betriebssystem".
+- **Operating system.** `lib/os.svelte.ts` reads `GET /api/v1/os`, sends `POST /api/v1/os/action` (`refresh`, `apply` with the plan and the group `security`, `all` or `tailscale`, `repair`) and follows `GET /api/v1/os/operation` every 2 seconds while an operation runs. Packages are listed by name in three folded groups: security, other, kernel and firmware; the last one is shown only. Lists older than a day are "Stand unbekannt". Installing asks once and says that updates of the operating system cannot be taken back.
+- **Quiet after an update.** The page's own check does not run while the helper is still at work, and a `busy` or `cooldown` answer to it is not shown. The cooldown notice appears only when it holds back the version on offer.
+- **Landing after an update (`lib/version.ts`).** An accepted update keeps the version of the page in `sessionStorage` (`oarfish.updatingFrom`). After the next sign-in, if another version runs, the person lands on the Dashboard; after a rollback the address stays.
 - **Checks.** On opening, the page sends `POST check {}` only when the State says `check.state` is `never` or `next_check_at` has passed; otherwise it only reads. "Jetzt prüfen" sends `{"force":true}` and is then disabled for 60 seconds with a visible countdown ("Eine neue Prüfung ist in 42 Sekunden möglich."). A `rate_limited` or `cooldown` answer, and a `rate_limited` check error in the State with `retry_after_seconds`, lock it for that long; `check.throttled` is said in words. The countdown is a one-second interval that exists only while the button is locked and sends nothing. No timer runs while the page is closed.
 - **Polling.** `GET /api/v1/update` every 2 seconds, only while `job.running` is true or while the page waits for the restart after `activating`; the component's cleanup stops it when the page is left.
 - **Restart.** When reads fail during or after `activating`, the live region says "Der Dienst startet neu. Danach melden Sie sich erneut an." (before `activating` it says only "Oarfish antwortet gerade nicht. Die Seite fragt alle zwei Sekunden erneut.") and the page keeps reading every 2 seconds for at most 3 minutes; then it says "Der Dienst hat drei Minuten lang nicht geantwortet. Öffnen Sie die Seite später erneut." with "Erneut laden". A 401 takes the existing session-loss path to Anmelden; after signing in, the address `#/update` shows the page again with `last_result`. The page shows what the State says and claims nothing else about the process or its health.
-- **Reload after an update (task N0, ADR 0011 A8.8).** The page remembers the version of the service that served it (the first `GET /healthz` after it loaded, `lib/version.ts`). While it waits for the switch after `activating`, each poll first reads `/healthz`; as soon as it reports another version, the page loads itself again (`location.reload()`), before the State is read and the 401 of the new process takes the session-loss path. The new page then asks for the login and, after it, shows `#/update` with `last_result`. On opening, the page compares the versions once more, so a page that is still the old one after signing in again is reloaded too, and a rollback to the page's own version causes no reload. A reload is done once per version (`sessionStorage`, key `oarfish.reloadedFor`); if the page still differs after it, or the browser keeps no session storage, the page says in one sentence "Laden Sie die Seite neu, damit sie Version … zeigt." When a version cannot be read, nothing happens. The service sends `index.html` and every file without a content hash with `Cache-Control: no-cache`, hashed files of Vite with `public, max-age=31536000, immutable` ([`DEVELOPMENT.md`](DEVELOPMENT.md)).
+- **Reload after an update (task N0, ADR 0011 A8.8).** The page remembers the version of the service that served it (the first `GET /healthz` after it loaded, `lib/version.ts`). While it waits for the switch after `activating`, each poll first reads `/healthz`; as soon as it reports another version, the page loads itself again (`location.reload()`), before the State is read and the 401 of the new process takes the session-loss path. The new page then asks for the login and, after it, shows the Dashboard. On opening, the page compares the versions once more, so a page that is still the old one after signing in again is reloaded too, and a rollback to the page's own version causes no reload. A reload is done once per version (`sessionStorage`, key `oarfish.reloadedFor`); if the page still differs after it, or the browser keeps no session storage, the page says in one sentence "Laden Sie die Seite neu, damit sie Version … zeigt." When a version cannot be read, nothing happens. The service sends `index.html` and every file without a content hash with `Cache-Control: no-cache`, hashed files of Vite with `public, max-age=31536000, immutable` ([`DEVELOPMENT.md`](DEVELOPMENT.md)).
 - **Confirmation.** An inline panel in place of the release's rows, not a modal dialog: from and to version, channel, size, signature status, the rollback sentence, and the sentence that the service restarts and everybody is signed out. Since TR1b-1 there is no password field: the click on the confirm button is the one click, and the administration mode is the proof ([Administration mode](#administration-mode-tr1b-1)); when it is not open, its dialog asks for the password once and the update goes on. The focus moves to the confirm button on opening and back to "Aktualisieren" on closing; Escape and "Abbrechen" close it.
 - **Untrusted text.** Release notes, versions, component names and codes from the API are text nodes only. The notes are one text node in a box with `white-space: pre-wrap`, at most 20rem high and scrollable, labelled "Von GitHub, nicht signiert". The server's English messages and the installer instruction of the service are never shown: every code has its own sentence (`lib/updateErrors.ts`), `http_<three digits>` shares one, and an unknown code gets "Das hat nicht funktioniert. Versuchen Sie es erneut."
 - **Network check (TR1c-3, ADR 0012 N9).** A successful result with the reason code `lan_untested` or `lan_broken_before` keeps the result card; it, and a rollback with `lan_failed`, add one sentence under the result (`updResultLanUntested`, `updResultLanBrokenBefore`, `updResultLanFailed`, German and English); the code stays in the details.
@@ -1889,6 +1892,59 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `updComponentsReplacing` | Die Bestandteile des Update Helpers werden ersetzt. Er startet dabei kurz neu. | The components of the update helper are being replaced. It restarts briefly meanwhile. |
 | `updSocketPending` | Die neue Socket-Unit des Update Helpers wird erst nach dem nächsten Neustart der Hardware wirksam. | The new socket unit of the update helper takes effect only after the next restart of the hardware. |
 | `updProgressHeading` | Fortschritt | Progress |
+| `osTitle` | Betriebssystem | Operating system |
+| `osLoading` | Wird gelesen … | Reading … |
+| `osLoadError` | Die Updates des Betriebssystems konnten nicht gelesen werden. | The updates of the operating system could not be read. |
+| `osNoBroker` | Updates des Betriebssystems sind hier nicht möglich. | Updates of the operating system are not possible here. |
+| `osNeedsSet` | Dafür fehlt noch ein Teil von Oarfish. Aktualisieren Sie zuerst Oarfish. | A part of Oarfish is missing for this. Update Oarfish first. |
+| `osWorking` | Läuft … | Working … |
+| `osUnknown` | Stand unbekannt | State unknown |
+| `osCount` | {n} Updates | {n} updates |
+| `osCurrent` | Aktuell | Up to date |
+| `osCheckedAt` | Zuletzt geprüft | Last checked |
+| `osFree` | Freier Speicher | Free space |
+| `osReboot` | Neustart nötig | Restart needed |
+| `osYes` | Ja | Yes |
+| `osNo` | Nein | No |
+| `osSecurity` | Sicherheit | Security |
+| `osRegular` | Übrige | Other |
+| `osSystem` | Kernel und Firmware | Kernel and firmware |
+| `osSystemNote` | Wird nur angezeigt. Installieren kommt mit einer späteren Version. | Shown only. Installing them comes with a later version. |
+| `osKeptBack` | Zurückgehalten: {n} | Kept back: {n} |
+| `osNotYet` | Noch nicht geprüft. | Not checked yet. |
+| `osRefresh` | Neu prüfen | Check again |
+| `osApplySecurity` | Nur Sicherheit installieren | Install security only |
+| `osApplyAll` | Alle installieren | Install all |
+| `osInstall` | Installieren | Install |
+| `osRepair` | Reparieren | Repair |
+| `osIncomplete` | Eine Paketquelle hat nicht geantwortet. Die Liste kann unvollständig sein. | A package source did not answer. The list may be incomplete. |
+| `osConfirm` | Pakete: {n}, Download: {size}. | Packages: {n}, download: {size}. |
+| `osNoRollback` | Updates des Betriebssystems lassen sich nicht zurücknehmen. | Updates of the operating system cannot be taken back. |
+| `osStep` | Schritt {step} von {steps}: {what} | Step {step} of {steps}: {what} |
+| `osPhase.refreshing` | Paketlisten laden | Loading the package lists |
+| `osPhase.planning` | Plan erstellen | Making the plan |
+| `osPhase.checking` | Prüfen | Checking |
+| `osPhase.installing` | Installieren | Installing |
+| `osPhase.verifying` | Nachprüfen | Verifying |
+| `osDoneRefresh` | Die Liste ist neu. | The list is new. |
+| `osDoneApply` | Die Updates sind installiert. | The updates are installed. |
+| `osDoneRepair` | Repariert. | Repaired. |
+| `osNothing` | Es gibt nichts zu tun. | There is nothing to do. |
+| `osErrBusy` | Gerade arbeitet schon etwas anderes mit den Paketen. Versuchen Sie es gleich noch einmal. | Something else is working with the packages. Try again in a moment. |
+| `osErrPlanChanged` | Die Liste hat sich geändert. Prüfen Sie neu. | The list has changed. Check again. |
+| `osErrSpace` | Es ist nicht genug Speicherplatz frei. | There is not enough free space. |
+| `osErrNeedsSystem` | Diese Updates brauchen auch Kernel oder Firmware. Das kommt mit einer späteren Version. | These updates also need the kernel or firmware. That comes with a later version. |
+| `osErrBroken` | Eine frühere Installation wurde unterbrochen. Reparieren Sie zuerst. | An earlier installation was interrupted. Repair it first. |
+| `osErrInstall` | Die Installation ist fehlgeschlagen. | The installation failed. |
+| `osErrPartial` | Nicht alle Updates wurden installiert. | Not every update was installed. |
+| `osErrOther` | Das hat nicht geklappt ({code}). | That did not work ({code}). |
+| `updAppsHeading` | Apps | Apps |
+| `updAppsNone` | Keine App hat eine neue Version. | No app has a new version. |
+| `updAppsUnknown` | Die Apps konnten nicht gelesen werden. | The apps could not be read. |
+| `updAppWorking` | {name} wird aktualisiert … | {name} is being updated … |
+| `updAppDone` | {name} ist aktualisiert. | {name} is updated. |
+| `updPluginsHeading` | Erweiterungen | Plugins |
+| `updPluginsText` | Werden mit Oarfish aktualisiert. | Updated together with Oarfish. |
 | `updStepsLabel` | Schritte des Updates | Steps of the update |
 | `updStep.checking` | Prüfen | Check |
 | `updStep.fetching_metadata` | Release-Daten laden | Load the release data |

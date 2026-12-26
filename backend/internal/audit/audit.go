@@ -183,6 +183,11 @@ const (
 	StorageArrayRemoved  Action = "storage_array_removed"
 	StorageToolInstalled Action = "storage_tool_installed"
 	StorageFailed        Action = "storage_failed"
+	// The updates of the operating system (OSU1).
+	OSChecked  Action = "os_checked"
+	OSUpdated  Action = "os_updated"
+	OSRepaired Action = "os_repaired"
+	OSFailed   Action = "os_failed"
 	// ADR 0018 A3.
 	StorageArrayFormatted    Action = "storage_array_formatted"
 	StorageArrayCheckStarted Action = "storage_array_check_started"
@@ -262,6 +267,8 @@ const (
 	TargetFiles Target = "files"
 	// TargetStorage is the target of /api/v1/storage and of its actions (ST2).
 	TargetStorage Target = "storage"
+	// TargetOS is the target of /api/v1/os and of its actions (OSU1).
+	TargetOS Target = "os"
 )
 
 // Result is the outcome. The set is closed.
@@ -592,15 +599,16 @@ var (
 		FilesCreated: true, FilesRenamed: true, FilesMoved: true, FilesCopied: true, FilesDeleted: true, FilesRestored: true, FilesUploaded: true, FilesSaved: true, FilesModeChanged: true, FilesCancelled: true,
 		StorageMounted: true, StorageUnmounted: true, StorageFormatted: true, StorageArrayCreated: true, StorageArrayExtended: true,
 		StorageArrayRemoved: true, StorageToolInstalled: true, StorageFailed: true,
+		OSChecked: true, OSUpdated: true, OSRepaired: true, OSFailed: true,
 		StorageArrayFormatted: true, StorageArrayCheckStarted: true, StorageArrayCheckStopped: true,
 		ShareAdded: true, ShareRemoved: true, ShareMounted: true, ShareUnmounted: true, ShareFailed: true,
 		AccountUserLinked: true, AccountUserCreated: true, AccountUserUnlinked: true, SSHKeyAdded: true, SSHKeyRemoved: true, AccountUserFailed: true,
 		BackupCreated: true, BackupFailed: true,
 		BackupRestored: true, BackupRestoreFailed: true, BoardListInstalled: true}
-	aggregated = map[Action]bool{LoginFailed: true, MFAFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, ShareFailed: true, AccountUserFailed: true, BackupFailed: true, BackupRestoreFailed: true}
+	aggregated = map[Action]bool{LoginFailed: true, MFAFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, OSFailed: true, ShareFailed: true, AccountUserFailed: true, BackupFailed: true, BackupRestoreFailed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true, TargetAccount: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
-		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true, TargetStorage: true,
+		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true, TargetStorage: true, TargetOS: true,
 		TargetSettingsLAN: true, TargetSettingsCertificate: true, TargetSettingsUpdateNotice: true, TargetSettingsTailnet: true, TargetSettingsHostname: true}
 	results = map[Result]bool{Success: true, InvalidCredentials: true, InvalidSetupToken: true, RateLimited: true,
 		WrongPassword: true, PolicyRejected: true, Failed: true, HostRejected: true, OriginRejected: true, CSRFFailed: true,

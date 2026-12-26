@@ -97,6 +97,12 @@ var opKeys = map[string][]string{
 	opEngineRemove:  {"v", "op", "correlation_id", "grant", "plugin", "engine", "preflight"},
 	opMemorySwitch:  {"v", "op", "correlation_id", "grant", "plugin", "engine", "preflight"},
 
+	// The updates of the operating system (ADR 0014, class os).
+	opOSState:   {"v", "op", "correlation_id"},
+	opOSRefresh: {"v", "op", "correlation_id", "grant"},
+	opOSApply:   {"v", "op", "correlation_id", "grant", "plan", "group"},
+	opOSRepair:  {"v", "op", "correlation_id", "grant"},
+
 	// The containers: an engine, and for a step the id of a container.
 	// The app list comes from a fixed place; nothing is chosen.
 	opAppsListAccept:        {"v", "op", "correlation_id"},
@@ -295,6 +301,8 @@ type request struct {
 	// operation asked about.
 	Plan      string
 	Operation string
+	// Group: os.apply.
+	Group string
 	// Engine: the engine operations; one of engines.
 	Engine string
 	// Container: the id of a step on a container.
@@ -467,6 +475,13 @@ func decodeRequest(line []byte) (request, error) {
 			return request{}, errMalformed
 		}
 		r.Plan = *p
+	}
+	if raw, has := m["group"]; has {
+		var g *string
+		if json.Unmarshal(raw, &g) != nil || g == nil || !slices.Contains(osGroups, *g) {
+			return request{}, errMalformed
+		}
+		r.Group = *g
 	}
 	if raw, has := m["engine"]; has {
 		var e *string
@@ -658,7 +673,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 			"root", "path", "after", "hidden", "name",
 			"names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent", "size", "target", "mode", "recursive", "base_size", "base_mtime",
 			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "image", "deploy",
-			"kind", "host", "share", "user", "key", "fingerprint", "revision", "minutes":
+			"kind", "host", "share", "user", "key", "fingerprint", "revision", "minutes", "group":
 		default:
 			return nil, errMalformed
 		}
@@ -890,6 +905,8 @@ type answer struct {
 	Tailscale *tailscaleStatus `json:"tailscale,omitempty"`
 	// Set by a successful op.status only.
 	Operation *operationState `json:"operation,omitempty"`
+	// Set by a successful os.state only.
+	OS *osState `json:"os,omitempty"`
 	// Set by a successful files.roots only: the ids of the roots that exist,
 	// possibly none.
 	Roots *[]string `json:"roots,omitempty"`
