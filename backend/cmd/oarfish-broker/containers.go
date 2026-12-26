@@ -208,6 +208,8 @@ type containerRow struct {
 	// Template and Port: set for a container Oarfish deployed.
 	Template string `json:"template,omitempty"`
 	Port     int    `json:"port,omitempty"`
+	// HTTPS: the service answers HTTPS on that port (ADR 0012 A10).
+	HTTPS bool `json:"https,omitempty"`
 	// Own: the name of an own container (ADR 0023 D).
 	Own string `json:"own,omitempty"`
 	// What a running container uses (ADR 0019 A14).
@@ -301,7 +303,7 @@ func (l *containerList) valid() bool {
 	}
 	for _, r := range l.Rows {
 		if !reContainerID.MatchString(r.ID) || !slices.Contains(containerStates, r.State) || len(r.Name) > 4*64 || len(r.Image) > 4*200 ||
-			r.Template != "" && !slices.Contains(deployTemplates, r.Template) || !r.validPort() || r.Own != "" && (r.Template != "" || !reOwnName.MatchString(r.Own)) ||
+			r.Template != "" && !slices.Contains(deployTemplates, r.Template) || !r.validPort() || r.HTTPS && (r.Template == "" || r.Port == 0) || r.Own != "" && (r.Template != "" || !reOwnName.MatchString(r.Own)) ||
 			r.MemoryKiB < 0 || r.MemoryKiB > 1<<40 || r.CPUPercent < 0 || r.CPUPercent > 100*1024 ||
 			r.Update && r.Template == "" || r.Current && (r.Template == "" || r.Update) || r.Previous && r.Template == "" && r.Own == "" || r.PartID != "" && !reContainerID.MatchString(r.PartID) {
 			return false

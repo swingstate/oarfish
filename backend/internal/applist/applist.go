@@ -39,6 +39,10 @@ const (
 	FeatureSafebucket = "safebucket-store"
 	// FeaturePhotoPrism is an app whose first password the person chooses.
 	FeaturePhotoPrism = "photoprism-setup"
+	// FeatureHTTPS is an app whose page works over HTTPS only. Its port is
+	// published on loopback, and the service answers HTTPS for it on the
+	// addresses of the home network (ADR 0012 A10).
+	FeatureHTTPS = "https"
 	// FeaturePort53 is an app that answers DNS on port 53, FeatureAdGuard the
 	// command of AdGuard Home and FeaturePihole the settings of Pi-hole and its
 	// first password (ADR 0019 A18). Its variable names have small letters,
@@ -48,7 +52,7 @@ const (
 	FeaturePihole  = "pihole-setup"
 )
 
-var features = map[string]bool{FeatureSafebucket: true, FeaturePort53: true, FeatureAdGuard: true, FeaturePihole: true, FeaturePhotoPrism: true}
+var features = map[string]bool{FeatureSafebucket: true, FeaturePort53: true, FeatureAdGuard: true, FeaturePihole: true, FeaturePhotoPrism: true, FeatureHTTPS: true}
 
 // List is a parsed app list.
 type List struct {

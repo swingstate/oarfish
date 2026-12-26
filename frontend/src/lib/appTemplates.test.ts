@@ -25,6 +25,7 @@ it('says the same as the app list and the worker about images, memory and ports'
           memoryMiB: a.memory_mb + (second ? Number(part[2]) : 0),
           ports: [...new Set([...(a.requires?.includes('port-53') ? [53] : []), ...(a.extra_ports ?? []).map((p) => p.port)])],
           data: (a.folders ?? []).length > 0,
+          https: !!a.requires?.includes('https'),
         },
       ];
     }),
@@ -32,7 +33,7 @@ it('says the same as the app list and the worker about images, memory and ports'
   const page = Object.fromEntries(
     (Object.keys(appTemplates) as TemplateId[]).map((id) => {
       const { images, memoryMiB, ports, data } = appTemplate(id);
-      return [id, { images: [...images], memoryMiB, ports: [...(ports ?? [])], data }];
+      return [id, { images: [...images], memoryMiB, ports: [...(ports ?? [])], data, https: !!appTemplate(id).https }];
     }),
   );
   expect(page).toEqual(worker);
