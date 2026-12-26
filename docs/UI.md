@@ -2493,12 +2493,12 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `regTokenHelp` | Nehmen Sie ein Token, das nur lesen darf, nicht Ihr Passwort. Bei Docker Hub unter Account settings, Personal access tokens. | Use a token that may only read, not your password. On Docker Hub under Account settings, Personal access tokens. |
 | `regSave` | Prüfen und speichern | Check and save |
 | `regConfirmRemove` | Anmeldung bei {name} entfernen? Das Token bleibt bei der Registry gültig, bis Sie es dort löschen. | Remove the sign-in at {name}? The token stays valid at the registry until you delete it there. |
-| `hostErr.image_rate_limited` | Die Registry lässt gerade keine weiteren Downloads zu. Versuchen Sie es später oder melden Sie sich dort an. | The registry allows no more downloads right now. Try again later or sign in there. |
-| `hostErr.image_auth_required` | Die Registry verlangt eine Anmeldung. Tragen Sie sie in den Einstellungen der Apps ein. | The registry asks for a sign-in. Add it in the settings of the apps. |
+| `hostErr.image_rate_limited` | Die Registry lässt im Moment keine weiteren Downloads zu. Versuchen Sie es in einigen Stunden noch einmal oder melden Sie sich dort an. | The registry allows no more downloads right now. Try again in a few hours or sign in there. |
+| `hostErr.image_auth_required` | Die Registry gibt das Image nicht ohne Anmeldung heraus, oder es gibt es dort nicht mehr. | The registry does not hand out the image without a sign-in, or it is no longer there. |
 | `hostErr.image_login_failed` | Die Registry hat Benutzer oder Token nicht angenommen. | The registry did not accept the user or the token. |
 | `hostErr.image_not_found` | Das Image gibt es dort nicht, oder es ist privat. | The image does not exist there, or it is private. |
 | `hostErr.image_arch_mismatch` | Dieses Image gibt es nicht für diese Hardware. | This image does not exist for this hardware. |
-| `hostErr.registry_unreachable` | Die Registry ist nicht erreichbar. | The registry cannot be reached. |
+| `hostErr.registry_unreachable` | Die Registry antwortet nicht. Prüfen Sie die Internetverbindung der Hardware oder versuchen Sie es später noch einmal. | The registry does not answer. Check the internet connection of the hardware or try again later. |
 | `hostErr.registry_tls` | Das Zertifikat der Registry ist ungültig. Prüfen Sie auch die Uhrzeit der Hardware. | The certificate of the registry is not valid. Also check the time of the hardware. |
 | `hostErr.registry_limit` | Mehr als acht Anmeldungen gehen nicht. | More than eight sign-ins are not possible. |
 | `hostErr.registry_unknown` | Diese Anmeldung gibt es nicht mehr. | This sign-in no longer exists. |
@@ -2536,6 +2536,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsPlaceWhere` | Der Speicherort lässt sich in den Einstellungen der Seite Apps ändern. | The place can be changed in the settings of the page Apps. |
 | `ownFolderWhere` | Neue Ordner liegen auf: {place} | New folders are on: {place} |
 | `appsPlaceLook` | Seite Speicher öffnen | Open the page Storage |
+| `appsSignInLook` | Registry-Anmeldungen öffnen | Open registry sign-ins |
 | `appsFailedAdd` | {name} wurde nicht hinzugefügt. | {name} was not added. |
 | `appsFailedUpdate` | {name} wurde nicht aktualisiert. | {name} was not updated. |
 | `appsFailedStep` | Der Schritt für {name} hat nicht geklappt. | The step for {name} did not work. |
@@ -2575,7 +2576,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `cntStopped` | gestoppt | stopped |
 | `cntOther` | anderes | other |
 | `hostErr.memory_limit_unavailable` | Auf dieser Hardware sind Speichergrenzen aus. Schalte sie unter Apps, Einstellungen ein und starte neu. | Memory limits are off on this hardware. Switch them on under Apps, Settings, and restart. |
-| `hostErr.image_download_failed` | {object} ließ sich nicht herunterladen. Prüfe die Internetverbindung. | {object} could not be downloaded. Check the internet connection. |
+| `hostErr.image_download_failed` | {object} ließ sich nicht herunterladen. Versuchen Sie es später noch einmal. | {object} could not be downloaded. Try again later. |
 | `hostErr.container_gone` | Diesen Container gibt es nicht mehr. Die Liste wurde neu geladen. | This container is no longer there. The list was loaded again. |
 | `hostErr.engine_cli_failed` | Podman hat den Schritt nicht ausgeführt. | Podman did not carry out the step. |
 | `hostErr.engine_output_invalid` | Die Antwort von Podman konnte nicht gelesen werden. | The answer of Podman could not be read. |

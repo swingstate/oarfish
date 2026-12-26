@@ -400,6 +400,7 @@
         <p class="name">{fmt(failure.step === 'deploy' || failure.step === 'create' ? 'appsFailedAdd' : failure.step === 'update' ? 'appsFailedUpdate' : 'appsFailedStep', { name: subject })}</p>
         <p>{failure.text}</p>
         {#if failure.code === 'app_folder_unusable'}<p><a href="#/storage">{t.appsPlaceLook}</a></p>{/if}
+        {#if framed && ['image_rate_limited', 'image_auth_required', 'image_login_failed'].includes(failure.code)}<button type="button" onclick={() => (tab = 'settings')} data-testid="apps-failure-signin">{t.appsSignInLook}</button>{/if}
       </div>
       <button type="button" class="close" aria-label={t.setDismiss} title={t.setDismiss} onclick={closeFailure} data-testid="apps-failure-close"><Icon name="close" /></button>
     </div>

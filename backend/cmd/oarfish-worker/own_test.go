@@ -601,3 +601,24 @@ func TestOwnPreviousVersion(t *testing.T) {
 		}
 	}
 }
+
+// What the engine says when an image does not come, as podman 5 words it.
+func TestImageProblem(t *testing.T) {
+	const image = "docker.io/library/x@sha256:0"
+	for said, want := range map[string]string{
+		"reading manifest 1 in docker.io/library/x: requested access to the resource is denied":           refusalAuthRequired,
+		"Requesting bearer token: invalid status code from registry 403 (Forbidden)":                      refusalAuthRequired,
+		"reading manifest sha256:0 in docker.io/library/x: manifest unknown":                              refusalImageMissing,
+		`pinging container registry x: Get "https://x/v2/": dial tcp: lookup x on [::1]:53: no such host`: refusalNoRegistry,
+		"reading blob sha256:0: read tcp a->b: read: connection reset by peer":                            refusalNoRegistry,
+		"copying system image from manifest list: unexpected EOF":                                         refusalNoRegistry,
+		"received unexpected HTTP status: 503 Service Unavailable":                                        refusalNoRegistry,
+		"toomanyrequests: You have reached your unauthenticated pull rate limit":                          refusalRateLimited,
+		"writing blob: storing blob to file: write /var/tmp/x: no space left on device":                   refusalNoSpace,
+		"something nobody has seen": refusalDownload,
+	} {
+		if got := imageProblem([]byte(said), image); got != want {
+			t.Errorf("%q: %q, want %q", said, got, want)
+		}
+	}
+}

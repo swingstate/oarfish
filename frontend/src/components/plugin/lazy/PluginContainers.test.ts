@@ -279,6 +279,17 @@ test('shows a work that failed while the page was away, until it is closed', asy
   expect(screen.queryByTestId('apps-failure')).toBeNull();
 });
 
+test('an image that needs a sign-in leads to the sign-ins', async () => {
+  localStorage.clear();
+  const work = { operation: '1123456789abcdef', step: 'deploy', app: 'safebucket', result: 'image_rate_limited' };
+  answer({ schema_version: 1, engines: [{ engine: 'podman', usable: true, rows: [], more: false }], control: true, deploy: true, place: '', work });
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  const shown = await screen.findByTestId('apps-failure');
+  expect(shown.textContent).toContain('keine weiteren Downloads');
+  await fireEvent.click(screen.getByTestId('apps-failure-signin'));
+  expect(screen.getByTestId('apps-settings').getAttribute('aria-pressed')).toBe('true');
+});
+
 test('follows a work that runs when the page is opened', async () => {
   let done = false;
   vi.stubGlobal(
