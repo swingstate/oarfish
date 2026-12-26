@@ -133,6 +133,21 @@ describe('page "Erweiterungen" (specification 7.2, 7.3)', () => {
   });
 });
 
+describe('the button "Öffnen" of an extension without a page of its own', () => {
+  it('leads to its part of the page Netzwerk, and is not there while it is off', async () => {
+    const entry = (state: string): PluginEntry => ({ ...probeEntry(state), id: 'tailscale', contributions: state === 'active' ? [{ point: 'section', page: 'network', view: 'network' }] : [] });
+    stub([entry('active')]);
+    render(PluginsPage);
+    expect((await screen.findByText(t.plgOpenPage)).getAttribute('href')).toBe('#/network/tailscale');
+    cleanup();
+    forgetPlugins();
+    stub([entry('installed')]);
+    render(PluginsPage);
+    await screen.findByTestId('plg-activate');
+    expect(screen.queryByText(t.plgOpenPage)).toBeNull();
+  });
+});
+
 describe('the extension Files (ADR 0017 A4)', () => {
   const entry = (state: string): PluginEntry => ({ ...probeEntry(state), id: 'files', contributions: state === 'active' ? [{ point: 'page', group: 'system', view: 'manager' }] : [] });
 
