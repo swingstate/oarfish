@@ -42,8 +42,7 @@ const op = { code: 'accepted', operation: '0123456789abcdef' };
 
 async function toSetup(): Promise<void> {
   await fireEvent.click(await screen.findByTestId('apps-add'));
-  await fireEvent.change(screen.getByTestId('apps-template'), { target: { value: 'own' } });
-  await fireEvent.click(screen.getByTestId('apps-next'));
+  await fireEvent.click(screen.getByTestId('apps-pick-own'));
   await fireEvent.input(screen.getByTestId('own-image'), { target: { value: 'nginx' } });
   expect((screen.getByTestId('own-name') as HTMLInputElement).value).toBe('nginx');
   await fireEvent.click(screen.getByTestId('own-next'));

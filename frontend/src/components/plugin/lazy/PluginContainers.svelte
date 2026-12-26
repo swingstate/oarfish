@@ -7,12 +7,14 @@
   import Notice from '../../Notice.svelte';
   import Dialog from '../../Dialog.svelte';
   import AddApp from './AddApp.svelte';
+  import AppMark from './AppMark.svelte';
   import AppPlace from './AppPlace.svelte';
   import AppLimits from './AppLimits.svelte';
   import AppDetails from './AppDetails.svelte';
   import AppsUsage from './AppsUsage.svelte';
   import OwnContainer from './OwnContainer.svelte';
   import RegistryCard from './RegistryCard.svelte';
+  import { readSystemDrive } from '../../../lib/systemDrive.svelte';
   import { checkAppList, type AppListResult } from '../../../lib/appList';
   import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { appName as called, appTemplate, appTemplates, knownTemplate, placeText, type TemplateId } from '../../../lib/appTemplates';
@@ -89,6 +91,11 @@
   onDestroy(() => {
     alive = false;
     clearTimeout(timer);
+  });
+
+  // Only where the place for app data is named.
+  $effect(() => {
+    if (tab === 'settings' || adding) void readSystemDrive();
   });
 
   // The search for a newer app list, on the settings tab.
@@ -408,14 +415,14 @@
 {/if}
 {#if framed}
   <div class="bar">
-    <div class="tabs">
+    <div class="areas">
       <button type="button" aria-pressed={tab === 'apps'} onclick={() => (tab = 'apps')}>{t.appsTotal}</button>
       <button type="button" aria-pressed={tab === 'settings'} onclick={() => (tab = 'settings')} data-testid="apps-settings">{t.appsSettings}</button>
     </div>
     {#if tab === 'apps'}
       <div class="tools">
         {#if engines.length > 1}
-          <div class="tabs">
+          <div class="areas">
             {#each ['', ...engines.map((e) => e.engine)] as name (name)}
               <button type="button" aria-pressed={only === name} onclick={() => (only = name)}>{name === '' ? t.appsAll : engineName(name)}</button>
             {/each}
@@ -475,15 +482,16 @@
           {#each shown as { engine, row } (engine + row.id)}
             <li data-testid="cnt-row">
               <button type="button" class="app" title={t.appsDetails} onclick={() => (detailed = { engine, row })} data-testid="apps-details">
-                <span class="avatar" aria-hidden="true">{called(row).slice(0, 1).toUpperCase()}</span>
+                <AppMark template={row.template} name={called(row)} />
                 <span class="name">{called(row)}</span>
               </button>
-              <Badge tone="information">{engineName(engine)}</Badge>
+              <!-- Only with two engines is it of interest which one runs an app. -->
+              {#if engines.length > 1}<span class="engine" data-engine={engine}>{engineName(engine)}</span>{/if}
               {#if row.current && row.template && list?.verified?.apps[row.template]}<Badge tone="success" data-testid="apps-verified">{t.appsVerified}</Badge>{/if}
               {#if row.own}<Badge tone="warning">{t.ownMark}</Badge>{/if}
               <Badge tone={row.state === 'running' ? 'success' : 'warning'}>{stateText(row.state)}</Badge>
               {#if row.port && row.state === 'running'}
-                <a href={appAddress(row.port, row.template)} target="_blank" rel="noopener noreferrer" data-testid="apps-open">{t.appsOpen}</a>
+                <a class="open-button" href={appAddress(row.port, row.template)} target="_blank" rel="noopener noreferrer" data-testid="apps-open">{t.appsOpen}</a>
               {/if}
               {#if list?.control}
                 <span class="buttons">
@@ -530,7 +538,7 @@
     <RegistryCard errorText={ownError} />
   {/if}
   {#if settings}
-    <Card id="apps-engine" title={t.appsEngine} sub={t.appsEngineSub}>
+    <Card id="apps-engine" title={t.appsEngine}>
       {@render settings()}
     </Card>
   {/if}
@@ -684,7 +692,6 @@
 
   .bar,
   .tools,
-  .tabs,
   .buttons {
     display: flex;
     flex-wrap: wrap;
@@ -696,15 +703,16 @@
     justify-content: space-between;
   }
 
-  .tabs button[aria-pressed='true'] {
-    font-weight: var(--weight-semibold);
-    border-color: currentColor;
-  }
-
   .settings {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
     gap: var(--grid-gap);
+  }
+
+  /* Every card starts the same way: its title, then the first line without a rule above it. */
+  .settings :global(.action-row:first-child) {
+    padding-top: 0;
+    border-top: 0;
   }
 
   .settings[hidden] {
@@ -730,15 +738,18 @@
     border-top: 1px solid var(--color-border);
   }
 
-  .avatar {
-    display: inline-grid;
-    place-items: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    border-radius: var(--radius-sm);
-    background: var(--color-information-bg);
+  .engine {
+    padding: 0 var(--space-2);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    border-radius: var(--radius-full);
+    color: var(--color-accent-subtle-fg);
+    background: var(--color-accent-subtle-bg);
+  }
+
+  .engine[data-engine='docker'] {
     color: var(--color-information-fg);
-    font-weight: var(--weight-bold);
+    background: var(--color-information-bg);
   }
 
   /* The app itself opens its details; it looks like a line, not like a button. */

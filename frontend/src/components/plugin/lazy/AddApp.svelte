@@ -1,7 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { adminIsOpen } from '../../../lib/adminState.svelte';
-  import { appFolder, appTemplate, imageSource, placeText, type TemplateId } from '../../../lib/appTemplates';
+  import { appCategories, appFolder, appTemplate, appTemplates, imageSource, placeText, type AppCategory, type TemplateId } from '../../../lib/appTemplates';
+  import AppMark from './AppMark.svelte';
   import { fmt, t } from '../../../lib/i18n';
   import { testedText } from '../../../lib/appTested';
   import type { VerifiedApps } from '../../../lib/plugins.svelte';
@@ -36,7 +37,7 @@
   const steps = [t.appsStepChoose, t.appsStepSetup, t.appsStepReview];
   let step = $state(0);
   // svelte-ignore state_referenced_locally
-  let picked = $state<TemplateId | 'own'>(choices[0] ?? 'own');
+  let picked = $state<TemplateId>(choices[0] ?? 'excalidraw');
   // svelte-ignore state_referenced_locally
   let typedPort = $state<number | null>(port);
   // Safebucket and PhotoPrism make their first account while they are set up.
@@ -44,8 +45,20 @@
   let password = $state('');
   let heading: HTMLElement | undefined = $state();
 
-  const own = $derived(picked === 'own');
-  const chosen = $derived<TemplateId>(picked === 'own' ? 'excalidraw' : picked);
+  // The store of the first step: every app by name, those already there marked.
+  let search = $state('');
+  let category = $state<AppCategory | ''>('');
+  const all = (Object.keys(appTemplates) as TemplateId[]).toSorted((a, b) => appTemplate(a).name.localeCompare(appTemplate(b).name));
+  const found = $derived(
+    all.filter((c) => (category === '' || appTemplate(c).category === category) && `${appTemplate(c).name} ${t[appTemplate(c).text]}`.toLowerCase().includes(search.trim().toLowerCase())),
+  );
+
+  function pick(c: TemplateId): void {
+    picked = c;
+    void go(1);
+  }
+
+  const chosen = $derived(picked);
   const app = $derived(appTemplate(chosen));
   const portValid = $derived(typedPort !== null && Number.isInteger(typedPort) && typedPort >= 8080 && typedPort <= 8099);
   // PhotoPrism's first account has a fixed name, so it takes the password only.
@@ -86,36 +99,67 @@
   function submit(event: SubmitEvent): void {
     event.preventDefault();
     if (busy || !ready) return;
-    if (own) onown?.();
-    else if (step < 2) void go(step + 1);
+    if (step === 0) return;
+    if (step < 2) void go(step + 1);
     else onadd(chosen, typedPort!, account);
   }
 </script>
 
-<Dialog {id} title={t.appsAdd} {busy} {onclose} medium>
+<Dialog {id} title={t.appsAdd} {busy} {onclose} wide={step === 0} medium={step > 0}>
   <WizardSteps {steps} {step} />
   <form novalidate autocomplete="off" onsubmit={submit}>
     <div class="page">
       <h3 class="visually-hidden" tabindex="-1" bind:this={heading}>{steps[step]}</h3>
       {#if step === 0}
-        <label class="field">
-          <span>{t.appsApp}</span>
-          <select bind:value={picked} data-testid="apps-template">
-            {#each choices as c (c)}<option value={c}>{appTemplate(c).name}</option>{/each}
-            {#if onown}<option value="own">{t.ownTitle}</option>{/if}
-          </select>
-        </label>
+        <div class="find">
+          <input type="search" bind:value={search} placeholder={t.appsStoreSearch} aria-label={t.appsStoreSearch} data-testid="apps-search" />
+          <span class="choose">
+            <select bind:value={category} aria-label={t.appsStoreCategory} data-testid="apps-category">
+              <option value="">{t.appsStoreAll}</option>
+              {#each Object.entries(appCategories) as [key, label] (key)}<option value={key}>{t[label]}</option>{/each}
+            </select>
+          </span>
+        </div>
+        <ul class="store">
+          {#each found as c (c)}
+            <li>
+              <button type="button" class="tile" disabled={!choices.includes(c)} onclick={() => pick(c)} data-testid="apps-pick-{c}">
+                <AppMark template={c} name={appTemplate(c).name} large />
+                <span class="words">
+                  <span class="name">{appTemplate(c).name}</span>
+                  <span class="help short">{t[appTemplate(c).text]}</span>
+                  <span class="marks">
+                    {#if !choices.includes(c)}<Badge tone="neutral">{t.appsStoreAdded}</Badge>{/if}
+                    {#if verified?.apps[c]}<Badge tone="success">{t.appsVerified}</Badge>{/if}
+                  </span>
+                </span>
+              </button>
+            </li>
+          {/each}
+          {#if onown}
+            <li>
+              <button type="button" class="tile" onclick={onown} data-testid="apps-pick-own">
+                <AppMark name="+" large />
+                <span class="words">
+                  <span class="name">{t.ownTitle}</span>
+                  <span class="help">{t.ownAbout}</span>
+                </span>
+              </button>
+            </li>
+          {/if}
+        </ul>
+        {#if found.length === 0}<p class="help">{t.appsNoMatch}</p>{/if}
+      {:else if step === 1}
         <div class="about" data-testid="apps-about">
-          <span class="avatar" aria-hidden="true">{own ? '+' : app.name.slice(0, 1)}</span>
+          <AppMark template={chosen} name={app.name} large />
           <div>
-            <p class="name">{own ? t.ownTitle : app.name}</p>
-            <p>{own ? t.ownAbout : t[app.text]}</p>
-            {#if verified && !own}
+            <p class="name">{app.name}</p>
+            <p>{t[app.text]}</p>
+            {#if verified}
               <p class="help" data-testid="apps-tested">{#if verified.apps[chosen]}<Badge tone="success">{t.appsVerified}</Badge>{/if} {testedText(verified, chosen)}</p>
             {/if}
           </div>
         </div>
-      {:else if step === 1}
         <label class="field">
           <span>{t.appsPort}</span>
           <span class="help" id="{id}-port-help">{t.appsPortRule}</span>
@@ -144,7 +188,9 @@
       <button type="button" disabled={busy} onclick={onclose}>{t.plgCancel}</button>
       <span class="gap"></span>
       {#if step > 0}<button type="button" disabled={busy} onclick={() => void go(step - 1)} data-testid="apps-back">{t.appsBack}</button>{/if}
-      <button type="submit" class="primary" disabled={busy || !ready} data-testid={step === 2 ? 'apps-add-confirm' : 'apps-next'}>{step === 2 ? t.appsAddConfirm : t.appsNext}</button>
+      {#if step > 0}
+        <button type="submit" class="primary" disabled={busy || !ready} data-testid={step === 2 ? 'apps-add-confirm' : 'apps-next'}>{step === 2 ? t.appsAddConfirm : t.appsNext}</button>
+      {/if}
     </div>
   </form>
 </Dialog>
@@ -193,17 +239,90 @@
     border-radius: var(--radius-md);
   }
 
-  .avatar {
-    display: inline-grid;
-    place-items: center;
-    flex: none;
-    width: 2.75rem;
-    height: 2.75rem;
-    font-size: var(--text-lg);
-    font-weight: var(--weight-bold);
-    color: var(--color-information-fg);
-    background: var(--color-information-bg);
-    border-radius: var(--radius-md);
+  .find {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .find input {
+    flex: 1 1 14rem;
+    border-radius: var(--radius-full);
+    padding-inline: var(--space-4);
+  }
+
+  .choose {
+    position: relative;
+    display: grid;
+  }
+
+  .choose select {
+    min-width: 13rem;
+    appearance: none;
+    cursor: pointer;
+    border-radius: var(--radius-full);
+    padding-inline: var(--space-4) var(--space-7);
+  }
+
+  /* The arrow of the list, drawn inside the round field. */
+  .choose::after {
+    position: absolute;
+    top: 50%;
+    right: var(--space-4);
+    width: 0.45rem;
+    height: 0.45rem;
+    border-right: 2px solid var(--color-text-secondary);
+    border-bottom: 2px solid var(--color-text-secondary);
+    content: '';
+    pointer-events: none;
+    translate: 0 -70%;
+    rotate: 45deg;
+  }
+
+  /* Two lines in the tile; the whole sentence stands in the next step. */
+  .short {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .store {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+    align-content: start;
+    gap: var(--space-3);
+    height: min(28rem, 55vh);
+    margin: 0;
+    padding: 2px;
+    overflow-y: auto;
+    list-style: none;
+  }
+
+  .store li {
+    display: grid;
+  }
+
+  .tile {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    text-align: start;
+    background: var(--color-surface);
+    border-radius: var(--radius-lg);
+  }
+
+  .words {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .marks {
+    display: flex;
+    gap: var(--space-1);
   }
 
   .name {
