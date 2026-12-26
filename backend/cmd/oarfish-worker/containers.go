@@ -63,7 +63,7 @@ const (
 
 // isContainersOp: the operations on the containers of an engine.
 func isContainersOp(op string) bool {
-	return op == opContainersList || op == opContainersSizes || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isUpdateOp(op) || op == opOwnCreate || isOwnStream(op) || isLifecycleOp(op)
+	return op == opContainersList || op == opContainersSizes || op == opContainersImages || op == opContainersImageRemove || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isUpdateOp(op) || op == opOwnCreate || isOwnStream(op) || isLifecycleOp(op)
 }
 
 // isOwnStream: the operations that get their input on the socket.
@@ -104,7 +104,7 @@ type appMark struct {
 func runContainers(h packageHost, req request, res *result) {
 	deadline := listDeadline
 	switch {
-	case isLifecycleOp(req.Op), req.Op == opContainersRemove, req.Op == opContainersSizes:
+	case isLifecycleOp(req.Op), req.Op == opContainersRemove, req.Op == opContainersSizes, req.Op == opContainersImages, req.Op == opContainersImageRemove:
 		deadline = stepDeadline
 	case req.Op == opContainersDeploy, isUpdateOp(req.Op), req.Op == opOwnCreate:
 		deadline = deployDeadline
@@ -144,6 +144,17 @@ func runContainers(h packageHost, req request, res *result) {
 		return
 	}
 	switch req.Op {
+	case opContainersImages:
+		images, refusal := h.listImages(ctx)
+		res.Refusal = &refusal
+		if refusal == refusalNone {
+			res.Images = &images
+		}
+		return
+	case opContainersImageRemove:
+		refusal := h.removeImage(ctx, req.Image)
+		res.Refusal = &refusal
+		return
 	case opContainersSizes:
 		sizes, refusal := h.containerSizes(ctx)
 		res.Refusal = &refusal

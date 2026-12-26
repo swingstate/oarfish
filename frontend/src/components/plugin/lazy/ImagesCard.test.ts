@@ -1,0 +1,36 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { afterEach, expect, test, vi } from 'vitest';
+import type { PluginEntry } from '../../../lib/plugins.svelte';
+import ImagesCard from './ImagesCard.svelte';
+
+vi.mock('../../../lib/admin.svelte', () => ({ withAdmin: (run: () => Promise<unknown>) => run() }));
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+test('deletes only an image nothing uses, after a yes', async () => {
+  const sent: unknown[] = [];
+  const used = 'a'.repeat(64);
+  const images = [
+    { id: '1'.repeat(64), name: 'docker.io/library/web:latest', size_kib: 2048, used: [used] },
+    { id: '2'.repeat(64), name: 'docker.io/library/old', size_kib: 1024 },
+    { id: '3'.repeat(64), name: 'docker.io/library/before', size_kib: 1024, kept: true },
+  ];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') sent.push(JSON.parse(String(init.body)));
+      return new Response(JSON.stringify({ schema_version: 1, images }));
+    }),
+  );
+  render(ImagesCard, { plugin: { id: 'containers' } as PluginEntry, rows: [{ id: used, name: 'web', image: 'web', state: 'running' }], errorText: (c: string) => c });
+  expect(await screen.findByText('library/old')).toBeTruthy();
+  expect(screen.getAllByTestId('image-row')).toHaveLength(3);
+  expect(screen.getAllByTestId('image-remove')).toHaveLength(1);
+  await fireEvent.click(screen.getByTestId('image-remove'));
+  expect(sent).toEqual([]);
+  await fireEvent.click(screen.getByTestId('image-remove-confirm'));
+  expect(sent).toEqual([{ id: 'containers', engine: 'podman', step: 'image_remove', image: '2'.repeat(64) }]);
+});

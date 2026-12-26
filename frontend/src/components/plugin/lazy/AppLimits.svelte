@@ -48,3 +48,9 @@
     </div>
   {/if}
 </Card>
+
+<style>
+  select {
+    width: 7.5rem;
+  }
+</style>

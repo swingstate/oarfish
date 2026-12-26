@@ -7,6 +7,7 @@ package usage
 import (
 	"errors"
 	"io/fs"
+	"math"
 	"path"
 	"regexp"
 	"strconv"
@@ -122,6 +123,13 @@ func (r *Reader) Read() (Report, error) {
 		id := reContainer.FindStringSubmatch(path.Base(dir))[1]
 		c := Container{ID: id, CPUPercent: load(id, dir)}
 		if b, ok := r.number(dir + "/memory.current"); ok {
+			// Without the file cache, which the system gives back when
+			// memory is needed: it would make an app look full.
+			for _, key := range []string{"inactive_file", "active_file"} {
+				if cache, ok := r.value(dir+"/memory.stat", key); ok {
+					b -= min(int64(min(cache, math.MaxInt64)), b)
+				}
+			}
 			c.MemoryBytes = &b
 		} else if b, ok := r.resident(dir); ok {
 			c.MemoryBytes = &b

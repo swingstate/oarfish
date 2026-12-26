@@ -425,48 +425,11 @@
     margin-top: var(--space-3);
   }
 
-  /* A labelled list, not a second navigation landmark: the shell has one \`nav\`. */
-  .areas {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: 2px;
-    margin-bottom: var(--space-3);
-    padding: 3px;
-    background: var(--color-surface-muted);
-    border-radius: 1.25rem;
-  }
-
-  .areas a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 1.875rem;
-    padding: 0 var(--space-4);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
-    color: var(--color-text-secondary);
-    text-decoration: none;
-    border: 1px solid transparent;
-    border-radius: var(--radius-full);
-  }
-
-  .areas a:hover {
-    color: var(--color-text);
-  }
-
-  .areas a[aria-current='page'] {
-    color: var(--color-text);
-    background: var(--color-surface);
-    border-color: var(--color-border-strong);
-    font-weight: var(--weight-semibold);
-  }
-
-  @media (forced-colors: active) {
-    .areas a[aria-current='page'] {
-      border-color: Highlight;
-    }
-  }
-
   /* Two columns, as in the design. */
+  .areas {
+    margin-bottom: var(--space-3);
+  }
+
   .settings-grid {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
   }

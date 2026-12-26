@@ -99,12 +99,14 @@ var opKeys = map[string][]string{
 
 	// The containers: an engine, and for a step the id of a container.
 	// The app list comes from a fixed place; nothing is chosen.
-	opAppsListAccept:    {"v", "op", "correlation_id"},
-	opContainersList:    {"v", "op", "correlation_id", "plugin", "engine"},
-	opContainersSizes:   {"v", "op", "correlation_id", "plugin", "engine"},
-	opContainersStart:   {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
-	opContainersStop:    {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
-	opContainersRestart: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opAppsListAccept:        {"v", "op", "correlation_id"},
+	opContainersList:        {"v", "op", "correlation_id", "plugin", "engine"},
+	opContainersSizes:       {"v", "op", "correlation_id", "plugin", "engine"},
+	opContainersImages:      {"v", "op", "correlation_id", "plugin", "engine"},
+	opContainersImageRemove: {"v", "op", "correlation_id", "grant", "plugin", "engine", "image"},
+	opContainersStart:       {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersStop:        {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersRestart:     {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	// A template with the four values of a choice; a removal names a container.
 	opContainersDeploy:       {"v", "op", "correlation_id", "grant", "plugin", "engine", "deploy"},
 	opContainersRemove:       {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
@@ -296,6 +298,8 @@ type request struct {
 	Engine string
 	// Container: the id of a step on a container.
 	Container string
+	// Image: the id of an image to remove.
+	Image string
 	// Deploy: the choice of containers.deploy.
 	Deploy *deployChoice
 	// Root, Path, After and Hidden: the operations of files.
@@ -481,6 +485,13 @@ func decodeRequest(line []byte) (request, error) {
 		}
 		r.Container = *id
 	}
+	if raw, has := m["image"]; has {
+		var id *string
+		if json.Unmarshal(raw, &id) != nil || id == nil || !reContainerID.MatchString(*id) {
+			return request{}, errMalformed
+		}
+		r.Image = *id
+	}
 	if raw, has := m["deploy"]; has {
 		c, ok := decodeDeploy(raw)
 		if !ok {
@@ -645,7 +656,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 			"plugin", "capabilities", "action", "preflight", "plan", "operation",
 			"root", "path", "after", "hidden", "name",
 			"names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent", "size", "target", "mode", "recursive", "base_size", "base_mtime",
-			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "deploy",
+			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "image", "deploy",
 			"kind", "host", "share", "user", "key", "fingerprint", "revision", "minutes":
 		default:
 			return nil, errMalformed
@@ -888,6 +899,8 @@ type answer struct {
 	Containers *containerList `json:"containers,omitempty"`
 	// Set by a successful containers.sizes only.
 	Sizes *[]containerSize `json:"sizes,omitempty"`
+	// Set by a successful containers.images only.
+	Images *[]containerImage `json:"images,omitempty"`
 	// Registries: the sign-ins of containers.registry_list, without a token.
 	Registries *[]registryRow `json:"registries,omitempty"`
 	// Set by a successful shares.list only.

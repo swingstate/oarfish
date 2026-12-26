@@ -1,12 +1,18 @@
 // What the page Apps says about the apps it can add. The images, the limits and
 // the ports are those of the app list (release/apps/apps.json) and, for a second
 // container, the worker's (deploy.go); appTemplates.test.ts keeps this copy equal.
-import { fmt, t } from './i18n';
+import { fmt } from './i18n';
+import { systemPlaceText } from './systemDrive.svelte';
+
+export const appCategories = { media: 'appsCatMedia', network: 'appsCatNetwork', files: 'appsCatFiles', tools: 'appsCatTools' } as const;
+export type AppCategory = keyof typeof appCategories;
 
 export interface AppTemplate {
   name: string;
   /** The key of its sentence in the texts. */
   text: 'appsAdguard' | 'appsAudiobookshelf' | 'appsExcalidraw' | 'appsJellyfin' | 'appsNavidrome' | 'appsPhotoprism' | 'appsPihole' | 'appsSafebucket' | 'appsSyncthing' | 'appsUptimeKuma';
+  /** What the person looks for it under, in the choice of a new app. */
+  category: AppCategory;
   /** It keeps data in the place for app data. */
   data: boolean;
   /** One per container, without the digest that pins its content. */
@@ -18,16 +24,16 @@ export interface AppTemplate {
 }
 
 export const appTemplates = {
-  excalidraw: { name: 'Excalidraw', text: 'appsExcalidraw', data: false, images: ['docker.io/excalidraw/excalidraw'], memoryMiB: 128 },
-  adguard: { name: 'AdGuard Home', text: 'appsAdguard', data: true, images: ['docker.io/adguard/adguardhome'], memoryMiB: 256, ports: [53] },
-  audiobookshelf: { name: 'Audiobookshelf', text: 'appsAudiobookshelf', data: true, images: ['ghcr.io/advplyr/audiobookshelf'], memoryMiB: 512 },
-  jellyfin: { name: 'Jellyfin', text: 'appsJellyfin', data: true, images: ['docker.io/jellyfin/jellyfin'], memoryMiB: 1536 },
-  navidrome: { name: 'Navidrome', text: 'appsNavidrome', data: true, images: ['docker.io/deluan/navidrome'], memoryMiB: 256 },
-  photoprism: { name: 'PhotoPrism', text: 'appsPhotoprism', data: true, images: ['docker.io/photoprism/photoprism'], memoryMiB: 3072 },
-  pihole: { name: 'Pi-hole', text: 'appsPihole', data: true, images: ['docker.io/pihole/pihole'], memoryMiB: 256, ports: [53] },
-  safebucket: { name: 'Safebucket', text: 'appsSafebucket', data: true, images: ['ghcr.io/safebucket/safebucket', 'docker.io/rustfs/rustfs'], memoryMiB: 768 },
-  syncthing: { name: 'Syncthing', text: 'appsSyncthing', data: true, images: ['docker.io/syncthing/syncthing'], memoryMiB: 256, ports: [22000] },
-  'uptime-kuma': { name: 'Uptime Kuma', text: 'appsUptimeKuma', data: true, images: ['docker.io/louislam/uptime-kuma'], memoryMiB: 256 },
+  excalidraw: { name: 'Excalidraw', category: 'tools', text: 'appsExcalidraw', data: false, images: ['docker.io/excalidraw/excalidraw'], memoryMiB: 128 },
+  adguard: { name: 'AdGuard Home', category: 'network', text: 'appsAdguard', data: true, images: ['docker.io/adguard/adguardhome'], memoryMiB: 256, ports: [53] },
+  audiobookshelf: { name: 'Audiobookshelf', category: 'media', text: 'appsAudiobookshelf', data: true, images: ['ghcr.io/advplyr/audiobookshelf'], memoryMiB: 512 },
+  jellyfin: { name: 'Jellyfin', category: 'media', text: 'appsJellyfin', data: true, images: ['docker.io/jellyfin/jellyfin'], memoryMiB: 1536 },
+  navidrome: { name: 'Navidrome', category: 'media', text: 'appsNavidrome', data: true, images: ['docker.io/deluan/navidrome'], memoryMiB: 256 },
+  photoprism: { name: 'PhotoPrism', category: 'media', text: 'appsPhotoprism', data: true, images: ['docker.io/photoprism/photoprism'], memoryMiB: 3072 },
+  pihole: { name: 'Pi-hole', category: 'network', text: 'appsPihole', data: true, images: ['docker.io/pihole/pihole'], memoryMiB: 256, ports: [53] },
+  safebucket: { name: 'Safebucket', category: 'files', text: 'appsSafebucket', data: true, images: ['ghcr.io/safebucket/safebucket', 'docker.io/rustfs/rustfs'], memoryMiB: 768 },
+  syncthing: { name: 'Syncthing', category: 'files', text: 'appsSyncthing', data: true, images: ['docker.io/syncthing/syncthing'], memoryMiB: 256, ports: [22000] },
+  'uptime-kuma': { name: 'Uptime Kuma', category: 'network', text: 'appsUptimeKuma', data: true, images: ['docker.io/louislam/uptime-kuma'], memoryMiB: 256 },
 } as const satisfies Record<string, AppTemplate>;
 
 export type TemplateId = keyof typeof appTemplates;
@@ -50,8 +56,8 @@ export function imageSource(image: string): string {
   return registries[host] ? `${registries[host]} (${host})` : host;
 }
 
-/** The place for app data in words; "" is the system card. */
-export const placeText = (place: string): string => (place ? fmt('appsPlaceNamed', { name: place }) : t.appsPlaceSystem);
+/** The place for app data in words; "" is the system drive. */
+export const placeText = (place: string): string => (place ? fmt('appsPlaceNamed', { name: place }) : systemPlaceText());
 
 /** The folder of an app at that place, as the root side makes it. */
 export const appFolder = (place: string, app: string): string => `${place ? '/mnt/' + place : '/srv'}/oarfish-apps/${app}`;

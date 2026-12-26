@@ -394,3 +394,13 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 |---|---|---|---|
 | AdGuard Home | 49 / 48 MB | 78 MB | 18 / 5 s |
 | Pi-hole | 5 / 10 MB | 118 MB | 32 / 10 s |
+
+## Amendment A19: the images Podman keeps (catalogue 29)
+
+- **Owner request.** The settings of the page Apps list every image with its size, its place, its version, and offer deleting and updating it.
+- **Two operations** of the class `containers`, Podman only: `containers.images` (session) and `containers.image_remove` (admin, capability `container.deploy`, the id of an image as its only choice).
+- **What the list says.** At most 64 images: id, name, the version from its label, size, the containers made from it, and whether it is the kept version before an update. No path.
+- **Removal** looks at the list again and refuses an image a container or a way back needs. Nothing is removed with force; an image with several names is untagged first. While an app is being set up, updated or created, the broker refuses (`os_package_manager_busy`), because a downloaded image has no container yet.
+- **Updating** an image adds no operation: the page offers the update of the app that uses it (ADR 0023 B).
+- **Place.** Images are in the engine user's home on the system drive, whatever place the app data has.
+
