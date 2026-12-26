@@ -6,6 +6,7 @@
   import { fmt, t } from '../../../lib/i18n';
   import { formatBytes } from '../../../lib/format';
   import { fetchMetrics } from '../../../lib/metrics';
+  import { readSystemDrive, systemPlaceText } from '../../../lib/systemDrive.svelte';
 
   // Where the data of new apps goes (ADR 0019 A10): the system card or a drive
   // that is mounted below /mnt and holds owners. A drive that is not set up is
@@ -26,6 +27,7 @@
   let picked = $state<string | null>(null);
 
   onMount(async () => {
+    void readSystemDrive();
     const [r, m] = await Promise.all([fetchOverview(), fetchMetrics()]);
     if (r.ok) drives = r.value.list;
     if (drives) dead = unreadableMounts(drives, m.ok ? m.metrics : null);
@@ -49,7 +51,7 @@
       {#each volumes as v (v.name)}
         <label><input type="radio" name="apps-place" checked={value === v.name} disabled={v.dead} onchange={() => (picked = v.name)} data-testid="apps-place-{v.name}" /> {fmt(v.dead ? 'appsPlaceDead' : 'appsPlaceDrive', { name: v.name, size: formatBytes(v.size) ?? '' })}</label>
       {/each}
-      <label><input type="radio" name="apps-place" checked={value === ''} onchange={() => (picked = '')} data-testid="apps-place-system" /> {t.appsPlaceSystem}</label>
+      <label><input type="radio" name="apps-place" checked={value === ''} onchange={() => (picked = '')} data-testid="apps-place-system" /> {systemPlaceText()}</label>
     </fieldset>
     {#if volumes.length === 0}
       <p data-testid="apps-place-none">{t.appsPlaceNoDrive}</p>

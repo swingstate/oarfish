@@ -759,6 +759,16 @@ Every step that changes something needs the administration mode. A refusal shows
 
 The component `OwnCertificateCard` (card `own-ca`) stands on the settings page while LAN access is on. One switch in the administration mode. While on: the download `/ca.crt`, a QR code with the address of the certificate for a phone, short steps for iPhone, Mac, Windows and Firefox, and the fingerprint of the authority. Switching off asks once. Tests: `components/OwnCertificateCard.test.ts`.
 
+## Areas of a page, and the page Apps
+
+- A page with more than one area (Einstellungen, Apps, Dateien) switches between them with the same control, the class `areas` in `styles/base.css`: one rounded track with the chosen entry raised.
+- "Öffnen" of an app is a button-like link (`a.open-button`).
+- The engine of an app (Podman, Docker) is named by a small coloured tag, and only when the page shows both engines.
+- A new app is chosen in a list of all apps by name, with a search field and a list of categories; apps already there are marked and cannot be chosen. The marks of the apps come from Simple Icons (`lib/appMarks.ts`); an app without one shows its first letter.
+- The system drive as a place for app data is called "System-microSD" when it is one, otherwise "Systemlaufwerk", with the share that is free.
+- The memory of an app on the page Apps does not count the file cache.
+- The settings of the page Apps list the images of Podman with their version, size and the apps that use them; one nothing uses can be deleted, and "Aktualisieren" updates the app of an image.
+
 ## Visual refresh (VR1)
 
 **Status: VR1a and VR1b are built and described in the sections above. The device check of VR1b is open.**
@@ -2396,6 +2406,14 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsSettings` | Einstellungen | Settings |
 | `appsFilter` | Apps filtern … | Filter apps … |
 | `appsAll` | Alle | All |
+| `appsStoreSearch` | App suchen … | Search apps … |
+| `appsStoreCategory` | Kategorie | Category |
+| `appsStoreAll` | Alle Kategorien | All categories |
+| `appsCatMedia` | Medien | Media |
+| `appsCatNetwork` | Netzwerk | Network |
+| `appsCatFiles` | Dateien | Files |
+| `appsCatTools` | Werkzeuge | Tools |
+| `appsStoreAdded` | Hinzugefügt | Added |
 | `appsAdd` | App hinzufügen | Add app |
 | `appsExcalidraw` | Zeichenbrett im Browser. | A whiteboard in the browser. |
 | `appsUptimeKuma` | Überwacht Webseiten und Dienste. Beim ersten Öffnen legen Sie ein Konto an. | Watches websites and services. You create an account when you first open it. |
@@ -2499,6 +2517,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `regTitle` | Registry-Anmeldungen | Registry sign-ins |
 | `regSub` | Für private Images und mehr Downloads bei Docker Hub | For private images and more downloads from Docker Hub |
 | `regAdd` | Anmeldung hinzufügen | Add sign-in |
+| `regAddShort` | Hinzufügen | Add |
 | `regRegistry` | Registry | Registry |
 | `regRegistryHelp` | Für Docker Hub: docker.io | For Docker Hub: docker.io |
 | `regToken` | Zugangstoken | Access token |
@@ -2527,8 +2546,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsPlace` | Speicherort | Place |
 | `appsPlaceText` | Hier legen neue Apps ihre Daten ab. | New apps keep their data here. |
 | `appsPlaceDrive` | Laufwerk {name} ({size}) | Drive {name} ({size}) |
-| `appsPlaceSystem` | Systemkarte | System card |
-| `appsPlaceNoDrive` | Kein Laufwerk eingerichtet. Die Systemkarte hat wenig Platz und nutzt sich beim Schreiben ab. | No drive is set up. The system card has little room and wears with writing. |
+| `appsPlaceSystem` | Systemlaufwerk | System drive |
+| `appsPlaceCard` | System-microSD | System microSD |
+| `appsPlaceFree` | {name} ({percent} % frei) | {name} ({percent}% free) |
+| `appsPlaceNoDrive` | Kein Laufwerk eingerichtet. Eine microSD hat wenig Platz und nutzt sich beim Schreiben ab. | No drive is set up. A microSD card has little room and wears with writing. |
 | `appsPlaceSetup` | Laufwerk einrichten | Set up a drive |
 | `appsPlaceSave` | Übernehmen | Use this |
 | `appsPlaceChange` | Ändern | Change |
@@ -2645,9 +2666,16 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsUseDocker` | Container von Docker misst Oarfish nicht. | Oarfish does not measure containers of Docker. |
 | `appsLimitLogHint` | Ältere Einträge fallen weg. | Older entries are dropped. |
 | `appsLimitFreeHint` | Sonst wird sie nicht hinzugefügt. | Otherwise it is not added. |
-| `appsEngine` | Podman | Podman |
-| `appsEngineSub` | Die Technik, mit der Ihre Apps laufen | What your apps run on |
+| `appsEngine` | Container-Engine | Container engine |
 | `appsUpdates` | App-Updates | App updates |
+| `appsUpdatesSignIns` | Updates und Anmeldungen | Updates and sign-ins |
+| `appsImages` | Images | Images |
+| `appsImagesAt` | Gespeichert auf: {place} | Stored on: {place} |
+| `appsImagesReading` | Images werden gelesen … | Reading images … |
+| `appsImagesNone` | Keine Images. | No images. |
+| `appsImageUnused` | Nicht verwendet | Not used |
+| `appsImageDelete` | Löschen | Delete |
+| `appsImageDeleteText` | {name} löschen? Frei werden bis zu {size}. Beim nächsten Gebrauch wird es neu geladen. | Delete {name}? Up to {size} becomes free. It is downloaded again when needed. |
 | `appsList` | App-Liste | App list |
 | `appsListHint` | Neue Versionen der Apps suchen. | Look for new versions of the apps. |
 | `appsListCheck` | Nach Updates suchen | Check for updates |

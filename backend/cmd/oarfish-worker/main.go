@@ -40,8 +40,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 28
-	workerVersion    = "worker-28"
+	catalogueVersion = 29
+	workerVersion    = "worker-29"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -76,7 +76,7 @@ const (
 )
 
 // members are the names a request file may carry.
-var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "deploy",
+var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "image", "deploy",
 	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account"}
 
 var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy, classContainersSizes, classContainersOwn,
@@ -107,7 +107,8 @@ var operations = map[string]string{opBackupCreate: classBackup, "worker.probe": 
 	opAccountKeys: classAccountKeys, opAccountKeyAdd: classAccountKeys, opAccountKeyRemove: classAccountKeys,
 	opAppsListAccept: classAppsList,
 	// The containers: by the engine of the request, one of two classes.
-	opContainersList: classContainers, opContainersSizes: classContainersSizes, opContainersStart: classContainers, opContainersStop: classContainers,
+	opContainersList: classContainers, opContainersSizes: classContainersSizes,
+	opContainersImages: classContainers, opContainersImageRemove: classContainers, opContainersStart: classContainers, opContainersStop: classContainers,
 	opContainersRestart: classContainers, opContainersUse: classContainersRoot,
 	opContainersDeploy: classContainersDeploy, opContainersRemove: classContainers,
 	opContainersUpdate: classContainersDeploy, opContainersUpdateBack: classContainersDeploy, opContainersUpdateForget: classContainersDeploy, opOwnCreate: classContainersDeploy,
@@ -197,7 +198,7 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case "tailscale.plan", "tailscale.install", "tailscale.remove", "tailscale.purge", opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch:
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		runPackages(pkg, req, &res)
-	case opContainersList, opContainersSizes, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget, opOwnCreate:
+	case opContainersList, opContainersSizes, opContainersImages, opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget, opOwnCreate:
 		// The apps are those of the list in use.
 		containerTemplates = appListFrom(dir).templates()
 		if req.Op == opContainersDeploy || isUpdateOp(req.Op) || req.Op == opOwnCreate {
@@ -337,6 +338,8 @@ type request struct {
 	Engine string `json:"engine,omitempty"`
 	// Container: the id of a lifecycle step.
 	Container string `json:"container,omitempty"`
+	// Image: the id of an image to remove.
+	Image string `json:"image,omitempty"`
 	// Deploy: the choice of a deploy.
 	Deploy  *deployChoice `json:"deploy,omitempty"`
 	Shields string        `json:"shields,omitempty"`
@@ -383,6 +386,7 @@ type result struct {
 	Made             *storageMade     `json:"made,omitempty"`
 	Containers       *containerList   `json:"containers,omitempty"`
 	Sizes            *[]containerSize `json:"sizes,omitempty"`
+	Images           *[]imageRow      `json:"images,omitempty"`
 	Account          *accountResult   `json:"account,omitempty"`
 }
 
@@ -492,7 +496,9 @@ func readRequest(path, cid string) (request, time.Time, error) {
 		r.Op == opContainersUse && r.Engine != engineDocker:
 		return request{}, time.Time{}, errNoRequest
 	case (r.Deploy != nil) != (r.Op == opContainersDeploy), r.Deploy != nil && !r.Deploy.valid(),
-		(r.Op == opContainersDeploy || r.Op == opContainersRemove || isUpdateOp(r.Op) || r.Op == opContainersSizes || r.Op == opOwnCreate || isOwnStream(r.Op)) && r.Engine != engineRef:
+		(r.Op == opContainersDeploy || r.Op == opContainersRemove || isUpdateOp(r.Op) || r.Op == opContainersSizes || r.Op == opContainersImages || r.Op == opContainersImageRemove || r.Op == opOwnCreate || isOwnStream(r.Op)) && r.Engine != engineRef:
+		return request{}, time.Time{}, errNoRequest
+	case (r.Image != "") != (r.Op == opContainersImageRemove), r.Image != "" && !reContainerID.MatchString(r.Image):
 		return request{}, time.Time{}, errNoRequest
 	case (r.Container != "") != (isLifecycleOp(r.Op) || r.Op == opContainersRemove || isUpdateOp(r.Op)), r.Container != "" && !reContainerID.MatchString(r.Container):
 		return request{}, time.Time{}, errNoRequest

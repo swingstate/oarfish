@@ -19,7 +19,7 @@
     everyMs?: number;
     onopen: (row: Container) => void;
   }
-  let { plugin, rows, docker = false, everyMs = 3000, onopen }: Props = $props();
+  let { plugin, rows, docker = false, everyMs = 5000, onopen }: Props = $props();
 
   let usage = $state<Usage | null>(null);
   let sizes = $state<Map<string, ContainerSize> | null>(null);

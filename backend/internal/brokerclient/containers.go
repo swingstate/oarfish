@@ -100,6 +100,8 @@ type ContainerAPI interface {
 	Available() bool
 	ContainerList(ctx context.Context, engine, cid string) (ContainerList, Code)
 	ContainerSizes(ctx context.Context, cid string) ([]ContainerSize, Code)
+	ContainerImages(ctx context.Context, cid string) ([]ContainerImage, Code)
+	ContainerImageRemove(ctx context.Context, id, grant, cid string) Code
 	ContainerStep(ctx context.Context, engine, step, id, grant, cid string) Code
 	ContainerUse(ctx context.Context, preflight, grant, cid string) Code
 	ContainerDeploy(ctx context.Context, choice Deploy, grant, cid string) Code
@@ -251,6 +253,45 @@ func (c *Client) ContainerSizes(ctx context.Context, cid string) ([]ContainerSiz
 		return nil, CodeInternal
 	}
 	return l, CodeSuccess
+}
+
+// ContainerImage is one image Podman keeps (ADR 0019 A18).
+type ContainerImage struct {
+	ID      string `json:"id"`
+	Name    string `json:"name,omitempty"`
+	Version string `json:"version,omitempty"`
+	SizeKiB int64  `json:"size_kib"`
+	// Used: the containers made from it; Kept: the version before an update.
+	Used []string `json:"used,omitempty"`
+	Kept bool     `json:"kept,omitempty"`
+}
+
+// ContainerImages asks which images Podman keeps.
+func (c *Client) ContainerImages(ctx context.Context, cid string) ([]ContainerImage, Code) {
+	raw, code := c.readContainers(ctx, "containers.images", "podman", "images", cid)
+	if code != CodeSuccess {
+		return nil, code
+	}
+	var l []ContainerImage
+	if json.Unmarshal(raw, &l) != nil || l == nil || len(l) > maxContainerRows ||
+		slices.ContainsFunc(l, func(i ContainerImage) bool { return !ValidContainerID(i.ID) || i.SizeKiB < 0 }) {
+		return nil, CodeInternal
+	}
+	return l, CodeSuccess
+}
+
+// ContainerImageRemove removes one image that nothing uses.
+func (c *Client) ContainerImageRemove(ctx context.Context, id, grant, cid string) Code {
+	if !validCorrelationID(cid) || !ValidGrant(grant) || !ValidContainerID(id) {
+		return CodeInternal
+	}
+	return c.outcome(ctx, struct {
+		head
+		Grant  string `json:"grant"`
+		Plugin string `json:"plugin"`
+		Engine string `json:"engine"`
+		Image  string `json:"image"`
+	}{head{protocolVersion, "containers.image_remove", cid}, grant, containersID, "podman", id})
 }
 
 // readContainers sends a reading operation and returns the one member its

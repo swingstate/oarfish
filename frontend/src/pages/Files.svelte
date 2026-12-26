@@ -50,7 +50,7 @@
 </PageHeader>
 
 <div class="page">
-  <div class="tabs" role="tablist" aria-label={t.navFiles}>
+  <div class="areas" role="tablist" aria-label={t.navFiles}>
     {#each tabs as id, i (id)}
       <button
         type="button"
@@ -94,38 +94,5 @@
 
   .panel[hidden] {
     display: none;
-  }
-
-  .tabs {
-    display: flex;
-    justify-self: start;
-    gap: var(--space-1);
-    padding: 3px;
-    background: var(--color-surface-muted);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-full);
-  }
-
-  .tabs button {
-    min-height: 1.75rem;
-    padding: 0 var(--space-4);
-    color: var(--color-text-secondary);
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: var(--radius-full);
-  }
-
-  .tabs button[aria-selected='true'] {
-    font-weight: var(--weight-semibold);
-    color: var(--color-text);
-    background: var(--color-surface);
-    border-color: var(--color-border);
-    box-shadow: var(--shadow-card);
-  }
-
-  @media (forced-colors: active) {
-    .tabs button[aria-selected='true'] {
-      border-color: Highlight;
-    }
   }
 </style>

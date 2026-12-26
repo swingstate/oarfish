@@ -87,7 +87,12 @@
       </div>
     {/if}
   {/if}
-  <div class="buttons"><button type="button" onclick={onclose} data-testid="apps-details-close">{t.appsDetailClose}</button></div>
+  <div class="buttons">
+    {#if row.port && row.state === 'running'}
+      <a class="open-button" href={address(row.port, row.template)} target="_blank" rel="noopener noreferrer" data-testid="apps-details-open">{t.appsOpen}</a>
+    {/if}
+    <button type="button" onclick={onclose} data-testid="apps-details-close">{t.appsDetailClose}</button>
+  </div>
 </Dialog>
 
 <style>
@@ -105,5 +110,6 @@
   .buttons {
     display: flex;
     justify-content: end;
+    gap: var(--space-2);
   }
 </style>

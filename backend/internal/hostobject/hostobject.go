@@ -391,3 +391,19 @@ func (s *Source) ContainerUse(ctx context.Context, preflight, grant, cid string)
 	s.forget()
 	return code
 }
+
+// ContainerImages asks which images Podman keeps; the broker decides.
+func (s *Source) ContainerImages(ctx context.Context, cid string) ([]brokerclient.ContainerImage, brokerclient.Code) {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return nil, brokerclient.CodeUnavailable
+	}
+	return s.cfg.Containers.ContainerImages(ctx, cid)
+}
+
+// ContainerImageRemove removes an image nothing uses; the broker decides.
+func (s *Source) ContainerImageRemove(ctx context.Context, id, grant, cid string) brokerclient.Code {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return brokerclient.CodeUnavailable
+	}
+	return s.cfg.Containers.ContainerImageRemove(ctx, id, grant, cid)
+}

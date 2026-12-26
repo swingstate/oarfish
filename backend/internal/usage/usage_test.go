@@ -65,7 +65,9 @@ func TestContainers(t *testing.T) {
 	m := fstest.MapFS{
 		"sys/fs/cgroup/system.slice/a.service/cpu.stat": file("usage_usec 0\n"),
 		base + id + ".scope/cpu.stat":                   file("usage_usec 0\n"),
-		base + id + ".scope/memory.current":             file("4096\n"),
+		base + id + ".scope/memory.current":             file("5120\n"),
+		// The file cache is not counted: the system gives it back.
+		base + id + ".scope/memory.stat":                file("anon 4000\ninactive_file 600\nactive_file 424\n"),
 		base + id + ".scope/memory.max":                 file("8192\n"),
 		base + other + ".scope/memory.current":          file("1\n"),
 		base + other + ".scope/memory.max":              file("max\n"),
