@@ -9,6 +9,7 @@ import (
 
 	"github.com/swingstate/oarfish/backend/internal/audit"
 	"github.com/swingstate/oarfish/backend/internal/auth"
+	"github.com/swingstate/oarfish/backend/internal/backup"
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 )
 
@@ -18,7 +19,7 @@ import (
 
 // BackupMaker makes one encrypted file.
 type BackupMaker interface {
-	Create(ctx context.Context, password, grant, cid string) ([]byte, brokerclient.Code)
+	Create(ctx context.Context, password string, sections []string, grant, cid string) ([]byte, brokerclient.Code)
 }
 
 // Backup is what the route needs.
@@ -57,8 +58,14 @@ type backupAPI struct{ authAPI }
 func (a *backupAPI) create(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 	var body struct {
 		Password string `json:"password"`
+		// Sections are the chosen parts; absent means all.
+		Sections []string `json:"sections"`
 	}
 	if !decodePluginBody(w, r, &body, backupMaxBody) {
+		return
+	}
+	if !backup.ValidSelection(body.Sections) {
+		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
 		return
 	}
 	b := a.cfg.backup
@@ -84,7 +91,7 @@ func (a *backupAPI) create(w http.ResponseWriter, r *http.Request, s *auth.Sessi
 	}
 	// The worker derives a key; that takes some seconds on small hardware.
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(3 * time.Minute))
-	file, code := b.Maker.Create(context.WithoutCancel(r.Context()), body.Password, grant, cid)
+	file, code := b.Maker.Create(context.WithoutCancel(r.Context()), body.Password, body.Sections, grant, cid)
 	record(code)
 	switch code {
 	case brokerclient.CodeSuccess:

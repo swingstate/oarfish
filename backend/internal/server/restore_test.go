@@ -194,3 +194,11 @@ func TestBackupRestore(t *testing.T) {
 		t.Errorf("profile %+v", p)
 	}
 }
+
+func TestBackupCreateRefusesAnUnknownChoice(t *testing.T) {
+	f := newRestoreFixture(t)
+	for _, sections := range []string{`[]`, `["apps"]`, `["account","account"]`} {
+		body := `{"password":"` + backupPassword + `","sections":` + sections + `}`
+		expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/backup", session: &f.s, body: body}), http.StatusBadRequest, "invalid_request")
+	}
+}

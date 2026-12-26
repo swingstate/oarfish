@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fmt, t } from '../../lib/i18n';
+import { t } from '../../lib/i18n';
 import RestorePanel from './lazy/RestorePanel.svelte';
 
 vi.mock('../../lib/admin.svelte', () => ({ ensureAdmin: () => Promise.resolve(true) }));
@@ -14,15 +14,13 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const input = (label: string, value: string) => fireEvent.input(screen.getByLabelText(label), { target: { value } });
 
 async function check(): Promise<void> {
-  const chosen = screen.getByLabelText(t.restoreFile) as HTMLInputElement;
-  Object.defineProperty(chosen, 'files', { value: [new File(['x'], 'a.oarfish-backup')], configurable: true, writable: true });
-  await fireEvent.change(chosen);
+  await fireEvent.change(screen.getByTestId('restore-file'), { target: { files: [new File(['x'], 'a.oarfish-backup')] } });
   await input(t.restorePassword, 'korrekt-pferd-batterie');
   await fireEvent.click(screen.getByRole('button', { name: t.restoreCheck }));
 }
 
 describe('RestorePanel', () => {
-  it('shows the content, restores the chosen parts and says that apps are not in it', async () => {
+  it('shows the content, restores the chosen parts and reports each', async () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(
@@ -33,11 +31,9 @@ describe('RestorePanel', () => {
     render(RestorePanel);
     await check();
     expect(await screen.findByText(t.restoreNetworkHint)).toBeTruthy();
-    expect(screen.getByText(t.backupNoApps)).toBeTruthy();
-    await fireEvent.click(screen.getByRole('checkbox', { name: fmt('restoreAccount', { name: 'other' }) }));
+    await fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(t.backupPartAccount) }));
     await fireEvent.click(screen.getByRole('button', { name: t.restoreStart }));
     expect(await screen.findByText(`nas: ${t['sharesErr.share_unreachable']}`)).toBeTruthy();
-    expect(screen.getByText(t.backupNoApps)).toBeTruthy();
     const sent = JSON.parse(String(fetch.mock.calls[1]![1].body));
     expect([sent.account, sent.settings, sent.shares, sent.current_password]).toEqual([false, true, true, '']);
   });
