@@ -118,7 +118,8 @@ type Stream struct {
 	end     end
 	done    bool
 	release func()
-	gone    func() // the service forgets the stream
+	gone    func()                 // the service forgets the stream
+	used    brokerclient.FilesUsed // of a listing, from the broker
 	once    sync.Once
 
 	// Of a download: the name of the file, for the browser, and what the audit

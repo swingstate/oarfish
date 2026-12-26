@@ -19,6 +19,8 @@ export interface FileEntry {
   size: number;
   /** Seconds since 1970. */
   mtime: number;
+  /** A container uses it: it is not deleted, renamed or moved. */
+  used?: boolean;
 }
 
 export interface Listing {
@@ -99,7 +101,7 @@ const kinds: readonly unknown[] = ['directory', 'file', 'link', 'other'];
 const shape = { ok: false, code: 'shape', retryAfter: null } as const;
 
 function isEntry(v: unknown): v is FileEntry {
-  return isObj(v) && typeof v.name === 'string' && kinds.includes(v.kind) && isCount(v.size) && isCount(v.mtime);
+  return isObj(v) && typeof v.name === 'string' && kinds.includes(v.kind) && isCount(v.size) && isCount(v.mtime) && (v.used === undefined || typeof v.used === 'boolean');
 }
 
 function isListing(v: unknown): v is Listing {

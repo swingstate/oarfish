@@ -40,6 +40,14 @@ func TestDecodeFilesAnswer(t *testing.T) {
 	if a, ok := decodeFilesAnswer([]byte(`{"v":1,"code":"rate_limited","retry_after_s":7}`), FilesList); !ok || a.RetryAfterS != 7 {
 		t.Errorf("%+v %v", a, ok)
 	}
+	if a, ok := decodeFilesAnswer([]byte(`{"v":1,"code":"accepted","used":{"all":false,"names":["x"]}}`), FilesList); !ok || a.Used.All || !slices.Equal(a.Used.Names, []string{"x"}) {
+		t.Errorf("used: %+v %v", a, ok)
+	}
+	for _, op := range []FilesOp{FilesView, FilesRoots} {
+		if a, ok := decodeFilesAnswer([]byte(`{"v":1,"code":"accepted","used":{"all":true,"names":[]}}`), op); ok {
+			t.Errorf("used with %s: %+v", op, a)
+		}
+	}
 	if a, ok := decodeFilesAnswer([]byte(`{"v":1,"code":"accepted"}`), FilesView); !ok || a.Code != CodeAccepted {
 		t.Errorf("%+v %v", a, ok)
 	}

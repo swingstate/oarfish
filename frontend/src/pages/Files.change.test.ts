@@ -72,6 +72,32 @@ describe('files page, writing', () => {
     expect(calls.some((c) => c.body.op === 'count')).toBe(false);
   });
 
+  it('offers no delete, rename or move for what an app uses, and says why', async () => {
+    adoptAdmin({ open: true, remaining_seconds: 600 });
+    render(Files);
+    await fireEvent.click(await row(1, t['filesRoot.srv']));
+    await fireEvent.click(await row(1, 'oarfish-apps'));
+    await fireEvent.contextMenu(await row(1, 'navidrome'));
+    const menu = await screen.findByRole('menu');
+    for (const id of ['rename', 'move', 'delete']) expect(within(menu).queryByTestId(`menu-${id}`)).toBeNull();
+    expect(within(menu).getByTestId('menu-copy')).toBeTruthy();
+    expect(menu.textContent).toContain(de.filesUsed);
+    await fireEvent.keyDown(menu, { key: 'Escape' });
+    for (const key of ['F2', 'F8']) {
+      await fireEvent.keyDown(await row(1, 'navidrome'), { key });
+      expect(screen.getByTestId('files-notice').textContent).toBe(de['filesErr.files_in_use']);
+      expect(screen.queryByTestId('files-go')).toBeNull();
+    }
+    await fireEvent.click(screen.getByTestId('select-visible'));
+    expect(screen.getByTestId('bulk-used').textContent).toBe(de.filesUsed);
+    expect(screen.queryByTestId('bulk-delete')).toBeNull();
+    // The folder of an app that is gone can be deleted.
+    await fireEvent.click(screen.getByTestId('bulk-clear'));
+    await fireEvent.contextMenu(await row(1, 'jellyfin'));
+    expect(within(await screen.findByRole('menu')).getByTestId('menu-delete')).toBeTruthy();
+    expect(calls.some((c) => c.path === '/api/v1/files/change')).toBe(false);
+  });
+
   it('copies the marked entries to the other pane after a count, with the numbers of the count', async () => {
     adoptAdmin({ open: true, remaining_seconds: 600 });
     render(Files);

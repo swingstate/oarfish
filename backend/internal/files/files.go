@@ -181,6 +181,9 @@ type Entry struct {
 	Kind  string `json:"kind"` // file, directory, link or other
 	Size  int64  `json:"size"` // of a file, else 0
 	MTime int64  `json:"mtime"`
+	// Used: a container uses it, so it is not deleted, renamed or moved. The
+	// broker says so, never the worker.
+	Used bool `json:"used,omitempty"`
 }
 
 // Listing is one page of a directory. Total counts the entries that can be
@@ -214,6 +217,9 @@ func (s *Service) List(ctx context.Context, q Request, cid string) (Listing, *Re
 	l, ok := decodeListing(buf.Bytes(), st.end)
 	if !ok {
 		return Listing{}, refuse(brokerclient.CodeInternal)
+	}
+	for i := range l.Entries {
+		l.Entries[i].Used = st.used.All || slices.Contains(st.used.Names, l.Entries[i].Name)
 	}
 	return l, nil
 }
@@ -466,7 +472,8 @@ func (s *Service) startWith(ctx context.Context, op brokerclient.FilesOp, unit, 
 // w.ch may be outstanding only when it was not taken here, so a refused stream
 // is closed and put back as nil.
 func (s *Service) await(ctx context.Context, w *waiter, send func() brokerclient.FilesAnswer) (*Stream, *Refusal) {
-	if a := send(); a.Code != brokerclient.CodeAccepted {
+	a := send()
+	if a.Code != brokerclient.CodeAccepted {
 		return nil, &Refusal{a.Code, a.RetryAfterS}
 	}
 	t := time.NewTimer(connectWait)
@@ -482,6 +489,7 @@ func (s *Service) await(ctx context.Context, w *waiter, send func() brokerclient
 			w.ch <- nil
 			return nil, refuse(brokerclient.Code(st.header.Code))
 		}
+		st.used = a.Used
 		return st, nil
 	case <-ctx.Done():
 		return nil, refuse(brokerclient.CodeFilesClientGone)

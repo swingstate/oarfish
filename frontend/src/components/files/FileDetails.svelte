@@ -69,6 +69,7 @@
     {#if place.root !== null}<div><dt>{t.filesPath}</dt><dd>{placeText(place.root, place.path)}</dd></div>{/if}
     {#if share}<div><dt>{t.sharesHost}</dt><dd>{share.host}</dd></div>{/if}
   </dl>
+  {#if entry?.used}<p class="used" data-testid="files-used">{t['filesErr.files_in_use']}</p>{/if}
 
   {#if actions.length > 0}
     <h3>{t.filesActions}</h3>
@@ -196,6 +197,11 @@
   dd button {
     min-height: 1.5rem;
     padding: 0 var(--space-2);
+    font-size: var(--text-xs);
+  }
+
+  .used {
+    margin: 0;
     font-size: var(--text-xs);
   }
 

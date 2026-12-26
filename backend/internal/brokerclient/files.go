@@ -66,11 +66,19 @@ type FilesRequest struct {
 	Hidden bool
 }
 
+// FilesUsed says which entries of a listed folder containers use, so that they
+// cannot be deleted, renamed or moved: all of them, or those named.
+type FilesUsed struct {
+	All   bool
+	Names []string
+}
+
 // FilesAnswer is the broker's answer. Roots is set by a successful files.roots,
-// RetryAfterS by rate_limited.
+// Used by an accepted files.list, RetryAfterS by rate_limited.
 type FilesAnswer struct {
 	Code        Code
 	Roots       []string
+	Used        FilesUsed
 	RetryAfterS int
 }
 
@@ -127,9 +135,10 @@ func filesRequest(op FilesOp, q FilesRequest, cid string) ([]byte, bool) {
 }
 
 // decodeFilesAnswer is strict: roots with a successful files.roots and only
-// then, accepted for the other three and never success.
+// then, used with an accepted files.list only, accepted for the other three and
+// never success.
 func decodeFilesAnswer(raw []byte, op FilesOp) (FilesAnswer, bool) {
-	m, ok := strictMembers(raw, []string{"v", "code", "retry_after_s", "roots"})
+	m, ok := strictMembers(raw, []string{"v", "code", "retry_after_s", "roots", "used"})
 	if !ok || string(m["v"]) != "1" {
 		return FilesAnswer{}, false
 	}
@@ -146,6 +155,13 @@ func decodeFilesAnswer(raw []byte, op FilesOp) (FilesAnswer, bool) {
 	}
 	if has && (json.Unmarshal(rawRoots, &a.Roots) != nil || a.Roots == nil || len(a.Roots) > 16) {
 		return FilesAnswer{}, false
+	}
+	if rawUsed, has := m["used"]; has {
+		u, ok := strictMembers(rawUsed, []string{"all", "names"})
+		if !ok || op != FilesList || a.Code != CodeAccepted ||
+			json.Unmarshal(u["all"], &a.Used.All) != nil || json.Unmarshal(u["names"], &a.Used.Names) != nil {
+			return FilesAnswer{}, false
+		}
 	}
 	rawRetry, has := m["retry_after_s"]
 	if has != (a.Code == CodeRateLimited) {

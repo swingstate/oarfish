@@ -786,6 +786,8 @@ const (
 	codeFilesDirectoryTooLarge code = "files_directory_too_large"
 	codeFilesReadFailed        code = "files_read_failed"
 	codeFilesClientGone        code = "files_client_gone"
+	// Of a change: a container uses the folder (ADR 0017 A5).
+	codeFilesInUse code = "files_in_use"
 
 	// The device name (ADR 0014 A9; ONB2).
 	codeHostnameInvalid     code = "hostname_invalid"     // the name does not pass the rule
@@ -893,6 +895,8 @@ type answer struct {
 	// Set by a successful files.roots only: the ids of the roots that exist,
 	// possibly none.
 	Roots *[]string `json:"roots,omitempty"`
+	// Set by an accepted files.list only, when containers use something there.
+	Used *usedHere `json:"used,omitempty"`
 	// Set by a successful storage.drives and storage.health only.
 	Storage *storageList     `json:"storage,omitempty"`
 	Health  *[]storageHealth `json:"health,omitempty"`

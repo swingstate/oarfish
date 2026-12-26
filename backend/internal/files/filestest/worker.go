@@ -30,6 +30,8 @@ type Broker struct {
 	Operations []string
 	Answer     func(Call) brokerclient.FilesAnswer
 	Worker     func(Call, *Conn)
+	// Used is what the answer to a listing says of the containers.
+	Used brokerclient.FilesUsed
 
 	mu      sync.Mutex
 	calls   []Call
@@ -72,7 +74,7 @@ func (b *Broker) Files(_ context.Context, op brokerclient.FilesOp, q brokerclien
 			b.Worker(c, &Conn{Conn: nc, call: c})
 		}()
 	}
-	return brokerclient.FilesAnswer{Code: brokerclient.CodeAccepted}
+	return brokerclient.FilesAnswer{Code: brokerclient.CodeAccepted, Used: b.Used}
 }
 
 // WriteCall is one write the broker got.
