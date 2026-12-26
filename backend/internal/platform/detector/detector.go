@@ -7,6 +7,7 @@ package detector
 
 import (
 	"io/fs"
+	"sync"
 
 	"github.com/swingstate/oarfish/backend/internal/platform/capabilities"
 	"github.com/swingstate/oarfish/backend/internal/platform/hardware"
@@ -39,10 +40,18 @@ type Result struct {
 	// InstalledMemoryBytes is the memory on the board from the matched board
 	// profile, 0 when no board profile matched or the profile does not say.
 	InstalledMemoryBytes uint64
+	// ProfileList is the number of the installed board profile list, 0 for
+	// the built-in profiles; ProfilesSkipped counts what it holds that this
+	// program does not understand (ADR 0026).
+	ProfileList, ProfilesSkipped int
 }
 
 // Detector holds the detection result and the temperature sensor.
 type Detector struct {
+	fsys fs.FS
+	env  hardware.Env
+
+	mu     sync.RWMutex
 	result Result
 	sensor *capabilities.Sensor
 }
@@ -70,6 +79,7 @@ func New(fsys fs.FS, env hardware.Env, reg *profiles.Registry) *Detector {
 		installed = uint64(match.Profile.InstalledMemoryMiB) << 20
 	}
 	return &Detector{
+		fsys: fsys, env: env,
 		result: Result{
 			Hardware:     hw,
 			OS:           osInfo,
@@ -93,10 +103,26 @@ func New(fsys fs.FS, env hardware.Env, reg *profiles.Registry) *Detector {
 }
 
 // Result returns the cached detection result.
-func (d *Detector) Result() Result { return d.result }
+func (d *Detector) Result() Result {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.result
+}
+
+// Reload runs detection again with other profiles (ADR 0026).
+func (d *Detector) Reload(reg *profiles.Registry, list, skipped int) {
+	n := New(d.fsys, d.env, reg)
+	n.result.ProfileList, n.result.ProfilesSkipped = list, skipped
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.result, d.sensor = n.result, n.sensor
+}
 
 // CPUTemperature reads the CPU temperature now. ok is false if there is no
 // usable sensor or the reading failed.
 func (d *Detector) CPUTemperature() (celsius float64, ok bool) {
-	return d.sensor.Celsius()
+	d.mu.RLock()
+	sensor := d.sensor
+	d.mu.RUnlock()
+	return sensor.Celsius()
 }

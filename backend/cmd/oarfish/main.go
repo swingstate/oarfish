@@ -25,6 +25,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/auth"
 	"github.com/swingstate/oarfish/backend/internal/backup"
 	"github.com/swingstate/oarfish/backend/internal/backupsvc"
+	"github.com/swingstate/oarfish/backend/internal/boardlist"
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 	"github.com/swingstate/oarfish/backend/internal/clock"
 	"github.com/swingstate/oarfish/backend/internal/files"
@@ -180,6 +181,23 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		return fmt.Errorf("embedded profiles: %w", err)
 	}
 	dev := detector.New(source.Host(), hardware.HostEnv(), reg)
+	// Installed board profiles (ADR 0026): a signed list in the state folder
+	// stands over the built-in ones. Without a usable folder or list the
+	// built-in ones are used.
+	boards := &boardlist.Manager{Keys: storedKeys}
+	boardDir := filepath.Join(stateDir, "boards")
+	if err := os.MkdirAll(boardDir, 0o700); err == nil {
+		if root, err := os.OpenRoot(boardDir); err == nil {
+			defer root.Close()
+			boards.Store = root
+		}
+	}
+	applyBoards := func() {
+		if l := boards.Current(); l != nil {
+			dev.Reload(reg.With(l.Profiles), l.Number, l.Skipped)
+		}
+	}
+	applyBoards()
 	res := dev.Result()
 	log.Info("platform detected",
 		"arch", res.Hardware.Arch, "os_adapter", res.OS.Adapter, "profile", res.Profile.ID,
@@ -220,7 +238,6 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 
 	// Metrics are read only while a browser watches (ORB-DASH-006): the sampler
 	// has no goroutine, timer or file read until the first client connects.
-	tier := res.Support.Tier
 	collector := metrics.NewCollector(source.Host(), metrics.HostStatfs)
 	// The device name after a change by the person (ADR 0012 A7 H-1): the
 	// service's own copy of the kernel's name does not follow one.
@@ -234,7 +251,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		Collector: collector,
 		AlertContext: func() metrics.AlertContext {
 			drives, at := storage.Warnings()
-			return metrics.AlertContext{SupportTier: tier, Drives: drives, DrivesAt: at}
+			return metrics.AlertContext{SupportTier: dev.Result().Support.Tier, Drives: drives, DrivesAt: at}
 		},
 	})
 
@@ -318,6 +335,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		srv = server.New(addr, server.NewHandler(web.Assets(),
 			server.WithDevice(dev), server.WithHost(inventory), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
 			server.WithServices(svc), server.WithUsage(usage.New(source.Host(), runtime.NumCPU(), time.Now)), server.WithProcesses(procs.New(source.Host(), os.Getpagesize(), time.Now)), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithAppPlace(server.NewAppPlace(stateDir)), server.WithFiles(fileSource), server.WithFilesActive(func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "files") }), server.WithFilesTrash(trash.Percent), server.WithFilesTrashSet(trash.Set), server.WithStorage(storage),
+			server.WithBoards(&server.Boards{Fetch: upd, Install: boards.Install, Apply: applyBoards, Audit: auditLog.Record, NewID: newCorrelationID}),
 			server.WithAppList(&server.AppList{Fetch: upd, Broker: broker, NewID: newCorrelationID}),
 			server.WithOwn(&server.Own{Asker: ownsvc.New(ownsvc.Config{Broker: broker, MainPID: svc.MainPID}), Broker: broker}),
 			server.WithHardwareUser(&server.HardwareUser{Broker: broker, NewID: newCorrelationID}),

@@ -17,6 +17,7 @@
   import { cpuTemperature, memoryUsedPercent } from '../lib/metrics';
   import { fetchProcesses, type Process } from '../lib/processes';
   import { sensorName } from '../lib/sensors';
+  import BoardProfiles from '../components/BoardProfiles.svelte';
   import { tierTone, type KeyValueItem } from '../lib/ui';
 
   // The page Hardware (ORB-DET; docs/UI.md, "Hardware page"): the profile with a
@@ -45,6 +46,12 @@
     } else {
       phase = 'error';
     }
+  }
+
+  // After a new board list the values are read again, without the loading state.
+  async function refresh() {
+    const result = await fetchDevice();
+    if (result.ok) device = result.device;
   }
 
   const live = new LiveSnapshot();
@@ -219,6 +226,9 @@
             alt={fmt('boardAlt', { name: device.hardware.model ?? device.profile.id })}
             data-testid="board-picture"
           />
+          {#if device.profile_list}
+            <BoardProfiles number={device.profile_list.number} skipped={device.profile_list.skipped} onchange={() => void refresh()} />
+          {/if}
         </section>
         <section class="part" aria-labelledby="hardware-heading">
           <h3 class="overline" id="hardware-heading">{t.hardwareHeading}</h3>

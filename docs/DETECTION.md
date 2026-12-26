@@ -395,3 +395,7 @@ grep VmRSS /proc/$(systemctl show -p MainPID --value oarfish)/status   # memory,
 ```
 
 Expected for a Pi Zero 2 W with Raspberry Pi OS: model `Raspberry Pi Zero 2 W Rev 1.0`, SoC `BCM2837`, adapter `raspberry_pi_os`, tier `compatible`, boot medium `mmc`, all capabilities available (journald depends on the image).
+
+## Installed board lists (ADR 0026)
+
+Besides the built-in profiles, Oarfish takes a signed list of board and SoC profiles from `release/boards/` of the default branch or as an upload (`POST /api/v1/boards/check`, `POST /api/v1/boards/upload`). `GET /api/v1/device` names it in `profile_list` (`number`, 0 for built-in only; `skipped`). See [ADR 0026](adr/0026-board-profile-lists.md).

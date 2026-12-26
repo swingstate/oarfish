@@ -62,7 +62,7 @@ const scenarios: Record<string, () => Scenario> = {
   // ---- fan, sensors and power on the page Hardware (step HW1) ----
   'device-board-sensors': () => ({
     routing: piRouting,
-    device: { ...piZero2W, profile: { ...piZero2W.profile, sensors: ['cpu_temperature', 'fan', 'undervoltage'], supply_required_milliamps: 5000 } },
+    device: { ...piZero2W, profile_list: { number: 0, skipped: 0 }, profile: { ...piZero2W.profile, sensors: ['cpu_temperature', 'fan', 'undervoltage'], supply_required_milliamps: 5000 } },
     snapshot: {
       temperatures: [
         ...piSnapshot.temperatures,
