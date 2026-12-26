@@ -2,11 +2,17 @@ import { createRawSnippet } from 'svelte';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 import { adoptAdmin } from '../../../lib/adminState.svelte';
+import AppPlace from './AppPlace.svelte';
+import { unreadableMounts } from '../../../lib/driveFaults';
+import { fetchOverview } from '../../../lib/drives';
 import PluginContainers from './PluginContainers.svelte';
 import { forgetPlugins, type PluginEntry } from '../../../lib/plugins.svelte';
 
 // The administration mode is open: its own dialog has its own tests.
 vi.mock('../../../lib/admin.svelte', () => ({ withAdmin: (run: () => Promise<unknown>) => run() }));
+
+vi.mock('../../../lib/drives', { spy: true });
+vi.mock('../../../lib/driveFaults', { spy: true });
 
 afterEach(() => {
   cleanup();
@@ -247,4 +253,100 @@ test('shows the cards at once, and the last list while it reads again', async ()
   render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry, settings });
   expect(screen.getByText('Excalidraw')).toBeTruthy();
   expect(screen.queryByText('Apps werden gelesen …')).toBeNull();
+});
+
+test('shows a work that failed while the page was away, until it is closed', async () => {
+  localStorage.clear();
+  const work = { operation: '0123456789abcdef', step: 'deploy', app: 'safebucket', result: 'app_folder_unusable' };
+  const body = { schema_version: 1, engines: [{ engine: 'podman', usable: true, rows: [], more: false }], control: true, deploy: true, place: 'daten', work };
+  answer(body);
+  const first = render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  const shown = await screen.findByTestId('apps-failure');
+  expect(shown.textContent).toContain('Safebucket wurde nicht hinzugefügt.');
+  expect(shown.textContent).toContain('Der Speicherort ist nicht nutzbar.');
+  expect(shown.querySelector('a')!.getAttribute('href')).toBe('#/storage');
+  first.unmount();
+  answer(body);
+  const second = render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  await fireEvent.click(await screen.findByTestId('apps-failure-close'));
+  expect(screen.queryByTestId('apps-failure')).toBeNull();
+  second.unmount();
+  answer(body);
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  await screen.findByText('Noch keine Apps.');
+  expect(screen.queryByTestId('apps-failure')).toBeNull();
+});
+
+test('follows a work that runs when the page is opened', async () => {
+  let done = false;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (String(url).includes('/operation?')) return new Response(JSON.stringify({ operation: { name: 'containers.deploy', done, step: 2, steps: 3, phase: 'downloading', result: done ? 'success' : undefined } }));
+      const rows = done ? [{ id, name: 'oarfish-excalidraw', image: 'img', state: 'running', template: 'excalidraw', port: 8080 }] : [];
+      return new Response(JSON.stringify({ schema_version: 1, engines: [{ engine: 'podman', usable: true, rows, more: false }], control: true, deploy: true, place: '', ...(done ? {} : { work: { operation: 'fedcba9876543210', step: 'deploy', app: 'excalidraw' } }) }));
+    }),
+  );
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry, pollMs: 1 });
+  expect((await screen.findByTestId('apps-progress')).textContent).toBeTruthy();
+  expect(screen.queryByText('Noch keine Apps.')).toBeNull();
+  done = true;
+  expect(await screen.findByText('Excalidraw')).toBeTruthy();
+});
+
+test('marks an app that was tested on this hardware', async () => {
+  const row = (c: string, template: string, current: boolean) => ({ id: c.repeat(64), name: 'oarfish-' + template, image: 'img', state: 'running', template, port: 8080, current });
+  answer({
+    schema_version: 1,
+    engines: [{ engine: 'podman', usable: true, rows: [row('a', 'excalidraw', true), row('b', 'adguard', false), row('c', 'navidrome', true)], more: false }],
+    control: true,
+    deploy: true,
+    place: '',
+    verified: { hardware: 'Raspberry Pi Zero 2 W', system: 'Raspberry Pi OS 13', apps: { excalidraw: '2026-12-26', adguard: '2026-12-26' } },
+  });
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  await screen.findByText('Navidrome');
+  // Not for another version than the tested one, and not without a mark.
+  expect(screen.getAllByTestId('apps-verified')).toHaveLength(1);
+  expect(screen.getAllByTestId('cnt-row')[0]!.textContent).toContain('Verified');
+});
+
+test('a step waits for the list that is being read', async () => {
+  adoptAdmin({ open: true, remaining_seconds: 900 });
+  const list = { schema_version: 1, engines: [{ engine: 'podman', usable: true, rows: [{ id, name: 'web', image: 'nginx', state: 'running' }], more: false }], control: true };
+  answer(list);
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry }).unmount();
+  await new Promise((r) => setTimeout(r, 20));
+  const order: string[] = [];
+  let release = (): void => {};
+  const gate = new Promise<void>((r) => (release = r));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') await gate;
+      order.push(init?.method ?? 'GET');
+      return new Response(JSON.stringify(init?.method === 'POST' ? { schema_version: 1 } : list));
+    }),
+  );
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  await fireEvent.click(await screen.findByTestId('cnt-stop'));
+  await fireEvent.click(screen.getByTestId('cnt-confirm'));
+  await new Promise((r) => setTimeout(r, 20));
+  expect(order).toEqual([]);
+  release();
+  await vi.waitFor(() => expect(order.slice(0, 2)).toEqual(['GET', 'POST']));
+});
+
+test('names a drive that cannot be read and does not offer it', async () => {
+  const volume = { id: 'v', mount: '/mnt/daten', fs: 'ext4', size: 1e11, read_only: false };
+  vi.mocked(fetchOverview).mockResolvedValueOnce({ ok: true, value: { reason: '', operation: '', list: { drives: [], arrays: [{ name: 'md127', active: false, members: ['nvme0n1'], volume }] } } } as never);
+  vi.mocked(unreadableMounts).mockReturnValueOnce(new Set(['/mnt/daten']));
+  answer({});
+  const chosen = vi.fn();
+  render(AppPlace, { place: 'daten', onchoose: chosen });
+  const drive = (await screen.findByTestId('apps-place-daten')) as HTMLInputElement;
+  expect(drive.disabled).toBe(true);
+  expect(drive.closest('label')!.textContent).toContain('nicht lesbar');
+  await fireEvent.click(screen.getByTestId('apps-place-save'));
+  expect(chosen).toHaveBeenCalledWith('');
 });

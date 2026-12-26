@@ -3,6 +3,7 @@
   import ActionRow from '../../ActionRow.svelte';
   import Badge from '../../Badge.svelte';
   import Card from '../../Card.svelte';
+  import Icon from '../../Icon.svelte';
   import Notice from '../../Notice.svelte';
   import Dialog from '../../Dialog.svelte';
   import AddApp from './AddApp.svelte';
@@ -14,7 +15,7 @@
   import RegistryCard from './RegistryCard.svelte';
   import { checkAppList, type AppListResult } from '../../../lib/appList';
   import { adminIsOpen } from '../../../lib/adminState.svelte';
-  import { appTemplate, appTemplates, knownTemplate, type TemplateId } from '../../../lib/appTemplates';
+  import { appName as called, appTemplate, appTemplates, knownTemplate, type TemplateId } from '../../../lib/appTemplates';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, has, t } from '../../../lib/i18n';
   import { createOwn, type OwnPlan } from '../../../lib/ownContainer';
@@ -31,6 +32,7 @@
     updateApp,
     useDocker,
     type AppLimits as Limits,
+    type AppWork,
     type Container,
     type ContainerList,
     type ContainerStep,
@@ -61,6 +63,11 @@
   let using = $state<string | null>(null);
   let busy = $state(false);
   let error = $state<string | null>(null);
+  // The work that failed. Unlike an error of a step it stays, also when the page
+  // is left, until it is closed.
+  let failure = $state<{ operation: string; step: AppWork['step']; code: string; text: string } | null>(null);
+  // The operation this page has followed to its end.
+  let followed = '';
   let loadError = $state<string | null>(null);
   // The wizard of a new app, the running setup and the app to remove.
   let adding = $state<'app' | 'own' | null>(null);
@@ -74,6 +81,7 @@
   let current = $state(false);
   // What runs is the work on an own container.
   let ownRun: 'create' | 'update' | null = null;
+  let work: AppWork['step'] = 'deploy';
   // The choice of the place for app data is open again.
   let changing = $state(false);
   let alive = true;
@@ -107,12 +115,61 @@
 
   const stepsFor = (state: string): ContainerStep[] => (state === 'running' ? ['stop', 'restart'] : ['start']);
 
-  async function load(): Promise<void> {
+  // The engine does one thing at a time: a step waits for the list that is read.
+  let reading: Promise<void> = Promise.resolve();
+  function load(): Promise<void> {
+    reading = readList();
+    return reading;
+  }
+  async function change<T>(send: () => Promise<T>, refused: (x: T) => boolean): Promise<T | null> {
+    await reading;
+    return withAdmin(send, refused);
+  }
+
+  async function readList(): Promise<void> {
     const r = await fetchContainers(plugin.id);
     if (!alive) return;
     list = r.ok ? r.value : null;
     // Apart from the error of a step: the next load that works takes it away.
     loadError = r.ok ? null : fmt('appsLoadError', { reason: errorText(r.code) });
+    if (r.ok && r.value.work) pickUp(r.value.work);
+  }
+
+  // A work that was started before this page was opened, here or in another tab.
+  function pickUp(w: AppWork): void {
+    if (phase !== null || busy || w.operation === followed || w.operation === closedWork()) return;
+    const known = knownTemplate(w.app);
+    subject = known ? appTemplate(known).name : (w.own ?? t.appsApp);
+    work = w.step;
+    ownRun = w.step === 'create' ? 'create' : w.own && w.step === 'update' ? 'update' : null;
+    if (w.result) {
+      followed = w.operation;
+      failed(w.operation, w.result);
+    } else {
+      phase = t.appsPhaseChecking;
+      schedule(w.operation);
+    }
+  }
+
+  function failed(operation: string, code: string): void {
+    failure = { operation, step: work, code, text: ownRun === 'create' ? (code === 'app_setup_failed' ? t.ownEnded : ownError(code)) : deployError(code) };
+  }
+
+  const closedKey = 'oarfish.appWorkClosed';
+  function closedWork(): string | null {
+    try {
+      return localStorage.getItem(closedKey);
+    } catch {
+      return null;
+    }
+  }
+  function closeFailure(): void {
+    try {
+      if (failure) localStorage.setItem(closedKey, failure.operation);
+    } catch {
+      // Not kept: it is shown again on the next visit.
+    }
+    failure = null;
   }
 
   $effect(() => {
@@ -133,7 +190,6 @@
 
   // The app that is being set up, for the sentence of an error.
   let subject = $state('');
-  const nameOf = (row: Container): string => row.own ?? (row.name || row.id.slice(0, 12));
   const canAdd = $derived(engines.some((e) => e.engine === 'podman' && e.usable && !e.code));
   const missing = $derived((Object.keys(appTemplates) as TemplateId[]).filter((id) => !rows.some((r) => r.row.template === id)));
   const mayAdd = $derived(canAdd && ((!!list?.deploy && missing.length > 0) || !!list?.create));
@@ -169,7 +225,7 @@
   async function savePlace(place: string): Promise<void> {
     busy = true;
     error = null;
-    const r = await withAdmin(
+    const r = await change(
       () => chooseAppPlace(plugin.id, place),
       (x) => !x.ok && x.code === 'admin_required',
     );
@@ -183,7 +239,7 @@
   async function saveLimits(limits: Limits): Promise<void> {
     busy = true;
     error = null;
-    const r = await withAdmin(
+    const r = await change(
       () => setAppLimits(plugin.id, limits),
       (x) => !x.ok && x.code === 'admin_required',
     );
@@ -195,10 +251,11 @@
 
   async function add(template: TemplateId, port: number, account?: { email: string; password: string }): Promise<void> {
     subject = appTemplate(template).name;
+    work = 'deploy';
     ownRun = null;
     busy = true;
     error = null;
-    const r = await withAdmin(
+    const r = await change(
       () => deployApp(plugin.id, template, port, account),
       (x) => !x.ok && x.code === 'admin_required',
     );
@@ -209,22 +266,16 @@
       error = deployError(r.code);
       return;
     }
-    phase = t.appsPhaseChecking;
-    schedule(r.value);
-  }
-
-  // The name for a sentence.
-  function called(row: Container): string {
-    const known = knownTemplate(row.template);
-    return known ? appTemplate(known).name : nameOf(row);
+    follow(r.value);
   }
 
   async function update(row: Container, step: UpdateStep): Promise<void> {
     subject = called(row);
+    work = step;
     busy = true;
     error = null;
     current = false;
-    const r = await withAdmin(
+    const r = await change(
       () => updateApp(plugin.id, row.id, step),
       (x) => !x.ok && x.code === 'admin_required',
     );
@@ -237,16 +288,16 @@
       error = deployError(r.code);
       return;
     }
-    phase = t.appsPhaseChecking;
-    schedule(r.value);
+    follow(r.value);
   }
 
   async function create(plan: OwnPlan, name: string): Promise<void> {
     subject = name;
+    work = 'create';
     ownRun = 'create';
     busy = true;
     error = null;
-    const r = await withAdmin(
+    const r = await change(
       () => createOwn(plan.id),
       (x) => !x.ok && x.code === 'admin_required',
     );
@@ -257,8 +308,14 @@
       error = ownError(r.code);
       return;
     }
+    follow(r.value);
+  }
+
+  // A work was accepted: what failed before is over.
+  function follow(operation: string): void {
+    failure = null;
     phase = t.appsPhaseChecking;
-    schedule(r.value);
+    schedule(operation);
   }
 
   function schedule(operation: string): void {
@@ -272,18 +329,19 @@
     if (!r.ok) {
       // The service or the broker may be gone for a moment; the setup runs on.
       if (['network', 'unavailable', 'rate_limited'].includes(r.code)) return schedule(operation);
-      error = deployError(r.code);
+      failed(operation, r.code);
     } else if (!r.value.done) {
       phase = t[phaseKeys[r.value.phase ?? ''] ?? 'appsPhaseChecking'];
       return schedule(operation);
     } else if (r.value.result === 'already_in_state' && ownRun === 'update') {
       current = true;
     } else if (r.value.result !== 'success') {
-      const code = r.value.result ?? 'internal';
-      error = ownRun === 'create' ? (code === 'app_setup_failed' ? t.ownEnded : ownError(code)) : deployError(code);
+      failed(operation, r.value.result ?? 'internal');
     }
-    phase = null;
+    followed = operation;
+    // The list first: an app that was added is there when the progress goes.
     await load();
+    phase = null;
   }
 
   async function remove(): Promise<void> {
@@ -291,7 +349,7 @@
     const row = removing;
     busy = true;
     error = null;
-    const r = await withAdmin(
+    const r = await change(
       () => removeApp(plugin.id, row.id),
       (x) => !x.ok && x.code === 'admin_required',
     );
@@ -307,7 +365,7 @@
     const { engine, row, step } = asked;
     busy = true;
     error = null;
-    const r = await withAdmin(
+    const r = await change(
       () => sendContainerStep(plugin.id, engine, row.id, step),
       (x) => !x.ok && x.code === 'admin_required',
     );
@@ -323,7 +381,7 @@
     const preflight = using;
     busy = true;
     error = null;
-    const r = await withAdmin(
+    const r = await change(
       () => useDocker(plugin.id, preflight),
       (x) => !x.ok && x.code === 'admin_required',
     );
@@ -335,6 +393,18 @@
   }
 </script>
 
+{#if failure}
+  <Notice tone="critical" role="alert" data-testid="apps-failure">
+    <div class="failure">
+      <div>
+        <p class="name">{fmt(failure.step === 'deploy' || failure.step === 'create' ? 'appsFailedAdd' : failure.step === 'update' ? 'appsFailedUpdate' : 'appsFailedStep', { name: subject })}</p>
+        <p>{failure.text}</p>
+        {#if failure.code === 'app_folder_unusable'}<p><a href="#/storage">{t.appsPlaceLook}</a></p>{/if}
+      </div>
+      <button type="button" class="close" aria-label={t.setDismiss} title={t.setDismiss} onclick={closeFailure} data-testid="apps-failure-close"><Icon name="close" /></button>
+    </div>
+  </Notice>
+{/if}
 {#if framed}
   <div class="bar">
     <div class="tabs">
@@ -395,7 +465,9 @@
           <Notice tone="warning"><p>{errorText(e.code, e.engine)}</p></Notice>
         {/if}
       {/each}
-      {#if shown.length === 0}
+      {#if shown.length === 0 && phase !== null && rows.length === 0}
+        <!-- The progress above says what comes. -->
+      {:else if shown.length === 0}
         <p class="secondary" role={waiting ? 'status' : undefined}>{waiting ? t.appsReading : rows.length === 0 ? t.cntNone : t.appsNoMatch}</p>
       {:else}
         <ul>
@@ -406,6 +478,7 @@
                 <span class="name">{called(row)}</span>
               </button>
               <Badge tone="information">{engineName(engine)}</Badge>
+              {#if row.current && row.template && list?.verified?.apps[row.template]}<Badge tone="success" data-testid="apps-verified">{t.appsVerified}</Badge>{/if}
               {#if row.own}<Badge tone="warning">{t.ownMark}</Badge>{/if}
               <Badge tone={row.state === 'running' ? 'success' : 'warning'}>{stateText(row.state)}</Badge>
               {#if row.port && row.state === 'running'}
@@ -468,7 +541,12 @@
   <Notice tone="critical" role="alert"><p>{loadError}</p></Notice>
 {/if}
 {#if error}
-  <Notice tone="critical" role="alert"><p>{error}</p></Notice>
+  <Notice tone="critical" role="alert">
+    <div class="failure">
+      <p>{error}</p>
+      <button type="button" class="close" aria-label={t.setDismiss} title={t.setDismiss} onclick={() => (error = null)} data-testid="apps-error-close"><Icon name="close" /></button>
+    </div>
+  </Notice>
 {/if}
 
 {#if updating}
@@ -513,6 +591,7 @@
     place={list?.place || t.appsPlaceSystem}
     {busy}
     address={appAddress}
+    verified={list?.verified}
     onadd={(template, port, account) => void add(template, port, account)}
     onown={list?.create ? () => (adding = 'own') : undefined}
     onclose={() => (adding = null)}
@@ -541,6 +620,7 @@
     plugin={plugin.id}
     engine={open.engine}
     {row}
+    verified={list?.verified}
     address={appAddress}
     onprevious={phase === null && !busy && (row.own ? list?.create : list?.deploy) && list?.control
       ? (step, size) => {
@@ -682,6 +762,22 @@
   .name {
     overflow-wrap: anywhere;
     font-weight: var(--weight-semibold);
+  }
+
+  .failure {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .close {
+    flex: none;
+    padding: var(--space-1);
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: inherit;
   }
 
   .secondary {

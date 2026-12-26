@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/swingstate/oarfish/backend/internal/applist"
 )
 
 func TestDeploy(t *testing.T) {
@@ -101,5 +103,49 @@ func TestDeployFolders(t *testing.T) {
 		if !strings.Contains(line, want) {
 			t.Errorf("%s is missing in %s", want, line)
 		}
+	}
+}
+
+// A place that does not work is told before anything is downloaded.
+func TestDeployLooksAtThePlaceFirst(t *testing.T) {
+	var calls []string
+	h := packageHost{root: t.TempDir(), run: func(_ context.Context, _ string, args []string) ([]byte, int, error) {
+		calls = append(calls, strings.Join(args, " "))
+		return []byte("[]"), 0, nil
+	}}
+	c := deployChoice{Template: "syncthing", Port: 8080, LogMB: 5, MinFreeGB: 2, Place: "daten"}
+	if got := h.deploy(context.Background(), c, deployHost{freeBytes: 3 << 30, memoryLimit: true, uid: os.Geteuid(), gid: os.Getegid()}); got != refusalFolder {
+		t.Fatalf("deploy: %q", got)
+	}
+	if slices.ContainsFunc(calls, func(s string) bool { return strings.HasPrefix(s, "pull") || strings.HasPrefix(s, "run") }) {
+		t.Errorf("calls: %v", calls)
+	}
+}
+
+// A mark counts for the image the list has, and an app for the version it runs.
+func TestAppMarks(t *testing.T) {
+	kept := containerTemplates
+	t.Cleanup(func() { containerTemplates = kept })
+	l := floorList()
+	for i := range l.Apps {
+		if a := &l.Apps[i]; a.ID == "excalidraw" {
+			m := applist.Mark{Image: a.Image, Board: "raspberry-pi-zero-2-w", System: "raspberry_pi_os 13", Oarfish: "0.1.0-alpha.33", Date: "2026-12-26"}
+			old := m
+			old.Image = "docker.io/excalidraw/excalidraw@sha256:" + strings.Repeat("0", 64)
+			a.Verified = []applist.Mark{m, old}
+		}
+	}
+	containerTemplates = templatesOf(l)
+	if got := appMarks(); len(got) != 1 || got[0].Template != "excalidraw" || got[0].Date != "2026-12-26" {
+		t.Errorf("marks: %+v", got)
+	}
+	rows := []containerRow{
+		{Name: "oarfish-excalidraw", Template: "excalidraw", Image: containerTemplates["excalidraw"].image},
+		{Name: "oarfish-excalidraw", Template: "excalidraw", Image: "docker.io/excalidraw/excalidraw@sha256:" + strings.Repeat("0", 64)},
+		{Name: "web", Image: "nginx"},
+	}
+	markUpdates(rows)
+	if !rows[0].Current || rows[0].Update || rows[1].Current || !rows[1].Update || rows[2].Current {
+		t.Errorf("rows: %+v", rows)
 	}
 }

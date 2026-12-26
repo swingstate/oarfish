@@ -152,7 +152,7 @@ A release whose set is unchanged needs no new signature: the build finds the sig
 
 ### The app list and its key (owner only)
 
-The app list (`release/apps/apps.json`, [ADR 0023](adr/0023-app-list-and-own-containers.md) A) is signed by a key of its own, with the scope `apps`. No program of Oarfish reads the signature yet (AP2 is not finished).
+The app list (`release/apps/apps.json`, [ADR 0023](adr/0023-app-list-and-own-containers.md) A) is signed by a key of its own, with the scope `apps`. The service downloads the list and the signature from the main branch when a person asks for it, and the root side verifies them.
 
 **Once:** make the key as in ADR 0013 R11 (`minisign -G -p oarfish-apps-1.pub -s apps-1.key`, on the RAM disk, passphrase of D-C109), put the secret file into the password manager, add the public key to `release/keys/release-keys.json` as a third entry with `"scope": "apps"` and the next `list_version`, and sign the list with two roots as above. Set `OARFISH_MIN_LIST_VERSION` in the same pull request.
 

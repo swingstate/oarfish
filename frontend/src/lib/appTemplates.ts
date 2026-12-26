@@ -33,6 +33,12 @@ export const appTemplate = (id: TemplateId): AppTemplate => appTemplates[id];
 
 export const knownTemplate = (id: string | undefined): TemplateId | null => (id && Object.hasOwn(appTemplates, id) ? (id as TemplateId) : null);
 
+/** The name of an app for the person: that of the list, its own, else the container's. */
+export function appName(row: { id: string; name: string; template?: string; own?: string }): string {
+  const known = knownTemplate(row.template);
+  return known ? appTemplates[known].name : row.own || row.name || row.id.slice(0, 12);
+}
+
 const registries: Record<string, string> = { 'docker.io': 'Docker Hub', 'ghcr.io': 'GitHub Container Registry' };
 
 /** Where an image is downloaded from, for example "Docker Hub (docker.io)". */

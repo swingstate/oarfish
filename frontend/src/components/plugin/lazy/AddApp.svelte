@@ -3,7 +3,10 @@
   import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { appTemplate, imageSource, type TemplateId } from '../../../lib/appTemplates';
   import { fmt, t } from '../../../lib/i18n';
+  import { testedText } from '../../../lib/appTested';
+  import type { VerifiedApps } from '../../../lib/plugins.svelte';
   import type { KeyValueItem } from '../../../lib/ui';
+  import Badge from '../../Badge.svelte';
   import Dialog from '../../Dialog.svelte';
   import FormField from '../../FormField.svelte';
   import KeyValueList from '../../KeyValueList.svelte';
@@ -20,13 +23,15 @@
     /** The place for app data in words. */
     place: string;
     busy: boolean;
+    /** Which apps were tested on this hardware. */
+    verified?: VerifiedApps;
     address: (port: number) => string;
     onadd: (template: TemplateId, port: number, account?: { email: string; password: string }) => void;
     /** Offered as the last choice; goes on with the wizard of an own container. */
     onown?: () => void;
     onclose: () => void;
   }
-  let { id, choices, port, place, busy, address, onadd, onown, onclose }: Props = $props();
+  let { id, choices, port, place, busy, verified, address, onadd, onown, onclose }: Props = $props();
 
   const steps = [t.appsStepChoose, t.appsStepSetup, t.appsStepReview];
   let step = $state(0);
@@ -95,6 +100,9 @@
           <div>
             <p class="name">{own ? t.ownTitle : app.name}</p>
             <p>{own ? t.ownAbout : t[app.text]}</p>
+            {#if verified && !own}
+              <p class="help" data-testid="apps-tested">{#if verified.apps[chosen]}<Badge tone="success">{t.appsVerified}</Badge>{/if} {testedText(verified, chosen)}</p>
+            {/if}
           </div>
         </div>
       {:else if step === 1}
