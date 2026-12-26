@@ -80,7 +80,8 @@ describe('files page', () => {
     await openDemo();
     await fireEvent.click(pane(1).getByRole('button', { name: '/home' }));
     await vi.waitFor(() => expect(names(1)).toEqual([de.filesUp, 'demo']));
-    await fireEvent.click(pane(1).getByRole('button', { name: de.filesRoots }));
+    expect(pane(1).getByRole('navigation', { name: de.filesPath }).textContent!.replace(/\s+/g, '')).toBe('Pfad:/home');
+    await fireEvent.change(screen.getByTestId('place-1'), { target: { value: '' } });
     await vi.waitFor(() => expect(names(1)).toHaveLength(4));
   });
 

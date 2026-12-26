@@ -88,9 +88,9 @@
     return [{ key: '..', name: t.filesUp, icon: 'up', to: parentOf(place) }, ...list];
   });
 
-  /** The path line: the folders, the root, and each folder below it. */
+  /** The path line: the root and each folder below it; empty at the list of the roots. */
   const crumbs = $derived.by<{ label: string; to: Place }[]>(() => {
-    const out: { label: string; to: Place }[] = [{ label: t.filesRoots, to: { root: null, path: '' } }];
+    const out: { label: string; to: Place }[] = [];
     if (place.root === null) return out;
     out.push({ label: rootDir(place.root), to: { root: place.root, path: '' } });
     let at = '';
@@ -100,7 +100,8 @@
     }
     return out;
   });
-  $effect(() => onplace(crumbs.at(-1)!.label));
+  const here = $derived(crumbs.at(-1)?.label ?? t.filesRoots);
+  $effect(() => onplace(here));
 
   // Another order or filter puts other entries under the cursor: it goes to the top.
   $effect(() => {
@@ -375,21 +376,24 @@
     {:else if active}<Badge tone="success" data-testid="active-{pane + 1}">{t.filesActive}</Badge>
     {:else if share}<Badge tone="success">{t.sharesOn}</Badge>{/if}
   </div>
-  <nav aria-label={t.filesPath}>
-    <ol>
-      {#each crumbs as c, i (i)}
-        <li>
-          <button type="button" class="crumb truncate" title={c.label} aria-current={i === crumbs.length - 1 ? 'location' : undefined} onclick={() => void open(c.to)}>{c.label}</button>
-        </li>
-      {/each}
-    </ol>
-  </nav>
+  {#if place.root !== null}
+    <nav aria-label={t.filesPath}>
+      <span class="hint" aria-hidden="true">{t.filesPath}:</span>
+      <ol>
+        {#each crumbs as c, i (i)}
+          <li>
+            <button type="button" class="crumb truncate" title={c.label} aria-current={i === crumbs.length - 1 ? 'location' : undefined} onclick={() => void open(c.to)}>{c.label}</button>
+          </li>
+        {/each}
+      </ol>
+    </nav>
+  {/if}
   {#if storage}<p class="hint storage truncate" title={storage} data-testid="storage-{pane + 1}">{fmt('filesStorage', { where: storage })}</p>{/if}
 
   {#if error}<p class="error" role="alert" data-testid="error-{pane + 1}"><Icon name="warning" /><span>{error}</span></p>{/if}
 
   <!-- svelte-ignore a11y_interactive_supports_focus (one of its cells has the tab stop) -->
-  <div class="grid" class:tiles={view === 'tiles'} class:picking={selecting || markedShown.length > 0} role="grid" aria-label={crumbs.at(-1)!.label} bind:this={grid} onkeydown={onKey}>
+  <div class="grid" class:tiles={view === 'tiles'} class:picking={selecting || markedShown.length > 0} role="grid" aria-label={here} bind:this={grid} onkeydown={onKey}>
     {#each rows as r, i (r.key)}
       {@const e = r.entry}
       <!-- svelte-ignore a11y_interactive_supports_focus (its cells are focused; dragging is a second way) -->
@@ -503,7 +507,7 @@
     {#if place.root !== null && !loading && !error}
       <div class="facts" data-testid="facts-{pane + 1}">
         <span>{more ? fmt('filesFootPart', { n: String(entries.length), total: String(total) }) : fmt('filesFoot', { n: String(entries.length), d: String(folders) })}</span>
-        <span class="truncate">{share ? `${share.kind.toUpperCase()} · ${share.host}/${share.share.replace(/^\/+/, '')}` : rootDir(place.root)}</span>
+        {#if share}<span class="truncate">{share.kind.toUpperCase()} · {share.host}/{share.share.replace(/^\/+/, '')}</span>{/if}
       </div>
     {/if}
   </div>
@@ -545,11 +549,15 @@
   }
 
   nav {
-    padding: var(--space-1) var(--space-2);
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-3) 0;
   }
 
   ol {
     display: flex;
+    min-width: 0;
     flex-wrap: wrap;
     align-items: center;
     margin: 0;
@@ -565,13 +573,14 @@
   }
 
   li + li::before {
-    content: '›' / '';
+    content: '/' / '';
+    font-size: var(--text-xs);
     color: var(--color-text-secondary);
   }
 
   .crumb {
     min-height: var(--target-min);
-    padding: 0 var(--space-1);
+    padding: 0 1px;
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
     color: var(--color-text-secondary);
