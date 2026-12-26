@@ -487,6 +487,10 @@ func (h packageHost) createOwn(ctx context.Context, id string, now time.Time) st
 	if refusal := h.ownFacts(ctx, s, on); refusal != refusalNone {
 		return refusal
 	}
+	// An image may ask for folders of its own, so the place counts in any case.
+	if !h.placeUsable(s.Place, on.uid, on.gid) {
+		return refusalFolder
+	}
 	h.step("downloading")
 	image, facts, refusal := h.fetchOwn(ctx, p.Image, s.MinFreeGB, on.uid, on.gid)
 	if refusal != refusalNone {

@@ -33,6 +33,20 @@ func TestAppFolders(t *testing.T) {
 			t.Fatal("again:", refusal)
 		}
 	}
+	// Whether a place works is asked before a download, and leaves nothing.
+	for _, place := range []string{"", "daten"} {
+		if !h.placeUsable(place, uid, gid) {
+			t.Errorf("%q is not usable", place)
+		}
+	}
+	if _, err := os.Stat(root + "/mnt/daten/oarfish-apps/" + probeFolder); !os.IsNotExist(err) {
+		t.Error("the check left its folder:", err)
+	}
+	for _, place := range []string{"fehlt", "stick", "../srv"} {
+		if h.placeUsable(place, uid, gid) {
+			t.Errorf("%q is usable", place)
+		}
+	}
 	// A drive that is not mounted, one without owners, another name's form.
 	for _, place := range []string{"fehlt", "stick", "../srv"} {
 		if _, refusal := h.appFolders(place, "syncthing", nil, uid, gid); refusal != refusalFolder {

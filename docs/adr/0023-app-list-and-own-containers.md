@@ -266,6 +266,14 @@ The settings tab of the page Apps has the button (card "App-Updates", "Nach Upda
 
 Not built yet: the check when the page Apps is opened (at most once in 24 hours, with the update notice on), the kept date of the last successful fetch, and apps that only a newer list names.
 
+## A4. The place, failures and the mark on the page (alpha.34)
+
+- **The place first.** Before a download the worker makes and removes a folder in the place and waits until the drive has it. A drive that stopped answering is still mounted, so a look alone does not tell. The refusal is `app_folder_unusable`, before the download instead of after it. The choice of the place names a drive that cannot be read and does not offer it.
+- **A failure stays.** The service keeps the last work on an app in memory (`work` in the answer of the containers: operation, step, app, result) while it runs and after it failed. The page picks a running one up and shows a failed one until it is closed, also after it was left. A restart of the service forgets it; the activity log has it.
+- **The first password.** The broker empties the request file of a setup when it has ended: for Safebucket it held the first password until it was pruned. The empty file stays, so that the id is not used twice.
+- **The mark (section C).** The list of containers names the marks of the versions in the list and says which apps run just those. `board` is the id of the board profile, `system` the system adapter and its version (`raspberry_pi_os 13`, `ubuntu 24.04`), `oarfish` the version from which it holds. The service passes on only the marks that hold for this hardware, system and version. The page shows "Verified", and on what and when it was tested in the details and before an app is added.
+- No new operation; the catalogue stays at 28. The worker and the broker change, so the next release needs a new component set.
+
 ## B1. Updating an app is built (AP3, catalogue 26)
 
 `containers.update` (administration mode; class `containers-deploy`, followed like a deploy with the steps checking, downloading, copying, starting). The worker: checks space and memory, downloads the version of the list while the app runs, stops the app, copies its `state` folders (and the folder of its second container) to `.before-update` in the app's folder as the engine's user, starts the new version and waits for its page on the loopback port. No answer: the copy goes back and the old digest starts again (`update_rolled_back`); if that fails, `update_failed` and the record stays. A record `apps/installed/<id>.json` says whether the copy is whole, so the next update or deploy finishes the way back after a power cut without taking a half copy.

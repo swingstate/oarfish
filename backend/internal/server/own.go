@@ -169,6 +169,9 @@ func (a *pluginsAPI) ownPlan(w http.ResponseWriter, r *http.Request, s *auth.Ses
 		ownRefused(w, r, got.Code)
 		return
 	}
+	if got.Plan != nil {
+		a.works.planned(got.Plan.ID, spec.Name)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"schema_version": PluginsSchemaVersion, "plan": got.Plan})
 }
 
@@ -196,6 +199,7 @@ func (a *pluginsAPI) ownCreate(w http.ResponseWriter, r *http.Request, s *auth.S
 		ownRefused(w, r, code)
 		return
 	}
+	a.works.begin(appWork{Operation: cid, Step: "create"}, "", body.Plan)
 	go a.followDeploy(s.Username, ownPluginID, cid, audit.ContainerDeployed)
 	writeJSON(w, http.StatusOK, packageResponse{SchemaVersion: PluginsSchemaVersion, Code: string(code), Operation: cid})
 }

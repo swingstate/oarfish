@@ -51,6 +51,9 @@
 
   /* ---- Colour: the logo mark in the sidebar header ---- */
   --color-logo-ink: #1b3347;
+  /* The QR code is black on white in both themes, so that every camera reads it. */
+  --color-qr-ink: #000000;
+  --color-qr-paper: #ffffff;
 
   /* ---- Colour: semantic roles. Warning and critical are for real alerts only. ---- */
   --color-success-bg: #ebfbf3;
@@ -154,6 +157,8 @@
     --color-accent-hover: #5eead4;
     --color-focus-ring: #5eead4;
     --color-logo-ink: #e8ecef;
+    --color-qr-ink: #000000;
+    --color-qr-paper: #ffffff;
     --color-success-bg: #10352b;
     --color-success-fg: #34d399;
     --color-success-border: #34d399;
@@ -196,6 +201,8 @@
   --color-accent-hover: #5eead4;
   --color-focus-ring: #5eead4;
   --color-logo-ink: #e8ecef;
+    --color-qr-ink: #000000;
+    --color-qr-paper: #ffffff;
   --color-success-bg: #10352b;
   --color-success-fg: #34d399;
   --color-success-border: #34d399;

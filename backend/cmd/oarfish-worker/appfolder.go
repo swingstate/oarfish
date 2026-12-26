@@ -21,6 +21,9 @@ const (
 	systemAppBase = "/srv"
 
 	refusalFolder = "app_folder_unusable"
+
+	// probeFolder is made and removed again to see whether a place works.
+	probeFolder = ".oarfish-check"
 )
 
 // placeTypes are the file systems that hold owners.
@@ -50,6 +53,33 @@ func (h packageHost) appBase(place string) (string, bool) {
 		return "", false
 	}
 	return point, true
+}
+
+// placeUsable reports whether a place takes folders now, before anything is
+// downloaded for it. A drive that stopped answering is still mounted, and the
+// folders last read are still in memory: only a change that reaches the drive
+// tells.
+func (h packageHost) placeUsable(place string, uid, gid int) bool {
+	base, ok := h.appBase(place)
+	if !ok {
+		return false
+	}
+	dir, err := os.OpenFile(h.path(base), os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return false
+	}
+	defer dir.Close()
+	top, err := ownFolder(dir, appsFolder, uid, gid, 0, 0)
+	if err != nil {
+		return false
+	}
+	defer top.Close()
+	fd := int(top.Fd())
+	if err := syscall.Mkdirat(fd, probeFolder, 0o700); err != nil && !errors.Is(err, syscall.EEXIST) {
+		return false
+	}
+	synced := top.Sync()
+	return unlinkat(fd, probeFolder, atRemoveDir) == nil && synced == nil
 }
 
 // appFolders makes <base>/oarfish-apps/<app>/<sub> for every sub and returns

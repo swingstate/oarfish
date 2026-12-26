@@ -441,6 +441,8 @@ export interface Container {
   cpu_percent?: number;
   /** The app list has another version of this app. */
   update?: boolean;
+  /** It runs the version the app list has. */
+  current?: boolean;
   /** The version before the last update is kept. */
   previous?: boolean;
   /** The second container of an app; its use counts to the app. */
@@ -477,7 +479,27 @@ export interface AppLimits {
   min_free_gb: number;
 }
 
+/** The last work on an app: while it runs, and after it failed. */
+export interface AppWork {
+  operation: string;
+  step: 'deploy' | 'create' | 'update' | 'update_back' | 'update_forget';
+  /** An app of the list, or the name of an own container. */
+  app?: string;
+  own?: string;
+  /** Why it failed; not set while it runs. */
+  result?: string;
+}
+
+/** This hardware and system in words, and the day each app was tested on them (ADR 0023 C). */
+export interface VerifiedApps {
+  hardware: string;
+  system: string;
+  apps: Record<string, string>;
+}
+
 export interface ContainerList {
+  work?: AppWork;
+  verified?: VerifiedApps;
   /** Limits of apps added from now on. */
   limits?: AppLimits;
   /** Apps may be added and removed. */

@@ -2,7 +2,7 @@
   import { onDestroy, tick } from 'svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { adminIsOpen } from '../../../lib/adminState.svelte';
-  import { imageSource } from '../../../lib/appTemplates';
+  import { imageSource, placeText } from '../../../lib/appTemplates';
   import { fmt, t } from '../../../lib/i18n';
   import {
     foldersValid,
@@ -35,7 +35,6 @@
     port: number;
     /** The place for app data: "" is the system card. */
     place: string;
-    placeName: string;
     busy: boolean;
     address: (port: number) => string;
     errorText: (code: string) => string;
@@ -43,7 +42,7 @@
     onback?: () => void;
     onclose: () => void;
   }
-  let { id, port, place, placeName, busy, address, errorText, oncreate, onback, onclose }: Props = $props();
+  let { id, port, place, busy, address, errorText, oncreate, onback, onclose }: Props = $props();
 
   const steps = [t.ownStepImage, t.appsStepSetup, t.appsStepReview];
   let step = $state(0);
@@ -69,7 +68,7 @@
     ...spec.ports.map((p) => ({ label: p.proto === 'tcp' ? t.appsAddress : t.ownPortUdp, value: p.proto === 'tcp' ? address(p.host ?? 0) : String(p.host), mono: true })),
     ...spec.folders.map((f) => ({
       label: f.inside,
-      value: !f.existing ? fmt('ownFolderOwnAt', { place: placeName }) : `${f.drive}/${f.path} (${f.write ? t.ownWrites : t.ownReads})`,
+      value: !f.existing ? fmt('ownFolderOwnAt', { place: placeText(place) }) : `${f.drive}/${f.path} (${f.write ? t.ownWrites : t.ownReads})`,
     })),
     ...(spec.env.length ? [{ label: t.ownVariables, value: spec.env.map((v) => v.name).join(', '), mono: true }] : []),
     ...(spec.args.length ? [{ label: t.ownArguments, value: spec.args.join(' '), mono: true }] : []),
@@ -190,6 +189,7 @@
               {/if}
             </div>
           {/each}
+          {#if spec.folders.some((f) => !f.existing)}<p class="help" data-testid="own-where">{fmt('ownFolderWhere', { place: placeText(place) })}</p>{/if}
           {#if spec.folders.length < maxFolders}
             <div class="row">
               <button type="button" onclick={() => spec.folders.push({ inside: '', existing: false, drive: '', path: '', write: false })} data-testid="own-folder-new">{t.ownFolderNew}</button>
