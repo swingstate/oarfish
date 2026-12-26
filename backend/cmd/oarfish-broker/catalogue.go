@@ -14,7 +14,7 @@ import (
 // The version of the catalogue is raised by hand with every change of the
 // table. The worker program has its own constant of the same number and
 // answers it in the probe, so a set whose broker and worker disagree shows.
-const catalogueVersion = 30
+const catalogueVersion = 31
 
 // The classes of workers (S1). One worker per class runs at a time.
 const (

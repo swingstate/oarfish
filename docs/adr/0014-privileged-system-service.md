@@ -1449,7 +1449,7 @@ backup
 
 ## Amendment: the class os (OSU1, first part; D-C160, D-C162)
 
-Four operations (catalogue 30) bring the updates of the operating system, without kernel, boot loader and firmware, which are listed only (ORB-OSU-003; their installation is `v0.1.0-alpha.36`).
+Four operations (catalogue 31) bring the updates of the operating system, without kernel, boot loader and firmware, which are listed only (ORB-OSU-003; their installation is `v0.1.0-alpha.36`).
 
 | Operation | Proof | Does |
 |---|---|---|
