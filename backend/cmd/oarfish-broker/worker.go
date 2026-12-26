@@ -595,6 +595,8 @@ type workerResult struct {
 	Containers *containerList `json:"-"`
 	// containers.sizes only.
 	Sizes *[]containerSize `json:"-"`
+	// containers.images only.
+	Images *[]containerImage `json:"-"`
 	// The operations on the user of the hardware.
 	Account *accountFacts `json:"-"`
 }
@@ -645,7 +647,9 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys, limit = append(slices.Clone(refusalKeys), "containers"), maxContainerList
 	case opContainersSizes:
 		keys, limit = append(slices.Clone(refusalKeys), "sizes"), maxContainerList
-	case opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget, opOwnCreate:
+	case opContainersImages:
+		keys, limit = append(slices.Clone(refusalKeys), "images"), maxContainerList
+	case opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget, opOwnCreate:
 		keys = refusalKeys
 	case opStorageUnmount, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall, opStorageArrayCheck, opStorageArrayCheckStop:
 		keys = refusalKeys
@@ -664,7 +668,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	// A status carries the member tailscale, a plan the member plan, exactly
 	// when the worker refused nothing.
 	want := len(keys)
-	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan", opEnginePlan: "plan", opContainersList: "containers", opContainersSizes: "sizes"}[op]
+	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan", opEnginePlan: "plan", opContainersList: "containers", opContainersSizes: "sizes", opContainersImages: "images"}[op]
 	if isAccountOp(op) {
 		extra = "account"
 	}
@@ -839,6 +843,13 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 			}
 			r.Containers = &l
 		}
+		if raw, has := m["images"]; has {
+			var l []containerImage
+			if json.Unmarshal(raw, &l) != nil {
+				return workerResult{}, errResult
+			}
+			r.Images = &l
+		}
 		if raw, has := m["sizes"]; has {
 			var l []containerSize
 			if json.Unmarshal(raw, &l) != nil {
@@ -927,6 +938,8 @@ type workerRequest struct {
 	Engine string `json:"engine,omitempty"`
 	// Container: the containers steps.
 	Container string `json:"container,omitempty"`
+	// Image: containers.image_remove.
+	Image string `json:"image,omitempty"`
 	// Deploy: containers.deploy.
 	Deploy  *deployChoice `json:"deploy,omitempty"`
 	Shields string        `json:"shields,omitempty"` // tailscale.login_start, .up: the kept shield

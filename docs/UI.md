@@ -767,6 +767,7 @@ The component `OwnCertificateCard` (card `own-ca`) stands on the settings page w
 - A new app is chosen in a list of all apps by name, with a search field and a list of categories; apps already there are marked and cannot be chosen. The marks of the apps come from Simple Icons (`lib/appMarks.ts`); an app without one shows its first letter.
 - The system drive as a place for app data is called "System-microSD" when it is one, otherwise "Systemlaufwerk", with the share that is free.
 - The memory of an app on the page Apps does not count the file cache.
+- The settings of the page Apps list the images of Podman with their version, size and the apps that use them; one nothing uses can be deleted, and "Aktualisieren" updates the app of an image.
 
 ## Visual refresh (VR1)
 
@@ -2662,6 +2663,13 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsLimitFreeHint` | Sonst wird sie nicht hinzugefügt. | Otherwise it is not added. |
 | `appsEngine` | Container-Engine | Container engine |
 | `appsUpdates` | App-Updates | App updates |
+| `appsImages` | Images | Images |
+| `appsImagesAt` | Gespeichert auf: {place} | Stored on: {place} |
+| `appsImagesReading` | Images werden gelesen … | Reading images … |
+| `appsImagesNone` | Keine Images. | No images. |
+| `appsImageUnused` | Nicht verwendet | Not used |
+| `appsImageDelete` | Löschen | Delete |
+| `appsImageDeleteText` | {name} löschen? Frei werden bis zu {size}. Beim nächsten Gebrauch wird es neu geladen. | Delete {name}? Up to {size} becomes free. It is downloaded again when needed. |
 | `appsList` | App-Liste | App list |
 | `appsListHint` | Neue Versionen der Apps suchen. | Look for new versions of the apps. |
 | `appsListCheck` | Nach Updates suchen | Check for updates |

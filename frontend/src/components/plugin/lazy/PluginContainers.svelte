@@ -9,6 +9,7 @@
   import AddApp from './AddApp.svelte';
   import AppMark from './AppMark.svelte';
   import AppPlace from './AppPlace.svelte';
+  import ImagesCard from './ImagesCard.svelte';
   import AppLimits from './AppLimits.svelte';
   import AppDetails from './AppDetails.svelte';
   import AppsUsage from './AppsUsage.svelte';
@@ -541,6 +542,14 @@
     <Card id="apps-engine" title={t.appsEngine}>
       {@render settings()}
     </Card>
+  {/if}
+  {#if tab === 'settings' && canAdd}
+    <ImagesCard
+      {plugin}
+      rows={engines.filter((e) => e.engine === 'podman').flatMap((e) => e.rows)}
+      errorText={ownError}
+      onupdate={phase === null && !busy && list?.control ? (row) => (updating = row) : undefined}
+    />
   {/if}
 </div>
 {#if current}

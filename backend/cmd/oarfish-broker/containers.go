@@ -20,6 +20,9 @@ const (
 	// opContainersSizes adds up the room the containers take, in a class of its
 	// own so that it holds up nothing (ADR 0019 A16).
 	opContainersSizes = "containers.sizes"
+	// The images Podman keeps, and removing one that nothing uses (A18).
+	opContainersImages      = "containers.images"
+	opContainersImageRemove = "containers.image_remove"
 
 	opContainersStart   = "containers.start"
 	opContainersStop    = "containers.stop"
@@ -166,7 +169,7 @@ func isUpdateOp(op string) bool {
 }
 
 func isContainersOp(op string) bool {
-	return isOwnOp(op) || op == opContainersList || op == opContainersSizes || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isUpdateOp(op) || isLifecycleOp(op)
+	return isOwnOp(op) || op == opContainersList || op == opContainersSizes || op == opContainersImages || op == opContainersImageRemove || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isUpdateOp(op) || isLifecycleOp(op)
 }
 
 // containerEngines is the closed list of engines of the containers operations.
@@ -215,6 +218,26 @@ type containerRow struct {
 	Previous bool `json:"previous,omitempty"`
 	// PartID: the second container of an app.
 	PartID string `json:"part_id,omitempty"`
+}
+
+// containerImage is one image Podman keeps (ADR 0019 A18).
+type containerImage struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name,omitempty"`
+	Version string   `json:"version,omitempty"`
+	SizeKiB int64    `json:"size_kib"`
+	Used    []string `json:"used,omitempty"`
+	Kept    bool     `json:"kept,omitempty"`
+}
+
+func validImages(l *[]containerImage) bool {
+	if l == nil || *l == nil || len(*l) > maxContainers {
+		return false
+	}
+	return !slices.ContainsFunc(*l, func(i containerImage) bool {
+		return !reContainerID.MatchString(i.ID) || i.SizeKiB < 0 || i.SizeKiB > 1<<42 || len(i.Name) > 4*200 || len(i.Version) > 4*40 ||
+			len(i.Used) > maxContainers || slices.ContainsFunc(i.Used, func(id string) bool { return !reContainerID.MatchString(id) })
+	})
 }
 
 // containerSize is the room one container takes (ADR 0019 A16).
@@ -307,11 +330,11 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	}
 	// A template goes into Podman only, and only from there is one removed;
 	// sizes are read of Podman only.
-	if (req.Op == opContainersDeploy || req.Op == opContainersRemove || isUpdateOp(req.Op) || req.Op == opContainersSizes || isOwnOp(req.Op)) && req.Engine != podmanRef {
+	if (req.Op == opContainersDeploy || req.Op == opContainersRemove || isUpdateOp(req.Op) || req.Op == opContainersSizes || req.Op == opContainersImages || req.Op == opContainersImageRemove || isOwnOp(req.Op)) && req.Engine != podmanRef {
 		return answer{Code: codeBadRequest}
 	}
 	// changes: the operations that write the record and need a grant.
-	changes := isLifecycleOp(req.Op) || req.Op == opContainersUse || req.Op == opContainersDeploy || req.Op == opContainersRemove || isUpdateOp(req.Op) || isOwnOp(req.Op) && req.Op != opRegistryList
+	changes := isLifecycleOp(req.Op) || req.Op == opContainersImageRemove || req.Op == opContainersUse || req.Op == opContainersDeploy || req.Op == opContainersRemove || isUpdateOp(req.Op) || isOwnOp(req.Op) && req.Op != opRegistryList
 	done := func(a answer) answer {
 		if changes {
 			b.recordWorker(req, target, a.Code)
@@ -324,7 +347,7 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	var proof func() code
 	if changes {
 		capability = capContainerControl
-		if req.Op == opContainersDeploy || req.Op == opContainersRemove || isUpdateOp(req.Op) {
+		if req.Op == opContainersDeploy || req.Op == opContainersRemove || req.Op == opContainersImageRemove || isUpdateOp(req.Op) {
 			capability = capContainerDeploy
 		}
 		if own, ok := ownCapability[req.Op]; ok {
@@ -361,6 +384,9 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	if isLifecycleOp(req.Op) || req.Op == opContainersRemove || isUpdateOp(req.Op) {
 		slot, most = req.Op+":"+req.Container, stepsPerContainer
 	}
+	if req.Op == opContainersImageRemove {
+		slot, most = req.Op+":"+req.Image, stepsPerContainer
+	}
 	if ok, wait := b.takeNamedSlot(slot, most); !ok {
 		return done(answer{Code: codeRateLimited, RetryAfterS: wait})
 	}
@@ -372,6 +398,16 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	}
 	if b.packageRunning() {
 		return done(answer{Code: codeOSBusy})
+	}
+	// An image that a running setup has just downloaded has no container yet.
+	if req.Op == opContainersImageRemove {
+		for _, name := range []string{classContainersDeploy, classContainersOwn} {
+			if running, ok := b.unitRunning(workerUnit(name)); !ok {
+				return done(answer{Code: codeInternal})
+			} else if running {
+				return done(answer{Code: codeOSBusy})
+			}
+		}
 	}
 	if isOwnStream(req.Op) {
 		a := b.startOwn(req)
@@ -396,7 +432,7 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	if req.Op == opContainersUse {
 		return done(b.applyEngineUse(req))
 	}
-	return done(answer{Code: codeSuccess, Containers: res.Containers, Sizes: res.Sizes})
+	return done(answer{Code: codeSuccess, Containers: res.Containers, Sizes: res.Sizes, Images: res.Images})
 }
 
 // runContainers runs the worker of the class and waits for its end.
@@ -419,7 +455,7 @@ func (b *broker) runContainers(req request) (workerResult, code) {
 	} else if running {
 		return workerResult{}, codeBusy
 	}
-	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Engine: req.Engine, Container: req.Container, Preflight: req.Preflight}
+	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Engine: req.Engine, Container: req.Container, Image: req.Image, Preflight: req.Preflight}
 	switch err := b.writeRequest(wr); {
 	case errors.Is(err, errExists):
 		return workerResult{}, codeBadRequest
@@ -436,6 +472,9 @@ func (b *broker) runContainers(req request) (workerResult, code) {
 		refusal = code(res.Refusal)
 	}
 	if refusal == "" && req.Op == opContainersList && !res.Containers.valid() {
+		refusal = codeResultInvalid
+	}
+	if refusal == "" && req.Op == opContainersImages && !validImages(res.Images) {
 		refusal = codeResultInvalid
 	}
 	if refusal == "" && req.Op == opContainersSizes && !validSizes(res.Sizes) {
