@@ -23,6 +23,9 @@
   }
   let { plugin, rows, errorText, onupdate }: Props = $props();
 
+  // Podman's store in the home of the engine's user, the same on every hardware.
+  const folder = '/var/lib/oarfish-containers/.local/share/containers/storage';
+
   let images = $state<ContainerImage[] | null>(null);
   let removing = $state<ContainerImage | null>(null);
   let busy = $state(false);
@@ -64,6 +67,7 @@
 </script>
 
 <Card id="apps-images" wide title={t.appsImages} sub={fmt('appsImagesAt', { place: systemPlaceText() })}>
+  <p class="folder"><code>{folder}</code></p>
   {#if images === null}
     <p class="secondary" role="status">{unread ?? t.appsImagesReading}</p>
   {:else if images.length === 0}
@@ -143,6 +147,12 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
+  }
+
+  .folder {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
   }
 
   .secondary {
