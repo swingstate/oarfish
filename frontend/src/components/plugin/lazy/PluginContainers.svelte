@@ -528,15 +528,18 @@
       onplace={() => (changing = true)}
     />
   {/if}
-  {#if list?.deploy}
-    <Card id="apps-updates" title={t.appsUpdates}>
-      <ActionRow title={t.appsList} text={searched ? t[searchedKeys[searched]] : t.appsListHint}>
-        <button type="button" disabled={searching} onclick={() => void search()} data-testid="apps-check">{t.appsListCheck}</button>
-      </ActionRow>
+  {#if list?.deploy || (list?.registries && tab === 'settings')}
+    {@const signIns = list.registries && tab === 'settings'}
+    <Card id="apps-updates" title={signIns ? t.appsUpdatesSignIns : t.appsUpdates}>
+      <div>
+        {#if list.deploy}
+          <ActionRow title={t.appsList} text={searched ? t[searchedKeys[searched]] : t.appsListHint}>
+            <button type="button" disabled={searching} onclick={() => void search()} data-testid="apps-check">{t.appsListCheck}</button>
+          </ActionRow>
+        {/if}
+        {#if signIns}<RegistryCard errorText={ownError} />{/if}
+      </div>
     </Card>
-  {/if}
-  {#if list?.registries && tab === 'settings'}
-    <RegistryCard errorText={ownError} />
   {/if}
   {#if settings}
     <Card id="apps-engine" title={t.appsEngine}>

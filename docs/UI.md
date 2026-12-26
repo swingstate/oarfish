@@ -2513,6 +2513,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `regTitle` | Registry-Anmeldungen | Registry sign-ins |
 | `regSub` | Für private Images und mehr Downloads bei Docker Hub | For private images and more downloads from Docker Hub |
 | `regAdd` | Anmeldung hinzufügen | Add sign-in |
+| `regAddShort` | Hinzufügen | Add |
 | `regRegistry` | Registry | Registry |
 | `regRegistryHelp` | Für Docker Hub: docker.io | For Docker Hub: docker.io |
 | `regToken` | Zugangstoken | Access token |
@@ -2663,6 +2664,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsLimitFreeHint` | Sonst wird sie nicht hinzugefügt. | Otherwise it is not added. |
 | `appsEngine` | Container-Engine | Container engine |
 | `appsUpdates` | App-Updates | App updates |
+| `appsUpdatesSignIns` | Updates und Anmeldungen | Updates and sign-ins |
 | `appsImages` | Images | Images |
 | `appsImagesAt` | Gespeichert auf: {place} | Stored on: {place} |
 | `appsImagesReading` | Images werden gelesen … | Reading images … |

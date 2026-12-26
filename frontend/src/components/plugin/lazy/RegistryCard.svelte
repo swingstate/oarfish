@@ -5,7 +5,6 @@
   import { fmt, t } from '../../../lib/i18n';
   import { addRegistry, fetchRegistries, removeRegistry, type RegistrySignIn } from '../../../lib/ownContainer';
   import ActionRow from '../../ActionRow.svelte';
-  import Card from '../../Card.svelte';
   import Dialog from '../../Dialog.svelte';
   import FormField from '../../FormField.svelte';
   import Notice from '../../Notice.svelte';
@@ -76,17 +75,16 @@
   }
 </script>
 
-<Card id="apps-registries" title={t.regTitle} sub={t.regSub}>
-  <div>
-    {#each list ?? [] as r (r.id)}
-      <ActionRow title={r.registry} text={r.user}>
-        <button type="button" disabled={busy} onclick={() => (removing = r)} data-testid="reg-remove">{t.appsRemove}</button>
-      </ActionRow>
-    {/each}
-  </div>
-  {#if error && !adding}<Notice tone="critical" role="alert"><p>{error}</p></Notice>{/if}
-  <div><button type="button" disabled={busy || list === null || list.length >= 8} onclick={() => (adding = true)} data-testid="reg-add">{t.regAdd}</button></div>
-</Card>
+<!-- Rows of the card "updates and sign-ins"; the card around them is the page's. -->
+<ActionRow title={t.regTitle} text={t.regSub}>
+  <button type="button" disabled={busy || list === null || list.length >= 8} onclick={() => (adding = true)} data-testid="reg-add">{t.regAddShort}</button>
+</ActionRow>
+{#each list ?? [] as r (r.id)}
+  <ActionRow title={r.registry} text={r.user}>
+    <button type="button" disabled={busy} onclick={() => (removing = r)} data-testid="reg-remove">{t.appsRemove}</button>
+  </ActionRow>
+{/each}
+{#if error && !adding}<Notice tone="critical" role="alert"><p>{error}</p></Notice>{/if}
 
 {#if adding}
   <Dialog id="reg-dialog" title={t.regAdd} {busy} onclose={close}>
