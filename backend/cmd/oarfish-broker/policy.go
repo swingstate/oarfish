@@ -61,7 +61,8 @@ func (p corePolicy) Allow(c Caller, op Operation, _ string) (bool, code) {
 		opAccountLinked, opAccountUsers, opAccountLink, opAccountCreate, opAccountUnlink, opAccountKeys, opAccountKeyAdd, opAccountKeyRemove,
 		opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch,
 		opAppsListAccept, opContainersList, opContainersSizes, opContainersImages, opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget,
-		opOwnFolders, opOwnPlan, opOwnCreate, opRegistryList, opRegistrySet, opRegistryRemove:
+		opOwnFolders, opOwnPlan, opOwnCreate, opRegistryList, opRegistrySet, opRegistryRemove,
+		opOSState, opOSRefresh, opOSApply, opOSRepair:
 		return true, ""
 	}
 	return false, codeInternal

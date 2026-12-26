@@ -1446,3 +1446,38 @@ The vector of the class `backup`, under the rules of this ADR:
 /opt/oarfish/components/active/oarfish-worker
 backup
 ```
+
+## Amendment: the class os (OSU1, first part; D-C160, D-C162)
+
+Four operations (catalogue 30) bring the updates of the operating system, without kernel, boot loader and firmware, which are listed only (ORB-OSU-003; their installation is `v0.1.0-alpha.36`).
+
+| Operation | Proof | Does |
+|---|---|---|
+| `os.state` | session | the broker itself: the plan as last seen (`os-plan.json` in its state directory) and the operation that runs |
+| `os.refresh` | admin | `apt-get update` on the system's own lists, then the simulation of `upgrade --with-new-pkgs`, which writes the plan |
+| `os.apply` | admin | a plan id and a group (`security`, `all`, `tailscale`): installs exactly the planned versions with `apt-get --no-remove install`, and gives packages installed as a dependency their mark back |
+| `os.repair` | admin | `dpkg --configure -a` after an interrupted installation |
+
+They differ from S4 and S6 as written above, on purpose:
+
+- **No `os.plan` and no `os.auto_status`.** The plan is made by the operation that changes what it is made from (`refresh`, `apply`, `repair`); `os.apply` simulates again before it installs and refuses a plan that no longer holds. The system's own automatic updates are not read yet.
+- **The plan is not in `public/`.** The broker's state directory is closed to the service; the broker reads the file and answers it, bounded to 64 KiB and 300 packages (the security updates are kept first).
+- **The system kind is one list for every adapter**, the union of both rows of S6 and a few more (`grub*`, `shim*`, `linux-kbuild-*`): holding back too much is the safe side. A group whose simulation would pull such a package in is refused (`os_needs_system`).
+- **The class has no sandbox.** An update runs the maintainer scripts of whatever it updates: they write anywhere, build the start image, make users and restart services. A script stopped by a sandbox leaves the system half configured, and an initramfs built without the kernel's modules does not start. What bounds the operation is its request: a plan id and a group, never a package name or an argument. There is no `MemoryMax=`, because a kill in the middle of `dpkg` is the worse outcome; `apt` is a program of the operating system and does not count against ORB-NFR-002.
+
+```worker-argv os
+--unit=oarfish-op-os.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0022
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=RuntimeMaxSec=7200
+--
+/opt/oarfish/components/active/oarfish-worker
+os
+```
