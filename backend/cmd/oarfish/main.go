@@ -119,6 +119,9 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	// One hash on the dummy hash, off the request path: /readyz reports that it
 	// ran (ADR 0012 N9, criterion 4).
 	go am.SelfTest(ctx)
+	if msg := am.MFAFileError(); msg != "" {
+		log.Error(msg)
+	}
 	// The audit buffer is written on every way out of run, including SIGTERM
 	// and SIGINT (systemctl stop), which end the select below.
 	defer auditLog.Close()

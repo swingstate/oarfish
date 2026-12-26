@@ -48,6 +48,8 @@ type pluginsAPI struct {
 	running runningOperations
 	// connecting is the sign-in or connect whose success is not yet read.
 	connecting awaitedConnection
+	// works is the last work on an app.
+	works appWorks
 }
 
 var errPluginsUnavailable = apiError{

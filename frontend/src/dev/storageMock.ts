@@ -13,6 +13,7 @@ const system = piSnapshot.storage;
 const withArray = (sync = {}): Partial<Snapshot> => ({ storage: [...system, arrayUse], arrays: [liveMirror(sync)] });
 
 const scenarios: Record<string, { server: ReturnType<typeof storageServer>; snapshot: Partial<Snapshot> }> = {
+  'drives-none': { server: storageServer({ ...emptyDrives, drives: emptyDrives.drives.filter((d) => d.state === 'system') }), snapshot: {} },
   'drives-empty': { server: storageServer(emptyDrives, mirrored), snapshot: {} },
   'drives-stick': { server: storageServer(withStick), snapshot: {} },
   'drives-raid': { server: storageServer(mirrored), snapshot: withArray() },

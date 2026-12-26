@@ -27,16 +27,28 @@ export function faultTime(at: number, now = new Date()): string {
   return text ?? t.unavailableValue;
 }
 
+const memberFailed = (list: DriveList, name: string) => list.drives.find((d) => d.name === name)?.state === 'failed';
+
+/** An array none of whose copies can be read. */
+function isBroken(a: DriveArray, list: DriveList, snapshot: Snapshot | null): boolean {
+  return snapshot?.arrays?.find((x) => x.name === a.name)?.state === 'broken' || (!a.active && a.members.length > 0 && a.members.every((m) => memberFailed(list, m)));
+}
+
+/** The places of volumes that are mounted and cannot be read: their drive or array failed. */
+export function unreadableMounts(list: DriveList, snapshot: Snapshot | null): Set<string> {
+  const volumes = [...list.drives.filter((d) => d.state === 'failed').flatMap((d) => d.volumes), ...list.arrays.flatMap((a) => (a.volume && isBroken(a, list, snapshot) ? [a.volume] : []))];
+  return new Set(volumes.map((v) => v.mount));
+}
+
 export function driveProblems(list: DriveList, snapshot: Snapshot): Problem[] {
   const faults = list.faults ?? [];
   const out: Problem[] = [];
   const told = new Set<string>();
-  const failed = (name: string) => list.drives.find((d) => d.name === name)?.state === 'failed';
   const about = (names: string[]) => faults.filter((f) => names.includes(f.device));
 
   for (const a of list.arrays) {
     const live = snapshot.arrays?.find((x) => x.name === a.name);
-    const broken = live?.state === 'broken' || (!a.active && a.members.length > 0 && a.members.every(failed));
+    const broken = isBroken(a, list, snapshot);
     const missing = (live?.degraded ?? a.degraded) > 0;
     const rebuilding = live?.sync === 'recover' || live?.sync === 'resync' || live?.sync === 'reshape';
     if (!broken && (!missing || rebuilding)) continue;

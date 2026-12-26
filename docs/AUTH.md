@@ -11,6 +11,7 @@ The service always listens on loopback (D-C48); with LAN access on (the setting 
 1. [What changes for a device](#what-changes-for-a-device)
 2. [First start and setup](#first-start-and-setup)
 3. [Lost password](#lost-password)
+   - [Second factor](#second-factor)
 4. [Routes](#routes)
 5. [Error codes](#error-codes)
 6. [Sessions and cookie](#sessions-and-cookie)
@@ -77,6 +78,43 @@ sudo rm -f /run/oarfish-broker/grants/*
 ```
 
 The first opening of the mode with the new password then makes a new verifier (the service checks the password against its account first). The same two commands help when the verifier no longer matches the account: opening the mode with the password that signs in, or changing the password, answers `verifier_mismatch`. A password change changes the verifier first and the account after it, and changes the verifier back when the account cannot be stored (ADR 0014 TP6, A5), so this is left only by an interruption between the two or a failed way back. `sudo sh install.sh --uninstall --purge` removes `/var/lib/oarfish-broker` with the rest.
+
+## Second factor
+
+AUTH2 ([ADR 0024](adr/0024-two-factor-login.md), ORB-AUTH-004 and -005, D-C148). Off by default. **Built and tested** with Go and jsdom tests and in a browser on a development machine; not run on a card, and no code was scanned with a phone yet.
+
+On the page Konto, "Einrichten" asks for the password, shows a QR code, a link that opens the authenticator app and the key as text, and switches the factor on with one valid code (TOTP, SHA-1, 6 digits, 30 seconds; works with Apple Passwords and other apps). Then 10 recovery codes are shown once. From then on a sign-in asks for the password and then for a code.
+
+**Lost phone.** Use a recovery code. Without one, on the hardware as root, stop the service, remove the file of the factor and start the service; account and password stay:
+
+```bash
+sudo systemctl stop oarfish
+```
+
+```bash
+sudo rm /var/lib/oarfish/auth/mfa.json
+```
+
+```bash
+sudo systemctl start oarfish
+```
+
+A file `mfa.json` that is present but cannot be read or does not validate is never treated as "off": sign-in answers `account_unavailable`, and the service log names the file and these commands.
+
+**Clock.** A code depends on the time. The Pi Zero 2 W has no battery-backed clock, so shortly after a start without network time a code can be refused. The sign-in says to check the time; it does not yet detect an unsynchronised clock (open, ADR 0024 T11).
+
+**After a rollback or downgrade** to a release without AUTH2, the old service ignores the file and asks for the password only.
+
+| Route | Session | What it does |
+|---|---|---|
+| `POST /api/v1/session` | no | With the factor on, a correct password answers state `mfa_required` and sets the cookie `oarfish_mfa` (5 minutes, not a session). |
+| `POST /api/v1/session/mfa` | the cookie `oarfish_mfa` | `{code}`: a current code or a recovery code; starts the session. `401 wrong_code` (after 5 the first step is needed again), `401 mfa_expired`, `429 rate_limited`. Counted in the lanes of the sign-in; a right password alone does not reset them. |
+| `GET /api/v1/account/mfa` | yes | `{enabled, recovery_codes_left}`. |
+| `POST /api/v1/account/mfa/setup` | yes, with CSRF | `{password}`: `{secret, otpauth_uri}`; stored nowhere until confirmed, dropped after 10 minutes. |
+| `POST /api/v1/account/mfa/enable` | yes, with CSRF | `{code}`: switches on, returns the recovery codes, ends every other session. |
+| `POST /api/v1/account/mfa/disable`, `.../recovery` | yes, with CSRF | `{password, code}`: switches off, or replaces the recovery codes. `403 wrong_code` and `403 wrong_password` count for the session (the 10th in a row ends it). |
+
+Audit: `mfa_enabled`, `mfa_disabled`, `mfa_recovery_codes_replaced`, `mfa_recovery_code_used`, `mfa_failed` (aggregated). No code and no secret.
 
 ## Routes
 
@@ -241,6 +279,7 @@ Everything the service writes is below its state directory (D-C47), because `Pro
 | `/var/lib/oarfish/` | 0700 (`StateDirectoryMode=0700`; the installer creates it as 0750 and systemd sets the unit's mode when the service starts; seen as 0700 on the reference device after the update from `v0.1.0-alpha.5`, D-D11 is closed) | state directory, owner `oarfish` |
 | `/var/lib/oarfish/auth/` | 0700 | created at every start if missing |
 | `/var/lib/oarfish/auth/account.json` | 0600 | `{"schema_version":1,"username":...,"password_hash":"$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>","created_at":...}`; written atomically (temporary file in the same directory, `fsync`, rename, `fsync` of the directory) |
+| `/var/lib/oarfish/auth/mfa.json` | 0600 | Only while the second factor is on: the TOTP secret (readable, it has to be), SHA-256 of the unused recovery codes, the last accepted time step (ADR 0024 T6). Removed when the factor is switched off and when a new account is set up. |
 | `/var/lib/oarfish/auth/device-key` | 0600 | 64 hex digits, the HMAC key of the device cookie; written atomically, replaced by a password change |
 | `/var/lib/oarfish/setup-token` | 0600 | only while no account exists |
 | `/var/lib/oarfish/audit/` | 0700 | |

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "list_number": 2,
+  "list_number": 3,
   "apps": [
     {
       "id": "adguard",
@@ -38,7 +38,16 @@
         "port-53",
         "adguard-web"
       ],
-      "state": "offered"
+      "state": "offered",
+      "verified": [
+        {
+          "image": "docker.io/adguard/adguardhome@sha256:3b4649c9b1488ba0f4aca57c9a054bf70af1d712d34accd061c7d6fb7e450eb5",
+          "board": "raspberry-pi-zero-2-w",
+          "system": "raspberry_pi_os 13",
+          "oarfish": "0.1.0-alpha.33",
+          "date": "2026-12-26"
+        }
+      ]
     },
     {
       "id": "audiobookshelf",
@@ -104,7 +113,16 @@
         "path": "/",
         "seconds": 600
       },
-      "state": "offered"
+      "state": "offered",
+      "verified": [
+        {
+          "image": "docker.io/excalidraw/excalidraw@sha256:f7ee194addd607bf831d2af0f0a34463dd4225e426cf35199ef0b12a803398e9",
+          "board": "raspberry-pi-zero-2-w",
+          "system": "raspberry_pi_os 13",
+          "oarfish": "0.1.0-alpha.33",
+          "date": "2026-12-26"
+        }
+      ]
     },
     {
       "id": "jellyfin",

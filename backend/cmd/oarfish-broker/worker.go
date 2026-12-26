@@ -1337,6 +1337,14 @@ func (b *broker) removeResult(cid string) {
 	os.Remove(filepath.Join(b.resultsDir(), cid+".json"))
 }
 
+// emptyRequest takes the content out of the request of a worker that has ended:
+// it may hold a password. The file stays, so that its id is not used again.
+func (b *broker) emptyRequest(cid string) {
+	if err := os.Truncate(filepath.Join(b.requestsDir(), cid+".json"), 0); err != nil && !errors.Is(err, os.ErrNotExist) {
+		b.j.line("cid=" + cid + " request=not_emptied")
+	}
+}
+
 // removeRequest takes back the request of a worker that was not started.
 func (b *broker) removeRequest(cid string) {
 	os.Remove(filepath.Join(b.requestsDir(), cid+".json"))

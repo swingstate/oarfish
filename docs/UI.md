@@ -138,6 +138,8 @@ Breakpoints (media queries cannot read custom properties): the shell changes fro
 | `--color-accent-hover` | `#045050` | `#5eead4` |
 | `--color-focus-ring` | `#0e8a8c` | `#5eead4` |
 | `--color-logo-ink` | `#1b3347` | `#e8ecef` |
+| `--color-qr-ink` | `#000000` | `#000000` |
+| `--color-qr-paper` | `#ffffff` | `#ffffff` |
 | `--color-success-bg` | `#ebfbf3` | `#10352b` |
 | `--color-success-fg` | `#0c6b4d` | `#34d399` |
 | `--color-success-border` | `#1f7a5a` | `#34d399` |
@@ -285,6 +287,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `UserChoice` | The choice of a user of the hardware (ORB-ONB-007, ADR 0021): one that exists or a new one, on the first start and on the page Konto. The names are read after a click, in the administration mode. After a choice the own folder becomes the start folder, unless one was chosen before | `onlinked` | See [First start](#access-states-gate-g51) |
 | `HardwareUserCard` | Konto: the linked user with "Ordner öffnen" and "Verknüpfung lösen" (with a second question), or `UserChoice`. Not shown while the root side lacks the operations | none | ADR 0021, section 6 |
 | `SshKeysCard` | Konto: the SSH keys of the linked user (ORB-AUTH-006), read in the administration mode. Remove asks a second time, with a warning for the last key when password sign-in is off. The dialog takes a pasted key or a `.pub` file, refuses a private key before anything is sent, shows name and fingerprint, and asks for the password with a warning when the user can become root | `user` | ADR 0021, sections 4 and 5 |
+| `MfaCard` | Konto: the second factor of the sign-in (ORB-AUTH-004, ADR 0024): set up with a QR code, a link to open the app and the key as text; the recovery codes are shown once; switching off and new codes need the password and a code. | `onchange` | Off, password, scan, recovery codes, on. A wrong code is said above the form |
 | `FilePane` | One pane of the page Dateien: choice of the place, path line, entries as a list or tiles, marks. | `pane`, `active`, `hidden`, `shares`, `match`, `selecting`, `view`, `detail`, `onactive`, `onview`, `onplace`, `oninfo`, `oncontext`; `selection()`, `marks()`, `where()`, `goTo()`, `reload()` | See [Files page](#files-page-adr-0017-f2-f3-and-a4). A listing is one tab stop with arrow keys. |
 | `ConfirmDialog` | One confirmation of an action that changes something (specification 7.1), in a `Dialog`: target, effect, permission and what comes after, then "Abbrechen" and the confirm button. Used by restart and shutdown. | `id`, `open`, `title`, `target`, `effect`, `permission`, `fallback`, `confirmLabel`, `busyLabel`, `danger`, `busy`, `error`, `onconfirm`, `onclose`, `returnFocus`, `children` | While `busy` both buttons are disabled. `danger` frames the confirm button. An error is an alert. |
 | `AlertItem` | One alert: level icon, short title (if the rule has one), then cause, impact and next step in columns. | `alert` | Columns stack on a narrow card. The level is told by icon shape, heading text and colour. |
@@ -326,7 +329,7 @@ D-C82. "Hell", "Dunkel" and "Automatisch" in the row "Modus" of the card "Darste
 - **Shell.** At 60rem and wider: a 15.5rem sidebar (14rem up to 85rem window width; brand, administration-mode bar, navigation in groups, and the footer with the version line at its bottom) and the content area, which starts next to the sidebar and is at most 80rem wide (`--content-max`). Below 60rem: a top bar with the brand, the administration-mode bar and the version in one line and the navigation entries without icons below (one row from about 48rem, wrapping when narrower), and the content below. The top bar scrolls away; nothing is `sticky` in the narrow layout, so a focused element is never hidden behind it (WCAG 2.4.11). The wide sidebar does not overlap content.
 - **Wide windows.** The content is centred in the space next to the sidebar and at most `--content-max` wide (the Dashboard allows more). The header strip is as wide as the window: the title starts at the left edge of the content, the connection indicator and the user menu sit at the top right edge, as in most web apps. The maximum width keeps the cards and the text lines readable. `components.test.ts` "AppShell layout rule" pins the rule in the source. (Changed 2026-12-18; the earlier rule "not centred" is withdrawn.)
 - **Cards.** An intrinsic grid: as many columns as fit, each at least 20rem (or the whole width when that is less). A wide card spans the row.
-- **Dashboard (VR1a, structure of mockup V3.1).** The alerts over the full width; then four tiles: CPU (usage, load, clock and the processor temperature in one tile), memory, storage and network (the active interface, its address and, when a mesh VPN plugin provides one, its state), in 1, 2 or 4 columns (content width below 34rem, from 34rem, from 58rem); then one row with the cards of plugins first and the card Hardware last, in 2 columns from 58rem (plugin 1.6 parts, hardware 1; three cards 1.35, 1.05 and 0.8). Without a plugin card the Hardware card stands alone and runs its rows in two columns. A mesh VPN plugin (a provider of `network.connectivity`) has no card here: its state and address are rows of the network tile, and its `dashboard.card` is not drawn on the Dashboard. The row is where the apps card of the container plugin (G10) will stand (requirement for that card: at most four containers, those using most memory and CPU, so that it is not higher than the Hardware card; the others are on the page Apps), as `dashboard.card` (contract 2.2): the core draws nothing for a plugin that is not there. No fixed card height. Container queries, not window widths, so the columns follow the space beside the sidebar.
+- **Dashboard (VR1a, structure of mockup V3.1).** The alerts over the full width; then four tiles: CPU (usage, load, clock and the processor temperature in one tile), memory, storage and network (the active interface, its address and, when a mesh VPN plugin provides one, its state), in 1, 2 or 4 columns (content width below 34rem, from 34rem, from 58rem); then one row with the cards of plugins first and the card Hardware last, in 2 columns from 58rem (plugin 1.6 parts, hardware 1; three cards 1.35, 1.05 and 0.8). Without a plugin card the Hardware card stands alone and runs its rows in two columns. A mesh VPN plugin (a provider of `network.connectivity`) has no card here: its state and address are rows of the network tile, and its `dashboard.card` is not drawn on the Dashboard. The row is where the apps card of the container plugin (G10) will stand (at most four apps, those using most memory and CPU, so that it is not higher than the Hardware card; name, state, engine, CPU and memory of now, and at the right of its head how many of all run; the others are on the page Apps; a narrow window shows name and state only), as `dashboard.card` (contract 2.2): the core draws nothing for a plugin that is not there. No fixed card height. Container queries, not window widths, so the columns follow the space beside the sidebar.
 - **Look of the Dashboard (VR1a).** The sizes follow the owner's design so that the page fits a window of 1470 × 800 CSS pixels with up to three alerts. A tile has a small heading in capitals, a big number with a small unit, a caption and, at its foot, the bar; the temperature tile has the line of the last minutes there. A small control at the top right of a tile opens the technical details: the line of the last minutes (CPU, memory), swap, further file systems and sensors. An alert is one running paragraph: a tinted round icon, the level word, the title, cause, impact and next step; the terms "Ursache" and "Auswirkung" are read by screen readers only. The group headings per level stay for screen readers. Cards have no visible border (they keep one in forced colours).
 - **Label and value.** `KeyValueList` is a wrapping row, not a grid with fixed columns. Label and value sit side by side when they fit; when they do not, the value moves below the label. Neither is ever squeezed into a thin column. Long words break (`overflow-wrap: anywhere`) rather than overflow.
 - **Grids inside grids** always declare `minmax(0, 1fr)` tracks, so a long unbreakable name can never widen a card.
@@ -629,7 +632,7 @@ Tests: `pages/Device.test.ts`.
 - **Tabs** "Übersicht" and "Arrays" (`role="tablist"`, arrow keys), and "Neu laden", which also asks the drives for their health again.
 - **A failing drive** (`DriveAlert`, `lib/driveFaults.ts`, ADR 0018 A4): a box above the tabs with what is wrong, "Das ist zu tun" in numbered steps, "Laufwerk ersetzen" only when an array that still works misses one, and "Log anzeigen" with the kernel's lines and a copy button. Several problems give several boxes; the drives of an array are told of with it. A box can be folded to its title and closed to one line with "Anzeigen", which stays while the problem does; this is kept in the browser (`localStorage`, key `oarfish.driveAlerts`) for this one failure, and a later one is shown in full again.
 - **Four tiles:** Nutzbarer Platz (the sizes of the mounted file systems, so the drives of a RAID 1 count once and a drive without a mounted file system does not count, nor does the file system of an array that stopped), Belegt, Arrays, SMART ("Alle gesund", "1 auffällig", "Keine Werte").
-- **Cards:** "Aktive Laufwerke" (each running array with its members, then single mounted drives), "Verfügbar" (one button per drive: "Einhängen" when it has a file system, else "Formatieren"; "Neues Array" from two drives on, or "RAID-Unterstützung installieren"), "System & Boot" (lock, only "Details") and "Nicht verfügbar" (drives that cannot be used, and an array that does not run, without its use; only when there is one). From 64rem on they stand in two equal columns; with "Nicht verfügbar" all four are equally large, without it "System & Boot" takes the whole row. "Weitere Einhängepunkte" stands below, closed.
+- **Cards:** "Aktive Laufwerke" (each running array with its members, then single mounted drives), "Verfügbar" (one button per drive: "Einhängen" when it has a file system, else "Formatieren"; "Neues Array" from two drives on, or "RAID-Unterstützung installieren"), "System & Boot" (lock, only "Details") and "Nicht verfügbar" (drives that cannot be used, and an array that does not run, without its use; only when there is one). From 64rem on they stand in two equal columns; with "Nicht verfügbar" all four are equally large, without it "System & Boot" takes the whole row. While the system drive is the only one, "Aktive Laufwerke" and "Verfügbar" are left out. "Weitere Einhängepunkte" stands below, closed.
 - **Row** (`DriveRow`): kernel name, state as one word, one line with kind, size, content, temperature and SMART; at the right the bar with percent when mounted; the menu "…" (`RowMenu`: arrow keys, Escape). A mounted volume below `/mnt` links to Files.
 - **Tab "Arrays"** (ADR 0018 A3): one card for each array with its use, its members, "Letzte Prüfung" and its actions as buttons: "Einhängen" or "Aushängen", "Prüfen" or "Prüfung stoppen" (the progress stands beside the name), "Laufwerk ersetzen" while a drive is missing, "Neu formatieren" and "Array auflösen". The last two open a dialog with the tick "Daten löschen" or the warning.
 - **Dialogs** (`StorageDialog`, one form for all questions): a line that names the drive, the fields, at most one warning, two buttons. A drive that is not empty needs the tick "Daten löschen" before the button works. The administration mode is asked for when the button is pressed.
@@ -1719,6 +1722,33 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `errorPasswordMismatch` | Die beiden Passwörter sind nicht gleich. | The two passwords are not the same. |
 | `errorCurrentPassword` | Das aktuelle Passwort ist falsch. | The current password is wrong. |
 | `errorRequired` | Dieses Feld ist leer. | This field is empty. |
+| `mfaTitle` | Zwei-Faktor-Anmeldung | Two-factor sign-in |
+| `mfaOff` | Aus. Zum Anmelden genügt das Passwort. | Off. The password is enough to sign in. |
+| `mfaOn` | An. Wiederherstellungscodes übrig: {count} | On. Recovery codes left: {count} |
+| `mfaSetup` | Einrichten | Set up |
+| `mfaContinue` | Weiter | Continue |
+| `mfaEnable` | Einschalten | Switch on |
+| `mfaDisable` | Ausschalten | Switch off |
+| `mfaNewCodes` | Neue Codes | New codes |
+| `mfaScan` | Scannen Sie den QR-Code mit Ihrer Authenticator-App, zum Beispiel Apple Passwörter. Geben Sie dann den 6-stelligen Code ein. | Scan the QR code with your authenticator app, for example Apple Passwords. Then enter the 6-digit code. |
+| `mfaQrLabel` | QR-Code für die Authenticator-App | QR code for the authenticator app |
+| `mfaOpenApp` | Direkt in der App öffnen | Open in the app |
+| `mfaSecretLabel` | Oder Schlüssel von Hand eingeben: | Or type the key by hand: |
+| `mfaCodeLabel` | 6-stelliger Code | 6-digit code |
+| `mfaAnyCodeLabel` | Code aus der App oder Wiederherstellungscode | Code from the app or recovery code |
+| `mfaCodesIntro` | Bewahren Sie diese Codes sicher auf. Jeder gilt einmal, falls das Handy fehlt. Sie werden nur jetzt angezeigt. | Keep these codes somewhere safe. Each works once if the phone is missing. They are shown only now. |
+| `mfaCodesSaved` | Ich habe sie gespeichert | I have saved them |
+| `mfaDisableIntro` | Danach genügt zum Anmelden wieder das Passwort. | After this the password is enough to sign in again. |
+| `mfaRecoveryIntro` | Die bisherigen Codes gelten dann nicht mehr. | The previous codes stop working. |
+| `mfaLoginIntro` | Geben Sie den Code aus Ihrer Authenticator-App ein. | Enter the code from your authenticator app. |
+| `errorCode` | Der Code stimmt nicht. Er gilt nur kurz; prüfen Sie auch die Uhrzeit von Handy und Hardware. | The code is not right. It is valid only briefly; also check the time of the phone and the hardware. |
+| `errorCodeExpired` | Die Anmeldung hat zu lange gedauert. Melden Sie sich erneut an. | The sign-in took too long. Sign in again. |
+| `errorMfaState` | Das passt nicht mehr zum aktuellen Stand. Laden Sie die Seite neu. | This no longer matches the current state. Reload the page. |
+| `accAct.mfa_enabled` | Zwei-Faktor eingeschaltet | Two-factor switched on |
+| `accAct.mfa_disabled` | Zwei-Faktor ausgeschaltet | Two-factor switched off |
+| `accAct.mfa_recovery_codes_replaced` | Neue Wiederherstellungscodes | New recovery codes |
+| `accAct.mfa_recovery_code_used` | Wiederherstellungscode benutzt | Recovery code used |
+| `accAct.mfa_failed` | Falscher Code | Wrong code |
 | `errorNetwork` | Oarfish ist nicht erreichbar. Prüfen Sie die Verbindung und versuchen Sie es erneut. | Oarfish cannot be reached. Check the connection and try again. |
 | `errorGeneric` | Das hat nicht funktioniert. Versuchen Sie es erneut. | That did not work. Try again. |
 | `updateTitle` | Update | Update |
@@ -2352,7 +2382,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsEmailHelp` | Damit melden Sie sich in der App an. | You sign in to the app with it. |
 | `appsAddress` | Adresse | Address |
 | `appsMorePorts` | Weitere Ports | Further ports |
-| `appsData` | Daten | Data |
 | `appsDataNone` | Speichert nichts auf der Hardware | Stores nothing on the hardware |
 | `appsMemory` | Arbeitsspeicher | Memory |
 | `appsMemoryMost` | höchstens {n} MiB | {n} MiB at most |
@@ -2477,8 +2506,23 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsLimitsNew` | Gilt für neu hinzugefügte Apps. | Applies to apps added from now on. |
 | `appsMiB` | {n} MiB | {n} MiB |
 | `appsGiB` | {n} GiB | {n} GiB |
-| `appsCardCpu` | {value} CPU | {value} CPU |
-| `appsCardAll` | Alle Apps ({n}) | All apps ({n}) |
+| `appsCardRunning` | {running} von {all} laufen | {running} of {all} running |
+| `appsName` | Name | Name |
+| `appsEngineName` | Engine | Engine |
+| `appsState` | Status | State |
+| `appsPlaceDead` | Laufwerk {name} ({size}), nicht lesbar | Drive {name} ({size}), not readable |
+| `appsFolder` | Ordner | Folder |
+| `appsPlaceNamed` | Laufwerk {name} | Drive {name} |
+| `appsPlaceWhere` | Der Speicherort lässt sich in den Einstellungen der Seite Apps ändern. | The place can be changed in the settings of the page Apps. |
+| `ownFolderWhere` | Neue Ordner liegen auf: {place} | New folders are on: {place} |
+| `appsPlaceLook` | Seite Speicher öffnen | Open the page Storage |
+| `appsFailedAdd` | {name} wurde nicht hinzugefügt. | {name} was not added. |
+| `appsFailedUpdate` | {name} wurde nicht aktualisiert. | {name} was not updated. |
+| `appsFailedStep` | Der Schritt für {name} hat nicht geklappt. | The step for {name} did not work. |
+| `appsVerified` | Verified | Verified |
+| `appsTestedOn` | Getestet auf {hardware}, {system}, am {date} | Tested on {hardware}, {system}, on {date} |
+| `appsTestedNot` | Auf dieser Hardware nicht getestet | Not tested on this hardware |
+| `appsCardAll` | Alle Apps verwalten | Manage all apps |
 | `appsSyncthing` | Gleicht Ordner zwischen Ihren Rechnern ab. Legen Sie beim ersten Öffnen ein Passwort fest. | Keeps folders in step between your computers. Set a password when you first open it. |
 | `appsSafebucket` | Dateien teilen. Braucht Hardware mit mindestens 1 GiB Arbeitsspeicher. | Share files. Needs hardware with at least 1 GiB of memory. |
 | `appsEmail` | E-Mail | E-mail |
@@ -2492,7 +2536,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsNavidrome` | Musik streamen. Konto beim ersten Öffnen. | Music streaming. Account at first open. |
 | `appsAdguard` | Filtert Werbung per DNS. Konto beim ersten Öffnen, Port 80 dort lassen. Danach die Adresse der Hardware im Router als DNS-Server eintragen. | Filters ads by DNS. Account at first open, keep port 80 there. Then enter the address of the hardware as DNS server in your router. |
 | `appsPihole` | Filtert Werbung per DNS. Startpasswort auf der Seite Dateien unter oarfish-apps/pihole/passwort.txt. Danach die Adresse der Hardware im Router als DNS-Server eintragen. | Filters ads by DNS. First password on the page Files at oarfish-apps/pihole/passwort.txt. Then enter the address of the hardware as DNS server in your router. |
-| `hostErr.app_folder_unusable` | Der Speicherort ist nicht nutzbar. Prüfe das Laufwerk oder wähle einen anderen. | The place cannot be used. Check the drive or choose another. |
+| `hostErr.app_folder_unusable` | Der Speicherort ist nicht nutzbar. Prüfen Sie das Laufwerk oder wählen Sie einen anderen. | The place cannot be used. Check the drive or choose another. |
 | `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn Sie es erlauben. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
 | `hostErr.dns_app_exists` | Es läuft schon ein DNS-Filter. Entfernen Sie ihn zuerst. | A DNS filter is already set up. Remove it first. |
 | `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn du es erlaubst. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |

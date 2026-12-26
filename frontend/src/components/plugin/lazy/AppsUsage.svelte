@@ -3,6 +3,7 @@
   import Badge from '../../Badge.svelte';
   import Card from '../../Card.svelte';
   import Meter from '../../Meter.svelte';
+  import { appName } from '../../../lib/appTemplates';
   import { formatBytes, formatPercent } from '../../../lib/format';
   import { fmt, t } from '../../../lib/i18n';
   import { fetchContainerSizes, type Container, type ContainerSize, type PluginEntry } from '../../../lib/plugins.svelte';
@@ -88,7 +89,6 @@
   const level = (value: number | null) => (value === null || value < 80 ? 'ok' : value < 95 ? 'relevant' : 'critical');
   const bytes = (v: number | null): string => formatBytes(v) ?? '–';
   const diskText = (v: number | null): string => (v === null && measuring && rows.length > 0 ? t.appsMeasuring : bytes(v));
-  const nameOf = (row: Container): string => row.own ?? (row.name || row.id.slice(0, 12));
 </script>
 
 {#snippet meter(name: string, what: string, value: number | null)}
@@ -114,7 +114,7 @@
           <tr data-testid="apps-use-row">
             <th scope="row">
               <span class="app">
-                <button type="button" class="name" title={t.appsDetails} onclick={() => onopen(a.row)}>{nameOf(a.row)}</button>
+                <button type="button" class="name" title={t.appsDetails} onclick={() => onopen(a.row)}>{appName(a.row)}</button>
                 {#if !a.running}<Badge tone="warning">{t.cntStopped}</Badge>{/if}
               </span>
             </th>
@@ -122,14 +122,14 @@
               <span class="label">{t.cpuHeading}</span>
               <span class="value">
                 <strong class="num">{formatPercent(a.cpu) ?? '–'}</strong>
-                {#if a.running}{@render meter(nameOf(a.row), t.cpuHeading, a.cpu)}{/if}
+                {#if a.running}{@render meter(appName(a.row), t.cpuHeading, a.cpu)}{/if}
               </span>
             </td>
             <td>
               <span class="label">{t.memHeading}</span>
               <span class="value">
                 <span><strong class="num">{bytes(a.memory)}</strong>{#if a.limit !== null}<span class="secondary more">{' '}{fmt('ofTotal', { total: bytes(a.limit) })}</span>{/if}</span>
-                {#if a.running}{@render meter(nameOf(a.row), t.memHeading, used)}{/if}
+                {#if a.running}{@render meter(appName(a.row), t.memHeading, used)}{/if}
               </span>
             </td>
             <td>

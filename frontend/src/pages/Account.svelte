@@ -4,6 +4,7 @@
   import FormField from '../components/FormField.svelte';
   import FormMessage from '../components/FormMessage.svelte';
   import HardwareUserCard from '../components/HardwareUserCard.svelte';
+  import MfaCard from '../components/MfaCard.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import SshKeysCard from '../components/SshKeysCard.svelte';
   import { errorText, type ErrorField } from '../lib/authErrors';
@@ -182,6 +183,8 @@
           <button type="button" onclick={() => void (adminIsOpen() ? closeAdmin() : ensureAdmin())}>{adminIsOpen() ? t.adminMenuOff : t.adminMenuOn}</button>
         </div>
       </Card>
+
+      <MfaCard onchange={load} />
 
       {#if account}
         <Card id="browsers" title={t.accBrowsers} icon="network">

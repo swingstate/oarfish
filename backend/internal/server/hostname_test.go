@@ -567,7 +567,9 @@ func TestHostnameRouteRefusals(t *testing.T) {
 		if rec.Code != http.StatusUnprocessableEntity || code(rec) != "hostname_invalid" {
 			t.Errorf("%q: %d %s", name, rec.Code, rec.Body)
 		}
-		if name != "" && strings.Contains(rec.Body.String(), name) {
+		// The correlation ID is random hex and can hold "123" by chance.
+		said := strings.ReplaceAll(rec.Body.String(), rec.Header().Get("X-Correlation-Id"), "")
+		if name != "" && strings.Contains(said, name) {
 			t.Errorf("%q: the answer repeats the name", name)
 		}
 	}

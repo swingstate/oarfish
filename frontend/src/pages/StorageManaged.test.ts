@@ -65,6 +65,13 @@ describe('the managed page', () => {
     expect(textOf('line-mmcblk0')).toBe(`${de['drvKind.sd']} · 60 GiB`);
   });
 
+  it('the system drive alone: no cards for drives that are not there', async () => {
+    await open(storageServer({ ...emptyDrives, drives: emptyDrives.drives.filter((d) => d.state === 'system') }));
+    expect(screen.queryByTestId('active')).toBeNull();
+    expect(screen.queryByTestId('free')).toBeNull();
+    expect(screen.getByTestId('system')).toBeTruthy();
+  });
+
   it('formats an empty drive: name, file system, the warning, the change until its end', async () => {
     const server = storageServer(emptyDrives, mirrored);
     await open(server);

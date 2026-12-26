@@ -52,6 +52,8 @@ type Container struct {
 	CPUPercent int   `json:"cpu_percent,omitempty"`
 	// Update: the app list has another version of this app.
 	Update bool `json:"update,omitempty"`
+	// Current: it runs the version the app list has.
+	Current bool `json:"current,omitempty"`
 	// Previous: the version before the last update is kept.
 	Previous bool `json:"previous,omitempty"`
 	// PartID: the second container of an app.
@@ -79,6 +81,18 @@ type ContainerSize struct {
 type ContainerList struct {
 	Rows []Container `json:"rows"`
 	More bool        `json:"more"`
+	// Marks are the "Verified" marks of the versions the app list has.
+	Marks []AppMark `json:"marks,omitempty"`
+}
+
+// AppMark is one "Verified" mark (ADR 0023 C): the board profile, the system as
+// "<adapter> <version>", the Oarfish version from which it holds, the date.
+type AppMark struct {
+	Template string `json:"template"`
+	Board    string `json:"board"`
+	System   string `json:"system"`
+	Oarfish  string `json:"oarfish"`
+	Date     string `json:"date"`
 }
 
 // ContainerAPI is what the core needs of the broker for the containers.

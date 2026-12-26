@@ -202,6 +202,8 @@ type containerRow struct {
 	CPUPercent int   `json:"cpu_percent,omitempty"`
 	// Update: the app list has another version of this app.
 	Update bool `json:"update,omitempty"`
+	// Current: it runs the version the app list has.
+	Current bool `json:"current,omitempty"`
 	// Previous: the version before the last update is kept.
 	Previous bool `json:"previous,omitempty"`
 	// PartID: the second container of an app.
@@ -236,21 +238,39 @@ func validSizes(l *[]containerSize) bool {
 }
 
 type containerList struct {
-	Rows []containerRow `json:"rows"`
-	More bool           `json:"more"`
+	Rows  []containerRow `json:"rows"`
+	More  bool           `json:"more"`
+	Marks []appMark      `json:"marks,omitempty"`
+}
+
+// appMark is one "Verified" mark of the app list (ADR 0023 C).
+type appMark struct {
+	Template string `json:"template"`
+	Board    string `json:"board"`
+	System   string `json:"system"`
+	Oarfish  string `json:"oarfish"`
+	Date     string `json:"date"`
+}
+
+const maxAppMarks = 64
+
+func (m appMark) valid() bool {
+	short := func(s string) bool { return s != "" && len(s) <= 256 }
+	return slices.Contains(deployTemplates, m.Template) && short(m.Board) && short(m.System) && short(m.Oarfish) && len(m.Date) == len("2006-01-02")
 }
 
 var containerStates = []string{"created", "running", "paused", "restarting", "removing", "exited", "dead", "stopped", "other"}
 
 func (l *containerList) valid() bool {
-	if l == nil || l.Rows == nil || len(l.Rows) > maxContainers {
+	if l == nil || l.Rows == nil || len(l.Rows) > maxContainers || len(l.Marks) > maxAppMarks ||
+		slices.ContainsFunc(l.Marks, func(m appMark) bool { return !m.valid() }) {
 		return false
 	}
 	for _, r := range l.Rows {
 		if !reContainerID.MatchString(r.ID) || !slices.Contains(containerStates, r.State) || len(r.Name) > 4*64 || len(r.Image) > 4*200 ||
 			r.Template != "" && !slices.Contains(deployTemplates, r.Template) || !r.validPort() || r.Own != "" && (r.Template != "" || !reOwnName.MatchString(r.Own)) ||
 			r.MemoryKiB < 0 || r.MemoryKiB > 1<<40 || r.CPUPercent < 0 || r.CPUPercent > 100*1024 ||
-			r.Update && r.Template == "" || r.Previous && r.Template == "" && r.Own == "" || r.PartID != "" && !reContainerID.MatchString(r.PartID) {
+			r.Update && r.Template == "" || r.Current && (r.Template == "" || r.Update) || r.Previous && r.Template == "" && r.Own == "" || r.PartID != "" && !reContainerID.MatchString(r.PartID) {
 			return false
 		}
 	}

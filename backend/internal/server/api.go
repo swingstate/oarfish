@@ -114,6 +114,24 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 			http.MethodPost:   {access: public, handle: a.login},
 			http.MethodDelete: {access: needsSession, activity: true, handle: a.logout},
 		}},
+		"/api/v1/session/mfa": {target: audit.TargetSession, endpoints: map[string]endpoint{
+			http.MethodPost: {access: public, handle: a.loginCode},
+		}},
+		"/api/v1/account/mfa": {target: audit.TargetAccount, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: a.mfaStatus},
+		}},
+		"/api/v1/account/mfa/setup": {target: audit.TargetAccount, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: a.mfaSetup},
+		}},
+		"/api/v1/account/mfa/enable": {target: audit.TargetAccount, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: a.mfaEnable},
+		}},
+		"/api/v1/account/mfa/disable": {target: audit.TargetAccount, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: a.mfaDisable},
+		}},
+		"/api/v1/account/mfa/recovery": {target: audit.TargetAccount, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: a.mfaRecovery},
+		}},
 		"/api/v1/setup": {target: audit.TargetSetup, endpoints: map[string]endpoint{
 			http.MethodPost: {access: public, setupOpen: true, handle: a.setup},
 		}},

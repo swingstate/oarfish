@@ -270,6 +270,9 @@ func (b *broker) close(o *packageOperation) bool {
 		}
 	}
 	b.applyPackage(o, end)
+	if isDeployOp(o.Op) {
+		b.emptyRequest(o.CID)
+	}
 	o.Code = string(end)
 	if err := b.writeOperation(*o); err != nil {
 		b.j.line("op=" + o.Op + " cid=" + o.CID + " operation=not_closed")
