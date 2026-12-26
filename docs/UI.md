@@ -649,10 +649,10 @@ Tests: `pages/StorageManaged.test.ts`. Scenarios: `drives-empty`, `drives-stick`
 
 - **First line:** "Neuer Ordner", "Hochladen", "Freigabe verbinden", "Kopieren", "Verschieben"; at the right the switch "Details", list or tiles, and the search. Without the administration mode the page reads and changes nothing: "Ändern freischalten" stands in place of the buttons that change something.
 - **Second line:** "Auswählen" (selection mode: a press on an entry marks it; its end drops the marks), "Sichtbare auswählen", how many are marked; at the right "Filter", "1/2 verbunden" (leads to the tab Freigaben; only when there is a share), "Papierkorb" and "Mehr" (new file, link, invert the selection, hidden entries, order, columns, one pane, way up, refresh). With marks, a bar offers what can be done with them.
-- **Two panes** (`FilePane`): the choice of the place (the four folders and the connected shares), "Aktiv" or the state of the connection, the path line ("Pfad: /srv/oarfish-apps", each part leads to its folder; none at the list of the four folders), the storage the folder lies on ("Speicherort: SD-Karte (Systemlaufwerk)" or "Speicherort: Laufwerk daten"; `lib/fileStorage.ts`, from the mounted file systems, read when the page opens; not said when unknown, on a share, or for `/mnt` and `/media` themselves), the entries, and a foot line with the count and, on a share, its server. A click or the focus makes a pane the active one (accent border). The button between them swaps them. Both are as tall as the window leaves room for, and each listing scrolls on its own. Where the card is narrower than 40rem one pane is shown and two buttons ("1: …", "2: …") choose it.
-- **An entry:** icon by the kind or the ending, name (cut, full in the title), size or kind, day (not in a narrow pane), "…" with the functions of the entry, and the sign for its details. "Eine Ebene höher" comes first, then folders before files. 200 entries at a time with "Weitere laden". A link or a special file leads nowhere. One line says how many entries are left out.
+- **Two panes** (`FilePane`): the choice of the place (the four folders and the connected shares), "Aktiv" or the state of the connection, the path line ("Pfad: /srv/oarfish-apps", each part leads to its folder; none at the list of the four folders), the storage the folder lies on ("Speicherort: SD-Karte (Systemlaufwerk)" or "Speicherort: Laufwerk daten"; `lib/fileStorage.ts`, from the mounted file systems, read when the page opens; not said when unknown, on a share, or for `/mnt` and `/media` themselves), the entries, and a foot line with the count and, on a share, its server. A click or the focus makes a pane the active one (accent border). Between them is only a narrow gap. Both are as tall as the window leaves room for, and each listing scrolls on its own. Where the card is narrower than 40rem one pane is shown and two buttons ("1: …", "2: …") choose it.
+- **An entry:** icon by the kind or the ending, name (cut, full in the title), size or kind, day (not in a narrow pane), "…" with the functions of the entry, and the sign for its details. "Eine Ebene höher" comes first, then folders before files. 200 entries at a time with "Weitere laden". A link or a special file leads nowhere. Where entries are left out, "Versteckte anzeigen" below the list shows the hidden ones in both panes; key stores and secret names stay left out and are not mentioned.
 - **Search and filter** (`FilterPanel`: kind by the ending, size, date) narrow what both panes have loaded and read nothing. A folder stays visible with size and date. A pane that has not loaded its whole folder says "Nur die geladenen Einträge sind durchsucht." What is hidden by them is never acted on, marked or not.
-- **Details** (`FileDetails`): the folder of the active pane, or the entry whose sign was pressed, with its properties and functions; these are about that entry alone, whatever is marked. What a folder holds is counted only on request. Beside the panes from 55rem of the card, below them otherwise; closed at first in a narrow window.
+- **Details** (`FileDetails`): the folder of the active pane, or the entry whose sign was pressed, with its properties and functions; these are about that entry alone, whatever is marked. What a folder holds is counted only on request. Beside the panes from 55rem of the card, below them otherwise; closed at first.
 - **Changes** (ADR 0017 A3): copy, move, pack and delete are counted first and confirmed with the numbers (`ChangeDialog`), with the other pane as the target of copy and move; a change runs on the hardware, the page shows its progress and may stop it, and both panes are read again at its end. The trash is `TrashDialog`.
 - **Keyboard:** the entries of a pane are one tab stop (`role="grid"`, moving `tabindex`): the arrow keys, Home, End, Page up and Page down move, in the list the right arrow reaches "…" and the details, Enter opens, Backspace goes one level up and returns to the folder one came from, Space and Insert mark. Tab is never caught. F2 rename, F3 view, F4 edit, F5 copy, F6 move, F7 new folder, F8 delete, F9 every function as a menu. A right click, a long press or the menu key on an entry opens its functions; dragging to the other pane opens the dialog of the copy (Shift: move), dropping files uploads them.
 
@@ -879,14 +879,12 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesRoot.home` | Persönliche Ordner | Home folders |
 | `filesRoot.media` | Wechseldatenträger | Removable drives |
 | `filesRoot.mnt` | Weitere Laufwerke | Further drives |
-| `filesRoot.srv` | Bereitgestellte Daten | Served data |
+| `filesRoot.srv` | Apps und Dienste | Apps and services |
 | `filesUp` | Eine Ebene höher | One level up |
 | `filesHidden` | Versteckte anzeigen | Show hidden |
 | `filesLoading` | Wird gelesen … | Reading … |
 | `filesNoRoots` | Auf dieser Hardware gibt es keinen der festen Ordner. | None of the fixed folders exists on this hardware. |
 | `filesEmpty` | Dieser Ordner ist leer. | This folder is empty. |
-| `filesLeftOut` | {n} Einträge werden nicht angezeigt (versteckt oder gesperrt). | {n} entries are not shown (hidden or blocked). |
-| `filesLeftOutOne` | Ein Eintrag wird nicht angezeigt (versteckt oder gesperrt). | One entry is not shown (hidden or blocked). |
 | `filesMore` | Weitere laden | Load more |
 | `filesView` | Ansehen | View |
 | `filesDownload` | Herunterladen | Download |
@@ -1063,6 +1061,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesCurrentFolder` | Aktueller Ordner | Current folder |
 | `filesCount` | Inhalt zählen | Count content |
 | `filesFoot` | {n} Einträge, davon {d} Ordner | {n} entries, {d} of them folders |
+| `filesFootOne` | 1 Eintrag, davon {d} Ordner | 1 entry, {d} of them folders |
 | `filesFootPart` | {n} von {total} Einträgen geladen | {n} of {total} entries loaded |
 | `filesViewList` | Als Liste | As a list |
 | `filesViewTiles` | Als Kacheln | As tiles |
@@ -1097,8 +1096,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesMoreMenu` | Mehr | More |
 | `filesMenuNew` | Neu | New |
 | `filesMenuSelection` | Auswahl | Selection |
-| `filesSwap` | Fenster tauschen | Swap windows |
-| `filesDirection` | Vom aktiven ins andere Fenster | From the active to the other window |
 | `sharesIntro` | Ordner anderer Computer im eigenen Netzwerk. | Folders of other computers in your network. |
 | `sharesOpenManager` | Im Datei-Manager öffnen | Open in the file manager |
 | `sharesAllGood` | Alle Freigaben sind erreichbar. | All shares can be reached. |

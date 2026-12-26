@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fileIcon, fileType, placeText, rootLabel, timeText, type FileEntry, type Place } from '../../lib/files.svelte';
+  import { fileIcon, fileType, footText, placeText, rootLabel, timeText, type FileEntry, type Place } from '../../lib/files.svelte';
   import { formatBytes } from '../../lib/format';
   import { fmt, msg, t } from '../../lib/i18n';
   import type { MenuEntry } from '../../lib/menu';
@@ -53,7 +53,7 @@
     {#if entry?.kind === 'file'}<div><dt>{t.filesSortSize}</dt><dd>{formatBytes(entry.size)}</dd></div>{/if}
     {#if entry}<div><dt>{t.filesSortTime}</dt><dd>{timeText(entry.mtime)}</dd></div>{/if}
     {#if !entry && place.root !== null && summary}
-      <div><dt>{t.filesPropInside}</dt><dd>{summary.more ? fmt('filesFootPart', { n: String(summary.loaded), total: String(summary.total) }) : fmt('filesFoot', { n: String(summary.loaded), d: String(summary.folders) })}</dd></div>
+      <div><dt>{t.filesPropInside}</dt><dd>{summary.more ? fmt('filesFootPart', { n: String(summary.loaded), total: String(summary.total) }) : footText(summary.loaded, summary.folders)}</dd></div>
     {/if}
     {#if entry?.kind === 'directory'}
       <div>

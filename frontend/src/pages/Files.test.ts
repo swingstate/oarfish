@@ -59,7 +59,6 @@ describe('files page', () => {
     await openDemo();
     expect(names(1)).toEqual([de.filesUp, 'Bilder', 'Dokumente', 'Musik', 'Skripte', 'einkaufsliste.txt', 'grundriss.pdf', 'letzte-sicherung', 'notizen.md', 'sicherung.tar.gz', 'wetterdaten-2026-sehr-langer-name-der-nicht-in-die-spalte-passt.csv']);
     expect(names(2)).toHaveLength(4);
-    expect(screen.getByTestId('left-out-1').textContent).toBe(fmt('filesLeftOut', { n: 2 }));
     // The path is in the body and never in an address.
     expect(calls.every((c) => !c.path.includes('demo'))).toBe(true);
     expect(calls.at(-1)).toEqual({ path: '/api/v1/files/list', body: { root: 'home', path: 'demo', after: '', hidden: false } });
@@ -125,10 +124,15 @@ describe('files page', () => {
   it('shows hidden entries with the switch, in both panes', async () => {
     render(Files);
     await openDemo();
+    // The way to them stands where something is left out; what stays blocked is not mentioned.
+    expect(screen.queryByTestId('show-hidden-2')).toBeNull();
+    await fireEvent.click(screen.getByTestId('show-hidden-1'));
+    await row(1, '.profile');
+    expect(screen.queryByTestId('show-hidden-1')).toBeNull();
     await fireEvent.click(screen.getByTestId('menu-more'));
     await fireEvent.click(screen.getByTestId('menu-hidden'));
-    await row(1, '.profile');
-    expect(screen.getByTestId('left-out-1').textContent).toBe(de.filesLeftOutOne);
+    await vi.waitFor(() => expect(names(1)).not.toContain('.profile'));
+    expect(screen.getByTestId('show-hidden-1')).toBeTruthy();
   });
 
   it('views a file as text; markup in a name or a file stays text', async () => {
@@ -270,6 +274,9 @@ describe('files page, search, filter and details', () => {
   it('shows the details of an entry; the content of a folder is counted only on request', async () => {
     render(Files);
     await openDemo();
+    // Closed at first.
+    expect(screen.queryByTestId('files-details')).toBeNull();
+    await fireEvent.click(screen.getByTestId('details-toggle'));
     expect(screen.getByTestId('files-details').textContent).toContain('/home/demo');
     await fireEvent.click(pane(1).getByRole('button', { name: fmt('filesDetailsOf', { name: 'Bilder' }) }));
     expect(screen.getByTestId('files-details').textContent).toContain('Bilder');
@@ -297,12 +304,18 @@ describe('files page, search, filter and details', () => {
     expect(screen.queryByTestId('bulk-bar')).toBeNull();
   });
 
-  it('swaps the panes, and shows tiles', async () => {
+  it('a press anywhere in a pane makes it the active one', async () => {
+    render(Files);
+    await row(2, de['filesRoot.home']);
+    expect(screen.queryByTestId('active-2')).toBeNull();
+    await fireEvent.pointerDown(screen.getByTestId('pane-2'));
+    expect(screen.getByTestId('active-2')).toBeTruthy();
+    expect(screen.queryByTestId('active-1')).toBeNull();
+  });
+
+  it('shows tiles', async () => {
     render(Files);
     await openDemo();
-    await fireEvent.click(screen.getByTestId('swap'));
-    await row(2, 'notizen.md');
-    await row(1, de['filesRoot.home']);
     await fireEvent.click(screen.getByTestId('view-tiles'));
     expect(document.querySelectorAll('.grid.tiles')).toHaveLength(2);
   });

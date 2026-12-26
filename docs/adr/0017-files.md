@@ -886,6 +886,13 @@ Left out of the owner's design, with the reason:
 | Two panes below each other in a narrow window | One pane and a choice | Less scrolling |
 | WebDAV, cloud storage, synchronisation | Not there | Not part of the request |
 
-### A4.4 Evidence
+### A4.4 Changes after the first use (owner request of 2026-12-26)
+
+- The panes have only a narrow gap between them; the button that swapped them is gone. A click into a pane makes it the active one.
+- The details are closed at first. "Freigabe verbinden" looks like the other buttons.
+- `/srv` is called "Apps und Dienste" (before: "Bereitgestellte Daten"): the apps keep their data there while their storage is the system drive.
+- **F-2 changes in what the page shows for a left out entry:** no count. "Versteckte anzeigen" stands below a list that leaves something out, and after it nothing is said about entries that stay blocked. The block list itself is unchanged.
+
+### A4.5 Evidence
 
 Class C: every operation against a plugin that is not installed, not active or without the capability, and against the emergency switch, with no worker started; the routes; switching off during a transfer and with a share in use; the page in jsdom and in headless Chromium at 1440, 1280 and 390 pixels, light and dark. Component catalogue 25. **Not verified on a device:** real shares, a restart after "Trennen", and the write operations through the installed page.
