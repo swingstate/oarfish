@@ -6,7 +6,7 @@ import { fmt, t } from './i18n';
 export interface AppTemplate {
   name: string;
   /** The key of its sentence in the texts. */
-  text: 'appsAdguard' | 'appsAudiobookshelf' | 'appsExcalidraw' | 'appsJellyfin' | 'appsNavidrome' | 'appsPihole' | 'appsSafebucket' | 'appsSyncthing' | 'appsUptimeKuma';
+  text: 'appsAdguard' | 'appsAudiobookshelf' | 'appsExcalidraw' | 'appsJellyfin' | 'appsNavidrome' | 'appsPhotoprism' | 'appsPihole' | 'appsSafebucket' | 'appsSyncthing' | 'appsUptimeKuma';
   /** It keeps data in the place for app data. */
   data: boolean;
   /** One per container, without the digest that pins its content. */
@@ -23,6 +23,7 @@ export const appTemplates = {
   audiobookshelf: { name: 'Audiobookshelf', text: 'appsAudiobookshelf', data: true, images: ['ghcr.io/advplyr/audiobookshelf'], memoryMiB: 512 },
   jellyfin: { name: 'Jellyfin', text: 'appsJellyfin', data: true, images: ['docker.io/jellyfin/jellyfin'], memoryMiB: 1536 },
   navidrome: { name: 'Navidrome', text: 'appsNavidrome', data: true, images: ['docker.io/deluan/navidrome'], memoryMiB: 256 },
+  photoprism: { name: 'PhotoPrism', text: 'appsPhotoprism', data: true, images: ['docker.io/photoprism/photoprism'], memoryMiB: 3072 },
   pihole: { name: 'Pi-hole', text: 'appsPihole', data: true, images: ['docker.io/pihole/pihole'], memoryMiB: 256, ports: [53] },
   safebucket: { name: 'Safebucket', text: 'appsSafebucket', data: true, images: ['ghcr.io/safebucket/safebucket', 'docker.io/rustfs/rustfs'], memoryMiB: 768 },
   syncthing: { name: 'Syncthing', text: 'appsSyncthing', data: true, images: ['docker.io/syncthing/syncthing'], memoryMiB: 256, ports: [22000] },

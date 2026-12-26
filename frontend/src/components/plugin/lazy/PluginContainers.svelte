@@ -249,7 +249,7 @@
     await load();
   }
 
-  async function add(template: TemplateId, port: number, account?: { email: string; password: string }): Promise<void> {
+  async function add(template: TemplateId, port: number, account?: { email?: string; password: string }): Promise<void> {
     subject = appTemplate(template).name;
     work = 'deploy';
     ownRun = null;

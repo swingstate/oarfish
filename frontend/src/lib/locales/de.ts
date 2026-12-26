@@ -1915,6 +1915,8 @@ export const deUi = {
   appsJellyfin: 'Filme und Serien. Braucht 2 GiB Arbeitsspeicher. Konto beim ersten Öffnen.',
   appsNavidrome: 'Musik streamen. Konto beim ersten Öffnen.',
   appsAdguard: 'Filtert Werbung per DNS. Konto beim ersten Öffnen, Port 80 dort lassen. Danach die Adresse der Hardware im Router als DNS-Server eintragen.',
+  appsPhotoprism: 'Fotos ansehen und ordnen. Braucht Hardware mit mindestens 4 GiB Arbeitsspeicher.',
+  appsPhotoprismPassword: 'Für die Anmeldung als admin. Mindestens 12 Zeichen, ohne Leerzeichen und Umlaute. Gibt es schon Daten, bleibt das alte Passwort.',
   appsPihole: 'Filtert Werbung per DNS. Startpasswort auf der Seite Dateien unter oarfish-apps/pihole/passwort.txt. Danach die Adresse der Hardware im Router als DNS-Server eintragen.',
   'hostErr.app_folder_unusable': 'Der Speicherort ist nicht nutzbar. Prüfen Sie das Laufwerk oder wählen Sie einen anderen.',
   cntDockerFound: 'Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn Sie es erlauben.',

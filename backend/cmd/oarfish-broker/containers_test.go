@@ -197,3 +197,15 @@ func updateRuns(t *testing.T, op string) {
 		t.Fatalf("op.status: %+v %+v", a, a.Operation)
 	}
 }
+
+func TestDecodeDeployPhotoPrism(t *testing.T) {
+	const base = `{"template":"photoprism","port":8080,"log_mb":5,"min_free_gb":2`
+	if c, ok := decodeDeploy([]byte(base + `,"password":"a-long-password"}`)); !ok || c.Password != "a-long-password" {
+		t.Fatal("the password is refused")
+	}
+	for _, bad := range []string{base + `}`, base + `,"password":"short"}`, base + `,"password":"a-long-password","email":"me@example.org"}`} {
+		if _, ok := decodeDeploy([]byte(bad)); ok {
+			t.Errorf("accepted: %s", bad)
+		}
+	}
+}

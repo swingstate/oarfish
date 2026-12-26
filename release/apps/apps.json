@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "list_number": 3,
+  "list_number": 4,
   "apps": [
     {
       "id": "adguard",
@@ -196,6 +196,56 @@
         "path": "/",
         "seconds": 600
       },
+      "state": "offered"
+    },
+    {
+      "id": "photoprism",
+      "name": "PhotoPrism",
+      "summary": {
+        "de": "Eigene Fotos ansehen und ordnen.",
+        "en": "View and sort your own photos."
+      },
+      "website": "https://www.photoprism.app",
+      "licence": "AGPL-3.0",
+      "version": "261223",
+      "image": "docker.io/photoprism/photoprism@sha256:36c7e41be3a4acb6270e69c47613520cb3a6fd3938c118291d3c3203404bfb46",
+      "port": 2342,
+      "folders": [
+        {
+          "name": "storage",
+          "inside": "/photoprism/storage",
+          "kind": "state"
+        },
+        {
+          "name": "cache",
+          "inside": "/photoprism/storage/cache",
+          "kind": "content"
+        },
+        {
+          "name": "originals",
+          "inside": "/photoprism/originals",
+          "kind": "content"
+        }
+      ],
+      "env": [
+        "PHOTOPRISM_DATABASE_DRIVER=sqlite",
+        "PHOTOPRISM_DISABLE_TLS=true",
+        "PHOTOPRISM_DEFAULT_TLS=false",
+        "PHOTOPRISM_INIT=",
+        "PHOTOPRISM_DISABLE_CHOWN=true"
+      ],
+      "memory_mb": 3072,
+      "min_memory_mb": 3000,
+      "architectures": [
+        "arm64"
+      ],
+      "health": {
+        "path": "/api/v1/status",
+        "seconds": 600
+      },
+      "requires": [
+        "photoprism-setup"
+      ],
       "state": "offered"
     },
     {
