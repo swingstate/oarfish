@@ -147,6 +147,8 @@ Breakpoints (media queries cannot read custom properties): the shell changes fro
 | `--color-warning-bg` | `#fff5ea` | `#3d2f12` |
 | `--color-warning-fg` | `#7e4f02` | `#fbbf24` |
 | `--color-warning-border` | `#9c640d` | `#fbbf24` |
+| `--color-qr-ink` | `#000000` | `#000000` |
+| `--color-qr-paper` | `#ffffff` | `#ffffff` |
 | `--color-critical-bg` | `#fef4f3` | `#411d29` |
 | `--color-critical-fg` | `#9e2d28` | `#fd8798` |
 | `--color-critical-border` | `#c8443c` | `#fb7185` |
@@ -751,6 +753,10 @@ Every step that changes something needs the administration mode. A refusal shows
 **The administration mode in the sidebar (SET1-FIX1).** Its button wraps inside the frame at the type size of the other buttons. Measured in headless Chrome with German texts at 320, 390, 960, 1024, 1280 and 1920 CSS pixels; seen as screenshots in light and dark.
 
 **The switch of the update notice** stands in the area Update, in its own card "Hinweis auf neue Versionen" below the update controls.
+
+### Own certificate (ADR 0012 A9)
+
+The component `OwnCertificateCard` (card `own-ca`) stands on the settings page while LAN access is on. One switch in the administration mode. While on: the download `/ca.crt`, a QR code with the address of the certificate for a phone, short steps for iPhone, Mac, Windows and Firefox, and the fingerprint of the authority. Switching off asks once. Tests: `components/OwnCertificateCard.test.ts`.
 
 ## Visual refresh (VR1)
 
@@ -2610,6 +2616,24 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgCap.files.shares` | Netzwerk-Freigaben verbinden und trennen | Connect and disconnect network shares |
 
 **Installation and removal of a plugin's software (ADR 0016 T2, T9).** Beside a plugin's section the core shows one button: "installieren …" while nothing is there, "entfernen …" for what Oarfish installed, and only where the grant names it. The installation starts with a plan (administration mode); its result is the content of the core's install dialog, which names the source, the packages, the sizes and what the software does on the device. The removal dialog names what stays. While an operation runs, the section shows the step and a progress bar and asks every two seconds, only while the page is open; a reloaded page follows the same operation. Refusals and failed ends show one sentence (`hostErr.*`). The plugin cannot word, open or start any of it.
+
+| Key | German | English |
+|---|---|---|
+| `caHeading` | Eigenes Zertifikat | Own certificate |
+| `caOffHint` | Damit warnt der Browser nicht mehr. | Stops the warning of the browser. |
+| `caOnHint` | Installieren Sie das Zertifikat einmal auf jedem Computer und Handy. | Install the certificate once on each computer and phone. |
+| `caSwitchOn` | Einschalten | Switch on |
+| `caSwitchOff` | Ausschalten | Switch off |
+| `caOffWarning` | Danach warnt der Browser wieder. Löschen Sie das Zertifikat auch auf Ihren Computern und Handys. | The browser will warn again. Also delete the certificate on your computers and phones. |
+| `caDownload` | Zertifikat herunterladen | Download certificate |
+| `caScan` | Fürs Handy scannen. Den Sicherheitshinweis beim ersten Öffnen einmal bestätigen. | Scan with your phone. Accept the warning once when it opens. |
+| `caQrLabel` | QR-Code zum Zertifikat | QR code for the certificate |
+| `caFingerprint` | Fingerabdruck (SHA-256) | Fingerprint (SHA-256) |
+| `caSteps` | So wird es installiert | How to install it |
+| `caStepsIos` | In Safari laden. Einstellungen → „Profil geladen“ → Installieren. Dann Einstellungen → Allgemein → Info → Zertifikatsvertrauenseinstellungen → einschalten. | Load it in Safari. Settings → “Profile Downloaded” → Install. Then Settings → General → About → Certificate Trust Settings → switch it on. |
+| `caStepsMac` | Datei öffnen. In der Schlüsselbundverwaltung das Zertifikat „Oarfish CA“ öffnen → Vertrauen → „Immer vertrauen“. | Open the file. In Keychain Access open the certificate “Oarfish CA” → Trust → “Always Trust”. |
+| `caStepsWindows` | Datei öffnen → Zertifikat installieren → „Vertrauenswürdige Stammzertifizierungsstellen“. | Open the file → Install Certificate → “Trusted Root Certification Authorities”. |
+| `caStepsFirefox` | Einstellungen → Zertifikate → Zertifikate anzeigen → Zertifizierungsstellen → Importieren. | Settings → Certificates → View Certificates → Authorities → Import. |
 
 ## Text rules
 

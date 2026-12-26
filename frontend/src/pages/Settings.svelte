@@ -10,6 +10,7 @@
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import PluginParts from '../components/plugin/PluginParts.svelte';
+  import OwnCertificateCard from '../components/OwnCertificateCard.svelte';
   import AdminTimeCard from '../components/AdminTimeCard.svelte';
   import TrashCard from '../components/TrashCard.svelte';
   import ThemeChoice from '../components/ThemeChoice.svelte';
@@ -336,6 +337,10 @@
         {/if}
       {/if}
     </Card>
+
+    {#if view && view.lan === 'on' && view.own_ca}
+      <OwnCertificateCard {view} onview={adopt} />
+    {/if}
 
     <Card id="appearance" title={t.themeHeading} icon="settings">
       <div class="setting">

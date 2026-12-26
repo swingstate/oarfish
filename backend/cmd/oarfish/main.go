@@ -329,7 +329,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 					}}),
 				Active: func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "backup") },
 			}),
-			server.WithLAN(rt.Status), server.WithSettings(ctl), server.WithLANInfo(rt.Info),
+			server.WithLAN(rt.Status), server.WithSettings(ctl), server.WithLANInfo(rt.Info), server.WithAuthority(rt.Authority),
 			server.WithTailnetInfo(func(r *http.Request) server.TailnetInfo {
 				return server.TailnetInfo{Reason: tailnet.Reason(r.Context()), Addresses: rt.TailnetAddresses()}
 			}),

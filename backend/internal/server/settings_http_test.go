@@ -34,10 +34,12 @@ func (n *netStub) Enable() error {
 	n.add("enable")
 	return nil
 }
-func (n *netStub) Disable()          { n.add("disable") }
-func (n *netStub) NewKey() error     { n.add("newkey"); return nil }
-func (n *netStub) KeepKey() error    { n.add("keepkey"); return nil }
-func (n *netStub) RestoreKey() error { n.add("restorekey"); return nil }
+func (n *netStub) Disable()            { n.add("disable") }
+func (n *netStub) OwnCA() bool         { return false }
+func (n *netStub) SetOwnCA(bool) error { n.add("ownca"); return nil }
+func (n *netStub) NewKey() error       { n.add("newkey"); return nil }
+func (n *netStub) KeepKey() error      { n.add("keepkey"); return nil }
+func (n *netStub) RestoreKey() error   { n.add("restorekey"); return nil }
 
 type settingsFixture struct {
 	*laneFixture
