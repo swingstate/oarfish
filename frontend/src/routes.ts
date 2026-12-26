@@ -25,7 +25,7 @@ export interface Route {
   labelKey: keyof typeof deUi;
   icon: IconName;
   component: Component;
-  /** False for a page reached from somewhere else than the navigation (the account page, from the user menu). */
+  /** False for a page reached from somewhere else than the navigation (the account page from the user menu, the about page from the version line). */
   nav?: boolean;
 }
 
@@ -40,7 +40,7 @@ export const routes: readonly Route[] = [
   // Only while a plugin fits this device (specification 7.2): App.svelte leaves it out of the navigation otherwise.
   { id: 'plugins', path: '#/plugins', labelKey: 'navPlugins', icon: 'puzzle', component: Plugins },
   { id: 'settings', path: '#/settings', labelKey: 'navSettings', icon: 'settings', component: Settings },
-  { id: 'about', path: '#/about', labelKey: 'navSettings', icon: 'settings', component: About, nav: false },
+  { id: 'about', path: '#/about', labelKey: 'navAbout', icon: 'settings', component: About, nav: false },
   { id: 'account', path: '#/account', labelKey: 'navAccount', icon: 'user', component: Account, nav: false },
 ];
 

@@ -1519,6 +1519,14 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `tier.experimental` | Experimentell | Experimental |
 | `tier.generic` | Generisch | Generic |
 | `tier.unsupported` | Nicht unterstützt | Unsupported |
+| `navAbout` | Über Oarfish | About Oarfish |
+| `aboutTagline` | GUI-first App- und Container-Management für SBCs. | GUI-first app and container management for SBCs. |
+| `aboutNews` | Was ist neu | What’s new |
+| `aboutSource` | Quellcode | Source code |
+| `aboutDocs` | Dokumentation | Documentation |
+| `aboutReport` | Fehler melden | Report a problem |
+| `aboutParts` | Open-Source-Bausteine | Open-source components |
+| `aboutNotices` | Lizenztexte | Licence texts |
 | `navAccount` | Konto | Account |
 | `accountTitle` | Konto | Account |
 | `userMenuLabel` | Benutzermenü | User menu |
@@ -2733,6 +2741,10 @@ D-C43: the UI renders what the API sends.
 5. List the page in `docs/UI.md` (this file) and, if it is part of a gate, in that gate's document.
 
 Do not add an entry for a function that does not exist yet (specification 7.1, "Keine Fake-Funktion").
+
+## About page
+
+`#/about` (`pages/About.svelte`) is outside the menu and is reached from the version line. It shows the version, a link to the release notes (the update area), links to the repository (source, documentation, issues, licence, each in a new tab) and the third-party projects of `THIRD_PARTY_NOTICES.txt`, closed at first. It calls only `/healthz`.
 
 ## Add a card
 

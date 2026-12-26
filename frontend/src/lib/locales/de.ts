@@ -791,6 +791,14 @@ export const deUi = {
   'tier.unsupported': 'Nicht unterstützt',
 
   // ---- Access: setup, sign-in, account (ADR 0009) ----
+  navAbout: 'Über Oarfish',
+  aboutTagline: 'GUI-first App- und Container-Management für SBCs.',
+  aboutNews: 'Was ist neu',
+  aboutSource: 'Quellcode',
+  aboutDocs: 'Dokumentation',
+  aboutReport: 'Fehler melden',
+  aboutParts: 'Open-Source-Bausteine',
+  aboutNotices: 'Lizenztexte',
   navAccount: 'Konto',
   accountTitle: 'Konto',
   userMenuLabel: 'Benutzermenü',
