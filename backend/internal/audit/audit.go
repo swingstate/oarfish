@@ -59,7 +59,7 @@ const (
 )
 
 // rejectedActions are the actions of the second ring.
-var rejectedActions = map[Action]bool{LoginFailed: true, RequestRejected: true}
+var rejectedActions = map[Action]bool{LoginFailed: true, MFAFailed: true, RequestRejected: true}
 
 // Action is what happened. The set is closed.
 type Action string
@@ -75,6 +75,12 @@ const (
 	ProfileChanged       Action = "profile_changed"
 	SessionEnded         Action = "session_ended"
 	RequestRejected      Action = "request_rejected" // aggregated
+	// The second factor (ADR 0024 T10). No entry carries a code or a secret.
+	MFAEnabled               Action = "mfa_enabled"
+	MFADisabled              Action = "mfa_disabled"
+	MFARecoveryCodesReplaced Action = "mfa_recovery_codes_replaced"
+	MFARecoveryCodeUsed      Action = "mfa_recovery_code_used"
+	MFAFailed                Action = "mfa_failed" // aggregated
 	// The actions of the update (ADR 0009 amendment A6). Neither is aggregated.
 	UpdateStarted  Action = "update_started"
 	UpdateFinished Action = "update_finished"
@@ -566,7 +572,7 @@ func UpdateTarget(version string) Target { return Target("update/" + version) }
 
 var (
 	actions = map[Action]bool{SetupCompleted: true, LoginSucceeded: true, LoginFailed: true, Logout: true,
-		PasswordChanged: true, PasswordChangeFailed: true, ProfileChanged: true, SessionEnded: true, RequestRejected: true,
+		PasswordChanged: true, PasswordChangeFailed: true, MFAEnabled: true, MFADisabled: true, MFARecoveryCodesReplaced: true, MFARecoveryCodeUsed: true, MFAFailed: true, ProfileChanged: true, SessionEnded: true, RequestRejected: true,
 		UpdateStarted: true, UpdateFinished: true,
 		ServiceStart: true, ServiceStop: true, ServiceRestart: true,
 		SystemReboot: true, SystemPoweroff: true, AdminOpened: true, AdminClosed: true, AdminFailed: true,
@@ -586,7 +592,7 @@ var (
 		AccountUserLinked: true, AccountUserCreated: true, AccountUserUnlinked: true, SSHKeyAdded: true, SSHKeyRemoved: true, AccountUserFailed: true,
 		BackupCreated: true, BackupFailed: true,
 		BackupRestored: true, BackupRestoreFailed: true}
-	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, ShareFailed: true, AccountUserFailed: true, BackupFailed: true, BackupRestoreFailed: true}
+	aggregated = map[Action]bool{LoginFailed: true, MFAFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, ShareFailed: true, AccountUserFailed: true, BackupFailed: true, BackupRestoreFailed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true, TargetAccount: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
 		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true, TargetStorage: true,

@@ -64,6 +64,12 @@ type Manager struct {
 	// (RootStep, then the account) do not interleave with another's.
 	changeMu sync.Mutex
 
+	// mfaMu guards mfa (mfa.go). It may be held while mu is not; never take it
+	// while holding mu.
+	mfaMu      sync.Mutex
+	mfa        mfaState
+	mfaProblem string // set at Open, then read only
+
 	mu      sync.Mutex
 	account *Account    // nil while setup is required
 	setup   *SetupToken // non-nil exactly while account is nil
@@ -97,7 +103,17 @@ func Open(cfg Config) (*Manager, error) {
 		stateDir: cfg.StateDir, hasher: cfg.Hasher, clock: cfg.Clock, store: store, account: acc,
 		lanes: newLanes(cfg.Clock), device: dev, sessions: NewSessions(cfg.Clock),
 	}
+	// An unusable file of the second factor does not stop the service: the
+	// sign-in is refused instead (ADR 0024 T6).
+	if m.mfa, err = openMFA(cfg.StateDir); err != nil {
+		m.mfaProblem = fmt.Sprintf("the file %s of the second factor is unusable (%v); sign-in is refused; to switch the factor off: stop the service, remove the file as root, start the service (docs/AUTH.md)", MFAPath(cfg.StateDir), err)
+	}
 	if acc == nil {
+		// A new account starts without the factor of an old one.
+		if err := m.mfa.remove(); err != nil {
+			return nil, fmt.Errorf("remove the second factor of an old account: %w", err)
+		}
+		m.mfaProblem = ""
 		if m.setup, err = NewSetupToken(cfg.StateDir); err != nil {
 			return nil, fmt.Errorf("create the setup token: %w", err)
 		}
@@ -229,9 +245,26 @@ func (m *Manager) Login(ctx context.Context, att Attempt, username, password str
 		m.lanes.failure(t)
 		return "", nil, ErrInvalidCredentials
 	}
-	m.lanes.success(t)
+	m.mfaMu.Lock()
+	factor, broken := m.mfa.file != nil, m.mfa.broken
+	m.mfaMu.Unlock()
+	if broken {
+		return "", nil, ErrUnavailable
+	}
+	// With the second factor the lane is not reset here: somebody who knows the
+	// password must not clear the count of wrong codes with it.
+	if !factor {
+		m.lanes.success(t)
+	}
 	if rehash {
 		m.rehash(ctx, acc, password)
+	}
+	if factor {
+		token, err := m.newChallenge()
+		if err != nil {
+			return "", nil, ErrUnavailable
+		}
+		return "", nil, &MFARequiredError{Challenge: token}
 	}
 	raw, s, err := m.sessions.Create(acc.Username)
 	if err != nil {
@@ -339,6 +372,7 @@ func (m *Manager) changeAccount(ctx context.Context, s *Session, current, next, 
 	}
 	m.account = &updated
 	m.mu.Unlock()
+	m.endChallenges()
 	m.sessions.DeleteOthers(s)
 	return nil
 }

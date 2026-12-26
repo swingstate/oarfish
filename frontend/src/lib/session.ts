@@ -8,7 +8,7 @@
 import { adoptProfile } from './profile.svelte';
 import { adoptAdmin, clearAdmin, isAdminView, type AdminView } from './adminState.svelte';
 
-export type SessionState = 'setup_required' | 'login_required' | 'authenticated';
+export type SessionState = 'setup_required' | 'login_required' | 'mfa_required' | 'authenticated';
 
 /** GET /api/v1/session (schema_version 1). The other fields exist only when authenticated. */
 export interface SessionInfo {
@@ -73,7 +73,7 @@ function isSessionInfo(v: unknown): v is SessionInfo {
     typeof s === 'object' &&
     s !== null &&
     s.schema_version === 1 &&
-    (s.state === 'setup_required' || s.state === 'login_required' || s.state === 'authenticated') &&
+    (s.state === 'setup_required' || s.state === 'login_required' || s.state === 'mfa_required' || s.state === 'authenticated') &&
     (s.state !== 'authenticated' || (typeof s.username === 'string' && typeof s.csrf_token === 'string')) &&
     (s.admin === undefined || isAdminView(s.admin))
   );
@@ -222,6 +222,11 @@ async function send(method: 'POST' | 'DELETE', url: string, body: unknown, fetch
 
 export function login(username: string, password: string, fetchFn: typeof fetch = fetch): Promise<ActionResult> {
   return send('POST', '/api/v1/session', { username, password }, fetchFn);
+}
+
+/** The second step of a sign-in while the second factor is on (ADR 0024). */
+export function loginCode(code: string, fetchFn: typeof fetch = fetch): Promise<ActionResult> {
+  return send('POST', '/api/v1/session/mfa', { code }, fetchFn);
 }
 
 export function setup(setupToken: string, username: string, password: string, fetchFn: typeof fetch = fetch): Promise<ActionResult> {
