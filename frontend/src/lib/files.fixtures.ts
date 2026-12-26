@@ -42,7 +42,8 @@ const folders: Record<string, Folder> = {
   'media:DEMO-STICK/Filme': { entries: [file('urlaub.mp4', 1_650_000_000, 9)] },
   'mnt:': { entries: [] },
   'mnt:nas': { entries: [dir('Filme', 9), dir('Musik', 30), file('liesmich.txt', 1_020, 45)] },
-  'srv:': { entries: [dir('www', 14)] },
+  'srv:': { entries: [dir('oarfish-apps', 2), dir('www', 14)] },
+  'srv:oarfish-apps': { entries: [dir('navidrome', 2)] },
   'srv:www': { entries: [file('index.html', 5_120, 14)] },
 };
 

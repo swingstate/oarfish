@@ -649,7 +649,7 @@ Tests: `pages/StorageManaged.test.ts`. Scenarios: `drives-empty`, `drives-stick`
 
 - **First line:** "Neuer Ordner", "Hochladen", "Freigabe verbinden", "Kopieren", "Verschieben"; at the right the switch "Details", list or tiles, and the search. Without the administration mode the page reads and changes nothing: "Ändern freischalten" stands in place of the buttons that change something.
 - **Second line:** "Auswählen" (selection mode: a press on an entry marks it; its end drops the marks), "Sichtbare auswählen", how many are marked; at the right "Filter", "1/2 verbunden" (leads to the tab Freigaben; only when there is a share), "Papierkorb" and "Mehr" (new file, link, invert the selection, hidden entries, order, columns, one pane, way up, refresh). With marks, a bar offers what can be done with them.
-- **Two panes** (`FilePane`): the choice of the place (the four folders and the connected shares), "Aktiv" or the state of the connection, the path line, the entries, and a foot line with the count and the place. A click or the focus makes a pane the active one (accent border). The button between them swaps them. Both are as tall as the window leaves room for, and each listing scrolls on its own. Where the card is narrower than 40rem one pane is shown and two buttons ("1: …", "2: …") choose it.
+- **Two panes** (`FilePane`): the choice of the place (the four folders and the connected shares), "Aktiv" or the state of the connection, the path line, the storage the folder lies on ("Speicherort: SD-Karte (Systemlaufwerk)" or "Speicherort: Laufwerk daten"; `lib/fileStorage.ts`, from the mounted file systems, read when the page opens; not said when unknown, on a share, or for `/mnt` and `/media` themselves), the entries, and a foot line with the count and the place. A click or the focus makes a pane the active one (accent border). The button between them swaps them. Both are as tall as the window leaves room for, and each listing scrolls on its own. Where the card is narrower than 40rem one pane is shown and two buttons ("1: …", "2: …") choose it.
 - **An entry:** icon by the kind or the ending, name (cut, full in the title), size or kind, day (not in a narrow pane), "…" with the functions of the entry, and the sign for its details. "Eine Ebene höher" comes first, then folders before files. 200 entries at a time with "Weitere laden". A link or a special file leads nowhere. One line says how many entries are left out.
 - **Search and filter** (`FilterPanel`: kind by the ending, size, date) narrow what both panes have loaded and read nothing. A folder stays visible with size and date. A pane that has not loaded its whole folder says "Nur die geladenen Einträge sind durchsucht." What is hidden by them is never acted on, marked or not.
 - **Details** (`FileDetails`): the folder of the active pane, or the entry whose sign was pressed, with its properties and functions; these are about that entry alone, whatever is marked. What a folder holds is counted only on request. Beside the panes from 55rem of the card, below them otherwise; closed at first in a narrow window.
@@ -1049,6 +1049,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesTabManager` | Datei-Manager | File manager |
 | `filesActive` | Aktiv | Active |
 | `filesPlace` | Ort | Place |
+| `filesStorage` | Speicherort: {where} | Stored on: {where} |
+| `filesOnSystem` | {kind} (Systemlaufwerk) | {kind} (system drive) |
+| `filesOnSystemDrive` | Systemlaufwerk | System drive |
+| `filesOnDrive` | Laufwerk {name} | Drive {name} |
 | `filesDetails` | Details | Details |
 | `filesDetailsOf` | Details zu {name} | Details of {name} |
 | `filesDetailsClose` | Details schließen | Close details |

@@ -4,7 +4,9 @@
 // fetch layer answers the session route and the routes of files from
 // synthetic data; every other request passes through. A download saves nothing.
 // Not in the production build (vite.config.ts checks that).
+import { arrayUse, mirrored, overview } from '../lib/drives.fixtures';
 import { demoShares, filesReply, filesResponse } from '../lib/files.fixtures';
+import { piMetrics } from '../lib/metrics.fixtures';
 
 /** A unique string: the production build is checked for it. */
 export const devMockMarker = 'oarfish-dev-mock';
@@ -19,6 +21,8 @@ export function installFilesMock(name: string): boolean {
     if (url.origin === location.origin) {
       if (url.pathname === '/api/v1/session') return new Response(JSON.stringify(session(name === 'files-admin' || name === 'files-shares')));
       if (url.pathname === '/api/v1/shares') return new Response(JSON.stringify({ schema_version: 1, shares: name === 'files-shares' ? demoShares : [] }));
+      if (url.pathname === '/api/v1/metrics') return new Response(JSON.stringify({ ...piMetrics, storage: [...piMetrics.storage, arrayUse] }));
+      if (url.pathname === '/api/v1/storage') return new Response(JSON.stringify(overview(mirrored)));
       const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {};
       const r = filesReply(url.pathname, body);
       if (r) {

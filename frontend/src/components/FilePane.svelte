@@ -3,6 +3,7 @@
   import { formatBytes } from '../lib/format';
   import { dayText, fetchListing, fetchRoots, fileIcon, filesErrorText, joinPath, keepPlace, parentOf, placeOf, rootDir, rootLabel, shareAt, sorted, timeText, type FileEntry, type Place } from '../lib/files.svelte';
   import { fmt, msg, t } from '../lib/i18n';
+  import { storageOf, type Mounts } from '../lib/fileStorage';
   import type { IconName } from '../lib/icons';
   import type { Share } from '../lib/shares';
   import Badge from './Badge.svelte';
@@ -33,6 +34,8 @@
     selecting?: boolean;
     /** The network shares, for the choice of the place and the state of the connection. */
     shares?: Share[];
+    /** The mounted file systems, to say which storage a folder lies on; null while unknown. */
+    mounts?: Mounts | null;
     /** The entry the details show. */
     detail?: string | null;
     /** The details of an entry are asked for. */
@@ -40,7 +43,7 @@
     /** The menu of a row is asked for, at this place in the window. */
     oncontext?: (at: { x: number; y: number }) => void;
   }
-  let { pane, active, hidden, onactive, onview, onplace, drag, sort = 'name', showSize = true, showTime = true, view = 'list', match = null, selecting = false, shares = [], detail = null, oninfo, oncontext }: Props = $props();
+  let { pane, active, hidden, onactive, onview, onplace, drag, sort = 'name', showSize = true, showTime = true, view = 'list', match = null, selecting = false, shares = [], mounts = null, detail = null, oninfo, oncontext }: Props = $props();
 
   interface Row {
     key: string;
@@ -252,6 +255,7 @@
   }
 
   const share = $derived(shareAt(place, shares));
+  const storage = $derived(share ? null : storageOf(place, mounts));
   /** The places a pane can open directly: the fixed folders and the connected shares. */
   const choice = $derived(place.root === null ? '' : share ? 'share:' + share.name : 'root:' + place.root);
 
@@ -380,6 +384,7 @@
       {/each}
     </ol>
   </nav>
+  {#if storage}<p class="hint storage truncate" title={storage} data-testid="storage-{pane + 1}">{fmt('filesStorage', { where: storage })}</p>{/if}
 
   {#if error}<p class="error" role="alert" data-testid="error-{pane + 1}"><Icon name="warning" /><span>{error}</span></p>{/if}
 
@@ -577,6 +582,11 @@
   .crumb[aria-current] {
     font-weight: var(--weight-bold);
     color: var(--color-text);
+  }
+
+  .storage {
+    margin: 0;
+    padding: 0 var(--space-3) var(--space-1);
   }
 
   .grid {

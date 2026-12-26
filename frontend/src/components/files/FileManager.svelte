@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { ensureAdmin } from '../../lib/admin.svelte';
   import { adminIsOpen } from '../../lib/adminState.svelte';
   import { cancelChange, fetchChange, fetchListing, fetchText, filesErrorText, joinPath, noFilter, passes, prepareUpload, sendChange, sendUpload, shareAt, startDownload, type ChangeBody, type ChangeState, type FileEntry, type Place } from '../../lib/files.svelte';
+  import { fetchMounts, type Mounts } from '../../lib/fileStorage';
   import { formatBytes } from '../../lib/format';
   import { fmt, t } from '../../lib/i18n';
   import { counts, type ChangeKind, type Job, type Trash } from '../../lib/fileJobs';
@@ -37,6 +38,10 @@
   let active = $state<0 | 1>(0);
   let hidden = $state(false);
   let labels = $state(['', '']);
+  let mounts = $state<Mounts | null>(null);
+  onMount(async () => {
+    mounts = await fetchMounts();
+  });
 
   interface Viewed {
     root: string;
@@ -704,6 +709,7 @@
             active={active === p}
             {hidden}
             {shares}
+            {mounts}
             {sort}
             {showSize}
             {showTime}
