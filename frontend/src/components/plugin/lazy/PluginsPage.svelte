@@ -10,6 +10,7 @@
   import Dialog from '../../Dialog.svelte';
   import GrantDialog from './GrantDialog.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
+  import { sectionHref } from '../../../lib/connectivity';
   import { loadFilesAvailable } from '../../../lib/files.svelte';
   import { fmt, has, msg, t } from '../../../lib/i18n';
   import {
@@ -113,6 +114,12 @@
     }
     return rows;
   }
+  /** Where "Öffnen" leads: the plugin's own pages, else its part of the page Netzwerk. */
+  function openTargets(p: PluginEntry): string[] {
+    const pages = p.contributions.filter((c) => c.point === 'page').map((c) => (p.id === 'files' ? '#/files' : `#/x/${p.id}/${c.view}`));
+    if (pages.length > 0) return pages;
+    return p.contributions.some((c) => c.point === 'section' && c.page === 'network') ? [sectionHref(p.id)] : [];
+  }
   let auth = $state<ReturnType<typeof AdminField>>();
 </script>
 
@@ -169,8 +176,8 @@
                   <button type="button" disabled={busy !== null} onclick={() => void run(p, 'deactivate')} data-testid="plg-deactivate">{t.plgDeactivate}</button>
                 {/if}
                 {#if p.state === 'active'}
-                  {#each p.contributions.filter((c) => c.point === 'page') as c (c.view)}
-                    <a class="button" href={p.id === 'files' ? '#/files' : `#/x/${p.id}/${c.view}`} aria-label={fmt('plgOpenPageOf', { name: pluginName(p) })}>{t.plgOpenPage}</a>
+                  {#each openTargets(p) as href (href)}
+                    <a class="open-button" {href} aria-label={fmt('plgOpenPageOf', { name: pluginName(p) })}>{t.plgOpenPage}</a>
                   {/each}
                 {/if}
                 {#if p.state !== 'available'}
