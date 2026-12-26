@@ -230,7 +230,8 @@ A tenth app for the list. One container, SQLite, no engine socket and no added r
 
 - **Memory:** 3072 MB limit, offered from 3000 MB of hardware memory on (**Fact:** PhotoPrism asks for at least 3 GB, its "getting started" page, read on 2026-12-26).
 - **Updates:** `storage` (database, settings, sidecar files) is copied before an update; `originals` and the cache are not.
-- **Not tested on hardware:** start under rootless Podman without `seccomp:unconfined` (the vendor's example sets it), the sign-in, indexing, the memory under load, an update and the way back.
+- **Tried in the cloud, not on hardware** (2026-12-26, amd64, Docker with its default seccomp profile, the variables of the entry): the image starts without `seccomp:unconfined` (the vendor's example sets it), the sign-in with the chosen password works, and a later start with another password keeps the first one.
+- **Not tested on hardware:** rootless Podman on arm64, indexing, the memory under load, an update and the way back.
 
 ## Kurzfassung (Deutsch)
 
