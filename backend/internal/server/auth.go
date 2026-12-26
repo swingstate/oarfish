@@ -191,7 +191,7 @@ func apiTarget(path string) audit.Target {
 		return audit.TargetSetup
 	case "/api/v1/account/password":
 		return audit.TargetPassword
-	case "/api/v1/account/mfa", "/api/v1/account/mfa/setup", "/api/v1/account/mfa/enable", "/api/v1/account/mfa/disable", "/api/v1/account/mfa/recovery", "/api/v1/account/user", "/api/v1/account/keys", "/api/v1/account", "/api/v1/account/profile", "/api/v1/account/sessions":
+	case "/api/v1/account/mfa", "/api/v1/account/mfa/setup", "/api/v1/account/mfa/enable", "/api/v1/account/mfa/disable", "/api/v1/account/mfa/recovery", "/api/v1/account/user", "/api/v1/account/keys", "/api/v1/account", "/api/v1/account/profile", "/api/v1/account/sessions", "/api/v1/changes":
 		return audit.TargetAccount
 	case "/api/v1/admin":
 		return audit.TargetAdmin
@@ -207,7 +207,7 @@ func apiTarget(path string) audit.Target {
 		return audit.TargetEvents
 	case "/api/v1/update", "/api/v1/update/notice", "/api/v1/update/check", "/api/v1/update/apply", "/api/v1/update/discard":
 		return audit.TargetUpdate
-	case "/api/v1/services", "/api/v1/services/action", "/api/v1/services/usage", "/api/v1/processes":
+	case "/api/v1/services", "/api/v1/services/action", "/api/v1/services/usage", "/api/v1/processes", "/api/v1/processes/all":
 		return audit.TargetServices
 	case "/api/v1/power":
 		return audit.TargetPower
