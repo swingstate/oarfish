@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { formatBytes } from '../lib/format';
-  import { dayText, fetchListing, fetchRoots, fileIcon, filesErrorText, joinPath, keepPlace, parentOf, placeOf, rootDir, rootLabel, shareAt, sorted, timeText, type FileEntry, type Place } from '../lib/files.svelte';
+  import { dayText, fetchListing, fetchRoots, fileIcon, filesErrorText, footText, joinPath, keepPlace, parentOf, placeOf, rootDir, rootLabel, shareAt, sorted, timeText, type FileEntry, type Place } from '../lib/files.svelte';
   import { fmt, msg, t } from '../lib/i18n';
   import { storageOf, type Mounts } from '../lib/fileStorage';
   import type { IconName } from '../lib/icons';
@@ -17,6 +17,8 @@
     pane: 0 | 1;
     active: boolean;
     hidden: boolean;
+    /** Hidden entries are asked for. */
+    onhidden?: () => void;
     onactive: () => void;
     onview: (root: string, path: string, entry: FileEntry) => void;
     /** Where the pane is, for the choice of the pane in a narrow window. */
@@ -43,7 +45,7 @@
     /** The menu of a row is asked for, at this place in the window. */
     oncontext?: (at: { x: number; y: number }) => void;
   }
-  let { pane, active, hidden, onactive, onview, onplace, drag, sort = 'name', showSize = true, showTime = true, view = 'list', match = null, selecting = false, shares = [], mounts = null, detail = null, oninfo, oncontext }: Props = $props();
+  let { pane, active, hidden, onhidden, onactive, onview, onplace, drag, sort = 'name', showSize = true, showTime = true, view = 'list', match = null, selecting = false, shares = [], mounts = null, detail = null, oninfo, oncontext }: Props = $props();
 
   interface Row {
     key: string;
@@ -360,7 +362,7 @@
   });
 </script>
 
-<section class="pane" class:active aria-label={fmt('filesPane', { n: pane + 1 })} aria-busy={loading} onfocusin={onactive} data-testid="pane-{pane + 1}">
+<section class="pane" class:active aria-label={fmt('filesPane', { n: pane + 1 })} aria-busy={loading} onfocusin={onactive} onpointerdown={onactive} data-testid="pane-{pane + 1}">
   <div class="head">
     <select class="place" value={choice} onchange={choose} aria-label={t.filesPlace} data-testid="place-{pane + 1}">
       <option value="">{t.filesRoots}</option>
@@ -502,11 +504,11 @@
       <p class="hint">{t.filesFilterNone}</p>
     {/if}
     {#if more && match !== null}<p class="hint" data-testid="part-{pane + 1}">{t.filesFilterPart}</p>{/if}
-    {#if leftOut > 0}<p class="hint" data-testid="left-out-{pane + 1}">{leftOut === 1 ? t.filesLeftOutOne : fmt('filesLeftOut', { n: leftOut })}</p>{/if}
+    {#if leftOut > 0 && !hidden && onhidden}<button type="button" class="quiet" data-testid="show-hidden-{pane + 1}" onclick={onhidden}>{t.filesHidden}</button>{/if}
     {#if more}<button type="button" aria-disabled={loading ? true : undefined} onclick={() => !loading && void loadMore()}>{t.filesMore}</button>{/if}
     {#if place.root !== null && !loading && !error}
       <div class="facts" data-testid="facts-{pane + 1}">
-        <span>{more ? fmt('filesFootPart', { n: String(entries.length), total: String(total) }) : fmt('filesFoot', { n: String(entries.length), d: String(folders) })}</span>
+        <span>{more ? fmt('filesFootPart', { n: String(entries.length), total: String(total) }) : footText(entries.length, folders)}</span>
         {#if share}<span class="truncate">{share.kind.toUpperCase()} · {share.host}/{share.share.replace(/^\/+/, '')}</span>{/if}
       </div>
     {/if}
@@ -730,6 +732,16 @@
     justify-items: start;
     gap: var(--space-1);
     padding: var(--space-1) var(--space-3) var(--space-2);
+  }
+
+  .quiet {
+    min-height: var(--target-min);
+    padding: 0;
+    font-size: var(--text-xs);
+    color: var(--color-accent);
+    text-decoration: underline;
+    background: none;
+    border-color: transparent;
   }
 
   .facts {

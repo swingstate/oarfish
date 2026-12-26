@@ -376,8 +376,8 @@
 
   // ---- menus (A3.7) -----------------------------------------------------------
   let tiles = $state(false);
-  // In a narrow window the details would stand below everything: they open on request.
-  let details = $state(window.innerWidth >= 768);
+  // Closed at first: the page starts with the two panes alone.
+  let details = $state(false);
   let filter = $state(noFilter());
   let filterOpen = $state(false);
   let selecting = $state(false);
@@ -556,12 +556,6 @@
     }
   }
 
-  function swap(): void {
-    const [a, b] = [paneRefs[0]!.where(), paneRefs[1]!.where()];
-    paneRefs[0]!.goTo(b, false);
-    paneRefs[1]!.goTo(a, false);
-  }
-
   /** Shows a place in the active pane. */
   export function show(to: Place): void {
     paneRefs[active]!.goTo(to);
@@ -627,7 +621,7 @@
       {:else}
         <button type="button" data-testid="unlock" title={t.filesReadOnlyHint} onclick={() => void unlock()}><Icon name="lock" />{t.filesUnlock}</button>
       {/if}
-      <button type="button" class="primary" data-testid="fn-connect" onclick={onconnect}><Icon name="connect" />{t.sharesAdd}</button>
+      <button type="button" data-testid="fn-connect" onclick={onconnect}><Icon name="connect" />{t.sharesAdd}</button>
       {#if mayChange}
         <button type="button" data-testid="fn-copy" onclick={() => begin('copy')} disabled={busy}><Icon name="copy" />{t.filesFnCopy}</button>
         <button type="button" data-testid="fn-move" onclick={() => begin('move')} disabled={busy}><Icon name="move" />{t.filesFnMove}</button>
@@ -708,6 +702,7 @@
             pane={p}
             active={active === p}
             {hidden}
+            onhidden={() => (hidden = true)}
             {shares}
             {mounts}
             {sort}
@@ -725,12 +720,6 @@
             drag={mayChange && !busy ? (on) => (dragFrom = on ? p : null) : undefined}
           />
         </div>
-        {#if p === 0}
-          <div class="between">
-            <button type="button" class="only-icon" title={t.filesSwap} aria-label={t.filesSwap} data-testid="swap" onclick={swap}><Icon name="swap" /></button>
-            {#if mayChange}<span aria-hidden="true">{t.filesDirection}</span>{/if}
-          </div>
-        {/if}
       {/each}
       {#if details}
         <div class="aside" bind:this={detailsRef}>
@@ -809,7 +798,7 @@
     border-top: 1px solid var(--color-border);
   }
 
-  .card :is(.tools, .strip, .between, .views) > button {
+  .card :is(.tools, .strip, .views) > button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -818,7 +807,7 @@
     white-space: nowrap;
   }
 
-  .card :is(.views, .between) > .only-icon {
+  .views > .only-icon {
     width: 2rem;
     padding: 0;
   }
@@ -940,7 +929,7 @@
   /* Both panes are as tall as the window leaves room for; each listing scrolls on its own. */
   .panes {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 2.5rem minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--space-2);
   }
 
@@ -948,22 +937,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     height: clamp(20rem, 100vh - 17rem, 40rem);
-  }
-
-  .between {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-2);
-    height: clamp(20rem, 100vh - 17rem, 40rem);
-  }
-
-  .between span {
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
-    color: var(--color-text-secondary);
-    writing-mode: vertical-rl;
   }
 
   .aside {
@@ -975,7 +948,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .single .between,
   .slot.off {
     display: none;
   }
@@ -1006,7 +978,7 @@
   /* Wide enough for the details beside the panes. */
   @container panes (min-width: 55rem) {
     .panes.details {
-      grid-template-columns: minmax(0, 1fr) 2.5rem minmax(0, 1fr) minmax(15rem, 0.72fr);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(15rem, 0.72fr);
     }
 
     .panes.details.single {
@@ -1028,7 +1000,6 @@
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .between,
     .away {
       display: none;
     }

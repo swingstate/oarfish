@@ -8,7 +8,7 @@ import { waitText } from './authErrors';
 import { formatDateTime, formatDay } from './format';
 import type { IconName } from './icons';
 import type { Share } from './shares';
-import { has, msg, t } from './i18n';
+import { fmt, has, msg, t } from './i18n';
 import { handleUnauthorized, postJSON, request, type SendResult, putContent } from './session';
 
 export type EntryKind = 'directory' | 'file' | 'link' | 'other';
@@ -40,6 +40,9 @@ export type Answer<T> = { ok: true; value: T } | { ok: false; code: string; retr
 const rootDirs: Readonly<Record<string, string>> = { home: '/home', media: '/media', mnt: '/mnt', srv: '/srv' };
 export const rootDir = (id: string): string => (Object.hasOwn(rootDirs, id) ? rootDirs[id]! : id);
 export const rootLabel = (id: string): string => (has(`filesRoot.${id}`) ? msg(`filesRoot.${id}`) : rootDir(id));
+
+/** How much a folder holds, in words. */
+export const footText = (n: number, d: number): string => fmt(n === 1 ? 'filesFootOne' : 'filesFoot', { n: String(n), d: String(d) });
 
 /** A place as a path of the system. */
 export const placeText = (root: string, path: string): string => rootDir(root) + (path === '' ? '' : '/' + path);
