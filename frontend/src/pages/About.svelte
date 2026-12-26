@@ -14,7 +14,7 @@
       <BrandMark />
       <div>
         <h2>Oarfish</h2>
-        <p>Apps und Container selbst hosten, alles per Klick.</p>
+        <p>GUI-first App- und Container-Management für SBCs.</p>
         <p class="ver">Version 0.1.0-alpha.34 · <a href="#/settings/update">Was ist neu</a></p>
       </div>
     </div>
