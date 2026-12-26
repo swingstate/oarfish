@@ -258,6 +258,13 @@ func TestDetectionOpensOnlyAllowListedFiles(t *testing.T) {
 // docs/DASHBOARD.md). The hardware address of an interface, the machine id, the
 // environment, process data, user databases and SSH data are not on it.
 var metricsReadAllowList = []*regexp.Regexp{
+	// HW1: fans, the voltage monitor, the fan trip points, the drives' sensor
+	// directories, the power supply's current and the clock's battery.
+	regexp.MustCompile(`^sys/class/hwmon/hwmon[0-9]+/(fan1_input|pwm1|in0_lcrit_alarm)$`),
+	regexp.MustCompile(`^sys/class/thermal/thermal_zone[0-9]+/trip_point_[0-9]+_(type|temp)$`),
+	regexp.MustCompile(`^sys/class/nvme(/nvme[0-9]+)?$`),
+	regexp.MustCompile(`^proc/device-tree/chosen/power/max_current$`),
+	regexp.MustCompile(`^sys/class/rtc/rtc0/battery_voltage$`),
 	regexp.MustCompile(`^proc/(stat|loadavg|uptime|meminfo|diskstats|self/mountinfo|sys/kernel/hostname)$`),
 	// Task N1: /proc/net/wireless for the signal (level and link quality only).
 	regexp.MustCompile(`^proc/net/(fib_trie|route|if_inet6|ipv6_route|wireless)$`),

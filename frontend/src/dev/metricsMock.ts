@@ -59,6 +59,20 @@ const scenarios: Record<string, () => Scenario> = {
   'network-hidden': () => ({ routing: hiddenRouting, device: piZero2W }),
   'network-unreadable': () => ({ routing: unreadableRouting, device: piZero2W }),
   'device-memory-unknown': () => ({ routing: piRouting, device: genericArm64 }),
+  // ---- fan, sensors and power on the page Hardware (step HW1) ----
+  'device-board-sensors': () => ({
+    routing: piRouting,
+    device: { ...piZero2W, profile: { ...piZero2W.profile, sensors: ['cpu_temperature', 'fan', 'undervoltage'], supply_required_milliamps: 5000 } },
+    snapshot: {
+      temperatures: [
+        ...piSnapshot.temperatures,
+        { id: 'hwmon3_temp1', name: 'rp1_adc', source: 'hwmon', cpu: false, celsius: 57.2 },
+        { id: 'hwmon2_temp1', name: 'nvme0', source: 'hwmon', cpu: false, celsius: 60.9 },
+      ],
+      fans: [{ id: 'hwmon4', rpm: 3115, percent: 29, starts_at_celsius: 50 }],
+      power: { undervoltage: false, supply_max_milliamps: 3000, clock_battery_millivolts: 0 },
+    },
+  }),
   // ---- the page Netzwerk (task N1) ----
   'network-wifi-signal': () => ({ routing: piRouting, device: piZero2W }),
   'network-ethernet-only': () => ({ routing: ethernetRouting, device: piZero2W, snapshot: { network: ethernetOnly } }),

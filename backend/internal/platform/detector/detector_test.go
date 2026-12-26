@@ -94,7 +94,7 @@ func TestSameHardwareUnderUbuntu(t *testing.T) {
 	pios := detect(t, platformtest.Fixture(t, "pi-zero-2w-raspios"), linuxARM64)
 	ubuntu := detect(t, platformtest.Fixture(t, "pi-zero-2w-ubuntu"), linuxARM64)
 
-	if !reflect.DeepEqual(pios.Hardware, ubuntu.Hardware) || pios.SoCFamily != ubuntu.SoCFamily || pios.Profile != ubuntu.Profile {
+	if !reflect.DeepEqual(pios.Hardware, ubuntu.Hardware) || pios.SoCFamily != ubuntu.SoCFamily || !reflect.DeepEqual(pios.Profile, ubuntu.Profile) {
 		t.Errorf("hardware result differs:\n%+v\n%+v", pios.Hardware, ubuntu.Hardware)
 	}
 	if ubuntu.OS.Adapter != "ubuntu" || ubuntu.OS.AdapterStatus != "not-yet-qualified" || ubuntu.OS.ID != "ubuntu" {

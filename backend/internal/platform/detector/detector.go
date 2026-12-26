@@ -19,6 +19,10 @@ type ProfileRef struct {
 	ID        string
 	Version   string
 	MatchedBy string
+	// Sensors are the names the board profile binds, never nil.
+	Sensors []string
+	// SupplyRequiredMilliamps is from the board profile, 0 when not said.
+	SupplyRequiredMilliamps int
 }
 
 // Result is the cached outcome of detection.
@@ -55,6 +59,12 @@ func New(fsys fs.FS, env hardware.Env, reg *profiles.Registry) *Detector {
 	if match.SoC != nil {
 		soc = match.SoC.SoCFamily
 	}
+	sensors := []string{}
+	if match.IsBoard() {
+		for _, b := range match.Profile.SensorBindings {
+			sensors = append(sensors, b.Sensor)
+		}
+	}
 	var installed uint64
 	if match.IsBoard() && match.Profile.InstalledMemoryMiB > 0 {
 		installed = uint64(match.Profile.InstalledMemoryMiB) << 20
@@ -69,6 +79,9 @@ func New(fsys fs.FS, env hardware.Env, reg *profiles.Registry) *Detector {
 				ID:        match.Profile.ProfileID,
 				Version:   match.Profile.Version,
 				MatchedBy: match.MatchedBy,
+				Sensors:   sensors,
+
+				SupplyRequiredMilliamps: match.Profile.SupplyRequiredMilliamps,
 			},
 			SoCFamily: soc,
 			Support:   computeSupport(hw, osInfo, caps, match),

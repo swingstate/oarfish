@@ -1533,6 +1533,22 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `hardwareHeading` | Hardware | Hardware |
 | `fieldModel` | Modell | Model |
 | `boardHeading` | Board und Betriebssystem | Board and operating system |
+| `coolingHeading` | Temperaturen und Lüfter | Temperatures and fan |
+| `powerSupplyHeading` | Strom und Uhr | Power and clock |
+| `sensorRp1` | RP1-Chip | RP1 chip |
+| `sensorNvme` | NVMe {n} | NVMe {n} |
+| `fanLabel` | Lüfter | Fan |
+| `fanStopped` | Steht | Stopped |
+| `fanRpm` | {rpm} U/min | {rpm} rpm |
+| `fanStartsAt` | schaltet bei {temperature} ein | switches on at {temperature} |
+| `psuLabel` | Netzteil | Power supply |
+| `psuAmps` | {amps} A erkannt | {amps} A detected |
+| `psuWeak` | Für volle Leistung sind {amps} A nötig | Full power needs {amps} A |
+| `undervoltageLabel` | Unterspannung | Undervoltage |
+| `undervoltageYes` | Erkannt | Detected |
+| `undervoltageNo` | Keine | None |
+| `clockBatteryLabel` | Uhr-Batterie | Clock battery |
+| `clockBatteryNone` | Nicht angeschlossen | Not connected |
 | `loadNowHeading` | Auslastung jetzt | Load now |
 | `ofTotal` | von {total} | of {total} |
 | `fieldVendor` | Hersteller | Vendor |

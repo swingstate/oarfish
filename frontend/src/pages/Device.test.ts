@@ -217,3 +217,38 @@ describe('Gerät page', () => {
     expect(FakeEventSource.last.closed).toBe(true);
   });
 });
+
+describe('Gerät page: fan, sensors and power (step HW1)', () => {
+  const withBoard = (sensors: string[]) => ({ ...piZero2W, profile: { ...piZero2W.profile, sensors, supply_required_milliamps: 5000 } });
+  const live = {
+    ...piMetrics,
+    fans: [{ id: 'hwmon4', rpm: 3115, percent: 29, starts_at_celsius: 50 }],
+    power: { undervoltage: false, supply_max_milliamps: 3000, clock_battery_millivolts: 0 },
+  };
+  const stub = (device: unknown, metrics: unknown) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) =>
+        Promise.resolve(new Response(JSON.stringify(url === '/api/v1/metrics' ? metrics : url === '/api/v1/host' ? hostFixture : device))),
+      ),
+    );
+  const text = (id: string) => screen.getByTestId(id).textContent?.replace(/\s+/g, ' ').trim();
+
+  it('shows fan, weak supply, no undervoltage and a missing clock battery', async () => {
+    stub(withBoard(['cpu_temperature', 'undervoltage']), live);
+    render(Device);
+    await screen.findByTestId('sensors');
+    expect(text('fan-hwmon4')).toContain('3.115 U/min · 29 %');
+    expect(text('psu')).toContain(fmt('psuAmps', { amps: '3' }));
+    expect(text('psu')).toContain(fmt('psuWeak', { amps: '5' }));
+    expect(text('undervoltage')).toContain(t.undervoltageNo);
+    expect(text('clock-battery')).toContain(t.clockBatteryNone);
+  });
+
+  it('says nothing about undervoltage where the profile names no monitor', async () => {
+    stub(withBoard(['cpu_temperature']), live);
+    render(Device);
+    await screen.findByTestId('sensors');
+    expect(screen.queryByTestId('undervoltage')).toBeNull();
+  });
+});
