@@ -573,6 +573,7 @@
   }
 
   .group {
+    position: relative;
     margin-top: var(--space-1);
     padding: 0 var(--space-2);
     font-size: var(--text-sm);
@@ -594,6 +595,22 @@
     font-weight: inherit;
     background: transparent;
     border: 0;
+  }
+
+  /* The whole head line folds the group and reacts to the pointer as one, not just the part under the name. */
+  .group button::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-sm);
+  }
+
+  .group button:hover:not(:disabled) {
+    background: transparent;
+  }
+
+  .group:hover {
+    box-shadow: inset 0 0 0 1px var(--color-accent-subtle-fg);
   }
 
   .who {
