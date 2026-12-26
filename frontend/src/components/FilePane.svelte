@@ -565,7 +565,7 @@
   }
 
   li + li::before {
-    content: '/' / '';
+    content: '›' / '';
     color: var(--color-text-secondary);
   }
 
