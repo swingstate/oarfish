@@ -22,7 +22,8 @@ describe('navigation list', () => {
     expect(routeFromHash('#/settings/update').id).toBe('settings');
     expect(routeFromHash('#/update').id).toBe('dashboard');
     expect(routeFromHash('#/device').id).toBe('dashboard');
-    expect(routes.filter((r) => r.nav === false).map((r) => r.id)).toEqual(['account']);
+    expect(routes.filter((r) => r.nav === false).map((r) => r.id)).toEqual(['about', 'account']);
+    expect(routeFromHash('#/about').id).toBe('about');
     expect(routeFromHash('#/account').id).toBe('account');
   });
 
