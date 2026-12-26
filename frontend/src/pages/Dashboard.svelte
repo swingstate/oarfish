@@ -569,20 +569,34 @@
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 
-    /* Without a plugin card the hardware card stands alone: its rows run in two columns, so it stays low. */
-    .pair:not(:has(> :global(:nth-child(2)))) :global(.kv) {
+    /* Cards of plugins and apps stand to the left of the hardware card and are as high as it; a card alone takes
+       the whole row. No selector counts the cards: they arrive after the first paint, and Safari kept the styles
+       of the lone card then (:has with :nth-child), so the apps card stood above the hardware card. */
+    .pair {
+      display: flex;
+      align-items: stretch;
+      /* As high as the tallest card, not as high as the room below the tiles. */
+      height: auto;
+    }
+
+    .pair > :global(.card) {
+      flex: 1.6 1 0;
+    }
+
+    .pair > :global([aria-labelledby='device-heading']) {
+      flex: 1 1 0;
+    }
+  }
+
+  /* A wide hardware card (no other card beside it) runs its rows in two columns, so it stays low. */
+  .pair > :global([aria-labelledby='device-heading']) {
+    container-type: inline-size;
+  }
+
+  @container (min-width: 44rem) {
+    .pair :global([aria-labelledby='device-heading'] .kv) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       column-gap: var(--space-6);
-    }
-
-    /* Cards of plugins stand beside the hardware card, not below it, and are as high as it. */
-    .pair:has(> :global(:nth-child(2))) {
-      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-      align-items: stretch;
-    }
-
-    .pair:has(> :global(:nth-child(3))) {
-      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.05fr) minmax(0, 0.8fr);
     }
   }
 
