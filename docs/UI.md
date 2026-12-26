@@ -2667,6 +2667,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsTestedNot` | Auf dieser Hardware nicht getestet | Not tested on this hardware |
 | `appsCardAll` | Alle Apps verwalten | Manage all apps |
 | `appsSyncthing` | Gleicht Ordner zwischen Ihren Rechnern ab. Legen Sie beim ersten Öffnen ein Passwort fest. | Keeps folders in step between your computers. Set a password when you first open it. |
+| `appsVaultwarden` | Passwörter für alle Ihre Rechner und Telefone, mit den Bitwarden-Apps. Beim ersten Öffnen legen Sie ein Konto an. | Passwords on all your computers and phones, with the Bitwarden apps. You create an account when you first open it. |
+| `appsVaultwardenNote` | Nur über HTTPS im Heimnetz. Die Bitwarden-Apps verbinden sich erst, wenn Ihr Telefon oder Rechner dem eigenen Zertifikat von Oarfish vertraut (Einstellungen). Wer Ihr Heimnetz nutzt, kann dort auch ein Konto anlegen. | Over HTTPS in the home network only. The Bitwarden apps connect once your phone or computer trusts the own certificate of Oarfish (Settings). Anyone in your home network can create an account there too. |
 | `appsSafebucket` | Dateien teilen. Braucht Hardware mit mindestens 1 GiB Arbeitsspeicher. | Share files. Needs hardware with at least 1 GiB of memory. |
 | `appsEmail` | E-Mail | E-mail |
 | `appsPassword` | Passwort | Password |

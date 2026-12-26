@@ -270,6 +270,8 @@ type containerRow struct {
 	Template string `json:"template,omitempty"`
 	// Port: where such a container is reached on the hardware.
 	Port int `json:"port,omitempty"`
+	// HTTPS: the service answers HTTPS on that port (ADR 0012 A10).
+	HTTPS bool `json:"https,omitempty"`
 	// Own: the name of an own container (ADR 0023 D); it has no template.
 	Own string `json:"own,omitempty"`
 	// Update: the app list has another version of this app.
@@ -359,6 +361,7 @@ func parsePodman(out []byte) ([]containerRow, error) {
 		}
 		if t := c.Labels[templateLabel]; containerTemplates[t].image != "" {
 			row.Template = t
+			row.HTTPS = containerTemplates[t].https
 			for _, p := range c.Ports {
 				if p.HostPort >= firstPort && p.HostPort <= lastPort {
 					row.Port = p.HostPort

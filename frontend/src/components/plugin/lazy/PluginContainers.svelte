@@ -208,11 +208,13 @@
   const choosePlace = $derived((!!list?.deploy || !!list?.create) && canAdd && (list.place === null || changing));
   // The first port of the accepted ones that no listed app uses.
   const freePort = $derived(Array.from({ length: 20 }, (_, i) => 8080 + i).find((p) => !rows.some((r) => r.row.port === p)) ?? 8080);
-  // The app speaks plain HTTP on its own port of this hardware.
+  // The app speaks plain HTTP on its own port of this hardware; where its page
+  // needs HTTPS, the service answers that port with it on the home network.
   function appAddress(port: number, template?: string): string {
     // Pi-hole has no page at its root.
     const u = new URL(template === 'pihole' ? '/admin/' : '/', location.href);
-    u.protocol = 'http:';
+    const known = knownTemplate(template);
+    u.protocol = known && appTemplate(known).https && location.protocol === 'https:' ? 'https:' : 'http:';
     u.port = String(port);
     return u.href;
   }

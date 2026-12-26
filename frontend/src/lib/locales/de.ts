@@ -2019,6 +2019,8 @@ export const deUi = {
   appsTestedNot: 'Auf dieser Hardware nicht getestet',
   appsCardAll: 'Alle Apps verwalten',
   appsSyncthing: 'Gleicht Ordner zwischen Ihren Rechnern ab. Legen Sie beim ersten Öffnen ein Passwort fest.',
+  appsVaultwarden: 'Passwörter für alle Ihre Rechner und Telefone, mit den Bitwarden-Apps. Beim ersten Öffnen legen Sie ein Konto an.',
+  appsVaultwardenNote: 'Nur über HTTPS im Heimnetz. Die Bitwarden-Apps verbinden sich erst, wenn Ihr Telefon oder Rechner dem eigenen Zertifikat von Oarfish vertraut (Einstellungen). Wer Ihr Heimnetz nutzt, kann dort auch ein Konto anlegen.',
   appsSafebucket: 'Dateien teilen. Braucht Hardware mit mindestens 1 GiB Arbeitsspeicher.',
   appsEmail: 'E-Mail',
   appsPassword: 'Passwort',

@@ -2007,6 +2007,8 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   appsTestedNot: 'Not tested on this hardware',
   appsCardAll: 'Manage all apps',
   appsSyncthing: 'Keeps folders in step between your computers. Set a password when you first open it.',
+  appsVaultwarden: 'Passwords on all your computers and phones, with the Bitwarden apps. You create an account when you first open it.',
+  appsVaultwardenNote: 'Over HTTPS in the home network only. The Bitwarden apps connect once your phone or computer trusts the own certificate of Oarfish (Settings). Anyone in your home network can create an account there too.',
   appsSafebucket: 'Share files. Needs hardware with at least 1 GiB of memory.',
   appsEmail: 'E-mail',
   appsPassword: 'Password',
