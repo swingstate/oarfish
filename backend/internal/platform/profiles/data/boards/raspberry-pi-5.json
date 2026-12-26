@@ -2,7 +2,7 @@
   "schema_version": 1,
   "kind": "board",
   "profile_id": "raspberry-pi-5",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "vendor": "Raspberry Pi",
   "model": "Raspberry Pi 5 Model B",
   "soc_family": "BCM2712",
@@ -12,8 +12,11 @@
   "maintainers": ["Oarfish maintainers"],
   "capabilities": ["procfs", "sysfs", "systemd", "journald", "cpu_temperature", "boot_medium"],
   "sensor_bindings": [
-    { "sensor": "cpu_temperature", "handler": "sensor.thermal_zone.v1" }
+    { "sensor": "cpu_temperature", "handler": "sensor.thermal_zone.v1" },
+    { "sensor": "fan", "handler": "sensor.hwmon_fan.v1" },
+    { "sensor": "undervoltage", "handler": "sensor.hwmon_alarm.v1" }
   ],
+  "supply_required_milliamps": 5000,
   "storage_hints": { "boot_media": ["mmc", "usb", "nvme"] },
   "documentation_links": ["docs/DETECTION.md"]
 }

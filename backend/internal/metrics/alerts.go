@@ -82,6 +82,11 @@ func Evaluate(s Snapshot, ctx AlertContext) []Alert {
 		}
 	}
 
+	// 1a. The voltage monitor of the board reports a supply that is too weak.
+	if s.Power.Undervoltage != nil && *s.Power.Undervoltage {
+		add(simple("undervoltage", LevelCritical, nil))
+	}
+
 	// 2. Memory available (not "free": cache that can be dropped counts as available).
 	if m := s.Memory; m.TotalBytes != nil && m.AvailableBytes != nil && *m.TotalBytes > 0 {
 		pct := float64(*m.AvailableBytes) / float64(*m.TotalBytes) * 100
@@ -225,7 +230,7 @@ func AlertKeys() []string {
 		{"storage_usage", []string{LevelRelevant, LevelCritical}},
 		{"raid_degraded", nil}, {"raid_failed", nil}, {"drive_health", nil},
 		{"swap_in_use", nil}, {"network_no_link", nil}, {"cpu_load", nil},
-		{"support_generic", nil},
+		{"support_generic", nil}, {"undervoltage", nil},
 	} {
 		for _, part := range []string{"cause", "impact", "next"} {
 			if r.levels == nil {

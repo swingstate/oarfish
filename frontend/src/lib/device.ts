@@ -31,7 +31,10 @@ export interface Device {
     adapter_status: string;
   };
   kernel: { release: string | null };
-  profile: { id: string; version: string; matched_by: string };
+  /** sensors: the board sensors the profile names (step HW1); missing before it. */
+  /** The installed board profile list (ADR 0026); missing before it. */
+  profile_list?: { number: number; skipped: number };
+  profile: { id: string; version: string; matched_by: string; sensors?: string[]; supply_required_milliamps?: number };
   support: {
     tier: string;
     reason: string;

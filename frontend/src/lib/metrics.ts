@@ -17,6 +17,22 @@ export interface Temperature {
   celsius: number | null;
 }
 
+/** One fan with a tachometer (step HW1). */
+export interface Fan {
+  id: string;
+  rpm: number | null;
+  percent: number | null;
+  /** From this temperature the kernel switches a fan on. */
+  starts_at_celsius: number | null;
+}
+
+/** What the board says about its supply (step HW1); null where it reports nothing. */
+export interface Power {
+  undervoltage: boolean | null;
+  supply_max_milliamps: number | null;
+  clock_battery_millivolts: number | null;
+}
+
 export interface Storage {
   mount_point: string;
   fs_type: string;
@@ -127,6 +143,9 @@ export interface Snapshot {
     swap_used_bytes: number | null;
   };
   temperatures: Temperature[];
+  /** Step HW1, missing before it. */
+  fans?: Fan[];
+  power?: Power;
   storage: Storage[];
   disk_io?: DiskIO | null;
   network: NetworkInterface[];
@@ -202,6 +221,19 @@ const isStrList = (v: unknown): v is string[] => Array.isArray(v) && v.every(isS
 
 function isLoad(v: unknown): v is Load {
   return isObject(v) && isNum(v.one) && isNum(v.five) && isNum(v.fifteen);
+}
+
+function isFan(v: unknown): boolean {
+  return isObject(v) && typeof v.id === 'string' && isNumOrNull(v.rpm) && isNumOrNull(v.percent) && isNumOrNull(v.starts_at_celsius);
+}
+
+function isPower(v: unknown): boolean {
+  return (
+    isObject(v) &&
+    (v.undervoltage === null || typeof v.undervoltage === 'boolean') &&
+    isNumOrNull(v.supply_max_milliamps) &&
+    isNumOrNull(v.clock_battery_millivolts)
+  );
 }
 
 function isTemperature(v: unknown): v is Temperature {
@@ -319,6 +351,8 @@ export function isSnapshot(v: unknown): v is Snapshot {
   return (
     Array.isArray(v.temperatures) &&
     v.temperatures.every(isTemperature) &&
+    (v.fans === undefined || (Array.isArray(v.fans) && v.fans.every(isFan))) &&
+    (v.power === undefined || isPower(v.power)) &&
     Array.isArray(v.storage) &&
     v.storage.every(isStorage) &&
     Array.isArray(v.network) &&

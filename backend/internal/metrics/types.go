@@ -28,6 +28,9 @@ type Snapshot struct {
 	Mounts []OtherMount `json:"mounts"`
 	// Arrays are the software mirrors and other arrays of the kernel (ST2).
 	Arrays []Array `json:"arrays"`
+	// Fans and Power are the board readings (step HW1).
+	Fans  []Fan `json:"fans"`
+	Power Power `json:"power"`
 	// DiskIO is the traffic of the whole drives; null when it cannot be read.
 	DiskIO *DiskIO `json:"disk_io"`
 }

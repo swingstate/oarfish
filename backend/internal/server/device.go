@@ -27,10 +27,18 @@ type deviceResponse struct {
 	OS            deviceOS           `json:"os"`
 	Kernel        deviceKernel       `json:"kernel"`
 	Profile       deviceProfile      `json:"profile"`
+	ProfileList   deviceProfileList  `json:"profile_list"`
 	Support       deviceSupport      `json:"support"`
 	Capabilities  []deviceCapability `json:"capabilities"`
 	Sensors       deviceSensors      `json:"sensors"`
 	BootMedium    deviceBootMedium   `json:"boot_medium"`
+}
+
+// deviceProfileList is the installed board profile list (ADR 0026); number 0:
+// only the built-in profiles.
+type deviceProfileList struct {
+	Number  int `json:"number"`
+	Skipped int `json:"skipped"`
 }
 
 type deviceHardware struct {
@@ -64,6 +72,10 @@ type deviceProfile struct {
 	ID        string `json:"id"`
 	Version   string `json:"version"`
 	MatchedBy string `json:"matched_by"`
+	// Sensors are the board sensors the profile names.
+	Sensors []string `json:"sensors"`
+	// SupplyRequiredMilliamps is 0 when the profile does not say.
+	SupplyRequiredMilliamps int `json:"supply_required_milliamps"`
 }
 
 type deviceSupport struct {
@@ -113,8 +125,10 @@ func buildDeviceResponse(src DeviceSource) deviceResponse {
 			Adapter:       r.OS.Adapter,
 			AdapterStatus: r.OS.AdapterStatus,
 		},
-		Kernel:  deviceKernel{Release: nullable(r.OS.Kernel)},
-		Profile: deviceProfile{ID: r.Profile.ID, Version: r.Profile.Version, MatchedBy: r.Profile.MatchedBy},
+		Kernel: deviceKernel{Release: nullable(r.OS.Kernel)},
+		Profile: deviceProfile{ID: r.Profile.ID, Version: r.Profile.Version, MatchedBy: r.Profile.MatchedBy, Sensors: nonNil(r.Profile.Sensors),
+			SupplyRequiredMilliamps: r.Profile.SupplyRequiredMilliamps},
+		ProfileList: deviceProfileList{Number: r.ProfileList, Skipped: r.ProfilesSkipped},
 		Support: deviceSupport{
 			Tier:                r.Support.Tier,
 			Reason:              r.Support.Reason,

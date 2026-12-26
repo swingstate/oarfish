@@ -283,9 +283,9 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `MenuList` | The open list of a menu of the page Dateien: one level, arrow keys, Escape and a press outside close it. | `label`, `entries`, `at`, `onclose` | See [Files page](#files-page-adr-0017-f2-f3-and-a4). |
 | `TextEditor` | Editing a text file of at most 1 MiB in a plain text field; saving names the size and time of the opened file and keeps line endings. Closing with changes is asked a second time. | `root`, `path`, `name`, `size`, `mtime`, `onclose` | See [Files page](#files-page-adr-0017-f2-f3-and-a4). |
 | `UserChoice` | The choice of a user of the hardware (ORB-ONB-007, ADR 0021): one that exists or a new one, on the first start and on the page Konto. The names are read after a click, in the administration mode. After a choice the own folder becomes the start folder, unless one was chosen before | `onlinked` | See [First start](#access-states-gate-g51) |
-| `HardwareUserCard` | Konto: the linked user with "Ordner öffnen" and "Verknüpfung lösen" (with a second question), or `UserChoice`. Not shown while the root side lacks the operations | none | ADR 0021, section 6 |
+| `HardwareUserCard` | Konto: the linked user with "Verknüpfung lösen" (with a second question) and the own folder with "Ordner öffnen", or `UserChoice`; below them the start folder of the file manager (the page's row, only while Files is on). Not shown while the root side lacks the operations; the start folder then has a card of its own | `wide`, `children` | ADR 0021, section 6 |
 | `SshKeysCard` | Konto: the SSH keys of the linked user (ORB-AUTH-006), read in the administration mode. Remove asks a second time, with a warning for the last key when password sign-in is off. The dialog takes a pasted key or a `.pub` file, refuses a private key before anything is sent, shows name and fingerprint, and asks for the password with a warning when the user can become root | `user` | ADR 0021, sections 4 and 5 |
-| `MfaCard` | Konto: the second factor of the sign-in (ORB-AUTH-004, ADR 0024): set up with a QR code, a link to open the app and the key as text; the recovery codes are shown once; switching off and new codes need the password and a code. | `onchange` | Off, password, scan, recovery codes, on. A wrong code is said above the form |
+| `MfaCard` | Konto: the row "Zwei-Faktor" of the card "Anmeldung", the second factor of the sign-in (ORB-AUTH-004, ADR 0024): set up with a QR code, a link to open the app and the key as text; the recovery codes are shown once; switching off and new codes need the password and a code. | `onchange` | Off, password, scan, recovery codes, on. A wrong code is said above the form |
 | `FilePane` | One pane of the page Dateien: choice of the place, path line, entries as a list or tiles, marks. | `pane`, `active`, `hidden`, `shares`, `match`, `selecting`, `view`, `detail`, `onactive`, `onview`, `onplace`, `oninfo`, `oncontext`; `selection()`, `marks()`, `where()`, `goTo()`, `reload()` | See [Files page](#files-page-adr-0017-f2-f3-and-a4). A listing is one tab stop with arrow keys. |
 | `ConfirmDialog` | One confirmation of an action that changes something (specification 7.1), in a `Dialog`: target, effect, permission and what comes after, then "Abbrechen" and the confirm button. Used by restart and shutdown. | `id`, `open`, `title`, `target`, `effect`, `permission`, `fallback`, `confirmLabel`, `busyLabel`, `danger`, `busy`, `error`, `onconfirm`, `onclose`, `returnFocus`, `children` | While `busy` both buttons are disabled. `danger` frames the confirm button. An error is an alert. |
 | `AlertItem` | One alert: level icon, short title (if the rule has one), then cause, impact and next step in columns. | `alert` | Columns stack on a narrow card. The level is told by icon shape, heading text and colour. |
@@ -296,6 +296,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `Switch` | One setting that is on or off (the update notice). | `checked`, `label`, `disabled`, `onchange`, `testid` | A native checkbox with `role="switch"`, its visible label, and the word "Ein" or "Aus" beside the track. It shows the stored value until the new one has arrived. |
 | `StepList` | The steps of a running task (the update). | `label`, `steps` (`id`, `text`), `current` | An ordered list; the current step has `aria-current="step"`; the state of each step is a word. No spinner and no estimate. |
 | `KeyValueList` | Label and value pairs as a definition list; with `lined`, one line between rows; with `aligned`, the values start at one left edge. | `items` (`label`, `value`, `note`, `mono`, `placeholder`, `title`, `testid`, `badge`, `truncate`, `link`), `lined`, `aligned` | Never collapses (see [Layout rules](#layout-rules-and-breakpoints)). `null` shows a neutral placeholder. `truncate` cuts to one line with the full text in `title`. |
+| `BoardProfiles` | the installed board profile list on the page Hardware, with download and upload (ADR 0026) |
 | `DiagnosisCard` | The closed card "Diagnose" on the page Hardware: the capability checks and what the host inventory found (`GET /api/v1/host`), in framed parts with a tinted head (Prüfungen, Netzwerk und System, Software, a table of the open ports). Its head says how many checks are ok and how many ports are open. Read only. | `capabilities`, `matchedBy` | The inventory loads on its own: `role="status"` while it reads, `role="alert"` with "Angaben zum Host neu laden" when the read fails; a kind that could not be read says "Nicht lesbar", never "Keine gefunden". See [Diagnosis card](#diagnosis-card-on-the-hardware-page). |
 | `ConnectionIndicator` | A small pill at the top right of Dashboard. | `state` | `live`, `connecting`, `reconnecting`, `stale`, `paused`, each with its own text. Not a live region. |
 | `CopyButton` | A small button beside an address that copies it (page Netzwerk, D-C132). | `value`, `testid` | Says "Kopiert" after a copy; when the browser refuses, it stays "Kopieren". Named "<value> kopieren". |
@@ -379,7 +380,7 @@ The app shows nothing of the dashboard until `GET /api/v1/session` has answered 
 | Rate limited | "Zu viele Versuche. Warten Sie 8 Sekunden …" ("eine Sekunde" for one, minutes from two minutes on). | "shows the wait time when rate limited" |
 | Session ended | Back on Anmelden with "Die Sitzung ist beendet. Melden Sie sich erneut an." after any 401, after the stream's last `session` event, or when a refused stream finds the session gone. The stream is closed and not reopened. | "returns to the login page with "session ended" on a 401, without a reconnect loop", "returns to the login page when the server ends the stream with the session event", "asks for the session before reconnecting a refused stream, and stops when it is gone" |
 | Signed out | Back on Anmelden with "Sie sind abgemeldet."; the stream is closed. | "has a user menu with the account page and Abmelden, and logs out" |
-| Account | Konto: "Angemeldet als …", the session lifetimes, the form current / new / repeat. Errors as above; success: "Das Passwort ist geändert. Alle anderen Sitzungen sind beendet." | "changes the password on the account page" |
+| Account | Konto, in this order, two equally high cards per row on a wide window: the name; "Anmeldung" (password, second factor, administration mode) beside "Angemeldete Browser"; the local user with the start folder beside the SSH keys; "Letzte Aktivität" with five entries and "Alle anzeigen". "Passwort ändern" opens a dialog with the form current / new / repeat. Errors as above; success: "Das Passwort ist geändert. Alle anderen Sitzungen sind beendet." | "changes the password on the account page" |
 | No secret in the browser | The CSRF token is in a module variable; neither it nor a password is in `localStorage`, `sessionStorage`, `document.cookie`, the address, the title or the page. | "signs in, keeps the token out of browser storage and the address, and sends no CSRF-free change", `session.test.ts` "reads the session state and keeps the CSRF token in memory only" |
 
 Where stale values could read as a current claim (checked for the wording fix; only wording and marking were changed):
@@ -1535,6 +1536,27 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `hardwareHeading` | Hardware | Hardware |
 | `fieldModel` | Modell | Model |
 | `boardHeading` | Board und Betriebssystem | Board and operating system |
+| `coolingHeading` | Temperaturen und Lüfter | Temperatures and fan |
+| `powerSupplyHeading` | Strom und Uhr | Power and clock |
+| `sensorRp1` | RP1-Chip | RP1 chip |
+| `sensorNvme` | NVMe {n} | NVMe {n} |
+| `fanLabel` | Lüfter | Fan |
+| `fanStopped` | Steht | Stopped |
+| `fanRpm` | {rpm} U/min | {rpm} rpm |
+| `fanStartsAt` | schaltet bei {temperature} ein | switches on at {temperature} |
+| `psuLabel` | Netzteil | Power supply |
+| `psuAmps` | {amps} A erkannt | {amps} A detected |
+| `psuWeak` | Für volle Leistung sind {amps} A nötig | Full power needs {amps} A |
+| `undervoltageLabel` | Unterspannung | Undervoltage |
+| `undervoltageYes` | Erkannt | Detected |
+| `undervoltageNo` | Keine | None |
+| `clockBatteryLabel` | Uhr-Batterie | Clock battery |
+| `clockBatteryNone` | Nicht angeschlossen | Not connected |
+| `boardsBuiltIn` | Boardprofile: eingebaut | Board profiles: built in |
+| `boardsInstalled` | Boardprofile: Liste {n} | Board profiles: list {n} |
+| `boardsCheck` | Neue suchen | Check for new |
+| `boardsUpload` | Dateien hochladen | Upload files |
+| `boardsSkipped` | {n} Profile brauchen ein neueres Oarfish. | {n} profiles need a newer Oarfish. |
 | `loadNowHeading` | Auslastung jetzt | Load now |
 | `ofTotal` | von {total} | of {total} |
 | `fieldVendor` | Hersteller | Vendor |
@@ -1627,7 +1649,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `accSave` | Speichern | Save |
 | `accCancel` | Abbrechen | Cancel |
 | `accSaveFailed` | Das wurde nicht gespeichert. Versuchen Sie es erneut. | That was not saved. Try again. |
-| `accSecurity` | Sicherheit | Security |
+| `accSignIn` | Anmeldung | Sign-in |
+| `accTwoFactor` | Zwei-Faktor | Two-factor |
+| `accActivityMore` | Alle anzeigen | Show all |
+| `accActivityLess` | Weniger anzeigen | Show fewer |
 | `accPassword` | Passwort | Password |
 | `accAdmin` | Admin-Modus | Admin mode |
 | `accAdminOn` | an, noch {min} Min. | on, {min} min left |
@@ -1683,8 +1708,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `huCreate` | Anlegen | Create |
 | `huWorking` | Einen Moment … | One moment … |
 | `huLinked` | Verknüpft mit {name}. | Linked with {name}. |
-| `huExisting` | Eigener Ordner: /home/{name} | Own folder: /home/{name} |
-| `huMade` | Von Oarfish angelegt. Eigener Ordner: /home/{name} | Created by Oarfish. Own folder: /home/{name} |
+| `huMadeShort` | von Oarfish angelegt | made by Oarfish |
 | `huOpenFolder` | Ordner öffnen | Open folder |
 | `huUnlink` | Verknüpfung lösen | Remove link |
 | `huUnlinkYes` | Lösen | Remove |
@@ -1765,7 +1789,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `errorRequired` | Dieses Feld ist leer. | This field is empty. |
 | `mfaTitle` | Zwei-Faktor-Anmeldung | Two-factor sign-in |
 | `mfaOff` | Aus. Zum Anmelden genügt das Passwort. | Off. The password is enough to sign in. |
-| `mfaOn` | An. Wiederherstellungscodes übrig: {count} | On. Recovery codes left: {count} |
+| `mfaOn` | An · {count} Codes übrig | On. Recovery codes left: {count} |
 | `mfaSetup` | Einrichten | Set up |
 | `mfaContinue` | Weiter | Continue |
 | `mfaEnable` | Einschalten | Switch on |

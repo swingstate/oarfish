@@ -165,6 +165,7 @@ A small rule engine (ORB-DASH-005) with three levels: `critical`, `relevant`, `i
 | `network_no_link` | relevant | interfaces exist, but none has `operstate` `up` | none |
 | `cpu_load` | relevant | one-minute load > number of logical cores | `load`, `cores` |
 | `support_generic` | informational | support tier is Generic (Generic Mode) | none |
+| `undervoltage` | critical | the voltage monitor of the board (`rpi_volt`) raises its alarm (step HW1) | none |
 
 Translation keys: `alert.<rule>.<level>.<cause|impact|next>` for the three rules with two wordings (temperature, memory, storage), `alert.<rule>.<cause|impact|next>` for the others. A value that is unknown (a sensor that cannot be read, no memory data) raises no alert. A system that lists no network interface at all is not alerted either: that is far more often an unreadable sysfs than a missing network. Swap that is occupied is not swap that is active: pages the kernel parks there stay without any swap activity (1.5 MiB of 415 MiB were found on the real device). The swap rule therefore looks at the share of the swap total, a swap total that is unknown or 0 raises no alert, and the texts say "belegt" / "occupied", not that the system is swapping. The support tier "Compatible" raises no alert (D-C44); it is shown in the Dashboard header and on the Device page. Only Generic Mode has an informational alert.
 
@@ -269,3 +270,7 @@ grep VmRSS /proc/$pid/status
 ```
 
 Expected with no browser: no CPU time beyond the process's baseline and the same RSS as without G5 (about 9 MB in the G4 reading). With a visible tab: a small, steady share of one core. Record device, revision, OS, kernel, commit and method with the numbers (spec 12.4).
+
+## Fans and power (step HW1)
+
+The snapshot also carries `fans` and `power`, read from files only, and each value is `null` where the hardware reports nothing: fan speed and drive signal from `hwmon` (`fan1_input`, `pwm1`), the lowest `active` trip point of the thermal zones, the undervoltage alarm of the `rpi_volt` monitor, the current the power supply offered (`/proc/device-tree/chosen/power/max_current`) and the voltage of the clock's battery (`rtc0/battery_voltage`). Temperature sensors of an NVMe drive carry the drive's name (`nvme0`). The page Hardware shows "no undervoltage" only where the board profile binds the sensor `undervoltage`. Oarfish only reads: the fan stays under the control of the system.

@@ -160,6 +160,10 @@ The app list (`release/apps/apps.json`, [ADR 0023](adr/0023-app-list-and-own-con
 
 A list that ships only with a release needs no signature of its own: its copy `floor.json` is part of the worker, and the owner signs the component set that contains it.
 
+### The board profile list
+
+The board list (`release/boards/boards.json`, [ADR 0026](adr/0026-board-profile-lists.md)) is signed by the same key. For a new list: change the profiles, raise `list_number`, run `scripts/sign-board-list.sh /Volumes/keys/apps-1.key` and commit `release/boards/boards.json.sig`.
+
 ## One-time setup: signing key (maintainer, local machine)
 
 This is how the key of the alpha releases was made (ADR 0005). Since TR1a nothing embeds it and it never enters a key list (ADR 0013 R10); the new release key of TR1d is made the same way and is named in the key list.
