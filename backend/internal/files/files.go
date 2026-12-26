@@ -181,9 +181,10 @@ type Entry struct {
 	Kind  string `json:"kind"` // file, directory, link or other
 	Size  int64  `json:"size"` // of a file, else 0
 	MTime int64  `json:"mtime"`
-	// Used: a container uses it, so it is not deleted, renamed or moved. The
-	// broker says so, never the worker.
-	Used bool `json:"used,omitempty"`
+	// Used: containers use it, so it is not deleted, renamed or moved. It names
+	// the apps, possibly none, and is absent for any other entry. The broker says
+	// so, never the worker.
+	Used *[]string `json:"used,omitempty"`
 }
 
 // Listing is one page of a directory. Total counts the entries that can be
@@ -219,7 +220,12 @@ func (s *Service) List(ctx context.Context, q Request, cid string) (Listing, *Re
 		return Listing{}, refuse(brokerclient.CodeInternal)
 	}
 	for i := range l.Entries {
-		l.Entries[i].Used = st.used.All || slices.Contains(st.used.Names, l.Entries[i].Name)
+		l.Entries[i].Used = nil
+		for _, u := range st.used {
+			if u.Name == "" || u.Name == l.Entries[i].Name {
+				l.Entries[i].Used = &u.By
+			}
+		}
 	}
 	return l, nil
 }

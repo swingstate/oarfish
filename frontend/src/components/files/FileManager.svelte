@@ -2,7 +2,7 @@
   import { onDestroy, onMount, tick } from 'svelte';
   import { ensureAdmin } from '../../lib/admin.svelte';
   import { adminIsOpen } from '../../lib/adminState.svelte';
-  import { cancelChange, fetchChange, fetchListing, fetchText, filesErrorText, joinPath, noFilter, passes, prepareUpload, sendChange, sendUpload, shareAt, startDownload, type ChangeBody, type ChangeState, type FileEntry, type Place } from '../../lib/files.svelte';
+  import { cancelChange, fetchChange, fetchListing, fetchText, filesErrorText, joinPath, noFilter, passes, prepareUpload, sendChange, sendUpload, shareAt, startDownload, usedText, usersText, type ChangeBody, type ChangeState, type FileEntry, type Place } from '../../lib/files.svelte';
   import { fetchMounts, type Mounts } from '../../lib/fileStorage';
   import { formatBytes } from '../../lib/format';
   import { fmt, t } from '../../lib/i18n';
@@ -188,7 +188,7 @@
       return;
     }
     if (['rename', 'move', 'delete'].includes(kind) && here.entries.some((e) => e.used)) {
-      notice = t['filesErr.files_in_use'];
+      notice = here.entries.length === 1 ? usedText(here.entries[0]!) : t['filesErr.files_in_use'];
       return;
     }
     job = {
@@ -485,7 +485,7 @@
             item('pack', t.filesPack, () => begin('pack')),
             ...(file && /\.(zip|tar|tar\.gz|tgz)$/i.test(one.name) ? [item('unpack', t.filesUnpack, () => begin('unpack'))] : []),
             item('chmod', t.filesRights, () => begin('chmod')),
-            used ? { head: t.filesUsed } : item('delete', t.filesFnDelete, () => begin('delete'), { key: 'F8' }),
+            used ? { head: fmt('filesUsed', { apps: usersText(entries) }) } : item('delete', t.filesFnDelete, () => begin('delete'), { key: 'F8' }),
           ]
         : []),
     ];
@@ -670,7 +670,7 @@
       {#if mayChange}
         <button type="button" data-testid="bulk-copy" onclick={() => begin('copy')} disabled={busy}>{t.filesFnCopy}</button>
         {#if marks.some((e) => e.used)}
-          <span class="hint" data-testid="bulk-used">{t.filesUsed}</span>
+          <span class="hint" data-testid="bulk-used">{fmt('filesUsed', { apps: usersText(marks) })}</span>
         {:else}
           <button type="button" data-testid="bulk-move" onclick={() => begin('move')} disabled={busy}>{t.filesFnMove}</button>
           <button type="button" class="warn" data-testid="bulk-delete" onclick={() => begin('delete')} disabled={busy}>{t.filesFnDelete}</button>

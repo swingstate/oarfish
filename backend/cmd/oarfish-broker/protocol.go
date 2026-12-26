@@ -896,7 +896,7 @@ type answer struct {
 	// possibly none.
 	Roots *[]string `json:"roots,omitempty"`
 	// Set by an accepted files.list only, when containers use something there.
-	Used *usedHere `json:"used,omitempty"`
+	Used []usedEntry `json:"used,omitempty"`
 	// Set by a successful storage.drives and storage.health only.
 	Storage *storageList     `json:"storage,omitempty"`
 	Health  *[]storageHealth `json:"health,omitempty"`

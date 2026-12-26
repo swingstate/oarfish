@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/swingstate/oarfish/backend/internal/owncontainer"
 )
 
 const (
@@ -23,10 +25,11 @@ const (
 
 // usedFolder is one folder on the hardware that a container uses. Open: what is
 // in it belongs to the person (music, films, a folder they chose), so only the
-// folder itself has to stay.
+// folder itself has to stay. Apps are the names of those that use it.
 type usedFolder struct {
-	Path string `json:"path"`
-	Open bool   `json:"open,omitempty"`
+	Path string   `json:"path"`
+	Open bool     `json:"open,omitempty"`
+	Apps []string `json:"apps"`
 }
 
 // usedFolders is the record. Changing: containers are being changed, or were
@@ -89,7 +92,7 @@ func (h packageHost) noteFolders(ctx context.Context, rows []containerRow) {
 	}
 	folders := []usedFolder{}
 	if len(ids) > 0 {
-		args := []string{"inspect", "--type", "container", "--format", `{{range .Mounts}}{{if eq .Type "bind"}}{{println .Source}}{{end}}{{end}}`}
+		args := []string{"inspect", "--type", "container", "--format", `{{$name := .Name}}{{range .Mounts}}{{if eq .Type "bind"}}{{println $name .Source}}{{end}}{{end}}`}
 		out, code, err := h.run(ctx, podmanTool, append(args, ids...))
 		if err != nil || code != 0 || len(out) > maxContainerOutput {
 			h.foldersChanging()
@@ -102,36 +105,57 @@ func (h packageHost) noteFolders(ctx context.Context, rows []containerRow) {
 	}
 }
 
-// usedFoldersOf reads the sources of the mounts, one a line. Only what Files can
-// reach counts.
+// usedFoldersOf reads one mount a line: the name of the container, which has no
+// space, and the source. Only what Files can reach counts.
 func usedFoldersOf(out string) []usedFolder {
 	folders := []usedFolder{}
 	add := func(f usedFolder) {
 		if i := slices.IndexFunc(folders, func(g usedFolder) bool { return g.Path == f.Path }); i >= 0 {
 			folders[i].Open = folders[i].Open && f.Open
+			if !slices.Contains(folders[i].Apps, f.Apps[0]) {
+				folders[i].Apps = append(folders[i].Apps, f.Apps[0])
+			}
 			return
 		}
 		folders = append(folders, f)
 	}
 	for line := range strings.Lines(out) {
-		p := strings.TrimSuffix(line, "\n")
+		name, p, _ := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
+		by := []string{appLabel(name)}
 		if !utf8.ValidString(p) || path.Clean(p) != p ||
 			!slices.ContainsFunc([]string{"/home/", "/media/", "/mnt/", "/srv/"}, func(r string) bool { return strings.HasPrefix(p, r) }) {
 			continue
 		}
 		app, sub, ok := appFolderParts(p)
 		if !ok {
-			add(usedFolder{Path: p, Open: true})
+			add(usedFolder{Path: p, Open: true, Apps: by})
 			continue
 		}
 		// The app's folder holds more than what is mounted: its password file
 		// and the copy of the version before.
-		add(usedFolder{Path: app})
+		add(usedFolder{Path: app, Apps: by})
 		if sub != "" {
-			add(usedFolder{Path: p, Open: isContentFolder(path.Base(app), sub)})
+			add(usedFolder{Path: p, Open: isContentFolder(path.Base(app), sub), Apps: by})
 		}
 	}
 	return folders
+}
+
+// appLabel is what a person knows a container by: the id of the app, also for
+// its second container, the name they gave an own one, else its own name.
+func appLabel(name string) string {
+	if own, ok := strings.CutPrefix(name, owncontainer.Prefix); ok {
+		return engineText(own, maxContainerName)
+	}
+	app, ours := strings.CutPrefix(name, "oarfish-")
+	if ours {
+		for id, t := range containerTemplates {
+			if t.part != nil && app == id+"-"+t.part.name {
+				return id
+			}
+		}
+	}
+	return engineText(app, maxContainerName)
 }
 
 // appFolderParts splits <base>/oarfish-apps/<app>/<sub> into the app's folder

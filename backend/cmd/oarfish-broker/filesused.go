@@ -19,12 +19,16 @@ const (
 	maxUsedFolders  = 256 << 10
 	// maxUsedNames: the bytes of the names in one answer, which has 8 KiB.
 	maxUsedNames = 4 << 10
+	// maxUsedBy: the page names three apps at most, and says that there are more.
+	maxUsedBy = 4
 )
 
-// usedFolder: Open says that only the folder itself has to stay.
+// usedFolder: Open says that only the folder itself has to stay, Apps who uses
+// it.
 type usedFolder struct {
-	Path string `json:"path"`
-	Open bool   `json:"open"`
+	Path string   `json:"path"`
+	Open bool     `json:"open"`
+	Apps []string `json:"apps"`
 }
 
 // usedFolders is the record. While Changing is set, or without a record, every
@@ -34,11 +38,12 @@ type usedFolders struct {
 	Folders  []usedFolder `json:"folders"`
 }
 
-// usedHere is the member used of the answer to files.list: all of the folder's
-// entries, or those named.
-type usedHere struct {
-	All   bool     `json:"all"`
-	Names []string `json:"names"`
+// usedEntry is one element of the member used of the answer to files.list: an
+// entry of the folder, or with an empty name every entry, and the apps that use
+// it. No app: it is not known which.
+type usedEntry struct {
+	Name string   `json:"name"`
+	By   []string `json:"by"`
 }
 
 var reAnyAppFolder = regexp.MustCompile(`^(?:/srv|/mnt/[^/]+)/oarfish-apps(?:/|$)`)
@@ -86,22 +91,32 @@ func (b *broker) usedFoldersNow(req request) usedFolders {
 	return u
 }
 
-// holds reports whether p has to stay where it is: it is a used folder, a used
-// folder is below it, or it is in one whose content is the container's.
-func (u usedFolders) holds(p string) bool {
-	if u.Changing && reAnyAppFolder.MatchString(p) {
-		return true
-	}
+// holds reports whether p has to stay where it is, and for whom: it is a used
+// folder, a used folder is below it, or it is in one whose content is the
+// container's.
+func (u usedFolders) holds(p string) (bool, []string) {
+	held, by := u.Changing && reAnyAppFolder.MatchString(p), []string{}
 	nearest := usedFolder{Open: true}
+	note := func(f usedFolder) {
+		held = true
+		for _, a := range f.Apps {
+			if len(by) < maxUsedBy && len(a) <= maxNameBytes && !slices.Contains(by, a) {
+				by = append(by, a)
+			}
+		}
+	}
 	for _, f := range u.Folders {
 		if f.Path == p || strings.HasPrefix(f.Path, p+"/") {
-			return true
+			note(f)
 		}
 		if strings.HasPrefix(p, f.Path+"/") && len(f.Path) > len(nearest.Path) {
 			nearest = f
 		}
 	}
-	return !nearest.Open
+	if !nearest.Open {
+		note(nearest)
+	}
+	return held, by
 }
 
 // hostPath is a place of Files as the system names it. The worker follows no
@@ -118,32 +133,31 @@ func hostPath(root, rel string) string {
 }
 
 // here is what a listing of dir says; nil when nothing in it is used.
-func (u usedFolders) here(dir string) *usedHere {
+func (u usedFolders) here(dir string) []usedEntry {
 	// No entry can have this name: it stands for any other one.
-	if u.holds(dir + "/\x00") {
-		return &usedHere{All: true, Names: []string{}}
+	if held, by := u.holds(dir + "/\x00"); held {
+		return []usedEntry{{By: by}}
 	}
-	names, size := []string{}, 0
-	note := func(name string) {
-		if !slices.Contains(names, name) {
-			names = append(names, name)
-			size += len(name)
-		}
-	}
+	names := []string{}
 	for _, f := range u.Folders {
 		if rest, ok := strings.CutPrefix(f.Path, dir+"/"); ok {
 			name, _, _ := strings.Cut(rest, "/")
-			note(name)
+			names = append(names, name)
 		}
 	}
-	if u.Changing && !slices.Contains(names, "oarfish-apps") && reAnyAppFolder.MatchString(dir+"/oarfish-apps") {
-		note("oarfish-apps")
+	if u.Changing && reAnyAppFolder.MatchString(dir+"/oarfish-apps") {
+		names = append(names, "oarfish-apps")
 	}
-	switch {
-	case len(names) == 0:
-		return nil
-	case size > maxUsedNames:
-		return &usedHere{All: true, Names: []string{}}
+	slices.Sort(names)
+	var out []usedEntry
+	size := 0
+	for _, name := range slices.Compact(names) {
+		_, by := u.holds(dir + "/" + name)
+		out = append(out, usedEntry{Name: name, By: by})
+		size += len(name) + len(strings.Join(by, "")) + 32
 	}
-	return &usedHere{Names: names}
+	if size > maxUsedNames {
+		return []usedEntry{{By: []string{}}}
+	}
+	return out
 }

@@ -7,7 +7,7 @@ const day = 86400;
 const base = 1_797_000_000;
 const dir = (name: string, age = 1): FileEntry => ({ name, kind: 'directory', size: 0, mtime: base - age * day });
 const file = (name: string, size: number, age = 1): FileEntry => ({ name, kind: 'file', size, mtime: base - age * day });
-const used = (e: FileEntry): FileEntry => ({ ...e, used: true });
+const used = (e: FileEntry): FileEntry => ({ ...e, used: ['navidrome'] });
 
 interface Folder {
   entries: FileEntry[];

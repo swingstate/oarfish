@@ -1,8 +1,10 @@
 package brokerclient
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 )
 
@@ -66,11 +68,12 @@ type FilesRequest struct {
 	Hidden bool
 }
 
-// FilesUsed says which entries of a listed folder containers use, so that they
-// cannot be deleted, renamed or moved: all of them, or those named.
+// FilesUsed is an entry of a listed folder that containers use, so that it
+// cannot be deleted, renamed or moved; an empty name stands for every entry. By
+// names the apps, none when that is not known.
 type FilesUsed struct {
-	All   bool
-	Names []string
+	Name string   `json:"name"`
+	By   []string `json:"by"`
 }
 
 // FilesAnswer is the broker's answer. Roots is set by a successful files.roots,
@@ -78,7 +81,7 @@ type FilesUsed struct {
 type FilesAnswer struct {
 	Code        Code
 	Roots       []string
-	Used        FilesUsed
+	Used        []FilesUsed
 	RetryAfterS int
 }
 
@@ -157,9 +160,10 @@ func decodeFilesAnswer(raw []byte, op FilesOp) (FilesAnswer, bool) {
 		return FilesAnswer{}, false
 	}
 	if rawUsed, has := m["used"]; has {
-		u, ok := strictMembers(rawUsed, []string{"all", "names"})
-		if !ok || op != FilesList || a.Code != CodeAccepted ||
-			json.Unmarshal(u["all"], &a.Used.All) != nil || json.Unmarshal(u["names"], &a.Used.Names) != nil {
+		dec := json.NewDecoder(bytes.NewReader(rawUsed))
+		dec.DisallowUnknownFields()
+		if op != FilesList || a.Code != CodeAccepted || dec.Decode(&a.Used) != nil ||
+			slices.ContainsFunc(a.Used, func(u FilesUsed) bool { return u.By == nil }) {
 			return FilesAnswer{}, false
 		}
 	}

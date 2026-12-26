@@ -1,16 +1,16 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 )
 
-const usedRecord = `{"ids":[],"folders":[{"path":"/srv/oarfish-apps/navidrome"},{"path":"/srv/oarfish-apps/navidrome/data"},` +
-	`{"path":"/srv/oarfish-apps/navidrome/music","open":true},{"path":"/mnt/daten/Medien/Filme","open":true}]}`
+const usedRecord = `{"ids":[],"folders":[{"path":"/srv/oarfish-apps/navidrome","apps":["navidrome"]},{"path":"/srv/oarfish-apps/navidrome/data","apps":["navidrome"]},` +
+	`{"path":"/srv/oarfish-apps/navidrome/music","open":true,"apps":["navidrome","web"]},{"path":"/mnt/daten/Medien/Filme","open":true,"apps":["navidrome","web"]}]}`
 
 // usedRig has a managed Podman and the record of the worker, "" for none.
 func usedRig(t *testing.T, record string) *rig {
@@ -111,26 +111,27 @@ func TestTheRecordIsMadeWhenItIsMissing(t *testing.T) {
 func TestAListingSaysWhatIsUsed(t *testing.T) {
 	r := usedRig(t, usedRecord)
 	for _, c := range []struct {
-		root, path string
-		want       *usedHere
+		root, path, want string
 	}{
-		{"srv", "", &usedHere{Names: []string{"oarfish-apps"}}},
-		{"srv", "oarfish-apps", &usedHere{Names: []string{"navidrome"}}},
-		{"srv", "oarfish-apps/navidrome", &usedHere{All: true}},
-		{"srv", "oarfish-apps/navidrome/music", nil},
-		{"mnt", "daten", &usedHere{Names: []string{"Medien"}}},
-		{"home", "u", nil},
+		{"srv", "", "[{oarfish-apps [navidrome web]}]"},
+		{"srv", "oarfish-apps", "[{navidrome [navidrome web]}]"},
+		{"srv", "oarfish-apps/navidrome", "[{ [navidrome]}]"},
+		{"srv", "oarfish-apps/navidrome/music", "[]"},
+		{"mnt", "daten", "[{Medien [navidrome web]}]"},
+		{"home", "u", "[]"},
 	} {
-		a := r.ask(t, listLine(c.root, c.path))
-		if a.Code != codeAccepted || (a.Used == nil) != (c.want == nil) || c.want != nil && (a.Used.All != c.want.All || !slices.Equal(a.Used.Names, append([]string{}, c.want.Names...))) {
-			t.Errorf("%s/%s: %+v %+v", c.root, c.path, a, a.Used)
+		if a := r.ask(t, listLine(c.root, c.path)); a.Code != codeAccepted || fmt.Sprint(a.Used) != c.want {
+			t.Errorf("%s/%s: %+v %v", c.root, c.path, a, a.Used)
 		}
+	}
+	if u := (usedFolders{Changing: true}).here("/srv"); fmt.Sprint(u) != "[{oarfish-apps []}]" {
+		t.Errorf("changing: %v", u)
 	}
 	many := usedFolders{}
 	for i := range 60 {
-		many.Folders = append(many.Folders, usedFolder{Path: "/mnt/daten/" + strings.Repeat("x", 100) + string(rune('A'+i))})
+		many.Folders = append(many.Folders, usedFolder{Path: "/mnt/daten/" + strings.Repeat("x", 100) + string(rune('A'+i)), Apps: []string{"a"}})
 	}
-	if u := many.here("/mnt/daten"); u == nil || !u.All || len(u.Names) != 0 {
-		t.Errorf("too many names for an answer: %+v", u)
+	if u := many.here("/mnt/daten"); fmt.Sprint(u) != "[{ []}]" {
+		t.Errorf("too much for an answer: %v", u)
 	}
 }

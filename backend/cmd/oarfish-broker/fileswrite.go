@@ -143,7 +143,7 @@ func (b *broker) filesWriteOp(c Caller, req request) answer {
 	}
 	if takesAway(req.Op) {
 		used, dir := b.usedFoldersNow(req), hostPath(req.Root, req.Path)
-		if slices.ContainsFunc(req.Names, func(n string) bool { return used.holds(dir + "/" + n) }) {
+		if slices.ContainsFunc(req.Names, func(n string) bool { held, _ := used.holds(dir + "/" + n); return held }) {
 			return refuse(codeFilesInUse)
 		}
 	}

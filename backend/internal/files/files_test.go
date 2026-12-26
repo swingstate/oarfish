@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -71,16 +72,25 @@ func TestList(t *testing.T) {
 // What containers use comes from the broker; a worker cannot say it.
 func TestListingNamesWhatIsUsed(t *testing.T) {
 	b, s := newBroker(t, func(_ filestest.Call, c *filestest.Conn) {
-		c.List(`{"name":"a","kind":"directory","size":0,"mtime":5}`+"\n"+`{"name":"b","kind":"directory","size":0,"mtime":5,"used":true}`+"\n", map[string]any{"total": 2})
+		c.List(`{"name":"a","kind":"directory","size":0,"mtime":5}`+"\n"+`{"name":"b","kind":"directory","size":0,"mtime":5,"used":["x"]}`+"\n", map[string]any{"total": 2})
 	})
-	for _, c := range []struct {
-		used brokerclient.FilesUsed
-		a, b bool
-	}{{brokerclient.FilesUsed{}, false, false}, {brokerclient.FilesUsed{Names: []string{"a"}}, true, false}, {brokerclient.FilesUsed{All: true}, true, true}} {
-		b.Used = c.used
+	web := []string{"web"}
+	for want, used := range map[string][]brokerclient.FilesUsed{
+		"- -": nil, "[web] -": {{Name: "a", By: web}}, "[web] [web]": {{By: web}}, "- []": {{Name: "b", By: []string{}}},
+	} {
+		b.Used = used
 		l, ref := s.List(ctx, files.Request{Root: "srv"}, cid)
-		if ref != nil || len(l.Entries) != 2 || l.Entries[0].Used != c.a || l.Entries[1].Used != c.b {
-			t.Errorf("%+v: %+v %+v", c.used, l, ref)
+		if ref != nil || len(l.Entries) != 2 {
+			t.Fatalf("%+v %+v", l, ref)
+		}
+		got := []string{"-", "-"}
+		for i, e := range l.Entries {
+			if e.Used != nil {
+				got[i] = fmt.Sprint(*e.Used)
+			}
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%v: %v", used, got)
 		}
 	}
 }

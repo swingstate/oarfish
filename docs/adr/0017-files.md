@@ -899,7 +899,7 @@ Class C: every operation against a plugin that is not installed, not active or w
 
 ## Amendment A5: what a container uses stays where it is (owner request of 2026-12-26)
 
-**Status:** accepted when the pull request is merged. Component catalogue unchanged (30); broker and worker change, so it needs a new component set.
+**Status:** accepted when the pull request is merged. No operation is new, so the catalogue stays; broker and worker change, so it needs a new component set.
 
 The folders of the apps belong to the user of the engine and Files works with the rights of the owner of a folder. In the administration mode it could therefore delete, rename or move the data of an installed app.
 
@@ -907,7 +907,7 @@ The folders of the apps belong to the user of the engine and Files works with th
 - **The person's own content stays theirs.** In a folder the app list calls `content` (music, films, audiobooks) and in a folder a person chose for an own container, the entries can still be deleted, renamed and moved; only the folder itself is held. The app's own folder with its password file and the copy before an update is held with all it contains.
 - **Where it is decided.** In the broker, from `apps/folders.json` in its state folder. The worker of the containers writes that file from the mounts the engine reports: after each deploy, update and removal, and with a list when the containers are others than those recorded. A list with the same containers asks the engine nothing more.
 - **When it is not known.** During a change, after a power cut in one, and with a file that cannot be read, everything below `oarfish-apps` counts as used. Without the file, as after the update that brings this, a change first has the containers listed once. Without a managed Podman nothing is held.
-- **The page** gets `used` with the entries of a listing, from the broker and never from the worker of Files. It offers none of the three functions for them and says that an app uses the entry. The keys give the same sentence. The refusal of the broker is the one that counts.
+- **The page** gets `used` with the entries of a listing, from the broker and never from the worker of Files. It offers none of the three functions for them and names the apps that use the entry; above three it says "mehreren Apps", and "einer App" when it is not known which. The keys give the same sentence. The refusal of the broker is the one that counts.
 - **The way to delete the data of an app** is the page Apps ([ADR 0019](0019-containers-plugin.md) A20). The folder of an app that was removed without its data can be deleted in Files.
 
 Not covered: containers of Docker, whose class writes no file; more than 64 containers; and the functions that change content without taking the folder away (editing, uploading, unpacking and rights), which stay possible in the administration mode.

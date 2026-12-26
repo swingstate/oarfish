@@ -31,7 +31,7 @@ type Broker struct {
 	Answer     func(Call) brokerclient.FilesAnswer
 	Worker     func(Call, *Conn)
 	// Used is what the answer to a listing says of the containers.
-	Used brokerclient.FilesUsed
+	Used []brokerclient.FilesUsed
 
 	mu      sync.Mutex
 	calls   []Call

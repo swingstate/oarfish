@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import Files from './Files.svelte';
 import { filesReply, filesResponse } from '../lib/files.fixtures';
-import { forgetFiles } from '../lib/files.svelte';
+import { forgetFiles, usedText, usersText } from '../lib/files.svelte';
 import { adoptAdmin, clearAdmin } from '../lib/adminState.svelte';
 import { de, fmt, t } from '../lib/i18n';
 import { setLang } from '../lib/lang.svelte';
@@ -81,21 +81,29 @@ describe('files page, writing', () => {
     const menu = await screen.findByRole('menu');
     for (const id of ['rename', 'move', 'delete']) expect(within(menu).queryByTestId(`menu-${id}`)).toBeNull();
     expect(within(menu).getByTestId('menu-copy')).toBeTruthy();
-    expect(menu.textContent).toContain(de.filesUsed);
+    expect(menu.textContent).toContain('Wird von Navidrome benutzt');
     await fireEvent.keyDown(menu, { key: 'Escape' });
     for (const key of ['F2', 'F8']) {
       await fireEvent.keyDown(await row(1, 'navidrome'), { key });
-      expect(screen.getByTestId('files-notice').textContent).toBe(de['filesErr.files_in_use']);
+      expect(screen.getByTestId('files-notice').textContent).toBe('Dieser Ordner wird von Navidrome benutzt. Er lässt sich deshalb nicht löschen, umbenennen oder verschieben.');
       expect(screen.queryByTestId('files-go')).toBeNull();
     }
     await fireEvent.click(screen.getByTestId('select-visible'));
-    expect(screen.getByTestId('bulk-used').textContent).toBe(de.filesUsed);
+    expect(screen.getByTestId('bulk-used').textContent).toBe('Wird von Navidrome benutzt');
     expect(screen.queryByTestId('bulk-delete')).toBeNull();
     // The folder of an app that is gone can be deleted.
     await fireEvent.click(screen.getByTestId('bulk-clear'));
     await fireEvent.contextMenu(await row(1, 'jellyfin'));
     expect(within(await screen.findByRole('menu')).getByTestId('menu-delete')).toBeTruthy();
     expect(calls.some((c) => c.path === '/api/v1/files/change')).toBe(false);
+  });
+
+  it('names the apps that use an entry', () => {
+    const entry = (used: string[]) => ({ name: 'x', kind: 'directory' as const, size: 0, mtime: 0, used });
+    expect(usersText([entry([])])).toBe('einer App');
+    expect(usersText([entry(['pihole']), entry(['pihole', 'kino'])])).toBe('Pi-hole und kino');
+    expect(usersText([entry(['a', 'b', 'c', 'd'])])).toBe('mehreren Apps');
+    expect(usedText({ ...entry(['navidrome']), kind: 'file' })).toMatch(/^Diese Datei wird von Navidrome benutzt\./);
   });
 
   it('copies the marked entries to the other pane after a count, with the numbers of the count', async () => {

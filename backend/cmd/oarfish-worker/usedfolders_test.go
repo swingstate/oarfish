@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -9,17 +10,21 @@ import (
 
 func TestUsedFoldersOfTheMounts(t *testing.T) {
 	got := usedFoldersOf(strings.Join([]string{
-		"/srv/oarfish-apps/navidrome/data", "/srv/oarfish-apps/navidrome/music",
-		"/mnt/daten/oarfish-apps/own-web/data", "/mnt/daten/Meine Filme", "/mnt/daten/Meine Filme",
-		"/srv/oarfish-apps/unknown/x", "/run/lock", "/srv/../etc", "/srv", "",
+		"oarfish-navidrome /srv/oarfish-apps/navidrome/data", "oarfish-navidrome /srv/oarfish-apps/navidrome/music",
+		"oarfish-own-web /mnt/daten/oarfish-apps/own-web/data", "oarfish-own-web /mnt/daten/Meine Filme", "kino /mnt/daten/Meine Filme",
+		"oarfish-safebucket-store /srv/oarfish-apps/safebucket/store", "x /run/lock", "x /srv/../etc", "x /srv", "x", "",
 	}, "\n") + "\n")
-	want := []usedFolder{
-		{Path: "/srv/oarfish-apps/navidrome"}, {Path: "/srv/oarfish-apps/navidrome/data"}, {Path: "/srv/oarfish-apps/navidrome/music", Open: true},
-		{Path: "/mnt/daten/oarfish-apps/own-web"}, {Path: "/mnt/daten/oarfish-apps/own-web/data"}, {Path: "/mnt/daten/Meine Filme", Open: true},
-		{Path: "/srv/oarfish-apps/unknown"}, {Path: "/srv/oarfish-apps/unknown/x"},
+	want := []string{
+		"/srv/oarfish-apps/navidrome false [navidrome]", "/srv/oarfish-apps/navidrome/data false [navidrome]", "/srv/oarfish-apps/navidrome/music true [navidrome]",
+		"/mnt/daten/oarfish-apps/own-web false [web]", "/mnt/daten/oarfish-apps/own-web/data false [web]", "/mnt/daten/Meine Filme true [web kino]",
+		"/srv/oarfish-apps/safebucket false [safebucket]", "/srv/oarfish-apps/safebucket/store false [safebucket]",
 	}
-	if !slices.Equal(got, want) {
-		t.Errorf("%+v", got)
+	var lines []string
+	for _, f := range got {
+		lines = append(lines, fmt.Sprint(f.Path, " ", f.Open, " ", f.Apps))
+	}
+	if !slices.Equal(lines, want) {
+		t.Errorf("%q", lines)
 	}
 }
 
@@ -36,7 +41,7 @@ func TestUsedFoldersFollowTheContainers(t *testing.T) {
 		if fails {
 			return nil, 125, nil
 		}
-		return []byte("/srv/oarfish-apps/jellyfin/config\n"), 0, nil
+		return []byte("oarfish-jellyfin /srv/oarfish-apps/jellyfin/config\n"), 0, nil
 	}}
 	a, b := containerRow{ID: strings.Repeat("a", 64)}, containerRow{ID: strings.Repeat("b", 64), PartID: strings.Repeat("c", 64)}
 	h.noteFolders(ctx, []containerRow{a, b})
@@ -86,7 +91,7 @@ func TestRemovingAnAppFreesItsFolder(t *testing.T) {
 			case args[0] == "ps":
 				return []byte(`[{"Id":"` + id + `","Names":["oarfish-uptime-kuma"],"Image":"x","State":"running","Labels":{"oarfish.template":"uptime-kuma"}}]`), 0, nil
 			case args[0] == "inspect":
-				return []byte("/srv/oarfish-apps/uptime-kuma/data\n"), 0, nil
+				return []byte("oarfish-uptime-kuma /srv/oarfish-apps/uptime-kuma/data\n"), 0, nil
 			case args[0] == "rm":
 				if u, ok := f.h.readUsedFolders(); !ok || !u.Changing {
 					t.Error("not marked before the change")

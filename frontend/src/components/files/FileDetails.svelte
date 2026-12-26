@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fileIcon, fileType, footText, placeText, rootLabel, timeText, type FileEntry, type Place } from '../../lib/files.svelte';
+  import { fileIcon, fileType, footText, placeText, rootLabel, timeText, usedText, type FileEntry, type Place } from '../../lib/files.svelte';
   import { formatBytes } from '../../lib/format';
   import { fmt, msg, t } from '../../lib/i18n';
   import type { MenuEntry } from '../../lib/menu';
@@ -69,7 +69,7 @@
     {#if place.root !== null}<div><dt>{t.filesPath}</dt><dd>{placeText(place.root, place.path)}</dd></div>{/if}
     {#if share}<div><dt>{t.sharesHost}</dt><dd>{share.host}</dd></div>{/if}
   </dl>
-  {#if entry?.used}<p class="used" data-testid="files-used">{t['filesErr.files_in_use']}</p>{/if}
+  {#if entry?.used}<p class="used" data-testid="files-used">{usedText(entry)}</p>{/if}
 
   {#if actions.length > 0}
     <h3>{t.filesActions}</h3>
