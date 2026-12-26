@@ -149,8 +149,6 @@ Breakpoints (media queries cannot read custom properties): the shell changes fro
 | `--color-warning-bg` | `#fff5ea` | `#3d2f12` |
 | `--color-warning-fg` | `#7e4f02` | `#fbbf24` |
 | `--color-warning-border` | `#9c640d` | `#fbbf24` |
-| `--color-qr-ink` | `#000000` | `#000000` |
-| `--color-qr-paper` | `#ffffff` | `#ffffff` |
 | `--color-critical-bg` | `#fef4f3` | `#411d29` |
 | `--color-critical-fg` | `#9e2d28` | `#fd8798` |
 | `--color-critical-border` | `#c8443c` | `#fb7185` |
