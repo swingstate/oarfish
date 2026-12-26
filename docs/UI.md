@@ -296,6 +296,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `Switch` | One setting that is on or off (the update notice). | `checked`, `label`, `disabled`, `onchange`, `testid` | A native checkbox with `role="switch"`, its visible label, and the word "Ein" or "Aus" beside the track. It shows the stored value until the new one has arrived. |
 | `StepList` | The steps of a running task (the update). | `label`, `steps` (`id`, `text`), `current` | An ordered list; the current step has `aria-current="step"`; the state of each step is a word. No spinner and no estimate. |
 | `KeyValueList` | Label and value pairs as a definition list; with `lined`, one line between rows; with `aligned`, the values start at one left edge. | `items` (`label`, `value`, `note`, `mono`, `placeholder`, `title`, `testid`, `badge`, `truncate`, `link`), `lined`, `aligned` | Never collapses (see [Layout rules](#layout-rules-and-breakpoints)). `null` shows a neutral placeholder. `truncate` cuts to one line with the full text in `title`. |
+| `BoardProfiles` | the installed board profile list on the page Hardware, with download and upload (ADR 0026) |
 | `DiagnosisCard` | The closed card "Diagnose" on the page Hardware: the capability checks and what the host inventory found (`GET /api/v1/host`), in framed parts with a tinted head (Prüfungen, Netzwerk und System, Software, a table of the open ports). Its head says how many checks are ok and how many ports are open. Read only. | `capabilities`, `matchedBy` | The inventory loads on its own: `role="status"` while it reads, `role="alert"` with "Angaben zum Host neu laden" when the read fails; a kind that could not be read says "Nicht lesbar", never "Keine gefunden". See [Diagnosis card](#diagnosis-card-on-the-hardware-page). |
 | `ConnectionIndicator` | A small pill at the top right of Dashboard. | `state` | `live`, `connecting`, `reconnecting`, `stale`, `paused`, each with its own text. Not a live region. |
 | `CopyButton` | A small button beside an address that copies it (page Netzwerk, D-C132). | `value`, `testid` | Says "Kopiert" after a copy; when the browser refuses, it stays "Kopieren". Named "<value> kopieren". |
@@ -526,7 +527,7 @@ Every power scenario of the development scenario mode renders in jsdom without a
 
 ### Administration mode (TR1b-1)
 
-Since TR1b-1 every action that changes something on the device needs the administration mode (ADR 0014 S3; the service actions, restart and shutdown, the Oarfish update and its second confirmation). `lib/adminState.svelte.ts` holds whether it is open and until when (from the session status and the answers of `/api/v1/admin`), `lib/admin.svelte.ts` opens and ends it and has the one rule of an action: `withAdmin(run, refused)` runs the action at once when the mode is open; otherwise `AdminDialog` asks for the password once and the action goes on; when the service says the mode ended on the way (`admin_required`), the dialog opens once more and the action is sent again. A cancelled dialog sends nothing. The page never sees a grant: the service keeps it in the memory of the session.
+Since TR1b-1 every action that changes something on the device needs the administration mode (ADR 0014 S3; the service actions, restart and shutdown, the Oarfish update and its second confirmation). `lib/adminState.svelte.ts` holds whether it is open and until when (from the session status and the answers of `/api/v1/admin`), `lib/admin.svelte.ts` opens and ends it and has the one rule of an action: `withAdmin(run, refused)` runs the action at once when the mode is open; otherwise `AdminDialog` asks for the password once and the action goes on. A dialog that already asks for a confirmation has the password inside it (`AdminField`), so no second dialog follows; when the service says the mode ended on the way (`admin_required`), the dialog opens once more and the action is sent again. A cancelled dialog sends nothing. The page never sees a grant: the service keeps it in the memory of the session.
 
 - **The header.** `AdminBar` in the header column, above the navigation, while the mode is open: "Admin · 12 Min." ("Admin-Modus an" when it was opened until sign-out) and the button "Beenden" (accessible name "Administrationsmodus beenden"). The counter follows the service's estimate and closes at its end; the broker's deadline is the one that counts.
 - **The dialog.** A native modal dialog (`showModal()`; the same rules as the dialog of restart and shutdown: the focus goes to the title, back to the element that was focused on closing; Escape, "Abbrechen" and the browser's cancel close it while no request runs). Title "Administrationsmodus öffnen", a sentence that says what the mode is (how long it lasts is chosen on Einstellungen, ADR 0014 A15), one labelled `input type="password"` (`autocomplete="current-password"`) with its help text, "Abbrechen" and "Öffnen". The password is only in the input element and in the one request; the code reads it from the element and clears it on close, on every error and on success. No variable, store, log, fixture or URL holds it.
@@ -1536,6 +1537,27 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `hardwareHeading` | Hardware | Hardware |
 | `fieldModel` | Modell | Model |
 | `boardHeading` | Board und Betriebssystem | Board and operating system |
+| `coolingHeading` | Temperaturen und Lüfter | Temperatures and fan |
+| `powerSupplyHeading` | Strom und Uhr | Power and clock |
+| `sensorRp1` | RP1-Chip | RP1 chip |
+| `sensorNvme` | NVMe {n} | NVMe {n} |
+| `fanLabel` | Lüfter | Fan |
+| `fanStopped` | Steht | Stopped |
+| `fanRpm` | {rpm} U/min | {rpm} rpm |
+| `fanStartsAt` | schaltet bei {temperature} ein | switches on at {temperature} |
+| `psuLabel` | Netzteil | Power supply |
+| `psuAmps` | {amps} A erkannt | {amps} A detected |
+| `psuWeak` | Für volle Leistung sind {amps} A nötig | Full power needs {amps} A |
+| `undervoltageLabel` | Unterspannung | Undervoltage |
+| `undervoltageYes` | Erkannt | Detected |
+| `undervoltageNo` | Keine | None |
+| `clockBatteryLabel` | Uhr-Batterie | Clock battery |
+| `clockBatteryNone` | Nicht angeschlossen | Not connected |
+| `boardsBuiltIn` | Boardprofile: eingebaut | Board profiles: built in |
+| `boardsInstalled` | Boardprofile: Liste {n} | Board profiles: list {n} |
+| `boardsCheck` | Neue suchen | Check for new |
+| `boardsUpload` | Dateien hochladen | Upload files |
+| `boardsSkipped` | {n} Profile brauchen ein neueres Oarfish. | {n} profiles need a newer Oarfish. |
 | `loadNowHeading` | Auslastung jetzt | Load now |
 | `ofTotal` | von {total} | of {total} |
 | `fieldVendor` | Hersteller | Vendor |
@@ -2015,7 +2037,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `updErr.rate_limited` | Der Update-Server nimmt im Moment keine weiteren Anfragen an. | The update server accepts no more requests for now. |
 | `updErr.redirect_refused` | Der Update-Server hat auf ein nicht erlaubtes Ziel umgeleitet. Oarfish folgt dem nicht. | The update server redirected to a target that is not allowed. Oarfish does not follow it. |
 | `updErr.cancelled` | Der Vorgang wurde abgebrochen. | The operation was cancelled. |
-| `updErr.admin_required` | Der Administrationsmodus ist nicht offen. Öffnen Sie ihn und versuchen Sie es erneut. | The administration mode is not open. Open it and try again. |
+| `updErr.admin_required` | Die Bestätigung ist abgelaufen. Versuchen Sie es noch einmal. | The confirmation has expired. Try again. |
 | `updErr.http` | Der Update-Server hat mit einem Fehler geantwortet. Versuchen Sie es später erneut. | The update server answered with an error. Try again later. |
 | `updErr.request_rejected` | Die Anfrage wurde abgelehnt. Laden Sie die Seite neu und versuchen Sie es erneut. | The request was refused. Reload the page and try again. |
 | `updErr.request_too_large` | Die Anfrage war zu groß. | The request was too large. |
@@ -2117,7 +2139,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `svcErr.state_unexpected` | Die Aktion wurde ausgeführt, aber der Dienst hat nicht den erwarteten Zustand. Zustand jetzt: {state}. | The action ran, but the service is not in the expected state. State now: {state}. |
 | `svcErr.internal` | Die Aktion ist fehlgeschlagen. Versuchen Sie es erneut. | The action failed. Try again. |
 | `svcErr.unavailable` | Der Privilege Broker ist nicht erreichbar. Die Liste bleibt sichtbar, Aktionen sind nicht möglich. | The privilege broker cannot be reached. The list stays visible; actions are not possible. |
-| `svcErr.admin_required` | Der Administrationsmodus ist nicht offen. Öffnen Sie ihn und versuchen Sie es erneut. | The administration mode is not open. Open it and try again. |
+| `svcErr.admin_required` | Die Bestätigung ist abgelaufen. Versuchen Sie es noch einmal. | The confirmation has expired. Try again. |
 | `svcErr.invalid_request` | Die Anfrage wurde abgelehnt. Laden Sie die Seite neu und versuchen Sie es erneut. | The request was refused. Reload the page and try again. |
 | `pwrHeading` | Neustart und Herunterfahren | Restart and shutdown |
 | `pwrReboot` | Neu starten | Restart |
@@ -2153,14 +2175,15 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `adminHeaderSession` | Admin-Modus an | Admin mode on |
 | `adminEnd` | Administrationsmodus beenden | End administration mode |
 | `adminEndShort` | Beenden | End |
-| `adminDialogTitle` | Administrationsmodus öffnen | Open the administration mode |
-| `adminDialogBody` | Zum Ändern an der Hardware braucht es Ihr Passwort. | Changing something on the hardware needs your password. |
+| `adminDialogTitle` | Passwort bestätigen | Confirm password |
+| `adminDialogBody` | Für Änderungen am System braucht es Ihr Anmeldepasswort. | Changes to the system need your sign-in password. |
 | `adminPasswordLabel` | Passwort | Password |
-| `adminPasswordHelp` | Das Passwort ist das Ihrer Anmeldung. Danach geht die Aktion weiter. | The password is the one of your sign-in. The action then goes on. |
-| `adminOpen` | Öffnen | Open |
+| `adminPasswordNeeded` | Geben Sie Ihr Passwort ein. | Enter your password. |
+| `adminConfirmLabel` | Zum Bestätigen: Ihr Anmeldepasswort | To confirm: your sign-in password |
+| `adminOpen` | Bestätigen | Confirm |
 | `adminMenuOn` | Admin-Modus einschalten | Turn on admin mode |
 | `adminMenuOff` | Admin-Modus beenden | Turn off admin mode |
-| `adminWorking` | Wird geöffnet … | Opening … |
+| `adminWorking` | Wird geprüft … | Checking … |
 | `adminErr.wrong_password` | Das Passwort ist falsch. | The password is wrong. |
 | `adminErr.rate_limited` | Zu viele Versuche. Versuchen Sie es in {duration} erneut. | Too many attempts. Try again in {duration}. |
 | `adminErr.too_many_grants` | Der Administrationsmodus ist in zu vielen Sitzungen offen. Beenden Sie ihn in einer anderen Sitzung. | The administration mode is open in too many sessions. End it in another session. |
@@ -2170,7 +2193,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `adminErr.verifier_mismatch` | Das Passwort für die Administration und das Passwort des Kontos sind verschieden. Die Wiederherstellung steht in docs/AUTH.md unter „Lost password“. | The administration password and the account password differ. docs/AUTH.md describes the recovery under “Lost password”. |
 | `adminErr.open_rate_limited` | Zu viele Versuche. Versuchen Sie es in einer Minute erneut. | Too many attempts. Try again in a minute. |
 | `pwrErr.update_running` | Gerade läuft ein Oarfish-Update. Neustart und Herunterfahren sind erst danach möglich. | An Oarfish update is running. Restart and shutdown are possible only after it. |
-| `pwrErr.admin_required` | Der Administrationsmodus ist nicht offen. Öffnen Sie ihn und versuchen Sie es erneut. | The administration mode is not open. Open it and try again. |
+| `pwrErr.admin_required` | Die Bestätigung ist abgelaufen. Versuchen Sie es noch einmal. | The confirmation has expired. Try again. |
 | `pwrErr.too_early` | Die Hardware ist erst vor Kurzem gestartet. Neustart und Herunterfahren gehen frühestens drei Minuten nach dem Start. | The hardware has only just started. Restart and shutdown are possible three minutes after the start at the earliest. |
 | `pwrErr.already_requested` | Neustart oder Herunterfahren wurde bereits angefordert. | A restart or shutdown was already requested. |
 | `pwrErr.busy` | Eine andere Aktion läuft noch. Warten Sie, bis sie beendet ist. | Another action is still running. Wait until it has finished. |
@@ -2300,7 +2323,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `setErrNothingPending` | Es wartet keine Änderung mehr. Vielleicht wurde sie zurückgenommen. | No change is waiting any more. It may have been taken back. |
 | `setErrAlready` | Die Einstellung hat diesen Wert schon. | The setting already has this value. |
 | `setErrLanOff` | Der Zugriff aus dem lokalen Netz ist aus. | Access from the local network is off. |
-| `setErrAdmin` | Dafür ist der Administrationsmodus nötig. Es wurde nichts geändert. | This needs the administration mode. Nothing was changed. |
+| `setErrAdmin` | Die Bestätigung ist abgelaufen. Es wurde nichts geändert. | The confirmation has expired. Nothing was changed. |
 | `setErrApply` | Die Änderung konnte nicht angewendet werden und wurde nicht gemacht. | The change could not be applied and was not made. |
 | `setErrStorage` | Die Einstellung konnte nicht gespeichert werden. Prüfen Sie den Speicher der Hardware. | The setting could not be saved. Check the storage of the hardware. |
 | `setErrUnavailable` | Die Einstellungen sind zurzeit nicht verfügbar. | The settings are not available at the moment. |
@@ -2362,7 +2385,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgDialogRemoval` | Beim Entfernen | On removal |
 | `plgDialogRemovalLine` | Daten werden gelöscht, wenn Sie nichts anderes wählen. | The data is deleted unless you choose otherwise. |
 | `plgDialogRemovalPackages` | Systempakete bleiben installiert. | System packages stay installed. |
-| `plgDialogAdmin` | Dafür ist der Administrationsmodus nötig. | This needs the administration mode. |
 | `plgConfirmInstall` | Installieren | Install |
 | `plgConfirmApprove` | Bestätigen | Confirm |
 | `plgRemoveTitle` | {name} entfernen | Remove {name} |
@@ -2370,7 +2392,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgRemoveData` | Daten der Erweiterung löschen | Delete the data of the extension |
 | `plgRemoveDataHelp` | Ohne Haken sind sie bei einer neuen Installation wieder da. | Without the tick they are back after a new installation. |
 | `plgConfirmRemove` | Entfernen | Remove |
-| `plgErrAdmin` | Dafür ist der Administrationsmodus nötig. Es wurde nichts geändert. | This needs the administration mode. Nothing was changed. |
+| `plgErrAdmin` | Die Bestätigung ist abgelaufen. Es wurde nichts geändert. | The confirmation has expired. Nothing was changed. |
 | `plgErrInactive` | Die Erweiterung ist nicht aktiv. Aktivieren Sie sie unter „Erweiterungen“. | The extension is not active. Activate it on the page Extensions. |
 | `plgErrUnavailable` | Erweiterungen sind zurzeit nicht verfügbar. | Extensions are not available at the moment. |
 | `plgErrNetwork` | Oarfish antwortet nicht. Laden Sie die Seite neu und prüfen Sie den Stand. | Oarfish does not answer. Reload the page and check the state. |
@@ -2470,7 +2492,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsAdd` | App hinzufügen | Add app |
 | `appsExcalidraw` | Zeichenbrett im Browser. | A whiteboard in the browser. |
 | `appsUptimeKuma` | Überwacht Webseiten und Dienste. Beim ersten Öffnen legen Sie ein Konto an. | Watches websites and services. You create an account when you first open it. |
-| `appsConfirmRemoveKept` | {name} entfernen? Die Daten bleiben und sind nach erneutem Hinzufügen wieder da. | Remove {name}? Its data stays and is back when you add it again. |
 | `appsPort` | Port | Port |
 | `appsOpenNetwork` | Im Heimnetz ohne Anmeldung erreichbar. | Reachable in the home network without a sign-in. |
 | `appsAddConfirm` | Hinzufügen | Add |
@@ -2566,7 +2587,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `ownRefused` | Das lässt Oarfish nicht zu. Prüfen Sie Ihre Eingaben. | Oarfish does not allow this. Check your entries. |
 | `ownUpdateText` | Gibt es eine neue Version, wird {name} kurz angehalten. Eigene Ordner werden vorher kopiert, vorhandene Ordner nicht. Startet die neue Version nicht, läuft wieder die alte. | If there is a new version, {name} stops for a moment. Own folders are copied first, existing folders are not. If the new version does not start, the old one runs again. |
 | `ownCurrent` | {name}: Es gibt keine neuere Version. | {name}: There is no newer version. |
-| `ownConfirmRemove` | {name} entfernen? Die Ordner bleiben auf der Hardware. Was sonst im Container gespeichert ist, geht verloren. | Remove {name}? The folders stay on the hardware. Anything else stored in the container is lost. |
 | `regTitle` | Registry-Anmeldungen | Registry sign-ins |
 | `regSub` | Für private Images und mehr Downloads bei Docker Hub | For private images and more downloads from Docker Hub |
 | `regAdd` | Anmeldung hinzufügen | Add sign-in |
@@ -2591,7 +2611,15 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `hostErr.folder_not_writable` | Der Container darf in einen gewählten Ordner nicht schreiben. | The container may not write to a chosen folder. |
 | `appsOpen` | Öffnen | Open |
 | `appsRemove` | Entfernen | Remove |
-| `appsConfirmRemove` | {name} entfernen? Was in der App selbst gespeichert ist, geht verloren. | Remove {name}? What is stored inside the app is lost. |
+| `appsRemoveTitle` | {name} entfernen | Remove {name} |
+| `appsRemoveText` | Die App wird gestoppt und entfernt. | The app is stopped and removed. |
+| `appsRemoveData` | Auch die Daten der App löschen | Also delete the data of the app |
+| `appsRemoveKept` | Die Daten bleiben. Fügen Sie die App wieder hinzu, sind sie wieder da. | The data stays. Add the app again and it is back. |
+| `appsRemoveKeptOwn` | Die Ordner bleiben auf der Hardware. Was sonst im Container gespeichert ist, geht verloren. | The folders stay on the hardware. What else is stored in the container is lost. |
+| `appsRemoveGone` | Die Daten werden endgültig gelöscht. Das lässt sich nicht rückgängig machen. | The data is deleted for good. This cannot be undone. |
+| `appsRemoveGiven` | Ordner auf Laufwerken, die Sie selbst ausgewählt haben, bleiben. | Folders on drives that you chose yourself stay. |
+| `appsRemoveNoData` | Was in der App gespeichert ist, geht verloren. | What is stored in the app is lost. |
+| `appsRemoveWithData` | App und Daten löschen | Delete app and data |
 | `appsAllow` | Zum Hinzufügen erst die neue Berechtigung erlauben: | To add apps, allow the new permission first: |
 | `appsPortInUse` | Der Port ist belegt. Wählen Sie einen anderen. | The port is in use. Choose another one. |
 | `appsExists` | Diese App gibt es schon. | This app is there already. |
@@ -2646,9 +2674,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsPhotoprismPassword` | Für die Anmeldung als admin. Mindestens 12 Zeichen, ohne Leerzeichen und Umlaute. Gibt es schon Daten, bleibt das alte Passwort. | To sign in as admin. At least 12 characters, no spaces or accented letters. With existing data the old password stays. |
 | `appsPihole` | Filtert Werbung per DNS. Startpasswort auf der Seite Dateien unter oarfish-apps/pihole/passwort.txt. Danach die Adresse der Hardware im Router als DNS-Server eintragen. | Filters ads by DNS. First password on the page Files at oarfish-apps/pihole/passwort.txt. Then enter the address of the hardware as DNS server in your router. |
 | `hostErr.app_folder_unusable` | Der Speicherort ist nicht nutzbar. Prüfen Sie das Laufwerk oder wählen Sie einen anderen. | The place cannot be used. Check the drive or choose another. |
+| `hostErr.app_data_kept` | Die App ist entfernt, ihre Daten ließen sich aber nicht löschen. | The app is removed, but its data could not be deleted. |
 | `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn Sie es erlauben. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
 | `hostErr.dns_app_exists` | Es läuft schon ein DNS-Filter. Entfernen Sie ihn zuerst. | A DNS filter is already set up. Remove it first. |
-| `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn du es erlaubst. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
+| `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn Sie es erlauben. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
 | `cntUseButton` | Docker verwenden | Use Docker |
 | `cntUseText` | Oarfish darf die Container von Docker ansehen, starten, stoppen und neu starten. Es installiert, ändert und entfernt an Docker nichts. | Oarfish may see, start, stop and restart the containers of Docker. It installs, changes and removes nothing of Docker. |
 | `cntUseConfirm` | Verwenden | Use |

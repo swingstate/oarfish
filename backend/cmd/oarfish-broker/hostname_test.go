@@ -20,7 +20,7 @@ func bareNameLine(op string) string {
 }
 
 func nameResult(op, refusal string) string {
-	return `{"v":1,"correlation_id":"` + testCID + `","op":"` + op + `","class":"hostname","code":"success","catalogue_version":29,"worker_version":"worker-31","refusal":"` + refusal + `"}` + "\n"
+	return `{"v":1,"correlation_id":"` + testCID + `","op":"` + op + `","class":"hostname","code":"success","catalogue_version":31,"worker_version":"worker-31","refusal":"` + refusal + `"}` + "\n"
 }
 
 // nameRig is a device whose static name is current, with a worker that sets

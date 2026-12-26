@@ -488,7 +488,7 @@ export interface AppLimits {
 /** The last work on an app: while it runs, and after it failed. */
 export interface AppWork {
   operation: string;
-  step: 'deploy' | 'create' | 'update' | 'update_back' | 'update_forget';
+  step: 'deploy' | 'create' | 'update' | 'update_back' | 'update_forget' | 'remove_data';
   /** An app of the list, or the name of an own container. */
   app?: string;
   own?: string;
@@ -612,8 +612,8 @@ export async function deployApp(
   return isObj(r.body) && typeof r.body.operation === 'string' ? { ok: true, value: r.body.operation } : { ok: false, code: 'shape', retryAfter: null };
 }
 
-/** An update, the way back to the version before it, and deleting that version. */
-export type UpdateStep = 'update' | 'update_back' | 'update_forget';
+/** An update, the way back to the version before it, deleting that version, and removing an app with its data. */
+export type UpdateStep = 'update' | 'update_back' | 'update_forget' | 'remove_data';
 
 /** Updates an app to the version of the app list, or takes a step on the version before; answers the operation to follow. */
 export async function updateApp(id: string, container: string, step: UpdateStep = 'update', fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {

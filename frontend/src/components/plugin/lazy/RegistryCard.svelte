@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
-  import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { fmt, t } from '../../../lib/i18n';
   import { addRegistry, fetchRegistries, removeRegistry, type RegistrySignIn } from '../../../lib/ownContainer';
   import ActionRow from '../../ActionRow.svelte';
+  import AdminField from '../../AdminField.svelte';
   import Dialog from '../../Dialog.svelte';
   import FormField from '../../FormField.svelte';
   import Notice from '../../Notice.svelte';
@@ -35,6 +35,7 @@
   async function add(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (busy || !registry.trim() || !user.trim() || !token) return;
+    if ((await auth?.confirm()) === false) return;
     busy = true;
     error = null;
     const r = await withAdmin(
@@ -73,6 +74,7 @@
     user = '';
     error = null;
   }
+  let auth = $state<ReturnType<typeof AdminField>>();
 </script>
 
 <!-- Rows of the card "updates and sign-ins"; the card around them is the page's. -->
@@ -92,7 +94,7 @@
       <FormField id="reg-registry" label={t.regRegistry} help={t.regRegistryHelp} autocomplete="off" bind:value={registry} />
       <FormField id="reg-user" label={t.pkgRowUser} autocomplete="off" bind:value={user} />
       <FormField id="reg-token" type="password" label={t.regToken} help={t.regTokenHelp} autocomplete="off" bind:value={token} />
-      {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
+      <AdminField bind:this={auth} />
       {#if error}<Notice tone="critical" role="alert"><p>{error}</p></Notice>{/if}
       <div class="buttons">
         <button type="submit" class="primary" disabled={busy || !registry.trim() || !user.trim() || !token} data-testid="reg-save">{busy ? t.ownChecking : t.regSave}</button>
@@ -105,8 +107,9 @@
 {#if removing}
   <Dialog id="reg-remove-dialog" title={t.appsRemove} {busy} onclose={() => (removing = null)}>
     <p>{fmt('regConfirmRemove', { name: removing.registry })}</p>
+    <AdminField bind:this={auth} />
     <div class="buttons">
-      <button type="button" class="primary" disabled={busy} onclick={() => void remove()} data-testid="reg-remove-confirm">{t.appsRemove}</button>
+      <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && void remove()} data-testid="reg-remove-confirm">{t.appsRemove}</button>
       <button type="button" disabled={busy} onclick={() => (removing = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>
@@ -122,10 +125,5 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
-  }
-
-  .secondary {
-    font-size: var(--text-sm);
-    color: var(--color-text-secondary);
   }
 </style>

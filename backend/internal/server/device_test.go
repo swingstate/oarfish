@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -80,7 +81,7 @@ func TestDeviceEndpointPiZero2W(t *testing.T) {
 	if str(r.Kernel.Release) != "6.18.50+rpt-rpi-v8" {
 		t.Errorf("kernel = %+v", r.Kernel)
 	}
-	if r.Profile != (deviceProfile{ID: "raspberry-pi-zero-2-w", Version: "1.2.0", MatchedBy: "compatible"}) {
+	if want := (deviceProfile{ID: "raspberry-pi-zero-2-w", Version: "1.2.0", MatchedBy: "compatible", Sensors: []string{"cpu_temperature"}}); !reflect.DeepEqual(r.Profile, want) {
 		t.Errorf("profile = %+v", r.Profile)
 	}
 	if r.Support.Tier != "compatible" || r.Support.Reason != "profile_not_verified" || !r.Support.BoardActionsAllowed ||

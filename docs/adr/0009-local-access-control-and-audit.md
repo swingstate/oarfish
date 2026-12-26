@@ -147,6 +147,8 @@ Unit names are not secrets and are audited as they are, bounded by the syntax ru
 
 **A20. Own containers and registries ([ADR 0023](0023-app-list-and-own-containers.md) D5).** The sets gain `registry_added` and `registry_removed`, with the target `plugin/containers`. An own container uses the existing `container_*` actions; a refused plan or sign-in is `container_failed`. No image, registry, user, folder, variable or token is recorded.
 
+**A22. Removing an app with its data ([ADR 0019](0019-containers-plugin.md) A20).** The sets gain `container_data_removed`, with the target `plugin/containers`; a failure is `container_failed`. No folder or app name is recorded.
+
 **A21. Deleting an image ([ADR 0019](0019-containers-plugin.md) A19).** The sets gain `container_image_removed`, with the target `plugin/containers`; a failure is `container_failed`. No image name or id is recorded.
 
 **A19. Updating an app ([ADR 0023](0023-app-list-and-own-containers.md) B).** The sets gain `container_updated`, with the target `plugin/containers`, recorded at the end of the update; a failure is `container_failed`. The two steps on the version before an update (B2) are `container_update_undone` and `container_previous_deleted`, recorded the same way.

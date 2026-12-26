@@ -16,6 +16,8 @@
   import { LiveSnapshot } from '../lib/live.svelte';
   import { cpuTemperature, memoryUsedPercent } from '../lib/metrics';
   import { fetchProcesses, type Process } from '../lib/processes';
+  import { sensorName } from '../lib/sensors';
+  import BoardProfiles from '../components/BoardProfiles.svelte';
   import { tierTone, type KeyValueItem } from '../lib/ui';
 
   // The page Hardware (ORB-DET; docs/UI.md, "Hardware page"): the profile with a
@@ -44,6 +46,12 @@
     } else {
       phase = 'error';
     }
+  }
+
+  // After a new board list the values are read again, without the loading state.
+  async function refresh() {
+    const result = await fetchDevice();
+    if (result.ok) device = result.device;
   }
 
   const live = new LiveSnapshot();
@@ -144,6 +152,46 @@
     ];
   }
 
+  // Step HW1: only what this hardware reports. "No undervoltage" is said only
+  // where the profile names a voltage monitor, since a silent alarm proves nothing.
+  const decimal = (n: number) => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 }).format(n);
+  const coolingItems = $derived.by((): KeyValueItem[] => {
+    if (!s) return [];
+    const temps = s.temperatures.map((x) => ({ label: sensorName(x), value: f.formatCelsius(x.celsius), placeholder: t.unavailableValue, testid: 'sensor-' + x.id }));
+    const fans = (s.fans ?? []).map((fan, i) => ({
+      label: i === 0 ? t.fanLabel : `${t.fanLabel} ${i + 1}`,
+      value:
+        fan.rpm === null
+          ? null
+          : fan.rpm === 0
+            ? t.fanStopped
+            : [fmt('fanRpm', { rpm: fan.rpm }), fan.percent === null ? null : `${fan.percent} %`].filter(Boolean).join(' · '),
+      placeholder: t.unavailableValue,
+      note: fan.starts_at_celsius === null ? null : fmt('fanStartsAt', { temperature: f.formatCelsius(fan.starts_at_celsius) ?? '' }),
+      testid: 'fan-' + fan.id,
+    }));
+    return [...temps, ...fans];
+  });
+  function powerItems(d: Device): KeyValueItem[] {
+    const p = s?.power;
+    if (!p) return [];
+    const items: KeyValueItem[] = [];
+    if (p.supply_max_milliamps !== null) {
+      const amps = decimal(p.supply_max_milliamps / 1000);
+      const needed = d.profile.supply_required_milliamps ?? 0;
+      const note = p.supply_max_milliamps < needed ? fmt('psuWeak', { amps: decimal(needed / 1000) }) : null;
+      items.push({ label: t.psuLabel, value: fmt('psuAmps', { amps }), note, warn: note !== null, testid: 'psu' });
+    }
+    if (p.undervoltage === true || (p.undervoltage === false && d.profile.sensors?.includes('undervoltage'))) {
+      items.push({ label: t.undervoltageLabel, value: p.undervoltage ? t.undervoltageYes : t.undervoltageNo, warn: p.undervoltage, testid: 'undervoltage' });
+    }
+    if (p.clock_battery_millivolts !== null) {
+      const mv = p.clock_battery_millivolts;
+      items.push({ label: t.clockBatteryLabel, value: mv === 0 ? t.clockBatteryNone : `${decimal(mv / 1000)} V`, testid: 'clock-battery' });
+    }
+    return items;
+  }
+
   const usedPercent = $derived(s ? memoryUsedPercent(s) : null);
   const bytes = (n: number | null | undefined) => f.formatBytes(n ?? null) ?? t.unavailableValue;
 </script>
@@ -178,6 +226,9 @@
             alt={fmt('boardAlt', { name: device.hardware.model ?? device.profile.id })}
             data-testid="board-picture"
           />
+          {#if device.profile_list}
+            <BoardProfiles number={device.profile_list.number} skipped={device.profile_list.skipped} onchange={() => void refresh()} />
+          {/if}
         </section>
         <section class="part" aria-labelledby="hardware-heading">
           <h3 class="overline" id="hardware-heading">{t.hardwareHeading}</h3>
@@ -299,6 +350,21 @@
       </section>
     {/if}
 
+    {#if s && (coolingItems.length > 0 || powerItems(device).length > 0)}
+      <section class="sensors" data-testid="sensors">
+        {#if coolingItems.length > 0}
+          <Card id="cooling" title={t.coolingHeading} icon="chip" stale={live.stale}>
+            <KeyValueList lined items={coolingItems} />
+          </Card>
+        {/if}
+        {#if powerItems(device).length > 0}
+          <Card id="power" title={t.powerSupplyHeading} icon="activity" stale={live.stale}>
+            <KeyValueList lined items={powerItems(device)} />
+          </Card>
+        {/if}
+      </section>
+    {/if}
+
     <DiagnosisCard
       capabilities={device.capabilities}
       matchedBy={device.profile.matched_by}
@@ -388,6 +454,19 @@
   @media (min-width: 75rem) {
     .tiles {
       grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  .sensors {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: var(--grid-gap);
+  }
+
+  @media (min-width: 48rem) {
+    .sensors {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 

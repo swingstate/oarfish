@@ -38,6 +38,7 @@ const (
 	// (ADR 0023 B2).
 	opContainersUpdateBack   = "containers.update_back"
 	opContainersUpdateForget = "containers.update_forget"
+	opContainersRemoveData   = "containers.remove_data"
 
 	opContainersUse = "containers.engine_use"
 
@@ -74,6 +75,7 @@ const (
 	codeNoMemoryLimit code = "memory_limit_unavailable"
 	codeImageDownload code = "image_download_failed"
 	codeAppFolder     code = "app_folder_unusable"
+	codeAppDataKept   code = "app_data_kept"
 	codeHardwareSmall code = "hardware_too_small"
 	codeAppSetup      code = "app_setup_failed"
 	// An update (ADR 0023 B): the old version runs again, or neither does.
@@ -163,9 +165,10 @@ var rePlace = regexp.MustCompile(`^[a-z][a-z0-9]{0,10}$`)
 
 var reContainerID = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// isUpdateOp: an update and the two steps on the version before it.
+// isUpdateOp: an update, the two steps on the version before it, and removing
+// an app with its data: they run beside the request.
 func isUpdateOp(op string) bool {
-	return op == opContainersUpdate || op == opContainersUpdateBack || op == opContainersUpdateForget
+	return op == opContainersUpdate || op == opContainersUpdateBack || op == opContainersUpdateForget || op == opContainersRemoveData
 }
 
 func isContainersOp(op string) bool {

@@ -3,8 +3,8 @@
   import ActionRow from '../../ActionRow.svelte';
   import Badge from '../../Badge.svelte';
   import Notice from '../../Notice.svelte';
+  import AdminField from '../../AdminField.svelte';
   import Dialog from '../../Dialog.svelte';
-  import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, has, t } from '../../../lib/i18n';
   import {
@@ -177,6 +177,7 @@
       copied = false;
     }
   }
+  let auth = $state<ReturnType<typeof AdminField>>();
 </script>
 
 {#if login === 'open'}
@@ -227,9 +228,9 @@
     {#if version}
       <p class="secondary">{fmt('ctlInstalled', { object: name, version })}</p>
     {/if}
-    {#if !adminIsOpen()}<p class="secondary">{t.plgDialogAdmin}</p>{/if}
+    <AdminField bind:this={auth} />
     <div class="buttons">
-      <button type="button" class="primary" disabled={busy} onclick={() => void run(action)} data-testid="ctl-confirm">{fmt(buttonKeys[action] + 'Confirm')}</button>
+      <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && void run(action)} data-testid="ctl-confirm">{fmt(buttonKeys[action] + 'Confirm')}</button>
       <button type="button" disabled={busy} onclick={() => (asking = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>

@@ -218,6 +218,8 @@ func apiTarget(path string) audit.Target {
 		"/api/v1/plugins/control", "/api/v1/plugins/connectivity", "/api/v1/plugins/containers", "/api/v1/backup", "/api/v1/backup/inspect", "/api/v1/apps/check",
 		"/api/v1/apps/own/folders", "/api/v1/apps/own/plan", "/api/v1/apps/own/create", "/api/v1/apps/registries", "/api/v1/apps/registries/remove", "/api/v1/backup/restore":
 		return audit.TargetPlugins
+	case "/api/v1/boards/check", "/api/v1/boards/upload":
+		return audit.TargetDevice
 	case "/api/v1/storage", "/api/v1/storage/health", "/api/v1/storage/action", "/api/v1/storage/operation":
 		return audit.TargetStorage
 	case "/api/v1/os", "/api/v1/os/action", "/api/v1/os/operation":

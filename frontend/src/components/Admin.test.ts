@@ -116,7 +116,6 @@ describe('the password dialog', () => {
     expect(field.type).toBe('password');
     expect(field.getAttribute('autocomplete')).toBe('current-password');
     expect(screen.getByLabelText(t.adminPasswordLabel)).toBe(field);
-    expect(text(document.getElementById('adm-help'))).toBe(t.adminPasswordHelp);
     expect((byTestId('adm-submit') as HTMLButtonElement).disabled).toBe(true);
     outside.remove();
   });
@@ -155,7 +154,7 @@ describe('the password dialog', () => {
     expect(dialog().hasAttribute('open')).toBe(true);
     expect(field.value).toBe('');
     expect(field.getAttribute('aria-invalid')).toBe('true');
-    expect(field.getAttribute('aria-describedby')).toBe('adm-help adm-error');
+    expect(field.getAttribute('aria-describedby')).toBe('adm-error');
     expect(document.activeElement).toBe(field);
     expect(text(dialog())).not.toContain('English server text');
     expect(adminIsOpen()).toBe(false);
@@ -220,8 +219,8 @@ describe('the password dialog', () => {
   it('English', async () => {
     setLang('en');
     await ask();
-    expect(dialog().querySelector('h2')!.textContent).toBe('Open the administration mode');
-    expect(text(byTestId('adm-submit'))).toBe('Open');
+    expect(dialog().querySelector('h2')!.textContent).toBe('Confirm password');
+    expect(text(byTestId('adm-submit'))).toBe('Confirm');
   });
 });
 

@@ -3,9 +3,9 @@
   import Badge from '../../Badge.svelte';
   import EmptyState from '../../EmptyState.svelte';
   import Notice from '../../Notice.svelte';
+  import AdminField from '../../AdminField.svelte';
   import Dialog from '../../Dialog.svelte';
   import Elements from './Elements.svelte';
-  import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, t } from '../../../lib/i18n';
   import {
@@ -108,6 +108,7 @@
       actionError = r.code === 'plugin_error' || r.code === 'plugin_failed' || r.code === 'shape' ? t.plgActionFailed : t[pluginErrorKey(r.code)];
     }
   }
+  let auth = $state<ReturnType<typeof AdminField>>();
 </script>
 
 <div class="part" data-state={phase} data-testid={prefix}>
@@ -140,9 +141,9 @@
   <Dialog id="{prefix}-confirm" title={t.plgConfirmTitle} onclose={() => (confirming = null)}>
     <p>{ptext(plugin, c.e.label_key)}</p>
     <p class="secondary">{fmt('plgConfirmFrom', { name: pluginName(plugin) })} {ptext(plugin, c.e.confirm_key)}</p>
-    {#if needsAdmin && !adminIsOpen()}<p class="hint">{t.plgDialogAdmin}</p>{/if}
+    {#if needsAdmin}<AdminField bind:this={auth} />{/if}
     <div class="buttons">
-      <button type="button" class="primary" onclick={() => void run(c.e, c.args)}>{t.plgConfirmRun}</button>
+      <button type="button" class="primary" onclick={async () => (await auth?.confirm()) !== false && void run(c.e, c.args)}>{t.plgConfirmRun}</button>
       <button type="button" onclick={() => (confirming = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>

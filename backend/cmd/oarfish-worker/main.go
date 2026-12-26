@@ -112,7 +112,7 @@ var operations = map[string]string{opBackupCreate: classBackup, "worker.probe": 
 	opContainersImages: classContainers, opContainersImageRemove: classContainers, opContainersStart: classContainers, opContainersStop: classContainers,
 	opContainersRestart: classContainers, opContainersUse: classContainersRoot,
 	opContainersDeploy: classContainersDeploy, opContainersRemove: classContainers,
-	opContainersUpdate: classContainersDeploy, opContainersUpdateBack: classContainersDeploy, opContainersUpdateForget: classContainersDeploy, opOwnCreate: classContainersDeploy,
+	opContainersUpdate: classContainersDeploy, opContainersUpdateBack: classContainersDeploy, opContainersUpdateForget: classContainersDeploy, opContainersRemoveData: classContainersDeploy, opOwnCreate: classContainersDeploy,
 	opOwnPlan: classContainersOwn, opOwnFolders: classContainersOwn, opRegistrySet: classContainersOwn}
 
 func main() {
@@ -199,7 +199,7 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case "tailscale.plan", "tailscale.install", "tailscale.remove", "tailscale.purge", opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch:
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		runPackages(pkg, req, &res)
-	case opContainersList, opContainersSizes, opContainersImages, opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget, opOwnCreate:
+	case opContainersList, opContainersSizes, opContainersImages, opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget, opContainersRemoveData, opOwnCreate:
 		// The apps are those of the list in use.
 		containerTemplates = appListFrom(dir).templates()
 		if req.Op == opContainersDeploy || isUpdateOp(req.Op) || req.Op == opOwnCreate {

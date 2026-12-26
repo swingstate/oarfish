@@ -148,6 +148,7 @@ var catalogue = []catalogueOp{
 	{Name: opContainersUpdate, Version: 1, Class: classContainersDeploy, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opContainersUpdateBack, Version: 1, Class: classContainersDeploy, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opContainersUpdateForget, Version: 1, Class: classContainersDeploy, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opContainersRemoveData, Version: 1, Class: classContainersDeploy, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opOwnFolders, Version: 1, Class: classContainersOwn, Risk: riskLow, Proof: proofAdmin},
 	{Name: opOwnPlan, Version: 1, Class: classContainersOwn, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opOwnCreate, Version: 1, Class: classContainersDeploy, Risk: riskHigh, Proof: proofAdmin},

@@ -583,6 +583,13 @@
       "proof": "admin"
     },
     {
+      "name": "containers.remove_data",
+      "version": 1,
+      "class": "containers-deploy",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
       "name": "containers.own_folders",
       "version": 1,
       "class": "containers-own",
