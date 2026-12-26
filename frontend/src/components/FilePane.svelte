@@ -3,6 +3,7 @@
   import { formatBytes } from '../lib/format';
   import { dayText, fetchListing, fetchRoots, fileIcon, filesErrorText, joinPath, keepPlace, parentOf, placeOf, rootDir, rootLabel, shareAt, sorted, timeText, type FileEntry, type Place } from '../lib/files.svelte';
   import { fmt, msg, t } from '../lib/i18n';
+  import { storageOf, type Mounts } from '../lib/fileStorage';
   import type { IconName } from '../lib/icons';
   import type { Share } from '../lib/shares';
   import Badge from './Badge.svelte';
@@ -33,6 +34,8 @@
     selecting?: boolean;
     /** The network shares, for the choice of the place and the state of the connection. */
     shares?: Share[];
+    /** The mounted file systems, to say which storage a folder lies on; null while unknown. */
+    mounts?: Mounts | null;
     /** The entry the details show. */
     detail?: string | null;
     /** The details of an entry are asked for. */
@@ -40,7 +43,7 @@
     /** The menu of a row is asked for, at this place in the window. */
     oncontext?: (at: { x: number; y: number }) => void;
   }
-  let { pane, active, hidden, onactive, onview, onplace, drag, sort = 'name', showSize = true, showTime = true, view = 'list', match = null, selecting = false, shares = [], detail = null, oninfo, oncontext }: Props = $props();
+  let { pane, active, hidden, onactive, onview, onplace, drag, sort = 'name', showSize = true, showTime = true, view = 'list', match = null, selecting = false, shares = [], mounts = null, detail = null, oninfo, oncontext }: Props = $props();
 
   interface Row {
     key: string;
@@ -85,9 +88,9 @@
     return [{ key: '..', name: t.filesUp, icon: 'up', to: parentOf(place) }, ...list];
   });
 
-  /** The path line: the folders, the root, and each folder below it. */
+  /** The path line: the root and each folder below it; empty at the list of the roots. */
   const crumbs = $derived.by<{ label: string; to: Place }[]>(() => {
-    const out: { label: string; to: Place }[] = [{ label: t.filesRoots, to: { root: null, path: '' } }];
+    const out: { label: string; to: Place }[] = [];
     if (place.root === null) return out;
     out.push({ label: rootDir(place.root), to: { root: place.root, path: '' } });
     let at = '';
@@ -97,7 +100,8 @@
     }
     return out;
   });
-  $effect(() => onplace(crumbs.at(-1)!.label));
+  const here = $derived(crumbs.at(-1)?.label ?? t.filesRoots);
+  $effect(() => onplace(here));
 
   // Another order or filter puts other entries under the cursor: it goes to the top.
   $effect(() => {
@@ -252,6 +256,7 @@
   }
 
   const share = $derived(shareAt(place, shares));
+  const storage = $derived(share ? null : storageOf(place, mounts));
   /** The places a pane can open directly: the fixed folders and the connected shares. */
   const choice = $derived(place.root === null ? '' : share ? 'share:' + share.name : 'root:' + place.root);
 
@@ -371,20 +376,24 @@
     {:else if active}<Badge tone="success" data-testid="active-{pane + 1}">{t.filesActive}</Badge>
     {:else if share}<Badge tone="success">{t.sharesOn}</Badge>{/if}
   </div>
-  <nav aria-label={t.filesPath}>
-    <ol>
-      {#each crumbs as c, i (i)}
-        <li>
-          <button type="button" class="crumb truncate" title={c.label} aria-current={i === crumbs.length - 1 ? 'location' : undefined} onclick={() => void open(c.to)}>{c.label}</button>
-        </li>
-      {/each}
-    </ol>
-  </nav>
+  {#if place.root !== null}
+    <nav aria-label={t.filesPath}>
+      <span class="hint" aria-hidden="true">{t.filesPath}:</span>
+      <ol>
+        {#each crumbs as c, i (i)}
+          <li>
+            <button type="button" class="crumb truncate" title={c.label} aria-current={i === crumbs.length - 1 ? 'location' : undefined} onclick={() => void open(c.to)}>{c.label}</button>
+          </li>
+        {/each}
+      </ol>
+    </nav>
+  {/if}
+  {#if storage}<p class="hint storage truncate" title={storage} data-testid="storage-{pane + 1}">{fmt('filesStorage', { where: storage })}</p>{/if}
 
   {#if error}<p class="error" role="alert" data-testid="error-{pane + 1}"><Icon name="warning" /><span>{error}</span></p>{/if}
 
   <!-- svelte-ignore a11y_interactive_supports_focus (one of its cells has the tab stop) -->
-  <div class="grid" class:tiles={view === 'tiles'} class:picking={selecting || markedShown.length > 0} role="grid" aria-label={crumbs.at(-1)!.label} bind:this={grid} onkeydown={onKey}>
+  <div class="grid" class:tiles={view === 'tiles'} class:picking={selecting || markedShown.length > 0} role="grid" aria-label={here} bind:this={grid} onkeydown={onKey}>
     {#each rows as r, i (r.key)}
       {@const e = r.entry}
       <!-- svelte-ignore a11y_interactive_supports_focus (its cells are focused; dragging is a second way) -->
@@ -498,7 +507,7 @@
     {#if place.root !== null && !loading && !error}
       <div class="facts" data-testid="facts-{pane + 1}">
         <span>{more ? fmt('filesFootPart', { n: String(entries.length), total: String(total) }) : fmt('filesFoot', { n: String(entries.length), d: String(folders) })}</span>
-        <span class="truncate">{share ? `${share.kind.toUpperCase()} · ${share.host}/${share.share.replace(/^\/+/, '')}` : rootDir(place.root)}</span>
+        {#if share}<span class="truncate">{share.kind.toUpperCase()} · {share.host}/{share.share.replace(/^\/+/, '')}</span>{/if}
       </div>
     {/if}
   </div>
@@ -540,11 +549,15 @@
   }
 
   nav {
-    padding: var(--space-1) var(--space-2);
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-3) 0;
   }
 
   ol {
     display: flex;
+    min-width: 0;
     flex-wrap: wrap;
     align-items: center;
     margin: 0;
@@ -561,12 +574,13 @@
 
   li + li::before {
     content: '/' / '';
+    font-size: var(--text-xs);
     color: var(--color-text-secondary);
   }
 
   .crumb {
     min-height: var(--target-min);
-    padding: 0 var(--space-1);
+    padding: 0 1px;
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
     color: var(--color-text-secondary);
@@ -577,6 +591,11 @@
   .crumb[aria-current] {
     font-weight: var(--weight-bold);
     color: var(--color-text);
+  }
+
+  .storage {
+    margin: 0;
+    padding: 0 var(--space-3) var(--space-1);
   }
 
   .grid {
