@@ -321,6 +321,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 			server.WithAppList(&server.AppList{Fetch: upd, Broker: broker, NewID: newCorrelationID}),
 			server.WithOwn(&server.Own{Asker: ownsvc.New(ownsvc.Config{Broker: broker, MainPID: svc.MainPID}), Broker: broker}),
 			server.WithHardwareUser(&server.HardwareUser{Broker: broker, NewID: newCorrelationID}),
+			server.WithOS(broker, newCorrelationID),
 			server.WithShares(&server.Shares{Broker: broker, NewID: newCorrelationID}),
 			server.WithBackup(&server.Backup{
 				Maker: backupsvc.New(backupsvc.Config{Broker: broker, MainPID: svc.MainPID, StateDir: stateDir, Release: version.Version,

@@ -107,6 +107,7 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 	hu := &hardwareUserAPI{authAPI: *a, m: cfg.hardwareUser}
 	sha := &sharesAPI{authAPI: *a, m: cfg.shares}
 	pl := &pluginsAPI{authAPI: *a, h: cfg.plugins, objects: cfg.objects}
+	osu := &osAPI{authAPI: *a, b: cfg.os, newID: cfg.newOSID}
 	bk := &backupAPI{authAPI: *a}
 	return map[string]route{
 		"/api/v1/session": {target: audit.TargetSession, endpoints: map[string]endpoint{
@@ -292,6 +293,17 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		// The page asks again and again while a change runs: no use of the session.
 		"/api/v1/storage/operation": {target: audit.TargetStorage, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, handle: sto.step},
+		}},
+		// The updates of the operating system (OSU1).
+		"/api/v1/os": {target: audit.TargetOS, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: osu.get},
+		}},
+		"/api/v1/os/action": {target: audit.TargetOS, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: osu.change},
+		}},
+		// The page asks again and again while an update runs: no use of the session.
+		"/api/v1/os/operation": {target: audit.TargetOS, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, handle: osu.step},
 		}},
 		// Files (ADR 0017 F-10): a path is in a body, never in an address.
 		// The user of the hardware (ADR 0021): names and keys are in bodies only.
