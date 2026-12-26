@@ -4,12 +4,11 @@
   import { fmt, t } from '../lib/i18n';
   import { qrPath } from '../lib/qr';
   import { disableMfa, enableMfa, fetchMfa, newRecoveryCodes, startEnrolment, type Enrolment, type MfaAnswer, type MfaStatus } from '../lib/mfa';
-  import Card from './Card.svelte';
   import CopyButton from './CopyButton.svelte';
   import FormField from './FormField.svelte';
   import FormMessage from './FormMessage.svelte';
 
-  // Two-factor login (ADR 0024): switch on with a QR code, keep the recovery
+  // The rows of the card "Anmeldung". Two-factor login (ADR 0024): switch on with a QR code, keep the recovery
   // codes, switch off. The secret and the codes leave memory with the step
   // that shows them.
   let { onchange }: { onchange?: () => void } = $props();
@@ -81,23 +80,26 @@
   }
 </script>
 
-<Card id="mfa" title={t.mfaTitle} icon="lock">
-  <div class="stack">
-    {#if error}<FormMessage tone="critical" testid="mfa-error">{error}</FormMessage>{/if}
-
+<div class="mfa">
+  <div class="acc-row">
+    <span class="acc-key">{t.accTwoFactor}</span>
+    {#if status}
+      <span class="acc-value" data-testid="mfa-state">{status.enabled ? fmt('mfaOn', { count: status.recovery_codes_left }) : t.mfaOff}</span>
+    {/if}
     {#if step === 'idle' && status}
-      <div class="line">
-        <span data-testid="mfa-state">{status.enabled ? fmt('mfaOn', { count: status.recovery_codes_left }) : t.mfaOff}</span>
+      <span class="acc-actions">
         {#if status.enabled}
-          <span class="buttons">
-            <button type="button" onclick={() => show('recovery')}>{t.mfaNewCodes}</button>
-            <button type="button" onclick={() => show('disable')}>{t.mfaDisable}</button>
-          </span>
+          <button type="button" onclick={() => show('recovery')}>{t.mfaNewCodes}</button>
+          <button type="button" onclick={() => show('disable')}>{t.mfaDisable}</button>
         {:else}
           <button type="button" onclick={() => show('password')}>{t.mfaSetup}</button>
         {/if}
-      </div>
-    {:else if step === 'codes'}
+      </span>
+    {/if}
+  </div>
+  {#if error}<FormMessage tone="critical" testid="mfa-error">{error}</FormMessage>{/if}
+
+  {#if step === 'codes'}
       <p>{t.mfaCodesIntro}</p>
       <ul class="codes" data-testid="mfa-codes">
         {#each codes as c (c)}<li><code>{c}</code></li>{/each}
@@ -132,18 +134,13 @@
           <button type="button" disabled={busy} onclick={() => show('idle')}>{t.accCancel}</button>
         </div>
       </form>
-    {/if}
-  </div>
-</Card>
+  {/if}
+</div>
 
 <style>
-  .line {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
+  .mfa {
+    display: grid;
     gap: var(--space-2);
-    font-size: var(--text-sm);
   }
 
   .buttons {

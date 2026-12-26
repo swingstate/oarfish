@@ -64,6 +64,8 @@ export function installAccountMock(name: string): boolean {
       if (made) keys = [];
       return [200, { schema_version: 1, name: linked, made }];
     }
+    if (path === '/api/v1/account/mfa') return [200, { schema_version: 1, enabled: true, recovery_codes_left: 10 }];
+    if (path === '/api/v1/files') return [200, { schema_version: 1, available: true }];
     if (path === '/api/v1/account/keys') {
       if (b.action === 'add') {
         if (!made && b.password === 'falsch') return refused(409, 'wrong_password');
