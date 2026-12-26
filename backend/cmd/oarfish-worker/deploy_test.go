@@ -128,6 +128,7 @@ func TestAppMarks(t *testing.T) {
 	t.Cleanup(func() { containerTemplates = kept })
 	l := floorList()
 	for i := range l.Apps {
+		l.Apps[i].Verified = nil // the marks of the carried list change with every test
 		if a := &l.Apps[i]; a.ID == "excalidraw" {
 			m := applist.Mark{Image: a.Image, Board: "raspberry-pi-zero-2-w", System: "raspberry_pi_os 13", Oarfish: "0.1.0-alpha.33", Date: "2026-12-26"}
 			old := m
