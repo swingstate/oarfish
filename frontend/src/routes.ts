@@ -6,6 +6,7 @@ import type { IconName } from './lib/icons';
 import type { deUi } from './lib/locales/de';
 import { SETTINGS_UPDATE_HASH } from './lib/settingsArea';
 import Account from './pages/Account.svelte';
+import About from './pages/About.svelte';
 import Activity from './pages/Activity.svelte';
 import Device from './pages/Device.svelte';
 import Dashboard from './pages/Dashboard.svelte';
@@ -39,6 +40,7 @@ export const routes: readonly Route[] = [
   // Only while a plugin fits this device (specification 7.2): App.svelte leaves it out of the navigation otherwise.
   { id: 'plugins', path: '#/plugins', labelKey: 'navPlugins', icon: 'puzzle', component: Plugins },
   { id: 'settings', path: '#/settings', labelKey: 'navSettings', icon: 'settings', component: Settings },
+  { id: 'about', path: '#/about', labelKey: 'navSettings', icon: 'settings', component: About, nav: false },
   { id: 'account', path: '#/account', labelKey: 'navAccount', icon: 'user', component: Account, nav: false },
 ];
 
