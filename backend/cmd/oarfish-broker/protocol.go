@@ -113,6 +113,7 @@ var opKeys = map[string][]string{
 	opContainersUpdate:       {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	opContainersUpdateBack:   {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	opContainersUpdateForget: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersRemoveData:   {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	// Own containers (ADR 0023 D, E). What a person wrote, and a token, go to
 	// the worker on the socket of the service and are no member here.
 	opOwnFolders:     {"v", "op", "correlation_id", "grant", "plugin", "engine"},

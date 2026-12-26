@@ -1,6 +1,6 @@
 import { createRawSnippet } from 'svelte';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { adoptAdmin } from '../../../lib/adminState.svelte';
 import AppPlace from './AppPlace.svelte';
 import { unreadableMounts } from '../../../lib/driveFaults';
@@ -14,6 +14,9 @@ vi.mock('../../../lib/admin.svelte', () => ({ withAdmin: (run: () => Promise<unk
 
 vi.mock('../../../lib/drives', { spy: true });
 vi.mock('../../../lib/driveFaults', { spy: true });
+
+// The mode is open: the password field has its own tests.
+beforeEach(() => adoptAdmin({ open: true, remaining_seconds: 900 }));
 
 afterEach(() => {
   cleanup();
@@ -101,7 +104,7 @@ test('adds an app and follows it to its end', async () => {
   expect(screen.getByTestId('apps-where').textContent).toContain('Speichert nichts');
   for (const part of [':8080/', 'excalidraw/excalidraw', 'Docker Hub (docker.io)', '128 MiB']) expect(review).toContain(part);
   // The mode is open: no hint that it is needed.
-  expect(screen.queryByTestId('apps-needs-admin')).toBeNull();
+  expect(screen.queryByTestId('admin-field')).toBeNull();
   expect(sent).toEqual([]);
   await fireEvent.click(screen.getByTestId('apps-add-confirm'));
   expect((await screen.findByTestId('apps-open')).getAttribute('href')).toContain(':8080/');
@@ -376,4 +379,29 @@ test('the wizard says where the data of an app goes', async () => {
     expect(screen.getByTestId('apps-review').textContent).toContain(name);
     unmount();
   }
+});
+
+test('removes an app and keeps its data unless the box is ticked', async () => {
+  const sent: unknown[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        sent.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ schema_version: 1, code: 'accepted', operation: 'f'.repeat(16) }));
+      }
+      return new Response(JSON.stringify({ schema_version: 1, control: true, deploy: true, place: '', engines: [{ engine: 'podman', usable: true, rows: [{ id, name: 'oarfish-jellyfin', image: 'x', state: 'running', template: 'jellyfin', port: 8080 }], more: false }] }));
+    }),
+  );
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry, pollMs: 100000 });
+  await fireEvent.click(await screen.findByTestId('apps-remove'));
+  expect((screen.getByTestId('apps-remove-data') as HTMLInputElement).checked).toBe(false);
+  await fireEvent.click(screen.getByTestId('apps-remove-confirm'));
+  await vi.waitFor(() => expect(sent).toEqual([{ id: 'containers', engine: 'podman', step: 'remove', container: id }]));
+  sent.length = 0;
+  await vi.waitFor(() => expect((screen.getByTestId('apps-remove') as HTMLButtonElement).disabled).toBe(false));
+  await fireEvent.click(screen.getByTestId('apps-remove'));
+  await fireEvent.click(screen.getByTestId('apps-remove-data'));
+  await fireEvent.click(screen.getByTestId('apps-remove-confirm'));
+  await vi.waitFor(() => expect(sent).toEqual([{ id: 'containers', engine: 'podman', step: 'remove_data', container: id }]));
 });

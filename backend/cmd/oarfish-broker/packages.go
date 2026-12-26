@@ -126,6 +126,7 @@ var packagePhases = map[string][]string{
 	opContainersUpdate:       {"checking", "downloading", "copying", "starting"},
 	opContainersUpdateBack:   {"checking", "starting"},
 	opContainersUpdateForget: {"checking", "removing"},
+	opContainersRemoveData:   {"checking", "removing"},
 }
 
 // planPackage and packagePlan are what tailscale.plan answers.

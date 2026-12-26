@@ -649,7 +649,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys, limit = append(slices.Clone(refusalKeys), "sizes"), maxContainerList
 	case opContainersImages:
 		keys, limit = append(slices.Clone(refusalKeys), "images"), maxContainerList
-	case opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget, opOwnCreate:
+	case opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget, opContainersRemoveData, opOwnCreate:
 		keys = refusalKeys
 	case opStorageUnmount, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall, opStorageArrayCheck, opStorageArrayCheckStop:
 		keys = refusalKeys

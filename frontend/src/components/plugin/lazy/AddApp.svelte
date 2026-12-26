@@ -1,6 +1,5 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { appCategories, appFolder, appTemplate, appTemplates, imageSource, placeText, type AppCategory, type TemplateId } from '../../../lib/appTemplates';
   import AppMark from './AppMark.svelte';
   import { fmt, t } from '../../../lib/i18n';
@@ -8,6 +7,7 @@
   import type { VerifiedApps } from '../../../lib/plugins.svelte';
   import type { KeyValueItem } from '../../../lib/ui';
   import Badge from '../../Badge.svelte';
+  import AdminField from '../../AdminField.svelte';
   import Dialog from '../../Dialog.svelte';
   import FormField from '../../FormField.svelte';
   import KeyValueList from '../../KeyValueList.svelte';
@@ -96,18 +96,19 @@
     heading?.focus();
   }
 
-  function submit(event: SubmitEvent): void {
+  async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (busy || !ready) return;
     if (step === 0) return;
     if (step < 2) void go(step + 1);
-    else onadd(chosen, typedPort!, account);
+    else if ((await auth?.confirm()) !== false) onadd(chosen, typedPort!, account);
   }
+  let auth = $state<ReturnType<typeof AdminField>>();
 </script>
 
 <Dialog {id} title={t.appsAdd} {busy} {onclose} wide={step === 0} medium={step > 0}>
   <WizardSteps {steps} {step} />
-  <form novalidate autocomplete="off" onsubmit={submit}>
+  <form novalidate autocomplete="off" onsubmit={(e) => void submit(e)}>
     <div class="page">
       <h3 class="visually-hidden" tabindex="-1" bind:this={heading}>{steps[step]}</h3>
       {#if step === 0}
@@ -181,7 +182,7 @@
           <p class="help pinned">{t.appsImagePinned}</p>
         </div>
         <p class="help">{chosen === 'safebucket' ? t.appsSafebucketAddress : t.appsOpenNetwork}</p>
-        {#if !adminIsOpen()}<p class="help" data-testid="apps-needs-admin">{t.plgDialogAdmin}</p>{/if}
+        <AdminField bind:this={auth} />
       {/if}
     </div>
     <div class="buttons">

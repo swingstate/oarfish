@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
-  import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { imageSource, placeText } from '../../../lib/appTemplates';
   import { fmt, t } from '../../../lib/i18n';
   import {
@@ -21,6 +20,7 @@
     type OwnSpec,
   } from '../../../lib/ownContainer';
   import type { KeyValueItem } from '../../../lib/ui';
+  import AdminField from '../../AdminField.svelte';
   import Dialog from '../../Dialog.svelte';
   import KeyValueList from '../../KeyValueList.svelte';
   import Notice from '../../Notice.svelte';
@@ -111,18 +111,20 @@
     void go(2);
   }
 
-  function submit(event: SubmitEvent): void {
+  async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (busy || checking || !ready) return;
+    if (step !== 0 && (await auth?.confirm()) === false) return;
     if (step === 0) void go(1);
     else if (step === 1) void check();
     else oncreate(plan!, name);
   }
+  let auth = $state<ReturnType<typeof AdminField>>();
 </script>
 
 <Dialog {id} title={t.ownTitle} busy={busy || checking} {onclose} medium>
   <WizardSteps {steps} {step} />
-  <form novalidate autocomplete="off" onsubmit={submit}>
+  <form novalidate autocomplete="off" onsubmit={(e) => void submit(e)}>
     <div class="page">
       <h3 class="visually-hidden" tabindex="-1" bind:this={heading}>{steps[step]}</h3>
       {#if step === 0}
@@ -243,7 +245,7 @@
           {#if writes}<p>{t.ownFolderWriteWarn}</p>{/if}
         </Notice>
         {#if spec.ports.length > 0}<p class="help">{t.ownNetwork}</p>{/if}
-        {#if !adminIsOpen()}<p class="help">{t.plgDialogAdmin}</p>{/if}
+        <AdminField bind:this={auth} />
       {/if}
       {#if checking}<p role="status">{t.ownChecking}</p>{/if}
       {#if error}<Notice tone="critical" role="alert"><p>{error}</p></Notice>{/if}

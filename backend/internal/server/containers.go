@@ -175,7 +175,7 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 
 var containerActions = map[string]audit.Action{"start": audit.ContainerStarted, "stop": audit.ContainerStopped, "restart": audit.ContainerRestarted,
 	"use": audit.HostUseConfirmed, "deploy": audit.ContainerDeployed, "remove": audit.ContainerRemoved, "update": audit.ContainerUpdated,
-	"update_back": audit.ContainerUpdateUndone, "update_forget": audit.ContainerPreviousDeleted,
+	"update_back": audit.ContainerUpdateUndone, "update_forget": audit.ContainerPreviousDeleted, "remove_data": audit.ContainerDataRemoved,
 	"place": audit.ContainerPlaceSet, "limits": audit.ContainerLimitsSet, "image_remove": audit.ContainerImageRemoved}
 
 func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *auth.Session) {
@@ -205,7 +205,7 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	use := body.Step == "use"
 	valid := known && slices.Contains(brokerclient.ContainerEngines, body.Engine)
 	deploy := body.Step == "deploy"
-	updating := body.Step == "update" || body.Step == "update_back" || body.Step == "update_forget"
+	updating := body.Step == "update" || body.Step == "update_back" || body.Step == "update_forget" || body.Step == "remove_data"
 	choice := brokerclient.Deploy{Template: body.Template, Port: body.Port, LogMB: defaultLogMB, MinFreeGB: defaultMinFreeGB,
 		Email: body.Email, Password: body.Password}
 	// Safebucket's page talks to its store directly: both are set up for the

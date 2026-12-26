@@ -6,9 +6,9 @@
   import KeyValueList from '../../KeyValueList.svelte';
   import Notice from '../../Notice.svelte';
   import PageHeader from '../../PageHeader.svelte';
+  import AdminField from '../../AdminField.svelte';
   import Dialog from '../../Dialog.svelte';
   import GrantDialog from './GrantDialog.svelte';
-  import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { loadFilesAvailable } from '../../../lib/files.svelte';
   import { fmt, has, msg, t } from '../../../lib/i18n';
@@ -113,6 +113,7 @@
     }
     return rows;
   }
+  let auth = $state<ReturnType<typeof AdminField>>();
 </script>
 
 <div class="page">
@@ -197,9 +198,9 @@
       <span>{t.plgRemoveData}</span>
     </label>
     <p class="hint" id="plg-remove-help">{t.plgRemoveDataHelp}</p>
-    {#if !adminIsOpen()}<p class="hint">{t.plgDialogAdmin}</p>{/if}
+    <AdminField bind:this={auth} />
     <div class="buttons">
-      <button type="button" class="primary" disabled={busy !== null} onclick={() => void run(p, deleteData ? 'remove' : 'remove_keep')} data-testid="plg-remove-confirm">{t.plgConfirmRemove}</button>
+      <button type="button" class="primary" disabled={busy !== null} onclick={async () => (await auth?.confirm()) !== false && void run(p, deleteData ? 'remove' : 'remove_keep')} data-testid="plg-remove-confirm">{t.plgConfirmRemove}</button>
       <button type="button" disabled={busy !== null} onclick={() => (dialog = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>

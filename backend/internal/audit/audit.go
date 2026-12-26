@@ -141,6 +141,7 @@ const (
 	// Back to the version before the update, and that version deleted.
 	ContainerUpdateUndone    Action = "container_update_undone"
 	ContainerPreviousDeleted Action = "container_previous_deleted"
+	ContainerDataRemoved     Action = "container_data_removed"
 	ContainerPlaceSet        Action = "container_place_set"
 	ContainerLimitsSet       Action = "container_limits_set"
 	// The sign-ins at registries (ADR 0023 E), without registry or user.
@@ -582,7 +583,7 @@ var (
 		PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
 		HostUseConfirmed: true, TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
 		EngineInstalled: true, EngineRemoved: true, EngineMemory: true, EngineFailed: true,
-		ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true, ContainerImageRemoved: true, ContainerUpdated: true, ContainerUpdateUndone: true, ContainerPreviousDeleted: true, ContainerPlaceSet: true, ContainerLimitsSet: true, RegistryAdded: true, RegistryRemoved: true,
+		ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true, ContainerImageRemoved: true, ContainerUpdated: true, ContainerUpdateUndone: true, ContainerPreviousDeleted: true, ContainerDataRemoved: true, ContainerPlaceSet: true, ContainerLimitsSet: true, RegistryAdded: true, RegistryRemoved: true,
 		TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true,
 		FilesListed: true, FilesViewed: true, FilesDownloaded: true,
 		FilesCreated: true, FilesRenamed: true, FilesMoved: true, FilesCopied: true, FilesDeleted: true, FilesRestored: true, FilesUploaded: true, FilesSaved: true, FilesModeChanged: true, FilesCancelled: true,
@@ -707,7 +708,7 @@ var pluginActions = map[Action]bool{PluginInstalled: true, PluginApproved: true,
 	PluginActivated: true, PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
 	TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
 	EngineInstalled: true, EngineRemoved: true, EngineMemory: true, EngineFailed: true,
-	ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true, ContainerImageRemoved: true, ContainerUpdated: true, ContainerUpdateUndone: true, ContainerPreviousDeleted: true, ContainerPlaceSet: true, ContainerLimitsSet: true, RegistryAdded: true, RegistryRemoved: true,
+	ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true, ContainerImageRemoved: true, ContainerUpdated: true, ContainerUpdateUndone: true, ContainerPreviousDeleted: true, ContainerDataRemoved: true, ContainerPlaceSet: true, ContainerLimitsSet: true, RegistryAdded: true, RegistryRemoved: true,
 	TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true}
 
 var filesActions = map[Action]bool{FilesListed: true, FilesViewed: true, FilesDownloaded: true, FilesCreated: true, FilesRenamed: true,

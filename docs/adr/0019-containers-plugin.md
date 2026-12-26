@@ -404,3 +404,18 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 - **Updating** an image adds no operation: the page offers the update of the app that uses it (ADR 0023 B).
 - **Place.** Images are in the engine user's home on the system drive, whatever place the app data has.
 
+
+## Amendment A20: removing an app with its data (catalogue 30)
+
+Removing an app keeps its folder. A person can now have the folder deleted too;
+the choice is off each time the dialog opens.
+
+- `containers.remove_data` (container, admin proof, capability
+  `container.deploy`, class containers-deploy): runs like an update, beside the
+  request, because a large folder takes time.
+- The worker removes the container and then, as the engine's user, the folder
+  Oarfish made for the app (`<place>/oarfish-apps/<app>`). Folders of drives a
+  person chose for an own container are never touched.
+- While the folder cannot be reached (drive not mounted) nothing is removed. A
+  folder that cannot be deleted after the app is gone answers `app_data_kept`.
+- Folders of apps removed earlier stay; there is no step for them yet.
