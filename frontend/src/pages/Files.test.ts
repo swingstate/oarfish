@@ -4,6 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import Files from './Files.svelte';
+import { mirrored, overview } from '../lib/drives.fixtures';
+import { piMetrics } from '../lib/metrics.fixtures';
 import { demoShares, filesReply, filesResponse, type FilesReply } from '../lib/files.fixtures';
 import { fileType, forgetFiles, noFilter, parentOf, passes, shareAt, sorted, timeText } from '../lib/files.svelte';
 import { de, en, fmt, t } from '../lib/i18n';
@@ -63,12 +65,23 @@ describe('files page', () => {
     expect(calls.at(-1)).toEqual({ path: '/api/v1/files/list', body: { root: 'home', path: 'demo', after: '', hidden: false } });
   });
 
+  it('says which storage the folder lies on, and nothing for the list of folders', async () => {
+    override = (path) => (path === '/api/v1/metrics' ? { status: 200, body: piMetrics } : path === '/api/v1/storage' ? { status: 200, body: overview(mirrored) } : null);
+    render(Files);
+    await fireEvent.click(await row(1, de['filesRoot.srv']));
+    await fireEvent.click(await row(1, 'oarfish-apps'));
+    await row(1, 'navidrome');
+    await vi.waitFor(() => expect(screen.getByTestId('storage-1').textContent).toBe('Speicherort: SD-Karte (Systemlaufwerk)'));
+    expect(screen.queryByTestId('storage-2')).toBeNull();
+  });
+
   it('the path line leads back', async () => {
     render(Files);
     await openDemo();
     await fireEvent.click(pane(1).getByRole('button', { name: '/home' }));
     await vi.waitFor(() => expect(names(1)).toEqual([de.filesUp, 'demo']));
-    await fireEvent.click(pane(1).getByRole('button', { name: de.filesRoots }));
+    expect(pane(1).getByRole('navigation', { name: de.filesPath }).textContent!.replace(/\s+/g, '')).toBe('Pfad:/home');
+    await fireEvent.change(screen.getByTestId('place-1'), { target: { value: '' } });
     await vi.waitFor(() => expect(names(1)).toHaveLength(4));
   });
 
