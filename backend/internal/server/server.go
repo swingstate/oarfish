@@ -36,6 +36,7 @@ type config struct {
 	processes     ProcessReader
 	power         *PowerConfig
 	admin         AdminMode
+	authority     func() []byte
 	lan           func() LANStatus
 	lanInfo       func() LANInfo
 	tailnetInfo   func(*http.Request) TailnetInfo
@@ -81,6 +82,7 @@ func NewHandler(assets fs.FS, opts ...Option) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthzHandler(cfg))
 	mux.HandleFunc("GET /readyz", readyHandler(cfg, assets))
+	mux.HandleFunc("GET /ca.crt", authorityHandler(cfg))
 	mux.Handle("GET /", staticHandler(assets))
 	api := apiHandler(cfg)
 	return &handler{closeStreams: closeStreams, Handler: withCorrelation(securityHeaders(hostGuard(cfg, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -135,6 +137,30 @@ func NewWithTimeouts(addr string, handler http.Handler, t Timeouts) *http.Server
 		srv.RegisterOnShutdown(c.CloseStreams)
 	}
 	return srv
+}
+
+// WithAuthority serves the certificate of the own authority (ADR 0012 A9) at
+// /ca.crt. It is public data: every device that is to trust it loads it before
+// it can open the pages without a warning.
+func WithAuthority(der func() []byte) Option { return func(c *config) { c.authority = der } }
+
+func authorityHandler(cfg config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var der []byte
+		if cfg.authority != nil {
+			der = cfg.authority()
+		}
+		if der == nil {
+			http.NotFound(w, r)
+			return
+		}
+		// The type makes iOS offer the profile; a Mac opens the file with the
+		// Keychain.
+		w.Header().Set("Content-Type", "application/x-x509-ca-cert")
+		w.Header().Set("Content-Disposition", `attachment; filename="oarfish-ca.crt"`)
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(der)
+	}
 }
 
 // healthz is the public health answer (ADR 0010 A11.2, D-C57, D-C68). The

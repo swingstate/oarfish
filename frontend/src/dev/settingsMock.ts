@@ -15,6 +15,7 @@ const scenarios: Record<string, SettingsView> = {
   'settings-off': { ...lanOff, update_notice: 'off' },
   'settings-on': lanOn,
   'settings-from-lan': lanOnFromLan,
+  'settings-own-ca': { ...lanOnFromLan, own_ca: 'on', ca_sha256: 'c4'.repeat(32) },
   'settings-pending': waiting('certificate', lanOn),
   'settings-rolled-back': rolledBack,
   'settings-tailnet-off': { ...lanOn, tailnet: tailnetOff },
