@@ -2,6 +2,7 @@
   import { ensureAdmin } from '../../../lib/admin.svelte';
   import { backupErrorText, backupFileName, createBackup, MIN_BACKUP_PASSWORD } from '../../../lib/backup';
   import { t } from '../../../lib/i18n';
+  import Card from '../../Card.svelte';
   import FormField from '../../FormField.svelte';
   import FormMessage from '../../FormMessage.svelte';
   import RestorePanel from './RestorePanel.svelte';
@@ -43,17 +44,28 @@
   }
 </script>
 
-<h2>{t.backupHeading}</h2>
-<form onsubmit={create} novalidate>
-  <FormField id="backup-password" label={t.backupPassword} help={t.backupPasswordHelp} type="password" autocomplete="new-password" disabled={busy} bind:value={password} />
-  <FormField id="backup-again" label={t.backupPasswordAgain} type="password" autocomplete="new-password" disabled={busy} bind:value={again} />
-  {#if error}<FormMessage tone="critical">{error}</FormMessage>{/if}
-  {#if done}<FormMessage tone="success">{t.backupDone}</FormMessage>{/if}
-  <button type="submit" disabled={busy}>{busy ? t.backupBusy : t.backupCreate}</button>
-</form>
-<RestorePanel />
+<div class="pair">
+  <Card id="backup-create" title={t.backupHeading}>
+    <form onsubmit={create} novalidate>
+      <FormField id="backup-password" label={t.backupPassword} help={t.backupPasswordHelp} type="password" autocomplete="new-password" disabled={busy} bind:value={password} />
+      <FormField id="backup-again" label={t.backupPasswordAgain} type="password" autocomplete="new-password" disabled={busy} bind:value={again} />
+      {#if error}<FormMessage tone="critical">{error}</FormMessage>{/if}
+      {#if done}<FormMessage tone="success">{t.backupDone}</FormMessage>{/if}
+      <button type="submit" disabled={busy}>{busy ? t.backupBusy : t.backupCreate}</button>
+    </form>
+  </Card>
+  <RestorePanel />
+</div>
 
 <style>
+  /* The two cards share the row in equal parts and are equally high, also one below the other. */
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    grid-auto-rows: 1fr;
+    gap: var(--grid-gap);
+  }
+
   form {
     display: grid;
     grid-template-columns: minmax(0, 24rem);

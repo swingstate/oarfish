@@ -3,6 +3,7 @@
   import { backupErrorText, fileToBase64, inspectBackup, MAX_RESTORE_BYTES, restoreBackup, type BackupPreview, type RestoreReport } from '../../../lib/backup';
   import { formatDateTime } from '../../../lib/format';
   import { fmt, has, msg, t } from '../../../lib/i18n';
+  import Card from '../../Card.svelte';
   import FormField from '../../FormField.svelte';
   import FormMessage from '../../FormMessage.svelte';
 
@@ -85,59 +86,60 @@
   }
 </script>
 
-<h2>{t.restoreHeading}</h2>
-<form onsubmit={check} novalidate>
-  <label for="restore-file">{t.restoreFile}</label>
-  <input id="restore-file" type="file" accept=".oarfish-backup" disabled={busy} bind:files onchange={forget} />
-  <FormField id="restore-password" label={t.restorePassword} type="password" autocomplete="off" disabled={busy} bind:value={password} />
-  <button type="submit" disabled={busy || !files?.length || !password}>{t.restoreCheck}</button>
-</form>
-
-{#if preview}
-  <form onsubmit={restore} novalidate>
-    <p>{fmt('restoreFrom', { hardware: preview.hardware, date: formatDateTime(preview.created) ?? '', release: preview.release })}</p>
-    {#if preview.account}
-      <label><input type="checkbox" bind:checked={takeAccount} disabled={busy} /> {fmt('restoreAccount', { name: preview.account.username })}</label>
-      {#if takeAccount}
-        <FormField id="restore-login" label={t.restoreLoginPassword} type="password" autocomplete="off" disabled={busy} bind:value={loginPassword} />
-        <FormField id="restore-current" label={t.restoreCurrentPassword} type="password" autocomplete="current-password" disabled={busy} bind:value={currentPassword} />
-      {/if}
-    {/if}
-    {#if preview.settings}
-      <label><input type="checkbox" bind:checked={takeSettings} disabled={busy} /> {t.restoreSettings}</label>
-      {#if preview.settings.lan || preview.settings.tailnet}<p>{t.restoreNetworkHint}</p>{/if}
-    {/if}
-    {#if preview.shares.length > 0}
-      <label><input type="checkbox" bind:checked={takeShares} disabled={busy} /> {t.restoreShares}</label>
-      <ul>
-        {#each preview.shares as s (s.name)}
-          <li>{s.name} ({s.host}, {s.share}){#if s.exists}: {t.restoreShareExists}{/if}</li>
-        {/each}
-      </ul>
-    {/if}
-    <p>{t.backupNoApps}</p>
-    <button type="submit" disabled={busy || !(takeAccount || takeSettings || takeShares) || (takeAccount && (!loginPassword || !currentPassword))}>
-      {busy ? t.restoreBusy : t.restoreStart}
-    </button>
+<Card id="backup-restore" title={t.restoreHeading}>
+  <form onsubmit={check} novalidate>
+    <label for="restore-file">{t.restoreFile}</label>
+    <input id="restore-file" type="file" accept=".oarfish-backup" disabled={busy} bind:files onchange={forget} />
+    <FormField id="restore-password" label={t.restorePassword} type="password" autocomplete="off" disabled={busy} bind:value={password} />
+    <button type="submit" disabled={busy || !files?.length || !password}>{t.restoreCheck}</button>
   </form>
-{/if}
 
-{#if error}<FormMessage tone="critical">{error}</FormMessage>{/if}
-
-{#if report}
-  <ul data-testid="restore-report">
-    {#if report.settings !== 'skipped'}<li>{t.restoreSettings}: {part(report.settings)}</li>{/if}
-    {#if report.account !== 'skipped'}<li>{t.restoreAccountName}: {part(report.account)}</li>{/if}
-    {#each report.shares as s (s.name)}
-      <li>{s.name}: {shareResult(s.result)}</li>
-    {/each}
-  </ul>
-  <p>{t.backupNoApps}</p>
-  {#if report.sign_in_again}
-    <FormMessage tone="success">{t.restoreSignIn}</FormMessage>
-    <button type="button" onclick={() => location.reload()}>{t.restoreSignInButton}</button>
+  {#if preview}
+    <form onsubmit={restore} novalidate>
+      <p>{fmt('restoreFrom', { hardware: preview.hardware, date: formatDateTime(preview.created) ?? '', release: preview.release })}</p>
+      {#if preview.account}
+        <label><input type="checkbox" bind:checked={takeAccount} disabled={busy} /> {fmt('restoreAccount', { name: preview.account.username })}</label>
+        {#if takeAccount}
+          <FormField id="restore-login" label={t.restoreLoginPassword} type="password" autocomplete="off" disabled={busy} bind:value={loginPassword} />
+          <FormField id="restore-current" label={t.restoreCurrentPassword} type="password" autocomplete="current-password" disabled={busy} bind:value={currentPassword} />
+        {/if}
+      {/if}
+      {#if preview.settings}
+        <label><input type="checkbox" bind:checked={takeSettings} disabled={busy} /> {t.restoreSettings}</label>
+        {#if preview.settings.lan || preview.settings.tailnet}<p>{t.restoreNetworkHint}</p>{/if}
+      {/if}
+      {#if preview.shares.length > 0}
+        <label><input type="checkbox" bind:checked={takeShares} disabled={busy} /> {t.restoreShares}</label>
+        <ul>
+          {#each preview.shares as s (s.name)}
+            <li>{s.name} ({s.host}, {s.share}){#if s.exists}: {t.restoreShareExists}{/if}</li>
+          {/each}
+        </ul>
+      {/if}
+      <p>{t.backupNoApps}</p>
+      <button type="submit" disabled={busy || !(takeAccount || takeSettings || takeShares) || (takeAccount && (!loginPassword || !currentPassword))}>
+        {busy ? t.restoreBusy : t.restoreStart}
+      </button>
+    </form>
   {/if}
-{/if}
+
+  {#if error}<FormMessage tone="critical">{error}</FormMessage>{/if}
+
+  {#if report}
+    <ul data-testid="restore-report">
+      {#if report.settings !== 'skipped'}<li>{t.restoreSettings}: {part(report.settings)}</li>{/if}
+      {#if report.account !== 'skipped'}<li>{t.restoreAccountName}: {part(report.account)}</li>{/if}
+      {#each report.shares as s (s.name)}
+        <li>{s.name}: {shareResult(s.result)}</li>
+      {/each}
+    </ul>
+    <p>{t.backupNoApps}</p>
+    {#if report.sign_in_again}
+      <FormMessage tone="success">{t.restoreSignIn}</FormMessage>
+      <button type="button" onclick={() => location.reload()}>{t.restoreSignInButton}</button>
+    {/if}
+  {/if}
+</Card>
 
 <style>
   form {
