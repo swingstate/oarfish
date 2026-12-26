@@ -185,13 +185,13 @@ func hostGuard(cfg config, next http.Handler) http.Handler {
 // path that is not a route is "-", because its text comes from the client.
 func apiTarget(path string) audit.Target {
 	switch path {
-	case "/api/v1/session":
+	case "/api/v1/session", "/api/v1/session/mfa":
 		return audit.TargetSession
 	case "/api/v1/setup":
 		return audit.TargetSetup
 	case "/api/v1/account/password":
 		return audit.TargetPassword
-	case "/api/v1/account/user", "/api/v1/account/keys", "/api/v1/account", "/api/v1/account/profile", "/api/v1/account/sessions":
+	case "/api/v1/account/mfa", "/api/v1/account/mfa/setup", "/api/v1/account/mfa/enable", "/api/v1/account/mfa/disable", "/api/v1/account/mfa/recovery", "/api/v1/account/user", "/api/v1/account/keys", "/api/v1/account", "/api/v1/account/profile", "/api/v1/account/sessions":
 		return audit.TargetAccount
 	case "/api/v1/admin":
 		return audit.TargetAdmin
@@ -338,7 +338,7 @@ func (a *authAPI) reject(r *http.Request, target audit.Target, result audit.Resu
 // Username, CSRF token and expiry are present only when authenticated.
 type sessionResponse struct {
 	SchemaVersion      int    `json:"schema_version"`
-	State              string `json:"state"` // setup_required | login_required | authenticated
+	State              string `json:"state"` // setup_required | login_required | mfa_required | authenticated
 	Username           string `json:"username,omitempty"`
 	CSRFToken          string `json:"csrf_token,omitempty"`
 	ExpiresAt          string `json:"expires_at,omitempty"`
@@ -453,6 +453,13 @@ func (a *authAPI) login(w http.ResponseWriter, r *http.Request, _ *auth.Session)
 		password = *body.Password
 	}
 	token, s, err := a.cfg.auth.Login(r.Context(), attemptOf(r), username, password)
+	var second *auth.MFARequiredError
+	if errors.As(err, &second) {
+		// The password was right; no session before the code (ADR 0024 T4).
+		setChallengeCookie(w, r, second.Challenge)
+		writeJSON(w, http.StatusOK, sessionResponse{SchemaVersion: SessionSchemaVersion, State: "mfa_required"})
+		return
+	}
 	if err != nil {
 		a.accountError(w, r, audit.LoginFailed, audit.TargetSession, audit.NoUser, err)
 		return

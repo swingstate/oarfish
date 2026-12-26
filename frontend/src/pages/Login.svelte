@@ -5,7 +5,7 @@
   import PageHeader from '../components/PageHeader.svelte';
   import { errorText, type ErrorField } from '../lib/authErrors';
   import { t } from '../lib/i18n';
-  import { login, type SessionInfo } from '../lib/session';
+  import { login, loginCode, type SessionInfo } from '../lib/session';
 
   interface Props {
     /** Why the login page is shown: the session ended, or the user signed out. */
@@ -16,6 +16,9 @@
 
   let username = $state('');
   let password = $state('');
+  let code = $state('');
+  let second = $state(false); // the password was right, the code is asked
+  let codeInput: HTMLInputElement | undefined = $state();
   let busy = $state(false);
   let error = $state<{ text: string; field: ErrorField } | null>(null);
   let errorSeq = $state(0); // a new node per error, so the same sentence is announced again
@@ -27,6 +30,10 @@
   async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (busy) return;
+    if (second) {
+      await submitCode();
+      return;
+    }
     if (username === '' || password === '') {
       await fail({ text: t.errorRequired, field: username === '' ? 'username' : 'password' });
       return;
@@ -36,24 +43,56 @@
     password = ''; // never kept after a submit
     busy = false;
     if (result.ok) {
+      if (result.session?.state === 'mfa_required') {
+        second = true;
+        error = null;
+        await tick();
+        codeInput?.focus();
+        return;
+      }
       onAuthenticated(result.session);
       return;
     }
     await fail(errorText(result.code, result.retryAfter));
   }
 
+  async function submitCode(): Promise<void> {
+    if (code === '') {
+      await fail({ text: t.errorRequired, field: 'code' });
+      return;
+    }
+    busy = true;
+    const result = await loginCode(code);
+    code = '';
+    busy = false;
+    if (result.ok) {
+      onAuthenticated(result.session);
+      return;
+    }
+    if (result.code === 'mfa_expired') await back();
+    await fail(errorText(result.code, result.retryAfter));
+  }
+
+  async function back(): Promise<void> {
+    second = false;
+    code = '';
+    error = null;
+    await tick();
+    userInput?.focus();
+  }
+
   async function fail(e: { text: string; field: ErrorField }): Promise<void> {
     error = e;
     errorSeq++;
     await tick();
-    (e.field === 'username' ? userInput : passwordInput)?.focus();
+    (second ? codeInput : e.field === 'username' ? userInput : passwordInput)?.focus();
   }
 </script>
 
 <div data-testid="login">
   <PageHeader title={t.loginTitle} />
   <div class="stack">
-    <p>{t.loginIntro}</p>
+    <p>{second ? t.mfaLoginIntro : t.loginIntro}</p>
     {#if notice === 'expired'}
       <FormMessage tone="information" testid="login-notice">{t.loginExpired}</FormMessage>
     {:else if notice === 'loggedOut'}
@@ -63,26 +102,48 @@
       {#if error}<FormMessage tone="critical" testid="form-error">{error.text}</FormMessage>{/if}
     {/key}
     <form class="form" novalidate onsubmit={submit}>
-      <FormField
-        id="login-username"
-        label={t.usernameLabel}
-        autocomplete="username"
-        bind:value={username}
-        bind:input={userInput}
-        error={error?.field === 'username' ? error.text : null}
-        disabled={busy}
-      />
-      <FormField
-        id="login-password"
-        type="password"
-        label={t.passwordLabel}
-        autocomplete="current-password"
-        bind:value={password}
-        bind:input={passwordInput}
-        error={error?.field === 'password' ? error.text : null}
-        disabled={busy}
-      />
-      <div><button type="submit" class="primary" disabled={busy}>{busy ? t.loginWorking : t.loginSubmit}</button></div>
+      {#if second}
+        <FormField
+          id="login-code"
+          label={t.mfaAnyCodeLabel}
+          autocomplete="one-time-code"
+          bind:value={code}
+          bind:input={codeInput}
+          error={error?.field === 'code' ? error.text : null}
+          disabled={busy}
+        />
+      {:else}
+        <FormField
+          id="login-username"
+          label={t.usernameLabel}
+          autocomplete="username"
+          bind:value={username}
+          bind:input={userInput}
+          error={error?.field === 'username' ? error.text : null}
+          disabled={busy}
+        />
+        <FormField
+          id="login-password"
+          type="password"
+          label={t.passwordLabel}
+          autocomplete="current-password"
+          bind:value={password}
+          bind:input={passwordInput}
+          error={error?.field === 'password' ? error.text : null}
+          disabled={busy}
+        />
+      {/if}
+      <div class="buttons">
+        <button type="submit" class="primary" disabled={busy}>{busy ? t.loginWorking : t.loginSubmit}</button>
+        {#if second}<button type="button" disabled={busy} onclick={() => void back()}>{t.onbBack}</button>{/if}
+      </div>
     </form>
   </div>
 </div>
+
+<style>
+  .buttons {
+    display: flex;
+    gap: var(--space-2);
+  }
+</style>

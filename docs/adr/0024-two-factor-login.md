@@ -1,6 +1,6 @@
 # ADR 0024: Two-factor login: an optional one-time code (TOTP) on top of the password
 
-- Status: **Proposed** (2026-12-24). The owner decided the scope ([D-C148](../DECISIONS.md)); the mechanism below is a proposal until this document is merged. Not built, nothing Verified.
+- Status: **Accepted** (2026-12-24; the owner decided the scope ([D-C148](../DECISIONS.md)) and merged this document). Built in AUTH2 except the clock detection of T11; not run on a card, nothing Verified.
 - Step: **AUTH2**, planned for `v0.1.0-alpha.34`.
 - Rests on [ADR 0009](0009-local-access-control-and-audit.md) (account, sessions, rate limit, audit) and [ADR 0012](0012-lan-access-https.md) (access from the local network).
 
@@ -16,7 +16,7 @@ One local administrator account protected by a password (ORB-AUTH-001 to -003). 
 
 **T2. Opt-in.** Off by default. Not part of the first-start setup. Switched on and off on the account page.
 
-**T3. Enrolment.** The current password, then the page shows a QR code (`otpauth` URI) and the secret as text, then one valid code switches the factor on. An enrolment that is not confirmed within 10 minutes is dropped and stored nowhere. The QR code is drawn in the browser by a small reviewed library that is bundled at build time; the choice of the library is part of the build step. The secret is never shown again. Switching on ends every other session.
+**T3. Enrolment.** The current password, then the page shows a QR code (`otpauth` URI) and the secret as text, then one valid code switches the factor on. An enrolment that is not confirmed within 10 minutes is dropped and stored nowhere. The QR code is drawn in the browser by a small reviewed library that is bundled at build time; the build uses `qrcode-generator` (MIT, no dependencies). The secret is never shown again. Switching on ends every other session.
 
 **T4. Sign-in in two steps.** `POST /api/v1/session` with a correct password answers `mfa_required` and sets a short-lived cookie (5 minutes, one account, one use) that is not a session and opens no other route. `POST /api/v1/session/mfa` with a code or a recovery code creates the session. Wrong codes go through the login rate limiter of ADR 0009. A time step that was accepted once is not accepted again. The probe of the update helper (`{}`, ADR 0012 N9) does not change.
 

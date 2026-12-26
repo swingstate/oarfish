@@ -138,6 +138,8 @@ Breakpoints (media queries cannot read custom properties): the shell changes fro
 | `--color-accent-hover` | `#045050` | `#5eead4` |
 | `--color-focus-ring` | `#0e8a8c` | `#5eead4` |
 | `--color-logo-ink` | `#1b3347` | `#e8ecef` |
+| `--color-qr-ink` | `#000000` | `#000000` |
+| `--color-qr-paper` | `#ffffff` | `#ffffff` |
 | `--color-success-bg` | `#ebfbf3` | `#10352b` |
 | `--color-success-fg` | `#0c6b4d` | `#34d399` |
 | `--color-success-border` | `#1f7a5a` | `#34d399` |
@@ -283,6 +285,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `UserChoice` | The choice of a user of the hardware (ORB-ONB-007, ADR 0021): one that exists or a new one, on the first start and on the page Konto. The names are read after a click, in the administration mode. After a choice the own folder becomes the start folder, unless one was chosen before | `onlinked` | See [First start](#access-states-gate-g51) |
 | `HardwareUserCard` | Konto: the linked user with "Ordner öffnen" and "Verknüpfung lösen" (with a second question), or `UserChoice`. Not shown while the root side lacks the operations | none | ADR 0021, section 6 |
 | `SshKeysCard` | Konto: the SSH keys of the linked user (ORB-AUTH-006), read in the administration mode. Remove asks a second time, with a warning for the last key when password sign-in is off. The dialog takes a pasted key or a `.pub` file, refuses a private key before anything is sent, shows name and fingerprint, and asks for the password with a warning when the user can become root | `user` | ADR 0021, sections 4 and 5 |
+| `MfaCard` | Konto: the second factor of the sign-in (ORB-AUTH-004, ADR 0024): set up with a QR code, a link to open the app and the key as text; the recovery codes are shown once; switching off and new codes need the password and a code. | `onchange` | Off, password, scan, recovery codes, on. A wrong code is said above the form |
 | `FilePane` | One pane of the page Dateien: choice of the place, path line, entries as a list or tiles, marks. | `pane`, `active`, `hidden`, `shares`, `match`, `selecting`, `view`, `detail`, `onactive`, `onview`, `onplace`, `oninfo`, `oncontext`; `selection()`, `marks()`, `where()`, `goTo()`, `reload()` | See [Files page](#files-page-adr-0017-f2-f3-and-a4). A listing is one tab stop with arrow keys. |
 | `ConfirmDialog` | One confirmation of an action that changes something (specification 7.1), in a `Dialog`: target, effect, permission and what comes after, then "Abbrechen" and the confirm button. Used by restart and shutdown. | `id`, `open`, `title`, `target`, `effect`, `permission`, `fallback`, `confirmLabel`, `busyLabel`, `danger`, `busy`, `error`, `onconfirm`, `onclose`, `returnFocus`, `children` | While `busy` both buttons are disabled. `danger` frames the confirm button. An error is an alert. |
 | `AlertItem` | One alert: level icon, short title (if the rule has one), then cause, impact and next step in columns. | `alert` | Columns stack on a narrow card. The level is told by icon shape, heading text and colour. |
@@ -1713,6 +1716,33 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `errorPasswordMismatch` | Die beiden Passwörter sind nicht gleich. | The two passwords are not the same. |
 | `errorCurrentPassword` | Das aktuelle Passwort ist falsch. | The current password is wrong. |
 | `errorRequired` | Dieses Feld ist leer. | This field is empty. |
+| `mfaTitle` | Zwei-Faktor-Anmeldung | Two-factor sign-in |
+| `mfaOff` | Aus. Zum Anmelden genügt das Passwort. | Off. The password is enough to sign in. |
+| `mfaOn` | An. Wiederherstellungscodes übrig: {count} | On. Recovery codes left: {count} |
+| `mfaSetup` | Einrichten | Set up |
+| `mfaContinue` | Weiter | Continue |
+| `mfaEnable` | Einschalten | Switch on |
+| `mfaDisable` | Ausschalten | Switch off |
+| `mfaNewCodes` | Neue Codes | New codes |
+| `mfaScan` | Scannen Sie den QR-Code mit Ihrer Authenticator-App, zum Beispiel Apple Passwörter. Geben Sie dann den 6-stelligen Code ein. | Scan the QR code with your authenticator app, for example Apple Passwords. Then enter the 6-digit code. |
+| `mfaQrLabel` | QR-Code für die Authenticator-App | QR code for the authenticator app |
+| `mfaOpenApp` | Direkt in der App öffnen | Open in the app |
+| `mfaSecretLabel` | Oder Schlüssel von Hand eingeben: | Or type the key by hand: |
+| `mfaCodeLabel` | 6-stelliger Code | 6-digit code |
+| `mfaAnyCodeLabel` | Code aus der App oder Wiederherstellungscode | Code from the app or recovery code |
+| `mfaCodesIntro` | Bewahren Sie diese Codes sicher auf. Jeder gilt einmal, falls das Handy fehlt. Sie werden nur jetzt angezeigt. | Keep these codes somewhere safe. Each works once if the phone is missing. They are shown only now. |
+| `mfaCodesSaved` | Ich habe sie gespeichert | I have saved them |
+| `mfaDisableIntro` | Danach genügt zum Anmelden wieder das Passwort. | After this the password is enough to sign in again. |
+| `mfaRecoveryIntro` | Die bisherigen Codes gelten dann nicht mehr. | The previous codes stop working. |
+| `mfaLoginIntro` | Geben Sie den Code aus Ihrer Authenticator-App ein. | Enter the code from your authenticator app. |
+| `errorCode` | Der Code stimmt nicht. Er gilt nur kurz; prüfen Sie auch die Uhrzeit von Handy und Hardware. | The code is not right. It is valid only briefly; also check the time of the phone and the hardware. |
+| `errorCodeExpired` | Die Anmeldung hat zu lange gedauert. Melden Sie sich erneut an. | The sign-in took too long. Sign in again. |
+| `errorMfaState` | Das passt nicht mehr zum aktuellen Stand. Laden Sie die Seite neu. | This no longer matches the current state. Reload the page. |
+| `accAct.mfa_enabled` | Zwei-Faktor eingeschaltet | Two-factor switched on |
+| `accAct.mfa_disabled` | Zwei-Faktor ausgeschaltet | Two-factor switched off |
+| `accAct.mfa_recovery_codes_replaced` | Neue Wiederherstellungscodes | New recovery codes |
+| `accAct.mfa_recovery_code_used` | Wiederherstellungscode benutzt | Recovery code used |
+| `accAct.mfa_failed` | Falscher Code | Wrong code |
 | `errorNetwork` | Oarfish ist nicht erreichbar. Prüfen Sie die Verbindung und versuchen Sie es erneut. | Oarfish cannot be reached. Check the connection and try again. |
 | `errorGeneric` | Das hat nicht funktioniert. Versuchen Sie es erneut. | That did not work. Try again. |
 | `updateTitle` | Update | Update |

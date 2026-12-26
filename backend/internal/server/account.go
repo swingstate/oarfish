@@ -42,7 +42,8 @@ type accountView struct {
 // did. Reading, plugin internals and rejected requests stay out.
 var shownActions = map[audit.Action]bool{
 	audit.SetupCompleted: true, audit.LoginSucceeded: true, audit.LoginFailed: true, audit.Logout: true,
-	audit.PasswordChanged: true, audit.PasswordChangeFailed: true, audit.ProfileChanged: true, audit.SessionEnded: true,
+	audit.PasswordChanged: true, audit.PasswordChangeFailed: true,
+	audit.MFAEnabled: true, audit.MFADisabled: true, audit.MFARecoveryCodesReplaced: true, audit.MFARecoveryCodeUsed: true, audit.MFAFailed: true, audit.ProfileChanged: true, audit.SessionEnded: true,
 	audit.AdminOpened: true, audit.AdminFailed: true, audit.ServiceStart: true, audit.ServiceStop: true,
 	audit.ServiceRestart: true, audit.SystemReboot: true, audit.SystemPoweroff: true, audit.SettingChanged: true,
 	audit.UpdateStarted: true, audit.AccountUserLinked: true, audit.AccountUserCreated: true, audit.AccountUserUnlinked: true,
