@@ -16,6 +16,7 @@ import (
 )
 
 type fakeNet struct {
+	ownCA   bool
 	mu      sync.Mutex
 	calls   []string
 	failOn  string
@@ -42,6 +43,14 @@ func (n *fakeNet) Disable()          { _ = n.rec("disable"); n.enabled = false }
 func (n *fakeNet) NewKey() error     { return n.rec("newkey") }
 func (n *fakeNet) KeepKey() error    { return n.rec("keepkey") }
 func (n *fakeNet) RestoreKey() error { return n.rec("restorekey") }
+func (n *fakeNet) OwnCA() bool       { return n.ownCA }
+func (n *fakeNet) SetOwnCA(on bool) error {
+	if err := n.rec("ownca"); err != nil {
+		return err
+	}
+	n.ownCA = on
+	return nil
+}
 func (n *fakeNet) count() int {
 	n.mu.Lock()
 	defer n.mu.Unlock()

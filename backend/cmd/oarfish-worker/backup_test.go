@@ -80,4 +80,19 @@ func TestBackupCreate(t *testing.T) {
 	if code, _ := run(input(password)); code != backupFailed {
 		t.Errorf("missing credential: %q", code)
 	}
+	// A part that was not chosen is neither read nor written: the missing
+	// credential does not matter then.
+	only := strings.TrimSuffix(input(password), "}") + `,"sections":["settings"]}`
+	code, file = run(only)
+	if code != backupOK {
+		t.Fatalf("settings only: %q", code)
+	}
+	if d, err := backup.Open(file, password); err != nil || len(d.Sections) != 1 || d.Sections[backup.SectionSettings].Schema != 1 {
+		t.Errorf("settings only: %v %v", err, d.Sections)
+	}
+	for _, bad := range []string{`[]`, `["apps"]`, `["account","account"]`} {
+		if code, _ := run(strings.TrimSuffix(input(password), "}") + `,"sections":` + bad + `}`); code != backupBadRequest {
+			t.Errorf("%s: %q", bad, code)
+		}
+	}
 }

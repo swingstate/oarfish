@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import qrcode from 'qrcode-generator';
   import { errorText } from '../lib/authErrors';
   import { fmt, t } from '../lib/i18n';
+  import { qrPath } from '../lib/qr';
   import { disableMfa, enableMfa, fetchMfa, newRecoveryCodes, startEnrolment, type Enrolment, type MfaAnswer, type MfaStatus } from '../lib/mfa';
   import Card from './Card.svelte';
   import CopyButton from './CopyButton.svelte';
@@ -26,17 +26,7 @@
 
   onMount(() => void fetchMfa().then((s) => (status = s)));
 
-  /** The dark modules of the QR code as one SVG path, with its quiet zone. */
-  function qr(text: string): { path: string; size: number } {
-    const q = qrcode(0, 'M');
-    q.addData(text);
-    q.make();
-    const n = q.getModuleCount();
-    let path = '';
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) path += `M${x + 4} ${y + 4}h1v1h-1z`;
-    return { path, size: n + 8 };
-  }
-  const picture = $derived(enrolment ? qr(enrolment.otpauth_uri) : null);
+  const picture = $derived(enrolment ? qrPath(enrolment.otpauth_uri) : null);
 
   function show(next: Step): void {
     step = next;

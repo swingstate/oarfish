@@ -755,6 +755,10 @@ Every step that changes something needs the administration mode. A refusal shows
 
 **The switch of the update notice** stands in the area Update, in its own card "Hinweis auf neue Versionen" below the update controls.
 
+### Own certificate (ADR 0012 A9)
+
+The component `OwnCertificateCard` (card `own-ca`) stands on the settings page while LAN access is on. One switch in the administration mode. While on: the download `/ca.crt`, a QR code with the address of the certificate for a phone, short steps for iPhone, Mac, Windows and Firefox, and the fingerprint of the authority. Switching off asks once. Tests: `components/OwnCertificateCard.test.ts`.
+
 ## Visual refresh (VR1)
 
 **Status: VR1a and VR1b are built and described in the sections above. The device check of VR1b is open.**
@@ -940,14 +944,14 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesMenuFile` | Datei | File |
 | `filesMenuView` | Ansicht | View |
 | `filesMenuGo` | Gehe zu | Go to |
-| `backupPassword` | Kennwort der Sicherung | Password of the backup |
-| `backupPasswordAgain` | Kennwort wiederholen | Repeat the password |
-| `backupPasswordHelp` | Mindestens 12 Zeichen. Es wird nirgends gespeichert. Ohne das Kennwort lässt sich die Datei nicht öffnen. | At least 12 characters. It is stored nowhere. Without it the file cannot be opened. |
+| `backupPassword` | Passwort der Sicherung | Password of the backup |
+| `backupPasswordAgain` | Wiederholen | Repeat |
+| `backupPasswordHelp` | Mindestens 12 Zeichen. Ohne dieses Passwort lässt sich die Datei nicht öffnen. | At least 12 characters. Without this password the file cannot be opened. |
 | `backupCreate` | Sicherung herunterladen | Download backup |
 | `backupBusy` | Sicherung wird erstellt … | Making the backup … |
 | `backupDone` | Die Sicherung wurde heruntergeladen. | The backup was downloaded. |
-| `backupMismatch` | Die beiden Kennwörter sind nicht gleich. | The two passwords differ. |
-| `backupErr.weak_password` | Das Kennwort braucht mindestens 12 Zeichen. | The password needs at least 12 characters. |
+| `backupMismatch` | Die beiden Passwörter sind nicht gleich. | The two passwords differ. |
+| `backupErr.weak_password` | Das Passwort braucht mindestens 12 Zeichen. | The password needs at least 12 characters. |
 | `backupErr.backup_unavailable` | Die Sicherung ist nicht verfügbar. Erweiterung einschalten und Komponenten aktualisieren. | The backup is not available. Switch on the extension and update the components. |
 | `backupErr.backup_failed` | Die Sicherung konnte nicht erstellt werden. | The backup could not be made. |
 | `backupErr.busy` | Gerade läuft schon eine Sicherung. | A backup is already being made. |
@@ -957,29 +961,51 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `restoreHeading` | Wiederherstellen | Restore |
 | `restoreFile` | Sicherungsdatei | Backup file |
 | `restoreCheck` | Datei prüfen | Check the file |
-| `restoreFrom` | Sicherung von {hardware}, erstellt am {date} mit Version {release}. | Backup of {hardware}, made on {date} with version {release}. |
-| `restoreAccount` | Anmeldekonto ({name}) | Sign-in account ({name}) |
-| `restoreAccountName` | Anmeldekonto | Sign-in account |
 | `restoreSettings` | Einstellungen | Settings |
 | `restoreShares` | Netzwerk-Freigaben | Network shares |
 | `restoreShareExists` | schon vorhanden | already there |
-| `restoreLoginPassword` | Anmeldekennwort aus der Sicherung | Sign-in password from the backup |
-| `restoreCurrentPassword` | Ihr jetziges Anmeldekennwort | Your current sign-in password |
+| `restoreLoginPassword` | Passwort aus der Sicherung | Password from the backup |
+| `restoreCurrentPassword` | Ihr jetziges Passwort | Your current password |
 | `restoreNetworkHint` | In der Sicherung war der Zugriff über das Netzwerk eingeschaltet. Er wird nicht geändert, stellen Sie ihn bei Bedarf auf der Netzwerkseite ein. | In the backup, access over the network was switched on. It is not changed; set it on the network page if you need it. |
 | `restoreStart` | Wiederherstellen | Restore |
 | `restoreBusy` | Wird wiederhergestellt … | Restoring … |
 | `restoreDone` | wiederhergestellt | restored |
 | `restoreFailed` | nicht wiederhergestellt | not restored |
-| `restoreSignIn` | Melden Sie sich neu an, mit Name und Kennwort aus der Sicherung. | Sign in again, with the name and password from the backup. |
+| `restoreSignIn` | Melden Sie sich neu an, mit Name und Passwort aus der Sicherung. | Sign in again, with the name and password from the backup. |
 | `restoreSignInButton` | Zur Anmeldung | To the sign-in |
-| `backupNoApps` | Die Daten der Apps und die Dateien auf Laufwerken und Freigaben sind nicht in der Sicherung. | The data of apps and the files on drives and shares are not in the backup. |
+| `backupNoApps` | Dateien auf Laufwerken und Freigaben sind nie in der Sicherung. App-Daten noch nicht. | Files on drives and shares are never in the backup. App data not yet. |
 | `backupErr.not_a_backup` | Das ist keine Sicherung von Oarfish. | This is not a backup of Oarfish. |
-| `backupErr.wrong_backup_password` | Das Kennwort passt nicht, oder die Datei ist beschädigt. | The password is wrong, or the file is damaged. |
+| `backupErr.wrong_backup_password` | Das Passwort passt nicht, oder die Datei ist beschädigt. | The password is wrong, or the file is damaged. |
 | `backupErr.backup_newer` | Die Sicherung ist aus einer neueren Version. Aktualisieren Sie zuerst Oarfish. | The backup is from a newer release. Update Oarfish first. |
 | `backupErr.backup_invalid` | Der Inhalt der Sicherung ist nicht gültig. | The content of the backup is not valid. |
-| `backupErr.wrong_login_password` | Das ist nicht das Anmeldekennwort aus der Sicherung. | This is not the sign-in password of the backup. |
-| `backupErr.wrong_password` | Ihr jetziges Anmeldekennwort ist falsch. | Your current sign-in password is wrong. |
-| `restorePassword` | Kennwort dieser Sicherung | Password of this backup |
+| `backupErr.wrong_login_password` | Das ist nicht das Anmeldepasswort aus der Sicherung. | This is not the sign-in password of the backup. |
+| `backupErr.wrong_password` | Ihr jetziges Passwort ist falsch. | Your current password is wrong. |
+| `restorePassword` | Passwort dieser Sicherung | Password of this backup |
+| `backupSubtitle` | Einstellungen sichern und wiederherstellen | Back up and restore settings |
+| `backupMakeSub` | Verschlüsselte Datei herunterladen | Download an encrypted file |
+| `backupWhat` | Was sichern? | What to back up? |
+| `backupPartAccount` | Anmeldekonto | Sign-in account |
+| `backupPartAccountText` | Name, Passwort, Anzeigename | Name, password, display name |
+| `backupPartSettingsText` | Hinweise, Papierkorb, Grenzen für Apps | Notices, trash, limits for apps |
+| `backupPartSharesText` | Mit Zugangsdaten | With sign-in data |
+| `backupPartApps` | Apps | Apps |
+| `backupPartAppsText` | Welche Apps mit welchen Einstellungen | Which apps with which settings |
+| `backupPartAppData` | App-Daten | App data |
+| `backupPartAppDataText` | Die Dateien in den Apps | The files inside the apps |
+| `backupLater` | später | later |
+| `restoreSub` | Aus einer Sicherungsdatei | From a backup file |
+| `restoreSummary` | Sicherung von {hardware}, {date} | Backup of {hardware}, {date} |
+| `restoreSteps` | Schritte beim Wiederherstellen | Steps of the restore |
+| `restoreStepFile` | Datei | File |
+| `restoreStepChoose` | Auswahl | Choice |
+| `restoreStepDone` | Fertig | Done |
+| `restoreDrop` | Sicherungsdatei hierher ziehen | Drag the backup file here |
+| `restoreChoose` | Datei wählen | Choose file |
+| `restoreWhat` | Was wiederherstellen? | What to restore? |
+| `restoreShareCount` | Freigaben: {count}, schon vorhanden: {there} | Shares: {count}, already there: {there} |
+| `restoreThenSignIn` | Danach melden Sie sich neu an. | You sign in again afterwards. |
+| `restoreCancel` | Abbrechen | Cancel |
+| `restoreAgain` | Fertig | Done |
 | `sharesTitle` | Netzwerk-Freigaben | Network shares |
 | `sharesNone` | Noch keine Freigabe verbunden. | No share connected yet. |
 | `sharesOn` | Verbunden | Connected |
@@ -2662,6 +2688,24 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgCap.files.shares` | Netzwerk-Freigaben verbinden und trennen | Connect and disconnect network shares |
 
 **Installation and removal of a plugin's software (ADR 0016 T2, T9).** Beside a plugin's section the core shows one button: "installieren …" while nothing is there, "entfernen …" for what Oarfish installed, and only where the grant names it. The installation starts with a plan (administration mode); its result is the content of the core's install dialog, which names the source, the packages, the sizes and what the software does on the device. The removal dialog names what stays. While an operation runs, the section shows the step and a progress bar and asks every two seconds, only while the page is open; a reloaded page follows the same operation. Refusals and failed ends show one sentence (`hostErr.*`). The plugin cannot word, open or start any of it.
+
+| Key | German | English |
+|---|---|---|
+| `caHeading` | Eigenes Zertifikat | Own certificate |
+| `caOffHint` | Damit warnt der Browser nicht mehr. | Stops the warning of the browser. |
+| `caOnHint` | Installieren Sie das Zertifikat einmal auf jedem Computer und Handy. | Install the certificate once on each computer and phone. |
+| `caSwitchOn` | Einschalten | Switch on |
+| `caSwitchOff` | Ausschalten | Switch off |
+| `caOffWarning` | Danach warnt der Browser wieder. Löschen Sie das Zertifikat auch auf Ihren Computern und Handys. | The browser will warn again. Also delete the certificate on your computers and phones. |
+| `caDownload` | Zertifikat herunterladen | Download certificate |
+| `caScan` | Fürs Handy scannen. Den Sicherheitshinweis beim ersten Öffnen einmal bestätigen. | Scan with your phone. Accept the warning once when it opens. |
+| `caQrLabel` | QR-Code zum Zertifikat | QR code for the certificate |
+| `caFingerprint` | Fingerabdruck (SHA-256) | Fingerprint (SHA-256) |
+| `caSteps` | So wird es installiert | How to install it |
+| `caStepsIos` | In Safari laden. Einstellungen → „Profil geladen“ → Installieren. Dann Einstellungen → Allgemein → Info → Zertifikatsvertrauenseinstellungen → einschalten. | Load it in Safari. Settings → “Profile Downloaded” → Install. Then Settings → General → About → Certificate Trust Settings → switch it on. |
+| `caStepsMac` | Datei öffnen. In der Schlüsselbundverwaltung das Zertifikat „Oarfish CA“ öffnen → Vertrauen → „Immer vertrauen“. | Open the file. In Keychain Access open the certificate “Oarfish CA” → Trust → “Always Trust”. |
+| `caStepsWindows` | Datei öffnen → Zertifikat installieren → „Vertrauenswürdige Stammzertifizierungsstellen“. | Open the file → Install Certificate → “Trusted Root Certification Authorities”. |
+| `caStepsFirefox` | Einstellungen → Zertifikate → Zertifikate anzeigen → Zertifizierungsstellen → Importieren. | Settings → Certificates → View Certificates → Authorities → Import. |
 
 ## Text rules
 

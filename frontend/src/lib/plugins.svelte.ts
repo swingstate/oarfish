@@ -226,6 +226,12 @@ export function appsPage(): { plugin: PluginEntry; c: Contribution } | undefined
   return plugin && c ? { plugin, c } : undefined;
 }
 
+/** The page "Sicherung", while the plugin Backup is switched on. */
+export function backupPage(): { plugin: PluginEntry; c: Contribution } | undefined {
+  const found = contributions('page', (c) => c.view !== undefined).find(({ plugin }) => plugin.id === 'backup');
+  return found?.plugin.state === 'active' ? found : undefined;
+}
+
 /** The contributions of one point of the shown plugins, with their plugin, in plugin id order. */
 export function contributions(point: string, match: (c: Contribution) => boolean = () => true): { plugin: PluginEntry; c: Contribution }[] {
   const out: { plugin: PluginEntry; c: Contribution }[] = [];

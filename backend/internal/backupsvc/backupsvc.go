@@ -88,8 +88,8 @@ func (s *Service) parts() (account, settings json.RawMessage, err error) {
 	return account, settings, err
 }
 
-// Create makes one encrypted backup file.
-func (s *Service) Create(ctx context.Context, password, grant, cid string) ([]byte, brokerclient.Code) {
+// Create makes one encrypted backup file of the chosen sections; nil is all.
+func (s *Service) Create(ctx context.Context, password string, sections []string, grant, cid string) ([]byte, brokerclient.Code) {
 	if backup.CheckPassword(password) != nil {
 		return nil, CodeWeakPassword
 	}
@@ -108,7 +108,8 @@ func (s *Service) Create(ctx context.Context, password, grant, cid string) ([]by
 		Release  string          `json:"release"`
 		Account  json.RawMessage `json:"account"`
 		Settings json.RawMessage `json:"settings"`
-	}{password, s.cfg.Release, account, settings})
+		Sections []string        `json:"sections,omitempty"`
+	}{password, s.cfg.Release, account, settings, sections})
 	if err != nil {
 		return nil, brokerclient.CodeInternal
 	}

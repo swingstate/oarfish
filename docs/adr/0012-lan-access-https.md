@@ -1,7 +1,7 @@
 # ADR 0012: LAN access with HTTPS: private addresses only, one self-signed certificate made by the service, a limiter with lanes, and a health check over the person's path
 
 - Status: **Accepted** (2026-11-28, accepted by the owner in chat with the changes of the second review of 2026-11-28; D-C106, [amendment A1](#amendment-a1-owner-decisions)). Implemented by TR1c-1 to TR1c-3 ([A3](#amendment-a3-tr1c-1-as-implemented), [A4](#amendment-a4-tr1c-2-as-implemented), [A5](#amendment-a5-tr1c-3-as-implemented)), class C only; nothing is Verified, and no release carries it before TR1d.
-- Amended: [A1](#amendment-a1-owner-decisions) (owner decisions), [A2](#amendment-a2-spike-before-tr1-spk1-findings) (SPK1 findings), A3 to A5 (TR1c as implemented), [A6](#amendment-a6-reachability-through-the-tailnet-g94) (reachability through the tailnet, G9.4; D-C133), [A7](#amendment-a7-a-new-device-name-onb2) (a new device name, ONB2; D-C137)
+- Amended: [A1](#amendment-a1-owner-decisions) (owner decisions), [A2](#amendment-a2-spike-before-tr1-spk1-findings) (SPK1 findings), A3 to A5 (TR1c as implemented), [A6](#amendment-a6-reachability-through-the-tailnet-g94) (reachability through the tailnet, G9.4; D-C133), [A7](#amendment-a7-a-new-device-name-onb2) (a new device name, ONB2; D-C137), [A8](#amendment-a8-cable-and-wireless-in-one-network), [A9](#amendment-a9-an-own-certificate-authority-for-the-persons-computers-and-phones) (own certificate authority; D-C161)
 - Closes D-D10. Rests on D-C105 (owner decisions of 2026-11-28), D-C70 and D-C101 items 2 and 4
 - Written against: `main` at commit `7da4e2678c3b74ccb9b859497f96a0203276cfc5` (merge of PR #76), release `v0.1.0-alpha.17`
 - Implemented by the transition TR1, together with [ADR 0013](0013-release-keys.md) and [ADR 0014](0014-privileged-system-service.md)
@@ -440,3 +440,26 @@ The host inventory (ADR 0015 P10 H1) already names an active firewall; when it n
 **What it does not do.** It does not choose a "better" interface and does not switch one off. If one of the two goes away, its listener closes within 30 seconds as before.
 
 **Release.** The change is in the service only (`internal/lanaddr`). No unit, helper, broker or catalogue changes, so **no new component set** is needed. Tests (class C): two physical interfaces in one network give both addresses; a bridge and a physical interface give none; the case with a tunnel route is unchanged. Not checked yet on a device: the page over both addresses on the Raspberry Pi 5 and the Raspberry Pi Zero.
+
+## Amendment A9: an own certificate authority for the person's computers and phones
+
+- Status: **Accepted** (2026-12-26, owner decision; D-C161). Changes N3, whose first alternative was rejected for TR1 and "may be offered later as a deliberate download". Nothing is Verified.
+
+**Change.** On the settings page the person can switch an **own certificate authority** on. It is off by default. While it is on, the certificate of N3 is signed by it instead of by itself. A person who installs the authority once on a computer or phone sees no warning on it, also by IP address and also after a renewal or an address change.
+
+| Question | Decision |
+|---|---|
+| Who makes it | The service, with the standard library, as the leaf of N3. No root process, no new component set, no catalogue change. |
+| Algorithm, life | ECDSA P-256; authority 10 years, the certificate it signs 397 days, renewed by the rules of N3 (and at once when the authority is switched). |
+| Limits | `CA:TRUE`, path length 0, `serverAuth`, **critical name constraints**: DNS `local`; IP 10/8, 172.16/12, 192.168/16, 100.64/10 (tailnet), fc00::/7. |
+| Name | `Oarfish CA <hostname>`, so that two devices can be told apart. A new device name keeps the authority. |
+| Where | `tls/ca.pem` and `tls/ca-key.pem` (0600, user `oarfish`). The two files **are** the setting: `settings.json` keeps its form, and an older release goes on with the certificate it finds. |
+| Download | `GET /ca.crt`, without sign-in: it is public data. 404 while off or while LAN access is off. The page shows its SHA-256 fingerprint and a QR code. |
+| Switching | `POST /api/v1/settings` `{"op":"set_own_ca"}`, administration mode, audited as `settings/certificate`. Not commit-confirmed: a browser warning can be passed, so nobody is locked out. |
+| Off | Deletes the key and the authority. On again makes a new one; the person removes the old one from their computers and phones. |
+
+**The risk that remains.** The authority's key can be read by the process that faces the network. Who takes over that process can make certificates that the person's computers and phones accept, **within the constraints**: any `.local` name and any private or tailnet address, for example the address of the router at home. Public names are excluded. The constraints hold only where the client enforces them on an authority the person added: Chromium does; macOS 27.2 does (checked 2026-12-26 with `security verify-cert`: a home address and a `.local` name were accepted, a public address and a public name refused, and the same two were accepted under an authority without constraints); iOS is **assumed** to behave like macOS; some Android versions may not. Keeping the key with the root side would narrow this and needs a new component set; it is not part of this step.
+
+**The first load.** The authority is downloaded over a connection the client does not yet trust. A machine in the middle could hand out another one, without constraints. The person compares the fingerprint of the installed certificate with the one on the page, best over a path they already trust.
+
+**Not checked.** That iOS installs a profile after the warning was passed, and the steps on each system, are to be tried on real devices.

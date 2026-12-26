@@ -20,7 +20,7 @@
   import { filesAvailable, forgetFiles, loadFilesAvailable } from './lib/files.svelte';
   import { onPowerAccepted, type PowerAction } from './lib/power';
   import type { NavItem } from './lib/ui';
-  import { appsPage, contributions, forgetPlugins, loadPlugins, parsePluginHash, pluginName, pluginsOverview } from './lib/plugins.svelte';
+  import { appsPage, backupPage, contributions, forgetPlugins, loadPlugins, parsePluginHash, pluginName, pluginsOverview } from './lib/plugins.svelte';
   import { routeFromHash, routes } from './routes';
 
   // Nothing of the app is shown before the session state is known (ADR 0009):
@@ -145,18 +145,25 @@
 
   // A derived list: the labels follow the chosen language. The menu is flat
   // (D-C135): the core pages, and Apps (D-C141).
-  // The one plugin with an entry of its own: Apps, while the plugin runs (D-C141).
+  // The plugins with an entry of their own: Apps (D-C141) and Sicherung, while they run.
   const apps = $derived(appsPage());
+  const backup = $derived(backupPage());
   const items = $derived.by<NavItem[]>(() => {
     const list: NavItem[] = coreRoutes.filter((r) => r.nav !== false).map((r) => ({ id: r.id, href: r.path, label: t[r.labelKey], icon: r.icon }));
     if (apps) {
       const at = list.findIndex((i) => i.id === 'storage');
       list.splice(at < 0 ? list.length : at, 0, { id: 'apps', href: `#/x/containers/${apps.c.view}`, label: pluginName(apps.plugin), icon: 'apps' });
     }
+    if (backup) {
+      const at = list.findIndex((i) => i.id === 'storage');
+      list.splice(at < 0 ? list.length : at + 1, 0, { id: 'backup', href: `#/x/backup/${backup.c.view}`, label: pluginName(backup.plugin), icon: 'archive' });
+    }
     return list;
   });
   // A plugin's page is reached from Erweiterungen, which stays the current entry.
-  const currentId = $derived(pluginView ? (apps && pluginView.plugin.id === 'containers' ? 'apps' : 'plugins') : route.id);
+  const currentId = $derived(
+    pluginView ? (apps && pluginView.plugin.id === 'containers' ? 'apps' : backup && pluginView.plugin.id === 'backup' ? 'backup' : 'plugins') : route.id,
+  );
   const accountRoute = routes.find((r) => r.id === 'account')!;
 
   const title = $derived(
@@ -191,7 +198,9 @@
       <UserMenu username={displayName() || username || (sessionUser() ?? '')} accountHref={accountRoute.path} current={route.id === 'account'} onLogout={signOut} busy={loggingOut} />
     {/snippet}
     {#snippet notice()}<UpdateNotice part="show" />{/snippet}
-    {#if pluginView}
+    {#if pluginView && backup && pluginView.plugin.id === 'backup'}
+      <Lazy name="BackupPage" title={pluginName(backup.plugin)} props={{ title: pluginName(backup.plugin) }} />
+    {:else if pluginView}
       {#key pluginView.plugin.id}
         <Lazy name="PluginPage" title={pluginName(pluginView.plugin)} props={{ plugin: pluginView.plugin, view: pluginView.view }} />
       {/key}

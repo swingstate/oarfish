@@ -26,6 +26,9 @@ export interface SettingsView {
   cert_sha256: string;
   key_sha256: string;
   update_notice: 'on' | 'off';
+  /** The own certificate authority (ADR 0012 A9); missing where the service has none. */
+  own_ca?: 'on' | 'off';
+  ca_sha256?: string;
   /** Access through the tailnet (ADR 0012 A6); null or missing where the service has none. */
   tailnet?: TailnetView | null;
   /** The device name and whether it can be changed here (ADR 0012 A7); null or missing where the service has none. */
@@ -119,6 +122,8 @@ export function isSettingsView(v: unknown): v is SettingsView {
     s.addresses.every(address) &&
     fingerprint(s.cert_sha256) &&
     fingerprint(s.key_sha256) &&
+    (s.own_ca === undefined || onOff(s.own_ca)) &&
+    (s.ca_sha256 === undefined || fingerprint(s.ca_sha256)) &&
     isTailnetView(s.tailnet) &&
     isHostnameView(s.hostname)
   );
@@ -174,6 +179,7 @@ async function change(method: 'POST' | 'DELETE', url: string, body: unknown, fet
 
 export const setLan = (on: boolean, fetchFn: typeof fetch = fetch) => change('POST', '/api/v1/settings', { op: 'set_lan', lan: on ? 'on' : 'off' }, fetchFn);
 export const newCertificate = (fetchFn: typeof fetch = fetch) => change('POST', '/api/v1/settings', { op: 'new_certificate' }, fetchFn);
+export const setOwnCa = (on: boolean, fetchFn: typeof fetch = fetch) => change('POST', '/api/v1/settings', { op: 'set_own_ca', own_ca: on ? 'on' : 'off' }, fetchFn);
 export const confirmChange = (fetchFn: typeof fetch = fetch) => change('POST', '/api/v1/settings/confirm', {}, fetchFn);
 export const dismissNotice = (fetchFn: typeof fetch = fetch) => change('DELETE', '/api/v1/settings/notice', undefined, fetchFn);
 export const setTailnet = (on: boolean, fetchFn: typeof fetch = fetch) =>

@@ -128,3 +128,11 @@ The vector of the class is kept in ADR 0014, where the test `TestWorkerArgvMatch
 - Files is a plugin and can be off. `backup.create` saves the shares as before. The restore reads and adds shares with a capability of its own, `files.shares`, and names Backup in the request. It gets neither `files.read` nor `files.write`.
 - Where Backup was approved before, the page asks once for the new capability. Until then a backup is created, and a restore leaves out the shares and says why.
 - A restore with Files switched off adds and connects the shares; they can be used in Files after it is switched on.
+
+## Amendment A3: the choice of parts and a page of its own
+
+The owner approved the design on 2026-12-26.
+
+- **Choice.** `POST /api/v1/backup` takes `sections`, any of `account`, `settings`, `shares`; absent means all. The worker of the class backup reads and writes the chosen parts only. No new operation and no new catalogue number; the helper changes, so a newly signed component set carries it. An older helper ignores the choice and saves all three.
+- **Page.** "Sicherung" has its own entry below "Speicher" while the plugin is on.
+- **Later.** The list of apps and the data of apps are shown as not yet there. The data needs a step of its own: it can be many gigabytes and the apps must stop while it is copied.
