@@ -42,6 +42,9 @@ type containerTemplate struct {
 	dns bool
 	// secretAfter: the app prints its first password behind these words.
 	secretAfter string
+	// passwordEnv: the variable that takes the password a person chose for the
+	// first account.
+	passwordEnv string
 	// blocked: a newer list withdrew it; it is not set up any more.
 	blocked bool
 	// marks are the "Verified" marks of this very image (ADR 0023 C).
@@ -77,6 +80,7 @@ var featuresByRequirement = map[string]func(*containerTemplate){
 	applist.FeatureAdGuard: func(t *containerTemplate) {
 		t.args = []string{"--no-check-update", "-c", "/opt/adguardhome/conf/AdGuardHome.yaml", "-w", "/opt/adguardhome/work", "--web-addr", "0.0.0.0:80"}
 	},
+	applist.FeaturePhotoPrism: func(t *containerTemplate) { t.passwordEnv = "PHOTOPRISM_ADMIN_PASSWORD" },
 	applist.FeaturePihole: func(t *containerTemplate) {
 		// It answers every address that reaches it, as the router's devices do.
 		t.env = append(slices.Clone(t.env), "FTLCONF_dns_listeningMode=all")
@@ -167,8 +171,8 @@ type deployChoice struct {
 	MinFreeGB int    `json:"min_free_gb"`
 	// Place: where the app's folders go; "" is the system card.
 	Place string `json:"place,omitempty"`
-	// Host, Email, Password: for a template with a part only; the address the
-	// person used and the first account of the app.
+	// Host, Email, Password: the address the person used and the first account
+	// of an app with a part; an app with passwordEnv takes the password only.
 	Host     string `json:"host,omitempty"`
 	Email    string `json:"email,omitempty"`
 	Password string `json:"password,omitempty"`
@@ -182,7 +186,9 @@ func (c deployChoice) valid() bool {
 }
 
 func (c deployChoice) validAccount() bool {
-	if containerTemplates[c.Template].part == nil {
+	if t := containerTemplates[c.Template]; t.passwordEnv != "" {
+		return c.Host == "" && c.Email == "" && reAppPassword.MatchString(c.Password)
+	} else if t.part == nil {
 		return c.Host == "" && c.Email == "" && c.Password == ""
 	}
 	return reAppHost.MatchString(c.Host) && reAppEmail.MatchString(c.Email) && reAppPassword.MatchString(c.Password)
@@ -206,6 +212,10 @@ func deployArgs(c deployChoice, folder, dnsBind string) []string {
 		// The part publishes the port; the app lives in its network.
 		args = append(args, "--network", "container:oarfish-"+c.Template+"-"+t.part.name,
 			"--user", "0:0", "--env-file", folder+"/app.env")
+	}
+	// The password stands in a file, never on the command line.
+	if t.passwordEnv != "" {
+		args = append(args, "--env-file", folder+"/app.env")
 	}
 	for _, x := range t.extra {
 		args = append(args, "--publish", strconv.Itoa(x.port)+":"+strconv.Itoa(x.port)+"/"+x.proto)
@@ -383,6 +393,9 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 	if t.dns && on.dnsBind != "" && !h.retryRestart() {
 		h.closeDNSPort()
 		return refusalEngineFailed
+	}
+	if t.passwordEnv != "" && h.privateFile(folder+"/app.env", t.passwordEnv+"="+c.Password+"\n", on.uid, on.gid) != nil {
+		return refusalFolder
 	}
 	if t.part != nil {
 		if refusal = h.deployWithPart(ctx, c, on, folder); refusal != refusalNone {

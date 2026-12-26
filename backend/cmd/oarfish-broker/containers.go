@@ -124,7 +124,8 @@ func decodeDeploy(raw []byte) (*deployChoice, bool) {
 }
 
 // validParts: the four members, the place when it is not the system card, and
-// for Safebucket the address and the first account.
+// for Safebucket the address and the first account, for PhotoPrism the first
+// password.
 func (c deployChoice) validParts(m map[string]json.RawMessage) bool {
 	n := 4
 	if c.Place != "" {
@@ -138,6 +139,12 @@ func (c deployChoice) validParts(m map[string]json.RawMessage) bool {
 			return false
 		}
 		n += 3
+	}
+	if c.Template == "photoprism" {
+		if !reAppPassword.MatchString(c.Password) {
+			return false
+		}
+		n++
 	}
 	return len(m) == n
 }

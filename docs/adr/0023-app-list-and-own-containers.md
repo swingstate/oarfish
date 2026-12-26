@@ -224,6 +224,14 @@ One step after the other, each with its own pull request. Opus is worth its pric
 - Debian, [podman-login(1), trixie](https://manpages.debian.org/trixie/podman/podman-login.1.en.html)
 - Debian, [podman-run(1), trixie](https://manpages.debian.org/trixie/podman/podman-run.1.en.html)
 
+## A4. PhotoPrism (proposal, accepted by the merge)
+
+A tenth app for the list. One container, SQLite, no engine socket and no added right. Its entry requires `photoprism-setup`: the person types the first password of the account `admin` in the wizard, the worker writes it to `app.env` in the app's folder (0600, the engine's user; no container mounts that file) and hands it over with `--env-file`. With data from before, PhotoPrism keeps the old password.
+
+- **Memory:** 3072 MB limit, offered from 3000 MB of hardware memory on (**Fact:** PhotoPrism asks for at least 3 GB, its "getting started" page, read on 2026-12-26).
+- **Updates:** `storage` (database, settings, sidecar files) is copied before an update; `originals` and the cache are not.
+- **Not tested on hardware:** start under rootless Podman without `seccomp:unconfined` (the vendor's example sets it), the sign-in, indexing, the memory under load, an update and the way back.
+
 ## Kurzfassung (Deutsch)
 
 1. Es gibt eine eigene App-Liste, die du signierst. Neue App-Versionen brauchen dann kein Oarfish-Release mehr.

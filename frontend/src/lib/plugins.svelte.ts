@@ -572,7 +572,7 @@ export async function deployApp(
   id: string,
   template: string,
   port: number,
-  account?: { email: string; password: string },
+  account?: { email?: string; password: string },
   fetchFn: typeof fetch = fetch,
 ): Promise<Fetched<string>> {
   const r = await postJSON('/api/v1/plugins/containers', { id, engine: 'podman', step: 'deploy', template, port, ...account }, fetchFn, 60000);

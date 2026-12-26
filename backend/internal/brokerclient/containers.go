@@ -121,7 +121,7 @@ type Deploy struct {
 	MinFreeGB int    `json:"min_free_gb"`
 	// Place: where the app's data goes, "" the system card or a volume name.
 	Place string `json:"place,omitempty"`
-	// Host, Email, Password: Safebucket only.
+	// Host, Email: Safebucket only. Password: Safebucket and PhotoPrism.
 	Host     string `json:"host,omitempty"`
 	Email    string `json:"email,omitempty"`
 	Password string `json:"password,omitempty"`
@@ -147,6 +147,9 @@ func (d Deploy) Valid() bool {
 }
 
 func (d Deploy) validAccount() bool {
+	if d.Template == "photoprism" {
+		return d.Host == "" && d.Email == "" && reAppPassword.MatchString(d.Password)
+	}
 	if d.Template != "safebucket" {
 		return d.Host == "" && d.Email == "" && d.Password == ""
 	}

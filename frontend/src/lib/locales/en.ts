@@ -1838,6 +1838,8 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   appsJellyfin: 'Films and series. Needs 2 GiB of memory. Account at first open.',
   appsNavidrome: 'Music streaming. Account at first open.',
   appsAdguard: 'Filters ads by DNS. Account at first open, keep port 80 there. Then enter the address of the hardware as DNS server in your router.',
+  appsPhotoprism: 'View and sort photos. Needs hardware with at least 4 GiB of memory.',
+  appsPhotoprismPassword: 'To sign in as admin. At least 12 characters, no spaces or accented letters. With existing data the old password stays.',
   appsPihole: 'Filters ads by DNS. First password on the page Files at oarfish-apps/pihole/passwort.txt. Then enter the address of the hardware as DNS server in your router.',
   'hostErr.app_folder_unusable': 'The place cannot be used. Check the drive or choose another.',
   'hostErr.dns_app_exists': 'A DNS filter is already set up. Remove it first.',
