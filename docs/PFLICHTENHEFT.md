@@ -2,9 +2,9 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.28
+- Dokumentversion: 0.4.29
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
-- Stand: 25. Dezember 2026
+- Stand: 26. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
 - Produktfokus: Single-Board-Computer, Edge-Geräte und kleine Linux-Appliances
 - Initial verifizierte Plattform: Raspberry Pi Zero 2 W mit Raspberry Pi OS Lite 64-bit
@@ -347,6 +347,8 @@ Der Core muss ohne alle Plugins vollständig starten. Tailscale ist weder für I
 - Vollständiger Docker-Compose- und Podman-Quadlet-Editor.
 - Fremde App-Listen (D-C142) sowie eigene Container mit Zugriff auf Systemordner, Geräteanschlüsse, das Netzwerk des Hosts oder erweiterte Rechte (D-C147).
 - Oarfish Assist, mit den Anforderungen aus 6.10 (nach dem MVP, D-C143).
+- Installation von Docker durch Oarfish (nach dem MVP, D-C140, D-C162); eine vorhandene Docker-Engine wird gelesen, gestartet und gestoppt.
+- Web-Terminal (nach dem MVP, D-C101, D-C162).
 - Lokale LLM-Inferenz auf dem Zero 2 W.
 - GitHub-Deployment per SSH auf das Zielgerät.
 - Self-hosted GitHub Runner auf MacBook oder SBC.
@@ -1201,7 +1203,7 @@ Der Implementierungsagent muss vor jeder Arbeit:
 
 G6 beginnt erst, wenn G5.1 PASS ist. G7 beginnt erst, wenn G6 einschließlich G6.10 abgenommen ist.
 
-Die Reihenfolge der weiteren Arbeit nach D-C101 Punkt 5, D-C103, D-C104, D-C120 und D-C122 ist: C2, kurze Ubuntu-Probe UBU0, der Schritt UF1 mit N1 und ST1 (D-C104), Entwurfsblock DB1 (D-D10, D-D12, privilegierter Systemdienst, Operationen für OS-Updates; Entscheidungen D-C105 bis D-C108, ADR 0012 bis 0014 angenommen), eine Transition TR1, F1 und F2 (Files, lesend), H1 (Einstellungsspeicher), SET1; danach nach D-C120 und D-C122: Entwurf G8.0, G8, visuelle Überarbeitung VR1 (VR0, VR1a, VR1b; nach G8.3 und vor G9.0, D-C122), Entwurf G9.0 und G9, F1, F2 und F3 (Files; D-C136), ONB1, ST2 (Laufwerke verwalten; D-C138), Container-Probe ENG0 mit dem Entwurfsstopp vor G10, G10, BK1 (Backup; D-C146, Entwurfsstopp BK0), G11, OS- und Kernel-Updates über die GUI (OSU1, Entwurf in DB1, Umsetzung nach TR1), G13; die Gate-Kennungen bleiben unverändert. Neben den Gates gibt es Entwurfsstopps ohne Gate-Kennung: D-D10 (LAN-Zugriff und HTTPS; standardmäßig eingeschaltet, D-C105; entschieden mit ADR 0012, D-C106), H1 (Einstellungsspeicher; der Verlauf folgt nach dem MVP) und F1 (Files, lesend). Ihre Ergebnisse stehen in `docs/ROADMAP.md` und `docs/DECISIONS.md`.
+Die Reihenfolge der weiteren Arbeit nach D-C101 Punkt 5, D-C103, D-C104, D-C120 und D-C122 ist: C2, kurze Ubuntu-Probe UBU0, der Schritt UF1 mit N1 und ST1 (D-C104), Entwurfsblock DB1 (D-D10, D-D12, privilegierter Systemdienst, Operationen für OS-Updates; Entscheidungen D-C105 bis D-C108, ADR 0012 bis 0014 angenommen), eine Transition TR1, F1 und F2 (Files, lesend), H1 (Einstellungsspeicher), SET1; danach nach D-C120 und D-C122: Entwurf G8.0, G8, visuelle Überarbeitung VR1 (VR0, VR1a, VR1b; nach G8.3 und vor G9.0, D-C122), Entwurf G9.0 und G9, F1, F2 und F3 (Files; D-C136), ONB1, ST2 (Laufwerke verwalten; D-C138), Container-Probe ENG0 mit dem Entwurfsstopp vor G10, G10, BK1 (Backup; D-C146, Entwurfsstopp BK0), OS- und Kernel-Updates über die GUI (OSU1, Entwurf in DB1, Umsetzung nach TR1), G13; G11 folgt nach dem MVP (D-C143); die Gate-Kennungen bleiben unverändert. Die Zuordnung zu den Releases bis zum MVP (`v0.1.0-alpha.35` bis `-alpha.38`) steht in D-C162. Neben den Gates gibt es Entwurfsstopps ohne Gate-Kennung: D-D10 (LAN-Zugriff und HTTPS; standardmäßig eingeschaltet, D-C105; entschieden mit ADR 0012, D-C106), H1 (Einstellungsspeicher; der Verlauf folgt nach dem MVP) und F1 (Files, lesend). Ihre Ergebnisse stehen in `docs/ROADMAP.md` und `docs/DECISIONS.md`.
 
 ### 14.3 Prompt-Struktur für den Implementierungsagenten
 
@@ -1258,7 +1260,7 @@ Der MVP gilt als abgenommen, wenn:
 16. Core ohne Tailscale, Containerengine und AI-Provider vollständig startet.
 17. GUI-Kernpfade kein Terminal, YAML oder Dateiedit benötigen und nach der Erstinstallation kein Installer-Lauf, ssh oder Shell nötig ist.
 18. Ressourcen-, Schreiblast- und Startzeitmessungen die MUSS-Grenzen einhalten.
-19. Security Review für Auth, Broker, Plugins, Updatepfad, Container, AI, TLS-Zugriff und Files dokumentiert ist.
+19. Security Review für Auth, Broker, Plugins, Updatepfad, Container, TLS-Zugriff und Files dokumentiert ist.
 20. Es keinen bekannten kritischen oder hohen unbehandelten Security-Fund im MVP-Pfad gibt.
 21. Die Netzwerkansicht Standardroute und DNS zeigt.
 22. Oarfish im lokalen Netz über HTTPS erreichbar ist.
@@ -1368,3 +1370,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.26 | 24. Dezember 2026 | Abschnitt 7.3: Bestätigungsdialog kurz, Einzelheiten unter „Details“; Hinweis auf der Seite des Plugins (D-C154). Nichts davon ist auf einem Gerät verifiziert. |
 | 0.4.27 | 25. Dezember 2026 | ORB-SEC-012: Dauer des Administrationsmodus einstellbar, 5 bis 60 Minuten oder bis zum Abmelden, Standard 15 Minuten (D-C155); Kopfzeile: Dokumentversion und Stand. Nichts davon ist auf einem Gerät verifiziert. |
 | 0.4.28 | 25. Dezember 2026 | Files ist ein Plugin und standardmäßig ausgeschaltet (D-C158, ADR 0015 A10, ADR 0017 A4, ADR 0020 A2, ADR 0022 A3): 6.13 Einleitung, neu ORB-FIL-011; 7.2 (Menüeintrag Dateien nur bei aktivem Plugin); Kopfzeile: Dokumentversion. Nichts davon ist auf einem Gerät verifiziert. |
+| 0.4.29 | 26. Dezember 2026 | Releases bis zum MVP (D-C162): Abschnitt 4.3 (Docker-Installation und Web-Terminal nach dem MVP), 14.2 (Reihenfolge: G11 nach dem MVP, Zuordnung der Releases), 16 (Punkt 19 ohne AI, weil Assist nach D-C143 nicht zum MVP gehört); Kopfzeile: Dokumentversion und Stand. |
