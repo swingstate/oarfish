@@ -1487,7 +1487,7 @@ export const deUi = {
   pwrReboot: 'Neu starten',
   pwrPoweroff: 'Herunterfahren',
   pwrRebootTitle: '{host} neu starten?',
-  pwrRebootBody: 'Alle Dienste auf {host} werden kurz beendet. Danach melden sich alle neu an.',
+  pwrRebootBody: 'Die Dienste werden gestoppt und starten wieder, sobald {host} neu gestartet ist.',
   pwrPoweroffTitle: '{host} herunterfahren?',
   pwrPoweroffBody: '{host} schaltet sich aus und startet nicht von selbst wieder. Zum Einschalten trennen Sie kurz den Strom.',
   pwrTunnel: 'Wenn Sie über einen SSH-Tunnel verbunden sind, bauen Sie ihn danach neu auf.',

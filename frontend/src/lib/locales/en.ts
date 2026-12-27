@@ -1475,7 +1475,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   pwrReboot: 'Restart',
   pwrPoweroff: 'Shut down',
   pwrRebootTitle: 'Restart {host}?',
-  pwrRebootBody: 'All services on {host} stop for a short time. Afterwards everyone signs in again.',
+  pwrRebootBody: 'The services stop and start again as soon as {host} has restarted.',
   pwrPoweroffTitle: 'Shut down {host}?',
   pwrPoweroffBody: '{host} switches off and does not start again by itself. To switch it on, disconnect the power for a moment.',
   pwrTunnel: 'If you are connected through an SSH tunnel, set it up again afterwards.',

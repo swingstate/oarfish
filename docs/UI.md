@@ -2271,7 +2271,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pwrReboot` | Neu starten | Restart |
 | `pwrPoweroff` | Herunterfahren | Shut down |
 | `pwrRebootTitle` | {host} neu starten? | Restart {host}? |
-| `pwrRebootBody` | Alle Dienste auf {host} werden kurz beendet. Danach melden sich alle neu an. | All services on {host} stop for a short time. Afterwards everyone signs in again. |
+| `pwrRebootBody` | Die Dienste werden gestoppt und starten wieder, sobald {host} neu gestartet ist. | The services stop and start again as soon as {host} has restarted. |
 | `pwrPoweroffTitle` | {host} herunterfahren? | Shut down {host}? |
 | `pwrPoweroffBody` | {host} schaltet sich aus und startet nicht von selbst wieder. Zum Einschalten trennen Sie kurz den Strom. | {host} switches off and does not start again by itself. To switch it on, disconnect the power for a moment. |
 | `pwrTunnel` | Wenn Sie über einen SSH-Tunnel verbunden sind, bauen Sie ihn danach neu auf. | If you are connected through an SSH tunnel, set it up again afterwards. |
