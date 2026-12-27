@@ -52,7 +52,7 @@ func (s *shareStore) answerShares(t *testing.T) {
 			if s.refusal != "" {
 				refusal = s.refusal
 			}
-			s.putResult(t, cid, `{"v":1,"correlation_id":"`+cid+`","op":"`+q.Op+`","class":"shares","code":"success","catalogue_version":31,"worker_version":"worker-31","refusal":"`+refusal+`"}`+"\n")
+			s.putResult(t, cid, `{"v":1,"correlation_id":"`+cid+`","op":"`+q.Op+`","class":"shares","code":"success","catalogue_version":33,"worker_version":"worker-33","refusal":"`+refusal+`"}`+"\n")
 		}
 	}
 }

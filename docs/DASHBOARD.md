@@ -164,6 +164,7 @@ A small rule engine (ORB-DASH-005) with three levels: `critical`, `relevant`, `i
 | `drive_health:<drive>` | relevant | the last health reading of the drive warns; it is read by the page Speicher only, never by a timer | `drive`, `read_at` |
 | `network_no_link` | relevant | interfaces exist, but none has `operstate` `up` | none |
 | `cpu_load` | relevant | one-minute load > number of logical cores | `load`, `cores` |
+| `write_load` | relevant | an SD card or eMMC (`mmcblk*`) was written more than **10 GiB a day** on average since the start; judged from **24 hours** of running time on (ORB-STO-004) | `drive`, `gib`, `threshold` |
 | `support_generic` | informational | support tier is Generic (Generic Mode) | none |
 | `undervoltage` | critical | the voltage monitor of the board (`rpi_volt`) raises its alarm (step HW1) | none |
 

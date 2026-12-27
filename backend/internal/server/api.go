@@ -340,6 +340,9 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/backup/restore": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: bk.restore},
 		}},
+		"/api/v1/network/wifi": {target: audit.TargetDevice, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: wifiHandler(cfg)},
+		}},
 		"/api/v1/shares": {target: audit.TargetFiles, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: a.whileFilesOn(sha.get)},
 		}},

@@ -188,6 +188,7 @@ var opKeys = map[string][]string{
 	opStorageArrayCheck:     {"v", "op", "correlation_id", "grant", "id"},
 	opStorageArrayCheckStop: {"v", "op", "correlation_id", "grant", "id"},
 	opSharesList:            {"v", "op", "correlation_id"},
+	opNetworkWifi:           {"v", "op", "correlation_id"},
 	opBackupCreate:          {"v", "op", "correlation_id", "grant"},
 	opSharesAdd:             {"v", "op", "correlation_id", "grant", "name", "kind", "host", "share", "user", "password"},
 	opSharesRemove:          {"v", "op", "correlation_id", "grant", "id"},
@@ -925,6 +926,8 @@ type answer struct {
 	Images *[]containerImage `json:"images,omitempty"`
 	// Registries: the sign-ins of containers.registry_list, without a token.
 	Registries *[]registryRow `json:"registries,omitempty"`
+	// Set by a successful network.wifi only.
+	Wifi *[]wifiNetwork `json:"wifi,omitempty"`
 	// Set by a successful shares.list only.
 	Shares *[]shareEntry `json:"shares,omitempty"`
 	// Set by a successful operation on the user of the hardware only.

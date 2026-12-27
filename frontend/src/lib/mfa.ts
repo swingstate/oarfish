@@ -23,7 +23,7 @@ export interface Enrolment {
   otpauth_uri: string;
 }
 
-export type MfaAnswer<T> = { ok: true; value: T } | { ok: false; code: string; retryAfter: number | null };
+export type MfaAnswer<T> = { ok: true; value: T } | { ok: false; code: string; retryAfter: number | null; clockOffMinutes?: number };
 
 function isStatus(v: unknown): v is MfaStatus {
   const s = v as Partial<MfaStatus> | null;

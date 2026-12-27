@@ -19,20 +19,25 @@
   import { contributions, pluginName, pluginsOverview } from '../lib/plugins.svelte';
   import { frontDnsItem, frontInterface, gatewayItem, ipv6RoutingItems } from '../lib/routing';
   import { linkTone, type KeyValueItem } from '../lib/ui';
+  import { fetchWifiNames } from '../lib/wifi';
 
   // The page Netzwerk (task N1, ORB-NET-001, ORB-NET-002 in part; docs/UI.md,
   // "Network page"; compact layout of D-C132). Three cards on top: the home
   // network, remote access and the traffic; below them one card with a tab
   // per interface. IPv4 in front; IPv6 only under "Erweitert". The live data
   // path of the Dashboard: sampled by the service only while a page watches.
-  // No SSID (it needs netlink, ADR 0008 S1.5), and no hardware address
-  // anywhere (decision 9). A plugin's section with the core's controls for its
+  // The name of the wireless network comes from the privileged side once per
+  // visit (it needs netlink, ADR 0012 N10); no hardware address anywhere
+  // (ADR 0008 decision 9). A plugin's section with the core's controls for its
   // software is in the tab of its interface (D-C156); #/network/<id> opens it.
   /** The plugin whose tab the address asks for. */
   let { section = null }: { section?: string | null } = $props();
 
   const live = new LiveSnapshot();
   onMount(() => live.start());
+
+  let wifiNames = $state<Record<string, string>>({});
+  onMount(() => void fetchWifiNames().then((n) => (wifiNames = n)));
 
   const s = $derived(live.snapshot);
   const lastUpdate = $derived(s ? f.formatClock(s.collected_at) : null);
@@ -135,6 +140,8 @@
   function leftItems(nic: NetworkInterface): KeyValueItem[] {
     const items: KeyValueItem[] = [{ label: t.netState, value: null, badge: { text: linkLabel(nic.state), tone: linkTone(nic.state), testid: 'state-' + nic.name } }];
     if (nic.kind === 'wifi') {
+      const ssid = wifiNames[nic.name];
+      if (ssid) items.push({ label: t.netSsid, value: ssid, testid: 'ssid-' + nic.name });
       const sig = signalText(nic.signal);
       items.push({ label: t.netSignal, value: sig.value, note: sig.note, mono: true, testid: 'signal-' + nic.name });
     }

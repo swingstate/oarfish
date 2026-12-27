@@ -485,3 +485,5 @@ The host inventory (ADR 0015 P10 H1) already names an active firewall; when it n
 | LAN off | The app is reachable from the hardware itself only (loopback, plain HTTP). |
 
 **The risk that remains.** The process that faces the network now also carries the traffic of such an app. A fault in Go's reverse proxy would be reachable there. A request to the app's page passes through memory of the service; Vaultwarden encrypts the vault in the browser, so the service sees the encrypted vault and the sign-in hash, not the master password.
+
+**N10 as built** (2026-12-27): the operation `network.wifi` (catalogue 33), a worker of the class `netread` with two nl80211 requests (GET_FAMILY, a dump of GET_INTERFACE), standard library only. It needs a session and no grant, at most 20 runs in the window of the rate limit; the service keeps an answer for 30 seconds. The name is in no log, record or audit entry, and no hardware address is in the answer. Route `GET /api/v1/network/wifi`. Not run on hardware.

@@ -2,9 +2,9 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.30
+- Dokumentversion: 0.4.32
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
-- Stand: 26. Dezember 2026
+- Stand: 27. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
 - Produktfokus: Single-Board-Computer, Edge-Geräte und kleine Linux-Appliances
 - Initial verifizierte Plattform: Raspberry Pi Zero 2 W mit Raspberry Pi OS Lite 64-bit
@@ -748,10 +748,9 @@ Eine Funktion gilt erst dann als fertig, wenn:
 | `/opt/oarfish/current` | Atomarer Symlink auf aktives Release. |
 | `/opt/oarfish/components/<id>/` | Unveränderliche Komponentensätze des Update Helpers: Binärdatei und Unit-Dateien des Helpers; `<id>` ist die Version des Releases, das genau diese Bytes zuerst geliefert hat (ADR 0010, U5, U15). |
 | `/opt/oarfish/components/active`, `/opt/oarfish/components/known-good` | Atomare Symlinks auf je einen Komponentensatz: `active` für Binärdatei sowie Socket- und Dienst-Unit des Helpers, `known-good` für die Recover-Unit und deren Binärdatei. Beide sind unabhängig von `current` (ADR 0010, U15). |
-| `/etc/oarfish/config.json` | Validierte Hauptkonfiguration. |
 | `/etc/oarfish/secrets/` | Restriktiv geschützte Secrets, die der Betreiber bereitstellt; der Dienst liest sie nur. |
 | `/var/lib/oarfish/` | Pluginzustand, Profile und kleine persistente Daten, auch alle vom Dienst geschriebenen Geheimnisse und Zustände (Administratorkonto, Setup-Token, Auditdatei), weil der Dienst unter `/etc` nicht schreiben kann (`ProtectSystem=strict`), sowie Einstellungen, Verlaufsschnappschuss und TLS-Zertifikat samt Schlüssel (Rechte 0600). Der Verlaufsschnappschuss ist beschlossen, aber noch nicht umgesetzt. |
-| `/var/lib/oarfish/settings.json` | Einstellungen, Schema 3: `lan`, `pending`, `notice` und `update_notice` (ADR 0012 N8, D-C118, D-C119). Eigentümer ist der Dienstbenutzer, Rechte 0600; der Dienst schreibt sie atomar, der Installer schreibt sie ebenfalls als Dienstbenutzer. |
+| `/var/lib/oarfish/settings.json` | Validierte Hauptkonfiguration (D-C167). Schema 3: `lan`, `pending`, `notice` und `update_notice` (ADR 0012 N8, D-C118, D-C119). Eigentümer ist der Dienstbenutzer, Rechte 0600; der Dienst schreibt sie atomar, der Installer schreibt sie ebenfalls als Dienstbenutzer. |
 | `/var/lib/oarfish/tls/` | Selbst erzeugtes Zertifikat und Schlüssel des Dienstes (Ordner 0700, Dateien 0600, ADR 0012 N3). |
 | `/var/lib/oarfish-broker/` | Root-eigener Zustand des Privilege Broker (0700): Passwort-Verifier, Betriebsprotokoll, Auftrags- und Ergebnisordner der Worker (ADR 0014). |
 | `/run/oarfish-broker/` | Flüchtiger Zustand des Privilege Broker, darunter die Freigaben des Administrationsmodus (`grants/`, 0700). |
@@ -1374,3 +1373,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.28 | 25. Dezember 2026 | Files ist ein Plugin und standardmäßig ausgeschaltet (D-C158, ADR 0015 A10, ADR 0017 A4, ADR 0020 A2, ADR 0022 A3): 6.13 Einleitung, neu ORB-FIL-011; 7.2 (Menüeintrag Dateien nur bei aktivem Plugin); Kopfzeile: Dokumentversion. Nichts davon ist auf einem Gerät verifiziert. |
 | 0.4.29 | 26. Dezember 2026 | Releases bis zum MVP (D-C162): Abschnitt 4.3 (Docker-Installation und Web-Terminal nach dem MVP), 14.2 (Reihenfolge: G11 nach dem MVP, Zuordnung der Releases), 16 (Punkt 19 ohne AI, weil Assist nach D-C143 nicht zum MVP gehört); Kopfzeile: Dokumentversion und Stand. |
 | 0.4.30 | 27. Dezember 2026 | Entscheidung zum vertrauten Browser (D-C165): 6.11 (neu ORB-AUTH-007), 12.3 (AT-035); Kopfzeile: Dokumentversion. |
+| 0.4.32 | 27. Dezember 2026 | Ablage der Konfiguration (D-C167): In Abschnitt 8.2 entfällt `/etc/oarfish/config.json`; die validierte Hauptkonfiguration ist `/var/lib/oarfish/settings.json`, weil der Dienst unter `/etc` nicht schreiben kann; Kopfzeile. |

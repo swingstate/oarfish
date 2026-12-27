@@ -708,6 +708,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   netAdvanced: 'Advanced',
   netDnsIPv6: 'DNS servers IPv6',
   netManage: 'Management',
+  netSsid: 'Wi-Fi name',
   netSignal: 'Signal',
   netSignalValue: '{level} dBm, link quality {quality}',
   netSignalLevel: '{level} dBm',
@@ -1052,6 +1053,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   mfaRecoveryIntro: 'The previous codes stop working.',
   mfaLoginIntro: 'Enter the code from your authenticator app.',
   errorCode: 'The code is not right. It is valid only briefly; also check the time of the phone and the hardware.',
+  errorCodeClock: 'The code is not right. The clock of the hardware differs from the clock of this browser by about {minutes} min. Wait until the hardware has got the time from the network, or use a recovery code.',
   errorCodeExpired: 'The sign-in took too long. Sign in again.',
   errorMfaState: 'This no longer matches the current state. Reload the page.',
   'accAct.mfa_enabled': 'Two-factor switched on',
@@ -2167,6 +2169,7 @@ export const enApi: { [K in keyof typeof deApi]: string } = {
   'alertTitle.storage_usage': 'Storage space is running low',
   'alertTitle.network_no_link': 'No network connection',
   'alertTitle.cpu_load': 'High CPU load',
+  'alertTitle.write_load': 'High write load',
   'alertTitle.support_generic': 'Generic mode',
 
   'alert.cpu_temperature.relevant.cause':
@@ -2230,6 +2233,9 @@ export const enApi: { [K in keyof typeof deApi]: string } = {
   'boards.refused': 'The list was refused: signature or content do not fit.',
   'boards.files': 'Choose boards.json and boards.json.sig together.',
   'boards.unavailable': 'That did not work just now.',
+  'alert.write_load.cause': 'Much is written to the memory card ({drive}): {gib} GiB a day on average since the start.',
+  'alert.write_load.impact': 'SD cards and eMMC storage wear out by writing and can fail earlier.',
+  'alert.write_load.next': 'Look under Activity for the program that writes so much. Apps with much data belong on a drive of their own.',
   'alert.support_generic.cause': 'This hardware runs in Generic Mode.',
   'alert.support_generic.impact':
     'Oarfish shows general Linux information. There are no board-specific functions.',

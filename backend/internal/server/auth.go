@@ -197,7 +197,7 @@ func apiTarget(path string) audit.Target {
 		return audit.TargetAdmin
 	case "/api/v1/about":
 		return audit.TargetAbout
-	case "/api/v1/device":
+	case "/api/v1/device", "/api/v1/network/wifi":
 		return audit.TargetDevice
 	case "/api/v1/host":
 		return audit.TargetHost

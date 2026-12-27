@@ -720,6 +720,7 @@ export const deUi = {
   netAdvanced: 'Erweitert',
   netDnsIPv6: 'DNS-Server IPv6',
   netManage: 'Verwaltung',
+  netSsid: 'WLAN-Name',
   netSignal: 'Signal',
   netSignalValue: '{level} dBm, Linkqualität {quality}',
   netSignalLevel: '{level} dBm',
@@ -1064,6 +1065,7 @@ export const deUi = {
   mfaRecoveryIntro: 'Die bisherigen Codes gelten dann nicht mehr.',
   mfaLoginIntro: 'Geben Sie den Code aus Ihrer Authenticator-App ein.',
   errorCode: 'Der Code stimmt nicht. Er gilt nur kurz; prüfen Sie auch die Uhrzeit von Handy und Hardware.',
+  errorCodeClock: 'Der Code stimmt nicht. Die Uhr der Hardware weicht um etwa {minutes} Min. von der Uhr in diesem Browser ab. Warten Sie, bis die Hardware die Uhrzeit aus dem Netz geholt hat, oder nutzen Sie einen Wiederherstellungscode.',
   errorCodeExpired: 'Die Anmeldung hat zu lange gedauert. Melden Sie sich erneut an.',
   errorMfaState: 'Das passt nicht mehr zum aktuellen Stand. Laden Sie die Seite neu.',
   'accAct.mfa_enabled': 'Zwei-Faktor eingeschaltet',
@@ -2179,6 +2181,7 @@ export const deApi = {
   'alertTitle.storage_usage': 'Speicherplatz wird knapp',
   'alertTitle.network_no_link': 'Keine Netzwerkverbindung',
   'alertTitle.cpu_load': 'Hohe CPU-Last',
+  'alertTitle.write_load': 'Hohe Schreiblast',
   'alertTitle.support_generic': 'Generischer Modus',
 
   'alert.cpu_temperature.relevant.cause':
@@ -2247,6 +2250,9 @@ export const deApi = {
   'boards.refused': 'Die Liste wurde abgelehnt: Signatur oder Inhalt passt nicht.',
   'boards.files': 'Wählen Sie boards.json und boards.json.sig zusammen aus.',
   'boards.unavailable': 'Das ging gerade nicht.',
+  'alert.write_load.cause': 'Auf die Speicherkarte ({drive}) wird viel geschrieben: {gib} GiB pro Tag im Schnitt seit dem Start.',
+  'alert.write_load.impact': 'SD-Karten und eMMC-Speicher verschleißen durch Schreiben und können dadurch früher ausfallen.',
+  'alert.write_load.next': 'Sehen Sie unter Aktivität nach, welches Programm so viel schreibt. Apps mit vielen Daten gehören auf ein eigenes Laufwerk.',
   'alert.support_generic.cause': 'Diese Hardware läuft im Generischen Modus.',
   'alert.support_generic.impact':
     'Oarfish zeigt allgemeine Linux-Informationen. Board-spezifische Funktionen gibt es nicht.',
