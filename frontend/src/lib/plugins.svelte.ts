@@ -518,6 +518,9 @@ export interface ContainerList {
   engines: EngineContainers[];
   /** The person may start and stop what is listed. */
   control: boolean;
+  /** When the app list was last checked, and whether to check now (ADR 0023 A3). */
+  list_checked_at?: string;
+  list_check_due?: boolean;
 }
 
 // The lists as last read, so that the page Apps shows its cards at once while it
@@ -620,6 +623,47 @@ export async function updateApp(id: string, container: string, step: UpdateStep 
   const r = await postJSON('/api/v1/plugins/containers', { id, engine: 'podman', step, container }, fetchFn, 60000);
   if (!r.ok) return r;
   return isObj(r.body) && typeof r.body.operation === 'string' ? { ok: true, value: r.body.operation } : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** What one container is set up with (ADR 0019 A21). Texts are the engine's. */
+export interface ContainerDetails {
+  health?: string;
+  restart?: string;
+  restarts?: number;
+  exit_code?: number;
+  started?: string;
+  network?: string;
+  networks?: string[];
+  ports?: { port: number; proto: string; host?: number }[];
+  mounts?: { kind: string; path: string; write: boolean }[];
+  memory_limit_kib?: number;
+  memory_kib?: number;
+  cpu_percent?: number;
+}
+
+/** The end of what a container wrote, masked by the root side. */
+export interface ContainerLog {
+  lines: string[];
+  cut?: boolean;
+  masked?: boolean;
+}
+
+/** Reads the settings of a container; it needs the administration mode. */
+export async function fetchContainerDetails(id: string, engine: string, container: string, fetchFn: typeof fetch = fetch): Promise<Fetched<ContainerDetails>> {
+  const r = await postJSON('/api/v1/plugins/containers', { id, engine, container, step: 'details' }, fetchFn, 60000);
+  if (!r.ok) return r;
+  const d = isObj(r.body) ? r.body.details : null;
+  return isObj(d) && [d.ports, d.mounts, d.networks].every((a) => a === undefined || Array.isArray(a))
+    ? { ok: true, value: d as unknown as ContainerDetails }
+    : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** Reads the last lines of a container; it needs the administration mode. */
+export async function fetchContainerLog(id: string, engine: string, container: string, lines: 100 | 500, fetchFn: typeof fetch = fetch): Promise<Fetched<ContainerLog>> {
+  const r = await postJSON('/api/v1/plugins/containers', { id, engine, container, step: 'logs', lines }, fetchFn, 60000);
+  if (!r.ok) return r;
+  const l = isObj(r.body) ? r.body.log : null;
+  return isObj(l) && Array.isArray(l.lines) && l.lines.every((x) => typeof x === 'string') ? { ok: true, value: l as unknown as ContainerLog } : { ok: false, code: 'shape', retryAfter: null };
 }
 
 /** Confirms the use of a Docker that was there before Oarfish. */

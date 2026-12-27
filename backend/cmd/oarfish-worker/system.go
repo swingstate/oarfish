@@ -57,6 +57,51 @@ func start(ctx context.Context, path string, args, env []string, dir string, sys
 	return cmd.ProcessState.ExitCode(), err
 }
 
+// tailAsUser runs the engine as its user and answers the end of both its
+// outputs: a container's own error output comes out of the engine's.
+func tailAsUser(uid, gid uint32) engineLogs {
+	return func(ctx context.Context, path string, args []string) ([]byte, bool, int, error) {
+		env, sys := engineIdentity(uid, gid)
+		return runTail(ctx, path, args, env, engineHome, sys)
+	}
+}
+
+// tailAsRoot is the same for the root engine Docker.
+func tailAsRoot(ctx context.Context, path string, args []string) ([]byte, bool, int, error) {
+	return runTail(ctx, path, args, programEnv, "/", nil)
+}
+
+func runTail(ctx context.Context, path string, args, env []string, dir string, sys *syscall.SysProcAttr) ([]byte, bool, int, error) {
+	out := &tailOutput{max: maxLogRead}
+	// One writer for both, so the program writes them into one pipe in order.
+	code, err := start(ctx, path, args, env, dir, sys, nil, out, out)
+	data, cut := out.end()
+	return data, cut, code, err
+}
+
+// tailOutput keeps the last max bytes that are written to it.
+type tailOutput struct {
+	max  int
+	data []byte
+	cut  bool
+}
+
+func (t *tailOutput) Write(p []byte) (int, error) {
+	t.data = append(t.data, p...)
+	if len(t.data) > 2*t.max {
+		t.data = append(t.data[:0], t.data[len(t.data)-t.max:]...)
+		t.cut = true
+	}
+	return len(p), nil
+}
+
+func (t *tailOutput) end() ([]byte, bool) {
+	if len(t.data) > t.max {
+		return t.data[len(t.data)-t.max:], true
+	}
+	return t.data, t.cut
+}
+
 // engineIdentity is the environment and the identity of the engine's user.
 func engineIdentity(uid, gid uint32) ([]string, *syscall.SysProcAttr) {
 	runtime := "/run/user/" + strconv.FormatUint(uint64(uid), 10)

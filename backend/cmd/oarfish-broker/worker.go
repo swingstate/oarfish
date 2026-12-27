@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+
+	"github.com/swingstate/oarfish/backend/internal/containerview"
 )
 
 // The workers (ADR 0014 S1, S2; amendment A4). The broker starts one transient
@@ -630,6 +632,9 @@ type workerResult struct {
 	Sizes *[]containerSize `json:"-"`
 	// containers.images only.
 	Images *[]containerImage `json:"-"`
+	// containers.inspect and containers.logs only.
+	Details *containerview.Details `json:"-"`
+	Log     *containerview.Log     `json:"-"`
 	// The operations on the user of the hardware.
 	Account *accountFacts `json:"-"`
 }
@@ -684,7 +689,11 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys, limit = append(slices.Clone(refusalKeys), "sizes"), maxContainerList
 	case opContainersImages:
 		keys, limit = append(slices.Clone(refusalKeys), "images"), maxContainerList
-	case opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget, opContainersRemoveData, opOwnCreate:
+	case opContainersInspect:
+		keys, limit = append(slices.Clone(refusalKeys), "details"), maxContainerList
+	case opContainersLogs:
+		keys, limit = append(slices.Clone(refusalKeys), "log"), maxLogResult
+	case opContainersRecover, opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget, opContainersRemoveData, opOwnCreate:
 		keys = refusalKeys
 	case opStorageUnmount, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall, opStorageArrayCheck, opStorageArrayCheckStop:
 		keys = refusalKeys
@@ -703,7 +712,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	// A status carries the member tailscale, a plan the member plan, exactly
 	// when the worker refused nothing.
 	want := len(keys)
-	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan", opEnginePlan: "plan", opContainersList: "containers", opContainersSizes: "sizes", opContainersImages: "images"}[op]
+	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan", opEnginePlan: "plan", opContainersList: "containers", opContainersSizes: "sizes", opContainersImages: "images", opContainersInspect: "details", opContainersLogs: "log"}[op]
 	if isAccountOp(op) {
 		extra = "account"
 	}
@@ -893,6 +902,16 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 			}
 			r.Containers = &l
 		}
+		if raw, has := m["details"]; has {
+			if json.Unmarshal(raw, &r.Details) != nil {
+				return workerResult{}, errResult
+			}
+		}
+		if raw, has := m["log"]; has {
+			if json.Unmarshal(raw, &r.Log) != nil {
+				return workerResult{}, errResult
+			}
+		}
 		if raw, has := m["images"]; has {
 			var l []containerImage
 			if json.Unmarshal(raw, &l) != nil {
@@ -988,6 +1007,8 @@ type workerRequest struct {
 	Engine string `json:"engine,omitempty"`
 	// Container: the containers steps.
 	Container string `json:"container,omitempty"`
+	// Lines: containers.logs.
+	Lines int `json:"lines,omitempty"`
 	// Image: containers.image_remove.
 	Image string `json:"image,omitempty"`
 	// Deploy: containers.deploy.

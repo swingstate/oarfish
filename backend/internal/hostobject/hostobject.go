@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
+	"github.com/swingstate/oarfish/backend/internal/containerview"
 	"github.com/swingstate/oarfish/backend/internal/host"
 )
 
@@ -390,6 +391,22 @@ func (s *Source) ContainerUse(ctx context.Context, preflight, grant, cid string)
 	code := s.cfg.Containers.ContainerUse(ctx, preflight, grant, cid)
 	s.forget()
 	return code
+}
+
+// ContainerInspect asks what one container is set up with; the broker decides.
+func (s *Source) ContainerInspect(ctx context.Context, engine, id, grant, cid string) (*containerview.Details, brokerclient.Code) {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return nil, brokerclient.CodeUnavailable
+	}
+	return s.cfg.Containers.ContainerInspect(ctx, engine, id, grant, cid)
+}
+
+// ContainerLogs asks for the end of what one container wrote.
+func (s *Source) ContainerLogs(ctx context.Context, engine, id string, lines int, grant, cid string) (*containerview.Log, brokerclient.Code) {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return nil, brokerclient.CodeUnavailable
+	}
+	return s.cfg.Containers.ContainerLogs(ctx, engine, id, lines, grant, cid)
 }
 
 // ContainerImages asks which images Podman keeps; the broker decides.

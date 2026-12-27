@@ -549,7 +549,7 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 - **Schnittstellen** (one card, an `h2`): one tab per interface (`role="tablist"`, the arrow keys, Home and End move the choice and the focus; with one interface there are no tabs). A plugin with a section has a tab here too, see below. A tab says "Ethernet", "WLAN" or "Tailscale" where there is one interface of that kind; with several it adds the system name ("WLAN · wlan1"), and any other interface shows its system name. The same names stand in the heads of the upper cards. The tab of the interface with the default route is chosen first; the choice stays when new values arrive. Two columns: link state (a `Badge` with a word), the Wi-Fi signal, the IPv4 addresses with their prefix, the gateway (only at the interface of the default route); the speed (only when known), receive and send rate, the totals. Then the actions of plugins on the interface ("Weitere Aktionen"), then "Erweitert".
 - **Mesh-VPN** (contract 11.1, D-C132). The core asks `GET /api/v1/plugins/connectivity` once when the page opens and again when the plugin list changes; there is no timer. One row per plugin that provides `network.connectivity` or has a section on this page: its name, its state as a word ("Verbunden", "Verbindet", "Anmeldung nötig", "Getrennt", "Nicht installiert", "Bereits vorhanden", "Fehler", "Nicht lesbar"), its first IPv4 address with "Kopieren", and the link "Verwalten ›" to its tab in the card "Schnittstellen" (`#/network/<plugin id>`). After a change in that tab the core asks again. Software that Oarfish did not set up and nobody confirmed says "Bereits vorhanden", which is no fault (seen as "Fehler" in G9.3). Without any: "Kein Fernzugriff eingerichtet." and, while a plugin fits the device, the link "Erweiterungen ansehen". Local access stays complete without a provider (ORB-NET-004).
 - **Tab of a plugin** (D-C156). A plugin with a section on this page is managed in the card "Schnittstellen": in the tab of its interface (the one its provider names, else `<plugin id><number>`), below the values of the interface; while that interface is not there (not installed, not signed in), in a tab with the plugin's name. Two columns under `h3` headings: "Erweiterung: <Name>" with the plugin's section (`Framed` with `bare`) and "Verwaltung" with the core's controls for its software (`HostUse`, `HostControl`, `HostPackage`); above them the notice when rights wait for a confirmation. The part is loaded when the tab is opened and stays when the interface appears, so an open sign-in is not lost. `#/network/<plugin id>` opens the page with this tab; without such a section the tab of the default route is chosen.
-- **Page Apps, "Einstellungen"** (D-C157, ADR 0019 A16). The card "Verbrauch je App" (`AppsUsage.svelte`: a table with one line per app of Podman: CPU, memory with its limit, disk space and how much of it is data, and a last line for all apps; seven apps fit a laptop window without scrolling, a phone shows the name above the values; read every 3 seconds while shown, disk space once), then side by side "Neue Apps" (`AppLimits.svelte`: place, log, free space; "Übernehmen" appears with a change) and "Podman" (the plugin's view and the engine's actions). "Details" in the list, and the name in the table, open what belongs to one app (`AppDetails.svelte`): address, folder of its data, size of app and data, memory limit, image and its source. The counts of apps stand on "Apps" only.
+- **Page Apps, "Einstellungen"** (D-C157, ADR 0019 A16). The card "Verbrauch je App" (`AppsUsage.svelte`: a table with one line per app of Podman: CPU, memory with its limit, disk space and how much of it is data, and a last line for all apps; seven apps fit a laptop window without scrolling, a phone shows the name above the values; read every 3 seconds while shown, disk space once), then side by side "Neue Apps" (`AppLimits.svelte`: place, log, free space; "Übernehmen" appears with a change) and "Podman" (the plugin's view and the engine's actions). "Details" in the list, and the name in the table, open what belongs to one app (`AppDetails.svelte`): address, folder of its data, size of app and data, memory limit, image and its source, and below "Einstellungen anzeigen" (ports, folders, networks, state, restart) and "Protokoll anzeigen" (the last lines, "Mehr Zeilen"), both in the administration mode (`AppContent.svelte`, ADR 0019 A21). The counts of apps stand on "Apps" only.
 - **Wi-Fi signal** (only for an interface of kind `wifi`): "-52 dBm, Linkqualität 58" and a plain word in parentheses. **The word is a proposal** (thresholds not measured): "gut" from -60 dBm, "mittel" from -70 dBm, "schwach" below. Without a level in dBm there is no word; without a signal line "Nicht verfügbar". The link quality is the driver's number.
 - **Hidden addresses** (task SF1 as changed by D-C132). An IPv6 address, a gateway or a server that contains a hardware address is never shown, and no note says so: a hidden router reads "Router über wlan0", a hidden address is left out.
 - **Not on the page:** any hardware address (decision 9), Bluetooth, a history over 24 hours, switches, an empty Ethernet card. The name of the wireless network is a row of its interface, read once per visit; without a name there is no row.
@@ -2226,6 +2226,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `auditAction.container_deployed` | App eingerichtet | App set up |
 | `auditAction.container_removed` | App entfernt | App removed |
 | `auditAction.container_image_removed` | Image gelöscht | Image deleted |
+| `auditAction.container_inspected` | App-Details angesehen | App details viewed |
+| `auditAction.container_log_read` | Protokoll einer App gelesen | Log of an app read |
 | `auditAction.container_updated` | App aktualisiert | App updated |
 | `auditAction.container_update_undone` | App auf vorige Version zurückgesetzt | App set back to its previous version |
 | `auditAction.container_previous_deleted` | Alte Version einer App gelöscht | Old version of an app deleted |
@@ -2918,6 +2920,40 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsDetails` | Details | Details |
 | `appsDetailData` | Größe der Daten | Size of the data |
 | `appsDetailClose` | Schließen | Close |
+| `appsListChecked` | Zuletzt geprüft: {time}. | Last checked: {time}. |
+| `appsContainer` | Container | Container |
+| `appsContainerShow` | Einstellungen anzeigen | Show settings |
+| `appsContainerAgain` | Einstellungen neu laden | Reload settings |
+| `appsHealth` | Selbsttest | Health check |
+| `appsHealthy` | Bestanden | Passed |
+| `appsUnhealthy` | Fehlgeschlagen | Failed |
+| `appsStarting` | Läuft an | Starting |
+| `appsHealthNone` | Keiner | None |
+| `appsRestart` | Neustart von selbst | Restarts by itself |
+| `appsRestartAlways` | Immer | Always |
+| `appsRestartUnless` | Immer, außer nach Stoppen | Always, except after Stop |
+| `appsRestartFailure` | Nach einem Fehler | After a failure |
+| `appsRestartNever` | Nie | Never |
+| `appsRestarted` | {n}-mal neu gestartet | restarted {n} times |
+| `appsStarted` | Gestartet | Started |
+| `appsExitCode` | Beendet mit Code | Ended with code |
+| `appsNetwork` | Netzwerk | Network |
+| `appsPorts` | Ports | Ports |
+| `appsPortInside` | {port} (nur im Container) | {port} (inside the container only) |
+| `appsNone` | Keine | None |
+| `appsMemoryLimit` | Grenze für Arbeitsspeicher | Memory limit |
+| `appsMemoryNow` | Arbeitsspeicher jetzt | Memory now |
+| `appsCpuNow` | CPU jetzt | CPU now |
+| `appsFolders` | Ordner im Container | Folders in the container |
+| `appsMountWrite` | (lesen und schreiben) | (read and write) |
+| `appsMountRead` | (nur lesen) | (read only) |
+| `appsLog` | Protokoll | Log |
+| `appsLogShow` | Protokoll anzeigen | Show log |
+| `appsLogAgain` | Protokoll neu laden | Reload log |
+| `appsLogMore` | Mehr Zeilen | More lines |
+| `appsLogEmpty` | Das Protokoll ist leer. | The log is empty. |
+| `appsLogCut` | Ältere Zeilen fehlen hier. | Older lines are missing here. |
+| `appsLogSecrets` | Erkannte Passwörter sind mit •••••• verdeckt. Prüfen Sie den Text trotzdem, bevor Sie ihn weitergeben. | Passwords that were recognised are hidden with ••••••. Check the text before you pass it on. |
 | `appsDisk` | Speicherplatz | Disk space |
 | `appsDiskParts` | davon Daten {data} | {data} of it data |
 | `appsMeasuring` | wird gemessen … | measuring … |

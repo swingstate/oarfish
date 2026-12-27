@@ -47,7 +47,7 @@ Open items for `v0.1.0-alpha.35`:
 - The first-start assistant and Files walked through on both reference devices.
 - The open checks on Ubuntu and of the rollback of an update.
 - The open items of the specification are built, not released and not checked on hardware: the OpenAPI description ([`openapi.json`](openapi.json), without the fields of the bodies), the place of the configuration (D-C169), the write-load hint (ORB-STO-004), the name of the wireless network and the clock hint of the second factor (ADR 0024 T11).
-- Apps and containers: what is still open of AP2 to AP5 and G10.
+- Apps and containers: built are details and log of an app, the check for a newer list when the page is opened, and the way back of a cut update right after a restart (catalogue 34). Open are their device test and the tests of own containers with a private image on hardware.
 
 ## Next, in this order (D-C101 item 5, D-C103, D-C104, D-C120, D-C122)
 

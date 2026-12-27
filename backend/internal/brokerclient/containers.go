@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/swingstate/oarfish/backend/internal/applist"
+	"github.com/swingstate/oarfish/backend/internal/containerview"
 )
 
 // The operations on the containers of an engine (ADR 0019 C4).
@@ -25,6 +26,8 @@ const (
 	CodeDNSExists     Code = "dns_app_exists"
 
 	containersDeadline = 60 * time.Second
+	// maxContainerAnswer holds a full list, and a log (containerview).
+	maxContainerAnswer = containerview.MaxEncoded + 8<<10
 	maxContainerRows   = 64
 )
 
@@ -110,6 +113,8 @@ type ContainerAPI interface {
 	ContainerDeploy(ctx context.Context, choice Deploy, grant, cid string) Code
 	ContainerRemove(ctx context.Context, id, grant, cid string) Code
 	ContainerUpdate(ctx context.Context, step, id, grant, cid string) Code
+	ContainerInspect(ctx context.Context, engine, id, grant, cid string) (*containerview.Details, Code)
+	ContainerLogs(ctx context.Context, engine, id string, lines int, grant, cid string) (*containerview.Log, Code)
 }
 
 var _ ContainerAPI = (*Client)(nil)
@@ -372,5 +377,5 @@ func (c *Client) containers(ctx context.Context, body any) ([]byte, Code) {
 	if !ok {
 		return nil, CodeInternal
 	}
-	return c.exchange(ctx, containersDeadline, b)
+	return c.exchangeUpTo(ctx, containersDeadline, b, maxContainerAnswer)
 }

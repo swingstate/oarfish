@@ -17,10 +17,11 @@ import (
 // third-party module (the copies inside the standard library are named
 // vendor/golang.org/x and are part of it), and not net/http or plugin.
 var allowedThirdParty = map[string]bool{
-	"github.com/swingstate/oarfish/backend/internal/applist": true, // standard library only (ADR 0023)
-	"golang.org/x/crypto/argon2":                             true,
-	"golang.org/x/crypto/blake2b":                            true, // argon2 uses it
-	"golang.org/x/sys/cpu":                                   true, // blake2b and argon2 use it
+	"github.com/swingstate/oarfish/backend/internal/applist":       true, // standard library only (ADR 0023)
+	"github.com/swingstate/oarfish/backend/internal/containerview": true, // standard library only (A21)
+	"golang.org/x/crypto/argon2":                                   true,
+	"golang.org/x/crypto/blake2b":                                  true, // argon2 uses it
+	"golang.org/x/sys/cpu":                                         true, // blake2b and argon2 use it
 }
 
 func TestImports(t *testing.T) {
