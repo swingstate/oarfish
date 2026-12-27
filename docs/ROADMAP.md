@@ -122,7 +122,7 @@ Items the specification asks for that no step covers yet. Each keeps the proposa
 | Item | Note |
 |---|---|
 | (task) H2 | 24-hour history of CPU, memory and temperature, behind the MVP (D-C101 item 6); the specification change is made (4.1, 12.3; D-C103). |
-| G12 | Full Ubuntu Server LTS ARM64 qualification, behind the MVP (D-C101 item 6, specification 14.2). Pulled forward: Ubuntu 26.04 is qualified in `v0.1.0-alpha.35` (D-C168, [`UBUNTU_QUALIFICATION.md`](UBUNTU_QUALIFICATION.md)); the rollback of an update is open there. |
+| G12 | Full Ubuntu Server LTS ARM64 qualification, behind the MVP (D-C101 item 6, specification 14.2). Pulled forward: Ubuntu 26.04 is qualified in `v0.1.0-alpha.35` (D-C168, [`UBUNTU_QUALIFICATION.md`](UBUNTU_QUALIFICATION.md)); the rollback of an update was checked there afterwards. |
 | (task) T1 | Throttling and undervoltage warnings (ORB-DASH-004). S1: undervoltage is readable from the `rpi_volt` hwmon alarm file; a frequency cap is not available as a flag. |
 | Web terminal | An optional expert plugin with its own design and decision; no administration task needs it (D-C101 item 1). After the MVP (D-C162); [ADR 0025](adr/0025-web-terminal.md) stays a proposal. |
 | Own shares | Stage 1 in `v0.2.0`: offer a folder in the home network over SMB with the Oarfish account and a password of its own (D-C172, [ADR 0029](adr/0029-own-shares.md), proposed). It starts with a spike on both boards. Stage 2, users of the system, needs its own decision. |
