@@ -517,7 +517,9 @@ func shownComment(s string) string {
 			b.WriteRune(r)
 		}
 	}
-	return strings.TrimSpace(b.String())
+	// A dropped character must not leave two blanks: the written line is read
+	// back word by word.
+	return strings.Join(strings.Fields(b.String()), " ")
 }
 
 func fingerprintOf(blob []byte) string {
