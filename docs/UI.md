@@ -1586,7 +1586,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `clockBatteryNone` | Nicht angeschlossen | Not connected |
 | `boardsHeading` | Boardprofile | Board profiles |
 | `boardsInstalled` | Liste {n} | List {n} |
-| `boardsCheck` | Neue suchen | Check for new |
+| `boardsCheck` | Online aktualisieren | Update online |
 | `boardsUpload` | Dateien hochladen | Upload files |
 | `boardsSkipped` | {n} Profile brauchen ein neueres Oarfish. | {n} profiles need a newer Oarfish. |
 | `loadNowHeading` | Auslastung jetzt | Load now |

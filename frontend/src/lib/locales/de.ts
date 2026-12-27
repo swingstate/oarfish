@@ -823,7 +823,7 @@ export const deUi = {
   clockBatteryNone: 'Nicht angeschlossen',
   boardsHeading: 'Boardprofile',
   boardsInstalled: 'Liste {n}',
-  boardsCheck: 'Neue suchen',
+  boardsCheck: 'Online aktualisieren',
   boardsUpload: 'Dateien hochladen',
   boardsSkipped: '{n} Profile brauchen ein neueres Oarfish.',
   loadNowHeading: 'Auslastung jetzt',

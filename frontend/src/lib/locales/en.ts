@@ -811,7 +811,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   clockBatteryNone: 'Not connected',
   boardsHeading: 'Board profiles',
   boardsInstalled: 'List {n}',
-  boardsCheck: 'Check for new',
+  boardsCheck: 'Update online',
   boardsUpload: 'Upload files',
   boardsSkipped: '{n} profiles need a newer Oarfish.',
   loadNowHeading: 'Load now',
