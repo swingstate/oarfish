@@ -994,6 +994,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `restoreFailed` | nicht wiederhergestellt | not restored |
 | `restoreSignIn` | Melden Sie sich neu an, mit Name und Passwort aus der Sicherung. | Sign in again, with the name and password from the backup. |
 | `restoreSignInButton` | Zur Anmeldung | To the sign-in |
+| `backupReason` | {text} Grund: {code} | {text} Reason: {code} |
+| `backupErr.csrf_failed` | Die Seite ist nicht mehr gültig angemeldet. Laden Sie die Seite neu. | The page is no longer signed in properly. Reload the page. |
+| `backupErr.backup_no_broker` | Der Verwaltungsdienst von Oarfish antwortet nicht. | The administration service of Oarfish does not answer. |
+| `backupErr.backup_no_worker` | Das Hilfsprogramm der Sicherung hat nicht geantwortet. Details stehen unter Aktivität, Protokoll. | The backup helper did not answer. Details are under Activity, Log. |
 | `backupNoApps` | Dateien auf Laufwerken und Freigaben sind nie in der Sicherung. App-Daten noch nicht. | Files on drives and shares are never in the backup. App data not yet. |
 | `backupWhere` | Wohin? | Where to? |
 | `backupWhereDownload` | Herunterladen | Download |

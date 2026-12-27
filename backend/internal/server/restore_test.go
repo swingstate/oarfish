@@ -1,8 +1,10 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -104,6 +106,7 @@ type restoreFixture struct {
 	trash  *files.TrashSetting
 	waits  []time.Duration
 	maker  *fakeMaker
+	backup *Backup
 	dir    string
 }
 
@@ -130,10 +133,11 @@ func newRestoreFixture(t *testing.T) *restoreFixture {
 	f.dir = dir
 	f.trash = files.NewTrashSetting(filepath.Join(dir, "files.json"))
 	assets := fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}
+	f.backup = &Backup{Maker: f.maker, StateDir: f.auth.stateDir, Active: func(context.Context) bool { return true }, Wait: func(d time.Duration) { f.waits = append(f.waits, d) }}
 	f.handler = NewHandler(assets, WithAuth(f.auth.m), WithAudit(f.audit), WithAdmin(f.admin), WithSettings(f.ctl),
 		WithAppPlace(NewAppPlace(dir)), WithFilesTrash(f.trash.Percent), WithFilesTrashSet(f.trash.Set),
 		WithShares(&Shares{Broker: f.shares, NewID: func() string { return "0123456789abcdef" }}),
-		WithBackup(&Backup{Maker: f.maker, StateDir: f.auth.stateDir, Active: func(context.Context) bool { return true }, Wait: func(d time.Duration) { f.waits = append(f.waits, d) }}))
+		WithBackup(f.backup))
 	f.s = f.setupViaAPI()
 	return f
 }
@@ -306,5 +310,21 @@ func TestBackupCopyBeforeRestore(t *testing.T) {
 	info, err := os.Stat(filepath.Join(f.auth.stateDir, backupDir, backupCopyFile))
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("the copy: %v %v", info, err)
+	}
+}
+
+// A failed backup names its reason in the answer and in the log, never the
+// password.
+func TestBackupFailureSaysWhy(t *testing.T) {
+	f := newRestoreFixture(t)
+	var out bytes.Buffer
+	f.backup.Log = slog.New(slog.NewTextHandler(&out, nil))
+	for code, want := range map[brokerclient.Code]string{brokerclient.CodeUnavailable: "backup_no_broker", brokerclient.CodeInternal: "backup_no_worker", "backup_failed": "backup_failed"} {
+		f.maker.code = code
+		out.Reset()
+		expect(t, f.post("/api/v1/backup", `{"password":"`+backupPassword+`"}`), http.StatusConflict, want)
+		if !strings.Contains(out.String(), "reason="+string(code)) || strings.Contains(out.String(), backupPassword) {
+			t.Errorf("%s: %q", code, out.String())
+		}
 	}
 }

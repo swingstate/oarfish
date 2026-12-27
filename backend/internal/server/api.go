@@ -488,6 +488,9 @@ func apiServe(a *authAPI, cfg config, routes map[string]route) http.Handler {
 			}
 			if changing && !csrfValid(r, sess) {
 				a.reject(r, rt.target, audit.CSRFFailed)
+				if strings.HasPrefix(r.URL.Path, "/api/v1/backup") {
+					a.cfg.backup.failed("request", "csrf_failed")
+				}
 				writeError(w, r, http.StatusForbidden, apiError{
 					Code:     "csrf_failed",
 					Message:  "The request is missing its protection token.",

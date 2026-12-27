@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -33,6 +34,9 @@ type Backup struct {
 	// StateDir is the service's state; the folder backup below it holds what
 	// is kept for the notice and the copy before a restore.
 	StateDir string
+	// Log gets the reason of a failure, which the journal shows (Aktivität,
+	// Protokoll). Never a password or a content.
+	Log      *slog.Logger
 	turn     sync.Mutex
 	noteLock sync.Mutex
 	made     []madeBackup
@@ -44,6 +48,13 @@ func (b *Backup) wait(d time.Duration) {
 		return
 	}
 	time.Sleep(d)
+}
+
+// failed writes why a step of the backup did not work: a code, nothing else.
+func (b *Backup) failed(step, reason string) {
+	if b != nil && b.Log != nil {
+		b.Log.Warn("backup failed", "step", step, "reason", reason)
+	}
 }
 
 // WithBackup adds the backup.
@@ -106,6 +117,9 @@ func (a *backupAPI) create(w http.ResponseWriter, r *http.Request, s *auth.Sessi
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(3 * time.Minute))
 	file, code := b.Maker.Create(context.WithoutCancel(r.Context()), body.Password, body.Sections, grant, cid)
 	record(code)
+	if code != brokerclient.CodeSuccess {
+		b.failed("create", string(code))
+	}
 	switch code {
 	case brokerclient.CodeSuccess:
 		h := w.Header()
@@ -125,6 +139,10 @@ func (a *backupAPI) create(w http.ResponseWriter, r *http.Request, s *auth.Sessi
 		writeError(w, r, http.StatusConflict, apiError{Code: "busy", Message: "A backup is being made.", Recovery: "Wait a moment and try again."})
 	case brokerclient.CodeRateLimited:
 		writeError(w, r, http.StatusTooManyRequests, apiError{Code: "rate_limited", Message: "Too many requests.", Recovery: "Wait a moment and try again."})
+	case brokerclient.CodeUnavailable:
+		writeError(w, r, http.StatusConflict, apiError{Code: "backup_no_broker", Message: "The administration service does not answer.", Recovery: "Restart Oarfish and try again."})
+	case brokerclient.CodeInternal, brokerclient.CodeJobFailed, brokerclient.CodeTimeout:
+		writeError(w, r, http.StatusConflict, apiError{Code: "backup_no_worker", Message: "The backup helper did not answer.", Recovery: "Look at the log of Oarfish, or update the components."})
 	default:
 		writeError(w, r, http.StatusConflict, apiError{Code: "backup_failed", Message: "The backup could not be made.", Recovery: "Try again. If it stays, update the components."})
 	}
