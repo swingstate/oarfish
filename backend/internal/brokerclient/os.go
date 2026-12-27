@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"time"
 )
 
@@ -18,6 +19,8 @@ const (
 
 	CodeOSNeedsSystem Code = "os_needs_system"
 	CodeOSBroken      Code = "os_broken"
+	CodeOSNoFallback  Code = "os_no_fallback"
+	CodeOSBootBack    Code = "os_boot_restored"
 
 	// OSDeadline bounds one request; the operations run on after it.
 	OSDeadline = 15 * time.Second
@@ -35,7 +38,7 @@ const (
 )
 
 // OSGroups are the groups an apply names.
-var OSGroups = []string{"security", "all", "tailscale"}
+var OSGroups = []string{"security", "all", "tailscale", "kernel"}
 
 type OSPackage struct {
 	Name  string `json:"name"`
@@ -53,6 +56,7 @@ type OSPlan struct {
 	Incomplete  bool        `json:"incomplete"`
 	Broken      bool        `json:"broken"`
 	Reboot      bool        `json:"reboot"`
+	Boot        string      `json:"boot"`
 	Total       int         `json:"total"`
 	KeptBack    int         `json:"kept_back"`
 	FreeBytes   uint64      `json:"free_bytes"`
@@ -114,7 +118,7 @@ func validOSState(st OSState) bool {
 	if p == nil {
 		return true
 	}
-	if len(p.ID) != 64 || !isLowerHex(p.ID) || len(p.Packages) > maxOSPackages {
+	if len(p.ID) != 64 || !isLowerHex(p.ID) || len(p.Packages) > maxOSPackages || !slices.Contains([]string{"", "ready", "waiting", "failed", "direct"}, p.Boot) {
 		return false
 	}
 	for _, k := range p.Packages {

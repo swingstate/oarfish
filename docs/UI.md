@@ -1995,7 +1995,23 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `osSecurity` | Sicherheit | Security |
 | `osRegular` | Übrige | Other |
 | `osSystem` | Kernel und Firmware | Kernel and firmware |
-| `osSystemNote` | Wird nur angezeigt. Installieren kommt mit einer späteren Version. | Shown only. Installing them comes with a later version. |
+| `osSystemNote` | Startprogramm und Boot-Firmware werden nur angezeigt, weil es für sie keinen Rückweg gibt. WLAN- und andere Firmware wird nur mit Netzwerkkabel installiert. | Boot loader and boot firmware are shown only, because there is no way back for them. Wi-Fi and other firmware is installed only with a network cable. |
+| `osKernel` | Kernel | Kernel |
+| `osSystemNoFallback` | Wird nur angezeigt. Diese Hardware kann nicht von selbst zum alten Kernel zurück. | Shown only. This hardware cannot go back to the previous kernel by itself. |
+| `osKernelBadge` | Kernel-Update | Kernel update |
+| `osApplyKernel` | Kernel installieren | Install kernel |
+| `osKernelConfirm` | Beim nächsten Neustart wird der neue Kernel getestet. Funktioniert er nicht, startet die Hardware wieder mit dem alten. | The new kernel is tested at the next restart. If it does not work, the hardware starts with the old one again. |
+| `osKernelRisk` | Selten bleibt die Hardware beim Start hängen. Dann muss jemand kurz den Strom trennen. | Rarely, the hardware hangs while it starts. Then somebody has to unplug the power for a moment. |
+| `osKernelWaiting` | Der neue Kernel ist installiert. Er wird beim nächsten Neustart getestet. | The new kernel is installed. It is tested at the next restart. |
+| `osKernelFailed` | Der neue Kernel hat nicht funktioniert. Die Hardware läuft wieder mit dem alten. | The new kernel did not work. The hardware runs with the old one again. |
+| `osFoundKernel` | Geprüft: Es gibt ein Kernel-Update. | Checked: there is a kernel update. |
+| `osErrNoFallback` | Ein neuer Kernel kann gerade nicht sicher installiert werden. Prüfen Sie neu. | A new kernel cannot be installed safely right now. Check again. |
+| `osApplyKernelFirmware` | Kernel und Firmware installieren | Install kernel and firmware |
+| `osDirectConfirm` | Nach der Installation müssen Sie die Hardware neu starten. | You have to restart the hardware after the installation. |
+| `osDirectRisk` | Sie können dieses Update nicht rückgängig machen. Startet die Hardware danach nicht mehr, muss jemand die SD-Karte an einem Computer reparieren. Installieren Sie deshalb nur, wenn jemand vor Ort ist. | You cannot undo this update. If the hardware no longer starts afterwards, somebody has to repair the SD card on a computer. So install only when somebody is there. |
+| `osDirectWaiting` | Das Update wird erst nach einem Neustart aktiv. Starten Sie nur neu, wenn jemand vor Ort ist. | The update takes effect after a restart. Restart only when somebody is there. |
+| `osErrBootRestored` | Die neuen Startdateien waren unvollständig. Die bisherigen sind wieder eingesetzt. | The new start files were incomplete. The previous ones are in place again. |
+| `osShownOnly` | Nur Anzeige | Shown only |
 | `osKeptBack` | Zurückgehalten: {n} | Kept back: {n} |
 | `osNotYet` | Noch nicht geprüft. | Not checked yet. |
 | `osRefresh` | Neu prüfen | Check again |
@@ -2004,8 +2020,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `osInstall` | Installieren | Install |
 | `osRepair` | Reparieren | Repair |
 | `osIncomplete` | Eine Paketquelle hat nicht geantwortet. Die Liste kann unvollständig sein. | A package source did not answer. The list may be incomplete. |
-| `osConfirm` | Pakete: {n}, Download: {size}. | Packages: {n}, download: {size}. |
-| `osNoRollback` | Updates des Betriebssystems lassen sich nicht zurücknehmen. | Updates of the operating system cannot be taken back. |
+| `osConfirm` | Anzahl der Pakete: {n}. Download: {size}. | Number of packages: {n}. Download: {size}. |
+| `osNoRollback` | Sie können diese Updates nicht rückgängig machen. | You cannot undo these updates. |
 | `osStep` | Schritt {step} von {steps}: {what} | Step {step} of {steps}: {what} |
 | `osPhase.refreshing` | Paketlisten laden | Loading the package lists |
 | `osPhase.planning` | Plan erstellen | Making the plan |
@@ -2023,7 +2039,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `osErrBusy` | Gerade arbeitet schon etwas anderes mit den Paketen. Versuchen Sie es gleich noch einmal. | Something else is working with the packages. Try again in a moment. |
 | `osErrPlanChanged` | Die Liste hat sich geändert. Prüfen Sie neu. | The list has changed. Check again. |
 | `osErrSpace` | Es ist nicht genug Speicherplatz frei. | There is not enough free space. |
-| `osErrNeedsSystem` | Diese Updates brauchen auch Kernel oder Firmware. Das kommt mit einer späteren Version. | These updates also need the kernel or firmware. That comes with a later version. |
+| `osErrNeedsSystem` | Diese Updates brauchen auch Kernel oder Firmware. Installieren Sie zuerst den Kernel, falls er angeboten wird. | These updates also need the kernel or firmware. Install the kernel first, if it is offered. |
 | `osErrBroken` | Eine frühere Installation wurde unterbrochen. Reparieren Sie zuerst. | An earlier installation was interrupted. Repair it first. |
 | `osErrInstall` | Die Installation ist fehlgeschlagen. | The installation failed. |
 | `osErrPartial` | Nicht alle Updates wurden installiert. | Not every update was installed. |

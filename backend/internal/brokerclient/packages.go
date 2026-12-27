@@ -58,7 +58,7 @@ var PackageCodes = []Code{
 	CodeInternal, CodeOperationUnknown, CodeEndedWithoutResult, CodeResultInvalid, CodeHostChanged, CodeHostUnknown,
 	CodeHostForeignPresent, CodeHostNotManaged, CodeHostPortInUse, CodeHostProviderConflict, CodeOSBusy,
 	CodePackageSourceUnknown, CodeSourceUnreachable, CodePackageKeyMismatch, CodeNotEnoughSpace, CodePlanChanged,
-	CodePackageInstallFailed, CodePartial, CodeOperationNotFound, CodeOSNeedsSystem, CodeOSBroken,
+	CodePackageInstallFailed, CodePartial, CodeOperationNotFound, CodeOSNeedsSystem, CodeOSBroken, CodeOSNoFallback, CodeOSBootBack,
 }
 
 var packageCodeSet = setOf(PackageCodes)

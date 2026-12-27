@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 )
 
 const (
@@ -36,17 +37,23 @@ const (
 
 	codeOSNeedsSystem code = "os_needs_system"
 	codeOSBroken      code = "os_broken"
+	codeOSNoFallback  code = "os_no_fallback"
+	codeOSBootBack    code = "os_boot_restored"
 )
 
+// The answers to "is a new kernel taken back by itself": no, yes, one waits
+// for the restart, the last one did not start; "direct": installed without one.
+var osBootStates = []string{"", "ready", "waiting", "failed", "direct"}
+
 // The groups of os.apply.
-var osGroups = []string{"security", "all", "tailscale"}
+var osGroups = []string{"security", "all", "tailscale", "kernel"}
 
 func isOSOp(op string) bool { return op == opOSRefresh || op == opOSApply || op == opOSRepair }
 
 var osRefusals = map[string][]code{
 	opOSRefresh: {codeOSBusy, codePackageInstallFailed, codeHostUnknown},
 	opOSApply: {codeOSBusy, codePackageInstallFailed, codeHostUnknown, codePlanChanged, codeNotEnoughSpace, codePartial,
-		codeAlreadyInState, codeOSNeedsSystem, codeOSBroken},
+		codeAlreadyInState, codeOSNeedsSystem, codeOSBroken, codeOSNoFallback, codeOSBootBack},
 	opOSRepair: {codeOSBusy, codePackageInstallFailed, codeHostUnknown, codePartial},
 }
 
@@ -66,6 +73,7 @@ type osPlan struct {
 	Incomplete  bool        `json:"incomplete"`
 	Broken      bool        `json:"broken"`
 	Reboot      bool        `json:"reboot"`
+	Boot        string      `json:"boot"`
 	Total       int         `json:"total"`
 	KeptBack    int         `json:"kept_back"`
 	FreeBytes   uint64      `json:"free_bytes"`
@@ -93,7 +101,8 @@ var (
 func decodeOSPlan(data []byte) (*osPlan, error) {
 	p := &osPlan{}
 	if json.Unmarshal(data, p) != nil || p.V != 1 || !validPreflight(p.ID) || !osTimeForm.MatchString(p.CheckedAt) ||
-		!osTimeForm.MatchString(p.RefreshedAt) || len(p.Packages) > maxOSPackages || p.Total < 0 || p.KeptBack < 0 {
+		!osTimeForm.MatchString(p.RefreshedAt) || len(p.Packages) > maxOSPackages || p.Total < 0 || p.KeptBack < 0 ||
+		!slices.Contains(osBootStates, p.Boot) {
 		return nil, errResult
 	}
 	for _, k := range p.Packages {
@@ -101,7 +110,7 @@ func decodeOSPlan(data []byte) (*osPlan, error) {
 			return nil, errResult
 		}
 		switch k.Kind {
-		case "security", "regular", "system", "tailscale":
+		case "security", "regular", "system", "tailscale", "kernel":
 		default:
 			return nil, errResult
 		}

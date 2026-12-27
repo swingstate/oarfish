@@ -7,7 +7,7 @@ import (
 
 func TestWifiResultRules(t *testing.T) {
 	result := func(member string) []byte {
-		return []byte(`{"v":1,"correlation_id":"` + testCID + `","op":"network.wifi","class":"netread","code":"success","catalogue_version":34,"worker_version":"worker-34","refusal":"none"` + member + "}\n")
+		return []byte(`{"v":1,"correlation_id":"` + testCID + `","op":"network.wifi","class":"netread","code":"success","catalogue_version":35,"worker_version":"worker-34","refusal":"none"` + member + "}\n")
 	}
 	got, err := decodeResult(result(`,"wifi":[{"interface":"wlan0","ssid":"Home"}]`), testCID, opNetworkWifi, classNetRead)
 	if err != nil || got.Wifi == nil || len(*got.Wifi) != 1 || (*got.Wifi)[0] != (wifiNetwork{"wlan0", "Home"}) {

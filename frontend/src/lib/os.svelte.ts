@@ -6,8 +6,10 @@ import { fmt, t } from './i18n';
 import { getJSON } from './plugins.svelte';
 import { postJSON } from './session';
 
-export type OsKind = 'security' | 'regular' | 'system' | 'tailscale';
-export type OsGroup = 'security' | 'all' | 'tailscale';
+export type OsKind = 'security' | 'regular' | 'system' | 'tailscale' | 'kernel';
+export type OsGroup = 'security' | 'all' | 'tailscale' | 'kernel';
+/** Whether a new kernel is taken back by itself: no, yes, one waits for the restart, the last one did not start; direct: installed without a way back. */
+export type OsBoot = '' | 'ready' | 'waiting' | 'failed' | 'direct';
 export type OsAction = 'refresh' | 'apply' | 'repair';
 
 export interface OsPackage {
@@ -26,6 +28,7 @@ export interface OsPlan {
   incomplete: boolean;
   broken: boolean;
   reboot: boolean;
+  boot?: OsBoot;
   total: number;
   kept_back: number;
   free_bytes: number;
@@ -54,7 +57,7 @@ export function osListsOld(plan: OsPlan, now = Date.now()): boolean {
   return Number.isNaN(at) || now - at > osListsMaxAgeMs;
 }
 
-/** The packages one button installs; kernel and firmware belong to none. */
+/** The packages one button installs; what is shown only belongs to none. */
 export function osGroupPackages(plan: OsPlan, group: OsGroup): OsPackage[] {
   return plan.packages.filter((p) => (group === 'all' ? p.kind === 'security' || p.kind === 'regular' : p.kind === group));
 }
@@ -73,6 +76,8 @@ function resultText(action: OsAction, code: string): OsMessage {
     not_enough_space: t.osErrSpace,
     os_needs_system: t.osErrNeedsSystem,
     os_broken: t.osErrBroken,
+    os_no_fallback: t.osErrNoFallback,
+    os_boot_restored: t.osErrBootRestored,
     package_install_failed: t.osErrInstall,
     partial: t.osErrPartial,
     admin_required: t.plgErrAdmin,
@@ -89,6 +94,7 @@ export function osCheckedMessage(plan: OsPlan): OsMessage | null {
   const n = osGroupPackages(plan, 'all').length;
   if (n > 0) return { text: n === 1 ? t.osFoundOne : fmt('osFound', { n }), tone: 'information' };
   if (plan.incomplete) return null;
+  if (osGroupPackages(plan, 'kernel').length > 0) return { text: t.osFoundKernel, tone: 'information' };
   if (plan.packages.some((p) => p.kind === 'system')) return { text: t.osFoundSystem, tone: 'information' };
   if (osGroupPackages(plan, 'tailscale').length > 0) return { text: t.osFoundTailscale, tone: 'information' };
   return { text: t.osFoundNone, tone: 'success' };

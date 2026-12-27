@@ -53,7 +53,7 @@ func TestOSRoutes(t *testing.T) {
 	post := func(body string) req {
 		return req{method: http.MethodPost, path: "/api/v1/os/action", body: body, session: &s}
 	}
-	for _, bad := range []string{`{"action":"apply","group":"all"}`, `{"action":"apply","plan":"` + strings.Repeat("a", 64) + `","group":"kernel"}`,
+	for _, bad := range []string{`{"action":"apply","group":"all"}`, `{"action":"apply","plan":"` + strings.Repeat("a", 64) + `","group":"system"}`,
 		`{"action":"refresh","group":"all"}`, `{"action":"upgrade"}`} {
 		expect(t, f.do(post(bad)), http.StatusBadRequest, "invalid_request")
 	}

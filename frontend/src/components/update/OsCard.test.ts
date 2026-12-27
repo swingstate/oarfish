@@ -58,6 +58,40 @@ afterEach(() => {
 });
 
 describe('updates of the operating system', () => {
+  it('offers the kernel only where the hardware can go back, and says the risk first', async () => {
+    adoptAdmin({ open: true, remaining_seconds: 900 });
+    serve(state({ plan: plan({ boot: 'ready', packages: [pkg('linux-raspi', 'kernel'), pkg('rpi-eeprom', 'system')] }) }));
+    render(Update);
+    await fireEvent.click(await screen.findByTestId('os-apply-kernel'));
+    expect(screen.getByTestId('os-kernel-risk').textContent).toBe(t.osKernelRisk);
+    expect(posted).toEqual([]);
+    await fireEvent.click(screen.getByTestId('os-confirm-submit'));
+    await waitFor(() => expect(posted).toEqual([{ action: 'apply', plan: 'a'.repeat(64), group: 'kernel' }]));
+  });
+
+  it('shows the kernel only, where there is no way back', async () => {
+    serve(state({ plan: plan({ boot: '' }) }));
+    render(Update);
+    const system = await screen.findByTestId('os-system');
+    expect(system.textContent).toContain(t.osSystemNoFallback);
+    expect(screen.queryByTestId('os-apply-kernel')).toBeNull();
+  });
+
+  it('warns that Raspberry Pi OS has no way back', async () => {
+    adoptAdmin({ open: true, remaining_seconds: 900 });
+    serve(state({ plan: plan({ boot: 'direct', reboot: true, packages: [pkg('linux-image-rpi-v8', 'kernel')] }) }));
+    render(Update);
+    expect((await screen.findByTestId('os-kernel-direct')).textContent).toContain(t.osDirectWaiting);
+    await fireEvent.click(screen.getByTestId('os-apply-kernel'));
+    expect(screen.getByTestId('os-kernel-risk').textContent).toBe(t.osDirectRisk);
+  });
+
+  it('says that the new kernel did not start', async () => {
+    serve(state({ plan: plan({ boot: 'failed' }) }));
+    render(Update);
+    expect((await screen.findByTestId('os-kernel-failed')).textContent).toContain(t.osKernelFailed);
+  });
+
   it('lists security, other and kernel packages, and installs without the kernel', async () => {
     adoptAdmin({ open: true, remaining_seconds: 900 });
     serve(state());
