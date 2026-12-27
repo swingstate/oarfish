@@ -75,11 +75,11 @@ Every app runs in its own container. The engine behind it is **Podman**: Oarfish
 
 A board profile is a short, signed description of one board. It tells Oarfish what it is running on, so the interface fits your hardware instead of guessing.
 
-| With a profile you get | |
-|---|---|
-| **The right picture** | The board's name and installed memory on the Hardware page, with a drawing of the built-in boards. |
-| **The right sensors** | Temperature everywhere it is known, and on the Raspberry Pi 5 also fan speed and undervoltage. |
-| **A clear status** | How well the board is supported, and what its limits are. |
+With a profile you get:
+
+- **The right picture.** The board's name and installed memory on the Hardware page, with a drawing of the built-in boards.
+- **The right sensors.** Temperature, and on the Raspberry Pi 5 also fan speed and undervoltage.
+- **A clear status.** How well the board is supported, and what its limits are.
 
 Profiles for the **Raspberry Pi 5** and the **Raspberry Pi Zero 2 W** are built in. New or improved ones can arrive without a new Oarfish release: choose **Check for new** on the Hardware page, or upload the files. Only signed profiles are accepted.
 
