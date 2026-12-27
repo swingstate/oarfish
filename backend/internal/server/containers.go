@@ -10,6 +10,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/audit"
 	"github.com/swingstate/oarfish/backend/internal/auth"
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
+	"github.com/swingstate/oarfish/backend/internal/containerview"
 	"github.com/swingstate/oarfish/backend/internal/host"
 	"github.com/swingstate/oarfish/backend/internal/pluginhost"
 	"github.com/swingstate/oarfish/backend/internal/version"
@@ -20,7 +21,10 @@ import (
 //	GET  /api/v1/plugins/containers?id=   the engines that are there, and their containers
 //	GET  /api/v1/plugins/containers?id=&view=sizes   the room Podman's containers take (A16)
 //	GET  /api/v1/plugins/containers?id=&view=images  the images Podman keeps (A18)
-//	POST /api/v1/plugins/containers {id, engine, step, container, preflight, template, port, place, email, password}
+//	POST /api/v1/plugins/containers {id, engine, step, container, preflight, template, port, place, email, password, lines}
+//
+// The steps details and logs (A21) answer what one container is set up with
+// and the end of what it wrote; both are content and audited.
 //
 // step is start, stop or restart, or use: the confirmed use of a Docker that
 // was there before Oarfish, or deploy: a new app from a template, answered
@@ -42,6 +46,8 @@ type Containers interface {
 	ContainerDeploy(ctx context.Context, choice brokerclient.Deploy, grant, cid string) brokerclient.Code
 	ContainerRemove(ctx context.Context, id, grant, cid string) brokerclient.Code
 	ContainerUpdate(ctx context.Context, step, id, grant, cid string) brokerclient.Code
+	ContainerInspect(ctx context.Context, engine, id, grant, cid string) (*containerview.Details, brokerclient.Code)
+	ContainerLogs(ctx context.Context, engine, id string, lines int, grant, cid string) (*containerview.Log, brokerclient.Code)
 }
 
 // The limits of a new app while there is no setting for them (ADR 0019 A1).
@@ -81,6 +87,10 @@ type containersResponse struct {
 	Work *appWork `json:"work,omitempty"`
 	// Verified: the marks of the app list that hold here.
 	Verified *verifiedApps `json:"verified,omitempty"`
+	// ListChecked is when the app list was last checked with success;
+	// CheckDue asks the page to check it now (ADR 0023 A3).
+	ListChecked string `json:"list_checked_at,omitempty"`
+	CheckDue    bool   `json:"list_check_due,omitempty"`
 }
 
 type appLimits struct {
@@ -173,12 +183,18 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 		res.Engines = append(res.Engines, e)
 	}
 	res.Work = a.works.current()
+	if l := a.cfg.appList; l != nil && res.Deploy {
+		res.ListChecked = l.checked()
+		// Only with the update notice on does Oarfish look by itself.
+		res.CheckDue = a.cfg.settings != nil && a.cfg.settings.State().UpdateNotice && l.due()
+	}
 	writeJSON(w, http.StatusOK, res)
 }
 
 var containerActions = map[string]audit.Action{"start": audit.ContainerStarted, "stop": audit.ContainerStopped, "restart": audit.ContainerRestarted,
 	"use": audit.HostUseConfirmed, "deploy": audit.ContainerDeployed, "remove": audit.ContainerRemoved, "update": audit.ContainerUpdated,
 	"update_back": audit.ContainerUpdateUndone, "update_forget": audit.ContainerPreviousDeleted, "remove_data": audit.ContainerDataRemoved,
+	"details": audit.ContainerInspected, "logs": audit.ContainerLogRead,
 	"place": audit.ContainerPlaceSet, "limits": audit.ContainerLimitsSet, "image_remove": audit.ContainerImageRemoved}
 
 func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *auth.Session) {
@@ -196,6 +212,7 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		Password  string `json:"password"`
 		LogMB     int    `json:"log_mb"`
 		MinFreeGB int    `json:"min_free_gb"`
+		Lines     int    `json:"lines"`
 	}
 	if !decodePluginBody(w, r, &body, maxAuthBody) {
 		return
@@ -225,6 +242,12 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	}
 	if !placing {
 		valid = valid && body.Place == ""
+	}
+	reading := body.Step == "details" || body.Step == "logs"
+	if body.Step == "logs" {
+		valid = valid && slices.Contains(containerview.LineCounts, body.Lines)
+	} else {
+		valid = valid && body.Lines == 0
 	}
 	imaging := body.Step == "image_remove"
 	if !imaging {
@@ -266,12 +289,15 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		switch {
 		case use:
 			e.Target, e.Result, e.Plugin = audit.HostTarget(string(host.ObjectKind), body.Engine), audit.PluginResult(string(code)), body.ID
-		case code != brokerclient.CodeSuccess && !placing && !limiting:
+		case code != brokerclient.CodeSuccess && !placing && !limiting && !reading:
 			e.Action = audit.ContainerFailed
 		}
 		a.cfg.audit.Record(e)
 	}
 	needed := "container.control"
+	if reading {
+		needed = "container.read"
+	}
 	if deploy || placing || limiting || imaging || body.Step == "remove" || updating {
 		needed = "container.deploy"
 	}
@@ -329,6 +355,26 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	ctx, cancel := context.WithTimeout(r.Context(), containersTimeout)
 	defer cancel()
 	var code brokerclient.Code
+	if reading {
+		var details *containerview.Details
+		var log *containerview.Log
+		if body.Step == "details" {
+			details, code = src.ContainerInspect(ctx, body.Engine, body.Container, grant, cid)
+		} else {
+			log, code = src.ContainerLogs(ctx, body.Engine, body.Container, body.Lines, grant, cid)
+		}
+		record(code)
+		if code != brokerclient.CodeSuccess {
+			writeError(w, r, http.StatusConflict, apiError{Code: string(code), Message: "The container could not be read.", Recovery: "Reload the page; the state shown there is current."})
+			return
+		}
+		writeJSON(w, http.StatusOK, struct {
+			SchemaVersion int                    `json:"schema_version"`
+			Details       *containerview.Details `json:"details,omitempty"`
+			Log           *containerview.Log     `json:"log,omitempty"`
+		}{PluginsSchemaVersion, details, log})
+		return
+	}
 	switch {
 	case use:
 		code = src.ContainerUse(ctx, body.Preflight, grant, cid)

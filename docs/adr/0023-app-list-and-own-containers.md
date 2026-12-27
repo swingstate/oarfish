@@ -333,3 +333,11 @@ Checked with tests and, for the engine's behaviour only, on both test cards (ind
 The containers ran again after a reboot of the Ubuntu card; on the Raspberry Pi OS card this was checked by restarting `podman-restart.service`, not by a second reboot.
 
 Not tested yet: a private image with a sign-in, and the whole way through broker and page, which needs the signed component set.
+
+## A6. Checking when the page is opened (AP2)
+
+The list of apps asks for a newer signed list when it is opened, at most once a day, if the hint about updates is switched on in the settings and the person may add apps. It shows when the list was last checked. An app that only a newer list names still needs a release that brings its template.
+
+## B3. The way back right after a restart (AP3)
+
+An update that was cut off is put back when the service starts ([ADR 0019](0019-containers-plugin.md) A22).

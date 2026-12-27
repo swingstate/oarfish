@@ -63,7 +63,7 @@ const (
 
 // isContainersOp: the operations on the containers of an engine.
 func isContainersOp(op string) bool {
-	return op == opContainersList || op == opContainersSizes || op == opContainersImages || op == opContainersImageRemove || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isUpdateOp(op) || op == opOwnCreate || isOwnStream(op) || isLifecycleOp(op)
+	return op == opContainersInspect || op == opContainersLogs || op == opContainersRecover || op == opContainersList || op == opContainersSizes || op == opContainersImages || op == opContainersImageRemove || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isUpdateOp(op) || op == opOwnCreate || isOwnStream(op) || isLifecycleOp(op)
 }
 
 // isOwnStream: the operations that get their input on the socket.
@@ -104,9 +104,9 @@ type appMark struct {
 func runContainers(h packageHost, req request, res *result) {
 	deadline := listDeadline
 	switch {
-	case isLifecycleOp(req.Op), req.Op == opContainersRemove, req.Op == opContainersSizes, req.Op == opContainersImages, req.Op == opContainersImageRemove:
+	case isLifecycleOp(req.Op), req.Op == opContainersInspect, req.Op == opContainersLogs, req.Op == opContainersRemove, req.Op == opContainersSizes, req.Op == opContainersImages, req.Op == opContainersImageRemove:
 		deadline = stepDeadline
-	case req.Op == opContainersDeploy, isUpdateOp(req.Op), req.Op == opOwnCreate:
+	case req.Op == opContainersDeploy, req.Op == opContainersRecover, isUpdateOp(req.Op), req.Op == opOwnCreate:
 		deadline = deployDeadline
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), deadline)
@@ -149,6 +149,19 @@ func runContainers(h packageHost, req request, res *result) {
 		return
 	}
 	switch req.Op {
+	case opContainersInspect:
+		details, refusal := h.inspectContainer(ctx, req.Engine, req.Container)
+		res.Details, res.Refusal = details, &refusal
+		return
+	case opContainersLogs:
+		log, refusal := h.containerEnd(ctx, req.Engine, req.Container, req.Lines)
+		res.Log, res.Refusal = log, &refusal
+		return
+	case opContainersRecover:
+		h.recoverUpdates(ctx)
+		refusal := refusalNone
+		res.Refusal = &refusal
+		return
 	case opContainersImages:
 		images, refusal := h.listImages(ctx)
 		res.Refusal = &refusal
@@ -219,6 +232,10 @@ func (h packageHost) asEngine() (packageHost, bool) {
 		return h, false
 	}
 	h.run = run
+	if h.logs == nil && h.userRun == nil {
+		on := h.deployFacts(deployChoice{})
+		h.logs = tailAsUser(uint32(on.uid), uint32(on.gid))
+	}
 	if h.talk == nil && h.userRun == nil {
 		on := h.deployFacts(deployChoice{})
 		h.talk = talkAsUser(uint32(on.uid), uint32(on.gid))

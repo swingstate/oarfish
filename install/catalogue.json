@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 32,
+  "catalogue_version": 33,
   "operations": [
     {
       "name": "worker.probe",
@@ -517,6 +517,27 @@
       "version": 1,
       "class": "containers",
       "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "containers.inspect",
+      "version": 1,
+      "class": "containers",
+      "risk": "L",
+      "proof": "admin"
+    },
+    {
+      "name": "containers.logs",
+      "version": 1,
+      "class": "containers",
+      "risk": "L",
+      "proof": "admin"
+    },
+    {
+      "name": "containers.recover",
+      "version": 1,
+      "class": "containers-deploy",
+      "risk": "M",
       "proof": "session"
     },
     {

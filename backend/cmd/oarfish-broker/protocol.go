@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"slices"
+
+	"github.com/swingstate/oarfish/backend/internal/containerview"
 )
 
 // The protocol (ADR 0011 B2, B4, A4). One request per connection: one JSON
@@ -109,6 +111,9 @@ var opKeys = map[string][]string{
 	opContainersList:        {"v", "op", "correlation_id", "plugin", "engine"},
 	opContainersSizes:       {"v", "op", "correlation_id", "plugin", "engine"},
 	opContainersImages:      {"v", "op", "correlation_id", "plugin", "engine"},
+	opContainersInspect:     {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersLogs:        {"v", "op", "correlation_id", "grant", "plugin", "engine", "container", "lines"},
+	opContainersRecover:     {"v", "op", "correlation_id", "plugin", "engine"},
 	opContainersImageRemove: {"v", "op", "correlation_id", "grant", "plugin", "engine", "image"},
 	opContainersStart:       {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	opContainersStop:        {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
@@ -310,6 +315,8 @@ type request struct {
 	Before   string
 	// Engine: the engine operations; one of engines.
 	Engine string
+	// Lines: containers.logs.
+	Lines int
 	// Container: the id of a step on a container.
 	Container string
 	// Image: the id of an image to remove.
@@ -508,6 +515,13 @@ func decodeRequest(line []byte) (request, error) {
 		}
 		r.Engine = *e
 	}
+	if raw, has := m["lines"]; has {
+		var n *int
+		if json.Unmarshal(raw, &n) != nil || n == nil || !slices.Contains(containerview.LineCounts, *n) {
+			return request{}, errMalformed
+		}
+		r.Lines = *n
+	}
 	if raw, has := m["container"]; has {
 		var id *string
 		if json.Unmarshal(raw, &id) != nil || id == nil || !reContainerID.MatchString(*id) {
@@ -688,7 +702,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 			"names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent", "size", "target", "mode", "recursive", "base_size", "base_mtime",
 			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "image", "deploy",
 			"kind", "host", "share", "user", "key", "fingerprint", "revision", "minutes", "group",
-			"since", "priority", "before":
+			"since", "priority", "before", "lines":
 		default:
 			return nil, errMalformed
 		}
@@ -938,6 +952,9 @@ type answer struct {
 	Sizes *[]containerSize `json:"sizes,omitempty"`
 	// Set by a successful containers.images only.
 	Images *[]containerImage `json:"images,omitempty"`
+	// Set by a successful containers.inspect and containers.logs only.
+	Details *containerview.Details `json:"details,omitempty"`
+	Log     *containerview.Log     `json:"log,omitempty"`
 	// Registries: the sign-ins of containers.registry_list, without a token.
 	Registries *[]registryRow `json:"registries,omitempty"`
 	// Set by a successful shares.list only.

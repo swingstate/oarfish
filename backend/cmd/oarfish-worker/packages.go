@@ -131,7 +131,11 @@ type packageHost struct {
 	// arch is this hardware's architecture; "" is the program's own.
 	arch    string
 	userRun func(uid, gid uint32) func(context.Context, string, []string) ([]byte, int, error)
+	// logs answers the end of what a program writes, for containers.logs.
+	logs engineLogs
 }
+
+type engineLogs func(ctx context.Context, path string, args []string) (end []byte, cut bool, exit int, err error)
 
 func (h packageHost) path(p string) string { return h.root + p }
 

@@ -339,7 +339,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 			server.WithDevice(dev), server.WithHost(inventory), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
 			server.WithServices(svc), server.WithUsage(usage.New(source.Host(), runtime.NumCPU(), time.Now)), server.WithProcesses(procs.New(source.Host(), os.Getpagesize(), time.Now)), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithAppPlace(server.NewAppPlace(stateDir)), server.WithAppFront(appFront), server.WithFiles(fileSource), server.WithFilesActive(func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "files") }), server.WithFilesTrash(trash.Percent), server.WithFilesTrashSet(trash.Set), server.WithStorage(storage),
 			server.WithBoards(&server.Boards{Fetch: upd, Install: boards.Install, Apply: applyBoards, Audit: auditLog.Record, NewID: newCorrelationID}),
-			server.WithAppList(&server.AppList{Fetch: upd, Broker: broker, NewID: newCorrelationID}),
+			server.WithAppList(&server.AppList{Fetch: upd, Broker: broker, NewID: newCorrelationID, Dir: stateDir}),
 			server.WithOwn(&server.Own{Asker: ownsvc.New(ownsvc.Config{Broker: broker, MainPID: svc.MainPID}), Broker: broker}),
 			server.WithHardwareUser(&server.HardwareUser{Broker: broker, NewID: newCorrelationID}),
 			server.WithOS(broker, newCorrelationID),
@@ -374,6 +374,8 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	// After the rollback of a pending change and the LAN listeners: the first
 	// pass brings the shield up unless the setting is on.
 	go tailnet.Run(ctx)
+	// An app update that a power cut stopped goes back now (ADR 0019 A22).
+	go recoverApps(ctx, broker.ContainerRecover, recoverWaits, newCorrelationID)
 	log.Info("oarfish listening", "addr", addr, "lan", lanOn, "version", version.Version, "commit", version.Commit)
 
 	select {

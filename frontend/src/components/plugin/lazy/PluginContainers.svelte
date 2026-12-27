@@ -21,6 +21,7 @@
   import { adminIsOpen } from '../../../lib/adminState.svelte';
   import { appName as called, appTemplate, appTemplates, knownTemplate, placeText, type TemplateId } from '../../../lib/appTemplates';
   import { withAdmin } from '../../../lib/admin.svelte';
+  import { formatDateTime } from '../../../lib/format';
   import { fmt, has, t } from '../../../lib/i18n';
   import { createOwn, type OwnPlan } from '../../../lib/ownContainer';
   import {
@@ -106,6 +107,8 @@
   // The search for a newer app list, on the settings tab.
   let searching = $state(false);
   let searched = $state<AppListResult | null>(null);
+  // The check on opening runs once for this page.
+  let looked = false;
   const searchedKeys = { current: 'appsListCurrent', missing: 'appsListMissing', refused: 'appsListRefused', later: 'appsListLater', unavailable: 'appsListUnavailable' } as const;
   async function search(): Promise<void> {
     searching = true;
@@ -116,6 +119,12 @@
     searched = r;
     if (r === 'current') void load();
   }
+
+  const listText = $derived.by(() => {
+    const at = formatDateTime(list?.list_checked_at);
+    const text = searched ? t[searchedKeys[searched]] : t.appsListHint;
+    return at ? `${text} ${fmt('appsListChecked', { time: at })}` : text;
+  });
 
   const engineName = (engine: string): string => (engine === 'docker' ? 'Docker' : 'Podman');
   // A code with no sentence of its own is named, so that it can be reported.
@@ -142,6 +151,11 @@
     const r = await fetchContainers(plugin.id);
     if (!alive) return;
     list = r.ok ? r.value : null;
+    // Once a day, with the update notice on, Oarfish looks by itself.
+    if (r.ok && r.value.list_check_due && !looked) {
+      looked = true;
+      void search();
+    }
     // Apart from the error of a step: the next load that works takes it away.
     loadError = r.ok ? null : fmt('appsLoadError', { reason: errorText(r.code) });
     if (r.ok && r.value.work) pickUp(r.value.work);
@@ -544,7 +558,7 @@
     <Card id="apps-updates" title={signIns ? t.appsUpdatesSignIns : t.appsUpdates}>
       <div>
         {#if list.deploy}
-          <ActionRow title={t.appsList} text={searched ? t[searchedKeys[searched]] : t.appsListHint}>
+          <ActionRow title={t.appsList} text={listText}>
             <button type="button" disabled={searching} onclick={() => void search()} data-testid="apps-check">{t.appsListCheck}</button>
           </ActionRow>
         {/if}

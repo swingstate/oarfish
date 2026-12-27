@@ -8,6 +8,7 @@
   import type { KeyValueItem } from '../../../lib/ui';
   import Badge from '../../Badge.svelte';
   import Dialog from '../../Dialog.svelte';
+  import AppContent from './AppContent.svelte';
   import KeyValueList from '../../KeyValueList.svelte';
 
   // Where an app keeps its data, what it takes and where it came from. The steps
@@ -92,6 +93,7 @@
       </div>
     {/if}
   {/if}
+  <AppContent {plugin} {engine} container={row.id} />
   <div class="buttons">
     {#if row.port && row.state === 'running'}
       <a class="open-button" href={address(row.port, row.template)} target="_blank" rel="noopener noreferrer" data-testid="apps-details-open">{t.appsOpen}</a>

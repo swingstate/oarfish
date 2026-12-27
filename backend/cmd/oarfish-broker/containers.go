@@ -8,11 +8,13 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"time"
 
 	"github.com/swingstate/oarfish/backend/internal/applist"
+	"github.com/swingstate/oarfish/backend/internal/containerview"
 )
 
 const (
@@ -42,6 +44,14 @@ const (
 
 	opContainersUse = "containers.engine_use"
 
+	// The settings and the end of the log of one container (ADR 0019 A21):
+	// content, so they need the administration mode.
+	opContainersInspect = "containers.inspect"
+	opContainersLogs    = "containers.logs"
+	// Finishing an update a power cut left open (A22): the service asks when
+	// it starts; no argument, and nothing happens without such a record.
+	opContainersRecover = "containers.recover"
+
 	classContainers     = "containers"
 	classContainersRoot = "containers-root"
 	// classContainersDeploy is the class containers with time for a download.
@@ -62,9 +72,16 @@ const (
 	containersPerMinute = 20
 	// stepsPerContainer: at most this many steps a minute on one container.
 	stepsPerContainer = 6
+	// The folder of the worker's records of apps, and the most one holds.
+	appsFolderName = "apps"
+	maxRecordFile  = 512 << 10
+	// readsPerContainer: at most this many looks at one container a minute.
+	readsPerContainer = 12
 
 	maxContainers    = 64
 	maxContainerList = 32 << 10
+	// maxLogResult holds the lines of containerview.MaxEncoded and the rest.
+	maxLogResult = containerview.MaxEncoded + 4<<10
 )
 
 const (
@@ -172,7 +189,7 @@ func isUpdateOp(op string) bool {
 }
 
 func isContainersOp(op string) bool {
-	return isOwnOp(op) || op == opContainersList || op == opContainersSizes || op == opContainersImages || op == opContainersImageRemove || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isUpdateOp(op) || isLifecycleOp(op)
+	return isOwnOp(op) || isReadOp(op) || op == opContainersRecover || op == opContainersList || op == opContainersSizes || op == opContainersImages || op == opContainersImageRemove || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isUpdateOp(op) || isLifecycleOp(op)
 }
 
 // containerEngines is the closed list of engines of the containers operations.
@@ -193,6 +210,9 @@ func containersOpClass(op, engine string) string {
 	}
 	return classContainers
 }
+
+// isReadOp: reading the content of one container.
+func isReadOp(op string) bool { return op == opContainersInspect || op == opContainersLogs }
 
 func isLifecycleOp(op string) bool {
 	return op == opContainersStart || op == opContainersStop || op == opContainersRestart
@@ -335,11 +355,11 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	}
 	// A template goes into Podman only, and only from there is one removed;
 	// sizes are read of Podman only.
-	if (req.Op == opContainersDeploy || req.Op == opContainersRemove || isUpdateOp(req.Op) || req.Op == opContainersSizes || req.Op == opContainersImages || req.Op == opContainersImageRemove || isOwnOp(req.Op)) && req.Engine != podmanRef {
+	if (req.Op == opContainersDeploy || req.Op == opContainersRemove || isUpdateOp(req.Op) || req.Op == opContainersRecover || req.Op == opContainersSizes || req.Op == opContainersImages || req.Op == opContainersImageRemove || isOwnOp(req.Op)) && req.Engine != podmanRef {
 		return answer{Code: codeBadRequest}
 	}
 	// changes: the operations that write the record and need a grant.
-	changes := isLifecycleOp(req.Op) || req.Op == opContainersImageRemove || req.Op == opContainersUse || req.Op == opContainersDeploy || req.Op == opContainersRemove || isUpdateOp(req.Op) || isOwnOp(req.Op) && req.Op != opRegistryList
+	changes := isReadOp(req.Op) || req.Op == opContainersRecover || isLifecycleOp(req.Op) || req.Op == opContainersImageRemove || req.Op == opContainersUse || req.Op == opContainersDeploy || req.Op == opContainersRemove || isUpdateOp(req.Op) || isOwnOp(req.Op) && req.Op != opRegistryList
 	done := func(a answer) answer {
 		if changes {
 			b.recordWorker(req, target, a.Code)
@@ -355,10 +375,18 @@ func (b *broker) containersOp(c Caller, req request) answer {
 		if req.Op == opContainersDeploy || req.Op == opContainersRemove || req.Op == opContainersImageRemove || isUpdateOp(req.Op) {
 			capability = capContainerDeploy
 		}
+		if isReadOp(req.Op) {
+			capability = capContainerRead
+		}
+		if req.Op == opContainersRecover {
+			capability = capContainerDeploy
+		}
 		if own, ok := ownCapability[req.Op]; ok {
 			capability = own
 		}
-		proof = func() code { return b.requireGrant(req) }
+		if req.Op != opContainersRecover {
+			proof = func() code { return b.requireGrant(req) }
+		}
 	}
 	held := func() code {
 		b.ledgerMu.Lock()
@@ -391,6 +419,13 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	}
 	if req.Op == opContainersImageRemove {
 		slot, most = req.Op+":"+req.Image, stepsPerContainer
+	}
+	if isReadOp(req.Op) {
+		slot, most = req.Op+":"+req.Container, readsPerContainer
+	}
+	// Nothing was left open: no worker, and nothing for the record.
+	if req.Op == opContainersRecover && !b.updateLeftOpen() {
+		return answer{Code: codeSuccess}
 	}
 	if ok, wait := b.takeNamedSlot(slot, most); !ok {
 		return done(answer{Code: codeRateLimited, RetryAfterS: wait})
@@ -437,7 +472,7 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	if req.Op == opContainersUse {
 		return done(b.applyEngineUse(req))
 	}
-	return done(answer{Code: codeSuccess, Containers: res.Containers, Sizes: res.Sizes, Images: res.Images})
+	return done(answer{Code: codeSuccess, Containers: res.Containers, Sizes: res.Sizes, Images: res.Images, Details: res.Details, Log: res.Log})
 }
 
 // runContainers runs the worker of the class and waits for its end.
@@ -460,7 +495,7 @@ func (b *broker) runContainers(req request) (workerResult, code) {
 	} else if running {
 		return workerResult{}, codeBusy
 	}
-	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Engine: req.Engine, Container: req.Container, Image: req.Image, Preflight: req.Preflight}
+	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Engine: req.Engine, Container: req.Container, Image: req.Image, Preflight: req.Preflight, Lines: req.Lines}
 	switch err := b.writeRequest(wr); {
 	case errors.Is(err, errExists):
 		return workerResult{}, codeBadRequest
@@ -485,7 +520,31 @@ func (b *broker) runContainers(req request) (workerResult, code) {
 	if refusal == "" && req.Op == opContainersSizes && !validSizes(res.Sizes) {
 		refusal = codeResultInvalid
 	}
+	if refusal == "" && req.Op == opContainersInspect && !res.Details.Valid() {
+		refusal = codeResultInvalid
+	}
+	if refusal == "" && req.Op == opContainersLogs && !res.Log.Valid() {
+		refusal = codeResultInvalid
+	}
 	return res, refusal
+}
+
+// updateLeftOpen says whether a record of an update is not done. A record that
+// cannot be read counts as none: the worker would not act on it either.
+func (b *broker) updateLeftOpen() bool {
+	for _, kind := range []string{"installed", "own"} {
+		files, _ := filepath.Glob(filepath.Join(b.o.stateDir, appsFolderName, kind, "*.json"))
+		for _, f := range files {
+			data, err := readSmallFile(f, maxRecordFile)
+			var r struct {
+				Step string `json:"step"`
+			}
+			if err == nil && json.Unmarshal(data, &r) == nil && (r.Step == "copying" || r.Step == "running") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // startDeploy starts the worker of a deploy and answers accepted: the
