@@ -1641,7 +1641,7 @@ ssh-install
 
 ### Amendment: the network settings (ADR 0028 W3, NET2)
 
-**network** changes the DNS servers or the IPv4 address of one interface, starts and ends "Wi-Fi off with cable", and adds or removes a further Wi-Fi network (`/etc/netplan` or the connections of NetworkManager). **network-radio** is the same program, repeated every 15 seconds by a timer while "Wi-Fi off with cable" is chosen. NetworkManager or networkd is asked over the bus, so the class has no capability; it writes its result and the drop-ins of networkd. **network-revert** is the same vector with a timer: the broker sets it before anything is applied, and it takes the change back after 180 seconds unless the change was confirmed. It depends on neither the broker, the service nor the browser.
+**network** changes the DNS servers or the IPv4 address of one interface, starts and ends "Wi-Fi off with cable", and adds or removes a further Wi-Fi network (`/etc/netplan` or the connections of NetworkManager). **network-radio** is the same program, repeated every 15 seconds by a timer while "Wi-Fi off with cable" is chosen. NetworkManager or networkd is asked over the bus, so the class needs only `CAP_NET_ADMIN`, for `networkctl down` and `up`, which set the link over netlink themselves; it writes its result and the drop-ins of networkd. **network-revert** is the same vector with a timer: the broker sets it before anything is applied, and it takes the change back after 180 seconds unless the change was confirmed. It depends on neither the broker, the service nor the browser.
 
 ```worker-argv network
 --unit=oarfish-op-network.service
@@ -1653,7 +1653,7 @@ ssh-install
 --property=Group=root
 --property=UMask=0027
 --property=NoNewPrivileges=yes
---property=CapabilityBoundingSet=
+--property=CapabilityBoundingSet=CAP_NET_ADMIN
 --property=AmbientCapabilities=
 --property=ProtectSystem=strict
 --property=ProtectHome=yes
@@ -1701,7 +1701,7 @@ network
 --property=Group=root
 --property=UMask=0027
 --property=NoNewPrivileges=yes
---property=CapabilityBoundingSet=
+--property=CapabilityBoundingSet=CAP_NET_ADMIN
 --property=AmbientCapabilities=
 --property=ProtectSystem=strict
 --property=ProtectHome=yes
@@ -1750,7 +1750,7 @@ network-revert
 --property=Group=root
 --property=UMask=0027
 --property=NoNewPrivileges=yes
---property=CapabilityBoundingSet=
+--property=CapabilityBoundingSet=CAP_NET_ADMIN
 --property=AmbientCapabilities=
 --property=ProtectSystem=strict
 --property=ProtectHome=yes

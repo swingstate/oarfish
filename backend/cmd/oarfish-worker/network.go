@@ -54,6 +54,7 @@ const (
 	networkdEtc    = "/etc/systemd/network"
 	trialDropIn    = "99-oarfish-trial.conf" // sorts after the kept one
 	keptDropIn     = "90-oarfish.conf"
+	asideSuffix    = ".oarfish-old"
 	maxDNSServers  = 3
 	maxLinks       = 8
 	networkTimeout = 18 * time.Second // below what the broker waits
@@ -384,8 +385,16 @@ func (h networkHost) trial(ctx context.Context, q networkRequest) string {
 			if h.staticElsewhere(ctx, q.Interface) && !h.there(filepath.Join(networkdEtc, file+".d", keptAddress)) {
 				return refusalNetworkForeign
 			}
+			// A drop-in below /run cannot take away what one below /etc says:
+			// those of Oarfish are set aside until confirmed or taken back.
+			if !h.setAside(file) {
+				return refusalNetworkFailed
+			}
 			if q.Address == "" {
-				return refusalNone // by DHCP again: nothing to try out below /run
+				if !h.reconfigure(ctx, q.Interface) {
+					return refusalNetworkFailed
+				}
+				return refusalNone // by DHCP again
 			}
 			content = append(h.addressDropIn(ctx, q), content...)
 		} else if len(q.Servers) == 0 && h.there(filepath.Join(networkdEtc, file+".d", keptAddress)) {
@@ -420,6 +429,9 @@ func (h networkHost) revert(ctx context.Context, q networkRequest) string {
 			return refusalNetworkFailed
 		}
 	case backendNetworkd:
+		if !h.bringBack() {
+			return refusalNetworkFailed
+		}
 		found, err := filepath.Glob(h.path(networkdRun) + "/*.network.d/" + trialDropIn)
 		if err != nil {
 			return refusalNetworkFailed
@@ -462,7 +474,7 @@ func (h networkHost) confirm(ctx context.Context, q networkRequest) string {
 		if q.Kind == kindIPv4 {
 			if q.Address == "" {
 				// The address and the servers that came with it go.
-				if !h.remove(filepath.Join(dir, keptAddress)) || !h.remove(filepath.Join(dir, keptDropIn)) || !h.reconfigure(ctx, q.Interface) {
+				if !h.remove(filepath.Join(dir, keptAddress)) || !h.remove(filepath.Join(dir, keptDropIn)) || !h.dropAside(file) || !h.reconfigure(ctx, q.Interface) {
 					return refusalNetworkFailed
 				}
 				return refusalNone
@@ -478,7 +490,7 @@ func (h networkHost) confirm(ctx context.Context, q networkRequest) string {
 		} else if !h.writeNetworkd(networkdEtc, file, keptDropIn, dropInFor(q.Servers)) {
 			return refusalNetworkFailed
 		}
-		if !h.remove(filepath.Join(networkdRun, file+".d", trialDropIn)) || !h.reconfigure(ctx, q.Interface) {
+		if !h.dropAside(file) || !h.remove(filepath.Join(networkdRun, file+".d", trialDropIn)) || !h.reconfigure(ctx, q.Interface) {
 			return refusalNetworkFailed
 		}
 	default:
@@ -496,6 +508,38 @@ func (h networkHost) there(p string) bool {
 func (h networkHost) remove(p string) bool {
 	err := os.Remove(h.path(p))
 	return err == nil || os.IsNotExist(err)
+}
+
+// setAside renames the drop-ins of Oarfish for the address and the servers so
+// that networkd does not read them. After a restart before the confirmation
+// the broker brings them back.
+func (h networkHost) setAside(file string) bool {
+	for _, name := range []string{keptAddress, keptDropIn} {
+		p := h.path(filepath.Join(networkdEtc, file+".d", name))
+		if err := os.Rename(p, p+asideSuffix); err != nil && !os.IsNotExist(err) {
+			return false
+		}
+	}
+	return true
+}
+
+func (h networkHost) bringBack() bool {
+	found, err := filepath.Glob(h.path(networkdEtc) + "/*.network.d/*.conf" + asideSuffix)
+	if err != nil {
+		return false
+	}
+	for _, p := range found {
+		if os.Rename(p, strings.TrimSuffix(p, asideSuffix)) != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// dropAside removes what was set aside, once a change is confirmed.
+func (h networkHost) dropAside(file string) bool {
+	dir := filepath.Join(networkdEtc, file+".d")
+	return h.remove(filepath.Join(dir, keptAddress+asideSuffix)) && h.remove(filepath.Join(dir, keptDropIn+asideSuffix))
 }
 
 // change carries the operations of the two classes. A change that fails on the

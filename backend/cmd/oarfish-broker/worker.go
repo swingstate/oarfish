@@ -649,7 +649,9 @@ func networkArgv(c workerClass) []string {
 	p("Group=root")
 	p("UMask=0027")
 	p("NoNewPrivileges=yes")
-	p("CapabilityBoundingSet=")
+	// networkctl sets a link down and up itself, over netlink ("Wi-Fi off
+	// with cable" under networkd).
+	p("CapabilityBoundingSet=CAP_NET_ADMIN")
 	p("AmbientCapabilities=")
 	p("ProtectSystem=strict")
 	p("ProtectHome=yes")

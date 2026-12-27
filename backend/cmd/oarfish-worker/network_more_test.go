@@ -125,3 +125,29 @@ func TestSavedWifi(t *testing.T) {
 		}
 	}
 }
+
+// Under networkd a change of a fixed address, also back to DHCP, has a way back.
+func TestFixedAddressUnderNetworkdIsTakenBack(t *testing.T) {
+	for _, next := range []networkRequest{{Interface: "eth0"}, {Interface: "eth0", Address: "192.168.0.60/24", Router: "192.168.0.1", Servers: []string{"9.9.9.9"}}} {
+		r := newNetRig(t, backendNetworkd)
+		q := fixedQ
+		q.Kind = kindIPv4
+		kept := r.path(networkdEtc + "/10-netplan-eth0.network.d/" + keptAddress)
+		there := func(p string) bool { _, err := os.Stat(p); return err == nil }
+		if r.change(opNetworkIPv4Set, fixedQ) != refusalNone || r.change(opNetworkConfirm, q) != refusalNone || !there(kept) {
+			t.Fatal("no fixed address to start with")
+		}
+		if got := r.change(opNetworkIPv4Set, next); got != refusalNone || there(kept) || !there(kept+asideSuffix) {
+			t.Fatalf("%+v: the old address still counts: %s", next, got)
+		}
+		back := next
+		back.Kind = kindIPv4
+		if got := r.change(opNetworkRevert, back); got != refusalNone || !there(kept) || there(kept+asideSuffix) {
+			t.Fatalf("%+v: revert: %s", next, got)
+		}
+		r.change(opNetworkIPv4Set, next)
+		if got := r.change(opNetworkConfirm, back); got != refusalNone || there(kept+asideSuffix) || there(kept) != (next.Address != "") {
+			t.Fatalf("%+v: confirm: %s", next, got)
+		}
+	}
+}
