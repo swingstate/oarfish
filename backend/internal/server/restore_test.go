@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -102,19 +103,37 @@ type restoreFixture struct {
 	ctl    *restoreSettingsControl
 	trash  *files.TrashSetting
 	waits  []time.Duration
+	maker  *fakeMaker
+	dir    string
+}
+
+// fakeMaker stands in for the worker that makes the file.
+type fakeMaker struct {
+	code  brokerclient.Code
+	calls [][]string
+}
+
+func (m *fakeMaker) Create(_ context.Context, _ string, sections []string, _, _ string) ([]byte, brokerclient.Code) {
+	m.calls = append(m.calls, sections)
+	if m.code != "" {
+		return nil, m.code
+	}
+	return []byte("sealed"), brokerclient.CodeSuccess
 }
 
 func newRestoreFixture(t *testing.T) *restoreFixture {
 	t.Helper()
 	f := &restoreFixture{accessFixture: newAccessFixture(t, clock.System()), shares: &restoreShares{}, ctl: &restoreSettingsControl{}}
 	f.admin = &fakeAdmin{}
+	f.maker = &fakeMaker{}
 	dir := t.TempDir()
+	f.dir = dir
 	f.trash = files.NewTrashSetting(filepath.Join(dir, "files.json"))
 	assets := fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}
 	f.handler = NewHandler(assets, WithAuth(f.auth.m), WithAudit(f.audit), WithAdmin(f.admin), WithSettings(f.ctl),
 		WithAppPlace(NewAppPlace(dir)), WithFilesTrash(f.trash.Percent), WithFilesTrashSet(f.trash.Set),
 		WithShares(&Shares{Broker: f.shares, NewID: func() string { return "0123456789abcdef" }}),
-		WithBackup(&Backup{Active: func(context.Context) bool { return true }, Wait: func(d time.Duration) { f.waits = append(f.waits, d) }}))
+		WithBackup(&Backup{Maker: f.maker, StateDir: f.auth.stateDir, Active: func(context.Context) bool { return true }, Wait: func(d time.Duration) { f.waits = append(f.waits, d) }}))
 	f.s = f.setupViaAPI()
 	return f
 }
@@ -200,5 +219,92 @@ func TestBackupCreateRefusesAnUnknownChoice(t *testing.T) {
 	for _, sections := range []string{`[]`, `["apps"]`, `["account","account"]`} {
 		body := `{"password":"` + backupPassword + `","sections":` + sections + `}`
 		expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/backup", session: &f.s, body: body}), http.StatusBadRequest, "invalid_request")
+	}
+}
+
+func (f *restoreFixture) backupState(t *testing.T) backupStateResponse {
+	t.Helper()
+	rec := f.do(req{method: http.MethodGet, path: "/api/v1/backup/state", session: &f.s})
+	expect(t, rec, http.StatusOK, "")
+	var out backupStateResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func (f *restoreFixture) post(path, body string) *httptest.ResponseRecorder {
+	return f.do(req{method: http.MethodPost, path: path, session: &f.s, body: body})
+}
+
+// ORB-BAK-007: pending until a backup of every part has reached its target,
+// pending again after a change, and switched off for good when asked.
+func TestBackupNotice(t *testing.T) {
+	f := newRestoreFixture(t)
+	save := func(body string) {
+		t.Helper()
+		rec := f.post("/api/v1/backup", body)
+		expect(t, rec, http.StatusOK, "")
+		id := rec.Header().Get(backupIDHeader)
+		if !f.backupState(t).Pending {
+			t.Fatal("a file that did not arrive counts as saved")
+		}
+		expect(t, f.post("/api/v1/backup/saved", `{"id":"`+id+`"}`), http.StatusNoContent, "")
+	}
+	if st := f.backupState(t); !st.Notice || !st.Pending || st.Previous != nil {
+		t.Fatalf("%+v", st)
+	}
+	save(`{"password":"` + backupPassword + `","sections":["settings"]}`)
+	if !f.backupState(t).Pending {
+		t.Fatal("the account and the shares were not saved")
+	}
+	save(`{"password":"` + backupPassword + `","sections":["account","shares"]}`)
+	if f.backupState(t).Pending {
+		t.Fatal("still pending after every part was saved")
+	}
+	if err := f.trash.Set(f.trash.Percent() + 1); err != nil {
+		t.Fatal(err)
+	}
+	if !f.backupState(t).Pending {
+		t.Fatal("a changed setting is not noticed")
+	}
+	expect(t, f.post("/api/v1/backup/notice", `{"on":false}`), http.StatusNoContent, "")
+	if st := f.backupState(t); st.Notice || st.Pending {
+		t.Fatalf("%+v", st)
+	}
+	expect(t, f.post("/api/v1/backup/saved", `{"id":"0000"}`), http.StatusNotFound, "no_such_backup")
+}
+
+// ORB-BAK-006: the state as it was is kept before a restore; without that copy
+// nothing changes.
+func TestBackupCopyBeforeRestore(t *testing.T) {
+	f := newRestoreFixture(t)
+	file := backupFile(t)
+	body := restoreBody(t, file, map[string]any{"settings": true, "shares": true})
+	expect(t, f.post("/api/v1/backup/previous", `{}`), http.StatusNotFound, "no_such_backup")
+
+	before := f.trash.Percent()
+	f.maker.code = "backup_failed"
+	expect(t, f.post("/api/v1/backup/restore", body), http.StatusConflict, "no_safety_copy")
+	if f.trash.Percent() != before || len(f.shares.added) != 0 || len(f.ctl.notice) != 0 {
+		t.Fatal("changed without a copy")
+	}
+
+	f.maker.code = ""
+	expect(t, f.post("/api/v1/backup/restore", body), http.StatusOK, "")
+	if last := f.maker.calls[len(f.maker.calls)-1]; last != nil {
+		t.Errorf("the copy holds only %v", last)
+	}
+	if f.backupState(t).Previous == nil {
+		t.Fatal("no copy is shown")
+	}
+	rec := f.post("/api/v1/backup/previous", `{}`)
+	expect(t, rec, http.StatusOK, "")
+	if rec.Body.String() != "sealed" {
+		t.Errorf("%q", rec.Body)
+	}
+	info, err := os.Stat(filepath.Join(f.auth.stateDir, backupDir, backupCopyFile))
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("the copy: %v %v", info, err)
 	}
 }

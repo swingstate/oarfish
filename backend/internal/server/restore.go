@@ -46,6 +46,19 @@ var (
 	errLoginPassword  = apiError{Code: "wrong_login_password", Message: "This is not the sign-in password of the backup.", Recovery: "Enter it, or leave the account out."}
 )
 
+var errNoCopy = apiError{Code: "no_safety_copy", Message: "The current state could not be saved first. Nothing was changed.", Recovery: "Try again."}
+
+// copyBefore makes a backup of everything as it is and keeps it in the place of
+// the one before.
+func (a *backupAPI) copyBefore(ctx context.Context, r *http.Request, password, grant string) bool {
+	b := a.cfg.backup
+	if b.Maker == nil {
+		return false
+	}
+	file, code := b.Maker.Create(ctx, password, nil, grant, correlationID(r))
+	return code == brokerclient.CodeSuccess && b.keep(backupCopyFile, file) == nil
+}
+
 type backupContent struct {
 	doc      backup.Document
 	account  *auth.Account
@@ -269,6 +282,12 @@ func (a *backupAPI) restore(w http.ResponseWriter, r *http.Request, s *auth.Sess
 			a.changeError(w, r, s, err)
 			return
 		}
+	}
+	// The state as it is now is saved first, with the password of this backup
+	// (ORB-BAK-006). Without that copy nothing is changed.
+	if !a.copyBefore(ctx, r, body.Password, grant) {
+		writeError(w, r, http.StatusConflict, errNoCopy)
+		return
 	}
 	out := restoreResponse{SchemaVersion: 1, Settings: restoreSkipped, Account: restoreSkipped, Shares: []restoredShare{}}
 	if body.Settings && c.has[backup.SectionSettings] {

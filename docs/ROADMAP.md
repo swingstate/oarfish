@@ -43,7 +43,7 @@ Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspbe
 
 Open items for `v0.1.0-alpha.35`:
 
-- Backup: the notice "settings not saved yet", a drive or a network share as target, the copy before a restore.
+- Backup: the notice "settings not saved yet", a drive or a network share as target and the copy before a restore are built (ADR 0022 A4), not tried on hardware.
 - The first-start assistant and Files walked through on both reference devices.
 - The open checks on Ubuntu and of the rollback of an update.
 - The open items of the specification: the OpenAPI description (8.7), the place of `config.json` (8.2), the write-load hint (ORB-STO-004), the SSID on the page Netzwerk and the clock hint of the second factor (ADR 0024 T11).

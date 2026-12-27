@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -14,7 +15,7 @@ import (
 )
 
 // The backup of the settings (ADR 0022): one request, the password in, the
-// encrypted file out. It runs only while the plugin is switched on and the
+// encrypted file out; what the service keeps besides is in backup_state.go. It runs only while the plugin is switched on and the
 // administration mode is open.
 
 // BackupMaker makes one encrypted file.
@@ -29,7 +30,12 @@ type Backup struct {
 	Active func(ctx context.Context) bool
 	// Wait replaces time.Sleep in tests.
 	Wait func(time.Duration)
-	turn sync.Mutex
+	// StateDir is the service's state; the folder backup below it holds what
+	// is kept for the notice and the copy before a restore.
+	StateDir string
+	turn     sync.Mutex
+	noteLock sync.Mutex
+	made     []madeBackup
 }
 
 func (b *Backup) wait(d time.Duration) {
@@ -89,6 +95,13 @@ func (a *backupAPI) create(w http.ResponseWriter, r *http.Request, s *auth.Sessi
 		record(brokerclient.CodeAdminRequired)
 		return
 	}
+	// What is there now is what the file will hold.
+	marks := a.marks(r.Context())
+	for section := range marks {
+		if len(body.Sections) > 0 && !slices.Contains(body.Sections, section) {
+			delete(marks, section)
+		}
+	}
 	// The worker derives a key; that takes some seconds on small hardware.
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(3 * time.Minute))
 	file, code := b.Maker.Create(context.WithoutCancel(r.Context()), body.Password, body.Sections, grant, cid)
@@ -100,6 +113,9 @@ func (a *backupAPI) create(w http.ResponseWriter, r *http.Request, s *auth.Sessi
 		h.Set("Content-Disposition", `attachment; filename="oarfish.oarfish-backup"`)
 		h.Set("Content-Length", strconv.Itoa(len(file)))
 		h.Set("Cache-Control", "no-store")
+		if id := b.remember(marks); id != "" {
+			h.Set(backupIDHeader, id)
+		}
 		_, _ = w.Write(file)
 	case "weak_password":
 		writeError(w, r, http.StatusBadRequest, apiError{Code: "weak_password", Message: "The password is too short.", Recovery: "Use at least 12 characters."})

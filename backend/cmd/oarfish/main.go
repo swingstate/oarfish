@@ -351,7 +351,8 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 						return backup.Profile{DisplayName: p.DisplayName, StartFolder: p.StartFolder},
 							backup.Settings{TrashPercent: trash.Percent(), AppLogMB: logMB, AppMinFreeGB: free}
 					}}),
-				Active: func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "backup") },
+				Active:   func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "backup") },
+				StateDir: stateDir,
 			}),
 			server.WithLAN(rt.Status), server.WithSettings(ctl), server.WithLANInfo(rt.Info), server.WithAuthority(rt.Authority),
 			server.WithTailnetInfo(func(r *http.Request) server.TailnetInfo {

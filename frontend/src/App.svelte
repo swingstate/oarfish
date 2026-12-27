@@ -18,6 +18,7 @@
   import { t } from './lib/i18n';
   import { displayName } from './lib/profile.svelte';
   import { fetchSession, logout, onSessionLost, sessionUser, type SessionInfo } from './lib/session';
+  import { forgetBackupState, loadBackupState } from './lib/backupState.svelte';
   import { filesAvailable, forgetFiles, loadFilesAvailable } from './lib/files.svelte';
   import { onPowerAccepted, type PowerAction } from './lib/power';
   import type { NavItem } from './lib/ui';
@@ -155,6 +156,12 @@
   // The plugins with an entry of their own: Apps (D-C141) and Sicherung, while they run.
   const apps = $derived(appsPage());
   const backup = $derived(backupPage());
+  // The notice "not saved yet" is asked again with every page.
+  $effect(() => {
+    void hash;
+    if (phase === 'app' && backup) void loadBackupState();
+    else forgetBackupState();
+  });
   const items = $derived.by<NavItem[]>(() => {
     const list: NavItem[] = coreRoutes.filter((r) => r.nav !== false).map((r) => ({ id: r.id, href: r.path, label: t[r.labelKey], icon: r.icon }));
     if (apps) {

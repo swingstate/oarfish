@@ -991,6 +991,23 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `restoreSignIn` | Melden Sie sich neu an, mit Name und Passwort aus der Sicherung. | Sign in again, with the name and password from the backup. |
 | `restoreSignInButton` | Zur Anmeldung | To the sign-in |
 | `backupNoApps` | Dateien auf Laufwerken und Freigaben sind nie in der Sicherung. App-Daten noch nicht. | Files on drives and shares are never in the backup. App data not yet. |
+| `backupWhere` | Wohin? | Where to? |
+| `backupWhereDownload` | Herunterladen | Download |
+| `backupWherePlace` | Laufwerk oder Netzwerkordner | Drive or network folder |
+| `backupPlace` | Ordner wählen | Choose a folder |
+| `backupPlaceNoFile` | Keine Sicherungsdatei in diesem Ordner. | No backup file in this folder. |
+| `backupNoPlace` | Wählen Sie zuerst einen Ordner. | Choose a folder first. |
+| `backupStore` | Sicherung speichern | Save the backup |
+| `backupStored` | Gespeichert in {place} als {name}. | Saved in {place} as {name}. |
+| `backupNotSaved` | Einstellungen noch nicht gesichert | Settings not saved yet |
+| `backupNoticeSwitch` | Hinweis „noch nicht gesichert“ | Notice “not saved yet” |
+| `restoreFromPlace` | Von Laufwerk oder Netzwerk | From a drive or network |
+| `restorePreviousAt` | Stand vor der letzten Wiederherstellung vom {date}, mit demselben Passwort. | State before the last restore, from {date}, with the same password. |
+| `restorePreviousLoad` | Laden | Load |
+| `restorePreviousName` | Stand vor der Wiederherstellung | State before the restore |
+| `backupErr.no_safety_copy` | Der jetzige Stand konnte nicht vorher gesichert werden. Nichts wurde geändert. | The current state could not be saved first. Nothing was changed. |
+| `backupErr.no_such_backup` | Diese Sicherung gibt es nicht mehr. | This backup is not there any more. |
+| `backupErr.backup_not_kept` | Das konnte nicht gespeichert werden. | That could not be stored. |
 | `backupErr.not_a_backup` | Das ist keine Sicherung von Oarfish. | This is not a backup of Oarfish. |
 | `backupErr.wrong_backup_password` | Das Passwort passt nicht, oder die Datei ist beschädigt. | The password is wrong, or the file is damaged. |
 | `backupErr.backup_newer` | Die Sicherung ist aus einer neueren Version. Aktualisieren Sie zuerst Oarfish. | The backup is from a newer release. Update Oarfish first. |
