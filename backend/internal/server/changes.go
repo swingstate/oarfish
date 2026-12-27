@@ -16,7 +16,7 @@ const maxChanges = 500
 // notChanges are the entries that changed nothing: reading files and requests
 // that were refused before anything happened.
 var notChanges = map[audit.Action]bool{
-	audit.RequestRejected: true, audit.FilesListed: true, audit.FilesViewed: true, audit.FilesDownloaded: true,
+	audit.RequestRejected: true, audit.FilesListed: true, audit.FilesViewed: true, audit.FilesDownloaded: true, audit.JournalRead: true,
 }
 
 type changesResponse struct {

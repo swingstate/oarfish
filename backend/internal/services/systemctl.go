@@ -56,12 +56,15 @@ var filesUnits = []string{"oarfish-op-files.service", "oarfish-op-files-transfer
 
 // mainPIDUnit says whether the third shape may name unit.
 func mainPIDUnit(unit string) bool {
-	return pluginUnit.MatchString(unit) || slices.Contains(filesUnits, unit) || unit == backupUnit
+	return pluginUnit.MatchString(unit) || slices.Contains(filesUnits, unit) || unit == backupUnit || unit == journalUnit
 }
 
 // backupUnit is the unit of the worker of the backup (ADR 0022), for the same
 // check of the peer. A test compares it with backupsvc.Unit.
 const backupUnit = "oarfish-op-backup.service"
+
+// journalUnit is the unit of the worker of the journal view (ADR 0027).
+const journalUnit = "oarfish-op-journal.service"
 
 // pluginUnit is the form of a plugin's unit: oarfish-plugin-<id>.service with
 // an id of the first-party form of ADR 0015 P3.

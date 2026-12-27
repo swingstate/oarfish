@@ -1,7 +1,7 @@
 # ADR 0012: LAN access with HTTPS: private addresses only, one self-signed certificate made by the service, a limiter with lanes, and a health check over the person's path
 
 - Status: **Accepted** (2026-11-28, accepted by the owner in chat with the changes of the second review of 2026-11-28; D-C106, [amendment A1](#amendment-a1-owner-decisions)). Implemented by TR1c-1 to TR1c-3 ([A3](#amendment-a3-tr1c-1-as-implemented), [A4](#amendment-a4-tr1c-2-as-implemented), [A5](#amendment-a5-tr1c-3-as-implemented)), class C only; nothing is Verified, and no release carries it before TR1d.
-- Amended: [A1](#amendment-a1-owner-decisions) (owner decisions), [A2](#amendment-a2-spike-before-tr1-spk1-findings) (SPK1 findings), A3 to A5 (TR1c as implemented), [A6](#amendment-a6-reachability-through-the-tailnet-g94) (reachability through the tailnet, G9.4; D-C133), [A7](#amendment-a7-a-new-device-name-onb2) (a new device name, ONB2; D-C137), [A8](#amendment-a8-cable-and-wireless-in-one-network), [A9](#amendment-a9-an-own-certificate-authority-for-the-persons-computers-and-phones) (own certificate authority; D-C161), [A11](#amendment-a11-plain-http-is-redirected) (redirect from `http://`; D-C166)
+- Amended: [A1](#amendment-a1-owner-decisions) (owner decisions), [A2](#amendment-a2-spike-before-tr1-spk1-findings) (SPK1 findings), A3 to A5 (TR1c as implemented), [A6](#amendment-a6-reachability-through-the-tailnet-g94) (reachability through the tailnet, G9.4; D-C133), [A7](#amendment-a7-a-new-device-name-onb2) (a new device name, ONB2; D-C137), [A8](#amendment-a8-cable-and-wireless-in-one-network), [A9](#amendment-a9-an-own-certificate-authority-for-the-persons-computers-and-phones) (own certificate authority; D-C161), [A11](#amendment-a11-plain-http-is-redirected) (redirect from `http://`; D-C167)
 - Closes D-D10. Rests on D-C105 (owner decisions of 2026-11-28), D-C70 and D-C101 items 2 and 4
 - Written against: `main` at commit `7da4e2678c3b74ccb9b859497f96a0203276cfc5` (merge of PR #76), release `v0.1.0-alpha.17`
 - Implemented by the transition TR1, together with [ADR 0013](0013-release-keys.md) and [ADR 0014](0014-privileged-system-service.md)
@@ -488,14 +488,14 @@ The host inventory (ADR 0015 P10 H1) already names an active firewall; when it n
 
 ## Amendment A11: plain HTTP is redirected
 
-- Status: **Accepted** (2026-12-27, owner request; D-C166). Changes the point of N1 about plain HTTP, and D-C70 item 6 as far as this answer. Nothing is Verified.
+- Status: **Accepted** (2026-12-27, owner request; D-C167). Changes the point of N1 about plain HTTP, and D-C70 item 6 as far as this answer. Nothing is Verified.
 
 **Change.** Plain HTTP sent to an HTTPS port of a LAN or tailnet listener gets `307 Temporary Redirect` to the same host, port, path and query with `https://`.
 
 | Question | Decision |
 |---|---|
 | Which requests | `GET` and `HEAD`. Every other method keeps the fixed `400` line, so that a client that sends data over `http://` is noticed and does not send it again by itself. |
-| The one exception | While the own certificate authority of A9 is on, `GET` and `HEAD` for `/ca.crt` with such a `Host` get the certificate itself. A phone cannot load it over a connection it does not trust yet. It is public data; a machine in the middle can swap it, so the person compares the fingerprint (A9, "The first load"). Changes the acceptance of ORB-SEC-011 (specification 0.4.31). |
+| The one exception | While the own certificate authority of A9 is on, `GET` and `HEAD` for `/ca.crt` with such a `Host` get the certificate itself. A phone cannot load it over a connection it does not trust yet. It is public data; a machine in the middle can swap it, so the person compares the fingerprint (A9, "The first load"). Changes the acceptance of ORB-SEC-011 (specification 0.4.32). |
 | Which addresses | The `Host` header must be one label with `.local`, or the literal address the connection arrived at, with the port of the listener. Anything else keeps the `400` line, so the answer never leads elsewhere. |
 | What it carries | `Location`, `Cache-Control: no-store`, `Content-Length: 0`, `Connection: close`. No cookie, no device data except the certificate of the exception; no handler sees the request. |
 | Permanent, HSTS | Neither. A browser must not remember it beyond the visit: LAN access can be switched off, and a certificate warning must stay passable. |
