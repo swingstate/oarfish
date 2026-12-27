@@ -9,8 +9,8 @@
   // the last two each of a closed set.
   interface Props {
     limits: AppLimits;
-    /** Where the data goes, in words; null while nothing is chosen. */
-    place: string | null;
+    /** Where the data goes, in words. */
+    place: string;
     busy?: boolean;
     onsave: (limits: AppLimits) => void;
     onplace: () => void;
@@ -26,11 +26,9 @@
 
 <Card id="apps-limits" title={t.appsLimits} sub={t.appsLimitsNew}>
   <div>
-    {#if place !== null}
-      <ActionRow title={t.appsPlace} text={place}>
-        <button type="button" disabled={busy} onclick={onplace} data-testid="apps-place-change">{t.appsPlaceChange}</button>
-      </ActionRow>
-    {/if}
+    <ActionRow title={t.appsPlace} text={place}>
+      <button type="button" disabled={busy} onclick={onplace} data-testid="apps-place-change">{t.appsPlaceChange}</button>
+    </ActionRow>
     <ActionRow title={t.appsLimitLog} text={t.appsLimitLogHint}>
       <select aria-label={t.appsLimitLog} value={logMB} onchange={(e) => (log = Number(e.currentTarget.value))} data-testid="apps-limit-log">
         {#each [1, 5, 10, 50] as v (v)}<option value={v}>{fmt('appsMiB', { n: String(v) })}</option>{/each}
