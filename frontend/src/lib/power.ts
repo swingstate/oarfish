@@ -4,6 +4,10 @@
 // waiting action this version does not know is kept and shown neutrally. The
 // request carries no password since TR1b-1: the administration mode (admin.svelte.ts)
 // is the proof, and the service keeps its grant. Nothing here throws.
+import { t } from './i18n';
+import type { Snapshot } from './metrics';
+import { isLoopbackHost } from './reach';
+import { frontInterface } from './routing';
 import { handleUnauthorized, postJSON } from './session';
 
 /** The two power actions of the route. */
@@ -118,12 +122,38 @@ export async function probeHealth(fetchFn: typeof fetch = fetch, timeoutMs = 400
   }
 }
 
+// ---- how the dialog and the status view name the hardware ---------------------------
+
+/** The host name, and the address in the home network where one is known. */
+export interface PowerHost {
+  name: string;
+  address: string | null;
+}
+
+/**
+ * The name is the host name of the metrics answer. The address is the IPv4
+ * address the page was opened with; opened over loopback or by a name, the one
+ * of the interface with the default route. Without an answer the name is the
+ * word for the hardware, and only the opened address is left.
+ */
+export function powerHost(snapshot: Snapshot | null, opened: string = location.hostname): PowerHost {
+  const typed = /^\d{1,3}(\.\d{1,3}){3}$/.test(opened) && !isLoopbackHost(opened) ? opened : null;
+  const main = frontInterface(snapshot?.routing);
+  const nic = snapshot?.network.find((n) => n.name === main);
+  return { name: snapshot?.hostname || t.pwrHostUnknown, address: typed ?? nic?.ipv4[0] ?? null };
+}
+
+/** "name (address)", or the name alone. */
+export function powerHostLabel(host: PowerHost): string {
+  return host.address ? `${host.name} (${host.address})` : host.name;
+}
+
 // ---- the accepted signal -----------------------------------------------------------
 
 // After accepted the app shows the status view instead of the shell (App.svelte),
 // so no page polls, navigates or sends anything else. The value is the action
 // only; nothing else is kept.
-type Listener = (action: PowerAction) => void;
+type Listener = (action: PowerAction, host: PowerHost) => void;
 const listeners = new Set<Listener>();
 
 /** App.svelte listens; the returned function stops listening. */
@@ -132,7 +162,7 @@ export function onPowerAccepted(listener: Listener): () => void {
   return () => listeners.delete(listener);
 }
 
-/** The power card reports an accepted request. */
-export function powerAccepted(action: PowerAction): void {
-  for (const l of [...listeners]) l(action);
+/** The power card reports an accepted request, with the names it showed. */
+export function powerAccepted(action: PowerAction, host: PowerHost): void {
+  for (const l of [...listeners]) l(action, host);
 }

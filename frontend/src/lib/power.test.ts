@@ -2,9 +2,10 @@
 // answer, the request it sends, the session-loss path, the /healthz probe, the
 // sentences of every code and of every waiting kind, in both languages.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchPower, isPowerState, onPowerAccepted, powerAccepted, powerRequestTimeoutMs, probeHealth, requestPower } from './power';
+import { fetchPower, isPowerState, onPowerAccepted, powerAccepted, powerHost, powerHostLabel, powerRequestTimeoutMs, probeHealth, requestPower } from './power';
 import { powerCodes, powerErrorText, waitingText } from './powerErrors';
 import { everyWaitingKind, powerState, singleCounts } from './power.fixtures';
+import { piSnapshot } from './metrics.fixtures';
 import { de, en, fmt, t } from './i18n';
 import { setLang } from './lang.svelte';
 import { forgetSession, onSessionLost } from './session';
@@ -118,12 +119,13 @@ describe('power requests', () => {
     const b = vi.fn();
     const offA = onPowerAccepted(a);
     const offB = onPowerAccepted(b);
-    powerAccepted('reboot');
+    const host = { name: 'oarfish-test', address: null };
+    powerAccepted('reboot', host);
     offA();
-    powerAccepted('poweroff');
+    powerAccepted('poweroff', host);
     offB();
-    expect(a.mock.calls).toEqual([['reboot']]);
-    expect(b.mock.calls).toEqual([['reboot'], ['poweroff']]);
+    expect(a.mock.calls).toEqual([['reboot', host]]);
+    expect(b.mock.calls).toEqual([['reboot', host], ['poweroff', host]]);
   });
 });
 
@@ -172,14 +174,25 @@ describe('power sentences', () => {
     expect(waitingText({ kind: 'update_staged' })).toBe('A prepared update will be discarded.');
   });
 
-  it('the B6 texts, with "Bitte" left out (UI.md text rules)', () => {
-    expect(de.pwrAfterReboot).toBe('Die Hardware ist wieder erreichbar. Melden Sie sich an.');
-    expect(en.pwrAfterReboot).toBe('The hardware can be reached again. Sign in.');
-    expect(de.pwrRebootTitle).toBe('Hardware neu starten?');
-    expect(de.pwrPoweroffBody).toContain('trennen Sie die Stromversorgung und schließen Sie sie wieder an');
-    expect(de.pwrTunnel).toBe('Wenn Sie über einen SSH-Tunnel verbunden sind, wird er getrennt. Bauen Sie ihn danach neu auf.');
-    expect(de.pwrTunnelBack).toBe('Wenn Sie über einen SSH-Tunnel verbunden waren, bauen Sie ihn jetzt neu auf. Dann melden Sie sich an.');
-    expect(en.pwrTunnelBack).toBe('If you were connected through an SSH tunnel, set it up again now. Then sign in.');
-    expect(de.pwrWaitingNone).toBe('Keine wartenden Aktionen');
+  it('the texts name the hardware by its host name, without "Bitte"', () => {
+    expect(de.pwrRebootTitle).toBe('{host} neu starten?');
+    expect(de.pwrPoweroffTitle).toBe('{host} herunterfahren?');
+    expect(en.pwrRebootTitle).toBe('Restart {host}?');
+    expect(de.pwrPoweroffBody).toContain('trennen Sie kurz den Strom');
+  });
+});
+
+describe('the names of the hardware', () => {
+  const wifi = piSnapshot.network.find((n) => n.name === 'wlan0')!.ipv4[0]!;
+
+  it('opened by address: that address; over a tunnel or by name: the one of the default route', () => {
+    expect(powerHost(piSnapshot, '192.0.2.99')).toEqual({ name: 'oarfish-test', address: '192.0.2.99' });
+    for (const opened of ['127.0.0.1', 'localhost', 'oarfish-test.local']) expect(powerHost(piSnapshot, opened)).toEqual({ name: 'oarfish-test', address: wifi });
+    expect(powerHostLabel({ name: 'oarfish-test', address: '192.0.2.99' })).toBe('oarfish-test (192.0.2.99)');
+  });
+
+  it('without an answer: the word for the hardware, and no address unless it was typed', () => {
+    expect(powerHost(null, '127.0.0.1')).toEqual({ name: t.pwrHostUnknown, address: null });
+    expect(powerHostLabel(powerHost(null, '127.0.0.1'))).toBe('Hardware');
   });
 });
