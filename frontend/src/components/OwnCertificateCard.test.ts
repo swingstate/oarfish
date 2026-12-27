@@ -37,6 +37,7 @@ describe('OwnCertificateCard', () => {
     render(OwnCertificateCard, { view: on, onview: () => {} });
     expect(screen.getByRole('link', { name: 'Zertifikat herunterladen' }).getAttribute('href')).toBe('/ca.crt');
     expect(screen.getByRole('img', { name: 'QR-Code zum Zertifikat' })).toBeTruthy();
+    for (const a of on.addresses) expect(screen.getByTestId('ca-covered').textContent).toContain(a);
     expect(screen.getByTestId('ca-fingerprint').textContent).toContain('CC:CC');
   });
 

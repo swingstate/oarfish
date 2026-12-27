@@ -766,7 +766,7 @@ Every step that changes something needs the administration mode. A refusal shows
 
 ### Own certificate (ADR 0012 A9)
 
-The component `OwnCertificateCard` (card `own-ca`) stands on the settings page while LAN access is on. One switch in the administration mode. While on: the download `/ca.crt`, a QR code with the address of the certificate for a phone, short steps for iPhone, Mac, Windows and Firefox, and the fingerprint of the authority. Switching off asks once. Tests: `components/OwnCertificateCard.test.ts`.
+The component `OwnCertificateCard` (card `own-ca`) stands on the settings page while LAN access is on. One switch in the administration mode. While on: the download `/ca.crt`, the name and every address the certificate is valid for, a QR code with the plain HTTP address of the certificate for a phone, short steps for iPhone, Mac, Windows and Firefox, and the fingerprint of the authority. Switching off asks once. Tests: `components/OwnCertificateCard.test.ts`.
 
 ## Areas of a page, and the page Apps
 
@@ -2936,11 +2936,12 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `caSwitchOff` | Ausschalten | Switch off |
 | `caOffWarning` | Danach warnt der Browser wieder. Löschen Sie das Zertifikat auch auf Ihren Computern und Handys. | The browser will warn again. Also delete the certificate on your computers and phones. |
 | `caDownload` | Zertifikat herunterladen | Download certificate |
-| `caScan` | Fürs Handy scannen. Den Sicherheitshinweis beim ersten Öffnen einmal bestätigen. | Scan with your phone. Accept the warning once when it opens. |
+| `caScan` | Fürs Handy scannen. | Scan with your phone. |
+| `caValidFor` | Gilt für: | Valid for: |
 | `caQrLabel` | QR-Code zum Zertifikat | QR code for the certificate |
 | `caFingerprint` | Fingerabdruck (SHA-256) | Fingerprint (SHA-256) |
 | `caSteps` | So wird es installiert | How to install it |
-| `caStepsIos` | In Safari laden. Einstellungen → „Profil geladen“ → Installieren. Dann Einstellungen → Allgemein → Info → Zertifikatsvertrauenseinstellungen → einschalten. | Load it in Safari. Settings → “Profile Downloaded” → Install. Then Settings → General → About → Certificate Trust Settings → switch it on. |
+| `caStepsIos` | QR-Code scannen und das Profil laden. Einstellungen → „Profil geladen“ (sonst Allgemein → VPN & Geräteverwaltung) → Installieren. Dann Allgemein → Info → Zertifikatsvertrauenseinstellungen → einschalten. | Scan the QR code and load the profile. Settings → “Profile Downloaded” (or General → VPN & Device Management) → Install. Then General → About → Certificate Trust Settings → switch it on. |
 | `caStepsMac` | Datei öffnen. In der Schlüsselbundverwaltung das Zertifikat „Oarfish CA“ öffnen → Vertrauen → „Immer vertrauen“. | Open the file. In Keychain Access open the certificate “Oarfish CA” → Trust → “Always Trust”. |
 | `caStepsWindows` | Datei öffnen → Zertifikat installieren → „Vertrauenswürdige Stammzertifizierungsstellen“. | Open the file → Install Certificate → “Trusted Root Certification Authorities”. |
 | `caStepsFirefox` | Einstellungen → Zertifikate → Zertifikate anzeigen → Zertifizierungsstellen → Importieren. | Settings → Certificates → View Certificates → Authorities → Import. |

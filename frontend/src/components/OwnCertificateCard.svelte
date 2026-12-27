@@ -18,7 +18,14 @@
 
   // IPv4 first: it is the address a phone types and reaches most surely.
   const address = $derived(view.addresses.find((a) => !a.includes(':')) ?? view.addresses[0]);
-  const picture = $derived(view.own_ca === 'on' && address ? qrPath(`${lanUrl(address)}/ca.crt`) : null);
+  // Over plain HTTP: a phone does not load a file over HTTPS it does not trust yet.
+  const picture = $derived(view.own_ca === 'on' && address ? qrPath(`${lanUrl(address).replace(/^https/, 'http')}/ca.crt`) : null);
+  // One certificate for every way in: the name, the LAN and the tailnet addresses.
+  const covered = $derived([
+    ...(view.hostname?.name ? [`${view.hostname.name}.local`] : []),
+    ...view.addresses,
+    ...(view.tailnet?.addresses ?? []),
+  ]);
 
   async function change(on: boolean): Promise<void> {
     if (busy) return;
@@ -44,6 +51,7 @@
     </div>
 
     {#if view.own_ca === 'on'}
+      <p class="secondary covered" data-testid="ca-covered">{t.caValidFor} {covered.join(' · ')}</p>
       <div class="buttons">
         <a class="download" href="/ca.crt" download="oarfish-ca.crt">{t.caDownload}</a>
       </div>
@@ -130,6 +138,7 @@
     margin: 0 0 var(--space-2);
   }
 
+  .covered,
   .fingerprint {
     overflow-wrap: anywhere;
   }
