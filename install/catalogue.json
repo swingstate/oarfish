@@ -833,6 +833,34 @@
       "class": "network",
       "risk": "M",
       "proof": "admin"
+    },
+    {
+      "name": "network.ipv4_set",
+      "version": 1,
+      "class": "network",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "network.cable_only_set",
+      "version": 1,
+      "class": "network",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "network.wifi_add",
+      "version": 1,
+      "class": "network",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "network.wifi_forget",
+      "version": 1,
+      "class": "network",
+      "risk": "M",
+      "proof": "admin"
     }
   ]
 }

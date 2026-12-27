@@ -665,7 +665,8 @@ func TestStatus(t *testing.T) {
 		`"storage.drives","storage.health","storage.mount","storage.unmount","storage.format","storage.array_create","storage.array_add",` +
 		`"storage.array_remove","storage.array_format","storage.array_check","storage.array_check_stop","storage.tool_install","shares.list","shares.add","shares.remove","shares.mount","shares.unmount","containers.engine_plan","containers.engine_install","containers.engine_remove","containers.memory_switch_on","containers.list","containers.sizes","containers.images","containers.inspect","containers.logs","containers.recover","containers.image_remove","containers.start","containers.stop","containers.restart","containers.engine_use","containers.deploy","containers.update","containers.update_back","containers.update_forget","containers.remove_data","containers.own_folders","containers.own_plan","containers.own_create","containers.registry_list","containers.registry_set","containers.registry_remove","containers.remove","account.linked","account.users","account.link","account.create","account.unlink","account.keys","account.key_add","account.key_remove","network.wifi","backup.create","journal.read","apps.list_accept","os.state","os.refresh","os.apply","os.repair",` +
 		`"ssh.state","ssh.install","ssh.enable","ssh.disable","ssh.password_set",` +
-		`"network.state","network.dns_set","network.confirm","network.revert"],"plugins_disabled":false}` + "\n"
+		`"network.state","network.dns_set","network.confirm","network.revert",` +
+		`"network.ipv4_set","network.cable_only_set","network.wifi_add","network.wifi_forget"],"plugins_disabled":false}` + "\n"
 	if out != want {
 		t.Fatalf("status = %s, want %s", out, want)
 	}

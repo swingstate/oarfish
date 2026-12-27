@@ -172,6 +172,8 @@ var workerTable = []workerClass{
 	// started by a timer.
 	{name: classNetwork, runtimeMax: "60", network: true, memoryMax: "64M"},
 	{name: classNetworkRevert, runtimeMax: "60", network: true, memoryMax: "64M"},
+	// network-radio is the same, repeated by a timer: "Wi-Fi off with cable".
+	{name: classNetworkRadio, runtimeMax: "60", network: true, memoryMax: "64M"},
 }
 
 func lookupClass(name string) (workerClass, bool) {
@@ -639,6 +641,9 @@ func networkArgv(c workerClass) []string {
 	if c.name == classNetworkRevert {
 		a = append(a, "--on-active="+strconv.Itoa(int(networkWindow/time.Second)), "--timer-property=AccuracySec=1s")
 	}
+	if c.name == classNetworkRadio {
+		a = append(a, "--on-active="+radioEverySecs, "--on-unit-active="+radioEverySecs, "--timer-property=AccuracySec=1s")
+	}
 	p := func(kv string) { a = append(a, "--property="+kv) }
 	p("User=root")
 	p("Group=root")
@@ -670,6 +675,8 @@ func networkArgv(c workerClass) []string {
 	p("ReadWritePaths=" + stateDir + "/" + resultsDirName)
 	p("ReadWritePaths=-/run/systemd/network")
 	p("ReadWritePaths=-/etc/systemd/network")
+	p("ReadWritePaths=-/etc/netplan")
+	p("ReadWritePaths=-/etc/NetworkManager/system-connections")
 	p("TasksMax=16")
 	p("MemoryMax=" + c.memoryMax)
 	p("RuntimeMaxSec=" + c.runtimeMax)
@@ -830,7 +837,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys = refusalKeys
 	case opAccountUsers, opAccountLink, opAccountCreate, opAccountKeys, opAccountKeyAdd, opAccountKeyRemove:
 		keys, limit = append(slices.Clone(refusalKeys), "account"), maxAccountOut
-	case opSSHInstall, opNetworkDNSSet, opNetworkConfirm, opNetworkRevert:
+	case opSSHInstall, opNetworkDNSSet, opNetworkConfirm, opNetworkRevert, opNetworkIPv4Set, opNetworkCable, opNetworkWifiAdd, opNetworkForget:
 		keys = refusalKeys
 	case opNetworkState:
 		keys, limit = append(slices.Clone(refusalKeys), "network"), maxNetworkOut

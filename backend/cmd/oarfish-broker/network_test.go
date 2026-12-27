@@ -51,7 +51,7 @@ func netRig(t *testing.T) *netStore {
 			if s.refusal != "" {
 				res["refusal"] = s.refusal
 			} else if q.Op == opNetworkState {
-				res["network"] = networkFacts{Backend: "networkd", Links: []networkLink{{Name: "eth0", DNS: []string{"192.0.2.1"}}}}
+				res["network"] = networkFacts{Backend: "networkd", Wifi: []savedWifi{}, Links: []networkLink{{Name: "eth0", DNS: []string{"192.0.2.1"}}}}
 			}
 			line, _ := json.Marshal(res)
 			s.putResult(t, q.CorrelationID, string(line)+"\n")
@@ -226,5 +226,44 @@ func TestNetworkFailedRefusalKeepsTheTimer(t *testing.T) {
 	}
 	if s.readChange() == nil {
 		t.Error("forgotten")
+	}
+}
+
+func TestNetworkFurtherRequests(t *testing.T) {
+	grant := func(op string, m ...any) (*netStore, answer) {
+		s := netRig(t)
+		return s, s.ask(t, netLine(op, m...))
+	}
+	s, a := grant(opNetworkIPv4Set, "interface", "eth0", "address", "192.168.0.50/24", "router", "192.168.0.1", "servers", []string{"9.9.9.9"})
+	if a.Code != codeSuccess || s.readChange() == nil || s.readChange().Kind != kindIPv4 || s.works[0].Network.Address != "192.168.0.50/24" {
+		t.Fatalf("ipv4: %s %+v", a.Code, s.readChange())
+	}
+	if _, a := grant(opNetworkIPv4Set, "interface", "eth0", "address", "8.8.8.8/24", "router", "8.8.8.1", "servers", []string{"9.9.9.9"}); a.Code != codeBadRequest {
+		t.Errorf("a public address: %s", a.Code)
+	}
+	if _, a := grant(opNetworkIPv4Set, "interface", "eth0", "address", "192.168.0.50/24", "router", "192.168.0.1", "servers", []string{}); a.Code != codeBadRequest {
+		t.Errorf("no servers: %s", a.Code)
+	}
+	s, a = grant(opNetworkWifiAdd, "wifi_name", "Test", "wifi_password", "fake-password")
+	if a.Code != codeSuccess || s.works[0].Network.Password != "fake-password" || !wifiIDForm.MatchString(s.works[0].Network.ID) {
+		t.Fatalf("wifi: %s", a.Code)
+	}
+	if left, _ := filepath.Glob(filepath.Join(s.requestsDir(), "*.json")); len(left) != 0 {
+		t.Error("the request with the password is left")
+	}
+
+	s = netRig(t)
+	on := netLine(opNetworkCable, "network_state", "on")
+	if a := s.ask(t, on); a.Code != codeSuccess || s.cableOnly() || !s.works[0].Network.On {
+		t.Fatalf("cable on trial: %s", a.Code)
+	}
+	if a := s.ask(t, netLine(opNetworkConfirm)); a.Code != codeSuccess || !s.cableOnly() {
+		t.Fatalf("cable confirm: %s", a.Code)
+	}
+	if last := strings.Join(s.runs[len(s.runs)-1], " "); !strings.Contains(last, "--on-unit-active=15") {
+		t.Errorf("no repeated timer: %s", last)
+	}
+	if a := s.ask(t, netLine(opNetworkCable, "network_state", "off")); a.Code != codeSuccess || s.cableOnly() {
+		t.Fatalf("cable off: %s", a.Code)
 	}
 }

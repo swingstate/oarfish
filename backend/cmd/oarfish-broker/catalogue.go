@@ -32,7 +32,7 @@ const classBroker = "broker"
 
 // workerClasses is the closed list of classes, in the order of the ADR.
 var workerClasses = []string{classPackages, classHostRead, classNetRead, classTailscale, classFiles, classTransfer, classFilesWrite, classHostname,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classContainers, classContainersRoot, classContainersDeploy, classContainersOwn, classContainersSizes, classAccounts, classAccountKeys, classBackup, classJournal, classAppsList, classOS, classSSH, classSSHInstall, classNetwork, classNetworkRevert}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classContainers, classContainersRoot, classContainersDeploy, classContainersOwn, classContainersSizes, classAccounts, classAccountKeys, classBackup, classJournal, classAppsList, classOS, classSSH, classSSHInstall, classNetwork, classNetworkRevert, classNetworkRadio}
 
 // The risk levels and proofs of S2, S3 and S4 as far as the catalogue uses
 // them. L reads, M changes something that can be undone, H is close to root.
@@ -184,6 +184,10 @@ var catalogue = []catalogueOp{
 	{Name: opNetworkDNSSet, Version: 1, Class: classNetwork, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opNetworkConfirm, Version: 1, Class: classNetwork, Risk: riskLow, Proof: proofAdmin},
 	{Name: opNetworkRevert, Version: 1, Class: classNetwork, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opNetworkIPv4Set, Version: 1, Class: classNetwork, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opNetworkCable, Version: 1, Class: classNetwork, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opNetworkWifiAdd, Version: 1, Class: classNetwork, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opNetworkForget, Version: 1, Class: classNetwork, Risk: riskMedium, Proof: proofAdmin},
 }
 
 // catalogueNames is the list of operation names that status answers.

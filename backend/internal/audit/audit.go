@@ -224,6 +224,12 @@ const (
 	NetworkConfirmed  Action = "network_confirmed"
 	NetworkReverted   Action = "network_reverted"
 	NetworkFailed     Action = "network_failed"
+	// ORB-NET-007 to -009: never a network name or a password.
+	NetworkIPv4Changed  Action = "network_ipv4_changed"
+	NetworkCableOnlyOn  Action = "network_cable_only_on"
+	NetworkCableOnlyOff Action = "network_cable_only_off"
+	NetworkWifiAdded    Action = "network_wifi_added"
+	NetworkWifiRemoved  Action = "network_wifi_removed"
 	// Backup (ADR 0022), target plugins: never a password, a name or a value.
 	// backup_failed is aggregated.
 	BackupCreated Action = "backup_created"
@@ -457,7 +463,8 @@ var accountResults = map[Result]bool{"password_required": true, "account_name_in
 	"account_key_weak": true, "account_keys_changed": true, "account_keys_full": true, "account_key_unknown": true, "account_ssh_unsupported": true,
 	"account_failed":    true,
 	"ssh_not_installed": true, "ssh_config_invalid": true, "ssh_config_overridden": true, "ssh_no_key": true,
-	"network_unsupported": true, "network_interface_unknown": true, "network_address_unusable": true, "network_dns_overridden": true, "network_failed": true, "network_change_pending": true, "network_change_expired": true}
+	"network_unsupported": true, "network_interface_unknown": true, "network_address_unusable": true, "network_dns_overridden": true, "network_failed": true, "network_change_pending": true, "network_change_expired": true,
+	"network_config_foreign": true, "network_dns_needed": true, "network_no_wifi": true, "network_no_cable": true, "network_wifi_exists": true, "network_wifi_full": true, "network_wifi_unknown": true, "network_wifi_active": true}
 
 // AccountResult maps the code an operation on the user ended with to a result.
 func AccountResult(code string) Result {
@@ -630,6 +637,7 @@ var (
 		AccountUserLinked: true, AccountUserCreated: true, AccountUserUnlinked: true, SSHKeyAdded: true, SSHKeyRemoved: true, AccountUserFailed: true,
 		SSHInstallStarted: true, SSHEnabled: true, SSHDisabled: true, SSHPasswordOn: true, SSHPasswordOff: true, SSHFailed: true,
 		NetworkDNSChanged: true, NetworkConfirmed: true, NetworkReverted: true, NetworkFailed: true,
+		NetworkIPv4Changed: true, NetworkCableOnlyOn: true, NetworkCableOnlyOff: true, NetworkWifiAdded: true, NetworkWifiRemoved: true,
 		BackupCreated: true, BackupFailed: true,
 		BackupRestored: true, BackupRestoreFailed: true, BoardListInstalled: true, JournalRead: true}
 	aggregated = map[Action]bool{LoginFailed: true, MFAFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, OSFailed: true, ShareFailed: true, AccountUserFailed: true, SSHFailed: true, NetworkFailed: true, BackupFailed: true, BackupRestoreFailed: true, JournalRead: true}

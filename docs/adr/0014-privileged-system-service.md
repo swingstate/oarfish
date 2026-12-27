@@ -1641,7 +1641,7 @@ ssh-install
 
 ### Amendment: the network settings (ADR 0028 W3, NET2)
 
-**network** changes the DNS servers of one interface. NetworkManager or networkd is asked over the bus, so the class has no capability; it writes its result and the drop-ins of networkd. **network-revert** is the same vector with a timer: the broker sets it before anything is applied, and it takes the change back after 180 seconds unless the change was confirmed. It depends on neither the broker, the service nor the browser.
+**network** changes the DNS servers or the IPv4 address of one interface, starts and ends "Wi-Fi off with cable", and adds or removes a further Wi-Fi network (`/etc/netplan` or the connections of NetworkManager). **network-radio** is the same program, repeated every 15 seconds by a timer while "Wi-Fi off with cable" is chosen. NetworkManager or networkd is asked over the bus, so the class has no capability; it writes its result and the drop-ins of networkd. **network-revert** is the same vector with a timer: the broker sets it before anything is applied, and it takes the change back after 180 seconds unless the change was confirmed. It depends on neither the broker, the service nor the browser.
 
 ```worker-argv network
 --unit=oarfish-op-network.service
@@ -1679,6 +1679,8 @@ ssh-install
 --property=ReadWritePaths=/var/lib/oarfish-broker/results
 --property=ReadWritePaths=-/run/systemd/network
 --property=ReadWritePaths=-/etc/systemd/network
+--property=ReadWritePaths=-/etc/netplan
+--property=ReadWritePaths=-/etc/NetworkManager/system-connections
 --property=TasksMax=16
 --property=MemoryMax=64M
 --property=RuntimeMaxSec=60
@@ -1725,10 +1727,61 @@ network
 --property=ReadWritePaths=/var/lib/oarfish-broker/results
 --property=ReadWritePaths=-/run/systemd/network
 --property=ReadWritePaths=-/etc/systemd/network
+--property=ReadWritePaths=-/etc/netplan
+--property=ReadWritePaths=-/etc/NetworkManager/system-connections
 --property=TasksMax=16
 --property=MemoryMax=64M
 --property=RuntimeMaxSec=60
 --
 /opt/oarfish/components/active/oarfish-worker
 network-revert
+```
+
+```worker-argv network-radio
+--unit=oarfish-op-network-radio.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--on-active=15
+--on-unit-active=15
+--timer-property=AccuracySec=1s
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=yes
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX AF_NETLINK
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ReadWritePaths=-/run/systemd/network
+--property=ReadWritePaths=-/etc/systemd/network
+--property=ReadWritePaths=-/etc/netplan
+--property=ReadWritePaths=-/etc/NetworkManager/system-connections
+--property=TasksMax=16
+--property=MemoryMax=64M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+network-radio
 ```

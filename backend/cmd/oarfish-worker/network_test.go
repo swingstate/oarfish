@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net/netip"
 	"os"
 	"slices"
 	"strings"
@@ -18,12 +19,14 @@ type netRig struct {
 	dns        string
 	calls      []string
 	overridden bool
+	cable      []netip.Prefix
 }
 
 func newNetRig(t *testing.T, backend string) *netRig {
 	t.Helper()
 	r := &netRig{t: t, backendIs: backend, dns: "192.168.0.1"}
 	r.root = t.TempDir()
+	r.addrs = func(string) []netip.Prefix { return r.cable }
 	if err := os.MkdirAll(r.path("/sys/class/net/eth0/device"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -49,8 +52,12 @@ func newNetRig(t *testing.T, backend string) *netRig {
 			return say(r.dns)
 		case path == nmcliTool && strings.HasPrefix(line, "device modify"):
 			if !r.overridden {
-				r.dns = strings.ReplaceAll(args[4], ",", " | ")
+				r.dns = strings.ReplaceAll(args[slices.Index(args, "ipv4.dns")+1], ",", " | ")
 			}
+		case path == netplanTool && line == "get":
+			return say("network: {}")
+		case path == netplanTool:
+			return say("null")
 		case path == networkctlTool && slices.Contains(args, "status"):
 			return say("● 2: eth0\n      Network File: /run/systemd/network/10-netplan-eth0.network")
 		case path == resolvectlTool:

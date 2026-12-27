@@ -11,8 +11,9 @@ import (
 	"time"
 )
 
-// Network settings with a way back (ADR 0028 W2, W3): the DNS servers of one
-// interface. Two adapters, picked from what runs on the hardware:
+// Network settings (ADR 0028 W2, W3, W5): DNS servers and the IPv4 address of
+// one interface and "Wi-Fi off with cable", each with a way back, and further
+// Wi-Fi networks. Two adapters, picked from what runs on the hardware:
 //
 //	networkmanager  a change of the running connection that is not saved
 //	                ("nmcli device modify"); confirmed, it is written to the
@@ -27,11 +28,20 @@ import (
 const (
 	classNetwork       = "network"
 	classNetworkRevert = "network-revert"
+	classNetworkRadio  = "network-radio" // the repeated timer of W5
 
 	opNetworkState   = "network.state"
 	opNetworkDNSSet  = "network.dns_set"
 	opNetworkConfirm = "network.confirm"
 	opNetworkRevert  = "network.revert"
+	opNetworkIPv4Set = "network.ipv4_set"
+	opNetworkCable   = "network.cable_only_set"
+	opNetworkWifiAdd = "network.wifi_add"
+	opNetworkForget  = "network.wifi_forget"
+
+	kindDNS   = "dns"
+	kindIPv4  = "ipv4"
+	kindCable = "cable"
 
 	nmcliTool      = "/usr/bin/nmcli"
 	networkctlTool = "/usr/bin/networkctl"
@@ -57,27 +67,46 @@ const (
 
 var interfaceForm = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_.-]{0,14}$`)
 
-// networkRequest is the member network of a request. Servers empty: automatic.
+// networkRequest is the member network of a request. Servers empty: automatic;
+// Address empty: by DHCP. Kind says what confirm and revert are about.
 type networkRequest struct {
+	Kind      string   `json:"kind,omitempty"`
 	Interface string   `json:"interface,omitempty"`
 	Servers   []string `json:"servers,omitempty"`
+	Address   string   `json:"address,omitempty"` // a.b.c.d/n
+	Router    string   `json:"router,omitempty"`
+	On        bool     `json:"on,omitempty"`
+	ID        string   `json:"id,omitempty"`   // of a Wi-Fi network added here
+	Name      string   `json:"name,omitempty"` // of a Wi-Fi network
+	Password  string   `json:"password,omitempty"`
 }
 
 // networkState is the member network of a result of network.state.
 type networkState struct {
-	Backend string        `json:"backend"` // "" where neither or both run
-	Links   []networkLink `json:"links"`
+	Backend    string        `json:"backend"` // "" where neither or both run
+	Links      []networkLink `json:"links"`
+	Wifi       []savedWifi   `json:"wifi"`
+	HasWifi    bool          `json:"has_wifi"`
+	CableReady bool          `json:"cable_ready"`
 }
 
 type networkLink struct {
-	Name string   `json:"name"`
-	Wifi bool     `json:"wifi"`
-	Own  bool     `json:"own"` // servers that were chosen, not the network's
-	DNS  []string `json:"dns"`
+	Name    string   `json:"name"`
+	Wifi    bool     `json:"wifi"`
+	Own     bool     `json:"own"` // servers that were chosen, not the network's
+	DNS     []string `json:"dns"`
+	Address string   `json:"address,omitempty"`
+	Router  string   `json:"router,omitempty"`
+	Fixed   bool     `json:"fixed,omitempty"`  // the address was chosen
+	Locked  bool     `json:"locked,omitempty"` // fixed by something else
 }
 
 func isNetworkOp(op string) bool {
-	return op == opNetworkState || op == opNetworkDNSSet || op == opNetworkConfirm || op == opNetworkRevert
+	switch op {
+	case opNetworkState, opNetworkDNSSet, opNetworkConfirm, opNetworkRevert, opNetworkIPv4Set, opNetworkCable, opNetworkWifiAdd, opNetworkForget:
+		return true
+	}
+	return false
 }
 
 // usableServer: an address a resolver can have, in its usual writing.
@@ -87,18 +116,29 @@ func usableServer(s string) bool {
 }
 
 func (q *networkRequest) valid(op string) bool {
-	if op == opNetworkState {
-		return q.Interface == "" && q.Servers == nil
-	}
-	if !interfaceForm.MatchString(q.Interface) || len(q.Servers) > maxDNSServers {
-		return false
-	}
+	link := interfaceForm.MatchString(q.Interface)
+	servers := len(q.Servers) <= maxDNSServers
 	for i, s := range q.Servers {
-		if !usableServer(s) || slices.Contains(q.Servers[:i], s) {
-			return false
-		}
+		servers = servers && usableServer(s) && !slices.Contains(q.Servers[:i], s)
 	}
-	return true
+	switch op {
+	case opNetworkState, opNetworkCable:
+		return q.Interface == "" && q.Servers == nil
+	case opNetworkDNSSet:
+		return link && servers
+	case opNetworkIPv4Set:
+		return link && servers && (q.Address == "" && q.Router == "" && len(q.Servers) == 0 || usableAddress(q.Address, q.Router) && len(q.Servers) > 0)
+	case opNetworkWifiAdd:
+		return wifiIDForm.MatchString(q.ID) && usableWifiName(q.Name) && usableWifiPassword(q.Password)
+	case opNetworkForget:
+		return wifiIDForm.MatchString(q.ID)
+	case opNetworkConfirm, opNetworkRevert:
+		if q.Kind == kindCable {
+			return true
+		}
+		return link && servers && (q.Kind == kindDNS || q.Kind == kindIPv4 && (q.Address == "" || usableAddress(q.Address, q.Router)))
+	}
+	return false
 }
 
 // networkHost is the system as the class sees it. Only tests replace it.
@@ -106,9 +146,10 @@ type networkHost struct {
 	root  string // "" in production
 	run   func(ctx context.Context, path string, args []string) ([]byte, int, error)
 	pause time.Duration
+	addrs func(name string) []netip.Prefix
 }
 
-var networkSystem = networkHost{run: runStdout, pause: time.Second}
+var networkSystem = networkHost{run: runStdout, pause: time.Second, addrs: interfaceAddrs}
 
 func (h networkHost) path(p string) string { return filepath.Join("/", h.root, p) }
 
@@ -213,14 +254,19 @@ func (h networkHost) networkFile(ctx context.Context, name string) (string, bool
 }
 
 func (h networkHost) state(ctx context.Context) networkState {
-	s := networkState{Backend: h.backend(ctx), Links: []networkLink{}}
+	s := networkState{Backend: h.backend(ctx), Links: []networkLink{}, Wifi: []savedWifi{}}
 	if s.Backend == "" {
 		return s
 	}
+	s.Wifi = h.savedWifi(s.Backend)
+	s.CableReady = h.cableReady()
 	for _, name := range h.physical() {
-		l := networkLink{Name: name}
-		_, err := os.Stat(h.path("/sys/class/net/" + name + "/wireless"))
-		l.Wifi = err == nil
+		l := networkLink{Name: name, Wifi: h.wireless(name)}
+		s.HasWifi = s.HasWifi || l.Wifi
+		if p, ok := h.address(name); ok {
+			l.Address = p.String()
+		}
+		l.Router = h.router(name)
 		if s.Backend == backendNM {
 			c, ok := h.connection(ctx, name)
 			if !ok {
@@ -229,13 +275,16 @@ func (h networkHost) state(ctx context.Context) networkState {
 			four, _ := h.out(ctx, nmcliTool, "-g", "ipv4.ignore-auto-dns", "connection", "show", c.uuid)
 			six, _ := h.out(ctx, nmcliTool, "-g", "ipv6.ignore-auto-dns", "connection", "show", c.uuid)
 			l.Own = four == "yes" || six == "yes"
+			method, _ := h.out(ctx, nmcliTool, "-g", "ipv4.method", "connection", "show", c.uuid)
+			l.Fixed = method == "manual"
 		} else {
 			file, ok := h.networkFile(ctx, name)
 			if !ok {
 				continue
 			}
-			_, err := os.Stat(h.path(filepath.Join(networkdEtc, file+".d", keptDropIn)))
-			l.Own = err == nil
+			l.Own = h.there(filepath.Join(networkdEtc, file+".d", keptDropIn))
+			l.Fixed = h.there(filepath.Join(networkdEtc, file+".d", keptAddress))
+			l.Locked = !l.Fixed && h.staticElsewhere(ctx, name)
 		}
 		l.DNS = h.dnsNow(ctx, s.Backend, name)
 		s.Links = append(s.Links, l)
@@ -318,9 +367,9 @@ func (h networkHost) trial(ctx context.Context, q networkRequest) string {
 		if !ok {
 			return refusalNetworkInterface
 		}
-		settings, ok := nmSettings(c, q.Servers)
-		if !ok {
-			return refusalNetworkAddress
+		settings, refusal := h.settingsFor(ctx, c, q)
+		if refusal != refusalNone {
+			return refusal
 		}
 		if !h.ok(ctx, nmcliTool, append([]string{"device", "modify", q.Interface}, settings...)...) {
 			return refusalNetworkFailed
@@ -330,7 +379,19 @@ func (h networkHost) trial(ctx context.Context, q networkRequest) string {
 		if !ok {
 			return refusalNetworkInterface
 		}
-		if !h.writeNetworkd(networkdRun, file, trialDropIn, dropInFor(q.Servers)) || !h.reconfigure(ctx, q.Interface) {
+		content := dropInFor(q.Servers)
+		if q.Kind == kindIPv4 {
+			if h.staticElsewhere(ctx, q.Interface) && !h.there(filepath.Join(networkdEtc, file+".d", keptAddress)) {
+				return refusalNetworkForeign
+			}
+			if q.Address == "" {
+				return refusalNone // by DHCP again: nothing to try out below /run
+			}
+			content = append(h.addressDropIn(ctx, q), content...)
+		} else if len(q.Servers) == 0 && h.there(filepath.Join(networkdEtc, file+".d", keptAddress)) {
+			return refusalNetworkDNSNeeded
+		}
+		if !h.writeNetworkd(networkdRun, file, trialDropIn, content) || !h.reconfigure(ctx, q.Interface) {
 			return refusalNetworkFailed
 		}
 	}
@@ -385,9 +446,9 @@ func (h networkHost) confirm(ctx context.Context, q networkRequest) string {
 		if !ok {
 			return refusalNetworkInterface
 		}
-		settings, ok := nmSettings(c, q.Servers)
-		if !ok {
-			return refusalNetworkAddress
+		settings, refusal := h.settingsFor(ctx, c, q)
+		if refusal != refusalNone {
+			return refusal
 		}
 		if !h.ok(ctx, nmcliTool, append([]string{"connection", "modify", c.uuid}, settings...)...) {
 			return refusalNetworkFailed
@@ -397,15 +458,27 @@ func (h networkHost) confirm(ctx context.Context, q networkRequest) string {
 		if !ok {
 			return refusalNetworkInterface
 		}
-		kept := h.path(filepath.Join(networkdEtc, file+".d", keptDropIn))
+		dir := filepath.Join(networkdEtc, file+".d")
+		if q.Kind == kindIPv4 {
+			if q.Address == "" {
+				// The address and the servers that came with it go.
+				if !h.remove(filepath.Join(dir, keptAddress)) || !h.remove(filepath.Join(dir, keptDropIn)) || !h.reconfigure(ctx, q.Interface) {
+					return refusalNetworkFailed
+				}
+				return refusalNone
+			}
+			if !h.writeNetworkd(networkdEtc, file, keptAddress, h.addressDropIn(ctx, q)) {
+				return refusalNetworkFailed
+			}
+		}
 		if len(q.Servers) == 0 {
-			if err := os.Remove(kept); err != nil && !os.IsNotExist(err) {
+			if !h.remove(filepath.Join(dir, keptDropIn)) {
 				return refusalNetworkFailed
 			}
 		} else if !h.writeNetworkd(networkdEtc, file, keptDropIn, dropInFor(q.Servers)) {
 			return refusalNetworkFailed
 		}
-		if os.Remove(h.path(filepath.Join(networkdRun, file+".d", trialDropIn))) != nil || !h.reconfigure(ctx, q.Interface) {
+		if !h.remove(filepath.Join(networkdRun, file+".d", trialDropIn)) || !h.reconfigure(ctx, q.Interface) {
 			return refusalNetworkFailed
 		}
 	default:
@@ -414,21 +487,48 @@ func (h networkHost) confirm(ctx context.Context, q networkRequest) string {
 	return refusalNone
 }
 
+func (h networkHost) there(p string) bool {
+	_, err := os.Stat(h.path(p))
+	return err == nil
+}
+
+// remove is true when the file is gone.
+func (h networkHost) remove(p string) bool {
+	err := os.Remove(h.path(p))
+	return err == nil || os.IsNotExist(err)
+}
+
 // change carries the operations of the two classes. A change that fails on the
 // way is taken back at once.
 func (h networkHost) change(op string, q networkRequest) string {
 	ctx, cancel := context.WithTimeout(context.Background(), networkTimeout)
 	defer cancel()
 	switch op {
-	case opNetworkDNSSet:
+	case opNetworkDNSSet, opNetworkIPv4Set:
+		q.Kind = kindDNS
+		if op == opNetworkIPv4Set {
+			q.Kind = kindIPv4
+		}
 		refusal := h.trial(ctx, q)
-		if refusal != refusalNone && refusal != refusalNetworkUnsupported && refusal != refusalNetworkInterface {
+		if refusal == refusalNetworkOverridden || refusal == refusalNetworkFailed {
 			h.revert(ctx, q)
 		}
 		return refusal
+	case opNetworkCable:
+		return h.cableSet(ctx, q.On)
+	case opNetworkWifiAdd:
+		return h.wifiAdd(ctx, q)
+	case opNetworkForget:
+		return h.wifiForget(ctx, q.ID)
 	case opNetworkConfirm:
+		if q.Kind == kindCable {
+			return refusalNone // the broker keeps the choice
+		}
 		return h.confirm(ctx, q)
 	case opNetworkRevert:
+		if q.Kind == kindCable {
+			return h.cableSet(ctx, false)
+		}
 		return h.revert(ctx, q)
 	}
 	return refusalNetworkFailed

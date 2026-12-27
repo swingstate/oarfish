@@ -62,6 +62,7 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		"ssh_install_started", "ssh_enabled", "ssh_disabled", "ssh_password_on", "ssh_password_off", "ssh_failed",
 		// ADR 0028 W3, NET2
 		"network_dns_changed", "network_confirmed", "network_reverted", "network_failed",
+		"network_ipv4_changed", "network_cable_only_on", "network_cable_only_off", "network_wifi_added", "network_wifi_removed",
 		// the account page
 		"profile_changed", "session_ended",
 		// ADR 0022, backup

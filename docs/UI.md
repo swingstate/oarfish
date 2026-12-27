@@ -293,7 +293,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `TextEditor` | Editing a text file of at most 1 MiB in a plain text field; saving names the size and time of the opened file and keeps line endings. Closing with changes is asked a second time. | `root`, `path`, `name`, `size`, `mtime`, `onclose` | See [Files page](#files-page-adr-0017-f2-f3-and-a4). |
 | `UserChoice` | The choice of a user of the hardware (ORB-ONB-007, ADR 0021): one that exists or a new one, on the first start and on the page Konto. The names are read after a click, in the administration mode. After a choice the own folder becomes the start folder, unless one was chosen before | `onlinked` | See [First start](#access-states-gate-g51) |
 | `HardwareUserCard` | Konto: the linked user with "Verknüpfung lösen" (with a second question) and the own folder with "Ordner öffnen", or `UserChoice`; below them the start folder of the file manager (the page's row, only while Files is on). Not shown while the root side lacks the operations; the start folder then has a card of its own | `wide`, `children` | ADR 0021, section 6 |
-| `DnsCard` | Netzwerk, Einstellungen: DNS servers per interface, on trial for 3 minutes (ORB-NET-006, -007). | none | See [DNS servers](#dns-servers-adr-0028-w3). |
+| `NetworkConfig` | Netzwerk, Einstellungen: address and DNS per interface, further Wi-Fi networks, "Wi-Fi off with cable" (ORB-NET-006 to -009). | none | See [Network settings](#network-settings-adr-0028-w3-w5). |
 | `SshSettings` | Netzwerk, Einstellungen: the two SSH cards side by side; without a linked user the keys card says so and links to Konto. | none | See [SSH access](#ssh-access-adr-0028-w7). |
 | `SshAccessCard` | Netzwerk: SSH on and off, sign-in with a password, installation of the server (ORB-NET-010, -011). | `onchange` | Closed, installing, off, on, not installed. Every change asks in a dialog |
 | `SshKeysCard` | Netzwerk: the SSH keys of the linked user (ORB-AUTH-006), read in the administration mode. Remove asks a second time, with a warning for the last key when password sign-in is off. The dialog takes a pasted key or a `.pub` file, refuses a private key before anything is sent, shows name and fingerprint, and asks for the password with a warning when the user can become root | `user` | ADR 0021, sections 4 and 5 |
@@ -618,14 +618,16 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 
 **Status.** Tested in jsdom (`components/NetworkAccess.test.ts`); not checked in a browser or on a device since the move.
 
-#### DNS servers (ADR 0028 W3)
+#### Network settings (ADR 0028 W3, W5)
 
-`components/DnsCard.svelte`, one card below the cards of the network settings and above SSH. One row per physical interface: kind, name, the servers in use, where they come from, and "Ändern". `GET /api/v1/network/config` reads it without the administration mode.
+`components/NetworkConfig.svelte`, below the cards of the network settings and above SSH. Two cards side by side: "Adresse und DNS" (one block per physical interface) and "WLAN" ("WLAN aus, wenn ein Kabel steckt" and the further networks). `GET /api/v1/network/config` reads them without the administration mode.
 
-- **Change.** A dialog: the servers of the network, or up to three own addresses. It says that the change holds for 3 minutes at first.
-- **Trial.** The card counts down with "Behalten" and "Zurücknehmen"; no other change is offered. The hardware takes the change back by itself; the page only shows the time and says afterwards that it was taken back.
+- **Address.** Automatic, or a private IPv4 address with prefix, router and DNS servers. The dialog names the address of the page afterwards. An address fixed by the system itself is shown and not offered for change.
+- **DNS.** The servers of the network, or up to three own addresses.
+- **Trial.** A change of address, DNS or "Wi-Fi off with cable" holds for 3 minutes. A line above the cards counts down with "Behalten" and "Zurücknehmen"; no other change is offered meanwhile. The hardware takes the change back by itself.
+- **Wi-Fi.** Adding asks for name and password; the active connection stays. Under networkd the new network counts from the next restart. Only networks added here are listed and removed.
 
-**Status.** Tested in jsdom (`components/DnsCard.test.ts`); not checked on a device. Not released before that.
+**Status.** Tested in jsdom (`components/NetworkConfig.test.ts`); not checked on a device.
 
 #### SSH access (ADR 0028 W7)
 
@@ -1887,7 +1889,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `dnsKeep` | Behalten | Keep |
 | `dnsRevert` | Zurücknehmen | Take back |
 | `dnsExpired` | Die Änderung wurde nicht bestätigt und deshalb zurückgenommen. | The change was not confirmed and has been taken back. |
-| `dnsBadAddress` | Geben Sie bis zu drei verschiedene IP-Adressen ein. | Enter up to three different IP addresses. |
 | `dnsErr.admin_required` | Schalten Sie den Admin-Modus ein. | Switch on the administration mode. |
 | `dnsErr.busy` | Es läuft schon eine Änderung. Versuchen Sie es gleich noch einmal. | A change is already running. Try again in a moment. |
 | `dnsErr.already_in_state` | Es wartet keine Änderung. | No change is waiting. |
@@ -1902,6 +1903,55 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `accAct.network_confirmed` | Netzwerk-Änderung behalten | Network change kept |
 | `accAct.network_reverted` | Netzwerk-Änderung zurückgenommen | Network change taken back |
 | `accAct.network_failed` | Netzwerk ändern fehlgeschlagen | Changing the network failed |
+| `ipTitle` | Adresse und DNS | Address and DNS |
+| `ipAddress` | IP-Adresse | IP address |
+| `ipFixed` | Fest eingestellt | Fixed |
+| `ipLocked` | Fest durch das System | Fixed by the system |
+| `ipChangeFor` | IP-Adresse von {name} ändern | Change the IP address of {name} |
+| `ipDialogTitle` | IP-Adresse von {name} | IP address of {name} |
+| `ipUseAutomatic` | Automatisch vom Netzwerk beziehen | Get it from the network |
+| `ipUseFixed` | Feste Adresse verwenden | Use a fixed address |
+| `ipPrefix` | Präfix (meist 24) | Prefix (usually 24) |
+| `ipRouter` | Router | Router |
+| `ipNewPage` | Danach erreichen Sie diese Seite unter {address}. Melden Sie sich dort an und wählen Sie „Behalten“. | Afterwards this page is at {address}. Sign in there and choose “Keep”. |
+| `ipBackToAutomatic` | Die Adresse kann sich dadurch ändern. Suchen Sie die Hardware dann unter ihrem Namen. | The address may change. Look for the hardware under its name then. |
+| `ipPending` | Die neue Adresse von {name} gilt auf Probe. Noch {time} Minuten. | The new address of {name} is on trial. {time} minutes left. |
+| `wfUnavailable` | WLAN lässt sich hier gerade nicht verwalten. | Wi-Fi cannot be managed here right now. |
+| `wfNone` | Diese Hardware hat kein WLAN. | This hardware has no Wi-Fi. |
+| `wfCable` | WLAN aus, wenn ein Kabel steckt | Wi-Fi off while a cable is connected |
+| `wfNeedsCable` | Zum Einschalten muss ein Kabel mit Netzwerk stecken. | To switch this on, a cable with a network must be connected. |
+| `wfFurther` | Weitere Netze | Further networks |
+| `wfEmpty` | Noch keine hinterlegt. | None saved yet. |
+| `wfAddTitle` | WLAN hinzufügen | Add a Wi-Fi network |
+| `wfAdd` | Hinzufügen | Add |
+| `wfName` | Name des Netzes | Network name |
+| `wfPassword` | WLAN-Passwort | Wi-Fi password |
+| `wfPasswordHint` | 8 bis 63 Zeichen. | 8 to 63 characters. |
+| `wfKeepsActive` | Die aktive Verbindung bleibt, wie sie ist. Das neue Netz wird genutzt, wenn sie nicht erreichbar ist. | The active connection stays as it is. The new network is used when it cannot be reached. |
+| `wfAfterRestart` | Die aktive Verbindung bleibt, wie sie ist. Das neue Netz gilt ab dem nächsten Neustart. | The active connection stays as it is. The new network counts from the next restart. |
+| `wfForget` | Entfernen | Remove |
+| `wfForgetFor` | WLAN {name} entfernen | Remove the Wi-Fi network {name} |
+| `wfForgetTitle` | WLAN {name} entfernen | Remove {name} |
+| `wfForgetText` | Die Hardware verbindet sich dann nicht mehr mit diesem Netz. | The hardware no longer connects to this network. |
+| `wfCableOnTitle` | WLAN bei Kabel ausschalten | Switch Wi-Fi off with cable |
+| `wfCableOffTitle` | WLAN immer eingeschaltet lassen | Keep Wi-Fi on |
+| `wfCableOnText` | Solange ein Kabel steckt, ist das WLAN getrennt. Ohne Kabel und nach einem Neustart ist es wieder an. | While a cable is connected, Wi-Fi is disconnected. Without a cable and after a restart it is on again. |
+| `wfCableOffText` | Das WLAN bleibt dann auch mit Kabel verbunden. | Wi-Fi then stays connected with a cable too. |
+| `wfPendingCable` | Das WLAN ist auf Probe getrennt. Noch {time} Minuten. | Wi-Fi is disconnected on trial. {time} minutes left. |
+| `ncBadInput` | Prüfen Sie die Eingaben. | Check what you entered. |
+| `dnsErr.network_config_foreign` | Die Adresse ist durch eine andere Einstellung fest vorgegeben. Oarfish ändert dort nichts. | The address is fixed by another setting. Oarfish changes nothing there. |
+| `dnsErr.network_dns_needed` | Zu einer festen Adresse gehört mindestens ein DNS-Server. | A fixed address needs at least one DNS server. |
+| `dnsErr.network_no_wifi` | Diese Hardware hat kein WLAN. | This hardware has no Wi-Fi. |
+| `dnsErr.network_no_cable` | Es steckt kein Kabel mit Netzwerk. | No cable with a network is connected. |
+| `dnsErr.network_wifi_exists` | Dieses Netz ist schon hinterlegt. | This network is saved already. |
+| `dnsErr.network_wifi_full` | Es sind schon acht Netze hinterlegt. | Eight networks are saved already. |
+| `dnsErr.network_wifi_unknown` | Dieses Netz ist nicht mehr hinterlegt. | This network is no longer saved. |
+| `dnsErr.network_wifi_active` | Über dieses Netz ist die Hardware gerade verbunden. | The hardware is connected through this network right now. |
+| `accAct.network_ipv4_changed` | IP-Adresse geändert | IP address changed |
+| `accAct.network_cable_only_on` | WLAN bei Kabel aus eingeschaltet | Wi-Fi off with cable switched on |
+| `accAct.network_cable_only_off` | WLAN bei Kabel aus ausgeschaltet | Wi-Fi off with cable switched off |
+| `accAct.network_wifi_added` | WLAN hinzugefügt | Wi-Fi network added |
+| `accAct.network_wifi_removed` | WLAN entfernt | Wi-Fi network removed |
 | `sshTitle` | SSH-Zugang | SSH access |
 | `sshIntro` | Mit SSH melden Sie sich von einem Computer aus an der Kommandozeile an. | With SSH you sign in to the command line from a computer. |
 | `sshShow` | Anzeigen | Show |

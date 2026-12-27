@@ -156,7 +156,7 @@ Closed set of the broker (`protocol.go`, `TestCodesMatchTheDocument`), 90 codes:
 - Network shares (ADR 0020): `share_host_not_allowed`, `share_unreachable`, `share_mount_failed`, `share_tool_missing`, `share_unknown`, `share_failed`
 - The user of the hardware (ADR 0021): `account_name_invalid`, `account_name_taken`, `account_user_unknown`, `account_linked`, `account_not_linked`, `account_create_failed`, `account_home_unsafe`, `account_key_invalid`, `account_key_weak`, `account_keys_changed`, `account_keys_full`, `account_key_unknown`, `account_ssh_unsupported`, `account_failed`, `password_required`
 - SSH access (ADR 0028 W7): `ssh_not_installed`, `ssh_config_invalid`, `ssh_config_overridden`, `ssh_no_key`, `ssh_failed`
-- Network settings (ADR 0028 W3): `network_unsupported`, `network_interface_unknown`, `network_address_unusable`, `network_dns_overridden`, `network_failed`, `network_change_pending`, `network_change_expired`
+- Network settings (ADR 0028 W3): `network_unsupported`, `network_interface_unknown`, `network_address_unusable`, `network_dns_overridden`, `network_failed`, `network_change_pending`, `network_change_expired`, `network_config_foreign`, `network_dns_needed`, `network_no_wifi`, `network_no_cable`, `network_wifi_exists`, `network_wifi_full`, `network_wifi_unknown`, `network_wifi_active`
 - The app list (ADR 0023): `app_list_missing`, `app_list_invalid`, `app_list_signature`, `app_list_old`, `app_list_conflict`
 - Other: `internal`
 

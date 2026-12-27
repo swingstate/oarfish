@@ -100,10 +100,10 @@ Design: [ADR 0028](adr/0028-network-settings.md) (proposed). Nothing is built; w
 | NET0 | Device spike on both boards: what writes the network settings, and whether an unconfirmed change is gone after a rollback and after pulling the power | not started |
 | NET1 | Hardware name, access in the home network and tailnet access move to the page Netzwerk (interface only) | not started |
 | SSH1 | SSH access on the page Netzwerk: on and off, password sign-in, the SSH keys | built, needs the signed component set; not tested on hardware |
-| NET2 | The rollback frame and DNS servers | built, not merged; after beta.1, needs the test on both boards |
-| NET3 | A further Wi-Fi network | not started |
-| NET4 | Fixed IPv4 address | not started |
-| NET5 | Wi-Fi off while the cable is connected | not started |
+| NET2 | The rollback frame and DNS servers | built, not merged, not tested on hardware |
+| NET3 | A further Wi-Fi network | built, not merged, not tested on hardware |
+| NET4 | Fixed IPv4 address | built, not merged, not tested on hardware |
+| NET5 | Wi-Fi off while the cable is connected | built, not merged, not tested on hardware |
 
 ## Specification items without a step
 

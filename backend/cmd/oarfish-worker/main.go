@@ -81,7 +81,7 @@ var members = []string{"v", "op", "class", "correlation_id", "action", "prefligh
 	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account", "group", "journal", "lines", "ssh", "network"}
 
 var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy, classContainersSizes, classContainersOwn,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys, classBackup, classJournal, classAppsList, classOS, classSSH, classSSHInstall, classNetwork, classNetworkRevert}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys, classBackup, classJournal, classAppsList, classOS, classSSH, classSSHInstall, classNetwork, classNetworkRevert, classNetworkRadio}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
@@ -105,6 +105,7 @@ var operations = map[string]string{opBackupCreate: classBackup, opJournalRead: c
 	opStorageToolInstall: classStorageTools,
 	opSSHState:           classSSH, opSSHEnable: classSSH, opSSHDisable: classSSH, opSSHPasswordSet: classSSH, opSSHInstall: classSSHInstall,
 	opNetworkState: classNetwork, opNetworkDNSSet: classNetwork, opNetworkConfirm: classNetwork,
+	opNetworkIPv4Set: classNetwork, opNetworkCable: classNetwork, opNetworkWifiAdd: classNetwork, opNetworkForget: classNetwork,
 	opSharesAdd: classShares, opSharesRemove: classShares, opSharesMount: classShares, opSharesUnmount: classShares,
 	opAccountUsers: classAccountKeys, opAccountLink: classAccountKeys, opAccountCreate: classAccounts,
 	opAccountKeys: classAccountKeys, opAccountKeyAdd: classAccountKeys, opAccountKeyRemove: classAccountKeys,
@@ -135,6 +136,13 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	if !slices.Contains(classes, class) {
 		fmt.Fprintln(stderr, "oarfish-worker: unknown class")
 		return exitUnknownClass
+	}
+	// The repeated timer of "Wi-Fi off with cable" runs without a request.
+	if class == classNetworkRadio {
+		if networkSystem.cableSync() == refusalNetworkFailed {
+			return exitNoResult
+		}
+		return exitOK
 	}
 	req, err := findRequest(filepath.Join(dir, requestsIn), filepath.Join(dir, resultsOut), class)
 	if err != nil {
@@ -258,7 +266,7 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		defer cancel()
 		state := networkSystem.state(ctx)
 		res.Refusal, res.Network = &none, &state
-	case opNetworkDNSSet, opNetworkConfirm, opNetworkRevert:
+	case opNetworkDNSSet, opNetworkConfirm, opNetworkRevert, opNetworkIPv4Set, opNetworkCable, opNetworkWifiAdd, opNetworkForget:
 		refusal := networkSystem.change(req.Op, *req.Network)
 		res.Refusal = &refusal
 	case opSSHState, opSSHEnable, opSSHDisable, opSSHPasswordSet:

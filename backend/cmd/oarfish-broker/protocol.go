@@ -222,6 +222,10 @@ var opKeys = map[string][]string{
 	opNetworkDNSSet:  {"v", "op", "correlation_id", "grant", "interface", "servers"},
 	opNetworkConfirm: {"v", "op", "correlation_id", "grant"},
 	opNetworkRevert:  {"v", "op", "correlation_id", "grant"},
+	opNetworkIPv4Set: {"v", "op", "correlation_id", "grant", "interface", "address", "router", "servers"},
+	opNetworkCable:   {"v", "op", "correlation_id", "grant", "network_state"},
+	opNetworkWifiAdd: {"v", "op", "correlation_id", "grant", "wifi_name", "wifi_password"},
+	opNetworkForget:  {"v", "op", "correlation_id", "grant", "wifi_id"},
 }
 
 // optionalPlugin are the operations that may carry the member plugin besides
@@ -373,6 +377,13 @@ type request struct {
 	// network.dns_set; no servers: those of the network.
 	Interface string
 	Servers   []string
+	// network.ipv4_set (both empty: by DHCP), .cable_only_set and the Wi-Fi ops.
+	Address      string
+	Router       string
+	NetworkState string
+	WifiName     string
+	WifiPassword string
+	WifiID       string
 	// ssh.install, .password_set: the password sign-in wanted, "on" or "off".
 	SSHPassword string
 	// account.key_add, .key_remove.
@@ -610,6 +621,12 @@ func decodeRequest(line []byte) (request, error) {
 		{"fingerprint", &r.Fingerprint, fingerprintForm.MatchString},
 		{"revision", &r.Revision, revisionForm.MatchString},
 		{"interface", &r.Interface, interfaceForm.MatchString},
+		{"address", &r.Address, func(s string) bool { return s == "" || len(s) <= 18 }},
+		{"router", &r.Router, func(s string) bool { return len(s) <= 15 }},
+		{"network_state", &r.NetworkState, func(s string) bool { return s == "on" || s == "off" }},
+		{"wifi_name", &r.WifiName, usableWifiName},
+		{"wifi_password", &r.WifiPassword, usableWifiPassword},
+		{"wifi_id", &r.WifiID, wifiIDForm.MatchString},
 		{"ssh_password", &r.SSHPassword, func(s string) bool { return s == "on" || s == "off" }}} {
 		if raw, has := m[f.key]; has {
 			var s *string
@@ -691,6 +708,10 @@ func decodeRequest(line []byte) (request, error) {
 			*f.dst = *s
 		}
 	}
+	// network.ipv4_set: by DHCP names nothing, a fixed address everything.
+	if *op == opNetworkIPv4Set && !(r.Address == "" && r.Router == "" && len(r.Servers) == 0 || usableAddress(r.Address, r.Router) && len(r.Servers) > 0) {
+		return request{}, errMalformed
+	}
 	return r, nil
 }
 
@@ -728,7 +749,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 			"names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent", "size", "target", "mode", "recursive", "base_size", "base_mtime",
 			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "image", "deploy",
 			"kind", "host", "share", "user", "key", "fingerprint", "revision", "minutes", "group",
-			"since", "priority", "before", "lines", "ssh_password", "interface", "servers":
+			"since", "priority", "before", "lines", "ssh_password", "interface", "servers", "address", "router", "network_state", "wifi_name", "wifi_password", "wifi_id":
 		default:
 			return nil, errMalformed
 		}
@@ -916,6 +937,14 @@ const (
 	codeNetworkFailed      code = "network_failed"
 	codeNetworkPending     code = "network_change_pending"
 	codeNetworkExpired     code = "network_change_expired" // not confirmed in time
+	codeNetworkForeign     code = "network_config_foreign" // fixed by something else
+	codeNetworkDNSNeeded   code = "network_dns_needed"
+	codeNetworkNoWifi      code = "network_no_wifi"
+	codeNetworkNoCable     code = "network_no_cable"
+	codeWifiExists         code = "network_wifi_exists"
+	codeWifiFull           code = "network_wifi_full"
+	codeWifiUnknown        code = "network_wifi_unknown"
+	codeWifiActive         code = "network_wifi_active"
 )
 
 // allCodes is every code the broker can answer.
@@ -944,6 +973,7 @@ var allCodes = []code{
 	codeAccountKey, codeAccountKeyWeak, codeAccountChanged, codeAccountFull, codeAccountKeyUnknown, codeAccountSSH, codeAccountFailed, codePasswordRequired,
 	codeSSHNotInstalled, codeSSHConfig, codeSSHOverridden, codeSSHNoKey, codeSSHFailed,
 	codeNetworkUnsupported, codeNetworkInterface, codeNetworkAddress, codeNetworkOverridden, codeNetworkFailed, codeNetworkPending, codeNetworkExpired,
+	codeNetworkForeign, codeNetworkDNSNeeded, codeNetworkNoWifi, codeNetworkNoCable, codeWifiExists, codeWifiFull, codeWifiUnknown, codeWifiActive,
 	codeAppListMissing, codeAppListInvalid, codeAppListSignature, codeAppListOld, codeAppListConflict,
 }
 

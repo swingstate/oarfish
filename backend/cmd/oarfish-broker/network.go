@@ -1,34 +1,54 @@
 package main
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"net/netip"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
-// Network settings with a way back (ADR 0028 W2, W3): the DNS servers of one
-// interface.
+// Network settings (ADR 0028 W2, W3, W5): DNS servers and IPv4 address of one
+// interface, "Wi-Fi off with cable" and further Wi-Fi networks.
 //
 //	network.state    what the interfaces use, and whether a change waits
 //	network.dns_set  sets a timer of systemd that takes the change back, then
 //	                 applies the change so that a reboot takes it back too
 //	network.confirm  stops the timer and makes the change permanent
 //	network.revert   stops the timer and takes the change back
+//	network.ipv4_set, .cable_only_set on: as dns_set
+//	network.wifi_add, .wifi_forget, .cable_only_set off: at once
 //
 // The timer does not depend on the broker, the service or the browser. No
 // answer about a change, no record and no journal line carries an address.
 const (
 	classNetwork       = "network"
 	classNetworkRevert = "network-revert"
+	classNetworkRadio  = "network-radio" // the repeated timer of W5
 
 	opNetworkState   = "network.state"
 	opNetworkDNSSet  = "network.dns_set"
 	opNetworkConfirm = "network.confirm"
 	opNetworkRevert  = "network.revert"
+	opNetworkIPv4Set = "network.ipv4_set"
+	opNetworkCable   = "network.cable_only_set"
+	opNetworkWifiAdd = "network.wifi_add"
+	opNetworkForget  = "network.wifi_forget"
+
+	kindDNS   = "dns"
+	kindIPv4  = "ipv4"
+	kindCable = "cable"
+
+	cableFileName  = "network-cable-only" // there: the choice of W5 is made
+	radioTimerUnit = "oarfish-op-network-radio.timer"
+	radioEverySecs = "15"
+	maxSavedWifi   = 8
 
 	networkFileName  = "network.json"
 	networkWindow    = 180 * time.Second
@@ -39,11 +59,13 @@ const (
 	networkTarget    = "worker/network"
 )
 
-var networkRate = map[string]int{opNetworkState: 120, opNetworkDNSSet: 6, opNetworkConfirm: 12, opNetworkRevert: 12}
+var networkRate = map[string]int{opNetworkState: 120, opNetworkDNSSet: 6, opNetworkConfirm: 12, opNetworkRevert: 12,
+	opNetworkIPv4Set: 6, opNetworkCable: 6, opNetworkWifiAdd: 6, opNetworkForget: 6}
 
 func isNetworkSettingsOp(op string) bool { _, ok := networkRate[op]; return ok }
 
-var networkRefusals = []code{codeNetworkUnsupported, codeNetworkInterface, codeNetworkAddress, codeNetworkOverridden, codeNetworkFailed}
+var networkRefusals = []code{codeNetworkUnsupported, codeNetworkInterface, codeNetworkAddress, codeNetworkOverridden, codeNetworkFailed,
+	codeNetworkForeign, codeNetworkDNSNeeded, codeNetworkNoWifi, codeNetworkNoCable, codeWifiExists, codeWifiFull, codeWifiUnknown, codeWifiActive}
 
 var interfaceForm = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_.-]{0,14}$`)
 
@@ -68,55 +90,141 @@ func validServers(list []string) bool {
 
 // networkWork is the member network of the worker's request.
 type networkWork struct {
+	Kind      string   `json:"kind,omitempty"`
 	Interface string   `json:"interface,omitempty"`
 	Servers   []string `json:"servers,omitempty"`
+	Address   string   `json:"address,omitempty"`
+	Router    string   `json:"router,omitempty"`
+	On        bool     `json:"on,omitempty"`
+	ID        string   `json:"id,omitempty"`
+	Name      string   `json:"name,omitempty"`
+	Password  string   `json:"password,omitempty"`
 }
 
 // networkFacts is the member network of a result of network.state.
 type networkFacts struct {
-	Backend string        `json:"backend"`
-	Links   []networkLink `json:"links"`
+	Backend    string        `json:"backend"`
+	Links      []networkLink `json:"links"`
+	Wifi       []savedWifi   `json:"wifi"`
+	HasWifi    bool          `json:"has_wifi"`
+	CableReady bool          `json:"cable_ready"`
 }
 
 type networkLink struct {
-	Name string   `json:"name"`
-	Wifi bool     `json:"wifi"`
-	Own  bool     `json:"own"`
-	DNS  []string `json:"dns"`
+	Name    string   `json:"name"`
+	Wifi    bool     `json:"wifi"`
+	Own     bool     `json:"own"`
+	DNS     []string `json:"dns"`
+	Address string   `json:"address,omitempty"`
+	Router  string   `json:"router,omitempty"`
+	Fixed   bool     `json:"fixed,omitempty"`
+	Locked  bool     `json:"locked,omitempty"`
+}
+
+type savedWifi struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // networkPending is the change that waits for its confirmation.
 type networkPending struct {
-	Interface        string   `json:"interface"`
+	Kind             string   `json:"kind"`
+	Interface        string   `json:"interface,omitempty"`
 	Servers          []string `json:"servers"`
+	Address          string   `json:"address,omitempty"`
 	RemainingSeconds int      `json:"remaining_seconds"`
 }
 
 // networkAnswer is the member network of an answer. Expired: a change was not
 // confirmed in time and has been taken back; told once.
 type networkAnswer struct {
-	Backend string          `json:"backend"`
-	Links   []networkLink   `json:"links"`
-	Pending *networkPending `json:"pending,omitempty"`
-	Expired bool            `json:"expired,omitempty"`
+	Backend    string          `json:"backend"`
+	Links      []networkLink   `json:"links"`
+	Wifi       []savedWifi     `json:"wifi"`
+	HasWifi    bool            `json:"has_wifi"`
+	CableReady bool            `json:"cable_ready"`
+	CableOnly  bool            `json:"cable_only"`
+	Pending    *networkPending `json:"pending,omitempty"`
+	Expired    bool            `json:"expired,omitempty"`
 }
 
 // networkChange is network.json. Armed is the time since boot just after the
 // timer was set, CID the request of the timer's worker.
 type networkChange struct {
 	CID       string   `json:"cid"`
-	Interface string   `json:"interface"`
+	Kind      string   `json:"kind"`
+	Interface string   `json:"interface,omitempty"`
 	Servers   []string `json:"servers,omitempty"`
+	Address   string   `json:"address,omitempty"`
+	Router    string   `json:"router,omitempty"`
 	Armed     int64    `json:"armed_ms"`
 }
 
+func (c *networkChange) work() networkWork {
+	return networkWork{Kind: c.Kind, Interface: c.Interface, Servers: c.Servers, Address: c.Address, Router: c.Router}
+}
+
+func (c *networkChange) valid() bool {
+	link := interfaceForm.MatchString(c.Interface) && validServers(c.Servers)
+	switch c.Kind {
+	case kindCable:
+		return c.Interface == ""
+	case kindDNS:
+		return link
+	case kindIPv4:
+		return link && (c.Address == "" || usableAddress(c.Address, c.Router))
+	}
+	return false
+}
+
+// usableAddress: a private IPv4 address with its prefix and a router in the
+// same network.
+func usableAddress(address, router string) bool {
+	p, err := netip.ParsePrefix(address)
+	r, rerr := netip.ParseAddr(router)
+	if err != nil || rerr != nil || p.String() != address || r.String() != router {
+		return false
+	}
+	a := p.Addr()
+	if !a.Is4() || !r.Is4() || !a.IsPrivate() || p.Bits() < 8 || p.Bits() > 30 || !p.Contains(r) || a == r {
+		return false
+	}
+	all := uint32(1)<<(32-p.Bits()) - 1
+	host := func(x netip.Addr) uint32 {
+		b := x.As4()
+		return binary.BigEndian.Uint32(b[:]) & all
+	}
+	return host(a) != 0 && host(a) != all && host(r) != 0 && host(r) != all
+}
+
+func usableWifiName(s string) bool {
+	return len(s) >= 1 && len(s) <= 32 && utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsPrint(r) })
+}
+
+func usableWifiPassword(s string) bool {
+	return len(s) >= 8 && len(s) <= 63 && !strings.ContainsFunc(s, func(r rune) bool { return r < ' ' || r > '~' })
+}
+
+var wifiIDForm = regexp.MustCompile(`^[0-9a-f]{8}$`)
+
 func decodeNetworkFacts(raw []byte) (*networkFacts, error) {
 	var f networkFacts
-	if !decodeInto(raw, &f) || f.Backend != "" && f.Backend != "networkmanager" && f.Backend != "networkd" || f.Links == nil || len(f.Links) > 8 {
+	if !decodeInto(raw, &f) || f.Backend != "" && f.Backend != "networkmanager" && f.Backend != "networkd" || f.Links == nil || len(f.Links) > 8 || f.Wifi == nil || len(f.Wifi) > maxSavedWifi {
 		return nil, errResult
 	}
 	for _, l := range f.Links {
 		if !interfaceForm.MatchString(l.Name) || l.DNS == nil || len(l.DNS) > 8 || slices.ContainsFunc(l.DNS, func(s string) bool { return !usableServer(s) }) {
+			return nil, errResult
+		}
+		if _, err := netip.ParsePrefix(l.Address); l.Address != "" && err != nil {
+			return nil, errResult
+		}
+		if _, err := netip.ParseAddr(l.Router); l.Router != "" && err != nil {
+			return nil, errResult
+		}
+	}
+	for _, w := range f.Wifi {
+		if !wifiIDForm.MatchString(w.ID) || !usableWifiName(w.Name) {
 			return nil, errResult
 		}
 	}
@@ -126,7 +234,7 @@ func decodeNetworkFacts(raw []byte) (*networkFacts, error) {
 func (b *broker) readChange() *networkChange {
 	data, err := readSmallFile(filepath.Join(b.o.stateDir, networkFileName), 1<<10)
 	var c networkChange
-	if err != nil || !decodeInto(data, &c) || len(c.CID) != cidLength || !isLowerHex(c.CID) || !interfaceForm.MatchString(c.Interface) || !validServers(c.Servers) {
+	if err != nil || !decodeInto(data, &c) || len(c.CID) != cidLength || !isLowerHex(c.CID) || !c.valid() {
 		return nil
 	}
 	return &c
@@ -156,7 +264,7 @@ func (b *broker) takenBack(c *networkChange) bool {
 // takeBack runs the way back now and reports whether it worked.
 func (b *broker) takeBack(c *networkChange) bool {
 	back := request{Op: opNetworkRevert, CorrelationID: newCID()}
-	_, refusal := b.runNetwork(back, back.CorrelationID, networkWork{Interface: c.Interface, Servers: c.Servers})
+	_, refusal := b.runNetwork(back, back.CorrelationID, c.work())
 	if refusal == "" {
 		refusal = codeSuccess
 	}
@@ -240,16 +348,37 @@ func (b *broker) networkOp(c Caller, req request) answer {
 		if refusal != "" {
 			return counted(answer{Code: refusal})
 		}
-		out := &networkAnswer{Backend: res.Backend, Links: res.Links, Expired: expired}
+		out := &networkAnswer{Backend: res.Backend, Links: res.Links, Wifi: res.Wifi, HasWifi: res.HasWifi, CableReady: res.CableReady, CableOnly: b.cableOnly(), Expired: expired}
 		if pending != nil {
-			out.Pending = &networkPending{Interface: pending.Interface, Servers: append([]string{}, pending.Servers...), RemainingSeconds: int((max(b.remaining(pending), 0) + time.Second - 1) / time.Second)}
+			out.Pending = &networkPending{Kind: pending.Kind, Interface: pending.Interface, Servers: append([]string{}, pending.Servers...), Address: pending.Address,
+				RemainingSeconds: int((max(b.remaining(pending), 0) + time.Second - 1) / time.Second)}
+		}
+		// The repeated timer is gone after a restart of the hardware; the
+		// service asks for the state when it starts. Armed already: refused.
+		if out.CableOnly {
+			b.armRadio()
 		}
 		return counted(answer{Code: codeSuccess, Network: out})
-	case opNetworkDNSSet:
+	case opNetworkDNSSet, opNetworkIPv4Set, opNetworkCable, opNetworkWifiAdd, opNetworkForget:
 		if pending != nil {
 			return refuse(codeNetworkPending)
 		}
-		return b.setDNS(req)
+		switch req.Op {
+		case opNetworkDNSSet:
+			return b.trial(req, &networkChange{Kind: kindDNS, Interface: req.Interface, Servers: req.Servers})
+		case opNetworkIPv4Set:
+			return b.trial(req, &networkChange{Kind: kindIPv4, Interface: req.Interface, Servers: req.Servers, Address: req.Address, Router: req.Router})
+		case opNetworkCable:
+			if on := req.NetworkState == "on"; on == b.cableOnly() {
+				return refuse(codeAlreadyInState)
+			} else if on {
+				return b.trial(req, &networkChange{Kind: kindCable})
+			}
+			return b.cableOff(req)
+		case opNetworkWifiAdd:
+			return b.atOnce(req, networkWork{ID: newCID()[:8], Name: req.WifiName, Password: req.WifiPassword})
+		}
+		return b.atOnce(req, networkWork{ID: req.WifiID})
 	}
 	// Confirm and revert.
 	if pending == nil {
@@ -265,8 +394,13 @@ func (b *broker) networkOp(c Caller, req request) answer {
 	if !b.stopRevertTimer() && req.Op == opNetworkConfirm {
 		return refuse(codeNetworkExpired)
 	}
-	work := networkWork{Interface: pending.Interface, Servers: pending.Servers}
-	_, refusal := b.runNetwork(req, req.CorrelationID, work)
+	_, refusal := b.runNetwork(req, req.CorrelationID, pending.work())
+	if refusal == "" && req.Op == opNetworkConfirm && pending.Kind == kindCable {
+		if writeAtomic(b.o.stateDir, cableFileName, []byte("on\n"), true) != nil || !b.armRadio() {
+			b.recordFailed(req, removeFile(b.o.stateDir, cableFileName))
+			refusal = codeInternal
+		}
+	}
 	// What could not be kept is taken back. A way back that failed stays
 	// pending: it is tried again when the time is over.
 	if refusal == "" || req.Op == opNetworkConfirm && b.takeBack(pending) {
@@ -279,8 +413,8 @@ func (b *broker) networkOp(c Caller, req request) answer {
 	return answer{Code: codeSuccess}
 }
 
-// setDNS arms the timer and then applies the change.
-func (b *broker) setDNS(req request) answer {
+// trial arms the timer and then applies the change.
+func (b *broker) trial(req request, change *networkChange) answer {
 	refuse := func(code code) answer {
 		b.recordWorker(req, networkTarget, code)
 		return answer{Code: code}
@@ -291,8 +425,12 @@ func (b *broker) setDNS(req request) answer {
 	if !ok || err != nil || run == "" || b.ensureWorkerDirs() != nil {
 		return refuse(codeInternal)
 	}
-	work := networkWork{Interface: req.Interface, Servers: req.Servers}
-	change := &networkChange{CID: run, Interface: req.Interface, Servers: req.Servers, Armed: now.Milliseconds()}
+	change.CID, change.Armed = run, now.Milliseconds()
+	work := change.work()
+	apply := work
+	if change.Kind == kindCable {
+		apply.On = true
+	}
 	data, err := json.Marshal(change)
 	if err != nil {
 		return refuse(codeInternal)
@@ -315,7 +453,7 @@ func (b *broker) setDNS(req request) answer {
 			b.recordFailed(req, writeAtomic(b.o.stateDir, networkFileName, append(data, '\n'), true))
 		}
 	}
-	_, refusal := b.runNetwork(req, req.CorrelationID, work)
+	_, refusal := b.runNetwork(req, req.CorrelationID, apply)
 	switch {
 	case refusal == codeTimeout || refusal == codeEndedWithoutResult || refusal == codeResultInvalid:
 		// Nobody knows how far the worker came: the timer takes it back.
@@ -323,7 +461,8 @@ func (b *broker) setDNS(req request) answer {
 	case refusal != "":
 		// Refused before anything was applied, or taken back for certain. Else
 		// the timer and the change stay.
-		if refusal == codeNetworkUnsupported || refusal == codeNetworkInterface || refusal == codeNetworkAddress || b.takeBack(change) {
+		untouched := []code{codeNetworkUnsupported, codeNetworkInterface, codeNetworkAddress, codeNetworkForeign, codeNetworkDNSNeeded, codeNetworkNoWifi, codeNetworkNoCable}
+		if slices.Contains(untouched, refusal) || b.takeBack(change) {
 			b.stopRevertTimer()
 			b.forgetChange(req, change)
 		}
@@ -331,6 +470,46 @@ func (b *broker) setDNS(req request) answer {
 	}
 	b.recordWorker(req, networkTarget, codeSuccess)
 	return answer{Code: codeSuccess}
+}
+
+// atOnce runs an operation that needs no way back.
+func (b *broker) atOnce(req request, work networkWork) answer {
+	_, refusal := b.runNetwork(req, req.CorrelationID, work)
+	if refusal == "" {
+		refusal = codeSuccess
+	}
+	b.recordWorker(req, networkTarget, refusal)
+	return answer{Code: refusal}
+}
+
+// cableOnly: the choice of W5 is made.
+func (b *broker) cableOnly() bool {
+	_, err := readSmallFile(filepath.Join(b.o.stateDir, cableFileName), 16)
+	return err == nil
+}
+
+// armRadio sets the repeated timer. It fails where the timer is set already.
+func (b *broker) armRadio() bool {
+	class, ok := lookupClass(classNetworkRadio)
+	if !ok || b.ensureWorkerDirs() != nil {
+		return false
+	}
+	r, err := b.systemdRun(class)
+	return err == nil && !r.TimedOut && r.Exit == 0
+}
+
+// cableOff ends the choice: no timer, Wi-Fi connected. No way back is needed.
+func (b *broker) cableOff(req request) answer {
+	// Failing is fine: after a restart no timer may be there.
+	_, _ = b.systemctl(b.o.opDeadline, shapeUnitJob(verbStop, radioTimerUnit))
+	a := b.atOnce(req, networkWork{On: false})
+	// Without a Wi-Fi interface there is nothing to connect, but the choice goes.
+	if a.Code == codeSuccess || a.Code == codeNetworkNoWifi {
+		b.recordFailed(req, removeFile(b.o.stateDir, cableFileName))
+		return answer{Code: codeSuccess}
+	}
+	b.armRadio()
+	return a
 }
 
 // runNetwork starts the worker of an operation and waits for it.

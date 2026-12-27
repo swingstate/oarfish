@@ -12,7 +12,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 )
 
-// Network settings on the page Netzwerk (ADR 0028 W3). The broker does every
+// Network settings on the page Netzwerk (ADR 0028 W3, W5). The broker does every
 // change and takes it back by itself unless it is confirmed; no address is
 // recorded here.
 
@@ -85,6 +85,12 @@ func (a *networkConfigAPI) act(w http.ResponseWriter, r *http.Request, s *auth.S
 		Action    string   `json:"action"`
 		Interface string   `json:"interface"`
 		Servers   []string `json:"servers"`
+		Address   string   `json:"address"`
+		Router    string   `json:"router"`
+		On        bool     `json:"on"`
+		Name      string   `json:"name"`
+		Password  string   `json:"password"`
+		ID        string   `json:"id"`
 	}
 	if !decodePluginBody(w, r, &body, hardwareUserMaxBody) {
 		return
@@ -94,6 +100,17 @@ func (a *networkConfigAPI) act(w http.ResponseWriter, r *http.Request, s *auth.S
 	switch body.Action {
 	case "dns":
 		q, done = brokerclient.NetworkRequest{Action: brokerclient.NetworkDNSSet, Interface: body.Interface, Servers: body.Servers}, audit.NetworkDNSChanged
+	case "ipv4":
+		q, done = brokerclient.NetworkRequest{Action: brokerclient.NetworkIPv4Set, Interface: body.Interface, Servers: body.Servers, Address: body.Address, Router: body.Router}, audit.NetworkIPv4Changed
+	case "cable_only":
+		q, done = brokerclient.NetworkRequest{Action: brokerclient.NetworkCable, On: body.On}, audit.NetworkCableOnlyOff
+		if body.On {
+			done = audit.NetworkCableOnlyOn
+		}
+	case "wifi_add":
+		q, done = brokerclient.NetworkRequest{Action: brokerclient.NetworkWifiAdd, Name: body.Name, Password: body.Password}, audit.NetworkWifiAdded
+	case "wifi_forget":
+		q, done = brokerclient.NetworkRequest{Action: brokerclient.NetworkForget, ID: body.ID}, audit.NetworkWifiRemoved
 	case "confirm":
 		q.Action, done = brokerclient.NetworkConfirm, audit.NetworkConfirmed
 	case "revert":
@@ -153,5 +170,14 @@ func (a *networkConfigAPI) refuse(w http.ResponseWriter, r *http.Request, code b
 			code = brokerclient.CodeInternal
 		}
 		writeError(w, r, http.StatusConflict, apiError{Code: string(code), Message: "The change of the network settings was refused.", Recovery: "Check what was entered and try again."})
+	}
+}
+
+// Resume asks for the state once after the service started: the broker then
+// sets the repeated timer of "Wi-Fi off with cable" again, which a restart of
+// the hardware drops.
+func (m *NetworkConfig) Resume(ctx context.Context) {
+	if m.why(ctx) == "" {
+		m.Broker.Network(ctx, brokerclient.NetworkRequest{Action: brokerclient.NetworkState}, "", m.NewID())
 	}
 }
