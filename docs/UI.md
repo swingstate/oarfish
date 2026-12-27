@@ -403,7 +403,7 @@ The alert rules themselves (including the rule "no interface has a link") are un
 `pages/Update.svelte`, shown as the area Update of the page Einstellungen on `#/settings/update` (D-C135; it was the page `#/update` in the group System; the content, the behaviour and the tests are unchanged, and the page Einstellungen carries the one `h1`, which is why the component takes `embedded`) (specification 7.2 and 9.5; ADR 0010 U3, U9, A11 and A12). It reads `GET /api/v1/update` and sends `POST /api/v1/update/check`, `/apply` and `/discard` through `lib/update.ts`, with the CSRF token of `lib/session.ts` (`postJSON`). It does not call the notice route of A11.1 itself (see [Settings page](#settings-page-step-set1)). Rules:
 
 - **Layout (OSU1, D-C162).** Two cards of the same height on a wide window, one column below 64 rem. Left the card "Oarfish": the check state as a badge in its head, the installed and the available version, the facts of the release, the check buttons, then the progress, failure, second confirmation, release notes (folded) and last update; below them "Apps" (apps with a newer version, each with "Aktualisieren", and the search for a newer app list), "Erweiterungen" (updated together with Oarfish; Tailscale has its own button when its package has an update) and, at the foot, the switch of the update notice. Right the card "Betriebssystem".
-- **Operating system.** `lib/os.svelte.ts` reads `GET /api/v1/os`, sends `POST /api/v1/os/action` (`refresh`, `apply` with the plan and the group `security`, `all` or `tailscale`, `repair`) and follows `GET /api/v1/os/operation` every 2 seconds while an operation runs. Packages are listed by name in three folded groups: security, other, kernel and firmware; the last one is shown only. Lists older than a day are "Stand unbekannt". Installing asks once and says that updates of the operating system cannot be taken back.
+- **Operating system.** `lib/os.svelte.ts` reads `GET /api/v1/os`, sends `POST /api/v1/os/action` (`refresh`, `apply` with the plan and the group `security`, `all` or `tailscale`, `repair`) and follows `GET /api/v1/os/operation` every 2 seconds while an operation runs. Packages are listed by name in three folded groups: security, other, kernel and firmware; the last one is shown only. Lists older than a day are "Stand unbekannt". A finished check says in words what it found; the download size is shown only when there is something to install. Installing asks once and says that updates of the operating system cannot be taken back.
 - **Quiet after an update.** The page's own check does not run while the helper is still at work, and a `busy` or `cooldown` answer to it is not shown. The cooldown notice appears only when it holds back the version on offer.
 - **Landing after an update (`lib/version.ts`).** An accepted update keeps the version of the page in `sessionStorage` (`oarfish.updatingFrom`). After the next sign-in, if another version runs, the person lands on the Dashboard; after a rollback the address stays.
 - **Checks.** On opening, the page sends `POST check {}` only when the State says `check.state` is `never` or `next_check_at` has passed; otherwise it only reads. "Jetzt prüfen" sends `{"force":true}` and is then disabled for 60 seconds with a visible countdown ("Eine neue Prüfung ist in 42 Sekunden möglich."). A `rate_limited` or `cooldown` answer, and a `rate_limited` check error in the State with `retry_after_seconds`, lock it for that long; `check.throttled` is said in words. The countdown is a one-second interval that exists only while the button is locked and sends nothing. No timer runs while the page is closed.
@@ -1938,6 +1938,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `osWorking` | Läuft … | Working … |
 | `osUnknown` | Stand unbekannt | State unknown |
 | `osCount` | {n} Updates | {n} updates |
+| `osCountOne` | 1 Update | 1 update |
 | `osCurrent` | Aktuell | Up to date |
 | `osCheckedAt` | Zuletzt geprüft | Last checked |
 | `osFree` | Freier Speicher | Free space |
@@ -1964,7 +1965,11 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `osPhase.checking` | Prüfen | Checking |
 | `osPhase.installing` | Installieren | Installing |
 | `osPhase.verifying` | Nachprüfen | Verifying |
-| `osDoneRefresh` | Die Liste ist neu. | The list is new. |
+| `osFound` | Geprüft: {n} Updates gefunden. | Checked: {n} updates found. |
+| `osFoundOne` | Geprüft: 1 Update gefunden. | Checked: 1 update found. |
+| `osFoundNone` | Geprüft: Es gibt keine Updates. | Checked: there are no updates. |
+| `osFoundSystem` | Geprüft: Updates gibt es nur für Kernel und Firmware. | Checked: there are updates for the kernel and firmware only. |
+| `osFoundTailscale` | Geprüft: Für das Betriebssystem gibt es keine Updates, aber eins für Tailscale. | Checked: no updates for the operating system, but one for Tailscale. |
 | `osDoneApply` | Die Updates sind installiert. | The updates are installed. |
 | `osDoneRepair` | Repariert. | Repaired. |
 | `osNothing` | Es gibt nichts zu tun. | There is nothing to do. |

@@ -27,7 +27,7 @@
   const badge = $derived.by<{ text: string; tone: Tone }>(() => {
     if (os.running) return { text: t.osWorking, tone: 'neutral' };
     if (!plan || old) return { text: t.osUnknown, tone: 'neutral' };
-    if (all.length > 0) return { text: fmt('osCount', { n: all.length }), tone: security.length > 0 ? 'warning' : 'information' };
+    if (all.length > 0) return { text: all.length === 1 ? t.osCountOne : fmt('osCount', { n: all.length }), tone: security.length > 0 ? 'warning' : 'information' };
     return { text: t.osCurrent, tone: 'success' };
   });
 
@@ -85,7 +85,7 @@
         aligned
         items={[
           { label: t.osCheckedAt, value: formatDateTime(plan.refreshed_at) ?? t.updNever, testid: 'os-checked' },
-          { label: t.updDownloadSize, value: formatBytes(sum(all)), mono: true },
+          ...(all.length > 0 ? [{ label: t.updDownloadSize, value: formatBytes(sum(all)), mono: true }] : []),
           { label: t.osFree, value: formatBytes(plan.free_bytes), mono: true },
           { label: t.osReboot, value: plan.reboot ? t.osYes : t.osNo, testid: 'os-reboot' },
         ]}

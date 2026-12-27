@@ -64,7 +64,7 @@ const isPlan = (v: unknown): v is OsPlan =>
   isObj(v) && typeof v.id === 'string' && Array.isArray(v.packages) && v.packages.every((p) => isObj(p) && typeof p.name === 'string' && typeof p.to === 'string' && typeof p.kind === 'string');
 
 function resultText(action: OsAction, code: string): OsMessage {
-  if (code === 'success') return { text: action === 'refresh' ? t.osDoneRefresh : action === 'repair' ? t.osDoneRepair : t.osDoneApply, tone: 'success' };
+  if (code === 'success') return { text: action === 'repair' ? t.osDoneRepair : t.osDoneApply, tone: 'success' };
   if (code === 'already_in_state') return { text: t.osNothing, tone: 'information' };
   const known: Record<string, string> = {
     os_busy: t.osErrBusy,
@@ -79,6 +79,19 @@ function resultText(action: OsAction, code: string): OsMessage {
     network: t.errorNetwork,
   };
   return { text: known[code] ?? fmt('osErrOther', { code }), tone: code === 'busy' || code === 'os_busy' ? 'information' : 'critical' };
+}
+
+/**
+ * What a finished check found, in words. null: a source did not answer and
+ * nothing was found, so the card's warning says all there is to say.
+ */
+export function osCheckedMessage(plan: OsPlan): OsMessage | null {
+  const n = osGroupPackages(plan, 'all').length;
+  if (n > 0) return { text: n === 1 ? t.osFoundOne : fmt('osFound', { n }), tone: 'information' };
+  if (plan.incomplete) return null;
+  if (plan.packages.some((p) => p.kind === 'system')) return { text: t.osFoundSystem, tone: 'information' };
+  if (osGroupPackages(plan, 'tailscale').length > 0) return { text: t.osFoundTailscale, tone: 'information' };
+  return { text: t.osFoundNone, tone: 'success' };
 }
 
 export function createOsUpdates(pollMs = 2000) {
@@ -130,9 +143,11 @@ export function createOsUpdates(pollMs = 2000) {
       running = { action, operation: o };
       return follow(action, id);
     }
-    message = resultText(action, o.result ?? 'internal');
+    const code = o.result ?? 'internal';
     // The new list first, so that the old one is not offered again.
     await load();
+    // What a check found is read from the new list.
+    message = action === 'refresh' && code === 'success' ? (plan && osCheckedMessage(plan)) : resultText(action, code);
     running = null;
   }
 
