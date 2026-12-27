@@ -118,6 +118,41 @@ func TestSecondFactorOverHTTP(t *testing.T) {
 	if out["enabled"] != true || out["recovery_codes_left"] != float64(9) || out["recovery_codes"] != nil {
 		t.Errorf("status %s", w.Body)
 	}
+	// Trust this browser: the next sign-in needs the password alone.
+	cookies, csrf = nil, ""
+	w, _ = call(http.MethodPost, "/api/v1/session", login)
+	cookies = w.Result().Cookies()
+	w, out = call(http.MethodPost, "/api/v1/session/mfa", `{"code":"`+recovery[2].(string)+`","trust":true}`)
+	var trusted *http.Cookie
+	for _, c := range w.Result().Cookies() {
+		if c.Name == trustCookie {
+			trusted = c
+		}
+	}
+	if trusted == nil || !trusted.HttpOnly || trusted.MaxAge != 30*24*3600 || trusted.SameSite != http.SameSiteStrictMode {
+		t.Fatalf("trust cookie %v %s", trusted, w.Body)
+	}
+	cookies = []*http.Cookie{trusted}
+	w, out = call(http.MethodPost, "/api/v1/session", login)
+	if out["state"] != "authenticated" {
+		t.Fatalf("trusted sign-in: %s", w.Body)
+	}
+	for _, c := range w.Result().Cookies() {
+		if c.Name == cookieName {
+			cookies = []*http.Cookie{c, trusted}
+		}
+	}
+	csrf = out["csrf_token"].(string)
+	w, out = call(http.MethodGet, "/api/v1/account/mfa", "")
+	list := out["trusted_browsers"].([]any)
+	if len(list) != 1 || list[0].(map[string]any)["current"] != true {
+		t.Fatalf("list %s", w.Body)
+	}
+	w, out = call(http.MethodPost, "/api/v1/account/mfa/trusted", `{"all":true}`)
+	if w.Code != http.StatusOK || len(out["trusted_browsers"].([]any)) != 0 {
+		t.Fatalf("remove: %d %s", w.Code, w.Body)
+	}
+
 	w, out = call(http.MethodPost, "/api/v1/account/mfa/disable", `{"password":"`+testPassword+`","code":"`+recovery[1].(string)+`"}`)
 	if w.Code != http.StatusOK || out["enabled"] != false {
 		t.Fatalf("disable: %d %s", w.Code, w.Body)

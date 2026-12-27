@@ -55,6 +55,16 @@ describe('MfaCard', () => {
     expect(sent.map((s) => s.body)).toEqual([{ password: 'Sentinel-Pw-3e9f1c7a' }, { code: '123456' }]);
   });
 
+  it('lists the trusted browsers and removes one', async () => {
+    const trusted = [{ id: 'abc', client: 'Safari · Mac', created_at: '2026-12-01T00:00:00Z', expires_at: '2026-12-31T00:00:00Z', current: true }];
+    serve((_, method) => json(200, { schema_version: 1, enabled: true, recovery_codes_left: 10, trusted_browsers: method === 'GET' ? trusted : [] }));
+    render(MfaCard);
+    await waitFor(() => expect(screen.getByTestId('mfa-trusted').textContent).toContain('Safari · Mac'));
+    await press(t.mfaUntrust);
+    await waitFor(() => expect(screen.queryByTestId('mfa-trusted')).toBeNull());
+    expect(sent).toEqual([{ path: '/api/v1/account/mfa/trusted', body: { id: 'abc' } }]);
+  });
+
   it('says a wrong code and stays on the step', async () => {
     serve((_, method) => (method === 'GET' ? json(200, { schema_version: 1, enabled: true, recovery_codes_left: 3 }) : json(403, { error: { code: 'wrong_code' } })));
     render(MfaCard);
@@ -79,9 +89,11 @@ describe('the second sign-in step', () => {
     await waitFor(() => expect(screen.getByLabelText(t.mfaAnyCodeLabel)).toBeTruthy());
     expect(done).not.toHaveBeenCalled();
     await type(t.mfaAnyCodeLabel, '123456');
+    expect((screen.getByLabelText(t.mfaTrust) as HTMLInputElement).checked).toBe(false);
+    await fireEvent.click(screen.getByLabelText(t.mfaTrust));
     await press(t.loginSubmit);
     await waitFor(() => expect(done).toHaveBeenCalledOnce());
-    expect(sent[1]).toEqual({ path: '/api/v1/session/mfa', body: { code: '123456' } });
+    expect(sent[1]).toEqual({ path: '/api/v1/session/mfa', body: { code: '123456', trust: true } });
   });
 
   it('goes back to the password when the first step has expired', async () => {
