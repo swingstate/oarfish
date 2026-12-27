@@ -159,7 +159,6 @@ describe('update page states', () => {
     expect(text('upd-size')).toBe('3,3 MiB');
     expect(text('upd-signature')).toBe(t.updSignatureChecked);
     expect(text('upd-available')).toContain(t.updRollbackText);
-    expect(text('upd-notes-card')).toContain(t.updNotesSource);
     expect(screen.getByRole('button', { name: t.updApply })).toBeTruthy();
   });
 
@@ -429,15 +428,18 @@ describe('apply', () => {
     return byTestId('upd-confirm-submit') as HTMLButtonElement;
   }
 
-  it('opens a labelled confirmation with the facts, the restart sentence and the focus on the confirm button', async () => {
-    const submit = await openConfirm();
-    const panel = screen.getByRole('region', { name: t.updConfirmHeading });
+  it('opens a dialog with what is new and the facts, with the focus on its title', async () => {
+    await openConfirm();
+    const panel = screen.getByTestId('upd-confirm-dialog');
+    expect(screen.getByTestId('upd-confirm-notes').textContent).toBe(sampleNotes);
+    expect(panel.textContent).toContain(t.updWhatsNew);
     expect(panel.textContent).toContain(fmt('updConfirmFromTo', { from: '0.1.0-alpha.7', to: nextVersion }));
     expect(panel.textContent).toContain(t.updRollbackText);
     expect(panel.textContent).toContain(t.updSignatureChecked);
     expect(panel.textContent).toContain(t.updConfirmRestart);
-    expect(document.activeElement).toBe(submit);
+    expect(document.activeElement?.textContent).toBe(t.updConfirmHeading);
     expect(panel.querySelector('input')).toBeNull(); // no password here: the administration mode is the proof
+    expect(count(APPLY)).toBe(0);
   });
 
   it('Escape and Abbrechen close it and give the focus back to the apply button', async () => {
@@ -1076,5 +1078,26 @@ describe('component update', () => {
   it('F1: an installer view without a code (a service before step c) reads as installer_required', async () => {
     await open(withState(scenario('installer-key-changed'), (s) => delete s.installer!.code));
     expect(text('upd-installer-reason')).toBe(t['updInstallerReason.installer_required']);
+  });
+});
+
+describe('update channel (D-C175)', () => {
+  const CHANNEL = 'POST /api/v1/update/channel';
+
+  it('shows the stored channel, sends the choice and reads the answer', async () => {
+    await open(upToDate(), { [CHANNEL]: () => ok(withState(upToDate(), (s) => (s.channel = 'dev'))) });
+    const select = byTestId('upd-channel-choice') as HTMLSelectElement;
+    expect(select.value).toBe('preview');
+    await fireEvent.change(select, { target: { value: 'dev' } });
+    await flush();
+    expect(calls.find((c) => c.key === CHANNEL)?.body).toEqual({ channel: 'dev' });
+  });
+
+  it('keeps the stored channel when the service refuses', async () => {
+    await open(upToDate(), { [CHANNEL]: () => err(409, 'busy') });
+    const select = byTestId('upd-channel-choice') as HTMLSelectElement;
+    await fireEvent.change(select, { target: { value: 'stable' } });
+    await flush();
+    expect(select.value).toBe('preview');
   });
 });

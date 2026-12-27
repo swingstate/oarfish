@@ -26,6 +26,7 @@ export function upToDate(now = Date.now()): UpdateState {
   return {
     schema_version: 1,
     installed_version: installedVersion,
+    channel: 'preview',
     helper: { present: true, phase: 'idle' },
     check: { state: 'ok', checked_at: iso(now - 5 * minute), next_check_at: iso(now + 55 * minute) },
     available: null,

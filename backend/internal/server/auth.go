@@ -205,7 +205,7 @@ func apiTarget(path string) audit.Target {
 		return audit.TargetMetrics
 	case "/api/v1/events":
 		return audit.TargetEvents
-	case "/api/v1/update", "/api/v1/update/notice", "/api/v1/update/check", "/api/v1/update/apply", "/api/v1/update/discard":
+	case "/api/v1/update", "/api/v1/update/notice", "/api/v1/update/check", "/api/v1/update/apply", "/api/v1/update/discard", "/api/v1/update/channel":
 		return audit.TargetUpdate
 	case "/api/v1/services", "/api/v1/services/action", "/api/v1/services/usage", "/api/v1/processes", "/api/v1/processes/all", "/api/v1/journal":
 		return audit.TargetServices

@@ -66,3 +66,12 @@ describe('update notice', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
+
+it('says nothing above the update page, which says it itself', async () => {
+  location.hash = '#/settings/update';
+  serve(lanOff, () => new Response(JSON.stringify(answer)));
+  render(UpdateNotice);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(screen.queryByTestId('update-notice')).toBeNull();
+  location.hash = '';
+});

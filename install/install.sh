@@ -1429,7 +1429,12 @@ main() {
     warn "this installer belongs to release $STAMPED; installing $VERSION as requested."
   fi
   valid_version "$VERSION" || die "'$VERSION' is not a valid version (expected for example 0.1.0 or v0.1.0-alpha.2)."
-  TAG=v$VERSION
+  # A development build (D-C175) has the identifier "dev" in its version and is
+  # published under the tag dev-<version>.
+  case ".${VERSION#*-}." in
+    *.dev.*) TAG=dev-$VERSION ;;
+    *) TAG=v$VERSION ;;
+  esac
   BUNDLE_ROOT=oarfish_${VERSION}_linux_arm64
   BUNDLE=$BUNDLE_ROOT.tar.gz
   BASE_URL=${BASE_URL_OVERRIDE:-https://github.com/$OARFISH_REPO/releases/download/$TAG}

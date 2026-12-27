@@ -2,7 +2,7 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.37
+- Dokumentversion: 0.4.38
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
 - Stand: 27. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
@@ -630,6 +630,7 @@ Nach dem MVP (D-C143): Die Anforderungen dieses Abschnitts gelten unverändert, 
 | ORB-UPD-006 | Bei Fehler muss automatisch zur vorherigen gesunden Version zurückgerollt werden. | MUSS | Rollback-Test besteht. |
 | ORB-UPD-007 | Der privilegierte Update Helper darf nur Oarfish-Releases verwalten. | MUSS | Kein generischer Shell- oder Paketmanagerzugriff. |
 | ORB-UPD-008 | Tailscale darf für Installation, Release-Erkennung oder Update nicht erforderlich sein. | MUSS | Vollständiger Test ohne Tailscale besteht. |
+| ORB-UPD-009 | Der Administrator muss den Updatekanal in der GUI wählen können: stable, preview (Beta) oder dev. | MUSS | Die Wahl braucht den Administrationsmodus und wird protokolliert. Ein Gerät im Kanal stable oder preview bekommt kein dev-Release angeboten. Ein Kanalwechsel installiert nie eine ältere Version (D-C175). |
 
 ### 6.13 Files
 
@@ -977,10 +978,9 @@ Die Gesundheitsprüfung eines Updates umfasst den Weg der Person (bei LAN-Zugrif
 
 ### 9.6 Releasekanäle
 
-- `stable` ist der Defaultkanal.
-- `beta` kann später explizit aktiviert werden.
-- Ein Downgrade ist nur über einen klaren Recovery-Workflow erlaubt.
-- Solange nur Prereleases existieren: Ein Gerät mit einer Prerelease-Version sieht Prereleases und stabile Releases, ein Gerät mit einer stabilen Version nur stabile Releases, bis eine explizite Beta-Einstellung existiert (D-C59, ADR 0010).
+- Es gibt die Kanäle `stable`, `preview` (Beta) und `dev`, wählbar in der GUI (ORB-UPD-009, D-C175).
+- Ohne eigene Wahl gilt der Kanal der installierten Version: stabil bei `stable`, Beta bei `preview`, Entwicklungsstand bei `dev`.
+- Ein Entwicklungsstand trägt `dev` im Versionszusatz und das Tag `dev-<Version>`; ältere Oarfish-Versionen bieten ihn nicht an.
 - Plugins und Boardprofile besitzen eigene Versionen, müssen aber mit dem Core kompatibel sein.
 
 ### 9.7 Repository-Sichtbarkeit und Downloadzugriff
@@ -1403,3 +1403,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.35 | 27. Dezember 2026 | Netzwerk-Einstellungen mit Rückfall im MVP, ab `v0.1.0-beta.1` (D-C171, ADR 0028 als Vorschlag): 4.1, 4.3, ORB-NET-003 geändert, neu ORB-NET-006 bis ORB-NET-011, AT-036 und AT-037 (mit SSH-Zugang); Kopfzeile: Dokumentversion. |
 | 0.4.36 | 27. Dezember 2026 | Eigene Freigaben nach dem MVP, Stufe 1 ab `v0.2.0` (D-C172, ADR 0029 als Vorschlag): 4.3 und 4.4 geändert, neu ORB-FIL-012 bis ORB-FIL-016 und AT-038. |
 | 0.4.37 | 27. Dezember 2026 | Kernel und Firmware über die GUI ab `v0.1.0-beta.1` (D-C173): ORB-OSU-003 mit Ausnahme für die Referenz-Hardware mit Raspberry Pi OS ohne Rückweg; Kopfzeile: Dokumentversion. Nicht auf Hardware geprüft. |
+| 0.4.38 | 27. Dezember 2026 | Updatekanäle in der GUI (D-C175): neu ORB-UPD-009, Abschnitt 9.6; Kopfzeile: Dokumentversion. |

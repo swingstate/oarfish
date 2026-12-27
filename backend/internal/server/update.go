@@ -23,13 +23,14 @@ type UpdateService interface {
 	Resume(version, grant string) *updater.Error
 	Awaiting(version string) bool
 	Discard(ctx context.Context, version, correlationID string) *updater.Error
+	SetChannel(channel, username string) *updater.Error
 }
 
 var _ UpdateService = (*updater.Updater)(nil)
 
 // WithUpdater enables the update routes of ADR 0010 U9 and A11.1:
 // GET /api/v1/update, GET /api/v1/update/notice and the POST routes check,
-// apply and discard. Without it they answer 503.
+// apply, discard and channel. Without it they answer 503.
 func WithUpdater(s UpdateService) Option { return func(c *config) { c.updater = s } }
 
 type updateAPI struct {
@@ -236,3 +237,31 @@ func (a *updateAPI) discard(w http.ResponseWriter, r *http.Request, _ *auth.Sess
 
 // validUpdateVersion is the version rule of ADR 0010 U2.
 func validUpdateVersion(v string) bool { return updater.ValidVersion(v) }
+
+// channel stores which releases are offered (D-C175). It needs the
+// administration mode: the choice decides which code the page offers.
+func (a *updateAPI) channel(w http.ResponseWriter, r *http.Request, s *auth.Session) {
+	if a.unavailable(w, r) {
+		return
+	}
+	var body struct {
+		Channel string `json:"channel"`
+	}
+	if !decodeUpdateBody(w, r, &body) {
+		return
+	}
+	if a.cfg.admin == nil {
+		writeError(w, r, http.StatusServiceUnavailable, errAdminUnavailable)
+		return
+	}
+	if _, open := a.cfg.admin.Grant(s); !open {
+		a.record(r, s.Username, audit.SettingChanged, audit.TargetSettingsUpdateChannel, audit.AdminRequired)
+		writeError(w, r, http.StatusForbidden, errAdminRequired)
+		return
+	}
+	if e := a.svc.SetChannel(body.Channel, s.Username); e != nil {
+		updateError(w, r, e)
+		return
+	}
+	writeJSON(w, http.StatusOK, a.svc.State(r.Context()))
+}

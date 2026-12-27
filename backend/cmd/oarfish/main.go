@@ -148,7 +148,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		floorSigs = append(floorSigs, s)
 	}
 	upd := updater.New(updater.Config{
-		Version: version.Version, CacheDir: cacheDir, Helper: updater.NewHelper(updater.SocketPath),
+		Version: version.Version, StateDir: stateDir, CacheDir: cacheDir, Helper: updater.NewHelper(updater.SocketPath),
 		Audit: auditLog.Record, Log: log, Roots: roots, FloorList: floorList, FloorSigs: floorSigs,
 	})
 	defer upd.Close()
