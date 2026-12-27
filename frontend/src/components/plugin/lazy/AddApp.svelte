@@ -26,7 +26,7 @@
     busy: boolean;
     /** Which apps were tested on this hardware. */
     verified?: VerifiedApps;
-    address: (port: number) => string;
+    address: (port: number, template?: string) => string;
     onadd: (template: TemplateId, port: number, account?: { email?: string; password: string }) => void;
     /** Offered as the last choice; goes on with the wizard of an own container. */
     onown?: () => void;
@@ -77,7 +77,7 @@
   );
   const setup = $derived<KeyValueItem[]>([
     { label: t.appsApp, value: app.name },
-    { label: t.appsAddress, value: address(typedPort ?? port), mono: true },
+    { label: t.appsAddress, value: address(typedPort ?? port, chosen), mono: true },
     ...(app.ports ? [{ label: t.appsMorePorts, value: app.ports.join(', '), mono: true }] : []),
     ...(account?.email !== undefined ? [{ label: t.appsEmail, value: account.email }] : []),
     ...where,
@@ -174,6 +174,7 @@
         {/if}
         <KeyValueList lined items={where} />
         {#if app.data}<p class="help">{t.appsPlaceWhere}</p>{/if}
+        {#if chosen === 'vaultwarden'}<p class="help" data-testid="apps-vaultwarden">{t.appsVaultwardenNote}</p>{/if}
       {:else}
         <div data-testid="apps-review">
           <KeyValueList lined items={setup} />

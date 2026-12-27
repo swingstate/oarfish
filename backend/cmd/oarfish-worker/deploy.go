@@ -45,6 +45,9 @@ type containerTemplate struct {
 	// passwordEnv: the variable that takes the password a person chose for the
 	// first account.
 	passwordEnv string
+	// https: the port is published on loopback only, and the service answers
+	// HTTPS for it (ADR 0012 A10).
+	https bool
 	// blocked: a newer list withdrew it; it is not set up any more.
 	blocked bool
 	// marks are the "Verified" marks of this very image (ADR 0023 C).
@@ -77,6 +80,11 @@ var extraPorts = map[extraPort]bool{{22000, "tcp"}: true, {22000, "udp"}: true}
 // inside, the default of its first setup.
 var featuresByRequirement = map[string]func(*containerTemplate){
 	applist.FeaturePort53: func(t *containerTemplate) { t.dns = true },
+	applist.FeatureHTTPS: func(t *containerTemplate) {
+		t.https = true
+		// The service passes the caller's address on; only it reaches the port.
+		t.env = append(slices.Clone(t.env), "IP_HEADER=X-Real-IP", "IP_HEADER_TRUSTED_PROXIES=all")
+	},
 	applist.FeatureAdGuard: func(t *containerTemplate) {
 		t.args = []string{"--no-check-update", "-c", "/opt/adguardhome/conf/AdGuardHome.yaml", "-w", "/opt/adguardhome/work", "--web-addr", "0.0.0.0:80"}
 	},
@@ -207,7 +215,11 @@ func deployArgs(c deployChoice, folder, dnsBind string) []string {
 		"--log-driver", "k8s-file",
 		"--log-opt", "max-size=" + strconv.Itoa(c.LogMB) + "mb"}
 	if t.part == nil {
-		args = append(args, "--publish", strconv.Itoa(c.Port)+":"+strconv.Itoa(t.port))
+		at := ""
+		if t.https {
+			at = "127.0.0.1:"
+		}
+		args = append(args, "--publish", at+strconv.Itoa(c.Port)+":"+strconv.Itoa(t.port))
 	} else {
 		// The part publishes the port; the app lives in its network.
 		args = append(args, "--network", "container:oarfish-"+c.Template+"-"+t.part.name,

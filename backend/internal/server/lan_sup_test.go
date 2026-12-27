@@ -236,7 +236,7 @@ func TestLANWithoutCertificateOpensNothing(t *testing.T) {
 		t.Fatalf("checks = %d, status = %+v", nc.checks, r.lan.Status())
 	}
 	// A direct call of the only socket-making function is refused as well.
-	if _, err := r.lan.bind(netip.MustParseAddr("192.168.0.7"), false); err == nil {
+	if _, err := r.lan.bind(lanKey{addr: netip.MustParseAddr("192.168.0.7")}, false); err == nil {
 		t.Fatal("bind worked without a certificate")
 	}
 }

@@ -159,6 +159,9 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 				e.Rows, e.More = list.Rows, list.More
 				if engine == host.RefPodman {
 					a.works.listed(list.Rows)
+					if a.cfg.appFront != nil && !list.More {
+						a.cfg.appFront.Set(httpsPorts(list.Rows))
+					}
 					res.Verified = verifiedHere(a.cfg.device, version.Version, list.Marks)
 				}
 			}
@@ -313,6 +316,10 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		chosen := false
 		if a.cfg.appPlace != nil {
 			choice.Place, chosen = a.cfg.appPlace.AppPlace()
+		}
+		// A port kept for an app that is gone is free for the new one.
+		if a.cfg.appFront != nil {
+			a.cfg.appFront.Release(choice.Port)
 		}
 		if !chosen {
 			writeError(w, r, http.StatusConflict, apiError{Code: "place_not_chosen", Message: "No place for the data of apps is chosen.", Recovery: "Choose one on the page Apps."})

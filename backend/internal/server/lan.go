@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"sort"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -57,6 +58,9 @@ type LANConfig struct {
 	AllowTailnetBind func(netip.Addr) bool
 	// Log receives short messages without addresses of other devices.
 	Log func(msg string, args ...any)
+	// Apps are the apps that are answered over HTTPS on their own port (ADR
+	// 0012 A10); nil is none.
+	Apps *AppFront
 }
 
 // LAN opens one HTTPS listener per LAN address, follows the addresses, and
@@ -70,12 +74,22 @@ type LAN struct {
 	host atomic.Value // string: the label of the host name
 
 	mu       sync.Mutex
-	open     map[netip.Addr]*lanSocket
+	open     map[lanKey]*lanSocket
 	last     lanaddr.Snapshot
 	lastTail []netip.Addr
 }
 
+// lanKey is one listener: an address, and the port of an app or 0 for
+// Oarfish itself.
+type lanKey struct {
+	addr netip.Addr
+	app  int
+}
+
 type lanSocket struct {
+	// cancel ends the connections an app's listener holds, also the upgraded
+	// ones that Close does not reach.
+	cancel  context.CancelFunc
 	srv     *http.Server
 	ln      net.Listener
 	tailnet bool
@@ -104,7 +118,7 @@ func NewLAN(cfg LANConfig) *LAN {
 	if cfg.Log == nil {
 		cfg.Log = func(string, ...any) {}
 	}
-	l := &LAN{cfg: cfg, open: map[netip.Addr]*lanSocket{}}
+	l := &LAN{cfg: cfg, open: map[lanKey]*lanSocket{}}
 	l.host.Store("")
 	return l
 }
@@ -133,6 +147,9 @@ func (l *LAN) Sync() {
 	snap := l.cfg.Addrs.Read()
 	l.host.Store(snap.Hostname)
 	l.cfg.Gate.SetOwn(snap.Own)
+	if l.cfg.Apps != nil {
+		l.cfg.Apps.gate.SetOwn(snap.Own)
+	}
 
 	// The tailnet addresses (ADR 0012 A6): never a LAN address, always in a
 	// tailnet range.
@@ -168,35 +185,54 @@ func (l *LAN) Sync() {
 	} else {
 		l.cfg.Log("no certificate; the LAN listeners stay closed")
 	}
+	// Every address answers Oarfish and each app that needs HTTPS.
+	ports := []int{0}
+	if l.cfg.Apps != nil {
+		ports = append(ports, l.cfg.Apps.Ports()...)
+	}
+	wanted := map[lanKey]bool{}
+	for a, tailnet := range want {
+		for _, p := range ports {
+			wanted[lanKey{a, p}] = tailnet
+		}
+	}
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.last, l.lastTail = snap, tail
-	for a, s := range l.open {
-		if tailnet, ok := want[a]; !ok || tailnet != s.tailnet {
-			_ = s.srv.Close()
-			delete(l.open, a)
-			l.cfg.Log("LAN listener closed: the address is gone", "tailnet", s.tailnet)
+	for k, s := range l.open {
+		if tailnet, ok := wanted[k]; !ok || tailnet != s.tailnet {
+			s.close()
+			delete(l.open, k)
+			l.cfg.Log("LAN listener closed", "tailnet", s.tailnet, "app_port", k.app)
 		}
 	}
-	for a, tailnet := range want {
-		if _, ok := l.open[a]; ok {
+	for k, tailnet := range wanted {
+		if _, ok := l.open[k]; ok {
 			continue
 		}
-		s, err := l.bind(a, tailnet)
+		s, err := l.bind(k, tailnet)
 		if err != nil {
-			l.cfg.Log("LAN listener could not be opened", "error", err.Error(), "tailnet", tailnet)
+			l.cfg.Log("LAN listener could not be opened", "error", err.Error(), "tailnet", tailnet, "app_port", k.app)
 			continue
 		}
-		l.open[a] = s
-		l.cfg.Log("LAN listener opened", "tailnet", tailnet)
+		l.open[k] = s
+		l.cfg.Log("LAN listener opened", "tailnet", tailnet, "app_port", k.app)
 	}
 }
 
-// bind opens the HTTPS listener of one address. It is the only place that
-// creates a LAN socket, and it needs a loaded certificate. A tailnet listener
-// takes connections from a tailnet range only (ADR 0012 A6 T-2).
-func (l *LAN) bind(a netip.Addr, tailnet bool) (*lanSocket, error) {
+func (s *lanSocket) close() {
+	if s.cancel != nil {
+		s.cancel()
+	}
+	_ = s.srv.Close()
+}
+
+// bind opens one HTTPS listener. It is the only place that creates a LAN
+// socket, and it needs a loaded certificate. A tailnet listener takes
+// connections from a tailnet range only (ADR 0012 A6 T-2).
+func (l *LAN) bind(k lanKey, tailnet bool) (*lanSocket, error) {
+	a := k.addr
 	allow := l.cfg.AllowBind
 	if tailnet {
 		allow = l.cfg.AllowTailnetBind
@@ -211,21 +247,34 @@ func (l *LAN) bind(a netip.Addr, tailnet bool) (*lanSocket, error) {
 	if a.Is6() {
 		network = "tcp6"
 	}
-	raw, err := l.cfg.Listen(network, net.JoinHostPort(a.String(), l.cfg.Port))
+	port, gate := l.cfg.Port, l.cfg.Gate
+	if k.app != 0 {
+		port, gate = strconv.Itoa(k.app), l.cfg.Apps.gate
+	}
+	raw, err := l.cfg.Listen(network, net.JoinHostPort(a.String(), port))
 	if err != nil {
 		return nil, err
 	}
-	h := OnLAN(l.cfg.Handler, LANListener{Addr: a, Port: l.cfg.Port, Hostname: l.Hostname, Tailnet: tailnet})
-	srv := NewWithTimeouts(net.JoinHostPort(a.String(), l.cfg.Port), h, l.cfg.Timeouts)
+	on := LANListener{Addr: a, Port: port, Hostname: l.Hostname, Tailnet: tailnet}
+	sock := &lanSocket{tailnet: tailnet}
+	var srv *http.Server
+	if k.app == 0 {
+		srv = NewWithTimeouts(net.JoinHostPort(a.String(), port), OnLAN(l.cfg.Handler, on), l.cfg.Timeouts)
+	} else {
+		ctx, cancel := context.WithCancel(context.Background())
+		sock.cancel = cancel
+		srv = l.cfg.Apps.server(ctx, k.app, on)
+	}
 	srv.TLSNextProto = map[string]func(*http.Server, *tls.Conn, http.Handler){} // HTTP/1.1 only
 	var ln net.Listener
 	if tailnet {
-		ln = TailnetTLSListener(raw, l.cfg.Certs.TLSConfig(), l.cfg.Gate)
+		ln = TailnetTLSListener(raw, l.cfg.Certs.TLSConfig(), gate)
 	} else {
-		ln = TLSListener(raw, l.cfg.Certs.TLSConfig(), l.cfg.Gate)
+		ln = TLSListener(raw, l.cfg.Certs.TLSConfig(), gate)
 	}
 	go func() { _ = srv.Serve(ln) }()
-	return &lanSocket{srv: srv, ln: ln, tailnet: tailnet}, nil
+	sock.srv, sock.ln = srv, ln
+	return sock, nil
 }
 
 // Status is the `lan` member of /healthz on loopback (ADR 0012 N9): the
@@ -235,9 +284,9 @@ func (l *LAN) bind(a netip.Addr, tailnet bool) (*lanSocket, error) {
 func (l *LAN) Status() LANStatus {
 	l.mu.Lock()
 	addrs := make([]netip.Addr, 0, len(l.open))
-	for a, s := range l.open {
-		if !s.tailnet {
-			addrs = append(addrs, a)
+	for k, s := range l.open {
+		if !s.tailnet && k.app == 0 {
+			addrs = append(addrs, k.addr)
 		}
 	}
 	l.mu.Unlock()
@@ -254,9 +303,9 @@ func (l *LAN) Status() LANStatus {
 func (l *LAN) TailnetAddresses() []string {
 	l.mu.Lock()
 	addrs := make([]netip.Addr, 0, 2)
-	for a, s := range l.open {
-		if s.tailnet {
-			addrs = append(addrs, a)
+	for k, s := range l.open {
+		if s.tailnet && k.app == 0 {
+			addrs = append(addrs, k.addr)
 		}
 	}
 	l.mu.Unlock()
@@ -281,9 +330,9 @@ func (l *LAN) Names() tlscert.Names {
 func (l *LAN) Close() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	for a, s := range l.open {
-		_ = s.srv.Close()
-		delete(l.open, a)
+	for k, s := range l.open {
+		s.close()
+		delete(l.open, k)
 	}
 }
 
@@ -291,13 +340,16 @@ func (l *LAN) Close() {
 func (l *LAN) Shutdown(ctx context.Context) error {
 	l.mu.Lock()
 	socks := make([]*lanSocket, 0, len(l.open))
-	for a, s := range l.open {
+	for k, s := range l.open {
 		socks = append(socks, s)
-		delete(l.open, a)
+		delete(l.open, k)
 	}
 	l.mu.Unlock()
 	var first error
 	for _, s := range socks {
+		if s.cancel != nil {
+			s.cancel()
+		}
 		if err := s.srv.Shutdown(ctx); err != nil && first == nil {
 			first = err
 		}
