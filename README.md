@@ -4,13 +4,13 @@
 
 # Oarfish
 
-**Run your own small server from the browser.**
+**GUI first - Run & manage your SBC server from the browser.**
 
 [Screenshots](#screenshots) · [What you get](#what-you-get) · [Install](#install) · [How it works](#how-it-works)
 
 </div>
 
-Oarfish is web-based management for self-hosting on ARM single-board computers. You install it once, and after that you do everything in the browser: add apps as containers, set up drives, manage your files, keep an eye on the hardware and keep the system and your apps up to date. Day to day, you don't need a terminal.
+Oarfish is web-based management for self-hosting on ARM single-board computers. Once installed, all hosting & OS management tasks are done in the browser: add apps as containers, set up drives, manage your files, keep an eye on the hardware and keep the system and your apps up to date. Day to day, without the need to open a terminal or SSH connection.
 
 ## Screenshots
 
@@ -18,22 +18,22 @@ Click a picture to see it full size.
 
 <table>
 <tr>
-<td width="50%" align="center"><a href="docs/images/dashboard.png"><img src="docs/images/dashboard.png" width="400" alt="Dashboard with CPU, memory, storage, network, apps and hardware"></a><br><sub><b>Dashboard</b>: how your hardware is doing</sub></td>
+<td width="50%" align="center"><a href="docs/images/dashboard.png"><img src="docs/images/dashboard.png" width="400" alt="Dashboard with CPU, memory, storage, network, apps and hardware"></a><br><sub><b>Dashboard</b>: How Oarfish is doing</sub></td>
 <td width="50%" align="center"><a href="docs/images/apps.png"><img src="docs/images/apps.png" width="400" alt="Apps page with three running apps"></a><br><sub><b>Apps</b>: add, open, stop and remove</sub></td>
 </tr>
 <tr>
-<td width="50%" align="center"><a href="docs/images/hardware.png"><img src="docs/images/hardware.png" width="400" alt="Hardware page with a drawing of a Raspberry Pi 5, load and processes"></a><br><sub><b>Hardware</b>: the board and its load</sub></td>
-<td width="50%" align="center"><a href="docs/images/storage.png"><img src="docs/images/storage.png" width="400" alt="Storage page with a RAID 1, a USB stick and the SD card"></a><br><sub><b>Storage</b>: drives and RAID</sub></td>
+<td width="50%" align="center"><a href="docs/images/hardware.png"><img src="docs/images/hardware.png" width="400" alt="Hardware page with a drawing of a Raspberry Pi 5, load and processes"></a><br><sub><b>Hardware</b>: Board overview with all details</sub></td>
+<td width="50%" align="center"><a href="docs/images/storage.png"><img src="docs/images/storage.png" width="400" alt="Storage page with a RAID 1, a USB stick and the SD card"></a><br><sub><b>Storage</b>: Drive and optional Array Management</sub></td>
 </tr>
 </table>
 
 ## What you get
 
-Oarfish comes in two parts: the **Core**, which is always there, and **plugins** you switch on when you want them.
+Oarfish comes in two parts: the **Core**, which is always there, and **plugins** you switch on when you need the functionality.
 
 ### Core
 
-- **Live overview.** CPU, memory, temperature, fan, storage and network, with a warning on undervoltage.
+- **Live overview.** CPU, memory, temperature, fan, storage and network.
 - **Drives and RAID.** Mount and format drives, or mirror two of them as a RAID 1.
 - **Updates in one place.** Oarfish updates itself. It checks the signature first and goes back if the new version doesn't start properly. Normal and security updates of the operating system are on the same page.
 - **Network.** See your connections and give your hardware a name. Use HTTPS in your home network, with your own certificate if you want the browser to stop warning.
@@ -52,7 +52,12 @@ You find them under **Extensions**. They come with Oarfish and are signed like t
 | **Backup** | Saves your account, settings and shares into one encrypted file: as a download, on a drive or in a network folder. App data and your own files are not included. |
 | **Remote access** | Adds Tailscale, so you can reach your hardware from anywhere without opening a port on your router. |
 
+### Containerized Apps
+explain engine here - Support for Podman, docker coming. 
 **Ready to add:** AdGuard Home · Audiobookshelf · Excalidraw · Jellyfin · Navidrome · PhotoPrism · Pi-hole · Safebucket · Syncthing · Uptime Kuma · Vaultwarden
+
+### Board Profiles
+explain here, How they add benefit. 
 
 ## On your phone
 
