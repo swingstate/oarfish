@@ -6,6 +6,7 @@
   import { testedText } from '../../../lib/appTested';
   import { fetchContainerSizes, type Container, type ContainerSize, type VerifiedApps } from '../../../lib/plugins.svelte';
   import type { KeyValueItem } from '../../../lib/ui';
+  import Badge from '../../Badge.svelte';
   import Dialog from '../../Dialog.svelte';
   import KeyValueList from '../../KeyValueList.svelte';
 
@@ -51,7 +52,8 @@
     ...(app ? [{ label: t.appsMemory, value: fmt('appsMemoryMost', { n: app.memoryMiB }) }] : []),
   ]);
   const before = $derived(bytes(size?.previous_kib));
-  const tested = $derived(verified && row.template ? [{ label: t.appsVerified, value: testedText(verified, row.current ? row.template : undefined), testid: 'apps-tested' }] : []);
+  // The mark holds for the listed version only, so an older one is not asked for.
+  const listed = $derived(row.current ? row.template : undefined);
   const images = $derived<KeyValueItem[]>(
     // The template also names the second container; the digest is left out.
     (app ? app.images : [row.image.replace(/@sha256:[0-9a-f]+$/, '')]).flatMap((image) => {
@@ -74,9 +76,12 @@
 </script>
 
 <Dialog {id} title={appName(row)} {onclose} medium>
+  {#if verified && row.template}
+    <p class="help" data-testid="apps-tested">{#if listed && verified.apps[listed]}<Badge tone="success">{t.appsVerified}</Badge>{/if} {testedText(verified, listed)}</p>
+  {/if}
   {#if about.length > 0}<KeyValueList lined items={about} />{/if}
   <h3 class="overline">{t.appsImageHeading}</h3>
-  <KeyValueList lined items={[...images, ...facts, ...tested]} />
+  <KeyValueList lined items={[...images, ...facts]} />
   {#if row.previous}
     <h3 class="overline">{t.appsPrevious}</h3>
     <KeyValueList lined items={[{ label: t.appsPreviousSize, value: before && fmt('appsPreviousMost', { size: before }), placeholder: waiting, mono: true }]} />
@@ -96,6 +101,11 @@
 </Dialog>
 
 <style>
+  .help {
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+
   .overline {
     margin-top: var(--space-3);
   }

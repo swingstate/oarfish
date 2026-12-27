@@ -498,7 +498,6 @@
               </button>
               <!-- Only with two engines is it of interest which one runs an app. -->
               {#if engines.length > 1}<span class="engine" data-engine={engine}>{engineName(engine)}</span>{/if}
-              {#if row.current && row.template && list?.verified?.apps[row.template]}<Badge tone="success" data-testid="apps-verified">{t.appsVerified}</Badge>{/if}
               {#if row.own}<Badge tone="warning">{t.ownMark}</Badge>{/if}
               <Badge tone={row.state === 'running' ? 'success' : 'warning'}>{stateText(row.state)}</Badge>
               {#if row.port && row.state === 'running'}
