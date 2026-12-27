@@ -194,6 +194,7 @@ var programCalls = map[string]string{
 	"system.go":       "exec.CommandContext(ctx, path, args...)",
 	"storage_exec.go": "exec.CommandContext(ctx, program, args...)",
 	"hostname.go":     "exec.CommandContext(ctx, program, args...)",
+	"journal.go":      "exec.CommandContext(ctx, journalctlProgram, args...)",
 }
 
 // The program is standard library only, with two exceptions: the reader of the
@@ -213,6 +214,8 @@ var extraImports = map[string]bool{
 	"golang.org/x/crypto/argon2":                                  true,
 	"golang.org/x/crypto/blake2b":                                 true,
 	"golang.org/x/sys/cpu":                                        true,
+	// The class journal (ADR 0027): the form of a unit name.
+	"github.com/swingstate/oarfish/backend/internal/unitname": true,
 }
 
 func TestStandardLibraryOnly(t *testing.T) {

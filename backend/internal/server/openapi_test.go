@@ -79,6 +79,7 @@ var openAPISummaries = map[string]string{
 	"GET /api/v1/processes/all":    "All processes",
 	"GET /api/v1/power":            "What waits before a restart or shutdown",
 	"POST /api/v1/power":           "Restart or shut down",
+	"POST /api/v1/journal":         "Read lines of the journal",
 
 	"GET /api/v1/plugins":                 "Plugins and their state",
 	"GET /api/v1/plugins/detail":          "One plugin",

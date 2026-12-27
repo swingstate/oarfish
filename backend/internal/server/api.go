@@ -230,6 +230,9 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/processes/all": {target: audit.TargetServices, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, handle: handleProcessList(cfg)},
 		}},
+		"/api/v1/journal": {target: audit.TargetServices, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: handleJournal(cfg)},
+		}},
 		"/api/v1/changes": {target: audit.TargetAccount, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: handleChanges(cfg)},
 		}},

@@ -1,11 +1,12 @@
 // The tabs of the page Aktivität: all are the one route "activity", each with
 // its own address.
 
-export const activityTabs = ['services', 'processes', 'changes'] as const;
+export const activityTabs = ['journal', 'services', 'processes', 'changes'] as const;
 export type ActivityTab = (typeof activityTabs)[number];
 
 export const activityHash: Record<ActivityTab, string> = {
   services: '#/activity',
+  journal: '#/activity/journal',
   processes: '#/activity/processes',
   changes: '#/activity/changes',
 };

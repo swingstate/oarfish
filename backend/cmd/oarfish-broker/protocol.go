@@ -190,6 +190,7 @@ var opKeys = map[string][]string{
 	opSharesList:            {"v", "op", "correlation_id"},
 	opNetworkWifi:           {"v", "op", "correlation_id"},
 	opBackupCreate:          {"v", "op", "correlation_id", "grant"},
+	opJournalRead:           {"v", "op", "correlation_id", "since", "priority", "unit", "before"},
 	opSharesAdd:             {"v", "op", "correlation_id", "grant", "name", "kind", "host", "share", "user", "password"},
 	opSharesRemove:          {"v", "op", "correlation_id", "grant", "id"},
 	opSharesMount:           {"v", "op", "correlation_id", "grant", "id"},
@@ -304,6 +305,10 @@ type request struct {
 	Operation string
 	// Group: os.apply.
 	Group string
+	// Since, Priority and Before: journal.read (ADR 0027), with Unit.
+	Since    string
+	Priority string
+	Before   string
 	// Engine: the engine operations; one of engines.
 	Engine string
 	// Container: the id of a step on a container.
@@ -434,6 +439,15 @@ func decodeRequest(line []byte) (request, error) {
 			return request{}, errMalformed
 		}
 		r.Unit = *u
+	}
+	for name, into := range map[string]*string{"since": &r.Since, "priority": &r.Priority, "before": &r.Before} {
+		if raw, has := m[name]; has {
+			var v *string
+			if json.Unmarshal(raw, &v) != nil || v == nil {
+				return request{}, errMalformed
+			}
+			*into = *v
+		}
 	}
 	if raw, has := m["grant"]; has {
 		var g *string
@@ -674,7 +688,8 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 			"root", "path", "after", "hidden", "name",
 			"names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent", "size", "target", "mode", "recursive", "base_size", "base_mtime",
 			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "image", "deploy",
-			"kind", "host", "share", "user", "key", "fingerprint", "revision", "minutes", "group":
+			"kind", "host", "share", "user", "key", "fingerprint", "revision", "minutes", "group",
+			"since", "priority", "before":
 		default:
 			return nil, errMalformed
 		}

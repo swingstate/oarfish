@@ -32,7 +32,7 @@ const classBroker = "broker"
 
 // workerClasses is the closed list of classes, in the order of the ADR.
 var workerClasses = []string{classPackages, classHostRead, classNetRead, classTailscale, classFiles, classTransfer, classFilesWrite, classHostname,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classContainers, classContainersRoot, classContainersDeploy, classContainersOwn, classContainersSizes, classAccounts, classAccountKeys, classBackup, classAppsList, classOS}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classContainers, classContainersRoot, classContainersDeploy, classContainersOwn, classContainersSizes, classAccounts, classAccountKeys, classBackup, classJournal, classAppsList, classOS}
 
 // The risk levels and proofs of S2, S3 and S4 as far as the catalogue uses
 // them. L reads, M changes something that can be undone, H is close to root.
@@ -166,6 +166,7 @@ var catalogue = []catalogueOp{
 	{Name: opAccountKeyRemove, Version: 1, Class: classAccountKeys, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opNetworkWifi, Version: 1, Class: classNetRead, Risk: riskLow, Proof: proofSession},
 	{Name: opBackupCreate, Version: 1, Class: classBackup, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opJournalRead, Version: 1, Class: classJournal, Risk: riskLow, Proof: proofSession},
 	{Name: opAppsListAccept, Version: 1, Class: classAppsList, Risk: riskLow, Proof: proofSession},
 	{Name: opOSState, Version: 1, Class: classBroker, Risk: riskLow, Proof: proofSession},
 	{Name: opOSRefresh, Version: 1, Class: classOS, Risk: riskMedium, Proof: proofAdmin},

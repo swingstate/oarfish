@@ -709,6 +709,13 @@
       "proof": "admin"
     },
     {
+      "name": "journal.read",
+      "version": 1,
+      "class": "journal",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
       "name": "apps.list_accept",
       "version": 1,
       "class": "apps-list",

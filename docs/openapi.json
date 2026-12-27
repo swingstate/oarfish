@@ -1202,6 +1202,34 @@
         "summary": "Facts about the host"
       }
     },
+    "/api/v1/journal": {
+      "post": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Read lines of the journal"
+      }
+    },
     "/api/v1/metrics": {
       "get": {
         "responses": {

@@ -96,6 +96,7 @@ Items the specification asks for that no step covers yet. Each keeps the proposa
 | Item | Specification | Proposal |
 |---|---|---|
 | OpenAPI description of `/api/v1` | 8.7 | Built: [`openapi.json`](openapi.json), made from the route table and checked by a test. The fields of request and answer bodies are not described. |
+| Journal view | 6.4 (ORB-LOG-001, -002) | In `v0.1.0-alpha.35` (D-C164); built after [ADR 0027](adr/0027-journal-view.md) (D-C166). Needs a new component set; to check on both boards. |
 | Diagnostics bundle with preview and redaction | 13.1 | Behind the MVP, with G11 (D-C143), which needs the same redaction. |
 | Recovery flag to start without plugins | 13.3 | Decided (D-C121, [ADR 0015](adr/0015-plugin-system.md) P6): the file `/etc/oarfish/no-plugins`, built in G8.2 (broker) and G8.3 (core). |
 | Documented backup path | 13.2 | Replaced by the Backup plugin (BK0, BK1; D-C146). |
@@ -106,7 +107,6 @@ Items the specification asks for that no step covers yet. Each keeps the proposa
 |---|---|
 | (task) H2 | 24-hour history of CPU, memory and temperature, behind the MVP (D-C101 item 6); the specification change is made (4.1, 12.3; D-C103). |
 | G12 | Full Ubuntu Server LTS ARM64 qualification, behind the MVP (D-C101 item 6, specification 14.2); the MVP keeps the preparation (specification 16 item 10). |
-| Reserve | Journal view (ORB-LOG-001; D-C69). The process view is built with D-C164. |
 | (task) T1 | Throttling and undervoltage warnings (ORB-DASH-004). S1: undervoltage is readable from the `rpi_volt` hwmon alarm file; a frequency cap is not available as a flag. |
 | Web terminal | An optional expert plugin with its own design and decision; no administration task needs it (D-C101 item 1). After the MVP (D-C162); [ADR 0025](adr/0025-web-terminal.md) stays a proposal. |
 | Installing Docker | Oarfish installs Docker itself; the MVP reads, starts and stops an existing engine (D-C140, D-C162). |

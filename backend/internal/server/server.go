@@ -56,6 +56,7 @@ type config struct {
 	shares        *Shares
 	wifi          *wifiCache
 	backup        *Backup
+	journal       JournalReader
 	hardwareUser  *HardwareUser
 	storage       *StorageManager
 	os            OSBroker
