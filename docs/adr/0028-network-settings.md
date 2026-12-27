@@ -59,7 +59,7 @@ This is the setup of SSH, not the web terminal. The keys of the linked user exis
 
 | Operation | Arguments | Risk | Proof |
 |---|---|---|---|
-| `ssh.status` | none | L | the grant of the administration mode |
+| `ssh.state` | none | L | the grant of the administration mode |
 | `ssh.install` | `password`: `on` or `off` | H | grant and the password again |
 | `ssh.enable` | none | H | grant and the password again |
 | `ssh.disable` | none | M | grant |

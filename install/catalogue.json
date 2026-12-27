@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 35,
+  "catalogue_version": 36,
   "operations": [
     {
       "name": "worker.probe",
@@ -769,6 +769,41 @@
       "version": 1,
       "class": "os",
       "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "ssh.state",
+      "version": 1,
+      "class": "ssh",
+      "risk": "L",
+      "proof": "admin"
+    },
+    {
+      "name": "ssh.install",
+      "version": 1,
+      "class": "ssh-install",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "ssh.enable",
+      "version": 1,
+      "class": "ssh",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "ssh.disable",
+      "version": 1,
+      "class": "ssh",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "ssh.password_set",
+      "version": 1,
+      "class": "ssh",
+      "risk": "H",
       "proof": "admin"
     }
   ]

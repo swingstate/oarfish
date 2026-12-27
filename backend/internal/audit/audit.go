@@ -211,6 +211,13 @@ const (
 	SSHKeyAdded         Action = "ssh_key_added"
 	SSHKeyRemoved       Action = "ssh_key_removed"
 	AccountUserFailed   Action = "account_user_failed"
+	// SSH access (ADR 0028 W7), target device. ssh_failed is aggregated.
+	SSHInstallStarted Action = "ssh_install_started"
+	SSHEnabled        Action = "ssh_enabled"
+	SSHDisabled       Action = "ssh_disabled"
+	SSHPasswordOn     Action = "ssh_password_on"
+	SSHPasswordOff    Action = "ssh_password_off"
+	SSHFailed         Action = "ssh_failed"
 	// Backup (ADR 0022), target plugins: never a password, a name or a value.
 	// backup_failed is aggregated.
 	BackupCreated Action = "backup_created"
@@ -442,7 +449,8 @@ func ShareResult(code string) Result {
 var accountResults = map[Result]bool{"password_required": true, "account_name_invalid": true, "account_name_taken": true, "account_user_unknown": true,
 	"account_linked": true, "account_not_linked": true, "account_create_failed": true, "account_home_unsafe": true, "account_key_invalid": true,
 	"account_key_weak": true, "account_keys_changed": true, "account_keys_full": true, "account_key_unknown": true, "account_ssh_unsupported": true,
-	"account_failed": true}
+	"account_failed":    true,
+	"ssh_not_installed": true, "ssh_config_invalid": true, "ssh_config_overridden": true, "ssh_no_key": true}
 
 // AccountResult maps the code an operation on the user ended with to a result.
 func AccountResult(code string) Result {
@@ -613,9 +621,10 @@ var (
 		StorageArrayFormatted: true, StorageArrayCheckStarted: true, StorageArrayCheckStopped: true,
 		ShareAdded: true, ShareRemoved: true, ShareMounted: true, ShareUnmounted: true, ShareFailed: true,
 		AccountUserLinked: true, AccountUserCreated: true, AccountUserUnlinked: true, SSHKeyAdded: true, SSHKeyRemoved: true, AccountUserFailed: true,
+		SSHInstallStarted: true, SSHEnabled: true, SSHDisabled: true, SSHPasswordOn: true, SSHPasswordOff: true, SSHFailed: true,
 		BackupCreated: true, BackupFailed: true,
 		BackupRestored: true, BackupRestoreFailed: true, BoardListInstalled: true, JournalRead: true}
-	aggregated = map[Action]bool{LoginFailed: true, MFAFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, OSFailed: true, ShareFailed: true, AccountUserFailed: true, BackupFailed: true, BackupRestoreFailed: true, JournalRead: true}
+	aggregated = map[Action]bool{LoginFailed: true, MFAFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, OSFailed: true, ShareFailed: true, AccountUserFailed: true, SSHFailed: true, BackupFailed: true, BackupRestoreFailed: true, JournalRead: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true, TargetAccount: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
 		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true, TargetStorage: true, TargetOS: true,

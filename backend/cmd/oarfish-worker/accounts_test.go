@@ -351,8 +351,9 @@ func TestKeysNeedTheLinkedUserAndAnUsualServer(t *testing.T) {
 	if got, _ := a.change(opAccountKeyAdd, q); got != refusalAccountSSH {
 		t.Errorf("a key nobody reads: %s", got)
 	}
+	// ADR 0028 W7: keys can be added before the server is there.
 	os.Remove(a.path(sshdTool))
-	if got, _ := a.change(opAccountKeys, anna); got != refusalAccountSSH {
+	if got, r := a.change(opAccountKeys, anna); got != refusalNone || !r.SSH.Standard || r.SSH.Password {
 		t.Errorf("no server: %s", got)
 	}
 }
