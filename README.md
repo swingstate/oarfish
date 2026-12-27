@@ -1,52 +1,70 @@
+<div align="center">
+
+<img src="docs/images/logo.svg" width="96" alt="Oarfish logo">
+
 # Oarfish
 
-Run your own small server from the browser.
+**Run your own small server from the browser.**
 
-Oarfish is web-based management for self-hosting on ARM single-board computers. You install it once, and from then on you do everything in the web interface: add apps (container), set up drives, manage files, keep an eye on the hardware, update the OS and Container. No terminal needed for daily use.
+[Screenshots](#screenshots) · [What you get](#what-you-get) · [Install](#install) · [How it works](#how-it-works)
 
-![Dashboard with CPU, memory, storage, network, apps and hardware](docs/images/dashboard.png)
+</div>
 
-## Key features
+Oarfish is web-based management for self-hosting on ARM single-board computers. You install it once, and after that you do everything in the browser: add apps as containers, set up drives, manage your files, keep an eye on the hardware and keep the system and your apps up to date. Day to day, you don't need a terminal.
 
-- Oarfish Core is the base web management interface which can be expanded with verified plugins.
-  List plugins here.
+## Screenshots
 
-  Plugins so far:
-  **Apps with a click.** AdGuard Home, Audiobookshelf, Excalidraw, Jellyfin, Navidrome, PhotoPrism, Pi-hole, Safebucket, Syncthing, Uptime Kuma and Vaultwarden are ready to add. You can also run your own containers, including images from a private registry.
-- **A real file manager.** Two panes, upload, copy, move, a trash, a text editor, archives, and network shares (SMB and NFS). Switch it on under Extensions.
-- **Backup and restore.** Save your account, settings and shares into one encrypted file, as a download, on a drive or in a network folder. App data and your own files are not part of it.
-- **Remote access.** Add Tailscale and reach your hardware from anywhere, without opening a port on your router.
+Click a picture to see it full size.
 
-Apps page screenshot here
+<table>
+<tr>
+<td width="50%" align="center"><a href="docs/images/dashboard.png"><img src="docs/images/dashboard.png" alt="Dashboard with CPU, memory, storage, network, apps and hardware"></a><br><sub><b>Dashboard</b>: how your hardware is doing</sub></td>
+<td width="50%" align="center"><a href="docs/images/apps.png"><img src="docs/images/apps.png" alt="Apps page with three running apps"></a><br><sub><b>Apps</b>: add, open, stop and remove</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><a href="docs/images/hardware.png"><img src="docs/images/hardware.png" alt="Hardware page with a drawing of a Raspberry Pi 5, load and processes"></a><br><sub><b>Hardware</b>: the board and its load</sub></td>
+<td width="50%" align="center"><a href="docs/images/storage.png"><img src="docs/images/storage.png" alt="Storage page with a RAID 1, a USB stick and the SD card"></a><br><sub><b>Storage</b>: drives and RAID</sub></td>
+</tr>
+</table>
 
-![The Apps page with three running apps](docs/images/apps.png)
+## What you get
 
-## Also in the box, 
+Oarfish comes in two parts: the **Core**, which is always there, and **plugins** you switch on when you want them.
 
-- Live view of CPU, memory, temperature, fan, storage and network, with a warning on undervoltage.
-- Services, processes, the system log and recent changes on one page. Reboot or shut down.
-- Network Settings
-- - **Drives and RAID.** Mount and format drives, or mirror two of them as a RAID 1.
-- - **Updates in one place.** Oarfish updates itself, checks the signature first and goes back if the new version does not start properly. Normal and security updates of the operating system are installed from the same page.
-- MFA/2FA Support
-- HTTPS in your home network, with an optional certificate of your own so the browser stops warning.
-- English and German, light and dark.
+### Core
 
-![The Hardware page with a drawing of the board, load, processes and temperatures](docs/images/hardware.png)
+- **Live overview.** CPU, memory, temperature, fan, storage and network, with a warning on undervoltage.
+- **Drives and RAID.** Mount and format drives, or mirror two of them as a RAID 1.
+- **Updates in one place.** Oarfish updates itself. It checks the signature first and goes back if the new version doesn't start properly. Normal and security updates of the operating system are on the same page.
+- **Network.** See your connections and give your hardware a name. Use HTTPS in your home network, with your own certificate if you want the browser to stop warning.
+- **Activity.** Services, processes, the system log and recent changes, plus reboot and shut down.
+- **Two-factor sign-in.** Add a one-time code from an authenticator app if you like.
+- **Your way.** English or German, light or dark.
 
-![The Storage page with a RAID 1, a USB stick and the SD card](docs/images/storage.png)
+### Plugins
+
+You find them under **Extensions**. They come with Oarfish and are signed like the rest of it.
+
+| Plugin | What it does for you |
+|---|---|
+| **Apps** | Adds apps with a click (see below) or runs your own containers, also from a private registry. Each app is updated on its own, with a way back to the previous version. |
+| **Files** | A file manager with two panes: upload, copy, move, trash, text editor, archives, and network shares (SMB and NFS). |
+| **Backup** | Saves your account, settings and shares into one encrypted file: as a download, on a drive or in a network folder. App data and your own files are not included. |
+| **Remote access** | Adds Tailscale, so you can reach your hardware from anywhere without opening a port on your router. |
+
+**Ready to add:** AdGuard Home · Audiobookshelf · Excalidraw · Jellyfin · Navidrome · PhotoPrism · Pi-hole · Safebucket · Syncthing · Uptime Kuma · Vaultwarden
 
 ## On your phone
 
-An installable dashboard for the phone is being built.
+An installable dashboard for the phone is in the works.
 
 <!-- Phone dashboard screenshot: add docs/images/pwa-dashboard.png here once the app exists. -->
 
 ## Hardware
 
-Oarfish is developed on the Raspberry Pi Zero 2 W and the Raspberry Pi 5, with Raspberry Pi OS and Ubuntu Server. Support for Radxa boards with Rockchip chips is coming.
+Oarfish is developed on the **Raspberry Pi 5** and the **Raspberry Pi Zero 2 W**, with Raspberry Pi OS and Ubuntu Server. Support for Radxa boards with Rockchip chips is coming.
 
-It is a single program. You do not need Node.js, Python, a database or Git on the hardware.
+It is a single program. You don't need Node.js, Python, a database or Git on the hardware.
 
 ## Install
 
@@ -62,14 +80,15 @@ The installer checks the release signatures before it changes anything. At the e
 
 ## Good to know
 
-Oarfish has not reached 1.0 yet. Things change quickly and can break, so keep a copy of anything you cannot afford to lose.
+> [!WARNING]
+> Oarfish hasn't reached 1.0 yet. Things change quickly and can break, so keep a copy of anything you can't afford to lose.
 
-It is **not**:
+Oarfish is **not**:
 
 - an operating system. It runs on the Linux you already have.
 - a web terminal. Nobody gets a shell through it, plugins included.
-- a cloud service. There is no online account and no telemetry from the installer.
-- made for teams. There is one admin account as of now.
+- a cloud service. There is no online account, and the installer sends no telemetry.
+- made for teams. For now there is one admin account.
 - built for 32-bit ARM or x86.
 
 ## How it works
@@ -79,6 +98,9 @@ It is **not**:
 The part that talks to your browser runs without root. Whatever needs root goes through a small broker that only knows a fixed list of operations. Updates are pulled by your hardware; nothing reaches in from outside. Details are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/adr/`](docs/adr/).
 
 ## Development
+
+<details>
+<summary>Build it yourself</summary>
 
 You need Go (version in [`backend/go.mod`](backend/go.mod)), Node.js 22 or 24, npm and make.
 
@@ -100,6 +122,8 @@ Other targets: `make dev`, `make test`, `make lint`, `make build-arm64`, `make r
 | `docs/` | Specification, decision records, roadmap and guides |
 
 The authoritative specification is [`docs/PFLICHTENHEFT.md`](docs/PFLICHTENHEFT.md) (German). The rules for the implementation agent are in [`docs/AGENT_RULES.md`](docs/AGENT_RULES.md).
+
+</details>
 
 ## License
 
