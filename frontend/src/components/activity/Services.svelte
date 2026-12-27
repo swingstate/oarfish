@@ -345,12 +345,12 @@
         {/if}
 
         {#if list.services.length === 0}
-          <p data-testid="act-empty">{t.actNoServices}</p>
+          <p class="fill" data-testid="act-empty">{t.actNoServices}</p>
         {:else if filtered.length === 0}
-          <p data-testid="act-no-match">{t.actNoMatch}</p>
+          <p class="fill" data-testid="act-no-match">{t.actNoMatch}</p>
         {:else}
           <!-- One plain list: a head per group, one line per service. The column heads are for the eye; each row names its own values. -->
-          <div class="scroll">
+          <div class="scroll fill">
           <div class="columns overline" aria-hidden="true">
             <span>{t.actColName}</span><span>{t.actStateFilterLabel}</span><span>{t.actStartMode}</span><span class="end-col">{t.cpuHeading}</span><span class="end-col">{t.memHeading}</span>
           </div>
@@ -456,7 +456,7 @@
   }
 
   .filters > input {
-    flex: 0 1 19rem;
+    flex: 0 1 15rem;
     min-width: 0;
     min-height: 2rem;
   }
@@ -706,14 +706,6 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-
-  /* On a laptop the list scrolls inside its card, so the filter and the page stay in view. */
-  @media (min-width: 60rem) and (min-height: 38rem) {
-    .scroll {
-      max-height: calc(100vh - 17rem);
-      overflow-y: auto;
-    }
   }
 
   /* Narrow: the name on its own line, below it the values and the button. */

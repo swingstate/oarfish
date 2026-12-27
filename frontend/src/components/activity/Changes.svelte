@@ -9,7 +9,7 @@
 
   // The audit file as a list (ORB-SEC-006; D-C164). Read once on opening.
   // Nothing here can be changed or deleted.
-  const page = 100;
+  const page = 50;
 
   let data = $state<Changes | null>(null);
   let failed = $state(false);
@@ -56,9 +56,9 @@
         </select>
       </div>
       {#if rows.length === 0}
-        <p data-testid="chg-empty">{t.accActivityNone}</p>
+        <p class="fill" data-testid="chg-empty">{t.accActivityNone}</p>
       {:else}
-        <div class="scroll">
+        <div class="scroll fill">
           <table>
             <thead>
               <tr>
