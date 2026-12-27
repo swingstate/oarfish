@@ -7,18 +7,38 @@
   import Badge from './Badge.svelte';
   import Card from './Card.svelte';
   import FormMessage from './FormMessage.svelte';
+  import CopyButton from './CopyButton.svelte';
+  import { caSystemOf, caSystems, fetchCaBase64, linuxChromeCommand, linuxCommand, macCommand, windowsCommand, type CaSystem } from '../lib/caCommands';
 
-  // The own certificate authority (ADR 0012 A9): one switch, the download, the
-  // QR code for a phone and the steps. The service serves /ca.crt.
+  // The own certificate authority (ADR 0012 A9): one switch and, per system,
+  // the shortest way to trust it. A browser cannot set trust itself, so a
+  // computer gets a command to copy and a phone gets steps. The service serves
+  // /ca.crt.
   let { view, onview }: { view: SettingsView; onview: (v: SettingsView) => void } = $props();
 
   let busy = $state(false);
   let asking = $state(false);
   let error = $state<string | null>(null);
 
+  const names: Record<CaSystem, string> = { mac: 'Mac', iphone: 'iPhone', windows: 'Windows', linux: 'Linux', android: 'Android' };
+  let system = $state<CaSystem>(caSystemOf(navigator.userAgent));
+  let der = $state<string | null>(null);
+  $effect(() => {
+    der = null;
+    if (view.own_ca !== 'on' || !view.ca_sha256) return;
+    void fetchCaBase64().then((v) => (der = v));
+  });
+
   // IPv4 first: it is the address a phone types and reaches most surely.
   const address = $derived(view.addresses.find((a) => !a.includes(':')) ?? view.addresses[0]);
-  const picture = $derived(view.own_ca === 'on' && address ? qrPath(`${lanUrl(address)}/ca.crt`) : null);
+  // Over plain HTTP: a phone does not load a file over HTTPS it does not trust yet.
+  const picture = $derived(view.own_ca === 'on' && address ? qrPath(`${lanUrl(address).replace(/^https/, 'http')}/ca.crt`) : null);
+  // One certificate for every way in: the name, the LAN and the tailnet addresses.
+  const covered = $derived([
+    ...(view.hostname?.name ? [`${view.hostname.name}.local`] : []),
+    ...view.addresses,
+    ...(view.tailnet?.addresses ?? []),
+  ]);
 
   async function change(on: boolean): Promise<void> {
     if (busy) return;
@@ -36,6 +56,15 @@
   }
 </script>
 
+{#snippet download()}<a class="download" href="/ca.crt" download="oarfish-ca.crt">{t.caDownload}</a>{/snippet}
+
+{#snippet command(text: string)}
+  <div class="command">
+    <code data-testid="ca-command">{text}</code>
+    <CopyButton value={text} label={t.caCopy} />
+  </div>
+{/snippet}
+
 <Card id="own-ca" title={t.caHeading} icon="lock" data-testid="own-ca-card">
   <div class="stack">
     <div class="line">
@@ -44,29 +73,78 @@
     </div>
 
     {#if view.own_ca === 'on'}
-      <div class="buttons">
-        <a class="download" href="/ca.crt" download="oarfish-ca.crt">{t.caDownload}</a>
+      <p class="secondary covered" data-testid="ca-covered">{t.caValidFor} {covered.join(' · ')}</p>
+      <div class="seg" role="group" aria-label={t.caSystemLabel}>
+        {#each caSystems as s (s)}
+          <button type="button" aria-pressed={system === s} onclick={() => (system = s)}>{names[s]}</button>
+        {/each}
       </div>
-      {#if picture}
-        <p class="secondary">{t.caScan}</p>
-        <svg class="qr" viewBox={`0 0 ${picture.size} ${picture.size}`} role="img" aria-label={t.caQrLabel}>
-          <rect width={picture.size} height={picture.size} fill="var(--color-qr-paper)" />
-          <path d={picture.path} fill="var(--color-qr-ink)" />
-        </svg>
+
+      {#if system === 'mac'}
+        {#if der}{@render command(macCommand(der))}{/if}
+        <ol>
+          <li>{t.caMac1}</li>
+          <li>{t.caMac2}</li>
+          <li>{t.caRestartMac}</li>
+        </ol>
+        <details>
+          <summary>{t.caByHand}</summary>
+          <div>{@render download()}</div>
+          <ol>
+            <li>{t.caMacHand1}</li>
+            <li>{t.caMacHand2}</li>
+            <li>{t.caMacHand3}</li>
+            <li>{t.caMacHand4}</li>
+            <li>{t.caRestartMac}</li>
+          </ol>
+        </details>
+      {:else if system === 'iphone'}
+        <div class="phone">
+          {#if picture}
+            <svg class="qr" viewBox={`0 0 ${picture.size} ${picture.size}`} role="img" aria-label={t.caQrLabel}>
+              <rect width={picture.size} height={picture.size} fill="var(--color-qr-paper)" />
+              <path d={picture.path} fill="var(--color-qr-ink)" />
+            </svg>
+          {/if}
+          <div class="beside">
+            <p>{t.caIosScan}</p>
+            <p class="secondary">{t.caIosAirdrop}</p>
+            <div>{@render download()}</div>
+          </div>
+        </div>
+        <ol>
+          <li>{t.caIos1}</li>
+          <li>{t.caIos2}</li>
+          <li>{t.caIos3}</li>
+        </ol>
+      {:else if system === 'windows'}
+        {#if der}{@render command(windowsCommand(der))}{/if}
+        <ol>
+          <li>{t.caWin1}</li>
+          <li>{t.caWin2}</li>
+          <li>{t.caWin3}</li>
+        </ol>
+        <details>
+          <summary>{t.caByHand}</summary>
+          <div>{@render download()}</div>
+          <p>{t.caWinHand}</p>
+        </details>
+      {:else if system === 'linux'}
+        <p>{t.caLinux1}</p>
+        {#if der}{@render command(linuxCommand(der))}{/if}
+        <p>{t.caLinux2}</p>
+        {@render command(linuxChromeCommand)}
+        <p class="secondary">{t.caLinuxFirefox}</p>
+        <div>{@render download()}</div>
+      {:else}
+        <div>{@render download()}</div>
+        <ol>
+          <li>{t.caAndroid1}</li>
+          <li>{t.caAndroid2}</li>
+        </ol>
+        <p class="secondary">{t.caAndroidNote}</p>
       {/if}
-      <details>
-        <summary>{t.caSteps}</summary>
-        <dl>
-          <dt>iPhone, iPad</dt>
-          <dd>{t.caStepsIos}</dd>
-          <dt>Mac</dt>
-          <dd>{t.caStepsMac}</dd>
-          <dt>Windows</dt>
-          <dd>{t.caStepsWindows}</dd>
-          <dt>Firefox</dt>
-          <dd>{t.caStepsFirefox}</dd>
-        </dl>
-      </details>
+
       <details>
         <summary>{t.caFingerprint}</summary>
         <p class="fingerprint num" data-testid="ca-fingerprint">{colonHex(view.ca_sha256 ?? '')}</p>
@@ -108,6 +186,59 @@
     gap: var(--space-2);
   }
 
+  .seg {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 3px;
+    background: var(--color-surface-muted);
+    border-radius: 1.25rem;
+  }
+
+  .seg button {
+    flex: 1 0 auto;
+    border-color: transparent;
+    background: transparent;
+    border-radius: var(--radius-full);
+    box-shadow: none;
+  }
+
+  .seg button[aria-pressed='true'] {
+    background: var(--color-surface);
+    border-color: var(--color-border-strong);
+    font-weight: var(--weight-semibold);
+  }
+
+  .command {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  code {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    padding: var(--space-2);
+    background: var(--color-surface-soft);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    font-size: var(--text-xs);
+  }
+
+  .command :global(button) {
+    flex: none;
+  }
+
+  ol {
+    margin: 0;
+    padding-left: var(--space-5);
+    display: grid;
+    gap: var(--space-1);
+  }
+
   .download {
     display: inline-flex;
     align-items: center;
@@ -115,21 +246,28 @@
     font-weight: var(--weight-semibold);
   }
 
-  .qr {
-    width: min(10rem, 100%);
-    height: auto;
-    border-radius: var(--radius-lg);
+  .phone {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-3);
   }
 
-  dt,
+  .beside {
+    flex: 1 1 12rem;
+  }
+
+  .qr {
+    width: 8rem;
+    height: auto;
+    border-radius: var(--radius-md);
+  }
+
   .secondary {
     color: var(--color-text-secondary);
   }
 
-  dd {
-    margin: 0 0 var(--space-2);
-  }
-
+  .covered,
   .fingerprint {
     overflow-wrap: anywhere;
   }
