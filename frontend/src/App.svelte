@@ -18,8 +18,9 @@
   import { t } from './lib/i18n';
   import { displayName } from './lib/profile.svelte';
   import { fetchSession, logout, onSessionLost, sessionUser, type SessionInfo } from './lib/session';
+  import { forgetBackupState, loadBackupState } from './lib/backupState.svelte';
   import { filesAvailable, forgetFiles, loadFilesAvailable } from './lib/files.svelte';
-  import { onPowerAccepted, type PowerAction } from './lib/power';
+  import { onPowerAccepted, type PowerAction, type PowerHost } from './lib/power';
   import type { NavItem } from './lib/ui';
   import { appsPage, backupPage, contributions, forgetPlugins, loadPlugins, parsePluginHash, pluginName, pluginsOverview } from './lib/plugins.svelte';
   import { routeFromHash, routes } from './routes';
@@ -43,6 +44,7 @@
   // After an accepted reboot or shutdown (ADR 0011 B6) the status view replaces
   // the shell for good: no navigation, no page and no request except /healthz.
   let power = $state<PowerAction | null>(null);
+  let powerOf = $state<PowerHost | null>(null);
 
   function enter(session: SessionInfo): void {
     if (session.state === 'authenticated') {
@@ -126,7 +128,10 @@
         phase = 'login';
       }
     });
-    const stopPower = onPowerAccepted((action) => (power = action));
+    const stopPower = onPowerAccepted((action, host) => {
+      powerOf = host;
+      power = action;
+    });
     void check();
     return () => {
       window.removeEventListener('hashchange', onHash);
@@ -155,6 +160,12 @@
   // The plugins with an entry of their own: Apps (D-C141) and Sicherung, while they run.
   const apps = $derived(appsPage());
   const backup = $derived(backupPage());
+  // The notice "not saved yet" is asked again with every page.
+  $effect(() => {
+    void hash;
+    if (phase === 'app' && backup) void loadBackupState();
+    else forgetBackupState();
+  });
   const items = $derived.by<NavItem[]>(() => {
     const list: NavItem[] = coreRoutes.filter((r) => r.nav !== false).map((r) => ({ id: r.id, href: r.path, label: t[r.labelKey], icon: r.icon }));
     if (apps) {
@@ -193,9 +204,9 @@
   });
 </script>
 
-{#if power !== null}
+{#if power !== null && powerOf !== null}
   <AuthShell>
-    <PowerStatus action={power} />
+    <PowerStatus action={power} host={powerOf} />
   </AuthShell>
 {:else if phase === 'app'}
   <!-- Loaded once per opening of the app; the header strip of the page shows it. -->

@@ -59,6 +59,15 @@ type DiskIO struct {
 	Requests uint64 `json:"requests"`
 	// LatencyMs is the mean time of the requests since the previous sample.
 	LatencyMs *float64 `json:"latency_ms"`
+	// Flash is what was written to each SD card or eMMC since the start, for
+	// the write-load alert (ORB-STO-004). It is not sent.
+	Flash []FlashWritten `json:"-"`
+}
+
+// FlashWritten is the bytes written to one drive since the start of the system.
+type FlashWritten struct {
+	Drive string
+	Bytes uint64
 }
 
 // Load is the load average over 1, 5 and 15 minutes.

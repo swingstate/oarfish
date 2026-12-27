@@ -5,7 +5,7 @@ import { handleUnauthorized } from './session';
 
 export const MIN_BACKUP_PASSWORD = 12;
 
-export type BackupResult = { ok: true; file: Blob } | { ok: false; code: string };
+export type BackupResult = { ok: true; file: Blob; id: string } | { ok: false; code: string };
 
 async function post(path: string, body: unknown, fetchFn: typeof fetch): Promise<{ ok: true; response: Response } | { ok: false; code: string }> {
   try {
@@ -34,6 +34,22 @@ export type BackupPart = (typeof BACKUP_PARTS)[number];
 
 export async function createBackup(password: string, sections: readonly BackupPart[], fetchFn: typeof fetch = fetch): Promise<BackupResult> {
   const r = await post('/api/v1/backup', { password, sections }, fetchFn);
+  return r.ok ? { ok: true, file: await r.response.blob(), id: r.response.headers.get('X-Backup-Id') ?? '' } : r;
+}
+
+/** Says that the backup of this id reached its target; only then the notice goes. */
+export async function markSaved(id: string, fetchFn: typeof fetch = fetch): Promise<void> {
+  if (id !== '') await post('/api/v1/backup/saved', { id }, fetchFn);
+}
+
+export async function setBackupNotice(on: boolean, fetchFn: typeof fetch = fetch): Promise<{ ok: true } | { ok: false; code: string }> {
+  const r = await post('/api/v1/backup/notice', { on }, fetchFn);
+  return r.ok ? { ok: true } : r;
+}
+
+/** The copy that was made before the last restore. */
+export async function fetchPreviousBackup(fetchFn: typeof fetch = fetch): Promise<{ ok: true; file: Blob } | { ok: false; code: string }> {
+  const r = await post('/api/v1/backup/previous', {}, fetchFn);
   return r.ok ? { ok: true, file: await r.response.blob() } : r;
 }
 
@@ -88,6 +104,14 @@ export function backupErrorText(code: string): string {
   if (code === 'network') return t.errorNetwork;
   const key = `backupErr.${code}`;
   return has(key) ? msg(key) : t['backupErr.backup_failed'];
+}
+
+export const BACKUP_SUFFIX = '.oarfish-backup';
+
+/** The name of a file on a drive or a share: the day and the time, so that none replaces another. */
+export function backupTargetName(now: Date = new Date()): string {
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${backupFileName(now).slice(0, -BACKUP_SUFFIX.length)}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}${BACKUP_SUFFIX}`;
 }
 
 /** The name of the downloaded file, with the day. */

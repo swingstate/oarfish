@@ -54,6 +54,7 @@ type config struct {
 	filesActive   func(ctx context.Context) bool
 	filesTrashSet func(int) error
 	shares        *Shares
+	wifi          *wifiCache
 	backup        *Backup
 	journal       JournalReader
 	hardwareUser  *HardwareUser
@@ -87,7 +88,7 @@ func NewHandler(assets fs.FS, opts ...Option) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthzHandler(cfg))
 	mux.HandleFunc("GET /readyz", readyHandler(cfg, assets))
-	mux.HandleFunc("GET /ca.crt", authorityHandler(cfg))
+	mux.HandleFunc("GET "+authorityPath, authorityHandler(cfg))
 	mux.Handle("GET /", staticHandler(assets))
 	api := apiHandler(cfg)
 	return &handler{closeStreams: closeStreams, Handler: withCorrelation(securityHeaders(hostGuard(cfg, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -149,6 +150,14 @@ func NewWithTimeouts(addr string, handler http.Handler, t Timeouts) *http.Server
 // it can open the pages without a warning.
 func WithAuthority(der func() []byte) Option { return func(c *config) { c.authority = der } }
 
+// The path and the headers of the certificate. The type makes iOS offer the
+// profile; a Mac opens the file with the Keychain.
+const (
+	authorityPath        = "/ca.crt"
+	authorityType        = "application/x-x509-ca-cert"
+	authorityDisposition = `attachment; filename="oarfish-ca.crt"`
+)
+
 func authorityHandler(cfg config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var der []byte
@@ -159,10 +168,8 @@ func authorityHandler(cfg config) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
-		// The type makes iOS offer the profile; a Mac opens the file with the
-		// Keychain.
-		w.Header().Set("Content-Type", "application/x-x509-ca-cert")
-		w.Header().Set("Content-Disposition", `attachment; filename="oarfish-ca.crt"`)
+		w.Header().Set("Content-Type", authorityType)
+		w.Header().Set("Content-Disposition", authorityDisposition)
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write(der)
 	}

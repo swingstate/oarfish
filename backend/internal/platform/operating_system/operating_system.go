@@ -15,12 +15,13 @@ import (
 const (
 	StatusInitialTarget   = "initial-target"
 	StatusNotYetQualified = "not-yet-qualified"
+	StatusQualified       = "qualified"
 	StatusGeneric         = "generic"
 	StatusUnrecognised    = "unrecognised"
 )
 
 // Statuses lists every adapter status value.
-var Statuses = []string{StatusInitialTarget, StatusNotYetQualified, StatusGeneric, StatusUnrecognised}
+var Statuses = []string{StatusInitialTarget, StatusQualified, StatusNotYetQualified, StatusGeneric, StatusUnrecognised}
 
 // Adapter is the boundary for operating-system specific behaviour. In G4 an
 // adapter only recognises its system; package, network and service adapters
@@ -28,8 +29,8 @@ var Statuses = []string{StatusInitialTarget, StatusNotYetQualified, StatusGeneri
 type Adapter interface {
 	// Name is the stable adapter id used in the API.
 	Name() string
-	// Status says how far qualification of this OS has come.
-	Status() string
+	// Status says how far qualification of this release of the OS has come.
+	Status(rel Release) string
 	// Matches reports whether the adapter handles this system.
 	Matches(rel Release, fsys fs.FS) bool
 }
@@ -72,7 +73,7 @@ func Detect(fsys fs.FS) Info {
 func selectAdapter(rel Release, fsys fs.FS) (name, status string) {
 	for _, a := range adapters {
 		if a.Matches(rel, fsys) {
-			return a.Name(), a.Status()
+			return a.Name(), a.Status(rel)
 		}
 	}
 	return "generic_linux", StatusUnrecognised

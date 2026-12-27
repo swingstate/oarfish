@@ -1,11 +1,16 @@
 package server
 
 import (
+	"bufio"
+	"bytes"
 	"crypto/tls"
 	"errors"
+	"io"
 	"net"
+	"net/http"
 	"net/netip"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -50,7 +55,16 @@ type Gate struct {
 	own       map[netip.Addr]bool
 
 	handshakes chan struct{}
+
+	// authority is the certificate of the own authority, or nil; see
+	// ServeAuthority. It is set before the first listener and not changed.
+	authority func() []byte
 }
+
+// ServeAuthority lets the listeners of this gate answer plain HTTP for /ca.crt
+// with the certificate der returns (ADR 0012 A11). Call it before the first
+// listener is opened.
+func (g *Gate) ServeAuthority(der func() []byte) { g.authority = der }
 
 // NewGate returns a gate with the given limits.
 func NewGate(lim GateLimits) *Gate {
@@ -203,8 +217,10 @@ func (l *loopbackListener) Accept() (net.Conn, error) {
 
 // ---- LAN: bounds, handshake, plain HTTP --------------------------------------
 
-// plainHTTPAnswer is the whole answer to plain HTTP sent to an HTTPS port
-// (ADR 0012 N1): one fixed line, no cookie, no redirect, no device data.
+// ---- plain HTTP on an HTTPS port ---------------------------------------------
+
+// plainHTTPBody and plainHTTPAnswer answer plain HTTP that is not redirected
+// (ADR 0012 N1): one fixed line, no cookie, no device data.
 const plainHTTPBody = "Oarfish answers only on https://. Open this address with https:// instead of http://.\n"
 
 var plainHTTPAnswer = "HTTP/1.1 400 Bad Request\r\n" +
@@ -212,6 +228,14 @@ var plainHTTPAnswer = "HTTP/1.1 400 Bad Request\r\n" +
 	"Connection: close\r\n" +
 	"Content-Length: " + strconv.Itoa(len(plainHTTPBody)) + "\r\n" +
 	"\r\n" + plainHTTPBody
+
+const (
+	// plainHTTPHeadLimit bounds what is read of a plain HTTP request.
+	plainHTTPHeadLimit = 8 << 10
+	// plainHTTPTimeout bounds the reading of the request and, apart from it,
+	// the writing of the answer.
+	plainHTTPTimeout = 2 * time.Second
+)
 
 // looksLikeHTTP is the test net/http uses for the first five bytes of a
 // connection that is not TLS.
@@ -221,6 +245,115 @@ func looksLikeHTTP(hdr [5]byte) bool {
 		return true
 	}
 	return false
+}
+
+// answerPlainHTTP answers plain HTTP on c, of which head was read already: a
+// redirect to the same address with https:// where plainHTTPRedirect allows
+// one, else the fixed line. The one thing served instead of a redirect is the
+// certificate of the own authority, which a phone cannot load over a
+// connection it does not trust yet. Nothing of the request reaches a handler.
+func answerPlainHTTP(c net.Conn, head []byte, authority func() []byte) {
+	_ = c.SetReadDeadline(time.Now().Add(plainHTTPTimeout))
+	src := io.LimitReader(io.MultiReader(bytes.NewReader(head), c), plainHTTPHeadLimit)
+	answer := plainHTTPAnswer
+	if req, err := http.ReadRequest(bufio.NewReader(src)); err == nil {
+		to, ok := plainHTTPRedirect(req, c.LocalAddr())
+		var der []byte
+		if ok && authority != nil && req.URL.Path == authorityPath {
+			der = authority()
+		}
+		switch {
+		case der != nil:
+			answer = "HTTP/1.1 200 OK\r\n" +
+				"Content-Type: " + authorityType + "\r\n" +
+				"Content-Disposition: " + authorityDisposition + "\r\n" +
+				"Cache-Control: no-store\r\n" +
+				"Connection: close\r\n" +
+				"Content-Length: " + strconv.Itoa(len(der)) + "\r\n\r\n"
+			if req.Method == http.MethodGet {
+				answer += string(der)
+			}
+		case ok:
+			answer = "HTTP/1.1 307 Temporary Redirect\r\n" +
+				"Location: " + to + "\r\n" +
+				"Cache-Control: no-store\r\n" +
+				"Connection: close\r\n" +
+				"Content-Length: 0\r\n\r\n"
+		}
+	}
+	_ = c.SetWriteDeadline(time.Now().Add(plainHTTPTimeout))
+	_, _ = io.WriteString(c, answer)
+}
+
+// plainHTTPRedirect is the https:// form of the address of a plain HTTP request
+// that arrived at local (ADR 0012 A11). Only GET and HEAD are redirected: a
+// client that sends anything else over http:// has to be changed, not helped to
+// send it again. The Host must be a name ending in ".local" or the literal
+// address the connection arrived at, with the port of the listener, so the
+// answer never sends anyone to another place.
+func plainHTTPRedirect(req *http.Request, local net.Addr) (string, bool) {
+	if req.Method != http.MethodGet && req.Method != http.MethodHead {
+		return "", false
+	}
+	at, err := netip.ParseAddrPort(local.String())
+	if err != nil {
+		return "", false
+	}
+	host, port, err := net.SplitHostPort(req.Host)
+	if err != nil || port != strconv.Itoa(int(at.Port())) {
+		return "", false
+	}
+	host = strings.ToLower(host)
+	if a, err := netip.ParseAddr(host); err == nil {
+		if a.Zone() != "" || a.Unmap() != at.Addr().Unmap() {
+			return "", false
+		}
+	} else if !isLocalName(host) {
+		return "", false
+	}
+	path := req.URL.RequestURI()
+	if !strings.HasPrefix(req.RequestURI, "/") || !strings.HasPrefix(path, "/") {
+		return "", false
+	}
+	return "https://" + net.JoinHostPort(host, port) + path, true
+}
+
+// isLocalName says that host is one DNS label followed by ".local", in lower
+// case.
+func isLocalName(host string) bool {
+	label, ok := strings.CutSuffix(host, ".local")
+	if !ok || label == "" || len(label) > 63 {
+		return false
+	}
+	return strings.Trim(label, "abcdefghijklmnopqrstuvwxyz0123456789-") == ""
+}
+
+// headConn keeps what is read from a connection while its handshake runs, so
+// that a plain HTTP request can be read from its first byte.
+type headConn struct {
+	net.Conn
+	head []byte
+	done bool
+}
+
+func (c *headConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if !c.done {
+		if len(c.head)+n > plainHTTPHeadLimit {
+			c.head, c.done = nil, true
+		} else {
+			c.head = append(c.head, p[:n]...)
+		}
+	}
+	return n, err
+}
+
+// stop ends the keeping and returns what was kept. It is called by the
+// goroutine that did the handshake, before the connection is handed on.
+func (c *headConn) stop() []byte {
+	head := c.head
+	c.head, c.done = nil, true
+	return head
 }
 
 // TLSListener wraps the TCP listener of one LAN address. A connection is
@@ -295,14 +428,16 @@ func (l *tlsListener) acceptLoop() {
 
 func (l *tlsListener) handshake(raw *gatedConn, hsRelease func()) {
 	_ = raw.SetDeadline(time.Now().Add(l.g.lim.HandshakeTimeout))
-	tc := tls.Server(raw, l.cfg)
+	hc := &headConn{Conn: raw}
+	tc := tls.Server(hc, l.cfg)
 	err := tc.Handshake()
 	hsRelease()
+	head := hc.stop()
 	if err != nil {
 		var rhe tls.RecordHeaderError
 		if errors.As(err, &rhe) && rhe.Conn != nil && looksLikeHTTP(rhe.RecordHeader) {
-			_ = raw.SetWriteDeadline(time.Now().Add(2 * time.Second))
-			_, _ = raw.Write([]byte(plainHTTPAnswer))
+			// An empty head means it was too long to keep.
+			answerPlainHTTP(raw, head, l.g.authority)
 		}
 		_ = raw.Close()
 		return

@@ -1213,6 +1213,9 @@ func (c *Collector) diskIO(now time.Time) *DiskIO {
 		if c.slow.drives[d.Name] {
 			cur[d.Name] = d
 			out.Requests += d.Reads + d.Writes
+			if strings.HasPrefix(d.Name, "mmcblk") {
+				out.Flash = append(out.Flash, FlashWritten{Drive: d.Name, Bytes: d.WriteSector * 512})
+			}
 		}
 	}
 	if len(cur) == 0 {

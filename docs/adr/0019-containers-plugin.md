@@ -420,14 +420,14 @@ the choice is off each time the dialog opens.
   folder that cannot be deleted after the app is gone answers `app_data_kept`.
 - Folders of apps removed earlier stay; there is no step for them yet.
 
-## Amendment A21: details and log of an app (catalogue 33)
+## Amendment A21: details and log of an app (catalogue 34)
 
 - **Two read operations** of the class `containers`, for Podman and for a Docker in use: `containers.inspect` and `containers.logs`. Both need the administration mode and `container.read` (ADR 0014 S2, level "Content") and are recorded.
 - **Details** are built from an allow list: state, health, restart behaviour, ports, folders with their kind and whether they are writable, networks, and for Docker the current use. Environment, command, labels and the host paths of volumes are not read into the answer.
 - **Log.** The last 100 or 500 lines, both output streams. ANSI codes are removed, secrets are masked with the same rules as the journal view, and the answer is at most 64 KiB, keeping the newest lines. The log is untrusted text and is shown as text only. It is not stored.
 - **Masking is a help, not a guarantee.** An app can print a secret in a form no rule knows. That is why the log needs the administration mode.
 
-## Amendment A22: finishing a cut update when the service starts (catalogue 33)
+## Amendment A22: finishing a cut update when the service starts (catalogue 34)
 
 - `containers.recover` (capability `container.deploy`, a session of the service, no choice) runs the way back of ADR 0023 B for an update that a power failure or restart left open. Before, this happened only with the next update.
 - The service calls it once when it starts and tries again after 30 s, 2 min and 10 min while the hardware is busy. With no open update the root service starts no worker.
