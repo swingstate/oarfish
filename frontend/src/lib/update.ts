@@ -42,7 +42,7 @@ export interface CheckView {
 export interface Available {
   version: string;
   channel: 'stable' | 'prerelease' | 'dev';
-  /** From GitHub, not signed: shown as plain text only. */
+  /** Not signed: shown as plain text only. */
   notes: string;
   download_size: number;
   verified: boolean;

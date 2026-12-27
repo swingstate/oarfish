@@ -159,7 +159,6 @@ describe('update page states', () => {
     expect(text('upd-size')).toBe('3,3 MiB');
     expect(text('upd-signature')).toBe(t.updSignatureChecked);
     expect(text('upd-available')).toContain(t.updRollbackText);
-    expect(text('upd-notes-card')).toContain(t.updNotesSource);
     expect(screen.getByRole('button', { name: t.updApply })).toBeTruthy();
   });
 

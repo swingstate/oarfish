@@ -492,19 +492,6 @@
         </Notice>
       {/if}
 
-      <!-- Said only when it holds back the version on offer: after an update there is nothing to wait for. -->
-      {#if cooldownLeft > 0 && st.available && inCooldown(st.available.version)}
-        <Notice tone="information" data-testid="upd-cooldown">
-          <p>
-            {#if st.helper.cooldown_version}
-              {fmt('updCooldown', { version: st.helper.cooldown_version, duration: durationText(cooldownLeft) })}
-            {:else}
-              {fmt('updCooldownAny', { duration: durationText(cooldownLeft) })}
-            {/if}
-          </p>
-        </Notice>
-      {/if}
-
       {#if stagedVersion && !awaiting}
         <Notice tone="information" data-testid="upd-staged">
           <p>{fmt('updStaged', { version: stagedVersion })}</p>
@@ -545,6 +532,16 @@
               </div>
             {/if}
           </div>
+          <!-- Said only when it holds back the version on offer: after an update there is nothing to wait for. -->
+          {#if cooldownLeft > 0 && st.available && inCooldown(st.available.version)}
+            <p class="hint" data-testid="upd-cooldown">
+              {#if st.helper.cooldown_version}
+                {fmt('updCooldown', { version: st.helper.cooldown_version, duration: durationText(cooldownLeft) })}
+              {:else}
+                {fmt('updCooldownAny', { duration: durationText(cooldownLeft) })}
+              {/if}
+            </p>
+          {/if}
           {#if checkRunning}
             <p class="visually-hidden" role="status" data-testid="upd-check-running">{t.updChecking}</p>
           {:else if st.check.state === 'error' && st.check.error}
@@ -571,7 +568,14 @@
           {/if}
 
           {#if checkMessage}
-            {#key checkMessage.seq}<FormMessage tone={checkMessage.tone} testid="upd-check-message">{checkMessage.text}</FormMessage>{/key}
+            {#key checkMessage.seq}
+              <!-- What is only information is a plain line, not a box. -->
+              {#if checkMessage.tone === 'information'}
+                <p class="hint" role="status" data-testid="upd-check-message">{checkMessage.text}</p>
+              {:else}
+                <FormMessage tone={checkMessage.tone} testid="upd-check-message">{checkMessage.text}</FormMessage>
+              {/if}
+            {/key}
           {/if}
           <label class="channel">
             <span>{t.updChannelChoice}</span>
@@ -661,7 +665,6 @@
         {#if st.available}
           <details class="part" data-testid="upd-notes-card">
             <summary>{t.updNotesHeading}</summary>
-            <p class="secondary">{t.updNotesSource}</p>
             {#if st.available.notes.trim() === ''}
               <p class="secondary">{t.updNotesEmpty}</p>
             {:else}
@@ -723,7 +726,7 @@
 <!-- The confirmation (ADR 0010 U9): what is new, target, effect and the way back before the action (spec 7.1). -->
 {#if st?.available && canApply && confirmOpen}
   {@const a = st.available}
-  <Dialog id="upd-confirm" title={t.updConfirmHeading} {busy} onclose={() => void closeConfirm()} returnFocus={applyButton}>
+  <Dialog id="upd-confirm" medium title={t.updConfirmHeading} {busy} onclose={() => void closeConfirm()} returnFocus={applyButton}>
     <div class="confirm" data-testid="upd-confirm">
       <p class="num">{fmt('updConfirmFromTo', { from: st.installed_version, to: a.version })}</p>
       <h3 id="upd-new-heading">{t.updWhatsNew}</h3>
@@ -731,7 +734,6 @@
       {#if a.notes.trim() === ''}
         <p>{t.updNotesEmpty}</p>
       {:else}
-        <p class="hint">{t.updNotesSource}</p>
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div class="notes-text" role="group" aria-labelledby="upd-new-heading" tabindex="0" data-testid="upd-confirm-notes">{a.notes}</div>
       {/if}
@@ -882,6 +884,12 @@
     background: var(--color-surface-soft);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
+  }
+
+  /* In the dialog the notes are what is read: room for them. */
+  .confirm .notes-text {
+    min-height: min(16rem, 30vh);
+    max-height: 40vh;
   }
 
   .confirm {
