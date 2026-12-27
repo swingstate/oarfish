@@ -11,11 +11,14 @@
     id: string;
     open?: boolean;
     title: string;
-    target: string;
+    /** Not shown when `plain`: the title names it. */
+    target?: string;
     effect: string;
     permission: string;
     fallback: string;
     confirmLabel: string;
+    /** The same facts as short sentences, without the labelled table. */
+    plain?: boolean;
     /** Shown on the confirm button while the request runs. */
     busyLabel: string;
     /** The action cannot be taken back: the confirm button gets the danger frame. */
@@ -33,7 +36,8 @@
     id,
     open = true,
     title,
-    target,
+    target = '',
+    plain = false,
     effect,
     permission,
     fallback,
@@ -61,6 +65,13 @@
 </script>
 
 <Dialog bind:this={dialog} {id} {title} {open} {busy} {onclose} {returnFocus}>
+  {#if plain}
+    <div class="plain" data-testid="{id}-facts">
+      <p data-testid="{id}-body">{effect}</p>
+      <p data-testid="{id}-tunnel">{fallback}</p>
+      <p class="permission" data-testid="{id}-permission">{permission}</p>
+    </div>
+  {:else}
   <dl class="facts" data-testid="{id}-facts">
     <div>
       <dt>{t.confirmTarget}</dt>
@@ -79,6 +90,7 @@
       <dd data-testid="{id}-tunnel">{fallback}</dd>
     </div>
   </dl>
+  {/if}
   {@render children?.()}
   <form novalidate onsubmit={submit}>
     {#if error}
@@ -92,6 +104,17 @@
 </Dialog>
 
 <style>
+  .plain {
+    display: grid;
+    gap: var(--space-2);
+    overflow-wrap: anywhere;
+  }
+
+  .permission {
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+
   .facts {
     padding: var(--space-1) var(--space-3);
     background: var(--color-surface-soft);

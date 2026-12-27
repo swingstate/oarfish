@@ -60,7 +60,7 @@ frontend/src/
   pages/Update.svelte      Update: versions, check, apply, progress and result (G6.8)
   pages/Activity.svelte    Aktivität: its tabs and restart and shutdown; the tabs are in components/activity/ (D-C164)
   pages/ActivityPower.svelte the card "Neustart und Herunterfahren" and its confirmation dialog (G7.5)
-  pages/PowerStatus.svelte the status view after an accepted restart or shutdown; asks /healthz only (G7.5)
+  pages/PowerStatus.svelte the status view after an accepted restart or shutdown; asks /healthz only and opens the sign-in (G7.5, A11)
   pages/Network.svelte     Netzwerk: interfaces, addresses with prefix, Wi-Fi signal, routes and name servers (N1)
   pages/Storage.svelte     Speicher: file systems, boot medium, marks, other mounts; read-only (ST1)
   lib/live.svelte.ts       the live snapshot of a page other than the Dashboard (the Dashboard's data path, N1, ST1)
@@ -503,28 +503,28 @@ Every scenario of the development scenario mode renders in jsdom ("activity scen
 
 - **The buttons.** A named section "Neustart und Herunterfahren" (its `h2` is for a screen reader) with two native buttons at the right, "Neu starten" and "Herunterfahren". It reads `GET /api/v1/power` once when the page opens, for `broker_available`. When that is false, one line says "Der Privilege Broker ist nicht erreichbar. Neustart und Herunterfahren sind nicht möglich." and both buttons are disabled; the click handler refuses as well. The card is there also when the service list cannot be read or systemd is missing.
 - **The confirmation is a modal dialog**, since VR1a the shared `ConfirmDialog` (the Update page and the services panel are inline on purpose). The rule: a native `dialog` opened with `showModal()`, so the browser keeps the focus inside it and makes the rest of the page inert; the focus goes to its title (`h2`, `tabindex="-1"`, the dialog's name by `aria-labelledby`) on opening; Escape and "Abbrechen" close it while no request runs (the `cancel` event of the browser is routed the same way); the focus goes back to the button that opened it. Where a browser has no `showModal`, the `open` attribute is set instead (no focus trap then).
-- **What the dialog says.** The title of ADR 0011 B6 for the action and four facts (VR1a): Ziel (`pwrTarget`), Auswirkung (the body of B6), Berechtigung (`pwrPermission`) and Danach (the tunnel sentence `pwrTunnel`; on a page opened from the local network the reconnect sentence `pwrReconnect`). Then "Wartende Aktionen" with the list read from `GET /api/v1/power` when the dialog opens ("Die wartenden Aktionen werden gelesen …", then the items, or "Keine wartenden Aktionen", or "Die wartenden Aktionen konnten nicht gelesen werden."), and the buttons "Abbrechen" and the confirm button named like the action ("Neu starten", "Herunterfahren"). The shutdown body names the power supply for every board until a hardware profile says otherwise (ADR 0011 B6, assumption A-07).
+- **What the dialog says** (ADR 0011 amendment A11). The title names the hardware by its host name and address: "<name> (<address>) neu starten?" or "… herunterfahren?". The address is the IPv4 address the page was opened with; opened over loopback or by a name, the one of the interface with the default route (`powerHost` in `lib/power.ts`, from `GET /api/v1/metrics`, read when the dialog opens). Without an answer the name is "Hardware". Below, without a table of labels, the facts of specification 7.1 as short sentences: the effect (`pwrRebootBody`, `pwrPoweroffBody`), what comes after (`pwrRebootAfter`, `pwrPoweroffAfter`; over loopback followed by `pwrTunnel`) and "Nur im Admin-Modus." (`ConfirmDialog` with `plain`). The list of waiting actions is shown only when something waits, or when it could not be read; nothing is said while it loads. The buttons are "Abbrechen" and the confirm button named like the action. The shutdown body names the power supply for every board until a hardware profile says otherwise (ADR 0011 B6, assumption A-07).
 - **Waiting actions.** One sentence per item of the closed set of the service: a prepared update that is discarded, an update that runs, a service action that runs, the number of other Oarfish sessions that end, the number of open live views (Dashboard streams) that lose their connection; one and many have their own sentences. A kind this version does not know reads "Eine weitere Aktion wartet." Login sessions of the device are not counted (D-C87 item 11).
 - **The proof.** Since TR1b-1 the dialog has no password field. The confirm button is the one click; it needs the administration mode, and when that is not open the password dialog of the mode opens on top once and the request goes on when it is open ([Administration mode](#administration-mode-tr1b-1)). The confirm button is disabled while the request runs; then "Abbrechen" is disabled too and the button says "Wird gesendet …".
 - **Errors.** The dialog stays open. One sentence per code in the dialog, as an alert; the focus goes to the title. `rate_limited` uses the sentence of the account and update pages; `update_running`, `already_requested`, `busy`, `unavailable`, `job_failed`, `timeout`, `internal`, `bad_request`, `admin_required` and `too_early` (no reboot or shutdown in the first three minutes after the start, ADR 0014 S8) have their own (`lib/powerErrors.ts`); a CSRF or Origin refusal and an unreadable request use the update page's sentences; anything else gets "Das hat nicht funktioniert. Versuchen Sie es erneut." The server's English message is never shown. `unavailable` also disables the card's buttons. A 401 takes the existing session-loss path.
-- **After accepted: the status view.** The status view replaces the app shell (no navigation, no user menu, no page), so nothing else polls, navigates or sends a request. It has one `h1` ("Neustart angefordert" or "Herunterfahren angefordert") that takes the focus, one polite live region with the current sentence, and the tunnel sentence; on a page opened from the local network the sentences are `pwrReconnect` and `pwrReconnectBack` instead; in the state "wieder erreichbar" of a restart the tunnel sentence is "Wenn Sie über einen SSH-Tunnel verbunden waren, bauen Sie ihn jetzt neu auf. Dann melden Sie sich an." instead (G7-FIX1), in every other state and in the shutdown view it stays as in the dialog. It asks `GET /healthz` (public, no session) every 5 s, each try given up after 4 s. Restart: "Das Gerät startet neu …" until an answer comes after a failed one; then "Das Gerät ist wieder erreichbar. Melden Sie sich an." with the link "Zur Anmeldung" (a new load of the start page), and the polling stops; after 5 minutes without an answer "Das Gerät antwortet noch nicht. Prüfen Sie die Stromversorgung und das Netzwerk.", and it keeps asking. Shutdown: "Das Gerät fährt herunter …", and at the first failed answer "Das Gerät antwortet nicht mehr. Nach dem Herunterfahren ist das erwartet.", and the polling stops. The texts say what is expected, not what happened. The polling also stops when the link is followed and in the component's cleanup.
+- **After accepted: the status view** (ADR 0011 amendment A11). The status view replaces the app shell (no navigation, no user menu, no page), so nothing else polls, navigates or sends a request. It has one `h1` ("<name> (<address>) startet neu" or "… fährt herunter") that takes the focus, one polite live region with the current sentence and, over loopback, the tunnel sentence. It asks `GET /healthz` (public, no session) every 3 s, each try given up after 4 s. Restart: it counts down 120 seconds (not announced by the live region); the first answer after a failed one opens the sign-in by itself (a new load of the start page), with the link "Zur Anmeldung" beside it; after 120 seconds without that it says that the hardware does not answer yet, stops asking and offers "Erneut versuchen". An answer after the 120 seconds counts even without a failed one, for a tab that slept through the restart. Shutdown: at the first failed answer the expected sentence, and the polling stops. The texts say what is expected, not what happened. The polling also stops in the component's cleanup. The page reconnects under the address it was opened with: an address that changes at the restart is not found.
 
 | State | What the user sees | Test (`pages/ActivityPower.test.ts`) |
 |---|---|---|
 | Buttons | `h2`, two buttons; one read of `GET /api/v1/power`. | "one named section with its h2 …", "on the Activity page: above the services …" |
 | Broker not reachable | The notice; both buttons disabled; nothing opens or is sent. | "broker unavailable: …" |
-| Dialog, restart and shutdown | Title, the four facts, confirm button named like the action; focus on the title. | "reboot: a native modal dialog …", "shutdown: its own title …" |
+| Dialog, restart and shutdown | Host name and address in the title, two sentences and the admin line; focus on the title. | "reboot: a native modal dialog …", "shutdown: its own title …" |
 | No password field | The dialog has no input; the mode is the proof. | "no password field …" |
-| Waiting list | Loading, then the items or "Keine wartenden Aktionen", or the read error. | "the waiting list is read when the dialog opens …", "… names every kind in words …", "… could not be read …" |
+| Waiting list | Only the items, or the read error. | "the waiting list is read when the dialog opens …", "… names every kind in words …", "… could not be read …" |
 | Confirm button | Enabled; disabled while the request runs. | "the confirm button is enabled …" |
 | Closing | Abbrechen, Escape and the browser's cancel close it and return the focus; not while a request runs. | "Abbrechen and Escape close it …", "Escape does nothing while the request runs" |
 | Sent | One request with the action only; the dialog closed; accepted reported. | "sends the action alone …" |
 | Refused | One sentence per code in the dialog; the dialog stays open. | "every refusal is one sentence …", "unavailable from the route …", "a 401 takes …" |
 | No secret kept | No password or grant is requested, stored or shown; one POST with the action. | "nothing of a password or a grant …" |
-| Status view, restart | The texts over time, the link, the end of the polling. | "restart: one h1 …", "restart: after 5 minutes …" |
+| Status view, restart | The countdown, the sign-in by itself, the stop after 120 s and the retry. | "restart: named heading …", "restart: after 120 s …", "restart never seen as gone …" |
 | Status view, shutdown | "fährt herunter", then the expected sentence; the polling stops. | "shutdown: …" |
 | Only `/healthz` | After accepted, the shell is gone and every request is `GET /healthz`. | "the status view replaces the shell …" |
-| Page left | The polling stops (cleanup, link). | "the component cleanup stops the polling …" |
+| Page left | The polling stops (cleanup). | "the component cleanup stops the polling" |
 | English | The same dialog and view in English. | "English: the same dialog …", "English: the same view …" |
 
 Every power scenario of the development scenario mode renders in jsdom without a request leaving the mock ("power scenario mode"; the scenarios are in [`DEVELOPMENT.md`](DEVELOPMENT.md#reboot-and-shutdown-scenarios-gate-g7-step-g75)).
@@ -828,8 +828,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `unavailableValue` | Nicht verfügbar | Not available |
 | `technicalDetails` | Technische Einzelheiten | Technical details |
 | `sumNetwork` | Netzwerk | Network |
-| `pwrTarget` | Diese Hardware mit Oarfish und allen Diensten | This hardware with Oarfish and all services |
-| `pwrPermission` | Der Administrationsmodus muss offen sein. | The administration mode must be open. |
+| `pwrPermission` | Nur im Admin-Modus. | Only in administration mode. |
 | `confirmTarget` | Ziel | Target |
 | `confirmEffect` | Auswirkung | Effect |
 | `confirmPermission` | Berechtigung | Permission |
@@ -2302,18 +2301,13 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pwrHeading` | Neustart und Herunterfahren | Restart and shutdown |
 | `pwrReboot` | Neu starten | Restart |
 | `pwrPoweroff` | Herunterfahren | Shut down |
-| `pwrRebootTitle` | Hardware neu starten? | Restart the hardware? |
-| `pwrRebootBody` | Oarfish und alle Dienste werden beendet. Alle Sitzungen enden; Sie melden sich danach neu an. | Oarfish and all services stop. All sessions end; you sign in again afterwards. |
-| `pwrPoweroffTitle` | Hardware herunterfahren? | Shut down the hardware? |
-| `pwrPoweroffBody` | Die Hardware schaltet sich aus und startet nicht von selbst wieder. Um sie wieder einzuschalten, trennen Sie die Stromversorgung und schließen Sie sie wieder an. Bis dahin ist die Hardware nicht erreichbar. | The hardware switches off and does not start again by itself. To switch it on again, disconnect the power supply and connect it again. Until then it cannot be reached. |
-| `pwrTunnel` | Wenn Sie über einen SSH-Tunnel verbunden sind, wird er getrennt. Bauen Sie ihn danach neu auf. | If you are connected through an SSH tunnel, it is closed. Open it again afterwards. |
-| `pwrTunnelBack` | Wenn Sie über einen SSH-Tunnel verbunden waren, bauen Sie ihn jetzt neu auf. Dann melden Sie sich an. | If you were connected through an SSH tunnel, set it up again now. Then sign in. |
-| `pwrReconnect` | Die Verbindung zu Oarfish wird getrennt. Laden Sie die Seite danach neu. | The connection to Oarfish is closed. Reload the page afterwards. |
-| `pwrReconnectBack` | Die Verbindung war getrennt. Laden Sie die Seite jetzt neu. Dann melden Sie sich an. | The connection was closed. Reload the page now. Then sign in. |
+| `pwrRebootTitle` | {host} neu starten? | Restart {host}? |
+| `pwrRebootBody` | Die Dienste werden gestoppt und starten wieder, sobald {host} neu gestartet ist. | The services stop and start again as soon as {host} has restarted. |
+| `pwrPoweroffTitle` | {host} herunterfahren? | Shut down {host}? |
+| `pwrPoweroffBody` | {host} schaltet sich aus und startet nicht von selbst wieder. Zum Einschalten trennen Sie kurz den Strom. | {host} switches off and does not start again by itself. To switch it on, disconnect the power for a moment. |
+| `pwrTunnel` | Wenn Sie über einen SSH-Tunnel verbunden sind, bauen Sie ihn danach neu auf. | If you are connected through an SSH tunnel, set it up again afterwards. |
 | `pwrWaitingHeading` | Wartende Aktionen | Waiting actions |
-| `pwrWaitingLoading` | Die wartenden Aktionen werden gelesen … | Reading the waiting actions … |
 | `pwrWaitingError` | Die wartenden Aktionen konnten nicht gelesen werden. | The waiting actions could not be read. |
-| `pwrWaitingNone` | Keine wartenden Aktionen | No waiting actions |
 | `pwrWait.update_staged` | Ein vorbereitetes Update wird verworfen. | A prepared update will be discarded. |
 | `pwrWait.update_running` | Gerade läuft ein Oarfish-Update. | An Oarfish update is running. |
 | `pwrWait.service_action_running` | Eine Dienstaktion läuft noch. | A service action is still running. |
@@ -2362,12 +2356,18 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pwrErr.bad_request` | Die Aktion ist fehlgeschlagen. Laden Sie die Seite neu und versuchen Sie es erneut. | The action failed. Reload the page and try again. |
 | `pwrStatusReboot` | Neustart angefordert | Restart requested |
 | `pwrStatusPoweroff` | Herunterfahren angefordert | Shutdown requested |
-| `pwrDuringReboot` | Die Hardware startet neu … | The hardware is restarting … |
-| `pwrAfterReboot` | Die Hardware ist wieder erreichbar. Melden Sie sich an. | The hardware can be reached again. Sign in. |
+| `pwrAfterReboot` | {host} ist wieder erreichbar. Die Anmeldung wird geöffnet … | {host} can be reached again. Opening the sign-in … |
 | `pwrSignIn` | Zur Anmeldung | Go to the sign-in |
-| `pwrRebootLate` | Die Hardware antwortet noch nicht. Prüfen Sie die Stromversorgung und das Netzwerk. | The hardware does not answer yet. Check the power supply and the network. |
-| `pwrDuringPoweroff` | Die Hardware fährt herunter … | The hardware is shutting down … |
-| `pwrAfterPoweroff` | Die Hardware antwortet nicht mehr. Nach dem Herunterfahren ist das erwartet. | The hardware no longer answers. After a shutdown this is expected. |
+| `pwrRebootLate` | {host} antwortet noch nicht. Prüfen Sie Strom und Netzwerk. | {host} does not answer yet. Check the power supply and the network. |
+| `pwrDuringPoweroff` | {host} fährt herunter … | {host} is shutting down … |
+| `pwrAfterPoweroff` | {host} antwortet nicht mehr. Nach dem Herunterfahren ist das erwartet. | {host} no longer answers. After a shutdown this is expected. |
+| `pwrPoweroffAfter` | Bis dahin ist {host} nicht erreichbar. | Until then {host} cannot be reached. |
+| `pwrRebootAfter` | Diese Seite verbindet sich von selbst wieder und öffnet die Anmeldung. | This page reconnects by itself and opens the sign-in. |
+| `pwrHostUnknown` | Hardware | Hardware |
+| `pwrRebootHeading` | {host} startet neu | {host} is restarting |
+| `pwrOffHeading` | {host} fährt herunter | {host} is shutting down |
+| `pwrSecondsLeft` | Noch {seconds} Sekunden. | {seconds} seconds left. |
+| `pwrRetry` | Erneut versuchen | Try again |
 
 **Settings page and update notice (SET1).**
 
