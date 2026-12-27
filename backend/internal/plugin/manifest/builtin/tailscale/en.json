@@ -44,6 +44,7 @@
   "plg.tailscale.error.not_installed": "The program tailscale was not found.",
   "plg.tailscale.error.busy": "The state is being read. Reload the page in a moment.",
   "plg.tailscale.health.title": "Notes from Tailscale",
+  "plg.tailscale.health.routes": "Other hardware in the tailnet offers routes. This hardware does not use them.",
   "plg.tailscale.offline.text": "The service runs, but the tailnet does not reach this hardware. Check the internet connection. If the hardware was deleted in the tailnet's admin console, sign it out and in again.",
   "plg.tailscale.approval.text": "The hardware waits for approval in the administration of your network at Tailscale."
 }

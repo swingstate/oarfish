@@ -245,6 +245,13 @@ describe('Gerät page: fan, sensors and power (step HW1)', () => {
     expect(text('clock-battery')).toContain(t.clockBatteryNone);
   });
 
+  it('has no card for the processor temperature alone', async () => {
+    stub(piZero2W, piMetrics);
+    render(Device);
+    await screen.findByTestId('load-now');
+    expect(screen.queryByTestId('sensors')).toBeNull();
+  });
+
   it('says nothing about undervoltage where the profile names no monitor', async () => {
     stub(withBoard(['cpu_temperature']), live);
     render(Device);

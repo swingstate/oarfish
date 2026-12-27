@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -307,5 +308,19 @@ func TestProvider(t *testing.T) {
 	}
 	if a = ask(t, req("claims"), map[string]string{}); a.OK {
 		t.Fatalf("claims without facts: %s", a.raw)
+	}
+}
+
+// The note that only repeats "Gestoppt" is left out, a known note has a text of
+// its own, any other stays as Tailscale wrote it.
+func TestHealthNotes(t *testing.T) {
+	notes := healthNotes(status{State: "Stopped", Health: []string{
+		"Tailscale is stopped.",
+		"Some peers are advertising routes but --accept-routes is false",
+		"something new",
+	}})
+	want := []sdk.Element{sdk.Text("plg.tailscale.health.routes"), sdk.TextData("something new")}
+	if !reflect.DeepEqual(notes, want) {
+		t.Fatalf("notes = %+v, want %+v", notes, want)
 	}
 }

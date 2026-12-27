@@ -305,14 +305,14 @@ describe('the tab of a plugin (D-C156)', () => {
 
   let connectivity = 0;
 
-  async function openWith(body: MetricsResponse, props: { section?: string } = {}): Promise<FakeEventSource> {
+  async function openWith(body: MetricsResponse, props: { section?: string } = {}, providers = provider()): Promise<FakeEventSource> {
     connectivity = 0;
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
         if (url.startsWith('/api/v1/plugins/connectivity')) {
           connectivity += 1;
-          return new Response(JSON.stringify(provider()));
+          return new Response(JSON.stringify(providers));
         }
         if (url.startsWith('/api/v1/plugins/view')) return new Response(JSON.stringify(view));
         if (url.startsWith('/api/v1/plugins/control')) return new Response(JSON.stringify({ object_state: 'managed', code: 'success', state: 'Running', connected: true, actions: ['down', 'logout'] }));
@@ -351,6 +351,15 @@ describe('the tab of a plugin (D-C156)', () => {
     expect(screen.getByTestId('plg-frame-tailscale-section')).toBe(part);
     expect(textOf('ipv4-tailscale0')).toBe('100.64.0.7/32');
     expect(connectivity).toBe(1);
+  });
+
+  it('a tunnel whose software is stopped says Getrennt, although the kernel calls the link up', async () => {
+    await openWith(
+      metricsWith((m) => m.network.push({ ...structuredClone(tunnel), state: 'up', ipv4: [], ipv4_cidr: [] })),
+      { section: 'tailscale' },
+      provider({ state: 'stopped', addresses: [] }),
+    );
+    await vi.waitFor(() => expect(textOf('state-tailscale0')).toBe(de['remoteState.stopped']));
   });
 
   it('an address of a plugin without a section here shows the interface of the default route', async () => {

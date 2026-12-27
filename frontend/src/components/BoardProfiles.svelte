@@ -25,7 +25,8 @@
 </script>
 
 <div class="boards" data-testid="board-profiles">
-  <p>{number > 0 ? fmt('boardsInstalled', { n: number }) : t.boardsBuiltIn}</p>
+  <h4 class="overline">{t.boardsHeading}</h4>
+  {#if number > 0}<p>{fmt('boardsInstalled', { n: number })}</p>{/if}
   <div class="buttons">
     <button type="button" disabled={busy} onclick={() => void run(checkBoardList)}>{t.boardsCheck}</button>
     <button type="button" disabled={busy} onclick={() => picker.click()}>{t.boardsUpload}</button>
@@ -44,12 +45,14 @@
 
   .boards {
     flex-direction: column;
+    margin-top: var(--space-2);
   }
 
   .buttons {
     flex-wrap: wrap;
   }
 
+  h4,
   p {
     font-size: var(--text-sm);
     margin: 0;

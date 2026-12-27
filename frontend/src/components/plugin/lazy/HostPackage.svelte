@@ -31,8 +31,10 @@
     onchanged: () => void;
     /** The time between two questions for the step; tests use a short one. */
     pollMs?: number;
+    /** Lines without the explaining sentence, both removals in one line. */
+    compact?: boolean;
   }
-  let { plugin, onchanged, pollMs = 2000 }: Props = $props();
+  let { plugin, onchanged, pollMs = 2000, compact = false }: Props = $props();
 
   let object = $state<HostObject | null>(null);
   let planned = $state<PackagePlan | null>(null);
@@ -197,6 +199,13 @@
   let auth = $state<ReturnType<typeof AdminField>>();
 </script>
 
+{#snippet removeButton()}
+  <button type="button" disabled={busy} onclick={() => void openRemove(false)} data-testid="pkg-remove">{t.pkgRemoveButton}</button>
+{/snippet}
+{#snippet purgeButton()}
+  <button type="button" disabled={busy} onclick={() => void openRemove(true)} data-testid="pkg-purge">{t.pkgPurgeButton}</button>
+{/snippet}
+
 {#if running}
   <div class="progress" role="status">
     <p>{phase}</p>
@@ -205,7 +214,7 @@
   </div>
 {:else if object}
   {#if object.actions.includes('install')}
-    <ActionRow title={t.pkgProgram} text={fmt('pkgInstallHint', { object: name })}>
+    <ActionRow title={t.pkgProgram} text={compact ? undefined : fmt('pkgInstallHint', { object: name })}>
       <button type="button" class="primary" disabled={busy} onclick={() => void start('plan')} data-testid="pkg-install">{t.pkgInstallButton}</button>
     </ActionRow>
   {/if}
@@ -214,15 +223,22 @@
       <button type="button" disabled={busy} onclick={() => (switching = true)} data-testid="pkg-memory">{t.pkgMemoryButton}</button>
     </ActionRow>
   {/if}
-  {#if object.actions.includes('remove')}
-    <ActionRow title={t.pkgProgram} text={fmt(plugin.id === 'containers' ? 'pkgEngineRemoveHint' : 'pkgRemoveHint', { object: name })}>
-      <button type="button" disabled={busy} onclick={() => void openRemove(false)} data-testid="pkg-remove">{t.pkgRemoveButton}</button>
+  {#if compact && (object.actions.includes('remove') || object.actions.includes('purge'))}
+    <ActionRow title={t.pkgProgram}>
+      {#if object.actions.includes('remove')}{@render removeButton()}{/if}
+      {#if object.actions.includes('purge')}{@render purgeButton()}{/if}
     </ActionRow>
-  {/if}
-  {#if object.actions.includes('purge')}
-    <ActionRow title={t.pkgPurgeRow} text={fmt('pkgPurgeHint', { object: name })}>
-      <button type="button" disabled={busy} onclick={() => void openRemove(true)} data-testid="pkg-purge">{t.pkgPurgeButton}</button>
-    </ActionRow>
+  {:else}
+    {#if object.actions.includes('remove')}
+      <ActionRow title={t.pkgProgram} text={fmt(plugin.id === 'containers' ? 'pkgEngineRemoveHint' : 'pkgRemoveHint', { object: name })}>
+        {@render removeButton()}
+      </ActionRow>
+    {/if}
+    {#if object.actions.includes('purge')}
+      <ActionRow title={t.pkgPurgeRow} text={fmt('pkgPurgeHint', { object: name })}>
+        {@render purgeButton()}
+      </ActionRow>
+    {/if}
   {/if}
 {/if}
 {#if error}

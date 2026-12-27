@@ -51,9 +51,9 @@
     <div class="host">
       <HostUse {plugin} onconfirmed={softwareChanged} />
       {#key software}
-        <HostControl {plugin} onchanged={controlChanged} />
+        <HostControl {plugin} onchanged={controlChanged} compact={bare} />
       {/key}
-      <HostPackage {plugin} onchanged={softwareChanged} />
+      <HostPackage {plugin} onchanged={softwareChanged} compact={bare} />
     </div>
   {/if}
 {/snippet}
@@ -98,6 +98,13 @@
   .host {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Two removal buttons share a line in the compact list. */
+  .bare .host :global(.action-row .control) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 75%;
   }
 
   .host > :global(:not(.action-row)) {
