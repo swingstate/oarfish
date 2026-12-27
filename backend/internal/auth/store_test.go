@@ -179,7 +179,12 @@ func TestSetupTokenLifecycle(t *testing.T) {
 	if second != first {
 		t.Fatal("the token changed at the restart; it must be kept until the setup is done")
 	}
-	if _, _, err := m.Setup(context.Background(), Attempt{}, "00"+first[2:], "admin-test", sentinelPassword); err != ErrInvalidSetupToken {
+	// Another first digit, whatever the random token starts with.
+	wrong := "0" + first[1:]
+	if wrong == first {
+		wrong = "1" + first[1:]
+	}
+	if _, _, err := m.Setup(context.Background(), Attempt{}, wrong, "admin-test", sentinelPassword); err != ErrInvalidSetupToken {
 		t.Fatalf("a wrong token works: %v", err)
 	}
 	if _, _, err := m.Setup(context.Background(), Attempt{}, " "+strings.ToUpper(second)+"\n", "admin-test", sentinelPassword); err != nil {
