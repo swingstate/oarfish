@@ -273,7 +273,16 @@
       "requires": [
         "photoprism-setup"
       ],
-      "state": "offered"
+      "state": "offered",
+      "verified": [
+        {
+          "image": "docker.io/photoprism/photoprism@sha256:36c7e41be3a4acb6270e69c47613520cb3a6fd3938c118291d3c3203404bfb46",
+          "board": "raspberry-pi-5",
+          "system": "ubuntu 26.04",
+          "oarfish": "0.1.0-alpha.34",
+          "date": "2026-12-27"
+        }
+      ]
     },
     {
       "id": "pihole",
