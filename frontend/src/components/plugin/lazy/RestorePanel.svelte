@@ -1,12 +1,16 @@
 <script lang="ts">
   import { ensureAdmin } from '../../../lib/admin.svelte';
-  import { backupErrorText, fileToBase64, inspectBackup, MAX_RESTORE_BYTES, restoreBackup, type BackupPreview, type RestoreReport } from '../../../lib/backup';
+  import { backupErrorText, fetchPreviousBackup, fileToBase64, inspectBackup, MAX_RESTORE_BYTES, restoreBackup, type BackupPreview, type RestoreReport } from '../../../lib/backup';
+  import { readFromPlace } from '../../../lib/backupPlace';
+  import { backupState, loadBackupState } from '../../../lib/backupState.svelte';
+  import { filesAvailable, filesErrorText } from '../../../lib/files.svelte';
   import { formatDateTime } from '../../../lib/format';
   import { fmt, has, msg, t } from '../../../lib/i18n';
   import Card from '../../Card.svelte';
   import FormField from '../../FormField.svelte';
   import FormMessage from '../../FormMessage.svelte';
   import Icon from '../../Icon.svelte';
+  import BackupPlace from './BackupPlace.svelte';
   import PartList, { type Part } from './PartList.svelte';
 
   // The restore in three steps (ADR 0022, B-6): file and password, what to
@@ -23,6 +27,8 @@
   let over = $state(false);
   let error = $state<string | null>(null);
   let picker = $state<HTMLInputElement>();
+  let browsing = $state(false);
+  const previous = $derived(backupState()?.previous);
 
   const step = $derived(report ? 2 : preview ? 1 : 0);
   const steps = $derived([t.restoreStepFile, t.restoreStepChoose, t.restoreStepDone]);
@@ -52,6 +58,33 @@
   function pick(list: FileList | null | undefined): void {
     start();
     chosenFile = list?.[0] ?? null;
+  }
+
+  async function fromPlace(root: string, path: string): Promise<void> {
+    if (root === '') return;
+    start();
+    busy = true;
+    const r = await readFromPlace(root, path, MAX_RESTORE_BYTES);
+    busy = false;
+    if (!r.ok) {
+      error = r.code === 'not_a_backup' ? backupErrorText(r.code) : filesErrorText(r.code, r.retryAfter, true);
+      return;
+    }
+    chosenFile = r.file;
+    browsing = false;
+  }
+
+  async function fromPrevious(): Promise<void> {
+    start();
+    if (!(await ensureAdmin())) return;
+    busy = true;
+    const r = await fetchPreviousBackup();
+    busy = false;
+    if (!r.ok) {
+      error = backupErrorText(r.code);
+      return;
+    }
+    chosenFile = new File([r.file], t.restorePreviousName);
   }
 
   function dropped(event: DragEvent): void {
@@ -105,6 +138,7 @@
     password = loginPassword = currentPassword = file = '';
     chosenFile = null;
     report = r.value;
+    void loadBackupState();
   }
 
   const part = (result: string) => (result === 'done' ? t.restoreDone : t.restoreFailed);
@@ -175,7 +209,17 @@
           <span>{chosenFile ? chosenFile.name : t.restoreDrop}</span>
           <input type="file" accept=".oarfish-backup" hidden bind:this={picker} onchange={(e) => pick(e.currentTarget.files)} data-testid="restore-file" />
           <button type="button" disabled={busy} onclick={() => picker?.click()}>{t.restoreChoose}</button>
+          {#if filesAvailable()}
+            <button type="button" disabled={busy} aria-expanded={browsing} onclick={() => (browsing = !browsing)}>{t.restoreFromPlace}</button>
+          {/if}
         </div>
+        {#if browsing}<BackupPlace files onpick={(r, p) => void fromPlace(r, p)} />{/if}
+        {#if previous}
+          <p class="hint">
+            {fmt('restorePreviousAt', { date: formatDateTime(previous) ?? '' })}
+            <button type="button" class="link" disabled={busy} onclick={() => void fromPrevious()}>{t.restorePreviousLoad}</button>
+          </p>
+        {/if}
         <FormField id="restore-password" label={t.restorePassword} type="password" autocomplete="off" disabled={busy} bind:value={password} />
         {#if error}<FormMessage tone="critical">{error}</FormMessage>{/if}
         <div class="actions">
@@ -263,6 +307,14 @@
   .hint {
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
+  }
+
+  .link {
+    padding: 0;
+    color: var(--color-accent);
+    text-decoration: underline;
+    background: none;
+    border: 0;
   }
 
   .report {
