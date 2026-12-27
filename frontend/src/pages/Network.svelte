@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Badge from '../components/Badge.svelte';
   import Card from '../components/Card.svelte';
+  import NetworkAccess from '../components/NetworkAccess.svelte';
   import ConnectionIndicator from '../components/ConnectionIndicator.svelte';
   import CopyButton from '../components/CopyButton.svelte';
   import EmptyState from '../components/EmptyState.svelte';
@@ -14,6 +15,7 @@
   import * as f from '../lib/format';
   import { fmt, msg, t } from '../lib/i18n';
   import { LiveSnapshot } from '../lib/live.svelte';
+  import { NETWORK_HASH, NETWORK_SETTINGS_HASH } from '../lib/networkArea';
   import type { NetworkInterface } from '../lib/metrics';
   import { frontAddress, ipv4Of, ipv6Of, interfaceName, linkLabel, signalText } from '../lib/network';
   import { contributions, pluginName, pluginsOverview } from '../lib/plugins.svelte';
@@ -34,7 +36,12 @@
   let { section = null }: { section?: string | null } = $props();
 
   const live = new LiveSnapshot();
-  onMount(() => live.start());
+  // The area follows the address; the values are sampled only while shown.
+  let hash = $state(location.hash);
+  const settings = $derived(hash === NETWORK_SETTINGS_HASH);
+  $effect(() => {
+    if (!settings) return untrack(() => live.start());
+  });
 
   let wifiNames = $state<Record<string, string>>({});
   onMount(() => void fetchWifiNames().then((n) => (wifiNames = n)));
@@ -179,9 +186,20 @@
 </script>
 
 <PageHeader title={t.networkTitle} subtitle={s ? [s.hostname, fmt('netUpCount', { count: s.network.filter((n) => stateBadge(n).up).length })].filter(Boolean).join(' · ') : undefined}>
-  {#snippet aside()}<ConnectionIndicator state={live.conn} />{/snippet}
+  {#snippet aside()}{#if !settings}<ConnectionIndicator state={live.conn} />{/if}{/snippet}
 </PageHeader>
 
+<!-- The areas are addresses, so a link to the settings works from anywhere. -->
+<ul class="areas" aria-label={t.netAreasLabel}>
+  <li><a href={NETWORK_HASH} aria-current={settings ? undefined : 'page'}>{t.netAreaOverview}</a></li>
+  <li><a href={NETWORK_SETTINGS_HASH} aria-current={settings ? 'page' : undefined}>{t.netAreaSettings}</a></li>
+</ul>
+
+<svelte:window onhashchange={() => (hash = location.hash)} />
+
+{#if settings}
+  <NetworkAccess />
+{:else}
 <div data-testid="network-page">
   {#if s === null}
     {#if live.loadFailed && (live.conn === 'reconnecting' || live.conn === 'stale')}
@@ -324,8 +342,13 @@
     </div>
   {/if}
 </div>
+{/if}
 
 <style>
+  .areas {
+    margin-bottom: var(--space-3);
+  }
+
   .secondary {
     color: var(--color-text-secondary);
   }
