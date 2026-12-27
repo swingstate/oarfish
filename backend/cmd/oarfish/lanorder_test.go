@@ -29,10 +29,12 @@ func (n *orderNet) Enable() error {
 	*n.events = append(*n.events, "enable")
 	return nil
 }
-func (n *orderNet) Disable()          {}
-func (n *orderNet) NewKey() error     { return nil }
-func (n *orderNet) KeepKey() error    { return nil }
-func (n *orderNet) RestoreKey() error { return nil }
+func (n *orderNet) Disable()            {}
+func (n *orderNet) OwnCA() bool         { return false }
+func (n *orderNet) SetOwnCA(bool) error { return nil }
+func (n *orderNet) NewKey() error       { return nil }
+func (n *orderNet) KeepKey() error      { return nil }
+func (n *orderNet) RestoreKey() error   { return nil }
 
 // ADR 0012 N8: an unconfirmed change is rolled back before any listener opens,
 // and the LAN follows the value after the rollback.

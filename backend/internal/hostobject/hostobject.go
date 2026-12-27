@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
+	"github.com/swingstate/oarfish/backend/internal/containerview"
 	"github.com/swingstate/oarfish/backend/internal/host"
 )
 
@@ -335,12 +336,51 @@ func (s *Source) Containers(ctx context.Context, engine, cid string) (brokerclie
 	return s.cfg.Containers.ContainerList(ctx, engine, cid)
 }
 
+// ContainerSizes asks how much room Podman's containers take; the broker decides.
+func (s *Source) ContainerSizes(ctx context.Context, cid string) ([]brokerclient.ContainerSize, brokerclient.Code) {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return nil, brokerclient.CodeUnavailable
+	}
+	return s.cfg.Containers.ContainerSizes(ctx, cid)
+}
+
 // ContainerStep starts, stops or restarts a container; the broker decides.
 func (s *Source) ContainerStep(ctx context.Context, engine, step, id, grant, cid string) brokerclient.Code {
 	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
 		return brokerclient.CodeUnavailable
 	}
 	return s.cfg.Containers.ContainerStep(ctx, engine, step, id, grant, cid)
+}
+
+// ContainerDeploy starts the setup of an app; the broker decides.
+func (s *Source) ContainerDeploy(ctx context.Context, choice brokerclient.Deploy, grant, cid string) brokerclient.Code {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return brokerclient.CodeUnavailable
+	}
+	code := s.cfg.Containers.ContainerDeploy(ctx, choice, grant, cid)
+	s.forget()
+	return code
+}
+
+// ContainerRemove removes an app Oarfish set up; the broker decides.
+func (s *Source) ContainerRemove(ctx context.Context, id, grant, cid string) brokerclient.Code {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return brokerclient.CodeUnavailable
+	}
+	code := s.cfg.Containers.ContainerRemove(ctx, id, grant, cid)
+	s.forget()
+	return code
+}
+
+// ContainerUpdate updates an app Oarfish set up, or takes a step on the version
+// before the update; the broker decides.
+func (s *Source) ContainerUpdate(ctx context.Context, step, id, grant, cid string) brokerclient.Code {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return brokerclient.CodeUnavailable
+	}
+	code := s.cfg.Containers.ContainerUpdate(ctx, step, id, grant, cid)
+	s.forget()
+	return code
 }
 
 // ContainerUse records the confirmed use of a Docker that was there before.
@@ -351,4 +391,36 @@ func (s *Source) ContainerUse(ctx context.Context, preflight, grant, cid string)
 	code := s.cfg.Containers.ContainerUse(ctx, preflight, grant, cid)
 	s.forget()
 	return code
+}
+
+// ContainerInspect asks what one container is set up with; the broker decides.
+func (s *Source) ContainerInspect(ctx context.Context, engine, id, grant, cid string) (*containerview.Details, brokerclient.Code) {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return nil, brokerclient.CodeUnavailable
+	}
+	return s.cfg.Containers.ContainerInspect(ctx, engine, id, grant, cid)
+}
+
+// ContainerLogs asks for the end of what one container wrote.
+func (s *Source) ContainerLogs(ctx context.Context, engine, id string, lines int, grant, cid string) (*containerview.Log, brokerclient.Code) {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return nil, brokerclient.CodeUnavailable
+	}
+	return s.cfg.Containers.ContainerLogs(ctx, engine, id, lines, grant, cid)
+}
+
+// ContainerImages asks which images Podman keeps; the broker decides.
+func (s *Source) ContainerImages(ctx context.Context, cid string) ([]brokerclient.ContainerImage, brokerclient.Code) {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return nil, brokerclient.CodeUnavailable
+	}
+	return s.cfg.Containers.ContainerImages(ctx, cid)
+}
+
+// ContainerImageRemove removes an image nothing uses; the broker decides.
+func (s *Source) ContainerImageRemove(ctx context.Context, id, grant, cid string) brokerclient.Code {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return brokerclient.CodeUnavailable
+	}
+	return s.cfg.Containers.ContainerImageRemove(ctx, id, grant, cid)
 }

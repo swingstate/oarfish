@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/swingstate/oarfish/backend/internal/platform/source"
@@ -252,4 +253,53 @@ func KernelAtLeast(release, min string) bool {
 		return false
 	}
 	return major > wantMajor || (major == wantMajor && minor >= wantMinor)
+}
+
+// With is the registry with the profiles of an installed list (ADR 0026): a
+// new profile_id is added, a known one is replaced only by a higher version, so
+// that a release with a newer built-in profile wins over an older list. The
+// generic profile is never replaced, and a board whose SoC family no profile
+// describes is left out.
+func (r *Registry) With(extra []*Profile) *Registry {
+	out := &Registry{generic: r.generic, socs: slices.Clone(r.socs), boards: slices.Clone(r.boards)}
+	put := func(list []*Profile, p *Profile) []*Profile {
+		for i, old := range list {
+			if old.ProfileID == p.ProfileID {
+				if newerVersion(p.Version, old.Version) {
+					list[i] = p
+				}
+				return list
+			}
+		}
+		return append(list, p)
+	}
+	for _, p := range extra {
+		if p.Kind == KindSoCFamily {
+			out.socs = put(out.socs, p)
+		}
+	}
+	for _, p := range extra {
+		if p.Kind == KindBoard && out.soc(p.SoCFamily) != nil {
+			out.boards = put(out.boards, p)
+		}
+	}
+	return out
+}
+
+// newerVersion compares dotted numbers, part by part.
+func newerVersion(a, b string) bool {
+	x, y := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < max(len(x), len(y)); i++ {
+		var m, n int
+		if i < len(x) {
+			m, _ = strconv.Atoi(x[i])
+		}
+		if i < len(y) {
+			n, _ = strconv.Atoi(y[i])
+		}
+		if m != n {
+			return m > n
+		}
+	}
+	return false
 }

@@ -52,6 +52,7 @@ export const piSnapshot: Snapshot = {
   uptime_seconds: 90061, // 1 day, 1 hour, 1 minute
   cpu: {
     usage_percent: 12.4,
+    core_usage: [24, 14, 5, 7],
     cores: 4,
     load: { one: 0.18, five: 0.12, fifteen: 0.09 },
     frequency: { current_mhz: 600, max_mhz: 1000 },
@@ -63,8 +64,10 @@ export const piSnapshot: Snapshot = {
     used_bytes: (415408 - 262144) * 1024,
     swap_total_bytes: 524272 * 1024,
     swap_used_bytes: 0,
+    cached_bytes: 63 * 1048576,
   },
   temperatures: [{ id: 'thermal_zone0', name: 'cpu-thermal', source: 'thermal_zone', cpu: true, celsius: 43.3 }],
+  disk_io: { read_bytes_per_second: 524288, write_bytes_per_second: 104858, busy_percent: 4, requests: 1350000, latency_ms: 2.6 },
   storage: [
     {
       mount_point: '/',

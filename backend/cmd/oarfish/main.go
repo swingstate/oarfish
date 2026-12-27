@@ -23,16 +23,21 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/admin"
 	"github.com/swingstate/oarfish/backend/internal/audit"
 	"github.com/swingstate/oarfish/backend/internal/auth"
+	"github.com/swingstate/oarfish/backend/internal/backup"
+	"github.com/swingstate/oarfish/backend/internal/backupsvc"
+	"github.com/swingstate/oarfish/backend/internal/boardlist"
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 	"github.com/swingstate/oarfish/backend/internal/clock"
 	"github.com/swingstate/oarfish/backend/internal/files"
 	"github.com/swingstate/oarfish/backend/internal/host"
 	"github.com/swingstate/oarfish/backend/internal/hostname"
 	"github.com/swingstate/oarfish/backend/internal/hostobject"
+	"github.com/swingstate/oarfish/backend/internal/journalsvc"
 	"github.com/swingstate/oarfish/backend/internal/lanaddr"
 	"github.com/swingstate/oarfish/backend/internal/lanset"
 	"github.com/swingstate/oarfish/backend/internal/metrics"
 	"github.com/swingstate/oarfish/backend/internal/metrics/parse"
+	"github.com/swingstate/oarfish/backend/internal/ownsvc"
 	"github.com/swingstate/oarfish/backend/internal/platform/capabilities"
 	"github.com/swingstate/oarfish/backend/internal/platform/detector"
 	"github.com/swingstate/oarfish/backend/internal/platform/hardware"
@@ -40,6 +45,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/platform/source"
 	"github.com/swingstate/oarfish/backend/internal/plugin/vocab"
 	"github.com/swingstate/oarfish/backend/internal/pluginhost"
+	"github.com/swingstate/oarfish/backend/internal/procs"
 	"github.com/swingstate/oarfish/backend/internal/server"
 	"github.com/swingstate/oarfish/backend/internal/services"
 	"github.com/swingstate/oarfish/backend/internal/tlscert"
@@ -54,6 +60,10 @@ import (
 // (server.ValidateListen, ADR 0012 N1): the LAN listeners are opened by the
 // service from the settings file, with TLS, one per LAN address.
 const defaultListen = "127.0.0.1:8484"
+
+// The container routes look for this interface when a request comes: a method
+// that is missing here fails the build instead of every page view.
+var _ server.Containers = (*hostobject.Source)(nil)
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == pluginMode {
@@ -111,6 +121,9 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	// One hash on the dummy hash, off the request path: /readyz reports that it
 	// ran (ADR 0012 N9, criterion 4).
 	go am.SelfTest(ctx)
+	if msg := am.MFAFileError(); msg != "" {
+		log.Error(msg)
+	}
 	// The audit buffer is written on every way out of run, including SIGTERM
 	// and SIGINT (systemctl stop), which end the select below.
 	defer auditLog.Close()
@@ -169,6 +182,23 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		return fmt.Errorf("embedded profiles: %w", err)
 	}
 	dev := detector.New(source.Host(), hardware.HostEnv(), reg)
+	// Installed board profiles (ADR 0026): a signed list in the state folder
+	// stands over the built-in ones. Without a usable folder or list the
+	// built-in ones are used.
+	boards := &boardlist.Manager{Keys: storedKeys}
+	boardDir := filepath.Join(stateDir, "boards")
+	if err := os.MkdirAll(boardDir, 0o700); err == nil {
+		if root, err := os.OpenRoot(boardDir); err == nil {
+			defer root.Close()
+			boards.Store = root
+		}
+	}
+	applyBoards := func() {
+		if l := boards.Current(); l != nil {
+			dev.Reload(reg.With(l.Profiles), l.Number, l.Skipped)
+		}
+	}
+	applyBoards()
 	res := dev.Result()
 	log.Info("platform detected",
 		"arch", res.Hardware.Arch, "os_adapter", res.OS.Adapter, "profile", res.Profile.ID,
@@ -209,7 +239,6 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 
 	// Metrics are read only while a browser watches (ORB-DASH-006): the sampler
 	// has no goroutine, timer or file read until the first client connects.
-	tier := res.Support.Tier
 	collector := metrics.NewCollector(source.Host(), metrics.HostStatfs)
 	// The device name after a change by the person (ADR 0012 A7 H-1): the
 	// service's own copy of the kernel's name does not follow one.
@@ -223,7 +252,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		Collector: collector,
 		AlertContext: func() metrics.AlertContext {
 			drives, at := storage.Warnings()
-			return metrics.AlertContext{SupportTier: tier, Drives: drives, DrivesAt: at}
+			return metrics.AlertContext{SupportTier: dev.Result().Support.Tier, Drives: drives, DrivesAt: at}
 		},
 	})
 
@@ -285,6 +314,8 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		NewID:   newCorrelationID,
 		Log:     func(msg string, args ...any) { log.Warn(msg, args...) },
 	})
+	// Apps whose page needs HTTPS get it from the service (ADR 0012 A10).
+	appFront := server.NewAppFront(stateDir, func() { rt.Sync() })
 	rt = &server.LANRuntime{
 		Context: ctx,
 		OpenKeys: func() (server.KeyManager, error) {
@@ -292,11 +323,12 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		},
 		Open: func(k server.KeyManager) (*server.LAN, error) {
 			return server.NewLAN(server.LANConfig{
-				Addrs: lanAddrs, Certs: k, Handler: srv.Handler, Gate: gate, Tailnet: tailnet.Addresses,
+				Addrs: lanAddrs, Certs: k, Handler: srv.Handler, Gate: gate, Tailnet: tailnet.Addresses, Apps: appFront,
 				Log: func(msg string, args ...any) { log.Info(msg, args...) },
 			}), nil
 		},
 	}
+	gate.ServeAuthority(rt.Authority)
 	errc := make(chan error, 1)
 	trash := files.NewTrashSetting(filepath.Join(stateDir, "files.json"))
 	err = startLAN(lanset.Config{
@@ -306,10 +338,27 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		ctlRef = ctl
 		srv = server.New(addr, server.NewHandler(web.Assets(),
 			server.WithDevice(dev), server.WithHost(inventory), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
-			server.WithServices(svc), server.WithUsage(usage.New(source.Host(), runtime.NumCPU(), time.Now)), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithAppPlace(server.NewAppPlace(stateDir)), server.WithFiles(fileSource), server.WithFilesTrash(trash.Percent), server.WithFilesTrashSet(trash.Set), server.WithStorage(storage),
+			server.WithServices(svc), server.WithUsage(usage.New(source.Host(), runtime.NumCPU(), time.Now)), server.WithProcesses(procs.New(source.Host(), os.Getpagesize(), time.Now)), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithAppPlace(server.NewAppPlace(stateDir)), server.WithAppFront(appFront), server.WithFiles(fileSource), server.WithFilesActive(func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "files") }), server.WithFilesTrash(trash.Percent), server.WithFilesTrashSet(trash.Set), server.WithStorage(storage),
+			server.WithBoards(&server.Boards{Fetch: upd, Install: boards.Install, Apply: applyBoards, Audit: auditLog.Record, NewID: newCorrelationID}),
+			server.WithAppList(&server.AppList{Fetch: upd, Broker: broker, NewID: newCorrelationID, Dir: stateDir}),
+			server.WithOwn(&server.Own{Asker: ownsvc.New(ownsvc.Config{Broker: broker, MainPID: svc.MainPID}), Broker: broker}),
 			server.WithHardwareUser(&server.HardwareUser{Broker: broker, NewID: newCorrelationID}),
+			server.WithOS(broker, newCorrelationID),
+			server.WithWifi(broker, newCorrelationID),
 			server.WithShares(&server.Shares{Broker: broker, NewID: newCorrelationID}),
-			server.WithLAN(rt.Status), server.WithSettings(ctl), server.WithLANInfo(rt.Info),
+			server.WithJournal(journalsvc.New(journalsvc.Config{Broker: broker, MainPID: svc.MainPID})),
+			server.WithBackup(&server.Backup{
+				Maker: backupsvc.New(backupsvc.Config{Broker: broker, MainPID: svc.MainPID, StateDir: stateDir, Release: version.Version,
+					Extra: func() (backup.Profile, backup.Settings) {
+						p := am.Profile()
+						logMB, free := server.NewAppPlace(stateDir).AppLimits()
+						return backup.Profile{DisplayName: p.DisplayName, StartFolder: p.StartFolder},
+							backup.Settings{TrashPercent: trash.Percent(), AppLogMB: logMB, AppMinFreeGB: free}
+					}}),
+				Active:   func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "backup") },
+				StateDir: stateDir,
+			}),
+			server.WithLAN(rt.Status), server.WithSettings(ctl), server.WithLANInfo(rt.Info), server.WithAuthority(rt.Authority),
 			server.WithTailnetInfo(func(r *http.Request) server.TailnetInfo {
 				return server.TailnetInfo{Reason: tailnet.Reason(r.Context()), Addresses: rt.TailnetAddresses()}
 			}),
@@ -328,6 +377,8 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	// After the rollback of a pending change and the LAN listeners: the first
 	// pass brings the shield up unless the setting is on.
 	go tailnet.Run(ctx)
+	// An app update that a power cut stopped goes back now (ADR 0019 A22).
+	go recoverApps(ctx, broker.ContainerRecover, recoverWaits, newCorrelationID)
 	log.Info("oarfish listening", "addr", addr, "lan", lanOn, "version", version.Version, "commit", version.Commit)
 
 	select {

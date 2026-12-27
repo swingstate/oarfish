@@ -39,11 +39,14 @@ type ShareRequest struct {
 	Share    string
 	User     string
 	Password string // never logged
+	// Plugin is who asks: Backup for a restore, empty for Files.
+	Plugin string
 }
 
 // SharesAPI is what the service needs of the broker for network shares.
 type SharesAPI interface {
-	Shares(ctx context.Context, cid string) ([]Share, Code)
+	// Shares reads the list for a plugin; empty is Files.
+	Shares(ctx context.Context, plugin, cid string) ([]Share, Code)
 	ShareChange(ctx context.Context, q ShareRequest, grant, cid string) (code Code, retryAfterS int)
 }
 
@@ -52,7 +55,8 @@ var _ SharesAPI = (*Client)(nil)
 // ShareCodes are the codes a share operation may end with.
 var ShareCodes = []Code{CodeSuccess, CodeAdminRequired, CodeBadRequest, CodeBusy, CodeRateLimited, CodeInternal, "os_busy", "partial",
 	"timeout", "ended_without_result", "result_invalid", "job_failed", "name_taken", "name_invalid", "volume_in_use",
-	"share_host_not_allowed", "share_unreachable", "share_mount_failed", "share_tool_missing", "share_unknown", "share_failed"}
+	"share_host_not_allowed", "share_unreachable", "share_mount_failed", "share_tool_missing", "share_unknown", "share_failed",
+	CodePluginInactive, CodePluginsDisabled, CodePluginUnknown, CodeCapabilityNotGranted, CodePlatformNotAllowed}
 
 var shareCodeSet = setOf(ShareCodes)
 
@@ -64,8 +68,11 @@ func (s Share) valid() bool {
 }
 
 // Shares reads the list.
-func (c *Client) Shares(ctx context.Context, cid string) ([]Share, Code) {
-	b, ok := line(head{protocolVersion, "shares.list", cid})
+func (c *Client) Shares(ctx context.Context, plugin, cid string) ([]Share, Code) {
+	b, ok := line(struct {
+		head
+		Plugin string `json:"plugin,omitempty"`
+	}{head{protocolVersion, "shares.list", cid}, plugin})
 	if !ok || !validCorrelationID(cid) {
 		return nil, CodeInternal
 	}
@@ -97,6 +104,9 @@ func (c *Client) ShareChange(ctx context.Context, q ShareRequest, grant, cid str
 		return CodeBadRequest, 0
 	}
 	m := map[string]any{"v": protocolVersion, "op": "shares." + string(q.Action), "correlation_id": cid, "grant": grant}
+	if q.Plugin != "" {
+		m["plugin"] = q.Plugin
+	}
 	switch q.Action {
 	case ShareAdd:
 		m["name"], m["kind"], m["host"], m["share"], m["user"], m["password"] = q.Name, q.Kind, q.Host, q.Share, q.User, q.Password

@@ -509,7 +509,9 @@ func parseNewKey(s string) (newKey, string) {
 	return newKey{accountKey{Kind: f[0], Fingerprint: fingerprintOf(blob), Comment: comment}, line + "\n"}, refusalNone
 }
 
-// shownComment keeps the printable ASCII of a comment, at most maxComment.
+// shownComment keeps the printable ASCII of a comment, at most maxComment, with
+// one blank between words: what is left out must not leave a double blank that
+// reads back differently.
 func shownComment(s string) string {
 	var b strings.Builder
 	for _, r := range s {
@@ -517,7 +519,7 @@ func shownComment(s string) string {
 			b.WriteRune(r)
 		}
 	}
-	return strings.TrimSpace(b.String())
+	return strings.Join(strings.Fields(b.String()), " ")
 }
 
 func fingerprintOf(blob []byte) string {

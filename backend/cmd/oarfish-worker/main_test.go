@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -59,7 +60,7 @@ func TestProbeWritesTheResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The same line is the golden text of the broker's test (decodeResult).
-	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":16,"worker_version":"worker-16"}` + "\n"
+	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":34,"worker_version":"worker-34"}` + "\n"
 	if string(got) != want {
 		t.Fatalf("result %q, want %q", got, want)
 	}
@@ -193,10 +194,31 @@ var programCalls = map[string]string{
 	"system.go":       "exec.CommandContext(ctx, path, args...)",
 	"storage_exec.go": "exec.CommandContext(ctx, program, args...)",
 	"hostname.go":     "exec.CommandContext(ctx, program, args...)",
+	"journal.go":      "exec.CommandContext(ctx, journalctlProgram, args...)",
 }
 
-// The program is standard library only and reads neither a flag nor the
-// environment.
+// The program is standard library only, with two exceptions: the reader of the
+// app list (ADR 0023: its reader, store, key list and signature check), which
+// is standard library only, and the class
+// backup (ADR 0022), which takes the file format of this module and argon2 with
+// what it needs, the same third-party code the broker carries (ADR 0014 S3).
+// It reads neither a flag nor the environment.
+var extraImports = map[string]bool{
+	"github.com/swingstate/oarfish/backend/internal/applist":       true,
+	"github.com/swingstate/oarfish/backend/internal/appstore":      true,
+	"github.com/swingstate/oarfish/backend/internal/keystore":      true,
+	"github.com/swingstate/oarfish/backend/internal/relverify":     true,
+	"github.com/swingstate/oarfish/backend/internal/trustkey":      true,
+	"github.com/swingstate/oarfish/backend/internal/backup":        true,
+	"github.com/swingstate/oarfish/backend/internal/owncontainer":  true,
+	"github.com/swingstate/oarfish/backend/internal/containerview": true,
+	"golang.org/x/crypto/argon2":                                   true,
+	"golang.org/x/crypto/blake2b":                                  true,
+	"golang.org/x/sys/cpu":                                         true,
+	// The class journal (ADR 0027): the form of a unit name.
+	"github.com/swingstate/oarfish/backend/internal/unitname": true,
+}
+
 func TestStandardLibraryOnly(t *testing.T) {
 	goTool := filepath.Join(runtime.GOROOT(), "bin", "go")
 	out, err := exec.Command(goTool, "list", "-deps", "-f", "{{.ImportPath}} {{.Standard}}", ".").CombinedOutput()
@@ -205,7 +227,7 @@ func TestStandardLibraryOnly(t *testing.T) {
 	}
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		path, std, _ := strings.Cut(line, " ")
-		if path != "github.com/swingstate/oarfish/backend/cmd/oarfish-worker" && std != "true" {
+		if path != "github.com/swingstate/oarfish/backend/cmd/oarfish-worker" && std != "true" && !extraImports[path] {
 			t.Errorf("depends on %s", path)
 		}
 		for _, bad := range []string{"net", "net/http", "plugin", "flag"} {
@@ -281,4 +303,13 @@ func FuzzReadRequest(f *testing.F) {
 			t.Fatalf("accepted %q without exactly four members", data)
 		}
 	})
+}
+
+// A class missing from the list would refuse every operation it carries.
+func TestEveryClassOfAnOperationIsKnown(t *testing.T) {
+	for op, class := range operations {
+		if !slices.Contains(classes, class) {
+			t.Errorf("%s: the class %s is not known", op, class)
+		}
+	}
 }

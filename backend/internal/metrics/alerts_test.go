@@ -225,8 +225,8 @@ func TestAlertKeysAreUniqueAndComplete(t *testing.T) {
 		}
 		seen[k] = true
 	}
-	// 3 leveled rules x 2 levels x 3 parts + 6 simple rules x 3 parts.
-	if want := 3*2*3 + 6*3; len(keys) != want {
+	// 3 leveled rules x 2 levels x 3 parts + 9 simple rules x 3 parts.
+	if want := 3*2*3 + 9*3; len(keys) != want {
 		t.Errorf("%d keys, want %d", len(keys), want)
 	}
 }
@@ -254,5 +254,28 @@ func TestThresholdConstants(t *testing.T) {
 	got := fmt.Sprint(CPUTemperatureRelevantC, CPUTemperatureCriticalC, MemoryAvailableRelevantPercent, MemoryAvailableCriticalPercent, StorageRelevantPercent, StorageCriticalPercent, SwapUsedRelevantPercent)
 	if got != "70 80 15 8 85 95 25" {
 		t.Errorf("thresholds changed: %s", got)
+	}
+}
+
+func TestWriteLoadAlert(t *testing.T) {
+	snap := func(uptime float64, gib uint64) Snapshot {
+		return Snapshot{UptimeSeconds: &uptime, DiskIO: &DiskIO{Flash: []FlashWritten{{Drive: "mmcblk0", Bytes: gib << 30}}}}
+	}
+	has := func(s Snapshot) bool {
+		for _, a := range Evaluate(s, AlertContext{}) {
+			if a.ID == "write_load:mmcblk0" {
+				return true
+			}
+		}
+		return false
+	}
+	if !has(snap(2*86400, 30)) {
+		t.Error("15 GiB a day raised nothing")
+	}
+	if has(snap(2*86400, 20)) {
+		t.Error("10 GiB a day is the threshold, not above it")
+	}
+	if has(snap(3600, 30)) {
+		t.Error("the first day is judged")
 	}
 }

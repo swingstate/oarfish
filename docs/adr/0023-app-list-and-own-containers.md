@@ -224,6 +224,25 @@ One step after the other, each with its own pull request. Opus is worth its pric
 - Debian, [podman-login(1), trixie](https://manpages.debian.org/trixie/podman/podman-login.1.en.html)
 - Debian, [podman-run(1), trixie](https://manpages.debian.org/trixie/podman/podman-run.1.en.html)
 
+## A4. PhotoPrism (proposal, accepted by the merge)
+
+A tenth app for the list. One container, SQLite, no engine socket and no added right. Its entry requires `photoprism-setup`: the person types the first password of the account `admin` in the wizard, the worker writes it to `app.env` in the app's folder (0600, the engine's user; no container mounts that file) and hands it over with `--env-file`. With data from before, PhotoPrism keeps the old password.
+
+- **Memory:** 3072 MB limit, offered from 3000 MB of hardware memory on (**Fact:** PhotoPrism asks for at least 3 GB, its "getting started" page, read on 2026-12-26).
+- **Updates:** `storage` (database, settings, sidecar files) is copied before an update; `originals` and the cache are not.
+- **Tried in the cloud, not on hardware** (2026-12-26, amd64, Docker with its default seccomp profile, the variables of the entry): the image starts without `seccomp:unconfined` (the vendor's example sets it), the sign-in with the chosen password works, and a later start with another password keeps the first one.
+- **Not tested on hardware:** rootless Podman on arm64, indexing, the memory under load, an update and the way back.
+
+## A5. Vaultwarden (proposal, accepted by the merge)
+
+An eleventh app for the list (D-C163). One container, SQLite in the folder `data`, no engine socket and no added right. Its entry requires `https` (ADR 0012 A10).
+
+- **Settings:** none of the app's own. The admin page stays off (no `ADMIN_TOKEN` is set), so there is no secret to make or show. **Registration stays open** as the app ships: whoever reaches the address can create an account of their own and sees nothing of others.
+- **Not set:** `DOMAIN` (a hardware has several addresses), so hardware security keys as a second step, invitations by e-mail and push to phones do not work.
+- **Memory:** 256 MB limit; about 8 MB at idle and 17 MB after a first account (measured in the cloud).
+- **Tried in the cloud, not on hardware** (2026-12-26, amd64, Docker): the image starts with the two variables, `/alive` answers, and through the front of ADR 0012 A10 a browser created an account, opened the vault and held the connection for notices.
+- **Not tested on hardware:** rootless Podman on arm64, the Bitwarden apps with the own certificate authority, an update and the way back.
+
 ## Kurzfassung (Deutsch)
 
 1. Es gibt eine eigene App-Liste, die du signierst. Neue App-Versionen brauchen dann kein Oarfish-Release mehr.
@@ -231,3 +250,94 @@ One step after the other, each with its own pull request. Opus is worth its pric
 3. Das Zeichen „Verified“ gilt für eine App-Version auf einer bestimmten Hardware mit einem bestimmten System. Es gibt das Zeichen nur nach einem echten Test, und du vergibst es mit deiner Signatur.
 4. Eigene Container aus dem Netz gehen auch, mit fester Eingabemaske. Sie tragen immer „Nicht geprüft“ und bekommen nie Zugriff auf das System. Vorhandene Ordner auf Laufwerken kannst du ihnen geben, zuerst nur zum Lesen.
 5. Für private Images meldest du dich bei Docker Hub oder einer anderen Quelle an, am besten mit einem Lese-Token. Der liegt nur für root lesbar auf der Karte.
+
+## A1. Result of the spike AP1 (2026-12-25)
+
+Run on both test cards (Raspberry Pi OS 13 with Podman 5.4.2, Ubuntu 26.04 with Podman 5.7.0) as the engine's user, inside a unit with the properties of the class `containers-deploy`. All test objects were removed; firewall rules and routes were the same before and after on both. No reboot was made.
+
+| Assumption | Result |
+|---|---|
+| A stopped old container would come back | **Confirmed.** `podman-restart.service` starts a stopped container with the restart policy `always` too, so the old container is removed (B). Checked by restarting the service; a real reboot is open. |
+| State folders can be copied with their owners | **Yes.** `podman unshare cp -a` and the way back kept owners, modes and links. The class has no `CAP_FOWNER`: the worker cannot change the mode of a folder it gave away. |
+| Common images run with `no-new-privileges` | **Yes as far as measured:** eight of ten ran (nginx, httpd, Caddy, Redis, memcached, Mosquitto, PostgreSQL, MariaDB); Vaultwarden without a data folder and filebrowser on port 80 failed the same way with and without it. Mosquitto stopped on one card, with and without it. |
+| Architecture and size can be read before the download | **Architecture yes, size no.** `podman manifest inspect <image>:<tag>` gives the index with the digest per architecture. For the manifest of one architecture, and for an image without an index, the command fails, so the layer sizes are not available. |
+| Loopback is not reachable from a container | **Yes.** A listener on the hardware's loopback refused every address a container has. The HTTPS listener in the home network is reachable, as D4 says. |
+| Sign-in without traces | **Yes** for login, push and pull with `--authfile`: without it the pull is refused, and after the file is removed neither the token nor its base64 form is in the engine user's folders, its runtime folder, `/tmp` or the journal. Reading a private index with a sign-in was not measured (AP4). |
+| Rights on existing folders; no start into a missing folder | Reading works with 0755 and 0644, not with 0700. A folder of root can be mounted read-only; writing to it fails. A container whose folder is gone does not start. A drive that is really unmounted, also after a reboot, is open. |
+
+**Change to D3 (proposal, accepted by the merge).** The plan of an own container names registry, image, digest and architecture, not the size. Before the download the free space is checked against the setting; after it the size is shown, and an image that leaves less than the minimum free is removed again. No further program (such as `skopeo`) is installed for this.
+
+**Texts of the engine for fixed codes (AP4).** Matched on parts of the engine's error text, which is never shown or logged: `no image found in image index for architecture` (wrong architecture), `manifest unknown` (tag not found), `requested access to the resource is denied` (not found or private; Docker Hub does not tell the two apart), `authentication required` and `invalid username/password` (sign-in), `dial tcp` (registry not reachable), `tls: failed to verify certificate` (certificate or clock). An unreachable registry is retried three times before the engine gives up. The limit of Docker Hub was not provoked.
+
+**Still open:** one reboot per card (start after a reboot, drive missing after a reboot).
+
+## A2. The root side of the list is built (AP2, catalogue 24)
+
+`apps.list_accept` takes no argument (proof: session; at most 3 a minute). The worker of the class `apps-list` reads `apps.json` and `apps.json.sig` from `/var/cache/oarfish/update/apps/`, without following a link, and verifies them with a key of the scope `apps` of the key list the update helper stored (`internal/keystore` reads that store and nothing writes it). An accepted list lies in `/var/lib/oarfish-broker/apps/`; the stored copy is verified again at every use, so a revoked key ends it. Refusals: `app_list_missing`, `_invalid`, `_signature`, `_old`, `_conflict`. The containers classes take their templates from the list in use; an app that a newer list withdraws, or that needs more than this program, is not set up any more and can still be removed.
+
+Not built yet: the service does not download a list or call the operation, the page does not offer it, and an app that only a newer list names cannot be chosen, because the broker checks ids against the carried list.
+
+## A3. The service downloads the list (AP2)
+
+`POST /api/v1/apps/check` (session and CSRF token, no administration mode) downloads `release/apps/apps.json` and `apps.json.sig` from the default branch into `<cache>/update/apps/` and calls `apps.list_accept`. A download that fails leaves nothing of an earlier one. Success answers with the time of the check; a refusal of the root side is passed on as its code.
+
+The settings tab of the page Apps has the button (card "App-Updates", "Nach Updates suchen").
+
+Not built yet: the check when the page Apps is opened (at most once in 24 hours, with the update notice on), the kept date of the last successful fetch, and apps that only a newer list names.
+
+## A4. The place, failures and the mark on the page (alpha.34)
+
+- **The place first.** Before a download the worker makes and removes a folder in the place and waits until the drive has it. A drive that stopped answering is still mounted, so a look alone does not tell. The refusal is `app_folder_unusable`, before the download instead of after it. The choice of the place names a drive that cannot be read and does not offer it.
+- **A failure stays.** The service keeps the last work on an app in memory (`work` in the answer of the containers: operation, step, app, result) while it runs and after it failed. The page picks a running one up and shows a failed one until it is closed, also after it was left. A restart of the service forgets it; the activity log has it.
+- **The first password.** The broker empties the request file of a setup when it has ended: for Safebucket it held the first password until it was pruned. The empty file stays, so that the id is not used twice.
+- **The mark (section C).** The list of containers names the marks of the versions in the list and says which apps run just those. `board` is the id of the board profile, `system` the system adapter and its version (`raspberry_pi_os 13`, `ubuntu 24.04`), `oarfish` the version from which it holds. The service passes on only the marks that hold for this hardware, system and version. The page shows "Verified", and on what and when it was tested in the details and before an app is added.
+- No new operation; the catalogue stays at 28. The worker and the broker change, so the next release needs a new component set.
+
+## B1. Updating an app is built (AP3, catalogue 26)
+
+`containers.update` (administration mode; class `containers-deploy`, followed like a deploy with the steps checking, downloading, copying, starting). The worker: checks space and memory, downloads the version of the list while the app runs, stops the app, copies its `state` folders (and the folder of its second container) to `.before-update` in the app's folder as the engine's user, starts the new version and waits for its page on the loopback port. No answer: the copy goes back and the old digest starts again (`update_rolled_back`); if that fails, `update_failed` and the record stays. A record `apps/installed/<id>.json` says whether the copy is whole, so the next update or deploy finishes the way back after a power cut without taking a half copy.
+
+Differences from section B: the record holds the choices and the two digests, not the whole list entry. Not built: the download size in the dialog (A1), and the way back right after a restart of the hardware; it runs with the next update of any app.
+
+## B2. The version before an update (AP3, catalogue 28)
+
+After a good update the record keeps the old digest, for an own container also its old description. The list of containers says `previous`, the sizes say `previous_kib`: the copy and the old image, layers shared with other images included, so it is the most that gets free. The details of the app offer both steps.
+
+- `containers.update_back` ("Zurück zur vorigen Version"; administration mode, class `containers-deploy`, steps checking and starting) first checks the copy, the room and the image while the app still runs. Then it writes the record that makes a power cut end in the old version, puts the copy back and starts the old digest. Only when the old version answers are the copy and the newer image removed. What changed in the copied folders since the update is lost.
+- `containers.update_forget` ("Alte Version löschen"; same class and proof, steps checking and removing) takes the old version out of the record before it removes the copy and the image, so half a copy is never a way back.
+
+The next update does the same as `containers.update_forget` after its download. Removing an app removes the image of the version before; its folder stays, with the copy.
+
+## D5. The root side and the service of own containers are built (AP4, catalogue 27)
+
+**Rules.** `internal/owncontainer` holds what a description may say: name, image, ports, folders, place, variables, arguments, memory (64 to 4096 MB) and start with the hardware. Service, broker and worker use the same package. There is no member for privileges, devices, host networking, capabilities or free Podman options, and an unknown member is refused.
+
+**Plan and create.** The class `containers-own` (120 s, 256 MB) takes the description over the connected socket, never in a request file, an argument or a log. `containers.own_plan` checks it, asks the registry for the image and keeps one plan for 30 minutes; the answer names registry, image, digest, architecture and the folders. `containers.own_create` names only the id of the plan, uses it once and runs in the class `containers-deploy`. While a plan waits, its variables lie on the card in a file only root reads.
+
+**Folders.** `containers.own_folders` lists the folders of a drive for the choice (not planned in D). A given folder is opened without following a link, must be on the chosen drive and hold no other mount.
+
+**Differences from D.** The size is not in the plan (A1). For an image without an index the architecture is checked after the download. An update counts as good when the container stays up for 15 seconds and the TCP ports that listened inside before listen again; otherwise the way back of B1 runs.
+
+**Start.** A new container has to stay up for 15 seconds. Only then it is started again whenever it ends and after a restart of the hardware; one that ends at once is removed (`app_setup_failed`), its folders stay. Measured before this rule: an image that ended at once was started again about six times a second, without an end.
+
+**Sign-ins (E).** `containers.registry_set` takes the token over the same socket, tries it with the registry and keeps only one that works: at most 8, one per registry, in a file only root reads. For a download the engine gets a file in the user's runtime folder that is removed afterwards. `containers.registry_list` and `containers.registry_remove` run in the broker and answer registry and user, never the token.
+
+**Capabilities.** `container.create` and `registry.credentials` are new and separate from `container.deploy`; the extension asks for them again after the update.
+
+**Correction to B1.** The service did not know the operation `containers.update` and its two failure codes, so following an update would have ended as an internal error. Corrected together with this part.
+
+Checked with tests and, for the engine's behaviour only, on both test cards (index with a sign-in file, literal values of an env file, listening ports in `/proc`). **Page.** "Eigener Container" is the last choice of "App hinzufügen" and has the same three steps: the image, what it gets, the plan as an overview. A folder that exists is chosen from a list. The list of apps marks the container "Nicht geprüft"; "Aktualisieren" looks for a new version of its tag. The settings tab has the card "Registry-Anmeldungen".
+
+**Run on hardware.** The worker with the unit properties of its classes and a state folder of its own ran on both cards, Ubuntu (Podman 5.7.0) and Raspberry Pi OS (Podman 5.4.2, with the memory controller switched on in the boot line): listing folders, refusals of a registry, a wrong sign-in, plan, create, an update to another version with its data kept, and the way back from a version that ends at once. Neither the journal, the request files nor the short-lived files held a value or a token afterwards.
+
+The containers ran again after a reboot of the Ubuntu card; on the Raspberry Pi OS card this was checked by restarting `podman-restart.service`, not by a second reboot.
+
+Not tested yet: a private image with a sign-in, and the whole way through broker and page, which needs the signed component set.
+
+## A6. Checking when the page is opened (AP2)
+
+The list of apps asks for a newer signed list when it is opened, at most once a day, if the hint about updates is switched on in the settings and the person may add apps. It shows when the list was last checked. An app that only a newer list names still needs a release that brings its template.
+
+## B3. The way back right after a restart (AP3)
+
+An update that was cut off is put back when the service starts ([ADR 0019](0019-containers-plugin.md) A22).

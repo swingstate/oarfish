@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"slices"
 	"time"
@@ -9,19 +10,27 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/audit"
 	"github.com/swingstate/oarfish/backend/internal/auth"
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
+	"github.com/swingstate/oarfish/backend/internal/containerview"
 	"github.com/swingstate/oarfish/backend/internal/host"
 	"github.com/swingstate/oarfish/backend/internal/pluginhost"
+	"github.com/swingstate/oarfish/backend/internal/version"
 )
 
 // The containers of the engines (ADR 0019 C4, C5):
 //
 //	GET  /api/v1/plugins/containers?id=   the engines that are there, and their containers
-//	POST /api/v1/plugins/containers {id, engine, step, container, preflight, template, port, place}
+//	GET  /api/v1/plugins/containers?id=&view=sizes   the room Podman's containers take (A16)
+//	GET  /api/v1/plugins/containers?id=&view=images  the images Podman keeps (A18)
+//	POST /api/v1/plugins/containers {id, engine, step, container, preflight, template, port, place, email, password, lines}
+//
+// The steps details and logs (A21) answer what one container is set up with
+// and the end of what it wrote; both are content and audited.
 //
 // step is start, stop or restart, or use: the confirmed use of a Docker that
 // was there before Oarfish, or deploy: a new app from a template, answered
 // with the operation GET /api/v1/plugins/operation follows, or remove: an app
-// Oarfish set up, or place: where the data of new apps goes. The core asks, the broker decides again. Every POST
+// Oarfish set up, or image_remove: an image nothing uses, or update: the version of the app list for such an app, followed
+// like deploy, or place: where the data of new apps goes. The core asks, the broker decides again. Every POST
 // needs the administration mode and is audited. The plugin takes no part.
 
 const containersTimeout = 60 * time.Second
@@ -29,10 +38,16 @@ const containersTimeout = 60 * time.Second
 // Containers is what these routes need; *hostobject.Source implements it.
 type Containers interface {
 	Containers(ctx context.Context, engine, cid string) (brokerclient.ContainerList, brokerclient.Code)
+	ContainerSizes(ctx context.Context, cid string) ([]brokerclient.ContainerSize, brokerclient.Code)
+	ContainerImages(ctx context.Context, cid string) ([]brokerclient.ContainerImage, brokerclient.Code)
+	ContainerImageRemove(ctx context.Context, id, grant, cid string) brokerclient.Code
 	ContainerStep(ctx context.Context, engine, step, id, grant, cid string) brokerclient.Code
 	ContainerUse(ctx context.Context, preflight, grant, cid string) brokerclient.Code
 	ContainerDeploy(ctx context.Context, choice brokerclient.Deploy, grant, cid string) brokerclient.Code
 	ContainerRemove(ctx context.Context, id, grant, cid string) brokerclient.Code
+	ContainerUpdate(ctx context.Context, step, id, grant, cid string) brokerclient.Code
+	ContainerInspect(ctx context.Context, engine, id, grant, cid string) (*containerview.Details, brokerclient.Code)
+	ContainerLogs(ctx context.Context, engine, id string, lines int, grant, cid string) (*containerview.Log, brokerclient.Code)
 }
 
 // The limits of a new app while there is no setting for them (ADR 0019 A1).
@@ -60,9 +75,27 @@ type containersResponse struct {
 	Control bool `json:"control"`
 	// Deploy: apps may be added and removed.
 	Deploy bool `json:"deploy"`
+	// Create: own containers; Registries: sign-ins (ADR 0023 D, E).
+	Create     bool `json:"create"`
+	Registries bool `json:"registries"`
 	// Place is where the data of new apps goes, "" the system card; nil
 	// while nothing is chosen.
 	Place *string `json:"place"`
+	// Limits of apps added from now on.
+	Limits appLimits `json:"limits"`
+	// Work is the last work on an app while it runs or after it failed.
+	Work *appWork `json:"work,omitempty"`
+	// Verified: the marks of the app list that hold here.
+	Verified *verifiedApps `json:"verified,omitempty"`
+	// ListChecked is when the app list was last checked with success;
+	// CheckDue asks the page to check it now (ADR 0023 A3).
+	ListChecked string `json:"list_checked_at,omitempty"`
+	CheckDue    bool   `json:"list_check_due,omitempty"`
+}
+
+type appLimits struct {
+	LogMB     int `json:"log_mb"`
+	MinFreeGB int `json:"min_free_gb"`
 }
 
 func (a *pluginsAPI) containerSource(w http.ResponseWriter, r *http.Request, id string) (Containers, []string, bool) {
@@ -79,8 +112,12 @@ func (a *pluginsAPI) containerSource(w http.ResponseWriter, r *http.Request, id 
 }
 
 func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
-	q, ok := query(w, r, "id")
+	q, ok := query(w, r, "id", "view")
 	if !ok {
+		return
+	}
+	if q.Has("view") && q.Get("view") != "sizes" && q.Get("view") != "images" {
+		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
 		return
 	}
 	src, granted, ok := a.containerSource(w, r, q.Get("id"))
@@ -89,8 +126,29 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), containersTimeout)
 	defer cancel()
-	res := containersResponse{SchemaVersion: PluginsSchemaVersion, Engines: []engineContainers{}, Control: slices.Contains(granted, "container.control"), Deploy: slices.Contains(granted, "container.deploy")}
+	if q.Get("view") == "images" {
+		images, code := src.ContainerImages(ctx, correlationID(r))
+		if code != brokerclient.CodeSuccess {
+			writeError(w, r, http.StatusConflict, apiError{Code: string(code), Message: "The images could not be read.", Recovery: "Reload the page later."})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"schema_version": PluginsSchemaVersion, "images": images})
+		return
+	}
+	if q.Has("view") {
+		sizes, code := src.ContainerSizes(ctx, correlationID(r))
+		if code != brokerclient.CodeSuccess {
+			writeError(w, r, http.StatusConflict, apiError{Code: string(code), Message: "The sizes could not be read.", Recovery: "Reload the page later."})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"schema_version": PluginsSchemaVersion, "sizes": sizes})
+		return
+	}
+	res := containersResponse{SchemaVersion: PluginsSchemaVersion, Engines: []engineContainers{}, Control: slices.Contains(granted, "container.control"), Deploy: slices.Contains(granted, "container.deploy"),
+		Create: a.cfg.own != nil && slices.Contains(granted, "container.create"), Registries: a.cfg.own != nil && slices.Contains(granted, "registry.credentials")}
+	res.Limits = appLimits{defaultLogMB, defaultMinFreeGB}
 	if a.cfg.appPlace != nil {
+		res.Limits.LogMB, res.Limits.MinFreeGB = a.cfg.appPlace.AppLimits()
 		if place, chosen := a.cfg.appPlace.AppPlace(); chosen {
 			res.Place = &place
 		}
@@ -109,6 +167,13 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 				e.Code = string(code)
 			} else {
 				e.Rows, e.More = list.Rows, list.More
+				if engine == host.RefPodman {
+					a.works.listed(list.Rows)
+					if a.cfg.appFront != nil && !list.More {
+						a.cfg.appFront.Set(httpsPorts(list.Rows))
+					}
+					res.Verified = verifiedHere(a.cfg.device, version.Version, list.Marks)
+				}
 			}
 		case engine == host.RefDocker && o.State == host.HostForeign:
 			e.Preflight = o.Preflight
@@ -117,23 +182,37 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 		}
 		res.Engines = append(res.Engines, e)
 	}
+	res.Work = a.works.current()
+	if l := a.cfg.appList; l != nil && res.Deploy {
+		res.ListChecked = l.checked()
+		// Only with the update notice on does Oarfish look by itself.
+		res.CheckDue = a.cfg.settings != nil && a.cfg.settings.State().UpdateNotice && l.due()
+	}
 	writeJSON(w, http.StatusOK, res)
 }
 
 var containerActions = map[string]audit.Action{"start": audit.ContainerStarted, "stop": audit.ContainerStopped, "restart": audit.ContainerRestarted,
-	"use": audit.HostUseConfirmed, "deploy": audit.ContainerDeployed, "remove": audit.ContainerRemoved,
-	"place": audit.ContainerPlaceSet}
+	"use": audit.HostUseConfirmed, "deploy": audit.ContainerDeployed, "remove": audit.ContainerRemoved, "update": audit.ContainerUpdated,
+	"update_back": audit.ContainerUpdateUndone, "update_forget": audit.ContainerPreviousDeleted, "remove_data": audit.ContainerDataRemoved,
+	"details": audit.ContainerInspected, "logs": audit.ContainerLogRead,
+	"place": audit.ContainerPlaceSet, "limits": audit.ContainerLimitsSet, "image_remove": audit.ContainerImageRemoved}
 
 func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 	var body struct {
 		ID        string `json:"id"`
 		Engine    string `json:"engine"`
 		Container string `json:"container"`
+		Image     string `json:"image"`
 		Step      string `json:"step"`
 		Preflight string `json:"preflight"`
 		Template  string `json:"template"`
 		Port      int    `json:"port"`
 		Place     string `json:"place"`
+		Email     string `json:"email"`
+		Password  string `json:"password"`
+		LogMB     int    `json:"log_mb"`
+		MinFreeGB int    `json:"min_free_gb"`
+		Lines     int    `json:"lines"`
 	}
 	if !decodePluginBody(w, r, &body, maxAuthBody) {
 		return
@@ -146,15 +225,37 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	use := body.Step == "use"
 	valid := known && slices.Contains(brokerclient.ContainerEngines, body.Engine)
 	deploy := body.Step == "deploy"
-	choice := brokerclient.Deploy{Template: body.Template, Port: body.Port, LogMB: defaultLogMB, MinFreeGB: defaultMinFreeGB}
-	if !deploy {
-		valid = valid && body.Template == "" && body.Port == 0
+	updating := body.Step == "update" || body.Step == "update_back" || body.Step == "update_forget" || body.Step == "remove_data"
+	choice := brokerclient.Deploy{Template: body.Template, Port: body.Port, LogMB: defaultLogMB, MinFreeGB: defaultMinFreeGB,
+		Email: body.Email, Password: body.Password}
+	// Safebucket's page talks to its store directly: both are set up for the
+	// address this request came to.
+	if deploy && body.Template == "safebucket" {
+		choice.Host = hostName(r.Host)
 	}
-	placing := body.Step == "place"
+	if !deploy {
+		valid = valid && body.Template == "" && body.Port == 0 && body.Email == "" && body.Password == ""
+	}
+	placing, limiting := body.Step == "place", body.Step == "limits"
+	if !limiting {
+		valid = valid && body.LogMB == 0 && body.MinFreeGB == 0
+	}
 	if !placing {
 		valid = valid && body.Place == ""
 	}
+	reading := body.Step == "details" || body.Step == "logs"
+	if body.Step == "logs" {
+		valid = valid && slices.Contains(containerview.LineCounts, body.Lines)
+	} else {
+		valid = valid && body.Lines == 0
+	}
+	imaging := body.Step == "image_remove"
+	if !imaging {
+		valid = valid && body.Image == ""
+	}
 	switch {
+	case imaging:
+		valid = valid && body.Engine == host.RefPodman && body.Container == "" && body.Preflight == "" && brokerclient.ValidContainerID(body.Image)
 	case use:
 		valid = valid && body.Engine == host.RefDocker && body.Container == "" && isPreflight(body.Preflight)
 	case deploy:
@@ -162,9 +263,12 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	case placing:
 		valid = valid && body.Engine == host.RefPodman && body.Container == "" && body.Preflight == "" && a.cfg.appPlace != nil &&
 			(body.Place == "" || brokerclient.ValidPlace(body.Place))
+	case limiting:
+		valid = valid && body.Engine == host.RefPodman && body.Container == "" && body.Preflight == "" && a.cfg.appPlace != nil &&
+			validLimits(body.LogMB, body.MinFreeGB)
 	default:
 		valid = valid && body.Preflight == "" && brokerclient.ValidContainerID(body.Container)
-		if body.Step == "remove" {
+		if body.Step == "remove" || updating {
 			valid = valid && body.Engine == host.RefPodman
 		}
 	}
@@ -185,13 +289,16 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		switch {
 		case use:
 			e.Target, e.Result, e.Plugin = audit.HostTarget(string(host.ObjectKind), body.Engine), audit.PluginResult(string(code)), body.ID
-		case code != brokerclient.CodeSuccess && !placing:
+		case code != brokerclient.CodeSuccess && !placing && !limiting && !reading:
 			e.Action = audit.ContainerFailed
 		}
 		a.cfg.audit.Record(e)
 	}
 	needed := "container.control"
-	if deploy || placing || body.Step == "remove" {
+	if reading {
+		needed = "container.read"
+	}
+	if deploy || placing || limiting || imaging || body.Step == "remove" || updating {
 		needed = "container.deploy"
 	}
 	grant, open := a.cfg.admin.Grant(s)
@@ -218,10 +325,27 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		writeJSON(w, http.StatusOK, map[string]any{"schema_version": PluginsSchemaVersion})
 		return
 	}
+	if limiting {
+		if err := a.cfg.appPlace.SetAppLimits(body.LogMB, body.MinFreeGB); err != nil {
+			record(brokerclient.CodeUnavailable)
+			writeError(w, r, http.StatusConflict, apiError{Code: "place_not_saved", Message: "The choice was not saved.", Recovery: "Try again."})
+			return
+		}
+		record(brokerclient.CodeSuccess)
+		writeJSON(w, http.StatusOK, map[string]any{"schema_version": PluginsSchemaVersion})
+		return
+	}
 	if deploy {
+		if a.cfg.appPlace != nil {
+			choice.LogMB, choice.MinFreeGB = a.cfg.appPlace.AppLimits()
+		}
 		chosen := false
 		if a.cfg.appPlace != nil {
 			choice.Place, chosen = a.cfg.appPlace.AppPlace()
+		}
+		// A port kept for an app that is gone is free for the new one.
+		if a.cfg.appFront != nil {
+			a.cfg.appFront.Release(choice.Port)
 		}
 		if !chosen {
 			writeError(w, r, http.StatusConflict, apiError{Code: "place_not_chosen", Message: "No place for the data of apps is chosen.", Recovery: "Choose one on the page Apps."})
@@ -231,16 +355,46 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	ctx, cancel := context.WithTimeout(r.Context(), containersTimeout)
 	defer cancel()
 	var code brokerclient.Code
+	if reading {
+		var details *containerview.Details
+		var log *containerview.Log
+		if body.Step == "details" {
+			details, code = src.ContainerInspect(ctx, body.Engine, body.Container, grant, cid)
+		} else {
+			log, code = src.ContainerLogs(ctx, body.Engine, body.Container, body.Lines, grant, cid)
+		}
+		record(code)
+		if code != brokerclient.CodeSuccess {
+			writeError(w, r, http.StatusConflict, apiError{Code: string(code), Message: "The container could not be read.", Recovery: "Reload the page; the state shown there is current."})
+			return
+		}
+		writeJSON(w, http.StatusOK, struct {
+			SchemaVersion int                    `json:"schema_version"`
+			Details       *containerview.Details `json:"details,omitempty"`
+			Log           *containerview.Log     `json:"log,omitempty"`
+		}{PluginsSchemaVersion, details, log})
+		return
+	}
 	switch {
 	case use:
 		code = src.ContainerUse(ctx, body.Preflight, grant, cid)
 	case deploy:
 		if code = src.ContainerDeploy(ctx, choice, grant, cid); code == brokerclient.CodeAccepted {
+			a.works.begin(appWork{Operation: cid, Step: body.Step, App: body.Template}, "", "")
 			// Recorded when it ends.
-			go a.followDeploy(s.Username, body.ID, cid)
+			go a.followDeploy(s.Username, body.ID, cid, audit.ContainerDeployed)
 			writeJSON(w, http.StatusOK, packageResponse{SchemaVersion: PluginsSchemaVersion, Code: string(code), Operation: cid})
 			return
 		}
+	case updating:
+		if code = src.ContainerUpdate(ctx, body.Step, body.Container, grant, cid); code == brokerclient.CodeAccepted {
+			a.works.begin(appWork{Operation: cid, Step: body.Step}, body.Container, "")
+			go a.followDeploy(s.Username, body.ID, cid, action)
+			writeJSON(w, http.StatusOK, packageResponse{SchemaVersion: PluginsSchemaVersion, Code: string(code), Operation: cid})
+			return
+		}
+	case imaging:
+		code = src.ContainerImageRemove(ctx, body.Image, grant, cid)
 	case body.Step == "remove":
 		code = src.ContainerRemove(ctx, body.Container, grant, cid)
 	default:
@@ -256,18 +410,19 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 
 // followDeploy asks for the end of a deploy and records it. It exists only
 // while the deploy runs, and ends with the service.
-func (a *pluginsAPI) followDeploy(user, plugin, cid string) {
+func (a *pluginsAPI) followDeploy(user, plugin, cid string, done audit.Action) {
 	poll := a.cfg.operationPoll
 	if poll <= 0 {
 		poll = operationPoll
 	}
 	record := func(code brokerclient.Code) {
+		a.works.end(cid, code)
 		if a.cfg.audit == nil {
 			return
 		}
 		e := audit.Event{User: user, Action: audit.ContainerFailed, Target: audit.PluginTarget(plugin), Result: audit.PackageResult(string(code)), CorrelationID: cid}
 		if code == brokerclient.CodeSuccess {
-			e.Action = audit.ContainerDeployed
+			e.Action = done
 		}
 		a.cfg.audit.Record(e)
 	}
@@ -296,4 +451,12 @@ func (a *pluginsAPI) followDeploy(user, plugin, cid string) {
 			return
 		}
 	}
+}
+
+// hostName is the name or address of a Host header without its port.
+func hostName(host string) string {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		return h
+	}
+	return host
 }

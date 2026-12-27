@@ -13,12 +13,15 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/swingstate/oarfish/backend/internal/owncontainer"
 )
 
 const (
@@ -31,6 +34,7 @@ const (
 	maxContainerOutput = 1 << 20
 	maxContainerName   = 64
 	maxContainerImage  = 200
+	maxAppMarks        = 64
 )
 
 // The classes and operations of the containers (ADR 0019 C4). Podman's class
@@ -49,6 +53,7 @@ const (
 	opContainersUse     = "containers.engine_use"
 	opContainersDeploy  = "containers.deploy"
 	opContainersRemove  = "containers.remove"
+	opContainersUpdate  = "containers.update"
 
 	listDeadline = 15 * time.Second
 	stepDeadline = 45 * time.Second
@@ -58,7 +63,12 @@ const (
 
 // isContainersOp: the operations on the containers of an engine.
 func isContainersOp(op string) bool {
-	return op == opContainersList || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isLifecycleOp(op)
+	return op == opContainersInspect || op == opContainersLogs || op == opContainersRecover || op == opContainersList || op == opContainersSizes || op == opContainersImages || op == opContainersImageRemove || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isUpdateOp(op) || op == opOwnCreate || isOwnStream(op) || isLifecycleOp(op)
+}
+
+// isOwnStream: the operations that get their input on the socket.
+func isOwnStream(op string) bool {
+	return op == opOwnPlan || op == opOwnFolders || op == opRegistrySet
 }
 
 func isLifecycleOp(op string) bool {
@@ -77,29 +87,44 @@ func containersClass(engine string) string {
 type containerList struct {
 	Rows []containerRow `json:"rows"`
 	More bool           `json:"more"`
+	// Marks of the versions the list in use has (ADR 0023 C), Podman only.
+	Marks []appMark `json:"marks,omitempty"`
+}
+
+// appMark is one "Verified" mark of an app of the list.
+type appMark struct {
+	Template string `json:"template"`
+	Board    string `json:"board"`
+	System   string `json:"system"`
+	Oarfish  string `json:"oarfish"`
+	Date     string `json:"date"`
 }
 
 // runContainers carries the four operations of the containers.
 func runContainers(h packageHost, req request, res *result) {
 	deadline := listDeadline
 	switch {
-	case isLifecycleOp(req.Op), req.Op == opContainersRemove:
+	case isLifecycleOp(req.Op), req.Op == opContainersInspect, req.Op == opContainersLogs, req.Op == opContainersRemove, req.Op == opContainersSizes, req.Op == opContainersImages, req.Op == opContainersImageRemove:
 		deadline = stepDeadline
-	case req.Op == opContainersDeploy:
+	case req.Op == opContainersDeploy, req.Op == opContainersRecover, isUpdateOp(req.Op), req.Op == opOwnCreate:
 		deadline = deployDeadline
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), deadline)
 	defer cancel()
 	if req.Engine == engineRef {
-		run, ok := h.asEngineUser()
+		as, ok := h.asEngine()
 		if !ok {
 			refusal := refusalEngineMissing
 			res.Refusal = &refusal
 			return
 		}
-		h.run = run
+		h = as
 	} else if h.answers != nil {
 		h.run = h.answers
+	}
+	if req.Engine == engineRef && changesContainers(req.Op) {
+		h.foldersChanging()
+		defer h.foldersChanged()
 	}
 	if req.Op == opContainersUse {
 		refusal := h.useEngine(req.Preflight)
@@ -108,15 +133,72 @@ func runContainers(h packageHost, req request, res *result) {
 	}
 	if req.Op == opContainersList {
 		rows, more, refusal := h.listContainers(ctx, req.Engine)
+		if refusal == refusalNone && req.Engine != engineDocker {
+			h.addUsage(ctx, rows)
+			h.noteFolders(ctx, rows)
+			markUpdates(rows)
+			h.markPrevious(rows)
+		}
 		res.Refusal = &refusal
 		if refusal == refusalNone {
 			res.Containers = &containerList{Rows: rows, More: more}
+			if req.Engine != engineDocker {
+				res.Containers.Marks = appMarks()
+			}
 		}
 		return
 	}
 	switch req.Op {
+	case opContainersInspect:
+		details, refusal := h.inspectContainer(ctx, req.Engine, req.Container)
+		res.Details, res.Refusal = details, &refusal
+		return
+	case opContainersLogs:
+		log, refusal := h.containerEnd(ctx, req.Engine, req.Container, req.Lines)
+		res.Log, res.Refusal = log, &refusal
+		return
+	case opContainersRecover:
+		h.recoverUpdates(ctx)
+		refusal := refusalNone
+		res.Refusal = &refusal
+		return
+	case opContainersImages:
+		images, refusal := h.listImages(ctx)
+		res.Refusal = &refusal
+		if refusal == refusalNone {
+			res.Images = &images
+		}
+		return
+	case opContainersImageRemove:
+		refusal := h.removeImage(ctx, req.Image)
+		res.Refusal = &refusal
+		return
+	case opContainersSizes:
+		sizes, refusal := h.containerSizes(ctx)
+		res.Refusal = &refusal
+		if refusal == refusalNone {
+			res.Sizes = &sizes
+		}
+		return
 	case opContainersDeploy:
 		refusal := h.deploy(ctx, *req.Deploy, h.deployFacts(*req.Deploy))
+		res.Refusal = &refusal
+		return
+	case opOwnCreate:
+		refusal := h.createOwn(ctx, req.Plan, time.Now())
+		res.Refusal = &refusal
+		return
+	case opContainersUpdate:
+		refusal := h.updateContainer(ctx, req.Container, h.deployFacts(deployChoice{}))
+		res.Refusal = &refusal
+		return
+	case opContainersUpdateBack, opContainersUpdateForget:
+		refusal := h.previousStep(ctx, req.Op, req.Container, h.deployFacts(deployChoice{}))
+		res.Refusal = &refusal
+		return
+	case opContainersRemoveData:
+		h.step("removing")
+		refusal := h.removeWithData(ctx, req.Container)
 		res.Refusal = &refusal
 		return
 	case opContainersRemove:
@@ -141,6 +223,24 @@ func (h packageHost) useEngine(preflight string) string {
 		return "host_changed"
 	}
 	return refusalNone
+}
+
+// asEngine is the host with everything run as the engine's user.
+func (h packageHost) asEngine() (packageHost, bool) {
+	run, ok := h.asEngineUser()
+	if !ok {
+		return h, false
+	}
+	h.run = run
+	if h.logs == nil && h.userRun == nil {
+		on := h.deployFacts(deployChoice{})
+		h.logs = tailAsUser(uint32(on.uid), uint32(on.gid))
+	}
+	if h.talk == nil && h.userRun == nil {
+		on := h.deployFacts(deployChoice{})
+		h.talk = talkAsUser(uint32(on.uid), uint32(on.gid))
+	}
+	return h, true
 }
 
 // asEngineUser answers a run function that starts a program as the engine's
@@ -187,6 +287,23 @@ type containerRow struct {
 	Template string `json:"template,omitempty"`
 	// Port: where such a container is reached on the hardware.
 	Port int `json:"port,omitempty"`
+	// HTTPS: the service answers HTTPS on that port (ADR 0012 A10).
+	HTTPS bool `json:"https,omitempty"`
+	// Own: the name of an own container (ADR 0023 D); it has no template.
+	Own string `json:"own,omitempty"`
+	// Update: the app list has another version of this app.
+	Update bool `json:"update,omitempty"`
+	// Current: it runs the version the list in use has.
+	Current bool `json:"current,omitempty"`
+	// Previous: the version before the last update is kept.
+	Previous bool `json:"previous,omitempty"`
+	// part: this container is the part of the template's app; not shown.
+	part string
+	// What a running container uses (ADR 0019 A14).
+	MemoryKiB  int64 `json:"memory_kib,omitempty"`
+	CPUPercent int   `json:"cpu_percent,omitempty"`
+	// PartID: the second container of the app; its use counts to the app.
+	PartID string `json:"part_id,omitempty"`
 }
 
 // containerStates are the words shown; any other word of an engine is "other".
@@ -242,7 +359,8 @@ func parsePodman(out []byte) ([]containerRow, error) {
 		// Labels of the image and of the run; only Oarfish's own is read.
 		Labels map[string]string `json:"Labels"`
 		Ports  []struct {
-			HostPort int `json:"host_port"`
+			HostPort int    `json:"host_port"`
+			Protocol string `json:"protocol"`
 		} `json:"Ports"`
 	}
 	if len(out) > maxContainerOutput || json.Unmarshal(out, &in) != nil {
@@ -260,13 +378,53 @@ func parsePodman(out []byte) ([]containerRow, error) {
 		}
 		if t := c.Labels[templateLabel]; containerTemplates[t].image != "" {
 			row.Template = t
-			if len(c.Ports) > 0 && c.Ports[0].HostPort >= firstPort && c.Ports[0].HostPort <= lastPort {
-				row.Port = c.Ports[0].HostPort
+			row.HTTPS = containerTemplates[t].https
+			for _, p := range c.Ports {
+				if p.HostPort >= firstPort && p.HostPort <= lastPort {
+					row.Port = p.HostPort
+					break
+				}
+			}
+		}
+		row.part = c.Labels[partLabel]
+		// Both the label and the name have to say so.
+		if own := c.Labels[ownLabel]; own != "" && owncontainer.ValidName(own) && name == owncontainer.Prefix+own {
+			row.Own, row.Template, row.part = own, "", ""
+			for _, p := range c.Ports {
+				if p.Protocol == "tcp" && p.HostPort >= 1024 && p.HostPort <= 65535 {
+					row.Port = p.HostPort
+					break
+				}
+			}
+		}
+		// A part publishes the port of its app.
+		if containerTemplates[row.part].part != nil && len(c.Ports) > 0 {
+			for _, port := range c.Ports {
+				if port.HostPort >= firstPort && port.HostPort <= lastPort {
+					row.Port = port.HostPort
+				}
 			}
 		}
 		rows = append(rows, row)
 	}
-	return rows, nil
+	return joinParts(rows), nil
+}
+
+// joinParts gives an app the port its part publishes and hides the part.
+func joinParts(rows []containerRow) []containerRow {
+	out := []containerRow{}
+	for _, r := range rows {
+		if containerTemplates[r.part].part != nil {
+			continue
+		}
+		for _, p := range rows {
+			if r.Template != "" && p.part == r.Template {
+				r.Port, r.PartID = p.Port, p.ID
+			}
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 // parseDocker reads the one object per line of "docker ps --format json".
@@ -350,11 +508,70 @@ func (h packageHost) controlContainer(ctx context.Context, engine, step, id stri
 	if refusal != refusalNone {
 		return refusal
 	}
-	if !slices.ContainsFunc(rows, func(r containerRow) bool { return r.ID == id }) {
+	i := slices.IndexFunc(rows, func(r containerRow) bool { return r.ID == id })
+	if i < 0 {
 		return refusalContainerGone
 	}
-	if _, code, err := h.run(ctx, tool, []string{step, id}); err != nil || code != 0 {
-		return refusalEngineFailed
+	// An app with a part uses the part's network: the part starts first and
+	// stops last.
+	ids := []string{id}
+	if p := containerTemplates[rows[i].Template].part; engine == engineRef && p != nil {
+		ids = append(ids, "oarfish-"+rows[i].Template+"-"+p.name)
+	}
+	var steps [][]string
+	stop := func() {
+		for _, c := range ids {
+			steps = append(steps, []string{"stop", c})
+		}
+	}
+	start := func(verb string) {
+		for _, c := range slices.Backward(ids) {
+			steps = append(steps, []string{verb, c})
+		}
+	}
+	switch {
+	case step == "stop":
+		stop()
+	// "podman restart" can start before the old network process has let go of
+	// the published ports, and the app stays stopped (seen with podman 5.4.2).
+	case step == "restart" && engine == engineRef:
+		stop()
+		start("start")
+	default:
+		start(step)
+	}
+	for _, args := range steps {
+		if _, code, err := h.run(ctx, tool, args); err != nil || code != 0 {
+			return refusalEngineFailed
+		}
 	}
 	return refusalNone
+}
+
+// appMarks are the marks of the apps the list in use offers.
+func appMarks() []appMark {
+	var out []appMark
+	for _, id := range slices.Sorted(maps.Keys(containerTemplates)) {
+		t := containerTemplates[id]
+		if t.blocked {
+			continue
+		}
+		for _, m := range t.marks {
+			if len(out) == maxAppMarks {
+				return out
+			}
+			out = append(out, appMark{Template: id, Board: m.Board, System: m.System, Oarfish: m.Oarfish, Date: m.Date})
+		}
+	}
+	return out
+}
+
+// markUpdates marks the apps for which the list in use has another version, and
+// those that run the version it has.
+func markUpdates(rows []containerRow) {
+	for i, r := range rows {
+		t, ok := containerTemplates[r.Template]
+		rows[i].Update = ok && !t.blocked && r.Name == "oarfish-"+r.Template && reImageRef.MatchString(r.Image) && r.Image != t.image
+		rows[i].Current = ok && !t.blocked && r.Image == t.image
+	}
 }

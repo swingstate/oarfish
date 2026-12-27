@@ -51,6 +51,14 @@
     {
       "id": "container.deploy",
       "reason_key": "plg.containers.why.deploy"
+    },
+    {
+      "id": "container.create",
+      "reason_key": "plg.containers.why.create"
+    },
+    {
+      "id": "registry.credentials",
+      "reason_key": "plg.containers.why.registries"
     }
   ],
   "system_packages": [],

@@ -265,23 +265,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.build.outputs.tag }}
           VERSION: ${{ needs.build.outputs.version }}
-          COMMIT: ${{ needs.build.outputs.commit }}
           PRERELEASE: ${{ needs.build.outputs.prerelease }}
         run: |
           cd "$RUNNER_TEMP/release"
-          cat > notes.md <<EOF
-          Oarfish $VERSION, Linux ARM64 (systemd, OpenSSL 3). Commit \`$COMMIT\`.
-
-          Install: download \`install.sh\` from this release, read it, then run it:
-
-              curl -fsSLO https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/install.sh
-              less install.sh
-              sudo sh install.sh --dry-run
-              sudo sh install.sh
-
-          The installer verifies the list of release keys with two of the three root keys (\`532CADCF1012F6C8\`, \`2CA59375C4BAAEEA\`, \`7B0C6CB921CAB341\`), the Ed25519 signature of \`checksums.txt\` with the release key of that list, the signature of the component set and the SHA-256 of every file before it installs anything.
-          Manual verification and details: docs/INSTALL.md and docs/RELEASING.md. Not yet verified on real hardware.
-          EOF
+          # The update page shows these notes as plain text: only what changed
+          # (docs/RELEASING.md, "Release notes"). No file, no notes.
+          notes="$GITHUB_WORKSPACE/release/notes/$VERSION.md"
+          if [ -f "$notes" ]; then cp "$notes" notes.md; else : > notes.md; fi
           flags=()
           [ "$PRERELEASE" = true ] && flags+=(--prerelease)
           gh release create "$TAG" \

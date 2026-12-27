@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"slices"
+
+	"github.com/swingstate/oarfish/backend/internal/containerview"
 )
 
 // The protocol (ADR 0011 B2, B4, A4). One request per connection: one JSON
@@ -97,14 +99,40 @@ var opKeys = map[string][]string{
 	opEngineRemove:  {"v", "op", "correlation_id", "grant", "plugin", "engine", "preflight"},
 	opMemorySwitch:  {"v", "op", "correlation_id", "grant", "plugin", "engine", "preflight"},
 
+	// The updates of the operating system (ADR 0014, class os).
+	opOSState:   {"v", "op", "correlation_id"},
+	opOSRefresh: {"v", "op", "correlation_id", "grant"},
+	opOSApply:   {"v", "op", "correlation_id", "grant", "plan", "group"},
+	opOSRepair:  {"v", "op", "correlation_id", "grant"},
+
 	// The containers: an engine, and for a step the id of a container.
-	opContainersList:    {"v", "op", "correlation_id", "plugin", "engine"},
-	opContainersStart:   {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
-	opContainersStop:    {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
-	opContainersRestart: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	// The app list comes from a fixed place; nothing is chosen.
+	opAppsListAccept:        {"v", "op", "correlation_id"},
+	opContainersList:        {"v", "op", "correlation_id", "plugin", "engine"},
+	opContainersSizes:       {"v", "op", "correlation_id", "plugin", "engine"},
+	opContainersImages:      {"v", "op", "correlation_id", "plugin", "engine"},
+	opContainersInspect:     {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersLogs:        {"v", "op", "correlation_id", "grant", "plugin", "engine", "container", "lines"},
+	opContainersRecover:     {"v", "op", "correlation_id", "plugin", "engine"},
+	opContainersImageRemove: {"v", "op", "correlation_id", "grant", "plugin", "engine", "image"},
+	opContainersStart:       {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersStop:        {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersRestart:     {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	// A template with the four values of a choice; a removal names a container.
-	opContainersDeploy: {"v", "op", "correlation_id", "grant", "plugin", "engine", "deploy"},
-	opContainersRemove: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersDeploy:       {"v", "op", "correlation_id", "grant", "plugin", "engine", "deploy"},
+	opContainersRemove:       {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersUpdate:       {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersUpdateBack:   {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersUpdateForget: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersRemoveData:   {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	// Own containers (ADR 0023 D, E). What a person wrote, and a token, go to
+	// the worker on the socket of the service and are no member here.
+	opOwnFolders:     {"v", "op", "correlation_id", "grant", "plugin", "engine"},
+	opOwnPlan:        {"v", "op", "correlation_id", "grant", "plugin", "engine"},
+	opOwnCreate:      {"v", "op", "correlation_id", "grant", "plugin", "engine", "plan"},
+	opRegistryList:   {"v", "op", "correlation_id", "plugin", "engine"},
+	opRegistrySet:    {"v", "op", "correlation_id", "grant", "plugin", "engine"},
+	opRegistryRemove: {"v", "op", "correlation_id", "grant", "plugin", "engine", "id"},
 	// The confirmed use of a Docker that was there before Oarfish.
 	opContainersUse: {"v", "op", "correlation_id", "grant", "plugin", "engine", "preflight"},
 
@@ -160,11 +188,18 @@ var opKeys = map[string][]string{
 	opStorageArrayAdd:    {"v", "op", "correlation_id", "grant", "id", "drives", "erase"},
 	opStorageArrayRemove: {"v", "op", "correlation_id", "grant", "id"},
 	opStorageToolInstall: {"v", "op", "correlation_id", "grant", "tool"},
-	opSharesList:         {"v", "op", "correlation_id"},
-	opSharesAdd:          {"v", "op", "correlation_id", "grant", "name", "kind", "host", "share", "user", "password"},
-	opSharesRemove:       {"v", "op", "correlation_id", "grant", "id"},
-	opSharesMount:        {"v", "op", "correlation_id", "grant", "id"},
-	opSharesUnmount:      {"v", "op", "correlation_id", "grant", "id"},
+	// ADR 0018 A3.
+	opStorageArrayFormat:    {"v", "op", "correlation_id", "grant", "id", "name", "fs", "erase"},
+	opStorageArrayCheck:     {"v", "op", "correlation_id", "grant", "id"},
+	opStorageArrayCheckStop: {"v", "op", "correlation_id", "grant", "id"},
+	opSharesList:            {"v", "op", "correlation_id"},
+	opNetworkWifi:           {"v", "op", "correlation_id"},
+	opBackupCreate:          {"v", "op", "correlation_id", "grant"},
+	opJournalRead:           {"v", "op", "correlation_id", "since", "priority", "unit", "before"},
+	opSharesAdd:             {"v", "op", "correlation_id", "grant", "name", "kind", "host", "share", "user", "password"},
+	opSharesRemove:          {"v", "op", "correlation_id", "grant", "id"},
+	opSharesMount:           {"v", "op", "correlation_id", "grant", "id"},
+	opSharesUnmount:         {"v", "op", "correlation_id", "grant", "id"},
 
 	// The user of the hardware (ADR 0021). The password of key_add is empty
 	// when the page was not asked for one.
@@ -181,13 +216,27 @@ var opKeys = map[string][]string{
 // optionalPlugin are the operations that may carry the member plugin besides
 // their own members: the operations of a capability a plugin can be granted
 // (ADR 0015 P4). A request made for a plugin names it; the core's own request
-// does not.
-var optionalPlugin = map[string]bool{opServiceStart: true, opServiceStop: true, opServiceRestart: true}
+// does not. The operations of Files and of the network shares run only for a
+// plugin; one without the member runs for the plugin Files (checkFiles).
+var optionalPlugin = func() map[string]bool {
+	m := map[string]bool{opServiceStart: true, opServiceStop: true, opServiceRestart: true}
+	for _, rates := range []map[string]int{filesRate, filesWriteRate, sharesRate} {
+		for op := range rates {
+			m[op] = true
+		}
+	}
+	return m
+}()
 
 // isWorkerOp is true for an operation that a worker carries (the catalogue).
 func isWorkerOp(op string) bool {
 	o, ok := lookupOp(op)
 	return ok && o.Class != classBroker
+}
+
+// validGrantMinutes says whether admin.open may ask for this lifetime.
+func validGrantMinutes(n int) bool {
+	return n >= minGrantMinutes && n <= maxGrantMinutes || n == sessionGrantMinutes
 }
 
 func isServiceOp(op string) bool {
@@ -243,6 +292,7 @@ type request struct {
 	Grant         string // 64 lowercase hexadecimal digits, checked by the decoder
 	Password      string // admin.enroll, admin.open, admin.change (the old one); never logged or recorded
 	NewPassword   string // admin.change
+	Minutes       int    // admin.open, optional: the lifetime of the grant; 0 is the default
 	// Plugin is the member plugin: an id of the compiled-in table (the decoder
 	// checks only its form; pluginByID answers plugin_unknown). It is "" for
 	// the core's own request (ADR 0015 P4).
@@ -258,10 +308,20 @@ type request struct {
 	// operation asked about.
 	Plan      string
 	Operation string
+	// Group: os.apply.
+	Group string
+	// Since, Priority and Before: journal.read (ADR 0027), with Unit.
+	Since    string
+	Priority string
+	Before   string
 	// Engine: the engine operations; one of engines.
 	Engine string
+	// Lines: containers.logs.
+	Lines int
 	// Container: the id of a step on a container.
 	Container string
+	// Image: the id of an image to remove.
+	Image string
 	// Deploy: the choice of containers.deploy.
 	Deploy *deployChoice
 	// Root, Path, After and Hidden: the operations of files.
@@ -363,6 +423,9 @@ func decodeRequest(line []byte) (request, error) {
 	if _, has := m["plugin"]; has && optionalPlugin[*op] {
 		want = append(slices.Clone(want), "plugin")
 	}
+	if _, has := m["minutes"]; has && *op == opAdminOpen {
+		want = append(slices.Clone(want), "minutes")
+	}
 	if len(m) != len(want) {
 		return request{}, errMalformed
 	}
@@ -383,6 +446,15 @@ func decodeRequest(line []byte) (request, error) {
 			return request{}, errMalformed
 		}
 		r.Unit = *u
+	}
+	for name, into := range map[string]*string{"since": &r.Since, "priority": &r.Priority, "before": &r.Before} {
+		if raw, has := m[name]; has {
+			var v *string
+			if json.Unmarshal(raw, &v) != nil || v == nil {
+				return request{}, errMalformed
+			}
+			*into = *v
+		}
 	}
 	if raw, has := m["grant"]; has {
 		var g *string
@@ -426,6 +498,13 @@ func decodeRequest(line []byte) (request, error) {
 		}
 		r.Plan = *p
 	}
+	if raw, has := m["group"]; has {
+		var g *string
+		if json.Unmarshal(raw, &g) != nil || g == nil || !slices.Contains(osGroups, *g) {
+			return request{}, errMalformed
+		}
+		r.Group = *g
+	}
 	if raw, has := m["engine"]; has {
 		var e *string
 		allowed := engines
@@ -437,12 +516,26 @@ func decodeRequest(line []byte) (request, error) {
 		}
 		r.Engine = *e
 	}
+	if raw, has := m["lines"]; has {
+		var n *int
+		if json.Unmarshal(raw, &n) != nil || n == nil || !slices.Contains(containerview.LineCounts, *n) {
+			return request{}, errMalformed
+		}
+		r.Lines = *n
+	}
 	if raw, has := m["container"]; has {
 		var id *string
 		if json.Unmarshal(raw, &id) != nil || id == nil || !reContainerID.MatchString(*id) {
 			return request{}, errMalformed
 		}
 		r.Container = *id
+	}
+	if raw, has := m["image"]; has {
+		var id *string
+		if json.Unmarshal(raw, &id) != nil || id == nil || !reContainerID.MatchString(*id) {
+			return request{}, errMalformed
+		}
+		r.Image = *id
 	}
 	if raw, has := m["deploy"]; has {
 		c, ok := decodeDeploy(raw)
@@ -540,6 +633,13 @@ func decodeRequest(line []byte) (request, error) {
 			*f.dst = *n
 		}
 	}
+	if raw, has := m["minutes"]; has {
+		var n *int
+		if json.Unmarshal(raw, &n) != nil || n == nil || !validGrantMinutes(*n) {
+			return request{}, errMalformed
+		}
+		r.Minutes = *n
+	}
 	if raw, has := m["drives"]; has {
 		least, most := 1, 1
 		if *op == opStorageArrayCreate {
@@ -601,8 +701,9 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 			"plugin", "capabilities", "action", "preflight", "plan", "operation",
 			"root", "path", "after", "hidden", "name",
 			"names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent", "size", "target", "mode", "recursive", "base_size", "base_mtime",
-			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "deploy",
-			"kind", "host", "share", "user", "key", "fingerprint", "revision":
+			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "image", "deploy",
+			"kind", "host", "share", "user", "key", "fingerprint", "revision", "minutes", "group",
+			"since", "priority", "before", "lines":
 		default:
 			return nil, errMalformed
 		}
@@ -730,6 +831,8 @@ const (
 	codeFilesDirectoryTooLarge code = "files_directory_too_large"
 	codeFilesReadFailed        code = "files_read_failed"
 	codeFilesClientGone        code = "files_client_gone"
+	// Of a change: a container uses the folder (ADR 0017 A5).
+	codeFilesInUse code = "files_in_use"
 
 	// The device name (ADR 0014 A9; ONB2).
 	codeHostnameInvalid     code = "hostname_invalid"     // the name does not pass the rule
@@ -800,6 +903,7 @@ var allCodes = []code{
 	codeShareHost, codeShareUnreachable, codeShareMountFailed, codeShareToolMissing, codeShareUnknown, codeShareFailed,
 	codeAccountName, codeAccountTaken, codeAccountUnknown, codeAccountLinked, codeAccountNotLinked, codeAccountCreate, codeAccountHome,
 	codeAccountKey, codeAccountKeyWeak, codeAccountChanged, codeAccountFull, codeAccountKeyUnknown, codeAccountSSH, codeAccountFailed, codePasswordRequired,
+	codeAppListMissing, codeAppListInvalid, codeAppListSignature, codeAppListOld, codeAppListConflict,
 }
 
 // answer is the reply to every request except status. State is a word of the
@@ -833,14 +937,29 @@ type answer struct {
 	Tailscale *tailscaleStatus `json:"tailscale,omitempty"`
 	// Set by a successful op.status only.
 	Operation *operationState `json:"operation,omitempty"`
+	// Set by a successful os.state only.
+	OS *osState `json:"os,omitempty"`
 	// Set by a successful files.roots only: the ids of the roots that exist,
 	// possibly none.
 	Roots *[]string `json:"roots,omitempty"`
+	// Set by an accepted files.list only, when containers use something there.
+	Used []usedEntry `json:"used,omitempty"`
 	// Set by a successful storage.drives and storage.health only.
 	Storage *storageList     `json:"storage,omitempty"`
 	Health  *[]storageHealth `json:"health,omitempty"`
 	// Set by a successful containers.list only.
 	Containers *containerList `json:"containers,omitempty"`
+	// Set by a successful containers.sizes only.
+	Sizes *[]containerSize `json:"sizes,omitempty"`
+	// Set by a successful containers.images only.
+	Images *[]containerImage `json:"images,omitempty"`
+	// Set by a successful containers.inspect and containers.logs only.
+	Details *containerview.Details `json:"details,omitempty"`
+	Log     *containerview.Log     `json:"log,omitempty"`
+	// Registries: the sign-ins of containers.registry_list, without a token.
+	Registries *[]registryRow `json:"registries,omitempty"`
+	// Set by a successful network.wifi only.
+	Wifi *[]wifiNetwork `json:"wifi,omitempty"`
 	// Set by a successful shares.list only.
 	Shares *[]shareEntry `json:"shares,omitempty"`
 	// Set by a successful operation on the user of the hardware only.

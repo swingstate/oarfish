@@ -76,6 +76,7 @@ type Updater struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 
+	appsMu      sync.Mutex // one download of the app list at a time
 	mu          sync.Mutex
 	etag        string
 	releases    []releaseWire

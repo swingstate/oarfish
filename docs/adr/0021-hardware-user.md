@@ -177,4 +177,6 @@ ACC1: spike, then link and create, the assistant step and the own folder, then t
 | `.ssh` is a link | refused | refused |
 | Lines with a key in the journal of the units | 0 | 0 |
 
-**Not measured:** the whole way through the installed page, Files in the new home directory, a power cut during `account.create`. They belong to the check of the release that carries this step.
+**Through the installed page** (v0.1.0-alpha.32, Ubuntu card only, 2026-12-25; the throwaway user was removed afterwards): create and link a user, add a key, sign in over SSH with it, `sudo` refused, remove the key, sign-in refused, unlink (user and folder stay, the start folder goes back to the overview). All ok. Files opens the new home directory; a new file there was made with the right owner, but the page showed an error ([ADR 0017](0017-files.md), A3.18).
+
+**Not measured:** the installed page on the Raspberry Pi OS card, linking a user that exists, a power cut during `account.create`.

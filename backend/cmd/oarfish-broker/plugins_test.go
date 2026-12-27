@@ -115,12 +115,13 @@ func TestPluginTableFileEqualsCode(t *testing.T) {
 }
 
 // The form of the table: ids, capabilities, profiles and platforms the broker
-// can check. The plugins are probe, tailscale and containers (G10.1), and no
+// can check. The plugins are probe, tailscale, containers (G10.1), backup and files, and no
 // entry of G11 is in it. The ceiling of tailscale holds the two package
 // capabilities of its own package and one host for a link; that of containers
 // the two of the engine Podman and the read of its domain.
 func TestPluginTableForm(t *testing.T) {
-	if len(pluginTable) != 3 || pluginTable[2].ID != "containers" || !slices.Equal(pluginTable[2].Ceiling, []string{"host.read:containers", "package.install:podman", "package.remove:podman", "container.read", "container.control", "container.deploy"}) || pluginTable[0].ID != "probe" || !slices.Equal(pluginTable[0].Ceiling, []string{"system.read"}) || pluginTable[0].Sandbox != sandboxNone ||
+	if len(pluginTable) != 5 || pluginTable[4].ID != "files" || !slices.Equal(pluginTable[4].Ceiling, []string{"files.read", "files.write", "files.shares"}) ||
+		pluginTable[3].ID != "backup" || !slices.Equal(pluginTable[3].Ceiling, []string{"backup.create", "files.shares"}) || pluginTable[2].ID != "containers" || !slices.Equal(pluginTable[2].Ceiling, []string{"host.read:containers", "package.install:podman", "package.remove:podman", "container.read", "container.control", "container.deploy", "container.create", "registry.credentials"}) || pluginTable[0].ID != "probe" || !slices.Equal(pluginTable[0].Ceiling, []string{"system.read"}) || pluginTable[0].Sandbox != sandboxNone ||
 		pluginTable[1].ID != "tailscale" || !slices.Equal(pluginTable[1].Ceiling, []string{"host.read:network", "tailscale.read", "tailscale.control", "package.install:tailscale", "package.remove:tailscale"}) || pluginTable[1].Sandbox != sandboxNone ||
 		len(pluginTable[0].LinkHosts) != 0 || !slices.Equal(pluginTable[1].LinkHosts, []string{"login.tailscale.com"}) {
 		t.Fatalf("table %+v", pluginTable)
@@ -133,8 +134,8 @@ func TestPluginTableForm(t *testing.T) {
 			if !validCapabilityForm(c) {
 				t.Errorf("%s: capability %q", p.ID, c)
 			}
-			for _, never := range []string{"package.", "container.", "ai.", "files.", "admin.", "system.power", "os.", "network.routes.write", "plugin.", "host.diagnostic"} {
-				if strings.HasPrefix(c, never) && c != capPackageInstall && c != capPackageRemove && c != capPackageInstallPodman && c != capPackageRemovePodman && c != capContainerRead && c != capContainerControl && c != capContainerDeploy {
+			for _, never := range []string{"package.", "container.", "ai.", "admin.", "system.power", "os.", "network.routes.write", "plugin.", "host.diagnostic"} {
+				if strings.HasPrefix(c, never) && c != capPackageInstall && c != capPackageRemove && c != capPackageInstallPodman && c != capPackageRemovePodman && c != capContainerRead && c != capContainerControl && c != capContainerDeploy && c != capContainerCreate {
 					t.Errorf("%s: capability %q is not for a plugin of G8", p.ID, c)
 				}
 			}
@@ -164,7 +165,7 @@ func TestEveryOperationHasOneCapability(t *testing.T) {
 		if c == "" || !validCapabilityForm(c) {
 			t.Errorf("%s: capability %q", op, c)
 		}
-		if optionalPlugin[op] != strings.HasPrefix(c, "service.control:") {
+		if optionalPlugin[op] != (strings.HasPrefix(c, "service.control:") || strings.HasPrefix(c, "files.")) {
 			t.Errorf("%s: only the operations of a grantable capability take the member plugin", op)
 		}
 	}
@@ -239,7 +240,7 @@ func TestPluginLifecycle(t *testing.T) {
 	list := func() []pluginState {
 		t.Helper()
 		a := r.ask(t, pluginLine(opPluginList, ""))
-		if a.Code != codeSuccess || len(a.Plugins) != 3 {
+		if a.Code != codeSuccess || len(a.Plugins) != 5 {
 			t.Fatalf("list %+v", a)
 		}
 		return a.Plugins

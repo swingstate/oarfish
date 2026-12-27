@@ -11,7 +11,7 @@ func writeLine(op, members string) string {
 }
 
 func TestFilesWriteIsAcceptedAndCarriesTheChange(t *testing.T) {
-	r := newRig(t)
+	r := newFilesRig(t)
 	r.onRun = func(r *rig) {
 		req := r.workerRequest(t)
 		ch, _ := req["change"].(map[string]any)
@@ -38,7 +38,7 @@ func TestFilesWriteIsAcceptedAndCarriesTheChange(t *testing.T) {
 }
 
 func TestFilesWriteNeedsTheAdministrationMode(t *testing.T) {
-	r := newRig(t)
+	r := newFilesRig(t)
 	r.onRun = nil
 	other := filesLine(opFilesMkdir, testCID, `"grant":"`+strings.Repeat("b", 64)+`","root":"home","path":"u","name":"x"`)
 	if a := r.ask(t, other); a.Code != codeAdminRequired {
@@ -50,7 +50,7 @@ func TestFilesWriteNeedsTheAdministrationMode(t *testing.T) {
 }
 
 func TestFilesCountNeedsNoGrant(t *testing.T) {
-	r := newRig(t)
+	r := newFilesRig(t)
 	r.onRun = nil
 	line := filesLine(opFilesCount, testCID, `"root":"home","path":"u","names":["a"]`)
 	if a := r.ask(t, line); a.Code != codeAccepted {
@@ -72,7 +72,7 @@ func TestFilesWriteRefusesBadForms(t *testing.T) {
 		"dest path":   {opFilesMove, `"root":"home","path":"u","names":["a"],"dest_root":"srv","dest_path":"../x","replace":false,"expect":0`, codeFilesPathInvalid},
 		"bad name":    {opFilesDelete, `"root":"home","path":"u","names":["a",".."],"expect":0,"trash_percent":5,"permanent":false`, codeFilesPathInvalid},
 	} {
-		r := newRig(t)
+		r := newFilesRig(t)
 		r.onRun = nil
 		if a := r.ask(t, writeLine(members.op, members.m)); a.Code != members.want {
 			t.Errorf("%s: %+v", name, a)
@@ -84,7 +84,7 @@ func TestFilesWriteRefusesBadForms(t *testing.T) {
 }
 
 func TestFilesWriteOneAtATimeAndRated(t *testing.T) {
-	r := newRig(t)
+	r := newFilesRig(t)
 	r.onRun = nil
 	r.setActive("oarfish-op-files-write.service", true)
 	if a := r.ask(t, writeLine(opFilesMkdir, `"root":"home","path":"u","name":"x"`)); a.Code != codeBusy {
@@ -120,12 +120,12 @@ func TestFilesWriteWorkerUnitKeepsTheSetuidCapabilityAndBindsReadWrite(t *testin
 }
 
 func TestFilesUploadCarriesTheSize(t *testing.T) {
-	r := newRig(t)
+	r := newFilesRig(t)
 	r.onRun = nil
 	if a := r.ask(t, writeLine(opFilesUpload, `"root":"home","path":"u","name":"a","size":1073741824,"replace":false`)); a.Code != codeAccepted {
 		t.Fatalf("%+v", a)
 	}
-	r = newRig(t)
+	r = newFilesRig(t)
 	r.onRun = nil
 	if a := r.ask(t, writeLine(opFilesUpload, `"root":"home","path":"u","name":"a","size":1073741825,"replace":false`)); a.Code != codeBadRequest {
 		t.Fatalf("too large: %+v", a)
@@ -141,7 +141,7 @@ func TestTheFurtherFilesOperations(t *testing.T) {
 		opFilesUnpack:  `"root":"home","path":"u","names":["a.zip"]`,
 	}
 	for op, members := range good {
-		r := newRig(t)
+		r := newFilesRig(t)
 		r.onRun = nil
 		if a := r.ask(t, writeLine(op, members)); a.Code != codeAccepted {
 			t.Errorf("%s: %+v", op, a)
@@ -154,7 +154,7 @@ func TestTheFurtherFilesOperations(t *testing.T) {
 		opFilesPack:    `"root":"home","path":"u","names":["a"],"name":"../a.zip","expect":1`,
 		opFilesUnpack:  `"root":"home","path":"u","names":["a.zip","b.zip"]`,
 	} {
-		r := newRig(t)
+		r := newFilesRig(t)
 		r.onRun = nil
 		if a := r.ask(t, writeLine(op, members)); a.Code == codeAccepted {
 			t.Errorf("%s was accepted", op)

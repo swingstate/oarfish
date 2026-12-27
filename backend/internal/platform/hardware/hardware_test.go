@@ -27,6 +27,7 @@ func TestDetectPiZero2W(t *testing.T) {
 		SoCFamily:        "BCM2837",
 		Compatible:       []string{"raspberrypi,model-zero-2-w", "brcm,bcm2837"},
 		RevisionCode:     "902120",
+		CPUCore:          "Cortex-A53",
 		MemoryTotalBytes: 415404 * 1024,
 	}
 	if !reflect.DeepEqual(info, want) {

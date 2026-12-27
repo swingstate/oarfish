@@ -72,7 +72,7 @@
     input?.focus();
   }
 
-  const describedBy = $derived(['adm-help', error ? 'adm-error' : null].filter(Boolean).join(' '));
+  const describedBy = $derived(error ? 'adm-error' : undefined);
 </script>
 
 <Dialog id="adm" title={t.adminDialogTitle} open={open && !!asked} busy={sending} onclose={cancel}>
@@ -80,7 +80,6 @@
   <form novalidate onsubmit={(e) => void submit(e)}>
     <div class="field">
       <label for="adm-password">{t.adminPasswordLabel}</label>
-      <p class="help" id="adm-help">{t.adminPasswordHelp}</p>
       <input
         id="adm-password"
         name="adm-password"
@@ -127,11 +126,6 @@
 
   label {
     font-weight: var(--weight-medium);
-  }
-
-  .help {
-    font-size: var(--text-sm);
-    color: var(--color-text-secondary);
   }
 
   input {

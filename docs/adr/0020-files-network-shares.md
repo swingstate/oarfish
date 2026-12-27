@@ -181,3 +181,10 @@ Where the build differs from the text above, this amendment counts.
 
 Run on both reference cards on 2026-12-24 with the worker in a unit of its own, not through the installed system, against an SMB server and an NFSv4 server on the other card or the same one. Passed: add, list the mount folder, list the share, refusal for a share that is not named, new folder, rename, copy, move, rights, pack, delete into the trash, trash list and empty, disconnect, connect, remove, refusal of a public address. Writing needs the folder to belong to an ordinary account, as everywhere in Files. Not tested: the page and the broker on hardware, a server that stops answering while connected, a restart, a NAS or a Windows machine as server, the installation of the programs from the page.
 - **After the review (2026-12-24).** The unit names the checked address (N-1 item 4), IPv4 first; an IPv6 address of one link only is not used; mount and start do not look the name up again, so a server with a new address is removed and added again. The hardware's own addresses are refused. A unit is recognised by the mark of Oarfish, its place and its share, not by its whole text; removing answers success only when no unit is left. The entry of the list is written before the worker runs and stays when the worker does not answer.
+
+## Amendment A2: disconnected stays disconnected (D-C158)
+
+- **Changed rule.** The mount unit of a share is wanted by `remote-fs.target` from the moment it is added, so a share that was disconnected came back at the next start. Now "Trennen" also takes the unit out of the start of the system and "Verbinden" puts it back. Without this a restart would bring back the shares of a plugin that is switched off.
+- **How.** The worker runs `systemctl disable` and `systemctl enable` for the unit of the share, whose name the broker checked, with the same fixed program and rights as before. No new operation.
+- **Who may.** The operations need the capability `files.shares` ([ADR 0015](0015-plugin-system.md) A10).
+- **Not verified on a device.** Class C only.

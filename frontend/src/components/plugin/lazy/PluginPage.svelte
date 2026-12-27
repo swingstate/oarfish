@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ApprovalNotice from './ApprovalNotice.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import HostPackage from './HostPackage.svelte';
   import PluginContainers from './PluginContainers.svelte';
@@ -21,12 +22,15 @@
 
 <div class="page">
   <PageHeader title={pluginName(plugin)} />
+  <ApprovalNotice {plugin} onapproved={() => (generation += 1)} />
   {#snippet parts()}
     {#key `${view} ${generation}`}
       <Part {plugin} query={{ id: plugin.id, point: 'page', view }} level={2} />
     {/key}
     {#if hasHost}
-      <HostPackage {plugin} onchanged={() => (generation += 1)} />
+      <div class="host">
+        <HostPackage {plugin} onchanged={() => (generation += 1)} />
+      </div>
     {/if}
   {/snippet}
   {#if plugin.id === 'containers' && (plugin.state === 'active' || plugin.state === 'needs_approval')}
@@ -51,5 +55,14 @@
 
   .secondary {
     color: var(--color-text-secondary);
+  }
+  /* The lines of the list stand directly below each other; a message between them keeps its distance. */
+  .host {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .host > :global(:not(.action-row)) {
+    margin-block: var(--space-3);
   }
 </style>

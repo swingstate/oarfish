@@ -141,6 +141,7 @@
     gap: var(--space-2);
     margin-top: auto;
     padding: var(--space-4) var(--space-3) 0;
+    text-align: center;
   }
 
   .brand :global(svg) {
@@ -217,7 +218,8 @@
     }
   }
 
-  /* Below 60rem the sidebar becomes a top bar: the brand, then the entries in a row that wraps. */
+  /* Below 60rem the sidebar becomes a top bar: the brand, the administration mode and the version in one
+     line, below it the entries without their icons, in one row where they fit. */
   @media (max-width: 59.999rem) {
     .shell {
       display: block;
@@ -234,8 +236,12 @@
       flex-direction: row;
       flex-wrap: wrap;
       align-items: center;
-      gap: var(--space-1) var(--space-4);
-      padding: var(--space-2) var(--space-4);
+      gap: 0 var(--space-4);
+      padding: var(--space-1) var(--space-4);
+    }
+
+    .side > :global(.admin) {
+      margin-bottom: 0;
     }
 
     .brand {
@@ -244,15 +250,26 @@
     }
 
     nav {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-1) var(--space-3);
+      flex: 0 0 100%;
+      order: 1;
+      /* The words start where the brand starts. */
+      margin-inline: -0.625rem;
     }
 
     nav ul {
       display: flex;
       flex-wrap: wrap;
+      gap: 0;
+    }
+
+    nav a {
+      min-height: 2.25rem;
+      padding-inline: 0.625rem;
+      font-size: var(--text-sm);
+    }
+
+    nav a :global(svg) {
+      display: none;
     }
 
     /* The version line sits at the right of the top bar. */

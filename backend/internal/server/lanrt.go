@@ -13,6 +13,8 @@ type KeyManager interface {
 	CertSource
 	RenewForName()
 	ReplaceKey(tlscert.Names) error
+	SetOwnCA(on bool, names tlscert.Names) error
+	Authority() []byte
 	KeepKey() error
 	RestoreKey() error
 }
@@ -137,6 +139,9 @@ func (rt *LANRuntime) Info() LANInfo {
 	}
 	info := LANInfo{Addresses: l.Status().Addresses}
 	info.CertSHA256, info.KeySHA256 = keys.Fingerprints()
+	if der := keys.Authority(); der != nil {
+		info.CASHA256 = tlscert.CertFingerprint(der)
+	}
 	return info
 }
 
@@ -198,4 +203,30 @@ func (rt *LANRuntime) Shutdown(ctx context.Context) error {
 		return nil
 	}
 	return l.Shutdown(ctx)
+}
+
+// OwnCA says whether the own certificate authority is on (ADR 0012 A9).
+func (rt *LANRuntime) OwnCA() bool { return rt.Authority() != nil }
+
+// Authority is the certificate of the own authority (DER), or nil while it is
+// off or LAN access is off.
+func (rt *LANRuntime) Authority() []byte {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if rt.lan == nil || rt.keys == nil {
+		return nil
+	}
+	return rt.keys.Authority()
+}
+
+// SetOwnCA switches the authority. New connections get the new certificate;
+// open ones stay, so the page can show what to do next.
+func (rt *LANRuntime) SetOwnCA(on bool) error {
+	rt.mu.Lock()
+	l, keys := rt.lan, rt.keys
+	rt.mu.Unlock()
+	if l == nil || keys == nil {
+		return errors.New("LAN access is off")
+	}
+	return keys.SetOwnCA(on, l.Names())
 }

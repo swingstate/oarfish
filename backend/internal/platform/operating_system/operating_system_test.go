@@ -270,3 +270,21 @@ func FuzzParseOSRelease(f *testing.F) {
 		}
 	})
 }
+
+// D-C168: only the qualified releases of Ubuntu itself count as qualified.
+func TestUbuntuQualifiedReleases(t *testing.T) {
+	for _, c := range []struct {
+		rel  Release
+		want string
+	}{
+		{Release{ID: "ubuntu", VersionID: "26.04"}, StatusQualified},
+		{Release{ID: "ubuntu", VersionID: "24.04"}, StatusNotYetQualified},
+		{Release{ID: "ubuntu", VersionID: "26.10"}, StatusNotYetQualified},
+		{Release{ID: "ubuntu"}, StatusNotYetQualified},
+		{Release{ID: "neon", IDLike: []string{"ubuntu"}, VersionID: "26.04"}, StatusNotYetQualified},
+	} {
+		if got := (ubuntu{}).Status(c.rel); got != c.want {
+			t.Errorf("%+v: %s, want %s", c.rel, got, c.want)
+		}
+	}
+}

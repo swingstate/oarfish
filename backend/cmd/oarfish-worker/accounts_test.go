@@ -53,6 +53,7 @@ func FuzzKeyLines(f *testing.F) {
 	for _, c := range keyVectors(f).Keys {
 		f.Add(c.Key)
 	}
+	f.Add(keyVectors(f).Keys[0].Key + " a \xc6 b")
 	f.Fuzz(func(t *testing.T, s string) {
 		parseKeyLine([]byte(s))
 		if k, refusal := parseNewKey(s); refusal == refusalNone {

@@ -49,6 +49,10 @@ func offered(o host.Object, granted []string) []string {
 		out = append(out, "install")
 	case o.State == host.HostManaged && slices.Contains(granted, "package.remove:"+o.Ref):
 		out = append(out, "remove")
+	// An engine changed outside Oarfish, or left half installed, can be
+	// removed and then installed again (ADR 0019 A12).
+	case o.Ref == host.RefPodman && o.State == host.HostDrifted && slices.Contains(granted, "package.remove:"+o.Ref):
+		out = append(out, "remove")
 	}
 	if (o.State == host.HostForeign || o.State == host.HostInUse) && o.Install == host.InstallPackage && slices.Contains(granted, capControl) {
 		out = append(out, "adopt")

@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+
+	"github.com/swingstate/oarfish/backend/internal/containerview"
 )
 
 // The workers (ADR 0014 S1, S2; amendment A4). The broker starts one transient
@@ -95,6 +97,11 @@ type workerClass struct {
 	shares bool
 	// accounts: the two classes of the user of the hardware (ADR 0021).
 	accounts bool
+	// stream: the socket of the service that is handed to the worker.
+	stream string
+	// host: the updates of the operating system (ADR 0014, class os), with a
+	// vector of their own.
+	host bool
 }
 
 var workerTable = []workerClass{
@@ -129,11 +136,27 @@ var workerTable = []workerClass{
 	{name: classContainers, runtimeMax: "60", memoryMax: "256M", containers: true},
 	// containers-root reaches the socket of the root engine Docker, to read
 	// and to steer what runs there; nothing is created or installed by it.
+	// containers-sizes is containers a second time, to add up folders beside it.
+	{name: classContainersSizes, runtimeMax: "60", memoryMax: "256M", containers: true},
 	// containers-deploy is containers with time and room for a download.
 	{name: classContainersDeploy, runtimeMax: "900", memoryMax: "512M", containers: true},
+	// containers-own gets a description or a token from the service on a socket
+	// and asks a registry; it creates no container (ADR 0023 D, E).
+	{name: classContainersOwn, runtimeMax: "120", memoryMax: "256M", containers: true, stream: ownSocket},
 	{name: classAccounts, runtimeMax: "60", accounts: true, memoryMax: "64M"},
 	{name: classAccountKeys, runtimeMax: "60", accounts: true, memoryMax: "64M"},
+	// apps-list reads the downloaded list and writes the accepted one (ADR 0023
+	// A3). No network and no capability.
+	{name: classAppsList, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, write: stateDir + "/" + appsDir, memoryMax: "64M"},
 	{name: classContainersRoot, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, exec: dockerProgram, memoryMax: "256M"},
+	// backup reads what only root can read and encrypts it for the service
+	// (ADR 0022 B-4). The data passes on the socket only.
+	{name: classBackup, runtimeMax: "120", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, stream: backupSocket, memoryMax: "192M"},
+	// journal reads log lines and masks them (ADR 0027). No network and no
+	// capability; the lines pass on the socket only.
+	{name: classJournal, runtimeMax: "20", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, exec: journalProgram, stream: journalSocket, memoryMax: "128M"},
+	// os installs the updates of the operating system.
+	{name: classOS, runtimeMax: "7200", host: true},
 }
 
 func lookupClass(name string) (workerClass, bool) {
@@ -152,6 +175,9 @@ func workerUnit(class string) string { return "oarfish-op-" + class + ".service"
 // program name). The ADR's table in amendment A4 lists the same lines;
 // TestWorkerArgvMatchesTheADR compares them.
 func workerArgv(c workerClass) []string {
+	if c.host {
+		return hostArgv(c)
+	}
 	if c.reader {
 		return readerArgv(c)
 	}
@@ -245,6 +271,9 @@ func workerArgv(c workerClass) []string {
 	if c.exec != "" {
 		p("ExecPaths=" + c.exec)
 	}
+	if c.stream != "" {
+		p("OpenFile=" + c.stream + ":" + filesSocketName)
+	}
 	p("Nice=10")
 	p("IOSchedulingClass=idle")
 	if c.startImage {
@@ -254,6 +283,26 @@ func workerArgv(c workerClass) []string {
 	}
 	p("MemoryMax=" + c.memoryMax)
 	p("RuntimeMaxSec=" + c.runtimeMax)
+	return append(a, "--", workerProgram, c.name)
+}
+
+// hostArgv is the vector of the class os. An update of the system runs the
+// maintainer scripts of whatever it updates: they write anywhere, build the
+// start image and restart services, and one that a sandbox stops leaves the
+// system half configured. So the unit has no sandbox; what bounds it is that
+// the request brings a plan id and a group only. It has no MemoryMax= either,
+// because being killed in the middle of dpkg is the worse outcome.
+func hostArgv(c workerClass) []string {
+	a := []string{
+		"--unit=" + workerUnit(c.name),
+		"--collect",
+		"--quiet",
+		"--no-ask-password",
+		"--service-type=exec",
+	}
+	for _, kv := range []string{"User=root", "Group=root", "UMask=0022", "Nice=10", "IOSchedulingClass=idle", "RuntimeMaxSec=" + c.runtimeMax} {
+		a = append(a, "--property="+kv)
+	}
 	return append(a, "--", workerProgram, c.name)
 }
 
@@ -436,12 +485,15 @@ func containersArgv(c workerClass) []string {
 	p("UMask=0022")
 	// A deploy gives the app's folders to the engine's user.
 	bounding := "CAP_SETUID CAP_SETGID CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_SYS_PTRACE"
-	if c.name == classContainersDeploy {
+	if c.name == classContainersDeploy || c.name == classContainersOwn {
 		bounding += " CAP_CHOWN"
 	}
 	p("CapabilityBoundingSet=" + bounding)
 	p("AmbientCapabilities=")
 	p("SystemCallArchitectures=native")
+	if c.stream != "" {
+		p("OpenFile=" + c.stream + ":" + filesSocketName)
+	}
 	p("TasksMax=256")
 	p("MemoryMax=" + c.memoryMax)
 	p("RuntimeMaxSec=" + c.runtimeMax)
@@ -568,12 +620,21 @@ type workerResult struct {
 	Plan *packagePlan `json:"-"`
 	// files.roots only.
 	Roots []string `json:"-"`
+	// network.wifi only.
+	Wifi *[]wifiNetwork `json:"-"`
 	// storage.drives, storage.health, and a change that made a volume.
 	Storage *storageList     `json:"-"`
 	Health  *[]storageHealth `json:"-"`
 	Made    *storageMade     `json:"-"`
 	// containers.list only.
 	Containers *containerList `json:"-"`
+	// containers.sizes only.
+	Sizes *[]containerSize `json:"-"`
+	// containers.images only.
+	Images *[]containerImage `json:"-"`
+	// containers.inspect and containers.logs only.
+	Details *containerview.Details `json:"-"`
+	Log     *containerview.Log     `json:"-"`
 	// The operations on the user of the hardware.
 	Account *accountFacts `json:"-"`
 }
@@ -608,10 +669,12 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge, opEngineInstall, opEngineRemove, opMemorySwitch,
 		opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscaleShieldsDown, opTailscaleShieldsUp,
 		opFilesList, opFilesView, opFilesRead, opHostnameSet, opHostnameRevert,
-		opSharesAdd, opSharesRemove, opSharesMount, opSharesUnmount:
+		opSharesAdd, opSharesRemove, opSharesMount, opSharesUnmount, opAppsListAccept, opOSRefresh, opOSApply, opOSRepair:
 		keys = refusalKeys
 	case opFilesRoots:
 		keys = rootsResultKeys
+	case opNetworkWifi:
+		keys = append(slices.Clone(refusalKeys), "wifi")
 	case opTailscalePlan, opEnginePlan:
 		keys, limit = planResultKeys, maxStatusResultBytes
 	case opTailscaleStatus:
@@ -622,13 +685,21 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys, limit = append(slices.Clone(refusalKeys), "health"), maxStatusResultBytes
 	case opContainersList:
 		keys, limit = append(slices.Clone(refusalKeys), "containers"), maxContainerList
-	case opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove:
+	case opContainersSizes:
+		keys, limit = append(slices.Clone(refusalKeys), "sizes"), maxContainerList
+	case opContainersImages:
+		keys, limit = append(slices.Clone(refusalKeys), "images"), maxContainerList
+	case opContainersInspect:
+		keys, limit = append(slices.Clone(refusalKeys), "details"), maxContainerList
+	case opContainersLogs:
+		keys, limit = append(slices.Clone(refusalKeys), "log"), maxLogResult
+	case opContainersRecover, opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget, opContainersRemoveData, opOwnCreate:
 		keys = refusalKeys
-	case opStorageUnmount, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall:
+	case opStorageUnmount, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall, opStorageArrayCheck, opStorageArrayCheckStop:
 		keys = refusalKeys
 	case opAccountUsers, opAccountLink, opAccountCreate, opAccountKeys, opAccountKeyAdd, opAccountKeyRemove:
 		keys, limit = append(slices.Clone(refusalKeys), "account"), maxAccountOut
-	case opStorageMount, opStorageFormat, opStorageArrayCreate:
+	case opStorageMount, opStorageFormat, opStorageArrayCreate, opStorageArrayFormat:
 		keys = append(slices.Clone(refusalKeys), "made")
 	}
 	if len(data) > limit {
@@ -641,7 +712,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	// A status carries the member tailscale, a plan the member plan, exactly
 	// when the worker refused nothing.
 	want := len(keys)
-	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan", opEnginePlan: "plan", opContainersList: "containers"}[op]
+	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan", opEnginePlan: "plan", opContainersList: "containers", opContainersSizes: "sizes", opContainersImages: "images", opContainersInspect: "details", opContainersLogs: "log"}[op]
 	if isAccountOp(op) {
 		extra = "account"
 	}
@@ -750,6 +821,28 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		}
 		r.Refusal = *s
 	}
+	if isOSOp(op) {
+		var s *string
+		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(osRefusals[op], code(*s)) {
+			return workerResult{}, errResult
+		}
+		r.Refusal = *s
+	}
+	if op == opAppsListAccept {
+		var s *string
+		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(appListRefusals, code(*s)) {
+			return workerResult{}, errResult
+		}
+		r.Refusal = *s
+	}
+	if op == opNetworkWifi {
+		var list []wifiNetwork
+		if string(bytes.TrimSpace(m["refusal"])) != `"`+refusalNone+`"` || json.Unmarshal(m["wifi"], &list) != nil || list == nil || len(list) > maxWifi ||
+			slices.ContainsFunc(list, func(w wifiNetwork) bool { return !w.valid() }) {
+			return workerResult{}, errResult
+		}
+		r.Refusal, r.Wifi = refusalNone, &list
+	}
 	if isShareOp(op) {
 		var s *string
 		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(shareRefusals, code(*s)) {
@@ -798,7 +891,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	if isContainersOp(op) {
 		var s *string
 		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(containersRefusals, code(*s)) &&
-			!(op == opContainersDeploy && slices.Contains(deployRefusals, code(*s))) {
+			!(isDeployOp(op) && slices.Contains(deployRefusals, code(*s))) {
 			return workerResult{}, errResult
 		}
 		r.Refusal = *s
@@ -808,6 +901,30 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 				return workerResult{}, errResult
 			}
 			r.Containers = &l
+		}
+		if raw, has := m["details"]; has {
+			if json.Unmarshal(raw, &r.Details) != nil {
+				return workerResult{}, errResult
+			}
+		}
+		if raw, has := m["log"]; has {
+			if json.Unmarshal(raw, &r.Log) != nil {
+				return workerResult{}, errResult
+			}
+		}
+		if raw, has := m["images"]; has {
+			var l []containerImage
+			if json.Unmarshal(raw, &l) != nil {
+				return workerResult{}, errResult
+			}
+			r.Images = &l
+		}
+		if raw, has := m["sizes"]; has {
+			var l []containerSize
+			if json.Unmarshal(raw, &l) != nil {
+				return workerResult{}, errResult
+			}
+			r.Sizes = &l
 		}
 	}
 	if isFilesOp(op) {
@@ -890,6 +1007,10 @@ type workerRequest struct {
 	Engine string `json:"engine,omitempty"`
 	// Container: the containers steps.
 	Container string `json:"container,omitempty"`
+	// Lines: containers.logs.
+	Lines int `json:"lines,omitempty"`
+	// Image: containers.image_remove.
+	Image string `json:"image,omitempty"`
 	// Deploy: containers.deploy.
 	Deploy  *deployChoice `json:"deploy,omitempty"`
 	Shields string        `json:"shields,omitempty"` // tailscale.login_start, .up: the kept shield
@@ -910,6 +1031,10 @@ type workerRequest struct {
 	Shares []string `json:"shares,omitempty"`
 	// The operations on the user of the hardware (ADR 0021).
 	Account *accountWork `json:"account,omitempty"`
+	// Group: os.apply.
+	Group string `json:"group,omitempty"`
+	// Journal: journal.read (ADR 0027).
+	Journal *journalWork `json:"journal,omitempty"`
 }
 
 func (b *broker) requestsDir() string { return filepath.Join(b.o.stateDir, requestsDirName) }
@@ -932,7 +1057,9 @@ func (b *broker) ensureWorkerDirs() error {
 		path string
 		mode os.FileMode
 		gid  uint32
-	}{{b.requestsDir(), requestsDirMode, b.o.rootGID}, {b.resultsDir(), resultsDirMode, serviceGID}} {
+	}{{b.requestsDir(), requestsDirMode, b.o.rootGID}, {b.resultsDir(), resultsDirMode, serviceGID},
+		// The accepted app list (ADR 0023): a missing path would fail its unit.
+		{filepath.Join(b.o.stateDir, appsDir), requestsDirMode, b.o.rootGID}} {
 		if _, err := os.Lstat(d.path); errors.Is(err, os.ErrNotExist) {
 			if err := os.Mkdir(d.path, 0o700); err != nil {
 				return errWorkerDirs
@@ -1241,7 +1368,7 @@ func (b *broker) awaitResult(req request, class workerClass, unit string) answer
 // there is none that counts.
 func (b *broker) awaitWorker(req request, class workerClass, unit string) (res workerResult, refusal code) {
 	wait := b.o.probeWait
-	if isControlOp(req.Op) || isHostnameOp(req.Op) || isStorageOp(req.Op) || isContainersOp(req.Op) || isShareOp(req.Op) || isAccountOp(req.Op) {
+	if isControlOp(req.Op) || isHostnameOp(req.Op) || isStorageOp(req.Op) || isContainersOp(req.Op) || isShareOp(req.Op) || isAccountOp(req.Op) || req.Op == opAppsListAccept {
 		wait = b.o.controlWait
 	}
 	deadline := time.Now().Add(wait)
@@ -1296,6 +1423,14 @@ func (b *broker) recordWorker(req request, target string, c code) {
 // removeResult removes a result that holds what must not stay on the card.
 func (b *broker) removeResult(cid string) {
 	os.Remove(filepath.Join(b.resultsDir(), cid+".json"))
+}
+
+// emptyRequest takes the content out of the request of a worker that has ended:
+// it may hold a password. The file stays, so that its id is not used again.
+func (b *broker) emptyRequest(cid string) {
+	if err := os.Truncate(filepath.Join(b.requestsDir(), cid+".json"), 0); err != nil && !errors.Is(err, os.ErrNotExist) {
+		b.j.line("cid=" + cid + " request=not_emptied")
+	}
 }
 
 // removeRequest takes back the request of a worker that was not started.

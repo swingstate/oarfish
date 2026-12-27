@@ -101,3 +101,46 @@ The same places say that the files on drives and shares are not included and tha
 | Q1 | Which password signs in after a restore? | The one from the backup, as in a move. The page asks for it once before it takes over the account; without it the current password stays and everything else is restored. |
 | Q2 | Does a restore install the missing programs and apps by itself? | One list with a button "install all"; nothing is installed without that click. |
 | Q3 | Sections to choose, or all or nothing? | All preselected, each can be left out. |
+
+## Amendment A1 (BK1a): the worker of the class backup
+
+- **Imports.** The workers import the standard library only. The class `backup` adds the file format of this module (`internal/backup`) and argon2 with what it needs, the same third-party code the broker carries (ADR 0014 S3). This widens what a root program contains; the owner decided it on 2026-12-24.
+- **Input.** The class gets the connected socket of the service with `OpenFile=`, as the classes of Files do. The password and the parts of the service are read from it, never from the request file; the answer is one line with a code and a size, then the file. No result file. The service accepts only the main process of that unit, so the unit is one of those whose MainPID it may ask for.
+- **Catalogue** 22 adds `backup.create` (risk M, administration mode, at most 6 a minute).
+
+The vector of the class is kept in ADR 0014, where the test `TestWorkerArgvMatchesTheADR` reads it.
+
+
+## Amendment A2 (BK1a): the restore runs in the service
+
+**Proposed**, accepted when the pull request with the restore is merged. It replaces, for the restore only, the last part of B-4, the operations `backup.inspect` and `backup.restore`, and the order of B-6 item 5.
+
+- **Who opens the file.** The browser gives the service the file and its password, so a service that was taken over could open the file in any design. The service therefore opens it itself (same format code, one at a time) and no root program reads a file from outside. The broker gets no new operation: a share is added with `shares.add`, as if a person typed it. The catalogue is not changed again.
+- **Routes.** `POST /api/v1/backup/inspect` (preview without a secret) and `POST /api/v1/backup/restore`, both in the administration mode, with the plugin switched on. File up to 256 KiB, request up to 512 KiB.
+- **What BK1a applies.** Settings: update notice, share of the trash, limits of new apps. Network reachability and tailnet access are shown and not changed. Shares: those whose name is not there; one that fails does not stop the others. Account: name, password and profile.
+- **Order.** Settings, shares, account: taking over the account ends the administration mode and the sign-in. Both passwords are checked before the first change.
+- **Format.** The section account holds the account file and the profile; the section settings holds the settings file, the trash share and the limits of apps. Both are schema 1.
+- **Not yet built (ORB-BAK-006).** The copy of the current state on disk before a restore and the return to it, also after a power cut. Today a failed settings step takes itself back, and the account change is all or nothing.
+- **Audit.** `backup_restored`, and aggregated `backup_restore_failed`, target `plugins`, no values.
+
+## Amendment A3: a capability of its own for the shares (D-C158)
+
+- Files is a plugin and can be off. `backup.create` saves the shares as before. The restore reads and adds shares with a capability of its own, `files.shares`, and names Backup in the request. It gets neither `files.read` nor `files.write`.
+- Where Backup was approved before, the page asks once for the new capability. Until then a backup is created, and a restore leaves out the shares and says why.
+- A restore with Files switched off adds and connects the shares; they can be used in Files after it is switched on.
+
+## Amendment A3: the choice of parts and a page of its own
+
+The owner approved the design on 2026-12-26.
+
+- **Choice.** `POST /api/v1/backup` takes `sections`, any of `account`, `settings`, `shares`; absent means all. The worker of the class backup reads and writes the chosen parts only. No new operation and no new catalogue number; the helper changes, so a newly signed component set carries it. An older helper ignores the choice and saves all three.
+- **Page.** "Sicherung" has its own entry below "Speicher" while the plugin is on.
+- **Later.** The list of apps and the data of apps are shown as not yet there. The data needs a step of its own: it can be many gigabytes and the apps must stop while it is copied.
+
+## Amendment A4: notice, drive and share as targets, the copy before a restore (BK1b, first part)
+
+For `v0.1.0-alpha.35`. All three are in the service and the pages: no new root operation, no new catalogue number, no change of a helper.
+
+- **Notice (B-7, ORB-BAK-007).** Instead of a marker that every change sets, the service keeps a hash of each part as it was last saved and compares it with the part as it is: account and profile, the settings it saves, and the list of shares without their passwords. A change that is taken back again is not "not saved", and a change by any way, also the recovery on the command line, is seen. A part counts as saved when the page says that the file has reached its target (`POST /api/v1/backup/saved` with the id of the made backup); a download counts when the browser has the file. A backup of some parts clears only those. The switch is on by default. The state is asked when a page is opened and when the user menu is opened.
+- **Targets (B-5, ORB-BAK-003).** The page writes the file it received with the upload of Files and reads it with the download of Files, into or from a folder below `/media`, `/mnt` or `/srv`. The rules and the approval of Files hold; with Files off, only download and upload are offered. A new file gets the day and the time in its name and replaces none.
+- **Copy before a restore (ORB-BAK-006).** Before the first change the service has a backup of all parts made with the password of the restored file and keeps it as `backup/before-restore.oarfish-backup` in its own state (0600, the last one only). If that fails, nothing is changed. The page offers it for loading; it is restored like any backup, with its sign-in password. **Not built:** an automatic return after a failed part or a power cut; the person loads the copy.

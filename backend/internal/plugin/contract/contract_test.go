@@ -151,7 +151,7 @@ func TestChangedDocumentFails(t *testing.T) {
 		{"prose", "| Nothing: no card, no placeholder |", "| Nothing |"},
 		{"added row", "| `device` | Gerät | 1.0 |", "| `device` | Gerät | 1.0 |\n| `files` | Dateien | 1.1 |"},
 		{"removed row", "| `alert` | A hint on the Dashboard | Dashboard | 1.0 |\n", ""},
-		{"exception", "| (none in version 1.1) | | | |", "| `probe` | `start` | test | D-C0 |"},
+		{"exception", "| files | manager | Two panes", "| files | start | Two panes"},
 		{"version", "Contract version **1**, revision **1**", "Contract version **1**, revision **2**"},
 	} {
 		if !strings.Contains(doc, c.old) {

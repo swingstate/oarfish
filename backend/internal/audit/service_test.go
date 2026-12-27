@@ -47,23 +47,30 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		// ADR 0019 A1, G10.1: the package of a container engine
 		"engine_installed", "engine_memory_on", "engine_removed", "engine_failed",
 		// ADR 0009 A16, G10.2: the steps on a container
-		"container_started", "container_stopped", "container_restarted", "container_failed", "container_deployed", "container_removed", "container_place_set",
+		"container_started", "container_stopped", "container_restarted", "container_failed", "container_deployed", "container_removed", "container_image_removed", "container_inspected", "container_log_read", "container_updated", "container_update_undone", "container_previous_deleted", "container_data_removed", "container_place_set", "container_limits_set", "registry_added", "registry_removed",
 		// ADR 0017 F-9, F2
 		"files_listed", "files_viewed", "files_downloaded",
 		// ADR 0017 A3.8, F3
 		"files_created", "files_renamed", "files_moved", "files_copied", "files_deleted", "files_restored", "files_uploaded", "files_saved", "files_mode_changed", "files_cancelled",
 		// ADR 0018, ST2
-		"storage_mounted", "storage_unmounted", "storage_formatted", "storage_array_created", "storage_array_extended", "storage_array_removed",
-		"storage_tool_installed", "storage_failed",
+		"os_checked", "os_updated", "os_repaired", "os_failed", "storage_mounted", "storage_unmounted", "storage_formatted", "storage_array_created", "storage_array_extended", "storage_array_removed",
+		"storage_tool_installed", "storage_failed", "storage_array_formatted", "storage_array_check_started", "storage_array_check_stopped",
 		"share_added", "share_removed", "share_mounted", "share_unmounted", "share_failed",
 		// ADR 0021, ACC1
 		"account_user_linked", "account_user_created", "account_user_unlinked", "ssh_key_added", "ssh_key_removed", "account_user_failed",
 		// the account page
-		"profile_changed", "session_ended")
+		"profile_changed", "session_ended",
+		// ADR 0022, backup
+		"backup_created", "backup_failed", "backup_restored", "backup_restore_failed", "board_list_installed",
+		// ADR 0024, the second factor
+		"mfa_enabled", "mfa_disabled", "mfa_recovery_codes_replaced", "mfa_recovery_code_used", "mfa_failed",
+		"mfa_browser_trusted", "mfa_browser_untrusted",
+		// ADR 0027, the journal view
+		"journal_read")
 	if got := keys(actions); !slices.Equal(got, wantActions) {
 		t.Errorf("actions %v\nwant %v", got, wantActions)
 	}
-	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed", "plugin_failed", "tailscale_failed", "engine_failed", "container_failed", "files_listed", "files_viewed", "storage_failed", "share_failed", "account_user_failed")) {
+	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed", "plugin_failed", "tailscale_failed", "engine_failed", "container_failed", "files_listed", "files_viewed", "storage_failed", "share_failed", "account_user_failed", "backup_failed", "backup_restore_failed", "mfa_failed", "os_failed", "journal_read")) {
 		t.Errorf("aggregated %v", got)
 	}
 	wantTargets := sorted("-", "setup", "session", "account/password", "account", "device", "metrics", "events", "system", "admin",
@@ -74,6 +81,7 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		"settings/lan", "settings/certificate", "settings/update_notice", // SET1-FIX1
 		"files",             // F2
 		"storage",           // ST2
+		"os",                // OSU1
 		"settings/tailnet",  // G9.4, ADR 0012 A6 T-5
 		"settings/hostname") // ONB2, ADR 0012 A7
 	if got := keys(targets); !slices.Equal(got, wantTargets) {

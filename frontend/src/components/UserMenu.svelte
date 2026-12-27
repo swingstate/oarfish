@@ -1,6 +1,8 @@
 <script lang="ts">
   import { closeAdmin, ensureAdmin } from '../lib/admin.svelte';
   import { adminIsOpen } from '../lib/adminState.svelte';
+  import { backupPending, loadBackupState } from '../lib/backupState.svelte';
+  import { backupPage } from '../lib/plugins.svelte';
   import { t } from '../lib/i18n';
   import ActivityPower from '../pages/ActivityPower.svelte';
 
@@ -15,6 +17,8 @@
   let { username, accountHref, current, onLogout, busy = false }: Props = $props();
 
   let open = $state(false);
+  const backup = $derived(backupPage());
+  const unsaved = $derived(backup !== undefined && backupPending());
   let root: HTMLDetailsElement | undefined = $state();
 
   async function toggleAdmin(): Promise<void> {
@@ -43,13 +47,17 @@
 
 <!-- A native disclosure in the header strip: the user name opens a menu that lies over the page,
      with the account, the admin mode, logout, restart and shutdown. Keyboard: Tab to the summary, Enter or Space opens it. -->
-<details class="user-menu" bind:this={root} bind:open>
-  <summary aria-label={`${t.userMenuLabel}: ${username}`}>
+<details class="user-menu" bind:this={root} bind:open ontoggle={() => open && backup && void loadBackupState()}>
+  <summary aria-label={`${t.userMenuLabel}: ${username}${unsaved ? `, ${t.backupNotSaved}` : ''}`}>
     <span class="avatar" aria-hidden="true">{username.slice(0, 1).toUpperCase()}</span>
     <span class="name truncate" title={username}>{username}</span>
+    {#if unsaved}<span class="dot" aria-hidden="true" data-testid="backup-dot"></span>{/if}
   </summary>
   <div class="menu">
     <ul>
+      {#if unsaved}
+        <li><a class="pending" href="#/x/backup/{backup?.c.view}" onclick={() => (open = false)} data-testid="menu-backup">{t.backupNotSaved}</a></li>
+      {/if}
       <li><a href={accountHref} aria-current={current ? 'page' : undefined} onclick={() => (open = false)}>{t.navAccount}</a></li>
       <li><button type="button" onclick={() => void toggleAdmin()} data-testid="menu-admin">{adminIsOpen() ? t.adminMenuOff : t.adminMenuOn}</button></li>
       <li><button type="button" onclick={onLogout} disabled={busy}>{t.logout}</button></li>
@@ -99,6 +107,14 @@
     font-weight: var(--weight-bold);
     color: var(--color-page);
     background: var(--color-logo-ink);
+    border-radius: var(--radius-full);
+  }
+
+  .dot {
+    order: 2;
+    width: 0.6rem;
+    height: 0.6rem;
+    background: var(--color-warning-border);
     border-radius: var(--radius-full);
   }
 
@@ -152,6 +168,10 @@
   a:hover,
   li button:hover:not(:disabled) {
     background: var(--color-surface-muted);
+  }
+
+  a.pending {
+    font-weight: var(--weight-semibold);
   }
 
   a[aria-current='page'] {

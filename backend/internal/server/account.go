@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -24,20 +25,25 @@ type accountSession struct {
 }
 
 type accountView struct {
-	SchemaVersion int              `json:"schema_version"`
-	Username      string           `json:"username"`
-	DisplayName   string           `json:"display_name"`
-	StartFolder   string           `json:"start_folder"`
-	CreatedAt     string           `json:"created_at"`
-	Sessions      []accountSession `json:"sessions"`
-	Activity      []audit.Record   `json:"activity"`
+	SchemaVersion int    `json:"schema_version"`
+	Username      string `json:"username"`
+	DisplayName   string `json:"display_name"`
+	StartFolder   string `json:"start_folder"`
+	// AdminMinutes is how long the administration mode lasts; AdminChoice says
+	// whether the installed components let the person choose it.
+	AdminMinutes int              `json:"admin_minutes"`
+	AdminChoice  bool             `json:"admin_choice"`
+	CreatedAt    string           `json:"created_at"`
+	Sessions     []accountSession `json:"sessions"`
+	Activity     []audit.Record   `json:"activity"`
 }
 
 // shownActions are the entries of the audit log the page lists: what a person
 // did. Reading, plugin internals and rejected requests stay out.
 var shownActions = map[audit.Action]bool{
 	audit.SetupCompleted: true, audit.LoginSucceeded: true, audit.LoginFailed: true, audit.Logout: true,
-	audit.PasswordChanged: true, audit.PasswordChangeFailed: true, audit.ProfileChanged: true, audit.SessionEnded: true,
+	audit.PasswordChanged: true, audit.PasswordChangeFailed: true,
+	audit.MFAEnabled: true, audit.MFADisabled: true, audit.MFARecoveryCodesReplaced: true, audit.MFARecoveryCodeUsed: true, audit.MFAFailed: true, audit.MFABrowserTrusted: true, audit.MFABrowserUntrusted: true, audit.ProfileChanged: true, audit.SessionEnded: true,
 	audit.AdminOpened: true, audit.AdminFailed: true, audit.ServiceStart: true, audit.ServiceStop: true,
 	audit.ServiceRestart: true, audit.SystemReboot: true, audit.SystemPoweroff: true, audit.SettingChanged: true,
 	audit.UpdateStarted: true, audit.AccountUserLinked: true, audit.AccountUserCreated: true, audit.AccountUserUnlinked: true,
@@ -71,9 +77,10 @@ func viaName(r *http.Request) string {
 	return "local"
 }
 
-func (a *authAPI) accountOf(s *auth.Session) accountView {
+func (a *authAPI) accountOf(ctx context.Context, s *auth.Session) accountView {
 	p := a.cfg.auth.Profile()
 	v := accountView{SchemaVersion: 1, Username: s.Username, DisplayName: p.DisplayName, StartFolder: p.StartFolder,
+		AdminMinutes: p.AdminLasts(), AdminChoice: a.cfg.admin != nil && a.cfg.admin.Choosable(ctx),
 		CreatedAt: a.cfg.auth.CreatedAt(), Sessions: []accountSession{}, Activity: []audit.Record{}}
 	for _, i := range a.cfg.auth.Sessions().List() {
 		v.Sessions = append(v.Sessions, accountSession{ID: i.ID, Current: i.ID == s.ID, Client: i.Client, Via: i.Via,
@@ -85,17 +92,25 @@ func (a *authAPI) accountOf(s *auth.Session) accountView {
 	return v
 }
 
-func (a *authAPI) account(w http.ResponseWriter, _ *http.Request, s *auth.Session) {
-	writeJSON(w, http.StatusOK, a.accountOf(s))
+func (a *authAPI) account(w http.ResponseWriter, r *http.Request, s *auth.Session) {
+	writeJSON(w, http.StatusOK, a.accountOf(r.Context(), s))
 }
 
 func (a *authAPI) changeProfile(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 	var body struct {
 		DisplayName *string `json:"display_name"`
 		StartFolder *string `json:"start_folder"`
+		// AdminMinutes needs the open administration mode, so that a session
+		// alone cannot make the next one last longer.
+		AdminMinutes *int `json:"admin_minutes"`
 	}
 	if !decodeBody(w, r, &body) {
 		return
+	}
+	if body.AdminMinutes != nil {
+		if _, ok := a.grant(w, r, s); !ok {
+			return
+		}
 	}
 	p := a.cfg.auth.Profile()
 	if body.DisplayName != nil {
@@ -103,6 +118,13 @@ func (a *authAPI) changeProfile(w http.ResponseWriter, r *http.Request, s *auth.
 	}
 	if body.StartFolder != nil {
 		p.StartFolder = *body.StartFolder
+	}
+	if body.AdminMinutes != nil {
+		if *body.AdminMinutes == 0 {
+			writeError(w, r, http.StatusBadRequest, errInvalidRequest)
+			return
+		}
+		p.AdminMinutes = *body.AdminMinutes
 	}
 	if err := a.cfg.auth.SetProfile(p); err != nil {
 		if errors.Is(err, auth.ErrInvalidProfile) {
@@ -113,7 +135,7 @@ func (a *authAPI) changeProfile(w http.ResponseWriter, r *http.Request, s *auth.
 		return
 	}
 	a.record(r, s.Username, audit.ProfileChanged, audit.TargetAccount, audit.Success)
-	writeJSON(w, http.StatusOK, a.accountOf(s))
+	writeJSON(w, http.StatusOK, a.accountOf(r.Context(), s))
 }
 
 // endSessions signs other browsers out: one by its ID, or all of them. The own
@@ -136,5 +158,5 @@ func (a *authAPI) endSessions(w http.ResponseWriter, r *http.Request, s *auth.Se
 		return
 	}
 	a.record(r, s.Username, audit.SessionEnded, audit.TargetAccount, audit.Success)
-	writeJSON(w, http.StatusOK, a.accountOf(s))
+	writeJSON(w, http.StatusOK, a.accountOf(r.Context(), s))
 }

@@ -14,7 +14,7 @@
   // Shows one component of the renderer chunk, loaded on first use. While it
   // loads: "Wird geladen …"; if it cannot be loaded: "Nicht verfügbar". The
   // core page around it is already complete.
-  type Name = 'Framed' | 'ObjectView' | 'PluginPage' | 'PluginsPage';
+  type Name = 'BackupPage' | 'Framed' | 'ObjectView' | 'PluginPage' | 'PluginsPage';
   // A page passes its title: the header strip, with the user menu, is then there
   // while the chunk loads and when it cannot be loaded.
   let { name, props = {}, title }: { name: Name; props?: Record<string, unknown>; title?: string } = $props();

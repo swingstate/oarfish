@@ -43,6 +43,10 @@ func TestDiscoverArrays(t *testing.T) {
 	if r := seen["drive_health:nvme0n1"]; r.Level != LevelRelevant || r.Cause.Params["read_at"] != "1970-01-01T00:00:00Z" {
 		t.Errorf("drive_health: %+v", alerts)
 	}
+	broken := Evaluate(Snapshot{Arrays: []Array{{Name: "md127", Volume: "daten", State: "broken", Degraded: 1}}}, AlertContext{})
+	if len(broken) != 1 || broken[0].ID != "raid_failed:md127" || broken[0].Level != LevelCritical {
+		t.Errorf("broken: %+v", broken)
+	}
 	if len(seen) != len(alerts) {
 		t.Error("two alerts share an id")
 	}

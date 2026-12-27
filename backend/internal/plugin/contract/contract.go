@@ -400,8 +400,10 @@ func (l LimitSet) Rows() [][2]string {
 // Exception is one row of table C-8: a view compiled into the core frontend.
 type Exception struct{ Plugin, View, Reason, Decision string }
 
-// Exceptions is table C-8; empty in version 1.0.
-var Exceptions []Exception
+// Exceptions is table C-8.
+var Exceptions = []Exception{
+	{Plugin: "files", View: "manager", Reason: "Two panes with selection, drag and drop, upload and an editor cannot be said with the elements of C-4. The page is the core page `#/files`; no plugin process runs for it.", Decision: "D-C158"},
+}
 
 // ProviderContract is a provider contract of contract section 11. It is not a
 // machine-checked table; the manifest decoder needs the ids, versions and the

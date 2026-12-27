@@ -79,6 +79,8 @@ export interface KeyValueItem {
   badge?: { text: string; tone: Tone; testid?: string };
   /** A link after the value. */
   link?: { href: string; text: string };
+  /** The row is marked as a warning. */
+  warn?: boolean;
 }
 
 /** One entry of the navigation in the app shell. */

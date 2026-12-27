@@ -507,6 +507,7 @@ type AdminRequest struct {
 	Password      string // enroll, open, change (the old one)
 	NewPassword   string // change
 	Grant         string // close
+	Minutes       int    // open: 0 asks for the broker's default
 	CorrelationID string
 }
 
@@ -550,6 +551,9 @@ func (c *Client) Admin(ctx context.Context, r AdminRequest) AdminAnswer {
 // maxPasswordBytes is the broker's bound of a password in a request.
 const maxPasswordBytes = 512
 
+// maxGrantSeconds is the longest lifetime of a grant (ADR 0014 A15).
+const maxGrantSeconds = 12 * 60 * 60
+
 func adminRequest(r AdminRequest) ([]byte, bool) {
 	if !validCorrelationID(r.CorrelationID) {
 		return nil, false
@@ -563,13 +567,14 @@ func adminRequest(r AdminRequest) ([]byte, bool) {
 	h := head{protocolVersion, r.Op, r.CorrelationID}
 	switch r.Op {
 	case AdminEnroll, AdminOpen:
-		if !pw(r.Password) {
+		if !pw(r.Password) || r.Minutes < 0 || r.Minutes != 0 && r.Op != AdminOpen {
 			return nil, false
 		}
 		return line(struct {
 			head
 			Password string `json:"password"`
-		}{h, r.Password})
+			Minutes  int    `json:"minutes,omitempty"`
+		}{h, r.Password, r.Minutes})
 	case AdminChange:
 		if !pw(r.Password) || !pw(r.NewPassword) {
 			return nil, false
@@ -619,7 +624,7 @@ func decodeAdminAnswer(raw []byte, op AdminOp) (AdminAnswer, bool) {
 			return AdminAnswer{}, false
 		}
 		n, ok := wholeNumber(rawExp)
-		if !ok || n < 1 || n > 900 {
+		if !ok || n < 1 || n > maxGrantSeconds {
 			return AdminAnswer{}, false
 		}
 		a.Grant, a.ExpiresInS = *g, n

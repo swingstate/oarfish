@@ -40,6 +40,13 @@ const (
 	// worker (OpenFile=) under the name filesSocketName.
 	filesSocket     = "/run/oarfish/files/stream.sock"
 	filesSocketName = "stream"
+
+	// pluginFiles is the plugin that switches Files on (ADR 0017 A4), and the
+	// three capabilities of its operations.
+	pluginFiles    = "files"
+	capFilesRead   = "files.read"
+	capFilesWrite  = "files.write"
+	capFilesShares = "files.shares"
 	// filesEmptyRoot is the empty folder that is / for the worker: nothing of
 	// the system is visible but what the unit binds into it.
 	filesEmptyRoot = stateDir + "/empty"
@@ -165,6 +172,9 @@ func (b *broker) filesOp(c Caller, req request) answer {
 		return a
 	}
 	refuse := func(code code) answer { return counted(answer{Code: code}) }
+	if code := b.checkFiles(req); code != "" {
+		return refuse(code)
+	}
 	switch {
 	case !known:
 		return refuse(codeFilesRootUnknown)
@@ -232,7 +242,12 @@ func (b *broker) filesOp(c Caller, req request) answer {
 		b.recordFailed(req, b.rec.add(req.Op, target, "-", "started", req.CorrelationID, "-"))
 		return answer{Code: codeAccepted}
 	}
-	return counted(answer{Code: codeAccepted})
+	a := answer{Code: codeAccepted}
+	if req.Op == opFilesList && b.podmanManaged() {
+		u, _ := b.readUsedFolders()
+		a.Used = u.here(hostPath(req.Root, req.Path))
+	}
+	return counted(a)
 }
 
 // takeNamedSlot is the rate of one reading operation, of files or storage.

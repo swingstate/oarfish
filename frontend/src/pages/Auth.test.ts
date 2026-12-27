@@ -304,6 +304,7 @@ describe('signed in', () => {
     await screen.findByTestId('account');
     expect(screen.getByRole('heading', { level: 1, name: t.accountTitle })).toBeTruthy();
     expect(screen.getByTestId('account').textContent).toContain(fmt('accountSignedInAs', { user: 'admin-test' }));
+    await fireEvent.click(screen.getByRole('button', { name: t.accountPasswordHeading }));
     expect(input(t.currentPasswordLabel).getAttribute('autocomplete')).toBe('current-password');
     expect(input(t.newPasswordLabel).getAttribute('autocomplete')).toBe('new-password');
     const fill = async (current: string, next: string, repeat = next) => {

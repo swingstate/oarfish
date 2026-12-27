@@ -189,7 +189,7 @@ The template is the page Speicher of the owner's mockup V3.1 (not in the reposit
 - **"Formatieren":** Name (proposal `daten`), Dateisystem, the warning "Alle Daten auf dem Laufwerk werden gelöscht." When the drive holds something, its content stands in the line under the title, and the button is enabled only after the tick "Daten löschen".
 - **"Einhängen":** Name only.
 - **"Neues Array":** one dialog instead of the three steps of the mockup while there is one level: drives, name, file system, the resulting size, the same warning.
-- **Not taken from the mockup:** "Scrub starten", "Dateisystem prüfen", creating single partitions, a free mount point. They are not hinted at.
+- **Not taken from the mockup:** "Dateisystem prüfen", creating single partitions, a free mount point. They are not hinted at. The data check of an array ("Scrub") is taken since A3.
 - **After success** the row shows the mount point as a link to Files.
 - **Weitere Einhängepunkte** (memory, network) of today's page move below, closed.
 - **Reading** happens when the page opens, after an action and on reload; used space and temperature come with the live data. An idle device starts no worker.
@@ -346,6 +346,44 @@ What it showed:
 - **A new drive of the same size was refused** (`array_too_small`). The check took off 2 MiB for the partition table, but on these drives it takes 1.3 MiB, and a drive of the same model has no more room than the lost one. The image files had whole MiB sizes and did not show it. The check now counts what `sfdisk` leaves. The installed worker of alpha.30 still has the fault; the correction comes with the next component set.
 - **Temperature:** at 73 to 75 °C while a mirror copies, one drive comes near the limit it names itself (82 °C); at rest it had 61 °C. The page shows the value and does not judge it.
 - **Btrfs:** the kernel logged "unable to release extent buffer" when it was unmounted. No error followed and the unmount succeeded; the cause was not looked for.
+
+## Amendment A3: managing an array
+
+**A3 (2026-12-25, owner's word on a decision card).** The page had the actions of an array in a menu that was not found, no way to make its file system anew, and nothing about checking it.
+
+- **Buttons on the array** (tab "Arrays") in place of the menu: "Einhängen" or "Aushängen", "Prüfen" or "Prüfung stoppen", "Laufwerk ersetzen" (only while a drive is missing), "Neu formatieren", "Array auflösen".
+
+| Operation | Class | Values | Risk | Needs |
+|---|---|---|---|---|
+| `storage.array_format` | `storage` | array id, name, file system, `erase` | **H** | administration mode, dialog |
+| `storage.array_check` | `storage` | array id | M | administration mode |
+| `storage.array_check_stop` | `storage` | array id | M | administration mode |
+
+- **Neu formatieren** unmounts, erases the old signature, makes the file system on the array and mounts it. The array and its members stay, so no first alignment is needed. `erase` must be true, exFAT is not offered, and every check comes before the unmount. All data is lost; the dialog needs the tick "Daten löschen". A file system is changed only this way; nothing converts data in place. It counts as an erasing operation.
+- **Prüfen** writes `check` to `md/sync_action`: the kernel reads every copy and counts where they differ. The volume stays usable. It is refused while a drive is missing or the array aligns or rebuilds. "Prüfung stoppen" writes `idle`. Nothing is repaired by the check; a read error is corrected by the kernel from the other copy. Ubuntu starts such a check every month on its own (`mdcheck_start.timer`, seen on the Ubuntu card).
+- **The last check.** `storage.drives` reads `last_sync_action`, `mismatch_cnt` and, with `journalctl`, the kernel's line "check done" or "check interrupted" (older kernels: "data-check") of this array since the start of the system. The page shows "Letzte Prüfung" with the date and the differences, "abgebrochen", or "Seit dem Neustart keine". The result is not kept across a restart, because the kernel does not keep it and Oarfish keeps no history of its own.
+- **Catalogue version 19.** The worker classes and their limits are as before (ADR 0014 A11). Audit: ADR 0009 A19.
+- **Not in this step:** a check and repair of the file system (`fsck`), other RAID levels, changing the number of drives, resizing.
+
+## Amendment A4: a failing drive
+
+**A4 (2026-12-25, owner's word: an alert on the page Speicher, with the details in a log view, plain, and clear about what to do).** On the Ubuntu card both NVMe drives of a mirror, behind one PCIe switch, stopped answering in the same moment. The page said "Nicht aktiv" and the alert "ein Laufwerk fehlt", which was wrong: nothing could be read.
+
+- **The kernel's lines.** `storage.drives` answers with `faults`: at most 40 lines of the kernel's log since the start of the system, each with its time, its kind (`down`, `lost`, `io`, `array`, `fs`) and its drive or array. They are read with `journalctl` like the last data check (A3), by the class `storage-read`, whose limits are as before. The worker matches fixed patterns, cleans and bounds the text and leaves the name of the hardware out. When many accesses failed, the causes are asked for alone, so that they are not pushed out. No line, no fault: nothing is derived from a missing journal.
+- **The alert on Speicher** stands above everything else: what is wrong, "Das ist zu tun" in numbered steps, and "Log anzeigen", closed at first, with a copy button. It can be folded and closed (owner's word, 2026-12-25); closed, one line stays while the problem does, so that a failed array is never without a sign.
+
+| Case | Found by | Tone |
+|---|---|---|
+| Array not readable | the kernel's state `broken`, or an array that is off and whose members all failed | critical |
+| Array misses a drive | a missing member, no rebuild running | critical |
+| Drive does not answer | drive failed, and a line `down` or `lost` | critical |
+| Drive was gone for a moment | such a line, and the drive answers now | warning |
+| Errors on a drive | a line `io`, and the drive is there | warning |
+
+- **An array that cannot be read offers no button.** The first step says to format and replace nothing: when several drives vanish together the data is often still there. A line about a drive that is no longer listed raises nothing, because a stick that was pulled out writes the same lines.
+- **Dashboard:** new alert `raid_failed` (critical) in place of `raid_degraded` when the kernel calls the array `broken`. It comes from the live data and points to Speicher.
+- **Older root side:** it sends no `faults`; the alert then comes from the state alone, without a log.
+- **Not in this step:** a message when nobody has the page open, faults from before the last start, changes to the power saving of drives.
 
 ## Sources read on 2026-12-22
 

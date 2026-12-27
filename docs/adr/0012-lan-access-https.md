@@ -1,7 +1,7 @@
 # ADR 0012: LAN access with HTTPS: private addresses only, one self-signed certificate made by the service, a limiter with lanes, and a health check over the person's path
 
 - Status: **Accepted** (2026-11-28, accepted by the owner in chat with the changes of the second review of 2026-11-28; D-C106, [amendment A1](#amendment-a1-owner-decisions)). Implemented by TR1c-1 to TR1c-3 ([A3](#amendment-a3-tr1c-1-as-implemented), [A4](#amendment-a4-tr1c-2-as-implemented), [A5](#amendment-a5-tr1c-3-as-implemented)), class C only; nothing is Verified, and no release carries it before TR1d.
-- Amended: [A1](#amendment-a1-owner-decisions) (owner decisions), [A2](#amendment-a2-spike-before-tr1-spk1-findings) (SPK1 findings), A3 to A5 (TR1c as implemented), [A6](#amendment-a6-reachability-through-the-tailnet-g94) (reachability through the tailnet, G9.4; D-C133), [A7](#amendment-a7-a-new-device-name-onb2) (a new device name, ONB2; D-C137)
+- Amended: [A1](#amendment-a1-owner-decisions) (owner decisions), [A2](#amendment-a2-spike-before-tr1-spk1-findings) (SPK1 findings), A3 to A5 (TR1c as implemented), [A6](#amendment-a6-reachability-through-the-tailnet-g94) (reachability through the tailnet, G9.4; D-C133), [A7](#amendment-a7-a-new-device-name-onb2) (a new device name, ONB2; D-C137), [A8](#amendment-a8-cable-and-wireless-in-one-network), [A9](#amendment-a9-an-own-certificate-authority-for-the-persons-computers-and-phones) (own certificate authority; D-C161), [A11](#amendment-a11-plain-http-is-redirected) (redirect from `http://`; D-C167)
 - Closes D-D10. Rests on D-C105 (owner decisions of 2026-11-28), D-C70 and D-C101 items 2 and 4
 - Written against: `main` at commit `7da4e2678c3b74ccb9b859497f96a0203276cfc5` (merge of PR #76), release `v0.1.0-alpha.17`
 - Implemented by the transition TR1, together with [ADR 0013](0013-release-keys.md) and [ADR 0014](0014-privileged-system-service.md)
@@ -41,7 +41,7 @@ Facts and observations the design rests on:
 - **No wildcard socket.** `0.0.0.0` or `[::]` with a filter after `accept` would complete the TCP handshake on a public address, so the port would be open there. Rejected.
 - **Following addresses.** The service reads the addresses every 30 s from `/proc/net` (no netlink, C3), opens a listener for a new LAN address and closes the one of an address that is gone. *Estimate:* no measurable idle CPU (three small reads per 30 s, ORB-NFR-003).
 - **Port 443** would need `CAP_NET_BIND_SERVICE` in the process that faces the network, or a root-owned socket unit that has to follow every address change. Both cost more than the five characters `:8484` in an address that the installer prints and the person bookmarks. A web server of a container (G10) also wants 443. Rejected for the MVP.
-- **Plain HTTP sent to the HTTPS port** gets a fixed one-line `400` text that names `https://`, without cookie, redirect or device data. A redirect would be plain-HTTP service in the local network (D-C70 item 6). Rejected.
+- **Plain HTTP sent to the HTTPS port** gets a fixed one-line `400` text that names `https://`, without cookie, redirect or device data. A redirect would be plain-HTTP service in the local network (D-C70 item 6). Rejected. **Changed by [A11](#amendment-a11-plain-http-is-redirected):** `GET` and `HEAD` are redirected.
 - **The guard** (`server.ValidateListen`) stays for `-listen`: the unit keeps the loopback address, so the unit and its lint (C2) do not change for LAN access. The lint therefore no longer guarantees "loopback only": LAN on or off is a setting of the service (N8). A LAN listener can only be created by the code that holds a loaded certificate; there is no code path from an address to a plain listener (ORB-SEC-011, AT-028).
 
 ### N2. The name in the local network
@@ -440,3 +440,68 @@ The host inventory (ADR 0015 P10 H1) already names an active firewall; when it n
 **What it does not do.** It does not choose a "better" interface and does not switch one off. If one of the two goes away, its listener closes within 30 seconds as before.
 
 **Release.** The change is in the service only (`internal/lanaddr`). No unit, helper, broker or catalogue changes, so **no new component set** is needed. Tests (class C): two physical interfaces in one network give both addresses; a bridge and a physical interface give none; the case with a tunnel route is unchanged. Not checked yet on a device: the page over both addresses on the Raspberry Pi 5 and the Raspberry Pi Zero.
+
+## Amendment A9: an own certificate authority for the person's computers and phones
+
+- Status: **Accepted** (2026-12-26, owner decision; D-C161). Changes N3, whose first alternative was rejected for TR1 and "may be offered later as a deliberate download". Nothing is Verified.
+
+**Change.** On the settings page the person can switch an **own certificate authority** on. It is off by default. While it is on, the certificate of N3 is signed by it instead of by itself. A person who installs the authority once on a computer or phone sees no warning on it, also by IP address and also after a renewal or an address change.
+
+| Question | Decision |
+|---|---|
+| Who makes it | The service, with the standard library, as the leaf of N3. No root process, no new component set, no catalogue change. |
+| Algorithm, life | ECDSA P-256; authority 10 years, the certificate it signs 397 days, renewed by the rules of N3 (and at once when the authority is switched). |
+| Limits | `CA:TRUE`, path length 0, `serverAuth`, **critical name constraints**: DNS `local`; IP 10/8, 172.16/12, 192.168/16, 100.64/10 (tailnet), fc00::/7. |
+| Name | `Oarfish CA <hostname>`, so that two devices can be told apart. A new device name keeps the authority. |
+| Where | `tls/ca.pem` and `tls/ca-key.pem` (0600, user `oarfish`). The two files **are** the setting: `settings.json` keeps its form, and an older release goes on with the certificate it finds. |
+| Download | `GET /ca.crt`, without sign-in: it is public data. 404 while off or while LAN access is off. The page shows its SHA-256 fingerprint and a QR code. |
+| Switching | `POST /api/v1/settings` `{"op":"set_own_ca"}`, administration mode, audited as `settings/certificate`. Not commit-confirmed: a browser warning can be passed, so nobody is locked out. |
+| Off | Deletes the key and the authority. On again makes a new one; the person removes the old one from their computers and phones. |
+
+**The risk that remains.** The authority's key can be read by the process that faces the network. Who takes over that process can make certificates that the person's computers and phones accept, **within the constraints**: any `.local` name and any private or tailnet address, for example the address of the router at home. Public names are excluded. The constraints hold only where the client enforces them on an authority the person added: Chromium does; macOS 27.2 does (checked 2026-12-26 with `security verify-cert`: a home address and a `.local` name were accepted, a public address and a public name refused, and the same two were accepted under an authority without constraints); iOS is **assumed** to behave like macOS; some Android versions may not. Keeping the key with the root side would narrow this and needs a new component set; it is not part of this step.
+
+**The first load.** The authority is downloaded over a connection the client does not yet trust. A machine in the middle could hand out another one, without constraints. The person compares the fingerprint of the installed certificate with the one on the page, best over a path they already trust.
+
+**Not checked.** That iOS installs a profile after the warning was passed, and the steps on each system, are to be tried on real devices.
+
+## Amendment A10: HTTPS for apps whose page needs it
+
+- Status: **Proposed** (2026-12-26, D-C163; accepted by the merge). Nothing is Verified.
+
+**Why.** The web vault of Vaultwarden uses the browser's cryptography, which a browser gives only to a secure context. Apps are served over plain HTTP on the home network, so its page would not work there.
+
+**Change.** An entry of the app list may require `https`. The root side then publishes its port on **loopback only**. The service answers the same port number with HTTPS on each address where it has a listener of its own (N1, A6), with the certificate of N3 or A9, and passes each request on to loopback.
+
+| Question | Decision |
+|---|---|
+| Who terminates TLS | The service. The certificate key stays with it; no app and no container gets a key. A person who trusts the own authority (A9) trusts these apps too. |
+| Alternatives | TLS inside the container needs a second certificate and key in a folder of the app (a second warning, or Oarfish's key in a foreign image); a second proxy container needs more memory and its own certificate. |
+| Which ports | Only ports of the range of apps (8080 to 8099) of containers that the root side marks `https`. The service keeps them in its state directory (`apps-https`) and takes them from each full list of containers. A port is given up before a new app takes it. |
+| Sign-in | None by Oarfish: the app has its own. |
+| Cookies | A browser sends the cookies of a host to every port. The service removes the cookies of Oarfish from each request and from each `Set-Cookie` of the answer. A page of the app is another origin than Oarfish, and the CSRF check of Oarfish asks for the same origin. |
+| Names | The Host check of N5, with the app's port. |
+| Limits | A gate of its own (96 connections, 32 per source), so that an app never takes Oarfish's connections. Header timeout and idle timeout; no time limit for a request, because of uploads and the open connection for notices. |
+| Log | Nothing of a request is logged; an address can hold a token. |
+| LAN off | The app is reachable from the hardware itself only (loopback, plain HTTP). |
+
+**The risk that remains.** The process that faces the network now also carries the traffic of such an app. A fault in Go's reverse proxy would be reachable there. A request to the app's page passes through memory of the service; Vaultwarden encrypts the vault in the browser, so the service sees the encrypted vault and the sign-in hash, not the master password.
+
+## Amendment A11: plain HTTP is redirected
+
+- Status: **Accepted** (2026-12-27, owner request; D-C167). Changes the point of N1 about plain HTTP, and D-C70 item 6 as far as this answer. Nothing is Verified.
+
+**Change.** Plain HTTP sent to an HTTPS port of a LAN or tailnet listener gets `307 Temporary Redirect` to the same host, port, path and query with `https://`.
+
+| Question | Decision |
+|---|---|
+| Which requests | `GET` and `HEAD`. Every other method keeps the fixed `400` line, so that a client that sends data over `http://` is noticed and does not send it again by itself. |
+| The one exception | While the own certificate authority of A9 is on, `GET` and `HEAD` for `/ca.crt` with such a `Host` get the certificate itself. A phone cannot load it over a connection it does not trust yet. It is public data; a machine in the middle can swap it, so the person compares the fingerprint (A9, "The first load"). Changes the acceptance of ORB-SEC-011 (specification 0.4.32). |
+| Which addresses | The `Host` header must be one label with `.local`, or the literal address the connection arrived at, with the port of the listener. Anything else keeps the `400` line, so the answer never leads elsewhere. |
+| What it carries | `Location`, `Cache-Control: no-store`, `Content-Length: 0`, `Connection: close`. No cookie, no device data except the certificate of the exception; no handler sees the request. |
+| Permanent, HSTS | Neither. A browser must not remember it beyond the visit: LAN access can be switched off, and a certificate warning must stay passable. |
+| Bounds | As N7: the gate, at most 8 KiB of the request, 2 s to read it and 2 s to answer. |
+| Ports | Only the ports Oarfish listens on with TLS. Port 80 stays closed, so an address without a port is not redirected. Loopback stays plain HTTP. |
+
+**The risk that remains.** The first request travels unencrypted, as it did before. A machine in the middle can answer it with anything. The session cookie has `Secure` and is not sent with it.
+
+**N10 as built** (2026-12-27): the operation `network.wifi` (catalogue 33), a worker of the class `netread` with two nl80211 requests (GET_FAMILY, a dump of GET_INTERFACE), standard library only. It needs a session and no grant, at most 20 runs in the window of the rate limit; the service keeps an answer for 30 seconds. The name is in no log, record or audit entry, and no hardware address is in the answer. Route `GET /api/v1/network/wifi`. Not run on hardware.

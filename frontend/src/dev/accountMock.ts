@@ -28,6 +28,8 @@ export function installAccountMock(name: string): boolean {
     username: 'admin-test',
     display_name: 'Anna',
     start_folder: folder,
+    admin_minutes: 15,
+    admin_choice: true,
     created_at: at(60 * 24 * 12),
     sessions: [
       { id: 'a', current: true, client: 'Safari · Mac', via: 'lan', created_at: at(50), last_seen_at: at(0) },
@@ -62,6 +64,8 @@ export function installAccountMock(name: string): boolean {
       if (made) keys = [];
       return [200, { schema_version: 1, name: linked, made }];
     }
+    if (path === '/api/v1/account/mfa') return [200, { schema_version: 1, enabled: true, recovery_codes_left: 10 }];
+    if (path === '/api/v1/files') return [200, { schema_version: 1, available: true }];
     if (path === '/api/v1/account/keys') {
       if (b.action === 'add') {
         if (!made && b.password === 'falsch') return refused(409, 'wrong_password');

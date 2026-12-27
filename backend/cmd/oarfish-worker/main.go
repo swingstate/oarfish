@@ -32,14 +32,17 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/swingstate/oarfish/backend/internal/backup"
+	"github.com/swingstate/oarfish/backend/internal/containerview"
 )
 
 const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 16
-	workerVersion    = "worker-16"
+	catalogueVersion = 34
+	workerVersion    = "worker-34"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -74,15 +77,15 @@ const (
 )
 
 // members are the names a request file may carry.
-var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "deploy",
-	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account"}
+var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "image", "deploy",
+	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account", "group", "journal", "lines"}
 
-var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys}
+var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy, classContainersSizes, classContainersOwn,
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys, classBackup, classJournal, classAppsList, classOS}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
-var operations = map[string]string{"worker.probe": "hostread", "host.probe": "hostread",
+var operations = map[string]string{opBackupCreate: classBackup, opJournalRead: classJournal, opNetworkWifi: "netread", "worker.probe": "hostread", "host.probe": "hostread",
 	"tailscale.status": "tailscale", "tailscale.use": "tailscale", "tailscale.login_start": "tailscale",
 	"tailscale.up": "tailscale", "tailscale.down": "tailscale", "tailscale.logout": "tailscale",
 	"tailscale.adopt": "tailscale", "tailscale.shields_down": "tailscale", "tailscale.shields_up": "tailscale", "tailscale.purge": "packages",
@@ -98,14 +101,21 @@ var operations = map[string]string{"worker.probe": "hostread", "host.probe": "ho
 	opHostnameSet: classHostname, opHostnameRevert: classHostname,
 	opStorageDrives: classStorageRead, opStorageHealth: classStorageHealth, opStorageMount: classStorage, opStorageUnmount: classStorage,
 	opStorageFormat: classStorage, opStorageArrayCreate: classStorage, opStorageArrayAdd: classStorage, opStorageArrayRemove: classStorage,
+	opStorageArrayFormat: classStorage, opStorageArrayCheck: classStorage, opStorageArrayCheckStop: classStorage,
 	opStorageToolInstall: classStorageTools,
 	opSharesAdd:          classShares, opSharesRemove: classShares, opSharesMount: classShares, opSharesUnmount: classShares,
 	opAccountUsers: classAccountKeys, opAccountLink: classAccountKeys, opAccountCreate: classAccounts,
 	opAccountKeys: classAccountKeys, opAccountKeyAdd: classAccountKeys, opAccountKeyRemove: classAccountKeys,
+	opAppsListAccept: classAppsList,
+	opOSRefresh:      classOS, opOSApply: classOS, opOSRepair: classOS,
 	// The containers: by the engine of the request, one of two classes.
-	opContainersList: classContainers, opContainersStart: classContainers, opContainersStop: classContainers,
+	opContainersList: classContainers, opContainersSizes: classContainersSizes,
+	opContainersImages: classContainers, opContainersImageRemove: classContainers, opContainersStart: classContainers, opContainersStop: classContainers,
 	opContainersRestart: classContainers, opContainersUse: classContainersRoot,
-	opContainersDeploy: classContainersDeploy, opContainersRemove: classContainers}
+	opContainersInspect: classContainers, opContainersLogs: classContainers, opContainersRecover: classContainersDeploy,
+	opContainersDeploy: classContainersDeploy, opContainersRemove: classContainers,
+	opContainersUpdate: classContainersDeploy, opContainersUpdateBack: classContainersDeploy, opContainersUpdateForget: classContainersDeploy, opContainersRemoveData: classContainersDeploy, opOwnCreate: classContainersDeploy,
+	opOwnPlan: classContainersOwn, opOwnFolders: classContainersOwn, opRegistrySet: classContainersOwn}
 
 func main() {
 	os.Exit(run(os.Args[1:], stateDir, hostProbeMarker, productionVendor, productionPackages, time.Now, os.Stderr))
@@ -130,12 +140,58 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		return exitNoRequest
 	}
 	want := operations[req.Op]
-	if isContainersOp(req.Op) && req.Op != opContainersDeploy {
+	if isContainersOp(req.Op) && req.Op != opContainersDeploy && !isUpdateOp(req.Op) && req.Op != opContainersSizes && req.Op != opContainersRecover && req.Op != opOwnCreate && !isOwnStream(req.Op) {
 		want = containersClass(req.Engine)
 	}
 	if want != class {
 		fmt.Fprintln(stderr, "oarfish-worker: operation not carried by this class")
 		return exitWrongClass
+	}
+	// The class containers-own answers on its stream only: what it gets holds
+	// secrets (ADR 0023 D and E).
+	if isOwnStream(req.Op) {
+		out, err := streamOut()
+		if err != nil {
+			return exitNoResult
+		}
+		defer out.Close()
+		both, ok := out.(io.ReadWriter)
+		if !ok {
+			return exitNoResult
+		}
+		ownRequest(pkg, req.Op, both, now())
+		return exitOK
+	}
+	// The class journal answers on its stream only (ADR 0027).
+	if req.Op == opJournalRead {
+		out, err := streamOut()
+		if err != nil {
+			return exitNoResult
+		}
+		defer out.Close()
+		both, ok := out.(io.ReadWriter)
+		if !ok {
+			return exitNoResult
+		}
+		debug.SetMemoryLimit(journalMemLimit)
+		journalRead(*req.Journal, both, runJournalctl, now())
+		return exitOK
+	}
+	// The class backup answers on its stream only, as the writes of Files do.
+	if req.Op == opBackupCreate {
+		out, err := streamOut()
+		if err != nil {
+			return exitNoResult
+		}
+		defer out.Close()
+		both, ok := out.(io.ReadWriter)
+		if !ok {
+			return exitNoResult
+		}
+		debug.SetMemoryLimit(backupMemLimit)
+		hardware, _ := os.Hostname()
+		backupCreate(dir, both, hardware, now(), backup.DefaultParams)
+		return exitOK
 	}
 	res := result{V: 1, CorrelationID: req.CorrelationID, Op: req.Op, Class: class, Code: "success",
 		CatalogueVersion: catalogueVersion, WorkerVersion: workerVersion}
@@ -145,6 +201,9 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	}
 	none := refusalNone
 	switch req.Op {
+	case opNetworkWifi:
+		list := wifiNetworks()
+		res.Refusal, res.Wifi = &none, &list
 	case "tailscale.status":
 		refusal, st := ts.status()
 		res.Refusal, res.Tailscale = &refusal, st
@@ -160,13 +219,24 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case "tailscale.plan", "tailscale.install", "tailscale.remove", "tailscale.purge", opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch:
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		runPackages(pkg, req, &res)
-	case opContainersList, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove:
-		if req.Op == opContainersDeploy {
+	case opContainersList, opContainersSizes, opContainersImages, opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget, opContainersRemoveData, opOwnCreate, opContainersInspect, opContainersLogs, opContainersRecover:
+		// The apps are those of the list in use.
+		containerTemplates = appListFrom(dir).templates()
+		if req.Engine == engineDocker {
+			pkg.logs = tailAsRoot
+		}
+		if req.Op == opContainersDeploy || isUpdateOp(req.Op) || req.Op == opOwnCreate {
 			pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		}
 		runContainers(pkg, req, &res)
 	case opHostnameSet, opHostnameRevert:
 		refusal := names.setName(req.Name)
+		res.Refusal = &refusal
+	case opOSRefresh, opOSApply, opOSRepair:
+		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
+		runOS(osHost{packageHost: pkg, dir: dir, now: now}, req, &res)
+	case opAppsListAccept:
+		refusal := appListFrom(dir).accept()
 		res.Refusal = &refusal
 	case opSharesAdd, opSharesRemove, opSharesMount, opSharesUnmount:
 		refusal := sharesFrom().change(req.Op, *req.Share)
@@ -185,7 +255,8 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		defer cancel()
 		refusal := pkg.installTool(ctx, req.Storage.Tool)
 		res.Refusal = &refusal
-	case opStorageMount, opStorageUnmount, opStorageFormat, opStorageArrayCreate, opStorageArrayAdd, opStorageArrayRemove:
+	case opStorageMount, opStorageUnmount, opStorageFormat, opStorageArrayCreate, opStorageArrayAdd, opStorageArrayRemove,
+		opStorageArrayFormat, opStorageArrayCheck, opStorageArrayCheckStop:
 		refusal, made := storageFrom().change(req.Op, *req.Storage)
 		res.Refusal, res.Made = &refusal, made
 	case opFilesMkdir, opFilesRename, opFilesMove, opFilesCopy, opFilesDelete, opFilesCount, opFilesTrashList, opFilesRestore, opFilesTrashEmpty, opFilesUpload,
@@ -224,7 +295,7 @@ var (
 )
 
 // productionPackages is the system of the device.
-var productionPackages = packageHost{stateDir: stateDir, updateDir: updateDir, run: runSystem,
+var productionPackages = packageHost{stateDir: stateDir, updateDir: updateDir, run: runSystem, answersHTTP: localPage,
 	addresses: systemAddresses, rules: systemRules, free: freeBytes}
 
 // runPackages carries the three package operations. Each has its deadline.
@@ -290,10 +361,17 @@ type request struct {
 	Preflight     string `json:"preflight,omitempty"`
 	Managed       *bool  `json:"managed,omitempty"`
 	Plan          string `json:"plan,omitempty"`
+	// Group: os.apply, which also has Plan.
+	Group   string       `json:"group,omitempty"`
+	Journal *journalWork `json:"journal"`
 	// Engine: the engine operations; the one engine of the MVP.
 	Engine string `json:"engine,omitempty"`
 	// Container: the id of a lifecycle step.
 	Container string `json:"container,omitempty"`
+	// Lines: containers.logs.
+	Lines int `json:"lines,omitempty"`
+	// Image: the id of an image to remove.
+	Image string `json:"image,omitempty"`
 	// Deploy: the choice of a deploy.
 	Deploy  *deployChoice `json:"deploy,omitempty"`
 	Shields string        `json:"shields,omitempty"`
@@ -323,23 +401,28 @@ type request struct {
 // The storage operations add refusal; storage.drives adds storage,
 // storage.health health, and a change that made a volume made.
 type result struct {
-	V                int              `json:"v"`
-	CorrelationID    string           `json:"correlation_id"`
-	Op               string           `json:"op"`
-	Class            string           `json:"class"`
-	Code             string           `json:"code"`
-	CatalogueVersion int              `json:"catalogue_version"`
-	WorkerVersion    string           `json:"worker_version"`
-	Refusal          *string          `json:"refusal,omitempty"`
-	HostState        *string          `json:"host_state,omitempty"`
-	Tailscale        *tailscaleStatus `json:"tailscale,omitempty"`
-	Plan             *packagePlan     `json:"plan,omitempty"`
-	Roots            *[]string        `json:"roots,omitempty"`
-	Storage          *driveList       `json:"storage,omitempty"`
-	Health           *[]driveHealth   `json:"health,omitempty"`
-	Made             *storageMade     `json:"made,omitempty"`
-	Containers       *containerList   `json:"containers,omitempty"`
-	Account          *accountResult   `json:"account,omitempty"`
+	V                int                    `json:"v"`
+	CorrelationID    string                 `json:"correlation_id"`
+	Op               string                 `json:"op"`
+	Class            string                 `json:"class"`
+	Code             string                 `json:"code"`
+	CatalogueVersion int                    `json:"catalogue_version"`
+	WorkerVersion    string                 `json:"worker_version"`
+	Refusal          *string                `json:"refusal,omitempty"`
+	HostState        *string                `json:"host_state,omitempty"`
+	Tailscale        *tailscaleStatus       `json:"tailscale,omitempty"`
+	Plan             *packagePlan           `json:"plan,omitempty"`
+	Roots            *[]string              `json:"roots,omitempty"`
+	Storage          *driveList             `json:"storage,omitempty"`
+	Health           *[]driveHealth         `json:"health,omitempty"`
+	Made             *storageMade           `json:"made,omitempty"`
+	Containers       *containerList         `json:"containers,omitempty"`
+	Sizes            *[]containerSize       `json:"sizes,omitempty"`
+	Images           *[]imageRow            `json:"images,omitempty"`
+	Details          *containerview.Details `json:"details,omitempty"`
+	Log              *containerview.Log     `json:"log,omitempty"`
+	Account          *accountResult         `json:"account,omitempty"`
+	Wifi             *[]wifiNetwork         `json:"wifi,omitempty"`
 }
 
 var errNoRequest = errors.New("no request")
@@ -436,6 +519,8 @@ func readRequest(path, cid string) (request, time.Time, error) {
 		return request{}, time.Time{}, errNoRequest
 	case (r.Storage != nil) != (strings.HasPrefix(r.Op, "storage.") && r.Op != opStorageDrives && r.Op != opStorageHealth):
 		return request{}, time.Time{}, errNoRequest
+	case (r.Journal != nil) != (r.Op == opJournalRead), r.Journal != nil && !r.Journal.valid():
+		return request{}, time.Time{}, errNoRequest
 	case (r.Name != "") != named:
 		return request{}, time.Time{}, errNoRequest
 	case (r.Root != "") != withPath, r.Path != "" && !withPath, (r.After != "" || r.Hidden) && r.Op != opFilesList:
@@ -448,13 +533,18 @@ func readRequest(path, cid string) (request, time.Time, error) {
 		r.Op == opContainersUse && r.Engine != engineDocker:
 		return request{}, time.Time{}, errNoRequest
 	case (r.Deploy != nil) != (r.Op == opContainersDeploy), r.Deploy != nil && !r.Deploy.valid(),
-		(r.Op == opContainersDeploy || r.Op == opContainersRemove) && r.Engine != engineRef:
+		(r.Op == opContainersRecover || r.Op == opContainersDeploy || r.Op == opContainersRemove || isUpdateOp(r.Op) || r.Op == opContainersSizes || r.Op == opContainersImages || r.Op == opContainersImageRemove || r.Op == opOwnCreate || isOwnStream(r.Op)) && r.Engine != engineRef:
 		return request{}, time.Time{}, errNoRequest
-	case (r.Container != "") != (isLifecycleOp(r.Op) || r.Op == opContainersRemove), r.Container != "" && !reContainerID.MatchString(r.Container):
+	case (r.Image != "") != (r.Op == opContainersImageRemove), r.Image != "" && !reContainerID.MatchString(r.Image):
+		return request{}, time.Time{}, errNoRequest
+	case (r.Lines != 0) != (r.Op == opContainersLogs), r.Lines != 0 && !slices.Contains(containerview.LineCounts, r.Lines):
+		return request{}, time.Time{}, errNoRequest
+	case (r.Container != "") != (isLifecycleOp(r.Op) || r.Op == opContainersRemove || isUpdateOp(r.Op) || r.Op == opContainersInspect || r.Op == opContainersLogs), r.Container != "" && !reContainerID.MatchString(r.Container):
 		return request{}, time.Time{}, errNoRequest
 	case (r.Action != "") != probe, (r.Managed != nil) != (probe || control),
 		(r.Preflight != "") != (probe || r.Op == "tailscale.use" || r.Op == "tailscale.adopt" || r.Op == "tailscale.install" || r.Op == "tailscale.remove" || r.Op == "tailscale.purge" || r.Op == opEngineInstall || r.Op == opEngineRemove || r.Op == opMemorySwitch || r.Op == opContainersUse),
-		(r.Plan != "") != (r.Op == "tailscale.install" || r.Op == opEngineInstall):
+		(r.Plan != "") != (r.Op == "tailscale.install" || r.Op == opEngineInstall || r.Op == opOwnCreate || r.Op == opOSApply),
+		(r.Group != "") != (r.Op == opOSApply), r.Group != "" && r.Group != osGroupSecurity && r.Group != osGroupAll && r.Group != osGroupTailscale:
 		return request{}, time.Time{}, errNoRequest
 	}
 	return r, fi.ModTime(), nil

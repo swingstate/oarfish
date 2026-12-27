@@ -19,15 +19,17 @@ type fakeAdmin struct {
 	closed    bool  // the mode is not open
 	openErr   error // what Open answers
 	openCalls []string
+	minutes   []int // the lifetimes of the Open calls
 	closes    int
 	enrolls   []string
 	changes   []string
 	changeErr []error // what the Change calls answer, in order; then nil
 }
 
-func (f *fakeAdmin) Open(_ context.Context, s *auth.Session, password, _ string) (time.Time, error) {
+func (f *fakeAdmin) Open(_ context.Context, s *auth.Session, password string, minutes int, _ string) (time.Time, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.minutes = append(f.minutes, minutes)
 	f.openCalls = append(f.openCalls, password)
 	if f.openErr != nil {
 		return time.Time{}, f.openErr
@@ -35,6 +37,8 @@ func (f *fakeAdmin) Open(_ context.Context, s *auth.Session, password, _ string)
 	f.closed = false
 	return time.Now().Add(15 * time.Minute), nil
 }
+
+func (f *fakeAdmin) Choosable(context.Context) bool { return true }
 
 func (f *fakeAdmin) Close(context.Context, *auth.Session, string) bool {
 	f.mu.Lock()

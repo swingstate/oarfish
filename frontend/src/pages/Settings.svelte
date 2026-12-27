@@ -10,6 +10,8 @@
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import PluginParts from '../components/plugin/PluginParts.svelte';
+  import OwnCertificateCard from '../components/OwnCertificateCard.svelte';
+  import AdminTimeCard from '../components/AdminTimeCard.svelte';
   import TrashCard from '../components/TrashCard.svelte';
   import ThemeChoice from '../components/ThemeChoice.svelte';
   import Switch from '../components/Switch.svelte';
@@ -229,6 +231,18 @@
   </div>
 {/snippet}
 
+{#snippet updateHint()}
+  {#if view}
+    <div id="update-notice">
+      <Switch label={t.setNoticeSwitch} checked={view.update_notice === 'on'} onchange={(on) => void switchNotice(on)} />
+      <p class="hint">{t.setNoticeHint}</p>
+      {#if noticeMessage}
+        {#key noticeMessage.seq}<FormMessage tone="critical"><p>{noticeMessage.text}</p></FormMessage>{/key}
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
 <svelte:window onhashchange={() => (hash = location.hash)} />
 
 <PageHeader title={t.settingsTitle} />
@@ -240,20 +254,7 @@
 </ul>
 
 {#if area === 'update'}
-  <Update embedded />
-  {#if view}
-    <div class="notice-card">
-      <Card id="update-hint" title={t.setNoticeHeading} icon="info">
-        <div class="setting switch-row" id="update-notice">
-          <Switch label={t.setNoticeSwitch} checked={view.update_notice === 'on'} onchange={(on) => void switchNotice(on)} />
-        </div>
-        <p class="hint">{t.setNoticeHint}</p>
-        {#if noticeMessage}
-          {#key noticeMessage.seq}<FormMessage tone="critical"><p>{noticeMessage.text}</p></FormMessage>{/key}
-        {/if}
-      </Card>
-    </div>
-  {/if}
+  <Update embedded footer={view ? updateHint : undefined} />
 {:else}
 <div data-testid="settings-page" class="stack">
   {#if view?.notice}
@@ -263,7 +264,9 @@
     </Notice>
   {/if}
 
-  <div class="card-grid settings-grid">
+  <div class="settings-grid">
+    <div class="column">
+    <div class="cell first">
     <Card id="lan" title={t.setLanHeading} icon="lock" data-testid="lan-card">
       {#if view === null}
         {#if phase === 'error'}
@@ -289,7 +292,7 @@
           {/if}
           <Badge tone={view.lan === 'on' ? 'success' : 'neutral'}>{view.lan === 'on' ? t.setOn : t.setOff}</Badge>
         </div>
-        {#if view.lan === 'on' && view.cert_sha256}
+        {#if view.lan === 'on' && view.cert_sha256 && (view.own_ca !== 'on' || pending?.kind === 'certificate')}
           <!-- Open while a new certificate waits: its fingerprints are to be compared then. -->
           <details class="setting" open={pending?.kind === 'certificate'}>
             <summary>{t.setFingerprints}</summary>
@@ -325,7 +328,9 @@
             {#if view.lan_off_available}
               <button type="button" disabled={busy} onclick={() => void run(() => setLan(false), 'lan_off')}>{t.setLanSwitchOff}</button>
             {/if}
-            <button type="button" disabled={busy} onclick={() => (confirmCert = true)}>{t.setCertNew}</button>
+            {#if view.own_ca !== 'on'}
+              <button type="button" disabled={busy} onclick={() => (confirmCert = true)}>{t.setCertNew}</button>
+            {/if}
           </div>
           {#if !view.lan_off_available}<p class="hint" data-testid="lan-off-path">{t.setLanOffPath}</p>{/if}
         {/if}
@@ -336,20 +341,10 @@
       {/if}
     </Card>
 
-    <Card id="appearance" title={t.themeHeading} icon="settings">
-      <div class="setting">
-        <span class="key">{t.setThemeMode}</span>
-        <div class="seg"><ThemeChoice /></div>
-      </div>
-      <div class="setting">
-        <span class="key">{t.langLabel}</span>
-        <div class="seg"><LanguageSwitch /></div>
-      </div>
-    </Card>
-
-    <TrashCard />
+    </div>
 
     {#if view && tailnet}
+      <div class="cell first">
       <Card id="tailnet" title={t.setTailnetHeading} icon="network" data-testid="tailnet-card">
         <div class="setting">
           <span class="key">{t.setTailnetState}</span>
@@ -395,6 +390,28 @@
           {#key message.seq}<FormMessage tone={message.tone} testid="tailnet-message"><p>{message.text}</p></FormMessage>{/key}
         {/if}
       </Card>
+      </div>
+    {/if}
+
+    <Card id="appearance" title={t.themeHeading} icon="settings">
+      <div class="setting">
+        <span class="key">{t.setThemeMode}</span>
+        <div class="seg"><ThemeChoice /></div>
+      </div>
+      <div class="setting">
+        <span class="key">{t.langLabel}</span>
+        <div class="seg"><LanguageSwitch /></div>
+      </div>
+    </Card>
+
+    <AdminTimeCard />
+    <TrashCard />
+
+    </div>
+
+    <div class="column">
+    {#if view && view.lan === 'on' && view.own_ca}
+      <div class="cell certificate"><OwnCertificateCard {view} onview={adopt} /></div>
     {/if}
 
     <Card id="about" title={t.setAboutHeading} icon="info">
@@ -409,59 +426,67 @@
       {/if}
     </Card>
     <PluginParts point="settings.section" />
+    </div>
   </div>
 </div>
 {/if}
 
 <style>
-  .notice-card {
-    margin-top: var(--space-3);
-  }
-
-  /* A labelled list, not a second navigation landmark: the shell has one \`nav\`. */
+  /* Two columns, as in the design. */
   .areas {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: 2px;
     margin-bottom: var(--space-3);
-    padding: 3px;
-    background: var(--color-surface-muted);
-    border-radius: 1.25rem;
   }
 
-  .areas a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 1.875rem;
-    padding: 0 var(--space-4);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
-    color: var(--color-text-secondary);
-    text-decoration: none;
-    border: 1px solid transparent;
-    border-radius: var(--radius-full);
+  .settings-grid {
+    display: grid;
+    gap: var(--grid-gap);
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
   }
 
-  .areas a:hover {
-    color: var(--color-text);
+  /* One column: the two column boxes dissolve, access and certificate come first. */
+  .column {
+    display: contents;
   }
 
-  .areas a[aria-current='page'] {
-    color: var(--color-text);
-    background: var(--color-surface);
-    border-color: var(--color-border-strong);
-    font-weight: var(--weight-semibold);
+  .first {
+    order: -2;
   }
 
-  @media (forced-colors: active) {
-    .areas a[aria-current='page'] {
-      border-color: Highlight;
+  .certificate {
+    order: -1;
+  }
+
+  /* Two columns that fill up on their own, so that a tall card leaves no gap beside it. */
+  @media (min-width: 70rem) {
+    .settings-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .settings-grid {
+      align-items: stretch;
+    }
+
+    /* Both columns end on one line: the last card of the shorter one grows. */
+    .column {
+      display: flex;
+      flex-direction: column;
+      gap: var(--grid-gap);
+    }
+
+    .column > :global(:last-child) {
+      flex: 1 0 auto;
+    }
+
+    .cell {
+      display: grid;
     }
   }
 
-  /* Two columns, as in the design. */
-  .settings-grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+  /* The card's own edge closes its last row. */
+  .settings-grid .setting:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
   }
 
   /* One setting: its name, its value, its state or control. */
@@ -473,12 +498,6 @@
     padding-bottom: var(--space-2);
     font-size: var(--text-sm);
     border-bottom: 1px solid var(--color-border);
-  }
-
-  .switch-row {
-    display: block;
-    padding-bottom: 0;
-    border-bottom: 0;
   }
 
   details.setting {
@@ -509,7 +528,8 @@
   }
 
   .seg :global(button) {
-    flex: 1;
+    /* As wide as its word at least: equal shares cut the longest one. */
+    flex: 1 0 auto;
     border-color: transparent;
     background: transparent;
     border-radius: var(--radius-full);

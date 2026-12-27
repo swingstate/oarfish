@@ -31,7 +31,7 @@ func newChangeFixture(t *testing.T, admin *fakeAdmin, worker func(filestest.Call
 	}
 	src := b.Service()
 	f := &filesFixture{t: t, broker: b, auth: a, s: a.completeSetup(t), log: log}
-	f.srv = httptest.NewServer(NewHandler(fstest.MapFS{}, WithAuth(a.m), WithAudit(log), WithFiles(src), WithAdmin(admin), WithFilesTrash(func() int { return 7 })))
+	f.srv = httptest.NewServer(NewHandler(fstest.MapFS{}, WithAuth(a.m), WithAudit(log), WithFiles(src), WithFilesActive(filesAreOn), WithAdmin(admin), WithFilesTrash(func() int { return 7 })))
 	t.Cleanup(func() { f.srv.Close(); src.Close(); b.Wait(); os.RemoveAll(dir) })
 	return f
 }

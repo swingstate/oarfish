@@ -81,6 +81,46 @@ function stubApi(healthz: () => Response | Promise<Response>) {
   });
 }
 
+describe('the entry Dateien (ADR 0017 A4)', () => {
+  beforeEach(() => FakeEventSource.reset());
+
+  async function start(available: boolean): Promise<void> {
+    const { overviewOf, probeEntry } = await import('./lib/plugins.fixtures');
+    const { filesReply, filesResponse } = await import('./lib/files.fixtures');
+    const device = await import('./lib/device.fixtures');
+    const entry = { ...probeEntry('active'), id: 'files', contributions: [{ point: 'page', group: 'system', view: 'manager' }] };
+    vi.stubGlobal('EventSource', FakeEventSource);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/v1/session') return new Response(JSON.stringify(signedIn));
+        if (url === '/api/v1/files') return new Response(JSON.stringify({ schema_version: 1, available }));
+        if (url === '/api/v1/plugins') return new Response(JSON.stringify(overviewOf(available ? [entry] : [])));
+        const files = filesReply(url);
+        if (files) return filesResponse(files);
+        return new Response(JSON.stringify(url === '/api/v1/metrics' ? piMetrics : device.piZero2W));
+      }),
+    );
+    render(App);
+    await screen.findByRole('navigation', { name: t.navLabel });
+  }
+
+  it('is not there while the extension is off, and its address shows the first page', async () => {
+    location.hash = '#/files';
+    await start(false);
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some((c) => c[0] === '/api/v1/files')).toBe(true));
+    expect(links(screen.getByRole('navigation', { name: t.navLabel }))).not.toContain(t.navFiles);
+    expect(screen.queryByTestId('files-page')).toBeNull();
+  });
+
+  it('is there while it is on, also under the address every page of an extension has', async () => {
+    location.hash = '#/x/files/manager';
+    await start(true);
+    expect(await screen.findByTestId('files-page')).toBeTruthy();
+    expect(screen.getByRole('link', { current: 'page' }).textContent?.trim()).toBe(t.navFiles);
+  });
+});
+
 describe('language switch in the shell', () => {
   beforeEach(() => FakeEventSource.reset());
 

@@ -145,6 +145,14 @@ Unit names are not secrets and are audited as they are, bounded by the syntax ru
 
 **A17. Apps (G10.3; [ADR 0019](0019-containers-plugin.md) A8).** The sets gain `container_deployed` and `container_removed`, each with the target `plugin/containers`; a failure is `container_failed`. A deploy is recorded at its end. They carry no container id, name, image or port.
 
+**A20. Own containers and registries ([ADR 0023](0023-app-list-and-own-containers.md) D5).** The sets gain `registry_added` and `registry_removed`, with the target `plugin/containers`. An own container uses the existing `container_*` actions; a refused plan or sign-in is `container_failed`. No image, registry, user, folder, variable or token is recorded.
+
+**A22. Removing an app with its data ([ADR 0019](0019-containers-plugin.md) A20).** The sets gain `container_data_removed`, with the target `plugin/containers`; a failure is `container_failed`. No folder or app name is recorded.
+
+**A21. Deleting an image ([ADR 0019](0019-containers-plugin.md) A19).** The sets gain `container_image_removed`, with the target `plugin/containers`; a failure is `container_failed`. No image name or id is recorded.
+
+**A19. Updating an app ([ADR 0023](0023-app-list-and-own-containers.md) B).** The sets gain `container_updated`, with the target `plugin/containers`, recorded at the end of the update; a failure is `container_failed`. The two steps on the version before an update (B2) are `container_update_undone` and `container_previous_deleted`, recorded the same way.
+
 **A18. The user of the hardware (ACC1; [ADR 0021](0021-hardware-user.md)).** The sets gain the actions `account_user_linked`, `account_user_created`, `account_user_unlinked`, `ssh_key_added`, `ssh_key_removed` and, aggregated like `login_failed`, `account_user_failed`, each with the target `account`; and as results the codes `account_*` of ADR 0021 and `password_required`. They are written from `POST /api/v1/account/user` and `POST /api/v1/account/keys`. Reading the users or the keys is not recorded. No name, key, fingerprint, comment or password is in an entry.
 
 ## Forward compatibility with HTTPS
@@ -154,3 +162,9 @@ Nothing in this ADR depends on plain HTTP except the cookie attributes, and thos
 **A14. Storage in the audit sets (amends E7; [ADR 0018](0018-storage-management.md), ST2; D-C138).** The sets gain the actions `storage_mounted`, `storage_unmounted`, `storage_formatted`, `storage_array_created`, `storage_array_extended`, `storage_array_removed`, `storage_tool_installed` and, aggregated like `login_failed`, `storage_failed`; the fixed target `storage`; and as results the codes of ADR 0018 ST-4 and of a package installation. One entry is written when a change ended, also when no page asks, or when it was refused. No name, model, label, size or id is recorded. The entry has no field for the file system or the level: the action says what was done. Nothing else in E7 changes.
 
 **A15. Network shares in the audit sets (amends E7; [ADR 0020](0020-files-network-shares.md), F3).** The sets gain the actions `share_added`, `share_removed`, `share_mounted`, `share_unmounted` and, aggregated like `login_failed`, `share_failed`; and as results `share_host_not_allowed`, `share_unreachable`, `share_mount_failed`, `share_tool_missing` and `share_unknown`. The target is `files`. No server, share, account or password is recorded. Nothing else in E7 changes.
+
+**A19. Managing an array (amends A14; [ADR 0018](0018-storage-management.md) A3).** The sets gain the actions `storage_array_formatted`, `storage_array_check_started` and `storage_array_check_stopped`, with the target and the results of A14. Nothing else changes.
+
+**Backup in the audit sets (amends E7; [ADR 0022](0022-backup-plugin.md)).** The sets gain the actions `backup_created` and `backup_restored` and, aggregated like `login_failed`, `backup_failed` and `backup_restore_failed`. The target is `plugins`; the results are existing ones. No password, name or content is recorded.
+
+**Content of a container in the audit sets ([ADR 0019](0019-containers-plugin.md) A21).** The sets gain the actions `container_inspected` and `container_log_read`, with the target `plugin/containers`. They carry no container id, name, image or line of the log.

@@ -102,7 +102,7 @@
   }
   .use {
     display: flex;
-    flex: 0 1 10rem;
+    flex: 0 1 7.5rem;
     align-items: center;
     gap: var(--space-2);
     font-size: var(--text-sm);

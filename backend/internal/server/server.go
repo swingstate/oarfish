@@ -28,11 +28,16 @@ type config struct {
 	auth          *auth.Manager
 	audit         *audit.Log
 	allowedHosts  []string
+	appList       *AppList
+	boards        *Boards
+	own           *Own
 	updater       UpdateService
 	services      ServiceControl
 	usage         UsageReader
+	processes     ProcessReader
 	power         *PowerConfig
 	admin         AdminMode
+	authority     func() []byte
 	lan           func() LANStatus
 	lanInfo       func() LANInfo
 	tailnetInfo   func(*http.Request) TailnetInfo
@@ -43,12 +48,19 @@ type config struct {
 	plugins       PluginHost
 	objects       HostObjects
 	appPlace      AppPlace
+	appFront      *AppFront
 	files         FilesSource
 	filesTrash    func() int
+	filesActive   func(ctx context.Context) bool
 	filesTrashSet func(int) error
 	shares        *Shares
+	wifi          *wifiCache
+	backup        *Backup
+	journal       JournalReader
 	hardwareUser  *HardwareUser
 	storage       *StorageManager
+	os            OSBroker
+	newOSID       func() string
 	views         *viewCounter
 	// operationPoll overrides how often a package operation is followed; tests
 	// use a short one.
@@ -76,6 +88,7 @@ func NewHandler(assets fs.FS, opts ...Option) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthzHandler(cfg))
 	mux.HandleFunc("GET /readyz", readyHandler(cfg, assets))
+	mux.HandleFunc("GET "+authorityPath, authorityHandler(cfg))
 	mux.Handle("GET /", staticHandler(assets))
 	api := apiHandler(cfg)
 	return &handler{closeStreams: closeStreams, Handler: withCorrelation(securityHeaders(hostGuard(cfg, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -130,6 +143,36 @@ func NewWithTimeouts(addr string, handler http.Handler, t Timeouts) *http.Server
 		srv.RegisterOnShutdown(c.CloseStreams)
 	}
 	return srv
+}
+
+// WithAuthority serves the certificate of the own authority (ADR 0012 A9) at
+// /ca.crt. It is public data: every device that is to trust it loads it before
+// it can open the pages without a warning.
+func WithAuthority(der func() []byte) Option { return func(c *config) { c.authority = der } }
+
+// The path and the headers of the certificate. The type makes iOS offer the
+// profile; a Mac opens the file with the Keychain.
+const (
+	authorityPath        = "/ca.crt"
+	authorityType        = "application/x-x509-ca-cert"
+	authorityDisposition = `attachment; filename="oarfish-ca.crt"`
+)
+
+func authorityHandler(cfg config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var der []byte
+		if cfg.authority != nil {
+			der = cfg.authority()
+		}
+		if der == nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", authorityType)
+		w.Header().Set("Content-Disposition", authorityDisposition)
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(der)
+	}
 }
 
 // healthz is the public health answer (ADR 0010 A11.2, D-C57, D-C68). The

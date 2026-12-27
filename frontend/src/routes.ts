@@ -4,8 +4,10 @@
 import type { Component } from 'svelte';
 import type { IconName } from './lib/icons';
 import type { deUi } from './lib/locales/de';
+import { activityHash, activityTabs } from './lib/activityTab';
 import { SETTINGS_UPDATE_HASH } from './lib/settingsArea';
 import Account from './pages/Account.svelte';
+import About from './pages/About.svelte';
 import Activity from './pages/Activity.svelte';
 import Device from './pages/Device.svelte';
 import Dashboard from './pages/Dashboard.svelte';
@@ -24,7 +26,7 @@ export interface Route {
   labelKey: keyof typeof deUi;
   icon: IconName;
   component: Component;
-  /** False for a page reached from somewhere else than the navigation (the account page, from the user menu). */
+  /** False for a page reached from somewhere else than the navigation (the account page from the user menu, the about page from the version line). */
   nav?: boolean;
 }
 
@@ -39,10 +41,11 @@ export const routes: readonly Route[] = [
   // Only while a plugin fits this device (specification 7.2): App.svelte leaves it out of the navigation otherwise.
   { id: 'plugins', path: '#/plugins', labelKey: 'navPlugins', icon: 'puzzle', component: Plugins },
   { id: 'settings', path: '#/settings', labelKey: 'navSettings', icon: 'settings', component: Settings },
+  { id: 'about', path: '#/about', labelKey: 'navAbout', icon: 'settings', component: About, nav: false },
   { id: 'account', path: '#/account', labelKey: 'navAccount', icon: 'user', component: Account, nav: false },
 ];
 
 /** The route for an address fragment. The update area belongs to Einstellungen; an empty or unknown fragment shows the first route. */
 export function routeFromHash(hash: string, list: readonly Route[] = routes): Route {
-  return list.find((r) => r.path === hash) ?? (hash === SETTINGS_UPDATE_HASH ? list.find((r) => r.id === 'settings') : undefined) ?? list[0]!;
+  return list.find((r) => r.path === hash) ?? (hash === SETTINGS_UPDATE_HASH ? list.find((r) => r.id === 'settings') : undefined) ?? (activityTabs.some((id) => activityHash[id] === hash) ? list.find((r) => r.id === 'activity') : undefined) ?? list[0]!;
 }

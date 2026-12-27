@@ -99,6 +99,9 @@ func (b *broker) filesWriteOp(c Caller, req request) answer {
 		return a
 	}
 	refuse := func(code code) answer { return counted(answer{Code: code}) }
+	if code := b.checkFiles(req); code != "" {
+		return refuse(code)
+	}
 	dest := req.Op == opFilesMove || req.Op == opFilesCopy
 	switch {
 	case !known:
@@ -137,6 +140,12 @@ func (b *broker) filesWriteOp(c Caller, req request) answer {
 	}
 	if ok, wait := b.takeNamedSlot(req.Op, filesWriteRate[req.Op]); !ok {
 		return counted(answer{Code: codeRateLimited, RetryAfterS: wait})
+	}
+	if takesAway(req.Op) {
+		used, dir := b.usedFoldersNow(req), hostPath(req.Root, req.Path)
+		if slices.ContainsFunc(req.Names, func(n string) bool { held, _ := used.holds(dir + "/" + n); return held }) {
+			return refuse(codeFilesInUse)
+		}
 	}
 	b.pruneFiles()
 	b.dropFiles(class.name)

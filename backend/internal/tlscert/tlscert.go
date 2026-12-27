@@ -83,6 +83,9 @@ type Manager struct {
 	cfg Config
 	key *ecdsa.PrivateKey
 
+	// ca is the own authority, nil while it is off (ADR 0012 A9).
+	ca *authority
+
 	mu       sync.Mutex
 	cert     *tls.Certificate // nil until one exists
 	leaf     *x509.Certificate
@@ -112,6 +115,7 @@ func Open(cfg Config) (*Manager, error) {
 		return nil, err
 	}
 	m.key = key
+	m.ca = loadAuthority(cfg.Dir)
 	if c, leaf, ok := loadCert(filepath.Join(cfg.Dir, CertFile), key); ok {
 		m.cert, m.leaf = c, leaf
 		// The addresses of the certificate were LAN addresses at some time; the
@@ -283,6 +287,13 @@ func (m *Manager) why(names Names, current map[netip.Addr]bool) string {
 			return ReasonNames
 		}
 	}
+	if m.ca != nil {
+		if m.leaf.CheckSignatureFrom(m.ca.cert) != nil {
+			return ReasonIssuer
+		}
+	} else if !bytes.Equal(m.leaf.RawIssuer, m.leaf.RawSubject) {
+		return ReasonIssuer
+	}
 	b := m.base()
 	if b.Before(m.leaf.NotBefore) || b.After(m.leaf.NotAfter) {
 		return ReasonClock
@@ -339,7 +350,12 @@ func (m *Manager) issue(names Names, current map[netip.Addr]bool, why string) er
 	for _, a := range ips {
 		tmpl.IPAddresses = append(tmpl.IPAddresses, a.AsSlice())
 	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &m.key.PublicKey, m.key)
+	parent, signer := tmpl, m.key
+	if m.ca != nil {
+		parent, signer = m.ca.cert, m.ca.key
+		tmpl.NotAfter = notBefore.Add(CALeafLifetime)
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, &m.key.PublicKey, signer)
 	if err != nil {
 		return err
 	}

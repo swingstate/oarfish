@@ -29,10 +29,40 @@ type FilesSource interface {
 	BeginChange(ctx context.Context, owner any, op brokerclient.FilesOp, q files.ChangeRequest, grant, cid string) (*files.Change, *files.Refusal)
 	CurrentChange(owner any, id string) (*files.Change, bool)
 	CancelChange(owner any, id string) bool
+	// StopAll ends what runs, when the plugin is switched off.
+	StopAll(ctx context.Context)
 }
 
 // WithFiles enables the routes of /api/v1/files (ADR 0017, F2).
 func WithFiles(f FilesSource) Option { return func(c *config) { c.files = f } }
+
+// WithFilesActive says whether the plugin Files is switched on (ADR 0017 A4).
+// Without it the plugin counts as off.
+func WithFilesActive(active func(ctx context.Context) bool) Option {
+	return func(c *config) { c.filesActive = active }
+}
+
+// pluginFiles is the plugin that switches Files and the network shares on.
+const pluginFiles = "files"
+
+var errFilesOff = apiError{Code: "plugin_inactive", Message: "Files is switched off.", Recovery: "Switch on the plugin Files."}
+
+func (a *authAPI) filesOn(ctx context.Context) bool {
+	return a.cfg.filesActive != nil && a.cfg.filesActive(ctx)
+}
+
+// whileFilesOn is the lock of the service in front of every route of Files and
+// of the network shares. The broker has the authoritative one: this one answers
+// before a body is read or a program starts.
+func (a *authAPI) whileFilesOn(h func(http.ResponseWriter, *http.Request, *auth.Session)) func(http.ResponseWriter, *http.Request, *auth.Session) {
+	return func(w http.ResponseWriter, r *http.Request, s *auth.Session) {
+		if !a.filesOn(r.Context()) {
+			writeError(w, r, http.StatusConflict, errFilesOff)
+			return
+		}
+		h(w, r, s)
+	}
+}
 
 const (
 	// FilesSchemaVersion is the schema of the JSON answers of files.
@@ -61,11 +91,11 @@ func (a *filesAPI) record(s *auth.Session, action audit.Action, root, code, cid 
 }
 
 // available answers GET /api/v1/files: whether the page can work, which is
-// whether the running broker knows the operations.
+// whether the plugin is on and the running broker knows the operations.
 func (a *filesAPI) available(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
 	ctx, cancel := context.WithTimeout(r.Context(), filesDeadline)
 	defer cancel()
-	writeJSON(w, http.StatusOK, map[string]any{"schema_version": FilesSchemaVersion, "available": a.f != nil && a.f.Available(ctx, correlationID(r))})
+	writeJSON(w, http.StatusOK, map[string]any{"schema_version": FilesSchemaVersion, "available": a.f != nil && a.filesOn(ctx) && a.f.Available(ctx, correlationID(r))})
 }
 
 func (a *filesAPI) missing(w http.ResponseWriter, r *http.Request) bool {
@@ -262,6 +292,10 @@ func (a *filesAPI) refused(w http.ResponseWriter, r *http.Request, ref *files.Re
 	if ref.Code == brokerclient.CodeRateLimited {
 		s := retryAfter(w, time.Duration(ref.RetryAfterS)*time.Second)
 		writeError(w, r, http.StatusTooManyRequests, apiError{Code: "rate_limited", Message: "Too many requests.", Recovery: "Wait a moment and try again.", RetryAfterSeconds: s})
+		return
+	}
+	if brokerclient.SwitchedOff(ref.Code) {
+		writeError(w, r, http.StatusConflict, errFilesOff)
 		return
 	}
 	if e, ok := filesRefusals[ref.Code]; ok {

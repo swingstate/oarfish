@@ -1,11 +1,13 @@
 // A small made-up hardware for the page Dateien: the tests and the development
 // scenarios (src/dev/filesMock.ts) read it. Synthetic names only.
 import type { FileEntry, Listing } from './files.svelte';
+import type { Share } from './shares';
 
 const day = 86400;
 const base = 1_797_000_000;
 const dir = (name: string, age = 1): FileEntry => ({ name, kind: 'directory', size: 0, mtime: base - age * day });
 const file = (name: string, size: number, age = 1): FileEntry => ({ name, kind: 'file', size, mtime: base - age * day });
+const used = (e: FileEntry): FileEntry => ({ ...e, used: ['navidrome'] });
 
 interface Folder {
   entries: FileEntry[];
@@ -40,7 +42,13 @@ const folders: Record<string, Folder> = {
   'media:DEMO-STICK': { entries: [dir('Filme', 9), file('readme.txt', 220, 9)] },
   'media:DEMO-STICK/Filme': { entries: [file('urlaub.mp4', 1_650_000_000, 9)] },
   'mnt:': { entries: [] },
-  'srv:': { entries: [dir('www', 14)] },
+  'mnt:nas': { entries: [dir('Filme', 9), dir('Musik', 30), file('liesmich.txt', 1_020, 45)] },
+  'srv:': { entries: [used(dir('oarfish-apps', 2)), dir('www', 14)] },
+  // Navidrome is installed; Jellyfin was removed and its folder was kept.
+  'srv:oarfish-apps': { entries: [dir('jellyfin', 30), used(dir('navidrome', 2))] },
+  'srv:oarfish-apps/navidrome': { entries: [used(dir('data', 2)), used(dir('music', 1))] },
+  'srv:oarfish-apps/navidrome/data': { entries: [used(file('navidrome.db', 9_400_320, 1))] },
+  'srv:oarfish-apps/navidrome/music': { entries: [file('lied.mp3', 7_204_113, 1)] },
   'srv:www': { entries: [file('index.html', 5_120, 14)] },
 };
 
@@ -54,6 +62,12 @@ export interface FilesReply {
 }
 
 const refuse = (status: number, code: string): FilesReply => ({ status, body: { error: { code, message: 'mock', recovery: 'mock', correlation_id: 'mock' } } });
+
+/** Two shares of other computers: one is connected, one is not. */
+export const demoShares: Share[] = [
+  { id: 'a'.repeat(32), name: 'nas', kind: 'smb', host: 'nas.example', share: 'medien', user: 'demo', mounted: true, reachable: true },
+  { id: 'b'.repeat(32), name: 'archiv', kind: 'nfs', host: 'archiv.example', share: '/export/archiv', mounted: false, reachable: true },
+];
 
 /** The answer of the service to a request for files, or null for another path. */
 export function filesReply(path: string, body: Record<string, unknown> = {}, pageSize = 200): FilesReply | null {

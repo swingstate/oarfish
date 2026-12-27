@@ -260,6 +260,15 @@ func (g *fakeGH) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Length", fmt.Sprint(len(data)))
 		_, _ = w.Write(data)
+	case strings.HasPrefix(r.URL.Path, "/swingstate/oarfish/main/release/apps/"):
+		g.mu.Lock()
+		data, ok := g.raw[strings.TrimPrefix(r.URL.Path, "/swingstate/oarfish/main/release/")]
+		g.mu.Unlock()
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(data)
 	case strings.HasPrefix(r.URL.Path, "/swingstate/oarfish/main/release/keys/"):
 		name := strings.TrimPrefix(r.URL.Path, "/swingstate/oarfish/main/release/keys/")
 		g.mu.Lock()

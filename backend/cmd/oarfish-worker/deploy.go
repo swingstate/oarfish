@@ -13,10 +13,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/swingstate/oarfish/backend/internal/applist"
 )
 
 // containerTemplate is one application Oarfish can set up.
 type containerTemplate struct {
+	// version as the list names it.
+	version  string
 	image    string // repository@digest of a multi-architecture index
 	port     int    // inside the container
 	memoryMB int
@@ -26,6 +30,28 @@ type containerTemplate struct {
 	// extra are further ports with a fixed number, "port/protocol".
 	extra []extraPort
 	env   []string
+	// part is a second container; minMemoryMB is the hardware an app needs.
+	part        *partTemplate
+	minMemoryMB int
+	// state are the folders an update copies first (settings, database).
+	state  []string
+	health applist.Health
+	// args replace the command of the image.
+	args []string
+	// dns: the app answers DNS on port 53 (appdns.go).
+	dns bool
+	// secretAfter: the app prints its first password behind these words.
+	secretAfter string
+	// passwordEnv: the variable that takes the password a person chose for the
+	// first account.
+	passwordEnv string
+	// https: the port is published on loopback only, and the service answers
+	// HTTPS for it (ADR 0012 A10).
+	https bool
+	// blocked: a newer list withdrew it; it is not set up any more.
+	blocked bool
+	// marks are the "Verified" marks of this very image (ADR 0023 C).
+	marks []applist.Mark
 }
 
 type appMount struct{ sub, inside string }
@@ -35,18 +61,93 @@ type extraPort struct {
 	proto string
 }
 
-// The templates. The digest pins the content; no publisher signature is
-// checked. excalidraw: the official image, served by its own nginx.
-// uptime-kuma: the official image "2-slim" (no browser, no bundled database).
-// syncthing: the official image; PUID 0 is the engine's user, so that what it
-// syncs belongs to that user.
-var containerTemplates = map[string]containerTemplate{
-	"excalidraw":  {image: "docker.io/excalidraw/excalidraw@sha256:f7ee194addd607bf831d2af0f0a34463dd4225e426cf35199ef0b12a803398e9", port: 80, memoryMB: 128},
-	"uptime-kuma": {image: "docker.io/louislam/uptime-kuma@sha256:4028be66c425621731407e992343d486f7b74e4e28956de032ce85552285beaa", port: 3001, memoryMB: 256, folders: []appMount{{"data", "/app/data"}}},
-	"syncthing": {image: "docker.io/syncthing/syncthing@sha256:49a99e4b6c1304ecd7b726a0fc04c6481a51aa47b5b1cecfb7b595f2ef4f9078", port: 8384, memoryMB: 256,
-		folders: []appMount{{"config", "/var/syncthing"}, {"sync", "/var/syncthing/Sync"}},
-		extra:   []extraPort{{22000, "tcp"}, {22000, "udp"}},
-		env:     []string{"PUID=0", "PGID=0"}},
+// The templates come from the app list (ADR 0023 A): data only. What needs more
+// than data stays here: the second container of an entry that requires it and
+// the further ports an entry may publish. A list cannot widen either.
+var containerTemplates = templatesOf(floorList())
+
+// partsByFeature are the second containers, by the requirement of an entry.
+var partsByFeature = map[string]partTemplate{
+	applist.FeatureSafebucket: {name: "store", image: "docker.io/rustfs/rustfs@sha256:1803faef57627e2d9c2e7d89d655d712ddded5389040054987163043fecb6a3c",
+		memoryMB: 384, port: 9000, folder: appMount{"store", "/data"}},
+}
+
+// extraPorts are the further ports an entry of a list may publish.
+var extraPorts = map[extraPort]bool{{22000, "tcp"}: true, {22000, "udp"}: true}
+
+// featuresByRequirement is what else an entry gets for a requirement: a fixed
+// part of this program (ADR 0019 A18). adguard: its web page stays on port 80
+// inside, the default of its first setup.
+var featuresByRequirement = map[string]func(*containerTemplate){
+	applist.FeaturePort53: func(t *containerTemplate) { t.dns = true },
+	applist.FeatureHTTPS: func(t *containerTemplate) {
+		t.https = true
+		// The service passes the caller's address on; only it reaches the port.
+		t.env = append(slices.Clone(t.env), "IP_HEADER=X-Real-IP", "IP_HEADER_TRUSTED_PROXIES=all")
+	},
+	applist.FeatureAdGuard: func(t *containerTemplate) {
+		t.args = []string{"--no-check-update", "-c", "/opt/adguardhome/conf/AdGuardHome.yaml", "-w", "/opt/adguardhome/work", "--web-addr", "0.0.0.0:80"}
+	},
+	applist.FeaturePhotoPrism: func(t *containerTemplate) { t.passwordEnv = "PHOTOPRISM_ADMIN_PASSWORD" },
+	applist.FeaturePihole: func(t *containerTemplate) {
+		// It answers every address that reaches it, as the router's devices do.
+		t.env = append(slices.Clone(t.env), "FTLCONF_dns_listeningMode=all")
+		t.secretAfter = "assigning random password: "
+	},
+}
+
+// floorList is the list the program carries. A test keeps it valid, so that a
+// failure here cannot reach a release.
+func floorList() *applist.List {
+	l, err := applist.Floor()
+	if err != nil {
+		return nil
+	}
+	return l
+}
+
+// templatesOf takes the entries of a list that this program can set up: offered,
+// with requirements and further ports it knows.
+func templatesOf(l *applist.List) map[string]containerTemplate {
+	out := map[string]containerTemplate{}
+	if l == nil {
+		return out
+	}
+next:
+	for _, a := range l.Apps {
+		if a.State != applist.Offered || a.Needs() != "" {
+			continue
+		}
+		t := containerTemplate{image: a.Image, version: a.Version, port: a.Port, memoryMB: a.MemoryMB, env: a.Env, minMemoryMB: a.MinMemoryMB, health: a.Health}
+		for _, f := range a.Folders {
+			t.folders = append(t.folders, appMount{f.Name, f.Inside})
+			if f.Kind == applist.KindState {
+				t.state = append(t.state, f.Name)
+			}
+		}
+		for _, p := range a.ExtraPorts {
+			x := extraPort{p.Port, p.Proto}
+			if !extraPorts[x] {
+				continue next
+			}
+			t.extra = append(t.extra, x)
+		}
+		for _, r := range a.Requires {
+			if p, ok := partsByFeature[r]; ok {
+				t.part = &p
+			}
+			if f, ok := featuresByRequirement[r]; ok {
+				f(&t)
+			}
+		}
+		for _, m := range a.Verified {
+			if m.Image == a.Image {
+				t.marks = append(t.marks, m)
+			}
+		}
+		out[a.ID] = t
+	}
+	return out
 }
 
 const (
@@ -78,30 +179,67 @@ type deployChoice struct {
 	MinFreeGB int    `json:"min_free_gb"`
 	// Place: where the app's folders go; "" is the system card.
 	Place string `json:"place,omitempty"`
+	// Host, Email, Password: the address the person used and the first account
+	// of an app with a part; an app with passwordEnv takes the password only.
+	Host     string `json:"host,omitempty"`
+	Email    string `json:"email,omitempty"`
+	Password string `json:"password,omitempty"`
 }
 
 func (c deployChoice) valid() bool {
 	_, ok := containerTemplates[c.Template]
 	return ok && c.Port >= firstPort && c.Port <= lastPort &&
 		slices.Contains(logSizesMB, c.LogMB) && slices.Contains(minFreeGB, c.MinFreeGB) &&
-		(c.Place == "" || validVolumeName(c.Place))
+		(c.Place == "" || validVolumeName(c.Place)) && c.validAccount()
+}
+
+func (c deployChoice) validAccount() bool {
+	if t := containerTemplates[c.Template]; t.passwordEnv != "" {
+		return c.Host == "" && c.Email == "" && reAppPassword.MatchString(c.Password)
+	} else if t.part == nil {
+		return c.Host == "" && c.Email == "" && c.Password == ""
+	}
+	return reAppHost.MatchString(c.Host) && reAppEmail.MatchString(c.Email) && reAppPassword.MatchString(c.Password)
 }
 
 // deployArgs is the fixed vector of "podman run" for a choice.
 // folder is the app's folder on the chosen place.
-func deployArgs(c deployChoice, folder string) []string {
+func deployArgs(c deployChoice, folder, dnsBind string) []string {
 	t := containerTemplates[c.Template]
 	args := []string{"run", "--detach",
 		"--name", "oarfish-" + c.Template,
 		"--label", templateLabel + "=" + c.Template,
 		"--restart", "always",
-		"--publish", strconv.Itoa(c.Port) + ":" + strconv.Itoa(t.port),
 		"--memory", strconv.Itoa(t.memoryMB) + "m",
 		"--pids-limit", "256",
 		"--log-driver", "k8s-file",
 		"--log-opt", "max-size=" + strconv.Itoa(c.LogMB) + "mb"}
+	if t.part == nil {
+		at := ""
+		if t.https {
+			at = "127.0.0.1:"
+		}
+		args = append(args, "--publish", at+strconv.Itoa(c.Port)+":"+strconv.Itoa(t.port))
+	} else {
+		// The part publishes the port; the app lives in its network.
+		args = append(args, "--network", "container:oarfish-"+c.Template+"-"+t.part.name,
+			"--user", "0:0", "--env-file", folder+"/app.env")
+	}
+	// The password stands in a file, never on the command line.
+	if t.passwordEnv != "" {
+		args = append(args, "--env-file", folder+"/app.env")
+	}
 	for _, x := range t.extra {
 		args = append(args, "--publish", strconv.Itoa(x.port)+":"+strconv.Itoa(x.port)+"/"+x.proto)
+	}
+	if t.dns {
+		at := ""
+		if dnsBind != "" {
+			at = dnsBind + ":"
+		}
+		for _, proto := range []string{"tcp", "udp"} {
+			args = append(args, "--publish", at+"53:53/"+proto)
+		}
 	}
 	for _, e := range t.env {
 		args = append(args, "--env", e)
@@ -109,7 +247,7 @@ func deployArgs(c deployChoice, folder string) []string {
 	for _, m := range t.folders {
 		args = append(args, "--volume", folder+"/"+m.sub+":"+m.inside)
 	}
-	return append(args, t.image)
+	return append(append(args, t.image), t.args...)
 }
 
 // deployHost is what the checks of a deploy need to know of the hardware.
@@ -117,6 +255,10 @@ type deployHost struct {
 	freeBytes   uint64
 	portInUse   bool
 	memoryLimit bool
+	memoryMB    uint64
+	// dnsBind and dnsFree: where port 53 goes and whether it can.
+	dnsBind string
+	dnsFree bool
 	// uid and gid of the engine's user, the owner of an app's folders.
 	uid, gid int
 }
@@ -130,9 +272,23 @@ func (h packageHost) deployFacts(c deployChoice) (on deployHost) {
 			on.freeBytes = n
 		}
 	}
-	on.portInUse = h.portBusy(c.Port)
+	on.portInUse = c.Port != 0 && h.portBusy(c.Port)
 	for _, x := range containerTemplates[c.Template].extra {
 		on.portInUse = on.portInUse || x.proto == "tcp" && h.portBusy(x.port)
+	}
+	if p := containerTemplates[c.Template].part; p != nil {
+		on.portInUse = on.portInUse || h.portBusy(p.port)
+	}
+	if b, err := os.ReadFile(h.path("/proc/meminfo")); err == nil {
+		for _, line := range strings.Split(string(b), "\n") {
+			if f := strings.Fields(line); len(f) > 1 && f[0] == "MemTotal:" {
+				kb, _ := strconv.ParseUint(f[1], 10, 64)
+				on.memoryMB = kb >> 10
+			}
+		}
+	}
+	if containerTemplates[c.Template].dns {
+		on.dnsBind, on.dnsFree = h.dnsBind(h.lanAddress())
 	}
 	line, found, ok := h.userLine(engineUser)
 	if f := strings.Split(line, ":"); ok && found && len(f) > 2 {
@@ -182,7 +338,12 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 	if !c.valid() {
 		return refusalEngineFailed
 	}
+	t := containerTemplates[c.Template]
 	switch {
+	case t.blocked:
+		return refusalEngineFailed
+	case on.memoryMB < uint64(t.minMemoryMB):
+		return refusalSmall
 	case on.freeBytes < uint64(c.MinFreeGB)<<30:
 		return refusalNoSpace
 	case on.portInUse:
@@ -191,31 +352,77 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 		return refusalNoMemoryLimit
 	}
 	h.step("checking")
+	h.recoverUpdates(ctx)
 	rows, _, refusal := h.listContainers(ctx, engineRef)
 	if refusal != refusalNone {
 		return refusal
 	}
+	if t.dns {
+		if slices.ContainsFunc(rows, func(r containerRow) bool {
+			return r.Name != "oarfish-"+c.Template && containerTemplates[r.Template].dns
+		}) {
+			return refusalDNSExists
+		}
+	}
 	if slices.ContainsFunc(rows, func(r containerRow) bool { return r.Name == "oarfish-"+c.Template }) {
 		return refusalExists
 	}
+	if len(t.folders) > 0 && !h.placeUsable(c.Place, on.uid, on.gid) {
+		return refusalFolder
+	}
 	// The download first, so that the page can say what takes the time.
 	h.step("downloading")
-	if _, code, err := h.run(ctx, podmanTool, []string{"pull", "--quiet", containerTemplates[c.Template].image}); err != nil || code != 0 {
-		return refusalDownload
+	images := []string{t.image}
+	if t.part != nil {
+		images = append(images, t.part.image)
+	}
+	for _, image := range images {
+		if refusal := h.pull(ctx, image, on.uid, on.gid); refusal != refusalNone {
+			return refusal
+		}
 	}
 	h.step("starting")
+	// Only now: whether the port is free matters when the app is not there yet.
+	if t.dns && !on.dnsFree {
+		return refusalPortInUse
+	}
 	folder := ""
-	if t := containerTemplates[c.Template]; len(t.folders) > 0 {
+	if len(t.folders) > 0 {
 		var subs []string
 		for _, m := range t.folders {
 			subs = append(subs, m.sub)
+		}
+		if t.part != nil {
+			subs = append(subs, t.part.folder.sub)
 		}
 		if folder, refusal = h.appFolders(c.Place, c.Template, subs, on.uid, on.gid); refusal != refusalNone {
 			return refusal
 		}
 	}
-	if _, code, err := h.run(ctx, podmanTool, deployArgs(c, folder)); err != nil || code != 0 {
+	if t.dns && !h.openDNSPort() {
 		return refusalEngineFailed
+	}
+	if t.dns && on.dnsBind != "" && !h.retryRestart() {
+		h.closeDNSPort()
+		return refusalEngineFailed
+	}
+	if t.passwordEnv != "" && h.privateFile(folder+"/app.env", t.passwordEnv+"="+c.Password+"\n", on.uid, on.gid) != nil {
+		return refusalFolder
+	}
+	if t.part != nil {
+		if refusal = h.deployWithPart(ctx, c, on, folder); refusal != refusalNone {
+			return refusal
+		}
+	} else if _, code, err := h.run(ctx, podmanTool, deployArgs(c, folder, on.dnsBind)); err != nil || code != 0 {
+		if t.dns {
+			// A container that was made but did not start would hold the name.
+			_, _, _ = h.run(ctx, podmanTool, []string{"rm", "--force", "--ignore", "--volumes", "oarfish-" + c.Template})
+			h.closeDNSPort()
+		}
+		return refusalEngineFailed
+	}
+	if t.secretAfter != "" {
+		h.keepSecret(ctx, "oarfish-"+c.Template, t.secretAfter, folder, on.uid, on.gid)
 	}
 	if _, code, err := h.run(ctx, systemctl, []string{"--user", "enable", systemctlUserUnit}); err != nil || code != 0 {
 		return refusalEngineFailed
@@ -235,10 +442,27 @@ func (h packageHost) removeContainer(ctx context.Context, id string) string {
 		return refusal
 	}
 	i := slices.IndexFunc(rows, func(r containerRow) bool { return r.ID == id })
+	if i >= 0 && rows[i].Own != "" {
+		if !h.podman(ctx, "rm", "--force", "--volumes", id) {
+			return refusalEngineFailed
+		}
+		h.dropRecord(ctx, rows[i])
+		return refusalNone
+	}
 	if i < 0 || rows[i].Template == "" || !strings.HasPrefix(rows[i].Name, "oarfish-") {
 		return refusalContainerGone
 	}
 	if _, code, err := h.run(ctx, podmanTool, []string{"rm", "--force", "--volumes", id}); err != nil || code != 0 {
+		return refusalEngineFailed
+	}
+	h.dropRecord(ctx, rows[i])
+	if p := containerTemplates[rows[i].Template].part; p != nil {
+		name := "oarfish-" + rows[i].Template + "-" + p.name
+		if _, code, err := h.run(ctx, podmanTool, []string{"rm", "--force", "--volumes", name}); err != nil || code != 0 {
+			return refusalEngineFailed
+		}
+	}
+	if containerTemplates[rows[i].Template].dns && !h.closeDNSPort() {
 		return refusalEngineFailed
 	}
 	return refusalNone

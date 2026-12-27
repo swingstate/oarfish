@@ -25,6 +25,7 @@ const (
 type fakeBroker struct {
 	mu        sync.Mutex
 	available bool
+	minutes   bool                       // the broker takes the lifetime
 	answers   []brokerclient.AdminAnswer // used in order; the last one repeats
 	reqs      []brokerclient.AdminRequest
 }
@@ -43,6 +44,10 @@ func (b *fakeBroker) Admin(_ context.Context, r brokerclient.AdminRequest) broke
 		b.answers = b.answers[1:]
 	}
 	return a
+}
+
+func (b *fakeBroker) Status(context.Context, string) (brokerclient.Status, brokerclient.Code) {
+	return brokerclient.Status{AdminMinutes: b.minutes}, brokerclient.CodeSuccess
 }
 
 func (b *fakeBroker) ops() []string {
@@ -125,7 +130,7 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 func TestOpenKeepsTheGrantInTheSession(t *testing.T) {
 	r := newRig(t, nil, opened(fakeGrant))
 	_, s := r.session(t)
-	until, err := r.m.Open(context.Background(), s, fakePassword, "0123456789abcdef")
+	until, err := r.m.Open(context.Background(), s, fakePassword, 15, "0123456789abcdef")
 	if err != nil || !until.Equal(r.clk.Now().Add(15*time.Minute)) {
 		t.Fatalf("%v %v", until, err)
 	}
@@ -175,7 +180,7 @@ func TestOpenRefusals(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t, nil, tc.ans)
 			_, s := r.session(t)
-			_, err := r.m.Open(context.Background(), s, fakePassword, "0123456789abcdef")
+			_, err := r.m.Open(context.Background(), s, fakePassword, 15, "0123456789abcdef")
 			var e *Error
 			if !errors.As(err, &e) || e.Code != tc.code || e.RetryAfterS != tc.retry {
 				t.Fatalf("%v", err)
@@ -195,13 +200,13 @@ func TestOpenWithoutABroker(t *testing.T) {
 	r := newRig(t, nil)
 	r.b.available = false
 	_, s := r.session(t)
-	if _, err := r.m.Open(context.Background(), s, fakePassword, ""); !errors.Is(err, ErrUnavailable) {
+	if _, err := r.m.Open(context.Background(), s, fakePassword, 15, ""); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("%v", err)
 	}
 	if len(r.b.ops()) != 0 {
 		t.Fatal("an unreachable broker was called")
 	}
-	if _, err := New(Config{}).Open(context.Background(), s, fakePassword, ""); !errors.Is(err, ErrUnavailable) {
+	if _, err := New(Config{}).Open(context.Background(), s, fakePassword, 15, ""); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("no broker: %v", err)
 	}
 }
@@ -212,7 +217,7 @@ func TestOpenWithoutABroker(t *testing.T) {
 func TestOpenEnrolsOnce(t *testing.T) {
 	r := newRig(t, nil, brokerclient.AdminAnswer{Code: brokerclient.CodeNotEnrolled}, brokerclient.AdminAnswer{Code: brokerclient.CodeSuccess}, opened(fakeGrant))
 	_, s := r.session(t)
-	if _, err := r.m.Open(context.Background(), s, fakePassword, ""); err != nil {
+	if _, err := r.m.Open(context.Background(), s, fakePassword, 15, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Join(r.b.ops(), " "); got != "admin.open admin.enroll admin.open" {
@@ -221,7 +226,7 @@ func TestOpenEnrolsOnce(t *testing.T) {
 	wrong := errors.New("the account refuses")
 	r = newRig(t, wrong, brokerclient.AdminAnswer{Code: brokerclient.CodeNotEnrolled})
 	_, s = r.session(t)
-	if _, err := r.m.Open(context.Background(), s, fakePassword, ""); !errors.Is(err, wrong) {
+	if _, err := r.m.Open(context.Background(), s, fakePassword, 15, ""); !errors.Is(err, wrong) {
 		t.Fatalf("%v", err)
 	}
 	if got := strings.Join(r.b.ops(), " "); got != "admin.open" {
@@ -247,7 +252,7 @@ func TestSessionEndClosesTheGrant(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t, nil, opened(fakeGrant))
 			tok, s := r.session(t)
-			if _, err := r.m.Open(context.Background(), s, fakePassword, ""); err != nil {
+			if _, err := r.m.Open(context.Background(), s, fakePassword, 15, ""); err != nil {
 				t.Fatal(err)
 			}
 			end(t, r, tok, s)
@@ -284,7 +289,7 @@ func TestCloseByThePerson(t *testing.T) {
 	if r.m.Close(context.Background(), s, "") {
 		t.Fatal("closed a mode that was not open")
 	}
-	r.m.Open(context.Background(), s, fakePassword, "")
+	r.m.Open(context.Background(), s, fakePassword, 15, "")
 	if !r.m.Close(context.Background(), s, "0123456789abcdef") {
 		t.Fatal("not closed")
 	}
@@ -302,9 +307,9 @@ func TestCloseByThePerson(t *testing.T) {
 func TestOpenAgainReplacesTheGrant(t *testing.T) {
 	r := newRig(t, nil, opened(fakeGrant), opened(fakeGrant2))
 	_, s := r.session(t)
-	r.m.Open(context.Background(), s, fakePassword, "")
+	r.m.Open(context.Background(), s, fakePassword, 15, "")
 	r.clk.Advance(5 * time.Minute)
-	if _, err := r.m.Open(context.Background(), s, fakePassword, ""); err != nil {
+	if _, err := r.m.Open(context.Background(), s, fakePassword, 15, ""); err != nil {
 		t.Fatal(err)
 	}
 	if g, _ := r.m.Grant(s); g != fakeGrant2 {
@@ -357,8 +362,8 @@ func TestCloseAllAndEnrollAndChange(t *testing.T) {
 func TestNothingSecretIsAudited(t *testing.T) {
 	r := newRig(t, nil, opened(fakeGrant), brokerclient.AdminAnswer{Code: brokerclient.CodeWrongPassword})
 	_, s := r.session(t)
-	r.m.Open(context.Background(), s, fakePassword, "")
-	_, err := r.m.Open(context.Background(), s, fakePassword, "")
+	r.m.Open(context.Background(), s, fakePassword, 15, "")
+	_, err := r.m.Open(context.Background(), s, fakePassword, 15, "")
 	r.m.Close(context.Background(), s, "")
 	text := fmt.Sprintf("%+v %v", r.audit.list(), err)
 	for _, secret := range []string{fakePassword, fakeGrant} {
@@ -379,7 +384,7 @@ func TestOpenTellsAMismatchFromAWrongPassword(t *testing.T) {
 		r.m = New(Config{Broker: r.b, Account: fakeAccount{matches: tc.matches}, Clock: r.clk, Audit: r.audit.record})
 		_, s := r.session(t)
 		var e *Error
-		if _, err := r.m.Open(context.Background(), s, fakePassword, ""); !errors.As(err, &e) || e.Code != tc.want {
+		if _, err := r.m.Open(context.Background(), s, fakePassword, 15, ""); !errors.As(err, &e) || e.Code != tc.want {
 			t.Errorf("matches %v: %v, want %s", tc.matches, err, tc.want)
 		}
 	}
@@ -390,7 +395,7 @@ func TestOpenTellsAMismatchFromAWrongPassword(t *testing.T) {
 func TestOpenWindowRefusalIsItsOwnReason(t *testing.T) {
 	r := newRig(t, nil, brokerclient.AdminAnswer{Code: brokerclient.CodeOpenRateLimited})
 	_, s := r.session(t)
-	_, openErr := r.m.Open(context.Background(), s, fakePassword, "")
+	_, openErr := r.m.Open(context.Background(), s, fakePassword, 15, "")
 	changeErr := r.m.Change(context.Background(), s, "old-fake", "new-fake", "")
 	for _, err := range []error{openErr, changeErr} {
 		var e *Error
@@ -405,6 +410,28 @@ func TestOpenWindowRefusalIsItsOwnReason(t *testing.T) {
 	for _, e := range got {
 		if e.Action != audit.AdminFailed || e.Result != audit.OpenRateLimited {
 			t.Errorf("%+v", e)
+		}
+	}
+}
+
+// The lifetime the person chose goes to a broker that takes it; an older one is
+// asked for its own 15 minutes (ADR 0014 A15).
+func TestOpenAsksForTheChosenMinutes(t *testing.T) {
+	for _, tc := range []struct {
+		takes      bool
+		want, sent int
+	}{{true, 60, 60}, {true, 720, 720}, {true, 15, 0}, {false, 60, 0}} {
+		r := newRig(t, nil, opened(fakeGrant))
+		r.b.minutes = tc.takes
+		_, s := r.session(t)
+		if _, err := r.m.Open(context.Background(), s, fakePassword, tc.want, ""); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.b.last().Minutes; got != tc.sent {
+			t.Errorf("%+v: sent %d", tc, got)
+		}
+		if r.m.Choosable(context.Background()) != tc.takes {
+			t.Errorf("%+v: choosable is wrong", tc)
 		}
 	}
 }

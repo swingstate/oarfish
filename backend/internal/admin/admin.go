@@ -1,7 +1,7 @@
 // Package admin is the service side of the administration mode (ADR 0014 S3,
 // TR1b-1). The person enters the password once; the broker checks it against a
-// root-owned verifier and returns a grant that lives 15 minutes and is not
-// extended by use. The service keeps the grant in the memory of that session
+// root-owned verifier and returns a grant that lives 15 minutes, or as long as
+// the person chose (ADR 0014 A15), and is not extended by use. The service keeps the grant in the memory of that session
 // only (auth.Session), sends it with every changing operation, and closes it at
 // the broker when the session ends.
 //
@@ -26,6 +26,7 @@ import (
 type Broker interface {
 	Available() bool
 	Admin(ctx context.Context, r brokerclient.AdminRequest) brokerclient.AdminAnswer
+	Status(ctx context.Context, cid string) (brokerclient.Status, brokerclient.Code)
 }
 
 // Account checks a password against the service's own account. It is used once
@@ -132,13 +133,18 @@ func failure(a brokerclient.AdminAnswer) (*Error, audit.Result) {
 // Open opens the mode for the session with the password it just entered. When
 // the broker has no verifier yet, the service checks the password against its
 // own account (an error of the auth package is returned as it is) and enrols
-// it, then opens. An open mode is replaced: the old grant is closed.
-func (m *Mode) Open(ctx context.Context, s *auth.Session, password, cid string) (until time.Time, err error) {
+// it, then opens. An open mode is replaced: the old grant is closed. minutes is
+// the lifetime the person chose; a broker that does not take it opens for its
+// own 15 minutes.
+func (m *Mode) Open(ctx context.Context, s *auth.Session, password string, minutes int, cid string) (until time.Time, err error) {
 	if !m.available() {
 		m.record(s.Username, audit.AdminFailed, audit.Unavailable, cid)
 		return time.Time{}, ErrUnavailable
 	}
 	req := brokerclient.AdminRequest{Op: brokerclient.AdminOpen, Password: password, CorrelationID: m.cid(cid)}
+	if minutes != auth.DefaultAdminMinutes && m.Choosable(ctx) {
+		req.Minutes = minutes
+	}
 	a := m.call(ctx, req)
 	if a.Code == brokerclient.CodeNotEnrolled {
 		if err := m.cfg.Account.ConfirmPassword(ctx, s, password); err != nil {
@@ -174,10 +180,20 @@ func (m *Mode) Open(ctx context.Context, s *auth.Session, password, cid string) 
 	return until, nil
 }
 
+// Choosable says whether the running broker lets the person choose how long the
+// mode lasts. An older component set does not.
+func (m *Mode) Choosable(ctx context.Context) bool {
+	if !m.available() {
+		return false
+	}
+	st, code := m.cfg.Broker.Status(ctx, m.cid(""))
+	return code == brokerclient.CodeSuccess && st.AdminMinutes
+}
+
 // watch closes the grant at the broker when the session ends: sign-out, idle or
 // absolute expiry, eviction, or the end of the other sessions by a password
 // change. Even if it did not, the grant is gone with the session memory and ends
-// by itself after 15 minutes.
+// by itself at its deadline.
 func (m *Mode) watch(s *auth.Session) {
 	<-s.Done()
 	if g := s.TakeAdmin(); g != "" {
@@ -189,7 +205,7 @@ func (m *Mode) watch(s *auth.Session) {
 }
 
 // closeGrant asks the broker to forget a grant. A failure is not an error: the
-// grant ends after 15 minutes anyway.
+// grant ends at its deadline anyway.
 func (m *Mode) closeGrant(ctx context.Context, grant, cid string) {
 	if !m.available() {
 		return

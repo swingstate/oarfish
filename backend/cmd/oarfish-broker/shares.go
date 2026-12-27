@@ -172,6 +172,9 @@ func (b *broker) sharesOp(c Caller, req request) answer {
 		b.recordFailed(req, b.rec.reject(req.Op, target, "-", a.Code))
 		return a
 	}
+	if code := b.checkFiles(req); code != "" {
+		return counted(answer{Code: code})
+	}
 	if req.Op == opSharesList {
 		if ok, wait := b.takeNamedSlot(req.Op, sharesRate[req.Op]); !ok {
 			return counted(answer{Code: codeRateLimited, RetryAfterS: wait})

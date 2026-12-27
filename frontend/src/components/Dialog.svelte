@@ -20,9 +20,11 @@
     returnFocus?: HTMLElement;
     /** Wider, for a text that is read (the view of a file). */
     wide?: boolean;
+    /** Between the two, for a dialog of several steps. */
+    medium?: boolean;
     children: Snippet;
   }
-  let { id, title, open = true, busy = false, onclose, returnFocus, wide = false, children }: Props = $props();
+  let { id, title, open = true, busy = false, onclose, returnFocus, wide = false, medium = false, children }: Props = $props();
 
   let dialog: HTMLDialogElement | undefined = $state();
   let titleEl: HTMLElement | undefined = $state();
@@ -88,7 +90,7 @@
   }
 </script>
 
-<dialog bind:this={dialog} class:wide aria-labelledby="{id}-title" onkeydown={onKey} oncancel={onCancel} data-testid="{id}-dialog">
+<dialog bind:this={dialog} class:wide class:medium aria-labelledby="{id}-title" onkeydown={onKey} oncancel={onCancel} data-testid="{id}-dialog">
   {#if open}
     <div class="content">
       <h2 id="{id}-title" tabindex="-1" bind:this={titleEl}>{title}</h2>
@@ -111,6 +113,10 @@
 
   .wide {
     width: min(64rem, calc(100vw - 2 * var(--space-4)));
+  }
+
+  .medium {
+    width: min(46rem, calc(100vw - 2 * var(--space-4)));
   }
 
   dialog::backdrop {

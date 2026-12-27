@@ -323,3 +323,111 @@ Built: the engine operations, the user, the plugin with its page and the core's 
 - **Folders.** `<base>/oarfish-apps/<template>/<folder>`, base `/srv` or `/mnt/<name>`, owned by the engine's user. This replaces the named volume of A9 and the folder of C6; no release had the volume. Every step is opened without following a link; a folder that is there is taken only when the engine's user owns it, and a new one only while it is empty. The class `containers-deploy` gets `CAP_CHOWN` for this.
 - **Syncthing.** The official image by digest, the page on the chosen port, 22000 for the exchange (TCP and UDP), 256 MB, `PUID=0` so that the files belong to the engine's user. Discovery on the local network (21027) is not published. The page of Syncthing has no password until one is set; the dialog says so.
 - **Device test (class D, worker with the unit properties).** Raspberry Pi 5 with Ubuntu 26.04 and Raspberry Pi Zero 2 W with Pi OS (memory limits switched on for the test): add Syncthing on the system card, its page answers, remove, add again. On the Pi 5 also on an ext4 file system in an image file mounted below `/mnt`, and Uptime Kuma with a folder. No real drive, and not the service or the page.
+
+## Amendment A11 (G10.3): Safebucket
+
+- **Two containers.** Safebucket (`oarfish-safebucket`) and its object store RustFS (`oarfish-safebucket-store`), both official images by digest, 384 MB each (the app alone used 238 MB on a Pi 5 just after its setup). The app uses the store's network, so no extra package for names inside a network is needed; the store publishes the chosen port and 9000. The list shows one app; start, stop, restart and remove act on both.
+- **Address.** The page of Safebucket uploads to the store directly. Both are set up for the address the person used to reach Oarfish, taken from that request by the service. Over another address the uploads fail. Plain HTTP in the home network.
+- **First account.** The person types e-mail and password (12 to 72 printable characters) in the dialog. The password goes with the deploy to the root side and into a file of the app's folder that only the engine's user reads; it is in no log, no audit entry and no command line.
+- **Keys.** Token, second-factor and store keys are random, kept in the app's folder (mode 0600) and used again when the app is added again. The bucket and its rule for the app's page are made with the `curl` of the store's image; the worker itself speaks to no network.
+- **Hardware.** Refused below 900 MiB of memory in all (ORB-CNT-008), so not on a Raspberry Pi Zero 2 W.
+
+## Amendment A12: a changed engine can be removed
+
+- Engine state `drifted` (the ledger says Oarfish installed it, the facts differ, for example after a failed installation) offered no action. It now offers the removal, with the same operation, confirmation and admin mode.
+- The worker accepts the preflight of `drifted`: it removes what is left of the engine's fixed package list, still only when nothing else would go with it, and succeeds when nothing is left. The broker then drops the ledger entry, and the engine can be installed again.
+
+## Amendment A13: limits of apps
+
+- The settings of the page Apps hold the two limits of C7: log size per app 1, 5, 10 or 50 MiB (default 5) and free space for a new app 1, 2, 5 or 10 GiB (default 2). Setting them needs the capability to add apps and the admin mode, and is audited (`container_limits_set`).
+- The service keeps them in its state directory and sends them with each setup; the broker and the worker accept only these values, as before. Apps that exist keep their settings.
+
+## Amendment A14: card Apps on the Dashboard
+
+- The list of Podman's containers carries memory and processor of each running one, read once with `stats --no-stream` in the same operation. Best effort: without it (for example without memory control) the list is the same without the numbers.
+- The Dashboard draws a card when the containers plugin is active and a container exists: at most four, those using most memory, then processor. The card is the core's, like the page Apps (C5). Docker's containers have no numbers yet.
+- alpha.34, after mockup V3.1: a table with name, state, engine, CPU and memory, and how many of all apps run. The numbers are those of now (A16), read every 5 seconds while the page is in view; the list is still read once.
+
+
+## Amendment A15: a restart is a stop and a start
+
+- With Podman the worker stops the app and starts it again instead of `podman restart`: on a Pi Zero 2 W (Podman 5.4.2) a restart of an app with published ports mostly failed and left it stopped.
+
+## Amendment A16: what each app uses
+
+- **Memory and processor now.** The service reads them itself from the control groups of the running containers (`libpod-<id>.scope` in the manager of the engine's user), without root and without the broker: `GET /api/v1/services/usage` gains `containers` with id, share of all processors, memory and memory limit. The page Apps asks every 3 seconds while its settings are shown. The numbers of A14 stay for the card of the Dashboard; `podman stats` answers a mean since the start there, not the load now.
+- **Disk space.** `containers.sizes` (catalogue 23, worker 23, capability `container.read`, proof session, Podman only) answers per container the size of its image with what it wrote inside itself, and path and size of the app's folder of A10; the dialog "Details" of an app shows the path. The worker takes the folder's path from the engine only in the exact form A10 makes for that template and adds it up with `du` inside the engine's user namespace; it needs no further capability. After 18 seconds what is not added up has no size; the paths are read first. It runs in a class of its own, `containers-sizes`, so that the list and the steps do not wait. The page asks once when it is opened and when an app came or went. Two apps with the same image layers each count them. For the apps of Oarfish it also answers the size of the image alone and its version (catalogue 28): the label `org.opencontainers.image.version`, foreign text of at most 40 characters, or else the version of the app list for the image it names.
+- **An app with a part** counts both containers; the list names the second one (`part_id`).
+- **Engine state.** Podman has no service that runs all the time; "inactive" is normal and is no longer shown for the engine Oarfish installed. A failed one still is.
+- **Docker** is not measured.
+- **Checked.** Go and jsdom tests with fake programs; the three Podman commands by hand as an unprivileged user with Podman 4.9 on x86-64 (a created, not running container). **Not checked:** a running app, the unit, both cards, the page on a device.
+
+## Amendment A17 (G10.3): Navidrome, Audiobookshelf, Jellyfin
+
+- **Templates.** The official images by the digest of their multi-architecture index: Navidrome 0.66.0 (port 4533 inside, 256 MB), Audiobookshelf (port 80, 512 MB), Jellyfin 12.4 (port 8096, 1536 MB). No new broker operation; they are entries of the app list (ADR 0023 A).
+- **Folders.** Settings and databases, and apart from them the media: `music`; `audiobooks` and `podcasts`; `media`. Media are put there with the page Dateien.
+- **Minimum memory.** A template may name the memory the hardware needs in all; `deploy` refuses with `hardware_too_small`. Jellyfin asks for 1800 MiB of MemTotal, so that hardware sold with 2 GB passes and a Zero 2 W does not.
+- **Device test (class D, worker with the unit properties).** Raspberry Pi Zero 2 W with Pi OS (memory limits switched on for the test, podman 5.4.2) and Raspberry Pi 5 with Ubuntu 26.04 (podman 5.7.0), on the system card: add, the page answers, remove, add again with the folders of before. Jellyfin on the Zero is refused with `hardware_too_small` before any download. Not the service or the page of Oarfish, and no drive.
+
+| App | Memory in use, Zero / Pi 5 | Image | First start with download, Zero / Pi 5 |
+|---|---|---|---|
+| Navidrome | 15 / 15 MB | 240 MB | 57 / 11 s |
+| Audiobookshelf | 71 / 90 MB | 435 MB | 87 / 24 s |
+| Jellyfin | refused / 150 to 180 MB | 866 MB | refused / 51 s |
+
+## Amendment A18 (G10.3): AdGuard Home and Pi-hole
+
+- **In the app list** the special needs are words of `requires` (`port-53`, `adguard-web`, `pihole-setup`); what they do is fixed in the worker. An older Oarfish shows these two apps as needing a newer one.
+- **Current rule** (C8): ports below 1024 are refused by the kernel, and a deploy changes no setting of the system. **New rule** (owner decision, D-C159): the port limit below.
+- **AdGuard Home's page** stays on port 80 inside (`--web-addr`), the default of its first setup. A person who picks another port there reaches it again after a restart of the app.
+- **Folders.** A folder of an app may belong to an id of the engine user's subordinate range, because Pi-hole gives its folder to its own user.
+- **Pi-hole's password file** has mode 0600 and belongs to the engine's user. The password is in no answer, state or journal of Oarfish; the engine's own container log holds it too.
+- **Templates.** The official images by the digest of their multi-architecture index, 256 MB each, the page on the chosen port, port 53 (TCP and UDP). Only one of the two is set up at a time (`dns_app_exists`).
+- **Port 53.** While a DNS app is set up, `net.ipv4.ip_unprivileged_port_start` is 53 (`/etc/sysctl.d/60-oarfish-dns.conf`); removing the app puts the earlier value back and removes the file. This lets every user without rights listen on ports from 53 on for that time.
+- **Beside the hardware's own resolver.** Where only a loopback address holds port 53 (systemd-resolved), the app is bound to the address of the home network, and that resolver keeps working. When this address changes, the app has to be removed and added again.
+- **Start of the hardware.** With a bound address the engine's start of the apps can run before the network has it. A drop-in (`/etc/systemd/user/podman-restart.service.d/60-oarfish-dns.conf`) makes it try again every 10 s; it goes with the app.
+- **First password.** Pi-hole makes one itself; it is written to `passwort.txt` in the app's folder. AdGuard Home asks for an account in its own first setup.
+- **Restart.** The device test found that "podman restart" left apps with published ports stopped (A15).
+- **Device test** (same setup as in A17). Both boards: the limit goes to 53 and back, DNS answers another computer over UDP and TCP, the query log shows that computer's address, the second DNS app is refused, the app comes back after a start of the hardware, Pi-hole's `passwort.txt` logs in. AdGuard Home was tested with a configuration without an account in place of its first setup. No router was changed.
+
+| App | Memory in use, Zero / Pi 5 | Image | First start with download, Zero / Pi 5 |
+|---|---|---|---|
+| AdGuard Home | 49 / 48 MB | 78 MB | 18 / 5 s |
+| Pi-hole | 5 / 10 MB | 118 MB | 32 / 10 s |
+
+## Amendment A19: the images Podman keeps (catalogue 29)
+
+- **Owner request.** The settings of the page Apps list every image with its size, its place, its version, and offer deleting and updating it.
+- **Two operations** of the class `containers`, Podman only: `containers.images` (session) and `containers.image_remove` (admin, capability `container.deploy`, the id of an image as its only choice).
+- **What the list says.** At most 64 images: id, name, the version from its label, size, the containers made from it, and whether it is the kept version before an update. No path.
+- **Removal** looks at the list again and refuses an image a container or a way back needs. Nothing is removed with force; an image with several names is untagged first. While an app is being set up, updated or created, the broker refuses (`os_package_manager_busy`), because a downloaded image has no container yet.
+- **Updating** an image adds no operation: the page offers the update of the app that uses it (ADR 0023 B).
+- **Place.** Images are in the engine user's home on the system drive, whatever place the app data has.
+
+
+## Amendment A20: removing an app with its data (catalogue 30)
+
+Removing an app keeps its folder. A person can now have the folder deleted too;
+the choice is off each time the dialog opens.
+
+- `containers.remove_data` (container, admin proof, capability
+  `container.deploy`, class containers-deploy): runs like an update, beside the
+  request, because a large folder takes time.
+- The worker removes the container and then, as the engine's user, the folder
+  Oarfish made for the app (`<place>/oarfish-apps/<app>`). Folders of drives a
+  person chose for an own container are never touched.
+- While the folder cannot be reached (drive not mounted) nothing is removed. A
+  folder that cannot be deleted after the app is gone answers `app_data_kept`.
+- Folders of apps removed earlier stay; there is no step for them yet.
+
+## Amendment A21: details and log of an app (catalogue 34)
+
+- **Two read operations** of the class `containers`, for Podman and for a Docker in use: `containers.inspect` and `containers.logs`. Both need the administration mode and `container.read` (ADR 0014 S2, level "Content") and are recorded.
+- **Details** are built from an allow list: state, health, restart behaviour, ports, folders with their kind and whether they are writable, networks, and for Docker the current use. Environment, command, labels and the host paths of volumes are not read into the answer.
+- **Log.** The last 100 or 500 lines, both output streams. ANSI codes are removed, secrets are masked with the same rules as the journal view, and the answer is at most 64 KiB, keeping the newest lines. The log is untrusted text and is shown as text only. It is not stored.
+- **Masking is a help, not a guarantee.** An app can print a secret in a form no rule knows. That is why the log needs the administration mode.
+
+## Amendment A22: finishing a cut update when the service starts (catalogue 34)
+
+- `containers.recover` (capability `container.deploy`, a session of the service, no choice) runs the way back of ADR 0023 B for an update that a power failure or restart left open. Before, this happened only with the next update.
+- The service calls it once when it starts and tries again after 30 s, 2 min and 10 min while the hardware is busy. With no open update the root service starts no worker.

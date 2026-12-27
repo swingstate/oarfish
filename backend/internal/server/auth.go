@@ -185,19 +185,19 @@ func hostGuard(cfg config, next http.Handler) http.Handler {
 // path that is not a route is "-", because its text comes from the client.
 func apiTarget(path string) audit.Target {
 	switch path {
-	case "/api/v1/session":
+	case "/api/v1/session", "/api/v1/session/mfa":
 		return audit.TargetSession
 	case "/api/v1/setup":
 		return audit.TargetSetup
 	case "/api/v1/account/password":
 		return audit.TargetPassword
-	case "/api/v1/account/user", "/api/v1/account/keys", "/api/v1/account", "/api/v1/account/profile", "/api/v1/account/sessions":
+	case "/api/v1/account/mfa", "/api/v1/account/mfa/setup", "/api/v1/account/mfa/enable", "/api/v1/account/mfa/disable", "/api/v1/account/mfa/recovery", "/api/v1/account/mfa/trusted", "/api/v1/account/user", "/api/v1/account/keys", "/api/v1/account", "/api/v1/account/profile", "/api/v1/account/sessions", "/api/v1/changes":
 		return audit.TargetAccount
 	case "/api/v1/admin":
 		return audit.TargetAdmin
 	case "/api/v1/about":
 		return audit.TargetAbout
-	case "/api/v1/device":
+	case "/api/v1/device", "/api/v1/network/wifi":
 		return audit.TargetDevice
 	case "/api/v1/host":
 		return audit.TargetHost
@@ -207,7 +207,7 @@ func apiTarget(path string) audit.Target {
 		return audit.TargetEvents
 	case "/api/v1/update", "/api/v1/update/notice", "/api/v1/update/check", "/api/v1/update/apply", "/api/v1/update/discard":
 		return audit.TargetUpdate
-	case "/api/v1/services", "/api/v1/services/action", "/api/v1/services/usage":
+	case "/api/v1/services", "/api/v1/services/action", "/api/v1/services/usage", "/api/v1/processes", "/api/v1/processes/all", "/api/v1/journal":
 		return audit.TargetServices
 	case "/api/v1/power":
 		return audit.TargetPower
@@ -215,10 +215,16 @@ func apiTarget(path string) audit.Target {
 		return audit.TargetSettings
 	case "/api/v1/plugins", "/api/v1/plugins/detail", "/api/v1/plugins/manage", "/api/v1/plugins/view", "/api/v1/plugins/action",
 		"/api/v1/plugins/object", "/api/v1/plugins/use", "/api/v1/plugins/package", "/api/v1/plugins/operation",
-		"/api/v1/plugins/control", "/api/v1/plugins/connectivity", "/api/v1/plugins/containers":
+		"/api/v1/plugins/control", "/api/v1/plugins/connectivity", "/api/v1/plugins/containers", "/api/v1/backup", "/api/v1/backup/inspect", "/api/v1/apps/check",
+		"/api/v1/apps/own/folders", "/api/v1/apps/own/plan", "/api/v1/apps/own/create", "/api/v1/apps/registries", "/api/v1/apps/registries/remove", "/api/v1/backup/restore",
+		"/api/v1/backup/state", "/api/v1/backup/notice", "/api/v1/backup/saved", "/api/v1/backup/previous":
 		return audit.TargetPlugins
+	case "/api/v1/boards/check", "/api/v1/boards/upload":
+		return audit.TargetDevice
 	case "/api/v1/storage", "/api/v1/storage/health", "/api/v1/storage/action", "/api/v1/storage/operation":
 		return audit.TargetStorage
+	case "/api/v1/os", "/api/v1/os/action", "/api/v1/os/operation":
+		return audit.TargetOS
 	case "/api/v1/shares", "/api/v1/shares/action", "/api/v1/files", "/api/v1/files/roots", "/api/v1/files/settings", "/api/v1/files/list", "/api/v1/files/view", "/api/v1/files/download", "/api/v1/files/change", "/api/v1/files/change/cancel", "/api/v1/files/upload", filesUploadPath, filesDownloadPath:
 		return audit.TargetFiles
 	}
@@ -269,6 +275,9 @@ func attemptOf(r *http.Request) auth.Attempt {
 	var att auth.Attempt
 	if c, err := r.Cookie(deviceCookieName(r)); err == nil {
 		att.Device = c.Value
+	}
+	if c, err := r.Cookie(trustCookieName(r)); err == nil {
+		att.Trust = c.Value
 	}
 	if lanOf(r) != nil {
 		att.Remote = netip.IPv4Unspecified() // a source that does not parse is one source
@@ -337,7 +346,7 @@ func (a *authAPI) reject(r *http.Request, target audit.Target, result audit.Resu
 // Username, CSRF token and expiry are present only when authenticated.
 type sessionResponse struct {
 	SchemaVersion      int    `json:"schema_version"`
-	State              string `json:"state"` // setup_required | login_required | authenticated
+	State              string `json:"state"` // setup_required | login_required | mfa_required | authenticated
 	Username           string `json:"username,omitempty"`
 	CSRFToken          string `json:"csrf_token,omitempty"`
 	ExpiresAt          string `json:"expires_at,omitempty"`
@@ -452,6 +461,13 @@ func (a *authAPI) login(w http.ResponseWriter, r *http.Request, _ *auth.Session)
 		password = *body.Password
 	}
 	token, s, err := a.cfg.auth.Login(r.Context(), attemptOf(r), username, password)
+	var second *auth.MFARequiredError
+	if errors.As(err, &second) {
+		// The password was right; no session before the code (ADR 0024 T4).
+		setChallengeCookie(w, r, second.Challenge)
+		writeJSON(w, http.StatusOK, sessionResponse{SchemaVersion: SessionSchemaVersion, State: "mfa_required"})
+		return
+	}
 	if err != nil {
 		a.accountError(w, r, audit.LoginFailed, audit.TargetSession, audit.NoUser, err)
 		return
@@ -506,17 +522,7 @@ func (a *authAPI) changePassword(w http.ResponseWriter, r *http.Request, s *auth
 	// The broker replaces its verifier and deletes every grant first; only then
 	// is the account stored, and a failure there changes the verifier back (ADR
 	// 0014 TP6, A5). A client that leaves does not split the two.
-	var root auth.RootStep
-	if a.cfg.admin != nil {
-		ctx, cid := context.WithoutCancel(r.Context()), correlationID(r)
-		current, next := body.CurrentPassword, body.NewPassword
-		root = func() (func() error, error) {
-			if err := a.cfg.admin.Change(ctx, s, current, next, cid); err != nil {
-				return nil, err
-			}
-			return func() error { return a.cfg.admin.Change(ctx, s, next, current, cid) }, nil
-		}
-	}
+	root := a.rootPassword(context.WithoutCancel(r.Context()), r, s, body.CurrentPassword, body.NewPassword)
 	if err := a.cfg.auth.ChangePasswordWith(r.Context(), s, body.CurrentPassword, body.NewPassword, root); err != nil {
 		a.changeError(w, r, s, err)
 		return
@@ -525,6 +531,21 @@ func (a *authAPI) changePassword(w http.ResponseWriter, r *http.Request, s *auth
 	body.CurrentPassword, body.NewPassword = "", ""
 	_, e, _ := a.cfg.auth.Sessions().Lookup(sessionToken(r), false)
 	writeJSON(w, http.StatusOK, a.authenticated(s, e))
+}
+
+// rootPassword is the broker's part of a password change, or nil without the
+// administration mode in this build.
+func (a *authAPI) rootPassword(ctx context.Context, r *http.Request, s *auth.Session, current, next string) auth.RootStep {
+	if a.cfg.admin == nil {
+		return nil
+	}
+	cid := correlationID(r)
+	return func() (func() error, error) {
+		if err := a.cfg.admin.Change(ctx, s, current, next, cid); err != nil {
+			return nil, err
+		}
+		return func() error { return a.cfg.admin.Change(ctx, s, next, current, cid) }, nil
+	}
 }
 
 // changeError answers a failed password change: the errors of the account as

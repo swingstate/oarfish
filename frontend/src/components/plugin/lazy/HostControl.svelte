@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import ActionRow from '../../ActionRow.svelte';
   import Badge from '../../Badge.svelte';
   import Notice from '../../Notice.svelte';
+  import AdminField from '../../AdminField.svelte';
   import Dialog from '../../Dialog.svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { fmt, has, t } from '../../../lib/i18n';
@@ -51,6 +53,13 @@
   });
 
   const buttonKeys: Record<ControlAction, string> = { login_start: 'ctlLogin', up: 'ctlUp', down: 'ctlDown', logout: 'ctlLogout' };
+  // The line of the list each button stands in.
+  const rowKeys: Record<ControlAction, [string, string]> = {
+    login_start: ['ctlAccount', 'ctlLoginHint'],
+    up: ['ctlLink', 'ctlUpHint'],
+    down: ['ctlLink', 'ctlDownHint'],
+    logout: ['ctlAccount', 'ctlLogoutHint'],
+  };
   const titleKeys: Record<ControlAction, string> = {
     login_start: 'ctlLoginTitle',
     up: 'ctlUpTitle',
@@ -168,6 +177,7 @@
       copied = false;
     }
   }
+  let auth = $state<ReturnType<typeof AdminField>>();
 </script>
 
 {#if login === 'open'}
@@ -195,11 +205,11 @@
     <p role="status">{t.ctlExpired}</p>
   {/if}
   {#if control?.actions.length}
-    <div class="buttons">
-      {#each control.actions as action (action)}
+    {#each control.actions as action (action)}
+      <ActionRow title={fmt(rowKeys[action][0])} text={fmt(rowKeys[action][1])}>
         <button type="button" class:primary={action === 'login_start' || action === 'up'} disabled={busy} onclick={() => void open(action)} data-testid="ctl-{action}">{fmt(buttonKeys[action])}</button>
-      {/each}
-    </div>
+      </ActionRow>
+    {/each}
   {/if}
 {/if}
 {#if error}
@@ -218,9 +228,9 @@
     {#if version}
       <p class="secondary">{fmt('ctlInstalled', { object: name, version })}</p>
     {/if}
-    <p class="secondary">{t.plgDialogAdmin}</p>
+    <AdminField bind:this={auth} />
     <div class="buttons">
-      <button type="button" class="primary" disabled={busy} onclick={() => void run(action)} data-testid="ctl-confirm">{fmt(buttonKeys[action] + 'Confirm')}</button>
+      <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && void run(action)} data-testid="ctl-confirm">{fmt(buttonKeys[action] + 'Confirm')}</button>
       <button type="button" disabled={busy} onclick={() => (asking = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>

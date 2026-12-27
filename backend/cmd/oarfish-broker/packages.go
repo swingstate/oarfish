@@ -113,15 +113,23 @@ var packageRefusals = map[string][]code{
 
 // packagePhases are the steps of each operation in their order.
 var packagePhases = map[string][]string{
-	opTailscalePlan:    {"checking", "refreshing", "planning"},
-	opTailscaleInstall: {"checking", "refreshing", "planning", "installing", "verifying"},
-	opTailscaleRemove:  {"checking", "removing", "verifying"},
-	opTailscalePurge:   {"checking", "removing", "verifying"},
-	opEnginePlan:       {"checking", "refreshing", "planning"},
-	opEngineInstall:    {"checking", "refreshing", "planning", "installing", "verifying"},
-	opEngineRemove:     {"checking", "removing", "verifying"},
-	opMemorySwitch:     {"checking", "writing", "verifying"},
-	opContainersDeploy: {"checking", "downloading", "starting"},
+	opTailscalePlan:          {"checking", "refreshing", "planning"},
+	opTailscaleInstall:       {"checking", "refreshing", "planning", "installing", "verifying"},
+	opTailscaleRemove:        {"checking", "removing", "verifying"},
+	opTailscalePurge:         {"checking", "removing", "verifying"},
+	opEnginePlan:             {"checking", "refreshing", "planning"},
+	opEngineInstall:          {"checking", "refreshing", "planning", "installing", "verifying"},
+	opEngineRemove:           {"checking", "removing", "verifying"},
+	opMemorySwitch:           {"checking", "writing", "verifying"},
+	opContainersDeploy:       {"checking", "downloading", "starting"},
+	opOwnCreate:              {"checking", "downloading", "starting"},
+	opContainersUpdate:       {"checking", "downloading", "copying", "starting"},
+	opContainersUpdateBack:   {"checking", "starting"},
+	opContainersUpdateForget: {"checking", "removing"},
+	opContainersRemoveData:   {"checking", "removing"},
+	opOSRefresh:              {"refreshing", "planning"},
+	opOSApply:                {"checking", "planning", "installing", "verifying"},
+	opOSRepair:               {"checking", "installing", "verifying"},
 }
 
 // planPackage and packagePlan are what tailscale.plan answers.
@@ -203,7 +211,7 @@ func (b *broker) readOperation() (*packageOperation, error) {
 	}
 	m, err := strictMembers(data, []string{"op", "cid", "plugin", "code"})
 	var o packageOperation
-	if err != nil || len(m) != 4 || json.Unmarshal(data, &o) != nil || !isPackageOp(o.Op) && o.Op != opContainersDeploy || !validCorrelationID(o.CID) || !validPluginForm(o.Plugin) {
+	if err != nil || len(m) != 4 || json.Unmarshal(data, &o) != nil || !isPackageOp(o.Op) && !isDeployOp(o.Op) && !isOSOp(o.Op) || !validCorrelationID(o.CID) || !validPluginForm(o.Plugin) {
 		return nil, errOperation
 	}
 	return &o, nil
@@ -219,8 +227,11 @@ func (b *broker) writeOperation(o packageOperation) error {
 
 // classOfOperation is the class that carries a followed operation.
 func classOfOperation(op string) string {
-	if op == opContainersDeploy {
+	if isDeployOp(op) {
 		return classContainersDeploy
+	}
+	if isOSOp(op) {
+		return classOS
 	}
 	return classPackages
 }
@@ -266,6 +277,9 @@ func (b *broker) close(o *packageOperation) bool {
 		}
 	}
 	b.applyPackage(o, end)
+	if isDeployOp(o.Op) {
+		b.emptyRequest(o.CID)
+	}
 	o.Code = string(end)
 	if err := b.writeOperation(*o); err != nil {
 		b.j.line("op=" + o.Op + " cid=" + o.CID + " operation=not_closed")
@@ -293,7 +307,7 @@ func present(paths ...string) bool {
 // entry whose program is missing is dropped at the next read (dropGone). A
 // removal drops the entry when the program is gone.
 func (b *broker) applyPackage(o *packageOperation, end code) {
-	if isPlanOp(o.Op) || o.Op == opContainersDeploy {
+	if isPlanOp(o.Op) || isDeployOp(o.Op) || isOSOp(o.Op) {
 		return
 	}
 	b.ledgerMu.Lock()

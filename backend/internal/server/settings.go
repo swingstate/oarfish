@@ -28,6 +28,7 @@ const SettingsSchemaVersion = 1
 type SettingsControl interface {
 	State() lanset.State
 	SetLAN(w lanset.Who, on bool) error
+	SetOwnCA(w lanset.Who, on bool) error
 	NewCertificate(w lanset.Who) error
 	Confirm(w lanset.Who) error
 	DismissNotice() error
@@ -49,6 +50,8 @@ type LANInfo struct {
 	Addresses  []string
 	CertSHA256 string
 	KeySHA256  string
+	// CASHA256 is set while the own authority is on (ADR 0012 A9).
+	CASHA256 string
 }
 
 // WithLANInfo gives GET /api/v1/settings the addresses and fingerprints.
@@ -88,6 +91,9 @@ type settingsView struct {
 	CertSHA256   string   `json:"cert_sha256"`
 	KeySHA256    string   `json:"key_sha256"`
 	UpdateNotice string   `json:"update_notice"` // on | off
+	// Since ADR 0012 A9, additive: the own certificate authority.
+	OwnCA    string `json:"own_ca"` // on | off
+	CASHA256 string `json:"ca_sha256"`
 	// Since G9.4 (ADR 0012 A6), additive. Tailnet is null in a build or on
 	// a device without it.
 	Tailnet *tailnetView `json:"tailnet"`
@@ -126,10 +132,14 @@ func (a *settingsAPI) view(r *http.Request) settingsView {
 	}
 	v.LANOffAvailable = !v.FromLAN
 	v.Addresses = []string{}
+	v.OwnCA = "off"
 	if a.cfg.lanInfo != nil && st.LAN {
 		info := a.cfg.lanInfo()
 		v.Addresses = append(v.Addresses, info.Addresses...)
 		v.CertSHA256, v.KeySHA256 = info.CertSHA256, info.KeySHA256
+		if info.CASHA256 != "" {
+			v.OwnCA, v.CASHA256 = "on", info.CASHA256
+		}
 	}
 	v.UpdateNotice = "off"
 	if st.UpdateNotice {
@@ -176,6 +186,7 @@ func (a *settingsAPI) get(w http.ResponseWriter, r *http.Request, _ *auth.Sessio
 
 // change answers POST /api/v1/settings. The body is exactly one of
 // {"op":"set_lan","lan":"on"|"off"}, {"op":"new_certificate"},
+// {"op":"set_own_ca","own_ca":"on"|"off"},
 // {"op":"set_update_notice","update_notice":"on"|"off"},
 // {"op":"set_tailnet","tailnet":"on"|"off"} and
 // {"op":"set_hostname","hostname":"<name>"}. The order: the body (400
@@ -192,6 +203,7 @@ func (a *settingsAPI) change(w http.ResponseWriter, r *http.Request, s *auth.Ses
 		UpdateNotice *string `json:"update_notice"`
 		Tailnet      *string `json:"tailnet"`
 		Hostname     *string `json:"hostname"`
+		OwnCA        *string `json:"own_ca"`
 	}
 	if !decodeUpdateBody(w, r, &body) {
 		return
@@ -200,6 +212,14 @@ func (a *settingsAPI) change(w http.ResponseWriter, r *http.Request, s *auth.Ses
 	needsAdmin := true
 	target := audit.TargetSettingsLAN
 	switch {
+	case body.OwnCA != nil:
+		if body.Op != "set_own_ca" || (*body.OwnCA != "on" && *body.OwnCA != "off") || body.LAN != nil || body.UpdateNotice != nil || body.Tailnet != nil || body.Hostname != nil {
+			writeError(w, r, http.StatusBadRequest, errInvalidRequest)
+			return
+		}
+		on := *body.OwnCA == "on"
+		apply = func(who lanset.Who) error { return a.c.SetOwnCA(who, on) }
+		target = audit.TargetSettingsCertificate
 	case body.Hostname != nil:
 		if body.Op != "set_hostname" || body.LAN != nil || body.UpdateNotice != nil || body.Tailnet != nil || a.cfg.deviceName == nil {
 			writeError(w, r, http.StatusBadRequest, errInvalidRequest)

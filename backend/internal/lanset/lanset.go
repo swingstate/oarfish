@@ -37,6 +37,9 @@ type Network interface {
 	NewKey() error
 	KeepKey() error
 	RestoreKey() error
+	// OwnCA and SetOwnCA are the own certificate authority (ADR 0012 A9).
+	OwnCA() bool
+	SetOwnCA(on bool) error
 }
 
 // Tailnet is what a change of the tailnet setting acts on (ADR 0012 A6 T-5 to
@@ -377,6 +380,34 @@ func (c *Controller) NewCertificate(w Who) error {
 	c.cur = next
 	c.start(w, settings.KindCertificate, true)
 	c.record(w, audit.SettingChanged, audit.TargetSettingsCertificate, audit.Success)
+	return nil
+}
+
+// SetOwnCA switches the own certificate authority (ADR 0012 A9). It waits for
+// no confirmation: whatever the browser thinks of the certificate, the person
+// can pass its warning and switch back, so nobody is locked out.
+func (c *Controller) SetOwnCA(w Who, on bool) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	t := audit.TargetSettingsCertificate
+	if c.live != nil {
+		c.record(w, audit.SettingChanged, t, audit.Pending)
+		return ErrPending
+	}
+	if !c.cur.LAN {
+		c.record(w, audit.SettingChanged, t, audit.AlreadyInState)
+		return ErrLANOff
+	}
+	if c.cfg.Net.OwnCA() == on {
+		c.record(w, audit.SettingChanged, t, audit.AlreadyInState)
+		return ErrAlreadyInState
+	}
+	if err := c.cfg.Net.SetOwnCA(on); err != nil {
+		c.cfg.Log("the certificate authority could not be switched", "error", err.Error())
+		c.record(w, audit.SettingChanged, t, audit.Failed)
+		return ErrApply
+	}
+	c.record(w, audit.SettingChanged, t, audit.Success)
 	return nil
 }
 

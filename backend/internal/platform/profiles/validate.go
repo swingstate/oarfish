@@ -101,6 +101,9 @@ func (p *Profile) Validate() error {
 	}
 	errs = append(errs, p.validateTier()...)
 	errs = append(errs, p.validateInstalledMemory()...)
+	if n := p.SupplyRequiredMilliamps; n != 0 && (p.Kind != KindBoard || n < 0 || n > 20_000) {
+		bad("supply_required_milliamps %d is only for a board profile, 1 to 20000", n)
+	}
 	return errors.Join(errs...)
 }
 

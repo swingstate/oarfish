@@ -96,6 +96,10 @@ func (b *broker) respond(c Caller, line []byte) []byte {
 		a = b.packageOp(c, req) // writes its own lines of the record
 	case req.Op == opOperationStatus:
 		a = b.operationStatus(c, req)
+	case req.Op == opOSState:
+		a = b.osStateOp(c, req)
+	case isOSOp(req.Op):
+		a = b.osOp(c, req) // writes its own lines of the record
 	case isFilesOp(req.Op):
 		a = b.filesOp(c, req) // writes its own lines of the record
 	case isFilesWriteOp(req.Op):
@@ -104,6 +108,14 @@ func (b *broker) respond(c Caller, line []byte) []byte {
 		a = b.hostnameOp(c, req) // writes its own lines of the record
 	case isContainersOp(req.Op):
 		a = b.containersOp(c, req) // writes its own lines of the record
+	case req.Op == opNetworkWifi:
+		a = b.wifiOp(c, req) // writes its own lines of the record
+	case req.Op == opJournalRead:
+		a = b.journalOp(c, req) // writes its own lines of the record
+	case req.Op == opBackupCreate:
+		a = b.backupOp(c, req) // writes its own lines of the record
+	case req.Op == opAppsListAccept:
+		a = b.appListOp(c, req) // writes its own lines of the record
 	case isShareOp(req.Op):
 		a = b.sharesOp(c, req) // writes its own lines of the record
 	case isAccountOp(req.Op):
@@ -303,6 +315,14 @@ func (b *broker) mayExit() bool {
 			return false
 		}
 	}
+	return !b.running && !b.power
+}
+
+// quiet reports that nothing runs that the end of the broker would cut off. The
+// rate windows do not count: they guard one broker, and this one is replaced.
+func (b *broker) quiet() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	return !b.running && !b.power
 }
 

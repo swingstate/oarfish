@@ -31,3 +31,19 @@ func TestAppPlace(t *testing.T) {
 		t.Fatal("a path was read")
 	}
 }
+
+func TestAppLimits(t *testing.T) {
+	p := NewAppPlace(t.TempDir())
+	if l, f := p.AppLimits(); l != 5 || f != 2 {
+		t.Fatalf("defaults %d %d", l, f)
+	}
+	if err := p.SetAppLimits(50, 10); err != nil {
+		t.Fatal(err)
+	}
+	if l, f := p.AppLimits(); l != 50 || f != 10 {
+		t.Errorf("%d %d", l, f)
+	}
+	if p.SetAppLimits(7, 2) == nil {
+		t.Error("an open value was accepted")
+	}
+}

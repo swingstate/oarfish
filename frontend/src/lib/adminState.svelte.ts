@@ -50,6 +50,11 @@ export function adminIsOpen(): boolean {
   return until > now;
 }
 
+/** Whether the mode was opened for the whole sign-in (ADR 0014 A15): no minutes are shown then. */
+export function adminForSession(): boolean {
+  return until - now > 60 * 60000;
+}
+
 /** Whole minutes left, rounded up, at least 1 while it is open; 0 when it is not. */
 export function adminMinutesLeft(): number {
   return adminIsOpen() ? Math.max(1, Math.ceil((until - now) / 60000)) : 0;

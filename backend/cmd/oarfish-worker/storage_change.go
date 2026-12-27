@@ -241,6 +241,10 @@ func (h storageHost) change(op string, q storageRequest) (refusal string, made *
 		return h.unmountVolume(ctx, q), nil
 	case opStorageArrayRemove:
 		return h.removeArray(ctx, q), nil
+	case opStorageArrayFormat:
+		return h.formatArray(ctx, q)
+	case opStorageArrayCheck, opStorageArrayCheckStop:
+		return h.checkArray(op, q), nil
 	}
 	if q.Stage == stagePrepare {
 		return h.prepareDrives(ctx, op, q), nil
@@ -548,30 +552,125 @@ func (h storageHost) finish(ctx context.Context, op string, q storageRequest) (s
 		}
 		return refusal, nil
 	}
+	made, refusal := h.makeAndMount(ctx, q.Name, q.FS, device)
+	if refusal != refusalNone {
+		return undo(refusal)
+	}
+	made.Array = arrayUUID
+	return refusalNone, made
+}
+
+// makeAndMount makes the file system on a device and mounts it under the name.
+func (h storageHost) makeAndMount(ctx context.Context, name, fsName, device string) (*storageMade, string) {
 	uid, gid, one := h.account()
 	if !one {
 		uid, gid = 0, 0
 	}
-	if !h.command(ctx, makerOf(q.FS), makeArgs(q.FS, q.Name, "/dev/"+device, uid, gid)...) {
-		return undo(refusalStorageFailed)
+	if !h.command(ctx, makerOf(fsName), makeArgs(fsName, name, "/dev/"+device, uid, gid)...) {
+		return nil, refusalStorageFailed
 	}
 	s, ok := h.probe(device)
-	if !ok || !mountable(s) || s.fsType != q.FS {
-		return undo(refusalStorageFailed)
+	if !ok || !mountable(s) || s.fsType != fsName {
+		return nil, refusalStorageFailed
 	}
-	if refusal := h.mount(ctx, q.Name, device, s); refusal != refusalNone {
-		return undo(refusal)
+	if refusal := h.mount(ctx, name, device, s); refusal != refusalNone {
+		return nil, refusal
 	}
 	// The top folder belongs to the ordinary account, so that Files can
 	// write there later. Two of the programs cannot be told so.
-	place := h.path(mountRoot + "/" + q.Name)
-	if q.FS == "btrfs" || q.FS == "xfs" {
-		if err := h.chown(place, uid, gid); err != nil {
-			h.dropUnit(ctx, q.Name)
-			return undo(refusalStorageFailed)
+	if fsName == "btrfs" || fsName == "xfs" {
+		if err := h.chown(h.path(mountRoot+"/"+name), uid, gid); err != nil {
+			h.dropUnit(ctx, name)
+			return nil, refusalStorageFailed
 		}
 	}
-	return refusalNone, &storageMade{Name: q.Name, UUID: s.uuid, Array: arrayUUID}
+	return &storageMade{Name: name, UUID: s.uuid}, refusalNone
+}
+
+// chosenArray finds the array of a request again, as the broker chose it.
+func (h storageHost) chosenArray(q storageRequest) (driveList, array, string) {
+	list := h.look(q.Allowed)
+	if q.Array == nil || len(list.Arrays) != 1 || list.Arrays[0].Name != q.Array.Name || !arrayPattern.MatchString(q.Array.Name) {
+		return list, array{}, refusalDriveUnknown
+	}
+	a := list.Arrays[0]
+	switch {
+	case a.System || slices.ContainsFunc(list.Drives, func(d drive) bool { return d.State == driveSystem || d.Reason == reasonNoRoot }):
+		return list, a, refusalDriveSystem
+	case a.ID != q.Array.ID || a.UUID == "" || a.UUID != q.UUID:
+		return list, a, refusalDriveChanged
+	}
+	return list, a, ""
+}
+
+// formatArray makes a new, empty file system on an array of Oarfish (A3). The
+// array and its members stay; all data on it is gone.
+func (h storageHost) formatArray(ctx context.Context, q storageRequest) (string, *storageMade) {
+	list, a, refusal := h.chosenArray(q)
+	switch {
+	case refusal != "":
+		return refusal, nil
+	case !a.Active:
+		return refusalArray, nil
+	case !q.Erase:
+		return refusalDriveNotEmpty, nil
+	case !validVolumeName(q.Name):
+		return refusalVolumeName, nil
+	case q.FS == "exfat" || !slices.Contains(list.Formats, q.FS):
+		return refusalFilesystem, nil
+	}
+	old := ""
+	if a.Volume != nil && a.Volume.Mount != "" {
+		name, ok := strings.CutPrefix(a.Volume.Mount, mountRoot+"/")
+		if !ok || !a.Volume.Unit {
+			return refusalDriveBusy, nil
+		}
+		old = name
+	}
+	// Every check comes before the first change.
+	if q.Name != old && !h.nameFree(h.newLookup(), q.Name) {
+		return refusalNameTaken, nil
+	}
+	if old != "" && !h.dropUnit(ctx, old) {
+		return refusalVolumeInUse, nil
+	}
+	if !h.command(ctx, wipefsTool, "--all", "--quiet", "/dev/"+a.Name) {
+		return refusalStorageFailed, nil
+	}
+	made, refusal := h.makeAndMount(ctx, q.Name, q.FS, a.Name)
+	if refusal != refusalNone {
+		return refusal, nil
+	}
+	made.Array = a.UUID
+	return refusalNone, made
+}
+
+// checkArray starts or stops the data check of an array (A3): the kernel reads
+// every copy and counts where they differ. Nothing is erased.
+func (h storageHost) checkArray(op string, q storageRequest) string {
+	_, a, refusal := h.chosenArray(q)
+	if refusal != "" {
+		return refusal
+	}
+	control := "/sys/block/" + a.Name + "/md/sync_action"
+	now, word := h.text(control), "check"
+	switch {
+	case op == opStorageArrayCheckStop:
+		if now != "check" {
+			return refusalAlreadyInState
+		}
+		word = "idle"
+	case a.Level != "raid1" || !a.Active || a.Degraded > 0:
+		return refusalArray
+	case now == "check":
+		return refusalAlreadyInState
+	case now != "idle":
+		return refusalDriveBusy // a resync or a recovery runs
+	}
+	if os.WriteFile(h.path(control), []byte(word+"\n"), 0o644) != nil {
+		return refusalStorageFailed
+	}
+	return refusalNone
 }
 
 // makeArgs is the fixed argument list of each program.

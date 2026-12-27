@@ -95,7 +95,9 @@ func page(ctx context.Context, x *sdk.Exchange) ([]sdk.Element, error) {
 	if o.Version != "" {
 		rows = append(rows, sdk.Row{LabelKey: "plg.containers.row.version", Value: o.Version, Mono: true})
 	}
-	if reUnitWord.MatchString(o.Unit) {
+	// Podman of Oarfish has no service that runs all the time: "inactive" is its
+	// normal state and is not shown as a fault (ADR 0019 A16).
+	if reUnitWord.MatchString(o.Unit) && (o.State != "managed" || o.Unit == "failed") {
 		rows = append(rows, sdk.Row{LabelKey: "plg.containers.row.service", ValueKey: "plg.containers.service." + o.Unit})
 	}
 	if o.State == "managed" && (o.Memory == "on" || o.Memory == "off" || o.Memory == "restart") {

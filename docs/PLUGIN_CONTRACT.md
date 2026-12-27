@@ -53,7 +53,7 @@ Table C-1 (machine-checked): extension points.
 ### 2.1 `page`
 
 - **Elements:** all of section 3.
-- **Placement:** no navigation entry (D-C135). The core menu is flat and lists core pages only; a page of a plugin is reached with "Öffnen" in the plugin's row on the page Erweiterungen, which is also the current entry while the page is shown, and the page has a link back to it. The link appears only while the plugin is active (specification 7.1, "Keine Fake-Funktion"). The manifest still carries `group`, an icon and a label key and the core still validates them, but they place nothing; a plugin gets a menu entry only where the specification names it (Apps, G10).
+- **Placement:** no navigation entry (D-C135). The core menu is flat and lists core pages only; a page of a plugin is reached with "Öffnen" in the plugin's row on the page Erweiterungen, which is also the current entry while the page is shown, and the page has a link back to it. The link appears only while the plugin is active (specification 7.1, "Keine Fake-Funktion"). The manifest still carries `group`, an icon and a label key and the core still validates them, but they place nothing; a plugin gets a menu entry only where the specification names it (Apps, G10; Dateien, D-C158, whose page is a listed exception, section 15).
 - **Views:** a page has one start view and may have further views of the same plugin, reached by `link_internal` or as the result of an action. The address is `#/x/<plugin id>/<view>`; the core owns the router.
 - **Heading:** the core renders the one `h1` from the plugin's label key. The plugin cannot set the document title beyond it.
 
@@ -67,10 +67,10 @@ Table C-2 (machine-checked): core pages that accept sections.
 | `storage` | Speicher | 1.0 |
 | `device` | Gerät | 1.0 |
 
-- The pages Dashboard (cards only), Aktivität, Update, Einstellungen (through `settings.section` only), Konto, Anmelden, Einrichten and the page "Erweiterungen" accept no section. Files accepts none until F2 exists; a later revision may add it.
+- The pages Dashboard (cards only), Aktivität, Update, Einstellungen (through `settings.section` only), Konto, Anmelden, Einrichten and the page "Erweiterungen" accept no section. Dateien, the page of the plugin Files, accepts none; a later revision may add it.
 - **Elements:** `text`, `status`, `key_value`, `table`, `meter`, `notice`, `empty`, `group`, `action`, `value_copy`, `link_external`, `link_internal`, `progress`. No `form`, no `output` and no `plan` inside a core page: a workflow belongs on the plugin's own page or in a dialog the core opens for an action.
 - **Frame:** the core renders the section as a card with the heading from the plugin's label key and the line "Erweiterung: <name>". The section never sits above core content.
-- **Page Netzwerk** (D-C132): a section of the page `network` is not drawn on the page itself. It has its own sub-page `#/network/<plugin id>`, reached from the core's card "Fernzugriff" ("Details und Verwaltung"), with the plugin's name as `h1`, the section as a card and the core's controls for the plugin's software beside it. The card "Fernzugriff" belongs to the core. Storage and Gerät show sections on the page as before.
+- **Page Netzwerk** (D-C156): a section of the page `network` is drawn in the core's card "Schnittstellen", in the tab of the plugin's interface below the core's values, or in a tab with the plugin's name while that interface is not there. The core's controls for the plugin's software stand beside it. The line "Erweiterung: <name>" is its heading; it is no card of its own. The core's card "Mesh-VPN" links to the tab (`#/network/<plugin id>`). Storage and Gerät show sections on the page as before.
 
 ### 2.3 `dashboard.card`
 
@@ -265,12 +265,12 @@ A way to reach the device or other networks beyond the local network, for exampl
 - **Conflicts are the core's decision.** The core compares the claims of all active providers and of the foreign holders the host inventory sees. `default_route` and `dns` have one holder each; a second claim is refused (`host_provider_conflict`) with the holder named. Overlapping prefixes are shown as a hint before activation.
 - In the MVP no provider may claim `default_route` (ORB-TS-007, ORB-NET-003).
 - Connect, disconnect, sign-in and sign-out are **actions** of the plugin's own `section` or `page` (section 4), not requests of this contract; the contract carries state only.
-- The core shows all providers in one card "Fernzugriff" on the page Netzwerk, each with its plugin's name, its state as a word, its first IPv4 address and the link to the sub-page of its section (D-C132). Local access without any provider stays complete (ORB-NET-004).
+- The core shows all providers in one card "Fernzugriff" on the page Netzwerk, each with its plugin's name, its state as a word, its first IPv4 address and the link to the tab of its section (D-C132, D-C156). Local access without any provider stays complete (ORB-NET-004).
 - Whether Oarfish itself listens on a provider's interface is not part of this contract (ADR 0015 P10 H6).
 
 ### 11.2 `files.source`, version 1 (definition; the first provider completes it)
 
-A further root for the core page Files that belongs to a plugin (ORB-FIL-005). Needs the capability `files.source`.
+A further root for the page Dateien that belongs to another plugin than Files (ORB-FIL-005); it needs Files to be active as well. Needs the capability `files.source`.
 
 | Request | Answer |
 |---|---|
@@ -356,6 +356,6 @@ Table C-8 (machine-checked): listed exceptions.
 
 | Plugin | View | Reason | Decision |
 |---|---|---|---|
-| (none in version 1.1) | | | |
+| files | manager | Two panes with selection, drag and drop, upload and an editor cannot be said with the elements of C-4. The page is the core page `#/files`; no plugin process runs for it. | D-C158 |
 
 Candidates that their design stops may propose: the deploy assistant of the containers plugin (G10) and the conversation view of Oarfish Assist (G11). Before an exception is proposed, the design stop shows why a new element would not serve better; a new element helps every plugin, an exception helps one.

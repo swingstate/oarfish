@@ -174,6 +174,7 @@ describe('network scenario mode', () => {
       'network-hidden',
       'network-unreadable',
       'device-memory-unknown',
+      'device-board-sensors',
       'network-wifi-signal',
       'network-ethernet-only',
       'network-resolver-stub',

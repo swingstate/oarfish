@@ -766,3 +766,28 @@ G8.3 built the core side of the plugin system: the plugin host in the service, p
 - **Changed rule.** The text above says that a plugin page sits "in Workload" or in the navigation group System and has an entry of its own. Since D-C135 the main menu is flat and has core pages only. A plugin's page keeps its address `#/x/<id>/<view>` but has no entry: it is reached with the link "Öffnen" in the plugin's row on the page Erweiterungen, which is the current entry while the page is shown, and the page has a link back. Apps (G10) is the one planned exception and is not built.
 - **Unchanged.** The manifest still carries `group` and the core still validates it ([`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md) 2.1); it places nothing now. The contract's core page names (`device`, `update`) are API vocabulary and stay; a `link_internal` to them goes to `#/hardware` and `#/settings/update`. No backend, manifest or broker change.
 - **Not verified on a device.** Class C only.
+
+## Amendment A8: diagnostic plugins are not offered (D-C151)
+
+- **Status:** accepted with D-C151.
+- **Changed rule.** `probe` proved the plugin system; since there are product plugins it has no purpose for a person. The plugin host does not list a plugin of the core's list of diagnostic plugins ([`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md) 11.3), answers it as unknown, and refuses to install it. This also takes it out of the first start.
+- **Installed by an earlier version.** The broker's registry says so; then the plugin is shown and works as before, and can be switched off and removed. After the removal it is gone from the page. Data kept at the removal (at most 4 KiB) stays in its folder.
+- **Unchanged.** The manifest, the plugin mode, the broker's table and the worker: no file of the component set changes. The automated tests use `probe` as before. A device check of the extension points now uses a product plugin.
+- **Not verified on a device.** Class C only.
+
+## Amendment A9: the confirmation dialog is short (D-C154)
+
+- **Status:** accepted with D-C154.
+- **Changed rule.** P4 lists what the installation dialog shows. It still shows all of it, in two parts: first one plain sentence per capability, after an update only for the capabilities that are not granted yet; then "Details", closed at first, with everything else and the capability ids. A change of packages, services or the network is always in the first part ([`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md) rule "Never hide").
+- **Where.** A plugin in the state `needs_approval` keeps its parts in their places and runs with the granted capabilities, as open question 05 decided. Before, only the page Apps stayed and the parts of other plugins disappeared. Its page and its sections say that a confirmation is needed and open the dialog there.
+- **Unchanged.** What the core sends to the broker, and the proof of the administration mode.
+- **Not verified on a device.** Class C only.
+
+## Amendment A10: Files as a plugin (D-C158)
+
+- **Status:** accepted with D-C158 when the pull request is merged.
+- **Changed rule.** P4 kept `files.*` away from every plugin. Now the plugin `files` of the core has the capabilities `files.read`, `files.write` and `files.shares`, and `backup` has `files.shares`. The broker's table (P7) is the ceiling: no other plugin can get them. `files.source` stays forbidden until a design stop fills it.
+- **Operations.** Every operation of a file or a share belongs to one of the three capabilities. The broker checks the emergency switch, the state of the plugin, its granted capabilities and the platform after the proof of the person and before anything is started. The proof of ADR 0014 stays: a plugin adds a condition and replaces none.
+- **The member `plugin`** names the plugin a request is made for. For these operations it may be absent and then means `files`, so that a service from before this change, after a step back to it, works while the plugin is active.
+- **A page of the core.** The page is `#/files` and is compiled into the core (contract table C-8). No plugin process runs for it.
+- **Not verified on a device.** Class C only.

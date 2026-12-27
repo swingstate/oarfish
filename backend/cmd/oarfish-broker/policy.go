@@ -50,16 +50,19 @@ func (p corePolicy) Allow(c Caller, op Operation, _ string) (bool, code) {
 		opPluginList, opPluginInstall, opPluginGrant, opPluginRevoke, opPluginActivate, opPluginDeactivate,
 		opPluginRemove, opPluginPurge, opPluginRun, opPluginStop, opPluginStopAll,
 		opTailscaleStatus, opTailscaleUse, opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscalePlan, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge, opTailscaleShieldsDown, opTailscaleShieldsUp, opOperationStatus,
-		opFilesRoots, opFilesList, opFilesView, opFilesRead,
+		opFilesRoots, opFilesList, opFilesView, opFilesRead, opJournalRead, opNetworkWifi,
 		opFilesMkdir, opFilesRename, opFilesMove, opFilesCopy, opFilesDelete, opFilesCount,
 		opFilesTrashList, opFilesRestore, opFilesTrashEmpty, opFilesUpload,
 		opFilesSave, opFilesSymlink, opFilesChmod, opFilesPack, opFilesUnpack,
 		opHostnameSet, opHostnameRevert, opHostnameConfirm,
 		opStorageDrives, opStorageHealth, opStorageMount, opStorageUnmount, opStorageFormat, opStorageArrayCreate, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall,
+		opStorageArrayFormat, opStorageArrayCheck, opStorageArrayCheckStop,
 		opSharesList, opSharesAdd, opSharesRemove, opSharesMount, opSharesUnmount,
 		opAccountLinked, opAccountUsers, opAccountLink, opAccountCreate, opAccountUnlink, opAccountKeys, opAccountKeyAdd, opAccountKeyRemove,
 		opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch,
-		opContainersList, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove:
+		opAppsListAccept, opContainersInspect, opContainersLogs, opContainersRecover, opContainersList, opContainersSizes, opContainersImages, opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget, opContainersRemoveData,
+		opOwnFolders, opOwnPlan, opOwnCreate, opRegistryList, opRegistrySet, opRegistryRemove,
+		opOSState, opOSRefresh, opOSApply, opOSRepair:
 		return true, ""
 	}
 	return false, codeInternal

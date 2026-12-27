@@ -852,3 +852,64 @@ Tested with the worker in a transient unit with the properties of the class, not
 - **The count runs as the owner** of the folder where that is not root.
 - **Record.** The broker writes that an operation was started; how it ended is recorded by the service. If the service stops in the middle, the end is missing.
 - **Accepted as it is:** `files.count` belongs to the class of the changes and takes its one place for the time of the count.
+
+### A3.18 A write reported an error through the installed page (2026-12-25)
+
+Seen on the Ubuntu card with v0.1.0-alpha.32: "Neue Datei" answered an error, and the empty file was there. The service reads the MainPID of a worker's unit to check the peer of its stream (F-6), and the list of the units it may read did not have `oarfish-op-files-write.service`. So the service closed the stream of every operation of the write class. The tests before used the worker without the installed service. The unit is in the list now, and a test compares the list with the units that Files starts. Only the service changes. The write operations through the installed page are still to be tested on both cards with the release that carries this.
+
+## Amendment A4: Files is a plugin, and the page follows the owner's design (D-C158)
+
+**Status:** accepted with D-C158 when the pull request is merged. Where it differs from the text above, this amendment counts.
+
+### A4.1 Off by default
+
+- **F-10 changes.** The page exists while the plugin `files` is active ([ADR 0015](0015-plugin-system.md) A10). It is off after an installation and after an update, also where Files was used before.
+- **Two locks.** The root side refuses each operation of files and shares with the code of the plugin check (`plugin_inactive`, `capability_not_granted`, `plugins_disabled`) and starts no worker. The service refuses its routes with `plugin_inactive` before it asks the root side; only `GET /api/v1/files` answers, with `available: false`. The lock of the root side is the one that counts.
+- **After an update** the shares that were connected stay connected until Files is switched on and off once, or until each is disconnected: disconnecting needs the administration mode, which no update has.
+
+### A4.2 Switching off
+
+In this order, with the proof of the person who switches it off: a running transfer or change is ended as with "Anhalten"; each share is disconnected (a share in use is tried once more after a second); the plugin is switched off. A share that stays connected does not keep the plugin on; the page names it, or says that the state is not known. The list of the shares, their passwords, the trash and its size stay, also when the plugin is removed with its data: they are not data of the plugin.
+
+### A4.3 The page
+
+As described in [`UI.md`](../UI.md), "Files page". It replaces the menu bar and the visible row of function keys of A3.7; the keys stay. Search and filter work on what is loaded and read nothing from the hardware.
+
+Left out of the owner's design, with the reason:
+
+| Design | Here | Reason |
+|---|---|---|
+| Used space, people and access on the card of a share | State of the connection | They belong to a file server of its own |
+| Number of elements per folder in the list | "Ordner"; counted on request in the details | One reading per folder |
+| Number at the trash | None | The trash is readable only in the administration mode |
+| Several files in one download | One file | One download runs at a time (F-5) |
+| Two panes below each other in a narrow window | One pane and a choice | Less scrolling |
+| WebDAV, cloud storage, synchronisation | Not there | Not part of the request |
+
+### A4.4 Changes after the first use (owner request of 2026-12-26)
+
+- The panes have only a narrow gap between them; the button that swapped them is gone. A click into a pane makes it the active one.
+- The details are closed at first. "Freigabe verbinden" looks like the other buttons.
+- `/srv` is called "Apps und Dienste" (before: "Bereitgestellte Daten"): the apps keep their data there while their storage is the system drive.
+- **F-2 changes in what the page shows for a left out entry:** no count. "Versteckte anzeigen" stands below a list that leaves something out, and after it nothing is said about entries that stay blocked. The block list itself is unchanged.
+
+### A4.5 Evidence
+
+Class C: every operation against a plugin that is not installed, not active or without the capability, and against the emergency switch, with no worker started; the routes; switching off during a transfer and with a share in use; the page in jsdom and in headless Chromium at 1440, 1280 and 390 pixels, light and dark. Component catalogue 25. **Not verified on a device:** real shares, a restart after "Trennen", and the write operations through the installed page.
+
+## Amendment A5: what a container uses stays where it is (owner request of 2026-12-26)
+
+**Status:** accepted when the pull request is merged. No operation is new, so the catalogue stays; broker and worker change, so it needs a new component set.
+
+The folders of the apps belong to the user of the engine and Files works with the rights of the owner of a folder. In the administration mode it could therefore delete, rename or move the data of an installed app.
+
+- **Rule.** `files.delete`, `files.rename` and `files.move` are refused with `files_in_use` for an entry that a container of Podman uses, for every folder above it, and for what is in it. The whole selection is refused, no worker starts. A stopped container counts as well.
+- **The person's own content stays theirs.** In a folder the app list calls `content` (music, films, audiobooks) and in a folder a person chose for an own container, the entries can still be deleted, renamed and moved; only the folder itself is held. The app's own folder with its password file and the copy before an update is held with all it contains.
+- **Where it is decided.** In the broker, from `apps/folders.json` in its state folder. The worker of the containers writes that file from the mounts the engine reports: after each deploy, update and removal, and with a list when the containers are others than those recorded. A list with the same containers asks the engine nothing more.
+- **When it is not known.** During a change, after a power cut in one, and with a file that cannot be read, everything below `oarfish-apps` counts as used. Without the file, as after the update that brings this, a change first has the containers listed once. Without a managed Podman nothing is held.
+- **The page** gets `used` with the entries of a listing, from the broker and never from the worker of Files. It offers none of the three functions for them and names the apps that use the entry; above three it says "mehreren Apps", and "einer App" when it is not known which. The keys give the same sentence. The refusal of the broker is the one that counts.
+- **The way to delete the data of an app** is the page Apps ([ADR 0019](0019-containers-plugin.md) A20). The folder of an app that was removed without its data can be deleted in Files.
+
+Not covered: containers of Docker, whose class writes no file; more than 64 containers; and the functions that change content without taking the folder away (editing, uploading, unpacking and rights), which stay possible in the administration mode.
+
+**Evidence.** Class C: the three operations against used, open, removed and similarly named folders, with no worker started; a missing, broken and marked record; the record through a list and a removal; the page in jsdom and headless Chromium. **Not verified on a device.**

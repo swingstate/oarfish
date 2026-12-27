@@ -108,7 +108,9 @@ describe('design tokens (ORB-NFR-011, WCAG 2.2 AA)', () => {
     expect(light.get('--font-mono')).toMatch(/^ui-monospace/);
     const html = read(join(src, '..', 'index.html'));
     for (const file of [...sourceFiles(src), join(src, '..', 'index.html')]) {
-      const text = file.endsWith('index.html') ? html : read(file);
+      let text = file.endsWith('index.html') ? html : read(file);
+      // The one exception: the about page links to the project's repository. Nothing is loaded from it.
+      if (file.endsWith('About.svelte')) text = text.replace("'https://github.com/swingstate/oarfish'", "''");
       expect(text, file).not.toMatch(/@import|@font-face|url\(|https?:\/\/|<link|\.woff/);
     }
   });

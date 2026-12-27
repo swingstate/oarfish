@@ -94,7 +94,7 @@ func TestSameHardwareUnderUbuntu(t *testing.T) {
 	pios := detect(t, platformtest.Fixture(t, "pi-zero-2w-raspios"), linuxARM64)
 	ubuntu := detect(t, platformtest.Fixture(t, "pi-zero-2w-ubuntu"), linuxARM64)
 
-	if !reflect.DeepEqual(pios.Hardware, ubuntu.Hardware) || pios.SoCFamily != ubuntu.SoCFamily || pios.Profile != ubuntu.Profile {
+	if !reflect.DeepEqual(pios.Hardware, ubuntu.Hardware) || pios.SoCFamily != ubuntu.SoCFamily || !reflect.DeepEqual(pios.Profile, ubuntu.Profile) {
 		t.Errorf("hardware result differs:\n%+v\n%+v", pios.Hardware, ubuntu.Hardware)
 	}
 	if ubuntu.OS.Adapter != "ubuntu" || ubuntu.OS.AdapterStatus != "not-yet-qualified" || ubuntu.OS.ID != "ubuntu" {
@@ -102,6 +102,23 @@ func TestSameHardwareUnderUbuntu(t *testing.T) {
 	}
 	if ubuntu.Support.Tier != TierCompatible || !slices.Contains(ubuntu.Support.Limitations, LimitOSNotQualified) {
 		t.Errorf("support = %+v", ubuntu.Support)
+	}
+}
+
+// HW0, D-C168: the Raspberry Pi 5 with Ubuntu 26.04 is Compatible without a
+// limitation, not Verified.
+// The board exists in several memory sizes, so the profile names none.
+func TestPi5WithUbuntuIsCompatible(t *testing.T) {
+	r := detect(t, platformtest.Fixture(t, "pi5-ubuntu"), linuxARM64)
+	if r.SoCFamily != "BCM2712" || r.Profile.ID != "raspberry-pi-5" || r.Profile.MatchedBy != profiles.MatchedByCompatible {
+		t.Errorf("soc = %q, profile = %+v", r.SoCFamily, r.Profile)
+	}
+	s := r.Support
+	if s.Tier != TierCompatible || s.Reason != ReasonProfileNotVerified || len(s.Limitations) != 0 {
+		t.Errorf("support = %+v", s)
+	}
+	if r.OS.VersionID != "26.04" || r.InstalledMemoryBytes != 0 {
+		t.Errorf("os = %+v, installed = %d", r.OS, r.InstalledMemoryBytes)
 	}
 }
 

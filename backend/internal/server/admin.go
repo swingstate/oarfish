@@ -21,7 +21,8 @@ const AdminSchemaVersion = 1
 
 // AdminMode is what the routes need of the mode.
 type AdminMode interface {
-	Open(ctx context.Context, s *auth.Session, password, cid string) (time.Time, error)
+	Open(ctx context.Context, s *auth.Session, password string, minutes int, cid string) (time.Time, error)
+	Choosable(ctx context.Context) bool
 	Close(ctx context.Context, s *auth.Session, cid string) bool
 	Grant(s *auth.Session) (string, bool)
 	Remaining(s *auth.Session) (time.Duration, bool)
@@ -109,7 +110,7 @@ func (a *adminAPI) open(w http.ResponseWriter, r *http.Request, s *auth.Session)
 		a.accountError(w, r, audit.AdminFailed, audit.TargetAdmin, s.Username, &auth.RateLimitedError{RetryAfter: wait})
 		return
 	}
-	_, err := a.cfg.admin.Open(r.Context(), s, password, correlationID(r))
+	_, err := a.cfg.admin.Open(r.Context(), s, password, a.cfg.auth.Profile().AdminLasts(), correlationID(r))
 	password = ""
 	if err != nil {
 		a.openError(w, r, s, err)

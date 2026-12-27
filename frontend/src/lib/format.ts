@@ -48,6 +48,14 @@ export function formatDateTime(iso: string | null | undefined): string | null {
   return Number.isNaN(t) ? null : dateTime.format(new Date(t));
 }
 
+const day = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' });
+
+/** The day alone, for example "07.11.26", for a narrow column. */
+export function formatDay(iso: string | null | undefined): string | null {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isNaN(t) ? null : day.format(new Date(t));
+}
+
 /** Local time of an ISO timestamp, or null when it is not one. */
 export function formatClock(iso: string): string | null {
   const t = Date.parse(iso);

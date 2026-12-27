@@ -274,6 +274,24 @@ func TestEngineRemoveCases(t *testing.T) {
 	}
 }
 
+func TestEngineRemoveDrifted(t *testing.T) {
+	drifted := preflightID("package", "podman", "drifted")
+	f := newEngineFake(t)
+	f.write("var/lib/dpkg/status", "Package: passt\nStatus: install ok installed\nVersion: 2025.01\n\n")
+	f.removeSim, f.removeStatus = "Remv passt [2025.01]\n", cleanStatus
+	if refusal, failed := f.h.engineRemove(context.Background(), drifted); refusal != refusalNone || failed {
+		t.Fatalf("left over: %q %v", refusal, failed)
+	}
+	if joined := strings.Join(f.calls, "\n"); !strings.Contains(joined, "--no-autoremove remove passt") {
+		t.Errorf("calls:\n%s", joined)
+	}
+	f = newEngineFake(t)
+	f.write("var/lib/dpkg/status", cleanStatus)
+	if refusal, failed := f.h.engineRemove(context.Background(), drifted); refusal != refusalNone || failed || len(f.calls) != 0 {
+		t.Errorf("nothing left: %q %v %v", refusal, failed, f.calls)
+	}
+}
+
 func TestEngineRequest(t *testing.T) {
 	dir := t.TempDir()
 	writeReq := func(body string) request {

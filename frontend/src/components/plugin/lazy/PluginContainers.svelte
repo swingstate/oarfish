@@ -1,30 +1,54 @@
 <script lang="ts">
   import { onDestroy, type Snippet, untrack } from 'svelte';
+  import ActionRow from '../../ActionRow.svelte';
   import Badge from '../../Badge.svelte';
   import Card from '../../Card.svelte';
+  import Icon from '../../Icon.svelte';
   import Notice from '../../Notice.svelte';
+  import AdminField from '../../AdminField.svelte';
   import Dialog from '../../Dialog.svelte';
+  import AddApp from './AddApp.svelte';
+  import AppMark from './AppMark.svelte';
   import AppPlace from './AppPlace.svelte';
+  import ImagesCard from './ImagesCard.svelte';
+  import AppLimits from './AppLimits.svelte';
+  import AppDetails from './AppDetails.svelte';
+  import AppsUsage from './AppsUsage.svelte';
+  import OwnContainer from './OwnContainer.svelte';
+  import RegistryCard from './RegistryCard.svelte';
+  import { readSystemDrive } from '../../../lib/systemDrive.svelte';
+  import { checkAppList, type AppListResult } from '../../../lib/appList';
+  import { adminIsOpen } from '../../../lib/adminState.svelte';
+  import { appName as called, appTemplate, appTemplates, knownTemplate, placeText, type TemplateId } from '../../../lib/appTemplates';
   import { withAdmin } from '../../../lib/admin.svelte';
+  import { formatDateTime } from '../../../lib/format';
   import { fmt, has, t } from '../../../lib/i18n';
+  import { createOwn, type OwnPlan } from '../../../lib/ownContainer';
   import {
     chooseAppPlace,
     deployApp,
     fetchContainers,
     fetchPackageOperation,
+    knownContainers,
     removeApp,
     pluginErrorKey,
     sendContainerStep,
+    setAppLimits,
+    updateApp,
     useDocker,
+    type AppLimits as Limits,
+    type AppWork,
     type Container,
     type ContainerList,
     type ContainerStep,
     type PluginEntry,
+    type UpdateStep,
   } from '../../../lib/plugins.svelte';
 
   // The page Apps: the core's own list of the engines' containers, and behind
   // the second tab the plugin's view with the engine (ADR 0019 C5). The list is
-  // read when the page is opened and after a step, never in the background.
+  // read when the page is opened and after a step, never in the background. Until
+  // it is read, the page shows its cards with the list of the last visit.
   interface Props {
     plugin: PluginEntry;
     /** Counts changes of the engine's software; each one reads the list again. */
@@ -34,19 +58,38 @@
   }
   let { plugin, generation = 0, settings, pollMs = 1500 }: Props = $props();
   let tab = $state<'apps' | 'settings'>('apps');
+  let detailed = $state<{ engine: string; row: Container } | null>(null);
   let only = $state('');
   let filter = $state('');
 
-  let list = $state<ContainerList | null>(null);
+  let list = $state<ContainerList | null>(untrack(() => knownContainers(plugin.id)));
   let asked = $state<{ engine: string; row: Container; step: ContainerStep } | null>(null);
   // The confirmation to use a Docker that was there before: the id of what was seen.
   let using = $state<string | null>(null);
   let busy = $state(false);
   let error = $state<string | null>(null);
-  // The dialog of a new app (its port), the running setup and the app to remove.
-  let adding = $state<number | null>(null);
+  // The work that failed. Unlike an error of a step it stays, also when the page
+  // is left, until it is closed.
+  let failure = $state<{ operation: string; step: AppWork['step']; code: string; text: string } | null>(null);
+  // The operation this page has followed to its end.
+  let followed = '';
+  let loadError = $state<string | null>(null);
+  // The wizard of a new app, the running setup and the app to remove.
+  let adding = $state<'app' | 'own' | null>(null);
   let phase = $state<string | null>(null);
   let removing = $state<Container | null>(null);
+  // Deleting the data cannot be undone: it is off each time the dialog opens.
+  let removeData = $state(false);
+  let auth = $state<ReturnType<typeof AdminField>>();
+  // The app to update.
+  let updating = $state<Container | null>(null);
+  // The step on the version before the last update that waits for a yes.
+  let reverting = $state<{ row: Container; step: 'update_back' | 'update_forget'; size: string | null } | null>(null);
+  // The search for a newer image of an own container found none.
+  let current = $state(false);
+  // What runs is the work on an own container.
+  let ownRun: 'create' | 'update' | null = null;
+  let work: AppWork['step'] = 'deploy';
   // The choice of the place for app data is open again.
   let changing = $state(false);
   let alive = true;
@@ -56,23 +99,103 @@
     clearTimeout(timer);
   });
 
+  // Only where the place for app data is named.
+  $effect(() => {
+    if (tab === 'settings' || adding) void readSystemDrive();
+  });
+
+  // The search for a newer app list, on the settings tab.
+  let searching = $state(false);
+  let searched = $state<AppListResult | null>(null);
+  // The check on opening runs once for this page.
+  let looked = false;
+  const searchedKeys = { current: 'appsListCurrent', missing: 'appsListMissing', refused: 'appsListRefused', later: 'appsListLater', unavailable: 'appsListUnavailable' } as const;
+  async function search(): Promise<void> {
+    searching = true;
+    searched = null;
+    const r = await checkAppList();
+    if (!alive) return;
+    searching = false;
+    searched = r;
+    if (r === 'current') void load();
+  }
+
+  const listText = $derived.by(() => {
+    const at = formatDateTime(list?.list_checked_at);
+    const text = searched ? t[searchedKeys[searched]] : t.appsListHint;
+    return at ? `${text} ${fmt('appsListChecked', { time: at })}` : text;
+  });
+
   const engineName = (engine: string): string => (engine === 'docker' ? 'Docker' : 'Podman');
-  const errorText = (code: string, engine = 'podman'): string => (has('hostErr.' + code) ? fmt('hostErr.' + code, { object: engineName(engine) }) : t[pluginErrorKey(code)]);
+  // A code with no sentence of its own is named, so that it can be reported.
+  const general = (code: string): string => (pluginErrorKey(code) === 'plgErrUnknown' ? `${t.plgErrUnknown} (${code})` : t[pluginErrorKey(code)]);
+  const errorText = (code: string, engine = 'podman'): string => (has('hostErr.' + code) ? fmt('hostErr.' + code, { object: engineName(engine) }) : general(code));
   const stateText = (state: string): string => (state === 'running' ? t.cntRunning : state === 'exited' || state === 'stopped' || state === 'created' ? t.cntStopped : t.cntOther);
   const stepKeys = { start: 'cntStart', stop: 'cntStop', restart: 'cntRestart' } as const;
   const confirmKeys = { start: 'cntConfirmStart', stop: 'cntConfirmStop', restart: 'cntConfirmRestart' } as const;
 
   const stepsFor = (state: string): ContainerStep[] => (state === 'running' ? ['stop', 'restart'] : ['start']);
 
-  async function load(): Promise<void> {
+  // The engine does one thing at a time: a step waits for the list that is read.
+  let reading: Promise<void> = Promise.resolve();
+  function load(): Promise<void> {
+    reading = readList();
+    return reading;
+  }
+  async function change<T>(send: () => Promise<T>, refused: (x: T) => boolean): Promise<T | null> {
+    await reading;
+    return withAdmin(send, refused);
+  }
+
+  async function readList(): Promise<void> {
     const r = await fetchContainers(plugin.id);
     if (!alive) return;
-    if (r.ok) {
-      list = r.value;
-      return;
+    list = r.ok ? r.value : null;
+    // Once a day, with the update notice on, Oarfish looks by itself.
+    if (r.ok && r.value.list_check_due && !looked) {
+      looked = true;
+      void search();
     }
-    list = null;
-    error = errorText(r.code);
+    // Apart from the error of a step: the next load that works takes it away.
+    loadError = r.ok ? null : fmt('appsLoadError', { reason: errorText(r.code) });
+    if (r.ok && r.value.work) pickUp(r.value.work);
+  }
+
+  // A work that was started before this page was opened, here or in another tab.
+  function pickUp(w: AppWork): void {
+    if (phase !== null || busy || w.operation === followed || w.operation === closedWork()) return;
+    const known = knownTemplate(w.app);
+    subject = known ? appTemplate(known).name : (w.own ?? t.appsApp);
+    work = w.step;
+    ownRun = w.step === 'create' ? 'create' : w.own && w.step === 'update' ? 'update' : null;
+    if (w.result) {
+      followed = w.operation;
+      failed(w.operation, w.result);
+    } else {
+      phase = t.appsPhaseChecking;
+      schedule(w.operation);
+    }
+  }
+
+  function failed(operation: string, code: string): void {
+    failure = { operation, step: work, code, text: ownRun === 'create' ? (code === 'app_setup_failed' ? t.ownEnded : ownError(code)) : deployError(code) };
+  }
+
+  const closedKey = 'oarfish.appWorkClosed';
+  function closedWork(): string | null {
+    try {
+      return localStorage.getItem(closedKey);
+    } catch {
+      return null;
+    }
+  }
+  function closeFailure(): void {
+    try {
+      if (failure) localStorage.setItem(closedKey, failure.operation);
+    } catch {
+      // Not kept: it is shown again on the next visit.
+    }
+    failure = null;
   }
 
   $effect(() => {
@@ -81,51 +204,56 @@
   });
 
   const engines = $derived(list?.engines ?? []);
+  // The first reading takes a moment; the cards do not wait for it.
+  const waiting = $derived(list === null && loadError === null);
+  const framed = $derived(waiting || engines.length > 0);
   const rows = $derived(engines.flatMap((e) => e.rows.map((row) => ({ engine: e.engine, row }))));
   const running = $derived(rows.filter((r) => r.row.state === 'running').length);
   const stopped = $derived(rows.filter((r) => stateText(r.row.state) === t.cntStopped).length);
   const shown = $derived(
-    rows.filter((r) => (only === '' || r.engine === only) && `${r.row.name} ${r.row.image}`.toLowerCase().includes(filter.trim().toLowerCase())),
+    rows.filter((r) => (only === '' || r.engine === only) && `${called(r.row)} ${r.row.name} ${r.row.image}`.toLowerCase().includes(filter.trim().toLowerCase())),
   );
 
-  // The templates the broker accepts, with whether the app keeps data.
-  const templates = {
-    excalidraw: { name: 'Excalidraw', text: 'appsExcalidraw', data: false },
-    syncthing: { name: 'Syncthing', text: 'appsSyncthing', data: true },
-    'uptime-kuma': { name: 'Uptime Kuma', text: 'appsUptimeKuma', data: true },
-  } as const;
-  type TemplateId = keyof typeof templates;
-  const known = (id: string | undefined): TemplateId | null => (id && Object.hasOwn(templates, id) ? (id as TemplateId) : null);
-  let chosen = $state<TemplateId>('excalidraw');
+  // The app that is being set up, for the sentence of an error.
+  let subject = $state('');
   const canAdd = $derived(engines.some((e) => e.engine === 'podman' && e.usable && !e.code));
-  const missing = $derived((Object.keys(templates) as TemplateId[]).filter((id) => !rows.some((r) => r.row.template === id)));
-  const choosePlace = $derived(!!list?.deploy && canAdd && (list.place === null || changing));
+  const missing = $derived((Object.keys(appTemplates) as TemplateId[]).filter((id) => !rows.some((r) => r.row.template === id)));
+  const mayAdd = $derived(canAdd && ((!!list?.deploy && missing.length > 0) || !!list?.create));
+  const choosePlace = $derived((!!list?.deploy || !!list?.create) && canAdd && (list.place === null || changing));
   // The first port of the accepted ones that no listed app uses.
   const freePort = $derived(Array.from({ length: 20 }, (_, i) => 8080 + i).find((p) => !rows.some((r) => r.row.port === p)) ?? 8080);
-  const portValid = $derived(adding !== null && Number.isInteger(adding) && adding >= 8080 && adding <= 8099);
-  // The app speaks plain HTTP on its own port of this hardware.
-  function appAddress(port: number): string {
-    const u = new URL('/', location.href);
-    u.protocol = 'http:';
+  // The app speaks plain HTTP on its own port of this hardware; where its page
+  // needs HTTPS, the service answers that port with it on the home network.
+  function appAddress(port: number, template?: string): string {
+    // Pi-hole has no page at its root.
+    const u = new URL(template === 'pihole' ? '/admin/' : '/', location.href);
+    const known = knownTemplate(template);
+    u.protocol = known && appTemplate(known).https && location.protocol === 'https:' ? 'https:' : 'http:';
     u.port = String(port);
     return u.href;
   }
-  const phaseKeys: Record<string, 'appsPhaseChecking' | 'appsPhaseDownloading' | 'appsPhaseStarting'> = {
+  const phaseKeys: Record<string, 'appsPhaseChecking' | 'appsPhaseDownloading' | 'appsPhaseCopying' | 'appsPhaseStarting' | 'appsPhaseRemoving'> = {
     checking: 'appsPhaseChecking',
     downloading: 'appsPhaseDownloading',
+    copying: 'appsPhaseCopying',
     starting: 'appsPhaseStarting',
+    removing: 'appsPhaseRemoving',
   };
 
   function deployError(code: string): string {
     if (code === 'host_port_in_use') return t.appsPortInUse;
     if (code === 'already_in_state') return t.appsExists;
-    return has('hostErr.' + code) ? fmt('hostErr.' + code, { object: templates[chosen].name }) : t[pluginErrorKey(code)];
+    return has('hostErr.' + code) ? fmt('hostErr.' + code, { object: subject }) : general(code);
   }
+
+  // A sentence for the wizard of an own container and the sign-ins.
+  const ownError = (code: string): string =>
+    code === 'already_in_state' ? t.ownExists : code === 'image_name_invalid' ? t.ownImageWrong : code === 'invalid_request' ? t.ownRefused : code === 'host_port_in_use' ? t.appsPortInUse : has('hostErr.' + code) ? fmt('hostErr.' + code, { object: t.appsImageHeading }) : general(code);
 
   async function savePlace(place: string): Promise<void> {
     busy = true;
     error = null;
-    const r = await withAdmin(
+    const r = await change(
       () => chooseAppPlace(plugin.id, place),
       (x) => !x.ok && x.code === 'admin_required',
     );
@@ -136,13 +264,27 @@
     await load();
   }
 
-  async function add(): Promise<void> {
-    if (adding === null || !portValid) return;
-    const port = adding;
+  async function saveLimits(limits: Limits): Promise<void> {
     busy = true;
     error = null;
-    const r = await withAdmin(
-      () => deployApp(plugin.id, chosen, port),
+    const r = await change(
+      () => setAppLimits(plugin.id, limits),
+      (x) => !x.ok && x.code === 'admin_required',
+    );
+    busy = false;
+    if (r === null || !alive) return;
+    if (!r.ok) error = errorText(r.code);
+    await load();
+  }
+
+  async function add(template: TemplateId, port: number, account?: { email?: string; password: string }): Promise<void> {
+    subject = appTemplate(template).name;
+    work = 'deploy';
+    ownRun = null;
+    busy = true;
+    error = null;
+    const r = await change(
+      () => deployApp(plugin.id, template, port, account),
       (x) => !x.ok && x.code === 'admin_required',
     );
     busy = false;
@@ -152,8 +294,56 @@
       error = deployError(r.code);
       return;
     }
+    follow(r.value);
+  }
+
+  async function update(row: Container, step: UpdateStep): Promise<void> {
+    subject = called(row);
+    work = step;
+    busy = true;
+    error = null;
+    current = false;
+    const r = await change(
+      () => updateApp(plugin.id, row.id, step),
+      (x) => !x.ok && x.code === 'admin_required',
+    );
+    busy = false;
+    updating = null;
+    reverting = null;
+    ownRun = row.own && step === 'update' ? 'update' : null;
+    if (r === null || !alive) return;
+    if (!r.ok) {
+      error = deployError(r.code);
+      return;
+    }
+    follow(r.value);
+  }
+
+  async function create(plan: OwnPlan, name: string): Promise<void> {
+    subject = name;
+    work = 'create';
+    ownRun = 'create';
+    busy = true;
+    error = null;
+    const r = await change(
+      () => createOwn(plan.id),
+      (x) => !x.ok && x.code === 'admin_required',
+    );
+    busy = false;
+    if (r === null || !alive) return;
+    adding = null;
+    if (!r.ok) {
+      error = ownError(r.code);
+      return;
+    }
+    follow(r.value);
+  }
+
+  // A work was accepted: what failed before is over.
+  function follow(operation: string): void {
+    failure = null;
     phase = t.appsPhaseChecking;
-    schedule(r.value);
+    schedule(operation);
   }
 
   function schedule(operation: string): void {
@@ -167,23 +357,33 @@
     if (!r.ok) {
       // The service or the broker may be gone for a moment; the setup runs on.
       if (['network', 'unavailable', 'rate_limited'].includes(r.code)) return schedule(operation);
-      error = deployError(r.code);
+      failed(operation, r.code);
     } else if (!r.value.done) {
       phase = t[phaseKeys[r.value.phase ?? ''] ?? 'appsPhaseChecking'];
       return schedule(operation);
+    } else if (r.value.result === 'already_in_state' && ownRun === 'update') {
+      current = true;
     } else if (r.value.result !== 'success') {
-      error = deployError(r.value.result ?? 'internal');
+      failed(operation, r.value.result ?? 'internal');
     }
-    phase = null;
+    followed = operation;
+    // The list first: an app that was added is there when the progress goes.
     await load();
+    phase = null;
   }
 
   async function remove(): Promise<void> {
     if (!removing) return;
     const row = removing;
+    // With its data the removal takes longer: it runs beside the page, as an update does.
+    if (removeData) {
+      removing = null;
+      await update(row, 'remove_data');
+      return;
+    }
     busy = true;
     error = null;
-    const r = await withAdmin(
+    const r = await change(
       () => removeApp(plugin.id, row.id),
       (x) => !x.ok && x.code === 'admin_required',
     );
@@ -199,7 +399,7 @@
     const { engine, row, step } = asked;
     busy = true;
     error = null;
-    const r = await withAdmin(
+    const r = await change(
       () => sendContainerStep(plugin.id, engine, row.id, step),
       (x) => !x.ok && x.code === 'admin_required',
     );
@@ -215,7 +415,7 @@
     const preflight = using;
     busy = true;
     error = null;
-    const r = await withAdmin(
+    const r = await change(
       () => useDocker(plugin.id, preflight),
       (x) => !x.ok && x.code === 'admin_required',
     );
@@ -227,43 +427,54 @@
   }
 </script>
 
-{#if engines.length > 0}
-  <div class="tiles">
-    {#each [{ id: 'total', title: t.appsTotal, value: rows.length }, { id: 'running', title: t.appsRunning, value: running }, { id: 'stopped', title: t.appsStopped, value: stopped }] as tile (tile.id)}
-      <Card id="apps-{tile.id}" title={tile.title} tile>
-        <p class="tile-value">{tile.value}</p>
-      </Card>
-    {/each}
-  </div>
+{#if failure}
+  <Notice tone="critical" role="alert" data-testid="apps-failure">
+    <div class="failure">
+      <div>
+        <p class="name">{fmt(failure.step === 'deploy' || failure.step === 'create' ? 'appsFailedAdd' : failure.step === 'update' ? 'appsFailedUpdate' : 'appsFailedStep', { name: subject })}</p>
+        <p>{failure.text}</p>
+        {#if failure.code === 'app_folder_unusable'}<p><a href="#/storage">{t.appsPlaceLook}</a></p>{/if}
+        {#if framed && ['image_rate_limited', 'image_auth_required', 'image_login_failed'].includes(failure.code)}<button type="button" onclick={() => (tab = 'settings')} data-testid="apps-failure-signin">{t.appsSignInLook}</button>{/if}
+      </div>
+      <button type="button" class="close" aria-label={t.setDismiss} title={t.setDismiss} onclick={closeFailure} data-testid="apps-failure-close"><Icon name="close" /></button>
+    </div>
+  </Notice>
+{/if}
+{#if framed}
   <div class="bar">
-    <div class="tabs">
+    <div class="areas">
       <button type="button" aria-pressed={tab === 'apps'} onclick={() => (tab = 'apps')}>{t.appsTotal}</button>
       <button type="button" aria-pressed={tab === 'settings'} onclick={() => (tab = 'settings')} data-testid="apps-settings">{t.appsSettings}</button>
     </div>
     {#if tab === 'apps'}
       <div class="tools">
         {#if engines.length > 1}
-          <div class="tabs">
+          <div class="areas">
             {#each ['', ...engines.map((e) => e.engine)] as name (name)}
               <button type="button" aria-pressed={only === name} onclick={() => (only = name)}>{name === '' ? t.appsAll : engineName(name)}</button>
             {/each}
           </div>
         {/if}
         <input type="search" bind:value={filter} placeholder={t.appsFilter} aria-label={t.appsFilter} />
-        {#if list?.deploy && canAdd && list.place !== null && missing.length > 0}
-          <button type="button" class="primary" disabled={busy || phase !== null} onclick={() => ((chosen = missing[0]), (adding = freePort))} data-testid="apps-add">{t.appsAdd}</button>
+        {#if mayAdd && list?.place !== null}
+          <button type="button" class="primary" disabled={busy || phase !== null} onclick={() => (adding = list?.deploy ? 'app' : 'own')} data-testid="apps-add">{t.appsAdd}</button>
         {/if}
       </div>
     {/if}
   </div>
+  {#if tab === 'apps'}
+    <div class="tiles">
+      {#each [{ id: 'total', title: t.appsTotal, value: rows.length }, { id: 'running', title: t.appsRunning, value: running }, { id: 'stopped', title: t.appsStopped, value: stopped }] as tile (tile.id)}
+        <Card id="apps-{tile.id}" title={tile.title} tile>
+          <p class="tile-value">{waiting ? '–' : tile.value}</p>
+        </Card>
+      {/each}
+    </div>
+  {:else}
+    <AppsUsage {plugin} rows={engines.filter((e) => e.engine === 'podman').flatMap((e) => e.rows)} docker={engines.some((e) => e.engine === 'docker' && e.rows.length > 0)} onopen={(row) => (detailed = { engine: 'podman', row })} />
+  {/if}
   {#if choosePlace && list}
     <AppPlace place={list.place ?? null} {busy} onchoose={(p) => void savePlace(p)} oncancel={changing ? () => (changing = false) : undefined} />
-  {/if}
-  {#if tab === 'settings' && list?.deploy && typeof list.place === 'string' && !changing}
-    <p class="note">
-      <span>{t.appsPlace}: {list.place === '' ? t.appsPlaceSystem : list.place}</span>
-      <button type="button" disabled={busy} onclick={() => (changing = true)} data-testid="apps-place-change">{t.appsPlaceChange}</button>
-    </p>
   {/if}
   {#if tab === 'apps'}
     <Card id="apps-list" title={t.appsTotal} plain>
@@ -274,7 +485,7 @@
           <p class="secondary">{t.pkgTakesTime}</p>
         </div>
       {/if}
-      {#if list?.deploy === false && canAdd}
+      {#if list?.deploy === false && canAdd && plugin.state !== 'needs_approval'}
         <p class="secondary">{t.appsAllow} <a href="#/plugins">{t.plgBackToList}</a></p>
       {/if}
       {#each engines as e (e.engine)}
@@ -289,29 +500,35 @@
           <Notice tone="warning"><p>{errorText(e.code, e.engine)}</p></Notice>
         {/if}
       {/each}
-      {#if shown.length === 0}
-        <p class="secondary">{rows.length === 0 ? t.cntNone : t.appsNoMatch}</p>
+      {#if shown.length === 0 && phase !== null && rows.length === 0}
+        <!-- The progress above says what comes. -->
+      {:else if shown.length === 0}
+        <p class="secondary" role={waiting ? 'status' : undefined}>{waiting ? t.appsReading : rows.length === 0 ? t.cntNone : t.appsNoMatch}</p>
       {:else}
         <ul>
           {#each shown as { engine, row } (engine + row.id)}
             <li data-testid="cnt-row">
-              <span class="avatar" aria-hidden="true">{(row.name || row.id).slice(0, 1).toUpperCase()}</span>
-              <span class="what">
-                <span class="name">{row.name || row.id.slice(0, 12)}</span>
-                <span class="secondary image">{row.image}</span>
-              </span>
-              <Badge tone="information">{engineName(engine)}</Badge>
+              <button type="button" class="app" title={t.appsDetails} onclick={() => (detailed = { engine, row })} data-testid="apps-details">
+                <AppMark template={row.template} name={called(row)} />
+                <span class="name">{called(row)}</span>
+              </button>
+              <!-- Only with two engines is it of interest which one runs an app. -->
+              {#if engines.length > 1}<span class="engine" data-engine={engine}>{engineName(engine)}</span>{/if}
+              {#if row.own}<Badge tone="warning">{t.ownMark}</Badge>{/if}
               <Badge tone={row.state === 'running' ? 'success' : 'warning'}>{stateText(row.state)}</Badge>
               {#if row.port && row.state === 'running'}
-                <a href={appAddress(row.port)} target="_blank" rel="noopener noreferrer" data-testid="apps-open">{t.appsOpen}</a>
+                <a class="open-button" href={appAddress(row.port, row.template)} target="_blank" rel="noopener noreferrer" data-testid="apps-open">{t.appsOpen}</a>
               {/if}
               {#if list?.control}
                 <span class="buttons">
                   {#each stepsFor(row.state) as step (step)}
                     <button type="button" disabled={busy} onclick={() => (asked = { engine, row, step })} data-testid="cnt-{step}">{t[stepKeys[step]]}</button>
                   {/each}
-                  {#if row.template && list?.deploy}
-                    <button type="button" disabled={busy} onclick={() => (removing = row)} data-testid="apps-remove">{t.appsRemove}</button>
+                  {#if (row.template && list?.deploy) || (row.own && list?.create)}
+                    {#if row.update || row.own}
+                      <button type="button" disabled={busy || phase !== null} onclick={() => (updating = row)} data-testid="apps-update">{t.appsUpdate}</button>
+                    {/if}
+                    <button type="button" disabled={busy} onclick={() => ((removeData = false), (removing = row))} data-testid="apps-remove">{t.appsRemove}</button>
                   {/if}
                 </span>
               {/if}
@@ -325,50 +542,161 @@
     </Card>
   {/if}
 {/if}
-<!-- Always in the same place, so that a running installation keeps its state. -->
-<div class="settings" hidden={engines.length > 0 && tab !== 'settings'}>
-  {@render settings?.()}
+<!-- The engine stays mounted, so that a running installation keeps its state. -->
+<div class="settings" hidden={framed && tab !== 'settings'}>
+  {#if engines.length > 0 && tab === 'settings' && list?.deploy && list.limits}
+    <AppLimits
+      limits={list.limits}
+      place={typeof list.place === 'string' ? placeText(list.place) : null}
+      {busy}
+      onsave={(l) => void saveLimits(l)}
+      onplace={() => (changing = true)}
+    />
+  {/if}
+  {#if list?.deploy || (list?.registries && tab === 'settings')}
+    {@const signIns = list.registries && tab === 'settings'}
+    <Card id="apps-updates" title={signIns ? t.appsUpdatesSignIns : t.appsUpdates}>
+      <div>
+        {#if list.deploy}
+          <ActionRow title={t.appsList} text={listText}>
+            <button type="button" disabled={searching} onclick={() => void search()} data-testid="apps-check">{t.appsListCheck}</button>
+          </ActionRow>
+        {/if}
+        {#if signIns}<RegistryCard errorText={ownError} />{/if}
+      </div>
+    </Card>
+  {/if}
+  {#if settings}
+    <Card id="apps-engine" title={t.appsEngine}>
+      {@render settings()}
+    </Card>
+  {/if}
+  {#if tab === 'settings' && canAdd}
+    <ImagesCard
+      {plugin}
+      rows={engines.filter((e) => e.engine === 'podman').flatMap((e) => e.rows)}
+      errorText={ownError}
+      onupdate={phase === null && !busy && list?.control ? (row) => (updating = row) : undefined}
+    />
+  {/if}
 </div>
+{#if current}
+  <Notice tone="information" role="status"><p>{fmt('ownCurrent', { name: subject })}</p></Notice>
+{/if}
+{#if loadError}
+  <Notice tone="critical" role="alert"><p>{loadError}</p></Notice>
+{/if}
 {#if error}
-  <Notice tone="critical" role="alert"><p>{error}</p></Notice>
+  <Notice tone="critical" role="alert">
+    <div class="failure">
+      <p>{error}</p>
+      <button type="button" class="close" aria-label={t.setDismiss} title={t.setDismiss} onclick={() => (error = null)} data-testid="apps-error-close"><Icon name="close" /></button>
+    </div>
+  </Notice>
+{/if}
+
+{#if updating}
+  <Dialog id="apps-update-{plugin.id}" title={t.appsUpdate} {busy} onclose={() => (updating = null)}>
+    <p>{fmt(updating.own ? 'ownUpdateText' : 'appsUpdateText', { name: called(updating) })}</p>
+    <AdminField bind:this={auth} />
+    <div class="buttons">
+      <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && updating && void update(updating, 'update')} data-testid="apps-update-confirm">{t.appsUpdate}</button>
+      <button type="button" disabled={busy} onclick={() => (updating = null)}>{t.plgCancel}</button>
+    </div>
+  </Dialog>
+{/if}
+
+{#if reverting}
+  {@const back = reverting.step === 'update_back'}
+  <Dialog id="apps-previous-{plugin.id}" title={back ? t.appsGoBack : t.appsForget} {busy} onclose={() => (reverting = null)}>
+    <p>{fmt(back ? (reverting.row.own ? 'ownBackText' : 'appsBackText') : 'appsForgetText', { name: called(reverting.row) })}</p>
+    {#if !back && reverting.size}<p>{fmt('appsForgetFrees', { size: reverting.size })}</p>{/if}
+    <AdminField bind:this={auth} />
+    <div class="buttons">
+      <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && reverting && void update(reverting.row, reverting.step)} data-testid="apps-previous-confirm">{back ? t.appsBackConfirm : t.appsForgetConfirm}</button>
+      <button type="button" disabled={busy} onclick={() => (reverting = null)}>{t.plgCancel}</button>
+    </div>
+  </Dialog>
 {/if}
 
 {#if using !== null}
   <Dialog id="cnt-use-{plugin.id}" title={t.cntUseButton} {busy} onclose={() => (using = null)}>
     <p>{t.cntUseText}</p>
-    <p class="secondary">{t.plgDialogAdmin}</p>
+    <AdminField bind:this={auth} />
     <div class="buttons">
-      <button type="button" class="primary" disabled={busy} onclick={() => void confirmUse()} data-testid="cnt-use-confirm">{t.cntUseConfirm}</button>
+      <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && void confirmUse()} data-testid="cnt-use-confirm">{t.cntUseConfirm}</button>
       <button type="button" disabled={busy} onclick={() => (using = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>
 {/if}
 
-{#if adding !== null}
-  <Dialog id="apps-add-{plugin.id}" title={t.appsAdd} {busy} onclose={() => (adding = null)}>
-    <fieldset>
-      <legend class="secondary">{t.appsTotal}</legend>
-      {#each missing as id (id)}
-        <label><input type="radio" bind:group={chosen} value={id} data-testid="apps-template-{id}" /> <strong>{templates[id].name}</strong>: {t[templates[id].text]}</label>
-      {/each}
-    </fieldset>
-    <label>{t.appsPort} <input type="number" min="8080" max="8099" bind:value={adding} data-testid="apps-port" /></label>
-    <p class="secondary">{t.appsOpenNetwork}</p>
-    <p class="secondary">{t.plgDialogAdmin}</p>
-    <div class="buttons">
-      <button type="button" class="primary" disabled={busy || !portValid} onclick={() => void add()} data-testid="apps-add-confirm">{t.appsAddConfirm}</button>
-      <button type="button" disabled={busy} onclick={() => (adding = null)}>{t.plgCancel}</button>
-    </div>
-  </Dialog>
+{#if adding === 'app'}
+  <AddApp
+    id="apps-add-{plugin.id}"
+    choices={missing}
+    port={freePort}
+    place={list?.place ?? ''}
+    {busy}
+    address={appAddress}
+    verified={list?.verified}
+    onadd={(template, port, account) => void add(template, port, account)}
+    onown={list?.create ? () => (adding = 'own') : undefined}
+    onclose={() => (adding = null)}
+  />
+{:else if adding === 'own'}
+  <OwnContainer
+    id="apps-own-{plugin.id}"
+    port={freePort}
+    place={list?.place ?? ''}
+    {busy}
+    address={appAddress}
+    errorText={ownError}
+    oncreate={(plan, name) => void create(plan, name)}
+    onback={list?.deploy ? () => (adding = 'app') : undefined}
+    onclose={() => (adding = null)}
+  />
+{/if}
+
+{#if detailed}
+  <!-- The row of the newest list: the one clicked may be of the last visit. -->
+  {@const open = detailed}
+  {@const row = rows.find((r) => r.engine === open.engine && r.row.id === open.row.id)?.row ?? open.row}
+  <AppDetails
+    id="apps-details-{plugin.id}"
+    plugin={plugin.id}
+    engine={open.engine}
+    {row}
+    verified={list?.verified}
+    address={appAddress}
+    onprevious={phase === null && !busy && (row.own ? list?.create : list?.deploy) && list?.control
+      ? (step, size) => {
+          // Read before the dialog that holds the row closes.
+          reverting = { row, step, size };
+          detailed = null;
+        }
+      : undefined}
+    onclose={() => (detailed = null)}
+  />
 {/if}
 
 {#if removing}
-  <Dialog id="apps-remove-{plugin.id}" title={t.appsRemove} {busy} onclose={() => (removing = null)}>
-    {@const id = known(removing.template)}
-    <p>{fmt(id && templates[id].data ? 'appsConfirmRemoveKept' : 'appsConfirmRemove', { name: id ? templates[id].name : removing.name })}</p>
-    <p class="secondary">{t.plgDialogAdmin}</p>
+  {@const id = knownTemplate(removing.template)}
+  {@const data = removing.own || (!!id && appTemplate(id).data)}
+  <Dialog id="apps-remove-{plugin.id}" title={fmt('appsRemoveTitle', { name: called(removing) })} {busy} onclose={() => (removing = null)}>
+    <p>{t.appsRemoveText}</p>
+    {#if data}
+      <label class="choice">
+        <input type="checkbox" bind:checked={removeData} disabled={busy} data-testid="apps-remove-data" />
+        <span>{t.appsRemoveData}</span>
+      </label>
+      <p class="secondary" data-testid="apps-remove-note">{removeData ? t.appsRemoveGone : removing.own ? t.appsRemoveKeptOwn : t.appsRemoveKept}</p>
+      {#if removeData && removing.own}<p class="secondary">{t.appsRemoveGiven}</p>{/if}
+    {:else}
+      <p class="secondary">{t.appsRemoveNoData}</p>
+    {/if}
+    <AdminField bind:this={auth} />
     <div class="buttons">
-      <button type="button" class="primary" disabled={busy} onclick={() => void remove()} data-testid="apps-remove-confirm">{t.appsRemove}</button>
+      <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && void remove()} data-testid="apps-remove-confirm">{data && removeData ? t.appsRemoveWithData : t.appsRemove}</button>
       <button type="button" disabled={busy} onclick={() => (removing = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>
@@ -376,10 +704,10 @@
 
 {#if asked}
   <Dialog id="cnt-confirm-{plugin.id}" title={t[stepKeys[asked.step]]} {busy} onclose={() => (asked = null)}>
-    <p>{fmt(confirmKeys[asked.step], { name: asked.row.name || asked.row.id.slice(0, 12) })}</p>
-    <p class="secondary">{t.plgDialogAdmin}</p>
+    <p>{fmt(confirmKeys[asked.step], { name: called(asked.row) })}</p>
+    <AdminField bind:this={auth} />
     <div class="buttons">
-      <button type="button" class="primary" disabled={busy} onclick={() => void run()} data-testid="cnt-confirm">{t[stepKeys[asked.step]]}</button>
+      <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && void run()} data-testid="cnt-confirm">{t[stepKeys[asked.step]]}</button>
       <button type="button" disabled={busy} onclick={() => (asked = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>
@@ -413,7 +741,13 @@
 
   .bar,
   .tools,
-  .tabs,
+  .choice {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: var(--weight-medium);
+  }
+
   .buttons {
     display: flex;
     flex-wrap: wrap;
@@ -425,15 +759,16 @@
     justify-content: space-between;
   }
 
-  .tabs button[aria-pressed='true'] {
-    font-weight: var(--weight-semibold);
-    border-color: currentColor;
-  }
-
   .settings {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    gap: var(--grid-gap);
+  }
+
+  /* Every card starts the same way: its title, then the first line without a rule above it. */
+  .settings :global(.action-row:first-child) {
+    padding-top: 0;
+    border-top: 0;
   }
 
   .settings[hidden] {
@@ -459,37 +794,57 @@
     border-top: 1px solid var(--color-border);
   }
 
-  .avatar {
-    display: inline-grid;
-    place-items: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    border-radius: var(--radius-sm);
-    background: var(--color-information-bg);
-    color: var(--color-information-fg);
-    font-weight: var(--weight-bold);
+  .engine {
+    padding: 0 var(--space-2);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    border-radius: var(--radius-full);
+    color: var(--color-accent-subtle-fg);
+    background: var(--color-accent-subtle-bg);
   }
 
-  .what {
-    display: grid;
+  .engine[data-engine='docker'] {
+    color: var(--color-information-fg);
+    background: var(--color-information-bg);
+  }
+
+  /* The app itself opens its details; it looks like a line, not like a button. */
+  .app {
+    display: flex;
     flex: 1 1 12rem;
+    align-items: center;
+    gap: var(--space-3);
     min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    text-align: start;
+  }
+
+  .app:hover .name {
+    text-decoration: underline;
   }
 
   .name {
+    overflow-wrap: anywhere;
     font-weight: var(--weight-semibold);
   }
 
-  .image {
-    overflow-wrap: anywhere;
+  .failure {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
   }
 
-  fieldset {
-    display: grid;
-    gap: var(--space-2);
+  .close {
+    flex: none;
+    padding: var(--space-1);
     border: 0;
-    margin: 0;
-    padding: 0;
+    background: none;
+    box-shadow: none;
+    color: inherit;
   }
 
   .secondary {

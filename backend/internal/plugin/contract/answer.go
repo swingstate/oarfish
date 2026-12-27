@@ -65,6 +65,19 @@ type KVRow struct {
 	Mono     bool   `json:"mono,omitempty"`
 }
 
+// MarshalJSON keeps an empty value: a row needs "value" or "value_key", so
+// leaving it out would make an accepted answer one that is refused.
+func (r KVRow) MarshalJSON() ([]byte, error) {
+	type row KVRow
+	if r.ValueKey != "" {
+		return json.Marshal(row(r))
+	}
+	return json.Marshal(struct {
+		row
+		Value string `json:"value"`
+	}{row(r), r.Value})
+}
+
 // TableRow is one row of a table: its cells (as many as the columns), an
 // optional link_internal and up to 3 actions.
 type TableRow struct {
@@ -78,6 +91,17 @@ type Cell struct {
 	Data   string `json:"data,omitempty"`
 	Key    string `json:"key,omitempty"`
 	Status *Elem  `json:"status,omitempty"`
+}
+
+// MarshalJSON keeps empty data, for the same reason as a KVRow.
+func (c Cell) MarshalJSON() ([]byte, error) {
+	type cell Cell
+	if c.Key != "" || c.Status != nil {
+		return json.Marshal(cell(c))
+	}
+	return json.Marshal(struct {
+		Data string `json:"data"`
+	}{c.Data})
 }
 
 // FormField is one field of a form. Value is the shown start value; a secret

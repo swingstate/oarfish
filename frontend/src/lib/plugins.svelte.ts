@@ -5,7 +5,7 @@
 // up in that plugin's own locale texts, never in the core's. Nothing here
 // throws, and nothing here runs a timer: a view is asked for only while a
 // page shows it.
-import { fmt } from './i18n';
+import { fmt, has, msg } from './i18n';
 import { lang } from './lang.svelte';
 import { handleUnauthorized, postJSON, type SendResult } from './session';
 
@@ -152,7 +152,7 @@ function isView(v: unknown): v is ViewAnswer {
   return isObj(v) && v.schema_version === 1 && typeof v.read_at === 'string' && typeof v.stale === 'boolean' && Array.isArray(v.elements) && v.elements.every((e) => isObj(e) && typeof e.type === 'string');
 }
 
-async function getJSON(url: string, fetchFn: typeof fetch, timeoutMs: number): Promise<{ ok: true; body: unknown } | { ok: false; code: string; retryAfter: number | null }> {
+export async function getJSON(url: string, fetchFn: typeof fetch, timeoutMs: number): Promise<{ ok: true; body: unknown } | { ok: false; code: string; retryAfter: number | null }> {
   try {
     const res = await fetchFn(url, { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(timeoutMs) });
     if (await handleUnauthorized(res)) return { ok: false, code: 'unauthenticated', retryAfter: null };
@@ -200,17 +200,19 @@ export async function loadPlugins(fresh = false, fetchFn: typeof fetch = fetch):
 /** Forgets the list (logout). */
 export function forgetPlugins(): void {
   overview = null;
+  lastContainers.clear();
 }
 
 /**
- * The plugins whose parts are shown, by id: the active ones, and the failed
- * ones, whose parts show the error state with a link to the page
+ * The plugins whose parts are shown, by id: the active ones, those that wait
+ * for the approval of new capabilities and run with the granted ones, and the
+ * failed ones, whose parts show the error state with a link to the page
  * "Erweiterungen" (contract 6). None while the emergency switch is set: the
  * core starts no plugin then and shows no part of one (INSTALL.md).
  */
 function shownPlugins(): PluginEntry[] {
   if (overview?.system === 'disabled') return [];
-  return (overview?.plugins ?? []).filter((p) => p.state === 'active' || p.state === 'failed').toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return (overview?.plugins ?? []).filter((p) => p.state === 'active' || p.state === 'needs_approval' || p.state === 'failed').toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /**
@@ -222,6 +224,12 @@ export function appsPage(): { plugin: PluginEntry; c: Contribution } | undefined
   const plugin = overview?.plugins.find((p) => p.id === 'containers' && (p.state === 'active' || p.state === 'needs_approval'));
   const c = plugin?.contributions.find((x) => x.point === 'page' && x.view !== undefined);
   return plugin && c ? { plugin, c } : undefined;
+}
+
+/** The page "Sicherung", while the plugin Backup is switched on. */
+export function backupPage(): { plugin: PluginEntry; c: Contribution } | undefined {
+  const found = contributions('page', (c) => c.view !== undefined).find(({ plugin }) => plugin.id === 'backup');
+  return found?.plugin.state === 'active' ? found : undefined;
 }
 
 /** The contributions of one point of the shown plugins, with their plugin, in plugin id order. */
@@ -239,6 +247,12 @@ export function ptext(p: PluginEntry, key: string | undefined, params?: Record<s
   const texts = p.texts?.[lang()] ?? p.texts?.de ?? {};
   const s = Object.hasOwn(texts, key) ? texts[key] : '';
   return s.replace(/\{(\w+)\}/g, (whole, name: string) => (params && Object.hasOwn(params, name) ? params[name] : whole));
+}
+
+/** Who made the plugin, in the core's words; '' when not known. */
+export function publisherText(d: PluginDetail | undefined): string {
+  if (!d?.publisher) return '';
+  return has('plgPublisher.' + d.publisher) ? msg('plgPublisher.' + d.publisher) : d.publisher;
 }
 
 /** The plugin's name in the chosen language, or its id. */
@@ -306,10 +320,20 @@ export async function sendAction(body: ActionBody, fetchFn: typeof fetch = fetch
 
 export type ManageOp = 'install' | 'approve' | 'activate' | 'deactivate' | 'remove' | 'remove_keep' | 'retry';
 
-export async function managePlugin(id: string, op: ManageOp, fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
-  const r = await postJSON('/api/v1/plugins/manage', { id, op }, fetchFn, 30000);
+/** What is left after Files was switched off: the shares that something still uses. */
+export interface ManageResult {
+  code: string;
+  shares?: { known: boolean; connected: string[] };
+}
+
+export async function managePlugin(id: string, op: ManageOp, fetchFn: typeof fetch = fetch): Promise<Fetched<ManageResult>> {
+  // Switching Files off disconnects its shares first, and a silent server takes its time.
+  const r = await postJSON('/api/v1/plugins/manage', { id, op }, fetchFn, id === 'files' ? 190000 : 30000);
   if (!r.ok) return r;
-  return isObj(r.body) && typeof r.body.code === 'string' ? { ok: true, value: r.body.code } : { ok: false, code: 'shape', retryAfter: null };
+  if (!isObj(r.body) || typeof r.body.code !== 'string') return { ok: false, code: 'shape', retryAfter: null };
+  const s = r.body.shares;
+  const shares = isObj(s) && typeof s.known === 'boolean' && Array.isArray(s.connected) ? { known: s.known, connected: s.connected.filter((x): x is string => typeof x === 'string') } : undefined;
+  return { ok: true, value: { code: r.body.code, shares } };
 }
 
 /** What the host holds of a plugin's software (ADR 0015 P10 H3). */
@@ -415,7 +439,34 @@ export interface Container {
   state: string;
   /** Set for an app Oarfish set up. */
   template?: string;
+  /** The name of an own container (ADR 0023 D). */
+  own?: string;
   port?: number;
+  /** What a running container uses. */
+  memory_kib?: number;
+  cpu_percent?: number;
+  /** The app list has another version of this app. */
+  update?: boolean;
+  /** It runs the version the app list has. */
+  current?: boolean;
+  /** The version before the last update is kept. */
+  previous?: boolean;
+  /** The second container of an app; its use counts to the app. */
+  part_id?: string;
+}
+
+/** The room a container of Podman takes: its image, and the folder of its data. */
+export interface ContainerSize {
+  id: string;
+  app_kib: number;
+  data_kib?: number;
+  /** Where the app keeps its data. */
+  folder?: string;
+  /** The image alone, and the version it says it has. */
+  image_kib?: number;
+  version?: string;
+  /** The kept version before the last update. */
+  previous_kib?: number;
 }
 
 export interface EngineContainers {
@@ -429,15 +480,54 @@ export interface EngineContainers {
   code?: string;
 }
 
+export interface AppLimits {
+  log_mb: number;
+  min_free_gb: number;
+}
+
+/** The last work on an app: while it runs, and after it failed. */
+export interface AppWork {
+  operation: string;
+  step: 'deploy' | 'create' | 'update' | 'update_back' | 'update_forget' | 'remove_data';
+  /** An app of the list, or the name of an own container. */
+  app?: string;
+  own?: string;
+  /** Why it failed; not set while it runs. */
+  result?: string;
+}
+
+/** This hardware and system in words, and the day each app was tested on them (ADR 0023 C). */
+export interface VerifiedApps {
+  hardware: string;
+  system: string;
+  apps: Record<string, string>;
+}
+
 export interface ContainerList {
+  work?: AppWork;
+  verified?: VerifiedApps;
+  /** Limits of apps added from now on. */
+  limits?: AppLimits;
   /** Apps may be added and removed. */
   deploy?: boolean;
+  /** Own containers may be created, and sign-ins at registries kept. */
+  create?: boolean;
+  registries?: boolean;
   /** Where the data of new apps goes, "" the system card; null: not chosen. */
   place?: string | null;
   engines: EngineContainers[];
   /** The person may start and stop what is listed. */
   control: boolean;
+  /** When the app list was last checked, and whether to check now (ADR 0023 A3). */
+  list_checked_at?: string;
+  list_check_due?: boolean;
 }
+
+// The lists as last read, so that the page Apps shows its cards at once while it
+// reads them again. In memory only; the logout forgets them.
+const lastContainers = new Map<string, ContainerList>();
+
+export const knownContainers = (id: string): ContainerList | null => lastContainers.get(id) ?? null;
 
 export type ContainerStep = 'start' | 'stop' | 'restart';
 
@@ -445,8 +535,45 @@ export async function fetchContainers(id: string, fetchFn: typeof fetch = fetch)
   const r = await getJSON('/api/v1/plugins/containers?id=' + encodeURIComponent(id), fetchFn, 60000);
   if (!r.ok) return r;
   const b = r.body;
-  return isObj(b) && Array.isArray(b.engines) && b.engines.every((e) => isObj(e) && typeof e.engine === 'string' && Array.isArray(e.rows)) && typeof b.control === 'boolean'
-    ? { ok: true, value: b as unknown as ContainerList }
+  if (!isObj(b) || !Array.isArray(b.engines) || !b.engines.every((e) => isObj(e) && typeof e.engine === 'string' && Array.isArray(e.rows)) || typeof b.control !== 'boolean') return { ok: false, code: 'shape', retryAfter: null };
+  const value = b as unknown as ContainerList;
+  lastContainers.set(id, value);
+  return { ok: true, value };
+}
+
+/** One image Podman keeps (ADR 0019 A19). */
+export interface ContainerImage {
+  id: string;
+  name?: string;
+  version?: string;
+  size_kib: number;
+  /** The containers made from it. */
+  used?: string[];
+  /** The version before an app's last update. */
+  kept?: boolean;
+}
+
+export async function fetchContainerImages(id: string, fetchFn: typeof fetch = fetch): Promise<Fetched<ContainerImage[]>> {
+  const r = await getJSON('/api/v1/plugins/containers?id=' + encodeURIComponent(id) + '&view=images', fetchFn, 60000);
+  if (!r.ok) return r;
+  const b = r.body;
+  return isObj(b) && Array.isArray(b.images) && b.images.every((i) => isObj(i) && typeof i.id === 'string' && typeof i.size_kib === 'number' && (i.used === undefined || Array.isArray(i.used)))
+    ? { ok: true, value: b.images as unknown as ContainerImage[] }
+    : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** Deletes an image nothing uses. */
+export function removeContainerImage(id: string, image: string, fetchFn: typeof fetch = fetch): Promise<Fetched<true>> {
+  return postContainers({ id, engine: 'podman', step: 'image_remove', image }, fetchFn);
+}
+
+/** Adds up the room the containers of Podman take; it can take some seconds. */
+export async function fetchContainerSizes(id: string, fetchFn: typeof fetch = fetch): Promise<Fetched<ContainerSize[]>> {
+  const r = await getJSON('/api/v1/plugins/containers?id=' + encodeURIComponent(id) + '&view=sizes', fetchFn, 60000);
+  if (!r.ok) return r;
+  const b = r.body;
+  return isObj(b) && Array.isArray(b.sizes) && b.sizes.every((s) => isObj(s) && typeof s.id === 'string' && typeof s.app_kib === 'number' && (s.data_kib === undefined || typeof s.data_kib === 'number') && (s.previous_kib === undefined || typeof s.previous_kib === 'number') && (s.image_kib === undefined || typeof s.image_kib === 'number') && (s.version === undefined || typeof s.version === 'string') && (s.folder === undefined || typeof s.folder === 'string'))
+    ? { ok: true, value: b.sizes as unknown as ContainerSize[] }
     : { ok: false, code: 'shape', retryAfter: null };
 }
 
@@ -470,11 +597,73 @@ export function chooseAppPlace(id: string, place: string, fetchFn: typeof fetch 
   return postContainers({ id, engine: 'podman', step: 'place', place }, fetchFn);
 }
 
+/** Sets the limits of apps added from now on; it needs the administration mode. */
+export function setAppLimits(id: string, limits: AppLimits, fetchFn: typeof fetch = fetch): Promise<Fetched<true>> {
+  return postContainers({ id, engine: 'podman', step: 'limits', ...limits }, fetchFn);
+}
+
 /** Adds an app from a template; the value names the operation that runs. */
-export async function deployApp(id: string, template: string, port: number, fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
-  const r = await postJSON('/api/v1/plugins/containers', { id, engine: 'podman', step: 'deploy', template, port }, fetchFn, 60000);
+export async function deployApp(
+  id: string,
+  template: string,
+  port: number,
+  account?: { email?: string; password: string },
+  fetchFn: typeof fetch = fetch,
+): Promise<Fetched<string>> {
+  const r = await postJSON('/api/v1/plugins/containers', { id, engine: 'podman', step: 'deploy', template, port, ...account }, fetchFn, 60000);
   if (!r.ok) return r;
   return isObj(r.body) && typeof r.body.operation === 'string' ? { ok: true, value: r.body.operation } : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** An update, the way back to the version before it, deleting that version, and removing an app with its data. */
+export type UpdateStep = 'update' | 'update_back' | 'update_forget' | 'remove_data';
+
+/** Updates an app to the version of the app list, or takes a step on the version before; answers the operation to follow. */
+export async function updateApp(id: string, container: string, step: UpdateStep = 'update', fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
+  const r = await postJSON('/api/v1/plugins/containers', { id, engine: 'podman', step, container }, fetchFn, 60000);
+  if (!r.ok) return r;
+  return isObj(r.body) && typeof r.body.operation === 'string' ? { ok: true, value: r.body.operation } : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** What one container is set up with (ADR 0019 A21). Texts are the engine's. */
+export interface ContainerDetails {
+  health?: string;
+  restart?: string;
+  restarts?: number;
+  exit_code?: number;
+  started?: string;
+  network?: string;
+  networks?: string[];
+  ports?: { port: number; proto: string; host?: number }[];
+  mounts?: { kind: string; path: string; write: boolean }[];
+  memory_limit_kib?: number;
+  memory_kib?: number;
+  cpu_percent?: number;
+}
+
+/** The end of what a container wrote, masked by the root side. */
+export interface ContainerLog {
+  lines: string[];
+  cut?: boolean;
+  masked?: boolean;
+}
+
+/** Reads the settings of a container; it needs the administration mode. */
+export async function fetchContainerDetails(id: string, engine: string, container: string, fetchFn: typeof fetch = fetch): Promise<Fetched<ContainerDetails>> {
+  const r = await postJSON('/api/v1/plugins/containers', { id, engine, container, step: 'details' }, fetchFn, 60000);
+  if (!r.ok) return r;
+  const d = isObj(r.body) ? r.body.details : null;
+  return isObj(d) && [d.ports, d.mounts, d.networks].every((a) => a === undefined || Array.isArray(a))
+    ? { ok: true, value: d as unknown as ContainerDetails }
+    : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** Reads the last lines of a container; it needs the administration mode. */
+export async function fetchContainerLog(id: string, engine: string, container: string, lines: 100 | 500, fetchFn: typeof fetch = fetch): Promise<Fetched<ContainerLog>> {
+  const r = await postJSON('/api/v1/plugins/containers', { id, engine, container, step: 'logs', lines }, fetchFn, 60000);
+  if (!r.ok) return r;
+  const l = isObj(r.body) ? r.body.log : null;
+  return isObj(l) && Array.isArray(l.lines) && l.lines.every((x) => typeof x === 'string') ? { ok: true, value: l as unknown as ContainerLog } : { ok: false, code: 'shape', retryAfter: null };
 }
 
 /** Confirms the use of a Docker that was there before Oarfish. */
@@ -580,7 +769,7 @@ export function fieldProblem(f: FormFieldWire, v: string): { key: string; params
 }
 
 /** The core text of an error code of the plugin routes. */
-export function pluginErrorKey(code: string): 'plgErrAdmin' | 'plgErrUnavailable' | 'plgErrNetwork' | 'plgErrBusy' | 'plgErrRate' | 'plgErrUnknown' {
+export function pluginErrorKey(code: string): 'plgErrAdmin' | 'plgErrInactive' | 'plgErrUnavailable' | 'plgErrNetwork' | 'plgErrBusy' | 'plgErrRate' | 'plgErrUnknown' {
   switch (code) {
     case 'admin_required':
       return 'plgErrAdmin';
@@ -588,6 +777,8 @@ export function pluginErrorKey(code: string): 'plgErrAdmin' | 'plgErrUnavailable
     case 'unavailable':
     case 'plugins_disabled':
       return 'plgErrUnavailable';
+    case 'plugin_inactive':
+      return 'plgErrInactive';
     case 'network':
       return 'plgErrNetwork';
     case 'plugins_busy':

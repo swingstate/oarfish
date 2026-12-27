@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sensorName } from '../lib/sensors';
   import { onMount } from 'svelte';
   import AlertList from '../components/AlertList.svelte';
   import Card from '../components/Card.svelte';
@@ -9,7 +10,9 @@
   import MetricValue from '../components/MetricValue.svelte';
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
+  import { loadRenderer } from '../components/plugin/Lazy.svelte';
   import PluginParts from '../components/plugin/PluginParts.svelte';
+  import { contributions } from '../lib/plugins.svelte';
   import Sparkline from '../components/Sparkline.svelte';
   import * as f from '../lib/format';
   import { fetchConnectivity, remoteAddress, remoteStateKey, remoteTone, type RemoteProvider } from '../lib/connectivity';
@@ -201,7 +204,6 @@
   const systemDisk = (list: Storage[]) => list.find((d) => d.mount_point === '/') ?? list[0];
   // The temperature tile shows the processor sensor in big, else the first one.
   const mainSensor = (list: Temperature[]) => list.find((x) => x.cpu) ?? list[0];
-  const sensorName = (x: Temperature) => (x.cpu ? t.tempSoc : x.name);
 
   // The network tile: the interface that carries the default route, else the first one with a link.
   const activeInterface = (s: Snapshot) => {
@@ -223,6 +225,11 @@
   // A mesh VPN plugin shows in the network tile, not as a card of its own. Plugin cards wait for the answer, so
   // that such a card never flashes up first.
   const meshIds = $derived((mesh ?? []).map((p) => p.id));
+  // The containers plugin's card is the core's own, like its page Apps.
+  const apps = $derived.by(() => {
+    const found = contributions('page', (c) => c.view !== undefined).find(({ plugin }) => plugin.id === 'containers');
+    return found?.c.view ? { plugin: found.plugin, view: found.c.view } : null;
+  });
   const alertsTitle = $derived(alerts.length > 0 ? `${t.alertsHeading} (${alerts.length})` : t.alertsHeading);
 </script>
 
@@ -249,10 +256,14 @@
       </Notice>
     {/if}
 
-    <div class="stack dashboard" data-stale={stale} data-testid="dashboard">
-      <Card id="alerts" title={alertsTitle} wide {stale}>
-        <AlertList {alerts} stale={!live} />
-      </Card>
+    <div class="stack dashboard" class:quiet={alerts.length === 0} data-stale={stale} data-testid="dashboard">
+      <!-- Without an alert there is no box (owner's wish). It stays in the page for a screen reader, so that the
+           live region exists before the first alert and announces it. -->
+      <div class="alerts-box" class:visually-hidden={alerts.length === 0} data-testid="alerts-box">
+        <Card id="alerts" title={alertsTitle} {stale}>
+          <AlertList {alerts} stale={!live} />
+        </Card>
+      </div>
 
       <div class="grid-box">
       <div class="tiles">
@@ -452,6 +463,10 @@
       <div class="pair">
         <!-- Cards of plugins (containers and apps, mesh VPN) come first, on the left, as in the mockup. The core
              draws nothing for them and works without them (contract 2.2). -->
+        {#if apps}
+          <!-- Nothing shows while the renderer loads, so the row does not jump twice. -->
+          {#await loadRenderer() then m}<m.AppsCard plugin={apps.plugin} view={apps.view} />{:catch}<!-- no card -->{/await}
+        {/if}
         {#if mesh !== undefined}<PluginParts point="dashboard.card" exclude={meshIds} />{/if}
         <Card id="device" title={t.deviceTitle} icon="device" {stale}>
           <KeyValueList items={deviceItems(s, device)} lined />
@@ -497,6 +512,11 @@
       flex: 1;
       min-height: 0;
       grid-template-rows: auto auto minmax(0, 1fr);
+    }
+
+    /* The hidden alerts box takes no row. */
+    .dashboard.quiet {
+      grid-template-rows: auto minmax(0, 1fr);
     }
 
     .dashboard :global(#alerts) {
@@ -558,20 +578,34 @@
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 
-    /* Without a plugin card the hardware card stands alone: its rows run in two columns, so it stays low. */
-    .pair:not(:has(> :global(:nth-child(2)))) :global(.kv) {
+    /* Cards of plugins and apps stand to the left of the hardware card and are as high as it; a card alone takes
+       the whole row. No selector counts the cards: they arrive after the first paint, and Safari kept the styles
+       of the lone card then (:has with :nth-child), so the apps card stood above the hardware card. */
+    .pair {
+      display: flex;
+      align-items: stretch;
+      /* As high as the tallest card, not as high as the room below the tiles. */
+      height: auto;
+    }
+
+    .pair > :global(.card) {
+      flex: 1.6 1 0;
+    }
+
+    .pair > :global([aria-labelledby='device-heading']) {
+      flex: 1 1 0;
+    }
+  }
+
+  /* A wide hardware card (no other card beside it) runs its rows in two columns, so it stays low. */
+  .pair > :global([aria-labelledby='device-heading']) {
+    container-type: inline-size;
+  }
+
+  @container (min-width: 44rem) {
+    .pair :global([aria-labelledby='device-heading'] .kv) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       column-gap: var(--space-6);
-    }
-
-    /* Cards of plugins stand beside the hardware card, not below it, and are as high as it. */
-    .pair:has(> :global(:nth-child(2))) {
-      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-      align-items: stretch;
-    }
-
-    .pair:has(> :global(:nth-child(3))) {
-      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.05fr) minmax(0, 0.8fr);
     }
   }
 

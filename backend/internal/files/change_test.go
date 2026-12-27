@@ -125,3 +125,51 @@ func TestChangeOneAtATimeAndCancel(t *testing.T) {
 		t.Fatalf("%+v", st)
 	}
 }
+
+// Switching the plugin Files off ends a change as cancelled, and with it a
+// download that waits for its ticket and one that is being read.
+func TestStopAll(t *testing.T) {
+	_, s := newBroker(t, func(q filestest.Call, c *filestest.Conn) {
+		kinds := map[brokerclient.FilesOp]string{brokerclient.FilesView: "text", brokerclient.FilesRead: "binary"}
+		if k := kinds[q.Op]; k != "" {
+			_ = c.JSON('H', map[string]any{"size": 5, "kind": k})
+		} else {
+			_ = c.JSON('H', nil)
+		}
+		c.Closed()
+	})
+	c, ref := s.BeginChange(ctx, "o", brokerclient.FilesCopy, files.ChangeRequest{Root: "home", Path: "u", Names: []string{"a"}, DestRoot: "srv"}, grant, cid)
+	if ref != nil {
+		t.Fatalf("%+v", ref)
+	}
+	q := files.Request{Root: "home", Path: "a"}
+	ticket, ref := s.Prepare(ctx, "o", q, "00000000000000a1")
+	if ref != nil {
+		t.Fatalf("%+v", ref)
+	}
+	view, ref := s.View(ctx, q, "00000000000000a2")
+	if ref != nil {
+		t.Fatalf("%+v", ref)
+	}
+	started := time.Now()
+	s.StopAll(ctx)
+	if st := waitEnded(t, c); st.Code != "files_cancelled" {
+		t.Errorf("%+v", st)
+	}
+	if _, ok := s.Claim("o", ticket); ok {
+		t.Error("the download that waited can still be fetched")
+	}
+	if _, err := view.Next(); err == nil {
+		t.Error("the view goes on")
+	}
+	if time.Since(started) > 2*time.Second {
+		t.Error("it waited although everything had ended")
+	}
+	// With nothing running it does nothing, and Files works again afterwards.
+	s.StopAll(ctx)
+	st, ref := s.View(ctx, q, "00000000000000a3")
+	if ref != nil {
+		t.Fatalf("after the stop: %+v", ref)
+	}
+	st.Close()
+}

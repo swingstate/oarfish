@@ -11,6 +11,7 @@ The service always listens on loopback (D-C48); with LAN access on (the setting 
 1. [What changes for a device](#what-changes-for-a-device)
 2. [First start and setup](#first-start-and-setup)
 3. [Lost password](#lost-password)
+   - [Second factor](#second-factor)
 4. [Routes](#routes)
 5. [Error codes](#error-codes)
 6. [Sessions and cookie](#sessions-and-cookie)
@@ -78,6 +79,46 @@ sudo rm -f /run/oarfish-broker/grants/*
 
 The first opening of the mode with the new password then makes a new verifier (the service checks the password against its account first). The same two commands help when the verifier no longer matches the account: opening the mode with the password that signs in, or changing the password, answers `verifier_mismatch`. A password change changes the verifier first and the account after it, and changes the verifier back when the account cannot be stored (ADR 0014 TP6, A5), so this is left only by an interruption between the two or a failed way back. `sudo sh install.sh --uninstall --purge` removes `/var/lib/oarfish-broker` with the rest.
 
+## Second factor
+
+AUTH2 ([ADR 0024](adr/0024-two-factor-login.md), ORB-AUTH-004 and -005, D-C148). Off by default. **Built and tested** with Go and jsdom tests and in a browser on a development machine; not run on a card, and no code was scanned with a phone yet.
+
+On the page Konto, "Einrichten" asks for the password, shows a QR code, a link that opens the authenticator app and the key as text, and switches the factor on with one valid code (TOTP, SHA-1, 6 digits, 30 seconds; works with Apple Passwords and other apps). Then 10 recovery codes are shown once. From then on a sign-in asks for the password and then for a code.
+
+**Trusted browser** (ADR 0024 T12, ORB-AUTH-007). At the code step "Diesem Browser 30 Tage vertrauen" (never preselected) sets the cookie `oarfish_trust` (HttpOnly, SameSite=Strict, `__Host-` and Secure over HTTPS). That browser then signs in with the password alone for 30 days, counted from that day. The page Konto lists the trusted browsers and removes them. A new password, switching the factor off and a new set-up end every trust. The service keeps only the SHA-256 of each token in `auth/mfa-trusted.json` (0600, at most 10; the oldest goes). A release without this step ignores the file and asks for the code.
+
+**Lost phone.** Use a recovery code. Without one, on the hardware as root, stop the service, remove the file of the factor and start the service; account and password stay:
+
+```bash
+sudo systemctl stop oarfish
+```
+
+```bash
+sudo rm /var/lib/oarfish/auth/mfa.json
+```
+
+```bash
+sudo systemctl start oarfish
+```
+
+A file `mfa.json` that is present but cannot be read or does not validate is never treated as "off": sign-in answers `account_unavailable`, and the service log names the file and these commands.
+
+**Clock.** A code depends on the time. The Pi Zero 2 W has no battery-backed clock, so shortly after a start without network time a code can be refused. The sign-in says to check the time; it does not yet detect an unsynchronised clock (open, ADR 0024 T11).
+
+**After a rollback or downgrade** to a release without AUTH2, the old service ignores the file and asks for the password only.
+
+| Route | Session | What it does |
+|---|---|---|
+| `POST /api/v1/session` | no | With the factor on, a correct password answers state `mfa_required` and sets the cookie `oarfish_mfa` (5 minutes, not a session). |
+| `POST /api/v1/session/mfa` | the cookie `oarfish_mfa` | `{code, trust}`: a current code or a recovery code; starts the session; `trust:true` trusts the browser. `401 wrong_code` (after 5 the first step is needed again), `401 mfa_expired`, `429 rate_limited`. Counted in the lanes of the sign-in; a right password alone does not reset them. |
+| `GET /api/v1/account/mfa` | yes | `{enabled, recovery_codes_left, trusted_browsers}`. |
+| `POST /api/v1/account/mfa/trusted` | yes, with CSRF | `{id}` or `{all:true}`: ends the trust. |
+| `POST /api/v1/account/mfa/setup` | yes, with CSRF | `{password}`: `{secret, otpauth_uri}`; stored nowhere until confirmed, dropped after 10 minutes. |
+| `POST /api/v1/account/mfa/enable` | yes, with CSRF | `{code}`: switches on, returns the recovery codes, ends every other session. |
+| `POST /api/v1/account/mfa/disable`, `.../recovery` | yes, with CSRF | `{password, code}`: switches off, or replaces the recovery codes. `403 wrong_code` and `403 wrong_password` count for the session (the 10th in a row ends it). |
+
+Audit: `mfa_enabled`, `mfa_disabled`, `mfa_recovery_codes_replaced`, `mfa_recovery_code_used`, `mfa_failed` (aggregated), `mfa_browser_trusted`, `mfa_browser_untrusted`. No code and no secret.
+
 ## Routes
 
 All bodies are JSON. Every response carries `X-Correlation-ID` (64 random bits as 16 hex digits, made by the server; a value from the client is ignored) and the security headers of [`ARCHITECTURE.md`](ARCHITECTURE.md#http-surface). API answers carry `Cache-Control: no-store`. The examples are synthetic.
@@ -90,7 +131,7 @@ All bodies are JSON. Every response carries `X-Correlation-ID` (64 random bits a
 | `DELETE /api/v1/session` | yes, with CSRF | Logout: ends the session and its event streams, clears the cookie. |
 | `POST /api/v1/account/password` | yes, with CSRF | `{current_password, new_password}`. Ends every other session. |
 | `GET /api/v1/account` | yes | User name, display name, start folder, creation time, the live sessions (ID, browser and system, `local`, `lan` or `tailnet`, times) and the last 8 actions from the audit log. No address and no token. |
-| `POST /api/v1/account/profile` | yes, with CSRF | `{display_name?, start_folder?}`. Stored in `auth/profile.json`, apart from the account file so that an older version still starts after a rollback. |
+| `POST /api/v1/account/profile` | yes, with CSRF | `{display_name?, start_folder?, admin_minutes?}`. `admin_minutes` is 5, 10, 15, 30, 60 or 720 (until sign-out; ADR 0014 A15) and needs the open administration mode. Stored in `auth/profile.json`, apart from the account file so that an older version still starts after a rollback. |
 | `POST /api/v1/account/sessions` | yes, with CSRF | `{id}` or `{others: true}`. Signs other browsers out; the own session ends by logout. |
 | `GET /api/v1/account/user` | yes | The linked user of the hardware (ADR 0021): `reason` (empty, `broker_unavailable` or `needs_component_set`), `name`, `made`. |
 | `POST /api/v1/account/user` | yes, with CSRF | `{action: users, link, create or unlink, name}`. Needs the administration mode. |
@@ -98,7 +139,7 @@ All bodies are JSON. Every response carries `X-Correlation-ID` (64 random bits a
 | `GET /api/v1/device`, `GET /api/v1/metrics`, `GET /api/v1/events` | yes | As before ([`DETECTION.md`](DETECTION.md), [`DASHBOARD.md`](DASHBOARD.md)). GET only, no body. The event stream ends with its session. |
 | `GET /healthz` | no | `{"status":"ok","version":"...","pid":n}`, no device data. The installer's health check (it only looks for `"status":"ok"`) and the update helper's. |
 | `GET /readyz` | no (loopback only) | `{"status":"ok","account_file":bool,"argon2":bool}`, or `503 {"status":"not_ready"}`. The two members are read by the helper's LAN criteria (ADR 0012 N9). See above. |
-| `POST /api/v1/admin`, `DELETE /api/v1/admin` | yes, with CSRF | The administration mode (ADR 0014 S3): `{password}` opens it for 15 minutes, not extended by use; the broker checks the password (the limiter of the root side: from the 5th wrong one 1 s, doubling to 1 minute); the service also counts the wrong ones per session (lane L4: the 10th in a row ends the session). `DELETE` ends it. The session status carries `admin: {open, remaining_seconds}`. Audit: `admin_opened`, `admin_closed`, `admin_failed` (aggregated), target `admin`. Services, restart, shutdown and the update need it. |
+| `POST /api/v1/admin`, `DELETE /api/v1/admin` | yes, with CSRF | The administration mode (ADR 0014 S3): `{password}` opens it for the time chosen in the profile (15 minutes by default), not extended by use; the broker checks the password (the limiter of the root side: from the 5th wrong one 1 s, doubling to 1 minute); the service also counts the wrong ones per session (lane L4: the 10th in a row ends the session). `DELETE` ends it. The session status carries `admin: {open, remaining_seconds}`. Audit: `admin_opened`, `admin_closed`, `admin_failed` (aggregated), target `admin`. Services, restart, shutdown and the update need it. |
 | `GET /api/v1/settings`, `POST /api/v1/settings`, `POST /api/v1/settings/confirm`, `DELETE /api/v1/settings/notice` | yes, with CSRF for the changing ones | The LAN setting (ADR 0012 N8, A5). `GET` shows `lan`, the pending change with its seconds left, the notice of a change that was taken back, and `from_lan`. `POST` takes `{"op":"set_lan","lan":"on"\|"off"}` or `{"op":"new_certificate"}`, and since ONB2 `{"op":"set_hostname","hostname":"<name>"}` (ADR 0012 A7), `confirm` takes `{}`; both need the administration mode. Without a confirmation within 3 minutes the previous value comes back, and at every start a pending change is rolled back before a listener opens. LAN off is refused (409 `path_required`) in a session that came over a LAN listener. A device name is refused with 422 `hostname_invalid`, 409 `update_running`, `hostname_unavailable`, `already_in_state` or `busy`, 429 `rate_limited`, 500 `hostname_failed`; the change ends no session. Audit: `setting_changed`, `setting_confirmed`, `setting_rolled_back`, target `settings` or the setting (`settings/hostname` for the name, never the name itself). |
 | `GET /api/v1/host` | yes | The host inventory (ADR 0015 P10 H1, G8.2; [`DETECTION.md`](DETECTION.md#host-inventory-g82)). GET only, no body, read on demand. |
 | `GET /api/v1/files`, `GET /api/v1/files/roots`, `POST /api/v1/files/list`, `POST /api/v1/files/view`, `POST /api/v1/files/download`, `GET /api/v1/files/download/<ticket>` | yes; the POST routes with CSRF | Reading files in the fixed folders (ADR 0017, F2). See [Files routes](#files-routes-adr-0017-f2). |
@@ -241,6 +282,7 @@ Everything the service writes is below its state directory (D-C47), because `Pro
 | `/var/lib/oarfish/` | 0700 (`StateDirectoryMode=0700`; the installer creates it as 0750 and systemd sets the unit's mode when the service starts; seen as 0700 on the reference device after the update from `v0.1.0-alpha.5`, D-D11 is closed) | state directory, owner `oarfish` |
 | `/var/lib/oarfish/auth/` | 0700 | created at every start if missing |
 | `/var/lib/oarfish/auth/account.json` | 0600 | `{"schema_version":1,"username":...,"password_hash":"$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>","created_at":...}`; written atomically (temporary file in the same directory, `fsync`, rename, `fsync` of the directory) |
+| `/var/lib/oarfish/auth/mfa.json` | 0600 | Only while the second factor is on: the TOTP secret (readable, it has to be), SHA-256 of the unused recovery codes, the last accepted time step (ADR 0024 T6). Removed when the factor is switched off and when a new account is set up. |
 | `/var/lib/oarfish/auth/device-key` | 0600 | 64 hex digits, the HMAC key of the device cookie; written atomically, replaced by a password change |
 | `/var/lib/oarfish/setup-token` | 0600 | only while no account exists |
 | `/var/lib/oarfish/audit/` | 0700 | |
@@ -648,7 +690,7 @@ For a plugin that names software of the device ([ADR 0016](adr/0016-tailscale-pl
 | `GET /api/v1/plugins/object?id=` | What the device holds of the software: state, version, preflight id, the package operations offered and the id of a running one | none |
 | `POST /api/v1/plugins/use` | `{id, preflight, adopt}`: the confirmation of an installation that Oarfish did not set up; with `adopt` true its takeover | `host_use_confirmed`, target `host/package/<ref>` |
 | `GET /api/v1/plugins/containers?id=` | The engines that are there (Podman that Oarfish set up, a Docker that was there before) and their containers, read through the broker (needs `container.read`) | none |
-| `POST /api/v1/plugins/containers` | `{id, engine, step, container, preflight}`, `step` one of `start`, `stop`, `restart`, `use` (Docker only, with `preflight`); administration mode, `container.control` | `container_started`, `container_stopped`, `container_restarted`, `container_failed`; `use`: `host_use_confirmed` |
+| `POST /api/v1/plugins/containers` | `{id, engine, step, container, preflight}`, `step` one of `start`, `stop`, `restart`, `use` (Docker only, with `preflight`); administration mode, `container.control`. The steps `details` and `logs` (with `lines`, 100 or 500) read one container; administration mode, `container.read` | `container_started`, `container_stopped`, `container_restarted`, `container_failed`; `use`: `host_use_confirmed`; `container_inspected`, `container_log_read` |
 | `POST /api/v1/plugins/package` | `{id, action, plan, preflight}`, `action` one of `plan`, `install`, `remove`, `purge`, `memory` (only the plugin Containers: memory limits on after the next restart; complete removal, also of an installation Oarfish did not make). Answers a code and the id of the operation | `tailscale_installed`, `tailscale_removed`, `tailscale_failed`; for the plugin Containers `engine_installed`, `engine_removed`, `engine_failed` (no `purge`) |
 | `GET /api/v1/plugins/operation?id=&operation=` | The phase and the result of that operation; `404 operation_not_found` | none; the service records the end itself |
 | `GET /api/v1/plugins/control?id=` | The state for the buttons of sign-in and connection, with the login address while a sign-in is open. Does **not** count as activity | `tailscale_connected`, once, when a sign-in or a connect has led to it |

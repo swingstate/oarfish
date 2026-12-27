@@ -82,7 +82,10 @@ func TestShareUnit(t *testing.T) {
 	}
 }
 
+// Connected and disconnected both last over a restart (ADR 0020 A2): the unit is
+// enabled with the first and disabled with the second.
 func TestShareAddMountRemove(t *testing.T) {
+	enable, disable := "systemctl enable --quiet --no-reload "+unitName("nas"), "systemctl disable --quiet --no-reload "+unitName("nas")
 	f := newFakeShare(t)
 	if r := f.h.change(opSharesAdd, smbShare); r != refusalNone {
 		t.Fatalf("add: %s %v", r, f.calls)
@@ -98,11 +101,27 @@ func TestShareAddMountRemove(t *testing.T) {
 		t.Errorf("in use: %s", r)
 	}
 	f.inUse = false
-	if r := f.h.change(opSharesUnmount, smbShare); r != refusalNone {
-		t.Errorf("unmount: %s", r)
+	if slices.Contains(f.calls, disable) {
+		t.Error("a share in use was disconnected for the next start")
 	}
-	if r := f.h.change(opSharesMount, smbShare); r != refusalNone {
-		t.Errorf("mount: %s", r)
+	f.calls = nil
+	if r := f.h.change(opSharesUnmount, smbShare); r != refusalNone || !slices.Contains(f.calls, disable) {
+		t.Errorf("unmount: %s %v", r, f.calls)
+	}
+	// Disconnected twice: the second one changes nothing and is no error.
+	if r := f.h.change(opSharesUnmount, smbShare); r != refusalNone {
+		t.Errorf("second unmount: %s", r)
+	}
+	f.calls = nil
+	if r := f.h.change(opSharesMount, smbShare); r != refusalNone || !slices.Contains(f.calls, enable) {
+		t.Errorf("mount: %s %v", r, f.calls)
+	}
+	for op, step := range map[string]string{opSharesUnmount: "disable", opSharesMount: "enable"} {
+		f.fail = step
+		if r := f.h.change(op, smbShare); r != refusalShareFailed {
+			t.Errorf("%s while %s fails: %s", op, step, r)
+		}
+		f.fail = ""
 	}
 	if r := f.h.change(opSharesRemove, smbShare); r != refusalNone || f.exists(unitPath("nas")) {
 		t.Errorf("remove: %s", r)

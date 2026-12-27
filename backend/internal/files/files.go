@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net"
 	"slices"
 	"strings"
@@ -55,6 +56,10 @@ const (
 	unitWrite    = "oarfish-op-files-write.service"
 )
 
+// Units are the units of the workers. The service checks that the peer of a
+// stream is the main process of one of them, so it must be able to read each.
+var Units = []string{unitFiles, unitTransfer, unitWrite}
+
 // Roots are the ids of the fixed roots (F-1), in the order of the page.
 var Roots = []string{"home", "media", "mnt", "srv"}
 
@@ -90,6 +95,9 @@ type Service struct {
 	upload   *pendingUpload
 	pending  *pending // a download whose ticket was not used yet
 	admitted chan struct{}
+
+	openMu sync.Mutex // below mu: a stream may be closed while mu is held
+	open   map[*Stream]struct{}
 }
 
 // New returns the service. It opens nothing until the first request.
@@ -104,7 +112,7 @@ func New(cfg Config) *Service {
 		cfg.BusyPause = busyPause
 	}
 	return &Service{cfg: cfg, turn: make(chan struct{}, 1), download: make(chan struct{}, 1), write: make(chan struct{}, 1),
-		waiting: map[string]*waiter{}, admitted: make(chan struct{}, 4)}
+		waiting: map[string]*waiter{}, open: map[*Stream]struct{}{}, admitted: make(chan struct{}, 4)}
 }
 
 // Available says whether the running broker knows the operations. The answer of
@@ -173,6 +181,10 @@ type Entry struct {
 	Kind  string `json:"kind"` // file, directory, link or other
 	Size  int64  `json:"size"` // of a file, else 0
 	MTime int64  `json:"mtime"`
+	// Used: containers use it, so it is not deleted, renamed or moved. It names
+	// the apps, possibly none, and is absent for any other entry. The broker says
+	// so, never the worker.
+	Used *[]string `json:"used,omitempty"`
 }
 
 // Listing is one page of a directory. Total counts the entries that can be
@@ -206,6 +218,14 @@ func (s *Service) List(ctx context.Context, q Request, cid string) (Listing, *Re
 	l, ok := decodeListing(buf.Bytes(), st.end)
 	if !ok {
 		return Listing{}, refuse(brokerclient.CodeInternal)
+	}
+	for i := range l.Entries {
+		l.Entries[i].Used = nil
+		for _, u := range st.used {
+			if u.Name == "" || u.Name == l.Entries[i].Name {
+				l.Entries[i].Used = &u.By
+			}
+		}
 	}
 	return l, nil
 }
@@ -330,6 +350,54 @@ func (s *Service) Claim(owner any, ticket string) (*Stream, bool) {
 	return p.st, true
 }
 
+func (s *Service) track(st *Stream) {
+	st.gone = func() {
+		s.openMu.Lock()
+		defer s.openMu.Unlock()
+		delete(s.open, st)
+	}
+	s.openMu.Lock()
+	defer s.openMu.Unlock()
+	s.open[st] = struct{}{}
+}
+
+// stopWait is how long StopAll waits for each kind of worker to end.
+const stopWait = 3 * time.Second
+
+// StopAll ends everything that runs or waits: a listing, a view, a download, an
+// upload and a change, which ends as cancelled at its next step. It is for the
+// moment the plugin Files is switched off (ADR 0017 A4); what is asked for
+// afterwards is the broker's to refuse.
+func (s *Service) StopAll(ctx context.Context) {
+	s.mu.Lock()
+	if s.pending != nil {
+		s.dropLocked(s.pending)
+	}
+	if s.upload != nil {
+		s.dropUploadLocked(s.upload)
+	}
+	c := s.change
+	s.mu.Unlock()
+	if c != nil {
+		c.mu.Lock()
+		if c.st.State == StateRunning {
+			c.cancel = true
+		}
+		c.mu.Unlock()
+	}
+	s.openMu.Lock()
+	open := slices.Collect(maps.Keys(s.open))
+	s.openMu.Unlock()
+	for _, st := range open {
+		st.Close()
+	}
+	for _, turn := range []chan struct{}{s.turn, s.download, s.write} {
+		if take(ctx, turn, stopWait) {
+			<-turn
+		}
+	}
+}
+
 // Close ends the socket and a download that waits.
 func (s *Service) Close() {
 	s.mu.Lock()
@@ -388,6 +456,7 @@ func (s *Service) startWith(ctx context.Context, op brokerclient.FilesOp, unit, 
 	s.mu.Unlock()
 	st, ref := s.await(ctx, w, send)
 	if ref == nil {
+		s.track(st)
 		return st, nil
 	}
 	s.mu.Lock()
@@ -409,7 +478,8 @@ func (s *Service) startWith(ctx context.Context, op brokerclient.FilesOp, unit, 
 // w.ch may be outstanding only when it was not taken here, so a refused stream
 // is closed and put back as nil.
 func (s *Service) await(ctx context.Context, w *waiter, send func() brokerclient.FilesAnswer) (*Stream, *Refusal) {
-	if a := send(); a.Code != brokerclient.CodeAccepted {
+	a := send()
+	if a.Code != brokerclient.CodeAccepted {
 		return nil, &Refusal{a.Code, a.RetryAfterS}
 	}
 	t := time.NewTimer(connectWait)
@@ -425,6 +495,7 @@ func (s *Service) await(ctx context.Context, w *waiter, send func() brokerclient
 			w.ch <- nil
 			return nil, refuse(brokerclient.Code(st.header.Code))
 		}
+		st.used = a.Used
 		return st, nil
 	case <-ctx.Done():
 		return nil, refuse(brokerclient.CodeFilesClientGone)

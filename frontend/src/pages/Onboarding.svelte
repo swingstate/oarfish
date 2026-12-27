@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import AdminDialog from '../components/AdminDialog.svelte';
   import Badge from '../components/Badge.svelte';
   import DeviceName from '../components/DeviceName.svelte';
   import KeyValueList from '../components/KeyValueList.svelte';
@@ -7,6 +8,7 @@
   import StepLine from '../components/StepLine.svelte';
   import UserChoice from '../components/UserChoice.svelte';
   import { fetchDevice, type Device } from '../lib/device';
+  import { userLink } from '../lib/hardwareUser.svelte';
   import { has, msg, t } from '../lib/i18n';
   import { fetchMetrics } from '../lib/metrics';
   import { onboardingSteps } from '../lib/onboardingSteps';
@@ -32,6 +34,9 @@
   const title = $derived(step === 5 ? t.onbDoneTitle : names[step]!);
   // The plugins that fit this device; an unavailable one is not offered here.
   const fitting = $derived(overview?.plugins.filter((p) => p.state !== 'unavailable') ?? []);
+
+  // The step Benutzer still offers a choice: going on is the third one, "later".
+  const noUser = $derived(step === 1 && userLink()?.reason === '' && userLink()?.name === '');
 
   function go(to: number): void {
     // The heading of the new step takes the focus, so that it is announced.
@@ -68,6 +73,9 @@
   {/if}
 {/snippet}
 
+<!-- The assistant is outside AppShell, which has this dialog for the pages. -->
+<AdminDialog />
+
 <div data-testid="onboarding">
   <StepLine label={t.onbStepsLabel} steps={names} current={step} />
   {#key step}
@@ -76,6 +84,7 @@
   <div class="stack">
     {#if step === 1}
       <UserChoice />
+      {#if noUser}<p class="secondary" data-testid="onb-user-later">{t.onbUserLater}</p>{/if}
     {:else if step === 2}
       {#if settings}
         {#if settings.lan === 'off'}
@@ -148,7 +157,7 @@
       {:else}
         <button type="button" class="skip" onclick={onLeave}>{t.onbSkip}</button>
         {#if step > 1}<button type="button" onclick={() => go(step - 1)}>{t.onbBack}</button>{/if}
-        <button type="button" class="primary" onclick={() => go(step + 1)}>{t.onbNext}</button>
+        <button type="button" class="primary" onclick={() => go(step + 1)}>{noUser ? t.onbNextNoUser : t.onbNext}</button>
       {/if}
     </div>
   </div>

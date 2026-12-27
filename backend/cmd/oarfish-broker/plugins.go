@@ -117,7 +117,27 @@ var pluginTable = []pluginDef{
 		// The containers plugin (G10.1, ADR 0019). The ceiling holds what this
 		// build can do: the installation and removal of Podman.
 		ID:         "containers",
-		Ceiling:    []string{"host.read:containers", capPackageInstallPodman, capPackageRemovePodman, capContainerRead, capContainerControl, capContainerDeploy},
+		Ceiling:    []string{"host.read:containers", capPackageInstallPodman, capPackageRemovePodman, capContainerRead, capContainerControl, capContainerDeploy, capContainerCreate, capRegistries},
+		Sandbox:    sandboxNone,
+		Arch:       []string{"arm64"},
+		OSAdapters: []string{"raspberry_pi_os", "ubuntu", "debian_family"},
+		Boards:     []string{"*"},
+	},
+	{
+		// The backup plugin (ADR 0022): it contributes a page and the right to
+		// ask for an encrypted file of the settings.
+		ID:         "backup",
+		Ceiling:    []string{capBackupCreate, capFilesShares}, // a restore adds shares (ADR 0022)
+		Sandbox:    sandboxNone,
+		Arch:       []string{"arm64"},
+		OSAdapters: []string{"raspberry_pi_os", "ubuntu", "debian_family"},
+		Boards:     []string{"*"},
+	},
+	{
+		// The Files plugin (ADR 0017 A4): the switch for every operation of
+		// Files and of the network shares.
+		ID:         pluginFiles,
+		Ceiling:    []string{capFilesRead, capFilesWrite, capFilesShares},
 		Sandbox:    sandboxNone,
 		Arch:       []string{"arm64"},
 		OSAdapters: []string{"raspberry_pi_os", "ubuntu", "debian_family"},
@@ -222,6 +242,12 @@ func capabilityOf(r request) string {
 		return "system.power"
 	case isAdminOp(r.Op):
 		return "admin.mode"
+	case isFilesOp(r.Op):
+		return capFilesRead
+	case isFilesWriteOp(r.Op):
+		return capFilesWrite
+	case isShareOp(r.Op):
+		return capFilesShares
 	}
 	switch r.Op {
 	case opStatus, opWorkerProbe, opHostLedger, opPluginList:
@@ -546,6 +572,18 @@ func (b *broker) checkForPlugin(req request, capability string, preflight func()
 		return proof()
 	}
 	return ""
+}
+
+// checkFiles is the check of P4 for an operation of Files or of the network
+// shares (ADR 0017 A4). They always run for a plugin: a request that names none
+// is made for the plugin Files. A service of the release before sends none, and
+// it runs again when an update is rolled back after the component set changed.
+// The proof is not part of it: the operations check the grant themselves.
+func (b *broker) checkFiles(req request) code {
+	if req.Plugin == "" {
+		req.Plugin = pluginFiles
+	}
+	return b.checkForPlugin(req, capabilityOf(req), nil, nil)
 }
 
 // ---- the operations ---------------------------------------------------------------

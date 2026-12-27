@@ -25,6 +25,23 @@ export const iconPaths = {
   file: ['M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z', 'M14 3v5h5'],
   link: ['M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1', 'M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'],
   up: ['M12 19V5', 'M6 11l6-6 6 6'],
+  // The page Dateien.
+  upload: ['M12 16V5', 'M7 9.5l5-5 5 5', 'M4 20h16'],
+  foldernew: ['M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', 'M12 10v6M9 13h6'],
+  connect: ['M4 6c0-1.6 3.6-2.8 8-2.8S20 4.4 20 6s-3.6 2.8-8 2.8S4 7.6 4 6z', 'M4 6v12c0 1.6 3.6 2.8 8 2.8s8-1.2 8-2.8V6', 'M12 12v6M9 15h6'],
+  copy: ['M5 4h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z', 'M9 20h10a1 1 0 0 0 1-1V9'],
+  move: ['M4 12h15', 'M13.5 6.5L19 12l-5.5 5.5'],
+  search: ['M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z', 'M20 20l-4-4'],
+  list: ['M4 6h16M4 12h16M4 18h16'],
+  filter: ['M4 6h16M7 12h10M10 18h4'],
+  select: ['M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z', 'M8 12l3 3 5-6'],
+  trash: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13', 'M10 11v5M14 11v5'],
+  close: ['M6 6l12 12M18 6L6 18'],
+  image: ['M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z', 'M8.5 8.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z', 'M4 18l6-5 3 2.5 3-3 5 4.5'],
+  music: ['M9 18V6l11-2v12', 'M6.5 15.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z', 'M17.5 13.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z'],
+  video: ['M4 6h11a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z', 'M16 10l5-3v10l-5-3'],
+  archive: ['M4 8l8-4.5L20 8v8l-8 4.5L4 16z', 'M4 8l8 4.5L20 8', 'M12 12.5V20'],
+  code: ['M8 8l-4 4 4 4', 'M16 8l4 4-4 4', 'M13.5 5l-3 14'],
   download: ['M12 4v11', 'M7 10.5l5 5 5-5', 'M4 20h16'],
   network: ['M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', 'M5 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', 'M19 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', 'M12 7v4M12 11l-6 6M12 11l6 6'],
   wifi: ['M5 12.55a11 11 0 0 1 14.08 0', 'M1.42 9a16 16 0 0 1 21.16 0', 'M8.53 16.11a6 6 0 0 1 6.95 0', 'M12 20h.01'],
@@ -39,13 +56,8 @@ export const iconPaths = {
   update: ['M20 12a8 8 0 0 1-14 5.3', 'M4 12a8 8 0 0 1 14-5.3', 'M18 2.5v4.2h-4.2', 'M6 21.5v-4.2h4.2'],
   // Two sliders (the Settings entry, SET1).
   settings: ['M4 8h9M17 8h3', 'M4 16h3M11 16h9', 'M15 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', 'M9 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'],
-  // Two service rows, each with a state dot and a name line (the Activity entry, G7.4).
-  activity: [
-    'M4 4h16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z',
-    'M4 14h16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z',
-    'M7 7h.01M7 17h.01',
-    'M11 7h6M11 17h6',
-  ],
+  // A heartbeat trace (the Activity entry, mockup V3.1).
+  activity: ['M3 12h4l2.5-7 4 14 2.5-7h5'],
   // A puzzle piece (the Erweiterungen entry, VR1a).
   puzzle: ['M9 5a2 2 0 0 1 4 0v1h4a1 1 0 0 1 1 1v4h1a2 2 0 0 1 0 4h-1v4a1 1 0 0 1-1 1h-4v-1a2 2 0 0 0-4 0v1H5a1 1 0 0 1-1-1v-4h1a2 2 0 0 0 0-4H4V7a1 1 0 0 1 1-1h4z'],
   // A power symbol: an open ring with a bar (the restart and shutdown card, G7.5).

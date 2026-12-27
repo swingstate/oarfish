@@ -70,8 +70,8 @@ describe('App', () => {
   });
 });
 
-describe('the sub-page of a section on the page Netzwerk (D-C132)', () => {
-  it('opens #/network/<id> as part of Netzwerk, with the plugin name as h1 and in the tab title', async () => {
+describe('the address of a section on the page Netzwerk (D-C156)', () => {
+  it('opens the page Netzwerk', async () => {
     location.hash = '#/network/tailscale';
     const plugins = {
       schema_version: 1,
@@ -99,9 +99,9 @@ describe('the sub-page of a section on the page Netzwerk (D-C132)', () => {
       ),
     );
     render(App);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Tailscale' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: t.networkTitle })).toBeTruthy();
     expect(screen.getByRole('link', { name: t.navNetwork }).getAttribute('aria-current')).toBe('page');
-    await waitFor(() => expect(document.title).toBe('Tailscale · Oarfish'));
+    await waitFor(() => expect(document.title).toBe(`${t.networkTitle} · Oarfish`));
   });
 });
 

@@ -33,6 +33,13 @@ const (
 
 	StorageRelevantPercent = 85.0 // a real file system used above this share: relevant
 	StorageCriticalPercent = 95.0 // above this share: critical
+
+	// The write load of an SD card or eMMC (ORB-STO-004): the average since
+	// the start, so that nothing samples in the background and nothing is
+	// stored. The first day is not judged: a first start and its updates
+	// write much once. NVMe and SATA drives are not judged.
+	WriteLoadMinUptimeSeconds  = 24 * 60 * 60
+	WriteLoadRelevantGiBPerDay = 10.0 // above this average: relevant
 )
 
 // The load rule has no constant: the one-minute load average above the number
@@ -82,6 +89,11 @@ func Evaluate(s Snapshot, ctx AlertContext) []Alert {
 		}
 	}
 
+	// 1a. The voltage monitor of the board reports a supply that is too weak.
+	if s.Power.Undervoltage != nil && *s.Power.Undervoltage {
+		add(simple("undervoltage", LevelCritical, nil))
+	}
+
 	// 2. Memory available (not "free": cache that can be dropped counts as available).
 	if m := s.Memory; m.TotalBytes != nil && m.AvailableBytes != nil && *m.TotalBytes > 0 {
 		pct := float64(*m.AvailableBytes) / float64(*m.TotalBytes) * 100
@@ -121,9 +133,10 @@ func Evaluate(s Snapshot, ctx AlertContext) []Alert {
 		add(a)
 	}
 
-	// 4a. Arrays: a member is missing, so one more failure loses the data.
+	// 4a. Arrays: a member is missing, so one more failure loses the data. An
+	// array the kernel calls broken lost its last drive: nothing can be read.
 	for _, ar := range s.Arrays {
-		if ar.Degraded == 0 {
+		if ar.Degraded == 0 && ar.State != "broken" {
 			continue
 		}
 		name := ar.Volume
@@ -131,6 +144,9 @@ func Evaluate(s Snapshot, ctx AlertContext) []Alert {
 			name = ar.Name
 		}
 		a := simple("raid_degraded", LevelCritical, map[string]any{"name": name, "missing": ar.Degraded})
+		if ar.State == "broken" {
+			a = simple("raid_failed", LevelCritical, map[string]any{"name": name})
+		}
 		a.ID += ":" + ar.Name
 		add(a)
 	}
@@ -140,6 +156,18 @@ func Evaluate(s Snapshot, ctx AlertContext) []Alert {
 		a := simple("drive_health", LevelRelevant, map[string]any{"drive": d, "read_at": ctx.DrivesAt.UTC().Format(time.RFC3339)})
 		a.ID += ":" + d
 		add(a)
+	}
+
+	// 4c. Write load of SD cards and eMMC, averaged since the start.
+	if s.DiskIO != nil && s.UptimeSeconds != nil && *s.UptimeSeconds >= WriteLoadMinUptimeSeconds {
+		for _, d := range s.DiskIO.Flash {
+			perDay := float64(d.Bytes) / (1 << 30) / (*s.UptimeSeconds / 86400)
+			if perDay > WriteLoadRelevantGiBPerDay {
+				a := simple("write_load", LevelRelevant, map[string]any{"drive": d.Drive, "gib": round(perDay, 1), "threshold": WriteLoadRelevantGiBPerDay})
+				a.ID += ":" + d.Drive
+				add(a)
+			}
+		}
 	}
 
 	// 5. Network: interfaces exist (loopback excluded) but none has a link. A
@@ -219,9 +247,9 @@ func AlertKeys() []string {
 		{"cpu_temperature", []string{LevelRelevant, LevelCritical}},
 		{"memory_available", []string{LevelRelevant, LevelCritical}},
 		{"storage_usage", []string{LevelRelevant, LevelCritical}},
-		{"raid_degraded", nil}, {"drive_health", nil},
+		{"write_load", nil}, {"raid_degraded", nil}, {"raid_failed", nil}, {"drive_health", nil},
 		{"swap_in_use", nil}, {"network_no_link", nil}, {"cpu_load", nil},
-		{"support_generic", nil},
+		{"support_generic", nil}, {"undervoltage", nil},
 	} {
 		for _, part := range []string{"cause", "impact", "next"} {
 			if r.levels == nil {

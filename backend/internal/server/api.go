@@ -96,6 +96,8 @@ func apiHandler(cfg config) http.Handler {
 // apiRoutes is the table of the routes; apiTarget names the same targets for a
 // request that is refused before the table is looked at.
 func apiRoutes(cfg config, a *authAPI) map[string]route {
+	al := &appListAPI{l: cfg.appList}
+	bo := &boardsAPI{b: cfg.boards}
 	u := &updateAPI{authAPI: *a, svc: cfg.updater}
 	sv := &servicesAPI{authAPI: *a, svc: cfg.services}
 	pw := &powerAPI{authAPI: *a, p: cfg.power}
@@ -106,11 +108,34 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 	hu := &hardwareUserAPI{authAPI: *a, m: cfg.hardwareUser}
 	sha := &sharesAPI{authAPI: *a, m: cfg.shares}
 	pl := &pluginsAPI{authAPI: *a, h: cfg.plugins, objects: cfg.objects}
+	osu := &osAPI{authAPI: *a, b: cfg.os, newID: cfg.newOSID}
+	bk := &backupAPI{authAPI: *a}
 	return map[string]route{
 		"/api/v1/session": {target: audit.TargetSession, endpoints: map[string]endpoint{
 			http.MethodGet:    {access: public, setupOpen: true, handle: a.sessionStatus},
 			http.MethodPost:   {access: public, handle: a.login},
 			http.MethodDelete: {access: needsSession, activity: true, handle: a.logout},
+		}},
+		"/api/v1/session/mfa": {target: audit.TargetSession, endpoints: map[string]endpoint{
+			http.MethodPost: {access: public, handle: a.loginCode},
+		}},
+		"/api/v1/account/mfa": {target: audit.TargetAccount, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: a.mfaStatus},
+		}},
+		"/api/v1/account/mfa/setup": {target: audit.TargetAccount, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: a.mfaSetup},
+		}},
+		"/api/v1/account/mfa/enable": {target: audit.TargetAccount, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: a.mfaEnable},
+		}},
+		"/api/v1/account/mfa/disable": {target: audit.TargetAccount, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: a.mfaDisable},
+		}},
+		"/api/v1/account/mfa/recovery": {target: audit.TargetAccount, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: a.mfaRecovery},
+		}},
+		"/api/v1/account/mfa/trusted": {target: audit.TargetAccount, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: a.mfaUntrust},
 		}},
 		"/api/v1/setup": {target: audit.TargetSetup, endpoints: map[string]endpoint{
 			http.MethodPost: {access: public, setupOpen: true, handle: a.setup},
@@ -181,12 +206,35 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/update/discard": {target: audit.TargetUpdate, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: u.discard},
 		}},
+		"/api/v1/apps/check": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: al.check},
+		}},
+		"/api/v1/boards/check": {target: audit.TargetDevice, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: bo.check},
+		}},
+		"/api/v1/boards/upload": {target: audit.TargetDevice, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: bo.upload},
+		}},
 		"/api/v1/services": {target: audit.TargetServices, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: sv.list},
 		}},
 		// Polled while the Activity page is open: not use of the session.
 		"/api/v1/services/usage": {target: audit.TargetServices, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, handle: handleUsage(cfg)},
+		}},
+		// Polled while the Hardware page is open: not use of the session.
+		"/api/v1/processes": {target: audit.TargetServices, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, handle: handleProcesses(cfg)},
+		}},
+		// Polled while the tab Prozesse is open: not use of the session.
+		"/api/v1/processes/all": {target: audit.TargetServices, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, handle: handleProcessList(cfg)},
+		}},
+		"/api/v1/journal": {target: audit.TargetServices, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: handleJournal(cfg)},
+		}},
+		"/api/v1/changes": {target: audit.TargetAccount, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: handleChanges(cfg)},
 		}},
 		"/api/v1/services/action": {target: audit.TargetServices, endpoints: map[string]endpoint{
 			http.MethodGet:  {access: needsSession, activity: true, handle: sv.lastAction},
@@ -224,6 +272,22 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 			http.MethodGet:  {access: needsSession, activity: true, handle: pl.containers},
 			http.MethodPost: {access: needsSession, activity: true, handle: pl.containerStep},
 		}},
+		"/api/v1/apps/own/folders": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.ownFolders},
+		}},
+		"/api/v1/apps/own/plan": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.ownPlan},
+		}},
+		"/api/v1/apps/own/create": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.ownCreate},
+		}},
+		"/api/v1/apps/registries": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodGet:  {access: needsSession, activity: true, handle: pl.registries},
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.registrySet},
+		}},
+		"/api/v1/apps/registries/remove": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.registryRemove},
+		}},
 		"/api/v1/plugins/operation": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: false, handle: pl.operation},
 		}},
@@ -250,6 +314,17 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/storage/operation": {target: audit.TargetStorage, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, handle: sto.step},
 		}},
+		// The updates of the operating system (OSU1).
+		"/api/v1/os": {target: audit.TargetOS, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: osu.get},
+		}},
+		"/api/v1/os/action": {target: audit.TargetOS, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: osu.change},
+		}},
+		// The page asks again and again while an update runs: no use of the session.
+		"/api/v1/os/operation": {target: audit.TargetOS, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, handle: osu.step},
+		}},
 		// Files (ADR 0017 F-10): a path is in a body, never in an address.
 		// The user of the hardware (ADR 0021): names and keys are in bodies only.
 		"/api/v1/account/user": {target: audit.TargetAccount, endpoints: map[string]endpoint{
@@ -259,46 +334,70 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/account/keys": {target: audit.TargetAccount, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: hu.keys},
 		}},
+		"/api/v1/backup": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: bk.create},
+		}},
+		"/api/v1/backup/inspect": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: bk.inspect},
+		}},
+		"/api/v1/backup/restore": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: bk.restore},
+		}},
+		"/api/v1/network/wifi": {target: audit.TargetDevice, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: wifiHandler(cfg)},
+		}},
+		"/api/v1/backup/state": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, handle: bk.state},
+		}},
+		"/api/v1/backup/notice": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: bk.notice},
+		}},
+		"/api/v1/backup/saved": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: bk.saved},
+		}},
+		"/api/v1/backup/previous": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: bk.previous},
+		}},
 		"/api/v1/shares": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodGet: {access: needsSession, activity: true, handle: sha.get},
+			http.MethodGet: {access: needsSession, activity: true, handle: a.whileFilesOn(sha.get)},
 		}},
 		"/api/v1/shares/action": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodPost: {access: needsSession, activity: true, handle: sha.change},
+			http.MethodPost: {access: needsSession, activity: true, handle: a.whileFilesOn(sha.change)},
 		}},
 		"/api/v1/files": {target: audit.TargetFiles, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: fi.available},
 		}},
 		"/api/v1/files/settings": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodGet:  {access: needsSession, activity: true, handle: fi.settings},
-			http.MethodPost: {access: needsSession, activity: true, handle: fi.setSettings},
+			http.MethodGet:  {access: needsSession, activity: true, handle: a.whileFilesOn(fi.settings)},
+			http.MethodPost: {access: needsSession, activity: true, handle: a.whileFilesOn(fi.setSettings)},
 		}},
 		"/api/v1/files/roots": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodGet: {access: needsSession, activity: true, handle: fi.roots},
+			http.MethodGet: {access: needsSession, activity: true, handle: a.whileFilesOn(fi.roots)},
 		}},
 		"/api/v1/files/list": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodPost: {access: needsSession, activity: true, handle: fi.list},
+			http.MethodPost: {access: needsSession, activity: true, handle: a.whileFilesOn(fi.list)},
 		}},
 		"/api/v1/files/view": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodPost: {access: needsSession, activity: true, handle: fi.view},
+			http.MethodPost: {access: needsSession, activity: true, handle: a.whileFilesOn(fi.view)},
 		}},
 		"/api/v1/files/download": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodPost: {access: needsSession, activity: true, handle: fi.prepare},
+			http.MethodPost: {access: needsSession, activity: true, handle: a.whileFilesOn(fi.prepare)},
 		}},
 		"/api/v1/files/change": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodPost: {access: needsSession, activity: true, handle: fi.change},
-			http.MethodGet:  {access: needsSession, handle: fi.changeState},
+			http.MethodPost: {access: needsSession, activity: true, handle: a.whileFilesOn(fi.change)},
+			http.MethodGet:  {access: needsSession, handle: a.whileFilesOn(fi.changeState)},
 		}},
 		"/api/v1/files/change/cancel": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodPost: {access: needsSession, activity: true, handle: fi.changeCancel},
+			http.MethodPost: {access: needsSession, activity: true, handle: a.whileFilesOn(fi.changeCancel)},
 		}},
 		"/api/v1/files/upload": {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodPost: {access: needsSession, activity: true, handle: fi.prepareUpload},
+			http.MethodPost: {access: needsSession, activity: true, handle: a.whileFilesOn(fi.prepareUpload)},
 		}},
 		filesUploadPath: {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodPut: {access: needsSession, activity: true, content: true, handle: fi.upload},
+			http.MethodPut: {access: needsSession, activity: true, content: true, handle: a.whileFilesOn(fi.upload)},
 		}},
 		filesDownloadPath: {target: audit.TargetFiles, endpoints: map[string]endpoint{
-			http.MethodGet: {access: needsSession, activity: true, handle: fi.download},
+			http.MethodGet: {access: needsSession, activity: true, handle: a.whileFilesOn(fi.download)},
 		}},
 		"/api/v1/events": {target: audit.TargetEvents, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, handle: func(w http.ResponseWriter, r *http.Request, s *auth.Session) {

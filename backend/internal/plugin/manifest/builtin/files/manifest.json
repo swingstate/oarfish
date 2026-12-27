@@ -1,0 +1,68 @@
+{
+  "manifest_schema": 1,
+  "id": "files",
+  "version": "0.1.0",
+  "publisher": "first_party",
+  "name_key": "plg.files.name",
+  "summary_key": "plg.files.summary",
+  "api": {
+    "contract_min": 1,
+    "contract_max": 1,
+    "contract_revision_min": 1,
+    "plugin_protocol_min": 1,
+    "plugin_protocol_max": 1
+  },
+  "platforms": {
+    "arch": [
+      "arm64"
+    ],
+    "os_adapters": [
+      "raspberry_pi_os",
+      "ubuntu"
+    ],
+    "boards": [
+      "*"
+    ],
+    "requires": [
+      "systemd"
+    ]
+  },
+  "capabilities": [
+    {
+      "id": "files.read",
+      "reason_key": "plg.files.why.read"
+    },
+    {
+      "id": "files.write",
+      "reason_key": "plg.files.why.write"
+    },
+    {
+      "id": "files.shares",
+      "reason_key": "plg.files.why.shares"
+    }
+  ],
+  "system_packages": [],
+  "host": {
+    "software": [],
+    "touches": []
+  },
+  "effects": [],
+  "contributions": [
+    {
+      "point": "page",
+      "group": "system",
+      "view": "manager"
+    }
+  ],
+  "texts": {
+    "de": "de.json",
+    "en": "en.json"
+  },
+  "sandbox": "none",
+  "state": {
+    "max_bytes": 4096
+  },
+  "removal": {
+    "keeps_system_packages": true
+  }
+}

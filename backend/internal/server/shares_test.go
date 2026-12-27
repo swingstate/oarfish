@@ -3,18 +3,36 @@ package server
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 )
 
-type fakeShares struct{ list []brokerclient.Share }
-
-func (f *fakeShares) Shares(context.Context, string) ([]brokerclient.Share, brokerclient.Code) {
-	return f.list, brokerclient.CodeSuccess
+type fakeShares struct {
+	list  []brokerclient.Share
+	code  brokerclient.Code // of the list; empty is success
+	inUse string            // the share that something uses
+	asked []string          // the changes, as "action id grant"
 }
 
-func (f *fakeShares) ShareChange(context.Context, brokerclient.ShareRequest, string, string) (brokerclient.Code, int) {
+func (f *fakeShares) Shares(context.Context, string, string) ([]brokerclient.Share, brokerclient.Code) {
+	if f.code != "" {
+		return nil, f.code
+	}
+	return slices.Clone(f.list), brokerclient.CodeSuccess
+}
+
+func (f *fakeShares) ShareChange(_ context.Context, q brokerclient.ShareRequest, grant, _ string) (brokerclient.Code, int) {
+	f.asked = append(f.asked, string(q.Action)+" "+q.ID+" "+grant)
+	for i := range f.list {
+		if f.list[i].ID == q.ID && q.Action == brokerclient.ShareUnmount {
+			if f.list[i].Name == f.inUse {
+				return "volume_in_use", 0
+			}
+			f.list[i].Mounted = false
+		}
+	}
 	return brokerclient.CodeSuccess, 0
 }
 

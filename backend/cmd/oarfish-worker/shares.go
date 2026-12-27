@@ -269,17 +269,21 @@ func (h shareHost) change(op string, q shareRequest) string {
 		if !ours {
 			return refusalShareFailed
 		}
-		if h.mountedAt(q) {
-			return refusalNone
+		if !h.mountedAt(q) {
+			if refusal := h.allowed([]netip.Addr{at}); refusal != refusalNone {
+				return refusal
+			}
+			if !h.answers(q, at) {
+				return refusalShareUnreachable
+			}
+			if !h.start(ctx, q) {
+				return refusalShareMount
+			}
 		}
-		if refusal := h.allowed([]netip.Addr{at}); refusal != refusalNone {
-			return refusal
-		}
-		if !h.answers(q, at) {
-			return refusalShareUnreachable
-		}
-		if !h.start(ctx, q) {
-			return refusalShareMount
+		// Connected stays connected after a restart of the machine, and
+		// disconnected stays disconnected.
+		if !h.command(ctx, systemctl, "enable", "--quiet", "--no-reload", unitName(q.Name)) {
+			return refusalShareFailed
 		}
 		return refusalNone
 	case opSharesUnmount:
@@ -289,6 +293,9 @@ func (h shareHost) change(op string, q shareRequest) string {
 		h.command(ctx, systemctl, "stop", unitName(q.Name))
 		if h.mountedAt(q) {
 			return refusalVolumeInUse
+		}
+		if !h.command(ctx, systemctl, "disable", "--quiet", "--no-reload", unitName(q.Name)) {
+			return refusalShareFailed
 		}
 		return refusalNone
 	case opSharesRemove:

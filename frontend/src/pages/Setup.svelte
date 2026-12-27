@@ -71,7 +71,7 @@
     error = e;
     errorSeq++;
     await tick();
-    ({ token: tokenInput, username: userInput, password: passwordInput, current: passwordInput })[e.field ?? 'token']?.focus();
+    ({ token: tokenInput, username: userInput, password: passwordInput, current: passwordInput, code: tokenInput })[e.field ?? 'token']?.focus();
   }
 </script>
 

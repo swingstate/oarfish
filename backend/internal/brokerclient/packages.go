@@ -58,7 +58,7 @@ var PackageCodes = []Code{
 	CodeInternal, CodeOperationUnknown, CodeEndedWithoutResult, CodeResultInvalid, CodeHostChanged, CodeHostUnknown,
 	CodeHostForeignPresent, CodeHostNotManaged, CodeHostPortInUse, CodeHostProviderConflict, CodeOSBusy,
 	CodePackageSourceUnknown, CodeSourceUnreachable, CodePackageKeyMismatch, CodeNotEnoughSpace, CodePlanChanged,
-	CodePackageInstallFailed, CodePartial, CodeOperationNotFound,
+	CodePackageInstallFailed, CodePartial, CodeOperationNotFound, CodeOSNeedsSystem, CodeOSBroken,
 }
 
 var packageCodeSet = setOf(PackageCodes)
@@ -238,9 +238,9 @@ func (c *Client) OperationStatus(ctx context.Context, operation, cid string) (Op
 
 var (
 	operationNames = []string{opPackagePlan, opPackageInstall, opPackageRemove, opPackagePurge, opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch,
-		"storage.mount", "storage.unmount", "storage.format", "storage.array_create", "storage.array_add", "storage.array_remove", "storage.tool_install", "containers.deploy"}
+		"storage.mount", "storage.unmount", "storage.format", "storage.array_create", "storage.array_add", "storage.array_remove", "storage.tool_install", "containers.deploy", "containers.update", "containers.update_back", "containers.update_forget", "containers.remove_data", "containers.own_create", opOSRefresh, opOSApply, opOSRepair}
 	phaseWords = []string{"", "checking", "refreshing", "planning", "installing", "verifying", "removing", "writing",
-		"mounting", "unmounting", "preparing", "formatting", "creating", "adding", "dissolving", "downloading", "starting"}
+		"mounting", "unmounting", "preparing", "formatting", "creating", "adding", "dissolving", "downloading", "copying", "starting"}
 	packageName    = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]{0,63}$`)
 	packageVersion = regexp.MustCompile(`^[A-Za-z0-9.+:~-]{1,64}$`)
 	distribution   = regexp.MustCompile(`^[a-z]{1,16} [a-z]{1,16}$`)

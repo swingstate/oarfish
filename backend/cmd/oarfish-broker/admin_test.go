@@ -37,6 +37,36 @@ func (tb *testBroker) open(t *testing.T) string {
 	return a.Grant
 }
 
+// The lifetime a request may ask for (ADR 0014 A15): 5 to 60 whole minutes or
+// the longest life of a session; without it 15 minutes.
+func TestOpenWithMinutes(t *testing.T) {
+	open := func(minutes string) string {
+		return `{"v":1,"op":"admin.open","correlation_id":"` + testCID + `","password":` + jsonString(testPassword) + `,"minutes":` + minutes + `}`
+	}
+	for minutes, seconds := range map[string]int{"5": 300, "15": 900, "60": 3600, "720": 43200} {
+		tb := enrolledBroker(t, &fakeSys{})
+		wantCode(t, tb.ask(t, adminLine(opAdminClose, "grant", testGrant)), codeSuccess, "") // the fixture's own
+		a := tb.ask(t, open(minutes))
+		if a.Code != codeSuccess || a.ExpiresInS != seconds {
+			t.Fatalf("minutes %s: %+v", minutes, a)
+		}
+		tb.boot.add(time.Duration(seconds-1) * time.Second)
+		if live, err := tb.admin.liveGrants(tb.boot.d); err != nil || live != 1 {
+			t.Errorf("minutes %s: %d grants just before the end (%v)", minutes, live, err)
+		}
+		tb.boot.add(2 * time.Second)
+		if live, err := tb.admin.liveGrants(tb.boot.d); err != nil || live != 0 {
+			t.Errorf("minutes %s: %d grants after the end (%v)", minutes, live, err)
+		}
+	}
+	tb := enrolledBroker(t, &fakeSys{})
+	for _, bad := range []string{"0", "4", "61", "719", "721", "-5", "5.5", `"15"`, "null", "1e9"} {
+		wantCode(t, tb.ask(t, open(bad)), codeBadRequest, "")
+	}
+	// Only admin.open takes it.
+	wantCode(t, tb.ask(t, strings.Replace(open("15"), "admin.open", "admin.enroll", 1)), codeBadRequest, "")
+}
+
 func TestEnrollOpenClose(t *testing.T) {
 	tb := newTestBroker(t, (&fakeSys{}).show(showOut(demo, "ActiveState", "inactive", "SubState", "dead"), showOut(demo)))
 	// Nothing is enrolled: no mode can be opened or changed.

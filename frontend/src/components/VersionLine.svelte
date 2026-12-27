@@ -17,7 +17,7 @@
 </script>
 
 {#if version}
-  <p class="version" data-testid="version">{fmt('versionLine', { version })}</p>
+  <p class="version" data-testid="version"><a href="#/about">{fmt('versionLine', { version })}</a></p>
 {/if}
 
 <style>

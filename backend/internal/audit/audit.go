@@ -59,7 +59,7 @@ const (
 )
 
 // rejectedActions are the actions of the second ring.
-var rejectedActions = map[Action]bool{LoginFailed: true, RequestRejected: true}
+var rejectedActions = map[Action]bool{LoginFailed: true, MFAFailed: true, RequestRejected: true}
 
 // Action is what happened. The set is closed.
 type Action string
@@ -75,6 +75,14 @@ const (
 	ProfileChanged       Action = "profile_changed"
 	SessionEnded         Action = "session_ended"
 	RequestRejected      Action = "request_rejected" // aggregated
+	// The second factor (ADR 0024 T10). No entry carries a code or a secret.
+	MFAEnabled               Action = "mfa_enabled"
+	MFADisabled              Action = "mfa_disabled"
+	MFARecoveryCodesReplaced Action = "mfa_recovery_codes_replaced"
+	MFARecoveryCodeUsed      Action = "mfa_recovery_code_used"
+	MFAFailed                Action = "mfa_failed" // aggregated
+	MFABrowserTrusted        Action = "mfa_browser_trusted"
+	MFABrowserUntrusted      Action = "mfa_browser_untrusted"
 	// The actions of the update (ADR 0009 amendment A6). Neither is aggregated.
 	UpdateStarted  Action = "update_started"
 	UpdateFinished Action = "update_finished"
@@ -128,10 +136,23 @@ const (
 	ContainerRestarted Action = "container_restarted"
 	ContainerFailed    Action = "container_failed"
 	// An app set up from a template, and removed again (ADR 0019 A8).
-	ContainerDeployed Action = "container_deployed"
-	ContainerRemoved  Action = "container_removed"
-	ContainerPlaceSet Action = "container_place_set"
-	EngineFailed      Action = "engine_failed"
+	ContainerDeployed     Action = "container_deployed"
+	ContainerRemoved      Action = "container_removed"
+	ContainerImageRemoved Action = "container_image_removed"
+	// The settings and the log of an app were looked at (ADR 0019 A21).
+	ContainerInspected Action = "container_inspected"
+	ContainerLogRead   Action = "container_log_read"
+	ContainerUpdated   Action = "container_updated"
+	// Back to the version before the update, and that version deleted.
+	ContainerUpdateUndone    Action = "container_update_undone"
+	ContainerPreviousDeleted Action = "container_previous_deleted"
+	ContainerDataRemoved     Action = "container_data_removed"
+	ContainerPlaceSet        Action = "container_place_set"
+	ContainerLimitsSet       Action = "container_limits_set"
+	// The sign-ins at registries (ADR 0023 E), without registry or user.
+	RegistryAdded   Action = "registry_added"
+	RegistryRemoved Action = "registry_removed"
+	EngineFailed    Action = "engine_failed"
 	// Sign-in and control of Tailscale. tailscale_connected is written when
 	// the state first says connected after a sign-in or a connect. Nothing of
 	// an address or a name is in a record.
@@ -167,6 +188,15 @@ const (
 	StorageArrayRemoved  Action = "storage_array_removed"
 	StorageToolInstalled Action = "storage_tool_installed"
 	StorageFailed        Action = "storage_failed"
+	// The updates of the operating system (OSU1).
+	OSChecked  Action = "os_checked"
+	OSUpdated  Action = "os_updated"
+	OSRepaired Action = "os_repaired"
+	OSFailed   Action = "os_failed"
+	// ADR 0018 A3.
+	StorageArrayFormatted    Action = "storage_array_formatted"
+	StorageArrayCheckStarted Action = "storage_array_check_started"
+	StorageArrayCheckStopped Action = "storage_array_check_stopped"
 	// Network shares (ADR 0020).
 	ShareAdded     Action = "share_added"
 	ShareRemoved   Action = "share_removed"
@@ -181,6 +211,21 @@ const (
 	SSHKeyAdded         Action = "ssh_key_added"
 	SSHKeyRemoved       Action = "ssh_key_removed"
 	AccountUserFailed   Action = "account_user_failed"
+	// Backup (ADR 0022), target plugins: never a password, a name or a value.
+	// backup_failed is aggregated.
+	BackupCreated Action = "backup_created"
+	BackupFailed  Action = "backup_failed"
+
+	// The journal view (ADR 0027): that it was read, never what was searched or
+	// found. Aggregated.
+	JournalRead Action = "journal_read"
+
+	// A restore of the settings from a backup file (ADR 0022 A2).
+	BackupRestored      Action = "backup_restored"
+	BackupRestoreFailed Action = "backup_restore_failed"
+
+	// A board profile list was installed (ADR 0026), target device.
+	BoardListInstalled Action = "board_list_installed"
 )
 
 // Target is what the action was about. The set is closed.
@@ -231,6 +276,8 @@ const (
 	TargetFiles Target = "files"
 	// TargetStorage is the target of /api/v1/storage and of its actions (ST2).
 	TargetStorage Target = "storage"
+	// TargetOS is the target of /api/v1/os and of its actions (OSU1).
+	TargetOS Target = "os"
 )
 
 // Result is the outcome. The set is closed.
@@ -360,6 +407,7 @@ const (
 	FilesArchiveInvalid  Result = "files_archive_invalid"
 	FilesCancelledResult Result = "files_cancelled"
 	FilesWriteFailed     Result = "files_write_failed"
+	FilesInUse           Result = "files_in_use"
 )
 
 // storageResults are the results that only storage has: the broker's codes of
@@ -412,7 +460,7 @@ var filesResults = map[Result]bool{FilesRootUnknown: true, FilesRootMissing: tru
 	FilesArchiveBomb: true, FilesArchiveInvalid: true,
 	FilesWriteNotAllowed: true, FilesExists: true, FilesIsDirectory: true, FilesOwnerDiffers: true, FilesIsMount: true,
 	FilesInvalidTarget: true, FilesTooMany: true, FilesChanged: true, FilesNoSpace: true, FilesNeedsPermanent: true, FilesWouldLose: true,
-	FilesCancelledResult: true, FilesWriteFailed: true}
+	FilesCancelledResult: true, FilesWriteFailed: true, FilesInUse: true}
 
 // FilesResult maps the code an access to files ended with to a result.
 func FilesResult(code string) Result {
@@ -546,7 +594,7 @@ func UpdateTarget(version string) Target { return Target("update/" + version) }
 
 var (
 	actions = map[Action]bool{SetupCompleted: true, LoginSucceeded: true, LoginFailed: true, Logout: true,
-		PasswordChanged: true, PasswordChangeFailed: true, ProfileChanged: true, SessionEnded: true, RequestRejected: true,
+		PasswordChanged: true, PasswordChangeFailed: true, MFAEnabled: true, MFADisabled: true, MFARecoveryCodesReplaced: true, MFARecoveryCodeUsed: true, MFAFailed: true, MFABrowserTrusted: true, MFABrowserUntrusted: true, ProfileChanged: true, SessionEnded: true, RequestRejected: true,
 		UpdateStarted: true, UpdateFinished: true,
 		ServiceStart: true, ServiceStop: true, ServiceRestart: true,
 		SystemReboot: true, SystemPoweroff: true, AdminOpened: true, AdminClosed: true, AdminFailed: true,
@@ -555,18 +603,22 @@ var (
 		PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
 		HostUseConfirmed: true, TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
 		EngineInstalled: true, EngineRemoved: true, EngineMemory: true, EngineFailed: true,
-		ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true, ContainerPlaceSet: true,
+		ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true, ContainerImageRemoved: true, ContainerInspected: true, ContainerLogRead: true, ContainerUpdated: true, ContainerUpdateUndone: true, ContainerPreviousDeleted: true, ContainerDataRemoved: true, ContainerPlaceSet: true, ContainerLimitsSet: true, RegistryAdded: true, RegistryRemoved: true,
 		TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true,
 		FilesListed: true, FilesViewed: true, FilesDownloaded: true,
 		FilesCreated: true, FilesRenamed: true, FilesMoved: true, FilesCopied: true, FilesDeleted: true, FilesRestored: true, FilesUploaded: true, FilesSaved: true, FilesModeChanged: true, FilesCancelled: true,
 		StorageMounted: true, StorageUnmounted: true, StorageFormatted: true, StorageArrayCreated: true, StorageArrayExtended: true,
 		StorageArrayRemoved: true, StorageToolInstalled: true, StorageFailed: true,
+		OSChecked: true, OSUpdated: true, OSRepaired: true, OSFailed: true,
+		StorageArrayFormatted: true, StorageArrayCheckStarted: true, StorageArrayCheckStopped: true,
 		ShareAdded: true, ShareRemoved: true, ShareMounted: true, ShareUnmounted: true, ShareFailed: true,
-		AccountUserLinked: true, AccountUserCreated: true, AccountUserUnlinked: true, SSHKeyAdded: true, SSHKeyRemoved: true, AccountUserFailed: true}
-	aggregated = map[Action]bool{LoginFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, ShareFailed: true, AccountUserFailed: true}
+		AccountUserLinked: true, AccountUserCreated: true, AccountUserUnlinked: true, SSHKeyAdded: true, SSHKeyRemoved: true, AccountUserFailed: true,
+		BackupCreated: true, BackupFailed: true,
+		BackupRestored: true, BackupRestoreFailed: true, BoardListInstalled: true, JournalRead: true}
+	aggregated = map[Action]bool{LoginFailed: true, MFAFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, OSFailed: true, ShareFailed: true, AccountUserFailed: true, BackupFailed: true, BackupRestoreFailed: true, JournalRead: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true, TargetAccount: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
-		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true, TargetStorage: true,
+		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true, TargetStorage: true, TargetOS: true,
 		TargetSettingsLAN: true, TargetSettingsCertificate: true, TargetSettingsUpdateNotice: true, TargetSettingsTailnet: true, TargetSettingsHostname: true}
 	results = map[Result]bool{Success: true, InvalidCredentials: true, InvalidSetupToken: true, RateLimited: true,
 		WrongPassword: true, PolicyRejected: true, Failed: true, HostRejected: true, OriginRejected: true, CSRFFailed: true,
@@ -677,7 +729,7 @@ var pluginActions = map[Action]bool{PluginInstalled: true, PluginApproved: true,
 	PluginActivated: true, PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
 	TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
 	EngineInstalled: true, EngineRemoved: true, EngineMemory: true, EngineFailed: true,
-	ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true, ContainerPlaceSet: true,
+	ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true, ContainerImageRemoved: true, ContainerInspected: true, ContainerLogRead: true, ContainerUpdated: true, ContainerUpdateUndone: true, ContainerPreviousDeleted: true, ContainerDataRemoved: true, ContainerPlaceSet: true, ContainerLimitsSet: true, RegistryAdded: true, RegistryRemoved: true,
 	TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true}
 
 var filesActions = map[Action]bool{FilesListed: true, FilesViewed: true, FilesDownloaded: true, FilesCreated: true, FilesRenamed: true,

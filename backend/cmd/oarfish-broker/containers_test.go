@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -23,7 +25,7 @@ func TestContainersOperations(t *testing.T) {
 	}
 	result := func(op, extra string) {
 		r.onRun = func(r *rig) {
-			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers","code":"success","catalogue_version":16,"worker_version":"worker-16"`+extra+"}\n")
+			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers","code":"success","catalogue_version":34,"worker_version":"worker-34"`+extra+"}\n")
 		}
 	}
 	result(opContainersList, `,"refusal":"none","containers":{"rows":[{"id":"`+id+`","name":"web","image":"x","state":"exited"}],"more":false}`)
@@ -33,6 +35,26 @@ func TestContainersOperations(t *testing.T) {
 	result(opContainersList, `,"refusal":"none","containers":{"rows":[{"id":"x","name":"","image":"","state":"exited"}],"more":false}`)
 	if a := r.ask(t, list); a.Code != codeResultInvalid {
 		t.Errorf("bad row: %+v", a)
+	}
+	// The sizes come from their own class, for Podman only.
+	sizes := strings.Replace(list, "containers.list", "containers.sizes", 1)
+	sized := func(row string) {
+		r.onRun = func(r *rig) {
+			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.sizes","class":"containers-sizes","code":"success","catalogue_version":34,"worker_version":"worker-34","refusal":"none","sizes":[`+row+"]}\n")
+		}
+	}
+	sized(`{"id":"` + id + `","app_kib":10,"data_kib":0,"folder":"/mnt/daten/oarfish-apps/syncthing"}`)
+	if a := r.ask(t, sizes); a.Code != codeSuccess || a.Sizes == nil || len(*a.Sizes) != 1 || (*a.Sizes)[0].DataKiB == nil {
+		t.Errorf("sizes: %+v", a)
+	}
+	for _, bad := range []string{`"app_kib":-1`, `"app_kib":1,"image_kib":-1`, `"app_kib":1,"version":"` + strings.Repeat("x", 200) + `"`, `"app_kib":1,"folder":"/etc/oarfish-apps/x"`, `"app_kib":1,"folder":"/srv/oarfish-apps/../x"`} {
+		sized(`{"id":"` + id + `",` + bad + `}`)
+		if a := r.ask(t, sizes); a.Code != codeResultInvalid {
+			t.Errorf("bad size %s: %+v", bad, a)
+		}
+	}
+	if a := r.ask(t, strings.Replace(sizes, `"podman"`, `"docker"`, 1)); a.Code != codeBadRequest {
+		t.Errorf("sizes of docker: %+v", a)
 	}
 	result(opContainersStart, `,"refusal":"container_gone"`)
 	if a := r.ask(t, start); a.Code != codeContainerGone {
@@ -58,7 +80,7 @@ func TestContainersOperations(t *testing.T) {
 	use := `{"v":1,"op":"containers.engine_use","correlation_id":"` + testCID + `","grant":"` + testGrant + `","plugin":"containers","engine":"docker","preflight":"` + foreignID + `"}`
 	root := func(op, extra string) {
 		r.onRun = func(r *rig) {
-			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers-root","code":"success","catalogue_version":16,"worker_version":"worker-16"`+extra+"}\n")
+			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers-root","code":"success","catalogue_version":34,"worker_version":"worker-34"`+extra+"}\n")
 		}
 	}
 	root(opContainersUse, `,"refusal":"none"`)
@@ -105,7 +127,7 @@ func TestContainersDeploy(t *testing.T) {
 		}
 	}
 	r.onRun = func(r *rig) {
-		r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.deploy","class":"containers-deploy","code":"success","catalogue_version":16,"worker_version":"worker-16","refusal":"image_download_failed"}`+"\n")
+		r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.deploy","class":"containers-deploy","code":"success","catalogue_version":34,"worker_version":"worker-34","refusal":"image_download_failed"}`+"\n")
 	}
 	if a := r.ask(t, deploy); a.Code != codeAccepted {
 		t.Fatalf("deploy: %+v", a)
@@ -114,7 +136,76 @@ func TestContainersDeploy(t *testing.T) {
 	if a.Operation == nil || !a.Operation.Done || a.Operation.Result != codeImageDownload || a.Operation.Name != opContainersDeploy {
 		t.Fatalf("op.status: %+v %+v", a, a.Operation)
 	}
+	// The request may hold a password: only its name stays, so that the id is
+	// not used again.
+	if data, err := os.ReadFile(filepath.Join(r.requestsDir(), testCID+".json")); err != nil || len(data) != 0 {
+		t.Errorf("request after the end: %d bytes, %v", len(data), err)
+	}
 	if l := r.ledger(t); len(l) != 1 || l[0].Ref != podmanRef {
 		t.Errorf("ledger %+v", l)
+	}
+}
+
+// Safebucket takes the address and the first account, and only it does.
+func TestDecodeDeployAccount(t *testing.T) {
+	const base = `{"template":"safebucket","port":8080,"log_mb":5,"min_free_gb":2`
+	const account = `,"host":"192.0.2.7","email":"me@example.org","password":"a-long-password"`
+	if c, ok := decodeDeploy([]byte(base + account + `}`)); !ok || c.Password != "a-long-password" {
+		t.Fatal("refused", c)
+	}
+	for _, bad := range []string{
+		base + `}`,
+		base + strings.Replace(account, "a-long-password", "short", 1) + `}`,
+		base + strings.Replace(account, "192.0.2.7", "a b", 1) + `}`,
+		strings.Replace(base, "safebucket", "excalidraw", 1) + account + `}`,
+	} {
+		if _, ok := decodeDeploy([]byte(bad)); ok {
+			t.Error("accepted", bad)
+		}
+	}
+}
+
+func TestContainersUpdateRunsAsAnOperation(t *testing.T) {
+	for _, op := range []string{opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget} {
+		t.Run(op, func(t *testing.T) { updateRuns(t, op) })
+	}
+}
+
+func updateRuns(t *testing.T, op string) {
+	t.Helper()
+	r := newRig(t)
+	r.stopOK = true
+	r.installActive(t, "containers", "host.read:containers", "container.read", "container.control", "container.deploy")
+	writeFile(t, r.ledgerPath(), "", 0o600)
+	if err := r.writeLedger([]ledgerEntry{{Kind: packageKind, Ref: podmanRef, State: string(hostManaged),
+		CID: testCID, Plugin: "containers", Time: r.now().UTC().Format(time.RFC3339)}}); err != nil {
+		t.Fatal(err)
+	}
+	r.o.enginePrograms = []string{r.state}
+	update := `{"v":1,"op":"` + op + `","correlation_id":"` + testCID + `","grant":"` + testGrant + `","plugin":"containers","engine":"podman","container":"` + strings.Repeat("a", 64) + `"}`
+	if a := r.ask(t, strings.Replace(update, `"podman"`, `"docker"`, 1)); a.Code != codeBadRequest {
+		t.Errorf("docker: %+v", a)
+	}
+	r.onRun = func(r *rig) {
+		r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+op+`","class":"containers-deploy","code":"success","catalogue_version":34,"worker_version":"worker-34","refusal":"update_rolled_back"}`+"\n")
+	}
+	if a := r.ask(t, update); a.Code != codeAccepted {
+		t.Fatalf("update: %+v", a)
+	}
+	a := r.ask(t, `{"v":1,"op":"op.status","correlation_id":"`+otherOpCID+`","operation":"`+testCID+`"}`)
+	if a.Operation == nil || !a.Operation.Done || a.Operation.Result != codeUpdateRolledBack || a.Operation.Name != op {
+		t.Fatalf("op.status: %+v %+v", a, a.Operation)
+	}
+}
+
+func TestDecodeDeployPhotoPrism(t *testing.T) {
+	const base = `{"template":"photoprism","port":8080,"log_mb":5,"min_free_gb":2`
+	if c, ok := decodeDeploy([]byte(base + `,"password":"a-long-password"}`)); !ok || c.Password != "a-long-password" {
+		t.Fatal("the password is refused")
+	}
+	for _, bad := range []string{base + `}`, base + `,"password":"short"}`, base + `,"password":"a-long-password","email":"me@example.org"}`} {
+		if _, ok := decodeDeploy([]byte(bad)); ok {
+			t.Errorf("accepted: %s", bad)
+		}
 	}
 }

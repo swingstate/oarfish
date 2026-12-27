@@ -9,6 +9,15 @@ export interface UnitUsage {
   memory_bytes: number | null;
 }
 
+/** A running container of Podman (ADR 0019 A16). */
+export interface ContainerUsage {
+  id: string;
+  cpu_percent: number | null;
+  memory_bytes: number | null;
+  /** null: no limit. */
+  memory_limit_bytes: number | null;
+}
+
 export interface Usage {
   schema_version: 1;
   cpu_percent: number | null;
@@ -17,6 +26,7 @@ export interface Usage {
   /** The memory of a service is added up from its processes (the system does not count it per service). */
   memory_estimated: boolean;
   units: UnitUsage[];
+  containers?: ContainerUsage[];
 }
 
 const num = (v: unknown) => v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0);
@@ -32,7 +42,10 @@ export function isUsage(v: unknown): v is Usage {
     num(u.memory_total_bytes) &&
     typeof u.memory_estimated === 'boolean' &&
     Array.isArray(u.units) &&
-    u.units.every((x) => typeof x === 'object' && x !== null && typeof x.name === 'string' && num(x.cpu_percent) && num(x.memory_bytes))
+    u.units.every((x) => typeof x === 'object' && x !== null && typeof x.name === 'string' && num(x.cpu_percent) && num(x.memory_bytes)) &&
+    (u.containers === undefined ||
+      (Array.isArray(u.containers) &&
+        u.containers.every((x) => typeof x === 'object' && x !== null && typeof x.id === 'string' && num(x.cpu_percent) && num(x.memory_bytes) && num(x.memory_limit_bytes))))
   );
 }
 

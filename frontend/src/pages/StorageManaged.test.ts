@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import Storage from './Storage.svelte';
 import { adoptAdmin, clearAdmin } from '../lib/adminState.svelte';
-import { arrayState, driveLine, fsChoices, proposeName, validName, type Drive, type DriveList, type Health } from '../lib/drives';
-import { arrayUse, degraded, drive, emptyDrives, goodHealth, health, liveMirror, mirrored, mountedStick, overview, stickUse, storageServer, volume, withStick } from '../lib/drives.fixtures';
+import { arrayState, driveLine, fsChoices, proposeName, sizeText, validName, type Drive, type DriveList, type Health } from '../lib/drives';
+import { driveProblems } from '../lib/driveFaults';
+import { arrayUse, broken, degraded, drive, emptyDrives, goodHealth, health, liveMirror, lost, mirrored, mountedStick, overview, stickUse, storageServer, volume, withStick } from '../lib/drives.fixtures';
 import { FakeEventSource } from '../lib/eventsource.fake';
 import { installFakes, metricsWith, snapshotAt, textOf } from '../lib/harness.fake';
 import { de, en, fmt, t } from '../lib/i18n';
@@ -62,6 +63,13 @@ describe('the managed page', () => {
     expect(screen.queryByTestId('off')).toBeNull();
     // An SD card has no health value, and none is made up (ORB-STO-006).
     expect(textOf('line-mmcblk0')).toBe(`${de['drvKind.sd']} · 60 GiB`);
+  });
+
+  it('the system drive alone: no cards for drives that are not there', async () => {
+    await open(storageServer({ ...emptyDrives, drives: emptyDrives.drives.filter((d) => d.state === 'system') }));
+    expect(screen.queryByTestId('active')).toBeNull();
+    expect(screen.queryByTestId('free')).toBeNull();
+    expect(screen.getByTestId('system')).toBeTruthy();
   });
 
   it('formats an empty drive: name, file system, the warning, the change until its end', async () => {
@@ -152,14 +160,34 @@ describe('the managed page', () => {
       m.arrays = [liveMirror()];
     });
     expect(textOf('array-md127')).toContain('daten RAID 1 Synchron ext4 · /mnt/daten');
+    // Usable: the array once, not its two drives.
+    const others = metricsWith(() => {}).storage.reduce((n, x) => n + x.total_bytes, 0);
+    expect(textOf('tile-capacity')).toContain(sizeText(others + arrayUse.total_bytes));
     expect(textOf('drive-nvme0n1')).toContain('Im Array · daten');
     expect(textOf('drive-nvme0n1')).toContain('18 %');
     FakeEventSource.last.open();
     FakeEventSource.last.send('metrics', snapshotAt(2, (s) => (s.arrays = [liveMirror({ sync: 'resync', sync_percent: 37.5 })])));
     await vi.waitFor(() => expect(textOf('array-md127')).toMatch(/Abgleich 3[78] %/));
     await click('tab-arrays');
-    expect(await menu('md127')).toEqual([t.drvUnmount, `${t.drvReplace} …`, `${t.drvDissolve} …`]);
-    expect((screen.getByTestId('do-replace') as HTMLButtonElement).disabled).toBe(true);
+    // The actions are buttons on the array; replacing is there when a drive is missing.
+    const actions = () => [...screen.getByTestId('actions-md127').querySelectorAll('button')].map((b) => b.textContent!.trim());
+    expect(actions()).toEqual([t.drvUnmount, t.drvCheck, `${t.drvReformat} …`, `${t.drvDissolve} …`]);
+    // A resync runs: nothing to check now.
+    expect((screen.getByTestId('check-md127') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('an array that does not run stands with what is not available and counts nowhere', async () => {
+    await open(storageServer(lost, lost, 'success', []), (m) => {
+      m.storage = [...m.storage, arrayUse];
+      m.arrays = [liveMirror()];
+    });
+    expect(textOf('active')).toBe(`${t.drvActive} 0 ${t.drvActiveNone}`);
+    expect(textOf('off')).toContain(`${t.drvOff} 2`);
+    expect(textOf('off')).toContain(t.drvArrayOff);
+    expect(textOf('off')).not.toContain('GiB belegt');
+    expect(textOf('tile-arrays')).toContain(t.drvArraysNone);
+    const others = metricsWith(() => {}).storage.reduce((n, x) => n + x.total_bytes, 0);
+    expect(textOf('tile-capacity')).toContain(sizeText(others));
   });
 
   it('a missing member: the state, the replacement, dissolving', async () => {
@@ -170,8 +198,7 @@ describe('the managed page', () => {
     expect(textOf('line-nvme0n1')).toContain(t.drvSmartWarning);
     expect(textOf('off')).toContain(de['drvReason.no_medium']);
     await click('tab-arrays');
-    await menu('md127');
-    await click('do-replace');
+    await click('replace-md127');
     // The only drive that fits is chosen.
     await click('storage-confirm');
     await vi.waitFor(() => expect(server.sent[0]).toEqual({ action: 'array_add', id: 'f'.repeat(32), drives: ['b'.repeat(32)], erase: false }));
@@ -181,11 +208,41 @@ describe('the managed page', () => {
     const server = storageServer(mirrored);
     await open(server, (m) => (m.arrays = [liveMirror()]));
     await click('tab-arrays');
-    await menu('md127');
-    await click('do-dissolve');
+    await click('dissolve-md127');
     expect(textOf('storage-warning')).toBe(t.drvDissolveWarning);
     await click('storage-confirm');
     await vi.waitFor(() => expect(server.sent[0]).toEqual({ action: 'array_remove', id: 'f'.repeat(32) }));
+  });
+
+  it('checks a mirror: start, progress, stop, and what was found', async () => {
+    const checked: DriveList = { ...mirrored, arrays: [{ ...mirrored.arrays[0]!, check: { at: 1798200000, done: true, errors: 0 } }] };
+    const server = storageServer(mirrored, checked);
+    await open(server, (m) => (m.arrays = [liveMirror()]));
+    await click('tab-arrays');
+    expect(textOf('manage-md127')).toContain(t.drvCheckNone);
+    await click('check-md127');
+    await vi.waitFor(() => expect(server.sent[0]).toEqual({ action: 'array_check', id: 'f'.repeat(32) }));
+    FakeEventSource.last.open();
+    FakeEventSource.last.send('metrics', snapshotAt(2, (s) => (s.arrays = [liveMirror({ sync: 'check', sync_percent: 25 })])));
+    await vi.waitFor(() => expect(textOf('array-md127')).toMatch(/Wird geprüft 25 %/));
+    await vi.waitFor(() => expect(screen.getByTestId('check-stop-md127')).toBeTruthy());
+    // When the live data says that it is over, the list is read again.
+    FakeEventSource.last.send('metrics', snapshotAt(3, (s) => (s.arrays = [liveMirror()])));
+    await vi.waitFor(() => expect(textOf('manage-md127')).toContain('keine Abweichungen'), { timeout: 5000 });
+  });
+
+  it('formats an array again only after the tick, keeping its name', async () => {
+    const server = storageServer(mirrored);
+    await open(server, (m) => (m.arrays = [liveMirror()]));
+    await click('tab-arrays');
+    await click('reformat-md127');
+    expect((screen.getByLabelText(t.drvName) as HTMLInputElement).value).toBe('daten');
+    expect([...(screen.getByTestId('storage-fs') as HTMLSelectElement).options].map((o) => o.value)).toEqual(['ext4', 'btrfs', 'xfs']);
+    const confirm = screen.getByTestId('storage-confirm') as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    await click('storage-erase');
+    await fireEvent.click(confirm);
+    await vi.waitFor(() => expect(server.sent[0]).toEqual({ action: 'array_format', id: 'f'.repeat(32), name: 'daten', fs: 'ext4', erase: true }));
   });
 
   it('missing programs are offered; a system without RAID says so', async () => {
@@ -274,5 +331,84 @@ describe('the rules', () => {
     expect(arrayState({ ...list.arrays[0]!, active: false }, null).text).toBe(t.drvArrayOff);
     expect(volume({}).mount).toBe('');
     expect(piSnapshot.arrays).toBeUndefined();
+  });
+});
+
+describe('a failing drive (ADR 0018 A4)', () => {
+  it('two drives that stop at once: what is wrong, what to do, and the log', async () => {
+    await open(storageServer(broken, broken, 'success', []), (m) => (m.arrays = [liveMirror({ state: 'broken', degraded: 1 })]));
+    const box = within(screen.getByTestId('problem-md127'));
+    expect(box.getByRole('heading', { level: 2 }).textContent).toBe(fmt('drvBrokenTitle', { name: 'daten' }));
+    expect(textOf('problem-md127')).toContain('nvme0n1, nvme1n1');
+    expect(box.getAllByRole('listitem').map((e) => e.textContent)).toEqual([t.drvStepKeep, t.drvStepPower, t.drvStepPlug, t.drvStepStart]);
+    // Nothing that could lose the data is offered here.
+    expect(screen.queryByTestId('problem-replace')).toBeNull();
+    const log = screen.getByTestId('problem-log') as HTMLDetailsElement;
+    expect(log.open).toBe(false);
+    expect(log.textContent).toContain(fmt('drvLog', { count: 5 }));
+    expect(log.querySelector('pre')!.textContent).toContain('nvme nvme1: Disabling device after reset failure: -19');
+    expect(textOf('array-md127')).toContain(t.drvArrayBroken);
+    await click('tab-arrays');
+    expect(screen.queryByTestId('replace-md127')).toBeNull();
+    // The drives are told of once, not a second time each.
+    expect(screen.queryByTestId('problem-nvme0n1')).toBeNull();
+  });
+
+  it('can be folded and closed; a line stays, and the next failure is shown in full', async () => {
+    const live = (m: MetricsResponse) => (m.arrays = [liveMirror({ state: 'broken', degraded: 1 })]);
+    await open(storageServer(broken, broken, 'success', []), live);
+    const fold = screen.getByTestId('problem-fold');
+    expect(fold.getAttribute('aria-expanded')).toBe('true');
+    await fireEvent.click(fold);
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText(t.drvStepKeep)).toBeNull();
+    expect(textOf('problem-md127')).toContain(fmt('drvBrokenTitle', { name: 'daten' }));
+    await click('problem-close');
+    expect(screen.queryByTestId('problem-md127')).toBeNull();
+    expect(textOf('hidden-md127')).toContain(fmt('drvBrokenTitle', { name: 'daten' }));
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe(t.skShow));
+
+    // Kept for the next visit.
+    cleanup();
+    await open(storageServer(broken, broken, 'success', []), live);
+    expect(screen.queryByTestId('problem-md127')).toBeNull();
+    // A later failure of the same array is another one.
+    cleanup();
+    const later = { ...broken, faults: broken.faults!.map((f) => ({ ...f, at: f.at + 3600 })) };
+    await open(storageServer(later, later, 'success', []), live);
+    expect(screen.getByText(t.drvStepKeep)).toBeTruthy();
+
+    cleanup();
+    await open(storageServer(broken, broken, 'success', []), live);
+    await fireEvent.click(within(screen.getByTestId('hidden-md127')).getByRole('button'));
+    expect(screen.getByText(t.drvStepKeep)).toBeTruthy();
+    // Nothing wrong any more: nothing is kept.
+    await click('problem-close');
+    cleanup();
+    await open(storageServer(mirrored));
+    await vi.waitFor(() => expect(localStorage.getItem('oarfish.driveAlerts')).toBeNull());
+  });
+
+  it('a missing drive can be replaced from the alert', async () => {
+    await open(storageServer(degraded), (m) => (m.arrays = [liveMirror({ degraded: 1 })]));
+    expect(textOf('problem-md127')).toContain(t.drvMissingText);
+    expect(screen.queryByTestId('problem-log')).toBeNull();
+    // An empty card reader is no fault.
+    expect(screen.queryByTestId('problem-sdb')).toBeNull();
+    await click('problem-replace');
+    expect(screen.getByTestId('storage-confirm')).toBeTruthy();
+  });
+
+  it('single drives: gone, back again, failed accesses; a healthy page shows nothing', () => {
+    const fault = (kind: string, device: string) => ({ at: 1767225600, kind, device, text: `${kind} <b>` });
+    const ids = (l: DriveList) => driveProblems(l, piSnapshot).map((p) => [p.id, p.tone, p.title]);
+    expect(ids(withStick)).toEqual([]);
+    expect(ids({ ...withStick, faults: [fault('down', 'nvme0n1'), fault('io', 'sda'), fault('io', 'sdz')] })).toEqual([
+      ['nvme0n1', 'warning', fmt('drvAwayTitle', { drive: 'nvme0n1' })],
+      ['sda', 'warning', fmt('drvIoTitle', { drive: 'sda' })],
+    ]);
+    expect(ids({ ...emptyDrives, drives: [drive({ state: 'failed', reason: 'no_medium', size: 0 })], faults: [fault('lost', 'nvme0n1')] })).toEqual([['nvme0n1', 'critical', fmt('drvSilentTitle', { drive: 'nvme0n1' })]]);
+    // While the mirror is built anew the alert has done its work.
+    expect(driveProblems(degraded, { ...piSnapshot, arrays: [liveMirror({ degraded: 1, sync: 'recover' })] })).toEqual([]);
   });
 });

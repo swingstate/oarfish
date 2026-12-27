@@ -26,6 +26,7 @@ import {
 } from '../lib/services.fixtures';
 import type { ActionState, ServicesList } from '../lib/services';
 import { everyWaitingKind, powerState } from '../lib/power.fixtures';
+import { piMetrics } from '../lib/metrics.fixtures';
 import type { PowerState } from '../lib/power';
 
 /** A unique string: the production build is checked for it. */
@@ -215,6 +216,63 @@ async function answer(m: Mock, method: string, path: string, body: Record<string
 }
 
 /** Replaces window.fetch for the session and services routes. Unknown scenario: nothing is replaced. */
+// The tabs Protokoll, Prozesse and Änderungen: the same made-up data in every scenario.
+function activityAnswer(method: string, path: string): Response | null {
+  const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+  if (path === '/api/v1/journal' && method === 'POST') {
+    const e = (seconds: number, priority: number, unit: string, message: string, masked = false) => ({ time: Date.now() - seconds * 1000, priority, unit, pid: 612, message, masked });
+    return json({
+      entries: [
+        e(20, 6, 'tailscaled.service', 'magicsock: endpoints changed'),
+        e(95, 4, 'kernel', 'hwmon hwmon1: Undervoltage detected!'),
+        e(180, 3, 'cron.service', 'job "backup" failed with exit status 1'),
+        e(400, 6, 'ssh.service', 'Accepted publickey for admin from 192.0.2.10 port 50022 ssh2'),
+        e(900, 5, 'oarfish.service', 'update check finished'),
+        e(1300, 6, 'podman.service', 'starting with token=••••••', true),
+        e(2400, 6, 'NetworkManager.service', 'connectivity is now full'),
+      ],
+    });
+  }
+  if (method !== 'GET') return null;
+  if (path === '/api/v1/processes/all') {
+    const row = (pid: number, name: string, user: string, kind: string, unit: string, cpu: number, mib: number) => ({ pid, name, user, kind, unit, cpu_percent: cpu, memory_bytes: mib * 1048576 });
+    return json({
+      schema_version: 1,
+      total: 87,
+      processes: [
+        row(1423, 'python3', 'apps', 'container', '', 4.2, 137),
+        row(1502, 'node', 'apps', 'container', '', 1.8, 55),
+        row(1101, 'podman', 'root', 'service', 'podman.service', 0.9, 34),
+        row(761, 'oarfish', 'oarfish', 'service', 'oarfish.service', 0.6, 31),
+        row(612, 'tailscaled', 'root', 'service', 'tailscaled.service', 0.2, 17),
+        row(520, 'NetworkManager', 'root', 'service', 'NetworkManager.service', 0.1, 14),
+        row(231, 'systemd-journal', 'root', 'service', 'systemd-journald.service', 0.2, 11),
+        row(1, 'systemd', 'root', '', '', 0.1, 9),
+        row(2291, 'sshd', 'admin', 'session', '', 0, 6),
+      ],
+    });
+  }
+  if (path === '/api/v1/metrics') return json(piMetrics); // the names of the power dialog
+  if (path === '/api/v1/changes') {
+    const c = (minutes: number, action: string, target: string, result = 'success') => ({ time: new Date(Date.now() - minutes * 60000).toISOString(), user: 'admin', action, target, result, count: 1 });
+    return json({
+      schema_version: 1,
+      truncated: false,
+      changes: [
+        c(12, 'service_restart', 'service/cron.service'),
+        c(13, 'admin_opened', 'admin'),
+        c(15, 'login_succeeded', 'session'),
+        c(1500, 'container_stopped', 'plugin/containers'),
+        c(1600, 'login_failed', 'session', 'invalid_credentials'),
+        c(4500, 'system_reboot', 'system'),
+        c(4520, 'update_started', 'update/0.1.0-alpha.34'),
+        c(11000, 'setting_changed', 'settings/hostname'),
+      ],
+    });
+  }
+  return null;
+}
+
 export function installServicesMock(name: string): boolean {
   const make = scenarios[name];
   if (!make) return false;
@@ -232,7 +290,7 @@ export function installServicesMock(name: string): boolean {
       body = {};
     }
     if (url.origin === location.origin) {
-      const r = await answer(m, method, url.pathname, body, init?.signal);
+      const r = activityAnswer(method, url.pathname) ?? (await answer(m, method, url.pathname, body, init?.signal));
       if (r) return r;
     }
     return real(input, init);

@@ -124,6 +124,9 @@ type Config struct {
 	// peer and listen are replaced by the tests.
 	peer   func(c conn) (uid, pid int, err error)
 	listen func(path string) (listener, error)
+	// offerDiagnostics offers the diagnostic plugins like any other; only the
+	// tests set it (D-C151).
+	offerDiagnostics bool
 	// timing, shortened by the tests
 	startDeadline  time.Duration
 	viewDeadline   time.Duration
@@ -292,9 +295,15 @@ var neededOps = []string{"plugin.list", "plugin.install", "plugin.grant", "plugi
 var capabilityOps = map[string][]string{
 	"package.install:tailscale": {"tailscale.plan", "tailscale.install", "op.status"},
 	"package.remove:tailscale":  {"tailscale.remove", "tailscale.purge", "op.status"},
+	"backup.create":             {"backup.create"},
 	"container.read":            {"containers.list"},
 	"container.control":         {"containers.start", "containers.stop", "containers.restart"},
-	"container.deploy":          {"containers.deploy", "containers.remove"},
+	"container.deploy":          {"containers.deploy", "containers.update", "containers.update_back", "containers.update_forget", "containers.remove", "containers.remove_data"},
+	"container.create":          {"containers.own_folders", "containers.own_plan", "containers.own_create"},
+	"registry.credentials":      {"containers.registry_list", "containers.registry_set", "containers.registry_remove"},
+	"files.read":                {"files.roots", "files.list", "files.view", "files.read"},
+	"files.write":               {"files.mkdir", "files.copy", "files.move", "files.delete", "files.upload"},
+	"files.shares":              {"shares.list", "shares.add", "shares.remove", "shares.mount", "shares.unmount"},
 	"tailscale.control":         {"tailscale.login_start", "tailscale.up", "tailscale.down", "tailscale.logout", "tailscale.adopt"},
 	"tailscale.read":            {"tailscale.status", "tailscale.use"},
 }
@@ -360,6 +369,9 @@ func (h *Host) Overview(ctx context.Context, refresh bool) Overview {
 	defer h.mu.Unlock()
 	o := Overview{System: h.system}
 	for _, id := range h.order {
+		if h.hiddenLocked(id) {
+			continue
+		}
 		p := h.pluginLocked(id)
 		if p.State != StateUnavailable {
 			o.AnyAvailable = true
@@ -369,11 +381,18 @@ func (h *Host) Overview(ctx context.Context, refresh bool) Overview {
 	return o
 }
 
-// Plugin answers one plugin's state from memory.
+// hiddenLocked reports whether the product does not show the plugin: a
+// diagnostic plugin is for the tests and is not offered (D-C151). One that an
+// earlier version installed stays visible, so that it can be removed.
+func (h *Host) hiddenLocked(id string) bool {
+	return !h.cfg.offerDiagnostics && slices.Contains(contract.DiagnosticPlugins, id) && !h.reg[id].Installed
+}
+
+// Plugin answers one plugin's state from memory. A hidden plugin is not known.
 func (h *Host) Plugin(id string) (Plugin, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if _, ok := h.defs[id]; !ok {
+	if _, ok := h.defs[id]; !ok || h.hiddenLocked(id) {
 		return Plugin{}, false
 	}
 	return h.pluginLocked(id), true
@@ -439,6 +458,27 @@ func (h *Host) pluginLocked(id string) Plugin {
 		p.State = StateActive
 	}
 	return p
+}
+
+// SwitchedOn reports whether the person has the plugin on and it fits this
+// hardware and this broker. It is the question of a page of the core that a
+// plugin switches (Files, Backup): a plugin that waits for the approval of a new
+// capability counts as on, and the broker refuses what is not granted. The
+// broker is asked only while the state is not known.
+func (h *Host) SwitchedOn(ctx context.Context, id string) bool {
+	h.mu.Lock()
+	known := h.system == SystemOK
+	h.mu.Unlock()
+	if !known {
+		h.refresh(ctx, false)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if _, ok := h.defs[id]; !ok || h.system != SystemOK || !h.reg[id].Installed || !h.reg[id].Active {
+		return false
+	}
+	s := h.pluginLocked(id).State
+	return s != StateUnavailable && s != StateIncompatible
 }
 
 // runnable reports whether the core may start the plugin now (the system is

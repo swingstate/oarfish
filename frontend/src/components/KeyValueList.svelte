@@ -15,7 +15,7 @@
 -->
 <dl class="kv" class:lined class:aligned>
   {#each items as item}
-    <div class="row">
+    <div class="row" class:warn={item.warn}>
       <dt>{item.label}</dt>
       <dd class:num={item.mono} class:cut={item.truncate && item.value !== null} data-testid={item.truncate && item.value !== null ? undefined : item.testid} title={item.title}>
         {#if item.badge}
@@ -104,6 +104,18 @@
 
   .aligned dd {
     text-align: start;
+  }
+
+  .kv .row.warn {
+    padding-inline: var(--space-2);
+    background: var(--color-warning-bg);
+    border-radius: var(--radius-sm);
+  }
+
+  .warn dt,
+  .warn dd,
+  .warn .note {
+    color: var(--color-warning-fg);
   }
 
   .note,

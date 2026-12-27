@@ -2,9 +2,9 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.25
+- Dokumentversion: 0.4.34
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
-- Stand: 24. Dezember 2026
+- Stand: 27. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
 - Produktfokus: Single-Board-Computer, Edge-Geräte und kleine Linux-Appliances
 - Initial verifizierte Plattform: Raspberry Pi Zero 2 W mit Raspberry Pi OS Lite 64-bit
@@ -309,7 +309,7 @@ Profile dürfen keine beliebigen Shellkommandos enthalten. Sie referenzieren aus
 - Geräteerkennung mit Board-, OS-, Kernel- und Architekturinformationen.
 - Dashboard mit realen Ressourcen-, Temperatur-, Speicher- und Netzwerkdaten.
 - Anzeige von Throttling, CPU-Frequenz und Power-Warnungen, soweit erkannt.
-- systemd-Dienste, Journal, Prozesse, Netzwerk- und Storage-Übersicht. Die Journal- und die Prozessansicht sind Reserve und dürfen nach der MVP-Abnahme folgen (ORB-LOG-001, ORB-PRC-001, 6.4).
+- systemd-Dienste, Journal, Prozesse, Netzwerk- und Storage-Übersicht. Die Journal- und die Prozessansicht gehören zum MVP (ORB-LOG-001, ORB-PRC-001, 6.4; D-C164).
 - Zugriff im lokalen Netz über HTTPS mit selbstsigniertem Zertifikat, vom Installer standardmäßig eingeschaltet; eine Installer-Option belässt Oarfish auf Loopback (D-C105).
 - Dateizugriff (Files) auf feste, vom Produkt vorgegebene Verzeichnisse: Lesen mit Anmeldung; im Administrationsmodus Ordner anlegen, Umbenennen, Verschieben, Kopieren, Löschen (mit Papierkorb), Hochladen, Textdateien bearbeiten, Verknüpfungen anlegen, Packen und Entpacken und Rechte eigener Einträge ändern (D-C136, D-C144). Netzwerkfreigaben (SMB, NFS) anderer Rechner werden eingebunden und wie ein Laufwerk genutzt (D-C144).
 - Verknüpfung des Oarfish-Kontos mit einem Benutzer der Hardware (vorhanden oder neu angelegt, mit eigenem Ordner) und Verwaltung seiner SSH-Schlüssel (D-C149, ADR 0021).
@@ -347,6 +347,8 @@ Der Core muss ohne alle Plugins vollständig starten. Tailscale ist weder für I
 - Vollständiger Docker-Compose- und Podman-Quadlet-Editor.
 - Fremde App-Listen (D-C142) sowie eigene Container mit Zugriff auf Systemordner, Geräteanschlüsse, das Netzwerk des Hosts oder erweiterte Rechte (D-C147).
 - Oarfish Assist, mit den Anforderungen aus 6.10 (nach dem MVP, D-C143).
+- Installation von Docker durch Oarfish (nach dem MVP, D-C140, D-C162); eine vorhandene Docker-Engine wird gelesen, gestartet und gestoppt.
+- Web-Terminal (nach dem MVP, D-C101, D-C162).
 - Lokale LLM-Inferenz auf dem Zero 2 W.
 - GitHub-Deployment per SSH auf das Zielgerät.
 - Self-hosted GitHub Runner auf MacBook oder SBC.
@@ -463,7 +465,7 @@ Die folgenden Anforderungen sind verbindliche Grundlage für Implementierung, Te
 | ORB-SVC-001 | systemd-Dienste müssen filterbar gelistet werden. | MUSS | Name, Status, Startmodus und Kurzbeschreibung sind sichtbar. |
 | ORB-SVC-002 | Start, Stop und Neustart müssen mit Auswirkungsbeschreibung und Bestätigung möglich sein. | MUSS | Aktion wird autorisiert, protokolliert und verifiziert. Einmalige Aufgaben (Type=oneshot) und vorübergehend angelegte Dienste verwaltet Oarfish nicht; Vorlagen-Instanzen, die weder laufen noch fehlgeschlagen sind, bietet Oarfish nicht zum Starten an; die genauen Regeln stehen in ADR 0011 (D-C88). |
 | ORB-SVC-003 | Kritische Systemdienste müssen besonders gekennzeichnet sein. | SOLL | Netzwerk, SSH, Oarfish und Containerengines zeigen zusätzliche Warnung. Dienste, die den Zugang zum Gerät trennen können (zum Beispiel SSH, Netzwerkpfad, `tailscaled` und der Name im lokalen Netz; die Liste steht in ADR 0011), lassen sich nur neu starten, nicht stoppen (D-C87, D-C88). |
-| ORB-LOG-001 | Das Journal muss nach Zeit, Priorität, Unit und Freitext filterbar sein. | SOLL | Filter sind kombinierbar und Ergebnisse werden begrenzt nachgeladen. Reserve: darf nach der MVP-Abnahme folgen. |
+| ORB-LOG-001 | Das Journal muss nach Zeit, Priorität, Unit und Freitext filterbar sein. | SOLL | Filter sind kombinierbar und Ergebnisse werden begrenzt nachgeladen. |
 | ORB-LOG-002 | Loganzeige muss Secrets und definierte sensible Muster maskieren. Das gilt für jede Anzeige von Logs und Systemdateien. Namen und Beschreibungen von systemd-Units sind kein Log- oder Systemdateiinhalt; sie werden als begrenzter reiner Text angezeigt (D-C87). | MUSS | Testfälle decken Tokens, Keys und Passwörter ab. |
 | ORB-PRC-001 | Oarfish muss Prozesse nach CPU und RAM anzeigen. | SOLL | PID, Benutzer, Prozessname, CPU und RAM werden dargestellt. |
 | ORB-OSU-001 | APT-Updates müssen klassifiziert angezeigt werden, sofern die Anzeige ohne Programmaufruf und innerhalb des Speicherbudgets möglich ist. Die Prüfung im Geräte-Spike S1 ist erfolgt: Die Zahl verfügbarer Updates lässt sich ohne Programmaufruf nicht ableiten, daher wird die Anzeige zusammen mit den Operationen für OS-Updates im Entwurfsblock DB1 entworfen (D-C78, D-C103). | SOLL | Sicherheits- und reguläre Updates sind getrennt. |
@@ -580,6 +582,7 @@ Nach dem MVP (D-C143): Die Anforderungen dieses Abschnitts gelten unverändert, 
 | ORB-AUTH-004 | Das Konto muss sich mit einem zweiten Faktor schützen lassen: ein Einmalcode aus einer Authenticator-App (TOTP), ohne externen Dienst. Standardmäßig aus (D-C148, ADR 0024). | MUSS | Einschalten mit QR-Code und bestätigendem Code; die Anmeldung verlangt dann Passwort und Code; ein Code gilt nur einmal; Fehlversuche sind rate-limitiert. |
 | ORB-AUTH-005 | Der Verlust des Handys darf nicht aussperren. | MUSS | Einmal-Wiederherstellungscodes funktionieren je einmal; ein dokumentierter Weg auf der Hardware schaltet den zweiten Faktor ab, ohne das Konto zu löschen. |
 | ORB-AUTH-006 | Die SSH-Schlüssel des verknüpften Benutzers müssen in der GUI angezeigt, hinzugefügt und entfernt werden können (D-C149, ADR 0021). | MUSS | Nur im Administrationsmodus und nur öffentliche Schlüssel; private Schlüssel werden abgelehnt. Bei einem Benutzer, der root werden kann, prüft der Broker beim Hinzufügen zusätzlich das Passwort, und die Oberfläche warnt. Name und Schlüssel stehen weder im Audit noch in Logs. |
+| ORB-AUTH-007 | Nach einem Code darf der Browser auf Wunsch 30 Tage als vertraut gelten; dort genügt dann das Passwort (D-C165, ADR 0024 T12). | SOLL | Nicht vorausgewählt; das Passwort wird weiter verlangt; vertraute Browser sind sichtbar und entfernbar; Passwortänderung und Abschalten des zweiten Faktors beenden jedes Vertrauen. |
 | ORB-SEC-001 | Core und Webprozess müssen unprivilegiert laufen. | MUSS | Dedizierter Benutzer ohne Login-Shell und ohne pauschale sudo-Rechte. |
 | ORB-SEC-002 | Privilegierte Operationen müssen über einen eng begrenzten Broker erfolgen. | MUSS | Nur definierte, typisierte, validierte und auditierte Operationen eines privilegierten Systemdienstes sind verfügbar; der Katalog wächst ohne Installer-Lauf (D-C101). |
 | ORB-SEC-003 | Der Broker muss Board- und Plugin-Capabilities prüfen. | MUSS | Nicht freigegebene Operationen werden technisch abgelehnt. |
@@ -591,7 +594,9 @@ Nach dem MVP (D-C143): Die Anforderungen dieses Abschnitts gelten unverändert, 
 | ORB-SEC-009 | Abhängigkeiten und Artefakte müssen automatisiert geprüft werden. | SOLL | Go-, npm-, SBOM- und Vulnerability-Checks laufen in CI. |
 | ORB-SEC-010 | Oarfish darf nicht automatisch einen öffentlichen Managementport öffnen. | MUSS | Öffentliche Bindung erfordert explizite Konfiguration und Warnung. Der Installer schaltet den LAN-Zugriff über HTTPS standardmäßig ein; eine Installer-Option belässt Oarfish auf Loopback (D-C105). Das Aus- und Einschalten in der GUI erfolgt nach Anmeldung mit Bestätigung innerhalb weniger Minuten, sonst Rücknahme (D-C101 Punkt 4); die Einzelheiten folgen aus D-D10. |
 | ORB-SEC-011 | Bei einer Bindung an eine Adresse außerhalb von Loopback bedient Oarfish ausschließlich HTTPS. Der Fingerabdruck des Zertifikats ist in der Installer-Ausgabe und in den Einstellungen sichtbar. | MUSS | Ein Start mit nicht-lokaler Adresse ohne TLS schlägt fehl; der Fingerabdruck ist an beiden Stellen sichtbar. Wann eine Bindung außerhalb von Loopback besteht, regelt ORB-SEC-010. |
-| ORB-SEC-012 | Eine Root-Aktion erfordert eine angemeldete Sitzung und den Administrationsmodus: Nach einmaliger Eingabe des Passworts sind Root-Aktionen 15 Minuten lang ohne erneute Abfrage möglich; Änderungen an Netzwerk- oder Zertifikatseinstellungen brauchen zusätzlich die Bestätigung innerhalb weniger Minuten (D-C105). Eine Abfrage ohne Argumente, die nur einen Zustand meldet, ist keine Root-Aktion und braucht nur die Sitzung (D-C108, ADR 0014). Das Lesen in Files (Listen, Ansehen und Herunterladen innerhalb der festen Wurzeln, 6.13) braucht ebenfalls nur die Sitzung (D-C136). Kein generischer privilegierter Shell-Executor; ein Assistenz-Plugin erhält nie Root-Rechte. | MUSS | Sicherheitstests weisen Aktionen ohne Sitzung, ohne Administrationsmodus bzw. ohne Bestätigung ab. |
+| ORB-SEC-012 | Eine Root-Aktion erfordert eine angemeldete Sitzung und den Administrationsmodus: Nach einmaliger Eingabe des Passworts sind Root-Aktionen für eine einstellbare Dauer ohne erneute Abfrage möglich (5 bis 60 Minuten oder bis zum Abmelden, Standard 15 Minuten; D-C155); Änderungen an Netzwerk- oder Zertifikatseinstellungen brauchen zusätzlich die Bestätigung innerhalb weniger Minuten (D-C105). Eine Abfrage ohne Argumente, die nur einen Zustand meldet, ist keine Root-Aktion und braucht nur die Sitzung (D-C108, ADR 0014). Das Lesen in Files (Listen, Ansehen und Herunterladen innerhalb der festen Wurzeln, 6.13) braucht ebenfalls nur die Sitzung (D-C136). Ebenso das Lesen der Journal-Ansicht (ORB-LOG-001) mit festen Filtern und maskierter Ausgabe (ORB-LOG-002; D-C166, ADR 0027). Kein generischer privilegierter Shell-Executor; ein Assistenz-Plugin erhält nie Root-Rechte. | MUSS | Sicherheitstests weisen Aktionen ohne Sitzung, ohne Administrationsmodus bzw. ohne Bestätigung ab. |
+| ORB-SEC-011 | Bei einer Bindung an eine Adresse außerhalb von Loopback bedient Oarfish ausschließlich HTTPS. Der Fingerabdruck des Zertifikats ist in der Installer-Ausgabe und in den Einstellungen sichtbar. Reines HTTP auf dem HTTPS-Port wird auf HTTPS weitergeleitet; ausgeliefert wird darüber nur das öffentliche Zertifikat der eigenen Zertifizierungsstelle, solange sie eingeschaltet ist (D-C167). | MUSS | Ein Start mit nicht-lokaler Adresse ohne TLS schlägt fehl; der Fingerabdruck ist an beiden Stellen sichtbar. Wann eine Bindung außerhalb von Loopback besteht, regelt ORB-SEC-010. |
+| ORB-SEC-012 | Eine Root-Aktion erfordert eine angemeldete Sitzung und den Administrationsmodus: Nach einmaliger Eingabe des Passworts sind Root-Aktionen für eine einstellbare Dauer ohne erneute Abfrage möglich (5 bis 60 Minuten oder bis zum Abmelden, Standard 15 Minuten; D-C155); Änderungen an Netzwerk- oder Zertifikatseinstellungen brauchen zusätzlich die Bestätigung innerhalb weniger Minuten (D-C105). Eine Abfrage ohne Argumente, die nur einen Zustand meldet, ist keine Root-Aktion und braucht nur die Sitzung (D-C108, ADR 0014). Das Lesen in Files (Listen, Ansehen und Herunterladen innerhalb der festen Wurzeln, 6.13) braucht ebenfalls nur die Sitzung (D-C136). Kein generischer privilegierter Shell-Executor; ein Assistenz-Plugin erhält nie Root-Rechte. | MUSS | Sicherheitstests weisen Aktionen ohne Sitzung, ohne Administrationsmodus bzw. ohne Bestätigung ab. |
 
 ### 6.12 GitHub Actions, Releases, Installation und Self-Update
 
@@ -620,7 +625,7 @@ Nach dem MVP (D-C143): Die Anforderungen dieses Abschnitts gelten unverändert, 
 
 ### 6.13 Files
 
-Files ist ein Dateimanager mit zwei Fenstern auf festen Wurzeln (ADR 0017, D-C136). Die Wurzeln des ersten Release sind `/home`, `/media`, `/mnt` und `/srv`. Mit der Anmeldung liest Files nur (Listen, Ansehen, Herunterladen); im Administrationsmodus kommen Ordner anlegen, Umbenennen, Verschieben, Kopieren, Löschen und Hochladen dazu. Dateiinhalte werden nicht maskiert. Das Lesen wird im Schritt F2 gebaut, alles Weitere im Schritt F3 (D-C144): Ändern, Papierkorb, Bearbeiten von Textdateien, Packen, Rechte und Netzwerkfreigaben.
+Files ist ein Dateimanager mit zwei Fenstern auf festen Wurzeln (ADR 0017, D-C136). Files ist ein Plugin des Release und nach Installation und Update ausgeschaltet (D-C158). Die Wurzeln des ersten Release sind `/home`, `/media`, `/mnt` und `/srv`. Mit der Anmeldung liest Files nur (Listen, Ansehen, Herunterladen); im Administrationsmodus kommen Ordner anlegen, Umbenennen, Verschieben, Kopieren, Löschen und Hochladen dazu. Dateiinhalte werden nicht maskiert. Das Lesen wird im Schritt F2 gebaut, alles Weitere im Schritt F3 (D-C144): Ändern, Papierkorb, Bearbeiten von Textdateien, Packen, Rechte und Netzwerkfreigaben.
 
 | ID | Anforderung | Prio | Abnahmekriterium |
 |---|---|---|---|
@@ -634,6 +639,7 @@ Files ist ein Dateimanager mit zwei Fenstern auf festen Wurzeln (ADR 0017, D-C13
 | ORB-FIL-008 | Netzwerkfreigaben (SMB und NFS Version 4) anderer Rechner werden im Administrationsmodus vom Broker unter `/mnt/<Name>` eingehängt und in Files wie ein Laufwerk genutzt. Es werden nur Adressen privater Bereiche zugelassen, SMB 1 gibt es nie. | MUSS | Tests weisen nach: öffentliche Adressen, Loopback und die eigene Adresse werden abgelehnt (`share_host_not_allowed`); die Einhängung ist `nodev`, `nosuid`, `noexec`; ein Eintrag ist nur durch Oarfish änderbar, wenn Oarfish ihn angelegt hat (ADR 0020 N-3, N-4). |
 | ORB-FIL-009 | Das Kennwort einer Freigabe liegt nur in einer Datei, die nur root lesen kann; es wird nie angezeigt, nie zurückgegeben und nie protokolliert. | MUSS | Eine Suche nach einem eindeutigen Test-Kennwort in Audit, Betriebsprotokoll, Ergebnisdateien, Journal und Seite findet es nicht (ADR 0020 N-6). |
 | ORB-FIL-010 | Eine nicht erreichbare Freigabe hält weder den Systemstart noch Files auf. | MUSS | Mit ausgeschaltetem Server startet das System ohne Verzögerung, die Freigabe erscheint als „nicht erreichbar“, und der Broker meldet eine Freigabe erreichbar, bevor ein Worker sie berührt (ADR 0020 N-5 und Ergebnisse des Spikes). |
+| ORB-FIL-011 | Files ist ein Plugin und standardmäßig ausgeschaltet. Ohne aktives Plugin gibt es keinen Menüeintrag, und Dienst und Broker lehnen jede Datei- und Freigabe-Operation ab, ohne einen Worker zu starten. Ausschalten trennt die Freigaben; ihre Liste, ihre Kennwörter und der Papierkorb bleiben. | MUSS | Tests weisen für jede Operation die Ablehnung bei fehlendem, ausgeschaltetem und nicht berechtigtem Plugin nach; eine Freigabe, die gerade benutzt wird, hält das Ausschalten nicht auf und wird genannt; Backup sichert und stellt Freigaben auch ohne Files wieder her. |
 
 ### 6.14 Backup und Wiederherstellung
 
@@ -674,7 +680,7 @@ Das Hauptmenü ist eine flache Liste ohne Gruppenüberschriften (D-C135, ersetzt
 | Hardware | Modell, SoC, OS, Kernel, Supportstatus, Fähigkeiten, Sensoren und Bootmedium (früher "Gerät"). |
 | Speicher | Dateisysteme, Bootmedium, Belegung und Schreiblast-Hinweis; nur lesend. |
 | Netzwerk | Schnittstellen, Standardroute, DNS und WLAN-Anzeige; Beitrag von Tailscale. |
-| Aktivität | Dienste, Neustart, Reboot und Shutdown; Journal und Prozesse als Reserve. |
+| Aktivität | Dienste, Neustart, Reboot und Shutdown; Journal und Prozesse (D-C164). |
 | Erweiterungen | Die eine Seite, auf der alle Plugins verwaltet werden: Berechtigungen, Versionen, Updates und Kompatibilität; Oarfish Assist erscheint als Beitrag, wenn das Plugin aktiv ist. Eine Erweiterung mit eigener Seite hat in ihrer Zeile den Link "Öffnen". |
 | Einstellungen | Konto, Sprache, Zugriff und HTTPS, Update-Hinweis und, nach dem MVP, Verlauf; dazu der Bereich "Update" mit dem Oarfish-Update (9.5). |
 
@@ -682,7 +688,7 @@ Weitere Regeln der Navigation (D-C135):
 
 - Update ist kein Menüeintrag, sondern ein Bereich der Seite Einstellungen; der Update-Hinweis führt direkt dorthin.
 - Die Seite einer Erweiterung behält ihre Adresse `#/x/<id>/<view>` und hat keinen eigenen Menüeintrag. Solange sie offen ist, gilt Erweiterungen als aktueller Eintrag, und die Seite hat einen Link zurück zu Erweiterungen.
-- Eine Erweiterung bekommt keinen Menüeintrag, wenn das Pflichtenheft ihn nicht festlegt. Die geplante Ausnahme ist "Apps" (Beitrag des Containerplugins: Anwendungen, Templates, Logs und Lifecycle; G10, noch nicht gebaut). "Files" (feste Wurzeln, 6.13) bekommt seinen Platz in der Liste, wenn die Funktion gebaut wird.
+- Eine Erweiterung bekommt keinen Menüeintrag, wenn das Pflichtenheft ihn nicht festlegt. Die geplante Ausnahme ist "Apps" (Beitrag des Containerplugins: Anwendungen, Templates, Logs und Lifecycle; G10, noch nicht gebaut). Die zweite Ausnahme ist "Dateien" (Plugin Files, 6.13, D-C158): Der Eintrag steht nach Speicher, solange das Plugin aktiv ist, und führt auf die Seite `#/files` des Kerns.
 
 Einträge erscheinen erst, wenn die Funktion existiert (7.1, "Keine Fake-Funktion"). Die Umsetzung der Navigation ist ein eigener Schritt (U1); bis dahin gilt die vorhandene Oberfläche.
 
@@ -699,6 +705,8 @@ Der Installationsdialog zeigt mindestens:
 5. Netzwerk- und Sicherheitsauswirkungen.
 6. Deinstallations- und Recovery-Verhalten.
 7. Was das Host-Inventar gefunden hat: eine vorhandene Installation, andere Anbieter derselben Funktion, Firewall und Netzwerkverwaltung (D-C121).
+
+Der Dialog nennt zuerst in einfachen Sätzen, was das Plugin darf, nach einem Update nur das Neue. Änderungen an Paketen, Diensten oder am Netzwerk stehen immer in diesem ersten Teil. Die übrigen Angaben stehen im selben Dialog unter „Details“, das zunächst geschlossen ist (D-C154). Wartet ein Plugin auf eine Bestätigung, sagen das auch seine Seite und seine Abschnitte und führen zum Dialog.
 
 Beim Plugin Tailscale zeigt der Installationsdialog zusätzlich die mitinstallierte Abhängigkeit `iptables`, falls sie fehlt, den Dienst, der sofort gestartet wird, das Hochladen von Protokollen an den Hersteller und die weiteren Wirkungen des Dienstes auf das Gerät (ADR 0016 T8, D-C129).
 
@@ -742,10 +750,9 @@ Eine Funktion gilt erst dann als fertig, wenn:
 | `/opt/oarfish/current` | Atomarer Symlink auf aktives Release. |
 | `/opt/oarfish/components/<id>/` | Unveränderliche Komponentensätze des Update Helpers: Binärdatei und Unit-Dateien des Helpers; `<id>` ist die Version des Releases, das genau diese Bytes zuerst geliefert hat (ADR 0010, U5, U15). |
 | `/opt/oarfish/components/active`, `/opt/oarfish/components/known-good` | Atomare Symlinks auf je einen Komponentensatz: `active` für Binärdatei sowie Socket- und Dienst-Unit des Helpers, `known-good` für die Recover-Unit und deren Binärdatei. Beide sind unabhängig von `current` (ADR 0010, U15). |
-| `/etc/oarfish/config.json` | Validierte Hauptkonfiguration. |
 | `/etc/oarfish/secrets/` | Restriktiv geschützte Secrets, die der Betreiber bereitstellt; der Dienst liest sie nur. |
 | `/var/lib/oarfish/` | Pluginzustand, Profile und kleine persistente Daten, auch alle vom Dienst geschriebenen Geheimnisse und Zustände (Administratorkonto, Setup-Token, Auditdatei), weil der Dienst unter `/etc` nicht schreiben kann (`ProtectSystem=strict`), sowie Einstellungen, Verlaufsschnappschuss und TLS-Zertifikat samt Schlüssel (Rechte 0600). Der Verlaufsschnappschuss ist beschlossen, aber noch nicht umgesetzt. |
-| `/var/lib/oarfish/settings.json` | Einstellungen, Schema 3: `lan`, `pending`, `notice` und `update_notice` (ADR 0012 N8, D-C118, D-C119). Eigentümer ist der Dienstbenutzer, Rechte 0600; der Dienst schreibt sie atomar, der Installer schreibt sie ebenfalls als Dienstbenutzer. |
+| `/var/lib/oarfish/settings.json` | Validierte Hauptkonfiguration (D-C169). Schema 3: `lan`, `pending`, `notice` und `update_notice` (ADR 0012 N8, D-C118, D-C119). Eigentümer ist der Dienstbenutzer, Rechte 0600; der Dienst schreibt sie atomar, der Installer schreibt sie ebenfalls als Dienstbenutzer. |
 | `/var/lib/oarfish/tls/` | Selbst erzeugtes Zertifikat und Schlüssel des Dienstes (Ordner 0700, Dateien 0600, ADR 0012 N3). |
 | `/var/lib/oarfish-broker/` | Root-eigener Zustand des Privilege Broker (0700): Passwort-Verifier, Betriebsprotokoll, Auftrags- und Ergebnisordner der Worker (ADR 0014). |
 | `/run/oarfish-broker/` | Flüchtiger Zustand des Privilege Broker, darunter die Freigaben des Administrationsmodus (`grants/`, 0700). |
@@ -1115,6 +1122,7 @@ Das geschlossene Vokabular steht in ADR 0015 P4 (D-C121); hinzu kommen unter and
 | AT-032 | App-Liste, App-Update, Prüfzeichen | Neue Liste ohne Release, Ablehnung falscher Listen, Update und Rückkehr mit Daten auf beiden Karten; Nachweisdateien der Apps des MVP. |
 | AT-033 | Eigene Container | Öffentliches und privates Image, Ablehnung aller Punkte von ORB-CNT-016, Test-Token nirgends lesbar, auf beiden Karten. |
 | AT-034 | Zweiter Faktor | Anmeldung mit Code und mit Wiederherstellungscode, kein Code zweimal, Rückweg auf der Hardware, kein Geheimnis in Audit oder Log. |
+| AT-035 | Vertrauter Browser | Ohne Code nur mit Cookie und Passwort, Ablauf nach 30 Tagen, Entfernen und Passwortänderung wirken. |
 | AT-030 | Verlauf (nach dem MVP, D-C101) | Schreiblast und Leerlauf-CPU mit eingeschalteter Hintergrundmessung. |
 
 ### 12.4 Nachweisführung
@@ -1185,20 +1193,20 @@ Der Implementierungsagent muss vor jeder Arbeit:
 | G5.1 | Lokaler Zugriffsschutz und Audit-Grundlage | Erstkonto-Einrichtung (ORB-ONB-002), lokales Administratorkonto mit Anmeldung, Abmeldung und Passwortänderung (ORB-AUTH-001), serverseitig invalidierbare Sitzungen mit sicheren Cookies (ORB-AUTH-002), Rate-Limit für Anmeldeversuche (ORB-AUTH-003), CSRF- und Herkunftsschutz (ORB-SEC-004), restriktive Datei-Rechte (ORB-SEC-005), Audit-Log (ORB-SEC-006) ohne Secrets (ORB-SEC-007). G5.1 bleibt auf Loopback beschränkt; die explizite Konfiguration für nicht-lokale Bindung behandelt der Design-Stopp D-D10 vor dem MVP-Release (D-C48, ADR 0009). Design-Stopp mit ADR zu Passwort-Hashing, Sitzungsspeicher, Audit-Speicher unter Berücksichtigung der microSD-Schreiblast und Erstkonto-Einrichtung. | Zustandsändernde Endpunkte lehnen Anfragen ohne gültige Sitzung und ohne CSRF-Schutz ab; Audit-Einträge enthalten keine Secrets; Anmeldung auf dem Raspberry Pi verifiziert. |
 | G6 | Self-Update | GUI, Update Manager, Signaturprüfung, atomare Aktivierung und Rollback. Update Helper als separater privilegierter Prozess. Teilschritte G6.0 bis G6.10 nach ADR 0010 (D-C53, D-C63). | Erfolgs- und Fehlerupdate auf Pi verifiziert. G6 ist erst mit G6.10 abgeschlossen. |
 | G6.10 | Austausch von Update Helper und Units durch GUI-Update | Eigene Bestätigung, Prüfung der Unit-Dateien gegen fest einkompilierte Regeln, Rollback des Helpers, Schlüsselregel (D-C54, D-C60, ADR 0010, U15). | Austausch von Update Helper und Units mit dem Produktionsschlüssel auf dem Pi verifiziert; Fehlerfälle nachgewiesen und gekennzeichnet. |
-| G7 | System Core | Dienste, Journal, Prozesse, Reboot und Shutdown. Privilege Broker mit fester Allowlist (ORB-SEC-002). Journal und Prozesse sind Reserve nach der MVP-Abnahme. | Sicherer Dienstneustart End-to-End. Reboot und Shutdown auf dem Referenzgerät nachgewiesen (Nachweisklasse D, D-C87). |
+| G7 | System Core | Dienste, Journal, Prozesse, Reboot und Shutdown. Privilege Broker mit fester Allowlist (ORB-SEC-002). Journal und Prozesse gehören zum MVP (D-C164). | Sicherer Dienstneustart End-to-End. Reboot und Shutdown auf dem Referenzgerät nachgewiesen (Nachweisklasse D, D-C87). |
 | G8 | Plugin Runtime | Manifest, Lifecycle, Capability-Modell und Beispielplugin. Capability-Prüfung im Broker (ORB-SEC-003). Host-Inventar und Plugin-Vertrag. Teilschritte G8.1 bis G8.3 nach ADR 0015 P9 (D-C121). | Fehlerhaftes Plugin blockiert Core nicht. |
 | G9 | Tailscale Plugin | Setup, Login, Status, Enable/Disable und Audit. Installation per GUI über eine typisierte Broker-Aktion (eigener Entwurfsstopp). | Realer Workflow auf Pi. |
 | ST2 | Laufwerke verwalten | Laufwerke zeigen, formatieren, ein- und aushängen, RAID 1 (ADR 0018, D-C138); nach dem Release mit F2 und vor G10. | ORB-STO-005 und ORB-STO-008 bis -012 nachgewiesen. |
 | G10 | Containers Plugin | Engine Detection, Liste, Details, Logs und Lifecycle; danach App-Liste, App-Updates und eigene Container (ADR 0023, D-C147). | Mindestens eine reale Engine verifiziert. |
 | BK1 | Backup Plugin | Sicherung und Wiederherstellung der Oarfish-Einstellungen (6.14, D-C146); Entwurfsstopp BK0 davor; nach G10 und vor G13. | ORB-BAK-001 bis -009 nachgewiesen. |
 | G11 | Oarfish Assist | Provider-Setup, Read-only Tools, Redaction und UI. | Nach dem MVP (D-C143). Reale read-only Diagnose. |
-| G12 | Ubuntu Qualification | Ubuntu Server LTS ARM64 Adapter und physische oder gleichwertige Qualifikation. | Nach dem MVP (D-C101); im MVP nur Vorbereitung (16 Punkt 10). |
+| G12 | Ubuntu Qualification | Ubuntu Server LTS ARM64 Adapter und physische oder gleichwertige Qualifikation. | Nach dem MVP (D-C101); im MVP Vorbereitung (16 Punkt 10) und die Qualifizierung von Ubuntu 26.04 in `v0.1.0-alpha.35` (D-C168). |
 | G13 | Hardening und MVP | Security Review, UX, Performance, Dokumentation und Release. | Alle MVP-MUSS-Abnahmen bestanden. |
 | Post-MVP | Weitere SBCs | Armbian, Rockchip und weitere Boardfamilien. | Je Board dokumentierter Supportstatus. |
 
 G6 beginnt erst, wenn G5.1 PASS ist. G7 beginnt erst, wenn G6 einschließlich G6.10 abgenommen ist.
 
-Die Reihenfolge der weiteren Arbeit nach D-C101 Punkt 5, D-C103, D-C104, D-C120 und D-C122 ist: C2, kurze Ubuntu-Probe UBU0, der Schritt UF1 mit N1 und ST1 (D-C104), Entwurfsblock DB1 (D-D10, D-D12, privilegierter Systemdienst, Operationen für OS-Updates; Entscheidungen D-C105 bis D-C108, ADR 0012 bis 0014 angenommen), eine Transition TR1, F1 und F2 (Files, lesend), H1 (Einstellungsspeicher), SET1; danach nach D-C120 und D-C122: Entwurf G8.0, G8, visuelle Überarbeitung VR1 (VR0, VR1a, VR1b; nach G8.3 und vor G9.0, D-C122), Entwurf G9.0 und G9, F1, F2 und F3 (Files; D-C136), ONB1, ST2 (Laufwerke verwalten; D-C138), Container-Probe ENG0 mit dem Entwurfsstopp vor G10, G10, BK1 (Backup; D-C146, Entwurfsstopp BK0), G11, OS- und Kernel-Updates über die GUI (OSU1, Entwurf in DB1, Umsetzung nach TR1), G13; die Gate-Kennungen bleiben unverändert. Neben den Gates gibt es Entwurfsstopps ohne Gate-Kennung: D-D10 (LAN-Zugriff und HTTPS; standardmäßig eingeschaltet, D-C105; entschieden mit ADR 0012, D-C106), H1 (Einstellungsspeicher; der Verlauf folgt nach dem MVP) und F1 (Files, lesend). Ihre Ergebnisse stehen in `docs/ROADMAP.md` und `docs/DECISIONS.md`.
+Die Reihenfolge der weiteren Arbeit nach D-C101 Punkt 5, D-C103, D-C104, D-C120 und D-C122 ist: C2, kurze Ubuntu-Probe UBU0, der Schritt UF1 mit N1 und ST1 (D-C104), Entwurfsblock DB1 (D-D10, D-D12, privilegierter Systemdienst, Operationen für OS-Updates; Entscheidungen D-C105 bis D-C108, ADR 0012 bis 0014 angenommen), eine Transition TR1, F1 und F2 (Files, lesend), H1 (Einstellungsspeicher), SET1; danach nach D-C120 und D-C122: Entwurf G8.0, G8, visuelle Überarbeitung VR1 (VR0, VR1a, VR1b; nach G8.3 und vor G9.0, D-C122), Entwurf G9.0 und G9, F1, F2 und F3 (Files; D-C136), ONB1, ST2 (Laufwerke verwalten; D-C138), Container-Probe ENG0 mit dem Entwurfsstopp vor G10, G10, BK1 (Backup; D-C146, Entwurfsstopp BK0), OS- und Kernel-Updates über die GUI (OSU1, Entwurf in DB1, Umsetzung nach TR1), G13; G11 folgt nach dem MVP (D-C143); die Gate-Kennungen bleiben unverändert. Die Zuordnung zu den Releases bis zum MVP (`v0.1.0-alpha.35` bis `-alpha.38`) steht in D-C162. Neben den Gates gibt es Entwurfsstopps ohne Gate-Kennung: D-D10 (LAN-Zugriff und HTTPS; standardmäßig eingeschaltet, D-C105; entschieden mit ADR 0012, D-C106), H1 (Einstellungsspeicher; der Verlauf folgt nach dem MVP) und F1 (Files, lesend). Ihre Ergebnisse stehen in `docs/ROADMAP.md` und `docs/DECISIONS.md`.
 
 ### 14.3 Prompt-Struktur für den Implementierungsagenten
 
@@ -1255,7 +1263,7 @@ Der MVP gilt als abgenommen, wenn:
 16. Core ohne Tailscale, Containerengine und AI-Provider vollständig startet.
 17. GUI-Kernpfade kein Terminal, YAML oder Dateiedit benötigen und nach der Erstinstallation kein Installer-Lauf, ssh oder Shell nötig ist.
 18. Ressourcen-, Schreiblast- und Startzeitmessungen die MUSS-Grenzen einhalten.
-19. Security Review für Auth, Broker, Plugins, Updatepfad, Container, AI, TLS-Zugriff und Files dokumentiert ist.
+19. Security Review für Auth, Broker, Plugins, Updatepfad, Container, TLS-Zugriff und Files dokumentiert ist.
 20. Es keinen bekannten kritischen oder hohen unbehandelten Security-Fund im MVP-Pfad gibt.
 21. Die Netzwerkansicht Standardroute und DNS zeigt.
 22. Oarfish im lokalen Netz über HTTPS erreichbar ist.
@@ -1362,3 +1370,12 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.23 | 24. Dezember 2026 | Entscheidung zu Apps und eigenen Containern (D-C147, ADR 0023): Abschnitt 4.1 und 4.3, 6.9 (neu ORB-CNT-012 bis -017), 12.3 (neu AT-032 und AT-033), 14.2 (G10); Kopfzeile: Dokumentversion. Die Version 0.4.22 gehört zur Entscheidung D-C146. Nichts davon ist umgesetzt. |
 | 0.4.24 | 24. Dezember 2026 | Entscheidung zum zweiten Faktor (D-C148, ADR 0024 vorgeschlagen): Abschnitt 4.1, 6.11 (neu ORB-AUTH-004 und -005), 12.3 (AT-034), 16 (Punkt 25); Kopfzeile: Dokumentversion. |
 | 0.4.25 | 24. Dezember 2026 | Entscheidung zum Benutzer der Hardware (D-C149, ADR 0021 angenommen): Abschnitt 4.1; 6.1, neu ORB-ONB-007; 6.11, neu ORB-AUTH-006; Kopfzeile: Dokumentversion. Die Versionen 0.4.23 und 0.4.24 gehören zu anderen offenen Änderungen. Nichts davon ist auf einem Gerät verifiziert. |
+| 0.4.26 | 24. Dezember 2026 | Abschnitt 7.3: Bestätigungsdialog kurz, Einzelheiten unter „Details“; Hinweis auf der Seite des Plugins (D-C154). Nichts davon ist auf einem Gerät verifiziert. |
+| 0.4.27 | 25. Dezember 2026 | ORB-SEC-012: Dauer des Administrationsmodus einstellbar, 5 bis 60 Minuten oder bis zum Abmelden, Standard 15 Minuten (D-C155); Kopfzeile: Dokumentversion und Stand. Nichts davon ist auf einem Gerät verifiziert. |
+| 0.4.28 | 25. Dezember 2026 | Files ist ein Plugin und standardmäßig ausgeschaltet (D-C158, ADR 0015 A10, ADR 0017 A4, ADR 0020 A2, ADR 0022 A3): 6.13 Einleitung, neu ORB-FIL-011; 7.2 (Menüeintrag Dateien nur bei aktivem Plugin); Kopfzeile: Dokumentversion. Nichts davon ist auf einem Gerät verifiziert. |
+| 0.4.29 | 26. Dezember 2026 | Releases bis zum MVP (D-C162): Abschnitt 4.3 (Docker-Installation und Web-Terminal nach dem MVP), 14.2 (Reihenfolge: G11 nach dem MVP, Zuordnung der Releases), 16 (Punkt 19 ohne AI, weil Assist nach D-C143 nicht zum MVP gehört); Kopfzeile: Dokumentversion und Stand. |
+| 0.4.30 | 27. Dezember 2026 | Entscheidung zum vertrauten Browser (D-C165): 6.11 (neu ORB-AUTH-007), 12.3 (AT-035); Kopfzeile: Dokumentversion. |
+| 0.4.31 | 27. Dezember 2026 | Journal- und Prozessansicht gehören zum MVP, nicht mehr Reserve (D-C164): 4.1, ORB-LOG-001, 7.2, 14.2 (G7). ORB-SEC-012: Das Lesen der Journal-Ansicht braucht nur die Sitzung (D-C166, ADR 0027). |
+| 0.4.32 | 27. Dezember 2026 | Weiterleitung von HTTP auf HTTPS (D-C167, ADR 0012 A11): ORB-SEC-011 (über HTTP nur die Weiterleitung und das öffentliche Zertifikat der eigenen Zertifizierungsstelle); Kopfzeile: Dokumentversion und Stand. |
+| 0.4.33 | 27. Dezember 2026 | Ubuntu 26.04 wird in `v0.1.0-alpha.35` qualifiziert (D-C168): 14.2 (G12); Kopfzeile: Dokumentversion. |
+| 0.4.34 | 27. Dezember 2026 | Ablage der Konfiguration (D-C169): In Abschnitt 8.2 entfällt `/etc/oarfish/config.json`; die validierte Hauptkonfiguration ist `/var/lib/oarfish/settings.json`, weil der Dienst unter `/etc` nicht schreiben kann; Kopfzeile. |

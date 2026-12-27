@@ -59,7 +59,7 @@ Alternatives: *one always-running daemon* (resident memory, ADR 0010 U1); *widen
 1. The person enters the password once. The service passes it to the broker (`admin.open`); the broker checks it against a **root-owned verifier** `/var/lib/oarfish-broker/verifier` (0600, an Argon2id PHC string of its own).
 2. On success the broker makes a 256-bit **grant**, stores its SHA-256 and the deadline (`CLOCK_BOOTTIME`, now + 15 minutes) in `/run/oarfish-broker/grants/` (root-owned, tmpfs, and kept when the broker exits; a `RuntimeDirectory=` is removed at stop, so this needs another way, checked by the spike of S5) and returns the grant. The service keeps it in the memory of that session only, never in the browser.
 3. Every operation that changes something carries the grant. The broker checks it; **the helper checks the same file** before `activate`. At most 8 grants (the session maximum).
-4. **15 minutes from the password, not extended by use.** Afterwards the page asks again when the next action needs it. A running operation is not interrupted.
+4. **15 minutes from the password, not extended by use** (since A15 the person chooses the time). Afterwards the page asks again when the next action needs it. A running operation is not interrupted.
 
 | Ends it early | How |
 |---|---|
@@ -1088,6 +1088,100 @@ The class `containers-deploy` ([ADR 0019](0019-containers-plugin.md) A8) is the 
 containers-deploy
 ```
 
+The class `containers-own` ([ADR 0023](0023-app-list-and-own-containers.md) D and E) gets what a person wrote, or the token of a registry, from the service on its socket, as the class `backup` does. It asks the registry and keeps a plan or a sign-in; it creates no container.
+
+```worker-argv containers-own
+--unit=oarfish-op-containers-own.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0022
+--property=CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_SYS_PTRACE CAP_CHOWN
+--property=AmbientCapabilities=
+--property=SystemCallArchitectures=native
+--property=OpenFile=/run/oarfish/containers/stream.sock:stream
+--property=TasksMax=256
+--property=MemoryMax=256M
+--property=RuntimeMaxSec=120
+--
+/opt/oarfish/components/active/oarfish-worker
+containers-own
+```
+
+The class `containers-sizes` ([ADR 0019](0019-containers-plugin.md) A16) is the class `containers` a second time: adding up the folders of the apps takes time and must not hold up the list or a step.
+
+```worker-argv containers-sizes
+--unit=oarfish-op-containers-sizes.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0022
+--property=CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_SYS_PTRACE
+--property=AmbientCapabilities=
+--property=SystemCallArchitectures=native
+--property=TasksMax=256
+--property=MemoryMax=256M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+containers-sizes
+```
+
+The class `apps-list` ([ADR 0023](0023-app-list-and-own-containers.md) A2, `apps.list_accept`) reads the downloaded app list and writes the accepted one below the broker's state directory: no network, no capability, nothing executed but the worker.
+
+```worker-argv apps-list
+--unit=oarfish-op-apps-list.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=yes
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ReadWritePaths=/var/lib/oarfish-broker/apps
+--property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=64M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+apps-list
+```
+
 The class `containers-root` ([ADR 0019](0019-containers-plugin.md) A6) is as strict as `tailscale`: no network but the local socket of Docker, no capabilities.
 
 ```worker-argv containers-root
@@ -1282,4 +1376,160 @@ accounts
 --
 /opt/oarfish/components/active/oarfish-worker
 account-keys
+```
+
+## Amendment: a replaced broker ends at once
+
+- The broker reads at its start what `components/active` names. While it runs it looks every 2 s; when the link names another set it exits as soon as no connection is served, no operation runs and no power operation was accepted, without waiting for the idle time or the rate windows. The next request starts the new broker through the socket.
+- Why: after an update the new service asked the old broker what it can do, and apps were set up with the old broker's limits. The update helper is unchanged.
+- It works from the update after the one that brings it: the broker it replaces does not have it yet.
+
+## Amendment A15: the person chooses how long the mode lasts
+
+Accepted by the owner on 2026-12-25 (D-C155). Changes S3 items 2 and 4 and D-DRAFT-DB1-27 ("15 minutes fixed"); everything else of S3 stays.
+
+- **Request.** `admin.open` takes an optional whole number `minutes`: 5 to 60, or exactly 720. Any other value is `bad_request`, before the password is hashed. Without it the grant lives 15 minutes, as before. No other operation takes the member.
+- **Root side.** The broker writes the deadline of the grant (`CLOCK_BOOTTIME`, now + `minutes`). The deadline counts from the password and is not extended by use. The update helper compares the deadline only and is unchanged.
+- **Until sign-out** is 720 minutes, the longest life of a session (`auth.AbsoluteTimeout`). The service closes the grant when the session ends: sign-out, 1 hour without use, 12 hours, a password change, a restart.
+- **Where the choice is kept.** In `auth/profile.json` (`admin_minutes`), not at the root side: the right password is the proof, and a service that has captured it could open the mode again and again under the old rule as well. Changing the choice needs the open mode, so a stolen session alone cannot prepare a longer one. It applies from the next opening.
+- **Older component set.** A broker before catalogue 23 does not know the member. The service reads `catalogue_version` from the status, then does not send it, and the page hides the choice (ORB-GEN-004). The catalogue number is raised for this although the table is unchanged; 17 is left to a change that was open at the same time.
+- **Risk, accepted.** With a long choice an unattended browser can change things for up to 12 hours; the person sees one sentence about it at the setting, and the header shows that the mode is on, with the button to end it.
+- **Evidence.** Unit tests of the broker, the client and the service with a simulated clock. Not tried on hardware.
+
+## Amendment: the class backup ([ADR 0022](0022-backup-plugin.md) A1)
+
+The vector of the class `backup`, under the rules of this ADR:
+
+```worker-argv backup
+--unit=oarfish-op-backup.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=yes
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
+--property=OpenFile=/run/oarfish/backup/stream.sock:stream
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=192M
+--property=RuntimeMaxSec=120
+--
+/opt/oarfish/components/active/oarfish-worker
+backup
+```
+
+## Amendment: the class os (OSU1, first part; D-C160, D-C162)
+
+Four operations (catalogue 31) bring the updates of the operating system, without kernel, boot loader and firmware, which are listed only (ORB-OSU-003; their installation is `v0.1.0-alpha.36`).
+
+| Operation | Proof | Does |
+|---|---|---|
+| `os.state` | session | the broker itself: the plan as last seen (`os-plan.json` in its state directory) and the operation that runs |
+| `os.refresh` | admin | `apt-get update` on the system's own lists, then the simulation of `upgrade --with-new-pkgs`, which writes the plan |
+| `os.apply` | admin | a plan id and a group (`security`, `all`, `tailscale`): installs exactly the planned versions with `apt-get --no-remove install`, and gives packages installed as a dependency their mark back |
+| `os.repair` | admin | `dpkg --configure -a` after an interrupted installation |
+
+They differ from S4 and S6 as written above, on purpose:
+
+- **No `os.plan` and no `os.auto_status`.** The plan is made by the operation that changes what it is made from (`refresh`, `apply`, `repair`); `os.apply` simulates again before it installs and refuses a plan that no longer holds. The system's own automatic updates are not read yet.
+- **The plan is not in `public/`.** The broker's state directory is closed to the service; the broker reads the file and answers it, bounded to 64 KiB and 300 packages (the security updates are kept first).
+- **The system kind is one list for every adapter**, the union of both rows of S6 and a few more (`grub*`, `shim*`, `linux-kbuild-*`): holding back too much is the safe side. A group whose simulation would pull such a package in is refused (`os_needs_system`).
+- **The class has no sandbox.** An update runs the maintainer scripts of whatever it updates: they write anywhere, build the start image, make users and restart services. A script stopped by a sandbox leaves the system half configured, and an initramfs built without the kernel's modules does not start. What bounds the operation is its request: a plan id and a group, never a package name or an argument. There is no `MemoryMax=`, because a kill in the middle of `dpkg` is the worse outcome; `apt` is a program of the operating system and does not count against ORB-NFR-002.
+
+```worker-argv os
+--unit=oarfish-op-os.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0022
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=RuntimeMaxSec=7200
+--
+/opt/oarfish/components/active/oarfish-worker
+os
+```
+
+## Amendment: the class journal ([ADR 0027](0027-journal-view.md))
+
+The vector of the class `journal`, under the rules of this ADR:
+
+```worker-argv journal
+--unit=oarfish-op-journal.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=ProtectHome=yes
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=RestrictSUIDSGID=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
+--property=ExecPaths=/usr/bin/journalctl
+--property=OpenFile=/run/oarfish/journal/stream.sock:stream
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=128M
+--property=RuntimeMaxSec=20
+--
+/opt/oarfish/components/active/oarfish-worker
+journal
 ```

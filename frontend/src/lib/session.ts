@@ -8,7 +8,7 @@
 import { adoptProfile } from './profile.svelte';
 import { adoptAdmin, clearAdmin, isAdminView, type AdminView } from './adminState.svelte';
 
-export type SessionState = 'setup_required' | 'login_required' | 'authenticated';
+export type SessionState = 'setup_required' | 'login_required' | 'mfa_required' | 'authenticated';
 
 /** GET /api/v1/session (schema_version 1). The other fields exist only when authenticated. */
 export interface SessionInfo {
@@ -73,7 +73,7 @@ function isSessionInfo(v: unknown): v is SessionInfo {
     typeof s === 'object' &&
     s !== null &&
     s.schema_version === 1 &&
-    (s.state === 'setup_required' || s.state === 'login_required' || s.state === 'authenticated') &&
+    (s.state === 'setup_required' || s.state === 'login_required' || s.state === 'mfa_required' || s.state === 'authenticated') &&
     (s.state !== 'authenticated' || (typeof s.username === 'string' && typeof s.csrf_token === 'string')) &&
     (s.admin === undefined || isAdminView(s.admin))
   );
@@ -135,12 +135,23 @@ export async function handleUnauthorized(res: Response): Promise<boolean> {
 
 export type ActionResult =
   | { ok: true; session: SessionInfo | null }
-  | { ok: false; code: string; retryAfter: number | null };
+  | { ok: false; code: string; retryAfter: number | null; clockOffMinutes?: number };
 
 /** The answer of a state-changing request: the JSON body (null without one), or the typed error code. */
 export type SendResult =
   | { ok: true; status: number; body: unknown }
-  | { ok: false; code: string; retryAfter: number | null };
+  | { ok: false; code: string; retryAfter: number | null; clockOffMinutes?: number };
+
+// A one-time code is accepted one step of 30 seconds before and after (ADR
+// 0024 T1); from this difference on, the clock is named (T11).
+const clockToleranceMs = 45_000;
+
+/** How far the server's clock is from this one, in minutes, when it matters for a code. */
+function clockOff(res: Response, now = Date.now()): number | undefined {
+  const server = Date.parse(res.headers.get('Date') ?? '');
+  const off = Math.abs(now - server);
+  return off > clockToleranceMs ? Math.max(1, Math.round(off / 60_000)) : undefined;
+}
 
 export async function request(method: 'POST' | 'DELETE', url: string, body: unknown, fetchFn: typeof fetch, timeoutMs = 20000, as: 'json' | 'text' = 'json'): Promise<SendResult> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -164,7 +175,8 @@ export async function request(method: 'POST' | 'DELETE', url: string, body: unkn
     if (res.status === 401 && (err.code === 'unauthenticated' || err.code === 'setup_required')) {
       sessionLost(err.code === 'setup_required' ? 'setup_required' : 'expired');
     }
-    return { ok: false, code: err.code || 'unknown', retryAfter: err.retryAfter };
+    const off = err.code === 'wrong_code' ? clockOff(res) : undefined;
+    return { ok: false, code: err.code || 'unknown', retryAfter: err.retryAfter, ...(off === undefined ? {} : { clockOffMinutes: off }) };
   }
   if (as === 'text') {
     // A body that ends early is a failed request, not a short text.
@@ -222,6 +234,11 @@ async function send(method: 'POST' | 'DELETE', url: string, body: unknown, fetch
 
 export function login(username: string, password: string, fetchFn: typeof fetch = fetch): Promise<ActionResult> {
   return send('POST', '/api/v1/session', { username, password }, fetchFn);
+}
+
+/** The second step of a sign-in while the second factor is on (ADR 0024). */
+export function loginCode(code: string, trust = false, fetchFn: typeof fetch = fetch): Promise<ActionResult> {
+  return send('POST', '/api/v1/session/mfa', trust ? { code, trust } : { code }, fetchFn);
 }
 
 export function setup(setupToken: string, username: string, password: string, fetchFn: typeof fetch = fetch): Promise<ActionResult> {

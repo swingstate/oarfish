@@ -58,9 +58,9 @@ frontend/src/
   pages/Login.svelte       Anmelden (G5.1)
   pages/Account.svelte     Konto: name, password, signed-in browsers, user of the hardware and SSH keys, reached from the user menu
   pages/Update.svelte      Update: versions, check, apply, progress and result (G6.8)
-  pages/Activity.svelte    Aktivität: the service list, its filter, and start, stop and restart (G7.4)
+  pages/Activity.svelte    Aktivität: its tabs and restart and shutdown; the tabs are in components/activity/ (D-C164)
   pages/ActivityPower.svelte the card "Neustart und Herunterfahren" and its confirmation dialog (G7.5)
-  pages/PowerStatus.svelte the status view after an accepted restart or shutdown; asks /healthz only (G7.5)
+  pages/PowerStatus.svelte the status view after an accepted restart or shutdown; asks /healthz only and opens the sign-in (G7.5, A11)
   pages/Network.svelte     Netzwerk: interfaces, addresses with prefix, Wi-Fi signal, routes and name servers (N1)
   pages/Storage.svelte     Speicher: file systems, boot medium, marks, other mounts; read-only (ST1)
   lib/live.svelte.ts       the live snapshot of a page other than the Dashboard (the Dashboard's data path, N1, ST1)
@@ -138,6 +138,8 @@ Breakpoints (media queries cannot read custom properties): the shell changes fro
 | `--color-accent-hover` | `#045050` | `#5eead4` |
 | `--color-focus-ring` | `#0e8a8c` | `#5eead4` |
 | `--color-logo-ink` | `#1b3347` | `#e8ecef` |
+| `--color-qr-ink` | `#000000` | `#000000` |
+| `--color-qr-paper` | `#ffffff` | `#ffffff` |
 | `--color-success-bg` | `#ebfbf3` | `#10352b` |
 | `--color-success-fg` | `#0c6b4d` | `#34d399` |
 | `--color-success-border` | `#1f7a5a` | `#34d399` |
@@ -266,23 +268,25 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `FormField` | Label, optional help, input and the field's own error, tied together with `for`, `aria-describedby` and `aria-invalid`. | `id`, `label`, `value` (bindable), `type` (`text`, `password`), `autocomplete`, `help`, `error`, `disabled`, `input` (bindable element) | Always `autocapitalize="off"` and `spellcheck="false"`. An error adds a 2 px critical border and the error text below the field, never colour alone. |
 | `FormMessage` | The message area of a form. | `tone`, `testid` | `role="alert"` for `critical` (announced at once), `role="status"` otherwise. A new error is a new node, so the same sentence is announced again. |
 | `StepLine` | The five steps of the first start above the card's title (ONB1). | `label`, `steps` (names), `current` (index) | An ordered list; the current step has `aria-current="step"`, weight and a thicker bar, so it is not shown by colour alone. Not interactive. |
-| `DeviceName` | The device name, its change and the 3 minutes in which the change waits (ONB2), on the first start and in the card "Zugriff". | `view` (the settings answer with `hostname`), `onview`, `onreload` | The dialog is `Dialog`; a wrong name is an error of its field and takes the focus. After the change the focus goes to the heading of the waiting part, after "Namen behalten" to the button "Ändern". The seconds are not announced. |
+| `DeviceName` | The device name, its change and the 3 minutes in which the change waits (ONB2), on the first start and in the card "Hostname & lokaler Zugriff". | `view` (the settings answer with `hostname`), `onview`, `onreload` | The dialog is `Dialog`; a wrong name is an error of its field and takes the focus. After the change the focus goes to the heading of the waiting part, after "Namen behalten" to the button "Ändern". The seconds are not announced. |
 | `PageHeader` | The header strip of a page: the one `h1`, an optional small aside (the connection indicator), the user menu, and below it the update notice. | `title`, `aside`, `holdFocus` | Not sticky. After a page change the focus goes to the `h1`, which gets `tabindex="-1"` only then. Below 40rem the title is on its own line. |
 | `Card` | A labelled section with a heading (`<id>-heading`), an icon and a body. | `id`, `title`, `icon`, `stale`, `wide`, `sub`, `aside`, `tile` (a tile: smaller heading), `plain` (the heading is only for a screen reader, until the card is stale) | `stale`: the body is dimmed to `--opacity-stale` (contrast is tested at that opacity, including the tinted alerts) and the header shows the Veraltet badge. Every card of Dashboard, the alerts card included, uses it. |
 | `Badge` | A short status word. | `tone` (`neutral`, `success`, `information`, `warning`, `critical`), `icon` | The text is the meaning; the icon and colour only support it. |
 | `Notice` | A sentence or two that explains a state, with an icon. Not a live region. | `tone` | Used for the lost-connection explanation and the support explanation. |
-| `AlertList` | The alerts, grouped by level with a count per level. The only live region (`aria-live="polite"`). | `alerts`, `stale` | No alerts: one calm line. With `stale` the line says what was true at the last reading, in secondary text with a neutral clock icon instead of the green check. |
+| `AlertList` | The alerts, grouped by level with a count per level. The only live region (`aria-live="polite"`). | `alerts`, `stale` | No alerts: one calm line (the Dashboard shows it to screen readers only). With `stale` the line says what was true at the last reading, in secondary text with a neutral clock icon instead of the green check. |
+| `ActionRow` | One line of a list of settings or actions: a title with one short sentence on the left, the control on the right, a rule above. | `title`, `text`, the control as content | The lines stand directly below each other; the list sets no gap. The control is named by its own words or label. |
 | `AdminBar` | The state of the administration mode in the header column while it is open: one quiet line "Admin · N Min." (minutes rounded up, at least 1) with the short button "Beenden" (accessible name "Administrationsmodus beenden"). | none | Nothing is shown while the mode is closed. A named `section`; the state is text, not colour. |
-| `AdminDialog` | The password dialog of the administration mode, in a `Dialog`; opened by `ensureAdmin()` of `lib/admin.svelte.ts`, mounted once in `AppShell`. | none | See [Administration mode](#administration-mode-tr1b-1): focus on the title, Escape and "Abbrechen" cancel, the password only in the input. |
+| `AdminDialog` | The password dialog of the administration mode, in a `Dialog`; opened by `ensureAdmin()` of `lib/admin.svelte.ts`, mounted once in `AppShell` and once in the first-start assistant, which is outside it. | none | See [Administration mode](#administration-mode-tr1b-1): focus on the title, Escape and "Abbrechen" cancel, the password only in the input. |
 | `Dialog` | The frame of every modal dialog: a native `dialog` with a title (`h2`). | `id`, `title`, `open`, `busy`, `onclose`, `returnFocus`, `wide`, `children` | Focus on the title on opening; the page behind is inert; Escape closes it unless `busy`; a click on the backdrop does not. On closing the focus goes back to the opener, also when that was disabled for the moment. |
 | `TrashCard` | Card Dateien on Einstellungen: the share of the storage a trash may take (0, 1, 2, 5, 10, 15, 20 %; 0 is off). Changing it needs the administration mode; hidden where there are no files. | none | See [Files](#files). |
-| `MenuList` | The open list of a menu of the page Dateien: one level, arrow keys, Escape and a press outside close it. | `label`, `entries`, `at`, `onclose` | See [Files page](#files-page-adr-0017-f2). |
-| `TextEditor` | Editing a text file of at most 1 MiB in a plain text field; saving names the size and time of the opened file and keeps line endings. Closing with changes is asked a second time. | `root`, `path`, `name`, `size`, `mtime`, `onclose` | See [Files page](#files-page-adr-0017-f2). |
-| `SharesDialog` | Network shares (ADR 0020): the connected SMB and NFS shares with their state, connect, disconnect, remove with a second question, and the form that adds one. A missing program can be installed from it. The password is sent once and not kept. | `onclose`, `onopen` | See [Files page](#files-page-adr-0017-f2) |
+| `AdminTimeCard` | Card Admin-Modus on Einstellungen: how long the mode stays on after the password (5, 10, 15, 30, 60 minutes or until sign-out; ADR 0014 A15). Changing it needs the administration mode and applies from the next opening; with "until sign-out" one sentence names the risk. Hidden while the installed components do not know the choice. | none | The header and the account page then show no minutes. |
+| `MenuList` | The open list of a menu of the page Dateien: one level, arrow keys, Escape and a press outside close it. | `label`, `entries`, `at`, `onclose` | See [Files page](#files-page-adr-0017-f2-f3-and-a4). |
+| `TextEditor` | Editing a text file of at most 1 MiB in a plain text field; saving names the size and time of the opened file and keeps line endings. Closing with changes is asked a second time. | `root`, `path`, `name`, `size`, `mtime`, `onclose` | See [Files page](#files-page-adr-0017-f2-f3-and-a4). |
 | `UserChoice` | The choice of a user of the hardware (ORB-ONB-007, ADR 0021): one that exists or a new one, on the first start and on the page Konto. The names are read after a click, in the administration mode. After a choice the own folder becomes the start folder, unless one was chosen before | `onlinked` | See [First start](#access-states-gate-g51) |
-| `HardwareUserCard` | Konto: the linked user with "Ordner öffnen" and "Verknüpfung lösen" (with a second question), or `UserChoice`. Not shown while the root side lacks the operations | none | ADR 0021, section 6 |
+| `HardwareUserCard` | Konto: the linked user with "Verknüpfung lösen" (with a second question) and the own folder with "Ordner öffnen", or `UserChoice`; below them the start folder of the file manager (the page's row, only while Files is on). Not shown while the root side lacks the operations; the start folder then has a card of its own | `wide`, `children` | ADR 0021, section 6 |
 | `SshKeysCard` | Konto: the SSH keys of the linked user (ORB-AUTH-006), read in the administration mode. Remove asks a second time, with a warning for the last key when password sign-in is off. The dialog takes a pasted key or a `.pub` file, refuses a private key before anything is sent, shows name and fingerprint, and asks for the password with a warning when the user can become root | `user` | ADR 0021, sections 4 and 5 |
-| `FilePane` | One pane of the page Dateien: path line and listing, marks of entries. | `pane`, `active`, `hidden`, `onactive`, `onview`, `onplace`; `selection()`, `where()`, `reload()` | See [Files page](#files-page-adr-0017-f2). A listing is one tab stop with arrow keys. |
+| `MfaCard` | Konto: the row "Zwei-Faktor" of the card "Anmeldung", the second factor of the sign-in (ORB-AUTH-004, ADR 0024): set up with a QR code, a link to open the app and the key as text; the recovery codes are shown once; switching off and new codes need the password and a code. | `onchange` | Off, password, scan, recovery codes, on. A wrong code is said above the form |
+| `FilePane` | One pane of the page Dateien: choice of the place, path line, entries as a list or tiles, marks. | `pane`, `active`, `hidden`, `shares`, `match`, `selecting`, `view`, `detail`, `onactive`, `onview`, `onplace`, `oninfo`, `oncontext`; `selection()`, `marks()`, `where()`, `goTo()`, `reload()` | See [Files page](#files-page-adr-0017-f2-f3-and-a4). A listing is one tab stop with arrow keys. |
 | `ConfirmDialog` | One confirmation of an action that changes something (specification 7.1), in a `Dialog`: target, effect, permission and what comes after, then "Abbrechen" and the confirm button. Used by restart and shutdown. | `id`, `open`, `title`, `target`, `effect`, `permission`, `fallback`, `confirmLabel`, `busyLabel`, `danger`, `busy`, `error`, `onconfirm`, `onclose`, `returnFocus`, `children` | While `busy` both buttons are disabled. `danger` frames the confirm button. An error is an alert. |
 | `AlertItem` | One alert: level icon, short title (if the rule has one), then cause, impact and next step in columns. | `alert` | Columns stack on a narrow card. The level is told by icon shape, heading text and colour. |
 | `MetricValue` | The big number of a Dashboard tile: number, unit and the rest of a formatted value in three sizes. | `text` | The text is unchanged, so it is read as one value. |
@@ -292,6 +296,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `Switch` | One setting that is on or off (the update notice). | `checked`, `label`, `disabled`, `onchange`, `testid` | A native checkbox with `role="switch"`, its visible label, and the word "Ein" or "Aus" beside the track. It shows the stored value until the new one has arrived. |
 | `StepList` | The steps of a running task (the update). | `label`, `steps` (`id`, `text`), `current` | An ordered list; the current step has `aria-current="step"`; the state of each step is a word. No spinner and no estimate. |
 | `KeyValueList` | Label and value pairs as a definition list; with `lined`, one line between rows; with `aligned`, the values start at one left edge. | `items` (`label`, `value`, `note`, `mono`, `placeholder`, `title`, `testid`, `badge`, `truncate`, `link`), `lined`, `aligned` | Never collapses (see [Layout rules](#layout-rules-and-breakpoints)). `null` shows a neutral placeholder. `truncate` cuts to one line with the full text in `title`. |
+| `BoardProfiles` | the installed board profile list on the page Hardware, with download and upload (ADR 0026) |
 | `DiagnosisCard` | The closed card "Diagnose" on the page Hardware: the capability checks and what the host inventory found (`GET /api/v1/host`), in framed parts with a tinted head (Prüfungen, Netzwerk und System, Software, a table of the open ports). Its head says how many checks are ok and how many ports are open. Read only. | `capabilities`, `matchedBy` | The inventory loads on its own: `role="status"` while it reads, `role="alert"` with "Angaben zum Host neu laden" when the read fails; a kind that could not be read says "Nicht lesbar", never "Keine gefunden". See [Diagnosis card](#diagnosis-card-on-the-hardware-page). |
 | `ConnectionIndicator` | A small pill at the top right of Dashboard. | `state` | `live`, `connecting`, `reconnecting`, `stale`, `paused`, each with its own text. Not a live region. |
 | `CopyButton` | A small button beside an address that copies it (page Netzwerk, D-C132). | `value`, `testid` | Says "Kopiert" after a copy; when the browser refuses, it stays "Kopieren". Named "<value> kopieren". |
@@ -302,13 +307,13 @@ Icons: `home`, `device`, `chip`, `memory`, `thermometer`, `drive`, `folder`, `fi
 
 ### Shell, navigation and language (task U1)
 
-**Navigation (specification 7.2, D-C135).** The menu is one flat list without group headings (D-C135 replaces the groups of D-C71). The first entry is "Dashboard" (it was "Home"; the address `#/` did not change). An entry exists only when its function exists (specification 7.1). Today there are seven entries, in this order: Dashboard (`#/`, `pages/Dashboard.svelte`), Hardware (`#/hardware`, `pages/Device.svelte`; it was "Gerät" on `#/device` until D-C135, and nobody keeps a bookmark), Speicher (`#/storage`, `pages/Storage.svelte`, task ST1), Netzwerk (`#/network`, `pages/Network.svelte`, task N1), Aktivität (`#/activity`, `pages/Activity.svelte`, step G7.4), Erweiterungen (`#/plugins`; only while a plugin fits the device) and Einstellungen (`#/settings`, `pages/Settings.svelte`, step SET1). Update is not an entry: it is an area of the page Einstellungen (see [Settings page](#settings-page-step-set1)), and the update notice links straight to it. A plugin gets no entry unless the core specifies it (D-C135 item 6; Apps of G10 is the planned exception and is not built); a plugin's page is reached with "Öffnen" in the row of the plugin on Erweiterungen, keeps its address `#/x/<id>/<view>`, and while it is shown the entry Erweiterungen is the current one. The account page `#/account` is reached from the user menu in the header strip and is not an entry. The page names Speicher / Storage and Netzwerk / Network follow specification 7.2; the page name Aktivität / Activity is a proposal for the owner's review. A page that comes later adds one entry to `routes.ts`; there are no groups.
+**Navigation (specification 7.2, D-C135).** The menu is one flat list without group headings (D-C135 replaces the groups of D-C71). The first entry is "Dashboard" (it was "Home"; the address `#/` did not change). An entry exists only when its function exists (specification 7.1). Today there are seven entries, in this order: Dashboard (`#/`, `pages/Dashboard.svelte`), Hardware (`#/hardware`, `pages/Device.svelte`; it was "Gerät" on `#/device` until D-C135, and nobody keeps a bookmark), Speicher (`#/storage`, `pages/Storage.svelte`, task ST1), Netzwerk (`#/network`, `pages/Network.svelte`, task N1), Aktivität (`#/activity`, `pages/Activity.svelte`, step G7.4), Erweiterungen (`#/plugins`; only while a plugin fits the device) and Einstellungen (`#/settings`, `pages/Settings.svelte`, step SET1). Update is not an entry: it is an area of the page Einstellungen (see [Settings page](#settings-page-step-set1)), and the update notice links straight to it. A plugin gets no entry unless the core specifies it (D-C135 item 6; Apps of G10 is the planned exception and is not built); a plugin's page (or its section on Netzwerk) is reached with "Öffnen" in the row of the plugin on Erweiterungen, keeps its address `#/x/<id>/<view>`, and while it is shown the entry Erweiterungen is the current one. The account page `#/account` is reached from the user menu in the header strip and is not an entry. The page names Speicher / Storage and Netzwerk / Network follow specification 7.2; the page name Aktivität / Activity is a proposal for the owner's review. A page that comes later adds one entry to `routes.ts`; there are no groups.
 
 **Language (ORB-GEN-006, D-C77).** German and English have the same keys; a test proves it. The start language follows the first language of `navigator.languages` that is German or English; anything else is English. The Deutsch and English buttons on the settings page change the language at once, without a reload, and set `html lang`. The choice is kept in `localStorage` under the key `oarfish.lang`; only the code `de` or `en` is stored, and any other stored value is ignored. A store that cannot be read or written (private window, blocked site data) does not break the app: it starts from the browser language and does not remember. Components read `t`, `msg` and `fmt` from `lib/i18n.ts` where they show them, so a change reaches the whole page. Numbers keep the German format and units stay binary (MiB) in both languages. The choice stays in the browser and is not part of the device's settings (D-C77); the sign-in and setup pages follow the stored choice or the browser.
 
 **Version line.** The sidebar footer shows "Version <version>" from the `version` member of `/healthz` (a public route). The value is shown only if it consists of letters, digits and `. _ + -` (at most 64 characters). Besides the Update page, only `lib/updateNotice.svelte.ts` uses an update route, the notice route, and only while its switch is on (D-C119); `shell.test.ts` fails if another frontend source names it.
 
-**Sidebar footer.** It holds the version line. Below 60rem it sits at the right of the top bar.
+**Sidebar footer.** It holds the version line, centred. Below 60rem it sits at the right of the first line of the top bar.
 
 **Header strip (VR1a).** The first row of the content holds the page title, the connection indicator on pages with a stream and the user menu; the update notice is directly below it. It holds no search field, no notifications and no other status (D-C125 item 4). After a page change the focus moves to the `h1`.
 
@@ -320,10 +325,10 @@ D-C82. "Hell", "Dunkel" and "Automatisch" in the row "Modus" of the card "Darste
 
 **Use of the width (D-C131).** Lists of like entries (filesystems, other mounts, device capabilities) are tiles side by side (`.tile-list` in `base.css`, at least 19rem each, one column when narrow). The Update page puts its cards in two columns when each gets 30rem. The account form is at most 36rem wide. The page heading draws no focus ring: it takes the focus after a page change only so that it is announced, and it cannot be operated.
 
-- **Shell.** At 60rem and wider: a 15.5rem sidebar (14rem up to 85rem window width; brand, administration-mode bar, navigation in groups, and the footer with the version line at its bottom) and the content area, which starts next to the sidebar and is at most 80rem wide (`--content-max`). Below 60rem: a top bar with the brand and the navigation entries in a row that wraps, and the content below. The top bar scrolls away; nothing is `sticky` in the narrow layout, so a focused element is never hidden behind it (WCAG 2.4.11). The wide sidebar does not overlap content.
+- **Shell.** At 60rem and wider: a 15.5rem sidebar (14rem up to 85rem window width; brand, administration-mode bar, navigation in groups, and the footer with the version line at its bottom) and the content area, which starts next to the sidebar and is at most 80rem wide (`--content-max`). Below 60rem: a top bar with the brand, the administration-mode bar and the version in one line and the navigation entries without icons below (one row from about 48rem, wrapping when narrower), and the content below. The top bar scrolls away; nothing is `sticky` in the narrow layout, so a focused element is never hidden behind it (WCAG 2.4.11). The wide sidebar does not overlap content.
 - **Wide windows.** The content is centred in the space next to the sidebar and at most `--content-max` wide (the Dashboard allows more). The header strip is as wide as the window: the title starts at the left edge of the content, the connection indicator and the user menu sit at the top right edge, as in most web apps. The maximum width keeps the cards and the text lines readable. `components.test.ts` "AppShell layout rule" pins the rule in the source. (Changed 2026-12-18; the earlier rule "not centred" is withdrawn.)
 - **Cards.** An intrinsic grid: as many columns as fit, each at least 20rem (or the whole width when that is less). A wide card spans the row.
-- **Dashboard (VR1a, structure of mockup V3.1).** The alerts over the full width; then four tiles: CPU (usage, load, clock and the processor temperature in one tile), memory, storage and network (the active interface, its address and, when a mesh VPN plugin provides one, its state), in 1, 2 or 4 columns (content width below 34rem, from 34rem, from 58rem); then one row with the cards of plugins first and the card Hardware last, in 2 columns from 58rem (plugin 1.6 parts, hardware 1; three cards 1.35, 1.05 and 0.8). Without a plugin card the Hardware card stands alone and runs its rows in two columns. A mesh VPN plugin (a provider of `network.connectivity`) has no card here: its state and address are rows of the network tile, and its `dashboard.card` is not drawn on the Dashboard. The row is where the apps card of the container plugin (G10) will stand (requirement for that card: at most four containers, those using most memory and CPU, so that it is not higher than the Hardware card; the others are on the page Apps), as `dashboard.card` (contract 2.2): the core draws nothing for a plugin that is not there. No fixed card height. Container queries, not window widths, so the columns follow the space beside the sidebar.
+- **Dashboard (VR1a, structure of mockup V3.1).** The alerts over the full width, only while there is one; then four tiles: CPU (usage, load, clock and the processor temperature in one tile), memory, storage and network (the active interface, its address and, when a mesh VPN plugin provides one, its state), in 1, 2 or 4 columns (content width below 34rem, from 34rem, from 58rem); then one row with the cards of plugins first and the card Hardware last, side by side from 58rem (each plugin or apps card 1.6 parts, hardware 1), all as high as the tallest. Without a plugin card the Hardware card takes the whole row; a Hardware card from 44rem wide runs its rows in two columns. No style counts the cards, because they arrive after the first paint. A mesh VPN plugin (a provider of `network.connectivity`) has no card here: its state and address are rows of the network tile, and its `dashboard.card` is not drawn on the Dashboard. The row is where the apps card of the container plugin (G10) will stand (at most four apps, those using most memory and CPU, so that it is not higher than the Hardware card; name, state, engine, CPU and memory of now, and at the right of its head how many of all run; the others are on the page Apps; a narrow window shows name and state only), as `dashboard.card` (contract 2.2): the core draws nothing for a plugin that is not there. No fixed card height. Container queries, not window widths, so the columns follow the space beside the sidebar.
 - **Look of the Dashboard (VR1a).** The sizes follow the owner's design so that the page fits a window of 1470 × 800 CSS pixels with up to three alerts. A tile has a small heading in capitals, a big number with a small unit, a caption and, at its foot, the bar; the temperature tile has the line of the last minutes there. A small control at the top right of a tile opens the technical details: the line of the last minutes (CPU, memory), swap, further file systems and sensors. An alert is one running paragraph: a tinted round icon, the level word, the title, cause, impact and next step; the terms "Ursache" and "Auswirkung" are read by screen readers only. The group headings per level stay for screen readers. Cards have no visible border (they keep one in forced colours).
 - **Label and value.** `KeyValueList` is a wrapping row, not a grid with fixed columns. Label and value sit side by side when they fit; when they do not, the value moves below the label. Neither is ever squeezed into a thin column. Long words break (`overflow-wrap: anywhere`) rather than overflow.
 - **Grids inside grids** always declare `minmax(0, 1fr)` tracks, so a long unbreakable name can never widen a card.
@@ -347,7 +352,7 @@ Each state is designed and has a test (`pages/Dashboard.states.test.ts`, `pages/
 | Paused | Indicator "Pausiert" (the tab was hidden; no stream is open). | "state paused" |
 | Tab shown again | The old values are marked "Veraltet" (every card, the alerts card and the card Gerät included) from the first frame on, with the indicator "Verbindet …" and no lost-connection notice, until the first new value arrives. The alert list then says only what was true at the last reading. | "gap 2" tests |
 | Load error | `EmptyState` with the error, a hint and a retry button. | "state load error" |
-| No alerts | One calm line inside the live region. While live it says "Keine Hinweise. Alles in Ordnung." with the green check icon. While the values are stale, the connection is lost or reconnecting, or the stream has not delivered a value since the tab was shown, it says only "Beim letzten Abruf gab es keine Hinweise." with a neutral clock icon in secondary text. | "state no alerts", "empty alert list", "gap 3" in `Dashboard.states.test.ts` |
+| No alerts | No box: the alerts card is not shown (it stays in the page for a screen reader, so that the live region exists before the first alert). It holds one calm line inside the live region. While live it says "Keine Hinweise. Alles in Ordnung." with the green check icon. While the values are stale, the connection is lost or reconnecting, or the stream has not delivered a value since the tab was shown, it says only "Beim letzten Abruf gab es keine Hinweise." with a neutral clock icon in secondary text. | "state no alerts", "empty alert list", "gap 3" in `Dashboard.states.test.ts` |
 | One alert per level | Three groups with counts; each alert with icon, short title, cause, impact and next step. | "state one alert per level" |
 | No sensors, no storage, no interfaces | One plain line in the card. | "state no sensors, no storage, no interfaces" |
 | Unknown values | A neutral placeholder ("Unbekannt", "Nicht verfügbar"), never an empty field, `null` or `NaN`. | "state unknown values" |
@@ -369,13 +374,13 @@ The app shows nothing of the dashboard until `GET /api/v1/session` has answered 
 | Setup required | Einrichten: setup code with the command `sudo cat /var/lib/oarfish/setup-token`, user name, password twice. It says nothing about reachability; the next step does (owner, 2026-12-22). Focus starts on the first field, or on the user name when the token came with the setup link: `#/setup?token=<hex>` fills the field and is taken out of the address bar at once (ADR 0012 N4, `lib/setupLink.ts`). | "names the command for the token and has accessible fields" |
 | Setup rule broken | The broken rule in the message area and at the field, the field marked invalid and focused, both password fields cleared. Nothing is sent. | "checks the rules before sending and names the broken one" |
 | Setup token wrong | "Der Einrichtungscode stimmt nicht. …", focus on the setup code. | "shows the server answer for a wrong token, then sets up and opens the app" |
-| First start, steps 2 to 6 | After the account is created in this browser, one flow with the step line Konto, Benutzer, Erreichbarkeit, Hardware, Erweiterungen, Fertig (ORB-ONB-001). Benutzer: `UserChoice` (ORB-ONB-007); "Weiter" without a choice is "later". Erreichbarkeit: the LAN addresses while LAN access is on (`GET /api/v1/settings`), otherwise "this device only"; a link to Einstellungen, no switch. Hardware: the device name with "Ändern" (`DeviceName`, ONB2; only shown where it cannot be changed), model, operating system and support tier with its sentence (`GET /api/v1/device`); a link to Hardware. Erweiterungen: the plugins that fit this device with summary and state (`GET /api/v1/plugins?fresh=1`); nothing is installed there. Each step says when it is loading or cannot be read, and never blocks the next. "Zurück" and "Weiter" between steps 2 to 5, "Überspringen" or a link leaves. The new step's heading gets the focus. Nothing is kept: a reload, a later sign-in or another browser does not show the flow. | `Onboarding.test.ts` |
+| First start, steps 2 to 6 | After the account is created in this browser, one flow with the step line Konto, Lokaler Benutzer, Erreichbarkeit, Hardware, Erweiterungen, Fertig (ORB-ONB-001). Lokaler Benutzer: `UserChoice` (ORB-ONB-007); while no user is linked the button says "Ohne Verknüpfung weiter", which is "later", with one sentence that nothing changes then. "Einrichtung beenden" leaves the assistant from any step. Erreichbarkeit: the LAN addresses while LAN access is on (`GET /api/v1/settings`), otherwise "this device only"; a link to Einstellungen, no switch. Hardware: the device name with "Ändern" (`DeviceName`, ONB2; only shown where it cannot be changed), model, operating system and support tier with its sentence (`GET /api/v1/device`); a link to Hardware. Erweiterungen: the plugins that fit this device with summary and state (`GET /api/v1/plugins?fresh=1`); nothing is installed there. Each step says when it is loading or cannot be read, and never blocks the next. "Zurück" and "Weiter" between steps 2 to 5, "Überspringen" or a link leaves. The new step's heading gets the focus. Nothing is kept: a reload, a later sign-in or another browser does not show the flow. | `Onboarding.test.ts` |
 | Login | Anmelden: user name (`autocomplete="username"`), password (`current-password`); focus on the user name. | "has labelled fields with the right autocomplete and the focus on the user name" |
 | Login failed | One sentence for a wrong user name and a wrong password; the password is cleared, the user name kept, focus on the password. | "gives the same sentence for a wrong user name and a wrong password, and clears the password" |
 | Rate limited | "Zu viele Versuche. Warten Sie 8 Sekunden …" ("eine Sekunde" for one, minutes from two minutes on). | "shows the wait time when rate limited" |
 | Session ended | Back on Anmelden with "Die Sitzung ist beendet. Melden Sie sich erneut an." after any 401, after the stream's last `session` event, or when a refused stream finds the session gone. The stream is closed and not reopened. | "returns to the login page with "session ended" on a 401, without a reconnect loop", "returns to the login page when the server ends the stream with the session event", "asks for the session before reconnecting a refused stream, and stops when it is gone" |
 | Signed out | Back on Anmelden with "Sie sind abgemeldet."; the stream is closed. | "has a user menu with the account page and Abmelden, and logs out" |
-| Account | Konto: "Angemeldet als …", the session lifetimes, the form current / new / repeat. Errors as above; success: "Das Passwort ist geändert. Alle anderen Sitzungen sind beendet." | "changes the password on the account page" |
+| Account | Konto, in this order, two equally high cards per row on a wide window: the name; "Anmeldung" (password, second factor, administration mode) beside "Angemeldete Browser"; the local user with the start folder beside the SSH keys; "Letzte Aktivität" with five entries and "Alle anzeigen". "Passwort ändern" opens a dialog with the form current / new / repeat. Errors as above; success: "Das Passwort ist geändert. Alle anderen Sitzungen sind beendet." | "changes the password on the account page" |
 | No secret in the browser | The CSRF token is in a module variable; neither it nor a password is in `localStorage`, `sessionStorage`, `document.cookie`, the address, the title or the page. | "signs in, keeps the token out of browser storage and the address, and sends no CSRF-free change", `session.test.ts` "reads the session state and keeps the CSRF token in memory only" |
 
 Where stale values could read as a current claim (checked for the wording fix; only wording and marking were changed):
@@ -397,14 +402,17 @@ The alert rules themselves (including the rule "no interface has a link") are un
 
 `pages/Update.svelte`, shown as the area Update of the page Einstellungen on `#/settings/update` (D-C135; it was the page `#/update` in the group System; the content, the behaviour and the tests are unchanged, and the page Einstellungen carries the one `h1`, which is why the component takes `embedded`) (specification 7.2 and 9.5; ADR 0010 U3, U9, A11 and A12). It reads `GET /api/v1/update` and sends `POST /api/v1/update/check`, `/apply` and `/discard` through `lib/update.ts`, with the CSRF token of `lib/session.ts` (`postJSON`). It does not call the notice route of A11.1 itself (see [Settings page](#settings-page-step-set1)). Rules:
 
-- **Layout (VR1b).** Two columns on a wide window. Left the card "Oarfish": the check state as a badge in its head, the installed and the available version in two boxes, the facts of the release in rows (signature, channel, size, what happens during the update and when it fails), and at the bottom the time of the last check with the buttons. Right what belongs to it: the progress, the failure, the second confirmation, the release notes, the last update. The time of the next check is not shown.
+- **Layout (OSU1, D-C162).** Two cards of the same height on a wide window, one column below 64 rem. Left the card "Oarfish": the check state as a badge in its head, the installed and the available version, the facts of the release, the check buttons, then the progress, failure, second confirmation, release notes (folded) and last update; below them "Apps" (apps with a newer version, each with "Aktualisieren", and the search for a newer app list), "Erweiterungen" (updated together with Oarfish; Tailscale has its own button when its package has an update) and, at the foot, the switch of the update notice. Right the card "Betriebssystem".
+- **Operating system.** `lib/os.svelte.ts` reads `GET /api/v1/os`, sends `POST /api/v1/os/action` (`refresh`, `apply` with the plan and the group `security`, `all` or `tailscale`, `repair`) and follows `GET /api/v1/os/operation` every 2 seconds while an operation runs. Packages are listed by name in three folded groups: security, other, kernel and firmware; the last one is shown only. Lists older than a day are "Stand unbekannt". Installing asks once and says that updates of the operating system cannot be taken back.
+- **Quiet after an update.** The page's own check does not run while the helper is still at work, and a `busy` or `cooldown` answer to it is not shown. The cooldown notice appears only when it holds back the version on offer.
+- **Landing after an update (`lib/version.ts`).** An accepted update keeps the version of the page in `sessionStorage` (`oarfish.updatingFrom`). After the next sign-in, if another version runs, the person lands on the Dashboard; after a rollback the address stays.
 - **Checks.** On opening, the page sends `POST check {}` only when the State says `check.state` is `never` or `next_check_at` has passed; otherwise it only reads. "Jetzt prüfen" sends `{"force":true}` and is then disabled for 60 seconds with a visible countdown ("Eine neue Prüfung ist in 42 Sekunden möglich."). A `rate_limited` or `cooldown` answer, and a `rate_limited` check error in the State with `retry_after_seconds`, lock it for that long; `check.throttled` is said in words. The countdown is a one-second interval that exists only while the button is locked and sends nothing. No timer runs while the page is closed.
 - **Polling.** `GET /api/v1/update` every 2 seconds, only while `job.running` is true or while the page waits for the restart after `activating`; the component's cleanup stops it when the page is left.
 - **Restart.** When reads fail during or after `activating`, the live region says "Der Dienst startet neu. Danach melden Sie sich erneut an." (before `activating` it says only "Oarfish antwortet gerade nicht. Die Seite fragt alle zwei Sekunden erneut.") and the page keeps reading every 2 seconds for at most 3 minutes; then it says "Der Dienst hat drei Minuten lang nicht geantwortet. Öffnen Sie die Seite später erneut." with "Erneut laden". A 401 takes the existing session-loss path to Anmelden; after signing in, the address `#/update` shows the page again with `last_result`. The page shows what the State says and claims nothing else about the process or its health.
-- **Reload after an update (task N0, ADR 0011 A8.8).** The page remembers the version of the service that served it (the first `GET /healthz` after it loaded, `lib/version.ts`). While it waits for the switch after `activating`, each poll first reads `/healthz`; as soon as it reports another version, the page loads itself again (`location.reload()`), before the State is read and the 401 of the new process takes the session-loss path. The new page then asks for the login and, after it, shows `#/update` with `last_result`. On opening, the page compares the versions once more, so a page that is still the old one after signing in again is reloaded too, and a rollback to the page's own version causes no reload. A reload is done once per version (`sessionStorage`, key `oarfish.reloadedFor`); if the page still differs after it, or the browser keeps no session storage, the page says in one sentence "Laden Sie die Seite neu, damit sie Version … zeigt." When a version cannot be read, nothing happens. The service sends `index.html` and every file without a content hash with `Cache-Control: no-cache`, hashed files of Vite with `public, max-age=31536000, immutable` ([`DEVELOPMENT.md`](DEVELOPMENT.md)).
+- **Reload after an update (task N0, ADR 0011 A8.8).** The page remembers the version of the service that served it (the first `GET /healthz` after it loaded, `lib/version.ts`). While it waits for the switch after `activating`, each poll first reads `/healthz`; as soon as it reports another version, the page loads itself again (`location.reload()`), before the State is read and the 401 of the new process takes the session-loss path. The new page then asks for the login and, after it, shows the Dashboard. On opening, the page compares the versions once more, so a page that is still the old one after signing in again is reloaded too, and a rollback to the page's own version causes no reload. A reload is done once per version (`sessionStorage`, key `oarfish.reloadedFor`); if the page still differs after it, or the browser keeps no session storage, the page says in one sentence "Laden Sie die Seite neu, damit sie Version … zeigt." When a version cannot be read, nothing happens. The service sends `index.html` and every file without a content hash with `Cache-Control: no-cache`, hashed files of Vite with `public, max-age=31536000, immutable` ([`DEVELOPMENT.md`](DEVELOPMENT.md)).
 - **Confirmation.** An inline panel in place of the release's rows, not a modal dialog: from and to version, channel, size, signature status, the rollback sentence, and the sentence that the service restarts and everybody is signed out. Since TR1b-1 there is no password field: the click on the confirm button is the one click, and the administration mode is the proof ([Administration mode](#administration-mode-tr1b-1)); when it is not open, its dialog asks for the password once and the update goes on. The focus moves to the confirm button on opening and back to "Aktualisieren" on closing; Escape and "Abbrechen" close it.
 - **Untrusted text.** Release notes, versions, component names and codes from the API are text nodes only. The notes are one text node in a box with `white-space: pre-wrap`, at most 20rem high and scrollable, labelled "Von GitHub, nicht signiert". The server's English messages and the installer instruction of the service are never shown: every code has its own sentence (`lib/updateErrors.ts`), `http_<three digits>` shares one, and an unknown code gets "Das hat nicht funktioniert. Versuchen Sie es erneut."
-- **Network check (TR1c-3, ADR 0012 N9).** A successful result with the reason code `lan_untested` or `lan_broken_before`, and a rollback with `lan_failed`, add one sentence under the result (`updResultLanUntested`, `updResultLanBrokenBefore`, `updResultLanFailed`, German and English); the code stays in the details.
+- **Network check (TR1c-3, ADR 0012 N9).** A successful result with the reason code `lan_untested` or `lan_broken_before` keeps the result card; it, and a rollback with `lan_failed`, add one sentence under the result (`updResultLanUntested`, `updResultLanBrokenBefore`, `updResultLanFailed`, German and English); the code stays in the details.
 - **Shape checks.** `lib/update.ts` checks every answer at run time. A wrong structure, a step outside the closed set of the service or another schema version is a load error. A helper phase or a result outcome that this version does not know is kept and shown neutrally ("Unbekannt").
 
 | State | What the user sees | Test (`pages/Update.test.ts`) |
@@ -424,7 +432,7 @@ The alert rules themselves (including the rule "no interface has a link") are un
 | Components being replaced (F4) | While the page watches an update whose helper is in a component phase, or which the service reports as `handing_over` (the helper between its two processes, at most 60 s, ADR 0010 A17), the live region of the progress card says "Die Bestandteile des Update Helpers werden ersetzt. Er startet dabei kurz neu."; the warning "helper not present" is not shown then. Without `handing_over` the warning comes back. | "F4: a component phase …", "F4: an unreachable helper inside the bound …", "F4: past the bound …", "F4: the course after the second confirmation …" |
 | Installer required (F1) | A warning notice: "Installer nötig. Diese Version lässt sich nicht von dieser Seite aus installieren." and a reason sentence of the code (`installer_required`, `key_changed`, `unit_rejected`, `requirements_not_met`; without a code: `installer_required`); then download `install.sh` from the release page of the version, read it, run it on the device with sudo (the fixed command `sudo sh install.sh`); settings and account are kept; the installation guide; for `installer_required` the differing component names. No button. | "state installer required", "F1, <code>: …" (four tests), "F1: an installer view without a code …" |
 | Apply failed before activation | "Das Update auf Version … wurde nicht ausgeführt." with the sentence of the code. | "state apply failed before activation" |
-| Finished | A badge in words (Erfolgreich, Zurückgerollt, Bestandteile zurückgerollt, Wiederherstellung fehlgeschlagen, Abgebrochen; an unknown outcome reads "Unbekannt"), a sentence with both versions, the finish time, and the reason code under "Technische Einzelheiten". Since G6.10 step c: with `components_updated` one more sentence (success: the helper and its units were replaced as well; rolled back or aborted, F31: the new helper passed its check and stays); `components_rolled_back` with one sentence per reason group (the new helper failed its check: `helper_mismatch`, `key_changed`, `protocol_mismatch`; interrupted: `interrupted`; the state could not be read: `state_unreadable`; a step of the switch failed: `switch_failed`, `state_write_failed`, `reload_failed`; an unknown reason gets none); `rollback_failed` with `known_good_damaged`: its own sentence and that a person with a shell is needed, naming INSTALL.md; `aborted` with `state_rebuilt` (no versions, F3): its own sentence. | "state finished, …" (five tests), "… with an outcome this version does not know", "success with components_updated …", "F31: …", "aborted with components_updated …", "components_rolled_back, <reason>: …" (eight tests), "… a reason this version does not know …", "rollback_failed with known_good_damaged …", "F3: a rebuilt state …" |
+| Finished | A plain success shows no card (the installed version says it). Every other result, and a success with `lan_untested` or `lan_broken_before`, shows the card "Letztes Update": a badge in words (Erfolgreich, Zurückgerollt, Bestandteile zurückgerollt, Wiederherstellung fehlgeschlagen, Abgebrochen; an unknown outcome reads "Unbekannt"), a sentence with both versions, the finish time, and the reason code under "Technische Einzelheiten". Since G6.10 step c: with `components_updated` one more sentence (success: the helper and its units were replaced as well; rolled back or aborted, F31: the new helper passed its check and stays); `components_rolled_back` with one sentence per reason group (the new helper failed its check: `helper_mismatch`, `key_changed`, `protocol_mismatch`; interrupted: `interrupted`; the state could not be read: `state_unreadable`; a step of the switch failed: `switch_failed`, `state_write_failed`, `reload_failed`; an unknown reason gets none); `rollback_failed` with `known_good_damaged`: its own sentence and that a person with a shell is needed, naming INSTALL.md; `aborted` with `state_rebuilt` (no versions, F3): its own sentence. | "state finished, …", "… with an outcome this version does not know", "success with components_updated …", "F31: …", "aborted with components_updated …", "components_rolled_back, <reason>: …" (eight tests), "… a reason this version does not know …", "rollback_failed with known_good_damaged …", "F3: a rebuilt state …" |
 | Socket unit pending (D4) | An information notice "Die neue Socket-Unit des Update Helpers wird erst nach dem nächsten Neustart des Geräts wirksam." while `helper.socket_restart_pending` is true. | "success with components_updated …" |
 | Cooldown | "Version … ist vor Kurzem zurückgerollt worden. Ein neuer Versuch ist in … möglich."; no button for that version. | "state cooldown" |
 | Helper needs attention | A critical notice with the next step (run the installer again, as the installation guide describes). | "state helper needs attention" |
@@ -438,11 +446,17 @@ Every fixture state also renders without a load error ("every state of the fixtu
 
 ### Activity page (step G7.4)
 
-`pages/Activity.svelte` on `#/activity`, after Netzwerk in the flat menu (specification 7.2; ORB-SVC-001, ORB-SVC-002, ORB-SVC-003; ADR 0011 B2, B3, B4 and amendment A5). It reads `GET /api/v1/services` and `GET /api/v1/services/action` and sends `POST /api/v1/services/action` through `lib/services.ts`, with the CSRF token of `lib/session.ts` (`postJSON`). Rules:
+The page has four tabs, each with its own address (D-C164): "Protokoll" (`#/activity/journal`), "Dienste" (`#/activity`, the service list below), "Prozesse" (`#/activity/processes`) and "Änderungen" (`#/activity/changes`). Only the open tab reads anything. The tabs are links (`aria-current`), with restart and shutdown at the right of the same line; "Dienste" carries the number of failed services once the list has been read.
+
+- **Protokoll** (`components/activity/Journal.svelte`, ORB-LOG-001, ADR 0027): `POST /api/v1/journal` on opening, on a change of a filter and with "Aktualisieren"; it does not follow along. Filters: time range, level, source (all, kernel or a service) and text. At most 200 entries at a time, "Mehr anzeigen" goes on. A row opens to the whole message. Messages are shown as text only; recognised secrets arrive masked. The session is enough.
+- **Prozesse** (`components/activity/Processes.svelte`, ORB-PRC-001): `GET /api/v1/processes/all` every 3 s while the page is visible. At most 15 rows: name, what it belongs to (service, "Container", "Anmeldung" or "System"), user, PID, CPU, memory and a bar. A click on "CPU" or "Arbeitsspeicher" sorts. A process is not ended here.
+- **Änderungen** (`components/activity/Changes.svelte`, ORB-SEC-006): `GET /api/v1/changes` once on opening, the newest 500 entries of the audit file without reads of files and refused requests: time, account, what, target, "ausgeführt" or "nicht ausgeführt". A select filters by kind; 100 rows, then "Mehr anzeigen". Nothing can be edited or deleted.
+
+`components/activity/Services.svelte` (the tab "Dienste"), on the page after Netzwerk in the flat menu (specification 7.2; ORB-SVC-001, ORB-SVC-002, ORB-SVC-003; ADR 0011 B2, B3, B4 and amendment A5). It reads `GET /api/v1/services` and `GET /api/v1/services/action` and sends `POST /api/v1/services/action` through `lib/services.ts`, with the CSRF token of `lib/session.ts` (`postJSON`). Rules:
 
 - **Reads.** The list is read on opening, on "Aktualisieren" and once after an action has ended. The service caches the unit list for 5 s device-wide and keeps the start modes apart (ADR 0011 A9): "Gelesen: …" below the list shows the time of the unit list; the time of the start modes is not shown. While the start modes are pending (`start_modes` is `pending`), the page says "Die Startmodi werden noch gelesen. Die Liste ist vielleicht unvollständig: Dienste, die nicht geladen sind, fehlen noch." and reads the list again 3 s after each answer, at most 10 times in a row (any other read starts the count again; leaving the page stops it). When they could not be read (`unavailable`, or a word this version does not know), it says "Die Startmodi konnten nicht gelesen werden. …" and every start mode is "Unbekannt"; the list stays usable, and no button depends on the start mode. Otherwise there is no automatic refresh and no timer while nothing runs.
 - **The list.** A plain list (`ul`), one line per service as in an operating system's service view (D-C131): name in `code` with the description (or "Keine Beschreibung") below, the state as a `Badge` with a word, the start mode, and "Aktionen". On a window of at least 60 × 38 rem the list scrolls inside its card and the column heads stay in place, so the page itself does not scroll. Column heads are drawn above it; below 48rem the values stand under the name. "Kritischer Dienst: <kind>" and, for a restricted row, "Nur Neustart" or "Nicht von Oarfish verwaltet" stand under the description; the reason is read by a screen reader and, for "Nur Neustart", stands in the action panel. At most 100 rows are rendered; "Mehr anzeigen" adds the next 100, and a new filter starts at 100 again. A count line says how many services there are and how many are active, failed and inactive; "<n> von <m> Diensten angezeigt." appears when a filter is set or rows are held back.
-- **Groups and load (task manager).** The rows stand in four groups that open and close: Oarfish, Netzwerk und Zugriff, Freigaben und Apps, System (`lib/serviceGroups.ts`); Oarfish, the network group and groups with a failed service start open. The filter is Aktive (default), Alle, Fehlgeschlagen. Each row and each group head show CPU (share of all processors) and memory, rows are sorted by memory, and the filter bar shows the totals of the hardware. The values come from `GET /api/v1/services/usage` about every 3 s; reading them does not extend the session. They pause while the page is hidden or a row's actions are open. Where the kernel does not measure memory per service (Raspberry Pi OS), it is the sum of the processes and the page says it is estimated. The button of a row reads ⋯; its accessible name stays "Aktionen für <name>".
+- **Groups and load (task manager).** The rows stand in four groups that open and close: Oarfish, Netzwerk und Zugriff, Freigaben und Apps, System (`lib/serviceGroups.ts`); Oarfish, the network group and groups with a failed service start open. The filter is Alle, Aktive (default), Fehlgeschlagen, Inaktiv. Each row and each group head show CPU (share of all processors) and memory, rows are sorted by memory, and the filter bar shows the totals of the hardware. The values come from `GET /api/v1/services/usage` about every 3 s; reading them does not extend the session. They pause while the page is hidden or a row's actions are open. Where the kernel does not measure memory per service (Raspberry Pi OS), it is the sum of the processes and the page says it is estimated. The button of a row reads ⋯; its accessible name stays "Aktionen für <name>".
 - **Filter.** A labelled search field matches the name and the description (case ignored); a group of four radio inputs ("Zustand": Alle, Aktiv, Fehlgeschlagen, Inaktiv) matches the active state.
 - **Actions.** A row that is not denied has one native button "Aktionen" (its accessible name is "Aktionen für <name>"). It opens an inline panel below the row, not a modal: per offered action its effect sentence and its button (Start, Stop, Neustart), the note of the critical kind if any, and "Schließen". Only one panel is open at a time. The focus moves into the panel (the panel itself, `tabindex="-1"`, named by its `h3`) and back to the row's button when the panel closes; Escape and "Schließen" close it. A click on an action button is the one confirmation of D-C87 item 7; there is no password. The panel then closes, and while the action runs every action button is disabled.
 - **Which buttons.** The service sends the offered actions per row and the page shows those it knows: Start when the state is not active; Stop when it is active, activating or reloading and the row is not restart only; Neustart for every row that is not denied. A restart-only row offers Neustart only (ADR 0011 A1.2, A3.4 rule 11) and says "Diesen Dienst können Sie nur neu starten. Ein Stopp würde den Zugang zum Gerät trennen." A denied row (rule 10) has no button and says "Nicht von Oarfish verwaltet. Diesen Dienst verwaltet Oarfish nicht. Er wird für Oarfish selbst oder für den Systemstart gebraucht." The broker decides again for every request; these buttons are a convenience, not the boundary.
@@ -481,7 +495,7 @@ Every fixture state also renders without a load error ("every state of the fixtu
 
 Every scenario of the development scenario mode renders in jsdom ("activity scenario mode"; the scenarios are in [`DEVELOPMENT.md`](DEVELOPMENT.md#activity-page-and-its-scenario-mode-gate-g7-step-g74)).
 
-**Accessibility of the Activity page.** Native elements only: buttons, one labelled `input type="search"` and a `fieldset` of five labelled radio inputs with a `legend`; no `role="button"`, no `select`, no modal in the services part (the confirmation of restart and shutdown, G7.5, is a native modal dialog; see [Restart and shutdown](#restart-and-shutdown-step-g75)). One `h1`, the card's `h2`, an `h3` in the open panel. The row button has a visible label ("Aktionen") and an accessible name that starts with it ("Aktionen für <name>"), `aria-expanded` and, while open, `aria-controls`. Targets are at least 24 by 24 CSS pixels (`--target-min`). The state is a word in a badge, never colour alone. Nothing animates. One polite live region for the action; a load error is an alert in the `EmptyState`, a failed refresh an alert in a `FormMessage`. No new colour pair: the page uses existing tokens only. Checked in jsdom only; not with a screen reader, a real keyboard, forced colours or at 320 CSS pixels in a real browser.
+**Accessibility of the Activity page.** Native elements only: buttons, one labelled `input type="search"` and a `fieldset` of four labelled radio inputs with a `legend`; no `role="button"`, no `select`, no modal in the services part (the confirmation of restart and shutdown, G7.5, is a native modal dialog; see [Restart and shutdown](#restart-and-shutdown-step-g75)). One `h1`, the card's `h2`, an `h3` in the open panel. The row button has a visible label ("Aktionen") and an accessible name that starts with it ("Aktionen für <name>"), `aria-expanded` and, while open, `aria-controls`. Targets are at least 24 by 24 CSS pixels (`--target-min`). The state is a word in a badge, never colour alone. Nothing animates. One polite live region for the action; a load error is an alert in the `EmptyState`, a failed refresh an alert in a `FormMessage`. No new colour pair: the page uses existing tokens only. Checked in jsdom only; not with a screen reader, a real keyboard, forced colours or at 320 CSS pixels in a real browser.
 
 ### Restart and shutdown (step G7.5)
 
@@ -489,28 +503,28 @@ Every scenario of the development scenario mode renders in jsdom ("activity scen
 
 - **The buttons.** A named section "Neustart und Herunterfahren" (its `h2` is for a screen reader) with two native buttons at the right, "Neu starten" and "Herunterfahren". It reads `GET /api/v1/power` once when the page opens, for `broker_available`. When that is false, one line says "Der Privilege Broker ist nicht erreichbar. Neustart und Herunterfahren sind nicht möglich." and both buttons are disabled; the click handler refuses as well. The card is there also when the service list cannot be read or systemd is missing.
 - **The confirmation is a modal dialog**, since VR1a the shared `ConfirmDialog` (the Update page and the services panel are inline on purpose). The rule: a native `dialog` opened with `showModal()`, so the browser keeps the focus inside it and makes the rest of the page inert; the focus goes to its title (`h2`, `tabindex="-1"`, the dialog's name by `aria-labelledby`) on opening; Escape and "Abbrechen" close it while no request runs (the `cancel` event of the browser is routed the same way); the focus goes back to the button that opened it. Where a browser has no `showModal`, the `open` attribute is set instead (no focus trap then).
-- **What the dialog says.** The title of ADR 0011 B6 for the action and four facts (VR1a): Ziel (`pwrTarget`), Auswirkung (the body of B6), Berechtigung (`pwrPermission`) and Danach (the tunnel sentence `pwrTunnel`; on a page opened from the local network the reconnect sentence `pwrReconnect`). Then "Wartende Aktionen" with the list read from `GET /api/v1/power` when the dialog opens ("Die wartenden Aktionen werden gelesen …", then the items, or "Keine wartenden Aktionen", or "Die wartenden Aktionen konnten nicht gelesen werden."), and the buttons "Abbrechen" and the confirm button named like the action ("Neu starten", "Herunterfahren"). The shutdown body names the power supply for every board until a hardware profile says otherwise (ADR 0011 B6, assumption A-07).
+- **What the dialog says** (ADR 0011 amendment A11). The title names the hardware by its host name and address: "<name> (<address>) neu starten?" or "… herunterfahren?". The address is the IPv4 address the page was opened with; opened over loopback or by a name, the one of the interface with the default route (`powerHost` in `lib/power.ts`, from `GET /api/v1/metrics`, read when the dialog opens). Without an answer the name is "Hardware". Below, without a table of labels, the facts of specification 7.1 as short sentences: the effect (`pwrRebootBody`, `pwrPoweroffBody`), what comes after (`pwrRebootAfter`, `pwrPoweroffAfter`; over loopback followed by `pwrTunnel`) and "Nur im Admin-Modus." (`ConfirmDialog` with `plain`). The list of waiting actions is shown only when something waits, or when it could not be read; nothing is said while it loads. The buttons are "Abbrechen" and the confirm button named like the action. The shutdown body names the power supply for every board until a hardware profile says otherwise (ADR 0011 B6, assumption A-07).
 - **Waiting actions.** One sentence per item of the closed set of the service: a prepared update that is discarded, an update that runs, a service action that runs, the number of other Oarfish sessions that end, the number of open live views (Dashboard streams) that lose their connection; one and many have their own sentences. A kind this version does not know reads "Eine weitere Aktion wartet." Login sessions of the device are not counted (D-C87 item 11).
 - **The proof.** Since TR1b-1 the dialog has no password field. The confirm button is the one click; it needs the administration mode, and when that is not open the password dialog of the mode opens on top once and the request goes on when it is open ([Administration mode](#administration-mode-tr1b-1)). The confirm button is disabled while the request runs; then "Abbrechen" is disabled too and the button says "Wird gesendet …".
 - **Errors.** The dialog stays open. One sentence per code in the dialog, as an alert; the focus goes to the title. `rate_limited` uses the sentence of the account and update pages; `update_running`, `already_requested`, `busy`, `unavailable`, `job_failed`, `timeout`, `internal`, `bad_request`, `admin_required` and `too_early` (no reboot or shutdown in the first three minutes after the start, ADR 0014 S8) have their own (`lib/powerErrors.ts`); a CSRF or Origin refusal and an unreadable request use the update page's sentences; anything else gets "Das hat nicht funktioniert. Versuchen Sie es erneut." The server's English message is never shown. `unavailable` also disables the card's buttons. A 401 takes the existing session-loss path.
-- **After accepted: the status view.** The status view replaces the app shell (no navigation, no user menu, no page), so nothing else polls, navigates or sends a request. It has one `h1` ("Neustart angefordert" or "Herunterfahren angefordert") that takes the focus, one polite live region with the current sentence, and the tunnel sentence; on a page opened from the local network the sentences are `pwrReconnect` and `pwrReconnectBack` instead; in the state "wieder erreichbar" of a restart the tunnel sentence is "Wenn Sie über einen SSH-Tunnel verbunden waren, bauen Sie ihn jetzt neu auf. Dann melden Sie sich an." instead (G7-FIX1), in every other state and in the shutdown view it stays as in the dialog. It asks `GET /healthz` (public, no session) every 5 s, each try given up after 4 s. Restart: "Das Gerät startet neu …" until an answer comes after a failed one; then "Das Gerät ist wieder erreichbar. Melden Sie sich an." with the link "Zur Anmeldung" (a new load of the start page), and the polling stops; after 5 minutes without an answer "Das Gerät antwortet noch nicht. Prüfen Sie die Stromversorgung und das Netzwerk.", and it keeps asking. Shutdown: "Das Gerät fährt herunter …", and at the first failed answer "Das Gerät antwortet nicht mehr. Nach dem Herunterfahren ist das erwartet.", and the polling stops. The texts say what is expected, not what happened. The polling also stops when the link is followed and in the component's cleanup.
+- **After accepted: the status view** (ADR 0011 amendment A11). The status view replaces the app shell (no navigation, no user menu, no page), so nothing else polls, navigates or sends a request. It has one `h1` ("<name> (<address>) startet neu" or "… fährt herunter") that takes the focus, one polite live region with the current sentence and, over loopback, the tunnel sentence. It asks `GET /healthz` (public, no session) every 3 s, each try given up after 4 s. Restart: it counts down 120 seconds (not announced by the live region); the first answer after a failed one opens the sign-in by itself (a new load of the start page), with the link "Zur Anmeldung" beside it; after 120 seconds without that it says that the hardware does not answer yet, stops asking and offers "Erneut versuchen". An answer after the 120 seconds counts even without a failed one, for a tab that slept through the restart. Shutdown: at the first failed answer the expected sentence, and the polling stops. The texts say what is expected, not what happened. The polling also stops in the component's cleanup. The page reconnects under the address it was opened with: an address that changes at the restart is not found.
 
 | State | What the user sees | Test (`pages/ActivityPower.test.ts`) |
 |---|---|---|
 | Buttons | `h2`, two buttons; one read of `GET /api/v1/power`. | "one named section with its h2 …", "on the Activity page: above the services …" |
 | Broker not reachable | The notice; both buttons disabled; nothing opens or is sent. | "broker unavailable: …" |
-| Dialog, restart and shutdown | Title, the four facts, confirm button named like the action; focus on the title. | "reboot: a native modal dialog …", "shutdown: its own title …" |
+| Dialog, restart and shutdown | Host name and address in the title, two sentences and the admin line; focus on the title. | "reboot: a native modal dialog …", "shutdown: its own title …" |
 | No password field | The dialog has no input; the mode is the proof. | "no password field …" |
-| Waiting list | Loading, then the items or "Keine wartenden Aktionen", or the read error. | "the waiting list is read when the dialog opens …", "… names every kind in words …", "… could not be read …" |
+| Waiting list | Only the items, or the read error. | "the waiting list is read when the dialog opens …", "… names every kind in words …", "… could not be read …" |
 | Confirm button | Enabled; disabled while the request runs. | "the confirm button is enabled …" |
 | Closing | Abbrechen, Escape and the browser's cancel close it and return the focus; not while a request runs. | "Abbrechen and Escape close it …", "Escape does nothing while the request runs" |
 | Sent | One request with the action only; the dialog closed; accepted reported. | "sends the action alone …" |
 | Refused | One sentence per code in the dialog; the dialog stays open. | "every refusal is one sentence …", "unavailable from the route …", "a 401 takes …" |
 | No secret kept | No password or grant is requested, stored or shown; one POST with the action. | "nothing of a password or a grant …" |
-| Status view, restart | The texts over time, the link, the end of the polling. | "restart: one h1 …", "restart: after 5 minutes …" |
+| Status view, restart | The countdown, the sign-in by itself, the stop after 120 s and the retry. | "restart: named heading …", "restart: after 120 s …", "restart never seen as gone …" |
 | Status view, shutdown | "fährt herunter", then the expected sentence; the polling stops. | "shutdown: …" |
 | Only `/healthz` | After accepted, the shell is gone and every request is `GET /healthz`. | "the status view replaces the shell …" |
-| Page left | The polling stops (cleanup, link). | "the component cleanup stops the polling …" |
+| Page left | The polling stops (cleanup). | "the component cleanup stops the polling" |
 | English | The same dialog and view in English. | "English: the same dialog …", "English: the same view …" |
 
 Every power scenario of the development scenario mode renders in jsdom without a request leaving the mock ("power scenario mode"; the scenarios are in [`DEVELOPMENT.md`](DEVELOPMENT.md#reboot-and-shutdown-scenarios-gate-g7-step-g75)).
@@ -519,10 +533,10 @@ Every power scenario of the development scenario mode renders in jsdom without a
 
 ### Administration mode (TR1b-1)
 
-Since TR1b-1 every action that changes something on the device needs the administration mode (ADR 0014 S3; the service actions, restart and shutdown, the Oarfish update and its second confirmation). `lib/adminState.svelte.ts` holds whether it is open and until when (from the session status and the answers of `/api/v1/admin`), `lib/admin.svelte.ts` opens and ends it and has the one rule of an action: `withAdmin(run, refused)` runs the action at once when the mode is open; otherwise `AdminDialog` asks for the password once and the action goes on; when the service says the mode ended on the way (`admin_required`), the dialog opens once more and the action is sent again. A cancelled dialog sends nothing. The page never sees a grant: the service keeps it in the memory of the session.
+Since TR1b-1 every action that changes something on the device needs the administration mode (ADR 0014 S3; the service actions, restart and shutdown, the Oarfish update and its second confirmation). `lib/adminState.svelte.ts` holds whether it is open and until when (from the session status and the answers of `/api/v1/admin`), `lib/admin.svelte.ts` opens and ends it and has the one rule of an action: `withAdmin(run, refused)` runs the action at once when the mode is open; otherwise `AdminDialog` asks for the password once and the action goes on. A dialog that already asks for a confirmation has the password inside it (`AdminField`), so no second dialog follows; when the service says the mode ended on the way (`admin_required`), the dialog opens once more and the action is sent again. A cancelled dialog sends nothing. The page never sees a grant: the service keeps it in the memory of the session.
 
-- **The header.** `AdminBar` in the header column, above the navigation, while the mode is open: "Admin · 12 Min." and the button "Beenden" (accessible name "Administrationsmodus beenden"). The counter follows the service's estimate and closes at its end; the broker's deadline is the one that counts.
-- **The dialog.** A native modal dialog (`showModal()`; the same rules as the dialog of restart and shutdown: the focus goes to the title, back to the element that was focused on closing; Escape, "Abbrechen" and the browser's cancel close it while no request runs). Title "Administrationsmodus öffnen", a sentence that says what the mode is and that it lasts 15 minutes and is not extended by use, one labelled `input type="password"` (`autocomplete="current-password"`) with its help text, "Abbrechen" and "Öffnen". The password is only in the input element and in the one request; the code reads it from the element and clears it on close, on every error and on success. No variable, store, log, fixture or URL holds it.
+- **The header.** `AdminBar` in the header column, above the navigation, while the mode is open: "Admin · 12 Min." ("Admin-Modus an" when it was opened until sign-out) and the button "Beenden" (accessible name "Administrationsmodus beenden"). The counter follows the service's estimate and closes at its end; the broker's deadline is the one that counts.
+- **The dialog.** A native modal dialog (`showModal()`; the same rules as the dialog of restart and shutdown: the focus goes to the title, back to the element that was focused on closing; Escape, "Abbrechen" and the browser's cancel close it while no request runs). Title "Administrationsmodus öffnen", a sentence that says what the mode is (how long it lasts is chosen on Einstellungen, ADR 0014 A15), one labelled `input type="password"` (`autocomplete="current-password"`) with its help text, "Abbrechen" and "Öffnen". The password is only in the input element and in the one request; the code reads it from the element and clears it on close, on every error and on success. No variable, store, log, fixture or URL holds it.
 - **Errors.** One sentence in the dialog as an alert, the field cleared and focused, marked invalid: a wrong password, a wait ("Zu viele Versuche. Versuchen Sie es in … erneut."), too many sessions with the mode open, the broker not reachable, an internal error, no mode in this build, two different passwords (account and administration), too many attempts at the broker (the last two also on the account page's password form) (`lib/adminErrors.ts`, own sentences in both languages). On the pages, a refusal `admin_required` after the second try uses the sentence of the page's route.
 - **Tests.** `lib/admin.test.ts` (the state, the two requests, the rule of an action), `components/Admin.test.ts` (the header, the dialog with focus, cancel, errors, no password kept), and the scenarios `power-admin-closed` and `admin-dialog` of the development mode. Checked in jsdom only, with a stand-in for `showModal`; not in a real browser, with a screen reader, in forced colours or on a device.
 
@@ -532,15 +546,16 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 
 - **Three cards in a row** (one below the other on a narrow window). "Heimnetz": the interface that carries the default route (else the first connected one) with kind, name and link state, large its first IPv4 address without the prefix and a "Kopieren" button, then the gateway and the IPv4 name servers. "Fernzugriff": see below. "Datenverkehr": the current receive and send rate of the same interface, large, and its totals since the start. No card stores a history, and no value stands in two upper cards.
 - **IPv4 in front, IPv6 under "Erweitert"** (D-C132). The upper cards and the tabs show IPv4 only. IPv6 addresses, the IPv6 default route and the IPv6 name servers stand in the closed area "Erweitert" (a native `details`) of the card "Schnittstellen". A device without an IPv4 default route shows its IPv6 address and route in front instead. The notes of the local resolver stay with the servers in front.
-- **Schnittstellen** (one card, an `h2`): one tab per interface (`role="tablist"`, the arrow keys, Home and End move the choice and the focus; with one interface there are no tabs). A tab says "Ethernet", "WLAN" or "Tailscale" where there is one interface of that kind; with several it adds the system name ("WLAN · wlan1"), and any other interface shows its system name. The same names stand in the heads of the upper cards. The tab of the interface with the default route is chosen first; the choice stays when new values arrive. Two columns: link state (a `Badge` with a word), the Wi-Fi signal, the IPv4 addresses with their prefix, the gateway (only at the interface of the default route); the speed (only when known), receive and send rate, the totals. Then the actions of plugins on the interface ("Weitere Aktionen"), then "Erweitert".
-- **Mesh-VPN** (contract 11.1, D-C132). The core asks `GET /api/v1/plugins/connectivity` once when the page opens and again when the plugin list changes; there is no timer. One row per plugin that provides `network.connectivity` or has a section on this page: its name, its state as a word ("Verbunden", "Verbindet", "Anmeldung nötig", "Getrennt", "Nicht installiert", "Bereits vorhanden", "Fehler", "Nicht lesbar"), its first IPv4 address with "Kopieren", and the link "Details und Verwaltung ›" to its sub-page. Software that Oarfish did not set up and nobody confirmed says "Bereits vorhanden", which is no fault (seen as "Fehler" in G9.3). Without any: "Kein Fernzugriff eingerichtet." and, while a plugin fits the device, the link "Erweiterungen ansehen". Local access stays complete without a provider (ORB-NET-004).
-- **Sub-page of a plugin's section** (`pages/NetworkSection.svelte` on `#/network/<plugin id>`, part of Netzwerk in the navigation): the link "‹ Zurück zu Netzwerk", the plugin's name as `h1`, then two cards side by side: the plugin's section (`Framed` with `bare`) and "Verwaltung" with the core's controls for the plugin's software (`HostUse`, `HostControl`, `HostPackage`). A page, not a dialog, because the section opens dialogs itself. A plugin that is not active shows "Diese Erweiterung ist nicht aktiv. …".
+- **Schnittstellen** (one card, an `h2`): one tab per interface (`role="tablist"`, the arrow keys, Home and End move the choice and the focus; with one interface there are no tabs). A plugin with a section has a tab here too, see below. A tab says "Ethernet", "WLAN" or "Tailscale" where there is one interface of that kind; with several it adds the system name ("WLAN · wlan1"), and any other interface shows its system name. The same names stand in the heads of the upper cards. The tab of the interface with the default route is chosen first; the choice stays when new values arrive. Two columns: link state (a `Badge` with a word), the Wi-Fi signal, the IPv4 addresses with their prefix, the gateway (only at the interface of the default route); the speed (only when known), receive and send rate, the totals. Then the actions of plugins on the interface ("Weitere Aktionen"), then "Erweitert".
+- **Mesh-VPN** (contract 11.1, D-C132). The core asks `GET /api/v1/plugins/connectivity` once when the page opens and again when the plugin list changes; there is no timer. One row per plugin that provides `network.connectivity` or has a section on this page: its name, its state as a word ("Verbunden", "Verbindet", "Anmeldung nötig", "Getrennt", "Nicht installiert", "Bereits vorhanden", "Fehler", "Nicht lesbar"), its first IPv4 address with "Kopieren", and the link "Verwalten ›" to its tab in the card "Schnittstellen" (`#/network/<plugin id>`). After a change in that tab the core asks again. Software that Oarfish did not set up and nobody confirmed says "Bereits vorhanden", which is no fault (seen as "Fehler" in G9.3). Without any: "Kein Fernzugriff eingerichtet." and, while a plugin fits the device, the link "Erweiterungen ansehen". Local access stays complete without a provider (ORB-NET-004).
+- **Tab of a plugin** (D-C156). A plugin with a section on this page is managed in the card "Schnittstellen": in the tab of its interface (the one its provider names, else `<plugin id><number>`), below the values of the interface; while that interface is not there (not installed, not signed in), in a tab with the plugin's name. Two columns under `h3` headings: "Erweiterung: <Name>" with the plugin's section (`Framed` with `bare`) and "Verwaltung" with the core's controls for its software (`HostUse`, `HostControl`, `HostPackage`); above them the notice when rights wait for a confirmation. The part is loaded when the tab is opened and stays when the interface appears, so an open sign-in is not lost. `#/network/<plugin id>` opens the page with this tab; without such a section the tab of the default route is chosen.
+- **Page Apps, "Einstellungen"** (D-C157, ADR 0019 A16). The card "Verbrauch je App" (`AppsUsage.svelte`: a table with one line per app of Podman: CPU, memory with its limit, disk space and how much of it is data, and a last line for all apps; seven apps fit a laptop window without scrolling, a phone shows the name above the values; read every 3 seconds while shown, disk space once), then side by side "Neue Apps" (`AppLimits.svelte`: place, log, free space; "Übernehmen" appears with a change) and "Podman" (the plugin's view and the engine's actions). "Details" in the list, and the name in the table, open what belongs to one app (`AppDetails.svelte`): address, folder of its data, size of app and data, memory limit, image and its source, and below "Einstellungen anzeigen" (ports, folders, networks, state, restart) and "Protokoll anzeigen" (the last lines, "Mehr Zeilen"), both in the administration mode (`AppContent.svelte`, ADR 0019 A21). The counts of apps stand on "Apps" only.
 - **Wi-Fi signal** (only for an interface of kind `wifi`): "-52 dBm, Linkqualität 58" and a plain word in parentheses. **The word is a proposal** (thresholds not measured): "gut" from -60 dBm, "mittel" from -70 dBm, "schwach" below. Without a level in dBm there is no word; without a signal line "Nicht verfügbar". The link quality is the driver's number.
 - **Hidden addresses** (task SF1 as changed by D-C132). An IPv6 address, a gateway or a server that contains a hardware address is never shown, and no note says so: a hidden router reads "Router über wlan0", a hidden address is left out.
-- **Not on the page:** the SSID (ADR 0008 S1.5; no row and no placeholder, specification 7.1), any hardware address (decision 9), Bluetooth, a history over 24 hours, switches, an empty Ethernet card.
+- **Not on the page:** any hardware address (decision 9), Bluetooth, a history over 24 hours, switches, an empty Ethernet card. The name of the wireless network is a row of its interface, read once per visit; without a name there is no row.
 - **Dashboard.** The network tile shows the kind, name and address of the active interface and the mesh VPN state, and ends with the link "Details auf der Seite Netzwerk"; the default route and the name servers are on that page.
 
-| State | What the user sees | Test (`pages/Network.test.ts`, `pages/NetworkSection.test.ts`) |
+| State | What the user sees | Test (`pages/Network.test.ts`) |
 |---|---|---|
 | Loading | "Die Netzwerkdaten werden gelesen …" as a status. | "loading, and a failed first read …" |
 | Load error | "Die Netzwerkdaten konnten nicht gelesen werden." as an alert with "Erneut versuchen", when the first read failed and the stream is down. | "loading, and a failed first read …" |
@@ -552,21 +567,22 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 | Hidden addresses | Nothing about them. | "hidden addresses and a hidden router …" |
 | Resolver stub | The servers behind it with the note. | "the servers behind a local resolver …" |
 | Remote access | Name, word, address, link; every state; none. | "remote access card" |
-| Sub-page | Back link, `h1`, section, "Verwaltung"; loading; not active. | "network section sub-page" |
+| Tab of a plugin | Interface values, section, "Verwaltung"; a tab of its own without the interface. | "the tab of a plugin …" |
 | No interface | "Keine Netzwerkschnittstellen gefunden." | "no network interface: the empty state" |
 | Live | A new signal replaces the old one. | "follows the stream …" |
-| Privacy | No hardware address, no SSID. | "shows no hardware address and no SSID" |
+| Privacy | No hardware address. | "shows no hardware address and no SSID" |
 | English | The same page in English. | "shows the same in English" |
 
 **Accessibility of the page.** One `h1`, an `h2` per card; the tabs are native buttons with `role="tab"`, `aria-selected`, a roving `tabindex` and one `tabpanel` named by its tab; "Erweitert" is a native `details`; every state word is text; the copy buttons are named "<Adresse> kopieren". Checked in jsdom and in headless Chromium at 1470, 1280 and 390 CSS pixels; not with a screen reader, Safari, Firefox or a device.
 
-### Page Hardware (VR1b)
+### Page Hardware
 
-`pages/Device.svelte` on `#/hardware`. It reads `GET /api/v1/device` once; the load of the moment comes from the live values, as on the page Netzwerk, and its stream ends when the page is left. Without live values the rest of the page stays complete.
+`pages/Device.svelte` on `#/hardware`, built after the owner's design (D-C153). It reads `GET /api/v1/device` once; the load of the moment comes from the live values, as on the page Netzwerk; the busiest processes come from `GET /api/v1/processes` every 3 s while the page is open and visible. Under the heading: model and system. The host name is on the dashboard.
 
-- **First card, three columns:** the profile with the support status, one sentence and the limitations as short marks; the hardware (model, SoC, installed memory, boot medium, CPU temperature); the operating system (system, adapter, kernel, architecture, uptime).
-- **"Auslastung jetzt":** two tiles, CPU (percent, load over 1, 5 and 15 minutes) and Arbeitsspeicher (used of total, available, swap).
-- **Closed at first** (`FoldCard`): Diagnose (`DiagnosisCard`). Then the plugin sections.
+- **First card, three columns** (one on a narrow window): the profile with the support level in one line and a drawing of the board; the hardware (model, SoC, processor with cores and clock, installed memory, boot medium with the disk of `/`, CPU temperature with "im Normalbereich" below 70 °C, else "erhöht"); the operating system (system, kernel, architecture, uptime) with the known limitations below it. Container engines are not part of the system; they are in the diagnostics. The sentence about the support level is on the badge; it is shown in words only for Generic and Unsupported.
+- **Board drawings** (`assets/boards/<profile id>.svg`, else `generic-arm64.svg`): drawn for Oarfish (Apache-2.0), without logos, transparent around the board, so they need no frame in either theme.
+- **"Auslastung jetzt":** four tiles (two or one on a narrower window): CPU (percent, load, one bar per core), Arbeitsspeicher (used of total, cache, available, swap), Top-Prozesse (five: name, CPU, memory), Laufwerke (read and write rate, load of the busiest drive, requests since start, mean response time).
+- **Closed at first** (`FoldCard`): Diagnose (`DiagnosisCard`), whose foot also names the recognised system adapter, vendor and revision code. Then the plugin sections.
 - The page has no button besides "Erneut laden" after a failed read.
 
 Tests: `pages/Device.test.ts`.
@@ -622,36 +638,52 @@ Tests: `pages/Device.test.ts`.
 `components/storage/ManagedStorage.svelte` on the page Speicher, when `GET /api/v1/storage` answers with drives ([ADR 0018](adr/0018-storage-management.md) ST-8; ORB-STO-005, -006, -008 to -012). An older root side gets one line and the read-only page above; a failed read gets a line with "Erneut versuchen".
 
 - **Tabs** "Übersicht" and "Arrays" (`role="tablist"`, arrow keys), and "Neu laden", which also asks the drives for their health again.
-- **Four tiles:** Kapazität (all drives that can be used, raw), Belegt, Arrays, SMART ("Alle gesund", "1 auffällig", "Keine Werte").
-- **Cards:** "Aktive Laufwerke" (each array with its members, then single mounted drives), "Verfügbar" (one button per drive: "Einhängen" when it has a file system, else "Formatieren"; "Neues Array" from two drives on, or "RAID-Unterstützung installieren"), "System & Boot" (lock, only "Details") and "Nicht verfügbar" (only when there is one). "Weitere Einhängepunkte" stands below, closed.
+- **A failing drive** (`DriveAlert`, `lib/driveFaults.ts`, ADR 0018 A4): a box above the tabs with what is wrong, "Das ist zu tun" in numbered steps, "Laufwerk ersetzen" only when an array that still works misses one, and "Log anzeigen" with the kernel's lines and a copy button. Several problems give several boxes; the drives of an array are told of with it. A box can be folded to its title and closed to one line with "Anzeigen", which stays while the problem does; this is kept in the browser (`localStorage`, key `oarfish.driveAlerts`) for this one failure, and a later one is shown in full again.
+- **Four tiles:** Nutzbarer Platz (the sizes of the mounted file systems, so the drives of a RAID 1 count once and a drive without a mounted file system does not count, nor does the file system of an array that stopped), Belegt, Arrays, SMART ("Alle gesund", "1 auffällig", "Keine Werte").
+- **Cards:** "Aktive Laufwerke" (each running array with its members, then single mounted drives), "Verfügbar" (one button per drive: "Einhängen" when it has a file system, else "Formatieren"; "Neues Array" from two drives on, or "RAID-Unterstützung installieren"), "System & Boot" (lock, only "Details") and "Nicht verfügbar" (drives that cannot be used, and an array that does not run, without its use; only when there is one). From 64rem on they stand in two equal columns; with "Nicht verfügbar" all four are equally large, without it "System & Boot" takes the whole row. While the system drive is the only one, "Aktive Laufwerke" and "Verfügbar" are left out. "Weitere Einhängepunkte" stands below, closed.
 - **Row** (`DriveRow`): kernel name, state as one word, one line with kind, size, content, temperature and SMART; at the right the bar with percent when mounted; the menu "…" (`RowMenu`: arrow keys, Escape). A mounted volume below `/mnt` links to Files.
+- **Tab "Arrays"** (ADR 0018 A3): one card for each array with its use, its members, "Letzte Prüfung" and its actions as buttons: "Einhängen" or "Aushängen", "Prüfen" or "Prüfung stoppen" (the progress stands beside the name), "Laufwerk ersetzen" while a drive is missing, "Neu formatieren" and "Array auflösen". The last two open a dialog with the tick "Daten löschen" or the warning.
 - **Dialogs** (`StorageDialog`, one form for all questions): a line that names the drive, the fields, at most one warning, two buttons. A drive that is not empty needs the tick "Daten löschen" before the button works. The administration mode is asked for when the button is pressed.
 - **A change** is followed every 2 s until it ends; its step stands in one line (`role="status"`), the buttons are off meanwhile, and the drives are read again at the end. A change that runs when the page opens is followed too.
 - **Reading:** when the page opens, after a change and on reload. Used space, missing members and the progress of an array come with the live data. The temperature comes with the health reading.
 
-Tests: `pages/StorageManaged.test.ts`. Scenarios: `drives-empty`, `drives-stick`, `drives-raid`, `drives-sync`, `drives-degraded`, `drives-no-tools`. Seen in Chromium at 1280 (light, dark) and 390 pixels without sideways scrolling; not with a screen reader, in forced colours, Safari or Firefox.
+Tests: `pages/StorageManaged.test.ts`. Scenarios: `drives-empty`, `drives-stick`, `drives-raid`, `drives-sync`, `drives-degraded`, `drives-lost`, `drives-broken`, `drives-no-tools`. Seen in Chromium at 1280 (light, dark) and 390 pixels without sideways scrolling; not with a screen reader, in forced colours, Safari or Firefox.
 
-### Files page (ADR 0017, F2)
+### Files page (ADR 0017, F2, F3 and A4)
 
-`pages/Files.svelte` on `#/files`, after Speicher in the flat menu ([ADR 0017](adr/0017-files.md) R1.5, F-10; ORB-FIL-001 to -005). Without the administration mode it reads and never changes anything: the only control that leads to a change is "Ändern freischalten", which opens the password dialog. With the mode open (ADR 0017 A3, F3) the function keys F7 Neuer Ordner, F2 Umbenennen, F5 Kopieren, F6 Verschieben and F8 Löschen work on the marked entries (a checkbox per row, Space or Insert on the keyboard) or the entry under the cursor, with the other pane as the target of copy and move. Copy, move and delete are counted first and confirmed with the numbers; a change runs on the hardware, the page shows its progress and may stop it, and both panes are read again at its end. On top of the panes is a menu bar (Datei, Bearbeiten, Ansicht, Gehe zu; one button "Menü" on a narrow window), below them the keys F2, F3 Ansehen, F5 to F8 and F9 Menü. A right click, a long press or the menu key on a row opens the same functions. A menu shows only what works now. Shift and Ctrl or Cmd extend the selection. Ansicht filters the loaded entries by name, sorts them, hides columns or the second pane. With the mode open, F4 Bearbeiten and the menu Datei offer editing a text, Neue Datei, Verknüpfung, Einpacken, Auspacken and Rechte. Network shares follow in the next step of F3. The entry exists only while the service says that the root side of this hardware knows the operations (`GET /api/v1/files`, asked once after sign-in; it starts nothing on the hardware).
+`pages/Files.svelte` on `#/files`, after Speicher in the flat menu ([ADR 0017](adr/0017-files.md) A4; ORB-FIL-001 to -011). It is the page of the plugin **Files**, which is off after an installation and after an update: without the plugin there is no entry, and the address shows the first page. The entry follows `GET /api/v1/files` (`filesAvailable()`), read after sign-in and again whenever the page "Erweiterungen" reads its list. `#/x/files/manager` leads to the same page. While the plugin is off, the card Papierkorb on Einstellungen, the start folder and "Ordner öffnen" on Konto are not shown; their values stay.
 
-- **Two panes** (`FilePane`), each with its own path line and listing; a click or the focus makes one of them the active pane (accent border). Below 48rem one pane is shown and two buttons ("1: …", "2: …") choose it. Both are as tall as the window leaves room for, and each listing scrolls on its own.
-- **Path line:** "Ordner", the root, and each folder as a button. "Ordner" lists the four fixed folders with their directory.
-- **Listing:** "Eine Ebene höher", then folders before files, by name; icon, name (cut, full in the title), size, time (not in a narrow pane) and one download button per file. 200 entries at a time with "Weitere laden"; the order is over what is loaded. A link or a special file is shown and leads nowhere. One line says how many entries are left out.
-- **Keyboard:** a listing is one tab stop (`role="grid"`, moving `tabindex`): the arrow keys, Home, End, Page up and Page down move, the right arrow reaches the download button, Enter opens, Backspace goes one level up and returns to the folder one came from. Tab is never caught; it leads to the other pane.
-- **"Versteckte anzeigen"** applies to both panes and is off after every opening of the page. Key stores and secret names stay left out.
+**Tabs** (pills): "Freigaben" and "Datei-Manager". Every opening of the page starts in the file manager. The manager stays in the page while the other tab is shown, so a transfer goes on.
+
+**Datei-Manager** (`components/files/FileManager.svelte`), one card:
+
+- **First line:** "Neuer Ordner", "Hochladen", "Freigabe verbinden", "Kopieren", "Verschieben"; at the right the switch "Details", list or tiles, and the search. Without the administration mode the page reads and changes nothing: "Ändern freischalten" stands in place of the buttons that change something.
+- **Second line:** "Auswählen" (selection mode: a press on an entry marks it; its end drops the marks), "Sichtbare auswählen", how many are marked; at the right "Filter", "1/2 verbunden" (leads to the tab Freigaben; only when there is a share), "Papierkorb" and "Mehr" (new file, link, invert the selection, hidden entries, order, columns, one pane, way up, refresh). With marks, a bar offers what can be done with them.
+- **Two panes** (`FilePane`): the choice of the place (the four folders and the connected shares), "Aktiv" or the state of the connection, the path line ("Pfad: /srv/oarfish-apps", each part leads to its folder; none at the list of the four folders), the storage the folder lies on ("Speicherort: SD-Karte (Systemlaufwerk)" or "Speicherort: Laufwerk daten"; `lib/fileStorage.ts`, from the mounted file systems, read when the page opens; not said when unknown, on a share, or for `/mnt` and `/media` themselves), the entries, and a foot line with the count and, on a share, its server. A click or the focus makes a pane the active one (accent border). Between them is only a narrow gap. Both are as tall as the window leaves room for, and each listing scrolls on its own. Where the card is narrower than 40rem one pane is shown and two buttons ("1: …", "2: …") choose it.
+- **An entry:** icon by the kind or the ending, name (cut, full in the title), size or kind, day (not in a narrow pane), "…" with the functions of the entry, and the sign for its details. "Eine Ebene höher" comes first, then folders before files. 200 entries at a time with "Weitere laden". A link or a special file leads nowhere. Where entries are left out, "Versteckte anzeigen" below the list shows the hidden ones in both panes; key stores and secret names stay left out and are not mentioned.
+- **Search and filter** (`FilterPanel`: kind by the ending, size, date) narrow what both panes have loaded and read nothing. A folder stays visible with size and date. A pane that has not loaded its whole folder says "Nur die geladenen Einträge sind durchsucht." What is hidden by them is never acted on, marked or not.
+- **Details** (`FileDetails`): the folder of the active pane, or the entry whose sign was pressed, with its properties and functions; these are about that entry alone, whatever is marked. What a folder holds is counted only on request. Beside the panes from 55rem of the card, below them otherwise; closed at first.
+- **Changes** (ADR 0017 A3): copy, move, pack and delete are counted first and confirmed with the numbers (`ChangeDialog`), with the other pane as the target of copy and move; a change runs on the hardware, the page shows its progress and may stop it, and both panes are read again at its end. The trash is `TrashDialog`.
+- **Keyboard:** the entries of a pane are one tab stop (`role="grid"`, moving `tabindex`): the arrow keys, Home, End, Page up and Page down move, in the list the right arrow reaches "…" and the details, Enter opens, Backspace goes one level up and returns to the folder one came from, Space and Insert mark. Tab is never caught. F2 rename, F3 view, F4 edit, F5 copy, F6 move, F7 new folder, F8 delete, F9 every function as a menu. A right click, a long press or the menu key on an entry opens its functions; dragging to the other pane opens the dialog of the copy (Shift: move), dropping files uploads them.
+
+**Freigaben** (`components/files/SharesTab.svelte`): one card for each share of another computer with name, kind, address and the state as a word; "Im Datei-Manager öffnen" for a connected one, "Verbinden" for one that is not, and "…" with connect, disconnect and remove (asked a second time). `ShareForm` connects a new one; a missing program can be installed from it. The password is sent once and not kept. Oarfish offers no shares of its own.
+
 - **View:** the core's dialog in its wide form with the text in a `pre`; a file that is not text or is larger than 1 MiB says so and offers the download.
-- **Download:** the request that names the file gets a ticket, and the browser saves the file itself; the page never holds it.
+- **Download:** the request that names the file gets a ticket, and the browser saves the file itself; the page never holds it. One file at a time.
 - **Untrusted input:** names and content are text nodes only. A path is in a request body, never in an address; the position is kept in memory while the app is open and forgotten at sign-out.
 
-| State | What the user sees | Test (`pages/Files.test.ts`) |
+| State | What the user sees | Test (`pages/Files.test.ts` unless named) |
 |---|---|---|
+| Plugin off | No entry; the address shows the first page. | `shell.test.ts`: "is not there while the extension is off …" |
 | Start | The fixed folders in both panes. | "starts with the fixed folders in both panes …" |
 | Large folder | 200 entries and "Weitere laden". | "loads a large folder in pages" |
 | Empty folder, no folder at all | "Dieser Ordner ist leer."; "Auf dieser Hardware gibt es keinen der festen Ordner." | "empty folder, no folders …" |
-| Refused, busy, too large | The sentence of the code above the listing; an unknown code gets the general sentence. | "a refused folder shows the sentence …", "a download that is too large …" |
+| Refused, busy, too large | The sentence of the code; an unknown code gets the general sentence. | "a refused folder shows the sentence …", "a download that is too large …" |
+| Search in a part of a folder | What was found and that only the loaded entries were searched. | "searches what is loaded in both panes …" |
 | Not text | The sentence in the dialog, with "Herunterladen". | "a file that is not text offers the download" |
 | Read-only | No control that changes something. | "offers nothing that changes the hardware" |
+| Silent server | "Server antwortet nicht", no way in. | `components/files/ShareForm.test.ts` |
+| Switched off, a share in use | The shares that are still connected, by name, on "Erweiterungen". | `PluginsPage.test.ts`: "names the shares that are still connected …" |
 
 ### Plugins: renderer, extension points and the page "Erweiterungen" (G8.3)
 
@@ -663,8 +695,8 @@ What a plugin contributes is drawn by the core with its own components (ADR 0015
 - **Frame** (`Framed.svelte`, `Part.svelte`). A section, a dashboard card and a settings section are the core's card with the plugin's title and, under it, the line "Erweiterung: name". Status elements that follow each other stand in one line; pairs have the lines of the core's lists. Loading, error with "Erneut versuchen", "fehlgeschlagen" with a link to the page "Erweiterungen", and "nicht verfügbar" are the core's states (contract section 6); a failing or slow part never blocks the page around it. A card keeps its last answer and shows "Veraltet" when the next read fails; it reads again every 60 s while the tab is visible.
 - **Actions.** An action button sends its name, its point and the fixed arguments, nothing else. A confirmation level from the contract opens the core's confirmation dialog; an action that needs the administration mode opens the core's password dialog first (`withAdmin`). The result is shown in the part (`role="status"`), then the part reads its view again.
 - **Extension points.** `section` on Gerät (after the host card), Netzwerk and Speicher; `dashboard.card` on the Dashboard; `settings.section` on Einstellungen in an area "Erweiterungen"; object actions ("Weitere Aktionen") on a network interface, a file system, a service row of Aktivität and an alert. At most four parts in one place; more give the line "Weitere Erweiterungen" to the page "Erweiterungen". An object action opens a dialog with the plugin's view of that object. Its button is the plugin's label with "(Erweiterung name)", or the label alone when it already names the plugin.
-- **Plugin pages.** `#/x/<id>/<view>`, with no menu entry of their own (D-C135): the entry Erweiterungen is the current one while a plugin page is shown, and the page has the link "Zurück zu Erweiterungen" under the heading. The one exception is **Apps** (D-C141): while the containers plugin is active its page has the menu entry Apps before Speicher, no back link, and shows the containers of all engines (counts, a filter, one row per container) with the plugin's view and the engine's installation behind the tab Einstellungen. Only while the plugin is active or failed and contributes that page; any other address of that form shows the first page. The heading is the plugin's name. A failed plugin keeps its page and its parts, each with "fehlgeschlagen" and the link to the page "Erweiterungen", and is not started (contract section 6). While the emergency switch is set, no plugin part, page or object action is shown.
-- **Page "Erweiterungen"** (`#/plugins`; in the navigation only while at least one plugin fits the device). It is the one page where all plugins are managed. It reads the registry fresh when it opens. One card per plugin in one grid, three in a row on a laptop (VR1b): name, publisher and version, the state as a badge, the purpose, the reason in the core's words, and the buttons of its state: "Installieren", "Rechte bestätigen", "Einschalten", "Ausschalten", "Entfernen", "Erneut versuchen" (the last without the administration mode), and for an active plugin that contributes a page the link "Öffnen" (its accessible name names the plugin). The install and approval dialog of specification 7.3: purpose, publisher, platforms (architectures, and the operating systems by the core's names), every capability with the core's sentence and the plugin's reason, packages, effects, host facts (or "nicht lesbar"), the size of the data, what removal does, and the note that the administration mode is needed. A host fact says of a unit only whether its service runs ("UFW (Dienst läuft)"), because a firewall can be off while its service runs. An extension that may install software later (`package.install:…`) says that no package comes now and that the device changes only with that step of its own. Below the cards one line says that extensions come only from signed Oarfish releases. Removal asks whether to delete the data (ticked by default). An active plugin that provides `diagnostic.probe` shows the self-test row on its entry only. When the broker says plugins are switched off, or cannot be reached, the page says so and offers no change (fail closed).
+- **Plugin pages.** `#/x/<id>/<view>`, with no menu entry of their own (D-C135): the entry Erweiterungen is the current one while a plugin page is shown, and the page has the link "Zurück zu Erweiterungen" under the heading. The exceptions are **Files** (D-C158), whose page is the core page [Dateien](#files-page-adr-0017-f2-f3-and-a4), and **Apps** (D-C141): while the containers plugin is active its page has the menu entry Apps before Speicher, no back link, and shows the containers of all engines (counts, a filter, one row per container) with the plugin's view and the engine's installation behind the tab Einstellungen. Only while the plugin is active or failed and contributes that page; any other address of that form shows the first page. The heading is the plugin's name. A failed plugin keeps its page and its parts, each with "fehlgeschlagen" and the link to the page "Erweiterungen", and is not started (contract section 6). While the emergency switch is set, no plugin part, page or object action is shown.
+- **Page "Erweiterungen"** (`#/plugins`; in the navigation only while at least one plugin fits the device). It is the one page where all plugins are managed. It reads the registry fresh when it opens. One card per plugin in one grid, three in a row on a laptop (VR1b): name, publisher and version, the state as a badge, the purpose, the reason in the core's words, and the buttons of its state: "Installieren", "Rechte bestätigen", "Einschalten", "Ausschalten", "Entfernen", "Erneut versuchen" (the last without the administration mode), and for an active plugin that contributes a page the button "Öffnen" (a link drawn as `a.open-button`; its accessible name names the plugin). A plugin without a page that has a section on the page Netzwerk (Tailscale) gets the same button, which leads to its tab there (`#/network/<id>`). The install and approval dialog of specification 7.3 (`GrantDialog.svelte`, D-C154): one short sentence per capability in the core's words, after an update only the new ones, and the line that only what the person starts is changed. Behind "Details", closed at first: purpose, publisher and version, every capability with the plugin's reason and its id, platforms, packages, effects, host facts (or "nicht lesbar"), the size of the data, and what removal does. A host fact says of a unit only whether its service runs ("UFW (Dienst läuft)"), because a firewall can be off while its service runs. An extension that may install software later (`package.install:…`) says that no package comes now and that the device changes only with that step of its own. Below the cards one line says that extensions come only from signed Oarfish releases. Removal asks whether to delete the data (ticked by default). A plugin in the state `needs_approval` runs with the granted capabilities: its page, sections, cards and buttons stay in their places, and its page (Apps included) and its sections show the notice "Bestätigung nötig" with the button "Rechte bestätigen …", which opens the same dialog there (`ApprovalNotice.svelte`, `GrantDialog.svelte`). An active plugin that provides `diagnostic.probe` shows the self-test row on its entry only. The diagnostic plugin `probe` is not offered: it is shown only where an earlier version installed it, until it is removed (D-C151). When the broker says plugins are switched off, or cannot be reached, the page says so and offers no change (fail closed).
 
 | State | What the user sees | Test |
 |---|---|---|
@@ -693,8 +725,8 @@ The first plugin that is a product ([ADR 0016](adr/0016-tailscale-plugin.md)). I
 |---|---|
 | Section on Netzwerk | From the plugin: the state, the origin ("von Oarfish eingerichtet" or already present), the network's name, the device's name and addresses, the version, at most four notes of the daemon |
 | Dashboard card | From the plugin: the state and the first address. Never the network's name |
-| Confirmation of use and takeover (`HostUse.svelte`) | A foreign installation: "Übernehmen …" (package installations) and "Nur verwenden …", one already in use: "Übernehmen …"; each with a dialog that says what Oarfish reads and does. "Vollständig entfernen …" stands with the installation buttons (`HostPackage.svelte`) |
-| Package (`HostPackage.svelte`) | "installieren …" reads a plan and shows one row per fact before the click: source, packages with versions, sizes, service, logs to the vendor, network, access, firewall, `iptables`; "entfernen …" says what stays. The phases follow as text. While signed in, the removal dialog offers "Zuerst abmelden" |
+| Confirmation of use and takeover (`HostUse.svelte`) | A foreign installation: "Übernehmen …" (package installations) and "Nur verwenden …", one already in use: "Übernehmen …"; each with a dialog that says what Oarfish reads and does. "Alles entfernen …" stands with the installation buttons (`HostPackage.svelte`) |
+| Package (`HostPackage.svelte`) | Each action is a line of a list (`ActionRow`), like those of the sign-in and the connection. "installieren …" reads a plan and shows one row per fact before the click: source, packages with versions, sizes, service, logs to the vendor, network, access, firewall, `iptables`; "entfernen …" says what stays. The phases follow as text. While signed in, the removal dialog offers "Zuerst abmelden" |
 | Control (`HostControl.svelte`) | "Anmelden", "Verbinden", "Trennen", "Abmelden", only those that fit the state and the origin, each with a dialog of the core |
 | Sign-in view | "Anmeldung offen": the address as text, the button "Anmeldeseite öffnen …", which opens it only through the dialog "Sie verlassen Oarfish" (contract 4.4), "Kopieren", the host the address leads to, "Abbrechen". The state is asked every 5 s, at most 60 times, not while the tab is hidden; then "Die Anmeldung ist abgelaufen". "Verbunden" appears only when the state says so with an address |
 
@@ -712,14 +744,14 @@ Every step that changes something needs the administration mode. A refusal shows
 
 `pages/Settings.svelte` on `#/settings`, the last entry of the menu, for a signed-in user. Two areas, as a labelled list of links under the heading (not a second `nav` landmark): "Allgemein" (`#/settings`, everything below) and "Update" (`#/settings/update`, the update controls of [Update page](#update-page-step-g68), D-C135). The area is the address, so the update notice in the header strip and on the Dashboard links straight to it; the area is not a route of its own, and Einstellungen stays the current menu entry in both. It reads `GET /api/v1/settings` and `GET /api/v1/about` once on opening and uses the settings routes of [ADR 0012 A5](adr/0012-lan-access-https.md#amendment-a5-tr1c-3-as-implemented). No privileged operation, no change to the helper or the broker.
 
-- **Layout (VR1b).** Two columns of cards: "Zugriff", "Darstellung" (mode, language), "Zugriff über Tailnet" where it exists, "Über Oarfish"; then the plugin sections. Label left, value or control right.
+- **Layout (VR1b).** Two columns of cards: "Hostname & lokaler Zugriff", "Darstellung" (mode, language), "Zugriff über Tailnet" where it exists, "Über Oarfish"; then the plugin sections. Label left, value or control right.
 - **LAN access.** State, the addresses with an open listener as `https://<address>:8484`, and both fingerprints (certificate, public key) in upper case with colons, closed at first and open while a new certificate waits. Switching on or off and "Neues Zertifikat" run through `withAdmin` (see [Administration mode](#administration-mode-tr1b-1)). In a session from the local network "Zugriff ausschalten" is not offered; one sentence says that it needs the device itself or an SSH tunnel.
 - **Waiting change.** The seconds left after which the change is taken back (counted down in the page, not announced every second), and "Änderung bestätigen". A waiting LAN off has no button in a session from the local network. When the time is over the page reads the state once. No other change is offered while one waits.
 - **New certificate.** A confirmation first, which says that the browser will warn again. From the local network the request ends its own connection, so its answer can be lost; the page then says to reload and confirm within 3 minutes. While the change waits, the new fingerprints are shown with the sentence to compare them. A comparison made over the very connection that is being checked does not prove its origin.
 - **Rolled-back change.** Kind and time, with "Hinweis schließen".
 - **Refusals.** One sentence each (`lib/settingsErrors.ts`): `path_required`, `change_pending`, `nothing_pending`, `already_in_state`, `lan_off`, `admin_required`, `apply_failed`, `io_error`, `settings_unavailable`, `tailnet_on`, `tailnet_unavailable` (G9.4), `hostname_invalid`, `hostname_unavailable`, `hostname_failed`, `rate_limited`, `update_running`, `busy` (ONB2), no answer, unknown. After a refusal the state is read again.
 - **Access through the tailnet (G9.4, [ADR 0012 A6](adr/0012-lan-access-https.md#amendment-a6-reachability-through-the-tailnet-g94)).** A card "Zugriff über Tailnet", only when the settings answer has the member `tailnet` (a service before G9.4 has none). Off by default. While it cannot be switched on the card says why in one sentence (LAN access off, the system parts of Oarfish before the next component set, the extension Tailscale not active, a Tailscale that Oarfish did not set up, not connected) and offers no button. "Zugriff über Tailnet einschalten" first shows the confirmation of A6 T-6 (SSH and other services become reachable from the tailnet, the access rules of the tailnet limit that, the certificate warning comes once more, a firewall of the device can block it, confirm within 3 minutes); the change then waits in this card like any other. On, the card lists the tailnet addresses as `https://<address>:8484`. Off is sent at once without a confirmation and is not offered in a session that came over the tailnet. A refusal is shown in this card; `tailnet_on` (LAN off while it is on) in the LAN card.
-- **Device name (ONB2, [ADR 0012 A7](adr/0012-lan-access-https.md#amendment-a7-a-new-device-name-onb2)).** A row of the card "Zugriff" below the fingerprints, the same part as on the first start (`DeviceName`). "Ändern" opens one dialog: the new name with its rule (`lib/hostname.ts`, tested with the shared vector; what is typed is sent in lower case), then only what is true here: the new address where a responder for `.local` runs, the addresses that stay, the new browser warning (also when the old name comes back), the name in the tailnet, and the 3 minutes. While the change waits, the part counts the seconds down with "Namen behalten"; no other change is offered. When the time is over, the button goes away and the part says that the old name comes back and offers "Seite neu laden": the certificate changes with the name, so the open page may not reach the service until the browser has accepted it again. A page opened under the old name is refused by the service from then on, so it shows links to the addresses that work in place of the button. Where the name cannot be changed (system service does not answer, system parts before the next component set, no `hostnamectl`), it is shown with one sentence. A refusal is shown in the dialog. The rollback notice has its own sentence, also when the old name could not be brought back.
+- **Device name (ONB2, [ADR 0012 A7](adr/0012-lan-access-https.md#amendment-a7-a-new-device-name-onb2)).** A row of the card "Hostname & lokaler Zugriff" below the fingerprints, the same part as on the first start (`DeviceName`). "Ändern" opens one dialog: the new name with its rule (`lib/hostname.ts`, tested with the shared vector; what is typed is sent in lower case), then only what is true here: the new address where a responder for `.local` runs, the addresses that stay, the new browser warning (also when the old name comes back), the name in the tailnet, and the 3 minutes. While the change waits, the part counts the seconds down with "Namen behalten"; no other change is offered. When the time is over, the button goes away and the part says that the old name comes back and offers "Seite neu laden": the certificate changes with the name, so the open page may not reach the service until the browser has accepted it again. A page opened under the old name is refused by the service from then on, so it shows links to the addresses that work in place of the button. Where the name cannot be changed (system service does not answer, system parts before the next component set, no `hostnamectl`), it is shown with one sentence. A refusal is shown in the dialog. The rollback notice has its own sentence, also when the old name could not be brought back.
 - **Appearance.** The card "Darstellung" with `ThemeChoice` (VR1a, see [Theme choice](#theme-choice-vr1a)); the choice stays in the browser.
 - **Language.** The `LanguageSwitch` in the card "Darstellung"; the choice stays in the browser (D-C77).
 - **Update notice.** One `Switch` in the card "Darstellung", stored on the device (default on, D-C119), no administration mode. While it is on, the app asks the notice route once when it opens; the service asks GitHub at most once in 24 hours (ADR 0010 A11.1). The area Update shows the time of the last check.
@@ -732,6 +764,22 @@ Every step that changes something needs the administration mode. A refusal shows
 **The administration mode in the sidebar (SET1-FIX1).** Its button wraps inside the frame at the type size of the other buttons. Measured in headless Chrome with German texts at 320, 390, 960, 1024, 1280 and 1920 CSS pixels; seen as screenshots in light and dark.
 
 **The switch of the update notice** stands in the area Update, in its own card "Hinweis auf neue Versionen" below the update controls.
+
+### Own certificate (ADR 0012 A9)
+
+The component `OwnCertificateCard` (card `own-ca`) stands on the settings page while LAN access is on. One switch in the administration mode. While on: every address the certificate is valid for, and one tab per system (Mac, iPhone, Windows, Linux, Android), preset from the browser. Mac, Windows and Linux offer a command to copy that carries the certificate (`lib/caCommands.ts`); the iPhone tab has a QR code with the plain HTTP address of `/ca.crt` and the steps; every system can download the file. Below, the fingerprint of the authority. Switching off asks once. While the authority is on, the access card shows neither the fingerprints of the certificate nor "new certificate". Tests: `components/OwnCertificateCard.test.ts`.
+
+The settings page has two columns of its own, so that a tall card leaves no gap beside it, and both end on one line (the last card of the shorter column grows): access, tailnet access, appearance, administration time and trash on the left; certificate and about on the right. Below 70rem the columns become one, with the certificate after the two access cards.
+
+## Areas of a page, and the page Apps
+
+- A page with more than one area (Einstellungen, Apps, Dateien) switches between them with the same control, the class `areas` in `styles/base.css`: one rounded track with the chosen entry raised.
+- "Öffnen" of an app is a button-like link (`a.open-button`).
+- The engine of an app (Podman, Docker) is named by a small coloured tag, and only when the page shows both engines.
+- A new app is chosen in a list of all apps by name, with a search field and a list of categories; apps already there are marked and cannot be chosen. The marks of the apps come from Simple Icons (`lib/appMarks.ts`); an app without one shows its first letter.
+- The system drive as a place for app data is called "System-microSD" when it is one, otherwise "Systemlaufwerk", with the share that is free.
+- The memory of an app on the page Apps does not count the file cache.
+- The settings of the page Apps list the images of Podman with their version, size and the apps that use them; one nothing uses can be deleted, and "Aktualisieren" updates the app of an image.
 
 ## Visual refresh (VR1)
 
@@ -780,8 +828,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `unavailableValue` | Nicht verfügbar | Not available |
 | `technicalDetails` | Technische Einzelheiten | Technical details |
 | `sumNetwork` | Netzwerk | Network |
-| `pwrTarget` | Diese Hardware mit Oarfish und allen Diensten | This hardware with Oarfish and all services |
-| `pwrPermission` | Der Administrationsmodus muss offen sein. | The administration mode must be open. |
+| `pwrPermission` | Nur im Admin-Modus. | Only in administration mode. |
 | `confirmTarget` | Ziel | Target |
 | `confirmEffect` | Auswirkung | Effect |
 | `confirmPermission` | Berechtigung | Permission |
@@ -853,18 +900,15 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesRoot.home` | Persönliche Ordner | Home folders |
 | `filesRoot.media` | Wechseldatenträger | Removable drives |
 | `filesRoot.mnt` | Weitere Laufwerke | Further drives |
-| `filesRoot.srv` | Bereitgestellte Daten | Served data |
+| `filesRoot.srv` | Apps und Dienste | Apps and services |
 | `filesUp` | Eine Ebene höher | One level up |
 | `filesHidden` | Versteckte anzeigen | Show hidden |
 | `filesLoading` | Wird gelesen … | Reading … |
 | `filesNoRoots` | Auf dieser Hardware gibt es keinen der festen Ordner. | None of the fixed folders exists on this hardware. |
 | `filesEmpty` | Dieser Ordner ist leer. | This folder is empty. |
-| `filesLeftOut` | {n} Einträge werden nicht angezeigt (versteckt oder gesperrt). | {n} entries are not shown (hidden or blocked). |
-| `filesLeftOutOne` | Ein Eintrag wird nicht angezeigt (versteckt oder gesperrt). | One entry is not shown (hidden or blocked). |
 | `filesMore` | Weitere laden | Load more |
 | `filesView` | Ansehen | View |
 | `filesDownload` | Herunterladen | Download |
-| `filesDownloadOf` | {name} herunterladen | Download {name} |
 | `filesKind.directory` | Ordner | Folder |
 | `filesKind.file` | Datei | File |
 | `filesKind.link` | Verknüpfung | Link |
@@ -879,6 +923,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesErr.files_read_failed` | Der Eintrag konnte nicht gelesen werden. | The entry could not be read. |
 | `filesErr.busy` | Es läuft bereits eine Übertragung. Versuchen Sie es gleich erneut. | A transfer is already running. Try again in a moment. |
 | `filesErr.unavailable` | Die Dateien können gerade nicht gelesen werden. | The files cannot be read right now. |
+| `filesErr.plugin_inactive` | Dateien ist ausgeschaltet. Schalten Sie es unter „Erweiterungen“ ein. | Files is switched off. Switch it on under “Extensions”. |
 | `filesToolbar` | Änderungen an den Dateien | Changes of the files |
 | `filesUnlock` | Ändern freischalten | Unlock changes |
 | `filesReadOnlyHint` | Ändern ist gesperrt. Schalte es frei, um Dateien anzulegen, umzubenennen, zu kopieren, zu verschieben oder zu löschen. | Changes are locked. Unlock them to create, rename, copy, move or delete. |
@@ -916,21 +961,97 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesTrashOff` | Aus (sofort endgültig löschen) | Off (delete for good) |
 | `filesMenu` | Menü | Menu |
 | `filesMenuFile` | Datei | File |
-| `filesMenuEdit` | Bearbeiten | Edit |
 | `filesMenuView` | Ansicht | View |
 | `filesMenuGo` | Gehe zu | Go to |
-| `filesMenuNet` | Netzwerk | Network |
+| `backupPassword` | Passwort der Sicherung | Password of the backup |
+| `backupPasswordAgain` | Wiederholen | Repeat |
+| `backupPasswordHelp` | Mindestens 12 Zeichen. Ohne dieses Passwort lässt sich die Datei nicht öffnen. | At least 12 characters. Without this password the file cannot be opened. |
+| `backupCreate` | Sicherung herunterladen | Download backup |
+| `backupBusy` | Sicherung wird erstellt … | Making the backup … |
+| `backupDone` | Die Sicherung wurde heruntergeladen. | The backup was downloaded. |
+| `backupMismatch` | Die beiden Passwörter sind nicht gleich. | The two passwords differ. |
+| `backupErr.weak_password` | Das Passwort braucht mindestens 12 Zeichen. | The password needs at least 12 characters. |
+| `backupErr.backup_unavailable` | Die Sicherung ist nicht verfügbar. Erweiterung einschalten und Komponenten aktualisieren. | The backup is not available. Switch on the extension and update the components. |
+| `backupErr.backup_failed` | Die Sicherung konnte nicht erstellt werden. | The backup could not be made. |
+| `backupErr.busy` | Gerade läuft schon eine Sicherung. | A backup is already being made. |
+| `backupErr.rate_limited` | Zu viele Versuche. Kurz warten. | Too many tries. Wait a moment. |
+| `backupErr.admin_required` | Dafür ist der Verwaltungsmodus nötig. | This needs the administration mode. |
+| `backupHeading` | Sichern | Back up |
+| `restoreHeading` | Wiederherstellen | Restore |
+| `restoreFile` | Sicherungsdatei | Backup file |
+| `restoreCheck` | Datei prüfen | Check the file |
+| `restoreSettings` | Einstellungen | Settings |
+| `restoreShares` | Netzwerk-Freigaben | Network shares |
+| `restoreShareExists` | schon vorhanden | already there |
+| `restoreLoginPassword` | Passwort aus der Sicherung | Password from the backup |
+| `restoreCurrentPassword` | Ihr jetziges Passwort | Your current password |
+| `restoreNetworkHint` | In der Sicherung war der Zugriff über das Netzwerk eingeschaltet. Er wird nicht geändert, stellen Sie ihn bei Bedarf auf der Netzwerkseite ein. | In the backup, access over the network was switched on. It is not changed; set it on the network page if you need it. |
+| `restoreStart` | Wiederherstellen | Restore |
+| `restoreBusy` | Wird wiederhergestellt … | Restoring … |
+| `restoreDone` | wiederhergestellt | restored |
+| `restoreFailed` | nicht wiederhergestellt | not restored |
+| `restoreSignIn` | Melden Sie sich neu an, mit Name und Passwort aus der Sicherung. | Sign in again, with the name and password from the backup. |
+| `restoreSignInButton` | Zur Anmeldung | To the sign-in |
+| `backupNoApps` | Dateien auf Laufwerken und Freigaben sind nie in der Sicherung. App-Daten noch nicht. | Files on drives and shares are never in the backup. App data not yet. |
+| `backupWhere` | Wohin? | Where to? |
+| `backupWhereDownload` | Herunterladen | Download |
+| `backupWherePlace` | Laufwerk oder Netzwerkordner | Drive or network folder |
+| `backupPlace` | Ordner wählen | Choose a folder |
+| `backupPlaceNoFile` | Keine Sicherungsdatei in diesem Ordner. | No backup file in this folder. |
+| `backupNoPlace` | Wählen Sie zuerst einen Ordner. | Choose a folder first. |
+| `backupStore` | Sicherung speichern | Save the backup |
+| `backupStored` | Gespeichert in {place} als {name}. | Saved in {place} as {name}. |
+| `backupNotSaved` | Einstellungen noch nicht gesichert | Settings not saved yet |
+| `backupNoticeSwitch` | Hinweis „noch nicht gesichert“ | Notice “not saved yet” |
+| `restoreFromPlace` | Von Laufwerk oder Netzwerk | From a drive or network |
+| `restorePreviousAt` | Stand vor der letzten Wiederherstellung vom {date}, mit demselben Passwort. | State before the last restore, from {date}, with the same password. |
+| `restorePreviousLoad` | Laden | Load |
+| `restorePreviousName` | Stand vor der Wiederherstellung | State before the restore |
+| `backupErr.no_safety_copy` | Der jetzige Stand konnte nicht vorher gesichert werden. Nichts wurde geändert. | The current state could not be saved first. Nothing was changed. |
+| `backupErr.no_such_backup` | Diese Sicherung gibt es nicht mehr. | This backup is not there any more. |
+| `backupErr.backup_not_kept` | Das konnte nicht gespeichert werden. | That could not be stored. |
+| `backupErr.not_a_backup` | Das ist keine Sicherung von Oarfish. | This is not a backup of Oarfish. |
+| `backupErr.wrong_backup_password` | Das Passwort passt nicht, oder die Datei ist beschädigt. | The password is wrong, or the file is damaged. |
+| `backupErr.backup_newer` | Die Sicherung ist aus einer neueren Version. Aktualisieren Sie zuerst Oarfish. | The backup is from a newer release. Update Oarfish first. |
+| `backupErr.backup_invalid` | Der Inhalt der Sicherung ist nicht gültig. | The content of the backup is not valid. |
+| `backupErr.wrong_login_password` | Das ist nicht das Anmeldepasswort aus der Sicherung. | This is not the sign-in password of the backup. |
+| `backupErr.wrong_password` | Ihr jetziges Passwort ist falsch. | Your current password is wrong. |
+| `restorePassword` | Passwort dieser Sicherung | Password of this backup |
+| `backupSubtitle` | Einstellungen sichern und wiederherstellen | Back up and restore settings |
+| `backupMakeSub` | Verschlüsselte Datei herunterladen | Download an encrypted file |
+| `backupWhat` | Was sichern? | What to back up? |
+| `backupPartAccount` | Anmeldekonto | Sign-in account |
+| `backupPartAccountText` | Name, Passwort, Anzeigename | Name, password, display name |
+| `backupPartSettingsText` | Hinweise, Papierkorb, Grenzen für Apps | Notices, trash, limits for apps |
+| `backupPartSharesText` | Mit Zugangsdaten | With sign-in data |
+| `backupPartApps` | Apps | Apps |
+| `backupPartAppsText` | Welche Apps mit welchen Einstellungen | Which apps with which settings |
+| `backupPartAppData` | App-Daten | App data |
+| `backupPartAppDataText` | Die Dateien in den Apps | The files inside the apps |
+| `backupLater` | später | later |
+| `restoreSub` | Aus einer Sicherungsdatei | From a backup file |
+| `restoreSummary` | Sicherung von {hardware}, {date} | Backup of {hardware}, {date} |
+| `restoreSteps` | Schritte beim Wiederherstellen | Steps of the restore |
+| `restoreStepFile` | Datei | File |
+| `restoreStepChoose` | Auswahl | Choice |
+| `restoreStepDone` | Fertig | Done |
+| `restoreDrop` | Sicherungsdatei hierher ziehen | Drag the backup file here |
+| `restoreChoose` | Datei wählen | Choose file |
+| `restoreWhat` | Was wiederherstellen? | What to restore? |
+| `restoreShareCount` | Freigaben: {count}, schon vorhanden: {there} | Shares: {count}, already there: {there} |
+| `restoreThenSignIn` | Danach melden Sie sich neu an. | You sign in again afterwards. |
+| `restoreCancel` | Abbrechen | Cancel |
+| `restoreAgain` | Fertig | Done |
 | `sharesTitle` | Netzwerk-Freigaben | Network shares |
 | `sharesNone` | Noch keine Freigabe verbunden. | No share connected yet. |
 | `sharesOn` | Verbunden | Connected |
 | `sharesOff` | Getrennt | Disconnected |
 | `sharesSilent` | Server antwortet nicht | Server does not answer |
-| `sharesOpen` | Öffnen | Open |
 | `sharesConnect` | Verbinden | Connect |
 | `sharesDisconnect` | Trennen | Disconnect |
 | `sharesRemove` | Entfernen | Remove |
 | `sharesRemoveAsk` | „{name}“ entfernen? Die Dateien auf dem Server bleiben. | Remove “{name}”? The files on the server stay. |
-| `sharesAdd` | Freigabe hinzufügen | Add share |
+| `sharesAdd` | Freigabe verbinden | Connect a share |
 | `sharesKind` | Art | Kind |
 | `sharesKindSmb` | Windows-Freigabe (SMB) | Windows share (SMB) |
 | `sharesKindNfs` | NFS | NFS |
@@ -957,14 +1078,77 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `sharesErr.busy` | Es läuft gerade etwas anderes. Gleich noch einmal versuchen. | Something else is running. Try again in a moment. |
 | `sharesErr.os_busy` | Das System ist gerade beschäftigt. | The system is busy. |
 | `sharesErr.admin_required` | Dafür ist der Verwaltungsmodus nötig. | This needs the administration mode. |
+| `sharesErr.plugin_inactive` | Die Erweiterung ist ausgeschaltet. | The extension is switched off. |
+| `sharesErr.capability_not_granted` | Der Erweiterung fehlt die Zustimmung für Freigaben. Bestätigen Sie sie unter „Erweiterungen“. | The extension has no approval for shares. Approve it under “Extensions”. |
 | `filesErr.share_unreachable` | Der Server dieser Freigabe antwortet nicht. | The server of this share does not answer. |
+| `filesTabShares` | Freigaben | Shares |
+| `filesTabManager` | Datei-Manager | File manager |
+| `filesActive` | Aktiv | Active |
+| `filesPlace` | Ort | Place |
+| `filesStorage` | Speicherort: {where} | Stored on: {where} |
+| `filesOnSystem` | {kind} (Systemlaufwerk) | {kind} (system drive) |
+| `filesOnSystemDrive` | Systemlaufwerk | System drive |
+| `filesOnDrive` | Laufwerk {name} | Drive {name} |
+| `filesDetails` | Details | Details |
+| `filesDetailsOf` | Details zu {name} | Details of {name} |
+| `filesDetailsClose` | Details schließen | Close details |
+| `filesDetailsHint` | Das Info-Zeichen zeigt die Details eines Eintrags. | The info sign shows the details of an entry. |
+| `filesActions` | Aktionen | Actions |
+| `filesActionsOf` | Aktionen für {name} | Actions for {name} |
+| `filesChosen` | Ausgewählter Eintrag | Chosen entry |
+| `filesCurrentFolder` | Aktueller Ordner | Current folder |
+| `filesCount` | Inhalt zählen | Count content |
+| `filesFoot` | {n} Einträge, davon {d} Ordner | {n} entries, {d} of them folders |
+| `filesFootOne` | 1 Eintrag, davon {d} Ordner | 1 entry, {d} of them folders |
+| `filesFootPart` | {n} von {total} Einträgen geladen | {n} of {total} entries loaded |
+| `filesViewList` | Als Liste | As a list |
+| `filesViewTiles` | Als Kacheln | As tiles |
+| `filesSearch` | Suchen … | Search … |
+| `filesSearchBoth` | In beiden Fenstern suchen | Search in both windows |
+| `filesSelect` | Auswählen | Select |
+| `filesSelectDone` | Auswahl beenden | End selection |
+| `filesSelectVisible` | Sichtbare auswählen | Select visible |
+| `filesSelectNone` | Keine Auswahl | Nothing selected |
+| `filesSelectClear` | Auswahl aufheben | Clear selection |
+| `filesOpenFirst` | Öffnen Sie zuerst einen Ordner. | Open a folder first. |
+| `filesFilterCount` | Filter ({n}) | Filter ({n}) |
+| `filesFilterAny` | Alle | All |
+| `filesFilterFolders` | Nur Ordner | Folders only |
+| `filesFilterFiles` | Nur Dateien | Files only |
+| `filesFilterSmall` | Bis 1 MiB | Up to 1 MiB |
+| `filesFilterMedium` | 1 bis 100 MiB | 1 to 100 MiB |
+| `filesFilterLarge` | Über 100 MiB | Over 100 MiB |
+| `filesFilterToday` | Heute | Today |
+| `filesFilterWeek` | Letzte 7 Tage | Last 7 days |
+| `filesFilterOlder` | Älter | Older |
+| `filesFilterReset` | Zurücksetzen | Reset |
+| `filesFilterHint` | Gilt für die geöffneten Ordner in beiden Fenstern. Ordner bleiben bei Größe und Datum sichtbar. | Applies to the open folders in both windows. Folders stay visible with size and date. |
+| `filesFilterPart` | Nur die geladenen Einträge sind durchsucht. | Only the loaded entries are searched. |
+| `filesType.doc` | Dokument | Document |
+| `filesType.image` | Bild | Image |
+| `filesType.music` | Musik | Music |
+| `filesType.video` | Video | Video |
+| `filesType.archive` | Archiv | Archive |
+| `filesType.text` | Text oder Code | Text or code |
+| `filesConnected` | {n}/{total} verbunden | {n}/{total} connected |
+| `filesMoreMenu` | Mehr | More |
+| `filesMenuNew` | Neu | New |
+| `filesMenuSelection` | Auswahl | Selection |
+| `sharesIntro` | Ordner anderer Computer im eigenen Netzwerk. | Folders of other computers in your network. |
+| `sharesOpenManager` | Im Datei-Manager öffnen | Open in the file manager |
+| `sharesAllGood` | Alle Freigaben sind erreichbar. | All shares can be reached. |
 | `filesProperties` | Eigenschaften | Properties |
+| `filesUsed` | Wird von {apps} benutzt | Used by {apps} |
+| `filesUsedByOne` | einer App | an app |
+| `filesUsedByMany` | mehreren Apps | several apps |
+| `filesUsedFolder` | Dieser Ordner wird von {apps} benutzt. Er lässt sich deshalb nicht löschen, umbenennen oder verschieben. | This folder is used by {apps}. That is why it cannot be deleted, renamed or moved. |
+| `filesUsedFile` | Diese Datei wird von {apps} benutzt. Sie lässt sich deshalb nicht löschen, umbenennen oder verschieben. | This file is used by {apps}. That is why it cannot be deleted, renamed or moved. |
 | `filesPropKind` | Art | Kind |
 | `filesPropInside` | Inhalt | Contains |
 | `filesSelectAll` | Alles auswählen | Select all |
 | `filesInvert` | Auswahl umkehren | Invert selection |
-| `filesFilter` | Nach Namen filtern | Filter by name |
-| `filesFilterNone` | Kein Eintrag passt zum Filter. | No entry matches the filter. |
+| `filesFilter` | Filter | Filter |
+| `filesFilterNone` | Kein Eintrag passt zu Suche und Filter. | No entry matches search and filter. |
 | `filesSortName` | Nach Name sortieren | Sort by name |
 | `filesSortSize` | Größe | Size |
 | `filesSortTime` | Geändert | Changed |
@@ -1032,6 +1216,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `filesErr.files_is_directory` | Ein Ordner kann nicht ersetzt werden. | A folder cannot be replaced. |
 | `filesErr.files_owner_differs` | Die beiden Ordner gehören verschiedenen Benutzern. Kopiere stattdessen. | The two folders belong to different users. Copy instead. |
 | `filesErr.files_is_mount` | Dieser Eintrag ist ein anderes Laufwerk oder eine Freigabe. Öffne ihn und ändere, was darin liegt. | This entry is another drive or share. Open it and change what is inside. |
+| `filesErr.files_in_use` | Mindestens ein Eintrag wird von einer App benutzt. Er lässt sich nicht löschen, umbenennen oder verschieben. | At least one entry is used by an app. It cannot be deleted, renamed or moved. |
 | `filesErr.files_invalid_target` | Dieses Ziel geht nicht. Ein Ordner kann nicht in sich selbst. | This target does not work. A folder cannot go into itself. |
 | `filesErr.files_too_many` | Das ist zu viel für einen Schritt: bis zu 10.000 Einträge und 8 GiB. | That is too much for one step: up to 10,000 entries and 8 GiB. |
 | `filesErr.files_changed` | Der Inhalt hat sich inzwischen geändert. Lade neu und versuche es noch einmal. | The content changed in the meantime. Reload and try again. |
@@ -1067,7 +1252,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `drvReload` | Neu laden | Reload |
 | `drvReason_needs_component_set` | Laufwerke verwalten geht mit dem nächsten Update der Systemteile von Oarfish. | Managing drives comes with the next update of the system parts of Oarfish. |
 | `drvReadError` | Die Laufwerke konnten nicht gelesen werden. | The drives could not be read. |
-| `drvCapacity` | Kapazität | Capacity |
+| `drvCapacity` | Nutzbarer Platz | Usable space |
 | `drvArraysCount` | {count} aktiv | {count} active |
 | `drvArraysNone` | Keins | None |
 | `drvSmartAll` | Alle gesund | All healthy |
@@ -1130,6 +1315,31 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `drvArrayRebuild` | Wird aufgebaut | Rebuilding |
 | `drvArrayDegraded` | Laufwerk fehlt | Drive missing |
 | `drvArrayOff` | Nicht aktiv | Not active |
+| `drvArrayBroken` | Nicht lesbar | Not readable |
+| `drvBrokenTitle` | „{name}“ ist nicht lesbar | “{name}” cannot be read |
+| `drvBrokenSilent` | Mehrere Laufwerke antworten seit {time} nicht mehr: {drives}. Fallen sie gleichzeitig aus, liegt es meist am Anschluss oder am Strom. | Several drives stopped answering at {time}: {drives}. When they fail together, the connection or the power is the usual cause. |
+| `drvBrokenText` | Das System kann das Array nicht mehr lesen. | The system can no longer read the array. |
+| `drvMissingTitle` | „{name}“: ein Laufwerk fehlt | “{name}”: a drive is missing |
+| `drvMissingText` | Die Daten sind noch lesbar. Fällt noch ein Laufwerk aus, sind sie verloren. | The data can still be read. If another drive fails, it is lost. |
+| `drvSilentTitle` | {drive} antwortet nicht | {drive} does not answer |
+| `drvSilent` | {drive} antwortet seit {time} nicht mehr. | {drive} stopped answering at {time}. |
+| `drvAwayTitle` | {drive} war kurz weg | {drive} was gone for a moment |
+| `drvAwayText` | Das Laufwerk hat um {time} nicht geantwortet. Jetzt antwortet es wieder. | The drive did not answer at {time}. It answers again now. |
+| `drvIoTitle` | Fehler beim Zugriff auf {drive} | Errors on {drive} |
+| `drvIoText` | Das System konnte Daten nicht lesen oder schreiben, zuerst um {time}. | The system could not read or write data, first at {time}. |
+| `drvTodo` | Das ist zu tun | What to do |
+| `drvStepKeep` | Formatieren und ersetzen Sie noch nichts. Die Daten können noch da sein. | Do not format or replace anything yet. The data may still be there. |
+| `drvStepPower` | Fahren Sie die Hardware herunter und trennen Sie sie eine Minute vom Strom. | Shut down the hardware and unplug its power for one minute. |
+| `drvStepPlug` | Stecken Sie Laufwerke, Adapter und Kabel neu fest. | Reseat the drives, the adapter and the cables. |
+| `drvStepStart` | Schalten Sie wieder ein und öffnen Sie diese Seite. Kommt der Fehler wieder, tauschen Sie Kabel, Adapter oder Netzteil. | Switch it on again and open this page. If the error returns, replace the cable, the adapter or the power supply. |
+| `drvStepBackup` | Sichern Sie jetzt die Daten. | Back up the data now. |
+| `drvStepReplace` | Fehlt das Laufwerk danach noch, ersetzen Sie es. | If the drive is still missing afterwards, replace it. |
+| `drvStepCheckPlug` | Prüfen Sie Kabel, Adapter und Netzteil. | Check the cable, the adapter and the power supply. |
+| `drvStepReplaceIfAgain` | Kommt der Fehler wieder, ersetzen Sie das Laufwerk. | If the error returns, replace the drive. |
+| `drvLog` | Log anzeigen ({count}) | Show log ({count}) |
+| `drvLogLabel` | Log des Systems | System log |
+| `drvAlertFold` | Einzelheiten | Details |
+| `drvAlertClose` | Hinweis schließen | Close this alert |
 | `drvArrayUse` | {used} von {total} belegt · {percent} | {used} of {total} used · {percent} |
 | `drvUsed` | Belegt | Used |
 | `drvFreeSpace` | Frei | Free |
@@ -1144,6 +1354,17 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `drvFormat` | Formatieren | Format |
 | `drvReplace` | Laufwerk ersetzen | Replace drive |
 | `drvDissolve` | Array auflösen | Dissolve array |
+| `drvReformat` | Neu formatieren | Format again |
+| `drvCheck` | Prüfen | Check |
+| `drvCheckStop` | Prüfung stoppen | Stop check |
+| `drvArrayCheck` | Wird geprüft | Checking |
+| `drvLastCheck` | Letzte Prüfung | Last check |
+| `drvCheckNone` | Seit dem Neustart keine | None since the restart |
+| `drvCheckClean` | {date} · keine Abweichungen | {date} · no differences |
+| `drvCheckFound` | {date} · {count} Abweichungen | {date} · {count} differences |
+| `drvCheckStopped` | {date} · abgebrochen | {date} · stopped |
+| `drvPhase.checking` | Prüfung startet | Starting the check |
+| `drvPhase.stopping` | Prüfung wird gestoppt | Stopping the check |
 | `drvModel` | Modell | Model |
 | `drvKindLabel` | Anschluss | Connection |
 | `drvContentLabel` | Inhalt | Content |
@@ -1255,7 +1476,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `netRemote` | Mesh-VPN | Mesh VPN |
 | `netRemoteNone` | Kein Mesh-VPN eingerichtet. | No mesh VPN set up. |
 | `netRemoteAdd` | Erweiterungen ansehen | See extensions |
-| `netRemoteDetails` | Details und Verwaltung | Details and management |
+| `netRemoteDetails` | Verwalten | Manage |
 | `netRemoteAddress` | Adresse | Address |
 | `remoteState.not_installed` | Nicht installiert | Not installed |
 | `remoteState.stopped` | Getrennt | Disconnected |
@@ -1274,10 +1495,9 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `netTotalsShort` | Seit dem Start | Since start |
 | `netAdvanced` | Erweitert | Advanced |
 | `netDnsIPv6` | DNS-Server IPv6 | DNS servers IPv6 |
-| `netBack` | Zurück zu Netzwerk | Back to Network |
 | `netManage` | Verwaltung | Management |
-| `netSectionGone` | Diese Erweiterung ist nicht aktiv. Ihr Bereich erscheint, sobald sie aktiv ist. | This extension is not active. Its area appears once it is active. |
 | `netSignal` | Signal | Signal |
+| `netSsid` | WLAN-Name | Wi-Fi name |
 | `netSignalValue` | {level} dBm, Linkqualität {quality} | {level} dBm, link quality {quality} |
 | `netSignalLevel` | {level} dBm | {level} dBm |
 | `netSignalQuality` | Linkqualität {quality} | link quality {quality} |
@@ -1323,11 +1543,53 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `hostRouteVia` | {family} über {iface} | {family} through {iface} |
 | `hostRouteNone` | {family}: keine | {family}: none |
 | `hostRouteUnknown` | {family}: nicht lesbar | {family}: could not be read |
+| `fieldCpu` | CPU | CPU |
+| `cpuLast` | Last | Load |
+| `cpuPeriods` | (1 / 5 / 15 Min.) | (1 / 5 / 15 min) |
+| `coreName` | Kern {n} | Core {n} |
+| `memUsedPercent` | {percent} belegt | {percent} in use |
+| `memCache` | Cache | Cache |
+| `tempNormal` | im Normalbereich | normal range |
+| `tempHigh` | erhöht | high |
+| `boardAlt` | Zeichnung: {name} | Drawing: {name} |
+| `procHeading` | Top-Prozesse | Top processes |
+| `procName` | Prozess | Process |
+| `procCpu` | CPU | CPU |
+| `procRam` | Belegt | Memory |
+| `procNone` | Nicht verfügbar | Not available |
+| `ioHeading` | Laufwerke | Drives |
+| `ioRead` | ↓ lesen | ↓ read |
+| `ioWrite` | ↑ schreiben | ↑ write |
+| `ioLoad` | Last | Load |
+| `ioRequests` | Zugriffe seit dem Start | Requests since start |
+| `ioLatency` | Antwortzeit im Mittel | Mean response time |
+| `ioMs` | {value} ms | {value} ms |
+| `installed` | Installiert | Installed |
 | `hardwareHeading` | Hardware | Hardware |
 | `fieldModel` | Modell | Model |
 | `boardHeading` | Board und Betriebssystem | Board and operating system |
+| `coolingHeading` | Temperaturen und Lüfter | Temperatures and fan |
+| `powerSupplyHeading` | Strom und Uhr | Power and clock |
+| `sensorRp1` | RP1-Chip | RP1 chip |
+| `sensorNvme` | NVMe {n} | NVMe {n} |
+| `fanLabel` | Lüfter | Fan |
+| `fanStopped` | Steht | Stopped |
+| `fanRpm` | {rpm} U/min | {rpm} rpm |
+| `fanStartsAt` | schaltet bei {temperature} ein | switches on at {temperature} |
+| `psuLabel` | Netzteil | Power supply |
+| `psuAmps` | {amps} A erkannt | {amps} A detected |
+| `psuWeak` | Für volle Leistung sind {amps} A nötig | Full power needs {amps} A |
+| `undervoltageLabel` | Unterspannung | Undervoltage |
+| `undervoltageYes` | Erkannt | Detected |
+| `undervoltageNo` | Keine | None |
+| `clockBatteryLabel` | Uhr-Batterie | Clock battery |
+| `clockBatteryNone` | Nicht angeschlossen | Not connected |
+| `boardsBuiltIn` | Boardprofile: eingebaut | Board profiles: built in |
+| `boardsInstalled` | Boardprofile: Liste {n} | Board profiles: list {n} |
+| `boardsCheck` | Neue suchen | Check for new |
+| `boardsUpload` | Dateien hochladen | Upload files |
+| `boardsSkipped` | {n} Profile brauchen ein neueres Oarfish. | {n} profiles need a newer Oarfish. |
 | `loadNowHeading` | Auslastung jetzt | Load now |
-| `cpuLoadAll` | Last (1 / 5 / 15 Min.) | Load (1 / 5 / 15 min) |
 | `ofTotal` | von {total} | of {total} |
 | `fieldVendor` | Hersteller | Vendor |
 | `fieldSoc` | SoC | SoC |
@@ -1353,6 +1615,14 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `tier.experimental` | Experimentell | Experimental |
 | `tier.generic` | Generisch | Generic |
 | `tier.unsupported` | Nicht unterstützt | Unsupported |
+| `navAbout` | Über Oarfish | About Oarfish |
+| `aboutTagline` | GUI-first App- und Container-Management für SBCs. | GUI-first app and container management for SBCs. |
+| `aboutNews` | Was ist neu | What’s new |
+| `aboutSource` | Quellcode | Source code |
+| `aboutDocs` | Dokumentation | Documentation |
+| `aboutReport` | Fehler melden | Report a problem |
+| `aboutParts` | Open-Source-Bausteine | Open-source components |
+| `aboutNotices` | Lizenztexte | Licence texts |
 | `navAccount` | Konto | Account |
 | `accountTitle` | Konto | Account |
 | `userMenuLabel` | Benutzermenü | User menu |
@@ -1392,7 +1662,9 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `onbToDashboard` | Zum Dashboard | Go to Dashboard |
 | `onbBack` | Zurück | Back |
 | `onbNext` | Weiter | Next |
-| `onbSkip` | Überspringen | Skip |
+| `onbNextNoUser` | Ohne Verknüpfung weiter | Go on without a link |
+| `onbUserLater` | Ohne Verknüpfung bleibt alles, wie es ist. Sie können das später auf der Seite Konto nachholen. | Without a link everything stays as it is. You can do this later on the page Account. |
+| `onbSkip` | Einrichtung beenden | End the setup |
 | `onbLoading` | Wird geladen … | Loading … |
 | `onbError` | Diese Angaben sind gerade nicht lesbar. | This information cannot be read right now. |
 | `loginTitle` | Anmelden | Sign in |
@@ -1409,11 +1681,15 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `accSave` | Speichern | Save |
 | `accCancel` | Abbrechen | Cancel |
 | `accSaveFailed` | Das wurde nicht gespeichert. Versuchen Sie es erneut. | That was not saved. Try again. |
-| `accSecurity` | Sicherheit | Security |
+| `accSignIn` | Anmeldung | Sign-in |
+| `accTwoFactor` | Zwei-Faktor | Two-factor |
+| `accActivityMore` | Alle anzeigen | Show all |
+| `accActivityLess` | Weniger anzeigen | Show fewer |
 | `accPassword` | Passwort | Password |
 | `accAdmin` | Admin-Modus | Admin mode |
 | `accAdminOn` | an, noch {min} Min. | on, {min} min left |
-| `accAdminOff` | aus, gilt 15 Minuten | off, lasts 15 minutes |
+| `accAdminOff` | aus | off |
+| `accAdminOnSession` | an, bis zum Abmelden | on, until sign-out |
 | `accBrowsers` | Angemeldete Browser | Signed-in browsers |
 | `accThisBrowser` | Dieser Browser | This browser |
 | `accBrowser` | Anderer Browser | Another browser |
@@ -1449,13 +1725,13 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `accAct.setting_changed` | Einstellung geändert | Setting changed |
 | `accAct.update_started` | Update gestartet | Update started |
 | `accStartOwn` | Eigener Ordner | Own folder |
-| `onbStepUser` | Benutzer | User |
-| `huTitle` | Benutzer auf der Hardware | User on the hardware |
-| `huIntro` | Der Benutzer bekommt den eigenen Ordner für Dateien und die SSH-Schlüssel. Das geht auch später auf der Seite Konto. | The user has the own folder for files and the SSH keys. This can also be done later on the page Account. |
-| `huUseExisting` | Vorhandenen Benutzer verwenden | Use an existing user |
-| `huUseExistingHelp` | Zum Beispiel den Benutzer, mit dem Sie Oarfish installiert haben. | For example the user you installed Oarfish with. |
-| `huCreateNew` | Neuen Benutzer anlegen | Create a new user |
-| `huCreateNewHelp` | Mit eigenem Ordner, ohne Systemrechte und ohne Passwort. | With a folder of its own, without system rights and without a password. |
+| `onbStepUser` | Lokaler Benutzer | Local user |
+| `huTitle` | Lokaler Benutzer | Local user |
+| `huIntro` | Ihr Konto gilt nur für Oarfish. Sie können es mit einem lokalen Benutzer verknüpfen: Der Dateimanager startet dann in dessen Ordner, und auf der Seite Konto verwalten Sie dessen SSH-Schlüssel. | Your account is only for Oarfish. You can link it to a local user. The file manager then starts in that user’s folder, and the page Account manages that user’s SSH keys. |
+| `huUseExisting` | Vorhandenen lokalen Benutzer verknüpfen | Link an existing local user |
+| `huUseExistingHelp` | Passt, wenn Sie sich schon per SSH anmelden. Ordner, Dateien und Schlüssel bleiben, wie sie sind. | Fits if you already sign in with SSH. The folder, files and keys stay as they are. |
+| `huCreateNew` | Neuen lokalen Benutzer anlegen | Make a new local user |
+| `huCreateNewHelp` | Passt, wenn Sie Ihre Dateien getrennt halten wollen. Eigener leerer Ordner, keine Systemrechte, kein Passwort. | Fits if you want to keep your files separate. An empty folder of its own, no system rights, no password. |
 | `huNoUsers` | Es gibt keinen passenden Benutzer. | There is no suitable user. |
 | `huUser` | Benutzer | User |
 | `huNewName` | Name des neuen Benutzers | Name of the new user |
@@ -1464,12 +1740,11 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `huCreate` | Anlegen | Create |
 | `huWorking` | Einen Moment … | One moment … |
 | `huLinked` | Verknüpft mit {name}. | Linked with {name}. |
-| `huExisting` | Eigener Ordner: /home/{name} | Own folder: /home/{name} |
-| `huMade` | Von Oarfish angelegt. Eigener Ordner: /home/{name} | Created by Oarfish. Own folder: /home/{name} |
+| `huMadeShort` | von Oarfish angelegt | made by Oarfish |
 | `huOpenFolder` | Ordner öffnen | Open folder |
 | `huUnlink` | Verknüpfung lösen | Remove link |
 | `huUnlinkYes` | Lösen | Remove |
-| `huUnlinkAsk` | Benutzer, Ordner und SSH-Schlüssel bleiben auf der Hardware. | The user, the folder and the SSH keys stay on the hardware. |
+| `huUnlinkAsk` | Benutzer, Ordner und SSH-Schlüssel bleiben erhalten. | The user, the folder and the SSH keys stay. |
 | `huNeedsSet` | Dafür fehlt noch ein Update der Komponenten. | This needs an update of the components first. |
 | `huUnavailable` | Das ist gerade nicht verfügbar. | This is not available right now. |
 | `huErr.account_name_invalid` | Dieser Name geht nicht. Erlaubt sind Kleinbuchstaben, Ziffern und Bindestrich, am Anfang ein Buchstabe. | This name does not work. Use lower-case letters, digits and hyphen, starting with a letter. |
@@ -1544,6 +1819,40 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `errorPasswordMismatch` | Die beiden Passwörter sind nicht gleich. | The two passwords are not the same. |
 | `errorCurrentPassword` | Das aktuelle Passwort ist falsch. | The current password is wrong. |
 | `errorRequired` | Dieses Feld ist leer. | This field is empty. |
+| `mfaTrust` | Diesem Browser 30 Tage vertrauen | Trust this browser for 30 days |
+| `mfaTrusted` | Vertraut | Trusted |
+| `mfaTrustedUntil` | bis {date} | until {date} |
+| `mfaUntrust` | Entfernen | Remove |
+| `accAct.mfa_browser_trusted` | Browser als vertraut gemerkt | Browser trusted |
+| `accAct.mfa_browser_untrusted` | Vertrauten Browser entfernt | Trusted browser removed |
+| `mfaTitle` | Zwei-Faktor-Anmeldung | Two-factor sign-in |
+| `mfaOff` | Aus. Zum Anmelden genügt das Passwort. | Off. The password is enough to sign in. |
+| `mfaOn` | An · {count} Codes übrig | On. Recovery codes left: {count} |
+| `mfaSetup` | Einrichten | Set up |
+| `mfaContinue` | Weiter | Continue |
+| `mfaEnable` | Einschalten | Switch on |
+| `mfaDisable` | Ausschalten | Switch off |
+| `mfaNewCodes` | Neue Codes | New codes |
+| `mfaScan` | Scannen Sie den QR-Code mit Ihrer Authenticator-App, zum Beispiel Apple Passwörter. Geben Sie dann den 6-stelligen Code ein. | Scan the QR code with your authenticator app, for example Apple Passwords. Then enter the 6-digit code. |
+| `mfaQrLabel` | QR-Code für die Authenticator-App | QR code for the authenticator app |
+| `mfaOpenApp` | Direkt in der App öffnen | Open in the app |
+| `mfaSecretLabel` | Oder Schlüssel von Hand eingeben: | Or type the key by hand: |
+| `mfaCodeLabel` | 6-stelliger Code | 6-digit code |
+| `mfaAnyCodeLabel` | Code aus der App oder Wiederherstellungscode | Code from the app or recovery code |
+| `mfaCodesIntro` | Bewahren Sie diese Codes sicher auf. Jeder gilt einmal, falls das Handy fehlt. Sie werden nur jetzt angezeigt. | Keep these codes somewhere safe. Each works once if the phone is missing. They are shown only now. |
+| `mfaCodesSaved` | Ich habe sie gespeichert | I have saved them |
+| `mfaDisableIntro` | Danach genügt zum Anmelden wieder das Passwort. | After this the password is enough to sign in again. |
+| `mfaRecoveryIntro` | Die bisherigen Codes gelten dann nicht mehr. | The previous codes stop working. |
+| `mfaLoginIntro` | Geben Sie den Code aus Ihrer Authenticator-App ein. | Enter the code from your authenticator app. |
+| `errorCode` | Der Code stimmt nicht. Er gilt nur kurz; prüfen Sie auch die Uhrzeit von Handy und Hardware. | The code is not right. It is valid only briefly; also check the time of the phone and the hardware. |
+| `errorCodeExpired` | Die Anmeldung hat zu lange gedauert. Melden Sie sich erneut an. | The sign-in took too long. Sign in again. |
+| `errorCodeClock` | Der Code stimmt nicht. Die Uhr der Hardware weicht um etwa {minutes} Min. von der Uhr in diesem Browser ab. Warten Sie, bis die Hardware die Uhrzeit aus dem Netz geholt hat, oder nutzen Sie einen Wiederherstellungscode. | The code is not right. The clock of the hardware differs from the clock of this browser by about {minutes} min. Wait until the hardware has got the time from the network, or use a recovery code. |
+| `errorMfaState` | Das passt nicht mehr zum aktuellen Stand. Laden Sie die Seite neu. | This no longer matches the current state. Reload the page. |
+| `accAct.mfa_enabled` | Zwei-Faktor eingeschaltet | Two-factor switched on |
+| `accAct.mfa_disabled` | Zwei-Faktor ausgeschaltet | Two-factor switched off |
+| `accAct.mfa_recovery_codes_replaced` | Neue Wiederherstellungscodes | New recovery codes |
+| `accAct.mfa_recovery_code_used` | Wiederherstellungscode benutzt | Recovery code used |
+| `accAct.mfa_failed` | Falscher Code | Wrong code |
 | `errorNetwork` | Oarfish ist nicht erreichbar. Prüfen Sie die Verbindung und versuchen Sie es erneut. | Oarfish cannot be reached. Check the connection and try again. |
 | `errorGeneric` | Das hat nicht funktioniert. Versuchen Sie es erneut. | That did not work. Try again. |
 | `updateTitle` | Update | Update |
@@ -1621,6 +1930,59 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `updComponentsReplacing` | Die Bestandteile des Update Helpers werden ersetzt. Er startet dabei kurz neu. | The components of the update helper are being replaced. It restarts briefly meanwhile. |
 | `updSocketPending` | Die neue Socket-Unit des Update Helpers wird erst nach dem nächsten Neustart der Hardware wirksam. | The new socket unit of the update helper takes effect only after the next restart of the hardware. |
 | `updProgressHeading` | Fortschritt | Progress |
+| `osTitle` | Betriebssystem | Operating system |
+| `osLoading` | Wird gelesen … | Reading … |
+| `osLoadError` | Die Updates des Betriebssystems konnten nicht gelesen werden. | The updates of the operating system could not be read. |
+| `osNoBroker` | Updates des Betriebssystems sind hier nicht möglich. | Updates of the operating system are not possible here. |
+| `osNeedsSet` | Dafür fehlt noch ein Teil von Oarfish. Aktualisieren Sie zuerst Oarfish. | A part of Oarfish is missing for this. Update Oarfish first. |
+| `osWorking` | Läuft … | Working … |
+| `osUnknown` | Stand unbekannt | State unknown |
+| `osCount` | {n} Updates | {n} updates |
+| `osCurrent` | Aktuell | Up to date |
+| `osCheckedAt` | Zuletzt geprüft | Last checked |
+| `osFree` | Freier Speicher | Free space |
+| `osReboot` | Neustart nötig | Restart needed |
+| `osYes` | Ja | Yes |
+| `osNo` | Nein | No |
+| `osSecurity` | Sicherheit | Security |
+| `osRegular` | Übrige | Other |
+| `osSystem` | Kernel und Firmware | Kernel and firmware |
+| `osSystemNote` | Wird nur angezeigt. Installieren kommt mit einer späteren Version. | Shown only. Installing them comes with a later version. |
+| `osKeptBack` | Zurückgehalten: {n} | Kept back: {n} |
+| `osNotYet` | Noch nicht geprüft. | Not checked yet. |
+| `osRefresh` | Neu prüfen | Check again |
+| `osApplySecurity` | Nur Sicherheit installieren | Install security only |
+| `osApplyAll` | Alle installieren | Install all |
+| `osInstall` | Installieren | Install |
+| `osRepair` | Reparieren | Repair |
+| `osIncomplete` | Eine Paketquelle hat nicht geantwortet. Die Liste kann unvollständig sein. | A package source did not answer. The list may be incomplete. |
+| `osConfirm` | Pakete: {n}, Download: {size}. | Packages: {n}, download: {size}. |
+| `osNoRollback` | Updates des Betriebssystems lassen sich nicht zurücknehmen. | Updates of the operating system cannot be taken back. |
+| `osStep` | Schritt {step} von {steps}: {what} | Step {step} of {steps}: {what} |
+| `osPhase.refreshing` | Paketlisten laden | Loading the package lists |
+| `osPhase.planning` | Plan erstellen | Making the plan |
+| `osPhase.checking` | Prüfen | Checking |
+| `osPhase.installing` | Installieren | Installing |
+| `osPhase.verifying` | Nachprüfen | Verifying |
+| `osDoneRefresh` | Die Liste ist neu. | The list is new. |
+| `osDoneApply` | Die Updates sind installiert. | The updates are installed. |
+| `osDoneRepair` | Repariert. | Repaired. |
+| `osNothing` | Es gibt nichts zu tun. | There is nothing to do. |
+| `osErrBusy` | Gerade arbeitet schon etwas anderes mit den Paketen. Versuchen Sie es gleich noch einmal. | Something else is working with the packages. Try again in a moment. |
+| `osErrPlanChanged` | Die Liste hat sich geändert. Prüfen Sie neu. | The list has changed. Check again. |
+| `osErrSpace` | Es ist nicht genug Speicherplatz frei. | There is not enough free space. |
+| `osErrNeedsSystem` | Diese Updates brauchen auch Kernel oder Firmware. Das kommt mit einer späteren Version. | These updates also need the kernel or firmware. That comes with a later version. |
+| `osErrBroken` | Eine frühere Installation wurde unterbrochen. Reparieren Sie zuerst. | An earlier installation was interrupted. Repair it first. |
+| `osErrInstall` | Die Installation ist fehlgeschlagen. | The installation failed. |
+| `osErrPartial` | Nicht alle Updates wurden installiert. | Not every update was installed. |
+| `osErrOther` | Das hat nicht geklappt ({code}). | That did not work ({code}). |
+| `updAppsHeading` | Apps | Apps |
+| `updAppsNone` | Keine App hat eine neue Version. | No app has a new version. |
+| `updAppsUnknown` | Die Apps konnten nicht gelesen werden. | The apps could not be read. |
+| `updAppWorking` | {name} wird aktualisiert … | {name} is being updated … |
+| `updAppDone` | {name} ist aktualisiert. | {name} is updated. |
+| `updPluginsHeading` | Erweiterungen | Plugins |
+| `updPluginsText` | Werden mit Oarfish aktualisiert. | Updated together with Oarfish. |
 | `updStepsLabel` | Schritte des Updates | Steps of the update |
 | `updStep.checking` | Prüfen | Check |
 | `updStep.fetching_metadata` | Release-Daten laden | Load the release data |
@@ -1715,7 +2077,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `updErr.rate_limited` | Der Update-Server nimmt im Moment keine weiteren Anfragen an. | The update server accepts no more requests for now. |
 | `updErr.redirect_refused` | Der Update-Server hat auf ein nicht erlaubtes Ziel umgeleitet. Oarfish folgt dem nicht. | The update server redirected to a target that is not allowed. Oarfish does not follow it. |
 | `updErr.cancelled` | Der Vorgang wurde abgebrochen. | The operation was cancelled. |
-| `updErr.admin_required` | Der Administrationsmodus ist nicht offen. Öffnen Sie ihn und versuchen Sie es erneut. | The administration mode is not open. Open it and try again. |
+| `updErr.admin_required` | Die Bestätigung ist abgelaufen. Versuchen Sie es noch einmal. | The confirmation has expired. Try again. |
 | `updErr.http` | Der Update-Server hat mit einem Fehler geantwortet. Versuchen Sie es später erneut. | The update server answered with an error. Try again later. |
 | `updErr.request_rejected` | Die Anfrage wurde abgelehnt. Laden Sie die Seite neu und versuchen Sie es erneut. | The request was refused. Reload the page and try again. |
 | `updErr.request_too_large` | Die Anfrage war zu groß. | The request was too large. |
@@ -1749,6 +2111,144 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `actNoMatch` | Kein Dienst passt zum Filter. | No service matches the filter. |
 | `actNoServices` | Das System meldet keine Dienste. | The system reports no services. |
 | `actShowMore` | Mehr anzeigen | Show more |
+| `actTabProcesses` | Prozesse | Processes |
+| `actTabChanges` | Änderungen | Changes |
+| `actFilter.inactive` | Inaktiv | Inactive |
+| `actOwner` | Gehört zu | Belongs to |
+| `actUser` | Benutzer | User |
+| `actOwnerContainer` | Container | Container |
+| `actOwnerSession` | Anmeldung | Sign-in |
+| `actOwnerSystem` | System | System |
+| `actProcLoading` | Die Prozesse werden gelesen … | Reading the processes … |
+| `actProcError` | Die Prozesse konnten nicht gelesen werden. | The processes could not be read. |
+| `actProcShown` | {shown} von {total} Prozessen. | {shown} of {total} processes. |
+| `actTabJournal` | Protokoll | Journal |
+| `actLogSince` | Zeitraum | Time range |
+| `actLogWindow.15m` | Letzte 15 Minuten | Last 15 minutes |
+| `actLogWindow.1h` | Letzte Stunde | Last hour |
+| `actLogWindow.boot` | Seit dem Start | Since start |
+| `actLogLevel` | Stufe | Level |
+| `actLogPriority.all` | Alles | Everything |
+| `actLogPriority.notice` | Ab Wichtig | Important and above |
+| `actLogPriority.warning` | Ab Hinweis | Warning and above |
+| `actLogPriority.error` | Nur Fehler | Errors only |
+| `actLogRow.info` | Info | Info |
+| `actLogRow.notice` | Wichtig | Important |
+| `actLogRow.warning` | Hinweis | Warning |
+| `actLogRow.error` | Fehler | Error |
+| `actLogSource` | Quelle | Source |
+| `actLogAllSources` | Alle Quellen | All sources |
+| `actLogKernel` | Kernel | Kernel |
+| `actLogSearch` | Text enthält … | Text contains … |
+| `actLogReload` | Aktualisieren | Refresh |
+| `actLogLoading` | Das Protokoll wird gelesen … | Reading the journal … |
+| `actLogError` | Das Protokoll konnte nicht gelesen werden. | The journal could not be read. |
+| `actLogUnavailable` | Für das Protokoll müssen die Bestandteile aktualisiert werden. | Update the components to read the journal. |
+| `actLogWait` | Kurz warten und dann aktualisieren. | Wait a moment and refresh. |
+| `actLogNone` | Keine Einträge. | No entries. |
+| `actLogNoneYet` | Noch keine Treffer. „Mehr anzeigen“ sucht weiter. | No match yet. "Show more" searches on. |
+| `actLogMasked` | Geheimnisse unkenntlich gemacht | Secrets masked |
+| `actLogNote` | Erkannte Geheimnisse sind unkenntlich. | Recognised secrets are masked. |
+| `auditAction.journal_read` | Protokoll gelesen | Journal read |
+| `actChangesLoading` | Die Änderungen werden gelesen … | Reading the changes … |
+| `actChangesError` | Die Änderungen konnten nicht gelesen werden. | The changes could not be read. |
+| `actChangesShown` | {shown} von {total} Einträgen. | {shown} of {total} entries. |
+| `actChangesNewest` | {shown} von {total} neuesten Einträgen. | {shown} of the newest {total} entries. |
+| `actKindLabel` | Art der Änderung | Kind of change |
+| `actKind.all` | Alle Arten | All kinds |
+| `actKind.login` | Anmeldung und Konto | Sign-in and account |
+| `actKind.apps` | Dienste und Apps | Services and apps |
+| `actKind.system` | System und Update | System and update |
+| `actColTime` | Zeit | Time |
+| `actColAccount` | Konto | Account |
+| `actColWhat` | Was | What |
+| `actColTarget` | Ziel | Target |
+| `actColResult` | Ergebnis | Result |
+| `actDone` | ausgeführt | done |
+| `actNotDone` | nicht ausgeführt | not done |
+| `actSetting.lan` | Zugriff im Heimnetz | Access in the local network |
+| `actSetting.certificate` | Zertifikat | Certificate |
+| `actSetting.update_notice` | Update-Hinweis | Update notice |
+| `actSetting.tailnet` | Tailnet-Zugriff | Tailnet access |
+| `actSetting.hostname` | Name der Hardware | Hardware name |
+| `auditAction.request_rejected` | Anfrage abgelehnt | Request refused |
+| `auditAction.update_finished` | Update beendet | Update finished |
+| `auditAction.admin_closed` | Admin-Modus beendet | Administration mode closed |
+| `auditAction.setting_confirmed` | Einstellung bestätigt | Setting confirmed |
+| `auditAction.setting_rolled_back` | Einstellung zurückgenommen | Setting taken back |
+| `auditAction.files_created` | Neu angelegt (Dateien) | Created (files) |
+| `auditAction.files_renamed` | Umbenannt (Dateien) | Renamed (files) |
+| `auditAction.files_moved` | Verschoben (Dateien) | Moved (files) |
+| `auditAction.files_copied` | Kopiert (Dateien) | Copied (files) |
+| `auditAction.files_deleted` | Gelöscht (Dateien) | Deleted (files) |
+| `auditAction.files_restored` | Wiederhergestellt (Dateien) | Restored (files) |
+| `auditAction.files_uploaded` | Hochgeladen | Uploaded |
+| `auditAction.files_saved` | Datei gespeichert | File saved |
+| `auditAction.files_mode_changed` | Rechte geändert (Dateien) | Permissions changed (files) |
+| `auditAction.files_cancelled` | Dateivorgang abgebrochen | File operation cancelled |
+| `auditAction.storage_mounted` | Laufwerk eingehängt | Drive mounted |
+| `auditAction.storage_unmounted` | Laufwerk ausgehängt | Drive unmounted |
+| `auditAction.storage_formatted` | Laufwerk formatiert | Drive formatted |
+| `auditAction.storage_array_created` | RAID angelegt | RAID created |
+| `auditAction.storage_array_extended` | RAID erweitert | RAID extended |
+| `auditAction.storage_array_removed` | RAID entfernt | RAID removed |
+| `auditAction.storage_tool_installed` | Werkzeug für Laufwerke installiert | Drive tool installed |
+| `auditAction.storage_failed` | Laufwerk-Vorgang fehlgeschlagen | Drive operation failed |
+| `auditAction.storage_array_formatted` | RAID formatiert | RAID formatted |
+| `auditAction.storage_array_check_started` | RAID-Prüfung gestartet | RAID check started |
+| `auditAction.storage_array_check_stopped` | RAID-Prüfung angehalten | RAID check stopped |
+| `auditAction.os_checked` | Nach System-Updates gesucht | Looked for system updates |
+| `auditAction.os_updated` | System aktualisiert | System updated |
+| `auditAction.os_repaired` | Paketverwaltung repariert | Package manager repaired |
+| `auditAction.os_failed` | System-Update fehlgeschlagen | System update failed |
+| `auditAction.share_added` | Freigabe hinzugefügt | Share added |
+| `auditAction.share_removed` | Freigabe entfernt | Share removed |
+| `auditAction.share_mounted` | Freigabe verbunden | Share connected |
+| `auditAction.share_unmounted` | Freigabe getrennt | Share disconnected |
+| `auditAction.share_failed` | Freigabe-Vorgang fehlgeschlagen | Share operation failed |
+| `auditAction.account_user_failed` | Benutzer-Vorgang fehlgeschlagen | User operation failed |
+| `auditAction.backup_created` | Sicherung erstellt | Backup created |
+| `auditAction.backup_failed` | Sicherung fehlgeschlagen | Backup failed |
+| `auditAction.backup_restored` | Einstellungen wiederhergestellt | Settings restored |
+| `auditAction.backup_restore_failed` | Wiederherstellen fehlgeschlagen | Restore failed |
+| `auditAction.board_list_installed` | Board-Profile installiert | Board profiles installed |
+| `auditAction.plugin_installed` | Erweiterung installiert | Plugin installed |
+| `auditAction.plugin_approved` | Berechtigungen einer Erweiterung bestätigt | Permissions of a plugin approved |
+| `auditAction.plugin_revoked` | Berechtigung einer Erweiterung entzogen | Permission of a plugin revoked |
+| `auditAction.plugin_activated` | Erweiterung eingeschaltet | Plugin turned on |
+| `auditAction.plugin_deactivated` | Erweiterung ausgeschaltet | Plugin turned off |
+| `auditAction.plugin_removed` | Erweiterung entfernt | Plugin removed |
+| `auditAction.plugin_data_deleted` | Daten einer Erweiterung gelöscht | Data of a plugin deleted |
+| `auditAction.plugin_failed` | Erweiterung fehlgeschlagen | Plugin failed |
+| `auditAction.host_use_confirmed` | Nutzung eines Systemobjekts bestätigt | Use of a host object confirmed |
+| `auditAction.engine_installed` | Container-Engine installiert | Container engine installed |
+| `auditAction.engine_memory_on` | Speichergrenzen für Container eingeschaltet | Container memory limits switched on |
+| `auditAction.container_deployed` | App eingerichtet | App set up |
+| `auditAction.container_removed` | App entfernt | App removed |
+| `auditAction.container_image_removed` | Image gelöscht | Image deleted |
+| `auditAction.container_inspected` | App-Details angesehen | App details viewed |
+| `auditAction.container_log_read` | Protokoll einer App gelesen | Log of an app read |
+| `auditAction.container_updated` | App aktualisiert | App updated |
+| `auditAction.container_update_undone` | App auf vorige Version zurückgesetzt | App set back to its previous version |
+| `auditAction.container_previous_deleted` | Alte Version einer App gelöscht | Old version of an app deleted |
+| `auditAction.container_data_removed` | App mit Daten entfernt | App removed with its data |
+| `auditAction.container_place_set` | Speicherort für Apps gewählt | Place for apps chosen |
+| `auditAction.container_limits_set` | Grenzen für Apps geändert | Limits for apps changed |
+| `auditAction.registry_added` | Registry-Anmeldung gespeichert | Registry sign-in saved |
+| `auditAction.registry_removed` | Registry-Anmeldung entfernt | Registry sign-in removed |
+| `auditAction.container_failed` | Container-Aktion fehlgeschlagen | Container step failed |
+| `auditAction.container_restarted` | Container neu gestartet | Container restarted |
+| `auditAction.container_started` | Container gestartet | Container started |
+| `auditAction.container_stopped` | Container gestoppt | Container stopped |
+| `auditAction.engine_removed` | Container-Engine entfernt | Container engine removed |
+| `auditAction.engine_failed` | Container-Engine-Vorgang fehlgeschlagen | Container engine operation failed |
+| `auditAction.tailscale_installed` | Tailscale installiert | Tailscale installed |
+| `auditAction.tailscale_removed` | Tailscale entfernt | Tailscale removed |
+| `auditAction.tailscale_login_started` | Tailscale-Anmeldung begonnen | Tailscale sign-in started |
+| `auditAction.tailscale_connected` | Tailscale verbunden | Tailscale connected |
+| `auditAction.tailscale_disconnected` | Tailscale getrennt | Tailscale disconnected |
+| `auditAction.tailscale_logged_out` | Von Tailscale abgemeldet | Signed out of Tailscale |
+| `auditAction.tailscale_failed` | Tailscale-Vorgang fehlgeschlagen | Tailscale operation failed |
 | `actColName` | Dienst | Service |
 | `actColNote` | Besonderheit | Note |
 | `actStartMode` | Startmodus | Start mode |
@@ -1817,23 +2317,18 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `svcErr.state_unexpected` | Die Aktion wurde ausgeführt, aber der Dienst hat nicht den erwarteten Zustand. Zustand jetzt: {state}. | The action ran, but the service is not in the expected state. State now: {state}. |
 | `svcErr.internal` | Die Aktion ist fehlgeschlagen. Versuchen Sie es erneut. | The action failed. Try again. |
 | `svcErr.unavailable` | Der Privilege Broker ist nicht erreichbar. Die Liste bleibt sichtbar, Aktionen sind nicht möglich. | The privilege broker cannot be reached. The list stays visible; actions are not possible. |
-| `svcErr.admin_required` | Der Administrationsmodus ist nicht offen. Öffnen Sie ihn und versuchen Sie es erneut. | The administration mode is not open. Open it and try again. |
+| `svcErr.admin_required` | Die Bestätigung ist abgelaufen. Versuchen Sie es noch einmal. | The confirmation has expired. Try again. |
 | `svcErr.invalid_request` | Die Anfrage wurde abgelehnt. Laden Sie die Seite neu und versuchen Sie es erneut. | The request was refused. Reload the page and try again. |
 | `pwrHeading` | Neustart und Herunterfahren | Restart and shutdown |
 | `pwrReboot` | Neu starten | Restart |
 | `pwrPoweroff` | Herunterfahren | Shut down |
-| `pwrRebootTitle` | Hardware neu starten? | Restart the hardware? |
-| `pwrRebootBody` | Oarfish und alle Dienste werden beendet. Alle Sitzungen enden; Sie melden sich danach neu an. | Oarfish and all services stop. All sessions end; you sign in again afterwards. |
-| `pwrPoweroffTitle` | Hardware herunterfahren? | Shut down the hardware? |
-| `pwrPoweroffBody` | Die Hardware schaltet sich aus und startet nicht von selbst wieder. Um sie wieder einzuschalten, trennen Sie die Stromversorgung und schließen Sie sie wieder an. Bis dahin ist die Hardware nicht erreichbar. | The hardware switches off and does not start again by itself. To switch it on again, disconnect the power supply and connect it again. Until then it cannot be reached. |
-| `pwrTunnel` | Wenn Sie über einen SSH-Tunnel verbunden sind, wird er getrennt. Bauen Sie ihn danach neu auf. | If you are connected through an SSH tunnel, it is closed. Open it again afterwards. |
-| `pwrTunnelBack` | Wenn Sie über einen SSH-Tunnel verbunden waren, bauen Sie ihn jetzt neu auf. Dann melden Sie sich an. | If you were connected through an SSH tunnel, set it up again now. Then sign in. |
-| `pwrReconnect` | Die Verbindung zu Oarfish wird getrennt. Laden Sie die Seite danach neu. | The connection to Oarfish is closed. Reload the page afterwards. |
-| `pwrReconnectBack` | Die Verbindung war getrennt. Laden Sie die Seite jetzt neu. Dann melden Sie sich an. | The connection was closed. Reload the page now. Then sign in. |
+| `pwrRebootTitle` | {host} neu starten? | Restart {host}? |
+| `pwrRebootBody` | Die Dienste werden gestoppt und starten wieder, sobald {host} neu gestartet ist. | The services stop and start again as soon as {host} has restarted. |
+| `pwrPoweroffTitle` | {host} herunterfahren? | Shut down {host}? |
+| `pwrPoweroffBody` | {host} schaltet sich aus und startet nicht von selbst wieder. Zum Einschalten trennen Sie kurz den Strom. | {host} switches off and does not start again by itself. To switch it on, disconnect the power for a moment. |
+| `pwrTunnel` | Wenn Sie über einen SSH-Tunnel verbunden sind, bauen Sie ihn danach neu auf. | If you are connected through an SSH tunnel, set it up again afterwards. |
 | `pwrWaitingHeading` | Wartende Aktionen | Waiting actions |
-| `pwrWaitingLoading` | Die wartenden Aktionen werden gelesen … | Reading the waiting actions … |
 | `pwrWaitingError` | Die wartenden Aktionen konnten nicht gelesen werden. | The waiting actions could not be read. |
-| `pwrWaitingNone` | Keine wartenden Aktionen | No waiting actions |
 | `pwrWait.update_staged` | Ein vorbereitetes Update wird verworfen. | A prepared update will be discarded. |
 | `pwrWait.update_running` | Gerade läuft ein Oarfish-Update. | An Oarfish update is running. |
 | `pwrWait.service_action_running` | Eine Dienstaktion läuft noch. | A service action is still running. |
@@ -1845,16 +2340,23 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pwrWorking` | Wird gesendet … | Sending … |
 | `adminBarLabel` | Administrationsmodus | Administration mode |
 | `adminHeader` | Admin · {min} Min. | Admin · {min} min. |
+| `adminTime` | Nach dem Passwort eingeschaltet für | Stays on after the password for |
+| `adminTimeMinutes` | {n} Minuten | {n} minutes |
+| `adminTimeSession` | Bis zum Abmelden | Until sign-out |
+| `adminTimeNext` | Gilt ab dem nächsten Einschalten. | Applies from the next time it is turned on. |
+| `adminTimeRisk` | Gilt ab dem nächsten Einschalten. Wer dann an diesen Browser kommt, kann ohne Passwort Änderungen machen. | Applies from the next time it is turned on. Whoever gets to this browser can then make changes without the password. |
+| `adminHeaderSession` | Admin-Modus an | Admin mode on |
 | `adminEnd` | Administrationsmodus beenden | End administration mode |
 | `adminEndShort` | Beenden | End |
-| `adminDialogTitle` | Administrationsmodus öffnen | Open the administration mode |
-| `adminDialogBody` | Zum Ändern an der Hardware braucht es Ihr Passwort. Der Modus gilt 15 Minuten und wird durch Benutzung nicht verlängert. | Changing something on the hardware needs your password. The mode lasts 15 minutes and using it does not extend it. |
+| `adminDialogTitle` | Passwort bestätigen | Confirm password |
+| `adminDialogBody` | Für Änderungen am System braucht es Ihr Anmeldepasswort. | Changes to the system need your sign-in password. |
 | `adminPasswordLabel` | Passwort | Password |
-| `adminPasswordHelp` | Das Passwort ist das Ihrer Anmeldung. Danach geht die Aktion weiter. | The password is the one of your sign-in. The action then goes on. |
-| `adminOpen` | Öffnen | Open |
+| `adminPasswordNeeded` | Geben Sie Ihr Passwort ein. | Enter your password. |
+| `adminConfirmLabel` | Zum Bestätigen: Ihr Anmeldepasswort | To confirm: your sign-in password |
+| `adminOpen` | Bestätigen | Confirm |
 | `adminMenuOn` | Admin-Modus einschalten | Turn on admin mode |
 | `adminMenuOff` | Admin-Modus beenden | Turn off admin mode |
-| `adminWorking` | Wird geöffnet … | Opening … |
+| `adminWorking` | Wird geprüft … | Checking … |
 | `adminErr.wrong_password` | Das Passwort ist falsch. | The password is wrong. |
 | `adminErr.rate_limited` | Zu viele Versuche. Versuchen Sie es in {duration} erneut. | Too many attempts. Try again in {duration}. |
 | `adminErr.too_many_grants` | Der Administrationsmodus ist in zu vielen Sitzungen offen. Beenden Sie ihn in einer anderen Sitzung. | The administration mode is open in too many sessions. End it in another session. |
@@ -1864,7 +2366,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `adminErr.verifier_mismatch` | Das Passwort für die Administration und das Passwort des Kontos sind verschieden. Die Wiederherstellung steht in docs/AUTH.md unter „Lost password“. | The administration password and the account password differ. docs/AUTH.md describes the recovery under “Lost password”. |
 | `adminErr.open_rate_limited` | Zu viele Versuche. Versuchen Sie es in einer Minute erneut. | Too many attempts. Try again in a minute. |
 | `pwrErr.update_running` | Gerade läuft ein Oarfish-Update. Neustart und Herunterfahren sind erst danach möglich. | An Oarfish update is running. Restart and shutdown are possible only after it. |
-| `pwrErr.admin_required` | Der Administrationsmodus ist nicht offen. Öffnen Sie ihn und versuchen Sie es erneut. | The administration mode is not open. Open it and try again. |
+| `pwrErr.admin_required` | Die Bestätigung ist abgelaufen. Versuchen Sie es noch einmal. | The confirmation has expired. Try again. |
 | `pwrErr.too_early` | Die Hardware ist erst vor Kurzem gestartet. Neustart und Herunterfahren gehen frühestens drei Minuten nach dem Start. | The hardware has only just started. Restart and shutdown are possible three minutes after the start at the earliest. |
 | `pwrErr.already_requested` | Neustart oder Herunterfahren wurde bereits angefordert. | A restart or shutdown was already requested. |
 | `pwrErr.busy` | Eine andere Aktion läuft noch. Warten Sie, bis sie beendet ist. | Another action is still running. Wait until it has finished. |
@@ -1875,12 +2377,18 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pwrErr.bad_request` | Die Aktion ist fehlgeschlagen. Laden Sie die Seite neu und versuchen Sie es erneut. | The action failed. Reload the page and try again. |
 | `pwrStatusReboot` | Neustart angefordert | Restart requested |
 | `pwrStatusPoweroff` | Herunterfahren angefordert | Shutdown requested |
-| `pwrDuringReboot` | Die Hardware startet neu … | The hardware is restarting … |
-| `pwrAfterReboot` | Die Hardware ist wieder erreichbar. Melden Sie sich an. | The hardware can be reached again. Sign in. |
+| `pwrAfterReboot` | {host} ist wieder erreichbar. Die Anmeldung wird geöffnet … | {host} can be reached again. Opening the sign-in … |
 | `pwrSignIn` | Zur Anmeldung | Go to the sign-in |
-| `pwrRebootLate` | Die Hardware antwortet noch nicht. Prüfen Sie die Stromversorgung und das Netzwerk. | The hardware does not answer yet. Check the power supply and the network. |
-| `pwrDuringPoweroff` | Die Hardware fährt herunter … | The hardware is shutting down … |
-| `pwrAfterPoweroff` | Die Hardware antwortet nicht mehr. Nach dem Herunterfahren ist das erwartet. | The hardware no longer answers. After a shutdown this is expected. |
+| `pwrRebootLate` | {host} antwortet noch nicht. Prüfen Sie Strom und Netzwerk. | {host} does not answer yet. Check the power supply and the network. |
+| `pwrDuringPoweroff` | {host} fährt herunter … | {host} is shutting down … |
+| `pwrAfterPoweroff` | {host} antwortet nicht mehr. Nach dem Herunterfahren ist das erwartet. | {host} no longer answers. After a shutdown this is expected. |
+| `pwrPoweroffAfter` | Bis dahin ist {host} nicht erreichbar. | Until then {host} cannot be reached. |
+| `pwrRebootAfter` | Diese Seite verbindet sich von selbst wieder und öffnet die Anmeldung. | This page reconnects by itself and opens the sign-in. |
+| `pwrHostUnknown` | Hardware | Hardware |
+| `pwrRebootHeading` | {host} startet neu | {host} is restarting |
+| `pwrOffHeading` | {host} fährt herunter | {host} is shutting down |
+| `pwrSecondsLeft` | Noch {seconds} Sekunden. | {seconds} seconds left. |
+| `pwrRetry` | Erneut versuchen | Try again |
 
 **Settings page and update notice (SET1).**
 
@@ -1896,7 +2404,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `setReadFailed` | Der neue Stand konnte nicht gelesen werden. Laden Sie die Seite neu. | The new state could not be read. Reload the page. |
 | `setOn` | Ein | On |
 | `setOff` | Aus | Off |
-| `setLanHeading` | Zugriff | Access |
+| `setLanHeading` | Hostname & lokaler Zugriff | Hostname & local access |
 | `setLanState` | Im Heimnetz | Home network |
 | `setNoAddress` | Zurzeit keine Adresse. Prüfen Sie die Netzwerkverbindung. | No address at the moment. Check the network connection. |
 | `setFingerprints` | Fingerabdrücke (SHA-256) | Fingerprints (SHA-256) |
@@ -1905,7 +2413,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `setLanOffHint` | Erreichbar nur auf der Hardware selbst oder über einen SSH-Tunnel. | Reachable only on the hardware itself or through an SSH tunnel. |
 | `setLanSwitchOn` | Zugriff einschalten | Switch access on |
 | `setLanSwitchOff` | Zugriff ausschalten | Switch access off |
-| `setLanOffPath` | Ausschalten geht nur auf der Hardware selbst oder über einen SSH-Tunnel. | Switching off works only on the hardware itself or through an SSH tunnel. |
+| `setLanOffPath` | Den Zugriff im Heimnetz können Sie nur direkt auf der Hardware oder über einen SSH-Tunnel ausschalten. | You can switch off access in the home network only directly on the hardware or through an SSH tunnel. |
 | `setCertNew` | Neues Zertifikat | New certificate |
 | `setCertWarning` | Schlüssel und Zertifikat werden neu erstellt. Der Browser warnt danach erneut. | The key and the certificate are made new. The browser will warn again. |
 | `setCertFromLan` | Ihre Verbindung endet dabei. Laden Sie die Seite innerhalb von 3 Minuten neu, prüfen Sie, was der Browser anzeigt, und bestätigen Sie die Änderung. | Your connection ends with it. Reload the page within 3 minutes, check the warning and confirm the change. |
@@ -1994,7 +2502,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `setErrNothingPending` | Es wartet keine Änderung mehr. Vielleicht wurde sie zurückgenommen. | No change is waiting any more. It may have been taken back. |
 | `setErrAlready` | Die Einstellung hat diesen Wert schon. | The setting already has this value. |
 | `setErrLanOff` | Der Zugriff aus dem lokalen Netz ist aus. | Access from the local network is off. |
-| `setErrAdmin` | Dafür ist der Administrationsmodus nötig. Es wurde nichts geändert. | This needs the administration mode. Nothing was changed. |
+| `setErrAdmin` | Die Bestätigung ist abgelaufen. Es wurde nichts geändert. | The confirmation has expired. Nothing was changed. |
 | `setErrApply` | Die Änderung konnte nicht angewendet werden und wurde nicht gemacht. | The change could not be applied and was not made. |
 | `setErrStorage` | Die Einstellung konnte nicht gespeichert werden. Prüfen Sie den Speicher der Hardware. | The setting could not be saved. Check the storage of the hardware. |
 | `setErrUnavailable` | Die Einstellungen sind zurzeit nicht verfügbar. | The settings are not available at the moment. |
@@ -2029,20 +2537,26 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgOpenPageOf` | Öffnen: {name} | Open: {name} |
 | `plgBackToList` | Zurück zu Erweiterungen | Back to Extensions |
 | `plgDone` | Erledigt. | Done. |
+| `plgSharesLeft` | Ausgeschaltet. Noch verbunden, weil gerade benutzt: {names}. Schalten Sie Dateien später noch einmal ein und aus. | Switched off. Still connected, because in use: {names}. Switch Files on and off again later. |
+| `plgSharesUnknown` | Ausgeschaltet. Ob alle Freigaben getrennt sind, ist nicht bekannt. | Switched off. Whether all shares are disconnected is not known. |
 | `plgCancel` | Abbrechen | Cancel |
 | `plgClose` | Schließen | Close |
 | `plgDialogInstall` | {name} installieren | Install {name} |
 | `plgDialogApprove` | Rechte von {name} bestätigen | Confirm the permissions of {name} |
+| `plgDialogCan` | {name} darf dann: | {name} may then: |
+| `plgDialogNew` | Neu nach dem Update. {name} darf dann auch: | New after the update. {name} may then also: |
+| `plgDialogOnlyYou` | Installiert, geändert oder entfernt wird nur, was Sie selbst auslösen. | Only what you start yourself is installed, changed or removed. |
+| `plgDialogDetails` | Details | Details |
 | `plgDialogPlatforms` | Passt zu | Fits |
 | `plgDialogCaps` | Rechte der Erweiterung | Rights of the extension |
-| `plgDialogReason` | Grund: {reason} | Reason: {reason} |
 | `plgDialogPackages` | Systempakete | System packages |
 | `plgDialogNoPackages` | Keine | None |
-| `plgDialogLaterPackages` | Jetzt keine. {name} folgt in einem eigenen Schritt. | None now. {name} follows in a step of its own. |
+| `plgDialogLaterPackages` | Jetzt keine. Software installieren Sie in einem eigenen Schritt. | None now. You install software in a step of its own. |
 | `plgDialogEffects` | Änderungen | Changes |
 | `plgDialogNoEffects` | Nur im eigenen Datenordner | Only in its own data folder |
-| `plgDialogLaterEffects` | Jetzt nur im eigenen Datenordner. Die Hardware ändert sich erst, wenn Sie {name} installieren. | Now only in its own data folder. The hardware changes only when you install {name}. |
+| `plgDialogLaterEffects` | Jetzt nur im eigenen Datenordner | Now only in its own data folder |
 | `plgDialogHost` | Vorgefunden | Found on the hardware |
+| `plgDialogUnit` | Dienst {name} | Service {name} |
 | `plgDialogNoHost` | Liest keine Angaben zum Host | Reads nothing about the host |
 | `plgDialogHostUnknown` | Nicht lesbar. Es kann trotzdem etwas vorhanden sein. | Could not be read. Something may still be present. |
 | `plgDialogData` | Daten | Data |
@@ -2050,7 +2564,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgDialogRemoval` | Beim Entfernen | On removal |
 | `plgDialogRemovalLine` | Daten werden gelöscht, wenn Sie nichts anderes wählen. | The data is deleted unless you choose otherwise. |
 | `plgDialogRemovalPackages` | Systempakete bleiben installiert. | System packages stay installed. |
-| `plgDialogAdmin` | Dafür ist der Administrationsmodus nötig. | This needs the administration mode. |
 | `plgConfirmInstall` | Installieren | Install |
 | `plgConfirmApprove` | Bestätigen | Confirm |
 | `plgRemoveTitle` | {name} entfernen | Remove {name} |
@@ -2058,12 +2571,14 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `plgRemoveData` | Daten der Erweiterung löschen | Delete the data of the extension |
 | `plgRemoveDataHelp` | Ohne Haken sind sie bei einer neuen Installation wieder da. | Without the tick they are back after a new installation. |
 | `plgConfirmRemove` | Entfernen | Remove |
-| `plgErrAdmin` | Dafür ist der Administrationsmodus nötig. Es wurde nichts geändert. | This needs the administration mode. Nothing was changed. |
+| `plgErrAdmin` | Die Bestätigung ist abgelaufen. Es wurde nichts geändert. | The confirmation has expired. Nothing was changed. |
+| `plgErrInactive` | Die Erweiterung ist nicht aktiv. Aktivieren Sie sie unter „Erweiterungen“. | The extension is not active. Activate it on the page Extensions. |
 | `plgErrUnavailable` | Erweiterungen sind zurzeit nicht verfügbar. | Extensions are not available at the moment. |
 | `plgErrNetwork` | Oarfish antwortet nicht. Laden Sie die Seite neu und prüfen Sie den Stand. | Oarfish does not answer. Reload the page and check the state. |
 | `plgErrBusy` | Gerade arbeiten zwei Erweiterungen. Versuchen Sie es in einigen Sekunden erneut. | Two extensions are at work right now. Try again in a few seconds. |
 | `plgErrRate` | Erweiterungen wurden zu oft gestartet. Versuchen Sie es in einigen Sekunden erneut. | Extensions were started too often. Try again in a few seconds. |
 | `plgErrUnknown` | Das hat nicht geklappt. Laden Sie die Seite neu; der Zustand dort ist aktuell. | That did not work. Reload the page; the state shown there is current. |
+| `appsLoadError` | Die App-Liste konnte nicht geladen werden. {reason} | The list of apps could not be loaded. {reason} |
 | `plgFrameLine` | Erweiterung: {name} | Extension: {name} |
 | `plgPartLoading` | Wird geladen … | Loading … |
 | `plgPartError` | Die Erweiterung hat nicht richtig geantwortet. Oarfish selbst ist davon nicht betroffen. | The extension did not answer properly. Oarfish itself is not affected. |
@@ -2103,8 +2618,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `hostUseInstalled` | Auf dieser Hardware ist bereits {object} installiert, das Oarfish nicht eingerichtet hat. | {object} is already installed on this hardware, and Oarfish did not set it up. |
 | `hostUseText` | Oarfish liest dann den Zustand der Verbindung und kann sie verbinden und trennen. Einstellungen, Anmeldung und Installation bleiben unverändert. | Oarfish then reads the state of the connection and can connect and disconnect it. Settings, sign-in and installation stay unchanged. |
 | `hostUseConfirm` | Verwendung bestätigen | Confirm use |
-| `pkgInstallButton` | {object} installieren … | Install {object} … |
-| `pkgRemoveButton` | {object} entfernen … | Remove {object} … |
+| `pkgInstallButton` | Installieren … | Install … |
+| `pkgRemoveButton` | Entfernen … | Remove … |
 | `pkgInstallTitle` | {object} installieren | Install {object} |
 | `pkgRemoveTitle` | {object} entfernen | Remove {object} |
 | `pkgPhaseStart` | Wird gestartet … | Starting … |
@@ -2126,14 +2641,14 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pkgRowFirewall` | Firewall | Firewall |
 | `pkgRowIptables` | iptables | iptables |
 | `pkgRowUser` | Benutzer | User |
-| `pkgEngineSource` | Die Paketquellen, die dein System schon hat, für {distribution}. Oarfish fügt keine Quelle und keinen Schlüssel hinzu. | The package sources your system already has, for {distribution}. Oarfish adds no source and no key. |
+| `pkgEngineSource` | Die Paketquellen, die Ihr System schon hat, für {distribution}. Oarfish fügt keine Quelle und keinen Schlüssel hinzu. | The package sources your system already has, for {distribution}. Oarfish adds no source and no key. |
 | `pkgEngineUser` | Ein neuer Benutzer ohne Anmeldung, für die Container. Sein Ordner ist privat. | One new user without a login, for the containers. Its folder is private. |
 | `pkgEngineSystem` | Keine neue Schnittstelle, keine Route und keine Firewall-Regel. Heimnetz und Namensauflösung bleiben unverändert. | No new interface, no route and no firewall rule. Home network and name resolution stay unchanged. |
-| `pkgEngineAutostart` | Kein Hintergrunddienst. Container, die du später startest, kommen nach einem Neustart zurück. | No background service. Containers you start later come back after a restart. |
+| `pkgEngineAutostart` | Kein Hintergrunddienst. Container, die Sie später starten, kommen nach einem Neustart zurück. | No background service. Containers you start later come back after a restart. |
 | `pkgEngineRemoveText` | {object} wird entfernt. Die Programme verschwinden; Container, die gerade laufen, halten an. | {object} is removed. The programs go; containers that run now stop. |
 | `pkgEngineRemoveKeeps` | Der Benutzer für die Container, seine Abbilder und seine Daten bleiben auf der Hardware. | The user for the containers, its images and its data stay on the hardware. |
 | `pkgPhaseWriting` | Die Einstellung wird geschrieben … | Writing the setting … |
-| `pkgMemoryButton` | Speichergrenzen einschalten | Switch on memory limits |
+| `pkgMemoryButton` | Einschalten … | Switch on … |
 | `pkgMemoryTitle` | Speichergrenzen einschalten | Switch on memory limits |
 | `pkgMemoryText` | Diese Hardware startet ohne Speichergrenzen für Container. Oarfish fügt der Startzeile zwei Wörter hinzu und behält eine Kopie der Datei. | This hardware starts without memory limits for containers. Oarfish adds two words to the start line, and keeps a copy of the file. |
 | `pkgMemoryRestart` | Die Grenzen gelten nach dem nächsten Neustart der Hardware. | The limits work after the next restart of the hardware. |
@@ -2145,34 +2660,205 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsSettings` | Einstellungen | Settings |
 | `appsFilter` | Apps filtern … | Filter apps … |
 | `appsAll` | Alle | All |
+| `appsStoreSearch` | App suchen … | Search apps … |
+| `appsStoreCategory` | Kategorie | Category |
+| `appsStoreAll` | Alle Kategorien | All categories |
+| `appsCatMedia` | Medien | Media |
+| `appsCatNetwork` | Netzwerk | Network |
+| `appsCatFiles` | Dateien | Files |
+| `appsCatTools` | Werkzeuge | Tools |
+| `appsStoreAdded` | Hinzugefügt | Added |
 | `appsAdd` | App hinzufügen | Add app |
 | `appsExcalidraw` | Zeichenbrett im Browser. | A whiteboard in the browser. |
-| `appsUptimeKuma` | Überwacht Webseiten und Dienste. Beim ersten Öffnen legst du ein Konto an. | Watches websites and services. You create an account when you first open it. |
-| `appsConfirmRemoveKept` | {name} entfernen? Die Daten bleiben und sind nach erneutem Hinzufügen wieder da. | Remove {name}? Its data stays and is back when you add it again. |
+| `appsUptimeKuma` | Überwacht Webseiten und Dienste. Beim ersten Öffnen legen Sie ein Konto an. | Watches websites and services. You create an account when you first open it. |
 | `appsPort` | Port | Port |
 | `appsOpenNetwork` | Im Heimnetz ohne Anmeldung erreichbar. | Reachable in the home network without a sign-in. |
 | `appsAddConfirm` | Hinzufügen | Add |
+| `appsSteps` | Schritte | Steps |
+| `appsStepChoose` | App wählen | Choose app |
+| `appsStepSetup` | Einrichten | Set up |
+| `appsStepReview` | Übersicht | Review |
+| `appsNext` | Weiter | Next |
+| `appsBack` | Zurück | Back |
+| `appsApp` | App | App |
+| `appsPortRule` | Von 8080 bis 8099. Vorgeschlagen ist der erste freie. | From 8080 to 8099. The first free one is suggested. |
+| `appsEmailHelp` | Damit melden Sie sich in der App an. | You sign in to the app with it. |
+| `appsAddress` | Adresse | Address |
+| `appsMorePorts` | Weitere Ports | Further ports |
+| `appsDataNone` | Speichert nichts auf der Hardware | Stores nothing on the hardware |
+| `appsMemory` | Arbeitsspeicher | Memory |
+| `appsMemoryMost` | höchstens {n} MiB | {n} MiB at most |
+| `appsImageHeading` | Image | Image |
+| `appsReading` | Apps werden gelesen … | Reading the apps … |
+| `appsVersion` | Version | Version |
+| `appsVersionNone` | nicht angegeben | not stated |
+| `appsImageSize` | Größe | Size |
+| `appsImage` | Name | Name |
+| `appsSource` | Quelle | Source |
+| `appsImagePinned` | Oarfish lädt einen fest vorgegebenen Stand und prüft ihn über seine Prüfsumme. | Oarfish downloads one fixed version and checks it by its checksum. |
 | `appsPhaseChecking` | Prüfen … | Checking … |
 | `appsPhaseDownloading` | Herunterladen … | Downloading … |
 | `appsPhaseStarting` | Starten … | Starting … |
+| `appsUpdate` | Aktualisieren | Update |
+| `appsUpdateText` | {name} wird kurz angehalten. Einstellungen werden vorher kopiert, Ihre Dateien nicht. Startet die neue Version nicht, läuft wieder die alte. | {name} stops for a short time. Its settings are copied first, your files are not. If the new version does not start, the old one runs again. |
+| `appsPhaseCopying` | Einstellungen kopieren … | Copying settings … |
+| `appsPhaseRemoving` | Löschen … | Deleting … |
+| `appsPrevious` | Vorige Version | Previous version |
+| `appsPreviousSize` | Belegt | Takes |
+| `appsPreviousMost` | bis zu {size} | up to {size} |
+| `appsGoBack` | Zurück zur vorigen Version | Back to the previous version |
+| `appsBackText` | {name} wird kurz angehalten. Änderungen an den Einstellungen seit dem Update gehen verloren, Ihre Dateien bleiben. | {name} stops for a short time. Changes to its settings since the update are lost, your files stay. |
+| `ownBackText` | {name} wird kurz angehalten. Eigene Ordner werden wie vor dem Update, Änderungen seitdem gehen verloren. Vorhandene Ordner bleiben, wie sie sind. | {name} stops for a short time. Own folders become as they were before the update, changes since then are lost. Existing folders stay as they are. |
+| `appsBackConfirm` | Zurückgehen | Go back |
+| `appsForget` | Alte Version löschen | Delete old version |
+| `appsForgetText` | {name} läuft weiter. Zurück zur vorigen Version geht danach nicht mehr. | {name} keeps running. Going back to the previous version is not possible after that. |
+| `appsForgetFrees` | Frei werden bis zu {size}. | This frees up to {size}. |
+| `appsForgetConfirm` | Löschen | Delete |
+| `hostErr.update_rolled_back` | {object} wurde nicht aktualisiert. Die alte Version läuft wieder. | {object} was not updated. The old version runs again. |
+| `hostErr.update_failed` | {object} läuft nicht. Die Kopie der Einstellungen ist aufgehoben. | {object} is not running. The copy of its settings is kept. |
+| `ownTitle` | Eigener Container | Own container |
+| `ownAbout` | Ein Image Ihrer Wahl, zum Beispiel von Docker Hub. | An image of your choice, for example from Docker Hub. |
+| `ownStepImage` | Image wählen | Choose image |
+| `ownImageHelp` | Zum Beispiel nginx oder ghcr.io/name/image:tag. | For example nginx or ghcr.io/name/image:tag. |
+| `ownNameHelp` | Kleinbuchstaben, Ziffern und Bindestriche. | Lowercase letters, digits and hyphens. |
+| `ownUnchecked` | Oarfish hat dieses Image nicht geprüft. Nehmen Sie nur Images, deren Quelle Sie vertrauen. | Oarfish has not checked this image. Only use images from a source you trust. |
+| `ownMark` | Nicht geprüft | Not checked |
+| `ownPorts` | Ports | Ports |
+| `ownPortsHelp` | Auf der Hardware ab 1024. Den Port im Container nennt die Anleitung des Images. | On the hardware from 1024 up. The instructions of the image name the port in the container. |
+| `ownPortHost` | Hardware | Hardware |
+| `ownPortInside` | Container | Container |
+| `ownPortKind` | Art | Type |
+| `ownPortUdp` | Port (UDP) | Port (UDP) |
+| `ownPortsWrong` | Ein Port fehlt, ist doppelt oder nicht erlaubt. 8484 gehört Oarfish. | A port is missing, used twice or not allowed. 8484 belongs to Oarfish. |
+| `ownPortAdd` | Port hinzufügen | Add port |
+| `ownFolders` | Ordner | Folders |
+| `ownFoldersHelp` | Was der Container in einem Ordner ablegt, bleibt bei Updates erhalten. | What the container stores in a folder is kept when it is updated. |
+| `ownFolderInside` | Pfad im Container | Path in the container |
+| `ownFolderNew` | Neuer Ordner | New folder |
+| `ownFolderExisting` | Vorhandener Ordner | Existing folder |
+| `ownFolderWrite` | Darf ändern und löschen | May change and delete |
+| `ownFolderWriteWarn` | Dieses ungeprüfte Image kann alle Dateien in diesem Ordner ändern und löschen. | This unchecked image can change and delete all files in this folder. |
+| `ownFolderOwnAt` | Eigener Ordner ({place}) | Own folder ({place}) |
+| `ownReads` | nur lesen | read only |
+| `ownWrites` | ändern und löschen | change and delete |
+| `ownPickDrive` | Laufwerk wählen | Choose a drive |
+| `ownPickLoading` | Ordner werden gelesen … | Reading folders … |
+| `ownPickNoDrive` | Kein Laufwerk eingerichtet. | No drive is set up. |
+| `ownPickEmpty` | Keine weiteren Ordner. | No more folders. |
+| `ownMore` | Weitere Einstellungen | More settings |
+| `ownVariables` | Variablen | Variables |
+| `ownVariableAdd` | Variable hinzufügen | Add variable |
+| `ownVariablesWrong` | Ein Name fehlt, ist doppelt oder enthält ein nicht erlaubtes Zeichen. | A name is missing, used twice or has a character that is not allowed. |
+| `ownValue` | Wert | Value |
+| `ownArguments` | Argumente | Arguments |
+| `ownArgumentsHelp` | Für das Programm im Container, je Feld eines. | For the program in the container, one per field. |
+| `ownArgumentAdd` | Argument hinzufügen | Add argument |
+| `ownBoot` | Nach einem Neustart der Hardware wieder starten | Start again after a restart of the hardware |
+| `ownYes` | Ja | Yes |
+| `ownNo` | Nein | No |
+| `ownArch` | Architektur | Architecture |
+| `ownDigest` | Prüfsumme | Checksum |
+| `ownNetwork` | Im Heimnetz erreichbar, unverschlüsselt. Ob die App eine Anmeldung hat, prüft Oarfish nicht. | Reachable in the home network, not encrypted. Oarfish does not check whether the app has a sign-in. |
+| `ownChecking` | Wird bei der Registry geprüft … | Checking with the registry … |
+| `ownEnded` | Der Container hat sich gleich wieder beendet und wurde entfernt. Oft fehlt eine Variable oder ein Ordner. | The container ended at once and was removed. Often a variable or a folder is missing. |
+| `ownExists` | Einen Container mit diesem Namen gibt es schon. | A container with this name already exists. |
+| `ownImageWrong` | Das ist kein gültiger Name eines Images. | This is not a valid name of an image. |
+| `ownRefused` | Das lässt Oarfish nicht zu. Prüfen Sie Ihre Eingaben. | Oarfish does not allow this. Check your entries. |
+| `ownUpdateText` | Gibt es eine neue Version, wird {name} kurz angehalten. Eigene Ordner werden vorher kopiert, vorhandene Ordner nicht. Startet die neue Version nicht, läuft wieder die alte. | If there is a new version, {name} stops for a moment. Own folders are copied first, existing folders are not. If the new version does not start, the old one runs again. |
+| `ownCurrent` | {name}: Es gibt keine neuere Version. | {name}: There is no newer version. |
+| `regTitle` | Registry-Anmeldungen | Registry sign-ins |
+| `regSub` | Für private Images und mehr Downloads bei Docker Hub | For private images and more downloads from Docker Hub |
+| `regAdd` | Anmeldung hinzufügen | Add sign-in |
+| `regAddShort` | Hinzufügen | Add |
+| `regRegistry` | Registry | Registry |
+| `regRegistryHelp` | Für Docker Hub: docker.io | For Docker Hub: docker.io |
+| `regToken` | Zugangstoken | Access token |
+| `regTokenHelp` | Nehmen Sie ein Token, das nur lesen darf, nicht Ihr Passwort. Bei Docker Hub unter Account settings, Personal access tokens. | Use a token that may only read, not your password. On Docker Hub under Account settings, Personal access tokens. |
+| `regSave` | Prüfen und speichern | Check and save |
+| `regConfirmRemove` | Anmeldung bei {name} entfernen? Das Token bleibt bei der Registry gültig, bis Sie es dort löschen. | Remove the sign-in at {name}? The token stays valid at the registry until you delete it there. |
+| `hostErr.image_rate_limited` | Die Registry lässt im Moment keine weiteren Downloads zu. Versuchen Sie es in einigen Stunden noch einmal oder melden Sie sich dort an. | The registry allows no more downloads right now. Try again in a few hours or sign in there. |
+| `hostErr.image_auth_required` | Die Registry gibt das Image nicht ohne Anmeldung heraus, oder es gibt es dort nicht mehr. | The registry does not hand out the image without a sign-in, or it is no longer there. |
+| `hostErr.image_login_failed` | Die Registry hat Benutzer oder Token nicht angenommen. | The registry did not accept the user or the token. |
+| `hostErr.image_not_found` | Das Image gibt es dort nicht, oder es ist privat. | The image does not exist there, or it is private. |
+| `hostErr.image_arch_mismatch` | Dieses Image gibt es nicht für diese Hardware. | This image does not exist for this hardware. |
+| `hostErr.registry_unreachable` | Die Registry antwortet nicht. Prüfen Sie die Internetverbindung der Hardware oder versuchen Sie es später noch einmal. | The registry does not answer. Check the internet connection of the hardware or try again later. |
+| `hostErr.registry_tls` | Das Zertifikat der Registry ist ungültig. Prüfen Sie auch die Uhrzeit der Hardware. | The certificate of the registry is not valid. Also check the time of the hardware. |
+| `hostErr.registry_limit` | Mehr als acht Anmeldungen gehen nicht. | More than eight sign-ins are not possible. |
+| `hostErr.registry_unknown` | Diese Anmeldung gibt es nicht mehr. | This sign-in no longer exists. |
+| `hostErr.plan_unknown` | Die Übersicht ist abgelaufen. Legen Sie den Container noch einmal an. | The overview has expired. Create the container once more. |
+| `hostErr.folder_not_readable` | Der Container darf einen gewählten Ordner nicht lesen. | The container may not read a chosen folder. |
+| `hostErr.folder_not_writable` | Der Container darf in einen gewählten Ordner nicht schreiben. | The container may not write to a chosen folder. |
 | `appsOpen` | Öffnen | Open |
 | `appsRemove` | Entfernen | Remove |
-| `appsConfirmRemove` | {name} entfernen? Was in der App selbst gespeichert ist, geht verloren. | Remove {name}? What is stored inside the app is lost. |
+| `appsRemoveTitle` | {name} entfernen | Remove {name} |
+| `appsRemoveText` | Die App wird gestoppt und entfernt. | The app is stopped and removed. |
+| `appsRemoveData` | Auch die Daten der App löschen | Also delete the data of the app |
+| `appsRemoveKept` | Die Daten bleiben. Fügen Sie die App wieder hinzu, sind sie wieder da. | The data stays. Add the app again and it is back. |
+| `appsRemoveKeptOwn` | Die Ordner bleiben auf der Hardware. Was sonst im Container gespeichert ist, geht verloren. | The folders stay on the hardware. What else is stored in the container is lost. |
+| `appsRemoveGone` | Die Daten werden endgültig gelöscht. Das lässt sich nicht rückgängig machen. | The data is deleted for good. This cannot be undone. |
+| `appsRemoveGiven` | Ordner auf Laufwerken, die Sie selbst ausgewählt haben, bleiben. | Folders on drives that you chose yourself stay. |
+| `appsRemoveNoData` | Was in der App gespeichert ist, geht verloren. | What is stored in the app is lost. |
+| `appsRemoveWithData` | App und Daten löschen | Delete app and data |
 | `appsAllow` | Zum Hinzufügen erst die neue Berechtigung erlauben: | To add apps, allow the new permission first: |
-| `appsPortInUse` | Der Port ist belegt. Wähle einen anderen. | The port is in use. Choose another one. |
+| `appsPortInUse` | Der Port ist belegt. Wählen Sie einen anderen. | The port is in use. Choose another one. |
 | `appsExists` | Diese App gibt es schon. | This app is there already. |
 | `appsNoMatch` | Nichts passt zum Filter. | Nothing matches the filter. |
-| `appsPlace` | Speicherort für Apps | Place for apps |
+| `appsPlace` | Speicherort | Place |
 | `appsPlaceText` | Hier legen neue Apps ihre Daten ab. | New apps keep their data here. |
 | `appsPlaceDrive` | Laufwerk {name} ({size}) | Drive {name} ({size}) |
-| `appsPlaceSystem` | Systemkarte | System card |
-| `appsPlaceNoDrive` | Kein Laufwerk eingerichtet. Die Systemkarte hat wenig Platz und nutzt sich beim Schreiben ab. | No drive is set up. The system card has little room and wears with writing. |
+| `appsPlaceSystem` | Systemlaufwerk | System drive |
+| `appsPlaceCard` | System-microSD | System microSD |
+| `appsPlaceFree` | {name} ({percent} % frei) | {name} ({percent}% free) |
+| `appsPlaceNoDrive` | Kein Laufwerk eingerichtet. Eine microSD hat wenig Platz und nutzt sich beim Schreiben ab. | No drive is set up. A microSD card has little room and wears with writing. |
 | `appsPlaceSetup` | Laufwerk einrichten | Set up a drive |
 | `appsPlaceSave` | Übernehmen | Use this |
 | `appsPlaceChange` | Ändern | Change |
-| `appsSyncthing` | Gleicht Ordner zwischen deinen Rechnern ab. Leg beim ersten Öffnen ein Passwort fest. | Keeps folders in step between your computers. Set a password when you first open it. |
-| `hostErr.app_folder_unusable` | Der Speicherort ist nicht nutzbar. Prüfe das Laufwerk oder wähle einen anderen. | The place cannot be used. Check the drive or choose another. |
-| `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn du es erlaubst. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
+| `appsLimits` | Neue Apps | New apps |
+| `appsLimitLog` | Protokoll je App | Log per app |
+| `appsLimitFree` | Freier Platz | Free space |
+| `appsLimitsNew` | Gilt für neu hinzugefügte Apps. | Applies to apps added from now on. |
+| `appsMiB` | {n} MiB | {n} MiB |
+| `appsGiB` | {n} GiB | {n} GiB |
+| `appsCardRunning` | {running} von {all} laufen | {running} of {all} running |
+| `appsName` | Name | Name |
+| `appsEngineName` | Engine | Engine |
+| `appsState` | Status | State |
+| `appsPlaceDead` | Laufwerk {name} ({size}), nicht lesbar | Drive {name} ({size}), not readable |
+| `appsFolder` | Ordner | Folder |
+| `appsPlaceNamed` | Laufwerk {name} | Drive {name} |
+| `appsPlaceWhere` | Der Speicherort lässt sich in den Einstellungen der Seite Apps ändern. | The place can be changed in the settings of the page Apps. |
+| `ownFolderWhere` | Neue Ordner liegen auf: {place} | New folders are on: {place} |
+| `appsPlaceLook` | Seite Speicher öffnen | Open the page Storage |
+| `appsSignInLook` | Registry-Anmeldungen öffnen | Open registry sign-ins |
+| `appsFailedAdd` | {name} wurde nicht hinzugefügt. | {name} was not added. |
+| `appsFailedUpdate` | {name} wurde nicht aktualisiert. | {name} was not updated. |
+| `appsFailedStep` | Der Schritt für {name} hat nicht geklappt. | The step for {name} did not work. |
+| `appsVerified` | Verified | Verified |
+| `appsTestedOn` | Getestet auf {hardware}, {system}, am {date} | Tested on {hardware}, {system}, on {date} |
+| `appsTestedNot` | Auf dieser Hardware nicht getestet | Not tested on this hardware |
+| `appsCardAll` | Alle Apps verwalten | Manage all apps |
+| `appsSyncthing` | Gleicht Ordner zwischen Ihren Rechnern ab. Legen Sie beim ersten Öffnen ein Passwort fest. | Keeps folders in step between your computers. Set a password when you first open it. |
+| `appsVaultwarden` | Passwörter für alle Ihre Rechner und Telefone, mit den Bitwarden-Apps. Beim ersten Öffnen legen Sie ein Konto an. | Passwords on all your computers and phones, with the Bitwarden apps. You create an account when you first open it. |
+| `appsVaultwardenNote` | Nur über HTTPS im Heimnetz. Die Bitwarden-Apps verbinden sich erst, wenn Ihr Telefon oder Rechner dem eigenen Zertifikat von Oarfish vertraut (Einstellungen). Wer Ihr Heimnetz nutzt, kann dort auch ein Konto anlegen. | Over HTTPS in the home network only. The Bitwarden apps connect once your phone or computer trusts the own certificate of Oarfish (Settings). Anyone in your home network can create an account there too. |
+| `appsSafebucket` | Dateien teilen. Braucht Hardware mit mindestens 1 GiB Arbeitsspeicher. | Share files. Needs hardware with at least 1 GiB of memory. |
+| `appsEmail` | E-Mail | E-mail |
+| `appsPassword` | Passwort | Password |
+| `appsPasswordRule` | Mindestens 12 Zeichen, ohne Leerzeichen und Umlaute. | At least 12 characters, no spaces or accented letters. |
+| `appsSafebucketAddress` | Im Heimnetz erreichbar, unverschlüsselt. Hochladen geht nur über die Adresse, die Sie jetzt benutzen. | Reachable in the home network, not encrypted. Uploads work only over the address you use now. |
+| `hostErr.hardware_too_small` | Diese Hardware hat zu wenig Arbeitsspeicher für {object}. | This hardware has too little memory for {object}. |
+| `hostErr.app_setup_failed` | {object} konnte nicht eingerichtet werden. | {object} could not be set up. |
+| `appsAudiobookshelf` | Hörbücher und Podcasts. Konto beim ersten Öffnen. | Audiobooks and podcasts. Account at first open. |
+| `appsJellyfin` | Filme und Serien. Braucht 2 GiB Arbeitsspeicher. Konto beim ersten Öffnen. | Films and series. Needs 2 GiB of memory. Account at first open. |
+| `appsNavidrome` | Musik streamen. Konto beim ersten Öffnen. | Music streaming. Account at first open. |
+| `appsAdguard` | Filtert Werbung per DNS. Konto beim ersten Öffnen, Port 80 dort lassen. Danach die Adresse der Hardware im Router als DNS-Server eintragen. | Filters ads by DNS. Account at first open, keep port 80 there. Then enter the address of the hardware as DNS server in your router. |
+| `appsPhotoprism` | Fotos ansehen und ordnen. Braucht Hardware mit mindestens 4 GiB Arbeitsspeicher. | View and sort photos. Needs hardware with at least 4 GiB of memory. |
+| `appsPhotoprismPassword` | Für die Anmeldung als admin. Mindestens 12 Zeichen, ohne Leerzeichen und Umlaute. Gibt es schon Daten, bleibt das alte Passwort. | To sign in as admin. At least 12 characters, no spaces or accented letters. With existing data the old password stays. |
+| `appsPihole` | Filtert Werbung per DNS. Startpasswort auf der Seite Dateien unter oarfish-apps/pihole/passwort.txt. Danach die Adresse der Hardware im Router als DNS-Server eintragen. | Filters ads by DNS. First password on the page Files at oarfish-apps/pihole/passwort.txt. Then enter the address of the hardware as DNS server in your router. |
+| `hostErr.app_folder_unusable` | Der Speicherort ist nicht nutzbar. Prüfen Sie das Laufwerk oder wählen Sie einen anderen. | The place cannot be used. Check the drive or choose another. |
+| `hostErr.app_data_kept` | Die App ist entfernt, ihre Daten ließen sich aber nicht löschen. | The app is removed, but its data could not be deleted. |
+| `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn Sie es erlauben. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
+| `hostErr.dns_app_exists` | Es läuft schon ein DNS-Filter. Entfernen Sie ihn zuerst. | A DNS filter is already set up. Remove it first. |
+| `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn Sie es erlauben. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
 | `cntUseButton` | Docker verwenden | Use Docker |
 | `cntUseText` | Oarfish darf die Container von Docker ansehen, starten, stoppen und neu starten. Es installiert, ändert und entfernt an Docker nichts. | Oarfish may see, start, stop and restart the containers of Docker. It installs, changes and removes nothing of Docker. |
 | `cntUseConfirm` | Verwenden | Use |
@@ -2188,7 +2874,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `cntStopped` | gestoppt | stopped |
 | `cntOther` | anderes | other |
 | `hostErr.memory_limit_unavailable` | Auf dieser Hardware sind Speichergrenzen aus. Schalte sie unter Apps, Einstellungen ein und starte neu. | Memory limits are off on this hardware. Switch them on under Apps, Settings, and restart. |
-| `hostErr.image_download_failed` | {object} ließ sich nicht herunterladen. Prüfe die Internetverbindung. | {object} could not be downloaded. Check the internet connection. |
+| `hostErr.image_download_failed` | {object} ließ sich nicht herunterladen. Versuchen Sie es später noch einmal. | {object} could not be downloaded. Try again later. |
 | `hostErr.container_gone` | Diesen Container gibt es nicht mehr. Die Liste wurde neu geladen. | This container is no longer there. The list was loaded again. |
 | `hostErr.engine_cli_failed` | Podman hat den Schritt nicht ausgeführt. | Podman did not carry out the step. |
 | `hostErr.engine_output_invalid` | Die Antwort von Podman konnte nicht gelesen werden. | The answer of Podman could not be read. |
@@ -2205,7 +2891,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pkgRemoveText` | {object} wird gestoppt und entfernt. Eine Verbindung über {object} bricht ab. | {object} is stopped and removed. A connection over {object} ends. |
 | `pkgRemoveKeeps` | Die Anmeldung und iptables bleiben auf der Hardware. Ohne Abmeldung steht sie weiter in der Verwaltung Ihres Tailnets. Nur Sie können sie dort entfernen. | The sign-in and iptables stay on the hardware. Without signing out, it stays listed in the administration of your tailnet. Only you can remove it there. |
 | `pkgRemoveMasked` | Der Dienst wird gesperrt. Eine spätere Installation gibt ihn wieder frei. | The service is locked. A later installation unlocks it. |
-| `pkgPurgeButton` | {object} vollständig entfernen … | Remove {object} completely … |
+| `pkgPurgeButton` | Alles entfernen … | Remove everything … |
 | `pkgPurgeTitle` | {object} vollständig entfernen | Remove {object} completely |
 | `pkgPurgeText` | {object} wird gestoppt und mit Anmeldung, Einstellungen, Paketquelle und Schlüssel von der Hardware gelöscht. Eine Verbindung über {object} bricht ab, auch Ihr eigener Zugriff. | {object} is stopped and deleted from the hardware with its sign-in, settings, package source and key. A connection through {object} ends, your own access too. |
 | `pkgPurgeAfter` | Nach einer neuen Installation müssen Sie die Hardware neu anmelden. | After a new installation you have to sign in the hardware again. |
@@ -2213,6 +2899,88 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pkgRemoveConfirm` | Entfernen | Remove |
 | `pkgInstalled` | {object} ist installiert. | {object} is installed. |
 | `pkgRemoved` | {object} ist entfernt. | {object} is removed. |
+| `ctlLink` | Verbindung | Connection |
+| `ctlAccount` | Anmeldung | Sign-in |
+| `ctlLoginHint` | Nimmt diese Hardware in Ihr Tailnet auf. | Adds this hardware to your tailnet. |
+| `ctlLogoutHint` | Die Hardware verlässt Ihr Tailnet. | The hardware leaves your tailnet. |
+| `ctlUpHint` | Verbindet diese Hardware mit Ihrem Tailnet. | Connects this hardware to your tailnet. |
+| `ctlDownHint` | Beendet die Verbindung. Die Anmeldung bleibt. | Ends the connection. The sign-in stays. |
+| `pkgProgram` | Programm | Program |
+| `pkgInstallHint` | {object} ist noch nicht installiert. | {object} is not installed yet. |
+| `pkgRemoveHint` | Entfernt {object}. Die Anmeldung bleibt gespeichert. | Removes {object}. The sign-in is kept. |
+| `pkgEngineRemoveHint` | Entfernt {object}. Laufende Apps halten an, Daten bleiben. | Removes {object}. Running apps stop, data stays. |
+| `pkgPurgeRow` | Programm und alle Daten | Program and all data |
+| `pkgPurgeHint` | Löscht auch Anmeldung und Einstellungen. | Also deletes the sign-in and the settings. |
+| `pkgMemoryRow` | Speichergrenzen | Memory limits |
+| `pkgMemoryHint` | Nötig, um Apps hinzuzufügen. Gelten nach einem Neustart. | Needed to add apps. They apply after a restart. |
+| `hostAdoptRow` | Mit Oarfish verwalten | Manage with Oarfish |
+| `hostAdoptHint` | Oarfish übernimmt Anmeldung, Verbindung und Entfernen. | Oarfish takes over sign-in, connection and removal. |
+| `hostUseRow` | Nur ansehen und verbinden | View and connect only |
+| `hostUseHint` | Einstellungen und Installation bleiben, wie sie sind. | Settings and installation stay as they are. |
+| `appsDetails` | Details | Details |
+| `appsDetailData` | Größe der Daten | Size of the data |
+| `appsDetailClose` | Schließen | Close |
+| `appsListChecked` | Zuletzt geprüft: {time}. | Last checked: {time}. |
+| `appsContainer` | Container | Container |
+| `appsContainerShow` | Einstellungen anzeigen | Show settings |
+| `appsContainerAgain` | Einstellungen neu laden | Reload settings |
+| `appsHealth` | Selbsttest | Health check |
+| `appsHealthy` | Bestanden | Passed |
+| `appsUnhealthy` | Fehlgeschlagen | Failed |
+| `appsStarting` | Läuft an | Starting |
+| `appsHealthNone` | Keiner | None |
+| `appsRestart` | Neustart von selbst | Restarts by itself |
+| `appsRestartAlways` | Immer | Always |
+| `appsRestartUnless` | Immer, außer nach Stoppen | Always, except after Stop |
+| `appsRestartFailure` | Nach einem Fehler | After a failure |
+| `appsRestartNever` | Nie | Never |
+| `appsRestarted` | {n}-mal neu gestartet | restarted {n} times |
+| `appsStarted` | Gestartet | Started |
+| `appsExitCode` | Beendet mit Code | Ended with code |
+| `appsNetwork` | Netzwerk | Network |
+| `appsPorts` | Ports | Ports |
+| `appsPortInside` | {port} (nur im Container) | {port} (inside the container only) |
+| `appsNone` | Keine | None |
+| `appsMemoryLimit` | Grenze für Arbeitsspeicher | Memory limit |
+| `appsMemoryNow` | Arbeitsspeicher jetzt | Memory now |
+| `appsCpuNow` | CPU jetzt | CPU now |
+| `appsFolders` | Ordner im Container | Folders in the container |
+| `appsMountWrite` | (lesen und schreiben) | (read and write) |
+| `appsMountRead` | (nur lesen) | (read only) |
+| `appsLog` | Protokoll | Log |
+| `appsLogShow` | Protokoll anzeigen | Show log |
+| `appsLogAgain` | Protokoll neu laden | Reload log |
+| `appsLogMore` | Mehr Zeilen | More lines |
+| `appsLogEmpty` | Das Protokoll ist leer. | The log is empty. |
+| `appsLogCut` | Ältere Zeilen fehlen hier. | Older lines are missing here. |
+| `appsLogSecrets` | Erkannte Passwörter sind mit •••••• verdeckt. Prüfen Sie den Text trotzdem, bevor Sie ihn weitergeben. | Passwords that were recognised are hidden with ••••••. Check the text before you pass it on. |
+| `appsDisk` | Speicherplatz | Disk space |
+| `appsDiskParts` | davon Daten {data} | {data} of it data |
+| `appsMeasuring` | wird gemessen … | measuring … |
+| `appsUse` | Verbrauch je App | Use per app |
+| `appsUseAll` | Alle Apps | All apps |
+| `appsUseNone` | Noch keine App. Sobald eine läuft, sehen Sie hier CPU, Arbeitsspeicher und Speicherplatz. | No app yet. Once one runs, you see its CPU, memory and disk space here. |
+| `appsUseDocker` | Container von Docker misst Oarfish nicht. | Oarfish does not measure containers of Docker. |
+| `appsLimitLogHint` | Ältere Einträge fallen weg. | Older entries are dropped. |
+| `appsLimitFreeHint` | Sonst wird sie nicht hinzugefügt. | Otherwise it is not added. |
+| `appsEngine` | Container-Engine | Container engine |
+| `appsUpdates` | App-Updates | App updates |
+| `appsUpdatesSignIns` | Updates und Anmeldungen | Updates and sign-ins |
+| `appsImages` | Images | Images |
+| `appsImagesAt` | Gespeichert auf: {place} | Stored on: {place} |
+| `appsImagesReading` | Images werden gelesen … | Reading images … |
+| `appsImagesNone` | Keine Images. | No images. |
+| `appsImageUnused` | Nicht verwendet | Not used |
+| `appsImageDelete` | Löschen | Delete |
+| `appsImageDeleteText` | {name} löschen? Frei werden bis zu {size}. Beim nächsten Gebrauch wird es neu geladen. | Delete {name}? Up to {size} becomes free. It is downloaded again when needed. |
+| `appsList` | App-Liste | App list |
+| `appsListHint` | Neue Versionen der Apps suchen. | Look for new versions of the apps. |
+| `appsListCheck` | Nach Updates suchen | Check for updates |
+| `appsListCurrent` | Die App-Liste ist aktuell. | The app list is up to date. |
+| `appsListMissing` | Die App-Liste konnte nicht geladen werden. | The app list could not be downloaded. |
+| `appsListRefused` | Die geladene App-Liste wurde nicht angenommen. | The downloaded app list was not accepted. |
+| `appsListLater` | Gleich noch einmal versuchen. | Try again in a moment. |
+| `appsListUnavailable` | Die Suche ist gerade nicht möglich. | The check is not possible right now. |
 | `ctlLogin` | Anmelden … | Sign in … |
 | `ctlUp` | Verbinden … | Connect … |
 | `ctlDown` | Trennen … | Disconnect … |
@@ -2247,8 +3015,49 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `ctlLoggedOut` | Abgemeldet. | Signed out. |
 | `ctlLogoutFirst` | Zuerst abmelden | Sign out first |
 | `plgNotOffered` | Nicht für dieses System angeboten: {reason} | Not offered for this system: {reason} |
+| `plgCap.files.read` | Ordner und Dateien der Hardware anzeigen und herunterladen | Show and download folders and files of the hardware |
+| `plgCap.files.write` | Dateien hochladen, ändern und löschen | Upload, change and delete files |
+| `plgCap.files.shares` | Netzwerk-Freigaben verbinden und trennen | Connect and disconnect network shares |
 
 **Installation and removal of a plugin's software (ADR 0016 T2, T9).** Beside a plugin's section the core shows one button: "installieren …" while nothing is there, "entfernen …" for what Oarfish installed, and only where the grant names it. The installation starts with a plan (administration mode); its result is the content of the core's install dialog, which names the source, the packages, the sizes and what the software does on the device. The removal dialog names what stays. While an operation runs, the section shows the step and a progress bar and asks every two seconds, only while the page is open; a reloaded page follows the same operation. Refusals and failed ends show one sentence (`hostErr.*`). The plugin cannot word, open or start any of it.
+
+| Key | German | English |
+|---|---|---|
+| `caHeading` | Eigenes Zertifikat | Own certificate |
+| `caOffHint` | Damit warnt der Browser nicht mehr. | Stops the warning of the browser. |
+| `caOnHint` | Richten Sie das Zertifikat einmal auf jedem Computer und Handy ein. Danach warnt der Browser dort nicht mehr. | Set up the certificate once on each computer and phone. The browser there then stops warning. |
+| `caSwitchOn` | Einschalten | Switch on |
+| `caSwitchOff` | Ausschalten | Switch off |
+| `caOffWarning` | Danach warnt der Browser wieder. Löschen Sie das Zertifikat auch auf Ihren Computern und Handys. | The browser will warn again. Also delete the certificate on your computers and phones. |
+| `caDownload` | Zertifikat herunterladen | Download certificate |
+| `caValidFor` | Gilt für: | Valid for: |
+| `caSystemLabel` | System | System |
+| `caCopy` | Befehl kopieren | Copy command |
+| `caByHand` | Oder von Hand | Or by hand |
+| `caMac1` | Öffnen Sie das Programm „Terminal“, fügen Sie den Befehl ein und drücken Sie die Eingabetaste. | Open the program “Terminal”, paste the command and press Return. |
+| `caMac2` | Bestätigen Sie mit Ihrem Mac-Passwort. | Confirm with your Mac password. |
+| `caRestartMac` | Beenden Sie den Browser mit ⌘Q und öffnen Sie ihn neu. | Quit the browser with ⌘Q and open it again. |
+| `caMacHand1` | Laden Sie das Zertifikat herunter und öffnen Sie die Datei mit einem Doppelklick. | Download the certificate and open the file with a double click. |
+| `caMacHand2` | Wählen Sie den Schlüsselbund „Anmeldung“, nicht „iCloud“. | Choose the keychain “login”, not “iCloud”. |
+| `caMacHand3` | Öffnen Sie in der Schlüsselbundverwaltung „Oarfish CA …“, klappen Sie „Vertrauen“ auf und wählen Sie „Immer vertrauen“. | In Keychain Access open “Oarfish CA …”, expand “Trust” and choose “Always Trust”. |
+| `caMacHand4` | Schließen Sie das Fenster und geben Sie Ihr Mac-Passwort ein. | Close the window and enter your Mac password. |
+| `caIosScan` | Scannen Sie den Code mit der iPhone-Kamera und tippen Sie in Safari auf „Zulassen“. | Scan the code with the iPhone camera and tap “Allow” in Safari. |
+| `caIosAirdrop` | Falls das nicht klappt: Laden Sie am Mac das Zertifikat herunter und senden Sie die Datei per AirDrop ans iPhone. | If that does not work: download the certificate on the Mac and send the file to the iPhone with AirDrop. |
+| `caIos1` | Öffnen Sie die Einstellungen, tippen Sie oben auf „Profil geladen“ und dann auf „Installieren“. Falls der Eintrag fehlt: Allgemein → VPN & Geräteverwaltung. | Open Settings, tap “Profile Downloaded” at the top and then “Install”. If the entry is missing: General → VPN & Device Management. |
+| `caIos2` | Öffnen Sie Allgemein → Info → ganz unten „Zertifikatsvertrauenseinstellungen“. | Open General → About → at the bottom “Certificate Trust Settings”. |
+| `caIos3` | Schalten Sie den Schalter bei „Oarfish CA …“ ein. | Turn on the switch next to “Oarfish CA …”. |
+| `caWin1` | Öffnen Sie „PowerShell“, fügen Sie den Befehl ein und drücken Sie die Eingabetaste. | Open “PowerShell”, paste the command and press Enter. |
+| `caWin2` | Bestätigen Sie die Rückfrage von Windows mit „Ja“. | Confirm the question of Windows with “Yes”. |
+| `caWin3` | Schließen Sie den Browser und öffnen Sie ihn neu. | Close the browser and open it again. |
+| `caWinHand` | Öffnen Sie die Datei, wählen Sie „Zertifikat installieren“ und als Speicher „Vertrauenswürdige Stammzertifizierungsstellen“. | Open the file, choose “Install Certificate” and as store “Trusted Root Certification Authorities”. |
+| `caLinux1` | Für Debian und Ubuntu. Fügen Sie den Befehl im Terminal ein: | For Debian and Ubuntu. Paste the command into a terminal: |
+| `caLinux2` | Chrome und Chromium brauchen zusätzlich diesen Befehl (Paket libnss3-tools): | Chrome and Chromium also need this command (package libnss3-tools): |
+| `caLinuxFirefox` | Firefox: Einstellungen → Zertifikate anzeigen → Zertifizierungsstellen → Importieren. | Firefox: Settings → View Certificates → Authorities → Import. |
+| `caAndroid1` | Laden Sie das Zertifikat auf dem Handy herunter. | Download the certificate on the phone. |
+| `caAndroid2` | Suchen Sie in den Einstellungen nach „CA-Zertifikat“ und installieren Sie die Datei. | Search the settings for “CA certificate” and install the file. |
+| `caAndroidNote` | Die Menünamen unterscheiden sich je nach Handy. | The menu names differ from phone to phone. |
+| `caQrLabel` | QR-Code zum Zertifikat | QR code for the certificate |
+| `caFingerprint` | Fingerabdruck (SHA-256) | Fingerprint (SHA-256) |
 
 ## Text rules
 
@@ -2372,6 +3181,10 @@ D-C43: the UI renders what the API sends.
 5. List the page in `docs/UI.md` (this file) and, if it is part of a gate, in that gate's document.
 
 Do not add an entry for a function that does not exist yet (specification 7.1, "Keine Fake-Funktion").
+
+## About page
+
+`#/about` (`pages/About.svelte`) is outside the menu and is reached from the version line. It shows the version, a link to the release notes (the update area), links to the repository (source, documentation, issues, licence, each in a new tab) and the third-party projects of `THIRD_PARTY_NOTICES.txt`, closed at first. It calls only `/healthz`.
 
 ## Add a card
 

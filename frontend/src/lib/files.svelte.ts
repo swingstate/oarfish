@@ -4,9 +4,13 @@
 // from the hardware and are text, never markup. Nothing here throws.
 import { forgetUserLink, loadUserLink, ownPlace } from './hardwareUser.svelte';
 import { startFolder } from './profile.svelte';
+import { appTemplate, knownTemplate } from './appTemplates';
+import { lang } from './lang.svelte';
 import { waitText } from './authErrors';
-import { formatDateTime } from './format';
-import { has, msg, t } from './i18n';
+import { formatDateTime, formatDay } from './format';
+import type { IconName } from './icons';
+import type { Share } from './shares';
+import { fmt, has, msg, t } from './i18n';
 import { handleUnauthorized, postJSON, request, type SendResult, putContent } from './session';
 
 export type EntryKind = 'directory' | 'file' | 'link' | 'other';
@@ -17,6 +21,8 @@ export interface FileEntry {
   size: number;
   /** Seconds since 1970. */
   mtime: number;
+  /** Containers use it: it is not deleted, renamed or moved. The apps, none when it is not known which. */
+  used?: string[];
 }
 
 export interface Listing {
@@ -38,6 +44,12 @@ export type Answer<T> = { ok: true; value: T } | { ok: false; code: string; retr
 const rootDirs: Readonly<Record<string, string>> = { home: '/home', media: '/media', mnt: '/mnt', srv: '/srv' };
 export const rootDir = (id: string): string => (Object.hasOwn(rootDirs, id) ? rootDirs[id]! : id);
 export const rootLabel = (id: string): string => (has(`filesRoot.${id}`) ? msg(`filesRoot.${id}`) : rootDir(id));
+
+/** How much a folder holds, in words. */
+export const footText = (n: number, d: number): string => fmt(n === 1 ? 'filesFootOne' : 'filesFoot', { n: String(n), d: String(d) });
+
+/** A place as a path of the system. */
+export const placeText = (root: string, path: string): string => rootDir(root) + (path === '' ? '' : '/' + path);
 
 // ---- shared state -------------------------------------------------------
 
@@ -91,7 +103,7 @@ const kinds: readonly unknown[] = ['directory', 'file', 'link', 'other'];
 const shape = { ok: false, code: 'shape', retryAfter: null } as const;
 
 function isEntry(v: unknown): v is FileEntry {
-  return isObj(v) && typeof v.name === 'string' && kinds.includes(v.kind) && isCount(v.size) && isCount(v.mtime);
+  return isObj(v) && typeof v.name === 'string' && kinds.includes(v.kind) && isCount(v.size) && isCount(v.mtime) && (v.used === undefined || (Array.isArray(v.used) && v.used.every((a) => typeof a === 'string')));
 }
 
 function isListing(v: unknown): v is Listing {
@@ -174,6 +186,89 @@ export function timeText(seconds: number): string {
   const d = new Date(seconds * 1000);
   return Number.isNaN(d.getTime()) ? t.unknownValue : (formatDateTime(d.toISOString()) ?? t.unknownValue);
 }
+
+/** Only the day, for the column of the list. */
+export function dayText(seconds: number): string {
+  const d = new Date(seconds * 1000);
+  return Number.isNaN(d.getTime()) ? t.unknownValue : (formatDay(d.toISOString()) ?? t.unknownValue);
+}
+
+export type FileType = 'doc' | 'image' | 'music' | 'video' | 'archive' | 'text';
+const endings: Record<FileType, RegExp> = {
+  doc: /\.(pdf|docx?|odt|rtf|xlsx?|ods|pptx?|odp|epub)$/i,
+  image: /\.(jpe?g|png|gif|webp|svg|heic|bmp|tiff?|avif)$/i,
+  music: /\.(mp3|flac|ogg|opus|m4a|wav|aac)$/i,
+  video: /\.(mp4|mkv|avi|mov|webm|m4v|mpe?g)$/i,
+  archive: /\.(zip|tar|tgz|gz|xz|bz2|zst|7z|rar)$/i,
+  text: /\.(txt|md|csv|log|json|ya?ml|toml|ini|conf|cfg|xml|html?|css|js|ts|py|sh|go|c|h|service)$/i,
+};
+
+/** What the ending of a name says; the content is not read. Null for another ending. */
+export function fileType(name: string): FileType | null {
+  return (Object.keys(endings) as FileType[]).find((k) => endings[k].test(name)) ?? null;
+}
+
+const typeIcons: Record<FileType, IconName> = { doc: 'file', image: 'image', music: 'music', video: 'video', archive: 'archive', text: 'code' };
+export function fileIcon(e: FileEntry): IconName {
+  if (e.kind === 'directory') return 'folder';
+  if (e.kind === 'link') return 'link';
+  if (e.kind === 'other') return 'info';
+  const type = fileType(e.name);
+  return type ? typeIcons[type] : 'file';
+}
+
+export interface FileFilter {
+  text: string;
+  kind: '' | 'directory' | 'file' | FileType;
+  size: '' | 'small' | 'medium' | 'large';
+  time: '' | 'today' | 'week' | 'older';
+}
+export const noFilter = (): FileFilter => ({ text: '', kind: '', size: '', time: '' });
+
+/**
+ * Whether an entry passes the search and the filter. Size and time are about
+ * files: a folder stays, so that one can still go into it.
+ */
+export function passes(e: FileEntry, f: FileFilter, now: Date = new Date()): boolean {
+  const want = f.text.trim().toLocaleLowerCase();
+  if (want !== '' && !e.name.toLocaleLowerCase().includes(want)) return false;
+  const folder = e.kind === 'directory';
+  if (f.kind === 'directory' && !folder) return false;
+  if (f.kind !== '' && f.kind !== 'directory' && e.kind !== 'file') return false;
+  if (f.kind !== '' && f.kind !== 'directory' && f.kind !== 'file' && fileType(e.name) !== f.kind) return false;
+  if (folder) return true;
+  const mib = 1 << 20;
+  if (f.size !== '' && e.kind !== 'file') return false;
+  if (f.size === 'small' && e.size > mib) return false;
+  if (f.size === 'medium' && (e.size <= mib || e.size > 100 * mib)) return false;
+  if (f.size === 'large' && e.size <= 100 * mib) return false;
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000;
+  const week = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime() / 1000;
+  if (f.time === 'today' && e.mtime < midnight) return false;
+  if (f.time === 'week' && e.mtime < week) return false;
+  if (f.time === 'older' && e.mtime >= week) return false;
+  return true;
+}
+
+/** The share a place is in: the shares are folders of /mnt with their names. */
+export function shareAt(p: Place, shares: readonly Share[]): Share | undefined {
+  if (p.root !== 'mnt' || p.path === '') return undefined;
+  const first = p.path.split('/')[0];
+  return shares.find((s) => s.name === first);
+}
+
+/** Who uses these entries, by the names the page Apps shows. */
+export function usersText(entries: readonly FileEntry[]): string {
+  const apps = [...new Set(entries.flatMap((e) => e.used ?? []))].map((a) => {
+    const id = knownTemplate(a);
+    return id ? appTemplate(id).name : a;
+  });
+  if (apps.length === 0) return t.filesUsedByOne;
+  return apps.length > 3 ? t.filesUsedByMany : new Intl.ListFormat(lang(), { type: 'conjunction' }).format(apps);
+}
+
+/** Why an entry stays where it is. */
+export const usedText = (e: FileEntry): string => fmt(e.kind === 'directory' ? 'filesUsedFolder' : 'filesUsedFile', { apps: usersText([e]) });
 
 /** The sentence for an error code; the server's own message is never shown. */
 export function filesErrorText(code: string, retryAfter: number | null, download = false): string {

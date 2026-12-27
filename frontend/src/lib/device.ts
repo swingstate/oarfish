@@ -19,6 +19,8 @@ export interface Device {
     memory_total_bytes: number | null;
     /** The memory on the board, from its profile (task N0); null or missing when not known. */
     memory_installed_bytes?: number | null;
+    /** The processor core, for example "Cortex-A53"; null or missing when not known. */
+    cpu_core?: string | null;
   };
   os: {
     id: string | null;
@@ -29,7 +31,10 @@ export interface Device {
     adapter_status: string;
   };
   kernel: { release: string | null };
-  profile: { id: string; version: string; matched_by: string };
+  /** sensors: the board sensors the profile names (step HW1); missing before it. */
+  /** The installed board profile list (ADR 0026); missing before it. */
+  profile_list?: { number: number; skipped: number };
+  profile: { id: string; version: string; matched_by: string; sensors?: string[]; supply_required_milliamps?: number };
   support: {
     tier: string;
     reason: string;
