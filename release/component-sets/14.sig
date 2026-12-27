@@ -1,0 +1,4 @@
+untrusted comment: signature from minisign secret key
+RWS0bJVnndHZyLymD0C711O+MdIiFwe0NED5+seIqgJzgQstC1J11N4wclU8hvXXC7D/pqCxvIaUoc4XhIZ0vUEijFUjgKG76g0=
+trusted comment: timestamp:1798392271	file:component-set.txt
+t3HJeu8XQ2mCPyKbIGGBoxkdl62Xq1Bq0eON+Du1O6OjJCkj2K4SdEO88I3lFb4FD0F+uVHCGuAqrPwLWdz6Cg==
