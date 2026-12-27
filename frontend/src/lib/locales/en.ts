@@ -1209,6 +1209,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   updNotesHeading: 'Release notes',
   updNotesSource: 'From GitHub, not signed',
   updNotesEmpty: 'No release notes.',
+  updWhatsNew: 'What is new',
   updApply: 'Update',
   updConfirmHeading: 'Confirm the update',
   updConfirmFromTo: 'From version {from} to version {to}',

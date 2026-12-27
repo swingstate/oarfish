@@ -429,15 +429,18 @@ describe('apply', () => {
     return byTestId('upd-confirm-submit') as HTMLButtonElement;
   }
 
-  it('opens a labelled confirmation with the facts, the restart sentence and the focus on the confirm button', async () => {
-    const submit = await openConfirm();
-    const panel = screen.getByRole('region', { name: t.updConfirmHeading });
+  it('opens a dialog with what is new and the facts, with the focus on its title', async () => {
+    await openConfirm();
+    const panel = screen.getByTestId('upd-confirm-dialog');
+    expect(screen.getByTestId('upd-confirm-notes').textContent).toBe(sampleNotes);
+    expect(panel.textContent).toContain(t.updWhatsNew);
     expect(panel.textContent).toContain(fmt('updConfirmFromTo', { from: '0.1.0-alpha.7', to: nextVersion }));
     expect(panel.textContent).toContain(t.updRollbackText);
     expect(panel.textContent).toContain(t.updSignatureChecked);
     expect(panel.textContent).toContain(t.updConfirmRestart);
-    expect(document.activeElement).toBe(submit);
+    expect(document.activeElement?.textContent).toBe(t.updConfirmHeading);
     expect(panel.querySelector('input')).toBeNull(); // no password here: the administration mode is the proof
+    expect(count(APPLY)).toBe(0);
   });
 
   it('Escape and Abbrechen close it and give the focus back to the apply button', async () => {

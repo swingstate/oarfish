@@ -1221,6 +1221,7 @@ export const deUi = {
   updNotesHeading: 'Release Notes',
   updNotesSource: 'Von GitHub, nicht signiert',
   updNotesEmpty: 'Keine Release Notes.',
+  updWhatsNew: 'Was ist neu',
   updApply: 'Aktualisieren',
   updConfirmHeading: 'Update bestätigen',
   updConfirmFromTo: 'Von Version {from} auf Version {to}',

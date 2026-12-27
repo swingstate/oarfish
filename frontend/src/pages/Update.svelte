@@ -2,6 +2,7 @@
   import { onMount, tick, type Snippet } from 'svelte';
   import Badge from '../components/Badge.svelte';
   import Card from '../components/Card.svelte';
+  import Dialog from '../components/Dialog.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import FormMessage from '../components/FormMessage.svelte';
   import Icon from '../components/Icon.svelte';
@@ -278,11 +279,9 @@
 
   // ---- apply, second confirmation, discard ----------------------------------
 
-  async function openConfirm(): Promise<void> {
+  function openConfirm(): void {
     confirmOpen = true;
     formError = null;
-    await tick();
-    submitButton?.focus();
   }
 
   async function closeConfirm(): Promise<void> {
@@ -290,13 +289,6 @@
     formError = null;
     await tick();
     applyButton?.focus();
-  }
-
-  function onConfirmKey(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && confirmOpen && !busy) {
-      event.preventDefault();
-      void closeConfirm();
-    }
   }
 
   async function submitApply(event: SubmitEvent, version: string, components: boolean): Promise<void> {
@@ -461,8 +453,6 @@
   }
 </script>
 
-<svelte:window onkeydown={onConfirmKey} />
-
 <div data-testid="update">
   {#if !embedded}<PageHeader title={t.updateTitle} />{/if}
 
@@ -576,28 +566,7 @@
                   <p>{a.verify_error ? updateErrorText(a.verify_error.code) : t.errorGeneric}{a.verify_error && saysNotInstalled.has(a.verify_error.code) ? '' : ` ${t.updSignatureFailedNote}`}</p>
                 </Notice>
               {/if}
-              {#if canApply && confirmOpen}
-                <!-- The confirmation (ADR 0010 U9): target, effect, permission and the way back before the action (spec 7.1). -->
-                <section class="confirm" aria-labelledby="upd-confirm-heading" data-testid="upd-confirm">
-                  <h3 id="upd-confirm-heading">{t.updConfirmHeading}</h3>
-                  <KeyValueList
-                    lined
-                    aligned
-                    items={[{ label: t.updVersionLabel, value: fmt('updConfirmFromTo', { from: st.installed_version, to: a.version }) }, ...offerItems(a, false)]}
-                  />
-                  {#key errorSeq}
-                    {#if formError}<FormMessage tone="critical" testid="form-error">{formError.text}</FormMessage>{/if}
-                  {/key}
-                  <form class="form" novalidate onsubmit={(e) => void submitApply(e, a.version, false)}>
-                    <div class="buttons">
-                      <button type="submit" class="primary" bind:this={submitButton} disabled={busy} data-testid="upd-confirm-submit">{busy ? t.updConfirmWorking : t.updApply}</button>
-                      <button type="button" onclick={() => void closeConfirm()} disabled={busy}>{t.updCancel}</button>
-                    </div>
-                  </form>
-                </section>
-              {:else}
-                <KeyValueList lined aligned items={offerItems(a, true)} />
-              {/if}
+              <KeyValueList lined aligned items={offerItems(a, true)} />
             </div>
           {/if}
 
@@ -618,8 +587,8 @@
             <button type="button" onclick={() => void runCheck(true)} disabled={checkRunning || lockLeft > 0 || !!job?.running || watching || restart !== 'none'} aria-describedby="upd-check-note" data-testid="upd-check-now">
               {checkRunning ? t.updChecking : t.updCheckNow}
             </button>
-            {#if canApply && !confirmOpen}
-              <button type="button" class="primary" bind:this={applyButton} onclick={() => void openConfirm()} data-testid="upd-apply">{t.updApply}</button>
+            {#if canApply}
+              <button type="button" class="primary" bind:this={applyButton} onclick={openConfirm} data-testid="upd-apply">{t.updApply}</button>
             {/if}
           </div>
 
@@ -750,6 +719,35 @@
     </div>
   {/if}
 </div>
+
+<!-- The confirmation (ADR 0010 U9): what is new, target, effect and the way back before the action (spec 7.1). -->
+{#if st?.available && canApply && confirmOpen}
+  {@const a = st.available}
+  <Dialog id="upd-confirm" title={t.updConfirmHeading} {busy} onclose={() => void closeConfirm()} returnFocus={applyButton}>
+    <div class="confirm" data-testid="upd-confirm">
+      <p class="num">{fmt('updConfirmFromTo', { from: st.installed_version, to: a.version })}</p>
+      <h3 id="upd-new-heading">{t.updWhatsNew}</h3>
+      <!-- Release notes are untrusted: one text node, never markup (ADR 0010 U9). -->
+      {#if a.notes.trim() === ''}
+        <p>{t.updNotesEmpty}</p>
+      {:else}
+        <p class="hint">{t.updNotesSource}</p>
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <div class="notes-text" role="group" aria-labelledby="upd-new-heading" tabindex="0" data-testid="upd-confirm-notes">{a.notes}</div>
+      {/if}
+      <KeyValueList lined aligned items={offerItems(a, false)} />
+      {#key errorSeq}
+        {#if formError}<FormMessage tone="critical" testid="form-error">{formError.text}</FormMessage>{/if}
+      {/key}
+      <form class="form" novalidate onsubmit={(e) => void submitApply(e, a.version, false)}>
+        <div class="buttons">
+          <button type="button" onclick={() => void closeConfirm()} disabled={busy}>{t.updCancel}</button>
+          <button type="submit" class="primary" bind:this={submitButton} disabled={busy} data-testid="upd-confirm-submit">{busy ? t.updConfirmWorking : t.updApply}</button>
+        </div>
+      </form>
+    </div>
+  </Dialog>
+{/if}
 
 <style>
   .channel {
@@ -890,9 +888,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
-    padding: var(--space-3) var(--space-4);
-    border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-md);
   }
 
   @media (forced-colors: active) {
