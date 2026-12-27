@@ -89,6 +89,19 @@ Open items for `v0.1.0-alpha.35`:
 | (task) VER1 | Evidence for the status Verified (specification 3.6, 16 item 8), under the rules of [`VERIFIED.md`](VERIFIED.md) (D-C103); part of the G13 acceptance. Not started; with `v0.1.0-alpha.38` (D-C162). |
 | G13 | Hardening and MVP acceptance, on `v0.1.0-alpha.38` (D-C162). |
 
+## Network settings in v0.1.0-beta.1 (D-C171)
+
+Design: [ADR 0028](adr/0028-network-settings.md) (proposed). Nothing is built; work starts after `v0.1.0-alpha.35` is released. The steps run in this order, and a step that cannot show its rollback on both boards is not released.
+
+| Step | Content | State |
+|---|---|---|
+| NET0 | Device spike on both boards: what writes the network settings, and whether an unconfirmed change is gone after a rollback and after pulling the power | not started |
+| NET1 | Hardware name, access in the home network and tailnet access move to the page Netzwerk (interface only) | not started |
+| NET2 | The rollback frame and DNS servers | not started |
+| NET3 | A further Wi-Fi network | not started |
+| NET4 | Fixed IPv4 address | not started |
+| NET5 | Wi-Fi off while the cable is connected | not started |
+
 ## Specification items without a step
 
 Items the specification asks for that no step covers yet. Each keeps the proposal of the C1 report (D-C103 item 6).

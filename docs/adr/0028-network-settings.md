@@ -1,0 +1,78 @@
+# ADR 0028: Network settings with rollback
+
+- Status: **Proposed** (2026-12-27). The scope is decided (D-C171); the mechanism below is a proposal until the spike NET0 has run on both boards. Nothing is built and nothing is Verified.
+
+## Context
+
+The page Netzwerk only shows values. D-C171 adds settings in `v0.1.0-beta.1`. The hardware is often reachable over the network only, so a wrong setting can lock the person out.
+
+The two reference systems manage the network differently (facts of the probe of 2026-12-22, [ADR 0014 A9.1](0014-privileged-system-service.md#amendment-a9-the-device-name-as-a-typed-operation-onb2)): Raspberry Pi OS uses NetworkManager, Ubuntu Server uses netplan with systemd-networkd. **Not checked:** whether the Raspberry Pi OS card also has netplan above NetworkManager, as newer images do.
+
+## Decisions proposed
+
+### W1. One interface, two adapters
+
+The page offers the same settings on both systems. The root side picks the adapter from the detected network backend (`network_backend`, [`DETECTION.md`](../DETECTION.md)), not from the distribution name. With no supported backend, or more than one active, the page shows the values without settings and says why (ORB-GEN-004).
+
+### W2. Typed operations only
+
+New rows of the catalogue ([ADR 0014](0014-privileged-system-service.md) S2), worker class `network`, proof: the grant of the administration mode. Names are proposals.
+
+| Operation | Arguments | Risk |
+|---|---|---|
+| `network.dns_set` | interface, `automatic` or one to three IP addresses | M |
+| `network.wifi_add` | network name, password | M |
+| `network.wifi_forget` | the id of a network Oarfish added | M |
+| `network.ipv4_set` | interface, `automatic` or address, prefix, router | H |
+| `network.radio_set` | `on` or `off` (Wi-Fi only) | H |
+| `network.confirm`, `network.revert` | none | L, M |
+
+Every argument is checked in the service and again at the root side. No request names a file, a program or a line of configuration. `confirm` and `revert` follow the pattern of `system.hostname_confirm` and `.hostname_revert`: they take nothing from the request.
+
+### W3. Rollback on the hardware
+
+One change at a time. It applies to DNS, the fixed address and the moment the person switches the option of W5 on; later automatic switching asks for no confirmation.
+
+1. **Nothing permanent before the confirmation.** The new state is written to a place that does not survive a reboot (netplan: `/run/netplan/`; NetworkManager: a change that is not saved to disk, or its checkpoint function). Pulling the power therefore restores the old state.
+2. **The timer is at the root side.** The root side arms it before it applies the change and does not depend on the service, the browser or the network. After 3 minutes without `network.confirm` the old state comes back.
+3. **Confirmation over the new state.** A signed-in session with the administration mode, over a connection that works after the change. After a new address the person opens it and signs in again; the dialog shows the address before the change.
+4. **Then permanent.** Only the confirmation writes the state where it survives a reboot.
+5. `netplan try` alone is not used: its documentation names known faults in the rollback.
+
+A further Wi-Fi network needs no confirmation: it is added below the priority of the active one, and the active connection is not touched.
+
+### W4. Secrets
+
+The Wi-Fi password travels in the request file of the worker, never as a program argument, and ends in the file of the system that only root reads. It is never in an answer, the audit, a log or a setting of Oarfish. No network name is written to the audit or a log.
+
+### W5. Wi-Fi off while the cable is connected
+
+Off by default. The service already watches the links; it asks for `network.radio_set` `off` when the cable has had a link and a private address for some time, and `on` as soon as that ends. No new root daemon. Wi-Fi comes back on when the service stops and after every reboot; NET0 checks how to hold that, because the systems may keep the radio state.
+
+### W6. What Oarfish does not do
+
+It does not change or remove the active Wi-Fi connection, scan for networks, open an access point, or set firewall rules or routes. It removes only what it added.
+
+## Steps
+
+NET0 to NET5 in [`ROADMAP.md`](../ROADMAP.md#network-settings-in-v010-beta1-d-c171). NET2 to NET5 need a new component set.
+
+## Spike NET0 (before any code)
+
+On both cards, with a way back that does not depend on the network:
+
+1. Which programs own the configuration, and in which files.
+2. A DNS change applied and reverted through each backend.
+3. An unconfirmed change followed by pulled power: the old state is back.
+4. Whether the worker sandbox can reach what it needs without a new capability.
+5. Switching the Wi-Fi radio off and on, and its state after a reboot.
+
+If 3 or 4 fails on a system, that setting is not offered there and the owner decides how to go on.
+
+## Tests
+
+Against a fake broker: confirm, timeout, restart while a change waits, a second change while one waits, invalid arguments, no secret in any output. On both boards: AT-036.
+
+## Not decided here
+
+The exact times of W3 and W5, and whether Raspberry Pi OS needs a third adapter for netplan above NetworkManager.

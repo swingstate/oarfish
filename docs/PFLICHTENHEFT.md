@@ -2,7 +2,7 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.34
+- Dokumentversion: 0.4.35
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
 - Stand: 27. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
@@ -323,6 +323,7 @@ Profile dürfen keine beliebigen Shellkommandos enthalten. Sie referenzieren aus
 - GitHub-Actions-CI und Linux-ARM64-Release-Builds.
 - Erstinstallation über `install.sh` aus einem GitHub Release.
 - GUI-basierter Self-Update-Prozess mit Signaturprüfung, Healthcheck und Rollback.
+- Netzwerk-Einstellungen mit Rückfall: DNS-Server, weiteres WLAN, feste IP-Adresse und Vorrang des Kabels (6.6, D-C171).
 
 ### 4.2 Core und First-Party-Plugins
 
@@ -355,7 +356,7 @@ Der Core muss ohne alle Plugins vollständig starten. Tailscale ist weder für I
 - Öffentliche Internet-Exponierung des Management-UIs als Default.
 - Ubuntu Core oder nicht-systemd-basierte Distributionen.
 - Ändern des Besitzers (`chown`), frei gewählte Verzeichnisse als Wurzeln in Files, Oarfish als Server von Freigaben, SFTP, WebDAV, FTP und Cloud-Speicher als Ziel (D-C144).
-- Ändern der WLAN-Verbindung und Access Point.
+- Access Point, Ändern oder Entfernen der aktiven WLAN-Verbindung, Suchen nach Funknetzen, Firewall-Regeln und eigene Routen (D-C171).
 - Cloud-Dienste als Sicherungsziel, zeitgesteuerte Sicherungen und Sicherung der Daten in Apps (6.14, D-C146).
 - Frei gewählte Partitionen, Ändern des Systemlaufwerks und andere RAID-Arten als RAID 1.
 
@@ -495,9 +496,13 @@ Die folgenden Anforderungen sind verbindliche Grundlage für Implementierung, Te
 |---|---|---|---|
 | ORB-NET-001 | Interfaces, Adressen, Linkstatus, Standardroute und DNS müssen sichtbar sein. | MUSS | Aktueller Zustand wird ohne Konfigurationsänderung angezeigt, einschließlich Standardroute und DNS-Servern. |
 | ORB-NET-002 | WLAN-Status und Signalstärke sollen angezeigt werden, soweit verfügbar. | SOLL | Zero 2 W zeigt SSID, Signal und Verbindungsstatus ohne Secrets. |
-| ORB-NET-003 | Änderungen an primärer Konnektivität benötigen einen Rückfallmechanismus. | MUSS | Ohne sicheren Rollback werden Änderungen im MVP nicht angeboten. Im MVP wird die WLAN-Verbindung nur angezeigt, nicht geändert. |
+| ORB-NET-003 | Änderungen an primärer Konnektivität benötigen einen Rückfallmechanismus. | MUSS | Ohne sicheren Rückfall wird eine Änderung nicht angeboten. Eine Änderung, die den Zugang kosten kann, wird nach wenigen Minuten ohne Bestätigung auf der Hardware selbst zurückgenommen und übersteht vor der Bestätigung keinen Neustart (D-C171). |
 | ORB-NET-004 | Remote-Zugriff ist kein Core-Zwang. | MUSS | Oarfish funktioniert lokal ohne Tailscale, VPN oder Cloudservice. |
 | ORB-NET-005 | Plugins dürfen Netzwerkfunktionen nur mit expliziter Capability-Freigabe verändern. | MUSS | Berechtigungsdialog nennt Dienste, Routen und Firewallauswirkungen. |
+| ORB-NET-006 | Die DNS-Server müssen zwischen automatisch und eigenen Adressen umgestellt werden können (D-C171). | MUSS | Nur gültige IP-Adressen. Ohne Bestätigung gilt wieder der vorherige Stand. |
+| ORB-NET-007 | Ein weiteres WLAN muss hinterlegt und wieder entfernt werden können (D-C171). | MUSS | Die aktive Verbindung bleibt unverändert. Entfernen lassen sich nur von Oarfish hinterlegte Netze. Das WLAN-Passwort steht in keiner Antwort, keinem Audit, keinem Log und keiner Prozessliste. |
+| ORB-NET-008 | Die IPv4-Adresse muss zwischen automatisch (DHCP) und fest umgestellt werden können (D-C171). | MUSS | Adresse, Präfix, Router und DNS werden geprüft. Die Änderung gilt erst nach Bestätigung über die neue Einstellung, sonst gilt wieder der vorherige Stand. |
+| ORB-NET-009 | Wahlweise soll bei verbundenem Kabel das WLAN ausgeschaltet und ohne Kabelverbindung wieder eingeschaltet werden (D-C171). | SOLL | Standardmäßig aus. Fällt das Kabel weg, der Dienst aus oder startet die Hardware neu, ist das WLAN wieder an. |
 
 ### 6.7 Plugin-Plattform
 
@@ -1123,6 +1128,7 @@ Das geschlossene Vokabular steht in ADR 0015 P4 (D-C121); hinzu kommen unter and
 | AT-033 | Eigene Container | Öffentliches und privates Image, Ablehnung aller Punkte von ORB-CNT-016, Test-Token nirgends lesbar, auf beiden Karten. |
 | AT-034 | Zweiter Faktor | Anmeldung mit Code und mit Wiederherstellungscode, kein Code zweimal, Rückweg auf der Hardware, kein Geheimnis in Audit oder Log. |
 | AT-035 | Vertrauter Browser | Ohne Code nur mit Cookie und Passwort, Ablauf nach 30 Tagen, Entfernen und Passwortänderung wirken. |
+| AT-036 | Netzwerk-Einstellungen | Auf beiden Referenzkarten: jede Änderung einmal bestätigt, einmal ohne Bestätigung zurückgenommen, einmal durch Stromtrennen vor der Bestätigung zurückgesetzt; kein Passwort in Audit, Log oder Prozessliste. |
 | AT-030 | Verlauf (nach dem MVP, D-C101) | Schreiblast und Leerlauf-CPU mit eingeschalteter Hintergrundmessung. |
 
 ### 12.4 Nachweisführung
@@ -1379,3 +1385,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.32 | 27. Dezember 2026 | Weiterleitung von HTTP auf HTTPS (D-C167, ADR 0012 A11): ORB-SEC-011 (über HTTP nur die Weiterleitung und das öffentliche Zertifikat der eigenen Zertifizierungsstelle); Kopfzeile: Dokumentversion und Stand. |
 | 0.4.33 | 27. Dezember 2026 | Ubuntu 26.04 wird in `v0.1.0-alpha.35` qualifiziert (D-C168): 14.2 (G12); Kopfzeile: Dokumentversion. |
 | 0.4.34 | 27. Dezember 2026 | Ablage der Konfiguration (D-C169): In Abschnitt 8.2 entfällt `/etc/oarfish/config.json`; die validierte Hauptkonfiguration ist `/var/lib/oarfish/settings.json`, weil der Dienst unter `/etc` nicht schreiben kann; Kopfzeile. |
+| 0.4.35 | 27. Dezember 2026 | Netzwerk-Einstellungen mit Rückfall im MVP, ab `v0.1.0-beta.1` (D-C171, ADR 0028 als Vorschlag): 4.1, 4.3, ORB-NET-003 geändert, neu ORB-NET-006 bis ORB-NET-009 und AT-036; Kopfzeile: Dokumentversion. |
