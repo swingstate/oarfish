@@ -17,6 +17,7 @@
   let username = $state('');
   let password = $state('');
   let code = $state('');
+  let trust = $state(false); // never preselected (ADR 0024 T12)
   let second = $state(false); // the password was right, the code is asked
   let codeInput: HTMLInputElement | undefined = $state();
   let busy = $state(false);
@@ -62,7 +63,7 @@
       return;
     }
     busy = true;
-    const result = await loginCode(code);
+    const result = await loginCode(code, trust);
     code = '';
     busy = false;
     if (result.ok) {
@@ -76,6 +77,7 @@
   async function back(): Promise<void> {
     second = false;
     code = '';
+    trust = false;
     error = null;
     await tick();
     userInput?.focus();
@@ -112,6 +114,7 @@
           error={error?.field === 'code' ? error.text : null}
           disabled={busy}
         />
+        <label class="trust"><input type="checkbox" bind:checked={trust} disabled={busy} /> {t.mfaTrust}</label>
       {:else}
         <FormField
           id="login-username"
@@ -142,6 +145,13 @@
 </div>
 
 <style>
+  .trust {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--target-min);
+  }
+
   .buttons {
     display: flex;
     gap: var(--space-2);

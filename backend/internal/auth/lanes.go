@@ -49,6 +49,9 @@ type Attempt struct {
 	// Device is the raw value of the device cookie, or "". Only a value whose
 	// MAC verifies puts the attempt in L1.
 	Device string
+	// Trust is the raw value of the cookie of a trusted browser, or "" (ADR
+	// 0024 T12). It only spares the code after a right password.
+	Trust string
 	// Remote is the remote address of the connection on a LAN listener. It is
 	// never taken from a header. Invalid means the loopback listener.
 	Remote netip.Addr

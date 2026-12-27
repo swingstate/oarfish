@@ -247,6 +247,9 @@ func (m *Manager) Login(ctx context.Context, att Attempt, username, password str
 	}
 	m.mfaMu.Lock()
 	factor, broken := m.mfa.file != nil, m.mfa.broken
+	if factor && m.trusts(att.Trust, acc.PasswordHash) {
+		factor = false
+	}
 	m.mfaMu.Unlock()
 	if broken {
 		return "", nil, ErrUnavailable
@@ -373,6 +376,8 @@ func (m *Manager) changeAccount(ctx context.Context, s *Session, current, next, 
 	m.account = &updated
 	m.mu.Unlock()
 	m.endChallenges()
+	// The new password voids every trust by itself; the file goes too.
+	_, _ = m.Untrust("")
 	m.sessions.DeleteOthers(s)
 	return nil
 }
