@@ -2,7 +2,7 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.32
+- Dokumentversion: 0.4.33
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
 - Stand: 27. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
@@ -1201,7 +1201,7 @@ Der Implementierungsagent muss vor jeder Arbeit:
 | G10 | Containers Plugin | Engine Detection, Liste, Details, Logs und Lifecycle; danach App-Liste, App-Updates und eigene Container (ADR 0023, D-C147). | Mindestens eine reale Engine verifiziert. |
 | BK1 | Backup Plugin | Sicherung und Wiederherstellung der Oarfish-Einstellungen (6.14, D-C146); Entwurfsstopp BK0 davor; nach G10 und vor G13. | ORB-BAK-001 bis -009 nachgewiesen. |
 | G11 | Oarfish Assist | Provider-Setup, Read-only Tools, Redaction und UI. | Nach dem MVP (D-C143). Reale read-only Diagnose. |
-| G12 | Ubuntu Qualification | Ubuntu Server LTS ARM64 Adapter und physische oder gleichwertige Qualifikation. | Nach dem MVP (D-C101); im MVP nur Vorbereitung (16 Punkt 10). |
+| G12 | Ubuntu Qualification | Ubuntu Server LTS ARM64 Adapter und physische oder gleichwertige Qualifikation. | Nach dem MVP (D-C101); im MVP Vorbereitung (16 Punkt 10) und die Qualifizierung von Ubuntu 26.04 in `v0.1.0-alpha.35` (D-C168). |
 | G13 | Hardening und MVP | Security Review, UX, Performance, Dokumentation und Release. | Alle MVP-MUSS-Abnahmen bestanden. |
 | Post-MVP | Weitere SBCs | Armbian, Rockchip und weitere Boardfamilien. | Je Board dokumentierter Supportstatus. |
 
@@ -1378,3 +1378,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.30 | 27. Dezember 2026 | Entscheidung zum vertrauten Browser (D-C165): 6.11 (neu ORB-AUTH-007), 12.3 (AT-035); Kopfzeile: Dokumentversion. |
 | 0.4.31 | 27. Dezember 2026 | Journal- und Prozessansicht gehören zum MVP, nicht mehr Reserve (D-C164): 4.1, ORB-LOG-001, 7.2, 14.2 (G7). ORB-SEC-012: Das Lesen der Journal-Ansicht braucht nur die Sitzung (D-C166, ADR 0027). |
 | 0.4.32 | 27. Dezember 2026 | Weiterleitung von HTTP auf HTTPS (D-C167, ADR 0012 A11): ORB-SEC-011 (über HTTP nur die Weiterleitung und das öffentliche Zertifikat der eigenen Zertifizierungsstelle); Kopfzeile: Dokumentversion und Stand. |
+| 0.4.33 | 27. Dezember 2026 | Ubuntu 26.04 wird in `v0.1.0-alpha.35` qualifiziert (D-C168): 14.2 (G12); Kopfzeile: Dokumentversion. |

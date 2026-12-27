@@ -16,8 +16,8 @@ import (
 // Debian has no such file.
 type raspberryPiOS struct{}
 
-func (raspberryPiOS) Name() string   { return "raspberry_pi_os" }
-func (raspberryPiOS) Status() string { return StatusInitialTarget }
+func (raspberryPiOS) Name() string          { return "raspberry_pi_os" }
+func (raspberryPiOS) Status(Release) string { return StatusInitialTarget }
 func (raspberryPiOS) Matches(rel Release, fsys fs.FS) bool {
 	if rel.ID == "raspbian" {
 		return true

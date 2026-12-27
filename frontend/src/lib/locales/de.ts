@@ -2345,6 +2345,7 @@ export const deApi = {
   'adapter.debian_family': 'Debian-Familie',
   'adapter.generic_linux': 'Linux (nicht erkannt)',
   'adapterStatus.initial-target': 'noch nicht verifiziert',
+  'adapterStatus.qualified': 'noch nicht verifiziert',
   'adapterStatus.not-yet-qualified': 'noch nicht qualifiziert',
   'adapterStatus.generic': 'allgemeine Unterstützung',
   'adapterStatus.unrecognised': 'nicht erkannt',
