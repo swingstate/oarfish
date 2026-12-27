@@ -119,4 +119,20 @@
       background: var(--color-surface);
     }
   }
+
+  /* Phone (D-C174). */
+  @media (max-width: 39.999rem) {
+    /* Restart and shutdown are in the user menu of the top bar. */
+    .top > :global(.bar) {
+      display: none;
+    }
+
+    .top .areas {
+      flex: 1;
+    }
+
+    .failed {
+      margin-inline-start: var(--space-1);
+    }
+  }
 </style>

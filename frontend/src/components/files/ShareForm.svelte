@@ -111,4 +111,12 @@
     justify-content: flex-end;
     gap: var(--space-2);
   }
+
+  /* Phone: 44 CSS px and 1rem text, so that iOS does not zoom the page on focus. */
+  @media (max-width: 39.999rem) {
+    input[type='password'] {
+      min-height: var(--target-touch);
+      font-size: 1rem;
+    }
+  }
 </style>

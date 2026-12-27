@@ -22,6 +22,8 @@
   import { filesAvailable, forgetFiles, loadFilesAvailable } from './lib/files.svelte';
   import { onPowerAccepted, type PowerAction, type PowerHost } from './lib/power';
   import type { NavItem } from './lib/ui';
+  import More from './pages/More.svelte';
+  import { MORE_HREF, phoneTabs } from './lib/phoneNav';
   import { appsPage, backupPage, contributions, forgetPlugins, loadPlugins, parsePluginHash, pluginName, pluginsOverview } from './lib/plugins.svelte';
   import { routeFromHash, routes } from './routes';
 
@@ -183,6 +185,10 @@
     pluginView ? (apps && pluginView.plugin.id === 'containers' ? 'apps' : backup && pluginView.plugin.id === 'backup' ? 'backup' : 'plugins') : route.id,
   );
   const accountRoute = routes.find((r) => r.id === 'account')!;
+  // Where "back" leads on a phone: a plugin's own page to Erweiterungen, every page without a tab to "Mehr".
+  const back = $derived(
+    route.id === 'more' && !pluginView ? undefined : currentId === 'plugins' && pluginView ? '#/plugins' : phoneTabs(items).some((i) => i.id === currentId) ? undefined : MORE_HREF,
+  );
 
   const title = $derived(
     power === 'reboot'
@@ -211,7 +217,7 @@
 {:else if phase === 'app'}
   <!-- Loaded once per opening of the app; the header strip of the page shows it. -->
   <UpdateNotice part="load" />
-  <AppShell {items} current={currentId}>
+  <AppShell {items} current={currentId} {back}>
     {#snippet account()}
       <UserMenu username={displayName() || username || (sessionUser() ?? '')} accountHref={accountRoute.path} current={route.id === 'account'} onLogout={signOut} busy={loggingOut} />
     {/snippet}
@@ -224,6 +230,8 @@
       {/key}
     {:else if route.id === 'network'}
       <Network section={sectionId} />
+    {:else if route.id === 'more'}
+      <More {items} username={displayName() || username || (sessionUser() ?? '')} accountHref={accountRoute.path} />
     {:else}
       <route.component />
     {/if}

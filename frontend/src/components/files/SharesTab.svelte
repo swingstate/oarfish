@@ -244,4 +244,12 @@
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
   }
+
+  /* Phone: the menu button is a touch target of at least 44 CSS px (tokens.css). */
+  @media (max-width: 39.999rem) {
+    .dots {
+      width: var(--target-touch);
+      min-height: var(--target-touch);
+    }
+  }
 </style>

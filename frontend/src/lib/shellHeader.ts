@@ -8,4 +8,6 @@ export const SHELL_HEADER = Symbol('oarfish.shell-header');
 export interface ShellHeader {
   readonly account?: Snippet;
   readonly notice?: Snippet;
+  /** On a phone, where the back link of the top bar leads; none on the pages of the tab bar. */
+  readonly back?: string;
 }

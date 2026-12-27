@@ -4,6 +4,7 @@
   import { fmt, has, msg, t } from '../lib/i18n';
   import type { Alert, AlertMessage } from '../lib/metrics';
   import { levelIcon, levelTone } from '../lib/ui';
+  import { isPhone } from '../lib/phone.svelte';
   import Icon from './Icon.svelte';
 
   let { alert }: { alert: Alert } = $props();
@@ -15,6 +16,8 @@
   };
   // The id is the rule, with the mount point after a colon for storage rules. A
   // rule without a short title simply has none; the cause then leads.
+  // On a phone an alert with a short title is one row; a tap shows cause, impact and next step.
+  let open = $state(false);
   const titleKey = $derived('alertTitle.' + alert.id.split(':')[0]);
 </script>
 
@@ -24,9 +27,11 @@
     <div class="title">
       <!-- The group heading names the level for a screen reader; this word shows it in the row. -->
       <span class="level" aria-hidden="true">{msg('level.' + alert.level)}</span>
-      {#if has(titleKey)}<h4>{msg(titleKey)}</h4>{/if}
+      {#if has(titleKey) && isPhone()}
+        <h4><button type="button" class="fold" aria-expanded={open} onclick={() => (open = !open)}>{msg(titleKey)} <span aria-hidden="true">{open ? '▾' : '▸'}</span></button></h4>
+      {:else if has(titleKey)}<h4>{msg(titleKey)}</h4>{/if}
     </div>
-    <dl>
+    <dl class:visually-hidden={isPhone() && has(titleKey) && !open}>
       <div class="col">
         <dt>{t.alertCause}</dt>
         <dd class="cause">{text(alert.cause)}</dd>
@@ -141,6 +146,16 @@
     white-space: nowrap;
   }
 
+  .fold {
+    min-height: var(--target-min);
+    padding: 0;
+    font-size: inherit;
+    font-weight: inherit;
+    text-align: start;
+    background: transparent;
+    border: 0;
+  }
+
   @media (forced-colors: active) {
     .alert {
       border-color: CanvasText;
@@ -148,6 +163,28 @@
 
     .mark {
       border: 1px solid CanvasText;
+    }
+  }
+
+  /* Phone (D-C174). */
+  @media (max-width: 39.999rem) {
+    .alert {
+      align-items: flex-start;
+      gap: var(--space-2);
+    }
+
+    .main {
+      flex-basis: 0;
+    }
+
+    .title,
+    dl:not(.visually-hidden) {
+      display: block;
+    }
+
+    /* The shape and colour of the icon say the level; the word stays for the group heading. */
+    .level {
+      display: none;
     }
   }
 </style>

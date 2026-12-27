@@ -868,4 +868,17 @@
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
   }
+
+  /* Phone (D-C174): the switch, then search and "add" in their own line; a row of an app keeps its buttons together. */
+  @media (max-width: 39.999rem) {
+    .bar,
+    .tools {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .tools input {
+      width: 100%;
+    }
+  }
 </style>

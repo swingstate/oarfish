@@ -214,4 +214,16 @@
   .warn {
     color: var(--color-critical-fg);
   }
+
+  /* Phone: touch targets of at least 44 CSS px (tokens.css). */
+  @media (max-width: 39.999rem) {
+    .close {
+      width: var(--target-touch);
+      min-height: var(--target-touch);
+    }
+
+    dd button {
+      min-height: var(--target-touch);
+    }
+  }
 </style>

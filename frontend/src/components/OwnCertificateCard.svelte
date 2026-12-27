@@ -271,4 +271,11 @@
   .fingerprint {
     overflow-wrap: anywhere;
   }
+
+  /* Phone: the download link is a touch target of at least 44 CSS px (tokens.css). */
+  @media (max-width: 39.999rem) {
+    .download {
+      min-height: var(--target-touch);
+    }
+  }
 </style>

@@ -142,4 +142,16 @@
       border-color: CanvasText;
     }
   }
+
+  /* Phone (D-C174). */
+  @media (max-width: 39.999rem) {
+    .card {
+      padding: 0.75rem 0.875rem;
+      box-shadow: none;
+    }
+
+    .mark {
+      display: none;
+    }
+  }
 </style>

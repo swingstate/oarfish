@@ -184,4 +184,45 @@
       border-color: CanvasText;
     }
   }
+
+
+  /* Phone: the summary is a touch target of at least 44 CSS px (tokens.css). */
+  @media (max-width: 39.999rem) {
+    summary {
+      min-height: var(--target-touch);
+    }
+  }
+
+  /* Phone (D-C174). */
+  @media (max-width: 39.999rem) {
+    summary {
+      justify-content: center;
+      min-width: var(--target-touch);
+      padding: 0;
+      background: transparent;
+      border: 0;
+      box-shadow: none;
+    }
+
+    summary::before,
+    .name {
+      display: none;
+    }
+
+    .avatar {
+      width: 2rem;
+      height: 2rem;
+      font-size: var(--text-sm);
+    }
+
+    /* The menu is a sheet above the tab bar. */
+    .menu {
+      position: fixed;
+      inset-block: auto 0;
+      inset-inline: 0;
+      padding: var(--space-3) var(--space-3) calc(var(--space-4) + env(safe-area-inset-bottom));
+      border-radius: 18px 18px 0 0;
+      box-shadow: var(--shadow-raised);
+    }
+  }
 </style>
