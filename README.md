@@ -77,7 +77,7 @@ With a profile you get:
 - **The right sensors.** Temperature, and on the Raspberry Pi 5 also fan speed and undervoltage.
 - **A clear status.** How well the board is supported, and what its limits are.
 
-Profiles for the **Raspberry Pi 5** and the **Raspberry Pi Zero 2 W** are built in. New or improved ones can arrive without a new Oarfish release: choose **Check for new** on the Hardware page, or upload the files. Only signed profiles are accepted.
+Profiles for the **Raspberry Pi 5** and the **Raspberry Pi Zero 2 W** are built in. New or improved ones can arrive without a new Oarfish release: fetch them online from the Hardware page, or upload the files. Only signed profiles are accepted.
 
 No profile for your board? Oarfish still runs, in a generic mode with the basics.
 
