@@ -268,7 +268,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `FormField` | Label, optional help, input and the field's own error, tied together with `for`, `aria-describedby` and `aria-invalid`. | `id`, `label`, `value` (bindable), `type` (`text`, `password`), `autocomplete`, `help`, `error`, `disabled`, `input` (bindable element) | Always `autocapitalize="off"` and `spellcheck="false"`. An error adds a 2 px critical border and the error text below the field, never colour alone. |
 | `FormMessage` | The message area of a form. | `tone`, `testid` | `role="alert"` for `critical` (announced at once), `role="status"` otherwise. A new error is a new node, so the same sentence is announced again. |
 | `StepLine` | The five steps of the first start above the card's title (ONB1). | `label`, `steps` (names), `current` (index) | An ordered list; the current step has `aria-current="step"`, weight and a thicker bar, so it is not shown by colour alone. Not interactive. |
-| `DeviceName` | The device name, its change and the 3 minutes in which the change waits (ONB2), on the first start and in the card "Zugriff". | `view` (the settings answer with `hostname`), `onview`, `onreload` | The dialog is `Dialog`; a wrong name is an error of its field and takes the focus. After the change the focus goes to the heading of the waiting part, after "Namen behalten" to the button "Ändern". The seconds are not announced. |
+| `DeviceName` | The device name, its change and the 3 minutes in which the change waits (ONB2), on the first start and in the card "Hostname & lokaler Zugriff". | `view` (the settings answer with `hostname`), `onview`, `onreload` | The dialog is `Dialog`; a wrong name is an error of its field and takes the focus. After the change the focus goes to the heading of the waiting part, after "Namen behalten" to the button "Ändern". The seconds are not announced. |
 | `PageHeader` | The header strip of a page: the one `h1`, an optional small aside (the connection indicator), the user menu, and below it the update notice. | `title`, `aside`, `holdFocus` | Not sticky. After a page change the focus goes to the `h1`, which gets `tabindex="-1"` only then. Below 40rem the title is on its own line. |
 | `Card` | A labelled section with a heading (`<id>-heading`), an icon and a body. | `id`, `title`, `icon`, `stale`, `wide`, `sub`, `aside`, `tile` (a tile: smaller heading), `plain` (the heading is only for a screen reader, until the card is stale) | `stale`: the body is dimmed to `--opacity-stale` (contrast is tested at that opacity, including the tinted alerts) and the header shows the Veraltet badge. Every card of Dashboard, the alerts card included, uses it. |
 | `Badge` | A short status word. | `tone` (`neutral`, `success`, `information`, `warning`, `critical`), `icon` | The text is the meaning; the icon and colour only support it. |
@@ -446,8 +446,9 @@ Every fixture state also renders without a load error ("every state of the fixtu
 
 ### Activity page (step G7.4)
 
-The page has three tabs, each with its own address (D-C164): "Dienste" (`#/activity`, the service list below), "Prozesse" (`#/activity/processes`) and "Änderungen" (`#/activity/changes`). Only the open tab reads anything. The tabs are links (`aria-current`), with restart and shutdown at the right of the same line; "Dienste" carries the number of failed services once the list has been read.
+The page has four tabs, each with its own address (D-C164): "Protokoll" (`#/activity/journal`), "Dienste" (`#/activity`, the service list below), "Prozesse" (`#/activity/processes`) and "Änderungen" (`#/activity/changes`). Only the open tab reads anything. The tabs are links (`aria-current`), with restart and shutdown at the right of the same line; "Dienste" carries the number of failed services once the list has been read.
 
+- **Protokoll** (`components/activity/Journal.svelte`, ORB-LOG-001, ADR 0027): `POST /api/v1/journal` on opening, on a change of a filter and with "Aktualisieren"; it does not follow along. Filters: time range, level, source (all, kernel or a service) and text. At most 200 entries at a time, "Mehr anzeigen" goes on. A row opens to the whole message. Messages are shown as text only; recognised secrets arrive masked. The session is enough.
 - **Prozesse** (`components/activity/Processes.svelte`, ORB-PRC-001): `GET /api/v1/processes/all` every 3 s while the page is visible. At most 15 rows: name, what it belongs to (service, "Container", "Anmeldung" or "System"), user, PID, CPU, memory and a bar. A click on "CPU" or "Arbeitsspeicher" sorts. A process is not ended here.
 - **Änderungen** (`components/activity/Changes.svelte`, ORB-SEC-006): `GET /api/v1/changes` once on opening, the newest 500 entries of the audit file without reads of files and refused requests: time, account, what, target, "ausgeführt" or "nicht ausgeführt". A select filters by kind; 100 rows, then "Mehr anzeigen". Nothing can be edited or deleted.
 
@@ -743,14 +744,14 @@ Every step that changes something needs the administration mode. A refusal shows
 
 `pages/Settings.svelte` on `#/settings`, the last entry of the menu, for a signed-in user. Two areas, as a labelled list of links under the heading (not a second `nav` landmark): "Allgemein" (`#/settings`, everything below) and "Update" (`#/settings/update`, the update controls of [Update page](#update-page-step-g68), D-C135). The area is the address, so the update notice in the header strip and on the Dashboard links straight to it; the area is not a route of its own, and Einstellungen stays the current menu entry in both. It reads `GET /api/v1/settings` and `GET /api/v1/about` once on opening and uses the settings routes of [ADR 0012 A5](adr/0012-lan-access-https.md#amendment-a5-tr1c-3-as-implemented). No privileged operation, no change to the helper or the broker.
 
-- **Layout (VR1b).** Two columns of cards: "Zugriff", "Darstellung" (mode, language), "Zugriff über Tailnet" where it exists, "Über Oarfish"; then the plugin sections. Label left, value or control right.
+- **Layout (VR1b).** Two columns of cards: "Hostname & lokaler Zugriff", "Darstellung" (mode, language), "Zugriff über Tailnet" where it exists, "Über Oarfish"; then the plugin sections. Label left, value or control right.
 - **LAN access.** State, the addresses with an open listener as `https://<address>:8484`, and both fingerprints (certificate, public key) in upper case with colons, closed at first and open while a new certificate waits. Switching on or off and "Neues Zertifikat" run through `withAdmin` (see [Administration mode](#administration-mode-tr1b-1)). In a session from the local network "Zugriff ausschalten" is not offered; one sentence says that it needs the device itself or an SSH tunnel.
 - **Waiting change.** The seconds left after which the change is taken back (counted down in the page, not announced every second), and "Änderung bestätigen". A waiting LAN off has no button in a session from the local network. When the time is over the page reads the state once. No other change is offered while one waits.
 - **New certificate.** A confirmation first, which says that the browser will warn again. From the local network the request ends its own connection, so its answer can be lost; the page then says to reload and confirm within 3 minutes. While the change waits, the new fingerprints are shown with the sentence to compare them. A comparison made over the very connection that is being checked does not prove its origin.
 - **Rolled-back change.** Kind and time, with "Hinweis schließen".
 - **Refusals.** One sentence each (`lib/settingsErrors.ts`): `path_required`, `change_pending`, `nothing_pending`, `already_in_state`, `lan_off`, `admin_required`, `apply_failed`, `io_error`, `settings_unavailable`, `tailnet_on`, `tailnet_unavailable` (G9.4), `hostname_invalid`, `hostname_unavailable`, `hostname_failed`, `rate_limited`, `update_running`, `busy` (ONB2), no answer, unknown. After a refusal the state is read again.
 - **Access through the tailnet (G9.4, [ADR 0012 A6](adr/0012-lan-access-https.md#amendment-a6-reachability-through-the-tailnet-g94)).** A card "Zugriff über Tailnet", only when the settings answer has the member `tailnet` (a service before G9.4 has none). Off by default. While it cannot be switched on the card says why in one sentence (LAN access off, the system parts of Oarfish before the next component set, the extension Tailscale not active, a Tailscale that Oarfish did not set up, not connected) and offers no button. "Zugriff über Tailnet einschalten" first shows the confirmation of A6 T-6 (SSH and other services become reachable from the tailnet, the access rules of the tailnet limit that, the certificate warning comes once more, a firewall of the device can block it, confirm within 3 minutes); the change then waits in this card like any other. On, the card lists the tailnet addresses as `https://<address>:8484`. Off is sent at once without a confirmation and is not offered in a session that came over the tailnet. A refusal is shown in this card; `tailnet_on` (LAN off while it is on) in the LAN card.
-- **Device name (ONB2, [ADR 0012 A7](adr/0012-lan-access-https.md#amendment-a7-a-new-device-name-onb2)).** A row of the card "Zugriff" below the fingerprints, the same part as on the first start (`DeviceName`). "Ändern" opens one dialog: the new name with its rule (`lib/hostname.ts`, tested with the shared vector; what is typed is sent in lower case), then only what is true here: the new address where a responder for `.local` runs, the addresses that stay, the new browser warning (also when the old name comes back), the name in the tailnet, and the 3 minutes. While the change waits, the part counts the seconds down with "Namen behalten"; no other change is offered. When the time is over, the button goes away and the part says that the old name comes back and offers "Seite neu laden": the certificate changes with the name, so the open page may not reach the service until the browser has accepted it again. A page opened under the old name is refused by the service from then on, so it shows links to the addresses that work in place of the button. Where the name cannot be changed (system service does not answer, system parts before the next component set, no `hostnamectl`), it is shown with one sentence. A refusal is shown in the dialog. The rollback notice has its own sentence, also when the old name could not be brought back.
+- **Device name (ONB2, [ADR 0012 A7](adr/0012-lan-access-https.md#amendment-a7-a-new-device-name-onb2)).** A row of the card "Hostname & lokaler Zugriff" below the fingerprints, the same part as on the first start (`DeviceName`). "Ändern" opens one dialog: the new name with its rule (`lib/hostname.ts`, tested with the shared vector; what is typed is sent in lower case), then only what is true here: the new address where a responder for `.local` runs, the addresses that stay, the new browser warning (also when the old name comes back), the name in the tailnet, and the 3 minutes. While the change waits, the part counts the seconds down with "Namen behalten"; no other change is offered. When the time is over, the button goes away and the part says that the old name comes back and offers "Seite neu laden": the certificate changes with the name, so the open page may not reach the service until the browser has accepted it again. A page opened under the old name is refused by the service from then on, so it shows links to the addresses that work in place of the button. Where the name cannot be changed (system service does not answer, system parts before the next component set, no `hostnamectl`), it is shown with one sentence. A refusal is shown in the dialog. The rollback notice has its own sentence, also when the old name could not be brought back.
 - **Appearance.** The card "Darstellung" with `ThemeChoice` (VR1a, see [Theme choice](#theme-choice-vr1a)); the choice stays in the browser.
 - **Language.** The `LanguageSwitch` in the card "Darstellung"; the choice stays in the browser (D-C77).
 - **Update notice.** One `Switch` in the card "Darstellung", stored on the device (default on, D-C119), no administration mode. While it is on, the app asks the notice route once when it opens; the service asks GitHub at most once in 24 hours (ADR 0010 A11.1). The area Update shows the time of the last check.
@@ -766,7 +767,9 @@ Every step that changes something needs the administration mode. A refusal shows
 
 ### Own certificate (ADR 0012 A9)
 
-The component `OwnCertificateCard` (card `own-ca`) stands on the settings page while LAN access is on. One switch in the administration mode. While on: the download `/ca.crt`, a QR code with the address of the certificate for a phone, short steps for iPhone, Mac, Windows and Firefox, and the fingerprint of the authority. Switching off asks once. Tests: `components/OwnCertificateCard.test.ts`.
+The component `OwnCertificateCard` (card `own-ca`) stands on the settings page while LAN access is on. One switch in the administration mode. While on: every address the certificate is valid for, and one tab per system (Mac, iPhone, Windows, Linux, Android), preset from the browser. Mac, Windows and Linux offer a command to copy that carries the certificate (`lib/caCommands.ts`); the iPhone tab has a QR code with the plain HTTP address of `/ca.crt` and the steps; every system can download the file. Below, the fingerprint of the authority. Switching off asks once. While the authority is on, the access card shows neither the fingerprints of the certificate nor "new certificate". Tests: `components/OwnCertificateCard.test.ts`.
+
+The settings page has two columns of its own, so that a tall card leaves no gap beside it, and both end on one line (the last card of the shorter column grows): access, tailnet access, appearance, administration time and trash on the left; certificate and about on the right. Below 70rem the columns become one, with the certificate after the two access cards.
 
 ## Areas of a page, and the page Apps
 
@@ -2100,6 +2103,34 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `actProcLoading` | Die Prozesse werden gelesen … | Reading the processes … |
 | `actProcError` | Die Prozesse konnten nicht gelesen werden. | The processes could not be read. |
 | `actProcShown` | {shown} von {total} Prozessen. | {shown} of {total} processes. |
+| `actTabJournal` | Protokoll | Journal |
+| `actLogSince` | Zeitraum | Time range |
+| `actLogWindow.15m` | Letzte 15 Minuten | Last 15 minutes |
+| `actLogWindow.1h` | Letzte Stunde | Last hour |
+| `actLogWindow.boot` | Seit dem Start | Since start |
+| `actLogLevel` | Stufe | Level |
+| `actLogPriority.all` | Alles | Everything |
+| `actLogPriority.notice` | Ab Wichtig | Important and above |
+| `actLogPriority.warning` | Ab Hinweis | Warning and above |
+| `actLogPriority.error` | Nur Fehler | Errors only |
+| `actLogRow.info` | Info | Info |
+| `actLogRow.notice` | Wichtig | Important |
+| `actLogRow.warning` | Hinweis | Warning |
+| `actLogRow.error` | Fehler | Error |
+| `actLogSource` | Quelle | Source |
+| `actLogAllSources` | Alle Quellen | All sources |
+| `actLogKernel` | Kernel | Kernel |
+| `actLogSearch` | Text enthält … | Text contains … |
+| `actLogReload` | Aktualisieren | Refresh |
+| `actLogLoading` | Das Protokoll wird gelesen … | Reading the journal … |
+| `actLogError` | Das Protokoll konnte nicht gelesen werden. | The journal could not be read. |
+| `actLogUnavailable` | Für das Protokoll müssen die Bestandteile aktualisiert werden. | Update the components to read the journal. |
+| `actLogWait` | Kurz warten und dann aktualisieren. | Wait a moment and refresh. |
+| `actLogNone` | Keine Einträge. | No entries. |
+| `actLogNoneYet` | Noch keine Treffer. „Mehr anzeigen“ sucht weiter. | No match yet. "Show more" searches on. |
+| `actLogMasked` | Geheimnisse unkenntlich gemacht | Secrets masked |
+| `actLogNote` | Erkannte Geheimnisse sind unkenntlich. | Recognised secrets are masked. |
+| `auditAction.journal_read` | Protokoll gelesen | Journal read |
 | `actChangesLoading` | Die Änderungen werden gelesen … | Reading the changes … |
 | `actChangesError` | Die Änderungen konnten nicht gelesen werden. | The changes could not be read. |
 | `actChangesShown` | {shown} von {total} Einträgen. | {shown} of {total} entries. |
@@ -2352,7 +2383,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `setReadFailed` | Der neue Stand konnte nicht gelesen werden. Laden Sie die Seite neu. | The new state could not be read. Reload the page. |
 | `setOn` | Ein | On |
 | `setOff` | Aus | Off |
-| `setLanHeading` | Zugriff | Access |
+| `setLanHeading` | Hostname & lokaler Zugriff | Hostname & local access |
 | `setLanState` | Im Heimnetz | Home network |
 | `setNoAddress` | Zurzeit keine Adresse. Prüfen Sie die Netzwerkverbindung. | No address at the moment. Check the network connection. |
 | `setFingerprints` | Fingerabdrücke (SHA-256) | Fingerprints (SHA-256) |
@@ -2361,7 +2392,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `setLanOffHint` | Erreichbar nur auf der Hardware selbst oder über einen SSH-Tunnel. | Reachable only on the hardware itself or through an SSH tunnel. |
 | `setLanSwitchOn` | Zugriff einschalten | Switch access on |
 | `setLanSwitchOff` | Zugriff ausschalten | Switch access off |
-| `setLanOffPath` | Ausschalten geht nur auf der Hardware selbst oder über einen SSH-Tunnel. | Switching off works only on the hardware itself or through an SSH tunnel. |
+| `setLanOffPath` | Den Zugriff im Heimnetz können Sie nur direkt auf der Hardware oder über einen SSH-Tunnel ausschalten. | You can switch off access in the home network only directly on the hardware or through an SSH tunnel. |
 | `setCertNew` | Neues Zertifikat | New certificate |
 | `setCertWarning` | Schlüssel und Zertifikat werden neu erstellt. Der Browser warnt danach erneut. | The key and the certificate are made new. The browser will warn again. |
 | `setCertFromLan` | Ihre Verbindung endet dabei. Laden Sie die Seite innerhalb von 3 Minuten neu, prüfen Sie, was der Browser anzeigt, und bestätigen Sie die Änderung. | Your connection ends with it. Reload the page within 3 minutes, check the warning and confirm the change. |
@@ -2939,19 +2970,39 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 |---|---|---|
 | `caHeading` | Eigenes Zertifikat | Own certificate |
 | `caOffHint` | Damit warnt der Browser nicht mehr. | Stops the warning of the browser. |
-| `caOnHint` | Installieren Sie das Zertifikat einmal auf jedem Computer und Handy. | Install the certificate once on each computer and phone. |
+| `caOnHint` | Richten Sie das Zertifikat einmal auf jedem Computer und Handy ein. Danach warnt der Browser dort nicht mehr. | Set up the certificate once on each computer and phone. The browser there then stops warning. |
 | `caSwitchOn` | Einschalten | Switch on |
 | `caSwitchOff` | Ausschalten | Switch off |
 | `caOffWarning` | Danach warnt der Browser wieder. Löschen Sie das Zertifikat auch auf Ihren Computern und Handys. | The browser will warn again. Also delete the certificate on your computers and phones. |
 | `caDownload` | Zertifikat herunterladen | Download certificate |
-| `caScan` | Fürs Handy scannen. Den Sicherheitshinweis beim ersten Öffnen einmal bestätigen. | Scan with your phone. Accept the warning once when it opens. |
+| `caValidFor` | Gilt für: | Valid for: |
+| `caSystemLabel` | System | System |
+| `caCopy` | Befehl kopieren | Copy command |
+| `caByHand` | Oder von Hand | Or by hand |
+| `caMac1` | Öffnen Sie das Programm „Terminal“, fügen Sie den Befehl ein und drücken Sie die Eingabetaste. | Open the program “Terminal”, paste the command and press Return. |
+| `caMac2` | Bestätigen Sie mit Ihrem Mac-Passwort. | Confirm with your Mac password. |
+| `caRestartMac` | Beenden Sie den Browser mit ⌘Q und öffnen Sie ihn neu. | Quit the browser with ⌘Q and open it again. |
+| `caMacHand1` | Laden Sie das Zertifikat herunter und öffnen Sie die Datei mit einem Doppelklick. | Download the certificate and open the file with a double click. |
+| `caMacHand2` | Wählen Sie den Schlüsselbund „Anmeldung“, nicht „iCloud“. | Choose the keychain “login”, not “iCloud”. |
+| `caMacHand3` | Öffnen Sie in der Schlüsselbundverwaltung „Oarfish CA …“, klappen Sie „Vertrauen“ auf und wählen Sie „Immer vertrauen“. | In Keychain Access open “Oarfish CA …”, expand “Trust” and choose “Always Trust”. |
+| `caMacHand4` | Schließen Sie das Fenster und geben Sie Ihr Mac-Passwort ein. | Close the window and enter your Mac password. |
+| `caIosScan` | Scannen Sie den Code mit der iPhone-Kamera und tippen Sie in Safari auf „Zulassen“. | Scan the code with the iPhone camera and tap “Allow” in Safari. |
+| `caIosAirdrop` | Falls das nicht klappt: Laden Sie am Mac das Zertifikat herunter und senden Sie die Datei per AirDrop ans iPhone. | If that does not work: download the certificate on the Mac and send the file to the iPhone with AirDrop. |
+| `caIos1` | Öffnen Sie die Einstellungen, tippen Sie oben auf „Profil geladen“ und dann auf „Installieren“. Falls der Eintrag fehlt: Allgemein → VPN & Geräteverwaltung. | Open Settings, tap “Profile Downloaded” at the top and then “Install”. If the entry is missing: General → VPN & Device Management. |
+| `caIos2` | Öffnen Sie Allgemein → Info → ganz unten „Zertifikatsvertrauenseinstellungen“. | Open General → About → at the bottom “Certificate Trust Settings”. |
+| `caIos3` | Schalten Sie den Schalter bei „Oarfish CA …“ ein. | Turn on the switch next to “Oarfish CA …”. |
+| `caWin1` | Öffnen Sie „PowerShell“, fügen Sie den Befehl ein und drücken Sie die Eingabetaste. | Open “PowerShell”, paste the command and press Enter. |
+| `caWin2` | Bestätigen Sie die Rückfrage von Windows mit „Ja“. | Confirm the question of Windows with “Yes”. |
+| `caWin3` | Schließen Sie den Browser und öffnen Sie ihn neu. | Close the browser and open it again. |
+| `caWinHand` | Öffnen Sie die Datei, wählen Sie „Zertifikat installieren“ und als Speicher „Vertrauenswürdige Stammzertifizierungsstellen“. | Open the file, choose “Install Certificate” and as store “Trusted Root Certification Authorities”. |
+| `caLinux1` | Für Debian und Ubuntu. Fügen Sie den Befehl im Terminal ein: | For Debian and Ubuntu. Paste the command into a terminal: |
+| `caLinux2` | Chrome und Chromium brauchen zusätzlich diesen Befehl (Paket libnss3-tools): | Chrome and Chromium also need this command (package libnss3-tools): |
+| `caLinuxFirefox` | Firefox: Einstellungen → Zertifikate anzeigen → Zertifizierungsstellen → Importieren. | Firefox: Settings → View Certificates → Authorities → Import. |
+| `caAndroid1` | Laden Sie das Zertifikat auf dem Handy herunter. | Download the certificate on the phone. |
+| `caAndroid2` | Suchen Sie in den Einstellungen nach „CA-Zertifikat“ und installieren Sie die Datei. | Search the settings for “CA certificate” and install the file. |
+| `caAndroidNote` | Die Menünamen unterscheiden sich je nach Handy. | The menu names differ from phone to phone. |
 | `caQrLabel` | QR-Code zum Zertifikat | QR code for the certificate |
 | `caFingerprint` | Fingerabdruck (SHA-256) | Fingerprint (SHA-256) |
-| `caSteps` | So wird es installiert | How to install it |
-| `caStepsIos` | In Safari laden. Einstellungen → „Profil geladen“ → Installieren. Dann Einstellungen → Allgemein → Info → Zertifikatsvertrauenseinstellungen → einschalten. | Load it in Safari. Settings → “Profile Downloaded” → Install. Then Settings → General → About → Certificate Trust Settings → switch it on. |
-| `caStepsMac` | Datei öffnen. In der Schlüsselbundverwaltung das Zertifikat „Oarfish CA“ öffnen → Vertrauen → „Immer vertrauen“. | Open the file. In Keychain Access open the certificate “Oarfish CA” → Trust → “Always Trust”. |
-| `caStepsWindows` | Datei öffnen → Zertifikat installieren → „Vertrauenswürdige Stammzertifizierungsstellen“. | Open the file → Install Certificate → “Trusted Root Certification Authorities”. |
-| `caStepsFirefox` | Einstellungen → Zertifikate → Zertifikate anzeigen → Zertifizierungsstellen → Importieren. | Settings → Certificates → View Certificates → Authorities → Import. |
 
 ## Text rules
 

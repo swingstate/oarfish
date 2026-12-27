@@ -108,6 +108,7 @@ After start and restart the broker waits 1 s and reads the unit again. Good is: 
 - **Result.** The broker polls the result file (and the unit's state) for at most 10 s for the probe. A strict result gives `success` (or `job_failed` for the worker's own `failed`); no file after the unit ended is `ended_without_result`; an oversize, linked or malformed one is `result_invalid`; no end within the wait is `timeout`. The unit's `Result=` is never read.
 - **Record.** One line at the start (`result` `started`, `target` `worker/<class>`), one at the end with the code; a refused start is one line with its code. `tailscale.status` is a read that a page repeats: it has no line of its own, and its refusals are counted in the summary.
 - **Worker program.** `oarfish-worker <class>`, standard library only, one program for all classes: an unknown class exits with 64, no usable request with 65, an operation the class does not carry with 67, a result that cannot be written with 66; no other file is written.
+- **Journal view ([ADR 0027](0027-journal-view.md), catalogue 32).** `journal.read` takes `since`, `priority`, `unit` and `before` from closed forms, needs no grant and starts the worker of the class `journal`; the search text and the masked entries pass between service and worker on a socket, never through the broker.
 
 ## 5. The update check of a power operation
 
