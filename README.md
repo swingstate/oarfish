@@ -4,13 +4,13 @@
 
 # Oarfish
 
-**GUI first - Run & manage your SBC server from the browser.**
+**GUI first: run and manage your SBC server from the browser.**
 
-[Screenshots](#screenshots) · [What you get](#what-you-get) · [Install](#install) · [How it works](#how-it-works)
+[Screenshots](#screenshots) · [What you get](#what-you-get) · [Apps](#containerized-apps) · [Board profiles](#board-profiles) · [Install](#install) · [How it works](#how-it-works)
 
 </div>
 
-Oarfish is web-based management for self-hosting on ARM single-board computers. Once installed, all hosting & OS management tasks are done in the browser: add apps as containers, set up drives, manage your files, keep an eye on the hardware and keep the system and your apps up to date. Day to day, without the need to open a terminal or SSH connection.
+Oarfish is web-based management for self-hosting on ARM single-board computers. Once installed, all hosting & OS management tasks are done in the browser: add apps as containers, set up drives, manage your files, keep an eye on the hardware and keep the system and your apps up to date. Day to day, there's no need to open a terminal or an SSH connection.
 
 ## Screenshots
 
@@ -18,12 +18,12 @@ Click a picture to see it full size.
 
 <table>
 <tr>
-<td width="50%" align="center"><a href="docs/images/dashboard.png"><img src="docs/images/dashboard.png" width="400" alt="Dashboard with CPU, memory, storage, network, apps and hardware"></a><br><sub><b>Dashboard</b>: How Oarfish is doing</sub></td>
+<td width="50%" align="center"><a href="docs/images/dashboard.png"><img src="docs/images/dashboard.png" width="400" alt="Dashboard with CPU, memory, storage, network, apps and hardware"></a><br><sub><b>Dashboard</b>: how Oarfish is doing</sub></td>
 <td width="50%" align="center"><a href="docs/images/apps.png"><img src="docs/images/apps.png" width="400" alt="Apps page with three running apps"></a><br><sub><b>Apps</b>: add, open, stop and remove</sub></td>
 </tr>
 <tr>
-<td width="50%" align="center"><a href="docs/images/hardware.png"><img src="docs/images/hardware.png" width="400" alt="Hardware page with a drawing of a Raspberry Pi 5, load and processes"></a><br><sub><b>Hardware</b>: Board overview with all details</sub></td>
-<td width="50%" align="center"><a href="docs/images/storage.png"><img src="docs/images/storage.png" width="400" alt="Storage page with a RAID 1, a USB stick and the SD card"></a><br><sub><b>Storage</b>: Drive and optional Array Management</sub></td>
+<td width="50%" align="center"><a href="docs/images/hardware.png"><img src="docs/images/hardware.png" width="400" alt="Hardware page with a drawing of a Raspberry Pi 5, load and processes"></a><br><sub><b>Hardware</b>: your board with all the details</sub></td>
+<td width="50%" align="center"><a href="docs/images/storage.png"><img src="docs/images/storage.png" width="400" alt="Storage page with a RAID 1, a USB stick and the SD card"></a><br><sub><b>Storage</b>: drives and optional RAID arrays</sub></td>
 </tr>
 </table>
 
@@ -47,17 +47,43 @@ You find them under **Extensions**. They come with Oarfish and are signed like t
 
 | Plugin | What it does for you |
 |---|---|
-| **Apps** | Adds apps with a click (see below) or runs your own containers, also from a private registry. Each app is updated on its own, with a way back to the previous version. |
+| **Apps** | Runs ready-made apps and your own containers. More under [Containerized apps](#containerized-apps). |
 | **Files** | A file manager with two panes: upload, copy, move, trash, text editor, archives, and network shares (SMB and NFS). |
 | **Backup** | Saves your account, settings and shares into one encrypted file: as a download, on a drive or in a network folder. App data and your own files are not included. |
 | **Remote access** | Adds Tailscale, so you can reach your hardware from anywhere without opening a port on your router. |
 
-### Containerized Apps
-explain engine here - Support for Podman, docker coming. 
-**Ready to add:** AdGuard Home · Audiobookshelf · Excalidraw · Jellyfin · Navidrome · PhotoPrism · Pi-hole · Safebucket · Syncthing · Uptime Kuma · Vaultwarden
+### Containerized apps
 
-### Board Profiles
-explain here, How they add benefit. 
+Every app runs in its own container. The engine behind it is **Podman**: Oarfish installs it for you, after showing what will change, and runs your apps without root rights.
+
+| For | Ready to add |
+|---|---|
+| Photos, films, music and audiobooks | PhotoPrism · Jellyfin · Navidrome · Audiobookshelf |
+| Files and passwords | Syncthing · Safebucket · Vaultwarden |
+| Your network | AdGuard Home · Pi-hole · Uptime Kuma |
+| Sketching | Excalidraw |
+
+- **One click to add.** Pick an app and open it from the same page.
+- **Updates you control.** Each app is updated on its own, with a way back to the previous version.
+- **Bring your own.** Run any image, also from a private registry.
+- **Already using Docker?** Oarfish can show, start, stop and restart your containers if you allow it. It changes nothing else. Full Docker support is coming.
+
+> [!NOTE]
+> Apps need Raspberry Pi OS (Debian 13) or Ubuntu Server 26.04. The bigger ones are happier on a Raspberry Pi 5 than on a Pi Zero 2 W.
+
+### Board profiles
+
+A board profile is a short, signed description of one board. It tells Oarfish what it is running on, so the interface fits your hardware instead of guessing.
+
+| With a profile you get | |
+|---|---|
+| **The right picture** | The board's name, a drawing and its installed memory on the Hardware page. |
+| **The right sensors** | Temperature everywhere it is known, and on the Raspberry Pi 5 also fan speed and undervoltage. |
+| **A clear status** | How well the board is supported, and what its limits are. |
+
+Profiles for the **Raspberry Pi 5** and the **Raspberry Pi Zero 2 W** are built in. New or improved ones can arrive without a new Oarfish release: choose **Check for new** on the Hardware page, or upload the files. Only signed profiles are accepted.
+
+No profile for your board? Oarfish still runs, in a generic mode with the basics.
 
 ## On your phone
 
