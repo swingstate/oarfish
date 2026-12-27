@@ -256,10 +256,14 @@
       </Notice>
     {/if}
 
-    <div class="stack dashboard" data-stale={stale} data-testid="dashboard">
-      <Card id="alerts" title={alertsTitle} wide {stale}>
-        <AlertList {alerts} stale={!live} />
-      </Card>
+    <div class="stack dashboard" class:quiet={alerts.length === 0} data-stale={stale} data-testid="dashboard">
+      <!-- Without an alert there is no box (owner's wish). It stays in the page for a screen reader, so that the
+           live region exists before the first alert and announces it. -->
+      <div class="alerts-box" class:visually-hidden={alerts.length === 0} data-testid="alerts-box">
+        <Card id="alerts" title={alertsTitle} {stale}>
+          <AlertList {alerts} stale={!live} />
+        </Card>
+      </div>
 
       <div class="grid-box">
       <div class="tiles">
@@ -508,6 +512,11 @@
       flex: 1;
       min-height: 0;
       grid-template-rows: auto auto minmax(0, 1fr);
+    }
+
+    /* The hidden alerts box takes no row. */
+    .dashboard.quiet {
+      grid-template-rows: auto minmax(0, 1fr);
     }
 
     .dashboard :global(#alerts) {

@@ -58,7 +58,7 @@ frontend/src/
   pages/Login.svelte       Anmelden (G5.1)
   pages/Account.svelte     Konto: name, password, signed-in browsers, user of the hardware and SSH keys, reached from the user menu
   pages/Update.svelte      Update: versions, check, apply, progress and result (G6.8)
-  pages/Activity.svelte    Aktivität: the service list, its filter, and start, stop and restart (G7.4)
+  pages/Activity.svelte    Aktivität: its tabs and restart and shutdown; the tabs are in components/activity/ (D-C164)
   pages/ActivityPower.svelte the card "Neustart und Herunterfahren" and its confirmation dialog (G7.5)
   pages/PowerStatus.svelte the status view after an accepted restart or shutdown; asks /healthz only (G7.5)
   pages/Network.svelte     Netzwerk: interfaces, addresses with prefix, Wi-Fi signal, routes and name servers (N1)
@@ -273,7 +273,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `Card` | A labelled section with a heading (`<id>-heading`), an icon and a body. | `id`, `title`, `icon`, `stale`, `wide`, `sub`, `aside`, `tile` (a tile: smaller heading), `plain` (the heading is only for a screen reader, until the card is stale) | `stale`: the body is dimmed to `--opacity-stale` (contrast is tested at that opacity, including the tinted alerts) and the header shows the Veraltet badge. Every card of Dashboard, the alerts card included, uses it. |
 | `Badge` | A short status word. | `tone` (`neutral`, `success`, `information`, `warning`, `critical`), `icon` | The text is the meaning; the icon and colour only support it. |
 | `Notice` | A sentence or two that explains a state, with an icon. Not a live region. | `tone` | Used for the lost-connection explanation and the support explanation. |
-| `AlertList` | The alerts, grouped by level with a count per level. The only live region (`aria-live="polite"`). | `alerts`, `stale` | No alerts: one calm line. With `stale` the line says what was true at the last reading, in secondary text with a neutral clock icon instead of the green check. |
+| `AlertList` | The alerts, grouped by level with a count per level. The only live region (`aria-live="polite"`). | `alerts`, `stale` | No alerts: one calm line (the Dashboard shows it to screen readers only). With `stale` the line says what was true at the last reading, in secondary text with a neutral clock icon instead of the green check. |
 | `ActionRow` | One line of a list of settings or actions: a title with one short sentence on the left, the control on the right, a rule above. | `title`, `text`, the control as content | The lines stand directly below each other; the list sets no gap. The control is named by its own words or label. |
 | `AdminBar` | The state of the administration mode in the header column while it is open: one quiet line "Admin · N Min." (minutes rounded up, at least 1) with the short button "Beenden" (accessible name "Administrationsmodus beenden"). | none | Nothing is shown while the mode is closed. A named `section`; the state is text, not colour. |
 | `AdminDialog` | The password dialog of the administration mode, in a `Dialog`; opened by `ensureAdmin()` of `lib/admin.svelte.ts`, mounted once in `AppShell` and once in the first-start assistant, which is outside it. | none | See [Administration mode](#administration-mode-tr1b-1): focus on the title, Escape and "Abbrechen" cancel, the password only in the input. |
@@ -328,7 +328,7 @@ D-C82. "Hell", "Dunkel" and "Automatisch" in the row "Modus" of the card "Darste
 - **Shell.** At 60rem and wider: a 15.5rem sidebar (14rem up to 85rem window width; brand, administration-mode bar, navigation in groups, and the footer with the version line at its bottom) and the content area, which starts next to the sidebar and is at most 80rem wide (`--content-max`). Below 60rem: a top bar with the brand, the administration-mode bar and the version in one line and the navigation entries without icons below (one row from about 48rem, wrapping when narrower), and the content below. The top bar scrolls away; nothing is `sticky` in the narrow layout, so a focused element is never hidden behind it (WCAG 2.4.11). The wide sidebar does not overlap content.
 - **Wide windows.** The content is centred in the space next to the sidebar and at most `--content-max` wide (the Dashboard allows more). The header strip is as wide as the window: the title starts at the left edge of the content, the connection indicator and the user menu sit at the top right edge, as in most web apps. The maximum width keeps the cards and the text lines readable. `components.test.ts` "AppShell layout rule" pins the rule in the source. (Changed 2026-12-18; the earlier rule "not centred" is withdrawn.)
 - **Cards.** An intrinsic grid: as many columns as fit, each at least 20rem (or the whole width when that is less). A wide card spans the row.
-- **Dashboard (VR1a, structure of mockup V3.1).** The alerts over the full width; then four tiles: CPU (usage, load, clock and the processor temperature in one tile), memory, storage and network (the active interface, its address and, when a mesh VPN plugin provides one, its state), in 1, 2 or 4 columns (content width below 34rem, from 34rem, from 58rem); then one row with the cards of plugins first and the card Hardware last, side by side from 58rem (each plugin or apps card 1.6 parts, hardware 1), all as high as the tallest. Without a plugin card the Hardware card takes the whole row; a Hardware card from 44rem wide runs its rows in two columns. No style counts the cards, because they arrive after the first paint. A mesh VPN plugin (a provider of `network.connectivity`) has no card here: its state and address are rows of the network tile, and its `dashboard.card` is not drawn on the Dashboard. The row is where the apps card of the container plugin (G10) will stand (at most four apps, those using most memory and CPU, so that it is not higher than the Hardware card; name, state, engine, CPU and memory of now, and at the right of its head how many of all run; the others are on the page Apps; a narrow window shows name and state only), as `dashboard.card` (contract 2.2): the core draws nothing for a plugin that is not there. No fixed card height. Container queries, not window widths, so the columns follow the space beside the sidebar.
+- **Dashboard (VR1a, structure of mockup V3.1).** The alerts over the full width, only while there is one; then four tiles: CPU (usage, load, clock and the processor temperature in one tile), memory, storage and network (the active interface, its address and, when a mesh VPN plugin provides one, its state), in 1, 2 or 4 columns (content width below 34rem, from 34rem, from 58rem); then one row with the cards of plugins first and the card Hardware last, side by side from 58rem (each plugin or apps card 1.6 parts, hardware 1), all as high as the tallest. Without a plugin card the Hardware card takes the whole row; a Hardware card from 44rem wide runs its rows in two columns. No style counts the cards, because they arrive after the first paint. A mesh VPN plugin (a provider of `network.connectivity`) has no card here: its state and address are rows of the network tile, and its `dashboard.card` is not drawn on the Dashboard. The row is where the apps card of the container plugin (G10) will stand (at most four apps, those using most memory and CPU, so that it is not higher than the Hardware card; name, state, engine, CPU and memory of now, and at the right of its head how many of all run; the others are on the page Apps; a narrow window shows name and state only), as `dashboard.card` (contract 2.2): the core draws nothing for a plugin that is not there. No fixed card height. Container queries, not window widths, so the columns follow the space beside the sidebar.
 - **Look of the Dashboard (VR1a).** The sizes follow the owner's design so that the page fits a window of 1470 × 800 CSS pixels with up to three alerts. A tile has a small heading in capitals, a big number with a small unit, a caption and, at its foot, the bar; the temperature tile has the line of the last minutes there. A small control at the top right of a tile opens the technical details: the line of the last minutes (CPU, memory), swap, further file systems and sensors. An alert is one running paragraph: a tinted round icon, the level word, the title, cause, impact and next step; the terms "Ursache" and "Auswirkung" are read by screen readers only. The group headings per level stay for screen readers. Cards have no visible border (they keep one in forced colours).
 - **Label and value.** `KeyValueList` is a wrapping row, not a grid with fixed columns. Label and value sit side by side when they fit; when they do not, the value moves below the label. Neither is ever squeezed into a thin column. Long words break (`overflow-wrap: anywhere`) rather than overflow.
 - **Grids inside grids** always declare `minmax(0, 1fr)` tracks, so a long unbreakable name can never widen a card.
@@ -352,7 +352,7 @@ Each state is designed and has a test (`pages/Dashboard.states.test.ts`, `pages/
 | Paused | Indicator "Pausiert" (the tab was hidden; no stream is open). | "state paused" |
 | Tab shown again | The old values are marked "Veraltet" (every card, the alerts card and the card Gerät included) from the first frame on, with the indicator "Verbindet …" and no lost-connection notice, until the first new value arrives. The alert list then says only what was true at the last reading. | "gap 2" tests |
 | Load error | `EmptyState` with the error, a hint and a retry button. | "state load error" |
-| No alerts | One calm line inside the live region. While live it says "Keine Hinweise. Alles in Ordnung." with the green check icon. While the values are stale, the connection is lost or reconnecting, or the stream has not delivered a value since the tab was shown, it says only "Beim letzten Abruf gab es keine Hinweise." with a neutral clock icon in secondary text. | "state no alerts", "empty alert list", "gap 3" in `Dashboard.states.test.ts` |
+| No alerts | No box: the alerts card is not shown (it stays in the page for a screen reader, so that the live region exists before the first alert). It holds one calm line inside the live region. While live it says "Keine Hinweise. Alles in Ordnung." with the green check icon. While the values are stale, the connection is lost or reconnecting, or the stream has not delivered a value since the tab was shown, it says only "Beim letzten Abruf gab es keine Hinweise." with a neutral clock icon in secondary text. | "state no alerts", "empty alert list", "gap 3" in `Dashboard.states.test.ts` |
 | One alert per level | Three groups with counts; each alert with icon, short title, cause, impact and next step. | "state one alert per level" |
 | No sensors, no storage, no interfaces | One plain line in the card. | "state no sensors, no storage, no interfaces" |
 | Unknown values | A neutral placeholder ("Unbekannt", "Nicht verfügbar"), never an empty field, `null` or `NaN`. | "state unknown values" |
@@ -446,11 +446,16 @@ Every fixture state also renders without a load error ("every state of the fixtu
 
 ### Activity page (step G7.4)
 
-`pages/Activity.svelte` on `#/activity`, after Netzwerk in the flat menu (specification 7.2; ORB-SVC-001, ORB-SVC-002, ORB-SVC-003; ADR 0011 B2, B3, B4 and amendment A5). It reads `GET /api/v1/services` and `GET /api/v1/services/action` and sends `POST /api/v1/services/action` through `lib/services.ts`, with the CSRF token of `lib/session.ts` (`postJSON`). Rules:
+The page has three tabs, each with its own address (D-C164): "Dienste" (`#/activity`, the service list below), "Prozesse" (`#/activity/processes`) and "Änderungen" (`#/activity/changes`). Only the open tab reads anything. The tabs are links (`aria-current`), with restart and shutdown at the right of the same line; "Dienste" carries the number of failed services once the list has been read.
+
+- **Prozesse** (`components/activity/Processes.svelte`, ORB-PRC-001): `GET /api/v1/processes/all` every 3 s while the page is visible. At most 15 rows: name, what it belongs to (service, "Container", "Anmeldung" or "System"), user, PID, CPU, memory and a bar. A click on "CPU" or "Arbeitsspeicher" sorts. A process is not ended here.
+- **Änderungen** (`components/activity/Changes.svelte`, ORB-SEC-006): `GET /api/v1/changes` once on opening, the newest 500 entries of the audit file without reads of files and refused requests: time, account, what, target, "ausgeführt" or "nicht ausgeführt". A select filters by kind; 100 rows, then "Mehr anzeigen". Nothing can be edited or deleted.
+
+`components/activity/Services.svelte` (the tab "Dienste"), on the page after Netzwerk in the flat menu (specification 7.2; ORB-SVC-001, ORB-SVC-002, ORB-SVC-003; ADR 0011 B2, B3, B4 and amendment A5). It reads `GET /api/v1/services` and `GET /api/v1/services/action` and sends `POST /api/v1/services/action` through `lib/services.ts`, with the CSRF token of `lib/session.ts` (`postJSON`). Rules:
 
 - **Reads.** The list is read on opening, on "Aktualisieren" and once after an action has ended. The service caches the unit list for 5 s device-wide and keeps the start modes apart (ADR 0011 A9): "Gelesen: …" below the list shows the time of the unit list; the time of the start modes is not shown. While the start modes are pending (`start_modes` is `pending`), the page says "Die Startmodi werden noch gelesen. Die Liste ist vielleicht unvollständig: Dienste, die nicht geladen sind, fehlen noch." and reads the list again 3 s after each answer, at most 10 times in a row (any other read starts the count again; leaving the page stops it). When they could not be read (`unavailable`, or a word this version does not know), it says "Die Startmodi konnten nicht gelesen werden. …" and every start mode is "Unbekannt"; the list stays usable, and no button depends on the start mode. Otherwise there is no automatic refresh and no timer while nothing runs.
 - **The list.** A plain list (`ul`), one line per service as in an operating system's service view (D-C131): name in `code` with the description (or "Keine Beschreibung") below, the state as a `Badge` with a word, the start mode, and "Aktionen". On a window of at least 60 × 38 rem the list scrolls inside its card and the column heads stay in place, so the page itself does not scroll. Column heads are drawn above it; below 48rem the values stand under the name. "Kritischer Dienst: <kind>" and, for a restricted row, "Nur Neustart" or "Nicht von Oarfish verwaltet" stand under the description; the reason is read by a screen reader and, for "Nur Neustart", stands in the action panel. At most 100 rows are rendered; "Mehr anzeigen" adds the next 100, and a new filter starts at 100 again. A count line says how many services there are and how many are active, failed and inactive; "<n> von <m> Diensten angezeigt." appears when a filter is set or rows are held back.
-- **Groups and load (task manager).** The rows stand in four groups that open and close: Oarfish, Netzwerk und Zugriff, Freigaben und Apps, System (`lib/serviceGroups.ts`); Oarfish, the network group and groups with a failed service start open. The filter is Aktive (default), Alle, Fehlgeschlagen. Each row and each group head show CPU (share of all processors) and memory, rows are sorted by memory, and the filter bar shows the totals of the hardware. The values come from `GET /api/v1/services/usage` about every 3 s; reading them does not extend the session. They pause while the page is hidden or a row's actions are open. Where the kernel does not measure memory per service (Raspberry Pi OS), it is the sum of the processes and the page says it is estimated. The button of a row reads ⋯; its accessible name stays "Aktionen für <name>".
+- **Groups and load (task manager).** The rows stand in four groups that open and close: Oarfish, Netzwerk und Zugriff, Freigaben und Apps, System (`lib/serviceGroups.ts`); Oarfish, the network group and groups with a failed service start open. The filter is Alle, Aktive (default), Fehlgeschlagen, Inaktiv. Each row and each group head show CPU (share of all processors) and memory, rows are sorted by memory, and the filter bar shows the totals of the hardware. The values come from `GET /api/v1/services/usage` about every 3 s; reading them does not extend the session. They pause while the page is hidden or a row's actions are open. Where the kernel does not measure memory per service (Raspberry Pi OS), it is the sum of the processes and the page says it is estimated. The button of a row reads ⋯; its accessible name stays "Aktionen für <name>".
 - **Filter.** A labelled search field matches the name and the description (case ignored); a group of four radio inputs ("Zustand": Alle, Aktiv, Fehlgeschlagen, Inaktiv) matches the active state.
 - **Actions.** A row that is not denied has one native button "Aktionen" (its accessible name is "Aktionen für <name>"). It opens an inline panel below the row, not a modal: per offered action its effect sentence and its button (Start, Stop, Neustart), the note of the critical kind if any, and "Schließen". Only one panel is open at a time. The focus moves into the panel (the panel itself, `tabindex="-1"`, named by its `h3`) and back to the row's button when the panel closes; Escape and "Schließen" close it. A click on an action button is the one confirmation of D-C87 item 7; there is no password. The panel then closes, and while the action runs every action button is disabled.
 - **Which buttons.** The service sends the offered actions per row and the page shows those it knows: Start when the state is not active; Stop when it is active, activating or reloading and the row is not restart only; Neustart for every row that is not denied. A restart-only row offers Neustart only (ADR 0011 A1.2, A3.4 rule 11) and says "Diesen Dienst können Sie nur neu starten. Ein Stopp würde den Zugang zum Gerät trennen." A denied row (rule 10) has no button and says "Nicht von Oarfish verwaltet. Diesen Dienst verwaltet Oarfish nicht. Er wird für Oarfish selbst oder für den Systemstart gebraucht." The broker decides again for every request; these buttons are a convenience, not the boundary.
@@ -489,7 +494,7 @@ Every fixture state also renders without a load error ("every state of the fixtu
 
 Every scenario of the development scenario mode renders in jsdom ("activity scenario mode"; the scenarios are in [`DEVELOPMENT.md`](DEVELOPMENT.md#activity-page-and-its-scenario-mode-gate-g7-step-g74)).
 
-**Accessibility of the Activity page.** Native elements only: buttons, one labelled `input type="search"` and a `fieldset` of five labelled radio inputs with a `legend`; no `role="button"`, no `select`, no modal in the services part (the confirmation of restart and shutdown, G7.5, is a native modal dialog; see [Restart and shutdown](#restart-and-shutdown-step-g75)). One `h1`, the card's `h2`, an `h3` in the open panel. The row button has a visible label ("Aktionen") and an accessible name that starts with it ("Aktionen für <name>"), `aria-expanded` and, while open, `aria-controls`. Targets are at least 24 by 24 CSS pixels (`--target-min`). The state is a word in a badge, never colour alone. Nothing animates. One polite live region for the action; a load error is an alert in the `EmptyState`, a failed refresh an alert in a `FormMessage`. No new colour pair: the page uses existing tokens only. Checked in jsdom only; not with a screen reader, a real keyboard, forced colours or at 320 CSS pixels in a real browser.
+**Accessibility of the Activity page.** Native elements only: buttons, one labelled `input type="search"` and a `fieldset` of four labelled radio inputs with a `legend`; no `role="button"`, no `select`, no modal in the services part (the confirmation of restart and shutdown, G7.5, is a native modal dialog; see [Restart and shutdown](#restart-and-shutdown-step-g75)). One `h1`, the card's `h2`, an `h3` in the open panel. The row button has a visible label ("Aktionen") and an accessible name that starts with it ("Aktionen für <name>"), `aria-expanded` and, while open, `aria-controls`. Targets are at least 24 by 24 CSS pixels (`--target-min`). The state is a word in a badge, never colour alone. Nothing animates. One polite live region for the action; a load error is an alert in the `EmptyState`, a failed refresh an alert in a `FormMessage`. No new colour pair: the page uses existing tokens only. Checked in jsdom only; not with a screen reader, a real keyboard, forced colours or at 320 CSS pixels in a real browser.
 
 ### Restart and shutdown (step G7.5)
 
@@ -2079,6 +2084,114 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `actNoMatch` | Kein Dienst passt zum Filter. | No service matches the filter. |
 | `actNoServices` | Das System meldet keine Dienste. | The system reports no services. |
 | `actShowMore` | Mehr anzeigen | Show more |
+| `actTabProcesses` | Prozesse | Processes |
+| `actTabChanges` | Änderungen | Changes |
+| `actFilter.inactive` | Inaktiv | Inactive |
+| `actOwner` | Gehört zu | Belongs to |
+| `actUser` | Benutzer | User |
+| `actOwnerContainer` | Container | Container |
+| `actOwnerSession` | Anmeldung | Sign-in |
+| `actOwnerSystem` | System | System |
+| `actProcLoading` | Die Prozesse werden gelesen … | Reading the processes … |
+| `actProcError` | Die Prozesse konnten nicht gelesen werden. | The processes could not be read. |
+| `actProcShown` | {shown} von {total} Prozessen. | {shown} of {total} processes. |
+| `actChangesLoading` | Die Änderungen werden gelesen … | Reading the changes … |
+| `actChangesError` | Die Änderungen konnten nicht gelesen werden. | The changes could not be read. |
+| `actChangesShown` | {shown} von {total} Einträgen. | {shown} of {total} entries. |
+| `actChangesNewest` | {shown} von {total} neuesten Einträgen. | {shown} of the newest {total} entries. |
+| `actKindLabel` | Art der Änderung | Kind of change |
+| `actKind.all` | Alle Arten | All kinds |
+| `actKind.login` | Anmeldung und Konto | Sign-in and account |
+| `actKind.apps` | Dienste und Apps | Services and apps |
+| `actKind.system` | System und Update | System and update |
+| `actColTime` | Zeit | Time |
+| `actColAccount` | Konto | Account |
+| `actColWhat` | Was | What |
+| `actColTarget` | Ziel | Target |
+| `actColResult` | Ergebnis | Result |
+| `actDone` | ausgeführt | done |
+| `actNotDone` | nicht ausgeführt | not done |
+| `actSetting.lan` | Zugriff im Heimnetz | Access in the local network |
+| `actSetting.certificate` | Zertifikat | Certificate |
+| `actSetting.update_notice` | Update-Hinweis | Update notice |
+| `actSetting.tailnet` | Tailnet-Zugriff | Tailnet access |
+| `actSetting.hostname` | Name der Hardware | Hardware name |
+| `auditAction.request_rejected` | Anfrage abgelehnt | Request refused |
+| `auditAction.update_finished` | Update beendet | Update finished |
+| `auditAction.admin_closed` | Admin-Modus beendet | Administration mode closed |
+| `auditAction.setting_confirmed` | Einstellung bestätigt | Setting confirmed |
+| `auditAction.setting_rolled_back` | Einstellung zurückgenommen | Setting taken back |
+| `auditAction.files_created` | Neu angelegt (Dateien) | Created (files) |
+| `auditAction.files_renamed` | Umbenannt (Dateien) | Renamed (files) |
+| `auditAction.files_moved` | Verschoben (Dateien) | Moved (files) |
+| `auditAction.files_copied` | Kopiert (Dateien) | Copied (files) |
+| `auditAction.files_deleted` | Gelöscht (Dateien) | Deleted (files) |
+| `auditAction.files_restored` | Wiederhergestellt (Dateien) | Restored (files) |
+| `auditAction.files_uploaded` | Hochgeladen | Uploaded |
+| `auditAction.files_saved` | Datei gespeichert | File saved |
+| `auditAction.files_mode_changed` | Rechte geändert (Dateien) | Permissions changed (files) |
+| `auditAction.files_cancelled` | Dateivorgang abgebrochen | File operation cancelled |
+| `auditAction.storage_mounted` | Laufwerk eingehängt | Drive mounted |
+| `auditAction.storage_unmounted` | Laufwerk ausgehängt | Drive unmounted |
+| `auditAction.storage_formatted` | Laufwerk formatiert | Drive formatted |
+| `auditAction.storage_array_created` | RAID angelegt | RAID created |
+| `auditAction.storage_array_extended` | RAID erweitert | RAID extended |
+| `auditAction.storage_array_removed` | RAID entfernt | RAID removed |
+| `auditAction.storage_tool_installed` | Werkzeug für Laufwerke installiert | Drive tool installed |
+| `auditAction.storage_failed` | Laufwerk-Vorgang fehlgeschlagen | Drive operation failed |
+| `auditAction.storage_array_formatted` | RAID formatiert | RAID formatted |
+| `auditAction.storage_array_check_started` | RAID-Prüfung gestartet | RAID check started |
+| `auditAction.storage_array_check_stopped` | RAID-Prüfung angehalten | RAID check stopped |
+| `auditAction.os_checked` | Nach System-Updates gesucht | Looked for system updates |
+| `auditAction.os_updated` | System aktualisiert | System updated |
+| `auditAction.os_repaired` | Paketverwaltung repariert | Package manager repaired |
+| `auditAction.os_failed` | System-Update fehlgeschlagen | System update failed |
+| `auditAction.share_added` | Freigabe hinzugefügt | Share added |
+| `auditAction.share_removed` | Freigabe entfernt | Share removed |
+| `auditAction.share_mounted` | Freigabe verbunden | Share connected |
+| `auditAction.share_unmounted` | Freigabe getrennt | Share disconnected |
+| `auditAction.share_failed` | Freigabe-Vorgang fehlgeschlagen | Share operation failed |
+| `auditAction.account_user_failed` | Benutzer-Vorgang fehlgeschlagen | User operation failed |
+| `auditAction.backup_created` | Sicherung erstellt | Backup created |
+| `auditAction.backup_failed` | Sicherung fehlgeschlagen | Backup failed |
+| `auditAction.backup_restored` | Einstellungen wiederhergestellt | Settings restored |
+| `auditAction.backup_restore_failed` | Wiederherstellen fehlgeschlagen | Restore failed |
+| `auditAction.board_list_installed` | Board-Profile installiert | Board profiles installed |
+| `auditAction.plugin_installed` | Erweiterung installiert | Plugin installed |
+| `auditAction.plugin_approved` | Berechtigungen einer Erweiterung bestätigt | Permissions of a plugin approved |
+| `auditAction.plugin_revoked` | Berechtigung einer Erweiterung entzogen | Permission of a plugin revoked |
+| `auditAction.plugin_activated` | Erweiterung eingeschaltet | Plugin turned on |
+| `auditAction.plugin_deactivated` | Erweiterung ausgeschaltet | Plugin turned off |
+| `auditAction.plugin_removed` | Erweiterung entfernt | Plugin removed |
+| `auditAction.plugin_data_deleted` | Daten einer Erweiterung gelöscht | Data of a plugin deleted |
+| `auditAction.plugin_failed` | Erweiterung fehlgeschlagen | Plugin failed |
+| `auditAction.host_use_confirmed` | Nutzung eines Systemobjekts bestätigt | Use of a host object confirmed |
+| `auditAction.engine_installed` | Container-Engine installiert | Container engine installed |
+| `auditAction.engine_memory_on` | Speichergrenzen für Container eingeschaltet | Container memory limits switched on |
+| `auditAction.container_deployed` | App eingerichtet | App set up |
+| `auditAction.container_removed` | App entfernt | App removed |
+| `auditAction.container_image_removed` | Image gelöscht | Image deleted |
+| `auditAction.container_updated` | App aktualisiert | App updated |
+| `auditAction.container_update_undone` | App auf vorige Version zurückgesetzt | App set back to its previous version |
+| `auditAction.container_previous_deleted` | Alte Version einer App gelöscht | Old version of an app deleted |
+| `auditAction.container_data_removed` | App mit Daten entfernt | App removed with its data |
+| `auditAction.container_place_set` | Speicherort für Apps gewählt | Place for apps chosen |
+| `auditAction.container_limits_set` | Grenzen für Apps geändert | Limits for apps changed |
+| `auditAction.registry_added` | Registry-Anmeldung gespeichert | Registry sign-in saved |
+| `auditAction.registry_removed` | Registry-Anmeldung entfernt | Registry sign-in removed |
+| `auditAction.container_failed` | Container-Aktion fehlgeschlagen | Container step failed |
+| `auditAction.container_restarted` | Container neu gestartet | Container restarted |
+| `auditAction.container_started` | Container gestartet | Container started |
+| `auditAction.container_stopped` | Container gestoppt | Container stopped |
+| `auditAction.engine_removed` | Container-Engine entfernt | Container engine removed |
+| `auditAction.engine_failed` | Container-Engine-Vorgang fehlgeschlagen | Container engine operation failed |
+| `auditAction.tailscale_installed` | Tailscale installiert | Tailscale installed |
+| `auditAction.tailscale_removed` | Tailscale entfernt | Tailscale removed |
+| `auditAction.tailscale_login_started` | Tailscale-Anmeldung begonnen | Tailscale sign-in started |
+| `auditAction.tailscale_connected` | Tailscale verbunden | Tailscale connected |
+| `auditAction.tailscale_disconnected` | Tailscale getrennt | Tailscale disconnected |
+| `auditAction.tailscale_logged_out` | Von Tailscale abgemeldet | Signed out of Tailscale |
+| `auditAction.tailscale_failed` | Tailscale-Vorgang fehlgeschlagen | Tailscale operation failed |
 | `actColName` | Dienst | Service |
 | `actColNote` | Besonderheit | Note |
 | `actStartMode` | Startmodus | Start mode |
