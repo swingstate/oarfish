@@ -3,6 +3,7 @@
   import Badge from '../components/Badge.svelte';
   import Card from '../components/Card.svelte';
   import NetworkAccess from '../components/NetworkAccess.svelte';
+  import SshSettings from '../components/SshSettings.svelte';
   import ConnectionIndicator from '../components/ConnectionIndicator.svelte';
   import CopyButton from '../components/CopyButton.svelte';
   import EmptyState from '../components/EmptyState.svelte';
@@ -199,6 +200,7 @@
 
 {#if settings}
   <NetworkAccess />
+  <SshSettings />
 {:else}
 <div data-testid="network-page">
   {#if s === null}

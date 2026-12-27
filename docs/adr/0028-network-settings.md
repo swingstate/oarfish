@@ -60,7 +60,7 @@ This is the setup of SSH, not the web terminal. The keys of the linked user exis
 | Operation | Arguments | Risk | Proof |
 |---|---|---|---|
 | `ssh.state` | none | L | the grant of the administration mode |
-| `ssh.install` | `password`: `on` or `off` | H | grant and the password again |
+| `ssh.install` | password sign-in: `on` or `off` | H | grant and the password again |
 | `ssh.enable` | none | H | grant and the password again |
 | `ssh.disable` | none | M | grant |
 | `ssh.password_set` | `on` or `off` | H | grant; `on` also the password again |
@@ -71,6 +71,8 @@ This is the setup of SSH, not the web terminal. The keys of the linked user exis
 - **Risks.** Switching SSH or passwords on opens a door into the system: a user with `sudo` and a weak password is then root for anyone in the network who guesses it. The dialog says so. Switching off or passwords off can lock other people and scripts out of SSH, also users Oarfish does not know; the dialog says that too. Open sessions stay.
 - **Lock-out.** Oarfish itself does not depend on SSH, so the web interface stays the way back and no timer is needed. `off` for passwords is refused while the linked user has no key, except at the installation, where no SSH access exists to lose.
 - **Not offered:** removing the SSH server, the port, root sign-in, host keys, firewall rules.
+
+**As built (SSH1, catalogue 36).** The classes are `ssh` and `ssh-install` ([ADR 0014](0014-privileged-system-service.md)). The installation is started and not waited for; `ssh.state` says how it ended. Besides `openssh-server` it may upgrade `openssh-client` and `openssh-sftp-server`, which have to match it. Switching on enables `ssh.service`; switching off stops and disables `ssh.socket` and `ssh.service`. None of this has run on a board yet: NET0 items 6 and AT-037 stay open.
 
 ## Steps
 
