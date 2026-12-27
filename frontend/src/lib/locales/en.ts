@@ -2280,6 +2280,7 @@ export const enApi: { [K in keyof typeof deApi]: string } = {
   'adapter.debian_family': 'Debian family',
   'adapter.generic_linux': 'Linux (not recognised)',
   'adapterStatus.initial-target': 'not yet verified',
+  'adapterStatus.qualified': 'not yet verified',
   'adapterStatus.not-yet-qualified': 'not yet qualified',
   'adapterStatus.generic': 'general support',
   'adapterStatus.unrecognised': 'not recognised',

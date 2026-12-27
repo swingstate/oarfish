@@ -2,7 +2,7 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.30
+- Dokumentversion: 0.4.32
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
 - Stand: 26. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
@@ -1199,7 +1199,7 @@ Der Implementierungsagent muss vor jeder Arbeit:
 | G10 | Containers Plugin | Engine Detection, Liste, Details, Logs und Lifecycle; danach App-Liste, App-Updates und eigene Container (ADR 0023, D-C147). | Mindestens eine reale Engine verifiziert. |
 | BK1 | Backup Plugin | Sicherung und Wiederherstellung der Oarfish-Einstellungen (6.14, D-C146); Entwurfsstopp BK0 davor; nach G10 und vor G13. | ORB-BAK-001 bis -009 nachgewiesen. |
 | G11 | Oarfish Assist | Provider-Setup, Read-only Tools, Redaction und UI. | Nach dem MVP (D-C143). Reale read-only Diagnose. |
-| G12 | Ubuntu Qualification | Ubuntu Server LTS ARM64 Adapter und physische oder gleichwertige Qualifikation. | Nach dem MVP (D-C101); im MVP nur Vorbereitung (16 Punkt 10). |
+| G12 | Ubuntu Qualification | Ubuntu Server LTS ARM64 Adapter und physische oder gleichwertige Qualifikation. | Nach dem MVP (D-C101); im MVP Vorbereitung (16 Punkt 10) und die Qualifizierung von Ubuntu 26.04 in `v0.1.0-alpha.35` (D-C168). |
 | G13 | Hardening und MVP | Security Review, UX, Performance, Dokumentation und Release. | Alle MVP-MUSS-Abnahmen bestanden. |
 | Post-MVP | Weitere SBCs | Armbian, Rockchip und weitere Boardfamilien. | Je Board dokumentierter Supportstatus. |
 
@@ -1374,3 +1374,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.28 | 25. Dezember 2026 | Files ist ein Plugin und standardmäßig ausgeschaltet (D-C158, ADR 0015 A10, ADR 0017 A4, ADR 0020 A2, ADR 0022 A3): 6.13 Einleitung, neu ORB-FIL-011; 7.2 (Menüeintrag Dateien nur bei aktivem Plugin); Kopfzeile: Dokumentversion. Nichts davon ist auf einem Gerät verifiziert. |
 | 0.4.29 | 26. Dezember 2026 | Releases bis zum MVP (D-C162): Abschnitt 4.3 (Docker-Installation und Web-Terminal nach dem MVP), 14.2 (Reihenfolge: G11 nach dem MVP, Zuordnung der Releases), 16 (Punkt 19 ohne AI, weil Assist nach D-C143 nicht zum MVP gehört); Kopfzeile: Dokumentversion und Stand. |
 | 0.4.30 | 27. Dezember 2026 | Entscheidung zum vertrauten Browser (D-C165): 6.11 (neu ORB-AUTH-007), 12.3 (AT-035); Kopfzeile: Dokumentversion. |
+| 0.4.32 | 27. Dezember 2026 | Ubuntu 26.04 wird in `v0.1.0-alpha.35` qualifiziert (D-C168): 14.2 (G12); Kopfzeile: Dokumentversion. |
