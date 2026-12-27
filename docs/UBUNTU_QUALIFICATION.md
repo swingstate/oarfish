@@ -22,10 +22,14 @@ One Raspberry Pi 5 Model B Rev 1.1, Ubuntu 26.04.1 LTS, kernel `7.0.0-1024-raspi
 | Restart of the device from the page | works (audit `system_reboot success`); afterwards the service runs, no failed unit, the RAID 1 is complete |
 | Plugins: containers, Tailscale, files, storage with RAID 1, accounts and SSH keys | used through the page |
 
-## Open
+## Rollback of a failed update
 
-| Check | When |
+Checked on 2026-12-28 (local time) at the update from `v0.1.0-alpha.35` to `v0.1.0-beta.1` on the same Raspberry Pi 5, after `alpha.35` had been published. Production key and binaries, with an injected fault: a temporary systemd drop-in refused to start the new version. It was removed right after the test.
+
+| Check | Result |
 |---|---|
-| Rollback of an update whose new version does not start | at the update from `alpha.34` to `alpha.35`, after its publication; if it fails, the qualification is taken back in `v0.1.0-alpha.36` |
+| Component set of `beta.1` | committed and kept (`components_updated`) |
+| New release does not start | `rolled_back`, reason `restart_failed`; `current` is `alpha.35` again, the service runs, the page says so |
+| Afterwards | audit `update_finished rolled_back`, no failed unit, the RAID 1 is complete |
 
 Not checked: shutdown from the page, Ubuntu on other boards, the update helper's peak memory.
