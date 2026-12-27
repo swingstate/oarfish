@@ -48,6 +48,7 @@ type config struct {
 	plugins       PluginHost
 	objects       HostObjects
 	appPlace      AppPlace
+	appFront      *AppFront
 	files         FilesSource
 	filesTrash    func() int
 	filesActive   func(ctx context.Context) bool
