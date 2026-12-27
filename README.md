@@ -77,7 +77,7 @@ A board profile is a short, signed description of one board. It tells Oarfish wh
 
 | With a profile you get | |
 |---|---|
-| **The right picture** | The board's name, a drawing and its installed memory on the Hardware page. |
+| **The right picture** | The board's name and installed memory on the Hardware page, with a drawing of the built-in boards. |
 | **The right sensors** | Temperature everywhere it is known, and on the Raspberry Pi 5 also fan speed and undervoltage. |
 | **A clear status** | How well the board is supported, and what its limits are. |
 
