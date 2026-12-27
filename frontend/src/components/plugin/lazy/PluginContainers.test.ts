@@ -137,10 +137,11 @@ test('asks for the place of app data before the first app', async () => {
     }),
   );
   render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  await fireEvent.click(await screen.findByTestId('apps-add'));
   expect(await screen.findByTestId('apps-place-none')).toBeTruthy();
-  expect(screen.queryByTestId('apps-add')).toBeNull();
   await fireEvent.click(screen.getByTestId('apps-place-save'));
-  expect(await screen.findByTestId('apps-add')).toBeTruthy();
+  // The choice is kept, and the wizard for the app opens.
+  expect(await screen.findByTestId('apps-pick-navidrome')).toBeTruthy();
   expect(sent).toEqual([{ id: 'containers', engine: 'podman', step: 'place', place: '' }]);
 });
 
@@ -192,6 +193,28 @@ test('checks for a newer app list on the settings tab', async () => {
   await fireEvent.click(await screen.findByTestId('apps-check'));
   await vi.waitFor(() => expect(screen.getByText('Die App-Liste konnte nicht geladen werden.')).toBeTruthy());
   expect(posts).toEqual(['/api/v1/apps/check']);
+});
+
+test('says nothing when the daily check nobody asked for is refused', async () => {
+  const posts: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        posts.push(String(url));
+        return new Response(JSON.stringify({ error: { code: 'app_list_signature' } }), { status: 502 });
+      }
+      return new Response(JSON.stringify({ schema_version: 1, engines: [{ engine: 'podman', usable: true, rows: [], more: false }], control: true, deploy: true, place: '', list_check_due: true }));
+    }),
+  );
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  await fireEvent.click(await screen.findByTestId('apps-settings'));
+  await vi.waitFor(() => expect(posts).toEqual(['/api/v1/apps/check']));
+  await vi.waitFor(() => expect((screen.getByTestId('apps-check') as HTMLButtonElement).disabled).toBe(false));
+  expect(screen.queryByText(/App-Liste im Internet/)).toBeNull();
+  // Asked for by a person, the reason is said.
+  await fireEvent.click(screen.getByTestId('apps-check'));
+  expect(await screen.findByText(/App-Liste im Internet/)).toBeTruthy();
 });
 
 test('updates an app after a confirmation', async () => {
@@ -368,7 +391,7 @@ test('names a drive that cannot be read and does not offer it', async () => {
   vi.mocked(unreadableMounts).mockReturnValueOnce(new Set(['/mnt/daten']));
   answer({});
   const chosen = vi.fn();
-  render(AppPlace, { place: 'daten', onchoose: chosen });
+  render(AppPlace, { id: 'place', place: 'daten', onchoose: chosen, onclose: () => {} });
   const drive = (await screen.findByTestId('apps-place-daten')) as HTMLInputElement;
   expect(drive.disabled).toBe(true);
   expect(drive.closest('label')!.textContent).toContain('nicht lesbar');
