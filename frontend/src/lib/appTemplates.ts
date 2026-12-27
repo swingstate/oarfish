@@ -10,7 +10,7 @@ export type AppCategory = keyof typeof appCategories;
 export interface AppTemplate {
   name: string;
   /** The key of its sentence in the texts. */
-  text: 'appsAdguard' | 'appsAudiobookshelf' | 'appsExcalidraw' | 'appsJellyfin' | 'appsNavidrome' | 'appsPhotoprism' | 'appsPihole' | 'appsSafebucket' | 'appsSyncthing' | 'appsUptimeKuma';
+  text: 'appsAdguard' | 'appsAudiobookshelf' | 'appsExcalidraw' | 'appsJellyfin' | 'appsNavidrome' | 'appsPhotoprism' | 'appsPihole' | 'appsSafebucket' | 'appsSyncthing' | 'appsUptimeKuma' | 'appsVaultwarden';
   /** What the person looks for it under, in the choice of a new app. */
   category: AppCategory;
   /** It keeps data in the place for app data. */
@@ -21,6 +21,8 @@ export interface AppTemplate {
   memoryMiB: number;
   /** Further ports with a fixed number. */
   ports?: number[];
+  /** Its page works over HTTPS only; Oarfish answers its port with HTTPS. */
+  https?: boolean;
 }
 
 export const appTemplates = {
@@ -34,6 +36,7 @@ export const appTemplates = {
   safebucket: { name: 'Safebucket', category: 'files', text: 'appsSafebucket', data: true, images: ['ghcr.io/safebucket/safebucket', 'docker.io/rustfs/rustfs'], memoryMiB: 768 },
   syncthing: { name: 'Syncthing', category: 'files', text: 'appsSyncthing', data: true, images: ['docker.io/syncthing/syncthing'], memoryMiB: 256, ports: [22000] },
   'uptime-kuma': { name: 'Uptime Kuma', category: 'network', text: 'appsUptimeKuma', data: true, images: ['docker.io/louislam/uptime-kuma'], memoryMiB: 256 },
+  vaultwarden: { name: 'Vaultwarden', category: 'tools', text: 'appsVaultwarden', data: true, images: ['docker.io/vaultwarden/server'], memoryMiB: 256, https: true },
 } as const satisfies Record<string, AppTemplate>;
 
 export type TemplateId = keyof typeof appTemplates;

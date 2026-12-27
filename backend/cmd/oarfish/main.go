@@ -313,6 +313,8 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		NewID:   newCorrelationID,
 		Log:     func(msg string, args ...any) { log.Warn(msg, args...) },
 	})
+	// Apps whose page needs HTTPS get it from the service (ADR 0012 A10).
+	appFront := server.NewAppFront(stateDir, func() { rt.Sync() })
 	rt = &server.LANRuntime{
 		Context: ctx,
 		OpenKeys: func() (server.KeyManager, error) {
@@ -320,7 +322,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		},
 		Open: func(k server.KeyManager) (*server.LAN, error) {
 			return server.NewLAN(server.LANConfig{
-				Addrs: lanAddrs, Certs: k, Handler: srv.Handler, Gate: gate, Tailnet: tailnet.Addresses,
+				Addrs: lanAddrs, Certs: k, Handler: srv.Handler, Gate: gate, Tailnet: tailnet.Addresses, Apps: appFront,
 				Log: func(msg string, args ...any) { log.Info(msg, args...) },
 			}), nil
 		},
@@ -334,7 +336,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		ctlRef = ctl
 		srv = server.New(addr, server.NewHandler(web.Assets(),
 			server.WithDevice(dev), server.WithHost(inventory), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
-			server.WithServices(svc), server.WithUsage(usage.New(source.Host(), runtime.NumCPU(), time.Now)), server.WithProcesses(procs.New(source.Host(), os.Getpagesize(), time.Now)), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithAppPlace(server.NewAppPlace(stateDir)), server.WithFiles(fileSource), server.WithFilesActive(func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "files") }), server.WithFilesTrash(trash.Percent), server.WithFilesTrashSet(trash.Set), server.WithStorage(storage),
+			server.WithServices(svc), server.WithUsage(usage.New(source.Host(), runtime.NumCPU(), time.Now)), server.WithProcesses(procs.New(source.Host(), os.Getpagesize(), time.Now)), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithAppPlace(server.NewAppPlace(stateDir)), server.WithAppFront(appFront), server.WithFiles(fileSource), server.WithFilesActive(func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "files") }), server.WithFilesTrash(trash.Percent), server.WithFilesTrashSet(trash.Set), server.WithStorage(storage),
 			server.WithBoards(&server.Boards{Fetch: upd, Install: boards.Install, Apply: applyBoards, Audit: auditLog.Record, NewID: newCorrelationID}),
 			server.WithAppList(&server.AppList{Fetch: upd, Broker: broker, NewID: newCorrelationID}),
 			server.WithOwn(&server.Own{Asker: ownsvc.New(ownsvc.Config{Broker: broker, MainPID: svc.MainPID}), Broker: broker}),
