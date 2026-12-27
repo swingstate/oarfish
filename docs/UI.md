@@ -1584,8 +1584,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `undervoltageNo` | Keine | None |
 | `clockBatteryLabel` | Uhr-Batterie | Clock battery |
 | `clockBatteryNone` | Nicht angeschlossen | Not connected |
-| `boardsBuiltIn` | Boardprofile: eingebaut | Board profiles: built in |
-| `boardsInstalled` | Boardprofile: Liste {n} | Board profiles: list {n} |
+| `boardsHeading` | Boardprofile | Board profiles |
+| `boardsInstalled` | Liste {n} | List {n} |
 | `boardsCheck` | Neue suchen | Check for new |
 | `boardsUpload` | Dateien hochladen | Upload files |
 | `boardsSkipped` | {n} Profile brauchen ein neueres Oarfish. | {n} profiles need a newer Oarfish. |

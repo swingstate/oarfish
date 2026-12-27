@@ -228,9 +228,6 @@
             alt={fmt('boardAlt', { name: device.hardware.model ?? device.profile.id })}
             data-testid="board-picture"
           />
-          {#if device.profile_list}
-            <BoardProfiles number={device.profile_list.number} skipped={device.profile_list.skipped} onchange={() => void refresh()} />
-          {/if}
         </section>
         <section class="part" aria-labelledby="hardware-heading">
           <h3 class="overline" id="hardware-heading">{t.hardwareHeading}</h3>
@@ -246,6 +243,9 @@
                 <li><Badge icon="info">{limitationText(device, key)}</Badge></li>
               {/each}
             </ul>
+          {/if}
+          {#if device.profile_list}
+            <BoardProfiles number={device.profile_list.number} skipped={device.profile_list.skipped} onchange={() => void refresh()} />
           {/if}
         </section>
       </div>
