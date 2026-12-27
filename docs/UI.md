@@ -446,8 +446,9 @@ Every fixture state also renders without a load error ("every state of the fixtu
 
 ### Activity page (step G7.4)
 
-The page has three tabs, each with its own address (D-C164): "Dienste" (`#/activity`, the service list below), "Prozesse" (`#/activity/processes`) and "Änderungen" (`#/activity/changes`). Only the open tab reads anything. The tabs are links (`aria-current`), with restart and shutdown at the right of the same line; "Dienste" carries the number of failed services once the list has been read.
+The page has four tabs, each with its own address (D-C164): "Protokoll" (`#/activity/journal`), "Dienste" (`#/activity`, the service list below), "Prozesse" (`#/activity/processes`) and "Änderungen" (`#/activity/changes`). Only the open tab reads anything. The tabs are links (`aria-current`), with restart and shutdown at the right of the same line; "Dienste" carries the number of failed services once the list has been read.
 
+- **Protokoll** (`components/activity/Journal.svelte`, ORB-LOG-001, ADR 0027): `POST /api/v1/journal` on opening, on a change of a filter and with "Aktualisieren"; it does not follow along. Filters: time range, level, source (all, kernel or a service) and text. At most 200 entries at a time, "Mehr anzeigen" goes on. A row opens to the whole message. Messages are shown as text only; recognised secrets arrive masked. The session is enough.
 - **Prozesse** (`components/activity/Processes.svelte`, ORB-PRC-001): `GET /api/v1/processes/all` every 3 s while the page is visible. At most 15 rows: name, what it belongs to (service, "Container", "Anmeldung" or "System"), user, PID, CPU, memory and a bar. A click on "CPU" or "Arbeitsspeicher" sorts. A process is not ended here.
 - **Änderungen** (`components/activity/Changes.svelte`, ORB-SEC-006): `GET /api/v1/changes` once on opening, the newest 500 entries of the audit file without reads of files and refused requests: time, account, what, target, "ausgeführt" or "nicht ausgeführt". A select filters by kind; 100 rows, then "Mehr anzeigen". Nothing can be edited or deleted.
 
@@ -2095,6 +2096,34 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `actProcLoading` | Die Prozesse werden gelesen … | Reading the processes … |
 | `actProcError` | Die Prozesse konnten nicht gelesen werden. | The processes could not be read. |
 | `actProcShown` | {shown} von {total} Prozessen. | {shown} of {total} processes. |
+| `actTabJournal` | Protokoll | Journal |
+| `actLogSince` | Zeitraum | Time range |
+| `actLogWindow.15m` | Letzte 15 Minuten | Last 15 minutes |
+| `actLogWindow.1h` | Letzte Stunde | Last hour |
+| `actLogWindow.boot` | Seit dem Start | Since start |
+| `actLogLevel` | Stufe | Level |
+| `actLogPriority.all` | Alles | Everything |
+| `actLogPriority.notice` | Ab Wichtig | Important and above |
+| `actLogPriority.warning` | Ab Hinweis | Warning and above |
+| `actLogPriority.error` | Nur Fehler | Errors only |
+| `actLogRow.info` | Info | Info |
+| `actLogRow.notice` | Wichtig | Important |
+| `actLogRow.warning` | Hinweis | Warning |
+| `actLogRow.error` | Fehler | Error |
+| `actLogSource` | Quelle | Source |
+| `actLogAllSources` | Alle Quellen | All sources |
+| `actLogKernel` | Kernel | Kernel |
+| `actLogSearch` | Text enthält … | Text contains … |
+| `actLogReload` | Aktualisieren | Refresh |
+| `actLogLoading` | Das Protokoll wird gelesen … | Reading the journal … |
+| `actLogError` | Das Protokoll konnte nicht gelesen werden. | The journal could not be read. |
+| `actLogUnavailable` | Für das Protokoll müssen die Bestandteile aktualisiert werden. | Update the components to read the journal. |
+| `actLogWait` | Kurz warten und dann aktualisieren. | Wait a moment and refresh. |
+| `actLogNone` | Keine Einträge. | No entries. |
+| `actLogNoneYet` | Noch keine Treffer. „Mehr anzeigen“ sucht weiter. | No match yet. "Show more" searches on. |
+| `actLogMasked` | Geheimnisse unkenntlich gemacht | Secrets masked |
+| `actLogNote` | Erkannte Geheimnisse sind unkenntlich. | Recognised secrets are masked. |
+| `auditAction.journal_read` | Protokoll gelesen | Journal read |
 | `actChangesLoading` | Die Änderungen werden gelesen … | Reading the changes … |
 | `actChangesError` | Die Änderungen konnten nicht gelesen werden. | The changes could not be read. |
 | `actChangesShown` | {shown} von {total} Einträgen. | {shown} of {total} entries. |

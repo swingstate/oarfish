@@ -96,7 +96,7 @@ Items the specification asks for that no step covers yet. Each keeps the proposa
 | Item | Specification | Proposal |
 |---|---|---|
 | OpenAPI description of `/api/v1` | 8.7 | In `v0.1.0-alpha.35` (D-C162), with a test that every route is in the file. |
-| Journal view | 6.4 (ORB-LOG-001, -002) | In `v0.1.0-alpha.35` (D-C164); design [ADR 0027](adr/0027-journal-view.md), a proposal. Needs a new component set. |
+| Journal view | 6.4 (ORB-LOG-001, -002) | In `v0.1.0-alpha.35` (D-C164); built after [ADR 0027](adr/0027-journal-view.md) (D-C166). Needs a new component set; to check on both boards. |
 | Diagnostics bundle with preview and redaction | 13.1 | Behind the MVP, with G11 (D-C143), which needs the same redaction. |
 | Recovery flag to start without plugins | 13.3 | Decided (D-C121, [ADR 0015](adr/0015-plugin-system.md) P6): the file `/etc/oarfish/no-plugins`, built in G8.2 (broker) and G8.3 (core). |
 | `/etc/oarfish/config.json` | 8.2 | Decide in DB1: the service cannot write `/etc` (`ProtectSystem=strict`); either the privileged service writes it, or 8.2 names the settings store of H1. |

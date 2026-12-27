@@ -211,6 +211,10 @@ const (
 	BackupCreated Action = "backup_created"
 	BackupFailed  Action = "backup_failed"
 
+	// The journal view (ADR 0027): that it was read, never what was searched or
+	// found. Aggregated.
+	JournalRead Action = "journal_read"
+
 	// A restore of the settings from a backup file (ADR 0022 A2).
 	BackupRestored      Action = "backup_restored"
 	BackupRestoreFailed Action = "backup_restore_failed"
@@ -605,8 +609,8 @@ var (
 		ShareAdded: true, ShareRemoved: true, ShareMounted: true, ShareUnmounted: true, ShareFailed: true,
 		AccountUserLinked: true, AccountUserCreated: true, AccountUserUnlinked: true, SSHKeyAdded: true, SSHKeyRemoved: true, AccountUserFailed: true,
 		BackupCreated: true, BackupFailed: true,
-		BackupRestored: true, BackupRestoreFailed: true, BoardListInstalled: true}
-	aggregated = map[Action]bool{LoginFailed: true, MFAFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, OSFailed: true, ShareFailed: true, AccountUserFailed: true, BackupFailed: true, BackupRestoreFailed: true}
+		BackupRestored: true, BackupRestoreFailed: true, BoardListInstalled: true, JournalRead: true}
+	aggregated = map[Action]bool{LoginFailed: true, MFAFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, OSFailed: true, ShareFailed: true, AccountUserFailed: true, BackupFailed: true, BackupRestoreFailed: true, JournalRead: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true, TargetAccount: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
 		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true, TargetStorage: true, TargetOS: true,

@@ -63,11 +63,13 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		// ADR 0022, backup
 		"backup_created", "backup_failed", "backup_restored", "backup_restore_failed", "board_list_installed",
 		// ADR 0024, the second factor
-		"mfa_enabled", "mfa_disabled", "mfa_recovery_codes_replaced", "mfa_recovery_code_used", "mfa_failed")
+		"mfa_enabled", "mfa_disabled", "mfa_recovery_codes_replaced", "mfa_recovery_code_used", "mfa_failed",
+		// ADR 0027, the journal view
+		"journal_read")
 	if got := keys(actions); !slices.Equal(got, wantActions) {
 		t.Errorf("actions %v\nwant %v", got, wantActions)
 	}
-	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed", "plugin_failed", "tailscale_failed", "engine_failed", "container_failed", "files_listed", "files_viewed", "storage_failed", "share_failed", "account_user_failed", "backup_failed", "backup_restore_failed", "mfa_failed", "os_failed")) {
+	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed", "plugin_failed", "tailscale_failed", "engine_failed", "container_failed", "files_listed", "files_viewed", "storage_failed", "share_failed", "account_user_failed", "backup_failed", "backup_restore_failed", "mfa_failed", "os_failed", "journal_read")) {
 		t.Errorf("aggregated %v", got)
 	}
 	wantTargets := sorted("-", "setup", "session", "account/password", "account", "device", "metrics", "events", "system", "admin",

@@ -54,6 +54,7 @@ type config struct {
 	filesTrashSet func(int) error
 	shares        *Shares
 	backup        *Backup
+	journal       JournalReader
 	hardwareUser  *HardwareUser
 	storage       *StorageManager
 	os            OSBroker
