@@ -25,7 +25,7 @@
   const labels = $derived({ journal: t.actTabJournal, services: t.actServicesHeading, processes: t.actTabProcesses, changes: t.actTabChanges });
 </script>
 
-<div data-testid="activity">
+<div class="page" data-testid="activity">
   <PageHeader title={t.activityTitle} />
   <div class="top">
     <ul class="areas" aria-label={t.activityTitle}>
@@ -40,6 +40,7 @@
     <ActivityPower />
   </div>
 
+  <div class="box">
   {#if tab === 'journal'}
     <Journal />
   {:else if tab === 'processes'}
@@ -49,6 +50,7 @@
   {:else}
     <Services onfailed={(n) => (failed = n)} />
   {/if}
+  </div>
 </div>
 
 <style>
@@ -67,5 +69,54 @@
 
   .failed {
     margin-inline-start: var(--space-2);
+  }
+
+  /* On a laptop the page has the height of the window and the whole width: the
+     box below the tabs is always the same size, and only its list scrolls
+     (the element with the class "fill" of each tab). Narrower or lower windows
+     keep the ordinary flow of the page. */
+  @media (min-width: 60rem) and (min-height: 38rem) {
+    :global(.content) > .page {
+      display: flex;
+      flex-direction: column;
+      max-width: none;
+      height: calc(100dvh - 2 * var(--space-4));
+    }
+
+    .box,
+    .box > :global(div),
+    .box :global(.stack) {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .box :global(.card),
+    .box > :global(div > .empty) {
+      flex: 1;
+      min-height: 0;
+    }
+
+    .box :global(.card > .body) {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .box :global(.fill) {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+    }
+
+    /* The column heads stay while the rows scroll. */
+    .box :global(.fill thead th) {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+      background: var(--color-surface);
+    }
   }
 </style>

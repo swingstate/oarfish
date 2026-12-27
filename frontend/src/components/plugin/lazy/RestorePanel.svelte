@@ -284,8 +284,8 @@
     align-items: center;
     justify-content: center;
     gap: var(--space-2);
-    min-height: 8rem;
-    padding: var(--space-4);
+    min-height: 6rem;
+    padding: var(--space-3);
     font-size: var(--text-sm);
     text-align: center;
     overflow-wrap: anywhere;

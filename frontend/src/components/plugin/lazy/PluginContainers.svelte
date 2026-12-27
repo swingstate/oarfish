@@ -90,8 +90,9 @@
   // What runs is the work on an own container.
   let ownRun: 'create' | 'update' | null = null;
   let work: AppWork['step'] = 'deploy';
-  // The choice of the place for app data is open again.
-  let changing = $state(false);
+  // The choice of the place for app data is open; 'add' goes on with a new app.
+  let changing = $state<false | 'change' | 'add'>(false);
+  let placeError = $state<string | null>(null);
   let alive = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
   onDestroy(() => {
@@ -110,13 +111,14 @@
   // The check on opening runs once for this page.
   let looked = false;
   const searchedKeys = { current: 'appsListCurrent', missing: 'appsListMissing', refused: 'appsListRefused', later: 'appsListLater', unavailable: 'appsListUnavailable' } as const;
-  async function search(): Promise<void> {
+  // A check nobody asked for says nothing when it fails: the apps are not affected.
+  async function search(asked = true): Promise<void> {
     searching = true;
     searched = null;
     const r = await checkAppList();
     if (!alive) return;
     searching = false;
-    searched = r;
+    searched = asked || r === 'current' ? r : null;
     if (r === 'current') void load();
   }
 
@@ -154,7 +156,7 @@
     // Once a day, with the update notice on, Oarfish looks by itself.
     if (r.ok && r.value.list_check_due && !looked) {
       looked = true;
-      void search();
+      void search(false);
     }
     // Apart from the error of a step: the next load that works takes it away.
     loadError = r.ok ? null : fmt('appsLoadError', { reason: errorText(r.code) });
@@ -219,7 +221,6 @@
   const canAdd = $derived(engines.some((e) => e.engine === 'podman' && e.usable && !e.code));
   const missing = $derived((Object.keys(appTemplates) as TemplateId[]).filter((id) => !rows.some((r) => r.row.template === id)));
   const mayAdd = $derived(canAdd && ((!!list?.deploy && missing.length > 0) || !!list?.create));
-  const choosePlace = $derived((!!list?.deploy || !!list?.create) && canAdd && (list.place === null || changing));
   // The first port of the accepted ones that no listed app uses.
   const freePort = $derived(Array.from({ length: 20 }, (_, i) => 8080 + i).find((p) => !rows.some((r) => r.row.port === p)) ?? 8080);
   // The app speaks plain HTTP on its own port of this hardware; where its page
@@ -250,18 +251,33 @@
   const ownError = (code: string): string =>
     code === 'already_in_state' ? t.ownExists : code === 'image_name_invalid' ? t.ownImageWrong : code === 'invalid_request' ? t.ownRefused : code === 'host_port_in_use' ? t.appsPortInUse : has('hostErr.' + code) ? fmt('hostErr.' + code, { object: t.appsImageHeading }) : general(code);
 
+  // The first app asks for the place of its data before anything else.
+  function startAdding(): void {
+    if (list?.place === null) openPlace('add');
+    else adding = list?.deploy ? 'app' : 'own';
+  }
+  function openPlace(why: 'change' | 'add'): void {
+    placeError = null;
+    changing = why;
+  }
+
   async function savePlace(place: string): Promise<void> {
     busy = true;
-    error = null;
+    placeError = null;
     const r = await change(
       () => chooseAppPlace(plugin.id, place),
       (x) => !x.ok && x.code === 'admin_required',
     );
     busy = false;
     if (r === null || !alive) return;
+    if (!r.ok) {
+      placeError = errorText(r.code);
+      return;
+    }
+    const next = changing;
     changing = false;
-    if (!r.ok) error = errorText(r.code);
     await load();
+    if (alive && next === 'add') startAdding();
   }
 
   async function saveLimits(limits: Limits): Promise<void> {
@@ -456,8 +472,8 @@
           </div>
         {/if}
         <input type="search" bind:value={filter} placeholder={t.appsFilter} aria-label={t.appsFilter} />
-        {#if mayAdd && list?.place !== null}
-          <button type="button" class="primary" disabled={busy || phase !== null} onclick={() => (adding = list?.deploy ? 'app' : 'own')} data-testid="apps-add">{t.appsAdd}</button>
+        {#if mayAdd}
+          <button type="button" class="primary" disabled={busy || phase !== null} onclick={startAdding} data-testid="apps-add">{t.appsAdd}</button>
         {/if}
       </div>
     {/if}
@@ -472,9 +488,6 @@
     </div>
   {:else}
     <AppsUsage {plugin} rows={engines.filter((e) => e.engine === 'podman').flatMap((e) => e.rows)} docker={engines.some((e) => e.engine === 'docker' && e.rows.length > 0)} onopen={(row) => (detailed = { engine: 'podman', row })} />
-  {/if}
-  {#if choosePlace && list}
-    <AppPlace place={list.place ?? null} {busy} onchoose={(p) => void savePlace(p)} oncancel={changing ? () => (changing = false) : undefined} />
   {/if}
   {#if tab === 'apps'}
     <Card id="apps-list" title={t.appsTotal} plain>
@@ -547,10 +560,10 @@
   {#if engines.length > 0 && tab === 'settings' && list?.deploy && list.limits}
     <AppLimits
       limits={list.limits}
-      place={typeof list.place === 'string' ? placeText(list.place) : null}
+      place={typeof list.place === 'string' ? placeText(list.place) : t.appsPlaceUnset}
       {busy}
       onsave={(l) => void saveLimits(l)}
-      onplace={() => (changing = true)}
+      onplace={() => openPlace('change')}
     />
   {/if}
   {#if list?.deploy || (list?.registries && tab === 'settings')}
@@ -628,6 +641,10 @@
       <button type="button" disabled={busy} onclick={() => (using = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>
+{/if}
+
+{#if changing && list}
+  <AppPlace id="apps-place-{plugin.id}" place={list.place ?? null} {busy} error={placeError} onchoose={(p) => void savePlace(p)} onclose={() => (changing = false)} />
 {/if}
 
 {#if adding === 'app'}

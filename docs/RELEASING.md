@@ -171,7 +171,9 @@ The app list (`release/apps/apps.json`, [ADR 0023](adr/0023-app-list-and-own-con
 
 **Each new list:** raise `list_number`, copy the file to `backend/internal/applist/floor.json`, and after its merge-ready review run `scripts/sign-app-list.sh /Volumes/keys/apps-1.key`. Commit `release/apps/apps.json.sig`.
 
-A list that ships only with a release needs no signature of its own: its copy `floor.json` is part of the worker, and the owner signs the component set that contains it.
+A list that ships only with a release needs no signature of its own: its copy `floor.json` is part of the worker, and the owner signs the component set that contains it. Devices still refuse such a list when they download it, until it is signed too.
+
+**Before a release:** `scripts/check-list-signatures.sh` says whether the signatures of the app list and the board list belong to the lists of this commit. If one does not, the owner signs it once, after the last change of the list.
 
 ### The board profile list
 

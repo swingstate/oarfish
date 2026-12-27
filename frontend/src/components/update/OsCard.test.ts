@@ -78,6 +78,17 @@ describe('updates of the operating system', () => {
     await waitFor(() => expect(posted).toEqual([{ action: 'apply', plan: 'a'.repeat(64), group: 'tailscale' }]));
   });
 
+  it('says in words what a check found, and shows no size when there is nothing', async () => {
+    adoptAdmin({ open: true, remaining_seconds: 900 });
+    serve(state({ plan: plan({ packages: [] }) }), {
+      'GET /api/v1/os/operation': () => [200, { schema_version: 1, operation: { name: 'os.refresh', done: true, phase: '', step: 2, steps: 2, result: 'success' } }],
+    });
+    render(Update);
+    await fireEvent.click(await screen.findByTestId('os-refresh'));
+    await waitFor(() => expect(screen.getByTestId('os-message').textContent).toContain(t.osFoundNone), { timeout: 4000 });
+    expect(screen.getByTestId('os-card').textContent).not.toContain(t.updDownloadSize);
+  });
+
   it('calls lists older than a day unknown', async () => {
     serve(state({ plan: plan({ refreshed_at: '2020-01-01T00:00:00Z' }) }));
     render(Update);
