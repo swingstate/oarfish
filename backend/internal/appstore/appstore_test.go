@@ -73,6 +73,10 @@ func TestAccept(t *testing.T) {
 	if ok, err := accept(floor, 2); ok || err != nil {
 		t.Fatal("the list in use:", ok, err)
 	}
+	// The same bytes with the signature of an earlier list are still the list in use.
+	if ok, err := Accept(store, floor, floor, s.list(list(1, "Old"), 1), keys); ok || err != nil {
+		t.Fatal("the list in use without its own signature:", ok, err)
+	}
 	if ok, err := accept(list(3, "Three"), 3); !ok || err != nil || number() != 3 {
 		t.Fatal("a newer list:", ok, err, number())
 	}
