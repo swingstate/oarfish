@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 30,
+  "catalogue_version": 31,
   "operations": [
     {
       "name": "worker.probe",
@@ -707,6 +707,34 @@
       "class": "apps-list",
       "risk": "L",
       "proof": "session"
+    },
+    {
+      "name": "os.state",
+      "version": 1,
+      "class": "broker",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "os.refresh",
+      "version": 1,
+      "class": "os",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "os.apply",
+      "version": 1,
+      "class": "os",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "os.repair",
+      "version": 1,
+      "class": "os",
+      "risk": "M",
+      "proof": "admin"
     }
   ]
 }

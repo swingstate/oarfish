@@ -60,7 +60,7 @@ func TestOwnCapabilities(t *testing.T) {
 func TestOwnCreate(t *testing.T) {
 	r := ownRig(t, capContainerCreate)
 	r.onRun = func(r *rig) {
-		r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.own_create","class":"containers-deploy","code":"success","catalogue_version":30,"worker_version":"worker-30","refusal":"image_arch_mismatch"}`+"\n")
+		r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.own_create","class":"containers-deploy","code":"success","catalogue_version":31,"worker_version":"worker-31","refusal":"image_arch_mismatch"}`+"\n")
 	}
 	if a := r.ask(t, ownLine(opOwnCreate, `,"plan":"`+strings.Repeat("a", 64)+`"`)); a.Code != codeAccepted {
 		t.Fatalf("create: %+v", a)

@@ -40,8 +40,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 30
-	workerVersion    = "worker-30"
+	catalogueVersion = 31
+	workerVersion    = "worker-31"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -77,10 +77,10 @@ const (
 
 // members are the names a request file may carry.
 var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "image", "deploy",
-	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account"}
+	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account", "group"}
 
 var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy, classContainersSizes, classContainersOwn,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys, classBackup, classAppsList}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys, classBackup, classAppsList, classOS}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
@@ -106,6 +106,7 @@ var operations = map[string]string{opBackupCreate: classBackup, "worker.probe": 
 	opAccountUsers: classAccountKeys, opAccountLink: classAccountKeys, opAccountCreate: classAccounts,
 	opAccountKeys: classAccountKeys, opAccountKeyAdd: classAccountKeys, opAccountKeyRemove: classAccountKeys,
 	opAppsListAccept: classAppsList,
+	opOSRefresh:      classOS, opOSApply: classOS, opOSRepair: classOS,
 	// The containers: by the engine of the request, one of two classes.
 	opContainersList: classContainers, opContainersSizes: classContainersSizes,
 	opContainersImages: classContainers, opContainersImageRemove: classContainers, opContainersStart: classContainers, opContainersStop: classContainers,
@@ -208,6 +209,9 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case opHostnameSet, opHostnameRevert:
 		refusal := names.setName(req.Name)
 		res.Refusal = &refusal
+	case opOSRefresh, opOSApply, opOSRepair:
+		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
+		runOS(osHost{packageHost: pkg, dir: dir, now: now}, req, &res)
 	case opAppsListAccept:
 		refusal := appListFrom(dir).accept()
 		res.Refusal = &refusal
@@ -334,6 +338,8 @@ type request struct {
 	Preflight     string `json:"preflight,omitempty"`
 	Managed       *bool  `json:"managed,omitempty"`
 	Plan          string `json:"plan,omitempty"`
+	// Group: os.apply, which also has Plan.
+	Group string `json:"group,omitempty"`
 	// Engine: the engine operations; the one engine of the MVP.
 	Engine string `json:"engine,omitempty"`
 	// Container: the id of a lifecycle step.
@@ -504,7 +510,8 @@ func readRequest(path, cid string) (request, time.Time, error) {
 		return request{}, time.Time{}, errNoRequest
 	case (r.Action != "") != probe, (r.Managed != nil) != (probe || control),
 		(r.Preflight != "") != (probe || r.Op == "tailscale.use" || r.Op == "tailscale.adopt" || r.Op == "tailscale.install" || r.Op == "tailscale.remove" || r.Op == "tailscale.purge" || r.Op == opEngineInstall || r.Op == opEngineRemove || r.Op == opMemorySwitch || r.Op == opContainersUse),
-		(r.Plan != "") != (r.Op == "tailscale.install" || r.Op == opEngineInstall || r.Op == opOwnCreate):
+		(r.Plan != "") != (r.Op == "tailscale.install" || r.Op == opEngineInstall || r.Op == opOwnCreate || r.Op == opOSApply),
+		(r.Group != "") != (r.Op == opOSApply), r.Group != "" && r.Group != osGroupSecurity && r.Group != osGroupAll && r.Group != osGroupTailscale:
 		return request{}, time.Time{}, errNoRequest
 	}
 	return r, fi.ModTime(), nil

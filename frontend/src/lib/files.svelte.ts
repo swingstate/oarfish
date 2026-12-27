@@ -4,6 +4,8 @@
 // from the hardware and are text, never markup. Nothing here throws.
 import { forgetUserLink, loadUserLink, ownPlace } from './hardwareUser.svelte';
 import { startFolder } from './profile.svelte';
+import { appTemplate, knownTemplate } from './appTemplates';
+import { lang } from './lang.svelte';
 import { waitText } from './authErrors';
 import { formatDateTime, formatDay } from './format';
 import type { IconName } from './icons';
@@ -19,6 +21,8 @@ export interface FileEntry {
   size: number;
   /** Seconds since 1970. */
   mtime: number;
+  /** Containers use it: it is not deleted, renamed or moved. The apps, none when it is not known which. */
+  used?: string[];
 }
 
 export interface Listing {
@@ -99,7 +103,7 @@ const kinds: readonly unknown[] = ['directory', 'file', 'link', 'other'];
 const shape = { ok: false, code: 'shape', retryAfter: null } as const;
 
 function isEntry(v: unknown): v is FileEntry {
-  return isObj(v) && typeof v.name === 'string' && kinds.includes(v.kind) && isCount(v.size) && isCount(v.mtime);
+  return isObj(v) && typeof v.name === 'string' && kinds.includes(v.kind) && isCount(v.size) && isCount(v.mtime) && (v.used === undefined || (Array.isArray(v.used) && v.used.every((a) => typeof a === 'string')));
 }
 
 function isListing(v: unknown): v is Listing {
@@ -252,6 +256,19 @@ export function shareAt(p: Place, shares: readonly Share[]): Share | undefined {
   const first = p.path.split('/')[0];
   return shares.find((s) => s.name === first);
 }
+
+/** Who uses these entries, by the names the page Apps shows. */
+export function usersText(entries: readonly FileEntry[]): string {
+  const apps = [...new Set(entries.flatMap((e) => e.used ?? []))].map((a) => {
+    const id = knownTemplate(a);
+    return id ? appTemplate(id).name : a;
+  });
+  if (apps.length === 0) return t.filesUsedByOne;
+  return apps.length > 3 ? t.filesUsedByMany : new Intl.ListFormat(lang(), { type: 'conjunction' }).format(apps);
+}
+
+/** Why an entry stays where it is. */
+export const usedText = (e: FileEntry): string => fmt(e.kind === 'directory' ? 'filesUsedFolder' : 'filesUsedFile', { apps: usersText([e]) });
 
 /** The sentence for an error code; the server's own message is never shown. */
 export function filesErrorText(code: string, retryAfter: number | null, download = false): string {

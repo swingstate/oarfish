@@ -70,3 +70,35 @@ export async function reloadIfNewVersion(fetchFn: typeof fetch = fetch): Promise
   pageReload.run();
   return { kind: 'reload', version: now };
 }
+
+// ---- landing after an update ------------------------------------------------------
+//
+// An update started here ends the session: the person signs in again and lands
+// on the Dashboard. What served the page at the start is kept for this tab; an
+// update that was rolled back changes nothing, and the person stays on the page
+// that says so.
+
+const updatingKey = 'oarfish.updatingFrom';
+
+export async function noteUpdateStarted(fetchFn: typeof fetch = fetch): Promise<void> {
+  const from = await pageVersion(fetchFn);
+  try {
+    if (from !== null) sessionStorage.setItem(updatingKey, from);
+  } catch {
+    // Without session storage the person stays where they were.
+  }
+}
+
+/** True once, when an update was started from here and another version runs now. */
+export async function updatedSinceStarted(fetchFn: typeof fetch = fetch): Promise<boolean> {
+  let from: string | null = null;
+  try {
+    from = sessionStorage.getItem(updatingKey);
+    sessionStorage.removeItem(updatingKey);
+  } catch {
+    return false;
+  }
+  if (from === null) return false;
+  const now = await fetchVersion(fetchFn);
+  return now !== null && now !== from;
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reloadIfNewVersion, updatedSinceStarted } from './lib/version';
   import { onMount } from 'svelte';
   import AppShell from './components/AppShell.svelte';
   import AuthShell from './components/AuthShell.svelte';
@@ -66,17 +67,23 @@
     enter(result.session);
   }
 
-  function authenticated(session: SessionInfo | null): void {
+  async function authenticated(session: SessionInfo | null): Promise<void> {
     loginNotice = null;
+    if (await updatedSinceStarted()) {
+      // After an update the person lands on the Dashboard, on the new page.
+      history.replaceState(null, '', location.pathname + location.search + '#/');
+      hash = '#/';
+      if ((await reloadIfNewVersion()).kind === 'reload') return;
+    }
     if (session) enter(session);
-    else void check();
+    else await check();
   }
 
   function accountCreated(session: SessionInfo | null): void {
     firstStart = true;
     history.replaceState(null, '', location.pathname + location.search + '#/');
     hash = '#/';
-    authenticated(session);
+    void authenticated(session);
   }
 
   function leaveFirstStart(): void {

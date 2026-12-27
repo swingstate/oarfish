@@ -199,6 +199,7 @@ func init() {
 		brokerclient.CodeFilesIsDirectory:     {http.StatusConflict, "A folder cannot be replaced.", "Choose another name."},
 		brokerclient.CodeFilesOwnerDiffers:    {http.StatusConflict, "The two folders belong to different users.", "Copy instead of moving."},
 		brokerclient.CodeFilesIsMount:         {http.StatusConflict, "This entry is another drive or share.", "Open it and change what is inside."},
+		brokerclient.CodeFilesInUse:           {http.StatusConflict, "A container uses this folder.", "Remove the app on the page Apps first."},
 		brokerclient.CodeFilesInvalidTarget:   {http.StatusConflict, "This target does not work.", "A folder cannot go into itself, and a folder cannot be its own target."},
 		brokerclient.CodeFilesTooMany:         {http.StatusConflict, "This is too much for one step.", "Change up to 10,000 entries and 8 GiB at a time."},
 		brokerclient.CodeFilesChanged:         {http.StatusConflict, "The content changed in the meantime.", "Reload the folder and try again."},

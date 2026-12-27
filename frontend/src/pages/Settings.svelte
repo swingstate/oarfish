@@ -231,6 +231,18 @@
   </div>
 {/snippet}
 
+{#snippet updateHint()}
+  {#if view}
+    <div id="update-notice">
+      <Switch label={t.setNoticeSwitch} checked={view.update_notice === 'on'} onchange={(on) => void switchNotice(on)} />
+      <p class="hint">{t.setNoticeHint}</p>
+      {#if noticeMessage}
+        {#key noticeMessage.seq}<FormMessage tone="critical"><p>{noticeMessage.text}</p></FormMessage>{/key}
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
 <svelte:window onhashchange={() => (hash = location.hash)} />
 
 <PageHeader title={t.settingsTitle} />
@@ -242,20 +254,7 @@
 </ul>
 
 {#if area === 'update'}
-  <Update embedded />
-  {#if view}
-    <div class="notice-card">
-      <Card id="update-hint" title={t.setNoticeHeading} icon="info">
-        <div class="setting switch-row" id="update-notice">
-          <Switch label={t.setNoticeSwitch} checked={view.update_notice === 'on'} onchange={(on) => void switchNotice(on)} />
-        </div>
-        <p class="hint">{t.setNoticeHint}</p>
-        {#if noticeMessage}
-          {#key noticeMessage.seq}<FormMessage tone="critical"><p>{noticeMessage.text}</p></FormMessage>{/key}
-        {/if}
-      </Card>
-    </div>
-  {/if}
+  <Update embedded footer={view ? updateHint : undefined} />
 {:else}
 <div data-testid="settings-page" class="stack">
   {#if view?.notice}
@@ -421,10 +420,6 @@
 {/if}
 
 <style>
-  .notice-card {
-    margin-top: var(--space-3);
-  }
-
   /* Two columns, as in the design. */
   .areas {
     margin-bottom: var(--space-3);
@@ -443,12 +438,6 @@
     padding-bottom: var(--space-2);
     font-size: var(--text-sm);
     border-bottom: 1px solid var(--color-border);
-  }
-
-  .switch-row {
-    display: block;
-    padding-bottom: 0;
-    border-bottom: 0;
   }
 
   details.setting {

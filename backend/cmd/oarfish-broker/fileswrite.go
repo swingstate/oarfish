@@ -141,6 +141,12 @@ func (b *broker) filesWriteOp(c Caller, req request) answer {
 	if ok, wait := b.takeNamedSlot(req.Op, filesWriteRate[req.Op]); !ok {
 		return counted(answer{Code: codeRateLimited, RetryAfterS: wait})
 	}
+	if takesAway(req.Op) {
+		used, dir := b.usedFoldersNow(req), hostPath(req.Root, req.Path)
+		if slices.ContainsFunc(req.Names, func(n string) bool { held, _ := used.holds(dir + "/" + n); return held }) {
+			return refuse(codeFilesInUse)
+		}
+	}
 	b.pruneFiles()
 	b.dropFiles(class.name)
 	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Root: req.Root, Path: req.Path, Shares: b.mountedShares(),

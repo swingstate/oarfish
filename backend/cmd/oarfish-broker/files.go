@@ -242,7 +242,12 @@ func (b *broker) filesOp(c Caller, req request) answer {
 		b.recordFailed(req, b.rec.add(req.Op, target, "-", "started", req.CorrelationID, "-"))
 		return answer{Code: codeAccepted}
 	}
-	return counted(answer{Code: codeAccepted})
+	a := answer{Code: codeAccepted}
+	if req.Op == opFilesList && b.podmanManaged() {
+		u, _ := b.readUsedFolders()
+		a.Used = u.here(hostPath(req.Root, req.Path))
+	}
+	return counted(a)
 }
 
 // takeNamedSlot is the rate of one reading operation, of files or storage.

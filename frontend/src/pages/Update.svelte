@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, type Snippet } from 'svelte';
   import Badge from '../components/Badge.svelte';
   import Card from '../components/Card.svelte';
   import EmptyState from '../components/EmptyState.svelte';
@@ -9,9 +9,12 @@
   import Notice from '../components/Notice.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import StepList from '../components/StepList.svelte';
+  import OsCard from '../components/update/OsCard.svelte';
+  import UpdateApps from '../components/update/UpdateApps.svelte';
   import { withAdmin } from '../lib/admin.svelte';
   import { formatBytes, formatDateTime } from '../lib/format';
   import { fmt, t } from '../lib/i18n';
+  import { createOsUpdates } from '../lib/os.svelte';
   import type { KeyValueItem, Tone } from '../lib/ui';
   import {
     applyUpdate,
@@ -32,13 +35,17 @@
     updateErrorText,
     type UpdateErrorField,
   } from '../lib/updateErrors';
-  import { reloadIfNewVersion } from '../lib/version';
+  import { noteUpdateStarted, reloadIfNewVersion } from '../lib/version';
 
   interface Props {
     /** Shown as an area of the page Einstellungen (D-C135): that page has the header. */
     embedded?: boolean;
+    /** The last row of the card Oarfish: the settings of the update. */
+    footer?: Snippet;
   }
-  let { embedded = false }: Props = $props();
+  let { embedded = false, footer }: Props = $props();
+
+  const os = createOsUpdates();
 
   // ADR 0010 U3, U9, A11.3. Polling runs only while a job runs or while the page
   // waits for the restart after "activating", every 2 s, and stops when the page
@@ -113,6 +120,8 @@
   /** The page's own check (ADR 0010 U3): only when nothing is running and the State says it is due. */
   function checkDue(s: UpdateState): boolean {
     if (s.job?.running) return false;
+    // Right after an update the helper still ends it: a check would be refused.
+    if (s.helper.present ? transient.has(s.helper.phase ?? '') : !!s.helper.handing_over) return false;
     if (s.check.state === 'never') return true;
     const next = s.check.next_check_at ? Date.parse(s.check.next_check_at) : NaN;
     return !Number.isNaN(next) && next <= Date.now();
@@ -227,7 +236,10 @@
       if (force && r.state.check.throttled) checkMessage = { text: t.updThrottled, tone: 'information', seq: ++seq };
     } else if (r.kind !== 'session') {
       if (r.kind === 'error' && (r.code === 'rate_limited' || r.code === 'cooldown')) lock((r.retryAfter ?? 60) * 1000);
-      checkMessage = { text: failureText(r), tone: r.kind === 'error' && r.code === 'busy' ? 'information' : 'critical', seq: ++seq };
+      // Nobody asked for the page's own check: "something else is running" is not said then.
+      if (force || !(r.kind === 'error' && (r.code === 'busy' || r.code === 'cooldown'))) {
+        checkMessage = { text: failureText(r), tone: r.kind === 'error' && r.code === 'busy' ? 'information' : 'critical', seq: ++seq };
+      }
       await refresh();
     }
     schedule();
@@ -275,6 +287,7 @@
     if (r === null) return; // cancelled in the dialog of the mode: nothing was sent
     if (!alive || (!r.ok && r.kind === 'session')) return;
     if (r.ok) {
+      await noteUpdateStarted();
       formError = null;
       confirmOpen = false;
       watching = true;
@@ -311,8 +324,10 @@
     void load(true);
     // After signing in again following an update, the page may still be the old one.
     void checkVersion();
+    void os.load();
     return () => {
       alive = false;
+      os.stop();
       clearTimeout(pollTimer);
       clearInterval(tickTimer);
     };
@@ -337,6 +352,8 @@
   const awaitingNames = $derived(awaiting?.differs ?? []);
   const awaitingChanges = $derived(awaiting?.set_changes ?? []);
   const awaitingHelper = $derived(awaitingNames.some((n) => n !== 'oarfish.service'));
+
+  const tailscale = $derived(os.plan?.packages.find((p) => p.kind === 'tailscale') ?? null);
 
   function inCooldown(version: string): boolean {
     return cooldownLeft > 0 && (!helper?.cooldown_version || helper.cooldown_version === version);
@@ -437,6 +454,7 @@
     <EmptyState icon="warning" tone="warning" title={t.updLoadError} description={t.dashboardLoadErrorHint} role="alert" data-state="load-error">
       <button type="button" onclick={() => void load(false)}>{t.dashboardRetry}</button>
     </EmptyState>
+    {#if footer && phase === 'error'}{@render footer()}{/if}
   {:else}
     <div class="stack">
       {#if !st.helper.present && !handingOver}
@@ -460,7 +478,8 @@
         </Notice>
       {/if}
 
-      {#if cooldownLeft > 0}
+      <!-- Said only when it holds back the version on offer: after an update there is nothing to wait for. -->
+      {#if cooldownLeft > 0 && st.available && inCooldown(st.available.version)}
         <Notice tone="information" data-testid="upd-cooldown">
           <p>
             {#if st.helper.cooldown_version}
@@ -498,7 +517,7 @@
       {/if}
 
       <div class="pair">
-        <Card id="version" title={t.updVersionHeading} icon="update">
+        <Card id="version" title={t.brandName} icon="update">
           {#snippet aside()}<Badge tone={status.tone} data-testid="upd-check-state">{status.text}</Badge>{/snippet}
           <div class="versions">
             <div class="box">
@@ -573,11 +592,10 @@
               <button type="button" class="primary" bind:this={applyButton} onclick={() => void openConfirm()} data-testid="upd-apply">{t.updApply}</button>
             {/if}
           </div>
-        </Card>
 
-        <div class="side">
         {#if showProgress}
-          <Card id="progress" title={t.updProgressHeading} icon="clock" tabindex={-1} data-testid="upd-progress">
+          <section class="part" aria-labelledby="progress-heading" data-testid="upd-progress" tabindex="-1">
+            <h3 id="progress-heading">{t.updProgressHeading}</h3>
             <StepList label={t.updStepsLabel} steps={steps.map((x) => ({ id: x, text: stepText(x) }))} current={currentIndex} />
             <p role="status" class="live" data-testid="upd-live">
               {#if restart === 'restarting'}
@@ -594,19 +612,21 @@
                 <div><button type="button" onclick={() => { restart = 'none'; void load(false); }}>{t.deviceReload}</button></div>
               </Notice>
             {/if}
-          </Card>
+          </section>
         {/if}
 
         {#if failedJob?.error}
-          <Card id="failed" title={t.updProgressHeading} icon="clock" data-testid="upd-job-failed">
+          <section class="part" aria-labelledby="failed-heading" data-testid="upd-job-failed">
+            <h3 id="failed-heading">{t.updProgressHeading}</h3>
             <Notice tone="critical">
               <p><strong>{fmt('updJobFailed', { version: failedJob.version ?? '' })}</strong> {updateErrorText(failedJob.error.code)}</p>
             </Notice>
-          </Card>
+          </section>
         {/if}
 
         {#if awaiting}
-          <Card id="components" title={t.updComponentsHeading} icon="lock" data-testid="upd-components">
+          <section class="part" aria-labelledby="components-heading" data-testid="upd-components">
+            <h3 id="components-heading">{t.updComponentsHeading}</h3>
             <p>{t.updComponentsText}</p>
             {#if awaitingNames.length > 0}
               <ul class="names" data-testid="upd-components-names">
@@ -636,11 +656,13 @@
                 <button type="button" onclick={() => void discard(awaiting.version ?? '')} disabled={busy || discarding}>{t.updDiscard}</button>
               </div>
             </form>
-          </Card>
+          </section>
         {/if}
 
         {#if st.available}
-          <Card id="notes" title={t.updNotesHeading} icon="info" sub={t.updNotesSource} data-testid="upd-notes-card">
+          <details class="part" data-testid="upd-notes-card">
+            <summary>{t.updNotesHeading}</summary>
+            <p class="secondary">{t.updNotesSource}</p>
             {#if st.available.notes.trim() === ''}
               <p class="secondary">{t.updNotesEmpty}</p>
             {:else}
@@ -649,13 +671,16 @@
               <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
               <div class="notes-text" role="group" aria-label={t.updNotesHeading} tabindex="0" data-testid="upd-notes">{st.available.notes}</div>
             {/if}
-          </Card>
+          </details>
         {/if}
 
         {#if st.last_result && needsReport(st.last_result) && !watching && restart === 'none'}
           {@const r = st.last_result}
-          <Card id="result" title={t.updResultHeading} icon="info" data-testid="upd-result">
-            {#snippet aside()}<Badge tone={outcomeTone[r.outcome] ?? 'neutral'} data-testid="upd-outcome">{knownOutcome(r.outcome) ? t[`updOutcome.${r.outcome}`] : t.unknownValue}</Badge>{/snippet}
+          <section class="part" aria-labelledby="result-heading" data-testid="upd-result">
+            <div class="part-head">
+              <h3 id="result-heading">{t.updResultHeading}</h3>
+              <Badge tone={outcomeTone[r.outcome] ?? 'neutral'} data-testid="upd-outcome">{knownOutcome(r.outcome) ? t[`updOutcome.${r.outcome}`] : t.unknownValue}</Badge>
+            </div>
             <p data-testid="upd-result-text">{resultText(r)}</p>
             {#each resultNotes(r) as note (note)}<p data-testid="upd-result-note">{note}</p>{/each}
             {#if r.outcome === 'rollback_failed' && r.reason_code === 'known_good_damaged'}
@@ -670,34 +695,78 @@
                 <KeyValueList items={[{ label: t.updCode, value: r.reason_code, mono: true, testid: 'upd-reason' }]} />
               </details>
             {/if}
-          </Card>
+          </section>
         {/if}
 
-        </div>
+
+          <UpdateApps />
+
+          <section class="part" aria-labelledby="upd-plugins-heading" data-testid="upd-plugins">
+            <h3 id="upd-plugins-heading">{t.updPluginsHeading}</h3>
+            <p class="secondary">{t.updPluginsText}</p>
+            {#if tailscale}
+              <div class="part-head">
+                <span>Tailscale <span class="num secondary">{tailscale.from} → {tailscale.to}</span></span>
+                <button type="button" disabled={os.busy} onclick={() => void os.run('apply', 'tailscale')} data-testid="upd-tailscale">{t.appsUpdate}</button>
+              </div>
+            {/if}
+          </section>
+
+          {#if footer}<div class="part foot">{@render footer()}</div>{/if}
+        </Card>
+
+        <OsCard {os} />
       </div>
     </div>
   {/if}
 </div>
 
 <style>
-  /* The update at the left, what belongs to it at the right; one column on a narrow window. */
-  .pair,
-  .side {
+  /* Two cards of the same height: Oarfish with what belongs to it, and the
+     operating system. One column on a narrow window. */
+  .pair {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    align-content: start;
     gap: var(--grid-gap);
-  }
-
-  .side:empty {
-    display: none;
   }
 
   @media (min-width: 64rem) {
     .pair {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      align-items: start;
+      align-items: stretch;
     }
+  }
+
+  .part {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border);
+  }
+
+  /* The settings of the update stand at the foot of the card. */
+  .foot {
+    margin-top: auto;
+  }
+
+  .part-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  summary {
+    cursor: pointer;
+    font-weight: var(--weight-medium);
+  }
+
+  .pair :global(.card > .body) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
   }
 
   .secondary {

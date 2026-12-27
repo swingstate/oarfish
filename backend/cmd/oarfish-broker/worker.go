@@ -97,6 +97,9 @@ type workerClass struct {
 	accounts bool
 	// stream: the socket of the service that is handed to the worker.
 	stream string
+	// host: the updates of the operating system (ADR 0014, class os), with a
+	// vector of their own.
+	host bool
 }
 
 var workerTable = []workerClass{
@@ -147,6 +150,8 @@ var workerTable = []workerClass{
 	// backup reads what only root can read and encrypts it for the service
 	// (ADR 0022 B-4). The data passes on the socket only.
 	{name: classBackup, runtimeMax: "120", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, stream: backupSocket, memoryMax: "192M"},
+	// os installs the updates of the operating system.
+	{name: classOS, runtimeMax: "7200", host: true},
 }
 
 func lookupClass(name string) (workerClass, bool) {
@@ -165,6 +170,9 @@ func workerUnit(class string) string { return "oarfish-op-" + class + ".service"
 // program name). The ADR's table in amendment A4 lists the same lines;
 // TestWorkerArgvMatchesTheADR compares them.
 func workerArgv(c workerClass) []string {
+	if c.host {
+		return hostArgv(c)
+	}
 	if c.reader {
 		return readerArgv(c)
 	}
@@ -270,6 +278,26 @@ func workerArgv(c workerClass) []string {
 	}
 	p("MemoryMax=" + c.memoryMax)
 	p("RuntimeMaxSec=" + c.runtimeMax)
+	return append(a, "--", workerProgram, c.name)
+}
+
+// hostArgv is the vector of the class os. An update of the system runs the
+// maintainer scripts of whatever it updates: they write anywhere, build the
+// start image and restart services, and one that a sandbox stops leaves the
+// system half configured. So the unit has no sandbox; what bounds it is that
+// the request brings a plan id and a group only. It has no MemoryMax= either,
+// because being killed in the middle of dpkg is the worse outcome.
+func hostArgv(c workerClass) []string {
+	a := []string{
+		"--unit=" + workerUnit(c.name),
+		"--collect",
+		"--quiet",
+		"--no-ask-password",
+		"--service-type=exec",
+	}
+	for _, kv := range []string{"User=root", "Group=root", "UMask=0022", "Nice=10", "IOSchedulingClass=idle", "RuntimeMaxSec=" + c.runtimeMax} {
+		a = append(a, "--property="+kv)
+	}
 	return append(a, "--", workerProgram, c.name)
 }
 
@@ -631,7 +659,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge, opEngineInstall, opEngineRemove, opMemorySwitch,
 		opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscaleShieldsDown, opTailscaleShieldsUp,
 		opFilesList, opFilesView, opFilesRead, opHostnameSet, opHostnameRevert,
-		opSharesAdd, opSharesRemove, opSharesMount, opSharesUnmount, opAppsListAccept:
+		opSharesAdd, opSharesRemove, opSharesMount, opSharesUnmount, opAppsListAccept, opOSRefresh, opOSApply, opOSRepair:
 		keys = refusalKeys
 	case opFilesRoots:
 		keys = rootsResultKeys
@@ -773,6 +801,13 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	if isHostnameOp(op) {
 		var s *string
 		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(hostnameRefusals, code(*s)) {
+			return workerResult{}, errResult
+		}
+		r.Refusal = *s
+	}
+	if isOSOp(op) {
+		var s *string
+		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(osRefusals[op], code(*s)) {
 			return workerResult{}, errResult
 		}
 		r.Refusal = *s
@@ -960,6 +995,8 @@ type workerRequest struct {
 	Shares []string `json:"shares,omitempty"`
 	// The operations on the user of the hardware (ADR 0021).
 	Account *accountWork `json:"account,omitempty"`
+	// Group: os.apply.
+	Group string `json:"group,omitempty"`
 }
 
 func (b *broker) requestsDir() string { return filepath.Join(b.o.stateDir, requestsDirName) }

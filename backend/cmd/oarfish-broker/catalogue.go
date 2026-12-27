@@ -14,7 +14,7 @@ import (
 // The version of the catalogue is raised by hand with every change of the
 // table. The worker program has its own constant of the same number and
 // answers it in the probe, so a set whose broker and worker disagree shows.
-const catalogueVersion = 30
+const catalogueVersion = 31
 
 // The classes of workers (S1). One worker per class runs at a time.
 const (
@@ -32,7 +32,7 @@ const classBroker = "broker"
 
 // workerClasses is the closed list of classes, in the order of the ADR.
 var workerClasses = []string{classPackages, classHostRead, classNetRead, classTailscale, classFiles, classTransfer, classFilesWrite, classHostname,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classContainers, classContainersRoot, classContainersDeploy, classContainersOwn, classContainersSizes, classAccounts, classAccountKeys, classBackup, classAppsList}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classContainers, classContainersRoot, classContainersDeploy, classContainersOwn, classContainersSizes, classAccounts, classAccountKeys, classBackup, classAppsList, classOS}
 
 // The risk levels and proofs of S2, S3 and S4 as far as the catalogue uses
 // them. L reads, M changes something that can be undone, H is close to root.
@@ -166,6 +166,10 @@ var catalogue = []catalogueOp{
 	{Name: opAccountKeyRemove, Version: 1, Class: classAccountKeys, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opBackupCreate, Version: 1, Class: classBackup, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opAppsListAccept, Version: 1, Class: classAppsList, Risk: riskLow, Proof: proofSession},
+	{Name: opOSState, Version: 1, Class: classBroker, Risk: riskLow, Proof: proofSession},
+	{Name: opOSRefresh, Version: 1, Class: classOS, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opOSApply, Version: 1, Class: classOS, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opOSRepair, Version: 1, Class: classOS, Risk: riskMedium, Proof: proofAdmin},
 }
 
 // catalogueNames is the list of operation names that status answers.

@@ -1,8 +1,10 @@
 package brokerclient
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 )
 
@@ -66,11 +68,20 @@ type FilesRequest struct {
 	Hidden bool
 }
 
+// FilesUsed is an entry of a listed folder that containers use, so that it
+// cannot be deleted, renamed or moved; an empty name stands for every entry. By
+// names the apps, none when that is not known.
+type FilesUsed struct {
+	Name string   `json:"name"`
+	By   []string `json:"by"`
+}
+
 // FilesAnswer is the broker's answer. Roots is set by a successful files.roots,
-// RetryAfterS by rate_limited.
+// Used by an accepted files.list, RetryAfterS by rate_limited.
 type FilesAnswer struct {
 	Code        Code
 	Roots       []string
+	Used        []FilesUsed
 	RetryAfterS int
 }
 
@@ -127,9 +138,10 @@ func filesRequest(op FilesOp, q FilesRequest, cid string) ([]byte, bool) {
 }
 
 // decodeFilesAnswer is strict: roots with a successful files.roots and only
-// then, accepted for the other three and never success.
+// then, used with an accepted files.list only, accepted for the other three and
+// never success.
 func decodeFilesAnswer(raw []byte, op FilesOp) (FilesAnswer, bool) {
-	m, ok := strictMembers(raw, []string{"v", "code", "retry_after_s", "roots"})
+	m, ok := strictMembers(raw, []string{"v", "code", "retry_after_s", "roots", "used"})
 	if !ok || string(m["v"]) != "1" {
 		return FilesAnswer{}, false
 	}
@@ -146,6 +158,14 @@ func decodeFilesAnswer(raw []byte, op FilesOp) (FilesAnswer, bool) {
 	}
 	if has && (json.Unmarshal(rawRoots, &a.Roots) != nil || a.Roots == nil || len(a.Roots) > 16) {
 		return FilesAnswer{}, false
+	}
+	if rawUsed, has := m["used"]; has {
+		dec := json.NewDecoder(bytes.NewReader(rawUsed))
+		dec.DisallowUnknownFields()
+		if op != FilesList || a.Code != CodeAccepted || dec.Decode(&a.Used) != nil ||
+			slices.ContainsFunc(a.Used, func(u FilesUsed) bool { return u.By == nil }) {
+			return FilesAnswer{}, false
+		}
 	}
 	rawRetry, has := m["retry_after_s"]
 	if has != (a.Code == CodeRateLimited) {
