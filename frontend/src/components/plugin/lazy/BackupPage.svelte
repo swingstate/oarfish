@@ -11,8 +11,9 @@
   import BackupPanel from './BackupPanel.svelte';
   import RestorePanel from './RestorePanel.svelte';
 
-  // The page Sicherung (ADR 0022): two cards of the same size, and the note of
-  // what a backup never holds (ORB-BAK-009), which stays through every step.
+  // The page Sicherung (ADR 0022): the backup at the left; at the right the
+  // restore, the note of what a backup never holds (ORB-BAK-009), which stays
+  // through every step, and the switch of the notice.
   let { title }: { title: string } = $props();
 
   let error = $state<string | null>(null);
@@ -31,26 +32,39 @@
 <PageHeader {title} subtitle={t.backupSubtitle} />
 <div class="grid">
   <BackupPanel />
-  <RestorePanel />
-</div>
-<Notice tone="information">{t.backupNoApps}</Notice>
-{#if status}
-  <div class="notice-switch">
-    <Switch checked={status.notice} label={t.backupNoticeSwitch} onchange={(on) => void setNotice(on)} testid="backup-notice" />
+  <div class="side">
+    <RestorePanel />
+    <Notice tone="information">{t.backupNoApps}</Notice>
+    {#if status}
+      <div class="notice-switch">
+        <Switch checked={status.notice} label={t.backupNoticeSwitch} onchange={(on) => void setNotice(on)} testid="backup-notice" />
+      </div>
+    {/if}
+    {#if error}<FormMessage tone="critical">{error}</FormMessage>{/if}
   </div>
-{/if}
-{#if error}<FormMessage tone="critical">{error}</FormMessage>{/if}
+</div>
 
 <style>
   .grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--grid-gap);
-    margin-bottom: var(--grid-gap);
+  }
+
+  /* Beside the card that makes a backup: the restore, and under it the note and
+     the switch. The restore card takes what is left, so both columns end level. */
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .side :global(.card) {
+    flex: 1;
   }
 
   .notice-switch {
-    margin-top: var(--space-3);
     padding: var(--space-2) var(--space-4);
     background: var(--color-surface);
     border-radius: var(--radius-md);
