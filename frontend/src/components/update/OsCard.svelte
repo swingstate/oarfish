@@ -11,7 +11,9 @@
   import type { Tone } from '../../lib/ui';
 
   // The operating system (ADR 0014 S6): what can be updated, and the two ways
-  // to install it. Kernel and firmware are listed and not installed.
+  // to install it. A new kernel has its own button, where the hardware starts the
+  // previous one again by itself or, with some systems, without a way back
+  // and saying so; everything else of the system is listed and not installed.
   let { os }: { os: OsUpdates } = $props();
 
   let asked = $state<OsGroup | null>(null);
@@ -21,6 +23,8 @@
   const all = $derived(plan ? osGroupPackages(plan, 'all') : []);
   const regular = $derived(plan?.packages.filter((p) => p.kind === 'regular') ?? []);
   const system = $derived(plan?.packages.filter((p) => p.kind === 'system') ?? []);
+  const kernel = $derived(plan ? osGroupPackages(plan, 'kernel') : []);
+  const boot = $derived(plan?.boot ?? '');
   const old = $derived(plan !== null && osListsOld(plan));
   const sum = (list: OsPackage[]): number => list.reduce((n, p) => n + p.bytes, 0);
 
@@ -28,6 +32,7 @@
     if (os.running) return { text: t.osWorking, tone: 'neutral' };
     if (!plan || old) return { text: t.osUnknown, tone: 'neutral' };
     if (all.length > 0) return { text: all.length === 1 ? t.osCountOne : fmt('osCount', { n: all.length }), tone: security.length > 0 ? 'warning' : 'information' };
+    if (kernel.length > 0) return { text: t.osKernelBadge, tone: 'information' };
     return { text: t.osCurrent, tone: 'success' };
   });
 
@@ -75,6 +80,14 @@
         <div><button type="button" disabled={os.busy} onclick={() => void os.run('repair')}>{t.osRepair}</button></div>
       </Notice>
     {/if}
+    {#if boot === 'direct' && plan?.reboot}
+      <Notice tone="warning" data-testid="os-kernel-direct"><p>{t.osDirectWaiting}</p></Notice>
+    {/if}
+    {#if boot === 'waiting'}
+      <Notice tone="information" data-testid="os-kernel-waiting"><p>{t.osKernelWaiting}</p></Notice>
+    {:else if boot === 'failed'}
+      <Notice tone="warning" data-testid="os-kernel-failed"><p>{t.osKernelFailed}</p></Notice>
+    {/if}
     {#if plan?.incomplete}
       <Notice tone="warning"><p>{t.osIncomplete}</p></Notice>
     {/if}
@@ -93,7 +106,8 @@
       <div>
         {@render group(t.osSecurity, security, null, 'os-security')}
         {@render group(t.osRegular, regular, null, 'os-regular')}
-        {@render group(t.osSystem, system, t.osSystemNote, 'os-system')}
+        {@render group(boot === 'direct' ? t.osSystem : t.osKernel, kernel, null, 'os-kernel')}
+        {@render group(t.osSystem, system, boot === '' ? t.osSystemNoFallback : boot === 'waiting' ? null : t.osSystemNote, 'os-system')}
       </div>
       {#if plan.kept_back > 0}<p class="secondary">{fmt('osKeptBack', { n: plan.kept_back })}</p>{/if}
     {:else}
@@ -112,6 +126,9 @@
       {#if security.length > 0 && security.length < all.length}
         <button type="button" disabled={os.busy || plan?.broken} onclick={() => (asked = 'security')} data-testid="os-apply-security">{t.osApplySecurity}</button>
       {/if}
+      {#if kernel.length > 0}
+        <button type="button" disabled={os.busy || plan?.broken} onclick={() => (asked = 'kernel')} data-testid="os-apply-kernel">{(boot === 'direct' ? t.osApplyKernelFirmware : t.osApplyKernel)}</button>
+      {/if}
       {#if all.length > 0}
         <button type="button" class="primary" disabled={os.busy || plan?.broken} onclick={() => (asked = 'all')} data-testid="os-apply-all">{t.osApplyAll}</button>
       {/if}
@@ -120,10 +137,15 @@
 </Card>
 
 {#if asked && plan}
-  {@const list = asked === 'security' ? security : all}
-  <Dialog id="os-confirm" title={asked === 'security' ? t.osApplySecurity : t.osApplyAll} onclose={() => (asked = null)}>
+  {@const list = asked === 'security' ? security : asked === 'kernel' ? kernel : all}
+  <Dialog id="os-confirm" title={asked === 'security' ? t.osApplySecurity : asked === 'kernel' ? (boot === 'direct' ? t.osApplyKernelFirmware : t.osApplyKernel) : t.osApplyAll} onclose={() => (asked = null)}>
     <p>{fmt('osConfirm', { n: list.length, size: formatBytes(sum(list)) ?? '' })}</p>
-    <p>{t.osNoRollback}</p>
+    {#if asked === 'kernel'}
+      <p>{boot === 'direct' ? t.osDirectConfirm : t.osKernelConfirm}</p>
+      <p data-testid="os-kernel-risk">{boot === 'direct' ? t.osDirectRisk : t.osKernelRisk}</p>
+    {:else}
+      <p>{t.osNoRollback}</p>
+    {/if}
     <div class="actions">
       <button type="button" class="primary" onclick={confirm} data-testid="os-confirm-submit">{t.osInstall}</button>
       <button type="button" onclick={() => (asked = null)}>{t.updCancel}</button>

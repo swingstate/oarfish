@@ -5,8 +5,9 @@ package main
 // group of a closed list, never a package name. Every program is run by its
 // absolute path with a fixed argument list and environment; no shell. What the
 // programs print is untrusted: bounded, matched against narrow forms, and
-// only those forms are passed on. Kernel, boot loader and firmware are listed
-// and never installed (ORB-OSU-003).
+// only those forms are passed on. Kernel, boot loader and firmware belong to no
+// ordinary group (ORB-OSU-003). The group "kernel" installs them on the two
+// kinds of hardware os_boot.go names, and nowhere else.
 
 import (
 	"bytes"
@@ -41,12 +42,14 @@ const (
 	osGroupSecurity  = "security"  // the security updates
 	osGroupAll       = "all"       // everything but system and tailscale
 	osGroupTailscale = "tailscale" // the plugin's package
+	osGroupKernel    = "kernel"    // the kernel, where there is a way back
 
 	// The kinds of a package.
 	osKindSecurity  = "security"
 	osKindRegular   = "regular"
 	osKindSystem    = "system" // kernel, boot loader, firmware
 	osKindTailscale = "tailscale"
+	osKindKernel    = "kernel" // of the system kind, and installable here
 
 	osRefreshDeadline = 10 * time.Minute
 	osApplyDeadline   = 110 * time.Minute
@@ -55,6 +58,8 @@ const (
 	osSpareBytes = 100 << 20
 
 	refusalOSNeedsSystem = "os_needs_system"
+	refusalOSNoFallback  = "os_no_fallback"
+	refusalOSBootBack    = "os_boot_restored"
 	refusalOSBroken      = "os_broken"
 	refusalOSNothing     = "already_in_state"
 )
@@ -64,7 +69,7 @@ const (
 var osSystemPatterns = []string{
 	"linux-image-*", "linux-base*", "linux-headers-*", "linux-modules-*", "linux-kbuild-*", "linux-firmware*",
 	"linux-raspi*", "linux-generic*", "linux-virtual*", "raspi-firmware", "raspberrypi-bootloader", "raspberrypi-kernel*",
-	"rpi-eeprom*", "firmware-*", "initramfs-tools*", "flash-kernel", "u-boot*", "grub*", "shim*",
+	"rpi-eeprom*", "firmware-*", "initramfs-tools*", "flash-kernel", "u-boot*", "grub*", "shim*", "piboot*",
 }
 
 type osPackage struct {
@@ -84,6 +89,7 @@ type osPlan struct {
 	Incomplete  bool        `json:"incomplete"`   // a package source did not answer
 	Broken      bool        `json:"broken"`       // dpkg has unfinished work
 	Reboot      bool        `json:"reboot"`       // the system asks for a restart
+	Boot        string      `json:"boot"`         // the way back for a kernel, see os_boot.go
 	Total       int         `json:"total"`        // also those past the listed ones
 	KeptBack    int         `json:"kept_back"`
 	FreeBytes   uint64      `json:"free_bytes"`
@@ -220,6 +226,19 @@ func (h osHost) look(ctx context.Context, refreshedAt string, incomplete bool) s
 	p.FreeBytes = min(rootFree, varFree)
 	_, statErr := os.Lstat(h.path("/run/reboot-required"))
 	p.Reboot = statErr == nil
+	p.Boot = h.bootState()
+	if installsKernel(p.Boot) {
+		wired := h.wired()
+		for i := range p.Packages {
+			if k := &p.Packages[i]; k.Kind == osKindSystem && osCovered(p.Boot, k.Name, wired) {
+				k.Kind = osKindKernel
+			}
+		}
+	}
+	// Raspberry Pi OS asks for no restart of its own.
+	if p.Boot == bootDirect && !h.startsRunningKernel() {
+		p.Reboot = true
+	}
 	p.ID = osPlanID(p.Packages)
 	if !h.write(p) {
 		return refusalHostUnknown
@@ -293,12 +312,15 @@ func inGroup(p osPackage, group string) bool {
 		return p.Kind == osKindSecurity || p.Kind == osKindRegular
 	case osGroupTailscale:
 		return p.Kind == osKindTailscale
+	case osGroupKernel:
+		return p.Kind == osKindKernel
 	}
 	return false
 }
 
 // apply installs the packages of one group of the plan the person saw: exactly
-// those versions, nothing removed, and nothing of the system kind.
+// those versions, nothing removed, and nothing of the system kind. The group kernel
+// takes of that kind what the hardware allows, checked again here.
 func (h osHost) apply(ctx context.Context, planID, group string) string {
 	h.phase("checking")
 	release, ok := h.lockUpdate()
@@ -312,6 +334,14 @@ func (h osHost) apply(ctx context.Context, planID, group string) string {
 	}
 	if !h.audit(ctx) {
 		return refusalOSBroken
+	}
+	// The plan is not believed for this: the hardware is asked again.
+	kernel, boot, wired := group == osGroupKernel, bootNone, false
+	if kernel {
+		if boot = h.bootState(); !installsKernel(boot) {
+			return refusalOSNoFallback
+		}
+		wired = h.wired()
 	}
 	planned := map[string]osPackage{}
 	var chosen []osPackage
@@ -342,7 +372,7 @@ func (h osHost) apply(ctx context.Context, planID, group string) string {
 	for _, s := range sim {
 		p, known := planned[s.Name]
 		switch {
-		case s.Kind == osKindSystem:
+		case s.Kind == osKindSystem && !(kernel && osCovered(boot, s.Name, wired)):
 			return refusalOSNeedsSystem
 		case !known || p.To != s.To:
 			return refusalPlanChanged
@@ -368,6 +398,15 @@ func (h osHost) apply(ctx context.Context, planID, group string) string {
 		auto[n] = true
 	}
 
+	switch {
+	case kernel && boot == bootDirect:
+		if refusal := h.keepBootFiles(); refusal != refusalNone {
+			return refusal
+		}
+	case kernel && !h.writeBootCheck():
+		return refusalHostUnknown
+	}
+
 	h.phase("installing")
 	out, exit, err = h.run(ctx, aptGet, slices.Concat([]string{
 		"-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
@@ -387,6 +426,20 @@ func (h osHost) apply(ctx context.Context, planID, group string) string {
 		h.run(ctx, aptMark, append([]string{"auto"}, back...))
 	}
 	failed := err != nil || exit != 0
+	// After an installation that failed, or left start files that do not
+	// belong together, the kept ones go back before anybody restarts.
+	if boot == bootDirect && !locked {
+		if complete := h.bootFilesComplete(sim); failed || !complete {
+			changed, ok := h.restoreBootFiles()
+			switch {
+			case changed && ok:
+				h.look(ctx, plan.RefreshedAt, plan.Incomplete)
+				return refusalOSBootBack
+			case !complete:
+				return refusalPartial
+			}
+		}
+	}
 	if h.look(ctx, plan.RefreshedAt, plan.Incomplete) != refusalNone {
 		return refusalPartial
 	}
@@ -406,6 +459,9 @@ func (h osHost) apply(ctx context.Context, planID, group string) string {
 	case failed && !after.Broken && left == len(chosen):
 		return refusalInstallFailed
 	case failed || after.Broken || left > 0:
+		return refusalPartial
+	case kernel && boot != bootDirect && slices.ContainsFunc(sim, isKernelImage) && after.Boot != bootWaiting:
+		// The kernel is installed, but nothing waits to be tried.
 		return refusalPartial
 	}
 	return refusalNone

@@ -1954,7 +1954,22 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `osSecurity` | Sicherheit | Security |
 | `osRegular` | Übrige | Other |
 | `osSystem` | Kernel und Firmware | Kernel and firmware |
-| `osSystemNote` | Wird nur angezeigt. Installieren kommt mit einer späteren Version. | Shown only. Installing them comes with a later version. |
+| `osSystemNote` | Startprogramm und Boot-Firmware werden nur angezeigt, weil es für sie keinen Rückweg gibt. WLAN- und andere Firmware wird nur mit Netzwerkkabel installiert. | Boot loader and boot firmware are shown only, because there is no way back for them. Wi-Fi and other firmware is installed only with a network cable. |
+| `osKernel` | Kernel | Kernel |
+| `osSystemNoFallback` | Wird nur angezeigt. Diese Hardware kann nicht von selbst zum alten Kernel zurück. | Shown only. This hardware cannot go back to the previous kernel by itself. |
+| `osKernelBadge` | Kernel-Update | Kernel update |
+| `osApplyKernel` | Kernel installieren | Install kernel |
+| `osKernelConfirm` | Der neue Kernel wird beim nächsten Neustart ausprobiert. Der Neustart dauert länger. Startet er nicht richtig oder ist die Hardware dann nicht erreichbar, läuft wieder der bisherige. | The new kernel is tried at the next restart. The restart takes longer. If it does not start properly, or the hardware cannot be reached then, the previous one runs again. |
+| `osKernelRisk` | Friert er sehr früh beim Start ein, hilft nur Strom aus und wieder an. Starten Sie nur neu, wenn jemand das tun kann. | If it freezes very early in the start, only switching the power off and on helps. Restart only when somebody can do that. |
+| `osKernelWaiting` | Ein neuer Kernel wartet auf den Neustart. Der Neustart dauert länger als sonst. | A new kernel waits for the restart. The restart takes longer than usual. |
+| `osKernelFailed` | Der neue Kernel ist nicht richtig gestartet. Es läuft wieder der bisherige. | The new kernel did not start properly. The previous one runs again. |
+| `osFoundKernel` | Geprüft: Es gibt ein Kernel-Update. | Checked: there is a kernel update. |
+| `osErrNoFallback` | Ein neuer Kernel kann gerade nicht sicher installiert werden. Prüfen Sie neu. | A new kernel cannot be installed safely right now. Check again. |
+| `osApplyKernelFirmware` | Kernel und Firmware installieren | Install kernel and firmware |
+| `osDirectConfirm` | Installiert wird so, wie es die Anleitung des Betriebssystems beschreibt, mit apt. Danach braucht es einen Neustart. | This installs with apt, the way the guide of the operating system describes it. A restart is needed afterwards. |
+| `osDirectRisk` | Es gibt keinen Weg zurück: Startet die Hardware danach nicht oder ist sie nicht erreichbar, muss ihre SD-Karte an einen Rechner. Tun Sie das nur, wenn jemand vor Ort ist. | There is no way back: if the hardware does not start afterwards or cannot be reached, its SD card has to go into a computer. Do this only when somebody is there. |
+| `osDirectWaiting` | Neue Startdateien warten auf den Neustart. Es gibt keinen Weg zurück, starten Sie nur neu, wenn jemand vor Ort ist. | New start files wait for the restart. There is no way back, restart only when somebody is there. |
+| `osErrBootRestored` | Die neuen Startdateien waren unvollständig. Die bisherigen sind wieder eingesetzt. | The new start files were incomplete. The previous ones are in place again. |
 | `osKeptBack` | Zurückgehalten: {n} | Kept back: {n} |
 | `osNotYet` | Noch nicht geprüft. | Not checked yet. |
 | `osRefresh` | Neu prüfen | Check again |
@@ -1982,7 +1997,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `osErrBusy` | Gerade arbeitet schon etwas anderes mit den Paketen. Versuchen Sie es gleich noch einmal. | Something else is working with the packages. Try again in a moment. |
 | `osErrPlanChanged` | Die Liste hat sich geändert. Prüfen Sie neu. | The list has changed. Check again. |
 | `osErrSpace` | Es ist nicht genug Speicherplatz frei. | There is not enough free space. |
-| `osErrNeedsSystem` | Diese Updates brauchen auch Kernel oder Firmware. Das kommt mit einer späteren Version. | These updates also need the kernel or firmware. That comes with a later version. |
+| `osErrNeedsSystem` | Diese Updates brauchen auch Kernel oder Firmware. Installieren Sie zuerst den Kernel, falls er angeboten wird. | These updates also need the kernel or firmware. Install the kernel first, if it is offered. |
 | `osErrBroken` | Eine frühere Installation wurde unterbrochen. Reparieren Sie zuerst. | An earlier installation was interrupted. Repair it first. |
 | `osErrInstall` | Die Installation ist fehlgeschlagen. | The installation failed. |
 | `osErrPartial` | Nicht alle Updates wurden installiert. | Not every update was installed. |

@@ -2,7 +2,7 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.35
+- Dokumentversion: 0.4.36
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
 - Stand: 27. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
@@ -471,7 +471,7 @@ Die folgenden Anforderungen sind verbindliche Grundlage für Implementierung, Te
 | ORB-PRC-001 | Oarfish muss Prozesse nach CPU und RAM anzeigen. | SOLL | PID, Benutzer, Prozessname, CPU und RAM werden dargestellt. |
 | ORB-OSU-001 | APT-Updates müssen klassifiziert angezeigt werden, sofern die Anzeige ohne Programmaufruf und innerhalb des Speicherbudgets möglich ist. Die Prüfung im Geräte-Spike S1 ist erfolgt: Die Zahl verfügbarer Updates lässt sich ohne Programmaufruf nicht ableiten, daher wird die Anzeige zusammen mit den Operationen für OS-Updates im Entwurfsblock DB1 entworfen (D-C78, D-C103). | SOLL | Sicherheits- und reguläre Updates sind getrennt. |
 | ORB-OSU-002 | OS- und Kernel-Updates müssen über die GUI mit Plan, Bestätigung und Ergebnisprüfung ausführbar sein. | MUSS | Pakete, Downloadgröße und Neustartbedarf erscheinen vor Ausführung. |
-| ORB-OSU-003 | Kernel-, Bootloader- und Firmware-Updates dürfen nicht als generische Paketaktion behandelt werden. | MUSS | Board- oder OS-spezifische Risiken werden erkannt; unsichere Aktualisierung bleibt read-only. |
+| ORB-OSU-003 | Kernel-, Bootloader- und Firmware-Updates dürfen nicht als generische Paketaktion behandelt werden. | MUSS | Board- oder OS-spezifische Risiken werden erkannt; unsichere Aktualisierung bleibt read-only. Ausnahme ist nur eine Kombination, die der Eigentümer ausdrücklich freigegeben hat (D-C173: Raspberry Pi Zero 2 W mit Raspberry Pi OS); dort steht vor dem Klick, dass es keinen Rückweg gibt. |
 
 ### 6.5 Storage, Bootmedium und Schreiblast
 
@@ -1389,3 +1389,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.33 | 27. Dezember 2026 | Ubuntu 26.04 wird in `v0.1.0-alpha.35` qualifiziert (D-C168): 14.2 (G12); Kopfzeile: Dokumentversion. |
 | 0.4.34 | 27. Dezember 2026 | Ablage der Konfiguration (D-C169): In Abschnitt 8.2 entfällt `/etc/oarfish/config.json`; die validierte Hauptkonfiguration ist `/var/lib/oarfish/settings.json`, weil der Dienst unter `/etc` nicht schreiben kann; Kopfzeile. |
 | 0.4.35 | 27. Dezember 2026 | Netzwerk-Einstellungen mit Rückfall im MVP, ab `v0.1.0-beta.1` (D-C171, ADR 0028 als Vorschlag): 4.1, 4.3, ORB-NET-003 geändert, neu ORB-NET-006 bis ORB-NET-011, AT-036 und AT-037 (mit SSH-Zugang); Kopfzeile: Dokumentversion. |
+| 0.4.36 | 27. Dezember 2026 | Kernel und Firmware über die GUI ab `v0.1.0-beta.1` (D-C173): ORB-OSU-003 mit Ausnahme für die Referenz-Hardware mit Raspberry Pi OS ohne Rückweg; Kopfzeile: Dokumentversion. Nicht auf Hardware geprüft. |

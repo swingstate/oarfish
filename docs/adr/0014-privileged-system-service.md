@@ -1482,6 +1482,20 @@ They differ from S4 and S6 as written above, on purpose:
 os
 ```
 
+## Amendment: kernel and firmware (OSU1, second part; D-C173)
+
+The group `kernel` of `os.apply` (catalogue 35) installs what the amendment above holds back, on two kinds of hardware and nowhere else. The worker decides it itself, from the hardware, when it makes the plan and again before it installs; the request names nothing but the plan and the group. A package is then of the kind `kernel` instead of `system`, and the plan carries `boot`: `""` (shown only), `ready`, `waiting`, `failed` or `direct`.
+
+| Hardware | Way back | What the group installs |
+|---|---|---|
+| Raspberry Pi 5, Ubuntu 26.04 with `piboot-try` | the system's own: the new kernel is tried once, the previous one starts again (`current/`, `new/` on the boot partition) | kernel, modules, headers, initramfs tools, `linux-firmware-raspi`; other `linux-firmware*` only with a route over a cable. Never EEPROM, boot loader or `piboot-try` itself |
+| Raspberry Pi Zero 2 W, Raspberry Pi OS | **none** (`direct`) | every package of the system kind, as `apt full-upgrade` would |
+| every other | | nothing |
+
+- **Ubuntu.** The check of `piboot-try` (`/etc/flash-kernel/piboot-validate`) accepts every start. Before the first kernel update the worker writes its own, unless somebody wrote one: the new kernel is kept only if within three minutes there is a default route and `oarfish.service` runs. A hardware without any default route therefore always returns to the previous kernel. No kernel is installed while one waits for its restart. **Not covered:** a kernel that freezes before the watchdog runs needs the power switched off and on.
+- **Raspberry Pi OS (decision of the owner against S6 and ORB-OSU-003 as written, D-C173).** The start files are overwritten in place. Before installing, the worker copies the files in the root of `/boot/firmware` and `overlays/` to `oarfish-previous/`, only if they start the running kernel. After an installation that failed, or left a kernel and start image that do not belong to the newest unpacked kernel, it copies them back (`os_boot_restored`). That guards against a half-written update, **not** against a kernel that is complete and does not start: then the card has to go into a computer and the files of `oarfish-previous/` back into the root. The page says so before the click. `tryboot` on this board is not used; whether it works there is not tested.
+- Nothing restarts by itself. Neither path is tested on hardware.
+
 ## Amendment: the class journal ([ADR 0027](0027-journal-view.md))
 
 The vector of the class `journal`, under the rules of this ADR:

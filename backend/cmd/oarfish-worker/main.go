@@ -41,7 +41,7 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 34
+	catalogueVersion = 35
 	workerVersion    = "worker-34"
 
 	stateDir   = "/var/lib/oarfish-broker"
@@ -544,7 +544,7 @@ func readRequest(path, cid string) (request, time.Time, error) {
 	case (r.Action != "") != probe, (r.Managed != nil) != (probe || control),
 		(r.Preflight != "") != (probe || r.Op == "tailscale.use" || r.Op == "tailscale.adopt" || r.Op == "tailscale.install" || r.Op == "tailscale.remove" || r.Op == "tailscale.purge" || r.Op == opEngineInstall || r.Op == opEngineRemove || r.Op == opMemorySwitch || r.Op == opContainersUse),
 		(r.Plan != "") != (r.Op == "tailscale.install" || r.Op == opEngineInstall || r.Op == opOwnCreate || r.Op == opOSApply),
-		(r.Group != "") != (r.Op == opOSApply), r.Group != "" && r.Group != osGroupSecurity && r.Group != osGroupAll && r.Group != osGroupTailscale:
+		(r.Group != "") != (r.Op == opOSApply), r.Group != "" && r.Group != osGroupSecurity && r.Group != osGroupAll && r.Group != osGroupTailscale && r.Group != osGroupKernel:
 		return request{}, time.Time{}, errNoRequest
 	}
 	return r, fi.ModTime(), nil
