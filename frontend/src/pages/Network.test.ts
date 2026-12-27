@@ -374,3 +374,22 @@ describe('signal word (proposal: good from -60 dBm, fair from -70 dBm, weak belo
     expect(signalWord(null)).toBeNull();
   });
 });
+
+describe('network page: the settings area (D-C171)', () => {
+  afterEach(() => {
+    location.hash = '';
+  });
+
+  it('keeps the values at #/network and shows the settings at #/network/settings', async () => {
+    await open();
+    const nav = screen.getByRole('list', { name: t.netAreasLabel });
+    expect(within(nav).getByRole('link', { name: t.netAreaOverview }).getAttribute('aria-current')).toBe('page');
+    expect(screen.queryByTestId('network-settings')).toBeNull();
+
+    location.hash = '#/network/settings';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    expect(await screen.findByTestId('network-settings')).toBeTruthy();
+    expect(screen.queryByTestId('network-page')).toBeNull();
+    expect(within(nav).getByRole('link', { name: t.netAreaSettings }).getAttribute('aria-current')).toBe('page');
+  });
+});

@@ -91,5 +91,6 @@ export const sectionHref = (id: string) => `#/network/${id}`;
 /** The plugin id of the address of such a tab, #/network/<id>, or null. */
 export function parseSectionHash(hash: string): string | null {
   const m = /^#\/network\/([a-z][a-z0-9]{1,23})$/.exec(hash);
-  return m ? m[1]! : null;
+  // "settings" is the area of the page itself (lib/networkArea.ts).
+  return m && m[1] !== 'settings' ? m[1]! : null;
 }

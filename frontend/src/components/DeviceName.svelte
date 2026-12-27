@@ -11,7 +11,7 @@
   import FormMessage from './FormMessage.svelte';
 
   // The device name and its change (ONB2, ADR 0012 A7), on the first start and
-  // on Einstellungen. The service keeps the 3 minutes; this only counts them
+  // on Netzwerk. The service keeps the 3 minutes; this only counts them
   // down and asks for the state when they are over.
   interface Props {
     view: SettingsView & { hostname: HostnameView };
@@ -137,7 +137,7 @@
         {#if moved}
           <p>{t.hnConfirmElsewhere}</p>
           <ul data-testid="device-name-links">
-            {#each urls as url (url)}<li><a href="{url}/#/settings">{url}</a></li>{/each}
+            {#each urls as url (url)}<li><a href="{url}/#/network/settings">{url}</a></li>{/each}
           </ul>
         {:else}
           <div><button type="button" class="primary" disabled={busy} onclick={() => void keep()}>{t.hnConfirm}</button></div>

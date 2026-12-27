@@ -104,7 +104,7 @@
       {:else}
         {@render pending(settings)}
       {/if}
-      <p><a href="#/settings">{t.onbSettingsLink}</a></p>
+      <p><a href="#/network/settings">{t.onbSettingsLink}</a></p>
     {:else if step === 3}
       {#if settings?.hostname}
         <DeviceName view={{ ...settings, hostname: settings.hostname }} onview={(v) => (settings = v)} onreload={readSettings} />
