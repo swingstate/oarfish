@@ -777,6 +777,8 @@ The settings page has two columns of its own, so that a tall card leaves no gap 
 - "Öffnen" of an app is a button-like link (`a.open-button`).
 - The engine of an app (Podman, Docker) is named by a small coloured tag, and only when the page shows both engines.
 - A new app is chosen in a list of all apps by name, with a search field and a list of categories; apps already there are marked and cannot be chosen. The marks of the apps come from Simple Icons (`lib/appMarks.ts`); an app without one shows its first letter.
+- The place for app data is chosen in a dialog ("Speicherort"): one row for each drive with its free space and the folder that is made there. The name of the folder is fixed (`oarfish-apps`), so that the root side touches only that one. The dialog opens from the settings, and before the first app when nothing is chosen yet. Apps that are installed stay where they are.
+- The daily check for a newer app list says nothing when it fails; only the button "Nach Updates suchen" shows why.
 - The system drive as a place for app data is called "System-microSD" when it is one, otherwise "Systemlaufwerk", with the share that is free.
 - The memory of an app on the page Apps does not count the file cache.
 - The settings of the page Apps list the images of Podman with their version, size and the apps that use them; one nothing uses can be deleted, and "Aktualisieren" updates the app of an image.
@@ -2804,8 +2806,9 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsExists` | Diese App gibt es schon. | This app is there already. |
 | `appsNoMatch` | Nichts passt zum Filter. | Nothing matches the filter. |
 | `appsPlace` | Speicherort | Place |
-| `appsPlaceText` | Hier legen neue Apps ihre Daten ab. | New apps keep their data here. |
-| `appsPlaceDrive` | Laufwerk {name} ({size}) | Drive {name} ({size}) |
+| `appsPlaceText` | Neue Apps legen ihre Daten hier ab. Installierte Apps bleiben, wo sie sind. | New apps keep their data here. Installed apps stay where they are. |
+| `appsPlaceRoom` | {free} von {size} frei | {free} of {size} free |
+| `appsPlaceUnset` | Noch nicht gewählt | Not chosen yet |
 | `appsPlaceSystem` | Systemlaufwerk | System drive |
 | `appsPlaceCard` | System-microSD | System microSD |
 | `appsPlaceFree` | {name} ({percent} % frei) | {name} ({percent}% free) |
@@ -2823,7 +2826,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsName` | Name | Name |
 | `appsEngineName` | Engine | Engine |
 | `appsState` | Status | State |
-| `appsPlaceDead` | Laufwerk {name} ({size}), nicht lesbar | Drive {name} ({size}), not readable |
+| `appsPlaceDead` | nicht lesbar | not readable |
 | `appsFolder` | Ordner | Folder |
 | `appsPlaceNamed` | Laufwerk {name} | Drive {name} |
 | `appsPlaceWhere` | Der Speicherort lässt sich in den Einstellungen der Seite Apps ändern. | The place can be changed in the settings of the page Apps. |
@@ -2978,7 +2981,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsListCheck` | Nach Updates suchen | Check for updates |
 | `appsListCurrent` | Die App-Liste ist aktuell. | The app list is up to date. |
 | `appsListMissing` | Die App-Liste konnte nicht geladen werden. | The app list could not be downloaded. |
-| `appsListRefused` | Die geladene App-Liste wurde nicht angenommen. | The downloaded app list was not accepted. |
+| `appsListRefused` | Die App-Liste im Internet ist gerade nicht gültig. Ihre Apps sind nicht betroffen. | The app list on the internet is not valid at the moment. Your apps are not affected. |
 | `appsListLater` | Gleich noch einmal versuchen. | Try again in a moment. |
 | `appsListUnavailable` | Die Suche ist gerade nicht möglich. | The check is not possible right now. |
 | `ctlLogin` | Anmelden … | Sign in … |

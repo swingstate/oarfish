@@ -48,7 +48,7 @@ The schema has **no** member for a command, an engine option, a host path, a dev
 
 1. The service downloads the list and its signature anonymously from the default branch, the same way as the key list (ADR 0013 R3): when a person presses "Nach App-Updates suchen", and at most once in 24 hours when the page Apps is opened, if the update notice is on. No timer.
 2. The service is not trusted with the result. A worker without network reads the two files from one fixed place, verifies them against the stored key list and keeps them root-owned (`/var/lib/oarfish-broker/apps/`). Only this copy counts for a deploy.
-3. A lower number is refused (`app_list_old`), the same number must be byte-identical. Every component set carries a copy of the list as the floor, so a fresh installation works without a second download. That copy is renewed only when the set changes anyway.
+3. A lower number is refused (`app_list_old`), the same number must be byte-identical. The exact bytes of the list in use are accepted without looking at the signature beside them: they are trusted already, and nothing changes. Every component set carries a copy of the list as the floor, so a fresh installation works without a second download. That copy is renewed only when the set changes anyway.
 4. Somebody who controls the download can hide a new list but not forge one (accepted as in ADR 0013 R3). The page shows the date of the last successful fetch.
 5. `withdrawn` stops new installations and shows a warning at a running app. **Oarfish never stops or removes an app because of a list**; that would be a remote switch-off (refused in ADR 0013 R5).
 

@@ -74,11 +74,16 @@ func Load(store *os.Root, floor []byte, keys *relverify.KeyList) (Current, error
 // Accept verifies a candidate and, when its number is higher than that of the
 // list in use, stores it. changed is false for the list in use itself.
 func Accept(store *os.Root, floor, raw, sig []byte, keys *relverify.KeyList) (changed bool, err error) {
-	cand, err := verify(raw, sig, keys)
+	cur, err := Load(store, floor, keys)
 	if err != nil {
 		return false, err
 	}
-	cur, err := Load(store, floor, keys)
+	// The exact bytes in use are trusted already, whatever signature came with
+	// them: a release can carry a list before its own signature is published.
+	if bytes.Equal(raw, cur.Raw) {
+		return false, nil
+	}
+	cand, err := verify(raw, sig, keys)
 	if err != nil {
 		return false, err
 	}
@@ -86,10 +91,7 @@ func Accept(store *os.Root, floor, raw, sig []byte, keys *relverify.KeyList) (ch
 	case cand.Number < cur.List.Number:
 		return false, ErrOld
 	case cand.Number == cur.List.Number:
-		if !bytes.Equal(raw, cur.Raw) {
-			return false, ErrConflict
-		}
-		return false, nil
+		return false, ErrConflict
 	}
 	if err := write(store, dirPrefix+strconv.Itoa(cand.Number), raw, sig); err != nil {
 		return false, err
