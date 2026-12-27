@@ -26,6 +26,7 @@ import {
 } from '../lib/services.fixtures';
 import type { ActionState, ServicesList } from '../lib/services';
 import { everyWaitingKind, powerState } from '../lib/power.fixtures';
+import { piMetrics } from '../lib/metrics.fixtures';
 import type { PowerState } from '../lib/power';
 
 /** A unique string: the production build is checked for it. */
@@ -215,10 +216,24 @@ async function answer(m: Mock, method: string, path: string, body: Record<string
 }
 
 /** Replaces window.fetch for the session and services routes. Unknown scenario: nothing is replaced. */
-// The tabs Prozesse and Änderungen: the same made-up data in every scenario.
+// The tabs Protokoll, Prozesse and Änderungen: the same made-up data in every scenario.
 function activityAnswer(method: string, path: string): Response | null {
-  if (method !== 'GET') return null;
   const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+  if (path === '/api/v1/journal' && method === 'POST') {
+    const e = (seconds: number, priority: number, unit: string, message: string, masked = false) => ({ time: Date.now() - seconds * 1000, priority, unit, pid: 612, message, masked });
+    return json({
+      entries: [
+        e(20, 6, 'tailscaled.service', 'magicsock: endpoints changed'),
+        e(95, 4, 'kernel', 'hwmon hwmon1: Undervoltage detected!'),
+        e(180, 3, 'cron.service', 'job "backup" failed with exit status 1'),
+        e(400, 6, 'ssh.service', 'Accepted publickey for admin from 192.0.2.10 port 50022 ssh2'),
+        e(900, 5, 'oarfish.service', 'update check finished'),
+        e(1300, 6, 'podman.service', 'starting with token=••••••', true),
+        e(2400, 6, 'NetworkManager.service', 'connectivity is now full'),
+      ],
+    });
+  }
+  if (method !== 'GET') return null;
   if (path === '/api/v1/processes/all') {
     const row = (pid: number, name: string, user: string, kind: string, unit: string, cpu: number, mib: number) => ({ pid, name, user, kind, unit, cpu_percent: cpu, memory_bytes: mib * 1048576 });
     return json({
@@ -237,6 +252,7 @@ function activityAnswer(method: string, path: string): Response | null {
       ],
     });
   }
+  if (path === '/api/v1/metrics') return json(piMetrics); // the names of the power dialog
   if (path === '/api/v1/changes') {
     const c = (minutes: number, action: string, target: string, result = 'success') => ({ time: new Date(Date.now() - minutes * 60000).toISOString(), user: 'admin', action, target, result, count: 1 });
     return json({

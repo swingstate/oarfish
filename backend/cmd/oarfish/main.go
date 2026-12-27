@@ -32,6 +32,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/host"
 	"github.com/swingstate/oarfish/backend/internal/hostname"
 	"github.com/swingstate/oarfish/backend/internal/hostobject"
+	"github.com/swingstate/oarfish/backend/internal/journalsvc"
 	"github.com/swingstate/oarfish/backend/internal/lanaddr"
 	"github.com/swingstate/oarfish/backend/internal/lanset"
 	"github.com/swingstate/oarfish/backend/internal/metrics"
@@ -327,6 +328,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 			}), nil
 		},
 	}
+	gate.ServeAuthority(rt.Authority)
 	errc := make(chan error, 1)
 	trash := files.NewTrashSetting(filepath.Join(stateDir, "files.json"))
 	err = startLAN(lanset.Config{
@@ -343,6 +345,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 			server.WithHardwareUser(&server.HardwareUser{Broker: broker, NewID: newCorrelationID}),
 			server.WithOS(broker, newCorrelationID),
 			server.WithShares(&server.Shares{Broker: broker, NewID: newCorrelationID}),
+			server.WithJournal(journalsvc.New(journalsvc.Config{Broker: broker, MainPID: svc.MainPID})),
 			server.WithBackup(&server.Backup{
 				Maker: backupsvc.New(backupsvc.Config{Broker: broker, MainPID: svc.MainPID, StateDir: stateDir, Release: version.Version,
 					Extra: func() (backup.Profile, backup.Settings) {

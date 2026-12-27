@@ -3,6 +3,7 @@
   import Badge from '../components/Badge.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import Changes from '../components/activity/Changes.svelte';
+  import Journal from '../components/activity/Journal.svelte';
   import Processes from '../components/activity/Processes.svelte';
   import Services from '../components/activity/Services.svelte';
   import { activityTab, activityTabs, activityHash } from '../lib/activityTab';
@@ -21,7 +22,7 @@
     return () => window.removeEventListener('hashchange', onHash);
   });
 
-  const labels = $derived({ services: t.actServicesHeading, processes: t.actTabProcesses, changes: t.actTabChanges });
+  const labels = $derived({ journal: t.actTabJournal, services: t.actServicesHeading, processes: t.actTabProcesses, changes: t.actTabChanges });
 </script>
 
 <div data-testid="activity">
@@ -39,7 +40,9 @@
     <ActivityPower />
   </div>
 
-  {#if tab === 'processes'}
+  {#if tab === 'journal'}
+    <Journal />
+  {:else if tab === 'processes'}
     <Processes />
   {:else if tab === 'changes'}
     <Changes />

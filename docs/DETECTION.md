@@ -42,7 +42,7 @@ Rules, each enforced by a test (`architecture_test.go`):
 - No detection file name ends in a platform suffix (`_arm64`, `_linux`, ...): Go would read it as a build constraint and leave the file out of builds on other platforms. That is why spec 8.3's example name `generic_arm64.go` is `generic_board.go` here (`TestArchitectureNoPlatformConstrainedFileNames`).
 - Detection code contains no `pi` user name, no `/home`, no `/boot/config.txt`, no `raspi-config`, no `vcgencmd`.
 
-An OS adapter (`operating_system.Adapter`) in G4 only *recognises* its system and reports a status. It carries no behaviour. `ubuntu.go` is that boundary for Ubuntu Server LTS ARM64: recognised, status `not-yet-qualified`. Qualification is Gate G12.
+An OS adapter (`operating_system.Adapter`) in G4 only *recognises* its system and reports a status. It carries no behaviour. `ubuntu.go` is that boundary for Ubuntu Server LTS ARM64: recognised. Ubuntu 26.04 has the status `qualified` (D-C168, [`UBUNTU_QUALIFICATION.md`](UBUNTU_QUALIFICATION.md)), every other release `not-yet-qualified`. The rest of the qualification stays in Gate G12.
 
 ## What is read
 
@@ -94,7 +94,7 @@ The `os-release` parser is strict about quoting and tolerant about everything el
 | Adapter | Matches | Status |
 |---|---|---|
 | `raspberry_pi_os` | `ID=raspbian`, or `ID=debian` plus `/etc/rpi-issue` | `initial-target` (the first target; matched on one real device, support status still Compatible, not Verified) |
-| `ubuntu` | `ID=ubuntu` or `ID_LIKE` contains `ubuntu` | `not-yet-qualified` |
+| `ubuntu` | `ID=ubuntu` or `ID_LIKE` contains `ubuntu` | `qualified` for `ID=ubuntu` with `VERSION_ID=26.04` (D-C168), else `not-yet-qualified` |
 | `debian_family` | `ID=debian` or `ID_LIKE` contains `debian` | `generic` |
 | `generic_linux` | anything else, including no usable os-release | `unrecognised` |
 
@@ -179,11 +179,11 @@ Shipped: `soc-bcm2837` (`brcm,bcm2837`), `raspberry-pi-zero-2-w` (`raspberrypi,m
 | Community / Experimental | profile declares it | `profile_community` / `profile_experimental` |
 | Verified | profile `verified` and this exact combination was tested | `verified_combination` |
 
-The user-facing explanation key is `support.<tier>.<reason>`; the translation files have a German and an English text for each. Additional limitations: `os_adapter_not_qualified` (Ubuntu), `os_unrecognised`, `generic_mode`, `raspberry_pi_no_board_profile`, `expected_capability_missing`, and the profile's own.
+The user-facing explanation key is `support.<tier>.<reason>`; the translation files have a German and an English text for each. Additional limitations: `os_adapter_not_qualified` (Ubuntu releases that are not qualified), `os_unrecognised`, `generic_mode`, `raspberry_pi_no_board_profile`, `expected_capability_missing`, and the profile's own.
 
 `support.board_actions_allowed` is true only when a board profile matched and the tier is not Generic or Unsupported. **Every future board-specific action must check it** (ORB-HW-007, ORB-NFR-015). G4 has no such action.
 
-Results for the fixtures: Pi Zero 2 W + Raspberry Pi OS → Compatible; the same hardware + Ubuntu → Compatible with the limitation `os_adapter_not_qualified`; Pi Zero 2 W + plain Debian → Generic; Pi 5 + Ubuntu → Compatible with the limitation `os_adapter_not_qualified` (step HW0, profile `raspberry-pi-5`, not checked through the released program on a device); Pi 4 + Raspberry Pi OS → Generic (hardware recognised as a Raspberry Pi, no board profile ships for it; a Raspberry Pi model without a shipped board profile is Generic in the MVP until a board or family profile exists, decision D-C26, and then becomes Compatible by a data change); unknown ARM64 → Generic; x86_64 → Unsupported.
+Results for the fixtures: Pi Zero 2 W + Raspberry Pi OS → Compatible; the same hardware + Ubuntu → Compatible with the limitation `os_adapter_not_qualified`; Pi Zero 2 W + plain Debian → Generic; Pi 5 + Ubuntu 26.04 → Compatible (step HW0, profile `raspberry-pi-5`; no limitation since D-C168); Pi 4 + Raspberry Pi OS → Generic (hardware recognised as a Raspberry Pi, no board profile ships for it; a Raspberry Pi model without a shipped board profile is Generic in the MVP until a board or family profile exists, decision D-C26, and then becomes Compatible by a data change); unknown ARM64 → Generic; x86_64 → Unsupported.
 
 ## API: `GET /api/v1/device`
 
@@ -377,7 +377,7 @@ AT-002 and AT-003 have therefore been run on this one device. They have not been
 
 **Not verified:**
 
-- **Ubuntu** on any hardware: only fixtures and the architecture test. The Ubuntu adapter, and the rule Raspberry Pi + Ubuntu = Compatible with the limitation `os_adapter_not_qualified`, have never seen a real Ubuntu system.
+- **Ubuntu** in this check of G4: only fixtures and the architecture test. Later device results are in [`UBUNTU_PROBE.md`](UBUNTU_PROBE.md) and [`UBUNTU_QUALIFICATION.md`](UBUNTU_QUALIFICATION.md).
 - **Other boards and other Raspberry Pi models**, and other images or versions of Raspberry Pi OS. A different image might lack `/etc/rpi-issue` or use other compatible strings; the effect would then be a lower tier (`debian_family` or Generic), not an unsafe one.
 - **USB boot** classification has only been tested with a synthetic sysfs link; the real device boots from `mmc`.
 - **Long-term memory use** and the service **under load**. The idle reading above is a single data point.
