@@ -54,6 +54,7 @@ type config struct {
 	filesActive   func(ctx context.Context) bool
 	filesTrashSet func(int) error
 	shares        *Shares
+	wifi          *wifiCache
 	backup        *Backup
 	journal       JournalReader
 	hardwareUser  *HardwareUser

@@ -33,6 +33,13 @@ const (
 
 	StorageRelevantPercent = 85.0 // a real file system used above this share: relevant
 	StorageCriticalPercent = 95.0 // above this share: critical
+
+	// The write load of an SD card or eMMC (ORB-STO-004): the average since
+	// the start, so that nothing samples in the background and nothing is
+	// stored. The first day is not judged: a first start and its updates
+	// write much once. NVMe and SATA drives are not judged.
+	WriteLoadMinUptimeSeconds  = 24 * 60 * 60
+	WriteLoadRelevantGiBPerDay = 10.0 // above this average: relevant
 )
 
 // The load rule has no constant: the one-minute load average above the number
@@ -151,6 +158,18 @@ func Evaluate(s Snapshot, ctx AlertContext) []Alert {
 		add(a)
 	}
 
+	// 4c. Write load of SD cards and eMMC, averaged since the start.
+	if s.DiskIO != nil && s.UptimeSeconds != nil && *s.UptimeSeconds >= WriteLoadMinUptimeSeconds {
+		for _, d := range s.DiskIO.Flash {
+			perDay := float64(d.Bytes) / (1 << 30) / (*s.UptimeSeconds / 86400)
+			if perDay > WriteLoadRelevantGiBPerDay {
+				a := simple("write_load", LevelRelevant, map[string]any{"drive": d.Drive, "gib": round(perDay, 1), "threshold": WriteLoadRelevantGiBPerDay})
+				a.ID += ":" + d.Drive
+				add(a)
+			}
+		}
+	}
+
 	// 5. Network: interfaces exist (loopback excluded) but none has a link. A
 	// system that lists no interface at all is not alerted: that is far more
 	// often a sysfs that could not be read than a device without a network.
@@ -228,7 +247,7 @@ func AlertKeys() []string {
 		{"cpu_temperature", []string{LevelRelevant, LevelCritical}},
 		{"memory_available", []string{LevelRelevant, LevelCritical}},
 		{"storage_usage", []string{LevelRelevant, LevelCritical}},
-		{"raid_degraded", nil}, {"raid_failed", nil}, {"drive_health", nil},
+		{"write_load", nil}, {"raid_degraded", nil}, {"raid_failed", nil}, {"drive_health", nil},
 		{"swap_in_use", nil}, {"network_no_link", nil}, {"cpu_load", nil},
 		{"support_generic", nil}, {"undervoltage", nil},
 	} {

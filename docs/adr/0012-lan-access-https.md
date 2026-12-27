@@ -503,3 +503,5 @@ The host inventory (ADR 0015 P10 H1) already names an active firewall; when it n
 | Ports | Only the ports Oarfish listens on with TLS. Port 80 stays closed, so an address without a port is not redirected. Loopback stays plain HTTP. |
 
 **The risk that remains.** The first request travels unencrypted, as it did before. A machine in the middle can answer it with anything. The session cookie has `Secure` and is not sent with it.
+
+**N10 as built** (2026-12-27): the operation `network.wifi` (catalogue 33), a worker of the class `netread` with two nl80211 requests (GET_FAMILY, a dump of GET_INTERFACE), standard library only. It needs a session and no grant, at most 20 runs in the window of the rate limit; the service keeps an answer for 30 seconds. The name is in no log, record or audit entry, and no hardware address is in the answer. Route `GET /api/v1/network/wifi`. Not run on hardware.

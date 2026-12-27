@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 32,
+  "catalogue_version": 33,
   "operations": [
     {
       "name": "worker.probe",
@@ -693,6 +693,13 @@
       "class": "account-keys",
       "risk": "H",
       "proof": "admin"
+    },
+    {
+      "name": "network.wifi",
+      "version": 1,
+      "class": "netread",
+      "risk": "L",
+      "proof": "session"
     },
     {
       "name": "backup.create",

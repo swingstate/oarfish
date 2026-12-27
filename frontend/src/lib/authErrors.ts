@@ -12,12 +12,12 @@ export function waitText(seconds: number | null): string {
 /** Which field an error belongs to, so the form can mark and focus it. */
 export type ErrorField = 'token' | 'username' | 'password' | 'current' | 'code' | null;
 
-export function errorText(code: string, retryAfter: number | null = null): { text: string; field: ErrorField } {
+export function errorText(code: string, retryAfter: number | null = null, clockOffMinutes?: number): { text: string; field: ErrorField } {
   switch (code) {
     case 'invalid_credentials':
       return { text: t.errorCredentials, field: 'password' };
     case 'wrong_code':
-      return { text: t.errorCode, field: 'code' };
+      return { text: clockOffMinutes === undefined ? t.errorCode : fmt('errorCodeClock', { minutes: clockOffMinutes }), field: 'code' };
     case 'mfa_expired':
       return { text: t.errorCodeExpired, field: null };
     case 'mfa_state':

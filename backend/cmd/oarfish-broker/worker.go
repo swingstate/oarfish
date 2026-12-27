@@ -618,6 +618,8 @@ type workerResult struct {
 	Plan *packagePlan `json:"-"`
 	// files.roots only.
 	Roots []string `json:"-"`
+	// network.wifi only.
+	Wifi *[]wifiNetwork `json:"-"`
 	// storage.drives, storage.health, and a change that made a volume.
 	Storage *storageList     `json:"-"`
 	Health  *[]storageHealth `json:"-"`
@@ -666,6 +668,8 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys = refusalKeys
 	case opFilesRoots:
 		keys = rootsResultKeys
+	case opNetworkWifi:
+		keys = append(slices.Clone(refusalKeys), "wifi")
 	case opTailscalePlan, opEnginePlan:
 		keys, limit = planResultKeys, maxStatusResultBytes
 	case opTailscaleStatus:
@@ -821,6 +825,14 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 			return workerResult{}, errResult
 		}
 		r.Refusal = *s
+	}
+	if op == opNetworkWifi {
+		var list []wifiNetwork
+		if string(bytes.TrimSpace(m["refusal"])) != `"`+refusalNone+`"` || json.Unmarshal(m["wifi"], &list) != nil || list == nil || len(list) > maxWifi ||
+			slices.ContainsFunc(list, func(w wifiNetwork) bool { return !w.valid() }) {
+			return workerResult{}, errResult
+		}
+		r.Refusal, r.Wifi = refusalNone, &list
 	}
 	if isShareOp(op) {
 		var s *string

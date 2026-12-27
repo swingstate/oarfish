@@ -71,7 +71,7 @@
       return;
     }
     if (result.code === 'mfa_expired') await back();
-    await fail(errorText(result.code, result.retryAfter));
+    await fail(errorText(result.code, result.retryAfter, result.clockOffMinutes));
   }
 
   async function back(): Promise<void> {

@@ -40,8 +40,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 32
-	workerVersion    = "worker-32"
+	catalogueVersion = 33
+	workerVersion    = "worker-33"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -84,7 +84,7 @@ var classes = []string{"packages", "hostread", "netread", "tailscale", classFile
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
-var operations = map[string]string{opBackupCreate: classBackup, opJournalRead: classJournal, "worker.probe": "hostread", "host.probe": "hostread",
+var operations = map[string]string{opBackupCreate: classBackup, opJournalRead: classJournal, opNetworkWifi: "netread", "worker.probe": "hostread", "host.probe": "hostread",
 	"tailscale.status": "tailscale", "tailscale.use": "tailscale", "tailscale.login_start": "tailscale",
 	"tailscale.up": "tailscale", "tailscale.down": "tailscale", "tailscale.logout": "tailscale",
 	"tailscale.adopt": "tailscale", "tailscale.shields_down": "tailscale", "tailscale.shields_up": "tailscale", "tailscale.purge": "packages",
@@ -199,6 +199,9 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	}
 	none := refusalNone
 	switch req.Op {
+	case opNetworkWifi:
+		list := wifiNetworks()
+		res.Refusal, res.Wifi = &none, &list
 	case "tailscale.status":
 		refusal, st := ts.status()
 		res.Refusal, res.Tailscale = &refusal, st
@@ -410,6 +413,7 @@ type result struct {
 	Sizes            *[]containerSize `json:"sizes,omitempty"`
 	Images           *[]imageRow      `json:"images,omitempty"`
 	Account          *accountResult   `json:"account,omitempty"`
+	Wifi             *[]wifiNetwork   `json:"wifi,omitempty"`
 }
 
 var errNoRequest = errors.New("no request")

@@ -1,6 +1,6 @@
 # ADR 0024: Two-factor login: an optional one-time code (TOTP) on top of the password
 
-- Status: **Accepted** (2026-12-24; the owner decided the scope ([D-C148](../DECISIONS.md)) and merged this document). Built in AUTH2 except the clock detection of T11; not run on a card, nothing Verified.
+- Status: **Accepted** (2026-12-24; the owner decided the scope ([D-C148](../DECISIONS.md)) and merged this document). Built in AUTH2, the clock hint of T11 later; not run on a card, nothing Verified.
 - Step: **AUTH2**, planned for `v0.1.0-alpha.34`.
 - Rests on [ADR 0009](0009-local-access-control-and-audit.md) (account, sessions, rate limit, audit) and [ADR 0012](0012-lan-access-https.md) (access from the local network).
 
@@ -33,6 +33,8 @@ One local administrator account protected by a password (ORB-AUTH-001 to -003). 
 **T10. Audit.** `mfa_enabled`, `mfa_disabled`, `mfa_recovery_codes_replaced`, `mfa_recovery_code_used`, and `mfa_failed` (aggregated like the failed logins). No code and no secret in any entry, log line or error.
 
 **T11. Clock.** A code depends on the time. The Pi Zero 2 W has no battery-backed clock and needs the network time after a start (**Assumption:** the time the system keeps over a restart is close but not always within the window). When a code is wrong and the service can tell that the clock is not synchronised, the sign-in says so. How the unprivileged, sandboxed service reads this is open: the unit sets `ProtectClock=yes`, and Ubuntu 26.04 and Raspberry Pi OS may use different time services. AUTH2 measures it on both cards before building the message. Without a network, the recovery codes and T7 remain.
+
+**T11 as built** (2026-12-27): the service does not read the state of the time service, which `ProtectClock=yes` and the two distributions make unreliable. The page compares the `Date` header of the answer to a wrong code with the clock of the browser and names the difference from 45 seconds on. It needs no unit change and no root operation, and it shows the fault that matters, a clock that is off, also when the hardware believes it is synchronised. Cost: a browser with a wrong clock shows the hint too.
 
 **T12. Trusted browser** (added 2026-12-27 on the owner's decision, D-C165). After a code the person may trust the browser for 30 days, not preselected. A cookie holds a random 256-bit token; `auth/mfa-trusted.json` holds its SHA-256, the browser's name, the day and a hash of the secret and the password hash, so that a new password or a new factor voids it. The password is always asked. The account page lists and removes trusted browsers. Cost: whoever has that browser and the password needs no code for up to 30 days.
 

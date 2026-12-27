@@ -552,7 +552,7 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 - **Page Apps, "Einstellungen"** (D-C157, ADR 0019 A16). The card "Verbrauch je App" (`AppsUsage.svelte`: a table with one line per app of Podman: CPU, memory with its limit, disk space and how much of it is data, and a last line for all apps; seven apps fit a laptop window without scrolling, a phone shows the name above the values; read every 3 seconds while shown, disk space once), then side by side "Neue Apps" (`AppLimits.svelte`: place, log, free space; "Übernehmen" appears with a change) and "Podman" (the plugin's view and the engine's actions). "Details" in the list, and the name in the table, open what belongs to one app (`AppDetails.svelte`): address, folder of its data, size of app and data, memory limit, image and its source. The counts of apps stand on "Apps" only.
 - **Wi-Fi signal** (only for an interface of kind `wifi`): "-52 dBm, Linkqualität 58" and a plain word in parentheses. **The word is a proposal** (thresholds not measured): "gut" from -60 dBm, "mittel" from -70 dBm, "schwach" below. Without a level in dBm there is no word; without a signal line "Nicht verfügbar". The link quality is the driver's number.
 - **Hidden addresses** (task SF1 as changed by D-C132). An IPv6 address, a gateway or a server that contains a hardware address is never shown, and no note says so: a hidden router reads "Router über wlan0", a hidden address is left out.
-- **Not on the page:** the SSID (ADR 0008 S1.5; no row and no placeholder, specification 7.1), any hardware address (decision 9), Bluetooth, a history over 24 hours, switches, an empty Ethernet card.
+- **Not on the page:** any hardware address (decision 9), Bluetooth, a history over 24 hours, switches, an empty Ethernet card. The name of the wireless network is a row of its interface, read once per visit; without a name there is no row.
 - **Dashboard.** The network tile shows the kind, name and address of the active interface and the mesh VPN state, and ends with the link "Details auf der Seite Netzwerk"; the default route and the name servers are on that page.
 
 | State | What the user sees | Test (`pages/Network.test.ts`) |
@@ -570,7 +570,7 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 | Tab of a plugin | Interface values, section, "Verwaltung"; a tab of its own without the interface. | "the tab of a plugin …" |
 | No interface | "Keine Netzwerkschnittstellen gefunden." | "no network interface: the empty state" |
 | Live | A new signal replaces the old one. | "follows the stream …" |
-| Privacy | No hardware address, no SSID. | "shows no hardware address and no SSID" |
+| Privacy | No hardware address. | "shows no hardware address and no SSID" |
 | English | The same page in English. | "shows the same in English" |
 
 **Accessibility of the page.** One `h1`, an `h2` per card; the tabs are native buttons with `role="tab"`, `aria-selected`, a roving `tabindex` and one `tabpanel` named by its tab; "Erweitert" is a native `details`; every state word is text; the copy buttons are named "<Adresse> kopieren". Checked in jsdom and in headless Chromium at 1470, 1280 and 390 CSS pixels; not with a screen reader, Safari, Firefox or a device.
@@ -1497,6 +1497,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `netDnsIPv6` | DNS-Server IPv6 | DNS servers IPv6 |
 | `netManage` | Verwaltung | Management |
 | `netSignal` | Signal | Signal |
+| `netSsid` | WLAN-Name | Wi-Fi name |
 | `netSignalValue` | {level} dBm, Linkqualität {quality} | {level} dBm, link quality {quality} |
 | `netSignalLevel` | {level} dBm | {level} dBm |
 | `netSignalQuality` | Linkqualität {quality} | link quality {quality} |
@@ -1845,6 +1846,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `mfaLoginIntro` | Geben Sie den Code aus Ihrer Authenticator-App ein. | Enter the code from your authenticator app. |
 | `errorCode` | Der Code stimmt nicht. Er gilt nur kurz; prüfen Sie auch die Uhrzeit von Handy und Hardware. | The code is not right. It is valid only briefly; also check the time of the phone and the hardware. |
 | `errorCodeExpired` | Die Anmeldung hat zu lange gedauert. Melden Sie sich erneut an. | The sign-in took too long. Sign in again. |
+| `errorCodeClock` | Der Code stimmt nicht. Die Uhr der Hardware weicht um etwa {minutes} Min. von der Uhr in diesem Browser ab. Warten Sie, bis die Hardware die Uhrzeit aus dem Netz geholt hat, oder nutzen Sie einen Wiederherstellungscode. | The code is not right. The clock of the hardware differs from the clock of this browser by about {minutes} min. Wait until the hardware has got the time from the network, or use a recovery code. |
 | `errorMfaState` | Das passt nicht mehr zum aktuellen Stand. Laden Sie die Seite neu. | This no longer matches the current state. Reload the page. |
 | `accAct.mfa_enabled` | Zwei-Faktor eingeschaltet | Two-factor switched on |
 | `accAct.mfa_disabled` | Zwei-Faktor ausgeschaltet | Two-factor switched off |
