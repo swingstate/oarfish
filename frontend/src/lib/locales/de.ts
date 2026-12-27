@@ -1574,7 +1574,7 @@ export const deUi = {
   setReadFailed: 'Der neue Stand konnte nicht gelesen werden. Laden Sie die Seite neu.',
   setOn: 'Ein',
   setOff: 'Aus',
-  setLanHeading: 'Zugriff',
+  setLanHeading: 'Hostname & lokaler Zugriff',
   setLanState: 'Im Heimnetz',
   setNoAddress: 'Zurzeit keine Adresse. Prüfen Sie die Netzwerkverbindung.',
   setFingerprints: 'Fingerabdrücke (SHA-256)',

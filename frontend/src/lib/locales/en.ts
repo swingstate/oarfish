@@ -1562,7 +1562,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   setReadFailed: 'The new state could not be read. Reload the page.',
   setOn: 'On',
   setOff: 'Off',
-  setLanHeading: 'Access',
+  setLanHeading: 'Hostname & local access',
   setLanState: 'Home network',
   setNoAddress: 'No address at the moment. Check the network connection.',
   setFingerprints: 'Fingerprints (SHA-256)',

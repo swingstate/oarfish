@@ -5,7 +5,7 @@
 // about, notice and healthz requests from the fixtures, and every change with
 // the state it started with. No request leaves for a device. The production
 // build does not contain this file (main.ts, vite.config.ts). Synthetic data only.
-import { aboutBuild, lanOff, lanOn, lanOnFromLan, rolledBack, tailnetOff, tailnetOn, waiting } from '../lib/settings.fixtures';
+import { aboutBuild, lanOff, lanOn, lanOnFromLan, rolledBack, tailnetOff, tailnetOn, waiting, withName } from '../lib/settings.fixtures';
 import type { SettingsView } from '../lib/settings';
 
 /** A unique string: the production build is checked for it. */
@@ -15,7 +15,7 @@ const scenarios: Record<string, SettingsView> = {
   'settings-off': { ...lanOff, update_notice: 'off' },
   'settings-on': lanOn,
   'settings-from-lan': lanOnFromLan,
-  'settings-own-ca': { ...lanOnFromLan, own_ca: 'on', ca_sha256: 'c4'.repeat(32), tailnet: tailnetOff },
+  'settings-own-ca': withName({ ...lanOnFromLan, own_ca: 'on', ca_sha256: 'c4'.repeat(32), tailnet: tailnetOff }),
   'settings-pending': waiting('certificate', lanOn),
   'settings-rolled-back': rolledBack,
   'settings-tailnet-off': { ...lanOn, tailnet: tailnetOff },
