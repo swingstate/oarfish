@@ -58,7 +58,7 @@ frontend/src/
   pages/Login.svelte       Anmelden (G5.1)
   pages/Account.svelte     Konto: name, password, signed-in browsers, user of the hardware and SSH keys, reached from the user menu
   pages/Update.svelte      Update: versions, check, apply, progress and result (G6.8)
-  pages/Activity.svelte    Aktivität: its tabs and restart and shutdown; the tabs are in components/activity/ (D-C163)
+  pages/Activity.svelte    Aktivität: its tabs and restart and shutdown; the tabs are in components/activity/ (D-C164)
   pages/ActivityPower.svelte the card "Neustart und Herunterfahren" and its confirmation dialog (G7.5)
   pages/PowerStatus.svelte the status view after an accepted restart or shutdown; asks /healthz only (G7.5)
   pages/Network.svelte     Netzwerk: interfaces, addresses with prefix, Wi-Fi signal, routes and name servers (N1)
@@ -446,7 +446,7 @@ Every fixture state also renders without a load error ("every state of the fixtu
 
 ### Activity page (step G7.4)
 
-The page has three tabs, each with its own address (D-C163): "Dienste" (`#/activity`, the service list below), "Prozesse" (`#/activity/processes`) and "Änderungen" (`#/activity/changes`). Only the open tab reads anything. The tabs are links (`aria-current`), with restart and shutdown at the right of the same line; "Dienste" carries the number of failed services once the list has been read.
+The page has three tabs, each with its own address (D-C164): "Dienste" (`#/activity`, the service list below), "Prozesse" (`#/activity/processes`) and "Änderungen" (`#/activity/changes`). Only the open tab reads anything. The tabs are links (`aria-current`), with restart and shutdown at the right of the same line; "Dienste" carries the number of failed services once the list has been read.
 
 - **Prozesse** (`components/activity/Processes.svelte`, ORB-PRC-001): `GET /api/v1/processes/all` every 3 s while the page is visible. At most 15 rows: name, what it belongs to (service, "Container", "Anmeldung" or "System"), user, PID, CPU, memory and a bar. A click on "CPU" or "Arbeitsspeicher" sorts. A process is not ended here.
 - **Änderungen** (`components/activity/Changes.svelte`, ORB-SEC-006): `GET /api/v1/changes` once on opening, the newest 500 entries of the audit file without reads of files and refused requests: time, account, what, target, "ausgeführt" or "nicht ausgeführt". A select filters by kind; 100 rows, then "Mehr anzeigen". Nothing can be edited or deleted.

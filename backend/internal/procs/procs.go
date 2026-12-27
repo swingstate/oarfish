@@ -1,6 +1,6 @@
 // Package procs lists the programs that use the most processor time and memory
 // right now, for the page Hardware and the tab Prozesse of the page Aktivität
-// (ORB-PRC-001, D-C153, D-C163). It reads /proc/stat and /proc/<pid>/stat; for
+// (ORB-PRC-001, D-C153, D-C164). It reads /proc/stat and /proc/<pid>/stat; for
 // the tab also the user id and the control group of the processes it answers,
 // and the user names of /etc/passwd. Never a command line or an environment.
 // It needs no root, starts no program and stores nothing on disk; one earlier

@@ -26,7 +26,7 @@ type changesResponse struct {
 }
 
 // handleChanges answers the tab Änderungen of the page Aktivität from the audit
-// file (ADR 0009 E7; D-C163). Read only.
+// file (ADR 0009 E7; D-C164). Read only.
 func handleChanges(cfg config) func(http.ResponseWriter, *http.Request, *auth.Session) {
 	return func(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
 		v := changesResponse{SchemaVersion: ChangesSchemaVersion, Changes: []audit.Change{}}
