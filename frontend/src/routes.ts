@@ -12,6 +12,7 @@ import Activity from './pages/Activity.svelte';
 import Device from './pages/Device.svelte';
 import Dashboard from './pages/Dashboard.svelte';
 import Files from './pages/Files.svelte';
+import More from './pages/More.svelte';
 import Network from './pages/Network.svelte';
 import Plugins from './pages/Plugins.svelte';
 import Settings from './pages/Settings.svelte';
@@ -25,7 +26,7 @@ export interface Route {
   /** Key of the label in the UI texts; it is the navigation text and the page title. */
   labelKey: keyof typeof deUi;
   icon: IconName;
-  component: Component;
+  component: Component<any>;
   /** False for a page reached from somewhere else than the navigation (the account page from the user menu, the about page from the version line). */
   nav?: boolean;
 }
@@ -42,6 +43,8 @@ export const routes: readonly Route[] = [
   { id: 'plugins', path: '#/plugins', labelKey: 'navPlugins', icon: 'puzzle', component: Plugins },
   { id: 'settings', path: '#/settings', labelKey: 'navSettings', icon: 'settings', component: Settings },
   { id: 'about', path: '#/about', labelKey: 'navAbout', icon: 'settings', component: About, nav: false },
+  // The rest of the navigation on a phone (D-C174); the tab bar leads here.
+  { id: 'more', path: '#/more', labelKey: 'navMore', icon: 'more', component: More, nav: false },
   { id: 'account', path: '#/account', labelKey: 'navAccount', icon: 'user', component: Account, nav: false },
 ];
 

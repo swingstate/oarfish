@@ -192,4 +192,12 @@
     background: var(--color-surface-muted);
     border-radius: var(--radius-md);
   }
+
+  /* Phone: the buttons are touch targets of at least 44 CSS px (tokens.css). */
+  @media (max-width: 39.999rem) {
+    .sign {
+      width: var(--target-touch);
+      height: var(--target-touch);
+    }
+  }
 </style>

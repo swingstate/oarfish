@@ -101,8 +101,10 @@
 
 <style>
   dialog {
-    width: min(36rem, calc(100vw - 2 * var(--space-4)));
-    max-height: calc(100vh - 2 * var(--space-4));
+    /* env() is 0 except on a notched display in standalone mode, so the dialog
+       stays clear of the notch and the home indicator there (safe-area insets). */
+    width: min(36rem, calc(100vw - 2 * var(--space-4) - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    max-height: calc(100vh - 2 * var(--space-4) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     padding: 0;
     color: var(--color-text);
     background: var(--color-surface);
@@ -112,11 +114,11 @@
   }
 
   .wide {
-    width: min(64rem, calc(100vw - 2 * var(--space-4)));
+    width: min(64rem, calc(100vw - 2 * var(--space-4) - env(safe-area-inset-left) - env(safe-area-inset-right)));
   }
 
   .medium {
-    width: min(46rem, calc(100vw - 2 * var(--space-4)));
+    width: min(46rem, calc(100vw - 2 * var(--space-4) - env(safe-area-inset-left) - env(safe-area-inset-right)));
   }
 
   dialog::backdrop {
@@ -138,6 +140,34 @@
   @media (forced-colors: active) {
     dialog {
       border-color: CanvasText;
+    }
+  }
+
+  /* Phone (D-C174). */
+  @media (max-width: 39.999rem) {
+    /* A dialog is a sheet from the bottom edge. */
+    dialog,
+    .wide,
+    .medium {
+      width: 100%;
+      max-width: 100%;
+      max-height: calc(100dvh - env(safe-area-inset-top) - 2rem);
+      margin: auto 0 0;
+      padding-bottom: env(safe-area-inset-bottom);
+      border-radius: 18px 18px 0 0;
+    }
+
+    dialog :global(.actions),
+    dialog :global(.buttons) {
+      display: flex;
+      flex-direction: column-reverse;
+      align-items: stretch;
+    }
+
+    dialog :global(.actions > button),
+    dialog :global(.buttons > button) {
+      flex: none;
+      width: 100%;
     }
   }
 </style>

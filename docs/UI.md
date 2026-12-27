@@ -13,6 +13,8 @@ The tokens in this file are named and explicit on purpose. They are meant to be 
 3. [Components](#components)
    - [Shell, navigation and language](#shell-navigation-and-language-task-u1)
    - [Theme choice](#theme-choice-vr1a)
+   - [Phone layout](#phone-layout-d-c174)
+   - [Installable web app (PWA)](#installable-web-app-pwa)
 4. [Layout rules and breakpoints](#layout-rules-and-breakpoints)
 5. [States](#states)
    - [Access states](#access-states-gate-g51)
@@ -44,7 +46,12 @@ frontend/src/
   App.svelte               router (hash) and AppShell; after an accepted restart or shutdown the status view instead (G7.5)
   routes.ts                the list of pages: the only place that knows them
   ../public/theme.js       applies the kept theme choice before the first paint (VR1a)
-  lib/theme.svelte.ts      the theme choice and its browser store (VR1a)
+  ../public/manifest.json  the web app manifest: standalone display, icons (PWA)
+  ../public/icon.svg       the app icon, the mark on the accent colour; the PNGs are rendered from it
+  ../public/icon-192.png, icon-512.png, icon-maskable-512.png, apple-touch-icon.png
+                           the icons of the manifest and of the home screen (PWA)
+  mobile.test.ts           pins the phone layout and the manifest rules in the source
+  lib/theme.svelte.ts      the theme choice and its browser store (VR1a); sets the theme-color tags
   lib/routeFocus.ts        a page change puts the focus on the next h1 (VR1a)
   lib/shellHeader.ts       what the shell hands to the header strip of a page (VR1a)
   styles/tokens.css        every colour, space, size and duration (both themes)
@@ -114,7 +121,7 @@ Colour roles:
 - **Semantic roles.** `success`, `information`, `warning`, `critical`, each with `-bg`, `-fg` and `-border`. Warning and critical are reserved for real alerts and real problems (an alert, a lost connection, an unsupported device). `neutral` is not a status: it is for "no link", "unknown" and "not available".
 - **Focus.** `focus-ring`, 2 px with a 2 px offset, on every focusable element.
 
-Breakpoints (media queries cannot read custom properties): the shell changes from sidebar to top bar **below 60rem** (960 CSS pixels at the default text size, wider when the text is larger), and the header strip wraps **below 40rem**. The Dashboard measures its own width with container queries (see [Layout rules](#layout-rules-and-breakpoints)). Cards, alert columns and key-value rows are intrinsic grids and wrapping rows.
+Breakpoints (media queries cannot read custom properties): the shell changes from sidebar to top bar **below 60rem** (960 CSS pixels at the default text size, wider when the text is larger), the header strip wraps **below 40rem**, and **below 40rem** the phone rules apply (below): every interactive target is at least 44 CSS pixels, fields carry 1rem text, and the layout keeps clear of the safe-area insets. The Dashboard measures its own width with container queries (see [Layout rules](#layout-rules-and-breakpoints)). Cards, alert columns and key-value rows are intrinsic grids and wrapping rows.
 
 **Colour**
 
@@ -249,7 +256,8 @@ Breakpoints (media queries cannot read custom properties): the shell changes fro
 |---|---|---|
 | `--sidebar-width` | `15.5rem` | same |
 | `--content-max` | `80rem` | same |
-| `--target-min` | `1.5rem` | same |
+| `--target-min` | `1.5rem` | same; below 40rem it is `var(--target-touch)` (phone) |
+| `--target-touch` | `2.75rem` | same; 44 CSS px, the touch target on a phone (WCAG 2.5.5, Apple HIG) |
 
 ## Components
 
@@ -321,6 +329,19 @@ Icons: `home`, `device`, `chip`, `memory`, `thermometer`, `drive`, `folder`, `fi
 
 D-C82. "Hell", "Dunkel" and "Automatisch" in the row "Modus" of the card "Darstellung" on the settings page (a segmented control, D-C131); the default is "Automatisch", which follows the system, also while the page is open. "Hell" and "Dunkel" set `data-theme` on `html` and are kept in `localStorage` under `oarfish.theme`; "Automatisch" sets no attribute and keeps no value. `public/theme.js`, a classic script in `head`, applies the kept choice before the first paint, because the policy `default-src 'self'` allows no inline script. Nothing is sent to the service: no request, no setting, no audit entry. A store that cannot be read or written does not break the app; the choice then holds until the next load. The sign-in and setup pages follow the kept choice. Tests: `lib/theme.test.ts`.
 
+### Phone layout (D-C174)
+
+Below 40rem the app behaves like an app, not like the wide page made narrow. The wide layout is not changed by any of this.
+
+- **Tab bar** at the bottom: Dashboard, Apps (without it Speicher), Dateien (without it Netzwerk), Aktivität and "Mehr" (`lib/phoneNav.ts`). "Mehr" (`#/more`, `pages/More.svelte`) lists the account, every page that is not a tab, and Über Oarfish.
+- **One top bar** that stays in place: a back link on pages without a tab (to "Mehr", from a plugin's page to Erweiterungen), the title, the connection dot (words only when not live) and the avatar. Its menu, the menus of Dateien and every dialog are sheets from the bottom edge. Restart and shutdown are in the avatar menu; the page Aktivität does not repeat them.
+- **One type scale:** page and dialog titles 17 px, card titles and text 15 px, labels and notes 12 to 13 px, the number of a tile 24 px. No spaced capitals.
+- **Compact content:** the Dashboard tiles stand two by two with one fact each; an alert is one row that opens on a tap; a service is two lines; the switch between areas and the tools of Dateien are one line that slides sideways.
+
+### Installable web app (PWA)
+
+The app can be added to the home screen and opened standalone: `index.html` links `public/manifest.json` (`display: standalone`, `start_url` and `scope` `/`, the icons), an `apple-touch-icon`, the `apple-mobile-web-app-*` tags and two `theme-color` tags (the page colour of each system theme; a kept theme choice sets their content to the page colour of the choice, read from the tokens, and "Automatisch" restores them — `lib/theme.svelte.ts`, tested in `lib/theme.test.ts`). The icons are the mark of `src/assets/oarfish-mark-mono.svg` in white on the accent colour, full bleed; `public/icon.svg` is the source, the PNGs are rendered from it (192 and 512, a maskable 512 with the mark inside the safe zone, and the 180 pixel apple-touch-icon). Everything is served from the same origin; no external resource is loaded (D-C71), and the manifest is a `.json` file because the embedded file server answers `.json` with `application/json`, which every browser accepts — no backend change. There is no service worker and no offline caching: installed, the app needs the device reachable, exactly as in the browser. The rules are pinned by `mobile.test.ts`.
+
 ## Layout rules and breakpoints
 
 **Use of the width (D-C131).** Lists of like entries (filesystems, other mounts, device capabilities) are tiles side by side (`.tile-list` in `base.css`, at least 19rem each, one column when narrow). The Update page puts its cards in two columns when each gets 30rem. The account form is at most 36rem wide. The page heading draws no focus ring: it takes the focus after a page change only so that it is announced, and it cannot be operated.
@@ -335,6 +356,7 @@ D-C82. "Hell", "Dunkel" and "Automatisch" in the row "Modus" of the card "Darste
 - **Long names** (host name, interface, mount point, sensor) are one line with an ellipsis and the full text in `title`. Everything else wraps.
 - **Units** are binary (`KiB`, `MiB`, `GiB`), never `MB` or `GB`. Numbers use tabular figures (`.num`) in the text face; the monospace face is for strings read letter by letter, such as addresses.
 - **Text size** is in `rem`, so the page follows the browser's text size. Nothing has a fixed height.
+- **Phone (below 40rem, which covers 375 to 430 CSS pixels).** Every interactive target is at least 44 CSS pixels (`--target-touch`; `--target-min` is raised to it in `tokens.css`, and the element defaults in `base.css` and the few components with a literal size raise their own in a phone block): buttons, navigation entries, `summary`, the segmented controls, the menu entries and the icon buttons. Fields and selects carry `1rem` text, so that iOS does not zoom the page when a field takes the focus. The viewport is `viewport-fit=cover`, and the shell, the access frame and the dialogs pad by `env(safe-area-inset-*)` through `max()` with their normal padding, so a notched display in standalone mode keeps clear of the notch and the home indicator; where the insets are zero (every desktop window) nothing changes. The wide layout (60rem and up) is untouched by all of this.
 
 Checked at 320, 390, 768, 1280 and 1920 CSS pixels with a headless Chrome script (not part of the repository), for Dashboard with a normal device, a device with the largest lists (8 interfaces, 8 mounts, 16 sensors, very long names, an unknown interface kind), a device with unknown values, Generic Mode, a lost connection and the Gerät page; and again at 320, 390 and 1280 with WCAG 1.4.12 text spacing (line height 1.5, letter spacing 0.12em, word spacing 0.16em, paragraph spacing 2em) and with the text size at 200 percent. Result: no horizontal scroll, no element outside the window, no clipped text, no label or value collapsed into a column narrower than 4rem, no interactive element smaller than 24 by 24 CSS pixels (links inside running text excepted). 320 CSS pixels is 400 percent zoom on a 1280 pixel window (WCAG 1.4.10).
 
@@ -805,6 +827,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `skipLink` | Zum Inhalt springen | Skip to content |
 | `navLabel` | Hauptnavigation | Main navigation |
 | `navDashboard` | Dashboard | Dashboard |
+| `navMore` | Mehr | More |
+| `navBack` | Zurück | Back |
 | `navHardware` | Hardware | Hardware |
 | `langLabel` | Sprache | Language |
 | `langGerman` | Deutsch | Deutsch |
@@ -3092,7 +3116,7 @@ Target: WCAG 2.2 AA (ORB-NFR-011). What is tested and what is not is in [Verific
 - **Contrast.** Text 4.5:1, UI components and graphics 3:1, in both themes. `tokens.test.ts` computes the ratio of every pair in `styles/contrast-pairs.ts` (66 pairs, including small labels, badges, the disabled look, the focus ring, meter fills on their track, and every semantic role) and fails below the minimum. It also checks the dimmed stale values at their real opacity, including the tinted alert items on a card (body text 7.6 to 9.5, title and icon 4.55 to 5.3 at 0.85, both themes). The table is below.
 - **Colour is never the only signal.** Alert level: icon shape, group heading, colour. Link state: badge text. Stale: the word Veraltet. Current page: `aria-current`, tint and bar. Meter: the value is written next to it.
 - **Focus.** One visible ring (`--focus-ring-*`) with 3:1 against every background. No sticky element covers a focused element.
-- **Target size.** Buttons, navigation entries, `summary` and links are at least 24 by 24 CSS pixels (`--target-min`).
+- **Target size.** Buttons, navigation entries, `summary` and links are at least 24 by 24 CSS pixels (`--target-min`); on a phone (below 40rem) at least 44 by 44 CSS pixels (`--target-touch`, see [Layout rules](#layout-rules-and-breakpoints)).
 - **Landmarks and headings.** `header` (banner, with the navigation), `nav` with a name, `main`. One `h1` per page; `h2` for cards, `h3` for alert groups, `h4` for alert titles; no level is skipped. A skip link is the first focusable element.
 - **Native elements.** Only `a`, `button`, `summary` and, on the access pages, the Update page and the Activity page, labelled `input` elements are interactive (on the Activity page a search field and radio inputs in a `fieldset`, and the password field of the restart and shutdown dialog). The modal dialogs are all the native `dialog` of the component `Dialog`: restart and shutdown, the administration mode and the dialogs of plugins. No `tabindex` above 0, no `role="button"`. Forms submit with Enter. One exception takes the focus without being interactive: the release-notes box of the Update page scrolls, so it has `tabindex="0"` and is a region named by its heading, to be scrolled with the keyboard (WCAG 2.1.1).
 - **Live region.** On Dashboard only the alert list has `aria-live`, exactly as before. The connection indicator, the notices and the metric values are not announced. The Gerät page keeps its loading and error roles. The forms of Einrichten, Anmelden and Konto each have one message area (`FormMessage`): errors as `role="alert"`, the expired and signed-out notes and the success note as `role="status"`. The Update page has one polite status for the current step and the restart, the status "Wird geprüft …", and message areas for its two password forms, "Jetzt prüfen" and "Verwerfen". The Activity page has one polite status for the running action and its result, and a message area for a failed refresh; the restart and shutdown dialog has one alert for its error, and the status view after an accepted request one polite status.
@@ -3213,6 +3237,8 @@ Do not add an entry for a function that does not exist yet (specification 7.1, "
 
 The `settings-*` and `settings-pending-*` images (SET1) show the settings page in German from its scenario mode with synthetic addresses, fingerprints and versions, `wide` (1280) and `narrow` (390) in `light` and `dark`.
 
+[`design/pwa-mobile/`](design/pwa-mobile/) shows the phone layout (D-C174) at 390 CSS pixels from the scenario modes, synthetic data only.
+
 ![The settings page, wide, light (SET1)](design/settings-wide-light.png)
 
 ![The Dashboard, wide, light, English (U1)](design/shell-wide-light-en.png)
@@ -3247,6 +3273,8 @@ Updating a sample changes text and attributes in place: no element is added or r
 ## Verification status
 
 The word Verified is reserved for the support status of a board and operating system (specification 3.6); the lines below say "checked" for tests and browser runs and "observed" for a device. Nothing here is Verified.
+
+**Checked for the phone layout and the installable web app (PWA), not Verified, class C only:** in jsdom, the rules pinned in `mobile.test.ts` and the theme-color sync in `lib/theme.test.ts`; in headless Chrome on one Mac against the development server with the scenario modes, every page and two dialogs at 375, 390 and 430 CSS pixels in light and dark and at 1280 CSS pixels; the images are in [Reference screenshots](#reference-screenshots). **Not checked:** a real iPhone or any real phone, Safari, the install prompt and standalone mode on a device, offline behaviour (there is no service worker), a screen reader, forced colours.
 
 **Checked for VR1a (2026-12-14), not Verified, classes C and B:** in jsdom, the token pairs in both themes, the theme choice, the shell and header, the focus after a page change, `Dialog` and `ConfirmDialog`, every state of the Dashboard. In headless Chromium on one Mac, by a script that is not in the repository, against the development server with synthetic values: Dashboard, Einstellungen, Anmelden, Einrichten, both dialogs and the power status in Hell, Dunkel and Automatisch (system light and dark) at 375, 800 and 1280 CSS pixels, Dashboard and Einstellungen in both languages; no sideways scroll, one `main` and one `h1`, the Tab order with a visible focus ring, the dialogs' focus and Escape, the Dashboard states, the eight new pairs as the browser computes them, forced-colours emulation and reduced motion; on the built binary, the background before the main script runs. The only console messages were 503 answers of the service list on a Mac without a broker. Restart was not sent: the request was answered by the script. At 1470 × 800 CSS pixels, with three alerts and synthetic values, the Dashboard needs no scrolling. **Not checked:** Firefox, Safari, a real phone, a screen reader, the dialogs of plugins, the Raspberry Pi, the build on a device.
 

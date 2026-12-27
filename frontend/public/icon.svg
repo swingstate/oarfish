@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Oarfish">
+  <title>Oarfish</title>
+  <!-- The app icon: the mark of src/assets/oarfish-mark-mono.svg (same paths) in
+       white on the accent colour, full bleed, so that every launcher can mask it.
+       The PNGs of public/ are rendered from this file; the maskable one shows the
+       mark smaller, inside the safe zone. An icon keeps its colours in both themes. -->
+  <rect width="64" height="64" fill="#006869"/>
+  <g transform="translate(6.4 6.4) scale(0.8)" color="#ffffff">
+    <path d="M12 38V29M20 38V25M28 38V20M36 38V15M44 38V10M52 35V19" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+    <path fill="currentColor" fill-rule="evenodd" d="M9 35H55A5 5 0 0 1 55 45H9A5 5 0 0 1 9 35ZM50.8 40a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0Z"/>
+    <path d="M46 45C46 52 40 54 28 54" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+  </g>
+</svg>

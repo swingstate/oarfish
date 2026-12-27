@@ -738,4 +738,42 @@
   .card-link a:hover {
     text-decoration: underline;
   }
+
+  /* Phone (D-C174). */
+  @media (max-width: 39.999rem) {
+    .tiles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .tiles > :global(.card:has(details[open])) {
+      grid-column: 1 / -1;
+    }
+
+    /* A tile holds the number, one fact and the bar; the rest is on the pages Hardware and Netzwerk. */
+    .facts :global(.row:has([data-testid='cpu-frequency'])),
+    .facts :global(.row:has([data-testid='net-interface'])),
+    .facts :global(.row:first-child:not(:has([data-testid]))):not(:only-child) {
+      display: none;
+    }
+
+    .facts,
+    .tiles .caption {
+      font-size: var(--text-xs);
+    }
+
+    .metric :global(.rest) {
+      margin-top: var(--space-1);
+      font-size: var(--text-xs);
+    }
+
+    /* The network page is one tap away in the navigation. */
+    .tiles .card-link {
+      display: none;
+    }
+
+    .more > summary {
+      top: 0;
+      right: 0;
+    }
+  }
 </style>

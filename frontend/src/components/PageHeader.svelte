@@ -1,5 +1,7 @@
 <script lang="ts">
   import { getContext, onMount, type Snippet } from 'svelte';
+  import { t } from '../lib/i18n';
+  import { isPhone } from '../lib/phone.svelte';
   import { takeRouteFocus } from '../lib/routeFocus';
   import { SHELL_HEADER, type ShellHeader } from '../lib/shellHeader';
 
@@ -28,6 +30,9 @@
 <!-- The header strip of the main column: the title, the connection indicator, the user menu,
      and directly below it the update notice. Nothing here is sticky. -->
 <div class="page-header">
+  {#if isPhone() && shell?.back}
+    <a class="back" href={shell.back} aria-label={t.navBack}><span aria-hidden="true">‹</span></a>
+  {/if}
   <div class="titles">
     <h1 bind:this={heading}>{title}</h1>
     {#if subtitle}<p class="subtitle">{subtitle}</p>{/if}
@@ -84,11 +89,55 @@
     margin-inline-start: auto;
   }
 
-  /* Phone: the title first, the indicator and the user menu on the next line. */
+  /* Phone (D-C174): one slim bar that stays at the top: back, title, state, user. */
   @media (max-width: 39.999rem) {
+    .page-header {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 16; /* its menu is a sheet over the tab bar */
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: var(--space-2);
+      min-height: 3.25rem;
+      margin: 0 calc(-1 * var(--space-3)) var(--space-2);
+      padding: var(--space-1) var(--space-3);
+      background: var(--color-page);
+    }
+
+    .back {
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: var(--target-touch);
+      height: var(--target-touch);
+      margin-inline-start: calc(-1 * var(--space-2));
+      font-size: 1.75rem;
+      line-height: 1;
+      text-decoration: none;
+    }
+
+    .titles {
+      flex: 1;
+    }
+
+    h1 {
+      min-height: 0;
+    }
+
+    /* The facts of the subtitle stand in the cards below; the bar stays one line. */
+    .subtitle {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
     .end {
-      width: 100%;
-      justify-content: space-between;
+      flex: none;
+      flex-wrap: nowrap;
+      align-items: center;
     }
   }
 </style>

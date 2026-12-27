@@ -12,6 +12,8 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   skipLink: 'Skip to content',
   navLabel: 'Main navigation',
   navDashboard: 'Dashboard',
+  navMore: 'More',
+  navBack: 'Back',
   navHardware: 'Hardware',
   langLabel: 'Language',
   langGerman: 'Deutsch',

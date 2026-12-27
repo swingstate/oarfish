@@ -2,8 +2,26 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit=cover lets the page read the safe-area insets of a notched
+         display (env(safe-area-inset-*), used in the shell and the dialogs). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Oarfish</title>
+    <!-- Installable as a web app (PWA): the manifest, the icons and the theme
+         colour. Everything is served from this origin; nothing external is
+         loaded (D-C71). The manifest is a .json file because the embedded file
+         server of the service answers .json with application/json, which every
+         browser accepts for a manifest; no backend change is needed. -->
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Oarfish" />
+    <!-- The colour of the status bar area follows the system theme; a kept
+         choice overrides it (lib/theme.svelte.ts sets the content of these tags
+         to the page colour of the chosen theme and restores them on "auto"). -->
+    <meta name="theme-color" content="#f4f7fa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0c0e" media="(prefers-color-scheme: dark)" />
     <script src="/theme.js"></script>
   </head>
   <body>

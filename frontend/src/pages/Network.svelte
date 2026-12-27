@@ -466,4 +466,17 @@
       border-color: Highlight;
     }
   }
+
+  /* Phone: the tabs are touch targets of at least 44 CSS px (tokens.css). */
+  @media (max-width: 39.999rem) {
+    a {
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--target-touch);
+    }
+
+    .tabs button {
+      min-height: var(--target-touch);
+    }
+  }
 </style>

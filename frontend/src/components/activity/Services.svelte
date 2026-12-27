@@ -801,4 +801,95 @@
       border-color: Highlight;
     }
   }
+
+
+  /* Phone: touch targets of at least 44 CSS px, and 1rem text in the filter
+     field so that iOS does not zoom the page on focus (tokens.css). */
+  @media (max-width: 39.999rem) {
+    .filters > input {
+      min-height: var(--target-touch);
+      font-size: 1rem;
+    }
+
+    .choice {
+      min-height: var(--target-touch);
+    }
+
+    /* The radio covers the whole label including its 1 px border, so that the
+       target is the full 44 CSS px and not 2 px less. */
+    .choice input {
+      inset: -1px;
+    }
+  }
+
+  /* Phone (D-C174). */
+  @media (max-width: 39.999rem) {
+    .filters > input {
+      flex: 1 1 100%;
+    }
+
+    .states {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(max-content, 1fr);
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    .choice {
+      justify-content: center;
+      padding: 0 var(--space-2);
+      white-space: nowrap;
+    }
+
+    .totals {
+      margin-inline-start: 0;
+      font-size: var(--text-xs);
+    }
+
+    /* A service is two lines: name and state, then what it is and its memory. */
+    .row {
+      grid-template-columns: minmax(0, 1fr) auto auto 2.75rem;
+      grid-template-areas: 'who who state action' 'who who mem action';
+      column-gap: var(--space-2);
+      padding: var(--space-2) 0;
+    }
+
+    .row .who {
+      grid-area: who;
+      display: grid;
+      gap: 0;
+      padding: 0;
+    }
+
+    .row .state {
+      grid-area: state;
+      justify-self: end;
+    }
+
+    .row .mem {
+      grid-area: mem;
+      justify-self: end;
+      font-size: var(--text-xs);
+      color: var(--color-text-secondary);
+    }
+
+    .row .action {
+      grid-area: action;
+    }
+
+    .row .mode,
+    .row .cpu,
+    .row .mem .bar {
+      display: none;
+    }
+
+    .row .marks {
+      display: none;
+    }
+
+    .row > :global(:nth-child(n + 7)) {
+      grid-row: auto;
+    }
+  }
 </style>

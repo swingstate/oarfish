@@ -104,4 +104,11 @@
       background: Highlight;
     }
   }
+
+  /* Phone: the whole row is the target, at least 44 CSS px (tokens.css). */
+  @media (max-width: 39.999rem) {
+    .switch {
+      min-height: var(--target-touch);
+    }
+  }
 </style>

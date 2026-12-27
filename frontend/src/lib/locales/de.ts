@@ -24,6 +24,8 @@ export const deUi = {
   skipLink: 'Zum Inhalt springen',
   navLabel: 'Hauptnavigation',
   navDashboard: 'Dashboard',
+  navMore: 'Mehr',
+  navBack: 'Zurück',
   navHardware: 'Hardware',
   langLabel: 'Sprache',
   langGerman: 'Deutsch',
