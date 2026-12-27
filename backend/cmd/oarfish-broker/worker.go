@@ -150,6 +150,9 @@ var workerTable = []workerClass{
 	// backup reads what only root can read and encrypts it for the service
 	// (ADR 0022 B-4). The data passes on the socket only.
 	{name: classBackup, runtimeMax: "120", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, stream: backupSocket, memoryMax: "192M"},
+	// journal reads log lines and masks them (ADR 0027). No network and no
+	// capability; the lines pass on the socket only.
+	{name: classJournal, runtimeMax: "20", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, exec: journalProgram, stream: journalSocket, memoryMax: "128M"},
 	// os installs the updates of the operating system.
 	{name: classOS, runtimeMax: "7200", host: true},
 }
@@ -997,6 +1000,8 @@ type workerRequest struct {
 	Account *accountWork `json:"account,omitempty"`
 	// Group: os.apply.
 	Group string `json:"group,omitempty"`
+	// Journal: journal.read (ADR 0027).
+	Journal *journalWork `json:"journal,omitempty"`
 }
 
 func (b *broker) requestsDir() string { return filepath.Join(b.o.stateDir, requestsDirName) }

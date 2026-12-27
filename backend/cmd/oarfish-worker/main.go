@@ -40,8 +40,8 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 31
-	workerVersion    = "worker-31"
+	catalogueVersion = 32
+	workerVersion    = "worker-32"
 
 	stateDir   = "/var/lib/oarfish-broker"
 	requestsIn = "requests"
@@ -77,14 +77,14 @@ const (
 
 // members are the names a request file may carry.
 var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "image", "deploy",
-	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account", "group"}
+	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account", "group", "journal"}
 
 var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy, classContainersSizes, classContainersOwn,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys, classBackup, classAppsList, classOS}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys, classBackup, classJournal, classAppsList, classOS}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
-var operations = map[string]string{opBackupCreate: classBackup, "worker.probe": "hostread", "host.probe": "hostread",
+var operations = map[string]string{opBackupCreate: classBackup, opJournalRead: classJournal, "worker.probe": "hostread", "host.probe": "hostread",
 	"tailscale.status": "tailscale", "tailscale.use": "tailscale", "tailscale.login_start": "tailscale",
 	"tailscale.up": "tailscale", "tailscale.down": "tailscale", "tailscale.logout": "tailscale",
 	"tailscale.adopt": "tailscale", "tailscale.shields_down": "tailscale", "tailscale.shields_up": "tailscale", "tailscale.purge": "packages",
@@ -158,6 +158,21 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 			return exitNoResult
 		}
 		ownRequest(pkg, req.Op, both, now())
+		return exitOK
+	}
+	// The class journal answers on its stream only (ADR 0027).
+	if req.Op == opJournalRead {
+		out, err := streamOut()
+		if err != nil {
+			return exitNoResult
+		}
+		defer out.Close()
+		both, ok := out.(io.ReadWriter)
+		if !ok {
+			return exitNoResult
+		}
+		debug.SetMemoryLimit(journalMemLimit)
+		journalRead(*req.Journal, both, runJournalctl, now())
 		return exitOK
 	}
 	// The class backup answers on its stream only, as the writes of Files do.
@@ -339,7 +354,8 @@ type request struct {
 	Managed       *bool  `json:"managed,omitempty"`
 	Plan          string `json:"plan,omitempty"`
 	// Group: os.apply, which also has Plan.
-	Group string `json:"group,omitempty"`
+	Group   string       `json:"group,omitempty"`
+	Journal *journalWork `json:"journal"`
 	// Engine: the engine operations; the one engine of the MVP.
 	Engine string `json:"engine,omitempty"`
 	// Container: the id of a lifecycle step.
@@ -489,6 +505,8 @@ func readRequest(path, cid string) (request, time.Time, error) {
 	case (r.Change != nil) != isFilesWrite(r.Op):
 		return request{}, time.Time{}, errNoRequest
 	case (r.Storage != nil) != (strings.HasPrefix(r.Op, "storage.") && r.Op != opStorageDrives && r.Op != opStorageHealth):
+		return request{}, time.Time{}, errNoRequest
+	case (r.Journal != nil) != (r.Op == opJournalRead), r.Journal != nil && !r.Journal.valid():
 		return request{}, time.Time{}, errNoRequest
 	case (r.Name != "") != named:
 		return request{}, time.Time{}, errNoRequest
