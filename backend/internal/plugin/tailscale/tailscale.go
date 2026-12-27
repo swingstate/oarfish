@@ -279,14 +279,31 @@ func live(s status) []sdk.Element {
 	if len(rows) > 0 {
 		out = append(out, sdk.KeyValue(rows...))
 	}
-	if len(s.Health) > 0 {
-		notes := make([]sdk.Element, 0, len(s.Health))
-		for _, h := range s.Health {
-			notes = append(notes, sdk.TextData(h))
-		}
+	if notes := healthNotes(s); len(notes) > 0 {
 		out = append(out, sdk.Group("plg.tailscale.health.title", notes...))
 	}
 	return out
+}
+
+// The notes of Tailscale that have a German sentence of their own, by their
+// exact words. Any other note is shown as Tailscale wrote it.
+var healthTexts = map[string]string{
+	"Some peers are advertising routes but --accept-routes is false": "plg.tailscale.health.routes",
+}
+
+// healthNotes leaves out the note that only repeats the state "Gestoppt".
+func healthNotes(s status) []sdk.Element {
+	notes := make([]sdk.Element, 0, len(s.Health))
+	for _, h := range s.Health {
+		switch key, known := healthTexts[h]; {
+		case h == "Tailscale is stopped." && stateOf(s) == "stopped":
+		case known:
+			notes = append(notes, sdk.Text(key))
+		default:
+			notes = append(notes, sdk.TextData(h))
+		}
+	}
+	return notes
 }
 
 // card is the dashboard card: state, first address and version. No name of

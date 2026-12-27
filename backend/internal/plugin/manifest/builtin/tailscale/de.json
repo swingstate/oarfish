@@ -44,6 +44,7 @@
   "plg.tailscale.error.not_installed": "Das Programm tailscale wurde nicht gefunden.",
   "plg.tailscale.error.busy": "Der Zustand wird gerade gelesen. Laden Sie die Seite gleich neu.",
   "plg.tailscale.health.title": "Hinweise von Tailscale",
+  "plg.tailscale.health.routes": "Andere Hardware im Tailnet bietet Netzwege an. Diese Hardware nutzt sie nicht.",
   "plg.tailscale.offline.text": "Der Dienst läuft, aber das Tailnet erreicht diese Hardware nicht. Prüfen Sie die Internetverbindung. Wurde die Hardware in der Verwaltung des Tailnets gelöscht, melden Sie sie ab und neu an.",
   "plg.tailscale.approval.text": "Die Hardware wartet auf die Freigabe in der Verwaltung Ihres Netzes bei Tailscale."
 }

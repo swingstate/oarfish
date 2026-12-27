@@ -7,15 +7,17 @@
   interface Props {
     title: string;
     text?: string;
+    /** The result of the last action of this line, in place of the sentence. */
+    status?: string | null;
     children: Snippet;
   }
-  let { title, text, children }: Props = $props();
+  let { title, text, status = null, children }: Props = $props();
 </script>
 
 <div class="action-row">
   <div class="what">
     <p class="title">{title}</p>
-    {#if text}<p class="text">{text}</p>{/if}
+    {#if status}<p class="text" role="status">{status}</p>{:else if text}<p class="text">{text}</p>{/if}
   </div>
   <div class="control">{@render children()}</div>
 </div>
