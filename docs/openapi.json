@@ -716,6 +716,62 @@
         "summary": "Show what a backup file holds"
       }
     },
+    "/api/v1/backup/notice": {
+      "post": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Dismiss the notice about unsaved settings"
+      }
+    },
+    "/api/v1/backup/previous": {
+      "post": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Use the copy taken before a restore"
+      }
+    },
     "/api/v1/backup/restore": {
       "post": {
         "parameters": [
@@ -742,6 +798,52 @@
           }
         ],
         "summary": "Restore from a backup file"
+      }
+    },
+    "/api/v1/backup/saved": {
+      "post": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Note that the backup file was saved"
+      }
+    },
+    "/api/v1/backup/state": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Whether the settings are saved, and the copy before a restore"
       }
     },
     "/api/v1/boards/check": {

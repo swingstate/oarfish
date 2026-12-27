@@ -107,9 +107,13 @@ var openAPISummaries = map[string]string{
 	"POST /api/v1/storage/action":   "Mount, format or change drives",
 	"GET /api/v1/storage/operation": "Progress of a drive operation",
 
-	"POST /api/v1/backup":         "Make a backup file",
-	"POST /api/v1/backup/inspect": "Show what a backup file holds",
-	"POST /api/v1/backup/restore": "Restore from a backup file",
+	"GET /api/v1/backup/state":     "Whether the settings are saved, and the copy before a restore",
+	"POST /api/v1/backup/notice":   "Dismiss the notice about unsaved settings",
+	"POST /api/v1/backup/saved":    "Note that the backup file was saved",
+	"POST /api/v1/backup/previous": "Use the copy taken before a restore",
+	"POST /api/v1/backup":          "Make a backup file",
+	"POST /api/v1/backup/inspect":  "Show what a backup file holds",
+	"POST /api/v1/backup/restore":  "Restore from a backup file",
 
 	"GET /api/v1/shares":                  "Network shares",
 	"POST /api/v1/shares/action":          "Add, remove, mount or unmount a share",

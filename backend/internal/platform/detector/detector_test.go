@@ -105,7 +105,8 @@ func TestSameHardwareUnderUbuntu(t *testing.T) {
 	}
 }
 
-// HW0: the Raspberry Pi 5 has a board profile and is Compatible, not Verified.
+// HW0, D-C168: the Raspberry Pi 5 with Ubuntu 26.04 is Compatible without a
+// limitation, not Verified.
 // The board exists in several memory sizes, so the profile names none.
 func TestPi5WithUbuntuIsCompatible(t *testing.T) {
 	r := detect(t, platformtest.Fixture(t, "pi5-ubuntu"), linuxARM64)
@@ -113,7 +114,7 @@ func TestPi5WithUbuntuIsCompatible(t *testing.T) {
 		t.Errorf("soc = %q, profile = %+v", r.SoCFamily, r.Profile)
 	}
 	s := r.Support
-	if s.Tier != TierCompatible || s.Reason != ReasonProfileNotVerified || !slices.Equal(s.Limitations, []string{LimitOSNotQualified}) {
+	if s.Tier != TierCompatible || s.Reason != ReasonProfileNotVerified || len(s.Limitations) != 0 {
 		t.Errorf("support = %+v", s)
 	}
 	if r.OS.VersionID != "26.04" || r.InstalledMemoryBytes != 0 {

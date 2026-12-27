@@ -60,7 +60,7 @@ frontend/src/
   pages/Update.svelte      Update: versions, check, apply, progress and result (G6.8)
   pages/Activity.svelte    Aktivität: its tabs and restart and shutdown; the tabs are in components/activity/ (D-C164)
   pages/ActivityPower.svelte the card "Neustart und Herunterfahren" and its confirmation dialog (G7.5)
-  pages/PowerStatus.svelte the status view after an accepted restart or shutdown; asks /healthz only (G7.5)
+  pages/PowerStatus.svelte the status view after an accepted restart or shutdown; asks /healthz only and opens the sign-in (G7.5, A11)
   pages/Network.svelte     Netzwerk: interfaces, addresses with prefix, Wi-Fi signal, routes and name servers (N1)
   pages/Storage.svelte     Speicher: file systems, boot medium, marks, other mounts; read-only (ST1)
   lib/live.svelte.ts       the live snapshot of a page other than the Dashboard (the Dashboard's data path, N1, ST1)
@@ -268,7 +268,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `FormField` | Label, optional help, input and the field's own error, tied together with `for`, `aria-describedby` and `aria-invalid`. | `id`, `label`, `value` (bindable), `type` (`text`, `password`), `autocomplete`, `help`, `error`, `disabled`, `input` (bindable element) | Always `autocapitalize="off"` and `spellcheck="false"`. An error adds a 2 px critical border and the error text below the field, never colour alone. |
 | `FormMessage` | The message area of a form. | `tone`, `testid` | `role="alert"` for `critical` (announced at once), `role="status"` otherwise. A new error is a new node, so the same sentence is announced again. |
 | `StepLine` | The five steps of the first start above the card's title (ONB1). | `label`, `steps` (names), `current` (index) | An ordered list; the current step has `aria-current="step"`, weight and a thicker bar, so it is not shown by colour alone. Not interactive. |
-| `DeviceName` | The device name, its change and the 3 minutes in which the change waits (ONB2), on the first start and in the card "Zugriff". | `view` (the settings answer with `hostname`), `onview`, `onreload` | The dialog is `Dialog`; a wrong name is an error of its field and takes the focus. After the change the focus goes to the heading of the waiting part, after "Namen behalten" to the button "Ändern". The seconds are not announced. |
+| `DeviceName` | The device name, its change and the 3 minutes in which the change waits (ONB2), on the first start and in the card "Hostname & lokaler Zugriff". | `view` (the settings answer with `hostname`), `onview`, `onreload` | The dialog is `Dialog`; a wrong name is an error of its field and takes the focus. After the change the focus goes to the heading of the waiting part, after "Namen behalten" to the button "Ändern". The seconds are not announced. |
 | `PageHeader` | The header strip of a page: the one `h1`, an optional small aside (the connection indicator), the user menu, and below it the update notice. | `title`, `aside`, `holdFocus` | Not sticky. After a page change the focus goes to the `h1`, which gets `tabindex="-1"` only then. Below 40rem the title is on its own line. |
 | `Card` | A labelled section with a heading (`<id>-heading`), an icon and a body. | `id`, `title`, `icon`, `stale`, `wide`, `sub`, `aside`, `tile` (a tile: smaller heading), `plain` (the heading is only for a screen reader, until the card is stale) | `stale`: the body is dimmed to `--opacity-stale` (contrast is tested at that opacity, including the tinted alerts) and the header shows the Veraltet badge. Every card of Dashboard, the alerts card included, uses it. |
 | `Badge` | A short status word. | `tone` (`neutral`, `success`, `information`, `warning`, `critical`), `icon` | The text is the meaning; the icon and colour only support it. |
@@ -503,28 +503,28 @@ Every scenario of the development scenario mode renders in jsdom ("activity scen
 
 - **The buttons.** A named section "Neustart und Herunterfahren" (its `h2` is for a screen reader) with two native buttons at the right, "Neu starten" and "Herunterfahren". It reads `GET /api/v1/power` once when the page opens, for `broker_available`. When that is false, one line says "Der Privilege Broker ist nicht erreichbar. Neustart und Herunterfahren sind nicht möglich." and both buttons are disabled; the click handler refuses as well. The card is there also when the service list cannot be read or systemd is missing.
 - **The confirmation is a modal dialog**, since VR1a the shared `ConfirmDialog` (the Update page and the services panel are inline on purpose). The rule: a native `dialog` opened with `showModal()`, so the browser keeps the focus inside it and makes the rest of the page inert; the focus goes to its title (`h2`, `tabindex="-1"`, the dialog's name by `aria-labelledby`) on opening; Escape and "Abbrechen" close it while no request runs (the `cancel` event of the browser is routed the same way); the focus goes back to the button that opened it. Where a browser has no `showModal`, the `open` attribute is set instead (no focus trap then).
-- **What the dialog says.** The title of ADR 0011 B6 for the action and four facts (VR1a): Ziel (`pwrTarget`), Auswirkung (the body of B6), Berechtigung (`pwrPermission`) and Danach (the tunnel sentence `pwrTunnel`; on a page opened from the local network the reconnect sentence `pwrReconnect`). Then "Wartende Aktionen" with the list read from `GET /api/v1/power` when the dialog opens ("Die wartenden Aktionen werden gelesen …", then the items, or "Keine wartenden Aktionen", or "Die wartenden Aktionen konnten nicht gelesen werden."), and the buttons "Abbrechen" and the confirm button named like the action ("Neu starten", "Herunterfahren"). The shutdown body names the power supply for every board until a hardware profile says otherwise (ADR 0011 B6, assumption A-07).
+- **What the dialog says** (ADR 0011 amendment A11). The title names the hardware by its host name and address: "<name> (<address>) neu starten?" or "… herunterfahren?". The address is the IPv4 address the page was opened with; opened over loopback or by a name, the one of the interface with the default route (`powerHost` in `lib/power.ts`, from `GET /api/v1/metrics`, read when the dialog opens). Without an answer the name is "Hardware". Below, without a table of labels, the facts of specification 7.1 as short sentences: the effect (`pwrRebootBody`, `pwrPoweroffBody`), what comes after (`pwrRebootAfter`, `pwrPoweroffAfter`; over loopback followed by `pwrTunnel`) and "Nur im Admin-Modus." (`ConfirmDialog` with `plain`). The list of waiting actions is shown only when something waits, or when it could not be read; nothing is said while it loads. The buttons are "Abbrechen" and the confirm button named like the action. The shutdown body names the power supply for every board until a hardware profile says otherwise (ADR 0011 B6, assumption A-07).
 - **Waiting actions.** One sentence per item of the closed set of the service: a prepared update that is discarded, an update that runs, a service action that runs, the number of other Oarfish sessions that end, the number of open live views (Dashboard streams) that lose their connection; one and many have their own sentences. A kind this version does not know reads "Eine weitere Aktion wartet." Login sessions of the device are not counted (D-C87 item 11).
 - **The proof.** Since TR1b-1 the dialog has no password field. The confirm button is the one click; it needs the administration mode, and when that is not open the password dialog of the mode opens on top once and the request goes on when it is open ([Administration mode](#administration-mode-tr1b-1)). The confirm button is disabled while the request runs; then "Abbrechen" is disabled too and the button says "Wird gesendet …".
 - **Errors.** The dialog stays open. One sentence per code in the dialog, as an alert; the focus goes to the title. `rate_limited` uses the sentence of the account and update pages; `update_running`, `already_requested`, `busy`, `unavailable`, `job_failed`, `timeout`, `internal`, `bad_request`, `admin_required` and `too_early` (no reboot or shutdown in the first three minutes after the start, ADR 0014 S8) have their own (`lib/powerErrors.ts`); a CSRF or Origin refusal and an unreadable request use the update page's sentences; anything else gets "Das hat nicht funktioniert. Versuchen Sie es erneut." The server's English message is never shown. `unavailable` also disables the card's buttons. A 401 takes the existing session-loss path.
-- **After accepted: the status view.** The status view replaces the app shell (no navigation, no user menu, no page), so nothing else polls, navigates or sends a request. It has one `h1` ("Neustart angefordert" or "Herunterfahren angefordert") that takes the focus, one polite live region with the current sentence, and the tunnel sentence; on a page opened from the local network the sentences are `pwrReconnect` and `pwrReconnectBack` instead; in the state "wieder erreichbar" of a restart the tunnel sentence is "Wenn Sie über einen SSH-Tunnel verbunden waren, bauen Sie ihn jetzt neu auf. Dann melden Sie sich an." instead (G7-FIX1), in every other state and in the shutdown view it stays as in the dialog. It asks `GET /healthz` (public, no session) every 5 s, each try given up after 4 s. Restart: "Das Gerät startet neu …" until an answer comes after a failed one; then "Das Gerät ist wieder erreichbar. Melden Sie sich an." with the link "Zur Anmeldung" (a new load of the start page), and the polling stops; after 5 minutes without an answer "Das Gerät antwortet noch nicht. Prüfen Sie die Stromversorgung und das Netzwerk.", and it keeps asking. Shutdown: "Das Gerät fährt herunter …", and at the first failed answer "Das Gerät antwortet nicht mehr. Nach dem Herunterfahren ist das erwartet.", and the polling stops. The texts say what is expected, not what happened. The polling also stops when the link is followed and in the component's cleanup.
+- **After accepted: the status view** (ADR 0011 amendment A11). The status view replaces the app shell (no navigation, no user menu, no page), so nothing else polls, navigates or sends a request. It has one `h1` ("<name> (<address>) startet neu" or "… fährt herunter") that takes the focus, one polite live region with the current sentence and, over loopback, the tunnel sentence. It asks `GET /healthz` (public, no session) every 3 s, each try given up after 4 s. Restart: it counts down 120 seconds (not announced by the live region); the first answer after a failed one opens the sign-in by itself (a new load of the start page), with the link "Zur Anmeldung" beside it; after 120 seconds without that it says that the hardware does not answer yet, stops asking and offers "Erneut versuchen". An answer after the 120 seconds counts even without a failed one, for a tab that slept through the restart. Shutdown: at the first failed answer the expected sentence, and the polling stops. The texts say what is expected, not what happened. The polling also stops in the component's cleanup. The page reconnects under the address it was opened with: an address that changes at the restart is not found.
 
 | State | What the user sees | Test (`pages/ActivityPower.test.ts`) |
 |---|---|---|
 | Buttons | `h2`, two buttons; one read of `GET /api/v1/power`. | "one named section with its h2 …", "on the Activity page: above the services …" |
 | Broker not reachable | The notice; both buttons disabled; nothing opens or is sent. | "broker unavailable: …" |
-| Dialog, restart and shutdown | Title, the four facts, confirm button named like the action; focus on the title. | "reboot: a native modal dialog …", "shutdown: its own title …" |
+| Dialog, restart and shutdown | Host name and address in the title, two sentences and the admin line; focus on the title. | "reboot: a native modal dialog …", "shutdown: its own title …" |
 | No password field | The dialog has no input; the mode is the proof. | "no password field …" |
-| Waiting list | Loading, then the items or "Keine wartenden Aktionen", or the read error. | "the waiting list is read when the dialog opens …", "… names every kind in words …", "… could not be read …" |
+| Waiting list | Only the items, or the read error. | "the waiting list is read when the dialog opens …", "… names every kind in words …", "… could not be read …" |
 | Confirm button | Enabled; disabled while the request runs. | "the confirm button is enabled …" |
 | Closing | Abbrechen, Escape and the browser's cancel close it and return the focus; not while a request runs. | "Abbrechen and Escape close it …", "Escape does nothing while the request runs" |
 | Sent | One request with the action only; the dialog closed; accepted reported. | "sends the action alone …" |
 | Refused | One sentence per code in the dialog; the dialog stays open. | "every refusal is one sentence …", "unavailable from the route …", "a 401 takes …" |
 | No secret kept | No password or grant is requested, stored or shown; one POST with the action. | "nothing of a password or a grant …" |
-| Status view, restart | The texts over time, the link, the end of the polling. | "restart: one h1 …", "restart: after 5 minutes …" |
+| Status view, restart | The countdown, the sign-in by itself, the stop after 120 s and the retry. | "restart: named heading …", "restart: after 120 s …", "restart never seen as gone …" |
 | Status view, shutdown | "fährt herunter", then the expected sentence; the polling stops. | "shutdown: …" |
 | Only `/healthz` | After accepted, the shell is gone and every request is `GET /healthz`. | "the status view replaces the shell …" |
-| Page left | The polling stops (cleanup, link). | "the component cleanup stops the polling …" |
+| Page left | The polling stops (cleanup). | "the component cleanup stops the polling" |
 | English | The same dialog and view in English. | "English: the same dialog …", "English: the same view …" |
 
 Every power scenario of the development scenario mode renders in jsdom without a request leaving the mock ("power scenario mode"; the scenarios are in [`DEVELOPMENT.md`](DEVELOPMENT.md#reboot-and-shutdown-scenarios-gate-g7-step-g75)).
@@ -744,14 +744,14 @@ Every step that changes something needs the administration mode. A refusal shows
 
 `pages/Settings.svelte` on `#/settings`, the last entry of the menu, for a signed-in user. Two areas, as a labelled list of links under the heading (not a second `nav` landmark): "Allgemein" (`#/settings`, everything below) and "Update" (`#/settings/update`, the update controls of [Update page](#update-page-step-g68), D-C135). The area is the address, so the update notice in the header strip and on the Dashboard links straight to it; the area is not a route of its own, and Einstellungen stays the current menu entry in both. It reads `GET /api/v1/settings` and `GET /api/v1/about` once on opening and uses the settings routes of [ADR 0012 A5](adr/0012-lan-access-https.md#amendment-a5-tr1c-3-as-implemented). No privileged operation, no change to the helper or the broker.
 
-- **Layout (VR1b).** Two columns of cards: "Zugriff", "Darstellung" (mode, language), "Zugriff über Tailnet" where it exists, "Über Oarfish"; then the plugin sections. Label left, value or control right.
+- **Layout (VR1b).** Two columns of cards: "Hostname & lokaler Zugriff", "Darstellung" (mode, language), "Zugriff über Tailnet" where it exists, "Über Oarfish"; then the plugin sections. Label left, value or control right.
 - **LAN access.** State, the addresses with an open listener as `https://<address>:8484`, and both fingerprints (certificate, public key) in upper case with colons, closed at first and open while a new certificate waits. Switching on or off and "Neues Zertifikat" run through `withAdmin` (see [Administration mode](#administration-mode-tr1b-1)). In a session from the local network "Zugriff ausschalten" is not offered; one sentence says that it needs the device itself or an SSH tunnel.
 - **Waiting change.** The seconds left after which the change is taken back (counted down in the page, not announced every second), and "Änderung bestätigen". A waiting LAN off has no button in a session from the local network. When the time is over the page reads the state once. No other change is offered while one waits.
 - **New certificate.** A confirmation first, which says that the browser will warn again. From the local network the request ends its own connection, so its answer can be lost; the page then says to reload and confirm within 3 minutes. While the change waits, the new fingerprints are shown with the sentence to compare them. A comparison made over the very connection that is being checked does not prove its origin.
 - **Rolled-back change.** Kind and time, with "Hinweis schließen".
 - **Refusals.** One sentence each (`lib/settingsErrors.ts`): `path_required`, `change_pending`, `nothing_pending`, `already_in_state`, `lan_off`, `admin_required`, `apply_failed`, `io_error`, `settings_unavailable`, `tailnet_on`, `tailnet_unavailable` (G9.4), `hostname_invalid`, `hostname_unavailable`, `hostname_failed`, `rate_limited`, `update_running`, `busy` (ONB2), no answer, unknown. After a refusal the state is read again.
 - **Access through the tailnet (G9.4, [ADR 0012 A6](adr/0012-lan-access-https.md#amendment-a6-reachability-through-the-tailnet-g94)).** A card "Zugriff über Tailnet", only when the settings answer has the member `tailnet` (a service before G9.4 has none). Off by default. While it cannot be switched on the card says why in one sentence (LAN access off, the system parts of Oarfish before the next component set, the extension Tailscale not active, a Tailscale that Oarfish did not set up, not connected) and offers no button. "Zugriff über Tailnet einschalten" first shows the confirmation of A6 T-6 (SSH and other services become reachable from the tailnet, the access rules of the tailnet limit that, the certificate warning comes once more, a firewall of the device can block it, confirm within 3 minutes); the change then waits in this card like any other. On, the card lists the tailnet addresses as `https://<address>:8484`. Off is sent at once without a confirmation and is not offered in a session that came over the tailnet. A refusal is shown in this card; `tailnet_on` (LAN off while it is on) in the LAN card.
-- **Device name (ONB2, [ADR 0012 A7](adr/0012-lan-access-https.md#amendment-a7-a-new-device-name-onb2)).** A row of the card "Zugriff" below the fingerprints, the same part as on the first start (`DeviceName`). "Ändern" opens one dialog: the new name with its rule (`lib/hostname.ts`, tested with the shared vector; what is typed is sent in lower case), then only what is true here: the new address where a responder for `.local` runs, the addresses that stay, the new browser warning (also when the old name comes back), the name in the tailnet, and the 3 minutes. While the change waits, the part counts the seconds down with "Namen behalten"; no other change is offered. When the time is over, the button goes away and the part says that the old name comes back and offers "Seite neu laden": the certificate changes with the name, so the open page may not reach the service until the browser has accepted it again. A page opened under the old name is refused by the service from then on, so it shows links to the addresses that work in place of the button. Where the name cannot be changed (system service does not answer, system parts before the next component set, no `hostnamectl`), it is shown with one sentence. A refusal is shown in the dialog. The rollback notice has its own sentence, also when the old name could not be brought back.
+- **Device name (ONB2, [ADR 0012 A7](adr/0012-lan-access-https.md#amendment-a7-a-new-device-name-onb2)).** A row of the card "Hostname & lokaler Zugriff" below the fingerprints, the same part as on the first start (`DeviceName`). "Ändern" opens one dialog: the new name with its rule (`lib/hostname.ts`, tested with the shared vector; what is typed is sent in lower case), then only what is true here: the new address where a responder for `.local` runs, the addresses that stay, the new browser warning (also when the old name comes back), the name in the tailnet, and the 3 minutes. While the change waits, the part counts the seconds down with "Namen behalten"; no other change is offered. When the time is over, the button goes away and the part says that the old name comes back and offers "Seite neu laden": the certificate changes with the name, so the open page may not reach the service until the browser has accepted it again. A page opened under the old name is refused by the service from then on, so it shows links to the addresses that work in place of the button. Where the name cannot be changed (system service does not answer, system parts before the next component set, no `hostnamectl`), it is shown with one sentence. A refusal is shown in the dialog. The rollback notice has its own sentence, also when the old name could not be brought back.
 - **Appearance.** The card "Darstellung" with `ThemeChoice` (VR1a, see [Theme choice](#theme-choice-vr1a)); the choice stays in the browser.
 - **Language.** The `LanguageSwitch` in the card "Darstellung"; the choice stays in the browser (D-C77).
 - **Update notice.** One `Switch` in the card "Darstellung", stored on the device (default on, D-C119), no administration mode. While it is on, the app asks the notice route once when it opens; the service asks GitHub at most once in 24 hours (ADR 0010 A11.1). The area Update shows the time of the last check.
@@ -767,7 +767,9 @@ Every step that changes something needs the administration mode. A refusal shows
 
 ### Own certificate (ADR 0012 A9)
 
-The component `OwnCertificateCard` (card `own-ca`) stands on the settings page while LAN access is on. One switch in the administration mode. While on: the download `/ca.crt`, a QR code with the address of the certificate for a phone, short steps for iPhone, Mac, Windows and Firefox, and the fingerprint of the authority. Switching off asks once. Tests: `components/OwnCertificateCard.test.ts`.
+The component `OwnCertificateCard` (card `own-ca`) stands on the settings page while LAN access is on. One switch in the administration mode. While on: every address the certificate is valid for, and one tab per system (Mac, iPhone, Windows, Linux, Android), preset from the browser. Mac, Windows and Linux offer a command to copy that carries the certificate (`lib/caCommands.ts`); the iPhone tab has a QR code with the plain HTTP address of `/ca.crt` and the steps; every system can download the file. Below, the fingerprint of the authority. Switching off asks once. While the authority is on, the access card shows neither the fingerprints of the certificate nor "new certificate". Tests: `components/OwnCertificateCard.test.ts`.
+
+The settings page has two columns of its own, so that a tall card leaves no gap beside it, and both end on one line (the last card of the shorter column grows): access, tailnet access, appearance, administration time and trash on the left; certificate and about on the right. Below 70rem the columns become one, with the certificate after the two access cards.
 
 ## Areas of a page, and the page Apps
 
@@ -826,8 +828,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `unavailableValue` | Nicht verfügbar | Not available |
 | `technicalDetails` | Technische Einzelheiten | Technical details |
 | `sumNetwork` | Netzwerk | Network |
-| `pwrTarget` | Diese Hardware mit Oarfish und allen Diensten | This hardware with Oarfish and all services |
-| `pwrPermission` | Der Administrationsmodus muss offen sein. | The administration mode must be open. |
+| `pwrPermission` | Nur im Admin-Modus. | Only in administration mode. |
 | `confirmTarget` | Ziel | Target |
 | `confirmEffect` | Auswirkung | Effect |
 | `confirmPermission` | Berechtigung | Permission |
@@ -992,6 +993,23 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `restoreSignIn` | Melden Sie sich neu an, mit Name und Passwort aus der Sicherung. | Sign in again, with the name and password from the backup. |
 | `restoreSignInButton` | Zur Anmeldung | To the sign-in |
 | `backupNoApps` | Dateien auf Laufwerken und Freigaben sind nie in der Sicherung. App-Daten noch nicht. | Files on drives and shares are never in the backup. App data not yet. |
+| `backupWhere` | Wohin? | Where to? |
+| `backupWhereDownload` | Herunterladen | Download |
+| `backupWherePlace` | Laufwerk oder Netzwerkordner | Drive or network folder |
+| `backupPlace` | Ordner wählen | Choose a folder |
+| `backupPlaceNoFile` | Keine Sicherungsdatei in diesem Ordner. | No backup file in this folder. |
+| `backupNoPlace` | Wählen Sie zuerst einen Ordner. | Choose a folder first. |
+| `backupStore` | Sicherung speichern | Save the backup |
+| `backupStored` | Gespeichert in {place} als {name}. | Saved in {place} as {name}. |
+| `backupNotSaved` | Einstellungen noch nicht gesichert | Settings not saved yet |
+| `backupNoticeSwitch` | Hinweis „noch nicht gesichert“ | Notice “not saved yet” |
+| `restoreFromPlace` | Von Laufwerk oder Netzwerk | From a drive or network |
+| `restorePreviousAt` | Stand vor der letzten Wiederherstellung vom {date}, mit demselben Passwort. | State before the last restore, from {date}, with the same password. |
+| `restorePreviousLoad` | Laden | Load |
+| `restorePreviousName` | Stand vor der Wiederherstellung | State before the restore |
+| `backupErr.no_safety_copy` | Der jetzige Stand konnte nicht vorher gesichert werden. Nichts wurde geändert. | The current state could not be saved first. Nothing was changed. |
+| `backupErr.no_such_backup` | Diese Sicherung gibt es nicht mehr. | This backup is not there any more. |
+| `backupErr.backup_not_kept` | Das konnte nicht gespeichert werden. | That could not be stored. |
 | `backupErr.not_a_backup` | Das ist keine Sicherung von Oarfish. | This is not a backup of Oarfish. |
 | `backupErr.wrong_backup_password` | Das Passwort passt nicht, oder die Datei ist beschädigt. | The password is wrong, or the file is damaged. |
 | `backupErr.backup_newer` | Die Sicherung ist aus einer neueren Version. Aktualisieren Sie zuerst Oarfish. | The backup is from a newer release. Update Oarfish first. |
@@ -2302,18 +2320,13 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pwrHeading` | Neustart und Herunterfahren | Restart and shutdown |
 | `pwrReboot` | Neu starten | Restart |
 | `pwrPoweroff` | Herunterfahren | Shut down |
-| `pwrRebootTitle` | Hardware neu starten? | Restart the hardware? |
-| `pwrRebootBody` | Oarfish und alle Dienste werden beendet. Alle Sitzungen enden; Sie melden sich danach neu an. | Oarfish and all services stop. All sessions end; you sign in again afterwards. |
-| `pwrPoweroffTitle` | Hardware herunterfahren? | Shut down the hardware? |
-| `pwrPoweroffBody` | Die Hardware schaltet sich aus und startet nicht von selbst wieder. Um sie wieder einzuschalten, trennen Sie die Stromversorgung und schließen Sie sie wieder an. Bis dahin ist die Hardware nicht erreichbar. | The hardware switches off and does not start again by itself. To switch it on again, disconnect the power supply and connect it again. Until then it cannot be reached. |
-| `pwrTunnel` | Wenn Sie über einen SSH-Tunnel verbunden sind, wird er getrennt. Bauen Sie ihn danach neu auf. | If you are connected through an SSH tunnel, it is closed. Open it again afterwards. |
-| `pwrTunnelBack` | Wenn Sie über einen SSH-Tunnel verbunden waren, bauen Sie ihn jetzt neu auf. Dann melden Sie sich an. | If you were connected through an SSH tunnel, set it up again now. Then sign in. |
-| `pwrReconnect` | Die Verbindung zu Oarfish wird getrennt. Laden Sie die Seite danach neu. | The connection to Oarfish is closed. Reload the page afterwards. |
-| `pwrReconnectBack` | Die Verbindung war getrennt. Laden Sie die Seite jetzt neu. Dann melden Sie sich an. | The connection was closed. Reload the page now. Then sign in. |
+| `pwrRebootTitle` | {host} neu starten? | Restart {host}? |
+| `pwrRebootBody` | Die Dienste werden gestoppt und starten wieder, sobald {host} neu gestartet ist. | The services stop and start again as soon as {host} has restarted. |
+| `pwrPoweroffTitle` | {host} herunterfahren? | Shut down {host}? |
+| `pwrPoweroffBody` | {host} schaltet sich aus und startet nicht von selbst wieder. Zum Einschalten trennen Sie kurz den Strom. | {host} switches off and does not start again by itself. To switch it on, disconnect the power for a moment. |
+| `pwrTunnel` | Wenn Sie über einen SSH-Tunnel verbunden sind, bauen Sie ihn danach neu auf. | If you are connected through an SSH tunnel, set it up again afterwards. |
 | `pwrWaitingHeading` | Wartende Aktionen | Waiting actions |
-| `pwrWaitingLoading` | Die wartenden Aktionen werden gelesen … | Reading the waiting actions … |
 | `pwrWaitingError` | Die wartenden Aktionen konnten nicht gelesen werden. | The waiting actions could not be read. |
-| `pwrWaitingNone` | Keine wartenden Aktionen | No waiting actions |
 | `pwrWait.update_staged` | Ein vorbereitetes Update wird verworfen. | A prepared update will be discarded. |
 | `pwrWait.update_running` | Gerade läuft ein Oarfish-Update. | An Oarfish update is running. |
 | `pwrWait.service_action_running` | Eine Dienstaktion läuft noch. | A service action is still running. |
@@ -2362,12 +2375,18 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pwrErr.bad_request` | Die Aktion ist fehlgeschlagen. Laden Sie die Seite neu und versuchen Sie es erneut. | The action failed. Reload the page and try again. |
 | `pwrStatusReboot` | Neustart angefordert | Restart requested |
 | `pwrStatusPoweroff` | Herunterfahren angefordert | Shutdown requested |
-| `pwrDuringReboot` | Die Hardware startet neu … | The hardware is restarting … |
-| `pwrAfterReboot` | Die Hardware ist wieder erreichbar. Melden Sie sich an. | The hardware can be reached again. Sign in. |
+| `pwrAfterReboot` | {host} ist wieder erreichbar. Die Anmeldung wird geöffnet … | {host} can be reached again. Opening the sign-in … |
 | `pwrSignIn` | Zur Anmeldung | Go to the sign-in |
-| `pwrRebootLate` | Die Hardware antwortet noch nicht. Prüfen Sie die Stromversorgung und das Netzwerk. | The hardware does not answer yet. Check the power supply and the network. |
-| `pwrDuringPoweroff` | Die Hardware fährt herunter … | The hardware is shutting down … |
-| `pwrAfterPoweroff` | Die Hardware antwortet nicht mehr. Nach dem Herunterfahren ist das erwartet. | The hardware no longer answers. After a shutdown this is expected. |
+| `pwrRebootLate` | {host} antwortet noch nicht. Prüfen Sie Strom und Netzwerk. | {host} does not answer yet. Check the power supply and the network. |
+| `pwrDuringPoweroff` | {host} fährt herunter … | {host} is shutting down … |
+| `pwrAfterPoweroff` | {host} antwortet nicht mehr. Nach dem Herunterfahren ist das erwartet. | {host} no longer answers. After a shutdown this is expected. |
+| `pwrPoweroffAfter` | Bis dahin ist {host} nicht erreichbar. | Until then {host} cannot be reached. |
+| `pwrRebootAfter` | Diese Seite verbindet sich von selbst wieder und öffnet die Anmeldung. | This page reconnects by itself and opens the sign-in. |
+| `pwrHostUnknown` | Hardware | Hardware |
+| `pwrRebootHeading` | {host} startet neu | {host} is restarting |
+| `pwrOffHeading` | {host} fährt herunter | {host} is shutting down |
+| `pwrSecondsLeft` | Noch {seconds} Sekunden. | {seconds} seconds left. |
+| `pwrRetry` | Erneut versuchen | Try again |
 
 **Settings page and update notice (SET1).**
 
@@ -2383,7 +2402,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `setReadFailed` | Der neue Stand konnte nicht gelesen werden. Laden Sie die Seite neu. | The new state could not be read. Reload the page. |
 | `setOn` | Ein | On |
 | `setOff` | Aus | Off |
-| `setLanHeading` | Zugriff | Access |
+| `setLanHeading` | Hostname & lokaler Zugriff | Hostname & local access |
 | `setLanState` | Im Heimnetz | Home network |
 | `setNoAddress` | Zurzeit keine Adresse. Prüfen Sie die Netzwerkverbindung. | No address at the moment. Check the network connection. |
 | `setFingerprints` | Fingerabdrücke (SHA-256) | Fingerprints (SHA-256) |
@@ -2392,7 +2411,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `setLanOffHint` | Erreichbar nur auf der Hardware selbst oder über einen SSH-Tunnel. | Reachable only on the hardware itself or through an SSH tunnel. |
 | `setLanSwitchOn` | Zugriff einschalten | Switch access on |
 | `setLanSwitchOff` | Zugriff ausschalten | Switch access off |
-| `setLanOffPath` | Ausschalten geht nur auf der Hardware selbst oder über einen SSH-Tunnel. | Switching off works only on the hardware itself or through an SSH tunnel. |
+| `setLanOffPath` | Den Zugriff im Heimnetz können Sie nur direkt auf der Hardware oder über einen SSH-Tunnel ausschalten. | You can switch off access in the home network only directly on the hardware or through an SSH tunnel. |
 | `setCertNew` | Neues Zertifikat | New certificate |
 | `setCertWarning` | Schlüssel und Zertifikat werden neu erstellt. Der Browser warnt danach erneut. | The key and the certificate are made new. The browser will warn again. |
 | `setCertFromLan` | Ihre Verbindung endet dabei. Laden Sie die Seite innerhalb von 3 Minuten neu, prüfen Sie, was der Browser anzeigt, und bestätigen Sie die Änderung. | Your connection ends with it. Reload the page within 3 minutes, check the warning and confirm the change. |
@@ -2970,19 +2989,39 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 |---|---|---|
 | `caHeading` | Eigenes Zertifikat | Own certificate |
 | `caOffHint` | Damit warnt der Browser nicht mehr. | Stops the warning of the browser. |
-| `caOnHint` | Installieren Sie das Zertifikat einmal auf jedem Computer und Handy. | Install the certificate once on each computer and phone. |
+| `caOnHint` | Richten Sie das Zertifikat einmal auf jedem Computer und Handy ein. Danach warnt der Browser dort nicht mehr. | Set up the certificate once on each computer and phone. The browser there then stops warning. |
 | `caSwitchOn` | Einschalten | Switch on |
 | `caSwitchOff` | Ausschalten | Switch off |
 | `caOffWarning` | Danach warnt der Browser wieder. Löschen Sie das Zertifikat auch auf Ihren Computern und Handys. | The browser will warn again. Also delete the certificate on your computers and phones. |
 | `caDownload` | Zertifikat herunterladen | Download certificate |
-| `caScan` | Fürs Handy scannen. Den Sicherheitshinweis beim ersten Öffnen einmal bestätigen. | Scan with your phone. Accept the warning once when it opens. |
+| `caValidFor` | Gilt für: | Valid for: |
+| `caSystemLabel` | System | System |
+| `caCopy` | Befehl kopieren | Copy command |
+| `caByHand` | Oder von Hand | Or by hand |
+| `caMac1` | Öffnen Sie das Programm „Terminal“, fügen Sie den Befehl ein und drücken Sie die Eingabetaste. | Open the program “Terminal”, paste the command and press Return. |
+| `caMac2` | Bestätigen Sie mit Ihrem Mac-Passwort. | Confirm with your Mac password. |
+| `caRestartMac` | Beenden Sie den Browser mit ⌘Q und öffnen Sie ihn neu. | Quit the browser with ⌘Q and open it again. |
+| `caMacHand1` | Laden Sie das Zertifikat herunter und öffnen Sie die Datei mit einem Doppelklick. | Download the certificate and open the file with a double click. |
+| `caMacHand2` | Wählen Sie den Schlüsselbund „Anmeldung“, nicht „iCloud“. | Choose the keychain “login”, not “iCloud”. |
+| `caMacHand3` | Öffnen Sie in der Schlüsselbundverwaltung „Oarfish CA …“, klappen Sie „Vertrauen“ auf und wählen Sie „Immer vertrauen“. | In Keychain Access open “Oarfish CA …”, expand “Trust” and choose “Always Trust”. |
+| `caMacHand4` | Schließen Sie das Fenster und geben Sie Ihr Mac-Passwort ein. | Close the window and enter your Mac password. |
+| `caIosScan` | Scannen Sie den Code mit der iPhone-Kamera und tippen Sie in Safari auf „Zulassen“. | Scan the code with the iPhone camera and tap “Allow” in Safari. |
+| `caIosAirdrop` | Falls das nicht klappt: Laden Sie am Mac das Zertifikat herunter und senden Sie die Datei per AirDrop ans iPhone. | If that does not work: download the certificate on the Mac and send the file to the iPhone with AirDrop. |
+| `caIos1` | Öffnen Sie die Einstellungen, tippen Sie oben auf „Profil geladen“ und dann auf „Installieren“. Falls der Eintrag fehlt: Allgemein → VPN & Geräteverwaltung. | Open Settings, tap “Profile Downloaded” at the top and then “Install”. If the entry is missing: General → VPN & Device Management. |
+| `caIos2` | Öffnen Sie Allgemein → Info → ganz unten „Zertifikatsvertrauenseinstellungen“. | Open General → About → at the bottom “Certificate Trust Settings”. |
+| `caIos3` | Schalten Sie den Schalter bei „Oarfish CA …“ ein. | Turn on the switch next to “Oarfish CA …”. |
+| `caWin1` | Öffnen Sie „PowerShell“, fügen Sie den Befehl ein und drücken Sie die Eingabetaste. | Open “PowerShell”, paste the command and press Enter. |
+| `caWin2` | Bestätigen Sie die Rückfrage von Windows mit „Ja“. | Confirm the question of Windows with “Yes”. |
+| `caWin3` | Schließen Sie den Browser und öffnen Sie ihn neu. | Close the browser and open it again. |
+| `caWinHand` | Öffnen Sie die Datei, wählen Sie „Zertifikat installieren“ und als Speicher „Vertrauenswürdige Stammzertifizierungsstellen“. | Open the file, choose “Install Certificate” and as store “Trusted Root Certification Authorities”. |
+| `caLinux1` | Für Debian und Ubuntu. Fügen Sie den Befehl im Terminal ein: | For Debian and Ubuntu. Paste the command into a terminal: |
+| `caLinux2` | Chrome und Chromium brauchen zusätzlich diesen Befehl (Paket libnss3-tools): | Chrome and Chromium also need this command (package libnss3-tools): |
+| `caLinuxFirefox` | Firefox: Einstellungen → Zertifikate anzeigen → Zertifizierungsstellen → Importieren. | Firefox: Settings → View Certificates → Authorities → Import. |
+| `caAndroid1` | Laden Sie das Zertifikat auf dem Handy herunter. | Download the certificate on the phone. |
+| `caAndroid2` | Suchen Sie in den Einstellungen nach „CA-Zertifikat“ und installieren Sie die Datei. | Search the settings for “CA certificate” and install the file. |
+| `caAndroidNote` | Die Menünamen unterscheiden sich je nach Handy. | The menu names differ from phone to phone. |
 | `caQrLabel` | QR-Code zum Zertifikat | QR code for the certificate |
 | `caFingerprint` | Fingerabdruck (SHA-256) | Fingerprint (SHA-256) |
-| `caSteps` | So wird es installiert | How to install it |
-| `caStepsIos` | In Safari laden. Einstellungen → „Profil geladen“ → Installieren. Dann Einstellungen → Allgemein → Info → Zertifikatsvertrauenseinstellungen → einschalten. | Load it in Safari. Settings → “Profile Downloaded” → Install. Then Settings → General → About → Certificate Trust Settings → switch it on. |
-| `caStepsMac` | Datei öffnen. In der Schlüsselbundverwaltung das Zertifikat „Oarfish CA“ öffnen → Vertrauen → „Immer vertrauen“. | Open the file. In Keychain Access open the certificate “Oarfish CA” → Trust → “Always Trust”. |
-| `caStepsWindows` | Datei öffnen → Zertifikat installieren → „Vertrauenswürdige Stammzertifizierungsstellen“. | Open the file → Install Certificate → “Trusted Root Certification Authorities”. |
-| `caStepsFirefox` | Einstellungen → Zertifikate → Zertifikate anzeigen → Zertifizierungsstellen → Importieren. | Settings → Certificates → View Certificates → Authorities → Import. |
 
 ## Text rules
 

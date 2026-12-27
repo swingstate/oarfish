@@ -43,10 +43,10 @@ Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspbe
 
 Open items for `v0.1.0-alpha.35`:
 
-- Backup: the notice "settings not saved yet", a drive or a network share as target, the copy before a restore.
+- Backup: the notice "settings not saved yet", a drive or a network share as target and the copy before a restore are built (ADR 0022 A4), not tried on hardware.
 - The first-start assistant and Files walked through on both reference devices.
 - The open checks on Ubuntu and of the rollback of an update.
-- The open items of the specification are built, not released and not checked on hardware: the OpenAPI description ([`openapi.json`](openapi.json), without the fields of the bodies), the place of the configuration (D-C167), the write-load hint (ORB-STO-004), the name of the wireless network and the clock hint of the second factor (ADR 0024 T11).
+- The open items of the specification are built, not released and not checked on hardware: the OpenAPI description ([`openapi.json`](openapi.json), without the fields of the bodies), the place of the configuration (D-C169), the write-load hint (ORB-STO-004), the name of the wireless network and the clock hint of the second factor (ADR 0024 T11).
 - Apps and containers: what is still open of AP2 to AP5 and G10.
 
 ## Next, in this order (D-C101 item 5, D-C103, D-C104, D-C120, D-C122)
@@ -106,7 +106,7 @@ Items the specification asks for that no step covers yet. Each keeps the proposa
 | Item | Note |
 |---|---|
 | (task) H2 | 24-hour history of CPU, memory and temperature, behind the MVP (D-C101 item 6); the specification change is made (4.1, 12.3; D-C103). |
-| G12 | Full Ubuntu Server LTS ARM64 qualification, behind the MVP (D-C101 item 6, specification 14.2); the MVP keeps the preparation (specification 16 item 10). |
+| G12 | Full Ubuntu Server LTS ARM64 qualification, behind the MVP (D-C101 item 6, specification 14.2). Pulled forward: Ubuntu 26.04 is qualified in `v0.1.0-alpha.35` (D-C168, [`UBUNTU_QUALIFICATION.md`](UBUNTU_QUALIFICATION.md)); the rollback of an update is open there. |
 | (task) T1 | Throttling and undervoltage warnings (ORB-DASH-004). S1: undervoltage is readable from the `rpi_volt` hwmon alarm file; a frequency cap is not available as a flag. |
 | Web terminal | An optional expert plugin with its own design and decision; no administration task needs it (D-C101 item 1). After the MVP (D-C162); [ADR 0025](adr/0025-web-terminal.md) stays a proposal. |
 | Installing Docker | Oarfish installs Docker itself; the MVP reads, starts and stops an existing engine (D-C140, D-C162). |

@@ -7,8 +7,8 @@ import "io/fs"
 // (Pflichtenheft 3.3): basic functions, no full support statement.
 type debianFamily struct{}
 
-func (debianFamily) Name() string   { return "debian_family" }
-func (debianFamily) Status() string { return StatusGeneric }
+func (debianFamily) Name() string          { return "debian_family" }
+func (debianFamily) Status(Release) string { return StatusGeneric }
 func (debianFamily) Matches(rel Release, _ fs.FS) bool {
 	return hasID(rel, "debian")
 }

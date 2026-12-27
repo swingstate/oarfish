@@ -2,7 +2,7 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.32
+- Dokumentversion: 0.4.34
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
 - Stand: 27. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
@@ -595,6 +595,8 @@ Nach dem MVP (D-C143): Die Anforderungen dieses Abschnitts gelten unverändert, 
 | ORB-SEC-010 | Oarfish darf nicht automatisch einen öffentlichen Managementport öffnen. | MUSS | Öffentliche Bindung erfordert explizite Konfiguration und Warnung. Der Installer schaltet den LAN-Zugriff über HTTPS standardmäßig ein; eine Installer-Option belässt Oarfish auf Loopback (D-C105). Das Aus- und Einschalten in der GUI erfolgt nach Anmeldung mit Bestätigung innerhalb weniger Minuten, sonst Rücknahme (D-C101 Punkt 4); die Einzelheiten folgen aus D-D10. |
 | ORB-SEC-011 | Bei einer Bindung an eine Adresse außerhalb von Loopback bedient Oarfish ausschließlich HTTPS. Der Fingerabdruck des Zertifikats ist in der Installer-Ausgabe und in den Einstellungen sichtbar. | MUSS | Ein Start mit nicht-lokaler Adresse ohne TLS schlägt fehl; der Fingerabdruck ist an beiden Stellen sichtbar. Wann eine Bindung außerhalb von Loopback besteht, regelt ORB-SEC-010. |
 | ORB-SEC-012 | Eine Root-Aktion erfordert eine angemeldete Sitzung und den Administrationsmodus: Nach einmaliger Eingabe des Passworts sind Root-Aktionen für eine einstellbare Dauer ohne erneute Abfrage möglich (5 bis 60 Minuten oder bis zum Abmelden, Standard 15 Minuten; D-C155); Änderungen an Netzwerk- oder Zertifikatseinstellungen brauchen zusätzlich die Bestätigung innerhalb weniger Minuten (D-C105). Eine Abfrage ohne Argumente, die nur einen Zustand meldet, ist keine Root-Aktion und braucht nur die Sitzung (D-C108, ADR 0014). Das Lesen in Files (Listen, Ansehen und Herunterladen innerhalb der festen Wurzeln, 6.13) braucht ebenfalls nur die Sitzung (D-C136). Ebenso das Lesen der Journal-Ansicht (ORB-LOG-001) mit festen Filtern und maskierter Ausgabe (ORB-LOG-002; D-C166, ADR 0027). Kein generischer privilegierter Shell-Executor; ein Assistenz-Plugin erhält nie Root-Rechte. | MUSS | Sicherheitstests weisen Aktionen ohne Sitzung, ohne Administrationsmodus bzw. ohne Bestätigung ab. |
+| ORB-SEC-011 | Bei einer Bindung an eine Adresse außerhalb von Loopback bedient Oarfish ausschließlich HTTPS. Der Fingerabdruck des Zertifikats ist in der Installer-Ausgabe und in den Einstellungen sichtbar. Reines HTTP auf dem HTTPS-Port wird auf HTTPS weitergeleitet; ausgeliefert wird darüber nur das öffentliche Zertifikat der eigenen Zertifizierungsstelle, solange sie eingeschaltet ist (D-C167). | MUSS | Ein Start mit nicht-lokaler Adresse ohne TLS schlägt fehl; der Fingerabdruck ist an beiden Stellen sichtbar. Wann eine Bindung außerhalb von Loopback besteht, regelt ORB-SEC-010. |
+| ORB-SEC-012 | Eine Root-Aktion erfordert eine angemeldete Sitzung und den Administrationsmodus: Nach einmaliger Eingabe des Passworts sind Root-Aktionen für eine einstellbare Dauer ohne erneute Abfrage möglich (5 bis 60 Minuten oder bis zum Abmelden, Standard 15 Minuten; D-C155); Änderungen an Netzwerk- oder Zertifikatseinstellungen brauchen zusätzlich die Bestätigung innerhalb weniger Minuten (D-C105). Eine Abfrage ohne Argumente, die nur einen Zustand meldet, ist keine Root-Aktion und braucht nur die Sitzung (D-C108, ADR 0014). Das Lesen in Files (Listen, Ansehen und Herunterladen innerhalb der festen Wurzeln, 6.13) braucht ebenfalls nur die Sitzung (D-C136). Kein generischer privilegierter Shell-Executor; ein Assistenz-Plugin erhält nie Root-Rechte. | MUSS | Sicherheitstests weisen Aktionen ohne Sitzung, ohne Administrationsmodus bzw. ohne Bestätigung ab. |
 
 ### 6.12 GitHub Actions, Releases, Installation und Self-Update
 
@@ -750,7 +752,7 @@ Eine Funktion gilt erst dann als fertig, wenn:
 | `/opt/oarfish/components/active`, `/opt/oarfish/components/known-good` | Atomare Symlinks auf je einen Komponentensatz: `active` für Binärdatei sowie Socket- und Dienst-Unit des Helpers, `known-good` für die Recover-Unit und deren Binärdatei. Beide sind unabhängig von `current` (ADR 0010, U15). |
 | `/etc/oarfish/secrets/` | Restriktiv geschützte Secrets, die der Betreiber bereitstellt; der Dienst liest sie nur. |
 | `/var/lib/oarfish/` | Pluginzustand, Profile und kleine persistente Daten, auch alle vom Dienst geschriebenen Geheimnisse und Zustände (Administratorkonto, Setup-Token, Auditdatei), weil der Dienst unter `/etc` nicht schreiben kann (`ProtectSystem=strict`), sowie Einstellungen, Verlaufsschnappschuss und TLS-Zertifikat samt Schlüssel (Rechte 0600). Der Verlaufsschnappschuss ist beschlossen, aber noch nicht umgesetzt. |
-| `/var/lib/oarfish/settings.json` | Validierte Hauptkonfiguration (D-C167). Schema 3: `lan`, `pending`, `notice` und `update_notice` (ADR 0012 N8, D-C118, D-C119). Eigentümer ist der Dienstbenutzer, Rechte 0600; der Dienst schreibt sie atomar, der Installer schreibt sie ebenfalls als Dienstbenutzer. |
+| `/var/lib/oarfish/settings.json` | Validierte Hauptkonfiguration (D-C169). Schema 3: `lan`, `pending`, `notice` und `update_notice` (ADR 0012 N8, D-C118, D-C119). Eigentümer ist der Dienstbenutzer, Rechte 0600; der Dienst schreibt sie atomar, der Installer schreibt sie ebenfalls als Dienstbenutzer. |
 | `/var/lib/oarfish/tls/` | Selbst erzeugtes Zertifikat und Schlüssel des Dienstes (Ordner 0700, Dateien 0600, ADR 0012 N3). |
 | `/var/lib/oarfish-broker/` | Root-eigener Zustand des Privilege Broker (0700): Passwort-Verifier, Betriebsprotokoll, Auftrags- und Ergebnisordner der Worker (ADR 0014). |
 | `/run/oarfish-broker/` | Flüchtiger Zustand des Privilege Broker, darunter die Freigaben des Administrationsmodus (`grants/`, 0700). |
@@ -1198,7 +1200,7 @@ Der Implementierungsagent muss vor jeder Arbeit:
 | G10 | Containers Plugin | Engine Detection, Liste, Details, Logs und Lifecycle; danach App-Liste, App-Updates und eigene Container (ADR 0023, D-C147). | Mindestens eine reale Engine verifiziert. |
 | BK1 | Backup Plugin | Sicherung und Wiederherstellung der Oarfish-Einstellungen (6.14, D-C146); Entwurfsstopp BK0 davor; nach G10 und vor G13. | ORB-BAK-001 bis -009 nachgewiesen. |
 | G11 | Oarfish Assist | Provider-Setup, Read-only Tools, Redaction und UI. | Nach dem MVP (D-C143). Reale read-only Diagnose. |
-| G12 | Ubuntu Qualification | Ubuntu Server LTS ARM64 Adapter und physische oder gleichwertige Qualifikation. | Nach dem MVP (D-C101); im MVP nur Vorbereitung (16 Punkt 10). |
+| G12 | Ubuntu Qualification | Ubuntu Server LTS ARM64 Adapter und physische oder gleichwertige Qualifikation. | Nach dem MVP (D-C101); im MVP Vorbereitung (16 Punkt 10) und die Qualifizierung von Ubuntu 26.04 in `v0.1.0-alpha.35` (D-C168). |
 | G13 | Hardening und MVP | Security Review, UX, Performance, Dokumentation und Release. | Alle MVP-MUSS-Abnahmen bestanden. |
 | Post-MVP | Weitere SBCs | Armbian, Rockchip und weitere Boardfamilien. | Je Board dokumentierter Supportstatus. |
 
@@ -1374,4 +1376,6 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.29 | 26. Dezember 2026 | Releases bis zum MVP (D-C162): Abschnitt 4.3 (Docker-Installation und Web-Terminal nach dem MVP), 14.2 (Reihenfolge: G11 nach dem MVP, Zuordnung der Releases), 16 (Punkt 19 ohne AI, weil Assist nach D-C143 nicht zum MVP gehört); Kopfzeile: Dokumentversion und Stand. |
 | 0.4.30 | 27. Dezember 2026 | Entscheidung zum vertrauten Browser (D-C165): 6.11 (neu ORB-AUTH-007), 12.3 (AT-035); Kopfzeile: Dokumentversion. |
 | 0.4.31 | 27. Dezember 2026 | Journal- und Prozessansicht gehören zum MVP, nicht mehr Reserve (D-C164): 4.1, ORB-LOG-001, 7.2, 14.2 (G7). ORB-SEC-012: Das Lesen der Journal-Ansicht braucht nur die Sitzung (D-C166, ADR 0027). |
-| 0.4.32 | 27. Dezember 2026 | Ablage der Konfiguration (D-C167): In Abschnitt 8.2 entfällt `/etc/oarfish/config.json`; die validierte Hauptkonfiguration ist `/var/lib/oarfish/settings.json`, weil der Dienst unter `/etc` nicht schreiben kann; Kopfzeile. |
+| 0.4.32 | 27. Dezember 2026 | Weiterleitung von HTTP auf HTTPS (D-C167, ADR 0012 A11): ORB-SEC-011 (über HTTP nur die Weiterleitung und das öffentliche Zertifikat der eigenen Zertifizierungsstelle); Kopfzeile: Dokumentversion und Stand. |
+| 0.4.33 | 27. Dezember 2026 | Ubuntu 26.04 wird in `v0.1.0-alpha.35` qualifiziert (D-C168): 14.2 (G12); Kopfzeile: Dokumentversion. |
+| 0.4.34 | 27. Dezember 2026 | Ablage der Konfiguration (D-C169): In Abschnitt 8.2 entfällt `/etc/oarfish/config.json`; die validierte Hauptkonfiguration ist `/var/lib/oarfish/settings.json`, weil der Dienst unter `/etc` nicht schreiben kann; Kopfzeile. |

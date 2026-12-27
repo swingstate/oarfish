@@ -26,6 +26,7 @@ import {
 } from '../lib/services.fixtures';
 import type { ActionState, ServicesList } from '../lib/services';
 import { everyWaitingKind, powerState } from '../lib/power.fixtures';
+import { piMetrics } from '../lib/metrics.fixtures';
 import type { PowerState } from '../lib/power';
 
 /** A unique string: the production build is checked for it. */
@@ -251,6 +252,7 @@ function activityAnswer(method: string, path: string): Response | null {
       ],
     });
   }
+  if (path === '/api/v1/metrics') return json(piMetrics); // the names of the power dialog
   if (path === '/api/v1/changes') {
     const c = (minutes: number, action: string, target: string, result = 'success') => ({ time: new Date(Date.now() - minutes * 60000).toISOString(), user: 'admin', action, target, result, count: 1 });
     return json({

@@ -346,6 +346,18 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/network/wifi": {target: audit.TargetDevice, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: wifiHandler(cfg)},
 		}},
+		"/api/v1/backup/state": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, handle: bk.state},
+		}},
+		"/api/v1/backup/notice": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: bk.notice},
+		}},
+		"/api/v1/backup/saved": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: bk.saved},
+		}},
+		"/api/v1/backup/previous": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: bk.previous},
+		}},
 		"/api/v1/shares": {target: audit.TargetFiles, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: a.whileFilesOn(sha.get)},
 		}},
