@@ -135,6 +135,8 @@
   const kindText = (k: ChangeKind): string =>
     k === 'lan_on' ? t.setKindLanOn : k === 'lan_off' ? t.setKindLanOff : k === 'tailnet_on' ? t.setKindTailnetOn : k === 'hostname' ? t.setKindHostname : t.setKindCertificate;
 
+  const certificate = $derived(view !== null && view.lan === 'on' && !!view.own_ca);
+
   // Access through the tailnet (ADR 0012 A6): why it cannot be switched on.
   const tailnet = $derived(view?.tailnet ?? null);
   const tailnetBlocked = $derived(
@@ -170,6 +172,56 @@
       <p data-testid="confirm-path">{t.setConfirmElsewhere}</p>
     {/if}
   </div>
+{/snippet}
+
+{#snippet tailnetCard()}
+  {#if view && tailnet}
+    <Card id="tailnet" title={t.setTailnetHeading} icon="network" data-testid="tailnet-card">
+      <div class="setting">
+        <span class="key">{t.setTailnetState}</span>
+        {#if tailnet.state === 'on'}
+          <ul class="value" data-testid="tailnet-addresses">
+            {#each tailnet.addresses as address (address)}
+              <li class="num">{lanUrl(address)}</li>
+            {:else}
+              <li>{t.setTailnetNoAddress}</li>
+            {/each}
+          </ul>
+        {:else}
+          <span class="value"></span>
+        {/if}
+        <Badge tone={tailnet.state === 'on' ? 'success' : 'neutral'}>{tailnet.state === 'on' ? t.setOn : t.setOff}</Badge>
+      </div>
+      {#if pending?.kind === 'tailnet_on'}
+        {@render pendingBlock(pending)}
+      {:else if tailnet.state === 'on'}
+        {#if tailnet.off_available}
+          <div><button type="button" disabled={busy || pending !== null} onclick={() => void run(() => setTailnet(false), 'tailnet_on')}>{t.setTailnetSwitchOff}</button></div>
+        {:else}
+          <p class="hint" data-testid="tailnet-off-path">{t.setTailnetOffPath}</p>
+        {/if}
+      {:else if tailnetBlocked}
+        <p class="hint" data-testid="tailnet-reason">{tailnetBlocked}</p>
+      {:else if confirmTailnet}
+        <div class="block pending" data-testid="tailnet-confirm">
+          <p>{t.setTailnetHint}</p>
+          <p>{t.setTailnetWarning}</p>
+          <p>{t.setTailnetCert}</p>
+          <p>{t.setTailnetFirewall}</p>
+          <p>{t.setTailnetConfirmHint}</p>
+          <div class="actions">
+            <button type="button" class="primary" disabled={busy} onclick={() => void run(() => setTailnet(true), 'tailnet_on')}>{t.setTailnetSwitchOn}</button>
+            <button type="button" disabled={busy} onclick={() => (confirmTailnet = false)}>{t.setCancel}</button>
+          </div>
+        </div>
+      {:else}
+        <div><button type="button" disabled={busy || pending !== null} onclick={() => (confirmTailnet = true)}>{t.setTailnetSwitchOn}</button></div>
+      {/if}
+      {#if message && messageCard === 'tailnet'}
+        {#key message.seq}<FormMessage tone={message.tone} testid="tailnet-message"><p>{message.text}</p></FormMessage>{/key}
+      {/if}
+    </Card>
+  {/if}
 {/snippet}
 
 <div data-testid="network-settings" class="stack">
@@ -256,77 +308,44 @@
       {/if}
     </Card>
 
-    {#if view && tailnet}
-      <Card id="tailnet" title={t.setTailnetHeading} icon="network" data-testid="tailnet-card">
-        <div class="setting">
-          <span class="key">{t.setTailnetState}</span>
-          {#if tailnet.state === 'on'}
-            <ul class="value" data-testid="tailnet-addresses">
-              {#each tailnet.addresses as address (address)}
-                <li class="num">{lanUrl(address)}</li>
-              {:else}
-                <li>{t.setTailnetNoAddress}</li>
-              {/each}
-            </ul>
-          {:else}
-            <span class="value"></span>
-          {/if}
-          <Badge tone={tailnet.state === 'on' ? 'success' : 'neutral'}>{tailnet.state === 'on' ? t.setOn : t.setOff}</Badge>
-        </div>
-        {#if pending?.kind === 'tailnet_on'}
-          {@render pendingBlock(pending)}
-        {:else if tailnet.state === 'on'}
-          {#if tailnet.off_available}
-            <div><button type="button" disabled={busy || pending !== null} onclick={() => void run(() => setTailnet(false), 'tailnet_on')}>{t.setTailnetSwitchOff}</button></div>
-          {:else}
-            <p class="hint" data-testid="tailnet-off-path">{t.setTailnetOffPath}</p>
-          {/if}
-        {:else if tailnetBlocked}
-          <p class="hint" data-testid="tailnet-reason">{tailnetBlocked}</p>
-        {:else if confirmTailnet}
-          <div class="block pending" data-testid="tailnet-confirm">
-            <p>{t.setTailnetHint}</p>
-            <p>{t.setTailnetWarning}</p>
-            <p>{t.setTailnetCert}</p>
-            <p>{t.setTailnetFirewall}</p>
-            <p>{t.setTailnetConfirmHint}</p>
-            <div class="actions">
-              <button type="button" class="primary" disabled={busy} onclick={() => void run(() => setTailnet(true), 'tailnet_on')}>{t.setTailnetSwitchOn}</button>
-              <button type="button" disabled={busy} onclick={() => (confirmTailnet = false)}>{t.setCancel}</button>
-            </div>
-          </div>
-        {:else}
-          <div><button type="button" disabled={busy || pending !== null} onclick={() => (confirmTailnet = true)}>{t.setTailnetSwitchOn}</button></div>
-        {/if}
-        {#if message && messageCard === 'tailnet'}
-          {#key message.seq}<FormMessage tone={message.tone} testid="tailnet-message"><p>{message.text}</p></FormMessage>{/key}
-        {/if}
-      </Card>
-    {/if}
+      {#if certificate}{@render tailnetCard()}{/if}
     </div>
 
-    {#if view && view.lan === 'on' && view.own_ca}
-      <div class="column"><OwnCertificateCard {view} onview={adopt} /></div>
+    {#if certificate}
+      <div class="column"><OwnCertificateCard view={view!} onview={adopt} /></div>
+    {:else if tailnet}
+      <div class="column">{@render tailnetCard()}</div>
     {/if}
   </div>
 </div>
 
 <style>
+  /* Cards beside each other begin and end on one line: the columns are as
+     tall as each other and the last card of each one grows. */
   .settings-grid {
     display: grid;
     gap: var(--grid-gap);
     grid-template-columns: minmax(0, 1fr);
-    align-items: start;
   }
 
   .column {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: var(--grid-gap);
+    min-width: 0;
   }
 
   @media (min-width: 70rem) {
     .settings-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .column > :global(:last-child) {
+      flex: 1 0 auto;
+    }
+
+    .column:only-child {
+      grid-column: 1 / -1;
     }
   }
 
