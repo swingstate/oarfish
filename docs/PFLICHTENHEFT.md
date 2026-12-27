@@ -2,7 +2,7 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.35
+- Dokumentversion: 0.4.36
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
 - Stand: 27. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
@@ -355,13 +355,14 @@ Der Core muss ohne alle Plugins vollständig starten. Tailscale ist weder für I
 - Self-hosted GitHub Runner auf MacBook oder SBC.
 - Öffentliche Internet-Exponierung des Management-UIs als Default.
 - Ubuntu Core oder nicht-systemd-basierte Distributionen.
-- Ändern des Besitzers (`chown`), frei gewählte Verzeichnisse als Wurzeln in Files, Oarfish als Server von Freigaben, SFTP, WebDAV, FTP und Cloud-Speicher als Ziel (D-C144).
+- Ändern des Besitzers (`chown`), frei gewählte Verzeichnisse als Wurzeln in Files, Oarfish als Server von Freigaben (nach dem MVP, 4.4, D-C172), SFTP, WebDAV, FTP und Cloud-Speicher als Ziel (D-C144).
 - Access Point, Ändern oder Entfernen der aktiven WLAN-Verbindung, Suchen nach Funknetzen, Firewall-Regeln und eigene Routen (D-C171).
 - Cloud-Dienste als Sicherungsziel, zeitgesteuerte Sicherungen und Sicherung der Daten in Apps (6.14, D-C146).
 - Frei gewählte Partitionen, Ändern des Systemlaufwerks und andere RAID-Arten als RAID 1.
 
 ### 4.4 Ziel nach dem MVP
 
+- Eigene Freigaben auf der Seite Dateien (D-C172, ADR 0029): Stufe 1 ab `v0.2.0` bietet Ordner im Heimnetz über SMB an, mit einem Zugang für das Oarfish-Konto und eigenem Kennwort (ORB-FIL-012 bis ORB-FIL-016). Stufe 2 verwaltet die Benutzer des Systems und ihre Rechte je Freigabe; sie braucht vorher eine eigene Entscheidung.
 - Ubuntu Server LTS ARM64 als Verified-Plattform.
 - Armbian-Qualifikation und weitere Raspberry-Pi-Modelle.
 - Rockchip-, Allwinner- und Amlogic-Boardprofile.
@@ -647,6 +648,16 @@ Files ist ein Dateimanager mit zwei Fenstern auf festen Wurzeln (ADR 0017, D-C13
 | ORB-FIL-009 | Das Kennwort einer Freigabe liegt nur in einer Datei, die nur root lesen kann; es wird nie angezeigt, nie zurückgegeben und nie protokolliert. | MUSS | Eine Suche nach einem eindeutigen Test-Kennwort in Audit, Betriebsprotokoll, Ergebnisdateien, Journal und Seite findet es nicht (ADR 0020 N-6). |
 | ORB-FIL-010 | Eine nicht erreichbare Freigabe hält weder den Systemstart noch Files auf. | MUSS | Mit ausgeschaltetem Server startet das System ohne Verzögerung, die Freigabe erscheint als „nicht erreichbar“, und der Broker meldet eine Freigabe erreichbar, bevor ein Worker sie berührt (ADR 0020 N-5 und Ergebnisse des Spikes). |
 | ORB-FIL-011 | Files ist ein Plugin und standardmäßig ausgeschaltet. Ohne aktives Plugin gibt es keinen Menüeintrag, und Dienst und Broker lehnen jede Datei- und Freigabe-Operation ab, ohne einen Worker zu starten. Ausschalten trennt die Freigaben; ihre Liste, ihre Kennwörter und der Papierkorb bleiben. | MUSS | Tests weisen für jede Operation die Ablehnung bei fehlendem, ausgeschaltetem und nicht berechtigtem Plugin nach; eine Freigabe, die gerade benutzt wird, hält das Ausschalten nicht auf und wird genannt; Backup sichert und stellt Freigaben auch ohne Files wieder her. |
+
+**Eigene Freigaben (nach dem MVP, Stufe 1 ab `v0.2.0`, D-C172, ADR 0029):**
+
+| ID | Anforderung | Prio | Abnahmekriterium |
+|---|---|---|---|
+| ORB-FIL-012 | Im Administrationsmodus kann ein Ordner aus den Wurzeln von Files als SMB-Freigabe im Heimnetz angeboten, geändert und beendet werden. Vorgabe ist „Nur lesen“. | MUSS | Tests weisen nach: ohne Administrationsmodus wird jede Änderung abgelehnt; Beenden löscht keine Datei; Freigabe und Zugriff funktionieren von macOS und Windows auf beiden Referenzgeräten. |
+| ORB-FIL-013 | Der Zugang trägt den Namen des Oarfish-Kontos und ein eigenes Kennwort. Es gibt keinen Gastzugang. Das Kennwort wird nie angezeigt, zurückgegeben oder protokolliert. | MUSS | Gast, falsches Kennwort und Namen anderer Benutzer werden abgelehnt; das Passwort des Oarfish-Kontos wird als Freigabe-Kennwort abgelehnt; eine Suche nach einem eindeutigen Test-Kennwort in Audit, Protokollen, Ergebnisdateien und Seite findet es nicht. |
+| ORB-FIL-014 | Nicht freigegeben werden: ein ganzes Benutzerverzeichnis, Ordner von root, gesperrte Orte, eingebundene Freigaben anderer Rechner und Einstellungen von Apps. Versteckte Einträge und Verknüpfungen sind über eine Freigabe nicht erreichbar. | MUSS | Die Root-Seite prüft das beim Erstellen und vor jedem Start; Tests weisen jeden Fall nach. |
+| ORB-FIL-015 | Der Dateiserver läuft nur, solange es eine Freigabe gibt, und nimmt nur Verbindungen aus privaten Netzen physischer Schnittstellen an, nicht aus dem Tailnet. | MUSS | Ohne Freigabe ist kein Port offen; Verbindungen aus öffentlichen und Tailnet-Adressen werden abgelehnt; nur SMB 3.1.1 wird angeboten. |
+| ORB-FIL-016 | Eine vorhandene Samba-Einrichtung wird nie verändert. | MUSS | Läuft ein fremder Dateiserver, erstellt Oarfish keine Freigabe und nennt den Grund; Konfiguration, Kennwörter und Dienste sind danach unverändert. |
 
 ### 6.14 Backup und Wiederherstellung
 
@@ -1132,6 +1143,7 @@ Das geschlossene Vokabular steht in ADR 0015 P4 (D-C121); hinzu kommen unter and
 | AT-035 | Vertrauter Browser | Ohne Code nur mit Cookie und Passwort, Ablauf nach 30 Tagen, Entfernen und Passwortänderung wirken. |
 | AT-036 | Netzwerk-Einstellungen | Auf beiden Referenzkarten: jede Änderung einmal bestätigt, einmal ohne Bestätigung zurückgenommen, einmal durch Stromtrennen vor der Bestätigung zurückgesetzt; kein Passwort in Audit, Log oder Prozessliste. |
 | AT-037 | SSH-Zugang | Auf beiden Referenzkarten: aus und ein, auch nach Neustart; Passwortanmeldung aus und ein; Anmeldung mit Schlüssel bleibt möglich; ungültige Konfiguration wird nicht aktiv; Einschalten ohne installierten SSH-Server installiert ihn, ohne dass dabei eine nicht gewählte Passwortanmeldung offen ist. |
+| AT-038 | Eigene Freigaben (nach dem MVP) | Erstellen, Lesen, Schreiben und Beenden von macOS und Windows, verbotene Ordner, Gast und falsches Kennwort, Neustart, fremdes Samba bleibt unberührt (ORB-FIL-012 bis -016). |
 | AT-030 | Verlauf (nach dem MVP, D-C101) | Schreiblast und Leerlauf-CPU mit eingeschalteter Hintergrundmessung. |
 
 ### 12.4 Nachweisführung
@@ -1389,3 +1401,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.33 | 27. Dezember 2026 | Ubuntu 26.04 wird in `v0.1.0-alpha.35` qualifiziert (D-C168): 14.2 (G12); Kopfzeile: Dokumentversion. |
 | 0.4.34 | 27. Dezember 2026 | Ablage der Konfiguration (D-C169): In Abschnitt 8.2 entfällt `/etc/oarfish/config.json`; die validierte Hauptkonfiguration ist `/var/lib/oarfish/settings.json`, weil der Dienst unter `/etc` nicht schreiben kann; Kopfzeile. |
 | 0.4.35 | 27. Dezember 2026 | Netzwerk-Einstellungen mit Rückfall im MVP, ab `v0.1.0-beta.1` (D-C171, ADR 0028 als Vorschlag): 4.1, 4.3, ORB-NET-003 geändert, neu ORB-NET-006 bis ORB-NET-011, AT-036 und AT-037 (mit SSH-Zugang); Kopfzeile: Dokumentversion. |
+| 0.4.36 | 27. Dezember 2026 | Eigene Freigaben nach dem MVP, Stufe 1 ab `v0.2.0` (D-C172, ADR 0029 als Vorschlag): 4.3 und 4.4 geändert, neu ORB-FIL-012 bis ORB-FIL-016 und AT-038. |
