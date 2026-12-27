@@ -225,8 +225,8 @@ export function login(username: string, password: string, fetchFn: typeof fetch 
 }
 
 /** The second step of a sign-in while the second factor is on (ADR 0024). */
-export function loginCode(code: string, fetchFn: typeof fetch = fetch): Promise<ActionResult> {
-  return send('POST', '/api/v1/session/mfa', { code }, fetchFn);
+export function loginCode(code: string, trust = false, fetchFn: typeof fetch = fetch): Promise<ActionResult> {
+  return send('POST', '/api/v1/session/mfa', trust ? { code, trust } : { code }, fetchFn);
 }
 
 export function setup(setupToken: string, username: string, password: string, fetchFn: typeof fetch = fetch): Promise<ActionResult> {

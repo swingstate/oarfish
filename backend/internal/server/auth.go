@@ -191,7 +191,7 @@ func apiTarget(path string) audit.Target {
 		return audit.TargetSetup
 	case "/api/v1/account/password":
 		return audit.TargetPassword
-	case "/api/v1/account/mfa", "/api/v1/account/mfa/setup", "/api/v1/account/mfa/enable", "/api/v1/account/mfa/disable", "/api/v1/account/mfa/recovery", "/api/v1/account/user", "/api/v1/account/keys", "/api/v1/account", "/api/v1/account/profile", "/api/v1/account/sessions":
+	case "/api/v1/account/mfa", "/api/v1/account/mfa/setup", "/api/v1/account/mfa/enable", "/api/v1/account/mfa/disable", "/api/v1/account/mfa/recovery", "/api/v1/account/mfa/trusted", "/api/v1/account/user", "/api/v1/account/keys", "/api/v1/account", "/api/v1/account/profile", "/api/v1/account/sessions":
 		return audit.TargetAccount
 	case "/api/v1/admin":
 		return audit.TargetAdmin
@@ -274,6 +274,9 @@ func attemptOf(r *http.Request) auth.Attempt {
 	var att auth.Attempt
 	if c, err := r.Cookie(deviceCookieName(r)); err == nil {
 		att.Device = c.Value
+	}
+	if c, err := r.Cookie(trustCookieName(r)); err == nil {
+		att.Trust = c.Value
 	}
 	if lanOf(r) != nil {
 		att.Remote = netip.IPv4Unspecified() // a source that does not parse is one source

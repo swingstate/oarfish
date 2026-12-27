@@ -1794,6 +1794,12 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `errorPasswordMismatch` | Die beiden Passwörter sind nicht gleich. | The two passwords are not the same. |
 | `errorCurrentPassword` | Das aktuelle Passwort ist falsch. | The current password is wrong. |
 | `errorRequired` | Dieses Feld ist leer. | This field is empty. |
+| `mfaTrust` | Diesem Browser 30 Tage vertrauen | Trust this browser for 30 days |
+| `mfaTrusted` | Vertraut | Trusted |
+| `mfaTrustedUntil` | bis {date} | until {date} |
+| `mfaUntrust` | Entfernen | Remove |
+| `accAct.mfa_browser_trusted` | Browser als vertraut gemerkt | Browser trusted |
+| `accAct.mfa_browser_untrusted` | Vertrauten Browser entfernt | Trusted browser removed |
 | `mfaTitle` | Zwei-Faktor-Anmeldung | Two-factor sign-in |
 | `mfaOff` | Aus. Zum Anmelden genügt das Passwort. | Off. The password is enough to sign in. |
 | `mfaOn` | An · {count} Codes übrig | On. Recovery codes left: {count} |
