@@ -463,11 +463,23 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
+    .settings-grid {
+      align-items: stretch;
+    }
+
+    /* Both columns end on one line: the last card of the shorter one grows. */
     .column {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      align-content: start;
+      display: flex;
+      flex-direction: column;
       gap: var(--grid-gap);
+    }
+
+    .column > :global(:last-child) {
+      flex: 1 0 auto;
+    }
+
+    .cell {
+      display: grid;
     }
   }
 

@@ -768,7 +768,7 @@ Every step that changes something needs the administration mode. A refusal shows
 
 The component `OwnCertificateCard` (card `own-ca`) stands on the settings page while LAN access is on. One switch in the administration mode. While on: every address the certificate is valid for, and one tab per system (Mac, iPhone, Windows, Linux, Android), preset from the browser. Mac, Windows and Linux offer a command to copy that carries the certificate (`lib/caCommands.ts`); the iPhone tab has a QR code with the plain HTTP address of `/ca.crt` and the steps; every system can download the file. Below, the fingerprint of the authority. Switching off asks once. While the authority is on, the access card shows neither the fingerprints of the certificate nor "new certificate". Tests: `components/OwnCertificateCard.test.ts`.
 
-The settings page has two columns of its own, so that a tall card leaves no gap beside it: access, tailnet access, appearance, administration time and trash on the left; certificate and about on the right. Below 70rem the columns become one, with the certificate after the two access cards.
+The settings page has two columns of its own, so that a tall card leaves no gap beside it, and both end on one line (the last card of the shorter column grows): access, tailnet access, appearance, administration time and trash on the left; certificate and about on the right. Below 70rem the columns become one, with the certificate after the two access cards.
 
 ## Areas of a page, and the page Apps
 
