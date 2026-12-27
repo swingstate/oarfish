@@ -156,7 +156,9 @@
   // where the profile names a voltage monitor, since a silent alarm proves nothing.
   const decimal = (n: number) => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 }).format(n);
   const coolingItems = $derived.by((): KeyValueItem[] => {
-    if (!s) return [];
+    // With nothing but the processor's temperature, which the card above
+    // already names, there is no card of its own.
+    if (!s || (!(s.fans ?? []).length && s.temperatures.every((x) => x.cpu))) return [];
     const temps = s.temperatures.map((x) => ({ label: sensorName(x), value: f.formatCelsius(x.celsius), placeholder: t.unavailableValue, testid: 'sensor-' + x.id }));
     const fans = (s.fans ?? []).map((fan, i) => ({
       label: i === 0 ? t.fanLabel : `${t.fanLabel} ${i + 1}`,
@@ -467,6 +469,11 @@
   @media (min-width: 48rem) {
     .sensors {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    /* A card alone takes the whole row. */
+    .sensors > :global(:only-child) {
+      grid-column: 1 / -1;
     }
   }
 
