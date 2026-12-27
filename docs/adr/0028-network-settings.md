@@ -60,15 +60,17 @@ This is the setup of SSH, not the web terminal. The keys of the linked user exis
 | Operation | Arguments | Risk | Proof |
 |---|---|---|---|
 | `ssh.status` | none | L | the grant of the administration mode |
+| `ssh.install` | `password`: `on` or `off` | H | grant and the password again |
 | `ssh.enable` | none | H | grant and the password again |
 | `ssh.disable` | none | M | grant |
 | `ssh.password_set` | `on` or `off` | H | grant; `on` also the password again |
 
 - **On and off.** Raspberry Pi OS runs `ssh.service`. Ubuntu Server can start SSH through `ssh.socket`, so both units are handled; SSH1 checks this on both cards. The page Aktivität still offers no stop for these units.
+- **No server installed.** Switching on installs it: `ssh.install` installs the one fixed package `openssh-server` from the sources of the operating system, never a package or source named by the request. The package starts the server at once and allows passwords by default, so the file of the next item is written **before** the installation. Password sign-in is off unless the person switches it on in the same dialog; with no key of the linked user and passwords off, the dialog says that nobody can sign in yet and offers to add a key. Keys can be added before the server is there. Oarfish does not remove the package.
 - **Password sign-in.** Oarfish writes one file of its own with fixed content, `/etc/ssh/sshd_config.d/00-oarfish.conf` (`PasswordAuthentication` and `KbdInteractiveAuthentication`; both, or a password still works through PAM). `sshd` takes the first value it reads, so the file sorts before others such as the one of cloud-init. The worker tests the configuration (`sshd -t`), reloads, and reads the effective value (`sshd -T`); if the test fails or the value differs, the old file comes back. No other line of the system is edited.
 - **Risks.** Switching SSH or passwords on opens a door into the system: a user with `sudo` and a weak password is then root for anyone in the network who guesses it. The dialog says so. Switching off or passwords off can lock other people and scripts out of SSH, also users Oarfish does not know; the dialog says that too. Open sessions stay.
-- **Lock-out.** Oarfish itself does not depend on SSH, so the web interface stays the way back and no timer is needed. `off` for passwords is refused while the linked user has no key.
-- **Not offered:** installing an SSH server, the port, root sign-in, host keys, firewall rules.
+- **Lock-out.** Oarfish itself does not depend on SSH, so the web interface stays the way back and no timer is needed. `off` for passwords is refused while the linked user has no key, except at the installation, where no SSH access exists to lose.
+- **Not offered:** removing the SSH server, the port, root sign-in, host keys, firewall rules.
 
 ## Steps
 
@@ -83,7 +85,7 @@ On both cards, with a way back that does not depend on the network:
 3. An unconfirmed change followed by pulled power: the old state is back.
 4. Whether the worker sandbox can reach what it needs without a new capability.
 5. Switching the Wi-Fi radio off and on, and its state after a reboot.
-6. SSH: which units start it, what configuration is effective, and whether the file of W7 wins.
+6. SSH: which units start it, what configuration is effective, whether the file of W7 wins, and an installation where the file is written first.
 
 If 3 or 4 fails on a system, that setting is not offered there and the owner decides how to go on.
 

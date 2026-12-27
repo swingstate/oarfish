@@ -503,8 +503,8 @@ Die folgenden Anforderungen sind verbindliche Grundlage für Implementierung, Te
 | ORB-NET-007 | Ein weiteres WLAN muss hinterlegt und wieder entfernt werden können (D-C171). | MUSS | Die aktive Verbindung bleibt unverändert. Entfernen lassen sich nur von Oarfish hinterlegte Netze. Das WLAN-Passwort steht in keiner Antwort, keinem Audit, keinem Log und keiner Prozessliste. |
 | ORB-NET-008 | Die IPv4-Adresse muss zwischen automatisch (DHCP) und fest umgestellt werden können (D-C171). | MUSS | Adresse, Präfix, Router und DNS werden geprüft. Die Änderung gilt erst nach Bestätigung über die neue Einstellung, sonst gilt wieder der vorherige Stand. |
 | ORB-NET-009 | Wahlweise soll bei verbundenem Kabel das WLAN ausgeschaltet und ohne Kabelverbindung wieder eingeschaltet werden (D-C171). | SOLL | Standardmäßig aus. Fällt das Kabel weg, der Dienst aus oder startet die Hardware neu, ist das WLAN wieder an. |
-| ORB-NET-010 | Der SSH-Zugang der Hardware muss auf der Seite Netzwerk angezeigt und ein- und ausgeschaltet werden können; die SSH-Schlüssel (ORB-AUTH-006) werden dort verwaltet (D-C171). | MUSS | Der Zustand bleibt nach einem Neustart. Einschalten verlangt im Administrationsmodus das Passwort erneut. Die Weboberfläche bleibt in jedem Zustand erreichbar. Ohne installierten SSH-Server wird nichts angeboten. |
-| ORB-NET-011 | Die SSH-Anmeldung mit Passwort muss aus- und eingeschaltet werden können (D-C171). | MUSS | Ausschalten ist nur möglich, wenn der verknüpfte Benutzer einen SSH-Schlüssel hat. Der wirksame Stand wird nach der Änderung vom SSH-Server abgefragt; weicht er ab, wird die Änderung zurückgenommen und der Grund genannt. |
+| ORB-NET-010 | Der SSH-Zugang der Hardware muss auf der Seite Netzwerk angezeigt und ein- und ausgeschaltet werden können; die SSH-Schlüssel (ORB-AUTH-006) werden dort verwaltet (D-C171). | MUSS | Der Zustand bleibt nach einem Neustart. Einschalten verlangt im Administrationsmodus das Passwort erneut. Die Weboberfläche bleibt in jedem Zustand erreichbar. Fehlt der SSH-Server, installiert ihn das Einschalten aus den Paketquellen des Betriebssystems. |
+| ORB-NET-011 | Die SSH-Anmeldung mit Passwort muss aus- und eingeschaltet werden können (D-C171). | MUSS | Ausschalten ist nur möglich, wenn der verknüpfte Benutzer einen SSH-Schlüssel hat. Nach einer Installation durch Oarfish ist die Passwortanmeldung aus; ohne Schlüssel muss sie bewusst eingeschaltet werden. Der wirksame Stand wird nach der Änderung vom SSH-Server abgefragt; weicht er ab, wird die Änderung zurückgenommen und der Grund genannt. |
 
 ### 6.7 Plugin-Plattform
 
@@ -1131,7 +1131,7 @@ Das geschlossene Vokabular steht in ADR 0015 P4 (D-C121); hinzu kommen unter and
 | AT-034 | Zweiter Faktor | Anmeldung mit Code und mit Wiederherstellungscode, kein Code zweimal, Rückweg auf der Hardware, kein Geheimnis in Audit oder Log. |
 | AT-035 | Vertrauter Browser | Ohne Code nur mit Cookie und Passwort, Ablauf nach 30 Tagen, Entfernen und Passwortänderung wirken. |
 | AT-036 | Netzwerk-Einstellungen | Auf beiden Referenzkarten: jede Änderung einmal bestätigt, einmal ohne Bestätigung zurückgenommen, einmal durch Stromtrennen vor der Bestätigung zurückgesetzt; kein Passwort in Audit, Log oder Prozessliste. |
-| AT-037 | SSH-Zugang | Auf beiden Referenzkarten: aus und ein, auch nach Neustart; Passwortanmeldung aus und ein; Anmeldung mit Schlüssel bleibt möglich; ungültige Konfiguration wird nicht aktiv. |
+| AT-037 | SSH-Zugang | Auf beiden Referenzkarten: aus und ein, auch nach Neustart; Passwortanmeldung aus und ein; Anmeldung mit Schlüssel bleibt möglich; ungültige Konfiguration wird nicht aktiv; Einschalten ohne installierten SSH-Server installiert ihn, ohne dass dabei eine nicht gewählte Passwortanmeldung offen ist. |
 | AT-030 | Verlauf (nach dem MVP, D-C101) | Schreiblast und Leerlauf-CPU mit eingeschalteter Hintergrundmessung. |
 
 ### 12.4 Nachweisführung
