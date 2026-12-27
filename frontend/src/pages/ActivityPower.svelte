@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
-  import { t } from '../lib/i18n';
+  import { fmt, t } from '../lib/i18n';
+  import { fetchMetrics, type Snapshot } from '../lib/metrics';
   import { overLoopback } from '../lib/reach';
   import { withAdmin } from '../lib/admin.svelte';
-  import { fetchPower, powerAccepted, requestPower, type PowerAction, type PowerFailure, type WaitingItem } from '../lib/power';
+  import { fetchPower, powerAccepted, powerHost, powerHostLabel, requestPower, type PowerAction, type PowerFailure, type WaitingItem } from '../lib/power';
   import { powerErrorText, waitingText } from '../lib/powerErrors';
 
   // ADR 0011 B4, B6; ADR 0014 S3, S8; docs/UI.md, "Restart and shutdown". The
@@ -32,9 +33,21 @@
   let alive = true;
   let openSeq = 0;
 
-  const title = $derived(action === 'poweroff' ? t.pwrPoweroffTitle : t.pwrRebootTitle);
-  const body = $derived(action === 'poweroff' ? t.pwrPoweroffBody : t.pwrRebootBody);
-  const confirmLabel = $derived(action === 'poweroff' ? t.pwrPoweroff : t.pwrReboot);
+  // The names in the texts: read once per opening of the dialog.
+  let snapshot = $state<Snapshot | null>(null);
+  const host = $derived(powerHost(snapshot));
+  const off = $derived(action === 'poweroff');
+  const title = $derived(fmt(off ? 'pwrPoweroffTitle' : 'pwrRebootTitle', { host: powerHostLabel(host) }));
+  const body = $derived(fmt(off ? 'pwrPoweroffBody' : 'pwrRebootBody', { host: host.name }));
+  const after = $derived(
+    [off ? fmt('pwrPoweroffAfter', { host: host.name }) : t.pwrRebootAfter, ...(overLoopback() ? [t.pwrTunnel] : [])].join(' '),
+  );
+  const confirmLabel = $derived(off ? t.pwrPoweroff : t.pwrReboot);
+
+  async function readHost(n: number): Promise<void> {
+    const r = await fetchMetrics();
+    if (alive && n === openSeq && r.ok) snapshot = r.metrics;
+  }
 
   async function readWaiting(n: number): Promise<void> {
     waiting = { state: 'loading' };
@@ -53,6 +66,7 @@
     action = a;
     error = null;
     void readWaiting(++openSeq);
+    void readHost(openSeq);
   }
 
   function closeDialog(): void {
@@ -65,6 +79,7 @@
   async function submit(): Promise<void> {
     if (action === null || sending) return;
     const a = action;
+    const of = host;
     sending = true;
     error = null;
     const r = await withAdmin(
@@ -75,7 +90,7 @@
     if (r === null || !alive || (!r.ok && r.kind === 'session')) return; // cancelled in the dialog of the mode
     if (r.ok) {
       action = null;
-      powerAccepted(a);
+      powerAccepted(a, of);
       return;
     }
     const e = powerErrorText(r as PowerFailure);
@@ -115,10 +130,10 @@
   id={menu ? 'pwr-menu' : 'pwr'}
   open={action !== null}
   {title}
-  target={t.pwrTarget}
+  plain
   effect={body}
   permission={t.pwrPermission}
-  fallback={overLoopback() ? t.pwrTunnel : t.pwrReconnect}
+  fallback={after}
   {confirmLabel}
   busyLabel={t.pwrWorking}
   danger={action === 'poweroff'}
@@ -128,20 +143,16 @@
   onclose={closeDialog}
   returnFocus={action === null ? undefined : openers[action]}
 >
-  <section aria-labelledby="pwr-waiting-heading" data-testid="pwr-waiting">
-    <h3 id="pwr-waiting-heading">{t.pwrWaitingHeading}</h3>
-    {#if waiting.state === 'loading'}
-      <p class="secondary" data-state="loading">{t.pwrWaitingLoading}</p>
-    {:else if waiting.state === 'error'}
+  <!-- Only what is worth saying: nothing while loading and nothing when nothing waits. -->
+  <div data-testid="pwr-waiting">
+    {#if waiting.state === 'error'}
       <p data-state="error">{t.pwrWaitingError}</p>
-    {:else if waiting.items.length === 0}
-      <p data-state="none">{t.pwrWaitingNone}</p>
-    {:else}
-      <ul data-state="list">
+    {:else if waiting.state === 'ready' && waiting.items.length > 0}
+      <ul data-state="list" aria-label={t.pwrWaitingHeading}>
         {#each waiting.items as item, i (i)}<li data-kind={item.kind}>{waitingText(item)}</li>{/each}
       </ul>
     {/if}
-  </section>
+  </div>
 </ConfirmDialog>
 
 <style>
@@ -182,16 +193,8 @@
     color: var(--color-critical-fg);
   }
 
-  h3 {
-    font-size: var(--text-md);
-  }
-
   ul {
     margin: 0;
     padding-left: var(--space-5);
-  }
-
-  .secondary {
-    color: var(--color-text-secondary);
   }
 </style>

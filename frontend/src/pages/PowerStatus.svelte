@@ -1,94 +1,126 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { t } from '../lib/i18n';
+  import { fmt, t } from '../lib/i18n';
   import { overLoopback } from '../lib/reach';
-  import { probeHealth, type PowerAction } from '../lib/power';
+  import { powerHostLabel, probeHealth, type PowerAction, type PowerHost } from '../lib/power';
 
-  // ADR 0011 B6; docs/UI.md, "Restart and shutdown". After an accepted request
-  // App.svelte shows this view instead of the shell: no navigation, no other
-  // page, no other request. It asks GET /healthz (public, no session) every
-  // 5 s and says what is expected, not what happened: a polling browser cannot
-  // tell a shutdown from a lost network. The polling stops when the device is
-  // back (restart), at the first failed answer (shutdown: nothing more to
-  // learn), when the sign-in link is followed, and in the component's cleanup.
+  // ADR 0011 B6 and A10; docs/UI.md, "Restart and shutdown". After an accepted
+  // request App.svelte shows this view instead of the shell: no navigation, no
+  // other page, no other request. It asks GET /healthz (public, no session)
+  // every 3 s and says what is expected, not what happened: a polling browser
+  // cannot tell a shutdown from a lost network. Restart: when the service
+  // answers again after a failed poll, the sign-in opens by itself; after 120 s
+  // without that the view stops and offers another try. Shutdown: it stops at
+  // the first failed answer.
   interface Props {
     action: PowerAction;
+    host: PowerHost;
+    /** Loads the start page again; a test replaces it (jsdom cannot navigate). */
+    open?: (href: string) => void;
   }
-  let { action }: Props = $props();
+  let { action, host, open = (href) => location.replace(href) }: Props = $props();
 
-  const pollMs = 5000;
-  const lateMs = 5 * 60 * 1000;
+  const pollMs = 3000;
+  const retryMs = 120_000;
 
-  // waiting: no failed answer yet. down: the device stopped answering. back:
-  // it answered again after that (restart). late: no answer for 5 minutes
-  // (restart). off: it stopped answering (shutdown).
-  let phase = $state<'waiting' | 'down' | 'back' | 'late' | 'off'>('waiting');
+  // waiting: restart or shutdown under way. back: it answered again after it
+  // was gone (restart). late: nothing after 120 s (restart). off: it stopped
+  // answering (shutdown).
+  let phase = $state<'waiting' | 'back' | 'late' | 'off'>('waiting');
   let heading: HTMLElement | undefined = $state();
+  let secondsLeft = $state(retryMs / 1000);
   let alive = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let clock: ReturnType<typeof setInterval> | undefined;
   let failed = false;
-  let lastAnswer = Date.now();
+  let deadline = 0;
 
   function stop(): void {
     alive = false;
     clearTimeout(timer);
-  }
-
-  function schedule(): void {
-    clearTimeout(timer);
-    if (alive) timer = setTimeout(() => void poll(), pollMs);
+    clearInterval(clock);
   }
 
   async function poll(): Promise<void> {
     const ok = await probeHealth();
     if (!alive) return;
-    if (ok) {
-      lastAnswer = Date.now();
-      if (failed && action === 'reboot') {
-        phase = 'back';
-        stop();
-        return;
-      }
-    } else {
-      failed = true;
-      if (action === 'poweroff') {
+    if (action === 'poweroff') {
+      if (!ok) {
         phase = 'off';
         stop();
         return;
       }
-      phase = Date.now() - lastAnswer >= lateMs ? 'late' : 'down';
+    } else {
+      // Past the deadline an answer counts even without a failed one: a tab
+      // that slept through the restart never saw the hardware gone.
+      const over = Date.now() >= deadline;
+      if (ok && (failed || over)) {
+        phase = 'back';
+        stop();
+        open(signInHref);
+        return;
+      }
+      if (!ok) failed = true;
+      if (over) {
+        phase = 'late';
+        stop();
+        return;
+      }
     }
-    schedule();
+    timer = setTimeout(() => void poll(), pollMs);
+  }
+
+  function start(): void {
+    alive = true;
+    phase = 'waiting';
+    deadline = Date.now() + retryMs;
+    secondsLeft = retryMs / 1000;
+    if (action === 'reboot') clock = setInterval(() => (secondsLeft = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))), 1000);
+    timer = setTimeout(() => void poll(), pollMs);
   }
 
   onMount(() => {
     heading?.focus();
-    schedule();
+    start();
     return stop;
   });
 
+  function retry(): void {
+    heading?.focus();
+    start();
+  }
+
+  const title = $derived(fmt(action === 'poweroff' ? 'pwrOffHeading' : 'pwrRebootHeading', { host: powerHostLabel(host) }));
   const text = $derived(
     action === 'poweroff'
       ? phase === 'off'
-        ? t.pwrAfterPoweroff
-        : t.pwrDuringPoweroff
+        ? fmt('pwrAfterPoweroff', { host: host.name })
+        : fmt('pwrDuringPoweroff', { host: host.name })
       : phase === 'back'
-        ? t.pwrAfterReboot
+        ? fmt('pwrAfterReboot', { host: host.name })
         : phase === 'late'
-          ? t.pwrRebootLate
-          : t.pwrDuringReboot,
+          ? fmt('pwrRebootLate', { host: host.name })
+          : t.pwrRebootAfter,
   );
   // The sign-in is the start page of the app: a new load of it ends this view.
   const signInHref = location.pathname + location.search;
 </script>
 
 <div class="status" data-testid="pwr-status" data-phase={phase}>
-  <h1 tabindex="-1" bind:this={heading}>{action === 'poweroff' ? t.pwrStatusPoweroff : t.pwrStatusReboot}</h1>
+  <h1 tabindex="-1" bind:this={heading}>{title}</h1>
   <p role="status" aria-live="polite" data-testid="pwr-status-text">{text}</p>
-  {#if phase === 'back'}
-    <p><a href={signInHref} onclick={stop} data-testid="pwr-sign-in">{t.pwrSignIn}</a></p>
+  {#if phase === 'waiting' && action === 'reboot'}
+    <p class="secondary" data-testid="pwr-status-left">{fmt('pwrSecondsLeft', { seconds: secondsLeft })}</p>
   {/if}
-  <p data-testid="pwr-status-tunnel">{#if overLoopback()}{phase === 'back' ? t.pwrTunnelBack : t.pwrTunnel}{:else}{phase === 'back' ? t.pwrReconnectBack : t.pwrReconnect}{/if}</p>
+  {#if phase === 'late'}
+    <button type="button" class="primary" onclick={retry} data-testid="pwr-retry">{t.pwrRetry}</button>
+  {/if}
+  {#if phase === 'back'}
+    <p><a href={signInHref} data-testid="pwr-sign-in">{t.pwrSignIn}</a></p>
+  {/if}
+  {#if overLoopback() && phase !== 'back'}
+    <p data-testid="pwr-status-tunnel">{t.pwrTunnel}</p>
+  {/if}
 </div>
 
 <style>
@@ -99,5 +131,10 @@
 
   h1 {
     font-size: var(--text-xl);
+    overflow-wrap: anywhere;
+  }
+
+  .secondary {
+    color: var(--color-text-secondary);
   }
 </style>

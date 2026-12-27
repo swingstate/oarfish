@@ -17,6 +17,7 @@ import { forgetSession, onSessionLost } from '../lib/session';
 import { onPowerAccepted } from '../lib/power';
 import { powerCodes } from '../lib/powerErrors';
 import { everyWaitingKind, powerState } from '../lib/power.fixtures';
+import { piMetrics } from '../lib/metrics.fixtures';
 import { noAction, sampleList } from '../lib/services.fixtures';
 import { signedIn } from '../lib/session.fixtures';
 import { installServicesMock } from '../dev/servicesMock';
@@ -84,6 +85,16 @@ function serve(table: Record<string, Handler>): void {
 const STATE = 'GET /api/v1/power';
 const POST = 'POST /api/v1/power';
 const HEALTH = 'GET /healthz';
+const METRICS = 'GET /api/v1/metrics';
+const HOST = { name: 'oarfish-test', address: '192.0.2.10' };
+const named = (key: 'pwrRebootTitle' | 'pwrPoweroffTitle' | 'pwrRebootHeading' | 'pwrOffHeading') => fmt(key, { host: 'oarfish-test (192.0.2.10)' });
+const short = (key: 'pwrRebootBody' | 'pwrPoweroffBody' | 'pwrPoweroffAfter' | 'pwrDuringPoweroff' | 'pwrAfterPoweroff' | 'pwrAfterReboot' | 'pwrRebootLate') => fmt(key, { host: 'oarfish-test' });
+// The address of the default route of the synthetic metrics.
+const withHost = () => {
+  const m = structuredClone(piMetrics);
+  m.network.find((n) => n.name === m.routing!.ipv4.interface)!.ipv4 = ['192.0.2.10'];
+  return ok(m);
+};
 const count = (key: string) => calls.filter((c) => c.key === key).length;
 const submitDialog = async () => fireEvent.submit(confirmButton().form!);
 
@@ -93,7 +104,7 @@ async function flush(ms = 0): Promise<void> {
 }
 
 async function openCard(extra: Record<string, Handler> = {}, state = powerState()): Promise<void> {
-  serve({ [STATE]: () => ok(state), ...extra });
+  serve({ [STATE]: () => ok(state), [METRICS]: withHost, ...extra });
   render(ActivityPower);
   await flush();
 }
@@ -162,7 +173,7 @@ describe('restart and shutdown card', () => {
 });
 
 describe('restart and shutdown dialog', () => {
-  it('reboot: a native modal dialog with the title, the body and the tunnel sentence; the focus is on the title', async () => {
+  it('reboot: a native modal dialog with the host name and address, two sentences and the admin line; the focus is on the title', async () => {
     await openCard();
     const opener = byTestId('pwr-open-reboot');
     opener.focus();
@@ -172,20 +183,22 @@ describe('restart and shutdown dialog', () => {
     expect(d.tagName).toBe('DIALOG');
     expect(d.hasAttribute('open')).toBe(true);
     const title = d.querySelector('h2')!;
-    expect(title.textContent).toBe(t.pwrRebootTitle);
+    expect(title.textContent).toBe(named('pwrRebootTitle'));
     expect(d.getAttribute('aria-labelledby')).toBe(title.id);
     expect(document.activeElement).toBe(title);
-    expect(text(byTestId('pwr-body'))).toBe(t.pwrRebootBody);
-    expect(text(byTestId('pwr-tunnel'))).toBe(t.pwrTunnel);
+    expect(text(byTestId('pwr-body'))).toBe(short('pwrRebootBody'));
+    expect(text(byTestId('pwr-tunnel'))).toBe(`${t.pwrRebootAfter} ${t.pwrTunnel}`);
+    expect(text(byTestId('pwr-permission'))).toBe(t.pwrPermission);
+    expect(d.querySelector('dl')).toBeNull();
     expect(text(confirmButton())).toBe(t.pwrReboot);
   });
 
   it('shutdown: its own title, body and confirm button', async () => {
     await openCard();
     await openDialog('poweroff');
-    expect(dialog().querySelector('h2')!.textContent).toBe(t.pwrPoweroffTitle);
-    expect(text(byTestId('pwr-body'))).toBe(t.pwrPoweroffBody);
-    expect(text(byTestId('pwr-tunnel'))).toBe(t.pwrTunnel);
+    expect(dialog().querySelector('h2')!.textContent).toBe(named('pwrPoweroffTitle'));
+    expect(text(byTestId('pwr-body'))).toBe(short('pwrPoweroffBody'));
+    expect(text(byTestId('pwr-tunnel'))).toBe(`${short('pwrPoweroffAfter')} ${t.pwrTunnel}`);
     expect(text(confirmButton())).toBe(t.pwrPoweroff);
   });
 
@@ -197,16 +210,15 @@ describe('restart and shutdown dialog', () => {
     expect(dialog().querySelector('[role="button"], [tabindex]:not([tabindex="-1"]), select')).toBeNull();
   });
 
-  it('the waiting list is read when the dialog opens: loading, then "Keine wartenden Aktionen"', async () => {
+  it('the waiting list is read when the dialog opens; nothing is said while it loads or when nothing waits', async () => {
     let release!: () => void;
     await openCard({ [STATE]: () => (count(STATE) === 1 ? ok(powerState()) : new Promise((r) => (release = () => r(ok(powerState()))))) });
     await openDialog();
     expect(count(STATE)).toBe(2);
-    expect(text(byTestId('pwr-waiting'))).toContain(t.pwrWaitingLoading);
+    expect(text(byTestId('pwr-waiting'))).toBe('');
     release();
     await flush();
-    expect(text(byTestId('pwr-waiting'))).toContain(t.pwrWaitingNone);
-    expect(byTestId('pwr-waiting').querySelector('h3')?.textContent).toBe(t.pwrWaitingHeading);
+    expect(text(byTestId('pwr-waiting'))).toBe('');
   });
 
   it('the waiting list names every kind in words, an unknown one neutrally, never the raw word', async () => {
@@ -297,7 +309,7 @@ describe('restart and shutdown dialog', () => {
     await flush();
     expect(calls.filter((c) => c.key === POST).map((c) => JSON.parse(c.body))).toEqual([{ action: 'poweroff' }]);
     expect(dialog().hasAttribute('open')).toBe(false);
-    expect(accepted.mock.calls).toEqual([['poweroff']]);
+    expect(accepted.mock.calls).toEqual([['poweroff', HOST]]);
     off();
   });
 
@@ -380,8 +392,8 @@ describe('restart and shutdown dialog', () => {
     setLang('en');
     await openCard({}, powerState([{ kind: 'update_staged' }]));
     await openDialog('poweroff');
-    expect(dialog().querySelector('h2')!.textContent).toBe('Shut down the hardware?');
-    expect(text(byTestId('pwr-tunnel'))).toBe('If you are connected through an SSH tunnel, it is closed. Open it again afterwards.');
+    expect(dialog().querySelector('h2')!.textContent).toBe('Shut down oarfish-test (192.0.2.10)?');
+    expect(text(byTestId('pwr-tunnel'))).toBe('Until then oarfish-test cannot be reached. If you are connected through an SSH tunnel, set it up again afterwards.');
     expect(text(byTestId('pwr-waiting'))).toContain('A prepared update will be discarded.');
     expect(text(confirmButton())).toBe('Shut down');
   });
@@ -398,114 +410,112 @@ describe('power status view', () => {
     });
   }
   const statusText = () => text(byTestId('pwr-status-text'));
+  const phase = () => byTestId('pwr-status').getAttribute('data-phase');
+  const heading = () => screen.getByRole('heading', { level: 1 }).textContent;
+  const view = (action: 'reboot' | 'poweroff', open = vi.fn()) => ({ open, ...render(PowerStatus, { action, host: HOST, open }) });
 
-  it('restart: one h1 with the focus, one polite live region, the tunnel sentence; /healthz every 5 s; back after a failure, then the link and no more polls', async () => {
+  it('restart: named heading with the focus, seconds left; /healthz every 3 s; back after a failure opens the sign-in', async () => {
     healthSequence([true, false, false, true]);
-    render(PowerStatus, { action: 'reboot' });
+    const { open } = view('reboot');
     await flush();
-    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([t.pwrStatusReboot]);
+    expect(heading()).toBe(named('pwrRebootHeading'));
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
     expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(byTestId('pwr-status-text').getAttribute('aria-live')).toBe('polite');
     expect(text(byTestId('pwr-status-tunnel'))).toBe(t.pwrTunnel);
-    expect(statusText()).toBe(t.pwrDuringReboot);
-    expect(count(HEALTH)).toBe(0);
-    await flush(5000);
-    expect(count(HEALTH)).toBe(1);
-    expect(statusText()).toBe(t.pwrDuringReboot); // answered: not restarted yet
-    await flush(5000);
-    expect(statusText()).toBe(t.pwrDuringReboot); // the first failure: the same text
-    await flush(5000);
-    expect(statusText()).toBe(t.pwrDuringReboot);
-    expect(screen.queryByTestId('pwr-sign-in')).toBeNull();
-    await flush(5000);
+    expect(statusText()).toBe(t.pwrRebootAfter);
+    expect(text(byTestId('pwr-status-left'))).toBe(fmt('pwrSecondsLeft', { seconds: 120 }));
+    await flush(3000);
+    expect(count(HEALTH)).toBe(1); // answered: not restarted yet
+    expect(text(byTestId('pwr-status-left'))).toBe(fmt('pwrSecondsLeft', { seconds: 117 }));
+    await flush(6000);
+    expect(open).not.toHaveBeenCalled();
+    await flush(3000);
     expect(count(HEALTH)).toBe(4);
-    expect(statusText()).toBe(t.pwrAfterReboot);
-    const link = byTestId('pwr-sign-in') as HTMLAnchorElement;
-    expect(text(link)).toBe(t.pwrSignIn);
-    expect(link.getAttribute('href')).toBe(location.pathname + location.search);
-    // Back: the tunnel sentence says to set the tunnel up again now (G7-FIX1).
-    expect(text(byTestId('pwr-status-tunnel'))).toBe(t.pwrTunnelBack);
+    expect(statusText()).toBe(short('pwrAfterReboot'));
+    expect(open.mock.calls).toEqual([[location.pathname + location.search]]);
+    expect(byTestId('pwr-sign-in').getAttribute('href')).toBe(location.pathname + location.search);
+    expect(screen.queryByTestId('pwr-status-left')).toBeNull();
     await flush(60_000);
     expect(count(HEALTH)).toBe(4);
     expect(calls.every((c) => c.key === HEALTH)).toBe(true);
   });
 
-  it('restart: after 5 minutes without an answer it says so, keeps asking, and an answer still brings the link', async () => {
+  it('restart: after 120 s without an answer it stops and offers another try', async () => {
     let back = false;
     serve({ [HEALTH]: () => (back ? ok({ status: 'ok' }) : 'network') });
-    render(PowerStatus, { action: 'reboot' });
-    await flush();
-    await flush(4 * 60_000 + 55_000);
-    expect(statusText()).toBe(t.pwrDuringReboot);
-    await flush(5000);
-    expect(statusText()).toBe(t.pwrRebootLate);
-    expect(byTestId('pwr-status').getAttribute('data-phase')).toBe('late');
-    expect(text(byTestId('pwr-status-tunnel'))).toBe(t.pwrTunnel);
-    const before = count(HEALTH);
-    await flush(10_000);
-    expect(count(HEALTH)).toBe(before + 2);
+    const { open } = view('reboot');
+    await flush(117_000);
+    expect(phase()).toBe('waiting');
+    await flush(3000);
+    expect(phase()).toBe('late');
+    expect(statusText()).toBe(short('pwrRebootLate'));
+    const n = count(HEALTH);
+    await flush(60_000);
+    expect(count(HEALTH)).toBe(n);
     back = true;
-    await flush(5000);
-    expect(statusText()).toBe(t.pwrAfterReboot);
-    expect(byTestId('pwr-sign-in')).toBeTruthy();
-    expect(text(byTestId('pwr-status-tunnel'))).toBe(t.pwrTunnelBack);
+    await fireEvent.click(byTestId('pwr-retry'));
+    expect(phase()).toBe('waiting');
+    await flush(3000);
+    expect(phase()).toBe('back');
+    expect(open).toHaveBeenCalledOnce();
   });
 
-  it('shutdown: "fährt herunter", then at the first failed answer the expected sentence, and the polling stops', async () => {
+  it('restart never seen as gone (a sleeping tab): after 120 s an answer opens the sign-in', async () => {
+    healthSequence([true]);
+    const { open } = view('reboot');
+    await flush(117_000);
+    expect(open).not.toHaveBeenCalled();
+    await flush(3000);
+    expect(open).toHaveBeenCalledOnce();
+  });
+
+  it('shutdown: at the first failed answer the expected sentence, and the polling stops', async () => {
     healthSequence([true, true, false, true]);
-    render(PowerStatus, { action: 'poweroff' });
+    const { open } = view('poweroff');
     await flush();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(t.pwrStatusPoweroff);
-    expect(statusText()).toBe(t.pwrDuringPoweroff);
-    await flush(10_000);
-    expect(statusText()).toBe(t.pwrDuringPoweroff);
-    await flush(5000);
-    expect(statusText()).toBe(t.pwrAfterPoweroff);
-    expect(text(byTestId('pwr-status-tunnel'))).toBe(t.pwrTunnel);
+    expect(heading()).toBe(named('pwrOffHeading'));
+    expect(statusText()).toBe(short('pwrDuringPoweroff'));
+    expect(screen.queryByTestId('pwr-status-left')).toBeNull();
+    await flush(6000);
+    expect(statusText()).toBe(short('pwrDuringPoweroff'));
+    await flush(3000);
+    expect(statusText()).toBe(short('pwrAfterPoweroff'));
     expect(screen.queryByTestId('pwr-sign-in')).toBeNull();
     await flush(60_000);
     expect(count(HEALTH)).toBe(3);
+    expect(open).not.toHaveBeenCalled();
   });
 
   it('a poll that hangs is given up by its own timeout and counts as no answer', async () => {
     healthSequence(['hang']);
-    render(PowerStatus, { action: 'poweroff' });
-    await flush(5000);
+    view('poweroff');
+    await flush(3000);
     // AbortSignal.timeout is not faked; the fake server never answers, so the
     // text stays until the probe gives up (in a browser after 4 s).
-    expect(statusText()).toBe(t.pwrDuringPoweroff);
+    expect(statusText()).toBe(short('pwrDuringPoweroff'));
     expect(count(HEALTH)).toBe(1);
   });
 
-  it('the component cleanup stops the polling, and so does following the link', async () => {
+  it('the component cleanup stops the polling', async () => {
     healthSequence([false]);
-    const view = render(PowerStatus, { action: 'reboot' });
-    await flush(10_000);
+    const { unmount } = view('reboot');
+    await flush(9000);
     const n = count(HEALTH);
-    view.unmount();
+    unmount();
     await flush(60_000);
     expect(count(HEALTH)).toBe(n);
-
-    healthSequence([false, true]);
-    render(PowerStatus, { action: 'reboot' });
-    await flush(10_000);
-    const link = byTestId('pwr-sign-in');
-    link.addEventListener('click', (e) => e.preventDefault()); // jsdom does not navigate
-    await fireEvent.click(link);
-    await flush(60_000);
-    expect(count(HEALTH)).toBe(2);
   });
 
   it('English: the same view in the other language', async () => {
     setLang('en');
     healthSequence([false, true]);
-    render(PowerStatus, { action: 'reboot' });
+    view('reboot');
     await flush();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Restart requested');
-    expect(statusText()).toBe('The hardware is restarting …');
-    await flush(10_000);
-    expect(statusText()).toBe('The hardware can be reached again. Sign in.');
+    expect(heading()).toBe('oarfish-test (192.0.2.10) is restarting');
+    expect(statusText()).toBe('This page reconnects by itself and opens the sign-in.');
+    await flush(6000);
+    expect(statusText()).toBe('oarfish-test can be reached again. Opening the sign-in …');
   });
 });
 
@@ -524,6 +534,7 @@ describe('the whole app after accepted', () => {
       'GET /api/v1/services/action': () => ok(noAction),
       [STATE]: () => ok(powerState()),
       [POST]: () => ok({ schema_version: 1, accepted: true }),
+      [METRICS]: withHost,
       [HEALTH]: () => (++health > 2 ? 'network' : ok({ status: 'ok', version: '0.0.0', pid: 1 })),
     });
     render(App);
@@ -538,7 +549,7 @@ describe('the whole app after accepted', () => {
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(screen.queryByTestId('activity')).toBeNull();
     expect(byTestId('pwr-status')).toBeTruthy();
-    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([t.pwrStatusReboot]);
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([named('pwrRebootHeading')]);
     expect(document.title).toBe(`${t.pwrStatusReboot} · ${t.brandName}`);
     // Navigation by address changes nothing now.
     location.hash = '#/settings/update';
@@ -589,7 +600,7 @@ describe('power scenario mode', () => {
         const waiting = text(byTestId('pwr-waiting'));
         if (name === 'power-waiting-list') expect(waiting).toContain(fmt('pwrWait.other_sessions.many', { count: 2 }));
         else if (name === 'power-update-running') expect(waiting).toContain(t['pwrWait.update_running']);
-        else expect(waiting).toContain(t.pwrWaitingNone);
+        else expect(waiting).toBe('');
         await submitDialog();
         await flush(500);
         const want: Record<string, string> = {
@@ -610,9 +621,9 @@ describe('power scenario mode', () => {
 
   it('the flow scenarios run their course in the status view, with /healthz from the mock', async () => {
     for (const [name, action, steps, want] of [
-      ['power-reboot-flow', 'reboot', 6, t.pwrAfterReboot],
-      ['power-reboot-too-long', 'reboot', 61, t.pwrRebootLate],
-      ['power-shutdown-flow', 'poweroff', 2, t.pwrAfterPoweroff],
+      ['power-reboot-flow', 'reboot', 6, short('pwrAfterReboot')],
+      ['power-reboot-too-long', 'reboot', 40, short('pwrRebootLate')],
+      ['power-shutdown-flow', 'poweroff', 2, short('pwrAfterPoweroff')],
     ] as const) {
       cleanup();
       const real = vi.fn(async () => new Response('{}', { status: 404 }));
@@ -622,12 +633,10 @@ describe('power scenario mode', () => {
       const pending = fetch('/api/v1/power', { method: 'POST', body: JSON.stringify({ action }) });
       await flush(200);
       expect((await pending).status).toBe(200);
-      render(PowerStatus, { action });
-      for (let i = 0; i < steps; i++) await flush(5150); // the interval plus the mock's 150 ms answer time
+      render(PowerStatus, { action, host: HOST, open: vi.fn() });
+      for (let i = 0; i < steps; i++) await flush(3150); // the interval plus the mock's 150 ms answer time
       await flush(500);
       expect(text(byTestId('pwr-status-text')), name).toBe(want);
-      // Only the state "wieder erreichbar" has the new tunnel sentence.
-      expect(text(byTestId('pwr-status-tunnel')), name).toBe(name === 'power-reboot-flow' ? t.pwrTunnelBack : t.pwrTunnel);
       expect(real).not.toHaveBeenCalled();
     }
   });
