@@ -18,12 +18,12 @@ Click a picture to see it full size.
 
 <table>
 <tr>
-<td width="50%" align="center"><a href="docs/images/dashboard.png"><img src="docs/images/dashboard.png" alt="Dashboard with CPU, memory, storage, network, apps and hardware"></a><br><sub><b>Dashboard</b>: how your hardware is doing</sub></td>
-<td width="50%" align="center"><a href="docs/images/apps.png"><img src="docs/images/apps.png" alt="Apps page with three running apps"></a><br><sub><b>Apps</b>: add, open, stop and remove</sub></td>
+<td width="50%" align="center"><a href="docs/images/dashboard.png"><img src="docs/images/dashboard.png" width="400" alt="Dashboard with CPU, memory, storage, network, apps and hardware"></a><br><sub><b>Dashboard</b>: how your hardware is doing</sub></td>
+<td width="50%" align="center"><a href="docs/images/apps.png"><img src="docs/images/apps.png" width="400" alt="Apps page with three running apps"></a><br><sub><b>Apps</b>: add, open, stop and remove</sub></td>
 </tr>
 <tr>
-<td width="50%" align="center"><a href="docs/images/hardware.png"><img src="docs/images/hardware.png" alt="Hardware page with a drawing of a Raspberry Pi 5, load and processes"></a><br><sub><b>Hardware</b>: the board and its load</sub></td>
-<td width="50%" align="center"><a href="docs/images/storage.png"><img src="docs/images/storage.png" alt="Storage page with a RAID 1, a USB stick and the SD card"></a><br><sub><b>Storage</b>: drives and RAID</sub></td>
+<td width="50%" align="center"><a href="docs/images/hardware.png"><img src="docs/images/hardware.png" width="400" alt="Hardware page with a drawing of a Raspberry Pi 5, load and processes"></a><br><sub><b>Hardware</b>: the board and its load</sub></td>
+<td width="50%" align="center"><a href="docs/images/storage.png"><img src="docs/images/storage.png" width="400" alt="Storage page with a RAID 1, a USB stick and the SD card"></a><br><sub><b>Storage</b>: drives and RAID</sub></td>
 </tr>
 </table>
 
