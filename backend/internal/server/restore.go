@@ -56,7 +56,15 @@ func (a *backupAPI) copyBefore(ctx context.Context, r *http.Request, password, g
 		return false
 	}
 	file, code := b.Maker.Create(ctx, password, nil, grant, correlationID(r))
-	return code == brokerclient.CodeSuccess && b.keep(backupCopyFile, file) == nil
+	if code != brokerclient.CodeSuccess {
+		b.failed("copy before restore", string(code))
+		return false
+	}
+	if err := b.keep(backupCopyFile, file); err != nil {
+		b.failed("copy before restore", "not_stored")
+		return false
+	}
+	return true
 }
 
 type backupContent struct {
@@ -105,7 +113,7 @@ func openBackup(file []byte, password string) (c backupContent, err error) {
 	return c, nil
 }
 
-func writeOpenError(w http.ResponseWriter, r *http.Request, err error) {
+func (a *backupAPI) writeOpenError(w http.ResponseWriter, r *http.Request, err error) {
 	e := errBackupContent
 	switch {
 	case errors.Is(err, backup.ErrNotBackup), errors.Is(err, backup.ErrTooLarge):
@@ -115,6 +123,7 @@ func writeOpenError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, backup.ErrNewer):
 		e = errBackupNewer
 	}
+	a.cfg.backup.failed("open", e.Code)
 	writeError(w, r, http.StatusUnprocessableEntity, e)
 }
 
@@ -184,7 +193,7 @@ func (a *backupAPI) inspect(w http.ResponseWriter, r *http.Request, s *auth.Sess
 	defer done()
 	c, err := openBackup(body.File, body.Password)
 	if err != nil {
-		writeOpenError(w, r, err)
+		a.writeOpenError(w, r, err)
 		return
 	}
 	out := previewResponse{SchemaVersion: 1, Created: c.doc.Created, Hardware: c.doc.Hardware, Release: c.doc.Release, Shares: []previewShare{}}
@@ -256,7 +265,7 @@ func (a *backupAPI) restore(w http.ResponseWriter, r *http.Request, s *auth.Sess
 	defer done()
 	c, err := openBackup(body.File, body.Password)
 	if err != nil {
-		writeOpenError(w, r, err)
+		a.writeOpenError(w, r, err)
 		return
 	}
 	// A restore that has started is finished: a client that leaves does not
@@ -308,6 +317,7 @@ func (a *backupAPI) restore(w http.ResponseWriter, r *http.Request, s *auth.Sess
 	if out.Settings == restoreFailed || out.Account == restoreFailed ||
 		slices.ContainsFunc(out.Shares, func(q restoredShare) bool { return q.Result != restoreDone && q.Result != restoreExists }) {
 		result, action = audit.Failed, audit.BackupRestoreFailed
+		a.cfg.backup.failed("restore", "settings="+out.Settings+" account="+out.Account)
 	}
 	a.record(r, s.Username, action, audit.TargetPlugins, result)
 	writeJSON(w, http.StatusOK, out)

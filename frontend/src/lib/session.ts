@@ -153,6 +153,14 @@ function clockOff(res: Response, now = Date.now()): number | undefined {
   return off > clockToleranceMs ? Math.max(1, Math.round(off / 60_000)) : undefined;
 }
 
+/**
+ * The protection header of a state-changing request, for a caller that needs the
+ * answer itself (a file). Everything else uses request or postJSON.
+ */
+export function csrfHeader(): Record<string, string> {
+  return csrf === null ? {} : { 'X-Oarfish-CSRF': csrf };
+}
+
 export async function request(method: 'POST' | 'DELETE', url: string, body: unknown, fetchFn: typeof fetch, timeoutMs = 20000, as: 'json' | 'text' = 'json'): Promise<SendResult> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (csrf !== null) headers['X-Oarfish-CSRF'] = csrf;

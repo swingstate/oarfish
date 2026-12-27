@@ -1,7 +1,7 @@
 // The backup of the settings (ADR 0022): the password goes out once, the
 // encrypted file comes back. Nothing of either is kept here.
-import { has, msg, t } from './i18n';
-import { handleUnauthorized } from './session';
+import { fmt, has, msg, t } from './i18n';
+import { csrfHeader, handleUnauthorized } from './session';
 
 export const MIN_BACKUP_PASSWORD = 12;
 
@@ -13,7 +13,7 @@ async function post(path: string, body: unknown, fetchFn: typeof fetch): Promise
       method: 'POST',
       cache: 'no-store',
       credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...csrfHeader() },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(300000),
     });
@@ -103,7 +103,8 @@ export const restoreBackup = (choice: RestoreChoice, fetchFn: typeof fetch = fet
 export function backupErrorText(code: string): string {
   if (code === 'network') return t.errorNetwork;
   const key = `backupErr.${code}`;
-  return has(key) ? msg(key) : t['backupErr.backup_failed'];
+  // A reason without a sentence of its own is named, so that it can be passed on.
+  return has(key) ? msg(key) : fmt('backupReason', { text: t['backupErr.backup_failed'], code });
 }
 
 export const BACKUP_SUFFIX = '.oarfish-backup';
