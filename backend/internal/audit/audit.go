@@ -261,6 +261,8 @@ const (
 	TargetSettingsLAN          Target = "settings/lan"
 	TargetSettingsCertificate  Target = "settings/certificate"
 	TargetSettingsUpdateNotice Target = "settings/update_notice"
+	// TargetSettingsUpdateChannel is the choice of the update channel (D-C175).
+	TargetSettingsUpdateChannel Target = "settings/update_channel"
 	// TargetSettingsTailnet is the switch of the access through the tailnet
 	// (ADR 0012 A6 T-5).
 	TargetSettingsTailnet Target = "settings/tailnet"
@@ -628,7 +630,8 @@ var (
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true, TargetAccount: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
 		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true, TargetStorage: true, TargetOS: true,
-		TargetSettingsLAN: true, TargetSettingsCertificate: true, TargetSettingsUpdateNotice: true, TargetSettingsTailnet: true, TargetSettingsHostname: true}
+		TargetSettingsLAN: true, TargetSettingsCertificate: true, TargetSettingsUpdateNotice: true, TargetSettingsTailnet: true, TargetSettingsHostname: true,
+		TargetSettingsUpdateChannel: true}
 	results = map[Result]bool{Success: true, InvalidCredentials: true, InvalidSetupToken: true, RateLimited: true,
 		WrongPassword: true, PolicyRejected: true, Failed: true, HostRejected: true, OriginRejected: true, CSRFFailed: true,
 		Busy: true, SignatureInvalid: true, ChecksumMismatch: true, ManifestInvalid: true, DowngradeRefused: true,

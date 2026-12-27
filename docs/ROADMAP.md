@@ -38,6 +38,7 @@ Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspbe
 |---|---|
 | `v0.1.0-alpha.35` | The new update page with ordinary and security updates (OSU1, first part), fan and sensors of the Raspberry Pi 5 with its board profile (HW1, HW2), Vaultwarden as an app (D-C163), and the other open items of the MVP listed below. Kernel, boot loader and firmware updates are shown only. |
 | `v0.1.0-beta.1` | Installation of kernel, boot loader and firmware updates (OSU1, second part). |
+| `v0.1.0-beta.1.1` | The update channel can be chosen on the update page: stable, preview or dev (ORB-UPD-009, D-C175). |
 | `v0.1.0-beta.2` | Clean up: fixes, documents and leftovers, no new function. |
 | `v0.1.0` | The MVP: VER-Pi5, VER1 and the G13 acceptance (specification 16). |
 

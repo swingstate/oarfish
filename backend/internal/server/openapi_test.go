@@ -66,6 +66,7 @@ var openAPISummaries = map[string]string{
 	"POST /api/v1/update/check":   "Look for a new release",
 	"POST /api/v1/update/apply":   "Install the release",
 	"POST /api/v1/update/discard": "Discard the downloaded release",
+	"POST /api/v1/update/channel": "Choose the update channel",
 	"POST /api/v1/apps/check":     "Look for a new app list",
 	"POST /api/v1/boards/check":   "Look for new board profiles",
 	"POST /api/v1/boards/upload":  "Add signed board profiles from a file",

@@ -207,6 +207,9 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/update/discard": {target: audit.TargetUpdate, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: u.discard},
 		}},
+		"/api/v1/update/channel": {target: audit.TargetUpdate, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: u.channel},
+		}},
 		"/api/v1/apps/check": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: al.check},
 		}},

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -117,7 +118,7 @@ const upd = "0.1.0-alpha.9"
 func TestUpdateRoutesNeedASessionAndTheCSRFLayers(t *testing.T) {
 	f, fake, s := updateFixture(t, clock.System())
 	gets := []string{"/api/v1/update", "/api/v1/update/notice"}
-	posts := []string{"/api/v1/update/check", "/api/v1/update/apply", "/api/v1/update/discard"}
+	posts := []string{"/api/v1/update/check", "/api/v1/update/apply", "/api/v1/update/discard", "/api/v1/update/channel"}
 	for _, p := range gets {
 		expect(t, f.do(req{method: http.MethodGet, path: p}), http.StatusUnauthorized, "unauthenticated")
 		expect(t, f.do(req{method: http.MethodGet, path: p, session: &session{token: "forged-" + s.token}}), http.StatusUnauthorized, "unauthenticated")
@@ -128,7 +129,7 @@ func TestUpdateRoutesNeedASessionAndTheCSRFLayers(t *testing.T) {
 		// A GET takes no body.
 		expect(t, f.do(req{method: http.MethodGet, path: p, session: &s, body: "{}"}), http.StatusBadRequest, "request_body_not_allowed")
 	}
-	body := map[string]string{"/api/v1/update/check": `{}`, "/api/v1/update/apply": applyBody(upd, testPassword), "/api/v1/update/discard": `{"version":"` + upd + `"}`}
+	body := map[string]string{"/api/v1/update/check": `{}`, "/api/v1/update/apply": applyBody(upd, testPassword), "/api/v1/update/discard": `{"version":"` + upd + `"}`, "/api/v1/update/channel": `{"channel":"dev"}`}
 	for _, p := range posts {
 		b := body[p]
 		expect(t, f.do(req{method: http.MethodPost, path: p, body: b}), http.StatusUnauthorized, "unauthenticated")
@@ -147,7 +148,7 @@ func TestUpdateRoutesNeedASessionAndTheCSRFLayers(t *testing.T) {
 		}
 	}
 	// None of the refused requests reached the updater beyond the GETs.
-	if got := fake.list(); strings.Contains(got, "reserve") || strings.Contains(got, "start") || strings.Contains(got, "discard") || strings.Contains(got, "check") {
+	if got := fake.list(); strings.Contains(got, "reserve") || strings.Contains(got, "start") || strings.Contains(got, "discard") || strings.Contains(got, "check") || strings.Contains(got, "channel") {
 		t.Fatalf("a refused request reached the updater: %s", got)
 	}
 }
@@ -365,5 +366,29 @@ func TestUpdateRedaction(t *testing.T) {
 	all := string(dump) + strings.Join(f.bodies, "\n")
 	if strings.Contains(all, testPassword) || strings.Contains(all, "current_password") {
 		t.Fatal("the password or its field name leaked")
+	}
+}
+
+func (f *fakeUpdates) SetChannel(channel, username string) *updater.Error {
+	f.rec("channel " + channel)
+	return nil
+}
+
+// D-C175: the channel decides which code is offered, so it needs the mode.
+func TestUpdateChannelNeedsTheMode(t *testing.T) {
+	f, fake, s := updateFixture(t, clock.System())
+	send := func() *httptest.ResponseRecorder {
+		return f.do(req{method: http.MethodPost, path: "/api/v1/update/channel", session: &s, body: `{"channel":"dev"}`})
+	}
+	admin := f.admin
+	admin.closed = true
+	expect(t, send(), http.StatusForbidden, "admin_required")
+	if got := fake.list(); got != "" {
+		t.Fatalf("calls without the mode: %s", got)
+	}
+	admin.closed = false
+	expect(t, send(), http.StatusOK, "")
+	if got := fake.list(); got != "channel dev,state" {
+		t.Fatalf("calls: %s", got)
 	}
 }

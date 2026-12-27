@@ -33,6 +33,9 @@ type Config struct {
 	// CacheDir is the cache directory (systemd's CACHE_DIRECTORY). Empty: a
 	// download is not possible and apply answers cache_error.
 	CacheDir string
+	// StateDir holds the chosen update channel. Empty: the channel of the
+	// installed version, and it cannot be changed.
+	StateDir string
 	// Helper is the client of the update helper. Nil: the helper is absent.
 	Helper HelperAPI
 	Clock  clock.Clock
@@ -93,6 +96,7 @@ type Updater struct {
 	helperProto int
 	statusOK    time.Time // the last successful status answer of the helper
 	keys        keyState
+	channel     string // the chosen update channel
 }
 
 // New returns an updater. It does nothing until it is asked.
@@ -114,6 +118,7 @@ func newUpdater(cfg Config, roots *x509.CertPool) *Updater {
 	}
 	u.gh = newGHClient(cfg.Version, roots, u.now)
 	u.initKeys()
+	u.channel = loadChannel(cfg.StateDir, cfg.Version)
 	return u
 }
 
@@ -167,7 +172,7 @@ func viewOf(e *Error) *ErrView {
 // Available is the release the last check found.
 type Available struct {
 	Version string `json:"version"`
-	Channel string `json:"channel"` // stable | prerelease
+	Channel string `json:"channel"` // stable | prerelease | dev
 	// Notes are the release notes from GitHub: plain text, not signed.
 	Notes        string   `json:"notes"`
 	DownloadSize int64    `json:"download_size"`
@@ -270,14 +275,16 @@ const InstallerInstruction = "This release replaces privileged parts of Oarfish,
 
 // State is the answer of GET /api/v1/update.
 type State struct {
-	SchemaVersion    int            `json:"schema_version"`
-	InstalledVersion string         `json:"installed_version"`
-	Helper           HelperView     `json:"helper"`
-	Check            CheckView      `json:"check"`
-	Available        *Available     `json:"available"`
-	Job              *JobView       `json:"job"`
-	LastResult       *ResultView    `json:"last_result"`
-	Installer        *InstallerView `json:"installer"`
+	SchemaVersion    int    `json:"schema_version"`
+	InstalledVersion string `json:"installed_version"`
+	// Channel is the chosen update channel: stable, preview or dev (D-C175).
+	Channel    string         `json:"channel"`
+	Helper     HelperView     `json:"helper"`
+	Check      CheckView      `json:"check"`
+	Available  *Available     `json:"available"`
+	Job        *JobView       `json:"job"`
+	LastResult *ResultView    `json:"last_result"`
+	Installer  *InstallerView `json:"installer"`
 	// Keys is the key list in effect and when it was fetched (ADR 0013 R2,
 	// R3), additive since TR1a.
 	Keys KeysView `json:"keys"`
@@ -307,7 +314,7 @@ func (u *Updater) stateWith(ctx context.Context, throttled bool) State {
 }
 
 func (u *Updater) stateLocked(hv HelperView, status *HelperStatus, throttled bool) State {
-	s := State{SchemaVersion: StateSchemaVersion, InstalledVersion: u.cfg.Version, Helper: hv, Keys: u.keysViewLocked()}
+	s := State{SchemaVersion: StateSchemaVersion, InstalledVersion: u.cfg.Version, Channel: u.channel, Helper: hv, Keys: u.keysViewLocked()}
 	s.Check = CheckView{State: "never"}
 	switch {
 	case u.res != nil:

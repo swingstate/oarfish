@@ -2,6 +2,7 @@
   import { onMount, tick, type Snippet } from 'svelte';
   import Badge from '../components/Badge.svelte';
   import Card from '../components/Card.svelte';
+  import Dialog from '../components/Dialog.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import FormMessage from '../components/FormMessage.svelte';
   import Icon from '../components/Icon.svelte';
@@ -18,10 +19,13 @@
   import type { KeyValueItem, Tone } from '../lib/ui';
   import {
     applyUpdate,
+    channels,
     checkForUpdate,
     discardUpdate,
     fetchUpdateState,
     outcomes,
+    setUpdateChannel,
+    type Channel,
     type JobStep,
     type UpdateFailure,
     type UpdateState,
@@ -252,13 +256,32 @@
 
   const lockLeft = $derived(Math.max(0, Math.ceil((lockUntil - now) / 1000)));
 
+  // ---- the update channel (D-C175) ------------------------------------------
+
+  async function chooseChannel(select: HTMLSelectElement): Promise<void> {
+    const channel = select.value as Channel;
+    // The page shows the stored channel until the service confirms the new one.
+    select.value = st?.channel ?? channel;
+    checkMessage = null;
+    const r = await withAdmin(
+      () => setUpdateChannel(channel),
+      (x) => !x.ok && x.kind === 'error' && x.code === 'admin_required',
+    );
+    if (r === null || !alive || (!r.ok && r.kind === 'session')) return;
+    if (!r.ok) {
+      checkMessage = { text: failureText(r), tone: 'critical', seq: ++seq };
+      return;
+    }
+    confirmOpen = false;
+    adopt(r.state);
+    await runCheck(false);
+  }
+
   // ---- apply, second confirmation, discard ----------------------------------
 
-  async function openConfirm(): Promise<void> {
+  function openConfirm(): void {
     confirmOpen = true;
     formError = null;
-    await tick();
-    submitButton?.focus();
   }
 
   async function closeConfirm(): Promise<void> {
@@ -266,13 +289,6 @@
     formError = null;
     await tick();
     applyButton?.focus();
-  }
-
-  function onConfirmKey(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && confirmOpen && !busy) {
-      event.preventDefault();
-      void closeConfirm();
-    }
   }
 
   async function submitApply(event: SubmitEvent, version: string, components: boolean): Promise<void> {
@@ -437,8 +453,6 @@
   }
 </script>
 
-<svelte:window onkeydown={onConfirmKey} />
-
 <div data-testid="update">
   {#if !embedded}<PageHeader title={t.updateTitle} />{/if}
 
@@ -475,19 +489,6 @@
       {#if st.helper.socket_restart_pending}
         <Notice tone="information" data-testid="upd-socket-pending">
           <p>{t.updSocketPending}</p>
-        </Notice>
-      {/if}
-
-      <!-- Said only when it holds back the version on offer: after an update there is nothing to wait for. -->
-      {#if cooldownLeft > 0 && st.available && inCooldown(st.available.version)}
-        <Notice tone="information" data-testid="upd-cooldown">
-          <p>
-            {#if st.helper.cooldown_version}
-              {fmt('updCooldown', { version: st.helper.cooldown_version, duration: durationText(cooldownLeft) })}
-            {:else}
-              {fmt('updCooldownAny', { duration: durationText(cooldownLeft) })}
-            {/if}
-          </p>
         </Notice>
       {/if}
 
@@ -531,6 +532,16 @@
               </div>
             {/if}
           </div>
+          <!-- Said only when it holds back the version on offer: after an update there is nothing to wait for. -->
+          {#if cooldownLeft > 0 && st.available && inCooldown(st.available.version)}
+            <p class="hint" data-testid="upd-cooldown">
+              {#if st.helper.cooldown_version}
+                {fmt('updCooldown', { version: st.helper.cooldown_version, duration: durationText(cooldownLeft) })}
+              {:else}
+                {fmt('updCooldownAny', { duration: durationText(cooldownLeft) })}
+              {/if}
+            </p>
+          {/if}
           {#if checkRunning}
             <p class="visually-hidden" role="status" data-testid="upd-check-running">{t.updChecking}</p>
           {:else if st.check.state === 'error' && st.check.error}
@@ -552,34 +563,26 @@
                   <p>{a.verify_error ? updateErrorText(a.verify_error.code) : t.errorGeneric}{a.verify_error && saysNotInstalled.has(a.verify_error.code) ? '' : ` ${t.updSignatureFailedNote}`}</p>
                 </Notice>
               {/if}
-              {#if canApply && confirmOpen}
-                <!-- The confirmation (ADR 0010 U9): target, effect, permission and the way back before the action (spec 7.1). -->
-                <section class="confirm" aria-labelledby="upd-confirm-heading" data-testid="upd-confirm">
-                  <h3 id="upd-confirm-heading">{t.updConfirmHeading}</h3>
-                  <KeyValueList
-                    lined
-                    aligned
-                    items={[{ label: t.updVersionLabel, value: fmt('updConfirmFromTo', { from: st.installed_version, to: a.version }) }, ...offerItems(a, false)]}
-                  />
-                  {#key errorSeq}
-                    {#if formError}<FormMessage tone="critical" testid="form-error">{formError.text}</FormMessage>{/if}
-                  {/key}
-                  <form class="form" novalidate onsubmit={(e) => void submitApply(e, a.version, false)}>
-                    <div class="buttons">
-                      <button type="submit" class="primary" bind:this={submitButton} disabled={busy} data-testid="upd-confirm-submit">{busy ? t.updConfirmWorking : t.updApply}</button>
-                      <button type="button" onclick={() => void closeConfirm()} disabled={busy}>{t.updCancel}</button>
-                    </div>
-                  </form>
-                </section>
-              {:else}
-                <KeyValueList lined aligned items={offerItems(a, true)} />
-              {/if}
+              <KeyValueList lined aligned items={offerItems(a, true)} />
             </div>
           {/if}
 
           {#if checkMessage}
-            {#key checkMessage.seq}<FormMessage tone={checkMessage.tone} testid="upd-check-message">{checkMessage.text}</FormMessage>{/key}
+            {#key checkMessage.seq}
+              <!-- What is only information is a plain line, not a box. -->
+              {#if checkMessage.tone === 'information'}
+                <p class="hint" role="status" data-testid="upd-check-message">{checkMessage.text}</p>
+              {:else}
+                <FormMessage tone={checkMessage.tone} testid="upd-check-message">{checkMessage.text}</FormMessage>
+              {/if}
+            {/key}
           {/if}
+          <label class="channel">
+            <span>{t.updChannelChoice}</span>
+            <select value={st.channel} onchange={(e) => void chooseChannel(e.currentTarget)} disabled={checkRunning || !!job?.running || watching || restart !== 'none'} data-testid="upd-channel-choice">
+              {#each channels as c (c)}<option value={c}>{t[`updChannelName.${c}`]}</option>{/each}
+            </select>
+          </label>
           <div class="actions">
             <p class="hint" id="upd-check-note">
               {t.updCheckedAt}: <span class="num" data-testid="upd-checked-at">{formatDateTime(st.check.checked_at) ?? t.updNever}</span>
@@ -588,8 +591,8 @@
             <button type="button" onclick={() => void runCheck(true)} disabled={checkRunning || lockLeft > 0 || !!job?.running || watching || restart !== 'none'} aria-describedby="upd-check-note" data-testid="upd-check-now">
               {checkRunning ? t.updChecking : t.updCheckNow}
             </button>
-            {#if canApply && !confirmOpen}
-              <button type="button" class="primary" bind:this={applyButton} onclick={() => void openConfirm()} data-testid="upd-apply">{t.updApply}</button>
+            {#if canApply}
+              <button type="button" class="primary" bind:this={applyButton} onclick={openConfirm} data-testid="upd-apply">{t.updApply}</button>
             {/if}
           </div>
 
@@ -662,7 +665,6 @@
         {#if st.available}
           <details class="part" data-testid="upd-notes-card">
             <summary>{t.updNotesHeading}</summary>
-            <p class="secondary">{t.updNotesSource}</p>
             {#if st.available.notes.trim() === ''}
               <p class="secondary">{t.updNotesEmpty}</p>
             {:else}
@@ -721,7 +723,41 @@
   {/if}
 </div>
 
+<!-- The confirmation (ADR 0010 U9): what is new, target, effect and the way back before the action (spec 7.1). -->
+{#if st?.available && canApply && confirmOpen}
+  {@const a = st.available}
+  <Dialog id="upd-confirm" medium title={t.updConfirmHeading} {busy} onclose={() => void closeConfirm()} returnFocus={applyButton}>
+    <div class="confirm" data-testid="upd-confirm">
+      <p class="num">{fmt('updConfirmFromTo', { from: st.installed_version, to: a.version })}</p>
+      <h3 id="upd-new-heading">{t.updWhatsNew}</h3>
+      <!-- Release notes are untrusted: one text node, never markup (ADR 0010 U9). -->
+      {#if a.notes.trim() === ''}
+        <p>{t.updNotesEmpty}</p>
+      {:else}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <div class="notes-text" role="group" aria-labelledby="upd-new-heading" tabindex="0" data-testid="upd-confirm-notes">{a.notes}</div>
+      {/if}
+      <KeyValueList lined aligned items={offerItems(a, false)} />
+      {#key errorSeq}
+        {#if formError}<FormMessage tone="critical" testid="form-error">{formError.text}</FormMessage>{/if}
+      {/key}
+      <form class="form" novalidate onsubmit={(e) => void submitApply(e, a.version, false)}>
+        <div class="buttons">
+          <button type="button" onclick={() => void closeConfirm()} disabled={busy}>{t.updCancel}</button>
+          <button type="submit" class="primary" bind:this={submitButton} disabled={busy} data-testid="upd-confirm-submit">{busy ? t.updConfirmWorking : t.updApply}</button>
+        </div>
+      </form>
+    </div>
+  </Dialog>
+{/if}
+
 <style>
+  .channel {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
   /* Two cards of the same height: Oarfish with what belongs to it, and the
      operating system. One column on a narrow window. */
   .pair {
@@ -850,13 +886,16 @@
     border-radius: var(--radius-md);
   }
 
+  /* In the dialog the notes are what is read: room for them. */
+  .confirm .notes-text {
+    min-height: min(16rem, 30vh);
+    max-height: 40vh;
+  }
+
   .confirm {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
-    padding: var(--space-3) var(--space-4);
-    border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-md);
   }
 
   @media (forced-colors: active) {
