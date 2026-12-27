@@ -242,4 +242,17 @@
   .buttons button {
     flex: 1 1 9rem;
   }
+
+  /* Phone: touch targets of at least 44 CSS px, and 1rem text in the select
+     so that iOS does not zoom the page on focus (tokens.css). */
+  @media (max-width: 39.999rem) {
+    .pick {
+      min-height: var(--target-touch);
+    }
+
+    select {
+      min-height: var(--target-touch);
+      font-size: 1rem;
+    }
+  }
 </style>

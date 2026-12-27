@@ -31,7 +31,8 @@
   header {
     display: flex;
     justify-content: center;
-    padding: var(--space-5) var(--space-4) 0;
+    /* env() is 0 except on a notched display in standalone mode (safe-area insets). */
+    padding: max(var(--space-5), env(safe-area-inset-top)) max(var(--space-4), env(safe-area-inset-right)) 0 max(var(--space-4), env(safe-area-inset-left));
   }
 
   .brand {
@@ -44,7 +45,7 @@
   }
 
   main {
-    padding: var(--space-4) var(--space-4) var(--space-7);
+    padding: var(--space-4) max(var(--space-4), env(safe-area-inset-right)) max(var(--space-7), env(safe-area-inset-bottom)) max(var(--space-4), env(safe-area-inset-left));
   }
 
   main:focus {

@@ -76,4 +76,28 @@
       box-shadow: inset 0 0 0 2px CanvasText;
     }
   }
+
+  /* Phone (D-C174). */
+  @media (max-width: 39.999rem) {
+    .conn {
+      gap: 0;
+      min-height: 0;
+      padding: var(--space-1);
+      font-size: 0;
+      background: transparent;
+      border: 0;
+      box-shadow: none;
+    }
+
+    /* Anything but live keeps its words. */
+    .conn:not([data-state='live']) {
+      gap: var(--space-1);
+      font-size: var(--text-xs);
+    }
+
+    .dot {
+      width: 0.625rem;
+      height: 0.625rem;
+    }
+  }
 </style>
