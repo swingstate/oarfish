@@ -86,6 +86,34 @@ describe('the module', () => {
     expect([theme(), attribute()]).toEqual(['dark', 'dark']);
     expect(initTheme()).toBe('auto'); // a new load
   });
+
+  it('sets the theme-color tags to the page colour of a kept choice and restores them on auto', () => {
+    // jsdom has no stylesheet, so the page colour is stubbed; the tags are the
+    // two of index.html.
+    document.head.innerHTML =
+      '<meta name="theme-color" content="#f4f7fa" media="(prefers-color-scheme: light)">' +
+      '<meta name="theme-color" content="#0a0c0e" media="(prefers-color-scheme: dark)">';
+    const computed = vi.spyOn(window, 'getComputedStyle').mockReturnValue({
+      getPropertyValue: () => ' #0a0c0e',
+    } as unknown as CSSStyleDeclaration);
+    const contents = () => Array.from(document.querySelectorAll('meta[name="theme-color"]')).map((m) => m.getAttribute('content'));
+
+    setTheme('dark');
+    expect(contents()).toEqual(['#0a0c0e', '#0a0c0e']);
+    setTheme('auto');
+    expect(contents()).toEqual(['#f4f7fa', '#0a0c0e']);
+    computed.mockRestore();
+    document.head.innerHTML = '';
+  });
+
+  it('does not fail without theme-color tags or readable styles', () => {
+    document.head.innerHTML = '';
+    const computed = vi.spyOn(window, 'getComputedStyle').mockReturnValue({
+      getPropertyValue: () => '',
+    } as unknown as CSSStyleDeclaration);
+    expect(() => setTheme('dark')).not.toThrow();
+    computed.mockRestore();
+  });
 });
 
 describe('the card', () => {

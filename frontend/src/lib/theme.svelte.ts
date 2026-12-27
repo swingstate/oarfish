@@ -28,10 +28,35 @@ function writeStored(choice: ThemeChoice): void {
 
 let current = $state<ThemeChoice>('auto');
 
+// The theme-color tags of index.html follow the system while no choice is kept.
+// With a kept choice they show the page colour of that choice, so that the status
+// bar area of an installed web app matches the app; on "auto" the original values
+// return. The colour is read from the tokens, not repeated here; before the styles
+// are read (the development server injects them late), nothing changes and the
+// system values stand. The originals are captured once, before the first sync.
+const originalThemeColor = new Map<Element, string | null>();
+
+function syncThemeColor(choice: ThemeChoice): void {
+  const metas = document.querySelectorAll('meta[name="theme-color"]');
+  if (choice === 'auto') {
+    for (const meta of metas) {
+      if (originalThemeColor.has(meta)) meta.setAttribute('content', originalThemeColor.get(meta) ?? '');
+    }
+    return;
+  }
+  const page = getComputedStyle(document.documentElement).getPropertyValue('--color-page').trim();
+  if (!page) return;
+  for (const meta of metas) {
+    if (!originalThemeColor.has(meta)) originalThemeColor.set(meta, meta.getAttribute('content'));
+    meta.setAttribute('content', page);
+  }
+}
+
 function apply(choice: ThemeChoice): void {
   current = choice;
   if (choice === 'auto') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', choice);
+  syncThemeColor(choice);
 }
 
 /** The chosen theme. Reading it in a template makes that code follow a change. */

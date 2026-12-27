@@ -111,6 +111,9 @@ describe('design tokens (ORB-NFR-011, WCAG 2.2 AA)', () => {
       let text = file.endsWith('index.html') ? html : read(file);
       // The one exception: the about page links to the project's repository. Nothing is loaded from it.
       if (file.endsWith('About.svelte')) text = text.replace("'https://github.com/swingstate/oarfish'", "''");
+      // Same-origin links (the manifest and the icons of the installable web app)
+      // load nothing external; a link with an external address still fails below.
+      if (file.endsWith('index.html')) text = text.replace(/<link[^>]*href="\/[^"]*"[^>]*>/g, '');
       expect(text, file).not.toMatch(/@import|@font-face|url\(|https?:\/\/|<link|\.woff/);
     }
   });
