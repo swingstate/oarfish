@@ -1,9 +1,10 @@
 {
   "schema_version": 1,
-  "list_version": 1,
+  "list_version": 2,
   "roots_version": 1,
   "keys": [
     {"key_id": "6A5E3803598C0D23", "public_key": "RWQjDYxZAzheagbnjVH01y1ThHRmZkVNnWJc2hsvXMFTyO3Lnu1ie+TB", "scope": "release", "status": "valid"},
-    {"key_id": "C8D9D19D67956CB4", "public_key": "RWS0bJVnndHZyNPPQFk9kFV9PKH51I/oVTqFpDq/d1dntiI8Xslh4pK6", "scope": "components", "status": "valid"}
+    {"key_id": "C8D9D19D67956CB4", "public_key": "RWS0bJVnndHZyNPPQFk9kFV9PKH51I/oVTqFpDq/d1dntiI8Xslh4pK6", "scope": "components", "status": "valid"},
+    {"key_id": "19D54045ED8B0E8A", "public_key": "RWSKDovtRUDVGV9OP4XuBq0/ICKXlhzT3LlWhbrkgptJ7rbCf+pFcN8Q", "scope": "apps", "status": "valid"}
   ]
 }
