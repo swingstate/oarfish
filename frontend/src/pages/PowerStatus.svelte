@@ -4,7 +4,7 @@
   import { overLoopback } from '../lib/reach';
   import { powerHostLabel, probeHealth, type PowerAction, type PowerHost } from '../lib/power';
 
-  // ADR 0011 B6 and A10; docs/UI.md, "Restart and shutdown". After an accepted
+  // ADR 0011 B6 and A11; docs/UI.md, "Restart and shutdown". After an accepted
   // request App.svelte shows this view instead of the shell: no navigation, no
   // other page, no other request. It asks GET /healthz (public, no session)
   // every 3 s and says what is expected, not what happened: a polling browser
