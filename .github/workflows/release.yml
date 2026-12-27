@@ -1,7 +1,7 @@
 name: Release
 
-# A pushed version tag (v*) builds, signs and publishes a GitHub Release. That is
-# the only way to publish.
+# A pushed version tag (v*, or dev-* for a development build, D-C175) builds,
+# signs and publishes a GitHub Release. That is the only way to publish.
 # A manual run (workflow_dispatch) is always a dry run: it builds and checks
 # everything, signs with throwaway roots, a throwaway key list, a throwaway
 # release key and a throwaway component key (the real one is offline, ADR 0013),
@@ -19,7 +19,7 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*", "dev-*"]
   pull_request:
     paths:
       - ".github/workflows/release.yml"
@@ -40,7 +40,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # true only for a tag push (the push trigger above is limited to v* tags).
+  # true only for a tag push (the push trigger above is limited to v* and dev-* tags).
   PUBLISH: ${{ github.event_name == 'push' }}
 
 jobs:
@@ -58,6 +58,7 @@ jobs:
     outputs:
       version: ${{ steps.meta.outputs.version }}
       tag: ${{ steps.meta.outputs.tag }}
+      release_tag: ${{ steps.meta.outputs.release_tag }}
       commit: ${{ steps.meta.outputs.commit }}
       publish: ${{ steps.meta.outputs.publish }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
@@ -74,23 +75,37 @@ jobs:
         run: |
           commit="$(git rev-parse HEAD)"
           if [ "$PUBLISH" = true ]; then
-            [ "$REF_TYPE" = tag ] || { echo "::error::publishing needs a v* tag, got $REF_TYPE '$REF_NAME'"; exit 1; }
-            if ! [[ "$REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
-              echo "::error::tag '$REF_NAME' is not vMAJOR.MINOR.PATCH[-prerelease]"
+            [ "$REF_TYPE" = tag ] || { echo "::error::publishing needs a v* or dev-* tag, got $REF_TYPE '$REF_NAME'"; exit 1; }
+            if ! [[ "$REF_NAME" =~ ^(v|dev-)(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::tag '$REF_NAME' is not vMAJOR.MINOR.PATCH[-prerelease] or dev-MAJOR.MINOR.PATCH-prerelease"
               exit 1
             fi
             version="${REF_NAME#v}"
+            version="${version#dev-}"
+            # A development build has "dev" in its prerelease part and is tagged
+            # dev-, never v: releases before D-C175 offer every v tag (D-C175).
+            dev=false
+            case ".${version#*-}." in *.dev.*) [ "$version" = "${version#*-}" ] || dev=true ;; esac
+            tagged_dev=false
+            case "$REF_NAME" in dev-*) tagged_dev=true ;; esac
+            [ "$dev" = "$tagged_dev" ] \
+              || { echo "::error::tag $REF_NAME: a development build (.dev.) is tagged dev-, every other release v"; exit 1; }
+            release_tag="$REF_NAME"
             # Releases come from main only.
             git merge-base --is-ancestor "$commit" origin/main \
               || { echo "::error::tag $REF_NAME points to a commit that is not on main"; exit 1; }
           else
             version="0.0.0-dryrun.$(git rev-parse --short=7 HEAD)"
+            release_tag="v$version"
           fi
           prerelease=false
           case "$version" in *-*) prerelease=true ;; esac
           {
             echo "version=$version"
+            # The name inside the release (manifest, signature comment) is always
+            # v<version>; release_tag is the git tag of the GitHub release.
             echo "tag=v$version"
+            echo "release_tag=$release_tag"
             echo "commit=$commit"
             echo "publish=$PUBLISH"
             echo "prerelease=$prerelease"
@@ -263,7 +278,7 @@ jobs:
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.build.outputs.tag }}
+          TAG: ${{ needs.build.outputs.release_tag }}
           VERSION: ${{ needs.build.outputs.version }}
           PRERELEASE: ${{ needs.build.outputs.prerelease }}
         run: |
