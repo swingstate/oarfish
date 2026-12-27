@@ -64,6 +64,7 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		"backup_created", "backup_failed", "backup_restored", "backup_restore_failed", "board_list_installed",
 		// ADR 0024, the second factor
 		"mfa_enabled", "mfa_disabled", "mfa_recovery_codes_replaced", "mfa_recovery_code_used", "mfa_failed",
+		"mfa_browser_trusted", "mfa_browser_untrusted",
 		// ADR 0027, the journal view
 		"journal_read")
 	if got := keys(actions); !slices.Equal(got, wantActions) {

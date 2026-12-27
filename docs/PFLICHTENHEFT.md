@@ -2,7 +2,7 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.30
+- Dokumentversion: 0.4.31
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
 - Stand: 27. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
@@ -582,6 +582,7 @@ Nach dem MVP (D-C143): Die Anforderungen dieses Abschnitts gelten unverändert, 
 | ORB-AUTH-004 | Das Konto muss sich mit einem zweiten Faktor schützen lassen: ein Einmalcode aus einer Authenticator-App (TOTP), ohne externen Dienst. Standardmäßig aus (D-C148, ADR 0024). | MUSS | Einschalten mit QR-Code und bestätigendem Code; die Anmeldung verlangt dann Passwort und Code; ein Code gilt nur einmal; Fehlversuche sind rate-limitiert. |
 | ORB-AUTH-005 | Der Verlust des Handys darf nicht aussperren. | MUSS | Einmal-Wiederherstellungscodes funktionieren je einmal; ein dokumentierter Weg auf der Hardware schaltet den zweiten Faktor ab, ohne das Konto zu löschen. |
 | ORB-AUTH-006 | Die SSH-Schlüssel des verknüpften Benutzers müssen in der GUI angezeigt, hinzugefügt und entfernt werden können (D-C149, ADR 0021). | MUSS | Nur im Administrationsmodus und nur öffentliche Schlüssel; private Schlüssel werden abgelehnt. Bei einem Benutzer, der root werden kann, prüft der Broker beim Hinzufügen zusätzlich das Passwort, und die Oberfläche warnt. Name und Schlüssel stehen weder im Audit noch in Logs. |
+| ORB-AUTH-007 | Nach einem Code darf der Browser auf Wunsch 30 Tage als vertraut gelten; dort genügt dann das Passwort (D-C165, ADR 0024 T12). | SOLL | Nicht vorausgewählt; das Passwort wird weiter verlangt; vertraute Browser sind sichtbar und entfernbar; Passwortänderung und Abschalten des zweiten Faktors beenden jedes Vertrauen. |
 | ORB-SEC-001 | Core und Webprozess müssen unprivilegiert laufen. | MUSS | Dedizierter Benutzer ohne Login-Shell und ohne pauschale sudo-Rechte. |
 | ORB-SEC-002 | Privilegierte Operationen müssen über einen eng begrenzten Broker erfolgen. | MUSS | Nur definierte, typisierte, validierte und auditierte Operationen eines privilegierten Systemdienstes sind verfügbar; der Katalog wächst ohne Installer-Lauf (D-C101). |
 | ORB-SEC-003 | Der Broker muss Board- und Plugin-Capabilities prüfen. | MUSS | Nicht freigegebene Operationen werden technisch abgelehnt. |
@@ -1120,6 +1121,7 @@ Das geschlossene Vokabular steht in ADR 0015 P4 (D-C121); hinzu kommen unter and
 | AT-032 | App-Liste, App-Update, Prüfzeichen | Neue Liste ohne Release, Ablehnung falscher Listen, Update und Rückkehr mit Daten auf beiden Karten; Nachweisdateien der Apps des MVP. |
 | AT-033 | Eigene Container | Öffentliches und privates Image, Ablehnung aller Punkte von ORB-CNT-016, Test-Token nirgends lesbar, auf beiden Karten. |
 | AT-034 | Zweiter Faktor | Anmeldung mit Code und mit Wiederherstellungscode, kein Code zweimal, Rückweg auf der Hardware, kein Geheimnis in Audit oder Log. |
+| AT-035 | Vertrauter Browser | Ohne Code nur mit Cookie und Passwort, Ablauf nach 30 Tagen, Entfernen und Passwortänderung wirken. |
 | AT-030 | Verlauf (nach dem MVP, D-C101) | Schreiblast und Leerlauf-CPU mit eingeschalteter Hintergrundmessung. |
 
 ### 12.4 Nachweisführung
@@ -1371,4 +1373,5 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.27 | 25. Dezember 2026 | ORB-SEC-012: Dauer des Administrationsmodus einstellbar, 5 bis 60 Minuten oder bis zum Abmelden, Standard 15 Minuten (D-C155); Kopfzeile: Dokumentversion und Stand. Nichts davon ist auf einem Gerät verifiziert. |
 | 0.4.28 | 25. Dezember 2026 | Files ist ein Plugin und standardmäßig ausgeschaltet (D-C158, ADR 0015 A10, ADR 0017 A4, ADR 0020 A2, ADR 0022 A3): 6.13 Einleitung, neu ORB-FIL-011; 7.2 (Menüeintrag Dateien nur bei aktivem Plugin); Kopfzeile: Dokumentversion. Nichts davon ist auf einem Gerät verifiziert. |
 | 0.4.29 | 26. Dezember 2026 | Releases bis zum MVP (D-C162): Abschnitt 4.3 (Docker-Installation und Web-Terminal nach dem MVP), 14.2 (Reihenfolge: G11 nach dem MVP, Zuordnung der Releases), 16 (Punkt 19 ohne AI, weil Assist nach D-C143 nicht zum MVP gehört); Kopfzeile: Dokumentversion und Stand. |
-| 0.4.30 | 27. Dezember 2026 | Journal- und Prozessansicht gehören zum MVP, nicht mehr Reserve (D-C164): 4.1, ORB-LOG-001, 7.2, 14.2 (G7). ORB-SEC-012: Das Lesen der Journal-Ansicht braucht nur die Sitzung (D-C166, ADR 0027). |
+| 0.4.30 | 27. Dezember 2026 | Entscheidung zum vertrauten Browser (D-C165): 6.11 (neu ORB-AUTH-007), 12.3 (AT-035); Kopfzeile: Dokumentversion. |
+| 0.4.31 | 27. Dezember 2026 | Journal- und Prozessansicht gehören zum MVP, nicht mehr Reserve (D-C164): 4.1, ORB-LOG-001, 7.2, 14.2 (G7). ORB-SEC-012: Das Lesen der Journal-Ansicht braucht nur die Sitzung (D-C166, ADR 0027). |

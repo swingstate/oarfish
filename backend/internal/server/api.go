@@ -134,6 +134,9 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/account/mfa/recovery": {target: audit.TargetAccount, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: a.mfaRecovery},
 		}},
+		"/api/v1/account/mfa/trusted": {target: audit.TargetAccount, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: a.mfaUntrust},
+		}},
 		"/api/v1/setup": {target: audit.TargetSetup, endpoints: map[string]endpoint{
 			http.MethodPost: {access: public, setupOpen: true, handle: a.setup},
 		}},

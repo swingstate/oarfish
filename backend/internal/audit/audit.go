@@ -81,6 +81,8 @@ const (
 	MFARecoveryCodesReplaced Action = "mfa_recovery_codes_replaced"
 	MFARecoveryCodeUsed      Action = "mfa_recovery_code_used"
 	MFAFailed                Action = "mfa_failed" // aggregated
+	MFABrowserTrusted        Action = "mfa_browser_trusted"
+	MFABrowserUntrusted      Action = "mfa_browser_untrusted"
 	// The actions of the update (ADR 0009 amendment A6). Neither is aggregated.
 	UpdateStarted  Action = "update_started"
 	UpdateFinished Action = "update_finished"
@@ -589,7 +591,7 @@ func UpdateTarget(version string) Target { return Target("update/" + version) }
 
 var (
 	actions = map[Action]bool{SetupCompleted: true, LoginSucceeded: true, LoginFailed: true, Logout: true,
-		PasswordChanged: true, PasswordChangeFailed: true, MFAEnabled: true, MFADisabled: true, MFARecoveryCodesReplaced: true, MFARecoveryCodeUsed: true, MFAFailed: true, ProfileChanged: true, SessionEnded: true, RequestRejected: true,
+		PasswordChanged: true, PasswordChangeFailed: true, MFAEnabled: true, MFADisabled: true, MFARecoveryCodesReplaced: true, MFARecoveryCodeUsed: true, MFAFailed: true, MFABrowserTrusted: true, MFABrowserUntrusted: true, ProfileChanged: true, SessionEnded: true, RequestRejected: true,
 		UpdateStarted: true, UpdateFinished: true,
 		ServiceStart: true, ServiceStop: true, ServiceRestart: true,
 		SystemReboot: true, SystemPoweroff: true, AdminOpened: true, AdminClosed: true, AdminFailed: true,
