@@ -2,9 +2,9 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.29
+- Dokumentversion: 0.4.30
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
-- Stand: 26. Dezember 2026
+- Stand: 27. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
 - Produktfokus: Single-Board-Computer, Edge-Geräte und kleine Linux-Appliances
 - Initial verifizierte Plattform: Raspberry Pi Zero 2 W mit Raspberry Pi OS Lite 64-bit
@@ -309,7 +309,7 @@ Profile dürfen keine beliebigen Shellkommandos enthalten. Sie referenzieren aus
 - Geräteerkennung mit Board-, OS-, Kernel- und Architekturinformationen.
 - Dashboard mit realen Ressourcen-, Temperatur-, Speicher- und Netzwerkdaten.
 - Anzeige von Throttling, CPU-Frequenz und Power-Warnungen, soweit erkannt.
-- systemd-Dienste, Journal, Prozesse, Netzwerk- und Storage-Übersicht. Die Journal- und die Prozessansicht sind Reserve und dürfen nach der MVP-Abnahme folgen (ORB-LOG-001, ORB-PRC-001, 6.4).
+- systemd-Dienste, Journal, Prozesse, Netzwerk- und Storage-Übersicht. Die Journal- und die Prozessansicht gehören zum MVP (ORB-LOG-001, ORB-PRC-001, 6.4; D-C164).
 - Zugriff im lokalen Netz über HTTPS mit selbstsigniertem Zertifikat, vom Installer standardmäßig eingeschaltet; eine Installer-Option belässt Oarfish auf Loopback (D-C105).
 - Dateizugriff (Files) auf feste, vom Produkt vorgegebene Verzeichnisse: Lesen mit Anmeldung; im Administrationsmodus Ordner anlegen, Umbenennen, Verschieben, Kopieren, Löschen (mit Papierkorb), Hochladen, Textdateien bearbeiten, Verknüpfungen anlegen, Packen und Entpacken und Rechte eigener Einträge ändern (D-C136, D-C144). Netzwerkfreigaben (SMB, NFS) anderer Rechner werden eingebunden und wie ein Laufwerk genutzt (D-C144).
 - Verknüpfung des Oarfish-Kontos mit einem Benutzer der Hardware (vorhanden oder neu angelegt, mit eigenem Ordner) und Verwaltung seiner SSH-Schlüssel (D-C149, ADR 0021).
@@ -465,7 +465,7 @@ Die folgenden Anforderungen sind verbindliche Grundlage für Implementierung, Te
 | ORB-SVC-001 | systemd-Dienste müssen filterbar gelistet werden. | MUSS | Name, Status, Startmodus und Kurzbeschreibung sind sichtbar. |
 | ORB-SVC-002 | Start, Stop und Neustart müssen mit Auswirkungsbeschreibung und Bestätigung möglich sein. | MUSS | Aktion wird autorisiert, protokolliert und verifiziert. Einmalige Aufgaben (Type=oneshot) und vorübergehend angelegte Dienste verwaltet Oarfish nicht; Vorlagen-Instanzen, die weder laufen noch fehlgeschlagen sind, bietet Oarfish nicht zum Starten an; die genauen Regeln stehen in ADR 0011 (D-C88). |
 | ORB-SVC-003 | Kritische Systemdienste müssen besonders gekennzeichnet sein. | SOLL | Netzwerk, SSH, Oarfish und Containerengines zeigen zusätzliche Warnung. Dienste, die den Zugang zum Gerät trennen können (zum Beispiel SSH, Netzwerkpfad, `tailscaled` und der Name im lokalen Netz; die Liste steht in ADR 0011), lassen sich nur neu starten, nicht stoppen (D-C87, D-C88). |
-| ORB-LOG-001 | Das Journal muss nach Zeit, Priorität, Unit und Freitext filterbar sein. | SOLL | Filter sind kombinierbar und Ergebnisse werden begrenzt nachgeladen. Reserve: darf nach der MVP-Abnahme folgen. |
+| ORB-LOG-001 | Das Journal muss nach Zeit, Priorität, Unit und Freitext filterbar sein. | SOLL | Filter sind kombinierbar und Ergebnisse werden begrenzt nachgeladen. |
 | ORB-LOG-002 | Loganzeige muss Secrets und definierte sensible Muster maskieren. Das gilt für jede Anzeige von Logs und Systemdateien. Namen und Beschreibungen von systemd-Units sind kein Log- oder Systemdateiinhalt; sie werden als begrenzter reiner Text angezeigt (D-C87). | MUSS | Testfälle decken Tokens, Keys und Passwörter ab. |
 | ORB-PRC-001 | Oarfish muss Prozesse nach CPU und RAM anzeigen. | SOLL | PID, Benutzer, Prozessname, CPU und RAM werden dargestellt. |
 | ORB-OSU-001 | APT-Updates müssen klassifiziert angezeigt werden, sofern die Anzeige ohne Programmaufruf und innerhalb des Speicherbudgets möglich ist. Die Prüfung im Geräte-Spike S1 ist erfolgt: Die Zahl verfügbarer Updates lässt sich ohne Programmaufruf nicht ableiten, daher wird die Anzeige zusammen mit den Operationen für OS-Updates im Entwurfsblock DB1 entworfen (D-C78, D-C103). | SOLL | Sicherheits- und reguläre Updates sind getrennt. |
@@ -677,7 +677,7 @@ Das Hauptmenü ist eine flache Liste ohne Gruppenüberschriften (D-C135, ersetzt
 | Hardware | Modell, SoC, OS, Kernel, Supportstatus, Fähigkeiten, Sensoren und Bootmedium (früher "Gerät"). |
 | Speicher | Dateisysteme, Bootmedium, Belegung und Schreiblast-Hinweis; nur lesend. |
 | Netzwerk | Schnittstellen, Standardroute, DNS und WLAN-Anzeige; Beitrag von Tailscale. |
-| Aktivität | Dienste, Neustart, Reboot und Shutdown; Journal und Prozesse als Reserve. |
+| Aktivität | Dienste, Neustart, Reboot und Shutdown; Journal und Prozesse (D-C164). |
 | Erweiterungen | Die eine Seite, auf der alle Plugins verwaltet werden: Berechtigungen, Versionen, Updates und Kompatibilität; Oarfish Assist erscheint als Beitrag, wenn das Plugin aktiv ist. Eine Erweiterung mit eigener Seite hat in ihrer Zeile den Link "Öffnen". |
 | Einstellungen | Konto, Sprache, Zugriff und HTTPS, Update-Hinweis und, nach dem MVP, Verlauf; dazu der Bereich "Update" mit dem Oarfish-Update (9.5). |
 
@@ -1190,7 +1190,7 @@ Der Implementierungsagent muss vor jeder Arbeit:
 | G5.1 | Lokaler Zugriffsschutz und Audit-Grundlage | Erstkonto-Einrichtung (ORB-ONB-002), lokales Administratorkonto mit Anmeldung, Abmeldung und Passwortänderung (ORB-AUTH-001), serverseitig invalidierbare Sitzungen mit sicheren Cookies (ORB-AUTH-002), Rate-Limit für Anmeldeversuche (ORB-AUTH-003), CSRF- und Herkunftsschutz (ORB-SEC-004), restriktive Datei-Rechte (ORB-SEC-005), Audit-Log (ORB-SEC-006) ohne Secrets (ORB-SEC-007). G5.1 bleibt auf Loopback beschränkt; die explizite Konfiguration für nicht-lokale Bindung behandelt der Design-Stopp D-D10 vor dem MVP-Release (D-C48, ADR 0009). Design-Stopp mit ADR zu Passwort-Hashing, Sitzungsspeicher, Audit-Speicher unter Berücksichtigung der microSD-Schreiblast und Erstkonto-Einrichtung. | Zustandsändernde Endpunkte lehnen Anfragen ohne gültige Sitzung und ohne CSRF-Schutz ab; Audit-Einträge enthalten keine Secrets; Anmeldung auf dem Raspberry Pi verifiziert. |
 | G6 | Self-Update | GUI, Update Manager, Signaturprüfung, atomare Aktivierung und Rollback. Update Helper als separater privilegierter Prozess. Teilschritte G6.0 bis G6.10 nach ADR 0010 (D-C53, D-C63). | Erfolgs- und Fehlerupdate auf Pi verifiziert. G6 ist erst mit G6.10 abgeschlossen. |
 | G6.10 | Austausch von Update Helper und Units durch GUI-Update | Eigene Bestätigung, Prüfung der Unit-Dateien gegen fest einkompilierte Regeln, Rollback des Helpers, Schlüsselregel (D-C54, D-C60, ADR 0010, U15). | Austausch von Update Helper und Units mit dem Produktionsschlüssel auf dem Pi verifiziert; Fehlerfälle nachgewiesen und gekennzeichnet. |
-| G7 | System Core | Dienste, Journal, Prozesse, Reboot und Shutdown. Privilege Broker mit fester Allowlist (ORB-SEC-002). Journal und Prozesse sind Reserve nach der MVP-Abnahme. | Sicherer Dienstneustart End-to-End. Reboot und Shutdown auf dem Referenzgerät nachgewiesen (Nachweisklasse D, D-C87). |
+| G7 | System Core | Dienste, Journal, Prozesse, Reboot und Shutdown. Privilege Broker mit fester Allowlist (ORB-SEC-002). Journal und Prozesse gehören zum MVP (D-C164). | Sicherer Dienstneustart End-to-End. Reboot und Shutdown auf dem Referenzgerät nachgewiesen (Nachweisklasse D, D-C87). |
 | G8 | Plugin Runtime | Manifest, Lifecycle, Capability-Modell und Beispielplugin. Capability-Prüfung im Broker (ORB-SEC-003). Host-Inventar und Plugin-Vertrag. Teilschritte G8.1 bis G8.3 nach ADR 0015 P9 (D-C121). | Fehlerhaftes Plugin blockiert Core nicht. |
 | G9 | Tailscale Plugin | Setup, Login, Status, Enable/Disable und Audit. Installation per GUI über eine typisierte Broker-Aktion (eigener Entwurfsstopp). | Realer Workflow auf Pi. |
 | ST2 | Laufwerke verwalten | Laufwerke zeigen, formatieren, ein- und aushängen, RAID 1 (ADR 0018, D-C138); nach dem Release mit F2 und vor G10. | ORB-STO-005 und ORB-STO-008 bis -012 nachgewiesen. |
@@ -1371,3 +1371,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.27 | 25. Dezember 2026 | ORB-SEC-012: Dauer des Administrationsmodus einstellbar, 5 bis 60 Minuten oder bis zum Abmelden, Standard 15 Minuten (D-C155); Kopfzeile: Dokumentversion und Stand. Nichts davon ist auf einem Gerät verifiziert. |
 | 0.4.28 | 25. Dezember 2026 | Files ist ein Plugin und standardmäßig ausgeschaltet (D-C158, ADR 0015 A10, ADR 0017 A4, ADR 0020 A2, ADR 0022 A3): 6.13 Einleitung, neu ORB-FIL-011; 7.2 (Menüeintrag Dateien nur bei aktivem Plugin); Kopfzeile: Dokumentversion. Nichts davon ist auf einem Gerät verifiziert. |
 | 0.4.29 | 26. Dezember 2026 | Releases bis zum MVP (D-C162): Abschnitt 4.3 (Docker-Installation und Web-Terminal nach dem MVP), 14.2 (Reihenfolge: G11 nach dem MVP, Zuordnung der Releases), 16 (Punkt 19 ohne AI, weil Assist nach D-C143 nicht zum MVP gehört); Kopfzeile: Dokumentversion und Stand. |
+| 0.4.30 | 27. Dezember 2026 | Journal- und Prozessansicht gehören zum MVP, nicht mehr Reserve (D-C164): 4.1, ORB-LOG-001, 7.2, 14.2 (G7). |
