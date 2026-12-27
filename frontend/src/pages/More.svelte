@@ -2,6 +2,8 @@
   import Icon from '../components/Icon.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import { t } from '../lib/i18n';
+  import { isInstalled, proposeInstall } from '../lib/install.svelte';
+  import { isPhone } from '../lib/phone.svelte';
   import { moreItems } from '../lib/phoneNav';
   import type { NavItem } from '../lib/ui';
 
@@ -28,6 +30,9 @@
     {/each}
   </ul>
   <ul>
+    {#if isPhone() && !isInstalled()}
+      <li><button type="button" onclick={proposeInstall}><Icon name="download" /><span class="label">{t.installTitle}</span></button></li>
+    {/if}
     <li><a href="#/about"><Icon name="info" /><span class="label">{t.navAbout}</span></a></li>
   </ul>
 </div>
@@ -51,7 +56,8 @@
     border-top: 1px solid var(--color-border);
   }
 
-  a {
+  a,
+  button {
     display: flex;
     align-items: center;
     gap: var(--space-3);
@@ -61,7 +67,8 @@
     text-decoration: none;
   }
 
-  a > :global(svg) {
+  a > :global(svg),
+  button > :global(svg) {
     flex: none;
     color: var(--color-accent);
   }
@@ -76,6 +83,15 @@
   small {
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
+  }
+
+  button {
+    width: 100%;
+    font-size: inherit;
+    text-align: start;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
   }
 
   a::after {
