@@ -463,3 +463,25 @@ The host inventory (ADR 0015 P10 H1) already names an active firewall; when it n
 **The first load.** The authority is downloaded over a connection the client does not yet trust. A machine in the middle could hand out another one, without constraints. The person compares the fingerprint of the installed certificate with the one on the page, best over a path they already trust.
 
 **Not checked.** That iOS installs a profile after the warning was passed, and the steps on each system, are to be tried on real devices.
+
+## Amendment A10: HTTPS for apps whose page needs it
+
+- Status: **Proposed** (2026-12-26, D-C163; accepted by the merge). Nothing is Verified.
+
+**Why.** The web vault of Vaultwarden uses the browser's cryptography, which a browser gives only to a secure context. Apps are served over plain HTTP on the home network, so its page would not work there.
+
+**Change.** An entry of the app list may require `https`. The root side then publishes its port on **loopback only**. The service answers the same port number with HTTPS on each address where it has a listener of its own (N1, A6), with the certificate of N3 or A9, and passes each request on to loopback.
+
+| Question | Decision |
+|---|---|
+| Who terminates TLS | The service. The certificate key stays with it; no app and no container gets a key. A person who trusts the own authority (A9) trusts these apps too. |
+| Alternatives | TLS inside the container needs a second certificate and key in a folder of the app (a second warning, or Oarfish's key in a foreign image); a second proxy container needs more memory and its own certificate. |
+| Which ports | Only ports of the range of apps (8080 to 8099) of containers that the root side marks `https`. The service keeps them in its state directory (`apps-https`) and takes them from each full list of containers. A port is given up before a new app takes it. |
+| Sign-in | None by Oarfish: the app has its own. |
+| Cookies | A browser sends the cookies of a host to every port. The service removes the cookies of Oarfish from each request and from each `Set-Cookie` of the answer. A page of the app is another origin than Oarfish, and the CSRF check of Oarfish asks for the same origin. |
+| Names | The Host check of N5, with the app's port. |
+| Limits | A gate of its own (96 connections, 32 per source), so that an app never takes Oarfish's connections. Header timeout and idle timeout; no time limit for a request, because of uploads and the open connection for notices. |
+| Log | Nothing of a request is logged; an address can hold a token. |
+| LAN off | The app is reachable from the hardware itself only (loopback, plain HTTP). |
+
+**The risk that remains.** The process that faces the network now also carries the traffic of such an app. A fault in Go's reverse proxy would be reachable there. A request to the app's page passes through memory of the service; Vaultwarden encrypts the vault in the browser, so the service sees the encrypted vault and the sign-in hash, not the master password.

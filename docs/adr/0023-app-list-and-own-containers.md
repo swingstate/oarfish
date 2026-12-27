@@ -233,6 +233,16 @@ A tenth app for the list. One container, SQLite, no engine socket and no added r
 - **Tried in the cloud, not on hardware** (2026-12-26, amd64, Docker with its default seccomp profile, the variables of the entry): the image starts without `seccomp:unconfined` (the vendor's example sets it), the sign-in with the chosen password works, and a later start with another password keeps the first one.
 - **Not tested on hardware:** rootless Podman on arm64, indexing, the memory under load, an update and the way back.
 
+## A5. Vaultwarden (proposal, accepted by the merge)
+
+An eleventh app for the list (D-C163). One container, SQLite in the folder `data`, no engine socket and no added right. Its entry requires `https` (ADR 0012 A10).
+
+- **Settings:** none of the app's own. The admin page stays off (no `ADMIN_TOKEN` is set), so there is no secret to make or show. **Registration stays open** as the app ships: whoever reaches the address can create an account of their own and sees nothing of others.
+- **Not set:** `DOMAIN` (a hardware has several addresses), so hardware security keys as a second step, invitations by e-mail and push to phones do not work.
+- **Memory:** 256 MB limit; about 8 MB at idle and 17 MB after a first account (measured in the cloud).
+- **Tried in the cloud, not on hardware** (2026-12-26, amd64, Docker): the image starts with the two variables, `/alive` answers, and through the front of ADR 0012 A10 a browser created an account, opened the vault and held the connection for notices.
+- **Not tested on hardware:** rootless Podman on arm64, the Bitwarden apps with the own certificate authority, an update and the way back.
+
 ## Kurzfassung (Deutsch)
 
 1. Es gibt eine eigene App-Liste, die du signierst. Neue App-Versionen brauchen dann kein Oarfish-Release mehr.

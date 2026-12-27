@@ -46,6 +46,8 @@ type Container struct {
 	// Template and Port: set for a container Oarfish deployed.
 	Template string `json:"template,omitempty"`
 	Port     int    `json:"port,omitempty"`
+	// HTTPS: the service answers HTTPS on that port (ADR 0012 A10).
+	HTTPS bool `json:"https,omitempty"`
 	// Own: the name of an own container (ADR 0023 D).
 	Own string `json:"own,omitempty"`
 	// What a running container uses (ADR 0019 A14).
