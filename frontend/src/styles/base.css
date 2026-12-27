@@ -364,3 +364,31 @@ a.open-button:hover {
   background: var(--color-accent-hover);
   border-color: var(--color-accent-hover);
 }
+
+/* ---- Phone (below 40rem, which covers 375 to 430 CSS px) ----
+   Touch targets at least 44 CSS px (WCAG 2.5.5, Apple HIG): --target-min is
+   raised to --target-touch in tokens.css, and the element defaults that set a
+   literal size follow here. Fields get 1rem text, so that iOS does not zoom
+   the page when a field takes the focus. Components that set their own literal
+   size raise it in their own phone block. */
+@media (max-width: 39.999rem) {
+  button {
+    min-width: var(--target-touch);
+    min-height: var(--target-touch);
+  }
+
+  input[type='search'],
+  :where(select, input[type='number'], input[type='email'], input[type='text'], input[type='password']) {
+    min-height: var(--target-touch);
+    font-size: 1rem;
+  }
+
+  .areas a,
+  .areas button {
+    min-height: var(--target-touch);
+  }
+
+  a.open-button {
+    min-height: var(--target-touch);
+  }
+}

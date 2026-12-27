@@ -133,4 +133,11 @@
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
   }
+
+  /* Phone: every entry is a touch target of at least 44 CSS px (tokens.css). */
+  @media (max-width: 39.999rem) {
+    button {
+      min-height: var(--target-touch);
+    }
+  }
 </style>

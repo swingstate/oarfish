@@ -118,4 +118,12 @@
     background: transparent;
     border-color: transparent;
   }
+
+  /* Phone: the opener is a touch target of at least 44 CSS px (tokens.css). */
+  @media (max-width: 39.999rem) {
+    .opener {
+      width: var(--target-touch);
+      min-height: var(--target-touch);
+    }
+  }
 </style>

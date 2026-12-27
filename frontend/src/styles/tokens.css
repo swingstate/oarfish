@@ -135,6 +135,7 @@
   --sidebar-width: 15.5rem;
   --content-max: 80rem;
   --target-min: 1.5rem; /* smallest interactive target, 24 CSS px (WCAG 2.5.8) */
+  --target-touch: 2.75rem; /* touch target on a phone, 44 CSS px (WCAG 2.5.5, Apple HIG) */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -231,5 +232,15 @@
   :root {
     --duration-fast: 0.01ms;
     --duration-base: 0.01ms;
+  }
+}
+
+/* Phone (below 40rem, which covers 375 to 430 CSS px): every interactive target
+   is at least 44 CSS px, so a finger hits it (WCAG 2.5.5, Apple HIG). The components
+   that name --target-min follow this without their own media query; the few that
+   set a literal size raise it in their own phone block (base.css and the components). */
+@media (max-width: 39.999rem) {
+  :root {
+    --target-min: var(--target-touch);
   }
 }

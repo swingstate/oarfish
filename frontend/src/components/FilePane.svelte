@@ -842,4 +842,17 @@
       border-color: Highlight;
     }
   }
+
+  /* Phone: touch targets of at least 44 CSS px, and 1rem text in the place
+     select so that iOS does not zoom the page on focus (tokens.css). */
+  @media (max-width: 39.999rem) {
+    .place {
+      min-height: var(--target-touch);
+      font-size: 1rem;
+    }
+
+    .name {
+      min-height: var(--target-touch);
+    }
+  }
 </style>

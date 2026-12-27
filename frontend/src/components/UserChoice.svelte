@@ -172,4 +172,12 @@
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-md);
   }
+
+  /* Phone: 44 CSS px and 1rem text, so that iOS does not zoom the page on focus. */
+  @media (max-width: 39.999rem) {
+    select {
+      min-height: var(--target-touch);
+      font-size: 1rem;
+    }
+  }
 </style>

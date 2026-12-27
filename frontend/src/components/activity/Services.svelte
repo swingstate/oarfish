@@ -809,4 +809,23 @@
       border-color: Highlight;
     }
   }
+
+  /* Phone: touch targets of at least 44 CSS px, and 1rem text in the filter
+     field so that iOS does not zoom the page on focus (tokens.css). */
+  @media (max-width: 39.999rem) {
+    .filters > input {
+      min-height: var(--target-touch);
+      font-size: 1rem;
+    }
+
+    .choice {
+      min-height: var(--target-touch);
+    }
+
+    /* The radio covers the whole label including its 1 px border, so that the
+       target is the full 44 CSS px and not 2 px less. */
+    .choice input {
+      inset: -1px;
+    }
+  }
 </style>

@@ -113,7 +113,10 @@
     flex-direction: column;
     height: 100vh;
     overflow-y: auto;
-    padding: var(--space-4) var(--space-3);
+    /* env() is 0 except on a notched display in standalone mode, so the desktop
+       padding is unchanged there (safe-area insets, viewport-fit=cover). */
+    padding-block: max(var(--space-4), env(safe-area-inset-top)) max(var(--space-4), env(safe-area-inset-bottom));
+    padding-inline: max(var(--space-3), env(safe-area-inset-left)) max(var(--space-3), env(safe-area-inset-right));
   }
 
   .brand {
@@ -186,7 +189,8 @@
 
   main {
     min-width: 0;
-    padding: var(--space-4) var(--space-7);
+    padding-block: var(--space-4) max(var(--space-4), env(safe-area-inset-bottom));
+    padding-inline: max(var(--space-7), env(safe-area-inset-left)) max(var(--space-7), env(safe-area-inset-right));
   }
 
   main:focus {
@@ -237,7 +241,8 @@
       flex-wrap: wrap;
       align-items: center;
       gap: 0 var(--space-4);
-      padding: var(--space-1) var(--space-4);
+      padding-block: max(var(--space-1), env(safe-area-inset-top)) var(--space-1);
+      padding-inline: max(var(--space-4), env(safe-area-inset-left)) max(var(--space-4), env(safe-area-inset-right));
     }
 
     .side > :global(.admin) {
@@ -288,7 +293,24 @@
     }
 
     main {
-      padding: var(--space-4) var(--space-4) var(--space-6);
+      padding-block: var(--space-4) max(var(--space-6), env(safe-area-inset-bottom));
+      padding-inline: max(var(--space-4), env(safe-area-inset-left)) max(var(--space-4), env(safe-area-inset-right));
+    }
+  }
+
+  /* Phone (below 40rem): the targets of the top bar grow to 44 CSS px
+     (--target-touch, tokens.css), so a finger hits them. */
+  @media (max-width: 39.999rem) {
+    .skip-link {
+      min-height: var(--target-touch);
+    }
+
+    .brand {
+      min-height: var(--target-touch);
+    }
+
+    nav a {
+      min-height: var(--target-touch);
     }
   }
 

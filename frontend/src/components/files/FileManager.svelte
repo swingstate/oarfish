@@ -1014,4 +1014,22 @@
       display: none;
     }
   }
+
+  /* Phone: touch targets of at least 44 CSS px, and 1rem text in the search
+     field so that iOS does not zoom the page on focus (tokens.css). */
+  @media (max-width: 39.999rem) {
+    .views > .only-icon {
+      width: var(--target-touch);
+      min-height: var(--target-touch);
+    }
+
+    .views button {
+      min-height: var(--target-touch);
+    }
+
+    .search input {
+      min-height: var(--target-touch);
+      font-size: 1rem;
+    }
+  }
 </style>
