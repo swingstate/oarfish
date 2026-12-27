@@ -17,7 +17,24 @@ import (
 const (
 	challengeCookie    = "oarfish_mfa"
 	challengeCookieTLS = "__Host-oarfish_mfa"
+	// The cookie of a trusted browser (ADR 0024 T12).
+	trustCookie    = "oarfish_trust"
+	trustCookieTLS = "__Host-oarfish_trust"
 )
+
+func trustCookieName(r *http.Request) string {
+	if r.TLS != nil {
+		return trustCookieTLS
+	}
+	return trustCookie
+}
+
+func setTrustCookie(w http.ResponseWriter, r *http.Request, token string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{
+		Name: trustCookieName(r), Value: token, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode,
+	})
+}
 
 func challengeCookieName(r *http.Request) string {
 	if r.TLS != nil {
@@ -55,7 +72,8 @@ var (
 
 func (a *authAPI) loginCode(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
 	var body struct {
-		Code string `json:"code"`
+		Code  string `json:"code"`
+		Trust bool   `json:"trust"`
 	}
 	if !decodeBody(w, r, &body) {
 		return
@@ -83,8 +101,63 @@ func (a *authAPI) loginCode(w http.ResponseWriter, r *http.Request, _ *auth.Sess
 		a.record(r, s.Username, audit.MFARecoveryCodeUsed, audit.TargetSession, audit.Success)
 	}
 	a.record(r, s.Username, audit.LoginSucceeded, audit.TargetSession, audit.Success)
+	if body.Trust {
+		// A failure here does not take the sign-in back; the code is asked again
+		// the next time.
+		if trust, err := a.cfg.auth.TrustBrowser(clientName(r.UserAgent())); err == nil {
+			setTrustCookie(w, r, trust, int(auth.TrustTime/time.Second))
+			a.record(r, s.Username, audit.MFABrowserTrusted, audit.TargetSession, audit.Success)
+		}
+	}
 	a.cfg.auth.Sessions().Describe(s, clientName(r.UserAgent()), viaName(r))
 	a.startSession(w, r, token, s)
+}
+
+type trustedView struct {
+	ID      string `json:"id"`
+	Client  string `json:"client"`
+	Created string `json:"created_at"`
+	Expires string `json:"expires_at"`
+	Current bool   `json:"current"`
+}
+
+// mfaUntrust removes trusted browsers. It only takes trust away, so the
+// session is enough.
+func (a *authAPI) mfaUntrust(w http.ResponseWriter, r *http.Request, s *auth.Session) {
+	var body struct {
+		ID  string `json:"id"`
+		All bool   `json:"all"`
+	}
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	if body.All == (body.ID != "") {
+		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
+		return
+	}
+	current := a.currentTrust(r)
+	removed, err := a.cfg.auth.Untrust(body.ID)
+	if err != nil {
+		a.accountError(w, r, audit.MFAFailed, audit.TargetAccount, s.Username, err)
+		return
+	}
+	if removed {
+		a.record(r, s.Username, audit.MFABrowserUntrusted, audit.TargetAccount, audit.Success)
+		if current != "" && (body.All || current == body.ID) {
+			setTrustCookie(w, r, "", -1)
+		}
+	}
+	writeJSON(w, http.StatusOK, a.mfaViewOf(r, nil))
+}
+
+// currentTrust is the id of the entry of the asking browser, or "".
+func (a *authAPI) currentTrust(r *http.Request) string {
+	for _, t := range a.cfg.auth.TrustedBrowsers(attemptOf(r).Trust) {
+		if t.Current {
+			return t.ID
+		}
+	}
+	return ""
 }
 
 type mfaView struct {
@@ -92,16 +165,22 @@ type mfaView struct {
 	Enabled       bool `json:"enabled"`
 	RecoveryLeft  int  `json:"recovery_codes_left"`
 	// RecoveryCodes is present once, in the answer that made them.
-	RecoveryCodes []string `json:"recovery_codes,omitempty"`
+	RecoveryCodes []string      `json:"recovery_codes,omitempty"`
+	Trusted       []trustedView `json:"trusted_browsers"`
 }
 
-func (a *authAPI) mfaViewOf(codes []string) mfaView {
+func (a *authAPI) mfaViewOf(r *http.Request, codes []string) mfaView {
 	on, left := a.cfg.auth.MFAStatus()
-	return mfaView{SchemaVersion: 1, Enabled: on, RecoveryLeft: left, RecoveryCodes: codes}
+	v := mfaView{SchemaVersion: 1, Enabled: on, RecoveryLeft: left, RecoveryCodes: codes, Trusted: []trustedView{}}
+	for _, t := range a.cfg.auth.TrustedBrowsers(attemptOf(r).Trust) {
+		v.Trusted = append(v.Trusted, trustedView{ID: t.ID, Client: t.Client, Current: t.Current,
+			Created: t.Created.UTC().Format(time.RFC3339), Expires: t.Expires.UTC().Format(time.RFC3339)})
+	}
+	return v
 }
 
-func (a *authAPI) mfaStatus(w http.ResponseWriter, _ *http.Request, _ *auth.Session) {
-	writeJSON(w, http.StatusOK, a.mfaViewOf(nil))
+func (a *authAPI) mfaStatus(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
+	writeJSON(w, http.StatusOK, a.mfaViewOf(r, nil))
 }
 
 func (a *authAPI) mfaSetup(w http.ResponseWriter, r *http.Request, s *auth.Session) {
@@ -140,7 +219,7 @@ func (a *authAPI) mfaEnable(w http.ResponseWriter, r *http.Request, s *auth.Sess
 		return
 	}
 	a.record(r, s.Username, audit.MFAEnabled, audit.TargetAccount, audit.Success)
-	writeJSON(w, http.StatusOK, a.mfaViewOf(codes))
+	writeJSON(w, http.StatusOK, a.mfaViewOf(r, codes))
 }
 
 type factorBody struct {
@@ -162,7 +241,7 @@ func (a *authAPI) mfaDisable(w http.ResponseWriter, r *http.Request, s *auth.Ses
 		return
 	}
 	a.record(r, s.Username, audit.MFADisabled, audit.TargetAccount, audit.Success)
-	writeJSON(w, http.StatusOK, a.mfaViewOf(nil))
+	writeJSON(w, http.StatusOK, a.mfaViewOf(r, nil))
 }
 
 func (a *authAPI) mfaRecovery(w http.ResponseWriter, r *http.Request, s *auth.Session) {
@@ -179,7 +258,7 @@ func (a *authAPI) mfaRecovery(w http.ResponseWriter, r *http.Request, s *auth.Se
 		return
 	}
 	a.record(r, s.Username, audit.MFARecoveryCodesReplaced, audit.TargetAccount, audit.Success)
-	writeJSON(w, http.StatusOK, a.mfaViewOf(codes))
+	writeJSON(w, http.StatusOK, a.mfaViewOf(r, codes))
 }
 
 // mfaError answers the errors of the account page's routes.

@@ -85,6 +85,8 @@ AUTH2 ([ADR 0024](adr/0024-two-factor-login.md), ORB-AUTH-004 and -005, D-C148).
 
 On the page Konto, "Einrichten" asks for the password, shows a QR code, a link that opens the authenticator app and the key as text, and switches the factor on with one valid code (TOTP, SHA-1, 6 digits, 30 seconds; works with Apple Passwords and other apps). Then 10 recovery codes are shown once. From then on a sign-in asks for the password and then for a code.
 
+**Trusted browser** (ADR 0024 T12, ORB-AUTH-007). At the code step "Diesem Browser 30 Tage vertrauen" (never preselected) sets the cookie `oarfish_trust` (HttpOnly, SameSite=Strict, `__Host-` and Secure over HTTPS). That browser then signs in with the password alone for 30 days, counted from that day. The page Konto lists the trusted browsers and removes them. A new password, switching the factor off and a new set-up end every trust. The service keeps only the SHA-256 of each token in `auth/mfa-trusted.json` (0600, at most 10; the oldest goes). A release without this step ignores the file and asks for the code.
+
 **Lost phone.** Use a recovery code. Without one, on the hardware as root, stop the service, remove the file of the factor and start the service; account and password stay:
 
 ```bash
@@ -108,13 +110,14 @@ A file `mfa.json` that is present but cannot be read or does not validate is nev
 | Route | Session | What it does |
 |---|---|---|
 | `POST /api/v1/session` | no | With the factor on, a correct password answers state `mfa_required` and sets the cookie `oarfish_mfa` (5 minutes, not a session). |
-| `POST /api/v1/session/mfa` | the cookie `oarfish_mfa` | `{code}`: a current code or a recovery code; starts the session. `401 wrong_code` (after 5 the first step is needed again), `401 mfa_expired`, `429 rate_limited`. Counted in the lanes of the sign-in; a right password alone does not reset them. |
-| `GET /api/v1/account/mfa` | yes | `{enabled, recovery_codes_left}`. |
+| `POST /api/v1/session/mfa` | the cookie `oarfish_mfa` | `{code, trust}`: a current code or a recovery code; starts the session; `trust:true` trusts the browser. `401 wrong_code` (after 5 the first step is needed again), `401 mfa_expired`, `429 rate_limited`. Counted in the lanes of the sign-in; a right password alone does not reset them. |
+| `GET /api/v1/account/mfa` | yes | `{enabled, recovery_codes_left, trusted_browsers}`. |
+| `POST /api/v1/account/mfa/trusted` | yes, with CSRF | `{id}` or `{all:true}`: ends the trust. |
 | `POST /api/v1/account/mfa/setup` | yes, with CSRF | `{password}`: `{secret, otpauth_uri}`; stored nowhere until confirmed, dropped after 10 minutes. |
 | `POST /api/v1/account/mfa/enable` | yes, with CSRF | `{code}`: switches on, returns the recovery codes, ends every other session. |
 | `POST /api/v1/account/mfa/disable`, `.../recovery` | yes, with CSRF | `{password, code}`: switches off, or replaces the recovery codes. `403 wrong_code` and `403 wrong_password` count for the session (the 10th in a row ends it). |
 
-Audit: `mfa_enabled`, `mfa_disabled`, `mfa_recovery_codes_replaced`, `mfa_recovery_code_used`, `mfa_failed` (aggregated). No code and no secret.
+Audit: `mfa_enabled`, `mfa_disabled`, `mfa_recovery_codes_replaced`, `mfa_recovery_code_used`, `mfa_failed` (aggregated), `mfa_browser_trusted`, `mfa_browser_untrusted`. No code and no secret.
 
 ## Routes
 

@@ -2,11 +2,20 @@
 // and the recovery codes are only held by the card while they are shown.
 import { handleUnauthorized, postJSON } from './session';
 
+export interface TrustedBrowser {
+  id: string;
+  client: string;
+  created_at: string;
+  expires_at: string;
+  current: boolean;
+}
+
 export interface MfaStatus {
   enabled: boolean;
   recovery_codes_left: number;
   /** Present once, in the answer that made them. */
   recovery_codes?: string[];
+  trusted_browsers?: TrustedBrowser[];
 }
 
 export interface Enrolment {
@@ -18,7 +27,7 @@ export type MfaAnswer<T> = { ok: true; value: T } | { ok: false; code: string; r
 
 function isStatus(v: unknown): v is MfaStatus {
   const s = v as Partial<MfaStatus> | null;
-  return typeof s?.enabled === 'boolean' && typeof s.recovery_codes_left === 'number' && (s.recovery_codes === undefined || Array.isArray(s.recovery_codes));
+  return typeof s?.enabled === 'boolean' && typeof s.recovery_codes_left === 'number' && (s.recovery_codes === undefined || Array.isArray(s.recovery_codes)) && (s.trusted_browsers === undefined || Array.isArray(s.trusted_browsers));
 }
 
 export async function fetchMfa(fetchFn: typeof fetch = fetch): Promise<MfaStatus | null> {
@@ -47,3 +56,4 @@ export const startEnrolment = (password: string) => send('setup', { password }, 
 export const enableMfa = (code: string) => send('enable', { code }, isStatus);
 export const disableMfa = (password: string, code: string) => send('disable', { password, code }, isStatus);
 export const newRecoveryCodes = (password: string, code: string) => send('recovery', { password, code }, isStatus);
+export const untrust = (body: { id: string } | { all: true }) => send('trusted', body, isStatus);

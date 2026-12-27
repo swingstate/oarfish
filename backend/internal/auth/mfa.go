@@ -84,6 +84,7 @@ type mfaState struct {
 	broken     bool     // a file that is present and does not validate
 	enrol      *enrolment
 	challenges map[[sha256.Size]byte]*challenge
+	trusted    []trustEntry // trust.go
 }
 
 // MFAPath is the file of the second factor below a state directory.
@@ -100,8 +101,10 @@ func openMFA(stateDir string) (mfaState, error) {
 		return st, err
 	}
 	if !exists {
-		return st, nil
+		// Without a factor there is nothing a browser could be trusted for.
+		return st, st.removeTrust()
 	}
+	st.trusted = readTrust(trustPath(stateDir))
 	if st.file, err = readMFA(st.path); err != nil {
 		st.broken = true
 		return st, err
@@ -160,6 +163,9 @@ func (st *mfaState) save(v mfaFile) error {
 // remove deletes the file and forgets everything about the factor.
 func (st *mfaState) remove() error {
 	if err := os.Remove(st.path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := st.removeTrust(); err != nil {
 		return err
 	}
 	st.file, st.broken, st.enrol = nil, false, nil
@@ -387,6 +393,9 @@ func (m *Manager) MFAEnable(s *Session, code string) ([]string, error) {
 	}
 	codes, hashes, err := newRecoveryCodes()
 	if err != nil {
+		return nil, ErrUnavailable
+	}
+	if err := m.mfa.removeTrust(); err != nil {
 		return nil, ErrUnavailable
 	}
 	v := mfaFile{SchemaVersion: mfaSchema, Secret: base32NoPad.EncodeToString(e.secret), Recovery: hashes,

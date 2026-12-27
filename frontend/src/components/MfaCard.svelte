@@ -2,8 +2,9 @@
   import { onMount } from 'svelte';
   import { errorText } from '../lib/authErrors';
   import { fmt, t } from '../lib/i18n';
+  import { formatDateTime } from '../lib/format';
   import { qrPath } from '../lib/qr';
-  import { disableMfa, enableMfa, fetchMfa, newRecoveryCodes, startEnrolment, type Enrolment, type MfaAnswer, type MfaStatus } from '../lib/mfa';
+  import { disableMfa, enableMfa, fetchMfa, newRecoveryCodes, startEnrolment, untrust, type Enrolment, type MfaAnswer, type MfaStatus } from '../lib/mfa';
   import CopyButton from './CopyButton.svelte';
   import FormField from './FormField.svelte';
   import FormMessage from './FormMessage.svelte';
@@ -99,6 +100,18 @@
   </div>
   {#if error}<FormMessage tone="critical" testid="mfa-error">{error}</FormMessage>{/if}
 
+  {#if step === 'idle' && status?.enabled && status.trusted_browsers?.length}
+    <ul class="trusted" aria-label={t.mfaTrusted} data-testid="mfa-trusted">
+      {#each status.trusted_browsers as b (b.id)}
+        <li class="acc-row">
+          <span class="acc-key">{t.mfaTrusted}</span>
+          <span class="acc-value">{[b.client || t.accBrowser, b.current ? t.accThisBrowser : '', fmt('mfaTrustedUntil', { date: formatDateTime(b.expires_at) ?? '' })].filter(Boolean).join(' · ')}</span>
+          <span class="acc-actions"><button type="button" disabled={busy} onclick={() => void run(untrust({ id: b.id }), changed)}>{t.mfaUntrust}</button></span>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
   {#if step === 'codes'}
       <p>{t.mfaCodesIntro}</p>
       <ul class="codes" data-testid="mfa-codes">
@@ -153,6 +166,12 @@
     width: min(14rem, 100%);
     height: auto;
     border-radius: var(--radius-lg);
+  }
+
+  .trusted {
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
 
   .codes {
