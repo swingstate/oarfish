@@ -1959,16 +1959,16 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `osSystemNoFallback` | Wird nur angezeigt. Diese Hardware kann nicht von selbst zum alten Kernel zurück. | Shown only. This hardware cannot go back to the previous kernel by itself. |
 | `osKernelBadge` | Kernel-Update | Kernel update |
 | `osApplyKernel` | Kernel installieren | Install kernel |
-| `osKernelConfirm` | Der neue Kernel wird beim nächsten Neustart ausprobiert. Der Neustart dauert länger. Startet er nicht richtig oder ist die Hardware dann nicht erreichbar, läuft wieder der bisherige. | The new kernel is tried at the next restart. The restart takes longer. If it does not start properly, or the hardware cannot be reached then, the previous one runs again. |
-| `osKernelRisk` | Friert er sehr früh beim Start ein, hilft nur Strom aus und wieder an. Starten Sie nur neu, wenn jemand das tun kann. | If it freezes very early in the start, only switching the power off and on helps. Restart only when somebody can do that. |
-| `osKernelWaiting` | Ein neuer Kernel wartet auf den Neustart. Der Neustart dauert länger als sonst. | A new kernel waits for the restart. The restart takes longer than usual. |
-| `osKernelFailed` | Der neue Kernel ist nicht richtig gestartet. Es läuft wieder der bisherige. | The new kernel did not start properly. The previous one runs again. |
+| `osKernelConfirm` | Beim nächsten Neustart wird der neue Kernel getestet. Funktioniert er nicht, startet die Hardware wieder mit dem alten. | The new kernel is tested at the next restart. If it does not work, the hardware starts with the old one again. |
+| `osKernelRisk` | Selten bleibt die Hardware beim Start hängen. Dann muss jemand kurz den Strom trennen. | Rarely, the hardware hangs while it starts. Then somebody has to unplug the power for a moment. |
+| `osKernelWaiting` | Der neue Kernel ist installiert. Er wird beim nächsten Neustart getestet. | The new kernel is installed. It is tested at the next restart. |
+| `osKernelFailed` | Der neue Kernel hat nicht funktioniert. Die Hardware läuft wieder mit dem alten. | The new kernel did not work. The hardware runs with the old one again. |
 | `osFoundKernel` | Geprüft: Es gibt ein Kernel-Update. | Checked: there is a kernel update. |
 | `osErrNoFallback` | Ein neuer Kernel kann gerade nicht sicher installiert werden. Prüfen Sie neu. | A new kernel cannot be installed safely right now. Check again. |
 | `osApplyKernelFirmware` | Kernel und Firmware installieren | Install kernel and firmware |
-| `osDirectConfirm` | Installiert wird so, wie es die Anleitung des Betriebssystems beschreibt, mit apt. Danach braucht es einen Neustart. | This installs with apt, the way the guide of the operating system describes it. A restart is needed afterwards. |
-| `osDirectRisk` | Es gibt keinen Weg zurück: Startet die Hardware danach nicht oder ist sie nicht erreichbar, muss ihre SD-Karte an einen Rechner. Tun Sie das nur, wenn jemand vor Ort ist. | There is no way back: if the hardware does not start afterwards or cannot be reached, its SD card has to go into a computer. Do this only when somebody is there. |
-| `osDirectWaiting` | Neue Startdateien warten auf den Neustart. Es gibt keinen Weg zurück, starten Sie nur neu, wenn jemand vor Ort ist. | New start files wait for the restart. There is no way back, restart only when somebody is there. |
+| `osDirectConfirm` | Nach der Installation müssen Sie die Hardware neu starten. | You have to restart the hardware after the installation. |
+| `osDirectRisk` | Sie können dieses Update nicht rückgängig machen. Startet die Hardware danach nicht mehr, muss jemand die SD-Karte an einem Computer reparieren. Installieren Sie deshalb nur, wenn jemand vor Ort ist. | You cannot undo this update. If the hardware no longer starts afterwards, somebody has to repair the SD card on a computer. So install only when somebody is there. |
+| `osDirectWaiting` | Das Update wird erst nach einem Neustart aktiv. Starten Sie nur neu, wenn jemand vor Ort ist. | The update takes effect after a restart. Restart only when somebody is there. |
 | `osErrBootRestored` | Die neuen Startdateien waren unvollständig. Die bisherigen sind wieder eingesetzt. | The new start files were incomplete. The previous ones are in place again. |
 | `osShownOnly` | Nur Anzeige | Shown only |
 | `osKeptBack` | Zurückgehalten: {n} | Kept back: {n} |
@@ -1979,8 +1979,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `osInstall` | Installieren | Install |
 | `osRepair` | Reparieren | Repair |
 | `osIncomplete` | Eine Paketquelle hat nicht geantwortet. Die Liste kann unvollständig sein. | A package source did not answer. The list may be incomplete. |
-| `osConfirm` | Pakete: {n}, Download: {size}. | Packages: {n}, download: {size}. |
-| `osNoRollback` | Updates des Betriebssystems lassen sich nicht zurücknehmen. | Updates of the operating system cannot be taken back. |
+| `osConfirm` | Anzahl der Pakete: {n}. Download: {size}. | Number of packages: {n}. Download: {size}. |
+| `osNoRollback` | Sie können diese Updates nicht rückgängig machen. | You cannot undo these updates. |
 | `osStep` | Schritt {step} von {steps}: {what} | Step {step} of {steps}: {what} |
 | `osPhase.refreshing` | Paketlisten laden | Loading the package lists |
 | `osPhase.planning` | Plan erstellen | Making the plan |
