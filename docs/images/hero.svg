@@ -9,10 +9,10 @@
 <text x="56" y="206" font-size="36" fill="#ffffff" font-weight="600" text-anchor="start">GUI first: run and manage your</text>
 <text x="56" y="252" font-size="36" fill="#ffffff" font-weight="600" text-anchor="start">SBC server from the browser.</text>
 <rect x="56" y="304" width="100" height="40" rx="20" fill="#26455e"/><text x="106.0" y="331" font-size="20" fill="#eafbfa" font-weight="600" text-anchor="middle">Apps</text>
-<rect x="168" y="304" width="112" height="40" rx="20" fill="#26455e"/><text x="224.0" y="331" font-size="20" fill="#eafbfa" font-weight="600" text-anchor="middle">Drives</text>
-<rect x="292" y="304" width="94" height="40" rx="20" fill="#26455e"/><text x="339.0" y="331" font-size="20" fill="#eafbfa" font-weight="600" text-anchor="middle">Files</text>
-<rect x="398" y="304" width="126" height="40" rx="20" fill="#26455e"/><text x="461.0" y="331" font-size="20" fill="#eafbfa" font-weight="600" text-anchor="middle">Updates</text>
-<rect x="536" y="304" width="120" height="40" rx="20" fill="#26455e"/><text x="596.0" y="331" font-size="20" fill="#eafbfa" font-weight="600" text-anchor="middle">Backup</text>
+<rect x="168" y="304" width="124" height="40" rx="20" fill="#26455e"/><text x="230.0" y="331" font-size="20" fill="#eafbfa" font-weight="600" text-anchor="middle">Storage</text>
+<rect x="304" y="304" width="94" height="40" rx="20" fill="#26455e"/><text x="351.0" y="331" font-size="20" fill="#eafbfa" font-weight="600" text-anchor="middle">Files</text>
+<rect x="410" y="304" width="126" height="40" rx="20" fill="#26455e"/><text x="473.0" y="331" font-size="20" fill="#eafbfa" font-weight="600" text-anchor="middle">Updates</text>
+<rect x="548" y="304" width="120" height="40" rx="20" fill="#26455e"/><text x="608.0" y="331" font-size="20" fill="#eafbfa" font-weight="600" text-anchor="middle">Backup</text>
 <rect x="704" y="40" width="448" height="320" rx="18" fill="#f4f7fa"/>
 <circle cx="730" cy="66" r="7" fill="#c3ced8"/><circle cx="752" cy="66" r="7" fill="#c3ced8"/><circle cx="774" cy="66" r="7" fill="#c3ced8"/>
 <rect x="798" y="52" width="330" height="28" rx="14" fill="#ffffff"/>
