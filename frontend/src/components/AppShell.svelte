@@ -9,6 +9,7 @@
   import AdminDialog from './AdminDialog.svelte';
   import BrandMark from './BrandMark.svelte';
   import Icon from './Icon.svelte';
+  import InstallHint from './InstallHint.svelte';
   import VersionLine from './VersionLine.svelte';
 
   interface Props {
@@ -92,6 +93,7 @@
 </div>
 
 {#if isPhone()}
+  <InstallHint />
   <nav class="tabbar" aria-label={t.navLabel}>
     <ul>
       {#each tabs as item (item.id)}

@@ -308,6 +308,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `BoardProfiles` | the installed board profile list on the page Hardware, with download and upload (ADR 0026) |
 | `DiagnosisCard` | The closed card "Diagnose" on the page Hardware: the capability checks and what the host inventory found (`GET /api/v1/host`), in framed parts with a tinted head (Prüfungen, Netzwerk und System, Software, a table of the open ports). Its head says how many checks are ok and how many ports are open. Read only. | `capabilities`, `matchedBy` | The inventory loads on its own: `role="status"` while it reads, `role="alert"` with "Angaben zum Host neu laden" when the read fails; a kind that could not be read says "Nicht lesbar", never "Keine gefunden". See [Diagnosis card](#diagnosis-card-on-the-hardware-page). |
 | `ConnectionIndicator` | A small pill at the top right of Dashboard. | `state` | `live`, `connecting`, `reconnecting`, `stale`, `paused`, each with its own text. Not a live region. |
+| `InstallHint` | Card above the tab bar of a phone that proposes to install the app (D-C174). | none | With the browser button or with the steps in words; gone in the installed app and after "Nicht jetzt". |
 | `CopyButton` | A small button beside an address that copies it (page Netzwerk, D-C132). | `value`, `testid` | Says "Kopiert" after a copy; when the browser refuses, it stays "Kopieren". Named "<value> kopieren". |
 | `EmptyState` | A state without data: loading, error, or "nothing found". | `icon`, `tone`, `title`, `description`, `compact`, `role` | Full size on a page, `compact` inside a card. Only an error state gets `role="alert"`. |
 | `Icon` | One of the own icons, decorative (`aria-hidden`). | `name` | Sizes with the text (`1.25em`), colour is `currentColor`. |
@@ -340,6 +341,8 @@ Below 40rem the app behaves like an app, not like the wide page made narrow. The
 - **Compact content:** the Dashboard tiles stand two by two with one fact each; an alert is one row that opens on a tap; a service is two lines; the switch between areas and the tools of Dateien are one line that slides sideways.
 
 ### Installable web app (PWA)
+
+On a phone, after sign-in, a card above the tab bar proposes to install the app (`components/InstallHint.svelte`): with the button of the browser where it offers one (Android over a trusted HTTPS connection), else with the steps in words. It does not appear in the installed app. "Nicht jetzt" is kept in `localStorage` under `oarfish.install`; the page "Mehr" shows the card again.
 
 The app can be added to the home screen and opened standalone: `index.html` links `public/manifest.json` (`display: standalone`, `start_url` and `scope` `/`, the icons), an `apple-touch-icon`, the `apple-mobile-web-app-*` tags and two `theme-color` tags (the page colour of each system theme; a kept theme choice sets their content to the page colour of the choice, read from the tokens, and "Automatisch" restores them — `lib/theme.svelte.ts`, tested in `lib/theme.test.ts`). The icons are the mark of `src/assets/oarfish-mark-mono.svg` in white on the accent colour, full bleed; `public/icon.svg` is the source, the PNGs are rendered from it (192 and 512, a maskable 512 with the mark inside the safe zone, and the 180 pixel apple-touch-icon). Everything is served from the same origin; no external resource is loaded (D-C71), and the manifest is a `.json` file because the embedded file server answers `.json` with `application/json`, which every browser accepts — no backend change. There is no service worker and no offline caching: installed, the app needs the device reachable, exactly as in the browser. The rules are pinned by `mobile.test.ts`.
 
@@ -837,6 +840,12 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `navDashboard` | Dashboard | Dashboard |
 | `navMore` | Mehr | More |
 | `navBack` | Zurück | Back |
+| `installTitle` | Oarfish als App installieren | Install Oarfish as an app |
+| `installText` | Oarfish bekommt ein eigenes Symbol und startet ohne Browserleiste. | Oarfish gets its own icon and opens without the browser bars. |
+| `installIos` | Tippen Sie im Browser auf „Teilen“ und dann auf „Zum Home-Bildschirm“. | In the browser, tap "Share" and then "Add to Home Screen". |
+| `installMenu` | Wählen Sie im Browser-Menü „Zum Startbildschirm hinzufügen“. | In the browser menu, choose "Add to Home screen". |
+| `installNow` | Installieren | Install |
+| `installLater` | Nicht jetzt | Not now |
 | `navHardware` | Hardware | Hardware |
 | `langLabel` | Sprache | Language |
 | `langGerman` | Deutsch | Deutsch |
