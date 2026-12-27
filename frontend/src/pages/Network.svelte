@@ -18,7 +18,7 @@
   import { frontAddress, ipv4Of, ipv6Of, interfaceName, linkLabel, signalText } from '../lib/network';
   import { contributions, pluginName, pluginsOverview } from '../lib/plugins.svelte';
   import { frontDnsItem, frontInterface, gatewayItem, ipv6RoutingItems } from '../lib/routing';
-  import { linkTone, type KeyValueItem } from '../lib/ui';
+  import { linkTone, type KeyValueItem, type Tone } from '../lib/ui';
   import { fetchWifiNames } from '../lib/wifi';
 
   // The page Netzwerk (task N1, ORB-NET-001, ORB-NET-002 in part; docs/UI.md,
@@ -85,6 +85,14 @@
     });
   });
 
+  // A tunnel of a plugin stays up for the kernel while its software is stopped:
+  // there the word of the provider counts, not the link.
+  function stateBadge(nic: NetworkInterface): { text: string; tone: Tone; up: boolean } {
+    const p = remote?.find((x) => x.interface === nic.name || (x.interface === undefined && ownsInterface(x.id, nic.name)));
+    if (nic.state === 'up' && p && p.read === 'ok' && p.state && p.state !== 'connected') return { text: msg(remoteStateKey(p)), tone: remoteTone(p), up: false };
+    return { text: linkLabel(nic.state), tone: linkTone(nic.state), up: nic.state === 'up' };
+  }
+
   // ---- the interfaces card: the chosen tab stays when new values arrive ----
   // One tab per interface. A plugin with a section here has the tab of its
   // interface, and a tab of its own while that interface is not there
@@ -138,7 +146,7 @@
   }
 
   function leftItems(nic: NetworkInterface): KeyValueItem[] {
-    const items: KeyValueItem[] = [{ label: t.netState, value: null, badge: { text: linkLabel(nic.state), tone: linkTone(nic.state), testid: 'state-' + nic.name } }];
+    const items: KeyValueItem[] = [{ label: t.netState, value: null, badge: { ...stateBadge(nic), testid: 'state-' + nic.name } }];
     if (nic.kind === 'wifi') {
       const ssid = wifiNames[nic.name];
       if (ssid) items.push({ label: t.netSsid, value: ssid, testid: 'ssid-' + nic.name });
@@ -170,7 +178,7 @@
   }
 </script>
 
-<PageHeader title={t.networkTitle} subtitle={s ? [s.hostname, fmt('netUpCount', { count: s.network.filter((n) => n.state === 'up').length })].filter(Boolean).join(' · ') : undefined}>
+<PageHeader title={t.networkTitle} subtitle={s ? [s.hostname, fmt('netUpCount', { count: s.network.filter((n) => stateBadge(n).up).length })].filter(Boolean).join(' · ') : undefined}>
   {#snippet aside()}<ConnectionIndicator state={live.conn} />{/snippet}
 </PageHeader>
 
@@ -289,19 +297,19 @@
               aria-labelledby={tabs.length > 1 ? `tab-${current.name}` : undefined}
               data-testid="iface-{current.name}"
             >
-              {#if nic}
-                <div class="cols">
+              <div class:cols={!own} class:trio={own}>
+                {#if nic && own}
+                  <KeyValueList items={[...leftItems(nic), ...rightItems(nic)]} lined />
+                {:else if nic}
                   <KeyValueList items={leftItems(nic)} lined />
                   <KeyValueList items={rightItems(nic)} lined />
-                </div>
-              {/if}
-              {#if own}
-                {#key own.plugin.id}
-                  <div class="section" class:first={!nic}>
+                {/if}
+                {#if own}
+                  {#key own.plugin.id}
                     <Lazy name="Framed" props={{ plugin: own.plugin, c: own.c, page: 'network', bare: true, onchanged: () => (changes += 1) }} />
-                  </div>
-                {/key}
-              {/if}
+                  {/key}
+                {/if}
+              </div>
               {#if nic}
                 <PluginObjectActions object="network.interface" objectRef={nic.name} />
                 <details class="advanced" data-testid="advanced">
@@ -418,19 +426,33 @@
     border-color: var(--color-border);
     box-shadow: var(--shadow-card);
   }
+  /* One height for every tab, so the card does not jump; "Erweitert" at the foot. */
   .panel {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: var(--space-2);
     min-width: 0;
   }
-  .section {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
-    margin-top: var(--space-2);
+  .advanced {
+    margin-top: auto;
   }
-  .section.first {
-    margin-top: 0;
+  @media (min-width: 75rem) {
+    .panel {
+      min-height: 16.5rem;
+    }
+  }
+  /* A plugin's tab: the interface, the section and the management side by side. */
+  .trio {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    align-items: start;
+    gap: var(--space-3) var(--space-6);
+  }
+  .trio :global(.bare) {
+    display: contents;
+  }
+  .trio > :global(:not(.kv, .bare)) {
+    grid-column: 1 / -1;
   }
   .cols {
     display: grid;

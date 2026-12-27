@@ -29,8 +29,10 @@
     /** The time between two questions while a sign-in is open, and their number. */
     pollMs?: number;
     maxPolls?: number;
+    /** Lines without the explaining sentence: the dialog of each action says what it does. */
+    compact?: boolean;
   }
-  let { plugin, onchanged, pollMs = 5000, maxPolls = 60 }: Props = $props();
+  let { plugin, onchanged, pollMs = 5000, maxPolls = 60, compact = false }: Props = $props();
 
   let control = $state<ControlState | null>(null);
   let asking = $state<ControlAction | null>(null);
@@ -40,7 +42,8 @@
   let leaving = $state(false);
   let copied = $state(false);
   let error = $state<string | null>(null);
-  let done = $state<string | null>(null);
+  // What the last action did, and the line it belongs to.
+  let done = $state<{ row: string; text: string } | null>(null);
   const name = $derived(pluginName(plugin));
   const address = $derived(login === 'open' ? (control?.login_url ?? null) : null);
 
@@ -125,7 +128,7 @@
       // An answer without the address keeps the one already shown.
       const url = r.value.login_url ?? (r.value.state === 'NeedsLogin' ? control?.login_url : undefined);
       control = { ...r.value, login_url: url };
-      if (r.value.connected) return finishLogin(t.ctlConnected);
+      if (r.value.connected) return finishLogin({ row: 'ctlLink', text: t.ctlConnected });
       if (r.value.state === 'NeedsMachineAuth') return finishLogin(null);
     }
     if (polls >= maxPolls) {
@@ -136,7 +139,7 @@
     schedule();
   }
 
-  function finishLogin(message: string | null): void {
+  function finishLogin(message: { row: string; text: string } | null): void {
     cancelLogin();
     done = message;
     onchanged();
@@ -165,7 +168,8 @@
       return;
     }
     await load();
-    done = action === 'up' ? (control?.connected ? t.ctlConnected : t.ctlConnecting) : action === 'down' ? t.ctlDisconnected : t.ctlLoggedOut;
+    const text = action === 'up' ? (control?.connected ? t.ctlConnected : t.ctlConnecting) : action === 'down' ? t.ctlDisconnected : t.ctlLoggedOut;
+    done = { row: rowKeys[action][0], text };
     onchanged();
   }
 
@@ -206,7 +210,7 @@
   {/if}
   {#if control?.actions.length}
     {#each control.actions as action (action)}
-      <ActionRow title={fmt(rowKeys[action][0])} text={fmt(rowKeys[action][1])}>
+      <ActionRow title={fmt(rowKeys[action][0])} text={compact ? undefined : fmt(rowKeys[action][1])} status={done?.row === rowKeys[action][0] ? done.text : null}>
         <button type="button" class:primary={action === 'login_start' || action === 'up'} disabled={busy} onclick={() => void open(action)} data-testid="ctl-{action}">{fmt(buttonKeys[action])}</button>
       </ActionRow>
     {/each}
@@ -215,8 +219,9 @@
 {#if error}
   <Notice tone="critical" role="alert"><p>{error}</p></Notice>
 {/if}
-{#if done}
-  <p role="status">{done}</p>
+<!-- No line carries it (the actions changed): on its own, so it is not lost. -->
+{#if done && (login === 'open' || !control?.actions.some((a) => rowKeys[a][0] === done?.row))}
+  <p role="status">{done.text}</p>
 {/if}
 
 {#if asking}

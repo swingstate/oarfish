@@ -157,6 +157,15 @@ describe('sign-in and control beside the section (ADR 0016 T2, T3)', () => {
     expect(posts(f)).toHaveLength(2);
   });
 
+  it('says Getrennt in the line Verbindung, not below the line Anmeldung', async () => {
+    stub([running, state('Stopped', ['up', 'logout'])]);
+    show();
+    await fireEvent.click(await screen.findByTestId('ctl-down'));
+    await fireEvent.click(screen.getByTestId('ctl-confirm'));
+    const line = (await screen.findByText(t.ctlDisconnected)).closest('.action-row');
+    expect(line?.querySelector('[data-testid=ctl-up]')).toBeTruthy();
+  });
+
   it('takes no other address than one of the sign-in host', async () => {
     for (const url of ['https://example.invalid/a/0123456789abc', 'javascript:alert(1)', address + '?x=1']) {
       stub([{ ...open, login_url: url }]);
