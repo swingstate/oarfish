@@ -1214,6 +1214,7 @@ export const deUi = {
   osDirectRisk: 'Es gibt keinen Weg zurück: Startet die Hardware danach nicht oder ist sie nicht erreichbar, muss ihre SD-Karte an einen Rechner. Tun Sie das nur, wenn jemand vor Ort ist.',
   osDirectWaiting: 'Neue Startdateien warten auf den Neustart. Es gibt keinen Weg zurück, starten Sie nur neu, wenn jemand vor Ort ist.',
   osErrBootRestored: 'Die neuen Startdateien waren unvollständig. Die bisherigen sind wieder eingesetzt.',
+  osShownOnly: 'Nur Anzeige',
   osKeptBack: 'Zurückgehalten: {n}',
   osNotYet: 'Noch nicht geprüft.',
   osRefresh: 'Neu prüfen',

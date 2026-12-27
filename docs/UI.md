@@ -1970,6 +1970,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `osDirectRisk` | Es gibt keinen Weg zurück: Startet die Hardware danach nicht oder ist sie nicht erreichbar, muss ihre SD-Karte an einen Rechner. Tun Sie das nur, wenn jemand vor Ort ist. | There is no way back: if the hardware does not start afterwards or cannot be reached, its SD card has to go into a computer. Do this only when somebody is there. |
 | `osDirectWaiting` | Neue Startdateien warten auf den Neustart. Es gibt keinen Weg zurück, starten Sie nur neu, wenn jemand vor Ort ist. | New start files wait for the restart. There is no way back, restart only when somebody is there. |
 | `osErrBootRestored` | Die neuen Startdateien waren unvollständig. Die bisherigen sind wieder eingesetzt. | The new start files were incomplete. The previous ones are in place again. |
+| `osShownOnly` | Nur Anzeige | Shown only |
 | `osKeptBack` | Zurückgehalten: {n} | Kept back: {n} |
 | `osNotYet` | Noch nicht geprüft. | Not checked yet. |
 | `osRefresh` | Neu prüfen | Check again |

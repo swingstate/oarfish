@@ -1202,6 +1202,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   osDirectRisk: 'There is no way back: if the hardware does not start afterwards or cannot be reached, its SD card has to go into a computer. Do this only when somebody is there.',
   osDirectWaiting: 'New start files wait for the restart. There is no way back, restart only when somebody is there.',
   osErrBootRestored: 'The new start files were incomplete. The previous ones are in place again.',
+  osShownOnly: 'Shown only',
   osKeptBack: 'Kept back: {n}',
   osNotYet: 'Not checked yet.',
   osRefresh: 'Check again',

@@ -107,7 +107,7 @@
         {@render group(t.osSecurity, security, null, 'os-security')}
         {@render group(t.osRegular, regular, null, 'os-regular')}
         {@render group(boot === 'direct' ? t.osSystem : t.osKernel, kernel, null, 'os-kernel')}
-        {@render group(t.osSystem, system, boot === '' ? t.osSystemNoFallback : boot === 'waiting' ? null : t.osSystemNote, 'os-system')}
+        {@render group(boot === 'ready' || boot === 'failed' ? t.osShownOnly : t.osSystem, system, boot === '' ? t.osSystemNoFallback : boot === 'waiting' ? null : t.osSystemNote, 'os-system')}
       </div>
       {#if plan.kept_back > 0}<p class="secondary">{fmt('osKeptBack', { n: plan.kept_back })}</p>{/if}
     {:else}
