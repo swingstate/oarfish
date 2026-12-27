@@ -4,7 +4,7 @@ Ubuntu Server 26.04 LTS ARM64 is qualified from `v0.1.0-alpha.35` (D-C168). Qual
 
 ## Device
 
-One Raspberry Pi 5 Model B Rev 1.1, Ubuntu 26.04.1 LTS, kernel `7.0.0-1024-raspi`, systemd 259. All results are class D (production key, production binaries; [`UPDATE.md`](UPDATE.md#evidence-classes)), read on 2026-12-27 with `v0.1.0-alpha.34` installed, from the audit file, the update state, the journal and `systemd-analyze`, without changing the device.
+One Raspberry Pi 5 Model B Rev 1.1, Ubuntu 26.04.1 LTS, kernel `7.0.0-1024-raspi`, systemd 259. All results are class D (production key, production binaries; [`UPDATE.md`](UPDATE.md#evidence-classes)), read on 2026-12-27 with `v0.1.0-alpha.34` installed, from the audit file, the update state, the journal and `systemd-analyze`. The restart of a service and of the device were done by the owner from the page on the same day and then read the same way.
 
 ## Results
 
@@ -18,14 +18,14 @@ One Raspberry Pi 5 Model B Rev 1.1, Ubuntu 26.04.1 LTS, kernel `7.0.0-1024-raspi
 | Memory | service VmHWM 42.5 MiB (MemoryPeak 45.9 MiB) with plugins active; broker 26.3 MiB peak |
 | LAN access over HTTPS, sign-in, second factor | works |
 | Settings with confirmation, and the automatic rollback after 3 minutes without one (device name) | works (rolled back on 2026-12-24; a failed rollback of an earlier version on 2026-12-22 was fixed before `alpha.29`) |
+| Services list and restart of one service from the page | works (`cron.service`, audit `service_restart success`) |
+| Restart of the device from the page | works (audit `system_reboot success`); afterwards the service runs, no failed unit, the RAID 1 is complete |
 | Plugins: containers, Tailscale, files, storage with RAID 1, accounts and SSH keys | used through the page |
 
 ## Open
 
 | Check | When |
 |---|---|
-| Services list and restart of one service from the page | before `v0.1.0-alpha.35` |
-| Restart of the device from the page | before `v0.1.0-alpha.35` |
 | Rollback of an update whose new version does not start | at the update from `alpha.34` to `alpha.35`, after its publication; if it fails, the qualification is taken back in `v0.1.0-alpha.36` |
 
 Not checked: shutdown from the page, Ubuntu on other boards, the update helper's peak memory.
