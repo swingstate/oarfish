@@ -2378,7 +2378,7 @@ export const deApi = {
   'limitation.capability_missing_sysfs': 'sysfs fehlt',
   'limitation.capability_missing_systemd': 'systemd läuft nicht als Init-System',
   'limitation.memory_512mb': 'Etwa 512 MiB Arbeitsspeicher',
-  'limitation.evidence_one_device': 'Bisher nur auf einer Hardware beobachtet',
+  'limitation.evidence_one_device': 'Erst auf einem Board getestet',
   'capability.procfs': 'Prozessinformationen (procfs)',
   'capability.sysfs': 'Hardwareinformationen (sysfs)',
   'capability.systemd': 'Dienstverwaltung (systemd)',
