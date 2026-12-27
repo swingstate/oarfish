@@ -59,6 +59,7 @@ type config struct {
 	journal       JournalReader
 	hardwareUser  *HardwareUser
 	sshAccess     *SSHAccess
+	networkConfig *NetworkConfig
 	storage       *StorageManager
 	os            OSBroker
 	newOSID       func() string

@@ -217,6 +217,11 @@ var opKeys = map[string][]string{
 	opSSHEnable:      {"v", "op", "correlation_id", "grant", "password"},
 	opSSHDisable:     {"v", "op", "correlation_id", "grant"},
 	opSSHPasswordSet: {"v", "op", "correlation_id", "grant", "ssh_password", "password"},
+
+	opNetworkState:   {"v", "op", "correlation_id"},
+	opNetworkDNSSet:  {"v", "op", "correlation_id", "grant", "interface", "servers"},
+	opNetworkConfirm: {"v", "op", "correlation_id", "grant"},
+	opNetworkRevert:  {"v", "op", "correlation_id", "grant"},
 }
 
 // optionalPlugin are the operations that may carry the member plugin besides
@@ -365,6 +370,9 @@ type request struct {
 	Host  string
 	Share string
 	User  string
+	// network.dns_set; no servers: those of the network.
+	Interface string
+	Servers   []string
 	// ssh.install, .password_set: the password sign-in wanted, "on" or "off".
 	SSHPassword string
 	// account.key_add, .key_remove.
@@ -601,6 +609,7 @@ func decodeRequest(line []byte) (request, error) {
 		{"key", &r.Key, func(s string) bool { return s != "" && len(s) <= maxAccountKey }},
 		{"fingerprint", &r.Fingerprint, fingerprintForm.MatchString},
 		{"revision", &r.Revision, revisionForm.MatchString},
+		{"interface", &r.Interface, interfaceForm.MatchString},
 		{"ssh_password", &r.SSHPassword, func(s string) bool { return s == "on" || s == "off" }}} {
 		if raw, has := m[f.key]; has {
 			var s *string
@@ -622,6 +631,13 @@ func decodeRequest(line []byte) (request, error) {
 			}
 			*f.dst = *s
 		}
+	}
+	if raw, has := m["servers"]; has {
+		var list []string
+		if json.Unmarshal(raw, &list) != nil || list == nil || !validServers(list) {
+			return request{}, errMalformed
+		}
+		r.Servers = list
 	}
 	if raw, has := m["names"]; has {
 		if json.Unmarshal(raw, &r.Names) != nil || len(r.Names) < 1 || len(r.Names) > maxChangeNames {
@@ -712,7 +728,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 			"names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent", "size", "target", "mode", "recursive", "base_size", "base_mtime",
 			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "image", "deploy",
 			"kind", "host", "share", "user", "key", "fingerprint", "revision", "minutes", "group",
-			"since", "priority", "before", "lines", "ssh_password":
+			"since", "priority", "before", "lines", "ssh_password", "interface", "servers":
 		default:
 			return nil, errMalformed
 		}
@@ -892,6 +908,14 @@ const (
 	codeSSHOverridden   code = "ssh_config_overridden" // something else wins; the old state came back
 	codeSSHNoKey        code = "ssh_no_key"
 	codeSSHFailed       code = "ssh_failed"
+	// Network settings (ADR 0028 W3).
+	codeNetworkUnsupported code = "network_unsupported"
+	codeNetworkInterface   code = "network_interface_unknown"
+	codeNetworkAddress     code = "network_address_unusable"
+	codeNetworkOverridden  code = "network_dns_overridden" // something else wins; taken back
+	codeNetworkFailed      code = "network_failed"
+	codeNetworkPending     code = "network_change_pending"
+	codeNetworkExpired     code = "network_change_expired" // not confirmed in time
 )
 
 // allCodes is every code the broker can answer.
@@ -919,6 +943,7 @@ var allCodes = []code{
 	codeAccountName, codeAccountTaken, codeAccountUnknown, codeAccountLinked, codeAccountNotLinked, codeAccountCreate, codeAccountHome,
 	codeAccountKey, codeAccountKeyWeak, codeAccountChanged, codeAccountFull, codeAccountKeyUnknown, codeAccountSSH, codeAccountFailed, codePasswordRequired,
 	codeSSHNotInstalled, codeSSHConfig, codeSSHOverridden, codeSSHNoKey, codeSSHFailed,
+	codeNetworkUnsupported, codeNetworkInterface, codeNetworkAddress, codeNetworkOverridden, codeNetworkFailed, codeNetworkPending, codeNetworkExpired,
 	codeAppListMissing, codeAppListInvalid, codeAppListSignature, codeAppListOld, codeAppListConflict,
 }
 
@@ -982,6 +1007,8 @@ type answer struct {
 	Account *accountAnswer `json:"account,omitempty"`
 	// Set by a successful operation on SSH access but the installation.
 	SSH *sshAnswer `json:"ssh,omitempty"`
+	// Set by a successful network.state only.
+	Network *networkAnswer `json:"network,omitempty"`
 	// ran is not part of the answer: systemctl was asked to do a job, so the
 	// record keeps a line of its own whatever the code.
 	ran bool

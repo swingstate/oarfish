@@ -97,6 +97,8 @@ type workerClass struct {
 	shares bool
 	// accounts: the two classes of the user of the hardware (ADR 0021).
 	accounts bool
+	// network: the classes of the network settings, with a vector of their own.
+	network bool
 	// ssh: the class of SSH access, with a vector of its own.
 	ssh bool
 	// stream: the socket of the service that is handed to the worker.
@@ -165,6 +167,11 @@ var workerTable = []workerClass{
 	// ssh-install is packages for the one package openssh-server, with the
 	// folder the server wants for its own check.
 	{name: classSSHInstall, runtimeMax: "3600", families: "AF_UNIX AF_INET AF_INET6 AF_NETLINK", memoryMax: "512M"},
+	// network asks NetworkManager or networkd to change the DNS servers and
+	// writes the drop-ins of networkd (ADR 0028 W3). network-revert is the same,
+	// started by a timer.
+	{name: classNetwork, runtimeMax: "60", network: true, memoryMax: "64M"},
+	{name: classNetworkRevert, runtimeMax: "60", network: true, memoryMax: "64M"},
 }
 
 func lookupClass(name string) (workerClass, bool) {
@@ -203,6 +210,9 @@ func workerArgv(c workerClass) []string {
 	}
 	if c.ssh {
 		return sshArgv(c)
+	}
+	if c.network {
+		return networkArgv(c)
 	}
 	a := []string{
 		"--unit=" + workerUnit(c.name),
@@ -613,6 +623,59 @@ func sshArgv(c workerClass) []string {
 	return append(a, "--", workerProgram, c.name)
 }
 
+// networkArgv is the vector of the two classes of the network settings (ADR
+// 0028 W3). The network managers do the work, asked over the bus; the class
+// writes only the results and the drop-ins of networkd. It sees the network of
+// the system, because it looks at its interfaces. network-revert is started by
+// a timer of systemd after the time of the confirmation.
+func networkArgv(c workerClass) []string {
+	a := []string{
+		"--unit=" + workerUnit(c.name),
+		"--collect",
+		"--quiet",
+		"--no-ask-password",
+		"--service-type=exec",
+	}
+	if c.name == classNetworkRevert {
+		a = append(a, "--on-active="+strconv.Itoa(int(networkWindow/time.Second)), "--timer-property=AccuracySec=1s")
+	}
+	p := func(kv string) { a = append(a, "--property="+kv) }
+	p("User=root")
+	p("Group=root")
+	p("UMask=0027")
+	p("NoNewPrivileges=yes")
+	p("CapabilityBoundingSet=")
+	p("AmbientCapabilities=")
+	p("ProtectSystem=strict")
+	p("ProtectHome=yes")
+	p("PrivateTmp=yes")
+	p("PrivateDevices=yes")
+	p("ProtectKernelTunables=yes")
+	p("ProtectKernelModules=yes")
+	p("ProtectKernelLogs=yes")
+	p("ProtectControlGroups=yes")
+	p("ProtectClock=yes")
+	p("ProtectHostname=yes")
+	p("RestrictNamespaces=yes")
+	p("RestrictRealtime=yes")
+	p("RestrictSUIDSGID=yes")
+	p("LockPersonality=yes")
+	p("MemoryDenyWriteExecute=yes")
+	p("RestrictAddressFamilies=AF_UNIX AF_NETLINK")
+	p("IPAddressDeny=any")
+	p("SystemCallArchitectures=native")
+	p("SystemCallFilter=@system-service")
+	p("SystemCallErrorNumber=EPERM")
+	p("ReadOnlyPaths=/run")
+	p("ReadWritePaths=" + stateDir + "/" + resultsDirName)
+	p("ReadWritePaths=-/run/systemd/network")
+	p("ReadWritePaths=-/etc/systemd/network")
+	p("TasksMax=16")
+	p("MemoryMax=" + c.memoryMax)
+	p("RuntimeMaxSec=" + c.runtimeMax)
+	return append(a, "--", workerProgram, c.name)
+}
+
 // privateRanges are the addresses a share server may have (ADR 0020), and
 // loopback for the resolver of the system.
 const privateRanges = "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 fc00::/7 fe80::/10 127.0.0.0/8 ::1/128"
@@ -684,6 +747,8 @@ type workerResult struct {
 	Plan *packagePlan `json:"-"`
 	// The operations of the class ssh with refusal "none" only.
 	SSH *sshFacts `json:"-"`
+	// network.state with refusal "none" only.
+	Network *networkFacts `json:"-"`
 	// files.roots only.
 	Roots []string `json:"-"`
 	// network.wifi only.
@@ -765,8 +830,10 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys = refusalKeys
 	case opAccountUsers, opAccountLink, opAccountCreate, opAccountKeys, opAccountKeyAdd, opAccountKeyRemove:
 		keys, limit = append(slices.Clone(refusalKeys), "account"), maxAccountOut
-	case opSSHInstall:
+	case opSSHInstall, opNetworkDNSSet, opNetworkConfirm, opNetworkRevert:
 		keys = refusalKeys
+	case opNetworkState:
+		keys, limit = append(slices.Clone(refusalKeys), "network"), maxNetworkOut
 	case opSSHState, opSSHEnable, opSSHDisable, opSSHPasswordSet:
 		keys = append(slices.Clone(refusalKeys), "ssh")
 	case opStorageMount, opStorageFormat, opStorageArrayCreate, opStorageArrayFormat:
@@ -788,6 +855,9 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	}
 	if isSSHOp(op) && op != opSSHInstall {
 		extra = "ssh"
+	}
+	if op == opNetworkState {
+		extra = "network"
 	}
 	if extra != "" && string(bytes.TrimSpace(m["refusal"])) != `"`+refusalNone+`"` {
 		want--
@@ -947,6 +1017,18 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		r.Refusal = *s
 		if raw, has := m["ssh"]; has {
 			if r.SSH, err = decodeSSHFacts(raw); err != nil {
+				return workerResult{}, errResult
+			}
+		}
+	}
+	if isNetworkSettingsOp(op) {
+		var s *string
+		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(networkRefusals, code(*s)) {
+			return workerResult{}, errResult
+		}
+		r.Refusal = *s
+		if raw, has := m["network"]; has {
+			if r.Network, err = decodeNetworkFacts(raw); err != nil {
 				return workerResult{}, errResult
 			}
 		}
@@ -1122,6 +1204,8 @@ type workerRequest struct {
 	Account *accountWork `json:"account,omitempty"`
 	// The operations on SSH access (ADR 0028 W7).
 	SSH *sshWork `json:"ssh,omitempty"`
+	// The operations on the network settings (ADR 0028 W3).
+	Network *networkWork `json:"network,omitempty"`
 	// Group: os.apply.
 	Group string `json:"group,omitempty"`
 	// Journal: journal.read (ADR 0027).
@@ -1459,7 +1543,7 @@ func (b *broker) awaitResult(req request, class workerClass, unit string) answer
 // there is none that counts.
 func (b *broker) awaitWorker(req request, class workerClass, unit string) (res workerResult, refusal code) {
 	wait := b.o.probeWait
-	if isControlOp(req.Op) || isHostnameOp(req.Op) || isStorageOp(req.Op) || isContainersOp(req.Op) || isShareOp(req.Op) || isAccountOp(req.Op) || isSSHOp(req.Op) || req.Op == opAppsListAccept {
+	if isControlOp(req.Op) || isHostnameOp(req.Op) || isStorageOp(req.Op) || isContainersOp(req.Op) || isShareOp(req.Op) || isAccountOp(req.Op) || isSSHOp(req.Op) || isNetworkSettingsOp(req.Op) || req.Op == opAppsListAccept {
 		wait = b.o.controlWait
 	}
 	deadline := time.Now().Add(wait)

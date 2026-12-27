@@ -293,6 +293,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `TextEditor` | Editing a text file of at most 1 MiB in a plain text field; saving names the size and time of the opened file and keeps line endings. Closing with changes is asked a second time. | `root`, `path`, `name`, `size`, `mtime`, `onclose` | See [Files page](#files-page-adr-0017-f2-f3-and-a4). |
 | `UserChoice` | The choice of a user of the hardware (ORB-ONB-007, ADR 0021): one that exists or a new one, on the first start and on the page Konto. The names are read after a click, in the administration mode. After a choice the own folder becomes the start folder, unless one was chosen before | `onlinked` | See [First start](#access-states-gate-g51) |
 | `HardwareUserCard` | Konto: the linked user with "Verknüpfung lösen" (with a second question) and the own folder with "Ordner öffnen", or `UserChoice`; below them the start folder of the file manager (the page's row, only while Files is on). Not shown while the root side lacks the operations; the start folder then has a card of its own | `wide`, `children` | ADR 0021, section 6 |
+| `DnsCard` | Netzwerk, Einstellungen: DNS servers per interface, on trial for 3 minutes (ORB-NET-006, -007). | none | See [DNS servers](#dns-servers-adr-0028-w3). |
 | `SshSettings` | Netzwerk, Einstellungen: the two SSH cards side by side; without a linked user the keys card says so and links to Konto. | none | See [SSH access](#ssh-access-adr-0028-w7). |
 | `SshAccessCard` | Netzwerk: SSH on and off, sign-in with a password, installation of the server (ORB-NET-010, -011). | `onchange` | Closed, installing, off, on, not installed. Every change asks in a dialog |
 | `SshKeysCard` | Netzwerk: the SSH keys of the linked user (ORB-AUTH-006), read in the administration mode. Remove asks a second time, with a warning for the last key when password sign-in is off. The dialog takes a pasted key or a `.pub` file, refuses a private key before anything is sent, shows name and fingerprint, and asks for the password with a warning when the user can become root | `user` | ADR 0021, sections 4 and 5 |
@@ -616,6 +617,15 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 - **Device name (ONB2, [ADR 0012 A7](adr/0012-lan-access-https.md#amendment-a7-a-new-device-name-onb2)).** A row of the card "Hostname & lokaler Zugriff" below the fingerprints, the same part as on the first start (`DeviceName`). "Ändern" opens one dialog: the new name with its rule (`lib/hostname.ts`, tested with the shared vector; what is typed is sent in lower case), then only what is true here: the new address where a responder for `.local` runs, the addresses that stay, the new browser warning (also when the old name comes back), the name in the tailnet, and the 3 minutes. While the change waits, the part counts the seconds down with "Namen behalten"; no other change is offered. When the time is over, the button goes away and the part says that the old name comes back and offers "Seite neu laden": the certificate changes with the name, so the open page may not reach the service until the browser has accepted it again. A page opened under the old name is refused by the service from then on, so it shows links to the addresses that work in place of the button. Where the name cannot be changed (system service does not answer, system parts before the next component set, no `hostnamectl`), it is shown with one sentence. A refusal is shown in the dialog. The rollback notice has its own sentence, also when the old name could not be brought back.
 
 **Status.** Tested in jsdom (`components/NetworkAccess.test.ts`); not checked in a browser or on a device since the move.
+
+#### DNS servers (ADR 0028 W3)
+
+`components/DnsCard.svelte`, one card below the cards of the network settings and above SSH. One row per physical interface: kind, name, the servers in use, where they come from, and "Ändern". `GET /api/v1/network/config` reads it without the administration mode.
+
+- **Change.** A dialog: the servers of the network, or up to three own addresses. It says that the change holds for 3 minutes at first.
+- **Trial.** The card counts down with "Behalten" and "Zurücknehmen"; no other change is offered. The hardware takes the change back by itself; the page only shows the time and says afterwards that it was taken back.
+
+**Status.** Tested in jsdom (`components/DnsCard.test.ts`); not checked on a device. Not released before that.
 
 #### SSH access (ADR 0028 W7)
 
@@ -1855,6 +1865,43 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `accAct.account_user_linked` | Benutzer der Hardware verknüpft | User of the hardware linked |
 | `accAct.account_user_created` | Benutzer der Hardware angelegt | User of the hardware created |
 | `accAct.account_user_unlinked` | Verknüpfung mit dem Benutzer gelöst | Link with the user removed |
+| `dnsTitle` | DNS-Server | DNS servers |
+| `dnsNeedsUpdate` | Dafür müssen die Komponenten auf dieser Hardware aktualisiert werden. | The components on this hardware need an update for this. |
+| `dnsUnavailable` | Die DNS-Server lassen sich hier gerade nicht ändern. | The DNS servers cannot be changed here right now. |
+| `dnsUnsupported` | Auf dieser Hardware verwaltet Oarfish das Netzwerk nicht. | Oarfish does not manage the network on this hardware. |
+| `dnsCable` | Kabel | Cable |
+| `dnsWifi` | WLAN | Wi-Fi |
+| `dnsNone` | Keine | None |
+| `dnsAutomatic` | Vom Netzwerk | From the network |
+| `dnsOwn` | Selbst gewählt | Chosen here |
+| `dnsChange` | Ändern | Change |
+| `dnsChangeFor` | DNS-Server von {name} ändern | Change the DNS servers of {name} |
+| `dnsDialogTitle` | DNS-Server von {name} | DNS servers of {name} |
+| `dnsUseAutomatic` | Die Server des Netzwerks verwenden | Use the servers of the network |
+| `dnsUseOwn` | Eigene Server verwenden | Use your own servers |
+| `dnsServers` | Adressen | Addresses |
+| `dnsServersHint` | Bis zu drei IP-Adressen, durch Kommas getrennt. | Up to three IP addresses, separated by commas. |
+| `dnsTrial` | Die Änderung gilt zunächst 3 Minuten. Wenn Sie sie nicht behalten, nimmt die Hardware sie selbst zurück. | The change holds for 3 minutes at first. If you do not keep it, the hardware takes it back by itself. |
+| `dnsApply` | Übernehmen | Apply |
+| `dnsPending` | Die neuen DNS-Server von {name} gelten auf Probe. Noch {time} Minuten. | The new DNS servers of {name} are on trial. {time} minutes left. |
+| `dnsKeep` | Behalten | Keep |
+| `dnsRevert` | Zurücknehmen | Take back |
+| `dnsExpired` | Die Änderung wurde nicht bestätigt und deshalb zurückgenommen. | The change was not confirmed and has been taken back. |
+| `dnsBadAddress` | Geben Sie bis zu drei verschiedene IP-Adressen ein. | Enter up to three different IP addresses. |
+| `dnsErr.admin_required` | Schalten Sie den Admin-Modus ein. | Switch on the administration mode. |
+| `dnsErr.busy` | Es läuft schon eine Änderung. Versuchen Sie es gleich noch einmal. | A change is already running. Try again in a moment. |
+| `dnsErr.already_in_state` | Es wartet keine Änderung. | No change is waiting. |
+| `dnsErr.network_unsupported` | Auf dieser Hardware verwaltet Oarfish das Netzwerk nicht. | Oarfish does not manage the network on this hardware. |
+| `dnsErr.network_interface_unknown` | Diese Netzwerkschnittstelle gibt es nicht mehr. | This network interface is no longer there. |
+| `dnsErr.network_address_unusable` | Diese Adresse lässt sich nicht verwenden. | This address cannot be used. |
+| `dnsErr.network_dns_overridden` | Eine andere Einstellung auf der Hardware hat Vorrang. Die Änderung wurde zurückgenommen. | Another setting on the hardware wins. The change was taken back. |
+| `dnsErr.network_failed` | Das hat nicht geklappt. | That did not work. |
+| `dnsErr.network_change_pending` | Es wartet schon eine Änderung. | A change is already waiting. |
+| `dnsErr.network_change_expired` | Die Zeit ist abgelaufen. Die Änderung wird zurückgenommen. | The time is over. The change is being taken back. |
+| `accAct.network_dns_changed` | DNS-Server geändert | DNS servers changed |
+| `accAct.network_confirmed` | Netzwerk-Änderung behalten | Network change kept |
+| `accAct.network_reverted` | Netzwerk-Änderung zurückgenommen | Network change taken back |
+| `accAct.network_failed` | Netzwerk ändern fehlgeschlagen | Changing the network failed |
 | `sshTitle` | SSH-Zugang | SSH access |
 | `sshIntro` | Mit SSH melden Sie sich von einem Computer aus an der Kommandozeile an. | With SSH you sign in to the command line from a computer. |
 | `sshShow` | Anzeigen | Show |

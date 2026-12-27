@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 36,
+  "catalogue_version": 37,
   "operations": [
     {
       "name": "worker.probe",
@@ -804,6 +804,34 @@
       "version": 1,
       "class": "ssh",
       "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "network.state",
+      "version": 1,
+      "class": "network",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "network.dns_set",
+      "version": 1,
+      "class": "network",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "network.confirm",
+      "version": 1,
+      "class": "network",
+      "risk": "L",
+      "proof": "admin"
+    },
+    {
+      "name": "network.revert",
+      "version": 1,
+      "class": "network",
+      "risk": "M",
       "proof": "admin"
     }
   ]

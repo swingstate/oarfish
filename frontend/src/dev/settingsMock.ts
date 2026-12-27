@@ -40,6 +40,7 @@ export function installSettingsMock(name: string): boolean {
     }
     if (path.startsWith('/api/v1/settings')) return json(state);
     if (path === '/api/v1/network/ssh') return json({ schema_version: 1, reason: '', ssh: { installed: true, running: true, boot: true, password: 'on', key: true, installing: false } });
+    if (path === '/api/v1/network/config') return json({ schema_version: 1, reason: '', network: { backend: 'networkd', links: [{ name: 'if-a', wifi: false, own: false, dns: ['192.0.2.1'] }, { name: 'if-b', wifi: true, own: true, dns: ['9.9.9.9', '1.1.1.1'] }] } });
     if (path === '/api/v1/account/user') return json({ schema_version: 1, reason: '', name: 'anna', made: false });
     if (path === '/api/v1/account/keys') {
       const key = { kind: 'ssh-ed25519', fingerprint: 'SHA256:' + 'A'.repeat(43), comment: 'laptop', added: true };

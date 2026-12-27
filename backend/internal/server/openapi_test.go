@@ -47,6 +47,8 @@ var openAPISummaries = map[string]string{
 	"POST /api/v1/account/keys":         "List, add or remove SSH keys",
 	"GET /api/v1/network/ssh":           "Whether SSH access can be managed",
 	"POST /api/v1/network/ssh":          "Read or change SSH access",
+	"GET /api/v1/network/config":        "The network settings and a change that waits",
+	"POST /api/v1/network/config":       "Change, confirm or take back network settings",
 	"POST /api/v1/admin":                "Open the administration mode",
 	"DELETE /api/v1/admin":              "Close the administration mode",
 	"GET /api/v1/changes":               "Recent changes from the audit log",

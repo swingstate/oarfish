@@ -55,6 +55,7 @@ func (p corePolicy) Allow(c Caller, op Operation, _ string) (bool, code) {
 		opFilesTrashList, opFilesRestore, opFilesTrashEmpty, opFilesUpload,
 		opFilesSave, opFilesSymlink, opFilesChmod, opFilesPack, opFilesUnpack,
 		opHostnameSet, opHostnameRevert, opHostnameConfirm,
+		opNetworkState, opNetworkDNSSet, opNetworkConfirm, opNetworkRevert,
 		opSSHState, opSSHInstall, opSSHEnable, opSSHDisable, opSSHPasswordSet,
 		opStorageDrives, opStorageHealth, opStorageMount, opStorageUnmount, opStorageFormat, opStorageArrayCreate, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall,
 		opStorageArrayFormat, opStorageArrayCheck, opStorageArrayCheckStop,

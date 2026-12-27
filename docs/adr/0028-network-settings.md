@@ -74,6 +74,8 @@ This is the setup of SSH, not the web terminal. The keys of the linked user exis
 
 **As built (SSH1, catalogue 36).** The classes are `ssh` and `ssh-install` ([ADR 0014](0014-privileged-system-service.md)). The installation is started and not waited for; `ssh.state` says how it ended. Besides `openssh-server` it may upgrade `openssh-client` and `openssh-sftp-server`, which have to match it. Switching on enables `ssh.service`; switching off stops and disables `ssh.socket` and `ssh.service`. None of this has run on a board yet: NET0 items 6 and AT-037 stay open.
 
+**As built (NET2, catalogue 37).** The classes are `network` and `network-revert` ([ADR 0014](0014-privileged-system-service.md)). One change waits at a time. The broker writes the request of the way back and sets a systemd timer for 180 seconds before the worker applies anything. With NetworkManager the trial is `nmcli device modify`, which changes only the running device, and confirming changes the profile; with networkd the trial is a drop-in under `/run`, and confirming writes one under `/etc`. A reboot therefore drops an unconfirmed change. Chosen servers that do not appear are taken back at once. None of this has run on a board: NET0 items 2, 3 and AT-036 stay open, and NET2 is not released before them.
+
 ## Steps
 
 NET0 to NET5 in [`ROADMAP.md`](../ROADMAP.md#network-settings-in-v010-beta1-d-c171). SSH1 and NET2 to NET5 need a new component set. SSH1 needs no rollback frame.

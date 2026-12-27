@@ -344,6 +344,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 			server.WithOwn(&server.Own{Asker: ownsvc.New(ownsvc.Config{Broker: broker, MainPID: svc.MainPID}), Broker: broker}),
 			server.WithHardwareUser(&server.HardwareUser{Broker: broker, NewID: newCorrelationID}),
 			server.WithSSHAccess(&server.SSHAccess{Broker: broker, NewID: newCorrelationID}),
+			server.WithNetworkConfig(&server.NetworkConfig{Broker: broker, NewID: newCorrelationID}),
 			server.WithOS(broker, newCorrelationID),
 			server.WithWifi(broker, newCorrelationID),
 			server.WithShares(&server.Shares{Broker: broker, NewID: newCorrelationID}),

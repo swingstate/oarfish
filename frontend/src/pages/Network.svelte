@@ -4,6 +4,7 @@
   import Card from '../components/Card.svelte';
   import NetworkAccess from '../components/NetworkAccess.svelte';
   import SshSettings from '../components/SshSettings.svelte';
+  import DnsCard from '../components/DnsCard.svelte';
   import ConnectionIndicator from '../components/ConnectionIndicator.svelte';
   import CopyButton from '../components/CopyButton.svelte';
   import EmptyState from '../components/EmptyState.svelte';
@@ -200,6 +201,7 @@
 
 {#if settings}
   <NetworkAccess />
+  <div class="dns"><DnsCard /></div>
   <SshSettings />
 {:else}
 <div data-testid="network-page">
@@ -349,6 +351,10 @@
 <style>
   .areas {
     margin-bottom: var(--space-3);
+  }
+
+  .dns {
+    margin-top: var(--grid-gap);
   }
 
   .secondary {

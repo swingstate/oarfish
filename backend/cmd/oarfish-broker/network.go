@@ -1,0 +1,317 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"net/netip"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"time"
+)
+
+// Network settings with a way back (ADR 0028 W2, W3): the DNS servers of one
+// interface.
+//
+//	network.state    what the interfaces use, and whether a change waits
+//	network.dns_set  sets a timer of systemd that takes the change back, then
+//	                 applies the change so that a reboot takes it back too
+//	network.confirm  stops the timer and makes the change permanent
+//	network.revert   stops the timer and takes the change back
+//
+// The timer does not depend on the broker, the service or the browser. No
+// answer about a change, no record and no journal line carries an address.
+const (
+	classNetwork       = "network"
+	classNetworkRevert = "network-revert"
+
+	opNetworkState   = "network.state"
+	opNetworkDNSSet  = "network.dns_set"
+	opNetworkConfirm = "network.confirm"
+	opNetworkRevert  = "network.revert"
+
+	networkFileName  = "network.json"
+	networkWindow    = 180 * time.Second
+	networkTimerUnit = "oarfish-op-network-revert.timer"
+	maxDNSServers    = 3
+	maxNetworkOut    = 8 << 10
+	networkTarget    = "worker/network"
+)
+
+var networkRate = map[string]int{opNetworkState: 120, opNetworkDNSSet: 6, opNetworkConfirm: 12, opNetworkRevert: 12}
+
+func isNetworkSettingsOp(op string) bool { _, ok := networkRate[op]; return ok }
+
+var networkRefusals = []code{codeNetworkUnsupported, codeNetworkInterface, codeNetworkAddress, codeNetworkOverridden, codeNetworkFailed}
+
+var interfaceForm = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_.-]{0,14}$`)
+
+// usableServer: an address a resolver can have, in its usual writing.
+func usableServer(s string) bool {
+	a, err := netip.ParseAddr(s)
+	return err == nil && a.Zone() == "" && a.String() == s && !a.IsUnspecified() && !a.IsMulticast() && !a.IsLoopback()
+}
+
+// validServers: none (automatic) or one to three different addresses.
+func validServers(list []string) bool {
+	if len(list) > maxDNSServers {
+		return false
+	}
+	for i, s := range list {
+		if !usableServer(s) || slices.Contains(list[:i], s) {
+			return false
+		}
+	}
+	return true
+}
+
+// networkWork is the member network of the worker's request.
+type networkWork struct {
+	Interface string   `json:"interface,omitempty"`
+	Servers   []string `json:"servers,omitempty"`
+}
+
+// networkFacts is the member network of a result of network.state.
+type networkFacts struct {
+	Backend string        `json:"backend"`
+	Links   []networkLink `json:"links"`
+}
+
+type networkLink struct {
+	Name string   `json:"name"`
+	Wifi bool     `json:"wifi"`
+	Own  bool     `json:"own"`
+	DNS  []string `json:"dns"`
+}
+
+// networkPending is the change that waits for its confirmation.
+type networkPending struct {
+	Interface        string   `json:"interface"`
+	Servers          []string `json:"servers"`
+	RemainingSeconds int      `json:"remaining_seconds"`
+}
+
+// networkAnswer is the member network of an answer. Expired: a change was not
+// confirmed in time and has been taken back; told once.
+type networkAnswer struct {
+	Backend string          `json:"backend"`
+	Links   []networkLink   `json:"links"`
+	Pending *networkPending `json:"pending,omitempty"`
+	Expired bool            `json:"expired,omitempty"`
+}
+
+// networkChange is network.json. Armed is the time since boot at which the
+// timer was set, CID the request of the timer's worker.
+type networkChange struct {
+	CID       string   `json:"cid"`
+	Interface string   `json:"interface"`
+	Servers   []string `json:"servers,omitempty"`
+	Armed     int64    `json:"armed_ms"`
+}
+
+func decodeNetworkFacts(raw []byte) (*networkFacts, error) {
+	var f networkFacts
+	if !decodeInto(raw, &f) || f.Backend != "" && f.Backend != "networkmanager" && f.Backend != "networkd" || f.Links == nil || len(f.Links) > 8 {
+		return nil, errResult
+	}
+	for _, l := range f.Links {
+		if !interfaceForm.MatchString(l.Name) || l.DNS == nil || len(l.DNS) > 8 || slices.ContainsFunc(l.DNS, func(s string) bool { return !usableServer(s) }) {
+			return nil, errResult
+		}
+	}
+	return &f, nil
+}
+
+func (b *broker) readChange() *networkChange {
+	data, err := readSmallFile(filepath.Join(b.o.stateDir, networkFileName), 1<<10)
+	var c networkChange
+	if err != nil || !decodeInto(data, &c) || len(c.CID) != cidLength || !isLowerHex(c.CID) || !interfaceForm.MatchString(c.Interface) || !validServers(c.Servers) {
+		return nil
+	}
+	return &c
+}
+
+// remaining is the time the change still waits; 0 or less: the timer has run,
+// or the hardware was restarted.
+func (b *broker) remaining(c *networkChange) time.Duration {
+	now, err := b.admin.boot()
+	armed := time.Duration(c.Armed) * time.Millisecond
+	if err != nil || now < armed {
+		return 0
+	}
+	return networkWindow - (now - armed)
+}
+
+// forgetChange removes the marker and the request of the timer's worker.
+func (b *broker) forgetChange(req request, c *networkChange) {
+	b.recordFailed(req, removeFile(b.o.stateDir, networkFileName))
+	b.dropRun(c.CID)
+}
+
+// stopRevertTimer reports whether the timer was stopped before it ran.
+func (b *broker) stopRevertTimer() bool {
+	r, err := b.systemctl(b.o.opDeadline, shapeUnitJob(verbStop, networkTimerUnit))
+	if err != nil || r.TimedOut || r.Exit != 0 {
+		return false
+	}
+	running, ok := b.unitRunning(workerUnit(classNetworkRevert))
+	return ok && !running
+}
+
+// networkOp runs an operation on the network settings.
+func (b *broker) networkOp(c Caller, req request) answer {
+	if ok, refusal := b.policy.Allow(c, Operation(req.Op), ""); !ok {
+		return answer{Code: refusal}
+	}
+	counted := func(a answer) answer {
+		b.recordFailed(req, b.rec.reject(req.Op, networkTarget, "-", a.Code))
+		return a
+	}
+	refuse := func(code code) answer {
+		b.recordWorker(req, networkTarget, code)
+		return answer{Code: code}
+	}
+	if req.Op != opNetworkState {
+		if code := b.requireGrant(req); code != "" {
+			return refuse(code)
+		}
+	}
+	if ok, wait := b.takeNamedSlot(req.Op, networkRate[req.Op]); !ok {
+		return counted(answer{Code: codeRateLimited, RetryAfterS: wait})
+	}
+	// One operation on the network at a time.
+	if !b.takeClass(classNetwork) {
+		return refuse(codeBusy)
+	}
+	defer b.releaseClass(classNetwork)
+	if running, ok := b.unitRunning(workerUnit(classNetworkRevert)); !ok {
+		return refuse(codeInternal)
+	} else if running {
+		return refuse(codeBusy)
+	}
+	pending, expired := b.readChange(), false
+	if pending != nil && b.remaining(pending) <= 0 {
+		b.recordWorker(request{Op: opNetworkRevert, CorrelationID: pending.CID}, "worker/"+classNetworkRevert, codeNetworkExpired)
+		b.forgetChange(req, pending)
+		pending, expired = nil, true
+	}
+	switch req.Op {
+	case opNetworkState:
+		res, refusal := b.runNetwork(req, req.CorrelationID, networkWork{})
+		if refusal != "" {
+			return counted(answer{Code: refusal})
+		}
+		out := &networkAnswer{Backend: res.Backend, Links: res.Links, Expired: expired}
+		if pending != nil {
+			out.Pending = &networkPending{Interface: pending.Interface, Servers: append([]string{}, pending.Servers...), RemainingSeconds: int((b.remaining(pending) + time.Second - 1) / time.Second)}
+		}
+		return counted(answer{Code: codeSuccess, Network: out})
+	case opNetworkDNSSet:
+		if pending != nil {
+			return refuse(codeNetworkPending)
+		}
+		return b.setDNS(req)
+	}
+	// Confirm and revert.
+	if pending == nil {
+		if expired {
+			return refuse(codeNetworkExpired)
+		}
+		return refuse(codeAlreadyInState)
+	}
+	if !b.stopRevertTimer() {
+		return refuse(codeNetworkExpired)
+	}
+	work := networkWork{Interface: pending.Interface, Servers: pending.Servers}
+	_, refusal := b.runNetwork(req, req.CorrelationID, work)
+	if refusal != "" && req.Op == opNetworkConfirm {
+		// What could not be kept is taken back.
+		back := request{Op: opNetworkRevert, CorrelationID: newCID()}
+		if _, failed := b.runNetwork(back, back.CorrelationID, work); failed != "" {
+			b.recordWorker(back, networkTarget, failed)
+		}
+	}
+	b.forgetChange(req, pending)
+	if refusal != "" {
+		return refuse(refusal)
+	}
+	b.recordWorker(req, networkTarget, codeSuccess)
+	return answer{Code: codeSuccess}
+}
+
+// setDNS arms the timer and then applies the change.
+func (b *broker) setDNS(req request) answer {
+	refuse := func(code code) answer {
+		b.recordWorker(req, networkTarget, code)
+		return answer{Code: code}
+	}
+	timer, ok := lookupClass(classNetworkRevert)
+	now, err := b.admin.boot()
+	run := newCID()
+	if !ok || err != nil || run == "" || b.ensureWorkerDirs() != nil {
+		return refuse(codeInternal)
+	}
+	work := networkWork{Interface: req.Interface, Servers: req.Servers}
+	change := &networkChange{CID: run, Interface: req.Interface, Servers: req.Servers, Armed: now.Milliseconds()}
+	data, err := json.Marshal(change)
+	if err != nil {
+		return refuse(codeInternal)
+	}
+	if b.writeRequest(workerRequest{Op: opNetworkRevert, Class: timer.name, CorrelationID: run, Network: &work}) != nil {
+		return refuse(codeInternal)
+	}
+	if writeAtomic(b.o.stateDir, networkFileName, append(data, '\n'), true) != nil {
+		b.dropRun(run)
+		return refuse(codeInternal)
+	}
+	if r, err := b.systemdRun(timer); err != nil || r.TimedOut || r.Exit != 0 {
+		b.forgetChange(req, change)
+		return refuse(codeInternal)
+	}
+	_, refusal := b.runNetwork(req, req.CorrelationID, work)
+	switch {
+	case refusal == codeTimeout || refusal == codeEndedWithoutResult || refusal == codeResultInvalid:
+		// Nobody knows how far the worker came: the timer takes it back.
+		return refuse(refusal)
+	case refusal != "":
+		b.stopRevertTimer()
+		b.forgetChange(req, change)
+		return refuse(refusal)
+	}
+	b.recordWorker(req, networkTarget, codeSuccess)
+	return answer{Code: codeSuccess}
+}
+
+// runNetwork starts the worker of an operation and waits for it.
+func (b *broker) runNetwork(req request, cid string, work networkWork) (*networkFacts, code) {
+	class, ok := lookupClass(classNetwork)
+	if !ok || b.ensureWorkerDirs() != nil {
+		return nil, codeInternal
+	}
+	b.pruneFiles()
+	unit := workerUnit(class.name)
+	if running, ok := b.unitRunning(unit); !ok {
+		return nil, codeInternal
+	} else if running {
+		return nil, codeBusy
+	}
+	switch err := b.writeRequest(workerRequest{Op: req.Op, Class: class.name, CorrelationID: cid, Network: &work}); {
+	case errors.Is(err, errExists):
+		return nil, codeBadRequest
+	case err != nil:
+		return nil, codeInternal
+	}
+	defer b.dropRun(cid)
+	r, err := b.systemdRun(class)
+	if err != nil || r.TimedOut || r.Exit != 0 {
+		return nil, codeInternal
+	}
+	res, refusal := b.awaitWorker(request{Op: req.Op, CorrelationID: cid}, class, unit)
+	if refusal == "" && res.Refusal != refusalNone {
+		refusal = code(res.Refusal)
+	}
+	if refusal == "" && req.Op == opNetworkState && res.Network == nil {
+		refusal = codeResultInvalid
+	}
+	return res.Network, refusal
+}
