@@ -32,6 +32,7 @@ const (
 
 	networkFileName  = "network.json"
 	networkWindow    = 180 * time.Second
+	networkGrace     = 15 * time.Second // the timer and its worker may still be on the way
 	networkTimerUnit = "oarfish-op-network-revert.timer"
 	maxDNSServers    = 3
 	maxNetworkOut    = 8 << 10
@@ -100,7 +101,7 @@ type networkAnswer struct {
 	Expired bool            `json:"expired,omitempty"`
 }
 
-// networkChange is network.json. Armed is the time since boot at which the
+// networkChange is network.json. Armed is the time since boot just after the
 // timer was set, CID the request of the timer's worker.
 type networkChange struct {
 	CID       string   `json:"cid"`
@@ -131,15 +132,54 @@ func (b *broker) readChange() *networkChange {
 	return &c
 }
 
-// remaining is the time the change still waits; 0 or less: the timer has run,
+// remaining is the time the change still waits; 0 or less: the timer is due,
 // or the hardware was restarted.
 func (b *broker) remaining(c *networkChange) time.Duration {
 	now, err := b.admin.boot()
 	armed := time.Duration(c.Armed) * time.Millisecond
 	if err != nil || now < armed {
-		return 0
+		return -networkWindow
 	}
 	return networkWindow - (now - armed)
+}
+
+// takenBack reports whether the worker of the timer took the change back.
+func (b *broker) takenBack(c *networkChange) bool {
+	data, found, err := b.readResult(c.CID)
+	if !found || err != nil {
+		return false
+	}
+	res, err := decodeResult(data, c.CID, opNetworkRevert, classNetworkRevert)
+	return err == nil && res.Code == resultSuccess && res.Refusal == refusalNone
+}
+
+// takeBack runs the way back now and reports whether it worked.
+func (b *broker) takeBack(c *networkChange) bool {
+	back := request{Op: opNetworkRevert, CorrelationID: newCID()}
+	_, refusal := b.runNetwork(back, back.CorrelationID, networkWork{Interface: c.Interface, Servers: c.Servers})
+	if refusal == "" {
+		refusal = codeSuccess
+	}
+	b.recordWorker(back, networkTarget, refusal)
+	return refusal == codeSuccess
+}
+
+// expire ends a change whose time is over. It is forgotten only when it is known
+// to be taken back: by the worker of the timer, or else by one started here (the
+// timer was lost, the hardware restarted, or the way back failed). Otherwise the
+// change keeps waiting and the request of the timer's worker stays.
+func (b *broker) expire(req request, c *networkChange) bool {
+	// The timer is gone once it has fired; stopping it then fails, which is fine.
+	b.stopRevertTimer()
+	if running, ok := b.unitRunning(workerUnit(classNetworkRevert)); !ok || running {
+		return false
+	}
+	if !b.takenBack(c) && !b.takeBack(c) {
+		return false
+	}
+	b.recordWorker(request{Op: opNetworkRevert, CorrelationID: c.CID}, "worker/"+classNetworkRevert, codeNetworkExpired)
+	b.forgetChange(req, c)
+	return true
 }
 
 // forgetChange removes the marker and the request of the timer's worker.
@@ -190,9 +230,8 @@ func (b *broker) networkOp(c Caller, req request) answer {
 		return refuse(codeBusy)
 	}
 	pending, expired := b.readChange(), false
-	if pending != nil && b.remaining(pending) <= 0 {
-		b.recordWorker(request{Op: opNetworkRevert, CorrelationID: pending.CID}, "worker/"+classNetworkRevert, codeNetworkExpired)
-		b.forgetChange(req, pending)
+	// After a restart the clock of the change is meaningless (remaining is 0).
+	if pending != nil && b.remaining(pending) <= -networkGrace && b.expire(req, pending) {
 		pending, expired = nil, true
 	}
 	switch req.Op {
@@ -203,7 +242,7 @@ func (b *broker) networkOp(c Caller, req request) answer {
 		}
 		out := &networkAnswer{Backend: res.Backend, Links: res.Links, Expired: expired}
 		if pending != nil {
-			out.Pending = &networkPending{Interface: pending.Interface, Servers: append([]string{}, pending.Servers...), RemainingSeconds: int((b.remaining(pending) + time.Second - 1) / time.Second)}
+			out.Pending = &networkPending{Interface: pending.Interface, Servers: append([]string{}, pending.Servers...), RemainingSeconds: int((max(b.remaining(pending), 0) + time.Second - 1) / time.Second)}
 		}
 		return counted(answer{Code: codeSuccess, Network: out})
 	case opNetworkDNSSet:
@@ -219,19 +258,20 @@ func (b *broker) networkOp(c Caller, req request) answer {
 		}
 		return refuse(codeAlreadyInState)
 	}
-	if !b.stopRevertTimer() {
+	// Too late to keep it; the timer is left alone.
+	if req.Op == opNetworkConfirm && (b.remaining(pending) <= 0 || b.takenBack(pending)) {
+		return refuse(codeNetworkExpired)
+	}
+	if !b.stopRevertTimer() && req.Op == opNetworkConfirm {
 		return refuse(codeNetworkExpired)
 	}
 	work := networkWork{Interface: pending.Interface, Servers: pending.Servers}
 	_, refusal := b.runNetwork(req, req.CorrelationID, work)
-	if refusal != "" && req.Op == opNetworkConfirm {
-		// What could not be kept is taken back.
-		back := request{Op: opNetworkRevert, CorrelationID: newCID()}
-		if _, failed := b.runNetwork(back, back.CorrelationID, work); failed != "" {
-			b.recordWorker(back, networkTarget, failed)
-		}
+	// What could not be kept is taken back. A way back that failed stays
+	// pending: it is tried again when the time is over.
+	if refusal == "" || req.Op == opNetworkConfirm && b.takeBack(pending) {
+		b.forgetChange(req, pending)
 	}
-	b.forgetChange(req, pending)
 	if refusal != "" {
 		return refuse(refusal)
 	}
@@ -268,14 +308,25 @@ func (b *broker) setDNS(req request) answer {
 		b.forgetChange(req, change)
 		return refuse(codeInternal)
 	}
+	// The window of the page starts no earlier than the timer's.
+	if now, err = b.admin.boot(); err == nil {
+		change.Armed = now.Milliseconds()
+		if data, err = json.Marshal(change); err == nil {
+			b.recordFailed(req, writeAtomic(b.o.stateDir, networkFileName, append(data, '\n'), true))
+		}
+	}
 	_, refusal := b.runNetwork(req, req.CorrelationID, work)
 	switch {
 	case refusal == codeTimeout || refusal == codeEndedWithoutResult || refusal == codeResultInvalid:
 		// Nobody knows how far the worker came: the timer takes it back.
 		return refuse(refusal)
 	case refusal != "":
-		b.stopRevertTimer()
-		b.forgetChange(req, change)
+		// Refused before anything was applied, or taken back for certain. Else
+		// the timer and the change stay.
+		if refusal == codeNetworkUnsupported || refusal == codeNetworkInterface || refusal == codeNetworkAddress || b.takeBack(change) {
+			b.stopRevertTimer()
+			b.forgetChange(req, change)
+		}
 		return refuse(refusal)
 	}
 	b.recordWorker(req, networkTarget, codeSuccess)

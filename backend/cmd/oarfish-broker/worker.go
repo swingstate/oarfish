@@ -1348,6 +1348,11 @@ func (b *broker) readResult(cid string) (data []byte, found bool, err error) {
 // the worker make are touched; nothing else in the folders is.
 func (b *broker) pruneFiles() {
 	now := b.now()
+	// A network change that waits needs its files for the way back.
+	waiting := ""
+	if c := b.readChange(); c != nil {
+		waiting = c.CID + ".json"
+	}
 	for _, dir := range []string{b.requestsDir(), b.resultsDir()} {
 		ents, err := os.ReadDir(dir)
 		if err != nil {
@@ -1359,7 +1364,7 @@ func (b *broker) pruneFiles() {
 		}
 		var keep []entry
 		for _, e := range ents {
-			if !managedName(e.Name()) {
+			if !managedName(e.Name()) || e.Name() == waiting {
 				continue
 			}
 			fi, err := e.Info()

@@ -353,7 +353,9 @@ func (h networkHost) trial(ctx context.Context, q networkRequest) string {
 func (h networkHost) revert(ctx context.Context, q networkRequest) string {
 	switch h.backend(ctx) {
 	case backendNM:
-		if !h.ok(ctx, nmcliTool, "device", "reapply", q.Interface) {
+		// Where the running device cannot be set anew, the saved connection,
+		// which the trial did not touch, is activated again.
+		if !h.ok(ctx, nmcliTool, "device", "reapply", q.Interface) && !h.ok(ctx, nmcliTool, "device", "connect", q.Interface) {
 			return refusalNetworkFailed
 		}
 	case backendNetworkd:

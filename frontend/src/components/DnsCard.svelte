@@ -30,11 +30,13 @@
 
   onMount(() => {
     void load();
+    let over = 0;
     const tick = setInterval(() => {
       if (!info?.pending || busy) return;
       if (left > 0) left -= 1;
-      // Ask again when the time is over, until the hardware has taken it back.
-      if (left === 0) void load();
+      // Ask again when the time is over, every 5 seconds, until the hardware has
+      // taken it back.
+      if (left === 0 && over++ % 5 === 0) void load();
     }, 1000);
     return () => {
       alive = false;

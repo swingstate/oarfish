@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -126,7 +127,7 @@ func TestNetworkConfirmAndRevert(t *testing.T) {
 
 func TestNetworkChangeExpires(t *testing.T) {
 	// The time is over, or the hardware was restarted (the clock starts anew).
-	for _, clock := range []time.Duration{time.Hour + networkWindow, time.Minute} {
+	for _, clock := range []time.Duration{time.Hour + networkWindow + networkGrace, time.Minute} {
 		s := netRig(t)
 		if a := s.set(t); a.Code != codeSuccess {
 			t.Fatalf("set: %s", a.Code)
@@ -144,8 +145,8 @@ func TestNetworkChangeExpires(t *testing.T) {
 
 func TestNetworkRefusalsLeaveNothingBehind(t *testing.T) {
 	s := netRig(t)
-	s.refusal = string(codeNetworkOverridden)
-	if a := s.set(t); a.Code != codeNetworkOverridden {
+	s.refusal = string(codeNetworkAddress)
+	if a := s.set(t); a.Code != codeNetworkAddress {
 		t.Fatalf("%s", a.Code)
 	}
 	if s.readChange() != nil {
@@ -172,5 +173,58 @@ func TestNetworkRequests(t *testing.T) {
 	s := netRig(t)
 	if a := s.ask(t, netLine(opNetworkDNSSet, "interface", "-x", "servers", []string{})); a.Code != codeBadRequest {
 		t.Errorf("%s", a.Code)
+	}
+}
+
+// Just after the time the worker of the timer may still be on the way: the
+// request stays and nothing is said to be taken back.
+func TestNetworkKeepsTheWayBack(t *testing.T) {
+	s := netRig(t)
+	if a := s.set(t); a.Code != codeSuccess {
+		t.Fatalf("set: %s", a.Code)
+	}
+	cid := s.readChange().CID
+	kept := func() bool {
+		_, err := os.Stat(filepath.Join(s.requestsDir(), cid+".json"))
+		return err == nil
+	}
+	s.clock += networkWindow
+	a := s.ask(t, netLine(opNetworkState))
+	if a.Network == nil || a.Network.Expired || a.Network.Pending == nil || a.Network.Pending.RemainingSeconds != 0 || !kept() {
+		t.Fatalf("%+v %+v", a, a.Network)
+	}
+	if a := s.ask(t, netLine(opNetworkConfirm)); a.Code != codeNetworkExpired || !kept() {
+		t.Errorf("confirm: %s", a.Code)
+	}
+	// Many other runs do not push the request out.
+	for i := range retainCount + 8 {
+		writeFile(t, filepath.Join(s.requestsDir(), fmt.Sprintf("%0*x.json", cidLength, i+1)), "{}", 0o600)
+	}
+	s.pruneFiles()
+	if !kept() {
+		t.Fatal("pruned")
+	}
+	for i := range retainCount + 8 {
+		os.Remove(filepath.Join(s.requestsDir(), fmt.Sprintf("%0*x.json", cidLength, i+1)))
+	}
+	// The way back fails: the change keeps waiting.
+	s.clock += networkGrace
+	s.refusal = string(codeNetworkFailed)
+	s.ask(t, netLine(opNetworkState))
+	if s.readChange() == nil || !kept() {
+		t.Fatal("forgotten although not taken back")
+	}
+}
+
+// A change that was refused after it was applied, and could not be taken back,
+// keeps its timer.
+func TestNetworkFailedRefusalKeepsTheTimer(t *testing.T) {
+	s := netRig(t)
+	s.refusal = string(codeNetworkFailed)
+	if a := s.set(t); a.Code != codeNetworkFailed {
+		t.Fatalf("%s", a.Code)
+	}
+	if s.readChange() == nil {
+		t.Error("forgotten")
 	}
 }
