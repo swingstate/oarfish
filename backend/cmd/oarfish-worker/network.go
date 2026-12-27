@@ -570,10 +570,20 @@ func (h networkHost) change(op string, q networkRequest) string {
 		}
 		return h.confirm(ctx, q)
 	case opNetworkRevert:
-		if q.Kind == kindCable {
-			return h.cableSet(ctx, false)
+		// The timer fires once, and the page may be out of reach: a way back
+		// that fails is tried again here.
+		refusal := refusalNetworkFailed
+		for try := 0; try < 3 && refusal != refusalNone; try++ {
+			if try > 0 {
+				time.Sleep(h.pause)
+			}
+			if q.Kind == kindCable {
+				refusal = h.cableSet(ctx, false)
+			} else {
+				refusal = h.revert(ctx, q)
+			}
 		}
-		return h.revert(ctx, q)
+		return refusal
 	}
 	return refusalNetworkFailed
 }

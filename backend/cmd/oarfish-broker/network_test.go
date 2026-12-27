@@ -267,3 +267,16 @@ func TestNetworkFurtherRequests(t *testing.T) {
 		t.Fatalf("cable off: %s", a.Code)
 	}
 }
+
+// The lines the service sends for what is empty on purpose.
+func TestNetworkEmptyMembers(t *testing.T) {
+	for _, line := range []string{
+		netLine(opNetworkIPv4Set, "interface", "wlan0", "address", "", "router", "", "servers", []string{}),
+		netLine(opNetworkDNSSet, "interface", "wlan0", "servers", []string{}),
+	} {
+		s := netRig(t)
+		if a := s.ask(t, line); a.Code != codeSuccess {
+			t.Errorf("%s: %s", line, a.Code)
+		}
+	}
+}

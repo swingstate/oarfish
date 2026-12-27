@@ -151,3 +151,19 @@ func TestFixedAddressUnderNetworkdIsTakenBack(t *testing.T) {
 		}
 	}
 }
+
+// Wi-Fi only hardware under NetworkManager: a way back that fails is retried.
+func TestRevertIsTriedAgain(t *testing.T) {
+	r := newNetRig(t, backendNM)
+	inner, failures := r.run, 4 // reapply and connect fail twice
+	r.run = func(ctx context.Context, path string, args []string) ([]byte, int, error) {
+		if path == nmcliTool && args[0] == "device" && (args[1] == "reapply" || args[1] == "connect") && failures > 0 {
+			failures--
+			return nil, 1, nil
+		}
+		return inner(ctx, path, args)
+	}
+	if got := r.change(opNetworkRevert, networkRequest{Kind: kindDNS, Interface: "eth0"}); got != refusalNone || failures != 0 {
+		t.Errorf("%s, %d left", got, failures)
+	}
+}

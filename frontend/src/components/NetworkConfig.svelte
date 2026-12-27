@@ -66,7 +66,9 @@
     const r = await withAdmin(() => changeNetwork(c), (x) => !x.ok && x.code === 'admin_required');
     if (alive) await load();
     busy = false;
-    if (r && !r.ok) error = netErrorText(r.code, r.retryAfter);
+    // After a new address the answer of this request cannot arrive: that is not
+    // a failure, the dialog has named the new address.
+    if (r && !r.ok && !(c.action === 'ipv4' && r.code === 'network')) error = netErrorText(r.code, r.retryAfter);
   }
 
   function open(what: Edit): void {
