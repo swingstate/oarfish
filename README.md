@@ -1,10 +1,6 @@
 <div align="center">
 
-<img src="docs/images/logo.svg" width="96" alt="Oarfish logo">
-
-# Oarfish
-
-**GUI first: run and manage your SBC server from the browser.**
+<img src="docs/images/hero.svg" width="100%" alt="Oarfish. GUI first: run and manage your SBC server from the browser.">
 
 [Screenshots](#screenshots) · [What you get](#what-you-get) · [Apps](#containerized-apps) · [Board profiles](#board-profiles) · [Install](#install) · [How it works](#how-it-works)
 
@@ -107,7 +103,13 @@ curl -fsSLO "https://github.com/swingstate/oarfish/releases/download/$TAG/instal
 sudo sh install.sh
 ```
 
-The installer checks the release signatures before it changes anything. At the end it shows the address and a one-time link to create your account. More in [`docs/INSTALL.md`](docs/INSTALL.md), including how to uninstall.
+The installer checks the release signatures before it changes anything. Then:
+
+1. **Open** the address it shows you in your browser.
+2. **Create your account** with the one-time link.
+3. **Add your first app:** switch on Apps under **Extensions** and pick one.
+
+More in [`docs/INSTALL.md`](docs/INSTALL.md), including how to uninstall.
 
 ## Good to know
 
