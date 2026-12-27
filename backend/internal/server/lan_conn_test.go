@@ -202,6 +202,9 @@ type sourceConn struct {
 }
 
 func (c *sourceConn) RemoteAddr() net.Addr { return c.src }
+func (c *sourceConn) LocalAddr() net.Addr {
+	return &net.TCPAddr{IP: net.ParseIP("192.168.0.7"), Port: 8484}
+}
 
 func testCerts(t *testing.T) *tlscert.Manager {
 	t.Helper()
@@ -346,38 +349,105 @@ func TestOwnAddressHandshakeWithFullPlaces(t *testing.T) {
 	}
 }
 
-// ADR 0012 N1: plain HTTP sent to the HTTPS port gets one fixed line that names
-// https://, with no cookie, no redirect and no device data.
+// ADR 0012 A11: GET and HEAD over plain HTTP are sent to the same address with
+// https://; everything else gets the one fixed line. Neither carries a cookie
+// or device data.
 func TestTLSListenerPlainHTTP(t *testing.T) {
 	fl := newFakeListener()
 	ln := TLSListener(fl, testCerts(t).TLSConfig(), NewGate(DefaultGateLimits))
 	defer ln.Close()
-	for _, first := range []string{"GET / HTTP/1.1\r\nHost: x\r\n\r\n", "POST /api/v1/session HTTP/1.1\r\nHost: x\r\n\r\n", "HEAD / HTTP/1.1\r\n\r\n", "OPTIONS * HTTP/1.1\r\n\r\n"} {
+	answer := func(first string) string {
 		c := fl.from("192.168.0.90")
+		defer c.Close()
 		go func() { _, _ = c.Write([]byte(first)) }()
-		_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
+		_ = c.SetReadDeadline(time.Now().Add(6 * time.Second))
 		got, _ := io.ReadAll(c)
-		text := string(got)
-		if !strings.HasPrefix(text, "HTTP/1.1 400 Bad Request\r\n") || !strings.Contains(text, "https://") || !strings.HasSuffix(text, plainHTTPBody) {
-			t.Errorf("%q: answer %q", first[:4], text)
-		}
-		low := strings.ToLower(text)
-		for _, bad := range []string{"set-cookie", "location:", "oarfish_session", "version", "pid"} {
+		low := strings.ToLower(string(got))
+		for _, bad := range []string{"set-cookie", "oarfish_session", "version", "pid:"} {
 			if strings.Contains(low, bad) {
-				t.Errorf("the answer to plain HTTP contains %q: %q", bad, text)
+				t.Errorf("the answer to plain HTTP contains %q: %q", bad, got)
 			}
 		}
-		if strings.Count(strings.TrimSpace(plainHTTPBody), "\n") != 0 {
-			t.Error("the text is more than one line")
-		}
-		c.Close()
+		return string(got)
 	}
+
+	redirected := []struct{ method, target, host, want string }{
+		{"GET", "/", "192.168.0.7:8484", "https://192.168.0.7:8484/"},
+		{"GET", "/a/b%20c?x=1&y=2", "oarfish.local:8484", "https://oarfish.local:8484/a/b%20c?x=1&y=2"},
+		{"HEAD", "/", "My-Pi.local:8484", "https://my-pi.local:8484/"},
+		{"GET", "//example.org/", "192.168.0.7:8484", "https://192.168.0.7:8484//example.org/"},
+		// A request longer than what the handshake reads at once.
+		{"GET", "/" + strings.Repeat("a", 4000), "192.168.0.7:8484", "https://192.168.0.7:8484/" + strings.Repeat("a", 4000)},
+	}
+	for _, r := range redirected {
+		got := answer(r.method + " " + r.target + " HTTP/1.1\r\nHost: " + r.host + "\r\n\r\n")
+		if !strings.HasPrefix(got, "HTTP/1.1 307 Temporary Redirect\r\n") || !strings.Contains(got, "\r\nLocation: "+r.want+"\r\n") {
+			t.Errorf("%s %.40s for %s: answer %.200q", r.method, r.target, r.host, got)
+		}
+	}
+
+	for _, first := range []string{
+		"GET / HTTP/1.1\r\nHost: example.org:8484\r\n\r\n",
+		"GET / HTTP/1.1\r\nHost: a.b.local:8484\r\n\r\n",
+		"GET / HTTP/1.1\r\nHost: 192.168.0.8:8484\r\n\r\n",
+		"GET / HTTP/1.1\r\nHost: 192.168.0.7:80\r\n\r\n",
+		"GET / HTTP/1.1\r\nHost: user@evil.local:8484\r\n\r\n",
+		"GET / HTTP/1.1\r\nHost: oarfish.local\r\n\r\n",
+		"HEAD / HTTP/1.1\r\n\r\n",
+		"POST /api/v1/session HTTP/1.1\r\nHost: 192.168.0.7:8484\r\n\r\n",
+		"OPTIONS * HTTP/1.1\r\nHost: 192.168.0.7:8484\r\n\r\n",
+		// Never finished, and longer than the limit.
+		"GET / HTTP/1.1\r\nHost: 192.168.0.7:8484\r\n",
+		"GET / HTTP/1.1\r\nHost: 192.168.0.7:8484\r\nX: " + strings.Repeat("a", plainHTTPHeadLimit) + "\r\n\r\n",
+	} {
+		if got := answer(first); got != plainHTTPAnswer {
+			t.Errorf("%.60q: answer %.200q", first, got)
+		}
+	}
+
 	// Garbage that is neither TLS nor HTTP gets no answer.
-	c := fl.from("192.168.0.91")
-	go func() { _, _ = c.Write([]byte("\x00\x01\x02\x03\x04\x05\x06\x07")) }()
-	_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
-	if got, _ := io.ReadAll(c); len(got) != 0 {
+	if got := answer("\x00\x01\x02\x03\x04\x05\x06\x07"); got != "" {
 		t.Errorf("garbage got an answer: %q", got)
+	}
+}
+
+// ADR 0012 A11: the certificate of the own authority, and nothing else, is
+// served over plain HTTP.
+func TestTLSListenerPlainHTTPAuthority(t *testing.T) {
+	fl := newFakeListener()
+	gate := NewGate(DefaultGateLimits)
+	var der []byte
+	gate.ServeAuthority(func() []byte { return der })
+	ln := TLSListener(fl, testCerts(t).TLSConfig(), gate)
+	defer ln.Close()
+	answer := func(method, path, host string) string {
+		c := fl.from("192.168.0.90")
+		defer c.Close()
+		go func() { _, _ = c.Write([]byte(method + " " + path + " HTTP/1.1\r\nHost: " + host + "\r\n\r\n")) }()
+		_ = c.SetReadDeadline(time.Now().Add(6 * time.Second))
+		got, _ := io.ReadAll(c)
+		return string(got)
+	}
+	// Off: redirected like any other path, and https:// then says 404.
+	if got := answer("GET", "/ca.crt", "192.168.0.7:8484"); !strings.HasPrefix(got, "HTTP/1.1 307 ") {
+		t.Errorf("authority off: %q", got)
+	}
+	der = []byte("certificate")
+	got := answer("GET", "/ca.crt", "oarfish.local:8484")
+	if !strings.HasPrefix(got, "HTTP/1.1 200 OK\r\n") || !strings.Contains(got, "Content-Type: "+authorityType+"\r\n") || !strings.HasSuffix(got, "\r\n\r\ncertificate") {
+		t.Errorf("GET /ca.crt: %q", got)
+	}
+	if got := answer("HEAD", "/ca.crt", "192.168.0.7:8484"); !strings.HasPrefix(got, "HTTP/1.1 200 OK\r\n") || !strings.HasSuffix(got, "\r\n\r\n") {
+		t.Errorf("HEAD /ca.crt: %q", got)
+	}
+	if got := answer("GET", "/ca.crt", "example.org:8484"); got != plainHTTPAnswer {
+		t.Errorf("foreign host: %q", got)
+	}
+	if got := answer("POST", "/ca.crt", "192.168.0.7:8484"); got != plainHTTPAnswer {
+		t.Errorf("POST /ca.crt: %q", got)
+	}
+	if got := answer("GET", "/ca.crt/x", "192.168.0.7:8484"); !strings.HasPrefix(got, "HTTP/1.1 307 ") {
+		t.Errorf("another path: %q", got)
 	}
 }
 
