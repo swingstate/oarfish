@@ -2,6 +2,19 @@
 
 How a version tag becomes a signed GitHub Release (Gate G2) that includes the installer (Gate G3). The release path is pull-based: GitHub-hosted runners build and publish, nothing connects to a device (ADR 0003, ORB-CICD-005). What a user does with a release is in [`INSTALL.md`](INSTALL.md).
 
+## Version numbers (D-C170)
+
+| Version | Meaning |
+|---|---|
+| `0.1.0-alpha.N` | Up to `0.1.0-alpha.35`. |
+| `0.1.0-beta.N` | The functions of the MVP are being finished and tested. |
+| `0.1.0` | The MVP. |
+| `0.2.0`, `0.3.0` | New functions. |
+| `0.2.1` | Fixes only. |
+| `1.0.0` | Both reference boards are Verified and updates have proven themselves. |
+
+A tag is the version with a leading `v`. A published tag is never moved or reused.
+
 ## What a release contains
 
 | File | Purpose |

@@ -32,14 +32,16 @@ The status of every gate and task, and the order of the work from now (D-C101 it
 
 Nothing is Verified; the reference device (one Raspberry Pi Zero 2 W with Raspberry Pi OS Lite 64-bit) is Compatible.
 
-## Releases up to the MVP (D-C162)
+## Releases up to the MVP (D-C162, D-C170)
 
 | Release | Content |
 |---|---|
 | `v0.1.0-alpha.35` | The new update page with ordinary and security updates (OSU1, first part), fan and sensors of the Raspberry Pi 5 with its board profile (HW1, HW2), Vaultwarden as an app (D-C163), and the other open items of the MVP listed below. Kernel, boot loader and firmware updates are shown only. |
-| `v0.1.0-alpha.36` | Installation of kernel, boot loader and firmware updates (OSU1, second part). |
-| `v0.1.0-alpha.37` | Clean up: fixes, documents and leftovers, no new function. |
-| `v0.1.0-alpha.38` | The MVP: VER-Pi5, VER1 and the G13 acceptance (specification 16). |
+| `v0.1.0-beta.1` | Installation of kernel, boot loader and firmware updates (OSU1, second part). |
+| `v0.1.0-beta.2` | Clean up: fixes, documents and leftovers, no new function. |
+| `v0.1.0` | The MVP: VER-Pi5, VER1 and the G13 acceptance (specification 16). |
+
+After the MVP, `0.2.0` and so on bring new functions and `0.2.1` and so on fixes; `1.0.0` needs both reference boards Verified and updates that have proven themselves (D-C170).
 
 Open items for `v0.1.0-alpha.35`:
 
@@ -85,9 +87,9 @@ Open items for `v0.1.0-alpha.35`:
 | G11 | Oarfish Assist, read-only; it never gets root (D-C101 item 2). After the MVP (D-C143, D-C162). |
 | (task) OSU1 | OS and kernel updates through the GUI (ORB-OSU-001 to ORB-OSU-003, D-C101, D-C103): design in DB1, build after TR1. First part built (class `os` in the root service, `/api/v1/os`, the new update page), not tested on hardware; it needs a newly signed component set. Design: ADR 0014 S6. Two releases (D-C160): `v0.1.0-alpha.35` the new update page and ordinary and security updates, kernel and firmware shown only; `v0.1.0-alpha.36` their installation (D-C162). |
 | (task) AUTH2 | Second factor for the sign-in: a one-time code from an authenticator app, recovery codes, a way back on the hardware (ORB-AUTH-004, ORB-AUTH-005, D-C148, [ADR 0024](adr/0024-two-factor-login.md)). Opt-in. Planned for `v0.1.0-alpha.34`. Built with tests ([`AUTH.md`](AUTH.md#second-factor)); not released, not run on a card. The clock hint of ADR 0024 T11 is built, not released. |
-| (task) HW0 to HW2, VER-Pi5 | The Raspberry Pi 5 is the first hardware to be verified, with Ubuntu 26.04 (D-C152). HW0 (board and SoC profile, the Pi 5 shows as Compatible) is done; the first part of HW1 (fan, undervoltage, power supply, clock battery, sensor names) is in its PR, not released; the rest of HW1 (PCIe link and power saving status, firmware version), HW2 (throttling through a typed root read) and the test run of [`VERIFIED.md`](VERIFIED.md) are not started; HW1 and HW2 are in `v0.1.0-alpha.35`, the test run goes with `v0.1.0-alpha.38` (D-C162). |
-| (task) VER1 | Evidence for the status Verified (specification 3.6, 16 item 8), under the rules of [`VERIFIED.md`](VERIFIED.md) (D-C103); part of the G13 acceptance. Not started; with `v0.1.0-alpha.38` (D-C162). |
-| G13 | Hardening and MVP acceptance, on `v0.1.0-alpha.38` (D-C162). |
+| (task) HW0 to HW2, VER-Pi5 | The Raspberry Pi 5 is the first hardware to be verified, with Ubuntu 26.04 (D-C152). HW0 (board and SoC profile, the Pi 5 shows as Compatible) is done; the first part of HW1 (fan, undervoltage, power supply, clock battery, sensor names) is in its PR, not released; the rest of HW1 (PCIe link and power saving status, firmware version), HW2 (throttling through a typed root read) and the test run of [`VERIFIED.md`](VERIFIED.md) are not started; HW1 and HW2 are in `v0.1.0-alpha.35`, the test run goes with `v0.1.0` (D-C162, D-C170). |
+| (task) VER1 | Evidence for the status Verified (specification 3.6, 16 item 8), under the rules of [`VERIFIED.md`](VERIFIED.md) (D-C103); part of the G13 acceptance. Not started; with `v0.1.0` (D-C162, D-C170). |
+| G13 | Hardening and MVP acceptance, on `v0.1.0` (D-C162, D-C170). |
 
 ## Specification items without a step
 

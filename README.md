@@ -4,30 +4,37 @@ Run your own small server from the browser.
 
 Oarfish is web-based management for self-hosting on ARM single-board computers. You install it once, and from then on you do everything in the web interface: add apps, set up drives, manage files, keep an eye on the hardware, update. No terminal needed for daily use.
 
-![The Apps page with three running apps](docs/images/apps.png)
+![Dashboard with CPU, memory, storage, network, apps and hardware](docs/images/dashboard.png)
 
 ## Key features
 
-- **Apps with a click.** Excalidraw, Syncthing, Uptime Kuma and Safebucket are ready to add. Each app is updated on its own, and a mark shows where it has been tested. You can also run your own containers from any image, including images from a private registry.
+- **Apps with a click.** AdGuard Home, Audiobookshelf, Excalidraw, Jellyfin, Navidrome, PhotoPrism, Pi-hole, Safebucket, Syncthing, Uptime Kuma and Vaultwarden are ready to add. Each app is updated on its own, with a way back to the previous version, and a mark shows where it has been tested. You can also run your own containers, including images from a private registry.
 - **Drives and RAID.** Mount and format drives, or mirror two of them as a RAID 1. The system drive is never offered for formatting.
-- **A real file manager.** Two panes, upload, copy, move, a trash, a text editor, archives, and network shares (SMB and NFS).
-- **Backup and restore.** Save your settings into one encrypted file and bring them back, also on new hardware. App data and your own files are not part of it.
-- **Safe updates.** Oarfish updates itself. It checks the signature first and goes back to the previous version if the new one does not start properly.
+- **A real file manager.** Two panes, upload, copy, move, a trash, a text editor, archives, and network shares (SMB and NFS). Switch it on under Extensions.
+- **Updates in one place.** Oarfish updates itself, checks the signature first and goes back if the new version does not start properly. Normal and security updates of the operating system are installed from the same page.
+- **Backup and restore.** Save your account, settings and shares into one encrypted file, as a download, on a drive or in a network folder. App data and your own files are not part of it.
 - **Remote access.** Add Tailscale and reach your hardware from anywhere, without opening a port on your router.
 
-![Dashboard with CPU, memory, storage, network and hardware](docs/images/dashboard.png)
+![The Apps page with three running apps](docs/images/apps.png)
+
+![The Hardware page with a drawing of the board, load, processes and temperatures](docs/images/hardware.png)
 
 ## Also in the box
 
-- Live view of CPU, memory, temperature, storage and network, with alerts.
-- Start, stop and restart services. Reboot or shut down.
+- Live view of CPU, memory, temperature, fan, storage and network, with a warning on undervoltage.
+- Services, processes, the system log and recent changes on one page. Reboot or shut down.
 - See your network connections and give the hardware a new name.
-- One administrator account. Changes ask for the password again and are written to a log.
-- HTTPS in your home network. English and German, light and dark.
-
-![The file manager with two panes](docs/images/files.png)
+- One administrator account, with an optional one-time code from an authenticator app. Changes ask for the password again and are written to a log.
+- HTTPS in your home network, with an optional certificate of your own so the browser stops warning.
+- English and German, light and dark.
 
 ![The Storage page with a RAID 1, a USB stick and the SD card](docs/images/storage.png)
+
+## On your phone
+
+An installable dashboard for the phone is being built.
+
+<!-- Phone dashboard screenshot: add docs/images/pwa-dashboard.png here once the app exists. -->
 
 ## Hardware
 
@@ -49,7 +56,7 @@ The installer checks the release signatures before it changes anything. At the e
 
 ## Good to know
 
-Oarfish is still in alpha. Things change quickly and can break, so keep a copy of anything you cannot afford to lose.
+Oarfish has not reached 1.0 yet. Things change quickly and can break, so keep a copy of anything you cannot afford to lose.
 
 It is **not**:
 
