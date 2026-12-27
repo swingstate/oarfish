@@ -51,7 +51,7 @@
     <EmptyState icon={failed ? 'warning' : 'clock'} tone={failed ? 'warning' : undefined} title={failed ? t.actProcError : t.actProcLoading} role={failed ? 'alert' : 'status'} />
   {:else}
     <Card id="processes" title={t.actTabProcesses} plain>
-      <div class="scroll">
+      <div class="scroll fill">
         <table>
           <thead>
             <tr>

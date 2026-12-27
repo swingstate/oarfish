@@ -403,7 +403,7 @@ The alert rules themselves (including the rule "no interface has a link") are un
 `pages/Update.svelte`, shown as the area Update of the page Einstellungen on `#/settings/update` (D-C135; it was the page `#/update` in the group System; the content, the behaviour and the tests are unchanged, and the page Einstellungen carries the one `h1`, which is why the component takes `embedded`) (specification 7.2 and 9.5; ADR 0010 U3, U9, A11 and A12). It reads `GET /api/v1/update` and sends `POST /api/v1/update/check`, `/apply` and `/discard` through `lib/update.ts`, with the CSRF token of `lib/session.ts` (`postJSON`). It does not call the notice route of A11.1 itself (see [Settings page](#settings-page-step-set1)). Rules:
 
 - **Layout (OSU1, D-C162).** Two cards of the same height on a wide window, one column below 64 rem. Left the card "Oarfish": the check state as a badge in its head, the installed and the available version, the facts of the release, the check buttons, then the progress, failure, second confirmation, release notes (folded) and last update; below them "Apps" (apps with a newer version, each with "Aktualisieren", and the search for a newer app list), "Erweiterungen" (updated together with Oarfish; Tailscale has its own button when its package has an update) and, at the foot, the switch of the update notice. Right the card "Betriebssystem".
-- **Operating system.** `lib/os.svelte.ts` reads `GET /api/v1/os`, sends `POST /api/v1/os/action` (`refresh`, `apply` with the plan and the group `security`, `all` or `tailscale`, `repair`) and follows `GET /api/v1/os/operation` every 2 seconds while an operation runs. Packages are listed by name in three folded groups: security, other, kernel and firmware; the last one is shown only. Lists older than a day are "Stand unbekannt". Installing asks once and says that updates of the operating system cannot be taken back.
+- **Operating system.** `lib/os.svelte.ts` reads `GET /api/v1/os`, sends `POST /api/v1/os/action` (`refresh`, `apply` with the plan and the group `security`, `all` or `tailscale`, `repair`) and follows `GET /api/v1/os/operation` every 2 seconds while an operation runs. Packages are listed by name in three folded groups: security, other, kernel and firmware; the last one is shown only. Lists older than a day are "Stand unbekannt". A finished check says in words what it found; the download size is shown only when there is something to install. Installing asks once and says that updates of the operating system cannot be taken back.
 - **Quiet after an update.** The page's own check does not run while the helper is still at work, and a `busy` or `cooldown` answer to it is not shown. The cooldown notice appears only when it holds back the version on offer.
 - **Landing after an update (`lib/version.ts`).** An accepted update keeps the version of the page in `sessionStorage` (`oarfish.updatingFrom`). After the next sign-in, if another version runs, the person lands on the Dashboard; after a rollback the address stays.
 - **Checks.** On opening, the page sends `POST check {}` only when the State says `check.state` is `never` or `next_check_at` has passed; otherwise it only reads. "Jetzt prüfen" sends `{"force":true}` and is then disabled for 60 seconds with a visible countdown ("Eine neue Prüfung ist in 42 Sekunden möglich."). A `rate_limited` or `cooldown` answer, and a `rate_limited` check error in the State with `retry_after_seconds`, lock it for that long; `check.throttled` is said in words. The countdown is a one-second interval that exists only while the button is locked and sends nothing. No timer runs while the page is closed.
@@ -446,11 +446,11 @@ Every fixture state also renders without a load error ("every state of the fixtu
 
 ### Activity page (step G7.4)
 
-The page has four tabs, each with its own address (D-C164): "Protokoll" (`#/activity/journal`), "Dienste" (`#/activity`, the service list below), "Prozesse" (`#/activity/processes`) and "Änderungen" (`#/activity/changes`). Only the open tab reads anything. The tabs are links (`aria-current`), with restart and shutdown at the right of the same line; "Dienste" carries the number of failed services once the list has been read.
+The page has four tabs, each with its own address (D-C164): "Protokoll" (`#/activity/journal`), "Dienste" (`#/activity`, the service list below), "Prozesse" (`#/activity/processes`) and "Änderungen" (`#/activity/changes`). Only the open tab reads anything. On a window at least 60rem wide and 38rem high the page has the height of the window and its whole width: the box below the tabs is equally large on every tab, and only its list scrolls. "Protokoll" and "Änderungen" draw 50 entries first and 50 more per "Mehr anzeigen". The tabs are links (`aria-current`), with restart and shutdown at the right of the same line; "Dienste" carries the number of failed services once the list has been read.
 
-- **Protokoll** (`components/activity/Journal.svelte`, ORB-LOG-001, ADR 0027): `POST /api/v1/journal` on opening, on a change of a filter and with "Aktualisieren"; it does not follow along. Filters: time range, level, source (all, kernel or a service) and text. At most 200 entries at a time, "Mehr anzeigen" goes on. A row opens to the whole message. Messages are shown as text only; recognised secrets arrive masked. The session is enough.
+- **Protokoll** (`components/activity/Journal.svelte`, ORB-LOG-001, ADR 0027): `POST /api/v1/journal` on opening, on a change of a filter and with "Aktualisieren"; it does not follow along. Filters: time range, level, source (all, kernel or a service) and text. At most 200 entries come in one answer; "Mehr anzeigen" draws them and then asks for the next. A row opens to the whole message. Messages are shown as text only; recognised secrets arrive masked. The session is enough.
 - **Prozesse** (`components/activity/Processes.svelte`, ORB-PRC-001): `GET /api/v1/processes/all` every 3 s while the page is visible. At most 15 rows: name, what it belongs to (service, "Container", "Anmeldung" or "System"), user, PID, CPU, memory and a bar. A click on "CPU" or "Arbeitsspeicher" sorts. A process is not ended here.
-- **Änderungen** (`components/activity/Changes.svelte`, ORB-SEC-006): `GET /api/v1/changes` once on opening, the newest 500 entries of the audit file without reads of files and refused requests: time, account, what, target, "ausgeführt" or "nicht ausgeführt". A select filters by kind; 100 rows, then "Mehr anzeigen". Nothing can be edited or deleted.
+- **Änderungen** (`components/activity/Changes.svelte`, ORB-SEC-006): `GET /api/v1/changes` once on opening, the newest 500 entries of the audit file without reads of files and refused requests: time, account, what, target, "ausgeführt" or "nicht ausgeführt". A select filters by kind; 50 rows, then "Mehr anzeigen" for 50 more. Nothing can be edited or deleted.
 
 `components/activity/Services.svelte` (the tab "Dienste"), on the page after Netzwerk in the flat menu (specification 7.2; ORB-SVC-001, ORB-SVC-002, ORB-SVC-003; ADR 0011 B2, B3, B4 and amendment A5). It reads `GET /api/v1/services` and `GET /api/v1/services/action` and sends `POST /api/v1/services/action` through `lib/services.ts`, with the CSRF token of `lib/session.ts` (`postJSON`). Rules:
 
@@ -777,6 +777,8 @@ The settings page has two columns of its own, so that a tall card leaves no gap 
 - "Öffnen" of an app is a button-like link (`a.open-button`).
 - The engine of an app (Podman, Docker) is named by a small coloured tag, and only when the page shows both engines.
 - A new app is chosen in a list of all apps by name, with a search field and a list of categories; apps already there are marked and cannot be chosen. The marks of the apps come from Simple Icons (`lib/appMarks.ts`); an app without one shows its first letter.
+- The place for app data is chosen in a dialog ("Speicherort"): one row for each drive with its free space and the folder that is made there. The name of the folder is fixed (`oarfish-apps`), so that the root side touches only that one. The dialog opens from the settings, and before the first app when nothing is chosen yet. Apps that are installed stay where they are.
+- The daily check for a newer app list says nothing when it fails; only the button "Nach Updates suchen" shows why.
 - The system drive as a place for app data is called "System-microSD" when it is one, otherwise "Systemlaufwerk", with the share that is free.
 - The memory of an app on the page Apps does not count the file cache.
 - The settings of the page Apps list the images of Podman with their version, size and the apps that use them; one nothing uses can be deleted, and "Aktualisieren" updates the app of an image.
@@ -1938,6 +1940,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `osWorking` | Läuft … | Working … |
 | `osUnknown` | Stand unbekannt | State unknown |
 | `osCount` | {n} Updates | {n} updates |
+| `osCountOne` | 1 Update | 1 update |
 | `osCurrent` | Aktuell | Up to date |
 | `osCheckedAt` | Zuletzt geprüft | Last checked |
 | `osFree` | Freier Speicher | Free space |
@@ -1964,7 +1967,11 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `osPhase.checking` | Prüfen | Checking |
 | `osPhase.installing` | Installieren | Installing |
 | `osPhase.verifying` | Nachprüfen | Verifying |
-| `osDoneRefresh` | Die Liste ist neu. | The list is new. |
+| `osFound` | Geprüft: {n} Updates gefunden. | Checked: {n} updates found. |
+| `osFoundOne` | Geprüft: 1 Update gefunden. | Checked: 1 update found. |
+| `osFoundNone` | Geprüft: Es gibt keine Updates. | Checked: there are no updates. |
+| `osFoundSystem` | Geprüft: Updates gibt es nur für Kernel und Firmware. | Checked: there are updates for the kernel and firmware only. |
+| `osFoundTailscale` | Geprüft: Für das Betriebssystem gibt es keine Updates, aber eins für Tailscale. | Checked: no updates for the operating system, but one for Tailscale. |
 | `osDoneApply` | Die Updates sind installiert. | The updates are installed. |
 | `osDoneRepair` | Repariert. | Repaired. |
 | `osNothing` | Es gibt nichts zu tun. | There is nothing to do. |
@@ -2804,8 +2811,9 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsExists` | Diese App gibt es schon. | This app is there already. |
 | `appsNoMatch` | Nichts passt zum Filter. | Nothing matches the filter. |
 | `appsPlace` | Speicherort | Place |
-| `appsPlaceText` | Hier legen neue Apps ihre Daten ab. | New apps keep their data here. |
-| `appsPlaceDrive` | Laufwerk {name} ({size}) | Drive {name} ({size}) |
+| `appsPlaceText` | Neue Apps legen ihre Daten hier ab. Installierte Apps bleiben, wo sie sind. | New apps keep their data here. Installed apps stay where they are. |
+| `appsPlaceRoom` | {free} von {size} frei | {free} of {size} free |
+| `appsPlaceUnset` | Noch nicht gewählt | Not chosen yet |
 | `appsPlaceSystem` | Systemlaufwerk | System drive |
 | `appsPlaceCard` | System-microSD | System microSD |
 | `appsPlaceFree` | {name} ({percent} % frei) | {name} ({percent}% free) |
@@ -2823,7 +2831,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsName` | Name | Name |
 | `appsEngineName` | Engine | Engine |
 | `appsState` | Status | State |
-| `appsPlaceDead` | Laufwerk {name} ({size}), nicht lesbar | Drive {name} ({size}), not readable |
+| `appsPlaceDead` | nicht lesbar | not readable |
 | `appsFolder` | Ordner | Folder |
 | `appsPlaceNamed` | Laufwerk {name} | Drive {name} |
 | `appsPlaceWhere` | Der Speicherort lässt sich in den Einstellungen der Seite Apps ändern. | The place can be changed in the settings of the page Apps. |
@@ -2978,7 +2986,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsListCheck` | Nach Updates suchen | Check for updates |
 | `appsListCurrent` | Die App-Liste ist aktuell. | The app list is up to date. |
 | `appsListMissing` | Die App-Liste konnte nicht geladen werden. | The app list could not be downloaded. |
-| `appsListRefused` | Die geladene App-Liste wurde nicht angenommen. | The downloaded app list was not accepted. |
+| `appsListRefused` | Die App-Liste im Internet ist gerade nicht gültig. Ihre Apps sind nicht betroffen. | The app list on the internet is not valid at the moment. Your apps are not affected. |
 | `appsListLater` | Gleich noch einmal versuchen. | Try again in a moment. |
 | `appsListUnavailable` | Die Suche ist gerade nicht möglich. | The check is not possible right now. |
 | `ctlLogin` | Anmelden … | Sign in … |

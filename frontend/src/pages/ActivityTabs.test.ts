@@ -89,4 +89,21 @@ describe('tabs of the page Aktivität', () => {
     await fireEvent.change(screen.getByTestId('log-level'), { target: { value: 'error' } });
     await vi.waitFor(() => expect(asked[2]).toMatchObject({ priority: 'error', before: '' }));
   });
+
+  it('draws 50 entries of the journal and of the changes first', async () => {
+    const entries = Array.from({ length: 120 }, (_, i) => ({ time: i, priority: 6, unit: 'a.service', message: `m${i}` }));
+    const changes = Array.from({ length: 120 }, () => ({ time: '2026-12-27T10:00:00Z', user: 'admin', action: 'logout', target: 'session', result: 'success', count: 1 }));
+    serve({ '/api/v1/journal': { entries, next: '' }, '/api/v1/changes': { schema_version: 1, truncated: false, changes } });
+    for (const [hash, row, more] of [['#/activity/journal', 'log-row', 'log-more'], ['#/activity/changes', 'chg-row', 'chg-more']]) {
+      location.hash = hash;
+      render(Activity);
+      await vi.waitFor(() => expect(screen.getAllByTestId(row)).toHaveLength(50));
+      await fireEvent.click(screen.getByTestId(more));
+      expect(screen.getAllByTestId(row)).toHaveLength(100);
+      await fireEvent.click(screen.getByTestId(more));
+      expect(screen.getAllByTestId(row)).toHaveLength(120);
+      expect(screen.queryByTestId(more)).toBeNull();
+      cleanup();
+    }
+  });
 });

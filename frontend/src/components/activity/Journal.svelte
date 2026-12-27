@@ -10,6 +10,9 @@
 
   // The journal (ORB-LOG-001, ORB-LOG-002; ADR 0027). Read on opening, on a
   // change of a filter and on "Aktualisieren"; it does not follow along.
+  // Drawn at first and added per "Mehr anzeigen"; one answer holds up to 200.
+  const page = 50;
+  let shown = $state(page);
   let since = $state<JournalWindow>('1h');
   let priority = $state<JournalPriority>('all');
   let unit = $state('');
@@ -37,7 +40,13 @@
       return;
     }
     entries = more ? [...entries, ...r.entries] : r.entries;
+    shown = more ? shown : page;
     next = r.next;
+  }
+
+  async function showMore(): Promise<void> {
+    shown += page;
+    if (shown > entries.length && next) await load(true);
   }
 
   function onSearch(): void {
@@ -89,6 +98,7 @@
     {#if errorText}
       <EmptyState icon="warning" tone="warning" title={errorText} role="alert" />
     {/if}
+    <div class="fill">
     {#if entries.length === 0}
       {#if loading}
         <p role="status">{t.actLogLoading}</p>
@@ -97,7 +107,7 @@
       {/if}
     {:else}
       <ul class="lines">
-        {#each entries as e, i (i)}
+        {#each entries.slice(0, shown) as e, i (i)}
           <li data-testid="log-row">
             <details>
               <summary>
@@ -113,9 +123,10 @@
         {/each}
       </ul>
     {/if}
+    </div>
     <div class="foot">
       <p class="hint">{t.actLogNote}</p>
-      {#if next}<button type="button" onclick={() => void load(true)} disabled={loading} data-testid="log-more">{t.actShowMore}</button>{/if}
+      {#if entries.length > shown || next}<button type="button" onclick={() => void showMore()} disabled={loading} data-testid="log-more">{t.actShowMore}</button>{/if}
     </div>
   </Card>
 </div>

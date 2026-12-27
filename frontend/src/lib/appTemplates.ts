@@ -62,5 +62,6 @@ export function imageSource(image: string): string {
 /** The place for app data in words; "" is the system drive. */
 export const placeText = (place: string): string => (place ? fmt('appsPlaceNamed', { name: place }) : systemPlaceText());
 
-/** The folder of an app at that place, as the root side makes it. */
-export const appFolder = (place: string, app: string): string => `${place ? '/mnt/' + place : '/srv'}/oarfish-apps/${app}`;
+/** The folder of all apps at that place, and the one of an app, as the root side makes them. */
+export const appsFolder = (place: string): string => `${place ? '/mnt/' + place : '/srv'}/oarfish-apps`;
+export const appFolder = (place: string, app: string): string => `${appsFolder(place)}/${app}`;
