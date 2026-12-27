@@ -264,7 +264,9 @@
     </Notice>
   {/if}
 
-  <div class="card-grid settings-grid">
+  <div class="settings-grid">
+    <div class="column">
+    <div class="cell first">
     <Card id="lan" title={t.setLanHeading} icon="lock" data-testid="lan-card">
       {#if view === null}
         {#if phase === 'error'}
@@ -290,7 +292,7 @@
           {/if}
           <Badge tone={view.lan === 'on' ? 'success' : 'neutral'}>{view.lan === 'on' ? t.setOn : t.setOff}</Badge>
         </div>
-        {#if view.lan === 'on' && view.cert_sha256}
+        {#if view.lan === 'on' && view.cert_sha256 && (view.own_ca !== 'on' || pending?.kind === 'certificate')}
           <!-- Open while a new certificate waits: its fingerprints are to be compared then. -->
           <details class="setting" open={pending?.kind === 'certificate'}>
             <summary>{t.setFingerprints}</summary>
@@ -326,7 +328,9 @@
             {#if view.lan_off_available}
               <button type="button" disabled={busy} onclick={() => void run(() => setLan(false), 'lan_off')}>{t.setLanSwitchOff}</button>
             {/if}
-            <button type="button" disabled={busy} onclick={() => (confirmCert = true)}>{t.setCertNew}</button>
+            {#if view.own_ca !== 'on'}
+              <button type="button" disabled={busy} onclick={() => (confirmCert = true)}>{t.setCertNew}</button>
+            {/if}
           </div>
           {#if !view.lan_off_available}<p class="hint" data-testid="lan-off-path">{t.setLanOffPath}</p>{/if}
         {/if}
@@ -337,25 +341,10 @@
       {/if}
     </Card>
 
-    {#if view && view.lan === 'on' && view.own_ca}
-      <OwnCertificateCard {view} onview={adopt} />
-    {/if}
-
-    <Card id="appearance" title={t.themeHeading} icon="settings">
-      <div class="setting">
-        <span class="key">{t.setThemeMode}</span>
-        <div class="seg"><ThemeChoice /></div>
-      </div>
-      <div class="setting">
-        <span class="key">{t.langLabel}</span>
-        <div class="seg"><LanguageSwitch /></div>
-      </div>
-    </Card>
-
-    <AdminTimeCard />
-    <TrashCard />
+    </div>
 
     {#if view && tailnet}
+      <div class="cell first">
       <Card id="tailnet" title={t.setTailnetHeading} icon="network" data-testid="tailnet-card">
         <div class="setting">
           <span class="key">{t.setTailnetState}</span>
@@ -401,6 +390,28 @@
           {#key message.seq}<FormMessage tone={message.tone} testid="tailnet-message"><p>{message.text}</p></FormMessage>{/key}
         {/if}
       </Card>
+      </div>
+    {/if}
+
+    <Card id="appearance" title={t.themeHeading} icon="settings">
+      <div class="setting">
+        <span class="key">{t.setThemeMode}</span>
+        <div class="seg"><ThemeChoice /></div>
+      </div>
+      <div class="setting">
+        <span class="key">{t.langLabel}</span>
+        <div class="seg"><LanguageSwitch /></div>
+      </div>
+    </Card>
+
+    <AdminTimeCard />
+    <TrashCard />
+
+    </div>
+
+    <div class="column">
+    {#if view && view.lan === 'on' && view.own_ca}
+      <div class="cell certificate"><OwnCertificateCard {view} onview={adopt} /></div>
     {/if}
 
     <Card id="about" title={t.setAboutHeading} icon="info">
@@ -415,6 +426,7 @@
       {/if}
     </Card>
     <PluginParts point="settings.section" />
+    </div>
   </div>
 </div>
 {/if}
@@ -426,7 +438,43 @@
   }
 
   .settings-grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+    display: grid;
+    gap: var(--grid-gap);
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  /* One column: the two column boxes dissolve, access and certificate come first. */
+  .column {
+    display: contents;
+  }
+
+  .first {
+    order: -2;
+  }
+
+  .certificate {
+    order: -1;
+  }
+
+  /* Two columns that fill up on their own, so that a tall card leaves no gap beside it. */
+  @media (min-width: 70rem) {
+    .settings-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .column {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      align-content: start;
+      gap: var(--grid-gap);
+    }
+  }
+
+  /* The card's own edge closes its last row. */
+  .settings-grid .setting:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
   }
 
   /* One setting: its name, its value, its state or control. */

@@ -766,7 +766,9 @@ Every step that changes something needs the administration mode. A refusal shows
 
 ### Own certificate (ADR 0012 A9)
 
-The component `OwnCertificateCard` (card `own-ca`) stands on the settings page while LAN access is on. One switch in the administration mode. While on: the download `/ca.crt`, the name and every address the certificate is valid for, a QR code with the plain HTTP address of the certificate for a phone, short steps for iPhone, Mac, Windows and Firefox, and the fingerprint of the authority. Switching off asks once. Tests: `components/OwnCertificateCard.test.ts`.
+The component `OwnCertificateCard` (card `own-ca`) stands on the settings page while LAN access is on. One switch in the administration mode. While on: every address the certificate is valid for, and one tab per system (Mac, iPhone, Windows, Linux, Android), preset from the browser. Mac, Windows and Linux offer a command to copy that carries the certificate (`lib/caCommands.ts`); the iPhone tab has a QR code with the plain HTTP address of `/ca.crt` and the steps; every system can download the file. Below, the fingerprint of the authority. Switching off asks once. While the authority is on, the access card shows neither the fingerprints of the certificate nor "new certificate". Tests: `components/OwnCertificateCard.test.ts`.
+
+The settings page has two columns of its own, so that a tall card leaves no gap beside it: access, tailnet access, appearance, administration time and trash on the left; certificate and about on the right. Below 70rem the columns become one, with the certificate after the two access cards.
 
 ## Areas of a page, and the page Apps
 
@@ -2361,7 +2363,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `setLanOffHint` | Erreichbar nur auf der Hardware selbst oder über einen SSH-Tunnel. | Reachable only on the hardware itself or through an SSH tunnel. |
 | `setLanSwitchOn` | Zugriff einschalten | Switch access on |
 | `setLanSwitchOff` | Zugriff ausschalten | Switch access off |
-| `setLanOffPath` | Ausschalten geht nur auf der Hardware selbst oder über einen SSH-Tunnel. | Switching off works only on the hardware itself or through an SSH tunnel. |
+| `setLanOffPath` | Den Zugriff im Heimnetz können Sie nur direkt auf der Hardware oder über einen SSH-Tunnel ausschalten. | You can switch off access in the home network only directly on the hardware or through an SSH tunnel. |
 | `setCertNew` | Neues Zertifikat | New certificate |
 | `setCertWarning` | Schlüssel und Zertifikat werden neu erstellt. Der Browser warnt danach erneut. | The key and the certificate are made new. The browser will warn again. |
 | `setCertFromLan` | Ihre Verbindung endet dabei. Laden Sie die Seite innerhalb von 3 Minuten neu, prüfen Sie, was der Browser anzeigt, und bestätigen Sie die Änderung. | Your connection ends with it. Reload the page within 3 minutes, check the warning and confirm the change. |
@@ -2937,20 +2939,39 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 |---|---|---|
 | `caHeading` | Eigenes Zertifikat | Own certificate |
 | `caOffHint` | Damit warnt der Browser nicht mehr. | Stops the warning of the browser. |
-| `caOnHint` | Installieren Sie das Zertifikat einmal auf jedem Computer und Handy. | Install the certificate once on each computer and phone. |
+| `caOnHint` | Richten Sie das Zertifikat einmal auf jedem Computer und Handy ein. Danach warnt der Browser dort nicht mehr. | Set up the certificate once on each computer and phone. The browser there then stops warning. |
 | `caSwitchOn` | Einschalten | Switch on |
 | `caSwitchOff` | Ausschalten | Switch off |
 | `caOffWarning` | Danach warnt der Browser wieder. Löschen Sie das Zertifikat auch auf Ihren Computern und Handys. | The browser will warn again. Also delete the certificate on your computers and phones. |
 | `caDownload` | Zertifikat herunterladen | Download certificate |
-| `caScan` | Fürs Handy scannen. | Scan with your phone. |
 | `caValidFor` | Gilt für: | Valid for: |
+| `caSystemLabel` | System | System |
+| `caCopy` | Befehl kopieren | Copy command |
+| `caByHand` | Oder von Hand | Or by hand |
+| `caMac1` | Öffnen Sie das Programm „Terminal“, fügen Sie den Befehl ein und drücken Sie die Eingabetaste. | Open the program “Terminal”, paste the command and press Return. |
+| `caMac2` | Bestätigen Sie mit Ihrem Mac-Passwort. | Confirm with your Mac password. |
+| `caRestartMac` | Beenden Sie den Browser mit ⌘Q und öffnen Sie ihn neu. | Quit the browser with ⌘Q and open it again. |
+| `caMacHand1` | Laden Sie das Zertifikat herunter und öffnen Sie die Datei mit einem Doppelklick. | Download the certificate and open the file with a double click. |
+| `caMacHand2` | Wählen Sie den Schlüsselbund „Anmeldung“, nicht „iCloud“. | Choose the keychain “login”, not “iCloud”. |
+| `caMacHand3` | Öffnen Sie in der Schlüsselbundverwaltung „Oarfish CA …“, klappen Sie „Vertrauen“ auf und wählen Sie „Immer vertrauen“. | In Keychain Access open “Oarfish CA …”, expand “Trust” and choose “Always Trust”. |
+| `caMacHand4` | Schließen Sie das Fenster und geben Sie Ihr Mac-Passwort ein. | Close the window and enter your Mac password. |
+| `caIosScan` | Scannen Sie den Code mit der iPhone-Kamera und tippen Sie in Safari auf „Zulassen“. | Scan the code with the iPhone camera and tap “Allow” in Safari. |
+| `caIosAirdrop` | Falls das nicht klappt: Laden Sie am Mac das Zertifikat herunter und senden Sie die Datei per AirDrop ans iPhone. | If that does not work: download the certificate on the Mac and send the file to the iPhone with AirDrop. |
+| `caIos1` | Öffnen Sie die Einstellungen, tippen Sie oben auf „Profil geladen“ und dann auf „Installieren“. Falls der Eintrag fehlt: Allgemein → VPN & Geräteverwaltung. | Open Settings, tap “Profile Downloaded” at the top and then “Install”. If the entry is missing: General → VPN & Device Management. |
+| `caIos2` | Öffnen Sie Allgemein → Info → ganz unten „Zertifikatsvertrauenseinstellungen“. | Open General → About → at the bottom “Certificate Trust Settings”. |
+| `caIos3` | Schalten Sie den Schalter bei „Oarfish CA …“ ein. | Turn on the switch next to “Oarfish CA …”. |
+| `caWin1` | Öffnen Sie „PowerShell“, fügen Sie den Befehl ein und drücken Sie die Eingabetaste. | Open “PowerShell”, paste the command and press Enter. |
+| `caWin2` | Bestätigen Sie die Rückfrage von Windows mit „Ja“. | Confirm the question of Windows with “Yes”. |
+| `caWin3` | Schließen Sie den Browser und öffnen Sie ihn neu. | Close the browser and open it again. |
+| `caWinHand` | Öffnen Sie die Datei, wählen Sie „Zertifikat installieren“ und als Speicher „Vertrauenswürdige Stammzertifizierungsstellen“. | Open the file, choose “Install Certificate” and as store “Trusted Root Certification Authorities”. |
+| `caLinux1` | Für Debian und Ubuntu. Fügen Sie den Befehl im Terminal ein: | For Debian and Ubuntu. Paste the command into a terminal: |
+| `caLinux2` | Chrome und Chromium brauchen zusätzlich diesen Befehl (Paket libnss3-tools): | Chrome and Chromium also need this command (package libnss3-tools): |
+| `caLinuxFirefox` | Firefox: Einstellungen → Zertifikate anzeigen → Zertifizierungsstellen → Importieren. | Firefox: Settings → View Certificates → Authorities → Import. |
+| `caAndroid1` | Laden Sie das Zertifikat auf dem Handy herunter. | Download the certificate on the phone. |
+| `caAndroid2` | Suchen Sie in den Einstellungen nach „CA-Zertifikat“ und installieren Sie die Datei. | Search the settings for “CA certificate” and install the file. |
+| `caAndroidNote` | Die Menünamen unterscheiden sich je nach Handy. | The menu names differ from phone to phone. |
 | `caQrLabel` | QR-Code zum Zertifikat | QR code for the certificate |
 | `caFingerprint` | Fingerabdruck (SHA-256) | Fingerprint (SHA-256) |
-| `caSteps` | So wird es installiert | How to install it |
-| `caStepsIos` | QR-Code scannen und das Profil laden. Einstellungen → „Profil geladen“ (sonst Allgemein → VPN & Geräteverwaltung) → Installieren. Dann Allgemein → Info → Zertifikatsvertrauenseinstellungen → einschalten. | Scan the QR code and load the profile. Settings → “Profile Downloaded” (or General → VPN & Device Management) → Install. Then General → About → Certificate Trust Settings → switch it on. |
-| `caStepsMac` | Datei öffnen. In der Schlüsselbundverwaltung das Zertifikat „Oarfish CA“ öffnen → Vertrauen → „Immer vertrauen“. | Open the file. In Keychain Access open the certificate “Oarfish CA” → Trust → “Always Trust”. |
-| `caStepsWindows` | Datei öffnen → Zertifikat installieren → „Vertrauenswürdige Stammzertifizierungsstellen“. | Open the file → Install Certificate → “Trusted Root Certification Authorities”. |
-| `caStepsFirefox` | Einstellungen → Zertifikate → Zertifikate anzeigen → Zertifizierungsstellen → Importieren. | Settings → Certificates → View Certificates → Authorities → Import. |
 
 ## Text rules
 

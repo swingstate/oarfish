@@ -15,7 +15,7 @@ const scenarios: Record<string, SettingsView> = {
   'settings-off': { ...lanOff, update_notice: 'off' },
   'settings-on': lanOn,
   'settings-from-lan': lanOnFromLan,
-  'settings-own-ca': { ...lanOnFromLan, own_ca: 'on', ca_sha256: 'c4'.repeat(32) },
+  'settings-own-ca': { ...lanOnFromLan, own_ca: 'on', ca_sha256: 'c4'.repeat(32), tailnet: tailnetOff },
   'settings-pending': waiting('certificate', lanOn),
   'settings-rolled-back': rolledBack,
   'settings-tailnet-off': { ...lanOn, tailnet: tailnetOff },
@@ -43,6 +43,7 @@ export function installSettingsMock(name: string): boolean {
       if (typeof init?.body === 'string') minutes = (JSON.parse(init.body) as { admin_minutes?: number }).admin_minutes ?? minutes;
       return json({ schema_version: 1, username: 'admin', display_name: '', start_folder: '', admin_minutes: minutes, admin_choice: true, created_at: '', sessions: [], activity: [] });
     }
+    if (path === '/ca.crt') return new Response(new Uint8Array(420).map((_, i) => (i * 37) % 251));
     if (path === '/api/v1/about') return json(aboutBuild);
     if (path === '/api/v1/update/notice') return json({ schema_version: 1, installed_version: aboutBuild.version, available: { version: 'v0.0.1-example', channel: 'prerelease' } });
     if (path === '/healthz') return json({ status: 'ok', version: aboutBuild.version });
