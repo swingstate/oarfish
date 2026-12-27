@@ -45,6 +45,8 @@ var openAPISummaries = map[string]string{
 	"GET /api/v1/account/user":          "The Linux user of the hardware",
 	"POST /api/v1/account/user":         "Link, create or unlink the Linux user",
 	"POST /api/v1/account/keys":         "List, add or remove SSH keys",
+	"GET /api/v1/network/ssh":           "Whether SSH access can be managed",
+	"POST /api/v1/network/ssh":          "Read or change SSH access",
 	"POST /api/v1/admin":                "Open the administration mode",
 	"DELETE /api/v1/admin":              "Close the administration mode",
 	"GET /api/v1/changes":               "Recent changes from the audit log",

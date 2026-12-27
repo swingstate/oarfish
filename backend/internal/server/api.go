@@ -106,6 +106,7 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 	fi := &filesAPI{authAPI: *a, f: cfg.files}
 	sto := &storageAPI{authAPI: *a, m: cfg.storage}
 	hu := &hardwareUserAPI{authAPI: *a, m: cfg.hardwareUser}
+	ssh := &sshAccessAPI{authAPI: *a, m: cfg.sshAccess}
 	sha := &sharesAPI{authAPI: *a, m: cfg.shares}
 	pl := &pluginsAPI{authAPI: *a, h: cfg.plugins, objects: cfg.objects}
 	osu := &osAPI{authAPI: *a, b: cfg.os, newID: cfg.newOSID}
@@ -333,6 +334,11 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		}},
 		"/api/v1/account/keys": {target: audit.TargetAccount, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: hu.keys},
+		}},
+		// SSH access (ADR 0028 W7).
+		"/api/v1/network/ssh": {target: audit.TargetDevice, endpoints: map[string]endpoint{
+			http.MethodGet:  {access: needsSession, handle: ssh.get},
+			http.MethodPost: {access: needsSession, activity: true, handle: ssh.act},
 		}},
 		"/api/v1/backup": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: bk.create},

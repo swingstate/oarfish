@@ -355,7 +355,11 @@ func (h accountHost) finish(name string) (accountUser, bool) {
 // sshFacts asks the SSH server for its settings for this user; nil when there
 // is none or it does not answer.
 func (h accountHost) sshFacts(ctx context.Context, name string) *accountSSH {
-	if fi, err := os.Lstat(h.path(sshdTool)); err != nil || !fi.Mode().IsRegular() {
+	if _, err := os.Lstat(h.path(sshdTool)); os.IsNotExist(err) {
+		// No server yet: keys can be added before it is there (ADR 0028 W7).
+		return &accountSSH{Standard: true}
+	}
+	if !h.installed() {
 		return nil
 	}
 	out, exit, err := h.run(ctx, sshdTool, []string{"-T", "-C", "user=" + name + ",host=localhost,addr=127.0.0.1"})

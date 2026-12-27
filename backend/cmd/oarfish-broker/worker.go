@@ -97,6 +97,8 @@ type workerClass struct {
 	shares bool
 	// accounts: the two classes of the user of the hardware (ADR 0021).
 	accounts bool
+	// ssh: the class of SSH access, with a vector of its own.
+	ssh bool
 	// stream: the socket of the service that is handed to the worker.
 	stream string
 	// host: the updates of the operating system (ADR 0014, class os), with a
@@ -157,6 +159,12 @@ var workerTable = []workerClass{
 	{name: classJournal, runtimeMax: "20", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, exec: journalProgram, stream: journalSocket, memoryMax: "128M"},
 	// os installs the updates of the operating system.
 	{name: classOS, runtimeMax: "7200", host: true},
+	// ssh starts and stops the SSH server over the system bus and writes the
+	// one file of Oarfish; it reads the keys as the linked user (ADR 0028 W7).
+	{name: classSSH, runtimeMax: "60", ssh: true, memoryMax: "64M"},
+	// ssh-install is packages for the one package openssh-server, with the
+	// folder the server wants for its own check.
+	{name: classSSHInstall, runtimeMax: "3600", families: "AF_UNIX AF_INET AF_INET6 AF_NETLINK", memoryMax: "512M"},
 }
 
 func lookupClass(name string) (workerClass, bool) {
@@ -193,6 +201,9 @@ func workerArgv(c workerClass) []string {
 	if c.accounts {
 		return accountsArgv(c)
 	}
+	if c.ssh {
+		return sshArgv(c)
+	}
 	a := []string{
 		"--unit=" + workerUnit(c.name),
 		"--collect",
@@ -205,7 +216,7 @@ func workerArgv(c workerClass) []string {
 	p("Group=root")
 	// The class of the packages installs from the distribution: its maintainer
 	// scripts make users and folders and set set-user-id bits (uidmap).
-	install := c.name == classPackages
+	install := c.name == classPackages || c.name == classSSHInstall
 	if c.startImage || install {
 		p("UMask=0022")
 	} else {
@@ -263,6 +274,10 @@ func workerArgv(c workerClass) []string {
 	p("SystemCallFilter=@system-service")
 	p("SystemCallErrorNumber=EPERM")
 	p("ReadOnlyPaths=/run")
+	if c.name == classSSHInstall {
+		p("RuntimeDirectory=sshd") // sshd reads its configuration only where this is
+		p("RuntimeDirectoryPreserve=yes")
+	}
 	p("ReadWritePaths=" + stateDir + "/" + resultsDirName)
 	if c.write != "" {
 		p("ReadWritePaths=" + c.write)
@@ -549,6 +564,55 @@ func sharesArgv(c workerClass) []string {
 	return append(a, "--", workerProgram, c.name)
 }
 
+// sshArgv is the vector of the class ssh (ADR 0028 W7). systemd starts, stops
+// and enables the units itself, asked over the bus, so the class writes only
+// the results and the folder of the drop-ins of sshd. It may become the linked
+// user, to count that user's keys, and lacks NoNewPrivileges= for the reason of
+// the class account-keys. /run/sshd is the folder sshd wants for its own check
+// also while no server runs.
+func sshArgv(c workerClass) []string {
+	a := []string{
+		"--unit=" + workerUnit(c.name),
+		"--collect",
+		"--quiet",
+		"--no-ask-password",
+		"--service-type=exec",
+	}
+	p := func(kv string) { a = append(a, "--property="+kv) }
+	p("User=root")
+	p("Group=root")
+	p("UMask=0027")
+	p("CapabilityBoundingSet=CAP_SETUID CAP_SETGID")
+	p("AmbientCapabilities=")
+	p("ProtectSystem=strict")
+	p("PrivateTmp=yes")
+	p("PrivateDevices=yes")
+	p("PrivateNetwork=yes")
+	p("ProtectKernelTunables=yes")
+	p("ProtectKernelModules=yes")
+	p("ProtectKernelLogs=yes")
+	p("ProtectControlGroups=yes")
+	p("ProtectClock=yes")
+	p("ProtectHostname=yes")
+	p("RestrictNamespaces=yes")
+	p("RestrictRealtime=yes")
+	p("LockPersonality=yes")
+	p("MemoryDenyWriteExecute=yes")
+	p("RestrictAddressFamilies=AF_UNIX AF_NETLINK")
+	p("IPAddressDeny=any")
+	p("SystemCallArchitectures=native")
+	p("SystemCallFilter=@system-service")
+	p("SystemCallErrorNumber=EPERM")
+	p("RuntimeDirectory=sshd")
+	p("RuntimeDirectoryPreserve=yes")
+	p("ReadWritePaths=" + stateDir + "/" + resultsDirName)
+	p("ReadWritePaths=-/etc/ssh/sshd_config.d")
+	p("TasksMax=16")
+	p("MemoryMax=" + c.memoryMax)
+	p("RuntimeMaxSec=" + c.runtimeMax)
+	return append(a, "--", workerProgram, c.name)
+}
+
 // privateRanges are the addresses a share server may have (ADR 0020), and
 // loopback for the resolver of the system.
 const privateRanges = "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 fc00::/7 fe80::/10 127.0.0.0/8 ::1/128"
@@ -618,6 +682,8 @@ type workerResult struct {
 	Tailscale *tailscaleStatus `json:"-"`
 	// tailscale.plan with refusal "none" only.
 	Plan *packagePlan `json:"-"`
+	// The operations of the class ssh with refusal "none" only.
+	SSH *sshFacts `json:"-"`
 	// files.roots only.
 	Roots []string `json:"-"`
 	// network.wifi only.
@@ -699,6 +765,10 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys = refusalKeys
 	case opAccountUsers, opAccountLink, opAccountCreate, opAccountKeys, opAccountKeyAdd, opAccountKeyRemove:
 		keys, limit = append(slices.Clone(refusalKeys), "account"), maxAccountOut
+	case opSSHInstall:
+		keys = refusalKeys
+	case opSSHState, opSSHEnable, opSSHDisable, opSSHPasswordSet:
+		keys = append(slices.Clone(refusalKeys), "ssh")
 	case opStorageMount, opStorageFormat, opStorageArrayCreate, opStorageArrayFormat:
 		keys = append(slices.Clone(refusalKeys), "made")
 	}
@@ -715,6 +785,9 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan", opEnginePlan: "plan", opContainersList: "containers", opContainersSizes: "sizes", opContainersImages: "images", opContainersInspect: "details", opContainersLogs: "log"}[op]
 	if isAccountOp(op) {
 		extra = "account"
+	}
+	if isSSHOp(op) && op != opSSHInstall {
+		extra = "ssh"
 	}
 	if extra != "" && string(bytes.TrimSpace(m["refusal"])) != `"`+refusalNone+`"` {
 		want--
@@ -858,6 +931,22 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		r.Refusal = *s
 		if raw, has := m["account"]; has {
 			if r.Account, err = decodeAccountFacts(op, raw); err != nil {
+				return workerResult{}, errResult
+			}
+		}
+	}
+	if isSSHOp(op) {
+		allowed := sshRefusals
+		if op == opSSHInstall {
+			allowed = sshInstallRefusals
+		}
+		var s *string
+		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(allowed, code(*s)) {
+			return workerResult{}, errResult
+		}
+		r.Refusal = *s
+		if raw, has := m["ssh"]; has {
+			if r.SSH, err = decodeSSHFacts(raw); err != nil {
 				return workerResult{}, errResult
 			}
 		}
@@ -1031,6 +1120,8 @@ type workerRequest struct {
 	Shares []string `json:"shares,omitempty"`
 	// The operations on the user of the hardware (ADR 0021).
 	Account *accountWork `json:"account,omitempty"`
+	// The operations on SSH access (ADR 0028 W7).
+	SSH *sshWork `json:"ssh,omitempty"`
 	// Group: os.apply.
 	Group string `json:"group,omitempty"`
 	// Journal: journal.read (ADR 0027).
@@ -1368,7 +1459,7 @@ func (b *broker) awaitResult(req request, class workerClass, unit string) answer
 // there is none that counts.
 func (b *broker) awaitWorker(req request, class workerClass, unit string) (res workerResult, refusal code) {
 	wait := b.o.probeWait
-	if isControlOp(req.Op) || isHostnameOp(req.Op) || isStorageOp(req.Op) || isContainersOp(req.Op) || isShareOp(req.Op) || isAccountOp(req.Op) || req.Op == opAppsListAccept {
+	if isControlOp(req.Op) || isHostnameOp(req.Op) || isStorageOp(req.Op) || isContainersOp(req.Op) || isShareOp(req.Op) || isAccountOp(req.Op) || isSSHOp(req.Op) || req.Op == opAppsListAccept {
 		wait = b.o.controlWait
 	}
 	deadline := time.Now().Add(wait)

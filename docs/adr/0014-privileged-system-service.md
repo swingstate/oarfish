@@ -1547,3 +1547,94 @@ The vector of the class `journal`, under the rules of this ADR:
 /opt/oarfish/components/active/oarfish-worker
 journal
 ```
+
+## Amendment: the classes ssh and ssh-install (SSH1; [ADR 0028](0028-network-settings.md) W7)
+
+Catalogue 36 adds `ssh.state`, `ssh.install`, `ssh.enable`, `ssh.disable` and `ssh.password_set`, all with the proof of the administration mode. `ssh.install`, `ssh.enable` and allowing passwords ask for the password again, which the broker checks. No request names a unit, a file, a package or a line of configuration: the only argument is `on` or `off` for password sign-in.
+
+**ssh** writes one file, `/etc/ssh/sshd_config.d/00-oarfish.conf`, with fixed content. It starts and stops `ssh.service` and `ssh.socket`; enabling and disabling is asked of systemd over the bus, because `systemctl enable` would also run the old start scripts of Debian, which write where the class may not. It may become the linked user, to see whether that user has a key. `RuntimeDirectory=sshd` is there because `sshd` checks its configuration only when that folder exists; for the same reason the class `account-keys` has it now too.
+
+```worker-argv ssh
+--unit=oarfish-op-ssh.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0027
+--property=CapabilityBoundingSet=CAP_SETUID CAP_SETGID
+--property=AmbientCapabilities=
+--property=ProtectSystem=strict
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=PrivateNetwork=yes
+--property=ProtectKernelTunables=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectControlGroups=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=LockPersonality=yes
+--property=MemoryDenyWriteExecute=yes
+--property=RestrictAddressFamilies=AF_UNIX AF_NETLINK
+--property=IPAddressDeny=any
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=RuntimeDirectory=sshd
+--property=RuntimeDirectoryPreserve=yes
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ReadWritePaths=-/etc/ssh/sshd_config.d
+--property=TasksMax=16
+--property=MemoryMax=64M
+--property=RuntimeMaxSec=60
+--
+/opt/oarfish/components/active/oarfish-worker
+ssh
+```
+
+**ssh-install** is the vector of the class `packages` with that folder. It installs `openssh-server` from the sources the system has and nothing named by a request; with it only `openssh-client` and `openssh-sftp-server` may be upgraded, and nothing may be removed. It writes the file about password sign-in before the installation. The broker does not wait for it: `ssh.state` says whether it still runs and how it ended. While it runs, no other package operation and no update of the system starts.
+
+```worker-argv ssh-install
+--unit=oarfish-op-ssh-install.service
+--collect
+--quiet
+--no-ask-password
+--service-type=exec
+--property=User=root
+--property=Group=root
+--property=UMask=0022
+--property=NoNewPrivileges=yes
+--property=CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_FSETID CAP_SETGID CAP_SETUID CAP_SETFCAP CAP_MAC_ADMIN
+--property=AmbientCapabilities=
+--property=ProtectHome=yes
+--property=PrivateTmp=yes
+--property=PrivateDevices=yes
+--property=ProtectKernelModules=yes
+--property=ProtectKernelLogs=yes
+--property=ProtectClock=yes
+--property=ProtectHostname=yes
+--property=RestrictNamespaces=yes
+--property=RestrictRealtime=yes
+--property=LockPersonality=yes
+--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+--property=SystemCallArchitectures=native
+--property=SystemCallFilter=@system-service
+--property=SystemCallErrorNumber=EPERM
+--property=ReadOnlyPaths=/run
+--property=RuntimeDirectory=sshd
+--property=RuntimeDirectoryPreserve=yes
+--property=ReadWritePaths=/var/lib/oarfish-broker/results
+--property=ExecPaths=/opt/oarfish/components/active/oarfish-worker
+--property=Nice=10
+--property=IOSchedulingClass=idle
+--property=TasksMax=16
+--property=MemoryMax=512M
+--property=RuntimeMaxSec=3600
+--
+/opt/oarfish/components/active/oarfish-worker
+ssh-install
+```

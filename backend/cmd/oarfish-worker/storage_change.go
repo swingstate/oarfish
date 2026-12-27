@@ -789,6 +789,13 @@ func (h packageHost) installTool(ctx context.Context, tool string) (refusal stri
 	if _, err := os.Stat(h.path(t.program)); err == nil {
 		return refusalAlreadyInState
 	}
+	return h.installPackage(ctx, t.pkg, t.program)
+}
+
+// installPackage installs one fixed package and checks that program is there.
+// mayUpgrade are the packages that have to move with it. The caller holds the
+// lock of the updates.
+func (h packageHost) installPackage(ctx context.Context, pkg, program string, mayUpgrade ...string) (refusal string) {
 	work := filepath.Join(h.stateDir, "apt")
 	os.RemoveAll(work)
 	defer os.RemoveAll(work)
@@ -809,9 +816,9 @@ func (h packageHost) installTool(ctx context.Context, tool string) (refusal stri
 	case err != nil || exit != 0:
 		return refusalUnreachableS
 	}
-	install := []string{"--no-install-recommends", "install", t.pkg}
+	install := []string{"--no-install-recommends", "install", pkg}
 	out, exit, err = h.run(ctx, aptGet, slices.Concat(opts, []string{"-s"}, install))
-	if err != nil || exit != 0 || !onlyAdds(out, t.pkg) {
+	if err != nil || exit != 0 || !onlyAdds(out, pkg, mayUpgrade...) {
 		return refusalInstallFailed
 	}
 	out, exit, err = h.run(ctx, aptGet, slices.Concat(opts, []string{"--print-uris", "-qq", "-y"}, install))
@@ -827,7 +834,7 @@ func (h packageHost) installTool(ctx context.Context, tool string) (refusal stri
 	out, exit, err = h.run(ctx, aptGet, slices.Concat(opts, []string{
 		"-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "-o", "DPkg::Lock::Timeout=60",
 		"-y", "-q", "--no-remove"}, install))
-	_, missing := os.Stat(h.path(t.program))
+	_, missing := os.Stat(h.path(program))
 	switch {
 	case missing != nil && lockHeld(out):
 		return refusalOSBusy
@@ -841,7 +848,7 @@ func (h packageHost) installTool(ctx context.Context, tool string) (refusal stri
 
 // onlyAdds: the simulation adds the package and at most a few it needs, and
 // removes and upgrades nothing.
-func onlyAdds(out []byte, pkg string) bool {
+func onlyAdds(out []byte, pkg string, mayUpgrade ...string) bool {
 	n, found := 0, false
 	for line := range strings.Lines(string(out)) {
 		if remvLine.MatchString(line) {
@@ -851,7 +858,7 @@ func onlyAdds(out []byte, pkg string) bool {
 			continue
 		}
 		m := instLine.FindStringSubmatch(line)
-		if n++; m == nil || m[2] != "" || n > maxPlanPackages {
+		if n++; m == nil || m[2] != "" && !slices.Contains(mayUpgrade, m[1]) || n > maxPlanPackages {
 			return false
 		}
 		found = found || m[1] == pkg

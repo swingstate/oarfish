@@ -238,8 +238,13 @@ func classOfOperation(op string) string {
 
 // packageRunning: a package operation is not closed and its worker still runs.
 // It closes one whose worker has ended. A state that cannot be read counts as
-// running.
+// running. So does the installation of the SSH server.
 func (b *broker) packageRunning() bool {
+	if b.installRun() != "" {
+		if running, ok := b.unitRunning(workerUnit(classSSHInstall)); !ok || running {
+			return true
+		}
+	}
 	b.opMu.Lock()
 	defer b.opMu.Unlock()
 	o, err := b.readOperation()

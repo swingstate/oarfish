@@ -122,9 +122,8 @@
       <span class="what secondary">{t.skIntro}</span>
       <button type="button" disabled={busy} onclick={() => void show()}>{t.skShow}</button>
     </div>
-  {:else if !list.ssh.running}
-    <p class="secondary" data-testid="ssh-off">{t.skOff}</p>
   {:else}
+    {#if !list.ssh.running}<p class="secondary" data-testid="ssh-off">{t.skOff}</p>{/if}
     <ul data-testid="ssh-keys-list">
       {#each list.keys as k (k.fingerprint)}
         <li>

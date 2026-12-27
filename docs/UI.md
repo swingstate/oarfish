@@ -293,7 +293,9 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `TextEditor` | Editing a text file of at most 1 MiB in a plain text field; saving names the size and time of the opened file and keeps line endings. Closing with changes is asked a second time. | `root`, `path`, `name`, `size`, `mtime`, `onclose` | See [Files page](#files-page-adr-0017-f2-f3-and-a4). |
 | `UserChoice` | The choice of a user of the hardware (ORB-ONB-007, ADR 0021): one that exists or a new one, on the first start and on the page Konto. The names are read after a click, in the administration mode. After a choice the own folder becomes the start folder, unless one was chosen before | `onlinked` | See [First start](#access-states-gate-g51) |
 | `HardwareUserCard` | Konto: the linked user with "Verknüpfung lösen" (with a second question) and the own folder with "Ordner öffnen", or `UserChoice`; below them the start folder of the file manager (the page's row, only while Files is on). Not shown while the root side lacks the operations; the start folder then has a card of its own | `wide`, `children` | ADR 0021, section 6 |
-| `SshKeysCard` | Konto: the SSH keys of the linked user (ORB-AUTH-006), read in the administration mode. Remove asks a second time, with a warning for the last key when password sign-in is off. The dialog takes a pasted key or a `.pub` file, refuses a private key before anything is sent, shows name and fingerprint, and asks for the password with a warning when the user can become root | `user` | ADR 0021, sections 4 and 5 |
+| `SshSettings` | Netzwerk, Einstellungen: the two SSH cards side by side; without a linked user the keys card says so and links to Konto. | none | See [SSH access](#ssh-access-adr-0028-w7). |
+| `SshAccessCard` | Netzwerk: SSH on and off, sign-in with a password, installation of the server (ORB-NET-010, -011). | `onchange` | Closed, installing, off, on, not installed. Every change asks in a dialog |
+| `SshKeysCard` | Netzwerk: the SSH keys of the linked user (ORB-AUTH-006), read in the administration mode. Remove asks a second time, with a warning for the last key when password sign-in is off. The dialog takes a pasted key or a `.pub` file, refuses a private key before anything is sent, shows name and fingerprint, and asks for the password with a warning when the user can become root | `user` | ADR 0021, sections 4 and 5 |
 | `MfaCard` | Konto: the row "Zwei-Faktor" of the card "Anmeldung", the second factor of the sign-in (ORB-AUTH-004, ADR 0024): set up with a QR code, a link to open the app and the key as text; the recovery codes are shown once; switching off and new codes need the password and a code. | `onchange` | Off, password, scan, recovery codes, on. A wrong code is said above the form |
 | `FilePane` | One pane of the page Dateien: choice of the place, path line, entries as a list or tiles, marks. | `pane`, `active`, `hidden`, `shares`, `match`, `selecting`, `view`, `detail`, `onactive`, `onview`, `onplace`, `oninfo`, `oncontext`; `selection()`, `marks()`, `where()`, `goTo()`, `reload()` | See [Files page](#files-page-adr-0017-f2-f3-and-a4). A listing is one tab stop with arrow keys. |
 | `ConfirmDialog` | One confirmation of an action that changes something (specification 7.1), in a `Dialog`: target, effect, permission and what comes after, then "Abbrechen" and the confirm button. Used by restart and shutdown. | `id`, `open`, `title`, `target`, `effect`, `permission`, `fallback`, `confirmLabel`, `busyLabel`, `danger`, `busy`, `error`, `onconfirm`, `onclose`, `returnFocus`, `children` | While `busy` both buttons are disabled. `danger` frames the confirm button. An error is an alert. |
@@ -614,6 +616,16 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 - **Device name (ONB2, [ADR 0012 A7](adr/0012-lan-access-https.md#amendment-a7-a-new-device-name-onb2)).** A row of the card "Hostname & lokaler Zugriff" below the fingerprints, the same part as on the first start (`DeviceName`). "Ändern" opens one dialog: the new name with its rule (`lib/hostname.ts`, tested with the shared vector; what is typed is sent in lower case), then only what is true here: the new address where a responder for `.local` runs, the addresses that stay, the new browser warning (also when the old name comes back), the name in the tailnet, and the 3 minutes. While the change waits, the part counts the seconds down with "Namen behalten"; no other change is offered. When the time is over, the button goes away and the part says that the old name comes back and offers "Seite neu laden": the certificate changes with the name, so the open page may not reach the service until the browser has accepted it again. A page opened under the old name is refused by the service from then on, so it shows links to the addresses that work in place of the button. Where the name cannot be changed (system service does not answer, system parts before the next component set, no `hostnamectl`), it is shown with one sentence. A refusal is shown in the dialog. The rollback notice has its own sentence, also when the old name could not be brought back.
 
 **Status.** Tested in jsdom (`components/NetworkAccess.test.ts`); not checked in a browser or on a device since the move.
+
+#### SSH access (ADR 0028 W7)
+
+`components/SshSettings.svelte`, below the cards of the network settings. Two cards that begin and end on one line: "SSH-Zugang" and "SSH-Schlüssel" (from the page Konto, where one row links here). `GET /api/v1/network/ssh` says whether the hardware offers it; the state is read in the administration mode.
+
+- **On and off.** Switching on asks for the password of the administrator in the dialog; switching off says that open sessions and the web interface stay.
+- **No server.** The dialog says that Oarfish installs it; "Anmeldung mit Passwort erlauben" is unchecked. While the installation runs the card asks again every 5 seconds, as long as the administration mode is open.
+- **Password sign-in.** Allowed or not. "Verbieten" is greyed out while the linked user has no key, with the reason. "Erlauben" warns and asks for the password.
+
+**Status.** Tested in jsdom (`components/SshAccessCard.test.ts`); not checked on a device.
 
 #### Own certificate (ADR 0012 A9)
 
@@ -1843,6 +1855,62 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `accAct.account_user_linked` | Benutzer der Hardware verknüpft | User of the hardware linked |
 | `accAct.account_user_created` | Benutzer der Hardware angelegt | User of the hardware created |
 | `accAct.account_user_unlinked` | Verknüpfung mit dem Benutzer gelöst | Link with the user removed |
+| `sshTitle` | SSH-Zugang | SSH access |
+| `sshIntro` | Mit SSH melden Sie sich von einem Computer aus an der Kommandozeile an. | With SSH you sign in to the command line from a computer. |
+| `sshShow` | Anzeigen | Show |
+| `sshState` | SSH | SSH |
+| `sshSwitchOn` | Einschalten | Switch on |
+| `sshSwitchOff` | Ausschalten | Switch off |
+| `sshPasswordLogin` | Anmeldung mit Passwort | Sign-in with a password |
+| `sshAllowed` | Erlaubt | Allowed |
+| `sshNotAllowed` | Nicht erlaubt | Not allowed |
+| `sshUnknown` | Unbekannt | Unknown |
+| `sshAllow` | Erlauben | Allow |
+| `sshForbid` | Verbieten | Forbid |
+| `sshNeedsKey` | Um die Anmeldung mit Passwort zu verbieten, fügen Sie zuerst einen SSH-Schlüssel hinzu. | To forbid sign-in with a password, add an SSH key first. |
+| `sshNobody` | Noch kann sich niemand mit SSH anmelden. Fügen Sie einen SSH-Schlüssel hinzu. | Nobody can sign in with SSH yet. Add an SSH key. |
+| `sshNeedsUpdate` | Dafür müssen die Komponenten auf dieser Hardware aktualisiert werden. | The components on this hardware have to be updated for this. |
+| `sshUnavailable` | SSH lässt sich hier gerade nicht verwalten. | SSH cannot be managed here right now. |
+| `sshInstalling` | Der SSH-Server wird installiert. Das kann einige Minuten dauern. | The SSH server is being installed. This can take a few minutes. |
+| `sshAgain` | Erneut prüfen | Check again |
+| `sshOnTitle` | SSH einschalten | Switch SSH on |
+| `sshOnText` | Danach kann sich anmelden, wer einen passenden Schlüssel oder ein erlaubtes Passwort hat. | Afterwards anyone with a matching key or an allowed password can sign in. |
+| `sshInstallText` | Der SSH-Server ist noch nicht installiert. Oarfish installiert ihn und schaltet ihn ein. | The SSH server is not installed yet. Oarfish installs it and switches it on. |
+| `sshAllowPassword` | Anmeldung mit Passwort erlauben | Allow sign-in with a password |
+| `sshAddKeyNext` | Fügen Sie danach einen SSH-Schlüssel hinzu, sonst kann sich niemand anmelden. | Add an SSH key afterwards, otherwise nobody can sign in. |
+| `sshPasswordWarning` | Wer das Passwort eines Benutzers errät, kann sich anmelden. Hat der Benutzer volle Rechte, gehört ihm damit die Hardware. | Whoever guesses the password of a user can sign in. If that user has full rights, the hardware is theirs. |
+| `sshPasswordOnTitle` | Anmeldung mit Passwort erlauben | Allow sign-in with a password |
+| `sshPasswordOffTitle` | Anmeldung mit Passwort verbieten | Forbid sign-in with a password |
+| `sshPasswordOffText` | Danach geht die Anmeldung nur noch mit Schlüssel. Wer sich bisher mit Passwort anmeldet, auch Skripte, kommt nicht mehr hinein. | Afterwards sign-in works with a key only. Whoever signs in with a password now, scripts too, cannot get in any more. |
+| `sshOffTitle` | SSH ausschalten | Switch SSH off |
+| `sshOffText` | Neue Anmeldungen mit SSH sind dann nicht mehr möglich. Offene Sitzungen bleiben bestehen, die Weboberfläche auch. | No new SSH sign-ins are possible then. Open sessions stay, and so does the web interface. |
+| `sshNoUser` | Verknüpfen Sie zuerst einen Benutzer der Hardware. | Link a user of the hardware first. |
+| `sshToAccount` | Zur Seite Konto | Go to Account |
+| `sshKeysUnavailable` | Die Schlüssel sind hier gerade nicht verfügbar. | The keys are not available here right now. |
+| `sshKeysMoved` | Stehen beim SSH-Zugang unter Netzwerk. | They are with SSH access under Network. |
+| `sshKeysOpen` | Öffnen | Open |
+| `sshErr.password_required` | Geben Sie Ihr Passwort ein. | Enter your password. |
+| `sshErr.wrong_password` | Das Passwort ist falsch. | The password is wrong. |
+| `sshErr.admin_required` | Schalten Sie den Admin-Modus ein. | Turn on admin mode. |
+| `sshErr.busy` | Es läuft schon eine Änderung. Versuchen Sie es gleich noch einmal. | A change is already running. Try again in a moment. |
+| `sshErr.os_busy` | Gerade läuft eine Installation oder ein Update. Versuchen Sie es später noch einmal. | An installation or an update is running. Try again later. |
+| `sshErr.already_in_state` | Das ist schon so eingestellt. | It is set like that already. |
+| `sshErr.ssh_not_installed` | Der SSH-Server ist nicht installiert. | The SSH server is not installed. |
+| `sshErr.ssh_config_invalid` | Die Einstellungen des SSH-Servers sind fehlerhaft. Es wurde nichts geändert. | The settings of the SSH server have an error. Nothing was changed. |
+| `sshErr.ssh_config_overridden` | Eine andere Einstellung auf der Hardware hat Vorrang. Die Änderung wurde zurückgenommen. | Another setting on the hardware wins. The change was taken back. |
+| `sshErr.ssh_no_key` | Fügen Sie zuerst einen SSH-Schlüssel hinzu. | Add an SSH key first. |
+| `sshErr.ssh_failed` | Das hat nicht geklappt. | That did not work. |
+| `sshErr.source_unreachable` | Die Paketquellen sind nicht erreichbar. Prüfen Sie die Internetverbindung. | The package sources cannot be reached. Check the internet connection. |
+| `sshErr.not_enough_space` | Dafür ist nicht genug Speicherplatz frei. | There is not enough free space for this. |
+| `sshErr.package_install_failed` | Der SSH-Server ließ sich nicht installieren. | The SSH server could not be installed. |
+| `sshErr.partial` | Der SSH-Server wurde nur teilweise eingerichtet. | The SSH server was only partly set up. |
+| `sshErr.ended_without_result` | Die Installation wurde unterbrochen. Versuchen Sie es noch einmal. | The installation was interrupted. Try again. |
+| `accAct.ssh_install_started` | SSH-Server installieren gestartet | Installing the SSH server started |
+| `accAct.ssh_enabled` | SSH eingeschaltet | SSH switched on |
+| `accAct.ssh_disabled` | SSH ausgeschaltet | SSH switched off |
+| `accAct.ssh_password_on` | SSH-Anmeldung mit Passwort erlaubt | SSH sign-in with a password allowed |
+| `accAct.ssh_password_off` | SSH-Anmeldung mit Passwort verboten | SSH sign-in with a password forbidden |
+| `accAct.ssh_failed` | SSH ändern fehlgeschlagen | Changing SSH failed |
 | `accAct.ssh_key_added` | SSH-Schlüssel hinzugefügt | SSH key added |
 | `accAct.ssh_key_removed` | SSH-Schlüssel entfernt | SSH key removed |
 | `accountPasswordHeading` | Passwort ändern | Change password |

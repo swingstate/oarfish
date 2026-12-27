@@ -211,6 +211,12 @@ var opKeys = map[string][]string{
 	opAccountKeys:      {"v", "op", "correlation_id", "grant"},
 	opAccountKeyAdd:    {"v", "op", "correlation_id", "grant", "key", "password"},
 	opAccountKeyRemove: {"v", "op", "correlation_id", "grant", "fingerprint", "revision"},
+
+	opSSHState:       {"v", "op", "correlation_id", "grant"},
+	opSSHInstall:     {"v", "op", "correlation_id", "grant", "ssh_password", "password"},
+	opSSHEnable:      {"v", "op", "correlation_id", "grant", "password"},
+	opSSHDisable:     {"v", "op", "correlation_id", "grant"},
+	opSSHPasswordSet: {"v", "op", "correlation_id", "grant", "ssh_password", "password"},
 }
 
 // optionalPlugin are the operations that may carry the member plugin besides
@@ -359,6 +365,8 @@ type request struct {
 	Host  string
 	Share string
 	User  string
+	// ssh.install, .password_set: the password sign-in wanted, "on" or "off".
+	SSHPassword string
 	// account.key_add, .key_remove.
 	Key         string
 	Fingerprint string
@@ -592,7 +600,8 @@ func decodeRequest(line []byte) (request, error) {
 		{"tool", &r.Tool, func(s string) bool { return slices.Contains(storageTools, s) }},
 		{"key", &r.Key, func(s string) bool { return s != "" && len(s) <= maxAccountKey }},
 		{"fingerprint", &r.Fingerprint, fingerprintForm.MatchString},
-		{"revision", &r.Revision, revisionForm.MatchString}} {
+		{"revision", &r.Revision, revisionForm.MatchString},
+		{"ssh_password", &r.SSHPassword, func(s string) bool { return s == "on" || s == "off" }}} {
 		if raw, has := m[f.key]; has {
 			var s *string
 			if json.Unmarshal(raw, &s) != nil || s == nil || !f.good(*s) {
@@ -660,7 +669,7 @@ func decodeRequest(line []byte) (request, error) {
 	}{{"password", &r.Password}, {"new_password", &r.NewPassword}} {
 		if raw, has := m[f.key]; has {
 			var s *string
-			if json.Unmarshal(raw, &s) != nil || s == nil || len(*s) < 1 && !((*op == opSharesAdd || *op == opAccountKeyAdd) && f.key == "password") || len(*s) > maxPassword {
+			if json.Unmarshal(raw, &s) != nil || s == nil || len(*s) < 1 && !((*op == opSharesAdd || *op == opAccountKeyAdd || *op == opSSHPasswordSet) && f.key == "password") || len(*s) > maxPassword {
 				return request{}, errMalformed
 			}
 			*f.dst = *s
@@ -703,7 +712,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 			"names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent", "size", "target", "mode", "recursive", "base_size", "base_mtime",
 			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "image", "deploy",
 			"kind", "host", "share", "user", "key", "fingerprint", "revision", "minutes", "group",
-			"since", "priority", "before", "lines":
+			"since", "priority", "before", "lines", "ssh_password":
 		default:
 			return nil, errMalformed
 		}
@@ -877,6 +886,12 @@ const (
 	codeAccountSSH        code = "account_ssh_unsupported"
 	codeAccountFailed     code = "account_failed"
 	codePasswordRequired  code = "password_required" // the user can become root
+	// SSH access (ADR 0028 W7).
+	codeSSHNotInstalled code = "ssh_not_installed"
+	codeSSHConfig       code = "ssh_config_invalid"
+	codeSSHOverridden   code = "ssh_config_overridden" // something else wins; the old state came back
+	codeSSHNoKey        code = "ssh_no_key"
+	codeSSHFailed       code = "ssh_failed"
 )
 
 // allCodes is every code the broker can answer.
@@ -903,6 +918,7 @@ var allCodes = []code{
 	codeShareHost, codeShareUnreachable, codeShareMountFailed, codeShareToolMissing, codeShareUnknown, codeShareFailed,
 	codeAccountName, codeAccountTaken, codeAccountUnknown, codeAccountLinked, codeAccountNotLinked, codeAccountCreate, codeAccountHome,
 	codeAccountKey, codeAccountKeyWeak, codeAccountChanged, codeAccountFull, codeAccountKeyUnknown, codeAccountSSH, codeAccountFailed, codePasswordRequired,
+	codeSSHNotInstalled, codeSSHConfig, codeSSHOverridden, codeSSHNoKey, codeSSHFailed,
 	codeAppListMissing, codeAppListInvalid, codeAppListSignature, codeAppListOld, codeAppListConflict,
 }
 
@@ -964,6 +980,8 @@ type answer struct {
 	Shares *[]shareEntry `json:"shares,omitempty"`
 	// Set by a successful operation on the user of the hardware only.
 	Account *accountAnswer `json:"account,omitempty"`
+	// Set by a successful operation on SSH access but the installation.
+	SSH *sshAnswer `json:"ssh,omitempty"`
 	// ran is not part of the answer: systemctl was asked to do a job, so the
 	// record keeps a line of its own whatever the code.
 	ran bool

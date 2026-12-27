@@ -58,6 +58,7 @@ type config struct {
 	backup        *Backup
 	journal       JournalReader
 	hardwareUser  *HardwareUser
+	sshAccess     *SSHAccess
 	storage       *StorageManager
 	os            OSBroker
 	newOSID       func() string

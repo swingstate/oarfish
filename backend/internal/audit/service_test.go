@@ -58,6 +58,8 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		"share_added", "share_removed", "share_mounted", "share_unmounted", "share_failed",
 		// ADR 0021, ACC1
 		"account_user_linked", "account_user_created", "account_user_unlinked", "ssh_key_added", "ssh_key_removed", "account_user_failed",
+		// ADR 0028 W7, SSH1
+		"ssh_install_started", "ssh_enabled", "ssh_disabled", "ssh_password_on", "ssh_password_off", "ssh_failed",
 		// the account page
 		"profile_changed", "session_ended",
 		// ADR 0022, backup
@@ -70,7 +72,7 @@ func TestClosedSetsAfterA7(t *testing.T) {
 	if got := keys(actions); !slices.Equal(got, wantActions) {
 		t.Errorf("actions %v\nwant %v", got, wantActions)
 	}
-	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed", "plugin_failed", "tailscale_failed", "engine_failed", "container_failed", "files_listed", "files_viewed", "storage_failed", "share_failed", "account_user_failed", "backup_failed", "backup_restore_failed", "mfa_failed", "os_failed", "journal_read")) {
+	if got := keys(aggregated); !slices.Equal(got, sorted("login_failed", "request_rejected", "admin_failed", "plugin_failed", "tailscale_failed", "engine_failed", "container_failed", "files_listed", "files_viewed", "storage_failed", "share_failed", "account_user_failed", "backup_failed", "backup_restore_failed", "mfa_failed", "os_failed", "journal_read", "ssh_failed")) {
 		t.Errorf("aggregated %v", got)
 	}
 	wantTargets := sorted("-", "setup", "session", "account/password", "account", "device", "metrics", "events", "system", "admin",

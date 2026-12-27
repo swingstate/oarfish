@@ -7,7 +7,6 @@
   import HardwareUserCard from '../components/HardwareUserCard.svelte';
   import MfaCard from '../components/MfaCard.svelte';
   import PageHeader from '../components/PageHeader.svelte';
-  import SshKeysCard from '../components/SshKeysCard.svelte';
   import { errorText, type ErrorField } from '../lib/authErrors';
   import { fmt, has, msg, t } from '../lib/i18n';
   import { endSessions, fetchAccount, saveProfile, type Account, type AccountActivity } from '../lib/account';
@@ -15,6 +14,7 @@
   import { adminForSession, adminIsOpen, adminMinutesLeft } from '../lib/adminState.svelte';
   import { rootLabel } from '../lib/files.svelte';
   import { loadUserLink, userLink } from '../lib/hardwareUser.svelte';
+  import { NETWORK_SETTINGS_HASH } from '../lib/networkArea';
   import { formatDateTime } from '../lib/format';
   import { filesAvailable } from '../lib/files.svelte';
   import { startFolder } from '../lib/profile.svelte';
@@ -205,8 +205,16 @@
       </Card>
 
       {#if userLink()?.reason === ''}
-        <HardwareUserCard wide={!linked}>{@render startRow()}</HardwareUserCard>
-        {#if linked}{#key linked}<SshKeysCard user={linked} />{/key}{/if}
+        <HardwareUserCard wide>
+          {@render startRow()}
+          {#if linked}
+            <div class="acc-row">
+              <span class="acc-key">{t.skTitle}</span>
+              <span class="acc-value">{t.sshKeysMoved}</span>
+              <span class="acc-actions"><a href={NETWORK_SETTINGS_HASH}>{t.sshKeysOpen}</a></span>
+            </div>
+          {/if}
+        </HardwareUserCard>
       {:else if filesAvailable()}
         <Card id="files" title={t.accFiles} icon="folder" wide>{@render startRow()}</Card>
       {/if}

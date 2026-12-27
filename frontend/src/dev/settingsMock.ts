@@ -39,6 +39,12 @@ export function installSettingsMock(name: string): boolean {
       return json({ schema_version: 1, state: 'authenticated', username: 'admin', csrf_token: 'mock-csrf', admin: { open: true, remaining_seconds: 720 } });
     }
     if (path.startsWith('/api/v1/settings')) return json(state);
+    if (path === '/api/v1/network/ssh') return json({ schema_version: 1, reason: '', ssh: { installed: true, running: true, boot: true, password: 'on', key: true, installing: false } });
+    if (path === '/api/v1/account/user') return json({ schema_version: 1, reason: '', name: 'anna', made: false });
+    if (path === '/api/v1/account/keys') {
+      const key = { kind: 'ssh-ed25519', fingerprint: 'SHA256:' + 'A'.repeat(43), comment: 'laptop', added: true };
+      return json({ schema_version: 1, name: 'anna', password: true, keys: [key], revision: '0'.repeat(32), ssh: { standard: true, password: true, limited: false, running: true } });
+    }
     if (path === '/api/v1/account' || path === '/api/v1/account/profile') {
       if (typeof init?.body === 'string') minutes = (JSON.parse(init.body) as { admin_minutes?: number }).admin_minutes ?? minutes;
       return json({ schema_version: 1, username: 'admin', display_name: '', start_folder: '', admin_minutes: minutes, admin_choice: true, created_at: '', sessions: [], activity: [] });

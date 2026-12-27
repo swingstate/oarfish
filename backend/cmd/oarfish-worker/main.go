@@ -41,7 +41,7 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 35
+	catalogueVersion = 36
 	workerVersion    = "worker-34"
 
 	stateDir   = "/var/lib/oarfish-broker"
@@ -78,10 +78,10 @@ const (
 
 // members are the names a request file may carry.
 var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "image", "deploy",
-	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account", "group", "journal", "lines"}
+	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account", "group", "journal", "lines", "ssh"}
 
 var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy, classContainersSizes, classContainersOwn,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys, classBackup, classJournal, classAppsList, classOS}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys, classBackup, classJournal, classAppsList, classOS, classSSH, classSSHInstall}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
@@ -103,7 +103,8 @@ var operations = map[string]string{opBackupCreate: classBackup, opJournalRead: c
 	opStorageFormat: classStorage, opStorageArrayCreate: classStorage, opStorageArrayAdd: classStorage, opStorageArrayRemove: classStorage,
 	opStorageArrayFormat: classStorage, opStorageArrayCheck: classStorage, opStorageArrayCheckStop: classStorage,
 	opStorageToolInstall: classStorageTools,
-	opSharesAdd:          classShares, opSharesRemove: classShares, opSharesMount: classShares, opSharesUnmount: classShares,
+	opSSHState:           classSSH, opSSHEnable: classSSH, opSSHDisable: classSSH, opSSHPasswordSet: classSSH, opSSHInstall: classSSHInstall,
+	opSharesAdd: classShares, opSharesRemove: classShares, opSharesMount: classShares, opSharesUnmount: classShares,
 	opAccountUsers: classAccountKeys, opAccountLink: classAccountKeys, opAccountCreate: classAccounts,
 	opAccountKeys: classAccountKeys, opAccountKeyAdd: classAccountKeys, opAccountKeyRemove: classAccountKeys,
 	opAppsListAccept: classAppsList,
@@ -244,6 +245,14 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case opAccountUsers, opAccountLink, opAccountCreate, opAccountKeys, opAccountKeyAdd, opAccountKeyRemove:
 		refusal, facts := accountsHost.change(req.Op, *req.Account)
 		res.Refusal, res.Account = &refusal, facts
+	case opSSHState, opSSHEnable, opSSHDisable, opSSHPasswordSet:
+		refusal, state := accountsHost.ssh(req.Op, *req.SSH)
+		res.Refusal, res.SSH = &refusal, state
+	case opSSHInstall:
+		ctx, cancel := context.WithTimeout(context.Background(), installDeadline)
+		defer cancel()
+		refusal := pkg.installSSH(ctx, req.SSH.Login)
+		res.Refusal = &refusal
 	case opStorageDrives:
 		list := storageFrom().look(nil)
 		res.Refusal, res.Storage = &none, &list
@@ -391,6 +400,8 @@ type request struct {
 	Shares []string      `json:"shares,omitempty"`
 	// Account: the operations on the user of the hardware (ADR 0021).
 	Account *accountRequest `json:"account,omitempty"`
+	// SSH: the operations of SSH access (ADR 0028 W7).
+	SSH *sshRequest `json:"ssh,omitempty"`
 }
 
 // result is the file of the worker. The members are fixed per operation:
@@ -423,6 +434,8 @@ type result struct {
 	Log              *containerview.Log     `json:"log,omitempty"`
 	Account          *accountResult         `json:"account,omitempty"`
 	Wifi             *[]wifiNetwork         `json:"wifi,omitempty"`
+	// SSH: the operations of the class ssh, when nothing was refused.
+	SSH *sshState `json:"ssh,omitempty"`
 }
 
 var errNoRequest = errors.New("no request")
@@ -510,6 +523,8 @@ func readRequest(path, cid string) (request, time.Time, error) {
 	named := r.Op == opHostnameSet || r.Op == opHostnameRevert
 	switch {
 	case (r.Share != nil) != strings.HasPrefix(r.Op, "shares."), r.Share != nil && !r.Share.valid():
+		return request{}, time.Time{}, errNoRequest
+	case (r.SSH != nil) != isSSHOp(r.Op), r.SSH != nil && !r.SSH.valid(r.Op):
 		return request{}, time.Time{}, errNoRequest
 	case (r.Account != nil) != isAccountOp(r.Op), r.Account != nil && !r.Account.valid(r.Op):
 		return request{}, time.Time{}, errNoRequest
