@@ -366,7 +366,9 @@ describe('activity list tools', () => {
     expect(screen.getAllByTestId('act-row').length).toBe(failedList().services.length);
     // The state filter is a labelled group of native radio inputs.
     expect(screen.getByRole('group', { name: t.actStateFilterLabel })).toBeTruthy();
-    expect(screen.getAllByRole('radio').length).toBe(3);
+    expect(screen.getAllByRole('radio').length).toBe(4);
+    await fireEvent.click(screen.getByLabelText(t['actFilter.inactive']));
+    expect(screen.getAllByTestId('act-row').every((r) => text(within(r).getByTestId('act-state')) === 'inaktiv')).toBe(true);
   });
 
   it('the empty filter state of the scenario list-filtered-empty', async () => {

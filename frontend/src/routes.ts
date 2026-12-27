@@ -4,6 +4,7 @@
 import type { Component } from 'svelte';
 import type { IconName } from './lib/icons';
 import type { deUi } from './lib/locales/de';
+import { activityHash, activityTabs } from './lib/activityTab';
 import { SETTINGS_UPDATE_HASH } from './lib/settingsArea';
 import Account from './pages/Account.svelte';
 import About from './pages/About.svelte';
@@ -46,5 +47,5 @@ export const routes: readonly Route[] = [
 
 /** The route for an address fragment. The update area belongs to Einstellungen; an empty or unknown fragment shows the first route. */
 export function routeFromHash(hash: string, list: readonly Route[] = routes): Route {
-  return list.find((r) => r.path === hash) ?? (hash === SETTINGS_UPDATE_HASH ? list.find((r) => r.id === 'settings') : undefined) ?? list[0]!;
+  return list.find((r) => r.path === hash) ?? (hash === SETTINGS_UPDATE_HASH ? list.find((r) => r.id === 'settings') : undefined) ?? (activityTabs.some((id) => activityHash[id] === hash) ? list.find((r) => r.id === 'activity') : undefined) ?? list[0]!;
 }
