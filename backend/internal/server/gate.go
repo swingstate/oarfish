@@ -55,7 +55,16 @@ type Gate struct {
 	own       map[netip.Addr]bool
 
 	handshakes chan struct{}
+
+	// authority is the certificate of the own authority, or nil; see
+	// ServeAuthority. It is set before the first listener and not changed.
+	authority func() []byte
 }
+
+// ServeAuthority lets the listeners of this gate answer plain HTTP for /ca.crt
+// with the certificate der returns (ADR 0012 A11). Call it before the first
+// listener is opened.
+func (g *Gate) ServeAuthority(der func() []byte) { g.authority = der }
 
 // NewGate returns a gate with the given limits.
 func NewGate(lim GateLimits) *Gate {
@@ -240,13 +249,31 @@ func looksLikeHTTP(hdr [5]byte) bool {
 
 // answerPlainHTTP answers plain HTTP on c, of which head was read already: a
 // redirect to the same address with https:// where plainHTTPRedirect allows
-// one, else the fixed line. Nothing of the request reaches a handler.
-func answerPlainHTTP(c net.Conn, head []byte) {
+// one, else the fixed line. The one thing served instead of a redirect is the
+// certificate of the own authority, which a phone cannot load over a
+// connection it does not trust yet. Nothing of the request reaches a handler.
+func answerPlainHTTP(c net.Conn, head []byte, authority func() []byte) {
 	_ = c.SetReadDeadline(time.Now().Add(plainHTTPTimeout))
 	src := io.LimitReader(io.MultiReader(bytes.NewReader(head), c), plainHTTPHeadLimit)
 	answer := plainHTTPAnswer
 	if req, err := http.ReadRequest(bufio.NewReader(src)); err == nil {
-		if to, ok := plainHTTPRedirect(req, c.LocalAddr()); ok {
+		to, ok := plainHTTPRedirect(req, c.LocalAddr())
+		var der []byte
+		if ok && authority != nil && req.URL.Path == authorityPath {
+			der = authority()
+		}
+		switch {
+		case der != nil:
+			answer = "HTTP/1.1 200 OK\r\n" +
+				"Content-Type: " + authorityType + "\r\n" +
+				"Content-Disposition: " + authorityDisposition + "\r\n" +
+				"Cache-Control: no-store\r\n" +
+				"Connection: close\r\n" +
+				"Content-Length: " + strconv.Itoa(len(der)) + "\r\n\r\n"
+			if req.Method == http.MethodGet {
+				answer += string(der)
+			}
+		case ok:
 			answer = "HTTP/1.1 307 Temporary Redirect\r\n" +
 				"Location: " + to + "\r\n" +
 				"Cache-Control: no-store\r\n" +
@@ -410,7 +437,7 @@ func (l *tlsListener) handshake(raw *gatedConn, hsRelease func()) {
 		var rhe tls.RecordHeaderError
 		if errors.As(err, &rhe) && rhe.Conn != nil && looksLikeHTTP(rhe.RecordHeader) {
 			// An empty head means it was too long to keep.
-			answerPlainHTTP(raw, head)
+			answerPlainHTTP(raw, head, l.g.authority)
 		}
 		_ = raw.Close()
 		return

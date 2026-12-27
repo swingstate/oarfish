@@ -411,6 +411,46 @@ func TestTLSListenerPlainHTTP(t *testing.T) {
 	}
 }
 
+// ADR 0012 A11: the certificate of the own authority, and nothing else, is
+// served over plain HTTP.
+func TestTLSListenerPlainHTTPAuthority(t *testing.T) {
+	fl := newFakeListener()
+	gate := NewGate(DefaultGateLimits)
+	var der []byte
+	gate.ServeAuthority(func() []byte { return der })
+	ln := TLSListener(fl, testCerts(t).TLSConfig(), gate)
+	defer ln.Close()
+	answer := func(method, path, host string) string {
+		c := fl.from("192.168.0.90")
+		defer c.Close()
+		go func() { _, _ = c.Write([]byte(method + " " + path + " HTTP/1.1\r\nHost: " + host + "\r\n\r\n")) }()
+		_ = c.SetReadDeadline(time.Now().Add(6 * time.Second))
+		got, _ := io.ReadAll(c)
+		return string(got)
+	}
+	// Off: redirected like any other path, and https:// then says 404.
+	if got := answer("GET", "/ca.crt", "192.168.0.7:8484"); !strings.HasPrefix(got, "HTTP/1.1 307 ") {
+		t.Errorf("authority off: %q", got)
+	}
+	der = []byte("certificate")
+	got := answer("GET", "/ca.crt", "oarfish.local:8484")
+	if !strings.HasPrefix(got, "HTTP/1.1 200 OK\r\n") || !strings.Contains(got, "Content-Type: "+authorityType+"\r\n") || !strings.HasSuffix(got, "\r\n\r\ncertificate") {
+		t.Errorf("GET /ca.crt: %q", got)
+	}
+	if got := answer("HEAD", "/ca.crt", "192.168.0.7:8484"); !strings.HasPrefix(got, "HTTP/1.1 200 OK\r\n") || !strings.HasSuffix(got, "\r\n\r\n") {
+		t.Errorf("HEAD /ca.crt: %q", got)
+	}
+	if got := answer("GET", "/ca.crt", "example.org:8484"); got != plainHTTPAnswer {
+		t.Errorf("foreign host: %q", got)
+	}
+	if got := answer("POST", "/ca.crt", "192.168.0.7:8484"); got != plainHTTPAnswer {
+		t.Errorf("POST /ca.crt: %q", got)
+	}
+	if got := answer("GET", "/ca.crt/x", "192.168.0.7:8484"); !strings.HasPrefix(got, "HTTP/1.1 307 ") {
+		t.Errorf("another path: %q", got)
+	}
+}
+
 // A complete handshake yields a *tls.Conn, TLS 1.3, HTTP/1.1.
 func TestTLSListenerServesTLS13Only(t *testing.T) {
 	fl := newFakeListener()

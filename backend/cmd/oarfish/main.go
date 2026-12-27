@@ -325,6 +325,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 			}), nil
 		},
 	}
+	gate.ServeAuthority(rt.Authority)
 	errc := make(chan error, 1)
 	trash := files.NewTrashSetting(filepath.Join(stateDir, "files.json"))
 	err = startLAN(lanset.Config{

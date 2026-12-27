@@ -2,9 +2,9 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.29
+- Dokumentversion: 0.4.30
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
-- Stand: 26. Dezember 2026
+- Stand: 27. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
 - Produktfokus: Single-Board-Computer, Edge-Geräte und kleine Linux-Appliances
 - Initial verifizierte Plattform: Raspberry Pi Zero 2 W mit Raspberry Pi OS Lite 64-bit
@@ -592,7 +592,7 @@ Nach dem MVP (D-C143): Die Anforderungen dieses Abschnitts gelten unverändert, 
 | ORB-SEC-008 | Drittanbieter-GitHub-Actions müssen auf unveränderliche Commit-SHAs gepinnt werden. | MUSS | Workflow-Review findet keine unversionierten produktiven Actions. |
 | ORB-SEC-009 | Abhängigkeiten und Artefakte müssen automatisiert geprüft werden. | SOLL | Go-, npm-, SBOM- und Vulnerability-Checks laufen in CI. |
 | ORB-SEC-010 | Oarfish darf nicht automatisch einen öffentlichen Managementport öffnen. | MUSS | Öffentliche Bindung erfordert explizite Konfiguration und Warnung. Der Installer schaltet den LAN-Zugriff über HTTPS standardmäßig ein; eine Installer-Option belässt Oarfish auf Loopback (D-C105). Das Aus- und Einschalten in der GUI erfolgt nach Anmeldung mit Bestätigung innerhalb weniger Minuten, sonst Rücknahme (D-C101 Punkt 4); die Einzelheiten folgen aus D-D10. |
-| ORB-SEC-011 | Bei einer Bindung an eine Adresse außerhalb von Loopback bedient Oarfish ausschließlich HTTPS. Der Fingerabdruck des Zertifikats ist in der Installer-Ausgabe und in den Einstellungen sichtbar. | MUSS | Ein Start mit nicht-lokaler Adresse ohne TLS schlägt fehl; der Fingerabdruck ist an beiden Stellen sichtbar. Wann eine Bindung außerhalb von Loopback besteht, regelt ORB-SEC-010. |
+| ORB-SEC-011 | Bei einer Bindung an eine Adresse außerhalb von Loopback bedient Oarfish ausschließlich HTTPS. Der Fingerabdruck des Zertifikats ist in der Installer-Ausgabe und in den Einstellungen sichtbar. Reines HTTP auf dem HTTPS-Port wird auf HTTPS weitergeleitet; ausgeliefert wird darüber nur das öffentliche Zertifikat der eigenen Zertifizierungsstelle, solange sie eingeschaltet ist (D-C166). | MUSS | Ein Start mit nicht-lokaler Adresse ohne TLS schlägt fehl; der Fingerabdruck ist an beiden Stellen sichtbar. Wann eine Bindung außerhalb von Loopback besteht, regelt ORB-SEC-010. |
 | ORB-SEC-012 | Eine Root-Aktion erfordert eine angemeldete Sitzung und den Administrationsmodus: Nach einmaliger Eingabe des Passworts sind Root-Aktionen für eine einstellbare Dauer ohne erneute Abfrage möglich (5 bis 60 Minuten oder bis zum Abmelden, Standard 15 Minuten; D-C155); Änderungen an Netzwerk- oder Zertifikatseinstellungen brauchen zusätzlich die Bestätigung innerhalb weniger Minuten (D-C105). Eine Abfrage ohne Argumente, die nur einen Zustand meldet, ist keine Root-Aktion und braucht nur die Sitzung (D-C108, ADR 0014). Das Lesen in Files (Listen, Ansehen und Herunterladen innerhalb der festen Wurzeln, 6.13) braucht ebenfalls nur die Sitzung (D-C136). Kein generischer privilegierter Shell-Executor; ein Assistenz-Plugin erhält nie Root-Rechte. | MUSS | Sicherheitstests weisen Aktionen ohne Sitzung, ohne Administrationsmodus bzw. ohne Bestätigung ab. |
 
 ### 6.12 GitHub Actions, Releases, Installation und Self-Update
@@ -1371,3 +1371,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.27 | 25. Dezember 2026 | ORB-SEC-012: Dauer des Administrationsmodus einstellbar, 5 bis 60 Minuten oder bis zum Abmelden, Standard 15 Minuten (D-C155); Kopfzeile: Dokumentversion und Stand. Nichts davon ist auf einem Gerät verifiziert. |
 | 0.4.28 | 25. Dezember 2026 | Files ist ein Plugin und standardmäßig ausgeschaltet (D-C158, ADR 0015 A10, ADR 0017 A4, ADR 0020 A2, ADR 0022 A3): 6.13 Einleitung, neu ORB-FIL-011; 7.2 (Menüeintrag Dateien nur bei aktivem Plugin); Kopfzeile: Dokumentversion. Nichts davon ist auf einem Gerät verifiziert. |
 | 0.4.29 | 26. Dezember 2026 | Releases bis zum MVP (D-C162): Abschnitt 4.3 (Docker-Installation und Web-Terminal nach dem MVP), 14.2 (Reihenfolge: G11 nach dem MVP, Zuordnung der Releases), 16 (Punkt 19 ohne AI, weil Assist nach D-C143 nicht zum MVP gehört); Kopfzeile: Dokumentversion und Stand. |
+| 0.4.30 | 27. Dezember 2026 | Weiterleitung von HTTP auf HTTPS (D-C166, ADR 0012 A11): ORB-SEC-011 (über HTTP nur die Weiterleitung und das öffentliche Zertifikat der eigenen Zertifizierungsstelle); Kopfzeile: Dokumentversion und Stand. |

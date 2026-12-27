@@ -473,8 +473,9 @@ The host inventory (ADR 0015 P10 H1) already names an active firewall; when it n
 | Question | Decision |
 |---|---|
 | Which requests | `GET` and `HEAD`. Every other method keeps the fixed `400` line, so that a client that sends data over `http://` is noticed and does not send it again by itself. |
+| The one exception | While the own certificate authority of A9 is on, `GET` and `HEAD` for `/ca.crt` with such a `Host` get the certificate itself. A phone cannot load it over a connection it does not trust yet. It is public data; a machine in the middle can swap it, so the person compares the fingerprint (A9, "The first load"). Changes the acceptance of ORB-SEC-011 (specification 0.4.30). |
 | Which addresses | The `Host` header must be one label with `.local`, or the literal address the connection arrived at, with the port of the listener. Anything else keeps the `400` line, so the answer never leads elsewhere. |
-| What it carries | `Location`, `Cache-Control: no-store`, `Content-Length: 0`, `Connection: close`. No cookie, no device data; no handler sees the request. |
+| What it carries | `Location`, `Cache-Control: no-store`, `Content-Length: 0`, `Connection: close`. No cookie, no device data except the certificate of the exception; no handler sees the request. |
 | Permanent, HSTS | Neither. A browser must not remember it beyond the visit: LAN access can be switched off, and a certificate warning must stay passable. |
 | Bounds | As N7: the gate, at most 8 KiB of the request, 2 s to read it and 2 s to answer. |
 | Ports | Only the ports Oarfish listens on with TLS. Port 80 stays closed, so an address without a port is not redirected. Loopback stays plain HTTP. |
