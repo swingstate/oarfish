@@ -27,6 +27,10 @@ How a device updates Oarfish from the GUI, what is checked, what happens when so
 
 The service does all network traffic and verifies only so that the page can show results and fail early (advisory). The helper copies the downloaded files into its own area and verifies them again. Only the helper's verification counts (ADR 0010 U3, U4). The helper accepts five typed requests (`status`, `stage`, `activate`, `discard`, `ack`). No request has an argument that names a path, a unit, a program or a URL (U2).
 
+## Which release is offered (D-C175)
+
+The person chooses the channel on the update page: **stable** (versions without a hyphen), **preview** (those and the betas) or **dev** (all, development builds included). The service offers the highest release of the channel that is newer than the installed version; a change of channel never goes back. Without a choice the channel is the one the installed version comes from. The choice is the file `update-channel` in the state directory of the service, a file of its own so that an earlier release, which would refuse an unknown key in the settings file, still starts after a rollback. Development builds have the tag `dev-<version>`; a release from before D-C175 reads only `v` tags. Tests only (class C); not run on a device.
+
 ## The steps of one update
 
 1. **Check** (user action: opening the page, at most once per 60 minutes, or "Check now", at most once per 60 s per device). The service reads the release list from the GitHub API, picks the highest eligible version (prerelease rule Q7) and verifies the small files of that release (advisory).

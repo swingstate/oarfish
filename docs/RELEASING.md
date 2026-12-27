@@ -15,6 +15,16 @@ How a version tag becomes a signed GitHub Release (Gate G2) that includes the in
 
 A tag is the version with a leading `v`. A published tag is never moved or reused.
 
+### Update channels and development builds (D-C175)
+
+| Channel on the update page | Offers |
+|---|---|
+| Stable | versions without a hyphen |
+| Preview (beta) | those and the betas |
+| Dev | all, development builds included |
+
+A development build is named after the release before it, `<release>.dev.N` (for example `0.1.0-beta.1.1.dev.1`, which is older than `0.1.0-beta.2`), and is tagged `dev-<version>`. Never tag a development build `v…`: releases before D-C175 would offer it to every beta device. The release workflow has to accept `dev-*` tags, and the environment `release-signing` has to allow them (a repository setting of the owner). The component rules still apply: a device that took a development build with a changed component set refuses a later release with a lower set number.
+
 ## What a release contains
 
 | File | Purpose |

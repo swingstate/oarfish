@@ -2006,6 +2006,11 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `updChannel` | Kanal | Channel |
 | `updChannel.stable` | Stabil | Stable |
 | `updChannel.prerelease` | Vorabversion | Prerelease |
+| `updChannel.dev` | Dev | Dev |
+| `updChannelChoice` | Update-Kanal | Update channel |
+| `updChannelName.stable` | Stabil | Stable |
+| `updChannelName.preview` | Vorschau (Beta) | Preview (beta) |
+| `updChannelName.dev` | Dev (ungetestet) | Dev (untested) |
 | `updDownloadSize` | Größe | Size |
 | `updSignature` | Signatur | Signature |
 | `updSignatureChecked` | Vorab geprüft | Checked in advance |
@@ -2305,6 +2310,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `actSetting.lan` | Zugriff im Heimnetz | Access in the local network |
 | `actSetting.certificate` | Zertifikat | Certificate |
 | `actSetting.update_notice` | Update-Hinweis | Update notice |
+| `actSetting.update_channel` | Update-Kanal | Update channel |
 | `actSetting.tailnet` | Tailnet-Zugriff | Tailnet access |
 | `actSetting.hostname` | Name der Hardware | Hardware name |
 | `auditAction.request_rejected` | Anfrage abgelehnt | Request refused |

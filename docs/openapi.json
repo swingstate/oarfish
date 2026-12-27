@@ -2303,6 +2303,34 @@
         "summary": "Install the release"
       }
     },
+    "/api/v1/update/channel": {
+      "post": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Choose the update channel"
+      }
+    },
     "/api/v1/update/check": {
       "post": {
         "parameters": [

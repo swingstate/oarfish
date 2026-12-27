@@ -18,10 +18,13 @@
   import type { KeyValueItem, Tone } from '../lib/ui';
   import {
     applyUpdate,
+    channels,
     checkForUpdate,
     discardUpdate,
     fetchUpdateState,
     outcomes,
+    setUpdateChannel,
+    type Channel,
     type JobStep,
     type UpdateFailure,
     type UpdateState,
@@ -251,6 +254,27 @@
   }
 
   const lockLeft = $derived(Math.max(0, Math.ceil((lockUntil - now) / 1000)));
+
+  // ---- the update channel (D-C175) ------------------------------------------
+
+  async function chooseChannel(select: HTMLSelectElement): Promise<void> {
+    const channel = select.value as Channel;
+    // The page shows the stored channel until the service confirms the new one.
+    select.value = st?.channel ?? channel;
+    checkMessage = null;
+    const r = await withAdmin(
+      () => setUpdateChannel(channel),
+      (x) => !x.ok && x.kind === 'error' && x.code === 'admin_required',
+    );
+    if (r === null || !alive || (!r.ok && r.kind === 'session')) return;
+    if (!r.ok) {
+      checkMessage = { text: failureText(r), tone: 'critical', seq: ++seq };
+      return;
+    }
+    confirmOpen = false;
+    adopt(r.state);
+    await runCheck(false);
+  }
 
   // ---- apply, second confirmation, discard ----------------------------------
 
@@ -580,6 +604,12 @@
           {#if checkMessage}
             {#key checkMessage.seq}<FormMessage tone={checkMessage.tone} testid="upd-check-message">{checkMessage.text}</FormMessage>{/key}
           {/if}
+          <label class="channel">
+            <span>{t.updChannelChoice}</span>
+            <select value={st.channel} onchange={(e) => void chooseChannel(e.currentTarget)} disabled={checkRunning || !!job?.running || watching || restart !== 'none'} data-testid="upd-channel-choice">
+              {#each channels as c (c)}<option value={c}>{t[`updChannelName.${c}`]}</option>{/each}
+            </select>
+          </label>
           <div class="actions">
             <p class="hint" id="upd-check-note">
               {t.updCheckedAt}: <span class="num" data-testid="upd-checked-at">{formatDateTime(st.check.checked_at) ?? t.updNever}</span>
@@ -722,6 +752,12 @@
 </div>
 
 <style>
+  .channel {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
   /* Two cards of the same height: Oarfish with what belongs to it, and the
      operating system. One column on a narrow window. */
   .pair {

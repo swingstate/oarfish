@@ -1078,3 +1078,24 @@ describe('component update', () => {
     expect(text('upd-installer-reason')).toBe(t['updInstallerReason.installer_required']);
   });
 });
+
+describe('update channel (D-C175)', () => {
+  const CHANNEL = 'POST /api/v1/update/channel';
+
+  it('shows the stored channel, sends the choice and reads the answer', async () => {
+    await open(upToDate(), { [CHANNEL]: () => ok(withState(upToDate(), (s) => (s.channel = 'dev'))) });
+    const select = byTestId('upd-channel-choice') as HTMLSelectElement;
+    expect(select.value).toBe('preview');
+    await fireEvent.change(select, { target: { value: 'dev' } });
+    await flush();
+    expect(calls.find((c) => c.key === CHANNEL)?.body).toEqual({ channel: 'dev' });
+  });
+
+  it('keeps the stored channel when the service refuses', async () => {
+    await open(upToDate(), { [CHANNEL]: () => err(409, 'busy') });
+    const select = byTestId('upd-channel-choice') as HTMLSelectElement;
+    await fireEvent.change(select, { target: { value: 'stable' } });
+    await flush();
+    expect(select.value).toBe('preview');
+  });
+});

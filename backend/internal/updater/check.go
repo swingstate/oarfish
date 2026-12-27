@@ -27,11 +27,16 @@ type candidate struct {
 func candidates(list []releaseWire) []candidate {
 	var out []candidate
 	for _, r := range list {
-		if r.Draft || !strings.HasPrefix(r.TagName, "v") {
-			continue
+		name, devTag := strings.CutPrefix(r.TagName, "dev-")
+		if !devTag {
+			var ok bool
+			if name, ok = strings.CutPrefix(r.TagName, "v"); !ok {
+				continue
+			}
 		}
-		v, err := relverify.ParseVersion(r.TagName[1:])
-		if err != nil {
+		v, err := relverify.ParseVersion(name)
+		// A development build has the "dev-" tag and no other release has it.
+		if r.Draft || err != nil || isDev(v) != devTag {
 			continue
 		}
 		out = append(out, candidate{ver: v, notes: plainNotes(r.Body)})
@@ -205,17 +210,19 @@ func (u *Updater) doCheck(ctx context.Context) *Error {
 	u.mu.Unlock()
 
 	cands := candidates(list.releases)
-	vers := make([]relverify.Version, len(cands))
-	for i, c := range cands {
-		vers[i] = c.ver
-	}
-	best, found := relverify.Latest(installed, vers)
+	u.mu.Lock()
+	channel := u.channel
+	u.mu.Unlock()
+	best, found := latest(channel, installed, cands)
 	if !found {
 		u.setResult(nil)
 		return nil
 	}
 	av := &Available{Version: best.String(), Channel: "stable"}
-	if best.Prerelease() {
+	switch {
+	case isDev(best):
+		av.Channel = "dev"
+	case best.Prerelease():
 		av.Channel = "prerelease"
 	}
 	for _, c := range cands {

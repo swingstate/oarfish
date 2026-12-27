@@ -41,13 +41,17 @@ export interface CheckView {
 
 export interface Available {
   version: string;
-  channel: 'stable' | 'prerelease';
+  channel: 'stable' | 'prerelease' | 'dev';
   /** From GitHub, not signed: shown as plain text only. */
   notes: string;
   download_size: number;
   verified: boolean;
   verify_error?: UpdateErrorView;
 }
+
+/** Which releases the person wants to be offered (D-C175). */
+export const channels = ['stable', 'preview', 'dev'] as const;
+export type Channel = (typeof channels)[number];
 
 /** The steps of a job: a closed set of the service (backend/internal/updater/apply.go). */
 export const jobSteps = [
@@ -132,6 +136,7 @@ export interface InstallerView {
 export interface UpdateState {
   schema_version: 1;
   installed_version: string;
+  channel: Channel;
   helper: HelperView;
   check: CheckView;
   available: Available | null;
@@ -188,7 +193,7 @@ function isAvailable(v: unknown): v is Available {
   return (
     isObj(v) &&
     typeof v.version === 'string' &&
-    (v.channel === 'stable' || v.channel === 'prerelease') &&
+    (v.channel === 'stable' || v.channel === 'prerelease' || v.channel === 'dev') &&
     typeof v.notes === 'string' &&
     isCount(v.download_size) &&
     typeof v.verified === 'boolean' &&
@@ -250,6 +255,7 @@ export function isUpdateState(v: unknown): v is UpdateState {
     isObj(v) &&
     v.schema_version === 1 &&
     typeof v.installed_version === 'string' &&
+    (channels as readonly unknown[]).includes(v.channel) &&
     isHelper(v.helper) &&
     isCheck(v.check) &&
     (v.available === null || isAvailable(v.available)) &&
@@ -302,6 +308,13 @@ function failure(r: { code: string; retryAfter: number | null }): UpdateFailure 
 /** POST /api/v1/update/check. Without force it is the check of opening the page, with force "Check now". */
 export async function checkForUpdate(force: boolean, fetchFn: typeof fetch = fetch): Promise<StateResult> {
   const r = await postJSON('/api/v1/update/check', force ? { force: true } : {}, fetchFn);
+  if (!r.ok) return failure(r);
+  return isUpdateState(r.body) ? { ok: true, state: r.body } : { ok: false, kind: 'shape' };
+}
+
+/** POST /api/v1/update/channel. It needs the administration mode; the answer is the new State. */
+export async function setUpdateChannel(channel: Channel, fetchFn: typeof fetch = fetch): Promise<StateResult> {
+  const r = await postJSON('/api/v1/update/channel', { channel }, fetchFn);
   if (!r.ok) return failure(r);
   return isUpdateState(r.body) ? { ok: true, state: r.body } : { ok: false, kind: 'shape' };
 }

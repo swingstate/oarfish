@@ -214,10 +214,10 @@ func sanitizeETag(s string) string {
 }
 
 // assetURL builds a download URL from the strictly validated version
-// (github.com/<repo>/releases/download/v<version>/<file>), the scheme of the
+// (github.com/<repo>/releases/download/<tag>/<file>), the scheme of the
 // installer.
 func (g *ghClient) assetURL(version, file string) string {
-	return g.dlBase + "/" + g.repo + "/releases/download/v" + version + "/" + file
+	return g.dlBase + "/" + g.repo + "/releases/download/" + releaseTag(version) + "/" + file
 }
 
 // errTimeoutStall marks a download that received no bytes for the stall time.
