@@ -435,6 +435,7 @@
         <div class="foot hint">
           {#if openCount > 0}<p data-testid="act-shown">{fmt('actShown', { shown, total: openCount })}</p>{/if}
           <p data-testid="act-counts">{countsText}</p>
+          {#if usage}<p data-testid="act-memory-basis">{t.actMemoryBasis}</p>{/if}
           {#if usage?.memory_estimated}<p data-testid="act-estimated">{t.actMemoryEstimated}</p>{/if}
           <p class="end" data-testid="act-read-at">{fmt('actReadAt', { time: formatDateTime(list.read_at) ?? t.unknownValue })}</p>
         </div>

@@ -34,4 +34,15 @@
   .wrap {
     margin-bottom: var(--space-4);
   }
+
+  /* Laptop window (base.css). */
+  @media (min-width: 60rem) and (max-height: 56rem) {
+    .wrap {
+      margin-bottom: var(--grid-gap);
+    }
+
+    .wrap :global(.notice) {
+      padding-block: var(--space-1);
+    }
+  }
 </style>

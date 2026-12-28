@@ -140,4 +140,19 @@
       align-items: center;
     }
   }
+
+  /* Laptop window (base.css): the facts stand beside the title. */
+  @media (min-width: 60rem) and (max-height: 56rem) {
+    .titles {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      column-gap: var(--space-3);
+    }
+
+    h1 {
+      min-height: 2rem;
+      font-size: var(--text-xl);
+    }
+  }
 </style>

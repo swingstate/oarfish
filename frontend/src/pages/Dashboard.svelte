@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import AlertList from '../components/AlertList.svelte';
   import Card from '../components/Card.svelte';
+  import DashboardMore from '../components/DashboardMore.svelte';
   import ConnectionIndicator from '../components/ConnectionIndicator.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import KeyValueList from '../components/KeyValueList.svelte';
@@ -189,6 +190,7 @@
     return [
       { label: t.sumHost, value: s.hostname, placeholder: t.unknownValue, truncate: true, testid: 'hostname' },
       { label: t.sumBoard, value: d?.model ?? null, placeholder: t.unknownValue, note: d?.soc_family ?? null },
+      { label: t.memHeading, value: f.formatInstalledMemory(s.memory.total_bytes), placeholder: t.unknownValue, testid: 'installed-memory' },
       { label: t.sumOs, value: d?.os_pretty_name ?? null, placeholder: t.unknownValue },
       { label: t.sumUptime, value: f.formatUptime(s.uptime_seconds), placeholder: t.unknownValue, testid: 'uptime' },
       {
@@ -474,6 +476,8 @@
         </Card>
       </div>
       </div>
+
+      <DashboardMore {stale} />
     </div>
   </div>
 {/if}
@@ -511,12 +515,12 @@
     .dashboard {
       flex: 1;
       min-height: 0;
-      grid-template-rows: auto auto minmax(0, 1fr);
+      grid-template-rows: auto auto auto minmax(min-content, 1fr);
     }
 
     /* The hidden alerts box takes no row. */
     .dashboard.quiet {
-      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-rows: auto auto minmax(min-content, 1fr);
     }
 
     .dashboard :global(#alerts) {
@@ -531,12 +535,7 @@
       overscroll-behavior: contain;
     }
 
-    .dashboard > .grid-box:last-child {
-      min-height: 0;
-    }
-
     .pair {
-      height: 100%;
       /* On a tall monitor the cards stay as high as their content needs, up to this ceiling. */
       max-height: clamp(18rem, 46dvh, 32rem);
       grid-template-rows: minmax(0, 1fr);

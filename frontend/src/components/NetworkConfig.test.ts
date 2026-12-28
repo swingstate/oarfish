@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { adoptAdmin, clearAdmin } from '../lib/adminState.svelte';
 import { fmt, t } from '../lib/i18n';
@@ -8,12 +8,15 @@ import NetworkConfig from './NetworkConfig.svelte';
 const link = { name: 'if-a', wifi: false, own: false, dns: ['192.0.2.1'], address: '192.168.0.20/24', router: '192.168.0.1' };
 const base = { backend: 'networkd', links: [link], wifi: [], has_wifi: true, cable_ready: true, cable_only: false };
 
+const result = { name: 'github.com', servers: [{ address: '9.9.9.9', ok: false, ms: 4000 }], resolve: { ok: true }, internet: { ok: true } };
+
 function server(network: object, reason = '') {
   const sent: Record<string, unknown>[] = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       const body = init?.method === 'POST' ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null;
+      if (url === '/api/v1/network/test') return new Response(JSON.stringify(result), { status: 200, headers: { 'Content-Type': 'application/json' } });
       if (url !== '/api/v1/network/config') return new Response('{}', { status: 404 });
       if (body) sent.push(body);
       return new Response(JSON.stringify({ schema_version: 1, reason, network: body ? null : network }), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -88,8 +91,23 @@ describe('NetworkConfig', () => {
     render(NetworkConfig);
     await waitFor(() => expect(screen.getByTestId('net-pending').textContent).toContain('2:30'));
     expect(screen.getByTestId('net-pending').textContent).toContain('192.168.0.50');
-    await click(t.dnsKeep);
+    // The test window is in front.
+    await fireEvent.click(within(await screen.findByTestId('net-test-dialog')).getByRole('button', { name: t.dnsKeep }));
     await waitFor(() => expect(sent.at(-1)).toEqual({ action: 'confirm' }));
+  });
+
+  it('tests a change on trial and advises against keeping a failed one', async () => {
+    server({ ...base, pending: { kind: 'dns', interface: 'if-a', remaining_seconds: 150 } });
+    render(NetworkConfig);
+    await waitFor(() => expect(screen.getByTestId('net-verdict').textContent).toBe(t.ntBad));
+    expect(screen.getByTestId('net-test').textContent).toContain(fmt('ntServer', { address: '9.9.9.9' }));
+  });
+
+  it('tests the connection on request', async () => {
+    server(base);
+    render(NetworkConfig);
+    await fireEvent.click(await screen.findByRole('button', { name: t.ntRun }));
+    await screen.findByTestId('net-test');
   });
 
   it('checks what was typed', () => {

@@ -647,4 +647,21 @@
     font-size: var(--text-lg);
     font-weight: var(--weight-bold);
   }
+
+  /* Laptop window (base.css): a smaller drawing and the cores in two columns. */
+  @media (min-width: 60rem) and (max-height: 56rem) {
+    .board {
+      max-height: 5.5rem;
+    }
+
+    .cores {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-1) var(--space-3);
+    }
+
+    .cores .bar-row {
+      grid-template-columns: 2.75rem minmax(0, 1fr) 2.25rem;
+      gap: var(--space-1);
+    }
+  }
 </style>

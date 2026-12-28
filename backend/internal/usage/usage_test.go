@@ -15,13 +15,19 @@ func TestRead(t *testing.T) {
 		"proc/stat":    file("cpu  100 0 100 800 0 0 0 0 0 0\n"),
 		"proc/meminfo": file("MemTotal: 1000 kB\nMemAvailable: 400 kB\n"),
 		"sys/fs/cgroup/system.slice/a.service/cpu.stat":       file("usage_usec 1000000\n"),
-		"sys/fs/cgroup/system.slice/a.service/memory.current": file("4096\n"),
+		"sys/fs/cgroup/system.slice/a.service/memory.current": file("9216\n"),
+		// Program files and cache are not counted, whoever read them first.
+		"sys/fs/cgroup/system.slice/a.service/memory.stat":  file("anon 4096\ninactive_file 4000\nactive_file 1120\n"),
+		"sys/fs/cgroup/system.slice/a.service/cgroup.procs": file("5\n6\n"),
+		// Code the two processes share counts once: the larger of the two.
+		"proc/5/status": file("RssAnon:\t1 kB\nRssFile:\t3 kB\n"),
+		"proc/6/status": file("RssAnon:\t1 kB\nRssFile:\t2 kB\n"),
 		// No memory controller: the processes are added up, also below the unit.
 		"sys/fs/cgroup/system.slice/b.service/cpu.stat":         file("usage_usec 0\n"),
 		"sys/fs/cgroup/system.slice/b.service/cgroup.procs":     file("7\n"),
 		"sys/fs/cgroup/system.slice/b.service/sub/cgroup.procs": file("8\n../x\n"),
-		"proc/7/status": file("VmRSS:\t10 kB\n"),
-		"proc/8/status": file("VmRSS:\t5 kB\n"),
+		"proc/7/status": file("VmRSS:\t90 kB\nRssAnon:\t8 kB\nRssFile:\t80 kB\nRssShmem:\t2 kB\n"),
+		"proc/8/status": file("VmRSS:\t50 kB\nRssAnon:\t5 kB\nRssFile:\t45 kB\n"),
 	}
 	now := time.Unix(100, 0)
 	r := New(m, 4, func() time.Time { return now })
@@ -33,7 +39,7 @@ func TestRead(t *testing.T) {
 	if len(rep.Units) != 2 || rep.Units[0].CPUPercent != nil || rep.CPUPercent != nil {
 		t.Fatalf("first reading must have no loads: %+v", rep)
 	}
-	if *rep.Units[0].MemoryBytes != 4096 || *rep.Units[1].MemoryBytes != 15*1024 || !rep.MemoryEstimated {
+	if *rep.Units[0].MemoryBytes != 4096+3*1024 || *rep.Units[1].MemoryBytes != (15+80)*1024 || !rep.MemoryEstimated {
 		t.Fatalf("memory: %+v", rep)
 	}
 	if *rep.MemoryUsedBytes != 600*1024 || *rep.MemoryTotalBytes != 1000*1024 {

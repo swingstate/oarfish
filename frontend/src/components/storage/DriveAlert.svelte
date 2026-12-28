@@ -200,4 +200,19 @@
       height: var(--target-touch);
     }
   }
+
+  /* A wide window: what is wrong on the left, what to do on the right. */
+  @media (min-width: 75rem) {
+    .alert {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .alert details {
+      grid-column: 1 / -1;
+    }
+
+    .top:only-child {
+      grid-column: 1 / -1;
+    }
+  }
 </style>
