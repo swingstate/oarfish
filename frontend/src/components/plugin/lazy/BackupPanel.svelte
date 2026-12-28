@@ -81,14 +81,13 @@
 <Card id="backup-make" title={t.backupHeading} sub={t.backupMakeSub} icon="download">
   <form onsubmit={create} novalidate>
     <PartList label={t.backupWhat} {parts} bind:chosen disabled={busy} />
-    {#if filesAvailable()}
-      <fieldset class="target">
-        <legend>{t.backupWhere}</legend>
-        <label><input type="radio" value="download" bind:group={target} disabled={busy} />{t.backupWhereDownload}</label>
-        <label><input type="radio" value="place" bind:group={target} disabled={busy} />{t.backupWherePlace}</label>
-      </fieldset>
-      {#if toPlace}<BackupPlace onpick={(r, p) => ((root = r), (path = p))} />{/if}
-    {/if}
+    <fieldset class="target">
+      <legend>{t.backupWhere}</legend>
+      <label><input type="radio" value="download" bind:group={target} disabled={busy} />{t.backupWhereDownload}</label>
+      <label><input type="radio" value="place" bind:group={target} disabled={busy || !filesAvailable()} />{t.backupWherePlace}</label>
+    </fieldset>
+    {#if !filesAvailable()}<p class="hint">{t.backupPlaceNeedsFiles} <a href="#/plugins">{t.plgToPluginsPage}</a></p>{/if}
+    {#if toPlace}<BackupPlace onpick={(r, p) => ((root = r), (path = p))} />{/if}
     <div class="two">
       <FormField id="backup-password" label={t.backupPassword} type="password" autocomplete="new-password" disabled={busy} bind:value={password} />
       <FormField id="backup-again" label={t.backupPasswordAgain} type="password" autocomplete="new-password" disabled={busy} bind:value={again} />

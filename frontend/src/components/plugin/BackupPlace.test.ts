@@ -4,10 +4,12 @@ import { t } from '../../lib/i18n';
 import BackupPanel from './lazy/BackupPanel.svelte';
 
 vi.mock('../../lib/admin.svelte', () => ({ ensureAdmin: () => Promise.resolve(true), withAdmin: (f: () => unknown) => f() }));
-vi.mock('../../lib/files.svelte', async (original) => ({ ...(await original()), filesAvailable: () => true }));
+const files = vi.hoisted(() => ({ on: true }));
+vi.mock('../../lib/files.svelte', async (original) => ({ ...(await original()), filesAvailable: () => files.on }));
 
 afterEach(() => {
   cleanup();
+  files.on = true;
   vi.unstubAllGlobals();
 });
 
@@ -55,5 +57,14 @@ describe('a backup onto a drive or a share', () => {
     await save(fetch);
     await screen.findByRole('alert');
     expect(asked(fetch, '/api/v1/backup/saved')).toHaveLength(0);
+  });
+});
+
+describe('without the extension Files', () => {
+  it('keeps the choice and says what the drive needs', () => {
+    files.on = false;
+    render(BackupPanel);
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: t.backupWherePlace }).disabled).toBe(true);
+    expect(screen.getByRole('link', { name: t.plgToPluginsPage }).getAttribute('href')).toBe('#/plugins');
   });
 });
