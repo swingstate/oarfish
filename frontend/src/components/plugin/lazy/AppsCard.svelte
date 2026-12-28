@@ -4,7 +4,7 @@
   import { appName } from '../../../lib/appTemplates';
   import { formatBytes, formatPercent } from '../../../lib/format';
   import { fmt, t } from '../../../lib/i18n';
-  import { fetchContainers, knownContainers, type Container, type ContainerList, type PluginEntry } from '../../../lib/plugins.svelte';
+  import { dashboardContainers, knownContainers, type Container, type ContainerList, type PluginEntry } from '../../../lib/plugins.svelte';
   import { fetchUsage, type Usage } from '../../../lib/usage';
 
   // The card "Apps" of the Dashboard (ADR 0019 A14, mockup V3.1): at most four
@@ -33,9 +33,10 @@
       }
       if (alive) timer = setTimeout(() => void read(), everyMs);
     }
-    void fetchContainers(plugin.id).then((r) => {
+    void dashboardContainers(plugin.id).then((r) => {
       if (!alive) return;
-      if (r.ok) list = r.value;
+      // Still busy: the last list stays.
+      if (r.ok && !r.value.engines.some((e) => e.code === 'busy')) list = r.value;
       if (rows.length > 0) void read();
     });
     return () => {
@@ -203,6 +204,14 @@
 
   .link a:hover {
     text-decoration: underline;
+  }
+
+  /* A low laptop window: closer rows, so that the Dashboard fits without scrolling. */
+  @media (min-width: 60rem) and (max-height: 56rem) {
+    th,
+    td {
+      padding-block: 0.1875rem;
+    }
   }
 
   /* A narrow card shows the name and the state, as the mockup does. */

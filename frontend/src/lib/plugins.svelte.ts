@@ -537,8 +537,33 @@ export async function fetchContainers(id: string, fetchFn: typeof fetch = fetch)
   const b = r.body;
   if (!isObj(b) || !Array.isArray(b.engines) || !b.engines.every((e) => isObj(e) && typeof e.engine === 'string' && Array.isArray(e.rows)) || typeof b.control !== 'boolean') return { ok: false, code: 'shape', retryAfter: null };
   const value = b as unknown as ContainerList;
-  lastContainers.set(id, value);
+  // A refused reading has no apps: it must not replace the last real one.
+  if (!isBusy(value)) lastContainers.set(id, value);
   return { ok: true, value };
+}
+
+const isBusy = (list: ContainerList) => list.engines.some((e) => e.code === 'busy');
+const openContainers = new Map<string, Promise<Fetched<ContainerList>>>();
+
+/**
+ * The list for the cards of the Dashboard. The system reads one list at a time
+ * and answers "busy" to a second one, so the cards share one request, and a
+ * busy answer (another tab, the page Apps) is asked again.
+ */
+export function dashboardContainers(id: string, waitMs = 1500, tries = 4): Promise<Fetched<ContainerList>> {
+  let open = openContainers.get(id);
+  if (!open) {
+    open = (async () => {
+      let r = await fetchContainers(id);
+      for (let i = 1; i < tries && r.ok && isBusy(r.value); i++) {
+        await new Promise((done) => setTimeout(done, waitMs));
+        r = await fetchContainers(id);
+      }
+      return r;
+    })().finally(() => openContainers.delete(id));
+    openContainers.set(id, open);
+  }
+  return open;
 }
 
 /** One image Podman keeps (ADR 0019 A19). */

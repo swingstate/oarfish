@@ -8,7 +8,7 @@
   import { formatBytes, formatDateTime, formatDay } from '../lib/format';
   import { fmt, has, msg, t } from '../lib/i18n';
   import { osGroupPackages, osListsOld, type OsPlan } from '../lib/os.svelte';
-  import { appsPage, backupPage, fetchContainers, getJSON, type ContainerList } from '../lib/plugins.svelte';
+  import { appsPage, backupPage, dashboardContainers, getJSON, type ContainerList } from '../lib/plugins.svelte';
   import { fetchUpdateState, type UpdateState } from '../lib/update';
   import { fetchUsage, type Usage } from '../lib/usage';
   import { SETTINGS_UPDATE_HASH } from '../lib/settingsArea';
@@ -69,7 +69,7 @@
 
   // The plugin list may arrive after the card.
   $effect(() => {
-    if (apps) void fetchContainers(apps.plugin.id).then((r) => r.ok && (containers = r.value));
+    if (apps) void dashboardContainers(apps.plugin.id).then((r) => r.ok && (containers = r.value));
   });
   $effect(() => {
     if (backup) void loadBackupState();
@@ -216,6 +216,29 @@
       grid-auto-flow: column;
       grid-auto-columns: minmax(0, 1fr);
       grid-template-columns: none;
+    }
+  }
+
+  /* A laptop window: the two cards take what is left below the others. They stay as high as their content
+     while there is room; in a lower window (alerts, a browser with many bars) their lists scroll inside,
+     so the page itself does not. */
+  @media (min-width: 60rem) and (min-height: 36rem) {
+    @container (min-width: 58rem) {
+      .more-row {
+        height: 100%;
+        grid-template-rows: minmax(0, max-content);
+        align-content: start;
+      }
+
+      .more-row > :global(.card) {
+        min-height: 0;
+      }
+
+      .more-row :global(.card > .body) {
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
     }
   }
 

@@ -515,12 +515,12 @@
     .dashboard {
       flex: 1;
       min-height: 0;
-      grid-template-rows: auto auto auto minmax(min-content, 1fr);
+      grid-template-rows: auto auto auto minmax(8.5rem, 1fr);
     }
 
     /* The hidden alerts box takes no row. */
     .dashboard.quiet {
-      grid-template-rows: auto auto minmax(min-content, 1fr);
+      grid-template-rows: auto auto minmax(8.5rem, 1fr);
     }
 
     .dashboard :global(#alerts) {
