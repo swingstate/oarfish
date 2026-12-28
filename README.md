@@ -17,7 +17,7 @@ Your apps run in separate **Podman** containers, without root. Oarfish sets ever
 
 These are the first verified apps, and more will be added from time to time. Vaultwarden is new and still waiting for its check.
 
-| For | Ready to add |
+| For | Ready to add <img src="docs/images/spacer.svg" width="1200" height="1" alt=""> |
 |---|---|
 | Photos, films, music and audiobooks | PhotoPrism · Jellyfin · Navidrome · Audiobookshelf |
 | Files and passwords | Syncthing · Safebucket · Vaultwarden |
@@ -34,14 +34,14 @@ These are the first verified apps, and more will be added from time to time. Vau
 
 ## On your phone
 
-The same interface, made for small screens. Add it to your home screen and it opens like an app.
+Oarfish is a **PWA** (Progressive Web App): a website you can install like an app. Open it in your phone's browser and add it to the home screen. It gets its own icon and a layout made for small screens, with no app store involved. It works while your phone can reach your hardware; there is no offline mode.
 
 <table>
   <tr>
-    <td width="25%" align="center"><a href="docs/images/phone-dashboard.png"><img src="docs/images/phone-dashboard.png" width="200" alt="Phone view: Dashboard"></a><br><sub><b>Dashboard</b></sub></td>
-    <td width="25%" align="center"><a href="docs/images/phone-apps.png"><img src="docs/images/phone-apps.png" width="200" alt="Phone view: Apps"></a><br><sub><b>Apps</b></sub></td>
-    <td width="25%" align="center"><a href="docs/images/phone-hardware.png"><img src="docs/images/phone-hardware.png" width="200" alt="Phone view: Hardware"></a><br><sub><b>Hardware</b></sub></td>
-    <td width="25%" align="center"><a href="docs/images/phone-storage.png"><img src="docs/images/phone-storage.png" width="200" alt="Phone view: Storage"></a><br><sub><b>Storage</b></sub></td>
+    <td width="25%" align="center"><a href="docs/images/phone-dashboard.png"><img src="docs/images/phone-dashboard.png" width="400" alt="Phone view: Dashboard"></a><br><sub><b>Dashboard</b></sub></td>
+    <td width="25%" align="center"><a href="docs/images/phone-apps.png"><img src="docs/images/phone-apps.png" width="400" alt="Phone view: Apps"></a><br><sub><b>Apps</b></sub></td>
+    <td width="25%" align="center"><a href="docs/images/phone-hardware.png"><img src="docs/images/phone-hardware.png" width="400" alt="Phone view: Hardware"></a><br><sub><b>Hardware</b></sub></td>
+    <td width="25%" align="center"><a href="docs/images/phone-storage.png"><img src="docs/images/phone-storage.png" width="400" alt="Phone view: Storage"></a><br><sub><b>Storage</b></sub></td>
   </tr>
 </table>
 
@@ -55,7 +55,7 @@ The same interface, made for small screens. Add it to your home screen and it op
   </tr>
 </table>
 
-| Area | What you can do |
+| Area | What you can do <img src="docs/images/spacer.svg" width="1200" height="1" alt=""> |
 |---|---|
 | **Overview** | See CPU, memory, temperature, fan, storage and network live |
 | **Storage** | Mount and format drives, or mirror two as a RAID 1 |
