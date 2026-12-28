@@ -1533,6 +1533,7 @@ export const deUi = {
   'actGroup.network': 'Netzwerk und Zugriff',
   'actGroup.apps': 'Freigaben und Apps',
   'actGroup.system': 'System',
+  actMemoryBasis: 'Speicher je Dienst: eigener Arbeitsspeicher ohne Programmdateien und Dateizwischenspeicher.',
   actMemoryEstimated: 'Speicher je Dienst ist hier geschätzt.',
   actShown: '{shown} von {total} Diensten angezeigt.',
   actNoMatch: 'Kein Dienst passt zum Filter.',

@@ -1521,6 +1521,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   'actGroup.network': 'Network and access',
   'actGroup.apps': 'Shares and apps',
   'actGroup.system': 'System',
+  actMemoryBasis: 'Memory per service: its own memory, without program files and file cache.',
   actMemoryEstimated: 'Memory per service is an estimate here.',
   actShown: '{shown} of {total} services shown.',
   actNoMatch: 'No service matches the filter.',

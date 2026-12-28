@@ -54,10 +54,10 @@ type Report struct {
 	CPUPercent       *float64
 	MemoryUsedBytes  *int64
 	MemoryTotalBytes *int64
-	// MemoryEstimated says that at least one memory value is the sum of the
-	// resident sizes of the processes, because the kernel does not count
-	// memory per group (Raspberry Pi OS by default). Shared pages count once
-	// per process then.
+	// MemoryEstimated says that at least one service value is added up from
+	// its processes, because the kernel does not count memory per group
+	// (Raspberry Pi OS by default). Pages that forked processes share count
+	// once per process then.
 	MemoryEstimated bool
 	Units           []Unit
 	Containers      []Container
@@ -122,16 +122,7 @@ func (r *Reader) Read() (Report, error) {
 	for _, dir := range r.containerDirs() {
 		id := reContainer.FindStringSubmatch(path.Base(dir))[1]
 		c := Container{ID: id, CPUPercent: load(id, dir)}
-		if b, ok := r.number(dir + "/memory.current"); ok {
-			// Without the file cache, which the system gives back when
-			// memory is needed: it would make an app look full.
-			for _, key := range []string{"inactive_file", "active_file"} {
-				if cache, ok := r.value(dir+"/memory.stat", key); ok {
-					b -= min(int64(min(cache, math.MaxInt64)), b)
-				}
-			}
-			c.MemoryBytes = &b
-		} else if b, ok := r.resident(dir); ok {
+		if b, _, ok := r.memory(dir); ok {
 			c.MemoryBytes = &b
 		}
 		// "max", no limit, is no number.
@@ -143,10 +134,9 @@ func (r *Reader) Read() (Report, error) {
 	for _, dir := range dirs {
 		u := Unit{Name: path.Base(dir)}
 		u.CPUPercent = load(u.Name, dir)
-		if b, ok := r.number(dir + "/memory.current"); ok {
+		if b, estimated, ok := r.memory(dir); ok {
 			u.MemoryBytes = &b
-		} else if b, ok := r.resident(dir); ok {
-			u.MemoryBytes, rep.MemoryEstimated = &b, true
+			rep.MemoryEstimated = rep.MemoryEstimated || estimated
 		}
 		rep.Units = append(rep.Units, u)
 	}
@@ -262,7 +252,26 @@ func (r *Reader) number(name string) (int64, bool) {
 	return v, err == nil && v >= 0
 }
 
-// resident adds up the resident size of every process of the group and below.
+// memory is what a group holds itself: its data and what the kernel keeps for
+// it, without program files and file cache. Those are charged to whichever
+// group read them first, so with them the same program would show different
+// values from one start or system to the next. Where the kernel does not count
+// per group, the data of the processes is added up instead (estimated).
+func (r *Reader) memory(dir string) (b int64, estimated, ok bool) {
+	if b, ok = r.number(dir + "/memory.current"); !ok {
+		b, ok = r.resident(dir)
+		return b, true, ok
+	}
+	for _, key := range []string{"inactive_file", "active_file"} {
+		if cache, ok := r.value(dir+"/memory.stat", key); ok {
+			b -= min(int64(min(cache, math.MaxInt64)), b)
+		}
+	}
+	return b, false, true
+}
+
+// resident adds up the anonymous and shared memory of every process of the
+// group and below, without the program files.
 func (r *Reader) resident(dir string) (int64, bool) {
 	var sum int64
 	seen, found := 0, false
@@ -276,8 +285,10 @@ func (r *Reader) resident(dir string) (int64, bool) {
 				continue
 			}
 			seen++
-			if b, ok := r.kib("proc/"+pid+"/status", "VmRSS:"); ok {
-				sum += b
+			for _, key := range []string{"RssAnon:", "RssShmem:"} {
+				if b, ok := r.kib("proc/"+pid+"/status", key); ok {
+					sum += b
+				}
 			}
 		}
 		return nil

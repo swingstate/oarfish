@@ -15,13 +15,15 @@ func TestRead(t *testing.T) {
 		"proc/stat":    file("cpu  100 0 100 800 0 0 0 0 0 0\n"),
 		"proc/meminfo": file("MemTotal: 1000 kB\nMemAvailable: 400 kB\n"),
 		"sys/fs/cgroup/system.slice/a.service/cpu.stat":       file("usage_usec 1000000\n"),
-		"sys/fs/cgroup/system.slice/a.service/memory.current": file("4096\n"),
+		"sys/fs/cgroup/system.slice/a.service/memory.current": file("9216\n"),
+		// Program files and cache are not counted, whoever read them first.
+		"sys/fs/cgroup/system.slice/a.service/memory.stat": file("anon 4096\ninactive_file 4000\nactive_file 1120\n"),
 		// No memory controller: the processes are added up, also below the unit.
 		"sys/fs/cgroup/system.slice/b.service/cpu.stat":         file("usage_usec 0\n"),
 		"sys/fs/cgroup/system.slice/b.service/cgroup.procs":     file("7\n"),
 		"sys/fs/cgroup/system.slice/b.service/sub/cgroup.procs": file("8\n../x\n"),
-		"proc/7/status": file("VmRSS:\t10 kB\n"),
-		"proc/8/status": file("VmRSS:\t5 kB\n"),
+		"proc/7/status": file("VmRSS:\t90 kB\nRssAnon:\t8 kB\nRssFile:\t80 kB\nRssShmem:\t2 kB\n"),
+		"proc/8/status": file("VmRSS:\t50 kB\nRssAnon:\t5 kB\nRssFile:\t45 kB\n"),
 	}
 	now := time.Unix(100, 0)
 	r := New(m, 4, func() time.Time { return now })
