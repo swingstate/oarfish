@@ -377,7 +377,7 @@ AT-002 and AT-003 have therefore been run on this one device. They have not been
 
 **Not verified:**
 
-- **Ubuntu** in this check of G4: only fixtures and the architecture test. Later device results are in [`UBUNTU_PROBE.md`](UBUNTU_PROBE.md) and [`UBUNTU_QUALIFICATION.md`](UBUNTU_QUALIFICATION.md).
+- **Ubuntu** in this check of G4: only fixtures and the architecture test. Later device results are in [`UBUNTU_PROBE.md`](https://github.com/swingstate/oarfish/blob/a4a2ef01d448ccee7e041fcaeed16fe61dfeab9b/docs/UBUNTU_PROBE.md) and [`UBUNTU_QUALIFICATION.md`](UBUNTU_QUALIFICATION.md).
 - **Other boards and other Raspberry Pi models**, and other images or versions of Raspberry Pi OS. A different image might lack `/etc/rpi-issue` or use other compatible strings; the effect would then be a lower tier (`debian_family` or Generic), not an unsafe one.
 - **USB boot** classification has only been tested with a synthetic sysfs link; the real device boots from `mmc`.
 - **Long-term memory use** and the service **under load**. The idle reading above is a single data point.

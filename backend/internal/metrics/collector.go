@@ -1027,7 +1027,7 @@ func readRouting(fsys fs.FS) Routing {
 }
 
 // upstreamServers is the fallback of a local resolver stub (task N1,
-// docs/UBUNTU_PROBE.md U3): when /etc/resolv.conf names at least one server
+// probe UBU0 U3): when /etc/resolv.conf names at least one server
 // and every one is a loopback address, the servers that systemd-resolved
 // forwards to are read from /run/systemd/resolve/resolv.conf with the same
 // parser and the same rules (at most three, nameserver lines only). It is

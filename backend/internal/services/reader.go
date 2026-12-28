@@ -21,7 +21,7 @@ const cacheFor = 5 * time.Second
 
 // The unit-file states (ADR 0011 A9): list-unit-files is computed by PID 1,
 // which answers nothing else meanwhile (2.6 to 2.7 s on Raspberry Pi OS,
-// 17.0 s on Ubuntu 24.04, docs/UBUNTU_PROBE.md U1). So the states have their
+// 17.0 s on Ubuntu 24.04, probe UBU0 U1). So the states have their
 // own store and their own single flight, are read only when a list request
 // finds them missing, older than filesMaxAge or invalidated, never sooner than
 // filesFloor after the previous read ended (also after a failure), and a list

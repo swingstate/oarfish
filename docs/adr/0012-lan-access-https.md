@@ -27,7 +27,7 @@ Facts and observations the design rests on:
 | C7 | `avahi-daemon` is active and enabled and publishes over IPv4 and IPv6 | **Device observation (DB1)** |
 | C8 | No RTC device; the clock is synchronised by NTP | **Device observation (DB1)**, ADR 0010 A8 |
 | C9 | The system `openssl` signs about 3,900 times per second with ECDSA P-256 on this device | **Device observation (DB1)**; OpenSSL, not Go's `crypto/tls`, which is not measured |
-| C10 | On Ubuntu Server 24.04 name resolution and the link are systemd-resolved and networkd; whether the image answers mDNS was not checked | [`UBUNTU_PROBE.md`](../UBUNTU_PROBE.md); **Assumption**: it does not by default |
+| C10 | On Ubuntu Server 24.04 name resolution and the link are systemd-resolved and networkd; whether the image answers mDNS was not checked | [`UBUNTU_PROBE.md`](https://github.com/swingstate/oarfish/blob/a4a2ef01d448ccee7e041fcaeed16fe61dfeab9b/docs/UBUNTU_PROBE.md); **Assumption**: it does not by default |
 
 ## Decisions proposed
 

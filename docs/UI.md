@@ -853,7 +853,7 @@ VR1 gives the interface a new look and adds a theme choice. It adds no function 
 
 **Not built from the design record:** the headed groups "Installiert" and "Verfügbar" on Erweiterungen (one grid with a state badge instead), the footer note about one-time tasks on Aktivität, the line "nothing is installed automatically" on Update, and name, password and network links on Einstellungen (the user menu and the main menu have them).
 
-The design record is [`UI_REFRESH.md`](UI_REFRESH.md): the class of every mockup element, the token changes, the components, the pages, the API fields and the build plan. A VR1 step moves what it builds into the sections of this file.
+The design record is [`UI_REFRESH.md`](https://github.com/swingstate/oarfish/blob/a4a2ef01d448ccee7e041fcaeed16fe61dfeab9b/docs/UI_REFRESH.md): the class of every mockup element, the token changes, the components, the pages, the API fields and the build plan. A VR1 step moves what it builds into the sections of this file.
 
 ## State and label texts
 
@@ -3480,19 +3480,7 @@ Do not add an entry for a function that does not exist yet (specification 7.1, "
 
 ## Reference screenshots
 
-[`docs/design/`](design/) holds screenshots made with headless Chrome from synthetic data only (host name `oarfish-test`, documentation address ranges), taken with the colour baseline U0 and the shell of task U1. Light and dark: `dashboard-alerts` (one alert per level), `dashboard-calm` (no alerts), `dashboard-lost` (no new values, alerts card marked), `device`, and `dashboard-narrow` (390 CSS pixels). The `shell-*` images show the shell: wide light in English, wide dark in German, narrow light and dark in English. They are not a specification. They were taken before VR1 and show the look of their step, not today's. The `update-*` images (step G6.8) show the Update page in German from the development scenario mode, with synthetic versions and release notes and the version line left empty: the states `available`, `confirm` (the confirmation open), `progress` (downloading), `restarting`, `installer` (installer required) and `result` (rolled back, with the cooldown notice), each `wide` (1280 CSS pixels) and `narrow` (390) in `light` and `dark`, and `available` also at 320, 768 and 1920. G6.10 step c added, the same way: `components` (the second confirmation with all five names), `handover` (F4), `installer-key` (the installer view for `key_changed`) and `known-good` (`rollback_failed` with `known_good_damaged`), each `wide` and `narrow` in `light` and `dark`. [`design/known-gaps/`](design/known-gaps/) holds before and after images of the known-gaps task, taken with the colours of that time: the alerts card when the connection is lost (`alerts-lost-card`, `calm-lost-card`), a tab shown again (`resume`) and the shell at 360, 1280, 1920 and 2560 px (`layout-<width>`; before images only for 1920 and 2560, the two widths that changed).
-
-The `settings-*` and `settings-pending-*` images (SET1) show the settings page in German from its scenario mode with synthetic addresses, fingerprints and versions, `wide` (1280) and `narrow` (390) in `light` and `dark`.
-
-[`design/pwa-mobile/`](design/pwa-mobile/) shows the phone layout (D-C174) at 390 CSS pixels from the scenario modes, synthetic data only.
-
-![The settings page, wide, light (SET1)](design/settings-wide-light.png)
-
-![The Dashboard, wide, light, English (U1)](design/shell-wide-light-en.png)
-
-![The Dashboard with alerts, light](design/dashboard-alerts-light.png)
-
-![The Update page with an available version and the confirmation open, wide, light (G6.8)](design/update-confirm-wide-light.png)
+The screenshots of earlier steps (synthetic data only) are no longer in the repository. They are in the Git history: [`docs/design/` as it was](https://github.com/swingstate/oarfish/tree/a4a2ef01d448ccee7e041fcaeed16fe61dfeab9b/docs/design). Current pictures of the interface are in [`README.md`](../README.md).
 
 ## Size and performance
 
