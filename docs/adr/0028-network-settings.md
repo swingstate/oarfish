@@ -108,3 +108,13 @@ Against a fake broker: confirm, timeout, restart while a change waits, a second 
 ## Not decided here
 
 The exact times of W3 and W5, and whether Raspberry Pi OS needs a third adapter for netplan above NetworkManager.
+
+## Note: testing a change (2026-12-28)
+
+While a change waits, the page tests it and shows the result: each DNS server is
+asked for one name, the hardware resolves that name, and a connection to it is
+opened. The name is the host that updates come from. The service does this
+without privileges; the servers are read from the hardware, never taken from the
+request, and no address is logged. The result only informs. Keeping a change and
+the automatic way back are unchanged. With two connections, the last two stages
+may go over the other one.

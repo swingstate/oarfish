@@ -104,6 +104,26 @@ export async function changeNetwork(c: NetChange): Promise<NetReply> {
   return r.ok ? { ok: true } : { ok: false, code: r.code, retryAfter: r.retryAfter };
 }
 
+export interface NetTest {
+  /** The name that was looked up. */
+  name: string;
+  servers: { address: string; ok: boolean; ms: number }[];
+  resolve: boolean;
+  internet: boolean;
+}
+
+/** Tests the DNS servers, a name lookup and the way out. null: no answer. */
+export async function testNetwork(): Promise<NetTest | null> {
+  const r = await postJSON('/api/v1/network/test', {}, fetch, 30000);
+  if (!r.ok || !isObj(r.body) || !isObj(r.body.resolve) || !isObj(r.body.internet)) return null;
+  return {
+    name: text(r.body.name),
+    servers: objects(r.body.servers).map((s) => ({ address: text(s.address), ok: s.ok === true, ms: Number(s.ms) || 0 })),
+    resolve: r.body.resolve.ok === true,
+    internet: r.body.internet.ok === true,
+  };
+}
+
 /** A private IPv4 address. */
 export function isPrivateIPv4(s: string): boolean {
   const p = s.split('.');
