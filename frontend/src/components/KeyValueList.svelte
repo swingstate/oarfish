@@ -122,4 +122,11 @@
   .placeholder {
     color: var(--color-text-secondary);
   }
+
+  /* Laptop window (base.css). */
+  @media (min-width: 60rem) and (max-height: 56rem) {
+    .lined .row {
+      padding-block: 0.1875rem;
+    }
+  }
 </style>

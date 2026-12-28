@@ -228,6 +228,9 @@
             alt={fmt('boardAlt', { name: device.hardware.model ?? device.profile.id })}
             data-testid="board-picture"
           />
+          {#if device.profile_list}
+            <BoardProfiles number={device.profile_list.number} skipped={device.profile_list.skipped} onchange={() => void refresh()} />
+          {/if}
         </section>
         <section class="part" aria-labelledby="hardware-heading">
           <h3 class="overline" id="hardware-heading">{t.hardwareHeading}</h3>
@@ -243,9 +246,6 @@
                 <li><Badge icon="info">{limitationText(device, key)}</Badge></li>
               {/each}
             </ul>
-          {/if}
-          {#if device.profile_list}
-            <BoardProfiles number={device.profile_list.number} skipped={device.profile_list.skipped} onchange={() => void refresh()} />
           {/if}
         </section>
       </div>
@@ -585,5 +585,22 @@
     margin: 0;
     font-size: var(--text-lg);
     font-weight: var(--weight-bold);
+  }
+
+  /* Laptop window (base.css): a smaller drawing and the cores in two columns. */
+  @media (min-width: 60rem) and (max-height: 56rem) {
+    .board {
+      max-height: 5.5rem;
+    }
+
+    .cores {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-1) var(--space-3);
+    }
+
+    .cores .bar-row {
+      grid-template-columns: 2.75rem minmax(0, 1fr) 2.25rem;
+      gap: var(--space-1);
+    }
   }
 </style>

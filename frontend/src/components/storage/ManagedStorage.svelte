@@ -490,12 +490,8 @@
   @media (min-width: 64rem) {
     .cols {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      grid-auto-rows: 1fr;
     }
     /* Without "Nicht verfügbar" the card of the system takes its own row. */
-    .cols.one {
-      grid-auto-rows: auto;
-    }
     .cols.one > :global(:last-child) {
       grid-column: 1 / -1;
     }
