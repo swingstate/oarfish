@@ -14,7 +14,7 @@ const texts = {
     'plg.tailscale.state.connected': 'Verbunden',
     'plg.tailscale.state.needs_login': 'Anmeldung nötig',
     'plg.tailscale.row.network': 'Netz',
-    'plg.tailscale.row.node': 'Hardwarename',
+    'plg.tailscale.row.node': 'Hostname',
     'plg.tailscale.row.address': 'Adresse',
     'plg.tailscale.row.version': 'Version',
     'plg.tailscale.row.interface': 'Schnittstelle',

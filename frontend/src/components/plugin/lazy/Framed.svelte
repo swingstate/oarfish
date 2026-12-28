@@ -62,8 +62,8 @@
   <ApprovalNotice {plugin} onapproved={softwareChanged} />
   <div class="bare" data-testid="plg-frame-{plugin.id}-{c.point}">
     <section class="side" aria-labelledby="plg-{plugin.id}-state">
-      <h3 class="overline" id="plg-{plugin.id}-state">{fmt('plgFrameLine', { name: pluginName(plugin) })}</h3>
-      {@render view(4)}
+      <h3 class="overline" id="plg-{plugin.id}-state">{pluginName(plugin)}</h3>
+      <div class="state">{@render view(4)}</div>
     </section>
     {#if hasHost}
       <section class="side" aria-labelledby="plg-{plugin.id}-manage">
@@ -94,6 +94,14 @@
     gap: var(--space-3);
     min-width: 0;
   }
+
+  /* The same line below the heading as above the first action beside it. */
+  .state {
+    min-width: 0;
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border);
+  }
+
   /* The lines of the list stand directly below each other; a message between them keeps its distance. */
   .host {
     display: grid;
