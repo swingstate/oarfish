@@ -55,7 +55,7 @@ type Report struct {
 	MemoryUsedBytes  *int64
 	MemoryTotalBytes *int64
 	// MemoryEstimated says that at least one service value is added up from
-	// its processes, because the kernel does not count memory per group
+	// its processes alone, because the kernel does not count memory per group
 	// (Raspberry Pi OS by default). Pages that forked processes share count
 	// once per process then.
 	MemoryEstimated bool
@@ -252,29 +252,29 @@ func (r *Reader) number(name string) (int64, bool) {
 	return v, err == nil && v >= 0
 }
 
-// memory is what a group holds itself: its data and what the kernel keeps for
-// it, without program files and file cache. Those are charged to whichever
-// group read them first, so with them the same program would show different
-// values from one start or system to the next. Where the kernel does not count
-// per group, the data of the processes is added up instead (estimated).
+// memory is what a group occupies: its data and what the kernel keeps for it,
+// plus its program files in memory. The kernel charges those files to whichever
+// group read them first, so the file part of memory.current is left out and
+// they are taken from the processes instead: those of the largest one, so that
+// code the processes share counts once. Where the kernel does not count per
+// group, the data of the processes is added up (estimated).
 func (r *Reader) memory(dir string) (b int64, estimated, ok bool) {
+	data, programs, found := r.resident(dir)
 	if b, ok = r.number(dir + "/memory.current"); !ok {
-		b, ok = r.resident(dir)
-		return b, true, ok
+		return data + programs, true, found
 	}
 	for _, key := range []string{"inactive_file", "active_file"} {
 		if cache, ok := r.value(dir+"/memory.stat", key); ok {
 			b -= min(int64(min(cache, math.MaxInt64)), b)
 		}
 	}
-	return b, false, true
+	return b + programs, false, true
 }
 
-// resident adds up the anonymous and shared memory of every process of the
-// group and below, without the program files.
-func (r *Reader) resident(dir string) (int64, bool) {
-	var sum int64
-	seen, found := 0, false
+// resident reads the processes of the group and below: their anonymous and
+// shared memory added up, and the program files of the largest of them.
+func (r *Reader) resident(dir string) (data, programs int64, found bool) {
+	seen := 0
 	_ = fs.WalkDir(r.fsys, dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || d.Name() != "cgroup.procs" {
 			return nil
@@ -285,15 +285,19 @@ func (r *Reader) resident(dir string) (int64, bool) {
 				continue
 			}
 			seen++
+			status := "proc/" + pid + "/status"
 			for _, key := range []string{"RssAnon:", "RssShmem:"} {
-				if b, ok := r.kib("proc/"+pid+"/status", key); ok {
-					sum += b
+				if b, ok := r.kib(status, key); ok {
+					data += b
 				}
+			}
+			if b, ok := r.kib(status, "RssFile:"); ok {
+				programs = max(programs, b)
 			}
 		}
 		return nil
 	})
-	return sum, found
+	return data, programs, found
 }
 
 // stat returns the busy and the total ticks of all processors.
