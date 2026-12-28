@@ -26,6 +26,7 @@ import {
   piRouting,
   piSnapshot,
   relevantStorageAlert,
+  sixDrives,
   stubRouting,
   threeDrives,
   unreadableRouting,
@@ -75,6 +76,7 @@ const scenarios: Record<string, () => Scenario> = {
     },
   }),
   'device-three-drives': () => ({ routing: piRouting, device: piZero2W, snapshot: { disk_io: threeDrives } }),
+  'device-six-drives': () => ({ routing: piRouting, device: piZero2W, snapshot: { disk_io: sixDrives } }),
   // ---- the page Netzwerk (task N1) ----
   'network-wifi-signal': () => ({ routing: piRouting, device: piZero2W }),
   'network-ethernet-only': () => ({ routing: ethernetRouting, device: piZero2W, snapshot: { network: ethernetOnly } }),

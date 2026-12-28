@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import Device from './Device.svelte';
 import { FakeEventSource } from '../lib/eventsource.fake';
-import { genericMetrics, piMetrics, threeDrives } from '../lib/metrics.fixtures';
+import { genericMetrics, piMetrics, sixDrives, threeDrives } from '../lib/metrics.fixtures';
 import { genericArm64, piZero2W, unsupportedX86 } from '../lib/device.fixtures';
 import { hostFixture } from '../lib/host.fixtures';
 import { fmt, msg, t } from '../lib/i18n';
@@ -192,6 +192,17 @@ describe('Gerät page', () => {
     expect(rows).toHaveLength(3);
     expect(rows[1]).toMatch(/^nvme0n1 31 % ↓ lesen↓ 12,0 MiB\/s ↑ schreiben↑ 1,0 MiB\/s$/);
     expect(screen.queryByTestId('io-read')).toBeNull();
+    expect(screen.queryByTestId('io-sum')).toBeNull();
+  });
+
+  it('gives a drive one line from four drives on, with the rates of all drives below', async () => {
+    const four = { ...sixDrives, drives: sixDrives.drives!.slice(0, 4) };
+    stubDevice(piZero2W, 200, hostFixture, { ...piMetrics, disk_io: four });
+    render(Device);
+    const rows = [...(await screen.findByTestId('io-drives')).children].map((x) => x.textContent?.replace(/\s+/g, ' ').trim());
+    expect(rows).toHaveLength(4);
+    expect(rows[1]).toMatch(/^nvme0n1 31 %$/);
+    expect(screen.getByTestId('io-sum').textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^↓ lesen 12,5 MiB\/s ↑ schreiben 2,1 MiB\/s$/);
   });
 
   it('shows the cores, the cache, the drives, the busiest processes, and the container engines only in the diagnostics', async () => {

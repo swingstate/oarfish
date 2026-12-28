@@ -273,3 +273,9 @@ export const threeDrives: DiskIO = {
     { name: 'nvme1n1', read_bytes_per_second: 524288, write_bytes_per_second: 1048576, busy_percent: 12 },
   ],
 };
+
+/** The three drives and three more: a drive has one line then. */
+export const sixDrives: DiskIO = {
+  ...threeDrives,
+  drives: [...threeDrives.drives!, ...['sda', 'sdb', 'sdc'].map((name) => ({ name, read_bytes_per_second: 0, write_bytes_per_second: 0, busy_percent: 0 }))],
+};

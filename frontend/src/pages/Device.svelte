@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { DriveIO } from '../lib/metrics';
   import { onMount } from 'svelte';
   import Badge from '../components/Badge.svelte';
   import Card from '../components/Card.svelte';
@@ -195,6 +196,13 @@
   {#snippet aside()}<ConnectionIndicator state={live.conn} />{/snippet}
 </PageHeader>
 
+{#snippet rates(d: DriveIO)}
+  <span class="caption num drive-rates">
+    <span><span class="visually-hidden">{t.ioRead}</span><span aria-hidden="true">{t.ioRead.slice(0, 1)}</span> {f.formatRate(d.read_bytes_per_second) ?? '–'}</span>
+    <span><span class="visually-hidden">{t.ioWrite}</span><span aria-hidden="true">{t.ioWrite.slice(0, 1)}</span> {f.formatRate(d.write_bytes_per_second) ?? '–'}</span>
+  </span>
+{/snippet}
+
 {#if phase === 'loading'}
   <EmptyState icon="clock" title={t.deviceLoading} role="status" />
 {:else if phase === 'error' || device === null}
@@ -312,7 +320,10 @@
           </Card>
           <Card id="disk-io" title={t.ioHeading} icon="drive" stale={live.stale}>
             {#if s.disk_io?.drives && s.disk_io.drives.length > 1}
-              <ul class="drives" data-testid="io-drives">
+              {@const io = s.disk_io}
+              <!-- From four drives on one line each, with the rates of all drives below. -->
+              {@const short = s.disk_io.drives.length > 3}
+              <ul class="drives" class:short data-testid="io-drives">
                 {#each s.disk_io.drives as d (d.name)}
                   <li>
                     <span class="bar-row">
@@ -320,14 +331,20 @@
                       <Meter value={d.busy_percent} label={`${t.ioLoad} ${d.name}`} />
                       <span class="bar-value num">{f.formatPercent(d.busy_percent) ?? '–'}</span>
                     </span>
-                    <span class="caption num drive-rates">
-                      <span><span class="visually-hidden">{t.ioRead}</span><span aria-hidden="true">{t.ioRead.slice(0, 1)}</span> {f.formatRate(d.read_bytes_per_second) ?? '–'}</span>
-                      <span><span class="visually-hidden">{t.ioWrite}</span><span aria-hidden="true">{t.ioWrite.slice(0, 1)}</span> {f.formatRate(d.write_bytes_per_second) ?? '–'}</span>
-                    </span>
+                    {#if !short}
+                      {@render rates(d)}
+                    {/if}
                   </li>
                 {/each}
               </ul>
-              <p class="caption bottom" aria-hidden="true">{t.ioRead} · {t.ioWrite}</p>
+              {#if short}
+                <p class="caption num drive-rates bottom" data-testid="io-sum">
+                  <span>{t.ioRead} {f.formatRate(io.read_bytes_per_second) ?? '–'}</span>
+                  <span>{t.ioWrite} {f.formatRate(io.write_bytes_per_second) ?? '–'}</span>
+                </p>
+              {:else}
+                <p class="caption bottom" aria-hidden="true">{t.ioRead} · {t.ioWrite}</p>
+              {/if}
             {:else if s.disk_io}
               {@const io = s.disk_io}
               <dl class="rates">
@@ -532,6 +549,10 @@
     gap: var(--space-3);
   }
 
+  .drives.short {
+    gap: var(--space-2);
+  }
+
   .drives .bar-row {
     grid-template-columns: 4rem minmax(0, 1fr) 2.5rem;
   }
@@ -542,12 +563,15 @@
     overflow-wrap: anywhere;
   }
 
+  .drives .drive-rates {
+    margin-top: var(--space-1);
+  }
+
   .drive-rates {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 0 var(--space-3);
-    margin-top: var(--space-1);
   }
 
   .bar-row {
