@@ -49,7 +49,9 @@ You find them under **Extensions**. They come with Oarfish and are signed like t
 
 ### Containerized apps
 
-Every app runs in its own container. The engine behind it is **Podman**: Oarfish installs it for you, after showing what will change, and runs your apps without root rights.
+Your apps run in separate **Podman** containers, without root. Oarfish sets everything up and shows you the changes before it makes them.
+
+These are the first verified apps, and more will be added from time to time. Vaultwarden is new and still waiting for its check.
 
 | For | Ready to add |
 |---|---|
