@@ -308,7 +308,6 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `Switch` | One setting that is on or off (the update notice). | `checked`, `label`, `disabled`, `onchange`, `testid` | A native checkbox with `role="switch"`, its visible label, and the word "Ein" or "Aus" beside the track. It shows the stored value until the new one has arrived. |
 | `StepList` | The steps of a running task (the update). | `label`, `steps` (`id`, `text`), `current` | An ordered list; the current step has `aria-current="step"`; the state of each step is a word. No spinner and no estimate. |
 | `KeyValueList` | Label and value pairs as a definition list; with `lined`, one line between rows; with `aligned`, the values start at one left edge. | `items` (`label`, `value`, `note`, `mono`, `placeholder`, `title`, `testid`, `badge`, `truncate`, `link`), `lined`, `aligned` | Never collapses (see [Layout rules](#layout-rules-and-breakpoints)). `null` shows a neutral placeholder. `truncate` cuts to one line with the full text in `title`. |
-| `BoardProfiles` | the installed board profile list on the page Hardware, with download and upload (ADR 0026) |
 | `DiagnosisCard` | The closed card "Diagnose" on the page Hardware: the capability checks and what the host inventory found (`GET /api/v1/host`), in framed parts with a tinted head (Prüfungen, Netzwerk und System, Software, a table of the open ports). Its head says how many checks are ok and how many ports are open. Read only. | `capabilities`, `matchedBy` | The inventory loads on its own: `role="status"` while it reads, `role="alert"` with "Angaben zum Host neu laden" when the read fails; a kind that could not be read says "Nicht lesbar", never "Keine gefunden". See [Diagnosis card](#diagnosis-card-on-the-hardware-page). |
 | `DashboardMore` | The last row of the Dashboard: the card "Arbeitsspeicher" (the five services and running apps that occupy most memory) and the card "Status" (updates of Oarfish and of the system, backup, the last three changes). | `stale`, `everyMs` | Each list is text; the coloured dot only repeats the text beside it. |
 | `ConnectionIndicator` | A small pill at the top right of Dashboard. | `state` | `live`, `connecting`, `reconnecting`, `stale`, `paused`, each with its own text. Not a live region. |
@@ -652,8 +651,8 @@ The component `OwnCertificateCard` (card `own-ca`) stands in the network setting
 `pages/Device.svelte` on `#/hardware`, built after the owner's design (D-C153). It reads `GET /api/v1/device` once; the load of the moment comes from the live values, as on the page Netzwerk; the busiest processes come from `GET /api/v1/processes` every 3 s while the page is open and visible. Under the heading: model and system. The host name is on the dashboard.
 
 - **First card, three columns** (one on a narrow window): the profile with the support level in one line and a drawing of the board; the hardware (model, SoC, processor with cores and clock, installed memory, boot medium with the disk of `/`, CPU temperature with "im Normalbereich" below 70 °C, else "erhöht"); the operating system (system, kernel, architecture, uptime) with the known limitations below it. Container engines are not part of the system; they are in the diagnostics. The sentence about the support level is on the badge; it is shown in words only for Generic and Unsupported.
-- **Board drawings** (`assets/boards/<profile id>.svg`, else `generic-arm64.svg`): drawn for Oarfish (Apache-2.0), without logos, transparent around the board, so they need no frame in either theme.
-- **"Auslastung jetzt":** four tiles (two or one on a narrower window): CPU (percent, load, one bar per core), Arbeitsspeicher (used of total, cache, available, swap), Top-Prozesse (five: name, CPU, memory), Laufwerke (read and write rate, load of the busiest drive, requests since start, mean response time).
+- **Board drawings** (`assets/boards/<profile id>.svg`, else `generic-arm64.svg`): drawn for Oarfish (Apache-2.0), without logos, transparent around the board, so they need no frame in either theme. The drawing stands in the middle of the space below the profile line.
+- **"Auslastung jetzt":** four tiles (two or one on a narrower window): CPU (percent, load, one bar per core), Arbeitsspeicher (used of total, cache, available, swap), Top-Prozesse (five: name, CPU, memory), Laufwerke (with one drive: read and write rate, load, requests since start, mean response time; with more: every drive by its kernel name with its load, read (↓) and write rate (↑); from four drives on one line each with the load, and below it the rates of all drives together).
 - **Closed at first** (`FoldCard`): Diagnose (`DiagnosisCard`), whose foot also names the recognised system adapter, vendor and revision code. Then the plugin sections.
 - The page has no button besides "Erneut laden" after a failed read.
 
@@ -1660,11 +1659,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `undervoltageNo` | Keine | None |
 | `clockBatteryLabel` | Uhr-Batterie | Clock battery |
 | `clockBatteryNone` | Nicht angeschlossen | Not connected |
-| `boardsHeading` | Boardprofile | Board profiles |
-| `boardsInstalled` | Liste {n} | List {n} |
-| `boardsCheck` | Online aktualisieren | Update online |
-| `boardsUpload` | Dateien hochladen | Upload files |
-| `boardsSkipped` | {n} Profile brauchen ein neueres Oarfish. | {n} profiles need a newer Oarfish. |
 | `loadNowHeading` | Auslastung jetzt | Load now |
 | `ofTotal` | von {total} | of {total} |
 | `fieldVendor` | Hersteller | Vendor |

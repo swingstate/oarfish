@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import Device from './Device.svelte';
 import { FakeEventSource } from '../lib/eventsource.fake';
-import { genericMetrics, piMetrics } from '../lib/metrics.fixtures';
+import { genericMetrics, piMetrics, sixDrives, threeDrives } from '../lib/metrics.fixtures';
 import { genericArm64, piZero2W, unsupportedX86 } from '../lib/device.fixtures';
 import { hostFixture } from '../lib/host.fixtures';
 import { fmt, msg, t } from '../lib/i18n';
@@ -15,7 +15,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 // The page Hardware reads /api/v1/device, the live values, and in its Diagnose card /api/v1/host.
-function stubDevice(body: unknown, status = 200, host: unknown = hostFixture) {
+function stubDevice(body: unknown, status = 200, host: unknown = hostFixture, metrics: unknown = body === genericArm64 ? genericMetrics : piMetrics) {
   const fetchFn = vi.fn().mockImplementation((url: string) =>
     Promise.resolve(
       url === '/api/v1/host'
@@ -23,7 +23,7 @@ function stubDevice(body: unknown, status = 200, host: unknown = hostFixture) {
         : url === '/api/v1/processes'
           ? new Response(JSON.stringify({ schema_version: 1, processes: [{ name: 'oarfish', cpu_percent: 0.6, memory_bytes: 23 * 1048576 }] }))
         : url === '/api/v1/metrics'
-          ? new Response(JSON.stringify(body === genericArm64 ? genericMetrics : piMetrics))
+          ? new Response(JSON.stringify(metrics))
           : new Response(JSON.stringify(body), { status }),
     ),
   );
@@ -108,7 +108,8 @@ describe('Gerät page', () => {
     expect(screen.getByText('512 MiB Arbeitsspeicher')).toBeTruthy();
     expect(screen.queryByText(t['limitation.memory_512mb'])).toBeNull();
     expect(t['limitation.memory_512mb']).toBe('Etwa 512 MiB Arbeitsspeicher'); // binary unit like the rest of the UI
-    expect(screen.getByText(t['limitation.evidence_one_device'])).toBeTruthy();
+    // How much was tested is no limitation (D-C177): the memory is the only one.
+    expect(screen.getByText('512 MiB Arbeitsspeicher').closest('ul')?.children.length).toBe(1);
     // It is never presented as verified, and it is not generic mode.
     expect(screen.queryByText(t['tier.verified'])).toBeNull();
     expect(screen.queryByText(t['tier.generic'])).toBeNull();
@@ -182,6 +183,26 @@ describe('Gerät page', () => {
     stubDevice({ ...piZero2W, support: { ...piZero2W.support, limitations: ['brand_new_limitation'] } });
     render(Device);
     expect(await screen.findByText('limitation.brand_new_limitation')).toBeTruthy();
+  });
+
+  it('shows every drive on its own when there is more than one, and no sum', async () => {
+    stubDevice(piZero2W, 200, hostFixture, { ...piMetrics, disk_io: threeDrives });
+    render(Device);
+    const rows = [...(await screen.findByTestId('io-drives')).children].map((x) => x.textContent?.replace(/\s+/g, ' ').trim());
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toMatch(/^nvme0n1 31 % ↓ lesen↓ 12,0 MiB\/s ↑ schreiben↑ 1,0 MiB\/s$/);
+    expect(screen.queryByTestId('io-read')).toBeNull();
+    expect(screen.queryByTestId('io-sum')).toBeNull();
+  });
+
+  it('gives a drive one line from four drives on, with the rates of all drives below', async () => {
+    const four = { ...sixDrives, drives: sixDrives.drives!.slice(0, 4) };
+    stubDevice(piZero2W, 200, hostFixture, { ...piMetrics, disk_io: four });
+    render(Device);
+    const rows = [...(await screen.findByTestId('io-drives')).children].map((x) => x.textContent?.replace(/\s+/g, ' ').trim());
+    expect(rows).toHaveLength(4);
+    expect(rows[1]).toMatch(/^nvme0n1 31 %$/);
+    expect(screen.getByTestId('io-sum').textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^↓ lesen 12,5 MiB\/s ↑ schreiben 2,1 MiB\/s$/);
   });
 
   it('shows the cores, the cache, the drives, the busiest processes, and the container engines only in the diagnostics', async () => {
@@ -260,21 +281,12 @@ describe('Gerät page: fan, sensors and power (step HW1)', () => {
   });
 });
 
-describe('Gerät page: board profile list (ADR 0026)', () => {
-  it('names the list in use and says what a check found', async () => {
-    const fetchFn = vi.fn().mockImplementation((url: string) =>
-      Promise.resolve(
-        url === '/api/v1/boards/check'
-          ? new Response(JSON.stringify({ schema_version: 1, changed: false }))
-          : new Response(JSON.stringify(url === '/api/v1/metrics' ? piMetrics : url === '/api/v1/host' ? hostFixture : { ...piZero2W, profile_list: { number: 3, skipped: 1 } })),
-      ),
-    );
-    vi.stubGlobal('fetch', fetchFn);
+describe('Gerät page: board profile list (ADR 0026 A1)', () => {
+  it('shows no list and no way to change it', async () => {
+    stubDevice({ ...piZero2W, profile_list: { number: 3, skipped: 1 } });
     render(Device);
-    const box = await screen.findByTestId('board-profiles');
-    expect(box.textContent).toContain(fmt('boardsInstalled', { n: 3 }));
-    expect(box.textContent).toContain(fmt('boardsSkipped', { n: 1 }));
-    await fireEvent.click(within(box).getByRole('button', { name: t.boardsCheck }));
-    await vi.waitFor(() => expect(box.textContent).toContain(msg('boards.current')));
+    const card = (await screen.findByTestId('board-picture')).closest('section.card') as HTMLElement;
+    expect(within(card).queryAllByRole('button')).toEqual([]);
+    expect(card.querySelector('input')).toBeNull();
   });
 });

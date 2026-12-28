@@ -1208,11 +1208,15 @@ func (c *Collector) diskIO(now time.Time) *DiskIO {
 		return nil
 	}
 	cur := map[string]parse.DiskStat{}
-	out := &DiskIO{}
+	out := &DiskIO{Drives: []DriveIO{}}
 	for _, d := range parse.ParseDiskstats(data) {
 		if c.slow.drives[d.Name] {
 			cur[d.Name] = d
 			out.Requests += d.Reads + d.Writes
+			// An empty card reader is a drive too; it has no requests.
+			if d.Reads+d.Writes > 0 {
+				out.Drives = append(out.Drives, DriveIO{Name: source.Clean(d.Name, 64)})
+			}
 			if strings.HasPrefix(d.Name, "mmcblk") {
 				out.Flash = append(out.Flash, FlashWritten{Drive: d.Name, Bytes: d.WriteSector * 512})
 			}
@@ -1231,13 +1235,19 @@ func (c *Collector) diskIO(now time.Time) *DiskIO {
 			if !ok || d.Reads < p.Reads || d.Writes < p.Writes || d.ReadSectors < p.ReadSectors || d.WriteSector < p.WriteSector || d.BusyMs < p.BusyMs {
 				continue
 			}
-			read += d.ReadSectors - p.ReadSectors
-			write += d.WriteSector - p.WriteSector
+			dRead, dWrite := d.ReadSectors-p.ReadSectors, d.WriteSector-p.WriteSector
+			dBusy := float64(d.BusyMs-p.BusyMs) / (seconds * 1000) * 100
+			read += dRead
+			write += dWrite
 			ops += d.Reads - p.Reads + d.Writes - p.Writes
 			if d.ReadMs >= p.ReadMs && d.WriteMs >= p.WriteMs {
 				ms += d.ReadMs - p.ReadMs + d.WriteMs - p.WriteMs
 			}
-			busy = max(busy, float64(d.BusyMs-p.BusyMs)/(seconds*1000)*100)
+			busy = max(busy, dBusy)
+			if i := slices.IndexFunc(out.Drives, func(x DriveIO) bool { return x.Name == name }); i >= 0 {
+				r, w, b := round(float64(dRead*512)/seconds, 0), round(float64(dWrite*512)/seconds, 0), round(clamp(dBusy, 0, 100), 1)
+				out.Drives[i].ReadBytesPerSecond, out.Drives[i].WriteBytesPerSecond, out.Drives[i].BusyPercent = &r, &w, &b
+			}
 		}
 		r, w, b := round(float64(read*512)/seconds, 0), round(float64(write*512)/seconds, 0), round(clamp(busy, 0, 100), 1)
 		out.ReadBytesPerSecond, out.WriteBytesPerSecond, out.BusyPercent = &r, &w, &b
