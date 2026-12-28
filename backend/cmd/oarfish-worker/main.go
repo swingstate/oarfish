@@ -41,7 +41,7 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 36
+	catalogueVersion = 37
 	workerVersion    = "worker-34"
 
 	stateDir   = "/var/lib/oarfish-broker"
@@ -78,10 +78,10 @@ const (
 
 // members are the names a request file may carry.
 var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "image", "deploy",
-	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account", "group", "journal", "lines", "ssh"}
+	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account", "group", "journal", "lines", "ssh", "network"}
 
 var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy, classContainersSizes, classContainersOwn,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys, classBackup, classJournal, classAppsList, classOS, classSSH, classSSHInstall}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys, classBackup, classJournal, classAppsList, classOS, classSSH, classSSHInstall, classNetwork, classNetworkRevert, classNetworkRadio}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
@@ -104,6 +104,8 @@ var operations = map[string]string{opBackupCreate: classBackup, opJournalRead: c
 	opStorageArrayFormat: classStorage, opStorageArrayCheck: classStorage, opStorageArrayCheckStop: classStorage,
 	opStorageToolInstall: classStorageTools,
 	opSSHState:           classSSH, opSSHEnable: classSSH, opSSHDisable: classSSH, opSSHPasswordSet: classSSH, opSSHInstall: classSSHInstall,
+	opNetworkState: classNetwork, opNetworkDNSSet: classNetwork, opNetworkConfirm: classNetwork,
+	opNetworkIPv4Set: classNetwork, opNetworkCable: classNetwork, opNetworkWifiAdd: classNetwork, opNetworkForget: classNetwork,
 	opSharesAdd: classShares, opSharesRemove: classShares, opSharesMount: classShares, opSharesUnmount: classShares,
 	opAccountUsers: classAccountKeys, opAccountLink: classAccountKeys, opAccountCreate: classAccounts,
 	opAccountKeys: classAccountKeys, opAccountKeyAdd: classAccountKeys, opAccountKeyRemove: classAccountKeys,
@@ -135,12 +137,26 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		fmt.Fprintln(stderr, "oarfish-worker: unknown class")
 		return exitUnknownClass
 	}
+	// The repeated timer of "Wi-Fi off with cable" runs without a request.
+	if class == classNetworkRadio {
+		if networkSystem.cableSync() == refusalNetworkFailed {
+			return exitNoResult
+		}
+		return exitOK
+	}
 	req, err := findRequest(filepath.Join(dir, requestsIn), filepath.Join(dir, resultsOut), class)
 	if err != nil {
 		fmt.Fprintln(stderr, "oarfish-worker: no request")
 		return exitNoRequest
 	}
 	want := operations[req.Op]
+	// Taking a change back runs in a class of its own when the timer does it.
+	if req.Op == opNetworkRevert {
+		want = classNetwork
+		if class == classNetworkRevert {
+			want = classNetworkRevert
+		}
+	}
 	if isContainersOp(req.Op) && req.Op != opContainersDeploy && !isUpdateOp(req.Op) && req.Op != opContainersSizes && req.Op != opContainersRecover && req.Op != opOwnCreate && !isOwnStream(req.Op) {
 		want = containersClass(req.Engine)
 	}
@@ -245,6 +261,14 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case opAccountUsers, opAccountLink, opAccountCreate, opAccountKeys, opAccountKeyAdd, opAccountKeyRemove:
 		refusal, facts := accountsHost.change(req.Op, *req.Account)
 		res.Refusal, res.Account = &refusal, facts
+	case opNetworkState:
+		ctx, cancel := context.WithTimeout(context.Background(), networkTimeout)
+		defer cancel()
+		state := networkSystem.state(ctx)
+		res.Refusal, res.Network = &none, &state
+	case opNetworkDNSSet, opNetworkConfirm, opNetworkRevert, opNetworkIPv4Set, opNetworkCable, opNetworkWifiAdd, opNetworkForget:
+		refusal := networkSystem.change(req.Op, *req.Network)
+		res.Refusal = &refusal
 	case opSSHState, opSSHEnable, opSSHDisable, opSSHPasswordSet:
 		refusal, state := accountsHost.ssh(req.Op, *req.SSH)
 		res.Refusal, res.SSH = &refusal, state
@@ -402,6 +426,8 @@ type request struct {
 	Account *accountRequest `json:"account,omitempty"`
 	// SSH: the operations of SSH access (ADR 0028 W7).
 	SSH *sshRequest `json:"ssh,omitempty"`
+	// Network: the operations of the network settings (ADR 0028).
+	Network *networkRequest `json:"network,omitempty"`
 }
 
 // result is the file of the worker. The members are fixed per operation:
@@ -436,6 +462,8 @@ type result struct {
 	Wifi             *[]wifiNetwork         `json:"wifi,omitempty"`
 	// SSH: the operations of the class ssh, when nothing was refused.
 	SSH *sshState `json:"ssh,omitempty"`
+	// Network: network.state, when nothing was refused.
+	Network *networkState `json:"network,omitempty"`
 }
 
 var errNoRequest = errors.New("no request")
@@ -523,6 +551,8 @@ func readRequest(path, cid string) (request, time.Time, error) {
 	named := r.Op == opHostnameSet || r.Op == opHostnameRevert
 	switch {
 	case (r.Share != nil) != strings.HasPrefix(r.Op, "shares."), r.Share != nil && !r.Share.valid():
+		return request{}, time.Time{}, errNoRequest
+	case (r.Network != nil) != isNetworkOp(r.Op), r.Network != nil && !r.Network.valid(r.Op):
 		return request{}, time.Time{}, errNoRequest
 	case (r.SSH != nil) != isSSHOp(r.Op), r.SSH != nil && !r.SSH.valid(r.Op):
 		return request{}, time.Time{}, errNoRequest

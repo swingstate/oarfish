@@ -161,6 +161,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	// services_unavailable. Close runs before the audit log's Close (defers run
 	// in reverse), so a job ended by the shutdown is still audited and flushed.
 	broker := brokerclient.New(brokerclient.SocketPath)
+	network := &server.NetworkConfig{Broker: broker, NewID: newCorrelationID}
 	svc := services.New(services.Config{Broker: broker, Audit: auditLog.Record})
 	defer svc.Close()
 
@@ -344,6 +345,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 			server.WithOwn(&server.Own{Asker: ownsvc.New(ownsvc.Config{Broker: broker, MainPID: svc.MainPID}), Broker: broker}),
 			server.WithHardwareUser(&server.HardwareUser{Broker: broker, NewID: newCorrelationID}),
 			server.WithSSHAccess(&server.SSHAccess{Broker: broker, NewID: newCorrelationID}),
+			server.WithNetworkConfig(network),
 			server.WithOS(broker, newCorrelationID),
 			server.WithWifi(broker, newCorrelationID),
 			server.WithShares(&server.Shares{Broker: broker, NewID: newCorrelationID}),
@@ -379,6 +381,8 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	// After the rollback of a pending change and the LAN listeners: the first
 	// pass brings the shield up unless the setting is on.
 	go tailnet.Run(ctx)
+	// After a restart of the hardware: "Wi-Fi off with cable" (ADR 0028 W5).
+	go network.Resume(ctx)
 	// An app update that a power cut stopped goes back now (ADR 0019 A22).
 	go recoverApps(ctx, broker.ContainerRecover, recoverWaits, newCorrelationID)
 	log.Info("oarfish listening", "addr", addr, "lan", lanOn, "version", version.Version, "commit", version.Commit)

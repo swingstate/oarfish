@@ -14,7 +14,7 @@ import (
 // The version of the catalogue is raised by hand with every change of the
 // table. The worker program has its own constant of the same number and
 // answers it in the probe, so a set whose broker and worker disagree shows.
-const catalogueVersion = 36
+const catalogueVersion = 37
 
 // The classes of workers (S1). One worker per class runs at a time.
 const (
@@ -32,7 +32,7 @@ const classBroker = "broker"
 
 // workerClasses is the closed list of classes, in the order of the ADR.
 var workerClasses = []string{classPackages, classHostRead, classNetRead, classTailscale, classFiles, classTransfer, classFilesWrite, classHostname,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classContainers, classContainersRoot, classContainersDeploy, classContainersOwn, classContainersSizes, classAccounts, classAccountKeys, classBackup, classJournal, classAppsList, classOS, classSSH, classSSHInstall}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classContainers, classContainersRoot, classContainersDeploy, classContainersOwn, classContainersSizes, classAccounts, classAccountKeys, classBackup, classJournal, classAppsList, classOS, classSSH, classSSHInstall, classNetwork, classNetworkRevert, classNetworkRadio}
 
 // The risk levels and proofs of S2, S3 and S4 as far as the catalogue uses
 // them. L reads, M changes something that can be undone, H is close to root.
@@ -180,6 +180,14 @@ var catalogue = []catalogueOp{
 	{Name: opSSHEnable, Version: 1, Class: classSSH, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opSSHDisable, Version: 1, Class: classSSH, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opSSHPasswordSet, Version: 1, Class: classSSH, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opNetworkState, Version: 1, Class: classNetwork, Risk: riskLow, Proof: proofSession},
+	{Name: opNetworkDNSSet, Version: 1, Class: classNetwork, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opNetworkConfirm, Version: 1, Class: classNetwork, Risk: riskLow, Proof: proofAdmin},
+	{Name: opNetworkRevert, Version: 1, Class: classNetwork, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opNetworkIPv4Set, Version: 1, Class: classNetwork, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opNetworkCable, Version: 1, Class: classNetwork, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opNetworkWifiAdd, Version: 1, Class: classNetwork, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opNetworkForget, Version: 1, Class: classNetwork, Risk: riskMedium, Proof: proofAdmin},
 }
 
 // catalogueNames is the list of operation names that status answers.

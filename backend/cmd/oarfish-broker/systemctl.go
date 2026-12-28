@@ -64,6 +64,10 @@ func allowedShape(args []string) bool {
 	case verbShow:
 		return len(args) == 5 && validUnitName(args[4]) && slices.Equal(args, shapeShow(args[4]))
 	case verbStart, verbStop, verbRestart:
+		// The two timers of the network settings (ADR 0028 W3, W5).
+		if args[0] == verbStop && len(args) == 5 && (args[4] == networkTimerUnit || args[4] == radioTimerUnit) {
+			return slices.Equal(args, shapeUnitJob(verbStop, args[4]))
+		}
 		return len(args) == 5 && validUnitName(args[4]) && slices.Equal(args, shapeUnitJob(args[0], args[4]))
 	case verbReboot, verbPoweroff:
 		return slices.Equal(args, shapePower(args[0]))

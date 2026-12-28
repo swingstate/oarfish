@@ -74,6 +74,16 @@ This is the setup of SSH, not the web terminal. The keys of the linked user exis
 
 **As built (SSH1, catalogue 36).** The classes are `ssh` and `ssh-install` ([ADR 0014](0014-privileged-system-service.md)). The installation is started and not waited for; `ssh.state` says how it ended. Besides `openssh-server` it may upgrade `openssh-client` and `openssh-sftp-server`, which have to match it. Switching on enables `ssh.service`; switching off stops and disables `ssh.socket` and `ssh.service`. None of this has run on a board yet: NET0 items 6 and AT-037 stay open.
 
+**As built (NET2, catalogue 37).** The classes are `network` and `network-revert` ([ADR 0014](0014-privileged-system-service.md)). One change waits at a time. The broker writes the request of the way back and sets a systemd timer for 180 seconds before the worker applies anything. With NetworkManager the trial is `nmcli device modify`, which changes only the running device, and confirming changes the profile; with networkd the trial is a drop-in under `/run`, and confirming writes one under `/etc`. A reboot therefore drops an unconfirmed change. Chosen servers that do not appear are taken back at once. A change is only reported as taken back when a way back has succeeded: after the time and a grace of 15 seconds the broker takes the result of the timer's worker, or runs the way back itself; until then the change keeps waiting. Where NetworkManager cannot set the running device anew, the saved connection is activated again. None of this has run on a board: NET0 items 2, 3 and AT-036 stay open, and NET2 is not released before them.
+
+**As built (NET3 to NET5, catalogue 37).**
+
+- **Address.** A private IPv4 address with prefix, router and at least one DNS server, on trial like DNS. Under networkd an address that a file of the system itself fixes is shown and not changed, because a drop-in cannot take it away safely. Under networkd the drop-ins of Oarfish under `/etc` are set aside for the trial, also on the way back to DHCP, because a drop-in under `/run` cannot take them away. After a restart before the confirmation the hardware is therefore on DHCP until the service has started and the broker has brought them back.
+- **Further Wi-Fi.** WPA passphrase networks, at most eight, one file each. NetworkManager loads its file at once, below the priority of the active connection. Under netplan the file is checked and not applied, so the active connection is not interrupted: the network counts from the next restart, and netplan knows no priority.
+- **Wi-Fi off with cable.** This differs from W2 and W5: the operation is `network.cable_only_set`, the Wi-Fi interface is disconnected and the radio is not switched off, because both systems keep the radio state over a restart. A timer of systemd runs the class `network-radio` every 15 seconds; it connects Wi-Fi when the cable has no link, address or route, or when the service of Oarfish does not run. The service does not watch the links itself. After a restart the service asks for the state once, and the broker sets the timer again.
+
+None of this has run on a board; AT-036 stays open.
+
 ## Steps
 
 NET0 to NET5 in [`ROADMAP.md`](../ROADMAP.md#network-settings-in-v010-beta1-d-c171). SSH1 and NET2 to NET5 need a new component set. SSH1 needs no rollback frame.
