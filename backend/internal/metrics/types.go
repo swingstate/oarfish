@@ -241,7 +241,7 @@ type DefaultRoute struct {
 // ViaLocalResolver is true when every server of /etc/resolv.conf is a
 // loopback address (a resolver stub on the device) and the servers come from
 // /run/systemd/resolve/resolv.conf instead: the servers that stub forwards to,
-// used through it (task N1, docs/UBUNTU_PROBE.md U3).
+// used through it (task N1, probe UBU0 U3).
 type DNS struct {
 	Status           string      `json:"status"`
 	Servers          []DNSServer `json:"servers"`

@@ -143,7 +143,7 @@ Read it in full at the start of every session. Every rule is a full sentence; wh
 8. After pushing a release tag the agent watches the release workflow, appends the required notes with `gh release edit`, and verifies the published release anonymously (see [`RELEASING.md`](RELEASING.md)).
 9. The agent never deletes or reuses a published tag or release.
 10. If a release job fails, the agent stops and reports. It does not retry with changes, and it never changes workflow files as part of a release step.
-11. Repository settings, rulesets, secrets and visibility are changed by the owner only (see [`PUBLICATION_CHECKLIST.md`](PUBLICATION_CHECKLIST.md)).
+11. Repository settings, rulesets, secrets and visibility are changed by the owner only.
 12. The agent never touches the release signing key.
 
 ## 11. Text rules for commits, pull requests and tracked files

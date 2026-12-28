@@ -63,7 +63,7 @@ var restartOnly = unitList{
 	),
 	families: []string{"wpa_supplicant@", "wpa_supplicant-nl80211@", "wpa_supplicant-wired@", "ppp@"},
 	// The Wi-Fi link of netplan on Ubuntu (netplan-wpa-<interface>.service,
-	// ADR 0011 A9, docs/UBUNTU_PROBE.md U4): a name prefix, not a template.
+	// ADR 0011 A9, probe UBU0 U4): a name prefix, not a template.
 	prefixes: []string{"netplan-wpa-"},
 }
 

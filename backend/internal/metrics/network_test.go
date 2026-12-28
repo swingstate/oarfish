@@ -131,7 +131,7 @@ func TestNetworkSignalIsFastTier(t *testing.T) {
 	}
 }
 
-// The Ubuntu shape (docs/UBUNTU_PROBE.md U3): the stub in /etc/resolv.conf,
+// The Ubuntu shape (probe UBU0 U3): the stub in /etc/resolv.conf,
 // two servers behind it in /run/systemd/resolve/resolv.conf.
 func TestDNSBehindTheLocalResolver(t *testing.T) {
 	r := NewCollector(fixture(t, "ubuntu-stub"), fakeStatfs(nil)).Collect(t0).Routing

@@ -1,6 +1,6 @@
 # Qualification of Ubuntu 26.04
 
-Ubuntu Server 26.04 LTS ARM64 is qualified from `v0.1.0-alpha.35` (D-C168). Qualified means that the functions below ran on a real device and that the page no longer says "Operating system not qualified yet". It does **not** mean Verified: the support status stays Compatible, and the rules of [`VERIFIED.md`](VERIFIED.md) are unchanged. Other Ubuntu releases stay "not yet qualified"; the results for 24.04 are in [`UBUNTU_PROBE.md`](UBUNTU_PROBE.md).
+Ubuntu Server 26.04 LTS ARM64 is qualified from `v0.1.0-alpha.35` (D-C168). Qualified means that the functions below ran on a real device and that the page no longer says "Operating system not qualified yet". It does **not** mean Verified: the support status stays Compatible, and the rules of [`VERIFIED.md`](VERIFIED.md) are unchanged. Other Ubuntu releases stay "not yet qualified"; the results for 24.04 are in [`UBUNTU_PROBE.md`](https://github.com/swingstate/oarfish/blob/a4a2ef01d448ccee7e041fcaeed16fe61dfeab9b/docs/UBUNTU_PROBE.md).
 
 ## Device
 
