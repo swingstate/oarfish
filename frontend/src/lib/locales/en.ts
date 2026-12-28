@@ -1196,7 +1196,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   'updChannel.dev': 'Dev',
   updChannelChoice: 'Update channel',
   'updChannelName.stable': 'Stable',
-  'updChannelName.preview': 'Preview (beta)',
+  'updChannelName.preview': 'Preview',
   'updChannelName.dev': 'Dev (untested)',
   updDownloadSize: 'Size',
   updSignature: 'Signature',

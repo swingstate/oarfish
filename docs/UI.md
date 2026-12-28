@@ -2010,7 +2010,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `updChannel.dev` | Dev | Dev |
 | `updChannelChoice` | Update-Kanal | Update channel |
 | `updChannelName.stable` | Stabil | Stable |
-| `updChannelName.preview` | Vorschau (Beta) | Preview (beta) |
+| `updChannelName.preview` | Vorschau | Preview |
 | `updChannelName.dev` | Dev (ungetestet) | Dev (untested) |
 | `updDownloadSize` | Größe | Size |
 | `updSignature` | Signatur | Signature |

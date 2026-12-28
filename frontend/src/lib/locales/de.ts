@@ -1208,7 +1208,7 @@ export const deUi = {
   'updChannel.dev': 'Dev',
   updChannelChoice: 'Update-Kanal',
   'updChannelName.stable': 'Stabil',
-  'updChannelName.preview': 'Vorschau (Beta)',
+  'updChannelName.preview': 'Vorschau',
   'updChannelName.dev': 'Dev (ungetestet)',
   updDownloadSize: 'Größe',
   updSignature: 'Signatur',
