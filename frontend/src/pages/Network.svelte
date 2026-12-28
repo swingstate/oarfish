@@ -201,8 +201,11 @@
 
 {#if settings}
   <NetworkAccess />
-  <div class="config"><NetworkConfig /></div>
-  <SshSettings />
+  <!-- On a wide window address, Wi-Fi and SSH stand in one row. -->
+  <div class="lower">
+    <div class="config"><NetworkConfig /></div>
+    <SshSettings />
+  </div>
 {:else}
 <div data-testid="network-page">
   {#if s === null}
@@ -508,6 +511,32 @@
 
     .tabs button {
       min-height: var(--target-touch);
+    }
+  }
+
+  @media (min-width: 75rem) {
+    /* Three columns; the cards of the row begin and end on one line. */
+    .lower {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+      gap: var(--grid-gap);
+    }
+
+    .lower .config {
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* The address card gets more of the two thirds, so that a row stays one line. */
+    .lower .config > :global(.grid) {
+      flex: 1;
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    }
+
+    .lower > :global(.ssh-grid) {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      margin-top: var(--grid-gap);
     }
   }
 </style>

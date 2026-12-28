@@ -1162,7 +1162,7 @@ export const deUi = {
   ipPending: 'Die neue Adresse von {name} gilt auf Probe. Noch {time} Minuten.',
   wfUnavailable: 'WLAN lässt sich hier gerade nicht verwalten.',
   wfNone: 'Diese Hardware hat kein WLAN.',
-  wfCable: 'WLAN aus, wenn ein Kabel steckt',
+  wfCable: 'WLAN deaktivieren bei aktivem LAN',
   wfNeedsCable: 'Zum Einschalten muss ein Kabel mit Netzwerk stecken.',
   wfFurther: 'Weitere Netze',
   wfEmpty: 'Noch keine hinterlegt.',

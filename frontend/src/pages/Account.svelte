@@ -205,7 +205,7 @@
       </Card>
 
       {#if userLink()?.reason === ''}
-        <HardwareUserCard wide>
+        <HardwareUserCard>
           {@render startRow()}
           {#if linked}
             <div class="acc-row">
@@ -219,7 +219,7 @@
         <Card id="files" title={t.accFiles} icon="folder" wide>{@render startRow()}</Card>
       {/if}
 
-      <Card id="activity" title={t.accActivity} icon="clock" wide>
+      <Card id="activity" title={t.accActivity} icon="clock" wide={userLink()?.reason !== ''}>
         <ul class="list" data-testid="account-activity">
           {#each allActivity ? account.activity : account.activity.slice(0, activityShown) as a, i (i)}
             <li class="acc-row"><span class="acc-key">{formatDateTime(a.time)}</span><span class="acc-value">{activityText(a)}</span></li>

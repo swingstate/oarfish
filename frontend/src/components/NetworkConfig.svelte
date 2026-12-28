@@ -298,10 +298,11 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-3);
+    gap: var(--space-2) var(--space-3);
   }
 
   .row {
+    column-gap: var(--space-2);
     padding: var(--space-1) 0;
     font-size: var(--text-sm);
   }
@@ -317,7 +318,7 @@
   }
 
   .label {
-    min-width: 6rem;
+    min-width: 4.5rem;
   }
 
   .wide,

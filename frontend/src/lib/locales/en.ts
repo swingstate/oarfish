@@ -1150,7 +1150,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   ipPending: 'The new address of {name} is on trial. {time} minutes left.',
   wfUnavailable: 'Wi-Fi cannot be managed here right now.',
   wfNone: 'This hardware has no Wi-Fi.',
-  wfCable: 'Wi-Fi off while a cable is connected',
+  wfCable: 'Disable Wi-Fi while LAN is active',
   wfNeedsCable: 'To switch this on, a cable with a network must be connected.',
   wfFurther: 'Further networks',
   wfEmpty: 'None saved yet.',

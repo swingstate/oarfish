@@ -440,4 +440,10 @@
       display: none;
     }
   }
+  /* Laptop window (base.css). */
+  @media (min-width: 60rem) and (max-height: 56rem) {
+    main {
+      padding-block: var(--space-2) max(var(--space-2), env(safe-area-inset-bottom));
+    }
+  }
 </style>

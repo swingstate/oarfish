@@ -154,4 +154,19 @@
       display: none;
     }
   }
+
+  /* Laptop window (base.css). */
+  @media (min-width: 60rem) and (max-height: 56rem) {
+    .card {
+      padding: 0.625rem 1rem;
+    }
+
+    .head {
+      margin-bottom: var(--space-1);
+    }
+
+    .body {
+      gap: var(--space-1);
+    }
+  }
 </style>

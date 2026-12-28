@@ -555,7 +555,9 @@
             <p class="calm" data-testid="upd-up-to-date"><Icon name="success" />{t.updUpToDate}</p>
           {/if}
 
-          {#if st.available}
+          <!-- While the second confirmation is open, the card holds only what belongs to it, so it needs
+               little scrolling; the facts were part of the first confirmation. -->
+          {#if st.available && !awaiting}
             {@const a = st.available}
             <div class="offer" data-testid="upd-available">
               {#if !a.verified}
@@ -577,12 +579,14 @@
               {/if}
             {/key}
           {/if}
+          {#if !awaiting}
           <label class="channel">
             <span>{t.updChannelChoice}</span>
             <select value={st.channel} onchange={(e) => void chooseChannel(e.currentTarget)} disabled={checkRunning || !!job?.running || watching || restart !== 'none'} data-testid="upd-channel-choice">
               {#each channels as c (c)}<option value={c}>{t[`updChannelName.${c}`]}</option>{/each}
             </select>
           </label>
+          {/if}
           <div class="actions">
             <p class="hint" id="upd-check-note">
               {t.updCheckedAt}: <span class="num" data-testid="upd-checked-at">{formatDateTime(st.check.checked_at) ?? t.updNever}</span>
@@ -701,6 +705,7 @@
         {/if}
 
 
+          {#if !awaiting}
           <UpdateApps />
 
           <section class="part" aria-labelledby="upd-plugins-heading" data-testid="upd-plugins">
@@ -715,6 +720,7 @@
           </section>
 
           {#if footer}<div class="part foot">{@render footer()}</div>{/if}
+          {/if}
         </Card>
 
         <OsCard {os} />
@@ -903,6 +909,14 @@
     .box,
     .confirm {
       border-color: CanvasText;
+    }
+  }
+
+  /* Laptop window (base.css). */
+  @media (min-width: 60rem) and (max-height: 56rem) {
+    .names {
+      grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+      gap: 0 var(--space-6);
     }
   }
 </style>

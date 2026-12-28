@@ -447,3 +447,12 @@ a.open-button:hover {
     border-top: 1px solid var(--color-border);
   }
 }
+
+/* A laptop window (MacBook): wide but not tall. Less air between and inside the
+   cards, so a page needs as little scrolling as possible. The components with
+   their own block for this use the same query. */
+@media (min-width: 60rem) and (max-height: 56rem) {
+  :root {
+    --grid-gap: 0.625rem;
+  }
+}

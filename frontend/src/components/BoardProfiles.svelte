@@ -61,4 +61,12 @@
   p:empty {
     display: none;
   }
+
+  /* Laptop window (base.css): both buttons in one line under the drawing. */
+  @media (min-width: 60rem) and (max-height: 56rem) {
+    .buttons button {
+      padding-inline: var(--space-2);
+      font-size: var(--text-xs);
+    }
+  }
 </style>

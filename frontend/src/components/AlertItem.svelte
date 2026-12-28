@@ -187,4 +187,16 @@
       display: none;
     }
   }
+
+  /* Laptop window (base.css). */
+  @media (min-width: 60rem) and (max-height: 56rem) {
+    .alert {
+      padding-block: var(--space-1);
+    }
+
+    .main,
+    h4 {
+      font-size: var(--text-sm);
+    }
+  }
 </style>
