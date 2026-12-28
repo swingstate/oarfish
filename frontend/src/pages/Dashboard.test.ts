@@ -177,7 +177,7 @@ describe('Dashboard', () => {
     const fetchFn = stubMetrics(piMetrics);
     await fireEvent.click(screen.getByRole('button', { name: t.dashboardRetry }));
     expect(await screen.findByTestId('dashboard')).toBeTruthy();
-    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(fetchFn.mock.calls.filter(([url]) => url === '/api/v1/metrics')).toHaveLength(1);
   });
 
   it('shows what the stream delivers even if the one-shot request failed, with unknown device fields', async () => {
@@ -194,10 +194,10 @@ describe('Dashboard', () => {
 
   it('never lets an older reading replace a newer one', async () => {
     let resolve!: (r: Response) => void;
-    // Only the metrics request waits; the mesh VPN route answers at once with nothing.
+    // Only the metrics request waits; every other route answers at once with nothing.
     vi.stubGlobal(
       'fetch',
-      vi.fn((url: string) => (url.startsWith('/api/v1/plugins') ? Promise.resolve(new Response('{}', { status: 404 })) : new Promise<Response>((r) => (resolve = r)))),
+      vi.fn((url: string) => (url !== '/api/v1/metrics' ? Promise.resolve(new Response('{}', { status: 404 })) : new Promise<Response>((r) => (resolve = r)))),
     );
     render(Dashboard);
     await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
@@ -411,9 +411,9 @@ describe('Dashboard on devices with less information', () => {
 describe('Dashboard layout (VR1a)', () => {
   const titles = () => Array.from(document.querySelectorAll('section.card h2')).map((h) => h.textContent?.trim());
 
-  it('shows alerts, then the four tiles (CPU with its temperature, memory, storage, network), then the hardware card', async () => {
+  it('shows alerts, then the four tiles (CPU with its temperature, memory, storage, network), then the hardware card and the last row', async () => {
     await renderLive();
-    expect(titles()).toEqual([t.alertsHeading, t.cpuHeading, t.memHeading, t.storageHeading, t.netHeading, t.deviceTitle]);
+    expect(titles()).toEqual([t.alertsHeading, t.cpuHeading, t.memHeading, t.storageHeading, t.netHeading, t.deviceTitle, t.moreCheckTitle]);
     expect(document.querySelectorAll('.tiles > section')).toHaveLength(4);
     // The temperature is a row of the CPU tile, with no bar of its own (NEVER, D6); no tile for it.
     const cpu = document.querySelector('section[aria-labelledby="cpu-heading"]') as HTMLElement;
