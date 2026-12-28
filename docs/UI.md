@@ -626,7 +626,7 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 - **Address.** Automatic, or a private IPv4 address with prefix, router and DNS servers. The dialog names the address of the page afterwards. An address fixed by the system itself is shown and not offered for change.
 - **DNS.** The servers of the network, or up to three own addresses.
 - **Trial.** A change of address, DNS or "Wi-Fi off with cable" holds for 3 minutes. A line above the cards counts down with "Behalten" and "Zurücknehmen"; no other change is offered meanwhile. The hardware takes the change back by itself.
-- **Test.** `POST /api/v1/network/test`: does each DNS server answer a query, does the hardware resolve a name, does a connection to the internet open (all for `github.com`, where updates come from). It runs by itself once while a change waits, with "Erneut testen", and with "Verbindung testen" otherwise. It only informs; keeping and taking back stay with the person.
+- **Test.** `POST /api/v1/network/test`: does each DNS server answer a query, does the hardware resolve a name, does a connection to the internet open (all for `github.com`, where updates come from). The result is a dialog, so that the page does not grow: it opens by itself once while a change waits, and from "Verbindung testen" in the card head otherwise. It only informs; keeping and taking back stay with the person.
 - **Wi-Fi.** Adding asks for name and password; the active connection stays. Under networkd the new network counts from the next restart. Only networks added here are listed and removed.
 
 **Status.** Tested in jsdom (`components/NetworkConfig.test.ts`); not checked on a device.
@@ -1955,6 +1955,9 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `accAct.network_cable_only_off` | WLAN bei Kabel aus ausgeschaltet | Wi-Fi off with cable switched off |
 | `accAct.network_wifi_added` | WLAN hinzugefügt | Wi-Fi network added |
 | `accAct.network_wifi_removed` | WLAN entfernt | Wi-Fi network removed |
+| `ntTitle` | Verbindungstest | Connection test |
+| `ntShow` | Test ansehen | Show test |
+| `ntClose` | Schließen | Close |
 | `ntRun` | Verbindung testen | Test the connection |
 | `ntAgain` | Erneut testen | Test again |
 | `ntRunning` | Die Verbindung wird getestet … | Testing the connection … |

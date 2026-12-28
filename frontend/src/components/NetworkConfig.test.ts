@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { adoptAdmin, clearAdmin } from '../lib/adminState.svelte';
 import { fmt, t } from '../lib/i18n';
@@ -91,7 +91,8 @@ describe('NetworkConfig', () => {
     render(NetworkConfig);
     await waitFor(() => expect(screen.getByTestId('net-pending').textContent).toContain('2:30'));
     expect(screen.getByTestId('net-pending').textContent).toContain('192.168.0.50');
-    await click(t.dnsKeep);
+    // The test window is in front.
+    await fireEvent.click(within(await screen.findByTestId('net-test-dialog')).getByRole('button', { name: t.dnsKeep }));
     await waitFor(() => expect(sent.at(-1)).toEqual({ action: 'confirm' }));
   });
 
