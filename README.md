@@ -14,8 +14,6 @@ Oarfish is web-based management for self-hosting on ARM single-board computers. 
 
 ## Screenshots
 
-Click a picture to see it full size.
-
 <table>
 <tr>
 <td width="33%" align="center"><a href="docs/images/apps.png"><img src="docs/images/apps.png" width="400" alt="Apps page with three running apps"></a><br><sub><b>Apps</b>: add, open, stop and remove</sub></td>
