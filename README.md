@@ -2,52 +2,16 @@
 
 <img src="docs/images/hero.svg" width="100%" alt="Oarfish. GUI first management for ARM based SBCs">
 
-[Screenshots](#screenshots) · [What you get](#what-you-get) · [Apps](#containerized-apps) · [Board profiles](#board-profiles) · [Install](#install) · [How it works](#how-it-works)
+[Apps](#apps) · [Phone](#on-your-phone) · [Features](#everything-in-the-browser) · [Install](#install) · [Hardware](#hardware) · [How it works](#how-it-works)
 
 </div>
 
-Oarfish is web-based management for self-hosting on ARM single-board computers. Once installed, all hosting & OS management tasks are done in the browser: add apps as containers, set up drives, manage your files, keep an eye on the hardware and keep the system and your apps up to date. Day to day, there's no need to open a terminal or an SSH connection.
+<p align="center"><b>Self-host your apps on an ARM board, from a modern web interface that is easy to use.</b><br>
+Set it up once, then do everything in the browser. No terminal, no SSH.</p>
 
-<p align="center">
-  <a href="docs/images/dashboard.png"><img src="docs/images/dashboard.png" width="100%" alt="Oarfish dashboard on a Raspberry Pi 5 with CPU, memory, storage, network, apps and hardware"></a>
-</p>
+<p align="center"><a href="docs/images/dashboard.png"><img src="docs/images/dashboard.png" width="100%" alt="Dashboard on a Raspberry Pi 5 with running apps"></a></p>
 
-## Screenshots
-
-<table>
-<tr>
-<td width="33%" align="center"><a href="docs/images/apps.png"><img src="docs/images/apps.png" width="400" alt="Apps page with three running apps"></a><br><sub><b>Apps</b>: add, open, stop and remove</sub></td>
-<td width="33%" align="center"><a href="docs/images/hardware.png"><img src="docs/images/hardware.png" width="400" alt="Hardware page with a drawing of a Raspberry Pi 5, load and processes"></a><br><sub><b>Hardware</b>: your board with all the details</sub></td>
-<td width="33%" align="center"><a href="docs/images/storage.png"><img src="docs/images/storage.png" width="400" alt="Storage page with a RAID 1, a USB stick and the SD card"></a><br><sub><b>Storage</b>: drives and optional RAID arrays</sub></td>
-</tr>
-</table>
-
-## What you get
-
-Oarfish comes in two parts: the **Core**, which is always there, and **plugins** you switch on when you need the functionality.
-
-### Core
-
-- **Live overview.** CPU, memory, temperature, fan, storage and network.
-- **Drives and RAID.** Mount and format drives, or mirror two of them as a RAID 1.
-- **Updates in one place.** Oarfish updates itself. It checks the signature first and goes back if the new version doesn't start properly. Normal and security updates of the operating system are on the same page.
-- **Network.** See your connections and give your hardware a name. Use HTTPS in your home network, with your own certificate if you want the browser to stop warning.
-- **Activity.** Services, processes, the system log and recent changes, plus reboot and shut down.
-- **Two-factor sign-in.** Add a one-time code from an authenticator app if you like.
-- **Your way.** English or German, light or dark.
-
-### Plugins
-
-You find them under **Extensions**. They come with Oarfish and are signed like the rest of it.
-
-| Plugin | What it does for you |
-|---|---|
-| **Apps** | Runs ready-made apps and your own containers. More under [Containerized apps](#containerized-apps). |
-| **Files** | A file manager with two panes: upload, copy, move, trash, text editor, archives, and network shares (SMB and NFS). |
-| **Backup** | Saves your account, settings and shares into one encrypted file: as a download, on a drive or in a network folder. App data and your own files are not included. |
-| **Remote access** | Adds Tailscale, so you can reach your hardware from anywhere without opening a port on your router. |
-
-### Containerized apps
+## Apps
 
 Your apps run in separate **Podman** containers, without root. Oarfish sets everything up and shows you the changes before it makes them.
 
@@ -60,72 +24,82 @@ These are the first verified apps, and more will be added from time to time. Vau
 | Your network | AdGuard Home · Pi-hole · Uptime Kuma |
 | Sketching | Excalidraw |
 
-- **One click to add.** Pick an app and open it from the same page.
-- **Updates you control.** Each app is updated on its own, with a way back to the previous version.
-- **Bring your own.** Run any image, also from a private registry.
-- **Already using Docker?** Oarfish can show, start, stop and restart your containers if you allow it. It changes nothing else. Full Docker support is coming.
+- **One click** to add an app and open it.
+- **Updates you control**, app by app, with a way back.
+- **Your own images**, also from a private registry.
+- **Docker already there?** Oarfish can show, start, stop and restart those containers if you allow it. Full Docker support is coming.
 
 > [!NOTE]
-> Apps need Raspberry Pi OS (Debian 13) or Ubuntu Server 26.04. The bigger ones are happier on a Raspberry Pi 5 than on a Pi Zero 2 W.
-
-### Board profiles
-
-A board profile is a short, signed description of one board. It tells Oarfish what it is running on, so the interface fits your hardware instead of guessing.
-
-With a profile you get:
-
-- **The right picture.** The board's name and installed memory on the Hardware page, with a drawing of the built-in boards.
-- **The right sensors.** Temperature, and on the Raspberry Pi 5 also fan speed and undervoltage.
-- **A clear status.** How well the board is supported, and what its limits are.
-
-Profiles for the **Raspberry Pi 5** and the **Raspberry Pi Zero 2 W** are built in. New or improved ones can arrive without a new Oarfish release: fetch them online from the Hardware page, or upload the files. Only signed profiles are accepted.
-
-No profile for your board? Oarfish still runs, in a generic mode with the basics.
+> Apps need Raspberry Pi OS (Debian 13) or Ubuntu Server 26.04. Switch them on under **Extensions**.
 
 ## On your phone
 
-An installable dashboard for the phone is in the works.
+The same interface, made for small screens. Add it to your home screen and it opens like an app.
 
-<!-- Phone dashboard screenshot: add docs/images/pwa-dashboard.png here once the app exists. -->
+<table>
+  <tr>
+    <td width="25%" align="center"><a href="docs/images/phone-dashboard.png"><img src="docs/images/phone-dashboard.png" width="200" alt="Phone view: Dashboard"></a><br><sub><b>Dashboard</b></sub></td>
+    <td width="25%" align="center"><a href="docs/images/phone-apps.png"><img src="docs/images/phone-apps.png" width="200" alt="Phone view: Apps"></a><br><sub><b>Apps</b></sub></td>
+    <td width="25%" align="center"><a href="docs/images/phone-hardware.png"><img src="docs/images/phone-hardware.png" width="200" alt="Phone view: Hardware"></a><br><sub><b>Hardware</b></sub></td>
+    <td width="25%" align="center"><a href="docs/images/phone-storage.png"><img src="docs/images/phone-storage.png" width="200" alt="Phone view: Storage"></a><br><sub><b>Storage</b></sub></td>
+  </tr>
+</table>
 
-## Hardware
+## Everything in the browser
 
-Oarfish is developed on the **Raspberry Pi 5** and the **Raspberry Pi Zero 2 W**, with Raspberry Pi OS and Ubuntu Server. Support for Radxa boards with Rockchip chips is coming.
+<table>
+  <tr>
+    <td width="33%" align="center"><a href="docs/images/apps.png"><img src="docs/images/apps.png" width="400" alt="Desktop view: Apps"></a><br><sub><b>Apps</b></sub></td>
+    <td width="33%" align="center"><a href="docs/images/hardware.png"><img src="docs/images/hardware.png" width="400" alt="Desktop view: Hardware"></a><br><sub><b>Hardware</b></sub></td>
+    <td width="33%" align="center"><a href="docs/images/storage.png"><img src="docs/images/storage.png" width="400" alt="Desktop view: Storage"></a><br><sub><b>Storage</b></sub></td>
+  </tr>
+</table>
 
-It is a single program. You don't need Node.js, Python, a database or Git on the hardware.
+| Area | What you can do |
+|---|---|
+| **Overview** | See CPU, memory, temperature, fan, storage and network live |
+| **Storage** | Mount and format drives, or mirror two as a RAID 1 |
+| **Files** | Manage files in two panes and set up network shares (SMB, NFS) |
+| **Backup** | Save account, settings and shares into one encrypted file. App data and your own files are not included |
+| **Updates** | Update Oarfish (signed, with rollback), the operating system, kernel and firmware |
+| **Network** | Use HTTPS at home, manage SSH access, reach it from anywhere with Tailscale |
+| **Activity** | Check services, processes and logs, reboot and shut down |
+| **Security** | Sign in with a second factor |
+
+Files, Backup and Tailscale are plugins, like Apps. The interface speaks English and German, light or dark.
 
 ## Install
 
-You need a 64-bit ARM Linux with systemd and OpenSSL 3, and root access. This fetches the installer of the newest release and runs it:
+You need a 64-bit ARM Linux with systemd and OpenSSL 3, and root access.
 
 ```bash
-TAG=$(curl -fsSL https://api.github.com/repos/swingstate/oarfish/releases | awk -F'"' '/"tag_name"/ && !t {t=$4} END {print t}')
+TAG=$(curl -fsSL https://api.github.com/repos/swingstate/oarfish/releases | awk -F'"' '/"tag_name"/ && $4 ~ /^v/ && !t {t=$4} END {print t}')
 curl -fsSLO "https://github.com/swingstate/oarfish/releases/download/$TAG/install.sh"
 sudo sh install.sh
 ```
 
 The installer checks the release signatures before it changes anything. Then:
 
-1. **Open** the address it shows you in your browser.
+1. **Open** the address it shows you.
 2. **Create your account** with the one-time link.
 3. **Add your first app:** switch on Apps under **Extensions** and pick one.
 
 More in [`docs/INSTALL.md`](docs/INSTALL.md), including how to uninstall.
 
-## Good to know
+## Hardware
+
+Developed on the **Raspberry Pi 5** and the **Raspberry Pi Zero 2 W**, with Raspberry Pi OS and Ubuntu Server. Radxa boards with Rockchip chips are coming. The bigger apps are happier on a Pi 5.
+
+Each supported board has a signed **board profile**, so the interface shows the right board, the right sensors and how well it is supported. New profiles come with Oarfish updates. Boards without one still run, with the basics.
 
 > [!WARNING]
-> Oarfish hasn't reached 1.0 yet. Things change quickly and can break, so keep a copy of anything you can't afford to lose.
+> Oarfish hasn't reached 1.0 yet. Things can change and break, so keep a copy of anything you can't afford to lose.
 
-Oarfish is **not**:
-
-- an operating system. It runs on the Linux you already have.
-- a web terminal. Nobody gets a shell through it, plugins included.
-- a cloud service. There is no online account, and the installer sends no telemetry.
-- made for teams. For now there is one admin account.
-- built for 32-bit ARM or x86.
+Oarfish is **not** an operating system, a web terminal or a cloud service. It runs on the Linux you already have, needs no online account and sends no telemetry. For now there is one admin account, and there is no 32-bit ARM or x86 build.
 
 ## How it works
+
+It is a single program: no Node.js, Python, database or Git on the hardware.
 
 ![Architecture: a browser talks to the unprivileged oarfish service on the hardware; the service uses plugins, a root update helper and a root privilege broker, and pulls signed releases from GitHub](docs/images/architecture.svg)
 
