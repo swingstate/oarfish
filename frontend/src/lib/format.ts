@@ -78,3 +78,16 @@ export function formatUptime(seconds: number | null): string | null {
 export function formatSpeed(mbps: number | null): string | null {
   return mbps === null ? null : `${whole.format(mbps)} Mbit/s`;
 }
+
+/**
+ * The memory a device has, as it is sold ("4 GB"). The system reports a little less than
+ * that (the firmware keeps a part), so the next usual size is taken when the value is close
+ * to it; otherwise the value itself is shown.
+ */
+export function formatInstalledMemory(totalBytes: number | null): string | null {
+  if (totalBytes === null || totalBytes <= 0) return null;
+  const mib = totalBytes / 1048576;
+  const size = 2 ** Math.ceil(Math.log2(mib));
+  if (mib < size * 0.78) return formatBytes(totalBytes);
+  return size < 1024 ? `${size} MB` : `${size / 1024} GB`;
+}
