@@ -622,7 +622,7 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 
 #### Network settings (ADR 0028 W3, W5)
 
-`components/NetworkConfig.svelte`, below the cards of the network settings and above SSH. Two cards side by side: "Adresse und DNS" (one block per physical interface) and "WLAN" ("WLAN aus, wenn ein Kabel steckt" and the further networks). `GET /api/v1/network/config` reads them without the administration mode.
+`components/NetworkConfig.svelte`, below the cards of the network settings and above SSH. Two cards side by side: "Adresse und DNS" (one block per physical interface) and "WLAN" ("WLAN deaktivieren bei aktivem LAN" and the further networks). `GET /api/v1/network/config` reads them without the administration mode.
 
 - **Address.** Automatic, or a private IPv4 address with prefix, router and DNS servers. The dialog names the address of the page afterwards. An address fixed by the system itself is shown and not offered for change.
 - **DNS.** The servers of the network, or up to three own addresses.
@@ -1920,7 +1920,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `ipPending` | Die neue Adresse von {name} gilt auf Probe. Noch {time} Minuten. | The new address of {name} is on trial. {time} minutes left. |
 | `wfUnavailable` | WLAN lässt sich hier gerade nicht verwalten. | Wi-Fi cannot be managed here right now. |
 | `wfNone` | Diese Hardware hat kein WLAN. | This hardware has no Wi-Fi. |
-| `wfCable` | WLAN aus, wenn ein Kabel steckt | Wi-Fi off while a cable is connected |
+| `wfCable` | WLAN deaktivieren bei aktivem LAN | Disable Wi-Fi while LAN is active |
 | `wfNeedsCable` | Zum Einschalten muss ein Kabel mit Netzwerk stecken. | To switch this on, a cable with a network must be connected. |
 | `wfFurther` | Weitere Netze | Further networks |
 | `wfEmpty` | Noch keine hinterlegt. | None saved yet. |
