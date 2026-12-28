@@ -47,6 +47,7 @@ export function installSettingsMock(name: string): boolean {
       ];
       return json({ schema_version: 1, reason: '', network: { backend: 'networkd', links, wifi: [{ id: '0a0b0c0d', name: 'Example' }], has_wifi: true, cable_ready: true, cable_only: false } });
     }
+    if (path === '/api/v1/network/test') return json({ schema_version: 1, name: 'github.com', servers: [{ address: '192.0.2.1', ok: true, ms: 12 }], resolve: { ok: true, ms: 20 }, internet: { ok: true, ms: 35 } });
     if (path === '/api/v1/account/user') return json({ schema_version: 1, reason: '', name: 'anna', made: false });
     if (path === '/api/v1/account/keys') {
       const key = { kind: 'ssh-ed25519', fingerprint: 'SHA256:' + 'A'.repeat(43), comment: 'laptop', added: true };

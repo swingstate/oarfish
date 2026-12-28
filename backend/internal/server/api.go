@@ -348,6 +348,9 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 			http.MethodGet:  {access: needsSession, handle: nc.get},
 			http.MethodPost: {access: needsSession, activity: true, handle: nc.act},
 		}},
+		"/api/v1/network/test": {target: audit.TargetDevice, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: nc.test},
+		}},
 		"/api/v1/backup": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: bk.create},
 		}},
