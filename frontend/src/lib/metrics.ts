@@ -111,12 +111,22 @@ export interface Routing {
 }
 
 /** The traffic of the whole drives; rates, load and latency are null on the first sample. */
+/** One whole drive, by its kernel name. */
+export interface DriveIO {
+  name: string;
+  read_bytes_per_second: number | null;
+  write_bytes_per_second: number | null;
+  busy_percent: number | null;
+}
+
 export interface DiskIO {
   read_bytes_per_second: number | null;
   write_bytes_per_second: number | null;
   busy_percent: number | null;
   requests: number;
   latency_ms: number | null;
+  /** Each drive on its own; missing in the answer of an older service. */
+  drives?: DriveIO[];
 }
 
 /** One reading of the device (schema_version 1). Unknown values are null. */
@@ -315,7 +325,18 @@ function isDiskIO(v: unknown): v is DiskIO {
     isNumOrNull(v.write_bytes_per_second) &&
     isNumOrNull(v.busy_percent) &&
     isNumOrNull(v.latency_ms) &&
-    typeof v.requests === 'number'
+    typeof v.requests === 'number' &&
+    (v.drives === undefined || (Array.isArray(v.drives) && v.drives.every(isDriveIO)))
+  );
+}
+
+function isDriveIO(v: unknown): v is DriveIO {
+  return (
+    isObject(v) &&
+    isStr(v.name) &&
+    isNumOrNull(v.read_bytes_per_second) &&
+    isNumOrNull(v.write_bytes_per_second) &&
+    isNumOrNull(v.busy_percent)
   );
 }
 

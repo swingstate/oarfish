@@ -1,7 +1,7 @@
 // Synthetic metrics for tests, shaped like GET /api/v1/metrics and the
 // event stream. Not captures of a device. Host name and addresses come from
 // the synthetic set: "oarfish-test" and the documentation ranges.
-import type { Alert, History, MetricsResponse, NetworkInterface, OtherMount, Routing, Snapshot, Storage } from './metrics';
+import type { Alert, DiskIO, History, MetricsResponse, NetworkInterface, OtherMount, Routing, Snapshot, Storage } from './metrics';
 
 // Task N0: the routing part. The stub address 127.0.0.53 and the link-local
 // next hop have no documentation range; they are the well-known stub address
@@ -67,7 +67,7 @@ export const piSnapshot: Snapshot = {
     cached_bytes: 63 * 1048576,
   },
   temperatures: [{ id: 'thermal_zone0', name: 'cpu-thermal', source: 'thermal_zone', cpu: true, celsius: 43.3 }],
-  disk_io: { read_bytes_per_second: 524288, write_bytes_per_second: 104858, busy_percent: 4, requests: 1350000, latency_ms: 2.6 },
+  disk_io: { read_bytes_per_second: 524288, write_bytes_per_second: 104858, busy_percent: 4, requests: 1350000, latency_ms: 2.6, drives: [{ name: 'mmcblk0', read_bytes_per_second: 524288, write_bytes_per_second: 104858, busy_percent: 4 }] },
   storage: [
     {
       mount_point: '/',
@@ -259,3 +259,17 @@ export function nearlyFullStorage(): Storage[] {
     { ...boot!, used_bytes: 470000000, available_bytes: 66870912, used_percent: 87.5 },
   ];
 }
+
+/** The card and two NVMe drives, of which one works more than the other. */
+export const threeDrives: DiskIO = {
+  read_bytes_per_second: 13107200,
+  write_bytes_per_second: 2202010,
+  busy_percent: 31,
+  requests: 4820000,
+  latency_ms: 0.8,
+  drives: [
+    { name: 'mmcblk0', read_bytes_per_second: 0, write_bytes_per_second: 104858, busy_percent: 4 },
+    { name: 'nvme0n1', read_bytes_per_second: 12582912, write_bytes_per_second: 1048576, busy_percent: 31 },
+    { name: 'nvme1n1', read_bytes_per_second: 524288, write_bytes_per_second: 1048576, busy_percent: 12 },
+  ],
+};

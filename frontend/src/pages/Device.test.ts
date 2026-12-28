@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import Device from './Device.svelte';
 import { FakeEventSource } from '../lib/eventsource.fake';
-import { genericMetrics, piMetrics } from '../lib/metrics.fixtures';
+import { genericMetrics, piMetrics, threeDrives } from '../lib/metrics.fixtures';
 import { genericArm64, piZero2W, unsupportedX86 } from '../lib/device.fixtures';
 import { hostFixture } from '../lib/host.fixtures';
 import { fmt, msg, t } from '../lib/i18n';
@@ -15,7 +15,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 // The page Hardware reads /api/v1/device, the live values, and in its Diagnose card /api/v1/host.
-function stubDevice(body: unknown, status = 200, host: unknown = hostFixture) {
+function stubDevice(body: unknown, status = 200, host: unknown = hostFixture, metrics: unknown = body === genericArm64 ? genericMetrics : piMetrics) {
   const fetchFn = vi.fn().mockImplementation((url: string) =>
     Promise.resolve(
       url === '/api/v1/host'
@@ -23,7 +23,7 @@ function stubDevice(body: unknown, status = 200, host: unknown = hostFixture) {
         : url === '/api/v1/processes'
           ? new Response(JSON.stringify({ schema_version: 1, processes: [{ name: 'oarfish', cpu_percent: 0.6, memory_bytes: 23 * 1048576 }] }))
         : url === '/api/v1/metrics'
-          ? new Response(JSON.stringify(body === genericArm64 ? genericMetrics : piMetrics))
+          ? new Response(JSON.stringify(metrics))
           : new Response(JSON.stringify(body), { status }),
     ),
   );
@@ -183,6 +183,15 @@ describe('Gerät page', () => {
     stubDevice({ ...piZero2W, support: { ...piZero2W.support, limitations: ['brand_new_limitation'] } });
     render(Device);
     expect(await screen.findByText('limitation.brand_new_limitation')).toBeTruthy();
+  });
+
+  it('shows every drive on its own when there is more than one, and no sum', async () => {
+    stubDevice(piZero2W, 200, hostFixture, { ...piMetrics, disk_io: threeDrives });
+    render(Device);
+    const rows = [...(await screen.findByTestId('io-drives')).children].map((x) => x.textContent?.replace(/\s+/g, ' ').trim());
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toMatch(/^nvme0n1 31 % ↓ lesen↓ 12,0 MiB\/s ↑ schreiben↑ 1,0 MiB\/s$/);
+    expect(screen.queryByTestId('io-read')).toBeNull();
   });
 
   it('shows the cores, the cache, the drives, the busiest processes, and the container engines only in the diagnostics', async () => {

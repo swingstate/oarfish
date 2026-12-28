@@ -311,7 +311,24 @@
             {/if}
           </Card>
           <Card id="disk-io" title={t.ioHeading} icon="drive" stale={live.stale}>
-            {#if s.disk_io}
+            {#if s.disk_io?.drives && s.disk_io.drives.length > 1}
+              <ul class="drives" data-testid="io-drives">
+                {#each s.disk_io.drives as d (d.name)}
+                  <li>
+                    <span class="bar-row">
+                      <span class="bar-label">{d.name}</span>
+                      <Meter value={d.busy_percent} label={`${t.ioLoad} ${d.name}`} />
+                      <span class="bar-value num">{f.formatPercent(d.busy_percent) ?? '–'}</span>
+                    </span>
+                    <span class="caption num drive-rates">
+                      <span><span class="visually-hidden">{t.ioRead}</span><span aria-hidden="true">{t.ioRead.slice(0, 1)}</span> {f.formatRate(d.read_bytes_per_second) ?? '–'}</span>
+                      <span><span class="visually-hidden">{t.ioWrite}</span><span aria-hidden="true">{t.ioWrite.slice(0, 1)}</span> {f.formatRate(d.write_bytes_per_second) ?? '–'}</span>
+                    </span>
+                  </li>
+                {/each}
+              </ul>
+              <p class="caption bottom" aria-hidden="true">{t.ioRead} · {t.ioWrite}</p>
+            {:else if s.disk_io}
               {@const io = s.disk_io}
               <dl class="rates">
                 <div><dt>{t.ioRead}</dt><dd class="num" data-testid="io-read">{f.formatRate(io.read_bytes_per_second) ?? t.unavailableValue}</dd></div>
@@ -508,6 +525,29 @@
   .cores {
     display: grid;
     gap: var(--space-2);
+  }
+
+  .drives {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .drives .bar-row {
+    grid-template-columns: 4rem minmax(0, 1fr) 2.5rem;
+  }
+
+  .drives .bar-label {
+    color: var(--color-text);
+    font-weight: var(--weight-semibold);
+    overflow-wrap: anywhere;
+  }
+
+  .drive-rates {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--space-3);
+    margin-top: var(--space-1);
   }
 
   .bar-row {
