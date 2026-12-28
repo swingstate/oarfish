@@ -308,7 +308,6 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `Switch` | One setting that is on or off (the update notice). | `checked`, `label`, `disabled`, `onchange`, `testid` | A native checkbox with `role="switch"`, its visible label, and the word "Ein" or "Aus" beside the track. It shows the stored value until the new one has arrived. |
 | `StepList` | The steps of a running task (the update). | `label`, `steps` (`id`, `text`), `current` | An ordered list; the current step has `aria-current="step"`; the state of each step is a word. No spinner and no estimate. |
 | `KeyValueList` | Label and value pairs as a definition list; with `lined`, one line between rows; with `aligned`, the values start at one left edge. | `items` (`label`, `value`, `note`, `mono`, `placeholder`, `title`, `testid`, `badge`, `truncate`, `link`), `lined`, `aligned` | Never collapses (see [Layout rules](#layout-rules-and-breakpoints)). `null` shows a neutral placeholder. `truncate` cuts to one line with the full text in `title`. |
-| `BoardProfiles` | the installed board profile list on the page Hardware, with download and upload (ADR 0026) |
 | `DiagnosisCard` | The closed card "Diagnose" on the page Hardware: the capability checks and what the host inventory found (`GET /api/v1/host`), in framed parts with a tinted head (Prüfungen, Netzwerk und System, Software, a table of the open ports). Its head says how many checks are ok and how many ports are open. Read only. | `capabilities`, `matchedBy` | The inventory loads on its own: `role="status"` while it reads, `role="alert"` with "Angaben zum Host neu laden" when the read fails; a kind that could not be read says "Nicht lesbar", never "Keine gefunden". See [Diagnosis card](#diagnosis-card-on-the-hardware-page). |
 | `ConnectionIndicator` | A small pill at the top right of Dashboard. | `state` | `live`, `connecting`, `reconnecting`, `stale`, `paused`, each with its own text. Not a live region. |
 | `InstallHint` | Card above the tab bar of a phone that proposes to install the app (D-C174). | none | With the browser button or with the steps in words; gone in the installed app and after "Nicht jetzt". |
@@ -1657,11 +1656,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `undervoltageNo` | Keine | None |
 | `clockBatteryLabel` | Uhr-Batterie | Clock battery |
 | `clockBatteryNone` | Nicht angeschlossen | Not connected |
-| `boardsHeading` | Boardprofile | Board profiles |
-| `boardsInstalled` | Liste {n} | List {n} |
-| `boardsCheck` | Online aktualisieren | Update online |
-| `boardsUpload` | Dateien hochladen | Upload files |
-| `boardsSkipped` | {n} Profile brauchen ein neueres Oarfish. | {n} profiles need a newer Oarfish. |
 | `loadNowHeading` | Auslastung jetzt | Load now |
 | `ofTotal` | von {total} | of {total} |
 | `fieldVendor` | Hersteller | Vendor |

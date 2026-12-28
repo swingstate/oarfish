@@ -20,3 +20,7 @@ Board profiles were embedded in the program only (ADR 0007, decision 3). The own
 - A new board that needs no new handler works after installing a list. A new function still needs an Oarfish release.
 - A compromised service could ignore the check; it is already able to say what it wants about the hardware, and no privileged step reads these files.
 - A new list: change the file, raise `list_number`, run `scripts/sign-board-list.sh KEY_FILE`, commit the signature.
+
+## Amendment A1: no control on the page Hardware (2026-12-28, D-C176)
+
+Board profiles come with the releases for now, and a finished profile hardly changes. The page Hardware therefore no longer shows the number of the list and no longer offers the download and the upload (decision 3 stays as the behaviour of the service). The routes `POST /api/v1/boards/check` and `/upload`, the signature check and an installed list keep working. The control can come back when a list is published between releases.

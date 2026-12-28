@@ -260,21 +260,12 @@ describe('Gerät page: fan, sensors and power (step HW1)', () => {
   });
 });
 
-describe('Gerät page: board profile list (ADR 0026)', () => {
-  it('names the list in use and says what a check found', async () => {
-    const fetchFn = vi.fn().mockImplementation((url: string) =>
-      Promise.resolve(
-        url === '/api/v1/boards/check'
-          ? new Response(JSON.stringify({ schema_version: 1, changed: false }))
-          : new Response(JSON.stringify(url === '/api/v1/metrics' ? piMetrics : url === '/api/v1/host' ? hostFixture : { ...piZero2W, profile_list: { number: 3, skipped: 1 } })),
-      ),
-    );
-    vi.stubGlobal('fetch', fetchFn);
+describe('Gerät page: board profile list (ADR 0026 A1)', () => {
+  it('shows no list and no way to change it', async () => {
+    stubDevice({ ...piZero2W, profile_list: { number: 3, skipped: 1 } });
     render(Device);
-    const box = await screen.findByTestId('board-profiles');
-    expect(box.textContent).toContain(fmt('boardsInstalled', { n: 3 }));
-    expect(box.textContent).toContain(fmt('boardsSkipped', { n: 1 }));
-    await fireEvent.click(within(box).getByRole('button', { name: t.boardsCheck }));
-    await vi.waitFor(() => expect(box.textContent).toContain(msg('boards.current')));
+    const card = (await screen.findByTestId('board-picture')).closest('section.card') as HTMLElement;
+    expect(within(card).queryAllByRole('button')).toEqual([]);
+    expect(card.querySelector('input')).toBeNull();
   });
 });
