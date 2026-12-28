@@ -83,6 +83,6 @@
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
 </style>

@@ -68,8 +68,8 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    min-height: 3rem;
-    padding: var(--space-2) var(--space-3);
+    min-height: 2.75rem;
+    padding: var(--space-1) var(--space-3);
   }
 
   label + label {
@@ -88,6 +88,7 @@
     display: grid;
     flex: 1;
     min-width: 0;
+    line-height: 1.3;
   }
 
   .title {
