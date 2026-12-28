@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/hero.svg" width="100%" alt="Oarfish. GUI first: run and manage your SBC server from the browser.">
+<img src="docs/images/hero.svg" width="100%" alt="Oarfish. GUI first management for ARM based SBCs">
 
 [Screenshots](#screenshots) · [What you get](#what-you-get) · [Apps](#containerized-apps) · [Board profiles](#board-profiles) · [Install](#install) · [How it works](#how-it-works)
 
@@ -8,18 +8,19 @@
 
 Oarfish is web-based management for self-hosting on ARM single-board computers. Once installed, all hosting & OS management tasks are done in the browser: add apps as containers, set up drives, manage your files, keep an eye on the hardware and keep the system and your apps up to date. Day to day, there's no need to open a terminal or an SSH connection.
 
+<p align="center">
+  <a href="docs/images/dashboard.png"><img src="docs/images/dashboard.png" width="100%" alt="Oarfish dashboard on a Raspberry Pi 5 with CPU, memory, storage, network, apps and hardware"></a>
+</p>
+
 ## Screenshots
 
 Click a picture to see it full size.
 
 <table>
 <tr>
-<td width="50%" align="center"><a href="docs/images/dashboard.png"><img src="docs/images/dashboard.png" width="400" alt="Dashboard with CPU, memory, storage, network, apps and hardware"></a><br><sub><b>Dashboard</b>: how Oarfish is doing</sub></td>
-<td width="50%" align="center"><a href="docs/images/apps.png"><img src="docs/images/apps.png" width="400" alt="Apps page with three running apps"></a><br><sub><b>Apps</b>: add, open, stop and remove</sub></td>
-</tr>
-<tr>
-<td width="50%" align="center"><a href="docs/images/hardware.png"><img src="docs/images/hardware.png" width="400" alt="Hardware page with a drawing of a Raspberry Pi 5, load and processes"></a><br><sub><b>Hardware</b>: your board with all the details</sub></td>
-<td width="50%" align="center"><a href="docs/images/storage.png"><img src="docs/images/storage.png" width="400" alt="Storage page with a RAID 1, a USB stick and the SD card"></a><br><sub><b>Storage</b>: drives and optional RAID arrays</sub></td>
+<td width="33%" align="center"><a href="docs/images/apps.png"><img src="docs/images/apps.png" width="400" alt="Apps page with three running apps"></a><br><sub><b>Apps</b>: add, open, stop and remove</sub></td>
+<td width="33%" align="center"><a href="docs/images/hardware.png"><img src="docs/images/hardware.png" width="400" alt="Hardware page with a drawing of a Raspberry Pi 5, load and processes"></a><br><sub><b>Hardware</b>: your board with all the details</sub></td>
+<td width="33%" align="center"><a href="docs/images/storage.png"><img src="docs/images/storage.png" width="400" alt="Storage page with a RAID 1, a USB stick and the SD card"></a><br><sub><b>Storage</b>: drives and optional RAID arrays</sub></td>
 </tr>
 </table>
 
