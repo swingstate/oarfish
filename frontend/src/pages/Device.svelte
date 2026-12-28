@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { DriveIO } from '../lib/metrics';
   import { onMount } from 'svelte';
   import Badge from '../components/Badge.svelte';
   import Card from '../components/Card.svelte';
@@ -17,7 +18,6 @@
   import { cpuTemperature, memoryUsedPercent } from '../lib/metrics';
   import { fetchProcesses, type Process } from '../lib/processes';
   import { sensorName } from '../lib/sensors';
-  import BoardProfiles from '../components/BoardProfiles.svelte';
   import { tierTone, type KeyValueItem } from '../lib/ui';
 
   // The page Hardware (ORB-DET; docs/UI.md, "Hardware page"): the profile with a
@@ -46,12 +46,6 @@
     } else {
       phase = 'error';
     }
-  }
-
-  // After a new board list the values are read again, without the loading state.
-  async function refresh() {
-    const result = await fetchDevice();
-    if (result.ok) device = result.device;
   }
 
   const live = new LiveSnapshot();
@@ -202,6 +196,13 @@
   {#snippet aside()}<ConnectionIndicator state={live.conn} />{/snippet}
 </PageHeader>
 
+{#snippet rates(d: DriveIO)}
+  <span class="caption num drive-rates">
+    <span><span class="visually-hidden">{t.ioRead}</span><span aria-hidden="true">{t.ioRead.slice(0, 1)}</span> {f.formatRate(d.read_bytes_per_second) ?? '–'}</span>
+    <span><span class="visually-hidden">{t.ioWrite}</span><span aria-hidden="true">{t.ioWrite.slice(0, 1)}</span> {f.formatRate(d.write_bytes_per_second) ?? '–'}</span>
+  </span>
+{/snippet}
+
 {#if phase === 'loading'}
   <EmptyState icon="clock" title={t.deviceLoading} role="status" />
 {:else if phase === 'error' || device === null}
@@ -215,7 +216,7 @@
   <div class="stack">
     <Card id="board" title={t.boardHeading} plain>
       <div class="cols">
-        <section class="part" aria-labelledby="support-heading">
+        <section class="part support" aria-labelledby="support-heading">
           <h3 class="overline" id="support-heading">{t.fieldProfile}</h3>
           <p class="profile">
             <span class="name num">{device.profile.id} {device.profile.version}</span>
@@ -228,9 +229,6 @@
             alt={fmt('boardAlt', { name: device.hardware.model ?? device.profile.id })}
             data-testid="board-picture"
           />
-          {#if device.profile_list}
-            <BoardProfiles number={device.profile_list.number} skipped={device.profile_list.skipped} onchange={() => void refresh()} />
-          {/if}
         </section>
         <section class="part" aria-labelledby="hardware-heading">
           <h3 class="overline" id="hardware-heading">{t.hardwareHeading}</h3>
@@ -321,7 +319,33 @@
             {/if}
           </Card>
           <Card id="disk-io" title={t.ioHeading} icon="drive" stale={live.stale}>
-            {#if s.disk_io}
+            {#if s.disk_io?.drives && s.disk_io.drives.length > 1}
+              {@const io = s.disk_io}
+              <!-- From four drives on one line each, with the rates of all drives below. -->
+              {@const short = s.disk_io.drives.length > 3}
+              <ul class="drives" class:short data-testid="io-drives">
+                {#each s.disk_io.drives as d (d.name)}
+                  <li>
+                    <span class="bar-row">
+                      <span class="bar-label">{d.name}</span>
+                      <Meter value={d.busy_percent} label={`${t.ioLoad} ${d.name}`} />
+                      <span class="bar-value num">{f.formatPercent(d.busy_percent) ?? '–'}</span>
+                    </span>
+                    {#if !short}
+                      {@render rates(d)}
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+              {#if short}
+                <p class="caption num drive-rates bottom" data-testid="io-sum">
+                  <span>{t.ioRead} {f.formatRate(io.read_bytes_per_second) ?? '–'}</span>
+                  <span>{t.ioWrite} {f.formatRate(io.write_bytes_per_second) ?? '–'}</span>
+                </p>
+              {:else}
+                <p class="caption bottom" aria-hidden="true">{t.ioRead} · {t.ioWrite}</p>
+              {/if}
+            {:else if s.disk_io}
               {@const io = s.disk_io}
               <dl class="rates">
                 <div><dt>{t.ioRead}</dt><dd class="num" data-testid="io-read">{f.formatRate(io.read_bytes_per_second) ?? t.unavailableValue}</dd></div>
@@ -406,6 +430,12 @@
     min-width: 0;
   }
 
+  /* The drawing stands in the middle of what the profile line leaves. */
+  .support {
+    display: flex;
+    flex-direction: column;
+  }
+
   .profile {
     display: flex;
     flex-wrap: wrap;
@@ -422,6 +452,7 @@
   /* The drawing has no background of its own, so it stands on the card in both themes. */
   .board {
     display: block;
+    margin: auto;
     width: 100%;
     max-width: 12.6rem;
     max-height: 8.1rem;
@@ -511,6 +542,36 @@
   .cores {
     display: grid;
     gap: var(--space-2);
+  }
+
+  .drives {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .drives.short {
+    gap: var(--space-2);
+  }
+
+  .drives .bar-row {
+    grid-template-columns: 4rem minmax(0, 1fr) 2.5rem;
+  }
+
+  .drives .bar-label {
+    color: var(--color-text);
+    font-weight: var(--weight-semibold);
+    overflow-wrap: anywhere;
+  }
+
+  .drives .drive-rates {
+    margin-top: var(--space-1);
+  }
+
+  .drive-rates {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--space-3);
   }
 
   .bar-row {

@@ -26,7 +26,9 @@ import {
   piRouting,
   piSnapshot,
   relevantStorageAlert,
+  sixDrives,
   stubRouting,
+  threeDrives,
   unreadableRouting,
   usbStick,
 } from '../lib/metrics.fixtures';
@@ -73,6 +75,8 @@ const scenarios: Record<string, () => Scenario> = {
       power: { undervoltage: false, supply_max_milliamps: 3000, clock_battery_millivolts: 0 },
     },
   }),
+  'device-three-drives': () => ({ routing: piRouting, device: piZero2W, snapshot: { disk_io: threeDrives } }),
+  'device-six-drives': () => ({ routing: piRouting, device: piZero2W, snapshot: { disk_io: sixDrives } }),
   // ---- the page Netzwerk (task N1) ----
   'network-wifi-signal': () => ({ routing: piRouting, device: piZero2W }),
   'network-ethernet-only': () => ({ routing: ethernetRouting, device: piZero2W, snapshot: { network: ethernetOnly } }),

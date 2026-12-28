@@ -59,9 +59,21 @@ type DiskIO struct {
 	Requests uint64 `json:"requests"`
 	// LatencyMs is the mean time of the requests since the previous sample.
 	LatencyMs *float64 `json:"latency_ms"`
+	// Drives is the same for each drive that was used since the start, in the
+	// order of the kernel.
+	Drives []DriveIO `json:"drives"`
 	// Flash is what was written to each SD card or eMMC since the start, for
 	// the write-load alert (ORB-STO-004). It is not sent.
 	Flash []FlashWritten `json:"-"`
+}
+
+// DriveIO is the traffic of one whole drive. The values compare with the
+// previous sample and are null when there is none.
+type DriveIO struct {
+	Name                string   `json:"name"`
+	ReadBytesPerSecond  *float64 `json:"read_bytes_per_second"`
+	WriteBytesPerSecond *float64 `json:"write_bytes_per_second"`
+	BusyPercent         *float64 `json:"busy_percent"`
 }
 
 // FlashWritten is the bytes written to one drive since the start of the system.
