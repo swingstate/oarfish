@@ -254,6 +254,7 @@ export const deUi = {
   backupNotSaved: 'Einstellungen noch nicht gesichert',
   backupNoticeSwitch: 'Hinweis „noch nicht gesichert“',
   restoreFromPlace: 'Von Laufwerk oder Netzwerk',
+  backupPlaceNeedsFiles: 'Für Laufwerk oder Netzwerk muss die Erweiterung „Dateien“ aktiv sein.',
   restorePreviousAt: 'Stand vor der letzten Wiederherstellung vom {date}, mit demselben Passwort.',
   restorePreviousLoad: 'Laden',
   restorePreviousName: 'Stand vor der Wiederherstellung',

@@ -1064,6 +1064,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `backupNotSaved` | Einstellungen noch nicht gesichert | Settings not saved yet |
 | `backupNoticeSwitch` | Hinweis „noch nicht gesichert“ | Notice “not saved yet” |
 | `restoreFromPlace` | Von Laufwerk oder Netzwerk | From a drive or network |
+| `backupPlaceNeedsFiles` | Für Laufwerk oder Netzwerk muss die Erweiterung „Dateien“ aktiv sein. | For drives and network folders the extension “Files” must be active. |
 | `restorePreviousAt` | Stand vor der letzten Wiederherstellung vom {date}, mit demselben Passwort. | State before the last restore, from {date}, with the same password. |
 | `restorePreviousLoad` | Laden | Load |
 | `restorePreviousName` | Stand vor der Wiederherstellung | State before the restore |

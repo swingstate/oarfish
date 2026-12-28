@@ -242,6 +242,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   backupNotSaved: 'Settings not saved yet',
   backupNoticeSwitch: 'Notice “not saved yet”',
   restoreFromPlace: 'From a drive or network',
+  backupPlaceNeedsFiles: 'For drives and network folders the extension “Files” must be active.',
   restorePreviousAt: 'State before the last restore, from {date}, with the same password.',
   restorePreviousLoad: 'Load',
   restorePreviousName: 'State before the restore',

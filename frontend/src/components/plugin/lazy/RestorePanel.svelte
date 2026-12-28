@@ -209,10 +209,9 @@
           <span>{chosenFile ? chosenFile.name : t.restoreDrop}</span>
           <input type="file" accept=".oarfish-backup" hidden bind:this={picker} onchange={(e) => pick(e.currentTarget.files)} data-testid="restore-file" />
           <button type="button" disabled={busy} onclick={() => picker?.click()}>{t.restoreChoose}</button>
-          {#if filesAvailable()}
-            <button type="button" disabled={busy} aria-expanded={browsing} onclick={() => (browsing = !browsing)}>{t.restoreFromPlace}</button>
-          {/if}
+          <button type="button" disabled={busy || !filesAvailable()} aria-expanded={browsing} onclick={() => (browsing = !browsing)}>{t.restoreFromPlace}</button>
         </div>
+        {#if !filesAvailable()}<p class="hint">{t.backupPlaceNeedsFiles} <a href="#/plugins">{t.plgToPluginsPage}</a></p>{/if}
         {#if browsing}<BackupPlace files onpick={(r, p) => void fromPlace(r, p)} />{/if}
         {#if previous}
           <p class="hint">
