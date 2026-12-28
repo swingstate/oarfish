@@ -69,6 +69,7 @@ describe('Dashboard', () => {
     expect(screen.getByText('(BCM2837)')).toBeTruthy();
     expect(screen.getByText('Debian GNU/Linux 13 (trixie)')).toBeTruthy();
     expect(text('uptime')).toBe('1 T 1 Std.');
+    expect(text('installed-memory')).toBe('512 MB'); // 405,7 MiB reported
     expect(text('tier')).toBe(t['tier.compatible']);
     expect(text('cpu-usage')).toBe('12 %');
     expect(text('cpu-frequency')).toBe('600 MHz von 1.000 MHz');

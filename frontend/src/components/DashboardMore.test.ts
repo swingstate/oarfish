@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
 import DashboardMore from './DashboardMore.svelte';
+import { formatInstalledMemory } from '../lib/format';
 import { t } from '../lib/i18n';
 
 afterEach(() => {
@@ -57,5 +58,13 @@ describe('DashboardMore', () => {
     render(DashboardMore);
     await waitFor(() => expect(screen.getByTestId('check-os').getAttribute('data-mark')).toBe('todo'));
     await waitFor(() => expect(screen.getAllByTestId('recent-change')).toHaveLength(1));
+  });
+});
+
+describe('formatInstalledMemory', () => {
+  it('names the usual size, and keeps an unusual value as it is', () => {
+    const MiB = 1048576;
+    expect([416, 4041, 8059, null].map((m) => formatInstalledMemory(m === null ? null : m * MiB))).toEqual(['512 MB', '4 GB', '8 GB', null]);
+    expect(formatInstalledMemory(5900 * MiB)).toContain('GiB');
   });
 });

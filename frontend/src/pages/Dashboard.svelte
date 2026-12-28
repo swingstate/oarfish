@@ -190,6 +190,7 @@
     return [
       { label: t.sumHost, value: s.hostname, placeholder: t.unknownValue, truncate: true, testid: 'hostname' },
       { label: t.sumBoard, value: d?.model ?? null, placeholder: t.unknownValue, note: d?.soc_family ?? null },
+      { label: t.memHeading, value: f.formatInstalledMemory(s.memory.total_bytes), placeholder: t.unknownValue, testid: 'installed-memory' },
       { label: t.sumOs, value: d?.os_pretty_name ?? null, placeholder: t.unknownValue },
       { label: t.sumUptime, value: f.formatUptime(s.uptime_seconds), placeholder: t.unknownValue, testid: 'uptime' },
       {
