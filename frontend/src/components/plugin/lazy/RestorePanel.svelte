@@ -208,8 +208,10 @@
           <Icon name="file" />
           <span>{chosenFile ? chosenFile.name : t.restoreDrop}</span>
           <input type="file" accept=".oarfish-backup" hidden bind:this={picker} onchange={(e) => pick(e.currentTarget.files)} data-testid="restore-file" />
-          <button type="button" disabled={busy} onclick={() => picker?.click()}>{t.restoreChoose}</button>
-          <button type="button" disabled={busy || !filesAvailable()} aria-expanded={browsing} onclick={() => (browsing = !browsing)}>{t.restoreFromPlace}</button>
+          <div class="ways">
+            <button type="button" disabled={busy} onclick={() => picker?.click()}>{t.restoreChoose}</button>
+            <button type="button" disabled={busy || !filesAvailable()} aria-expanded={browsing} onclick={() => (browsing = !browsing)}>{t.restoreFromPlace}</button>
+          </div>
         </div>
         {#if !filesAvailable()}<p class="hint">{t.backupPlaceNeedsFiles} <a href="#/plugins">{t.plgToPluginsPage}</a></p>{/if}
         {#if browsing}<BackupPlace files onpick={(r, p) => void fromPlace(r, p)} />{/if}
@@ -235,7 +237,7 @@
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
 
   .steps {
@@ -291,6 +293,13 @@
     color: var(--color-text-secondary);
     border: 2px dashed var(--color-border-strong);
     border-radius: var(--radius-md);
+  }
+
+  .ways {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2);
   }
 
   .drop.over {
