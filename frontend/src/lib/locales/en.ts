@@ -2535,7 +2535,6 @@ export const enApi: { [K in keyof typeof deApi]: string } = {
   'limitation.capability_missing_sysfs': 'sysfs is missing',
   'limitation.capability_missing_systemd': 'systemd is not the running init system',
   'limitation.memory_512mb': 'About 512 MiB of memory',
-  'limitation.evidence_one_device': 'Tested on one board only so far',
   'capability.procfs': 'Process information (procfs)',
   'capability.sysfs': 'Hardware information (sysfs)',
   'capability.systemd': 'Service management (systemd)',

@@ -108,7 +108,8 @@ describe('Gerät page', () => {
     expect(screen.getByText('512 MiB Arbeitsspeicher')).toBeTruthy();
     expect(screen.queryByText(t['limitation.memory_512mb'])).toBeNull();
     expect(t['limitation.memory_512mb']).toBe('Etwa 512 MiB Arbeitsspeicher'); // binary unit like the rest of the UI
-    expect(screen.getByText(t['limitation.evidence_one_device'])).toBeTruthy();
+    // How much was tested is no limitation (D-C177): the memory is the only one.
+    expect(screen.getByText('512 MiB Arbeitsspeicher').closest('ul')?.children.length).toBe(1);
     // It is never presented as verified, and it is not generic mode.
     expect(screen.queryByText(t['tier.verified'])).toBeNull();
     expect(screen.queryByText(t['tier.generic'])).toBeNull();
