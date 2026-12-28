@@ -208,7 +208,7 @@
   <div class="stack">
     <Card id="board" title={t.boardHeading} plain>
       <div class="cols">
-        <section class="part" aria-labelledby="support-heading">
+        <section class="part support" aria-labelledby="support-heading">
           <h3 class="overline" id="support-heading">{t.fieldProfile}</h3>
           <p class="profile">
             <span class="name num">{device.profile.id} {device.profile.version}</span>
@@ -396,6 +396,12 @@
     min-width: 0;
   }
 
+  /* The drawing stands in the middle of what the profile line leaves. */
+  .support {
+    display: flex;
+    flex-direction: column;
+  }
+
   .profile {
     display: flex;
     flex-wrap: wrap;
@@ -412,6 +418,7 @@
   /* The drawing has no background of its own, so it stands on the card in both themes. */
   .board {
     display: block;
+    margin: auto;
     width: 100%;
     max-width: 12.6rem;
     max-height: 8.1rem;
