@@ -23,7 +23,7 @@ A tag is the version with a leading `v`. A published tag is never moved or reuse
 | Preview (beta) | those and the betas |
 | Dev | all, development builds included |
 
-A development build is named after the release before it, `<release>.dev.N` (for example `0.1.0-beta.1.1.dev.1`, which is older than `0.1.0-beta.2`), and is tagged `dev-<version>`. Never tag a development build `v…`: releases before D-C175 would offer it to every beta device. The release workflow has to accept `dev-*` tags, and the environment `release-signing` has to allow them (a repository setting of the owner). The component rules still apply: a device that took a development build with a changed component set refuses a later release with a lower set number.
+The names are `X.Y.Z-dev.N` (development build), `X.Y.Z-preview.N` (preview) and `X.Y.Z` (stable, without any suffix), in this order for one `X.Y.Z`. Once `X.Y.Z-preview.1` exists, the next development build is named `X.Y.(Z+1)-dev.1`, because an `X.Y.Z-dev` build would count as older. No `beta` name follows the first `dev` build, because it would count as older too. A development build is tagged `dev-<version>`. Never tag a development build `v…`: releases before D-C175 would offer it to every beta device. The release workflow accepts `dev-*` tags; the environment `release-signing` has to allow them too (a repository setting of the owner). A `v` tag with `.dev.` and a `dev-` tag without it are refused. Inside the release (manifest, signature comment) the name stays `v<version>`. The release checks compare with the `v` releases only. The component rules still apply: a device that took a development build with a changed component set refuses a later release with a lower set number.
 
 ## What a release contains
 
@@ -219,7 +219,7 @@ Decision D-C101 item 7: the job `sign` of `release.yml`, the only job that reads
 
 1. Repository → Settings → Environments → **New environment**, name exactly `release-signing`. Create it before the next tag: a job that names an environment that does not exist makes GitHub create it without any protection.
 2. In the environment, **Deployment protection rules**: tick **Required reviewers**, add your own account, **Save protection rules**. Leave **Prevent self-review** off, because you push or confirm the tag and approve the same run.
-3. **Deployment branches and tags**: choose **Selected branches and tags** and add the tag pattern `v*`.
+3. **Deployment branches and tags**: choose **Selected branches and tags** and add the tag patterns `v*` and `dev-*`.
 4. Recommended: make the key an environment secret, so that only a job in this environment can read it (a repository secret can be read by any workflow run that a person with write access starts):
    ```bash
    gh secret set OARFISH_RELEASE_SIGNING_KEY --env release-signing --repo swingstate/oarfish < ~/.config/oarfish-release/oarfish-release.key
