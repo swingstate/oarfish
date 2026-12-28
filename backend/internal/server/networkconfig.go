@@ -20,6 +20,9 @@ import (
 type NetworkConfig struct {
 	Broker brokerclient.NetworkAPI
 	NewID  func() string
+	Probe  NetworkProbe
+
+	testing sync.Mutex // one test at a time
 
 	mu     sync.Mutex
 	at     time.Time

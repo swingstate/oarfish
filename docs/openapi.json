@@ -1438,6 +1438,34 @@
         "summary": "Read or change SSH access"
       }
     },
+    "/api/v1/network/test": {
+      "post": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Test the DNS servers, name lookups and the way to the internet"
+      }
+    },
     "/api/v1/network/wifi": {
       "get": {
         "responses": {

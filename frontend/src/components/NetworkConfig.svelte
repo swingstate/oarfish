@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { withAdmin } from '../lib/admin.svelte';
   import { fmt, t } from '../lib/i18n';
-  import { changeNetwork, fetchNetwork, isPrivateIPv4, netErrorText, splitServers, type NetChange, type NetLink, type NetState } from '../lib/netconfig';
+  import { changeNetwork, fetchNetwork, isPrivateIPv4, netErrorText, splitServers, testNetwork, type NetChange, type NetLink, type NetState, type NetTest } from '../lib/netconfig';
   import Badge from './Badge.svelte';
   import Card from './Card.svelte';
   import Dialog from './Dialog.svelte';
@@ -34,6 +34,13 @@
   let hasPassword = $state(false);
   let password: HTMLInputElement | undefined = $state();
   let alive = true;
+  let test = $state<NetTest | null>(null);
+  let testing = $state(false);
+  let testFailed = $state(false);
+  // The waiting change that was tested already.
+  let tested = '';
+  // An answer to an older test is dropped.
+  let round = 0;
 
   async function load(): Promise<void> {
     const r = await fetchNetwork();
@@ -41,7 +48,30 @@
     info = r;
     left = r.pending?.remaining_seconds ?? 0;
     expired ||= r.expired;
+    // A change on trial is tested by itself, once.
+    const waiting = r.pending ? `${r.pending.kind} ${r.pending.interface}` : '';
+    if (waiting !== tested) {
+      tested = waiting;
+      test = null;
+      testFailed = false;
+      testing = false;
+      round++;
+      if (waiting) void check();
+    }
   }
+
+  async function check(): Promise<void> {
+    const mine = ++round;
+    testing = true;
+    testFailed = false;
+    const r = await testNetwork();
+    if (!alive || mine !== round) return;
+    testing = false;
+    test = r;
+    testFailed = r === null;
+  }
+
+  const good = $derived(!!test && test.resolve && test.internet && test.servers.every((s) => s.ok));
 
   onMount(() => {
     void load();
@@ -159,16 +189,41 @@
   const action = $derived(!editing ? '' : editing.kind === 'wifi' ? t.wfAdd : editing.kind === 'forget' ? t.wfForget : t.dnsApply);
 </script>
 
+{#snippet step(ok: boolean, label: string, note = '')}
+  <li><Badge tone={ok ? 'success' : 'critical'}>{ok ? t.ntOk : t.ntFail}</Badge> <span>{label}</span> <span class="secondary">{note}</span></li>
+{/snippet}
+
+{#snippet results()}
+  {#if testing}
+    <p class="secondary" data-testid="net-testing">{t.ntRunning}</p>
+  {:else if testFailed}
+    <p class="secondary" data-testid="net-test-none">{t.ntNone}</p>
+  {:else if test}
+    <ul class="steps" data-testid="net-test">
+      {#each test.servers as s (s.address)}
+        {@render step(s.ok, fmt('ntServer', { address: s.address }), s.ok ? `${s.ms} ms` : '')}
+      {/each}
+      {@render step(test.resolve, t.ntResolve, test.name)}
+      {@render step(test.internet, t.ntInternet)}
+    </ul>
+  {/if}
+{/snippet}
+
 {#if info?.pending}
   <div class="pending" role="status" data-testid="net-pending">
-    <p>
-      {info.pending.kind === 'cable' ? fmt('wfPendingCable', { time: clock }) : fmt(info.pending.kind === 'ipv4' ? 'ipPending' : 'dnsPending', { name: info.pending.interface, time: clock })}
-      {#if pendingPage}<a href={pendingPage}>{pendingPage}</a>{/if}
-    </p>
-    <div class="buttons">
-      <button type="button" disabled={busy} onclick={() => void run({ action: 'revert' })}>{t.dnsRevert}</button>
-      <button type="button" class="primary" disabled={busy || left === 0} onclick={() => void run({ action: 'confirm' })}>{t.dnsKeep}</button>
+    <div class="head">
+      <p>
+        {info.pending.kind === 'cable' ? fmt('wfPendingCable', { time: clock }) : fmt(info.pending.kind === 'ipv4' ? 'ipPending' : 'dnsPending', { name: info.pending.interface, time: clock })}
+        {#if pendingPage}<a href={pendingPage}>{pendingPage}</a>{/if}
+      </p>
+      <div class="buttons">
+        <button type="button" disabled={testing} onclick={() => void check()}>{t.ntAgain}</button>
+        <button type="button" disabled={busy} onclick={() => void run({ action: 'revert' })}>{t.dnsRevert}</button>
+        <button type="button" class="primary" disabled={busy || left === 0} onclick={() => void run({ action: 'confirm' })}>{t.dnsKeep}</button>
+      </div>
     </div>
+    {@render results()}
+    {#if test && !testing}<p class="verdict" data-testid="net-verdict">{good ? t.ntGood : t.ntBad}</p>{/if}
   </div>
 {/if}
 {#if expired}<FormMessage tone="warning" testid="net-expired">{t.dnsExpired}</FormMessage>{/if}
@@ -197,11 +252,15 @@
           <div class="row">
             <span class="label">{t.dnsTitle}</span>
             <span class="value num" data-testid="dns-{link.name}">{link.dns.join(', ') || t.dnsNone}</span>
-            <span class="secondary">{link.own ? t.dnsOwn : t.dnsAutomatic}</span>
+            <span class="secondary">{info.pending?.kind === 'dns' && info.pending.interface === link.name ? t.ntOnTrial : link.own ? t.dnsOwn : t.dnsAutomatic}</span>
             <button type="button" disabled={busy || !!info.pending} onclick={() => open({ kind: 'dns', link })} aria-label={fmt('dnsChangeFor', { name: link.name })}>{t.dnsChange}</button>
           </div>
         </div>
       {/each}
+      {#if !info.pending}
+        <div class="check-now"><button type="button" disabled={testing} onclick={() => void check()}>{t.ntRun}</button></div>
+        {@render results()}
+      {/if}
     {/if}
   </Card>
 
@@ -293,7 +352,7 @@
   }
 
   .row,
-  .pending {
+  .head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -335,6 +394,23 @@
 
   .pending p {
     margin: 0;
+  }
+
+  .verdict {
+    font-weight: var(--weight-medium);
+  }
+
+  .steps {
+    display: grid;
+    gap: var(--space-1);
+    margin: var(--space-2) 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-sm);
+  }
+
+  .check-now {
+    margin-top: var(--space-2);
   }
 
   .buttons,
