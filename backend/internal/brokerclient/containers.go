@@ -9,6 +9,7 @@ import (
 
 	"github.com/swingstate/oarfish/backend/internal/applist"
 	"github.com/swingstate/oarfish/backend/internal/containerview"
+	"github.com/swingstate/oarfish/backend/internal/sticks"
 )
 
 // The operations on the containers of an engine (ADR 0019 C4).
@@ -24,6 +25,7 @@ const (
 	CodeHardwareSmall Code = "hardware_too_small"
 	CodeAppSetup      Code = "app_setup_failed"
 	CodeDNSExists     Code = "dns_app_exists"
+	CodeStickMissing  Code = "stick_missing"
 
 	containersDeadline = 60 * time.Second
 	// maxContainerAnswer holds a full list, and a log (containerview).
@@ -38,7 +40,7 @@ var ContainerEngines = []string{"podman", "docker"}
 // ContainerSteps is the closed list of steps on a container.
 var ContainerSteps = []string{"start", "stop", "restart"}
 
-var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload, CodeAppFolder, CodeHardwareSmall, CodeAppSetup, CodeDNSExists, CodeUpdateRolledBack, CodeUpdateFailed}, append(ImageCodes, PackageCodes...)...))
+var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload, CodeAppFolder, CodeHardwareSmall, CodeAppSetup, CodeDNSExists, CodeStickMissing, CodeUpdateRolledBack, CodeUpdateFailed}, append(ImageCodes, PackageCodes...)...))
 
 // Container is one container of an engine. Name and image are untrusted text.
 type Container struct {
@@ -136,6 +138,8 @@ type Deploy struct {
 	Host     string `json:"host,omitempty"`
 	Email    string `json:"email,omitempty"`
 	Password string `json:"password,omitempty"`
+	// Stick: the ID of a radio stick, Home Assistant only.
+	Stick string `json:"stick,omitempty"`
 }
 
 // DeployTemplates, the ports and the limits the broker accepts.
@@ -154,7 +158,12 @@ const (
 // Valid: every value is one of its list.
 func (d Deploy) Valid() bool {
 	return slices.Contains(DeployTemplates, d.Template) && d.Port >= FirstDeployPort && d.Port <= LastDeployPort &&
-		slices.Contains(DeployLogMB, d.LogMB) && slices.Contains(DeployMinFreeGB, d.MinFreeGB) && (d.Place == "" || ValidPlace(d.Place)) && d.validAccount()
+		slices.Contains(DeployLogMB, d.LogMB) && slices.Contains(DeployMinFreeGB, d.MinFreeGB) && (d.Place == "" || ValidPlace(d.Place)) && d.validAccount() && d.validStick()
+}
+
+func (d Deploy) validStick() bool {
+	_, _, _, _, ok := sticks.Parts(d.Stick)
+	return d.Stick == "" || ok && d.Template == "home-assistant"
 }
 
 func (d Deploy) validAccount() bool {

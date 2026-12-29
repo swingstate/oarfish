@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/swingstate/oarfish/backend/internal/applist"
+	"github.com/swingstate/oarfish/backend/internal/sticks"
 )
 
 // containerTemplate is one application Oarfish can set up.
@@ -191,13 +192,23 @@ type deployChoice struct {
 	Host     string `json:"host,omitempty"`
 	Email    string `json:"email,omitempty"`
 	Password string `json:"password,omitempty"`
+	// Stick: the radio stick of an app that may have one (stick.go).
+	Stick string `json:"stick,omitempty"`
 }
 
 func (c deployChoice) valid() bool {
 	_, ok := containerTemplates[c.Template]
 	return ok && c.Port >= firstPort && c.Port <= lastPort &&
 		slices.Contains(logSizesMB, c.LogMB) && slices.Contains(minFreeGB, c.MinFreeGB) &&
-		(c.Place == "" || validVolumeName(c.Place)) && c.validAccount()
+		(c.Place == "" || validVolumeName(c.Place)) && c.validAccount() && c.validStick()
+}
+
+func (c deployChoice) validStick() bool {
+	if c.Stick == "" {
+		return true
+	}
+	_, ok := stickRule(c.Template, c.Stick)
+	return ok
 }
 
 func (c deployChoice) validAccount() bool {
@@ -247,6 +258,9 @@ func deployArgs(c deployChoice, folder, dnsBind string) []string {
 		for _, proto := range []string{"tcp", "udp"} {
 			args = append(args, "--publish", at+"53:53/"+proto)
 		}
+	}
+	if c.Stick != "" && stickApps[c.Template] {
+		args = append(args, "--device", stickDeviceArg(c.Template))
 	}
 	for _, e := range t.env {
 		args = append(args, "--env", e)
@@ -377,6 +391,10 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 	if len(t.folders) > 0 && !h.placeUsable(c.Place, on.uid, on.gid) {
 		return refusalFolder
 	}
+	// A stick that is gone refuses before anything is downloaded.
+	if c.Stick != "" && !slices.ContainsFunc(sticks.List(h.root), func(s sticks.Stick) bool { return s.ID == c.Stick }) {
+		return refusalStick
+	}
 	// The download first, so that the page can say what takes the time.
 	h.step("downloading")
 	images := []string{t.image}
@@ -416,11 +434,26 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 	if t.passwordEnv != "" && len(t.parts) == 0 && h.privateFile(folder+"/app.env", t.passwordEnv+"="+c.Password+"\n", on.uid, on.gid) != nil {
 		return refusalFolder
 	}
+	if stickApps[c.Template] {
+		// A new set-up without a stick takes an old rule away.
+		if c.Stick == "" && !h.releaseStick(ctx, c.Template) {
+			return refusalEngineFailed
+		}
+		if c.Stick != "" {
+			if refusal := h.grantStick(ctx, c.Template, c.Stick); refusal != refusalNone {
+				return refusal
+			}
+		}
+	}
 	if len(t.parts) > 0 {
 		if refusal = h.deployWithParts(ctx, c, on, folder); refusal != refusalNone {
 			return refusal
 		}
 	} else if _, code, err := h.run(ctx, podmanTool, deployArgs(c, folder, on.dnsBind)); err != nil || code != 0 {
+		if c.Stick != "" {
+			_, _, _ = h.run(ctx, podmanTool, []string{"rm", "--force", "--ignore", "--volumes", "oarfish-" + c.Template})
+			h.releaseStick(ctx, c.Template)
+		}
 		if t.dns {
 			// A container that was made but did not start would hold the name.
 			_, _, _ = h.run(ctx, podmanTool, []string{"rm", "--force", "--ignore", "--volumes", "oarfish-" + c.Template})
@@ -464,6 +497,9 @@ func (h packageHost) removeContainer(ctx context.Context, id string) string {
 		return refusalEngineFailed
 	}
 	h.dropRecord(ctx, rows[i])
+	if !h.releaseStick(ctx, rows[i].Template) {
+		return refusalEngineFailed
+	}
 	for _, name := range containerNames(rows[i].Template)[1:] {
 		if _, code, err := h.run(ctx, podmanTool, []string{"rm", "--force", "--volumes", name}); err != nil || code != 0 {
 			return refusalEngineFailed

@@ -449,4 +449,13 @@ Seen on the Ubuntu hardware on 2026-12-29: at a start of the hardware the DNS ap
 - **Updates.** The folder of each part is copied with the app's `state` folders. A list changes the image of the app only; a part changes with a release.
 - **Secrets.** Made by the worker, kept in the app's folder, handed over in environment files, never on a command line. PostgreSQL keeps its own user; its folder then belongs to an id below the engine's user (A10).
 - **The apps.** Paperless-ngx with Valkey (first password chosen in the dialog, `admin`), LibreChat with MongoDB (the person types the API key of their provider into the app; the first account manages), Immich with Valkey and PostgreSQL **without** the machine learning container: its documentation asks for 6 GB for that. All three need more memory than the Raspberry Pi Zero 2 W has. No mark "Verified".
-- **Not added.** Caddy has no web page of its own. Nginx Proxy Manager needs the ports 80 and 443, which is a decision of its own. AFFiNE follows once it has been tried. Home Assistant is one container without the network of the hardware, so it does not find devices on the Wi-Fi by itself, and without any device: a radio stick is a change of its own.
+- **Not added.** Caddy has no web page of its own. Nginx Proxy Manager needs the ports 80 and 443, which is a decision of its own. AFFiNE follows once it has been tried. Home Assistant is one container without the network of the hardware, so it does not find devices on the Wi-Fi by itself, and with no device but a radio stick a person picks (A25).
+
+## Amendment A25: a radio stick for Home Assistant (D-C181)
+
+- **Owner decision** (decision card, 2026-12-29: "Ja, nur diesen einen Stick"). Current rule: apps get no device (C6, ADR 0023 D2). New rule: Home Assistant may get one USB serial stick the person picks in the set-up dialog. Own containers and every other app still get none.
+- **Choosing.** The service lists the sticks from `/sys` (`ttyUSB*`, `ttyACM*` on USB only; never the console of the board). The request names a stick by vendor, product, serial and interface, never a path. Two sticks that look the same are not offered.
+- **Right.** The worker writes `/etc/udev/rules.d/70-oarfish-stick-home-assistant.rules`: that stick gets the owner `oarfish-containers`, mode 0600 and a link of its own. The engine's user joins no group. The container gets the link as `/dev/ttyUSB0`, without privileged mode or an added capability.
+- **End.** Removing the app removes the rule and gives the port back to root. No new operation; the two classes that add and remove containers already write below `/etc`.
+- **Limits.** A stick without a serial number is matched by vendor and product. Without the stick the app does not start; after it is plugged in again the app needs a restart. All apps run as the same engine user, so an app that escaped its container could open the stick too.
+- **Not tested:** on any hardware and with any stick.

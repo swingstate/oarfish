@@ -27,6 +27,8 @@
   import {
     chooseAppPlace,
     deployApp,
+    fetchSticks,
+    type NewAppChoices,
     fetchContainers,
     fetchPackageOperation,
     knownContainers,
@@ -293,7 +295,7 @@
     await load();
   }
 
-  async function add(template: TemplateId, port: number, account?: { email?: string; password: string }): Promise<void> {
+  async function add(template: TemplateId, port: number, account?: NewAppChoices): Promise<void> {
     subject = appTemplate(template).name;
     work = 'deploy';
     ownRun = null;
@@ -657,6 +659,7 @@
     {busy}
     address={appAddress}
     verified={list?.verified}
+    findSticks={() => fetchSticks(plugin.id)}
     onadd={(template, port, account) => void add(template, port, account)}
     onown={list?.create ? () => (adding = 'own') : undefined}
     onclose={() => (adding = null)}

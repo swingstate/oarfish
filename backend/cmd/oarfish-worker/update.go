@@ -313,7 +313,11 @@ func (h packageHost) startVersion(ctx context.Context, app string, r updateRecor
 			return false
 		}
 	}
-	args := deployArgs(deployChoice{Template: app, Port: r.Port, LogMB: r.LogMB}, r.Folder, dnsBind)
+	choice := deployChoice{Template: app, Port: r.Port, LogMB: r.LogMB}
+	if h.stickGranted(app) {
+		choice.Stick = "kept"
+	}
+	args := deployArgs(choice, r.Folder, dnsBind)
 	// The image stands before the command that replaces its own.
 	args[len(args)-1-len(t.args)] = image
 	return h.podman(ctx, args...)

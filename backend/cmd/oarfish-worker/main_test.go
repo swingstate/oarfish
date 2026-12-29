@@ -212,9 +212,11 @@ var extraImports = map[string]bool{
 	"github.com/swingstate/oarfish/backend/internal/backup":        true,
 	"github.com/swingstate/oarfish/backend/internal/owncontainer":  true,
 	"github.com/swingstate/oarfish/backend/internal/containerview": true,
-	"golang.org/x/crypto/argon2":                                   true,
-	"golang.org/x/crypto/blake2b":                                  true,
-	"golang.org/x/sys/cpu":                                         true,
+	// The radio sticks (ADR 0019 A25): the form of an ID and the list of sysfs.
+	"github.com/swingstate/oarfish/backend/internal/sticks": true,
+	"golang.org/x/crypto/argon2":                            true,
+	"golang.org/x/crypto/blake2b":                           true,
+	"golang.org/x/sys/cpu":                                  true,
 	// The class journal (ADR 0027): the form of a unit name.
 	"github.com/swingstate/oarfish/backend/internal/unitname": true,
 }

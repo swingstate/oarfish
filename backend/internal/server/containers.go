@@ -13,6 +13,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/containerview"
 	"github.com/swingstate/oarfish/backend/internal/host"
 	"github.com/swingstate/oarfish/backend/internal/pluginhost"
+	"github.com/swingstate/oarfish/backend/internal/sticks"
 	"github.com/swingstate/oarfish/backend/internal/version"
 )
 
@@ -21,6 +22,7 @@ import (
 //	GET  /api/v1/plugins/containers?id=   the engines that are there, and their containers
 //	GET  /api/v1/plugins/containers?id=&view=sizes   the room Podman's containers take (A16)
 //	GET  /api/v1/plugins/containers?id=&view=images  the images Podman keeps (A18)
+//	GET  /api/v1/plugins/containers?id=&view=sticks  the radio sticks plugged in (A25)
 //	POST /api/v1/plugins/containers {id, engine, step, container, preflight, template, port, place, email, password, lines}
 //
 // The steps details and logs (A21) answer what one container is set up with
@@ -116,7 +118,7 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 	if !ok {
 		return
 	}
-	if q.Has("view") && q.Get("view") != "sizes" && q.Get("view") != "images" {
+	if q.Has("view") && q.Get("view") != "sizes" && q.Get("view") != "images" && q.Get("view") != "sticks" {
 		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
 		return
 	}
@@ -126,6 +128,11 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), containersTimeout)
 	defer cancel()
+	if q.Get("view") == "sticks" {
+		// Read from sysfs by the service itself; no right is needed.
+		writeJSON(w, http.StatusOK, map[string]any{"schema_version": PluginsSchemaVersion, "sticks": sticks.List("/")})
+		return
+	}
 	if q.Get("view") == "images" {
 		images, code := src.ContainerImages(ctx, correlationID(r))
 		if code != brokerclient.CodeSuccess {
@@ -210,6 +217,7 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		Place     string `json:"place"`
 		Email     string `json:"email"`
 		Password  string `json:"password"`
+		Stick     string `json:"stick"`
 		LogMB     int    `json:"log_mb"`
 		MinFreeGB int    `json:"min_free_gb"`
 		Lines     int    `json:"lines"`
@@ -227,14 +235,14 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	deploy := body.Step == "deploy"
 	updating := body.Step == "update" || body.Step == "update_back" || body.Step == "update_forget" || body.Step == "remove_data"
 	choice := brokerclient.Deploy{Template: body.Template, Port: body.Port, LogMB: defaultLogMB, MinFreeGB: defaultMinFreeGB,
-		Email: body.Email, Password: body.Password}
+		Email: body.Email, Password: body.Password, Stick: body.Stick}
 	// Safebucket's page talks to its store directly: both are set up for the
 	// address this request came to.
 	if deploy && body.Template == "safebucket" {
 		choice.Host = hostName(r.Host)
 	}
 	if !deploy {
-		valid = valid && body.Template == "" && body.Port == 0 && body.Email == "" && body.Password == ""
+		valid = valid && body.Template == "" && body.Port == 0 && body.Email == "" && body.Password == "" && body.Stick == ""
 	}
 	placing, limiting := body.Step == "place", body.Step == "limits"
 	if !limiting {
