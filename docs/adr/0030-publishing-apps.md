@@ -41,7 +41,7 @@ This is a fixed exception to ADR 0023 D2, for this one built-in container only; 
 | Own `pasta` network | Yes | **No** (connection refused to the host's address) |
 | **Host network** | **Yes** | **Yes**, on loopback |
 
-**Residual risk, named.** A proxy that is taken over reaches every listener on loopback, among them Oarfish's own on 8484, and every other local service. It runs as the unprivileged user of the containers, with all capabilities dropped and `no-new-privileges`, and it still needs Oarfish's password to do anything there. The configuration is written by the worker only, and it can name no upstream but 127.0.0.1 on a port of a published app (8080 to 8099) or of the login.
+**Residual risk, named.** A proxy that is taken over reaches every listener on loopback, among them Oarfish's own on 8484, and every other local service. It runs as the unprivileged user of the containers with `no-new-privileges`, and it still needs Oarfish's password to do anything there. **Corrected after the spike PUB0 (measured on both cards, see [Result of the spike PUB0](#result-of-the-spike-pub0)):** "all capabilities dropped" is not possible with the pinned image — its binary carries the file capability `cap_net_bind_service`, and the kernel refuses to execute a file-capability binary with an empty capability bounding set. The proxy therefore runs with the engine's default capability set plus `no-new-privileges`; dropping all capabilities would need an image whose binary carries no file capabilities. The configuration is written by the worker only, and it can name no upstream but 127.0.0.1 on a port of a published app (8080 to 8099) or of the login.
 
 Rejected: the proxy as a package of the distribution (the same reach on loopback, an old version on one of the two systems, a second privileged port capability); TLS and proxying inside the Oarfish service like ADR 0012 A10 (the process that holds the sign-in would face the internet); a tunnel service of a vendor (a cloud dependency; it stays a candidate for connections without a public address, V9).
 
@@ -187,7 +187,55 @@ In a cloud container on 2026-12-29 (amd64, Ubuntu 24.04, Podman 4.9.3 rootless, 
 | Publishing port 443 as the unprivileged user | Refused |
 | Resident memory | proxy about 45 MB, login about 34 MB (amd64) |
 
-**Not checked:** anything of the Cloudflare way (it needs an account), arm64 and both boards, Podman 5.x (the versions on the boards), a public certificate, a router, a phone app, the ufw rules of the Ubuntu card, memory on the Zero 2 W, the released images themselves (the image host was not reachable; both digests exist with an arm64 build).
+**Not checked:** anything of the Cloudflare way (it needs an account), arm64 and both boards, Podman 5.x (the versions on the boards), a public certificate, a router, a phone app, the ufw rules of the Ubuntu card, memory on the Zero 2 W, the released images themselves (the image host was not reachable; both digests exist with an arm64 build). Both boards, arm64, Podman 5.x, the ufw state and the pinned images are now checked in [Result of the spike PUB0](#result-of-the-spike-pub0).
+
+## Result of the spike PUB0
+
+Measured on 2026-12-29 on both reference cards inside the home network; nothing was reachable from the internet, and no router or firewall rule was touched. Setup per card: a throwaway unprivileged user with its own subordinate id range of 65536 ids and lingering; rootless Podman with the two images of V1 pulled by their pinned digests on arm64; the configuration of V4 with `local_certs` added to the global block, base name `home.example.org`, resolved with `curl --resolve`; the proxy with host network and `no-new-privileges` (see the correction in V3); the login published on loopback only, with secure cookie on, analytics off, label provider `none` and one throwaway user; and a stand-in app — a second container of the same pinned proxy image, no third image — published on loopback port 8099, answering with the headers it received. The client was the other card. Everything was removed afterwards and compared against the before-state.
+
+### Pi OS card (Zero 2 W, Raspberry Pi OS 13, Podman 5.4.2)
+
+| Check | Result | Not checked |
+|---|---|---|
+| Browser without login on a protected name | 302 to the login, with the way back in the address | |
+| Other client without login | 401 | |
+| Sign in, then the app | 200, the app sees the user name | |
+| `Remote-User` sent by the client | Never reaches the app: removed without login; with login the app sees the authenticated name, not the sent one; removed also on the name without the extra login | |
+| Plain HTTP | 308; `Location` is `https://<name>/` without the port, correct once the router maps external 443 to 8943 (V2) | following the redirect (no router in the spike) |
+| Unknown host name | TLS handshake fails, no page | |
+| Sign out, then the old cookie | 401 | |
+| Three wrong passwords | each wrong attempt 401; the next attempt, also with the right password, 429; an existing session keeps working (200) | the exact lock duration (consistent with the 300 s default; attempts during the lock stay refused) |
+| Listeners | proxy on 8880 and 8943 on all addresses, login and app on loopback only, no control port anywhere | |
+| Address the proxy sees | the client card's own address, passed on as `X-Forwarded-For`; the app sees the connection from the card's own LAN address (engine address translation), not from 127.0.0.1 | |
+| Proxy with all capabilities dropped | does not start: the exec of the proxy binary is refused (it carries the file capability `cap_net_bind_service`); with `no-new-privileges` alone it runs — see the correction in V3 | an image whose binary carries no file capabilities |
+| ufw | not present on this system | |
+| Memory | proxy about 10 MB, login about 6 MB, stand-in app about 7 MB; all processes of the throwaway user about 103 MB; available memory 195 MB before and 168 MB with all three running | memory under load |
+| Images, pull and start | images 61 MB and 44.2 MB; pull 27 s in total; each container answers 1 to 4 s after start | |
+| After a reboot | the containers do **not** come back: restart policy and lingering leave the user manager running but start no container; manual start works and the stack answers as before. The engine user's own app containers were listening again after the reboot (**Fact:** their ports answered; **Assumption:** they start through boot units, not inspected) | |
+| Removal | user, containers, images, subordinate ids, lingering and all files removed; listeners, users and packages match the before-state | |
+
+### Ubuntu card (Pi 5, Ubuntu 26.04, Podman 5.7.0)
+
+| Check | Result | Not checked |
+|---|---|---|
+| Browser without login on a protected name | 302 to the login, with the way back in the address | |
+| Other client without login | 401 | |
+| Sign in, then the app | 200, the app sees the user name | |
+| `Remote-User` sent by the client | Never reaches the app, in all variants as on the Pi OS card | |
+| Plain HTTP | 308 as on the Pi OS card | following the redirect (no router in the spike) |
+| Unknown host name | TLS handshake fails, no page | |
+| Sign out, then the old cookie | 401 | |
+| Three wrong passwords | as on the Pi OS card: 401 per wrong attempt, then 429 also for the right password; an existing session keeps working | the exact lock duration |
+| Listeners | as on the Pi OS card: 8880/8943 on all addresses, login and app on loopback only, no control port | |
+| Address the proxy sees | as on the Pi OS card | |
+| Proxy with all capabilities dropped | does not start, same cause as on the Pi OS card — see the correction in V3 | an image whose binary carries no file capabilities |
+| ufw | **inactive**; 8880 and 8943 reachable from the other card with it inactive; no rule changed | reachability with ufw active (no rule change allowed) |
+| Memory | proxy about 13 MB, login about 8 MB, stand-in app about 10 MB; all processes of the throwaway user about 182 MB — the same images show notably higher resident memory on this card; available 3388 MB before and 3330 MB with all three running | memory under load |
+| Images, pull and start | images 61 MB and 44.2 MB; pull 8 s in total; each container answers 1 to 4 s after start | |
+| After a reboot | as on the Pi OS card: the containers do **not** come back, manual start works; the engine user's own app containers were listening again after the reboot (**Fact:** their ports answered; **Assumption:** boot units, not inspected) | |
+| Removal | everything of the spike removed and verified against the before-state; the engine user's own app containers, which the approved reboot had started although they were stopped before, were left running (owner's decision) | |
+
+Not checked on both cards: a public certificate, router forwarding, anything reachable from the internet, the tunnel way of V10, phone apps, IPv6, HTTP/3, rate limiting, a real app of the catalogue instead of the stand-in, long-run stability, memory under load, the AppArmor audit on the Ubuntu card.
 
 ## Build plan
 
