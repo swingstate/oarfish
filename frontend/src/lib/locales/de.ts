@@ -2394,6 +2394,7 @@ export const deUi = {
   appsTestedOn: 'Getestet auf {hardware}, {system}, am {date}',
   appsTestedNot: 'Auf dieser Hardware nicht getestet',
   appsCardAll: 'Alle Apps verwalten',
+  appsCardBusy: 'Installation läuft …',
   moreMemTitle: 'Arbeitsspeicher',
   moreMemAll: 'Alle Dienste anzeigen',
   moreEstimated: 'Werte geschätzt',
