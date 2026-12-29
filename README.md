@@ -13,9 +13,9 @@ Set it up once, then do everything in the browser. No terminal, no SSH.</p>
 
 ## Apps
 
-Your apps run in separate **Podman** containers, without root. Oarfish sets everything up and shows you the changes before it makes them.
+Your apps run in separate **Podman** containers, without root.
 
-These are the first verified apps, and more will be added from time to time. Vaultwarden is new and still waiting for its check.
+These are the first verified apps, and more will be added from time to time. Installation is easy through the integrated App Store. 
 
 | For | Ready to add <img src="docs/images/spacer.svg" width="1200" height="1" alt=""> |
 |---|---|
