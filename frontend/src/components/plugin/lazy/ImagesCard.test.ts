@@ -31,7 +31,8 @@ test('deletes only an image nothing uses, after a yes', async () => {
   );
   render(ImagesCard, { plugin: { id: 'containers' } as PluginEntry, rows: [{ id: used, name: 'web', image: 'web', state: 'running' }], errorText: (c: string) => c });
   expect(await screen.findByText('library/old')).toBeTruthy();
-  expect(screen.getAllByTestId('image-row')).toHaveLength(3);
+  expect(screen.getAllByTestId('image-row')).toHaveLength(2);
+  expect(screen.getAllByTestId('image-row-unused')).toHaveLength(1);
   expect(screen.getAllByTestId('image-remove')).toHaveLength(1);
   await fireEvent.click(screen.getByTestId('image-remove'));
   expect(sent).toEqual([]);

@@ -3268,6 +3268,11 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsImageUnused` | Nicht verwendet | Not used |
 | `appsImageDelete` | Löschen | Delete |
 | `appsImageDeleteText` | {name} löschen? Frei werden bis zu {size}. Beim nächsten Gebrauch wird es neu geladen. | Delete {name}? Up to {size} becomes free. It is downloaded again when needed. |
+| `appsImagesUsed` | Genutzt | In use |
+| `appsImagesUnusedSection` | Ungenutzt | Unused |
+| `appsImagesDeleteAll` | Alle löschen | Delete all |
+| `appsImagesDeleteAllText` | Alle {count} ungenutzten Images löschen? Frei werden bis zu {size}. | Delete all {count} unused images? Up to {size} becomes free. |
+| `appsImagesDeleteAllFailed` | {count} Images konnten nicht gelöscht werden. | {count} images could not be deleted. |
 | `appsList` | App-Liste | App list |
 | `appsListHint` | Neue Versionen der Apps suchen. | Look for new versions of the apps. |
 | `appsListCheck` | Nach Updates suchen | Check for updates |
