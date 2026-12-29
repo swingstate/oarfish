@@ -10,7 +10,7 @@
 3. **The optional login can be locked by a stranger.** Three wrong passwords for an existing user name lock that name for 300 s, also for the right password (measured). Sessions that already exist keep working.
 4. **An app with its own login gets no protection from Oarfish** against password guessing. The proxy has no rate limit.
 5. **The login program had several security advisories in 2026**, among them [CVE-2026-137182](https://intel.fencer.dev/CVE-2026-137182) (critical, fixed in 5.2.0) and [CVE-2026-77561](https://intel.fencer.dev/CVE-2026-77561) (fixed in 5.1.0). Whoever ships it has to follow it.
-6. **Without a public IPv4 address it does not work.** Many home connections have none (**Assumption** about the market, not measured). The page has to say so before anything is set up.
+6. **The direct way needs a public IPv4 address.** Many home connections have none (**Assumption** about the market, not measured). The owner wants publishing to work on any connection (2026-12-29), so the design has a second way through a tunnel (V10).
 7. **The names of published apps become public.** Each certificate is listed in public certificate logs (**Assumption**, general property of public authorities).
 
 ## Context
@@ -28,7 +28,7 @@ The plugin "Veröffentlichen" (id `publish`) installs a reverse proxy (Caddy) an
 - The proxy listens on **8880** (HTTP) and **8943** (HTTPS). Both are outside the range of apps (8080 to 8099) and not 8484. HTTP/3 is off.
 - The person forwards on the router: external 80 to 8880, external 443 to 8943. **Oarfish never changes the router** (no UPnP) and writes no firewall rule.
 - IPv4 only in the first version. The page warns when the domain has an IPv6 address record.
-- **It works with any DNS provider** (owner's goal, 2026-12-29). The person brings a domain or a dynamic-DNS name and points the base name and every name below it at the connection, once, at the provider. The certificates are proven over ports 80 and 443, so **Oarfish needs no access to the DNS and stores no credential of a provider**. It does not update a changing address; the router or the provider does. A connection without a public IPv4 address is the case this does not cover (V9, Q5).
+- **It works with any DNS provider** (owner's goal, 2026-12-29). The person brings a domain or a dynamic-DNS name and points the base name and every name below it at the connection, once, at the provider. The certificates are proven over ports 80 and 443, so **Oarfish needs no access to the DNS and stores no credential of a provider**. It does not update a changing address; the router or the provider does. This is the direct way; V10 covers connections without a public IPv4 address.
 - **One base name, one sub-name per app** (`fotos.name.example.org`), and `auth.name.example.org` for the login. The login cookie is set for the base name, so apps on unrelated domains cannot share it (measured: `Domain=` is the parent of the login's host).
 
 ### V3. The proxy runs with host networking
@@ -90,7 +90,7 @@ The login program listens on `127.0.0.1:8478` with: secure cookie on, analytics 
 
 ### V5. Which apps can be published, and with which login
 
-The person chooses per app "nur die Anmeldung der App" or "zusätzlich die Anmeldung davor". The extra login does not work with the phone apps of services such as Navidrome, Jellyfin or Vaultwarden, because they cannot follow a redirect to a login page (**Assumption**, checked per app in PUB3).
+The person chooses per app "nur die Anmeldung der App" or "zusätzlich die Anmeldung davor". The extra login does not work with the phone apps of services such as Navidrome, Jellyfin or Vaultwarden, because they cannot follow a redirect to a login page (**Assumption**, checked per app in PUB4).
 
 A table in the worker fixes the class of each app of the list; an app without an entry cannot be published.
 
@@ -103,7 +103,7 @@ A table in the worker fixes the class of each app of the list; an app without an
 
 Oarfish's own page is never published; no name, port or template can express it. A new app of the list is "never" until the table names it.
 
-The table rests on general knowledge of the apps. PUB3 confirms each entry on hardware, including what an app needs behind a proxy (some refuse forwarded requests until they are told to trust them).
+The table rests on general knowledge of the apps. PUB4 confirms each entry on hardware, including what an app needs behind a proxy (some refuse forwarded requests until they are told to trust them).
 
 ### V6. The account of the extra login
 
@@ -132,7 +132,28 @@ One page, few words. Not set up: what it does, the two port forwards to make, th
 
 ### V9. Not in this design
 
-Wildcard certificates and DNS challenges, updating DNS records, IPv6, several users or groups of the login, OAuth or LDAP, a second factor, rate limiting, publishing for connections without a public address, publishing anything that is not an app of Oarfish.
+Wildcard certificates and DNS challenges, updating DNS records, IPv6, several users or groups of the login, OAuth or LDAP, a second factor, rate limiting, an own relay server (V10), publishing anything that is not an app of Oarfish.
+
+### V10. Two ways in
+
+The page asks which way to use. Everything else (classes of V5, the extra login, the operations of V7) is the same.
+
+| | Direct (V2) | Cloudflare Tunnel |
+|---|---|---|
+| Works without a public IPv4 address | No | Yes |
+| Router | Two forwards | Nothing |
+| DNS | Any provider, records set once by the person | The domain must use Cloudflare's name servers; Oarfish sets one record per app |
+| Who can read the traffic | Only the hardware and the visitor | Also Cloudflare, which ends TLS |
+| Limits | none of a vendor | The free plan [does not allow video streaming](https://developers.cloudflare.com/fundamentals/reference/policies-compliances/delivering-videos-with-cloudflare/), which concerns Jellyfin |
+| Stored credential | none | An API token and the tunnel token, readable by root only |
+
+**The tunnel way, all of it in the page** after three steps outside Oarfish that happen once (an account, the domain's name servers, an API token). The person pastes the token. Oarfish then creates the tunnel, sets its rules and the DNS records, removes them again and shows the state, [through the vendor's API](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel-api/). The connector is one more hidden container, pinned by digest, that only dials out. It hands requests to the proxy on loopback, which keeps the extra login and removes identity headers. The visitor's address arrives in a header that the proxy takes from the connector only.
+
+The token needs "Cloudflare Tunnel: Edit" on the account and "DNS: Edit" on the one zone. **Named risk:** with it, every record of that zone can be changed, mail records included. It passes to the root side like the password of V6, is never shown again, and "Alles abschalten" can delete it. Oarfish removes only records and tunnels it created (ORB-PLG-011). No request of V7 carries an address of the API.
+
+This changes ORB-NET-004 nowhere: Oarfish still works without any cloud service; the tunnel is a choice.
+
+**Later, without a vendor: an own relay server.** A small rented server forwards ports 80 and 443 to the hardware, which dials out to it, and TLS stays on the hardware. Checked in the container with frp 0.72.1 and the PROXY protocol: the sign-in flow worked through the relay, the proxy saw the visitor's address, the certificate was the hardware's own, and a client with a wrong token was refused; plain HTTP needs its own redirect block. It is left out at first because the person has to rent and maintain the server, and setting it up without a shell needs its own design.
 
 ## Threats
 
@@ -146,6 +167,7 @@ Wildcard certificates and DNS challenges, updating DNS records, IPv6, several us
 | Proxy taken over reaches loopback | V3 | Sign-in attempts against Oarfish on loopback |
 | Port of an app reached directly | The router forwards 80 and 443 only | A router that lets IPv6 in exposes app ports without the extra login |
 | Flood from the internet | none | The Zero 2 W can be made unusable |
+| The API token is read | Root-only file, one zone, never shown again | Root on the hardware, or a copy of the card, can change the zone's DNS |
 | Unknown host name | No certificate, handshake fails (measured) | The address itself is visible to scanners |
 
 ## What was checked
@@ -165,7 +187,7 @@ In a cloud container on 2026-12-29 (amd64, Ubuntu 24.04, Podman 4.9.3 rootless, 
 | Publishing port 443 as the unprivileged user | Refused |
 | Resident memory | proxy about 45 MB, login about 34 MB (amd64) |
 
-**Not checked:** arm64 and both boards, Podman 5.x (the versions on the boards), a public certificate, a router, a phone app, the ufw rules of the Ubuntu card, memory on the Zero 2 W, the released images themselves (the image host was not reachable; both digests exist with an arm64 build).
+**Not checked:** anything of the Cloudflare way (it needs an account), arm64 and both boards, Podman 5.x (the versions on the boards), a public certificate, a router, a phone app, the ufw rules of the Ubuntu card, memory on the Zero 2 W, the released images themselves (the image host was not reachable; both digests exist with an arm64 build).
 
 ## Build plan
 
@@ -174,7 +196,8 @@ In a cloud container on 2026-12-29 (amd64, Ubuntu 24.04, Podman 4.9.3 rootless, 
 | PUB0 | Spike on both boards inside the home network with local certificates: V3 with Podman 5, the two ports, ufw, start after a reboot, memory, removal | Every assumption about the boards has a result; the boards are as before |
 | PUB1 | Root side: template, table of classes, containers, operations, one catalogue version | Unit tests for every refusal of V5 and V7; nothing to click yet |
 | PUB2 | Plugin, page, service | The flows of V8 on both boards, still not exposed |
-| PUB3 | Real test with router forwarding: staging certificates first, then real ones; a phone on mobile data; each app of V5 | The owner at home; the list of apps with their class is confirmed |
+| PUB3 | The tunnel way of V10 with a test domain at home | Publish, use and remove without a shell; nothing left in the zone |
+| PUB4 | Real test of the direct way with router forwarding: staging certificates first, then real ones; a phone on mobile data; each app of V5 | The owner at home; the list of apps with their class is confirmed |
 
 ## Questions for the owner
 
@@ -184,8 +207,8 @@ In a cloud container on 2026-12-29 (amd64, Ubuntu 24.04, Podman 4.9.3 rootless, 
 | Q2 | Accept that a proxy with host networking reaches loopback (V3)? | Yes, with the limits of V3 |
 | Q3 | Take the classes of V5, in particular AdGuard and Pi-hole never? | Yes |
 | Q4 | How are security fixes of the two components shipped? With an Oarfish release, or through the signed app list? | With a release in the first version: the list has no place for hidden entries, and older Oarfish versions refuse a list with unknown members |
-| Q5 | Does your connection have a public IPv4 address? | Check in the router before PUB0; without one, the test PUB3 cannot run |
-| Q6 | Must publishing work without a public IPv4 address from the first version? That needs a tunnel over a server on the internet, the owner's own or a service's | No: say so plainly on the page first, design the tunnel as a second step |
+| Q5 | Does your connection have a public IPv4 address? | Only decides where the direct way can be tested (PUB4) |
+| Q6 | Is Cloudflare acceptable as the tunnel of the first version, with the limits of V10? | Yes: it is the only way found that works on any connection from the page alone |
 
 ## Kurzfassung (Deutsch)
 
@@ -194,4 +217,4 @@ In a cloud container on 2026-12-29 (amd64, Ubuntu 24.04, Podman 4.9.3 rootless, 
 3. Pro App wählst du: nur die Anmeldung der App, oder zusätzlich eine Anmeldung davor. Handy-Apps vertragen meist nur die erste.
 4. Oarfish selbst wird nie veröffentlicht, AdGuard und Pi-hole auch nicht.
 5. Risiken: Eine frisch installierte App kann von Fremden übernommen werden, deshalb die Rückfrage. Die Anmeldung davor lässt sich von Fremden für fünf Minuten sperren.
-6. Gebraucht wird eine öffentliche IPv4-Adresse an deinem Anschluss.
+6. Zwei Wege: direkt über den Router (braucht eine öffentliche IPv4-Adresse) oder über einen Cloudflare-Tunnel (geht an jedem Anschluss, aber Cloudflare kann mitlesen).
