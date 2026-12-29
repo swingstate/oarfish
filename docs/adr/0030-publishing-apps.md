@@ -1,6 +1,6 @@
 # ADR 0030: Publishing apps on the internet (plugin "Veröffentlichen")
 
-- Status: **Proposed** (2026-12-29). A design only: nothing is built, nothing is Verified, and no requirement of the specification is changed. The owner asked for the draft; the release and the questions at the end are open.
+- Status: **Proposed** (2026-12-29). A design only: nothing is built, nothing is Verified, and no requirement of the specification is changed. The owner asked for the draft; the release is `v0.2.0` (Q1); the questions at the end without "Decided" are open.
 - Builds on [ADR 0012](0012-lan-access-https.md), [ADR 0015](0015-plugin-system.md), [ADR 0019](0019-containers-plugin.md), [ADR 0023](0023-app-list-and-own-containers.md). Related: ORB-SEC-010, -012, ORB-PLG-005, -012, ORB-NET-004, -005.
 
 ## Read this first: findings and risks
@@ -111,7 +111,7 @@ Home Assistant answers a proxy only after its own configuration names it as trus
 
 ### V6. The account of the extra login
 
-A user name and password of its own, never the Oarfish password (the root side refuses a match with its verifier, as ADR 0029 H3 proposes), at least 12 characters. The page suggests a name that is not `admin`. The password travels to the worker like a share password (ADR 0020 N-6), is stored only as a bcrypt hash, and is never shown, logged or audited. A second factor (a code from an authenticator app, which the login program offers) is recommended for the first version, optional, with the pattern of [ADR 0024](0024-two-factor-login.md) (Q7; not tested).
+A user name and password of its own, never the Oarfish password (the root side refuses a match with its verifier, as ADR 0029 H3 proposes), at least 12 characters. The page suggests a name that is not `admin`. The password travels to the worker like a share password (ADR 0020 N-6), is stored only as a bcrypt hash, and is never shown, logged or audited. A second factor (a code from an authenticator app, which the login program offers) is part of the first version, optional, with the pattern of [ADR 0024](0024-two-factor-login.md) (Q7). Not tested yet: PUB1 checks it, and `publish.setup` and the page get what it needs.
 
 Settings of the login program: 5 wrong attempts lock a name for 300 s; a session lasts 7 days (its default is 1 day); sessions are kept on disk. The page has "Sperre aufheben", which stops and starts the login program: the lock is gone and sessions stay (both measured).
 
@@ -298,19 +298,19 @@ Same kind of cloud container, 2026-12-29, pinned proxy image 2.11.4:
 | PUB3 | The tunnel way of V10 with a test domain at home | Publish, use and remove without a shell; nothing left in the zone; real connector headers as simulated; an upload above 100 MB fails with an understandable message |
 | PUB4 | Real test of the direct way with router forwarding: staging certificates first, then real ones; a phone on mobile data; each app of V5 | The owner at home; class of every app confirmed; no open redirect at the login; from outside nothing but the published names answers |
 
-PUB3 and PUB4 end with a written check from outside of each threat in the table above. Publishing ships only after both.
+PUB3 and PUB4 end with a written check from outside of each threat in the table above. Publishing ships only after both, in `v0.2.0`: first on the dev channel, then as a preview, then as the release (Q1).
 
 ## Questions for the owner
 
 | No. | Question | Recommendation |
 |---|---|---|
-| Q1 | In which release? | `0.2.0` or later, not before the MVP |
+| Q1 | In which release? | **Decided** (owner, 2026-12-29): `v0.2.0`, after the MVP `v0.1.0`; tried on the dev channel first, then as a preview, then released |
 | Q2 | Accept that a proxy with host networking reaches loopback (V3)? | Yes, with the limits of V3 |
 | Q3 | Take the classes of V5, in particular AdGuard and Pi-hole never? | Yes |
 | Q4 | How are security fixes of the two components shipped? With an Oarfish release, or through the signed app list? | With a release in the first version: the list has no place for hidden entries, and older Oarfish versions refuse a list with unknown members |
 | Q5 | Does your connection have a public IPv4 address? | Only decides where the direct way can be tested (PUB4) |
 | Q6 | Is Cloudflare acceptable as the tunnel of the first version, with the limits of V10? | **Decided: yes** (owner, 2026-12-29). The first version has two ways: direct and Cloudflare Tunnel |
-| Q7 | A second factor for the extra login in the first version? | Yes, optional: the page faces the internet |
+| Q7 | A second factor for the extra login in the first version? | **Decided: yes** (owner, 2026-12-29), optional for the person |
 
 ## Kurzfassung (Deutsch)
 
