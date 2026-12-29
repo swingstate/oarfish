@@ -126,6 +126,16 @@ func runContainers(h packageHost, req request, res *result) {
 		h.foldersChanging()
 		defer h.foldersChanged()
 	}
+	// A name of publishing follows its app, not a port number (ADR 0030
+	// V11): before a change of an app's container the name goes out of the
+	// proxy first, and after it the configuration is written again from the
+	// live state. A removed app loses its binding; a stopped or updated one
+	// keeps it and gets its name back when its container is up again.
+	if req.Engine == engineRef && req.Container != "" && publishChangesContainer(req.Op) {
+		drop := req.Op == opContainersRemove || req.Op == opContainersRemoveData
+		h.publishBeforeChange(ctx, req.Container, drop)
+		defer h.syncPublish(ctx)
+	}
 	if req.Op == opContainersUse {
 		refusal := h.useEngine(req.Preflight)
 		res.Refusal = &refusal
@@ -142,6 +152,9 @@ func runContainers(h packageHost, req request, res *result) {
 		}
 		res.Refusal = &refusal
 		if refusal == refusalNone {
+			// The two hidden containers of publishing are not apps (ADR 0030
+			// V1): they are not in the list.
+			rows = slices.DeleteFunc(rows, isPublishRow)
 			res.Containers = &containerList{Rows: rows, More: more}
 			if req.Engine != engineDocker {
 				res.Containers.Marks = appMarks()
@@ -531,6 +544,11 @@ func (h packageHost) controlContainer(ctx context.Context, engine, step, id stri
 	}
 	i := slices.IndexFunc(rows, func(r containerRow) bool { return r.ID == id })
 	if i < 0 {
+		return refusalContainerGone
+	}
+	// The two hidden containers of publishing are not apps and cannot be
+	// stopped, started or restarted there (ADR 0030 V1).
+	if engine == engineRef && isPublishRow(rows[i]) {
 		return refusalContainerGone
 	}
 	// An app with parts uses the network of one of them: that one starts first

@@ -126,6 +126,8 @@ func (b *broker) respond(c Caller, line []byte) []byte {
 		a = b.sshOp(c, req) // writes its own lines of the record
 	case isStorageOp(req.Op):
 		a = b.storageOp(c, req) // writes its own lines of the record
+	case isPublishOp(req.Op):
+		a = b.publishOp(c, req) // writes its own lines of the record
 	case isWorkerOp(req.Op):
 		a = b.workerOp(c, req) // writes its own lines of the record
 	}

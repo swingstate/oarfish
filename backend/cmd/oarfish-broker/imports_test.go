@@ -20,6 +20,7 @@ var allowedThirdParty = map[string]bool{
 	"github.com/swingstate/oarfish/backend/internal/applist":       true, // standard library only (ADR 0023)
 	"github.com/swingstate/oarfish/backend/internal/containerview": true, // standard library only (A21)
 	"github.com/swingstate/oarfish/backend/internal/sticks":        true, // standard library only (A26)
+	"github.com/swingstate/oarfish/backend/internal/owncontainer":  true, // standard library only (ADR 0023 D; the name form of own containers, ADR 0030 V5)
 	"golang.org/x/crypto/argon2":                                   true,
 	"golang.org/x/crypto/blake2b":                                  true, // argon2 uses it
 	"golang.org/x/sys/cpu":                                         true, // blake2b and argon2 use it
@@ -91,7 +92,8 @@ func TestOnlySystemctlExecutes(t *testing.T) {
 			}
 		}
 		// The broker writes files in exactly four places: the grants, the
-		// limiter and the verifier (admin.go), the operations record
+		// limiter, the verifier and, since PUB1, the memory-backed password
+		// file of a publish setup (admin.go), the operations record
 		// (record.go), since TR1b-2 the request files and the folders of the
 		// workers (worker.go), and since G8.2 the folder and the removals of
 		// the plugin registry, the ledger and, since G9.4, the kept shield of

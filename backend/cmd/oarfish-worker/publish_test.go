@@ -1,0 +1,608 @@
+package main
+
+// Class C: the worker side of publishing (ADR 0030 V1, V3, V4, V6, V7, V11;
+// PUB1) against a fake engine and temporary directories. Throwaway values
+// only; the base name is the example name of ADR 0030, no real value appears.
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"golang.org/x/crypto/bcrypt"
+)
+
+// newPublishHost makes a worker host with a fake engine and a temporary
+// root: /srv for the folders, /proc/meminfo for the memory, and a fake run
+// that answers the engine's list and records every call.
+func newPublishHost(t *testing.T, meminfo string, list string) (*packageHost, *[]string) {
+	t.Helper()
+	root := t.TempDir()
+	for _, d := range []string{"/srv", "/proc", "/run/oarfish-broker/grants"} {
+		if err := os.MkdirAll(root+d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(root+"/proc/meminfo", []byte(meminfo), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	calls := &[]string{}
+	h := &packageHost{root: root, stateDir: root, answersHTTP: func(context.Context, int, string) bool { return true }}
+	h.run = func(_ context.Context, path string, args []string) ([]byte, int, error) {
+		*calls = append(*calls, path+" "+strings.Join(args, " "))
+		if args[0] == "ps" {
+			return []byte(list), 0, nil
+		}
+		return []byte("[]"), 0, nil
+	}
+	return h, calls
+}
+
+const publishTestMeminfo = "MemTotal:      512000 kB\nMemAvailable:   200000 kB\n"
+
+// The list of the engine with one running app and the two hidden containers.
+func publishTestList(app string, port int) string {
+	id := func(c string) string { return strings.Repeat(c, 64) }
+	return `[
+{"Id":"` + id("a") + `","Names":["oarfish-` + app + `"],"Image":"example.io/` + app + `:1","State":"running","Labels":{"oarfish.template":"` + app + `"},"Ports":[{"host_port":` + strconv.Itoa(port) + `,"protocol":"tcp"}]},
+{"Id":"` + id("b") + `","Names":["` + publishProxyName + `"],"Image":"` + publishProxyImage + `","State":"running","Labels":{"` + publishLabel + `":"proxy"}},
+{"Id":"` + id("c") + `","Names":["` + publishLoginName + `"],"Image":"` + publishLoginImage + `","State":"running","Labels":{"` + publishLabel + `":"login"}}
+]`
+}
+
+// The configuration of V4 from the fixed template: the global block, the
+// identity headers stripped on every name, the login, and one block per app
+// with its login mode. A name is written only when the worker sees the
+// container on its port (V11).
+func TestRenderCaddyfile(t *testing.T) {
+	rec := &publishRecord{Base: "home.example.org", User: "alice", Apps: []publishRecordApp{
+		{App: "jellyfin", Sub: "fotos", Login: "extra", Port: 8080},
+		{App: "syncthing", Sub: "sync", Login: "app", Port: 8081},
+		{App: "immich", Sub: "bilder", Login: "extra", Port: 8082},
+	}}
+	out := string(renderCaddyfile(rec, map[string]int{"jellyfin": 8080, "syncthing": 8081}))
+	for _, want := range []string{
+		"admin off", "http_port 8880", "https_port 8943", "protocols h1 h2",
+		"(strip_identity) {", "request_header -Remote-User", "request_header -Remote-Groups",
+		"auth.home.example.org {", "reverse_proxy 127.0.0.1:8478",
+		"fotos.home.example.org {", "forward_auth 127.0.0.1:8478 {", "uri /api/auth/caddy",
+		"copy_headers Remote-User Remote-Name Remote-Email Remote-Groups", "reverse_proxy 127.0.0.1:8080",
+		"sync.home.example.org {", "reverse_proxy 127.0.0.1:8081",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	// immich is not up: its name answers nothing (V11).
+	if strings.Contains(out, "bilder.home.example.org") {
+		t.Errorf("the name of a container that is not up is written:\n%s", out)
+	}
+	// No request carries a port: the ports come from the live list, and the
+	// record's own port is not used when the live one differs (V11).
+	out = string(renderCaddyfile(rec, map[string]int{"jellyfin": 8099}))
+	if !strings.Contains(out, "reverse_proxy 127.0.0.1:8099") || strings.Contains(out, "127.0.0.1:8080") {
+		t.Errorf("the live port is not used:\n%s", out)
+	}
+}
+
+// The argv of the two hidden containers (V1, V2, V3 corrected, V11).
+func TestPublishArgv(t *testing.T) {
+	proxy := strings.Join(publishProxyArgs("/srv/oarfish-apps/publish"), " ")
+	for _, want := range []string{
+		"--name " + publishProxyName, "--network host", "--cap-drop ALL", "--cap-add net_bind_service",
+		"--security-opt no-new-privileges", "--restart always", "--memory 128m", "--log-opt max-size=5mb",
+		"--oom-score-adj 500", publishProxyImage,
+	} {
+		if !strings.Contains(proxy, want) {
+			t.Errorf("proxy argv misses %q: %s", want, proxy)
+		}
+	}
+	if strings.Contains(proxy, "--publish") {
+		t.Errorf("the proxy with host networking publishes no port: %s", proxy)
+	}
+	login := strings.Join(publishLoginArgs("/srv/oarfish-apps/publish"), " ")
+	for _, want := range []string{
+		"--name " + publishLoginName, "--cap-drop ALL", "--cap-add net_bind_service",
+		"--security-opt no-new-privileges", "--restart always", "--memory 96m",
+		"--publish 127.0.0.1:8478:8478", "--env-file", publishLoginImage,
+	} {
+		if !strings.Contains(login, want) {
+			t.Errorf("login argv misses %q: %s", want, login)
+		}
+	}
+	if strings.Contains(login, "--network host") {
+		t.Errorf("only the proxy gets host networking (V3): %s", login)
+	}
+	validate := strings.Join(publishValidateArgs("/srv/oarfish-apps/publish"), " ")
+	// The image has no entrypoint (measured on the board in PUB1), so the
+	// command names the caddy binary itself.
+	if !strings.Contains(validate, "caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile") || !strings.Contains(validate, "--cap-add net_bind_service") {
+		t.Errorf("validate argv: %s", validate)
+	}
+	// Both images are pinned by digest (V1).
+	for _, image := range []string{publishProxyImage, publishLoginImage} {
+		if !strings.Contains(image, "@sha256:") {
+			t.Errorf("image not pinned by digest: %s", image)
+		}
+	}
+}
+
+// The environment of the login program (V4, V6).
+func TestLoginEnv(t *testing.T) {
+	env := loginEnv("home.example.org")
+	for _, want := range []string{
+		"TINYAUTH_SERVER_PORT=8478", "TINYAUTH_APPURL=https://auth.home.example.org",
+		"TINYAUTH_LABELPROVIDER=none", "TINYAUTH_ANALYTICS_ENABLED=false",
+		"TINYAUTH_AUTH_USERSFILE=/data/users.txt", "TINYAUTH_AUTH_SECURECOOKIE=true",
+		"TINYAUTH_AUTH_SESSIONEXPIRY=604800", "TINYAUTH_AUTH_LOGINMAXRETRIES=5",
+		"TINYAUTH_AUTH_LOGINTIMEOUT=300", "TINYAUTH_DATABASE_PATH=/data/tinyauth.db",
+	} {
+		if !strings.Contains(env, want) {
+			t.Errorf("login env misses %q", want)
+		}
+	}
+	// The login does not listen on the loopback of its own network only: the
+	// host publishes 127.0.0.1, and no address inside narrows it wrongly.
+	if strings.Contains(env, "TINYAUTH_SERVER_ADDRESS") {
+		t.Errorf("the login env names an address: %s", env)
+	}
+}
+
+// The setup of V4 and V6 with a fake engine: the folders, the users file with
+// the bcrypt hash, the configuration, the two containers, the record, and the
+// restart service of V11.
+func TestPublishSetup(t *testing.T) {
+	h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	req := request{Op: opPublishSetup, CorrelationID: strings.Repeat("a", 64),
+		Publish: &publishRequest{Base: "home.example.org", User: "alice", Second: true}}
+	// The password file of the fixed rule, written by the broker.
+	pwPath := h.root + publishPWPath(req.CorrelationID)
+	if err := os.MkdirAll(filepath.Dir(pwPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pwPath, []byte("a-throwaway-password-1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	refusal, st := h.publishSetup(context.Background(), req, nil, on)
+	if refusal != refusalNone {
+		t.Fatalf("setup: %q (calls %v)", refusal, *calls)
+	}
+	if st == nil || !st.Setup || st.Provisioning == "" || !strings.HasPrefix(st.Provisioning, "otpauth://totp/alice?secret=") {
+		t.Errorf("answer: %+v", st)
+	}
+	// The users file: one line, the bcrypt hash of the password, the secret
+	// of the second factor; mode 0600, owned by the engine's user.
+	users, err := os.ReadFile(h.root + "/srv/oarfish-apps/publish/login-data/users.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := strings.Split(strings.TrimRight(string(users), "\n"), ":")
+	if len(parts) != 3 || parts[0] != "alice" {
+		t.Fatalf("users file: %q", users)
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(parts[1]), []byte("a-throwaway-password-1")); err != nil {
+		t.Errorf("the hash does not verify: %v", err)
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(parts[1]), []byte("wrong-password")); err == nil {
+		t.Errorf("the hash verifies a wrong password")
+	}
+	if fi, err := os.Stat(h.root + "/srv/oarfish-apps/publish/login-data/users.txt"); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("users file mode: %v %v", fi, err)
+	}
+	// The password file is removed after reading (success case).
+	if _, err := os.Stat(pwPath); !os.IsNotExist(err) {
+		t.Errorf("the password file is still there: %v", err)
+	}
+	// The password is in no file the worker wrote but the users file hash.
+	for _, f := range []string{"/srv/oarfish-apps/publish/login.env", "/srv/oarfish-apps/publish/Caddyfile"} {
+		b, err := os.ReadFile(h.root + f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), "a-throwaway-password-1") {
+			t.Errorf("the password is in %s", f)
+		}
+	}
+	// Both containers are started, the proxy with host networking, and the
+	// restart service is enabled (V11: they come back after a reboot).
+	joined := strings.Join(*calls, "\n")
+	for _, want := range []string{"run --detach", publishProxyName, publishLoginName, "pull", "validate", "--user enable podman-restart.service"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("calls miss %q", want)
+		}
+	}
+	// The record is kept, without the password.
+	rec, err := h.readPublishRecord()
+	if err != nil || rec == nil || rec.Base != "home.example.org" || rec.User != "alice" || !rec.Second {
+		t.Errorf("record: %+v %v", rec, err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(h.stateDir, publishRecordName))
+	if strings.Contains(string(raw), "a-throwaway-password-1") || strings.Contains(string(raw), "$2") {
+		t.Errorf("the record carries a secret: %s", raw)
+	}
+	// A second setup is refused (V7).
+	if refusal, _ := h.publishSetup(context.Background(), req, rec, on); refusal != refusalPublishAlreadySetup {
+		t.Errorf("second setup: %q", refusal)
+	}
+}
+
+// The refusals of the setup and the way back of V11.
+func TestPublishSetupRefusals(t *testing.T) {
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	mkreq := func() request {
+		return request{Op: opPublishSetup, CorrelationID: strings.Repeat("b", 64),
+			Publish: &publishRequest{Base: "home.example.org", User: "alice"}}
+	}
+	// Little memory: refused before anything is downloaded (V11).
+	h, calls := newPublishHost(t, "MemTotal: 512000 kB\nMemAvailable: 100000 kB\n", "[]")
+	if refusal, _ := h.publishSetup(context.Background(), mkreq(), nil, on); refusal != refusalPublishMemoryLow {
+		t.Errorf("little memory: %q", refusal)
+	}
+	if slices.ContainsFunc(*calls, func(s string) bool { return strings.Contains(s, "pull") }) {
+		t.Errorf("downloaded before the memory check: %v", *calls)
+	}
+	// No memory limit where the kernel offers none (V11, ADR 0019 finding 1).
+	h, _ = newPublishHost(t, publishTestMeminfo, "[]")
+	if refusal, _ := h.publishSetup(context.Background(), mkreq(), nil, deployHost{uid: os.Geteuid(), gid: os.Getegid()}); refusal != refusalNoMemoryLimit {
+		t.Errorf("no memory limit: %q", refusal)
+	}
+	// No password file: refused, and nothing is left behind.
+	h, calls = newPublishHost(t, publishTestMeminfo, "[]")
+	if refusal, _ := h.publishSetup(context.Background(), mkreq(), nil, on); refusal != refusalPublishFailed {
+		t.Errorf("no password file: %q", refusal)
+	}
+	if _, err := h.readPublishRecord(); err != nil {
+		t.Errorf("record after refusal: %v", err)
+	} else if rec, _ := h.readPublishRecord(); rec != nil {
+		t.Errorf("a record was written on refusal")
+	}
+	// A failed validation puts the old file back and starts no proxy (V11).
+	h, calls = newPublishHost(t, publishTestMeminfo, "[]")
+	h.run = func(_ context.Context, path string, args []string) ([]byte, int, error) {
+		*calls = append(*calls, path+" "+strings.Join(args, " "))
+		if args[0] == "ps" {
+			return []byte("[]"), 0, nil
+		}
+		if slices.Contains(args, "validate") {
+			return nil, 1, nil // the configuration is refused
+		}
+		return []byte("[]"), 0, nil
+	}
+	req := mkreq()
+	pwPath := h.root + publishPWPath(req.CorrelationID)
+	if err := os.MkdirAll(filepath.Dir(pwPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pwPath, []byte("a-throwaway-password-1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if refusal, _ := h.publishSetup(context.Background(), req, nil, on); refusal != refusalPublishFailed {
+		t.Errorf("failed validation: %q", refusal)
+	}
+	if slices.ContainsFunc(*calls, func(s string) bool {
+		return strings.Contains(s, publishProxyName) && strings.Contains(s, "run --detach")
+	}) {
+		t.Errorf("the proxy was started with an unvalidated configuration: %v", *calls)
+	}
+	if rec, _ := h.readPublishRecord(); rec != nil {
+		t.Errorf("a record was written on failed validation")
+	}
+	// The password file is removed on the error case too.
+	if _, err := os.Stat(pwPath); !os.IsNotExist(err) {
+		t.Errorf("error case: the password file is still there: %v", err)
+	}
+}
+
+// The password file is removed in every case (owner, 2026-12-29): success,
+// error, crash and reboot. The worker removes it after reading; the broker
+// removes it after the worker's end and sweeps stale files; the directory is
+// a tmpfs, so a reboot leaves nothing.
+func TestPublishPasswordFileCases(t *testing.T) {
+	// The fixed rule names the memory-backed grants directory.
+	if publishPWDir != "/run/oarfish-broker/grants" || !strings.HasPrefix(publishPWDir, "/run/") {
+		t.Fatalf("the password file is not on memory-backed storage: %q", publishPWDir)
+	}
+	h, _ := newPublishHost(t, publishTestMeminfo, "[]")
+	cid := strings.Repeat("c", 64)
+	path := h.root + publishPWPath(cid)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Success and error: readPublishPassword removes the file in both cases.
+	if err := os.WriteFile(path, []byte("a-throwaway-password-1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if pw, err := h.readPublishPassword(cid); err != nil || pw != "a-throwaway-password-1" {
+		t.Errorf("read: %q %v", pw, err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("success: still there: %v", err)
+	}
+	if err := os.WriteFile(path, []byte("bad\nline\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.readPublishPassword(cid); err == nil {
+		t.Errorf("a line end in the file was accepted")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("error: still there: %v", err)
+	}
+	// Crash: a file left behind is gone after a reboot, because the directory
+	// is a tmpfs; until then the broker's sweep removes it (tested there).
+	// Here: a missing file after a reboot is an error, not a panic.
+	if _, err := h.readPublishPassword(strings.Repeat("d", 64)); err == nil {
+		t.Errorf("a missing file after a reboot was accepted")
+	}
+}
+
+// The refusals of publish.add, .change and .remove (V5, V7).
+func TestPublishAddChangeRemoveRefusals(t *testing.T) {
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	ctx := context.Background()
+	// Not set up.
+	h, _ := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	req := request{Publish: &publishRequest{App: "jellyfin", Sub: "fotos", Login: "extra"}}
+	if got := h.publishAdd(ctx, req, nil, on); got != refusalPublishNotSetup {
+		t.Errorf("add without setup: %q", got)
+	}
+	if got := h.publishChange(ctx, req, nil, on); got != refusalPublishNotSetup {
+		t.Errorf("change without setup: %q", got)
+	}
+	if got := h.publishRemove(ctx, req, nil, on); got != refusalPublishNotSetup {
+		t.Errorf("remove without setup: %q", got)
+	}
+	rec := &publishRecord{Base: "home.example.org", User: "alice", Apps: []publishRecordApp{{App: "jellyfin", Sub: "fotos", Login: "extra", Port: 8080}}}
+	if err := h.writePublishRecord(rec); err != nil {
+		t.Fatal(err)
+	}
+	// The name is taken: the same sub-name, the same app, or "auth".
+	for name, p := range map[string]*publishRequest{
+		"same sub":    {App: "immich", Sub: "fotos", Login: "extra"},
+		"same app":    {App: "jellyfin", Sub: "andere", Login: "app"},
+		"sub auth":    {App: "immich", Sub: "auth", Login: "extra"},
+		"unknown app": {App: "nextcloud", Sub: "cloud", Login: "extra"},
+	} {
+		if got := h.publishAdd(ctx, request{Publish: p}, rec, on); got == refusalNone {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	// An app whose container is not running is not published (V11).
+	h2, _ := newPublishHost(t, publishTestMeminfo, `[]`)
+	if err := h2.writePublishRecord(rec); err != nil {
+		t.Fatal(err)
+	}
+	if got := h2.publishAdd(ctx, request{Publish: &publishRequest{App: "jellyfin", Sub: "fotos2", Login: "extra"}}, rec, on); got != refusalPublishAppUnknown {
+		t.Errorf("app without container: %q", got)
+	}
+	// Change and remove of an app that is not published.
+	if got := h.publishChange(ctx, request{Publish: &publishRequest{App: "immich", Login: "app"}}, rec, on); got != refusalPublishNotPublished {
+		t.Errorf("change of an unpublished app: %q", got)
+	}
+	if got := h.publishRemove(ctx, request{Publish: &publishRequest{App: "immich"}}, rec, on); got != refusalPublishNotPublished {
+		t.Errorf("remove of an unpublished app: %q", got)
+	}
+}
+
+// "Off" removes the two containers and keeps settings, certificates and
+// accounts (V7, V11): no reboot brings them back, because they are removed,
+// not stopped.
+func TestPublishOff(t *testing.T) {
+	h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	rec := &publishRecord{Base: "home.example.org", User: "alice", Apps: []publishRecordApp{{App: "jellyfin", Sub: "fotos", Login: "extra", Port: 8080}}}
+	if err := h.writePublishRecord(rec); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.publishOff(context.Background(), rec); got != refusalNone {
+		t.Fatalf("off: %q", got)
+	}
+	joined := strings.Join(*calls, "\n")
+	for _, name := range []string{publishProxyName, publishLoginName} {
+		if !strings.Contains(joined, "rm --force --ignore "+name) {
+			t.Errorf("off does not remove %s: %v", name, *calls)
+		}
+	}
+	if strings.Contains(joined, " stop ") {
+		t.Errorf("off stops instead of removing (a reboot would bring them back): %v", *calls)
+	}
+	// The record and the folders stay (V7).
+	if got, _ := h.readPublishRecord(); got == nil {
+		t.Errorf("off removed the record")
+	}
+	// Nothing set up: nothing to remove, and no refusal.
+	h2, calls2 := newPublishHost(t, publishTestMeminfo, "[]")
+	if got := h2.publishOff(context.Background(), nil); got != refusalNone || len(*calls2) != 0 {
+		t.Errorf("off without setup: %q %v", got, *calls2)
+	}
+}
+
+// "Unlock" stops and starts the login program, never restarts it (V6, V11):
+// the lock is gone and the sessions stay.
+func TestPublishUnlock(t *testing.T) {
+	h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	rec := &publishRecord{Base: "home.example.org", User: "alice"}
+	if got := h.publishUnlock(context.Background(), rec, on); got != refusalNone {
+		t.Fatalf("unlock: %q (calls %v)", got, *calls)
+	}
+	joined := strings.Join(*calls, "\n")
+	if !strings.Contains(joined, "stop "+publishLoginName) || !strings.Contains(joined, "run --detach") {
+		t.Errorf("unlock does not stop and start: %v", *calls)
+	}
+	if strings.Contains(joined, "restart") {
+		t.Errorf("unlock restarts (V11 forbids podman restart): %v", *calls)
+	}
+	if got := h.publishUnlock(context.Background(), nil, on); got != refusalPublishNotSetup {
+		t.Errorf("unlock without setup: %q", got)
+	}
+}
+
+// The update check of V11: the status compares the running images with the
+// ones this version names, and the update replaces them with a way back.
+func TestPublishUpdateCheck(t *testing.T) {
+	old := strings.Replace(publishTestList("jellyfin", 8080), publishProxyImage, "example.io/caddy:old", 1)
+	h, _ := newPublishHost(t, publishTestMeminfo, old)
+	rec := &publishRecord{Base: "home.example.org", User: "alice"}
+	refusal, st := h.publishStatus(context.Background(), rec)
+	if refusal != refusalNone || st == nil {
+		t.Fatalf("status: %q", refusal)
+	}
+	if !st.Proxy.Running || st.Proxy.Pinned {
+		t.Errorf("the update check does not see the old proxy image: %+v", st.Proxy)
+	}
+	if !st.Login.Running || !st.Login.Pinned {
+		t.Errorf("the login check: %+v", st.Login)
+	}
+	// The update replaces the old image and checks (V11).
+	h2, calls := newPublishHost(t, publishTestMeminfo, old)
+	if got := h2.publishUpdate(context.Background(), rec, deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true}); got != refusalNone {
+		t.Fatalf("update: %q (calls %v)", got, *calls)
+	}
+	joined := strings.Join(*calls, "\n")
+	if !strings.Contains(joined, "pull") || !strings.Contains(joined, "rm --force "+publishProxyName) {
+		t.Errorf("update does not download and replace: %v", *calls)
+	}
+	// A failed start goes back to the old image (V11).
+	h3, calls3 := newPublishHost(t, publishTestMeminfo, old)
+	h3.run = func(_ context.Context, path string, args []string) ([]byte, int, error) {
+		*calls3 = append(*calls3, path+" "+strings.Join(args, " "))
+		if args[0] == "ps" {
+			return []byte(old), 0, nil
+		}
+		if args[0] == "run" && slices.Contains(args, publishProxyImage) {
+			return nil, 1, nil // the new proxy does not start
+		}
+		return []byte("[]"), 0, nil
+	}
+	h3.answersHTTP = func(context.Context, int, string) bool { return false }
+	if got := h3.publishUpdate(context.Background(), rec, deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true}); got != refusalPublishFailed {
+		t.Errorf("failed update: %q", got)
+	}
+	if !slices.ContainsFunc(*calls3, func(s string) bool {
+		return strings.Contains(s, "example.io/caddy:old") && strings.Contains(s, "run --detach")
+	}) {
+		t.Errorf("the update does not go back to the old image: %v", *calls3)
+	}
+}
+
+// The two hidden containers are not apps (V1): they are not in the list, and
+// the lifecycle and removal operations refuse them.
+func TestPublishHiddenFromApps(t *testing.T) {
+	list := publishTestList("jellyfin", 8080)
+	h, _ := newPublishHost(t, publishTestMeminfo, list)
+	rows, _, refusal := h.listContainers(context.Background(), engineRef)
+	if refusal != refusalNone {
+		t.Fatal(refusal)
+	}
+	// The list itself still sees them (the filter is on the answer); the
+	// answer of containers.list does not.
+	if len(rows) != 3 {
+		t.Fatalf("rows: %d", len(rows))
+	}
+	proxyID := strings.Repeat("b", 64)
+	if got := h.controlContainer(context.Background(), engineRef, "stop", proxyID); got != refusalContainerGone {
+		t.Errorf("stop of the proxy: %q", got)
+	}
+	if got := h.controlContainer(context.Background(), engineRef, "start", proxyID); got != refusalContainerGone {
+		t.Errorf("start of the proxy: %q", got)
+	}
+	if got := h.removeContainer(context.Background(), proxyID); got != refusalContainerGone {
+		t.Errorf("remove of the proxy: %q", got)
+	}
+	// The filter of the answer.
+	filtered := slices.DeleteFunc(rows, isPublishRow)
+	if len(filtered) != 1 || filtered[0].Template != "jellyfin" {
+		t.Errorf("filtered: %+v", filtered)
+	}
+}
+
+// A name follows its app, not a port number (V11): before a change of the
+// container the name goes out of the proxy first; after it the configuration
+// is written again from the live state; a removed app loses its binding; a
+// port of a published app is not handed to another one.
+func TestPublishNameFollowsApp(t *testing.T) {
+	ctx := context.Background()
+	list := publishTestList("jellyfin", 8080)
+	h, calls := newPublishHost(t, publishTestMeminfo, list)
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	rec := &publishRecord{Base: "home.example.org", User: "alice", Apps: []publishRecordApp{{App: "jellyfin", Sub: "fotos", Login: "extra", Port: 8080}}}
+	if err := h.writePublishRecord(rec); err != nil {
+		t.Fatal(err)
+	}
+	appID := strings.Repeat("a", 64)
+	// Before a stop the name goes out first.
+	h.publishBeforeChange(ctx, appID, false)
+	joined := strings.Join(*calls, "\n")
+	if !strings.Contains(joined, "validate") {
+		t.Errorf("the name was not taken out before the change: %v", *calls)
+	}
+	caddy, err := os.ReadFile(h.root + "/srv/oarfish-apps/publish/Caddyfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(caddy), "fotos.home.example.org") {
+		t.Errorf("the name is still in the configuration before the stop:\n%s", caddy)
+	}
+	// The binding stays (a start brings the name back).
+	if got, _ := h.readPublishRecord(); got == nil || len(got.Apps) != 1 {
+		t.Errorf("the binding is gone after a stop: %+v", got)
+	}
+	// After the change the configuration is written again from the live state.
+	*calls = nil
+	h.syncPublish(ctx)
+	caddy, _ = os.ReadFile(h.root + "/srv/oarfish-apps/publish/Caddyfile")
+	if !strings.Contains(string(caddy), "fotos.home.example.org") {
+		t.Errorf("the name did not come back with the running container:\n%s", caddy)
+	}
+	// A removed app loses its binding.
+	h.publishBeforeChange(ctx, appID, true)
+	if got, _ := h.readPublishRecord(); got == nil || len(got.Apps) != 0 {
+		t.Errorf("the binding of a removed app stays: %+v", got)
+	}
+	// A port of a published app is not handed to another one.
+	if err := h.writePublishRecord(rec); err != nil {
+		t.Fatal(err)
+	}
+	if !h.publishPortHeld(8080) {
+		t.Errorf("the port of a published app is not held")
+	}
+	if h.publishPortHeld(8081) {
+		t.Errorf("a free port is held")
+	}
+	_ = on
+}
+
+// The record round trip and hostile records.
+func TestPublishRecord(t *testing.T) {
+	h, _ := newPublishHost(t, publishTestMeminfo, "[]")
+	if rec, err := h.readPublishRecord(); err != nil || rec != nil {
+		t.Errorf("empty: %+v %v", rec, err)
+	}
+	rec := &publishRecord{Base: "home.example.org", User: "alice", Second: true,
+		Apps: []publishRecordApp{{App: "jellyfin", Sub: "fotos", Login: "extra", Port: 8080}}}
+	if err := h.writePublishRecord(rec); err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.readPublishRecord()
+	if err != nil || got == nil || got.Base != rec.Base || len(got.Apps) != 1 || got.Apps[0].Port != 8080 {
+		t.Errorf("round trip: %+v %v", got, err)
+	}
+	for name, bad := range map[string]string{
+		"no base":      `{"base":"","user":"alice","second":false,"apps":[]}`,
+		"sub auth":     `{"base":"home.example.org","user":"alice","second":false,"apps":[{"app":"jellyfin","sub":"auth","login":"extra","port":8080}]}`,
+		"port outside": `{"base":"home.example.org","user":"alice","second":false,"apps":[{"app":"jellyfin","sub":"fotos","login":"extra","port":80}]}`,
+		"bad login":    `{"base":"home.example.org","user":"alice","second":false,"apps":[{"app":"jellyfin","sub":"fotos","login":"both","port":8080}]}`,
+		"duplicate":    `{"base":"home.example.org","user":"alice","second":false,"apps":[{"app":"jellyfin","sub":"fotos","login":"extra","port":8080},{"app":"immich","sub":"fotos","login":"app","port":8081}]}`,
+	} {
+		if err := os.WriteFile(filepath.Join(h.stateDir, publishRecordName), []byte(bad), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.readPublishRecord(); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

@@ -473,10 +473,13 @@ func TestArchitectureAuthAndAuditAreBelowTheServer(t *testing.T) {
 	}
 }
 
-// ADR 0009, E1: the only third-party code is golang.org/x/crypto/argon2. No
-// Go file imports any other golang.org/x package or any other module, and
-// argon2 itself brings only blake2b (its hash core) and, on amd64,
-// golang.org/x/sys/cpu. go.mod requires exactly those two modules.
+// ADR 0009, E1 as amended by A1 and A25 (D-C183): the only third-party code is
+// golang.org/x/crypto/argon2 everywhere and golang.org/x/crypto/bcrypt in the
+// worker only, which hashes the password of the extra login (ADR 0030 V6). No
+// Go file imports any other golang.org/x package or any other module, and the
+// allowed packages themselves bring only blake2b (argon2's hash core), blowfish
+// (bcrypt's cipher) and, on amd64, golang.org/x/sys/cpu. go.mod requires
+// exactly those two modules.
 func TestArchitectureOnlyArgon2FromXCrypto(t *testing.T) {
 	root := backendDir(t)
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
@@ -487,15 +490,20 @@ func TestArchitectureOnlyArgon2FromXCrypto(t *testing.T) {
 		if err != nil {
 			return err
 		}
+		rel, _ := filepath.Rel(root, path)
+		inWorker := strings.HasPrefix(filepath.ToSlash(rel), "cmd/oarfish-worker/")
 		for _, imp := range parsed.Imports {
 			p, _ := strconv.Unquote(imp.Path.Value)
 			first, _, _ := strings.Cut(p, "/")
 			if !strings.Contains(first, ".") || strings.HasPrefix(p, modulePath) {
 				continue // standard library or this module
 			}
-			if p != "golang.org/x/crypto/argon2" {
-				rel, _ := filepath.Rel(root, path)
-				t.Errorf("%s imports %s; the only allowed third-party package is golang.org/x/crypto/argon2", rel, p)
+			allowed := p == "golang.org/x/crypto/argon2"
+			if !allowed && inWorker {
+				allowed = p == "golang.org/x/crypto/bcrypt" // ADR 0009 A25, D-C183
+			}
+			if !allowed {
+				t.Errorf("%s imports %s; allowed are golang.org/x/crypto/argon2 everywhere and golang.org/x/crypto/bcrypt in the worker only (ADR 0009 A25, D-C183)", rel, p)
 			}
 		}
 		return nil
@@ -504,8 +512,14 @@ func TestArchitectureOnlyArgon2FromXCrypto(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The packages argon2 pulls in, read from the module cache.
-	allowed := map[string]bool{"golang.org/x/crypto/argon2": true, "golang.org/x/crypto/blake2b": true, "golang.org/x/sys/cpu": true}
+	// The packages the allowed imports pull in, read from the module cache.
+	allowed := map[string]bool{
+		"golang.org/x/crypto/argon2":   true,
+		"golang.org/x/crypto/blake2b":  true,
+		"golang.org/x/crypto/bcrypt":   true,
+		"golang.org/x/crypto/blowfish": true,
+		"golang.org/x/sys/cpu":         true,
+	}
 	data, err := os.ReadFile(filepath.Join(root, "go.mod"))
 	if err != nil {
 		t.Fatal(err)
@@ -540,7 +554,7 @@ func TestArchitectureOnlyArgon2FromXCrypto(t *testing.T) {
 		}
 		return ""
 	}
-	queue := []string{"golang.org/x/crypto/argon2"}
+	queue := []string{"golang.org/x/crypto/argon2", "golang.org/x/crypto/bcrypt"}
 	seen := map[string]bool{}
 	for len(queue) > 0 {
 		pkg := queue[0]
@@ -550,7 +564,7 @@ func TestArchitectureOnlyArgon2FromXCrypto(t *testing.T) {
 		}
 		seen[pkg] = true
 		if !allowed[pkg] {
-			t.Errorf("argon2 pulls in %s", pkg)
+			t.Errorf("the allowed packages pull in %s", pkg)
 			continue
 		}
 		dir := dirOf(pkg)
@@ -576,5 +590,8 @@ func TestArchitectureOnlyArgon2FromXCrypto(t *testing.T) {
 	}
 	if !seen["golang.org/x/crypto/blake2b"] {
 		t.Fatal("the walk did not see blake2b; it is blind")
+	}
+	if !seen["golang.org/x/crypto/blowfish"] {
+		t.Fatal("the walk did not see blowfish; it is blind")
 	}
 }

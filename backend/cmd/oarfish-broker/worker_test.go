@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -19,7 +20,7 @@ import (
 const (
 	probeLine   = `{"v":1,"op":"worker.probe","correlation_id":"` + testCID + `"}`
 	probeUnit   = "oarfish-op-hostread.service"
-	goodResultF = `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":37,"worker_version":"worker-34"}` + "\n"
+	goodResultF = `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":38,"worker_version":"worker-34"}` + "\n"
 )
 
 type rig struct {
@@ -510,9 +511,9 @@ func TestBadResultsAreRefused(t *testing.T) {
 		"other op":             strings.Replace(good, `"worker.probe"`, `"os.plan"`, 1),
 		"other class":          strings.Replace(good, `"hostread"`, `"netread"`, 1),
 		"unknown code":         strings.Replace(good, `"success"`, `"ok"`, 1),
-		"catalogue as string":  strings.Replace(good, `"catalogue_version":37`, `"catalogue_version":"3"`, 1),
-		"catalogue zero":       strings.Replace(good, `"catalogue_version":37`, `"catalogue_version":0`, 1),
-		"catalogue float":      strings.Replace(good, `"catalogue_version":37`, `"catalogue_version":1.5`, 1),
+		"catalogue as string":  strings.Replace(good, `"catalogue_version":38`, `"catalogue_version":"3"`, 1),
+		"catalogue zero":       strings.Replace(good, `"catalogue_version":38`, `"catalogue_version":0`, 1),
+		"catalogue float":      strings.Replace(good, `"catalogue_version":38`, `"catalogue_version":1.5`, 1),
 		"version with space":   strings.Replace(good, `"worker-34"`, `"worker 2"`, 1),
 		"version too long":     strings.Replace(good, `"worker-34"`, `"worker-34-aaaaaaaaaaaaaaaa"`, 1),
 	} {
@@ -707,7 +708,7 @@ func TestWorkerCatalogueVersionIsTheBrokers(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := regexp.MustCompile(`(?m)^\s*catalogueVersion\s*=\s*(\d+)$`).FindSubmatch(src)
-	if m == nil || string(m[1]) != "37" || catalogueVersion != 37 {
+	if m == nil || string(m[1]) != strconv.Itoa(catalogueVersion) {
 		t.Fatalf("worker constant %q, broker %d", m, catalogueVersion)
 	}
 	if !regexp.MustCompile(`"worker.probe": +"hostread"`).Match(src) || !regexp.MustCompile(`"host.probe": +"hostread"`).Match(src) {

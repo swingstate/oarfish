@@ -14,7 +14,7 @@ import (
 // The version of the catalogue is raised by hand with every change of the
 // table. The worker program has its own constant of the same number and
 // answers it in the probe, so a set whose broker and worker disagree shows.
-const catalogueVersion = 37
+const catalogueVersion = 38
 
 // The classes of workers (S1). One worker per class runs at a time.
 const (
@@ -188,6 +188,17 @@ var catalogue = []catalogueOp{
 	{Name: opNetworkCable, Version: 1, Class: classNetwork, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opNetworkWifiAdd, Version: 1, Class: classNetwork, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opNetworkForget, Version: 1, Class: classNetwork, Risk: riskMedium, Proof: proofAdmin},
+	// Publishing (ADR 0030 V7; PUB1). The class is the containers class with
+	// time for a download; the capability publish.manage and the plugin that
+	// holds it come with PUB2, until then checkForPlugin refuses.
+	{Name: opPublishStatus, Version: 1, Class: classContainersDeploy, Risk: riskLow, Proof: proofSession},
+	{Name: opPublishSetup, Version: 1, Class: classContainersDeploy, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opPublishAdd, Version: 1, Class: classContainersDeploy, Risk: riskHigh, Proof: proofAdmin},
+	{Name: opPublishChange, Version: 1, Class: classContainersDeploy, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opPublishRemove, Version: 1, Class: classContainersDeploy, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opPublishOff, Version: 1, Class: classContainersDeploy, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opPublishUnlock, Version: 1, Class: classContainersDeploy, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opPublishUpdate, Version: 1, Class: classContainersDeploy, Risk: riskHigh, Proof: proofAdmin},
 }
 
 // catalogueNames is the list of operation names that status answers.

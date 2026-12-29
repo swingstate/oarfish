@@ -216,6 +216,7 @@ var extraImports = map[string]bool{
 	"github.com/swingstate/oarfish/backend/internal/sticks": true,
 	"golang.org/x/crypto/argon2":                            true,
 	"golang.org/x/crypto/blake2b":                           true,
+	"golang.org/x/crypto/bcrypt":                            true, // PUB1 (ADR 0030 V6): the hash of the extra login, stored only as bcrypt
 	"golang.org/x/sys/cpu":                                  true,
 	// The class journal (ADR 0027): the form of a unit name.
 	"github.com/swingstate/oarfish/backend/internal/unitname": true,

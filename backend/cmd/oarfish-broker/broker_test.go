@@ -655,7 +655,7 @@ func TestJournalLine(t *testing.T) {
 func TestStatus(t *testing.T) {
 	tb := newTestBroker(t, &fakeSys{})
 	out := string(tb.respond(Caller{UID: testUID}, []byte(`{"v":1,"op":"status","correlation_id":"`+testCID+`"}`)))
-	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-6","power_requested":false,"busy":false,"catalogue_version":37,` +
+	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-6","power_requested":false,"busy":false,"catalogue_version":38,` +
 		`"operations":["worker.probe","host.probe","host.ledger","plugin.list","plugin.install","plugin.grant","plugin.revoke","plugin.activate",` +
 		`"plugin.deactivate","plugin.remove","plugin.purge","plugin.run","plugin.stop","plugin.stop_all","tailscale.status","tailscale.use",` +
 		`"tailscale.plan","tailscale.install","tailscale.remove","op.status",` +
@@ -666,7 +666,8 @@ func TestStatus(t *testing.T) {
 		`"storage.array_remove","storage.array_format","storage.array_check","storage.array_check_stop","storage.tool_install","shares.list","shares.add","shares.remove","shares.mount","shares.unmount","containers.engine_plan","containers.engine_install","containers.engine_remove","containers.memory_switch_on","containers.list","containers.sizes","containers.images","containers.inspect","containers.logs","containers.recover","containers.image_remove","containers.start","containers.stop","containers.restart","containers.engine_use","containers.deploy","containers.update","containers.update_back","containers.update_forget","containers.remove_data","containers.own_folders","containers.own_plan","containers.own_create","containers.registry_list","containers.registry_set","containers.registry_remove","containers.remove","account.linked","account.users","account.link","account.create","account.unlink","account.keys","account.key_add","account.key_remove","network.wifi","backup.create","journal.read","apps.list_accept","os.state","os.refresh","os.apply","os.repair",` +
 		`"ssh.state","ssh.install","ssh.enable","ssh.disable","ssh.password_set",` +
 		`"network.state","network.dns_set","network.confirm","network.revert",` +
-		`"network.ipv4_set","network.cable_only_set","network.wifi_add","network.wifi_forget"],"plugins_disabled":false}` + "\n"
+		`"network.ipv4_set","network.cable_only_set","network.wifi_add","network.wifi_forget",` +
+		`"publish.status","publish.setup","publish.add","publish.change","publish.remove","publish.off","publish.unlock","publish.update"],"plugins_disabled":false}` + "\n"
 	if out != want {
 		t.Fatalf("status = %s, want %s", out, want)
 	}
