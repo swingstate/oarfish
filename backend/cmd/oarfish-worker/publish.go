@@ -831,7 +831,7 @@ func publishChangesContainer(op string) bool {
 // proxy before the container changes (V11: the same root-side operation
 // takes the name out first). With drop, the binding goes too (a removed app:
 // a publication never outlives its app).
-func (h packageHost) publishBeforeChange(ctx context.Context, containerID string, drop bool) {
+func (h packageHost) publishBeforeChange(ctx context.Context, containerID string, drop bool, on deployHost) {
 	rec, err := h.readPublishRecord()
 	if err != nil || rec == nil {
 		return
@@ -858,13 +858,12 @@ func (h packageHost) publishBeforeChange(ctx context.Context, containerID string
 			return
 		}
 	}
-	h.renderWithout(ctx, rec, app)
+	h.renderWithout(ctx, rec, app, on)
 }
 
 // renderWithout applies the configuration without one app, whatever its
 // container does right now (V11: the name goes out first).
-func (h packageHost) renderWithout(ctx context.Context, rec *publishRecord, without string) {
-	on := h.deployFacts(deployChoice{})
+func (h packageHost) renderWithout(ctx context.Context, rec *publishRecord, without string, on deployHost) {
 	folder, refusal := h.appFolders("", publishFolder, []string{"proxy-data", "proxy-config", "login-data"}, on.uid, on.gid)
 	if refusal != refusalNone {
 		return
@@ -881,12 +880,11 @@ func (h packageHost) renderWithout(ctx context.Context, rec *publishRecord, with
 // container (V11: a name follows its app, not a port number; it is written
 // again only after the worker has seen the container on its port). It does
 // nothing when nothing is set up.
-func (h packageHost) syncPublish(ctx context.Context) {
+func (h packageHost) syncPublish(ctx context.Context, on deployHost) {
 	rec, err := h.readPublishRecord()
 	if err != nil || rec == nil {
 		return
 	}
-	on := h.deployFacts(deployChoice{})
 	folder, refusal := h.appFolders("", publishFolder, []string{"proxy-data", "proxy-config", "login-data"}, on.uid, on.gid)
 	if refusal != refusalNone {
 		return

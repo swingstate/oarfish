@@ -371,12 +371,15 @@ func TestPublishAddChangeRemoveRefusals(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	// An app whose container is not running is not published (V11).
+	// An app whose container is not running is not published (V11). The
+	// record of this case has no apps yet, so the name is free and the
+	// refusal comes from the missing container.
 	h2, _ := newPublishHost(t, publishTestMeminfo, `[]`)
-	if err := h2.writePublishRecord(rec); err != nil {
+	fresh := &publishRecord{Base: "home.example.org", User: "alice"}
+	if err := h2.writePublishRecord(fresh); err != nil {
 		t.Fatal(err)
 	}
-	if got := h2.publishAdd(ctx, request{Publish: &publishRequest{App: "jellyfin", Sub: "fotos2", Login: "extra"}}, rec, on); got != refusalPublishAppUnknown {
+	if got := h2.publishAdd(ctx, request{Publish: &publishRequest{App: "jellyfin", Sub: "fotos2", Login: "extra"}}, fresh, on); got != refusalPublishAppUnknown {
 		t.Errorf("app without container: %q", got)
 	}
 	// Change and remove of an app that is not published.
@@ -433,8 +436,13 @@ func TestPublishUnlock(t *testing.T) {
 	if !strings.Contains(joined, "stop "+publishLoginName) || !strings.Contains(joined, "run --detach") {
 		t.Errorf("unlock does not stop and start: %v", *calls)
 	}
-	if strings.Contains(joined, "restart") {
-		t.Errorf("unlock restarts (V11 forbids podman restart): %v", *calls)
+	// V11 forbids "podman restart": no call may have restart as its
+	// subcommand (the run argv carries --restart always, which is fine).
+	for _, call := range *calls {
+		f := strings.Fields(call)
+		if len(f) > 1 && f[1] == "restart" {
+			t.Errorf("unlock restarts (V11 forbids podman restart): %v", *calls)
+		}
 	}
 	if got := h.publishUnlock(context.Background(), nil, on); got != refusalPublishNotSetup {
 		t.Errorf("unlock without setup: %q", got)
@@ -535,7 +543,7 @@ func TestPublishNameFollowsApp(t *testing.T) {
 	}
 	appID := strings.Repeat("a", 64)
 	// Before a stop the name goes out first.
-	h.publishBeforeChange(ctx, appID, false)
+	h.publishBeforeChange(ctx, appID, false, on)
 	joined := strings.Join(*calls, "\n")
 	if !strings.Contains(joined, "validate") {
 		t.Errorf("the name was not taken out before the change: %v", *calls)
@@ -553,13 +561,13 @@ func TestPublishNameFollowsApp(t *testing.T) {
 	}
 	// After the change the configuration is written again from the live state.
 	*calls = nil
-	h.syncPublish(ctx)
+	h.syncPublish(ctx, on)
 	caddy, _ = os.ReadFile(h.root + "/srv/oarfish-apps/publish/Caddyfile")
 	if !strings.Contains(string(caddy), "fotos.home.example.org") {
 		t.Errorf("the name did not come back with the running container:\n%s", caddy)
 	}
 	// A removed app loses its binding.
-	h.publishBeforeChange(ctx, appID, true)
+	h.publishBeforeChange(ctx, appID, true, on)
 	if got, _ := h.readPublishRecord(); got == nil || len(got.Apps) != 0 {
 		t.Errorf("the binding of a removed app stays: %+v", got)
 	}
@@ -573,7 +581,6 @@ func TestPublishNameFollowsApp(t *testing.T) {
 	if h.publishPortHeld(8081) {
 		t.Errorf("a free port is held")
 	}
-	_ = on
 }
 
 // The record round trip and hostile records.

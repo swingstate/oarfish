@@ -133,8 +133,9 @@ func runContainers(h packageHost, req request, res *result) {
 	// keeps it and gets its name back when its container is up again.
 	if req.Engine == engineRef && req.Container != "" && publishChangesContainer(req.Op) {
 		drop := req.Op == opContainersRemove || req.Op == opContainersRemoveData
-		h.publishBeforeChange(ctx, req.Container, drop)
-		defer h.syncPublish(ctx)
+		on := h.deployFacts(deployChoice{})
+		h.publishBeforeChange(ctx, req.Container, drop, on)
+		defer h.syncPublish(ctx, on)
 	}
 	if req.Op == opContainersUse {
 		refusal := h.useEngine(req.Preflight)
