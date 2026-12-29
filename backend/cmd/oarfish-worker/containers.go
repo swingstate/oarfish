@@ -206,6 +206,10 @@ func runContainers(h packageHost, req request, res *result) {
 		res.Refusal = &refusal
 		return
 	}
+	// An app set up before keepDropIn existed gets it with its next start.
+	if req.Engine == engineRef && req.Op != opContainersStop {
+		h.keepStartedApps()
+	}
 	refusal := h.controlContainer(ctx, req.Engine, strings.TrimPrefix(req.Op, "containers."), req.Container)
 	res.Refusal = &refusal
 }
@@ -542,10 +546,21 @@ func (h packageHost) controlContainer(ctx context.Context, engine, step, id stri
 	}
 	for _, args := range steps {
 		if _, code, err := h.run(ctx, tool, args); err != nil || code != 0 {
+			// Podman reports a failure for a container whose process was
+			// already gone, and has it as stopped afterwards.
+			if args[0] == "stop" && h.isStopped(ctx, tool, args[1]) {
+				continue
+			}
 			return refusalEngineFailed
 		}
 	}
 	return refusalNone
+}
+
+// isStopped asks the engine whether a container does not run.
+func (h packageHost) isStopped(ctx context.Context, tool, id string) bool {
+	out, code, err := h.run(ctx, tool, []string{"inspect", "--type", "container", "--format", "{{.State.Running}}", id})
+	return err == nil && code == 0 && strings.TrimSpace(string(out)) == "false"
 }
 
 // appMarks are the marks of the apps the list in use offers.

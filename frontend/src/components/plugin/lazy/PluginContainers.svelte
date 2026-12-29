@@ -528,7 +528,8 @@
               <!-- Only with two engines is it of interest which one runs an app. -->
               {#if engines.length > 1}<span class="engine" data-engine={engine}>{engineName(engine)}</span>{/if}
               {#if row.own}<Badge tone="warning">{t.ownMark}</Badge>{/if}
-              <Badge tone={row.state === 'running' ? 'success' : 'warning'}>{stateText(row.state)}</Badge>
+              <!-- A running app needs no mark: what does not run has one. -->
+              {#if row.state !== 'running'}<Badge tone="warning">{stateText(row.state)}</Badge>{/if}
               {#if row.port && row.state === 'running'}
                 <a class="open-button" href={appAddress(row.port, row.template)} target="_blank" rel="noopener noreferrer" data-testid="apps-open">{t.appsOpen}</a>
               {/if}

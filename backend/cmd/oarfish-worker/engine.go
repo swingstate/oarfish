@@ -368,7 +368,7 @@ func (h packageHost) engineRemove(ctx context.Context, preflight string) (refusa
 		return refusalNone, true
 	}
 	// No engine, no app that answers DNS: the limit of the ports goes back.
-	if err != nil || exit != 0 || !h.audit(ctx) || !h.closeDNSPort() {
+	if err != nil || exit != 0 || !h.audit(ctx) || !h.closeDNSPort() || !h.dropKeepFile() {
 		return refusalPartial, false
 	}
 	return refusalNone, false

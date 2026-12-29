@@ -515,6 +515,7 @@ func (h packageHost) createOwn(ctx context.Context, id string, now time.Time) st
 		h.dropImage(ctx, image)
 		return refusal
 	}
+	h.keepStartedApps()
 	if _, code, err := h.run(ctx, systemctl, []string{"--user", "enable", systemctlUserUnit}); err != nil || code != 0 {
 		return refusalEngineFailed
 	}
