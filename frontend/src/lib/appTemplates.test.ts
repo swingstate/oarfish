@@ -13,16 +13,29 @@ interface ListedApp {
 
 it('says the same as the app list and the worker about images, memory and ports', () => {
   const { apps } = JSON.parse(readFileSync('../release/apps/apps.json', 'utf8')) as { apps: ListedApp[] };
-  // The only second container is the worker's own (partsByFeature).
-  const part = /FeatureSafebucket: \{name: "store", image: "([^@"]+)@sha256:[0-9a-f]{64}",\s*memoryMB: (\d+)/.exec(readFileSync('../backend/cmd/oarfish-worker/deploy.go', 'utf8'))!;
+  // The further containers are the worker's own (parts.go).
+  const source = readFileSync('../backend/cmd/oarfish-worker/parts.go', 'utf8');
+  const valkey = /valkeyImage = "([^@"]+)@sha256:[0-9a-f]{64}"/.exec(source)![1];
+  const db = (name: string) => new RegExp(`postgresPart\\("(${name}[^@"]*)@sha256:[0-9a-f]{64}"`).exec(source)![1];
+  const own = (name: string) => {
+    const m = new RegExp(`Feature${name}: \\{\\{[^\n]*image: "([^@"]+)@sha256:[0-9a-f]{64}",\\s*memoryMB: (\\d+)`).exec(source)!;
+    return [m[1], Number(m[2])] as const;
+  };
+  const redis = [valkey, 128] as const;
+  const parts: Record<string, (readonly [string, number])[]> = {
+    'safebucket-store': [own('Safebucket')],
+    'paperless-parts': [redis],
+    'librechat-parts': [own('LibreChat')],
+    'immich-parts': [redis, [db('docker.io/tensorchord/'), 1024]],
+  };
   const worker = Object.fromEntries(
     apps.map((a) => {
-      const second = a.requires?.includes('safebucket-store');
+      const further = (a.requires ?? []).flatMap((r) => parts[r] ?? []);
       return [
         a.id,
         {
-          images: [a.image.split('@')[0], ...(second ? [part[1]] : [])],
-          memoryMiB: a.memory_mb + (second ? Number(part[2]) : 0),
+          images: [a.image.split('@')[0], ...further.map((p) => p[0])],
+          memoryMiB: further.reduce((sum, p) => sum + p[1], a.memory_mb),
           ports: [...new Set([...(a.requires?.includes('port-53') ? [53] : []), ...(a.extra_ports ?? []).map((p) => p.port)])],
           data: (a.folders ?? []).length > 0,
           https: !!a.requires?.includes('https'),

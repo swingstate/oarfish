@@ -63,7 +63,8 @@ type Container struct {
 	// Previous: the version before the last update is kept.
 	Previous bool `json:"previous,omitempty"`
 	// PartID: the second container of an app.
-	PartID string `json:"part_id,omitempty"`
+	PartID  string   `json:"part_id,omitempty"`
+	PartIDs []string `json:"part_ids,omitempty"`
 }
 
 // ContainerSize is the room one container takes (ADR 0019 A16): the image with
@@ -157,7 +158,7 @@ func (d Deploy) Valid() bool {
 }
 
 func (d Deploy) validAccount() bool {
-	if d.Template == "photoprism" {
+	if d.Template == "photoprism" || d.Template == "paperless-ngx" {
 		return d.Host == "" && d.Email == "" && reAppPassword.MatchString(d.Password)
 	}
 	if d.Template != "safebucket" {

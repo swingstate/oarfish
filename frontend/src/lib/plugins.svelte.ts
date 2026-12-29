@@ -453,6 +453,7 @@ export interface Container {
   previous?: boolean;
   /** The second container of an app; its use counts to the app. */
   part_id?: string;
+  part_ids?: string[];
 }
 
 /** The room a container of Podman takes: its image, and the folder of its data. */

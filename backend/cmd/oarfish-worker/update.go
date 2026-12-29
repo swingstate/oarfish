@@ -115,11 +115,12 @@ func (h packageHost) podman(ctx context.Context, args ...string) bool {
 	return err == nil && code == 0
 }
 
-// containerNames are the app's container and, before it, the part whose network
-// it uses.
+// containerNames are the app's container and then its parts, the one whose
+// network the others use last: this is the order to stop them in, and its
+// reverse the order to start them in.
 func containerNames(app string) []string {
 	names := []string{"oarfish-" + app}
-	if p := containerTemplates[app].part; p != nil {
+	for _, p := range slices.Backward(containerTemplates[app].parts) {
 		names = append(names, "oarfish-"+app+"-"+p.name)
 	}
 	return names
@@ -129,8 +130,8 @@ func containerNames(app string) []string {
 func stateFolders(app string) []string {
 	t := containerTemplates[app]
 	out := slices.Clone(t.state)
-	if t.part != nil {
-		out = append(out, t.part.folder.sub)
+	for _, p := range t.parts {
+		out = append(out, p.folder.sub)
 	}
 	return out
 }
@@ -291,14 +292,14 @@ func (h packageHost) restartOld(ctx context.Context, app string, r updateRecord)
 	return refusalRolledBack
 }
 
-// startVersion replaces the app's container by one of the image. The part keeps
-// its container and starts again.
+// startVersion replaces the app's container by one of the image. The parts keep
+// their containers and start again.
 func (h packageHost) startVersion(ctx context.Context, app string, r updateRecord, image string) bool {
 	names := containerNames(app)
 	if !h.podman(ctx, "rm", "--force", "--ignore", names[0]) {
 		return false
 	}
-	for _, part := range names[1:] {
+	for _, part := range slices.Backward(names[1:]) {
 		if !h.podman(ctx, "start", part) {
 			return false
 		}

@@ -62,7 +62,7 @@
   const stateText = (state: string): string => (state === 'running' ? t.cntRunning : state === 'exited' || state === 'stopped' || state === 'created' ? t.cntStopped : t.cntOther);
   // An app with a second container uses what both use.
   function now(row: Container): { cpu: string; memory: string } {
-    const parts = (usage?.containers ?? []).filter((c) => c.id === row.id || c.id === row.part_id);
+    const parts = (usage?.containers ?? []).filter((c) => c.id === row.id || c.id === row.part_id || row.part_ids?.includes(c.id));
     const sum = (values: (number | null)[]): number | null => (values.some((v) => v !== null) ? values.reduce<number>((a, v) => a + (v ?? 0), 0) : null);
     const memory = sum(parts.map((p) => p.memory_bytes)) ?? (row.memory_kib ? row.memory_kib * 1024 : null);
     return row.state === 'running' ? { cpu: formatPercent(sum(parts.map((p) => p.cpu_percent))) ?? '–', memory: formatBytes(memory) ?? '–' } : { cpu: '–', memory: '–' };

@@ -1,5 +1,5 @@
-// Safebucket (ADR 0019 A11) is the one template with a second container: its
-// object store (RustFS). Both run with the files of the engine's user, share
+// Safebucket (ADR 0019 A11) has a second container: its object store
+// (RustFS). Both run with the files of the engine's user, share
 // the store's network and are stepped and removed together. The browser talks
 // to the store too, so both are set up for the address the person used.
 package main
@@ -19,15 +19,6 @@ import (
 	"syscall"
 	"time"
 )
-
-// partTemplate is a second container a template needs.
-type partTemplate struct {
-	name     string // the container is oarfish-<template>-<name>
-	image    string
-	memoryMB int
-	port     int // published on the same number, for the browser
-	folder   appMount
-}
 
 const (
 	partLabel  = "oarfish.part"
@@ -178,59 +169,4 @@ func (h packageHost) storePause() time.Duration {
 		return h.pause
 	}
 	return 2 * time.Second
-}
-
-// deployWithPart starts the part and then the app of a template that has one.
-func (h packageHost) deployWithPart(ctx context.Context, c deployChoice, on deployHost, folder string) string {
-	t := containerTemplates[c.Template]
-	k, err := h.keys(folder, on.uid, on.gid)
-	if err != nil {
-		return refusalFolder
-	}
-	if h.privateFile(folder+"/store.env", storeEnv(k), on.uid, on.gid) != nil ||
-		h.privateFile(folder+"/curl.conf", curlConfig(k), on.uid, on.gid) != nil ||
-		h.privateFile(folder+"/app.env", safebucketEnv(c, k), on.uid, on.gid) != nil {
-		return refusalFolder
-	}
-	for _, args := range [][]string{partArgs(c, folder), deployArgs(c, folder, "")} {
-		if _, code, err := h.run(ctx, podmanTool, args); err != nil || code != 0 {
-			return h.undo(ctx, c.Template, refusalEngineFailed)
-		}
-		if args[len(args)-1] == t.part.image {
-			if h.makeBucket(ctx, "oarfish-"+c.Template+"-"+t.part.name, "http://"+c.Host+":"+strconv.Itoa(c.Port)) != nil {
-				return h.undo(ctx, c.Template, refusalStore)
-			}
-		}
-	}
-	return refusalNone
-}
-
-// undo removes what a failed setup started; the folders stay.
-func (h packageHost) undo(ctx context.Context, template, refusal string) string {
-	name := "oarfish-" + template
-	h.run(ctx, podmanTool, []string{"rm", "--force", "--volumes", name})
-	h.run(ctx, podmanTool, []string{"rm", "--force", "--volumes", name + "-" + containerTemplates[template].part.name})
-	return refusal
-}
-
-// partArgs is the fixed vector of "podman run" for the part. It publishes the
-// app's port as well, since the app uses the part's network.
-func partArgs(c deployChoice, folder string) []string {
-	t := containerTemplates[c.Template]
-	p := t.part
-	return []string{"run", "--detach",
-		"--name", "oarfish-" + c.Template + "-" + p.name,
-		"--label", partLabel + "=" + c.Template,
-		"--restart", "always",
-		"--publish", strconv.Itoa(c.Port) + ":" + strconv.Itoa(t.port),
-		"--publish", strconv.Itoa(p.port) + ":" + strconv.Itoa(p.port),
-		"--memory", strconv.Itoa(p.memoryMB) + "m",
-		"--pids-limit", "256",
-		"--log-driver", "k8s-file",
-		"--log-opt", "max-size=" + strconv.Itoa(c.LogMB) + "mb",
-		"--user", "0:0",
-		"--env-file", folder + "/store.env",
-		"--volume", folder + "/" + p.folder.sub + ":" + p.folder.inside,
-		"--volume", folder + "/curl.conf:/run/curl.conf:ro",
-		p.image}
 }

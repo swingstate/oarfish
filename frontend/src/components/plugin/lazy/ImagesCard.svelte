@@ -46,7 +46,7 @@
     untrack(() => void load());
   });
 
-  const users = (image: ContainerImage): Container[] => rows.filter((r) => (image.used ?? []).some((id) => id === r.id || id === r.part_id));
+  const users = (image: ContainerImage): Container[] => rows.filter((r) => (image.used ?? []).some((id) => id === r.id || id === r.part_id || r.part_ids?.includes(id)));
   // The repository without its registry, for example "library/nginx:latest".
   const shortName = (image: ContainerImage): string => (image.name ? image.name.replace(/^[^/]+\.[^/]+\//, '') : image.id.slice(0, 12));
   const size = (image: ContainerImage): string => formatBytes(image.size_kib * 1024) ?? '–';

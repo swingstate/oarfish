@@ -63,7 +63,7 @@
   const live = $derived(new Map((usage?.containers ?? []).map((c): [string, ContainerUsage] => [c.id, c])));
   const apps = $derived(
     rows.map((row) => {
-      const parts = [row.id, row.part_id].flatMap((id) => (id && live.has(id) ? [live.get(id)!] : []));
+      const parts = [row.id, row.part_id, ...(row.part_ids ?? [])].flatMap((id) => (id && live.has(id) ? [live.get(id)!] : []));
       const size = sizes?.get(row.id);
       const app = size ? size.app_kib * 1024 : null;
       const data = size?.data_kib === undefined ? null : size.data_kib * 1024;

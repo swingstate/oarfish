@@ -10,7 +10,7 @@ export type AppCategory = keyof typeof appCategories;
 export interface AppTemplate {
   name: string;
   /** The key of its sentence in the texts. */
-  text: 'appsAdguard' | 'appsAudiobookshelf' | 'appsExcalidraw' | 'appsJellyfin' | 'appsNavidrome' | 'appsPhotoprism' | 'appsPihole' | 'appsSafebucket' | 'appsSyncthing' | 'appsUptimeKuma' | 'appsVaultwarden';
+  text: 'appsAdguard' | 'appsAudiobookshelf' | 'appsExcalidraw' | 'appsImmich' | 'appsJellyfin' | 'appsLibrechat' | 'appsNavidrome' | 'appsPaperless' | 'appsPhotoprism' | 'appsPihole' | 'appsSafebucket' | 'appsSyncthing' | 'appsUptimeKuma' | 'appsVaultwarden';
   /** What the person looks for it under, in the choice of a new app. */
   category: AppCategory;
   /** It keeps data in the place for app data. */
@@ -29,8 +29,11 @@ export const appTemplates = {
   excalidraw: { name: 'Excalidraw', category: 'tools', text: 'appsExcalidraw', data: false, images: ['docker.io/excalidraw/excalidraw'], memoryMiB: 128 },
   adguard: { name: 'AdGuard Home', category: 'network', text: 'appsAdguard', data: true, images: ['docker.io/adguard/adguardhome'], memoryMiB: 256, ports: [53] },
   audiobookshelf: { name: 'Audiobookshelf', category: 'media', text: 'appsAudiobookshelf', data: true, images: ['ghcr.io/advplyr/audiobookshelf'], memoryMiB: 512 },
+  immich: { name: 'Immich', category: 'media', text: 'appsImmich', data: true, images: ['docker.io/altran1502/immich-server', 'docker.io/valkey/valkey', 'docker.io/tensorchord/vchord-postgres'], memoryMiB: 2688 },
   jellyfin: { name: 'Jellyfin', category: 'media', text: 'appsJellyfin', data: true, images: ['docker.io/jellyfin/jellyfin'], memoryMiB: 1536 },
+  librechat: { name: 'LibreChat', category: 'tools', text: 'appsLibrechat', data: true, images: ['docker.io/librechat/librechat', 'docker.io/library/mongo'], memoryMiB: 1536 },
   navidrome: { name: 'Navidrome', category: 'media', text: 'appsNavidrome', data: true, images: ['docker.io/deluan/navidrome'], memoryMiB: 256 },
+  'paperless-ngx': { name: 'Paperless-ngx', category: 'files', text: 'appsPaperless', data: true, images: ['docker.io/paperlessngx/paperless-ngx', 'docker.io/valkey/valkey'], memoryMiB: 1664 },
   photoprism: { name: 'PhotoPrism', category: 'media', text: 'appsPhotoprism', data: true, images: ['docker.io/photoprism/photoprism'], memoryMiB: 3072 },
   pihole: { name: 'Pi-hole', category: 'network', text: 'appsPihole', data: true, images: ['docker.io/pihole/pihole'], memoryMiB: 256, ports: [53] },
   safebucket: { name: 'Safebucket', category: 'files', text: 'appsSafebucket', data: true, images: ['ghcr.io/safebucket/safebucket', 'docker.io/rustfs/rustfs'], memoryMiB: 768 },

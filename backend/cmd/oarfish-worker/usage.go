@@ -23,8 +23,8 @@ type usage struct {
 	cpuPercent int
 }
 
-// addUsage puts the numbers on the running rows of Podman. An app with a part
-// counts both.
+// addUsage puts the numbers on the running rows of Podman. An app with parts
+// counts them all.
 func (h packageHost) addUsage(ctx context.Context, rows []containerRow) {
 	ctx, cancel := context.WithTimeout(ctx, usageDeadline)
 	defer cancel()
@@ -34,9 +34,13 @@ func (h packageHost) addUsage(ctx context.Context, rows []containerRow) {
 	}
 	used := parseStats(out)
 	for i := range rows {
-		a, b := used[rows[i].ID], used[rows[i].PartID]
-		rows[i].MemoryKiB = a.memoryKiB + b.memoryKiB
-		rows[i].CPUPercent = min(a.cpuPercent+b.cpuPercent, maxCPUPercent)
+		var sum usage
+		for _, id := range rows[i].allIDs() {
+			sum.memoryKiB += used[id].memoryKiB
+			sum.cpuPercent += used[id].cpuPercent
+		}
+		rows[i].MemoryKiB = sum.memoryKiB
+		rows[i].CPUPercent = min(sum.cpuPercent, maxCPUPercent)
 	}
 }
 

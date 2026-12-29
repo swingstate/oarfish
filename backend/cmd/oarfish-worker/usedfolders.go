@@ -81,10 +81,7 @@ func (h packageHost) foldersChanged() {
 func (h packageHost) noteFolders(ctx context.Context, rows []containerRow) {
 	ids := []string{}
 	for _, r := range rows {
-		ids = append(ids, r.ID)
-		if r.PartID != "" {
-			ids = append(ids, r.PartID)
-		}
+		ids = append(ids, r.allIDs()...)
 	}
 	slices.Sort(ids)
 	if u, ok := h.readUsedFolders(); ok && !u.Changing && slices.Equal(u.IDs, ids) {
@@ -142,7 +139,7 @@ func usedFoldersOf(out string) []usedFolder {
 }
 
 // appLabel is what a person knows a container by: the id of the app, also for
-// its second container, the name they gave an own one, else its own name.
+// its further containers, the name they gave an own one, else its own name.
 func appLabel(name string) string {
 	if own, ok := strings.CutPrefix(name, owncontainer.Prefix); ok {
 		return engineText(own, maxContainerName)
@@ -150,7 +147,7 @@ func appLabel(name string) string {
 	app, ours := strings.CutPrefix(name, "oarfish-")
 	if ours {
 		for id, t := range containerTemplates {
-			if t.part != nil && app == id+"-"+t.part.name {
+			if slices.ContainsFunc(t.parts, func(p partTemplate) bool { return app == id+"-"+p.name }) {
 				return id
 			}
 		}
