@@ -28,6 +28,7 @@
 
   let images = $state<ContainerImage[] | null>(null);
   let removing = $state<ContainerImage | null>(null);
+  let removingAll = $state(false);
   let busy = $state(false);
   let error = $state<string | null>(null);
   // A list that cannot be read is said quietly in the card, not as an alert.
@@ -51,6 +52,12 @@
   const shortName = (image: ContainerImage): string => (image.name ? image.name.replace(/^[^/]+\.[^/]+\//, '') : image.id.slice(0, 12));
   const size = (image: ContainerImage): string => formatBytes(image.size_kib * 1024) ?? '–';
 
+  // Split images into used (referenced by an app or kept as previous) and unused.
+  const usedImages = $derived((images ?? []).filter((img) => (img.used?.length ?? 0) > 0 || img.kept));
+  const unusedImages = $derived((images ?? []).filter((img) => (img.used?.length ?? 0) === 0 && !img.kept));
+  const unusedSize = $derived(unusedImages.reduce((sum, img) => sum + img.size_kib, 0) * 1024);
+  const unusedSizeText = $derived(formatBytes(unusedSize) ?? '–');
+
   async function remove(): Promise<void> {
     const id = removing!.id;
     busy = true;
@@ -64,6 +71,23 @@
     if (r !== null && !r.ok) error = errorText(r.code);
     await load();
   }
+
+  async function removeAll(): Promise<void> {
+    busy = true;
+    error = null;
+    let failed = 0;
+    for (const img of unusedImages) {
+      const r = await withAdmin(
+        () => removeContainerImage(plugin.id, img.id),
+        (x) => !x.ok && x.code === 'admin_required',
+      );
+      if (r !== null && !r.ok) failed++;
+    }
+    busy = false;
+    removingAll = false;
+    if (failed > 0) error = fmt('appsImagesDeleteAllFailed', { count: String(failed) });
+    await load();
+  }
   let auth = $state<ReturnType<typeof AdminField>>();
 </script>
 
@@ -74,28 +98,49 @@
   {:else if images.length === 0}
     <p class="secondary">{t.appsImagesNone}</p>
   {:else}
-    <ul>
-      {#each images as image (image.id)}
-        {@const apps = users(image)}
-        {@const update = apps.find((r) => r.update || r.own)}
-        <li data-testid="image-row">
-          <span class="what">
-            <span class="name">{shortName(image)}</span>
-            <span class="secondary">{[image.version, size(image)].filter(Boolean).join(' · ')}</span>
-          </span>
-          {#each apps as app (app.id)}<Badge tone="information">{appName(app)}</Badge>{/each}
-          {#if image.kept}<Badge tone="neutral">{t.appsPrevious}</Badge>{:else if !image.used?.length}<Badge tone="warning">{t.appsImageUnused}</Badge>{/if}
-          <span class="buttons">
-            {#if update && onupdate}
-              <button type="button" onclick={() => onupdate(update)} data-testid="image-update">{t.appsUpdate}</button>
-            {/if}
-            {#if !image.kept && !image.used?.length}
+    {#if usedImages.length > 0}
+      <h3 class="section-title">{t.appsImagesUsed}</h3>
+      <ul>
+        {#each usedImages as image (image.id)}
+          {@const apps = users(image)}
+          {@const update = apps.find((r) => r.update || r.own)}
+          <li data-testid="image-row">
+            <span class="what">
+              <span class="name">{shortName(image)}</span>
+              <span class="secondary">{[image.version, size(image)].filter(Boolean).join(' · ')}</span>
+            </span>
+            {#each apps as app (app.id)}<Badge tone="information">{appName(app)}</Badge>{/each}
+            {#if image.kept}<Badge tone="neutral">{t.appsPrevious}</Badge>{/if}
+            <span class="buttons">
+              {#if update && onupdate}
+                <button type="button" onclick={() => onupdate(update)} data-testid="image-update">{t.appsUpdate}</button>
+              {/if}
+            </span>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if unusedImages.length > 0}
+      <div class="unused-header">
+        <h3 class="section-title">{t.appsImagesUnusedSection}</h3>
+        <button type="button" class="delete-all" disabled={busy} onclick={() => (removingAll = true)} data-testid="images-delete-all">
+          {t.appsImagesDeleteAll}
+        </button>
+      </div>
+      <ul>
+        {#each unusedImages as image (image.id)}
+          <li data-testid="image-row-unused">
+            <span class="what">
+              <span class="name">{shortName(image)}</span>
+              <span class="secondary">{[image.version, size(image)].filter(Boolean).join(' · ')}</span>
+            </span>
+            <span class="buttons">
               <button type="button" disabled={busy} onclick={() => (removing = image)} data-testid="image-remove">{t.appsImageDelete}</button>
-            {/if}
-          </span>
-        </li>
-      {/each}
-    </ul>
+            </span>
+          </li>
+        {/each}
+      </ul>
+    {/if}
   {/if}
   {#if error}<Notice tone="critical" role="alert"><p>{error}</p></Notice>{/if}
 </Card>
@@ -107,6 +152,17 @@
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && void remove()} data-testid="image-remove-confirm">{t.appsImageDelete}</button>
       <button type="button" disabled={busy} onclick={() => (removing = null)}>{t.plgCancel}</button>
+    </div>
+  </Dialog>
+{/if}
+
+{#if removingAll}
+  <Dialog id="images-remove-all-{plugin.id}" title={t.appsImagesDeleteAll} {busy} onclose={() => (removingAll = false)}>
+    <p>{fmt('appsImagesDeleteAllText', { count: String(unusedImages.length), size: unusedSizeText })}</p>
+    <AdminField bind:this={auth} />
+    <div class="buttons">
+      <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && void removeAll()} data-testid="images-delete-all-confirm">{t.appsImagesDeleteAll}</button>
+      <button type="button" disabled={busy} onclick={() => (removingAll = false)}>{t.plgCancel}</button>
     </div>
   </Dialog>
 {/if}
@@ -159,5 +215,48 @@
   .secondary {
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
+  }
+
+  .section-title {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--color-text-secondary);
+    margin: var(--space-4) 0 var(--space-2);
+  }
+
+  .section-title:first-of-type {
+    margin-top: var(--space-2);
+  }
+
+  .unused-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: var(--space-4) 0 var(--space-2);
+  }
+
+  .unused-header .section-title {
+    margin: 0;
+  }
+
+  .delete-all {
+    font-size: var(--text-sm);
+    color: var(--color-critical-fg);
+    background: transparent;
+    border: 1px solid var(--color-critical-border);
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+
+  .delete-all:hover:not(:disabled) {
+    background: var(--color-critical-bg);
+  }
+
+  .delete-all:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 </style>
