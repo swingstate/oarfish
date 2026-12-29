@@ -152,6 +152,17 @@ next:
 				f(&t)
 			}
 		}
+		if a.ID == "librechat" {
+			// Without exactly its database part this template is not offered.
+			// The registration invariant does not depend on optional list data.
+			if len(a.Requires) != 1 || a.Requires[0] != applist.FeatureLibreChat {
+				continue next
+			}
+			t.env = slices.DeleteFunc(slices.Clone(t.env), func(e string) bool {
+				return strings.HasPrefix(e, "ALLOW_REGISTRATION=")
+			})
+			t.env = append(t.env, "ALLOW_REGISTRATION=false")
+		}
 		for _, m := range a.Verified {
 			if m.Image == a.Image {
 				t.marks = append(t.marks, m)
@@ -200,6 +211,9 @@ type deployChoice struct {
 	User string `json:"user,omitempty"`
 	// Stick: the radio stick of an app that may have one (stick.go).
 	Stick string `json:"stick,omitempty"`
+	// setupToken is generated inside the worker for one LibreChat setup and
+	// labels only the containers of that attempt. It is never wire data.
+	setupToken string
 }
 
 func (c deployChoice) valid() bool {
@@ -218,6 +232,9 @@ func (c deployChoice) validStick() bool {
 }
 
 func (c deployChoice) validAccount() bool {
+	if c.Template == "librechat" {
+		return c.Host == "" && reAppUser.MatchString(c.User) && reAppEmail.MatchString(c.Email) && reAppPassword.MatchString(c.Password)
+	}
 	if t := containerTemplates[c.Template]; t.passwordEnv != "" {
 		return c.Host == "" && c.Email == "" && reAppUser.MatchString(c.User) && reAppPassword.MatchString(c.Password)
 	} else if c.Template != "safebucket" {
@@ -243,6 +260,9 @@ func deployArgs(c deployChoice, folder, dnsBind string) []string {
 		"--pids-limit", strconv.Itoa(max(256, t.pids)),
 		"--log-driver", "k8s-file",
 		"--log-opt", "max-size=" + strconv.Itoa(c.LogMB) + "mb"}
+	if c.setupToken != "" {
+		args = append(args, "--label", librechatSetupLabel+"="+c.setupToken)
+	}
 	if len(t.parts) == 0 {
 		at := ""
 		if t.https {
@@ -388,7 +408,9 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 		return refusalNoMemoryLimit
 	}
 	h.step("checking")
-	h.recoverUpdates(ctx)
+	if refusal := h.recoverUpdates(ctx); refusal != refusalNone {
+		return refusal
+	}
 	rows, _, refusal := h.listContainers(ctx, engineRef)
 	if refusal != refusalNone {
 		return refusal
@@ -402,6 +424,11 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 	}
 	if slices.ContainsFunc(rows, func(r containerRow) bool { return r.Name == "oarfish-"+c.Template }) {
 		return refusalExists
+	}
+	if c.Template == "librechat" {
+		if refusal := h.librechatNameCollision(ctx); refusal != refusalNone {
+			return refusal
+		}
 	}
 	if len(t.folders) > 0 && !h.placeUsable(c.Place, on.uid, on.gid) {
 		return refusalFolder
@@ -460,6 +487,13 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 			}
 		}
 	}
+	if c.Template == "librechat" {
+		token, err := h.librechatNewSetupToken()
+		if err != nil || !reLibreChatSetupToken.MatchString(token) {
+			return refusalEngineFailed
+		}
+		c.setupToken = token
+	}
 	if len(t.parts) > 0 {
 		if refusal = h.deployWithParts(ctx, c, on, folder); refusal != refusalNone {
 			return refusal
@@ -481,7 +515,16 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 	}
 	h.keepStartedApps()
 	if _, code, err := h.run(ctx, systemctl, []string{"--user", "enable", systemctlUserUnit}); err != nil || code != 0 {
+		if c.Template == "librechat" {
+			return h.undoLibreChat(ctx, refusalEngineFailed, c.setupToken)
+		}
 		return refusalEngineFailed
+	}
+	if c.Template == "librechat" {
+		// Account creation is last: no later setup step can fail after it.
+		if refusal := h.provisionLibreChat(ctx, c); refusal != refusalNone {
+			return h.undoLibreChat(ctx, refusal, c.setupToken)
+		}
 	}
 	return refusalNone
 }

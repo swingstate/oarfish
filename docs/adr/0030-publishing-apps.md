@@ -100,10 +100,12 @@ A table in the worker fixes the class of each app of the list; an app without an
 
 | Class | Rule | Proposal for today's list |
 |---|---|---|
-| Own login | The extra login is preselected and can be switched off. A dialog first: "Ich habe in der App ein Konto angelegt" | jellyfin, navidrome, audiobookshelf, photoprism, paperless-ngx, immich |
+| Own login | The extra login is preselected and can be switched off. A dialog first: "Ich habe in der App ein Konto angelegt" | jellyfin, navidrome, audiobookshelf, photoprism, paperless-ngx, immich, librechat |
 | Own login, open registration | As above, and the dialog says that anyone can create an account | vaultwarden |
-| Extra login forced | No choice | excalidraw, uptime-kuma, syncthing, safebucket, librechat (first account manages; registration is assumed open), own containers |
+| Extra login forced | No choice | excalidraw, uptime-kuma, syncthing, safebucket, own containers |
 | Never | Not offered | adguard, pihole (they steer the network), home-assistant until PUB4 has settled its proxy setting, Oarfish itself |
+
+**Amendment D-C182 (2026-12-29):** LibreChat moves from "Extra login forced" to "Own login" because Oarfish creates the first account during setup and public registration is disabled (ADR 0019 A28). Unlike the other apps in the Own-login row, its publishing dialog must name the account Oarfish created instead of asking for a manual account creation. This publishing flow is not implemented or verified here; PUB4 stays open.
 
 Oarfish's own page is never published; no name, port or template can express it. A new app of the list is "never" until the table names it.
 

@@ -134,6 +134,10 @@ func (h packageHost) previousStep(ctx context.Context, op, id string, on deployH
 		h.step("removing")
 		return h.forgetPrevious(ctx, row.Template, p)
 	}
+	// Check while the old database still runs, before a pull or a record change.
+	if refusal := h.librechatUpdateRefusal(ctx, row.Template); refusal != refusalNone {
+		return refusal
+	}
 	if !on.memoryLimit {
 		return refusalNoMemoryLimit
 	}
@@ -175,7 +179,10 @@ func (h packageHost) appBack(ctx context.Context, app string, p *previous) strin
 	if h.writeRecord(app, r) != nil {
 		return refusalEngineFailed
 	}
-	if h.wayBack(ctx, app, r) != refusalRolledBack || !h.healthy(ctx, r.Port, containerTemplates[app].health) {
+	if refusal := h.wayBack(ctx, app, r); refusal != refusalRolledBack {
+		return refusal
+	}
+	if !h.healthy(ctx, r.Port, containerTemplates[app].health) {
 		return refusalUpdateFailed
 	}
 	// The record stays for the size of the log; there is no version before.

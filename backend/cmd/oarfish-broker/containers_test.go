@@ -209,3 +209,24 @@ func TestDecodeDeployPhotoPrism(t *testing.T) {
 		}
 	}
 }
+
+func TestDecodeDeployLibreChat(t *testing.T) {
+	const base = `{"template":"librechat","port":8080,"log_mb":5,"min_free_gb":2`
+	const account = `,"user":"me","email":"me@example.org","password":"a-long-password"`
+	if c, ok := decodeDeploy([]byte(base + account + `}`)); !ok || c.User != "me" || c.Email != "me@example.org" || c.Password != "a-long-password" {
+		t.Fatal("the LibreChat account is refused")
+	}
+	for _, bad := range []string{
+		base + `}`,
+		base + `,"user":"me","password":"a-long-password"}`,
+		base + `,"email":"me@example.org","password":"a-long-password"}`,
+		base + `,"user":"me","email":"not-an-email","password":"a-long-password"}`,
+		base + `,"user":"me","email":"me@example.org","password":"short"}`,
+		base + account + `,"host":"192.0.2.7"}`,
+		strings.Replace(base, "librechat", "excalidraw", 1) + account + `}`,
+	} {
+		if _, ok := decodeDeploy([]byte(bad)); ok {
+			t.Errorf("accepted: %s", bad)
+		}
+	}
+}

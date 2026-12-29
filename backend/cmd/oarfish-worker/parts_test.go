@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAppsWithParts(t *testing.T) {
@@ -16,7 +17,7 @@ func TestAppsWithParts(t *testing.T) {
 		env string
 	}{
 		{"paperless-ngx", "a-long-password", []string{"redis"}, "PAPERLESS_ADMIN_USER=me\nPAPERLESS_ADMIN_PASSWORD=a-long-password"},
-		{"librechat", "", []string{"db"}, "CREDS_KEY="},
+		{"librechat", "a-long-password", []string{"db"}, "CREDS_KEY="},
 		{"immich", "", []string{"redis", "db"}, "DB_PASSWORD="},
 	} {
 		t.Run(c.template, func(t *testing.T) {
@@ -24,26 +25,114 @@ func TestAppsWithParts(t *testing.T) {
 			if err := os.MkdirAll(root+"/srv", 0o755); err != nil {
 				t.Fatal(err)
 			}
-			var calls []string
+			var calls, inputs []string
+			var containers []fakeLibreChatContainer
 			fail := ""
-			h := packageHost{root: root, run: func(_ context.Context, path string, args []string) ([]byte, int, error) {
-				line := strings.Join(args, " ")
-				calls = append(calls, line)
-				switch {
-				case args[0] == "ps":
-					return []byte("[]"), 0, nil
-				case fail != "" && args[0] == "run" && strings.Contains(line, "--name "+fail+" "):
-					return nil, 1, nil
+			flagValue := func(args []string, flag string) string {
+				for i := 0; i+1 < len(args); i++ {
+					if args[i] == flag {
+						return args[i+1]
+					}
 				}
-				return nil, 0, nil
-			}}
+				return ""
+			}
+			h := packageHost{root: root, stateDir: t.TempDir(), pause: time.Millisecond,
+				newSetupToken: func() (string, error) { return testLibreChatSetupToken, nil },
+				run: func(_ context.Context, path string, args []string) ([]byte, int, error) {
+					line := strings.Join(args, " ")
+					calls = append(calls, line)
+					switch {
+					case fail == "systemctl" && path == systemctl:
+						return nil, 1, nil
+					case args[0] == "ps":
+						if c.template != "librechat" {
+							return []byte("[]"), 0, nil
+						}
+						if slices.Contains(args, "{{.Names}}") {
+							names := []string{}
+							for _, row := range containers {
+								names = append(names, row.name)
+							}
+							return []byte(strings.Join(names, "\n")), 0, nil
+						}
+						return []byte(fakeLibreChatPS(containers...)), 0, nil
+					case args[0] == "rm" && c.template == "librechat":
+						id := args[len(args)-1]
+						kept := containers[:0]
+						for _, row := range containers {
+							if row.id != id {
+								kept = append(kept, row)
+							}
+						}
+						containers = kept
+						return nil, 0, nil
+					case len(args) > 1 && args[0] == "exec" && args[1] == "oarfish-librechat-db":
+						return []byte("0\n"), 0, nil
+					}
+					if args[0] == "run" {
+						name := flagValue(args, "--name")
+						if c.template == "librechat" {
+							token := ""
+							for i := 0; i+1 < len(args); i++ {
+								if args[i] == "--label" && strings.HasPrefix(args[i+1], librechatSetupLabel+"=") {
+									token = strings.TrimPrefix(args[i+1], librechatSetupLabel+"=")
+								}
+							}
+							id := fakeLibreChatID(name)
+							if id == "" || token == "" {
+								t.Errorf("the run has no name or ownership label: %v", args)
+								return nil, 1, nil
+							}
+							// Record the container before the result, as the engine
+							// does. A failed or cancelled client can still leave it.
+							containers = append(containers, fakeLibreChatContainer{id: id, name: name, token: token})
+						}
+						if fail != "" && strings.Contains(line, "--name "+fail+" ") {
+							return nil, 1, nil
+						}
+					}
+					return nil, 0, nil
+				},
+				talk: func(_ context.Context, args []string, input string) ([]byte, []byte, int, error) {
+					// Image pulls use talk too; only exec is account provisioning.
+					if len(args) == 0 || args[0] != "exec" {
+						return nil, nil, 0, nil
+					}
+					calls = append(calls, strings.Join(args, " "))
+					inputs = append(inputs, input)
+					if fail == "create-user" {
+						return nil, nil, 1, nil
+					}
+					return nil, nil, 0, nil
+				},
+			}
 			choice := deployChoice{Template: c.template, Port: 8090, LogMB: 5, MinFreeGB: 2, Password: c.password}
 			if c.password != "" {
 				choice.User = "me"
 			}
+			if c.template == "librechat" {
+				choice.Email = "me@example.org"
+			}
 			on := deployHost{freeBytes: 3 << 30, memoryLimit: true, memoryMB: 3900, uid: os.Geteuid(), gid: os.Getegid()}
+			reset := func() {
+				calls = nil
+				containers = nil
+			}
 			if got := h.deploy(context.Background(), choice, on); got != refusalNone {
 				t.Fatal(got, calls)
+			}
+			if c.template == "librechat" {
+				if len(inputs) != 1 || inputs[0] != c.password+"\n" {
+					t.Error("the password did not go to create-user over standard input")
+				}
+				if !slices.ContainsFunc(calls, func(line string) bool {
+					return strings.HasPrefix(line, "exec -i oarfish-librechat node /app/config/create-user.js ")
+				}) {
+					t.Error("create-user was not called:", calls)
+				}
+				if strings.Contains(strings.Join(calls, "\n"), c.password) {
+					t.Error("the password is in a command line")
+				}
 			}
 			var runs []string
 			for _, line := range calls {
@@ -61,6 +150,9 @@ func TestAppsWithParts(t *testing.T) {
 				if i == 0 && (publishes != 1 || joins) || i > 0 && (publishes != 0 || !joins) {
 					t.Errorf("run %d: %s", i, line)
 				}
+				if c.template == "librechat" && !strings.Contains(line, "--label "+librechatSetupLabel+"="+testLibreChatSetupToken) {
+					t.Errorf("run %d has no setup ownership label: %s", i, line)
+				}
 			}
 			folder := root + "/srv/oarfish-apps/" + c.template
 			keys, err := os.ReadFile(folder + "/keys")
@@ -76,19 +168,60 @@ func TestAppsWithParts(t *testing.T) {
 			if err != nil || !strings.Contains(string(env), c.env) {
 				t.Error("app.env:", err, c.env)
 			}
+			if c.template == "librechat" && strings.Contains(string(env), c.password) {
+				t.Error("the password is in app.env")
+			}
 			for _, p := range c.parts {
 				if !slices.Contains(stateFolders(c.template), p) {
 					t.Error("an update does not copy", p)
 				}
 			}
-			// A failed start removes every container that was made.
-			calls, fail = nil, "oarfish-"+c.template
+			// A failed start removes every container that was made, including
+			// one whose client returned an error after the engine created it.
+			reset()
+			fail = "oarfish-" + c.template
 			if got := h.deploy(context.Background(), choice, on); got != refusalEngineFailed {
 				t.Fatal(got)
 			}
+			rmPrefix := "rm --force --volumes "
+			if c.template == "librechat" {
+				rmPrefix = "rm --force --ignore --volumes "
+			}
 			for _, name := range containerNames(c.template) {
-				if !slices.Contains(calls, "rm --force --volumes "+name) {
+				id := name
+				if c.template == "librechat" {
+					id = fakeLibreChatID(name)
+				}
+				if !slices.Contains(calls, rmPrefix+id) {
 					t.Error("not removed:", name)
+				}
+			}
+			if c.template == "librechat" {
+				// A failed account creation removes the new containers as well.
+				reset()
+				fail = "create-user"
+				if got := h.deploy(context.Background(), choice, on); got != refusalEngineFailed {
+					t.Fatal(got)
+				}
+				for _, name := range containerNames(c.template) {
+					if !slices.Contains(calls, "rm --force --ignore --volumes "+fakeLibreChatID(name)) {
+						t.Error("not removed after create-user failed:", name)
+					}
+				}
+				// The restart service fails before account creation; cleanup still runs.
+				before := len(inputs)
+				reset()
+				fail = "systemctl"
+				if got := h.deploy(context.Background(), choice, on); got != refusalEngineFailed {
+					t.Fatal(got)
+				}
+				if len(inputs) != before {
+					t.Error("create-user ran after the restart service failed")
+				}
+				for _, name := range containerNames(c.template) {
+					if !slices.Contains(calls, "rm --force --ignore --volumes "+fakeLibreChatID(name)) {
+						t.Error("not removed after systemctl failed:", name)
+					}
 				}
 			}
 		})

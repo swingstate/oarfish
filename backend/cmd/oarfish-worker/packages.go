@@ -128,6 +128,9 @@ type packageHost struct {
 	// talk runs the engine with an input and keeps its errors apart; nil in
 	// tests that do not look at them.
 	talk engineTalk
+	// newSetupToken makes the ownership token of one app setup; nil uses the
+	// cryptographic random generator. Tests use a fixed token.
+	newSetupToken func() (string, error)
 	// arch is this hardware's architecture; "" is the program's own.
 	arch    string
 	userRun func(uid, gid uint32) func(context.Context, string, []string) ([]byte, int, error)
