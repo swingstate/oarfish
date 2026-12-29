@@ -133,12 +133,15 @@ func (h packageHost) dataFolder(ctx context.Context, r containerRow) string {
 	if err != nil || code != 0 || len(out) > maxContainerOutput {
 		return ""
 	}
-	first, _, _ := strings.Cut(string(out), "\n")
-	m := reAppFolder.FindStringSubmatch(first)
-	if m == nil || m[1] != r.Template {
-		return ""
+	// An image may declare a folder that Oarfish does not fill, as Paperless-ngx
+	// does: the engine gives it a volume of its own, in no fixed order.
+	for line := range strings.Lines(string(out)) {
+		source := strings.TrimSuffix(line, "\n")
+		if m := reAppFolder.FindStringSubmatch(source); m != nil && m[1] == r.Template {
+			return path.Dir(source)
+		}
 	}
-	return path.Dir(first)
+	return ""
 }
 
 // dataSize adds up the folder of an app. The files belong to the ids of its

@@ -82,6 +82,8 @@
   // PhotoPrism's first account has a fixed name, so it takes the password only.
   const account = $derived(chosen === 'safebucket' ? { email: email.trim(), password } : chosen === 'photoprism' || chosen === 'paperless-ngx' ? { password } : undefined);
   const accountValid = $derived(!account || ((account.email === undefined || /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,185}$/.test(account.email)) && /^[!-~]{12,72}$/.test(account.password)));
+  // Without an e-mail address the first account has the fixed name "admin".
+  const userName = $derived<KeyValueItem[]>(account && account.email === undefined ? [{ label: t.usernameLabel, value: 'admin', mono: true, testid: 'apps-user' }] : []);
   const stickName = $derived(sticks?.find((s) => s.id === stick)?.name);
   const extra = $derived<NewAppChoices | undefined>(chosen === 'home-assistant' && stick ? { stick } : account);
   const ready = $derived(step === 0 || (portValid && accountValid));
@@ -99,6 +101,7 @@
     { label: t.appsApp, value: app.name },
     { label: t.appsAddress, value: address(typedPort ?? port, chosen), mono: true },
     ...(app.ports ? [{ label: t.appsMorePorts, value: app.ports.join(', '), mono: true }] : []),
+    ...userName,
     ...(account?.email !== undefined ? [{ label: t.appsEmail, value: account.email }] : []),
     ...where,
     ...(chosen === 'home-assistant' ? [{ label: t.appsStick, value: stickName ?? t.appsStickNone, testid: 'apps-stick-chosen' }] : []),
@@ -190,6 +193,8 @@
         {#if account}
           {#if account.email !== undefined}
             <FormField id="apps-email" label={t.appsEmail} help={t.appsEmailHelp} autocomplete="off" bind:value={email} />
+          {:else}
+            <KeyValueList lined items={userName} />
           {/if}
           <FormField id="apps-password" type="password" label={t.appsPassword} help={chosen === 'photoprism' || chosen === 'paperless-ngx' ? t.appsPhotoprismPassword : t.appsPasswordRule} autocomplete="new-password" bind:value={password} />
         {/if}
