@@ -2439,7 +2439,7 @@ export const deUi = {
   appsStick: 'Funk-Stick (Zigbee, Z-Wave)',
   appsStickNone: 'Ohne Stick',
   appsStickSearch: 'Neu suchen',
-  appsStickHelp: 'Nur dieser Stick wird für die App freigegeben. Später ändern: App entfernen und neu hinzufügen, die Daten bleiben.',
+  appsStickHelp: 'Optional, nur für Zigbee oder Z-Wave. Nur dieser Stick wird für die App freigegeben. Später ändern: App entfernen und neu hinzufügen, die Daten bleiben.',
   appsStickFound0: 'Kein Stick gefunden. Stecken Sie ihn ein und wählen Sie „Neu suchen“.',
   appsStickUse: 'In Home Assistant steht der Stick unter /dev/ttyUSB0. Ohne eingesteckten Stick startet die App nicht; nach erneutem Einstecken starten Sie sie neu.',
   appsImmich: 'Fotos vom Telefon sichern. Ohne Gesichtserkennung und Suche nach Bildinhalten. Braucht 4 GiB Arbeitsspeicher. Konto beim ersten Öffnen.',

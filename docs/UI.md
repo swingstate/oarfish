@@ -3140,7 +3140,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsStick` | Funk-Stick (Zigbee, Z-Wave) | Radio stick (Zigbee, Z-Wave) |
 | `appsStickNone` | Ohne Stick | Without a stick |
 | `appsStickSearch` | Neu suchen | Search again |
-| `appsStickHelp` | Nur dieser Stick wird für die App freigegeben. Später ändern: App entfernen und neu hinzufügen, die Daten bleiben. | Only this stick is opened to the app. To change it later, remove the app and add it again; the data stays. |
+| `appsStickHelp` | Optional, nur für Zigbee oder Z-Wave. Nur dieser Stick wird für die App freigegeben. Später ändern: App entfernen und neu hinzufügen, die Daten bleiben. | Optional, only for Zigbee or Z-Wave. Only this stick is opened to the app. To change it later, remove the app and add it again; the data stays. |
 | `appsStickFound0` | Kein Stick gefunden. Stecken Sie ihn ein und wählen Sie „Neu suchen“. | No stick found. Plug it in and choose “Search again”. |
 | `appsStickUse` | In Home Assistant steht der Stick unter /dev/ttyUSB0. Ohne eingesteckten Stick startet die App nicht; nach erneutem Einstecken starten Sie sie neu. | In Home Assistant the stick is at /dev/ttyUSB0. Without the stick plugged in the app does not start; after plugging it in again, restart the app. |
 | `appsImmich` | Fotos vom Telefon sichern. Ohne Gesichtserkennung und Suche nach Bildinhalten. Braucht 4 GiB Arbeitsspeicher. Konto beim ersten Öffnen. | Back up the photos of your phone. Without face recognition and search by content. Needs 4 GiB of memory. Account at first open. |

@@ -454,7 +454,7 @@ Seen on the Ubuntu hardware on 2026-12-29: at a start of the hardware the DNS ap
 ## Amendment A25: a radio stick for Home Assistant (D-C181)
 
 - **Owner decision** (decision card, 2026-12-29: "Ja, nur diesen einen Stick"). Current rule: apps get no device (C6, ADR 0023 D2). New rule: Home Assistant may get one USB serial stick the person picks in the set-up dialog. Own containers and every other app still get none.
-- **Choosing.** The service lists the sticks from `/sys` (`ttyUSB*`, `ttyACM*` on USB only; never the console of the board). The request names a stick by vendor, product, serial and interface, never a path. Two sticks that look the same are not offered.
+- **Choosing.** The service lists the sticks from `/sys` (`ttyUSB*`, `ttyACM*` on USB only; never the console of the board). The request names a stick by vendor, product, serial and interface, never a path. Two sticks that look the same are not offered. The stick is optional: none is chosen until the person picks one.
 - **Right.** The worker writes `/etc/udev/rules.d/70-oarfish-stick-home-assistant.rules`: that stick gets the owner `oarfish-containers`, mode 0600 and a link of its own. The engine's user joins no group. The container gets the link as `/dev/ttyUSB0`, without privileged mode or an added capability.
 - **End.** Removing the app removes the rule and gives the port back to root. No new operation; the two classes that add and remove containers already write below `/etc`.
 - **Limits.** A stick without a serial number is matched by vendor and product. Without the stick the app does not start; after it is plugged in again the app needs a restart. All apps run as the same engine user, so an app that escaped its container could open the stick too.

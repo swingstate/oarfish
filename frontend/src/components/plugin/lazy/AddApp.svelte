@@ -47,8 +47,8 @@
   let password = $state('');
   let heading: HTMLElement | undefined = $state();
 
-  // Home Assistant may get one radio stick. A single one that is found is
-  // chosen; the last step names it before anything happens.
+  // Home Assistant may get one radio stick. It is optional, so none is chosen
+  // until the person picks one.
   let sticks = $state<Stick[] | null>(null);
   let stick = $state('');
   let searching = $state(false);
@@ -58,7 +58,7 @@
     const r = await findSticks();
     searching = false;
     sticks = r.ok ? r.value : null;
-    if (!sticks?.some((s) => s.id === stick)) stick = sticks?.length === 1 ? sticks[0].id : '';
+    if (!sticks?.some((s) => s.id === stick)) stick = '';
   }
 
   // The store of the first step: every app by name, those already there marked.

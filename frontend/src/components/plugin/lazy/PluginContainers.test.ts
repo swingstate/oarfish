@@ -436,13 +436,15 @@ test('removes an app and keeps its data unless the box is ticked', async () => {
   await vi.waitFor(() => expect(sent).toEqual([{ id: 'containers', engine: 'podman', step: 'remove_data', container: id }]));
 });
 
-test('Home Assistant takes the one radio stick that is found, or none', async () => {
+test('Home Assistant takes a radio stick only when one is picked', async () => {
   const onadd = vi.fn();
   const findSticks = vi.fn(async () => ({ ok: true as const, value: [{ id: '10c4:ea60:ab12:00', name: 'Zigbee Stick' }] }));
   render(AddApp, { id: 'add', choices: ['home-assistant'], port: 8090, place: '', busy: false, address: () => 'http://example:8090', findSticks, onadd, onclose: () => {} });
   await fireEvent.click(screen.getByTestId('apps-pick-home-assistant'));
   const select = (await screen.findByTestId('apps-stick')) as HTMLSelectElement;
-  await vi.waitFor(() => expect(select.value).toBe('10c4:ea60:ab12:00'));
+  await vi.waitFor(() => expect(select.options.length).toBe(2));
+  expect(select.value).toBe('');
+  await fireEvent.change(select, { target: { value: '10c4:ea60:ab12:00' } });
   await fireEvent.click(screen.getByTestId('apps-next'));
   expect((await screen.findByTestId('apps-stick-chosen')).textContent).toContain('Zigbee Stick');
   await fireEvent.click(screen.getByTestId('apps-add-confirm'));

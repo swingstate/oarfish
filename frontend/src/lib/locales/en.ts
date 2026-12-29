@@ -2427,7 +2427,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   appsStick: 'Radio stick (Zigbee, Z-Wave)',
   appsStickNone: 'Without a stick',
   appsStickSearch: 'Search again',
-  appsStickHelp: 'Only this stick is opened to the app. To change it later, remove the app and add it again; the data stays.',
+  appsStickHelp: 'Optional, only for Zigbee or Z-Wave. Only this stick is opened to the app. To change it later, remove the app and add it again; the data stays.',
   appsStickFound0: 'No stick found. Plug it in and choose “Search again”.',
   appsStickUse: 'In Home Assistant the stick is at /dev/ttyUSB0. Without the stick plugged in the app does not start; after plugging it in again, restart the app.',
   appsImmich: 'Back up the photos of your phone. Without face recognition and search by content. Needs 4 GiB of memory. Account at first open.',
