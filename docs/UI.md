@@ -3243,7 +3243,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsLogSecrets` | Erkannte Passwörter sind mit •••••• verdeckt. Prüfen Sie den Text trotzdem, bevor Sie ihn weitergeben. | Passwords that were recognised are hidden with ••••••. Check the text before you pass it on. |
 | `appsDisk` | Speicherplatz | Disk space |
 | `appsDiskParts` | davon Daten {data} | {data} of it data |
-| `appsMeasuring` | wird gemessen … | measuring … |
+| `appsMeasuring` | wird analysiert … | analysing … |
 | `appsUse` | Verbrauch je App | Use per app |
 | `appsUseAll` | Alle Apps | All apps |
 | `appsUseNone` | Noch keine App. Sobald eine läuft, sehen Sie hier CPU, Arbeitsspeicher und Speicherplatz. | No app yet. Once one runs, you see its CPU, memory and disk space here. |

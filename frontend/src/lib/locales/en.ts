@@ -2112,7 +2112,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   appsLogSecrets: 'Passwords that were recognised are hidden with ••••••. Check the text before you pass it on.',
   appsDisk: 'Disk space',
   appsDiskParts: '{data} of it data',
-  appsMeasuring: 'measuring …',
+  appsMeasuring: 'analysing …',
   appsUse: 'Use per app',
   appsUseAll: 'All apps',
   appsUseNone: 'No app yet. Once one runs, you see its CPU, memory and disk space here.',

@@ -2124,7 +2124,7 @@ export const deUi = {
   appsLogSecrets: 'Erkannte Passwörter sind mit •••••• verdeckt. Prüfen Sie den Text trotzdem, bevor Sie ihn weitergeben.',
   appsDisk: 'Speicherplatz',
   appsDiskParts: 'davon Daten {data}',
-  appsMeasuring: 'wird gemessen …',
+  appsMeasuring: 'wird analysiert …',
   appsUse: 'Verbrauch je App',
   appsUseAll: 'Alle Apps',
   appsUseNone: 'Noch keine App. Sobald eine läuft, sehen Sie hier CPU, Arbeitsspeicher und Speicherplatz.',
