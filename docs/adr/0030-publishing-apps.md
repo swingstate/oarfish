@@ -28,7 +28,7 @@ The plugin "Veröffentlichen" (id `publish`) installs a reverse proxy (Caddy) an
 - The proxy listens on **8880** (HTTP) and **8943** (HTTPS). Both are outside the range of apps (8080 to 8099) and not 8484. HTTP/3 is off.
 - The person forwards on the router: external 80 to 8880, external 443 to 8943. **Oarfish never changes the router** (no UPnP) and writes no firewall rule.
 - IPv4 only in the first version. The page warns when the domain has an IPv6 address record.
-- The person brings a domain or a dynamic-DNS name. Oarfish does not update DNS in the first version; the router or the provider does.
+- **It works with any DNS provider** (owner's goal, 2026-12-29). The person brings a domain or a dynamic-DNS name and points the base name and every name below it at the connection, once, at the provider. The certificates are proven over ports 80 and 443, so **Oarfish needs no access to the DNS and stores no credential of a provider**. It does not update a changing address; the router or the provider does. A connection without a public IPv4 address is the case this does not cover (V9, Q5).
 - **One base name, one sub-name per app** (`fotos.name.example.org`), and `auth.name.example.org` for the login. The login cookie is set for the base name, so apps on unrelated domains cannot share it (measured: `Domain=` is the parent of the login's host).
 
 ### V3. The proxy runs with host networking
@@ -184,7 +184,8 @@ In a cloud container on 2026-12-29 (amd64, Ubuntu 24.04, Podman 4.9.3 rootless, 
 | Q2 | Accept that a proxy with host networking reaches loopback (V3)? | Yes, with the limits of V3 |
 | Q3 | Take the classes of V5, in particular AdGuard and Pi-hole never? | Yes |
 | Q4 | How are security fixes of the two components shipped? With an Oarfish release, or through the signed app list? | With a release in the first version: the list has no place for hidden entries, and older Oarfish versions refuse a list with unknown members |
-| Q5 | Does your connection have a public IPv4 address? | Check in the router before PUB0; without one, stop here |
+| Q5 | Does your connection have a public IPv4 address? | Check in the router before PUB0; without one, the test PUB3 cannot run |
+| Q6 | Must publishing work without a public IPv4 address from the first version? That needs a tunnel over a server on the internet, the owner's own or a service's | No: say so plainly on the page first, design the tunnel as a second step |
 
 ## Kurzfassung (Deutsch)
 
