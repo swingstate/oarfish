@@ -243,16 +243,16 @@
 
   .delete-all {
     font-size: var(--text-sm);
-    color: var(--color-error-fg, #dc3545);
+    color: var(--color-critical-fg);
     background: transparent;
-    border: 1px solid var(--color-error-fg, #dc3545);
+    border: 1px solid var(--color-critical-border);
     padding: var(--space-1) var(--space-3);
     border-radius: var(--radius-sm);
     cursor: pointer;
   }
 
   .delete-all:hover:not(:disabled) {
-    background: var(--color-error-bg, rgba(220, 53, 69, 0.1));
+    background: var(--color-critical-bg);
   }
 
   .delete-all:disabled {
