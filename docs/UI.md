@@ -1688,6 +1688,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `navAbout` | Über Oarfish | About Oarfish |
 | `aboutTagline` | GUI-first App- und Container-Management für SBCs. | GUI-first app and container management for SBCs. |
 | `aboutNews` | Was ist neu | What’s new |
+| `aboutNewsLoading` | Wird geladen … | Loading … |
+| `aboutNewsClose` | Schließen | Close |
 | `aboutSource` | Quellcode | Source code |
 | `aboutDocs` | Dokumentation | Documentation |
 | `aboutReport` | Fehler melden | Report a problem |
@@ -3491,7 +3493,7 @@ Do not add an entry for a function that does not exist yet (specification 7.1, "
 
 ## About page
 
-`#/about` (`pages/About.svelte`) is outside the menu and is reached from the version line. It shows the version, a link to the release notes (the update area), links to the repository (source, documentation, issues, licence, each in a new tab) and the third-party projects of `THIRD_PARTY_NOTICES.txt`, closed at first. It calls only `/healthz`.
+`#/about` (`pages/About.svelte`) is outside the menu and is reached from the version line. It shows the version, a button "Was ist neu" that opens a dialog with the release notes of the running version (one text node, never markup, ADR 0010 U9; the build embeds them as `/release-notes.txt` from `release/notes/<version>.md`, see [`RELEASING.md`](RELEASING.md); a build without a notes file of its own shows "Keine Release Notes."), links to the repository (source, documentation, issues, licence, each in a new tab) and the third-party projects of `THIRD_PARTY_NOTICES.txt`, closed at first. It calls `/healthz` and, on the first opening of the dialog, `/release-notes.txt`. Tested in jsdom (`pages/About.test.ts`); not checked in a real browser or on a device.
 
 ## Add a card
 

@@ -308,6 +308,8 @@ The update page shows the release notes as they are, as plain text and at most 4
 
 The notes of a release are the file `release/notes/<version>.md` (`<version>` without the leading `v`), merged to `main` before the tag. The release workflow publishes exactly that file; without it the release has no notes. This rule replaces the form of the sections "Release notes for ..." further down, which stay as the record of earlier releases.
 
+The same file travels into the build: the frontend build embeds it as `/release-notes.txt` next to `index.html` when `VERSION` names exactly that version (the Makefile passes its `VERSION`, the release workflow its resolved version; at most 4 KiB, cut on a character boundary like the update path). The About page shows it in the dialog of "Was ist neu" ([`UI.md`](UI.md#about-page)). A build whose version has no notes file of its own — a development build (`git describe` with a commit suffix), a dry run, CI — embeds none, so it never shows the notes of an older release; the dialog says "Keine Release Notes." then. The file is served with `Cache-Control: no-cache` like every frontend file without a content hash, so a device shows the notes of the version that serves the page.
+
 ## Release procedure
 
 1. Merge the change to `main`; wait for CI. **Since TR1a** the merged `main` must hold the key list and the signature of the component set of exactly that commit, and the two minimums of `install.sh` ([Release keys](#release-keys-adr-0013)); the release-key check refuses the tag otherwise.

@@ -858,6 +858,8 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   navAbout: 'About Oarfish',
   aboutTagline: 'GUI-first app and container management for SBCs.',
   aboutNews: 'What’s new',
+  aboutNewsLoading: 'Loading …',
+  aboutNewsClose: 'Close',
   aboutSource: 'Source code',
   aboutDocs: 'Documentation',
   aboutReport: 'Report a problem',

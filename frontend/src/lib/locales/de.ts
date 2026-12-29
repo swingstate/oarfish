@@ -870,6 +870,8 @@ export const deUi = {
   navAbout: 'Über Oarfish',
   aboutTagline: 'GUI-first App- und Container-Management für SBCs.',
   aboutNews: 'Was ist neu',
+  aboutNewsLoading: 'Wird geladen …',
+  aboutNewsClose: 'Schließen',
   aboutSource: 'Quellcode',
   aboutDocs: 'Dokumentation',
   aboutReport: 'Fehler melden',
