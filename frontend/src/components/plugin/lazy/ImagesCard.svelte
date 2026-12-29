@@ -30,6 +30,8 @@
   let removing = $state<ContainerImage | null>(null);
   let removingAll = $state(false);
   let busy = $state(false);
+  // Images are deleted one request after the other; this is the one running.
+  let step = $state<{ n: number; total: number; name: string } | null>(null);
   let error = $state<string | null>(null);
   // A list that cannot be read is said quietly in the card, not as an alert.
   let unread = $state<string | null>(null);
@@ -76,7 +78,10 @@
     busy = true;
     error = null;
     let failed = 0;
-    for (const img of unusedImages) {
+    // The list as it stood at the yes, so that the count does not move.
+    const chosen = [...unusedImages];
+    for (const [i, img] of chosen.entries()) {
+      step = { n: i + 1, total: chosen.length, name: shortName(img) };
       const r = await withAdmin(
         () => removeContainerImage(plugin.id, img.id),
         (x) => !x.ok && x.code === 'admin_required',
@@ -84,6 +89,7 @@
       if (r !== null && !r.ok) failed++;
     }
     busy = false;
+    step = null;
     removingAll = false;
     if (failed > 0) error = fmt('appsImagesDeleteAllFailed', { count: String(failed) });
     await load();
@@ -149,6 +155,12 @@
   <Dialog id="image-remove-{plugin.id}" title={t.appsImageDelete} {busy} onclose={() => (removing = null)}>
     <p>{fmt('appsImageDeleteText', { name: shortName(removing), size: size(removing) })}</p>
     <AdminField bind:this={auth} />
+    {#if busy}
+      <div class="progress" role="status">
+        <progress aria-label={t.appsImageDeleting}></progress>
+        <p class="secondary">{t.appsImageDeleting}</p>
+      </div>
+    {/if}
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && void remove()} data-testid="image-remove-confirm">{t.appsImageDelete}</button>
       <button type="button" disabled={busy} onclick={() => (removing = null)}>{t.plgCancel}</button>
@@ -158,8 +170,15 @@
 
 {#if removingAll}
   <Dialog id="images-remove-all-{plugin.id}" title={t.appsImagesDeleteAll} {busy} onclose={() => (removingAll = false)}>
-    <p>{fmt('appsImagesDeleteAllText', { count: String(unusedImages.length), size: unusedSizeText })}</p>
+    <p>{fmt('appsImagesDeleteAllText', { count: String(step?.total ?? unusedImages.length), size: unusedSizeText })}</p>
     <AdminField bind:this={auth} />
+    {#if step}
+      <div class="progress" role="status" data-testid="images-progress">
+        <progress max={step.total} value={step.n - 1} aria-label={t.appsImageDeleting}></progress>
+        <p>{fmt('appsImagesDeleteStep', { n: String(step.n), total: String(step.total), name: step.name })}</p>
+        <p class="secondary">{t.appsImagesKeepOpen}</p>
+      </div>
+    {/if}
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && void removeAll()} data-testid="images-delete-all-confirm">{t.appsImagesDeleteAll}</button>
       <button type="button" disabled={busy} onclick={() => (removingAll = false)}>{t.plgCancel}</button>
@@ -204,6 +223,16 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
+  }
+
+  .progress {
+    display: grid;
+    gap: var(--space-1);
+    overflow-wrap: anywhere;
+  }
+
+  .progress progress {
+    width: 100%;
   }
 
   .folder {

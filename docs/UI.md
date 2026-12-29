@@ -3276,6 +3276,9 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsImagesUnusedSection` | Ungenutzt | Unused |
 | `appsImagesDeleteAll` | Alle löschen | Delete all |
 | `appsImagesDeleteAllText` | Alle {count} ungenutzten Images löschen? Frei werden bis zu {size}. | Delete all {count} unused images? Up to {size} becomes free. |
+| `appsImageDeleting` | Wird gelöscht … | Deleting … |
+| `appsImagesDeleteStep` | Image {n} von {total}: {name} | Image {n} of {total}: {name} |
+| `appsImagesKeepOpen` | Lassen Sie diese Seite offen. | Keep this page open. |
 | `appsImagesDeleteAllFailed` | {count} Images konnten nicht gelöscht werden. | {count} images could not be deleted. |
 | `appsList` | App-Liste | App list |
 | `appsListHint` | Neue Versionen der Apps suchen. | Look for new versions of the apps. |
