@@ -3095,6 +3095,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsTestedOn` | Getestet auf {hardware}, {system}, am {date} | Tested on {hardware}, {system}, on {date} |
 | `appsTestedNot` | Auf dieser Hardware nicht getestet | Not tested on this hardware |
 | `appsCardAll` | Alle Apps verwalten | Manage all apps |
+| `appsCardBusy` | Installation läuft … | Installation in progress … |
 | `moreMemTitle` | Arbeitsspeicher | Memory |
 | `moreMemAll` | Alle Dienste anzeigen | Show all services |
 | `moreEstimated` | Werte geschätzt | Values estimated |
