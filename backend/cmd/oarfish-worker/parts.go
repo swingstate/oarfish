@@ -102,7 +102,7 @@ func (h packageHost) envFiles(c deployChoice, on deployHost, folder string) erro
 			lines = t.secrets(k)
 		}
 		if t.passwordEnv != "" {
-			lines = append(lines, t.passwordEnv+"="+c.Password)
+			lines = append(lines, t.accountLines(c))
 		}
 		files["app"] = strings.Join(lines, "\n") + "\n"
 	}

@@ -217,6 +217,7 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		Place     string `json:"place"`
 		Email     string `json:"email"`
 		Password  string `json:"password"`
+		User      string `json:"user"`
 		Stick     string `json:"stick"`
 		LogMB     int    `json:"log_mb"`
 		MinFreeGB int    `json:"min_free_gb"`
@@ -235,14 +236,14 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	deploy := body.Step == "deploy"
 	updating := body.Step == "update" || body.Step == "update_back" || body.Step == "update_forget" || body.Step == "remove_data"
 	choice := brokerclient.Deploy{Template: body.Template, Port: body.Port, LogMB: defaultLogMB, MinFreeGB: defaultMinFreeGB,
-		Email: body.Email, Password: body.Password, Stick: body.Stick}
+		Email: body.Email, Password: body.Password, User: body.User, Stick: body.Stick}
 	// Safebucket's page talks to its store directly: both are set up for the
 	// address this request came to.
 	if deploy && body.Template == "safebucket" {
 		choice.Host = hostName(r.Host)
 	}
 	if !deploy {
-		valid = valid && body.Template == "" && body.Port == 0 && body.Email == "" && body.Password == "" && body.Stick == ""
+		valid = valid && body.Template == "" && body.Port == 0 && body.Email == "" && body.Password == "" && body.User == "" && body.Stick == ""
 	}
 	placing, limiting := body.Step == "place", body.Step == "limits"
 	if !limiting {

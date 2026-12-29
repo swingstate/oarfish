@@ -632,6 +632,7 @@ export function setAppLimits(id: string, limits: AppLimits, fetchFn: typeof fetc
 export interface NewAppChoices {
   email?: string;
   password?: string;
+  user?: string;
   stick?: string;
 }
 

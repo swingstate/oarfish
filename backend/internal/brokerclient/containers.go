@@ -134,10 +134,12 @@ type Deploy struct {
 	MinFreeGB int    `json:"min_free_gb"`
 	// Place: where the app's data goes, "" the system card or a volume name.
 	Place string `json:"place,omitempty"`
-	// Host, Email: Safebucket only. Password: Safebucket and PhotoPrism.
+	// Host, Email: Safebucket only. User: PhotoPrism and Paperless-ngx.
+	// Password: all three.
 	Host     string `json:"host,omitempty"`
 	Email    string `json:"email,omitempty"`
 	Password string `json:"password,omitempty"`
+	User     string `json:"user,omitempty"`
 	// Stick: the ID of a radio stick, Home Assistant only.
 	Stick string `json:"stick,omitempty"`
 }
@@ -168,18 +170,19 @@ func (d Deploy) validStick() bool {
 
 func (d Deploy) validAccount() bool {
 	if d.Template == "photoprism" || d.Template == "paperless-ngx" {
-		return d.Host == "" && d.Email == "" && reAppPassword.MatchString(d.Password)
+		return d.Host == "" && d.Email == "" && reAppUser.MatchString(d.User) && reAppPassword.MatchString(d.Password)
 	}
 	if d.Template != "safebucket" {
-		return d.Host == "" && d.Email == "" && d.Password == ""
+		return d.Host == "" && d.Email == "" && d.User == "" && d.Password == ""
 	}
-	return reAppHost.MatchString(d.Host) && reAppEmail.MatchString(d.Email) && reAppPassword.MatchString(d.Password)
+	return d.User == "" && reAppHost.MatchString(d.Host) && reAppEmail.MatchString(d.Email) && reAppPassword.MatchString(d.Password)
 }
 
 var (
 	reAppHost     = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$`)
 	reAppEmail    = regexp.MustCompile(`^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,185}$`)
 	reAppPassword = regexp.MustCompile(`^[!-~]{12,72}$`)
+	reAppUser     = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,31}$`)
 )
 
 // ValidPlace: a volume name of the storage (ADR 0018).

@@ -15,7 +15,7 @@ func TestAppsWithParts(t *testing.T) {
 		// env is a line that must stand in the app's environment file.
 		env string
 	}{
-		{"paperless-ngx", "a-long-password", []string{"redis"}, "PAPERLESS_ADMIN_PASSWORD=a-long-password"},
+		{"paperless-ngx", "a-long-password", []string{"redis"}, "PAPERLESS_ADMIN_USER=me\nPAPERLESS_ADMIN_PASSWORD=a-long-password"},
 		{"librechat", "", []string{"db"}, "CREDS_KEY="},
 		{"immich", "", []string{"redis", "db"}, "DB_PASSWORD="},
 	} {
@@ -38,6 +38,9 @@ func TestAppsWithParts(t *testing.T) {
 				return nil, 0, nil
 			}}
 			choice := deployChoice{Template: c.template, Port: 8090, LogMB: 5, MinFreeGB: 2, Password: c.password}
+			if c.password != "" {
+				choice.User = "me"
+			}
 			on := deployHost{freeBytes: 3 << 30, memoryLimit: true, memoryMB: 3900, uid: os.Geteuid(), gid: os.Getegid()}
 			if got := h.deploy(context.Background(), choice, on); got != refusalNone {
 				t.Fatal(got, calls)

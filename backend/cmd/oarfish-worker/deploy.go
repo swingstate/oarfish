@@ -47,6 +47,8 @@ type containerTemplate struct {
 	// passwordEnv: the variable that takes the password a person chose for the
 	// first account.
 	passwordEnv string
+	// userEnv: the variable that takes the user name of that account.
+	userEnv string
 	// secrets are the secret lines of the environment file of an app with parts.
 	secrets func(appKeys) []string
 	// pids is the limit of processes where 256 are too few.
@@ -88,9 +90,11 @@ var featuresByRequirement = map[string]func(*containerTemplate){
 	applist.FeatureAdGuard: func(t *containerTemplate) {
 		t.args = []string{"--no-check-update", "-c", "/opt/adguardhome/conf/AdGuardHome.yaml", "-w", "/opt/adguardhome/work", "--web-addr", "0.0.0.0:80"}
 	},
-	applist.FeaturePhotoPrism: func(t *containerTemplate) { t.passwordEnv = "PHOTOPRISM_ADMIN_PASSWORD" },
+	applist.FeaturePhotoPrism: func(t *containerTemplate) {
+		t.userEnv, t.passwordEnv = "PHOTOPRISM_ADMIN_USER", "PHOTOPRISM_ADMIN_PASSWORD"
+	},
 	applist.FeaturePaperless: func(t *containerTemplate) {
-		t.passwordEnv = "PAPERLESS_ADMIN_PASSWORD"
+		t.userEnv, t.passwordEnv = "PAPERLESS_ADMIN_USER", "PAPERLESS_ADMIN_PASSWORD"
 		t.pids = 1024
 	},
 	applist.FeatureImmich: func(t *containerTemplate) { t.pids = 1024 },
@@ -188,10 +192,12 @@ type deployChoice struct {
 	// Place: where the app's folders go; "" is the system card.
 	Place string `json:"place,omitempty"`
 	// Host, Email, Password: the address the person used and the first account
-	// of an app with a part; an app with passwordEnv takes the password only.
+	// of an app with a part; an app with passwordEnv takes user name and password.
 	Host     string `json:"host,omitempty"`
 	Email    string `json:"email,omitempty"`
 	Password string `json:"password,omitempty"`
+	// User: the name of the account of an app with passwordEnv.
+	User string `json:"user,omitempty"`
 	// Stick: the radio stick of an app that may have one (stick.go).
 	Stick string `json:"stick,omitempty"`
 }
@@ -213,11 +219,16 @@ func (c deployChoice) validStick() bool {
 
 func (c deployChoice) validAccount() bool {
 	if t := containerTemplates[c.Template]; t.passwordEnv != "" {
-		return c.Host == "" && c.Email == "" && reAppPassword.MatchString(c.Password)
+		return c.Host == "" && c.Email == "" && reAppUser.MatchString(c.User) && reAppPassword.MatchString(c.Password)
 	} else if c.Template != "safebucket" {
-		return c.Host == "" && c.Email == "" && c.Password == ""
+		return c.Host == "" && c.Email == "" && c.User == "" && c.Password == ""
 	}
-	return reAppHost.MatchString(c.Host) && reAppEmail.MatchString(c.Email) && reAppPassword.MatchString(c.Password)
+	return c.User == "" && reAppHost.MatchString(c.Host) && reAppEmail.MatchString(c.Email) && reAppPassword.MatchString(c.Password)
+}
+
+// accountLines are the lines of the environment file for the first account.
+func (t containerTemplate) accountLines(c deployChoice) string {
+	return t.userEnv + "=" + c.User + "\n" + t.passwordEnv + "=" + c.Password
 }
 
 // deployArgs is the fixed vector of "podman run" for a choice.
@@ -263,6 +274,10 @@ func deployArgs(c deployChoice, folder, dnsBind string) []string {
 		args = append(args, "--device", stickDeviceArg(c.Template))
 	}
 	for _, e := range t.env {
+		// The name the person chose stands in the file; the list's own would win over it.
+		if t.userEnv != "" && strings.HasPrefix(e, t.userEnv+"=") {
+			continue
+		}
 		args = append(args, "--env", e)
 	}
 	for _, m := range t.folders {
@@ -431,7 +446,7 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 		h.closeDNSPort()
 		return refusalEngineFailed
 	}
-	if t.passwordEnv != "" && len(t.parts) == 0 && h.privateFile(folder+"/app.env", t.passwordEnv+"="+c.Password+"\n", on.uid, on.gid) != nil {
+	if t.passwordEnv != "" && len(t.parts) == 0 && h.privateFile(folder+"/app.env", t.accountLines(c)+"\n", on.uid, on.gid) != nil {
 		return refusalFolder
 	}
 	if stickApps[c.Template] {
