@@ -306,8 +306,19 @@ type containerRow struct {
 	// What a running container uses (ADR 0019 A14).
 	MemoryKiB  int64 `json:"memory_kib,omitempty"`
 	CPUPercent int   `json:"cpu_percent,omitempty"`
-	// PartID: the second container of the app; its use counts to the app.
-	PartID string `json:"part_id,omitempty"`
+	// PartID and PartIDs: the further containers of the app, the one that holds
+	// its network and the others; their use counts to the app.
+	PartID  string   `json:"part_id,omitempty"`
+	PartIDs []string `json:"part_ids,omitempty"`
+}
+
+// allIDs are the container of a row and those of its parts.
+func (r containerRow) allIDs() []string {
+	ids := []string{r.ID}
+	if r.PartID != "" {
+		ids = append(ids, r.PartID)
+	}
+	return append(ids, r.PartIDs...)
 }
 
 // containerStates are the words shown; any other word of an engine is "other".
@@ -402,7 +413,7 @@ func parsePodman(out []byte) ([]containerRow, error) {
 			}
 		}
 		// A part publishes the port of its app.
-		if containerTemplates[row.part].part != nil && len(c.Ports) > 0 {
+		if len(containerTemplates[row.part].parts) > 0 && len(c.Ports) > 0 {
 			for _, port := range c.Ports {
 				if port.HostPort >= firstPort && port.HostPort <= lastPort {
 					row.Port = port.HostPort
@@ -414,16 +425,21 @@ func parsePodman(out []byte) ([]containerRow, error) {
 	return joinParts(rows), nil
 }
 
-// joinParts gives an app the port its part publishes and hides the part.
+// joinParts gives an app the port its first part publishes and hides the
+// parts.
 func joinParts(rows []containerRow) []containerRow {
 	out := []containerRow{}
 	for _, r := range rows {
-		if containerTemplates[r.part].part != nil {
+		if len(containerTemplates[r.part].parts) > 0 {
 			continue
 		}
 		for _, p := range rows {
-			if r.Template != "" && p.part == r.Template {
+			switch {
+			case r.Template == "" || p.part != r.Template:
+			case p.Name == "oarfish-"+r.Template+"-"+containerTemplates[r.Template].parts[0].name:
 				r.Port, r.PartID = p.Port, p.ID
+			default:
+				r.PartIDs = append(r.PartIDs, p.ID)
 			}
 		}
 		out = append(out, r)
@@ -516,11 +532,11 @@ func (h packageHost) controlContainer(ctx context.Context, engine, step, id stri
 	if i < 0 {
 		return refusalContainerGone
 	}
-	// An app with a part uses the part's network: the part starts first and
-	// stops last.
+	// An app with parts uses the network of one of them: that one starts first
+	// and stops last.
 	ids := []string{id}
-	if p := containerTemplates[rows[i].Template].part; engine == engineRef && p != nil {
-		ids = append(ids, "oarfish-"+rows[i].Template+"-"+p.name)
+	if engine == engineRef && rows[i].Template != "" {
+		ids = append(ids, containerNames(rows[i].Template)[1:]...)
 	}
 	var steps [][]string
 	stop := func() {

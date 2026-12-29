@@ -3136,10 +3136,21 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsAdguard` | Filtert Werbung per DNS. Konto beim ersten Öffnen, Port 80 dort lassen. Danach die Adresse der Hardware im Router als DNS-Server eintragen. | Filters ads by DNS. Account at first open, keep port 80 there. Then enter the address of the hardware as DNS server in your router. |
 | `appsPhotoprism` | Fotos ansehen und ordnen. Braucht Hardware mit mindestens 4 GiB Arbeitsspeicher. | View and sort photos. Needs hardware with at least 4 GiB of memory. |
 | `appsPhotoprismPassword` | Für die Anmeldung als admin. Mindestens 12 Zeichen, ohne Leerzeichen und Umlaute. Gibt es schon Daten, bleibt das alte Passwort. | To sign in as admin. At least 12 characters, no spaces or accented letters. With existing data the old password stays. |
+| `appsHomeAssistant` | Das Zuhause steuern, auch mit Zigbee-Stick. Geräte im WLAN findet es nicht selbst. Braucht 2 GiB Arbeitsspeicher. Konto beim ersten Öffnen. | Control your home, also with a Zigbee stick. It does not find devices on the Wi-Fi by itself. Needs 2 GiB of memory. Account at first open. |
+| `appsStick` | Funk-Stick (Zigbee, Z-Wave) | Radio stick (Zigbee, Z-Wave) |
+| `appsStickNone` | Ohne Stick | Without a stick |
+| `appsStickSearch` | Neu suchen | Search again |
+| `appsStickHelp` | Optional, nur für Zigbee oder Z-Wave. Nur dieser Stick wird für die App freigegeben. Später ändern: App entfernen und neu hinzufügen, die Daten bleiben. | Optional, only for Zigbee or Z-Wave. Only this stick is opened to the app. To change it later, remove the app and add it again; the data stays. |
+| `appsStickFound0` | Kein Stick gefunden. Stecken Sie ihn ein und wählen Sie „Neu suchen“. | No stick found. Plug it in and choose “Search again”. |
+| `appsStickUse` | In Home Assistant steht der Stick unter /dev/ttyUSB0. Ohne eingesteckten Stick startet die App nicht; nach erneutem Einstecken starten Sie sie neu. | In Home Assistant the stick is at /dev/ttyUSB0. Without the stick plugged in the app does not start; after plugging it in again, restart the app. |
+| `appsImmich` | Fotos vom Telefon sichern. Ohne Gesichtserkennung und Suche nach Bildinhalten. Braucht 4 GiB Arbeitsspeicher. Konto beim ersten Öffnen. | Back up the photos of your phone. Without face recognition and search by content. Needs 4 GiB of memory. Account at first open. |
+| `appsLibrechat` | Mit Sprachmodellen chatten, mit Ihrem eigenen API-Schlüssel. Braucht 2 GiB Arbeitsspeicher. Das erste Konto verwaltet. | Chat with language models, with your own API key. Needs 2 GiB of memory. The first account manages. |
+| `appsPaperless` | Dokumente ablegen und durchsuchen. Braucht 2 GiB Arbeitsspeicher. | File and search documents. Needs 2 GiB of memory. |
 | `appsPihole` | Filtert Werbung per DNS. Startpasswort auf der Seite Dateien unter oarfish-apps/pihole/passwort.txt. Danach die Adresse der Hardware im Router als DNS-Server eintragen. | Filters ads by DNS. First password on the page Files at oarfish-apps/pihole/passwort.txt. Then enter the address of the hardware as DNS server in your router. |
 | `hostErr.app_folder_unusable` | Der Speicherort ist nicht nutzbar. Prüfen Sie das Laufwerk oder wählen Sie einen anderen. | The place cannot be used. Check the drive or choose another. |
 | `hostErr.app_data_kept` | Die App ist entfernt, ihre Daten ließen sich aber nicht löschen. | The app is removed, but its data could not be deleted. |
 | `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn Sie es erlauben. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
+| `hostErr.stick_missing` | Der Funk-Stick wurde nicht gefunden. Stecken Sie ihn ein und versuchen Sie es erneut. | The radio stick was not found. Plug it in and try again. |
 | `hostErr.dns_app_exists` | Es läuft schon ein DNS-Filter. Entfernen Sie ihn zuerst. | A DNS filter is already set up. Remove it first. |
 | `cntDockerFound` | Auf dieser Hardware ist schon Docker. Oarfish zeigt seine Container erst, wenn Sie es erlauben. | Docker is already on this hardware. Oarfish shows its containers only when you allow it. |
 | `cntUseButton` | Docker verwenden | Use Docker |

@@ -15,6 +15,7 @@ import (
 
 	"github.com/swingstate/oarfish/backend/internal/applist"
 	"github.com/swingstate/oarfish/backend/internal/containerview"
+	"github.com/swingstate/oarfish/backend/internal/sticks"
 )
 
 const (
@@ -99,13 +100,14 @@ const (
 	codeUpdateRolledBack code = "update_rolled_back"
 	codeUpdateFailed     code = "update_failed"
 	codeDNSExists        code = "dns_app_exists"
+	codeStickMissing     code = "stick_missing"
 )
 
 // containersRefusals are the refusals a worker may give for these operations.
 var containersRefusals = []code{codeEngineMissing, codeEngineOutput, codeEngineFailed, codeContainerGone, codeHostChanged}
 
 // deployRefusals are the further refusals of a deploy.
-var deployRefusals = append(slices.Clone(ownRefusals), codeUpdateRolledBack, codeUpdateFailed, codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeHardwareSmall, codeAppSetup, codeDNSExists)
+var deployRefusals = append(slices.Clone(ownRefusals), codeUpdateRolledBack, codeUpdateFailed, codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeHardwareSmall, codeAppSetup, codeDNSExists, codeStickMissing)
 
 // The closed lists of a choice; the worker holds the same ones and the
 // templates themselves. The apps are those of the app list (ADR 0023).
@@ -130,12 +132,13 @@ type deployChoice struct {
 	Host      string `json:"host,omitempty"`
 	Email     string `json:"email,omitempty"`
 	Password  string `json:"password,omitempty"`
+	Stick     string `json:"stick,omitempty"`
 }
 
 // decodeDeploy takes the four members with values of the lists, and the place
 // of the data when it is not the system card.
 func decodeDeploy(raw []byte) (*deployChoice, bool) {
-	m, err := strictMembers(raw, []string{"template", "port", "log_mb", "min_free_gb", "place", "host", "email", "password"})
+	m, err := strictMembers(raw, []string{"template", "port", "log_mb", "min_free_gb", "place", "host", "email", "password", "stick"})
 	var c deployChoice
 	if err != nil || json.Unmarshal(raw, &c) != nil {
 		return nil, false
@@ -162,8 +165,14 @@ func (c deployChoice) validParts(m map[string]json.RawMessage) bool {
 		}
 		n += 3
 	}
-	if c.Template == "photoprism" {
+	if c.Template == "photoprism" || c.Template == "paperless-ngx" {
 		if !reAppPassword.MatchString(c.Password) {
+			return false
+		}
+		n++
+	}
+	if c.Stick != "" {
+		if _, _, _, _, ok := sticks.Parts(c.Stick); !ok || c.Template != "home-assistant" {
 			return false
 		}
 		n++
@@ -242,7 +251,8 @@ type containerRow struct {
 	// Previous: the version before the last update is kept.
 	Previous bool `json:"previous,omitempty"`
 	// PartID: the second container of an app.
-	PartID string `json:"part_id,omitempty"`
+	PartID  string   `json:"part_id,omitempty"`
+	PartIDs []string `json:"part_ids,omitempty"`
 }
 
 // containerImage is one image Podman keeps (ADR 0019 A18).
@@ -325,7 +335,8 @@ func (l *containerList) valid() bool {
 		if !reContainerID.MatchString(r.ID) || !slices.Contains(containerStates, r.State) || len(r.Name) > 4*64 || len(r.Image) > 4*200 ||
 			r.Template != "" && !slices.Contains(deployTemplates, r.Template) || !r.validPort() || r.HTTPS && (r.Template == "" || r.Port == 0) || r.Own != "" && (r.Template != "" || !reOwnName.MatchString(r.Own)) ||
 			r.MemoryKiB < 0 || r.MemoryKiB > 1<<40 || r.CPUPercent < 0 || r.CPUPercent > 100*1024 ||
-			r.Update && r.Template == "" || r.Current && (r.Template == "" || r.Update) || r.Previous && r.Template == "" && r.Own == "" || r.PartID != "" && !reContainerID.MatchString(r.PartID) {
+			r.Update && r.Template == "" || r.Current && (r.Template == "" || r.Update) || r.Previous && r.Template == "" && r.Own == "" || r.PartID != "" && !reContainerID.MatchString(r.PartID) ||
+			len(r.PartIDs) > 3 || slices.ContainsFunc(r.PartIDs, func(id string) bool { return !reContainerID.MatchString(id) }) {
 			return false
 		}
 	}

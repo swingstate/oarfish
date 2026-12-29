@@ -43,6 +43,11 @@ const (
 	// published on loopback, and the service answers HTTPS for it on the
 	// addresses of the home network (ADR 0012 A10).
 	FeatureHTTPS = "https"
+	// The further containers of Paperless-ngx, LibreChat and Immich
+	// (ADR 0019 A25), which stay in the code of the root side.
+	FeaturePaperless = "paperless-parts"
+	FeatureLibreChat = "librechat-parts"
+	FeatureImmich    = "immich-parts"
 	// FeaturePort53 is an app that answers DNS on port 53, FeatureAdGuard the
 	// command of AdGuard Home and FeaturePihole the settings of Pi-hole and its
 	// first password (ADR 0019 A18). Its variable names have small letters,
@@ -52,7 +57,8 @@ const (
 	FeaturePihole  = "pihole-setup"
 )
 
-var features = map[string]bool{FeatureSafebucket: true, FeaturePort53: true, FeatureAdGuard: true, FeaturePihole: true, FeaturePhotoPrism: true, FeatureHTTPS: true}
+var features = map[string]bool{FeatureSafebucket: true, FeaturePort53: true, FeatureAdGuard: true, FeaturePihole: true, FeaturePhotoPrism: true, FeatureHTTPS: true,
+	FeaturePaperless: true, FeatureLibreChat: true, FeatureImmich: true}
 
 // List is a parsed app list.
 type List struct {

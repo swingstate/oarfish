@@ -15,13 +15,15 @@ Set it up once, then do everything in the browser. No terminal, no SSH.</p>
 
 Your apps run in separate **Podman** containers, without root.
 
-These are the first verified apps, and more will be added from time to time. Installation is easy through the integrated App Store. 
+These are the first verified apps, and more will be added from time to time. Installation is easy through the integrated App Store. Vaultwarden, Immich, Paperless-ngx, LibreChat and Home Assistant are new and still waiting for their check.
 
 | For | Ready to add <img src="docs/images/spacer.svg" width="1200" height="1" alt=""> |
 |---|---|
-| Photos, films, music and audiobooks | PhotoPrism · Jellyfin · Navidrome · Audiobookshelf |
-| Files and passwords | Syncthing · Safebucket · Vaultwarden |
+| Photos, films, music and audiobooks | PhotoPrism · Immich · Jellyfin · Navidrome · Audiobookshelf |
+| Files, documents and passwords | Syncthing · Safebucket · Paperless-ngx · Vaultwarden |
+| AI chat with your own API key | LibreChat |
 | Your network | AdGuard Home · Pi-hole · Uptime Kuma |
+| Smart home | Home Assistant |
 | Sketching | Excalidraw |
 
 - **One click** to add an app and open it.

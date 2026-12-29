@@ -448,3 +448,22 @@ Owner request in chat on 2026-12-29, after A23.
 - `50-oarfish-keep.conf` also waits up to 60 s for a default route before the apps are started (`ExecStartPre=`), and tries a failed start again every 30 s (`Restart=on-failure`), for every app and not only a DNS app. A drive that is not there yet is covered by the retry.
 - When a `start`, `stop`, `run`, `pull` or `rm` of Podman fails, the worker writes the last lines of its error output (at most 500 printable characters) to its journal. Before, they were thrown away. The answer to the page stays a code; the page Aktivität shows the journal with its masking.
 - **Not checked:** a start of the hardware with the drop-in.
+
+## Amendment A25: apps of several containers; Paperless-ngx, LibreChat, Immich, Home Assistant (D-C180)
+
+- **Owner request.** Add AFFiNE, Paperless-ngx, Immich, Nginx Proxy Manager, Caddy and LibreChat to the apps, where it makes sense.
+- **Parts.** A template may have further containers. They are data of the worker (`parts.go`), with images pinned by digest; a list entry can only name one of these sets in `requires`. The first part holds the network namespace, the others and the app join it. Only the app's port is published, so a database or cache is reached by its own app alone. Safebucket keeps its second published port.
+- **Order and failure.** The holder of the network starts first and stops last. A failed setup removes every container it made; the folders stay.
+- **Updates.** The folder of each part is copied with the app's `state` folders. A list changes the image of the app only; a part changes with a release.
+- **Secrets.** Made by the worker, kept in the app's folder, handed over in environment files, never on a command line. PostgreSQL keeps its own user; its folder then belongs to an id below the engine's user (A10).
+- **The apps.** Paperless-ngx with Valkey (first password chosen in the dialog, `admin`), LibreChat with MongoDB (the person types the API key of their provider into the app; the first account manages), Immich with Valkey and PostgreSQL **without** the machine learning container: its documentation asks for 6 GB for that. All three need more memory than the Raspberry Pi Zero 2 W has. No mark "Verified".
+- **Not added.** Caddy has no web page of its own. Nginx Proxy Manager needs the ports 80 and 443, which is a decision of its own. AFFiNE follows once it has been tried. Home Assistant is one container without the network of the hardware, so it does not find devices on the Wi-Fi by itself, and with no device but a radio stick a person picks (A26).
+
+## Amendment A26: a radio stick for Home Assistant (D-C181)
+
+- **Owner decision** (decision card, 2026-12-29: "Ja, nur diesen einen Stick"). Current rule: apps get no device (C6, ADR 0023 D2). New rule: Home Assistant may get one USB serial stick the person picks in the set-up dialog. Own containers and every other app still get none.
+- **Choosing.** The service lists the sticks from `/sys` (`ttyUSB*`, `ttyACM*` on USB only; never the console of the board). The request names a stick by vendor, product, serial and interface, never a path. Two sticks that look the same are not offered. The stick is optional: none is chosen until the person picks one.
+- **Right.** The worker writes `/etc/udev/rules.d/70-oarfish-stick-home-assistant.rules`: that stick gets the owner `oarfish-containers`, mode 0600 and a link of its own. The engine's user joins no group. The container gets the link as `/dev/ttyUSB0`, without privileged mode or an added capability.
+- **End.** Removing the app removes the rule and gives the port back to root. No new operation; the two classes that add and remove containers already write below `/etc`.
+- **Limits.** A stick without a serial number is matched by vendor and product. Without the stick the app does not start; after it is plugged in again the app needs a restart. All apps run as the same engine user, so an app that escaped its container could open the stick too.
+- **Not tested:** on any hardware and with any stick.

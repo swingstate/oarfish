@@ -90,7 +90,7 @@
     }
     for (const row of (containers?.engines ?? []).flatMap((e) => e.rows)) {
       if (row.state !== 'running') continue;
-      const parts = (usage.containers ?? []).filter((c) => c.id === row.id || c.id === row.part_id);
+      const parts = (usage.containers ?? []).filter((c) => c.id === row.id || c.id === row.part_id || row.part_ids?.includes(c.id));
       const measured = parts.reduce((sum, p) => sum + (p.memory_bytes ?? 0), 0);
       const bytes = measured || (row.memory_kib ?? 0) * 1024;
       if (bytes) out.push({ name: appName(row), app: true, bytes });

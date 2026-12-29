@@ -453,6 +453,7 @@ export interface Container {
   previous?: boolean;
   /** The second container of an app; its use counts to the app. */
   part_id?: string;
+  part_ids?: string[];
 }
 
 /** The room a container of Podman takes: its image, and the folder of its data. */
@@ -627,12 +628,35 @@ export function setAppLimits(id: string, limits: AppLimits, fetchFn: typeof fetc
   return postContainers({ id, engine: 'podman', step: 'limits', ...limits }, fetchFn);
 }
 
+/** What a new app takes beside its port: the first account, or a radio stick. */
+export interface NewAppChoices {
+  email?: string;
+  password?: string;
+  stick?: string;
+}
+
+/** A USB serial stick that is plugged in (ADR 0019 A26). */
+export interface Stick {
+  id: string;
+  name: string;
+}
+
+/** The radio sticks of the hardware. */
+export async function fetchSticks(id: string, fetchFn: typeof fetch = fetch): Promise<Fetched<Stick[]>> {
+  const r = await getJSON('/api/v1/plugins/containers?id=' + encodeURIComponent(id) + '&view=sticks', fetchFn, 15000);
+  if (!r.ok) return r;
+  const b = r.body;
+  return isObj(b) && Array.isArray(b.sticks) && b.sticks.every((s) => isObj(s) && typeof s.id === 'string' && typeof s.name === 'string')
+    ? { ok: true, value: b.sticks as unknown as Stick[] }
+    : { ok: false, code: 'shape', retryAfter: null };
+}
+
 /** Adds an app from a template; the value names the operation that runs. */
 export async function deployApp(
   id: string,
   template: string,
   port: number,
-  account?: { email?: string; password: string },
+  account?: NewAppChoices,
   fetchFn: typeof fetch = fetch,
 ): Promise<Fetched<string>> {
   const r = await postJSON('/api/v1/plugins/containers', { id, engine: 'podman', step: 'deploy', template, port, ...account }, fetchFn, 60000);

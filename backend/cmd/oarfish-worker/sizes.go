@@ -76,7 +76,10 @@ func (h packageHost) containerSizes(ctx context.Context) ([]containerSize, strin
 	}
 	sizes := []containerSize{}
 	for _, r := range rows[:min(len(rows), maxContainers)] {
-		s := containerSize{ID: r.ID, AppKiB: used[r.ID] + used[r.PartID]}
+		s := containerSize{ID: r.ID}
+		for _, id := range r.allIDs() {
+			s.AppKiB += used[id]
+		}
 		if len(containerTemplates[r.Template].folders) > 0 {
 			s.Folder = h.dataFolder(ctx, r)
 		}

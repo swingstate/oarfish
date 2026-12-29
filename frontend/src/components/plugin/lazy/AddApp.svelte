@@ -4,7 +4,7 @@
   import AppMark from './AppMark.svelte';
   import { fmt, t } from '../../../lib/i18n';
   import { testedText } from '../../../lib/appTested';
-  import type { VerifiedApps } from '../../../lib/plugins.svelte';
+  import type { Fetched, NewAppChoices, Stick, VerifiedApps } from '../../../lib/plugins.svelte';
   import type { KeyValueItem } from '../../../lib/ui';
   import Badge from '../../Badge.svelte';
   import AdminField from '../../AdminField.svelte';
@@ -27,12 +27,14 @@
     /** Which apps were tested on this hardware. */
     verified?: VerifiedApps;
     address: (port: number, template?: string) => string;
-    onadd: (template: TemplateId, port: number, account?: { email?: string; password: string }) => void;
+    /** The radio sticks plugged in, for Home Assistant. */
+    findSticks?: () => Promise<Fetched<Stick[]>>;
+    onadd: (template: TemplateId, port: number, account?: NewAppChoices) => void;
     /** Offered as the last choice; goes on with the wizard of an own container. */
     onown?: () => void;
     onclose: () => void;
   }
-  let { id, choices, port, place, busy, verified, address, onadd, onown, onclose }: Props = $props();
+  let { id, choices, port, place, busy, verified, address, findSticks, onadd, onown, onclose }: Props = $props();
 
   const steps = [t.appsStepChoose, t.appsStepSetup, t.appsStepReview];
   let step = $state(0);
@@ -40,10 +42,24 @@
   let picked = $state<TemplateId>(choices[0] ?? 'excalidraw');
   // svelte-ignore state_referenced_locally
   let typedPort = $state<number | null>(port);
-  // Safebucket and PhotoPrism make their first account while they are set up.
+  // Safebucket, PhotoPrism and Paperless-ngx make their first account while they are set up.
   let email = $state('');
   let password = $state('');
   let heading: HTMLElement | undefined = $state();
+
+  // Home Assistant may get one radio stick. It is optional, so none is chosen
+  // until the person picks one.
+  let sticks = $state<Stick[] | null>(null);
+  let stick = $state('');
+  let searching = $state(false);
+  async function lookForSticks(): Promise<void> {
+    if (!findSticks || searching) return;
+    searching = true;
+    const r = await findSticks();
+    searching = false;
+    sticks = r.ok ? r.value : null;
+    if (!sticks?.some((s) => s.id === stick)) stick = '';
+  }
 
   // The store of the first step: every app by name, those already there marked.
   let search = $state('');
@@ -55,6 +71,8 @@
 
   function pick(c: TemplateId): void {
     picked = c;
+    stick = '';
+    if (c === 'home-assistant') void lookForSticks();
     void go(1);
   }
 
@@ -62,8 +80,10 @@
   const app = $derived(appTemplate(chosen));
   const portValid = $derived(typedPort !== null && Number.isInteger(typedPort) && typedPort >= 8080 && typedPort <= 8099);
   // PhotoPrism's first account has a fixed name, so it takes the password only.
-  const account = $derived(chosen === 'safebucket' ? { email: email.trim(), password } : chosen === 'photoprism' ? { password } : undefined);
+  const account = $derived(chosen === 'safebucket' ? { email: email.trim(), password } : chosen === 'photoprism' || chosen === 'paperless-ngx' ? { password } : undefined);
   const accountValid = $derived(!account || ((account.email === undefined || /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,185}$/.test(account.email)) && /^[!-~]{12,72}$/.test(account.password)));
+  const stickName = $derived(sticks?.find((s) => s.id === stick)?.name);
+  const extra = $derived<NewAppChoices | undefined>(chosen === 'home-assistant' && stick ? { stick } : account);
   const ready = $derived(step === 0 || (portValid && accountValid));
 
   // Where the data goes stands in the set-up step and once more before the end.
@@ -81,6 +101,7 @@
     ...(app.ports ? [{ label: t.appsMorePorts, value: app.ports.join(', '), mono: true }] : []),
     ...(account?.email !== undefined ? [{ label: t.appsEmail, value: account.email }] : []),
     ...where,
+    ...(chosen === 'home-assistant' ? [{ label: t.appsStick, value: stickName ?? t.appsStickNone, testid: 'apps-stick-chosen' }] : []),
     { label: t.appsMemory, value: fmt('appsMemoryMost', { n: app.memoryMiB }) },
   ]);
   const images = $derived<KeyValueItem[]>(
@@ -101,7 +122,7 @@
     if (busy || !ready) return;
     if (step === 0) return;
     if (step < 2) void go(step + 1);
-    else if ((await auth?.confirm()) !== false) onadd(chosen, typedPort!, account);
+    else if ((await auth?.confirm()) !== false) onadd(chosen, typedPort!, extra);
   }
   let auth = $state<ReturnType<typeof AdminField>>();
 </script>
@@ -170,7 +191,20 @@
           {#if account.email !== undefined}
             <FormField id="apps-email" label={t.appsEmail} help={t.appsEmailHelp} autocomplete="off" bind:value={email} />
           {/if}
-          <FormField id="apps-password" type="password" label={t.appsPassword} help={chosen === 'photoprism' ? t.appsPhotoprismPassword : t.appsPasswordRule} autocomplete="new-password" bind:value={password} />
+          <FormField id="apps-password" type="password" label={t.appsPassword} help={chosen === 'photoprism' || chosen === 'paperless-ngx' ? t.appsPhotoprismPassword : t.appsPasswordRule} autocomplete="new-password" bind:value={password} />
+        {/if}
+        {#if chosen === 'home-assistant'}
+          <label class="field">
+            <span>{t.appsStick}</span>
+            <span class="help" id="{id}-stick-help">{sticks?.length === 0 ? t.appsStickFound0 : t.appsStickHelp}</span>
+            <span class="stick">
+              <select bind:value={stick} aria-describedby="{id}-stick-help" data-testid="apps-stick">
+                <option value="">{t.appsStickNone}</option>
+                {#each sticks ?? [] as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+              </select>
+              <button type="button" disabled={searching} onclick={() => void lookForSticks()} data-testid="apps-stick-search">{t.appsStickSearch}</button>
+            </span>
+          </label>
         {/if}
         <KeyValueList lined items={where} />
         {#if app.data}<p class="help">{t.appsPlaceWhere}</p>{/if}
@@ -183,6 +217,7 @@
           <p class="help pinned">{t.appsImagePinned}</p>
         </div>
         <p class="help">{chosen === 'safebucket' ? t.appsSafebucketAddress : t.appsOpenNetwork}</p>
+        {#if chosen === 'home-assistant' && stick}<p class="help" data-testid="apps-stick-note">{t.appsStickUse}</p>{/if}
         <AdminField bind:this={auth} />
       {/if}
     </div>
@@ -230,6 +265,17 @@
 
   .pinned {
     margin-top: var(--space-2);
+  }
+
+  .stick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .stick select {
+    flex: 1 1 14rem;
+    min-width: 0;
   }
 
   .about {

@@ -19,6 +19,7 @@ import (
 var allowedThirdParty = map[string]bool{
 	"github.com/swingstate/oarfish/backend/internal/applist":       true, // standard library only (ADR 0023)
 	"github.com/swingstate/oarfish/backend/internal/containerview": true, // standard library only (A21)
+	"github.com/swingstate/oarfish/backend/internal/sticks":        true, // standard library only (A26)
 	"golang.org/x/crypto/argon2":                                   true,
 	"golang.org/x/crypto/blake2b":                                  true, // argon2 uses it
 	"golang.org/x/sys/cpu":                                         true, // blake2b and argon2 use it
