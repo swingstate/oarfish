@@ -1,0 +1,30 @@
+name: Bug report
+description: Something does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Issues are public. Leave out passwords, keys, host names and addresses.
+        For security problems use "Report a vulnerability" on the Security tab.
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, what happened instead?
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Oarfish version
+      description: Shown at the bottom of the menu.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Board and operating system
+      placeholder: Raspberry Pi 5, Ubuntu Server 26.04
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Screenshots or log lines
