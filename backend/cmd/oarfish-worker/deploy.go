@@ -424,6 +424,7 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 	if t.secretAfter != "" {
 		h.keepSecret(ctx, "oarfish-"+c.Template, t.secretAfter, folder, on.uid, on.gid)
 	}
+	h.keepStartedApps()
 	if _, code, err := h.run(ctx, systemctl, []string{"--user", "enable", systemctlUserUnit}); err != nil || code != 0 {
 		return refusalEngineFailed
 	}

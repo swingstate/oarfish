@@ -431,3 +431,12 @@ the choice is off each time the dialog opens.
 
 - `containers.recover` (capability `container.deploy`, a session of the service, no choice) runs the way back of ADR 0023 B for an update that a power failure or restart left open. Before, this happened only with the next update.
 - The service calls it once when it starts and tries again after 30 s, 2 min and 10 min while the hardware is busy. With no open update the root service starts no worker.
+
+## Amendment A23: a failed start of one app, and a stop of an app that is gone
+
+Seen on the Ubuntu hardware on 2026-12-29: at a start of the hardware the DNS app could not yet bind its port, so `podman-restart.service` failed. With the default `KillMode=` systemd then killed every process of the unit, the monitors and networks of the other apps included. The retry started only the DNS app. Podman still called the others running, although they answered nothing, and a stop of one reported a failure.
+
+- A second drop-in, `/etc/systemd/user/podman-restart.service.d/50-oarfish-keep.conf` (`KillMode=process`), is written when an app is added and when an app is started or restarted, and goes with the engine. So apps set up before get it with their next start.
+- A stop that Podman reports as failed counts as done when `inspect` says afterwards that the container does not run.
+- The page Apps marks only an app that does not run.
+- **Not checked:** a start of the hardware with the drop-in.
