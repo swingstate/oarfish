@@ -22,7 +22,7 @@ import (
 //	GET  /api/v1/plugins/containers?id=   the engines that are there, and their containers
 //	GET  /api/v1/plugins/containers?id=&view=sizes   the room Podman's containers take (A16)
 //	GET  /api/v1/plugins/containers?id=&view=images  the images Podman keeps (A18)
-//	GET  /api/v1/plugins/containers?id=&view=sticks  the radio sticks plugged in (A25)
+//	GET  /api/v1/plugins/containers?id=&view=sticks  the radio sticks plugged in (A26)
 //	POST /api/v1/plugins/containers {id, engine, step, container, preflight, template, port, place, email, password, lines}
 //
 // The steps details and logs (A21) answer what one container is set up with

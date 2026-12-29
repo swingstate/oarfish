@@ -1,6 +1,6 @@
 // Package sticks lists the USB serial sticks of the hardware (radio sticks for
 // Zigbee and the like) from the kernel's tables below /sys. It needs no right
-// and opens no device (ADR 0019 A25).
+// and opens no device (ADR 0019 A26).
 package sticks
 
 import (

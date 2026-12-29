@@ -1,4 +1,4 @@
-// A radio stick for an app (ADR 0019 A25). The person picks one USB serial
+// A radio stick for an app (ADR 0019 A26). The person picks one USB serial
 // stick; a udev rule opens that one to the engine's user and to nobody else,
 // and the app gets it as /dev/ttyUSB0. The rule file is also the record that
 // the app has a stick. No list and no request names a device path.

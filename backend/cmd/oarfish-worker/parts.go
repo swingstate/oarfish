@@ -1,4 +1,4 @@
-// Apps of more than one container (ADR 0019 A11 and A24). The further
+// Apps of more than one container (ADR 0019 A11 and A25). The further
 // containers are data of this program, never of the app list: a list can only
 // ask for one of these sets. The first part holds the network all containers of
 // the app share, so they reach each other on 127.0.0.1 and nothing but the

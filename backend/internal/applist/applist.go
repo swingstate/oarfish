@@ -44,7 +44,7 @@ const (
 	// addresses of the home network (ADR 0012 A10).
 	FeatureHTTPS = "https"
 	// The further containers of Paperless-ngx, LibreChat and Immich
-	// (ADR 0019 A24), which stay in the code of the root side.
+	// (ADR 0019 A25), which stay in the code of the root side.
 	FeaturePaperless = "paperless-parts"
 	FeatureLibreChat = "librechat-parts"
 	FeatureImmich    = "immich-parts"

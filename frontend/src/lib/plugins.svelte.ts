@@ -635,7 +635,7 @@ export interface NewAppChoices {
   stick?: string;
 }
 
-/** A USB serial stick that is plugged in (ADR 0019 A25). */
+/** A USB serial stick that is plugged in (ADR 0019 A26). */
 export interface Stick {
   id: string;
   name: string;

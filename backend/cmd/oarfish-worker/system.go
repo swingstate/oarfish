@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"io"
+	"os"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -25,7 +26,12 @@ func runAsUser(uid, gid uint32) func(context.Context, string, []string) ([]byte,
 	return func(ctx context.Context, path string, args []string) ([]byte, int, error) {
 		env, sys := engineIdentity(uid, gid)
 		// Only the answer: a warning beside it would not parse.
-		return runProgram(ctx, path, args, env, engineHome, sys, false)
+		out, said := &boundedOutput{max: maxProgramOutput}, &boundedOutput{max: maxProgramOutput}
+		code, err := start(ctx, path, args, env, engineHome, sys, nil, out, said)
+		if code != 0 || err != nil {
+			logEngineFailure(os.Stderr, args, code, said.data)
+		}
+		return out.data, code, err
 	}
 }
 
