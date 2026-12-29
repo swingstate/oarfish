@@ -205,6 +205,9 @@ func ownSubs(s *owncontainer.Spec) []string {
 
 // restartOwn starts the container that was only stopped.
 func (h packageHost) restartOwn(ctx context.Context, r ownRecord, start bool) string {
+	if start && r.Spec.Boot && !h.startAtBoot(ctx, r.Spec.Container(), true) {
+		return refusalUpdateFailed
+	}
 	if start && !h.podman(ctx, "start", r.Spec.Container()) {
 		return refusalUpdateFailed
 	}

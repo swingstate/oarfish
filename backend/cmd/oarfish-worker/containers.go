@@ -134,6 +134,7 @@ func runContainers(h packageHost, req request, res *result) {
 	if req.Op == opContainersList {
 		rows, more, refusal := h.listContainers(ctx, req.Engine)
 		if refusal == refusalNone && req.Engine != engineDocker {
+			h.keepStoppedApps(ctx, rows)
 			h.addUsage(ctx, rows)
 			h.noteFolders(ctx, rows)
 			markUpdates(rows)
@@ -538,6 +539,7 @@ func (h packageHost) controlContainer(ctx context.Context, engine, step, id stri
 	if engine == engineRef && rows[i].Template != "" {
 		ids = append(ids, containerNames(rows[i].Template)[1:]...)
 	}
+	atBoot := engine == engineRef && h.startsAtBoot(rows[i])
 	var steps [][]string
 	stop := func() {
 		for _, c := range ids {
@@ -561,12 +563,18 @@ func (h packageHost) controlContainer(ctx context.Context, engine, step, id stri
 		start(step)
 	}
 	for _, args := range steps {
-		if _, code, err := h.run(ctx, tool, args); err != nil || code != 0 {
-			// Podman reports a failure for a container whose process was
-			// already gone, and has it as stopped afterwards.
-			if args[0] == "stop" && h.isStopped(ctx, tool, args[1]) {
-				continue
-			}
+		// Before a start, so that it also holds for a start that fails.
+		if atBoot && args[0] == "start" && !h.startAtBoot(ctx, args[1], true) {
+			return refusalEngineFailed
+		}
+		// Podman reports a failure for a container whose process was already
+		// gone, and has it as stopped afterwards.
+		if _, code, err := h.run(ctx, tool, args); (err != nil || code != 0) && (args[0] != "stop" || !h.isStopped(ctx, tool, args[1])) {
+			return refusalEngineFailed
+		}
+		// Only a stop the person asked for: that of a restart is followed by
+		// a start.
+		if atBoot && step == "stop" && !h.startAtBoot(ctx, args[1], false) {
 			return refusalEngineFailed
 		}
 	}

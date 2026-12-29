@@ -282,7 +282,7 @@ func (h packageHost) copyFolders(ctx context.Context, folder string, subs []stri
 // restartOld starts the containers that were only stopped.
 func (h packageHost) restartOld(ctx context.Context, app string, r updateRecord) string {
 	for _, name := range slices.Backward(containerNames(app)) {
-		if !h.podman(ctx, "start", name) {
+		if !h.startKept(ctx, name) {
 			return refusalUpdateFailed
 		}
 	}
@@ -300,7 +300,7 @@ func (h packageHost) startVersion(ctx context.Context, app string, r updateRecor
 		return false
 	}
 	for _, part := range slices.Backward(names[1:]) {
-		if !h.podman(ctx, "start", part) {
+		if !h.startKept(ctx, part) {
 			return false
 		}
 	}
