@@ -120,7 +120,7 @@ fuzz: ## Fuzz the os-release, device-tree, metrics, password-hash, device-cookie
 	done
 
 frontend-build:
-	cd frontend && npm run build
+	cd frontend && VERSION="$(VERSION)" npm run build
 
 build: frontend-build ## Build the host binary with embedded frontend into bin/oarfish
 	cd backend && go build -trimpath -ldflags "$(LDFLAGS)" -o ../bin/oarfish ./cmd/oarfish
