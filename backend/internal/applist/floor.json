@@ -630,6 +630,36 @@
         "immich-parts"
       ],
       "state": "offered"
+    },
+    {
+      "id": "home-assistant",
+      "name": "Home Assistant",
+      "summary": {
+        "de": "Das Zuhause steuern und automatisieren.",
+        "en": "Control and automate your home."
+      },
+      "website": "https://www.home-assistant.io",
+      "licence": "Apache-2.0",
+      "version": "2026.12.4",
+      "image": "docker.io/homeassistant/home-assistant@sha256:c3df3045f5b54ba0d889fe0f584284fb0c0feb249e2cfd93c1908e831d6cbfea",
+      "port": 8123,
+      "folders": [
+        {
+          "name": "config",
+          "inside": "/config",
+          "kind": "state"
+        }
+      ],
+      "memory_mb": 1024,
+      "min_memory_mb": 1800,
+      "architectures": [
+        "arm64"
+      ],
+      "health": {
+        "path": "/",
+        "seconds": 600
+      },
+      "state": "offered"
     }
   ]
 }

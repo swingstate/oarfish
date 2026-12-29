@@ -15,7 +15,7 @@ Set it up once, then do everything in the browser. No terminal, no SSH.</p>
 
 Your apps run in separate **Podman** containers, without root. Oarfish sets everything up and shows you the changes before it makes them.
 
-These are the first verified apps, and more will be added from time to time. Vaultwarden, Immich, Paperless-ngx and LibreChat are new and still waiting for their check.
+These are the first verified apps, and more will be added from time to time. Vaultwarden, Immich, Paperless-ngx, LibreChat and Home Assistant are new and still waiting for their check.
 
 | For | Ready to add <img src="docs/images/spacer.svg" width="1200" height="1" alt=""> |
 |---|---|
@@ -23,6 +23,7 @@ These are the first verified apps, and more will be added from time to time. Vau
 | Files, documents and passwords | Syncthing · Safebucket · Paperless-ngx · Vaultwarden |
 | AI chat with your own API key | LibreChat |
 | Your network | AdGuard Home · Pi-hole · Uptime Kuma |
+| Smart home | Home Assistant |
 | Sketching | Excalidraw |
 
 - **One click** to add an app and open it.

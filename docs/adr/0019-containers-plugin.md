@@ -432,7 +432,7 @@ the choice is off each time the dialog opens.
 - `containers.recover` (capability `container.deploy`, a session of the service, no choice) runs the way back of ADR 0023 B for an update that a power failure or restart left open. Before, this happened only with the next update.
 - The service calls it once when it starts and tries again after 30 s, 2 min and 10 min while the hardware is busy. With no open update the root service starts no worker.
 
-## Amendment A24: apps of several containers; Paperless-ngx, LibreChat, Immich (D-C180)
+## Amendment A24: apps of several containers; Paperless-ngx, LibreChat, Immich, Home Assistant (D-C180)
 
 - **Owner request.** Add AFFiNE, Paperless-ngx, Immich, Nginx Proxy Manager, Caddy and LibreChat to the apps, where it makes sense.
 - **Parts.** A template may have further containers. They are data of the worker (`parts.go`), with images pinned by digest; a list entry can only name one of these sets in `requires`. The first part holds the network namespace, the others and the app join it. Only the app's port is published, so a database or cache is reached by its own app alone. Safebucket keeps its second published port.
@@ -440,4 +440,4 @@ the choice is off each time the dialog opens.
 - **Updates.** The folder of each part is copied with the app's `state` folders. A list changes the image of the app only; a part changes with a release.
 - **Secrets.** Made by the worker, kept in the app's folder, handed over in environment files, never on a command line. PostgreSQL keeps its own user; its folder then belongs to an id below the engine's user (A10).
 - **The apps.** Paperless-ngx with Valkey (first password chosen in the dialog, `admin`), LibreChat with MongoDB (the person types the API key of their provider into the app; the first account manages), Immich with Valkey and PostgreSQL **without** the machine learning container: its documentation asks for 6 GB for that. All three need more memory than the Raspberry Pi Zero 2 W has. No mark "Verified".
-- **Not added.** Caddy has no web page of its own. Nginx Proxy Manager needs the ports 80 and 443, which is a decision of its own. AFFiNE follows once it has been tried. Home Assistant with a radio stick is a change of its own.
+- **Not added.** Caddy has no web page of its own. Nginx Proxy Manager needs the ports 80 and 443, which is a decision of its own. AFFiNE follows once it has been tried. Home Assistant is one container without the network of the hardware, so it does not find devices on the Wi-Fi by itself, and without any device: a radio stick is a change of its own.

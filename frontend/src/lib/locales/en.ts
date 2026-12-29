@@ -2423,6 +2423,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   appsAdguard: 'Filters ads by DNS. Account at first open, keep port 80 there. Then enter the address of the hardware as DNS server in your router.',
   appsPhotoprism: 'View and sort photos. Needs hardware with at least 4 GiB of memory.',
   appsPhotoprismPassword: 'To sign in as admin. At least 12 characters, no spaces or accented letters. With existing data the old password stays.',
+  appsHomeAssistant: 'Control your home. Radio sticks and finding devices on the Wi-Fi do not work yet. Needs 2 GiB of memory. Account at first open.',
   appsImmich: 'Back up the photos of your phone. Without face recognition and search by content. Needs 4 GiB of memory. Account at first open.',
   appsLibrechat: 'Chat with language models, with your own API key. Needs 2 GiB of memory. The first account manages.',
   appsPaperless: 'File and search documents. Needs 2 GiB of memory.',

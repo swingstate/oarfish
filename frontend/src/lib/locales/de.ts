@@ -2435,6 +2435,7 @@ export const deUi = {
   appsAdguard: 'Filtert Werbung per DNS. Konto beim ersten Öffnen, Port 80 dort lassen. Danach die Adresse der Hardware im Router als DNS-Server eintragen.',
   appsPhotoprism: 'Fotos ansehen und ordnen. Braucht Hardware mit mindestens 4 GiB Arbeitsspeicher.',
   appsPhotoprismPassword: 'Für die Anmeldung als admin. Mindestens 12 Zeichen, ohne Leerzeichen und Umlaute. Gibt es schon Daten, bleibt das alte Passwort.',
+  appsHomeAssistant: 'Das Zuhause steuern. Funk-Sticks und das Finden von Geräten im WLAN gehen noch nicht. Braucht 2 GiB Arbeitsspeicher. Konto beim ersten Öffnen.',
   appsImmich: 'Fotos vom Telefon sichern. Ohne Gesichtserkennung und Suche nach Bildinhalten. Braucht 4 GiB Arbeitsspeicher. Konto beim ersten Öffnen.',
   appsLibrechat: 'Mit Sprachmodellen chatten, mit Ihrem eigenen API-Schlüssel. Braucht 2 GiB Arbeitsspeicher. Das erste Konto verwaltet.',
   appsPaperless: 'Dokumente ablegen und durchsuchen. Braucht 2 GiB Arbeitsspeicher.',
