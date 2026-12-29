@@ -2382,6 +2382,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   appsTestedOn: 'Tested on {hardware}, {system}, on {date}',
   appsTestedNot: 'Not tested on this hardware',
   appsCardAll: 'Manage all apps',
+  appsCardBusy: 'Installation in progress …',
   moreMemTitle: 'Memory',
   moreMemAll: 'Show all services',
   moreEstimated: 'Values estimated',

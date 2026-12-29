@@ -22,10 +22,12 @@
   // svelte-ignore state_referenced_locally
   let list = $state<ContainerList | null>(knownContainers(plugin.id));
   let usage = $state<Usage | null>(null);
+  let busy = $state(false);
 
   onMount(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     async function read(): Promise<void> {
       if (document.visibilityState === 'visible') {
         const u = await fetchUsage();
@@ -33,15 +35,24 @@
       }
       if (alive) timer = setTimeout(() => void read(), everyMs);
     }
-    void dashboardContainers(plugin.id).then((r) => {
+    async function load(): Promise<void> {
+      const r = await dashboardContainers(plugin.id);
       if (!alive) return;
-      // Still busy: the last list stays.
-      if (r.ok && !r.value.engines.some((e) => e.code === 'busy')) list = r.value;
-      if (rows.length > 0) void read();
-    });
+      if (r.ok && !r.value.engines.some((e) => e.code === 'busy')) {
+        busy = false;
+        list = r.value;
+        if (rows.length > 0) void read();
+      } else {
+        // Still busy: keep the cached list, show a hint, and retry shortly.
+        busy = true;
+        retryTimer = setTimeout(() => void load(), 3000);
+      }
+    }
+    void load();
     return () => {
       alive = false;
       clearTimeout(timer);
+      clearTimeout(retryTimer);
     };
   });
 
@@ -69,9 +80,9 @@
   }
 </script>
 
-{#if rows.length > 0}
-  <Card id="apps-card" title={t.appsTotal} icon="apps">
-    {#snippet aside()}<span class="count" data-testid="apps-card-count">{fmt('appsCardRunning', { running: String(running), all: String(all.length) })}</span>{/snippet}
+<Card id="apps-card" title={t.appsTotal} icon="apps">
+  {#snippet aside()}<span class="count" data-testid="apps-card-count">{fmt('appsCardRunning', { running: String(running), all: String(all.length) })}</span>{/snippet}
+  {#if rows.length > 0}
     <table>
       <thead>
         <tr>
@@ -95,9 +106,14 @@
         {/each}
       </tbody>
     </table>
-    <p class="link"><a href="#/x/{plugin.id}/{view}" data-testid="apps-card-all">{t.appsCardAll}</a></p>
-  </Card>
-{/if}
+  {:else}
+    <p class="secondary empty">{t.cntNone}</p>
+  {/if}
+  <p class="link"><a href="#/x/{plugin.id}/{view}" data-testid="apps-card-all">{t.appsCardAll}</a></p>
+  {#if busy}
+    <p class="busy-hint secondary" data-testid="apps-card-busy">{t.appsCardBusy}</p>
+  {/if}
+</Card>
 
 <style>
   .count {
@@ -204,6 +220,17 @@
 
   .link a:hover {
     text-decoration: underline;
+  }
+
+  .busy-hint {
+    margin-top: var(--space-1);
+    font-size: var(--text-xs);
+    font-style: italic;
+  }
+
+  .empty {
+    font-size: var(--text-sm);
+    padding: var(--space-2) 0;
   }
 
   /* A low laptop window: closer rows, so that the Dashboard fits without scrolling. */
