@@ -45,6 +45,9 @@
   // Safebucket, PhotoPrism and Paperless-ngx make their first account while they are set up.
   let email = $state('');
   let password = $state('');
+  let user = $state('');
+  // Set by a try to go on: from then on a missing or wrong field says so.
+  let asked = $state(false);
   let heading: HTMLElement | undefined = $state();
 
   // Home Assistant may get one radio stick. It is optional, so none is chosen
@@ -72,6 +75,7 @@
   function pick(c: TemplateId): void {
     picked = c;
     stick = '';
+    asked = false;
     if (c === 'home-assistant') void lookForSticks();
     void go(1);
   }
@@ -79,12 +83,16 @@
   const chosen = $derived(picked);
   const app = $derived(appTemplate(chosen));
   const portValid = $derived(typedPort !== null && Number.isInteger(typedPort) && typedPort >= 8080 && typedPort <= 8099);
-  // PhotoPrism's first account has a fixed name, so it takes the password only.
-  const account = $derived(chosen === 'safebucket' ? { email: email.trim(), password } : chosen === 'photoprism' || chosen === 'paperless-ngx' ? { password } : undefined);
-  const accountValid = $derived(!account || ((account.email === undefined || /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,185}$/.test(account.email)) && /^[!-~]{12,72}$/.test(account.password)));
+  // Safebucket signs in with an e-mail address, the other two with a user name.
+  const ownName = $derived(chosen === 'photoprism' || chosen === 'paperless-ngx');
+  const account = $derived(chosen === 'safebucket' ? { email: email.trim(), password } : ownName ? { user: user.trim(), password } : undefined);
+  const emailValid = $derived(account?.email === undefined || /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,185}$/.test(account.email));
+  const userValid = $derived(account?.user === undefined || /^[a-z][a-z0-9._-]{0,31}$/.test(account.user));
+  const passwordValid = $derived(!account || /^[!-~]{12,72}$/.test(account.password));
+  const accountValid = $derived(emailValid && userValid && passwordValid);
   const stickName = $derived(sticks?.find((s) => s.id === stick)?.name);
   const extra = $derived<NewAppChoices | undefined>(chosen === 'home-assistant' && stick ? { stick } : account);
-  const ready = $derived(step === 0 || (portValid && accountValid));
+  const ready = $derived(step === 0 || portValid);
 
   // Where the data goes stands in the set-up step and once more before the end.
   const where = $derived<KeyValueItem[]>(
@@ -99,6 +107,7 @@
     { label: t.appsApp, value: app.name },
     { label: t.appsAddress, value: address(typedPort ?? port, chosen), mono: true },
     ...(app.ports ? [{ label: t.appsMorePorts, value: app.ports.join(', '), mono: true }] : []),
+    ...(account?.user !== undefined ? [{ label: t.usernameLabel, value: account.user, testid: 'apps-user' }] : []),
     ...(account?.email !== undefined ? [{ label: t.appsEmail, value: account.email }] : []),
     ...where,
     ...(chosen === 'home-assistant' ? [{ label: t.appsStick, value: stickName ?? t.appsStickNone, testid: 'apps-stick-chosen' }] : []),
@@ -121,7 +130,8 @@
     event.preventDefault();
     if (busy || !ready) return;
     if (step === 0) return;
-    if (step < 2) void go(step + 1);
+    if (step === 1 && !accountValid) asked = true;
+    else if (step < 2) void go(step + 1);
     else if ((await auth?.confirm()) !== false) onadd(chosen, typedPort!, extra);
   }
   let auth = $state<ReturnType<typeof AdminField>>();
@@ -189,9 +199,11 @@
         </label>
         {#if account}
           {#if account.email !== undefined}
-            <FormField id="apps-email" label={t.appsEmail} help={t.appsEmailHelp} autocomplete="off" bind:value={email} />
+            <FormField id="apps-email" label={t.appsEmail} help={t.appsEmailHelp} error={asked && !emailValid ? t.appsEmailMissing : null} autocomplete="off" bind:value={email} />
+          {:else}
+            <FormField id="apps-user" label={t.usernameLabel} help={t.appsUserRule} error={asked && !userValid ? t.appsUserMissing : null} autocomplete="off" bind:value={user} />
           {/if}
-          <FormField id="apps-password" type="password" label={t.appsPassword} help={chosen === 'photoprism' || chosen === 'paperless-ngx' ? t.appsPhotoprismPassword : t.appsPasswordRule} autocomplete="new-password" bind:value={password} />
+          <FormField id="apps-password" type="password" label={t.appsPassword} help={ownName ? t.appsFirstPassword : t.appsPasswordRule} error={asked && !passwordValid ? t.appsPasswordMissing : null} autocomplete="new-password" bind:value={password} />
         {/if}
         {#if chosen === 'home-assistant'}
           <label class="field">

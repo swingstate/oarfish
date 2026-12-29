@@ -36,6 +36,11 @@ func TestRemoveWithData(t *testing.T) {
 	if got != refusalNone || gone < 0 || deleted < gone || !strings.HasSuffix(calls[deleted], "/uptime-kuma") {
 		t.Errorf("%q %v", got, calls)
 	}
+	// A volume the engine made for a folder the image declares comes first.
+	got, calls = remove("/var/lib/oarfish-containers/volumes/0f/_data\n/srv/oarfish-apps/uptime-kuma/data", "")
+	if got != refusalNone || at(calls, "-- /srv/oarfish-apps/uptime-kuma") < 0 || at(calls, "-rf --one-file-system -- /var") >= 0 {
+		t.Errorf("volume first: %q %v", got, calls)
+	}
 	// A folder that is not the app's, and a drive that is not mounted: nothing is removed.
 	for _, mount := range []string{"/srv", "/srv/oarfish-apps/jellyfin/config", "/mnt/gone/oarfish-apps/uptime-kuma/data"} {
 		got, calls := remove(mount, "")

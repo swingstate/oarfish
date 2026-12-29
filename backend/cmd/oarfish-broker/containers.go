@@ -132,13 +132,14 @@ type deployChoice struct {
 	Host      string `json:"host,omitempty"`
 	Email     string `json:"email,omitempty"`
 	Password  string `json:"password,omitempty"`
+	User      string `json:"user,omitempty"`
 	Stick     string `json:"stick,omitempty"`
 }
 
 // decodeDeploy takes the four members with values of the lists, and the place
 // of the data when it is not the system card.
 func decodeDeploy(raw []byte) (*deployChoice, bool) {
-	m, err := strictMembers(raw, []string{"template", "port", "log_mb", "min_free_gb", "place", "host", "email", "password", "stick"})
+	m, err := strictMembers(raw, []string{"template", "port", "log_mb", "min_free_gb", "place", "host", "email", "password", "user", "stick"})
 	var c deployChoice
 	if err != nil || json.Unmarshal(raw, &c) != nil {
 		return nil, false
@@ -149,8 +150,8 @@ func decodeDeploy(raw []byte) (*deployChoice, bool) {
 }
 
 // validParts: the four members, the place when it is not the system card, and
-// for Safebucket the address and the first account, for PhotoPrism the first
-// password.
+// for Safebucket the address and the first account, for PhotoPrism and
+// Paperless-ngx the user name and password of the first account.
 func (c deployChoice) validParts(m map[string]json.RawMessage) bool {
 	n := 4
 	if c.Place != "" {
@@ -166,10 +167,10 @@ func (c deployChoice) validParts(m map[string]json.RawMessage) bool {
 		n += 3
 	}
 	if c.Template == "photoprism" || c.Template == "paperless-ngx" {
-		if !reAppPassword.MatchString(c.Password) {
+		if !reAppUser.MatchString(c.User) || !reAppPassword.MatchString(c.Password) {
 			return false
 		}
-		n++
+		n += 2
 	}
 	if c.Stick != "" {
 		if _, _, _, _, ok := sticks.Parts(c.Stick); !ok || c.Template != "home-assistant" {
@@ -184,6 +185,7 @@ var (
 	reAppHost     = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$`)
 	reAppEmail    = regexp.MustCompile(`^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,185}$`)
 	reAppPassword = regexp.MustCompile(`^[!-~]{12,72}$`)
+	reAppUser     = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,31}$`)
 )
 
 // rePlace is a volume name of the storage (ADR 0018).

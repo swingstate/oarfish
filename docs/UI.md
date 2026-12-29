@@ -3136,7 +3136,11 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsNavidrome` | Musik streamen. Konto beim ersten Öffnen. | Music streaming. Account at first open. |
 | `appsAdguard` | Filtert Werbung per DNS. Konto beim ersten Öffnen, Port 80 dort lassen. Danach die Adresse der Hardware im Router als DNS-Server eintragen. | Filters ads by DNS. Account at first open, keep port 80 there. Then enter the address of the hardware as DNS server in your router. |
 | `appsPhotoprism` | Fotos ansehen und ordnen. Braucht Hardware mit mindestens 4 GiB Arbeitsspeicher. | View and sort photos. Needs hardware with at least 4 GiB of memory. |
-| `appsPhotoprismPassword` | Für die Anmeldung als admin. Mindestens 12 Zeichen, ohne Leerzeichen und Umlaute. Gibt es schon Daten, bleibt das alte Passwort. | To sign in as admin. At least 12 characters, no spaces or accented letters. With existing data the old password stays. |
+| `appsFirstPassword` | Mindestens 12 Zeichen, ohne Leerzeichen und Umlaute. Gibt es schon Daten, bleibt die alte Anmeldung. | At least 12 characters, no spaces or accented letters. With existing data the old sign-in stays. |
+| `appsUserRule` | Damit melden Sie sich in der App an. Kleinbuchstaben und Ziffern. | You sign in to the app with it. Lower-case letters and digits. |
+| `appsUserMissing` | Geben Sie einen Benutzernamen ein, nur Kleinbuchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich. | Enter a user name: lower-case letters, digits, dot, hyphen or underscore. |
+| `appsPasswordMissing` | Geben Sie ein Passwort mit mindestens 12 Zeichen ein. | Enter a password of at least 12 characters. |
+| `appsEmailMissing` | Geben Sie eine E-Mail-Adresse ein. | Enter an e-mail address. |
 | `appsHomeAssistant` | Das Zuhause steuern, auch mit Zigbee-Stick. Geräte im WLAN findet es nicht selbst. Braucht 2 GiB Arbeitsspeicher. Konto beim ersten Öffnen. | Control your home, also with a Zigbee stick. It does not find devices on the Wi-Fi by itself. Needs 2 GiB of memory. Account at first open. |
 | `appsStick` | Funk-Stick (Zigbee, Z-Wave) | Radio stick (Zigbee, Z-Wave) |
 | `appsStickNone` | Ohne Stick | Without a stick |

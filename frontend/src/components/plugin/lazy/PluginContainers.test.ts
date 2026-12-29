@@ -114,6 +114,21 @@ test('adds an app and follows it to its end', async () => {
   expect(screen.getByTestId('apps-add')).toBeTruthy();
 });
 
+test('asks for user name and password of the first account and says what is missing', async () => {
+  answer({ schema_version: 1, engines: [{ engine: 'podman', usable: true, rows: [], more: false }], control: true, deploy: true, place: '' });
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  await fireEvent.click(await screen.findByTestId('apps-add'));
+  await fireEvent.click(screen.getByTestId('apps-pick-paperless-ngx'));
+  await fireEvent.click(screen.getByTestId('apps-next'));
+  expect(screen.queryByTestId('apps-review')).toBeNull();
+  expect(screen.getByText(/Geben Sie einen Benutzernamen/)).toBeTruthy();
+  expect(screen.getByText(/Geben Sie ein Passwort/)).toBeTruthy();
+  await fireEvent.input(screen.getByLabelText('Benutzername'), { target: { value: 'me' } });
+  await fireEvent.input(screen.getByLabelText('Passwort'), { target: { value: 'a-long-password' } });
+  await fireEvent.click(screen.getByTestId('apps-next'));
+  expect(screen.getByTestId('apps-user').textContent).toContain('me');
+});
+
 test('offers no new app while the permission is missing', async () => {
   answer({ schema_version: 1, engines: [{ engine: 'podman', usable: true, rows: [], more: false }], control: true, deploy: false });
   render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });

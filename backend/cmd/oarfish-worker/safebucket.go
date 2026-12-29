@@ -34,6 +34,7 @@ var (
 	reAppEmail = regexp.MustCompile(`^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,185}$`)
 	// Printable ASCII without the space, so that a line of an env file holds it.
 	reAppPassword = regexp.MustCompile(`^[!-~]{12,72}$`)
+	reAppUser     = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,31}$`)
 )
 
 // appKeys are the keys the two containers share and that must stay the same as

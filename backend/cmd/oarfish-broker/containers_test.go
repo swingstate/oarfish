@@ -200,10 +200,10 @@ func updateRuns(t *testing.T, op string) {
 
 func TestDecodeDeployPhotoPrism(t *testing.T) {
 	const base = `{"template":"photoprism","port":8080,"log_mb":5,"min_free_gb":2`
-	if c, ok := decodeDeploy([]byte(base + `,"password":"a-long-password"}`)); !ok || c.Password != "a-long-password" {
+	if c, ok := decodeDeploy([]byte(base + `,"user":"me","password":"a-long-password"}`)); !ok || c.User != "me" || c.Password != "a-long-password" {
 		t.Fatal("the password is refused")
 	}
-	for _, bad := range []string{base + `}`, base + `,"password":"short"}`, base + `,"password":"a-long-password","email":"me@example.org"}`} {
+	for _, bad := range []string{base + `}`, base + `,"password":"a-long-password"}`, base + `,"user":"me","password":"short"}`, base + `,"user":"Me Too","password":"a-long-password"}`, base + `,"user":"me","password":"a-long-password","email":"me@example.org"}`} {
 		if _, ok := decodeDeploy([]byte(bad)); ok {
 			t.Errorf("accepted: %s", bad)
 		}
