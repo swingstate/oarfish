@@ -208,7 +208,7 @@ In a cloud container on 2026-12-29 (amd64, Ubuntu 24.04, Podman 4.9.3 rootless, 
 | Q3 | Take the classes of V5, in particular AdGuard and Pi-hole never? | Yes |
 | Q4 | How are security fixes of the two components shipped? With an Oarfish release, or through the signed app list? | With a release in the first version: the list has no place for hidden entries, and older Oarfish versions refuse a list with unknown members |
 | Q5 | Does your connection have a public IPv4 address? | Only decides where the direct way can be tested (PUB4) |
-| Q6 | Is Cloudflare acceptable as the tunnel of the first version, with the limits of V10? | Yes: it is the only way found that works on any connection from the page alone |
+| Q6 | Is Cloudflare acceptable as the tunnel of the first version, with the limits of V10? | **Decided: yes** (owner, 2026-12-29). The first version has two ways: direct and Cloudflare Tunnel |
 
 ## Kurzfassung (Deutsch)
 
