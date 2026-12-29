@@ -1,0 +1,196 @@
+# ADR 0030: Publishing apps on the internet (plugin "Veröffentlichen")
+
+- Status: **Proposed** (2026-12-29). A design only: nothing is built, nothing is Verified, and no requirement of the specification is changed. The owner asked for the draft; the release and the questions at the end are open.
+- Builds on [ADR 0012](0012-lan-access-https.md), [ADR 0015](0015-plugin-system.md), [ADR 0019](0019-containers-plugin.md), [ADR 0023](0023-app-list-and-own-containers.md). Related: ORB-SEC-010, -012, ORB-PLG-005, -012, ORB-NET-004, -005.
+
+## Read this first: findings and risks
+
+1. **This is the first function that lets strangers on the internet reach the hardware.** Until now every listener of Oarfish refuses foreign sources (ADR 0012 N1) and no document allows publishing. Accepting this ADR changes the baseline and needs new requirements in the specification.
+2. **An app that was never set up can be taken over.** Several apps give the administrator account to the first visitor. Publishing must not be offered for such an app without a gate (V5).
+3. **The optional login can be locked by a stranger.** Three wrong passwords for an existing user name lock that name for 300 s, also for the right password (measured). Sessions that already exist keep working.
+4. **An app with its own login gets no protection from Oarfish** against password guessing. The proxy has no rate limit.
+5. **The login program had several security advisories in 2026**, among them [CVE-2026-137182](https://intel.fencer.dev/CVE-2026-137182) (critical, fixed in 5.2.0) and [CVE-2026-77561](https://intel.fencer.dev/CVE-2026-77561) (fixed in 5.1.0). Whoever ships it has to follow it.
+6. **Without a public IPv4 address it does not work.** Many home connections have none (**Assumption** about the market, not measured). The page has to say so before anything is set up.
+7. **The names of published apps become public.** Each certificate is listed in public certificate logs (**Assumption**, general property of public authorities).
+
+## Context
+
+The owner wants to use some apps from outside the home network, under a domain, without a VPN. [ADR 0012](0012-lan-access-https.md) T-9 and [ADR 0016](0016-tailscale-plugin.md) cover the tailnet only; the vendor's public tunnel was left out there. The apps are rootless Podman containers of the user `oarfish-containers` that publish ports 8080 to 8099 (ADR 0019, 0023). That user cannot open a port below 1024.
+
+## Decisions proposed
+
+### V1. One plugin, two hidden components
+
+The plugin "Veröffentlichen" (id `publish`) installs a reverse proxy (Caddy) and a login program (Tinyauth) as two containers of `oarfish-containers`. It needs the Containers plugin with its engine. The two containers are not in the list of apps and cannot be stopped or removed there; the plugin page shows their state. Both images are pinned by digest. Oarfish itself works without them.
+
+### V2. Ports, router and addresses
+
+- The proxy listens on **8880** (HTTP) and **8943** (HTTPS). Both are outside the range of apps (8080 to 8099) and not 8484. HTTP/3 is off.
+- The person forwards on the router: external 80 to 8880, external 443 to 8943. **Oarfish never changes the router** (no UPnP) and writes no firewall rule.
+- IPv4 only in the first version. The page warns when the domain has an IPv6 address record.
+- The person brings a domain or a dynamic-DNS name. Oarfish does not update DNS in the first version; the router or the provider does.
+- **One base name, one sub-name per app** (`fotos.name.example.org`), and `auth.name.example.org` for the login. The login cookie is set for the base name, so apps on unrelated domains cannot share it (measured: `Domain=` is the parent of the login's host).
+
+### V3. The proxy runs with host networking
+
+This is a fixed exception to ADR 0023 D2, for this one built-in container only; own containers and apps never get it. Measured with rootless Podman 4.9.3 on amd64 (table below):
+
+| Network of the proxy | Sees the client's address | Reaches the apps |
+|---|---|---|
+| Shared user network with the apps | **No** | Yes, by name, but every app container has to be re-created |
+| Own `pasta` network | Yes | **No** (connection refused to the host's address) |
+| **Host network** | **Yes** | **Yes**, on loopback |
+
+**Residual risk, named.** A proxy that is taken over reaches every listener on loopback, among them Oarfish's own on 8484, and every other local service. It runs as the unprivileged user of the containers, with all capabilities dropped and `no-new-privileges`, and it still needs Oarfish's password to do anything there. The configuration is written by the worker only, and it can name no upstream but 127.0.0.1 on a port of a published app (8080 to 8099) or of the login.
+
+Rejected: the proxy as a package of the distribution (the same reach on loopback, an old version on one of the two systems, a second privileged port capability); TLS and proxying inside the Oarfish service like ADR 0012 A10 (the process that holds the sign-in would face the internet); a tunnel service of a vendor (a cloud dependency; it stays a candidate for connections without a public address, V9).
+
+### V4. The configuration
+
+Written by the worker from a fixed template, never from text a person typed except the checked names:
+
+```
+{
+	admin off
+	http_port 8880
+	https_port 8943
+	servers {
+		protocols h1 h2
+	}
+}
+(strip_identity) {
+	request_header -Remote-User
+	request_header -Remote-Name
+	request_header -Remote-Email
+	request_header -Remote-Groups
+}
+auth.<base> {
+	import strip_identity
+	reverse_proxy 127.0.0.1:8478
+}
+<app with the extra login>.<base> {
+	route {
+		import strip_identity
+		forward_auth 127.0.0.1:8478 {
+			uri /api/auth/caddy
+			copy_headers Remote-User Remote-Name Remote-Email Remote-Groups
+		}
+		reverse_proxy 127.0.0.1:<app port>
+	}
+}
+<app with its own login>.<base> {
+	import strip_identity
+	reverse_proxy 127.0.0.1:<app port>
+}
+```
+
+`admin off` is required: with host networking the proxy's control port would otherwise listen on the hardware's loopback. A change writes the file, checks it and restarts the container. Certificates come from the proxy's default public authority over ports 80 and 443; its data folder is kept across updates so that no certificate is requested twice. Tests use the authority's staging service.
+
+The login program listens on `127.0.0.1:8478` with: secure cookie on, analytics off, label provider `none`, one user from a file readable by the engine's user only, its database in its own folder.
+
+### V5. Which apps can be published, and with which login
+
+The person chooses per app "nur die Anmeldung der App" or "zusätzlich die Anmeldung davor". The extra login does not work with the phone apps of services such as Navidrome, Jellyfin or Vaultwarden, because they cannot follow a redirect to a login page (**Assumption**, checked per app in PUB3).
+
+A table in the worker fixes the class of each app of the list; an app without an entry cannot be published.
+
+| Class | Rule | Proposal for today's list |
+|---|---|---|
+| Own login | Either choice. A dialog first: "Ich habe in der App ein Konto angelegt" | jellyfin, navidrome, audiobookshelf, photoprism |
+| Own login, open registration | As above, and the dialog says that anyone can create an account | vaultwarden |
+| Extra login forced | No choice | excalidraw, uptime-kuma, syncthing, safebucket, own containers |
+| Never | Not offered | adguard, pihole (they steer the network), Oarfish itself |
+
+Oarfish's own page is never published; no name, port or template can express it. A new app of the list is "never" until the table names it.
+
+The table rests on general knowledge of the apps. PUB3 confirms each entry on hardware, including what an app needs behind a proxy (some refuse forwarded requests until they are told to trust them).
+
+### V6. The account of the extra login
+
+A user name and password of its own, never the Oarfish password (the root side refuses a match with its verifier, as ADR 0029 H3 proposes), at least 12 characters. The page suggests a name that is not `admin`. The password travels to the worker like a share password (ADR 0020 N-6), is stored only as a bcrypt hash, and is never shown, logged or audited. A second factor of the login program is left to a later step.
+
+### V7. Typed operations
+
+Worker class of the containers (`containers-deploy`), new capability `publish.manage`, every change needs the administration mode. Names are proposals.
+
+| Operation | Arguments | Level |
+|---|---|---|
+| `publish.status` | none | State |
+| `publish.setup` | base name, user name, password | Extra |
+| `publish.add` | app id, sub-name, login `app` or `extra` | Extra |
+| `publish.change` | app id, login | Extra |
+| `publish.remove` | app id | Change |
+| `publish.off` | none | Change |
+
+A base name is a checked DNS name, a sub-name a single label of `a-z0-9-`, never `auth`. No request carries a port, an address, a path, an image or a line of configuration. `publish.add` refuses class "never" and `login=app` for a forced class, on the root side.
+
+Removing or updating a published app: removal takes its name out of the proxy first. "Alles abschalten" stops both containers and keeps the settings. Deactivating the plugin does the same. The emergency switch of the plugins also stops publishing: **this differs from ADR 0019 C8**, where containers keep running, because this one is open to the internet.
+
+### V8. The page
+
+One page, few words. Not set up: what it does, the two port forwards to make, the fields base name, user name, password. Set up: a table app, address (to copy), login, state; "App veröffentlichen" opens one dialog (app, sub-name, login) with the warning of its class. A line shows the state of the proxy, the login and the certificate. "Alles abschalten" is always visible. The page claims "reachable from outside" never, unless it was checked from outside, which Oarfish cannot do by itself (contract section 8, point 11).
+
+### V9. Not in this design
+
+Wildcard certificates and DNS challenges, updating DNS records, IPv6, several users or groups of the login, OAuth or LDAP, a second factor, rate limiting, publishing for connections without a public address, publishing anything that is not an app of Oarfish.
+
+## Threats
+
+| Threat | Control | Residual |
+|---|---|---|
+| Password guessing on the extra login | Lock per user name after 3 failures | A stranger who knows the name keeps it locked; sessions that exist keep working |
+| Password guessing on an app's own login | The app's own rules | No limit from Oarfish |
+| First visitor takes over a new app | Classes of V5 and the dialog | The person confirms wrongly |
+| Forged identity headers | Removed on every name (measured) | none known |
+| Flaw in proxy, login or app | Pinned versions, unprivileged user | A public flaw is reachable from anywhere until an Oarfish release |
+| Proxy taken over reaches loopback | V3 | Sign-in attempts against Oarfish on loopback |
+| Port of an app reached directly | The router forwards 80 and 443 only | A router that lets IPv6 in exposes app ports without the extra login |
+| Flood from the internet | none | The Zero 2 W can be made unusable |
+| Unknown host name | No certificate, handshake fails (measured) | The address itself is visible to scanners |
+
+## What was checked
+
+In a cloud container on 2026-12-29 (amd64, Ubuntu 24.04, Podman 4.9.3 rootless, Caddy 2.11, Tinyauth 5.2.0 built from the source of that tag, **local test certificates, no internet exposure**):
+
+| Check | Result |
+|---|---|
+| Browser without login on a protected name | 302 to the login, with the way back in the address |
+| Other client without login | 401 |
+| Sign in, then open the app | 200, the app sees the user name |
+| `Remote-User` sent by the client, with and without login | Removed |
+| Plain HTTP | 308 to HTTPS |
+| Unknown name | TLS handshake fails |
+| Sign out, then the old cookie | 401 |
+| Three wrong passwords for the user | 429, also for the right password; an existing session still works |
+| Publishing port 443 as the unprivileged user | Refused |
+| Resident memory | proxy about 45 MB, login about 34 MB (amd64) |
+
+**Not checked:** arm64 and both boards, Podman 5.x (the versions on the boards), a public certificate, a router, a phone app, the ufw rules of the Ubuntu card, memory on the Zero 2 W, the released images themselves (the image host was not reachable; both digests exist with an arm64 build).
+
+## Build plan
+
+| Step | Content | Accepted when |
+|---|---|---|
+| PUB0 | Spike on both boards inside the home network with local certificates: V3 with Podman 5, the two ports, ufw, start after a reboot, memory, removal | Every assumption about the boards has a result; the boards are as before |
+| PUB1 | Root side: template, table of classes, containers, operations, one catalogue version | Unit tests for every refusal of V5 and V7; nothing to click yet |
+| PUB2 | Plugin, page, service | The flows of V8 on both boards, still not exposed |
+| PUB3 | Real test with router forwarding: staging certificates first, then real ones; a phone on mobile data; each app of V5 | The owner at home; the list of apps with their class is confirmed |
+
+## Questions for the owner
+
+| No. | Question | Recommendation |
+|---|---|---|
+| Q1 | In which release? | `0.2.0` or later, not before the MVP |
+| Q2 | Accept that a proxy with host networking reaches loopback (V3)? | Yes, with the limits of V3 |
+| Q3 | Take the classes of V5, in particular AdGuard and Pi-hole never? | Yes |
+| Q4 | How are security fixes of the two components shipped? With an Oarfish release, or through the signed app list? | With a release in the first version: the list has no place for hidden entries, and older Oarfish versions refuse a list with unknown members |
+| Q5 | Does your connection have a public IPv4 address? | Check in the router before PUB0; without one, stop here |
+
+## Kurzfassung (Deutsch)
+
+1. Ein Plugin „Veröffentlichen“ macht ausgewählte Apps unter deiner Domain aus dem Internet erreichbar. Proxy und Anmeldung bringt es mit, in der App-Liste tauchen sie nicht auf.
+2. Du leitest am Router zwei Ports weiter (80 und 443). Oarfish ändert den Router nie.
+3. Pro App wählst du: nur die Anmeldung der App, oder zusätzlich eine Anmeldung davor. Handy-Apps vertragen meist nur die erste.
+4. Oarfish selbst wird nie veröffentlicht, AdGuard und Pi-hole auch nicht.
+5. Risiken: Eine frisch installierte App kann von Fremden übernommen werden, deshalb die Rückfrage. Die Anmeldung davor lässt sich von Fremden für fünf Minuten sperren.
+6. Gebraucht wird eine öffentliche IPv4-Adresse an deinem Anschluss.
