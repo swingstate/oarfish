@@ -467,3 +467,13 @@ Owner request in chat on 2026-12-29, after A23.
 - **End.** Removing the app removes the rule and gives the port back to root. No new operation; the two classes that add and remove containers already write below `/etc`.
 - **Limits.** A stick without a serial number is matched by vendor and product. Without the stick the app does not start; after it is plugged in again the app needs a restart. All apps run as the same engine user, so an app that escaped its container could open the stick too.
 - **Not tested:** on any hardware and with any stick.
+
+## Amendment A27: what a person stopped stays stopped
+
+Owner request in chat on 2026-12-29. Every app has the restart policy `always`, and `podman-restart.service` starts every container with it at a start of the hardware, also one a person had stopped: Podman forgets the stop at that start (`resetContainerState`, 5.4.2 and 5.7.0).
+
+- **Stop.** After the stop of an app that starts with the hardware, the worker sets the policy `no` for its containers. These are the apps of the list and own containers with "start with the hardware".
+- **Start and restart.** The policy is set to `always` again before the start. A restart never sets `no`. The update and the way back do the same for containers they start again.
+- **Apps stopped before.** While the hardware has not started again, Podman still knows the stop (`State.StoppedByUser`). The worker sets `no` for such an app when the list of containers is read. An app that was running again after a start of the hardware has to be stopped once more.
+- A container that ended by itself, or whose start at boot failed, keeps `always`. Docker is not changed.
+- **Checked** with Podman 5.7.0 in a container on a development machine, the start of the hardware simulated: a container stopped with the policy `no` stayed stopped, one with `always` ran again. **Not checked:** on any hardware.
