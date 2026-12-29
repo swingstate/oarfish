@@ -13,7 +13,7 @@ func TestKeepStartedApps(t *testing.T) {
 	if !h.keepStartedApps() {
 		t.Fatal("not written")
 	}
-	if b, err := os.ReadFile(h.path(keepDropIn)); err != nil || string(b) != "[Service]\nKillMode=process\n" {
+	if b, err := os.ReadFile(h.path(keepDropIn)); err != nil || string(b) != keepApps {
 		t.Fatalf("%q %v", b, err)
 	}
 	if !h.dropKeepFile() || !h.dropKeepFile() {
