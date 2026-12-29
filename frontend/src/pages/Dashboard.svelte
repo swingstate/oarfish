@@ -588,10 +588,6 @@
     }
 
     .pair > :global(.card) {
-      flex: 1.6 1 0;
-    }
-
-    .pair > :global([aria-labelledby='device-heading']) {
       flex: 1 1 0;
     }
   }
