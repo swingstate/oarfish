@@ -440,3 +440,11 @@ Seen on the Ubuntu hardware on 2026-12-29: at a start of the hardware the DNS ap
 - A stop that Podman reports as failed counts as done when `inspect` says afterwards that the container does not run.
 - The page Apps marks only an app that does not run.
 - **Not checked:** a start of the hardware with the drop-in.
+
+## Amendment A24: waiting for the network at the start, and the engine's reason
+
+Owner request in chat on 2026-12-29, after A23.
+
+- `50-oarfish-keep.conf` also waits up to 60 s for a default route before the apps are started (`ExecStartPre=`), and tries a failed start again every 30 s (`Restart=on-failure`), for every app and not only a DNS app. A drive that is not there yet is covered by the retry.
+- When a `start`, `stop`, `run`, `pull` or `rm` of Podman fails, the worker writes the last lines of its error output (at most 500 printable characters) to its journal. Before, they were thrown away. The answer to the page stays a code; the page Aktivität shows the journal with its masking.
+- **Not checked:** a start of the hardware with the drop-in.
