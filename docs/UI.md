@@ -1403,7 +1403,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `drvIoTitle` | Fehler beim Zugriff auf {drive} | Errors on {drive} |
 | `drvIoText` | Das System konnte Daten nicht lesen oder schreiben, zuerst um {time}. | The system could not read or write data, first at {time}. |
 | `drvTodo` | Das ist zu tun | What to do |
-| `drvStepKeep` | Formatieren und ersetzen Sie noch nichts. Die Daten können noch da sein. | Do not format or replace anything yet. The data may still be there. |
+| `drvCheckConnection` | Prüfen Sie die Verbindung der Laufwerke. | Check how the drives are connected. |
 | `drvStepPower` | Fahren Sie die Hardware herunter und trennen Sie sie eine Minute vom Strom. | Shut down the hardware and unplug its power for one minute. |
 | `drvStepPlug` | Stecken Sie Laufwerke, Adapter und Kabel neu fest. | Reseat the drives, the adapter and the cables. |
 | `drvStepStart` | Schalten Sie wieder ein und öffnen Sie diese Seite. Kommt der Fehler wieder, tauschen Sie Kabel, Adapter oder Netzteil. | Switch it on again and open this page. If the error returns, replace the cable, the adapter or the power supply. |

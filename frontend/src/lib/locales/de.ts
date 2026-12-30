@@ -568,7 +568,7 @@ export const deUi = {
   drvIoTitle: 'Fehler beim Zugriff auf {drive}',
   drvIoText: 'Das System konnte Daten nicht lesen oder schreiben, zuerst um {time}.',
   drvTodo: 'Das ist zu tun',
-  drvStepKeep: 'Formatieren und ersetzen Sie noch nichts. Die Daten können noch da sein.',
+  drvCheckConnection: 'Prüfen Sie die Verbindung der Laufwerke.',
   drvStepPower: 'Fahren Sie die Hardware herunter und trennen Sie sie eine Minute vom Strom.',
   drvStepPlug: 'Stecken Sie Laufwerke, Adapter und Kabel neu fest.',
   drvStepStart: 'Schalten Sie wieder ein und öffnen Sie diese Seite. Kommt der Fehler wieder, tauschen Sie Kabel, Adapter oder Netzteil.',

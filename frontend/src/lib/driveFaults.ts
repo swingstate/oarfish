@@ -66,7 +66,7 @@ export function driveProblems(list: DriveList, snapshot: Snapshot): Problem[] {
         tone: 'critical',
         title: fmt('drvBrokenTitle', { name }),
         text: silent.length > 1 ? fmt('drvBrokenSilent', { drives: silent.join(', '), time: since }) : t.drvBrokenText,
-        steps: [t.drvStepKeep, t.drvStepPower, t.drvStepPlug, t.drvStepStart],
+        steps: [t.drvCheckConnection],
         log,
       });
     } else {
