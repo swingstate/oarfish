@@ -556,7 +556,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   drvIoTitle: 'Errors on {drive}',
   drvIoText: 'The system could not read or write data, first at {time}.',
   drvTodo: 'What to do',
-  drvStepKeep: 'Do not format or replace anything yet. The data may still be there.',
+  drvCheckConnection: 'Check how the drives are connected.',
   drvStepPower: 'Shut down the hardware and unplug its power for one minute.',
   drvStepPlug: 'Reseat the drives, the adapter and the cables.',
   drvStepStart: 'Switch it on again and open this page. If the error returns, replace the cable, the adapter or the power supply.',

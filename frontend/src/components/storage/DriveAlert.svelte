@@ -17,6 +17,8 @@
   }
   let { problem, view, onview, disabled, onreplace }: Props = $props();
   const log = $derived(logText(problem.log));
+  // A single hint needs no numbers and less room.
+  const brief = $derived(problem.steps.length === 1);
   let copied = $state(false);
   let box = $state<HTMLElement>();
 
@@ -44,7 +46,7 @@
     <button type="button" onclick={() => void show('open')}>{t.skShow}</button>
   </div>
 {:else}
-<section class="alert" bind:this={box} data-tone={problem.tone} aria-labelledby="problem-{problem.id}" data-testid="problem-{problem.id}">
+<section class="alert" class:brief bind:this={box} data-tone={problem.tone} aria-labelledby="problem-{problem.id}" data-testid="problem-{problem.id}">
   <div class="top">
     <Icon name={problem.tone === 'critical' ? 'critical' : 'warning'} />
     <div class="what">
@@ -57,7 +59,11 @@
   {#if view === 'open'}
   <div class="todo">
     <h3>{t.drvTodo}</h3>
-    <ol>{#each problem.steps as s (s)}<li>{s}</li>{/each}</ol>
+    {#if brief}
+      <p>{problem.steps[0]}</p>
+    {:else}
+      <ol>{#each problem.steps as s (s)}<li>{s}</li>{/each}</ol>
+    {/if}
     {#if problem.replace}<button type="button" class="primary" {disabled} onclick={onreplace} data-testid="problem-replace">{t.drvReplace} …</button>{/if}
   </div>
   {#if problem.log.length > 0}
@@ -161,6 +167,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     justify-items: start;
+    align-content: start;
     gap: var(--space-2);
     padding: var(--space-3) 1.125rem;
   }
@@ -213,6 +220,13 @@
 
     .top:only-child {
       grid-column: 1 / -1;
+    }
+
+    .alert.brief {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+      justify-self: start;
+      width: 100%;
+      max-width: 60rem;
     }
   }
 </style>
