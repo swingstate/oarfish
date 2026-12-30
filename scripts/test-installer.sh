@@ -1535,4 +1535,67 @@ set -e
 if [ "$RC" = 0 ] || ! grep -q "unsupported CPU architecture" "$TMP/out"; then fail "real-mode dry run on a wrong architecture: exit $RC"; fi
 pass "real-mode dry run needs no root and refuses a wrong architecture"
 
+echo "== uninstall removes the two publishing containers (ADR 0030 V11, review PUB1 round 2)"
+# Shims for the uninstall hook of install.sh: "id" answers for the engine user
+# (997), "runuser" records the removal command instead of running it, "podman"
+# only has to be found by command -v. State files in $FAKE_SYSTEMD_STATE steer
+# them: no-engine-user (id exits 1), runuser-fails (runuser exits 1).
+mkdir -p "$TMP/pubshim" "$TMP/pubshim-nopodman"
+cat > "$TMP/pubshim/id" <<EOF
+#!/bin/sh
+if [ "\$1" = -u ] && [ "\${2:-}" = oarfish-containers ]; then
+  if [ -f "\$FAKE_SYSTEMD_STATE/no-engine-user" ]; then exit 1; fi
+  echo 997; exit 0
+fi
+exec "$TMP/shim/id" "\$@"
+EOF
+cp "$TMP/pubshim/id" "$TMP/pubshim-nopodman/id"
+for d in "$TMP/pubshim" "$TMP/pubshim-nopodman"; do
+  cat > "$d/runuser" <<'EOF'
+#!/bin/sh
+echo "runuser $*" >> "$FAKE_SYSTEMD_STATE/calls.log"
+[ -f "$FAKE_SYSTEMD_STATE/runuser-fails" ] && exit 1
+exit 0
+EOF
+done
+cat > "$TMP/pubshim/podman" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+chmod +x "$TMP/pubshim/"* "$TMP/pubshim-nopodman/"*
+R="$(new_root)"; ST="$TMP/state/$(basename "$R")"
+expect_ok "install before the publishing uninstall checks" "$R" "$TMP/inst-v1.sh" "$REL1"
+PUB_PATH="$TMP/pubshim:$TMP/shim:$PATH"
+
+# The hook removes both containers as the engine user, with its runtime dir.
+: > "$ST/calls.log"
+INST_PATH="$PUB_PATH" expect_ok "uninstall removes the publishing containers" "$R" "$TMP/inst-v1.sh" "$REL1" --uninstall
+grep -qF 'runuser -u oarfish-containers -- env XDG_RUNTIME_DIR=/run/user/997 podman rm --force --ignore oarfish-publish-proxy oarfish-publish-login' "$ST/calls.log" \
+  || fail "the publishing containers were not removed as the engine user: $(tr '\n' ';' < "$ST/calls.log")"
+out_has "removed the two publishing containers of oarfish-containers" || fail "no word about the removed publishing containers"
+pass "uninstall removes the two publishing containers as the engine user"
+
+# A failing removal is a warning; the uninstall itself succeeds.
+: > "$ST/calls.log"; : > "$ST/runuser-fails"
+INST_PATH="$PUB_PATH" expect_ok "uninstall with a failing container removal" "$R" "$TMP/inst-v1.sh" "$REL1" --uninstall
+out_has "could not remove the publishing containers of oarfish-containers" || fail "no warning for the failed container removal"
+rm -f "$ST/runuser-fails"
+pass "a failing container removal warns and does not fail the uninstall"
+
+# Without the engine user the hook is skipped.
+: > "$ST/calls.log"; : > "$ST/no-engine-user"
+INST_PATH="$PUB_PATH" expect_ok "uninstall without the engine user" "$R" "$TMP/inst-v1.sh" "$REL1" --uninstall
+grep -q '^runuser ' "$ST/calls.log" && fail "the hook ran although the engine user is gone"
+out_lacks "publishing containers" || fail "the hook spoke although the engine user is gone"
+rm -f "$ST/no-engine-user"
+pass "without the engine user the publishing hook is skipped"
+
+# Without podman the hook is skipped as well; the PATH is built from tool_path
+# so no podman of the host can leak in.
+: > "$ST/calls.log"
+INST_PATH="$TMP/pubshim-nopodman:$(tool_path podman)" expect_ok "uninstall without podman" "$R" "$TMP/inst-v1.sh" "$REL1" --uninstall
+grep -q '^runuser ' "$ST/calls.log" && fail "the hook ran although podman is gone"
+out_lacks "publishing containers" || fail "the hook spoke although podman is gone"
+pass "without podman the publishing hook is skipped"
+
 echo "ALL $N INSTALLER CHECKS PASSED"

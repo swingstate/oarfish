@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -321,5 +322,182 @@ func TestPublishOnAndOffWords(t *testing.T) {
 	}
 	if res2.Publish == nil || !res2.Publish.Off {
 		t.Errorf("the off flag did not decode: %+v", res2.Publish)
+	}
+}
+
+// ---- the hooks of V11 (review PUB1, second round item 2) -------------------
+
+// answerWorkerRequests plays the worker for every pending request file: the
+// publish off of the hooks answers with the given refusal word, an engine
+// removal with a success. Anything else fails the test. Requests without a
+// file (a plugin vector) are ignored.
+func (r *rig) answerWorkerRequests(t *testing.T, offRefusal string) {
+	t.Helper()
+	ents, err := os.ReadDir(r.requestsDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range ents {
+		if !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(r.requestsDir(), e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var q struct {
+			Op            string `json:"op"`
+			CorrelationID string `json:"correlation_id"`
+		}
+		if err := json.Unmarshal(data, &q); err != nil {
+			t.Fatal(err)
+		}
+		switch q.Op {
+		case opPublishOff:
+			body := `{"v":1,"correlation_id":"` + q.CorrelationID + `","op":"` + opPublishOff +
+				`","class":"` + classContainersDeploy + `","code":"success","catalogue_version":` +
+				strconv.Itoa(catalogueVersion) + `,"worker_version":"worker-34","refusal":"` + offRefusal + `"}` + "\n"
+			r.putResult(t, q.CorrelationID, body)
+		case opEngineRemove:
+			r.putResult(t, q.CorrelationID, packageResult(opEngineRemove, resultSuccess, refusalNone, ""))
+		default:
+			t.Fatalf("unexpected worker request %q", q.Op)
+		}
+	}
+}
+
+// writePublishRecordFile writes the record of a set-up publishing, so that
+// the hooks of V11 see it. The broker only stats the file; the worker is
+// faked by answerWorkerRequests.
+func (r *rig) writePublishRecordFile(t *testing.T) {
+	t.Helper()
+	dir := filepath.Join(r.state, appsFolderName)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "publish.json"),
+		`{"base":"home.example.org","user":"board","second":true,"off":false,"apps":[]}`+"\n", 0o600)
+}
+
+// TestPublishHookPluginDeactivate: deactivating the containers plugin
+// switches publishing off first and is blocked when that fails (ADR 0030
+// V11, review PUB1 blocker 6, second round item 2).
+func TestPublishHookPluginDeactivate(t *testing.T) {
+	r := newRig(t)
+	r.stopOK = true
+	r.installActive(t, pluginIDContainers)
+	r.writePublishRecordFile(t)
+	// Off refused: the deactivation is blocked, the plugin stays active.
+	r.onRun = func(r *rig) { r.answerWorkerRequests(t, string(codePublishFailed)) }
+	runs := len(r.runList())
+	if a := r.ask(t, pluginLine(opPluginDeactivate, pluginIDContainers)); a.Code != codePublishFailed {
+		t.Fatalf("deactivate with a refused off: %+v", a)
+	}
+	if len(r.runList()) != runs+1 {
+		t.Fatalf("the off did not run the worker: %q", r.runList())
+	}
+	if e, found := r.registry(t, pluginIDContainers); !found || !e.Active {
+		t.Fatalf("the plugin was deactivated although off was refused: %+v", e)
+	}
+	// Off succeeds: the deactivation goes through.
+	r.onRun = func(r *rig) { r.answerWorkerRequests(t, refusalNone) }
+	if a := r.ask(t, pluginLine(opPluginDeactivate, pluginIDContainers)); a.Code != codeSuccess {
+		t.Fatalf("deactivate with off succeeding: %+v", a)
+	}
+	if e, found := r.registry(t, pluginIDContainers); !found || e.Active {
+		t.Fatalf("the plugin is still active: %+v", e)
+	}
+}
+
+// TestPublishHookPluginRemovePurge: removing and purging the containers
+// plugin have the same hook (ADR 0030 V11, second round item 2).
+func TestPublishHookPluginRemovePurge(t *testing.T) {
+	r := newRig(t)
+	r.stopOK = true
+	r.installActive(t, pluginIDContainers)
+	r.writePublishRecordFile(t)
+	// Remove, off refused: blocked, the registry entry stays.
+	r.onRun = func(r *rig) { r.answerWorkerRequests(t, string(codePublishFailed)) }
+	if a := r.ask(t, pluginLine(opPluginRemove, pluginIDContainers)); a.Code != codePublishFailed {
+		t.Fatalf("remove with a refused off: %+v", a)
+	}
+	if _, found := r.registry(t, pluginIDContainers); !found {
+		t.Fatal("remove deleted the registry entry although off was refused")
+	}
+	// Remove, off succeeds.
+	r.onRun = func(r *rig) { r.answerWorkerRequests(t, refusalNone) }
+	if a := r.ask(t, pluginLine(opPluginRemove, pluginIDContainers)); a.Code != codeSuccess {
+		t.Fatalf("remove with off succeeding: %+v", a)
+	}
+	if _, found := r.registry(t, pluginIDContainers); found {
+		t.Fatal("remove kept the registry entry")
+	}
+	// Purge, off refused: blocked.
+	r.installActive(t, pluginIDContainers)
+	r.onRun = func(r *rig) { r.answerWorkerRequests(t, string(codePublishFailed)) }
+	if a := r.ask(t, pluginLine(opPluginPurge, pluginIDContainers)); a.Code != codePublishFailed {
+		t.Fatalf("purge with a refused off: %+v", a)
+	}
+	if _, found := r.registry(t, pluginIDContainers); !found {
+		t.Fatal("purge deleted the registry entry although off was refused")
+	}
+	// Purge, off succeeds.
+	r.onRun = func(r *rig) { r.answerWorkerRequests(t, refusalNone) }
+	if a := r.ask(t, pluginLine(opPluginPurge, pluginIDContainers)); a.Code != codeSuccess {
+		t.Fatalf("purge with off succeeding: %+v", a)
+	}
+	if _, found := r.registry(t, pluginIDContainers); found {
+		t.Fatal("purge kept the registry entry")
+	}
+}
+
+// TestPublishHookEmergencySwitch: the emergency switch (plugin.stop_all)
+// stops publishing with it and is blocked when the off fails (ADR 0030 V7,
+// V11, second round item 2).
+func TestPublishHookEmergencySwitch(t *testing.T) {
+	r := newRig(t)
+	r.stopOK = true
+	r.writePublishRecordFile(t)
+	r.onRun = func(r *rig) { r.answerWorkerRequests(t, string(codePublishFailed)) }
+	if a := r.ask(t, pluginLine(opPluginStopAll, "")); a.Code != codePublishFailed {
+		t.Fatalf("stop_all with a refused off: %+v", a)
+	}
+	r.onRun = func(r *rig) { r.answerWorkerRequests(t, refusalNone) }
+	if a := r.ask(t, pluginLine(opPluginStopAll, "")); a.Code != codeSuccess {
+		t.Fatalf("stop_all with off succeeding: %+v", a)
+	}
+}
+
+// TestPublishHookEngineRemove: removing the engine switches publishing off
+// first and is blocked when that fails (ADR 0030 V11, second round item 2).
+// With the engine gone the worker answers off successfully (second round
+// item 3), and the removal starts.
+func TestPublishHookEngineRemove(t *testing.T) {
+	r := newRig(t)
+	r.stopOK = true
+	r.o.enginePrograms = []string{r.state} // the engine stays present, dropGone keeps the ledger entry
+	r.installActive(t, pluginIDContainers, capPackageRemovePodman)
+	if err := r.writeLedger([]ledgerEntry{{Kind: packageKind, Ref: podmanRef, State: string(hostManaged),
+		CID: testCID, Plugin: pluginIDContainers, Time: "2026-12-30T10:00:00Z"}}); err != nil {
+		t.Fatal(err)
+	}
+	r.writePublishRecordFile(t)
+	line := `{"v":1,"op":"` + opEngineRemove + `","correlation_id":"` + testCID + `","grant":"` + testGrant +
+		`","plugin":"` + pluginIDContainers + `","engine":"` + podmanRef + `","preflight":"` + strings.Repeat("d", 64) + `"}`
+	// Off refused: the removal is blocked before it starts.
+	r.onRun = func(r *rig) { r.answerWorkerRequests(t, string(codePublishFailed)) }
+	if a := r.ask(t, line); a.Code != codePublishFailed {
+		t.Fatalf("engine remove with a refused off: %+v", a)
+	}
+	if n := len(r.runList()); n != 1 {
+		t.Fatalf("the engine removal started although off was refused: %q", r.runList())
+	}
+	// Off succeeds: the removal starts, its own worker round-trip follows.
+	r.onRun = func(r *rig) { r.answerWorkerRequests(t, refusalNone) }
+	if a := r.ask(t, line); a.Code != codeAccepted {
+		t.Fatalf("engine remove with off succeeding: %+v", a)
+	}
+	if n := len(r.runList()); n != 3 {
+		t.Fatalf("runs = %d, want the off and the engine removal: %q", n, r.runList())
 	}
 }

@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1143,5 +1144,281 @@ func TestPublishSetupWaitsForTheLogin(t *testing.T) {
 	}
 	if tries < 3 {
 		t.Errorf("setup did not wait for the login: %d tries", tries)
+	}
+}
+
+// TestPublishApplyFailClosedEarlyReturns (review PUB1, second round item 1):
+// every early return of publishApply on a path that takes a name out must
+// remove the proxy — a failed record read, a failed record write, a failed
+// container list, a failed folder step. Without the fix the record said
+// "removed" while the proxy kept serving the name.
+func TestPublishApplyFailClosedEarlyReturns(t *testing.T) {
+	ctx := context.Background()
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	const proxyRM = "rm --force --ignore " + publishProxyName
+	rec := func() *publishRecord {
+		return &publishRecord{Base: "home.example.org", User: "alice",
+			Apps: []publishRecordApp{{App: "jellyfin", Sub: "fotos", Login: "extra", Port: 8080}}}
+	}
+	for _, c := range []struct {
+		name    string
+		breakIt func(t *testing.T, h *packageHost)
+	}{
+		{"record unreadable", func(t *testing.T, h *packageHost) {
+			if err := os.MkdirAll(filepath.Join(h.stateDir, "apps"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(h.stateDir, publishRecordName), []byte("{corrupt"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"record unwritable", func(t *testing.T, h *packageHost) {
+			// The read works, the write fails: the apps folder loses its write bit.
+			if err := h.writePublishRecord(rec()); err != nil {
+				t.Fatal(err)
+			}
+			dir := filepath.Join(h.stateDir, "apps")
+			if err := os.Chmod(dir, 0o500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+		}},
+		{"container list fails", func(t *testing.T, h *packageHost) {
+			if err := h.writePublishRecord(rec()); err != nil {
+				t.Fatal(err)
+			}
+			run := h.run
+			h.run = func(ctx context.Context, path string, args []string) ([]byte, int, error) {
+				if args[0] == "ps" {
+					return nil, 1, nil
+				}
+				return run(ctx, path, args)
+			}
+		}},
+		{"folder step fails", func(t *testing.T, h *packageHost) {
+			if err := h.writePublishRecord(rec()); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.RemoveAll(h.root + "/srv"); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(c.name+" fail-closed", func(t *testing.T) {
+			h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+			c.breakIt(t, h)
+			if got := h.publishApply(ctx, rec(), on, true); got == refusalNone {
+				t.Fatal("the apply succeeded although it could not apply")
+			}
+			if !slices.Contains(*calls, podmanTool+" "+proxyRM) {
+				t.Errorf("the proxy was not removed fail-closed: %v", *calls)
+			}
+		})
+		t.Run(c.name+" with a way back", func(t *testing.T) {
+			h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+			c.breakIt(t, h)
+			if got := h.publishApply(ctx, rec(), on, false); got == refusalNone {
+				t.Fatal("the apply succeeded although it could not apply")
+			}
+			if slices.Contains(*calls, podmanTool+" "+proxyRM) {
+				t.Errorf("the way-back path removed the proxy: %v", *calls)
+			}
+		})
+	}
+	// The reproduced scenario: publish.remove with a failing "ps".
+	t.Run("remove with a failing ps", func(t *testing.T) {
+		h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+		if err := h.writePublishRecord(rec()); err != nil {
+			t.Fatal(err)
+		}
+		run := h.run
+		h.run = func(ctx context.Context, path string, args []string) ([]byte, int, error) {
+			if args[0] == "ps" {
+				return nil, 1, nil
+			}
+			return run(ctx, path, args)
+		}
+		got := h.publishRemove(ctx, request{Publish: &publishRequest{App: "jellyfin"}}, rec(), on)
+		if got == refusalNone {
+			t.Fatal("the remove succeeded although the list could not be read")
+		}
+		if !slices.Contains(*calls, podmanTool+" "+proxyRM) {
+			t.Errorf("the proxy was not removed fail-closed: %v", *calls)
+		}
+		if got, _ := h.readPublishRecord(); got == nil || len(got.Apps) != 0 {
+			t.Errorf("the new record did not stay: %+v", got)
+		}
+	})
+}
+
+// TestApplyCaddyfileListUnknown (review PUB1, second round item 1): when the
+// container list cannot be read, unknown must not count as an absent proxy —
+// with start=false the old code swapped the file and answered success, and the
+// running proxy kept serving the old configuration with the removed name.
+func TestApplyCaddyfileListUnknown(t *testing.T) {
+	ctx := context.Background()
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	folder := "/srv/oarfish-apps/publish"
+	old := []byte("old configuration\n")
+	newConfig := []byte("new configuration\n")
+	// The list fails: every ask refuses, and nothing may change.
+	for _, start := range []bool{false, true} {
+		h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+		if err := os.MkdirAll(h.root+folder, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(h.root+folder+"/Caddyfile", old, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		run := h.run
+		h.run = func(ctx context.Context, path string, args []string) ([]byte, int, error) {
+			if args[0] == "ps" {
+				return nil, 1, nil
+			}
+			return run(ctx, path, args)
+		}
+		if got := h.applyCaddyfile(ctx, folder, newConfig, on, start); got == refusalNone {
+			t.Errorf("start=%v: the apply succeeded although the list could not be read", start)
+		}
+		if data, err := os.ReadFile(h.root + folder + "/Caddyfile"); err != nil || string(data) != string(old) {
+			t.Errorf("start=%v: the file changed although the list could not be read: %q %v", start, data, err)
+		}
+		for _, c := range *calls {
+			if strings.Contains(c, "run --detach") {
+				t.Errorf("start=%v: a container was started although the list could not be read: %v", start, *calls)
+			}
+		}
+	}
+	// The list works and the proxy is absent: start=false still swaps the file
+	// and starts nothing (the behavior the fix must keep). The list holds only
+	// the app, not the two hidden containers.
+	appOnly := `[{"Id":"` + strings.Repeat("a", 64) + `","Names":["oarfish-jellyfin"],"Image":"example.io/jellyfin:1","State":"running","Labels":{"oarfish.template":"jellyfin"},"Ports":[{"host_port":8080,"protocol":"tcp"}]}]`
+	h, calls := newPublishHost(t, publishTestMeminfo, appOnly)
+	if err := os.MkdirAll(h.root+folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h.root+folder+"/Caddyfile", old, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.applyCaddyfile(ctx, folder, newConfig, on, false); got != refusalNone {
+		t.Fatalf("start=false with an absent proxy: %q (calls %v)", got, *calls)
+	}
+	if data, err := os.ReadFile(h.root + folder + "/Caddyfile"); err != nil || string(data) != string(newConfig) {
+		t.Errorf("the file was not swapped: %q %v", data, err)
+	}
+	for _, c := range *calls {
+		if strings.Contains(c, "run --detach") {
+			t.Errorf("an absent proxy was started with start=false: %v", *calls)
+		}
+	}
+}
+
+// TestPublishBeforeChangeListFailsDuringRender (review PUB1, second round
+// item 1): the list fails only when the configuration is applied — the name
+// must still go out, fail-closed.
+func TestPublishBeforeChangeListFailsDuringRender(t *testing.T) {
+	ctx := context.Background()
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	rec := &publishRecord{Base: "home.example.org", User: "alice",
+		Apps: []publishRecordApp{{App: "jellyfin", Sub: "fotos", Login: "extra", Port: 8080}}}
+	if err := h.writePublishRecord(rec); err != nil {
+		t.Fatal(err)
+	}
+	// The first two lists work (the change and the render), the presence
+	// check of the apply fails.
+	psN := 0
+	run := h.run
+	h.run = func(ctx context.Context, path string, args []string) ([]byte, int, error) {
+		if args[0] == "ps" {
+			psN++
+			if psN >= 3 {
+				return nil, 1, nil
+			}
+		}
+		return run(ctx, path, args)
+	}
+	h.publishBeforeChange(ctx, strings.Repeat("a", 64), false, on)
+	if !slices.Contains(*calls, podmanTool+" rm --force --ignore "+publishProxyName) {
+		t.Errorf("the proxy was not removed fail-closed: %v (ps calls %d)", *calls, psN)
+	}
+}
+
+// TestPublishOffWithoutEngine (review PUB1, second round item 3): where there
+// is no engine there is no container — off marks the record off and succeeds,
+// so that the removal of the engine entry and of the containers plugin is not
+// blocked for ever.
+func TestPublishOffWithoutEngine(t *testing.T) {
+	ctx := context.Background()
+	rec := func() *publishRecord {
+		return &publishRecord{Base: "home.example.org", User: "alice",
+			Apps: []publishRecordApp{{App: "jellyfin", Sub: "fotos", Login: "extra", Port: 8080}}}
+	}
+	// (a) The engine user is gone: the dispatch of off still works, marks the
+	// record and runs no engine command; every other operation refuses.
+	h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	// No /etc/passwd in the fake root: asEngine fails.
+	if err := h.writePublishRecord(rec()); err != nil {
+		t.Fatal(err)
+	}
+	res := &result{}
+	h.runPublish(ctx, request{V: 1, Op: opPublishOff}, res)
+	if res.Refusal == nil || *res.Refusal != refusalNone {
+		t.Fatalf("off without an engine user: %v", res.Refusal)
+	}
+	if got, _ := h.readPublishRecord(); got == nil || !got.Off {
+		t.Errorf("the record was not marked off: %+v", got)
+	}
+	for _, c := range *calls {
+		if strings.Contains(c, podmanTool) {
+			t.Errorf("an engine command ran although the engine is gone: %q", c)
+		}
+	}
+	res = &result{}
+	h.runPublish(ctx, request{V: 1, Op: opPublishStatus}, res)
+	if res.Refusal == nil || *res.Refusal != refusalPublishEngineMissing {
+		t.Errorf("status without an engine user: %v, want %q", res.Refusal, refusalPublishEngineMissing)
+	}
+	// (b) The record is unreadable and the engine is gone: nothing is guessed,
+	// and off succeeds all the same — there is nothing to remove.
+	h2, _ := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	if err := os.MkdirAll(filepath.Join(h2.stateDir, "apps"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h2.stateDir, publishRecordName), []byte("{corrupt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res = &result{}
+	h2.runPublish(ctx, request{V: 1, Op: opPublishOff}, res)
+	if res.Refusal == nil || *res.Refusal != refusalNone {
+		t.Errorf("off with an unreadable record and no engine: %v", res.Refusal)
+	}
+	// (c) The engine binary is gone: publishOff skips the removal and marks
+	// the record off.
+	h3, _ := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	h3.run = func(_ context.Context, path string, args []string) ([]byte, int, error) {
+		return nil, -1, fs.ErrNotExist
+	}
+	rec3 := rec()
+	if err := h3.writePublishRecord(rec3); err != nil {
+		t.Fatal(err)
+	}
+	if got := h3.publishOff(ctx, rec3); got != refusalNone {
+		t.Errorf("off without an engine binary: %q", got)
+	}
+	if got, _ := h3.readPublishRecord(); got == nil || !got.Off {
+		t.Errorf("the record was not marked off: %+v", got)
+	}
+	// (d) A real removal failure still refuses (regression guard).
+	h4, _ := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	h4.run = func(_ context.Context, path string, args []string) ([]byte, int, error) {
+		return nil, 1, nil
+	}
+	rec4 := rec()
+	if err := h4.writePublishRecord(rec4); err != nil {
+		t.Fatal(err)
+	}
+	if got := h4.publishOff(ctx, rec4); got != refusalPublishFailed {
+		t.Errorf("off with a failing engine: %q, want %q", got, refusalPublishFailed)
 	}
 }
