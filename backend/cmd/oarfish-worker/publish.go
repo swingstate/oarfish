@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -447,7 +448,18 @@ func (h packageHost) readPublishPassword(cid string) (string, error) {
 // after the swap the old file goes back and a proxy that existed is started
 // again with it; a proxy that was absent stays absent. It answers a refusal
 // word.
+//
+// The presence of the proxy is determined FIRST, before anything changes
+// (review PUB1, second round item 1): when the container list cannot be
+// read, unknown must not count as absent — with start=false the old code
+// swapped the file and answered success, and the running proxy kept serving
+// the old configuration with the removed name. An unreadable list refuses
+// the apply before the first byte is written.
 func (h packageHost) applyCaddyfile(ctx context.Context, folder string, data []byte, on deployHost, start bool) string {
+	present, refusal := h.publishProxyPresent(ctx)
+	if refusal != refusalNone {
+		return refusal
+	}
 	path := h.path(folder + "/Caddyfile")
 	old, err := readBounded(path, maxPublishRecord)
 	hasOld := err == nil
@@ -465,7 +477,6 @@ func (h packageHost) applyCaddyfile(ctx context.Context, folder string, data []b
 		_ = os.Remove(h.path(folder + "/Caddyfile.new"))
 		return refusalPublishFailed
 	}
-	present := h.publishProxyPresent(ctx)
 	if !start && !present {
 		return refusalNone // the file is swapped; an absent proxy stays absent
 	}
@@ -527,13 +538,14 @@ func (h packageHost) publishAnswers(ctx context.Context, port int) bool {
 }
 
 // publishProxyPresent says whether the proxy container exists (running or
-// not), from the live list.
-func (h packageHost) publishProxyPresent(ctx context.Context) bool {
+// not), from the live list. The refusal says that the list could not be
+// read: unknown must not count as absent (review PUB1, second round item 1).
+func (h packageHost) publishProxyPresent(ctx context.Context) (bool, string) {
 	rows, _, refusal := h.listContainers(ctx, engineRef)
 	if refusal != refusalNone {
-		return false
+		return false, refusal
 	}
-	return publishComponentRow(rows, publishProxyName) != nil
+	return publishComponentRow(rows, publishProxyName) != nil, refusalNone
 }
 
 // publishFailClosed removes the proxy (review PUB1, blocker 2): when a name
@@ -548,6 +560,16 @@ func (h packageHost) publishFailClosed(ctx context.Context) {
 func (h packageHost) runPublish(ctx context.Context, req request, res *result) {
 	as, ok := h.asEngine()
 	if !ok {
+		// The engine is gone (removed outside Oarfish, review PUB1 second
+		// round item 3): there is no container any more. Off still works — it
+		// marks the record off and succeeds, so that the removal of the engine
+		// entry and of the containers plugin is not blocked for ever. Every
+		// other operation refuses, as before.
+		if req.Op == opPublishOff {
+			refusal := h.publishOffNoEngine()
+			res.Refusal = &refusal
+			return
+		}
 		refusal := refusalPublishEngineMissing
 		res.Refusal = &refusal
 		return
@@ -851,25 +873,36 @@ func (h packageHost) publishRemove(ctx context.Context, req request, rec *publis
 }
 
 // publishApply writes the record and applies the configuration of V4 with
-// the way back of V11. failClosed (review PUB1, blocker 2) says that the
-// operation takes a name out or adds protection: on an apply failure the
-// proxy is removed and the new record stays, so that no name keeps being
-// served unprotected; otherwise the old record and file go back.
+// the way back of V11. failClosed (review PUB1, blocker 2 and second round
+// item 1) says that the operation takes a name out or adds protection: on
+// ANY failure — including the early returns before the configuration is
+// applied, a failed record read or write, an unreadable container list, a
+// failed folder step — the proxy is removed and the new record stays, so
+// that no name keeps being served unprotected; otherwise the old record and
+// file go back.
 func (h packageHost) publishApply(ctx context.Context, rec *publishRecord, on deployHost, failClosed bool) string {
+	// fail answers a refusal of an early return: on a fail-closed path the
+	// proxy is removed first (review PUB1, second round item 1).
+	fail := func(refusal string) string {
+		if failClosed {
+			h.publishFailClosed(ctx)
+		}
+		return refusal
+	}
 	old, err := h.readPublishRecord()
 	if err != nil {
-		return refusalPublishFailed
+		return fail(refusalPublishFailed)
 	}
 	if err := h.writePublishRecord(rec); err != nil {
-		return refusalPublishFailed
+		return fail(refusalPublishFailed)
 	}
 	ups, refusal := h.publishUps(ctx, rec)
 	if refusal != refusalNone {
-		return refusal
+		return fail(refusal)
 	}
 	folder, refusal := h.appFolders("", publishFolder, []string{"proxy-data", "proxy-config", "login-data"}, on.uid, on.gid)
 	if refusal != refusalNone {
-		return refusal
+		return fail(refusal)
 	}
 	if refusal := h.applyCaddyfile(ctx, folder, renderCaddyfile(rec, ups), on, true); refusal != refusalNone {
 		if failClosed {
@@ -895,7 +928,13 @@ func (h packageHost) publishApply(ctx context.Context, rec *publishRecord, on de
 func (h packageHost) publishOff(ctx context.Context, rec *publishRecord) string {
 	worst := refusalNone
 	for _, name := range []string{publishProxyName, publishLoginName} {
-		if _, code, err := h.run(ctx, podmanTool, []string{"rm", "--force", "--ignore", name}); err != nil || code != 0 {
+		_, code, err := h.run(ctx, podmanTool, []string{"rm", "--force", "--ignore", name})
+		if errors.Is(err, fs.ErrNotExist) {
+			// The engine binary is gone (review PUB1, second round item 3):
+			// there is no container to remove.
+			continue
+		}
+		if err != nil || code != 0 {
 			worst = refusalPublishFailed
 		}
 	}
@@ -906,6 +945,24 @@ func (h packageHost) publishOff(ctx context.Context, rec *publishRecord) string 
 		}
 	}
 	return worst
+}
+
+// publishOffNoEngine marks the record off when the engine is gone (review
+// PUB1, second round item 3): without an engine there is no container to
+// remove, and the record is the only state left. An unreadable or missing
+// record is left alone — nothing is guessed — and answers success all the
+// same, because there is nothing to remove. No engine command is run: the
+// worker stays root, and root must never touch the engine's store.
+func (h packageHost) publishOffNoEngine() string {
+	rec, err := h.readPublishRecord()
+	if err != nil || rec == nil || rec.Off {
+		return refusalNone
+	}
+	rec.Off = true
+	if err := h.writePublishRecord(rec); err != nil {
+		return refusalPublishFailed
+	}
+	return refusalNone
 }
 
 // publishOn switches publishing on again after publish.off (review PUB1,
