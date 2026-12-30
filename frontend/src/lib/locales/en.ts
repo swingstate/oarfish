@@ -2544,7 +2544,7 @@ export const enApi: { [K in keyof typeof deApi]: string } = {
   'alert.raid_degraded.next': 'Replace the drive on the Storage page.',
   'alert.raid_failed.cause': 'Array {name} cannot be read.',
   'alert.raid_failed.impact': 'Services and apps cannot reach the data on it.',
-  'alert.raid_failed.next': 'Open the Storage page. It says what to do.',
+  'alert.raid_failed.next': 'Details on the Storage page.',
   'alert.drive_health.cause': 'Drive {drive} reports a warning (read {read_at}).',
   'alert.drive_health.impact': 'The drive may fail.',
   'alert.drive_health.next': 'Back up the data and replace the drive.',
