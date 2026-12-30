@@ -501,3 +501,41 @@ func TestPublishHookEngineRemove(t *testing.T) {
 		t.Fatalf("runs = %d, want the off and the engine removal: %q", n, r.runList())
 	}
 }
+
+// TestPublishRefusalWordsComplete (second review of PUB1, D-C188 item 4): the
+// worker answers a publish operation with the raw words of the container list
+// and of the image pull, and the closed set of the broker must hold every one
+// of them — otherwise decodeResult refuses the answer and the person sees
+// result_invalid instead of the refusal. One subtest per word; an unknown
+// word stays refused.
+func TestPublishRefusalWordsComplete(t *testing.T) {
+	words := []code{
+		codeEngineOutput,
+		codeImageRateLimited, codeNotEnoughSpace, codeImageArch, codeImageLogin,
+		codeImageMissing, codeRegistryTLS, codeRegistryAway, codeImageAuth,
+	}
+	for _, w := range words {
+		t.Run(string(w), func(t *testing.T) {
+			if !slices.Contains(publishRefusals, w) {
+				t.Fatalf("%q is not in the closed set of publish refusals", w)
+			}
+			line := `{"v":1,"correlation_id":"` + testCID + `","op":"` + opPublishRemove +
+				`","class":"` + classContainersDeploy + `","code":"success","catalogue_version":38,` +
+				`"worker_version":"worker-34","refusal":"` + string(w) + `"}` + "\n"
+			res, err := decodeResult([]byte(line), testCID, opPublishRemove, classContainersDeploy)
+			if err != nil {
+				t.Fatalf("the refusal %q of the worker does not decode: %v", w, err)
+			}
+			if res.Refusal != string(w) {
+				t.Errorf("decoded refusal: %q, want %q", res.Refusal, w)
+			}
+		})
+	}
+	// An unknown word is still refused: the set stays closed.
+	bogus := `{"v":1,"correlation_id":"` + testCID + `","op":"` + opPublishRemove +
+		`","class":"` + classContainersDeploy + `","code":"success","catalogue_version":38,` +
+		`"worker_version":"worker-34","refusal":"publish_bogus"}` + "\n"
+	if _, err := decodeResult([]byte(bogus), testCID, opPublishRemove, classContainersDeploy); err == nil {
+		t.Errorf("an unknown refusal word was accepted")
+	}
+}

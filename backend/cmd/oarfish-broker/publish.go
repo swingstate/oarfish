@@ -70,12 +70,21 @@ const (
 )
 
 // publishRefusals is the closed set of refusals the worker of publishing
-// answers; decodeResult refuses any other word.
+// answers; decodeResult refuses any other word. Besides the words of V7 it
+// holds the raw words the worker can answer from a publish operation: the
+// engine words of the container list (engine_not_installed, engine_cli_failed,
+// engine_output_invalid), the folder and memory words, and the words of the
+// image pull of publish.setup and publish.update (second review of PUB1,
+// D-C188 item 4: the set was incomplete, and the broker answered
+// result_invalid instead of the refusal).
 var publishRefusals = []code{
 	codePublishNotSetup, codePublishAlreadySetup, codePublishNameTaken, codePublishNotPublished,
 	codePublishAppUnknown, codePublishAppNotUp, codePublishMemoryLow, codePublishEngineMissing, codePublishFailed,
 	codePublishOff,
-	codeEngineMissing, codeEngineFailed, codeImageDownload, codeNoMemoryLimit, codeBusy, codeAppFolder,
+	codeEngineMissing, codeEngineFailed, codeEngineOutput, codeImageDownload, codeNoMemoryLimit, codeBusy,
+	codeAppFolder,
+	codeImageRateLimited, codeImageAuth, codeImageLogin, codeImageMissing, codeImageArch, codeRegistryAway,
+	codeRegistryTLS, codeNotEnoughSpace,
 }
 
 // The refusals the worker answers, named here so that both sides share the
