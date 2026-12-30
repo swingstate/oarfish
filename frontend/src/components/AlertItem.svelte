@@ -19,6 +19,8 @@
   // On a phone an alert with a short title is one row; a tap shows cause, impact and next step.
   let open = $state(false);
   const titleKey = $derived('alertTitle.' + alert.id.split(':')[0]);
+  // An unreadable array says only that, and where the details are: the page Speicher has the rest.
+  const brief = $derived(alert.id.split(':')[0] === 'raid_failed');
 </script>
 
 <li class="alert" data-level={alert.level} data-alert-id={alert.id} data-tone={levelTone[alert.level]}>
@@ -36,11 +38,13 @@
         <dt>{t.alertCause}</dt>
         <dd class="cause">{text(alert.cause)}</dd>
       </div>
-      <div class="col">
-        <dt>{t.alertImpact}</dt>
-        <dd>{text(alert.impact)}</dd>
-      </div>
-      <div class="col">
+      {#if !brief}
+        <div class="col">
+          <dt>{t.alertImpact}</dt>
+          <dd>{text(alert.impact)}</dd>
+        </div>
+      {/if}
+      <div class="col" class:plain={brief}>
         <dt>{t.alertNext}</dt>
         <dd>{text(alert.next_step)}</dd>
       </div>
@@ -84,7 +88,7 @@
   .main {
     flex: 1 1 12rem;
     min-width: 0;
-    font-size: var(--text-md);
+    font-size: var(--text-sm);
     line-height: var(--leading-snug);
   }
 
@@ -113,7 +117,7 @@
   }
 
   h4 {
-    font-size: var(--text-md);
+    font-size: var(--text-sm);
   }
 
   dt,
@@ -137,7 +141,8 @@
   }
 
   /* Cause and impact read as sentences; their terms stay for screen readers. */
-  .col:not(:last-child) dt {
+  .col:not(:last-child) dt,
+  .col.plain dt {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -192,11 +197,6 @@
   @media (min-width: 60rem) and (max-height: 56rem) {
     .alert {
       padding-block: var(--space-1);
-    }
-
-    .main,
-    h4 {
-      font-size: var(--text-sm);
     }
   }
 </style>

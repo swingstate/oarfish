@@ -2559,7 +2559,7 @@ export const deApi = {
   'alert.raid_degraded.next': 'Ersetzen Sie das Laufwerk auf der Seite Speicher.',
   'alert.raid_failed.cause': 'Array {name} ist nicht lesbar.',
   'alert.raid_failed.impact': 'Dienste und Apps erreichen die Daten darauf nicht.',
-  'alert.raid_failed.next': 'Öffnen Sie die Seite Speicher. Dort steht, was zu tun ist.',
+  'alert.raid_failed.next': 'Details auf der Seite Speicher.',
   'alert.drive_health.cause': 'Laufwerk {drive} meldet ein Problem (gelesen {read_at}).',
   'alert.drive_health.impact': 'Das Laufwerk kann ausfallen.',
   'alert.drive_health.next': 'Sichern Sie die Daten und tauschen Sie das Laufwerk.',
