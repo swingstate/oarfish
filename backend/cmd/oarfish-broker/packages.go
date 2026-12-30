@@ -468,6 +468,14 @@ func (b *broker) packageOp(c Caller, req request) answer {
 	if code := b.checkForPlugin(req, capabilityOf(req), held, proof); code != "" {
 		return refuse(code)
 	}
+	// Removing the engine switches publishing off first (ADR 0030 V11,
+	// review PUB1 blocker 6): the two hidden containers must not outlive
+	// their engine, and the removal is blocked when that fails.
+	if req.Op == opEngineRemove {
+		if a := b.publishOffIfSetUp(); a.Code != codeSuccess {
+			return refuse(a.Code)
+		}
+	}
 	if !b.takeClass(class.name) {
 		return refuse(codeOSBusy)
 	}

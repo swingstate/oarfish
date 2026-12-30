@@ -250,6 +250,37 @@ func (a *admin) removeGrants() error {
 	return first
 }
 
+// writePublishPW writes the password of a publish.setup to the memory-backed
+// grants directory (ADR 0030 V6, like a share password of ADR 0020 N-6): root
+// only, a tmpfs, so a reboot leaves nothing on disk. The worker reads the file
+// by the fixed rule of the correlation id and removes it; the broker removes
+// it after the worker's end, in every case.
+func (a *admin) writePublishPW(cid, password string) error {
+	return writeAtomic(a.grantsDir, publishPWPrefix+cid+publishPWSuffix, []byte(password), true)
+}
+
+// removePublishPW removes the password file of a setup; idempotent, so the
+// worker and the broker can both call it.
+func (a *admin) removePublishPW(cid string) {
+	os.Remove(filepath.Join(a.grantsDir, publishPWPrefix+cid+publishPWSuffix))
+}
+
+// sweepPublishPW removes stale password files of earlier setups (a broker
+// that died between writing the file and the worker's end). A reboot needs no
+// sweep: the grants directory is a tmpfs.
+func (a *admin) sweepPublishPW() {
+	ents, err := os.ReadDir(a.grantsDir)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		n := e.Name()
+		if strings.HasPrefix(n, publishPWPrefix) && strings.HasSuffix(n, publishPWSuffix) {
+			os.Remove(filepath.Join(a.grantsDir, n))
+		}
+	}
+}
+
 // writeAtomic writes data to dir/name through a file of the same directory and
 // a rename, so a reader sees the old file or the whole new one.
 func writeAtomic(dir, name string, data []byte, sync bool) error {

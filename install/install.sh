@@ -1306,6 +1306,22 @@ do_uninstall() {
     say "    removed $UNIT_PATH"
   fi
   if [ "$RELOAD" = 1 ]; then systemctl_cmd daemon-reload; fi
+  # Publishing (ADR 0030 V11, review PUB1 blocker 6): the two hidden
+  # containers of the engine user must not outlive Oarfish — with
+  # restart=always and lingering a reboot would bring them back. The engine
+  # user is the fixed rule of the worker (backend/cmd/oarfish-worker/
+  # engine.go: engineUser); when it exists and podman is still installed,
+  # remove the two containers as that user, before the binaries go. The
+  # record and the folders stay: uninstall keeps the data.
+  if id -u oarfish-containers >/dev/null 2>&1 && command -v podman >/dev/null 2>&1; then
+    uid=$(id -u oarfish-containers)
+    if runuser -u oarfish-containers -- env XDG_RUNTIME_DIR="/run/user/$uid" \
+        podman rm --force --ignore oarfish-publish-proxy oarfish-publish-login >/dev/null 2>&1; then
+      say "    removed the two publishing containers of oarfish-containers"
+    else
+      warn "could not remove the publishing containers of oarfish-containers (remove them by hand: podman rm --force oarfish-publish-proxy oarfish-publish-login as that user)"
+    fi
+  fi
   for d in "$OPT_DIR" "$CACHE_DIR"; do
     if [ -e "$d" ] || [ -L "$d" ]; then safe_rm_rf "$d"; say "    removed $d"; fi
   done

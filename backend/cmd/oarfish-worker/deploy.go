@@ -384,6 +384,10 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 		return refusalNoSpace
 	case on.portInUse:
 		return refusalPortInUse
+	case h.publishPortHeld(c.Port):
+		// A port of a published app is not handed to another one (ADR 0030
+		// V11).
+		return refusalPortInUse
 	case !on.memoryLimit:
 		return refusalNoMemoryLimit
 	}
@@ -506,6 +510,11 @@ func (h packageHost) removeContainer(ctx context.Context, id string) string {
 		return refusalNone
 	}
 	if i < 0 || rows[i].Template == "" || !strings.HasPrefix(rows[i].Name, "oarfish-") {
+		return refusalContainerGone
+	}
+	// The two hidden containers of publishing are not removed there (ADR
+	// 0030 V1); "off" removes them.
+	if isPublishRow(rows[i]) {
 		return refusalContainerGone
 	}
 	if _, code, err := h.run(ctx, podmanTool, []string{"rm", "--force", "--volumes", id}); err != nil || code != 0 {

@@ -60,7 +60,7 @@ func TestProbeWritesTheResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The same line is the golden text of the broker's test (decodeResult).
-	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":37,"worker_version":"worker-34"}` + "\n"
+	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":38,"worker_version":"worker-34"}` + "\n"
 	if string(got) != want {
 		t.Fatalf("result %q, want %q", got, want)
 	}
@@ -216,6 +216,8 @@ var extraImports = map[string]bool{
 	"github.com/swingstate/oarfish/backend/internal/sticks": true,
 	"golang.org/x/crypto/argon2":                            true,
 	"golang.org/x/crypto/blake2b":                           true,
+	"golang.org/x/crypto/bcrypt":                            true, // PUB1 (ADR 0030 V6): the hash of the extra login, stored only as bcrypt
+	"golang.org/x/crypto/blowfish":                          true, // the cipher bcrypt needs
 	"golang.org/x/sys/cpu":                                  true,
 	// The class journal (ADR 0027): the form of a unit name.
 	"github.com/swingstate/oarfish/backend/internal/unitname": true,

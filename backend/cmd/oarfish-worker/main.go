@@ -41,7 +41,7 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 37
+	catalogueVersion = 38
 	workerVersion    = "worker-34"
 
 	stateDir   = "/var/lib/oarfish-broker"
@@ -78,7 +78,7 @@ const (
 
 // members are the names a request file may carry.
 var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "image", "deploy",
-	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account", "group", "journal", "lines", "ssh", "network"}
+	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account", "group", "journal", "lines", "ssh", "network", "publish"}
 
 var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy, classContainersSizes, classContainersOwn,
 	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys, classBackup, classJournal, classAppsList, classOS, classSSH, classSSHInstall, classNetwork, classNetworkRevert, classNetworkRadio}
@@ -118,7 +118,12 @@ var operations = map[string]string{opBackupCreate: classBackup, opJournalRead: c
 	opContainersInspect: classContainers, opContainersLogs: classContainers, opContainersRecover: classContainersDeploy,
 	opContainersDeploy: classContainersDeploy, opContainersRemove: classContainers,
 	opContainersUpdate: classContainersDeploy, opContainersUpdateBack: classContainersDeploy, opContainersUpdateForget: classContainersDeploy, opContainersRemoveData: classContainersDeploy, opOwnCreate: classContainersDeploy,
-	opOwnPlan: classContainersOwn, opOwnFolders: classContainersOwn, opRegistrySet: classContainersOwn}
+	opOwnPlan: classContainersOwn, opOwnFolders: classContainersOwn, opRegistrySet: classContainersOwn,
+	// Publishing (ADR 0030 V7; PUB1): the class of the containers with time
+	// for a download.
+	opPublishStatus: classContainersDeploy, opPublishSetup: classContainersDeploy, opPublishAdd: classContainersDeploy,
+	opPublishChange: classContainersDeploy, opPublishRemove: classContainersDeploy, opPublishOff: classContainersDeploy,
+	opPublishOn: classContainersDeploy, opPublishUnlock: classContainersDeploy, opPublishUpdate: classContainersDeploy}
 
 func main() {
 	os.Exit(run(os.Args[1:], stateDir, hostProbeMarker, productionVendor, productionPackages, time.Now, os.Stderr))
@@ -292,6 +297,16 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		opStorageArrayFormat, opStorageArrayCheck, opStorageArrayCheckStop:
 		refusal, made := storageFrom().change(req.Op, *req.Storage)
 		res.Refusal, res.Made = &refusal, made
+	case opPublishStatus, opPublishSetup, opPublishAdd, opPublishChange, opPublishRemove, opPublishOff, opPublishOn, opPublishUnlock, opPublishUpdate:
+		// Publishing (ADR 0030; PUB1). The class containers-deploy carries
+		// them; the deadline follows the download of the two images.
+		ctx, cancel := context.WithTimeout(context.Background(), publishDeadline)
+		defer cancel()
+		h := pkg
+		if req.Op == opPublishSetup || req.Op == opPublishUpdate {
+			h.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
+		}
+		h.runPublish(ctx, req, &res)
 	case opFilesMkdir, opFilesRename, opFilesMove, opFilesCopy, opFilesDelete, opFilesCount, opFilesTrashList, opFilesRestore, opFilesTrashEmpty, opFilesUpload,
 		opFilesSave, opFilesSymlink, opFilesChmod, opFilesPack, opFilesUnpack:
 		debug.SetMemoryLimit(filesMemLimit)
@@ -428,6 +443,10 @@ type request struct {
 	SSH *sshRequest `json:"ssh,omitempty"`
 	// Network: the operations of the network settings (ADR 0028).
 	Network *networkRequest `json:"network,omitempty"`
+	// Publish: the operations of publishing (ADR 0030 V7; PUB1). The
+	// password of a setup is never a member; the worker reads the file of
+	// the fixed rule.
+	Publish *publishRequest `json:"publish,omitempty"`
 }
 
 // result is the file of the worker. The members are fixed per operation:
@@ -464,6 +483,8 @@ type result struct {
 	SSH *sshState `json:"ssh,omitempty"`
 	// Network: network.state, when nothing was refused.
 	Network *networkState `json:"network,omitempty"`
+	// Publish: publish.status and publish.setup, when nothing was refused.
+	Publish *publishState `json:"publish,omitempty"`
 }
 
 var errNoRequest = errors.New("no request")

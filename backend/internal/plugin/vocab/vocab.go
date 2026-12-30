@@ -133,6 +133,10 @@ var productCapabilities = []Capability{
 	{ID: "files.read", Read: true, Privileged: true},
 	{ID: "files.write", Privileged: true},
 	{ID: "files.shares", Privileged: true},
+	// ADR 0030 V7 (PUB1): the operations of publishing. The plugin that holds
+	// it (id "publish") comes with PUB2; until its table entry and manifest
+	// exist, the broker refuses every publish operation.
+	{ID: "publish.manage", Privileged: true},
 }
 
 // productPackages is the package table: the one package of G9.2 (ADR 0016

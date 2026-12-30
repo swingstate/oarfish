@@ -127,8 +127,20 @@ var opKeys = map[string][]string{
 	opContainersRemoveData:   {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	// Own containers (ADR 0023 D, E). What a person wrote, and a token, go to
 	// the worker on the socket of the service and are no member here.
-	opOwnFolders:     {"v", "op", "correlation_id", "grant", "plugin", "engine"},
-	opOwnPlan:        {"v", "op", "correlation_id", "grant", "plugin", "engine"},
+	opOwnFolders: {"v", "op", "correlation_id", "grant", "plugin", "engine"},
+	opOwnPlan:    {"v", "op", "correlation_id", "grant", "plugin", "engine"},
+	// Publishing (ADR 0030 V7; PUB1). The member plugin names the plugin
+	// that holds publish.manage; no request carries a port, an address, a
+	// path, an image or a line of configuration.
+	opPublishStatus:  {"v", "op", "correlation_id", "plugin"},
+	opPublishSetup:   {"v", "op", "correlation_id", "grant", "plugin", "base", "user", "password", "second"},
+	opPublishAdd:     {"v", "op", "correlation_id", "grant", "plugin", "app", "sub", "login"},
+	opPublishChange:  {"v", "op", "correlation_id", "grant", "plugin", "app", "login"},
+	opPublishRemove:  {"v", "op", "correlation_id", "grant", "plugin", "app"},
+	opPublishOff:     {"v", "op", "correlation_id", "grant", "plugin"},
+	opPublishOn:      {"v", "op", "correlation_id", "grant", "plugin"},
+	opPublishUnlock:  {"v", "op", "correlation_id", "grant", "plugin"},
+	opPublishUpdate:  {"v", "op", "correlation_id", "grant", "plugin"},
 	opOwnCreate:      {"v", "op", "correlation_id", "grant", "plugin", "engine", "plan"},
 	opRegistryList:   {"v", "op", "correlation_id", "plugin", "engine"},
 	opRegistrySet:    {"v", "op", "correlation_id", "grant", "plugin", "engine"},
@@ -390,6 +402,16 @@ type request struct {
 	Key         string
 	Fingerprint string
 	Revision    string
+	// The operations of publishing (ADR 0030 V7; PUB1). Base is the base
+	// name, App the app id, Sub the sub-name, Login "app" or "extra",
+	// Second the second factor of the extra login. User and Password are
+	// above (shares); the password of publish.setup is never logged or
+	// recorded and never a member of the request to the worker.
+	Base   string
+	App    string
+	Sub    string
+	Login  string
+	Second bool
 }
 
 // readRequest reads one newline-terminated request of at most maxRequestBytes
@@ -640,7 +662,8 @@ func decodeRequest(line []byte) (request, error) {
 	for _, f := range []struct {
 		key string
 		dst *string
-	}{{"kind", &r.Kind}, {"host", &r.Host}, {"share", &r.Share}, {"user", &r.User}} {
+	}{{"kind", &r.Kind}, {"host", &r.Host}, {"share", &r.Share}, {"user", &r.User},
+		{"base", &r.Base}, {"app", &r.App}, {"sub", &r.Sub}, {"login", &r.Login}} {
 		if raw, has := m[f.key]; has {
 			var s *string
 			if json.Unmarshal(raw, &s) != nil || s == nil || len(*s) > 1024 {
@@ -648,6 +671,13 @@ func decodeRequest(line []byte) (request, error) {
 			}
 			*f.dst = *s
 		}
+	}
+	if raw, has := m["second"]; has {
+		var b *bool
+		if json.Unmarshal(raw, &b) != nil || b == nil {
+			return request{}, errMalformed
+		}
+		r.Second = *b
 	}
 	if raw, has := m["servers"]; has {
 		var list []string
@@ -702,7 +732,7 @@ func decodeRequest(line []byte) (request, error) {
 	}{{"password", &r.Password}, {"new_password", &r.NewPassword}} {
 		if raw, has := m[f.key]; has {
 			var s *string
-			if json.Unmarshal(raw, &s) != nil || s == nil || len(*s) < 1 && !((*op == opSharesAdd || *op == opAccountKeyAdd || *op == opSSHPasswordSet) && f.key == "password") || len(*s) > maxPassword {
+			if json.Unmarshal(raw, &s) != nil || s == nil || len(*s) < 1 && !((*op == opSharesAdd || *op == opAccountKeyAdd || *op == opSSHPasswordSet || *op == opPublishSetup) && f.key == "password") || len(*s) > maxPassword {
 				return request{}, errMalformed
 			}
 			*f.dst = *s
@@ -749,7 +779,8 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 			"names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent", "size", "target", "mode", "recursive", "base_size", "base_mtime",
 			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "image", "deploy",
 			"kind", "host", "share", "user", "key", "fingerprint", "revision", "minutes", "group",
-			"since", "priority", "before", "lines", "ssh_password", "interface", "servers", "address", "router", "network_state", "wifi_name", "wifi_password", "wifi_id":
+			"since", "priority", "before", "lines", "ssh_password", "interface", "servers", "address", "router", "network_state", "wifi_name", "wifi_password", "wifi_id",
+			"base", "app", "sub", "login", "second":
 		default:
 			return nil, errMalformed
 		}
@@ -1039,6 +1070,8 @@ type answer struct {
 	SSH *sshAnswer `json:"ssh,omitempty"`
 	// Set by a successful network.state only.
 	Network *networkAnswer `json:"network,omitempty"`
+	// Set by a successful publish.status and publish.setup only (ADR 0030 V7).
+	Publish *publishState `json:"publish,omitempty"`
 	// ran is not part of the answer: systemctl was asked to do a job, so the
 	// record keeps a line of its own whatever the code.
 	ran bool

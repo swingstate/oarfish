@@ -34,6 +34,10 @@ const (
 	opPluginStop       = "plugin.stop"
 	opPluginStopAll    = "plugin.stop_all"
 
+	// pluginIDContainers is the id of the containers plugin of the table
+	// (G10.1, ADR 0019); publishing hooks its deactivation and removal.
+	pluginIDContainers = "containers"
+
 	// noPluginsPath is the emergency switch (ADR 0015 P6, open question 06).
 	// While it exists every plugin operation except plugin.stop_all is
 	// plugins_disabled. The installer never makes it.
@@ -116,7 +120,7 @@ var pluginTable = []pluginDef{
 	{
 		// The containers plugin (G10.1, ADR 0019). The ceiling holds what this
 		// build can do: the installation and removal of Podman.
-		ID:         "containers",
+		ID:         pluginIDContainers,
 		Ceiling:    []string{"host.read:containers", capPackageInstallPodman, capPackageRemovePodman, capContainerRead, capContainerControl, capContainerDeploy, capContainerCreate, capRegistries},
 		Sandbox:    sandboxNone,
 		Arch:       []string{"arm64"},
@@ -271,6 +275,10 @@ func capabilityOf(r request) string {
 		return "package.remove:" + r.Engine
 	case opOperationStatus:
 		return "system.read"
+	case opPublishStatus, opPublishSetup, opPublishAdd, opPublishChange, opPublishRemove, opPublishOff, opPublishOn, opPublishUnlock, opPublishUpdate:
+		// ADR 0030 V7: the capability of publishing. The plugin that holds
+		// it comes with PUB2; until then checkForPlugin refuses.
+		return capPublishManage
 	}
 	return "plugin.manage" // install, grant, revoke, activate, deactivate, remove, purge
 }
@@ -686,6 +694,14 @@ func (b *broker) pluginOp(c Caller, req request) answer {
 		}
 		if req.Op == opPluginDeactivate {
 			// Deactivating stops the plugin process and no system service (P6).
+			// Deactivating the containers plugin switches publishing off first
+			// (ADR 0030 V11, review PUB1 blocker 6): its two containers must
+			// not outlive the plugin that manages their engine.
+			if p.ID == pluginIDContainers {
+				if a := b.publishOffIfSetUp(); a.Code != codeSuccess {
+					return a
+				}
+			}
 			if a := b.stopPlugin(p.ID); a.Code != codeSuccess && a.Code != codeAlreadyInState {
 				return a
 			}
@@ -694,6 +710,14 @@ func (b *broker) pluginOp(c Caller, req request) answer {
 			return answer{Code: codeAlreadyInState}
 		}
 	case opPluginRemove, opPluginPurge:
+		// Removing the containers plugin switches publishing off first
+		// (ADR 0030 V11, review PUB1 blocker 6), and blocks the removal when
+		// that fails: the two containers must not outlive their engine.
+		if p.ID == pluginIDContainers {
+			if a := b.publishOffIfSetUp(); a.Code != codeSuccess {
+				return a
+			}
+		}
 		if a := b.stopPlugin(p.ID); a.Code != codeSuccess && a.Code != codeAlreadyInState {
 			return a
 		}
@@ -808,7 +832,9 @@ func (b *broker) stopPlugin(id string) answer {
 }
 
 // pluginStopAll stops every plugin of the table. It needs no registry and works
-// under the emergency switch (P6): the core sends it at its start.
+// under the emergency switch (P6): the core sends it at its start. Publishing
+// stops with it (ADR 0030 V7, V11): unlike the containers of ADR 0019 C8,
+// this one is open to the internet, so its containers are removed.
 func (b *broker) pluginStopAll() answer {
 	b.pluginMu.Lock()
 	defer b.pluginMu.Unlock()
@@ -820,7 +846,27 @@ func (b *broker) pluginStopAll() answer {
 		}
 		worst.ran = worst.ran || a.ran
 	}
+	if a := b.publishOffIfSetUp(); a.Code != codeSuccess {
+		worst = a
+		worst.ran = true
+	}
 	return worst
+}
+
+// publishOffIfSetUp removes the two hidden containers when publishing is set
+// up (ADR 0030 V11: the emergency switch removes them, so that no reboot
+// brings them back). It runs the worker of the class containers-deploy with
+// publish.off; without a record there is nothing to remove.
+func (b *broker) publishOffIfSetUp() answer {
+	if _, err := os.Stat(filepath.Join(b.o.stateDir, appsFolderName, "publish.json")); err != nil {
+		return answer{Code: codeSuccess} // not set up, or not readable: nothing to remove
+	}
+	req := request{Op: opPublishOff, CorrelationID: newCID()}
+	_, refusal := b.runPublish(req)
+	if refusal != "" {
+		return answer{Code: refusal, ran: true}
+	}
+	return answer{Code: codeSuccess, ran: true}
 }
 
 // purgeState empties the plugin's state directory (ADR 0015 P6, open question

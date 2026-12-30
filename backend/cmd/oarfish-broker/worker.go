@@ -50,6 +50,9 @@ const (
 
 	workerStartDeadline = 20 * time.Second // deadline of one systemd-run call
 	probeWait           = 10 * time.Second // how long worker.probe waits for its result
+	// publishWait is how long publish.setup and publish.update wait: they
+	// download the two pinned images (PUB0 measured 27 s on the Zero 2 W).
+	publishWait = 300 * time.Second
 	// controlWait is below the core's deadline of one request (25 s).
 	controlWait = 22 * time.Second
 	pollEvery   = 100 * time.Millisecond
@@ -777,6 +780,8 @@ type workerResult struct {
 	Log     *containerview.Log     `json:"-"`
 	// The operations on the user of the hardware.
 	Account *accountFacts `json:"-"`
+	// publish.status and publish.setup only (ADR 0030 V7).
+	Publish *publishState `json:"-"`
 }
 
 const (
@@ -847,6 +852,10 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys = append(slices.Clone(refusalKeys), "ssh")
 	case opStorageMount, opStorageFormat, opStorageArrayCreate, opStorageArrayFormat:
 		keys = append(slices.Clone(refusalKeys), "made")
+	case opPublishStatus, opPublishSetup:
+		keys, limit = append(slices.Clone(refusalKeys), "publish"), maxPublishOut
+	case opPublishAdd, opPublishChange, opPublishRemove, opPublishOff, opPublishOn, opPublishUnlock, opPublishUpdate:
+		keys = refusalKeys
 	}
 	if len(data) > limit {
 		return workerResult{}, errResult
@@ -867,6 +876,9 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	}
 	if op == opNetworkState {
 		extra = "network"
+	}
+	if op == opPublishStatus || op == opPublishSetup {
+		extra = "publish"
 	}
 	if extra != "" && string(bytes.TrimSpace(m["refusal"])) != `"`+refusalNone+`"` {
 		want--
@@ -1107,6 +1119,20 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 			r.Sizes = &l
 		}
 	}
+	if isPublishOp(op) {
+		var s *string
+		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(publishRefusals, code(*s)) {
+			return workerResult{}, errResult
+		}
+		r.Refusal = *s
+		if raw, has := m["publish"]; has {
+			var st publishState
+			if json.Unmarshal(raw, &st) != nil || !st.valid() {
+				return workerResult{}, errResult
+			}
+			r.Publish = &st
+		}
+	}
 	if isFilesOp(op) {
 		var s *string
 		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(filesRefusals[op], code(*s)) {
@@ -1219,6 +1245,22 @@ type workerRequest struct {
 	Group string `json:"group,omitempty"`
 	// Journal: journal.read (ADR 0027).
 	Journal *journalWork `json:"journal,omitempty"`
+	// Publish: the operations of publishing (ADR 0030 V7; PUB1). The
+	// password of a setup is never a member here: the worker reads it from
+	// the memory-backed file of the fixed rule (publishPWPath).
+	Publish *publishWork `json:"publish,omitempty"`
+}
+
+// publishWork is what the broker tells the worker of the class
+// containers-deploy about publishing. No port, address, path, image or
+// configuration line travels in it (ADR 0030 V7).
+type publishWork struct {
+	Base   string `json:"base,omitempty"`
+	User   string `json:"user,omitempty"`
+	App    string `json:"app,omitempty"`
+	Sub    string `json:"sub,omitempty"`
+	Login  string `json:"login,omitempty"`
+	Second bool   `json:"second,omitempty"`
 }
 
 func (b *broker) requestsDir() string { return filepath.Join(b.o.stateDir, requestsDirName) }
@@ -1558,6 +1600,11 @@ func (b *broker) awaitResult(req request, class workerClass, unit string) answer
 func (b *broker) awaitWorker(req request, class workerClass, unit string) (res workerResult, refusal code) {
 	wait := b.o.probeWait
 	if isControlOp(req.Op) || isHostnameOp(req.Op) || isStorageOp(req.Op) || isContainersOp(req.Op) || isShareOp(req.Op) || isAccountOp(req.Op) || isSSHOp(req.Op) || isNetworkSettingsOp(req.Op) || req.Op == opAppsListAccept {
+		wait = b.o.controlWait
+	}
+	if req.Op == opPublishSetup || req.Op == opPublishUpdate {
+		wait = publishWait
+	} else if isPublishOp(req.Op) {
 		wait = b.o.controlWait
 	}
 	deadline := time.Now().Add(wait)

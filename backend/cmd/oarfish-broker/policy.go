@@ -40,7 +40,7 @@ func (p corePolicy) Allow(c Caller, op Operation, _ string) (bool, code) {
 	if c.UID != p.coreUID {
 		return false, codeInternal
 	}
-	if c.Plugin != "" && !optionalPlugin[string(op)] && !isPluginOp(string(op)) && !isTailscaleOp(string(op)) && !isPackageOp(string(op)) && !isContainersOp(string(op)) {
+	if c.Plugin != "" && !optionalPlugin[string(op)] && !isPluginOp(string(op)) && !isTailscaleOp(string(op)) && !isPackageOp(string(op)) && !isContainersOp(string(op)) && !isPublishOp(string(op)) {
 		return false, codeInternal
 	}
 	switch op {
@@ -64,7 +64,8 @@ func (p corePolicy) Allow(c Caller, op Operation, _ string) (bool, code) {
 		opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch,
 		opAppsListAccept, opContainersInspect, opContainersLogs, opContainersRecover, opContainersList, opContainersSizes, opContainersImages, opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget, opContainersRemoveData,
 		opOwnFolders, opOwnPlan, opOwnCreate, opRegistryList, opRegistrySet, opRegistryRemove,
-		opOSState, opOSRefresh, opOSApply, opOSRepair:
+		opOSState, opOSRefresh, opOSApply, opOSRepair,
+		opPublishStatus, opPublishSetup, opPublishAdd, opPublishChange, opPublishRemove, opPublishOff, opPublishOn, opPublishUnlock, opPublishUpdate:
 		return true, ""
 	}
 	return false, codeInternal
