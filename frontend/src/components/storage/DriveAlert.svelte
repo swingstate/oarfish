@@ -46,7 +46,7 @@
     <button type="button" onclick={() => void show('open')}>{t.skShow}</button>
   </div>
 {:else}
-<section class="alert" class:brief bind:this={box} data-tone={problem.tone} aria-labelledby="problem-{problem.id}" data-testid="problem-{problem.id}">
+<section class="alert" bind:this={box} data-tone={problem.tone} aria-labelledby="problem-{problem.id}" data-testid="problem-{problem.id}">
   <div class="top">
     <Icon name={problem.tone === 'critical' ? 'critical' : 'warning'} />
     <div class="what">
@@ -105,6 +105,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     min-width: 0;
+    font-size: var(--text-sm);
     background: var(--color-surface);
     border: 1px solid var(--tone-border);
     border-radius: var(--radius-lg);
@@ -160,7 +161,7 @@
     overflow-wrap: anywhere;
   }
   h2 {
-    font-size: var(--text-lg);
+    font-size: var(--text-md);
     font-weight: var(--weight-bold);
   }
   .todo {
@@ -172,7 +173,7 @@
     padding: var(--space-3) 1.125rem;
   }
   h3 {
-    font-size: var(--text-md);
+    font-size: var(--text-sm);
     font-weight: var(--weight-bold);
   }
   ol {
@@ -220,13 +221,6 @@
 
     .top:only-child {
       grid-column: 1 / -1;
-    }
-
-    .alert.brief {
-      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-      justify-self: start;
-      width: 100%;
-      max-width: 60rem;
     }
   }
 </style>
