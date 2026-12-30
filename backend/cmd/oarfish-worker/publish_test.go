@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -31,7 +32,7 @@ func newPublishHost(t *testing.T, meminfo string, list string) (*packageHost, *[
 		t.Fatal(err)
 	}
 	calls := &[]string{}
-	h := &packageHost{root: root, stateDir: root, answersHTTP: func(context.Context, int, string) bool { return true }}
+	h := &packageHost{root: root, stateDir: root, pause: time.Millisecond, answersHTTP: func(context.Context, int, string) bool { return true }}
 	h.run = func(_ context.Context, path string, args []string) ([]byte, int, error) {
 		*calls = append(*calls, path+" "+strings.Join(args, " "))
 		if args[0] == "ps" {
@@ -1074,5 +1075,73 @@ func TestRunPublishUnreadableRecord(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(h.stateDir, publishRecordName)); err != nil || string(b) != "{corrupt" {
 		t.Errorf("the unreadable record changed: %q %v", b, err)
+	}
+}
+
+// TestPublishAnswersRetries drives the bounded wait for a fresh container
+// (review PUB1, board finding D-C187): a program that needs two pauses
+// before it listens must not fail the operation, one that never answers
+// refuses after the bounded tries, and no check refuses as before.
+func TestPublishAnswersRetries(t *testing.T) {
+	ctx := context.Background()
+	h, _ := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	tries := 0
+	h.answersHTTP = func(context.Context, int, string) bool {
+		tries++
+		return tries >= 3 // the container listens only on the third ask
+	}
+	if !h.publishAnswers(ctx, publishLoginPort) {
+		t.Fatal("the answer check gave up although the program came up")
+	}
+	if tries != 3 {
+		t.Errorf("answer check made %d tries, want 3", tries)
+	}
+	// A program that never answers refuses after the bounded tries.
+	h2, _ := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	tries2 := 0
+	h2.answersHTTP = func(context.Context, int, string) bool { tries2++; return false }
+	if h2.publishAnswers(ctx, publishLoginPort) {
+		t.Error("the answer check succeeded although nothing answers")
+	}
+	if tries2 != publishAnswerTries {
+		t.Errorf("answer check made %d tries, want %d", tries2, publishAnswerTries)
+	}
+	// No check at all refuses, as before.
+	h3, _ := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	h3.answersHTTP = nil
+	if h3.publishAnswers(ctx, publishLoginPort) {
+		t.Error("the answer check succeeded without a check")
+	}
+}
+
+// TestPublishSetupWaitsForTheLogin proves the operation itself waits: the
+// login answers only on the third ask, and the setup still succeeds.
+func TestPublishSetupWaitsForTheLogin(t *testing.T) {
+	ctx := context.Background()
+	h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	tries := 0
+	h.answersHTTP = func(context.Context, int, string) bool {
+		tries++
+		return tries >= 3
+	}
+	req := request{Op: opPublishSetup, CorrelationID: strings.Repeat("b", 64),
+		Publish: &publishRequest{Base: "home.example.org", User: "alice", Second: true}}
+	pwPath := h.root + publishPWPath(req.CorrelationID)
+	if err := os.MkdirAll(filepath.Dir(pwPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pwPath, []byte("a-throwaway-password-2"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	refusal, st := h.publishSetup(ctx, req, nil, on)
+	if refusal != refusalNone {
+		t.Fatalf("setup although the login came up late: %q (calls %v)", refusal, *calls)
+	}
+	if st == nil || !st.Setup {
+		t.Errorf("answer: %+v", st)
+	}
+	if tries < 3 {
+		t.Errorf("setup did not wait for the login: %d tries", tries)
 	}
 }

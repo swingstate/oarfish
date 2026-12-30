@@ -99,6 +99,12 @@ const (
 	// publishDeadline bounds one publish operation; the unit of the class
 	// allows 900 s (RuntimeMaxSec of containers-deploy).
 	publishDeadline = 600 * time.Second
+	// publishAnswerTries bounds the wait for a fresh container to answer
+	// (review PUB1, board finding D-C187: the login needed up to six
+	// seconds on the slow card, and a single ask failed the operation
+	// spuriously). With the pause of the host (2 s in production) the wait
+	// is bounded by about half a minute.
+	publishAnswerTries = 15
 )
 
 // The refusals of the worker; the broker names the same words.
@@ -486,11 +492,38 @@ func (h packageHost) applyCaddyfile(ctx context.Context, folder string, data []b
 		back()
 		return refusalPublishFailed
 	}
-	if h.answersHTTP == nil || !h.answersHTTP(ctx, publishHTTPPort, "/") {
+	if !h.publishAnswers(ctx, publishHTTPPort) {
 		back()
 		return refusalPublishFailed
 	}
 	return refusalNone
+}
+
+// publishAnswers waits until the program on the port answers, with a bounded
+// number of tries (review PUB1, board finding D-C187): a fresh container
+// needs seconds before it listens, and a single ask would fail the operation
+// spuriously. Without a check it refuses, as before.
+func (h packageHost) publishAnswers(ctx context.Context, port int) bool {
+	if h.answersHTTP == nil {
+		return false
+	}
+	pause := h.pause
+	if pause == 0 {
+		pause = 2 * time.Second
+	}
+	for i := 0; i < publishAnswerTries; i++ {
+		if h.answersHTTP(ctx, port, "/") {
+			return true
+		}
+		if i+1 < publishAnswerTries {
+			select {
+			case <-ctx.Done():
+				return false
+			case <-time.After(pause):
+			}
+		}
+	}
+	return false
 }
 
 // publishProxyPresent says whether the proxy container exists (running or
@@ -687,7 +720,7 @@ func (h packageHost) publishSetup(ctx context.Context, req request, rec *publish
 	if _, code, err := h.run(ctx, podmanTool, publishLoginArgs(folder)); err != nil || code != 0 {
 		return refusalPublishFailed, nil
 	}
-	if h.answersHTTP == nil || !h.answersHTTP(ctx, publishLoginPort, "/") {
+	if !h.publishAnswers(ctx, publishLoginPort) {
 		h.run(ctx, podmanTool, []string{"rm", "--force", publishLoginName})
 		return refusalPublishFailed, nil
 	}
@@ -912,7 +945,7 @@ func (h packageHost) publishOn(ctx context.Context, rec *publishRecord, on deplo
 	if !start() && !start() {
 		return back()
 	}
-	if h.answersHTTP == nil || !h.answersHTTP(ctx, publishLoginPort, "/") {
+	if !h.publishAnswers(ctx, publishLoginPort) {
 		return back()
 	}
 	ups, refusal := h.publishUps(ctx, rec)
@@ -953,7 +986,7 @@ func (h packageHost) publishUnlock(ctx context.Context, rec *publishRecord, on d
 	if !start() && !start() {
 		return refusalPublishFailed
 	}
-	if h.answersHTTP == nil || !h.answersHTTP(ctx, publishLoginPort, "/") {
+	if !h.publishAnswers(ctx, publishLoginPort) {
 		return refusalPublishFailed
 	}
 	return refusalNone
@@ -1005,7 +1038,7 @@ func (h packageHost) publishUpdate(ctx context.Context, rec *publishRecord, on d
 			_, code, err := h.run(ctx, podmanTool, c.args)
 			ok = err == nil && code == 0
 		}
-		if !ok || h.answersHTTP == nil || !h.answersHTTP(ctx, c.port, "/") {
+		if !ok || !h.publishAnswers(ctx, c.port) {
 			// Go back (V11): the old image is still there.
 			h.run(ctx, podmanTool, []string{"rm", "--force", "--ignore", c.name})
 			back := slices.Clone(c.args)
