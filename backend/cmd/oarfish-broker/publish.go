@@ -30,6 +30,7 @@ const (
 	opPublishChange = "publish.change"
 	opPublishRemove = "publish.remove"
 	opPublishOff    = "publish.off"
+	opPublishOn     = "publish.on"
 	opPublishUnlock = "publish.unlock"
 	opPublishUpdate = "publish.update"
 
@@ -52,6 +53,7 @@ var publishRate = map[string]int{
 	opPublishChange: 12,
 	opPublishRemove: 12,
 	opPublishOff:    4,
+	opPublishOn:     4,
 	opPublishUnlock: 6,
 	opPublishUpdate: 2,
 }
@@ -72,6 +74,7 @@ const (
 var publishRefusals = []code{
 	codePublishNotSetup, codePublishAlreadySetup, codePublishNameTaken, codePublishNotPublished,
 	codePublishAppUnknown, codePublishAppNotUp, codePublishMemoryLow, codePublishEngineMissing, codePublishFailed,
+	codePublishOff,
 	codeEngineMissing, codeEngineFailed, codeImageDownload, codeNoMemoryLimit, codeBusy, codeAppFolder,
 }
 
@@ -87,6 +90,9 @@ const (
 	codePublishMemoryLow     code = "publish_memory_low"
 	codePublishEngineMissing code = "publish_engine_missing"
 	codePublishFailed        code = "publish_failed"
+	// codePublishOff refuses a change while publishing is off (review PUB1,
+	// blocker 1): publish.on switches it on again.
+	codePublishOff code = "publish_off"
 )
 
 // maxPublishOut bounds the answer of publish.status and publish.setup.
@@ -118,6 +124,7 @@ type publishState struct {
 	Base         string            `json:"base,omitempty"`
 	User         string            `json:"user,omitempty"`
 	Second       bool              `json:"second"`
+	Off          bool              `json:"off"`
 	Proxy        publishComponent  `json:"proxy"`
 	Login        publishComponent  `json:"login"`
 	Apps         []publishAppState `json:"apps"`
@@ -126,7 +133,7 @@ type publishState struct {
 
 // valid checks the forms of a publishState the worker answered.
 func (s publishState) valid() bool {
-	if !s.Setup && (s.Base != "" || s.User != "" || s.Second || len(s.Apps) > 0 || s.Provisioning != "") {
+	if !s.Setup && (s.Base != "" || s.User != "" || s.Second || s.Off || len(s.Apps) > 0 || s.Provisioning != "") {
 		return false // nothing is set up, so nothing of a setup may be there
 	}
 	if s.Setup && !publishBaseForm.MatchString(s.Base) {
@@ -241,7 +248,7 @@ func publishPWPath(dir, cid string) string {
 // "" when nothing refuses it. It reads and changes nothing.
 func (b *broker) checkPublishRequest(req request) code {
 	switch req.Op {
-	case opPublishStatus, opPublishOff, opPublishUnlock, opPublishUpdate:
+	case opPublishStatus, opPublishOff, opPublishOn, opPublishUnlock, opPublishUpdate:
 		return ""
 	case opPublishSetup:
 		switch {

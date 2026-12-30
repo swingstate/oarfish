@@ -138,6 +138,7 @@ var opKeys = map[string][]string{
 	opPublishChange:  {"v", "op", "correlation_id", "grant", "plugin", "app", "login"},
 	opPublishRemove:  {"v", "op", "correlation_id", "grant", "plugin", "app"},
 	opPublishOff:     {"v", "op", "correlation_id", "grant", "plugin"},
+	opPublishOn:      {"v", "op", "correlation_id", "grant", "plugin"},
 	opPublishUnlock:  {"v", "op", "correlation_id", "grant", "plugin"},
 	opPublishUpdate:  {"v", "op", "correlation_id", "grant", "plugin"},
 	opOwnCreate:      {"v", "op", "correlation_id", "grant", "plugin", "engine", "plan"},

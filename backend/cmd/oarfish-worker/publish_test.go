@@ -44,13 +44,29 @@ func newPublishHost(t *testing.T, meminfo string, list string) (*packageHost, *[
 
 const publishTestMeminfo = "MemTotal:      512000 kB\nMemAvailable:   200000 kB\n"
 
-// The list of the engine with one running app and the two hidden containers.
+// engineImageRef answers the form the engine lists a pinned image in (review
+// PUB1, blocker 5): repository@sha256:... without the tag. Measured with
+// Podman on the boards; the update check must match this form by digest.
+func engineImageRef(pinned string) string {
+	ref := pinned
+	if i := strings.LastIndex(ref, "@"); i >= 0 {
+		ref = ref[:i]
+	}
+	if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
+		ref = ref[:i] // drop the tag, keep a registry port
+	}
+	return ref + "@" + digestOf(pinned)
+}
+
+// The list of the engine with one running app and the two hidden containers,
+// in the form the engine answers (images without the tag, review PUB1
+// blocker 5).
 func publishTestList(app string, port int) string {
 	id := func(c string) string { return strings.Repeat(c, 64) }
 	return `[
 {"Id":"` + id("a") + `","Names":["oarfish-` + app + `"],"Image":"example.io/` + app + `:1","State":"running","Labels":{"oarfish.template":"` + app + `"},"Ports":[{"host_port":` + strconv.Itoa(port) + `,"protocol":"tcp"}]},
-{"Id":"` + id("b") + `","Names":["` + publishProxyName + `"],"Image":"` + publishProxyImage + `","State":"running","Labels":{"` + publishLabel + `":"proxy"}},
-{"Id":"` + id("c") + `","Names":["` + publishLoginName + `"],"Image":"` + publishLoginImage + `","State":"running","Labels":{"` + publishLabel + `":"login"}}
+{"Id":"` + id("b") + `","Names":["` + publishProxyName + `"],"Image":"` + engineImageRef(publishProxyImage) + `","State":"running","Labels":{"` + publishLabel + `":"proxy"}},
+{"Id":"` + id("c") + `","Names":["` + publishLoginName + `"],"Image":"` + engineImageRef(publishLoginImage) + `","State":"running","Labels":{"` + publishLabel + `":"login"}}
 ]`
 }
 
@@ -412,14 +428,24 @@ func TestPublishOff(t *testing.T) {
 	if strings.Contains(joined, " stop ") {
 		t.Errorf("off stops instead of removing (a reboot would bring them back): %v", *calls)
 	}
-	// The record and the folders stay (V7).
+	// The record stays and says off (review PUB1, blocker 1): while off,
+	// nothing starts either container and no name comes back.
 	if got, _ := h.readPublishRecord(); got == nil {
 		t.Errorf("off removed the record")
+	} else if !got.Off {
+		t.Errorf("off did not mark the record off: %+v", got)
 	}
-	// Nothing set up: nothing to remove, and no refusal.
+	// Nothing set up: the containers are still removed (leftovers of an
+	// interrupted setup, review PUB1 blockers 4 and 8), without a refusal.
 	h2, calls2 := newPublishHost(t, publishTestMeminfo, "[]")
-	if got := h2.publishOff(context.Background(), nil); got != refusalNone || len(*calls2) != 0 {
-		t.Errorf("off without setup: %q %v", got, *calls2)
+	if got := h2.publishOff(context.Background(), nil); got != refusalNone {
+		t.Errorf("off without setup: %q", got)
+	}
+	joined2 := strings.Join(*calls2, "\n")
+	for _, name := range []string{publishProxyName, publishLoginName} {
+		if !strings.Contains(joined2, "rm --force --ignore "+name) {
+			t.Errorf("off without setup does not remove %s: %v", name, *calls2)
+		}
 	}
 }
 
@@ -452,7 +478,10 @@ func TestPublishUnlock(t *testing.T) {
 // The update check of V11: the status compares the running images with the
 // ones this version names, and the update replaces them with a way back.
 func TestPublishUpdateCheck(t *testing.T) {
-	old := strings.Replace(publishTestList("jellyfin", 8080), publishProxyImage, "example.io/caddy:old", 1)
+	// The engine lists the pinned image without the tag (review PUB1,
+	// blocker 5); an old image carries a different digest.
+	oldProxy := "example.io/caddy@sha256:" + strings.Repeat("0", 64)
+	old := strings.Replace(publishTestList("jellyfin", 8080), engineImageRef(publishProxyImage), oldProxy, 1)
 	h, _ := newPublishHost(t, publishTestMeminfo, old)
 	rec := &publishRecord{Base: "home.example.org", User: "alice"}
 	refusal, st := h.publishStatus(context.Background(), rec)
@@ -491,9 +520,22 @@ func TestPublishUpdateCheck(t *testing.T) {
 		t.Errorf("failed update: %q", got)
 	}
 	if !slices.ContainsFunc(*calls3, func(s string) bool {
-		return strings.Contains(s, "example.io/caddy:old") && strings.Contains(s, "run --detach")
+		return strings.Contains(s, oldProxy) && strings.Contains(s, "run --detach")
 	}) {
 		t.Errorf("the update does not go back to the old image: %v", *calls3)
+	}
+	// Pinned images (same digest, engine form without the tag) are not
+	// replaced (review PUB1, blocker 5): the update only downloads.
+	h4, calls4 := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	if got := h4.publishUpdate(context.Background(), rec, deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true}); got != refusalNone {
+		t.Fatalf("update of pinned images: %q (calls %v)", got, *calls4)
+	}
+	joined4 := strings.Join(*calls4, "\n")
+	if !strings.Contains(joined4, "pull") {
+		t.Errorf("the update does not download first: %v", *calls4)
+	}
+	if strings.Contains(joined4, "rm --force "+publishProxyName) || strings.Contains(joined4, "rm --force "+publishLoginName) {
+		t.Errorf("the update replaces pinned images: %v", *calls4)
 	}
 }
 
@@ -611,5 +653,360 @@ func TestPublishRecord(t *testing.T) {
 		if _, err := h.readPublishRecord(); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// review PUB1, blocker 1: after off, no path starts either container and no
+// name comes back; the record says off.
+func TestPublishOffStaysOff(t *testing.T) {
+	ctx := context.Background()
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	rec := &publishRecord{Base: "home.example.org", User: "alice", Off: true,
+		Apps: []publishRecordApp{{App: "jellyfin", Sub: "fotos", Login: "extra", Port: 8080}}}
+	if err := h.writePublishRecord(rec); err != nil {
+		t.Fatal(err)
+	}
+	// An app container change (start, stop, remove) re-renders nothing.
+	h.syncPublish(ctx, on)
+	h.publishBeforeChange(ctx, strings.Repeat("a", 64), false, on)
+	for _, c := range *calls {
+		if strings.Contains(c, "run --detach") || strings.Contains(c, "validate") {
+			t.Errorf("while off a container is started: %v", *calls)
+		}
+	}
+	// The changing operations refuse while off.
+	for name, got := range map[string]string{
+		"add":    h.publishAdd(ctx, request{Publish: &publishRequest{App: "immich", Sub: "bilder", Login: "extra"}}, rec, on),
+		"change": h.publishChange(ctx, request{Publish: &publishRequest{App: "jellyfin", Login: "app"}}, rec, on),
+		"remove": h.publishRemove(ctx, request{Publish: &publishRequest{App: "jellyfin"}}, rec, on),
+		"unlock": h.publishUnlock(ctx, rec, on),
+		"update": h.publishUpdate(ctx, rec, on),
+	} {
+		if got != refusalPublishOff {
+			t.Errorf("%s while off: %q, want %q", name, got, refusalPublishOff)
+		}
+	}
+	// The status says off.
+	refusal, st := h.publishStatus(ctx, rec)
+	if refusal != refusalNone || st == nil || !st.Off || !st.Setup {
+		t.Errorf("status while off: %q %+v", refusal, st)
+	}
+	// A removed app loses its binding in the record, and still nothing starts.
+	*calls = nil
+	h.publishBeforeChange(ctx, strings.Repeat("a", 64), true, on)
+	if got, _ := h.readPublishRecord(); got == nil || len(got.Apps) != 0 {
+		t.Errorf("the binding of a removed app stays while off: %+v", got)
+	}
+	for _, c := range *calls {
+		if strings.Contains(c, "run --detach") || strings.Contains(c, "validate") {
+			t.Errorf("while off a container is started by a removal: %v", *calls)
+		}
+	}
+}
+
+// review PUB1, blocker 1: publish.on switches publishing on again from the
+// kept record, and is idempotent.
+func TestPublishOn(t *testing.T) {
+	ctx := context.Background()
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	rec := &publishRecord{Base: "home.example.org", User: "alice", Off: true,
+		Apps: []publishRecordApp{{App: "jellyfin", Sub: "fotos", Login: "extra", Port: 8080}}}
+	if err := h.writePublishRecord(rec); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.publishOn(ctx, rec, on); got != refusalNone {
+		t.Fatalf("on: %q (calls %v)", got, *calls)
+	}
+	joined := strings.Join(*calls, "\n")
+	for _, want := range []string{"rm --force --ignore " + publishLoginName, "run --detach", "validate", "systemctl --user enable"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("on misses %q: %v", want, *calls)
+		}
+	}
+	if got, _ := h.readPublishRecord(); got == nil || got.Off {
+		t.Errorf("on did not clear the off flag: %+v", got)
+	}
+	// The name comes back from the live state.
+	caddy, err := os.ReadFile(h.root + "/srv/oarfish-apps/publish/Caddyfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(caddy), "fotos.home.example.org") {
+		t.Errorf("on did not bring the name back:\n%s", caddy)
+	}
+	// Called again, it answers success again with the same end state.
+	*calls = nil
+	if got := h.publishOn(ctx, rec, on); got != refusalNone {
+		t.Errorf("on again: %q", got)
+	}
+	// Without a setup there is nothing to switch on.
+	h2, _ := newPublishHost(t, publishTestMeminfo, "[]")
+	if got := h2.publishOn(ctx, nil, on); got != refusalPublishNotSetup {
+		t.Errorf("on without setup: %q", got)
+	}
+}
+
+// review PUB1, blocker 8: off works even when the record cannot be read.
+func TestPublishOffUnreadableRecord(t *testing.T) {
+	ctx := context.Background()
+	h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	if err := os.MkdirAll(filepath.Join(h.stateDir, "apps"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.stateDir, publishRecordName), []byte("{corrupt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.readPublishRecord(); err == nil {
+		t.Fatal("the corrupt record was read")
+	}
+	if got := h.publishOff(ctx, nil); got != refusalNone {
+		t.Fatalf("off with an unreadable record: %q", got)
+	}
+	joined := strings.Join(*calls, "\n")
+	for _, name := range []string{publishProxyName, publishLoginName} {
+		if !strings.Contains(joined, "rm --force --ignore "+name) {
+			t.Errorf("off with an unreadable record does not remove %s: %v", name, *calls)
+		}
+	}
+}
+
+// review PUB1, blocker 8: the status answers the live components when the
+// record cannot be read, and guesses nothing.
+func TestPublishStatusNoRecord(t *testing.T) {
+	h, _ := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	refusal, st := h.publishStatusNoRecord(context.Background())
+	if refusal != refusalNone || st == nil {
+		t.Fatalf("status without record: %q", refusal)
+	}
+	if st.Setup || st.Base != "" || st.User != "" || len(st.Apps) != 0 {
+		t.Errorf("the status guesses a setup: %+v", st)
+	}
+	if !st.Proxy.Running || !st.Proxy.Pinned || !st.Login.Running || !st.Login.Pinned {
+		t.Errorf("the live components are missing: %+v", st)
+	}
+}
+
+// review PUB1, blocker 7: the new configuration is validated BEFORE the
+// swap; a failed validate leaves the old file untouched and stops nothing.
+// Blocker 3: the file is written for the engine's user (privateFile), mode
+// 0600 — a root-owned file would be unreadable for the rootless container.
+func TestApplyValidatesBeforeSwap(t *testing.T) {
+	ctx := context.Background()
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	folder := "/srv/oarfish-apps/publish"
+	mk := func(t *testing.T) (*packageHost, *[]string) {
+		h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+		if err := os.MkdirAll(h.root+folder, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(h.root+folder+"/Caddyfile", []byte("old\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return h, calls
+	}
+	// A failing validate: the old file stays, nothing is stopped.
+	h, calls := mk(t)
+	h.run = func(_ context.Context, path string, args []string) ([]byte, int, error) {
+		*calls = append(*calls, path+" "+strings.Join(args, " "))
+		if args[0] == "ps" {
+			return []byte(publishTestList("jellyfin", 8080)), 0, nil
+		}
+		if slices.Contains(args, "validate") {
+			return nil, 1, nil
+		}
+		return []byte("[]"), 0, nil
+	}
+	if got := h.applyCaddyfile(ctx, folder, []byte("new\n"), on, true); got != refusalPublishFailed {
+		t.Fatalf("apply with a failing validate: %q", got)
+	}
+	b, err := os.ReadFile(h.root + folder + "/Caddyfile")
+	if err != nil || string(b) != "old\n" {
+		t.Errorf("the old file was touched: %q %v", b, err)
+	}
+	joined := strings.Join(*calls, "\n")
+	if !strings.Contains(joined, "validate") {
+		t.Errorf("no validate happened: %v", *calls)
+	}
+	if !strings.Contains(joined, "Caddyfile.new:/etc/caddy/Caddyfile:ro") {
+		t.Errorf("the validate does not check the new file: %v", *calls)
+	}
+	if strings.Contains(joined, "stop "+publishProxyName) {
+		t.Errorf("the proxy was stopped although the validate failed: %v", *calls)
+	}
+	if _, err := os.Stat(h.root + folder + "/Caddyfile.new"); !os.IsNotExist(err) {
+		t.Errorf("the new file was left behind: %v", err)
+	}
+	// A passing validate: validate before stop, swap, then start; the file
+	// belongs to the engine's user with mode 0600.
+	h2, calls2 := mk(t)
+	if got := h2.applyCaddyfile(ctx, folder, []byte("new\n"), on, true); got != refusalNone {
+		t.Fatalf("apply: %q (calls %v)", got, *calls2)
+	}
+	joined2 := strings.Join(*calls2, "\n")
+	vi := strings.Index(joined2, "validate")
+	st := strings.Index(joined2, "stop "+publishProxyName)
+	if vi < 0 || st < 0 || vi > st {
+		t.Errorf("the validate did not happen before the stop: %v", *calls2)
+	}
+	fi, err := os.Stat(h2.root + folder + "/Caddyfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm() != 0o600 {
+		t.Errorf("the configuration mode: %v", fi.Mode().Perm())
+	}
+	if b, _ := os.ReadFile(h2.root + folder + "/Caddyfile"); string(b) != "new\n" {
+		t.Errorf("the new file was not swapped in: %q", b)
+	}
+}
+
+// review PUB1, blocker 4: the login container is removed before the run —
+// the engine refuses a run whose name is already in use.
+func TestUnlockRemovesBeforeRun(t *testing.T) {
+	ctx := context.Background()
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	rec := &publishRecord{Base: "home.example.org", User: "alice"}
+	if got := h.publishUnlock(ctx, rec, on); got != refusalNone {
+		t.Fatalf("unlock: %q (calls %v)", got, *calls)
+	}
+	joined := strings.Join(*calls, "\n")
+	stop := strings.Index(joined, "stop "+publishLoginName)
+	rm := strings.Index(joined, "rm --force --ignore "+publishLoginName)
+	run := strings.Index(joined, "run --detach")
+	if stop < 0 || rm < 0 || run < 0 || !(stop < rm && rm < run) {
+		t.Errorf("unlock does not remove before the run: %v", *calls)
+	}
+}
+
+// review PUB1, blocker 4: a setup removes a leftover login container before
+// its run (an interrupted setup must not block the next one).
+func TestSetupRemovesLeftoverLogin(t *testing.T) {
+	ctx := context.Background()
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	req := request{Op: opPublishSetup, CorrelationID: strings.Repeat("b", 64),
+		Publish: &publishRequest{Base: "home.example.org", User: "alice"}}
+	pwPath := h.root + publishPWPath(req.CorrelationID)
+	if err := os.MkdirAll(filepath.Dir(pwPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pwPath, []byte("a-throwaway-password-2"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if refusal, _ := h.publishSetup(ctx, req, nil, on); refusal != refusalNone {
+		t.Fatalf("setup: %q (calls %v)", refusal, *calls)
+	}
+	joined := strings.Join(*calls, "\n")
+	rm := strings.Index(joined, "rm --force --ignore "+publishLoginName)
+	run := strings.Index(joined, "run --detach")
+	if rm < 0 || run < 0 || rm > run {
+		t.Errorf("the setup does not remove a leftover login before its run: %v", *calls)
+	}
+}
+
+// failValidate makes every validate of the host fail (review PUB1,
+// blocker 2): the apply cannot succeed.
+func failValidate(h *packageHost, calls *[]string, list string) {
+	h.run = func(_ context.Context, path string, args []string) ([]byte, int, error) {
+		*calls = append(*calls, path+" "+strings.Join(args, " "))
+		if args[0] == "ps" {
+			return []byte(list), 0, nil
+		}
+		if slices.Contains(args, "validate") {
+			return nil, 1, nil
+		}
+		return []byte("[]"), 0, nil
+	}
+}
+
+// review PUB1, blocker 2: a remove whose apply fails removes the proxy
+// instead of keeping the name served; the new record (without the app)
+// stays.
+func TestFailClosedRemove(t *testing.T) {
+	ctx := context.Background()
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	list := publishTestList("jellyfin", 8080)
+	h, calls := newPublishHost(t, publishTestMeminfo, list)
+	failValidate(h, calls, list)
+	rec := &publishRecord{Base: "home.example.org", User: "alice",
+		Apps: []publishRecordApp{{App: "jellyfin", Sub: "fotos", Login: "extra", Port: 8080}}}
+	if err := h.writePublishRecord(rec); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.publishRemove(ctx, request{Publish: &publishRequest{App: "jellyfin"}}, rec, on); got == refusalNone {
+		t.Fatal("the remove succeeded although the validate failed")
+	}
+	joined := strings.Join(*calls, "\n")
+	if !strings.Contains(joined, "rm --force --ignore "+publishProxyName) {
+		t.Errorf("the remove did not fail closed: %v", *calls)
+	}
+	if got, _ := h.readPublishRecord(); got == nil || len(got.Apps) != 0 {
+		t.Errorf("the record went back instead of staying without the app: %+v", got)
+	}
+}
+
+// review PUB1, blocker 2: a container change whose name-taking apply fails
+// removes the proxy.
+func TestFailClosedBeforeChange(t *testing.T) {
+	ctx := context.Background()
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	list := publishTestList("jellyfin", 8080)
+	h, calls := newPublishHost(t, publishTestMeminfo, list)
+	failValidate(h, calls, list)
+	rec := &publishRecord{Base: "home.example.org", User: "alice",
+		Apps: []publishRecordApp{{App: "jellyfin", Sub: "fotos", Login: "extra", Port: 8080}}}
+	if err := h.writePublishRecord(rec); err != nil {
+		t.Fatal(err)
+	}
+	h.publishBeforeChange(ctx, strings.Repeat("a", 64), false, on)
+	joined := strings.Join(*calls, "\n")
+	if !strings.Contains(joined, "rm --force --ignore "+publishProxyName) {
+		t.Errorf("the change did not fail closed: %v", *calls)
+	}
+}
+
+// review PUB1, blocker 2: a login change towards more protection fails
+// closed; the new record (with the extra login) stays.
+func TestChangeMoreProtectionFailClosed(t *testing.T) {
+	ctx := context.Background()
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	list := publishTestList("jellyfin", 8080)
+	h, calls := newPublishHost(t, publishTestMeminfo, list)
+	failValidate(h, calls, list)
+	rec := &publishRecord{Base: "home.example.org", User: "alice",
+		Apps: []publishRecordApp{{App: "jellyfin", Sub: "fotos", Login: "app", Port: 8080}}}
+	if err := h.writePublishRecord(rec); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.publishChange(ctx, request{Publish: &publishRequest{App: "jellyfin", Login: "extra"}}, rec, on); got == refusalNone {
+		t.Fatal("the change succeeded although the validate failed")
+	}
+	joined := strings.Join(*calls, "\n")
+	if !strings.Contains(joined, "rm --force --ignore "+publishProxyName) {
+		t.Errorf("the change towards more protection did not fail closed: %v", *calls)
+	}
+	if got, _ := h.readPublishRecord(); got == nil || len(got.Apps) != 1 || got.Apps[0].Login != "extra" {
+		t.Errorf("the record went back instead of keeping the extra login: %+v", got)
+	}
+	// The other direction (extra -> app) keeps the way back: the old,
+	// more protected configuration stays and the proxy is not removed.
+	h2, calls2 := newPublishHost(t, publishTestMeminfo, list)
+	failValidate(h2, calls2, list)
+	rec2 := &publishRecord{Base: "home.example.org", User: "alice",
+		Apps: []publishRecordApp{{App: "jellyfin", Sub: "fotos", Login: "extra", Port: 8080}}}
+	if err := h2.writePublishRecord(rec2); err != nil {
+		t.Fatal(err)
+	}
+	if got := h2.publishChange(ctx, request{Publish: &publishRequest{App: "jellyfin", Login: "app"}}, rec2, on); got == refusalNone {
+		t.Fatal("the change succeeded although the validate failed")
+	}
+	if strings.Contains(strings.Join(*calls2, "\n"), "rm --force --ignore "+publishProxyName) {
+		t.Errorf("the change towards less protection removed the proxy: %v", *calls2)
+	}
+	if got, _ := h2.readPublishRecord(); got == nil || got.Apps[0].Login != "extra" {
+		t.Errorf("the way back did not restore the old record: %+v", got)
 	}
 }

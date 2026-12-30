@@ -38,6 +38,7 @@ const (
 	opPublishChange = "publish.change"
 	opPublishRemove = "publish.remove"
 	opPublishOff    = "publish.off"
+	opPublishOn     = "publish.on"
 	opPublishUnlock = "publish.unlock"
 	opPublishUpdate = "publish.update"
 
@@ -111,6 +112,9 @@ const (
 	refusalPublishMemoryLow     = "publish_memory_low"
 	refusalPublishEngineMissing = "publish_engine_missing"
 	refusalPublishFailed        = "publish_failed"
+	// refusalPublishOff refuses a change while publishing is off (review
+	// PUB1, blocker 1): while off, nothing starts either container.
+	refusalPublishOff = "publish_off"
 )
 
 // publishRecordApp is one published app (V7, V11): the binding of a name to
@@ -124,11 +128,14 @@ type publishRecordApp struct {
 
 // publishRecord is what the worker keeps (V7): the setup and the bindings.
 // The password is never in it, only the user name and whether the second
-// factor is on (V6).
+// factor is on (V6). Off says that publishing is switched off (review PUB1,
+// blocker 1): while off, no operation starts either container and no name
+// comes back; publish.on switches it on again.
 type publishRecord struct {
 	Base   string             `json:"base"`
 	User   string             `json:"user"`
 	Second bool               `json:"second"`
+	Off    bool               `json:"off"`
 	Apps   []publishRecordApp `json:"apps"`
 }
 
@@ -157,12 +164,14 @@ type publishAppState struct {
 }
 
 // publishState is the answer of publish.status and publish.setup. Class is
-// filled by the broker, which holds the table of V5.
+// filled by the broker, which holds the table of V5. Off mirrors the record
+// (review PUB1, blocker 1).
 type publishState struct {
 	Setup        bool                  `json:"setup"`
 	Base         string                `json:"base,omitempty"`
 	User         string                `json:"user,omitempty"`
 	Second       bool                  `json:"second"`
+	Off          bool                  `json:"off"`
 	Proxy        publishComponentState `json:"proxy"`
 	Login        publishComponentState `json:"login"`
 	Apps         []publishAppState     `json:"apps"`
@@ -316,18 +325,38 @@ func publishLoginArgs(folder string) []string {
 		publishLoginImage}
 }
 
-// publishValidateArgs validates a configuration with the pinned image before
-// it is swapped in (V11). The one capability is needed to execute the binary
-// at all (V3, corrected). The image has no entrypoint (measured on the board
-// in PUB1: its Cmd is "caddy run ..."), so the command names the binary
+// publishValidateArgs validates the NEW configuration beside the old file
+// (V11: write beside, validate, swap — review PUB1, blocker 7: a power cut
+// between swap and validate would leave an unchecked file that the proxy
+// loads at boot). The one capability is needed to execute the binary at all
+// (V3, corrected). The image has no entrypoint (measured on the board in
+// PUB1: its Cmd is "caddy run ..."), so the command names the binary
 // itself; without it the runtime looks for a program called "validate".
 func publishValidateArgs(folder string) []string {
 	return []string{"run", "--rm",
 		"--cap-drop", "ALL",
 		"--cap-add", "net_bind_service",
 		"--security-opt", "no-new-privileges",
-		"--volume", folder + "/Caddyfile:/etc/caddy/Caddyfile:ro",
+		"--volume", folder + "/Caddyfile.new:/etc/caddy/Caddyfile:ro",
 		publishProxyImage, "caddy", "validate", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"}
+}
+
+// digestOf answers the digest of a pinned image reference (the part after
+// the last @), "" when there is none.
+func digestOf(image string) string {
+	if i := strings.LastIndex(image, "@"); i >= 0 {
+		return image[i+1:]
+	}
+	return ""
+}
+
+// imagePinned says whether an image reference of the engine is the pinned
+// one, by digest (review PUB1, blocker 5): the engine lists a pinned image
+// as repository@sha256:... without the tag, so comparing the whole
+// reference never matches. The digest identifies the content.
+func imagePinned(rowImage, pinned string) bool {
+	d := digestOf(pinned)
+	return d != "" && strings.HasSuffix(rowImage, "@"+d)
 }
 
 // loginEnv is the environment of the login program (V4, V6): loopback port,
@@ -399,54 +428,87 @@ func (h packageHost) readPublishPassword(cid string) (string, error) {
 	return pw, nil
 }
 
-// applyCaddyfile writes the configuration beside the old file, validates it
-// with the pinned image, swaps it, and stops and starts the proxy (never
-// podman restart, V11 and ADR 0019 A15), checking that the proxy answers.
-// On any failure the old file goes back and the old container is started
-// again. It answers a refusal word.
-func (h packageHost) applyCaddyfile(ctx context.Context, folder string, data []byte, on deployHost) string {
+// applyCaddyfile writes the new configuration beside the old file, owned by
+// the engine's user (review PUB1, blocker 3: the worker runs as root, and a
+// root-owned file of mode 0600 is unreadable for the rootless container),
+// validates it with the pinned image BEFORE the swap (V11: write beside,
+// validate, swap), swaps it atomically, and stops and starts the proxy
+// (never podman restart, V11 and ADR 0019 A15), checking that the proxy
+// answers. start says whether an absent proxy may be started (setup and
+// publish.on pass true; the name-follows-app paths pass false, so that a
+// proxy removed fail-closed stays absent, review PUB1, blockers 1 and 2).
+// A proxy that exists is always restarted with the new file. On any failure
+// after the swap the old file goes back and a proxy that existed is started
+// again with it; a proxy that was absent stays absent. It answers a refusal
+// word.
+func (h packageHost) applyCaddyfile(ctx context.Context, folder string, data []byte, on deployHost, start bool) string {
 	path := h.path(folder + "/Caddyfile")
 	old, err := readBounded(path, maxPublishRecord)
 	hasOld := err == nil
-	if err := os.WriteFile(h.path(folder+"/Caddyfile.new"), data, 0o600); err != nil {
+	// Write beside, for the engine's user (privateFile chowns to it).
+	if err := h.privateFile(folder+"/Caddyfile.new", string(data), on.uid, on.gid); err != nil {
 		return refusalPublishFailed
 	}
-	if err := os.Rename(h.path(folder+"/Caddyfile.new"), path); err != nil {
-		return refusalPublishFailed
-	}
-	// Validate with the pinned image before the proxy sees the file.
+	// Validate the new file before the proxy ever sees it.
 	if _, code, err := h.run(ctx, podmanTool, publishValidateArgs(folder)); err != nil || code != 0 {
-		if hasOld {
-			_ = os.WriteFile(path, old, 0o600)
-		} else {
-			_ = os.Remove(path)
-		}
+		_ = os.Remove(h.path(folder + "/Caddyfile.new"))
 		return refusalPublishFailed
+	}
+	// Swap atomically; the old bytes stay in memory for the way back.
+	if err := os.Rename(h.path(folder+"/Caddyfile.new"), path); err != nil {
+		_ = os.Remove(h.path(folder + "/Caddyfile.new"))
+		return refusalPublishFailed
+	}
+	present := h.publishProxyPresent(ctx)
+	if !start && !present {
+		return refusalNone // the file is swapped; an absent proxy stays absent
 	}
 	// Stop and start, never restart (V11); a start is retried once.
 	h.run(ctx, podmanTool, []string{"stop", publishProxyName})
 	h.run(ctx, podmanTool, []string{"rm", "--force", publishProxyName})
-	start := func() bool {
+	run := func() bool {
 		_, code, err := h.run(ctx, podmanTool, publishProxyArgs(folder))
 		return err == nil && code == 0
 	}
-	if !start() && !start() {
+	back := func() {
 		if hasOld {
-			_ = os.WriteFile(path, old, 0o600)
-			_, _, _ = h.run(ctx, podmanTool, publishProxyArgs(folder))
+			_ = h.privateFile(folder+"/Caddyfile", string(old), on.uid, on.gid)
+		} else {
+			_ = os.Remove(path)
 		}
-		return refusalPublishFailed
-	}
-	if h.answersHTTP == nil || !h.answersHTTP(ctx, publishHTTPPort, "/") {
-		if hasOld {
-			_ = os.WriteFile(path, old, 0o600)
+		if present {
 			h.run(ctx, podmanTool, []string{"stop", publishProxyName})
 			h.run(ctx, podmanTool, []string{"rm", "--force", publishProxyName})
 			_, _, _ = h.run(ctx, podmanTool, publishProxyArgs(folder))
 		}
+	}
+	if !run() && !run() {
+		back()
+		return refusalPublishFailed
+	}
+	if h.answersHTTP == nil || !h.answersHTTP(ctx, publishHTTPPort, "/") {
+		back()
 		return refusalPublishFailed
 	}
 	return refusalNone
+}
+
+// publishProxyPresent says whether the proxy container exists (running or
+// not), from the live list.
+func (h packageHost) publishProxyPresent(ctx context.Context) bool {
+	rows, _, refusal := h.listContainers(ctx, engineRef)
+	if refusal != refusalNone {
+		return false
+	}
+	return publishComponentRow(rows, publishProxyName) != nil
+}
+
+// publishFailClosed removes the proxy (review PUB1, blocker 2): when a name
+// must go out and the new configuration cannot be applied, or the record or
+// the container list cannot be read, no name may keep being served. The
+// login stays (loopback only); the proxy is what serves names.
+func (h packageHost) publishFailClosed(ctx context.Context) {
+	h.run(ctx, podmanTool, []string{"rm", "--force", "--ignore", publishProxyName})
 }
 
 // runPublish carries the operations of V7 in the class containers-deploy.
@@ -461,8 +523,24 @@ func (h packageHost) runPublish(ctx context.Context, req request, res *result) {
 	on := h.deployFacts(deployChoice{})
 	rec, err := h.readPublishRecord()
 	if err != nil {
-		refusal := refusalPublishFailed
-		res.Refusal = &refusal
+		// The record cannot be read: nothing is guessed. Only the two
+		// operations that must keep working still run (V11, review PUB1
+		// blocker 8): off removes the containers even without a readable
+		// record, and status answers the live components without one.
+		switch req.Op {
+		case opPublishOff:
+			refusal := h.publishOff(ctx, nil)
+			res.Refusal = &refusal
+		case opPublishStatus:
+			refusal, st := h.publishStatusNoRecord(ctx)
+			res.Refusal = &refusal
+			if refusal == refusalNone && st != nil {
+				res.Publish = st
+			}
+		default:
+			refusal := refusalPublishFailed
+			res.Refusal = &refusal
+		}
 		return
 	}
 	var refusal string
@@ -480,6 +558,8 @@ func (h packageHost) runPublish(ctx context.Context, req request, res *result) {
 		refusal = h.publishRemove(ctx, req, rec, on)
 	case opPublishOff:
 		refusal = h.publishOff(ctx, rec)
+	case opPublishOn:
+		refusal = h.publishOn(ctx, rec, on)
 	case opPublishUnlock:
 		refusal = h.publishUnlock(ctx, rec, on)
 	case opPublishUpdate:
@@ -499,18 +579,18 @@ func (h packageHost) publishStatus(ctx context.Context, rec *publishRecord) (str
 	if rec == nil {
 		return refusalNone, st
 	}
-	st.Setup, st.Base, st.User, st.Second = true, rec.Base, rec.User, rec.Second
+	st.Setup, st.Base, st.User, st.Second, st.Off = true, rec.Base, rec.User, rec.Second, rec.Off
 	rows, _, refusal := h.listContainers(ctx, engineRef)
 	if refusal != refusalNone {
 		return refusal, nil
 	}
 	if row := publishComponentRow(rows, publishProxyName); row != nil {
 		st.Proxy.Running = row.State == "running"
-		st.Proxy.Pinned = strings.Contains(row.Image, publishProxyImage)
+		st.Proxy.Pinned = imagePinned(row.Image, publishProxyImage)
 	}
 	if row := publishComponentRow(rows, publishLoginName); row != nil {
 		st.Login.Running = row.State == "running"
-		st.Login.Pinned = strings.Contains(row.Image, publishLoginImage)
+		st.Login.Pinned = imagePinned(row.Image, publishLoginImage)
 	}
 	ups, refusal := h.publishUps(ctx, rec)
 	if refusal != refusalNone {
@@ -519,6 +599,30 @@ func (h packageHost) publishStatus(ctx context.Context, rec *publishRecord) (str
 	for _, a := range rec.Apps {
 		_, up := ups[a.App]
 		st.Apps = append(st.Apps, publishAppState{App: a.App, Sub: a.Sub, Login: a.Login, Up: up})
+	}
+	return refusalNone, st
+}
+
+// publishStatusNoRecord answers the status when the record cannot be read
+// (review PUB1, blocker 8): the live components from the container list,
+// nothing guessed from a record. Setup stays false — the broker refuses any
+// setup state without a base name, and a setup is refused on this path
+// anyway, so nothing can overwrite an unreadable record.
+func (h packageHost) publishStatusNoRecord(ctx context.Context) (string, *publishState) {
+	st := &publishState{Apps: []publishAppState{}}
+	rows, _, refusal := h.listContainers(ctx, engineRef)
+	if refusal != refusalNone {
+		return refusal, nil
+	}
+	proxy := publishComponentRow(rows, publishProxyName)
+	login := publishComponentRow(rows, publishLoginName)
+	if proxy != nil {
+		st.Proxy.Running = proxy.State == "running"
+		st.Proxy.Pinned = imagePinned(proxy.Image, publishProxyImage)
+	}
+	if login != nil {
+		st.Login.Running = login.State == "running"
+		st.Login.Pinned = imagePinned(login.Image, publishLoginImage)
 	}
 	return refusalNone, st
 }
@@ -577,6 +681,9 @@ func (h packageHost) publishSetup(ctx context.Context, req request, rec *publish
 	}
 	rec = &publishRecord{Base: p.Base, User: p.User, Second: p.Second, Apps: []publishRecordApp{}}
 	// The login first: without it every protected name would answer 502.
+	// Remove a leftover of an interrupted setup first (review PUB1,
+	// blocker 4): the engine refuses a run whose name is already in use.
+	h.run(ctx, podmanTool, []string{"rm", "--force", "--ignore", publishLoginName})
 	if _, code, err := h.run(ctx, podmanTool, publishLoginArgs(folder)); err != nil || code != 0 {
 		return refusalPublishFailed, nil
 	}
@@ -586,7 +693,7 @@ func (h packageHost) publishSetup(ctx context.Context, req request, rec *publish
 	}
 	// The configuration of V4, validated before the proxy starts (V11); on a
 	// failure the login goes back too, so that nothing half-set-up runs.
-	if refusal := h.applyCaddyfile(ctx, folder, renderCaddyfile(rec, map[string]int{}), on); refusal != refusalNone {
+	if refusal := h.applyCaddyfile(ctx, folder, renderCaddyfile(rec, map[string]int{}), on, true); refusal != refusalNone {
 		h.run(ctx, podmanTool, []string{"rm", "--force", publishLoginName})
 		return refusal, nil
 	}
@@ -633,6 +740,9 @@ func (h packageHost) publishAdd(ctx context.Context, req request, rec *publishRe
 	if rec == nil {
 		return refusalPublishNotSetup
 	}
+	if rec.Off {
+		return refusalPublishOff // while off, nothing starts (review PUB1, blocker 1)
+	}
 	p := req.Publish
 	if p == nil {
 		return refusalPublishFailed
@@ -656,13 +766,18 @@ func (h packageHost) publishAdd(ctx context.Context, req request, rec *publishRe
 		return refusalPublishAppNotUp
 	}
 	rec.Apps = append(rec.Apps, publishRecordApp{App: p.App, Sub: p.Sub, Login: p.Login, Port: row.Port})
-	return h.publishApply(ctx, rec, on)
+	// A new name never went live, so the way back is safe (review PUB1,
+	// blocker 2: only the paths that take a name out fail closed).
+	return h.publishApply(ctx, rec, on, false)
 }
 
 // publishChange changes the login of a published app (V7).
 func (h packageHost) publishChange(ctx context.Context, req request, rec *publishRecord, on deployHost) string {
 	if rec == nil {
 		return refusalPublishNotSetup
+	}
+	if rec.Off {
+		return refusalPublishOff
 	}
 	p := req.Publish
 	if p == nil {
@@ -672,14 +787,23 @@ func (h packageHost) publishChange(ctx context.Context, req request, rec *publis
 	if i < 0 {
 		return refusalPublishNotPublished
 	}
+	// Towards more protection (app -> extra) the change fails closed: if the
+	// new configuration cannot be applied, the old one without the extra
+	// login must not keep serving the name (review PUB1, blocker 2).
+	failClosed := rec.Apps[i].Login == "app" && p.Login == "extra"
 	rec.Apps[i].Login = p.Login
-	return h.publishApply(ctx, rec, on)
+	return h.publishApply(ctx, rec, on, failClosed)
 }
 
-// publishRemove takes the name of an app out of the proxy (V7, V11).
+// publishRemove takes the name of an app out of the proxy (V7, V11). It
+// fails closed (review PUB1, blocker 2): if the new configuration cannot be
+// applied, the proxy is removed instead of keeping the name served.
 func (h packageHost) publishRemove(ctx context.Context, req request, rec *publishRecord, on deployHost) string {
 	if rec == nil {
 		return refusalPublishNotSetup
+	}
+	if rec.Off {
+		return refusalPublishOff
 	}
 	p := req.Publish
 	if p == nil {
@@ -690,12 +814,15 @@ func (h packageHost) publishRemove(ctx context.Context, req request, rec *publis
 		return refusalPublishNotPublished
 	}
 	rec.Apps = slices.Delete(rec.Apps, i, i+1)
-	return h.publishApply(ctx, rec, on)
+	return h.publishApply(ctx, rec, on, true)
 }
 
-// publishApply writes the record and applies the configuration of V4 with the
-// way back of V11: on a failure the record and the file go back.
-func (h packageHost) publishApply(ctx context.Context, rec *publishRecord, on deployHost) string {
+// publishApply writes the record and applies the configuration of V4 with
+// the way back of V11. failClosed (review PUB1, blocker 2) says that the
+// operation takes a name out or adds protection: on an apply failure the
+// proxy is removed and the new record stays, so that no name keeps being
+// served unprotected; otherwise the old record and file go back.
+func (h packageHost) publishApply(ctx context.Context, rec *publishRecord, on deployHost, failClosed bool) string {
 	old, err := h.readPublishRecord()
 	if err != nil {
 		return refusalPublishFailed
@@ -711,7 +838,11 @@ func (h packageHost) publishApply(ctx context.Context, rec *publishRecord, on de
 	if refusal != refusalNone {
 		return refusal
 	}
-	if refusal := h.applyCaddyfile(ctx, folder, renderCaddyfile(rec, ups), on); refusal != refusalNone {
+	if refusal := h.applyCaddyfile(ctx, folder, renderCaddyfile(rec, ups), on, true); refusal != refusalNone {
+		if failClosed {
+			h.publishFailClosed(ctx)
+			return refusal
+		}
 		if old != nil {
 			_ = h.writePublishRecord(old)
 		} else {
@@ -722,24 +853,34 @@ func (h packageHost) publishApply(ctx context.Context, rec *publishRecord, on de
 	return refusalNone
 }
 
-// publishOff removes the two containers and keeps settings, certificates and
-// accounts (V7, V11): no reboot brings them back.
+// publishOff removes the two containers and marks the record off (V7, V11,
+// review PUB1, blockers 1 and 8): no reboot and no app change brings them
+// back, because they are removed and the record says off. It works even
+// when the record cannot be read (rec is nil then): the containers are
+// removed regardless, and an unreadable record makes every other path
+// return early anyway. Settings, certificates and accounts are kept.
 func (h packageHost) publishOff(ctx context.Context, rec *publishRecord) string {
-	if rec == nil {
-		return refusalNone // nothing is set up; nothing to remove
-	}
 	worst := refusalNone
 	for _, name := range []string{publishProxyName, publishLoginName} {
 		if _, code, err := h.run(ctx, podmanTool, []string{"rm", "--force", "--ignore", name}); err != nil || code != 0 {
 			worst = refusalPublishFailed
 		}
 	}
+	if rec != nil && !rec.Off {
+		rec.Off = true
+		if err := h.writePublishRecord(rec); err != nil {
+			return refusalPublishFailed
+		}
+	}
 	return worst
 }
 
-// publishUnlock stops and starts the login program (V6): the lock is gone and
-// the sessions stay. Never podman restart (V11).
-func (h packageHost) publishUnlock(ctx context.Context, rec *publishRecord, on deployHost) string {
+// publishOn switches publishing on again after publish.off (review PUB1,
+// blocker 1): the containers are started from the kept record and the
+// configuration is applied from the live state. It is idempotent — called
+// when everything already runs, it changes nothing. On a failure it goes
+// back to off and removes what it started, so that nothing half-on runs.
+func (h packageHost) publishOn(ctx context.Context, rec *publishRecord, on deployHost) string {
 	if rec == nil {
 		return refusalPublishNotSetup
 	}
@@ -747,7 +888,64 @@ func (h packageHost) publishUnlock(ctx context.Context, rec *publishRecord, on d
 	if refusal != refusalNone {
 		return refusal
 	}
+	back := func() string {
+		rec.Off = true
+		_ = h.writePublishRecord(rec)
+		h.run(ctx, podmanTool, []string{"rm", "--force", "--ignore", publishProxyName})
+		h.run(ctx, podmanTool, []string{"rm", "--force", "--ignore", publishLoginName})
+		return refusalPublishFailed
+	}
+	// The record says on first: a power cut between the record and the
+	// containers leaves no container that the record disowns.
+	wasOff := rec.Off
+	rec.Off = false
+	if err := h.writePublishRecord(rec); err != nil {
+		rec.Off = wasOff
+		return refusalPublishFailed
+	}
+	// The login first: without it every protected name would answer 502.
+	h.run(ctx, podmanTool, []string{"rm", "--force", "--ignore", publishLoginName})
+	start := func() bool {
+		_, code, err := h.run(ctx, podmanTool, publishLoginArgs(folder))
+		return err == nil && code == 0
+	}
+	if !start() && !start() {
+		return back()
+	}
+	if h.answersHTTP == nil || !h.answersHTTP(ctx, publishLoginPort, "/") {
+		return back()
+	}
+	ups, refusal := h.publishUps(ctx, rec)
+	if refusal != refusalNone {
+		return back()
+	}
+	if refusal := h.applyCaddyfile(ctx, folder, renderCaddyfile(rec, ups), on, true); refusal != refusalNone {
+		return back()
+	}
+	h.keepStartedApps()
+	if _, code, err := h.run(ctx, systemctl, []string{"--user", "enable", systemctlUserUnit}); err != nil || code != 0 {
+		return back()
+	}
+	return refusalNone
+}
+
+// publishUnlock stops and starts the login program (V6): the lock is gone and
+// the sessions stay. Never podman restart (V11). The stopped container is
+// removed before the run (review PUB1, blocker 4): the engine refuses a run
+// whose name is already in use, and the login would stay down.
+func (h packageHost) publishUnlock(ctx context.Context, rec *publishRecord, on deployHost) string {
+	if rec == nil {
+		return refusalPublishNotSetup
+	}
+	if rec.Off {
+		return refusalPublishOff
+	}
+	folder, refusal := h.appFolders("", publishFolder, []string{"proxy-data", "proxy-config", "login-data"}, on.uid, on.gid)
+	if refusal != refusalNone {
+		return refusal
+	}
 	h.run(ctx, podmanTool, []string{"stop", publishLoginName})
+	h.run(ctx, podmanTool, []string{"rm", "--force", "--ignore", publishLoginName})
 	start := func() bool {
 		_, code, err := h.run(ctx, podmanTool, publishLoginArgs(folder))
 		return err == nil && code == 0
@@ -766,6 +964,9 @@ func (h packageHost) publishUnlock(ctx context.Context, rec *publishRecord, on d
 func (h packageHost) publishUpdate(ctx context.Context, rec *publishRecord, on deployHost) string {
 	if rec == nil {
 		return refusalPublishNotSetup
+	}
+	if rec.Off {
+		return refusalPublishOff
 	}
 	folder, refusal := h.appFolders("", publishFolder, []string{"proxy-data", "proxy-config", "login-data"}, on.uid, on.gid)
 	if refusal != refusalNone {
@@ -793,8 +994,8 @@ func (h packageHost) publishUpdate(ctx context.Context, rec *publishRecord, on d
 		if row == nil {
 			continue // not running; nothing to replace
 		}
-		if strings.Contains(row.Image, c.image) {
-			continue // already the pinned image
+		if imagePinned(row.Image, c.image) {
+			continue // already the pinned image (compared by digest, review PUB1, blocker 5)
 		}
 		old := row.Image
 		h.run(ctx, podmanTool, []string{"stop", c.name})
@@ -830,14 +1031,25 @@ func publishChangesContainer(op string) bool {
 // publishBeforeChange takes the name of the app of a container out of the
 // proxy before the container changes (V11: the same root-side operation
 // takes the name out first). With drop, the binding goes too (a removed app:
-// a publication never outlives its app).
+// a publication never outlives its app). It fails closed (review PUB1,
+// blocker 2): when the record or the container list cannot be read, or the
+// new configuration cannot be applied, the proxy is removed, so that no name
+// keeps being served. While publishing is off it only keeps the record (a
+// removed app loses its binding); nothing starts.
 func (h packageHost) publishBeforeChange(ctx context.Context, containerID string, drop bool, on deployHost) {
 	rec, err := h.readPublishRecord()
-	if err != nil || rec == nil {
+	if err != nil {
+		h.publishFailClosed(ctx)
+		return
+	}
+	if rec == nil {
 		return
 	}
 	rows, _, refusal := h.listContainers(ctx, engineRef)
 	if refusal != refusalNone {
+		if !rec.Off {
+			h.publishFailClosed(ctx)
+		}
 		return
 	}
 	i := slices.IndexFunc(rows, func(r containerRow) bool { return r.ID == containerID })
@@ -852,37 +1064,56 @@ func (h packageHost) publishBeforeChange(ctx context.Context, containerID string
 	if j < 0 {
 		return
 	}
+	if rec.Off {
+		// While off only the record changes: a removed app loses its
+		// binding, and nothing starts (review PUB1, blocker 1).
+		if drop {
+			rec.Apps = slices.Delete(rec.Apps, j, j+1)
+			if err := h.writePublishRecord(rec); err != nil {
+				h.publishFailClosed(ctx)
+			}
+		}
+		return
+	}
 	if drop {
 		rec.Apps = slices.Delete(rec.Apps, j, j+1)
 		if err := h.writePublishRecord(rec); err != nil {
+			h.publishFailClosed(ctx)
 			return
 		}
 	}
-	h.renderWithout(ctx, rec, app, on)
+	if refusal := h.renderWithout(ctx, rec, app, on); refusal != refusalNone {
+		h.publishFailClosed(ctx)
+	}
 }
 
 // renderWithout applies the configuration without one app, whatever its
-// container does right now (V11: the name goes out first).
-func (h packageHost) renderWithout(ctx context.Context, rec *publishRecord, without string, on deployHost) {
+// container does right now (V11: the name goes out first). It answers the
+// refusal of the apply, so that the caller can fail closed (review PUB1,
+// blocker 2). An absent proxy stays absent (start=false).
+func (h packageHost) renderWithout(ctx context.Context, rec *publishRecord, without string, on deployHost) string {
 	folder, refusal := h.appFolders("", publishFolder, []string{"proxy-data", "proxy-config", "login-data"}, on.uid, on.gid)
 	if refusal != refusalNone {
-		return
+		return refusal
 	}
 	ups, refusal := h.publishUps(ctx, rec)
 	if refusal != refusalNone {
-		return
+		return refusal
 	}
 	delete(ups, without)
-	_ = h.applyCaddyfile(ctx, folder, renderCaddyfile(rec, ups), on)
+	return h.applyCaddyfile(ctx, folder, renderCaddyfile(rec, ups), on, false)
 }
 
 // syncPublish re-renders the configuration after a change of an app's
 // container (V11: a name follows its app, not a port number; it is written
 // again only after the worker has seen the container on its port). It does
-// nothing when nothing is set up.
+// nothing when nothing is set up, when the record cannot be read (the path
+// before the change already failed closed), and while publishing is off
+// (review PUB1, blocker 1: no name comes back, nothing starts). An absent
+// proxy stays absent (start=false).
 func (h packageHost) syncPublish(ctx context.Context, on deployHost) {
 	rec, err := h.readPublishRecord()
-	if err != nil || rec == nil {
+	if err != nil || rec == nil || rec.Off {
 		return
 	}
 	folder, refusal := h.appFolders("", publishFolder, []string{"proxy-data", "proxy-config", "login-data"}, on.uid, on.gid)
@@ -900,7 +1131,7 @@ func (h packageHost) syncPublish(ctx context.Context, on deployHost) {
 		}
 	}
 	_ = h.writePublishRecord(rec)
-	_ = h.applyCaddyfile(ctx, folder, renderCaddyfile(rec, ups), on)
+	_ = h.applyCaddyfile(ctx, folder, renderCaddyfile(rec, ups), on, false)
 }
 
 // publishPortHeld says whether a port belongs to a published app (V11: a port

@@ -905,6 +905,13 @@
       "proof": "admin"
     },
     {
+      "name": "publish.on",
+      "version": 1,
+      "class": "containers-deploy",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
       "name": "publish.unlock",
       "version": 1,
       "class": "containers-deploy",

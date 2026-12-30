@@ -667,7 +667,7 @@ func TestStatus(t *testing.T) {
 		`"ssh.state","ssh.install","ssh.enable","ssh.disable","ssh.password_set",` +
 		`"network.state","network.dns_set","network.confirm","network.revert",` +
 		`"network.ipv4_set","network.cable_only_set","network.wifi_add","network.wifi_forget",` +
-		`"publish.status","publish.setup","publish.add","publish.change","publish.remove","publish.off","publish.unlock","publish.update"],"plugins_disabled":false}` + "\n"
+		`"publish.status","publish.setup","publish.add","publish.change","publish.remove","publish.off","publish.on","publish.unlock","publish.update"],"plugins_disabled":false}` + "\n"
 	if out != want {
 		t.Fatalf("status = %s, want %s", out, want)
 	}

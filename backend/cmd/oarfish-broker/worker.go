@@ -854,7 +854,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys = append(slices.Clone(refusalKeys), "made")
 	case opPublishStatus, opPublishSetup:
 		keys, limit = append(slices.Clone(refusalKeys), "publish"), maxPublishOut
-	case opPublishAdd, opPublishChange, opPublishRemove, opPublishOff, opPublishUnlock, opPublishUpdate:
+	case opPublishAdd, opPublishChange, opPublishRemove, opPublishOff, opPublishOn, opPublishUnlock, opPublishUpdate:
 		keys = refusalKeys
 	}
 	if len(data) > limit {

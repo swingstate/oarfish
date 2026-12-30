@@ -123,7 +123,7 @@ var operations = map[string]string{opBackupCreate: classBackup, opJournalRead: c
 	// for a download.
 	opPublishStatus: classContainersDeploy, opPublishSetup: classContainersDeploy, opPublishAdd: classContainersDeploy,
 	opPublishChange: classContainersDeploy, opPublishRemove: classContainersDeploy, opPublishOff: classContainersDeploy,
-	opPublishUnlock: classContainersDeploy, opPublishUpdate: classContainersDeploy}
+	opPublishOn: classContainersDeploy, opPublishUnlock: classContainersDeploy, opPublishUpdate: classContainersDeploy}
 
 func main() {
 	os.Exit(run(os.Args[1:], stateDir, hostProbeMarker, productionVendor, productionPackages, time.Now, os.Stderr))
@@ -297,7 +297,7 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		opStorageArrayFormat, opStorageArrayCheck, opStorageArrayCheckStop:
 		refusal, made := storageFrom().change(req.Op, *req.Storage)
 		res.Refusal, res.Made = &refusal, made
-	case opPublishStatus, opPublishSetup, opPublishAdd, opPublishChange, opPublishRemove, opPublishOff, opPublishUnlock, opPublishUpdate:
+	case opPublishStatus, opPublishSetup, opPublishAdd, opPublishChange, opPublishRemove, opPublishOff, opPublishOn, opPublishUnlock, opPublishUpdate:
 		// Publishing (ADR 0030; PUB1). The class containers-deploy carries
 		// them; the deadline follows the download of the two images.
 		ctx, cancel := context.WithTimeout(context.Background(), publishDeadline)

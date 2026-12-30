@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -129,6 +130,7 @@ func TestCheckPublishRequestRefusals(t *testing.T) {
 		"remove never":                       {request{Op: opPublishRemove, App: "pihole"}, codePublishAppNever},
 		"status no arguments":                {request{Op: opPublishStatus}, ""},
 		"off no arguments":                   {request{Op: opPublishOff}, ""},
+		"on no arguments":                    {request{Op: opPublishOn}, ""},
 		"unlock no arguments":                {request{Op: opPublishUnlock}, ""},
 		"update no arguments":                {request{Op: opPublishUpdate}, ""},
 	} {
@@ -278,5 +280,46 @@ func TestDecodePublishResult(t *testing.T) {
 	both := strings.Replace(refused, `"refusal":"publish_name_taken"`, `"refusal":"publish_name_taken","publish":{"setup":false,"second":false,"proxy":{"running":false,"pinned":false},"login":{"running":false,"pinned":false},"apps":[]}`, 1)
 	if _, err := decodeResult([]byte(both), testCID, opPublishAdd, classContainersDeploy); err == nil {
 		t.Errorf("refusal with publish member: accepted")
+	}
+}
+
+// review PUB1, blockers 1 and 8: publish.on is a typed operation of V7 with
+// no arguments, and the off refusal of the worker is in the closed set.
+func TestPublishOnAndOffWords(t *testing.T) {
+	if !isPublishOp(opPublishOn) {
+		t.Errorf("publish.on is not a publish operation")
+	}
+	if got := (&broker{}).checkPublishRequest(request{Op: opPublishOn}); got != "" {
+		t.Errorf("publish.on without arguments: %q", got)
+	}
+	if !slices.Contains(publishRefusals, codePublishOff) {
+		t.Errorf("publish_off is not in the closed set of refusals")
+	}
+	// The off flag of the state: only with a setup.
+	good := publishState{Setup: true, Base: "home.example.org", User: "alice", Off: true}
+	if !good.valid() {
+		t.Errorf("a set-up state with off was refused: %+v", good)
+	}
+	bad := publishState{Off: true}
+	if bad.valid() {
+		t.Errorf("an off state without a setup was accepted: %+v", bad)
+	}
+	// The worker's refusal answer for publish.on decodes.
+	refused := `{"v":1,"correlation_id":"` + testCID + `","op":"publish.on","class":"containers-deploy","code":"success","catalogue_version":38,"worker_version":"worker-34","refusal":"publish_off"}` + "\n"
+	res, err := decodeResult([]byte(refused), testCID, opPublishOn, classContainersDeploy)
+	if err != nil {
+		t.Fatalf("the off refusal of publish.on: %v", err)
+	}
+	if res.Refusal != string(codePublishOff) {
+		t.Errorf("decoded refusal: %q", res.Refusal)
+	}
+	// The off flag travels in the status answer.
+	good2 := `{"v":1,"correlation_id":"` + testCID + `","op":"publish.status","class":"containers-deploy","code":"success","catalogue_version":38,"worker_version":"worker-34","refusal":"none","publish":{"setup":true,"base":"home.example.org","user":"alice","second":false,"off":true,"proxy":{"running":false,"pinned":true},"login":{"running":false,"pinned":true},"apps":[]}}` + "\n"
+	res2, err := decodeResult([]byte(good2), testCID, opPublishStatus, classContainersDeploy)
+	if err != nil {
+		t.Fatalf("the off status: %v", err)
+	}
+	if res2.Publish == nil || !res2.Publish.Off {
+		t.Errorf("the off flag did not decode: %+v", res2.Publish)
 	}
 }

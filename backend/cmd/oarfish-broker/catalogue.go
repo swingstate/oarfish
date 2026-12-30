@@ -197,6 +197,7 @@ var catalogue = []catalogueOp{
 	{Name: opPublishChange, Version: 1, Class: classContainersDeploy, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opPublishRemove, Version: 1, Class: classContainersDeploy, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opPublishOff, Version: 1, Class: classContainersDeploy, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opPublishOn, Version: 1, Class: classContainersDeploy, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opPublishUnlock, Version: 1, Class: classContainersDeploy, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opPublishUpdate, Version: 1, Class: classContainersDeploy, Risk: riskHigh, Proof: proofAdmin},
 }
