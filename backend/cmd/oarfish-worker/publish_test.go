@@ -1010,3 +1010,69 @@ func TestChangeMoreProtectionFailClosed(t *testing.T) {
 		t.Errorf("the way back did not restore the old record: %+v", got)
 	}
 }
+
+// TestRunPublishUnreadableRecord drives the dispatch of runPublish itself
+// (review PUB1, blocker 8): with a record that cannot be read, off and status
+// keep working and every other operation refuses; nothing is guessed and
+// nothing overwrites the unreadable record.
+func TestRunPublishUnreadableRecord(t *testing.T) {
+	ctx := context.Background()
+	h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	// The engine user of an installed system, so that asEngine succeeds;
+	// userRun keeps every program in the mock of newPublishHost.
+	if err := os.MkdirAll(h.root+"/etc", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h.root+"/etc/passwd", []byte(engineUser+":x:999:999::"+engineHome+":/bin/false\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mock := h.run
+	h.userRun = func(uid, gid uint32) func(context.Context, string, []string) ([]byte, int, error) {
+		if uid != 999 || gid != 999 {
+			t.Errorf("asEngine user %d:%d, want 999:999", uid, gid)
+		}
+		return mock
+	}
+	if err := os.MkdirAll(filepath.Join(h.stateDir, "apps"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.stateDir, publishRecordName), []byte("{corrupt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.readPublishRecord(); err == nil {
+		t.Fatal("the corrupt record was read")
+	}
+	// off removes both containers even without a readable record.
+	res := &result{}
+	h.runPublish(ctx, request{V: 1, Op: opPublishOff}, res)
+	if res.Refusal == nil || *res.Refusal != refusalNone {
+		t.Fatalf("off with an unreadable record: %v", res.Refusal)
+	}
+	joined := strings.Join(*calls, "\n")
+	for _, name := range []string{publishProxyName, publishLoginName} {
+		if !strings.Contains(joined, "rm --force --ignore "+name) {
+			t.Errorf("off did not remove %s: %v", name, *calls)
+		}
+	}
+	// status answers the live components and guesses no setup.
+	*calls = nil
+	res = &result{}
+	h.runPublish(ctx, request{V: 1, Op: opPublishStatus}, res)
+	if res.Refusal == nil || *res.Refusal != refusalNone {
+		t.Fatalf("status with an unreadable record: %v", res.Refusal)
+	}
+	if res.Publish == nil || res.Publish.Setup {
+		t.Errorf("status guessed a setup: %+v", res.Publish)
+	}
+	// Every other operation refuses; the unreadable record stays unread.
+	for _, op := range []string{opPublishSetup, opPublishAdd, opPublishChange, opPublishRemove, opPublishOn, opPublishUnlock, opPublishUpdate} {
+		res = &result{}
+		h.runPublish(ctx, request{V: 1, Op: op}, res)
+		if res.Refusal == nil || *res.Refusal != refusalPublishFailed {
+			t.Errorf("%s with an unreadable record: %v, want %q", op, res.Refusal, refusalPublishFailed)
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(h.stateDir, publishRecordName)); err != nil || string(b) != "{corrupt" {
+		t.Errorf("the unreadable record changed: %q %v", b, err)
+	}
+}
