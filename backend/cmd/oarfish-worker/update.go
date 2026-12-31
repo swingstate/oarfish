@@ -28,6 +28,8 @@ const (
 	refusalRolledBack = "update_rolled_back"
 	// Neither version runs; the copy of the data is kept.
 	refusalUpdateFailed = "update_failed"
+	// LibreChat has no local account yet; create one before changing versions.
+	refusalAccountRequired = "account_required"
 
 	// copyFolder, in the app's folder, holds the state from before the last
 	// update. No container mounts it.
@@ -142,7 +144,9 @@ func (h packageHost) rowForUpdate(ctx context.Context, id string) (containerRow,
 	if !reContainerID.MatchString(id) {
 		return containerRow{}, refusalContainerGone
 	}
-	h.recoverUpdates(ctx)
+	if refusal := h.recoverUpdates(ctx); refusal != refusalNone {
+		return containerRow{}, refusal
+	}
 	rows, _, refusal := h.listContainers(ctx, engineRef)
 	if refusal != refusalNone {
 		return containerRow{}, refusal
@@ -179,6 +183,9 @@ func (h packageHost) updateContainer(ctx context.Context, id string, on deployHo
 		return refusalNoSpace
 	case !on.memoryLimit:
 		return refusalNoMemoryLimit
+	}
+	if refusal := h.librechatUpdateRefusal(ctx, app); refusal != refusalNone {
+		return refusal
 	}
 	r := updateRecord{Step: stepCopying, Port: row.Port, LogMB: defaultLogMB, Old: row.Image, New: t.image}
 	// A record of an earlier update knows the person's log size.
@@ -279,8 +286,11 @@ func (h packageHost) copyFolders(ctx context.Context, folder string, subs []stri
 	return true
 }
 
-// restartOld starts the containers that were only stopped.
+// restartOld starts the containers that were only stopped. Recovery gets a
+// fresh bound even when the operation that interrupted the copy was cancelled.
 func (h packageHost) restartOld(ctx context.Context, app string, r updateRecord) string {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), wayBackDeadline)
+	defer cancel()
 	for _, name := range slices.Backward(containerNames(app)) {
 		if !h.startKept(ctx, name) {
 			return refusalUpdateFailed
@@ -293,7 +303,8 @@ func (h packageHost) restartOld(ctx context.Context, app string, r updateRecord)
 }
 
 // startVersion replaces the app's container by one of the image. The parts keep
-// their containers and start again.
+// their containers and start again. LibreChat's account is checked before the
+// caller stops the database; this function must not query the stopped database.
 func (h packageHost) startVersion(ctx context.Context, app string, r updateRecord, image string) bool {
 	names := containerNames(app)
 	if !h.podman(ctx, "rm", "--force", "--ignore", names[0]) {
@@ -324,21 +335,32 @@ func (h packageHost) startVersion(ctx context.Context, app string, r updateRecor
 }
 
 // recoverUpdates finishes what a power cut or the end of the unit left open:
-// an app whose record is not done gets its old version back.
-func (h packageHost) recoverUpdates(ctx context.Context) {
+// an app whose record is not done gets its old version back. LibreChat errors
+// are returned so an empty installation keeps its exact account_required refusal.
+func (h packageHost) recoverUpdates(ctx context.Context) string {
 	h.recoverOwn(ctx)
 	for app := range containerTemplates {
 		r, err := h.readRecord(app)
 		if err != nil || r == nil {
 			continue
 		}
+		if app == "librechat" && r.Step != stepDone {
+			if refusal := h.librechatRecoveryRefusal(ctx); refusal != refusalNone {
+				return refusal
+			}
+		}
+		refusal := refusalNone
 		switch r.Step {
 		case stepCopying:
-			h.restartOld(ctx, app, *r)
+			refusal = h.restartOld(ctx, app, *r)
 		case stepRunning:
-			h.wayBack(ctx, app, *r)
+			refusal = h.wayBack(ctx, app, *r)
+		}
+		if app == "librechat" && r.Step != stepDone && refusal != refusalRolledBack {
+			return refusal
 		}
 	}
+	return refusalNone
 }
 
 // wayBack puts the copy of the state back and starts the old version.

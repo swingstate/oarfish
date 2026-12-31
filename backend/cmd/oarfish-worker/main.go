@@ -41,7 +41,7 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 38
+	catalogueVersion = 39
 	workerVersion    = "worker-34"
 
 	stateDir   = "/var/lib/oarfish-broker"
@@ -119,11 +119,12 @@ var operations = map[string]string{opBackupCreate: classBackup, opJournalRead: c
 	opContainersDeploy: classContainersDeploy, opContainersRemove: classContainers,
 	opContainersUpdate: classContainersDeploy, opContainersUpdateBack: classContainersDeploy, opContainersUpdateForget: classContainersDeploy, opContainersRemoveData: classContainersDeploy, opOwnCreate: classContainersDeploy,
 	opOwnPlan: classContainersOwn, opOwnFolders: classContainersOwn, opRegistrySet: classContainersOwn,
-	// Publishing (ADR 0030 V7; PUB1): the class of the containers with time
-	// for a download.
+	// Publishing (ADR 0030 V7; PUB1, PUB2): the class of the containers with
+	// time for a download.
 	opPublishStatus: classContainersDeploy, opPublishSetup: classContainersDeploy, opPublishAdd: classContainersDeploy,
 	opPublishChange: classContainersDeploy, opPublishRemove: classContainersDeploy, opPublishOff: classContainersDeploy,
-	opPublishOn: classContainersDeploy, opPublishUnlock: classContainersDeploy, opPublishUpdate: classContainersDeploy}
+	opPublishOn: classContainersDeploy, opPublishUnlock: classContainersDeploy, opPublishUpdate: classContainersDeploy,
+	opPublishSecond: classContainersDeploy, opPublishSecondConfirm: classContainersDeploy}
 
 func main() {
 	os.Exit(run(os.Args[1:], stateDir, hostProbeMarker, productionVendor, productionPackages, time.Now, os.Stderr))
@@ -297,8 +298,9 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 		opStorageArrayFormat, opStorageArrayCheck, opStorageArrayCheckStop:
 		refusal, made := storageFrom().change(req.Op, *req.Storage)
 		res.Refusal, res.Made = &refusal, made
-	case opPublishStatus, opPublishSetup, opPublishAdd, opPublishChange, opPublishRemove, opPublishOff, opPublishOn, opPublishUnlock, opPublishUpdate:
-		// Publishing (ADR 0030; PUB1). The class containers-deploy carries
+	case opPublishStatus, opPublishSetup, opPublishAdd, opPublishChange, opPublishRemove, opPublishOff, opPublishOn, opPublishUnlock, opPublishUpdate,
+		opPublishSecond, opPublishSecondConfirm:
+		// Publishing (ADR 0030; PUB1, PUB2). The class containers-deploy carries
 		// them; the deadline follows the download of the two images.
 		ctx, cancel := context.WithTimeout(context.Background(), publishDeadline)
 		defer cancel()

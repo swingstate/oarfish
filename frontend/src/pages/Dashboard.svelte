@@ -232,6 +232,11 @@
     const found = contributions('page', (c) => c.view !== undefined).find(({ plugin }) => plugin.id === 'containers');
     return found?.c.view ? { plugin: found.plugin, view: found.c.view } : null;
   });
+  // The publish plugin's card is the core's own, like its page (PUB2, D-C193).
+  const publishing = $derived.by(() => {
+    const found = contributions('page', (c) => c.view !== undefined).find(({ plugin }) => plugin.id === 'publish');
+    return found?.c.view ? { plugin: found.plugin, view: found.c.view } : null;
+  });
   const alertsTitle = $derived(alerts.length > 0 ? `${t.alertsHeading} (${alerts.length})` : t.alertsHeading);
 </script>
 
@@ -468,6 +473,9 @@
         {#if apps}
           <!-- Nothing shows while the renderer loads, so the row does not jump twice. -->
           {#await loadRenderer() then m}<m.AppsCard plugin={apps.plugin} view={apps.view} />{:catch}<!-- no card -->{/await}
+        {/if}
+        {#if publishing}
+          {#await loadRenderer() then m}<m.PublishCard plugin={publishing.plugin} view={publishing.view} />{:catch}<!-- no card -->{/await}
         {/if}
         {#if mesh !== undefined}<PluginParts point="dashboard.card" exclude={meshIds} />{/if}
         <Card id="device" title={t.deviceTitle} icon="device" {stale}>

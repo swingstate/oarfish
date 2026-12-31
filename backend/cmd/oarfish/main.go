@@ -339,7 +339,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		ctlRef = ctl
 		srv = server.New(addr, server.NewHandler(web.Assets(),
 			server.WithDevice(dev), server.WithHost(inventory), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
-			server.WithServices(svc), server.WithUsage(usage.New(source.Host(), runtime.NumCPU(), time.Now)), server.WithProcesses(procs.New(source.Host(), os.Getpagesize(), time.Now)), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithAppPlace(server.NewAppPlace(stateDir)), server.WithAppFront(appFront), server.WithFiles(fileSource), server.WithFilesActive(func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "files") }), server.WithFilesTrash(trash.Percent), server.WithFilesTrashSet(trash.Set), server.WithStorage(storage),
+			server.WithServices(svc), server.WithUsage(usage.New(source.Host(), runtime.NumCPU(), time.Now)), server.WithProcesses(procs.New(source.Host(), os.Getpagesize(), time.Now)), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithPublish(broker), server.WithAppPlace(server.NewAppPlace(stateDir)), server.WithAppFront(appFront), server.WithFiles(fileSource), server.WithFilesActive(func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "files") }), server.WithFilesTrash(trash.Percent), server.WithFilesTrashSet(trash.Set), server.WithStorage(storage),
 			server.WithBoards(&server.Boards{Fetch: upd, Install: boards.Install, Apply: applyBoards, Audit: auditLog.Record, NewID: newCorrelationID}),
 			server.WithAppList(&server.AppList{Fetch: upd, Broker: broker, NewID: newCorrelationID, Dir: stateDir}),
 			server.WithOwn(&server.Own{Asker: ownsvc.New(ownsvc.Config{Broker: broker, MainPID: svc.MainPID}), Broker: broker}),
@@ -466,6 +466,33 @@ func newPluginHost(broker *brokerclient.Client, svc *services.Manager, res detec
 		}
 		return nil
 	})
+	// publish.status (ADR 0030 V7; PUB2): the state of publishing for the
+	// compact view of the plugin publish. It reads with the session; the
+	// broker checks the plugin and its grant of publish.manage again.
+	calls["publish.status"] = pluginhost.Call{
+		Capability: func(args map[string]string) (string, bool) { return "publish.manage", len(args) == 0 },
+		Family:     "publish.manage",
+		Privileged: true,
+		Run: func(ctx context.Context, env pluginhost.CallEnv, _ map[string]string) (any, string) {
+			if env.Plugin != "publish" {
+				return nil, pluginhost.CallBadRequest
+			}
+			st, code := broker.PublishStatus(ctx, newCorrelationID())
+			if code != brokerclient.CodeSuccess {
+				return map[string]any{"code": string(code)}, ""
+			}
+			apps := make([]map[string]any, 0, len(st.Apps))
+			for _, a := range st.Apps {
+				apps = append(apps, map[string]any{"app": a.App, "sub": a.Sub, "login": a.Login, "class": a.Class, "up": a.Up})
+			}
+			return map[string]any{
+				"setup": st.Setup, "base": st.Base, "user": st.User, "second": st.Second, "off": st.Off, "pending": st.Pending,
+				"proxy": map[string]any{"running": st.Proxy.Running, "pinned": st.Proxy.Pinned},
+				"login": map[string]any{"running": st.Login.Running, "pinned": st.Login.Pinned},
+				"apps":  apps,
+			}, ""
+		},
+	}
 	calls["system.summary"] = pluginhost.Call{
 		Capability: func(args map[string]string) (string, bool) { return "system.read", len(args) == 0 },
 		Family:     "system.read",

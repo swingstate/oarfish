@@ -481,7 +481,9 @@ func (h packageHost) createOwn(ctx context.Context, id string, now time.Time) st
 		return refusalPlanGone
 	}
 	h.step("checking")
-	h.recoverUpdates(ctx)
+	if refusal := h.recoverUpdates(ctx); refusal != refusalNone {
+		return refusal
+	}
 	s := &p.Spec
 	on := h.deployFacts(deployChoice{})
 	if refusal := h.ownFacts(ctx, s, on); refusal != refusalNone {

@@ -71,6 +71,25 @@
       "link_hosts": null
     },
     {
+      "id": "publish",
+      "ceiling": [
+        "publish.manage"
+      ],
+      "sandbox": "none",
+      "arch": [
+        "arm64"
+      ],
+      "os_adapters": [
+        "raspberry_pi_os",
+        "ubuntu",
+        "debian_family"
+      ],
+      "boards": [
+        "*"
+      ],
+      "link_hosts": null
+    },
+    {
       "id": "backup",
       "ceiling": [
         "backup.create",

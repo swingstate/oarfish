@@ -3,6 +3,7 @@
 // chunk. Nothing outside components/plugin imports it statically.
 export { default as BackupPage } from './BackupPage.svelte';
 export { default as AppsCard } from './AppsCard.svelte';
+export { default as PublishCard } from './PublishCard.svelte';
 export { default as Framed } from './Framed.svelte';
 export { default as ObjectView } from './ObjectView.svelte';
 export { default as PluginPage } from './PluginPage.svelte';

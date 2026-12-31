@@ -250,13 +250,19 @@ func (a *admin) removeGrants() error {
 	return first
 }
 
-// writePublishPW writes the password of a publish.setup to the memory-backed
-// grants directory (ADR 0030 V6, like a share password of ADR 0020 N-6): root
-// only, a tmpfs, so a reboot leaves nothing on disk. The worker reads the file
-// by the fixed rule of the correlation id and removes it; the broker removes
-// it after the worker's end, in every case.
-func (a *admin) writePublishPW(cid, password string) error {
-	return writeAtomic(a.grantsDir, publishPWPrefix+cid+publishPWSuffix, []byte(password), true)
+// writePublishPW writes the credentials of a publish operation to the
+// memory-backed grants directory (ADR 0030 V6, like a share password of ADR
+// 0020 N-6, D-C184, PUB2): root only, a tmpfs, so a reboot leaves nothing on
+// disk. Line 1 is the password of the extra login, line 2 (when present) the
+// one-time code of a confirmation. The worker reads the file by the fixed
+// rule of the correlation id and removes it; the broker removes it after a
+// failed start and sweeps stale files before every operation.
+func (a *admin) writePublishPW(cid, password, code string) error {
+	data := password
+	if code != "" {
+		data += "\n" + code
+	}
+	return writeAtomic(a.grantsDir, publishPWPrefix+cid+publishPWSuffix, []byte(data), true)
 }
 
 // removePublishPW removes the password file of a setup; idempotent, so the

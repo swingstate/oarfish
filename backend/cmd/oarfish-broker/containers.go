@@ -99,6 +99,7 @@ const (
 	// An update (ADR 0023 B): the old version runs again, or neither does.
 	codeUpdateRolledBack code = "update_rolled_back"
 	codeUpdateFailed     code = "update_failed"
+	codeAccountRequired  code = "account_required"
 	codeDNSExists        code = "dns_app_exists"
 	codeStickMissing     code = "stick_missing"
 )
@@ -107,7 +108,7 @@ const (
 var containersRefusals = []code{codeEngineMissing, codeEngineOutput, codeEngineFailed, codeContainerGone, codeHostChanged}
 
 // deployRefusals are the further refusals of a deploy.
-var deployRefusals = append(slices.Clone(ownRefusals), codeUpdateRolledBack, codeUpdateFailed, codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeHardwareSmall, codeAppSetup, codeDNSExists, codeStickMissing)
+var deployRefusals = append(slices.Clone(ownRefusals), codeUpdateRolledBack, codeUpdateFailed, codeAccountRequired, codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeHardwareSmall, codeAppSetup, codeDNSExists, codeStickMissing)
 
 // The closed lists of a choice; the worker holds the same ones and the
 // templates themselves. The apps are those of the app list (ADR 0023).
@@ -151,7 +152,8 @@ func decodeDeploy(raw []byte) (*deployChoice, bool) {
 
 // validParts: the four members, the place when it is not the system card, and
 // for Safebucket the address and the first account, for PhotoPrism and
-// Paperless-ngx the user name and password of the first account.
+// Paperless-ngx the user name and password, and for LibreChat additionally
+// the e-mail address of the first account.
 func (c deployChoice) validParts(m map[string]json.RawMessage) bool {
 	n := 4
 	if c.Place != "" {
@@ -171,6 +173,12 @@ func (c deployChoice) validParts(m map[string]json.RawMessage) bool {
 			return false
 		}
 		n += 2
+	}
+	if c.Template == "librechat" {
+		if !reAppUser.MatchString(c.User) || !reAppEmail.MatchString(c.Email) || !reAppPassword.MatchString(c.Password) {
+			return false
+		}
+		n += 3
 	}
 	if c.Stick != "" {
 		if _, _, _, _, ok := sticks.Parts(c.Stick); !ok || c.Template != "home-assistant" {

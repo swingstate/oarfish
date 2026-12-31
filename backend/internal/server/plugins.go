@@ -40,10 +40,18 @@ var _ PluginHost = (*pluginhost.Host)(nil)
 // answer 503 plugins_unavailable; the page "Erweiterungen" does not exist.
 func WithPlugins(h PluginHost) Option { return func(c *config) { c.plugins = h } }
 
+// WithPublish enables the routes of publishing apps (ADR 0030; PUB2). Without
+// it they answer 503 plugins_unavailable.
+func WithPublish(p PublishSource) Option { return func(c *config) { c.publish = p } }
+
 type pluginsAPI struct {
 	authAPI
 	h       PluginHost
 	objects HostObjects
+	// publish is the broker source of the publishing routes (PUB2).
+	publish PublishSource
+	// publishWorks is the followed publish operation and its one-time URI.
+	publishWorks publishWorks
 	// running are the package operations that are followed.
 	running runningOperations
 	// connecting is the sign-in or connect whose success is not yet read.

@@ -129,6 +129,8 @@ jobs:
         run: npm ci
       - name: Frontend production build
         working-directory: frontend
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
         run: npm run build
       - name: Linux ARM64 bundle and manifest
         env:

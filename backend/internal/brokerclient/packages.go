@@ -95,15 +95,19 @@ type PackagePlan struct {
 	FreeBytes     uint64        `json:"free_bytes"`
 }
 
-// Operation is the step or the end of a package operation.
+// Operation is the step or the end of a package operation. For a followed
+// publish operation (PUB2) it carries the publish state once it ended with
+// success — among them the provisioning URI of a setup or a switch on, shown
+// once and in no record or journal line.
 type Operation struct {
-	Name   string       `json:"name"`
-	Done   bool         `json:"done"`
-	Phase  string       `json:"phase"`
-	Step   int          `json:"step"`
-	Steps  int          `json:"steps"`
-	Result Code         `json:"result,omitempty"`
-	Plan   *PackagePlan `json:"plan,omitempty"`
+	Name    string        `json:"name"`
+	Done    bool          `json:"done"`
+	Phase   string        `json:"phase"`
+	Step    int           `json:"step"`
+	Steps   int           `json:"steps"`
+	Result  Code          `json:"result,omitempty"`
+	Plan    *PackagePlan  `json:"plan,omitempty"`
+	Publish *PublishState `json:"publish,omitempty"`
 }
 
 // PackageAPI is what the core needs of the broker to install and remove the
@@ -238,8 +242,15 @@ func (c *Client) OperationStatus(ctx context.Context, operation, cid string) (Op
 
 var (
 	operationNames = []string{opPackagePlan, opPackageInstall, opPackageRemove, opPackagePurge, opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch,
-		"storage.mount", "storage.unmount", "storage.format", "storage.array_create", "storage.array_add", "storage.array_remove", "storage.tool_install", "containers.deploy", "containers.update", "containers.update_back", "containers.update_forget", "containers.remove_data", "containers.own_create", opOSRefresh, opOSApply, opOSRepair}
-	phaseWords = []string{"", "checking", "refreshing", "planning", "installing", "verifying", "removing", "writing",
+		"storage.mount", "storage.unmount", "storage.format", "storage.array_create", "storage.array_add", "storage.array_remove", "storage.tool_install", "containers.deploy", "containers.update", "containers.update_back", "containers.update_forget", "containers.remove_data", "containers.own_create", opOSRefresh, opOSApply, opOSRepair,
+		OpPublishSetup, OpPublishOn, OpPublishUnlock, OpPublishUpdate, OpPublishSecond, OpPublishSecondConfirm}
+	// publishOperationNames are the followed publish operations (PUB2): they
+	// have no phases, so their steps are zero.
+	publishOperationNames = []string{OpPublishSetup, OpPublishOn, OpPublishUnlock, OpPublishUpdate, OpPublishSecond, OpPublishSecondConfirm}
+	// publishResultOps are the followed publish operations whose success
+	// answers a publish state (PUB2).
+	publishResultOps = []string{OpPublishSetup, OpPublishSecond, OpPublishSecondConfirm}
+	phaseWords       = []string{"", "checking", "refreshing", "planning", "installing", "verifying", "removing", "writing",
 		"mounting", "unmounting", "preparing", "formatting", "creating", "adding", "dissolving", "downloading", "copying", "starting"}
 	packageName    = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]{0,63}$`)
 	packageVersion = regexp.MustCompile(`^[A-Za-z0-9.+:~-]{1,64}$`)
@@ -249,16 +260,29 @@ var (
 // decodeOperation checks the member operation again: the bounds of the broker.
 func decodeOperation(raw json.RawMessage) (Operation, bool) {
 	var o Operation
-	m, ok := strictMembers(raw, []string{"name", "done", "phase", "step", "steps", "result", "plan"})
+	m, ok := strictMembers(raw, []string{"name", "done", "phase", "step", "steps", "result", "plan", "publish"})
 	if !ok || m["name"] == nil || m["done"] == nil || json.Unmarshal(raw, &o) != nil {
 		return Operation{}, false
 	}
-	if !slices.Contains(operationNames, o.Name) || !slices.Contains(phaseWords, o.Phase) || o.Steps < 1 || o.Steps > 8 ||
-		o.Step < 0 || o.Step > o.Steps || o.Done != (o.Result != "") || o.Done && !packageCodeSet[o.Result] && !storageCodeSet[o.Result] && !containerCodeSet[o.Result] {
+	publishOp := slices.Contains(publishOperationNames, o.Name)
+	stepsOK := o.Steps >= 1 && o.Steps <= 8
+	if publishOp {
+		stepsOK = o.Steps == 0 && o.Step == 0 && o.Phase == ""
+	}
+	if !slices.Contains(operationNames, o.Name) || !slices.Contains(phaseWords, o.Phase) || !stepsOK ||
+		o.Step < 0 || o.Step > o.Steps || o.Done != (o.Result != "") || o.Done && !packageCodeSet[o.Result] && !storageCodeSet[o.Result] && !containerCodeSet[o.Result] && !publishCodeSet[o.Result] {
 		return Operation{}, false
 	}
 	if (o.Plan != nil) != (o.Done && (o.Name == opPackagePlan || o.Name == opEnginePlan) && o.Result == CodeSuccess) {
 		return Operation{}, false
+	}
+	if (o.Publish != nil) != (o.Done && o.Result == CodeSuccess && slices.Contains(publishResultOps, o.Name)) {
+		return Operation{}, false
+	}
+	if o.Publish != nil {
+		if _, ok := decodePublishState(m["publish"]); !ok {
+			return Operation{}, false
+		}
 	}
 	if p := o.Plan; p != nil {
 		pm, ok := strictMembers(m["plan"], []string{"id", "distribution", "packages", "download_bytes", "installed_kib", "free_bytes"})

@@ -655,7 +655,7 @@ func TestJournalLine(t *testing.T) {
 func TestStatus(t *testing.T) {
 	tb := newTestBroker(t, &fakeSys{})
 	out := string(tb.respond(Caller{UID: testUID}, []byte(`{"v":1,"op":"status","correlation_id":"`+testCID+`"}`)))
-	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-6","power_requested":false,"busy":false,"catalogue_version":38,` +
+	want := `{"v":1,"code":"success","protocol_min":1,"protocol_max":1,"build_id":"broker-6","power_requested":false,"busy":false,"catalogue_version":39,` +
 		`"operations":["worker.probe","host.probe","host.ledger","plugin.list","plugin.install","plugin.grant","plugin.revoke","plugin.activate",` +
 		`"plugin.deactivate","plugin.remove","plugin.purge","plugin.run","plugin.stop","plugin.stop_all","tailscale.status","tailscale.use",` +
 		`"tailscale.plan","tailscale.install","tailscale.remove","op.status",` +
@@ -667,7 +667,7 @@ func TestStatus(t *testing.T) {
 		`"ssh.state","ssh.install","ssh.enable","ssh.disable","ssh.password_set",` +
 		`"network.state","network.dns_set","network.confirm","network.revert",` +
 		`"network.ipv4_set","network.cable_only_set","network.wifi_add","network.wifi_forget",` +
-		`"publish.status","publish.setup","publish.add","publish.change","publish.remove","publish.off","publish.on","publish.unlock","publish.update"],"plugins_disabled":false}` + "\n"
+		`"publish.status","publish.setup","publish.add","publish.change","publish.remove","publish.off","publish.on","publish.unlock","publish.update","publish.second","publish.secondconfirm"],"plugins_disabled":false}` + "\n"
 	if out != want {
 		t.Fatalf("status = %s, want %s", out, want)
 	}

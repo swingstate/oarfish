@@ -1810,6 +1810,50 @@
         "summary": "Install or remove the software of a plugin"
       }
     },
+    "/api/v1/plugins/publish": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "State of publishing apps"
+      },
+      "post": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Run an operation of publishing apps"
+      }
+    },
     "/api/v1/plugins/use": {
       "post": {
         "parameters": [

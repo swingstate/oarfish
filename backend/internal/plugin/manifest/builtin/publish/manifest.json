@@ -1,0 +1,66 @@
+{
+  "manifest_schema": 1,
+  "id": "publish",
+  "version": "0.1.0",
+  "publisher": "first_party",
+  "name_key": "plg.publish.name",
+  "summary_key": "plg.publish.summary",
+  "api": {
+    "contract_min": 1,
+    "contract_max": 1,
+    "contract_revision_min": 1,
+    "plugin_protocol_min": 1,
+    "plugin_protocol_max": 1
+  },
+  "platforms": {
+    "arch": [
+      "arm64"
+    ],
+    "os_adapters": [
+      "raspberry_pi_os",
+      "ubuntu",
+      "debian_family"
+    ],
+    "boards": [
+      "*"
+    ],
+    "requires": [
+      "systemd"
+    ]
+  },
+  "capabilities": [
+    {
+      "id": "publish.manage",
+      "reason_key": "plg.publish.why.manage"
+    }
+  ],
+  "system_packages": [],
+  "host": {
+    "software": [],
+    "touches": [
+      "container",
+      "listener"
+    ]
+  },
+  "effects": [
+    "inbound_connections"
+  ],
+  "contributions": [
+    {
+      "point": "page",
+      "group": "workload",
+      "view": "start"
+    }
+  ],
+  "texts": {
+    "de": "de.json",
+    "en": "en.json"
+  },
+  "sandbox": "none",
+  "state": {
+    "max_bytes": 4096
+  },
+  "removal": {
+    "keeps_system_packages": true
+  }
+}

@@ -38,6 +38,11 @@ const (
 	// (G10.1, ADR 0019); publishing hooks its deactivation and removal.
 	pluginIDContainers = "containers"
 
+	// pluginIDPublish is the id of the publish plugin of the table (ADR 0030
+	// V1, PUB2); its deactivation, removal and purge switch publishing off
+	// first (V11).
+	pluginIDPublish = "publish"
+
 	// noPluginsPath is the emergency switch (ADR 0015 P6, open question 06).
 	// While it exists every plugin operation except plugin.stop_all is
 	// plugins_disabled. The installer never makes it.
@@ -122,6 +127,17 @@ var pluginTable = []pluginDef{
 		// build can do: the installation and removal of Podman.
 		ID:         pluginIDContainers,
 		Ceiling:    []string{"host.read:containers", capPackageInstallPodman, capPackageRemovePodman, capContainerRead, capContainerControl, capContainerDeploy, capContainerCreate, capRegistries},
+		Sandbox:    sandboxNone,
+		Arch:       []string{"arm64"},
+		OSAdapters: []string{"raspberry_pi_os", "ubuntu", "debian_family"},
+		Boards:     []string{"*"},
+	},
+	{
+		// The publish plugin (ADR 0030 V1, V7; PUB2): the one capability of
+		// publishing. Its page is the core's own, like the page Apps
+		// (D-C193); the plugin process answers the compact views.
+		ID:         pluginIDPublish,
+		Ceiling:    []string{capPublishManage},
 		Sandbox:    sandboxNone,
 		Arch:       []string{"arm64"},
 		OSAdapters: []string{"raspberry_pi_os", "ubuntu", "debian_family"},
@@ -275,7 +291,7 @@ func capabilityOf(r request) string {
 		return "package.remove:" + r.Engine
 	case opOperationStatus:
 		return "system.read"
-	case opPublishStatus, opPublishSetup, opPublishAdd, opPublishChange, opPublishRemove, opPublishOff, opPublishOn, opPublishUnlock, opPublishUpdate:
+	case opPublishStatus, opPublishSetup, opPublishAdd, opPublishChange, opPublishRemove, opPublishOff, opPublishOn, opPublishUnlock, opPublishUpdate, opPublishSecond, opPublishSecondConfirm:
 		// ADR 0030 V7: the capability of publishing. The plugin that holds
 		// it comes with PUB2; until then checkForPlugin refuses.
 		return capPublishManage
@@ -696,8 +712,10 @@ func (b *broker) pluginOp(c Caller, req request) answer {
 			// Deactivating stops the plugin process and no system service (P6).
 			// Deactivating the containers plugin switches publishing off first
 			// (ADR 0030 V11, review PUB1 blocker 6): its two containers must
-			// not outlive the plugin that manages their engine.
-			if p.ID == pluginIDContainers {
+			// not outlive the plugin that manages their engine. Deactivating
+			// the publish plugin itself does the same (PUB2, V11): publishing
+			// is open to the internet and must not outlive its plugin.
+			if p.ID == pluginIDContainers || p.ID == pluginIDPublish {
 				if a := b.publishOffIfSetUp(); a.Code != codeSuccess {
 					return a
 				}
@@ -710,10 +728,11 @@ func (b *broker) pluginOp(c Caller, req request) answer {
 			return answer{Code: codeAlreadyInState}
 		}
 	case opPluginRemove, opPluginPurge:
-		// Removing the containers plugin switches publishing off first
-		// (ADR 0030 V11, review PUB1 blocker 6), and blocks the removal when
-		// that fails: the two containers must not outlive their engine.
-		if p.ID == pluginIDContainers {
+		// Removing the containers plugin or the publish plugin switches
+		// publishing off first (ADR 0030 V11, review PUB1 blocker 6, PUB2),
+		// and blocks the removal when that fails: the two containers must
+		// not outlive their engine or their plugin.
+		if p.ID == pluginIDContainers || p.ID == pluginIDPublish {
 			if a := b.publishOffIfSetUp(); a.Code != codeSuccess {
 				return a
 			}

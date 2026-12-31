@@ -50,9 +50,6 @@ const (
 
 	workerStartDeadline = 20 * time.Second // deadline of one systemd-run call
 	probeWait           = 10 * time.Second // how long worker.probe waits for its result
-	// publishWait is how long publish.setup and publish.update wait: they
-	// download the two pinned images (PUB0 measured 27 s on the Zero 2 W).
-	publishWait = 300 * time.Second
 	// controlWait is below the core's deadline of one request (25 s).
 	controlWait = 22 * time.Second
 	pollEvery   = 100 * time.Millisecond
@@ -852,7 +849,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys = append(slices.Clone(refusalKeys), "ssh")
 	case opStorageMount, opStorageFormat, opStorageArrayCreate, opStorageArrayFormat:
 		keys = append(slices.Clone(refusalKeys), "made")
-	case opPublishStatus, opPublishSetup:
+	case opPublishStatus, opPublishSetup, opPublishSecond, opPublishSecondConfirm:
 		keys, limit = append(slices.Clone(refusalKeys), "publish"), maxPublishOut
 	case opPublishAdd, opPublishChange, opPublishRemove, opPublishOff, opPublishOn, opPublishUnlock, opPublishUpdate:
 		keys = refusalKeys
@@ -877,7 +874,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	if op == opNetworkState {
 		extra = "network"
 	}
-	if op == opPublishStatus || op == opPublishSetup {
+	if op == opPublishStatus || op == opPublishSetup || op == opPublishSecond || op == opPublishSecondConfirm {
 		extra = "publish"
 	}
 	if extra != "" && string(bytes.TrimSpace(m["refusal"])) != `"`+refusalNone+`"` {
@@ -1602,9 +1599,10 @@ func (b *broker) awaitWorker(req request, class workerClass, unit string) (res w
 	if isControlOp(req.Op) || isHostnameOp(req.Op) || isStorageOp(req.Op) || isContainersOp(req.Op) || isShareOp(req.Op) || isAccountOp(req.Op) || isSSHOp(req.Op) || isNetworkSettingsOp(req.Op) || req.Op == opAppsListAccept {
 		wait = b.o.controlWait
 	}
-	if req.Op == opPublishSetup || req.Op == opPublishUpdate {
-		wait = publishWait
-	} else if isPublishOp(req.Op) {
+	if isPublishOp(req.Op) {
+		// The followed publish operations never wait here (PUB2): they run
+		// detached and op.status follows them. The rest waits below the
+		// core's deadline of one request.
 		wait = b.o.controlWait
 	}
 	deadline := time.Now().Add(wait)

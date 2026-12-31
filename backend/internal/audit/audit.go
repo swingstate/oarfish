@@ -203,6 +203,20 @@ const (
 	ShareMounted   Action = "share_mounted"
 	ShareUnmounted Action = "share_unmounted"
 	ShareFailed    Action = "share_failed"
+	// Publishing apps (ADR 0030 V7, V11; PUB2), target plugin/publish: every
+	// operation is audited with its code, a refusal by the same action. Never
+	// a name, a password or a one-time code is in a record. publish_failed is
+	// aggregated.
+	PublishSetUp       Action = "publish_setup"
+	PublishAdded       Action = "publish_app_added"
+	PublishChanged     Action = "publish_app_changed"
+	PublishRemoved     Action = "publish_app_removed"
+	PublishSwitchedOff Action = "publish_off"
+	PublishSwitchedOn  Action = "publish_on"
+	PublishUnlocked    Action = "publish_unlocked"
+	PublishUpdated     Action = "publish_updated"
+	PublishSecondSet   Action = "publish_second_set"
+	PublishFailed      Action = "publish_failed"
 	// The user of the hardware (ADR 0021), target account: never a name, a key
 	// or its comment. account_user_failed is aggregated.
 	AccountUserLinked   Action = "account_user_linked"
@@ -641,8 +655,10 @@ var (
 		NetworkDNSChanged: true, NetworkConfirmed: true, NetworkReverted: true, NetworkFailed: true,
 		NetworkIPv4Changed: true, NetworkCableOnlyOn: true, NetworkCableOnlyOff: true, NetworkWifiAdded: true, NetworkWifiRemoved: true,
 		BackupCreated: true, BackupFailed: true,
-		BackupRestored: true, BackupRestoreFailed: true, BoardListInstalled: true, JournalRead: true}
-	aggregated = map[Action]bool{LoginFailed: true, MFAFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, OSFailed: true, ShareFailed: true, AccountUserFailed: true, SSHFailed: true, NetworkFailed: true, BackupFailed: true, BackupRestoreFailed: true, JournalRead: true}
+		BackupRestored: true, BackupRestoreFailed: true, BoardListInstalled: true, JournalRead: true,
+		PublishSetUp: true, PublishAdded: true, PublishChanged: true, PublishRemoved: true, PublishSwitchedOff: true,
+		PublishSwitchedOn: true, PublishUnlocked: true, PublishUpdated: true, PublishSecondSet: true, PublishFailed: true}
+	aggregated = map[Action]bool{LoginFailed: true, MFAFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, OSFailed: true, ShareFailed: true, AccountUserFailed: true, SSHFailed: true, NetworkFailed: true, BackupFailed: true, BackupRestoreFailed: true, JournalRead: true, PublishFailed: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true, TargetAccount: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
 		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true, TargetStorage: true, TargetOS: true,
@@ -758,7 +774,9 @@ var pluginActions = map[Action]bool{PluginInstalled: true, PluginApproved: true,
 	TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
 	EngineInstalled: true, EngineRemoved: true, EngineMemory: true, EngineFailed: true,
 	ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true, ContainerImageRemoved: true, ContainerInspected: true, ContainerLogRead: true, ContainerUpdated: true, ContainerUpdateUndone: true, ContainerPreviousDeleted: true, ContainerDataRemoved: true, ContainerPlaceSet: true, ContainerLimitsSet: true, RegistryAdded: true, RegistryRemoved: true,
-	TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true}
+	TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true,
+	PublishSetUp: true, PublishAdded: true, PublishChanged: true, PublishRemoved: true, PublishSwitchedOff: true,
+	PublishSwitchedOn: true, PublishUnlocked: true, PublishUpdated: true, PublishSecondSet: true, PublishFailed: true}
 
 var filesActions = map[Action]bool{FilesListed: true, FilesViewed: true, FilesDownloaded: true, FilesCreated: true, FilesRenamed: true,
 	FilesMoved: true, FilesCopied: true, FilesDeleted: true, FilesRestored: true, FilesUploaded: true, FilesSaved: true, FilesModeChanged: true, FilesCancelled: true}
