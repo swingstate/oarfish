@@ -1,11 +1,14 @@
 package main
 
 // Class C: the worker side of publishing (ADR 0030 V1, V3, V4, V6, V7, V11;
-// PUB1) against a fake engine and temporary directories. Throwaway values
-// only; the base name is the example name of ADR 0030, no real value appears.
+// PUB1, PUB2) against a fake engine and temporary directories. Throwaway
+// values only; the base name is the example name of ADR 0030, no real value
+// appears.
 
 import (
 	"context"
+	"encoding/base32"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -72,10 +75,17 @@ func publishTestList(app string, port int) string {
 ]`
 }
 
+// The list of the engine with one running app and no hidden containers (a
+// setup starts from this state).
+func publishTestAppList(app string, port int) string {
+	return `[{"Id":"` + strings.Repeat("a", 64) + `","Names":["oarfish-` + app + `"],"Image":"example.io/` + app + `:1","State":"running","Labels":{"oarfish.template":"` + app + `"},"Ports":[{"host_port":` + strconv.Itoa(port) + `,"protocol":"tcp"}]}]`
+}
+
 // The configuration of V4 from the fixed template: the global block, the
 // identity headers stripped on every name, the login, and one block per app
 // with its login mode. A name is written only when the worker sees the
-// container on its port (V11).
+// container on its port (V11). The admin API listens on a unix socket in the
+// data folder, not off and not on a TCP port (D-C184).
 func TestRenderCaddyfile(t *testing.T) {
 	rec := &publishRecord{Base: "home.example.org", User: "alice", Apps: []publishRecordApp{
 		{App: "jellyfin", Sub: "fotos", Login: "extra", Port: 8080},
@@ -84,7 +94,7 @@ func TestRenderCaddyfile(t *testing.T) {
 	}}
 	out := string(renderCaddyfile(rec, map[string]int{"jellyfin": 8080, "syncthing": 8081}))
 	for _, want := range []string{
-		"admin off", "http_port 8880", "https_port 8943", "protocols h1 h2",
+		"admin unix//data/" + publishAdminSock, "http_port 8880", "https_port 8943", "protocols h1 h2",
 		"(strip_identity) {", "request_header -Remote-User", "request_header -Remote-Groups",
 		"auth.home.example.org {", "reverse_proxy 127.0.0.1:8478",
 		"fotos.home.example.org {", "forward_auth 127.0.0.1:8478 {", "uri /api/auth/caddy",
@@ -94,6 +104,11 @@ func TestRenderCaddyfile(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
+	}
+	// The admin API is not off (D-C184: changes are applied by a reload over
+	// the socket) and no TCP control port appears.
+	if strings.Contains(out, "admin off") {
+		t.Errorf("the admin API is off:\n%s", out)
 	}
 	// immich is not up: its name answers nothing (V11).
 	if strings.Contains(out, "bilder.home.example.org") {
@@ -107,7 +122,8 @@ func TestRenderCaddyfile(t *testing.T) {
 	}
 }
 
-// The argv of the two hidden containers (V1, V2, V3 corrected, V11).
+// The argv of the two hidden containers (V1, V2, V3 corrected, V11) and of
+// the validate and the reload of D-C184.
 func TestPublishArgv(t *testing.T) {
 	proxy := strings.Join(publishProxyArgs("/srv/oarfish-apps/publish"), " ")
 	for _, want := range []string{
@@ -141,6 +157,21 @@ func TestPublishArgv(t *testing.T) {
 	if !strings.Contains(validate, "caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile") || !strings.Contains(validate, "--cap-add net_bind_service") {
 		t.Errorf("validate argv: %s", validate)
 	}
+	// The reload of D-C184: a throwaway container of the pinned image with
+	// the same capability form, the new file and the data folder with the
+	// admin socket mounted, and the socket as the address.
+	reload := strings.Join(publishReloadArgs("/srv/oarfish-apps/publish"), " ")
+	for _, want := range []string{
+		"run --rm", "--cap-drop ALL", "--cap-add net_bind_service", "--security-opt no-new-privileges",
+		"/srv/oarfish-apps/publish/Caddyfile:/etc/caddy/Caddyfile:ro",
+		"/srv/oarfish-apps/publish/proxy-data:/data",
+		"caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile",
+		"--address unix//data/" + publishAdminSock, publishProxyImage,
+	} {
+		if !strings.Contains(reload, want) {
+			t.Errorf("reload argv misses %q: %s", want, reload)
+		}
+	}
 	// Both images are pinned by digest (V1).
 	for _, image := range []string{publishProxyImage, publishLoginImage} {
 		if !strings.Contains(image, "@sha256:") {
@@ -172,9 +203,11 @@ func TestLoginEnv(t *testing.T) {
 
 // The setup of V4 and V6 with a fake engine: the folders, the users file with
 // the bcrypt hash, the configuration, the two containers, the record, and the
-// restart service of V11.
+// restart service of V11. With the second factor (PUB2) the users file stays
+// without the secret, the secret waits root-only as pending, and the
+// provisioning URI travels in this answer once.
 func TestPublishSetup(t *testing.T) {
-	h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	h, calls := newPublishHost(t, publishTestMeminfo, publishTestAppList("jellyfin", 8080))
 	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
 	req := request{Op: opPublishSetup, CorrelationID: strings.Repeat("a", 64),
 		Publish: &publishRequest{Base: "home.example.org", User: "alice", Second: true}}
@@ -190,17 +223,27 @@ func TestPublishSetup(t *testing.T) {
 	if refusal != refusalNone {
 		t.Fatalf("setup: %q (calls %v)", refusal, *calls)
 	}
-	if st == nil || !st.Setup || st.Provisioning == "" || !strings.HasPrefix(st.Provisioning, "otpauth://totp/alice?secret=") {
+	if st == nil || !st.Setup || st.Second || !st.Pending {
 		t.Errorf("answer: %+v", st)
 	}
-	// The users file: one line, the bcrypt hash of the password, the secret
-	// of the second factor; mode 0600, owned by the engine's user.
+	// The pending secret of the second factor (PUB2): root-only, next to the
+	// record; the provisioning URI of this answer carries it once.
+	pend, err := h.readPublishPending()
+	if err != nil || pend == nil || pend.User != "alice" {
+		t.Fatalf("pending: %+v %v", pend, err)
+	}
+	if st.Provisioning != "otpauth://totp/alice?secret="+pend.Secret+"&issuer=Oarfish" {
+		t.Errorf("provisioning: %q", st.Provisioning)
+	}
+	// The users file: one line, the bcrypt hash of the password, WITHOUT the
+	// secret of the second factor — it goes in only after the one code of
+	// publish.secondconfirm (PUB2). Mode 0600, owned by the engine's user.
 	users, err := os.ReadFile(h.root + "/srv/oarfish-apps/publish/login-data/users.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
 	parts := strings.Split(strings.TrimRight(string(users), "\n"), ":")
-	if len(parts) != 3 || parts[0] != "alice" {
+	if len(parts) != 2 || parts[0] != "alice" {
 		t.Fatalf("users file: %q", users)
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(parts[1]), []byte("a-throwaway-password-1")); err != nil {
@@ -234,14 +277,21 @@ func TestPublishSetup(t *testing.T) {
 			t.Errorf("calls miss %q", want)
 		}
 	}
-	// The record is kept, without the password.
+	// The record is kept, without the password and with the second factor
+	// still off (it counts only after the one code of publish.secondconfirm,
+	// PUB2).
 	rec, err := h.readPublishRecord()
-	if err != nil || rec == nil || rec.Base != "home.example.org" || rec.User != "alice" || !rec.Second {
+	if err != nil || rec == nil || rec.Base != "home.example.org" || rec.User != "alice" || rec.Second {
 		t.Errorf("record: %+v %v", rec, err)
 	}
 	raw, _ := os.ReadFile(filepath.Join(h.stateDir, publishRecordName))
 	if strings.Contains(string(raw), "a-throwaway-password-1") || strings.Contains(string(raw), "$2") {
 		t.Errorf("the record carries a secret: %s", raw)
+	}
+	// The pending file carries the one-time secret, never the password.
+	rawPend, _ := os.ReadFile(filepath.Join(h.stateDir, publishPendingName))
+	if strings.Contains(string(rawPend), "a-throwaway-password-1") || strings.Contains(string(rawPend), "$2") {
+		t.Errorf("the pending file carries the password: %s", rawPend)
 	}
 	// A second setup is refused (V7).
 	if refusal, _ := h.publishSetup(context.Background(), req, rec, on); refusal != refusalPublishAlreadySetup {
@@ -316,6 +366,32 @@ func TestPublishSetupRefusals(t *testing.T) {
 	}
 }
 
+// PUB2: with the second factor the pending secret is written before anything
+// starts, and every failure of the setup takes it back.
+func TestPublishSetupPendingRemovedOnFailure(t *testing.T) {
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	h, calls := newPublishHost(t, publishTestMeminfo, "[]")
+	failValidate(h, calls, "[]")
+	req := request{Op: opPublishSetup, CorrelationID: strings.Repeat("b", 64),
+		Publish: &publishRequest{Base: "home.example.org", User: "alice", Second: true}}
+	pwPath := h.root + publishPWPath(req.CorrelationID)
+	if err := os.MkdirAll(filepath.Dir(pwPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pwPath, []byte("a-throwaway-password-1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if refusal, _ := h.publishSetup(context.Background(), req, nil, on); refusal != refusalPublishFailed {
+		t.Fatalf("setup with a failing validate: %q", refusal)
+	}
+	if pend, err := h.readPublishPending(); err != nil || pend != nil {
+		t.Errorf("the pending secret stayed after a failed setup: %+v %v", pend, err)
+	}
+	if _, err := os.Stat(filepath.Join(h.stateDir, publishPendingName)); !os.IsNotExist(err) {
+		t.Errorf("the pending file is still there: %v", err)
+	}
+}
+
 // The password file is removed in every case (owner, 2026-12-29): success,
 // error, crash and reboot. The worker removes it after reading; the broker
 // removes it after the worker's end and sweeps stale files; the directory is
@@ -331,12 +407,12 @@ func TestPublishPasswordFileCases(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	// Success and error: readPublishPassword removes the file in both cases.
+	// Success and error: readPublishGrant removes the file in both cases.
 	if err := os.WriteFile(path, []byte("a-throwaway-password-1"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if pw, err := h.readPublishPassword(cid); err != nil || pw != "a-throwaway-password-1" {
-		t.Errorf("read: %q %v", pw, err)
+	if pw, code, err := h.readPublishGrant(cid); err != nil || pw != "a-throwaway-password-1" || code != "" {
+		t.Errorf("read: %q %q %v", pw, code, err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("success: still there: %v", err)
@@ -344,7 +420,7 @@ func TestPublishPasswordFileCases(t *testing.T) {
 	if err := os.WriteFile(path, []byte("bad\nline\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.readPublishPassword(cid); err == nil {
+	if _, _, err := h.readPublishGrant(cid); err == nil {
 		t.Errorf("a line end in the file was accepted")
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -353,8 +429,97 @@ func TestPublishPasswordFileCases(t *testing.T) {
 	// Crash: a file left behind is gone after a reboot, because the directory
 	// is a tmpfs; until then the broker's sweep removes it (tested there).
 	// Here: a missing file after a reboot is an error, not a panic.
-	if _, err := h.readPublishPassword(strings.Repeat("d", 64)); err == nil {
+	if _, _, err := h.readPublishGrant(strings.Repeat("d", 64)); err == nil {
 		t.Errorf("a missing file after a reboot was accepted")
+	}
+}
+
+// The forms of the grant file of the fixed rule (PUB2): line 1 is the
+// password, line 2 (when present) the one-time code of a confirmation, six
+// digits. The file is removed in every case.
+func TestReadPublishGrant(t *testing.T) {
+	h, _ := newPublishHost(t, publishTestMeminfo, "[]")
+	cid := strings.Repeat("e", 64)
+	path := h.root + publishPWPath(cid)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		content  string
+		pw, code string
+		wantErr  bool
+	}{
+		"password only":     {"a-throwaway-password-1", "a-throwaway-password-1", "", false},
+		"password and code": {"a-throwaway-password-1\n123456", "a-throwaway-password-1", "123456", false},
+		"code too short":    {"a-throwaway-password-1\n12345", "", "", true},
+		"code with letters": {"a-throwaway-password-1\n12345a", "", "", true},
+		"three lines":       {"a-throwaway-password-1\n123456\nextra", "", "", true},
+		"colon in password": {"a:throwaway-password", "", "", true},
+		"empty password":    {"\n123456", "", "", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := os.WriteFile(path, []byte(tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			pw, code, err := h.readPublishGrant(cid)
+			if tc.wantErr {
+				if err == nil {
+					t.Errorf("accepted: %q %q", pw, code)
+				}
+			} else if err != nil || pw != tc.pw || code != tc.code {
+				t.Errorf("got %q %q %v, want %q %q", pw, code, err, tc.pw, tc.code)
+			}
+			// The file is removed in every case.
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Errorf("the grant file is still there: %v", err)
+			}
+		})
+	}
+}
+
+// RFC 6238, appendix B, SHA-1: the same vectors as the second factor of the
+// account (backend/internal/auth), here in the six digits of ADR 0024 T1 —
+// the last six of the eight digits of the appendix.
+func TestTotpCodeVectors(t *testing.T) {
+	secret := []byte("12345678901234567890")
+	for at, want8 := range map[int64]string{59: "94287082", 1111111109: "07081804", 1111111111: "14050471",
+		1234567890: "89005924", 2000000000: "69279037", 20000000000: "65353130"} {
+		if got := totpCode(secret, at/30); got != want8[2:] {
+			t.Errorf("at %d: %s, want %s", at, got, want8[2:])
+		}
+	}
+}
+
+// The window of ADR 0024 T1: the code of the current step and of one step
+// before or after match; the codes of the steps outside the window and a
+// wrong code do not.
+func TestTotpMatchWindow(t *testing.T) {
+	secret := []byte("12345678901234567890")
+	now := time.Unix(1111111109, 0)
+	cur := now.Unix() / 30
+	codes := map[int64]string{}
+	for step := cur - 2; step <= cur+2; step++ {
+		codes[step] = totpCode(secret, step)
+	}
+	for _, step := range []int64{cur - 1, cur, cur + 1} {
+		if !totpMatch(secret, codes[step], now) {
+			t.Errorf("the code of step %d (current %d) does not match", step, cur)
+		}
+	}
+	for _, step := range []int64{cur - 2, cur + 2} {
+		if totpMatch(secret, codes[step], now) {
+			t.Errorf("the code of step %d outside the window matches", step)
+		}
+	}
+	// A wrong code of six digits never matches.
+	window := []string{codes[cur-1], codes[cur], codes[cur+1]}
+	wrong := "000000"
+	for slices.Contains(window, wrong) {
+		n, _ := strconv.Atoi(wrong)
+		wrong = fmt.Sprintf("%06d", n+1)
+	}
+	if totpMatch(secret, wrong, now) {
+		t.Errorf("the wrong code %q matches", wrong)
 	}
 }
 
@@ -689,6 +854,14 @@ func TestPublishOffStaysOff(t *testing.T) {
 			t.Errorf("%s while off: %q, want %q", name, got, refusalPublishOff)
 		}
 	}
+	// The operations of the second factor refuse while off too (PUB2), before
+	// they read the grant file of the fixed rule.
+	if got, _ := h.publishSecond(ctx, request{Publish: &publishRequest{Second: true}}, rec, on); got != refusalPublishOff {
+		t.Errorf("second while off: %q, want %q", got, refusalPublishOff)
+	}
+	if got, _ := h.publishSecondConfirm(ctx, request{Publish: &publishRequest{}}, rec, on); got != refusalPublishOff {
+		t.Errorf("secondconfirm while off: %q, want %q", got, refusalPublishOff)
+	}
 	// The status says off.
 	refusal, st := h.publishStatus(ctx, rec)
 	if refusal != refusalNone || st == nil || !st.Off || !st.Setup {
@@ -748,6 +921,364 @@ func TestPublishOn(t *testing.T) {
 	if got := h2.publishOn(ctx, nil, on); got != refusalPublishNotSetup {
 		t.Errorf("on without setup: %q", got)
 	}
+}
+
+// PUB2 (D-C185): publish.second switches the second factor of the extra login
+// on or off after the setup. The password travels in the file of the fixed
+// rule and is verified against the bcrypt hash of the users file; a failed
+// change keeps the old state.
+func TestPublishSecond(t *testing.T) {
+	ctx := context.Background()
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	const password = "a-throwaway-password-1"
+	// The base32 secret of the RFC 6238 vectors: 20 bytes, no padding.
+	const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+	// mk makes a host with a set-up publishing: the record, the folders and
+	// the users file with the bcrypt hash of the password, with the secret of
+	// the second factor when withSecret is true.
+	mk := func(t *testing.T, rec *publishRecord, withSecret bool) (*packageHost, *[]string, string) {
+		t.Helper()
+		h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+		if err := h.writePublishRecord(rec); err != nil {
+			t.Fatal(err)
+		}
+		folder, refusal := h.appFolders("", publishFolder, []string{"proxy-data", "proxy-config", "login-data"}, on.uid, on.gid)
+		if refusal != refusalNone {
+			t.Fatalf("folders: %q", refusal)
+		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := ""
+		if withSecret {
+			s = secret
+		}
+		if refusal := h.writePublishUsers(folder, rec.User, string(hash), s, on); refusal != refusalNone {
+			t.Fatalf("users file: %q", refusal)
+		}
+		return h, calls, folder
+	}
+	grant := func(t *testing.T, h *packageHost, cid, content string) {
+		t.Helper()
+		path := h.root + publishPWPath(cid)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	usersLine := func(t *testing.T, h *packageHost, folder string) string {
+		t.Helper()
+		b, err := os.ReadFile(h.root + publishUsersPath(folder))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimRight(string(b), "\n")
+	}
+	// No record: publish_not_setup.
+	h, _ := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	if got, _ := h.publishSecond(ctx, request{Publish: &publishRequest{Second: true}}, nil, on); got != refusalPublishNotSetup {
+		t.Errorf("second without setup: %q, want %q", got, refusalPublishNotSetup)
+	}
+	// While off: publish_off, before the grant file is read.
+	recOff := &publishRecord{Base: "home.example.org", User: "alice", Off: true}
+	if got, _ := h.publishSecond(ctx, request{Publish: &publishRequest{Second: true}}, recOff, on); got != refusalPublishOff {
+		t.Errorf("second while off: %q, want %q", got, refusalPublishOff)
+	}
+	// A wrong password: publish_password_wrong, and nothing changes.
+	t.Run("wrong password", func(t *testing.T) {
+		rec := &publishRecord{Base: "home.example.org", User: "alice"}
+		h, _, folder := mk(t, rec, false)
+		before := usersLine(t, h, folder)
+		cid := strings.Repeat("e", 64)
+		grant(t, h, cid, "wrong-password")
+		got, _ := h.publishSecond(ctx, request{Op: opPublishSecond, CorrelationID: cid, Publish: &publishRequest{Second: true}}, rec, on)
+		if got != refusalPublishPasswordWrong {
+			t.Errorf("wrong password: %q, want %q", got, refusalPublishPasswordWrong)
+		}
+		if after := usersLine(t, h, folder); after != before {
+			t.Errorf("the users file changed: %q -> %q", before, after)
+		}
+		if pend, err := h.readPublishPending(); err != nil || pend != nil {
+			t.Errorf("a pending secret was written: %+v %v", pend, err)
+		}
+		// The grant file is removed after reading, in every case.
+		if _, err := os.Stat(h.root + publishPWPath(cid)); !os.IsNotExist(err) {
+			t.Errorf("the grant file is still there: %v", err)
+		}
+	})
+	// Switch on: a new secret waits root-only as pending, the answer carries
+	// its provisioning URI once, and nothing on the host changes yet.
+	t.Run("switch on", func(t *testing.T) {
+		rec := &publishRecord{Base: "home.example.org", User: "alice"}
+		h, calls, folder := mk(t, rec, false)
+		before := usersLine(t, h, folder)
+		cid := strings.Repeat("e", 64)
+		grant(t, h, cid, password)
+		got, st := h.publishSecond(ctx, request{Op: opPublishSecond, CorrelationID: cid, Publish: &publishRequest{Second: true}}, rec, on)
+		if got != refusalNone || st == nil {
+			t.Fatalf("switch on: %q %+v", got, st)
+		}
+		pend, err := h.readPublishPending()
+		if err != nil || pend == nil || pend.User != "alice" {
+			t.Fatalf("pending: %+v %v", pend, err)
+		}
+		if st.Provisioning != "otpauth://totp/alice?secret="+pend.Secret+"&issuer=Oarfish" {
+			t.Errorf("provisioning: %q", st.Provisioning)
+		}
+		if !st.Pending {
+			t.Errorf("the answer does not say that a second factor waits: %+v", st)
+		}
+		// The users file and the record are unchanged: the secret goes in
+		// only after the one code of publish.secondconfirm.
+		if after := usersLine(t, h, folder); after != before {
+			t.Errorf("the users file changed on the switch on: %q -> %q", before, after)
+		}
+		if got, _ := h.readPublishRecord(); got == nil || got.Second {
+			t.Errorf("the record changed on the switch on: %+v", got)
+		}
+		// Nothing on the host changes: no restart of the login.
+		joined := strings.Join(*calls, "\n")
+		if strings.Contains(joined, "stop "+publishLoginName) || strings.Contains(joined, "run --detach") {
+			t.Errorf("the switch on changed the host: %v", *calls)
+		}
+	})
+	// Switch off: the secret goes out of the users file, the login starts
+	// again without it, the record says off, and a pending secret is removed.
+	t.Run("switch off", func(t *testing.T) {
+		rec := &publishRecord{Base: "home.example.org", User: "alice", Second: true}
+		h, calls, folder := mk(t, rec, true)
+		if err := h.writePublishPending(&publishPending{User: "alice", Secret: secret}); err != nil {
+			t.Fatal(err)
+		}
+		cid := strings.Repeat("e", 64)
+		grant(t, h, cid, password)
+		got, st := h.publishSecond(ctx, request{Op: opPublishSecond, CorrelationID: cid, Publish: &publishRequest{Second: false}}, rec, on)
+		if got != refusalNone || st == nil || st.Second || st.Pending {
+			t.Fatalf("switch off: %q %+v", got, st)
+		}
+		// The users file lost the secret: one line, user and hash only.
+		if line := usersLine(t, h, folder); strings.Count(line, ":") != 1 {
+			t.Errorf("the users file still carries the secret: %q", line)
+		}
+		// The login was restarted without the secret.
+		joined := strings.Join(*calls, "\n")
+		if !strings.Contains(joined, "stop "+publishLoginName) || !strings.Contains(joined, "run --detach") {
+			t.Errorf("the login was not restarted: %v", *calls)
+		}
+		// The record says the second factor is off, and the pending secret
+		// is gone.
+		if got, _ := h.readPublishRecord(); got == nil || got.Second {
+			t.Errorf("the record does not say off: %+v", got)
+		}
+		if pend, err := h.readPublishPending(); err != nil || pend != nil {
+			t.Errorf("the pending secret stayed: %+v %v", pend, err)
+		}
+	})
+	// A failed restart on the switch off puts the old users file back.
+	t.Run("switch off with a failing restart", func(t *testing.T) {
+		rec := &publishRecord{Base: "home.example.org", User: "alice", Second: true}
+		h, _, folder := mk(t, rec, true)
+		h.answersHTTP = func(context.Context, int, string) bool { return false }
+		before := usersLine(t, h, folder)
+		cid := strings.Repeat("e", 64)
+		grant(t, h, cid, password)
+		got, _ := h.publishSecond(ctx, request{Op: opPublishSecond, CorrelationID: cid, Publish: &publishRequest{Second: false}}, rec, on)
+		if got != refusalPublishFailed {
+			t.Errorf("switch off with a failing restart: %q, want %q", got, refusalPublishFailed)
+		}
+		if after := usersLine(t, h, folder); after != before {
+			t.Errorf("the old users file was not restored: %q -> %q", before, after)
+		}
+		if got, _ := h.readPublishRecord(); got == nil || !got.Second {
+			t.Errorf("the record changed although the restart failed: %+v", got)
+		}
+	})
+}
+
+// PUB2: publish.secondconfirm activates a pending second factor after one
+// matching code. The password and the code travel in the file of the fixed
+// rule; a wrong code or password changes nothing, and a failed change keeps
+// the old state.
+func TestPublishSecondConfirm(t *testing.T) {
+	ctx := context.Background()
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	const password = "a-throwaway-password-1"
+	raw := []byte("12345678901234567890") // 20 bytes, the RFC 6238 secret
+	secret := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(raw)
+	fixed := time.Unix(1111111109, 0)
+	code := totpCode(raw, fixed.Unix()/30)
+	// mk makes a host with a set-up publishing without the second factor: the
+	// record, the folders, the users file with the bcrypt hash of the
+	// password and without the secret, the clock fixed, and the pending
+	// secret when pending is true.
+	mk := func(t *testing.T, rec *publishRecord, pending bool) (*packageHost, *[]string, string) {
+		t.Helper()
+		h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+		h.now = func() time.Time { return fixed }
+		if err := h.writePublishRecord(rec); err != nil {
+			t.Fatal(err)
+		}
+		folder, refusal := h.appFolders("", publishFolder, []string{"proxy-data", "proxy-config", "login-data"}, on.uid, on.gid)
+		if refusal != refusalNone {
+			t.Fatalf("folders: %q", refusal)
+		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if refusal := h.writePublishUsers(folder, rec.User, string(hash), "", on); refusal != refusalNone {
+			t.Fatalf("users file: %q", refusal)
+		}
+		if pending {
+			if err := h.writePublishPending(&publishPending{User: rec.User, Secret: secret}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return h, calls, folder
+	}
+	grant := func(t *testing.T, h *packageHost, cid, content string) {
+		t.Helper()
+		path := h.root + publishPWPath(cid)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	usersLine := func(t *testing.T, h *packageHost, folder string) string {
+		t.Helper()
+		b, err := os.ReadFile(h.root + publishUsersPath(folder))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimRight(string(b), "\n")
+	}
+	// No pending secret: publish_second_pending.
+	t.Run("no pending", func(t *testing.T) {
+		rec := &publishRecord{Base: "home.example.org", User: "alice"}
+		h, _, folder := mk(t, rec, false)
+		before := usersLine(t, h, folder)
+		cid := strings.Repeat("f", 64)
+		grant(t, h, cid, password+"\n"+code)
+		got, _ := h.publishSecondConfirm(ctx, request{Op: opPublishSecondConfirm, CorrelationID: cid}, rec, on)
+		if got != refusalPublishSecondPending {
+			t.Errorf("no pending: %q, want %q", got, refusalPublishSecondPending)
+		}
+		if after := usersLine(t, h, folder); after != before {
+			t.Errorf("the users file changed: %q -> %q", before, after)
+		}
+	})
+	// A wrong code: publish_code_invalid, and nothing changes.
+	t.Run("wrong code", func(t *testing.T) {
+		rec := &publishRecord{Base: "home.example.org", User: "alice"}
+		h, calls, folder := mk(t, rec, true)
+		before := usersLine(t, h, folder)
+		// A code of six digits outside the window of the fixed clock.
+		cur := fixed.Unix() / 30
+		window := []string{totpCode(raw, cur-1), totpCode(raw, cur), totpCode(raw, cur+1)}
+		wrong := "000000"
+		for slices.Contains(window, wrong) {
+			n, _ := strconv.Atoi(wrong)
+			wrong = fmt.Sprintf("%06d", n+1)
+		}
+		cid := strings.Repeat("f", 64)
+		grant(t, h, cid, password+"\n"+wrong)
+		got, _ := h.publishSecondConfirm(ctx, request{Op: opPublishSecondConfirm, CorrelationID: cid}, rec, on)
+		if got != refusalPublishCodeInvalid {
+			t.Errorf("wrong code: %q, want %q", got, refusalPublishCodeInvalid)
+		}
+		if after := usersLine(t, h, folder); after != before {
+			t.Errorf("the users file changed: %q -> %q", before, after)
+		}
+		if pend, err := h.readPublishPending(); err != nil || pend == nil {
+			t.Errorf("the pending secret is gone after a wrong code: %+v %v", pend, err)
+		}
+		if got, _ := h.readPublishRecord(); got == nil || got.Second {
+			t.Errorf("the record changed after a wrong code: %+v", got)
+		}
+		joined := strings.Join(*calls, "\n")
+		if strings.Contains(joined, "stop "+publishLoginName) {
+			t.Errorf("the login was restarted after a wrong code: %v", *calls)
+		}
+	})
+	// A wrong password: publish_password_wrong, before the code is checked.
+	t.Run("wrong password", func(t *testing.T) {
+		rec := &publishRecord{Base: "home.example.org", User: "alice"}
+		h, _, folder := mk(t, rec, true)
+		before := usersLine(t, h, folder)
+		cid := strings.Repeat("f", 64)
+		grant(t, h, cid, "wrong-password\n"+code)
+		got, _ := h.publishSecondConfirm(ctx, request{Op: opPublishSecondConfirm, CorrelationID: cid}, rec, on)
+		if got != refusalPublishPasswordWrong {
+			t.Errorf("wrong password: %q, want %q", got, refusalPublishPasswordWrong)
+		}
+		if after := usersLine(t, h, folder); after != before {
+			t.Errorf("the users file changed: %q -> %q", before, after)
+		}
+		if pend, err := h.readPublishPending(); err != nil || pend == nil {
+			t.Errorf("the pending secret is gone after a wrong password: %+v %v", pend, err)
+		}
+	})
+	// One matching code: the secret goes into the users file, the login starts
+	// again with it, the record says on, and the pending secret is removed.
+	t.Run("success", func(t *testing.T) {
+		rec := &publishRecord{Base: "home.example.org", User: "alice"}
+		h, calls, folder := mk(t, rec, true)
+		cid := strings.Repeat("f", 64)
+		grant(t, h, cid, password+"\n"+code)
+		got, st := h.publishSecondConfirm(ctx, request{Op: opPublishSecondConfirm, CorrelationID: cid}, rec, on)
+		if got != refusalNone || st == nil || !st.Second || st.Pending {
+			t.Fatalf("confirm: %q %+v", got, st)
+		}
+		// The users file carries the secret now: user, hash, secret.
+		parts := strings.Split(usersLine(t, h, folder), ":")
+		if len(parts) != 3 || parts[2] != secret {
+			t.Errorf("the users file does not carry the secret: %q", parts)
+		}
+		// The login was restarted with the secret.
+		joined := strings.Join(*calls, "\n")
+		if !strings.Contains(joined, "stop "+publishLoginName) || !strings.Contains(joined, "run --detach") {
+			t.Errorf("the login was not restarted: %v", *calls)
+		}
+		// The record says on, and the pending secret and the grant file are
+		// gone.
+		if got, _ := h.readPublishRecord(); got == nil || !got.Second {
+			t.Errorf("the record does not say on: %+v", got)
+		}
+		if pend, err := h.readPublishPending(); err != nil || pend != nil {
+			t.Errorf("the pending secret stayed: %+v %v", pend, err)
+		}
+		if _, err := os.Stat(h.root + publishPWPath(cid)); !os.IsNotExist(err) {
+			t.Errorf("the grant file is still there: %v", err)
+		}
+	})
+	// A failed restart puts the old state back: the users file without the
+	// secret, the record off, the pending secret kept.
+	t.Run("restart failure", func(t *testing.T) {
+		rec := &publishRecord{Base: "home.example.org", User: "alice"}
+		h, _, folder := mk(t, rec, true)
+		h.answersHTTP = func(context.Context, int, string) bool { return false }
+		before := usersLine(t, h, folder)
+		cid := strings.Repeat("f", 64)
+		grant(t, h, cid, password+"\n"+code)
+		got, _ := h.publishSecondConfirm(ctx, request{Op: opPublishSecondConfirm, CorrelationID: cid}, rec, on)
+		if got != refusalPublishFailed {
+			t.Errorf("confirm with a failing restart: %q, want %q", got, refusalPublishFailed)
+		}
+		if after := usersLine(t, h, folder); after != before {
+			t.Errorf("the old users file was not restored: %q -> %q", before, after)
+		}
+		if got, _ := h.readPublishRecord(); got == nil || got.Second {
+			t.Errorf("the record changed although the restart failed: %+v", got)
+		}
+		if pend, err := h.readPublishPending(); err != nil || pend == nil {
+			t.Errorf("the pending secret is gone after a failed confirm: %+v %v", pend, err)
+		}
+	})
 }
 
 // review PUB1, blocker 8: off works even when the record cannot be read.
@@ -820,7 +1351,7 @@ func TestApplyValidatesBeforeSwap(t *testing.T) {
 		}
 		return []byte("[]"), 0, nil
 	}
-	if got := h.applyCaddyfile(ctx, folder, []byte("new\n"), on, true); got != refusalPublishFailed {
+	if got := h.applyCaddyfile(ctx, folder, []byte("new\n"), on, true, false); got != refusalPublishFailed {
 		t.Fatalf("apply with a failing validate: %q", got)
 	}
 	b, err := os.ReadFile(h.root + folder + "/Caddyfile")
@@ -840,17 +1371,25 @@ func TestApplyValidatesBeforeSwap(t *testing.T) {
 	if _, err := os.Stat(h.root + folder + "/Caddyfile.new"); !os.IsNotExist(err) {
 		t.Errorf("the new file was left behind: %v", err)
 	}
-	// A passing validate: validate before stop, swap, then start; the file
-	// belongs to the engine's user with mode 0600.
+	// A passing validate with a running proxy: validate, swap, then a reload
+	// over the admin socket (D-C184) — no stop, no rm, no fresh run.
 	h2, calls2 := mk(t)
-	if got := h2.applyCaddyfile(ctx, folder, []byte("new\n"), on, true); got != refusalNone {
+	if got := h2.applyCaddyfile(ctx, folder, []byte("new\n"), on, true, false); got != refusalNone {
 		t.Fatalf("apply: %q (calls %v)", got, *calls2)
 	}
 	joined2 := strings.Join(*calls2, "\n")
 	vi := strings.Index(joined2, "validate")
-	st := strings.Index(joined2, "stop "+publishProxyName)
-	if vi < 0 || st < 0 || vi > st {
-		t.Errorf("the validate did not happen before the stop: %v", *calls2)
+	ri := strings.Index(joined2, "caddy reload")
+	if vi < 0 || ri < 0 || vi > ri {
+		t.Errorf("the validate did not happen before the reload: %v", *calls2)
+	}
+	if !strings.Contains(joined2, "--address unix//data/"+publishAdminSock) {
+		t.Errorf("the reload does not use the admin socket: %v", *calls2)
+	}
+	for _, bad := range []string{"stop " + publishProxyName, "rm --force", "run --detach"} {
+		if strings.Contains(joined2, bad) {
+			t.Errorf("a running proxy was stopped or started (%q) instead of reloaded: %v", bad, *calls2)
+		}
 	}
 	fi, err := os.Stat(h2.root + folder + "/Caddyfile")
 	if err != nil {
@@ -861,6 +1400,205 @@ func TestApplyValidatesBeforeSwap(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(h2.root + folder + "/Caddyfile"); string(b) != "new\n" {
 		t.Errorf("the new file was not swapped in: %q", b)
+	}
+}
+
+// D-C184: a running proxy takes a new configuration by a reload over its
+// private admin socket — the proxy keeps answering while the new
+// configuration takes effect, and no stop, rm or fresh run of the proxy
+// appears.
+func TestApplyCaddyfileReload(t *testing.T) {
+	ctx := context.Background()
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	folder := "/srv/oarfish-apps/publish"
+	h, calls := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
+	if err := os.MkdirAll(h.root+folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h.root+folder+"/Caddyfile", []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.applyCaddyfile(ctx, folder, []byte("new\n"), on, true, false); got != refusalNone {
+		t.Fatalf("apply with a running proxy: %q (calls %v)", got, *calls)
+	}
+	joined := strings.Join(*calls, "\n")
+	if !strings.Contains(joined, "caddy reload") || !strings.Contains(joined, "--address unix//data/"+publishAdminSock) {
+		t.Errorf("no reload over the admin socket: %v", *calls)
+	}
+	for _, bad := range []string{"stop " + publishProxyName, "rm --force", "run --detach"} {
+		if strings.Contains(joined, bad) {
+			t.Errorf("the running proxy was stopped or started (%q) instead of reloaded: %v", bad, *calls)
+		}
+	}
+	if b, _ := os.ReadFile(h.root + folder + "/Caddyfile"); string(b) != "new\n" {
+		t.Errorf("the new file was not swapped in: %q", b)
+	}
+}
+
+// D-C184: when the reload fails AFTER the swap on a fail-closed path (a name
+// was taken out), the proxy is stopped, the new file without the removed name
+// stays, and the old file is never put back.
+func TestApplyCaddyfileReloadFailClosed(t *testing.T) {
+	ctx := context.Background()
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	folder := "/srv/oarfish-apps/publish"
+	list := publishTestList("jellyfin", 8080)
+	h, calls := newPublishHost(t, publishTestMeminfo, list)
+	if err := os.MkdirAll(h.root+folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h.root+folder+"/Caddyfile", []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.run = func(_ context.Context, path string, args []string) ([]byte, int, error) {
+		*calls = append(*calls, path+" "+strings.Join(args, " "))
+		if args[0] == "ps" {
+			return []byte(list), 0, nil
+		}
+		if slices.Contains(args, "reload") {
+			return nil, 1, nil // the reload over the admin socket fails
+		}
+		return []byte("[]"), 0, nil
+	}
+	if got := h.applyCaddyfile(ctx, folder, []byte("new\n"), on, true, true); got != refusalPublishFailed {
+		t.Fatalf("apply with a failing reload: %q", got)
+	}
+	joined := strings.Join(*calls, "\n")
+	if !strings.Contains(joined, "stop "+publishProxyName) {
+		t.Errorf("the proxy was not stopped after the failed reload: %v", *calls)
+	}
+	// The new file stays; the old file is never restored.
+	if b, _ := os.ReadFile(h.root + folder + "/Caddyfile"); string(b) != "new\n" {
+		t.Errorf("the new file did not stay (the old one may have been put back): %q", b)
+	}
+}
+
+// On a path that takes no name out, a failed reload puts the old file back
+// and reloads the old configuration again (the way back of V11).
+func TestApplyCaddyfileReloadWayBack(t *testing.T) {
+	ctx := context.Background()
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	folder := "/srv/oarfish-apps/publish"
+	list := publishTestList("jellyfin", 8080)
+	h, calls := newPublishHost(t, publishTestMeminfo, list)
+	if err := os.MkdirAll(h.root+folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h.root+folder+"/Caddyfile", []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reloads := 0
+	h.run = func(_ context.Context, path string, args []string) ([]byte, int, error) {
+		*calls = append(*calls, path+" "+strings.Join(args, " "))
+		if args[0] == "ps" {
+			return []byte(list), 0, nil
+		}
+		if slices.Contains(args, "reload") {
+			reloads++
+			if reloads == 1 {
+				return nil, 1, nil // the first reload fails
+			}
+			return []byte("[]"), 0, nil // the way back reloads the old file
+		}
+		return []byte("[]"), 0, nil
+	}
+	if got := h.applyCaddyfile(ctx, folder, []byte("new\n"), on, true, false); got != refusalPublishFailed {
+		t.Fatalf("apply with a failing reload: %q", got)
+	}
+	if b, _ := os.ReadFile(h.root + folder + "/Caddyfile"); string(b) != "old\n" {
+		t.Errorf("the old file was not restored: %q", b)
+	}
+	if reloads != 2 {
+		t.Errorf("reloads = %d, want the failed one and the way back: %v", reloads, *calls)
+	}
+	joined := strings.Join(*calls, "\n")
+	if strings.Contains(joined, "stop "+publishProxyName) || strings.Contains(joined, "run --detach") {
+		t.Errorf("the way back stopped or started the proxy although the reload back succeeded: %v", *calls)
+	}
+}
+
+// review PUB1, blocker 2, with D-C184: a failure BEFORE the swap on a
+// fail-closed path removes the proxy (rm --force), and the old file stays
+// untouched.
+func TestApplyCaddyfilePreSwapFailClosed(t *testing.T) {
+	ctx := context.Background()
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	folder := "/srv/oarfish-apps/publish"
+	list := publishTestList("jellyfin", 8080)
+	h, calls := newPublishHost(t, publishTestMeminfo, list)
+	if err := os.MkdirAll(h.root+folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h.root+folder+"/Caddyfile", []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	failValidate(h, calls, list)
+	if got := h.applyCaddyfile(ctx, folder, []byte("new\n"), on, true, true); got != refusalPublishFailed {
+		t.Fatalf("apply with a failing validate: %q", got)
+	}
+	joined := strings.Join(*calls, "\n")
+	if !strings.Contains(joined, "rm --force --ignore "+publishProxyName) {
+		t.Errorf("the proxy was not removed fail-closed before the swap: %v", *calls)
+	}
+	if strings.Contains(joined, "stop "+publishProxyName) {
+		t.Errorf("the proxy was stopped although the swap never happened: %v", *calls)
+	}
+	if b, _ := os.ReadFile(h.root + folder + "/Caddyfile"); string(b) != "old\n" {
+		t.Errorf("the old file was touched: %q", b)
+	}
+}
+
+// An absent proxy stays absent with start=false (the file is swapped, nothing
+// starts); with start=true a stale admin socket of a killed proxy is removed
+// before the fresh run (D-C184: a stale socket would refuse the bind), and a
+// leftover container of the same name goes first (review PUB1, blocker 4).
+func TestApplyCaddyfileAbsentProxy(t *testing.T) {
+	ctx := context.Background()
+	on := deployHost{uid: os.Geteuid(), gid: os.Getegid(), memoryLimit: true, memoryMB: 512}
+	folder := "/srv/oarfish-apps/publish"
+	appOnly := publishTestAppList("jellyfin", 8080)
+	// start=false: the file is swapped, nothing starts.
+	h, calls := newPublishHost(t, publishTestMeminfo, appOnly)
+	if err := os.MkdirAll(h.root+folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h.root+folder+"/Caddyfile", []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.applyCaddyfile(ctx, folder, []byte("new\n"), on, false, false); got != refusalNone {
+		t.Fatalf("start=false with an absent proxy: %q (calls %v)", got, *calls)
+	}
+	if b, _ := os.ReadFile(h.root + folder + "/Caddyfile"); string(b) != "new\n" {
+		t.Errorf("the file was not swapped: %q", b)
+	}
+	for _, c := range *calls {
+		if strings.Contains(c, "run --detach") || strings.Contains(c, "rm --force") {
+			t.Errorf("an absent proxy was started with start=false: %v", *calls)
+		}
+	}
+	// start=true: the stale socket goes before the run, and the leftover
+	// container is removed before it too.
+	h2, calls2 := newPublishHost(t, publishTestMeminfo, appOnly)
+	if err := os.MkdirAll(h2.root+folder+"/proxy-data", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h2.root+folder+"/Caddyfile", []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h2.root+folder+"/proxy-data/"+publishAdminSock, []byte("stale"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := h2.applyCaddyfile(ctx, folder, []byte("new\n"), on, true, false); got != refusalNone {
+		t.Fatalf("start=true with an absent proxy: %q (calls %v)", got, *calls2)
+	}
+	if _, err := os.Stat(h2.root + folder + "/proxy-data/" + publishAdminSock); !os.IsNotExist(err) {
+		t.Errorf("the stale socket is still there: %v", err)
+	}
+	joined2 := strings.Join(*calls2, "\n")
+	rm := strings.Index(joined2, "rm --force --ignore "+publishProxyName)
+	run := strings.Index(joined2, "run --detach")
+	if rm < 0 || run < 0 || rm > run {
+		t.Errorf("the leftover container was not removed before the run: %v", *calls2)
 	}
 }
 
@@ -1067,7 +1805,7 @@ func TestRunPublishUnreadableRecord(t *testing.T) {
 		t.Errorf("status guessed a setup: %+v", res.Publish)
 	}
 	// Every other operation refuses; the unreadable record stays unread.
-	for _, op := range []string{opPublishSetup, opPublishAdd, opPublishChange, opPublishRemove, opPublishOn, opPublishUnlock, opPublishUpdate} {
+	for _, op := range []string{opPublishSetup, opPublishAdd, opPublishChange, opPublishRemove, opPublishOn, opPublishUnlock, opPublishUpdate, opPublishSecond, opPublishSecondConfirm} {
 		res = &result{}
 		h.runPublish(ctx, request{V: 1, Op: op}, res)
 		if res.Refusal == nil || *res.Refusal != refusalPublishFailed {
@@ -1277,7 +2015,7 @@ func TestApplyCaddyfileListUnknown(t *testing.T) {
 			}
 			return run(ctx, path, args)
 		}
-		if got := h.applyCaddyfile(ctx, folder, newConfig, on, start); got == refusalNone {
+		if got := h.applyCaddyfile(ctx, folder, newConfig, on, start, false); got == refusalNone {
 			t.Errorf("start=%v: the apply succeeded although the list could not be read", start)
 		}
 		if data, err := os.ReadFile(h.root + folder + "/Caddyfile"); err != nil || string(data) != string(old) {
@@ -1292,15 +2030,14 @@ func TestApplyCaddyfileListUnknown(t *testing.T) {
 	// The list works and the proxy is absent: start=false still swaps the file
 	// and starts nothing (the behavior the fix must keep). The list holds only
 	// the app, not the two hidden containers.
-	appOnly := `[{"Id":"` + strings.Repeat("a", 64) + `","Names":["oarfish-jellyfin"],"Image":"example.io/jellyfin:1","State":"running","Labels":{"oarfish.template":"jellyfin"},"Ports":[{"host_port":8080,"protocol":"tcp"}]}]`
-	h, calls := newPublishHost(t, publishTestMeminfo, appOnly)
+	h, calls := newPublishHost(t, publishTestMeminfo, publishTestAppList("jellyfin", 8080))
 	if err := os.MkdirAll(h.root+folder, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(h.root+folder+"/Caddyfile", old, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := h.applyCaddyfile(ctx, folder, newConfig, on, false); got != refusalNone {
+	if got := h.applyCaddyfile(ctx, folder, newConfig, on, false, false); got != refusalNone {
 		t.Fatalf("start=false with an absent proxy: %q (calls %v)", got, *calls)
 	}
 	if data, err := os.ReadFile(h.root + folder + "/Caddyfile"); err != nil || string(data) != string(newConfig) {

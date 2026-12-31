@@ -125,6 +125,9 @@ type packageHost struct {
 	answersHTTP func(ctx context.Context, port int, path string) bool
 	// pause between the tries to reach an app's store; tests use a short one.
 	pause time.Duration
+	// now is the clock; nil is time.Now. The one-time code of the second
+	// factor of publishing is checked against it.
+	now func() time.Time
 	// talk runs the engine with an input and keeps its errors apart; nil in
 	// tests that do not look at them.
 	talk engineTalk
@@ -138,6 +141,14 @@ type packageHost struct {
 type engineLogs func(ctx context.Context, path string, args []string) (end []byte, cut bool, exit int, err error)
 
 func (h packageHost) path(p string) string { return h.root + p }
+
+// clock answers the time now (the field now, or the system clock).
+func (h packageHost) clock() time.Time {
+	if h.now != nil {
+		return h.now()
+	}
+	return time.Now()
+}
 
 // ---- the three operations -------------------------------------------------
 

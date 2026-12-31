@@ -16,6 +16,7 @@ package main
 
 import (
 	"errors"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -24,15 +25,17 @@ import (
 )
 
 const (
-	opPublishStatus = "publish.status"
-	opPublishSetup  = "publish.setup"
-	opPublishAdd    = "publish.add"
-	opPublishChange = "publish.change"
-	opPublishRemove = "publish.remove"
-	opPublishOff    = "publish.off"
-	opPublishOn     = "publish.on"
-	opPublishUnlock = "publish.unlock"
-	opPublishUpdate = "publish.update"
+	opPublishStatus        = "publish.status"
+	opPublishSetup         = "publish.setup"
+	opPublishAdd           = "publish.add"
+	opPublishChange        = "publish.change"
+	opPublishRemove        = "publish.remove"
+	opPublishOff           = "publish.off"
+	opPublishOn            = "publish.on"
+	opPublishUnlock        = "publish.unlock"
+	opPublishUpdate        = "publish.update"
+	opPublishSecond        = "publish.second"
+	opPublishSecondConfirm = "publish.secondconfirm"
 
 	capPublishManage = "publish.manage"
 
@@ -47,18 +50,33 @@ const (
 )
 
 var publishRate = map[string]int{
-	opPublishStatus: 60,
-	opPublishSetup:  4,
-	opPublishAdd:    12,
-	opPublishChange: 12,
-	opPublishRemove: 12,
-	opPublishOff:    4,
-	opPublishOn:     4,
-	opPublishUnlock: 6,
-	opPublishUpdate: 2,
+	opPublishStatus:        60,
+	opPublishSetup:         4,
+	opPublishAdd:           12,
+	opPublishChange:        12,
+	opPublishRemove:        12,
+	opPublishOff:           4,
+	opPublishOn:            4,
+	opPublishUnlock:        6,
+	opPublishUpdate:        2,
+	opPublishSecond:        6,
+	opPublishSecondConfirm: 6,
 }
 
 func isPublishOp(op string) bool { _, ok := publishRate[op]; return ok }
+
+// publishFollowed are the operations that take longer than one request (PUB2:
+// the owner decision of PUB2): they start containers or answer one-time
+// material, so the broker answers accepted and op.status follows them, as the
+// deploys do. The others answer in one request.
+var publishFollowed = map[string]bool{
+	opPublishSetup:         true,
+	opPublishOn:            true,
+	opPublishUnlock:        true,
+	opPublishUpdate:        true,
+	opPublishSecond:        true,
+	opPublishSecondConfirm: true,
+}
 
 // The refusals of V5, V6 and V7, named so that every one has a test.
 const (
@@ -80,7 +98,7 @@ const (
 var publishRefusals = []code{
 	codePublishNotSetup, codePublishAlreadySetup, codePublishNameTaken, codePublishNotPublished,
 	codePublishAppUnknown, codePublishAppNotUp, codePublishMemoryLow, codePublishEngineMissing, codePublishFailed,
-	codePublishOff,
+	codePublishOff, codePublishPasswordWrong, codePublishCodeInvalid, codePublishSecondPending,
 	codeEngineMissing, codeEngineFailed, codeEngineOutput, codeImageDownload, codeNoMemoryLimit, codeBusy,
 	codeAppFolder,
 	codeImageRateLimited, codeImageAuth, codeImageLogin, codeImageMissing, codeImageArch, codeRegistryAway,
@@ -102,6 +120,12 @@ const (
 	// codePublishOff refuses a change while publishing is off (review PUB1,
 	// blocker 1): publish.on switches it on again.
 	codePublishOff code = "publish_off"
+	// The refusals of the second factor (D-C185, PUB2): the password of the
+	// extra login does not match, the one-time code does not match the
+	// pending secret, and there is nothing to confirm.
+	codePublishPasswordWrong code = "publish_password_wrong"
+	codePublishCodeInvalid   code = "publish_code_invalid"
+	codePublishSecondPending code = "publish_second_pending"
 )
 
 // maxPublishOut bounds the answer of publish.status and publish.setup.
@@ -128,22 +152,37 @@ type publishAppState struct {
 // publishState is the answer of publish.status and publish.setup (V7). The
 // provisioning URI of the second factor (V6) travels in the answer of
 // publish.setup only: it is shown once and is in no record or journal line.
+// Pending says that a second factor waits for its one code (PUB2). Classes is
+// the table of V5, filled by the broker (PUB2): the page offers an app only
+// when its class is not "never"; an app the table does not name is "never".
 type publishState struct {
 	Setup        bool              `json:"setup"`
 	Base         string            `json:"base,omitempty"`
 	User         string            `json:"user,omitempty"`
 	Second       bool              `json:"second"`
 	Off          bool              `json:"off"`
+	Pending      bool              `json:"pending"`
 	Proxy        publishComponent  `json:"proxy"`
 	Login        publishComponent  `json:"login"`
 	Apps         []publishAppState `json:"apps"`
+	Classes      map[string]string `json:"classes,omitempty"`
 	Provisioning string            `json:"provisioning,omitempty"`
 }
 
 // valid checks the forms of a publishState the worker answered.
 func (s publishState) valid() bool {
-	if !s.Setup && (s.Base != "" || s.User != "" || s.Second || s.Off || len(s.Apps) > 0 || s.Provisioning != "") {
+	if !s.Setup && (s.Base != "" || s.User != "" || s.Second || s.Off || s.Pending || len(s.Apps) > 0 || s.Provisioning != "") {
 		return false // nothing is set up, so nothing of a setup may be there
+	}
+	for app, class := range s.Classes {
+		if !publishAppForm.MatchString(app) || len(s.Classes) > 64 {
+			return false
+		}
+		switch class {
+		case publishClassOwn, publishClassOwnOpen, publishClassForced, publishClassNever:
+		default:
+			return false
+		}
 	}
 	if s.Setup && !publishBaseForm.MatchString(s.Base) {
 		return false
@@ -230,6 +269,8 @@ var (
 	// V6: the user name of the extra login. No colon and no line end: the
 	// users file separates its fields with a colon.
 	publishUserForm = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.@-]{0,63}$`)
+	// An app id of the list (ADR 0023).
+	publishAppForm = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]{0,63}$`)
 )
 
 const (
@@ -258,6 +299,22 @@ func publishPWPath(dir, cid string) string {
 func (b *broker) checkPublishRequest(req request) code {
 	switch req.Op {
 	case opPublishStatus, opPublishOff, opPublishOn, opPublishUnlock, opPublishUpdate:
+		return ""
+	case opPublishSecond:
+		// The password of the extra login: the worker verifies it against
+		// the bcrypt hash of its users file. The form only keeps the
+		// memory-backed file line-based.
+		if len(req.Password) == 0 || len(req.Password) > maxPassword || strings.ContainsAny(req.Password, "\n\r\x00:") {
+			return codePublishPasswordWeak
+		}
+		return ""
+	case opPublishSecondConfirm:
+		if len(req.Password) == 0 || len(req.Password) > maxPassword || strings.ContainsAny(req.Password, "\n\r\x00:") {
+			return codePublishPasswordWeak
+		}
+		if len(req.Code) != 6 || strings.Trim(req.Code, "0123456789") != "" {
+			return codePublishCodeInvalid
+		}
 		return ""
 	case opPublishSetup:
 		switch {
@@ -368,19 +425,30 @@ func (b *broker) publishOp(c Caller, req request) answer {
 	if b.packageRunning() {
 		return done(answer{Code: codeOSBusy})
 	}
-	if req.Op == opPublishSetup {
-		// The password travels like a share password (ADR 0020 N-6): the
-		// broker writes it to a memory-backed file, root only, and the
-		// worker reads it by the fixed rule of the correlation id. It is
-		// removed in every case: here after the worker's end, by the worker
-		// itself after reading, by the sweep before the next setup, and by
-		// the tmpfs on a reboot. The writes and removals stay in admin.go,
-		// the file of the grants directory.
+	// The credentials of the extra login travel like a share password
+	// (ADR 0020 N-6, D-C183): the broker writes them to a memory-backed
+	// file, root only, and the worker reads them by the fixed rule of the
+	// correlation id — line 1 the password, line 2 the one-time code of a
+	// confirmation. They are never a member of the request to the worker, a
+	// record or a journal line.
+	if req.Op == opPublishSetup || req.Op == opPublishSecond || req.Op == opPublishSecondConfirm {
 		b.admin.sweepPublishPW()
-		if err := b.admin.writePublishPW(req.CorrelationID, req.Password); err != nil {
+		if err := b.admin.writePublishPW(req.CorrelationID, req.Password, req.Code); err != nil {
 			return done(answer{Code: codeInternal})
 		}
-		defer b.admin.removePublishPW(req.CorrelationID)
+	}
+	if publishFollowed[req.Op] {
+		// The operation takes longer than one request (PUB2): it runs
+		// detached and op.status follows it, as the deploys do. The worker
+		// removes the credentials file after reading; close() removes it as
+		// a backstop, and a start that fails here takes it back.
+		a := b.startPublishOp(req)
+		if a.Code == codeAccepted {
+			b.recordWorkerStart(req, target)
+			return a
+		}
+		b.admin.removePublishPW(req.CorrelationID)
+		return done(a)
 	}
 	res, refusal := b.runPublish(req)
 	if refusal != "" {
@@ -389,13 +457,64 @@ func (b *broker) publishOp(c Caller, req request) answer {
 	a := answer{Code: codeSuccess}
 	if res.Publish != nil {
 		// The class of every app comes from the table of V5, which the
-		// broker holds; the worker does not send it.
+		// broker holds; the worker does not send it. The whole table goes
+		// with the answer (PUB2), so that the page offers only what V5
+		// allows.
 		for i := range res.Publish.Apps {
 			res.Publish.Apps[i].Class = publishClassOf(res.Publish.Apps[i].App)
 		}
+		res.Publish.Classes = maps.Clone(publishClasses)
 		a.Publish = res.Publish
 	}
 	return done(a)
+}
+
+// startPublishOp starts the worker of a followed publish operation and
+// answers accepted (PUB2): the download and the starts take minutes, so the
+// operation runs detached in the class containers-deploy and op.status
+// follows it. Nothing else that installs runs beside it.
+func (b *broker) startPublishOp(req request) answer {
+	class, ok := lookupClass(classContainersDeploy)
+	if !ok {
+		return answer{Code: codeInternal}
+	}
+	if !b.takeClass(class.name) {
+		return answer{Code: codeBusy}
+	}
+	defer b.releaseClass(class.name)
+	if b.ensureWorkerDirs() != nil {
+		return answer{Code: codeInternal}
+	}
+	b.pruneFiles()
+	unit := workerUnit(class.name)
+	if running, ok := b.unitRunning(unit); !ok {
+		return answer{Code: codeInternal}
+	} else if running {
+		return answer{Code: codeBusy}
+	}
+	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID,
+		Publish: &publishWork{Base: req.Base, User: req.User, App: req.App, Sub: req.Sub, Login: req.Login, Second: req.Second}}
+	switch err := b.writeRequest(wr); {
+	case errors.Is(err, errExists):
+		return answer{Code: codeBadRequest}
+	case err != nil:
+		return answer{Code: codeInternal}
+	}
+	b.opMu.Lock()
+	defer b.opMu.Unlock()
+	o := packageOperation{Op: req.Op, CID: req.CorrelationID, Plugin: req.Plugin}
+	if err := b.writeOperation(o); err != nil {
+		b.removeRequest(req.CorrelationID)
+		return answer{Code: codeInternal}
+	}
+	r, err := b.systemdRun(class)
+	if err != nil || r.TimedOut || r.Exit != 0 {
+		b.removeRequest(req.CorrelationID)
+		o.Code = string(codeInternal)
+		_ = b.writeOperation(o)
+		return answer{Code: codeInternal}
+	}
+	return answer{Code: codeAccepted}
 }
 
 // runPublish starts the worker of the class containers-deploy and waits for

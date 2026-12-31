@@ -766,7 +766,7 @@ What a plugin contributes is drawn by the core with its own components (ADR 0015
 - **Frame** (`Framed.svelte`, `Part.svelte`). A section, a dashboard card and a settings section are the core's card with the plugin's title and, under it, the line "Erweiterung: name". Status elements that follow each other stand in one line; pairs have the lines of the core's lists. Loading, error with "Erneut versuchen", "fehlgeschlagen" with a link to the page "Erweiterungen", and "nicht verfügbar" are the core's states (contract section 6); a failing or slow part never blocks the page around it. A card keeps its last answer and shows "Veraltet" when the next read fails; it reads again every 60 s while the tab is visible.
 - **Actions.** An action button sends its name, its point and the fixed arguments, nothing else. A confirmation level from the contract opens the core's confirmation dialog; an action that needs the administration mode opens the core's password dialog first (`withAdmin`). The result is shown in the part (`role="status"`), then the part reads its view again.
 - **Extension points.** `section` on Gerät (after the host card), Netzwerk and Speicher; `dashboard.card` on the Dashboard; `settings.section` on Einstellungen in an area "Erweiterungen"; object actions ("Weitere Aktionen") on a network interface, a file system, a service row of Aktivität and an alert. At most four parts in one place; more give the line "Weitere Erweiterungen" to the page "Erweiterungen". An object action opens a dialog with the plugin's view of that object. Its button is the plugin's label with "(Erweiterung name)", or the label alone when it already names the plugin.
-- **Plugin pages.** `#/x/<id>/<view>`, with no menu entry of their own (D-C135): the entry Erweiterungen is the current one while a plugin page is shown, and the page has the link "Zurück zu Erweiterungen" under the heading. The exceptions are **Files** (D-C158), whose page is the core page [Dateien](#files-page-adr-0017-f2-f3-and-a4), and **Apps** (D-C141): while the containers plugin is active its page has the menu entry Apps before Speicher, no back link, and shows the containers of all engines (counts, a filter, one row per container) with the plugin's view and the engine's installation behind the tab Einstellungen. Only while the plugin is active or failed and contributes that page; any other address of that form shows the first page. The heading is the plugin's name. A failed plugin keeps its page and its parts, each with "fehlgeschlagen" and the link to the page "Erweiterungen", and is not started (contract section 6). While the emergency switch is set, no plugin part, page or object action is shown.
+- **Plugin pages.** `#/x/<id>/<view>`, with no menu entry of their own (D-C135): the entry Erweiterungen is the current one while a plugin page is shown, and the page has the link "Zurück zu Erweiterungen" under the heading. The exceptions are **Files** (D-C158), whose page is the core page [Dateien](#files-page-adr-0017-f2-f3-and-a4), **Apps** (D-C141): while the containers plugin is active its page has the menu entry Apps before Speicher, no back link, and shows the containers of all engines (counts, a filter, one row per container) with the plugin's view and the engine's installation behind the tab Einstellungen, and **Veröffentlichen** (ADR 0030 V8, PUB2, D-C189): while the plugin publish is active its page is the core's own compiled page [below](#page-veröffentlichen-adr-0030-v8-pub2), no back link; the plugin process answers a compact read-only view per the contract, which the page does not display (owner, 2026-12-31). Only while the plugin is active or failed and contributes that page; any other address of that form shows the first page. The heading is the plugin's name. A failed plugin keeps its page and its parts, each with "fehlgeschlagen" and the link to the page "Erweiterungen", and is not started (contract section 6). While the emergency switch is set, no plugin part, page or object action is shown.
 - **Page "Erweiterungen"** (`#/plugins`; in the navigation only while at least one plugin fits the device). It is the one page where all plugins are managed. It reads the registry fresh when it opens. One card per plugin in one grid, three in a row on a laptop (VR1b): name, publisher and version, the state as a badge, the purpose, the reason in the core's words, and the buttons of its state: "Installieren", "Rechte bestätigen", "Einschalten", "Ausschalten", "Entfernen", "Erneut versuchen" (the last without the administration mode), and for an active plugin that contributes a page the button "Öffnen" (a link drawn as `a.open-button`; its accessible name names the plugin). A plugin without a page that has a section on the page Netzwerk (Tailscale) gets the same button, which leads to its tab there (`#/network/<id>`). The install and approval dialog of specification 7.3 (`GrantDialog.svelte`, D-C154): one short sentence per capability in the core's words, after an update only the new ones, and the line that only what the person starts is changed. Behind "Details", closed at first: purpose, publisher and version, every capability with the plugin's reason and its id, platforms, packages, effects, host facts (or "nicht lesbar"), the size of the data, and what removal does. A host fact says of a unit only whether its service runs ("UFW (Dienst läuft)"), because a firewall can be off while its service runs. An extension that may install software later (`package.install:…`) says that no package comes now and that the device changes only with that step of its own. Below the cards one line says that extensions come only from signed Oarfish releases. Removal asks whether to delete the data (ticked by default). A plugin in the state `needs_approval` runs with the granted capabilities: its page, sections, cards and buttons stay in their places, and its page (Apps included) and its sections show the notice "Bestätigung nötig" with the button "Rechte bestätigen …", which opens the same dialog there (`ApprovalNotice.svelte`, `GrantDialog.svelte`). An active plugin that provides `diagnostic.probe` shows the self-test row on its entry only. The diagnostic plugin `probe` is not offered: it is shown only where an earlier version installed it, until it is removed (D-C151). When the broker says plugins are switched off, or cannot be reached, the page says so and offers no change (fail closed).
 
 | State | What the user sees | Test |
@@ -810,6 +810,10 @@ Every step that changes something needs the administration mode. A refusal shows
 | Connected, connecting, waiting for approval | Trennen, Abmelden | Trennen |
 
 **Checked for G9.1 and G9.2, not Verified, class C only:** in jsdom, the confirmation of use, the plan, installation and removal with their refusals, every button rule, the dialogs, the sign-in view and its end, both languages (`HostUse.test.ts`, `HostPackage.test.ts`, `HostControl.test.ts`). **Not checked:** every part in a real browser and on a device, a real sign-in through the interface, Safari, Firefox, a screen reader, forced colours, a narrow screen.
+
+### Page Veröffentlichen (ADR 0030 V8, PUB2, D-C189)
+
+`PublishPage.svelte` on `#/x/publish/start`, the core's own compiled page while the plugin publish is active (D-C189); the plugin process answers a compact read-only view per the contract, which this page does not display (owner, 2026-12-31). One page, few words; "Hostname", never a claim of reachability from outside. Not set up: one form (Hostname, user, password of at least 12 characters, the second factor as a choice) and the note which ports a router would forward. Set up: the state of the two components (Proxy, Anmeldung davor) with an update warning when an image is not the pinned one, the apps with their addresses to copy, the dialog per app with the warning of its class (V5), "Alles abschalten" always visible, and in the off state "Einschalten" (publish.on), "Sperre aufheben" and the second factor with its one-time URI, shown once, and the confirmation with one code. The operations that take longer than one request run followed; the page shows the step and every refusal with its plain text and what to do. The dashboard card (`PublishCard.svelte`) shows the state badge, the update warning and the off note, with a link and no action. Every state has a scenario (`?mock=publish-…`, [DEVELOPMENT.md](DEVELOPMENT.md)); checked in jsdom (`PublishPage.test.ts`, `PublishCard.test.ts`), not yet in a real browser or on a device.
 
 ## Settings page (step SET1)
 
@@ -3098,6 +3102,138 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsTestedNot` | Auf dieser Hardware nicht getestet | Not tested on this hardware |
 | `appsCardAll` | Alle Apps verwalten | Manage all apps |
 | `appsCardBusy` | Installation läuft … | Installation in progress … |
+| `pubIntro` | Veröffentlichen stellt Ihre Apps unter einem eigenen Domainnamen bereit. Ein Proxy und eine Anmeldung davor gehören dazu. | Publishing provides your apps under your own domain name. A proxy and a login in front of it are part of it. |
+| `pubPortsTitle` | Ports am Router | Ports on the router |
+| `pubPortsText` | Leiten Sie an Ihrem Router zwei Ports auf diese Hardware weiter: außen 80 auf 8880, außen 443 auf 8943. Oarfish ändert den Router nicht. | Forward two ports on your router to this hardware: outside 80 to 8880, outside 443 to 8943. Oarfish never changes the router. |
+| `pubBaseNote` | Verwenden Sie den Domainnamen für nichts anderes. | Use the domain name for nothing else. |
+| `pubSetupHeading` | Einrichten | Set up |
+| `pubBaseLabel` | Hostname | Hostname |
+| `pubBaseHint` | Ein Domainname mit mindestens zwei Teilen. | A domain name with at least two labels. |
+| `pubUserLabel` | Benutzername | User name |
+| `pubUserHint` | Der Name für die Anmeldung davor. Nicht „admin“. | The name for the login in front. Not “admin”. |
+| `pubPasswordLabel` | Passwort | Password |
+| `pubPasswordHint` | Mindestens 12 Zeichen, nicht Ihr Oarfish-Passwort. | At least 12 characters, not your Oarfish password. |
+| `pubSecondLabel` | Zweiter Faktor | Second factor |
+| `pubSecondHint` | Zusätzlich ein Code aus einer Authenticator-App. | Additionally a code from an authenticator app. |
+| `pubSetupSubmit` | Einrichten | Set up |
+| `pubReading` | Der Stand wird gelesen … | The state is being read … |
+| `pubWorking` | Der Vorgang läuft … | The operation is running … |
+| `pubWorkingHint` | Das kann einige Minuten dauern. | This can take a few minutes. |
+| `pubProvisioningTitle` | Zweiten Faktor bestätigen | Confirm the second factor |
+| `pubProvisioningText` | Tragen Sie diesen Schlüssel in Ihrer Authenticator-App ein. Er wird nur dieses eine Mal angezeigt. | Enter this key in your authenticator app. It is shown only this one time. |
+| `pubProvisioningLabel` | Schlüssel | Key |
+| `pubCodeLabel` | Code | Code |
+| `pubCodeHint` | Der sechsstellige Code aus der App. | The six-digit code from the app. |
+| `pubConfirmSubmit` | Bestätigen | Confirm |
+| `pubPendingNote` | Der zweite Faktor ist noch nicht bestätigt. | The second factor is not confirmed yet. |
+| `pubAppsHeading` | Veröffentlichte Apps | Published apps |
+| `pubColApp` | App | App |
+| `pubColAddress` | Adresse | Address |
+| `pubColLogin` | Anmeldung | Login |
+| `pubColState` | Zustand | State |
+| `pubColActions` | Aktionen | Actions |
+| `pubLoginApp` | Nur die App | App only |
+| `pubLoginExtra` | Mit Anmeldung davor | With login in front |
+| `pubStateUp` | Läuft | Running |
+| `pubStateDown` | Läuft nicht | Not running |
+| `pubNoApps` | Noch keine App veröffentlicht. | No app published yet. |
+| `pubChangeLoginButton` | Anmeldung ändern | Change login |
+| `pubRemoveButton` | Entfernen | Remove |
+| `pubAddButton` | App veröffentlichen | Publish app |
+| `pubAddTitle` | App veröffentlichen | Publish app |
+| `pubAddAppLabel` | App | App |
+| `pubSubLabel` | Name der Adresse | Name of the address |
+| `pubSubHint` | Kleinbuchstaben, Ziffern und Bindestriche, zum Beispiel „fotos“. | Lower case letters, digits and hyphens, for example “fotos”. |
+| `pubAddressPreview` | Adresse: {address} | Address: {address} |
+| `pubAddLoginLabel` | Anmeldung | Login |
+| `pubAddSubmit` | Veröffentlichen | Publish |
+| `pubClassOwnNote` | Legen Sie in der App zuerst ein Konto an. | Create an account in the app first. |
+| `pubClassOwnConfirm` | Ich habe in der App ein Konto angelegt | I have created an account in the app |
+| `pubClassOwnOpenNote` | Legen Sie in der App zuerst ein Konto an. Jeder kann sich dort eines anlegen. | Create an account in the app first. Anyone can create one there. |
+| `pubClassForcedNote` | Diese App bekommt die Anmeldung davor fest dazu. | This app always gets the login in front. |
+| `pubPhoneHint` | Telefon-Apps dieser Dienste folgen einer Umleitung auf eine Anmeldeseite oft nicht. | Phone apps of these services often cannot follow a redirect to a login page. |
+| `pubNoChoice` | Keine laufende App kommt infrage. | No running app is eligible. |
+| `pubChangeTitle` | Anmeldung ändern | Change login |
+| `pubChangeSubmit` | Ändern | Change |
+| `pubRemoveTitle` | Veröffentlichung aufheben | Stop publishing |
+| `pubRemoveText` | Die Adresse {address} wird nicht mehr bedient. Die App und ihre Daten bleiben. | The address {address} will no longer be served. The app and its data stay. |
+| `pubComponentsHeading` | Dienste | Services |
+| `pubProxyLabel` | Proxy | Proxy |
+| `pubLoginProgramLabel` | Anmeldung | Login |
+| `pubCompRunning` | Läuft | Running |
+| `pubCompStopped` | Läuft nicht | Not running |
+| `pubUpdateNote` | Für Proxy oder Anmeldung gibt es ein Update. | There is an update for the proxy or the login. |
+| `pubUpdateButton` | Aktualisieren | Update |
+| `pubOffButton` | Alles abschalten | Switch everything off |
+| `pubOffConfirmTitle` | Alles abschalten | Switch everything off |
+| `pubOffConfirmText` | Die beiden Container werden entfernt. Einstellungen, Zertifikate und Konten bleiben erhalten. | The two containers are removed. Settings, certificates and accounts are kept. |
+| `pubOffState` | Veröffentlichen ist abgeschaltet. | Publishing is switched off. |
+| `pubOffHow` | Mit „Einschalten“ startet es mit den gespeicherten Einstellungen wieder. | “Switch on” starts it again with the saved settings. |
+| `pubOnButton` | Einschalten | Switch on |
+| `pubUnlockButton` | Sperre aufheben | Remove lock |
+| `pubUnlockText` | Startet das Anmeldeprogramm neu. Die Sperre ist danach weg, Sitzungen bleiben. | Restarts the login program. The lock is gone afterwards, sessions stay. |
+| `pubSecondHeading` | Zweiter Faktor | Second factor |
+| `pubSecondOn` | An | On |
+| `pubSecondOff` | Aus | Off |
+| `pubSecondPending` | Noch nicht bestätigt | Not confirmed yet |
+| `pubSecondOffButton` | Ausschalten | Switch off |
+| `pubSecondOnButton` | Einschalten | Switch on |
+| `pubSecondOffText` | Schaltet den zweiten Faktor aus. Dieser Weg gilt, wenn das Telefon weg ist. | Switches the second factor off. This way applies when the phone is lost. |
+| `pubSecondOnText` | Schaltet den zweiten Faktor ein. Danach bestätigen Sie ihn mit einem Code. | Switches the second factor on. Afterwards confirm it with a code. |
+| `pubLoadError` | Der Stand des Veröffentlichens konnte nicht gelesen werden. Versuchen Sie es erneut. | The state of publishing could not be read. Try again. |
+| `pubNotChanged` | Es wurde nichts geändert. | Nothing was changed. |
+| `pubCardTitle` | Veröffentlichen | Publishing |
+| `pubCardNotSetup` | Nicht eingerichtet | Not set up |
+| `pubCardOn` | Eingerichtet | Set up |
+| `pubCardOff` | Abgeschaltet | Switched off |
+| `pubCardUpdate` | Update ausstehend | Update pending |
+| `pubCardUnreadable` | Nicht verfügbar | Not available |
+| `pubCardLink` | Veröffentlichen verwalten | Manage publishing |
+| `publishErr.publish_name_invalid` | Der Name hat nicht das richtige Format. Prüfen Sie die Angabe und versuchen Sie es erneut. | The name has the wrong format. Check the entry and try again. |
+| `publishErr.publish_password_weak` | Das Passwort ist zu kurz oder enthält unzulässige Zeichen. Nehmen Sie mindestens 12 Zeichen. | The password is too short or has invalid characters. Use at least 12 characters. |
+| `publishErr.publish_password_same` | Das Passwort darf nicht Ihrem Oarfish-Passwort gleichen. Nehmen Sie ein anderes. | The password must not match your Oarfish password. Use a different one. |
+| `publishErr.publish_app_never` | Diese App ist nicht für die Veröffentlichung freigegeben. | This app is not allowed for publishing. |
+| `publishErr.publish_login_forced` | Diese App braucht die Anmeldung davor. Wählen Sie „Mit Anmeldung davor“. | This app needs the login in front. Choose “With login in front”. |
+| `publishErr.publish_not_setup` | Veröffentlichen ist noch nicht eingerichtet. Richten Sie es auf dieser Seite ein. | Publishing is not set up yet. Set it up on this page. |
+| `publishErr.publish_already_setup` | Veröffentlichen ist schon eingerichtet. Laden Sie die Seite neu. | Publishing is already set up. Reload the page. |
+| `publishErr.publish_name_taken` | Dieser Adressname ist schon vergeben. Nehmen Sie einen anderen. | This address name is already taken. Choose another one. |
+| `publishErr.publish_not_published` | Diese App ist nicht veröffentlicht. Laden Sie die Seite neu. | This app is not published. Reload the page. |
+| `publishErr.publish_app_unknown` | Diese App kennt Oarfish nicht. Wählen Sie eine App aus der Liste. | Oarfish does not know this app. Choose an app from the list. |
+| `publishErr.publish_app_not_up` | Die App läuft gerade nicht. Starten Sie sie unter Apps und versuchen Sie es erneut. | The app is not running. Start it under Apps and try again. |
+| `publishErr.publish_memory_low` | Der freie Arbeitsspeicher reicht nicht. Beenden Sie andere Apps und versuchen Sie es erneut. | The free memory is not enough. Close other apps and try again. |
+| `publishErr.publish_engine_missing` | Die Container-Engine fehlt. Installieren Sie sie auf der Seite Apps. | The container engine is missing. Install it on the Apps page. |
+| `publishErr.publish_failed` | Der Vorgang ist fehlgeschlagen. Es wurde nichts geändert. Versuchen Sie es erneut. | The operation failed. Nothing was changed. Try again. |
+| `publishErr.publish_off` | Veröffentlichen ist abgeschaltet. Schalten Sie es auf dieser Seite mit „Einschalten“ wieder ein. | Publishing is switched off. Switch it on again with “Switch on” on this page. |
+| `publishErr.publish_password_wrong` | Das Passwort stimmt nicht. Versuchen Sie es erneut. | The password is wrong. Try again. |
+| `publishErr.publish_code_invalid` | Der Code stimmt nicht. Nehmen Sie den aktuellen Code aus Ihrer App. | The code is wrong. Take the current code from your app. |
+| `publishErr.publish_second_pending` | Der zweite Faktor ist noch nicht bestätigt. Bestätigen Sie ihn zuerst mit einem Code. | The second factor is not confirmed yet. Confirm it first with a code. |
+| `publishErr.engine_not_installed` | Die Container-Engine ist nicht installiert. Installieren Sie sie auf der Seite Apps. | The container engine is not installed. Install it on the Apps page. |
+| `publishErr.engine_cli_failed` | Die Container-Engine hat den Schritt nicht ausgeführt. Versuchen Sie es erneut. | The container engine did not run the step. Try again. |
+| `publishErr.engine_output_invalid` | Die Antwort der Container-Engine ließ sich nicht lesen. Versuchen Sie es erneut. | The answer of the container engine could not be read. Try again. |
+| `publishErr.image_download_failed` | Das Image ließ sich nicht herunterladen. Versuchen Sie es später erneut. | The image could not be downloaded. Try again later. |
+| `publishErr.memory_limit_unavailable` | Speichergrenzen sind auf dieser Hardware nicht verfügbar. | Memory limits are not available on this hardware. |
+| `publishErr.busy` | Gerade läuft ein anderer Vorgang. Warten Sie, bis er fertig ist, und versuchen Sie es erneut. | Another operation is running. Wait until it is done and try again. |
+| `publishErr.app_folder_unusable` | Der Speicherort ist nicht nutzbar. Prüfen Sie das Laufwerk auf der Seite Speicher. | The storage location is not usable. Check the drive on the Storage page. |
+| `publishErr.image_rate_limited` | Die Registry lässt im Moment keine weiteren Downloads zu. Versuchen Sie es in einigen Stunden erneut. | The registry allows no more downloads at the moment. Try again in a few hours. |
+| `publishErr.image_auth_required` | Die Registry gibt das Image nicht ohne Anmeldung heraus. Melden Sie sich unter Apps an. | The registry does not release the image without a login. Sign in under Apps. |
+| `publishErr.image_login_failed` | Die Registry hat die Anmeldung nicht angenommen. Prüfen Sie sie unter Apps. | The registry did not accept the login. Check it under Apps. |
+| `publishErr.image_not_found` | Das Image gibt es in der Registry nicht oder es ist privat. | The image does not exist in the registry or it is private. |
+| `publishErr.image_arch_mismatch` | Das Image gibt es nicht für diese Hardware. | The image does not exist for this hardware. |
+| `publishErr.registry_unreachable` | Die Registry antwortet nicht. Prüfen Sie die Internetverbindung der Hardware. | The registry does not answer. Check the internet connection of the hardware. |
+| `publishErr.registry_tls` | Das Zertifikat der Registry ist ungültig. Prüfen Sie die Uhrzeit der Hardware. | The certificate of the registry is invalid. Check the clock of the hardware. |
+| `publishErr.not_enough_space` | Der freie Speicherplatz reicht nicht. Schaffen Sie Platz und versuchen Sie es erneut. | There is not enough free space. Make room and try again. |
+| `publishErr.host_not_managed` | Die Container-Engine wurde nicht von Oarfish eingerichtet. Richten Sie sie auf der Seite Apps ein. | The container engine was not set up by Oarfish. Set it up on the Apps page. |
+| `publishErr.host_unknown` | Der Zustand ließ sich nicht lesen. Versuchen Sie es später erneut. | The state could not be read. Try again later. |
+| `publishErr.host_changed` | Die Hardware hat sich seit der Prüfung geändert. Laden Sie die Seite neu. | The hardware has changed since the check. Reload the page. |
+| `publishErr.os_busy` | Gerade läuft ein Update oder ein anderer Vorgang. Warten Sie, bis er fertig ist. | An update or another operation is running. Wait until it is done. |
+| `publishErr.rate_limited` | Zu viele Versuche in kurzer Zeit. Warten Sie einen Moment und versuchen Sie es erneut. | Too many attempts in a short time. Wait a moment and try again. |
+| `publishErr.admin_required` | Die Bestätigung ist abgelaufen. Bestätigen Sie den Vorgang erneut. | The confirmation has expired. Confirm the operation again. |
+| `publishErr.capability_not_granted` | Der Erweiterung fehlt die Freigabe dafür. Geben Sie sie unter Erweiterungen frei. | The extension lacks the approval for this. Grant it under Extensions. |
+| `publishErr.plugins_disabled` | Erweiterungen sind abgeschaltet. Schalten Sie sie unter Erweiterungen ein. | Extensions are switched off. Switch them on under Extensions. |
+| `publishErr.plugin_unknown` | Die Erweiterung ist unbekannt. Laden Sie die Seite neu. | The extension is unknown. Reload the page. |
+| `publishErr.plugin_inactive` | Die Erweiterung ist nicht aktiv. Aktivieren Sie sie unter Erweiterungen. | The extension is not active. Activate it under Extensions. |
+| `publishErr.internal` | Ein interner Fehler ist aufgetreten. Laden Sie die Seite neu und versuchen Sie es erneut. | An internal error occurred. Reload the page and try again. |
+| `publishErr.unavailable` | Der Dienst ist zurzeit nicht erreichbar. Versuchen Sie es später erneut. | The service is not reachable at the moment. Try again later. |
 | `moreMemTitle` | Arbeitsspeicher | Memory |
 | `moreMemAll` | Alle Dienste anzeigen | Show all services |
 | `moreEstimated` | Werte geschätzt | Values estimated |

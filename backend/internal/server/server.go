@@ -47,6 +47,7 @@ type config struct {
 	settings      SettingsControl
 	plugins       PluginHost
 	objects       HostObjects
+	publish       PublishSource
 	appPlace      AppPlace
 	appFront      *AppFront
 	files         FilesSource

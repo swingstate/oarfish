@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -211,7 +212,7 @@ func (b *broker) readOperation() (*packageOperation, error) {
 	}
 	m, err := strictMembers(data, []string{"op", "cid", "plugin", "code"})
 	var o packageOperation
-	if err != nil || len(m) != 4 || json.Unmarshal(data, &o) != nil || !isPackageOp(o.Op) && !isDeployOp(o.Op) && !isOSOp(o.Op) || !validCorrelationID(o.CID) || !validPluginForm(o.Plugin) {
+	if err != nil || len(m) != 4 || json.Unmarshal(data, &o) != nil || !isPackageOp(o.Op) && !isDeployOp(o.Op) && !isOSOp(o.Op) && !isPublishOp(o.Op) || !validCorrelationID(o.CID) || !validPluginForm(o.Plugin) {
 		return nil, errOperation
 	}
 	return &o, nil
@@ -227,7 +228,7 @@ func (b *broker) writeOperation(o packageOperation) error {
 
 // classOfOperation is the class that carries a followed operation.
 func classOfOperation(op string) string {
-	if isDeployOp(op) {
+	if isDeployOp(op) || isPublishOp(op) {
 		return classContainersDeploy
 	}
 	if isOSOp(op) {
@@ -282,8 +283,13 @@ func (b *broker) close(o *packageOperation) bool {
 		}
 	}
 	b.applyPackage(o, end)
-	if isDeployOp(o.Op) {
+	if isDeployOp(o.Op) || isPublishOp(o.Op) {
 		b.emptyRequest(o.CID)
+	}
+	// The credentials file of a publish operation is removed by the worker
+	// after reading; this is the backstop for a worker that never read it.
+	if isPublishOp(o.Op) {
+		b.admin.removePublishPW(o.CID)
 	}
 	o.Code = string(end)
 	if err := b.writeOperation(*o); err != nil {
@@ -312,7 +318,7 @@ func present(paths ...string) bool {
 // entry whose program is missing is dropped at the next read (dropGone). A
 // removal drops the entry when the program is gone.
 func (b *broker) applyPackage(o *packageOperation, end code) {
-	if isPlanOp(o.Op) || isDeployOp(o.Op) || isOSOp(o.Op) {
+	if isPlanOp(o.Op) || isDeployOp(o.Op) || isOSOp(o.Op) || isPublishOp(o.Op) {
 		return
 	}
 	b.ledgerMu.Lock()
@@ -528,15 +534,19 @@ func (b *broker) packageOp(c Caller, req request) answer {
 }
 
 // operationState is what op.status answers: a word for the step and counters,
-// the code once it ended, and for a plan the plan. Never output.
+// the code once it ended, and for a plan the plan. Never output. For a
+// followed publish operation it carries the publish state once it ended
+// (PUB2): the setup and the switch on answer their provisioning URI in it,
+// shown once and in no record or journal line.
 type operationState struct {
-	Name   string       `json:"name"`
-	Done   bool         `json:"done"`
-	Phase  string       `json:"phase"`
-	Step   int          `json:"step"`
-	Steps  int          `json:"steps"`
-	Result code         `json:"result,omitempty"`
-	Plan   *packagePlan `json:"plan,omitempty"`
+	Name    string        `json:"name"`
+	Done    bool          `json:"done"`
+	Phase   string        `json:"phase"`
+	Step    int           `json:"step"`
+	Steps   int           `json:"steps"`
+	Result  code          `json:"result,omitempty"`
+	Plan    *packagePlan  `json:"plan,omitempty"`
+	Publish *publishState `json:"publish,omitempty"`
 }
 
 // operationStatus answers op.status for the last package operation. It
@@ -579,6 +589,25 @@ func (b *broker) operationStatus(c Caller, req request) answer {
 			return answer{Code: codeResultInvalid}
 		}
 		st.Plan = res.Plan
+	}
+	if isPublishOp(o.Op) && st.Result == codeSuccess {
+		// The publish state of a followed operation (PUB2): the class of
+		// every app comes from the table of V5, as in publishOp.
+		data, found, err := b.readResult(o.CID)
+		if !found || err != nil {
+			return answer{Code: codeResultInvalid}
+		}
+		res, err := decodeResult(data, o.CID, o.Op, classOfOperation(o.Op))
+		if err != nil {
+			return answer{Code: codeResultInvalid}
+		}
+		if res.Publish != nil {
+			for i := range res.Publish.Apps {
+				res.Publish.Apps[i].Class = publishClassOf(res.Publish.Apps[i].App)
+			}
+			res.Publish.Classes = maps.Clone(publishClasses)
+			st.Publish = res.Publish
+		}
 	}
 	return answer{Code: codeSuccess, Operation: st}
 }

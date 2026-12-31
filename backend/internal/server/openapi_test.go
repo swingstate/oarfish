@@ -101,6 +101,8 @@ var openAPISummaries = map[string]string{
 	"GET /api/v1/plugins/connectivity":    "Remote access offered by plugins",
 	"GET /api/v1/plugins/containers":      "Apps and containers",
 	"POST /api/v1/plugins/containers":     "Run a step on an app or container",
+	"GET /api/v1/plugins/publish":         "State of publishing apps",
+	"POST /api/v1/plugins/publish":        "Run an operation of publishing apps",
 	"POST /api/v1/apps/own/folders":       "Folders an own container may use",
 	"POST /api/v1/apps/own/plan":          "Check the plan of an own container",
 	"POST /api/v1/apps/own/create":        "Create an own container",

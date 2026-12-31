@@ -109,7 +109,7 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 	ssh := &sshAccessAPI{authAPI: *a, m: cfg.sshAccess}
 	nc := &networkConfigAPI{authAPI: *a, m: cfg.networkConfig}
 	sha := &sharesAPI{authAPI: *a, m: cfg.shares}
-	pl := &pluginsAPI{authAPI: *a, h: cfg.plugins, objects: cfg.objects}
+	pl := &pluginsAPI{authAPI: *a, h: cfg.plugins, objects: cfg.objects, publish: cfg.publish}
 	osu := &osAPI{authAPI: *a, b: cfg.os, newID: cfg.newOSID}
 	bk := &backupAPI{authAPI: *a}
 	return map[string]route{
@@ -305,6 +305,11 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		// The card "Fernzugriff" of the page Netzwerk (contract 11.1).
 		"/api/v1/plugins/connectivity": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: pl.connectivity},
+		}},
+		// Publishing apps (ADR 0030 V7, V8; PUB2): the state and one operation.
+		"/api/v1/plugins/publish": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodGet:  {access: needsSession, activity: true, handle: pl.publishGet},
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.publishPost},
 		}},
 		"/api/v1/storage": {target: audit.TargetStorage, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: sto.get},

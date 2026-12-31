@@ -306,6 +306,10 @@ var capabilityOps = map[string][]string{
 	"files.shares":              {"shares.list", "shares.add", "shares.remove", "shares.mount", "shares.unmount"},
 	"tailscale.control":         {"tailscale.login_start", "tailscale.up", "tailscale.down", "tailscale.logout", "tailscale.adopt"},
 	"tailscale.read":            {"tailscale.status", "tailscale.use"},
+	// Publishing (ADR 0030 V7; PUB2): every operation of V7 and D-C185, and
+	// op.status for the followed ones.
+	"publish.manage": {"publish.status", "publish.setup", "publish.add", "publish.change", "publish.remove", "publish.off",
+		"publish.on", "publish.unlock", "publish.update", "publish.second", "publish.secondconfirm", "op.status"},
 }
 
 // refresh reads the broker's status and registry. force ignores the

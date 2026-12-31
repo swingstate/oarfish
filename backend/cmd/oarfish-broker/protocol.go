@@ -132,19 +132,21 @@ var opKeys = map[string][]string{
 	// Publishing (ADR 0030 V7; PUB1). The member plugin names the plugin
 	// that holds publish.manage; no request carries a port, an address, a
 	// path, an image or a line of configuration.
-	opPublishStatus:  {"v", "op", "correlation_id", "plugin"},
-	opPublishSetup:   {"v", "op", "correlation_id", "grant", "plugin", "base", "user", "password", "second"},
-	opPublishAdd:     {"v", "op", "correlation_id", "grant", "plugin", "app", "sub", "login"},
-	opPublishChange:  {"v", "op", "correlation_id", "grant", "plugin", "app", "login"},
-	opPublishRemove:  {"v", "op", "correlation_id", "grant", "plugin", "app"},
-	opPublishOff:     {"v", "op", "correlation_id", "grant", "plugin"},
-	opPublishOn:      {"v", "op", "correlation_id", "grant", "plugin"},
-	opPublishUnlock:  {"v", "op", "correlation_id", "grant", "plugin"},
-	opPublishUpdate:  {"v", "op", "correlation_id", "grant", "plugin"},
-	opOwnCreate:      {"v", "op", "correlation_id", "grant", "plugin", "engine", "plan"},
-	opRegistryList:   {"v", "op", "correlation_id", "plugin", "engine"},
-	opRegistrySet:    {"v", "op", "correlation_id", "grant", "plugin", "engine"},
-	opRegistryRemove: {"v", "op", "correlation_id", "grant", "plugin", "engine", "id"},
+	opPublishStatus:        {"v", "op", "correlation_id", "plugin"},
+	opPublishSetup:         {"v", "op", "correlation_id", "grant", "plugin", "base", "user", "password", "second"},
+	opPublishAdd:           {"v", "op", "correlation_id", "grant", "plugin", "app", "sub", "login"},
+	opPublishChange:        {"v", "op", "correlation_id", "grant", "plugin", "app", "login"},
+	opPublishRemove:        {"v", "op", "correlation_id", "grant", "plugin", "app"},
+	opPublishOff:           {"v", "op", "correlation_id", "grant", "plugin"},
+	opPublishOn:            {"v", "op", "correlation_id", "grant", "plugin"},
+	opPublishUnlock:        {"v", "op", "correlation_id", "grant", "plugin"},
+	opPublishUpdate:        {"v", "op", "correlation_id", "grant", "plugin"},
+	opPublishSecond:        {"v", "op", "correlation_id", "grant", "plugin", "second", "password"},
+	opPublishSecondConfirm: {"v", "op", "correlation_id", "grant", "plugin", "password", "code"},
+	opOwnCreate:            {"v", "op", "correlation_id", "grant", "plugin", "engine", "plan"},
+	opRegistryList:         {"v", "op", "correlation_id", "plugin", "engine"},
+	opRegistrySet:          {"v", "op", "correlation_id", "grant", "plugin", "engine"},
+	opRegistryRemove:       {"v", "op", "correlation_id", "grant", "plugin", "engine", "id"},
 	// The confirmed use of a Docker that was there before Oarfish.
 	opContainersUse: {"v", "op", "correlation_id", "grant", "plugin", "engine", "preflight"},
 
@@ -402,16 +404,19 @@ type request struct {
 	Key         string
 	Fingerprint string
 	Revision    string
-	// The operations of publishing (ADR 0030 V7; PUB1). Base is the base
+	// The operations of publishing (ADR 0030 V7; PUB1, PUB2). Base is the base
 	// name, App the app id, Sub the sub-name, Login "app" or "extra",
 	// Second the second factor of the extra login. User and Password are
-	// above (shares); the password of publish.setup is never logged or
-	// recorded and never a member of the request to the worker.
+	// above (shares); the password of publish.setup, of publish.second and of
+	// publish.secondconfirm, and the one-time code of publish.secondconfirm,
+	// are never logged or recorded and never a member of the request to the
+	// worker. Code is the one-time code of a confirmation.
 	Base   string
 	App    string
 	Sub    string
 	Login  string
 	Second bool
+	Code   string
 }
 
 // readRequest reads one newline-terminated request of at most maxRequestBytes
@@ -663,7 +668,7 @@ func decodeRequest(line []byte) (request, error) {
 		key string
 		dst *string
 	}{{"kind", &r.Kind}, {"host", &r.Host}, {"share", &r.Share}, {"user", &r.User},
-		{"base", &r.Base}, {"app", &r.App}, {"sub", &r.Sub}, {"login", &r.Login}} {
+		{"base", &r.Base}, {"app", &r.App}, {"sub", &r.Sub}, {"login", &r.Login}, {"code", &r.Code}} {
 		if raw, has := m[f.key]; has {
 			var s *string
 			if json.Unmarshal(raw, &s) != nil || s == nil || len(*s) > 1024 {
@@ -780,7 +785,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "image", "deploy",
 			"kind", "host", "share", "user", "key", "fingerprint", "revision", "minutes", "group",
 			"since", "priority", "before", "lines", "ssh_password", "interface", "servers", "address", "router", "network_state", "wifi_name", "wifi_password", "wifi_id",
-			"base", "app", "sub", "login", "second":
+			"base", "app", "sub", "login", "second", "code":
 		default:
 			return nil, errMalformed
 		}
