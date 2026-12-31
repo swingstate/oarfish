@@ -12,10 +12,12 @@
   import { appTemplates, knownTemplate } from '../../../lib/appTemplates';
   import { fmt, has, t } from '../../../lib/i18n';
   import { fetchContainers, type ContainerList, type PluginEntry } from '../../../lib/plugins.svelte';
+  import { qrPath } from '../../../lib/qr';
   import {
     classOfApp,
     fetchPublish,
     ownContainerPrefix,
+    provisioningSecret,
     publishBaseForm,
     publishClassOf,
     publishErrorText,
@@ -70,7 +72,9 @@
   let changing = $state<PublishApp | null>(null);
   let removing = $state<PublishApp | null>(null);
   let offAsked = $state(false);
-  let secondAsked = $state<'on' | 'off' | null>(null);
+  // The dialog of the second factor: switch on, switch off, set up again while
+  // a confirmation is pending, discard a pending confirmation.
+  let secondAsked = $state<'on' | 'off' | 'again' | 'discard' | null>(null);
   // The one-time provisioning URI; null when no confirmation is asked.
   let confirming = $state<string | null>(null);
   let confirmError = $state<string | null>(null);
@@ -174,7 +178,8 @@
     error = publishErrorText(code);
   }
 
-  // One GET answers the state, the work and, once, the provisioning URI.
+  // One GET answers the state and the work; the one-time URI comes only on the
+  // explicit ask (provisioning=1), which askProvisioning makes.
   function adopt(a: PublishAnswer): void {
     answer = a;
     // The state read failed: the answer carries the code instead of the state.
@@ -203,7 +208,17 @@
       return;
     }
     adopt(r.value);
+    // A second factor that waits for its code: the URI is kept until it is
+    // confirmed, discarded or replaced, so the explicit ask can recover it.
+    if (r.value.state?.pending) await askProvisioning();
     await readContainers();
+  }
+
+  /** The explicit ask for the one-time URI (provisioning=1); the plain read never carries it. */
+  async function askProvisioning(): Promise<void> {
+    const r = await fetchPublish(fetch, true);
+    if (!alive || !r.ok) return;
+    adopt(r.value);
   }
 
   async function ask(operation: string): Promise<void> {
@@ -218,10 +233,6 @@
     answer = r.value;
     if (pending === operation) pending = '';
     loadError = r.value.code && !r.value.state ? r.value.code : null;
-    if (r.value.provisioning) {
-      confirming = r.value.provisioning;
-      confirmError = null;
-    }
     const w = r.value.work;
     if (w && w.operation === operation && !w.done) return schedule(operation);
     followed = operation;
@@ -233,6 +244,11 @@
     } else if (w && w.operation === operation && w.result && w.result !== 'success') {
       errorOperation = operation;
       error = publishErrorText(w.result);
+    }
+    // A setup, switch-on or second factor that ended successfully and waits for
+    // its code: ask for the one-time URI explicitly.
+    if (w && w.operation === operation && w.result === 'success' && r.value.state?.pending && (w.action === 'setup' || w.action === 'second' || w.action === 'on')) {
+      await askProvisioning();
     }
     await readContainers();
   }
@@ -324,7 +340,10 @@
 
   async function switchSecond(): Promise<void> {
     if (!secondAsked) return;
-    const r = await send('second', { password: secondPassword, second: secondAsked === 'on' });
+    // 'on' and 'again' set the factor (a pending confirmation gets a new URI),
+    // 'off' and 'discard' clear it (a pending secret is removed).
+    const on = secondAsked === 'on' || secondAsked === 'again';
+    const r = await send('second', { password: secondPassword, second: on });
     secondPassword = '';
     if (r === null) return;
     secondAsked = null;
@@ -360,6 +379,13 @@
     });
     return [item(t.pubProxyLabel, pub.proxy, 'pub-proxy'), item(t.pubLoginProgramLabel, pub.login, 'pub-login')];
   });
+
+  // The QR code and the key alone of the one-time URI (as the card "Anmeldung" does).
+  const qr = $derived(confirming !== null ? qrPath(confirming) : null);
+  const secret = $derived(confirming !== null ? provisioningSecret(confirming) : null);
+  // Fail-closed (V11): a reload that failed while a name was removed stops the
+  // proxy; the page says so and offers the way back.
+  const halted = $derived(pub !== null && pub.setup && !pub.off && !pub.proxy.running);
 </script>
 
 {#if loadError}
@@ -440,6 +466,16 @@
     <div class="buttons">
       <button type="button" class="primary" disabled={busy} onclick={() => void on()} data-testid="pub-on">{t.pubOnButton}</button>
     </div>
+  {:else if halted}
+    <!-- Fail-closed (V11): a reload that failed while a name was removed stops
+         the proxy. Say so and offer the way back. -->
+    <Notice tone="warning" data-testid="pub-halted">
+      <p>{t.pubHalted}</p>
+      <p>{t.pubOffHow}</p>
+    </Notice>
+    <div class="buttons">
+      <button type="button" class="primary" disabled={busy} onclick={() => void on()} data-testid="pub-on">{t.pubOnButton}</button>
+    </div>
   {/if}
 
   <Card id="pub-apps" title={t.pubAppsHeading}>
@@ -507,7 +543,11 @@
     {#if pub.pending}<p class="secondary">{t.pubPendingNote}</p>{/if}
     {#if !pub.off}
       <div class="buttons">
-        {#if pub.second || pub.pending}
+        {#if pub.pending}
+          <!-- A confirmation is pending: set up again for a new URI, or discard it. -->
+          <button type="button" disabled={busy} onclick={() => (secondAsked = 'again')} data-testid="pub-second-again">{t.pubSecondAgainButton}</button>
+          <button type="button" disabled={busy} onclick={() => (secondAsked = 'discard')} data-testid="pub-second-discard">{t.pubSecondDiscardButton}</button>
+        {:else if pub.second}
           <button type="button" disabled={busy} onclick={() => (secondAsked = 'off')} data-testid="pub-second-off">{t.pubSecondOffButton}</button>
         {:else}
           <button type="button" disabled={busy} onclick={() => (secondAsked = 'on')} data-testid="pub-second-on">{t.pubSecondOnButton}</button>
@@ -609,17 +649,18 @@
 {/if}
 
 {#if secondAsked}
-  <Dialog id="pub-second-{plugin.id}" title={secondAsked === 'on' ? t.pubSecondOnButton : t.pubSecondOffButton} {busy} onclose={() => (secondAsked = null)}>
-    <p>{secondAsked === 'on' ? t.pubSecondOnText : t.pubSecondOffText}</p>
+  {@const again = secondAsked === 'again'}
+  {@const discard = secondAsked === 'discard'}
+  {@const title = again ? t.pubSecondAgainButton : discard ? t.pubSecondDiscardButton : secondAsked === 'on' ? t.pubSecondOnButton : t.pubSecondOffButton}
+  <Dialog id="pub-second-{plugin.id}" title={title} {busy} onclose={() => (secondAsked = null)}>
+    <p>{again ? t.pubSecondAgainText : discard ? t.pubSecondDiscardText : secondAsked === 'on' ? t.pubSecondOnText : t.pubSecondOffText}</p>
     <div class="field">
       <label for="pub-second-password">{t.pubPasswordLabel}</label>
       <input id="pub-second-password" type="password" bind:value={secondPassword} autocomplete="current-password" data-testid="pub-second-password" />
     </div>
     <AdminField bind:this={auth} />
     <div class="buttons">
-      <button type="button" class="primary" disabled={busy || secondPassword === ''} onclick={async () => (await auth?.confirm()) !== false && void switchSecond()} data-testid="pub-second-confirm"
-        >{secondAsked === 'on' ? t.pubSecondOnButton : t.pubSecondOffButton}</button
-      >
+      <button type="button" class="primary" disabled={busy || secondPassword === ''} onclick={async () => (await auth?.confirm()) !== false && void switchSecond()} data-testid="pub-second-confirm">{title}</button>
       <button type="button" disabled={busy} onclick={() => (secondAsked = null)}>{t.plgCancel}</button>
     </div>
   </Dialog>
@@ -627,12 +668,17 @@
 
 {#if confirming !== null}
   <Dialog id="pub-confirm-{plugin.id}" title={t.pubProvisioningTitle} {busy} onclose={() => (confirming = null)}>
-    <p>{t.pubProvisioningText}</p>
-    <div class="field">
-      <span class="label" id="pub-prov-label">{t.pubProvisioningLabel}</span>
-      <p class="uri" aria-labelledby="pub-prov-label" data-testid="pub-provisioning">{confirming}</p>
-      <CopyButton value={confirming} testid="pub-provisioning-copy" />
-    </div>
+    <!-- As the card "Anmeldung" does (ADR 0024): a QR code, a link that opens
+         the authenticator app, and the key alone as text. -->
+    <p>{t.mfaScan}</p>
+    {#if qr}
+      <svg class="qr" viewBox={`0 0 ${qr.size} ${qr.size}`} role="img" aria-label={t.mfaQrLabel} data-testid="pub-qr">
+        <rect width={qr.size} height={qr.size} fill="var(--color-qr-paper)" />
+        <path d={qr.path} fill="var(--color-qr-ink)" />
+      </svg>
+    {/if}
+    <p><a href={confirming} data-testid="pub-provisioning">{t.mfaOpenApp}</a></p>
+    {#if secret}<p class="secondary">{t.mfaSecretLabel} <code data-testid="pub-secret">{secret}</code> <CopyButton value={secret} testid="pub-secret-copy" /></p>{/if}
     <form
       data-testid="pub-confirm-form"
       onsubmit={(e) => {
@@ -648,15 +694,14 @@
         <input id="pub-confirm-password" type="password" bind:value={confirmPassword} autocomplete="current-password" data-testid="pub-confirm-password" />
       </div>
       <div class="field">
-        <label for="pub-confirm-code">{t.pubCodeLabel}</label>
-        <input id="pub-confirm-code" bind:value={confirmCode} inputmode="numeric" autocomplete="one-time-code" aria-describedby="pub-confirm-code-hint" data-testid="pub-confirm-code" />
-        <p class="secondary" id="pub-confirm-code-hint">{t.pubCodeHint}</p>
+        <label for="pub-confirm-code">{t.mfaCodeLabel}</label>
+        <input id="pub-confirm-code" bind:value={confirmCode} inputmode="numeric" autocomplete="one-time-code" data-testid="pub-confirm-code" />
       </div>
       {#if confirmError}<p class="error" role="alert" data-testid="pub-confirm-error">{confirmError}</p>{/if}
       <AdminField bind:this={auth} />
       <div class="buttons">
         <button type="submit" class="primary" disabled={busy || confirmPassword === '' || confirmCode.trim() === ''} data-testid="pub-confirm-submit">{t.pubConfirmSubmit}</button>
-        <button type="button" disabled={busy} onclick={() => (confirming = null)}>{t.plgCancel}</button>
+        <button type="button" disabled={busy} onclick={() => (confirming = null)} data-testid="pub-confirm-cancel">{t.plgCancel}</button>
       </div>
     </form>
   </Dialog>
@@ -670,8 +715,7 @@
     margin-block: var(--space-2);
   }
 
-  label,
-  .label {
+  label {
     font-weight: var(--weight-medium);
   }
 
@@ -781,11 +825,10 @@
     margin-inline-start: var(--space-2);
   }
 
-  .uri {
-    margin: 0;
-    overflow-wrap: anywhere;
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
+  .qr {
+    width: min(14rem, 100%);
+    height: auto;
+    border-radius: var(--radius-lg);
   }
 
   h3 {

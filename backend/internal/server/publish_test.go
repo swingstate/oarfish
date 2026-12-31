@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -172,8 +173,10 @@ func TestPublishGet(t *testing.T) {
 		t.Errorf("unexpected work or URI: %s", rec.Body.String())
 	}
 
-	// A followed operation that ended with a one-time URI: the GET answers it
-	// once, the next one not again (through the real follow path).
+	// A followed operation that ended with a one-time URI: the plain read (the
+	// dashboard card asks it) never carries the URI and does not consume it;
+	// the explicit ask of the page answers it to the session that started the
+	// operation, while the administration mode is open, and keeps it.
 	src.opCode = brokerclient.CodeAccepted
 	src.operationCode = brokerclient.CodeSuccess
 	src.operation = brokerclient.Operation{Name: brokerclient.OpPublishSetup, Done: true, Result: brokerclient.CodeSuccess,
@@ -189,14 +192,40 @@ func TestPublishGet(t *testing.T) {
 	}
 	time.Sleep(200 * time.Millisecond)
 	src.opCode = brokerclient.CodeSuccess
+	ask := func(sess *session, extra string) *httptest.ResponseRecorder {
+		return f.do(req{method: http.MethodGet, path: "/api/v1/plugins/publish?id=publish" + extra, session: sess})
+	}
+	// The plain read: no URI, and it consumes nothing.
 	rec = f.do(get())
 	expect(t, rec, http.StatusOK, "")
-	if !strings.Contains(rec.Body.String(), `"provisioning":"otpauth://totp/`) || !strings.Contains(rec.Body.String(), `"done":true`) {
-		t.Errorf("no URI or work: %s", rec.Body.String())
+	if strings.Contains(rec.Body.String(), `"provisioning"`) || !strings.Contains(rec.Body.String(), `"done":true`) {
+		t.Errorf("plain read carries the URI or no work: %s", rec.Body.String())
 	}
-	rec = f.do(get())
+	// The explicit ask of the starting session, admin mode open: the URI, kept.
+	rec = ask(&s, "&provisioning=1")
+	if !strings.Contains(rec.Body.String(), `"provisioning":"otpauth://totp/`) {
+		t.Errorf("no URI on the explicit ask: %s", rec.Body.String())
+	}
+	rec = ask(&s, "&provisioning=1")
+	if !strings.Contains(rec.Body.String(), `"provisioning":"otpauth://totp/`) {
+		t.Errorf("the URI was not kept: %s", rec.Body.String())
+	}
+	// Another session of the same account: no URI.
+	s2 := f.loginViaAPI()
+	rec = ask(&s2, "&provisioning=1")
 	if strings.Contains(rec.Body.String(), `"provisioning"`) {
-		t.Errorf("the URI was answered twice: %s", rec.Body.String())
+		t.Errorf("another session got the URI: %s", rec.Body.String())
+	}
+	// Administration mode closed: no URI, and the plain read still none.
+	f.admin.closed = true
+	rec = ask(&s, "&provisioning=1")
+	if strings.Contains(rec.Body.String(), `"provisioning"`) {
+		t.Errorf("closed admin mode got the URI: %s", rec.Body.String())
+	}
+	f.admin.closed = false
+	rec = ask(&s, "&provisioning=1")
+	if !strings.Contains(rec.Body.String(), `"provisioning":"otpauth://totp/`) {
+		t.Errorf("the URI was lost by the closed mode: %s", rec.Body.String())
 	}
 
 	// The read failed: the code, no state (a fresh fixture, no work).
@@ -309,13 +338,16 @@ func TestPublishFollowed(t *testing.T) {
 		if !found {
 			t.Errorf("%s %s: no %s", c.action, c.result, c.want)
 		}
-		// The work record and the one-time URI.
-		rec = f.do(req{method: http.MethodGet, path: "/api/v1/plugins/publish?id=publish", session: &s})
+		// The work record and the one-time URI (the explicit ask of the page).
+		rec = f.do(req{method: http.MethodGet, path: "/api/v1/plugins/publish?id=publish&provisioning=1", session: &s})
 		if !strings.Contains(rec.Body.String(), `"done":true`) {
 			t.Errorf("no ended work: %s", rec.Body.String())
 		}
 		if c.action == "setup" && !strings.Contains(rec.Body.String(), `"provisioning":"otpauth://`) {
 			t.Errorf("no URI: %s", rec.Body.String())
+		}
+		if c.action == "on" && strings.Contains(rec.Body.String(), `"provisioning"`) {
+			t.Errorf("a switch on without a URI answers one: %s", rec.Body.String())
 		}
 	}
 }

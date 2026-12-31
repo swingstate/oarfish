@@ -45,30 +45,38 @@ type PublishSource interface {
 }
 
 // publishWork is the followed operation the page asks about: while it runs
-// and, when it failed, after its end. It is kept in memory only.
+// and, when it failed, after its end. It is kept in memory only. Session is
+// the id of the session that started the operation; the one-time provisioning
+// URI is served to that session only, never to another one.
 type publishWork struct {
 	Operation string `json:"operation"`
 	Action    string `json:"action"`
 	Done      bool   `json:"done"`
 	Result    string `json:"result,omitempty"`
+	Session   string `json:"-"`
 }
 
 // publishWorks keeps the last followed operation and the one-time provisioning
-// URI of a setup or a switch on (served once, then dropped).
+// URI of a setup or a switch on. The URI is kept until the operation is
+// confirmed, discarded or replaced (a new operation, or an end without a URI,
+// clears it); it is served only on an explicit ask, only to the session that
+// started the operation and only while the administration mode is open, so a
+// visit to the dashboard or another session cannot consume it.
 type publishWorks struct {
 	mu           sync.Mutex
 	last         *publishWork
 	provisioning string
 }
 
-func (w *publishWorks) begin(action, cid string) {
+func (w *publishWorks) begin(action, cid, sessionID string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.last = &publishWork{Operation: cid, Action: action}
+	w.last = &publishWork{Operation: cid, Action: action, Session: sessionID}
 	w.provisioning = ""
 }
 
-// end keeps the result and the one-time URI of a followed operation.
+// end keeps the result and the one-time URI of a followed operation. An end
+// without a URI (a confirmation, a discard, a failure) clears it.
 func (w *publishWorks) end(cid, result, provisioning string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -76,9 +84,7 @@ func (w *publishWorks) end(cid, result, provisioning string) {
 		return
 	}
 	w.last.Done, w.last.Result = true, result
-	if provisioning != "" {
-		w.provisioning = provisioning
-	}
+	w.provisioning = provisioning
 }
 
 func (w *publishWorks) current() *publishWork {
@@ -91,13 +97,15 @@ func (w *publishWorks) current() *publishWork {
 	return &c
 }
 
-// takeProvisioning answers the one-time URI once and drops it.
-func (w *publishWorks) takeProvisioning() string {
+// provisioningFor answers the one-time URI to the session that started the
+// operation, while the administration mode is open. It does not consume it.
+func (w *publishWorks) provisioningFor(sessionID string, adminOpen bool) string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	p := w.provisioning
-	w.provisioning = ""
-	return p
+	if !adminOpen || w.last == nil || w.last.Session != sessionID {
+		return ""
+	}
+	return w.provisioning
 }
 
 // publishAction maps the action of the request to the operation and the audit
@@ -147,11 +155,14 @@ func (a *pluginsAPI) publishSource(w http.ResponseWriter, r *http.Request, id st
 	return nil, nil, false
 }
 
-// publishGet answers GET /api/v1/plugins/publish: the state of publishing, the
-// followed operation while it runs or after it failed, and the one-time
-// provisioning URI of a setup or a switch on (once).
+// publishGet answers GET /api/v1/plugins/publish: the state of publishing and
+// the followed operation while it runs or after it failed. The one-time
+// provisioning URI of a setup or a switch on is answered only on an explicit
+// ask (provisioning=1, the page asks, the dashboard card does not), only to
+// the session that started the operation and only while the administration
+// mode is open; it is kept until it is confirmed, discarded or replaced.
 func (a *pluginsAPI) publishGet(w http.ResponseWriter, r *http.Request, s *auth.Session) {
-	q, ok := query(w, r, "id")
+	q, ok := query(w, r, "id", "provisioning")
 	if !ok {
 		return
 	}
@@ -169,7 +180,11 @@ func (a *pluginsAPI) publishGet(w http.ResponseWriter, r *http.Request, s *auth.
 		Work          *publishWork               `json:"work,omitempty"`
 		Provisioning  string                     `json:"provisioning,omitempty"`
 	}
-	res := response{SchemaVersion: PluginsSchemaVersion, Work: a.publishWorks.current(), Provisioning: a.publishWorks.takeProvisioning()}
+	res := response{SchemaVersion: PluginsSchemaVersion, Work: a.publishWorks.current()}
+	if q.Get("provisioning") == "1" && a.cfg.admin != nil {
+		_, open := a.cfg.admin.Grant(s)
+		res.Provisioning = a.publishWorks.provisioningFor(s.ID, open)
+	}
 	if code == brokerclient.CodeSuccess {
 		res.State = &st
 	} else {
@@ -254,7 +269,7 @@ func (a *pluginsAPI) publishPost(w http.ResponseWriter, r *http.Request, s *auth
 	if code == brokerclient.CodeAccepted {
 		// The operation runs detached; the service follows it until it ends,
 		// so that the end is in the audit log when the page is closed.
-		a.publishWorks.begin(body.Action, cid)
+		a.publishWorks.begin(body.Action, cid, s.ID)
 		go a.followPublish(s.Username, body.ID, cid, action.audit)
 		writeJSON(w, http.StatusOK, packageResponse{SchemaVersion: PluginsSchemaVersion, Code: string(code), Operation: cid})
 		return

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -216,7 +217,7 @@ func TestHostnameRequestRules(t *testing.T) {
 			t.Fatalf("%s: exit %d", op, code)
 		}
 		got, err := os.ReadFile(filepath.Join(dir, resultsOut, testCID+".json"))
-		want := `{"v":1,"correlation_id":"` + testCID + `","op":"` + op + `","class":"hostname","code":"success","catalogue_version":39,"worker_version":"worker-34","refusal":"none"}` + "\n"
+		want := `{"v":1,"correlation_id":"` + testCID + `","op":"` + op + `","class":"hostname","code":"success","catalogue_version":` + strconv.Itoa(catalogueVersion) + `,"worker_version":"worker-34","refusal":"none"}` + "\n"
 		if err != nil || string(got) != want {
 			t.Errorf("%s: result %q, %v", op, got, err)
 		}

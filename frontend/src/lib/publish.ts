@@ -52,7 +52,7 @@ export interface PublishAnswer {
   /** Set when the state read failed; "state" is then absent. */
   code?: string;
   work?: PublishWork;
-  /** The one-time URI of a setup or switch-on that just ended; served once. */
+  /** The one-time URI, only on the explicit ask (provisioning=1); kept until confirmed, discarded or replaced. */
   provisioning?: string;
 }
 
@@ -123,13 +123,27 @@ export function isPublishAnswer(v: unknown): v is PublishAnswer {
   );
 }
 
-/** GET /api/v1/plugins/publish?id=publish: the state, the work, the one-time URI. */
-export async function fetchPublish(fetchFn: typeof fetch = fetch): Promise<{ ok: true; value: PublishAnswer } | { ok: false; code: string; retryAfter: number | null }> {
+/**
+ * GET /api/v1/plugins/publish?id=publish: the state and the work. The plain
+ * read never carries the one-time provisioning URI (the dashboard card reads
+ * this way). With askProvisioning the page asks explicitly (`provisioning=1`):
+ * the service answers the URI only to the session that started the operation
+ * and only while the administration mode is open, and keeps it until it is
+ * confirmed, discarded or replaced.
+ */
+export async function fetchPublish(fetchFn: typeof fetch = fetch, askProvisioning = false): Promise<{ ok: true; value: PublishAnswer } | { ok: false; code: string; retryAfter: number | null }> {
   // The service bounds one state read by its own timeout of 30 s.
-  const r = await getJSON('/api/v1/plugins/publish?id=publish', fetchFn, 35000);
+  const url = '/api/v1/plugins/publish?id=publish' + (askProvisioning ? '&provisioning=1' : '');
+  const r = await getJSON(url, fetchFn, 35000);
   if (!r.ok) return r;
   if (!isPublishAnswer(r.body)) return { ok: false, code: 'shape', retryAfter: null };
   return { ok: true, value: r.body };
+}
+
+/** The key alone from a one-time URI (`otpauth://totp/...?secret=...`), for typing by hand. */
+export function provisioningSecret(uri: string): string | null {
+  const m = /[?&]secret=([^&]+)/.exec(uri);
+  return m ? decodeURIComponent(m[1]) : null;
 }
 
 /**

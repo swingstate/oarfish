@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { classOfApp, fetchPublish, publishClassOf, publishErrorText, sendPublish } from './publish';
-import { publishClasses, setupAnswer } from './publish.fixtures';
+import { classOfApp, fetchPublish, provisioningSecret, publishClassOf, publishErrorText, sendPublish } from './publish';
+import { publishClasses, publishProvisioning, setupAnswer } from './publish.fixtures';
 
 // The client of the publish routes (lib/publish.ts): the class rule of V5, the
 // bodies of the actions and the answers of the two routes.
@@ -92,6 +92,20 @@ describe('fetchPublish', () => {
     if (r.ok) expect(r.value.state?.base).toBe('home.example.org');
   });
 
+  it('reads plainly by default and with the explicit ask only when asked', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(String(url));
+        return new Response(JSON.stringify(setupAnswer()));
+      }),
+    );
+    await fetchPublish();
+    await fetchPublish(fetch, true);
+    expect(urls).toEqual(['/api/v1/plugins/publish?id=publish', '/api/v1/plugins/publish?id=publish&provisioning=1']);
+  });
+
   it('refuses an answer of the wrong shape', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ schema_version: 1, state: { setup: 'yes' } }))));
     expect(await fetchPublish()).toEqual({ ok: false, code: 'shape', retryAfter: null });
@@ -103,10 +117,22 @@ describe('fetchPublish', () => {
   });
 });
 
+describe('provisioningSecret', () => {
+  it('answers the key alone from the one-time URI', () => {
+    expect(provisioningSecret(publishProvisioning)).toBe('JBSWY3DPEHPK3PXP');
+    expect(provisioningSecret('otpauth://totp/x?issuer=Example')).toBeNull();
+    expect(provisioningSecret('')).toBeNull();
+  });
+});
+
 describe('publishErrorText', () => {
   it('answers the plain text of a known code and names an unknown one', () => {
     expect(publishErrorText('publish_app_not_up')).toContain('läuft gerade nicht');
     expect(publishErrorText('publish_off')).toContain('abgeschaltet');
+    // Fix 7: the code means there is nothing to confirm.
+    expect(publishErrorText('publish_second_pending')).toContain('nichts zu bestätigen');
+    // Fix 8: the colon is named.
+    expect(publishErrorText('publish_password_weak')).toContain('Doppelpunkt');
     expect(publishErrorText('something_new')).toContain('(something_new)');
   });
 });

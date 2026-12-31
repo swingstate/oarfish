@@ -54,3 +54,24 @@ test('shows not available when the state cannot be read', async () => {
   render(PublishCard, { plugin, view: 'start' });
   expect((await screen.findByTestId('publish-card-state')).textContent).toBe('Nicht verfügbar');
 });
+
+test('the card reads plainly, never with the explicit ask for the one-time URI', async () => {
+  const urls: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      urls.push(String(url));
+      // Even an answer that carried a URI would not reach the card: it reads
+      // the plain route only (Blocker 3).
+      return new Response(JSON.stringify({ ...setupAnswer(), provisioning: 'otpauth://totp/x?secret=YYYY' }));
+    }),
+  );
+  render(PublishCard, { plugin, view: 'start' });
+  expect((await screen.findByTestId('publish-card-state')).textContent).toBe('Eingerichtet');
+  expect(urls.length).toBeGreaterThan(0);
+  for (const u of urls) {
+    expect(u).toBe('/api/v1/plugins/publish?id=publish');
+    expect(u).not.toContain('provisioning');
+  }
+  expect(screen.queryByTestId('pub-provisioning')).toBeNull();
+});

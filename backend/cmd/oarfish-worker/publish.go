@@ -1348,12 +1348,22 @@ func (h packageHost) publishSecond(ctx context.Context, req request, rec *publis
 		}
 		return refusal, st
 	}
-	// Switch off: the secret goes out of the users file and the login starts
-	// again without it. On a failure the old users file and the old record
-	// go back.
+	// Switch off: a confirmed secret goes out of the users file and the login
+	// starts again without it. A pending secret is only discarded: while it
+	// waits the users file carries no secret, so the login needs no restart.
+	// On a failure the old users file and the old record go back.
 	if !rec.Second && secret == "" {
+		pend, err := h.readPublishPending()
+		if err != nil {
+			return refusalPublishFailed, nil
+		}
+		if pend != nil {
+			// A pending secret without a confirmed factor: discarding it
+			// changes nothing but the pending file.
+			h.removePublishPending()
+		}
 		refusal, st := h.publishStatus(ctx, rec)
-		return refusal, st // nothing to switch off; idempotent
+		return refusal, st // nothing confirmed to switch off
 	}
 	oldLine := user + ":" + hash
 	if secret != "" {

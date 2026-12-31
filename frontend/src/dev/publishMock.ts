@@ -8,7 +8,11 @@
 // unchanged. The production build does not contain this file: main.ts imports it
 // in a branch that Vite removes, and the build fails if the marker below appears
 // in the output (vite.config.ts). Synthetic data only.
-import { publishContainers, publishOverview, publishProvisioning, publishScenarios, setupAnswer } from '../lib/publish.fixtures';
+//
+// The one-time URI follows the service's shape (Blocker 3): a plain read never
+// carries it; the explicit ask (provisioning=1) answers it while it is kept —
+// until it is confirmed, discarded or replaced by a new operation.
+import { publishContainers, publishKeptUri, publishOverview, publishProvisioning, publishScenarios, setupAnswer } from '../lib/publish.fixtures';
 import type { PublishAnswer, PublishState, PublishWork } from '../lib/publish';
 
 /** A unique string: the production build is checked for it. */
@@ -36,14 +40,17 @@ export function scenarioNames(): string[] {
 /** What a followed operation leaves behind when it ends, by scenario and action. */
 function endOf(name: string, action: string, body: Record<string, unknown>): { result: string; state?: PublishState; provisioning?: string } {
   const second = body.second === true;
-  if (name === 'publish-not-setup' && action === 'setup') {
-    return { result: 'success', state: setupAnswer({ second }).state, provisioning: second ? publishProvisioning : undefined };
+  if (action === 'second') {
+    // Switch on, or set up again while a confirmation is pending: a new
+    // pending secret with a new one-time URI. Switch off, or discard: the
+    // pending secret is removed.
+    return second
+      ? { result: 'success', state: setupAnswer({ second: true, pending: true }).state, provisioning: publishProvisioning }
+      : { result: 'success', state: setupAnswer({ second: false }).state };
   }
-  if (name === 'publish-provisioning') {
-    if (action === 'secondconfirm') return { result: 'success', state: setupAnswer({ second: true }).state };
-    if (action === 'setup' || (action === 'second' && second)) {
-      return { result: 'success', state: setupAnswer({ second: true, pending: true }).state, provisioning: publishProvisioning };
-    }
+  if (action === 'secondconfirm') return { result: 'success', state: setupAnswer({ second: true }).state };
+  if (action === 'setup') {
+    return { result: 'success', state: setupAnswer({ second }).state, provisioning: second ? publishProvisioning : undefined };
   }
   if (name === 'publish-lock' && action === 'unlock') return { result: 'publish_failed' };
   return { result: 'success' };
@@ -56,18 +63,22 @@ function endOf(name: string, action: string, body: Record<string, unknown>): { r
 export function installPublishMock(name: string): boolean {
   const first = publishScenarios()[name];
   if (!first) return false;
-  // The answer the GET route gives now; the work and the one-time URI are
-  // served beside it, as the service does.
+  // The answer the GET route gives now; the work travels with it, the one-time
+  // URI only on the explicit ask.
   const answer: PublishAnswer = JSON.parse(JSON.stringify(first)) as PublishAnswer;
   let work: PublishWork | null = answer.work ?? null;
   delete answer.work;
-  let once: string | null = answer.provisioning ?? null;
   delete answer.provisioning;
+  // The kept one-time URI: served on the explicit ask until it is confirmed,
+  // discarded or replaced by a new operation.
+  let kept: string | null = publishKeptUri(name);
   // A followed POST starts the work; after `afterPolls` GETs it ends with `end`.
   let end: { result: string; state?: PublishState; provisioning?: string } | null = null;
   let afterPolls = 2;
   let polls = 0;
   let operation = '';
+  let action = '';
+  let secondFlag = false;
 
   const real = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -88,27 +99,29 @@ export function installPublishMock(name: string): boolean {
         if (method === 'GET') {
           polls++;
           if (end && polls >= afterPolls) {
-            work = { operation, action: work?.action ?? '', done: true, result: end.result };
+            work = { operation, action, done: true, result: end.result };
             if (end.state) answer.state = end.state;
-            if (end.provisioning) once = end.provisioning;
+            if (end.provisioning) kept = end.provisioning;
+            else if ((action === 'secondconfirm' && end.result === 'success') || (action === 'second' && !secondFlag)) kept = null;
             end = null;
           }
           const out: PublishAnswer = { ...answer, schema_version: 1 };
           if (work) out.work = work;
-          if (once) {
-            out.provisioning = once;
-            once = null; // the URI is served once, as the service does
-          }
+          // The explicit ask (provisioning=1) answers the kept URI; a plain
+          // read never carries it.
+          if (url.searchParams.get('provisioning') === '1' && kept) out.provisioning = kept;
           return json(out);
         }
         if (method === 'POST') {
-          const action = String(body.action ?? '');
+          action = String(body.action ?? '');
+          secondFlag = body.second === true;
           polls = 0;
           if (name === 'publish-refusal') return apiError(409, 'publish_app_not_up');
           if (name === 'publish-error') return apiError(409, 'publish_engine_missing');
           if (followed.has(action)) {
             operation = '0123456789abcdef';
             work = { operation, action, done: false };
+            kept = null; // a new operation replaces the kept URI
             end = endOf(name, action, body);
             // The working scenario keeps its operation running.
             afterPolls = name === 'publish-working' ? Number.POSITIVE_INFINITY : 2;

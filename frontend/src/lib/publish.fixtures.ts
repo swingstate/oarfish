@@ -55,27 +55,39 @@ export function setupAnswer(over: Partial<PublishState> = {}): PublishAnswer {
   };
 }
 
-/** The scenarios of the page, by the name the address carries (?mock=<name>). */
+/**
+ * The scenarios of the page, by the name the address carries (?mock=<name>).
+ * Plain answers: the one-time URI never travels with a read (Blocker 3); the
+ * scenario "publish-provisioning" keeps it beside, for the explicit ask.
+ */
 export function publishScenarios(): Record<string, PublishAnswer> {
   return {
     'publish-not-setup': notSetupAnswer(),
     'publish-setup': setupAnswer(),
     'publish-off': setupAnswer({ off: true, proxy: component(false), login: component(false), apps: [{ app: 'jellyfin', sub: 'fotos', login: 'extra', class: 'own', up: false }] }),
     'publish-pending': setupAnswer({ second: true, pending: true }),
-    'publish-provisioning': { ...setupAnswer({ second: true, pending: true }), provisioning: publishProvisioning },
+    'publish-provisioning': setupAnswer({ second: true, pending: true }),
     'publish-update': setupAnswer({ proxy: component(true, false) }),
     'publish-lock': { ...setupAnswer(), work: { operation: '0123456789abcdef', action: 'unlock', done: true, result: 'publish_failed' } },
     'publish-error': { schema_version: 1, code: 'publish_engine_missing' },
     'publish-refusal': setupAnswer(),
     'publish-working': { ...setupAnswer(), work: { operation: 'fedcba9876543210', action: 'update', done: false } },
+    // Fail-closed (V11): a reload that failed while a name was removed stops the proxy.
+    'publish-halted': setupAnswer({ proxy: component(false) }),
   };
+}
+
+/** The scenarios that keep a one-time URI for the explicit ask (provisioning=1). */
+export function publishKeptUri(name: string): string | null {
+  return name === 'publish-provisioning' ? publishProvisioning : null;
 }
 
 /**
  * The containers list the page reads beside the publish state, to offer the
- * running apps in the dialog of "App veröffentlichen": one published app, four
- * running ones that come infrage (two own, one own-open, one forced), one own
- * container, one of class "never" and one stopped app.
+ * running apps in the dialog of "App veröffentlichen": one published app, five
+ * running ones that come infrage (three own — among them LibreChat, which main
+ * moved from "forced" to "own" —, one own-open, one forced), one own container,
+ * one of class "never" and one stopped app.
  */
 export function publishContainers(): ContainerList {
   const row = (id: string, name: string, extra: Partial<Container> = {}): Container => ({ id, name, image: 'docker.io/example/' + name + ':latest', state: 'running', ...extra });
@@ -96,6 +108,7 @@ export function publishContainers(): ContainerList {
           row('e'.repeat(64), 'oarfish-own-web', { own: 'web', port: 8090 }),
           row('f'.repeat(64), 'oarfish-adguard', { template: 'adguard', port: 3000 }),
           row('g'.repeat(64), 'oarfish-photoprism', { template: 'photoprism', state: 'exited', port: 2342 }),
+          row('h'.repeat(64), 'oarfish-librechat', { template: 'librechat', port: 3080 }),
         ],
       },
     ],

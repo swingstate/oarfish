@@ -977,6 +977,15 @@ func TestPublishSecond(t *testing.T) {
 		}
 		return strings.TrimRight(string(b), "\n")
 	}
+	noLoginRestart := func(t *testing.T, calls *[]string) {
+		t.Helper()
+		joined := strings.Join(*calls, "\n")
+		if strings.Contains(joined, "stop "+publishLoginName) ||
+			strings.Contains(joined, "rm --force --ignore "+publishLoginName) ||
+			strings.Contains(joined, "run --detach") {
+			t.Errorf("the login was restarted: %v", *calls)
+		}
+	}
 	// No record: publish_not_setup.
 	h, _ := newPublishHost(t, publishTestMeminfo, publishTestList("jellyfin", 8080))
 	if got, _ := h.publishSecond(ctx, request{Publish: &publishRequest{Second: true}}, nil, on); got != refusalPublishNotSetup {
@@ -1009,11 +1018,15 @@ func TestPublishSecond(t *testing.T) {
 			t.Errorf("the grant file is still there: %v", err)
 		}
 	})
-	// Switch on: a new secret waits root-only as pending, the answer carries
-	// its provisioning URI once, and nothing on the host changes yet.
+	// Switch on: a new secret replaces an existing pending one, waits root-only
+	// as pending, and the answer carries its provisioning URI once. Nothing on
+	// the host changes yet.
 	t.Run("switch on", func(t *testing.T) {
 		rec := &publishRecord{Base: "home.example.org", User: "alice"}
 		h, calls, folder := mk(t, rec, false)
+		if err := h.writePublishPending(&publishPending{User: rec.User, Secret: secret}); err != nil {
+			t.Fatal(err)
+		}
 		before := usersLine(t, h, folder)
 		cid := strings.Repeat("e", 64)
 		grant(t, h, cid, password)
@@ -1024,6 +1037,9 @@ func TestPublishSecond(t *testing.T) {
 		pend, err := h.readPublishPending()
 		if err != nil || pend == nil || pend.User != "alice" {
 			t.Fatalf("pending: %+v %v", pend, err)
+		}
+		if pend.Secret == secret {
+			t.Errorf("the old pending secret was not replaced")
 		}
 		if st.Provisioning != "otpauth://totp/alice?secret="+pend.Secret+"&issuer=Oarfish" {
 			t.Errorf("provisioning: %q", st.Provisioning)
@@ -1045,9 +1061,87 @@ func TestPublishSecond(t *testing.T) {
 			t.Errorf("the switch on changed the host: %v", *calls)
 		}
 	})
-	// Switch off: the secret goes out of the users file, the login starts
-	// again without it, the record says off, and a pending secret is removed.
-	t.Run("switch off", func(t *testing.T) {
+	// A pending secret is discarded by switch off, without touching the users
+	// file or restarting the login (review PUB2, blocker 2).
+	t.Run("switch off discards a pending secret", func(t *testing.T) {
+		rec := &publishRecord{Base: "home.example.org", User: "alice"}
+		h, calls, folder := mk(t, rec, false)
+		if err := h.writePublishPending(&publishPending{User: rec.User, Secret: secret}); err != nil {
+			t.Fatal(err)
+		}
+		before := usersLine(t, h, folder)
+		cid := strings.Repeat("d", 64)
+		grant(t, h, cid, password)
+		got, st := h.publishSecond(ctx, request{Op: opPublishSecond, CorrelationID: cid, Publish: &publishRequest{Second: false}}, rec, on)
+		if got != refusalNone || st == nil || st.Second || st.Pending {
+			t.Fatalf("discard pending: %q %+v", got, st)
+		}
+		if pend, err := h.readPublishPending(); err != nil || pend != nil {
+			t.Errorf("the pending secret stayed: %+v %v", pend, err)
+		}
+		if after := usersLine(t, h, folder); after != before {
+			t.Errorf("the users file changed: %q -> %q", before, after)
+		}
+		if got, _ := h.readPublishRecord(); got == nil || got.Second {
+			t.Errorf("the record changed: %+v", got)
+		}
+		noLoginRestart(t, calls)
+	})
+	// Without a pending secret the early return remains a successful no-op.
+	t.Run("switch off without pending stays idempotent", func(t *testing.T) {
+		rec := &publishRecord{Base: "home.example.org", User: "alice"}
+		h, calls, folder := mk(t, rec, false)
+		before := usersLine(t, h, folder)
+		for i := 0; i < 2; i++ {
+			cid := fmt.Sprintf("%064x", i+1)
+			grant(t, h, cid, password)
+			got, st := h.publishSecond(ctx, request{Op: opPublishSecond, CorrelationID: cid, Publish: &publishRequest{Second: false}}, rec, on)
+			if got != refusalNone || st == nil || st.Second || st.Pending {
+				t.Fatalf("idempotent switch off %d: %q %+v", i+1, got, st)
+			}
+		}
+		if pend, err := h.readPublishPending(); err != nil || pend != nil {
+			t.Errorf("a pending secret appeared: %+v %v", pend, err)
+		}
+		if after := usersLine(t, h, folder); after != before {
+			t.Errorf("the users file changed: %q -> %q", before, after)
+		}
+		if got, _ := h.readPublishRecord(); got == nil || got.Second {
+			t.Errorf("the record changed: %+v", got)
+		}
+		noLoginRestart(t, calls)
+	})
+	// An unreadable pending file is not guessed away: the operation fails
+	// closed and leaves the users file and the record untouched.
+	t.Run("switch off with an invalid pending file fails closed", func(t *testing.T) {
+		rec := &publishRecord{Base: "home.example.org", User: "alice"}
+		h, calls, folder := mk(t, rec, false)
+		pendingPath := filepath.Join(h.stateDir, publishPendingName)
+		if err := os.WriteFile(pendingPath, []byte("{"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		before := usersLine(t, h, folder)
+		cid := strings.Repeat("c", 64)
+		grant(t, h, cid, password)
+		got, st := h.publishSecond(ctx, request{Op: opPublishSecond, CorrelationID: cid, Publish: &publishRequest{Second: false}}, rec, on)
+		if got != refusalPublishFailed || st != nil {
+			t.Errorf("invalid pending: %q %+v, want %q", got, st, refusalPublishFailed)
+		}
+		if after := usersLine(t, h, folder); after != before {
+			t.Errorf("the users file changed: %q -> %q", before, after)
+		}
+		if got, _ := h.readPublishRecord(); got == nil || got.Second {
+			t.Errorf("the record changed: %+v", got)
+		}
+		if _, err := os.Stat(pendingPath); err != nil {
+			t.Errorf("the invalid pending file was removed: %v", err)
+		}
+		noLoginRestart(t, calls)
+	})
+	// Switch off with a confirmed factor: the secret goes out of the users
+	// file, the login starts again without it, the record says off, and a
+	// pending secret is removed as well.
+	t.Run("switch off with a confirmed factor removes both", func(t *testing.T) {
 		rec := &publishRecord{Base: "home.example.org", User: "alice", Second: true}
 		h, calls, folder := mk(t, rec, true)
 		if err := h.writePublishPending(&publishPending{User: "alice", Secret: secret}); err != nil {
@@ -1076,6 +1170,54 @@ func TestPublishSecond(t *testing.T) {
 		if pend, err := h.readPublishPending(); err != nil || pend != nil {
 			t.Errorf("the pending secret stayed: %+v %v", pend, err)
 		}
+	})
+	// Setting up again after the discard writes a fresh pending secret and
+	// answers a fresh provisioning URI; the users file still does not change.
+	t.Run("switch on after a discard creates a new pending secret", func(t *testing.T) {
+		rec := &publishRecord{Base: "home.example.org", User: "alice"}
+		h, calls, folder := mk(t, rec, false)
+		if err := h.writePublishPending(&publishPending{User: rec.User, Secret: secret}); err != nil {
+			t.Fatal(err)
+		}
+		before := usersLine(t, h, folder)
+		cid := strings.Repeat("b", 64)
+		grant(t, h, cid, password)
+		got, st := h.publishSecond(ctx, request{Op: opPublishSecond, CorrelationID: cid, Publish: &publishRequest{Second: false}}, rec, on)
+		if got != refusalNone || st == nil || st.Pending {
+			t.Fatalf("discard before switch on: %q %+v", got, st)
+		}
+		if pend, err := h.readPublishPending(); err != nil || pend != nil {
+			t.Fatalf("the old pending secret stayed: %+v %v", pend, err)
+		}
+		*calls = nil
+		cid = strings.Repeat("d", 64)
+		grant(t, h, cid, password)
+		got, st = h.publishSecond(ctx, request{Op: opPublishSecond, CorrelationID: cid, Publish: &publishRequest{Second: true}}, rec, on)
+		if got != refusalNone || st == nil || !st.Pending {
+			t.Fatalf("switch on after discard: %q %+v", got, st)
+		}
+		pend, err := h.readPublishPending()
+		if err != nil || pend == nil {
+			t.Fatalf("the new pending secret is missing: %+v %v", pend, err)
+		}
+		if pend.Secret == secret {
+			t.Errorf("the old pending secret was used again")
+		}
+		wantURI := "otpauth://totp/alice?secret=" + pend.Secret + "&issuer=Oarfish"
+		if st.Provisioning != wantURI {
+			t.Errorf("provisioning: %q, want %q", st.Provisioning, wantURI)
+		}
+		oldURI := "otpauth://totp/alice?secret=" + secret + "&issuer=Oarfish"
+		if st.Provisioning == oldURI {
+			t.Errorf("the old provisioning URI was answered again")
+		}
+		if after := usersLine(t, h, folder); after != before {
+			t.Errorf("the users file changed: %q -> %q", before, after)
+		}
+		if got, _ := h.readPublishRecord(); got == nil || got.Second {
+			t.Errorf("the record changed: %+v", got)
+		}
+		noLoginRestart(t, calls)
 	})
 	// A failed restart on the switch off puts the old users file back.
 	t.Run("switch off with a failing restart", func(t *testing.T) {

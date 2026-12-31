@@ -3113,7 +3113,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pubUserLabel` | Benutzername | User name |
 | `pubUserHint` | Der Name für die Anmeldung davor. Nicht „admin“. | The name for the login in front. Not “admin”. |
 | `pubPasswordLabel` | Passwort | Password |
-| `pubPasswordHint` | Mindestens 12 Zeichen, nicht Ihr Oarfish-Passwort. | At least 12 characters, not your Oarfish password. |
+| `pubPasswordHint` | Mindestens 12 Zeichen, kein Doppelpunkt, nicht Ihr Oarfish-Passwort. | At least 12 characters, no colon, not your Oarfish password. |
 | `pubSecondLabel` | Zweiter Faktor | Second factor |
 | `pubSecondHint` | Zusätzlich ein Code aus einer Authenticator-App. | Additionally a code from an authenticator app. |
 | `pubSetupSubmit` | Einrichten | Set up |
@@ -3121,10 +3121,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pubWorking` | Der Vorgang läuft … | The operation is running … |
 | `pubWorkingHint` | Das kann einige Minuten dauern. | This can take a few minutes. |
 | `pubProvisioningTitle` | Zweiten Faktor bestätigen | Confirm the second factor |
-| `pubProvisioningText` | Tragen Sie diesen Schlüssel in Ihrer Authenticator-App ein. Er wird nur dieses eine Mal angezeigt. | Enter this key in your authenticator app. It is shown only this one time. |
-| `pubProvisioningLabel` | Schlüssel | Key |
-| `pubCodeLabel` | Code | Code |
-| `pubCodeHint` | Der sechsstellige Code aus der App. | The six-digit code from the app. |
 | `pubConfirmSubmit` | Bestätigen | Confirm |
 | `pubPendingNote` | Der zweite Faktor ist noch nicht bestätigt. | The second factor is not confirmed yet. |
 | `pubAppsHeading` | Veröffentlichte Apps | Published apps |
@@ -3181,6 +3177,11 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pubSecondOnButton` | Einschalten | Switch on |
 | `pubSecondOffText` | Schaltet den zweiten Faktor aus. Dieser Weg gilt, wenn das Telefon weg ist. | Switches the second factor off. This way applies when the phone is lost. |
 | `pubSecondOnText` | Schaltet den zweiten Faktor ein. Danach bestätigen Sie ihn mit einem Code. | Switches the second factor on. Afterwards confirm it with a code. |
+| `pubSecondAgainButton` | Neu einrichten | Set up again |
+| `pubSecondAgainText` | Richtet den zweiten Faktor neu ein. Sie bekommen einen neuen Schlüssel. | Sets the second factor up again. You get a new key. |
+| `pubSecondDiscardButton` | Verwerfen | Discard |
+| `pubSecondDiscardText` | Verwirft den noch nicht bestätigten zweiten Faktor. | Discards the second factor that is not confirmed yet. |
+| `pubHalted` | Veröffentlichen ist angehalten. Der Proxy läuft nicht. | Publishing is halted. The proxy is not running. |
 | `pubLoadError` | Der Stand des Veröffentlichens konnte nicht gelesen werden. Versuchen Sie es erneut. | The state of publishing could not be read. Try again. |
 | `pubNotChanged` | Es wurde nichts geändert. | Nothing was changed. |
 | `pubCardTitle` | Veröffentlichen | Publishing |
@@ -3191,7 +3192,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `pubCardUnreadable` | Nicht verfügbar | Not available |
 | `pubCardLink` | Veröffentlichen verwalten | Manage publishing |
 | `publishErr.publish_name_invalid` | Der Name hat nicht das richtige Format. Prüfen Sie die Angabe und versuchen Sie es erneut. | The name has the wrong format. Check the entry and try again. |
-| `publishErr.publish_password_weak` | Das Passwort ist zu kurz oder enthält unzulässige Zeichen. Nehmen Sie mindestens 12 Zeichen. | The password is too short or has invalid characters. Use at least 12 characters. |
+| `publishErr.publish_password_weak` | Das Passwort ist zu kurz oder enthält einen Doppelpunkt. Nehmen Sie mindestens 12 Zeichen ohne Doppelpunkt. | The password is too short or contains a colon. Use at least 12 characters without a colon. |
 | `publishErr.publish_password_same` | Das Passwort darf nicht Ihrem Oarfish-Passwort gleichen. Nehmen Sie ein anderes. | The password must not match your Oarfish password. Use a different one. |
 | `publishErr.publish_app_never` | Diese App ist nicht für die Veröffentlichung freigegeben. | This app is not allowed for publishing. |
 | `publishErr.publish_login_forced` | Diese App braucht die Anmeldung davor. Wählen Sie „Mit Anmeldung davor“. | This app needs the login in front. Choose “With login in front”. |
@@ -3207,7 +3208,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `publishErr.publish_off` | Veröffentlichen ist abgeschaltet. Schalten Sie es auf dieser Seite mit „Einschalten“ wieder ein. | Publishing is switched off. Switch it on again with “Switch on” on this page. |
 | `publishErr.publish_password_wrong` | Das Passwort stimmt nicht. Versuchen Sie es erneut. | The password is wrong. Try again. |
 | `publishErr.publish_code_invalid` | Der Code stimmt nicht. Nehmen Sie den aktuellen Code aus Ihrer App. | The code is wrong. Take the current code from your app. |
-| `publishErr.publish_second_pending` | Der zweite Faktor ist noch nicht bestätigt. Bestätigen Sie ihn zuerst mit einem Code. | The second factor is not confirmed yet. Confirm it first with a code. |
+| `publishErr.publish_second_pending` | Es gibt nichts zu bestätigen. Richten Sie den zweiten Faktor zuerst ein. | There is nothing to confirm. Set up the second factor first. |
 | `publishErr.engine_not_installed` | Die Container-Engine ist nicht installiert. Installieren Sie sie auf der Seite Apps. | The container engine is not installed. Install it on the Apps page. |
 | `publishErr.engine_cli_failed` | Die Container-Engine hat den Schritt nicht ausgeführt. Versuchen Sie es erneut. | The container engine did not run the step. Try again. |
 | `publishErr.engine_output_invalid` | Die Antwort der Container-Engine ließ sich nicht lesen. Versuchen Sie es erneut. | The answer of the container engine could not be read. Try again. |
