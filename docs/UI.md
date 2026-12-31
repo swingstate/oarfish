@@ -2124,6 +2124,18 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `updChannelName.stable` | Stabil | Stable |
 | `updChannelName.preview` | Vorschau | Preview |
 | `updChannelName.dev` | Dev (ungetestet) | Dev (untested) |
+| `updChannelHelp` | Erklärung | Explain |
+| `updChannelHelpTitle` | Update-Kanäle | Update channels |
+| `updChannelShort.stable` | Stabil | Stable |
+| `updChannelShort.preview` | Vorschau | Preview |
+| `updChannelShort.dev` | Dev | Dev |
+| `updChannelHelp.stable` | Nur fertige Versionen, zum Beispiel 0.1.0. Nie Vorschau oder Dev. | Finished versions only, for example 0.1.0. Never previews or dev. |
+| `updChannelHelp.preview` | Vorschauen (0.1.0-preview.4) und fertige Versionen. Nie Dev. | Previews (0.1.0-preview.4) and finished versions. Never dev. |
+| `updChannelHelp.dev` | Alles: ungetestete Dev-Versionen (0.1.1-dev.1), Vorschauen und fertige Versionen. Dev-Versionen erscheinen nur hier. | Everything: untested dev versions (0.1.1-dev.1), previews and finished versions. Dev versions appear only here. |
+| `updChannelHelpNewest` | Angeboten wird immer nur die höchste Version des Kanals, die neuer ist als die installierte. | Only the highest version of the channel that is newer than the installed one is offered. |
+| `updChannelHelpBack` | Ein Kanalwechsel geht nie zurück. Beispiel: Mit 0.1.1-dev.1 bietet „Stabil“ erst wieder etwas ab 0.1.1 an. | Changing the channel never goes back. Example: with 0.1.1-dev.1 installed, “Stable” offers nothing below 0.1.1. |
+| `updChannelHelpScope` | Der Kanal gilt nur für Oarfish, nicht für Betriebssystem und Apps. | The channel applies to Oarfish only, not to the operating system or apps. |
+| `updChannelHelpClose` | Schließen | Close |
 | `updDownloadSize` | Größe | Size |
 | `updSignature` | Signatur | Signature |
 | `updSignatureChecked` | Vorab geprüft | Checked in advance |

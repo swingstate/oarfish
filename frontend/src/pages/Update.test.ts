@@ -1100,4 +1100,12 @@ describe('update channel (D-C175)', () => {
     await flush();
     expect(select.value).toBe('preview');
   });
+
+  it('explains the channels in a dialog', async () => {
+    await open(upToDate());
+    expect(document.querySelector('[data-testid="upd-channel-info-dialog"] dl')).toBeNull();
+    await fireEvent.click(byTestId('upd-channel-help'));
+    await flush();
+    expect(byTestId('upd-channel-info-dialog').querySelectorAll('dt')).toHaveLength(3);
+  });
 });
