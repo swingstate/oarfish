@@ -497,13 +497,15 @@
             <tr data-testid="pub-row">
               <th scope="row">{appLabel(a.app)}</th>
               <td class="address">
+                <span class="label">{t.pubColAddress}</span>
                 <code>{a.sub}.{pub.base}</code>
                 <CopyButton value="{a.sub}.{pub.base}" testid="pub-copy-{a.sub}" />
               </td>
-              <td>{a.login === 'extra' ? t.pubLoginExtra : t.pubLoginApp}</td>
-              <td>{a.up ? t.pubStateUp : t.pubStateDown}</td>
+              <td><span class="label">{t.pubColLogin}</span>{a.login === 'extra' ? t.pubLoginExtra : t.pubLoginApp}</td>
+              <td><span class="label">{t.pubColState}</span>{a.up ? t.pubStateUp : t.pubStateDown}</td>
               {#if !pub.off}
                 <td class="row-buttons">
+                  <span class="label">{t.pubColActions}</span>
                   {#if classOfApp(a, classes) !== 'forced'}
                     <button type="button" disabled={busy} onclick={() => openChange(a)} data-testid="pub-change-{a.sub}">{t.pubChangeLoginButton}</button>
                   {/if}
@@ -825,6 +827,12 @@
     margin-inline-start: var(--space-2);
   }
 
+  /* The column names stand in the header on a wide window; a phone shows them
+     above each value (the same pattern as AppsUsage). */
+  .label {
+    display: none;
+  }
+
   .qr {
     width: min(14rem, 100%);
     height: auto;
@@ -844,7 +852,40 @@
       font-size: 1rem;
     }
 
+    /* A phone: the app name above its values, each with its column name. */
+    table,
+    tbody {
+      display: block;
+    }
+
+    thead {
+      display: none;
+    }
+
+    tbody tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-1);
+      padding: var(--space-2) 0;
+    }
+
+    th,
+    td {
+      padding: 0;
+    }
+
+    .label {
+      display: block;
+      color: var(--color-text-secondary);
+      font-size: var(--text-xs);
+    }
+
     .address {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .row-buttons {
       white-space: normal;
     }
   }
