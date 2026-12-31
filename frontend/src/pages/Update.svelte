@@ -277,6 +277,9 @@
     await runCheck(false);
   }
 
+  // The dialog that explains the three channels (D-C175).
+  let channelHelp = $state(false);
+
   // ---- apply, second confirmation, discard ----------------------------------
 
   function openConfirm(): void {
@@ -453,6 +456,19 @@
   }
 </script>
 
+<Dialog id="upd-channel-info" title={t.updChannelHelpTitle} open={channelHelp} onclose={() => (channelHelp = false)}>
+  <dl class="channels">
+    {#each channels as c (c)}
+      <dt>{t[`updChannelShort.${c}`]}</dt>
+      <dd>{t[`updChannelHelp.${c}`]}</dd>
+    {/each}
+  </dl>
+  <p>{t.updChannelHelpNewest}</p>
+  <p>{t.updChannelHelpBack}</p>
+  <p>{t.updChannelHelpScope}</p>
+  <div class="actions"><button type="button" onclick={() => (channelHelp = false)}>{t.updChannelHelpClose}</button></div>
+</Dialog>
+
 <div data-testid="update">
   {#if !embedded}<PageHeader title={t.updateTitle} />{/if}
 
@@ -580,12 +596,15 @@
             {/key}
           {/if}
           {#if !awaiting}
-          <label class="channel">
-            <span>{t.updChannelChoice}</span>
-            <select value={st.channel} onchange={(e) => void chooseChannel(e.currentTarget)} disabled={checkRunning || !!job?.running || watching || restart !== 'none'} data-testid="upd-channel-choice">
+          <div class="channel">
+            <span class="channel-name">
+              <label for="upd-channel-select">{t.updChannelChoice}</label>
+              <button type="button" class="explain" aria-haspopup="dialog" onclick={() => (channelHelp = true)} data-testid="upd-channel-help">{t.updChannelHelp}</button>
+            </span>
+            <select id="upd-channel-select" value={st.channel} onchange={(e) => void chooseChannel(e.currentTarget)} disabled={checkRunning || !!job?.running || watching || restart !== 'none'} data-testid="upd-channel-choice">
               {#each channels as c (c)}<option value={c}>{t[`updChannelName.${c}`]}</option>{/each}
             </select>
-          </label>
+          </div>
           {/if}
           <div class="actions">
             <p class="hint" id="upd-check-note">
@@ -763,6 +782,33 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
+  }
+  .channel-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--space-3);
+  }
+  .explain {
+    min-height: 0;
+    padding: 0;
+    color: var(--color-accent);
+    background: none;
+    border: 0;
+    font-size: var(--text-sm);
+    text-decoration: underline;
+  }
+  .channels {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-2) var(--space-4);
+    margin: 0;
+  }
+  .channels dt {
+    font-weight: 600;
+  }
+  .channels dd {
+    margin: 0;
   }
   /* Two cards of the same height: Oarfish with what belongs to it, and the
      operating system. One column on a narrow window. */
