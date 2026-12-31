@@ -17,6 +17,7 @@ export const publishClasses: Record<string, string> = {
   photoprism: 'own',
   'paperless-ngx': 'own',
   immich: 'own',
+  librechat: 'own',
   vaultwarden: 'own-open',
   excalidraw: 'forced',
   'uptime-kuma': 'forced',

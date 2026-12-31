@@ -252,7 +252,7 @@ func (a *admin) removeGrants() error {
 
 // writePublishPW writes the credentials of a publish operation to the
 // memory-backed grants directory (ADR 0030 V6, like a share password of ADR
-// 0020 N-6, D-C183, PUB2): root only, a tmpfs, so a reboot leaves nothing on
+// 0020 N-6, D-C184, PUB2): root only, a tmpfs, so a reboot leaves nothing on
 // disk. Line 1 is the password of the extra login, line 2 (when present) the
 // one-time code of a confirmation. The worker reads the file by the fixed
 // rule of the correlation id and removes it; the broker removes it after a

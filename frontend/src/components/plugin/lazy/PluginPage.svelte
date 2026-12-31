@@ -37,7 +37,7 @@
   {#if plugin.id === 'containers' && (plugin.state === 'active' || plugin.state === 'needs_approval')}
     <PluginContainers {plugin} {generation} settings={parts} />
   {:else if plugin.id === 'publish' && (plugin.state === 'active' || plugin.state === 'needs_approval')}
-    <!-- The page of V8 is the core's own compiled page, like the page Apps (D-C189). -->
+    <!-- The page of V8 is the core's own compiled page, like the page Apps (D-C193). -->
     <PublishPage {plugin} {generation} />
   {:else}
     <p class="back"><a href="#/plugins">{t.plgBackToList}</a></p>

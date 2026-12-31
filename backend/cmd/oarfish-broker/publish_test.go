@@ -35,7 +35,7 @@ func TestPublishClassTableCoversTheList(t *testing.T) {
 		"photoprism": publishClassOwn, "paperless-ngx": publishClassOwn, "immich": publishClassOwn,
 		"vaultwarden": publishClassOwnOpen,
 		"excalidraw":  publishClassForced, "uptime-kuma": publishClassForced, "syncthing": publishClassForced,
-		"safebucket": publishClassForced, "librechat": publishClassForced,
+		"safebucket": publishClassForced, "librechat": publishClassOwn,
 		"adguard": publishClassNever, "pihole": publishClassNever, "home-assistant": publishClassNever,
 		"oarfish": publishClassNever, "nextcloud": publishClassNever, "": publishClassNever,
 		"oarfish-own-my-box": publishClassForced, // an own container (ADR 0023 D, V5)
@@ -559,7 +559,7 @@ func TestPublishHookEngineRemove(t *testing.T) {
 	}
 }
 
-// TestPublishRefusalWordsComplete (second review of PUB1, D-C188 item 4): the
+// TestPublishRefusalWordsComplete (second review of PUB1, D-C189 item 4): the
 // worker answers a publish operation with the raw words of the container list
 // and of the image pull, and the closed set of the broker must hold every one
 // of them — otherwise decodeResult refuses the answer and the person sees
@@ -915,7 +915,7 @@ func TestPublishHookPluginPublishRemovePurge(t *testing.T) {
 	}
 }
 
-// D-C192: the password of publish.second travels in the grants file and is
+// D-C196: the password of publish.second travels in the grants file and is
 // verified by the worker against the bcrypt hash of the users file before
 // anything changes — TestPublishSecond proves that a wrong password changes
 // nothing. The form of the broker accepts 1 to 512 bytes (here: a short one),
@@ -948,7 +948,7 @@ func TestPublishSecondWrongPassword(t *testing.T) {
 // The attempts of publish.second are limited (B4, publishRate): six in the
 // window of rateWindow, the seventh is rate_limited with the seconds to
 // wait. Wrong password attempts are bounded by the same window, and each of
-// them is checked against the hash before anything changes (D-C192).
+// them is checked against the hash before anything changes (D-C196).
 func TestPublishSecondRateLimit(t *testing.T) {
 	r := publishRig(t)
 	r.onRun = func(r *rig) {} // the worker never answers; the next ask closes the operation before

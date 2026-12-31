@@ -232,7 +232,7 @@
     const found = contributions('page', (c) => c.view !== undefined).find(({ plugin }) => plugin.id === 'containers');
     return found?.c.view ? { plugin: found.plugin, view: found.c.view } : null;
   });
-  // The publish plugin's card is the core's own, like its page (PUB2, D-C189).
+  // The publish plugin's card is the core's own, like its page (PUB2, D-C193).
   const publishing = $derived.by(() => {
     const found = contributions('page', (c) => c.view !== undefined).find(({ plugin }) => plugin.id === 'publish');
     return found?.c.view ? { plugin: found.plugin, view: found.c.view } : null;

@@ -173,8 +173,7 @@ func runContainers(h packageHost, req request, res *result) {
 		res.Log, res.Refusal = log, &refusal
 		return
 	case opContainersRecover:
-		h.recoverUpdates(ctx)
-		refusal := refusalNone
+		refusal := h.recoverUpdates(ctx)
 		res.Refusal = &refusal
 		return
 	case opContainersImages:

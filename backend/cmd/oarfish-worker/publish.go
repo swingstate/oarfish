@@ -64,7 +64,7 @@ const (
 	publishHTTPSPort = 8943
 	publishLoginPort = 8478 // V4: the login on 127.0.0.1 only
 
-	// publishAdminSock is the admin socket of the proxy (D-C184): a unix
+	// publishAdminSock is the admin socket of the proxy (D-C185): a unix
 	// socket in its data folder, which only the engine's user can enter; no
 	// TCP listener appears. Inside the container the data folder is /data.
 	publishAdminSock = "publish-admin.sock"
@@ -116,7 +116,7 @@ const (
 	// allows 900 s (RuntimeMaxSec of containers-deploy).
 	publishDeadline = 600 * time.Second
 	// publishAnswerTries bounds the wait for a fresh container to answer
-	// (review PUB1, board finding D-C187: the login needed up to six
+	// (review PUB1, board finding D-C188: the login needed up to six
 	// seconds on the slow card, and a single ask failed the operation
 	// spuriously). With the pause of the host (2 s in production) the wait
 	// is bounded by about half a minute.
@@ -137,7 +137,7 @@ const (
 	// refusalPublishOff refuses a change while publishing is off (review
 	// PUB1, blocker 1): while off, nothing starts either container.
 	refusalPublishOff = "publish_off"
-	// The refusals of the second factor (D-C185, PUB2): the password of the
+	// The refusals of the second factor (D-C186, PUB2): the password of the
 	// extra login does not match its hash, the one-time code does not match
 	// the pending secret, and there is nothing to confirm.
 	refusalPublishPasswordWrong = "publish_password_wrong"
@@ -248,7 +248,7 @@ func (h packageHost) writePublishRecord(r *publishRecord) error {
 // direct way only. An app's name is written only when the worker sees its
 // container running on its port (V11): ups says which apps are up, and ports
 // comes from the live list, not from the record. The admin API listens on a
-// unix socket in the data folder instead of being off (D-C184): changes are
+// unix socket in the data folder instead of being off (D-C185): changes are
 // applied by a reload over it, and no TCP control port appears anywhere.
 func renderCaddyfile(r *publishRecord, ups map[string]int) []byte {
 	var b strings.Builder
@@ -376,7 +376,7 @@ func publishValidateArgs(folder string) []string {
 		publishProxyImage, "caddy", "validate", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"}
 }
 
-// publishReloadArgs is the argv of the reload (D-C184): a throwaway container
+// publishReloadArgs is the argv of the reload (D-C185): a throwaway container
 // of the pinned proxy image with the same capability form as the proxy (its
 // binary carries the file capability net_bind_service, V3 corrected), the new
 // configuration file and the data folder with the admin socket mounted. A
@@ -608,16 +608,16 @@ func (h packageHost) writePublishUsers(folder, user, hash, secret string, on dep
 // root-owned file of mode 0600 is unreadable for the rootless container),
 // validates it with the pinned image BEFORE the swap (V11: write beside,
 // validate, swap), swaps it atomically, and applies it to the proxy by a
-// reload over its private admin socket (D-C184) when the proxy runs, or by a
+// reload over its private admin socket (D-C185) when the proxy runs, or by a
 // fresh start when it does not (never podman restart, V11 and ADR 0019 A15).
 // start says whether an absent proxy may be started (setup and publish.on pass
 // true; the name-follows-app paths pass false, so that a proxy removed
 // fail-closed stays absent, review PUB1, blockers 1 and 2); a proxy that
 // exists is always brought to the new file. failClosed (review PUB1, blocker
-// 2, and D-C184) says that the operation takes a name out or adds protection:
+// 2, and D-C185) says that the operation takes a name out or adds protection:
 // on ANY failure no name may keep being served — before the swap the old file
 // is still in place, so the proxy is removed; after the swap the new file
-// without the removed name is in place, so the proxy is stopped (D-C184:
+// without the removed name is in place, so the proxy is stopped (D-C185:
 // when the reload fails while a name is removed, the proxy is stopped) and
 // the old file is never put back. On a path that does not take a name out, a
 // failure puts the old state back (a failed change keeps the old state).
@@ -667,7 +667,7 @@ func (h packageHost) applyCaddyfile(ctx context.Context, folder string, data []b
 			if swapped {
 				// The new file without the removed name is in place; a
 				// stopped proxy serves nothing, and a reboot starts it
-				// with the new file (D-C184).
+				// with the new file (D-C185).
 				h.run(ctx, podmanTool, []string{"stop", publishProxyName})
 			} else {
 				h.publishFailClosed(ctx)
@@ -696,7 +696,7 @@ func (h packageHost) applyCaddyfile(ctx context.Context, folder string, data []b
 		return refusalNone // the file is swapped; an absent proxy stays absent
 	}
 	if running {
-		// Reload over the private admin socket (D-C184): the proxy keeps
+		// Reload over the private admin socket (D-C185): the proxy keeps
 		// answering while the new configuration takes effect.
 		if _, code, err := h.run(ctx, podmanTool, publishReloadArgs(folder)); err != nil || code != 0 {
 			return fail(refusalPublishFailed)
@@ -726,7 +726,7 @@ func (h packageHost) applyCaddyfile(ctx context.Context, folder string, data []b
 }
 
 // publishAnswers waits until the program on the port answers, with a bounded
-// number of tries (review PUB1, board finding D-C187): a fresh container
+// number of tries (review PUB1, board finding D-C188): a fresh container
 // needs seconds before it listens, and a single ask would fail the operation
 // spuriously. Without a check it refuses, as before.
 func (h packageHost) publishAnswers(ctx context.Context, port int) bool {
@@ -1005,7 +1005,7 @@ func (h packageHost) publishSetup(ctx context.Context, req request, rec *publish
 		// The provisioning URI of the second factor (V6): shown once, in
 		// this answer only, never in a record or a journal line. The setup
 		// counts as done only after the one code of publish.secondconfirm
-		// (D-C191), and the answer says so: the second factor is pending,
+		// (D-C195), and the answer says so: the second factor is pending,
 		// so that the page asks for the code.
 		st.Provisioning = "otpauth://totp/" + p.User + "?secret=" + secret + "&issuer=Oarfish"
 		st.Pending = true
@@ -1147,7 +1147,7 @@ func (h packageHost) publishApply(ctx context.Context, rec *publishRecord, on de
 		return fail(refusal)
 	}
 	if refusal := h.applyCaddyfile(ctx, folder, renderCaddyfile(rec, ups), on, true, failClosed); refusal != refusalNone {
-		// The apply has already failed closed when the path is one (D-C184:
+		// The apply has already failed closed when the path is one (D-C185:
 		// removed before the swap, stopped after it); on the other paths the
 		// old record and file go back.
 		if !failClosed {
@@ -1299,7 +1299,7 @@ func (h packageHost) publishUnlock(ctx context.Context, rec *publishRecord, on d
 }
 
 // publishSecond switches the second factor of the extra login on or off after
-// the setup (D-C185): it needs the password of the extra login, which the
+// the setup (D-C186): it needs the password of the extra login, which the
 // worker verifies against the bcrypt hash of its users file, and the
 // administration mode (the broker checks the grant). Switching off is one
 // step — the lost-phone case needs no code. Switching on makes a new secret
@@ -1576,7 +1576,7 @@ func (h packageHost) publishBeforeChange(ctx context.Context, containerID string
 			return
 		}
 	}
-	// renderWithout fails closed itself (D-C184): on a refusal the proxy is
+	// renderWithout fails closed itself (D-C185): on a refusal the proxy is
 	// removed before the swap or stopped after it.
 	_ = h.renderWithout(ctx, rec, app, on)
 }
@@ -1585,7 +1585,7 @@ func (h packageHost) publishBeforeChange(ctx context.Context, containerID string
 // container does right now (V11: the name goes out first). It answers the
 // refusal of the apply, so that the caller can fail closed (review PUB1,
 // blocker 2). An absent proxy stays absent (start=false). The path takes a
-// name out, so it is fail-closed (D-C184): its own early returns remove the
+// name out, so it is fail-closed (D-C185): its own early returns remove the
 // proxy, and the apply stops it after the swap.
 func (h packageHost) renderWithout(ctx context.Context, rec *publishRecord, without string, on deployHost) string {
 	fail := func(refusal string) string {

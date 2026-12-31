@@ -14,7 +14,7 @@ import (
 // a line of configuration. The credentials of the extra login (the password,
 // the one-time code of a confirmation) travel in the request to the broker
 // over its root-only socket and from there in the memory-backed file of the
-// fixed rule (D-C183); they are never logged or recorded.
+// fixed rule (D-C184); they are never logged or recorded.
 //
 // The operations that take longer than one request (setup, on, unlock,
 // update, second, secondconfirm) answer accepted and run detached;
@@ -51,7 +51,7 @@ var PublishFollowed = []string{
 }
 
 // The codes of the publish operations beyond the common ones (ADR 0030 V5,
-// V6, V7, V11; D-C185, D-C186, D-C188).
+// V6, V7, V11; D-C186, D-C187, D-C189).
 const (
 	CodePublishNameInvalid   Code = "publish_name_invalid"
 	CodePublishPasswordWeak  Code = "publish_password_weak"
@@ -75,7 +75,7 @@ const (
 
 // PublishCodes is the closed set of an answer to a publish operation and of
 // the result of a followed one: the common codes, the refusals of V5 to V7
-// and D-C185, and the raw words the worker can answer (D-C188 item 4) — the
+// and D-C186, and the raw words the worker can answer (D-C189 item 4) — the
 // engine words, the folder and memory words, and the words of the image pull.
 var PublishCodes = []Code{
 	CodeSuccess, CodeAccepted, CodeBadRequest, CodeBusy, CodeRateLimited, CodeAlreadyInState, CodePluginsDisabled,

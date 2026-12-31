@@ -1,6 +1,6 @@
 // Package publish is the plugin Veröffentlichen (ADR 0030; PUB2): the page
 // reached from Erweiterungen and the compact view of the state of publishing.
-// The page itself is the core's own, like the page Apps (D-C189); this process
+// The page itself is the core's own, like the page Apps (D-C193); this process
 // answers the compact view. It reads and shows; it changes nothing. It never
 // talks to the proxy or the login, never runs a program and never reaches the
 // privilege broker: it asks the core for one thing, publish.status (the state

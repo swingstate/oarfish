@@ -85,7 +85,7 @@ func publishTestAppList(app string, port int) string {
 // identity headers stripped on every name, the login, and one block per app
 // with its login mode. A name is written only when the worker sees the
 // container on its port (V11). The admin API listens on a unix socket in the
-// data folder, not off and not on a TCP port (D-C184).
+// data folder, not off and not on a TCP port (D-C185).
 func TestRenderCaddyfile(t *testing.T) {
 	rec := &publishRecord{Base: "home.example.org", User: "alice", Apps: []publishRecordApp{
 		{App: "jellyfin", Sub: "fotos", Login: "extra", Port: 8080},
@@ -105,7 +105,7 @@ func TestRenderCaddyfile(t *testing.T) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
 	}
-	// The admin API is not off (D-C184: changes are applied by a reload over
+	// The admin API is not off (D-C185: changes are applied by a reload over
 	// the socket) and no TCP control port appears.
 	if strings.Contains(out, "admin off") {
 		t.Errorf("the admin API is off:\n%s", out)
@@ -123,7 +123,7 @@ func TestRenderCaddyfile(t *testing.T) {
 }
 
 // The argv of the two hidden containers (V1, V2, V3 corrected, V11) and of
-// the validate and the reload of D-C184.
+// the validate and the reload of D-C185.
 func TestPublishArgv(t *testing.T) {
 	proxy := strings.Join(publishProxyArgs("/srv/oarfish-apps/publish"), " ")
 	for _, want := range []string{
@@ -157,7 +157,7 @@ func TestPublishArgv(t *testing.T) {
 	if !strings.Contains(validate, "caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile") || !strings.Contains(validate, "--cap-add net_bind_service") {
 		t.Errorf("validate argv: %s", validate)
 	}
-	// The reload of D-C184: a throwaway container of the pinned image with
+	// The reload of D-C185: a throwaway container of the pinned image with
 	// the same capability form, the new file and the data folder with the
 	// admin socket mounted, and the socket as the address.
 	reload := strings.Join(publishReloadArgs("/srv/oarfish-apps/publish"), " ")
@@ -923,7 +923,7 @@ func TestPublishOn(t *testing.T) {
 	}
 }
 
-// PUB2 (D-C185): publish.second switches the second factor of the extra login
+// PUB2 (D-C186): publish.second switches the second factor of the extra login
 // on or off after the setup. The password travels in the file of the fixed
 // rule and is verified against the bcrypt hash of the users file; a failed
 // change keeps the old state.
@@ -1372,7 +1372,7 @@ func TestApplyValidatesBeforeSwap(t *testing.T) {
 		t.Errorf("the new file was left behind: %v", err)
 	}
 	// A passing validate with a running proxy: validate, swap, then a reload
-	// over the admin socket (D-C184) — no stop, no rm, no fresh run.
+	// over the admin socket (D-C185) — no stop, no rm, no fresh run.
 	h2, calls2 := mk(t)
 	if got := h2.applyCaddyfile(ctx, folder, []byte("new\n"), on, true, false); got != refusalNone {
 		t.Fatalf("apply: %q (calls %v)", got, *calls2)
@@ -1403,7 +1403,7 @@ func TestApplyValidatesBeforeSwap(t *testing.T) {
 	}
 }
 
-// D-C184: a running proxy takes a new configuration by a reload over its
+// D-C185: a running proxy takes a new configuration by a reload over its
 // private admin socket — the proxy keeps answering while the new
 // configuration takes effect, and no stop, rm or fresh run of the proxy
 // appears.
@@ -1435,7 +1435,7 @@ func TestApplyCaddyfileReload(t *testing.T) {
 	}
 }
 
-// D-C184: when the reload fails AFTER the swap on a fail-closed path (a name
+// D-C185: when the reload fails AFTER the swap on a fail-closed path (a name
 // was taken out), the proxy is stopped, the new file without the removed name
 // stays, and the old file is never put back.
 func TestApplyCaddyfileReloadFailClosed(t *testing.T) {
@@ -1517,7 +1517,7 @@ func TestApplyCaddyfileReloadWayBack(t *testing.T) {
 	}
 }
 
-// review PUB1, blocker 2, with D-C184: a failure BEFORE the swap on a
+// review PUB1, blocker 2, with D-C185: a failure BEFORE the swap on a
 // fail-closed path removes the proxy (rm --force), and the old file stays
 // untouched.
 func TestApplyCaddyfilePreSwapFailClosed(t *testing.T) {
@@ -1550,7 +1550,7 @@ func TestApplyCaddyfilePreSwapFailClosed(t *testing.T) {
 
 // An absent proxy stays absent with start=false (the file is swapped, nothing
 // starts); with start=true a stale admin socket of a killed proxy is removed
-// before the fresh run (D-C184: a stale socket would refuse the bind), and a
+// before the fresh run (D-C185: a stale socket would refuse the bind), and a
 // leftover container of the same name goes first (review PUB1, blocker 4).
 func TestApplyCaddyfileAbsentProxy(t *testing.T) {
 	ctx := context.Background()
@@ -1818,7 +1818,7 @@ func TestRunPublishUnreadableRecord(t *testing.T) {
 }
 
 // TestPublishAnswersRetries drives the bounded wait for a fresh container
-// (review PUB1, board finding D-C187): a program that needs two pauses
+// (review PUB1, board finding D-C188): a program that needs two pauses
 // before it listens must not fail the operation, one that never answers
 // refuses after the bounded tries, and no check refuses as before.
 func TestPublishAnswersRetries(t *testing.T) {

@@ -473,7 +473,7 @@ func TestArchitectureAuthAndAuditAreBelowTheServer(t *testing.T) {
 	}
 }
 
-// ADR 0009, E1 as amended by A1 and A25 (D-C183): the only third-party code is
+// ADR 0009, E1 as amended by A1 and A25 (D-C184): the only third-party code is
 // golang.org/x/crypto/argon2 everywhere and golang.org/x/crypto/bcrypt in the
 // worker only, which hashes the password of the extra login (ADR 0030 V6). No
 // Go file imports any other golang.org/x package or any other module, and the
@@ -500,10 +500,10 @@ func TestArchitectureOnlyArgon2FromXCrypto(t *testing.T) {
 			}
 			allowed := p == "golang.org/x/crypto/argon2"
 			if !allowed && inWorker {
-				allowed = p == "golang.org/x/crypto/bcrypt" // ADR 0009 A25, D-C183
+				allowed = p == "golang.org/x/crypto/bcrypt" // ADR 0009 A25, D-C184
 			}
 			if !allowed {
-				t.Errorf("%s imports %s; allowed are golang.org/x/crypto/argon2 everywhere and golang.org/x/crypto/bcrypt in the worker only (ADR 0009 A25, D-C183)", rel, p)
+				t.Errorf("%s imports %s; allowed are golang.org/x/crypto/argon2 everywhere and golang.org/x/crypto/bcrypt in the worker only (ADR 0009 A25, D-C184)", rel, p)
 			}
 		}
 		return nil

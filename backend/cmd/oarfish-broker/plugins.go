@@ -135,7 +135,7 @@ var pluginTable = []pluginDef{
 	{
 		// The publish plugin (ADR 0030 V1, V7; PUB2): the one capability of
 		// publishing. Its page is the core's own, like the page Apps
-		// (D-C189); the plugin process answers the compact views.
+		// (D-C193); the plugin process answers the compact views.
 		ID:         pluginIDPublish,
 		Ceiling:    []string{capPublishManage},
 		Sandbox:    sandboxNone,

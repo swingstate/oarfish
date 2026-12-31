@@ -93,7 +93,7 @@ const (
 // engine words of the container list (engine_not_installed, engine_cli_failed,
 // engine_output_invalid), the folder and memory words, and the words of the
 // image pull of publish.setup and publish.update (second review of PUB1,
-// D-C188 item 4: the set was incomplete, and the broker answered
+// D-C189 item 4: the set was incomplete, and the broker answered
 // result_invalid instead of the refusal).
 var publishRefusals = []code{
 	codePublishNotSetup, codePublishAlreadySetup, codePublishNameTaken, codePublishNotPublished,
@@ -120,7 +120,7 @@ const (
 	// codePublishOff refuses a change while publishing is off (review PUB1,
 	// blocker 1): publish.on switches it on again.
 	codePublishOff code = "publish_off"
-	// The refusals of the second factor (D-C185, PUB2): the password of the
+	// The refusals of the second factor (D-C186, PUB2): the password of the
 	// extra login does not match, the one-time code does not match the
 	// pending secret, and there is nothing to confirm.
 	codePublishPasswordWrong code = "publish_password_wrong"
@@ -239,7 +239,7 @@ var publishClasses = map[string]string{
 	"uptime-kuma":    publishClassForced,
 	"syncthing":      publishClassForced,
 	"safebucket":     publishClassForced,
-	"librechat":      publishClassForced,
+	"librechat":      publishClassOwn,
 	"adguard":        publishClassNever,
 	"pihole":         publishClassNever,
 	"home-assistant": publishClassNever,
@@ -426,7 +426,7 @@ func (b *broker) publishOp(c Caller, req request) answer {
 		return done(answer{Code: codeOSBusy})
 	}
 	// The credentials of the extra login travel like a share password
-	// (ADR 0020 N-6, D-C183): the broker writes them to a memory-backed
+	// (ADR 0020 N-6, D-C184): the broker writes them to a memory-backed
 	// file, root only, and the worker reads them by the fixed rule of the
 	// correlation id — line 1 the password, line 2 the one-time code of a
 	// confirmation. They are never a member of the request to the worker, a

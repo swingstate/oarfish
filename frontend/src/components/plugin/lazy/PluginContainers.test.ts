@@ -129,6 +129,29 @@ test('asks for user name and password of the first account and says what is miss
   expect(screen.getByTestId('apps-user').textContent).toContain('me');
 });
 
+test('asks for LibreChat user, email and password and sends them at the end', async () => {
+  const onadd = vi.fn();
+  render(AddApp, { id: 'librechat', choices: ['librechat'], port: 8080, place: '', busy: false, address: (p: number) => `http://x:${p}/`, onadd, onclose: () => {} });
+  await fireEvent.click(screen.getByTestId('apps-pick-librechat'));
+  await fireEvent.click(screen.getByTestId('apps-next'));
+  expect(screen.queryByTestId('apps-review')).toBeNull();
+  expect(screen.getByText(/Geben Sie einen Benutzernamen/)).toBeTruthy();
+  expect(screen.getByText(/Geben Sie eine E-Mail-Adresse/)).toBeTruthy();
+  expect(screen.getByText(/Geben Sie ein Passwort/)).toBeTruthy();
+  expect(onadd).not.toHaveBeenCalled();
+  await fireEvent.input(screen.getByLabelText('Benutzername'), { target: { value: 'me' } });
+  await fireEvent.input(screen.getByLabelText('E-Mail'), { target: { value: 'me@example.org' } });
+  await fireEvent.input(screen.getByLabelText('Passwort'), { target: { value: 'a-long-password' } });
+  await fireEvent.click(screen.getByTestId('apps-next'));
+  const review = screen.getByTestId('apps-review').textContent;
+  expect(review).toContain('me');
+  expect(review).toContain('me@example.org');
+  expect(review).not.toContain('a-long-password');
+  expect(onadd).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByTestId('apps-add-confirm'));
+  await vi.waitFor(() => expect(onadd).toHaveBeenCalledWith('librechat', 8080, { user: 'me', email: 'me@example.org', password: 'a-long-password' }));
+});
+
 test('offers no new app while the permission is missing', async () => {
   answer({ schema_version: 1, engines: [{ engine: 'podman', usable: true, rows: [], more: false }], control: true, deploy: false });
   render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
