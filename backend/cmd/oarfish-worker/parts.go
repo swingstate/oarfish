@@ -115,26 +115,37 @@ func (h packageHost) envFiles(c deployChoice, on deployHost, folder string) erro
 }
 
 // deployWithParts starts the parts and then the app of a template that has
-// some.
+// some. LibreChat's setup token labels every container of this attempt, so
+// cleanup can establish ownership even after an ambiguous run outcome.
 func (h packageHost) deployWithParts(ctx context.Context, c deployChoice, on deployHost, folder string) string {
 	t := containerTemplates[c.Template]
 	if h.envFiles(c, on, folder) != nil {
 		return refusalFolder
 	}
 	for i, p := range t.parts {
+		name := "oarfish-" + c.Template + "-" + p.name
 		if _, code, err := h.run(ctx, podmanTool, partArgs(c, folder, i)); err != nil || code != 0 {
-			return h.undo(ctx, c.Template, refusalEngineFailed)
+			return h.undoParts(ctx, c.Template, refusalEngineFailed, c.setupToken)
 		}
 		if c.Template == "safebucket" {
-			if h.makeBucket(ctx, "oarfish-"+c.Template+"-"+p.name, "http://"+c.Host+":"+strconv.Itoa(c.Port)) != nil {
-				return h.undo(ctx, c.Template, refusalStore)
+			if h.makeBucket(ctx, name, "http://"+c.Host+":"+strconv.Itoa(c.Port)) != nil {
+				return h.undoParts(ctx, c.Template, refusalStore, c.setupToken)
 			}
 		}
 	}
 	if _, code, err := h.run(ctx, podmanTool, deployArgs(c, folder, "")); err != nil || code != 0 {
-		return h.undo(ctx, c.Template, refusalEngineFailed)
+		return h.undoParts(ctx, c.Template, refusalEngineFailed, c.setupToken)
 	}
 	return refusalNone
+}
+
+// undoParts uses the verified, cancellation-safe cleanup for LibreChat and the
+// existing cleanup for the other apps.
+func (h packageHost) undoParts(ctx context.Context, template, refusal, setupToken string) string {
+	if template == "librechat" {
+		return h.undoLibreChat(ctx, refusal, setupToken)
+	}
+	return h.undo(ctx, template, refusal)
 }
 
 // undo removes what a failed setup started; the folders stay.
@@ -167,6 +178,9 @@ func partArgs(c deployChoice, folder string, i int) []string {
 		"--pids-limit", "256",
 		"--log-driver", "k8s-file",
 		"--log-opt", "max-size="+strconv.Itoa(c.LogMB)+"mb")
+	if c.setupToken != "" {
+		args = append(args, "--label", librechatSetupLabel+"="+c.setupToken)
+	}
 	args = append(args, p.more...)
 	if p.root {
 		args = append(args, "--user", "0:0")

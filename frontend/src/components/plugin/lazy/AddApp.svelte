@@ -42,7 +42,7 @@
   let picked = $state<TemplateId>(choices[0] ?? 'excalidraw');
   // svelte-ignore state_referenced_locally
   let typedPort = $state<number | null>(port);
-  // Safebucket, PhotoPrism and Paperless-ngx make their first account while they are set up.
+  // Safebucket, PhotoPrism, Paperless-ngx and LibreChat make their first account while they are set up.
   let email = $state('');
   let password = $state('');
   let user = $state('');
@@ -83,12 +83,21 @@
   const chosen = $derived(picked);
   const app = $derived(appTemplate(chosen));
   const portValid = $derived(typedPort !== null && Number.isInteger(typedPort) && typedPort >= 8080 && typedPort <= 8099);
-  // Safebucket signs in with an e-mail address, the other two with a user name.
-  const ownName = $derived(chosen === 'photoprism' || chosen === 'paperless-ngx');
-  const account = $derived(chosen === 'safebucket' ? { email: email.trim(), password } : ownName ? { user: user.trim(), password } : undefined);
+  // Safebucket needs an e-mail address, PhotoPrism and Paperless-ngx a user
+  // name, and LibreChat both for its first account.
+  const ownName = $derived(chosen === 'photoprism' || chosen === 'paperless-ngx' || chosen === 'librechat');
+  const account = $derived<NewAppChoices | undefined>(
+    chosen === 'safebucket'
+      ? { email: email.trim(), password }
+      : chosen === 'librechat'
+        ? { user: user.trim(), email: email.trim(), password }
+        : ownName
+          ? { user: user.trim(), password }
+          : undefined,
+  );
   const emailValid = $derived(account?.email === undefined || /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,185}$/.test(account.email));
   const userValid = $derived(account?.user === undefined || /^[a-z][a-z0-9._-]{0,31}$/.test(account.user));
-  const passwordValid = $derived(!account || /^[!-~]{12,72}$/.test(account.password));
+  const passwordValid = $derived(!account || /^[!-~]{12,72}$/.test(account.password ?? ''));
   const accountValid = $derived(emailValid && userValid && passwordValid);
   const stickName = $derived(sticks?.find((s) => s.id === stick)?.name);
   const extra = $derived<NewAppChoices | undefined>(chosen === 'home-assistant' && stick ? { stick } : account);
@@ -198,10 +207,11 @@
           <input type="number" min="8080" max="8099" bind:value={typedPort} aria-invalid={portValid ? undefined : 'true'} aria-describedby="{id}-port-help" data-testid="apps-port" />
         </label>
         {#if account}
+          {#if account.user !== undefined}
+            <FormField id="apps-user" label={t.usernameLabel} help={t.appsUserRule} error={asked && !userValid ? t.appsUserMissing : null} autocomplete="off" bind:value={user} />
+          {/if}
           {#if account.email !== undefined}
             <FormField id="apps-email" label={t.appsEmail} help={t.appsEmailHelp} error={asked && !emailValid ? t.appsEmailMissing : null} autocomplete="off" bind:value={email} />
-          {:else}
-            <FormField id="apps-user" label={t.usernameLabel} help={t.appsUserRule} error={asked && !userValid ? t.appsUserMissing : null} autocomplete="off" bind:value={user} />
           {/if}
           <FormField id="apps-password" type="password" label={t.appsPassword} help={ownName ? t.appsFirstPassword : t.appsPasswordRule} error={asked && !passwordValid ? t.appsPasswordMissing : null} autocomplete="new-password" bind:value={password} />
         {/if}

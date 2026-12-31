@@ -2,9 +2,9 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.38
+- Dokumentversion: 0.4.39
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
-- Stand: 27. Dezember 2026
+- Stand: 29. Dezember 2026
 - Zielrelease: Oarfish MVP 0.1
 - Produktfokus: Single-Board-Computer, Edge-Geräte und kleine Linux-Appliances
 - Initial verifizierte Plattform: Raspberry Pi Zero 2 W mit Raspberry Pi OS Lite 64-bit
@@ -560,6 +560,7 @@ Die folgenden Anforderungen sind verbindliche Grundlage für Implementierung, Te
 | ORB-CNT-015 | Eigene Container lassen sich aus einem frei gewählten Image anlegen, über eine Maske mit typisierten, geprüften Feldern. Sie sind immer als „Nicht geprüft“ gekennzeichnet. | MUSS | Ein öffentliches Image aus zwei verschiedenen Registries läuft; Architektur und Größe werden vor dem Download geprüft. |
 | ORB-CNT-016 | Eigene Container erhalten nie privilegierten Modus, Host-Netzwerk, Geräte, zusätzliche Capabilities, Engine-Sockets, Ordner des Systems oder anderer Apps oder ganze Laufwerke; vorhandene Ordner auf eingebundenen Laufwerken bekommen sie nur durch Auswahl der Person, standardmäßig nur lesend; sie laufen nie in einer Engine mit Root-Rechten. | MUSS | Für jeden Punkt gibt es einen Test, der die Ablehnung zeigt. |
 | ORB-CNT-017 | Zugangsdaten einer Registry liegen nur in einer Datei, die nur root lesen kann; sie werden nie angezeigt, nie zurückgegeben und nie protokolliert und stehen der Engine nur während Prüfung und Download zur Verfügung. | MUSS | Eine Suche nach einem eindeutigen Test-Token in Audit, Betriebsprotokoll, Journal, Ordner des Engine-Benutzers und Seite findet es nicht. |
+| ORB-CNT-018 | Bei der Ersteinrichtung von LibreChat fragt das Plugin Benutzername, E-Mail-Adresse und Passwort ab. Nur bei einer leeren Benutzerdatenbank legt es das erste Administratorkonto an; vorhandene Konten bleiben unverändert. Die öffentliche Registrierung ist ab dem ersten Start und nach jedem Update deaktiviert. Update, manueller Rückweg und Wiederanlauf einer Bestandsinstallation ohne Konto werden vor dem Herunterladen, Entfernen oder Kopieren mit `account_required` abgelehnt. | MUSS | Dialog- und Worker-Tests zeigen die Pflichtfelder, das Ausbleiben einer zweiten Kontoerstellung, `ALLOW_REGISTRATION=false`, die Ablehnung leerer Bestände und dass Namenskollisionen keine fremden Container löschen; das Passwort steht weder in Argumenten noch in `app.env`, Audit oder Journal. Der echte Ablauf ist auf der Ubuntu-Karte beziehungsweise unterstützter Hardware mit ausreichend Speicher zu prüfen; die Zero 2 W ist nach ADR 0019 A25 wegen des Speicherbedarfs ausgenommen. |
 
 ### 6.10 First-Party-Plugin Oarfish Assist
 
@@ -1145,6 +1146,7 @@ Das geschlossene Vokabular steht in ADR 0015 P4 (D-C121); hinzu kommen unter and
 | AT-037 | SSH-Zugang | Auf beiden Referenzkarten: aus und ein, auch nach Neustart; Passwortanmeldung aus und ein; Anmeldung mit Schlüssel bleibt möglich; ungültige Konfiguration wird nicht aktiv; Einschalten ohne installierten SSH-Server installiert ihn, ohne dass dabei eine nicht gewählte Passwortanmeldung offen ist. |
 | AT-038 | Eigene Freigaben (nach dem MVP) | Erstellen, Lesen, Schreiben und Beenden von macOS und Windows, verbotene Ordner, Gast und falsches Kennwort, Neustart, fremdes Samba bleibt unberührt (ORB-FIL-012 bis -016). |
 | AT-030 | Verlauf (nach dem MVP, D-C101) | Schreiblast und Leerlauf-CPU mit eingeschalteter Hintergrundmessung. |
+| AT-039 | LibreChat-Ersteinrichtung | Auf der Ubuntu-Karte beziehungsweise unterstützter Hardware mit ausreichend Speicher, nicht auf der Zero 2 W (ADR 0019 A25): erstes Admin-Konto mit leeren Benutzerdaten, vorhandenes Konto bleibt bei erneutem Hinzufügen unverändert, Registrierung nach Start und Update zu, leerer Bestand wird mit `account_required` abgelehnt; Passwort nirgends lesbar (ORB-CNT-018). |
 
 ### 12.4 Nachweisführung
 
@@ -1404,3 +1406,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.36 | 27. Dezember 2026 | Eigene Freigaben nach dem MVP, Stufe 1 ab `v0.2.0` (D-C172, ADR 0029 als Vorschlag): 4.3 und 4.4 geändert, neu ORB-FIL-012 bis ORB-FIL-016 und AT-038. |
 | 0.4.37 | 27. Dezember 2026 | Kernel und Firmware über die GUI ab `v0.1.0-beta.1` (D-C173): ORB-OSU-003 mit Ausnahme für die Referenz-Hardware mit Raspberry Pi OS ohne Rückweg; Kopfzeile: Dokumentversion. Nicht auf Hardware geprüft. |
 | 0.4.38 | 27. Dezember 2026 | Updatekanäle in der GUI (D-C175): neu ORB-UPD-009, Abschnitt 9.6; Kopfzeile: Dokumentversion. |
+| 0.4.39 | 29. Dezember 2026 | LibreChat-Ersteinrichtung (D-C182, ADR 0019 A28): 6.9 (neu ORB-CNT-018), 12.3 (neu AT-039); Kopfzeile: Dokumentversion und Stand. Unit- und Dialogtests sowie fokussierte Linux/arm64-Tests mit gefaktem Engine-Aufruf; echter Ablauf und Release offen. |

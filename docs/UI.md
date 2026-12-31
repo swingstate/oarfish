@@ -2975,6 +2975,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsForgetConfirm` | Löschen | Delete |
 | `hostErr.update_rolled_back` | {object} wurde nicht aktualisiert. Die alte Version läuft wieder. | {object} was not updated. The old version runs again. |
 | `hostErr.update_failed` | {object} läuft nicht. Die Kopie der Einstellungen ist aufgehoben. | {object} is not running. The copy of its settings is kept. |
+| `hostErr.account_required` | {object} hat noch kein Konto. Legen Sie zuerst eines in der alten Version an; erst dann aktualisiert Oarfish und deaktiviert die Registrierung. | {object} has no account yet. Create one in the old version first; only then does Oarfish update and disable public registration. |
 | `ownTitle` | Eigener Container | Own container |
 | `ownAbout` | Ein Image Ihrer Wahl, zum Beispiel von Docker Hub. | An image of your choice, for example from Docker Hub. |
 | `ownStepImage` | Image wählen | Choose image |
@@ -3151,7 +3152,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsStickFound0` | Kein Stick gefunden. Stecken Sie ihn ein und wählen Sie „Neu suchen“. | No stick found. Plug it in and choose “Search again”. |
 | `appsStickUse` | In Home Assistant steht der Stick unter /dev/ttyUSB0. Ohne eingesteckten Stick startet die App nicht; nach erneutem Einstecken starten Sie sie neu. | In Home Assistant the stick is at /dev/ttyUSB0. Without the stick plugged in the app does not start; after plugging it in again, restart the app. |
 | `appsImmich` | Fotos vom Telefon sichern. Ohne Gesichtserkennung und Suche nach Bildinhalten. Braucht 4 GiB Arbeitsspeicher. Konto beim ersten Öffnen. | Back up the photos of your phone. Without face recognition and search by content. Needs 4 GiB of memory. Account at first open. |
-| `appsLibrechat` | Mit Sprachmodellen chatten, mit Ihrem eigenen API-Schlüssel. Braucht 2 GiB Arbeitsspeicher. Das erste Konto verwaltet. | Chat with language models, with your own API key. Needs 2 GiB of memory. The first account manages. |
+| `appsLibrechat` | Mit Sprachmodellen chatten, mit Ihrem eigenen API-Schlüssel. Braucht 2 GiB Arbeitsspeicher. Das erste Konto legen Sie bei der Einrichtung an. Die öffentliche Registrierung ist deaktiviert. Gibt es schon Daten, bleibt die alte Anmeldung. | Chat with language models, with your own API key. Needs 2 GiB of memory. You create the first account during setup. Public registration is disabled. With existing data the old sign-in stays. |
 | `appsPaperless` | Dokumente ablegen und durchsuchen. Braucht 2 GiB Arbeitsspeicher. | File and search documents. Needs 2 GiB of memory. |
 | `appsPihole` | Filtert Werbung per DNS. Startpasswort auf der Seite Dateien unter oarfish-apps/pihole/passwort.txt. Danach die Adresse der Hardware im Router als DNS-Server eintragen. | Filters ads by DNS. First password on the page Files at oarfish-apps/pihole/passwort.txt. Then enter the address of the hardware as DNS server in your router. |
 | `hostErr.app_folder_unusable` | Der Speicherort ist nicht nutzbar. Prüfen Sie das Laufwerk oder wählen Sie einen anderen. | The place cannot be used. Check the drive or choose another. |

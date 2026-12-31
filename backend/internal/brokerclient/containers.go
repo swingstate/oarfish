@@ -14,18 +14,19 @@ import (
 
 // The operations on the containers of an engine (ADR 0019 C4).
 const (
-	CodeEngineMissing Code = "engine_not_installed"
-	CodeEngineOutput  Code = "engine_output_invalid"
-	CodeEngineFailed  Code = "engine_cli_failed"
-	CodeContainerGone Code = "container_gone"
-	CodeNoMemoryLimit Code = "memory_limit_unavailable"
-	CodeImageDownload Code = "image_download_failed"
-	CodeAppFolder     Code = "app_folder_unusable"
-	CodeAppDataKept   Code = "app_data_kept"
-	CodeHardwareSmall Code = "hardware_too_small"
-	CodeAppSetup      Code = "app_setup_failed"
-	CodeDNSExists     Code = "dns_app_exists"
-	CodeStickMissing  Code = "stick_missing"
+	CodeEngineMissing   Code = "engine_not_installed"
+	CodeEngineOutput    Code = "engine_output_invalid"
+	CodeEngineFailed    Code = "engine_cli_failed"
+	CodeContainerGone   Code = "container_gone"
+	CodeNoMemoryLimit   Code = "memory_limit_unavailable"
+	CodeImageDownload   Code = "image_download_failed"
+	CodeAppFolder       Code = "app_folder_unusable"
+	CodeAppDataKept     Code = "app_data_kept"
+	CodeHardwareSmall   Code = "hardware_too_small"
+	CodeAppSetup        Code = "app_setup_failed"
+	CodeDNSExists       Code = "dns_app_exists"
+	CodeStickMissing    Code = "stick_missing"
+	CodeAccountRequired Code = "account_required"
 
 	containersDeadline = 60 * time.Second
 	// maxContainerAnswer holds a full list, and a log (containerview).
@@ -40,7 +41,7 @@ var ContainerEngines = []string{"podman", "docker"}
 // ContainerSteps is the closed list of steps on a container.
 var ContainerSteps = []string{"start", "stop", "restart"}
 
-var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload, CodeAppFolder, CodeHardwareSmall, CodeAppSetup, CodeDNSExists, CodeStickMissing, CodeUpdateRolledBack, CodeUpdateFailed}, append(ImageCodes, PackageCodes...)...))
+var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload, CodeAppFolder, CodeHardwareSmall, CodeAppSetup, CodeDNSExists, CodeStickMissing, CodeAccountRequired, CodeUpdateRolledBack, CodeUpdateFailed}, append(ImageCodes, PackageCodes...)...))
 
 // Container is one container of an engine. Name and image are untrusted text.
 type Container struct {
@@ -134,8 +135,8 @@ type Deploy struct {
 	MinFreeGB int    `json:"min_free_gb"`
 	// Place: where the app's data goes, "" the system card or a volume name.
 	Place string `json:"place,omitempty"`
-	// Host, Email: Safebucket only. User: PhotoPrism and Paperless-ngx.
-	// Password: all three.
+	// Host: Safebucket only. Email: Safebucket and LibreChat.
+	// User: PhotoPrism, Paperless-ngx and LibreChat. Password: all four.
 	Host     string `json:"host,omitempty"`
 	Email    string `json:"email,omitempty"`
 	Password string `json:"password,omitempty"`
@@ -169,6 +170,9 @@ func (d Deploy) validStick() bool {
 }
 
 func (d Deploy) validAccount() bool {
+	if d.Template == "librechat" {
+		return d.Host == "" && reAppUser.MatchString(d.User) && reAppEmail.MatchString(d.Email) && reAppPassword.MatchString(d.Password)
+	}
 	if d.Template == "photoprism" || d.Template == "paperless-ngx" {
 		return d.Host == "" && d.Email == "" && reAppUser.MatchString(d.User) && reAppPassword.MatchString(d.Password)
 	}
