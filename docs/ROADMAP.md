@@ -93,6 +93,7 @@ Open items for `v0.1.0-alpha.35`:
 | (task) HW0 to HW2, VER-Pi5 | The Raspberry Pi 5 is the first hardware to be verified, with Ubuntu 26.04 (D-C152). HW0 (board and SoC profile, the Pi 5 shows as Compatible) is done; the first part of HW1 (fan, undervoltage, power supply, clock battery, sensor names) is in its PR, not released; the rest of HW1 (PCIe link and power saving status, firmware version), HW2 (throttling through a typed root read) and the test run of [`VERIFIED.md`](VERIFIED.md) are not started; HW1 and HW2 are in `v0.1.0-alpha.35`, the test run goes with `v0.1.0` (D-C162, D-C170). |
 | (task) VER1 | Evidence for the status Verified (specification 3.6, 16 item 8), under the rules of [`VERIFIED.md`](VERIFIED.md) (D-C103); part of the G13 acceptance. Not started; with `v0.1.0` (D-C162, D-C170). |
 | G13 | Hardening and MVP acceptance, on `v0.1.0` (D-C162, D-C170). |
+| (design stop) MON0, (tasks) MON1 to MON3 | Plugin "Überwachung" (id `monitor`): checks of Oarfish, the OS, apps, drives and sensors on a schedule, findings in the dashboard alerts, the update in the app dialog and per-app automatic updates from the signed list only ([ADR 0031](adr/0031-monitoring-plugin.md), proposed; D-C190 to D-C192; specification 6.15, ORB-MON-001 to -016). Part of `v0.1.0`, which therefore comes later (D-C190); off by default, the core runs without it. MON0 (the design) is in its pull request; MON1 to MON3 are not started. |
 
 ## Network settings in v0.1.0-beta.1 (D-C171)
 
