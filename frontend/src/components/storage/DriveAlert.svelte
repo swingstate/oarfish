@@ -17,6 +17,8 @@
   }
   let { problem, view, onview, disabled, onreplace }: Props = $props();
   const log = $derived(logText(problem.log));
+  // A single hint needs no numbers and less room.
+  const brief = $derived(problem.steps.length === 1);
   let copied = $state(false);
   let box = $state<HTMLElement>();
 
@@ -57,7 +59,11 @@
   {#if view === 'open'}
   <div class="todo">
     <h3>{t.drvTodo}</h3>
-    <ol>{#each problem.steps as s (s)}<li>{s}</li>{/each}</ol>
+    {#if brief}
+      <p>{problem.steps[0]}</p>
+    {:else}
+      <ol>{#each problem.steps as s (s)}<li>{s}</li>{/each}</ol>
+    {/if}
     {#if problem.replace}<button type="button" class="primary" {disabled} onclick={onreplace} data-testid="problem-replace">{t.drvReplace} …</button>{/if}
   </div>
   {#if problem.log.length > 0}
@@ -99,6 +105,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     min-width: 0;
+    font-size: var(--text-sm);
     background: var(--color-surface);
     border: 1px solid var(--tone-border);
     border-radius: var(--radius-lg);
@@ -154,18 +161,19 @@
     overflow-wrap: anywhere;
   }
   h2 {
-    font-size: var(--text-lg);
+    font-size: var(--text-md);
     font-weight: var(--weight-bold);
   }
   .todo {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     justify-items: start;
+    align-content: start;
     gap: var(--space-2);
     padding: var(--space-3) 1.125rem;
   }
   h3 {
-    font-size: var(--text-md);
+    font-size: var(--text-sm);
     font-weight: var(--weight-bold);
   }
   ol {

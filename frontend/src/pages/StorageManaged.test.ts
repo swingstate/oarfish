@@ -340,7 +340,8 @@ describe('a failing drive (ADR 0018 A4)', () => {
     const box = within(screen.getByTestId('problem-md127'));
     expect(box.getByRole('heading', { level: 2 }).textContent).toBe(fmt('drvBrokenTitle', { name: 'daten' }));
     expect(textOf('problem-md127')).toContain('nvme0n1, nvme1n1');
-    expect(box.getAllByRole('listitem').map((e) => e.textContent)).toEqual([t.drvStepKeep, t.drvStepPower, t.drvStepPlug, t.drvStepStart]);
+    expect(box.getByText(t.drvCheckConnection)).toBeTruthy();
+    expect(box.queryByRole('listitem')).toBeNull();
     // Nothing that could lose the data is offered here.
     expect(screen.queryByTestId('problem-replace')).toBeNull();
     const log = screen.getByTestId('problem-log') as HTMLDetailsElement;
@@ -361,7 +362,7 @@ describe('a failing drive (ADR 0018 A4)', () => {
     expect(fold.getAttribute('aria-expanded')).toBe('true');
     await fireEvent.click(fold);
     expect(fold.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByText(t.drvStepKeep)).toBeNull();
+    expect(screen.queryByText(t.drvCheckConnection)).toBeNull();
     expect(textOf('problem-md127')).toContain(fmt('drvBrokenTitle', { name: 'daten' }));
     await click('problem-close');
     expect(screen.queryByTestId('problem-md127')).toBeNull();
@@ -376,12 +377,12 @@ describe('a failing drive (ADR 0018 A4)', () => {
     cleanup();
     const later = { ...broken, faults: broken.faults!.map((f) => ({ ...f, at: f.at + 3600 })) };
     await open(storageServer(later, later, 'success', []), live);
-    expect(screen.getByText(t.drvStepKeep)).toBeTruthy();
+    expect(screen.getByText(t.drvCheckConnection)).toBeTruthy();
 
     cleanup();
     await open(storageServer(broken, broken, 'success', []), live);
     await fireEvent.click(within(screen.getByTestId('hidden-md127')).getByRole('button'));
-    expect(screen.getByText(t.drvStepKeep)).toBeTruthy();
+    expect(screen.getByText(t.drvCheckConnection)).toBeTruthy();
     // Nothing wrong any more: nothing is kept.
     await click('problem-close');
     cleanup();

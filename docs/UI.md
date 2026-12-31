@@ -1403,7 +1403,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `drvIoTitle` | Fehler beim Zugriff auf {drive} | Errors on {drive} |
 | `drvIoText` | Das System konnte Daten nicht lesen oder schreiben, zuerst um {time}. | The system could not read or write data, first at {time}. |
 | `drvTodo` | Das ist zu tun | What to do |
-| `drvStepKeep` | Formatieren und ersetzen Sie noch nichts. Die Daten können noch da sein. | Do not format or replace anything yet. The data may still be there. |
+| `drvCheckConnection` | Prüfen Sie die Verbindung der Laufwerke. | Check how the drives are connected. |
 | `drvStepPower` | Fahren Sie die Hardware herunter und trennen Sie sie eine Minute vom Strom. | Shut down the hardware and unplug its power for one minute. |
 | `drvStepPlug` | Stecken Sie Laufwerke, Adapter und Kabel neu fest. | Reseat the drives, the adapter and the cables. |
 | `drvStepStart` | Schalten Sie wieder ein und öffnen Sie diese Seite. Kommt der Fehler wieder, tauschen Sie Kabel, Adapter oder Netzteil. | Switch it on again and open this page. If the error returns, replace the cable, the adapter or the power supply. |
@@ -1688,6 +1688,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `navAbout` | Über Oarfish | About Oarfish |
 | `aboutTagline` | GUI-first App- und Container-Management für SBCs. | GUI-first app and container management for SBCs. |
 | `aboutNews` | Was ist neu | What’s new |
+| `aboutNewsLoading` | Wird geladen … | Loading … |
+| `aboutNewsClose` | Schließen | Close |
 | `aboutSource` | Quellcode | Source code |
 | `aboutDocs` | Dokumentation | Documentation |
 | `aboutReport` | Fehler melden | Report a problem |
@@ -3272,6 +3274,14 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsImageUnused` | Nicht verwendet | Not used |
 | `appsImageDelete` | Löschen | Delete |
 | `appsImageDeleteText` | {name} löschen? Frei werden bis zu {size}. Beim nächsten Gebrauch wird es neu geladen. | Delete {name}? Up to {size} becomes free. It is downloaded again when needed. |
+| `appsImagesUsed` | Genutzt | In use |
+| `appsImagesUnusedSection` | Ungenutzt | Unused |
+| `appsImagesDeleteAll` | Alle löschen | Delete all |
+| `appsImagesDeleteAllText` | Alle {count} ungenutzten Images löschen? Frei werden bis zu {size}. | Delete all {count} unused images? Up to {size} becomes free. |
+| `appsImageDeleting` | Wird gelöscht … | Deleting … |
+| `appsImagesDeleteStep` | Image {n} von {total}: {name} | Image {n} of {total}: {name} |
+| `appsImagesKeepOpen` | Lassen Sie diese Seite offen. | Keep this page open. |
+| `appsImagesDeleteAllFailed` | {count} Images konnten nicht gelöscht werden. | {count} images could not be deleted. |
 | `appsList` | App-Liste | App list |
 | `appsListHint` | Neue Versionen der Apps suchen. | Look for new versions of the apps. |
 | `appsListCheck` | Nach Updates suchen | Check for updates |
@@ -3483,7 +3493,7 @@ Do not add an entry for a function that does not exist yet (specification 7.1, "
 
 ## About page
 
-`#/about` (`pages/About.svelte`) is outside the menu and is reached from the version line. It shows the version, a link to the release notes (the update area), links to the repository (source, documentation, issues, licence, each in a new tab) and the third-party projects of `THIRD_PARTY_NOTICES.txt`, closed at first. It calls only `/healthz`.
+`#/about` (`pages/About.svelte`) is outside the menu and is reached from the version line. It shows the version, a button "Was ist neu" that opens a dialog with the release notes of the running version (one text node, never markup, ADR 0010 U9; the build embeds them as `/release-notes.txt` from `release/notes/<version>.md`, see [`RELEASING.md`](RELEASING.md); a build without a notes file of its own shows "Keine Release Notes."), links to the repository (source, documentation, issues, licence, each in a new tab) and the third-party projects of `THIRD_PARTY_NOTICES.txt`, closed at first. It calls `/healthz` and, on the first opening of the dialog, `/release-notes.txt`. Tested in jsdom (`pages/About.test.ts`); not checked in a real browser or on a device.
 
 ## Add a card
 

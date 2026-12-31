@@ -380,7 +380,7 @@ What it showed:
 | Drive was gone for a moment | such a line, and the drive answers now | warning |
 | Errors on a drive | a line `io`, and the drive is there | warning |
 
-- **An array that cannot be read offers no button.** The first step says to format and replace nothing: when several drives vanish together the data is often still there. A line about a drive that is no longer listed raises nothing, because a stick that was pulled out writes the same lines.
+- **An array that cannot be read offers no button**, and instead of numbered steps one hint: check how the drives are connected (owner's word, 2026-12-30). A line about a drive that is no longer listed raises nothing, because a stick that was pulled out writes the same lines.
 - **Dashboard:** new alert `raid_failed` (critical) in place of `raid_degraded` when the kernel calls the array `broken`. It comes from the live data and points to Speicher.
 - **Older root side:** it sends no `faults`; the alert then comes from the state alone, without a log.
 - **Not in this step:** a message when nobody has the page open, faults from before the last start, changes to the power saving of drives.
