@@ -1318,7 +1318,7 @@ export const deUi = {
   'updChannelHelp.dev': 'Alles: ungetestete Dev-Versionen (0.1.1-dev.1), Vorschauen und fertige Versionen. Dev-Versionen erscheinen nur hier.',
   updChannelHelpNewest: 'Angeboten wird immer nur die höchste Version des Kanals, die neuer ist als die installierte.',
   updChannelHelpBack: 'Ein Kanalwechsel geht nie zurück. Beispiel: Mit 0.1.1-dev.1 bietet „Stabil“ erst wieder etwas ab 0.1.1 an.',
-  updChannelHelpScope: 'Jede Hardware hat ihren eigenen Kanal. Er gilt nur für Oarfish, nicht für Betriebssystem und Apps.',
+  updChannelHelpScope: 'Der Kanal gilt nur für Oarfish, nicht für Betriebssystem und Apps.',
   updChannelHelpClose: 'Schließen',
   updDownloadSize: 'Größe',
   updSignature: 'Signatur',

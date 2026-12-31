@@ -1306,7 +1306,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   'updChannelHelp.dev': 'Everything: untested dev versions (0.1.1-dev.1), previews and finished versions. Dev versions appear only here.',
   updChannelHelpNewest: 'Only the highest version of the channel that is newer than the installed one is offered.',
   updChannelHelpBack: 'Changing the channel never goes back. Example: with 0.1.1-dev.1 installed, “Stable” offers nothing below 0.1.1.',
-  updChannelHelpScope: 'Each hardware has its own channel. It applies to Oarfish only, not to the operating system or apps.',
+  updChannelHelpScope: 'The channel applies to Oarfish only, not to the operating system or apps.',
   updChannelHelpClose: 'Close',
   updDownloadSize: 'Size',
   updSignature: 'Signature',
