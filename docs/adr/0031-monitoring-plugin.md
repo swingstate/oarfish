@@ -1,6 +1,6 @@
 # ADR 0031: Monitoring on a schedule (plugin "Überwachung")
 
-- Status: **Proposed** (2026-12-31). A design only: nothing is built, nothing is Verified, and no requirement of the specification is changed by this ADR alone; the specification changes ride in the same pull request as new requirement ids ORB-MON-001 to ORB-MON-016 and the decision entries D-C190 to D-C192. The owner asked for the plugin on 2026-12-31; the target release is `v0.1.0`, which therefore comes later (D-C190).
+- Status: **Proposed** (2026-12-31). A design only: nothing is built, nothing is Verified, and no requirement of the specification is changed by this ADR alone; the specification changes ride in the same pull request as new requirement ids ORB-MON-001 to ORB-MON-016 and the decision entries D-C190 to D-C192. The owner asked for the plugin on 2026-12-31; the target release is `v0.1.0`, which therefore comes later (D-C190). Amended the same day after the owner's review: the refused-version record at the root side, the broker refusal while the plugin is off, the automatic update as its own job, the overdue-job rule (M1), and the owner's answers to the open questions (section "Owner answers").
 - Builds on [ADR 0008](0008-dashboard-metrics.md) (metrics and alerts), [ADR 0010](0010-current.md) A11.1 (release check), [ADR 0014](0014-privileged-system-service.md) S2, S3, S6 (catalogue, administration mode, OS updates), [ADR 0015](0015-plugin-system.md) and [`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md) (plugins), [ADR 0018](0018-storage-management.md) ST-6a (drive health), [ADR 0019](0019-containers-plugin.md) A21 to A27 (container details, what a person stopped), [ADR 0023](0023-app-list-and-own-containers.md) A, B, D (app list, app update, own containers). Related: ORB-DASH-006, ORB-UPD-001, ORB-UPD-002, ORB-CNT-013, ORB-NFR-001 to -003, ORB-STO-006, ORB-PLG-011, ORB-PLG-012.
 
 ## Read this first: findings and risks
@@ -25,7 +25,7 @@ The work is planned in four stages, each with its own branch and pull request fr
 
 - **One goroutine, one job at a time**, in the service. The job table is fixed in code; a person chooses only on/off per job and an interval from a closed list. No cron syntax, no commands, no job a plugin or a request can add.
 - **The scheduler runs only while `monitor` is active.** Switching the plugin off stops the scheduler and removes its alerts. A step back to a release without the plugin must start cleanly (the state file is simply unused; an unreadable or unknown-schema file means defaults, see M3).
-- **No job in the first 10 minutes after start. No catch-up burst after downtime.** Missed runs are dropped, not made up. Runs are spread with jitter so that jobs do not line up on the same minute.
+- **No job in the first 10 minutes after start.** After that delay an overdue job runs **once**: overdue jobs run one after the other, with jitter, never more than one run per job — so that hardware that is often off does not starve a weekly or monthly job, and no catch-up burst happens. Runs are spread with jitter so that jobs do not line up on the same minute. The time window of the automatic update (M7) still applies.
 - **Nothing is timed by the wall clock before the clock is set** (no RTC on the reference device, ADR 0010 A8/D-C64 item 6): until the clock is known, wall-clock jobs wait; monotone intervals (boot-time clock) may run.
 - **A busy or locked system postpones the job; it is not an error**: an update of Oarfish, apt holding the package lock, a running operation. The job tries again at its next slot.
 
@@ -39,9 +39,10 @@ The work is planned in four stages, each with its own branch and pull request fr
 | New app list | every 7 days | 1, 3, 7, 14, 30 days | download and `apps.list_accept` (ADR 0023 A3) |
 | OS package state (M2) | daily | daily, weekly | new `os.check`, see M6 |
 | App state (M2) | every 5 min | 5, 15, 60 min | extended `containers.list`, see M6 |
+| Automatic app updates (M3) | night window 03:00–05:00 local | the window is fixed; on/off per app | the accepted app list (`apps.list_accept` state) and the stored per-app consent; needs the containers plugin, see M7 |
 
 - **Only what the hardware has.** No fan, no SMART (microSD), no voltage monitor: the check is shown as "nicht vorhanden", never as "in Ordnung". No power check is claimed where the kernel reports nothing.
-- M1 builds the first four rows without new root operations; the last two rows arrive with M2.
+- M1 builds the first four rows without new root operations; the OS and app state rows arrive with M2, the automatic update row with M3.
 
 ### M3. The state file
 
@@ -58,24 +59,25 @@ The work is planned in four stages, each with its own branch and pull request fr
 ### M5. The page
 
 - Under **Erweiterungen**, no menu entry of its own (contract table C-1, `page`; D-C135): one compact row per check with state, last run, interval and a button "Jetzt prüfen". Settings in a dialog (on/off per job, interval from the closed list).
-- **Proposal:** the element set of contract table C-4 (`table`, `status`, `key_value`, `action`, `form` with `select` and `toggle`) expresses this page, so **no exception in contract table C-8 is proposed**. If M1 finds the element set cannot express it, a compiled core page would need a C-8 row with its own decision, as `files` has (D-C158); that would be brought back to the owner before it is built.
+- **Decided by the owner (2026-12-31):** the page is a **compiled core page listed in contract table C-8**, like `files` (D-C158), because the state lives in the service and no plugin process is needed for it. The C-8 row is added in the pull request that builds the page (M1), with its machine-readable form and its own decision entry. If M1 finds that the element set of contract table C-4 can express the page without a new protocol request, that is brought back to the owner instead of building the exception.
 - Text rules: German and English with identical keys, German in the Sie form; "Hardware" instead of "Gerät", "Hostname" instead of "Hardwarename"; short texts; never "Aktuell" or "in Ordnung" from old or missing data.
 
 ### M6. Operating system and app state (new root operations, stage M2)
 
-- **`os.check`** (proof session): refresh the package lists and make the plan, install nothing. **Rate limit on the root side: at most once in 12 h for the scheduler's path.** `os.apply` keeps proof admin and its own simulation (ADR 0014 S6). Job default daily; the package lock and unattended-upgrades on Ubuntu are respected (`os_busy`, never a removed lock). "Neustart nötig" is reported when the state already knows it. Amends ADR 0014 S6: lists may be refreshed on schedule; **installing stays a click**; the system's own automatic updates are still only shown, never changed.
+- **`os.check`** (proof session): refresh the package lists and make the plan, install nothing. **Rate limit on the root side: at most once in 12 h for the scheduler's path.** `os.apply` keeps proof admin and its own simulation (ADR 0014 S6). Job default daily; the package lock and unattended-upgrades on Ubuntu are respected (`os_busy`, never a removed lock). "Neustart nötig" is reported when the state already knows it. Amends ADR 0014 S6: lists may be refreshed on schedule; **installing stays a click**; the system's own automatic updates are still only shown, never changed. **The broker refuses `os.check` unless `monitor` is active and holds the capability**, checked before anything is started, the emergency switch included: plugin off means off at the root side too.
 - **App state:** the answer of `containers.list` (proof session) gains health, restart count and "should be running" (ADR 0019 A27: what a person stopped is not a fault). Nothing from environment, command, labels or logs (ADR 0019 A21 allow-list stays). Job default every 5 min; an alert for an app that should run and does not, is unhealthy, or restarts again and again. **No automatic restart by Oarfish.** If `containers.list` every 5 minutes proves too expensive on the Zero 2 W, a longer default is proposed to the owner with the measurement.
 - **Own containers:** a read operation that resolves the stored tag to a digest and only reports "neue Version" (ADR 0023 D3 update path). An image pinned by digest: no check.
-- **Catalogue version up by one change set**, `install/catalogue.json` with it (ADR 0014 S2). Capabilities: the new operations belong to the plugins that own them; the broker still checks plugin state and capability before anything starts (ADR 0015 A10 pattern).
+- **Catalogue version up by one change set**, `install/catalogue.json` with it (ADR 0014 S2). Capabilities: the new operations belong to the plugins that own them; **the broker refuses every operation of these jobs unless `monitor` is active and holds the capability — and for app operations the containers plugin is active too — checked before anything is started, the emergency switch included** (ADR 0015 A10 pattern). Plugin off means off at the root side too.
 
 ### M7. Update in the app dialog and automatic updates (stage M3)
 
 - **Dialog** (`AppDetails.svelte`), a short block "Updates": version here, version available or "Aktuell (geprüft am …)", button "Aktualisieren" (same confirmation and progress as the list today, ADR 0023 B), "Jetzt prüfen", switch "Automatisch aktualisieren" with one line saying what it does. The interval is the app list job of M2, one for all apps; the dialog names it and links to it. The dialog must not get much longer on a MacBook screen: **regroup (two columns or tabs) rather than append**.
 - **`containers.auto_set`** (proof admin): stores per app the consent, root-owned. Removing an app removes it. Audit entry for switching consent on or off.
-- **`containers.auto_update`** (proof session): **refused** unless that consent is stored for that app, the app comes from the signed list, and the list has another version. It runs the existing update with its way back (ADR 0023 B). The service cannot name an image.
+- **`containers.auto_update`** (proof session): **refused** unless that consent is stored for that app, the app comes from the signed list, and the list has another version. **The broker refuses it unless `monitor` is active and holds the capability and the containers plugin is active too**, checked before anything is started, the emergency switch included. It runs the existing update with its way back (ADR 0023 B). The service cannot name an image.
+- **Going back must hold — the refused version.** After "Zurück zur vorigen Version", after `update_rolled_back`, `update_failed` or a power cut during an automatic run, the installed image differs from the list, and the list would offer the same version again the next night. The root side therefore stores the **refused version (digest) per app, root-owned**, next to the app records of ADR 0023 B, and `containers.auto_update` refuses it. A newer listed version, or an update by click, clears it. This record **must not depend on `monitor.json`**.
 - **Automatic updates only for apps of the signed app list, never a maker's newer tag** (owner decision 2026-12-31, D-C192). Own containers get the hint only. The system, Oarfish itself and engines are never updated automatically.
-- **Time window: at night, 03:00 to 05:00 local time, one app after the other.** Outside the window it waits.
-- **Never a loop:** a version that was rolled back (`update_rolled_back`) or failed (`update_failed`) is not tried again automatically; the alert says so and the person decides.
+- **Time window: at night, 03:00 to 05:00 local time, one app after the other** (owner answer 2026-12-31). Outside the window it waits; without a set clock it waits too. This is its own row of the job table (M2) and uses the accepted app list state.
+- **Never a loop:** a version that was rolled back (`update_rolled_back`), failed (`update_failed`) or cut off by a power failure during an automatic run is not tried again automatically — it is the refused version stored above; the alert says so and the person decides.
 - **Skip, with a plain reason on the page:** app stopped by the person, not enough space or memory, LibreChat without account (`account_required`, D-C182), any refusal of the worker.
 - **Audit entry for every automatic run with the actor "scheduler".**
 - The dialog for switching on says: the way back covers the app's settings, not photos, music or other content folders; after the next update the older version is gone (ADR 0023 B).
@@ -109,35 +111,36 @@ Recorded first as decision entries D-C190 to D-C192; this ADR designs them, it d
 
 ## Threats
 
-1. **A taken-over service switches on automatic updates.** Mitigated by M7/M8: consent is root-owned and set only with proof admin; `auto_update` re-checks consent, signed-list membership and a newer listed version at the root side; every run is audited with the actor "scheduler".
+1. **A taken-over service switches on automatic updates.** Mitigated by M7/M8: consent is root-owned and set only with proof admin; `auto_update` re-checks consent, signed-list membership and a newer listed version at the root side; the broker refuses `auto_update` while `monitor` is off or lacks the capability (emergency switch included); every run is audited with the actor "scheduler".
 2. **A malicious or compromised app list brings images onto the device.** Unchanged trust model of ADR 0023 A2: the list is signed by the owner's offline `apps` key; a scheduler only fetches what the existing fetch path fetches, and `apps.list_accept` verifies as today. Automatic updates take only versions of that signed list (D-C192).
 3. **A scheduler write wears the microSD.** Mitigated by M3: atomic writes only on change, bounded size, no history; measured in M9.
 4. **A job wakes a sleeping disk or collides with apt.** Mitigated by M1/M2/M6: the health reading keeps the no-wake mode of ST-6a; busy systems postpone jobs; the package lock is respected, never broken.
 5. **Wall-clock jobs fire wrongly before the clock is set or after a clock jump.** Mitigated by M1: no wall-clock timing before the clock is set; tests with an injected clock cover the jump.
 6. **A step back to a release without the plugin.** Mitigated by M3: the file is unused then; unknown schema means defaults; no automatic update runs from an unreadable state.
+7. **The scheduler installs a version that was just rolled back.** After a way back the installed image differs from the list, and the list still offers the update, so the next night would install the same version again. Mitigated by M7: the root side stores the refused digest per app and `auto_update` refuses it; a newer listed version or an update by click clears it; the record does not depend on `monitor.json`.
 
 ## Changes to the specification and other documents
 
 Made in the same pull request as this ADR (M0), so that the documents never disagree:
 
-- [`PFLICHTENHEFT.md`](../PFLICHTENHEFT.md): new section 6.15 "First-Party-Plugin Überwachung" with ORB-MON-001 to ORB-MON-016 and their acceptance criteria; section 4.2 gains the plugin row; ORB-DASH-006, ORB-UPD-001 and ORB-CNT-013 are amended as the table above says; change log line 0.4.40; header version and date.
-- [`DECISIONS.md`](../DECISIONS.md): D-C190 (plugin part of v0.1.0, off by default), D-C191 (the core scheduler and the amended rules), D-C192 (automatic updates only from the signed list, per app opt-in).
-- [`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md): section 8 item 6 reworded — the rule stays for plugin processes and elements and names the core scheduler of `monitor` as the one exception. No machine-checked table (C-1 to C-8) changes, so the contract keeps version 1, revision 1 and the equality test of contract section 14 stays green. **Open for the owner:** whether this clarification should instead be recorded as revision 2; that would change `backend/internal/plugin/contract/contract.go` and its test together and can ride with M1.
+- [`PFLICHTENHEFT.md`](../PFLICHTENHEFT.md): new section 6.15 "First-Party-Plugin Überwachung" with ORB-MON-001 to ORB-MON-016 and their acceptance criteria; section 4.2 gains the plugin row; ORB-DASH-006, ORB-UPD-001 and ORB-CNT-013 are amended as the table above says; change log lines 0.4.40 and 0.4.41 (0.4.41 carries the corrections of this amendment); header version and date.
+- [`DECISIONS.md`](../DECISIONS.md): D-C190 (plugin part of v0.1.0, off by default), D-C191 (the core scheduler and the amended rules), D-C192 (automatic updates only from the signed list, per app opt-in); D-C191 and D-C192 carry the corrections of this amendment in place (overdue jobs, the automatic update job, the broker refusal, the refused version).
+- [`PLUGIN_CONTRACT.md`](../PLUGIN_CONTRACT.md): section 8 item 6 reworded — the rule stays for plugin processes and elements and names the core scheduler of `monitor` as the one exception. No machine-checked table (C-1 to C-8) changes, so the contract keeps version 1, revision 1 and the equality test of contract section 14 stays green. The owner answered on 2026-12-31: version 1, revision 1 stays. The C-8 row for the monitor page (M5) is added in the pull request that builds the page (M1), with its machine-readable form and its own decision entry.
 - [`ROADMAP.md`](../ROADMAP.md): one row for the monitor stages in "Next, in this order".
 - Later stages update [`UI.md`](../UI.md), [`DASHBOARD.md`](../DASHBOARD.md) and the release notes draft for `v0.1.0` if one exists then (M1 to M3).
 
 ## Tests and acceptance criteria
 
-- Unit tests with an injected clock: intervals, jitter, restart, clock jump, broken state file, plugin off, busy system, time window.
-- Root side: `auto_update` without consent, for an own container, for Docker, after a rollback: all refused. Consent only with a grant.
+- Unit tests with an injected clock: intervals, jitter, restart, clock jump, broken state file, plugin off, busy system, time window, overdue jobs (one run per job, one after the other).
+- Root side: `auto_update` without consent, for an own container, for Docker, after a rollback, for a stored refused version: all refused. Consent only with a grant. `os.check` and `auto_update` with the plugin off, the capability missing or the emergency switch set: refused by the broker before anything starts. A newer listed version or an update by click clears the refused version.
 - A faulty new version returns to the old one with its data and is not retried.
 - Scenario mode (`?mock=monitor-...`) for every state; screenshots light and dark, desktop and phone width, attached to the report.
 - `make lint`, `make test`, size budgets; CI green; `npm run build` contains no mock.
 
 ## Build plan
 
-- **M0 (this pull request):** design only — this ADR, D-C190 to D-C192, ORB-MON-001 to -016, the ROADMAP row, the contract rewording. Stop after the pull request.
-- **M1:** plugin, scheduler, checks without new root operations (M1 to M5 above), page under Erweiterungen.
+- **M0 (this pull request):** design only — this ADR, D-C190 to D-C192 (amended in place after the owner's review), ORB-MON-001 to -016, the ROADMAP row, the contract rewording. Stop after the pull request.
+- **M1:** plugin, scheduler, checks without new root operations (M1 to M5 above), the page under Erweiterungen as a compiled core page with its contract table C-8 row, machine-readable form and decision entry.
 - **M2:** `os.check`, extended `containers.list`, own-container version hint; catalogue version up by one change set (M6).
 - **M3:** update block in the app dialog, `containers.auto_set`, `containers.auto_update`, time window, audit (M7).
 
@@ -150,12 +153,12 @@ One branch and one pull request per stage, from the current `origin/main`; small
 - The exact set of dashboard alert texts and their keys (M1, with UI.md).
 - Whether `containers.list` every 5 minutes is affordable on the Zero 2 W (measured in M2/M9; a longer default would be proposed).
 
-## Questions for the owner
+## Owner answers (2026-12-31, after the M0 review)
 
-1. **Contract revision:** keep version 1 revision 1 with the reworded section 8 item 6 (proposal, no machine-checked table changes), or record it as revision 2 (then contract data and test change together, in M1)?
-2. **D-C189:** no branch uses it at the time of writing (checked 2026-12-31 on all local and remote branches); the new entries start at D-C190 and leave D-C189 free as a buffer, in case another open branch takes it first. Confirm that is right.
-3. **Page as plugin page or C-8 exception:** the proposal is the normal element set (M5). Confirm, or name what the page must show that the elements cannot.
-4. **Time window 03:00–05:00 local** for automatic app updates: confirm, including the behaviour on a device without a set clock (proposal: the window waits until the clock is known).
+1. **Contract stays version 1, revision 1** — the reworded section 8 item 6 is recorded as it is; no revision bump and no change to `backend/internal/plugin/contract/contract.go`.
+2. **D-C189 stays free** as a buffer; the monitoring entries remain D-C190 to D-C192.
+3. **The page is a compiled core page listed in contract table C-8**, like `files`, because the state lives in the service and no plugin process is needed for it (M5). The C-8 row is added in the pull request that builds the page (M1), with its machine-readable form and its own decision entry. If the element set can express the page without a new protocol request, that is brought back instead.
+4. **Time window 03:00 to 05:00 local time** for automatic app updates; without a set clock it waits (M7).
 
 ## Kurzfassung (Deutsch)
 
