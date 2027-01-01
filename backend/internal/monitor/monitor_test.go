@@ -76,6 +76,8 @@ type rig struct {
 	health         *fakeHealth
 	release        *fakeRelease
 	applist        *fakeAppList
+	system         *fakeSystem
+	apps           *fakeApps
 	dir            string
 	active         bool
 	busy           bool
@@ -101,6 +103,9 @@ func newRig(t *testing.T) *rig {
 		health:  &fakeHealth{readings: []brokerclient.StorageHealth{{Name: "nvme0n1"}}, code: brokerclient.CodeSuccess},
 		release: &fakeRelease{},
 		applist: &fakeAppList{code: brokerclient.CodeSuccess},
+		system: &fakeSystem{ops: []string{"os.check"}, code: brokerclient.CodeRateLimited,
+			plan: &brokerclient.OSPlan{CheckedAt: "2027-01-01T00:00:00Z"}},
+		apps: &fakeApps{code: brokerclient.CodeSuccess},
 	}
 	r.Service = New(r.config())
 	t.Cleanup(func() { r.Service.Close() })
@@ -119,6 +124,8 @@ func (r *rig) config() Config {
 		Health:         r.health,
 		Release:        r.release,
 		AppList:        r.applist,
+		System:         r.system,
+		Apps:           r.apps,
 		ContainersOn:   func(ctx context.Context) bool { return r.containers },
 		Busy:           func() bool { return r.busy },
 		ClockSet:       func(now time.Time) bool { return r.clockSet },
@@ -232,7 +239,7 @@ func TestOverdueRunsOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Sync(context.Background())
-	r.clock.Advance(startDelay + time.Minute)
+	r.clock.Advance(startDelay + 2*time.Minute)
 	if r.sensors.n != 1 {
 		t.Fatalf("overdue sensors ran %d times, want 1", r.sensors.n)
 	}
@@ -254,6 +261,8 @@ func TestClockJump(t *testing.T) {
 		{ID: JobHealth, On: false, EveryMin: 360},
 		{ID: JobRelease, On: false, EveryMin: 1440},
 		{ID: JobAppList, On: false, EveryMin: 10080},
+		{ID: JobOS, On: false, EveryMin: 1440},
+		{ID: JobApps, On: false, EveryMin: 5},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -470,9 +479,9 @@ func TestWriteOnlyOnChange(t *testing.T) {
 }
 
 // TestClosedJobTable: no request and no plugin can add a job; the table is
-// exactly the four jobs of stage M1 with their closed intervals.
+// exactly the jobs of stages M1 and M2 with their closed intervals.
 func TestClosedJobTable(t *testing.T) {
-	want := []JobID{JobSensors, JobHealth, JobRelease, JobAppList}
+	want := []JobID{JobSensors, JobHealth, JobRelease, JobAppList, JobOS, JobApps}
 	got := JobIDs()
 	if len(got) != len(want) {
 		t.Fatalf("jobs = %v, want %v", got, want)
@@ -499,7 +508,7 @@ func TestClosedJobTable(t *testing.T) {
 	if err := r.SetSettings(context.Background(), []JobSetting{{ID: JobHealth, On: true, EveryMin: 5}}); err != ErrIntervalNotOffered {
 		t.Errorf("SetSettings with another job's interval: %v", err)
 	}
-	if len(JobIDs()) != 4 {
+	if len(JobIDs()) != 6 {
 		t.Error("the table grew")
 	}
 }

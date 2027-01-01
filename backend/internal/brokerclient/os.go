@@ -13,6 +13,7 @@ import (
 
 const (
 	OpOSState   = "os.state"
+	opOSCheck   = "os.check"
 	opOSRefresh = "os.refresh"
 	opOSApply   = "os.apply"
 	opOSRepair  = "os.repair"
@@ -111,7 +112,7 @@ func (c *Client) OSState(ctx context.Context, cid string) (OSState, Code) {
 }
 
 func validOSState(st OSState) bool {
-	if r := st.Running; r != nil && (!validCorrelationID(r.ID) || r.Name != opOSRefresh && r.Name != opOSApply && r.Name != opOSRepair) {
+	if r := st.Running; r != nil && (!validCorrelationID(r.ID) || r.Name != opOSCheck && r.Name != opOSRefresh && r.Name != opOSApply && r.Name != opOSRepair) {
 		return false
 	}
 	p := st.Plan
@@ -127,6 +128,16 @@ func validOSState(st OSState) bool {
 		}
 	}
 	return true
+}
+
+// OSCheck starts the scheduled look of the plugin monitor: the lists are read
+// anew and planned, nothing is installed. It needs no grant; the broker refuses
+// it while the plugin is off and within 12 hours of the last look.
+func (c *Client) OSCheck(ctx context.Context, cid string) Code {
+	if !validCorrelationID(cid) {
+		return CodeInternal
+	}
+	return c.packageExchange(ctx, head{protocolVersion, opOSCheck, cid})
 }
 
 // OSChange starts one of the three operations. plan and group belong to apply.

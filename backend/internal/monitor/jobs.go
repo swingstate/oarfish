@@ -21,6 +21,8 @@ const (
 	JobHealth  JobID = "health"
 	JobRelease JobID = "release"
 	JobAppList JobID = "applist"
+	JobOS      JobID = "os"
+	JobApps    JobID = "apps"
 )
 
 // CheckID is one row of the page (ORB-MON-008).
@@ -35,6 +37,10 @@ const (
 	CheckDriveHealth CheckID = "drive_health"
 	CheckRelease     CheckID = "release"
 	CheckAppList     CheckID = "applist"
+	CheckOwnImages   CheckID = "own_images"
+	CheckSystem      CheckID = "system"
+	CheckApps        CheckID = "apps"
+	CheckAppUpdates  CheckID = "app_updates"
 )
 
 // jobDef is one job of the closed table.
@@ -71,10 +77,24 @@ var jobTable = []jobDef{
 	},
 	{
 		id:       JobAppList,
-		checks:   []CheckID{CheckAppList},
+		checks:   []CheckID{CheckAppList, CheckOwnImages},
 		defEvery: 7 * 24 * time.Hour,
 		choices:  []time.Duration{24 * time.Hour, 3 * 24 * time.Hour, 7 * 24 * time.Hour, 14 * 24 * time.Hour, 30 * 24 * time.Hour},
 		run:      (*Service).runAppList,
+	},
+	{
+		id:       JobOS,
+		checks:   []CheckID{CheckSystem},
+		defEvery: 24 * time.Hour,
+		choices:  []time.Duration{24 * time.Hour, 7 * 24 * time.Hour},
+		run:      (*Service).runOS,
+	},
+	{
+		id:       JobApps,
+		checks:   []CheckID{CheckApps, CheckAppUpdates},
+		defEvery: 5 * time.Minute,
+		choices:  []time.Duration{5 * time.Minute, 15 * time.Minute, 60 * time.Minute},
+		run:      (*Service).runApps,
 	},
 }
 
@@ -129,6 +149,8 @@ type jobOutcome struct {
 	failed   bool
 	postpone bool
 	keep     bool
+	// retry is when a postponed job looks again, if sooner than its interval.
+	retry time.Duration
 }
 
 // ---- the sources of the jobs -------------------------------------------------
@@ -406,10 +428,12 @@ func (s *Service) runAppList(ctx context.Context, now time.Time) jobOutcome {
 	at := now.UTC()
 	if s.cfg.ContainersOn != nil && !s.cfg.ContainersOn(ctx) {
 		out.checks[CheckAppList] = checkState{State: StateAbsent, At: &at}
+		out.checks[CheckOwnImages] = checkState{State: StateAbsent, At: &at}
 		out.postpone = true
 		out.keep = true
 		return out
 	}
+	s.checkOwnImages(ctx, now, &out)
 	code, _, stamp := s.cfg.AppList.Check(ctx)
 	if t, err := time.Parse(time.RFC3339, stamp); err == nil {
 		at = t.UTC()

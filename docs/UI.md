@@ -937,7 +937,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `alertImpact` | Auswirkung | Impact |
 | `alertNext` | Nächster Schritt | Next step |
 | `alertMeasured` | Gemessen {read_at} | Measured {read_at} |
-| `monIntro` | Sie prüft Hardware, Laufwerke und Updates nach einem Zeitplan. Befunde stehen bei den Hinweisen. | It checks hardware, drives and updates on a schedule. Findings appear with the alerts. |
+| `monIntro` | Sie prüft Hardware, Laufwerke, Apps und Updates nach einem Zeitplan. Befunde stehen bei den Hinweisen. | It checks hardware, drives, apps and updates on a schedule. Findings appear with the alerts. |
 | `monSettings` | Einstellungen | Settings |
 | `monSettingsTitle` | Einstellungen der Überwachung | Monitoring settings |
 | `monSettingsIntro` | Wählen Sie je Bereich, ob er regelmäßig prüft und wie oft. | Choose for each area whether it checks regularly and how often. |

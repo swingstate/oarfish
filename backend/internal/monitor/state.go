@@ -39,10 +39,11 @@ const (
 	StateAbsent  = "absent"  // the source is not there ("nicht vorhanden")
 	StateNever   = "never"   // no run yet
 	StateOff     = "off"     // the job is switched off
+	StateRunning = "running" // a look that is not read yet
 )
 
 // checkStates is the closed set of check states.
-var checkStates = []string{StateOK, StateFinding, StateFailed, StateAbsent, StateNever, StateOff}
+var checkStates = []string{StateOK, StateFinding, StateFailed, StateAbsent, StateNever, StateOff, StateRunning}
 
 // fileState is the layout of monitor.json.
 type fileState struct {
@@ -128,6 +129,15 @@ func decodeState(raw []byte) (*fileState, error) {
 		for c, cs := range js.Checks {
 			if !d.hasCheck(c) || !validCheckState(cs.State) {
 				return nil, errors.New("unknown check")
+			}
+		}
+		// A check that a newer release added has no result yet.
+		if js.Checks == nil {
+			js.Checks = map[CheckID]checkState{}
+		}
+		for _, c := range d.checks {
+			if _, ok := js.Checks[c]; !ok {
+				js.Checks[c] = checkState{State: StateNever}
 			}
 		}
 		if len(js.Findings) > maxFindingsPerJob {
@@ -226,30 +236,29 @@ func (s *Service) saveLocked(atOnce bool) {
 	s.lastWriteAt = s.cfg.Clock.Now()
 }
 
+// significantFinding is what of a finding a write must not wait for.
+type significantFinding struct {
+	ID    string `json:"id"`
+	Level string `json:"level"`
+}
+
 // significantState is the canonical form of the part of a job state that a
-// write must not wait for: the settings, the state of every check, the values
-// of a check that is a finding, and the findings. Times (last run, next run,
-// reading times) and the failure counter are not part of it — a run that
-// changed only them waits for the write throttle (ORB-MON-003).
+// write must not wait for: the settings, the state of every check, and the id
+// and level of every finding. Measured values, times and the failure counter
+// are not part of it: a finding that stays would otherwise be written with
+// every reading (ORB-MON-003, SD card).
 func significantState(js *jobState) []byte {
-	type checkView struct {
-		State  string          `json:"state"`
-		Params json.RawMessage `json:"params,omitempty"`
-	}
 	view := struct {
-		On       bool                  `json:"on"`
-		EveryMin int                   `json:"every_min"`
-		Checks   map[CheckID]checkView `json:"checks"`
-		Findings []metrics.Alert       `json:"findings"`
-	}{On: js.On, EveryMin: js.EveryMin, Checks: map[CheckID]checkView{}, Findings: js.Findings}
+		On       bool                 `json:"on"`
+		EveryMin int                  `json:"every_min"`
+		Checks   map[CheckID]string   `json:"checks"`
+		Findings []significantFinding `json:"findings"`
+	}{On: js.On, EveryMin: js.EveryMin, Checks: map[CheckID]string{}}
 	for c, cs := range js.Checks {
-		cv := checkView{State: cs.State}
-		if cs.State == StateFinding && cs.Params != nil {
-			if raw, err := json.Marshal(cs.Params); err == nil {
-				cv.Params = raw
-			}
-		}
-		view.Checks[c] = cv
+		view.Checks[c] = cs.State
+	}
+	for _, f := range js.Findings {
+		view.Findings = append(view.Findings, significantFinding{f.ID, f.Level})
 	}
 	raw, err := json.Marshal(view)
 	if err != nil {

@@ -54,30 +54,46 @@ function release(state: 'ok' | 'finding' | 'failed' = 'ok'): MonitorJob {
   return job('release', 1440, [1440, 10080], checks, true, at);
 }
 
-function applist(state: 'ok' | 'absent' | 'failed' = 'ok'): MonitorJob {
+function applist(state: 'ok' | 'finding' | 'absent' | 'failed' = 'ok'): MonitorJob {
   const checks: MonitorCheck[] =
     state === 'absent'
       ? [{ id: 'applist', state: 'absent', at }]
       : state === 'failed'
         ? [{ id: 'applist', state: 'failed', at }]
         : [{ id: 'applist', state: 'ok', at }];
+  checks.push({ id: 'own_images', state, at, params: state === 'finding' ? { count: 1 } : undefined });
   return job('applist', 10080, [1440, 4320, 10080, 20160, 43200], checks, true, at);
+}
+
+function os(state: 'ok' | 'finding' | 'absent' | 'failed' | 'running' = 'ok'): MonitorJob {
+  const params = state === 'finding' ? { count: 7, security: 2 } : undefined;
+  return job('os', 1440, [1440, 10080], [{ id: 'system', state, at, params }], true, at);
+}
+
+function apps(state: 'ok' | 'finding' | 'absent' | 'failed' = 'ok'): MonitorJob {
+  const checks: MonitorCheck[] = [
+    { id: 'apps', state, at, params: state === 'finding' ? { apps: 3, faults: 1 } : undefined },
+    { id: 'app_updates', state, at, params: state === 'finding' ? { count: 1 } : undefined },
+  ];
+  return job('apps', 5, [5, 15, 60], checks, true, at);
 }
 
 /** The page data of a scenario. */
 export function monitorScenario(name: string): MonitorPageData | null {
   const jobs: Record<string, MonitorJob[]> = {
-    'monitor-ok': [sensors(), health(), release(), applist()],
-    'monitor-finding': [sensors('finding'), health('finding'), release('finding'), applist()],
-    'monitor-absent': [sensors('absent'), health('absent'), release(), applist('absent')],
-    'monitor-failed': [sensors('failed'), health(), release('failed'), applist('failed')],
+    'monitor-ok': [sensors(), health(), release(), applist(), os(), apps()],
+    'monitor-finding': [sensors('finding'), health('finding'), release('finding'), applist('finding'), os('finding'), apps('finding')],
+    'monitor-absent': [sensors('absent'), health('absent'), release(), applist('absent'), os('absent'), apps('absent')],
+    'monitor-failed': [sensors('failed'), health(), release('failed'), applist('failed'), os('failed'), apps('failed')],
     'monitor-never': [
       job('sensors', 5, [5, 15, 60], ['temperature', 'fan', 'power', 'disk', 'raid'].map((id) => ({ id, state: 'never' }))),
       job('health', 360, [360, 1440], [{ id: 'drive_health', state: 'never' }]),
       job('release', 1440, [1440, 10080], [{ id: 'release', state: 'never' }]),
-      job('applist', 10080, [1440, 4320, 10080, 20160, 43200], [{ id: 'applist', state: 'never' }]),
+      job('applist', 10080, [1440, 4320, 10080, 20160, 43200], [{ id: 'applist', state: 'never' }, { id: 'own_images', state: 'never' }]),
+      job('os', 1440, [1440, 10080], [{ id: 'system', state: 'never' }]),
+      job('apps', 5, [5, 15, 60], [{ id: 'apps', state: 'never' }, { id: 'app_updates', state: 'never' }]),
     ],
-    'monitor-off-job': [sensors(), job('health', 360, [360, 1440], [{ id: 'drive_health', state: 'ok', at }], false, earlier), release(), applist()],
+    'monitor-off-job': [sensors(), job('health', 360, [360, 1440], [{ id: 'drive_health', state: 'ok', at }], false, earlier), release(), applist(), os('running'), apps()],
   };
   const found = jobs[name];
   return found ? { schema_version: 1, on: true, jobs: found } : null;
@@ -92,13 +108,13 @@ const monitorTexts = {
   de: {
     'plg.monitor.name': 'Überwachung',
     'plg.monitor.summary': 'Prüft Hardware, Laufwerke und Updates nach einem Zeitplan.',
-    'plg.monitor.why.system_read': 'Liest Temperatur, Lüfter, Strom, Plattenplatz, RAID-Zustand, Laufwerksgesundheit und den Stand der Updates.',
+    'plg.monitor.why.system_read': 'Liest Temperatur, Lüfter, Strom, Plattenplatz, RAID-Zustand, Laufwerksgesundheit, den Zustand der Apps und den Stand der Updates.',
     'plg.monitor.page.text': 'Die Überwachung öffnen Sie über die Seite Erweiterungen.',
   },
   en: {
     'plg.monitor.name': 'Monitoring',
     'plg.monitor.summary': 'Checks hardware, drives and updates on a schedule.',
-    'plg.monitor.why.system_read': 'Reads temperature, fan, power, disk space, RAID state, drive health and the state of updates.',
+    'plg.monitor.why.system_read': 'Reads temperature, fan, power, disk space, RAID state, drive health, the state of the apps and the state of updates.',
     'plg.monitor.page.text': 'Open monitoring from the page Extensions.',
   },
 };

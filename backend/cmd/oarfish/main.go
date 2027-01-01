@@ -257,15 +257,18 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	// so that the bookkeeping stays in one place.
 	appList := &server.AppList{Fetch: upd, Broker: broker, NewID: newCorrelationID, Dir: stateDir}
 	mon := monitor.New(monitor.Config{
-		Dir:          stateDir,
-		Active:       func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "monitor") },
-		Sensors:      metrics.NewCollector(source.Host(), metrics.HostStatfs),
-		Health:       storage,
-		Release:      upd,
-		AppList:      appList,
-		ContainersOn: func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "containers") },
-		Busy:         func() bool { return upd.Running() || storage.Running() },
-		NewID:        newCorrelationID,
+		Dir:           stateDir,
+		Active:        func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "monitor") },
+		Sensors:       metrics.NewCollector(source.Host(), metrics.HostStatfs),
+		Health:        storage,
+		Release:       upd,
+		AppList:       appList,
+		System:        broker,
+		Apps:          broker,
+		DriveWarnings: storage.Warnings,
+		ContainersOn:  func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "containers") },
+		Busy:          func() bool { return upd.Running() || storage.Running() },
+		NewID:         newCorrelationID,
 		// While the registry was never read (the root service may not be
 		// reachable yet at this moment), Sync retries until it was, so that
 		// the scheduler starts after boot (ADR 0031 M1, corrected 2027-01-01).
