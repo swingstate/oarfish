@@ -51,7 +51,7 @@ async function menu(row: string): Promise<(string | undefined)[]> {
 describe('the managed page', () => {
   it('empty drives are available, the system drive is protected', async () => {
     await open(storageServer(emptyDrives));
-    expect(textOf('line-nvme0n1')).toBe('NVMe · 119 GiB · 53 °C · SMART 95 %');
+    expect(textOf('line-nvme0n1')).toBe('NVME · 119 GiB · 53 °C · SMART 95 %');
     expect(within(screen.getByTestId('free')).getAllByRole('listitem')).toHaveLength(2);
     const system = within(screen.getByTestId('system'));
     expect(system.getByText(t.drvLocked)).toBeTruthy();
@@ -76,7 +76,7 @@ describe('the managed page', () => {
     const server = storageServer(emptyDrives, mirrored);
     await open(server);
     await click('format-nvme0n1');
-    expect(textOf('storage-target')).toContain('nvme0n1 · NVMe · 119 GiB');
+    expect(textOf('storage-target')).toContain('nvme0n1 · NVME · 119 GiB');
     expect(textOf('storage-warning')).toBe(t.drvFormatWarning);
     expect(screen.queryByTestId('storage-erase')).toBeNull();
     expect((screen.getByTestId('storage-fs') as HTMLSelectElement).value).toBe('ext4');
@@ -325,7 +325,7 @@ describe('the rules', () => {
   it('a drive in use by the system is named as such', () => {
     const d: Drive = drive({ state: 'busy', reason: 'held' });
     const h: Health | undefined = undefined;
-    expect(driveLine(d, h)).toBe(`${de['drvReason.held']} · NVMe · 119 GiB`);
+    expect(driveLine(d, h)).toBe(`${de['drvReason.held']} · NVME · 119 GiB`);
     expect(goodHealth).toHaveLength(2);
     const list: DriveList = mirrored;
     expect(arrayState({ ...list.arrays[0]!, active: false }, null).text).toBe(t.drvArrayOff);

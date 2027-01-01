@@ -4,6 +4,7 @@
   import Dialog from '../../Dialog.svelte';
   import FormMessage from '../../FormMessage.svelte';
   import { appsFolder } from '../../../lib/appTemplates';
+  import { driveTitles } from '../../../lib/driveNames.svelte';
   import { unreadableMounts } from '../../../lib/driveFaults';
   import { fetchOverview, type DriveList } from '../../../lib/drives';
   import { fmt, t } from '../../../lib/i18n';
@@ -47,10 +48,11 @@
     return s?.total_bytes && s.available_bytes !== null ? fmt('appsPlaceRoom', { free: formatBytes(s.available_bytes) ?? '', size: formatBytes(s.total_bytes) ?? '' }) : null;
   }
 
+  const titles = $derived(drives ? driveTitles(drives) : {});
   const volumes = $derived(
     (drives ? [...drives.drives.flatMap((d) => d.volumes), ...drives.arrays.flatMap((a) => (a.volume ? [a.volume] : []))] : [])
       .filter((v) => /^\/mnt\/[a-z][a-z0-9]{0,10}$/.test(v.mount) && ['ext4', 'xfs', 'btrfs'].includes(v.fs) && !v.read_only)
-      .map((v) => ({ name: v.mount.slice(5), title: fmt('appsPlaceNamed', { name: v.mount.slice(5) }), room: room(v.mount) ?? formatBytes(v.size) ?? '', dead: dead.has(v.mount) })),
+      .map((v) => ({ name: v.mount.slice(5), title: titles[v.mount.slice(5)] ?? v.mount.slice(5), room: room(v.mount) ?? formatBytes(v.size) ?? '', dead: dead.has(v.mount) })),
   );
   // Without a choice the first drive is proposed, else the system card.
   const usable = $derived(volumes.filter((v) => !v.dead));
