@@ -4,7 +4,7 @@
 import { fetchOverview, levelText, type DriveList } from './drives';
 import { fmt, t } from './i18n';
 
-const kinds = { nvme: 'NVMe', sata: 'SATA', usb: 'USB' } as const;
+const kinds = { nvme: 'NVME', sata: 'SATA', usb: 'USB' } as const;
 const cards = { sd: 'driveTitle.sd', emmc: 'driveTitle.emmc' } as const;
 
 /** The title of every drive and array mounted at /mnt/<name>, by that name. */
@@ -12,7 +12,7 @@ export function driveTitles(list: DriveList): Record<string, string> {
   const out: Record<string, string> = {};
   const add = (mount: string, title: (name: string) => string) => {
     const name = /^\/mnt\/([^/]+)$/.exec(mount)?.[1];
-    if (name) out[name] = title(name);
+    if (name) out[name] = title(name.charAt(0).toUpperCase() + name.slice(1));
   };
   for (const d of list.drives) {
     for (const v of d.volumes) {
