@@ -39,6 +39,8 @@ func newSettingsRig(t *testing.T, state string, up ...int) *settingsRig {
 	write("/proc/net/tcp", "header\n  0: 00000000:1F98 00000000:0000 0A\n") // 8088
 	write("/proc/net/tcp6", "header\n")
 	uid := os.Getuid()
+	// The environment file belongs to the engine's user: here the test's own.
+	write("/etc/passwd", engineUser+":x:"+strconv.Itoa(uid)+":"+strconv.Itoa(os.Getgid())+"::/home/x:/bin/false\n")
 	if err := os.MkdirAll(filepath.Join(root, passFolder(uid)), 0o700); err != nil {
 		t.Fatal(err)
 	}
