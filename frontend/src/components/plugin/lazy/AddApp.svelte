@@ -84,12 +84,14 @@
   const app = $derived(appTemplate(chosen));
   const portValid = $derived(typedPort !== null && Number.isInteger(typedPort) && typedPort >= 8080 && typedPort <= 8099);
   // Safebucket needs an e-mail address, PhotoPrism and Paperless-ngx a user
-  // name, and LibreChat both for its first account.
-  const ownName = $derived(chosen === 'photoprism' || chosen === 'paperless-ngx' || chosen === 'librechat');
+  // name, and LibreChat and AFFiNE both for their first account.
+  const ownName = $derived(chosen === 'photoprism' || chosen === 'paperless-ngx' || chosen === 'librechat' || chosen === 'affine');
+  // AFFiNE takes 32 characters at most.
+  const passwordMax = $derived(chosen === 'affine' ? 32 : 72);
   const account = $derived<NewAppChoices | undefined>(
     chosen === 'safebucket'
       ? { email: email.trim(), password }
-      : chosen === 'librechat'
+      : chosen === 'librechat' || chosen === 'affine'
         ? { user: user.trim(), email: email.trim(), password }
         : ownName
           ? { user: user.trim(), password }
@@ -97,7 +99,7 @@
   );
   const emailValid = $derived(account?.email === undefined || /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,185}$/.test(account.email));
   const userValid = $derived(account?.user === undefined || /^[a-z][a-z0-9._-]{0,31}$/.test(account.user));
-  const passwordValid = $derived(!account || /^[!-~]{12,72}$/.test(account.password ?? ''));
+  const passwordValid = $derived(!account || (/^[!-~]{12,}$/.test(account.password ?? '') && (account.password ?? '').length <= passwordMax));
   const accountValid = $derived(emailValid && userValid && passwordValid);
   const stickName = $derived(sticks?.find((s) => s.id === stick)?.name);
   const extra = $derived<NewAppChoices | undefined>(chosen === 'home-assistant' && stick ? { stick } : account);
@@ -213,7 +215,7 @@
           {#if account.email !== undefined}
             <FormField id="apps-email" label={t.appsEmail} help={t.appsEmailHelp} error={asked && !emailValid ? t.appsEmailMissing : null} autocomplete="off" bind:value={email} />
           {/if}
-          <FormField id="apps-password" type="password" label={t.appsPassword} help={ownName ? t.appsFirstPassword : t.appsPasswordRule} error={asked && !passwordValid ? t.appsPasswordMissing : null} autocomplete="new-password" bind:value={password} />
+          <FormField id="apps-password" type="password" label={t.appsPassword} help={ownName ? t.appsFirstPassword : t.appsPasswordRule} error={asked && !passwordValid ? (passwordMax < 72 ? t.appsPasswordShortRange : t.appsPasswordMissing) : null} autocomplete="new-password" bind:value={password} />
         {/if}
         {#if chosen === 'home-assistant'}
           <label class="field">

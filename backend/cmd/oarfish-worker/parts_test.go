@@ -19,6 +19,7 @@ func TestAppsWithParts(t *testing.T) {
 		{"paperless-ngx", "a-long-password", []string{"redis"}, "PAPERLESS_ADMIN_USER=me\nPAPERLESS_ADMIN_PASSWORD=a-long-password"},
 		{"librechat", "a-long-password", []string{"db"}, "CREDS_KEY="},
 		{"immich", "", []string{"redis", "db"}, "DB_PASSWORD="},
+		{"affine", "a-long-password", []string{"redis", "db"}, "DATABASE_URL=postgresql://affine:"},
 	} {
 		t.Run(c.template, func(t *testing.T) {
 			root := t.TempDir()
@@ -37,6 +38,7 @@ func TestAppsWithParts(t *testing.T) {
 				return ""
 			}
 			h := packageHost{root: root, stateDir: t.TempDir(), pause: time.Millisecond,
+				answersHTTP:   func(context.Context, int, string) bool { return true },
 				newSetupToken: func() (string, error) { return testLibreChatSetupToken, nil },
 				run: func(_ context.Context, path string, args []string) ([]byte, int, error) {
 					line := strings.Join(args, " ")
@@ -110,7 +112,7 @@ func TestAppsWithParts(t *testing.T) {
 			if c.password != "" {
 				choice.User = "me"
 			}
-			if c.template == "librechat" {
+			if c.template == "librechat" || c.template == "affine" {
 				choice.Email = "me@example.org"
 			}
 			on := deployHost{freeBytes: 3 << 30, memoryLimit: true, memoryMB: 3900, uid: os.Geteuid(), gid: os.Getegid()}
@@ -132,6 +134,28 @@ func TestAppsWithParts(t *testing.T) {
 				}
 				if strings.Contains(strings.Join(calls, "\n"), c.password) {
 					t.Error("the password is in a command line")
+				}
+			}
+			if c.template == "affine" {
+				if len(inputs) != 1 || inputs[0] != c.password+"\n" {
+					t.Error("the password did not go to the set-up call over standard input")
+				}
+				if strings.Contains(strings.Join(calls, "\n"), c.password) {
+					t.Error("the password is in a command line")
+				}
+				b, err := os.ReadFile(root + "/srv/oarfish-apps/affine/config/config.json")
+				if err != nil || !strings.Contains(string(b), `"allowSignup":false`) {
+					t.Error("registration is not closed:", err)
+				}
+				if !slices.ContainsFunc(calls, func(line string) bool {
+					return strings.HasPrefix(line, "run ") && strings.HasSuffix(line, " sh -c "+affineStart)
+				}) {
+					t.Error("the app does not migrate before it serves:", calls)
+				}
+				long := choice
+				long.Password = strings.Repeat("a", affinePasswordMax+1)
+				if long.valid() {
+					t.Error("a password AFFiNE refuses was accepted")
 				}
 			}
 			var runs []string
