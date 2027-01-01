@@ -3,6 +3,7 @@
   import { withAdmin } from '../../../lib/admin.svelte';
   import { BACKUP_SUFFIX } from '../../../lib/backup';
   import { fetchListing, filesErrorText, joinPath, rootLabel, type Answer, type Listing } from '../../../lib/files.svelte';
+  import { driveTitle, readDriveNames } from '../../../lib/driveNames.svelte';
   import { t } from '../../../lib/i18n';
 
   // A folder on a drive or a network share, or a backup file in one: chosen
@@ -26,7 +27,10 @@
   let error = $state<string | null>(null);
   let picked = $state('');
   let turn = 0;
-  onMount(() => () => void turn++);
+  onMount(() => {
+    void readDriveNames();
+    return () => void turn++;
+  });
 
   const entries = $derived(
     (listing?.entries ?? []).filter((e) => e.kind === 'directory' || (files && e.kind === 'file' && e.name.endsWith(BACKUP_SUFFIX))),
@@ -60,7 +64,7 @@
 
 <div class="pick" data-testid="backup-place">
   <div class="at">
-    <span class="path">{root === '' ? t.backupPlace : [rootLabel(root), ...(path ? path.split('/') : [])].join(' / ')}</span>
+    <span class="path">{root === '' ? t.backupPlace : [rootLabel(root), ...(path ? path.split('/').map((part, i) => ((root === 'mnt' && i === 0 && driveTitle(part)) || part)) : [])].join(' / ')}</span>
     {#if root !== ''}<button type="button" onclick={() => void up()}>{t.appsBack}</button>{/if}
   </div>
   {#if root === ''}
@@ -80,7 +84,7 @@
       {#each entries as e (e.name)}
         <li>
           {#if e.kind === 'directory'}
-            <button type="button" onclick={() => void open(root, joinPath(path, e.name))}>{e.name}/</button>
+            <button type="button" onclick={() => void open(root, joinPath(path, e.name))}>{(root === 'mnt' && path === '' && driveTitle(e.name)) || `${e.name}/`}</button>
           {:else}
             <button type="button" aria-pressed={picked === e.name} onclick={() => take(e.name)}>{e.name}</button>
           {/if}
