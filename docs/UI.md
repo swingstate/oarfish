@@ -924,6 +924,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `alertCause` | Ursache | Cause |
 | `alertImpact` | Auswirkung | Impact |
 | `alertNext` | Nächster Schritt | Next step |
+| `alertMeasured` | Gemessen {read_at} | Measured {read_at} |
 | `level.critical` | Kritisch | Critical |
 | `level.relevant` | Wichtig | Important |
 | `level.informational` | Information | Information |

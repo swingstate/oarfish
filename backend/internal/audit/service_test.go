@@ -88,6 +88,7 @@ func TestClosedSetsAfterA7(t *testing.T) {
 		"files",                   // F2
 		"storage",                 // ST2
 		"os",                      // OSU1
+		"monitor",                 // ADR 0031 M5
 		"settings/tailnet",        // G9.4, ADR 0012 A6 T-5
 		"settings/hostname")       // ONB2, ADR 0012 A7
 	if got := keys(targets); !slices.Equal(got, wantTargets) {

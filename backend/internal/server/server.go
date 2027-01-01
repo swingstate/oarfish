@@ -61,9 +61,14 @@ type config struct {
 	sshAccess     *SSHAccess
 	networkConfig *NetworkConfig
 	storage       *StorageManager
-	os            OSBroker
-	newOSID       func() string
-	views         *viewCounter
+	monitor       MonitorSource
+	monitorActive func(ctx context.Context) bool
+	// monitorSync brings the scheduler of the plugin monitor to the state of
+	// the plugin after a change of it (ADR 0031 M1).
+	monitorSync func(ctx context.Context)
+	os          OSBroker
+	newOSID     func() string
+	views       *viewCounter
 	// operationPoll overrides how often a package operation is followed; tests
 	// use a short one.
 	operationPoll time.Duration

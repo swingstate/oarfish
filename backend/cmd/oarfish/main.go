@@ -37,6 +37,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/lanset"
 	"github.com/swingstate/oarfish/backend/internal/metrics"
 	"github.com/swingstate/oarfish/backend/internal/metrics/parse"
+	"github.com/swingstate/oarfish/backend/internal/monitor"
 	"github.com/swingstate/oarfish/backend/internal/ownsvc"
 	"github.com/swingstate/oarfish/backend/internal/platform/capabilities"
 	"github.com/swingstate/oarfish/backend/internal/platform/detector"
@@ -249,11 +250,31 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	// Storage (ADR 0018, ST2): a page or an action starts a worker, nothing
 	// else does. An alert uses the last reading of the drives.
 	storage := server.NewStorageManager(server.StorageConfig{Broker: broker, NewID: newCorrelationID})
+	// The plugin Überwachung (ADR 0031, stage M1): one scheduler of the core
+	// with a closed job table, running only while the plugin is active. Its
+	// sensors reading has its own collector, so that it does not refresh the
+	// cache of the sampler. The app list is the same instance as the route's,
+	// so that the bookkeeping stays in one place.
+	appList := &server.AppList{Fetch: upd, Broker: broker, NewID: newCorrelationID, Dir: stateDir}
+	mon := monitor.New(monitor.Config{
+		Dir:          stateDir,
+		Active:       func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "monitor") },
+		Sensors:      metrics.NewCollector(source.Host(), metrics.HostStatfs),
+		Health:       storage,
+		Release:      upd,
+		AppList:      appList,
+		ContainersOn: func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "containers") },
+		Busy:         func() bool { return upd.Running() || storage.Running() },
+		NewID:        newCorrelationID,
+	})
+	defer mon.Close()
+	// Start the scheduler when the plugin is already on (ADR 0031 M1).
+	mon.Sync(ctx)
 	sampler := metrics.NewSampler(metrics.Config{
 		Collector: collector,
 		AlertContext: func() metrics.AlertContext {
 			drives, at := storage.Warnings()
-			return metrics.AlertContext{SupportTier: dev.Result().Support.Tier, Drives: drives, DrivesAt: at}
+			return metrics.AlertContext{SupportTier: dev.Result().Support.Tier, Drives: drives, DrivesAt: at, Scheduled: mon.Findings()}
 		},
 	})
 
@@ -341,7 +362,9 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 			server.WithDevice(dev), server.WithHost(inventory), server.WithMetrics(sampler), server.WithAuth(am), server.WithAudit(auditLog), server.WithUpdater(upd),
 			server.WithServices(svc), server.WithUsage(usage.New(source.Host(), runtime.NumCPU(), time.Now)), server.WithProcesses(procs.New(source.Host(), os.Getpagesize(), time.Now)), server.WithPower(power), server.WithAdmin(mode), server.WithPlugins(plugins), server.WithHostObjects(objects), server.WithAppPlace(server.NewAppPlace(stateDir)), server.WithAppFront(appFront), server.WithFiles(fileSource), server.WithFilesActive(func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "files") }), server.WithFilesTrash(trash.Percent), server.WithFilesTrashSet(trash.Set), server.WithStorage(storage),
 			server.WithBoards(&server.Boards{Fetch: upd, Install: boards.Install, Apply: applyBoards, Audit: auditLog.Record, NewID: newCorrelationID}),
-			server.WithAppList(&server.AppList{Fetch: upd, Broker: broker, NewID: newCorrelationID, Dir: stateDir}),
+			server.WithAppList(appList),
+			server.WithMonitor(mon), server.WithMonitorActive(func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "monitor") }),
+			server.WithMonitorSync(func(ctx context.Context) { mon.Sync(ctx) }),
 			server.WithOwn(&server.Own{Asker: ownsvc.New(ownsvc.Config{Broker: broker, MainPID: svc.MainPID}), Broker: broker}),
 			server.WithHardwareUser(&server.HardwareUser{Broker: broker, NewID: newCorrelationID}),
 			server.WithSSHAccess(&server.SSHAccess{Broker: broker, NewID: newCorrelationID}),

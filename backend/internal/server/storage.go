@@ -141,6 +141,22 @@ func (m *StorageManager) operation() string {
 	return m.running
 }
 
+// Running says whether a storage operation is in flight. The scheduler of the
+// plugin monitor asks it before it starts a job (ADR 0031 M1: a busy system
+// postpones a job).
+func (m *StorageManager) Running() bool {
+	return m.operation() != ""
+}
+
+// ReadHealthNow is a fresh drive health reading through the same path as the
+// page Speicher, for the scheduler of the plugin monitor (ADR 0031 M2). It
+// updates the cache that Warnings and the dashboard alert reuse, so that a
+// sleeping disk is never woken (ADR 0018 ST-6a) and the finding appears with
+// its time.
+func (m *StorageManager) ReadHealthNow(ctx context.Context, cid string) ([]brokerclient.StorageHealth, time.Time, brokerclient.Code) {
+	return m.readHealth(ctx, true, cid)
+}
+
 func (m *StorageManager) begin(id string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

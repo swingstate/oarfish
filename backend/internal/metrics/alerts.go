@@ -68,9 +68,17 @@ type AlertContext struct {
 	// SupportTier is the tier from device detection ("generic", "compatible", ...).
 	SupportTier string
 	// Drives are the drives whose last health reading warns, and DrivesAt is
-	// when that was (ADR 0018 ST-6a). Nothing reads the drives by a timer.
+	// when that was (ADR 0018 ST-6a). Nothing reads the drives by a timer
+	// unless the plugin monitor is active (ADR 0031).
 	Drives   []string
 	DrivesAt time.Time
+	// Scheduled are the findings of the scheduled checks of the plugin
+	// monitor (ADR 0031 M4, ORB-MON-007), each with the time of its reading
+	// in the params. A scheduled finding replaces a live alert with the same
+	// id — while the plugin is active its checks are the readings of the rules
+	// they cover — and is added otherwise. While the plugin is off there are
+	// none.
+	Scheduled []Alert
 }
 
 // Evaluate applies all rules to a snapshot. The result is never nil, sorted by
@@ -193,6 +201,24 @@ func Evaluate(s Snapshot, ctx AlertContext) []Alert {
 		add(simple("support_generic", LevelInformational, nil))
 	}
 
+	// 8. The findings of the scheduled checks of the plugin monitor
+	// (ORB-MON-007). A finding replaces the live alert with the same id (the
+	// scheduled reading is the reading of the rule while the plugin is
+	// active); a finding without a live alert is added.
+	for _, f := range ctx.Scheduled {
+		replaced := false
+		for i := range alerts {
+			if alerts[i].ID == f.ID {
+				alerts[i] = f
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			add(f)
+		}
+	}
+
 	sort.SliceStable(alerts, func(i, j int) bool { return levelRank(alerts[i].Level) < levelRank(alerts[j].Level) })
 	return alerts
 }
@@ -250,6 +276,13 @@ func AlertKeys() []string {
 		{"write_load", nil}, {"raid_degraded", nil}, {"raid_failed", nil}, {"drive_health", nil},
 		{"swap_in_use", nil}, {"network_no_link", nil}, {"cpu_load", nil},
 		{"support_generic", nil}, {"undervoltage", nil},
+		// The findings of the plugin monitor (ADR 0031 M4): a newer Oarfish
+		// release, and the quiet hint of a job that failed three times, per job.
+		{"update_available", nil},
+		{"monitor_check_failed.sensors", nil},
+		{"monitor_check_failed.health", nil},
+		{"monitor_check_failed.release", nil},
+		{"monitor_check_failed.applist", nil},
 	} {
 		for _, part := range []string{"cause", "impact", "next"} {
 			if r.levels == nil {

@@ -9,11 +9,16 @@
 
   let { alert }: { alert: Alert } = $props();
 
-  // read_at is a time of the service (drive_health); shown as local date and time.
-  const text = (m: AlertMessage) => {
-    const at = typeof m.params?.read_at === 'string' ? formatDateTime(m.params.read_at) : null;
-    return fmt(m.key, at ? { ...m.params, read_at: at } : m.params);
-  };
+  const text = (m: AlertMessage) => fmt(m.key, m.params);
+  // read_at is the time of the reading of a scheduled check (ADR 0031 M4) or
+  // of a drive health reading; shown as local date and time, so that an old
+  // reading says how old it is (UI.md text rule 8).
+  const measured = $derived.by(() => {
+    const at = alert.cause.params?.read_at ?? alert.impact.params?.read_at ?? alert.next_step.params?.read_at;
+    if (typeof at !== 'string') return null;
+    const formatted = formatDateTime(at);
+    return formatted ? fmt('alertMeasured', { read_at: formatted }) : null;
+  });
   // The id is the rule, with the mount point after a colon for storage rules. A
   // rule without a short title simply has none; the cause then leads.
   // On a phone an alert with a short title is one row; a tap shows cause, impact and next step.
@@ -48,6 +53,11 @@
         <dt>{t.alertNext}</dt>
         <dd>{text(alert.next_step)}</dd>
       </div>
+      {#if measured}
+        <div class="col measured">
+          <dd>{measured}</dd>
+        </div>
+      {/if}
     </dl>
     <PluginObjectActions object="alert" objectRef={alert.id} />
   </div>
@@ -138,6 +148,11 @@
     margin-inline-end: var(--space-1);
     color: var(--color-text-secondary);
     overflow-wrap: anywhere;
+  }
+
+  /* The time of the reading of a scheduled check; it says how old a finding is. */
+  .measured dd {
+    font-size: var(--text-xs);
   }
 
   /* Cause and impact read as sentences; their terms stay for screen readers. */

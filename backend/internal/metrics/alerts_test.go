@@ -225,8 +225,9 @@ func TestAlertKeysAreUniqueAndComplete(t *testing.T) {
 		}
 		seen[k] = true
 	}
-	// 3 leveled rules x 2 levels x 3 parts + 9 simple rules x 3 parts.
-	if want := 3*2*3 + 9*3; len(keys) != want {
+	// 3 leveled rules x 2 levels x 3 parts + 9 simple rules x 3 parts
+	// + the 5 rules of the plugin monitor (ADR 0031 M4) x 3 parts.
+	if want := 3*2*3 + 9*3 + 5*3; len(keys) != want {
 		t.Errorf("%d keys, want %d", len(keys), want)
 	}
 }
