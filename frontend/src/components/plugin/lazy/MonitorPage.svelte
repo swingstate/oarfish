@@ -170,7 +170,11 @@
     const apps = num('apps', 'apps');
     if (id === 'release' && typeof version === 'string') return fmt('monVersionThere', { version });
     if ((id === 'system' || id === 'app_updates' || id === 'own_images') && count !== null) return fmt('monCountWaiting', { count });
-    if (id === 'apps' && apps !== null) return fmt('monAppsCount', { count: apps });
+    if (id === 'apps' && apps !== null) {
+      // The state of the row is about faults, not about the number of apps.
+      const faults = num('apps', 'faults') ?? 0;
+      return faults > 0 ? fmt('monAppsFaults', { count: apps, faults }) : fmt('monAppsCount', { count: apps });
+    }
     if (id === 'auto_update') return t.monAutoWindow;
     return '';
   }
@@ -227,7 +231,7 @@
 
 {#snippet strip(series: string, name: string)}
   {#if history && points(series).length > 0}
-    <span class="strip" role="img" aria-label={fmt('monStripLabel', { name, total: points(series).length, count: bad(series) })}>
+    <span class="strip" role="img" aria-label={fmt('monStripLabel', { name, total: points(series).length, count: bad(series) })} title={t.monStripHelp}>
       {#each points(series).slice(-48) as p (p.at)}
         <i class:bad={p.value > 0}></i>
       {/each}

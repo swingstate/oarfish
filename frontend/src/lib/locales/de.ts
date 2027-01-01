@@ -124,6 +124,8 @@ export const deUi = {
   monVersionThere: 'Version {version} ist da',
   monCountWaiting: 'Warten: {count}',
   monAppsCount: 'Installiert: {count}',
+  monAppsFaults: 'Installiert: {count}, mit Fehler: {faults}',
+  monStripHelp: 'Verlauf der Prüfungen: grün ohne Fehler, rot mit Hinweis',
   monAutoWindow: 'nachts zwischen 3 und 5 Uhr',
   monView: 'Ansehen',
   monViewFor: '{name} ansehen',

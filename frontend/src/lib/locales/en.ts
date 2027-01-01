@@ -112,6 +112,8 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   monVersionThere: 'Version {version} is available',
   monCountWaiting: 'Waiting: {count}',
   monAppsCount: 'Installed: {count}',
+  monAppsFaults: 'Installed: {count}, with a fault: {faults}',
+  monStripHelp: 'History of the checks: green without a fault, red with a finding',
   monAutoWindow: 'at night between 3 and 5',
   monView: 'View',
   monViewFor: 'View {name}',

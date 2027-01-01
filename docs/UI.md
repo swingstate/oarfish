@@ -978,6 +978,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `monVersionThere` | Version {version} ist da | Version {version} is available |
 | `monCountWaiting` | Warten: {count} | Waiting: {count} |
 | `monAppsCount` | Installiert: {count} | Installed: {count} |
+| `monAppsFaults` | Installiert: {count}, mit Fehler: {faults} | Installed: {count}, with a fault: {faults} |
+| `monStripHelp` | Verlauf der Prüfungen: grün ohne Fehler, rot mit Hinweis | History of the checks: green without a fault, red with a finding |
 | `monAutoWindow` | nachts zwischen 3 und 5 Uhr | at night between 3 and 5 |
 | `monView` | Ansehen | View |
 | `monViewFor` | {name} ansehen | View {name} |
