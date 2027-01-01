@@ -98,6 +98,10 @@ var featuresByRequirement = map[string]func(*containerTemplate){
 		t.pids = 1024
 	},
 	applist.FeatureImmich: func(t *containerTemplate) { t.pids = 1024 },
+	applist.FeatureAFFiNE: func(t *containerTemplate) {
+		t.args = []string{"sh", "-c", affineStart}
+		t.pids = 1024
+	},
 	applist.FeaturePihole: func(t *containerTemplate) {
 		// It answers every address that reaches it, as the router's devices do.
 		t.env = append(slices.Clone(t.env), "FTLCONF_dns_listeningMode=all")
@@ -232,6 +236,9 @@ func (c deployChoice) validStick() bool {
 }
 
 func (c deployChoice) validAccount() bool {
+	if c.Template == "affine" {
+		return c.Host == "" && reAppUser.MatchString(c.User) && reAppEmail.MatchString(c.Email) && reAppPassword.MatchString(c.Password) && len(c.Password) <= affinePasswordMax
+	}
 	if c.Template == "librechat" {
 		return c.Host == "" && reAppUser.MatchString(c.User) && reAppEmail.MatchString(c.Email) && reAppPassword.MatchString(c.Password)
 	}
@@ -519,6 +526,11 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 			return h.undoLibreChat(ctx, refusalEngineFailed, c.setupToken)
 		}
 		return refusalEngineFailed
+	}
+	if c.Template == "affine" {
+		if refusal := h.provisionAFFiNE(ctx, c); refusal != refusalNone {
+			return h.undo(ctx, c.Template, refusal)
+		}
 	}
 	if c.Template == "librechat" {
 		// Account creation is last: no later setup step can fail after it.
