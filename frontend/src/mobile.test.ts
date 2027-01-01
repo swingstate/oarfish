@@ -37,6 +37,15 @@ describe('the phone layout (375 to 430 CSS px)', () => {
     expect(block).toMatch(/a\.open-button\s*\{[^}]*min-height:\s*var\(--target-touch\)/);
   });
 
+  it('keeps an app in one line: actions as icons with their words, a long name cut', () => {
+    const apps = read('src/components/plugin/lazy/PluginContainers.svelte');
+    expect(apps).toMatch(/\.name \{[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/);
+    expect(apps).toMatch(/\.act \{[^}]*width: var\(--target-touch\)/);
+    // The word stays for a screen reader: hidden from sight, not removed.
+    expect(apps).toMatch(/\.label \{[^}]*clip-path: inset\(50%\)/);
+    expect(apps).not.toMatch(/\.label \{[^}]*display: none/);
+  });
+
   it('grows the targets of the top bar and keeps clear of the safe areas', () => {
     const block = phoneBlock(shell);
     expect(block).toMatch(/nav a\s*\{[^}]*min-height:\s*var\(--target-touch\)/);
