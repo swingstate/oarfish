@@ -7,6 +7,7 @@ import (
 	"io"
 	"slices"
 
+	"github.com/swingstate/oarfish/backend/internal/appsettings"
 	"github.com/swingstate/oarfish/backend/internal/containerview"
 )
 
@@ -120,6 +121,8 @@ var opKeys = map[string][]string{
 	opContainersSizes:       {"v", "op", "correlation_id", "plugin", "engine"},
 	opContainersOwnCheck:    {"v", "op", "correlation_id", "plugin", "engine"},
 	opContainersImages:      {"v", "op", "correlation_id", "plugin", "engine"},
+	opContainersSettings:    {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersSettingsSet: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container", "settings"},
 	opContainersInspect:     {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	opContainersLogs:        {"v", "op", "correlation_id", "grant", "plugin", "engine", "container", "lines"},
 	opContainersRecover:     {"v", "op", "correlation_id", "plugin", "engine"},
@@ -352,6 +355,8 @@ type request struct {
 	Image string
 	// Deploy: the choice of containers.deploy.
 	Deploy *deployChoice
+	// Settings: containers.settings_set.
+	Settings *appsettings.Settings
 	// Root, Path, After and Hidden: the operations of files.
 	Root   string
 	Path   string
@@ -594,6 +599,13 @@ func decodeRequest(line []byte) (request, error) {
 		}
 		r.Deploy = c
 	}
+	if raw, has := m["settings"]; has {
+		s, ok := decodeSettings(raw)
+		if !ok {
+			return request{}, errMalformed
+		}
+		r.Settings = s
+	}
 	if raw, has := m["operation"]; has {
 		var o *string
 		if json.Unmarshal(raw, &o) != nil || o == nil || !validCorrelationID(*o) {
@@ -770,7 +782,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 			"plugin", "capabilities", "action", "preflight", "plan", "operation",
 			"root", "path", "after", "hidden", "name",
 			"drive", "folder", "names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent", "size", "target", "mode", "recursive", "base_size", "base_mtime",
-			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "image", "deploy",
+			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "image", "deploy", "settings",
 			"kind", "host", "share", "user", "key", "fingerprint", "revision", "minutes", "group",
 			"since", "priority", "before", "lines", "ssh_password", "interface", "servers", "address", "router", "network_state", "wifi_name", "wifi_password", "wifi_id", "auto":
 		default:
@@ -1055,6 +1067,8 @@ type answer struct {
 	// Set by a successful containers.inspect and containers.logs only.
 	Details *containerview.Details `json:"details,omitempty"`
 	Log     *containerview.Log     `json:"log,omitempty"`
+	// Set by a successful containers.settings only.
+	Settings *appsettings.View `json:"settings,omitempty"`
 	// Registries: the sign-ins of containers.registry_list, without a token.
 	Registries *[]registryRow `json:"registries,omitempty"`
 	// Set by a successful network.wifi only.

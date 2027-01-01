@@ -218,6 +218,11 @@ type deployChoice struct {
 	// setupToken is generated inside the worker for one LibreChat setup and
 	// labels only the containers of that attempt. It is never wire data.
 	setupToken string
+	// memory, vars and varFile are the settings of a person (appsettings.go):
+	// how many times the limit, the names of the variables and their file.
+	memory  int
+	vars    []string
+	varFile string
 }
 
 func (c deployChoice) valid() bool {
@@ -263,7 +268,7 @@ func deployArgs(c deployChoice, folder, dnsBind string) []string {
 		"--name", "oarfish-" + c.Template,
 		"--label", templateLabel + "=" + c.Template,
 		"--restart", "always",
-		"--memory", strconv.Itoa(t.memoryMB) + "m",
+		"--memory", strconv.Itoa(t.memoryMB*max(1, c.memory)) + "m",
 		"--pids-limit", strconv.Itoa(max(256, t.pids)),
 		"--log-driver", "k8s-file",
 		"--log-opt", "max-size=" + strconv.Itoa(c.LogMB) + "mb"}
@@ -305,7 +310,14 @@ func deployArgs(c deployChoice, folder, dnsBind string) []string {
 		if t.userEnv != "" && strings.HasPrefix(e, t.userEnv+"=") {
 			continue
 		}
+		// A variable of the person takes the place of the list's own.
+		if name, _, _ := strings.Cut(e, "="); slices.Contains(c.vars, name) {
+			continue
+		}
 		args = append(args, "--env", e)
+	}
+	if c.varFile != "" {
+		args = append(args, "--env-file", c.varFile)
 	}
 	for _, m := range t.folders {
 		args = append(args, "--volume", folder+"/"+m.sub+":"+m.inside)
@@ -519,6 +531,10 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 	}
 	if t.secretAfter != "" {
 		h.keepSecret(ctx, "oarfish-"+c.Template, t.secretAfter, folder, on.uid, on.gid)
+	}
+	// The size of the log is kept for a later change; without parts only.
+	if len(t.parts) == 0 && h.keepSettings(c.Template, keptSettings{Memory: 1, LogMB: c.LogMB}) != nil {
+		return refusalEngineFailed
 	}
 	h.keepStartedApps()
 	if _, code, err := h.run(ctx, systemctl, []string{"--user", "enable", systemctlUserUnit}); err != nil || code != 0 {

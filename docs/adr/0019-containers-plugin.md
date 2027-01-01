@@ -498,3 +498,15 @@ Owner request in chat on 2026-12-29. Every app has the restart policy `always`, 
 - **Memory.** Like Immich, AFFiNE needs more than the Raspberry Pi Zero 2 W has.
 - **Checked** on a Raspberry Pi 5 with Ubuntu and Podman 5.7.0 on 2027-01-01, by hand with the arguments of the worker under a test user: the app answered about 30 s after its start; the account call, with the password over standard input, made the account and did nothing the second time; signing in worked, and an unknown address got no account. In a headless browser over plain HTTP: a new workspace, typed text, an uploaded picture, all still there after a stop and a start (20 s). About 320 MB of memory in use by the three containers. The app's log notes "Blocked CORS request" for its own address; the page works all the same. The test containers, images and folders were removed afterwards.
 - **Not checked:** setting up, updating and removing through Oarfish itself, other browsers, and a start of the hardware. No mark "Verified".
+
+## Amendment A30: settings of an app (D-C205)
+
+- **Owner request** in chat on 2027-01-01: the settings of every app are to be changeable before `v0.1.0`, with environment variables under "Erweitert". This part covers the apps with one container.
+- **Fields.** Port (8080 to 8099), memory limit (1, 2 or 4 times the default of the list), log size (1, 5, 10 or 50 MB) and up to 32 environment variables, together at most 3000 bytes.
+- **Operations.** `containers.settings` reads, `containers.settings_set` changes; both have fixed fields and no command or path from the page. The values live in `apps/settings/<app>.json` under the state folder, readable by root only, and reach Podman through a root-only environment file, not through the argument list.
+- **Locked.** The names of the first account, the client address header and Pi-hole's listening mode are refused. A variable of the owner replaces a variable of the same name from the list.
+- **Secrets.** A name that looks like a secret (password, token, key, address with a login) is returned without its value; the page keeps or replaces it.
+- **Change and way back.** A record in `apps/changes/` is written first. The container is made anew with the same image and folders. When the app does not answer, the old values come back; after a power cut the next start finishes the way back. A stopped app is stopped again after the check.
+- **Gap.** The backup does not carry these values; after a restore the defaults of the list apply. Open for a later change.
+- **Not checked:** nothing was run on a device.
+

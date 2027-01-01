@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/swingstate/oarfish/backend/internal/appsettings"
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 	"github.com/swingstate/oarfish/backend/internal/containerview"
 	"github.com/swingstate/oarfish/backend/internal/host"
@@ -368,6 +369,24 @@ func (s *Source) ContainerRemove(ctx context.Context, id, grant, cid string) bro
 		return brokerclient.CodeUnavailable
 	}
 	code := s.cfg.Containers.ContainerRemove(ctx, id, grant, cid)
+	s.forget()
+	return code
+}
+
+// ContainerSettings asks for the settings of an app; the broker decides.
+func (s *Source) ContainerSettings(ctx context.Context, id, grant, cid string) (*appsettings.View, brokerclient.Code) {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return nil, brokerclient.CodeUnavailable
+	}
+	return s.cfg.Containers.ContainerSettings(ctx, id, grant, cid)
+}
+
+// ContainerSettingsSet changes the settings of an app; the broker decides.
+func (s *Source) ContainerSettingsSet(ctx context.Context, id string, set appsettings.Settings, grant, cid string) brokerclient.Code {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return brokerclient.CodeUnavailable
+	}
+	code := s.cfg.Containers.ContainerSettingsSet(ctx, id, set, grant, cid)
 	s.forget()
 	return code
 }

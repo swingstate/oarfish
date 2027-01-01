@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/swingstate/oarfish/backend/internal/appsettings"
 	"github.com/swingstate/oarfish/backend/internal/audit"
 	"github.com/swingstate/oarfish/backend/internal/auth"
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
@@ -28,6 +29,10 @@ import (
 // The steps details and logs (A21) answer what one container is set up with
 // and the end of what it wrote; both are content and audited.
 //
+// The step settings answers the settings of an app Oarfish set up (A30), a
+// secret without its value; settings_set changes them and is followed like
+// deploy.
+//
 // step is start, stop or restart, or use: the confirmed use of a Docker that
 // was there before Oarfish, or deploy: a new app from a template, answered
 // with the operation GET /api/v1/plugins/operation follows, or remove: an app
@@ -47,6 +52,8 @@ type Containers interface {
 	ContainerUse(ctx context.Context, preflight, grant, cid string) brokerclient.Code
 	ContainerDeploy(ctx context.Context, choice brokerclient.Deploy, grant, cid string) brokerclient.Code
 	ContainerRemove(ctx context.Context, id, grant, cid string) brokerclient.Code
+	ContainerSettings(ctx context.Context, id, grant, cid string) (*appsettings.View, brokerclient.Code)
+	ContainerSettingsSet(ctx context.Context, id string, s appsettings.Settings, grant, cid string) brokerclient.Code
 	ContainerUpdate(ctx context.Context, step, id, grant, cid string) brokerclient.Code
 	ContainerAutoSet(ctx context.Context, id string, on bool, grant, cid string) brokerclient.Code
 	ContainerInspect(ctx context.Context, engine, id, grant, cid string) (*containerview.Details, brokerclient.Code)
@@ -55,7 +62,9 @@ type Containers interface {
 
 // The limits of a new app while there is no setting for them (ADR 0019 A1).
 const (
-	defaultLogMB     = 5
+	defaultLogMB = 5
+	// maxSettingsBody holds the variables of one app.
+	maxSettingsBody  = 6 << 10
 	defaultMinFreeGB = 2
 )
 
@@ -206,6 +215,7 @@ var containerActions = map[string]audit.Action{"start": audit.ContainerStarted, 
 	"use": audit.HostUseConfirmed, "deploy": audit.ContainerDeployed, "remove": audit.ContainerRemoved, "update": audit.ContainerUpdated,
 	"update_back": audit.ContainerUpdateUndone, "update_forget": audit.ContainerPreviousDeleted, "remove_data": audit.ContainerDataRemoved,
 	"auto_on": audit.ContainerAutoOn, "auto_off": audit.ContainerAutoOff,
+	"settings": audit.ContainerSettingsRead, "settings_set": audit.ContainerSettingsChanged,
 	"details": audit.ContainerInspected, "logs": audit.ContainerLogRead,
 	"place": audit.ContainerPlaceSet, "limits": audit.ContainerLimitsSet, "image_remove": audit.ContainerImageRemoved}
 
@@ -227,8 +237,11 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		LogMB     int    `json:"log_mb"`
 		MinFreeGB int    `json:"min_free_gb"`
 		Lines     int    `json:"lines"`
+		// Memory and Env: settings_set only, with port and log_mb.
+		Memory int               `json:"memory"`
+		Env    []appsettings.Var `json:"env"`
 	}
-	if !decodePluginBody(w, r, &body, maxAuthBody) {
+	if !decodePluginBody(w, r, &body, maxSettingsBody) {
 		return
 	}
 	src, granted, ok := a.containerSource(w, r, body.ID)
@@ -248,17 +261,22 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	if deploy && body.Template == "safebucket" {
 		choice.Host = hostName(r.Host)
 	}
+	setting := body.Step == "settings_set"
+	settings := appsettings.Settings{Port: body.Port, Memory: body.Memory, LogMB: body.LogMB, Env: body.Env}
+	if !setting {
+		valid = valid && body.Memory == 0 && body.Env == nil
+	}
 	if !deploy {
-		valid = valid && body.Template == "" && body.Port == 0 && body.Email == "" && body.Password == "" && body.User == "" && body.Stick == ""
+		valid = valid && body.Template == "" && (body.Port == 0 || setting) && body.Email == "" && body.Password == "" && body.User == "" && body.Stick == ""
 	}
 	placing, limiting := body.Step == "place", body.Step == "limits"
 	if !limiting {
-		valid = valid && body.LogMB == 0 && body.MinFreeGB == 0
+		valid = valid && (body.LogMB == 0 || setting) && body.MinFreeGB == 0
 	}
 	if !placing {
 		valid = valid && body.Place == ""
 	}
-	reading := body.Step == "details" || body.Step == "logs"
+	reading := body.Step == "details" || body.Step == "logs" || body.Step == "settings"
 	if body.Step == "logs" {
 		valid = valid && slices.Contains(containerview.LineCounts, body.Lines)
 	} else {
@@ -282,8 +300,8 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		valid = valid && body.Engine == host.RefPodman && body.Container == "" && body.Preflight == "" && a.cfg.appPlace != nil &&
 			validLimits(body.LogMB, body.MinFreeGB)
 	default:
-		valid = valid && body.Preflight == "" && brokerclient.ValidContainerID(body.Container)
-		if body.Step == "remove" || updating || auto {
+		valid = valid && body.Preflight == "" && brokerclient.ValidContainerID(body.Container) && (!setting || settings.Valid())
+		if body.Step == "remove" || updating || auto || setting || body.Step == "settings" {
 			valid = valid && body.Engine == host.RefPodman
 		}
 	}
@@ -313,7 +331,7 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	if reading {
 		needed = "container.read"
 	}
-	if deploy || placing || limiting || imaging || body.Step == "remove" || updating || auto {
+	if body.Step == "settings" || setting || deploy || placing || limiting || imaging || body.Step == "remove" || updating || auto {
 		needed = "container.deploy"
 	}
 	grant, open := a.cfg.admin.Grant(s)
@@ -373,7 +391,10 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	if reading {
 		var details *containerview.Details
 		var log *containerview.Log
-		if body.Step == "details" {
+		var view *appsettings.View
+		if body.Step == "settings" {
+			view, code = src.ContainerSettings(ctx, body.Container, grant, cid)
+		} else if body.Step == "details" {
 			details, code = src.ContainerInspect(ctx, body.Engine, body.Container, grant, cid)
 		} else {
 			log, code = src.ContainerLogs(ctx, body.Engine, body.Container, body.Lines, grant, cid)
@@ -387,7 +408,8 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 			SchemaVersion int                    `json:"schema_version"`
 			Details       *containerview.Details `json:"details,omitempty"`
 			Log           *containerview.Log     `json:"log,omitempty"`
-		}{PluginsSchemaVersion, details, log})
+			Settings      *appsettings.View      `json:"settings,omitempty"`
+		}{PluginsSchemaVersion, details, log, view})
 		return
 	}
 	switch {
@@ -398,6 +420,17 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 			a.works.begin(appWork{Operation: cid, Step: body.Step, App: body.Template}, "", "")
 			// Recorded when it ends.
 			go a.followDeploy(s.Username, body.ID, cid, audit.ContainerDeployed)
+			writeJSON(w, http.StatusOK, packageResponse{SchemaVersion: PluginsSchemaVersion, Code: string(code), Operation: cid})
+			return
+		}
+	case setting:
+		// A port kept for an app that is gone is free for this one.
+		if a.cfg.appFront != nil {
+			a.cfg.appFront.Release(settings.Port)
+		}
+		if code = src.ContainerSettingsSet(ctx, body.Container, settings, grant, cid); code == brokerclient.CodeAccepted {
+			a.works.begin(appWork{Operation: cid, Step: body.Step}, body.Container, "")
+			go a.followDeploy(s.Username, body.ID, cid, action)
 			writeJSON(w, http.StatusOK, packageResponse{SchemaVersion: PluginsSchemaVersion, Code: string(code), Operation: cid})
 			return
 		}
