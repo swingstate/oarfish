@@ -45,7 +45,7 @@
 <div class="pick" data-testid="own-pick">
   <div class="at">
     <span class="path">{drive === '' ? t.ownPickDrive : [driveTitle(drive) ?? drive, ...(path ? path.split('/') : [])].join(' / ')}</span>
-    {#if drive !== ''}<button type="button" onclick={() => void up()} data-testid="own-pick-up">{t.appsBack}</button>{/if}
+    {#if drive !== ''}<button type="button" onclick={() => void up()} data-testid="own-pick-up">{t.ownPickUp}</button>{/if}
   </div>
   {#if names === null}
     <p class="help">{t.ownPickLoading}</p>

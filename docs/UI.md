@@ -3136,7 +3136,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `driveTitle.emmc` | eMMC „{name}“ | eMMC “{name}” |
 | `driveTitle.other` | Laufwerk „{name}“ | Drive “{name}” |
 | `appsPlaceWhere` | Der Speicherort lässt sich in den Einstellungen der Seite Apps ändern. | The place can be changed in the settings of the page Apps. |
-| `ownFolderWhere` | Neue Ordner liegen auf: {place} | New folders are on: {place} |
+| `ownFolderWhere` | Neue Ordner liegen auf {place}, wie in den Einstellungen gewählt. | New folders are on {place}, as chosen in the settings. |
+| `ownFolderShare` | Vorhandenen Ordner freigeben | Share an existing folder |
+| `ownFolderSource` | Ordner auf der Hardware | Folder on the hardware |
+| `ownPickUp` | Eine Ebene höher | One level up |
 | `appsPlaceLook` | Seite Speicher öffnen | Open the page Storage |
 | `appsSignInLook` | Registry-Anmeldungen öffnen | Open registry sign-ins |
 | `appsFailedAdd` | {name} wurde nicht hinzugefügt. | {name} was not added. |

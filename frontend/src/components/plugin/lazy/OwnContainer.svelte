@@ -170,33 +170,35 @@
         </fieldset>
         <fieldset>
           <legend>{t.ownFolders}</legend>
-          <p class="help">{t.ownFoldersHelp}</p>
+          <p class="help">{t.ownFoldersHelp} <span data-testid="own-where">{fmt('ownFolderWhere', { place: placeText(place) })}</span></p>
           {#each spec.folders as f, i (f)}
-            <div class="folder">
+            <div class="folder" role="group" aria-label={f.existing ? t.ownFolderExisting : t.ownFolderNew}>
               <div class="row">
-                <label class="small wide"><span>{t.ownFolderInside}</span><input type="text" bind:value={f.inside} placeholder="/data" autocapitalize="off" spellcheck="false" aria-invalid={f.inside === '' || insideValid(f.inside) ? undefined : 'true'} data-testid="own-folder-inside" /></label>
+                <label class="small wide"><span><strong>{f.existing ? t.ownFolderExisting : t.ownFolderNew}</strong> · {t.ownFolderInside}</span><input type="text" bind:value={f.inside} placeholder="/data" autocapitalize="off" spellcheck="false" aria-invalid={f.inside === '' || insideValid(f.inside) ? undefined : 'true'} data-testid="own-folder-inside" /></label>
                 <button type="button" onclick={() => spec.folders.splice(i, 1)}>{t.appsRemove}</button>
               </div>
               {#if f.existing}
-                <FolderPick
-                  drive={f.drive}
-                  path={f.path}
-                  {errorText}
-                  onpick={(d, p) => {
-                    f.drive = d;
-                    f.path = p;
-                  }}
-                />
+                <div class="small">
+                  <span>{t.ownFolderSource}</span>
+                  <FolderPick
+                    drive={f.drive}
+                    path={f.path}
+                    {errorText}
+                    onpick={(d, p) => {
+                      f.drive = d;
+                      f.path = p;
+                    }}
+                  />
+                </div>
                 <label class="check"><input type="checkbox" bind:checked={f.write} data-testid="own-folder-write" /> {t.ownFolderWrite}</label>
                 {#if f.write}<p class="wrong">{t.ownFolderWriteWarn}</p>{/if}
               {/if}
             </div>
           {/each}
-          {#if spec.folders.some((f) => !f.existing)}<p class="help" data-testid="own-where">{fmt('ownFolderWhere', { place: placeText(place) })}</p>{/if}
           {#if spec.folders.length < maxFolders}
             <div class="row">
               <button type="button" onclick={() => spec.folders.push({ inside: '', existing: false, drive: '', path: '', write: false })} data-testid="own-folder-new">{t.ownFolderNew}</button>
-              <button type="button" onclick={() => spec.folders.push({ inside: '', existing: true, drive: '', path: '', write: false })} data-testid="own-folder-existing">{t.ownFolderExisting}</button>
+              <button type="button" onclick={() => spec.folders.push({ inside: '', existing: true, drive: '', path: '', write: false })} data-testid="own-folder-existing">{t.ownFolderShare}</button>
             </div>
           {/if}
         </fieldset>
@@ -310,6 +312,9 @@
 
   .folder {
     gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
   }
 
   .row {
