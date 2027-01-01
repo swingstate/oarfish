@@ -126,6 +126,7 @@ export const deUi = {
   monAppsCount: 'Installiert: {count}',
   monAutoWindow: 'nachts zwischen 3 und 5 Uhr',
   monView: 'Ansehen',
+  monViewFor: '{name} ansehen',
   monSettings: 'Einstellungen',
   monSettingsTitle: 'Einstellungen des Monitorings',
   monSettingsIntro: 'Wählen Sie je Bereich, ob er regelmäßig prüft und wie oft.',

@@ -4,6 +4,7 @@
   import MonitorStorage from './MonitorStorage.svelte';
   import Dialog from '../../Dialog.svelte';
   import FormMessage from '../../FormMessage.svelte';
+  import Icon from '../../Icon.svelte';
   import { t, fmt, msg } from '../../../lib/i18n';
   import { formatBytes, formatDateTime } from '../../../lib/format';
   import type { PluginEntry } from '../../../lib/plugins.svelte';
@@ -315,7 +316,7 @@
               <span class="detail secondary">
                 {row.detail}
                 {#if row.id === 'apps'}{@render strip('apps', checkName('apps'))}{/if}
-                {#if row.href}<a href={row.href}>{t.monView}</a>{/if}
+                {#if row.href}<a class="view" href={row.href} aria-label={fmt('monViewFor', { name: checkName(row.id) })} title={t.monView}><Icon name="search" /></a>{/if}
               </span>
               {@render dot(stateOf(row.id))}
             </li>
@@ -485,6 +486,22 @@
     align-items: center;
     gap: var(--space-2);
     min-width: 0;
+  }
+  .view {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: 50%;
+    margin-inline-start: auto;
+  }
+  @media (pointer: coarse) {
+    .view {
+      width: var(--target-touch);
+      height: var(--target-touch);
+    }
   }
   .state {
     display: inline-flex;

@@ -114,6 +114,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   monAppsCount: 'Installed: {count}',
   monAutoWindow: 'at night between 3 and 5',
   monView: 'View',
+  monViewFor: 'View {name}',
   monSettings: 'Settings',
   monSettingsTitle: 'Monitoring settings',
   monSettingsIntro: 'Choose for each area whether it checks regularly and how often.',

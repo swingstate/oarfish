@@ -5,6 +5,7 @@
   // drive open in a dialog. It reads the routes of the page Speicher and one
   // metrics snapshot; nothing here changes anything.
   import Dialog from '../../Dialog.svelte';
+  import Icon from '../../Icon.svelte';
   import KeyValueList from '../../KeyValueList.svelte';
   import { arrayName, detailItems, driveLine, fetchHealth, fetchOverview, levelText, kindText, sizeText, type Drive, type DriveArray, type DriveList, type Health } from '../../../lib/drives';
   import { fmt, t } from '../../../lib/i18n';
@@ -113,7 +114,7 @@
           <h3>{g.title}</h3>
           {#if g.drives.length === 1 && g.id === g.drives[0]?.name}
             <span class="secondary">{driveLine(g.drives[0], healthOf(g.id)).split(' · ').slice(2).join(' · ')}</span>
-            <button type="button" class="smart" aria-label={fmt('monSmartFor', { name: g.id })} onclick={() => (open = g.drives[0] ?? null)}>{t.monSmart}</button>
+            <button type="button" class="smart" aria-label={fmt('monSmartFor', { name: g.id })} title={t.monSmart} onclick={() => (open = g.drives[0] ?? null)}><Icon name="search" /></button>
           {/if}
         </div>
       {/if}
@@ -140,7 +141,7 @@
             <li>
               <span>{d.name}</span>
               <span class="secondary">{driveLine(d, healthOf(d.name))}</span>
-              <button type="button" class="smart" aria-label={fmt('monSmartFor', { name: d.name })} onclick={() => (open = d)}>{t.monSmart}</button>
+              <button type="button" class="smart" aria-label={fmt('monSmartFor', { name: d.name })} title={t.monSmart} onclick={() => (open = d)}><Icon name="search" /></button>
             </li>
           {/each}
         </ul>
@@ -185,10 +186,21 @@
     font-weight: var(--weight-semibold);
   }
   .smart {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    min-height: 0;
+    padding: 0;
+    border-radius: 50%;
     margin-inline-start: auto;
-    min-height: 1.6rem;
-    padding-block: 0;
-    font-size: var(--text-sm);
+  }
+  @media (pointer: coarse) {
+    .smart {
+      width: var(--target-touch);
+      height: var(--target-touch);
+    }
   }
   .folders,
   .members {

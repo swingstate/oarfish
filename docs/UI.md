@@ -817,8 +817,8 @@ Every step that changes something needs the administration mode. A refusal shows
 `components/plugin/lazy/MonitorPage.svelte`, the area `#/activity/monitoring` of the page Aktivität, shown while the first-party plugin **Monitoring** is active ([ADR 0031](adr/0031-monitoring-plugin.md), ORB-MON-008, -019). The old address `#/x/monitor/overview` leads there, as does "Öffnen" on the page Erweiterungen. The user menu stays top right in the page header; the controls of the area stand in a row below the tabs: "Hinweise: n", "In Ordnung: n", the range "24 Stunden / 30 Tage" (only while the history is on) and "Einstellungen".
 
 - **Hardware.** Tiles for temperature, fan, power and the memory of the apps, and one large chart of the chosen series with the warning limits of the service.
-- **Speicher.** The states of Speicherplatz, RAID-Zustand and Laufwerksgesundheit, then one group per drive or RAID (`MonitorStorage.svelte`) with its folders and their fill. A group with a fault says so in words and names the affected folders; a full folder says "läuft voll" and, with enough history, in about how many days. "SMART-Werte" per drive opens a dialog with what the drive reports.
-- **Updates und Software.** One row per check with its state and, where there is something to do, "Ansehen".
+- **Speicher.** The states of Speicherplatz, RAID-Zustand and Laufwerksgesundheit, then one group per drive or RAID (`MonitorStorage.svelte`) with its folders and their fill. A group with a fault says so in words and names the affected folders; a full folder says "läuft voll" and, with enough history, in about how many days. A round button with a magnifier per drive (name and tooltip "SMART-Werte") opens a dialog with what the drive reports. Where the same action repeats down a list, it is an icon button, not the same text button over and over.
+- **Updates und Software.** One row per check with its state and, where there is something to do, a round magnifier link ("Ansehen").
 - Each part names its last run and has one "Jetzt prüfen" for its checks, at most once a minute per job. The intervals and the switch "Verlauf aufzeichnen" are in the dialog "Einstellungen"; saving needs the administration mode.
 
 **Status.** Tested in jsdom (`MonitorPage.test.ts`) and viewed as screenshots against the scenario mode at 1440 × 900, 1440 × 800 and phone width. Not checked: a device, a real service, Safari, Firefox, a screen reader, forced colours.
@@ -980,6 +980,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `monAppsCount` | Installiert: {count} | Installed: {count} |
 | `monAutoWindow` | nachts zwischen 3 und 5 Uhr | at night between 3 and 5 |
 | `monView` | Ansehen | View |
+| `monViewFor` | {name} ansehen | View {name} |
 | `monSettings` | Einstellungen | Settings |
 | `monSettingsTitle` | Einstellungen des Monitorings | Monitoring settings |
 | `monSettingsIntro` | Wählen Sie je Bereich, ob er regelmäßig prüft und wie oft. | Choose for each area whether it checks regularly and how often. |
