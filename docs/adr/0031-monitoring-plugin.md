@@ -165,6 +165,40 @@ One branch and one pull request per stage, from the current `origin/main`; small
 3. **The page is a compiled core page listed in contract table C-8**, like `files`, because the state lives in the service and no plugin process is needed for it (M5). The C-8 row is added in the pull request that builds the page (M1), with its machine-readable form and its own decision entry. If the element set can express the page without a new protocol request, that is brought back instead.
 4. **Time window 03:00 to 05:00 local time** for automatic app updates; without a set clock it waits (M7).
 
+## Amendment 2027-01-01: history and page layout (stage M4)
+
+The owner accepted a second page design on 2027-01-01 (D-C198). It replaces the list of M5 and adds a bounded history, which M4 and "Not decided here" excluded. Nothing of this amendment is built. It is stage **M4** of the build plan, after M3, on its own branch and pull request; the release it ships in is not decided.
+
+### M10. A bounded history, off by default
+
+- **One switch, "Verlauf aufzeichnen", off by default**, in the settings dialog of the plugin. While it is off, no history is kept in memory or on the card, and switching it off deletes what was stored. The checks of M2 run as before.
+- **No extra measurement.** The history takes only the readings the scheduled jobs make anyway (M2). Its resolution is the interval of the job.
+- **24 hours in memory only**, bounded to the readings of 24 hours. A restart empties it; the chart shows the gap.
+- **30 days on the card, one value per day and series:** the highest CPU temperature, the mean fan speed, the fill level of each volume, and the worst state of the day for power, RAID, drive health and apps. One file `/var/lib/oarfish/monitor-history.json`, schema-versioned, bounded to 30 days and a fixed number of series, replaced atomically, **written at most once per day** (at the change of the day) and at an orderly stop (ORB-STO-007). A power cut loses the running day. Until the clock is set no day value is formed. An unreadable or unknown file means an empty history.
+- **A gap stays a gap.** No interpolation, and no state from missing data. A source the hardware does not have is "nicht vorhanden".
+- **"Bald voll" only from at least 7 day values** of that volume, from the trend of those values, and only while the level rises. It is an estimate and is worded as one. Without enough data the page says nothing about the future.
+- The thresholds drawn in a chart are the constants of `backend/internal/metrics/alerts.go`, delivered by the service, not repeated in the frontend.
+
+### M11. The page in three areas
+
+- Replaces the "one compact row per check" of M5. Route, place under Erweiterungen and contract table C-8 stay as they are.
+- A head line with the number of hints and of good checks, the range "24 Stunden / 30 Tage" (only while the history is on) and "Einstellungen".
+- Three areas: **Hardware** (temperature, fan, power as tiles, one large chart of the chosen series), **Speicher** (volumes, RAID, drives) and **Updates und Software** (Oarfish, operating system, apps, app updates, app list, next run). Each area names its last run and has one "Jetzt prüfen" that runs the checks of that area, with the rate limits of today. The intervals are set and shown in the settings dialog.
+- On a 1440 × 900 screen all three areas are visible without scrolling. The two lower cards end flush. On a phone the areas are stacked.
+- Charts are inline drawings without a new dependency. No meaning is carried by colour alone (`UI.md`).
+- The history is read through one route with a session; it holds numbers and states, no names from logs, no secrets.
+
+### M12. Memory and processor use per plugin
+
+The owner asked on 2027-01-01 to see what each plugin costs, with its course over time, to decide whether it stays on (D-C199). The measurement exists (the usage of services and containers); nothing new runs with more rights.
+
+- **Containers:** the sum of the app containers, openable per app. **Tailscale:** its service. **files, backup, monitor** run inside the Oarfish service and cannot be measured alone: they are shown as "Teil von Oarfish", without a number.
+- Where the system gives memory only as an estimate, the value says so. A value that cannot be read is "nicht vorhanden", never zero.
+- **Current values** are stage **M3b**, after M3: on the card of the plugin and in Aktivität, optionally on the storage card of the dashboard.
+- **The course over time** comes with stage M4 under the same switch and bounds as M10, as a memory tile in the area Hardware.
+
 ## Kurzfassung (Deutsch)
 
 Das neue First-Party-Plugin „Überwachung" (Kennung `monitor`) prüft künftig nach einem Zeitplan — Oarfish, Betriebssystem, Apps, Laufwerke, Temperatur, Lüfter und Strom —, merkt sich das letzte Ergebnis und zeigt, was Aufmerksamkeit braucht. Es kommt mit `v0.1.0`, ist wie Files standardmäßig ausgeschaltet, und der Core läuft ohne es. Der Core bekommt genau einen Scheduler mit einer festen Job-Liste; Plugins selbst dürfen weiterhin keine Timer mitbringen. Automatische Updates gibt es nur für Apps aus der signierten App-Liste, je App abschaltbar und standardmäßig aus, nachts zwischen 3 und 5 Uhr, mit Rückweg wie heute; eigene Container bekommen nur den Hinweis „neue Version". Installieren bleibt überall ein Klick. Nichts davon ist bisher gebaut oder auf einem Gerät geprüft.
+
+Ergänzung vom 1. Januar 2027 (M10, M11, D-C198): Die Seite bekommt drei Bereiche (Hardware, Speicher, Updates und Software) und einen begrenzten Verlauf, der anfangs ausgeschaltet ist: 24 Stunden nur im Arbeitsspeicher und 30 Tage mit einem Wert je Tag auf der Karte.
