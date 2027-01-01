@@ -13,7 +13,7 @@
 
   // What to back up, where to, and the password twice (ADR 0022). The password
   // is dropped after the request.
-  let chosen = $state<Record<string, boolean>>({ account: true, settings: true, shares: true });
+  let chosen = $state<Record<string, boolean>>({ account: true, settings: true, shares: true, apps: true });
   let password = $state('');
   let again = $state('');
   let busy = $state(false);
@@ -32,7 +32,7 @@
     { id: 'account', icon: 'user', title: t.backupPartAccount, text: t.backupPartAccountText },
     { id: 'settings', icon: 'settings', title: t.restoreSettings, text: t.backupPartSettingsText },
     { id: 'shares', icon: 'network', title: t.restoreShares, text: t.backupPartSharesText },
-    { id: 'apps', icon: 'apps', title: t.backupPartApps, text: t.backupPartAppsText, later: true },
+    { id: 'apps', icon: 'apps', title: t.backupPartApps, text: t.backupPartAppsText },
     { id: 'appdata', icon: 'drive', title: t.backupPartAppData, text: t.backupPartAppDataText, later: true },
   ]);
 

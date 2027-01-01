@@ -29,6 +29,8 @@ const (
 
 // keptSettings are the values of one app that are not in its container alone.
 type keptSettings struct {
+	// Port: kept for the backup only; 0 where it was never written.
+	Port   int               `json:"port,omitempty"`
 	Memory int               `json:"memory"`
 	LogMB  int               `json:"log_mb"`
 	Env    []appsettings.Var `json:"env,omitempty"`
@@ -55,7 +57,7 @@ func settingsName(app string) string { return filepath.Join(appsDir, "settings",
 func changeName(app string) string   { return filepath.Join(appsDir, "changes", app+".json") }
 
 func (s keptSettings) valid() bool {
-	return slices.Contains(appsettings.Memory, s.Memory) && slices.Contains(logSizesMB, s.LogMB) && appsettings.ValidVars(s.Env)
+	return (s.Port == 0 || s.Port >= firstPort && s.Port <= lastPort) && slices.Contains(appsettings.Memory, s.Memory) && slices.Contains(logSizesMB, s.LogMB) && appsettings.ValidVars(s.Env)
 }
 
 // readSettings answers nil for an app without its own values.
@@ -269,9 +271,10 @@ func (h packageHost) currentSettings(ctx context.Context, row containerRow) (kep
 		return keptSettings{}, refusalEngineOutput
 	}
 	if s != nil {
+		s.Port = row.Port
 		return *s, refusalNone
 	}
-	return keptSettings{Memory: 1, LogMB: h.logSizeOf(ctx, row.Template, row.Name)}, refusalNone
+	return keptSettings{Port: row.Port, Memory: 1, LogMB: h.logSizeOf(ctx, row.Template, row.Name)}, refusalNone
 }
 
 // settingsRow finishes what is open and answers an app whose settings can be
@@ -335,7 +338,7 @@ func (h packageHost) setSettings(ctx context.Context, id string, want appsetting
 	if refusal != refusalNone {
 		return refusal
 	}
-	next := keptSettings{Memory: want.Memory, LogMB: want.LogMB}
+	next := keptSettings{Port: want.Port, Memory: want.Memory, LogMB: want.LogMB}
 	locked := lockedEnv(app)
 	for _, e := range want.Env {
 		if slices.Contains(locked, e.Name) {

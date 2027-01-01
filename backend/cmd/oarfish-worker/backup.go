@@ -12,10 +12,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/swingstate/oarfish/backend/internal/backup"
+	"github.com/swingstate/oarfish/backend/internal/owncontainer"
 )
 
 const (
@@ -88,6 +90,68 @@ func readShareSecrets(dir string) ([]backup.Share, error) {
 	return out, nil
 }
 
+// readAppSettings reads what a person set per app from the records of root:
+// the kept values of each app, the consent to automatic updates and the
+// descriptions of the own containers. As with the shares, a record that does
+// not read fails the backup.
+func readAppSettings(dir string) (backup.Apps, error) {
+	out := backup.Apps{Apps: []backup.App{}, Own: []owncontainer.Spec{}}
+	h := packageHost{stateDir: dir}
+	names := func(sub string) ([]string, error) {
+		entries, err := os.ReadDir(filepath.Join(dir, appsDir, sub))
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		var list []string
+		for _, e := range entries {
+			if name, ok := strings.CutSuffix(e.Name(), ".json"); ok {
+				list = append(list, name)
+			}
+		}
+		return list, err
+	}
+	kept, err := names("settings")
+	if err != nil {
+		return out, err
+	}
+	auto, err := names("auto")
+	if err != nil {
+		return out, err
+	}
+	all := append(slices.Clone(kept), auto...)
+	slices.Sort(all)
+	for _, name := range slices.Compact(all) {
+		// A template this release does not have has no app to set.
+		if !settable(name) {
+			continue
+		}
+		a := backup.App{Template: name, Auto: h.autoAllowed(name)}
+		s, err := h.readSettings(name)
+		if err != nil {
+			return out, err
+		}
+		if s != nil {
+			a.Port, a.Memory, a.LogMB, a.Env = s.Port, s.Memory, s.LogMB, s.Env
+		}
+		if s != nil || a.Auto {
+			out.Apps = append(out.Apps, a)
+		}
+	}
+	own, err := names("own")
+	if err != nil {
+		return out, err
+	}
+	slices.Sort(own)
+	for _, name := range own {
+		r, err := h.readOwn(name)
+		if err != nil {
+			return out, err
+		}
+		out.Own = append(out.Own, r.Spec)
+	}
+	return out, nil
+}
+
 // backupCreate reads the input to its end and writes one line with the code
 // and, after success, the file of that size.
 func backupCreate(dir string, stream io.ReadWriter, hardware string, now time.Time, cost backup.Params) {
@@ -115,14 +179,24 @@ func backupCreate(dir string, stream io.ReadWriter, hardware string, now time.Ti
 		chosen = backup.AllSections
 	}
 	sections := map[string]backup.Section{}
-	var sharesData []byte
-	defer func() { clear(sharesData) }()
+	var sharesData, appsData []byte
+	defer func() { clear(sharesData); clear(appsData) }()
 	for _, name := range chosen {
 		switch name {
 		case backup.SectionAccount:
 			sections[name] = backup.Section{Schema: 1, Data: in.Account}
 		case backup.SectionSettings:
 			sections[name] = backup.Section{Schema: 1, Data: in.Settings}
+		case backup.SectionApps:
+			apps, err := readAppSettings(dir)
+			if err == nil {
+				appsData, err = json.Marshal(apps)
+			}
+			if err != nil {
+				answer(backupFailed, nil)
+				return
+			}
+			sections[name] = backup.Section{Schema: 1, Data: appsData}
 		case backup.SectionShares:
 			shares, err := readShareSecrets(dir)
 			if err == nil {

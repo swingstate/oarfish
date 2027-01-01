@@ -43,6 +43,9 @@ type backupNote struct {
 	Off bool `json:"off,omitempty"`
 	// Saved is the fingerprint of each section as it was last saved.
 	Saved map[string]string `json:"saved,omitempty"`
+	// Apps counts the changes of app settings. Their values are not readable
+	// for the service, so a change is counted where it happens.
+	Apps int `json:"apps,omitempty"`
 }
 
 var (
@@ -106,6 +109,16 @@ func (b *Backup) changeNote(change func(*backupNote)) error {
 	return b.keep(backupNoteFile, data)
 }
 
+// AppsChanged records that the settings of an app are not what they were.
+func (b *Backup) AppsChanged() {
+	if b == nil || b.StateDir == "" {
+		return
+	}
+	if err := b.changeNote(func(n *backupNote) { n.Apps++ }); err != nil {
+		b.failed("notice", "not_stored")
+	}
+}
+
 // remember holds the fingerprints of a backup that was made until the page says
 // that it was saved.
 func (b *Backup) remember(marks map[string]string) string {
@@ -167,7 +180,14 @@ func (a *backupAPI) marks(ctx context.Context) map[string]string {
 		if a.cfg.appPlace != nil {
 			logMB, free = a.cfg.appPlace.AppLimits()
 		}
-		out[backup.SectionSettings] = fingerprint([]any{set.LAN, set.Tailnet, set.UpdateNoticeOff, trash, logMB, free})
+		items := []any{set.LAN, set.Tailnet, set.UpdateNoticeOff, trash, logMB, free}
+		if b.Monitor != nil {
+			items = append(items, b.Monitor())
+		}
+		out[backup.SectionSettings] = fingerprint(items)
+	}
+	if n := b.note().Apps; n > 0 {
+		out[backup.SectionApps] = fingerprint(n)
 	}
 	if a.cfg.shares != nil {
 		if list, code := a.cfg.shares.Broker.Shares(ctx, pluginBackup, a.cfg.shares.NewID()); code == brokerclient.CodeSuccess {

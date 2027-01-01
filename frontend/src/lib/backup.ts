@@ -7,7 +7,7 @@ export const MIN_BACKUP_PASSWORD = 12;
 
 export type BackupResult = { ok: true; file: Blob; id: string } | { ok: false; code: string };
 
-async function post(path: string, body: unknown, fetchFn: typeof fetch): Promise<{ ok: true; response: Response } | { ok: false; code: string }> {
+async function post(path: string, body: unknown, fetchFn: typeof fetch, waitMs = 300000): Promise<{ ok: true; response: Response } | { ok: false; code: string }> {
   try {
     const r = await fetchFn(path, {
       method: 'POST',
@@ -15,7 +15,7 @@ async function post(path: string, body: unknown, fetchFn: typeof fetch): Promise
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', ...csrfHeader() },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(300000),
+      signal: AbortSignal.timeout(waitMs),
     });
     if (await handleUnauthorized(r)) return { ok: false, code: 'unauthorized' };
     if (!r.ok) {
@@ -29,7 +29,7 @@ async function post(path: string, body: unknown, fetchFn: typeof fetch): Promise
 }
 
 /** The parts a backup can hold in this release. */
-export const BACKUP_PARTS = ['account', 'settings', 'shares'] as const;
+export const BACKUP_PARTS = ['account', 'settings', 'shares', 'apps'] as const;
 export type BackupPart = (typeof BACKUP_PARTS)[number];
 
 export async function createBackup(password: string, sections: readonly BackupPart[], fetchFn: typeof fetch = fetch): Promise<BackupResult> {
@@ -61,14 +61,17 @@ export interface BackupPreview {
   hardware: string;
   release: string;
   account?: { username: string };
-  settings?: { lan: boolean; tailnet: boolean };
+  settings?: { lan: boolean; tailnet: boolean; monitoring?: boolean };
   shares: { name: string; host: string; share: string; exists: boolean }[];
+  apps?: { name: string; own?: boolean; here: boolean }[];
 }
 
 export interface RestoreReport {
   settings: string;
   account: string;
   shares: { name: string; result: string }[];
+  monitoring?: string;
+  apps?: { name: string; result: string }[];
   sign_in_again: boolean;
 }
 
@@ -78,6 +81,7 @@ export interface RestoreChoice {
   account: boolean;
   settings: boolean;
   shares: boolean;
+  apps: boolean;
   login_password: string;
   current_password: string;
 }
@@ -89,8 +93,8 @@ export async function fileToBase64(file: Blob): Promise<string> {
   return btoa(binary);
 }
 
-async function answer<T>(path: string, body: unknown, fetchFn: typeof fetch): Promise<{ ok: true; value: T } | { ok: false; code: string }> {
-  const r = await post(path, body, fetchFn);
+async function answer<T>(path: string, body: unknown, fetchFn: typeof fetch, waitMs?: number): Promise<{ ok: true; value: T } | { ok: false; code: string }> {
+  const r = await post(path, body, fetchFn, waitMs);
   return r.ok ? { ok: true, value: (await r.response.json()) as T } : r;
 }
 
@@ -98,7 +102,8 @@ export const inspectBackup = (password: string, file: string, fetchFn: typeof fe
   answer<BackupPreview>('/api/v1/backup/inspect', { password, file }, fetchFn);
 
 export const restoreBackup = (choice: RestoreChoice, fetchFn: typeof fetch = fetch) =>
-  answer<RestoreReport>('/api/v1/backup/restore', choice, fetchFn);
+  // Each app is made anew in turn; that can take far longer than the rest.
+  answer<RestoreReport>('/api/v1/backup/restore', choice, fetchFn, choice.apps ? 3600000 : undefined);
 
 export function backupErrorText(code: string): string {
   if (code === 'network') return t.errorNetwork;

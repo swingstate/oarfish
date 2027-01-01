@@ -34,6 +34,8 @@ type Backup struct {
 	// StateDir is the service's state; the folder backup below it holds what
 	// is kept for the notice and the copy before a restore.
 	StateDir string
+	// Monitor answers the settings of the plugin Monitoring for the notice.
+	Monitor func() *backup.Monitor
 	// Log gets the reason of a failure, which the journal shows (Aktivität,
 	// Protokoll). Never a password or a content.
 	Log      *slog.Logger

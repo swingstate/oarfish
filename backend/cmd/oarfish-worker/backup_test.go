@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/swingstate/oarfish/backend/internal/appsettings"
 	"github.com/swingstate/oarfish/backend/internal/backup"
 )
 
@@ -90,9 +91,41 @@ func TestBackupCreate(t *testing.T) {
 	if d, err := backup.Open(file, password); err != nil || len(d.Sections) != 1 || d.Sections[backup.SectionSettings].Schema != 1 {
 		t.Errorf("settings only: %v %v", err, d.Sections)
 	}
-	for _, bad := range []string{`[]`, `["apps"]`, `["account","account"]`} {
+	for _, bad := range []string{`[]`, `["nope"]`, `["account","account"]`} {
 		if code, _ := run(strings.TrimSuffix(input(password), "}") + `,"sections":` + bad + `}`); code != backupBadRequest {
 			t.Errorf("%s: %q", bad, code)
 		}
+	}
+}
+
+// The section apps holds what a person set per app, the consent to automatic
+// updates and the own containers; the values of variables stay in the file.
+func TestBackupReadsAppSettings(t *testing.T) {
+	dir := t.TempDir()
+	h := packageHost{stateDir: dir}
+	if err := h.keepSettings("nextcloud-none", keptSettings{Memory: 1, LogMB: 5}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.keepSettings("vaultwarden", keptSettings{Port: 8090, Memory: 2, LogMB: 10,
+		Env: []appsettings.Var{{Name: "SMTP_PASSWORD", Value: "sentinel-app-secret"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeSynced(h.autoPath("vaultwarden"), []byte(`{"auto":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readAppSettings(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Apps) != 1 || got.Apps[0].Template != "vaultwarden" || got.Apps[0].Port != 8090 || got.Apps[0].Memory != 2 ||
+		!got.Apps[0].Auto || got.Apps[0].Env[0].Value != "sentinel-app-secret" {
+		t.Fatalf("apps: %+v", got.Apps)
+	}
+	// A record that does not read fails the backup.
+	if err := os.WriteFile(filepath.Join(dir, appsDir, "settings", "vaultwarden.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readAppSettings(dir); err == nil {
+		t.Error("a broken record was left out")
 	}
 }
