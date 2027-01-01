@@ -183,6 +183,15 @@ The owner accepted a second page design on 2027-01-01 (D-C198). It replaces the 
 - Charts are inline drawings without a new dependency. No meaning is carried by colour alone (`UI.md`).
 - The history is read through one route with a session; it holds numbers and states, no names from logs, no secrets.
 
+### M12. Memory and processor use per plugin
+
+The owner asked on 2027-01-01 to see what each plugin costs, with its course over time, to decide whether it stays on (D-C199). The measurement exists (the usage of services and containers); nothing new runs with more rights.
+
+- **Containers:** the sum of the app containers, openable per app. **Tailscale:** its service. **files, backup, monitor** run inside the Oarfish service and cannot be measured alone: they are shown as "Teil von Oarfish", without a number.
+- Where the system gives memory only as an estimate, the value says so. A value that cannot be read is "nicht vorhanden", never zero.
+- **Current values** are stage **M3b**, after M3: on the card of the plugin and in Aktivität, optionally on the storage card of the dashboard.
+- **The course over time** comes with stage M4 under the same switch and bounds as M10, as a memory tile in the area Hardware.
+
 ## Kurzfassung (Deutsch)
 
 Das neue First-Party-Plugin „Überwachung" (Kennung `monitor`) prüft künftig nach einem Zeitplan — Oarfish, Betriebssystem, Apps, Laufwerke, Temperatur, Lüfter und Strom —, merkt sich das letzte Ergebnis und zeigt, was Aufmerksamkeit braucht. Es kommt mit `v0.1.0`, ist wie Files standardmäßig ausgeschaltet, und der Core läuft ohne es. Der Core bekommt genau einen Scheduler mit einer festen Job-Liste; Plugins selbst dürfen weiterhin keine Timer mitbringen. Automatische Updates gibt es nur für Apps aus der signierten App-Liste, je App abschaltbar und standardmäßig aus, nachts zwischen 3 und 5 Uhr, mit Rückweg wie heute; eigene Container bekommen nur den Hinweis „neue Version". Installieren bleibt überall ein Klick. Nichts davon ist bisher gebaut oder auf einem Gerät geprüft.
