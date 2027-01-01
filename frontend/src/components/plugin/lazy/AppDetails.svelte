@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { appName, appTemplate, imageSource, knownTemplate } from '../../../lib/appTemplates';
-  import { formatBytes } from '../../../lib/format';
+  import { formatBytes, formatDateTime } from '../../../lib/format';
   import { fmt, t } from '../../../lib/i18n';
   import { testedText } from '../../../lib/appTested';
   import { fetchContainerSizes, type Container, type ContainerSize, type VerifiedApps } from '../../../lib/plugins.svelte';
@@ -24,8 +24,18 @@
     /** Set when the person may go back to the version before the last update. */
     onprevious?: (step: 'update_back' | 'update_forget', size: string | null) => void;
     onclose: () => void;
+    /** When the app list was last checked. */
+    checked?: string;
+    /** The list is being checked; what the last look said. */
+    searching?: boolean;
+    searched?: string | null;
+    onsearch?: () => void;
+    /** Set when the person may update now. */
+    onupdate?: () => void;
+    /** Set when automatic updates can be switched on or off. */
+    onauto?: (on: boolean) => void;
   }
-  let { id, plugin, engine, row, verified, address, onprevious, onclose }: Props = $props();
+  let { id, plugin, engine, row, verified, address, onprevious, onclose, checked, searching = false, searched = null, onsearch, onupdate, onauto }: Props = $props();
 
   // Oarfish measures the containers of Podman only.
   const measured = $derived(engine === 'podman');
@@ -53,6 +63,10 @@
     ...(app ? [{ label: t.appsMemory, value: fmt('appsMemoryMost', { n: app.memoryMiB }) }] : []),
   ]);
   const before = $derived(bytes(size?.previous_kib));
+  // "Current" only from a list that was really checked.
+  const checkedAt = $derived(checked ? formatDateTime(checked) : null);
+  const updateText = $derived(row.update ? t.appsUpdateThere : row.current && checkedAt ? fmt('appsUpdateNone', { time: checkedAt }) : checkedAt ? fmt('appsListChecked', { time: checkedAt }) : t.appsUpdateUnknown);
+  const updates = $derived(measured && !!row.template && !row.own);
   // The mark holds for the listed version only, so an older one is not asked for.
   const listed = $derived(row.current ? row.template : undefined);
   const images = $derived<KeyValueItem[]>(
@@ -76,26 +90,51 @@
   );
 </script>
 
-<Dialog {id} title={appName(row)} {onclose} medium>
+<Dialog {id} title={appName(row)} {onclose} wide>
   {#if verified && row.template}
     <p class="help" data-testid="apps-tested">{#if listed && verified.apps[listed]}<Badge tone="success">{t.appsVerified}</Badge>{/if} {testedText(verified, listed)}</p>
   {/if}
-  {#if about.length > 0}<KeyValueList lined items={about} />{/if}
-  {#if row.template === 'safebucket'}
-    <p class="help" data-testid="apps-safebucket-large">{t.appsSafebucketLarge}</p>
-  {/if}
-  <h3 class="overline">{t.appsImageHeading}</h3>
-  <KeyValueList lined items={[...images, ...facts]} />
-  {#if row.previous}
-    <h3 class="overline">{t.appsPrevious}</h3>
-    <KeyValueList lined items={[{ label: t.appsPreviousSize, value: before && fmt('appsPreviousMost', { size: before }), placeholder: waiting, mono: true }]} />
-    {#if onprevious}
-      <div class="steps">
-        <button type="button" onclick={() => onprevious('update_back', before)} data-testid="apps-back">{t.appsGoBack}</button>
-        <button type="button" onclick={() => onprevious('update_forget', before)} data-testid="apps-forget">{t.appsForget}</button>
-      </div>
-    {/if}
-  {/if}
+  <div class="columns">
+    <div>
+      {#if about.length > 0}<KeyValueList lined items={about} />{/if}
+      {#if row.template === 'safebucket'}
+        <p class="help" data-testid="apps-safebucket-large">{t.appsSafebucketLarge}</p>
+      {/if}
+      {#if updates}
+        <h3 class="overline">{t.appsUpdatesHeading}</h3>
+        <p data-testid="apps-update-state">{updateText}</p>
+        {#if searched}<p class="help" role="status">{searched}</p>{/if}
+        {#if onupdate || onsearch}
+          <div class="steps">
+            {#if row.update && onupdate}<button type="button" class="primary" onclick={onupdate} data-testid="apps-details-update">{t.appsUpdate}</button>{/if}
+            {#if onsearch}<button type="button" disabled={searching} onclick={onsearch} data-testid="apps-details-search">{searching ? t.monRunning : t.monRunNow}</button>{/if}
+          </div>
+        {/if}
+        {#if onauto}
+          <label class="auto">
+            <input type="checkbox" checked={!!row.auto} onclick={(e) => { e.preventDefault(); onauto?.(!row.auto); }} data-testid="apps-auto" />
+            <span>{t.appsAuto}</span>
+          </label>
+          <p class="help">{t.appsAutoText} <a href="#/x/monitor/overview">{t.appsAutoSchedule}</a></p>
+          {#if row.held}<p class="help" data-testid="apps-auto-held">{t.appsAutoHeld}</p>{/if}
+        {/if}
+      {/if}
+    </div>
+    <div>
+      <h3 class="overline">{t.appsImageHeading}</h3>
+      <KeyValueList lined items={[...images, ...facts]} />
+      {#if row.previous}
+        <h3 class="overline">{t.appsPrevious}</h3>
+        <KeyValueList lined items={[{ label: t.appsPreviousSize, value: before && fmt('appsPreviousMost', { size: before }), placeholder: waiting, mono: true }]} />
+        {#if onprevious}
+          <div class="steps">
+            <button type="button" onclick={() => onprevious('update_back', before)} data-testid="apps-back">{t.appsGoBack}</button>
+            <button type="button" onclick={() => onprevious('update_forget', before)} data-testid="apps-forget">{t.appsForget}</button>
+          </div>
+        {/if}
+      {/if}
+    </div>
+  </div>
   <AppContent {plugin} {engine} container={row.id} />
   <div class="buttons">
     {#if row.port && row.state === 'running'}
@@ -112,6 +151,26 @@
   }
 
   .overline {
+    margin-top: var(--space-3);
+  }
+
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0 var(--space-4);
+    align-items: start;
+  }
+
+  @media (min-width: 48rem) {
+    .columns {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+
+  .auto {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     margin-top: var(--space-3);
   }
 

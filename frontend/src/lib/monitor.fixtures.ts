@@ -78,13 +78,17 @@ function apps(state: 'ok' | 'finding' | 'absent' | 'failed' = 'ok'): MonitorJob 
   return job('apps', 5, [5, 15, 60], checks, true, at);
 }
 
+function auto(state: 'ok' | 'finding' | 'absent' | 'failed' = 'ok'): MonitorJob {
+  return job('auto', 15, [15], [{ id: 'auto_update', state, at }], true, at);
+}
+
 /** The page data of a scenario. */
 export function monitorScenario(name: string): MonitorPageData | null {
   const jobs: Record<string, MonitorJob[]> = {
-    'monitor-ok': [sensors(), health(), release(), applist(), os(), apps()],
-    'monitor-finding': [sensors('finding'), health('finding'), release('finding'), applist('finding'), os('finding'), apps('finding')],
-    'monitor-absent': [sensors('absent'), health('absent'), release(), applist('absent'), os('absent'), apps('absent')],
-    'monitor-failed': [sensors('failed'), health(), release('failed'), applist('failed'), os('failed'), apps('failed')],
+    'monitor-ok': [sensors(), health(), release(), applist(), os(), apps(), auto()],
+    'monitor-finding': [sensors('finding'), health('finding'), release('finding'), applist('finding'), os('finding'), apps('finding'), auto('finding')],
+    'monitor-absent': [sensors('absent'), health('absent'), release(), applist('absent'), os('absent'), apps('absent'), auto('absent')],
+    'monitor-failed': [sensors('failed'), health(), release('failed'), applist('failed'), os('failed'), apps('failed'), auto('failed')],
     'monitor-never': [
       job('sensors', 5, [5, 15, 60], ['temperature', 'fan', 'power', 'disk', 'raid'].map((id) => ({ id, state: 'never' }))),
       job('health', 360, [360, 1440], [{ id: 'drive_health', state: 'never' }]),
@@ -92,8 +96,9 @@ export function monitorScenario(name: string): MonitorPageData | null {
       job('applist', 10080, [1440, 4320, 10080, 20160, 43200], [{ id: 'applist', state: 'never' }, { id: 'own_images', state: 'never' }]),
       job('os', 1440, [1440, 10080], [{ id: 'system', state: 'never' }]),
       job('apps', 5, [5, 15, 60], [{ id: 'apps', state: 'never' }, { id: 'app_updates', state: 'never' }]),
+      job('auto', 15, [15], [{ id: 'auto_update', state: 'never' }]),
     ],
-    'monitor-off-job': [sensors(), job('health', 360, [360, 1440], [{ id: 'drive_health', state: 'ok', at }], false, earlier), release(), applist(), os('running'), apps()],
+    'monitor-off-job': [sensors(), job('health', 360, [360, 1440], [{ id: 'drive_health', state: 'ok', at }], false, earlier), release(), applist(), os('running'), apps(), auto()],
   };
   const found = jobs[name];
   return found ? { schema_version: 1, on: true, jobs: found } : null;

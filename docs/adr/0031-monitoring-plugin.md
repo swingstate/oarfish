@@ -87,6 +87,7 @@ The work is planned in four stages, each with its own branch and pull request fr
 - **Skip, with a plain reason on the page:** app stopped by the person, not enough space or memory, LibreChat without account (`account_required`, D-C182), any refusal of the worker.
 - **Audit entry for every automatic run with the actor "scheduler".**
 - The dialog for switching on says: the way back covers the app's settings, not photos, music or other content folders; after the next update the older version is gone (ADR 0023 B).
+- **As built (M3):** the job `auto` looks every 15 minutes and starts an update only between 03:00 and 05:00 with a set clock, each app at most once a night. Consent and the refused version are root files under `apps/auto/` and `apps/refused/`. Switching the consent off works without the plugin `monitor`; switching it on and the update itself need it. The service records each run with the actor `scheduler`. The app dialog shows the update block in a second column. Root catalogue 39.
 
 ### M8. Security constraints
 

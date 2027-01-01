@@ -94,6 +94,8 @@ type containersResponse struct {
 	// CheckDue asks the page to check it now (ADR 0023 A3).
 	ListChecked string `json:"list_checked_at,omitempty"`
 	CheckDue    bool   `json:"list_check_due,omitempty"`
+	// Auto: automatic updates can be switched on (the plugin monitor is on).
+	Auto bool `json:"auto,omitempty"`
 }
 
 type appLimits struct {
@@ -191,6 +193,7 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 		res.Engines = append(res.Engines, e)
 	}
 	res.Work = a.works.current()
+	res.Auto = res.Deploy && a.cfg.monitorActive != nil && a.cfg.monitorActive(ctx)
 	if l := a.cfg.appList; l != nil && res.Deploy {
 		res.ListChecked = l.checked()
 		// Only with the update notice on does Oarfish look by itself.
