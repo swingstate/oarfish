@@ -120,7 +120,7 @@
     <FormMessage tone="critical">{t.monLoadError}</FormMessage>
   {:else if data}
     <div class="toolbar">
-      <button type="button" class="settings" onclick={openSettings}>{t.monSettings}</button>
+      <button type="button" class="settings-button" onclick={openSettings}>{t.monSettings}</button>
     </div>
     {#if runError}<FormMessage tone="critical">{runError}</FormMessage>{/if}
     <ul class="checks">
@@ -149,7 +149,7 @@
 {#if settingsOpen}
   <Dialog id="mon-settings" title={t.monSettingsTitle} busy={saving} onclose={() => (settingsOpen = false)}>
     <p class="secondary">{t.monSettingsIntro}</p>
-    <ul class="settings">
+    <ul class="settings-list">
       {#each data?.jobs ?? [] as job (job.id)}
         <li class="setting">
           <label class="on">
@@ -158,9 +158,9 @@
               checked={draft[job.id]?.on ?? job.on}
               onchange={(e) => (draft[job.id] = { ...draft[job.id], on: e.currentTarget.checked, every_min: draft[job.id]?.every_min ?? job.every_min })}
             />
-            {t.monJobOn} {msg(`monJob.${job.id}`)}
+            {msg(`monJob.${job.id}`)}
           </label>
-          <label class="every">
+          <label class="every-field">
             <span>{t.monEveryLabel}</span>
             <select
               value={draft[job.id]?.every_min ?? job.every_min}
@@ -235,7 +235,7 @@
   .run {
     margin-inline-start: auto;
   }
-  .settings {
+  .settings-list {
     list-style: none;
     margin: 0;
     padding: 0;
@@ -252,7 +252,7 @@
     gap: var(--space-2);
     font-weight: var(--weight-semibold);
   }
-  .every {
+  .every-field {
     display: flex;
     align-items: center;
     gap: var(--space-2);

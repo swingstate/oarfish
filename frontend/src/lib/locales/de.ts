@@ -87,7 +87,6 @@ export const deUi = {
   monSettings: 'Einstellungen',
   monSettingsTitle: 'Einstellungen der Überwachung',
   monSettingsIntro: 'Wählen Sie je Bereich, ob er regelmäßig prüft und wie oft.',
-  monJobOn: 'Regelmäßig prüfen',
   monEveryLabel: 'Intervall',
   monSave: 'Speichern',
   monCancel: 'Abbrechen',

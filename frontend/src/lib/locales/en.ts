@@ -75,7 +75,6 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   monSettings: 'Settings',
   monSettingsTitle: 'Monitoring settings',
   monSettingsIntro: 'Choose for each area whether it checks regularly and how often.',
-  monJobOn: 'Check regularly',
   monEveryLabel: 'Interval',
   monSave: 'Save',
   monCancel: 'Cancel',

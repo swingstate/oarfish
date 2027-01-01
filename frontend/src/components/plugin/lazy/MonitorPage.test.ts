@@ -104,9 +104,12 @@ test('the settings dialog lists the jobs with their intervals', async () => {
   await vi.waitFor(() => expect(screen.getByText('Temperatur')).toBeTruthy());
   (screen.getByText('Einstellungen') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(screen.getByText('Einstellungen der Überwachung')).toBeTruthy());
-  expect(screen.getByText(/Hardware-Werte/)).toBeTruthy();
-  expect(screen.getAllByText(/App-Liste/).length).toBeGreaterThan(0);
-  expect(screen.getAllByText(/Regelmäßig prüfen/).length).toBe(4);
+  // The checkbox labels are the job names only; the intro sentence carries
+  // the meaning (corrected 2027-01-01).
+  for (const name of ['Hardware-Werte', 'Laufwerksgesundheit', 'Oarfish-Version', 'App-Liste']) {
+    expect(screen.getAllByText(name).length).toBeGreaterThan(0);
+  }
+  expect(screen.queryByText(/Regelmäßig prüfen/)).toBeNull();
 });
 
 test('a failed load says so', async () => {
