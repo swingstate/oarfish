@@ -2541,6 +2541,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `auditAction.container_data_removed` | App mit Daten entfernt | App removed with its data |
 | `auditAction.container_place_set` | Speicherort für Apps gewählt | Place for apps chosen |
 | `auditAction.container_limits_set` | Grenzen für Apps geändert | Limits for apps changed |
+| `auditAction.container_auto_on` | Automatische Updates eingeschaltet | Automatic updates switched on |
+| `auditAction.container_auto_off` | Automatische Updates ausgeschaltet | Automatic updates switched off |
 | `auditAction.registry_added` | Registry-Anmeldung gespeichert | Registry sign-in saved |
 | `auditAction.registry_removed` | Registry-Anmeldung entfernt | Registry sign-in removed |
 | `auditAction.container_failed` | Container-Aktion fehlgeschlagen | Container step failed |
@@ -3011,6 +3013,16 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsPhaseDownloading` | Herunterladen … | Downloading … |
 | `appsPhaseStarting` | Starten … | Starting … |
 | `appsUpdate` | Aktualisieren | Update |
+| `appsUpdatesHeading` | Updates | Updates |
+| `appsUpdateThere` | Eine neue Version steht bereit. | A new version is available. |
+| `appsUpdateNone` | Aktuell (geprüft am {time}). | Up to date (checked {time}). |
+| `appsUpdateUnknown` | Noch nicht geprüft. | Not checked yet. |
+| `appsAuto` | Automatisch aktualisieren | Update automatically |
+| `appsAutoText` | Nachts zwischen 3 und 5 Uhr, nur aus der App-Liste. | At night between 3 and 5, from the app list only. |
+| `appsAutoSchedule` | Zeitplan | Schedule |
+| `appsAutoHeld` | Diese Version wird nicht von selbst installiert. Sie wurde zurückgenommen oder hat nicht funktioniert. | This version is not installed by itself. It was taken back or did not work. |
+| `appsAutoConfirm` | {name} wird künftig nachts von selbst aktualisiert. Der Weg zurück deckt die Einstellungen der App, nicht Fotos, Musik oder andere Inhaltsordner. Nach dem nächsten Update ist die ältere Version weg. | {name} is updated by itself at night from now on. The way back covers the settings of the app, not photos, music or other content folders. After the next update the older version is gone. |
+| `appsAutoOn` | Einschalten | Switch on |
 | `appsUpdateText` | {name} wird kurz angehalten. Einstellungen werden vorher kopiert, Ihre Dateien nicht. Startet die neue Version nicht, läuft wieder die alte. | {name} stops for a short time. Its settings are copied first, your files are not. If the new version does not start, the old one runs again. |
 | `appsPhaseCopying` | Einstellungen kopieren … | Copying settings … |
 | `appsPhaseRemoving` | Löschen … | Deleting … |

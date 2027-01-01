@@ -126,6 +126,8 @@ var opKeys = map[string][]string{
 	opContainersDeploy:       {"v", "op", "correlation_id", "grant", "plugin", "engine", "deploy"},
 	opContainersRemove:       {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	opContainersUpdate:       {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
+	opContainersAutoSet:      {"v", "op", "correlation_id", "grant", "plugin", "engine", "container", "auto"},
+	opContainersAutoUpdate:   {"v", "op", "correlation_id", "plugin", "engine", "container"},
 	opContainersUpdateBack:   {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	opContainersUpdateForget: {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	opContainersRemoveData:   {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
@@ -337,6 +339,8 @@ type request struct {
 	Engine string
 	// Lines: containers.logs.
 	Lines int
+	// Auto: containers.auto_set.
+	Auto bool
 	// Container: the id of a step on a container.
 	Container string
 	// Image: the id of an image to remove.
@@ -547,6 +551,13 @@ func decodeRequest(line []byte) (request, error) {
 		}
 		r.Engine = *e
 	}
+	if raw, has := m["auto"]; has {
+		var on *bool
+		if json.Unmarshal(raw, &on) != nil || on == nil {
+			return request{}, errMalformed
+		}
+		r.Auto = *on
+	}
 	if raw, has := m["lines"]; has {
 		var n *int
 		if json.Unmarshal(raw, &n) != nil || n == nil || !slices.Contains(containerview.LineCounts, *n) {
@@ -753,7 +764,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 			"names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent", "size", "target", "mode", "recursive", "base_size", "base_mtime",
 			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "image", "deploy",
 			"kind", "host", "share", "user", "key", "fingerprint", "revision", "minutes", "group",
-			"since", "priority", "before", "lines", "ssh_password", "interface", "servers", "address", "router", "network_state", "wifi_name", "wifi_password", "wifi_id":
+			"since", "priority", "before", "lines", "ssh_password", "interface", "servers", "address", "router", "network_state", "wifi_name", "wifi_password", "wifi_id", "auto":
 		default:
 			return nil, errMalformed
 		}

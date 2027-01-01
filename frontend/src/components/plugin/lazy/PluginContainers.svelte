@@ -37,7 +37,7 @@
     pluginErrorKey,
     sendContainerStep,
     setAppLimits,
-    updateApp,
+    updateApp, setAutoUpdate,
     useDocker,
     type AppLimits as Limits,
     type AppWork,
@@ -339,6 +339,22 @@
       return;
     }
     follow(r.value);
+  }
+
+  // The consent to automatic updates of one app.
+  let allowing = $state<Container | null>(null);
+  async function allow(row: Container, on: boolean): Promise<void> {
+    busy = true;
+    error = null;
+    const r = await change(
+      () => setAutoUpdate(plugin.id, row.id, on),
+      (x) => !x.ok && x.code === 'admin_required',
+    );
+    busy = false;
+    allowing = null;
+    if (r === null || !alive) return;
+    if (!r.ok) error = deployError(r.code);
+    await load();
   }
 
   async function create(plan: OwnPlan, name: string): Promise<void> {
@@ -705,8 +721,37 @@
           detailed = null;
         }
       : undefined}
+    checked={list?.list_checked_at}
+    {searching}
+    searched={searched ? t[searchedKeys[searched]] : null}
+    onsearch={list?.deploy ? () => void search() : undefined}
+    onupdate={phase === null && !busy && list?.deploy && list?.control
+      ? () => {
+          updating = row;
+          detailed = null;
+        }
+      : undefined}
+    onauto={list?.auto && !busy
+      ? (on) => {
+          if (on) {
+            allowing = row;
+            detailed = null;
+          } else void allow(row, false);
+        }
+      : undefined}
     onclose={() => (detailed = null)}
   />
+{/if}
+
+{#if allowing}
+  <Dialog id="apps-auto-{plugin.id}" title={t.appsAuto} {busy} onclose={() => (allowing = null)}>
+    <p>{fmt('appsAutoConfirm', { name: called(allowing) })}</p>
+    <AdminField bind:this={auth} />
+    <div class="buttons">
+      <button type="button" class="primary" disabled={busy} onclick={async () => (await auth?.confirm()) !== false && allowing && void allow(allowing, true)} data-testid="apps-auto-confirm">{t.appsAutoOn}</button>
+      <button type="button" disabled={busy} onclick={() => (allowing = null)}>{t.plgCancel}</button>
+    </div>
+  </Dialog>
 {/if}
 
 {#if removing}

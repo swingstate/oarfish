@@ -22,7 +22,7 @@ const (
 // isUpdateOp: the steps on an app that run like an update: an update, the two
 // steps on the version before it, and removing the app with its data.
 func isUpdateOp(op string) bool {
-	return op == opContainersUpdate || op == opContainersUpdateBack || op == opContainersUpdateForget || op == opContainersRemoveData
+	return op == opContainersUpdate || op == opContainersAutoUpdate || op == opContainersUpdateBack || op == opContainersUpdateForget || op == opContainersRemoveData
 }
 
 // ownBefore is the version of an own container before its last update.
@@ -175,7 +175,9 @@ func (h packageHost) previousStep(ctx context.Context, op, id string, on deployH
 // cut ends in that version too: recoverUpdates finishes it.
 func (h packageHost) appBack(ctx context.Context, app string, p *previous) string {
 	r := *p.app
-	r.Step = stepRunning
+	// Gone back on purpose: the version left is not installed by itself again.
+	h.refuseVersion(app, r.New)
+	r.Step, r.Auto = stepRunning, false
 	if h.writeRecord(app, r) != nil {
 		return refusalEngineFailed
 	}
@@ -221,6 +223,8 @@ func (h packageHost) dropRecord(ctx context.Context, row containerRow) {
 		_ = os.Remove(filepath.Join(h.stateDir, ownRecordName(row.Own)))
 	} else {
 		_ = os.Remove(h.recordPath(row.Template))
+		_ = os.Remove(h.autoPath(row.Template))
+		_ = os.Remove(h.refusedPath(row.Template))
 	}
 	if p != nil {
 		h.dropImage(ctx, p.image)

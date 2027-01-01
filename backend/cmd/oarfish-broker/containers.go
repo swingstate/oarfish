@@ -40,6 +40,10 @@ const (
 	opContainersDeploy = "containers.deploy"
 	opContainersRemove = "containers.remove"
 	opContainersUpdate = "containers.update"
+	// Automatic updates (ADR 0031 M7): a person's consent for one app, and
+	// the update the scheduler asks for. Both need the plugin monitor.
+	opContainersAutoSet    = "containers.auto_set"
+	opContainersAutoUpdate = "containers.auto_update"
 	// Back to the version before the last update, and deleting that version
 	// (ADR 0023 B2).
 	opContainersUpdateBack   = "containers.update_back"
@@ -107,13 +111,17 @@ const (
 	codeAccountRequired  code = "account_required"
 	codeDNSExists        code = "dns_app_exists"
 	codeStickMissing     code = "stick_missing"
+	// An automatic update (ADR 0031 M7).
+	codeAutoNotAllowed code = "auto_not_allowed"
+	codeVersionRefused code = "version_refused"
+	codeAppStopped     code = "app_stopped"
 )
 
 // containersRefusals are the refusals a worker may give for these operations.
 var containersRefusals = []code{codeEngineMissing, codeEngineOutput, codeEngineFailed, codeContainerGone, codeHostChanged}
 
 // deployRefusals are the further refusals of a deploy.
-var deployRefusals = append(slices.Clone(ownRefusals), codeUpdateRolledBack, codeUpdateFailed, codeAccountRequired, codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeHardwareSmall, codeAppSetup, codeDNSExists, codeStickMissing)
+var deployRefusals = append(slices.Clone(ownRefusals), codeUpdateRolledBack, codeUpdateFailed, codeAccountRequired, codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeHardwareSmall, codeAppSetup, codeDNSExists, codeStickMissing, codeAutoNotAllowed, codeVersionRefused, codeAppStopped)
 
 // The closed lists of a choice; the worker holds the same ones and the
 // templates themselves. The apps are those of the app list (ADR 0023).
@@ -212,11 +220,11 @@ var reContainerID = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // isUpdateOp: an update, the two steps on the version before it, and removing
 // an app with its data: they run beside the request.
 func isUpdateOp(op string) bool {
-	return op == opContainersUpdate || op == opContainersUpdateBack || op == opContainersUpdateForget || op == opContainersRemoveData
+	return op == opContainersUpdate || op == opContainersAutoUpdate || op == opContainersUpdateBack || op == opContainersUpdateForget || op == opContainersRemoveData
 }
 
 func isContainersOp(op string) bool {
-	return isOwnOp(op) || isReadOp(op) || op == opContainersRecover || op == opContainersList || op == opContainersSizes || op == opContainersOwnCheck || op == opContainersImages || op == opContainersImageRemove || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isUpdateOp(op) || isLifecycleOp(op)
+	return isOwnOp(op) || isReadOp(op) || op == opContainersRecover || op == opContainersList || op == opContainersSizes || op == opContainersOwnCheck || op == opContainersImages || op == opContainersImageRemove || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || op == opContainersAutoSet || isUpdateOp(op) || isLifecycleOp(op)
 }
 
 // containerEngines is the closed list of engines of the containers operations.
@@ -277,6 +285,10 @@ type containerRow struct {
 	Restarts int    `json:"restarts,omitempty"`
 	Expected bool   `json:"expected,omitempty"`
 	PartDown bool   `json:"part_down,omitempty"`
+	// Auto: a person allowed automatic updates; Held: the version of the
+	// list is not installed by itself (ADR 0031 M7).
+	Auto bool `json:"auto,omitempty"`
+	Held bool `json:"held,omitempty"`
 }
 
 // containerImage is one image Podman keeps (ADR 0019 A18).
@@ -374,7 +386,7 @@ func (l *containerList) valid() bool {
 		if !reContainerID.MatchString(r.ID) || !slices.Contains(containerStates, r.State) || len(r.Name) > 4*64 || len(r.Image) > 4*200 ||
 			r.Template != "" && !slices.Contains(deployTemplates, r.Template) || !r.validPort() || r.HTTPS && (r.Template == "" || r.Port == 0) || r.Own != "" && (r.Template != "" || !reOwnName.MatchString(r.Own)) ||
 			r.MemoryKiB < 0 || r.MemoryKiB > 1<<40 || r.CPUPercent < 0 || r.CPUPercent > 100*1024 ||
-			r.Update && r.Template == "" || r.Current && (r.Template == "" || r.Update) || r.Health != "" && !slices.Contains(containerview.HealthWords, r.Health) || r.Restarts < 0 || r.Restarts > maxRestarts || r.Expected && r.Template == "" && r.Own == "" || r.PartDown && !r.Expected ||
+			r.Update && r.Template == "" || r.Current && (r.Template == "" || r.Update) || r.Health != "" && !slices.Contains(containerview.HealthWords, r.Health) || r.Restarts < 0 || r.Restarts > maxRestarts || r.Expected && r.Template == "" && r.Own == "" || r.PartDown && !r.Expected || (r.Auto || r.Held) && r.Template == "" ||
 			r.Previous && r.Template == "" && r.Own == "" || r.PartID != "" && !reContainerID.MatchString(r.PartID) ||
 			len(r.PartIDs) > 3 || slices.ContainsFunc(r.PartIDs, func(id string) bool { return !reContainerID.MatchString(id) }) {
 			return false
@@ -406,11 +418,11 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	}
 	// A template goes into Podman only, and only from there is one removed;
 	// sizes are read of Podman only.
-	if (req.Op == opContainersDeploy || req.Op == opContainersRemove || isUpdateOp(req.Op) || req.Op == opContainersRecover || req.Op == opContainersSizes || req.Op == opContainersOwnCheck || req.Op == opContainersImages || req.Op == opContainersImageRemove || isOwnOp(req.Op)) && req.Engine != podmanRef {
+	if (req.Op == opContainersDeploy || req.Op == opContainersRemove || req.Op == opContainersAutoSet || isUpdateOp(req.Op) || req.Op == opContainersRecover || req.Op == opContainersSizes || req.Op == opContainersOwnCheck || req.Op == opContainersImages || req.Op == opContainersImageRemove || isOwnOp(req.Op)) && req.Engine != podmanRef {
 		return answer{Code: codeBadRequest}
 	}
 	// changes: the operations that write the record and need a grant.
-	changes := isReadOp(req.Op) || req.Op == opContainersRecover || isLifecycleOp(req.Op) || req.Op == opContainersImageRemove || req.Op == opContainersUse || req.Op == opContainersDeploy || req.Op == opContainersRemove || isUpdateOp(req.Op) || isOwnOp(req.Op) && req.Op != opRegistryList
+	changes := isReadOp(req.Op) || req.Op == opContainersRecover || isLifecycleOp(req.Op) || req.Op == opContainersImageRemove || req.Op == opContainersUse || req.Op == opContainersDeploy || req.Op == opContainersRemove || req.Op == opContainersAutoSet || isUpdateOp(req.Op) || isOwnOp(req.Op) && req.Op != opRegistryList
 	done := func(a answer) answer {
 		if changes {
 			b.recordWorker(req, target, a.Code)
@@ -423,7 +435,7 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	var proof func() code
 	if changes {
 		capability = capContainerControl
-		if req.Op == opContainersDeploy || req.Op == opContainersRemove || req.Op == opContainersImageRemove || isUpdateOp(req.Op) {
+		if req.Op == opContainersDeploy || req.Op == opContainersRemove || req.Op == opContainersImageRemove || req.Op == opContainersAutoSet || isUpdateOp(req.Op) {
 			capability = capContainerDeploy
 		}
 		if isReadOp(req.Op) {
@@ -435,7 +447,9 @@ func (b *broker) containersOp(c Caller, req request) answer {
 		if own, ok := ownCapability[req.Op]; ok {
 			capability = own
 		}
-		if req.Op != opContainersRecover {
+		// The update nobody clicks has no grant: the consent stored by root
+		// stands for it, and the worker looks at it.
+		if req.Op != opContainersRecover && req.Op != opContainersAutoUpdate {
 			proof = func() code { return b.requireGrant(req) }
 		}
 	}
@@ -469,11 +483,21 @@ func (b *broker) containersOp(c Caller, req request) answer {
 			return done(answer{Code: code})
 		}
 	}
+	// Plugin off means off here too, looked at before anything starts. A
+	// consent can be taken back without it.
+	if req.Op == opContainersAutoUpdate || req.Op == opContainersAutoSet && req.Auto {
+		if req.Plugin != "containers" {
+			return done(answer{Code: codeCapabilityNotGranted})
+		}
+		if code := b.checkMonitor(req); code != "" {
+			return done(answer{Code: code})
+		}
+	}
 	if code := b.checkForPlugin(req, capability, held, proof); code != "" {
 		return done(answer{Code: code})
 	}
 	slot, most := req.Op+":"+req.Engine, containersPerMinute
-	if isLifecycleOp(req.Op) || req.Op == opContainersRemove || isUpdateOp(req.Op) {
+	if isLifecycleOp(req.Op) || req.Op == opContainersRemove || req.Op == opContainersAutoSet || isUpdateOp(req.Op) {
 		slot, most = req.Op+":"+req.Container, stepsPerContainer
 	}
 	if req.Op == opContainersOwnCheck {
@@ -557,7 +581,7 @@ func (b *broker) runContainers(req request) (workerResult, code) {
 	} else if running {
 		return workerResult{}, codeBusy
 	}
-	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Engine: req.Engine, Container: req.Container, Image: req.Image, Preflight: req.Preflight, Lines: req.Lines}
+	wr := workerRequest{Op: req.Op, Class: class.name, CorrelationID: req.CorrelationID, Engine: req.Engine, Container: req.Container, Image: req.Image, Preflight: req.Preflight, Lines: req.Lines, Auto: req.Auto}
 	switch err := b.writeRequest(wr); {
 	case errors.Is(err, errExists):
 		return workerResult{}, codeBadRequest

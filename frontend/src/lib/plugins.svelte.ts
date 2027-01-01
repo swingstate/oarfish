@@ -451,6 +451,9 @@ export interface Container {
   current?: boolean;
   /** The version before the last update is kept. */
   previous?: boolean;
+  /** A person allowed automatic updates; held: the listed version is not installed by itself. */
+  auto?: boolean;
+  held?: boolean;
   /** The second container of an app; its use counts to the app. */
   part_id?: string;
   part_ids?: string[];
@@ -522,6 +525,8 @@ export interface ContainerList {
   /** When the app list was last checked, and whether to check now (ADR 0023 A3). */
   list_checked_at?: string;
   list_check_due?: boolean;
+  /** Automatic updates can be switched on. */
+  auto?: boolean;
 }
 
 // The lists as last read, so that the page Apps shows its cards at once while it
@@ -673,6 +678,11 @@ export async function updateApp(id: string, container: string, step: UpdateStep 
   const r = await postJSON('/api/v1/plugins/containers', { id, engine: 'podman', step, container }, fetchFn, 60000);
   if (!r.ok) return r;
   return isObj(r.body) && typeof r.body.operation === 'string' ? { ok: true, value: r.body.operation } : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** Allows or stops automatic updates of one app. */
+export function setAutoUpdate(id: string, container: string, on: boolean, fetchFn: typeof fetch = fetch): Promise<Fetched<true>> {
+  return postContainers({ id, engine: 'podman', step: on ? 'auto_on' : 'auto_off', container }, fetchFn);
 }
 
 /** What one container is set up with (ADR 0019 A21). Texts are the engine's. */

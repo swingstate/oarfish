@@ -383,6 +383,17 @@ func (s *Source) ContainerUpdate(ctx context.Context, step, id, grant, cid strin
 	return code
 }
 
+// ContainerAutoSet stores or takes back the consent to automatic updates of an
+// app; the broker decides.
+func (s *Source) ContainerAutoSet(ctx context.Context, id string, on bool, grant, cid string) brokerclient.Code {
+	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {
+		return brokerclient.CodeUnavailable
+	}
+	code := s.cfg.Containers.ContainerAutoSet(ctx, id, on, grant, cid)
+	s.forget()
+	return code
+}
+
 // ContainerUse records the confirmed use of a Docker that was there before.
 func (s *Source) ContainerUse(ctx context.Context, preflight, grant, cid string) brokerclient.Code {
 	if s.cfg.Containers == nil || !s.cfg.Containers.Available() {

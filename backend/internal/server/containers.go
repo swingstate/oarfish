@@ -48,6 +48,7 @@ type Containers interface {
 	ContainerDeploy(ctx context.Context, choice brokerclient.Deploy, grant, cid string) brokerclient.Code
 	ContainerRemove(ctx context.Context, id, grant, cid string) brokerclient.Code
 	ContainerUpdate(ctx context.Context, step, id, grant, cid string) brokerclient.Code
+	ContainerAutoSet(ctx context.Context, id string, on bool, grant, cid string) brokerclient.Code
 	ContainerInspect(ctx context.Context, engine, id, grant, cid string) (*containerview.Details, brokerclient.Code)
 	ContainerLogs(ctx context.Context, engine, id string, lines int, grant, cid string) (*containerview.Log, brokerclient.Code)
 }
@@ -93,6 +94,8 @@ type containersResponse struct {
 	// CheckDue asks the page to check it now (ADR 0023 A3).
 	ListChecked string `json:"list_checked_at,omitempty"`
 	CheckDue    bool   `json:"list_check_due,omitempty"`
+	// Auto: automatic updates can be switched on (the plugin monitor is on).
+	Auto bool `json:"auto,omitempty"`
 }
 
 type appLimits struct {
@@ -190,6 +193,7 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 		res.Engines = append(res.Engines, e)
 	}
 	res.Work = a.works.current()
+	res.Auto = res.Deploy && a.cfg.monitorActive != nil && a.cfg.monitorActive(ctx)
 	if l := a.cfg.appList; l != nil && res.Deploy {
 		res.ListChecked = l.checked()
 		// Only with the update notice on does Oarfish look by itself.
@@ -201,6 +205,7 @@ func (a *pluginsAPI) containers(w http.ResponseWriter, r *http.Request, _ *auth.
 var containerActions = map[string]audit.Action{"start": audit.ContainerStarted, "stop": audit.ContainerStopped, "restart": audit.ContainerRestarted,
 	"use": audit.HostUseConfirmed, "deploy": audit.ContainerDeployed, "remove": audit.ContainerRemoved, "update": audit.ContainerUpdated,
 	"update_back": audit.ContainerUpdateUndone, "update_forget": audit.ContainerPreviousDeleted, "remove_data": audit.ContainerDataRemoved,
+	"auto_on": audit.ContainerAutoOn, "auto_off": audit.ContainerAutoOff,
 	"details": audit.ContainerInspected, "logs": audit.ContainerLogRead,
 	"place": audit.ContainerPlaceSet, "limits": audit.ContainerLimitsSet, "image_remove": audit.ContainerImageRemoved}
 
@@ -235,6 +240,7 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	valid := known && slices.Contains(brokerclient.ContainerEngines, body.Engine)
 	deploy := body.Step == "deploy"
 	updating := body.Step == "update" || body.Step == "update_back" || body.Step == "update_forget" || body.Step == "remove_data"
+	auto := body.Step == "auto_on" || body.Step == "auto_off"
 	choice := brokerclient.Deploy{Template: body.Template, Port: body.Port, LogMB: defaultLogMB, MinFreeGB: defaultMinFreeGB,
 		Email: body.Email, Password: body.Password, User: body.User, Stick: body.Stick}
 	// Safebucket's page talks to its store directly: both are set up for the
@@ -277,7 +283,7 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 			validLimits(body.LogMB, body.MinFreeGB)
 	default:
 		valid = valid && body.Preflight == "" && brokerclient.ValidContainerID(body.Container)
-		if body.Step == "remove" || updating {
+		if body.Step == "remove" || updating || auto {
 			valid = valid && body.Engine == host.RefPodman
 		}
 	}
@@ -307,7 +313,7 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	if reading {
 		needed = "container.read"
 	}
-	if deploy || placing || limiting || imaging || body.Step == "remove" || updating {
+	if deploy || placing || limiting || imaging || body.Step == "remove" || updating || auto {
 		needed = "container.deploy"
 	}
 	grant, open := a.cfg.admin.Grant(s)
@@ -404,6 +410,8 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		}
 	case imaging:
 		code = src.ContainerImageRemove(ctx, body.Image, grant, cid)
+	case auto:
+		code = src.ContainerAutoSet(ctx, body.Container, body.Step == "auto_on", grant, cid)
 	case body.Step == "remove":
 		code = src.ContainerRemove(ctx, body.Container, grant, cid)
 	default:

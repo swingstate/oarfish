@@ -496,3 +496,36 @@ test('Home Assistant takes a radio stick only when one is picked', async () => {
   await fireEvent.click(screen.getByTestId('apps-add-confirm'));
   await vi.waitFor(() => expect(onadd).toHaveBeenCalledWith('home-assistant', 8090, { stick: '10c4:ea60:ab12:00' }));
 });
+
+test('the details allow automatic updates after a confirmation that says what the way back covers', async () => {
+  const row = { id, name: 'oarfish-uptime-kuma', image: 'img', state: 'running', template: 'uptime-kuma', port: 8081, update: true };
+  const sent: unknown[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        sent.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ schema_version: 1 }));
+      }
+      return new Response(JSON.stringify({ schema_version: 1, control: true, deploy: true, auto: true, place: '', engines: [{ engine: 'podman', usable: true, rows: [row], more: false }] }));
+    }),
+  );
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  await fireEvent.click(await screen.findByTestId('apps-details'));
+  expect(screen.getByTestId('apps-update-state').textContent).toContain('Eine neue Version');
+  expect(screen.getByTestId('apps-details-update')).toBeTruthy();
+  await fireEvent.click(screen.getByTestId('apps-auto'));
+  expect(sent).toEqual([]);
+  expect(screen.getByTestId('apps-auto-containers-dialog').textContent).toContain('nicht Fotos, Musik');
+  await fireEvent.click(screen.getByTestId('apps-auto-confirm'));
+  await vi.waitFor(() => expect(sent).toEqual([{ id: 'containers', engine: 'podman', step: 'auto_on', container: id }]));
+});
+
+test('the details never say current without a check of the list', async () => {
+  answer({ schema_version: 1, control: true, deploy: true, place: '', engines: [{ engine: 'podman', usable: true, rows: [{ id, name: 'oarfish-uptime-kuma', image: 'img', state: 'running', template: 'uptime-kuma', current: true }], more: false }] });
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  await fireEvent.click(await screen.findByTestId('apps-details'));
+  expect(screen.getByTestId('apps-update-state').textContent).toBe('Noch nicht geprüft.');
+  // Without the plugin Überwachung there is no switch.
+  expect(screen.queryByTestId('apps-auto')).toBeNull();
+});

@@ -62,6 +62,8 @@ type updateRecord struct {
 	// Old is empty in a record that is done and has no version to go back to.
 	Old string `json:"old_image"`
 	New string `json:"new_image"`
+	// Auto: nobody clicked; a power cut then holds the new version back.
+	Auto bool `json:"auto,omitempty"`
 }
 
 func (h packageHost) recordPath(app string) string {
@@ -168,6 +170,11 @@ func (h packageHost) updateContainer(ctx context.Context, id string, on deployHo
 	if row.Own != "" {
 		return h.updateOwn(ctx, row, on)
 	}
+	return h.updateApp(ctx, row, on, false)
+}
+
+// updateApp changes an app of the list to the version of the list.
+func (h packageHost) updateApp(ctx context.Context, row containerRow, on deployHost, auto bool) string {
 	app := row.Template
 	t, known := containerTemplates[app]
 	switch {
@@ -187,7 +194,7 @@ func (h packageHost) updateContainer(ctx context.Context, id string, on deployHo
 	if refusal := h.librechatUpdateRefusal(ctx, app); refusal != refusalNone {
 		return refusal
 	}
-	r := updateRecord{Step: stepCopying, Port: row.Port, LogMB: defaultLogMB, Old: row.Image, New: t.image}
+	r := updateRecord{Step: stepCopying, Port: row.Port, LogMB: defaultLogMB, Old: row.Image, New: t.image, Auto: auto}
 	// A record of an earlier update knows the person's log size.
 	if old, err := h.readRecord(app); err == nil && old != nil {
 		r.LogMB = old.LogMB
@@ -196,6 +203,10 @@ func (h packageHost) updateContainer(ctx context.Context, id string, on deployHo
 		if r.Folder = h.dataFolder(ctx, row); r.Folder == "" {
 			return refusalFolder
 		}
+	}
+	// A click tries again whatever was held back.
+	if !auto && removeIfThere(h.refusedPath(app)) != nil {
+		return refusalEngineFailed
 	}
 	h.step("downloading")
 	if refusal := h.pull(ctx, t.image, on.uid, on.gid); refusal != refusalNone {
@@ -220,13 +231,20 @@ func (h packageHost) updateContainer(ctx context.Context, id string, on deployHo
 		return refusalEngineFailed
 	}
 	h.step("copying")
+	// failed holds the version back after a way back or a broken update.
+	failed := func(refusal string) string {
+		if refusal == refusalRolledBack || refusal == refusalUpdateFailed {
+			h.refuseVersion(app, r.New)
+		}
+		return refusal
+	}
 	if !h.copyState(ctx, app, r.Folder) {
 		// Nothing is changed yet: the old containers start again.
-		return h.restartOld(ctx, app, r)
+		return failed(h.restartOld(ctx, app, r))
 	}
 	r.Step = stepRunning
 	if h.writeRecord(app, r) != nil {
-		return h.restartOld(ctx, app, r)
+		return failed(h.restartOld(ctx, app, r))
 	}
 	h.step("starting")
 	if h.startVersion(ctx, app, r, r.New) && h.healthy(ctx, r.Port, t.health) {
@@ -236,7 +254,7 @@ func (h packageHost) updateContainer(ctx context.Context, id string, on deployHo
 		}
 		return refusalNone
 	}
-	return h.wayBack(ctx, app, r)
+	return failed(h.wayBack(ctx, app, r))
 }
 
 // roomFor refuses an update whose copy of the folders would not fit.
@@ -348,6 +366,11 @@ func (h packageHost) recoverUpdates(ctx context.Context) string {
 			if refusal := h.librechatRecoveryRefusal(ctx); refusal != refusalNone {
 				return refusal
 			}
+		}
+		// A power cut during an automatic run: not again by itself. The note
+		// comes before the way back, which drops the record.
+		if r.Auto && r.Step != stepDone {
+			h.refuseVersion(app, r.New)
 		}
 		refusal := refusalNone
 		switch r.Step {
