@@ -198,7 +198,7 @@
           {#if spec.folders.length < maxFolders}
             <div class="row">
               <button type="button" onclick={() => spec.folders.push({ inside: '', existing: false, drive: '', path: '', write: false })} data-testid="own-folder-new">{t.ownFolderNew}</button>
-              <button type="button" onclick={() => spec.folders.push({ inside: '', existing: true, drive: '', path: '', write: false })} data-testid="own-folder-existing">{t.ownFolderShare}</button>
+              <button type="button" onclick={() => spec.folders.push({ inside: '', existing: true, drive: '', path: '', write: false })} data-testid="own-folder-existing">{t.ownFolderExisting}</button>
             </div>
           {/if}
         </fieldset>

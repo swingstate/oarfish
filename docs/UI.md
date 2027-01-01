@@ -3037,7 +3037,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `ownFoldersHelp` | Optional, bis zu 4. Nur nötig, wenn der Container Daten behalten oder lesen soll. | Optional, up to 4. Only needed if the container is to keep or read data. |
 | `ownFolderInside` | Pfad im Container | Path in the container |
 | `ownFolderNew` | Neuen Ordner erstellen | Create a new folder |
-| `ownFolderExisting` | Vorhandener Ordner | Existing folder |
+| `ownFolderExisting` | Vorhandenen Ordner einbinden | Use an existing folder |
 | `ownFolderWrite` | Darf ändern und löschen | May change and delete |
 | `ownFolderWriteWarn` | Dieses ungeprüfte Image kann alle Dateien in diesem Ordner ändern und löschen. | This unchecked image can change and delete all files in this folder. |
 | `ownFolderOwnAt` | Eigener Ordner ({place}) | Own folder ({place}) |
@@ -3137,8 +3137,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `driveTitle.other` | Laufwerk „{name}“ | Drive “{name}” |
 | `appsPlaceWhere` | Der Speicherort lässt sich in den Einstellungen der Seite Apps ändern. | The place can be changed in the settings of the page Apps. |
 | `ownFolderOn` | Liegt auf {place} | Stored on {place} |
-| `ownPlaceDefault` | Standard | Default |
-| `ownFolderShare` | Vorhandenen Ordner freigeben | Share an existing folder |
+| `ownPlaceDefault` | Standard aus den Apps-Einstellungen | Default from the settings of Apps |
 | `ownPickUp` | Eine Ebene höher | One level up |
 | `ownPickDriveLabel` | Laufwerk | Drive |
 | `ownPickFolderLabel` | Ordner | Folder |
