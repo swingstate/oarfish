@@ -1098,6 +1098,16 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `backupPlace` | Ordner wählen | Choose a folder |
 | `backupPlaceNoFile` | Keine Sicherungsdatei in diesem Ordner. | No backup file in this folder. |
 | `backupNoPlace` | Wählen Sie zuerst einen Ordner. | Choose a folder first. |
+| `backupDrive` | Laufwerk | Drive |
+| `backupFolderName` | Ordnername | Folder name |
+| `backupOtherFolder` | Anderer Ordner … | Other folder … |
+| `backupGoesTo` | Gespeichert wird in {place} | Saved in {place} |
+| `backupHomeFolder` | Persönlicher Ordner | Home folder |
+| `backupCardHint` | Fällt die SD-Karte aus, ist auch diese Sicherung weg. | If the SD card fails, this backup is lost too. |
+| `backupSystemHint` | Fällt das Systemlaufwerk aus, ist auch diese Sicherung weg. | If the system drive fails, this backup is lost too. |
+| `backupShare` | {name} (Netzwerk) | {name} (network) |
+| `backupBadFolder` | Der Ordnername darf kein „/“ enthalten und nicht mit einem Punkt beginnen. | A folder name has no “/” and does not start with a dot. |
+| `backupNoHome` | Kein persönlicher Ordner bestimmbar. Verknüpfen Sie auf der Seite „Konto“ einen Benutzer. | No home folder can be chosen. Link a user on the page “Account”. |
 | `backupStore` | Sicherung speichern | Save the backup |
 | `backupStored` | Gespeichert in {place} als {name}. | Saved in {place} as {name}. |
 | `backupNotSaved` | Einstellungen noch nicht gesichert | Settings not saved yet |

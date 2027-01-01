@@ -1,14 +1,14 @@
 <script lang="ts">
   import { ensureAdmin } from '../../../lib/admin.svelte';
   import { BACKUP_PARTS, backupErrorText, backupFileName, backupTargetName, createBackup, markSaved, MIN_BACKUP_PASSWORD } from '../../../lib/backup';
-  import { writeToPlace } from '../../../lib/backupPlace';
+  import { ensureFolder, homeFolder, validFolderName, writeToPlace } from '../../../lib/backupPlace';
   import { loadBackupState } from '../../../lib/backupState.svelte';
-  import { filesAvailable, filesErrorText, placeText } from '../../../lib/files.svelte';
+  import { filesAvailable, filesErrorText, joinPath, placeText } from '../../../lib/files.svelte';
   import { fmt, t } from '../../../lib/i18n';
   import Card from '../../Card.svelte';
   import FormField from '../../FormField.svelte';
   import FormMessage from '../../FormMessage.svelte';
-  import BackupPlace from './BackupPlace.svelte';
+  import BackupTarget from './BackupTarget.svelte';
   import PartList, { type Part } from './PartList.svelte';
 
   // What to back up, where to, and the password twice (ADR 0022). The password
@@ -20,8 +20,11 @@
   let error = $state<string | null>(null);
   let done = $state<string | null>(null);
   let target = $state<'download' | 'place'>('download');
+  // Where the folder of the backups lies, and its name. A null path is the own
+  // folder on the system drive, which is looked up when it is needed.
   let root = $state('');
-  let path = $state('');
+  let path = $state<string | null>(null);
+  let folder = $state('');
   const toPlace = $derived(target === 'place' && filesAvailable());
 
   const sections = $derived(BACKUP_PARTS.filter((p) => chosen[p]));
@@ -49,8 +52,21 @@
     if ([...password].length < MIN_BACKUP_PASSWORD) error = t['backupErr.weak_password'];
     else if (password !== again) error = t.backupMismatch;
     else if (toPlace && root === '') error = t.backupNoPlace;
+    else if (toPlace && !validFolderName(folder.trim())) error = t.backupBadFolder;
     if (error || !(await ensureAdmin())) return;
     busy = true;
+    // The folder first: nothing is made up for a place that cannot be written.
+    let dir = '';
+    if (toPlace) {
+      const parent = path ?? (await homeFolder());
+      const made = parent === null ? null : await ensureFolder(root, parent, folder.trim());
+      if (!made?.ok) {
+        busy = false;
+        error = made ? filesErrorText(made.code, made.retryAfter) : t.backupNoHome;
+        return;
+      }
+      dir = joinPath(parent!, folder.trim());
+    }
     const r = await createBackup(password, sections);
     if (!r.ok) {
       busy = false;
@@ -59,13 +75,13 @@
     }
     if (toPlace) {
       const name = backupTargetName();
-      const written = await writeToPlace(root, path, name, r.file);
+      const written = await writeToPlace(root, dir, name, r.file);
       if (!written.ok) {
         busy = false;
         error = filesErrorText(written.code, written.retryAfter);
         return;
       }
-      done = fmt('backupStored', { place: placeText(root, path), name });
+      done = fmt('backupStored', { place: placeText(root, dir), name });
     } else {
       save(r.file);
       done = t.backupDone;
@@ -87,7 +103,7 @@
       <label><input type="radio" value="place" bind:group={target} disabled={busy || !filesAvailable()} />{t.backupWherePlace}</label>
     </fieldset>
     {#if !filesAvailable()}<p class="hint">{t.backupPlaceNeedsFiles} <a href="#/plugins">{t.plgToPluginsPage}</a></p>{/if}
-    {#if toPlace}<BackupPlace onpick={(r, p) => ((root = r), (path = p))} />{/if}
+    {#if toPlace}<BackupTarget {busy} bind:folder onpick={(r, p) => ((root = r), (path = p), (error = null))} />{/if}
     <div class="two">
       <FormField id="backup-password" label={t.backupPassword} type="password" autocomplete="new-password" disabled={busy} bind:value={password} />
       <FormField id="backup-again" label={t.backupPasswordAgain} type="password" autocomplete="new-password" disabled={busy} bind:value={again} />

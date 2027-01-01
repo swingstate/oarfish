@@ -17,8 +17,9 @@
   }
   let { files = false, onpick }: Props = $props();
 
-  // The folders of the persons lie on the system's own storage and are no target.
-  const ROOTS = ['media', 'mnt', 'srv'];
+  // A backup goes to a drive; one may be read from wherever an earlier release
+  // wrote it, too.
+  const ROOTS = $derived(files ? ['home', 'media', 'mnt', 'srv'] : ['media', 'mnt']);
 
   let root = $state('');
   let path = $state('');
