@@ -28,6 +28,15 @@ export interface MonitorPageData {
   jobs: MonitorJob[];
   /** The recording of the history is switched on. */
   history?: boolean;
+  /** The warning limits in force. */
+  limits?: MonitorLimits;
+}
+
+export interface MonitorLimits {
+  temp_relevant: number;
+  temp_critical: number;
+  storage_relevant: number;
+  storage_critical: number;
 }
 
 export interface HistoryPoint {
@@ -40,7 +49,7 @@ export interface MonitorHistory {
   day: Record<string, HistoryPoint[]>;
   month: Record<string, HistoryPoint[]>;
   full_in_days: Record<string, number>;
-  limits: { temp_relevant: number; temp_critical: number; storage_relevant: number };
+  limits: MonitorLimits;
 }
 
 export type MonitorAnswer<T> = { ok: true; value: T } | { ok: false; code: string; retryAfter: number | null };
@@ -100,8 +109,8 @@ export function runMonitorCheck(job: string, fetchFn: typeof fetch = fetch): Pro
 }
 
 /** Saves the settings of the dialog; the administration mode is asked by the caller. */
-export function saveMonitorSettings(jobs: { id: string; on: boolean; every_min: number }[], history?: boolean, fetchFn: typeof fetch = fetch): Promise<SendResult> {
-  return postJSON('/api/v1/monitor/settings', history === undefined ? { jobs } : { jobs, history }, fetchFn);
+export function saveMonitorSettings(jobs: { id: string; on: boolean; every_min: number }[], history?: boolean, limits?: MonitorLimits, fetchFn: typeof fetch = fetch): Promise<SendResult> {
+  return postJSON('/api/v1/monitor/settings', { jobs, ...(history === undefined ? {} : { history }), ...(limits === undefined ? {} : { limits }) }, fetchFn);
 }
 
 /** The interval of a job in words, from the closed list of the job. */

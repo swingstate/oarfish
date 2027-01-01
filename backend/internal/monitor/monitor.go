@@ -288,6 +288,44 @@ func (s *Service) Findings() []metrics.Alert {
 	return out
 }
 
+// ---- the warning limits -------------------------------------------------------
+
+func (s *Service) thresholdsLocked() metrics.Thresholds {
+	if s.st.Thresholds == nil || !s.st.Thresholds.Valid() {
+		return metrics.DefaultThresholds()
+	}
+	return *s.st.Thresholds
+}
+
+// Limits are the limits of the dashboard alerts: the set ones while the plugin
+// runs, else the defaults (ORB-MON-021).
+func (s *Service) Limits() metrics.Thresholds {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.running || !s.loaded {
+		return metrics.DefaultThresholds()
+	}
+	return s.thresholdsLocked()
+}
+
+// SetLimits stores the limits of the settings dialog.
+func (s *Service) SetLimits(ctx context.Context, t metrics.Thresholds) error {
+	if s.cfg.Active == nil || !s.cfg.Active(ctx) {
+		return ErrPluginOff
+	}
+	if !t.Valid() {
+		return ErrLimits
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loadLocked()
+	if t != s.thresholdsLocked() {
+		s.st.Thresholds = &t
+		s.saveLocked(true)
+	}
+	return nil
+}
+
 // ---- the page -----------------------------------------------------------------
 
 // PageSchemaVersion is the version of the JSON layout of the page answers.
@@ -299,6 +337,8 @@ type PageData struct {
 	On            bool      `json:"on"`
 	Jobs          []JobView `json:"jobs"`
 	History       bool      `json:"history"`
+	// Limits are the warning limits in force.
+	Limits metrics.Thresholds `json:"limits"`
 }
 
 // JobView is one job of the page with its checks.
@@ -329,7 +369,7 @@ func (s *Service) Page() PageData {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
-	out := PageData{SchemaVersion: PageSchemaVersion, On: s.running, Jobs: []JobView{}, History: s.st.History}
+	out := PageData{SchemaVersion: PageSchemaVersion, On: s.running, Jobs: []JobView{}, History: s.st.History, Limits: s.thresholdsLocked()}
 	running := s.cfg.RunningVersion()
 	for _, d := range jobTable {
 		js := s.st.Jobs[d.id]
@@ -367,6 +407,7 @@ type JobSetting struct {
 var (
 	ErrUnknownJob         = errors.New("unknown job")
 	ErrIntervalNotOffered = errors.New("interval not offered")
+	ErrLimits             = errors.New("the warning limits are out of bounds")
 	ErrPluginOff          = errors.New("plugin is off")
 	ErrJobOff             = errors.New("job is off")
 	ErrBusy               = errors.New("a job is running")

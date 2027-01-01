@@ -45,14 +45,8 @@ type HistoryData struct {
 	Day           map[string][]HistoryPoint `json:"day"`
 	Month         map[string][]HistoryPoint `json:"month"`
 	// FullInDays: an estimate for a file system whose level rises.
-	FullInDays map[string]int `json:"full_in_days"`
-	Limits     historyLimits  `json:"limits"`
-}
-
-type historyLimits struct {
-	TempRelevant float64 `json:"temp_relevant"`
-	TempCritical float64 `json:"temp_critical"`
-	Storage      float64 `json:"storage_relevant"`
+	FullInDays map[string]int     `json:"full_in_days"`
+	Limits     metrics.Thresholds `json:"limits"`
 }
 
 type sample struct {
@@ -302,7 +296,7 @@ func (s *Service) History() HistoryData {
 	s.loadLocked()
 	out := HistoryData{SchemaVersion: PageSchemaVersion, On: s.st.History,
 		Day: map[string][]HistoryPoint{}, Month: map[string][]HistoryPoint{}, FullInDays: map[string]int{},
-		Limits: historyLimits{metrics.CPUTemperatureRelevantC, metrics.CPUTemperatureCriticalC, metrics.StorageRelevantPercent}}
+		Limits: s.thresholdsLocked()}
 	if !s.st.History {
 		return out
 	}

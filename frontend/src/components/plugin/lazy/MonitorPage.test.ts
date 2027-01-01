@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, test, vi } from 'vitest';
 import MonitorPage from './MonitorPage.svelte';
 import { monitorHistory, monitorStorage, monitorScenario, monitorScenarioNames } from '../../../lib/monitor.fixtures';
@@ -88,6 +88,24 @@ test('storage is grouped by drive, names the affected folders and opens the SMAR
   (screen.getByRole('button', { name: 'SMART-Werte von nvme0n1' }) as HTMLButtonElement).click();
   await vi.waitFor(() => expect(screen.getByText('SMART-Werte nvme0n1')).toBeTruthy());
   expect(screen.getByText('2.310')).toBeTruthy();
+});
+
+test('the warning limits are set in the dialog and wrong ones are not sent', async () => {
+  serve('monitor-ok');
+  render(MonitorPage, { plugin });
+  await vi.waitFor(() => expect(screen.getByText('Temperatur')).toBeTruthy());
+  (screen.getByText('Einstellungen') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(screen.getByLabelText('Temperatur: Hinweis ab (°C)')).toBeTruthy());
+  const hint = screen.getByLabelText('Temperatur: Hinweis ab (°C)') as HTMLInputElement;
+  const saveButton = screen.getByRole('button', { name: 'Speichern' }) as HTMLButtonElement;
+  await fireEvent.input(hint, { target: { value: '95' } });
+  expect(saveButton.disabled).toBe(true);
+  await fireEvent.input(hint, { target: { value: '65' } });
+  expect(saveButton.disabled).toBe(false);
+  saveButton.click();
+  await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('/monitor/settings'))).toBe(true));
+  const call = vi.mocked(fetch).mock.calls.find(([u]) => String(u).includes('/monitor/settings'));
+  expect(JSON.parse(String(call?.[1]?.body)).limits).toEqual({ temp_relevant: 65, temp_critical: 80, storage_relevant: 85, storage_critical: 95 });
 });
 
 test('without a history there is no range and no chart, and the page says how to switch it on', async () => {

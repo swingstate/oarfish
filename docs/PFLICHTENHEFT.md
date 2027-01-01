@@ -2,7 +2,7 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.45
+- Dokumentversion: 0.4.46
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
 - Stand: 1. Januar 2027
 - Zielrelease: Oarfish MVP 0.1
@@ -704,6 +704,7 @@ Backup ist ein First-Party-Plugin (D-C146): Wer es nicht braucht, lässt es aus,
 | ORB-MON-018 | Eine Schätzung, wann ein Dateisystem voll ist, erscheint erst ab 7 Tageswerten dieses Dateisystems, nur bei steigendem Füllstand und als Schätzung formuliert. | MUSS | Tests: 6 Werte keine Aussage, fallender oder gleicher Stand keine Schätzung. |
 | ORB-MON-019 | Die Seite zeigt drei Bereiche: Hardware, Speicher, Updates und Software. Der Speicher ist nach Laufwerk oder RAID gegliedert, je mit den Ordnern darauf; ein volles oder fehlerhaftes Laufwerk nennt die betroffenen Ordner, und die SMART-Werte sind je Laufwerk einsehbar. Auf einem Bildschirm mit 1440 × 900 sind alle ohne Scrollen sichtbar, nebeneinander stehende Karten schließen bündig ab, auf dem Telefon stehen die Bereiche untereinander. Diagramme nutzen die Schwellen aus `alerts.go`, brauchen keine neue Abhängigkeit und tragen keine Bedeutung allein durch Farbe. | MUSS | Screenshots hell und dunkel, Desktop und Telefon; Größenbudgets eingehalten. |
 | ORB-MON-020 | Arbeitsspeicher und Prozessor werden je Plugin gezeigt, auf der Karte des Plugins und in Aktivität, der Verlauf mit dem Schalter aus ORB-MON-017: Container als Summe seiner App-Container (je App aufklappbar), Tailscale als sein Dienst, Plugins im Oarfish-Dienst als „Teil von Oarfish“ ohne Zahl. Schätzungen sind als solche gekennzeichnet; Unlesbares ist „nicht vorhanden“, nie null (D-C199). | MUSS | Szenario-Tests je Fall; keine Zahl für ein nicht einzeln messbares Plugin. |
+| ORB-MON-021 | Die Warnschwellen für CPU-Temperatur und Speicherplatz (je Hinweis und kritisch) sind in den Einstellungen des Monitorings einstellbar, in festen Grenzen (40 bis 90 °C, 50 bis 99 %, kritisch über Hinweis). Standard sind die Werte von `alerts.go`. Ist das Plugin aus, gilt der Standard (D-C203). | MUSS | Hinweise im Dashboard, Diagramm und Balken nutzen die gesetzten Werte; Werte außerhalb der Grenzen werden abgelehnt. |
 
 ## 7. UX- und Interaktionsanforderungen
 
@@ -1441,3 +1442,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.43 | 1. Januar 2027 | Verlauf und Seitenaufbau der Überwachung (D-C198, ADR 0031 M10 und M11): ORB-DASH-006 und ORB-MON-008 geändert, Abschnitt 4.1 ergänzt, neu ORB-MON-017 bis ORB-MON-019; Verbrauch je Plugin (D-C199, ADR 0031 M12): ORB-MON-020; Kopfzeile: Dokumentversion und Stand. Nichts davon ist umgesetzt. |
 | 0.4.44 | 1. Januar 2027 | Überwachung M2: ORB-MON-003 geändert (ein anstehender Befund mit neuem Messwert löst kein sofortiges Schreiben mehr aus); Kopfzeile: Dokumentversion. Umsetzung im Pull Request der Stufe M2, nicht auf einem Gerät verifiziert. |
 | 0.4.45 | 1. Januar 2027 | Überwachung heißt Monitoring und ist ein Bereich der Seite Aktivität (D-C202): ORB-MON-008 und ORB-MON-019 geändert; Kopfzeile: Dokumentversion. Nicht auf einem Gerät verifiziert. |
+| 0.4.46 | 1. Januar 2027 | Einstellbare Warnschwellen (D-C203): neu ORB-MON-021; Kopfzeile: Dokumentversion. Nicht auf einem Gerät verifiziert. |

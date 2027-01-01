@@ -8,6 +8,7 @@ import (
 	"testing/fstest"
 
 	"github.com/swingstate/oarfish/backend/internal/clock"
+	"github.com/swingstate/oarfish/backend/internal/metrics"
 	"github.com/swingstate/oarfish/backend/internal/monitor"
 )
 
@@ -30,6 +31,8 @@ func (f *fakeMonitor) SetSettings(ctx context.Context, settings []monitor.JobSet
 	f.settings = settings
 	return f.setErr
 }
+
+func (f *fakeMonitor) SetLimits(context.Context, metrics.Thresholds) error { return nil }
 
 func (f *fakeMonitor) RunNow(ctx context.Context, id monitor.JobID) error {
 	f.runJob = id

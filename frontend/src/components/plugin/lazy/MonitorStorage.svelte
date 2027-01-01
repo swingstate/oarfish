@@ -18,8 +18,10 @@
     stamp: unknown;
     /** The mount points of the disk check, for when nothing else can be read. */
     volumes: [string, number][];
+    /** The share from which a folder is filling up. */
+    limit: number;
   }
-  let { history, stamp, volumes }: Props = $props();
+  let { history, stamp, volumes, limit }: Props = $props();
 
   let list = $state.raw<DriveList | null>(null);
   let health = $state.raw<Health[]>([]);
@@ -53,7 +55,6 @@
     problem: string;
   }
 
-  const limit = $derived(history?.limits.storage_relevant ?? 85);
   const folder = (mount: string, percent: number | null): Folder => ({ mount, percent, full: percent !== null && percent >= limit });
   const healthOf = (name: string): Health | undefined => health.find((h) => h.name === name);
   const ailing = (d: Drive): boolean => d.state === 'failed' || healthOf(d.name)?.warning === true;

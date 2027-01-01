@@ -47,6 +47,17 @@
   // The dialog works on a copy; cancel leaves the loaded state untouched.
   let draft = $state<Record<string, { on: boolean; every_min: number }>>({});
   let draftHistory = $state(false);
+  const defaultLimits = { temp_relevant: 70, temp_critical: 80, storage_relevant: 85, storage_critical: 95 };
+  let draftLimits = $state({ ...defaultLimits });
+  // The same bounds as the service; outside them nothing is sent.
+  const limitsValid = $derived(
+    draftLimits.temp_relevant >= 40 &&
+      draftLimits.temp_critical > draftLimits.temp_relevant &&
+      draftLimits.temp_critical <= 90 &&
+      draftLimits.storage_relevant >= 50 &&
+      draftLimits.storage_critical > draftLimits.storage_relevant &&
+      draftLimits.storage_critical <= 99,
+  );
   let history = $state<MonitorHistory | null>(null);
   let span = $state<'day' | 'month'>('day');
   let chosen = $state<'temp' | 'fan' | 'memory'>('temp');
@@ -192,6 +203,7 @@
     const jobs = data?.jobs ?? [];
     draft = Object.fromEntries(jobs.map((j) => [j.id, { on: j.on, every_min: j.every_min }]));
     draftHistory = !!data?.history;
+    draftLimits = { ...(data?.limits ?? defaultLimits) };
     saveError = '';
     settingsOpen = true;
   }
@@ -201,7 +213,7 @@
     saving = true;
     saveError = '';
     const result = await withAdmin(
-      () => saveMonitorSettings(jobs, draftHistory),
+      () => saveMonitorSettings(jobs, draftHistory, { ...draftLimits }),
       (r) => !r.ok && r.code === 'admin_required',
     );
     saving = false;
@@ -211,6 +223,8 @@
       return;
     }
     settingsOpen = false;
+    // The states of the checks follow new limits at once; a refusal only waits for the schedule.
+    await runMonitorCheck('sensors');
     await reload();
   }
 </script>
@@ -308,7 +322,7 @@
             <span class="check">{checkName(id)} {@render dot(stateOf(id))}</span>
           {/each}
         </div>
-        <MonitorStorage {history} stamp={data} {volumes} />
+        <MonitorStorage {history} stamp={data} {volumes} limit={data.limits?.storage_relevant ?? 85} />
       </section>
 
       <section class="box" aria-label={t.monAreaSoftware}>
@@ -339,6 +353,14 @@
       {t.monHistorySwitch}
     </label>
     <p class="secondary">{t.monHistoryHelp}</p>
+    <fieldset class="limits">
+      <legend>{t.monLimits}</legend>
+      <label>{t.monLimitTempHint}<input type="number" min="40" max="89" bind:value={draftLimits.temp_relevant} /></label>
+      <label>{t.monLimitTempCritical}<input type="number" min="41" max="90" bind:value={draftLimits.temp_critical} /></label>
+      <label>{t.monLimitStorageHint}<input type="number" min="50" max="98" bind:value={draftLimits.storage_relevant} /></label>
+      <label>{t.monLimitStorageCritical}<input type="number" min="51" max="99" bind:value={draftLimits.storage_critical} /></label>
+    </fieldset>
+    {#if !limitsValid}<FormMessage tone="critical">{t.monLimitsInvalid}</FormMessage>{/if}
     <ul class="settings-list">
       {#each data?.jobs ?? [] as job (job.id)}
         <li class="setting">
@@ -367,7 +389,7 @@
     {#if saveError}<FormMessage tone="critical">{saveError}</FormMessage>{/if}
     <div class="buttons">
       <button type="button" onclick={() => (settingsOpen = false)} disabled={saving}>{t.monCancel}</button>
-      <button type="button" class="primary" onclick={() => void save()} disabled={saving}>{t.monSave}</button>
+      <button type="button" class="primary" onclick={() => void save()} disabled={!limitsValid || saving}>{t.monSave}</button>
     </div>
   </Dialog>
 {/if}
@@ -551,6 +573,22 @@
     height: 100%;
     background: var(--color-critical-fg);
     opacity: 1;
+  }
+  .limits {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    gap: var(--space-2);
+    border: 0;
+    margin: 0 0 var(--space-3);
+    padding: 0;
+  }
+  .limits label {
+    display: grid;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+  }
+  .limits input {
+    max-width: 7rem;
   }
   .settings-list {
     display: grid;

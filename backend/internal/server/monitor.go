@@ -8,6 +8,7 @@ import (
 
 	"github.com/swingstate/oarfish/backend/internal/audit"
 	"github.com/swingstate/oarfish/backend/internal/auth"
+	"github.com/swingstate/oarfish/backend/internal/metrics"
 	"github.com/swingstate/oarfish/backend/internal/monitor"
 )
 
@@ -18,6 +19,7 @@ type MonitorSource interface {
 	History() monitor.HistoryData
 	SetHistory(ctx context.Context, on bool) error
 	SetSettings(ctx context.Context, settings []monitor.JobSetting) error
+	SetLimits(ctx context.Context, limits metrics.Thresholds) error
 	RunNow(ctx context.Context, id monitor.JobID) error
 }
 
@@ -128,11 +130,13 @@ func (a *monitorAPI) setSettings(w http.ResponseWriter, r *http.Request, s *auth
 		Jobs []monitor.JobSetting `json:"jobs"`
 		// History: the switch of the recording; absent leaves it.
 		History *bool `json:"history"`
+		// Limits: the warning limits; absent leaves them.
+		Limits *metrics.Thresholds `json:"limits"`
 	}
 	if !decodePluginBody(w, r, &body, 4<<10) {
 		return
 	}
-	if len(body.Jobs) == 0 && body.History == nil || len(body.Jobs) > len(monitor.JobIDs()) {
+	if len(body.Jobs) == 0 && body.History == nil && body.Limits == nil || body.Limits != nil && !body.Limits.Valid() || len(body.Jobs) > len(monitor.JobIDs()) {
 		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
 		return
 	}
@@ -151,6 +155,9 @@ func (a *monitorAPI) setSettings(w http.ResponseWriter, r *http.Request, s *auth
 	err := a.m.SetSettings(r.Context(), body.Jobs)
 	if err == nil && body.History != nil {
 		err = a.m.SetHistory(r.Context(), *body.History)
+	}
+	if err == nil && body.Limits != nil {
+		err = a.m.SetLimits(r.Context(), *body.Limits)
 	}
 	switch {
 	case err == nil:

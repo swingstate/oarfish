@@ -199,7 +199,10 @@ type AppListChecker interface {
 // does not have is "nicht vorhanden", never "in Ordnung" (ORB-MON-006).
 func (s *Service) runSensors(ctx context.Context, now time.Time) jobOutcome {
 	snap := s.cfg.Sensors.CollectSensors(now)
-	alerts := metrics.Evaluate(snap, metrics.AlertContext{})
+	s.mu.Lock()
+	limits := s.thresholdsLocked()
+	s.mu.Unlock()
+	alerts := metrics.Evaluate(snap, metrics.AlertContext{Thresholds: &limits})
 	// Every finding carries the time of its reading (ORB-MON-007).
 	for i := range alerts {
 		addReadAt(&alerts[i], now)

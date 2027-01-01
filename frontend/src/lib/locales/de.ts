@@ -84,6 +84,12 @@ export const deUi = {
   alertMeasured: 'Gemessen {read_at}',
   // The page of the plugin Überwachung (ADR 0031 M5).
   monIntro: 'Sie prüft Hardware, Laufwerke, Apps und Updates nach einem Zeitplan. Befunde stehen bei den Hinweisen.',
+  monLimits: 'Warnschwellen',
+  monLimitTempHint: 'Temperatur: Hinweis ab (°C)',
+  monLimitTempCritical: 'Temperatur: kritisch ab (°C)',
+  monLimitStorageHint: 'Speicherplatz: Hinweis über (%)',
+  monLimitStorageCritical: 'Speicherplatz: kritisch über (%)',
+  monLimitsInvalid: 'Kritisch muss über dem Hinweis liegen. Möglich sind 40 bis 90 °C und 50 bis 99 %.',
   monAffected: 'Betroffen: {folders}.',
   monAffectedNone: 'Auf diesem Laufwerk ist kein Ordner eingebunden.',
   monArrayBroken: 'Im RAID fehlt ein Laufwerk.',

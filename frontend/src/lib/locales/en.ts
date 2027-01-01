@@ -72,6 +72,12 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   alertMeasured: 'Measured {read_at}',
   // The page of the plugin Überwachung (ADR 0031 M5).
   monIntro: 'It checks hardware, drives, apps and updates on a schedule. Findings appear with the alerts.',
+  monLimits: 'Warning limits',
+  monLimitTempHint: 'Temperature: finding from (°C)',
+  monLimitTempCritical: 'Temperature: critical from (°C)',
+  monLimitStorageHint: 'Storage: finding above (%)',
+  monLimitStorageCritical: 'Storage: critical above (%)',
+  monLimitsInvalid: 'Critical must be above the finding. Possible are 40 to 90 °C and 50 to 99 %.',
   monAffected: 'Affected: {folders}.',
   monAffectedNone: 'No folder is mounted from this drive.',
   monArrayBroken: 'A drive is missing from the RAID.',

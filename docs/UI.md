@@ -819,7 +819,7 @@ Every step that changes something needs the administration mode. A refusal shows
 - **Hardware.** Tiles for temperature, fan, power and the memory of the apps, and one large chart of the chosen series with the warning limits of the service.
 - **Speicher.** The states of Speicherplatz, RAID-Zustand and Laufwerksgesundheit, then one group per drive or RAID (`MonitorStorage.svelte`) with its folders and their fill. A group with a fault says so in words and names the affected folders; a full folder says "läuft voll" and, with enough history, in about how many days. A round button with a magnifier per drive (name and tooltip "SMART-Werte") opens a dialog with what the drive reports. Where the same action repeats down a list, it is an icon button, not the same text button over and over.
 - **Updates und Software.** One row per check with its state and, where there is something to do, a round magnifier link ("Ansehen").
-- Each part names its last run and has one "Jetzt prüfen" for its checks, at most once a minute per job. The intervals and the switch "Verlauf aufzeichnen" are in the dialog "Einstellungen"; saving needs the administration mode.
+- Each part names its last run and has one "Jetzt prüfen" for its checks, at most once a minute per job. The intervals, the switch "Verlauf aufzeichnen" and the warning limits for temperature and storage (ORB-MON-021) are in the dialog "Einstellungen"; saving needs the administration mode.
 
 **Status.** Tested in jsdom (`MonitorPage.test.ts`) and viewed as screenshots against the scenario mode at 1440 × 900, 1440 × 800 and phone width. Not checked: a device, a real service, Safari, Firefox, a screen reader, forced colours.
 
@@ -938,6 +938,12 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `alertNext` | Nächster Schritt | Next step |
 | `alertMeasured` | Gemessen {read_at} | Measured {read_at} |
 | `monIntro` | Sie prüft Hardware, Laufwerke, Apps und Updates nach einem Zeitplan. Befunde stehen bei den Hinweisen. | It checks hardware, drives, apps and updates on a schedule. Findings appear with the alerts. |
+| `monLimits` | Warnschwellen | Warning limits |
+| `monLimitTempHint` | Temperatur: Hinweis ab (°C) | Temperature: finding from (°C) |
+| `monLimitTempCritical` | Temperatur: kritisch ab (°C) | Temperature: critical from (°C) |
+| `monLimitStorageHint` | Speicherplatz: Hinweis über (%) | Storage: finding above (%) |
+| `monLimitStorageCritical` | Speicherplatz: kritisch über (%) | Storage: critical above (%) |
+| `monLimitsInvalid` | Kritisch muss über dem Hinweis liegen. Möglich sind 40 bis 90 °C und 50 bis 99 %. | Critical must be above the finding. Possible are 40 to 90 °C and 50 to 99 %. |
 | `monAffected` | Betroffen: {folders}. | Affected: {folders}. |
 | `monAffectedNone` | Auf diesem Laufwerk ist kein Ordner eingebunden. | No folder is mounted from this drive. |
 | `monArrayBroken` | Im RAID fehlt ein Laufwerk. | A drive is missing from the RAID. |

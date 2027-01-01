@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { capacityLevel } from '../lib/storage';
   import { sensorName } from '../lib/sensors';
   import { onMount } from 'svelte';
   import AlertList from '../components/AlertList.svelte';
@@ -167,7 +168,10 @@
   const lastUpdate = $derived(snapshot ? f.formatClock(snapshot.collected_at) : null);
 
   const lastOf = (series: (number | null)[]) => series.findLast((v) => v !== null) ?? null;
-  const barLevel = (percent: number): MeterLevel => (percent > 95 ? 'critical' : percent > 85 ? 'relevant' : 'ok');
+  const barLevel = (percent: number): MeterLevel => {
+    const level = capacityLevel(percent);
+    return level === 'critical' || level === 'relevant' ? level : 'ok';
+  };
 
   // Texts for values the API names by key. A value this version does not know
   // gets the neutral wording, never a raw key and never a guess.

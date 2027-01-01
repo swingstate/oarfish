@@ -103,7 +103,7 @@ export function monitorScenario(name: string): MonitorPageData | null {
     'monitor-off-job': [sensors(), job('health', 360, [360, 1440], [{ id: 'drive_health', state: 'ok', at }], false, earlier), release(), applist(), os('running'), apps(), auto()],
   };
   const found = jobs[name];
-  return found ? { schema_version: 1, on: true, history: name === 'monitor-ok' || name === 'monitor-finding', jobs: found } : null;
+  return found ? { schema_version: 1, on: true, history: name === 'monitor-ok' || name === 'monitor-finding', limits: { temp_relevant: 70, temp_critical: 80, storage_relevant: 85, storage_critical: 95 }, jobs: found } : null;
 }
 
 /** Synthetic history of a scenario that records one. */
@@ -126,7 +126,7 @@ export function monitorHistory(name: string, now = Date.now()): MonitorHistory {
     day: on ? values(288, 5 * 60_000) : {},
     month: on ? values(30, 86_400_000) : {},
     full_in_days: on && warm ? { '/mnt/daten': 12 } : {},
-    limits: { temp_relevant: 70, temp_critical: 80, storage_relevant: 85 },
+    limits: { temp_relevant: 70, temp_critical: 80, storage_relevant: 85, storage_critical: 95 },
   };
 }
 

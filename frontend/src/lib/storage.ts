@@ -11,9 +11,16 @@ export const storageCriticalPercent = 95;
 
 export type CapacityLevel = 'ok' | 'relevant' | 'critical';
 
+/** The limits in force; the service sends them only when a person set others. */
+let limits = { relevant: storageRelevantPercent, critical: storageCriticalPercent };
+
+export function setCapacityLimits(set: { relevant: number; critical: number } | undefined): void {
+  limits = set && Number.isFinite(set.relevant) && Number.isFinite(set.critical) ? set : { relevant: storageRelevantPercent, critical: storageCriticalPercent };
+}
+
 export function capacityLevel(usedPercent: number): CapacityLevel {
-  if (usedPercent > storageCriticalPercent) return 'critical';
-  if (usedPercent > storageRelevantPercent) return 'relevant';
+  if (usedPercent > limits.critical) return 'critical';
+  if (usedPercent > limits.relevant) return 'relevant';
   return 'ok';
 }
 

@@ -217,3 +217,7 @@ Ergänzung vom 1. Januar 2027 (M10, M11, D-C198): Die Seite bekommt drei Bereich
 - The plugin is called **Monitoring** in both languages. Its page is the area `#/activity/monitoring` of the page Aktivität; this replaces the place under Erweiterungen of M5 and M11. Contract table C-8 keeps the row of the view `overview`, which now leads there.
 - The part Speicher is grouped by drive or array, with the folders on each, the affected folders in words when a drive or array has a fault, and the SMART values per drive. It reads the routes of the page Speicher and one metrics snapshot.
 
+### Amendment 2027-01-01: warning limits (D-C203)
+
+The thresholds of M10 are no longer only the constants of `alerts.go`: CPU temperature and storage fill can be set in the settings dialog, within fixed bounds, stored in `monitor.json`. The live sampler and the scheduled checks use them while the plugin is active; else the constants apply.
+
