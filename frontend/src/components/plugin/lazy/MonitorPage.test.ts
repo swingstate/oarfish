@@ -1,8 +1,9 @@
 import { cleanup, render, screen } from '@testing-library/svelte';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, it, test, vi } from 'vitest';
 import MonitorPage from './MonitorPage.svelte';
-import { monitorScenario } from '../../../lib/monitor.fixtures';
+import { monitorScenario, monitorScenarioNames } from '../../../lib/monitor.fixtures';
 import { forgetMonitor } from '../../../lib/monitor.svelte';
+import { installMonitorMock } from '../../../dev/monitorMock';
 import type { PluginEntry } from '../../../lib/plugins.svelte';
 
 // The page of the plugin Überwachung (ADR 0031 M5): one row per check with
@@ -112,4 +113,35 @@ test('a failed load says so', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })));
   render(MonitorPage, { plugin, view: 'overview' });
   await vi.waitFor(() => expect(screen.getByText('Die Überwachung konnte nicht geladen werden.')).toBeTruthy());
+});
+
+// ---- the development scenario mode (ADR 0031 M1, docs/DEVELOPMENT.md) ---------
+
+describe('monitor scenario mode', () => {
+  it('has the scenarios of docs/DEVELOPMENT.md, and refuses an unknown name', () => {
+    expect(monitorScenarioNames()).toEqual([
+      'monitor-ok',
+      'monitor-finding',
+      'monitor-absent',
+      'monitor-failed',
+      'monitor-never',
+      'monitor-off-job',
+    ]);
+    expect(installMonitorMock('not-a-scenario')).toBe(false);
+  });
+
+  for (const name of monitorScenarioNames()) {
+    it(`scenario ${name} renders the page through the mock`, async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
+      const realES = window.EventSource;
+      try {
+        expect(installMonitorMock(name)).toBe(true);
+        render(MonitorPage, { plugin, view: 'overview' });
+        await vi.waitFor(() => expect(screen.getByText('Temperatur')).toBeTruthy());
+        expect(screen.getAllByText('Jetzt prüfen').length).toBeGreaterThan(0);
+      } finally {
+        window.EventSource = realES;
+      }
+    });
+  }
 });

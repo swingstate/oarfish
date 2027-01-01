@@ -2,15 +2,41 @@
 // only in the development server and only with ?mock=monitor-ok,
 // ?mock=monitor-finding, ?mock=monitor-absent, ?mock=monitor-failed,
 // ?mock=monitor-never or ?mock=monitor-off-job. A fake fetch layer answers the
-// session route, the registry and the routes of the page from synthetic data;
-// every other request passes through. Not in the production build
-// (vite.config.ts checks that).
+// session route, the registry and the routes of the page from synthetic data.
+// Every other request to the service gets a not-found answer instead of passing
+// through: while the registry is still loading, the address of this page
+// briefly mounts the first core page, and a 401 from a real service would end
+// the mocked session (session.ts answers only a 401 with session loss). Nothing
+// reaches a real service. The event stream is a silent stand-in for the same
+// reason. Not in the production build (vite.config.ts checks that).
 import { monitorOverview, monitorScenario, monitorScenarioNames } from '../lib/monitor.fixtures';
 
 /** A unique string: the production build is checked for it. */
 export const devMockMarker = 'oarfish-dev-mock';
 
 const session = { schema_version: 1, state: 'authenticated', username: 'admin-test', csrf_token: 'mock-csrf', idle_timeout_seconds: 3600, admin: { open: true, remaining_seconds: 600 } };
+
+/** A stand-in for EventSource on /api/v1/events: opens and stays silent. */
+class SilentEventSource {
+  static readonly CLOSED = 2;
+  readonly CLOSED = 2;
+  readyState = 0;
+  onopen: ((ev: Event) => void) | null = null;
+  onerror: ((ev: Event) => void) | null = null;
+  onmessage: ((ev: MessageEvent) => void) | null = null;
+  constructor(_url: string) {
+    setTimeout(() => {
+      if (this.readyState === 2) return;
+      this.readyState = 1;
+      this.onopen?.(new Event('open'));
+    }, 0);
+  }
+  addEventListener(): void {}
+  removeEventListener(): void {}
+  close(): void {
+    this.readyState = 2;
+  }
+}
 
 export function installMonitorMock(name: string): boolean {
   if (!monitorScenarioNames().includes(name)) return false;
@@ -46,9 +72,15 @@ export function installMonitorMock(name: string): boolean {
         }
         return new Response(JSON.stringify(data));
       }
+      // Any other request to the service: not found, never a pass-through (see
+      // the header comment). Non-api requests (assets) go on unchanged.
+      if (url.pathname.startsWith('/api/')) {
+        return new Response(JSON.stringify({ error: { code: 'not_found' } }), { status: 404 });
+      }
     }
     return real(input, init);
   };
+  window.EventSource = SilentEventSource as unknown as typeof EventSource;
   console.info(`[${devMockMarker}] monitor scenario "${name}"`);
   return true;
 }
