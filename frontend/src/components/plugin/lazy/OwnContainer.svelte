@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
+  import { hiddenValue } from '../../../lib/appSettings';
   import { driveTitle } from '../../../lib/driveNames.svelte';
   import { imageSource, placeText } from '../../../lib/appTemplates';
   import { fmt, t } from '../../../lib/i18n';
@@ -38,22 +39,27 @@
     /** The place for app data: "" is the system card. */
     place: string;
     busy: boolean;
+    /** The container that is changed; without it a new one is made. */
+    edit?: OwnSpec;
     address: (port: number) => string;
     errorText: (code: string) => string;
     oncreate: (plan: OwnPlan, name: string) => void;
     onback?: () => void;
     onclose: () => void;
   }
-  let { id, port, place, busy, address, errorText, oncreate, onback, onclose }: Props = $props();
+  let { id, port, place, busy, edit, address, errorText, oncreate, onback, onclose }: Props = $props();
 
   const steps = [t.ownStepImage, t.appsStepSetup, t.appsStepReview];
   // The page: image, setup, storage, overview. Storage is the second part of the
   // step "Einrichten", so the line of steps above shows three.
-  let step = $state(0);
-  const parts = [t.ownPartGeneral, t.ownStepStorage];
-  let named = $state(false);
   // svelte-ignore state_referenced_locally
-  let spec = $state<OwnSpec>({ image: '', name: '', ports: [{ host: port, inside: 80, proto: 'tcp' }], folders: [], env: [], args: [], memory_mb: 256, boot: true });
+  const first = edit ? 1 : 0;
+  let step = $state(first);
+  const parts = [t.ownPartGeneral, t.ownStepStorage];
+  // svelte-ignore state_referenced_locally
+  let named = $state(!!edit);
+  // svelte-ignore state_referenced_locally
+  let spec = $state<OwnSpec>(edit ? structuredClone($state.snapshot(edit)) : { image: '', name: '', ports: [{ host: port, inside: 80, proto: 'tcp' }], folders: [], env: [], args: [], memory_mb: 256, boot: true });
   let plan = $state<OwnPlan | null>(null);
   let checking = $state(false);
   let error = $state<string | null>(null);
@@ -127,7 +133,7 @@
   let auth = $state<ReturnType<typeof AdminField>>();
 </script>
 
-<Dialog {id} title={t.ownTitle} busy={busy || checking} {onclose} medium>
+<Dialog {id} title={edit ? fmt('appsSettingsOf', { name: edit.name }) : t.ownTitle} busy={busy || checking} {onclose} medium>
   <WizardSteps {steps} step={step < 2 ? step : step - 1} />
   <form novalidate autocomplete="off" onsubmit={(e) => void submit(e)}>
     <div class="page">
@@ -186,8 +192,17 @@
               <legend>{t.ownVariables}</legend>
               {#each spec.env as v, i (v)}
                 <div class="row">
-                  <label class="small wide"><span>{t.appsImage}</span><input type="text" bind:value={v.name} maxlength="128" autocapitalize="off" spellcheck="false" data-testid="own-var-name" /></label>
-                  <label class="small wide"><span>{t.ownValue}</span><input type="text" bind:value={v.value} maxlength="1024" autocapitalize="off" spellcheck="false" data-testid="own-var-value" /></label>
+                  <label class="small wide"><span>{t.appsImage}</span><input type="text" bind:value={v.name} oninput={() => {
+                        if (v.keep) v.keep = false;
+                      }} maxlength="128" autocapitalize="off" spellcheck="false" data-testid="own-var-name" /></label>
+                  <label class="small wide"><span>{t.ownValue}</span><input
+                      type="text"
+                      bind:value={v.value}
+                      oninput={() => {
+                        if (v.keep && v.value !== '') v.keep = false;
+                      }}
+                      placeholder={v.keep ? hiddenValue : undefined}
+                      maxlength="1024" autocapitalize="off" spellcheck="false" data-testid="own-var-value" /></label>
                   <button type="button" onclick={() => spec.env.splice(i, 1)}>{t.appsRemove}</button>
                 </div>
               {/each}
@@ -211,6 +226,14 @@
                 {#each memoryChoices as m (m)}<option value={m}>{fmt('appsMemoryMost', { n: m })}</option>{/each}
               </select>
             </label>
+            {#if edit}
+              <label class="field">
+                <span>{t.appsLimitLog}</span>
+                <select bind:value={spec.log_mb} data-testid="own-log">
+                  {#each [1, 5, 10, 50] as v (v)}<option value={v}>{fmt('appsMiB', { n: String(v) })}</option>{/each}
+                </select>
+              </label>
+            {/if}
             <label class="check"><input type="checkbox" bind:checked={spec.boot} /> {t.ownBoot}</label>
           </div>
         </details>
@@ -259,6 +282,7 @@
           <h4 class="overline">{t.appsImageHeading}</h4>
           <KeyValueList lined items={image} />
         </div>
+        {#if edit}<p class="help">{t.appsSettingsNote}</p>{/if}
         <Notice tone="warning">
           <p>{t.ownUnchecked}</p>
           {#if writes}<p>{t.ownFolderWriteWarn}</p>{/if}
@@ -272,8 +296,8 @@
     <div class="buttons">
       <button type="button" disabled={busy || checking} onclick={onclose}>{t.plgCancel}</button>
       <span class="gap"></span>
-      {#if step > 0 || onback}<button type="button" disabled={busy || checking} onclick={() => (step === 0 ? onback?.() : void go(step - 1))} data-testid="own-back">{t.appsBack}</button>{/if}
-      <button type="submit" class="primary" disabled={busy || checking || !ready} data-testid={step === 3 ? 'own-create' : 'own-next'}>{step === 3 ? t.appsAddConfirm : t.appsNext}</button>
+      {#if step > first || onback}<button type="button" disabled={busy || checking} onclick={() => (step === 0 ? onback?.() : void go(step - 1))} data-testid="own-back">{t.appsBack}</button>{/if}
+      <button type="submit" class="primary" disabled={busy || checking || !ready} data-testid={step === 3 ? 'own-create' : 'own-next'}>{step === 3 ? (edit ? t.appsSettingsSave : t.appsAddConfirm) : t.appsNext}</button>
     </div>
   </form>
 </Dialog>

@@ -25,7 +25,7 @@
   import { withAdmin } from '../../../lib/admin.svelte';
   import { formatDateTime } from '../../../lib/format';
   import { fmt, has, t } from '../../../lib/i18n';
-  import { createOwn, type OwnPlan } from '../../../lib/ownContainer';
+  import { createOwn, fetchOwnSettings, type OwnPlan, type OwnSpec } from '../../../lib/ownContainer';
   import {
     chooseAppPlace,
     deployApp,
@@ -367,6 +367,25 @@
     setting = { row, view: r.value };
   }
 
+  let ownEdit = $state<{ spec: OwnSpec; place: string } | null>(null);
+  async function openOwnSettings(row: Container): Promise<void> {
+    busy = true;
+    error = null;
+    const r = await change(
+      () => fetchOwnSettings(row.own!),
+      (x) => !x.ok && x.code === 'admin_required',
+    );
+    busy = false;
+    if (r === null || !alive) return;
+    if (!r.ok) {
+      subject = called(row);
+      error = ownError(r.code);
+      return;
+    }
+    detailed = null;
+    ownEdit = r.value;
+  }
+
   async function saveSettings(row: Container, wanted: AppSettingsChange): Promise<void> {
     subject = called(row);
     work = 'settings_set';
@@ -403,10 +422,10 @@
     await load();
   }
 
-  async function create(plan: OwnPlan, name: string): Promise<void> {
+  async function create(plan: OwnPlan, name: string, changing = false): Promise<void> {
     subject = name;
-    work = 'create';
-    ownRun = 'create';
+    work = changing ? 'settings_set' : 'create';
+    ownRun = changing ? null : 'create';
     busy = true;
     error = null;
     const r = await change(
@@ -416,6 +435,7 @@
     busy = false;
     if (r === null || !alive) return;
     adding = null;
+    ownEdit = null;
     if (!r.ok) {
       error = ownError(r.code);
       return;
@@ -614,6 +634,9 @@
                     {#if row.settable && list?.deploy}
                       <button type="button" class="gear" title={t.appsSettings} aria-label={fmt('appsSettingsOf', { name: called(row) })} disabled={busy || phase !== null} onclick={() => void openSettings(row)} data-testid="apps-row-settings"><Icon name="settings" /></button>
                     {/if}
+                    {#if row.own && list?.create}
+                      <button type="button" class="gear" title={t.appsSettings} aria-label={fmt('appsSettingsOf', { name: called(row) })} disabled={busy || phase !== null} onclick={() => void openOwnSettings(row)} data-testid="apps-row-own-settings"><Icon name="settings" /></button>
+                    {/if}
                     {#if (row.template && list?.deploy) || (row.own && list?.create)}
                       {#if row.update || row.own}
                         <button type="button" class="act" title={t.appsUpdate} disabled={busy || phase !== null} onclick={() => (updating = row)} data-testid="apps-update"><Icon name="download" /><span class="label">{t.appsUpdate}</span></button>
@@ -750,6 +773,20 @@
     oncreate={(plan, name) => void create(plan, name)}
     onback={list?.deploy ? () => (adding = 'app') : undefined}
     onclose={() => (adding = null)}
+  />
+{/if}
+
+{#if ownEdit}
+  <OwnContainer
+    id="apps-own-set-{plugin.id}"
+    port={freePort}
+    place={ownEdit.place}
+    edit={ownEdit.spec}
+    {busy}
+    address={appAddress}
+    errorText={ownError}
+    oncreate={(plan, name) => void create(plan, name, true)}
+    onclose={() => (ownEdit = null)}
   />
 {/if}
 
