@@ -11,7 +11,12 @@ func TestLimitsAreBounded(t *testing.T) {
 		t.Fatal("the defaults must be valid")
 	}
 	for _, bad := range []metrics.Thresholds{
-		{}, {70, 70, 85, 95}, {70, 120, 85, 95}, {70, 80, 95, 95}, {70, 80, 85, 100}, {10, 80, 85, 95},
+		{},
+		{TempRelevant: 70, TempCritical: 70, StorageRelevant: 85, StorageCritical: 95},
+		{TempRelevant: 70, TempCritical: 120, StorageRelevant: 85, StorageCritical: 95},
+		{TempRelevant: 70, TempCritical: 80, StorageRelevant: 95, StorageCritical: 95},
+		{TempRelevant: 70, TempCritical: 80, StorageRelevant: 85, StorageCritical: 100},
+		{TempRelevant: 10, TempCritical: 80, StorageRelevant: 85, StorageCritical: 95},
 	} {
 		if bad.Valid() {
 			t.Errorf("%+v must be refused", bad)
