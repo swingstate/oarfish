@@ -107,6 +107,7 @@ var openAPISummaries = map[string]string{
 	"POST /api/v1/plugins/containers":     "Run a step on an app or container",
 	"POST /api/v1/apps/own/folders":       "Folders an own container may use",
 	"POST /api/v1/apps/own/plan":          "Check the plan of an own container",
+	"POST /api/v1/apps/own/settings":      "The settings of an own container, without the values",
 	"POST /api/v1/apps/own/create":        "Create an own container",
 	"GET /api/v1/apps/registries":         "Signed-in image registries",
 	"POST /api/v1/apps/registries":        "Sign in to an image registry",

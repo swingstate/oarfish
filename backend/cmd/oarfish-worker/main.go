@@ -42,7 +42,7 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 41
+	catalogueVersion = 42
 	workerVersion    = "worker-34"
 
 	stateDir   = "/var/lib/oarfish-broker"
@@ -121,7 +121,7 @@ var operations = map[string]string{opBackupCreate: classBackup, opJournalRead: c
 	opContainersInspect: classContainers, opContainersLogs: classContainers, opContainersRecover: classContainersDeploy,
 	opContainersDeploy: classContainersDeploy, opContainersRemove: classContainers,
 	opContainersUpdate: classContainersDeploy, opContainersAutoUpdate: classContainersDeploy, opContainersAutoSet: classContainers, opContainersUpdateBack: classContainersDeploy, opContainersUpdateForget: classContainersDeploy, opContainersRemoveData: classContainersDeploy, opOwnCreate: classContainersDeploy,
-	opOwnPlan: classContainersOwn, opOwnFolders: classContainersOwn, opRegistrySet: classContainersOwn}
+	opOwnPlan: classContainersOwn, opOwnSettings: classContainersOwn, opOwnFolders: classContainersOwn, opRegistrySet: classContainersOwn}
 
 func main() {
 	os.Exit(run(os.Args[1:], stateDir, hostProbeMarker, productionVendor, productionPackages, time.Now, os.Stderr))

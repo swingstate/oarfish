@@ -30,6 +30,7 @@ const (
 	classContainersOwn = "containers-own"
 
 	opOwnPlan     = "containers.own_plan"
+	opOwnSettings = "containers.own_settings"
 	opOwnFolders  = "containers.own_folders"
 	opRegistrySet = "containers.registry_set"
 	opOwnCreate   = "containers.own_create"
@@ -60,6 +61,8 @@ type ownPlan struct {
 	Spec  owncontainer.Spec `json:"spec"`
 	Image string            `json:"image"`
 	Made  time.Time         `json:"made"`
+	// Change: the plan changes a container that is there.
+	Change bool `json:"change,omitempty"`
 }
 
 // ownRecord is a container that was created. Next is there while an update
@@ -71,6 +74,9 @@ type ownRecord struct {
 	Next  *owncontainer.Spec `json:"next,omitempty"`
 	// Prev is the version before the last good update, while it is kept.
 	Prev *ownBefore `json:"previous,omitempty"`
+	// Settings: what runs is a change of the settings, so the way back leaves
+	// the data as it is.
+	Settings bool `json:"settings,omitempty"`
 }
 
 func ownRecordName(name string) string { return filepath.Join(appsDir, "own", name+".json") }
@@ -438,6 +444,9 @@ func (h packageHost) planOwn(ctx context.Context, s *owncontainer.Spec, on deplo
 	if !s.Valid() {
 		return refusalBadRequest, nil
 	}
+	if s.Change {
+		return h.planChange(ctx, s, on, now)
+	}
 	if refusal := h.ownFacts(ctx, s, on); refusal != refusalNone {
 		return refusal, nil
 	}
@@ -486,6 +495,9 @@ func (h packageHost) createOwn(ctx context.Context, id string, now time.Time) st
 	}
 	s := &p.Spec
 	on := h.deployFacts(deployChoice{})
+	if p.Change {
+		return h.changeOwn(ctx, s, p.Image, on)
+	}
 	if refusal := h.ownFacts(ctx, s, on); refusal != refusalNone {
 		return refusal
 	}
@@ -541,6 +553,8 @@ type ownAnswerPlan struct {
 type ownAnswer struct {
 	Code string         `json:"code"`
 	Plan *ownAnswerPlan `json:"plan,omitempty"`
+	// Spec: the description of one container, without the values.
+	Spec *owncontainer.Spec `json:"spec,omitempty"`
 	// Names and More: the folders below a place, or the drives.
 	Names []string `json:"names,omitempty"`
 	More  bool     `json:"more,omitempty"`
@@ -578,6 +592,14 @@ func (h packageHost) ownAnswer(ctx context.Context, op string, in io.Reader, now
 		}
 		refusal, plan := h.planOwn(ctx, s, h.deployFacts(deployChoice{}), now)
 		return ownAnswer{Code: refusal, Plan: plan}
+	case opOwnSettings:
+		var at struct {
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(raw, &at) != nil {
+			return ownAnswer{Code: refusalBadRequest}
+		}
+		return h.ownSettings(ctx, at.Name)
 	case opRegistrySet:
 		var e registryEntry
 		if json.Unmarshal(raw, &e) != nil {

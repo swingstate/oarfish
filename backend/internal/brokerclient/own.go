@@ -12,6 +12,7 @@ import (
 const (
 	OwnPlan     = "containers.own_plan"
 	OwnFolders  = "containers.own_folders"
+	OwnSettings = "containers.own_settings"
 	RegistrySet = "containers.registry_set"
 
 	CodeUpdateRolledBack Code = "update_rolled_back"
@@ -29,7 +30,7 @@ var ImageCodes = []Code{"image_rate_limited", "image_auth_required", "image_logi
 
 // OwnCodes are the refusals of the worker on the socket.
 var OwnCodes = append([]Code{CodeBadRequest, "registry_limit", CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeNoMemoryLimit,
-	CodeImageDownload, CodeAppFolder, CodeHardwareSmall, CodeNotEnoughSpace, CodeHostPortInUse, CodeAlreadyInState}, ImageCodes...)
+	CodeImageDownload, CodeAppFolder, CodeHardwareSmall, CodeNotEnoughSpace, CodeHostPortInUse, CodeAlreadyInState, CodeContainerGone}, ImageCodes...)
 
 // Registry is one sign-in; the token is never read back.
 type Registry struct {
@@ -59,7 +60,7 @@ type ownRequest struct {
 
 // OwnStart starts the worker that waits for its input on the socket.
 func (c *Client) OwnStart(ctx context.Context, op, grant, cid string) Code {
-	if !validCorrelationID(cid) || !ValidGrant(grant) || op != OwnPlan && op != OwnFolders && op != RegistrySet {
+	if !validCorrelationID(cid) || !ValidGrant(grant) || op != OwnPlan && op != OwnFolders && op != OwnSettings && op != RegistrySet {
 		return CodeInternal
 	}
 	return c.outcome(ctx, ownRequest{head: head{protocolVersion, op, cid}, Grant: grant, Plugin: containersID, Engine: "podman"})

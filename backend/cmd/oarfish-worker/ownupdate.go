@@ -211,7 +211,7 @@ func (h packageHost) restartOwn(ctx context.Context, r ownRecord, start bool) st
 	if start && !h.podman(ctx, "start", r.Spec.Container()) {
 		return refusalUpdateFailed
 	}
-	r.Step, r.Next = stepDone, nil
+	r.Step, r.Next, r.Settings = stepDone, nil, false
 	if h.keepOwn(r) != nil {
 		return refusalUpdateFailed
 	}
@@ -223,7 +223,7 @@ func (h packageHost) ownWayBack(ctx context.Context, r ownRecord, uid, gid int) 
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), wayBackDeadline)
 	defer cancel()
 	folder, ok := h.ownFolder(&r.Spec)
-	if !ok || !h.podman(ctx, "rm", "--force", "--ignore", r.Spec.Container()) || !h.foldersBack(ctx, folder, ownSubs(&r.Spec)) ||
+	if !ok || !h.podman(ctx, "rm", "--force", "--ignore", r.Spec.Container()) || !r.Settings && !h.foldersBack(ctx, folder, ownSubs(&r.Spec)) ||
 		h.givenFolders(ctx, &r.Spec) != refusalNone || h.startOwn(ctx, &r.Spec, r.Image, uid, gid) != refusalNone {
 		return refusalUpdateFailed
 	}

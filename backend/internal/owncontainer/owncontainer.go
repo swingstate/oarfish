@@ -59,6 +59,9 @@ type Spec struct {
 	LogMB    int      `json:"log_mb"`
 	// MinFreeGB is what has to stay free on the system card.
 	MinFreeGB int `json:"min_free_gb"`
+	// Change: the description replaces the one of a container that is there
+	// (ADR 0019 A30). Only a plan asks for this; no record holds it.
+	Change bool `json:"change,omitempty"`
 }
 
 // Port is a port of the hardware that leads into the container.
@@ -81,6 +84,8 @@ type Folder struct {
 type Var struct {
 	Name  string `json:"name"`
 	Value string `json:"value"`
+	// Keep: in a change, the value stays; it was never shown.
+	Keep bool `json:"keep,omitempty"`
 }
 
 var (
@@ -226,7 +231,7 @@ func clean(s string) bool {
 }
 
 // Valid checks a description a person made.
-func (s *Spec) Valid() bool { return len(s.Folders) <= maxFolders && s.ValidStored() }
+func (s *Spec) Valid() bool { return (len(s.Folders) <= maxFolders || s.Change) && s.ValidStored() }
 
 // ValidStored checks a description that may hold folders the image asked for.
 func (s *Spec) ValidStored() bool {
@@ -264,7 +269,7 @@ func (s *Spec) ValidStored() bool {
 	}
 	names := map[string]bool{}
 	for _, v := range s.Env {
-		if !reVar.MatchString(v.Name) || names[v.Name] || len(v.Value) > maxValue || !clean(v.Value) {
+		if !reVar.MatchString(v.Name) || names[v.Name] || len(v.Value) > maxValue || !clean(v.Value) || v.Keep && (!s.Change || v.Value != "") {
 			return false
 		}
 		names[v.Name] = true
