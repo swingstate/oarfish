@@ -403,6 +403,7 @@ type Exception struct{ Plugin, View, Reason, Decision string }
 // Exceptions is table C-8.
 var Exceptions = []Exception{
 	{Plugin: "files", View: "manager", Reason: "Two panes with selection, drag and drop, upload and an editor cannot be said with the elements of C-4. The page is the core page `#/files`; no plugin process runs for it.", Decision: "D-C158"},
+	{Plugin: "monitor", View: "overview", Reason: "One compact row per check with state, last run, interval and a run button, plus a settings dialog, cannot be said with the elements of C-4. The page is the core page under Erweiterungen; no plugin process runs for it, the state lives in the service.", Decision: "D-C197"},
 }
 
 // ProviderContract is a provider contract of contract section 11. It is not a

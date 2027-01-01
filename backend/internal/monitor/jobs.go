@@ -296,7 +296,7 @@ func (s *Service) runHealth(ctx context.Context, now time.Time) jobOutcome {
 			}
 		}
 		if len(warn) > 0 {
-			out.checks[CheckDriveHealth] = checkState{State: StateFinding, At: &at, Params: map[string]any{"drives": warn}}
+			out.checks[CheckDriveHealth] = checkState{State: StateFinding, At: &at, Params: map[string]any{"drives": len(warn)}}
 		} else {
 			out.checks[CheckDriveHealth] = checkState{State: StateOK, At: &at, Params: map[string]any{"drives": len(readings)}}
 		}

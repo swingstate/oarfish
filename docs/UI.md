@@ -925,6 +925,26 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `alertImpact` | Auswirkung | Impact |
 | `alertNext` | Nächster Schritt | Next step |
 | `alertMeasured` | Gemessen {read_at} | Measured {read_at} |
+| `monIntro` | Sie prüft Hardware, Laufwerke und Updates nach einem Zeitplan. Befunde stehen bei den Hinweisen. | It checks hardware, drives and updates on a schedule. Findings appear with the alerts. |
+| `monSettings` | Einstellungen | Settings |
+| `monSettingsTitle` | Einstellungen der Überwachung | Monitoring settings |
+| `monSettingsIntro` | Wählen Sie je Bereich, ob er regelmäßig prüft und wie oft. | Choose for each area whether it checks regularly and how often. |
+| `monJobOn` | Regelmäßig prüfen | Check regularly |
+| `monEveryLabel` | Intervall | Interval |
+| `monSave` | Speichern | Save |
+| `monCancel` | Abbrechen | Cancel |
+| `monSaveError` | Die Einstellungen konnten nicht gespeichert werden. | The settings could not be saved. |
+| `monLoadError` | Die Überwachung konnte nicht geladen werden. | Monitoring could not be loaded. |
+| `monRunError` | Die Prüfung konnte nicht gestartet werden. | The check could not be started. |
+| `monRunning` | Prüft … | Checking … |
+| `monRunNow` | Jetzt prüfen | Check now |
+| `monNever` | Noch nie geprüft | Never checked |
+| `monLastRun` | Zuletzt {at} | Last {at} |
+| `monEveryMinutes` | Alle {n} Minuten | Every {n} minutes |
+| `monEveryHour` | Jede Stunde | Every hour |
+| `monEveryHours` | Alle {n} Stunden | Every {n} hours |
+| `monEveryDay` | Täglich | Daily |
+| `monEveryDays` | Alle {n} Tage | Every {n} days |
 | `level.critical` | Kritisch | Critical |
 | `level.relevant` | Wichtig | Important |
 | `level.informational` | Information | Information |

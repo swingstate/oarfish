@@ -1,0 +1,123 @@
+// Fixtures of the page Überwachung (ADR 0031 M5): the answers of
+// /api/v1/monitor in the shape of the service, for the development scenario
+// mode. All values are synthetic; no host name, user name or address appears.
+import type { MonitorCheck, MonitorJob, MonitorPageData } from './monitor.svelte';
+import type { PluginEntry, PluginsOverview } from './plugins.svelte';
+
+const at = '2027-01-01T12:00:00Z';
+const earlier = '2027-01-01T11:55:00Z';
+
+function job(id: string, everyMin: number, choices: number[], checks: MonitorJob['checks'], on = true, lastRun?: string): MonitorJob {
+  return { id, on, every_min: everyMin, choices_min: choices, last_run: lastRun, checks };
+}
+
+const ok = (id: string, params?: Record<string, string | number>) => ({ id, state: 'ok', at, params });
+
+/** The sensors job: temperature, fan, power, disk space and RAID. */
+function sensors(state: 'ok' | 'finding' | 'absent' | 'failed' = 'ok'): MonitorJob {
+  const checks: MonitorCheck[] =
+    state === 'absent'
+      ? [
+          { id: 'temperature', state: 'ok', at, params: { celsius: 52 } },
+          { id: 'fan', state: 'absent', at },
+          { id: 'power', state: 'absent', at },
+          { id: 'disk', state: 'ok', at, params: { percent: 41 } },
+          { id: 'raid', state: 'absent', at },
+        ]
+      : state === 'failed'
+        ? ['temperature', 'fan', 'power', 'disk', 'raid'].map((id) => ({ id, state: 'failed', at }))
+        : [
+            { id: 'temperature', state: state === 'finding' ? 'finding' : 'ok', at, params: { celsius: state === 'finding' ? 76 : 52 } },
+            { id: 'fan', state: 'ok', at, params: { rpm: 2400 } },
+            { id: 'power', state: 'ok', at },
+            { id: 'disk', state: state === 'finding' ? 'finding' : 'ok', at, params: { percent: state === 'finding' ? 91 : 41 } },
+            { id: 'raid', state: 'ok', at, params: { arrays: 1 } },
+          ];
+  return job('sensors', 5, [5, 15, 60], checks, true, at);
+}
+
+function health(state: 'ok' | 'finding' | 'absent' | 'failed' = 'ok'): MonitorJob {
+  const checks: MonitorCheck[] =
+    state === 'absent'
+      ? [{ id: 'drive_health', state: 'absent', at }]
+      : state === 'failed'
+        ? [{ id: 'drive_health', state: 'failed', at }]
+        : [{ id: 'drive_health', state: state === 'finding' ? 'finding' : 'ok', at, params: { drives: state === 'finding' ? 1 : 1 } }];
+  return job('health', 360, [360, 1440], checks, true, at);
+}
+
+function release(state: 'ok' | 'finding' | 'failed' = 'ok'): MonitorJob {
+  const checks: MonitorCheck[] =
+    state === 'failed'
+      ? [{ id: 'release', state: 'failed', at }]
+      : [{ id: 'release', state: state === 'finding' ? 'finding' : 'ok', at, params: state === 'finding' ? { version: 'v0.2.0' } : undefined }];
+  return job('release', 1440, [1440, 10080], checks, true, at);
+}
+
+function applist(state: 'ok' | 'absent' | 'failed' = 'ok'): MonitorJob {
+  const checks: MonitorCheck[] =
+    state === 'absent'
+      ? [{ id: 'applist', state: 'absent', at }]
+      : state === 'failed'
+        ? [{ id: 'applist', state: 'failed', at }]
+        : [{ id: 'applist', state: 'ok', at }];
+  return job('applist', 10080, [1440, 4320, 10080, 20160, 43200], checks, true, at);
+}
+
+/** The page data of a scenario. */
+export function monitorScenario(name: string): MonitorPageData | null {
+  const jobs: Record<string, MonitorJob[]> = {
+    'monitor-ok': [sensors(), health(), release(), applist()],
+    'monitor-finding': [sensors('finding'), health('finding'), release('finding'), applist()],
+    'monitor-absent': [sensors('absent'), health('absent'), release(), applist('absent')],
+    'monitor-failed': [sensors('failed'), health(), release('failed'), applist('failed')],
+    'monitor-never': [
+      job('sensors', 5, [5, 15, 60], ['temperature', 'fan', 'power', 'disk', 'raid'].map((id) => ({ id, state: 'never' }))),
+      job('health', 360, [360, 1440], [{ id: 'drive_health', state: 'never' }]),
+      job('release', 1440, [1440, 10080], [{ id: 'release', state: 'never' }]),
+      job('applist', 10080, [1440, 4320, 10080, 20160, 43200], [{ id: 'applist', state: 'never' }]),
+    ],
+    'monitor-off-job': [sensors(), job('health', 360, [360, 1440], [{ id: 'drive_health', state: 'ok', at }], false, earlier), release(), applist()],
+  };
+  const found = jobs[name];
+  return found ? { schema_version: 1, on: true, jobs: found } : null;
+}
+
+/** The names of the scenarios of the page. */
+export function monitorScenarioNames(): string[] {
+  return ['monitor-ok', 'monitor-finding', 'monitor-absent', 'monitor-failed', 'monitor-never', 'monitor-off-job'];
+}
+
+const monitorTexts = {
+  de: {
+    'plg.monitor.name': 'Überwachung',
+    'plg.monitor.summary': 'Prüft Hardware, Laufwerke und Updates nach einem Zeitplan.',
+    'plg.monitor.why.system_read': 'Liest Temperatur, Lüfter, Strom, Plattenplatz, RAID-Zustand, Laufwerksgesundheit und den Stand der Updates.',
+    'plg.monitor.page.text': 'Die Überwachung öffnen Sie über die Seite Erweiterungen.',
+  },
+  en: {
+    'plg.monitor.name': 'Monitoring',
+    'plg.monitor.summary': 'Checks hardware, drives and updates on a schedule.',
+    'plg.monitor.why.system_read': 'Reads temperature, fan, power, disk space, RAID state, drive health and the state of updates.',
+    'plg.monitor.page.text': 'Open monitoring from the page Extensions.',
+  },
+};
+
+/** The registry entry of the plugin, active with its page contribution. */
+export function monitorEntry(state = 'active'): PluginEntry {
+  return {
+    id: 'monitor',
+    version: '0.1.0',
+    name_key: 'plg.monitor.name',
+    summary_key: 'plg.monitor.summary',
+    state,
+    failures: 0,
+    contributions: state === 'active' || state === 'needs_approval' ? [{ point: 'page', group: 'system', view: 'overview' }] : [],
+    texts: monitorTexts,
+  };
+}
+
+/** The registry answer with the plugin monitor. */
+export function monitorOverview(state = 'active'): PluginsOverview {
+  return { schema_version: 1, system: 'ok', any_available: true, plugins: [monitorEntry(state)] };
+}
