@@ -96,6 +96,8 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   tempNone: 'No temperature sensors found.',
   tempSoc: 'SoC / CPU',
   tempSensorId: 'Sensor',
+  'tempSource.thermal_zone': 'Thermal zone',
+  'tempSource.hwmon': 'Hardware monitor',
 
   // ---- Storage ----
   storageHeading: 'Storage',

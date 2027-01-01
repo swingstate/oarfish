@@ -108,6 +108,8 @@ export const deUi = {
   tempNone: 'Keine Temperatursensoren gefunden.',
   tempSoc: 'SoC / CPU',
   tempSensorId: 'Sensor',
+  'tempSource.thermal_zone': 'Thermal Zone',
+  'tempSource.hwmon': 'Hardware-Monitor',
 
   // ---- Storage ----
   storageHeading: 'Speicherplatz',

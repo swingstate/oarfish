@@ -945,6 +945,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `tempNone` | Keine Temperatursensoren gefunden. | No temperature sensors found. |
 | `tempSoc` | SoC / CPU | SoC / CPU |
 | `tempSensorId` | Sensor | Sensor |
+| `tempSource.thermal_zone` | Thermal Zone | Thermal zone |
+| `tempSource.hwmon` | Hardware-Monitor | Hardware monitor |
 | `storageHeading` | Speicherplatz | Storage |
 | `storageNone` | Kein Speicherplatz gefunden. | No storage found. |
 | `storageUsedOf` | {used} von {total} belegt | {used} of {total} used |
