@@ -1396,6 +1396,24 @@
         "summary": "Run one check now"
       }
     },
+    "/api/v1/monitor/history": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The history of the checks"
+      }
+    },
     "/api/v1/monitor/settings": {
       "post": {
         "parameters": [

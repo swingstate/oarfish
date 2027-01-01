@@ -314,6 +314,9 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/monitor": {target: audit.TargetMonitor, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: a.whileMonitorOn(mon.get)},
 		}},
+		"/api/v1/monitor/history": {target: audit.TargetMonitor, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: a.whileMonitorOn(mon.history)},
+		}},
 		"/api/v1/monitor/check": {target: audit.TargetMonitor, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: a.whileMonitorOn(mon.check)},
 		}},

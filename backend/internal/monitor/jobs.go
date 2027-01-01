@@ -2,6 +2,7 @@ package monitor
 
 import (
 	"context"
+	"math"
 	"time"
 
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
@@ -256,12 +257,16 @@ func (s *Service) runSensors(ctx context.Context, now time.Time) jobOutcome {
 		out.checks[CheckDisk] = checkState{State: StateAbsent, At: &at}
 	} else {
 		max := 0.0
+		volumes := map[string]any{}
 		for _, st := range snap.Storage {
+			if len(volumes) < 8 {
+				volumes[st.MountPoint] = math.Round(st.UsedPercent*10) / 10
+			}
 			if st.UsedPercent > max {
 				max = st.UsedPercent
 			}
 		}
-		cs := checkState{State: StateOK, At: &at, Params: map[string]any{"percent": max}}
+		cs := checkState{State: StateOK, At: &at, Params: map[string]any{"percent": max, "volumes": volumes}}
 		for i := range alerts {
 			if len(alerts[i].ID) > len("storage_usage:") && alerts[i].ID[:len("storage_usage:")] == "storage_usage:" {
 				cs.State = StateFinding

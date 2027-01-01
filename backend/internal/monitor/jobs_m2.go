@@ -161,6 +161,7 @@ func (s *Service) runApps(ctx context.Context, now time.Time) jobOutcome {
 	before := s.restarts
 	s.restarts = map[string]int{}
 	apps, updates := 0, 0
+	var memory int64
 	var faults []metrics.Alert
 	for _, r := range list.Rows {
 		name := r.Own
@@ -171,6 +172,7 @@ func (s *Service) runApps(ctx context.Context, now time.Time) jobOutcome {
 			continue // not an app of Oarfish
 		}
 		apps++
+		memory += r.MemoryKiB
 		if r.Update {
 			updates++
 		}
@@ -197,10 +199,10 @@ func (s *Service) runApps(ctx context.Context, now time.Time) jobOutcome {
 	if apps == 0 {
 		state = StateAbsent
 	}
-	out.checks[CheckApps] = checkState{State: state, At: &at, Params: map[string]any{"apps": apps}}
+	out.checks[CheckApps] = checkState{State: state, At: &at, Params: map[string]any{"apps": apps, "memory_kib": int(memory)}}
 	out.checks[CheckAppUpdates] = checkState{State: state, At: &at}
 	if len(faults) > 0 {
-		out.checks[CheckApps] = checkState{State: StateFinding, At: &at, Params: map[string]any{"apps": apps, "faults": len(faults)}}
+		out.checks[CheckApps] = checkState{State: StateFinding, At: &at, Params: map[string]any{"apps": apps, "faults": len(faults), "memory_kib": int(memory)}}
 	}
 	out.findings = faults
 	if updates > 0 {

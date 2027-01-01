@@ -49,6 +49,8 @@ var checkStates = []string{StateOK, StateFinding, StateFailed, StateAbsent, Stat
 type fileState struct {
 	Schema int                 `json:"schema"`
 	Jobs   map[JobID]*jobState `json:"jobs"`
+	// History: the person switched the recording on (ORB-MON-017).
+	History bool `json:"history,omitempty"`
 }
 
 // jobState is the persisted state of one job.

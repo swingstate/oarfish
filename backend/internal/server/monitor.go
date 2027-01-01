@@ -15,6 +15,8 @@ import (
 // implements it.
 type MonitorSource interface {
 	Page() monitor.PageData
+	History() monitor.HistoryData
+	SetHistory(ctx context.Context, on bool) error
 	SetSettings(ctx context.Context, settings []monitor.JobSetting) error
 	RunNow(ctx context.Context, id monitor.JobID) error
 }
@@ -108,6 +110,15 @@ func (a *monitorAPI) check(w http.ResponseWriter, r *http.Request, s *auth.Sessi
 // setSettings applies the settings of the dialog: on/off per job and an
 // interval from the closed list. Changing them needs the administration mode,
 // as the setting of Files does; the change is recorded.
+// history answers the data of the charts (ORB-MON-017).
+func (a *monitorAPI) history(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
+	if a.m == nil {
+		writeError(w, r, http.StatusServiceUnavailable, errMonitorOff)
+		return
+	}
+	writeJSON(w, http.StatusOK, a.m.History())
+}
+
 func (a *monitorAPI) setSettings(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 	if a.m == nil {
 		writeError(w, r, http.StatusServiceUnavailable, errMonitorOff)
@@ -115,11 +126,13 @@ func (a *monitorAPI) setSettings(w http.ResponseWriter, r *http.Request, s *auth
 	}
 	var body struct {
 		Jobs []monitor.JobSetting `json:"jobs"`
+		// History: the switch of the recording; absent leaves it.
+		History *bool `json:"history"`
 	}
 	if !decodePluginBody(w, r, &body, 4<<10) {
 		return
 	}
-	if len(body.Jobs) == 0 || len(body.Jobs) > len(monitor.JobIDs()) {
+	if len(body.Jobs) == 0 && body.History == nil || len(body.Jobs) > len(monitor.JobIDs()) {
 		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
 		return
 	}
@@ -136,6 +149,9 @@ func (a *monitorAPI) setSettings(w http.ResponseWriter, r *http.Request, s *auth
 		return
 	}
 	err := a.m.SetSettings(r.Context(), body.Jobs)
+	if err == nil && body.History != nil {
+		err = a.m.SetHistory(r.Context(), *body.History)
+	}
 	switch {
 	case err == nil:
 		record(audit.Success)
