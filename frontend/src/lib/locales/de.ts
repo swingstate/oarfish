@@ -2002,6 +2002,13 @@ export const deUi = {
   // ---- Plugins: page "Erweiterungen", renderer, extension points (G8.3, ADR 0015 P5, P6) ----
   navPlugins: 'Erweiterungen',
   plgIntro: 'Erweiterungen kommen nur aus signierten Oarfish-Releases.',
+  costPart: 'Teil von Oarfish, nicht einzeln messbar.',
+  costNow: 'Jetzt: {memory} Arbeitsspeicher, {cpu} Prozessor.',
+  costAbout: 'ca.',
+  costAbsent: 'nicht vorhanden',
+  costPerApp: 'Je App',
+  costContainers: 'Container',
+  costPlugins: 'Erweiterungen:',
   plgLoading: 'Die Erweiterungen werden gelesen …',
   plgLoadError: 'Die Erweiterungen konnten nicht geladen werden.',
   plgReload: 'Neu laden',

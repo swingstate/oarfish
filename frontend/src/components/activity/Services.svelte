@@ -10,6 +10,7 @@
   import { formatBytes, formatDateTime, formatPercent } from '../../lib/format';
   import { groupOf, serviceGroups, type ServiceGroup } from '../../lib/serviceGroups';
   import { fetchUsage, type Usage } from '../../lib/usage';
+  import { pluginCost } from '../../lib/pluginUsage';
   import { fmt, t } from '../../lib/i18n';
   import type { Tone } from '../../lib/ui';
   import {
@@ -225,6 +226,18 @@
   const stateTone = (s: string): Tone =>
     s === 'active' ? 'success' : s === 'failed' ? 'critical' : s === 'maintenance' ? 'warning' : ['activating', 'deactivating', 'reloading', 'refreshing'].includes(s) ? 'information' : 'neutral';
 
+  // What the extensions that can be measured alone take (ADR 0031 M12).
+  const pluginCosts = $derived(
+    (
+      [
+        ['containers', t.costContainers, !!usage?.containers?.length],
+        ['tailscale', 'Tailscale', !!usage?.units.some((u) => u.name === 'tailscaled.service')],
+      ] as const
+    ).flatMap(([id, name, there]) => {
+      const cost = there ? pluginCost(id, usage) : null;
+      return cost && cost !== 'part' && cost.memory !== null ? [`${name} ${cost.estimated ? t.costAbout + ' ' : ''}${bytesText(cost.memory)}`] : [];
+    }),
+  );
   const used = $derived(new Map(usage?.units.map((u) => [u.name, u]) ?? []));
   const memoryOf = (name: string) => used.get(name)?.memory_bytes ?? null;
 
@@ -334,6 +347,7 @@
             <p class="totals" data-testid="act-totals">
               <span>{t.cpuHeading} <strong class="num">{percentText(usage.cpu_percent)}</strong></span>
               <span>{t.memHeading} <strong class="num">{bytesText(usage.memory_used_bytes)}</strong> {fmt('ofTotal', { total: bytesText(usage.memory_total_bytes) })}</span>
+              {#if pluginCosts.length > 0}<span data-testid="act-plugin-costs">{t.costPlugins} {pluginCosts.join(' · ')}</span>{/if}
             </p>
           {/if}
           <button type="button" class="refresh" onclick={() => void load()} disabled={refreshing} data-testid="act-refresh">{refreshing ? t.actRefreshing : t.actRefresh}</button>
