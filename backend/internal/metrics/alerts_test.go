@@ -280,3 +280,53 @@ func TestWriteLoadAlert(t *testing.T) {
 		t.Error("the first day is judged")
 	}
 }
+
+// TestScheduledFindingsMerge: the findings of the scheduled checks of the
+// plugin monitor replace the live alert with the same id (while the plugin is
+// active its checks are the readings of the rules they cover) and are added
+// otherwise (ORB-MON-007).
+func TestScheduledFindingsMerge(t *testing.T) {
+	live := Evaluate(withTemp(75), AlertContext{})
+	if len(live) != 1 || live[0].ID != "cpu_temperature" {
+		t.Fatalf("live alerts: %+v", live)
+	}
+	// A scheduled finding with the same id replaces the live alert, with its
+	// own reading time.
+	scheduled := Alert{
+		ID:       "cpu_temperature",
+		Level:    LevelRelevant,
+		Cause:    Message{Key: "alert.cpu_temperature.relevant.cause", Params: map[string]any{"celsius": 74.0, "read_at": "2027-01-01T12:00:00Z"}},
+		Impact:   Message{Key: "alert.cpu_temperature.relevant.impact", Params: map[string]any{"read_at": "2027-01-01T12:00:00Z"}},
+		NextStep: Message{Key: "alert.cpu_temperature.relevant.next", Params: map[string]any{"read_at": "2027-01-01T12:00:00Z"}},
+	}
+	other := Alert{ID: "update_available", Level: LevelInformational,
+		Cause:  Message{Key: "alert.update_available.cause", Params: map[string]any{"version": "v0.2.0"}},
+		Impact: Message{Key: "alert.update_available.impact"}, NextStep: Message{Key: "alert.update_available.next"}}
+	got := Evaluate(withTemp(75), AlertContext{Scheduled: []Alert{scheduled, other}})
+	if len(got) != 2 {
+		t.Fatalf("merged alerts: %+v", got)
+	}
+	for _, a := range got {
+		if a.ID == "cpu_temperature" && a.Cause.Params["read_at"] != "2027-01-01T12:00:00Z" {
+			t.Errorf("the live alert was not replaced by the scheduled finding: %+v", a)
+		}
+	}
+	found := false
+	for _, a := range got {
+		if a.ID == "update_available" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("the scheduled finding without a live alert was not added")
+	}
+	// A scheduled finding for a rule the live snapshot does not alert stays.
+	quiet := Evaluate(healthy(), AlertContext{Scheduled: []Alert{other}})
+	if len(quiet) != 1 || quiet[0].ID != "update_available" {
+		t.Errorf("healthy snapshot with a scheduled finding: %+v", quiet)
+	}
+	// While the plugin is off there are no scheduled findings: unchanged.
+	if plain := Evaluate(withTemp(75), AlertContext{}); len(plain) != 1 {
+		t.Errorf("without scheduled findings: %+v", plain)
+	}
+}

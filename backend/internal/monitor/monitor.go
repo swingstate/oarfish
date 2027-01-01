@@ -370,7 +370,13 @@ func (s *Service) runJob(ctx context.Context, d jobDef, now time.Time) {
 	js := s.st.Jobs[d.id]
 	if out.postpone {
 		// A busy system or a rate-limit wait: not an error, the next slot.
-		next := now.Add(s.jitter(d.defEveryOf(js)))
+		// A real result (the source is not there) is still recorded.
+		if out.keep {
+			for c, cs := range out.checks {
+				js.Checks[c] = cs
+			}
+		}
+		next := now.Add(d.defEveryOf(js) + s.jitter(d.defEveryOf(js)))
 		js.NextRun = &next
 		s.saveLocked()
 		return
@@ -390,7 +396,7 @@ func (s *Service) runJob(ctx context.Context, d jobDef, now time.Time) {
 	} else {
 		js.Failures = 0
 	}
-	next := now.Add(s.jitter(d.defEveryOf(js)))
+	next := now.Add(d.defEveryOf(js) + s.jitter(d.defEveryOf(js)))
 	js.NextRun = &next
 	s.saveLocked()
 }

@@ -123,9 +123,11 @@ type jobOutcome struct {
 	findings []metrics.Alert
 	// failed counts towards the quiet hint after three failures; postpone
 	// (a busy system or a rate-limit wait) is not a failure and tries again
-	// at the next slot (ADR 0031 M1).
+	// at the next slot. keep says that the checks are a real result (the
+	// source is not there) and are recorded even while the job waits.
 	failed   bool
 	postpone bool
+	keep     bool
 }
 
 // ---- the sources of the jobs -------------------------------------------------
@@ -355,6 +357,7 @@ func (s *Service) runAppList(ctx context.Context, now time.Time) jobOutcome {
 	if s.cfg.ContainersOn != nil && !s.cfg.ContainersOn(ctx) {
 		out.checks[CheckAppList] = checkState{State: StateAbsent, At: &at}
 		out.postpone = true
+		out.keep = true
 		return out
 	}
 	code, _, stamp := s.cfg.AppList.Check(ctx)

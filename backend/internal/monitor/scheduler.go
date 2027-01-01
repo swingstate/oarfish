@@ -39,6 +39,19 @@ func (s *Service) jitter(every time.Duration) time.Duration {
 	return time.Duration(s.cfg.Rand() * float64(bound))
 }
 
+// overdueGap answers the small jittered pause between two overdue jobs: they
+// run one after the other, not minutes apart (ADR 0031 M1).
+func (s *Service) overdueGap(every time.Duration) time.Duration {
+	bound := every / 10
+	if bound > 30*time.Second {
+		bound = 30 * time.Second
+	}
+	if bound < minWake {
+		bound = minWake
+	}
+	return time.Duration(s.cfg.Rand() * float64(bound))
+}
+
 // armLocked arms the next wake of the chain (s.mu held). A delay below minWake
 // is raised to it; a stale generation drops out in wake.
 func (s *Service) armLocked(gen int64, d time.Duration) {
@@ -110,11 +123,11 @@ func (s *Service) untilNextLocked(now time.Time) (time.Duration, bool) {
 }
 
 // nextWakeLocked answers the delay of the next wake after a run: another due
-// job after its jitter gap, or the earliest next run (s.mu held).
+// job after its small jitter gap, or the earliest next run (s.mu held).
 func (s *Service) nextWakeLocked(now time.Time) (time.Duration, bool) {
 	if due := s.dueLocked(now); len(due) > 0 {
-		// Overdue jobs run one after the other, with jitter.
-		return s.jitter(due[0].defEveryOf(s.st.Jobs[due[0].id])), true
+		// Overdue jobs run one after the other, with a small jitter gap.
+		return s.overdueGap(due[0].defEveryOf(s.st.Jobs[due[0].id])), true
 	}
 	return s.untilNextLocked(now)
 }
@@ -168,7 +181,7 @@ func (s *Service) wake(gen int64) {
 		// not an error and counts no failure.
 		for _, d := range due {
 			js := s.st.Jobs[d.id]
-			next := now.Add(s.jitter(d.defEveryOf(js)))
+			next := now.Add(d.defEveryOf(js) + s.jitter(d.defEveryOf(js)))
 			js.NextRun = &next
 		}
 		s.saveLocked()
