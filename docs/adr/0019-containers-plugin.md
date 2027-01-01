@@ -510,6 +510,6 @@ Owner request in chat on 2026-12-29. Every app has the restart policy `always`, 
 - **Apps with several containers.** Memory, log size and variables go to the main container; the others keep running. A new port makes all containers of the app anew with the images they run, because one of them holds the network. Names that point to the further containers, their keys and the closed registration are locked.
 - **SafeBucket address.** The page shows the address the app is set up for. A new one rewrites the address lines of its file and the access rule of its store; keys and first account stay. Publishing it further also needs a reachable file store; the storage lines stay locked.
 - **Own containers.** The dialog of a new container opens filled: ports, variables, folders, memory, log size and the start behaviour can change; image, name, command and the place of the own folders stay. Values of variables are not returned. `containers.own_settings` reads over the socket; a change is a plan (`containers.own_plan`) that `containers.own_create` runs with the image that is there. No data is copied or removed; a folder that is taken out stays on the drive. A kept previous version is dropped. A stopped container is stopped again.
-- **Gap.** The backup does not carry these values; after a restore the defaults of the list apply. Open for a later change.
+- **Backup.** The backup carries these values (D-C206, ADR 0022 A6).
 - **Not checked:** nothing was run on a device.
 

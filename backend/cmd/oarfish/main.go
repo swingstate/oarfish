@@ -397,11 +397,12 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 						p := am.Profile()
 						logMB, free := server.NewAppPlace(stateDir).AppLimits()
 						return backup.Profile{DisplayName: p.DisplayName, StartFolder: p.StartFolder},
-							backup.Settings{TrashPercent: trash.Percent(), AppLogMB: logMB, AppMinFreeGB: free}
+							backup.Settings{TrashPercent: trash.Percent(), AppLogMB: logMB, AppMinFreeGB: free, Monitor: mon.Saved()}
 					}}),
 				Active:   func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "backup") },
 				StateDir: stateDir,
 				Log:      log,
+				Monitor:  mon.Saved,
 			}),
 			server.WithLAN(rt.Status), server.WithSettings(ctl), server.WithLANInfo(rt.Info), server.WithAuthority(rt.Authority),
 			server.WithTailnetInfo(func(r *http.Request) server.TailnetInfo {

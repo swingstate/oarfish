@@ -1150,7 +1150,18 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `backupErr.csrf_failed` | Die Seite ist nicht mehr gültig angemeldet. Laden Sie die Seite neu. | The page is no longer signed in properly. Reload the page. |
 | `backupErr.backup_no_broker` | Der Verwaltungsdienst von Oarfish antwortet nicht. | The administration service of Oarfish does not answer. |
 | `backupErr.backup_no_worker` | Das Hilfsprogramm der Sicherung hat nicht geantwortet. Details stehen unter Aktivität, Protokoll. | The backup helper did not answer. Details are under Activity, Log. |
-| `backupNoApps` | Dateien auf Laufwerken und Freigaben sind nie in der Sicherung. App-Daten noch nicht. | Files on drives and shares are never in the backup. App data not yet. |
+| `backupNoApps` | Dateien auf Laufwerken und Freigaben sind nie in der Sicherung. Apps und ihre Daten noch nicht, nur ihre Einstellungen. | Files on drives and shares are never in the backup. Apps and their data are not yet, only their settings. |
+| `restoreAppCount` | Apps: {count}, davon hier vorhanden: {there} | Apps: {count}, of these here: {there} |
+| `restoreAppsHint` | Geändert werden nur Apps, die schon hinzugefügt sind. Sie starten dabei neu. Apps und ihre Daten sind nicht in der Sicherung; bei eigenen Containern bleiben die Ordner wie hier. | Only apps that are already added are changed. They restart. Apps and their data are not in the backup; folders of own containers stay as they are here. |
+| `restoreMonitoring` | Monitoring | Monitoring |
+| `restoreApp.done` | wiederhergestellt | restored |
+| `restoreApp.exists` | unverändert | unchanged |
+| `restoreApp.failed` | nicht wiederhergestellt | not restored |
+| `restoreApp.not_added` | nicht hinzugefügt. Erst hinzufügen, dann die Sicherung noch einmal einspielen. | not added. Add it first, then restore the backup again. |
+| `restoreApp.apps_off` | nicht geändert, die Erweiterung „Apps“ ist nicht bereit | not changed, the extension Apps is not ready |
+| `restoreApp.other_image` | nicht geändert, hier läuft ein anderes Image | not changed, another image runs here |
+| `restoreApp.monitor_off` | nicht geändert, erst „Monitoring“ einschalten | not changed, switch on Monitoring first |
+| `restoreAppFailed` | nicht wiederhergestellt. Grund: {code} | not restored. Reason: {code} |
 | `backupWhere` | Wohin? | Where to? |
 | `backupWhereDownload` | Herunterladen | Download |
 | `backupWherePlace` | Laufwerk oder Netzwerkordner | Drive or network folder |
@@ -1191,10 +1202,10 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `backupWhat` | Was sichern? | What to back up? |
 | `backupPartAccount` | Anmeldekonto | Sign-in account |
 | `backupPartAccountText` | Name, Passwort, Anzeigename | Name, password, display name |
-| `backupPartSettingsText` | Hinweise, Papierkorb, Grenzen für Apps | Notices, trash, limits for apps |
+| `backupPartSettingsText` | Hinweise, Papierkorb, Grenzen für Apps, Monitoring | Notices, trash, limits for apps, Monitoring |
 | `backupPartSharesText` | Mit Zugangsdaten | With sign-in data |
-| `backupPartApps` | Apps | Apps |
-| `backupPartAppsText` | Welche Apps mit welchen Einstellungen | Which apps with which settings |
+| `backupPartApps` | App-Einstellungen | App settings |
+| `backupPartAppsText` | Port, Speicher, Variablen, Auto-Update | Port, memory, variables, automatic updates |
 | `backupPartAppData` | App-Daten | App data |
 | `backupPartAppDataText` | Die Dateien in den Apps | The files inside the apps |
 | `backupLater` | später | later |

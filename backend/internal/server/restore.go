@@ -6,7 +6,9 @@ package server
 // broker's shares.add, as if a person typed it. No part of the root side is
 // written from the file.
 //
-// The order is settings, shares, account: taking over the account ends the
+// What was set per app and for Monitoring is in restore_apps.go.
+//
+// The order is settings, shares, apps, account: taking over the account ends the
 // administration mode and the sign-in, so it comes last. What can be refused
 // is checked before the first change.
 
@@ -74,6 +76,7 @@ type backupContent struct {
 	settings backup.Settings
 	decoded  settings.Settings
 	shares   []backup.Share
+	apps     backup.Apps
 	has      map[string]bool
 }
 
@@ -96,7 +99,7 @@ func openBackup(file []byte, password string) (c backupContent, err error) {
 		return json.Unmarshal(s.Data, into) == nil
 	}
 	var acc backup.Account
-	if !read(backup.SectionAccount, &acc) || !read(backup.SectionSettings, &c.settings) || !read(backup.SectionShares, &c.shares) {
+	if !read(backup.SectionAccount, &acc) || !read(backup.SectionSettings, &c.settings) || !read(backup.SectionShares, &c.shares) || !read(backup.SectionApps, &c.apps) || !validApps(c.apps) {
 		return c, backup.ErrDocument
 	}
 	if c.has[backup.SectionAccount] {
@@ -162,6 +165,8 @@ type previewSettings struct {
 	// LAN and Tailnet are shown and left to the person (ADR 0022, B-6 item 6).
 	LAN     bool `json:"lan"`
 	Tailnet bool `json:"tailnet"`
+	// Monitoring: the file holds the settings of the plugin.
+	Monitoring bool `json:"monitoring"`
 }
 
 type previewResponse struct {
@@ -174,6 +179,7 @@ type previewResponse struct {
 	} `json:"account,omitempty"`
 	Settings *previewSettings `json:"settings,omitempty"`
 	Shares   []previewShare   `json:"shares"`
+	Apps     []previewApp     `json:"apps"`
 }
 
 // inspect answers POST /api/v1/backup/inspect: what the file holds, without a
@@ -204,12 +210,14 @@ func (a *backupAPI) inspect(w http.ResponseWriter, r *http.Request, s *auth.Sess
 	}
 	if c.has[backup.SectionSettings] {
 		out.Settings = &previewSettings{UpdateNotice: !c.decoded.UpdateNoticeOff, TrashPercent: c.settings.TrashPercent,
-			AppLogMB: c.settings.AppLogMB, AppMinFreeGB: c.settings.AppMinFreeGB, LAN: c.decoded.LAN, Tailnet: c.decoded.Tailnet}
+			AppLogMB: c.settings.AppLogMB, AppMinFreeGB: c.settings.AppMinFreeGB, LAN: c.decoded.LAN, Tailnet: c.decoded.Tailnet,
+			Monitoring: c.settings.Monitor != nil}
 	}
 	here := a.sharesHere(r.Context())
 	for _, q := range c.shares {
 		out.Shares = append(out.Shares, previewShare{q.Name, q.Kind, q.Host, q.Share, slices.Contains(here, q.Name)})
 	}
+	out.Apps = a.previewApps(r.Context(), r, c.apps)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -238,6 +246,8 @@ type restoreResponse struct {
 	Settings      string          `json:"settings"`
 	Account       string          `json:"account"`
 	Shares        []restoredShare `json:"shares"`
+	Monitoring    string          `json:"monitoring"`
+	Apps          []restoredApp   `json:"apps"`
 	// SignInAgain says that the session has ended with the account.
 	SignInAgain bool `json:"sign_in_again"`
 }
@@ -250,6 +260,7 @@ func (a *backupAPI) restore(w http.ResponseWriter, r *http.Request, s *auth.Sess
 		Account  bool   `json:"account"`
 		Settings bool   `json:"settings"`
 		Shares   bool   `json:"shares"`
+		Apps     bool   `json:"apps"`
 		// LoginPassword is the sign-in password of the backup,
 		// CurrentPassword the one of this sign-in.
 		LoginPassword   string `json:"login_password"`
@@ -298,12 +309,19 @@ func (a *backupAPI) restore(w http.ResponseWriter, r *http.Request, s *auth.Sess
 		writeError(w, r, http.StatusConflict, errNoCopy)
 		return
 	}
-	out := restoreResponse{SchemaVersion: 1, Settings: restoreSkipped, Account: restoreSkipped, Shares: []restoredShare{}}
+	out := restoreResponse{SchemaVersion: 1, Settings: restoreSkipped, Account: restoreSkipped, Shares: []restoredShare{},
+		Monitoring: restoreSkipped, Apps: []restoredApp{}}
 	if body.Settings && c.has[backup.SectionSettings] {
 		out.Settings = a.restoreSettings(r, s, c)
+		if c.settings.Monitor != nil {
+			out.Monitoring = a.restoreMonitor(ctx, r, s, grant, c.settings.Monitor)
+		}
 	}
 	if body.Shares {
 		out.Shares = a.restoreShares(ctx, r, s, grant, c.shares)
+	}
+	if body.Apps {
+		out.Apps = a.restoreApps(ctx, w, r, s, grant, c.apps)
 	}
 	if account {
 		out.Account = a.restoreAccount(ctx, r, s, c, body.CurrentPassword, body.LoginPassword)
@@ -314,7 +332,11 @@ func (a *backupAPI) restore(w http.ResponseWriter, r *http.Request, s *auth.Sess
 		}
 	}
 	result, action := audit.Success, audit.BackupRestored
-	if out.Settings == restoreFailed || out.Account == restoreFailed ||
+	if out.Settings == restoreFailed || out.Account == restoreFailed || out.Monitoring == restoreFailed ||
+		// An app that is not here or cannot be changed here is not a failure.
+		slices.ContainsFunc(out.Apps, func(q restoredApp) bool {
+			return !slices.Contains([]string{restoreDone, restoreExists, restoreNotAdded, restoreAppsOff, restoreOtherImage, restoreMonitorOff}, q.Result)
+		}) ||
 		slices.ContainsFunc(out.Shares, func(q restoredShare) bool { return q.Result != restoreDone && q.Result != restoreExists }) {
 		result, action = audit.Failed, audit.BackupRestoreFailed
 		a.cfg.backup.failed("restore", "settings="+out.Settings+" account="+out.Account)

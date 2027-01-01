@@ -42,6 +42,11 @@
       const text = fmt('restoreShareCount', { count: preview.shares.length, there: preview.shares.filter((s) => s.exists).length });
       list.push({ id: 'shares', icon: 'network', title: t.restoreShares, text });
     }
+    const apps = preview.apps ?? [];
+    if (apps.length > 0) {
+      const text = fmt('restoreAppCount', { count: apps.length, there: apps.filter((a) => a.here).length });
+      list.push({ id: 'apps', icon: 'apps', title: t.backupPartApps, text });
+    }
     return list;
   });
   const takes = (id: string) => parts.some((p) => p.id === id) && chosen[id] === true;
@@ -111,7 +116,7 @@
       return;
     }
     preview = r.value;
-    chosen = { account: !!r.value.account, settings: !!r.value.settings, shares: r.value.shares.length > 0 };
+    chosen = { account: !!r.value.account, settings: !!r.value.settings, shares: r.value.shares.length > 0, apps: (r.value.apps ?? []).some((a) => a.here) };
   }
 
   async function restore(event: SubmitEvent): Promise<void> {
@@ -126,6 +131,7 @@
       account,
       settings: takes('settings'),
       shares: takes('shares'),
+      apps: takes('apps'),
       login_password: account ? loginPassword : '',
       current_password: account ? currentPassword : '',
     });
@@ -142,6 +148,10 @@
   }
 
   const part = (result: string) => (result === 'done' ? t.restoreDone : t.restoreFailed);
+  function appResult(code: string): string {
+    const key = `restoreApp.${code}`;
+    return has(key) ? msg(key) : fmt('restoreAppFailed', { code });
+  }
   function shareResult(code: string): string {
     if (code === 'done') return t.restoreDone;
     if (code === 'exists') return t.restoreShareExists;
@@ -161,8 +171,12 @@
       <ul class="report" data-testid="restore-report">
         {#if report.account !== 'skipped'}<li>{t.backupPartAccount}: {part(report.account)}</li>{/if}
         {#if report.settings !== 'skipped'}<li>{t.restoreSettings}: {part(report.settings)}</li>{/if}
+        {#if report.monitoring && report.monitoring !== 'skipped'}<li>{t.restoreMonitoring}: {appResult(report.monitoring)}</li>{/if}
         {#each report.shares as s (s.name)}
           <li>{s.name}: {shareResult(s.result)}</li>
+        {/each}
+        {#each report.apps ?? [] as a (a.name)}
+          <li>{a.name}: {appResult(a.result)}</li>
         {/each}
       </ul>
       {#if report.sign_in_again}<FormMessage tone="success">{t.restoreSignIn}</FormMessage>{/if}
@@ -184,6 +198,7 @@
           <p class="hint">{t.restoreThenSignIn}</p>
         {/if}
         {#if takes('settings') && (preview.settings?.lan || preview.settings?.tailnet)}<p class="hint">{t.restoreNetworkHint}</p>{/if}
+        {#if takes('apps')}<p class="hint">{t.restoreAppsHint}</p>{/if}
         {#if error}<FormMessage tone="critical">{error}</FormMessage>{/if}
         <div class="actions">
           <button type="button" disabled={busy} onclick={start}>{t.restoreCancel}</button>
@@ -326,6 +341,8 @@
   }
 
   .report {
+    max-height: 16rem;
+    overflow-y: auto;
     display: grid;
     gap: var(--space-2);
     padding: 0;

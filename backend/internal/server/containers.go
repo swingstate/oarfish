@@ -445,7 +445,9 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 	case imaging:
 		code = src.ContainerImageRemove(ctx, body.Image, grant, cid)
 	case auto:
-		code = src.ContainerAutoSet(ctx, body.Container, body.Step == "auto_on", grant, cid)
+		if code = src.ContainerAutoSet(ctx, body.Container, body.Step == "auto_on", grant, cid); code == brokerclient.CodeSuccess {
+			a.cfg.backup.AppsChanged()
+		}
 	case body.Step == "remove":
 		code = src.ContainerRemove(ctx, body.Container, grant, cid)
 	default:
@@ -468,6 +470,9 @@ func (a *pluginsAPI) followDeploy(user, plugin, cid string, done audit.Action) {
 	}
 	record := func(code brokerclient.Code) {
 		a.works.end(cid, code)
+		if code == brokerclient.CodeSuccess && done == audit.ContainerSettingsChanged {
+			a.cfg.backup.AppsChanged()
+		}
 		if a.cfg.audit == nil {
 			return
 		}

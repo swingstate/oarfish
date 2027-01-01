@@ -2,7 +2,7 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.48
+- Dokumentversion: 0.4.49
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
 - Stand: 1. Januar 2027
 - Zielrelease: Oarfish MVP 0.1
@@ -562,7 +562,7 @@ Die folgenden Anforderungen sind verbindliche Grundlage für Implementierung, Te
 | ORB-CNT-016 | Eigene Container erhalten nie privilegierten Modus, Host-Netzwerk, Geräte, zusätzliche Capabilities, Engine-Sockets, Ordner des Systems oder anderer Apps oder ganze Laufwerke; vorhandene Ordner auf eingebundenen Laufwerken bekommen sie nur durch Auswahl der Person, standardmäßig nur lesend; sie laufen nie in einer Engine mit Root-Rechten. | MUSS | Für jeden Punkt gibt es einen Test, der die Ablehnung zeigt. |
 | ORB-CNT-017 | Zugangsdaten einer Registry liegen nur in einer Datei, die nur root lesen kann; sie werden nie angezeigt, nie zurückgegeben und nie protokolliert und stehen der Engine nur während Prüfung und Download zur Verfügung. | MUSS | Eine Suche nach einem eindeutigen Test-Token in Audit, Betriebsprotokoll, Journal, Ordner des Engine-Benutzers und Seite findet es nicht. |
 | ORB-CNT-018 | Bei der Ersteinrichtung von LibreChat fragt das Plugin Benutzername, E-Mail-Adresse und Passwort ab. Nur bei einer leeren Benutzerdatenbank legt es das erste Administratorkonto an; vorhandene Konten bleiben unverändert. Die öffentliche Registrierung ist ab dem ersten Start und nach jedem Update deaktiviert. Update, manueller Rückweg und Wiederanlauf einer Bestandsinstallation ohne Konto werden vor dem Herunterladen, Entfernen oder Kopieren mit `account_required` abgelehnt. | MUSS | Dialog- und Worker-Tests zeigen die Pflichtfelder, das Ausbleiben einer zweiten Kontoerstellung, `ALLOW_REGISTRATION=false`, die Ablehnung leerer Bestände und dass Namenskollisionen keine fremden Container löschen; das Passwort steht weder in Argumenten noch in `app.env`, Audit oder Journal. Der echte Ablauf ist auf der Ubuntu-Karte beziehungsweise unterstützter Hardware mit ausreichend Speicher zu prüfen; die Zero 2 W ist nach ADR 0019 A25 wegen des Speicherbedarfs ausgenommen. |
-| ORB-CNT-019 | Jede App der Liste hat eigene Einstellungen in der GUI: Port, Speichergrenze, Loggröße und unter „Erweitert“ freie Umgebungsvariablen. Von Oarfish gesetzte Werte sind gesperrt, geheime Werte werden nie angezeigt. Bei einem Fehler gelten wieder die vorigen Werte, die Daten bleiben. | MUSS | Apps der Liste, auch mit mehreren Containern; SafeBucket zusätzlich mit Adresse. Eigene Container über dieselbe Maske wie beim Anlegen; Image und Name bleiben (D-C205). Das Backup enthält diese Werte in `v0.1.0` nicht. |
+| ORB-CNT-019 | Jede App der Liste hat eigene Einstellungen in der GUI: Port, Speichergrenze, Loggröße und unter „Erweitert“ freie Umgebungsvariablen. Von Oarfish gesetzte Werte sind gesperrt, geheime Werte werden nie angezeigt. Bei einem Fehler gelten wieder die vorigen Werte, die Daten bleiben. | MUSS | Apps der Liste, auch mit mehreren Containern; SafeBucket zusätzlich mit Adresse. Eigene Container über dieselbe Maske wie beim Anlegen; Image und Name bleiben (D-C205). Das Backup sichert diese Werte mit (D-C206, ORB-BAK-001). |
 
 ### 6.10 First-Party-Plugin Oarfish Assist
 
@@ -669,7 +669,7 @@ Backup ist ein First-Party-Plugin (D-C146): Wer es nicht braucht, lässt es aus,
 
 | ID | Anforderung | Prio | Abnahmekriterium |
 |---|---|---|---|
-| ORB-BAK-001 | Das Plugin sichert die Einstellungen von Oarfish, das Administratorkonto, den Zustand und die Liste der Plugins, die Netzwerkfreigaben von Files und die Vorgaben der Apps in eine einzige Sicherungsdatei. Was gesichert wird, ist eine feste Liste im Code, keine frei gewählten Pfade. | MUSS | Eine Sicherung enthält genau die Einträge der Liste; Betriebssystem, Caches, Betriebsprotokolle und Dateien auf Laufwerken und Freigaben fehlen. |
+| ORB-BAK-001 | Das Plugin sichert die Einstellungen von Oarfish, das Administratorkonto, den Zustand und die Liste der Plugins, die Netzwerkfreigaben von Files, die Vorgaben der Apps, die Einstellungen je App (ORB-CNT-019, mit dem Schalter für automatische Updates) und die Einstellungen von Monitoring in eine einzige Sicherungsdatei. Was gesichert wird, ist eine feste Liste im Code, keine frei gewählten Pfade. | MUSS | Eine Sicherung enthält genau die Einträge der Liste; Betriebssystem, Caches, Betriebsprotokolle und Dateien auf Laufwerken und Freigaben fehlen. |
 | ORB-BAK-002 | Die Sicherungsdatei ist immer verschlüsselt, mit einem Kennwort, das die Person bei jeder Sicherung eingibt; es wird nirgends gespeichert und ist nicht das Anmeldekennwort. Eine unverschlüsselte Sicherung gibt es nicht. | MUSS | Die Datei enthält ohne Kennwort keinen lesbaren Wert; ein falsches Kennwort ergibt einen klaren Fehler ohne Teilergebnis. |
 | ORB-BAK-003 | Ziele: Download im Browser, ein angeschlossenes Laufwerk und eine eingebundene Netzwerkfreigabe von Files (6.13). Cloud-Dienste sind nicht Teil des MVP. | MUSS | Auf jedes der drei Ziele lässt sich schreiben und von dort wiederherstellen; kein Zugangsdatum zu einem Cloud-Dienst liegt auf dem Gerät. |
 | ORB-BAK-004 | Sichern und Wiederherstellen laufen nur von Hand, im Administrationsmodus, über feste, geprüfte Vorgänge des Brokers; es gibt keinen Zeitplan. | MUSS | Es gibt keine Aufgabe, die ohne Klick sichert; die Vorgänge stehen im Katalog des Brokers. |
@@ -1448,3 +1448,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.46 | 1. Januar 2027 | Einstellbare Warnschwellen (D-C203): neu ORB-MON-021; Kopfzeile: Dokumentversion. Nicht auf einem Gerät verifiziert. |
 | 0.4.47 | 1. Januar 2027 | Speicherort des Verlaufs wählbar (D-C204): neu ORB-MON-022; Kopfzeile: Dokumentversion. Nicht auf einem Gerät verifiziert. |
 | 0.4.48 | 1. Januar 2027 | Einstellungen je App (D-C205, ADR 0019 A30): neu ORB-CNT-019 und AT-040; Kopfzeile: Dokumentversion. Nicht auf einem Gerät verifiziert. |
+| 0.4.49 | 1. Januar 2027 | Die Sicherung enthält die Einstellungen je App und von Monitoring (D-C206): ORB-BAK-001 ergänzt; Kopfzeile: Dokumentversion. Nicht auf einem Gerät verifiziert. |

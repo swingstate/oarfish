@@ -43,7 +43,8 @@ describe('BackupPanel', () => {
     await fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(t.restoreShares) }));
     await send('korrekt-pferd-batterie', 'korrekt-pferd-batterie');
     expect(await screen.findByText(t['backupErr.busy'])).toBeTruthy();
-    expect(JSON.parse(String(fetch.mock.calls[0]![1].body)).sections).toEqual(['account', 'settings']);
+    expect(JSON.parse(String(fetch.mock.calls[0]![1].body)).sections).toEqual(['account', 'settings', 'apps']);
+    await fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(t.backupPartApps) }));
     await fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(t.backupPartAccount) }));
     await fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(`^${t.restoreSettings}`) }));
     expect((screen.getByRole('button', { name: t.backupCreate }) as HTMLButtonElement).disabled).toBe(true);

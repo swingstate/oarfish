@@ -124,7 +124,7 @@ func (m *fakeMaker) Create(_ context.Context, _ string, sections []string, _, _ 
 	return []byte("sealed"), brokerclient.CodeSuccess
 }
 
-func newRestoreFixture(t *testing.T) *restoreFixture {
+func newRestoreFixture(t *testing.T, more ...Option) *restoreFixture {
 	t.Helper()
 	f := &restoreFixture{accessFixture: newAccessFixture(t, clock.System()), shares: &restoreShares{}, ctl: &restoreSettingsControl{}}
 	f.admin = &fakeAdmin{}
@@ -134,10 +134,10 @@ func newRestoreFixture(t *testing.T) *restoreFixture {
 	f.trash = files.NewTrashSetting(filepath.Join(dir, "files.json"))
 	assets := fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}
 	f.backup = &Backup{Maker: f.maker, StateDir: f.auth.stateDir, Active: func(context.Context) bool { return true }, Wait: func(d time.Duration) { f.waits = append(f.waits, d) }}
-	f.handler = NewHandler(assets, WithAuth(f.auth.m), WithAudit(f.audit), WithAdmin(f.admin), WithSettings(f.ctl),
+	f.handler = NewHandler(assets, append([]Option{WithAuth(f.auth.m), WithAudit(f.audit), WithAdmin(f.admin), WithSettings(f.ctl),
 		WithAppPlace(NewAppPlace(dir)), WithFilesTrash(f.trash.Percent), WithFilesTrashSet(f.trash.Set),
 		WithShares(&Shares{Broker: f.shares, NewID: func() string { return "0123456789abcdef" }}),
-		WithBackup(f.backup))
+		WithBackup(f.backup)}, more...)...)
 	f.s = f.setupViaAPI()
 	return f
 }
@@ -220,7 +220,7 @@ func TestBackupRestore(t *testing.T) {
 
 func TestBackupCreateRefusesAnUnknownChoice(t *testing.T) {
 	f := newRestoreFixture(t)
-	for _, sections := range []string{`[]`, `["apps"]`, `["account","account"]`} {
+	for _, sections := range []string{`[]`, `["nope"]`, `["account","account"]`} {
 		body := `{"password":"` + backupPassword + `","sections":` + sections + `}`
 		expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/backup", session: &f.s, body: body}), http.StatusBadRequest, "invalid_request")
 	}
