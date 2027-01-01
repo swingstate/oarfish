@@ -25,6 +25,7 @@
   import Dialog from '../../Dialog.svelte';
   import KeyValueList from '../../KeyValueList.svelte';
   import Notice from '../../Notice.svelte';
+  import Badge from '../../Badge.svelte';
   import FolderPick from './FolderPick.svelte';
   import WizardSteps from './WizardSteps.svelte';
 
@@ -168,9 +169,14 @@
           {#if !portsOk}<p class="wrong">{t.ownPortsWrong}</p>{/if}
           {#if spec.ports.length < maxPorts}<button type="button" class="more" onclick={() => spec.ports.push({ host: null, inside: null, proto: 'tcp' })} data-testid="own-port-add">{t.ownPortAdd}</button>{/if}
         </fieldset>
-        <fieldset>
+        <fieldset class="section" data-testid="own-where">
+          <legend>{t.appsPlace}</legend>
+          <p class="place"><span>{placeText(place)}</span> <Badge tone="neutral">{t.ownPlaceDefault}</Badge></p>
+          <p class="help">{t.ownPlaceHelp}</p>
+        </fieldset>
+        <fieldset class="section">
           <legend>{t.ownFolders}</legend>
-          <p class="help">{t.ownFoldersHelp} <span data-testid="own-where">{fmt('ownFolderWhere', { place: placeText(place) })}</span></p>
+          <p class="help">{t.ownFoldersHelp}</p>
           {#each spec.folders as f, i (f)}
             <div class="folder" role="group" aria-label={f.existing ? t.ownFolderExisting : t.ownFolderNew}>
               <div class="row">
@@ -183,6 +189,7 @@
                   <FolderPick
                     drive={f.drive}
                     path={f.path}
+                    standard={place}
                     {errorText}
                     onpick={(d, p) => {
                       f.drive = d;
@@ -294,6 +301,22 @@
 
   legend {
     padding: 0;
+  }
+
+  /* Where the data lies and which folders there are: two parts with a line each. */
+  .section legend {
+    float: left;
+    width: 100%;
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .place {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
   }
 
   summary {

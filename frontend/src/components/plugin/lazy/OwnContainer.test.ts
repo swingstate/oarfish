@@ -62,7 +62,7 @@ test('an own container: chosen, set up, checked and only then created', async ()
   await fireEvent.click(await screen.findByText('daten'));
   expect((screen.getByTestId('own-next') as HTMLButtonElement).disabled).toBe(true);
   await fireEvent.click(await screen.findByText('musik'));
-  await screen.findByText('daten / musik');
+  await vi.waitFor(() => expect(screen.getByTestId('own-pick-path').textContent?.trim()).toBe('musik'));
   await fireEvent.click(screen.getByTestId('own-var-add'));
   await fireEvent.input(screen.getByTestId('own-var-name'), { target: { value: 'TOKEN' } });
   await fireEvent.input(screen.getByTestId('own-var-value'), { target: { value: 'geheim' } });
