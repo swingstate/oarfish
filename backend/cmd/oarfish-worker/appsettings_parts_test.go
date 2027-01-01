@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -22,13 +23,16 @@ func TestSettingsOfSafebucket(t *testing.T) {
 	root := t.TempDir()
 	folder := "/srv/oarfish-apps/safebucket"
 	for name, text := range map[string]string{
-		"/proc/net/tcp": "header\n", "/proc/net/tcp6": "header\n",
+		"/proc/net/tcp": "header\n", "/etc/passwd": engineUser + ":x:" + strconv.Itoa(os.Getuid()) + ":" + strconv.Itoa(os.Getgid()) + "::/home/x:/bin/false\n", "/proc/net/tcp6": "header\n",
 		folder + "/app.env": "APP__API_URL=http://192.0.2.1:8081\nAPP__WEB_URL=http://192.0.2.1:8081\nAPP__TOKEN_SECRET=keep\nSTORAGE__RUSTFS__EXTERNAL_ENDPOINT=http://192.0.2.1:9000\n",
 	} {
 		p := filepath.Join(root, name)
 		if os.MkdirAll(filepath.Dir(p), 0o700) != nil || os.WriteFile(p, []byte(text), 0o600) != nil {
 			t.Fatal(name)
 		}
+	}
+	if os.MkdirAll(filepath.Join(root, passFolder(os.Getuid())), 0o700) != nil {
+		t.Fatal("pass")
 	}
 	var calls []string
 	h := packageHost{root: root, stateDir: t.TempDir(), pause: 1,
