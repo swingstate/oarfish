@@ -6,6 +6,7 @@ import (
 
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 	"github.com/swingstate/oarfish/backend/internal/metrics"
+	"github.com/swingstate/oarfish/backend/internal/relverify"
 	"github.com/swingstate/oarfish/backend/internal/updater"
 )
 
@@ -277,8 +278,9 @@ func addReadAt(a *metrics.Alert, at time.Time) {
 }
 
 // runHealth reads the drive health through the same path as the page Speicher;
-// the reading updates the cache the dashboard alert of ADR 0008 ST2 reuses, so
-// the finding appears there with its time without a second mechanism.
+// the reading updates the cache the dashboard alert of ADR 0008 ST2 reuses.
+// A warning is also stored as a finding of the job (below), so that it
+// survives a restart of the core.
 func (s *Service) runHealth(ctx context.Context, now time.Time) jobOutcome {
 	readings, at, code := s.cfg.Health.ReadHealthNow(ctx, s.cfg.NewID())
 	out := jobOutcome{checks: map[CheckID]checkState{}}
@@ -299,6 +301,13 @@ func (s *Service) runHealth(ctx context.Context, now time.Time) jobOutcome {
 		}
 		if len(warn) > 0 {
 			out.checks[CheckDriveHealth] = checkState{State: StateFinding, At: &at, Params: map[string]any{"drives": len(warn)}}
+			// The warning is stored as a finding with its reading time, so
+			// that it survives a restart (the cache of the dashboard alert does
+			// not); the cache reading of the same drive is not alerted a second
+			// time (shown once, corrected 2027-01-01).
+			for _, name := range warn {
+				out.findings = append(out.findings, driveHealthFinding(name, at))
+			}
 		} else {
 			out.checks[CheckDriveHealth] = checkState{State: StateOK, At: &at, Params: map[string]any{"drives": len(readings)}}
 		}
@@ -309,6 +318,47 @@ func (s *Service) runHealth(ctx context.Context, now time.Time) jobOutcome {
 		out.checks[CheckDriveHealth] = checkState{State: StateFailed, At: &at}
 	}
 	return out
+}
+
+// driveHealthFinding is the dashboard hint of a drive whose last health
+// reading warns, with the time of the reading (ORB-MON-007). It is stored in
+// the job so that it survives a restart; the shape is the one of the cache
+// alert of metrics.Evaluate (step 4b), which is not alerted a second time.
+func driveHealthFinding(drive string, at time.Time) metrics.Alert {
+	params := map[string]any{"drive": drive, "read_at": at.UTC().Format(time.RFC3339)}
+	return metrics.Alert{
+		ID:       "drive_health:" + drive,
+		Level:    metrics.LevelRelevant,
+		Cause:    metrics.Message{Key: "alert.drive_health.cause", Params: params},
+		Impact:   metrics.Message{Key: "alert.drive_health.impact", Params: params},
+		NextStep: metrics.Message{Key: "alert.drive_health.next", Params: params},
+	}
+}
+
+// newerVersion says whether candidate is strictly newer than running, in the
+// version order of the release verification (relverify). A version that does
+// not parse — a dev build — cannot be compared: the finding stays, nothing is
+// dropped that cannot be proven installed (corrected 2027-01-01).
+func newerVersion(candidate, running string) bool {
+	c, errC := relverify.ParseVersion(candidate)
+	r, errR := relverify.ParseVersion(running)
+	if errC != nil || errR != nil {
+		return true
+	}
+	return relverify.Compare(c, r) > 0
+}
+
+// findingVersion reads the version of a stored release finding.
+func findingVersion(f metrics.Alert) string {
+	return paramVersion(f.Cause.Params)
+}
+
+// paramVersion reads a version string from params.
+func paramVersion(params map[string]any) string {
+	if v, ok := params["version"].(string); ok {
+		return v
+	}
+	return ""
 }
 
 // runRelease runs the existing release check on the chosen channel (ORB-MON-005).

@@ -12,6 +12,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 	"github.com/swingstate/oarfish/backend/internal/clock/clocktest"
 	"github.com/swingstate/oarfish/backend/internal/metrics"
+	"github.com/swingstate/oarfish/backend/internal/securefile"
 	"github.com/swingstate/oarfish/backend/internal/updater"
 )
 
@@ -70,23 +71,26 @@ func (f *fakeAppList) Check(ctx context.Context) (brokerclient.Code, int, string
 // rig is the service with fake sources and a clock that moves by hand.
 type rig struct {
 	*Service
-	clock      *clocktest.Fake
-	sensors    *fakeSensors
-	health     *fakeHealth
-	release    *fakeRelease
-	applist    *fakeAppList
-	dir        string
-	active     bool
-	busy       bool
-	clockSet   bool
-	containers bool
-	rand       float64
+	clock          *clocktest.Fake
+	sensors        *fakeSensors
+	health         *fakeHealth
+	release        *fakeRelease
+	applist        *fakeAppList
+	dir            string
+	active         bool
+	busy           bool
+	clockSet       bool
+	containers     bool
+	rand           float64
+	registryRead   bool // the plugin registry was read once (the broker answered)
+	runningVersion string
+	writeCount     int // writes of the state file, counted by the WriteFile fake
 }
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	c := clocktest.New()
-	r := &rig{clock: c, dir: t.TempDir(), active: true, clockSet: true, containers: true, rand: 0.5,
+	r := &rig{clock: c, dir: t.TempDir(), active: true, clockSet: true, containers: true, rand: 0.5, registryRead: true, runningVersion: "dev",
 		sensors: &fakeSensors{snap: metrics.Snapshot{
 			Temperatures: []metrics.Temperature{{ID: "cpu", Name: "cpu", CPU: true, Celsius: floatPtr(52)}},
 			Storage:      []metrics.Storage{{MountPoint: "/", FSType: "ext4", UsedPercent: 41}},
@@ -98,22 +102,44 @@ func newRig(t *testing.T) *rig {
 		release: &fakeRelease{},
 		applist: &fakeAppList{code: brokerclient.CodeSuccess},
 	}
-	r.Service = New(Config{
-		Dir:          r.dir,
-		Clock:        c,
-		Active:       func(ctx context.Context) bool { return r.active },
-		Sensors:      r.sensors,
-		Health:       r.health,
-		Release:      r.release,
-		AppList:      r.applist,
-		ContainersOn: func(ctx context.Context) bool { return r.containers },
-		Busy:         func() bool { return r.busy },
-		ClockSet:     func(now time.Time) bool { return r.clockSet },
-		Rand:         func() float64 { return r.rand },
-		NewID:        func() string { return "0123456789abcdef" },
-	})
-	t.Cleanup(r.Service.Close)
+	r.Service = New(r.config())
+	t.Cleanup(func() { r.Service.Close() })
 	return r
+}
+
+// config is the Config of the rig; restart builds a new service from it. The
+// active question models plugins.SwitchedOn: while the registry was never
+// read (the root service not reachable yet), the plugin counts as off.
+func (r *rig) config() Config {
+	return Config{
+		Dir:            r.dir,
+		Clock:          r.clock,
+		Active:         func(ctx context.Context) bool { return r.active && r.registryRead },
+		Sensors:        r.sensors,
+		Health:         r.health,
+		Release:        r.release,
+		AppList:        r.applist,
+		ContainersOn:   func(ctx context.Context) bool { return r.containers },
+		Busy:           func() bool { return r.busy },
+		ClockSet:       func(now time.Time) bool { return r.clockSet },
+		Rand:           func() float64 { return r.rand },
+		NewID:          func() string { return "0123456789abcdef" },
+		RegistryKnown:  func() bool { return r.registryRead },
+		RunningVersion: func() string { return r.runningVersion },
+		WriteFile: func(path string, data []byte) error {
+			r.writeCount++
+			return securefile.WriteAtomic(path, data)
+		},
+	}
+}
+
+// restart closes the service and starts a new one on the same state file and
+// clock, like a restart of the core.
+func (r *rig) restart(t *testing.T) {
+	t.Helper()
+	r.Service.Close()
+	r.Service = New(r.config())
+	t.Cleanup(func() { r.Service.Close() })
 }
 
 func floatPtr(v float64) *float64 { return &v }
@@ -663,6 +689,189 @@ func TestReleaseFinding(t *testing.T) {
 		if f.ID == "update_available" {
 			t.Error("the release finding stayed without a newer release")
 		}
+	}
+}
+
+// TestRestartKeepsFindings: a graceful restart of the core does not delete
+// the findings; only switching the plugin off or removing it clears them
+// (corrected 2027-01-01).
+func TestRestartKeepsFindings(t *testing.T) {
+	r := newRig(t)
+	r.sensors.snap.Temperatures[0].Celsius = floatPtr(85) // critical
+	r.Sync(context.Background())
+	r.clock.Advance(startDelay + time.Minute)
+	if len(r.Findings()) == 0 {
+		t.Fatal("no finding before the restart")
+	}
+	r.restart(t)
+	r.Sync(context.Background())
+	if len(r.Findings()) == 0 {
+		t.Error("the restart deleted the findings")
+	}
+	// Switching off still clears them.
+	r.active = false
+	r.Sync(context.Background())
+	if len(r.Findings()) != 0 {
+		t.Error("switching off did not clear the findings")
+	}
+}
+
+// TestDriveWarningSurvivesRestart: a drive warning is stored as a finding of
+// the health job with its reading time, so that it survives a restart (the
+// cache of the dashboard alert does not); corrected 2027-01-01.
+func TestDriveWarningSurvivesRestart(t *testing.T) {
+	r := newRig(t)
+	r.health.readings = []brokerclient.StorageHealth{{Name: "nvme0n1", Warning: true}}
+	r.Sync(context.Background())
+	r.clock.Advance(startDelay + time.Minute)
+	var found *metrics.Alert
+	for i, f := range r.Findings() {
+		if f.ID == "drive_health:nvme0n1" {
+			found = &r.Findings()[i]
+		}
+	}
+	if found == nil {
+		t.Fatal("no drive health finding")
+	}
+	if found.Cause.Params["read_at"] == nil || found.Cause.Params["drive"] != "nvme0n1" {
+		t.Errorf("the drive finding carries no reading time and drive: %+v", found.Cause.Params)
+	}
+	r.restart(t)
+	r.Sync(context.Background())
+	still := false
+	for _, f := range r.Findings() {
+		if f.ID == "drive_health:nvme0n1" {
+			still = true
+		}
+	}
+	if !still {
+		t.Error("the restart deleted the drive warning")
+	}
+}
+
+// TestReleaseFindingDroppedWhenInstalled: a stored release finding whose
+// version is not newer than the running one is dropped and the row is not a
+// finding any more (corrected 2027-01-01).
+func TestReleaseFindingDroppedWhenInstalled(t *testing.T) {
+	r := newRig(t)
+	r.runningVersion = "0.2.0"
+	r.release.available = &updater.Available{Version: "0.2.0", Channel: "stable"}
+	r.Sync(context.Background())
+	if err := r.RunNow(context.Background(), JobRelease); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range r.Findings() {
+		if f.ID == "update_available" {
+			t.Errorf("the finding of the installed version is still shown: %+v", f)
+		}
+	}
+	assertReleaseRow(t, r, StateOK)
+	// An older running version keeps the finding and the row.
+	r.runningVersion = "0.1.0"
+	if !hasReleaseFinding(r) {
+		t.Error("the finding of a newer version was dropped")
+	}
+	assertReleaseRow(t, r, StateFinding)
+	// A running version that does not parse (a dev build) keeps the finding:
+	// nothing is dropped that cannot be proven installed.
+	r.runningVersion = "dev"
+	if !hasReleaseFinding(r) {
+		t.Error("the finding was dropped although the running version cannot be compared")
+	}
+}
+
+func hasReleaseFinding(r *rig) bool {
+	for _, f := range r.Findings() {
+		if f.ID == "update_available" {
+			return true
+		}
+	}
+	return false
+}
+
+func assertReleaseRow(t *testing.T, r *rig, want string) {
+	t.Helper()
+	for _, j := range r.Page().Jobs {
+		if j.ID != JobRelease {
+			continue
+		}
+		for _, c := range j.Checks {
+			if c.ID == CheckRelease && c.State != want {
+				t.Errorf("release row state = %s, want %s", c.State, want)
+			}
+		}
+	}
+}
+
+// TestWritesOver24Hours: a run of the 5-minute sensors job that changed only
+// times or good measured values is written at most once an hour, so that the
+// microSD card is spared (ORB-MON-003, corrected 2027-01-01); a finding
+// writes at once.
+func TestWritesOver24Hours(t *testing.T) {
+	r := newRig(t)
+	// Only the sensors job runs, every 5 minutes.
+	if err := r.SetSettings(context.Background(), []JobSetting{
+		{ID: JobHealth, On: false, EveryMin: 360},
+		{ID: JobRelease, On: false, EveryMin: 1440},
+		{ID: JobAppList, On: false, EveryMin: 10080},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r.Sync(context.Background())
+	// 24 hours in 5-minute steps, with a good measured value that changes on
+	// every run (never a finding).
+	for i := 0; i < 288; i++ {
+		r.sensors.snap.Temperatures[0].Celsius = floatPtr(52 + float64(i%5))
+		r.clock.Advance(5 * time.Minute)
+	}
+	if r.sensors.n < 200 {
+		t.Fatalf("the sensors job ran only %d times in 24 h", r.sensors.n)
+	}
+	// About one write an hour, not one per run (about 288).
+	if r.writeCount > 26 {
+		t.Errorf("writes over 24 h: %d, want at most about one an hour", r.writeCount)
+	}
+	if r.writeCount < 20 {
+		t.Errorf("writes over 24 h: %d, the hourly write is missing", r.writeCount)
+	}
+	// A finding writes at once, without waiting for the hour.
+	before := r.writeCount
+	r.sensors.snap.Temperatures[0].Celsius = floatPtr(85)
+	r.clock.Advance(6 * time.Minute)
+	if r.writeCount != before+1 {
+		t.Errorf("a new finding did not write at once: writes %d -> %d", before, r.writeCount)
+	}
+}
+
+// TestStartAfterBoot: while the registry was never read (the root service not
+// reachable yet at the start of the core), the plugin counts as off and Sync
+// retries until the registry was read once, so that the scheduler starts
+// after boot (corrected 2027-01-01).
+func TestStartAfterBoot(t *testing.T) {
+	r := newRig(t)
+	r.registryRead = false
+	r.Sync(context.Background())
+	r.clock.Advance(startDelay + time.Minute)
+	if n := r.runs(); n != 0 {
+		t.Fatalf("jobs ran while the registry was never read: %d", n)
+	}
+	// The root service comes up: the retry asks again and starts the scheduler.
+	r.registryRead = true
+	r.clock.Advance(syncRetry)
+	r.clock.Advance(startDelay + time.Minute)
+	if r.runs() == 0 {
+		t.Error("the scheduler never started after the registry was read")
+	}
+	// While the plugin is genuinely off and the registry was read, nothing
+	// retries: a later activation without a sync starts nothing.
+	r2 := newRig(t)
+	r2.active = false
+	r2.Sync(context.Background())
+	r2.clock.Advance(10 * syncRetry)
+	r2.active = true
+	r2.clock.Advance(startDelay + time.Minute + 10*syncRetry)
+	if r2.runs() != 0 {
+		t.Error("a retry ran although the registry was read and the plugin off")
 	}
 }
 

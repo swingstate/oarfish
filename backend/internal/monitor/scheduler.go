@@ -178,13 +178,20 @@ func (s *Service) wake(gen int64) {
 	}
 	if s.cfg.Busy != nil && s.cfg.Busy() {
 		// A busy system postpones the due jobs to their next slot; that is
-		// not an error and counts no failure.
+		// not an error and counts no failure. Only the next-run times change:
+		// written at once for a job whose interval is an hour or more,
+		// throttled otherwise (ORB-MON-003).
+		atOnce := false
 		for _, d := range due {
 			js := s.st.Jobs[d.id]
-			next := now.Add(d.defEveryOf(js) + s.jitter(d.defEveryOf(js)))
+			every := d.defEveryOf(js)
+			next := now.Add(every + s.jitter(every))
 			js.NextRun = &next
+			if every >= time.Hour {
+				atOnce = true
+			}
 		}
-		s.saveLocked()
+		s.saveLocked(atOnce)
 		if d, ok := s.nextWakeLocked(now); ok {
 			s.armLocked(gen, d)
 		}

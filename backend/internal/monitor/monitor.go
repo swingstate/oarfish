@@ -6,6 +6,7 @@
 package monitor
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"math/rand/v2"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/swingstate/oarfish/backend/internal/clock"
 	"github.com/swingstate/oarfish/backend/internal/metrics"
+	"github.com/swingstate/oarfish/backend/internal/securefile"
 	"github.com/swingstate/oarfish/backend/internal/version"
 )
 
@@ -45,6 +47,19 @@ type Config struct {
 	Rand func() float64
 	// NewID makes a correlation id for the broker requests of the jobs.
 	NewID func() string
+	// RegistryKnown says whether the plugin registry was read once (the plugin
+	// host read the broker successfully). While it is false, Sync retries: at
+	// the start of the core the root service may not be reachable yet, and the
+	// plugin must not count as off forever (start after boot). Nil means
+	// known, so nothing retries.
+	RegistryKnown func() bool
+	// RunningVersion is the version of the running service. A stored release
+	// finding whose version is not newer than it is dropped: the version was
+	// installed meanwhile. Nil means version.Version.
+	RunningVersion func() string
+	// WriteFile writes the state file atomically. The default is
+	// securefile.WriteAtomic; tests replace it to count writes.
+	WriteFile func(path string, data []byte) error
 }
 
 // Service is the plugin: the scheduler, the state and the answers of the page.
@@ -66,6 +81,12 @@ type Service struct {
 	// lastWritten is the canonical form of the last written state; a state
 	// equal to it is not written again.
 	lastWritten []byte
+	// lastWriteAt is the time of the last write; a run of a short-interval job
+	// that changed only times or good values is written at most once an hour
+	// (ORB-MON-003, SD card).
+	lastWriteAt time.Time
+	// retryTimer is the retry of Sync while the registry was never read.
+	retryTimer clock.Timer
 	// manualAt is the last manual run per job, for the rate limit.
 	manualAt map[JobID]time.Time
 	// execMu serializes the runs: one job at a time (ORB-MON-002), also
@@ -87,6 +108,12 @@ func New(cfg Config) *Service {
 		// before it is wrong.
 		cfg.ClockSet = func(now time.Time) bool { return !now.Before(version.BuildDate()) }
 	}
+	if cfg.RunningVersion == nil {
+		cfg.RunningVersion = func() string { return version.Version }
+	}
+	if cfg.WriteFile == nil {
+		cfg.WriteFile = securefile.WriteAtomic
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Service{cfg: cfg, ctx: ctx, cancel: cancel, manualAt: map[JobID]time.Time{}}
 }
@@ -95,14 +122,23 @@ func New(cfg Config) *Service {
 // plugin is on and stops when it is off. It is called at the start of the
 // service and after every change of the plugin (activation, deactivation,
 // removal). Switching off stops the scheduler and removes its alerts; the
-// settings and the last results stay in the file.
+// settings and the last results stay in the file. While the plugin counts as
+// off only because the registry was never read (the root service may not be
+// reachable yet at the start of the core), Sync retries until the registry
+// was read once, so that the scheduler starts after boot.
 func (s *Service) Sync(ctx context.Context) {
 	on := s.cfg.Active != nil && s.cfg.Active(ctx)
 	s.mu.Lock()
 	if on == s.running {
+		if !on && !s.registryReadLocked() {
+			s.armRetryLocked()
+		} else {
+			s.stopRetryLocked()
+		}
 		s.mu.Unlock()
 		return
 	}
+	s.stopRetryLocked()
 	if !on {
 		s.stopLocked()
 		s.mu.Unlock()
@@ -112,12 +148,54 @@ func (s *Service) Sync(ctx context.Context) {
 	s.mu.Unlock()
 }
 
-// Close stops the scheduler for the end of the service.
+// syncRetry is how often Sync asks again while the registry of the plugins
+// was never read (start after boot).
+const syncRetry = time.Minute
+
+// registryReadLocked says whether the registry was read once; nil Config means
+// known, so that nothing retries (s.mu held).
+func (s *Service) registryReadLocked() bool {
+	return s.cfg.RegistryKnown == nil || s.cfg.RegistryKnown()
+}
+
+// armRetryLocked arms the retry of Sync (s.mu held). One timer at a time.
+func (s *Service) armRetryLocked() {
+	if s.retryTimer != nil {
+		return
+	}
+	s.retryTimer = s.cfg.Clock.AfterFunc(syncRetry, func() {
+		s.mu.Lock()
+		s.retryTimer = nil
+		s.mu.Unlock()
+		if s.ctx.Err() != nil {
+			return // the service is closed
+		}
+		s.Sync(s.ctx)
+	})
+}
+
+// stopRetryLocked stops the retry of Sync (s.mu held).
+func (s *Service) stopRetryLocked() {
+	if s.retryTimer != nil {
+		s.retryTimer.Stop()
+		s.retryTimer = nil
+	}
+}
+
+// Close stops the scheduler for the end of the service. The findings stay in
+// the state file: a restart must not delete them — only switching the plugin
+// off or removing it clears them (stopLocked).
 func (s *Service) Close() {
 	s.cancel()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.stopLocked()
+	s.running = false
+	s.gen++
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
+	}
+	s.stopRetryLocked()
 }
 
 // startLocked starts the scheduler (s.mu held).
@@ -137,41 +215,48 @@ func (s *Service) startLocked() {
 	s.armLocked(s.gen, startDelay)
 }
 
-// stopLocked stops the scheduler and removes its alerts (s.mu held). The one
-// write of the transition clears the findings, so that a later activation does
-// not show readings from before the switch-off; while the plugin is off,
-// nothing is written (ORB-MON-001).
+// stopLocked stops the scheduler and clears the findings (s.mu held). It is
+// called when the plugin is switched off or removed: the one write of the
+// transition clears the findings, so that a later activation does not show
+// readings from before the switch-off; while the plugin is off, nothing is
+// written (ORB-MON-001). A restart of the core does not come here (Close) and
+// keeps the findings.
 func (s *Service) stopLocked() {
-	if !s.running {
-		return
-	}
 	s.running = false
 	s.gen++
 	if s.timer != nil {
 		s.timer.Stop()
 		s.timer = nil
 	}
+	s.stopRetryLocked()
 	if s.loaded {
 		for _, js := range s.st.Jobs {
 			js.Findings = nil
 		}
-		s.saveLocked()
+		s.saveLocked(true)
 	}
 }
 
 // Findings answers the current findings of the checks for the dashboard
 // alerts (ORB-MON-007): while the plugin is on, also when no page was open
 // before, each with the time of its reading. While the plugin is off there are
-// none.
+// none. A stored release finding whose version is not newer than the running
+// one is dropped: the version was installed meanwhile (corrected 2027-01-01).
 func (s *Service) Findings() []metrics.Alert {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.running || !s.loaded {
 		return nil
 	}
+	running := s.cfg.RunningVersion()
 	var out []metrics.Alert
 	for _, d := range jobTable {
-		out = append(out, s.st.Jobs[d.id].Findings...)
+		for _, f := range s.st.Jobs[d.id].Findings {
+			if f.ID == "update_available" && !newerVersion(findingVersion(f), running) {
+				continue
+			}
+			out = append(out, f)
+		}
 	}
 	return out
 }
@@ -220,6 +305,7 @@ func (s *Service) Page() PageData {
 		s.loaded = true
 	}
 	out := PageData{SchemaVersion: PageSchemaVersion, On: s.running, Jobs: []JobView{}}
+	running := s.cfg.RunningVersion()
 	for _, d := range jobTable {
 		js := s.st.Jobs[d.id]
 		jv := JobView{ID: d.id, On: js.On, EveryMin: js.EveryMin, LastRun: js.LastRun, NextRun: js.NextRun, Checks: []CheckView{}}
@@ -231,6 +317,10 @@ func (s *Service) Page() PageData {
 			state := cs.State
 			if !js.On {
 				state = StateOff
+			} else if c == CheckRelease && state == StateFinding && !newerVersion(paramVersion(cs.Params), running) {
+				// The stored version was installed meanwhile: the row is not a
+				// finding any more (corrected 2027-01-01).
+				state = StateOK
 			}
 			jv.Checks = append(jv.Checks, CheckView{ID: c, State: state, At: cs.At, Params: cs.Params})
 		}
@@ -303,7 +393,7 @@ func (s *Service) SetSettings(ctx context.Context, settings []JobSetting) error 
 			js.NextRun = &next
 		}
 	}
-	s.saveLocked()
+	s.saveLocked(true) // a setting is significant: written at once
 	if s.running {
 		s.rearmLocked()
 	}
@@ -368,6 +458,8 @@ func (s *Service) runJob(ctx context.Context, d jobDef, now time.Time) {
 		s.loaded = true
 	}
 	js := s.st.Jobs[d.id]
+	before := significantState(js)
+	every := d.defEveryOf(js)
 	if out.postpone {
 		// A busy system or a rate-limit wait: not an error, the next slot.
 		// A real result (the source is not there) is still recorded.
@@ -376,9 +468,9 @@ func (s *Service) runJob(ctx context.Context, d jobDef, now time.Time) {
 				js.Checks[c] = cs
 			}
 		}
-		next := now.Add(d.defEveryOf(js) + s.jitter(d.defEveryOf(js)))
+		next := now.Add(every + s.jitter(every))
 		js.NextRun = &next
-		s.saveLocked()
+		s.saveLocked(!bytes.Equal(before, significantState(js)) || every >= time.Hour)
 		return
 	}
 	js.LastRun = &now
@@ -396,9 +488,13 @@ func (s *Service) runJob(ctx context.Context, d jobDef, now time.Time) {
 	} else {
 		js.Failures = 0
 	}
-	next := now.Add(d.defEveryOf(js) + s.jitter(d.defEveryOf(js)))
+	next := now.Add(every + s.jitter(every))
 	js.NextRun = &next
-	s.saveLocked()
+	// Written at once when a state, a value that is a finding or a finding
+	// changed, and always for a job whose interval is an hour or more; a run
+	// of a shorter-interval job that changed only times or good values is
+	// written at most once an hour (ORB-MON-003, SD card).
+	s.saveLocked(!bytes.Equal(before, significantState(js)) || every >= time.Hour)
 }
 
 // defEveryOf answers the interval of the job as it is set.

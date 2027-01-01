@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/swingstate/oarfish/backend/internal/metrics"
-	"github.com/swingstate/oarfish/backend/internal/securefile"
 )
 
 // The state file of the plugin (ADR 0031 M3, ORB-MON-003): settings, last run,
@@ -177,16 +176,27 @@ func validFinding(f metrics.Alert) bool {
 	return true
 }
 
+// writeThrottle is the smallest gap between two writes of a run that changed
+// only times or good values (ORB-MON-003, SD card): a run of a job whose
+// interval is shorter than an hour is written at most once an hour. The first
+// write is never throttled, so that the file exists from the first wake.
+const writeThrottle = time.Hour
+
 // saveState writes the state atomically, only when it changed. It answers the
 // canonical bytes it wrote (or would have written).
 func (s *Service) saveState() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.saveLocked()
+	s.saveLocked(true)
 }
 
-// saveLocked is saveState with the lock held.
-func (s *Service) saveLocked() {
+// saveLocked is saveState with the lock held. atOnce says the change is
+// significant — a setting, a state, a value that is a finding, a finding — or
+// that the job's interval is an hour or more: it is written at once. A run of
+// a shorter-interval job that changed only times or good measured values is
+// written at most once an hour (ORB-MON-003, corrected 2027-01-01: times
+// change on every run, and the microSD card pays for every write).
+func (s *Service) saveLocked(atOnce bool) {
 	data, err := json.Marshal(s.st)
 	if err != nil {
 		return
@@ -206,8 +216,44 @@ func (s *Service) saveLocked() {
 	if s.lastWritten != nil && bytes.Equal(data, s.lastWritten) {
 		return // written only on change (ORB-NFR-009 direction, D-C73)
 	}
-	if err := securefile.WriteAtomic(filepath.Join(s.cfg.Dir, stateFileName), append(data, '\n')); err != nil {
+	if !atOnce && !s.lastWriteAt.IsZero() && s.cfg.Clock.Now().Sub(s.lastWriteAt) < writeThrottle {
+		return // throttled: at most one write an hour for times-only changes
+	}
+	if err := s.cfg.WriteFile(filepath.Join(s.cfg.Dir, stateFileName), append(data, '\n')); err != nil {
 		return
 	}
 	s.lastWritten = data
+	s.lastWriteAt = s.cfg.Clock.Now()
+}
+
+// significantState is the canonical form of the part of a job state that a
+// write must not wait for: the settings, the state of every check, the values
+// of a check that is a finding, and the findings. Times (last run, next run,
+// reading times) and the failure counter are not part of it — a run that
+// changed only them waits for the write throttle (ORB-MON-003).
+func significantState(js *jobState) []byte {
+	type checkView struct {
+		State  string          `json:"state"`
+		Params json.RawMessage `json:"params,omitempty"`
+	}
+	view := struct {
+		On       bool                  `json:"on"`
+		EveryMin int                   `json:"every_min"`
+		Checks   map[CheckID]checkView `json:"checks"`
+		Findings []metrics.Alert       `json:"findings"`
+	}{On: js.On, EveryMin: js.EveryMin, Checks: map[CheckID]checkView{}, Findings: js.Findings}
+	for c, cs := range js.Checks {
+		cv := checkView{State: cs.State}
+		if cs.State == StateFinding && cs.Params != nil {
+			if raw, err := json.Marshal(cs.Params); err == nil {
+				cv.Params = raw
+			}
+		}
+		view.Checks[c] = cv
+	}
+	raw, err := json.Marshal(view)
+	if err != nil {
+		return nil
+	}
+	return raw
 }
