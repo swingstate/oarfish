@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { BACKUP_FOLDER } from '../../../lib/backupPlace';
+  import { driveText, readDriveNames } from '../../../lib/driveNames.svelte';
   import { fetchMounts, type Mounts } from '../../../lib/fileStorage';
   import { joinPath, placeText } from '../../../lib/files.svelte';
   import { loadUserLink, ownPlace } from '../../../lib/hardwareUser.svelte';
@@ -30,7 +31,7 @@
   let other = $state({ root: '', path: '' });
 
   onMount(async () => {
-    const [m] = await Promise.all([fetchMounts(), loadUserLink()]);
+    const [m] = await Promise.all([fetchMounts(), loadUserLink(), readDriveNames()]);
     mounts = m;
     home = ownPlace()?.path ?? null;
     read = true;
@@ -62,7 +63,7 @@
     <div class="field">
       <label for="backup-drive">{t.backupDrive}</label>
       <select id="backup-drive" value={picked} disabled={busy} onchange={(e) => choose(e.currentTarget.value)}>
-        {#each drives as name (name)}<option value={name}>{fmt('appsPlaceNamed', { name })}</option>{/each}
+        {#each drives as name (name)}<option value={name}>{driveText(name)}</option>{/each}
         <option value={SYSTEM}>{card ? t.appsPlaceCard : t.appsPlaceSystem}</option>
         {#each shares as name (name)}<option value={name}>{fmt('backupShare', { name })}</option>{/each}
         <option value={OTHER}>{t.backupOtherFolder}</option>

@@ -272,7 +272,7 @@ export const deUi = {
   backupCardHint: 'Fällt die SD-Karte aus, ist auch diese Sicherung weg.',
   backupSystemHint: 'Fällt das Systemlaufwerk aus, ist auch diese Sicherung weg.',
   backupShare: '{name} (Netzwerk)',
-  backupBadFolder: 'Bitte einen Ordnernamen ohne „/“ und ohne Punkt am Anfang eingeben.',
+  backupBadFolder: 'Der Ordnername darf kein „/“ enthalten und nicht mit einem Punkt beginnen.',
   backupNoHome: 'Kein persönlicher Ordner bestimmbar. Verknüpfen Sie auf der Seite „Konto“ einen Benutzer.',
   backupStore: 'Sicherung speichern',
   backupStored: 'Gespeichert in {place} als {name}.',

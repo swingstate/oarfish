@@ -260,7 +260,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   backupCardHint: 'If the SD card fails, this backup is lost too.',
   backupSystemHint: 'If the system drive fails, this backup is lost too.',
   backupShare: '{name} (network)',
-  backupBadFolder: 'Enter a folder name without “/” and without a dot at the start.',
+  backupBadFolder: 'A folder name has no “/” and does not start with a dot.',
   backupNoHome: 'No home folder can be chosen. Link a user on the page “Account”.',
   backupStore: 'Save the backup',
   backupStored: 'Saved in {place} as {name}.',

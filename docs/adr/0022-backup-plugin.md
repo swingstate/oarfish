@@ -144,3 +144,12 @@ For `v0.1.0-alpha.35`. All three are in the service and the pages: no new root o
 - **Notice (B-7, ORB-BAK-007).** Instead of a marker that every change sets, the service keeps a hash of each part as it was last saved and compares it with the part as it is: account and profile, the settings it saves, and the list of shares without their passwords. A change that is taken back again is not "not saved", and a change by any way, also the recovery on the command line, is seen. A part counts as saved when the page says that the file has reached its target (`POST /api/v1/backup/saved` with the id of the made backup); a download counts when the browser has the file. A backup of some parts clears only those. The switch is on by default. The state is asked when a page is opened and when the user menu is opened.
 - **Targets (B-5, ORB-BAK-003).** The page writes the file it received with the upload of Files and reads it with the download of Files, into or from a folder below `/media`, `/mnt` or `/srv`. The rules and the approval of Files hold; with Files off, only download and upload are offered. A new file gets the day and the time in its name and replaces none.
 - **Copy before a restore (ORB-BAK-006).** Before the first change the service has a backup of all parts made with the password of the restored file and keeps it as `backup/before-restore.oarfish-backup` in its own state (0600, the last one only). If that fails, nothing is changed. The page offers it for loading; it is restored like any backup, with its sign-in password. **Not built:** an automatic return after a failed part or a power cut; the person loads the copy.
+
+## Amendment A5: a drive and a folder name as the target (D-C201)
+
+Replaces the choice of a folder in A4 "Targets". Only the page changes.
+
+- **Drive.** The page offers the drives and the network shares below `/mnt`, the system drive, and "other folder" (a folder below `/media` or `/mnt` picked from lists). `/srv`, where the apps lie, is no longer offered as a target.
+- **Folder.** A name, proposed as `oarfish-backups`. The page makes the folder with the change operation of Files (`mkdir`, never as root) and uses it when it is there already. No backup is made when the folder cannot be made.
+- **System drive.** The folder lies in the home folder of the linked user, else of the only home folder there is. The page says that this backup is lost with the drive.
+- **Reading.** A backup is still read from `/home`, `/media`, `/mnt` or `/srv`, so that an earlier file is found.
