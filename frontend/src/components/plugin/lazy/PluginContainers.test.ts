@@ -214,6 +214,14 @@ test('the details of an app say where its data is and where it came from', async
   expect(text).toContain('2.0.12');
 });
 
+test('the details of Safebucket name the limit of large uploads in Safari', async () => {
+  const list = { schema_version: 1, control: true, deploy: true, place: '', engines: [{ engine: 'podman', usable: true, rows: [{ id, name: 'safebucket', image: 'ghcr.io/safebucket/safebucket@sha256:' + 'c'.repeat(64), state: 'running', template: 'safebucket', port: 8080 }], more: false }] };
+  vi.stubGlobal('fetch', vi.fn(async (u: string) => new Response(JSON.stringify(String(u).includes('view=sizes') ? { schema_version: 1, sizes: [] } : list))));
+  render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
+  await fireEvent.click(await screen.findByTestId('apps-details'));
+  expect(screen.getByTestId('apps-safebucket-large').textContent).toContain('64 MB');
+});
+
 test('checks for a newer app list on the settings tab', async () => {
   const posts: string[] = [];
   vi.stubGlobal(

@@ -21,3 +21,7 @@ Checks of [ADR 0023](../../adr/0023-app-list-and-own-containers.md) C. Changes w
 | V7 | passed | Oarfish on loopback refuses the connection. The app reaches the HTTPS address in the home network like any other device there, and the API refuses it without sign-in. App and store see only their own folder each, and the store one read-only file with its keys |
 
 V5 and V6 were measured with seven apps installed at the same time: Audiobookshelf, Jellyfin, Navidrome, Pi-hole, Safebucket, Syncthing and Uptime Kuma. This is no statement about the security of the app's code.
+
+## Known limit: large uploads in Safari
+
+Seen on 2027-01-01 on the same hardware and image, with a file of 127 MB sent from Safari on a Mac. Safebucket sends a file over 64 MiB in parts, up to four at a time, straight to its store. In two attempts both parts lay complete in the store and the browser never asked to finish the upload, so the progress stayed at 100 %. In the second attempt a capture on the hardware showed a `200` answer for both parts, and the network view of Safari showed one of the two requests still waiting. The same file went through in Chrome. Why Safari leaves the request open is not known. Oarfish names this in the details of the app.

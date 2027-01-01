@@ -81,6 +81,9 @@
     <p class="help" data-testid="apps-tested">{#if listed && verified.apps[listed]}<Badge tone="success">{t.appsVerified}</Badge>{/if} {testedText(verified, listed)}</p>
   {/if}
   {#if about.length > 0}<KeyValueList lined items={about} />{/if}
+  {#if row.template === 'safebucket'}
+    <p class="help" data-testid="apps-safebucket-large">{t.appsSafebucketLarge}</p>
+  {/if}
   <h3 class="overline">{t.appsImageHeading}</h3>
   <KeyValueList lined items={[...images, ...facts]} />
   {#if row.previous}
