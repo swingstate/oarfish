@@ -4,6 +4,7 @@
   import MonitorStorage from './MonitorStorage.svelte';
   import Dialog from '../../Dialog.svelte';
   import { fetchOverview } from '../../../lib/drives';
+  import { driveTitles } from '../../../lib/driveNames.svelte';
   import FormMessage from '../../FormMessage.svelte';
   import Icon from '../../Icon.svelte';
   import { t, fmt, msg } from '../../../lib/i18n';
@@ -64,6 +65,8 @@
   const historyFolder = 'oarfish-monitoring';
   let draftPlace = $state({ drive: '', folder: historyFolder });
   let mounted = $state<string[]>([]);
+  // Drives are named as everywhere a place is chosen.
+  let titles = $state<Record<string, string>>({});
   const folderValid = $derived(draftPlace.drive === '' || /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(draftPlace.folder));
   // The chosen drive stays in the list while it is not there.
   const places = $derived([...new Set([...mounted, draftPlace.drive])].filter(Boolean).sort());
@@ -224,6 +227,7 @@
     const answer = await fetchOverview();
     const list = answer.ok ? answer.value.list : null;
     if (!list) return;
+    titles = driveTitles(list);
     const volumes = [...list.drives.flatMap((d) => d.volumes), ...list.arrays.flatMap((a) => (a.volume ? [a.volume] : []))];
     mounted = volumes.flatMap((v) => (v.managed && v.mount.startsWith('/mnt/') && !v.read_only ? [v.mount.slice('/mnt/'.length)] : []));
   }
@@ -392,7 +396,7 @@
         >
           <option value="">{t.monPlaceSystem}</option>
           {#each places as name (name)}
-            <option value={name}>{name}</option>
+            <option value={name}>{titles[name] ?? name}</option>
           {/each}
         </select>
       </label>
