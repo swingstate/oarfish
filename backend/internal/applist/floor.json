@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "list_number": 8,
+  "list_number": 9,
   "apps": [
     {
       "id": "adguard",
@@ -659,6 +659,48 @@
         "path": "/",
         "seconds": 600
       },
+      "state": "offered"
+    },
+    {
+      "id": "affine",
+      "name": "AFFiNE",
+      "summary": {
+        "de": "Notizen, Dokumente und Whiteboards an einem Ort.",
+        "en": "Notes, documents and whiteboards in one place."
+      },
+      "website": "https://affine.pro",
+      "licence": "MIT and AFFiNE EE",
+      "version": "0.27.5",
+      "image": "ghcr.io/toeverything/affine@sha256:972600b96043648d6ddc5587298d18ad020507c969c779475877157567d0c687",
+      "port": 3010,
+      "folders": [
+        {
+          "name": "config",
+          "inside": "/root/.affine/config",
+          "kind": "state"
+        },
+        {
+          "name": "storage",
+          "inside": "/root/.affine/storage",
+          "kind": "content"
+        }
+      ],
+      "env": [
+        "DEPLOYMENT_TYPE=selfhosted",
+        "REDIS_SERVER_HOST=127.0.0.1"
+      ],
+      "memory_mb": 2048,
+      "min_memory_mb": 3500,
+      "architectures": [
+        "arm64"
+      ],
+      "health": {
+        "path": "/info",
+        "seconds": 600
+      },
+      "requires": [
+        "affine-parts"
+      ],
       "state": "offered"
     }
   ]
