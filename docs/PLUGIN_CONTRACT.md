@@ -1,6 +1,6 @@
 # Plugin contract
 
-- Status: **Accepted, normative.** Contract version **1**, revision **1** (revision 0 on 2026-12-08, D-C121; revision 1 on 2026-12-13, D-C124: the provider contract `diagnostic.probe`, section 11.3). Version 1 is built: G8.1 built the machine-readable form and the SDK, G8.3 the plugin host, the renderer and the extension points (D-C124 item 4).
+- Status: **Accepted, normative.** Contract version **1**, revision **1** (revision 0 on 2026-12-08, D-C121; revision 1 on 2026-12-13, D-C124: the provider contract `diagnostic.probe`, section 11.3; section 8 item 6 clarified on 2026-12-31 with D-C191: the rule binds plugin processes and elements, and the core scheduler of the plugin `monitor` is the named exception, [ADR 0031](adr/0031-monitoring-plugin.md) — no machine-checked table changed, so version and revision stay 1.1). Version 1 is built: G8.1 built the machine-readable form and the SDK, G8.3 the plugin host, the renderer and the extension points (D-C124 item 4).
 - This file says how a plugin integrates into Oarfish, how it behaves and how it looks. [ADR 0015](adr/0015-plugin-system.md) says how a plugin runs and what the root side checks; [`PLUGIN_AUTHORING.md`](PLUGIN_AUTHORING.md) is the guide for an author. Both were accepted together; a difference between them is a defect and is fixed under [section 13](#13-versioning-and-change-procedure).
 - It is its own file so that it can be revised without amending the ADR. How it changes is in [section 13](#13-versioning-and-change-procedure).
 - **The numbers of this file were proposals and estimates.** G8.3 built them and measured what a device can measure; section 12 marks each limit that was measured with its value. The others stay design limits.
@@ -221,7 +221,7 @@ The rules of [ADR 0015 P10](adr/0015-plugin-system.md#p10-host-awareness), as fa
 3. **Never ship scripts, styles, HTML, fonts, images or frames.** The Content Security Policy of the core does not change for a plugin.
 4. **Never replace a core function** or make one unreachable; never change, hide or reorder a core page's own content, navigation entry or action.
 5. **Never contribute outside its manifest,** and never to another plugin's page or view.
-6. **Never act without the person:** no change outside an action, no background work, no timer, no action at the core's start.
+6. **Never act without the person:** no change outside an action, no background work, no timer, no action at the core's start. This rule binds plugin processes and plugin elements. The one exception is the core itself: while the first-party plugin `monitor` is active, the core runs one scheduler with a closed, compiled-in job table ([ADR 0031](adr/0031-monitoring-plugin.md), D-C191); no plugin ships a timer or code that runs by itself.
 7. **Never reach the root side by itself:** no broker or helper socket, no grant, no program started for a privileged purpose.
 8. **Never name a package, a source, a key, a unit file, a path, a command or an address for the root side to use.** These are compiled into the root side (ADR 0014 S4).
 9. **Never loosen a permission of the host:** no change of a socket's mode, no group membership, no firewall opening beyond what its dialog named.
