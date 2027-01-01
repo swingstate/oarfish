@@ -316,7 +316,7 @@ All components are Svelte 5 with TypeScript and no dependency. They hold no UI t
 | `EmptyState` | A state without data: loading, error, or "nothing found". | `icon`, `tone`, `title`, `description`, `compact`, `role` | Full size on a page, `compact` inside a card. Only an error state gets `role="alert"`. |
 | `Icon` | One of the own icons, decorative (`aria-hidden`). | `name` | Sizes with the text (`1.25em`), colour is `currentColor`. |
 
-Icons: `home`, `device`, `chip`, `memory`, `thermometer`, `drive`, `folder`, `file`, `link`, `up`, `download`, `network`, `wifi`, `ethernet`, `info`, `warning`, `critical`, `success`, `clock`, `user`, `lock`, `update` (two arrows in a circle, for the Update entry and its cards, G6.8), `activity` (two service rows, each with a state dot and a name line, for the Aktivität entry and its card, G7.4), `settings` (two sliders, SET1), `puzzle` (a puzzle piece, for Erweiterungen, VR1a). They are 24 by 24 outline paths drawn for this project, so there is no icon library and no third-party licence. The icon for an interface follows the API field `kind` (`wifi`, `ethernet`, else the generic `network`).
+Icons: `home`, `device`, `chip`, `memory`, `thermometer`, `drive`, `folder`, `file`, `link`, `up`, `download`, `network`, `wifi`, `ethernet`, `info`, `warning`, `critical`, `success`, `clock`, `user`, `lock`, `update` (two arrows in a circle, for the Update entry and its cards, G6.8), `activity` (two service rows, each with a state dot and a name line, for the Aktivität entry and its card, G7.4), `settings` (two sliders, SET1), `puzzle` (a puzzle piece, for Erweiterungen, VR1a), `gear` (a cog wheel, for the choice of the drive on the Dashboard). They are 24 by 24 outline paths drawn for this project, so there is no icon library and no third-party licence. The icon for an interface follows the API field `kind` (`wifi`, `ethernet`, else the generic `network`).
 
 ### Shell, navigation and language (task U1)
 
@@ -358,7 +358,7 @@ The app can be added to the home screen and opened standalone: `index.html` link
 - **Wide windows.** The content is centred in the space next to the sidebar and at most `--content-max` wide (the Dashboard allows more). The header strip is as wide as the window: the title starts at the left edge of the content, the connection indicator and the user menu sit at the top right edge, as in most web apps. The maximum width keeps the cards and the text lines readable. `components.test.ts` "AppShell layout rule" pins the rule in the source. (Changed 2026-12-18; the earlier rule "not centred" is withdrawn.)
 - **Cards.** An intrinsic grid: as many columns as fit, each at least 20rem (or the whole width when that is less). A wide card spans the row.
 - **Dashboard (VR1a, structure of mockup V3.1).** The alerts over the full width, only while there is one; then four tiles: CPU (usage, load, clock and the processor temperature in one tile), memory, storage and network (the active interface, its address and, when a mesh VPN plugin provides one, its state), in 1, 2 or 4 columns (content width below 34rem, from 34rem, from 58rem); then one row with the cards of plugins first and the card Hardware last, side by side from 58rem (each plugin or apps card 1.6 parts, hardware 1), all as high as the tallest. Without a plugin card the Hardware card takes the whole row; a Hardware card from 44rem wide runs its rows in two columns. No style counts the cards, because they arrive after the first paint. Below that row stands the last one (`DashboardMore`), side by side from 58rem and flush. "Arbeitsspeicher" lists the five services and running apps that occupy most memory, with the value of the page Aktivität (`GET /api/v1/services/usage`, every 10 s while the page is seen); the unit of the user manager is left out, because it holds the containers of the apps. "Status" shows only what Oarfish already knows, read once when the page opens: the last update check of Oarfish, the package lists of the system, whether the backup holds the present state, and the last three changes that are not sign-ins. The system lists containers one request at a time, so both cards of the Dashboard share one request and ask again when the answer is "busy" (`dashboardContainers`). In a low laptop window the two cards of this row get shorter and their lists scroll inside, so the page itself does not; the apps card then has closer rows. It starts no check. Where something is not known it says so and never "Aktuell". A mesh VPN plugin (a provider of `network.connectivity`) has no card here: its state and address are rows of the network tile, and its `dashboard.card` is not drawn on the Dashboard. The row is where the apps card of the container plugin (G10) will stand (at most four apps, those using most memory and CPU, so that it is not higher than the Hardware card; name, state, engine, CPU and memory of now, and at the right of its head how many of all run; the others are on the page Apps; a narrow window shows name and state only), as `dashboard.card` (contract 2.2): the core draws nothing for a plugin that is not there. No fixed card height. Container queries, not window widths, so the columns follow the space beside the sidebar.
-- **Look of the Dashboard (VR1a).** The sizes follow the owner's design so that the page fits a window of 1470 × 800 CSS pixels with up to three alerts. A tile has a small heading in capitals, a big number with a small unit, a caption and, at its foot, the bar; the temperature tile has the line of the last minutes there. A small control at the top right of a tile opens the technical details: the line of the last minutes (CPU, memory), swap, further file systems and sensors. An alert is one running paragraph: a tinted round icon, the level word, the title, cause, impact and next step; the terms "Ursache" and "Auswirkung" are read by screen readers only. The group headings per level stay for screen readers. Cards have no visible border (they keep one in forced colours).
+- **Look of the Dashboard (VR1a).** The sizes follow the owner's design so that the page fits a window of 1470 × 800 CSS pixels with up to three alerts. A tile has a small heading in capitals, a big number with a small unit, a caption and, at its foot, the bar and the link to its page; the bars of the tiles stand in one line. No tile folds open (D-C193). CPU and memory have the line of the last minutes above the bar (not on a phone). Swap, further sensors and governor are on the page Hardware, further file systems on the page Speicher. The storage tile names the file system it shows ("Systemlaufwerk" or the mount point, never a sum); with more than one drive a gear at its top right opens a dialog that chooses it (`DashboardDrive`, kept in this browser under `oarfish.dashboardDrive`). An alert is one running paragraph: a tinted round icon, the level word, the title, cause, impact and next step; the terms "Ursache" and "Auswirkung" are read by screen readers only. The group headings per level stay for screen readers. Cards have no visible border (they keep one in forced colours).
 - **Label and value.** `KeyValueList` is a wrapping row, not a grid with fixed columns. Label and value sit side by side when they fit; when they do not, the value moves below the label. Neither is ever squeezed into a thin column. Long words break (`overflow-wrap: anywhere`) rather than overflow.
 - **Grids inside grids** always declare `minmax(0, 1fr)` tracks, so a long unbreakable name can never widen a card.
 - **Long names** (host name, interface, mount point, sensor) are one line with an ellipsis and the full text in `title`. Everything else wraps.
@@ -652,7 +652,7 @@ The component `OwnCertificateCard` (card `own-ca`) stands in the network setting
 
 - **First card, three columns** (one on a narrow window): the profile with the support level in one line and a drawing of the board; the hardware (model, SoC, processor with cores and clock, installed memory, boot medium with the disk of `/`, CPU temperature with "im Normalbereich" below 70 °C, else "erhöht"); the operating system (system, kernel, architecture, uptime) with the known limitations below it. Container engines are not part of the system; they are in the diagnostics. The sentence about the support level is on the badge; it is shown in words only for Generic and Unsupported.
 - **Board drawings** (`assets/boards/<profile id>.svg`, else `generic-arm64.svg`): drawn for Oarfish (Apache-2.0), without logos, transparent around the board, so they need no frame in either theme. The drawing stands in the middle of the space below the profile line.
-- **"Auslastung jetzt":** four tiles (two or one on a narrower window): CPU (percent, load, one bar per core), Arbeitsspeicher (used of total, cache, available, swap), Top-Prozesse (five: name, CPU, memory), Laufwerke (with one drive: read and write rate, load, requests since start, mean response time; with more: every drive by its kernel name with its load, read (↓) and write rate (↑); from four drives on one line each with the load, and below it the rates of all drives together).
+- **"Auslastung jetzt":** four tiles (two or one on a narrower window): CPU (percent, load, governor, one bar per core), Arbeitsspeicher (used of total, cache, available, swap), Top-Prozesse (five: name, CPU, memory), Laufwerke (with one drive: read and write rate, load, requests since start, mean response time; with more: every drive by its kernel name with its load, read (↓) and write rate (↑); from four drives on one line each with the load, and below it the rates of all drives together).
 - **Closed at first** (`FoldCard`): Diagnose (`DiagnosisCard`), whose foot also names the recognised system adapter, vendor and revision code. Then the plugin sections.
 - The page has no button besides "Erneut laden" after a failed read.
 
@@ -932,10 +932,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `cpuLoad` | Last (1 Min.) | Load (1 min) |
 | `cpuFreq` | Takt | Clock |
 | `cpuFreqOfMax` | {current} von {max} | {current} of {max} |
-| `cpuGovernor` | Governor | Governor |
-| `cpuCores` | Kerne | Cores |
-| `cpuLoadLong` | Last (5 / 15 Min.) | Load (5 / 15 min) |
-| `cpuNoFreq` | Der Kernel meldet keinen Takt. | The kernel reports no clock speed. |
+| `cpuGovernor` | Taktregelung | Governor |
 | `memHeading` | Arbeitsspeicher | Memory |
 | `memUsed` | Belegt | In use |
 | `memAvailable` | Verfügbar | Available |
@@ -947,20 +944,13 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `tempHeading` | Temperatur | Temperature |
 | `tempNone` | Keine Temperatursensoren gefunden. | No temperature sensors found. |
 | `tempSoc` | SoC / CPU | SoC / CPU |
-| `tempSource` | Quelle | Source |
 | `tempSensorId` | Sensor | Sensor |
-| `tempSource.thermal_zone` | Thermal Zone | Thermal zone |
-| `tempSource.hwmon` | Hardware-Monitor | Hardware monitor |
 | `storageHeading` | Speicherplatz | Storage |
 | `storageNone` | Kein Speicherplatz gefunden. | No storage found. |
 | `storageUsedOf` | {used} von {total} belegt | {used} of {total} used |
-| `storageFree` | Frei | Free |
-| `storageFsType` | Dateisystem | File system |
 | `storageHeading` | Speicherplatz | Storage |
 | `storageNone` | Kein Speicherplatz gefunden. | No storage found. |
 | `storageUsedOf` | {used} von {total} belegt | {used} of {total} used |
-| `storageFree` | Frei | Free |
-| `storageFsType` | Dateisystem | File system |
 | `navFiles` | Dateien | Files |
 | `filesReadOnly` | Nur lesen | Read-only |
 | `filesPane` | Fenster {n} | Pane {n} |
@@ -1533,6 +1523,11 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `netDnsLocalServer` | {address} (lokal) | {address} (local) |
 | `netDnsLocal` | lokal heißt: ein Resolver auf der Hardware, die Server dahinter sind hier nicht sichtbar | local means a resolver on the hardware; the servers behind it are not visible here |
 | `netPageLink` | Details auf der Seite Netzwerk | Details on the Network page |
+| `stoPageLink` | Details auf der Seite Speicher | Details on the Storage page |
+| `dashDriveSystem` | Systemlaufwerk | System drive |
+| `dashDrivePick` | Laufwerk für diese Karte wählen | Choose the drive for this card |
+| `dashDriveTitle` | Angezeigtes Laufwerk | Drive shown |
+| `dashDriveSave` | Speichern | Save |
 | `navNetwork` | Netzwerk | Network |
 | `networkTitle` | Netzwerk | Network |
 | `netPageInterfaces` | Schnittstellen | Interfaces |
@@ -1591,7 +1586,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `netKind.other` | Sonstige | Other |
 | `sparkCpu` | CPU-Auslastung der letzten Minuten, zuletzt {value} | CPU usage over the last minutes, now {value} |
 | `sparkMemory` | Belegter Arbeitsspeicher der letzten Minuten, zuletzt {value} | Memory in use over the last minutes, now {value} |
-| `sparkTemperature` | Temperatur der letzten Minuten, zuletzt {value} | Temperature over the last minutes, now {value} |
 | `sparkNoData` | Noch kein Verlauf | No history yet |
 | `deviceLoading` | Hardwareinformationen werden geladen … | Loading hardware information … |
 | `deviceError` | Die Hardwareinformationen konnten nicht geladen werden. | The hardware information could not be loaded. |

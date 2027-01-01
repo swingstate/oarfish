@@ -58,6 +58,11 @@ export const iconPaths = {
   settings: ['M4 8h9M17 8h3', 'M4 16h3M11 16h9', 'M15 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', 'M9 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'],
   // A heartbeat trace (the Activity entry, mockup V3.1).
   activity: ['M3 12h4l2.5-7 4 14 2.5-7h5'],
+  // A cog wheel (the choice of the drive on the Dashboard).
+  gear: [
+    'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+    'M10.5 3h3l.5 2.3 1.8.8 2-1.3 2.1 2.1-1.3 2 .8 1.8 2.3.5v3l-2.3.5-.8 1.8 1.3 2-2.1 2.1-2-1.3-1.8.8-.5 2.3h-3l-.5-2.3-1.8-.8-2 1.3-2.1-2.1 1.3-2-.8-1.8-2.3-.5v-3l2.3-.5.8-1.8-1.3-2 2.1-2.1 2 1.3 1.8-.8z',
+  ],
   // A puzzle piece (the Erweiterungen entry, VR1a).
   puzzle: ['M9 5a2 2 0 0 1 4 0v1h4a1 1 0 0 1 1 1v4h1a2 2 0 0 1 0 4h-1v4a1 1 0 0 1-1 1h-4v-1a2 2 0 0 0-4 0v1H5a1 1 0 0 1-1-1v-4h1a2 2 0 0 0 0-4H4V7a1 1 0 0 1 1-1h4z'],
   // A power symbol: an open ring with a bar (the restart and shutdown card, G7.5).
