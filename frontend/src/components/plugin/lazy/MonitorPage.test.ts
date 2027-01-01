@@ -54,7 +54,7 @@ test('the three areas show every check, each area with its last run and one butt
     expect(screen.getByRole('heading', { name: area })).toBeTruthy();
   }
   // Thirteen checks of the seven jobs.
-  for (const name of ['Temperatur', 'Lüfter', 'Strom', 'Plattenplatz', 'RAID-Zustand', 'Laufwerksgesundheit', 'Neue Oarfish-Version', 'Neue App-Liste', 'Eigene Container', 'Systemupdates', 'Apps', 'App-Updates', 'Automatische Updates']) {
+  for (const name of ['Temperatur', 'Lüfter', 'Strom', 'Speicherplatz', 'RAID-Zustand', 'Laufwerksgesundheit', 'Neue Oarfish-Version', 'Neue App-Liste', 'Eigene Container', 'Systemupdates', 'Apps', 'App-Updates', 'Automatische Updates']) {
     expect(screen.getByText(name)).toBeTruthy();
   }
   expect(screen.getAllByText('Jetzt prüfen').length).toBe(3);

@@ -2730,7 +2730,7 @@ export const deApi = {
   'monCheck.temperature': 'Temperatur',
   'monCheck.fan': 'Lüfter',
   'monCheck.power': 'Strom',
-  'monCheck.disk': 'Plattenplatz',
+  'monCheck.disk': 'Speicherplatz',
   'monCheck.raid': 'RAID-Zustand',
   'monCheck.drive_health': 'Laufwerksgesundheit',
   'monCheck.release': 'Neue Oarfish-Version',

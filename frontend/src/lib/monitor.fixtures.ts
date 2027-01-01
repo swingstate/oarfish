@@ -137,7 +137,7 @@ const monitorTexts = {
   de: {
     'plg.monitor.name': 'Überwachung',
     'plg.monitor.summary': 'Prüft Hardware, Laufwerke und Updates nach einem Zeitplan.',
-    'plg.monitor.why.system_read': 'Liest Temperatur, Lüfter, Strom, Plattenplatz, RAID-Zustand, Laufwerksgesundheit, den Zustand der Apps und den Stand der Updates.',
+    'plg.monitor.why.system_read': 'Liest Temperatur, Lüfter, Strom, Speicherplatz, RAID-Zustand, Laufwerksgesundheit, den Zustand der Apps und den Stand der Updates.',
     'plg.monitor.page.text': 'Die Überwachung öffnen Sie über die Seite Erweiterungen.',
   },
   en: {
