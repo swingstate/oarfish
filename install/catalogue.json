@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 38,
+  "catalogue_version": 39,
   "operations": [
     {
       "name": "worker.probe",
@@ -595,6 +595,20 @@
       "class": "containers-deploy",
       "risk": "H",
       "proof": "admin"
+    },
+    {
+      "name": "containers.auto_set",
+      "version": 1,
+      "class": "containers",
+      "risk": "H",
+      "proof": "admin"
+    },
+    {
+      "name": "containers.auto_update",
+      "version": 1,
+      "class": "containers-deploy",
+      "risk": "H",
+      "proof": "session"
     },
     {
       "name": "containers.update_back",

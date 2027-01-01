@@ -837,7 +837,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys, limit = append(slices.Clone(refusalKeys), "details"), maxContainerList
 	case opContainersLogs:
 		keys, limit = append(slices.Clone(refusalKeys), "log"), maxLogResult
-	case opContainersRecover, opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget, opContainersRemoveData, opOwnCreate:
+	case opContainersRecover, opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersAutoSet, opContainersAutoUpdate, opContainersUpdateBack, opContainersUpdateForget, opContainersRemoveData, opOwnCreate:
 		keys = refusalKeys
 	case opStorageUnmount, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall, opStorageArrayCheck, opStorageArrayCheckStop:
 		keys = refusalKeys
@@ -1200,6 +1200,8 @@ type workerRequest struct {
 	Container string `json:"container,omitempty"`
 	// Lines: containers.logs.
 	Lines int `json:"lines,omitempty"`
+	// Auto: containers.auto_set.
+	Auto bool `json:"auto,omitempty"`
 	// Image: containers.image_remove.
 	Image string `json:"image,omitempty"`
 	// Deploy: containers.deploy.

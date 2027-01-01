@@ -63,7 +63,7 @@ const (
 
 // isContainersOp: the operations on the containers of an engine.
 func isContainersOp(op string) bool {
-	return op == opContainersInspect || op == opContainersLogs || op == opContainersRecover || op == opContainersList || op == opContainersSizes || op == opContainersOwnCheck || op == opContainersImages || op == opContainersImageRemove || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isUpdateOp(op) || op == opOwnCreate || isOwnStream(op) || isLifecycleOp(op)
+	return op == opContainersInspect || op == opContainersLogs || op == opContainersRecover || op == opContainersList || op == opContainersSizes || op == opContainersOwnCheck || op == opContainersImages || op == opContainersImageRemove || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || op == opContainersAutoSet || isUpdateOp(op) || op == opOwnCreate || isOwnStream(op) || isLifecycleOp(op)
 }
 
 // isOwnStream: the operations that get their input on the socket.
@@ -140,6 +140,7 @@ func runContainers(h packageHost, req request, res *result) {
 			markUpdates(rows)
 			h.addAppState(ctx, rows)
 			h.markPrevious(rows)
+			h.markAuto(rows)
 		}
 		res.Refusal = &refusal
 		if refusal == refusalNone {
@@ -198,6 +199,14 @@ func runContainers(h packageHost, req request, res *result) {
 		return
 	case opContainersUpdate:
 		refusal := h.updateContainer(ctx, req.Container, h.deployFacts(deployChoice{}))
+		res.Refusal = &refusal
+		return
+	case opContainersAutoUpdate:
+		refusal := h.autoUpdate(ctx, req.Container, h.deployFacts(deployChoice{}))
+		res.Refusal = &refusal
+		return
+	case opContainersAutoSet:
+		refusal := h.setAuto(ctx, req.Container, req.Auto)
 		res.Refusal = &refusal
 		return
 	case opContainersUpdateBack, opContainersUpdateForget:
@@ -324,6 +333,10 @@ type containerRow struct {
 	Restarts int    `json:"restarts,omitempty"`
 	Expected bool   `json:"expected,omitempty"`
 	PartDown bool   `json:"part_down,omitempty"`
+	// Auto: a person allowed automatic updates. Held: the version of the
+	// list is not installed by itself (ADR 0031 M7).
+	Auto bool `json:"auto,omitempty"`
+	Held bool `json:"held,omitempty"`
 }
 
 // allIDs are the container of a row and those of its parts.
