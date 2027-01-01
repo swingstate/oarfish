@@ -147,6 +147,9 @@ const (
 	ContainerUpdateUndone    Action = "container_update_undone"
 	ContainerPreviousDeleted Action = "container_previous_deleted"
 	ContainerDataRemoved     Action = "container_data_removed"
+	// The settings of an app, read and changed (ADR 0019 A30).
+	ContainerSettingsRead    Action = "container_settings_read"
+	ContainerSettingsChanged Action = "container_settings_changed"
 	// A person's consent to automatic updates of one app (ADR 0031 M7).
 	ContainerAutoOn    Action = "container_auto_on"
 	ContainerAutoOff   Action = "container_auto_off"
@@ -633,7 +636,7 @@ var (
 		PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
 		HostUseConfirmed: true, TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
 		EngineInstalled: true, EngineRemoved: true, EngineMemory: true, EngineFailed: true,
-		ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true, ContainerImageRemoved: true, ContainerInspected: true, ContainerLogRead: true, ContainerUpdated: true, ContainerUpdateUndone: true, ContainerPreviousDeleted: true, ContainerDataRemoved: true, ContainerPlaceSet: true, ContainerLimitsSet: true, ContainerAutoOn: true, ContainerAutoOff: true, RegistryAdded: true, RegistryRemoved: true,
+		ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true, ContainerImageRemoved: true, ContainerInspected: true, ContainerLogRead: true, ContainerUpdated: true, ContainerUpdateUndone: true, ContainerPreviousDeleted: true, ContainerDataRemoved: true, ContainerSettingsRead: true, ContainerSettingsChanged: true, ContainerPlaceSet: true, ContainerLimitsSet: true, ContainerAutoOn: true, ContainerAutoOff: true, RegistryAdded: true, RegistryRemoved: true,
 		TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true,
 		FilesListed: true, FilesViewed: true, FilesDownloaded: true,
 		FilesCreated: true, FilesRenamed: true, FilesMoved: true, FilesCopied: true, FilesDeleted: true, FilesRestored: true, FilesUploaded: true, FilesSaved: true, FilesModeChanged: true, FilesCancelled: true,
@@ -763,7 +766,7 @@ var pluginActions = map[Action]bool{PluginInstalled: true, PluginApproved: true,
 	PluginActivated: true, PluginDeactivated: true, PluginRemoved: true, PluginDataDeleted: true, PluginFailed: true,
 	TailscaleInstalled: true, TailscaleRemoved: true, TailscaleFailed: true,
 	EngineInstalled: true, EngineRemoved: true, EngineMemory: true, EngineFailed: true,
-	ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true, ContainerImageRemoved: true, ContainerInspected: true, ContainerLogRead: true, ContainerUpdated: true, ContainerUpdateUndone: true, ContainerPreviousDeleted: true, ContainerDataRemoved: true, ContainerPlaceSet: true, ContainerLimitsSet: true, ContainerAutoOn: true, ContainerAutoOff: true, RegistryAdded: true, RegistryRemoved: true,
+	ContainerStarted: true, ContainerStopped: true, ContainerRestarted: true, ContainerFailed: true, ContainerDeployed: true, ContainerRemoved: true, ContainerImageRemoved: true, ContainerInspected: true, ContainerLogRead: true, ContainerUpdated: true, ContainerUpdateUndone: true, ContainerPreviousDeleted: true, ContainerDataRemoved: true, ContainerSettingsRead: true, ContainerSettingsChanged: true, ContainerPlaceSet: true, ContainerLimitsSet: true, ContainerAutoOn: true, ContainerAutoOff: true, RegistryAdded: true, RegistryRemoved: true,
 	TailscaleLoginStarted: true, TailscaleConnected: true, TailscaleDisconnected: true, TailscaleLoggedOut: true}
 
 var filesActions = map[Action]bool{FilesListed: true, FilesViewed: true, FilesDownloaded: true, FilesCreated: true, FilesRenamed: true,

@@ -182,7 +182,7 @@ func TestImports(t *testing.T) {
 			}
 			const mod = "github.com/swingstate/oarfish/backend/internal/"
 			switch strings.TrimPrefix(path, mod) {
-			case "services", "brokerclient", "unitname", "audit", "clock", "securefile", "hostname", "applist", "containerview", "sticks":
+			case "services", "brokerclient", "unitname", "audit", "clock", "securefile", "hostname", "applist", "appsettings", "containerview", "sticks":
 				if strings.HasPrefix(path, mod) {
 					continue
 				}

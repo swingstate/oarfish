@@ -13,6 +13,7 @@
   import ImagesCard from './ImagesCard.svelte';
   import AppLimits from './AppLimits.svelte';
   import AppDetails from './AppDetails.svelte';
+  import AppSettings from './AppSettings.svelte';
   import AppsUsage from './AppsUsage.svelte';
   import OwnContainer from './OwnContainer.svelte';
   import RegistryCard from './RegistryCard.svelte';
@@ -34,6 +35,10 @@
     fetchPackageOperation,
     knownContainers,
     removeApp,
+    fetchAppSettings,
+    saveAppSettings,
+    type AppSettingsChange,
+    type AppSettingsView,
     pluginErrorKey,
     sendContainerStep,
     setAppLimits,
@@ -88,6 +93,8 @@
   let updating = $state<Container | null>(null);
   // The step on the version before the last update that waits for a yes.
   let reverting = $state<{ row: Container; step: 'update_back' | 'update_forget'; size: string | null } | null>(null);
+  // The settings of an app that were read, until the dialog closes.
+  let setting = $state<{ row: Container; view: AppSettingsView } | null>(null);
   // The search for a newer image of an own container found none.
   let current = $state(false);
   // What runs is the work on an own container.
@@ -186,7 +193,7 @@
   }
 
   function failed(operation: string, code: string): void {
-    failure = { operation, step: work, code, text: ownRun === 'create' ? (code === 'app_setup_failed' ? t.ownEnded : ownError(code)) : deployError(code) };
+    failure = { operation, step: work, code, text: ownRun === 'create' ? (code === 'app_setup_failed' ? t.ownEnded : ownError(code)) : work === 'settings_set' && (code === 'update_rolled_back' || code === 'update_failed') ? t[code === 'update_failed' ? 'appsSettingsBroken' : 'appsSettingsBack'] : deployError(code) };
   }
 
   const closedKey = 'oarfish.appWorkClosed';
@@ -341,6 +348,45 @@
     follow(r.value);
   }
 
+  // The values are read in the administration mode; then the dialog opens.
+  async function openSettings(row: Container): Promise<void> {
+    busy = true;
+    error = null;
+    const r = await change(
+      () => fetchAppSettings(plugin.id, row.id),
+      (x) => !x.ok && x.code === 'admin_required',
+    );
+    busy = false;
+    if (r === null || !alive) return;
+    if (!r.ok) {
+      subject = called(row);
+      error = deployError(r.code);
+      return;
+    }
+    detailed = null;
+    setting = { row, view: r.value };
+  }
+
+  async function saveSettings(row: Container, wanted: AppSettingsChange): Promise<void> {
+    subject = called(row);
+    work = 'settings_set';
+    ownRun = null;
+    busy = true;
+    error = null;
+    const r = await change(
+      () => saveAppSettings(plugin.id, row.id, wanted),
+      (x) => !x.ok && x.code === 'admin_required',
+    );
+    busy = false;
+    setting = null;
+    if (r === null || !alive) return;
+    if (!r.ok) {
+      error = deployError(r.code);
+      return;
+    }
+    follow(r.value);
+  }
+
   // The consent to automatic updates of one app.
   let allowing = $state<Container | null>(null);
   async function allow(row: Container, on: boolean): Promise<void> {
@@ -402,7 +448,8 @@
     } else if (r.value.result === 'already_in_state' && ownRun === 'update') {
       current = true;
     } else if (r.value.result !== 'success') {
-      failed(operation, r.value.result ?? 'internal');
+      // Nothing to change is not a failure.
+      if (!(r.value.result === 'already_in_state' && work === 'settings_set')) failed(operation, r.value.result ?? 'internal');
     }
     followed = operation;
     // The list first: an app that was added is there when the progress goes.
@@ -469,7 +516,7 @@
   <Notice tone="critical" role="alert" data-testid="apps-failure">
     <div class="failure">
       <div>
-        <p class="name">{fmt(failure.step === 'deploy' || failure.step === 'create' ? 'appsFailedAdd' : failure.step === 'update' ? 'appsFailedUpdate' : 'appsFailedStep', { name: subject })}</p>
+        <p class="name">{fmt(failure.step === 'deploy' || failure.step === 'create' ? 'appsFailedAdd' : failure.step === 'update' ? 'appsFailedUpdate' : failure.step === 'settings_set' ? 'appsFailedSettings' : 'appsFailedStep', { name: subject })}</p>
         <p>{failure.text}</p>
         {#if failure.code === 'app_folder_unusable'}<p><a href="#/storage">{t.appsPlaceLook}</a></p>{/if}
         {#if framed && ['image_rate_limited', 'image_auth_required', 'image_login_failed'].includes(failure.code)}<button type="button" onclick={() => (tab = 'settings')} data-testid="apps-failure-signin">{t.appsSignInLook}</button>{/if}
@@ -564,6 +611,9 @@
                     {#each stepsFor(row.state) as step (step)}
                       <button type="button" class="act" title={t[stepKeys[step]]} disabled={busy} onclick={() => (asked = { engine, row, step })} data-testid="cnt-{step}"><Icon name={step} /><span class="label">{t[stepKeys[step]]}</span></button>
                     {/each}
+                    {#if row.settable && list?.deploy}
+                      <button type="button" class="gear" title={t.appsSettings} aria-label={fmt('appsSettingsOf', { name: called(row) })} disabled={busy || phase !== null} onclick={() => void openSettings(row)} data-testid="apps-row-settings"><Icon name="settings" /></button>
+                    {/if}
                     {#if (row.template && list?.deploy) || (row.own && list?.create)}
                       {#if row.update || row.own}
                         <button type="button" class="act" title={t.appsUpdate} disabled={busy || phase !== null} onclick={() => (updating = row)} data-testid="apps-update"><Icon name="download" /><span class="label">{t.appsUpdate}</span></button>
@@ -700,6 +750,17 @@
     oncreate={(plan, name) => void create(plan, name)}
     onback={list?.deploy ? () => (adding = 'app') : undefined}
     onclose={() => (adding = null)}
+  />
+{/if}
+
+{#if setting}
+  <AppSettings
+    id="apps-set-{plugin.id}"
+    name={called(setting.row)}
+    view={setting.view}
+    {busy}
+    onsave={(wanted) => setting && void saveSettings(setting.row, wanted)}
+    onclose={() => (setting = null)}
   />
 {/if}
 
@@ -878,6 +939,18 @@
   .open-button :global(.icon),
   .act :global(.icon) {
     display: none;
+  }
+
+  /* A round button with its icon only, at every width. */
+  .gear {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    min-height: 2.25rem;
+    padding: 0;
+    border-radius: var(--radius-full);
   }
 
   .engine {

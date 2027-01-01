@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 
+	"github.com/swingstate/oarfish/backend/internal/appsettings"
 	"github.com/swingstate/oarfish/backend/internal/containerview"
 )
 
@@ -77,4 +78,34 @@ func (c *Client) ContainerRecover(ctx context.Context, cid string) Code {
 		Plugin string `json:"plugin"`
 		Engine string `json:"engine"`
 	}{head{protocolVersion, "containers.recover", cid}, containersID, "podman"})
+}
+
+// ContainerSettings asks for the settings of an app. The value of a secret
+// variable is not in the answer.
+func (c *Client) ContainerSettings(ctx context.Context, id, grant, cid string) (*appsettings.View, Code) {
+	var v appsettings.View
+	code := c.readContent(ctx, "containers.settings", "podman", id, grant, cid, 0, "settings", &v)
+	if code != CodeSuccess {
+		return nil, code
+	}
+	if !v.Valid() {
+		return nil, CodeInternal
+	}
+	return &v, code
+}
+
+// ContainerSettingsSet changes the settings of an app. CodeAccepted means that
+// it runs; its steps and its end are read with OperationStatus and cid.
+func (c *Client) ContainerSettingsSet(ctx context.Context, id string, s appsettings.Settings, grant, cid string) Code {
+	if !validCorrelationID(cid) || !ValidGrant(grant) || !ValidContainerID(id) || !s.Valid() {
+		return CodeInternal
+	}
+	return c.outcome(ctx, struct {
+		head
+		Grant     string               `json:"grant"`
+		Plugin    string               `json:"plugin"`
+		Engine    string               `json:"engine"`
+		Container string               `json:"container"`
+		Settings  appsettings.Settings `json:"settings"`
+	}{head{protocolVersion, "containers.settings_set", cid}, grant, containersID, "podman", id, s})
 }

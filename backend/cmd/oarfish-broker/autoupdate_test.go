@@ -42,7 +42,7 @@ func TestAutoUpdateNeedsThePlugins(t *testing.T) {
 	}
 	r.installActive(t, "monitor", "system.read")
 	r.onRun = func(r *rig) {
-		r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.auto_update","class":"containers-deploy","code":"success","catalogue_version":40,"worker_version":"worker-34","refusal":"auto_not_allowed"}`+"\n")
+		r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.auto_update","class":"containers-deploy","code":"success","catalogue_version":41,"worker_version":"worker-34","refusal":"auto_not_allowed"}`+"\n")
 	}
 	if a := r.ask(t, line); a.Code != codeAccepted {
 		t.Fatalf("update: %+v", a)

@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/swingstate/oarfish/backend/internal/appsettings"
 	"github.com/swingstate/oarfish/backend/internal/containerview"
 )
 
@@ -782,6 +783,8 @@ type workerResult struct {
 	// containers.inspect and containers.logs only.
 	Details *containerview.Details `json:"-"`
 	Log     *containerview.Log     `json:"-"`
+	// containers.settings only.
+	Settings *appsettings.View `json:"-"`
 	// The operations on the user of the hardware.
 	Account *accountFacts `json:"-"`
 }
@@ -840,9 +843,11 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys, limit = append(slices.Clone(refusalKeys), "images"), maxContainerList
 	case opContainersInspect:
 		keys, limit = append(slices.Clone(refusalKeys), "details"), maxContainerList
+	case opContainersSettings:
+		keys, limit = append(slices.Clone(refusalKeys), "settings"), maxContainerList
 	case opContainersLogs:
 		keys, limit = append(slices.Clone(refusalKeys), "log"), maxLogResult
-	case opContainersRecover, opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersAutoSet, opContainersAutoUpdate, opContainersUpdateBack, opContainersUpdateForget, opContainersRemoveData, opOwnCreate:
+	case opContainersRecover, opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersAutoSet, opContainersAutoUpdate, opContainersUpdateBack, opContainersUpdateForget, opContainersRemoveData, opOwnCreate, opContainersSettingsSet:
 		keys = refusalKeys
 	case opStorageUnmount, opStorageArrayAdd, opStorageArrayRemove, opStorageToolInstall, opStorageArrayCheck, opStorageArrayCheckStop:
 		keys = refusalKeys
@@ -867,7 +872,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	// A status carries the member tailscale, a plan the member plan, exactly
 	// when the worker refused nothing.
 	want := len(keys)
-	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan", opEnginePlan: "plan", opContainersList: "containers", opContainersSizes: "sizes", opContainersOwnCheck: "own_images", opContainersImages: "images", opContainersInspect: "details", opContainersLogs: "log"}[op]
+	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan", opEnginePlan: "plan", opContainersList: "containers", opContainersSizes: "sizes", opContainersOwnCheck: "own_images", opContainersImages: "images", opContainersInspect: "details", opContainersLogs: "log", opContainersSettings: "settings"}[op]
 	if isAccountOp(op) {
 		extra = "account"
 	}
@@ -1103,6 +1108,11 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 				return workerResult{}, errResult
 			}
 		}
+		if raw, has := m["settings"]; has {
+			if json.Unmarshal(raw, &r.Settings) != nil {
+				return workerResult{}, errResult
+			}
+		}
 		if raw, has := m["log"]; has {
 			if json.Unmarshal(raw, &r.Log) != nil {
 				return workerResult{}, errResult
@@ -1217,8 +1227,10 @@ type workerRequest struct {
 	// Image: containers.image_remove.
 	Image string `json:"image,omitempty"`
 	// Deploy: containers.deploy.
-	Deploy  *deployChoice `json:"deploy,omitempty"`
-	Shields string        `json:"shields,omitempty"` // tailscale.login_start, .up: the kept shield
+	Deploy *deployChoice `json:"deploy,omitempty"`
+	// Settings: containers.settings_set.
+	Settings *appsettings.Settings `json:"settings,omitempty"`
+	Shields  string                `json:"shields,omitempty"` // tailscale.login_start, .up: the kept shield
 	// The operations of files (ADR 0017 F-5).
 	Root   string `json:"root,omitempty"`
 	Path   string `json:"path,omitempty"`

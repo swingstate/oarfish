@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/swingstate/oarfish/backend/internal/applist"
+	"github.com/swingstate/oarfish/backend/internal/appsettings"
 	"github.com/swingstate/oarfish/backend/internal/containerview"
 	"github.com/swingstate/oarfish/backend/internal/sticks"
 )
@@ -31,6 +32,7 @@ const (
 	CodeAutoNotAllowed Code = "auto_not_allowed"
 	CodeVersionRefused Code = "version_refused"
 	CodeAppStopped     Code = "app_stopped"
+	CodeVarLocked      Code = "variable_locked"
 
 	containersDeadline = 60 * time.Second
 	// maxContainerAnswer holds a full list, and a log (containerview).
@@ -45,7 +47,7 @@ var ContainerEngines = []string{"podman", "docker"}
 // ContainerSteps is the closed list of steps on a container.
 var ContainerSteps = []string{"start", "stop", "restart"}
 
-var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload, CodeAppFolder, CodeHardwareSmall, CodeAppSetup, CodeDNSExists, CodeStickMissing, CodeAccountRequired, CodeUpdateRolledBack, CodeUpdateFailed, CodeAutoNotAllowed, CodeVersionRefused, CodeAppStopped}, append(ImageCodes, PackageCodes...)...))
+var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload, CodeAppFolder, CodeHardwareSmall, CodeAppSetup, CodeDNSExists, CodeStickMissing, CodeAccountRequired, CodeUpdateRolledBack, CodeUpdateFailed, CodeAutoNotAllowed, CodeVersionRefused, CodeAppStopped, CodeVarLocked}, append(ImageCodes, PackageCodes...)...))
 
 // Container is one container of an engine. Name and image are untrusted text.
 type Container struct {
@@ -79,6 +81,8 @@ type Container struct {
 	Current bool `json:"current,omitempty"`
 	// Previous: the version before the last update is kept.
 	Previous bool `json:"previous,omitempty"`
+	// Settable: its settings can be changed (ADR 0019 A30).
+	Settable bool `json:"settable,omitempty"`
 	// PartID: the second container of an app.
 	PartID  string   `json:"part_id,omitempty"`
 	PartIDs []string `json:"part_ids,omitempty"`
@@ -130,6 +134,8 @@ type ContainerAPI interface {
 	ContainerUse(ctx context.Context, preflight, grant, cid string) Code
 	ContainerDeploy(ctx context.Context, choice Deploy, grant, cid string) Code
 	ContainerRemove(ctx context.Context, id, grant, cid string) Code
+	ContainerSettings(ctx context.Context, id, grant, cid string) (*appsettings.View, Code)
+	ContainerSettingsSet(ctx context.Context, id string, s appsettings.Settings, grant, cid string) Code
 	ContainerAutoSet(ctx context.Context, id string, on bool, grant, cid string) Code
 	ContainerUpdate(ctx context.Context, step, id, grant, cid string) Code
 	ContainerInspect(ctx context.Context, engine, id, grant, cid string) (*containerview.Details, Code)

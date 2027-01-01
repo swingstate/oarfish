@@ -15,7 +15,7 @@ func TestDeploy(t *testing.T) {
 	c := deployChoice{Template: "excalidraw", Port: 8080, LogMB: 5, MinFreeGB: 2}
 	fine := deployHost{freeBytes: 3 << 30, memoryLimit: true}
 	var calls []string
-	h := packageHost{run: func(_ context.Context, path string, args []string) ([]byte, int, error) {
+	h := packageHost{stateDir: t.TempDir(), run: func(_ context.Context, path string, args []string) ([]byte, int, error) {
 		calls = append(calls, path+" "+strings.Join(args, " "))
 		return []byte("[]"), 0, nil
 	}}
