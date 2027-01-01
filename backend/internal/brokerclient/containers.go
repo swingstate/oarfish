@@ -27,6 +27,10 @@ const (
 	CodeDNSExists       Code = "dns_app_exists"
 	CodeStickMissing    Code = "stick_missing"
 	CodeAccountRequired Code = "account_required"
+	// An automatic update (ADR 0031 M7).
+	CodeAutoNotAllowed Code = "auto_not_allowed"
+	CodeVersionRefused Code = "version_refused"
+	CodeAppStopped     Code = "app_stopped"
 
 	containersDeadline = 60 * time.Second
 	// maxContainerAnswer holds a full list, and a log (containerview).
@@ -41,7 +45,7 @@ var ContainerEngines = []string{"podman", "docker"}
 // ContainerSteps is the closed list of steps on a container.
 var ContainerSteps = []string{"start", "stop", "restart"}
 
-var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload, CodeAppFolder, CodeHardwareSmall, CodeAppSetup, CodeDNSExists, CodeStickMissing, CodeAccountRequired, CodeUpdateRolledBack, CodeUpdateFailed}, append(ImageCodes, PackageCodes...)...))
+var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload, CodeAppFolder, CodeHardwareSmall, CodeAppSetup, CodeDNSExists, CodeStickMissing, CodeAccountRequired, CodeUpdateRolledBack, CodeUpdateFailed, CodeAutoNotAllowed, CodeVersionRefused, CodeAppStopped}, append(ImageCodes, PackageCodes...)...))
 
 // Container is one container of an engine. Name and image are untrusted text.
 type Container struct {
@@ -60,6 +64,10 @@ type Container struct {
 	MemoryKiB  int64 `json:"memory_kib,omitempty"`
 	CPUPercent int   `json:"cpu_percent,omitempty"`
 	// Health, Restarts, Expected (it should run) and PartDown of an app
+	// Auto: a person allowed automatic updates; Held: the version of the list
+	// is not installed by itself.
+	Auto bool `json:"auto,omitempty"`
+	Held bool `json:"held,omitempty"`
 	// (ADR 0031 M6).
 	Health   string `json:"health,omitempty"`
 	Restarts int    `json:"restarts,omitempty"`
@@ -122,6 +130,7 @@ type ContainerAPI interface {
 	ContainerUse(ctx context.Context, preflight, grant, cid string) Code
 	ContainerDeploy(ctx context.Context, choice Deploy, grant, cid string) Code
 	ContainerRemove(ctx context.Context, id, grant, cid string) Code
+	ContainerAutoSet(ctx context.Context, id string, on bool, grant, cid string) Code
 	ContainerUpdate(ctx context.Context, step, id, grant, cid string) Code
 	ContainerInspect(ctx context.Context, engine, id, grant, cid string) (*containerview.Details, Code)
 	ContainerLogs(ctx context.Context, engine, id string, lines int, grant, cid string) (*containerview.Log, Code)
@@ -249,6 +258,36 @@ func (c *Client) ContainerUpdate(ctx context.Context, step, id, grant, cid strin
 		Engine    string `json:"engine"`
 		Container string `json:"container"`
 	}{head{protocolVersion, updateOps[step], cid}, grant, containersID, "podman", id})
+}
+
+// ContainerAutoSet stores or takes back a person's consent to automatic
+// updates of one app.
+func (c *Client) ContainerAutoSet(ctx context.Context, id string, on bool, grant, cid string) Code {
+	if !validCorrelationID(cid) || !ValidGrant(grant) || !ValidContainerID(id) {
+		return CodeInternal
+	}
+	return c.outcome(ctx, struct {
+		head
+		Grant     string `json:"grant"`
+		Plugin    string `json:"plugin"`
+		Engine    string `json:"engine"`
+		Container string `json:"container"`
+		Auto      bool   `json:"auto"`
+	}{head{protocolVersion, "containers.auto_set", cid}, grant, containersID, "podman", id, on})
+}
+
+// ContainerAutoUpdate starts the update of an app nobody clicked; the root
+// service refuses it without the stored consent. CodeAccepted means it runs.
+func (c *Client) ContainerAutoUpdate(ctx context.Context, id, cid string) Code {
+	if !validCorrelationID(cid) || !ValidContainerID(id) {
+		return CodeInternal
+	}
+	return c.outcome(ctx, struct {
+		head
+		Plugin    string `json:"plugin"`
+		Engine    string `json:"engine"`
+		Container string `json:"container"`
+	}{head{protocolVersion, "containers.auto_update", cid}, containersID, "podman", id})
 }
 
 // ContainerList asks for the containers of an engine.

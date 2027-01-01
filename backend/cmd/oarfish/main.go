@@ -257,14 +257,22 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 	// so that the bookkeeping stays in one place.
 	appList := &server.AppList{Fetch: upd, Broker: broker, NewID: newCorrelationID, Dir: stateDir}
 	mon := monitor.New(monitor.Config{
-		Dir:           stateDir,
-		Active:        func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "monitor") },
-		Sensors:       metrics.NewCollector(source.Host(), metrics.HostStatfs),
-		Health:        storage,
-		Release:       upd,
-		AppList:       appList,
-		System:        broker,
-		Apps:          broker,
+		Dir:     stateDir,
+		Active:  func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "monitor") },
+		Sensors: metrics.NewCollector(source.Host(), metrics.HostStatfs),
+		Health:  storage,
+		Release: upd,
+		AppList: appList,
+		System:  broker,
+		Apps:    broker,
+		Updates: broker,
+		Audit: func(cid string, result brokerclient.Code) {
+			e := audit.Event{User: "scheduler", Action: audit.ContainerUpdated, Target: audit.PluginTarget("containers"), Result: audit.PackageResult(string(result)), CorrelationID: cid}
+			if result != brokerclient.CodeSuccess {
+				e.Action = audit.ContainerFailed
+			}
+			auditLog.Record(e)
+		},
 		DriveWarnings: storage.Warnings,
 		ContainersOn:  func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "containers") },
 		Busy:          func() bool { return upd.Running() || storage.Running() },

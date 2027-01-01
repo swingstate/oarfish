@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 	"github.com/swingstate/oarfish/backend/internal/clock"
 	"github.com/swingstate/oarfish/backend/internal/metrics"
 	"github.com/swingstate/oarfish/backend/internal/securefile"
@@ -37,6 +38,10 @@ type Config struct {
 	// service.
 	System SystemBroker
 	Apps   AppsBroker
+	// Updates is the source of the automatic updates; Audit records the end
+	// of each of them, with the actor "scheduler".
+	Updates UpdateBroker
+	Audit   func(cid string, result brokerclient.Code)
 	// DriveWarnings is the last reading of the drives that anybody made (the
 	// page Speicher too): the drives that warn, and when it was read.
 	DriveWarnings func() ([]string, time.Time)
@@ -72,6 +77,10 @@ type Config struct {
 // Service is the plugin: the scheduler, the state and the answers of the page.
 type Service struct {
 	cfg Config
+
+	// auto is the memory of the automatic updates (autoMu).
+	autoMu sync.Mutex
+	auto   autoRun
 
 	// ctx is canceled at the end of the service; the runs of the jobs derive
 	// from it.

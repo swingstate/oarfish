@@ -263,6 +263,7 @@ func TestClockJump(t *testing.T) {
 		{ID: JobAppList, On: false, EveryMin: 10080},
 		{ID: JobOS, On: false, EveryMin: 1440},
 		{ID: JobApps, On: false, EveryMin: 5},
+		{ID: JobAuto, On: false, EveryMin: 15},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -481,7 +482,7 @@ func TestWriteOnlyOnChange(t *testing.T) {
 // TestClosedJobTable: no request and no plugin can add a job; the table is
 // exactly the jobs of stages M1 and M2 with their closed intervals.
 func TestClosedJobTable(t *testing.T) {
-	want := []JobID{JobSensors, JobHealth, JobRelease, JobAppList, JobOS, JobApps}
+	want := []JobID{JobSensors, JobHealth, JobRelease, JobAppList, JobOS, JobApps, JobAuto}
 	got := JobIDs()
 	if len(got) != len(want) {
 		t.Fatalf("jobs = %v, want %v", got, want)
@@ -508,7 +509,7 @@ func TestClosedJobTable(t *testing.T) {
 	if err := r.SetSettings(context.Background(), []JobSetting{{ID: JobHealth, On: true, EveryMin: 5}}); err != ErrIntervalNotOffered {
 		t.Errorf("SetSettings with another job's interval: %v", err)
 	}
-	if len(JobIDs()) != 6 {
+	if len(JobIDs()) != 7 {
 		t.Error("the table grew")
 	}
 }
@@ -823,6 +824,7 @@ func TestWritesOver24Hours(t *testing.T) {
 		{ID: JobHealth, On: false, EveryMin: 360},
 		{ID: JobRelease, On: false, EveryMin: 1440},
 		{ID: JobAppList, On: false, EveryMin: 10080},
+		{ID: JobAuto, On: false, EveryMin: 15},
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -23,6 +23,7 @@ const (
 	JobAppList JobID = "applist"
 	JobOS      JobID = "os"
 	JobApps    JobID = "apps"
+	JobAuto    JobID = "auto"
 )
 
 // CheckID is one row of the page (ORB-MON-008).
@@ -41,6 +42,7 @@ const (
 	CheckSystem      CheckID = "system"
 	CheckApps        CheckID = "apps"
 	CheckAppUpdates  CheckID = "app_updates"
+	CheckAutoUpdate  CheckID = "auto_update"
 )
 
 // jobDef is one job of the closed table.
@@ -95,6 +97,14 @@ var jobTable = []jobDef{
 		defEvery: 5 * time.Minute,
 		choices:  []time.Duration{5 * time.Minute, 15 * time.Minute, 60 * time.Minute},
 		run:      (*Service).runApps,
+	},
+	{
+		// Every quarter of an hour: the window is from 03:00 to 05:00.
+		id:       JobAuto,
+		checks:   []CheckID{CheckAutoUpdate},
+		defEvery: 15 * time.Minute,
+		choices:  []time.Duration{15 * time.Minute},
+		run:      (*Service).runAutoUpdate,
 	},
 }
 
