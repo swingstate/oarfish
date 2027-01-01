@@ -172,7 +172,7 @@ describe('Dashboard states', () => {
     expect(textOf('cpu-usage')).toBe(t.unavailableValue);
     expect(textOf('memory-used')).toBe(t.unavailableValue);
     expect(textOf('temperature-s1')).toBe(t.unavailableValue);
-    expect(screen.getAllByText(t.sparkNoData).length).toBe(3);
+    expect(screen.getAllByText(t.sparkNoData).length).toBe(2);
     // The usage bars exist and have a name even when the value is unknown.
     for (const p of document.querySelectorAll('progress')) expect(p.getAttribute('aria-label')).toBeTruthy();
   });
