@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 37,
+  "catalogue_version": 38,
   "operations": [
     {
       "name": "worker.probe",
@@ -513,6 +513,13 @@
       "proof": "session"
     },
     {
+      "name": "containers.own_check",
+      "version": 1,
+      "class": "containers-sizes",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
       "name": "containers.images",
       "version": 1,
       "class": "containers",
@@ -748,6 +755,13 @@
       "version": 1,
       "class": "broker",
       "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "os.check",
+      "version": 1,
+      "class": "os",
+      "risk": "M",
       "proof": "session"
     },
     {

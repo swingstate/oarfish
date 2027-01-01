@@ -51,7 +51,7 @@ func (h packageHost) readUsedFolders() (usedFolders, bool) {
 // changesContainers: every operation but those known to make and remove none.
 func changesContainers(op string) bool {
 	switch op {
-	case opContainersList, opContainersSizes, opContainersImages, opContainersImageRemove, opContainersUse, opContainersInspect, opContainersLogs:
+	case opContainersList, opContainersSizes, opContainersOwnCheck, opContainersImages, opContainersImageRemove, opContainersUse, opContainersInspect, opContainersLogs:
 		return false
 	}
 	return !isLifecycleOp(op) && !isOwnStream(op)

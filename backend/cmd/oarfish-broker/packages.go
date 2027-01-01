@@ -127,6 +127,7 @@ var packagePhases = map[string][]string{
 	opContainersUpdateBack:   {"checking", "starting"},
 	opContainersUpdateForget: {"checking", "removing"},
 	opContainersRemoveData:   {"checking", "removing"},
+	opOSCheck:                {"refreshing", "planning"},
 	opOSRefresh:              {"refreshing", "planning"},
 	opOSApply:                {"checking", "planning", "installing", "verifying"},
 	opOSRepair:               {"checking", "installing", "verifying"},

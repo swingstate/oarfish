@@ -23,6 +23,9 @@ const (
 	// opContainersSizes adds up the room the containers take, in a class of its
 	// own so that it holds up nothing (ADR 0019 A16).
 	opContainersSizes = "containers.sizes"
+	// opContainersOwnCheck asks the registries whether the tag of an own
+	// container names another image now (ADR 0031 M6).
+	opContainersOwnCheck = "containers.own_check"
 	// The images Podman keeps, and removing one that nothing uses (A18).
 	opContainersImages      = "containers.images"
 	opContainersImageRemove = "containers.image_remove"
@@ -71,6 +74,8 @@ const (
 	capContainerDeploy  = "container.deploy"
 
 	containersPerMinute = 20
+	ownChecksPerMinute  = 2 // each one asks the registries
+	maxRestarts         = 1 << 20
 	// stepsPerContainer: at most this many steps a minute on one container.
 	stepsPerContainer = 6
 	// The folder of the worker's records of apps, and the most one holds.
@@ -208,7 +213,7 @@ func isUpdateOp(op string) bool {
 }
 
 func isContainersOp(op string) bool {
-	return isOwnOp(op) || isReadOp(op) || op == opContainersRecover || op == opContainersList || op == opContainersSizes || op == opContainersImages || op == opContainersImageRemove || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isUpdateOp(op) || isLifecycleOp(op)
+	return isOwnOp(op) || isReadOp(op) || op == opContainersRecover || op == opContainersList || op == opContainersSizes || op == opContainersOwnCheck || op == opContainersImages || op == opContainersImageRemove || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isUpdateOp(op) || isLifecycleOp(op)
 }
 
 // containerEngines is the closed list of engines of the containers operations.
@@ -217,7 +222,7 @@ var containerEngines = []string{podmanRef, dockerRef}
 // containersOpClass is the class that carries an operation on an engine.
 func containersOpClass(op, engine string) string {
 	switch {
-	case op == opContainersSizes:
+	case op == opContainersSizes || op == opContainersOwnCheck:
 		return classContainersSizes
 	case isOwnStream(op):
 		return classContainersOwn
@@ -263,6 +268,12 @@ type containerRow struct {
 	// PartID: the second container of an app.
 	PartID  string   `json:"part_id,omitempty"`
 	PartIDs []string `json:"part_ids,omitempty"`
+	// Health, Restarts, Expected (it should run, ADR 0019 A27) and PartDown
+	// of an app (ADR 0031 M6).
+	Health   string `json:"health,omitempty"`
+	Restarts int    `json:"restarts,omitempty"`
+	Expected bool   `json:"expected,omitempty"`
+	PartDown bool   `json:"part_down,omitempty"`
 }
 
 // containerImage is one image Podman keeps (ADR 0019 A18).
@@ -300,6 +311,21 @@ type containerSize struct {
 
 // reAppFolder is the one form of an app's own folder.
 var reAppFolder = regexp.MustCompile(`^(?:/srv|/mnt/[a-z][a-z0-9]{0,10})/oarfish-apps/(?:[a-z][a-z-]{0,30}|own-[a-z0-9-]{1,32})$`)
+
+// ownImage is what containers.own_check says of one own container: whether
+// its tag names the image it runs, another one, or that this cannot be told.
+type ownImage struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+}
+
+var ownImageStates = []string{"current", "newer", "pinned", "unknown"}
+
+func validOwnImages(l *[]ownImage) bool {
+	return l != nil && *l != nil && len(*l) <= maxContainers && !slices.ContainsFunc(*l, func(o ownImage) bool {
+		return !reOwnName.MatchString(o.Name) || !slices.Contains(ownImageStates, o.State)
+	})
+}
 
 func validSizes(l *[]containerSize) bool {
 	if l == nil || *l == nil || len(*l) > maxContainers {
@@ -345,7 +371,8 @@ func (l *containerList) valid() bool {
 		if !reContainerID.MatchString(r.ID) || !slices.Contains(containerStates, r.State) || len(r.Name) > 4*64 || len(r.Image) > 4*200 ||
 			r.Template != "" && !slices.Contains(deployTemplates, r.Template) || !r.validPort() || r.HTTPS && (r.Template == "" || r.Port == 0) || r.Own != "" && (r.Template != "" || !reOwnName.MatchString(r.Own)) ||
 			r.MemoryKiB < 0 || r.MemoryKiB > 1<<40 || r.CPUPercent < 0 || r.CPUPercent > 100*1024 ||
-			r.Update && r.Template == "" || r.Current && (r.Template == "" || r.Update) || r.Previous && r.Template == "" && r.Own == "" || r.PartID != "" && !reContainerID.MatchString(r.PartID) ||
+			r.Update && r.Template == "" || r.Current && (r.Template == "" || r.Update) || r.Health != "" && !slices.Contains(containerview.HealthWords, r.Health) || r.Restarts < 0 || r.Restarts > maxRestarts || r.Expected && r.Template == "" && r.Own == "" || r.PartDown && !r.Expected ||
+			r.Previous && r.Template == "" && r.Own == "" || r.PartID != "" && !reContainerID.MatchString(r.PartID) ||
 			len(r.PartIDs) > 3 || slices.ContainsFunc(r.PartIDs, func(id string) bool { return !reContainerID.MatchString(id) }) {
 			return false
 		}
@@ -376,7 +403,7 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	}
 	// A template goes into Podman only, and only from there is one removed;
 	// sizes are read of Podman only.
-	if (req.Op == opContainersDeploy || req.Op == opContainersRemove || isUpdateOp(req.Op) || req.Op == opContainersRecover || req.Op == opContainersSizes || req.Op == opContainersImages || req.Op == opContainersImageRemove || isOwnOp(req.Op)) && req.Engine != podmanRef {
+	if (req.Op == opContainersDeploy || req.Op == opContainersRemove || isUpdateOp(req.Op) || req.Op == opContainersRecover || req.Op == opContainersSizes || req.Op == opContainersOwnCheck || req.Op == opContainersImages || req.Op == opContainersImageRemove || isOwnOp(req.Op)) && req.Engine != podmanRef {
 		return answer{Code: codeBadRequest}
 	}
 	// changes: the operations that write the record and need a grant.
@@ -431,12 +458,23 @@ func (b *broker) containersOp(c Caller, req request) answer {
 		}
 		return ""
 	}
+	if req.Op == opContainersOwnCheck {
+		if req.Plugin != "containers" {
+			return done(answer{Code: codeCapabilityNotGranted})
+		}
+		if code := b.checkMonitor(req); code != "" {
+			return done(answer{Code: code})
+		}
+	}
 	if code := b.checkForPlugin(req, capability, held, proof); code != "" {
 		return done(answer{Code: code})
 	}
 	slot, most := req.Op+":"+req.Engine, containersPerMinute
 	if isLifecycleOp(req.Op) || req.Op == opContainersRemove || isUpdateOp(req.Op) {
 		slot, most = req.Op+":"+req.Container, stepsPerContainer
+	}
+	if req.Op == opContainersOwnCheck {
+		most = ownChecksPerMinute
 	}
 	if req.Op == opContainersImageRemove {
 		slot, most = req.Op+":"+req.Image, stepsPerContainer
@@ -493,7 +531,7 @@ func (b *broker) containersOp(c Caller, req request) answer {
 	if req.Op == opContainersUse {
 		return done(b.applyEngineUse(req))
 	}
-	return done(answer{Code: codeSuccess, Containers: res.Containers, Sizes: res.Sizes, Images: res.Images, Details: res.Details, Log: res.Log})
+	return done(answer{Code: codeSuccess, Containers: res.Containers, Sizes: res.Sizes, OwnImages: res.OwnImages, Images: res.Images, Details: res.Details, Log: res.Log})
 }
 
 // runContainers runs the worker of the class and waits for its end.
@@ -533,6 +571,9 @@ func (b *broker) runContainers(req request) (workerResult, code) {
 		refusal = code(res.Refusal)
 	}
 	if refusal == "" && req.Op == opContainersList && !res.Containers.valid() {
+		refusal = codeResultInvalid
+	}
+	if refusal == "" && req.Op == opContainersOwnCheck && !validOwnImages(res.OwnImages) {
 		refusal = codeResultInvalid
 	}
 	if refusal == "" && req.Op == opContainersImages && !validImages(res.Images) {

@@ -63,7 +63,7 @@ const (
 
 // isContainersOp: the operations on the containers of an engine.
 func isContainersOp(op string) bool {
-	return op == opContainersInspect || op == opContainersLogs || op == opContainersRecover || op == opContainersList || op == opContainersSizes || op == opContainersImages || op == opContainersImageRemove || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isUpdateOp(op) || op == opOwnCreate || isOwnStream(op) || isLifecycleOp(op)
+	return op == opContainersInspect || op == opContainersLogs || op == opContainersRecover || op == opContainersList || op == opContainersSizes || op == opContainersOwnCheck || op == opContainersImages || op == opContainersImageRemove || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || isUpdateOp(op) || op == opOwnCreate || isOwnStream(op) || isLifecycleOp(op)
 }
 
 // isOwnStream: the operations that get their input on the socket.
@@ -138,6 +138,7 @@ func runContainers(h packageHost, req request, res *result) {
 			h.addUsage(ctx, rows)
 			h.noteFolders(ctx, rows)
 			markUpdates(rows)
+			h.addAppState(ctx, rows)
 			h.markPrevious(rows)
 		}
 		res.Refusal = &refusal
@@ -172,6 +173,13 @@ func runContainers(h packageHost, req request, res *result) {
 	case opContainersImageRemove:
 		refusal := h.removeImage(ctx, req.Image)
 		res.Refusal = &refusal
+		return
+	case opContainersOwnCheck:
+		images, refusal := h.checkOwnImages(ctx, h.deployFacts(deployChoice{}))
+		res.Refusal = &refusal
+		if refusal == refusalNone {
+			res.OwnImages = &images
+		}
 		return
 	case opContainersSizes:
 		sizes, refusal := h.containerSizes(ctx)
@@ -310,6 +318,12 @@ type containerRow struct {
 	// its network and the others; their use counts to the app.
 	PartID  string   `json:"part_id,omitempty"`
 	PartIDs []string `json:"part_ids,omitempty"`
+	// Health, Restarts, Expected (it should run, ADR 0019 A27) and PartDown
+	// of an app (ADR 0031 M6). Nothing from environment, command or logs.
+	Health   string `json:"health,omitempty"`
+	Restarts int    `json:"restarts,omitempty"`
+	Expected bool   `json:"expected,omitempty"`
+	PartDown bool   `json:"part_down,omitempty"`
 }
 
 // allIDs are the container of a row and those of its parts.

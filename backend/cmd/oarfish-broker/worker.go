@@ -770,6 +770,8 @@ type workerResult struct {
 	Containers *containerList `json:"-"`
 	// containers.sizes only.
 	Sizes *[]containerSize `json:"-"`
+	// containers.own_check only.
+	OwnImages *[]ownImage `json:"-"`
 	// containers.images only.
 	Images *[]containerImage `json:"-"`
 	// containers.inspect and containers.logs only.
@@ -809,7 +811,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge, opEngineInstall, opEngineRemove, opMemorySwitch,
 		opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscaleShieldsDown, opTailscaleShieldsUp,
 		opFilesList, opFilesView, opFilesRead, opHostnameSet, opHostnameRevert,
-		opSharesAdd, opSharesRemove, opSharesMount, opSharesUnmount, opAppsListAccept, opOSRefresh, opOSApply, opOSRepair:
+		opSharesAdd, opSharesRemove, opSharesMount, opSharesUnmount, opAppsListAccept, opOSCheck, opOSRefresh, opOSApply, opOSRepair:
 		keys = refusalKeys
 	case opFilesRoots:
 		keys = rootsResultKeys
@@ -827,6 +829,8 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 		keys, limit = append(slices.Clone(refusalKeys), "containers"), maxContainerList
 	case opContainersSizes:
 		keys, limit = append(slices.Clone(refusalKeys), "sizes"), maxContainerList
+	case opContainersOwnCheck:
+		keys, limit = append(slices.Clone(refusalKeys), "own_images"), maxContainerList
 	case opContainersImages:
 		keys, limit = append(slices.Clone(refusalKeys), "images"), maxContainerList
 	case opContainersInspect:
@@ -858,7 +862,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	// A status carries the member tailscale, a plan the member plan, exactly
 	// when the worker refused nothing.
 	want := len(keys)
-	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan", opEnginePlan: "plan", opContainersList: "containers", opContainersSizes: "sizes", opContainersImages: "images", opContainersInspect: "details", opContainersLogs: "log"}[op]
+	extra := map[string]string{opTailscaleStatus: "tailscale", opTailscalePlan: "plan", opEnginePlan: "plan", opContainersList: "containers", opContainersSizes: "sizes", opContainersOwnCheck: "own_images", opContainersImages: "images", opContainersInspect: "details", opContainersLogs: "log"}[op]
 	if isAccountOp(op) {
 		extra = "account"
 	}
@@ -1105,6 +1109,13 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 				return workerResult{}, errResult
 			}
 			r.Sizes = &l
+		}
+		if raw, has := m["own_images"]; has {
+			var l []ownImage
+			if json.Unmarshal(raw, &l) != nil {
+				return workerResult{}, errResult
+			}
+			r.OwnImages = &l
 		}
 	}
 	if isFilesOp(op) {
