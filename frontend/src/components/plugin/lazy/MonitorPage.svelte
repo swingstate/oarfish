@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import PageHeader from '../../PageHeader.svelte';
+  import { isPhone } from '../../../lib/phone.svelte';
   import MonitorChart from './MonitorChart.svelte';
   import Dialog from '../../Dialog.svelte';
   import FormMessage from '../../FormMessage.svelte';
@@ -241,21 +242,24 @@
   {/if}
 {/snippet}
 
-<div class="page">
-  <div class="top">
-    <PageHeader title={pluginName(plugin)} />
-    {#if data}
-      <span class="pill" data-testid="mon-hints">{fmt('monHints', { n: hints })}</span>
-      <span class="pill" data-testid="mon-good">{fmt('monGood', { n: good })}</span>
-      {#if data.history}
-        <span class="range" role="group" aria-label={t.monRange}>
-          <button type="button" aria-pressed={span === 'day'} onclick={() => (span = 'day')}>{t.monRangeDay}</button>
-          <button type="button" aria-pressed={span === 'month'} onclick={() => (span = 'month')}>{t.monRangeMonth}</button>
-        </span>
-      {/if}
-      <button type="button" onclick={openSettings}>{t.monSettings}</button>
+<!-- The controls of the head stand left of the user menu, which is top right on
+     every page; on a phone they get their own row below the bar. -->
+{#snippet controls()}
+    <span class="pill" data-testid="mon-hints">{fmt('monHints', { n: hints })}</span>
+    <span class="pill" data-testid="mon-good">{fmt('monGood', { n: good })}</span>
+    {#if data?.history}
+      <span class="range" role="group" aria-label={t.monRange}>
+        <button type="button" aria-pressed={span === 'day'} onclick={() => (span = 'day')}>{t.monRangeDay}</button>
+        <button type="button" aria-pressed={span === 'month'} onclick={() => (span = 'month')}>{t.monRangeMonth}</button>
+      </span>
     {/if}
-  </div>
+    <button type="button" onclick={openSettings}>{t.monSettings}</button>
+{/snippet}
+
+<PageHeader title={pluginName(plugin)} aside={data && !isPhone() ? controls : undefined} />
+
+<div class="page">
+  {#if data && isPhone()}<div class="top">{@render controls()}</div>{/if}
   <p class="back"><a href="#/plugins">{t.plgBackToList}</a></p>
 
   {#if loading && !data}
@@ -411,9 +415,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
-  }
-  .top > :global(:first-child) {
-    margin-inline-end: auto;
   }
   .back {
     margin: 0;
