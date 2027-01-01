@@ -240,6 +240,7 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		// Memory and Env: settings_set only, with port and log_mb.
 		Memory int               `json:"memory"`
 		Env    []appsettings.Var `json:"env"`
+		Host   string            `json:"host"`
 	}
 	if !decodePluginBody(w, r, &body, maxSettingsBody) {
 		return
@@ -262,9 +263,9 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		choice.Host = hostName(r.Host)
 	}
 	setting := body.Step == "settings_set"
-	settings := appsettings.Settings{Port: body.Port, Memory: body.Memory, LogMB: body.LogMB, Env: body.Env}
+	settings := appsettings.Settings{Port: body.Port, Memory: body.Memory, LogMB: body.LogMB, Env: body.Env, Host: body.Host}
 	if !setting {
-		valid = valid && body.Memory == 0 && body.Env == nil
+		valid = valid && body.Memory == 0 && body.Env == nil && body.Host == ""
 	}
 	if !deploy {
 		valid = valid && body.Template == "" && (body.Port == 0 || setting) && body.Email == "" && body.Password == "" && body.User == "" && body.Stick == ""

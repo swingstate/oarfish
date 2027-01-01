@@ -10,7 +10,7 @@ import (
 
 // decodeSettings takes exactly the members of a change of settings.
 func decodeSettings(raw []byte) (*appsettings.Settings, bool) {
-	if _, err := strictMembers(raw, []string{"port", "memory", "log_mb", "env"}); err != nil {
+	if _, err := strictMembers(raw, []string{"port", "memory", "log_mb", "env", "host"}); err != nil {
 		return nil, false
 	}
 	var s appsettings.Settings

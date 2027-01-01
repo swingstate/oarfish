@@ -2186,6 +2186,8 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   appsDetails: 'Details',
   appsDetailData: 'Size of the data',
   appsSettingsOf: 'Settings: {name}',
+  appsSettingsHost: 'Address',
+  appsSettingsHostHint: 'The name or IP address {name} is opened with.',
   appsSettingsPortHint: 'From 8080 to 8099.',
   appsSettingsMemory: 'Memory',
   appsSettingsMemoryHint: 'The app takes at most this much.',
