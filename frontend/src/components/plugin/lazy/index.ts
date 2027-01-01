@@ -4,6 +4,7 @@
 export { default as BackupPage } from './BackupPage.svelte';
 export { default as AppsCard } from './AppsCard.svelte';
 export { default as Framed } from './Framed.svelte';
+export { default as MonitorPage } from './MonitorPage.svelte';
 export { default as ObjectView } from './ObjectView.svelte';
 export { default as PluginPage } from './PluginPage.svelte';
 export { default as PluginsPage } from './PluginsPage.svelte';

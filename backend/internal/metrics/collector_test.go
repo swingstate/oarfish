@@ -672,3 +672,38 @@ func TestHostnameInPlaceOfTheKernelName(t *testing.T) {
 		t.Fatalf("after a change: %v", s.Hostname)
 	}
 }
+
+// TestCollectSensors: the reading of the checks of the plugin monitor reads
+// temperature, fan, power, disk space and RAID state, and nothing else
+// (ADR 0031 M2): no CPU, memory, network or disk I/O of the full sampler.
+func TestCollectSensors(t *testing.T) {
+	statfs := fakeStatfs(map[string]Statfs{
+		"/": {BlockSize: 4096, Blocks: 1000000, Free: 700000, Available: 650000},
+	})
+	c := NewCollector(fixture(t, "pi-zero-2w"), statfs)
+	s := c.CollectSensors(t0)
+	if s.SchemaVersion != SchemaVersion || !s.CollectedAt.Equal(t0.UTC().Truncate(time.Millisecond)) {
+		t.Errorf("header: %+v", s)
+	}
+	if len(s.Temperatures) == 0 || s.Temperatures[0].Celsius == nil {
+		t.Errorf("temperatures: %+v", s.Temperatures)
+	}
+	if len(s.Storage) == 0 || s.Storage[0].UsedPercent <= 0 {
+		t.Errorf("storage: %+v", s.Storage)
+	}
+	// Nothing of the full sampler.
+	if s.CPU.Cores != nil || s.CPU.Load != nil || s.Memory.TotalBytes != nil || len(s.Network) != 0 || s.DiskIO != nil || s.Hostname != nil || s.UptimeSeconds != nil {
+		t.Errorf("the sensors reading carries the full sampler: %+v", s)
+	}
+	// The cache: a second call inside the slow interval reads the fast values
+	// again but does not rediscover.
+	s2 := c.CollectSensors(t0.Add(10 * time.Second))
+	if len(s2.Temperatures) != len(s.Temperatures) {
+		t.Errorf("second reading: %+v", s2.Temperatures)
+	}
+	// A generic system without sensors: empty lists, no failure.
+	g := NewCollector(fixture(t, "generic-arm64"), statfs).CollectSensors(t0)
+	if g.Temperatures == nil || g.Storage == nil || g.Arrays == nil || g.Fans == nil {
+		t.Errorf("lists are never null: %+v", g)
+	}
+}

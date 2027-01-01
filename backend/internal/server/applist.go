@@ -96,6 +96,27 @@ var appListErrors = map[brokerclient.Code]struct {
 	brokerclient.CodeRateLimited:      {http.StatusTooManyRequests, "The app list was checked too often."},
 }
 
+// Check downloads the list and lets the root side accept it, and keeps the
+// bookkeeping (tried, apps-checked). It is the body of POST /api/v1/apps/check
+// and the app list job of the plugin monitor (ADR 0031 M2, ORB-MON-005); the
+// scheduler calls the same method as the route. at is the time of the check.
+func (l *AppList) Check(ctx context.Context) (code brokerclient.Code, wait int, at string) {
+	l.mu.Lock()
+	l.tried = l.now()
+	l.mu.Unlock()
+	code, wait = brokerclient.CodeAppListMissing, 0
+	if l.Fetch.FetchAppList(ctx) == nil {
+		code, wait = l.Broker.AppListAccept(ctx, l.NewID())
+	}
+	// An older download also says that there is nothing newer.
+	at = l.now().UTC().Format(time.RFC3339)
+	if l.Dir != "" && (code == brokerclient.CodeSuccess || code == brokerclient.CodeAppListOld) {
+		// Without the file the page only shows no date.
+		_ = securefile.WriteAtomic(filepath.Join(l.Dir, appCheckedFile), []byte(at+"\n"))
+	}
+	return code, wait, at
+}
+
 func (a *appListAPI) check(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
 	unavailable := func() {
 		writeError(w, r, http.StatusServiceUnavailable, apiError{Code: "app_list_unavailable",
@@ -108,19 +129,7 @@ func (a *appListAPI) check(w http.ResponseWriter, r *http.Request, _ *auth.Sessi
 	if !decodeOptionalBody(w, r, &struct{}{}) {
 		return
 	}
-	a.l.mu.Lock()
-	a.l.tried = a.l.now()
-	a.l.mu.Unlock()
-	code, wait := brokerclient.CodeAppListMissing, 0
-	if a.l.Fetch.FetchAppList(r.Context()) == nil {
-		code, wait = a.l.Broker.AppListAccept(r.Context(), a.l.NewID())
-	}
-	// An older download also says that there is nothing newer.
-	at := a.l.now().UTC().Format(time.RFC3339)
-	if a.l.Dir != "" && (code == brokerclient.CodeSuccess || code == brokerclient.CodeAppListOld) {
-		// Without the file the page only shows no date.
-		_ = securefile.WriteAtomic(filepath.Join(a.l.Dir, appCheckedFile), []byte(at+"\n"))
-	}
+	code, wait, at := a.l.Check(r.Context())
 	if code == brokerclient.CodeSuccess {
 		writeJSON(w, http.StatusOK, map[string]any{"schema_version": 1, "checked_at": at})
 		return

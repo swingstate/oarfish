@@ -81,6 +81,9 @@ type Collector struct {
 	prevAt   time.Time
 	slowAt   time.Time
 	slow     slowData
+	// The cache of CollectSensors (ADR 0031 M2).
+	sensorsAt    time.Time
+	sensorsCache sensorData
 }
 
 // NewCollector returns a Collector reading fsys (source.Host() in production,
@@ -118,6 +121,52 @@ type slowData struct {
 	routing  Routing
 	drives   map[string]bool
 	board    boardRefs
+}
+
+// sensorData is the cache of the readings the checks of the plugin monitor
+// need (ADR 0031 M2). It is separate from slow, so that the full sampler and
+// the scheduled reading do not refresh each other's cache.
+type sensorData struct {
+	sensors []sensorRef
+	storage []Storage
+	arrays  []Array
+	board   boardRefs
+}
+
+// CollectSensors is the reading of the checks of the plugin monitor
+// (ADR 0031 M2, ORB-MON-005): temperature, fan, power, disk space and RAID
+// state, and nothing else — not the full sampler. The discoveries are cached
+// like the slow tier, in their own cache; the fast values are read on every
+// call. A value that cannot be read is null, as in Collect.
+func (c *Collector) CollectSensors(now time.Time) Snapshot {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.sensorsAt.IsZero() || now.Sub(c.sensorsAt) >= SlowInterval || now.Before(c.sensorsAt) {
+		storage, _ := c.discoverStorage()
+		c.sensorsCache = sensorData{
+			sensors: discoverSensors(c.fsys),
+			storage: storage,
+			arrays:  discoverArrays(c.fsys, storage),
+			board:   discoverBoard(c.fsys),
+		}
+		c.sensorsAt = now
+	}
+
+	snap := Snapshot{
+		SchemaVersion: SchemaVersion,
+		CollectedAt:   now.UTC().Truncate(time.Millisecond),
+		Temperatures:  []Temperature{},
+		Storage:       cloneStorage(c.sensorsCache.storage),
+		Arrays:        cloneArrays(c.sensorsCache.arrays),
+	}
+	for _, s := range c.sensorsCache.sensors {
+		t := s.Temperature
+		t.Celsius = readCelsius(c.fsys, s.path)
+		snap.Temperatures = append(snap.Temperatures, t)
+	}
+	snap.Fans, snap.Power = c.sensorsCache.board.read(c.fsys)
+	return snap
 }
 
 // Collect reads the device. now decides whether the slow tier is due.

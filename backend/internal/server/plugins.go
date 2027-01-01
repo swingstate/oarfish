@@ -333,6 +333,12 @@ func (a *pluginsAPI) manage(w http.ResponseWriter, r *http.Request, s *auth.Sess
 	}
 	switch code {
 	case brokerclient.CodeSuccess, brokerclient.CodeAlreadyInState:
+		// The scheduler of the plugin Überwachung follows the switch of the
+		// plugin (ADR 0031 M1): on starts it, off stops it and removes its
+		// alerts.
+		if p.ID == pluginMonitor && a.cfg.monitorSync != nil {
+			a.cfg.monitorSync(r.Context())
+		}
 		out := map[string]any{"schema_version": PluginsSchemaVersion, "code": string(code)}
 		if shares != nil {
 			out["shares"] = shares

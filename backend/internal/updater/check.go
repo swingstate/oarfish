@@ -160,6 +160,49 @@ func (u *Updater) Notice(ctx context.Context) Notice {
 	return n
 }
 
+// Running says whether an update job is running. The scheduler of the plugin
+// monitor asks it before it starts a job (ADR 0031 M1: a busy system
+// postpones a job).
+func (u *Updater) Running() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.jobRunningLocked()
+}
+
+// RunCheck is the release check of the scheduler of the plugin monitor
+// (ADR 0031 M2, ORB-MON-005): it runs the check of A11.1 on the chosen channel
+// to its end and answers the shared result with the time of the reading. The
+// throttles of the page paths do not hold it back — the scheduler keeps its
+// own interval — but a running job answers CodeBusy and a rate-limit wait of
+// the release server answers CodeRateLimited, both without a new request.
+func (u *Updater) RunCheck(ctx context.Context) (available *Available, at time.Time, err *Error) {
+	u.mu.Lock()
+	if u.jobRunningLocked() {
+		u.mu.Unlock()
+		return nil, time.Time{}, fail(CodeBusy)
+	}
+	if u.now().Before(u.waitUntil) {
+		u.mu.Unlock()
+		return nil, time.Time{}, fail(CodeRateLimited)
+	}
+	j := u.startJobLocked(jobCheck, "")
+	u.mu.Unlock()
+	select {
+	case <-j.doneCh:
+	case <-ctx.Done():
+		return nil, time.Time{}, fail(CodeCancelled)
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if j.err != nil {
+		return nil, time.Time{}, j.err
+	}
+	if u.res == nil {
+		return nil, time.Time{}, fail(CodeInternal)
+	}
+	return u.res.avail, u.res.at, nil
+}
+
 // ---- the check itself --------------------------------------------------------
 
 // runCheck is the work of a check job.

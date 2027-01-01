@@ -7,6 +7,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/plugin/backup"
 	"github.com/swingstate/oarfish/backend/internal/plugin/containers"
 	"github.com/swingstate/oarfish/backend/internal/plugin/files"
+	"github.com/swingstate/oarfish/backend/internal/plugin/monitor"
 	"github.com/swingstate/oarfish/backend/internal/plugin/probe"
 	"github.com/swingstate/oarfish/backend/internal/plugin/sdk"
 	"github.com/swingstate/oarfish/backend/internal/plugin/tailscale"
@@ -30,6 +31,7 @@ var plugins = map[string]func(stateDir string) sdk.Plugin{
 	containers.ID: containers.Plugin,
 	backup.ID:     backup.Plugin,
 	files.ID:      files.Plugin,
+	monitor.ID:    monitor.Plugin,
 }
 
 // runPlugin is the plugin mode; args are the arguments after "plugin".
