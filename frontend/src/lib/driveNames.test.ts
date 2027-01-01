@@ -11,7 +11,7 @@ test('a drive is named by its kind, an array by kind and level', () => {
     drives: [drive('nvme0n1', 'nvme'), drive('nvme1n1', 'nvme'), drive('sda', 'usb', ['/mnt/stick']), drive('mmcblk1', 'sd', ['/mnt/karte', '/boot'])],
     arrays: [array(['nvme0n1', 'nvme1n1'], '/mnt/daten')],
   } as DriveList;
-  expect(driveTitles(list)).toEqual({ daten: 'NVMe-RAID 1 „daten“', stick: 'USB-Laufwerk „stick“', karte: 'SD-Karte „karte“' });
+  expect(driveTitles(list)).toEqual({ daten: 'NVME-RAID 1 „daten“', stick: 'USB-Laufwerk „stick“', karte: 'SD-Karte „karte“' });
 });
 
 test('no kind is said for an array of different drives', () => {
