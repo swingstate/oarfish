@@ -2255,7 +2255,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   appsMemory: 'Memory',
   appsMemoryMost: '{n} MiB at most',
   appsImageHeading: 'Image',
-  appsSafebucketLarge: 'Upload files over 64 MB with Chrome or Firefox. In Safari the upload hangs.',
+  appsSafebucketLarge: 'Upload files over 64 MiB with Chrome or Firefox. In Safari the upload hangs.',
   appsReading: 'Reading the apps …',
   appsVersion: 'Version',
   appsVersionNone: 'not stated',

@@ -219,7 +219,7 @@ test('the details of Safebucket name the limit of large uploads in Safari', asyn
   vi.stubGlobal('fetch', vi.fn(async (u: string) => new Response(JSON.stringify(String(u).includes('view=sizes') ? { schema_version: 1, sizes: [] } : list))));
   render(PluginContainers, { plugin: { id: 'containers' } as PluginEntry });
   await fireEvent.click(await screen.findByTestId('apps-details'));
-  expect(screen.getByTestId('apps-safebucket-large').textContent).toContain('64 MB');
+  expect(screen.getByTestId('apps-safebucket-large').textContent).toContain('64 MiB');
 });
 
 test('checks for a newer app list on the settings tab', async () => {
