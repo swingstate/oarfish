@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 
@@ -35,6 +36,7 @@ const (
 	valkeyImage = "docker.io/valkey/valkey@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c"
 
 	immichUser = "postgres"
+	affineUser = "affine"
 )
 
 func valkeyPart() partTemplate {
@@ -60,11 +62,15 @@ var partsByFeature = map[string][]partTemplate{
 		memoryMB: 512, folder: appMount{"db", "/data/db"}, root: true,
 		args: []string{"mongod", "--noauth", "--bind_ip", "127.0.0.1"}}},
 	applist.FeatureImmich: {valkeyPart(), postgresPart("docker.io/tensorchord/vchord-postgres@sha256:b2ed27f2a0a42fe7fde51581e57e57c9270e037834693e898234078e0a94b417", immichUser, "immich")},
+	applist.FeatureAFFiNE: {valkeyPart(), postgresPart("docker.io/pgvector/pgvector@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30", affineUser, "affine")},
 }
 
 // appEnvByFeature are the secret lines of the app's environment file. The keys
 // stay as long as the data does.
 var appEnvByFeature = map[string]func(appKeys) []string{
+	applist.FeatureAFFiNE: func(k appKeys) []string {
+		return []string{"DATABASE_URL=postgresql://" + affineUser + ":" + k.secret + "@127.0.0.1:5432/affine"}
+	},
 	applist.FeaturePaperless: func(k appKeys) []string {
 		return []string{"PAPERLESS_SECRET_KEY=" + k.token}
 	},
@@ -83,6 +89,9 @@ func (h packageHost) envFiles(c deployChoice, on deployHost, folder string) erro
 	k, err := h.keys(folder, on.uid, on.gid)
 	if err != nil {
 		return err
+	}
+	if c.Template == "affine" && h.affineConfig(folder, on.uid, on.gid) != nil {
+		return errors.New("the settings cannot be written")
 	}
 	files := map[string]string{}
 	for _, p := range t.parts {
