@@ -169,12 +169,7 @@
           {#if !portsOk}<p class="wrong">{t.ownPortsWrong}</p>{/if}
           {#if spec.ports.length < maxPorts}<button type="button" class="more" onclick={() => spec.ports.push({ host: null, inside: null, proto: 'tcp' })} data-testid="own-port-add">{t.ownPortAdd}</button>{/if}
         </fieldset>
-        <fieldset class="section" data-testid="own-where">
-          <legend>{t.appsPlace}</legend>
-          <p class="place"><span>{placeText(place)}</span> <Badge tone="neutral">{t.ownPlaceDefault}</Badge></p>
-          <p class="help">{t.ownPlaceHelp}</p>
-        </fieldset>
-        <fieldset class="section">
+        <fieldset>
           <legend>{t.ownFolders}</legend>
           <p class="help">{t.ownFoldersHelp}</p>
           {#each spec.folders as f, i (f)}
@@ -183,20 +178,18 @@
                 <label class="small wide"><span><strong>{f.existing ? t.ownFolderExisting : t.ownFolderNew}</strong> · {t.ownFolderInside}</span><input type="text" bind:value={f.inside} placeholder="/data" autocapitalize="off" spellcheck="false" aria-invalid={f.inside === '' || insideValid(f.inside) ? undefined : 'true'} data-testid="own-folder-inside" /></label>
                 <button type="button" onclick={() => spec.folders.splice(i, 1)}>{t.appsRemove}</button>
               </div>
-              {#if f.existing}
-                <div class="small">
-                  <span>{t.ownFolderSource}</span>
+              {#if !f.existing}
+                <p class="place" data-testid="own-where"><span>{fmt('ownFolderOn', { place: placeText(place) })}</span> <Badge tone="neutral">{t.ownPlaceDefault}</Badge></p>
+              {:else}
                   <FolderPick
                     drive={f.drive}
                     path={f.path}
-                    standard={place}
                     {errorText}
                     onpick={(d, p) => {
                       f.drive = d;
                       f.path = p;
                     }}
                   />
-                </div>
                 <label class="check"><input type="checkbox" bind:checked={f.write} data-testid="own-folder-write" /> {t.ownFolderWrite}</label>
                 {#if f.write}<p class="wrong">{t.ownFolderWriteWarn}</p>{/if}
               {/if}
@@ -303,12 +296,10 @@
     padding: 0;
   }
 
-  /* Where the data lies and which folders there are: two parts with a line each. */
-  .section legend {
-    float: left;
-    width: 100%;
-    padding-top: var(--space-3);
-    border-top: 1px solid var(--color-border);
+  .field,
+  .folder {
+    display: grid;
+    gap: var(--space-1);
   }
 
   .place {
@@ -317,20 +308,8 @@
     align-items: center;
     gap: var(--space-2);
     margin: 0;
-  }
-
-  summary {
-    cursor: pointer;
-  }
-
-  details .page {
-    padding-top: var(--space-3);
-  }
-
-  .field,
-  .folder {
-    display: grid;
-    gap: var(--space-1);
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
   }
 
   .folder {

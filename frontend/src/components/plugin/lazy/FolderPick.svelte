@@ -2,7 +2,6 @@
   import { onMount } from 'svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { driveTitle } from '../../../lib/driveNames.svelte';
-  import Badge from '../../Badge.svelte';
   import { t } from '../../../lib/i18n';
   import { listFolders } from '../../../lib/ownContainer';
 
@@ -11,12 +10,10 @@
   interface Props {
     drive: string;
     path: string;
-    /** The place of new folders from the settings; its drive is marked. */
-    standard: string;
     errorText: (code: string) => string;
     onpick: (drive: string, path: string) => void;
   }
-  let { drive, path, standard, errorText, onpick }: Props = $props();
+  let { drive, path, errorText, onpick }: Props = $props();
 
   let names = $state<string[] | null>(null);
   let error = $state<string | null>(null);
@@ -53,7 +50,6 @@
       <dt>{t.ownPickDriveLabel}</dt>
       <dd>
         <span class="strong">{driveTitle(drive) ?? drive}</span>
-        {#if drive === standard}<Badge tone="neutral">{t.ownPlaceDefault}</Badge>{/if}
       </dd>
       <dd><button type="button" onclick={() => void open('', '')} data-testid="own-pick-drive">{t.ownPickOtherDrive}</button></dd>
       <dt>{t.ownPickFolderLabel}</dt>

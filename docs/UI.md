@@ -3034,7 +3034,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `ownPortsWrong` | Ein Port fehlt, ist doppelt oder nicht erlaubt. 8484 gehört Oarfish. | A port is missing, used twice or not allowed. 8484 belongs to Oarfish. |
 | `ownPortAdd` | Port hinzufügen | Add port |
 | `ownFolders` | Ordner | Folders |
-| `ownFoldersHelp` | Was der Container in einem Ordner ablegt, bleibt bei Updates erhalten. | What the container stores in a folder is kept when it is updated. |
+| `ownFoldersHelp` | Optional, bis zu 4. Nur nötig, wenn der Container Daten behalten oder lesen soll. | Optional, up to 4. Only needed if the container is to keep or read data. |
 | `ownFolderInside` | Pfad im Container | Path in the container |
 | `ownFolderNew` | Neuer Ordner | New folder |
 | `ownFolderExisting` | Vorhandener Ordner | Existing folder |
@@ -3136,10 +3136,9 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `driveTitle.emmc` | eMMC „{name}“ | eMMC “{name}” |
 | `driveTitle.other` | Laufwerk „{name}“ | Drive “{name}” |
 | `appsPlaceWhere` | Der Speicherort lässt sich in den Einstellungen der Seite Apps ändern. | The place can be changed in the settings of the page Apps. |
+| `ownFolderOn` | Liegt auf {place} | Stored on {place} |
 | `ownPlaceDefault` | Standard | Default |
-| `ownPlaceHelp` | Neue Ordner liegen hier. Ändern lässt sich das in den Einstellungen der Seite Apps. | New folders are stored here. It can be changed in the settings of the page Apps. |
 | `ownFolderShare` | Vorhandenen Ordner freigeben | Share an existing folder |
-| `ownFolderSource` | Ordner auf der Hardware | Folder on the hardware |
 | `ownPickUp` | Eine Ebene höher | One level up |
 | `ownPickDriveLabel` | Laufwerk | Drive |
 | `ownPickFolderLabel` | Ordner | Folder |
