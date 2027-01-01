@@ -60,6 +60,11 @@ export const iconPaths = {
   activity: ['M3 12h4l2.5-7 4 14 2.5-7h5'],
   // A puzzle piece (the Erweiterungen entry, VR1a).
   puzzle: ['M9 5a2 2 0 0 1 4 0v1h4a1 1 0 0 1 1 1v4h1a2 2 0 0 1 0 4h-1v4a1 1 0 0 1-1 1h-4v-1a2 2 0 0 0-4 0v1H5a1 1 0 0 1-1-1v-4h1a2 2 0 0 0 0-4H4V7a1 1 0 0 1 1-1h4z'],
+  // The actions of an app on a phone (the page Apps).
+  start: ['M8 5l11 7-11 7z'],
+  stop: ['M7 6h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z'],
+  restart: ['M20 12a8 8 0 1 1-2.4-5.7', 'M20 3.5V8h-4.5'],
+  open: ['M14 4h6v6', 'M20 4l-9 9', 'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'],
   // A power symbol: an open ring with a bar (the restart and shutdown card, G7.5).
   power: ['M12 3v8', 'M7.05 6.05a7 7 0 1 0 9.9 0'],
 } as const satisfies Record<string, readonly string[]>;
