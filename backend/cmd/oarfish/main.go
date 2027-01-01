@@ -266,9 +266,14 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		ContainersOn: func(ctx context.Context) bool { return plugins.SwitchedOn(ctx, "containers") },
 		Busy:         func() bool { return upd.Running() || storage.Running() },
 		NewID:        newCorrelationID,
+		// While the registry was never read (the root service may not be
+		// reachable yet at this moment), Sync retries until it was, so that
+		// the scheduler starts after boot (ADR 0031 M1, corrected 2027-01-01).
+		RegistryKnown: plugins.RegistryRead,
 	})
 	defer mon.Close()
-	// Start the scheduler when the plugin is already on (ADR 0031 M1).
+	// Start the scheduler when the plugin is already on (ADR 0031 M1); while
+	// the registry was never read, Sync retries on its own (see above).
 	mon.Sync(ctx)
 	sampler := metrics.NewSampler(metrics.Config{
 		Collector: collector,

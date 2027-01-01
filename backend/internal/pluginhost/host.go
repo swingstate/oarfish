@@ -460,6 +460,16 @@ func (h *Host) pluginLocked(id string) Plugin {
 	return p
 }
 
+// RegistryRead reports whether the broker was read successfully at least once
+// (the system is ok or knowingly disabled). While it is false, every question
+// about a plugin retries the broker; the scheduler of the plugin monitor uses
+// it to retry its sync after boot (ADR 0031 M1, corrected 2027-01-01).
+func (h *Host) RegistryRead() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.system == SystemOK || h.system == SystemDisabled
+}
+
 // SwitchedOn reports whether the person has the plugin on and it fits this
 // hardware and this broker. It is the question of a page of the core that a
 // plugin switches (Files, Backup): a plugin that waits for the approval of a new
